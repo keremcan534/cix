@@ -1,13 +1,14 @@
 // Many people moving money at once, in random order (docs/PARA_DENETIMI.md): top-ups, purchases, gifts, Çevir,
 // bonds (requests, answers, bond gifts again in and out of the room, ends, the nightly end, blocks), the room owner's
 // polls beside the room's gifts, Özel albüm unlocks, Şanslı çanta, Şanslı hediye (a stale sheet's price and version too), paid messages waiting for the streamer's answer (answers, quick replies, time running out), the shop, Oyun Salonu (Canlı Yörünge's fuel and escapes too), Jeton Noktası sales and diamond
-// sales, store refunds, with some
+// sales, store refunds, API oyunları (a provider's bets, wins and bets given back, a rollback before its bet), with some
 // requests sent twice at the same moment. Whatever the order, no request may fail with a server error, and the
 // harness's money checks after this file (money-check.mjs) must find every coin and diamond where the ledger says.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { rnd, startApi } from './harness.mjs';
+import { signatureOf } from '../game-provider-rules.mjs';
 
 // Locks of 0 days: gifted diamonds can leave at once, so Çevir and diamond sales run on them too.
 // Canlı Yörünge's rounds run fast: a 0,4 s window and a climb of e^(3t).
@@ -87,7 +88,21 @@ describe('Para: aynı anda rastgele işlemler', () => {
       await h.sql.query('INSERT INTO private_album_photos (user_id, url) VALUES ($1, $2)', [o.user.id, `https://cdn.example.com/private/${o.user.id}/a.jpg`]);
     }
 
-    /** One random request: [label, method, path, body, session], built when it runs. */
+    // API oyunları (game-providers.mjs): a provider and a game on (no chance game, so no Cömertlik level to wait for);
+    // everyone opened it once, and its server bets, pays wins (game coins only) and gives bets back, signed as a
+    // provider signs them, beside everything else.
+    const gp = await ok(call('POST', '/api/admin/games/provider', { id: 'fuzz', name: 'Fuzz Games', launchUrl: 'https://games.example.com/?t={token}', money: true, status: 'on' }, admin.session), 'sağlayıcı');
+    await ok(call('POST', '/api/admin/games/game', { id: 'fuzz-slot', provider: 'fuzz', code: 'slot', name: 'Fuzz Slot', chance: false, status: 'on' }, admin.session), 'API oyunu');
+    const gameToken = new Map();
+    for (const p of people) gameToken.set(p.user.id, new URL((await ok(call('POST', '/api/games/launch', { game: 'fuzz-slot' }, p.session), 'API açılış')).url).searchParams.get('t'));
+    const signed = (label, body) => {
+      const raw = JSON.stringify(body);
+      const ts = String(Math.floor(Date.now() / 1000));
+      return [label, 'POST', '/api/games/wallet/fuzz', raw, null, { 'x-timestamp': ts, 'x-signature': signatureOf(gp.secret, ts, raw) }];
+    };
+    const gameRow = async (sql, args = []) => (await q(`SELECT user_id, tx_id, round_id FROM game_wallet_tx WHERE provider = 'fuzz' AND ${sql} ORDER BY random() LIMIT 1`, args))[0];
+
+    /** One random request: [label, method, path, body, session, headers?], built when it runs. */
     const MIX = [
       [8, async (u) => ['yükleme', 'POST', '/api/wallet/test-topup', { amount: pick([1000, 5000]), ref: rnd(6) }, u.session]],
       [6, async (u) => ['satın alma', 'POST', '/api/wallet/purchase', { platform: 'test', productId: pick(['coins_1000', 'coins_5000']), transactionId: rnd(8) }, u.session]],
@@ -216,6 +231,24 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const p = pick(await q("SELECT id FROM purchases WHERE status <> 'refunded'"));
         return p ? ['iade', 'POST', '/api/admin/purchases/refund', { purchase: Number(p.id) }, admin.session] : null;
       }],
+      // API oyunları: a bet in a new round or one of the person's rounds; a win (0 too) of a round with a bet; a bet given
+      // back (sometimes one never seen: a tombstone), now and then a late bet with such a txId (refused).
+      [5, async (u) => {
+        const r = random() < 0.5 ? await gameRow("kind = 'debit' AND user_id = $1", [u.user.id]) : null;
+        return signed('api bahis', { action: 'debit', token: gameToken.get(u.user.id), txId: rnd(6), roundId: r?.round_id ?? rnd(4), amount: pick([1, 50, 250]) });
+      }],
+      [4, async () => {
+        const d = await gameRow("kind = 'debit' AND state = 'ok'");
+        return d ? signed('api kazanç', { action: 'credit', token: gameToken.get(d.user_id), txId: rnd(6), roundId: d.round_id, amount: pick([0, 10, 100, 500]) }) : null;
+      }],
+      [3, async (u) => {
+        const d = random() < 0.8 ? await gameRow("kind = 'debit'") : null;
+        return signed('api geri ödeme', { action: 'rollback', token: gameToken.get(d?.user_id ?? u.user.id), txId: rnd(6), refTxId: d?.tx_id ?? rnd(6) });
+      }],
+      [1, async () => {
+        const t = await gameRow("state = 'tombstone'");
+        return t ? signed('api geç bahis', { action: 'debit', token: gameToken.get(t.user_id), txId: t.tx_id, roundId: rnd(4), amount: 50 }) : null;
+      }],
     ];
     const WEIGHT = MIX.reduce((s, [w]) => s + w, 0);
     const choose = () => {
@@ -232,9 +265,9 @@ describe('Para: aynı anda rastgele işlemler', () => {
       if (st >= 500 || st === 0) failures.push(`${label}: ${st} ${j?.error ?? ''}`);
     };
     const send = async (req) => {
-      const [label, method, path, body, session] = req;
+      const [label, method, path, body, session, headers] = req;
       try {
-        const [st, j] = await call(method, path, body, session);
+        const [st, j] = await call(method, path, body, session, headers);
         note(label, st, j);
       } catch (e) {
         note(label, 0, { error: e.message });
@@ -268,7 +301,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
     const [open] = await q("SELECT (SELECT count(*) FROM lucky_bags WHERE status = 'open') AS bags, (SELECT count(*) FROM bonds WHERE status = 'pending') AS bonds");
     assert.deepEqual([Number(open.bags), Number(open.bonds)], [0, 0], 'bekleyen çanta ve bağ kalmadı');
     // Enough of each kind actually went through for the run to mean something.
-    for (const label of ['hediye', 'çevir', 'mağaza', 'oyun', 'satın alma', 'mesaj']) assert.ok((seen.get(`${label} 200`) ?? 0) > 0, `${label} hiç geçmedi (${summary})`);
+    for (const label of ['hediye', 'çevir', 'mağaza', 'oyun', 'satın alma', 'mesaj', 'api bahis']) assert.ok((seen.get(`${label} 200`) ?? 0) > 0, `${label} hiç geçmedi (${summary})`);
     // Room XP: every coin of every gift and Şanslı share sent in the room reached its owner, once (room-xp-add.mjs).
     // A Şanslı çanta's gifts (ref bag:…) were never room XP.
     const [xp] = await q(

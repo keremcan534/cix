@@ -108,6 +108,7 @@ describe('nothing saved', () => {
         'backpack_call_task',
         ...['rewards_off', 'welcome_coins', 'invite_coins', 'invite_daily_cap'],
         ...['casino_off', 'casino_open', 'games_staff', 'casino_max_bet', 'casino_daily_rounds', 'rocket_house_pct'],
+        ...['provider_max_bet', 'provider_max_win_x'],
         ...['room_decor_off', 'room_bg_custom_price', 'room_bg_custom_days'],
         ...['room_staff_away_minutes', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'dj_live_per_room', 'family_found_price', 'family_cashout_members', 'family_rejoin_days', 'private_album_price', 'verify_payout_required', 'verify_monthly_usd', 'vip_extend_price', 'vip_extend_days', 'vip_extend_offer_days'],
         ...['bond_max_cift', 'bond_max_kin', 'bond_max_kanka', 'bond_pending_max', 'bond_answer_days', 'bond_cooldown_days', 'bond_talk_daily', 'bond_drop_pct', 'bond_drop_flat', 'bond_idle_end_days', 'bond_idle_warn_days'],
@@ -438,7 +439,8 @@ describe('LIVE_SAFE_MODE', () => {
         s.close(() => resolve(p));
       });
     });
-    const env = { ...process.env, PGHOST: process.env.PGHOST ?? '127.0.0.1', PGPORT: process.env.PGPORT ?? '5432', POSTGRES_USER: process.env.POSTGRES_USER ?? 'postgres', POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD ?? '', POSTGRES_DB: `similar_test_${process.pid}`, LIVEKIT_KEYS: 'testkey: testsecret', API_PORT: String(port), ALLOW_TEST_TOPUP: '1', RATE_AUTH: '100000', RATE_ALL: '100000', LOG_REQUESTS: '0', PUSH_ENABLED: '0', ALLOW_DEV_AUTH: '1', FEATURES_OFF: 'dm', LIVE_SAFE_MODE: '1' };
+    // As the harness runs it: our built-in games on (BUILTIN_GAMES, live-registry.mjs builtinGamesOn), so gamesOff is empty.
+    const env = { ...process.env, PGHOST: process.env.PGHOST ?? '127.0.0.1', PGPORT: process.env.PGPORT ?? '5432', POSTGRES_USER: process.env.POSTGRES_USER ?? 'postgres', POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD ?? '', POSTGRES_DB: `similar_test_${process.pid}`, LIVEKIT_KEYS: 'testkey: testsecret', API_PORT: String(port), ALLOW_TEST_TOPUP: '1', RATE_AUTH: '100000', RATE_ALL: '100000', LOG_REQUESTS: '0', PUSH_ENABLED: '0', ALLOW_DEV_AUTH: '1', FEATURES_OFF: 'dm', LIVE_SAFE_MODE: '1', BUILTIN_GAMES: '1' };
     safe = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'index.mjs')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
     safe.stdout.on('data', (d) => (out += d));
