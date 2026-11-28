@@ -311,11 +311,6 @@ export const type = { caption: 12, body: 14, bodyL: 16, title: 18, h2: 22, amoun
 export const fonts = {
   display: 'JakartaExtraBold',
   displayBold: 'JakartaBold',
-  /** Oyun Salonu: numbers and words of a win, the controls' labels (Cinzel; Turkish capitals included). */
-  casino: 'CasinoBlack',
-  casinoBold: 'CasinoBold',
-  /** Oyun Salonu: the big titles of a win (BÜYÜK KAZANÇ, JACKPOT), with swash capitals (Cinzel Decorative). */
-  casinoTitle: 'CasinoTitle',
 } as const;
 
 /**

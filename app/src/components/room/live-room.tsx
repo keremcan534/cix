@@ -16,7 +16,6 @@ import { useReport } from '@/components/report-sheet';
 import { useRoomMute } from '@/components/room/room-mute';
 import { EmojiPanel } from '@/components/EmojiPanel';
 import {
-  DiceModal,
   EnvelopeDrop,
   EnvelopeSendModal,
   MusicBar,
@@ -50,7 +49,6 @@ import { RoomFollowHeart } from '@/components/room/members';
 import { BossSeat, BossSeatSheet, RoomInfoSheet, RoomSettingsScreen, type BossPick, type GiftLogRow, type SettingsSection } from '@/components/room/owner';
 import { GiftSheet } from '@/components/room/gift-sheet';
 import { GiftCombo } from '@/components/room/gift-combo';
-import { LuckyStrips, STRIP_HOLD_MS, rollMs, type LuckyStrip } from '@/components/room/lucky-banner';
 import { LuckyBagCard, LuckyBagFloat, LuckyBagRain, LuckyBagSheet, bagWhat, type BagOutcome } from '@/components/room/lucky-bag';
 import { SeatMenu, type Rect, type SeatMenuItem } from '@/components/room/seat-menu';
 import { PersonCard } from '@/components/room/person-card';
@@ -60,11 +58,10 @@ import { EntryEffect, type EntryFx, type EntryShow } from '@/components/fx/entry
 import { entryShowOfPlan } from '@/components/fx/entry-show';
 import { storeArtOf } from '@/components/StoreArt';
 import { ROOM_ICON_ART } from '@/components/RoomArt';
-import { gameArtOf, gameHueOf } from '@/components/GameArt';
 import { Art, artSource } from '@/components/Art';
 import { AnimLayer, type FullscreenAnim } from '@/components/fx/anim-layer';
 import { AnimPlay } from '@/components/fx/anim-player';
-import { WinBanner } from '@/components/fx/win-banner';
+import { NewsBanner } from '@/components/fx/news-banner';
 import { GiftBursts, GiftFlights, type Burst, type Flight, type Point } from '@/components/fx/gift-flight';
 import { GiftShowFx } from '@/components/fx/gift-show';
 import { GiftVideoFx, PlateName, VideoFx, entryClipOf, entryVideoOf, giftVideoOf } from '@/components/fx/video-fx';
@@ -73,9 +70,6 @@ import type { Animation } from '@/data/animations';
 import { ROOM, addCue, cueCount, cueTo, emptyStage, endCue, resumeCue, type Cue, type Stage } from '@/lib/fx-queue';
 import { stageRocket, type RocketPlay } from '@/lib/rocket-stage';
 import { bondParts, type Beside } from '@/lib/bond-link';
-import { SalonArt, salonArt } from '@/components/games/fx/salon-art';
-import { GamePanel, type OpenGame } from '@/components/games/game-panel';
-import type { CasinoGame } from '@/data/games';
 import { BAR_BTN, ChatLine, GiftAnimation, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
 import { micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
@@ -100,7 +94,7 @@ import { AGENCIES } from '@/data/agency';
 import { COSMETICS, MUSIC_CATALOG, STANDARD_EMOJI, adminCapacity, cosmeticById, djCapacity, micCapacity, roomIdText, roomLevel, ROOM_LEVEL_REWARDS, type RoomTheme, type Track } from '@/data/catalog';
 import { FAMILIES, INCOMING_GIFT_POOL, vipTier } from '@/data/economy';
 import { GATES, nobleInfo } from '@/data/status';
-import { RULES, luckyHostDiamonds, luckyShare, pctOf } from '@/data/rules';
+import { RULES } from '@/data/rules';
 import { BOT_LINES, GIFTS, ME, ROOMS, USERS, isServerId, roomById, serverRoomCode, userById, type Gift } from '@/data/mock';
 import { swipeRoom } from '@/lib/room-picks';
 import { roomPassword } from '@/lib/live/room-password';
@@ -112,7 +106,8 @@ import { liveSticker } from '@/lib/live/emoji-live';
 import { useLiveRoomSync } from '@/lib/live/room';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
-import { onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type LuckySignal, type RocketNews, type RoomSignal } from '@/lib/live/room-bus';
+import { useApiGames } from '@/lib/live/api-games';
+import { onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { useOwnerStats } from '@/lib/live/owner-stats';
 import { bagResult, grabCode, joinBag, useRoomBags, type Bag } from '@/lib/live/lucky-bags';
@@ -134,18 +129,10 @@ import { ContactNote } from '@/components/contact-note';
 import { animById, getAnimations, isLive, isSentAnim, newAnimRequestId, playRoomAnim, sendAnimation, simulateRemoteSend, subscribeRoom } from '@/lib/animations';
 import { loadLooks, lookOf, putLook, useLooks, type Look } from '@/lib/live/looks';
 import { useRoomCams } from '@/lib/live/room-cams';
-import { casinoAccess, casinoVisible, playDuel, useGames } from '@/lib/games';
-import { refreshCasino } from '@/lib/live/casino';
-import { useTableNews } from '@/lib/live/room-table';
-import { isTableGame } from '@/components/games/room-tables';
-import { announceWin, roomTitleOf } from '@/lib/broadcast';
 import { useGlobalGiftLines } from '@/lib/live/global-gift';
 import { emptyEntryLine, pushEntry, shiftEntry, type EntryItem, type EntryLine } from '@/lib/entry-queue';
 import { entranceView, entryPlanOf } from '@/lib/room-entrance';
 import { followLine, followedHere } from '@/lib/follow-room';
-import { getLucky, luckyGift, luckyPkPoints, sendLuckyBatch, type LuckyRecord } from '@/lib/lucky';
-import { liveLuckySend, refreshLucky } from '@/lib/live/lucky';
-import { noteLuckyIcon } from '@/lib/lucky-art';
 import { getPk, joinRoomPk, markPkSeen, modeLabel, pkPointsFor, recordGift, reportMismatch, teamOf, usePk } from '@/lib/pk';
 import {
   KICK_BAN_MIN,
@@ -182,7 +169,6 @@ import {
   type Result,
 } from '@/lib/room-presence';
 import { kindOf, mergeFeed, type FeedMsg } from '@/lib/chat-feed';
-import { useGameShut } from '@/lib/game-switch';
 import { blockedFeature } from '@/lib/remote-control';
 import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutById, modeById, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
@@ -225,11 +211,9 @@ const nowMs = () => Date.now();
 const reactionKey = () => Date.now() + Math.random();
 /** A server room's slow mode: one chat line per 10 seconds for everyone but its staff (server/api/room-rules.mjs). */
 const SLOW_MS = 10_000;
-/** How high the Rüzgâr Gülü shortcut stands (its disc and name): the Oda roketi shortcut sits just above it. */
-const WHEEL_STACK = 70;
 /** How high the Oda roketi shortcut stands (its rocket, bar and level). */
 const ROCKET_STACK = 74;
-/** Room the chat leaves on its right for the Rüzgâr Gülü shortcut (styles.wheelBtn: 46 wide disc, 10 from the edge). */
+/** Room the chat leaves on its right for the Oda roketi shortcut (styles.wheelBtn: 46 wide, 10 from the edge). */
 const WHEEL_ROOM = 62;
 /** From the screen's right edge, past the lucky bag float (80 px) or the repeat wheel (90 px) that holds the chat's corner. */
 const CORNER_ROOM = 92;
@@ -252,14 +236,10 @@ type StagePlay =
 const VIDEO_MS = 5_000;
 const POP_MS = 2_500;
 /** The repeat wheel's send (components/room/gift-combo): this gift, this count, to each of these people. */
-type ComboSpec = { lucky: boolean; giftId: string; to: string[]; each: number };
-const sameCombo = (a: ComboSpec, b: ComboSpec) => a.lucky === b.lucky && a.giftId === b.giftId && a.each === b.each && a.to.join() === b.to.join();
+type ComboSpec = { giftId: string; to: string[]; each: number };
+const sameCombo = (a: ComboSpec, b: ComboSpec) => a.giftId === b.giftId && a.each === b.each && a.to.join() === b.to.join();
 /** Taps on the wheel while its send is on the way wait for it; past this many more, a tap is not kept. */
 const COMBO_MORE = 10;
-/** Şanslı combo taps one request can carry (server/api/lucky.mjs MAX_TIMES). */
-const LUCKY_TIMES_MAX = 50;
-/** The most gifts one Şanslı request draws in all, count × taps × people (server/api/lucky.mjs MAX_DRAWS). */
-const LUCKY_DRAWS_MAX = 16_000;
 /** SimilarClub's own community rules, the first line of the chat on every entry (my screen only): short and plain. */
 const ROOM_RULES_NOTICE = 'Müstehcen, şiddet, kumar ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.';
 /** Arrival time of a room event (called from handlers and effects, never while rendering). */
@@ -345,8 +325,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const roomMeta = useLivePeers(id);
   const liveState = roomMeta.state;
   const app = useApp();
-  // Games the server switched off or keeps for admins (lib/game-switch): no tile, no shortcut.
-  const shut = useGameShut();
+  // API oyunları (lib/live/api-games): the room menu lists them when the server has any.
+  const apiGames = useApiGames();
   // Live mode: reporting a real room or person goes to the moderators (components/report-sheet).
   const reporting = useReport();
   const { coins, spendCoins, spendBlock, addCoins, receiveDiamonds, bump, vipLevel, svipLevel, nobleTier, blocked, settings, setSetting, equipped, myRoom, updateMyRoom, addRoomXp, agencyId, createTicket, visitRoom, addFanPoints, following, notify, familyId, ownedAgency, conversations, sendMessage, followerInvites, markFollowerInvite } = app;
@@ -684,38 +664,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const key = `fx-${msgId()}`;
     setFxStage((s) => stageRocket(s, news, { at, held, key }, (r) => r, (p) => (p.kind === 'rocket' ? p : null)));
   };
-  // My Şanslı send's result card; `after`: the package whose video plays first (the card waits for it, lib/lucky-art).
-  // Şanslı hediyelerin şeritleri (components/room/lucky-banner, the owners' sample videos): a strip shows at a send's
-  // first gift and counts every later one of the same person, gift and recipients; it leaves once they stop.
-  const [luckyStrips, setLuckyStrips] = useState<LuckyStrip[]>([]);
-  // Who is still sending: person|gift|recipients → the strip's key, its total so far and its leave timer.
-  const stripsLive = useRef(new Map<string, { key: string; count: number; timer: ReturnType<typeof setTimeout> }>());
-  const stripSeq = useRef(0);
-  useEffect(() => {
-    const live = stripsLive.current;
-    return () => live.forEach((w) => clearTimeout(w.timer));
-  }, []);
-  /**
-   * A Şanslı package's own video (Yönetim › Şanslı hediye, the catalog's lucky=1 clips) on the stage, in line with the
-   * gifts; true when there is one on the phone to play. None: the flight and the chat line show the send, as before.
-   */
-  const playLuckyFx = (gift: Gift, from: string, toIds: string[], count: number) => {
-    const media = giftVideoOf(gift.id);
-    if (!media) return false;
-    pushFx({ from, what: gift.id, to: Object.fromEntries(toIds.map((u) => [u, count])), each: count, price: gift.price, ms: media.ms || VIDEO_MS, payload: { kind: 'video', gift, media } });
-    return true;
-  };
   // The repeat wheel (components/room/gift-combo): after a send from the gift sheet, the same gift to the same people
-  // with the same count, one tap per repeat (×1, ×2, ×3 …), Şanslı or not.
+  // with the same count, one tap per repeat (×1, ×2, ×3 …).
   const [combo, setCombo] = useState<(ComboSpec & { count: number; key: number }) | null>(null);
   // Read by the send handlers, which may answer a while after the tap (server rooms).
   const comboRef = useRef(combo);
   useEffect(() => {
     comboRef.current = combo;
   }, [combo]);
-  const gameCatalog = useGames();
-  const [game, setGame] = useState<OpenGame | null>(null);
-  const [gameMin, setGameMin] = useState(false);
   // Gifts flying to seats: seat avatar views by user id, measured when a gift is sent.
   // A mutable map kept in state (never replaced), so ref callbacks can fill it during commit.
   const [seatViews] = useState(() => new Map<string, HostInstance>());
@@ -744,14 +700,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (uid !== 'me') setPerson({ uid });
   }, [setPerson]);
   const [moving, setMoving] = useState<string | null>(null);
-  // The Rüzgâr Gülü shortcut floats over the chat's right side; while it shows, the chat keeps that side free.
-  const wheelShown = full && !game && !combo && !moving && !emojiOpen && !typing && !chatRefused && casinoVisible(app.wealthLevel, app.paidGames) && !shut('wheel');
-  // The Oda roketi shortcut (owners, 25 Nov 2026): on the same right side, just above the Rüzgâr Gülü (or where it would
-  // be), while the room's rocket is on; it steps aside as the wheel does.
+  // The Oda roketi shortcut (owners, 25 Nov 2026): over the chat's right side while the room's rocket is on; it steps
+  // aside while the emoji panel, the keyboard or a refusal note is up.
   const [inviteSeat, setInviteSeat] = useState<number | null>(null);
   const [sheet, setSheet] = useState<{ title: string; options: SheetOption[] } | null>(null);
   const [msgFilter, setMsgFilter] = useState({ joins: true, gifts: true, bot: true });
-  const [panel, setPanel] = useState<null | 'menu' | 'msgSettings' | 'info' | 'settings' | 'music' | 'envelope' | 'bag' | 'dice' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj'>(null);
+  const [panel, setPanel] = useState<null | 'menu' | 'msgSettings' | 'info' | 'settings' | 'music' | 'envelope' | 'bag' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj'>(null);
   const [poll, setPoll] = useState<Poll | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [events, setEvents] = useState<RoomEvent[]>(() =>
@@ -797,8 +751,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   };
   const closePanel = () => (menuReturn.current.length ? backToMenu() : setPanel(null));
   useEffect(() => {
-    if (panel === null && !layoutsOpen && !peopleOpen && !pkSetup && !game && !sheet) menuReturn.current = [];
-  }, [panel, layoutsOpen, peopleOpen, pkSetup, game, sheet]);
+    if (panel === null && !layoutsOpen && !peopleOpen && !pkSetup && !sheet) menuReturn.current = [];
+  }, [panel, layoutsOpen, peopleOpen, pkSetup, sheet]);
   // A menu, card or settings item that opens another screen (Günlük görev, Hemen Tanış, Süsler, a profile): back on
   // the room, the sheet it was opened from opens again (kept when the room leaves the screen, used when it returns).
   const [reopenOnReturn, setReopenOnReturn] = useState<null | 'menu' | 'settings' | 'info'>(null);
@@ -1074,10 +1028,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // and their mic and Balkon face are drawn with it (lib/live/looks), with no leaving and coming back.
   useEffect(() => (real ? onServerLook(id, putLook) : undefined), [real, id]);
 
-  const gameEntry = { from: 'room' as const, roomId: id, roomTitle: title };
-  // Table seats: me, people on the mics, then listeners (the game's own lobby, separate from room seats).
-  // Each face as known now (a look read after the Balkon list was made brings the photo), not from that list's copy.
-  const gamePlayers = [{ id: 'me', name: ME.name, avatar: app.me.avatar }, ...[...seatedOthers, ...audience.map((u) => u.id)].slice(0, 5).map(userById)];
   // A server room: the owner, its admins and its DJs play (the server checks it); the demo keeps the functions rule.
   const canControlMusic = real ? myRole !== 'member' || djIds.includes('me') : canFunctions;
   // A server room's music, as the room metadata has it, played on this phone at the room's clock.
@@ -1131,13 +1081,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const sysNote = (text: string) => setMessages((list) => mergeFeed(list, [{ system: true, text, id: msgId(), at: stamp() }]));
   // Global hediye (lib/live/global-gift): a global gift sent in another room of my country gets a line here.
   useGlobalGiftLines(id, blocked, addMsg);
-  // A server room: when the staff open a game table (server/api/room-games.mjs), the room hears of it (not from
-  // someone I block).
-  useTableNews(id, real && unlocked, (t) => {
-    const by = t.seats[0];
-    if (by && blocked.has(toLocal(by.id))) return;
-    addMsg({ system: true, text: `🎮 ${by?.name ?? 'Oda yönetimi'} ${t.name} masası açtı · ${t.min}–${t.max} oyuncu · Menü › Oda Oyunları` });
-  });
   // Room staff's timed mutes (server room only); the note shows on my screen.
   const roomMute = useRoomMute(id, myRole === 'owner', (text) => {
     addMsg({ system: true, text });
@@ -1225,7 +1168,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       // "bye" (left on purpose) is the presence's business (lib/live/room); nothing to draw.
       if (msg.t === 'bye') return;
       const to = msg.to.map((t) => (t === myServerId() ? 'me' : t));
-      if (msg.t === 'lucky') return showLuckyFrom(from, to, msg);
       const gift = giftById(msg.giftId);
       if (gift) showGift(from, to, gift, msg.count);
       // An admin's gift newer than this phone's catalog (Yönetim › Hediyeler): read it again, then draw this one.
@@ -1782,24 +1724,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   /** Where a sent gift shows first and flies out from: the middle of the screen (Güncelleme 8: every gift, Şanslı too). */
   const giftMiddle = (): Point => ({ x: win.width / 2, y: win.height * 0.42 });
   const GIFT_HOLD_MS = 950;
-  /**
-   * A Şanslı send's flight (the owners' sample videos, 22 Nov 2026): from the middle like every gift, but with no show
-   * there first; its copies stream out one after another to every recipient at once and perch on their photo a
-   * moment, then pop. A few copies each for a few recipients, one each for many.
-   */
-  const flyLucky = (emoji: string, toIds: string[], giftId: string) => {
-    if (!visibleRef.current || settings.effectsOff || !settings.giftFx || settings.reduceMotion) return;
-    const from = giftMiddle();
-    const copies = toIds.length > 6 ? 1 : toIds.length > 3 ? 2 : 3;
-    toIds.forEach((uid, i) =>
-      seatViews.get(uid)?.measureInWindow((x, y, w, h) => {
-        if (!w) return;
-        const to = { x: x + w / 2, y: y + h / 2 };
-        const add = Array.from({ length: copies }, (_, c) => ({ key: `${Date.now()}-${uid}-${c}-${Math.random()}`, emoji, count: 1, from, to, delay: c * 120 + (i % 5) * 35, giftId, perch: c === copies - 1 }));
-        setFlights((f) => [...f.slice(-(40 - add.length)), ...add]);
-      }),
-    );
-  };
   // Other people on mic send seat emoji now and then (quiet when effects are off).
   const botReactions = !real && !settings.effectsOff && visible;
   useEffect(() => {
@@ -1920,19 +1844,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (!fans.length) return;
       const from = userById(pick(fans));
       const tx = `BOT-${msgId()}`;
-      // Now and then a fan sends a Lucky gift: I earn its share of its value (luckyShare) (no owner bonus) and PK scores the same.
-      const lk = Math.random() < 0.25 ? pick(getLucky().config.gifts.filter((g) => g.enabled && g.price <= 100)) : undefined;
-      if (lk) {
-        const earned = luckyHostDiamonds(lk.price);
-        receiveDiamonds(earned, 'Hediye', from.id, { id: lk.id, name: lk.name, emoji: lk.emoji, count: 1, lucky: true });
-        gainXp(lk.price);
-        addContrib(from.id, lk.price);
-        logGift(from.id, 'me', { id: lk.id, name: lk.name, emoji: lk.emoji, price: lk.price }, 1);
-        flyGift(lk.emoji, 1, ['me'], giftMiddle(), lk.id, GIFT_HOLD_MS);
-        addMsg({ id: `gift:${tx}`, system: true, text: `🍀 ${from.name} sana ${lk.emoji} ${lk.name} (Şanslı) gönderdi! (+${earned} 💎 · değerin ${pctOf(luckyShare())})`, gift: { fromId: from.id, toIds: ['me'], emoji: lk.emoji, name: lk.name, count: 1, lucky: true, giftId: lk.id } });
-        scorePk(tx, from.id, 'me', lk.id, luckyPkPoints(lk));
-        return;
-      }
       const gift = GIFTS.find((g) => g.price === pick(INCOMING_GIFT_POOL)) ?? GIFTS[0];
       receiveDiamonds(gift.price, 'Hediye', from.id, { id: gift.id, name: gift.name, emoji: gift.emoji, count: 1 });
       // Owner bonus is calculated separately and never reduces the streamer's earnings.
@@ -2837,7 +2748,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // the repeat wheel (Çantam's are free and counted, so they don't get one).
   const sendGift = (gift: Gift, toIds: string[], count: number, fromBag = false) => {
     setGiftOpen(false);
-    const spec: ComboSpec = { lucky: false, giftId: gift.id, to: toIds, each: count };
+    const spec: ComboSpec = { giftId: gift.id, to: toIds, each: count };
     const quiet = !fromBag && comboRepeat(spec);
     const after = (n: number) => {
       if (fromBag) return;
@@ -2957,60 +2868,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (error) showAlert('Bazı hediyeler gönderilemedi', `${sent.length} kişiye gitti. ${error}`);
     return sent.length;
   };
-  /**
-   * A Lucky send on its strip (the owners' sample videos): the first gift of a person, gift and recipients brings a
-   * strip in at once; every later one adds to its count, which rolls up gift by gift. `count`: gifts each recipient
-   * got in this send. The strip leaves once that count has rolled and no gift came for a moment.
-   */
-  const luckyStrip = (from: string, toIds: string[], giftId: string, emoji: string, count: number, mult: number) => {
-    if (count < 1) return;
-    const group = `${from}|${giftId}|${[...toIds].sort().join(',')}`;
-    const live = stripsLive.current;
-    const was = live.get(group);
-    if (was) clearTimeout(was.timer);
-    const key = was?.key ?? `${group}|${++stripSeq.current}`;
-    const total = (was?.count ?? 0) + count;
-    const timer = setTimeout(() => {
-      live.delete(group);
-      // One the screen doesn't show (a fourth at once) just goes; a shown one streaks off first.
-      setLuckyStrips((l) => (l.findIndex((x) => x.key === key) < l.length - 3 ? l.filter((x) => x.key !== key) : l.map((x) => (x.key === key ? { ...x, leaving: true } : x))));
-    }, rollMs(count) + STRIP_HOLD_MS);
-    live.set(group, { key, count: total, timer });
-    if (was) {
-      setLuckyStrips((l) => l.map((x) => (x.key === key ? { ...x, count: total, mult: Math.max(x.mult, mult), leaving: false } : x)));
-      return;
-    }
-    const one = toIds.length === 1 ? toIds[0] : null;
-    const strip: LuckyStrip = {
-      key,
-      fromName: from === 'me' ? ME.name : userById(from).name,
-      fromAvatar: from === 'me' ? app.me.avatar : userById(from).avatar,
-      toText: one === null ? `${toIds.length} kişi` : one === 'me' ? 'Sana' : userById(one).name,
-      ...(one !== null && { toAvatar: (one === 'me' ? app.me.avatar : userById(one).avatar) ?? '' }),
-      giftId,
-      emoji,
-      count: total,
-      mult,
-    };
-    setLuckyStrips((l) => [...l.slice(-5), strip]);
-  };
-  /** A Lucky send another phone made (the server announced it): the flight from the middle, its video and its strip. */
-  const showLuckyFrom = (from: string, toIds: string[], s: LuckySignal) => {
-    // The packet names the package's icon and price (newer servers): one this phone hasn't read is drawn and counted.
-    noteLuckyIcon(s.giftId, s.icon);
-    const price = luckyGift(s.giftId)?.price ?? s.price ?? 0;
-    toIds.forEach((to) => logGift(from, to, { id: s.giftId, name: s.name, emoji: s.emoji, price }, s.count));
-    if (price) addContrib(from, price * s.count * toIds.length);
-    // The gift itself only with "Şanslı hediyeleri göster" on (Efektler ve ses); the strip always.
-    if (settings.luckyFx) {
-      flyLucky(s.emoji, toIds, s.giftId);
-      // Its video, as a gift's: only with gift effects on (Efekt ayarları, the room's choice), never minimized.
-      if (showFx(price) && visibleRef.current) playLuckyFx({ id: s.giftId, name: s.name, emoji: s.emoji, price }, from, toIds, s.count);
-    }
-    // No chat line (thousands of sends would bury the chat): one strip once the send is over. The sender may hide
-    // their name on wins, which the server doesn't say: the strip names the sender, as the gift line did.
-    luckyStrip(from, toIds, s.giftId, s.emoji, s.count, s.bigWin > 0 ? s.best : 0);
-  };
   /** A gift line, the seat flight and the big effect (mine or one another phone announced). `quiet`: no chat line
    *  (a repeat of mine the wheel counts). */
   const showGift = (from: string, toIds: string[], gift: Gift, count: number, quiet = false) => {
@@ -3024,106 +2881,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     addMsg({ system: true, text: `🎁 ${fromName}, ${toText} ${gift.emoji} ${gift.name} x${count} gönderdi!`, gift: { fromId: from, toIds, emoji: gift.emoji, name: gift.name, count, giftId: gift.id } });
   };
 
-  // Lucky: `count` gifts to each person picked, one draw per gift; no send cap beyond the balance.
-  // Server room: the server takes the price, gives each recipient their 20 % as diamonds, draws and pays the rewards
-  // in game coins, then tells the room (server/api/lucky.mjs). Offline demo: lib/lucky plays it on this phone.
-  // `viaWheel`: a repeat from the wheel (its stored list). True (or resolves true) when every gift went out.
-  /** `times`: combo taps sent together (the wheel's taps made while the last send was on its way), count × times each. */
-  const sendLuckyGift = (giftId: string, picked: string[], count = 1, viaWheel = false, times = 1): boolean | Promise<boolean> => {
-    setGiftOpen(false);
-    const spec: ComboSpec = { lucky: true, giftId, to: picked, each: count };
-    if (offlineBlocked()) return false;
-    // Live mode: a sample room's people are not real, and real coins never go to them.
-    if (liveMode() && !real) {
-      stopCombo(spec);
-      showAlert('Şanslı hediye gönderilemedi', 'Bu örnek odada hediye gönderilemez. Hediyeleri gerçek odalarda gönderebilirsin.');
-      return false;
-    }
-    const toIds = stillHere(picked);
-    if (!toIds.length) {
-      stopCombo(spec);
-      showAlert('Şanslı hediye gönderilemedi', 'Seçtiğin kişiler artık odada değil.');
-      return false;
-    }
-    if (real) return deliverLiveLucky(spec, toIds, viaWheel, times);
-    // One wallet charge (and at most one reward and one refund row) for the whole send; each gift still draws apart.
-    const { records, error } = sendLuckyBatch(
-      { userId: 'me', userAge: app.me.age, roomId: id, giftId, to: toIds.map((t) => ({ id: t, name: userById(t).name })), count: count * times },
-      { spend: spendCoins, credit: addCoins, blocked: spendBlock },
-    );
-    if (!records.length) {
-      errorHaptic();
-      stopCombo(spec);
-      showAlert('Şanslı hediye gönderilemedi', error ?? 'Gönderilemedi.');
-      return false;
-    }
-    // PK scores the recipient's 20 % share of the gift value, never the reward (the server does it in a server room).
-    records.forEach((r) => scorePk(r.txId, 'me', r.toId, r.giftId, luckyPkPoints(r)));
-    const spent = records.reduce((n, r) => n + r.price, 0);
-    if (!isOwn) addFanPoints(hostId, Math.ceil(spent / 10), `Hediye gönderdin (${spent} jeton)`);
-    showLuckySend(records, toIds, count * times, error, spec, viaWheel, times);
-    return !error;
-  };
-  const deliverLiveLucky = async (spec: ComboSpec, toIds: string[], viaWheel: boolean, times = 1) => {
-    const { giftId, each: count } = spec;
-    const g = luckyGift(giftId);
-    // The daily limit holds here too (the balance is the server's to check).
-    const limited = g ? spendBlock(g.price * count * times * toIds.length) : null;
-    if (limited && limited !== 'Yetersiz bakiye.') {
-      errorHaptic();
-      stopCombo(spec);
-      showAlert('Şanslı hediye gönderilemedi', limited);
-      return false;
-    }
-    try {
-      // A win is announced in every room; with my name only when I let it (Ayarlar › Gizlilik).
-      const { records } = await liveLuckySend(giftId, toIds, count, id, settings.luckyAnnounce, times);
-      if (records.length) showLuckySend(records, toIds, count * times, null, spec, viaWheel, times);
-      return records.length > 0;
-    } catch (e) {
-      errorHaptic();
-      stopCombo(spec);
-      const text = errorText(e);
-      showAlert('Şanslı hediye gönderilemedi', text, /Yetersiz/i.test(text) ? [{ text: 'Tamam', style: 'cancel' }, { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') }] : undefined);
-      // A closed package or the day's limit: the sheet shows it from now on.
-      void refreshLucky().catch(() => {});
-      return false;
-    }
-  };
-  /** What a Lucky send I made shows: the gift lines, the flight, the results and the win news. */
-  const showLuckySend = (records: LuckyRecord[], toIds: string[], count: number, error: string | null, spec: ComboSpec, viaWheel: boolean, times = 1) => {
-    const first = records[0];
-    const spent = records.reduce((n, r) => n + r.price, 0);
-    const reward = records.reduce((n, r) => n + r.reward, 0);
-    const best = records.reduce((a, b) => (b.mult > a.mult ? b : a), first);
-    const sentTo = [...new Set(records.map((r) => r.toId))];
-    successHaptic();
-    records.forEach((r) => {
-      logGift('me', r.toId, { id: r.giftId, name: r.giftName, emoji: r.emoji, price: r.price }, 1);
-      app.recordGift(r.toId, r.giftId, 1);
-    });
-    bump('giftsSent', records.length);
-    addContrib('me', spent);
-    if (settings.luckyFx) flyLucky(first.emoji, sentTo, first.giftId);
-    // No chat line per send (Güncelleme 8): it counts on its strip, the wheel's repeats too. The count is what each
-    // recipient got (a gift some didn't get still counts for the others).
-    const each = new Map<string, number>();
-    records.forEach((r) => each.set(r.toId, (each.get(r.toId) ?? 0) + 1));
-    luckyStrip('me', sentTo, first.giftId, first.emoji, Math.max(...each.values()), reward > 0 ? best.mult : 0);
-    if (error) addMsg({ system: true, text: `🍀 ${toIds.length * count - records.length} Şanslı hediye gönderilemedi (jetonu iade edildi): ${error}` });
-    // Every win is announced in all rooms (banner); the user can hide their name in Ayarlar.
-    if (reward > 0) {
-      const wins = records.filter((r) => r.reward > 0).length;
-      announceWin({ userName: ME.name, avatar: app.me.avatar, source: `Şanslı › ${first.giftName}`, roomTitle: roomTitleOf(id), mult: best.mult, amount: reward, wins: wins > 1 ? wins : undefined }, { mine: true });
-    }
-    // The package's video first, when it has one and effects are on; the result card comes once it is over, and only
-    // for a win ("Bu sefer ödül çıkmadı" no more, Güncelleme 8).
-    // No result card in the middle any more (owners, 21 Nov 2026: the win's banner at the top says it).
-    if (settings.luckyFx && showFx(first.price) && visibleRef.current) playLuckyFx({ id: first.giftId, name: first.giftName, emoji: first.emoji, price: first.price }, 'me', sentTo, count);
-    // Some gifts didn't go (the balance ran out): the wheel stops; else it counts this send.
-    if (error) stopCombo(spec);
-    else countCombo(spec, viaWheel, times);
-  };
 
   // --- The repeat wheel (components/room/gift-combo) ------------------------------------------------------------
   /** The wheel repeats a stored list: anyone who has left the room since is left out (never charged for). */
@@ -3141,39 +2898,33 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   /** A send of `spec` failed or reached only some: its wheel goes (the usual message already said why). */
   const stopCombo = (spec: ComboSpec) => setCombo((c) => (c && sameCombo(c, spec) ? null : c));
   // Taps go out one after another: one while the last send is on its way waits for it (server rooms), so the count
-  // follows what really went out and a failed send stops the wheel with a single message. Şanslı taps made meanwhile
-  // go out together as one request (`times`), however fast the taps: one request per answer, never one per tap
-  // (owners, 21 Nov 2026: a fast combo ran into "Çok fazla istek" and stopped the wheel).
+  // follows what really went out and a failed send stops the wheel with a single message.
   const comboTaps = useRef({ busy: false, more: 0 });
   const tapCombo = () => {
     if (!combo) return;
     const q = comboTaps.current;
     if (q.busy) {
-      q.more = Math.min(q.more + 1, combo.lucky ? LUCKY_TIMES_MAX : COMBO_MORE);
+      q.more = Math.min(q.more + 1, COMBO_MORE);
       return;
     }
-    void runCombo({ lucky: combo.lucky, giftId: combo.giftId, to: combo.to, each: combo.each });
+    void runCombo({ giftId: combo.giftId, to: combo.to, each: combo.each });
   };
   const runCombo = async (spec: ComboSpec) => {
     const q = comboTaps.current;
     q.busy = true;
     try {
-      let times = 1;
       for (;;) {
-        const ok = await (spec.lucky ? sendLuckyGift(spec.giftId, spec.to, spec.each, true, times) : giftAgain(spec));
+        const ok = await giftAgain(spec);
         const c = comboRef.current;
         if (!ok || !q.more || !c || !sameCombo(c, spec)) break;
-        // Şanslı: every tap made meanwhile in the next request; a plain gift: the next tap.
-        // Never more than the server draws in one request (×777 to many people); the rest go in the next.
-        times = spec.lucky ? Math.max(1, Math.min(q.more, Math.floor(LUCKY_DRAWS_MAX / (spec.each * Math.max(1, spec.to.length))))) : 1;
-        q.more -= times;
+        q.more -= 1;
       }
     } finally {
       q.busy = false;
       q.more = 0;
     }
   };
-  const comboGift = combo ? (combo.lucky ? luckyGift(combo.giftId) : giftById(combo.giftId)) : undefined;
+  const comboGift = combo ? giftById(combo.giftId) : undefined;
 
   const sendEnvelope = (amount: number, count: number) => {
     setPanel(null);
@@ -3202,19 +2953,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     addCoins(share, 'Oda zarfı');
     addMsg({ system: true, text: `🧧 Zarftan ${share} jeton kaptın!` });
     setEnvelope(null);
-  };
-
-  const playDice = (bet: number) => {
-    // Same house rule and payout pool as the casino (lib/games, lib/casino-odds).
-    const r = playDuel(bet);
-    if (!r.ok) {
-      showAlert('Zar Düellosu', r.reason);
-      return null;
-    }
-    const { me, them, payout } = r;
-    const opponent = pick(seatedOthers.length ? seatedOthers : USERS.map((u) => u.id));
-    addMsg({ system: true, text: `🎲 ${ME.name} (${me}) vs ${userById(opponent).name} (${them}) → ${payout > 0 ? `${ME.name} kazandı! +${payout} (oyun bakiyesine)` : 'kaybettin'}` });
-    return { me, them, opponent };
   };
 
   const liveMusicAct = (body: MusicAction) => void roomMusicAction(id, body).catch((e) => showAlert('Müzik değişmedi', errorText(e)));
@@ -3330,28 +3068,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ]);
   };
 
-  // --- Games (Oyun Merkezi spec): opened over the room; never touch seats, mic or membership ------------
-  const openRoomGame = (gid: string) => {
-    const g = gameCatalog.roomGames.find((x) => x.id === gid);
-    if (!g || !g.active) return;
-    setPanel(null);
-    if (!g.playable) return showAlert(g.name, 'Bu oyun yakında geliyor.');
-    if (g.startBy === 'owner_mod' && myRole === 'member') return showAlert('Masayı oda yönetimi açar', `Açık bir ${g.name} masasına davetle katılabilirsin.`);
-    setGame({ kind: 'room', id: g.id });
-    setGameMin(false);
-    // A server room's table opens on the server; the room hears of it from there (useTableNews).
-    if (!real) addMsg({ system: true, text: `🎮 ${ME.name} ${g.name} masası açtı · ${g.minPlayers === g.maxPlayers ? g.minPlayers : `${g.minPlayers}–${g.maxPlayers}`} oyuncu` });
-  };
-  const openCasino = (gid: CasinoGame['id']) => {
-    const g = gameCatalog.casino.find((x) => x.id === gid);
-    if (!g) return;
-    setPanel(null);
-    const access = casinoAccess(g, gameEntry, app.wealthLevel);
-    if (!access.ok)
-      return showAlert(g.name, access.reason, access.needWealth ? [{ text: 'Kapat', style: 'cancel' }, { text: 'Cömertlik Seviyem', onPress: () => router.push('/seviye') }] : undefined);
-    setGame({ kind: 'casino', id: g.id });
-    setGameMin(false);
-  };
+  // An API game opens on its own screen (app/oyun); the room keeps going behind it, mic and seat included.
+  const openApiGame = (gid: string) => router.push({ pathname: '/oyun', params: { id: gid } });
   const menuSections: MenuSection[] = [
     {
       title: 'Etkileşimli Oyunlar',
@@ -3369,36 +3087,15 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         ...(mayDj ? [{ key: 'dj', label: 'DJ modu', emoji: '🎧', art: ROOM_ICON_ART.dj, colors: ['#7C3AED', '#DB2777'] as [string, string], onPress: () => setPanel('dj') }] : []),
       ],
     },
-    // The free room games are opened by the room's staff (owner and admins); everyone else joins the table they open.
-    // A server room plays them at the server's table (Ludo, Renk Kartları, XOX), so there everyone sees the section to
-    // sit at an open table; Okey (bots on this phone) stays in the demo. A game the server shut isn't listed.
-    ...((canManage || real) && gameCatalog.roomGames.some((g) => g.active && !shut(g.id) && (!real || !g.playable || isTableGame(g.id)))
+    // Oyunlar: the games a provider plays by API (lib/live/api-games, server/api/game-providers.mjs), when the server
+    // lists any. One opens on its own screen over the room (app/oyun); the room keeps going, mic and seat included.
+    // The app's own games (Oyun Salonu, Rüzgâr Gülü, the room tables, Şanslı hediye) left the app in Kasım 2026.
+    ...(apiGames.games.length
       ? [
           {
-            title: 'Oda Oyunları · ücretsiz',
+            title: 'Oyunlar',
             variant: 'tile',
-            note: canManage ? 'Masayı aç, herkes katılsın' : 'Açık masaya otur',
-            items: gameCatalog.roomGames
-              .filter((g) => g.active && !shut(g.id) && (!real || !g.playable || isTableGame(g.id)))
-              .map((g) => ({ key: `rg-${g.id}`, label: g.name, emoji: g.emoji, art: gameArtOf(g.id), hue: gameHueOf(g.id), badge: g.playable ? undefined : ('SOON' as const), onPress: () => openRoomGame(g.id) })),
-          } satisfies MenuSection,
-        ]
-      : []),
-    // Oyun Salonu only exists for Cömertlik Lv.2 and up; below that the room menu has no trace of it. A live build
-    // plays every one of its games on the server (lib/live/casino); a game the server switched off isn't listed.
-    ...(casinoVisible(app.wealthLevel, app.paidGames) && (!shut('wheel') || gameCatalog.casino.some((g) => g.active && !shut(g.id) && g.fromRoom))
-      ? [
-          {
-            title: 'Oyun Salonu',
-            variant: 'tile',
-            note: 'Sonuçlar sunucuda doğrulanır · jeton harcaması günlük limite dahildir',
-            items: [
-              // Rüzgâr Gülü: the server plays it (components/games/wheel); Oyun Salonu is only shown from Lv.2.
-              ...(shut('wheel') ? [] : [{ key: 'cg-ruzgar', label: 'Rüzgâr Gülü', icon: 'compass' as const, art: salonArt('oyun-ruzgar-gulu'), hue: '#F6BD60', badge: 'NEW' as const, onPress: () => (setPanel(null), setGame({ kind: 'wheel' }), setGameMin(false)) }]),
-              ...gameCatalog.casino
-                .filter((g) => g.active && !shut(g.id) && g.fromRoom)
-                .map((g) => ({ key: `cg-${g.id}`, label: g.name, emoji: g.emoji, art: gameArtOf(g.id), hue: gameHueOf(g.id), onPress: () => openCasino(g.id) })),
-            ],
+            items: apiGames.games.slice(0, 8).map((g) => ({ key: `ag-${g.id}`, label: g.name, emoji: '🎮', uri: g.icon ?? undefined, hue: '#7C3AED', onPress: () => openApiGame(g.id) })),
           } satisfies MenuSection,
         ]
       : []),
@@ -3501,7 +3198,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const serverTop = useRoomTop(id, real && unlocked, giftLog[0]?.id);
   // Oda roketi (lib/live/room-rocket): a server room's rocket today; read again after gifts and when it launches.
   const roomRocket = useRoomRocket(real && unlocked ? id : null, { open: panel === 'rocket', bump: giftLog[0]?.id, onNews: playRocketFx });
-  const rocketShown = full && !game && !combo && !moving && !emojiOpen && !typing && !chatRefused && !!roomRocket.rocket?.on;
+  const rocketShown = full && !combo && !moving && !emojiOpen && !typing && !chatRefused && !!roomRocket.rocket?.on;
   const top3 = real ? serverTop : ranking.slice(0, 3).map(([uid]) => uid);
 
   // Mic invites I sent: announce each answer once (accepted, declined, no answer, no free mic left).
@@ -3585,7 +3282,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const chipMentions = useMemo(() => (unseenMentions.length ? mentionsIn(unseenMentions, new Set(messages.map((m) => m.id))) : unseenMentions), [unseenMentions, messages]);
   const mentionsSeen = useCallback((ids: string[]) => setUnseenMentions((l) => seenMentions(l, ids)), []);
   // A line on screen counts as seen only while the chat can be read: the room in front, no sheet or game over it.
-  const chatAttended = full && !panel && !giftOpen && !peopleOpen && !inboxOpen && !person && !sheet && !seatMenu && !(game && !gameMin);
+  const chatAttended = full && !panel && !giftOpen && !peopleOpen && !inboxOpen && !person && !sheet && !seatMenu;
 
   const peopleActions: ParticipantActions = {
     invite: (uid) => {
@@ -3659,7 +3356,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       setFxStage(emptyStage<StagePlay>());
       setCombo(null);
       setEntries(emptyEntryLine());
-      if (game) setGameMin(true);
     }
   }
   // Video Odası Gizlilik Koruması: while the room is on screen, this phone blocks screenshots and screen recording.
@@ -3837,24 +3533,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       </View>
     );
 
-  // The game keeps running while the room is minimized, so it is the one piece rendered in both states.
-  // Same root View and a fixed key in both returns, so React keeps the game's state across the switch.
-  const gamePanel = game ? (
-    <GamePanel
-      key="game"
-      open={game}
-      entry={gameEntry}
-      players={gamePlayers}
-      canOpenTable={canManage}
-      hidden={gameMin || !full}
-      voice={{ seated: amSeated, micOn, onToggleMic: () => !devicesBusy() && setMicOn((m) => !m) }}
-      onSwitch={setGame}
-      onMinimize={() => ((menuReturn.current = []), setGameMin(true))}
-      onClose={() => (setGame(null), backToMenu())}
-      onInvite={(name) => addMsg({ system: true, text: `🎮 ${ME.name} herkesi ${name} masasına davet ediyor! Katılmak için Menü › Oda Oyunları` })}
-    />
-  ) : null;
-
   // The effect on the stage now (lib/fx-queue). More recipients of its send join its banner while it plays.
   const cueNow = fxStage.now;
   const stageFx = (() => {
@@ -3879,7 +3557,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   if (!unlocked) return full ? <PasswordGate title={title} password={password} onPass={() => setUnlocked(true)} /> : null;
   // Minimized: the host hides this view, so drawing seats, chat and effects would be wasted work on
   // every room tick. Session, audio and timers live in hooks above and keep running.
-  if (!full) return <View style={{ flex: 1, backgroundColor: colors.bg }}>{gamePanel}</View>;
+  if (!full) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   // The notices floating over the room start under the Balkon bar, over the chat, so they never lie on the mics (while
   // typing the chat has no room for them: right under the header).
   const noticeTop = typing || !headerH || !balkonLine ? insets.top + headerH + 4 : insets.top + headerH + balkonLine + 6;
@@ -4068,7 +3746,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               />
             }
             chat={(onBasis) => (
-              <ChatFeed messages={messages} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? () => setEmojiOpen(false) : undefined} sideRoom={wheelShown || rocketShown || (bagsUp && !typing) ? WHEEL_ROOM : 0} mentions={chipMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
+              <ChatFeed messages={messages} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? () => setEmojiOpen(false) : undefined} sideRoom={rocketShown || (bagsUp && !typing) ? WHEEL_ROOM : 0} mentions={chipMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
             )}
             overlay={
               emojiOpen && (
@@ -4135,7 +3813,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               if (!typing) setControlsH(Math.round(e.nativeEvent.layout.height));
             }}
           >
-            {!typing && <RoundBtn label="Menü" icon="ellipsis-horizontal" onPress={() => (setPanel('menu'), void refreshCasino())} />}
+            {!typing && <RoundBtn label="Menü" icon="ellipsis-horizontal" onPress={() => (setPanel('menu'), void apiGames.refresh())} />}
             {/* The whole pill opens the keyboard, not only the words' narrow strip. */}
             <Pressable style={[styles.inputWrap, narrowBar && styles.inputWrapNarrow]} onPress={() => inputRef.current?.focus()} accessible={false}>
               <Pressable
@@ -4214,7 +3892,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         <LuckyBagFloat
           bags={bags.bags.filter((b) => !blocked.has(b.from.id))}
           now={bags.now}
-          bottom={bagsStack && (wheelShown || combo || rocketShown) ? overBar + (wheelShown || combo ? bagLift : 0) + (rocketShown ? ROCKET_STACK : 0) : overBar}
+          bottom={bagsStack && (combo || rocketShown) ? overBar + (combo ? bagLift : 0) + (rocketShown ? ROCKET_STACK : 0) : overBar}
           still={settings.reduceMotion}
           onOpen={(b) => {
             setBagOutcome(null);
@@ -4247,7 +3925,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         initialTo={giftTo}
         coins={coins}
         onSend={sendGift}
-        onSendLucky={sendLuckyGift}
         onSendBond={sendBondGift}
         bonds={roomBonds}
       />
@@ -4484,7 +4161,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           onJoin={joinLuckyBag}
         />
       )}
-      <DiceModal visible={panel === 'dice'} onClose={closePanel} onPlay={playDice} />
       <ContribBoard
         visible={panel === 'contrib'}
         onClose={closePanel}
@@ -4702,35 +4378,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       )}
       {bursts.length > 0 && <GiftBursts bursts={bursts} onDone={(k) => setBursts((b) => b.filter((x) => x.key !== k))} />}
       {flights.length > 0 && <GiftFlights flights={flights} onDone={(k) => setFlights((f) => f.filter((x) => x.key !== k))} />}
-      {gamePanel}
-      {game && gameMin && (
-        <Pressable style={[styles.gameChip, { bottom: overBar }, (bagsUp || !!combo) && { right: CORNER_ROOM, maxWidth: win.width - CORNER_ROOM - 12 }]} onPress={() => setGameMin(false)} accessibilityLabel="Oyuna dön">
-          <Text style={styles.gameChipText}>🎮 Oyun devam ediyor · aç</Text>
-        </Pressable>
-      )}
-      {/* Rüzgâr Gülü shortcut: one tap from the room, only where the Oyun Salonu exists (Cömertlik Lv.2+). It steps
-          aside while the emoji panel, the keyboard or a refusal note is up, so it never covers their text. */}
+      {/* Oda roketi shortcut: one tap from the room while the room's rocket is on. */}
       {rocketShown && (!bagsUp || bagsStack) && roomRocket.rocket && (
-        <RocketShortcut rocket={roomRocket.rocket} onPress={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar + (wheelShown ? WHEEL_STACK : 0) }]} />
-      )}
-      {wheelShown && (!bagsUp || bagsStack) && (
-        <Pressable style={[styles.wheelBtn, { bottom: overBar }]} onPress={() => (setGame({ kind: 'wheel' }), setGameMin(false))} accessibilityRole="button" accessibilityLabel="Rüzgâr Gülü">
-          <SalonArt
-            name="oyun-ruzgar-gulu"
-            size={46}
-            fallback={
-              <View style={styles.wheelDisc}>
-                <Ionicons name="compass" size={26} color="#3A2A08" />
-              </View>
-            }
-          />
-          <Text style={styles.wheelText}>Rüzgâr Gülü</Text>
-        </Pressable>
+        <RocketShortcut rocket={roomRocket.rocket} onPress={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />
       )}
       {stageFx}
       {combo && comboGift && (
         <GiftCombo
-          key={`${combo.lucky ? 'lucky' : 'gift'}-${combo.giftId}-${combo.to.join()}-${combo.each}`}
+          key={`gift-${combo.giftId}-${combo.to.join()}-${combo.each}`}
           giftId={combo.giftId}
           emoji={comboGift.emoji}
           name={comboGift.name}
@@ -4742,10 +4397,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           onExpire={() => setCombo(null)}
         />
       )}
-      {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}
       {/* Platform-wide win announcements (every room shows every win): a short pill at the very top, under the room's
           own bar (owners, 21 Nov 2026), clear of the seats and the entry banners. */}
-      {visible && !promptUp && <WinBanner top={insets.top + 50} still={settings.reduceMotion} />}
+      {visible && !promptUp && <NewsBanner top={insets.top + 50} still={settings.reduceMotion} />}
       {entries.now &&
         (entryMedia ? (
           // A video entry (Ejderha): the name banner over the full-screen clip, which ends the turn; the team's own

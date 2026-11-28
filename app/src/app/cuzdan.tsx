@@ -18,7 +18,7 @@ import { Art } from '@/components/Art';
 import { AmbientGold } from '@/components/fx/ambient-gold';
 import { GlintIcon } from '@/components/fx/glint-icon';
 
-import { Coins } from '@/components/games/fx/coins';
+import { Coins } from '@/components/fx/coins';
 import { icon3dSource } from '@/components/Icon3D';
 import { bestValue, bonusPct, packRim, type PackRim } from '@/lib/coin-shop-look';
 import { successHaptic } from '@/lib/haptics';

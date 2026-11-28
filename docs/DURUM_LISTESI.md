@@ -280,8 +280,8 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 24 | Mikrofon kuyruğu (el kaldırma) | Çalışıyor | Başta kapalı, Oda ayarlarından açılıyor |
 | 25 | Mikrofon değişikliği herkeste aynı | Telefonda denenmeli | |
 | 26 | Küçük mikrofon, büyüyen sohbet | Çalışıyor | |
-| 27 | Rüzgâr Gülü odada | Seviyeyle açılır | Cömertlik Lv.2'de açılır. Düğmesi örnekteki gibi sağ altta. 26 Kasım: her oyun gibi Canlı ayarlar › Oyun Salonu'ndan kapanır ya da yalnız yöneticilere açılır; yeni APK'da kısayol ve menü kalkar, eski APK'da dokununca "Rüzgâr Gülü şu an kapalı" ([`OYUN_MERKEZI.md`](OYUN_MERKEZI.md) › Oyun anahtarları) |
-| 28 | Uğurlu hediyeler ve yönetimi | Seviyeyle açılır | Cömertlik Lv.2 ve 18 yaş gerekir. Yeni APK'da rafta kazanç tutarı ve kasa ayrıntısı yazmaz, yalnız nasıl oynanır ve olasılık tablosu (Güncelleme 7). Yönetimi: Yönetim sitesinde Uygulama › Şanslı hediye ayarı; yeni APK'da Ayarlar › Yönetim siteyi açar (eski APK'larda Ayarlar › Yönetim › Uğurlu hediyeler, sadece yönetici hesaplar). Güncelleme 7 madde 10 (sahip kararı, hukuk sorusu açık): panelden yeni paket eklenebilir, her pakete ikon ve video verilebilir (sunucu hazır; panel sayfası ayrıca yapılacak). Yeni APK ikonu gösterir, kendi gönderiminde önce videoyu sonra sonucu oynatır, gösterdiği fiyat ya da olasılık değiştiyse gönderim reddedilir ve jeton düşmez; eski APK yeni paketi varsayılan resimle gösterir, videoyu oynatmaz. Videolu Şanslı gönderimi telefonda denenmeli |
+| 27 | Rüzgâr Gülü odada | Kaldırıldı | 28 Kasım 2026: uygulamanın kendi oyunları yeni APK'dan çıkarıldı, sunucuda kapalı ([`OYUN_MERKEZI.md`](OYUN_MERKEZI.md) › Oyunlar APK'dan çıktı). Eski APK'da dokununca "Rüzgâr Gülü şu an kapalı". |
+| 28 | Uğurlu hediyeler ve yönetimi | Kaldırıldı | 28 Kasım 2026: Şanslı hediye yeni APK'dan çıkarıldı (hediye panelinde Şanslı rafı yok), sunucuda kapalı; eski APK'larda raf boş kalır, gönderim reddedilir, jeton düşmez. Geçmişteki Şanslı satırları gelir geçmişinde görünmeye devam eder. |
 
 ## Belge 2: Güncelleme 2
 
@@ -328,6 +328,15 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 60 | Çevrim içi hizmet | Çalışıyor | Sık sorulanlar ve e-posta var, canlı destek yok |
 
 ---
+
+## Oyunlar APK'dan çıktı, API oyunlarına yer açıldı (28 Kasım 2026, sahiplerin isteği)
+
+| Madde | Durum | Not |
+|---|---|---|
+| Oyun Salonu (bütün makineler, Yörünge, Pachinko), Rüzgâr Gülü, oda masaları (Ludo, Renk Kartları, XOX, Dört Taş, Okey), Zar Düellosu | Kaldırıldı | Kodu, görselleri ve sesleri yeni APK'da yok. Sunucuda da kapalı (`BUILTIN_GAMES`), eski APK'lar için de. Oyun bakiyesi silinmedi. |
+| Şanslı hediye | Kaldırıldı | Hediye panelinde raf yok, odada şerit ve tekrar çarkında Şanslı yok. Sunucuda kapalı. |
+| Oyunlar (API oyunları) | Sunucu listelerse görünür | Profil › Oyunlar kartı, ana sayfadaki Oyunlar kısayolu ve oda menüsündeki Oyunlar bölümü yalnız sunucuda açık bir oyun varken görünür; bugün hiç yok. Oyun kendi ekranında, WebView içinde açılır; oda arkada devam eder. Telefonda denenmeli: ilk sağlayıcı bağlanınca. ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
+| Oda roketi, Şanslı çanta | Değişmedi | Oyun değil, oda özelliği; Oda roketi kapalı gelir. Kaldırılsın mı, sahiplerin kararı. |
 
 ## Kalanlar: tam liste
 

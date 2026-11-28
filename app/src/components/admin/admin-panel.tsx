@@ -20,14 +20,12 @@ import { makeStyles, radius, space, useTheme } from '@/theme';
 import { AccountSheet } from './account-sheet';
 import { AgencyPayoutsSection } from './agency-payouts';
 import { LiveSettingsSection, loadLiveAccess, type LiveAccess } from './live-settings';
-import { LuckySection } from './lucky';
 import { OverviewSection, type Tab } from './overview';
 import { AdminContext, InputSheet, LoadState, SectionScroll, Toast, useLoad, type AdminCtx, type Load, type SheetSpec } from './parts';
 import { RefundsSection } from './refunds';
 import { ReportsSection } from './reports';
 import { SanctionUserScreen } from './sanction-user';
 import { SanctionsSection } from './sanctions';
-import { CasinoReportSection } from './casino-report';
 import { EventsAdminSection } from './events-admin';
 import { GiftsAdminSection } from './gifts-admin';
 import { SupportSection } from './support';
@@ -40,8 +38,6 @@ const TABS: { key: Tab; label: string; count?: keyof Pending }[] = [
   { key: 'kullanici', label: 'Kullanıcılar' },
   { key: 'ayarlar', label: 'Canlı ayarlar' },
   { key: 'hediye', label: 'Hediyeler' },
-  { key: 'ugurlu', label: 'Şanslı hediyeler' },
-  { key: 'oyun', label: 'Oyun Salonu' },
   { key: 'etkinlik', label: 'Etkinlikler' },
   { key: 'duyuru', label: 'Duyurular' },
   { key: 'cekim', label: 'Para çekme', count: 'withdrawals' },
@@ -160,7 +156,7 @@ function PanelBody({
   const showLive = isAdmin && !moderator && (!!live.data?.view || !!live.error);
   const tabs = moderator
     ? TABS.filter((t) => t.key === 'yaptirim' || t.key === 'destek')
-    : TABS.filter((t) => (t.key !== 'yaptirim' || showSanctions) && (t.key !== 'ayarlar' || showLive) && (t.key !== 'hediye' || isAdmin) && (t.key !== 'ugurlu' || isAdmin) && (t.key !== 'oyun' || isAdmin) && (t.key !== 'etkinlik' || isAdmin) && (t.key !== 'duyuru' || isAdmin));
+    : TABS.filter((t) => (t.key !== 'yaptirim' || showSanctions) && (t.key !== 'ayarlar' || showLive) && (t.key !== 'hediye' || isAdmin) && (t.key !== 'etkinlik' || isAdmin) && (t.key !== 'duyuru' || isAdmin));
 
   const ctx: AdminCtx = {
     toast: (text) => setToast((t) => ({ text, n: (t?.n ?? 0) + 1 })),
@@ -220,8 +216,6 @@ function PanelBody({
           <View style={{ flex: 1 }}>
             {tab === 'ayarlar' && <LiveSettingsSection load={live} />}
             {tab === 'hediye' && <GiftsAdminSection />}
-            {tab === 'ugurlu' && <LuckySection />}
-            {tab === 'oyun' && <CasinoReportSection />}
             {tab === 'etkinlik' && <EventsAdminSection />}
             {tab === 'duyuru' && <TeamSection />}
             {tab === 'ozet' && <OverviewSection pending={pending.data} onPending={pending.reload} goTo={setTab} />}

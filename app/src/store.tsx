@@ -24,7 +24,6 @@ import { validAnyIban } from '@/lib/withdraw-rules';
 import { DEMO_DECOR, DEMO_ROOM_COVER, demoDecorOf, type DemoDecor } from '@/lib/room-decor';
 import { isFiniteNumber, oneOf, withDefaults } from '@/lib/saved-state';
 import { ME_DEFAULT, parkAccount, readSnapshot, unparkAccount, type Snapshot } from '@/lib/snapshot';
-import { setGameVolume } from '@/lib/game-sound';
 import { setHapticsEnabled } from '@/lib/haptics';
 import { setNoiseSuppression, setRawMic } from '@/lib/room-session';
 import { CONVERSATIONS, ME, isServerId, type Conversation, type EventShareCard, type RoomInviteCard, type User } from '@/data/mock';
@@ -598,7 +597,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   useEffect(() => {
     settingsRef.current = settings;
     setHapticsEnabled(settings.haptics);
-    setGameVolume(settings.gameVolume);
   }, [settings]);
   // "Mikrofon denoise" (Efektler ve ses): the AI cleaning on every mic this phone sends, rooms and 1v1 calls alike.
   useEffect(() => setNoiseSuppression(settings.micDenoise), [settings.micDenoise]);

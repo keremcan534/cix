@@ -42,6 +42,7 @@ import { closestRooms, type RoomMatch } from '@/lib/closest';
 import { similarity } from '@/lib/similarity';
 import { useApp } from '@/store';
 import { isLockedRoom, liveMode, message as errorText, oneOnOneOpen, reloadServerRooms, rememberUser, toLocal, useServerRooms, useServerRoomsState } from '@/lib/live';
+import { useApiGames } from '@/lib/live/api-games';
 import { setRoomFollow, useFollowedRooms } from '@/lib/live/room-follow';
 import { useJoinedRooms } from '@/lib/live/room-social';
 import { openEvents } from '@/components/events/open';
@@ -60,6 +61,8 @@ const MINE_TABS: { key: MineTab; label: string }[] = [
 
 export default function RoomsScreen() {
   const { coins, checkedInToday, notifications, following, recentRooms, blocked, me, myRoom, agencyId, familyId } = useApp();
+  // API oyunları (lib/live/api-games): the shelf's Oyunlar tile only when the server lists any.
+  const apiGames = useApiGames();
   const [main, setMain] = useState<MainTab>('rec');
   const [mineTab, setMineTab] = useState<MineTab>('recent');
   const [cat, setCat] = useState<RoomTab>('Popüler');
@@ -181,7 +184,7 @@ export default function RoomsScreen() {
             <View style={{ gap: 14, paddingBottom: 4 }}>
               <RoomBanners />
               {closest && <ClosestRoomCard match={closest} />}
-              <QuickStrip coins={coins} checkedInToday={checkedInToday} />
+              <QuickStrip coins={coins} checkedInToday={checkedInToday} games={apiGames.games.length > 0} />
               {similarPeople.length > 0 && <SimilarPeople people={similarPeople} rooms={visible} />}
               <CategoryBar cat={cat} onCat={setCat} countryArt={country === 'ALL' ? null : countryArt(country)} onCountry={() => setSheet('country')} />
             </View>
@@ -333,12 +336,13 @@ const SHELF_TONE: Record<keyof typeof SHELF_ART, { bg: [string, string]; edge: s
   games: { bg: ['#FCE0DE', '#F6C3C2'], edge: '#F1BDBB', bar: '#EE6A6A', ink: '#33182A' },
   tasks: { bg: ['#ECE6F9', '#DACFF3'], edge: '#CDBFEF', bar: '#9A7BDD', ink: '#1F2340' },
 };
-function QuickStrip({ coins, checkedInToday }: { coins: number; checkedInToday: boolean }) {
+/** `games`: the server lists API games (lib/live/api-games); without any, the shelf has no Oyunlar tile. */
+function QuickStrip({ coins, checkedInToday, games }: { coins: number; checkedInToday: boolean; games: boolean }) {
   const styles = useStyles();
   const items: { key: keyof typeof SHELF_ART; label: string; a11y?: string; onPress: () => void; dot?: boolean }[] = [
     { key: 'coins', label: coins.toLocaleString('tr-TR'), a11y: 'Cüzdan', onPress: () => router.push('/cuzdan') },
     ...(oneOnOneOpen() ? [{ key: 'match' as const, label: 'Hemen Tanış', onPress: () => router.push('/eslesme') }] : []),
-    { key: 'games', label: 'Oyun merkezi', onPress: () => router.push('/oyunlar') },
+    ...(games ? [{ key: 'games' as const, label: 'Oyunlar', onPress: () => router.push('/oyunlar') }] : []),
     { key: 'tasks', label: 'Görevler', onPress: () => router.push('/gorevler'), dot: !checkedInToday },
   ];
   return (

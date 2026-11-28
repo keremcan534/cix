@@ -50,8 +50,8 @@ type System = {
 };
 /**
  * The perks a page lists: the app's own (only what it gives today, güncelleme 6) at the level Seviye ve VIP ayarları
- * open them (one turned off there is left out); without settings, the app's levels. Oyun Salonu is not listed: a
- * chance game with bought coins is not advertised as a reward (its gate is on its own screen).
+ * open them (one turned off there is left out); without settings, the app's levels. No game is listed: a game played
+ * with bought coins is not advertised as a reward (an API game's gate is on its own screen).
  */
 function perksOf(l: LiveLevels | null, kind: Kind): LevelPerk[] {
   return shownPerks(kind === 'wealth' ? WEALTH_PERKS : CHARM_PERKS).flatMap((p) => {
@@ -420,7 +420,7 @@ const GUIDE: Record<
     {
       title: 'Puan nasıl kazanılır?',
       icon: 'trending-up',
-      body: ['Harcanan her 1 jeton 1 cömertlik puanıdır. Sayılanlar: odada ve sohbette hediye, Şanslı hediye (yalnızca harcadığın jeton; kazandığın ödül sayılmaz), ücretli mesaj ve aramalar, mağaza alışverişi, aile kurma ve aile hediyeleri, oda etkinlikleri ve animasyonlar.'],
+      body: ['Harcanan her 1 jeton 1 cömertlik puanıdır. Sayılanlar: odada ve sohbette hediye, ücretli mesaj ve aramalar, mağaza alışverişi, aile kurma ve aile hediyeleri, oda etkinlikleri ve animasyonlar.'],
     },
     {
       title: 'Sayılmayanlar',

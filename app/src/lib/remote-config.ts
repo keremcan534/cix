@@ -93,14 +93,6 @@ export const needsUpdate = (current: string, config: RemoteConfig) => !!config.m
 
 export const isOff = (config: RemoteConfig, f: Feature) => config.featuresOff.includes(f);
 
-/**
- * A game this account can't play now, as the server decides it (server/api/game-switch.mjs gameShut): Acil durum ›
- * Oyunlar shuts every one, Kapalı oyunlar shuts it for everyone, Yalnız yöneticilere açık oyunlar for all but admins.
- * Ids are the server's: Oyun Salonu's games ('rocket' is Yörünge), 'wheel' (Rüzgâr Gülü), 'lucky' (Şanslı
- * hediyeler), the room tables ('ludo', 'cards', 'xox', 'four'). The screens hide a shut game; the server refuses it.
- */
-export const gameShut = (config: RemoteConfig, id: string, admin: boolean) => isOff(config, 'games') || config.gamesOff.includes(id) || (!admin && config.gamesStaff.includes(id));
-
 /** The site's address as Ayarlar › Yönetim shows it: its host ("panel.ornek.com"). */
 export const siteHost = (url: string) => url.replace(/^https:\/\//, '').split(/[/?#]/)[0];
 
@@ -127,6 +119,7 @@ export const offMessage = (f: Feature) => `${LABEL[f]} şu an geçici olarak kap
 export const ROUTE_FEATURES: Record<string, { features: Feature[]; mode: 'block' | 'banner' }> = {
   'oda/[id]': { features: ['rooms'], mode: 'block' },
   oyunlar: { features: ['games'], mode: 'block' },
+  oyun: { features: ['games'], mode: 'block' },
   'coins-bank': { features: ['jeton'], mode: 'block' },
   'sohbet/[id]': { features: ['dm'], mode: 'banner' },
   cuzdan: { features: ['topup', 'purchases'], mode: 'banner' },

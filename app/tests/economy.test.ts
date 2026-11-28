@@ -1,12 +1,11 @@
 /// <reference types="node" />
 // Economy rules: 5.000 diamonds = 1 USD, the coin packs, Coins Bank exchange (value-based, 3 %, main account only)
-// and wholesale (2 %), Lucky host share (20 %) and the casino winnings balance.
+// and wholesale (2 %), Lucky host share (20 %). The casino left with the games (Kasım 2026).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DEFAULT_RULES, RULES, luckyHostDiamonds, luckyShare, pctOf, setLuckyShare } from '@/data/rules';
 import { RECHARGE_PACKS } from '@/data/status';
-import { splitStake } from '@/lib/casino-odds';
 import { convertDiamonds, diamondValueTl, exchangeOwnDiamonds, exchangeRate, selfExchangeRate, wholesaleQuote } from '@/lib/coins-bank';
 
 const close = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) <= tol;
@@ -128,7 +127,7 @@ describe('Gelir > Çevir (elmas → jeton)', () => {
   });
 });
 
-describe('Lucky ve casino bakiyesi', () => {
+describe('Lucky hediye payı (geçmiş satırları)', () => {
   test('Lucky hediyede alıcıya fiyatın payı (%10, sunucununki) elmas yazılır (aşağı yuvarlanır)', () => {
     // 10 % (owners, 24 Nov 2026) until the server says otherwise; then the server's.
     assert.equal(luckyHostDiamonds(1_000), 100);
@@ -142,11 +141,5 @@ describe('Lucky ve casino bakiyesi', () => {
     setLuckyShare(0.1);
     // The percent with its Turkish ending, as it is read.
     assert.deepEqual([0.1, 0.2, 0.15, 0.05, 0.3, 0.5, 0.12, 0.4].map(pctOf), ['%10’u', '%20’si', '%15’i', '%5’i', '%30’u', '%50’si', '%12’si', '%40’ı']);
-  });
-  test('bahis önce oyun bakiyesinden, kalanı cüzdandan düşer', () => {
-    assert.deepEqual(splitStake(100, 0), { fromGame: 0, fromWallet: 100 });
-    assert.deepEqual(splitStake(100, 30), { fromGame: 30, fromWallet: 70 });
-    assert.deepEqual(splitStake(100, 500), { fromGame: 100, fromWallet: 0 });
-    assert.deepEqual(splitStake(100, -10), { fromGame: 0, fromWallet: 100 });
   });
 });

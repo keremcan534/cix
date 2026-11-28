@@ -3,14 +3,12 @@
 // (GIFTS and the Lucky packages), so an admin renaming a gift or editing its emoji keeps its image.
 // A gift with no image (a new catalog entry) keeps its emoji until one is delivered. An admin's gift (Yönetim ›
 // Hediyeler), and one of the app's whose icon was replaced there, is drawn from the icon address the server's catalog
-// gives (lib/live/catalog-live remoteIconOf), one file for both sizes; the phone keeps it in its image cache. A
-// Şanslı package (ids `lk…`) is drawn from the icon the panel gave it (lib/lucky-art luckyIconOf, Güncelleme 7 madde
-// 10) before the app's own picture (lk1–lk4); a package with neither (one the panel added) shows its emoji.
+// gives (lib/live/catalog-live remoteIconOf), one file for both sizes; the phone keeps it in its image cache. The
+// Şanslı packages left the app with the games (Kasım 2026); lk1–lk4 keep their pictures for gift history lines.
 import { Image, type ImageSourcePropType, type ImageStyle, type StyleProp, type TextStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import { remoteIconOf } from '@/lib/live/catalog-live';
-import { luckyIconOf } from '@/lib/lucky-art';
 
 type Art = { sm: ImageSourcePropType; lg: ImageSourcePropType };
 const ART: Record<string, Art> = {
@@ -105,8 +103,8 @@ export const MUSIC_BADGE = require('../../assets/gifts/192/hediye-rozet-muzikli-
 /** One source object per icon address, so an image isn't handed a new source on every render. */
 const remoteArt = new Map<string, Art>();
 function remoteArtOf(giftId: string): Art | undefined {
-  // A Şanslı package is never a catalog gift (server/api/lucky-art.mjs): its icon comes with the packages.
-  const uri = giftId.startsWith('lk') ? luckyIconOf(giftId) : remoteIconOf(giftId);
+  // A Şanslı package is never a catalog gift (server/api/lucky-art.mjs): only its compiled picture, if any.
+  const uri = giftId.startsWith('lk') ? null : remoteIconOf(giftId);
   if (!uri) return undefined;
   let art = remoteArt.get(uri);
   if (!art) {

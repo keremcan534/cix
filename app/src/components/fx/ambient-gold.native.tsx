@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
-import { makeRising } from '@/components/games/fx/divine-look';
+import { makeRising } from '@/components/fx/rising';
 
 const RAYS = Skia.RuntimeEffect.Make(`
 uniform float2 res;

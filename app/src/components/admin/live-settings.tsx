@@ -19,7 +19,6 @@ import {
   BACKPACK_BIG,
   bigChange,
   CAMPAIGN_DAYS,
-  CASINO_NUMBER_KEYS,
   DECOR_LABEL,
   DECOR_NUMBER_KEYS,
   EVENT_NUMBER_KEYS,
@@ -212,7 +211,6 @@ function Body({
             {kit.get('dm_price') && <OneOnOneCard kit={kit} />}
             {kit.get('backpack_call_task') && <BackpackCard kit={kit} />}
             {kit.get('rewards_off') && <RewardsCard kit={kit} />}
-            {kit.get('casino_off') && <CasinoCard kit={kit} />}
             {kit.get('room_decor_off') && <DecorCard kit={kit} />}
             {kit.get('room_staff_away_minutes') && <RoomsCard kit={kit} />}
             {kit.get('event_max_minutes') && <EventRulesCard kit={kit} />}
@@ -833,118 +831,6 @@ function RewardsCard({ kit }: { kit: Kit }) {
           style={{ flex: 1 }}
         />
         <Button title="Gözden geçir" variant="tonal" small disabled={kit.locked || !dirty || bad} onPress={() => kit.open('Ödül miktarları değişsin', () => changes)} style={{ flex: 1 }} />
-      </View>
-    </Card>
-  );
-}
-
-// --- Oyun Salonu ---------------------------------------------------------------------------------------------
-type GameState = 'on' | 'staff' | 'off';
-const GAME_STATES: [GameState, string][] = [
-  ['on', 'Açık'],
-  ['staff', 'Yalnız yönetici'],
-  ['off', 'Kapalı'],
-];
-const GAME_STATE_LABEL: Record<GameState, string> = { on: 'herkese açılsın', staff: 'yalnız yöneticilere açık olsun', off: 'herkese kapatılsın' };
-/**
- * Oyun Salonu (server/api/casino.mjs): a switch per game, the top stake and the daily limit. The odds are not here:
- * the installed app shows them. Rüzgâr Gülü and every game stop together with Acil durum's Oyunlar.
- */
-function CasinoCard({ kit }: { kit: Kit }) {
-  const s = useStyles();
-  const x = kit.get('casino_off');
-  const options = (x.bounds.options as string[] | undefined) ?? [];
-  const off = listOf(x.effective);
-  // Yalnız yöneticilere açık oyunlar (an older server has no such key).
-  const staffX = kit.get('games_staff');
-  const staff = staffX ? listOf(staffX.effective) : [];
-  const staffOptions = (staffX?.bounds.options as string[] | undefined) ?? [];
-  // Who the coin games are for (an older server has no such key: the row is left out).
-  const audience = kit.get('casino_open');
-  const everyone = !!audience && listOf(audience.effective).includes('everyone');
-  const rows = CASINO_NUMBER_KEYS.map(({ key, unit }) => ({ key, unit, x: kit.get(key) })).filter((r) => !!r.x);
-  const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.key, fmtNum(numOf(r.x.effective))])));
-  const changes: LiveChanges = {};
-  const errors: Record<string, string | null> = {};
-  for (const r of rows) {
-    const v = parseWhole(texts[r.key] ?? '');
-    const changed = v !== r.x.effective;
-    errors[r.key] = changed ? wholeError(v, r.x.bounds as IntBounds, r.x.label, r.unit) : null;
-    if (changed && v !== null) changes[r.key] = v;
-  }
-  const dirty = Object.keys(changes).length > 0;
-  const bad = rows.some((r) => errors[r.key]);
-  const reset: LiveChanges = {};
-  for (const r of rows) if (r.x.value !== null) reset[r.key] = null;
-  return (
-    <Card
-      title="Oyun Salonu ve oyunlar"
-      footer={lastChange(x, ...(audience ? [audience] : []), ...(staffX ? [staffX] : []), ...rows.map((r) => r.x))}
-      pill={<InvalidPill x={x.invalid ? x : staffX?.invalid ? staffX : audience?.invalid ? audience : rows.find((r) => r.x.invalid)?.x} />}
-    >
-      <Text style={s.hint}>Turları sunucu oynar; oranlar uygulamada yazdığı gibidir ve buradan değişmez. Kapatılan oyunun yeni turu reddedilir, oyun bakiyesi kalır.</Text>
-      {audience && (
-        <ListGroup>
-          <ListSwitch
-            icon={everyone ? 'people-outline' : 'shield-checkmark-outline'}
-            tone={everyone ? 'success' : 'neutral'}
-            title="Jetonlu oyunlar herkese açık"
-            subtitle={everyone ? 'Cömertlik Lv.2 ve üstü herkes görür ve oynar' : 'Kapalı: Oyun Salonu ve Rüzgâr Gülü yalnız yönetici hesaplarında görünür'}
-            value={everyone}
-            disabled={kit.locked}
-            onChange={(v) => kit.open(v ? 'Jetonlu oyunlar herkese açılsın' : 'Jetonlu oyunlar yalnız yöneticilere açık olsun', () => ({ casino_open: v ? ['everyone'] : null }), v ? undefined : 'Geri dönüş')}
-          />
-        </ListGroup>
-      )}
-      {/* Every game the server plays (server/api/game-switch.mjs): open, for admins only, or off for everyone. An older
-          server has no admins-only list: its games are only on or off. */}
-      <Text style={s.hint}>Her oyun açık, yalnız yöneticilere açık ya da herkese kapalı olabilir. Sunucu eski uygulamalarda da uygular. Oda roketinin düğmesi kendi sayfasında.</Text>
-      {options.map((id) => {
-        const name = kit.names.game?.(id) ?? id;
-        const state: GameState = off.includes(id) ? 'off' : staff.includes(id) ? 'staff' : 'on';
-        return (
-          <View key={id} style={{ gap: space.xs }}>
-            <Text style={s.label}>{name}</Text>
-            <ChoiceChips<GameState>
-              value={state}
-              options={GAME_STATES.filter(([v]) => v !== 'staff' || !!staffX)}
-              onChange={(v) => {
-                if (kit.locked || v === state) return;
-                const nextOff = options.filter((g) => (g === id ? v === 'off' : off.includes(g)));
-                const nextStaff = staffOptions.filter((g) => (g === id ? v === 'staff' : staff.includes(g)));
-                kit.open(
-                  `${name}: ${GAME_STATE_LABEL[v]}`,
-                  () => ({ casino_off: nextOff.length ? nextOff : null, ...(staffX ? { games_staff: nextStaff.length ? nextStaff : null } : {}) }),
-                  v === 'on' ? 'Geri dönüş' : 'Acil durum',
-                );
-              }}
-            />
-          </View>
-        );
-      })}
-      {rows.map((r) => (
-        <View key={r.key}>
-          <Field
-            label={r.x.label}
-            value={texts[r.key] ?? ''}
-            onChange={(t) => setTexts((m) => ({ ...m, [r.key]: t }))}
-            keyboard="numeric"
-            max={6}
-            hint={`Şu an ${valueText(r.key, r.x.effective)} · ${r.x.help}`}
-          />
-          <Problem text={errors[r.key] ?? null} />
-        </View>
-      ))}
-      <View style={s.row}>
-        <Button
-          title="Varsayılana dön"
-          variant="ghost"
-          small
-          disabled={kit.locked || Object.keys(reset).length === 0}
-          onPress={() => kit.open('Oyun Salonu sınırları varsayılana dönsün', () => reset, 'Geri dönüş')}
-          style={{ flex: 1 }}
-        />
-        <Button title="Gözden geçir" variant="tonal" small disabled={kit.locked || !dirty || bad} onPress={() => kit.open('Oyun Salonu sınırları değişsin', () => changes)} style={{ flex: 1 }} />
       </View>
     </Card>
   );

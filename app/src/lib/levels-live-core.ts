@@ -10,7 +10,6 @@ import type { ArtName } from '@/components/Art';
 import { CHARM_TIERS, CHARM_XP } from '@/data/charm';
 import { NOBLE_DAYS, NOBLE_SHOWN, NOBLE_TIERS, nobleDefaultPlans, type NobleRight, SVIP_LEVELS, SVIP_SHOWN, VIP_COMPARE, VIP_PERKS, VIP_PLANS, type ShownRight } from '@/data/status';
 import { WEALTH_TIERS, WEALTH_XP, levelFromTable, type LevelTier } from '@/data/wealth';
-import { WHEEL_NEED_LEVEL } from '@/data/wheel';
 
 export type LevelSystem = 'vip' | 'noble' | 'wealth' | 'charm' | 'sub';
 /** A Rütbe tier as Seviye ayarları sell it: its main term and its other packages (`plans`, absent from an older server). */
@@ -244,8 +243,6 @@ export function curvePerkFrom(l: LiveLevels | null, system: 'wealth' | 'charm', 
   const key = ({ rank: 'discover_boost', moments: 'moments_post' } as Record<string, string>)[appKey] ?? appKey;
   return s.perks.find((p) => p.key === key)?.from ?? null;
 }
-/** The Cömertlik level Oyun Salonu opens at. */
-export const casinoLevelOf = (l: LiveLevels | null) => l?.wealth?.perks.find((p) => p.key === 'casino')?.from ?? WHEEL_NEED_LEVEL;
 
 // --- Abonelik -----------------------------------------------------------------------------------------------------
 /** The plans shown (the server's when it says, in its order), with the saving the badge shows (0: none). */
