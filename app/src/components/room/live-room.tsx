@@ -3568,7 +3568,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // The chat's lower right corner: the shortcuts float just above the controls and the notes over them.
   const overBar = insets.bottom + controlsH + notesH + 8;
   const bagsUp = real && bags.bags.some((b) => !blocked.has(b.from.id));
-  // The bag float stands on the wheel shortcut (61 px) or the repeat wheel (94 px) when the chat is tall enough for
+  // The bag float stands on the rocket shortcut (61 px) or the repeat wheel (94 px) when the chat is tall enough for
   // both under its tabs (41 px); otherwise it takes their corner, the shortcut stays in the menu and the repeat wheel
   // stands beside it.
   const bagLift = combo ? 102 : 72;
@@ -3887,7 +3887,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       </SafeAreaView>
 
       {envelope && <EnvelopeDrop from={envelope.from} seconds={envelope.seconds} top={noticeTop} onGrab={grabEnvelope} />}
-      {/* Over the Rüzgâr Gülü or the repeat wheel (or where they would be): the room's bags, one page each, with their times. */}
+      {/* Over the Oda roketi shortcut or the repeat wheel (or where they would be): the room's bags, one page each, with their times. */}
       {real && bags.bags.length > 0 && (
         <LuckyBagFloat
           bags={bags.bags.filter((b) => !blocked.has(b.from.id))}
@@ -4437,8 +4437,6 @@ const styles = StyleSheet.create({
   reqBadgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
   moveBanner: { position: 'absolute', left: 12, right: 12, backgroundColor: semantic.action, borderRadius: 12, padding: 10, zIndex: 35 },
   moveText: { color: semantic.actionInk, fontWeight: '800', textAlign: 'center', fontSize: 13 },
-  gameChip: { position: 'absolute', right: 12, backgroundColor: semantic.action, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, zIndex: 30 },
-  gameChipText: { color: semantic.actionInk, fontWeight: '900', fontSize: 13 },
   wheelBtn: { position: 'absolute', right: 10, alignItems: 'center', gap: 2, zIndex: 30 },
   // @bahset: the note over the chat when someone writes my name; it goes by itself.
   mentionNote: {
@@ -4460,8 +4458,6 @@ const styles = StyleSheet.create({
   },
   mentionNoteAt: { width: 22, height: 22, borderRadius: 11, overflow: 'hidden', textAlign: 'center', lineHeight: 22, backgroundColor: colors.gold, color: '#1B1405', fontFamily: fonts.displayBold, fontSize: 13 },
   mentionNoteText: { color: '#fff', fontFamily: fonts.displayBold, fontSize: 13, flexShrink: 1 },
-  wheelDisc: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#F6BD60', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 10px rgba(246,189,96,0.6)' },
-  wheelText: { color: '#fff', fontSize: 10, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 3 },
   callBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 6, backgroundColor: semantic.success, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   callBannerText: { color: semantic.successInk, fontWeight: '800', flex: 1, fontSize: 13 },
   callBannerGo: { color: semantic.successInk, fontWeight: '900' },

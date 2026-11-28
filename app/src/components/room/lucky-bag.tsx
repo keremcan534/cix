@@ -443,7 +443,7 @@ function floatLine(b: Bag, now: number) {
 }
 
 /**
- * The room's bags, over the Rüzgâr Gülü: one page per bag (the one opening first, first), swiped one by one, each
+ * The room's bags, over the Oda roketi shortcut: one page per bag (the one opening first, first), swiped one by one, each
  * with its countdown and the time it opens; a bag that is falling or about to (10 s) glows and pulses.
  */
 export function LuckyBagFloat({ bags, now, bottom, still, onOpen }: { bags: Bag[]; now: number; bottom: number; still?: boolean; onOpen: (b: Bag) => void }) {
@@ -673,7 +673,7 @@ const s = StyleSheet.create({
   send: { marginTop: 12, height: 50, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: GOLD, boxShadow: '0 6px 18px rgba(246,189,96,0.35)' },
   sendBeside: { marginTop: 0, width: 136, paddingHorizontal: 8 },
   sendText: { color: '#1B1300', fontSize: 16, fontWeight: '900', letterSpacing: 0.3 },
-  // Over the Rüzgâr Gülü (live-room places it): a pager of the room's bags.
+  // Over the Oda roketi shortcut (live-room places it): a pager of the room's bags.
   float: { position: 'absolute', right: 6, width: FLOAT_W + 4, paddingVertical: 6, borderRadius: 20, alignItems: 'center', backgroundColor: 'rgba(26,14,4,0.86)', borderWidth: 1.5, borderColor: 'rgba(246,189,96,0.6)', boxShadow: '0 6px 18px rgba(0,0,0,0.45)', zIndex: 31 },
   floatHot: { borderColor: GOLD, borderWidth: 2, boxShadow: '0 0 22px rgba(246,189,96,0.75)' },
   floatPage: { width: FLOAT_W, alignItems: 'center' },

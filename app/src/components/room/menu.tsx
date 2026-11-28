@@ -108,7 +108,7 @@ function Tile({ item, hue, index, onPress }: { item: MenuItem; hue: string; inde
           {item.uri ? (
             <Image source={{ uri: item.uri }} style={styles.tileUri} resizeMethod="resize" accessibilityIgnoresInvertColors />
           ) : item.icon && !item.art ? (
-            // No picture (Rüzgâr Gülü, until its cover is there): the line icon on the game's light.
+            // No picture: the line icon on the item's light.
             <View style={styles.tileGlyph}>
               <Halo size={58} hue={hue} />
               <Ionicons name={item.icon} size={40} color={hue} />

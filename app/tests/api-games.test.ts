@@ -61,7 +61,7 @@ describe('API oyunları: sunucunun cevabı', () => {
 
 describe('Uygulamanın kendi oyunları APK’da yok', () => {
   test('oyun klasörleri ve modülleri yok', () => {
-    for (const p of ['components/games', 'lib/bilye', 'lib/room-games', 'lib/games.ts', 'lib/lucky.ts', 'lib/casino-odds.ts', 'lib/wheel.ts', 'lib/live/casino.ts', 'lib/live/lucky.ts', 'lib/live/rocket-live.ts', 'lib/live/room-table.ts', 'data/games.ts', 'app/cark.tsx', 'app/lucky-yonetimi.tsx', 'app/oyun-yonetimi.tsx'])
+    for (const p of ['components/games', 'lib/bilye', 'lib/room-games', 'lib/games.ts', 'lib/lucky.ts', 'lib/casino-odds.ts', 'lib/wheel.ts', 'data/wheel.ts', 'lib/live/casino.ts', 'lib/live/lucky.ts', 'lib/live/rocket-live.ts', 'lib/live/room-table.ts', 'data/games.ts', 'app/cark.tsx', 'app/lucky-yonetimi.tsx', 'app/oyun-yonetimi.tsx'])
       assert.ok(!existsSync(join(SRC, p)), p);
     assert.ok(!existsSync(resolve(SRC, '../assets/games')) && !existsSync(resolve(SRC, '../assets/sfx')), 'oyun görselleri ve sesleri');
   });
