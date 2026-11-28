@@ -677,27 +677,3 @@ export const fanLevel = (points: number) => {
   return { index: i, current: FAN_LEVELS[i], next: FAN_LEVELS[i + 1] };
 };
 
-// --- Game center (third-party providers, mock) ---------------------------------------
-export const GAME_MIN_VIP = 2; // admin-configurable
-export const GAME_CATALOG_VISIBLE_BEFORE_VIP = true; // admin setting: show catalog (locked) before VIP 2
-export type Game = { id: string; name: string; emoji: string; provider: string; kind: string; players: string; free: boolean };
-/** Coin game tiles shown in the room menu; all run through the provider flow in /oyunlar (VIP2+). */
-export const COIN_GAME_TILES: { id: string; name: string; emoji: string; colors: [string, string]; badge?: 'HOT' | 'NEW' }[] = [
-  { id: 'g3', name: 'Ludo', emoji: '🎲', colors: ['#F59E0B', '#B45309'], badge: 'HOT' },
-  { id: 'g4', name: 'Çizim Tahmin', emoji: '🎨', colors: ['#06B6D4', '#0E7490'] },
-  { id: 'g6', name: 'Bilgi Turnuvası', emoji: '🏆', colors: ['#8B5CF6', '#5B21B6'], badge: 'NEW' },
-  { id: 'c1', name: 'Yörünge', emoji: '🚀', colors: ['#1D4ED8', '#7C3AED'] },
-  { id: 'c2', name: 'Meyve Bahçesi', emoji: '🍓', colors: ['#16A34A', '#DB2777'] },
-  { id: 'c3', name: 'Hazine Sandığı', emoji: '💰', colors: ['#CA8A04', '#7C2D12'] },
-  { id: 'c4', name: 'Penaltı', emoji: '⚽', colors: ['#0EA5E9', '#1E3A8A'] },
-  { id: 'c5', name: 'Balon Avı', emoji: '🎈', colors: ['#0EA5E9', '#7C3AED'] },
-];
-
-export const GAMES: Game[] = [
-  { id: 'g1', name: 'Kelime Avı', emoji: '🔤', provider: 'Sağlayıcı A', kind: 'Kelime', players: '2–6', free: true },
-  { id: 'g2', name: 'Bilgi Yarışması', emoji: '🧠', provider: 'Sağlayıcı A', kind: 'Bilgi', players: '2–10', free: true },
-  { id: 'g3', name: 'Ludo', emoji: '🎲', provider: 'Sağlayıcı B', kind: 'Masa', players: '2–4', free: false },
-  { id: 'g4', name: 'Çizim Tahmin', emoji: '🎨', provider: 'Sağlayıcı B', kind: 'Oda içi grup', players: '3–8', free: false },
-  { id: 'g5', name: 'Hızlı Matematik', emoji: '➗', provider: 'Sağlayıcı C', kind: 'Hafif sosyal', players: '1–4', free: true },
-  { id: 'g6', name: 'Haftalık Turnuva: Bilgi', emoji: '🏆', provider: 'Sağlayıcı A', kind: 'Turnuva', players: '64', free: false },
-];

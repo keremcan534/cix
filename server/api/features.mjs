@@ -52,6 +52,9 @@ export const ROUTES = {
   // replay (game-switch.mjs): a send that went through keeps its answer. Yörünge's escape stays open, so a fuel on board
   // can still be cashed.
   'POST /api/rooms/table': ['games'],
+  // API oyunları (game-providers.mjs): a new launch. The provider's wallet calls are in none: a bet checks Oyunlar
+  // itself, and a win or a bet given back settles a round in flight whatever is switched off.
+  'POST /api/games/launch': ['games'],
   'POST /api/shop/buy': ['shop'],
   'POST /api/wallet/spend': ['shop'],
   'POST /api/messages': ['dm'],
@@ -121,12 +124,14 @@ export function gate(method, path) {
 export const CONFIG_CACHE = 'public, max-age=30';
 
 export const configRoutes = {
-  async 'GET /api/config'() {
+  async 'GET /api/config'(req, url) {
     const s = live();
     // .env's switched-off features first, in .env's order, then the live ones.
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
-    // gamesOff / gamesStaff: Canlı ayarlar › Kapalı oyunlar and Yalnız yöneticilere açık oyunlar (game-switch.mjs), so a
-    // newer app hides a shut game everywhere; the server refuses it either way.
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], gamesOff: [...s.casinoOff], gamesStaff: [...s.gamesStaff], v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + luckyArtRev() + markKindsRev() + bondLooksRev(), ...signInOf(env, s.otpPerHour) };
+    // gamesOff / gamesStaff: Canlı ayarlar › Kapalı oyunlar and Yalnız yöneticilere açık oyunlar (game-switch.mjs), so an
+    // older app hides a shut game everywhere; the server refuses it either way. An app without the built-in games
+    // (28 Nov 2026) asks with ?games=0 and gets neither list: it has no use for the old games' ids.
+    const games = url?.searchParams.get('games') === '0' ? {} : { gamesOff: [...s.casinoOff], gamesStaff: [...s.gamesStaff] };
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...games, v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + luckyArtRev() + markKindsRev() + bondLooksRev(), ...signInOf(env, s.otpPerHour) };
   },
 };

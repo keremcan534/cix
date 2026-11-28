@@ -9,7 +9,6 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ANIMATION_SEED } from '@/data/animations';
-import { CASINO_GAMES, ROOM_GAMES } from '@/data/games';
 import { ALL_STICKERS, COSMETICS, COSMETIC_KINDS, FREE_PACK_IDS, ROOM_LEVEL_ICONS, ROOM_THEMES, ROOM_TYPES, STANDARD_EMOJI, STICKER_PACKS } from '@/data/catalog';
 import { GIFTS } from '@/data/mock';
 import { MOVE_ART, RPS } from '@/lib/room-moves';
@@ -40,10 +39,9 @@ describe('Görsel dosyaları', () => {
     }
   });
 
-  test('katalogdaki her hediyenin ve Lucky paketinin görseli var', () => {
+  test('katalogdaki her hediyenin görseli var', () => {
     const giftArt = read('components/GiftArt.tsx');
     for (const g of GIFTS) assert.match(giftArt, new RegExp(`^  '?${g.id}'?: \\{ sm:`, 'm'), `${g.id} ${g.name}`);
-    for (const id of ['lk1', 'lk2', 'lk3', 'lk4']) assert.match(giftArt, new RegExp(`^  ${id}: \\{ sm:`, 'm'), id);
   });
 
   test('her çıkartmanın görseli var, görseller birbirinin kopyası değil', () => {
@@ -86,16 +84,6 @@ describe('Görsel dosyaları', () => {
     assert.deepEqual(keys('ROOM_THEME_ART'), ROOM_THEMES.map((t) => t.id).sort());
     const levels = block('ROOM_LEVEL_ART: number[]', '];').split(/\r?\n/).filter((l) => /^  \S/.test(l));
     assert.equal(levels.length, ROOM_LEVEL_ICONS.length);
-  });
-
-  test('oyun görselleri gerçek oyunlara bağlı', () => {
-    const covers = [...read('components/GameArt.tsx').matchAll(/^  (\w+): '(oyun-[^']+)',/gm)].map((m) => [m[1], m[2]]);
-    const art = read('components/Art.tsx');
-    assert.ok(covers.length > 0);
-    for (const [id, name] of covers) {
-      assert.ok([...ROOM_GAMES, ...CASINO_GAMES].some((g) => g.id === id), id);
-      assert.ok(art.includes(`'${name}': require`), name);
-    }
   });
 
   test('yerleşik animasyonlar emoji değil görsel çizer', () => {

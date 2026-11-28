@@ -25,7 +25,7 @@ Read `docs/DENETIM.md` (open risks, launch blockers) before any non-trivial task
 | `server/infra/` | Production templates: `compose.yaml` (postgres, livekit, api, caddy, finance), `Caddyfile`, `livekit.yaml`, `backup.sh`, `setup.sh`. |
 | `docs/` | Feature docs in Turkish. `SUNUCU.md` (server, every endpoint), `YAYIN_HAZIRLIGI.md` (launch checklist), `DURUM_LISTESI.md` (what the APK really does), `DENETIM.md` (audit), `HEDIYE_YONETIMI.md`, `EMOJI_YONETIMI.md`, … |
 | `.github/workflows/` | `server.yml` (tests on PR; deploy on merge), `preview.yml` (web + APK on merge), `app-check.yml` (typecheck, lint, tests on PR), `uptime.yml` (15-minute probe). |
-| Finance panel | Separate repo `keremcan534/similarclup-finance-control` (Node 24, SQLite, Preact): runs the app's admin API through `server/api/panel.mjs` (`PANEL_ROUTES`, `X-Panel-Key`). |
+| Finance panel | Separate repo, by default `keremcan534/similarclup-finance-control` (Node 24, SQLite, Preact); the deploy takes it from the Actions variable `FINANCE_REPO` when set (`docs/PANEL_DEPOSU.md`). Runs the app's admin API through `server/api/panel.mjs` (`PANEL_ROUTES`, `X-Panel-Key`). |
 
 Default branch: `ccr-0c79d9d5-0hfb46`. Merging to it deploys the server (`server.yml`, after its tests) and builds the
 web and a debug-signed APK (`preview.yml`, release `preview-N`). Production today: one Oracle VM in Frankfurt (1 OCPU,
@@ -79,9 +79,15 @@ panel's `UPLOADS`.
 **User content.** Validate on the server (type, size, magic bytes, dimensions), never trust the client. User text goes
 through the contact filter; Turkish error sentences that say what to do.
 
-**Store and legal.** 18+ app. Chance features with purchased coins (Şanslı hediye, Oyun Salonu, Rüzgâr Gülü, Oda roketi) and
-cash-outs (para çekme, Jeton Noktası, agency payouts) are a legal question the owners haven't closed
-(`docs/YAYIN_HAZIRLIGI.md` §1, `docs/DENETIM.md`): never widen them without saying so.
+**Store and legal.** 18+ app. Chance features with purchased coins (Şanslı hediye, Oyun Salonu, Rüzgâr Gülü, Oda roketi,
+API games that pay) and cash-outs (para çekme, Jeton Noktası, agency payouts) are a legal question the owners haven't
+closed (`docs/YAYIN_HAZIRLIGI.md` §1, `docs/DENETIM.md`): never widen them without saying so. Since 28 Nov 2026 the app's
+own games and Şanslı hediye are out of the APK (no code, art or sounds) and off on the server (`BUILTIN_GAMES`); games
+come only from providers by API (`docs/API_OYUNLARI.md`), off until staff add one. Don't bring the built-in games back
+into the app without the owners; a provider's chance game opened after store review is the "hidden feature" risk.
+Şanslı çanta is out of the APK too and off on the server (`lucky_bags_open`); Oda roketi stays. Nothing that ships in
+the APK (code, comments, strings, asset names) and nothing the new app reads from the server may carry a gambling or
+retired-game word: `app/tests/store-words.test.ts` and `server/api/test/app-words.test.mjs` enforce it.
 
 ## Checklist for any feature
 

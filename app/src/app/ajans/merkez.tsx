@@ -734,17 +734,18 @@ function RulesTab({ name, ask }: { name: string; ask: AskFn }) {
 
               <Section title="Komisyona dahil gelirler">
                 <ListGroup footer="Değişiklik yalnızca bundan sonraki gelirlere uygulanır.">
-                  {d.incomeTypes.map((t) => {
+                  {/* Only the kinds the app knows: an older kind keeps its stored choice. */}
+                  {d.incomeTypes.filter((t) => t in INCOME_TEXT).map((t) => {
                     const on = !!v.income_types?.[t];
                     return (
                       <ListRow
                         key={t}
                         icon={on ? 'checkmark-circle' : 'remove-circle-outline'}
                         tone={on ? 'success' : 'neutral'}
-                        title={INCOME_TEXT[t] ?? t}
+                        title={INCOME_TEXT[t]}
                         subtitle={on ? 'Komisyona dahil' : 'Komisyona dahil değil'}
                         right={<Pill text={on ? 'Dahil' : 'Hariç'} tone={on ? 'success' : 'neutral'} />}
-                        onPress={() => save('income_types', { [t]: !on }, `${INCOME_TEXT[t] ?? t} ${on ? 'hariç tutulsun mu?' : 'dahil edilsin mi?'}`)}
+                        onPress={() => save('income_types', { [t]: !on }, `${INCOME_TEXT[t]} ${on ? 'hariç tutulsun mu?' : 'dahil edilsin mi?'}`)}
                       />
                     );
                   })}

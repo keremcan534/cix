@@ -6,7 +6,7 @@
 // kind fades with a sparkle. Drawn inside the photo's circle, so a frame (components/fx/frame-art, ui FramedAvatar) lies
 // over it: photo → mark → frame → name, mic and badges. A mark landing splats on; "hareketi azalt" shows it still.
 // MarkLayer fills its parent; `size` is the photo's.
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 

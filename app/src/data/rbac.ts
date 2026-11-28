@@ -33,8 +33,7 @@ export type PermissionKey =
   | 'agencies.performance'
   | 'games.manage'
   | 'animations.manage'
-  | 'pk.manage'
-  | 'lucky.manage';
+  | 'pk.manage';
 
 export const PERMISSIONS: { key: PermissionKey; label: string; group: string; critical?: boolean; minScope?: ScopeType }[] = [
   { key: 'users.view', label: 'Kullanıcıları görüntüle', group: 'Kullanıcı' },
@@ -62,7 +61,6 @@ export const PERMISSIONS: { key: PermissionKey; label: string; group: string; cr
   { key: 'games.manage', label: 'Oyun kataloğu, VIP şartı, limit ve sağlayıcı ayarları', group: 'Oyun', critical: true, minScope: 'platform' },
   { key: 'animations.manage', label: 'Animasyon kataloğu, fiyat, lisans ve sağlayıcı yönetimi', group: 'İçerik', critical: true, minScope: 'platform' },
   { key: 'pk.manage', label: 'PK ayarları (Normal, Takım, odalar arası), aktif PK izleme, iade ve iptal', group: 'Oda', critical: true, minScope: 'platform' },
-  { key: 'lucky.manage', label: 'Şanslı hediye paketleri, olasılıklar, ödül rezervi ve kayıtlar', group: 'Oda', critical: true, minScope: 'platform' },
 ];
 export const permLabel = (k: PermissionKey) => PERMISSIONS.find((p) => p.key === k)?.label ?? k;
 export const SCOPE_LABEL: Record<ScopeType, string> = { platform: 'Platform', region: 'Bölge', agency: 'Ajans', room: 'Oda' };

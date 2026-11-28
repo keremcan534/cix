@@ -15,16 +15,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRandomBytes } from 'expo-crypto';
 
 import type { RoomBackground } from '@/data/catalog';
-import type { Outcome } from '@/lib/casino-odds';
 import { noteContactStrike, type ContactStrike } from '@/lib/contact-filter';
 import { deviceInfo } from '@/lib/device-info';
 import { parseHereRoom, takeVia } from '@/lib/follow-room';
 import { forgetRoomPassword, roomPassword } from '@/lib/live/room-password';
 import { parseLookup } from '@/lib/public-no';
-import type { CardsMove, CardsSeen } from '@/lib/room-games/cards';
-import type { FourMove, FourState } from '@/lib/room-games/four';
-import type { LudoMode, LudoMove, LudoState } from '@/lib/room-games/ludo';
-import type { XoxMove, XoxState } from '@/lib/room-games/xox';
 
 /**
  * wealthXp: Cömertlik points, charmXp: Yankı points, only in GET /api/me (the server's counts, server/api/wheel.mjs
@@ -32,7 +27,7 @@ import type { XoxMove, XoxState } from '@/lib/room-games/xox';
  * missing from an older server).
  */
 export type ServerUser = {
-  id: string; name: string; coins: number; diamonds: number; gameCoins: number; createdAt: string; phone?: string | null; svipXp?: number; wealthXp?: number; charmXp?: number; paidGames?: boolean;
+  id: string; name: string; coins: number; diamonds: number; gameCoins: number; createdAt: string; phone?: string | null; svipXp?: number; wealthXp?: number; charmXp?: number;
   vipSubUntil?: string | null;
   /** The person's ID in the app (12 digits, server/api/public-no.mjs); the account's server id above is never shown. */
   publicNo?: string | null;
@@ -243,10 +238,9 @@ export async function retrySignIn(): Promise<boolean> {
 /** Any route of the API with this session (the agency panels go through lib/agency-net). */
 export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: object) => call<T>(method, path, body);
 
-/** The live line, with the wins announced to everyone (server/api/live-line.mjs lineWin; lib/live/win-news), Canlı
- *  Yörünge's round while its screen is open (lineRocket; lib/live/rocket-live) and the global gifts of my country
- *  (lineGlobal; lib/live/global-gift). */
-const LIVE_LINE = '/api/live?wins=1&rocket=1&global=1';
+/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift). The
+ *  old games' news is no longer asked for: the games left the app (Kasım 2026). */
+const LIVE_LINE = '/api/live?global=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
  * Null when there is no server or no session yet. Not compressed, so each event comes through as it is written.
@@ -1028,67 +1022,6 @@ export const endBond = (id: number) => call<{ bond: ServerBond }>('POST', `/api/
 export const bondsAmong = (ids: string[]) => call<{ bonds: { a: string; b: string; kind: string; level: number }[] }>('POST', '/api/bonds/among', { ids }).then((r) => r.bonds);
 export const setBondsHidden =(hidden: boolean) => call<{ hidden: boolean }>('POST', '/api/bonds/privacy', { hidden }).then((r) => r.hidden);
 
-// Rüzgâr Gülü (server/api/wheel.mjs): the server draws and pays; prizes are game coins.
-export type ServerWheelSpin = { id: number; tier: string; count: number; cost: number; fromGame: number; payout: number; jackpot: number; slices: number[]; wins: number[]; at: string };
-export type ServerWheelPerson = { id: string; name: string; avatarUrl: string | null };
-export type ServerWheel = {
-  tiers: { id: string; label: string; price: number; jackpot: number }[];
-  dailyLimit: number; playedToday: number; needLevel: number; allowed: boolean; gameCoins: number;
-  winners: (ServerWheelPerson & { tier: string; payout: number; jackpot: number; best: number; at: string })[];
-  board: (ServerWheelPerson & { total: number })[];
-  mine: ServerWheelSpin[];
-};
-export const wheel = () => call<ServerWheel>('GET', '/api/wheel');
-export const wheelSpin = (tier: string, count: number, ref = newRef()) => call<{ spin: ServerWheelSpin; user: ServerUser; replay: boolean }>('POST', '/api/wheel/spin', { tier, count, ref });
-
-// Şanslı hediyeler (server/api/lucky.mjs): the server draws and pays; rewards are game coins, the recipients get
-// their share as diamonds. `draws`: one multiplier per gift, recipient by recipient (`count` each).
-export type ServerLuckyTier = { mult: number; weight: number };
-/** `since`: the settings' version its price and odds are as now from; `icon` / `fx`: its own picture and video from the
- *  panel (server/api/lucky-art.mjs; null: none). The three are newer servers' (lib/lucky-art reads them defensively). */
-export type ServerLuckyGift = {
-  id: string; name: string; emoji: string; price: number; enabled: boolean; tiers: ServerLuckyTier[]; open?: boolean;
-  since?: number; icon?: string | null; fx?: { url: string; bytes: number; ms: number } | null;
-};
-export type ServerLuckySend = {
-  id: number; ref: string; giftId: string; room: string | null; count: number; to: string[]; price: number; cost: number; shared: number;
-  payout: number; best: number; draws: number[]; configVersion: number; odds: ServerLuckyTier[]; at: string;
-};
-export type ServerLucky = {
-  version: number; gifts: ServerLuckyGift[]; announceFrom: number; share: number; counts: number[]; needLevel: number; allowed: boolean;
-  minAge: number; gameCoins: number; mine: ServerLuckySend[];
-};
-export const lucky = () => call<ServerLucky>('GET', '/api/lucky');
-/**
- * `named`: a win may carry my name and photo to every room (Ayarlar › "Kazançlarımda adım görünsün"). `shown`: the
- * package's price this phone showed and the settings' version it read them at: a moved one is a 409 price_changed /
- * odds_changed and nothing moves (server/api/lucky-rules.mjs checkShownLucky).
- */
-/** `times`: combo taps carried by this one request (server/api/lucky.mjs), count × times gifts to each. */
-export const luckySend = (giftId: string, to: string[], count: number, room?: string, ref = newRef(), named = false, shown?: { price: number; version: number }, times = 1) =>
-  call<{ send: ServerLuckySend; user: ServerUser; replay: boolean }>('POST', '/api/lucky/send', { giftId, to, count, room, ref, named, ...shown, ...(times > 1 ? { times } : {}) });
-export type ServerLuckyConfig = { gifts: ServerLuckyGift[]; dailyPayoutLimit: number; announceFrom: number };
-export type ServerLuckyStats = { sends: number; spent: number; paid: number; shared: number };
-export type ServerLuckyAdminSend = ServerLuckySend & { sender: { id: string; name: string } };
-export type ServerLuckyAdmin = {
-  config: ServerLuckyConfig; version: number; updatedAt: string | null; stats: { today: ServerLuckyStats; total: ServerLuckyStats };
-  recent: ServerLuckyAdminSend[]; winners: ServerLuckyAdminSend[];
-};
-/** Admins only (403 otherwise). A save on an older version answers 409: read again and retry. */
-export const luckyAdmin = () => call<ServerLuckyAdmin>('GET', '/api/admin/lucky');
-/** Yönetim › Oyun Salonu raporu (server/api/casino.mjs, admin role). */
-export type CasinoReportGame = { id: string; name: string; rounds: number; players: number; wagered: number; paid: number; house: number };
-export type CasinoReportPeriod = { rounds: number; wagered: number; paid: number; house: number; games: CasinoReportGame[] };
-export type CasinoReport = {
-  /** The house book since the start: coins played, the house's 60 %, the payout pool now, what it paid, its opening advance. */
-  book: { wagered: number; house: number; pool: number; paid: number; seed: number };
-  jackpots: Record<string, number>;
-  periods: Record<'today' | 'week' | 'month' | 'kept', CasinoReportPeriod>;
-};
-export const casinoReport = () => call<CasinoReport>('GET', '/api/admin/casino/report');
-export const saveLuckyConfig = (config: ServerLuckyConfig, version: number) =>
-  call<{ config: ServerLuckyConfig; version: number; updatedAt: string }>('POST', '/api/admin/lucky/config', { config, version });
-
 export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean } = {}) =>
   call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', { to, text, ref, ...(image && { image }), ...(event && { event }), ...(opts.replyTo && { replyTo: opts.replyTo }), ...(opts.paid && { paid: true }) }).then((r) => r.message);
 /** Takes my message back (within 2 minutes; never one that carried money): POST /api/messages/unsend. */
@@ -1417,89 +1350,10 @@ export type ServerInvite = { code: string; on: boolean; coins: number; dailyCap:
 export const myInvite = () => call<ServerInvite>('GET', '/api/invite');
 /** 404 unknown code; 409 with data.code already | invite_off | too_late | newer | device. */
 export const redeemInvite = (code: string) => call<{ mine: MyInvite }>('POST', '/api/invite/redeem', { code }).then((r) => r.mine);
-// Oyun Salonu (server/api/casino.mjs): the server draws and pays; winnings are game coins. `outcome` is the round
-// as lib/casino-odds outcomeOf builds it, for the screen to replay.
-export type ServerCasinoGame = { id: string; name: string; active: boolean; bets: number[]; dailyLimit: number; playedToday: number; jackpot: number | null };
-export type ServerCasinoRound = {
-  id: number;
-  game: string;
-  bet: number;
-  fromGame: number;
-  payout: number;
-  jackpot: number;
-  pick: string | null;
-  bets: Record<string, number> | null;
-  place: 'profile' | 'room';
-  detail: string;
-  at: string;
-  outcome?: Outcome;
-};
-/** `rocketLive`: the server plays Yörünge live, everyone at once (an older server leaves it out). */
-export type ServerCasino = { games: ServerCasinoGame[]; needLevel: number; allowed: boolean; gameCoins: number; mine: ServerCasinoRound[]; rocketLive?: boolean };
-export type CasinoPlayBody = { game: string; bet?: number; pick?: string; bets?: Record<string, number>; place: 'profile' | 'room' };
-export const casino = () => call<ServerCasino>('GET', '/api/casino');
-export const casinoPlay = (body: CasinoPlayBody, ref = newRef()) =>
-  call<{ round: ServerCasinoRound & { outcome: Outcome }; user: ServerUser; replay: boolean; fund: number | null }>('POST', '/api/casino/play', { ...body, ref });
-// Canlı Yörünge (server/api/rocket-live.mjs): one round for everyone at once. The view is what every screen may see;
-// the live line brings it again at each change (type 'rocket', lib/live/rocket-live). Multipliers in hundredths
-// (215 is 2,15×), times in the server's milliseconds.
-export type RocketPhase = 'idle' | 'bet' | 'fly' | 'done';
-/** A person's fuel in the round: k (their key), n (masked name), b (fuel), a (automatic escape), c (where they left, 0 lost), p (paid). */
-export type RocketSeat = { k: number; n: string; b: number; a: number | null; c: number | null; p: number };
-export type RocketRound = { id: number; phase: RocketPhase; ret: number; betUntil: number; launchAt: number | null; crash: number | null; players: number; fuel: number };
-export type RocketView = { v: number; now: number; rate: number; round: RocketRound | null; players: RocketSeat[]; last: number[] };
-export type RocketMine = { k: number; fuel: number; onBoard: number; auto: number | null; cashed: number | null; payout: number };
-export type RocketGame = { active: boolean; allowed: boolean; needLevel: number; bets: number[]; maxFuel: number; dailyLimit: number; playedToday: number };
-export type ServerRocket = RocketView & { history: number[]; game: RocketGame; mine: RocketMine | null; user: ServerUser };
-export const rocket = () => call<ServerRocket>('GET', '/api/casino/rocket');
-/** Fuel into the open round; `auto` as a multiplier (2.15), null for none. */
-export const rocketFuel = (body: { round: number; bet: number; auto: number | null; place: 'profile' | 'room' }, ref = newRef()) =>
-  call<{ round: number; fuel: { id: number; bet: number }; mine: RocketMine | null; user: ServerUser; replay: boolean }>('POST', '/api/casino/rocket/bet', { ...body, ref });
-export const rocketEscape = (round: number) => call<{ round: number; x: number; fuel: number; payout: number; mine: RocketMine | null; user: ServerUser }>('POST', '/api/casino/rocket/escape', { round });
-/**
- * Oda oyunları at a table in a room (server/api/room-games.mjs): the room's one table, as I see it; `mySeat` −1 when I
- * watch. `TableCommon` is what every table carries. Each game adds its own fields, as the server's
- * room-games/<game>.mjs keeps them, and `game` tells them apart: narrow on it before reading a game's fields. A new
- * game adds its own type to `ServerTable` and its move to `TableMove`.
- */
-type TableCommon = {
-  room: string;
-  name: string;
-  min: number;
-  max: number;
-  status: 'waiting' | 'playing' | 'over';
-  seats: UserCard[];
-  mySeat: number;
-  openedBy: string | null;
-  openedAt: string;
-  turn: number;
-  turnEndsAt: string | null;
-  winner: number | null;
-  log: string;
-  version: number;
-};
-/** Ludo (lib/room-games/ludo): its fields come with the first hand; a table still waiting has only `mode`. */
-export type LudoServerTable = TableCommon & { game: 'ludo' } & Partial<LudoState>;
-/**
- * Renk Kartları (lib/room-games/cards): `mine` only for my own cards (null when I don't sit there), `counts` everyone's
- * card count, the top of the two piles; a card is its number in the deck. Its fields come with the first hand.
- */
-export type CardsServerTable = TableCommon & { game: 'cards' } & Partial<CardsSeen>;
-/** XOX (lib/room-games/xox): the board with each seat's mark and hands won. */
-export type XoxServerTable = TableCommon & { game: 'xox' } & Partial<XoxState>;
-/** Dört Taş (lib/room-games/four): the board with each seat's colour and hands won. */
-export type FourServerTable = TableCommon & { game: 'four' } & Partial<FourState>;
-export type ServerTable = LudoServerTable | CardsServerTable | XoxServerTable | FourServerTable;
-/**
- * A move as each game takes it: XOX { cell }, Dört Taş { col }, Renk Kartları { card, color? }, { draw: true } or
- * { pass: true }, Ludo { roll: true } then { token }.
- */
-export type TableMove = XoxMove | FourMove | CardsMove | LudoMove;
-export type TableAction = 'open' | 'join' | 'start' | 'move' | 'leave' | 'again' | 'close';
-export const roomTable = (room: string) => call<{ table: ServerTable | null }>('GET', `/api/rooms/table?room=${encodeURIComponent(room)}`).then((r) => r.table);
-/** `options`: the opener's choices with `open` (Ludo: Hızlı or Klasik). */
-export const roomTableAction = (room: string, action: TableAction, extra: { game?: ServerTable['game']; options?: { mode?: LudoMode }; move?: TableMove } = {}) =>
-  call<{ table: ServerTable | null }>('POST', '/api/rooms/table', { room, action, ...extra }).then((r) => r.table);
+// API oyunları (server/api/game-providers.mjs): the games providers play by API, read with lib/api-games-core.
+export const apiGames = () => call<unknown>('GET', '/api/games');
+/** A session for one game: the address its web view opens (POST /api/games/launch). 409 closed, 403 locked. */
+export const apiGameLaunch = (game: string) => call<unknown>('POST', '/api/games/launch', { game });
 /** Sıralama › Oda XP (server/api/room-xp.mjs): open rooms by the room XP their gifts earned in the period. */
 export type RoomXpRow = { rank: number; room: ServerRoom; score: number };
 export const roomXpRankings = (period: 'day' | 'week' | 'month') => call<{ rows: RoomXpRow[] }>('GET', `/api/rankings/room-xp?period=${period}`).then((r) => r.rows);
@@ -1546,13 +1400,9 @@ export type LiveKey =
   | 'backpack_call_task'
   | OneOnOneKey
   | RewardKey
-  | CasinoKey
   | DecorKey
   | RoomKey
-  | EventKey
-  | WinKey;
-/** Kazanç duyurusu (server/api/live-registry.mjs): from how many coins a Şanslı win is announced in every room (0: every win). */
-export type WinKey = 'lucky_announce_min_coins';
+  | EventKey;
 /** Odalar (server/api/live-registry.mjs, "Odalar"): when a room without its staff closes, and the Patron koltuğu's coins and minutes. */
 export type RoomKey = 'room_staff_away_minutes' | 'boss_seat_coins' | 'room_owner_bonus_pct' | 'boss_seat_minutes' | 'dj_live_kbps' | 'dj_live_per_room';
 /** Etkinlik Merkezi (server/api/live-registry.mjs, "Etkinlikler"): who may apply, how far ahead, how long and big, the grace, strikes. */
@@ -1569,9 +1419,6 @@ export type EventKey =
 export type DecorKey = 'room_decor_off' | 'room_bg_custom_price' | 'room_bg_custom_days';
 /** Yeni üye ödülleri (server/api/live-registry.mjs): which rewards are off, and their amounts and daily cap. */
 export type RewardKey = 'rewards_off' | 'welcome_coins' | 'invite_coins' | 'invite_daily_cap';
-/** Oyun Salonu (server/api/live-registry.mjs, "Oyun Salonu"): games switched off, who the coin games are open to, the top stake, the daily limit,
- *  Canlı Yörünge's house share. */
-export type CasinoKey = 'casino_off' | 'casino_open' | 'games_staff' | 'casino_max_bet' | 'casino_daily_rounds' | 'rocket_house_pct';
 /** 1v1 and Eşleşme (server/api/live-registry.mjs, "Birebir ve eşleşme"): whole numbers. */
 export type OneOnOneKey =
   | 'dm_price'

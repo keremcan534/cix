@@ -53,7 +53,6 @@ const ROOM_LEVEL_ART: number[] = [
 export const roomLevelArt = (level: number) => ROOM_LEVEL_ART[Math.min(Math.max(level, 1), ROOM_LEVEL_ART.length) - 1];
 
 export const ROOM_ICON_ART = {
-  envelope: require('../../assets/room/oda-sansli-canta-oda-zarfi.png'),
   activity: require('../../assets/room/oda-aktivite.png'),
   poll: require('../../assets/room/oda-anket.png'),
   goal: require('../../assets/room/oda-topluluk-hedefi.png'),
@@ -63,7 +62,6 @@ export const ROOM_ICON_ART = {
   dj: require('../../assets/room/oda-dj-modu.png'),
   agency: require('../../assets/room/oda-ajans-odasi.png'),
   bossSeat: require('../../assets/room/oda-patron-koltugu.png'),
-  diceDuel: require('../../assets/room/oda-zar-duellosu.png'),
   slowMode: require('../../assets/room/oda-yavas-mod.png'),
   moderation: require('../../assets/room/oda-moderasyon.png'),
   sound: require('../../assets/room/oda-ses-ve-efekt-ayarlari.png'),

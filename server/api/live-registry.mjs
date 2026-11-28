@@ -24,6 +24,7 @@ import { HOUSE_PCT as ROCKET_HOUSE_PCT } from './rocket-live-rules.mjs';
 import { LEVELS as BOND_LEVELS, levelsOf as bondLevelsOf } from './bond-rules.mjs';
 import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTICE_CATEGORIES, NOTICE_LABEL, linesOf } from './auto-chat-rules.mjs';
 import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
+import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). `games` stops every game the server plays (game-switch.mjs). */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop'];
@@ -60,6 +61,19 @@ export const SWITCH_GAMES = Object.freeze([
   ...Object.entries(TABLE_GAMES).map(([id, m]) => ({ id, name: m.name, label: `${m.name} (ücretsiz oda oyunu)`, chance: false })),
 ]);
 const GAME_LABELS = Object.fromEntries(SWITCH_GAMES.map((g) => [g.id, g.label]));
+/**
+ * Our own built-in games are retired (the owners, 28 Nov 2026: every one of them, Şanslı hediye included, leaves the
+ * APK): unless the API runs with BUILTIN_GAMES=1, every SWITCH_GAMES id is shut for everyone, admins included, whatever
+ * Canlı ayarlar say. snapshotOf puts them all in casinoOff, so every read hides them and every write refuses them
+ * (game-switch.mjs), older APKs included; what is already in the air settles as when a game is switched off. Oda roketi
+ * and Şanslı çanta are not in the list. The tests run with BUILTIN_GAMES=1 (test/harness.mjs) to keep testing the code.
+ */
+export const builtinGamesOn = (e = process.env) => e?.BUILTIN_GAMES === '1';
+/** Said in the help of the three game switches while the games are retired (read once, as the server starts). */
+const RETIRED_NOTE = builtinGamesOn()
+  ? ''
+  : ' Şu an etkisiz: yerleşik oyunlar sunucuda emekliye ayrıldı (BUILTIN_GAMES kapalı), bu ayar ne olursa olsun hepsi herkese kapalı. Kayıt saklanır, BUILTIN_GAMES=1 ile yeniden geçerli olur.';
+const RETIRED_IMPACT = 'Yerleşik oyunlar sunucuda emekliye ayrıldı (BUILTIN_GAMES kapalı): kayıt saklanır ama şu an hiçbir oyunu açmaz ya da kapatmaz.';
 const CHANCE_GAMES = new Set(SWITCH_GAMES.filter((g) => g.chance).map((g) => g.id));
 /** A switchable game's name as messages say it ("Ludo şu an kapalı"); the id when unknown. */
 export const gameName = (id) => SWITCH_GAMES.find((g) => g.id === id)?.name ?? id;
@@ -144,6 +158,8 @@ export function defaultsOf(e = process.env) {
     games_staff: [],
     // Canlı Yörünge (rocket-live.mjs) keeps the house rule of every coin game until the owner moves it.
     rocket_house_pct: ROCKET_HOUSE_PCT,
+    // API oyunları (game-providers.mjs): game-provider-rules.mjs's numbers.
+    ...Object.fromEntries(Object.entries(GAME_API_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Oda süslemesi (room-decor.mjs): both paid parts on, Özel süsleme 5.000 jeton for 30 days.
     room_decor_off: [],
     ...Object.fromEntries(Object.entries(DECOR_AMOUNTS).map(([k, x]) => [k, x.default])),
@@ -168,6 +184,8 @@ export function defaultsOf(e = process.env) {
     // Şanslı çanta's choices as lucky-bag-rules.mjs had them (BAG_LISTS), the way the panel writes them.
     ...Object.fromEntries(Object.entries(BAG_LISTS).map(([k, x]) => [k, x.default.join(', ')])),
     lucky_bag_seconds: 30,
+    // Şanslı çanta is off (the owners, 28 Nov 2026: out of the APK, kept on the server switched off); the tests run it on.
+    lucky_bags_open: e.LUCKY_BAGS_OPEN === '1' ? ['everyone'] : [],
     // Otomatik mesaj (auto-chat-rules.mjs): the spec's numbers and texts, every part on, every SimilarClub Sistem notice on.
     auto_chat_off: [],
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [k, x.default])),
@@ -576,6 +594,28 @@ const roomEntries = (table = ROOM_AMOUNTS) =>
   );
 
 /**
+ * API oyunları (game-providers.mjs, game-provider-rules.mjs GAME_API_AMOUNTS): the biggest bet and a round's most win
+ * as a multiple of its stakes. Raising either asks twice; lowering never does (it only refuses more).
+ */
+const gameApiEntries = () =>
+  Object.fromEntries(
+    Object.entries(GAME_API_AMOUNTS).map(([k, x]) => [
+      k,
+      {
+        field: x.field,
+        group: x.group,
+        label: x.label,
+        help: x.help,
+        type: 'int',
+        bounds: x.bounds,
+        parse: (v) => wholeOf(v, x.bounds, x.label, x.unit),
+        big: (before, after) => after !== null && after > before,
+        impact: (before, after) => x.text(fmt(before), fmt(after)),
+      },
+    ]),
+  );
+
+/**
  * Kazanç duyurusu (lucky.mjs, live-line.mjs lineWin): from how many coins a Şanslı win is announced to everyone with
  * the app open (the banner on top of every room). 0: every win; a floor keeps a busy evening's small wins from
  * crowding the banner.
@@ -715,7 +755,7 @@ const added = (before, after) => after.filter((x) => !before.includes(x));
 
 /** The sentence each newly switched-off feature adds to the preview. */
 const OFF_EFFECT = {
-  gifts: 'Yeni hediye gönderimi (Şanslı hediyeler dahil) durur.',
+  gifts: 'Yeni hediye gönderimi durur.',
   purchases: 'Jeton satın alma durur. Ödemesi alınmış satın almalar açınca tekrar denenir; 3 günden uzun kapalı kalırsa Google parayı iade eder.',
   topup: 'Test jeton yüklemesi durur.',
   exchange: "Elmas çevirme ve Jeton Noktası'na bozdurma durur.",
@@ -1240,12 +1280,13 @@ export const REGISTRY = {
     field: 'casinoOff',
     group: 'Oyun Salonu',
     label: 'Kapalı oyunlar',
-    help: 'Kapatılan oyun herkesten (yöneticiler dahil) gizlenir; sunucu yeni turu, Şanslı hediye gönderimini ve yeni masayı reddeder, eski uygulamalarda da. Oyun bakiyesi ve geçmiş kalır; başlamış bir oda masası elini bitirebilir. Hepsini birden durdurmak için Acil durum’da Oyunlar’ı kapat. Oda roketinin düğmesi kendi sayfasında.',
+    help: `Kapatılan oyun herkesten (yöneticiler dahil) gizlenir; sunucu yeni turu, Şanslı hediye gönderimini ve yeni masayı reddeder, eski uygulamalarda da. Oyun bakiyesi ve geçmiş kalır; başlamış bir oda masası elini bitirebilir. Hepsini birden durdurmak için Acil durum’da Oyunlar’ı kapat. Oda roketinin düğmesi kendi sayfasında.${RETIRED_NOTE}`,
     type: 'set',
     bounds: { options: SWITCH_GAMES.map((g) => g.id), labels: GAME_LABELS, max: SWITCH_GAMES.length },
     parse: (v) => setOf(v, REGISTRY.casino_off.bounds, 'Kapalı oyunlar'),
     big: () => false,
     impact(before, after) {
+      if (RETIRED_NOTE) return RETIRED_IMPACT;
       const off = added(before, after);
       const on = added(after, before);
       const out = [];
@@ -1258,30 +1299,33 @@ export const REGISTRY = {
     field: 'casinoOpen',
     group: 'Oyun Salonu',
     label: 'Jetonlu oyunlar herkese açık',
-    help: 'Kapalıyken Oyun Salonu ve Rüzgâr Gülü yalnızca yönetici hesaplarına görünür ve yalnızca onlar oynayabilir; diğer herkeste gizlidir ve sunucu turu reddeder. Açınca Cömertlik Lv.2 ve üstü herkes görür.',
+    help: `Kapalıyken Oyun Salonu ve Rüzgâr Gülü yalnızca yönetici hesaplarına görünür ve yalnızca onlar oynayabilir; diğer herkeste gizlidir ve sunucu turu reddeder. Açınca Cömertlik Lv.2 ve üstü herkes görür.${RETIRED_NOTE}`,
     type: 'set',
     bounds: { options: ['everyone'], labels: { everyone: 'Herkese açık' }, max: 1 },
     parse: (v) => setOf(v, REGISTRY.casino_open.bounds, 'Jetonlu oyunlar'),
     // Opening the coin games to every member is confirmed twice.
     big: (before, after) => (after ?? []).includes('everyone') && !before.includes('everyone'),
     impact: (before, after) =>
-      after.includes('everyone') === before.includes('everyone')
-        ? 'Görünür bir etkisi yok.'
-        : after.includes('everyone')
-          ? 'Oyun Salonu ve Rüzgâr Gülü, Cömertlik Lv.2 ve üstü herkese açılır.'
-          : 'Oyun Salonu ve Rüzgâr Gülü yalnızca yönetici hesaplarına görünür; diğer herkeste gizlenir ve yeni tur reddedilir. Oyun bakiyeleri ve geçmiş kalır.',
+      RETIRED_NOTE
+        ? RETIRED_IMPACT
+        : after.includes('everyone') === before.includes('everyone')
+          ? 'Görünür bir etkisi yok.'
+          : after.includes('everyone')
+            ? 'Oyun Salonu ve Rüzgâr Gülü, Cömertlik Lv.2 ve üstü herkese açılır.'
+            : 'Oyun Salonu ve Rüzgâr Gülü yalnızca yönetici hesaplarına görünür; diğer herkeste gizlenir ve yeni tur reddedilir. Oyun bakiyeleri ve geçmiş kalır.',
   },
   games_staff: {
     field: 'gamesStaff',
     group: 'Oyun Salonu',
     label: 'Yalnız yöneticilere açık oyunlar',
-    help: 'Seçilen oyunu yalnız yönetici hesapları görür ve oynar; diğer herkese kapalı görünür ve sunucu reddeder. Yeni bir oyunu herkese açmadan önce denemek için. Oyun Salonu ve Rüzgâr Gülü ayrıca “Jetonlu oyunlar herkese açık” kapalıyken zaten yalnız yöneticilere açıktır.',
+    help: `Seçilen oyunu yalnız yönetici hesapları görür ve oynar; diğer herkese kapalı görünür ve sunucu reddeder. Yeni bir oyunu herkese açmadan önce denemek için. Oyun Salonu ve Rüzgâr Gülü ayrıca “Jetonlu oyunlar herkese açık” kapalıyken zaten yalnız yöneticilere açıktır.${RETIRED_NOTE}`,
     type: 'set',
     bounds: { options: SWITCH_GAMES.map((g) => g.id), labels: GAME_LABELS, max: SWITCH_GAMES.length },
     parse: (v) => setOf(v, REGISTRY.games_staff.bounds, 'Yalnız yöneticilere açık oyunlar'),
     // A game of chance leaving the list opens to every member: confirmed twice, as opening the coin games is.
     big: (before, after) => before.some((id) => CHANCE_GAMES.has(id) && !(after ?? []).includes(id)),
     impact(before, after) {
+      if (RETIRED_NOTE) return RETIRED_IMPACT;
       const staff = added(before, after);
       const open = added(after, before);
       const out = [];
@@ -1332,6 +1376,7 @@ export const REGISTRY = {
         ? 'Görünür bir etkisi yok.'
         : `Canlı Yörünge’de kasa payı %${before} → %${after}: oyunculara ortalama %${100 - before} → %${100 - after} döner; roket her 100 turun yaklaşık ${before} → ${after} turunda kalkmadan patlar. Bir sonraki turdan başlar.`,
   },
+  ...gameApiEntries(),
   ...decorEntries(),
   ...roomEntries(),
   // Bağlar's level steps (bond-rules.mjs LEVELS), written as the panel shows them: "0, 10, 30, …".
@@ -1357,6 +1402,23 @@ export const REGISTRY = {
   ...winEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
   ...bagEntries(),
+  lucky_bags_open: {
+    field: 'luckyBagsOpen',
+    group: BAGS,
+    label: 'Şanslı çanta açık',
+    help: 'Kapalıyken (varsayılan, 28 Kasım 2026) yeni çanta atılamaz, odada çanta görünmez ve dokunulamaz; jeton düşmez. Önceden atılmış çanta süresi dolunca kapanır: katılanlara payı ödenir, kimse katılmadıysa jeton atana döner. Yeni APK’da Şanslı çanta yok; açmak yalnız eski APK’ları etkiler.',
+    type: 'set',
+    bounds: { options: ['everyone'], labels: { everyone: 'Açık' }, max: 1 },
+    parse: (v) => setOf(v, REGISTRY.lucky_bags_open.bounds, 'Şanslı çanta'),
+    // A random share of coins: opening it is confirmed twice, as the coin games were.
+    big: (before, after) => (after ?? []).includes('everyone') && !before.includes('everyone'),
+    impact: (before, after) =>
+      after.includes('everyone') === before.includes('everyone')
+        ? 'Görünür bir etkisi yok.'
+        : after.includes('everyone')
+          ? 'Şanslı çanta eski APK’larda yeniden atılabilir ve açılabilir.'
+          : 'Yeni çanta atılamaz, odalarda çanta görünmez; atılmış çantalar süresi dolunca kapanır, jeton kaybolmaz.',
+  },
   lucky_bag_seconds: {
     field: 'luckyBagSeconds',
     group: BAGS,
@@ -1444,7 +1506,7 @@ const readOnlySet = (xs) => {
  *     withdrawWeekly, otpPerHour, dmPrice, callVoice, callVideo, callFree, callSeconds, callPlainVoice, callPlainVideo,
  *     matchVoice, matchVideo, callChargeAfter, callEarnAfter, matchFree, matchSeconds, greetDaily, featuredMsg, featuredVoice, featuredVideo, featuredGiftCoins, heartVoice,
  *     heartVideo, heartMsg, heartMsgDaily, heartGrace, heartHalf, backpackCallTask, rewardsOff: Set, welcomeCoins, inviteCoins, inviteDailyCap, casinoOff: Set, casinoOpen: Set, gamesStaff: Set, casinoMaxBet,
- *     casinoDailyRounds, rocketHousePct, roomDecorOff: Set, roomBgCustomPrice, roomBgCustomDays, roomStaffAwayMinutes, bossSeatCoins,
+ *     casinoDailyRounds, rocketHousePct, providerMaxBet, providerMaxWinX, roomDecorOff: Set, roomBgCustomPrice, roomBgCustomDays, roomStaffAwayMinutes, bossSeatCoins,
  *     bossSeatMinutes, eventMinRoomLevel, eventMinLead, eventMaxMinutes, eventMaxCapacity, eventGrace, eventStrikeLimit,
  *     eventBlockDays, eventRemindersOff: Set, luckyAnnounceMinCoins, globalGiftMinPrice, globalGiftGapSeconds, invalid }
  */
@@ -1490,12 +1552,14 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     backpackCallTask: val('backpack_call_task'),
     rewardsOff: readOnlySet(val('rewards_off')),
     ...Object.fromEntries(Object.entries(REWARD_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
-    casinoOff: readOnlySet(val('casino_off')),
+    // Retired built-in games (builtinGamesOn): every one of them, whatever is stored.
+    casinoOff: readOnlySet(builtinGamesOn(e) ? val('casino_off') : SWITCH_GAMES.map((g) => g.id)),
     casinoOpen: readOnlySet(val('casino_open')),
     gamesStaff: readOnlySet(val('games_staff')),
     casinoMaxBet: val('casino_max_bet'),
     casinoDailyRounds: val('casino_daily_rounds'),
     rocketHousePct: val('rocket_house_pct'),
+    ...Object.fromEntries(Object.entries(GAME_API_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     roomDecorOff: readOnlySet(val('room_decor_off')),
     ...Object.fromEntries(Object.entries(DECOR_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(ROOM_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
@@ -1511,6 +1575,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     // As written ("1000, 5000"), so the panel shows it so; lucky-bags.mjs reads it with bagList.
     ...Object.fromEntries(Object.entries(BAG_LISTS).map(([k, x]) => [x.field, val(k)])),
     luckyBagSeconds: val('lucky_bag_seconds'),
+    luckyBagsOpen: readOnlySet(val('lucky_bags_open')),
     autoChatOff: readOnlySet(val('auto_chat_off')),
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(AUTO_TEXTS).map(([k, x]) => [x.field, val(k)])),

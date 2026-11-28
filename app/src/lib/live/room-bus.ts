@@ -12,10 +12,8 @@
 //    SendData: a packet with no sending participant), so no phone can fake one; a gift packet from a phone is
 //    dropped. A paid Hareketli is announced the same way (server/api/room-fx.mjs: 'fx'); the room screen plays a
 //    phone's own 'anim' only when its catalog says that animation is free. The server also says when a PK starts or is cancelled
-//    (server/api/pk.mjs): only "read the PK again", which lib/live/pk does; and when a Şanslı çanta is dropped
-//    (server/api/lucky-bags.mjs): "read the room's bags again" (lib/live/lucky-bags); and when a mic invite was sent
-//    or answered, or the room poll changed (server/api/room-social.mjs): "read it again" (lib/live/room-social); and
-//    when the room's game table changed (server/api/room-games.mjs): "read it again" (lib/live/room-table); what
+//    (server/api/pk.mjs): only "read the PK again", which lib/live/pk does; and when a mic invite was sent
+//    or answered, or the room poll changed (server/api/room-social.mjs): "read it again" (lib/live/room-social); what
 //    happened to the Patron koltuğu (server/api/boss-seat.mjs: who sat, took it, whose time ended), for the chat;
 //    and that the room closed for lack of staff (server/api/room-autoclose.mjs: parseServerClosed, which the voice
 //    engine turns into the session's end with its reason); and someone's new look (server/api/economy.mjs
@@ -29,7 +27,6 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { isSeatColorId, type SeatColorId } from '@/data/seat-colors';
 import type { Look } from '@/lib/live/looks';
-import { parseLuckyIcon } from '@/lib/lucky-art';
 import type { BossNews } from '@/lib/patron-seat';
 import { parseMove, type Move } from '@/lib/room-moves';
 import { parseMarkNews, type MarkNews } from '@/lib/profile-marks';
@@ -63,14 +60,7 @@ export type FxSignal = { t: 'fx'; animationId: string; eventId: number };
  * the receiver's profile photo (Profil izleri, lib/profile-marks), when it left or cleaned a mark.
  */
 export type GiftSignal = { t: 'gift'; giftId: string; count: number; to: string[]; eventId: number; mark?: MarkNews };
-/**
- * An Şanslı send the server announced (server/api/lucky.mjs): `count` of the package to each of `to`; `best` the
- * highest multiplier drawn and `bigWin` its reward when the room is told about it (0 otherwise). The name and
- * emoji come along, so a phone that never opened the Şanslı shelf still draws it.
- */
-/** `icon`: the package's own picture from the panel (null: none; absent from an older server); `price`: its price now. */
-export type LuckySignal = { t: 'lucky'; giftId: string; name: string; emoji: string; count: number; to: string[]; eventId: number; best: number; bigWin: number; icon?: string | null; price?: number };
-export type RoomSignal = PeerSignal | GiftSignal | LuckySignal | FxSignal;
+export type RoomSignal = PeerSignal | GiftSignal | FxSignal;
 
 /** `send` is false when the voice connection isn't up and nothing went out. */
 type Link = { setSeat: (seat: number | null) => void; send: (msg: PeerSignal) => boolean };
@@ -115,8 +105,6 @@ const seatListeners = new Set<(roomId: string, seat: number | null) => void>();
 const pkListeners = new Set<(roomId: string) => void>();
 const roomListeners = new Set<(roomId: string) => void>();
 /** A bag packet: which bag, and whether it is the draw's (the bag was just drawn) rather than a new bag. */
-export type BagNews = { id: number | null; drawn: boolean };
-const bagListeners = new Set<(roomId: string, news: BagNews) => void>();
 /**
  * The room's rocket (server/api/room-rocket.mjs): a level launched, then who won what (a few words per prize, as the
  * server wrote them).
@@ -127,7 +115,6 @@ const rocketListeners = new Set<(roomId: string, news: RocketNews) => void>();
 export type InviteNews = { to: string | null; from: string | null };
 const inviteListeners = new Set<(roomId: string, news: InviteNews) => void>();
 const pollListeners = new Set<(roomId: string) => void>();
-const tableListeners = new Set<(roomId: string) => void>();
 const bossListeners = new Set<(roomId: string, news: BossNews) => void>();
 const lookListeners = new Set<(roomId: string, user: string, look: Look) => void>();
 // Gift announcements already shown (a reliable packet can come twice around a reconnect).
@@ -281,19 +268,16 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
       return inviteListeners.forEach((l) => l(roomId, news));
     }
     if (isServerPoll(raw)) return pollListeners.forEach((l) => l(roomId));
-    // The room's game table changed (server/api/room-games.mjs): read it again (lib/live/room-table).
-    if (isServerTable(raw)) return tableListeners.forEach((l) => l(roomId));
+    // An older server's table packet (the room tables left the app, Kasım 2026): nothing to read.
+    if (isServerTable(raw)) return;
     // The Patron koltuğu changed hands (server/api/boss-seat.mjs): a chat line; the room read follows its 'room' packet.
     const boss = parseServerBoss(raw);
     if (boss) return bossListeners.forEach((l) => l(roomId, boss));
     // Someone's look changed (server/api/economy.mjs announceLook): their mic and Balkon face are drawn with it now.
     const look = parseServerLook(raw);
     if (look) return lookListeners.forEach((l) => l(roomId, look.user, look.look));
-    if (isServerBag(raw)) {
-      const p = raw as Record<string, unknown>;
-      const news: BagNews = { id: typeof p.id === 'number' && Number.isSafeInteger(p.id) ? p.id : null, drawn: p.drawn === true };
-      return bagListeners.forEach((l) => l(roomId, news));
-    }
+    // An older server's bag packet (the room's bag left the app, Kasım 2026): nothing to read.
+    if (isServerBag(raw)) return;
     // The room's rocket launched a level, or its prizes were paid (server/api/room-rocket.mjs): play it, read it again.
     const rocket = parseServerRocket(raw);
     if (rocket) return rocketListeners.forEach((l) => l(roomId, rocket));
@@ -305,7 +289,8 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
       signalListeners.forEach((l) => l(roomId, fx.from, fx.msg));
       return;
     }
-    const g = parseServerGift(raw) ?? parseServerLucky(raw);
+    // An older server's game packet isn't a gift (the games left the app in Kasım 2026): nothing to draw.
+    const g = parseServerGift(raw);
     if (!g || seenGifts.includes(g.msg.eventId)) return;
     seenGifts.push(g.msg.eventId);
     if (seenGifts.length > 200) seenGifts.shift();
@@ -358,42 +343,12 @@ export function parseServerGift(raw: unknown): { from: string; msg: GiftSignal }
   return { from: m.from, msg: { t: 'gift', giftId: m.giftId.slice(0, 32), count: m.count as number, to: [m.to], eventId: m.eventId as number, ...(mark && { mark }) } };
 }
 
-/** The server's Şanslı packet: `{ type: 'lucky', giftId, name, emoji, count, from, to: [ids], eventIds, best, bigWin, icon?, price? }`. */
-export function parseServerLucky(raw: unknown): { from: string; msg: LuckySignal } | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const m = raw as Record<string, unknown>;
-  if (m.type !== 'lucky' || typeof m.giftId !== 'string' || typeof m.from !== 'string' || !m.from) return null;
-  if (typeof m.name !== 'string' || typeof m.emoji !== 'string') return null;
-  if (!Array.isArray(m.to) || !m.to.length || m.to.length > 20 || !m.to.every((t) => typeof t === 'string' && t)) return null;
-  if (!Number.isInteger(m.count) || (m.count as number) <= 0 || (m.count as number) > 10_000) return null;
-  const ids = Array.isArray(m.eventIds) ? m.eventIds : [];
-  if (!ids.length || !ids.every((x) => Number.isSafeInteger(x) && (x as number) > 0)) return null;
-  const n = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
-  return {
-    from: m.from,
-    msg: {
-      t: 'lucky',
-      giftId: m.giftId.slice(0, 32),
-      name: m.name.slice(0, 30),
-      emoji: m.emoji.slice(0, 8),
-      count: m.count as number,
-      to: m.to as string[],
-      eventId: ids[0] as number,
-      best: n(m.best),
-      bigWin: n(m.bigWin),
-      // Newer servers' (lucky-art.mjs): a malformed icon is none; a price only when it is one.
-      ...('icon' in m ? { icon: parseLuckyIcon(m.icon) } : {}),
-      ...(n(m.price) > 0 ? { price: n(m.price) } : {}),
-    },
-  };
-}
-
 /** The server's PK packet: a PK started or was cancelled in the room (server/api/pk.mjs); read it from the server. */
 export const isServerPk = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'pk';
 /** The server's room packet: the room's level, mics or layout changed (server/api/rooms.mjs, gifts.mjs, admin.mjs);
  *  read the room from the server. */
 export const isServerRoom = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'room';
-/** The server's bag packet: someone dropped a Şanslı çanta in the room (server/api/lucky-bags.mjs); read the bags. */
+/** An older server's room bag packet, dropped here: the room bag is not in the app. */
 export const isServerBag = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'bag';
 
 /** The server's rocket packet (server/api/room-rocket.mjs launchRockets / announcePaid); null for anything else. */
@@ -418,7 +373,7 @@ export function parseServerRocket(raw: unknown): RocketNews | null {
 export const isServerInvite = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'invite';
 /** The server's poll packet (server/api/room-social.mjs): the room's poll started, got votes or ended. */
 export const isServerPoll = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'poll';
-/** The server's table packet (server/api/room-games.mjs): the room's game table opened, changed or closed. */
+/** An older server's table packet (server/api/room-games.mjs), dropped here. */
 export const isServerTable = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'table';
 
 const BOSS_EVENTS: readonly BossNews['event'][] = ['sat', 'took', 'expired', 'left', 'removed', 'mode'];
@@ -513,11 +468,6 @@ export function onServerRoom(roomId: string, fn: () => void) {
   return () => void roomListeners.delete(l);
 }
 /** The server says a bag was dropped in this room, or drawn (news.drawn); returns the unsubscribe. */
-export function onServerBag(roomId: string, fn: (news: BagNews) => void) {
-  const l = (r: string, news: BagNews) => r === roomId && fn(news);
-  bagListeners.add(l);
-  return () => void bagListeners.delete(l);
-}
 /** The server says this room's rocket launched a level, or paid its prizes; returns the unsubscribe. */
 export function onServerRocket(roomId: string, fn: (news: RocketNews) => void) {
   const l = (r: string, news: RocketNews) => r === roomId && fn(news);
@@ -555,12 +505,6 @@ export function useBossNews(roomId: string, on: boolean, fn: (news: BossNews) =>
     cb.current = fn;
   });
   useEffect(() => (on ? onServerBoss(roomId, (news) => cb.current(news)) : undefined), [roomId, on]);
-}
-/** The server says the room's game table changed; returns the unsubscribe. */
-export function onServerTable(roomId: string, fn: () => void) {
-  const l = (r: string) => r === roomId && fn();
-  tableListeners.add(l);
-  return () => void tableListeners.delete(l);
 }
 /** Shows the other phones which mic I sit on (null = Balkon). Kept across reconnects by the engine. */
 export const publishSeat = (seat: number | null) => link?.setSeat(seat);

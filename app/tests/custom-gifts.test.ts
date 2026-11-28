@@ -42,7 +42,7 @@ describe('Yöneticinin hediyeleri: katalog', () => {
         custom('a1'),
         custom('a2', { price: 0 }),
         custom('a3', { price: 1.5 }),
-        custom('a4', { cat: 'lucky' }),
+        custom('a4', { cat: 'yok' }),
         custom('a5', { icon: 'javascript:alert(1)' }),
         custom('a6', { name: '   ' }),
         custom('a7', { custom: false }),

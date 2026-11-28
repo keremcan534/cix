@@ -636,7 +636,9 @@ export const CRITERIA_TEXT: Record<string, string> = {
   reliability: 'Güvenilirlik',
 };
 export const SOURCE_TEXT: Record<string, string> = { engine: 'Performans motoru', center: 'Merkez kararı', initial: 'Başlangıç', default: 'Varsayılan', manual: 'Merkez kararı' };
-export const INCOME_TEXT: Record<string, string> = { gift: 'Hediye', lucky_gift: 'Şans hediyesi', campaign: 'Kampanya', bonus: 'Bonus', task_reward: 'Görev ödülü', refund: 'İade', other: 'Diğer' };
+export const INCOME_TEXT: Record<string, string> = { gift: 'Hediye', campaign: 'Kampanya', bonus: 'Bonus', task_reward: 'Görev ödülü', refund: 'İade', other: 'Diğer' };
+/** An income type as the agency screens write it: an older kind the app no longer lists (a gift of another sort) is a gift. */
+export const incomeText = (t: string) => INCOME_TEXT[t] ?? (t.endsWith('_gift') ? 'Hediye' : 'Diğer');
 export const PERM_TEXT: Record<string, string> = {
   'streamers.view': 'Yayıncıları görme',
   'streamers.invite': 'Yayıncı davet etme',

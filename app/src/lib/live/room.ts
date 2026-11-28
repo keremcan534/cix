@@ -109,7 +109,7 @@ export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number
         if (sender !== 'me') log.current = peerBye(log.current, sender, Date.now());
         return;
       }
-      const gift = msg.t === 'gift' || msg.t === 'lucky';
+      const gift = msg.t === 'gift';
       // Profil izleri: a mark left or cleaned, my own gifts' too (the photos change on every phone; lib/mark-store).
       if (msg.t === 'gift' && msg.mark) reportMarkEvent({ room: roomId, eventId: msg.eventId, from, to: msg.to[0], news: msg.mark });
       // My own gifts and paid Hareketli were drawn when the server said they were paid (no second time).

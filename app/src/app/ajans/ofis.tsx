@@ -47,7 +47,7 @@ import {
   CHANGE_TEXT,
   CRITERIA_TEXT,
   FLAG_TEXT,
-  INCOME_TEXT,
+  incomeText,
   KIND_TEXT,
   LEVEL_TEXT,
   PERM_TEXT,
@@ -852,7 +852,7 @@ const PAGE = 20;
 function ledgerDetail(r: LedgerRow, tree: boolean) {
   const lines = [
     `İşlem: ${r.txn ?? '—'}`,
-    r.incomeType ? `Gelir türü: ${INCOME_TEXT[r.incomeType] ?? r.incomeType}` : null,
+    r.incomeType ? `Gelir türü: ${incomeText(r.incomeType)}` : null,
     r.base !== null ? `Matrah: ${fmtD(r.base)} elmas` : null,
     r.totalRate !== null ? `Toplam ajans oranı: ${fmtPct(r.totalRate)} (sınır ${fmtPct(r.poolCap)})` : null,
     r.subAmount !== null ? `${tree ? 'Referans ajans' : 'Ajans'}: ${fmtPct(r.subRate)} → ${fmtD(r.subAmount)} elmas` : null,

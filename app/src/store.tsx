@@ -24,7 +24,6 @@ import { validAnyIban } from '@/lib/withdraw-rules';
 import { DEMO_DECOR, DEMO_ROOM_COVER, demoDecorOf, type DemoDecor } from '@/lib/room-decor';
 import { isFiniteNumber, oneOf, withDefaults } from '@/lib/saved-state';
 import { ME_DEFAULT, parkAccount, readSnapshot, unparkAccount, type Snapshot } from '@/lib/snapshot';
-import { setGameVolume } from '@/lib/game-sound';
 import { setHapticsEnabled } from '@/lib/haptics';
 import { setNoiseSuppression, setRawMic } from '@/lib/room-session';
 import { CONVERSATIONS, ME, isServerId, type Conversation, type EventShareCard, type RoomInviteCard, type User } from '@/data/mock';
@@ -45,11 +44,11 @@ import { ThemeScope, type Appearance, type Scheme } from '@/theme';
 
 const DEMO_SVIP_XP = SVIP_LEVELS[2].xp;
 /** Coins the server takes without a local spend (the answer's balance shows it): count them as today's spending. */
-const SERVER_TAKES = /^(Hediye gönderildi|Rüzgâr Gülü|Şanslı hediye|Animasyon|Oyun Salonu)/;
+const SERVER_TAKES = /^(Hediye gönderildi|Animasyon)/;
 
 export type EarningSource = 'Hediye' | 'Arama' | 'Görev' | 'Ajans bonusu' | 'Oda sahibi bonusu' | 'Aile bonusu' | 'Arama bonusu' | 'Cazibe bonusu';
-/** The gift behind a gift earning, stored with it (a price can belong to several gifts; Lucky pays a share). */
-export type EarningGift = { id: string; name: string; emoji: string; count: number; lucky?: boolean };
+/** The gift behind a gift earning, stored with it (a price can belong to several gifts). */
+export type EarningGift = { id: string; name: string; emoji: string; count: number };
 /** `day` is the local calendar day (persist.today); rows saved before it existed have only `time`. */
 export type Earning = { id: string; amount: number; source: EarningSource; fromId?: string; time: string; day?: string; gift?: EarningGift };
 export type Withdrawal = { id: string; diamonds: number; iban: string; status: 'Beklemede' | 'Onaylandı'; time: string };
@@ -103,9 +102,6 @@ export type Settings = {
   /** Room effects on this phone (Efekt ayarları), each under `effectsOff`: gift shows and flights, entry
    *  banners, the mic effect while I talk, emoji reactions over the seats. */
   giftFx: boolean;
-  /** Şanslı hediyeler shown as gifts (the pop in the middle, the flights, the package video); off: only their banner
-   *  (Güncelleme 8). */
-  luckyFx: boolean;
   entryFx: boolean;
   micAnim: boolean;
   seatReactions: boolean;
@@ -114,8 +110,6 @@ export type Settings = {
   micRaw: boolean;
   invitesFrom: 'everyone' | 'following' | 'nobody';
   dailySpendLimit: number; // coins; 0 = no limit
-  /** My wins (Lucky, games) are announced in every room with my name (off: "Bir kullanıcı"). */
-  luckyAnnounce: boolean;
   /** VIP "Seviyeleri gizle": hide my Cömertlik / Yankı badges from others while VIP is active. */
   hideWealth: boolean;
   hideCharm: boolean;
@@ -168,7 +162,7 @@ type AppState = {
   spendCoins: (n: number, reason?: string) => boolean;
   /** Why `n` coins can't be spent right now (balance or daily limit), or null when they can. */
   spendBlock: (n: number) => string | null;
-  /** Casino winnings: playable only in the games; never gifted, exchanged or withdrawn. */
+  /** Game balance (oyun bakiyesi): playable only in the games; never gifted, exchanged or withdrawn. */
   gameCoins: number;
   addGameCoins: (n: number, reason?: string) => void;
   spendGameCoins: (n: number, reason?: string) => boolean;
@@ -176,12 +170,6 @@ type AppState = {
   /** Cömertlik puanı (wealth): qualifying spending only (data/wealth). */
   wealthXp: number;
   wealthLevel: number;
-  /**
-   * Whether the coin games (Oyun Salonu, Rüzgâr Gülü) are open to this account: the server's answer in a live build
-   * (GET /api/me; admin accounts only until they are opened to everyone), always true in the demo. Screens pass it
-   * to casinoVisible; the server refuses the rounds either way.
-   */
-  paidGames: boolean;
   ledger: LedgerRow[];
   // cosmetics & emoji
   inventory: Set<string>;
@@ -432,7 +420,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     setCoinsState(coinsRef.current);
   };
 
-  // Separate balance for casino winnings, mirrored in a ref for the same synchronous reads.
+  // Separate game balance, mirrored in a ref for the same synchronous reads.
   const [gameCoins, setGameCoinsState] = useState(s.gameCoins ?? 0);
   const gameCoinsRef = useRef(s.gameCoins ?? 0);
   const setGameCoins = (fn: (c: number) => number) => {
@@ -501,8 +489,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   // Older saves have no wealth points yet; start them from total spending.
   const [wealthXp, setWealthXp] = useState(s.wealthXp ?? s.spentTotal ?? 0);
   const wealthRef = useRef(wealthXp);
-  // A live build keeps the coin games hidden until the server has said they are open to this account.
-  const [paidGames, setPaidGames] = useState(s.paidGames ?? !liveMode());
   const [ledger, setLedger] = useState<LedgerRow[]>(s.ledger ?? []);
   const log = (currency: LedgerRow['currency'], amount: number, reason: string, status: LedgerRow['status'] = 'Başarılı') =>
     setLedger((l) => [{ id: uid(), ref: `TX-${Math.random().toString(36).slice(2, 8).toUpperCase()}`, currency, amount, reason, time: now(), day: today(), status }, ...l].slice(0, 200));
@@ -574,13 +560,11 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       giftSounds: true,
       bigGiftsOnly: false, micDenoise: true, micRaw: false,
       giftFx: true,
-      luckyFx: true,
       entryFx: true,
       micAnim: true,
       seatReactions: true,
       invitesFrom: 'everyone',
       dailySpendLimit: 0,
-      luckyAnnounce: true,
       hideWealth: false,
       hideCharm: false,
     };
@@ -598,7 +582,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   useEffect(() => {
     settingsRef.current = settings;
     setHapticsEnabled(settings.haptics);
-    setGameVolume(settings.gameVolume);
   }, [settings]);
   // "Mikrofon denoise" (Efektler ve ses): the AI cleaning on every mic this phone sends, rooms and 1v1 calls alike.
   useEffect(() => setNoiseSuppression(settings.micDenoise), [settings.micDenoise]);
@@ -723,7 +706,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   // Save after every change (debounced in lib/persist). Pending demo timers (withdrawal approval etc.)
   // are not resumed after a restart; their records keep the last saved status.
   const snapshot: Snapshot = {
-    loggedIn, me, coins, gameCoins, spentTotal, wealthXp, paidGames, ledger: ledger.slice(0, 100), spentDay: { date: today(), amount: spentToday },
+    loggedIn, me, coins, gameCoins, spentTotal, wealthXp, ledger: ledger.slice(0, 100), spentDay: { date: today(), amount: spentToday },
     inventory: [...inventory], equipped, emojiPacks: [...emojiPacks], recentEmojis, settings, notifications: notifications.slice(0, 50),
     myRoom, isHost, diamonds, diamondLocks, totalDiamonds, charmXp, weekly, earnings: earnings.slice(0, 50), withdrawals, stats, giftWall,
     claimedTasks: [...claimedTasks], tasksDay, checkInDay, checkInDate, svipXp, firstBuys: [...firstBuys], nobleTier, nobleDays, vipDays, vipSubUntil,
@@ -855,7 +838,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       wealthRef.current = u.wealthXp;
       setWealthXp(u.wealthXp);
     }
-    if (typeof u.paidGames === 'boolean') setPaidGames(u.paidGames);
     // Yankı as the server counts it (diamonds received in gifts): posting in Anlar opens on the same value.
     if (isFiniteNumber(u.charmXp)) {
       charmRef.current = u.charmXp;
@@ -863,8 +845,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     }
     const prev = serverBalRef.current;
     serverBalRef.current = { coins: u.coins, diamonds: u.diamonds, gameCoins: u.gameCoins ?? 0 };
-    // Game coins: only server games (Rüzgâr Gülü) move them there, the other games here, so the server's change
-    // is added to the local balance (the first balance after a start is only noted, not taken over).
+    // Game coins move on the server (API games' bets and wins), so the server's change is added to the local balance
+    // (the first balance after a start is only noted, not taken over).
     const dg = prev ? (u.gameCoins ?? 0) - prev.gameCoins : 0;
     if (dg) {
       setGameCoins((c) => Math.max(0, c + dg));
@@ -881,8 +863,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     if (dc) {
       setCoins((c) => Math.max(0, c + dc));
       log('coin', dc, reason ?? (dc > 0 ? 'Jeton eklendi' : 'Harcama'));
-      // Purchases the store took locally were expected above (dc is 0 for them); a live gift or a Rüzgâr Gülü spin
-      // is only taken here.
+      // Purchases the store took locally were expected above (dc is 0 for them); a live gift is only taken here.
       if (dc < 0 && reason && SERVER_TAKES.test(reason)) countSpend(-dc, reason);
     }
     if (!dd) return;
@@ -974,7 +955,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     spentTotal,
     wealthXp,
     wealthLevel: wealthLevelFor(levels, wealthXp),
-    paidGames,
     ledger,
 
     inventory,

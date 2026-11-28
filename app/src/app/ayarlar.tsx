@@ -57,12 +57,11 @@ const NOTIFY_ROWS: [NotifyType, string, IconName][] = [
 ];
 const LOCKED_NOTIFY: NotifyType[] = ['payment', 'system'];
 
-// The two privacy settings a live build does not offer, with the store's defaults: no live room has invisible entry,
-// and no live win is announced with a name (the Şanslı line names nobody), so neither switch would do anything there.
-// One changed on this phone before still acts on this phone, so a live build offers to put them back. The other
+// The privacy setting a live build does not offer, with the store's default: no live room has invisible entry, so the
+// switch would do nothing there. One changed on this phone before still acts on this phone, so a live build offers to
+// put it back. The other
 // privacy and contact choices are kept and enforced on the server (lib/live/privacy).
-const PRIVACY_DEFAULTS: Pick<Settings, 'luckyAnnounce' | 'invisibleEntry'> = {
-  luckyAnnounce: true,
+const PRIVACY_DEFAULTS: Pick<Settings, 'invisibleEntry'> = {
   invisibleEntry: false,
 };
 const PRIVACY_KEYS = Object.keys(PRIVACY_DEFAULTS) as (keyof typeof PRIVACY_DEFAULTS)[];
@@ -172,7 +171,7 @@ export default function SettingsScreen() {
         )}
 
         {/* Live: kept and enforced on the server, so the words say where each one acts there. Invisible entry and
-            the win announcement stay demo only (PRIVACY_DEFAULTS). Each choice is a VIP / Rütbe right (owners,
+            stays demo only (PRIVACY_DEFAULTS). Each choice is a VIP / Rütbe right (owners,
             26 Nov 2026): one without it doesn't show, and with none the section doesn't either. */}
         {anyPrivacy && (
         <ListGroup label="Gizlilik" footer={live ? 'Bu ayarlar VIP ve Rütbe ayrıcalığıdır; hesabında saklanır, başka bir telefondan girişte de geçerlidir.' : undefined}>
@@ -203,7 +202,6 @@ export default function SettingsScreen() {
           {may('globalHideName') && <PrivacyToggle k="globalHideName" icon="earth-outline" title="Adım genel duyurularda görünmesin" subtitle="Global hediyelerde adın ve fotoğrafın yerine “Bir kullanıcı” yazar, odanın adı da yazmaz." />}
           {!live && (
             <>
-              <Toggle k="luckyAnnounce" icon="megaphone-outline" title="Kazançlarımda adım görünsün" subtitle="Kapalıyken “Bir kullanıcı kazandı” yazar." />
               <Toggle k="cityDiscovery" icon="location-outline" title="Aynı şehirde keşfedilebilir ol" subtitle="Yalnız şehir kullanılır." />
               <Toggle
                 k="invisibleEntry"
@@ -302,9 +300,8 @@ export default function SettingsScreen() {
           )}
         </ListGroup>
 
-        <ListGroup label="Görünüm ve erişilebilirlik" footer="Odalar, oyunlar ve aramalar her temada koyu kalır.">
+        <ListGroup label="Görünüm ve erişilebilirlik" footer="Odalar ve aramalar her temada koyu kalır.">
           <AppearancePicker />
-          <Toggle k="gameFx" icon="flash-outline" title="Oyunlarda güçlü efektler" subtitle="Büyük kazançta ışık, kıvılcım ve şimşek. Eski telefonda oyun takılırsa kapat." />
           <Toggle k="haptics" icon="pulse-outline" title="Dokunuş titreşimi" />
           <Toggle k="reduceMotion" icon="contrast-outline" title="Hareketi azalt" subtitle="Geçişler ve titreşimli efektler sadeleştirilir." />
           <Toggle k="lowData" icon="cellular-outline" title="Düşük veri modu" subtitle="Düşük çözünürlük, otomatik oynatma kapalı." />

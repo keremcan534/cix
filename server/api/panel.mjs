@@ -119,6 +119,12 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/live-settings',
   'GET /api/admin/live-settings/history',
   'POST /api/admin/live-settings/rollback',
+  // API oyunları (game-providers.mjs): providers (a secret answered only when made or renewed), their games, the report.
+  'GET /api/admin/games',
+  'POST /api/admin/games/provider',
+  'POST /api/admin/games/provider/secret',
+  'POST /api/admin/games/game',
+  'GET /api/admin/games/report',
   // Reports and the server's state: Oyun Salonu (casino.mjs), the warnings (alerts.mjs), the sending to this panel.
   'GET /api/admin/casino/report',
   'GET /api/admin/alerts',

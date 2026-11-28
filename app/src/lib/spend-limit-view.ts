@@ -17,7 +17,7 @@ export function limitApplies(current: number | null, want: number): 'now' | 'lat
 
 /** The rule, said once under the choices. */
 export const limitRule = (hours = 24) =>
-  `Limiti düşürmek hemen, artırmak veya kaldırmak ${hours} saat sonra geçerli olur. Limit dolunca hediye, ücretli mesaj ve arama, oyun, şanslı çanta ve mağaza harcamaları Türkiye saatiyle gece yarısına kadar durur.`;
+  `Limiti düşürmek hemen, artırmak veya kaldırmak ${hours} saat sonra geçerli olur. Limit dolunca hediye, ücretli mesaj ve arama ve mağaza harcamaları Türkiye saatiyle gece yarısına kadar durur.`;
 
 /** Today's spending, a waiting change, and the rule. */
 export function limitFooter(s: ServerSpendLimit, now = new Date()): string {

@@ -5,8 +5,6 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { Cinzel_700Bold, Cinzel_900Black } from '@expo-google-fonts/cinzel';
-import { CinzelDecorative_900Black } from '@expo-google-fonts/cinzel-decorative';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
@@ -16,7 +14,6 @@ import { RootCrashScreen, ScreenCrashScreen } from '@/components/crash-screen';
 import { Intro, introReady, preloadIntro, splashGone } from '@/components/fx/intro';
 import { ThemeFade } from '@/components/fx/theme-fade';
 import { ScreenEnter } from '@/components/fx/screen-enter';
-import { GamesBridge } from '@/components/games/bridge';
 import { MatchLayer } from '@/components/match-layer';
 import { IncomingCall } from '@/components/incoming-call';
 import { EventCenterHost } from '@/components/events/event-center';
@@ -83,10 +80,6 @@ export default function RootLayout() {
     JakartaSemiBold: PlusJakartaSans_600SemiBold,
     JakartaBold: PlusJakartaSans_700Bold,
     JakartaExtraBold: PlusJakartaSans_800ExtraBold,
-    // Oyun Salonu's lettering: wins, titles and the controls' labels in carved Roman capitals (theme fonts.casino*).
-    CasinoBold: Cinzel_700Bold,
-    CasinoBlack: Cinzel_900Black,
-    CasinoTitle: CinzelDecorative_900Black,
   });
   if (!fontsLoaded && !fontError) return null;
   return (
@@ -150,11 +143,11 @@ function RootStack() {
           <Stack.Screen name="destek" />
           <Stack.Screen name="ayarlar" />
           <Stack.Screen name="oyunlar" />
+          <Stack.Screen name="oyun" />
           <Stack.Screen name="gorevler" />
           <Stack.Screen name="siralama" />
           <Stack.Screen name="vip" />
           <Stack.Screen name="aile" />
-          <Stack.Screen name="cark" />
           <Stack.Screen name="gelir/index" />
           <Stack.Screen name="gelir/detay" />
           <Stack.Screen name="davet" />
@@ -175,10 +168,8 @@ function RootStack() {
               a live build leaves them out, so a deep link or a typed URL is redirected to an open screen instead. */}
           <Stack.Protected guard={!liveMode()}>
             <Stack.Screen name="yetki" />
-            <Stack.Screen name="oyun-yonetimi" />
             <Stack.Screen name="animasyon-yonetimi" />
             <Stack.Screen name="pk-yonetimi" />
-            <Stack.Screen name="lucky-yonetimi" />
             <Stack.Screen name="ajans/panel" />
             <Stack.Screen name="ajans/ag" />
             <Stack.Screen name="ajans/hesap/[id]" />
@@ -198,7 +189,6 @@ function RootStack() {
       {loggedIn && <RoomHost />}
       {loggedIn && <MatchLayer />}
       {loggedIn && <IncomingCall />}
-      {loggedIn && <GamesBridge />}
       {/* Etkinlik Merkezi, opened from the Odalar calendar, a room or a notice (components/events/open). */}
       {loggedIn && <EventCenterHost />}
       {/* Over everything, signed in or not: a ban refusal can come from the sign-in screen itself. */}

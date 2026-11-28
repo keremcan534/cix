@@ -441,15 +441,17 @@ export async function withOffsets(c, system, points) {
 
 /**
  * What a phone that asks (catalog levels=1) reads: each system's levels, group names, the perks that are on and
- * built, the level drop when it is on (the pages say it), and the shown subscription plans.
+ * built, the level drop when it is on (the pages say it), and the shown subscription plans. `games: false`: an app
+ * without the built-in games (catalog games=0, 28 Nov 2026) gets no word of their gate (the `casino` perk).
  */
-export function levelsPayload() {
+export function levelsPayload({ games = true } = {}) {
   const d = snap.docs;
-  const shown = (perks) => perks.filter((p) => p.on && PERK.get(p.key)?.ready).map(({ key, from }) => ({ key, from }));
+  const keep = (key) => games || key !== 'casino';
+  const shown = (perks) => perks.filter((p) => p.on && PERK.get(p.key)?.ready && keep(p.key)).map(({ key, from }) => ({ key, from }));
   const decay = (x) => (x.on ? { idleDays: x.idleDays, drop: x.drop, everyDays: x.everyDays, floor: x.floor } : null);
   return {
     rev: snap.rev,
-    perks: PERKS.filter((p) => p.ready).map(({ key, name }) => ({ key, name })),
+    perks: PERKS.filter((p) => p.ready && keep(p.key)).map(({ key, name }) => ({ key, name })),
     // VIP's drop is the monthly keep rule (vip-month.mjs), not the inactivity one: none here.
     vip: { levels: d.vip.levels, perks: shown(d.vip.perks), decay: null },
     noble: { levels: d.noble.levels, perks: shown(d.noble.perks) },

@@ -11,7 +11,7 @@
 // A line that names me (@bahset) and went by unseen gets a chip at the chat's top: a tap goes to it and lights it up
 // (lib/mention-chip, Güncelleme 7 madde 2).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Animated, AppState, FlatList, PanResponder, Pressable, StyleSheet, View, useWindowDimensions, type ListRenderItem, type ListViewToken } from 'react-native';
 
 import { Text } from '@/components/text';

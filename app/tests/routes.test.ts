@@ -48,7 +48,7 @@ describe('Canlı sürümde demo ekranları', () => {
 
   test('yönetim ve demo ekranları canlıda yok, oturum açmış grupta', () => {
     const { open, names } = group('!liveMode()');
-    const demo = ['yetki', 'oyun-yonetimi', 'animasyon-yonetimi', 'pk-yonetimi', 'lucky-yonetimi', 'ajans/panel', 'ajans/ag', 'ajans/hesap/[id]', 'ajans/yonetim/index', 'ajans/yonetim/[id]'];
+    const demo = ['yetki', 'animasyon-yonetimi', 'pk-yonetimi', 'ajans/panel', 'ajans/ag', 'ajans/hesap/[id]', 'ajans/yonetim/index', 'ajans/yonetim/[id]'];
     assert.deepEqual([...names].sort(), [...demo].sort());
     assert.ok(open > layout.indexOf('<Stack.Protected guard={loggedIn}>') && open < layout.indexOf('<Stack.Protected guard={!loggedIn}>'));
   });

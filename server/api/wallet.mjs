@@ -300,17 +300,18 @@ export const walletRoutes = {
 
   /**
    * Gelir's sources: the diamonds I earned in the period (day, week, month by Turkey's calendar, or all), by where
-   * they came from. Gifts by place (a room, a chat, a moment, a profile, the family chat; Şanslı hediye on its own), then paid
-   * messages and paid call or match minutes (one-on-one.mjs, paid_events).
+   * they came from. Gifts by place (a room, a chat, a moment, a profile, the family chat), then paid messages and paid
+   * call or match minutes (one-on-one.mjs, paid_events). The retired room gift game's income (always sent in a room)
+   * counts as room gifts: no line of its own since 28 Nov 2026, so no screen names a retired game.
    */
   async 'GET /api/wallet/income'(req, url) {
     const u = await auth(req);
     const period = url.searchParams.get('period') ?? 'month';
     if (!['day', 'week', 'month', 'all'].includes(period)) throw new HttpError(400, 'Geçersiz dönem');
     const r = await db.query(
-      `SELECT CASE WHEN e.source_type = 'lucky_gift' THEN 'lucky' WHEN g.room IS NOT NULL THEN 'room' ELSE coalesce(g.place, 'other') END AS source,
+      `SELECT CASE WHEN g.room IS NOT NULL THEN 'room' ELSE coalesce(g.place, 'other') END AS source,
               sum(g.total) AS diamonds, count(*) AS n
-         FROM gift_events g LEFT JOIN income_events e ON e.source_ref = 'gift:' || g.id
+         FROM gift_events g
         WHERE g.recipient = $1 AND ($2 = 'all' OR g.created_at >= date_trunc($2, now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
         GROUP BY 1
        UNION ALL
@@ -335,7 +336,6 @@ export const walletRoutes = {
     const row = (key, label) => ({ key, label, diamonds: by[key]?.diamonds ?? 0, count: by[key]?.count ?? 0, live: true });
     const sources = [
       row('room', 'Oda hediyeleri'),
-      row('lucky', 'Şanslı hediyeler'),
       row('chat', 'Mesajdan gelen hediyeler'),
       row('moment', 'Anlar hediyeleri'),
       row('profile', 'Profilden gelen hediyeler'),

@@ -70,14 +70,17 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
       # The finance panel lives in its own repo; its source goes next to server/infra/finance/Dockerfile.
-      # FINANCE_REPO_TOKEN (read access to that repo) is only needed while the repo is private.
+      # FINANCE_REPO (a repository variable, owner/name) moves it to another account or repo without a code change
+      # (docs/PANEL_DEPOSU.md); unset, the original repo. FINANCE_REPO_TOKEN (read access to that
+      # repo) is needed when it is private or under another account.
       - name: Get the finance panel
         if: steps.key.outputs.ready == 'true'
         id: finance
         continue-on-error: true
         uses: actions/checkout@v4
         with:
-          repository: keremcan534/similarclup-finance-control
+          repository: ${{ vars.FINANCE_REPO || 'keremcan534/similarclup-finance-control' }}
+          ref: ${{ vars.FINANCE_REF || '' }}
           token: ${{ secrets.FINANCE_REPO_TOKEN || github.token }}
           path: finance-src
       - name: Copy the server files and rebuild on the server
@@ -146,7 +149,7 @@ jobs:
               sudo rm -rf /opt/similar/finance && sudo mv /opt/similar/finance.new /opt/similar/finance &&
               (sudo grep -q "^COMPOSE_PROFILES=" /opt/similar/.env || echo "COMPOSE_PROFILES=finance" | sudo tee -a /opt/similar/.env >/dev/null)'
           else
-            echo "::warning::The finance panel repo could not be read (private? add FINANCE_REPO_TOKEN): panel not updated."
+            echo "::warning::The finance panel repo (${{ vars.FINANCE_REPO || 'keremcan534/similarclup-finance-control' }}) could not be read (private or another account? add FINANCE_REPO_TOKEN): panel not updated."
           fi
 
           # The Caddyfile's site address is DOMAIN from .env; an empty or missing one makes Caddy crash-loop

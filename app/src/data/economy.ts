@@ -62,25 +62,6 @@ export const TASKS: { id: string; key: TaskKey; title: string; goal: number; rew
   { id: 't5', key: 'calls', title: '1 görüntülü arama yap', goal: 1, reward: 25, icon: '📹', art: 'gorev-1-goruntulu-arama-yap' },
 ];
 
-// --- Lucky wheel -------------------------------------------------------------
-export const WHEEL_COST = 20;
-export type WheelPrize = { label: string; emoji: string; coins: number; weight: number };
-export const WHEEL_PRIZES: WheelPrize[] = [
-  { label: '5 jeton', emoji: '🪙', coins: 5, weight: 30 },
-  { label: '20 jeton', emoji: '🪙', coins: 20, weight: 22 },
-  { label: 'Tekrar dene', emoji: '😅', coins: 0, weight: 20 },
-  { label: '50 jeton', emoji: '💰', coins: 50, weight: 14 },
-  { label: '100 jeton', emoji: '💎', coins: 100, weight: 8 },
-  { label: '500 jeton', emoji: '🚀', coins: 500, weight: 4 },
-  { label: '10 jeton', emoji: '🪙', coins: 10, weight: 25 },
-  { label: 'BÜYÜK ÖDÜL 2000', emoji: '🏆', coins: 2_000, weight: 1 },
-];
-export const spinWheel = () => {
-  const total = WHEEL_PRIZES.reduce((s, p) => s + p.weight, 0);
-  let r = Math.random() * total;
-  return WHEEL_PRIZES.findIndex((p) => (r -= p.weight) < 0);
-};
-
 // --- Families -----------------------------------------------------------------
 export const FAMILIES = [
   { id: 'f1', name: 'Gece Kuşları', emoji: '🦉', level: 12, xp: 142_000, weekly: 100_000, members: 86, points: 1_284_000, leaderId: 'u1', memberIds: ['u1', 'u2', 'u9', 'u7', 'u4'] },

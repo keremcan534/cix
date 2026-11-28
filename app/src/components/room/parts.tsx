@@ -453,7 +453,7 @@ function CompactLine({ msg }: { msg: ChatMsg }) {
   const [who, text, tone] = msg.bot
     ? ['BOT', msg.text, colors.textDim]
     : g
-      ? [userById(g.fromId).name, `→ ${g.toIds.length > 1 ? `${g.toIds.length} kişiye` : userById(g.toIds[0]).name} ${g.name}${g.count > 1 ? ` ×${g.count}` : ''}${g.lucky ? ' · Şanslı' : ''}`, colors.gold]
+      ? [userById(g.fromId).name, `→ ${g.toIds.length > 1 ? `${g.toIds.length} kişiye` : userById(g.toIds[0]).name} ${g.name}${g.count > 1 ? ` ×${g.count}` : ''}`, colors.gold]
       : msg.system
         ? [msg.notice ? 'SimilarClub' : null, msg.text, colors.gold]
         : [userById(msg.userId!).name, messagePreview(msg.text), msg.userId === 'me' ? colors.gold : '#FFC2DC'];
@@ -517,7 +517,7 @@ export function ChatLine({
               <Text style={{ color: colors.textDim }}> → </Text>
               <Text style={styles.giftName}>{to}</Text>
               {giftArtOf(g.giftId) ? `  ${g.name}` : `  ${g.emoji} ${g.name}`}
-              {`${g.count > 1 ? ` ×${g.count}` : ''}${g.lucky ? ' · Şanslı' : ''}`}
+              {`${g.count > 1 ? ` ×${g.count}` : ''}`}
             </Text>
             {giftArtOf(g.giftId) && <GiftArt giftId={g.giftId} emoji={g.emoji} size={24} />}
           </>

@@ -9,9 +9,7 @@ import assert from 'node:assert/strict';
 import { CHARM_TIERS, CHARM_XP } from '@/data/charm';
 import { NOBLE_DAYS, NOBLE_SHOWN, NOBLE_TIERS, SVIP_LEVELS, SVIP_SHOWN, VIP_COMPARE, VIP_PLANS } from '@/data/status';
 import { WEALTH_TIERS, WEALTH_XP, levelCurve } from '@/data/wealth';
-import { WHEEL_NEED_LEVEL } from '@/data/wheel';
 import {
-  casinoLevelOf,
   charmLevelFor,
   curvePerkFrom,
   decayLineOf,
@@ -59,7 +57,7 @@ const today = () => ({
       { key: 'frame', from: 1 },
     ],
   },
-  wealth: { points: WEALTH_XP, groups: groups(WEALTH_TIERS.map((t) => [t.name, t.from, t.to])), perks: [{ key: 'badge', from: 1 }, { key: 'casino', from: 2 }], decay: null },
+  wealth: { points: WEALTH_XP, groups: groups(WEALTH_TIERS.map((t) => [t.name, t.from, t.to])), perks: [{ key: 'badge', from: 1 }], decay: null },
   charm: {
     points: CHARM_XP,
     groups: groups(CHARM_TIERS.map((t) => [t.name, t.from, t.to])),
@@ -83,7 +81,6 @@ describe('Seviye ve VIP ayarları: okuma', () => {
     assert.deepEqual(nobleTiersOf(null).map((t) => [t.name, t.price, t.days]), NOBLE_TIERS.map((t) => [t.name, t.price, NOBLE_DAYS]));
     assert.equal(vipRightsOf(null), SVIP_SHOWN);
     assert.equal(nobleRightsOf(null), NOBLE_SHOWN);
-    assert.equal(casinoLevelOf(null), WHEEL_NEED_LEVEL);
     assert.equal(curvePerkFrom(null, 'charm', 'moments'), undefined);
     assert.deepEqual(subPlansOf(null).map((p) => [p.productId, p.tl, p.was]), VIP_PLANS.map((p) => [`vip_${p.days}d`, p.tl, p.was]));
     assert.equal(subRightsOf(null).compare, VIP_COMPARE);
@@ -96,7 +93,6 @@ describe('Seviye ve VIP ayarları: okuma', () => {
     assert.deepEqual(vipLevelsOf(l).map((x) => [x.level, x.xp, x.art]), SVIP_LEVELS.map((x) => [x.level, x.xp, x.art]));
     assert.deepEqual(tiersOf(l, 'charm').map((t) => [t.name, t.from, t.to, t.art]), CHARM_TIERS.map((t) => [t.name, t.from, t.to, t.art]));
     for (const t of [1, 2, 3, 4, 5]) assert.equal(nobleChanged(l, t), false, `kademe ${t}`);
-    assert.equal(casinoLevelOf(l), WHEEL_NEED_LEVEL);
     assert.deepEqual([curvePerkFrom(l, 'charm', 'moments'), curvePerkFrom(l, 'charm', 'rank'), curvePerkFrom(l, 'wealth', 'badge')], [5, 1, 1]);
     // The same rights the app lists today, where the server gives them.
     const vip = vipRightsOf(l);
@@ -111,7 +107,7 @@ describe('Seviye ve VIP ayarları: okuma', () => {
     raw.vip.perks = [{ key: 'silent_visit', from: 3 }, { key: 'badge', from: 1 }, { key: 'chat_bubble', from: 1 }];
     raw.noble.levels[1] = { level: 2, name: 'Kaptan', price: 70_000, days: 15 };
     const wealth = levelCurve(20, 40_000_000);
-    raw.wealth = { ...raw.wealth, points: wealth, groups: groups([['Başlangıç', 0, 9], ['Usta', 10, 50]]), perks: [{ key: 'badge', from: 1 }, { key: 'casino', from: 4 }] };
+    raw.wealth = { ...raw.wealth, points: wealth, groups: groups([['Başlangıç', 0, 9], ['Usta', 10, 50]]), perks: [{ key: 'badge', from: 1 }] };
     raw.charm = { ...raw.charm, perks: [{ key: 'badge', from: 1 }, { key: 'moments_post', from: 3 }] };
     raw.sub.plans = [{ productId: 'vip_30d', days: 30, label: 'Aylık', tl: 300, was: 0 }];
     raw.sub.perks = [{ key: 'visitors', from: 1 }];
@@ -131,7 +127,6 @@ describe('Seviye ve VIP ayarları: okuma', () => {
     const tiers = tiersOf(l, 'wealth');
     assert.deepEqual(tiers.map((t) => [t.name, t.from, t.to]), [['Başlangıç', 0, 9], ['Usta', 10, 50]]);
     assert.deepEqual([tierFor(tiers, 30).name, tierFor(tiers, 30).art], ['Usta', WEALTH_TIERS[1].art]);
-    assert.equal(casinoLevelOf(l), 4);
     assert.deepEqual([curvePerkFrom(l, 'charm', 'moments'), curvePerkFrom(l, 'charm', 'rank')], [3, null], 'kapatılan hak listede yok');
     assert.deepEqual(subPlansOf(l), [{ productId: 'vip_30d', days: 30, label: 'Aylık', tl: 300, was: 0, save: 0 }]);
     assert.deepEqual(subRightsOf(l).compare, [['Profiline bakanları gör', false, true]]);

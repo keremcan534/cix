@@ -1,4 +1,4 @@
-// The repeat wheel (bottom right). After a gift goes out from the gift sheet (any gift; Şanslı ones too) it shows
+// The repeat wheel (bottom right). After a gift goes out from the gift sheet (any gift) it shows
 // that gift; a line runs once around the circle while the wheel is open. Tapping sends the same gift to the same
 // people with the same count again (×1, ×2, ×3 …) and restarts the line, so the user doesn't reopen the gift sheet
 // every time. When the line closes, the wheel goes away. The room sends each repeat the usual way (the server
@@ -35,7 +35,7 @@ export function GiftCombo({
   count: number;
   /** Changes on every successful send; restarts the line. */
   restartKey: number;
-  /** From the screen's right edge: further in while a lucky bag holds the corner. */
+  /** From the screen's right edge. */
   right?: number;
   onPress: () => void;
   onExpire: () => void;

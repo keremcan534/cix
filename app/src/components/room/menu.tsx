@@ -1,4 +1,4 @@
-// Room menu: grid sections (interactive games, coin games, room tools/settings). Icons stand free on their
+// Room menu: grid sections (interactive features, games, room tools/settings). Icons stand free on their
 // own colored light (fx/float) instead of sitting in boxes; game tiles break out of a lit plate.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,6 +19,8 @@ export type MenuItem = {
   emoji?: string;
   /** 3D picture (components/RoomArt), drawn instead of the emoji. */
   art?: number;
+  /** A picture from the internet (an API game's icon, https), drawn instead of the emoji on a tile. */
+  uri?: string;
   icon?: keyof typeof Ionicons.glyphMap;
   colors?: [string, string];
   /** The item's own color (its light and plate); falls back to `colors[0]`, then a color by position. */
@@ -49,7 +51,7 @@ export function RoomMenuSheet({ visible, onClose, sections }: { visible: boolean
               <View style={[styles.grid, s.alignEnd && { justifyContent: 'flex-end' }]}>
                 {s.items.map((it, i) => {
                   const hue = it.hue ?? it.colors?.[0] ?? hueAt(i);
-                  // "Yakında": listed, faded, and a tap does nothing (owners, 26 Nov 2026: Şanslı çanta).
+                  // "Yakında": listed, faded, and a tap does nothing (owners, 26 Nov 2026).
                   const soon = it.badge === 'SOON';
                   const press = () => {
                     if (soon) return;
@@ -103,8 +105,10 @@ function Tile({ item, hue, index, onPress }: { item: MenuItem; hue: string; inde
           </Text>
         </LinearGradient>
         <View style={styles.tileIcon}>
-          {item.icon && !item.art ? (
-            // No picture (Rüzgâr Gülü, until its cover is there): the line icon on the game's light.
+          {item.uri ? (
+            <Image source={{ uri: item.uri }} style={styles.tileUri} resizeMethod="resize" accessibilityIgnoresInvertColors />
+          ) : item.icon && !item.art ? (
+            // No picture: the line icon on the item's light.
             <View style={styles.tileGlyph}>
               <Halo size={58} hue={hue} />
               <Ionicons name={item.icon} size={40} color={hue} />
@@ -151,6 +155,7 @@ const styles = StyleSheet.create({
   plate: { borderRadius: 18, borderWidth: 1, paddingTop: 44, paddingBottom: 10, paddingHorizontal: 3, alignItems: 'center' },
   tileLabel: { color: '#fff', fontFamily: fonts.displayBold, fontSize: 14, lineHeight: 18 },
   tileGlyph: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center' },
+  tileUri: { width: 58, height: 58, borderRadius: 14 },
   tileIcon: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', pointerEvents: 'none' },
   state: { position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: SHEET },
   ribbon: { position: 'absolute', top: -6, color: '#fff', fontSize: 11, fontWeight: '900', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },

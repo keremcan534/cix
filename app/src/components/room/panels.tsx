@@ -5,7 +5,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Switch } from '@/components/luxe-switch';
 import { Text, TextInput } from '@/components/text';
-import { Art, artSource, type ArtName } from '@/components/Art';
+import { artSource } from '@/components/Art';
 import { ROOM_ICON_ART } from '@/components/RoomArt';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { roomStyles, useSheetBottom } from '@/components/room/parts';
@@ -265,87 +265,6 @@ export function MusicSheet({
   );
 }
 
-// --- Red envelope ----------------------------------------------------------------
-export function EnvelopeSendModal({ visible, onClose, onSend, coins }: { visible: boolean; onClose: () => void; onSend: (amount: number, count: number) => void; coins: number }) {
-  const [amount, setAmount] = useState(100);
-  const [count, setCount] = useState(5);
-  return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      title="Oda zarfı dağıt"
-      art={ROOM_ICON_ART.envelope}
-      foot={<GradientButton title={`Dağıt · 🪙 ${amount}`} icon="gift" onPress={() => onSend(amount, count)} style={{ opacity: coins < amount ? 0.5 : 1 }} />}
-    >
-      <Text style={styles.dim}>Zarftaki jetonlar odadaki ilk {count} kişiye rastgele paylaştırılır. Tüm transferler cüzdan defterine yazılır.</Text>
-      <Text style={styles.label}>Toplam</Text>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {[100, 500, 1000].map((n) => (
-          <Pressable key={n} onPress={() => setAmount(n)} style={[styles.chip, amount === n && { borderColor: colors.primaryText }]}>
-            <Text style={styles.chipText}>🪙 {n}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={styles.label}>Kişi sayısı</Text>
-      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-        {[5, 10, 20].map((n) => (
-          <Pressable key={n} onPress={() => setCount(n)} style={[styles.chip, count === n && { borderColor: colors.primaryText }]}>
-            <Text style={styles.chipText}>{n} kişi</Text>
-          </Pressable>
-        ))}
-      </View>
-    </Sheet>
-  );
-}
-
-export function EnvelopeDrop({ from, seconds, top, onGrab }: { from: string; seconds: number; /** Under the mics: the room's place for its notices (live-room `noticeTop`). */ top: number; onGrab: () => void }) {
-  return (
-    <Pressable style={[styles.envelope, { top }]} onPress={onGrab} accessibilityLabel="Zarfı kap">
-      <Image source={ROOM_ICON_ART.envelope} style={{ width: 44, height: 44 }} />
-      <Text style={styles.envelopeText}>{userById(from).name} zarf attı!</Text>
-      <Text style={styles.envelopeTimer}>Kap · {seconds}s</Text>
-    </Pressable>
-  );
-}
-
-// --- Dice mini game ----------------------------------------------------------------
-const DIE: ArtName[] = ['zar-zar-yuzu-1', 'zar-zar-yuzu-2', 'zar-zar-yuzu-3', 'zar-zar-yuzu-4', 'zar-zar-yuzu-5', 'zar-zar-yuzu-6'];
-export function DiceModal({ visible, onClose, onPlay }: { visible: boolean; onClose: () => void; onPlay: (bet: number) => { me: number; them: number; opponent: string } | null }) {
-  const [bet, setBet] = useState(10);
-  const [result, setResult] = useState<{ me: number; them: number; opponent: string } | null>(null);
-  return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      title="Zar Düellosu"
-      art={ROOM_ICON_ART.diceDuel}
-      foot={<GradientButton title={`At · 🪙 ${bet}`} icon="dice" onPress={() => setResult(onPlay(bet))} />}
-    >
-      <Text style={styles.dim}>Odadaki rastgele biriyle zar at; rakibinden en az 3 fazla atarsan bahsinin 2,4 katı oyun bakiyene yazılır (yalnızca oyunlarda kullanılır). 18+</Text>
-      <View style={{ flexDirection: 'row', gap: 8, marginVertical: 12 }}>
-        {[10, 50, 100].map((n) => (
-          <Pressable key={n} onPress={() => setBet(n)} style={[styles.chip, bet === n && { borderColor: colors.primaryText }]}>
-            <Text style={styles.chipText}>🪙 {n}</Text>
-          </Pressable>
-        ))}
-      </View>
-      {result && (
-        <View style={styles.diceRow}>
-          <View style={{ alignItems: 'center' }}>
-            <Art name={DIE[result.me - 1]} size={80} style={styles.die} />
-            <Text style={styles.dim}>Sen</Text>
-          </View>
-          <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900' }}>{result.me - result.them >= 3 ? '🏆' : '😢'}</Text>
-          <View style={{ alignItems: 'center' }}>
-            <Art name={DIE[result.them - 1]} size={80} style={styles.die} />
-            <Text style={styles.dim}>{userById(result.opponent).name}</Text>
-          </View>
-        </View>
-      )}
-    </Sheet>
-  );
-}
-
 // --- Speak requests -----------------------------------------------------------------
 export function RequestsModal({ visible, onClose, requests, onAccept, onReject, freeSeats }: { visible: boolean; onClose: () => void; requests: string[]; onAccept: (id: string) => void; onReject: (id: string) => void; freeSeats: number }) {
   return (
@@ -383,9 +302,6 @@ const styles = StyleSheet.create({
   musicBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 4, backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
   musicTrack: { height: 3, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 2, marginTop: 4, overflow: 'hidden' },
   smallBtn: { backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  envelope: { position: 'absolute', right: 12, backgroundColor: '#B91C1C', borderRadius: 16, padding: 10, alignItems: 'center', borderWidth: 2, borderColor: colors.gold },
-  envelopeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  envelopeTimer: { color: colors.gold, fontSize: 12, fontWeight: '900' },
   diceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginBottom: 12 },
   die: { marginBottom: 4 },
 });

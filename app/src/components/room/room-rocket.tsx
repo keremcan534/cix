@@ -44,7 +44,7 @@ const hueOf = (level: number) => ROCKET_HUES[(level - 1) % ROCKET_HUES.length];
 const KIND_EMOJI: Record<string, string> = { frame: '🖼️', entry: '✨', ride: '🏎️', bubble: '💬', wave: '🔊' };
 
 /**
- * The room's right-side shortcut, just above the Rüzgâr Gülü (owners, 25 Nov 2026): the level filling now as its own
+ * The room's right-side shortcut (owners, 25 Nov 2026): the level filling now as its own
  * launching rocket (RocketArt: that level's launch video, else the picture), a thin bar of how full it is and its level.
  */
 export function RocketShortcut({ rocket, onPress, style }: { rocket: RoomRocket; onPress: () => void; style?: object }) {

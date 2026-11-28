@@ -73,7 +73,8 @@ export function refreshRemoteConfig(force = false): Promise<void> {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 8_000);
     try {
-      const res = await fetch(`${BASE}/api/config`, { signal: ctrl.signal });
+      // games=0: this app has no built-in games, so the old games' switch lists are left out (server/api/features.mjs).
+      const res = await fetch(`${BASE}/api/config?games=0`, { signal: ctrl.signal });
       // An older server without /api/config answers 404: nothing switched off, nothing required.
       if (res.status === 404) return void ((fetchedAt = Date.now()), set(EMPTY_CONFIG));
       if (!res.ok) return;
