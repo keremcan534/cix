@@ -65,7 +65,7 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
   - **Yeni APK'da bütün dalgalar Skia ile çizilir** (uygulamanın oyunlarda kullandığı grafik motoru): neon, parlama, akan renkler, alev; eski beş stil de neon görünür. Ayarlar'da "Efektleri kapat" açıksa telefon sade halkaları çizer.
   - **Parıltı resmi (isteğe bağlı):** saydam PNG ya da WebP, 64–4096 px, en çok 10 MB; 512 px ve 512 KB'tan büyüğünü sunucu kendisi küçültür. Kalp ya da yıldız gibi bir şekil; noktaların yerine döner.
   - **Önizleme:** konuşan bir yüzün çevresinde.
-- **18 yeni ses dalgası** (sahiplerin isteği, 28 Kasım 2026; `141_shop_waves_18.sql`): sunucu güncellenince Ses dalgaları sekmesinde, sizin eklediğiniz dalgalar gibi ("Eklenen") durur. Hepsi süresiz, VIP şartı yok, rafın başında ucuzdan pahalıya. Adı, fiyatı, rengi, stili, sırası panelden değişir; kimsede yoksa silinir. Fiyatlar başlangıç önerisidir.
+- **18 yeni ses dalgası** (sahiplerin isteği, 28 Kasım 2026; `shop-items.mjs` `OWNER_WAVES`): sunucu güncellenip açılınca bir kez eklenir, Ses dalgaları sekmesinde, sizin eklediğiniz dalgalar gibi ("Eklenen") durur. Hepsi süresiz, VIP şartı yok, rafın başında ucuzdan pahalıya. Adı, fiyatı, rengi, stili, sırası panelden değişir; kimsede yoksa silinir. Fiyatlar başlangıç önerisidir.
 
   | Dalga | Stil | Fiyat (jeton) | Eski APK'da |
   | --- | --- | --- | --- |

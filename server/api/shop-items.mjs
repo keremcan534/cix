@@ -976,6 +976,74 @@ export async function ownerShopMoves() {
   }
 }
 
+/**
+ * The 18 voice waves the owners asked for (28 Nov 2026: "oyuna 15-20 ses dalgası daha", then "aşırı havalı"), cheapest
+ * first: name, style (WAVE_STYLES), colours, price. Four in the styles every app with the panel's waves draws, fourteen
+ * in the new APK's (newApp: an older app leaves those out of its shop). The new APK draws all of them with Skia.
+ */
+export const OWNER_WAVES = Object.freeze([
+  ['Kar Tanesi', 'sparkle', ['#A8E6FF', '#FFFFFF'], 2000],
+  ['Buz Kristali', 'double', ['#E0FBFF', '#5AC8FA'], 2500],
+  ['Yakut Halka', 'ripple', ['#FF2D55'], 2500],
+  ['Gün Batımı', 'spin', ['#FF5E3A', '#FFB340', '#FF2D55', '#FFD60A'], 3000],
+  ['Ateş Böceği', 'dots', ['#FFD60A', '#FF9F0A'], 3500],
+  ['Ses Dalgası', 'flow', ['#13D9DF', '#3D9BFF', '#FF5FA2'], 4000],
+  ['Yıldız Tozu', 'dots', ['#FFFFFF', '#FFD60A'], 4000],
+  ['Ekolayzır', 'bars', ['#13D9DF', '#3D9BFF'], 4500],
+  ['Kalp Atışı', 'pulse', ['#FF2D55', '#FF8FB1'], 4500],
+  ['Renk Dalgası', 'flow', ['#FF3B30', '#FFD60A', '#34C759', '#3D9BFF'], 5000],
+  ['Kuyruklu Yıldız', 'comet', ['#3D9BFF', '#FFFFFF'], 5500],
+  ['Disko', 'bars', ['#FF2D55', '#FFD60A', '#13D9DF', '#34C759'], 6000],
+  ['Elektrik', 'electric', ['#E0FBFF', '#3D9BFF'], 6500],
+  ['Çift Yörünge', 'orbit', ['#F6BD60', '#FFFFFF'], 7000],
+  ['Kuzey Işıkları', 'aurora', ['#34C759', '#13D9DF', '#3D9BFF', '#FF5FA2'], 7500],
+  ['Alev Çemberi', 'flame', ['#FFD60A', '#FF3B30'], 8000],
+  ['Mavi Alev', 'flame', ['#B9F2FF', '#3D9BFF'], 8500],
+  ['Altın Frekans', 'bars', ['#F6BD60', '#FFE29A'], 9000],
+]);
+const OWNER_WAVES_KEY = 'waves-2026-11';
+
+/**
+ * OWNER_WAVES added once at start as the team's own waves (as if in Yönetim › Mağaza: the panel changes or deletes
+ * them), for good, no VIP level, above every wave on the shelf in their order, each with its `shop.create` in
+ * audit_events. A name already taken (the team's, or an app's renamed one) is skipped, never doubled. shop_seeds (141)
+ * records it, so it runs once even after they are deleted; SHOP_OWNER_WAVES=0 turns it off (the tests, whose shop
+ * starts empty; shop-waves.test.mjs runs it). The catalog's version moves, so phones fetch the shop again.
+ */
+export async function ownerShopWaves() {
+  if (env.SHOP_OWNER_WAVES === '0') return;
+  await refreshShopItems();
+  const added = await tx(async (c) => {
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['shop_owner_waves']);
+    if ((await c.query('SELECT 1 FROM shop_seeds WHERE key = $1', [OWNER_WAVES_KEY])).rowCount) return null;
+    const top = firstSort('wave') + 1 - OWNER_WAVES.length;
+    const ids = [];
+    for (const [i, [name, style, colors, price]] of OWNER_WAVES.entries()) {
+      const taken = allShopItems().some((x) => x.kind === 'wave' && lower(x.name) === lower(name)) || APP_ITEMS.some((x) => x.kind === 'wave' && lower(x.name) === lower(name));
+      if (taken) continue;
+      const look = waveLookOf({ style, colors });
+      const id = `${PREFIX.wave}${(await c.query("SELECT nextval('shop_item_no') AS n")).rows[0].n}`;
+      const r = await c.query(
+        `INSERT INTO shop_items (id, kind, name, price, days, min_vip, enabled, sort, look)
+         VALUES ($1, 'wave', $2, $3, 0, 0, true, $4, $5)
+         ON CONFLICT (kind, lower(name)) WHERE NOT builtin AND deleted_at IS NULL DO NOTHING RETURNING *`,
+        [id, name, price, top + i, JSON.stringify(look)],
+      );
+      if (!r.rowCount) continue;
+      await c.query("INSERT INTO audit_events (actor, action, target, detail) VALUES (NULL, 'shop.create', NULL, $1)", [
+        JSON.stringify({ item: id, why: 'Sahiplerin isteği (28 Kasım 2026): 18 yeni ses dalgası', before: null, after: auditOf(r.rows[0]) }),
+      ]);
+      ids.push(id);
+    }
+    await c.query('INSERT INTO shop_seeds (key, items) VALUES ($1, $2)', [OWNER_WAVES_KEY, ids]);
+    return ids;
+  });
+  if (added) {
+    await refreshShopItems();
+    console.log(`shop: ${added.length} owner waves added`);
+  }
+}
+
 /** The row for one of the app's items, made the first time anything about it changes (every column null). */
 const appRow = (c, id, actor) =>
   c.query('INSERT INTO shop_items (id, builtin, kind, created_by, updated_by) VALUES ($1, true, $2, $3, $3) ON CONFLICT (id) DO NOTHING', [id, APP_BY_ID.get(id).kind, actor]);
