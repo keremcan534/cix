@@ -62,6 +62,9 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
   yalnız oyun jetonu (nakde dönmez), ama **satın alınan jetonla oynanan bir şans oyunu bu hukuki soruyu yine genişletir**;
   mağaza beyanında yer almalı, incelemeden sonra eklemek "gizli özellik" riskidir. Avukat görüşünden önce şans oyunu
   herkese açılmamalı.
+  **APK'da kod da yok:** yeni APK'da bu oyunların kodu, görselleri ve sesleri yok (düğmeyle gizlemek değil, çıkarmak), yani
+  mağaza incelemesinde "gizli oyun" riski bu oyunlar için kalkar. Eski APK'larda kod durur, sunucu reddeder; yeni APK
+  dağıtılınca Canlı ayarlar › Zorunlu sürüm yükseltilirse eski kod da kullanımdan çıkar.
 - **Öneri:** İlk sürümde Şanslı hediye kapalı olsun, ya da kazancı nakde dönmeyen ayrı bir bakiyeye gitsin (Oyun
   Salonu gibi). Kararı bir avukat görüşüyle siz verin; kapatma artık panelden tek tık (Kapalı oyunlar › Şanslı
   hediyeler), ayrı bakiye işini Claude yapar.

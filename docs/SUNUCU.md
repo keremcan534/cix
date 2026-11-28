@@ -387,7 +387,7 @@ Bakiye yalnızca aynı veritabanı işleminde ledger satırıyla birlikte deği�
 Kod değişince: `scp -r -i ~/.ssh/oracle.key server/api ubuntu@130.61.230.94:/opt/similar/` ve sunucuda `sudo docker compose up -d --build api`. Uçtan uca kontrol: `node server/api/smoke-test.mjs` (iki atılabilir test hesabı açar).
 
 ## Finans paneli (Finance Control)
-Ayrı depodaki panel (`keremcan534/similarclup-finance-control`) aynı sunucuda çalışır ve API'deki bütün para hareketlerini otomatik alır.
+Ayrı depodaki panel (`keremcan534/similarclup-finance-control`; başka depoya taşınırsa GitHub değişkeni `FINANCE_REPO`, [`PANEL_DEPOSU.md`](PANEL_DEPOSU.md)) aynı sunucuda çalışır ve API'deki bütün para hareketlerini otomatik alır.
 
 - **Adres:** `https://panel.130-61-230-94.sslip.io` (alan adı gelince `panel.<alan>`). Caddy dışarıya yalnızca bunu açar; panelin kendi girişi (iki adımlı doğrulama açılmalı) korur.
 - **Kurulum:** otomatik kurulum (`server.yml`) panel deposunu indirir, `server/infra/finance/Dockerfile` ile birlikte `/opt/similar/finance`'e koyar, `.env`'e `COMPOSE_PROFILES=finance` ekler (panel servisi bundan önce kapalı durur) ve `docker compose up -d --build` yapar; sonunda panelin açıldığını yoklar. Panel deposu gizliyse GitHub'da `FINANCE_REPO_TOKEN` sırrı (o depoyu okuyabilen bir anahtar) gerekir.

@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 
-import { NO_GAMES, mayNavigate, parseApiGames, parseApiLaunch, safeUrl } from '@/lib/api-games-core';
+import { NO_GAMES, isLobby, mayNavigate, parseApiGames, parseApiLaunch, safeUrl } from '@/lib/api-games-core';
 
 const SRC = resolve(import.meta.dirname, '../src');
 const read = (f: string) => readFileSync(join(SRC, f), 'utf8');
@@ -53,6 +53,9 @@ describe('API oyunları: sunucunun cevabı', () => {
     assert.equal(mayNavigate('https://other.example/page'), true);
     assert.equal(mayNavigate('market://details?id=x'), false);
     assert.equal(mayNavigate('tel:123'), false);
+    // The server's {lobby} (game-providers.mjs, similarclub://oyunlar): the game screen closes.
+    assert.equal(isLobby('similarclub://oyunlar'), true);
+    assert.equal(isLobby('https://similarclub.example/oyunlar'), false);
   });
 });
 
@@ -82,7 +85,7 @@ describe('Uygulamanın kendi oyunları APK’da yok', () => {
 
   test('oyun ekranı yalnız sunucunun verdiği adresi açar, dosya ve başka uygulama yok', () => {
     const view = read('components/api-game-view.tsx');
-    for (const p of ["originWhitelist={['https://*']}", 'onShouldStartLoadWithRequest={(r) => mayNavigate(r.url)}', 'allowFileAccess={false}', 'mixedContentMode="never"', 'setSupportMultipleWindows={false}'])
+    for (const p of ["originWhitelist={['https://*']}", 'return mayNavigate(r.url);', 'allowFileAccess={false}', 'mixedContentMode="never"', 'setSupportMultipleWindows={false}'])
       assert.ok(view.includes(p), p);
   });
 });

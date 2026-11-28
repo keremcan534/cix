@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { safeUrl } from '@/lib/api-games-core';
 
-export function ApiGameView({ url, onFail }: { url: string; onFail: (why: string) => void }) {
+export function ApiGameView({ url, onFail }: { url: string; onFail: (why: string) => void; onExit?: () => void }) {
   const src = safeUrl(url);
   useEffect(() => {
     if (!src) onFail('Oyun açılamadı.');

@@ -81,7 +81,7 @@ export default function GameScreen() {
           <View style={styles.close} />
         </View>
         <View style={{ flex: 1 }}>
-          <ApiGameView url={url} onFail={fail} />
+          <ApiGameView url={url} onFail={fail} onExit={close} />
         </View>
       </SafeAreaView>
     );

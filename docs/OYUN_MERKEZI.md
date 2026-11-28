@@ -159,6 +159,11 @@ Uğurlu hediye bu kurala dahil değildir; ayrı bir modüldür (`lib/lucky.ts`, 
 
 ## Oyun anahtarları: her oyun sunucudan açılır ve kapanır
 
+> **28 Kasım 2026: uygulama tarafı silindi.** Aşağıdaki tablolarda geçen uygulama dosyalarının (`src/components/games`,
+> `lib/games.ts`, `lib/lucky.ts`, oda masaları, görseller ve sesler) hepsi yeni APK'dan ve depodan çıkarıldı; son halleri
+> git geçmişinde `ec11e33` commit'inde. Bu belge sunucu tarafı ve tarihçe için duruyor. Uygulamadaki **Oyunlar** artık
+> yalnız API oyunlarını gösterir ([`API_OYUNLARI.md`](API_OYUNLARI.md)).
+>
 > **28 Kasım 2026, sahiplerin kararı: yerleşik oyunlar emekli.** Kendi oyunlarımızın hepsi (Oyun Salonu, Yörünge ve
 > Pachinko dahil; Rüzgâr Gülü; Şanslı hediyeler; ücretsiz oda oyunları) APK'dan çıkıyor ve sunucuda **kapalı**. Sunucu
 > `BUILTIN_GAMES=1` olmadan bu listedeki her oyunu herkese, yöneticiler dahil, kapalı sayar; aşağıdaki üç ayar ne derse

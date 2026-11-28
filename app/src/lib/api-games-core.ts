@@ -88,3 +88,6 @@ export function parseApiLaunch(v: unknown): ApiLaunch | null {
  * a phone call, an intent). The game's own pages and its provider's other hosts are fine.
  */
 export const mayNavigate = (url: string) => safeUrl(url) !== null;
+
+/** The game's way back to the lobby (the server's `{lobby}`, similarclub://oyunlar): the screen closes the game. */
+export const isLobby = (url: string) => /^similarclub:\/\/oyunlar\b/i.test(url);

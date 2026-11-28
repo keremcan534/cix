@@ -72,11 +72,29 @@ sağlayıcıyı kapatıp açık turların bitmesini bekleyin: ücretsiz sağlay�
 açılışları ve bütün bahis, kazanç ve iadeleri taşır (belirteç hariç). Hesap silinince ikisi de silinir; jeton defteri
 (ledger) değişmez. Silinen hesabın süren turuna sağlayıcı kazanç gönderirse reddedilir (`token_invalid`).
 
+## Uygulamada nerede görünür (yeni APK)
+
+- **Oyunlar** üç yerde görünür: profildeki Oyunlar kartı, ana sayfadaki Oyunlar kısayolu ve oda menüsündeki Oyunlar bölümü.
+  Üçü de **yalnız sunucu en az bir açık oyun listelediğinde** görünür; bugün hiçbiri görünmez.
+- Oyuna dokununca kendi ekranı açılır: üstte oyunun adı ve kapatma düğmesi, altta sağlayıcının sayfası (WebView). Kişi
+  odadaysa oda, mikrofonu ve koltuğu arkada devam eder.
+- Oyun ekranı yalnız sunucunun verdiği `https` adresini açar. Oyunun içindeki bağlantılar da yalnız `https` olabilir.
+  Başka bir uygulamayı (mağaza, telefon) açamaz, telefondaki dosyalara erişemez. Oyun `{lobby}` adresine
+  (`similarclub://oyunlar`) giderse oyun ekranı kapanır.
+- Oyun kapanınca uygulama bakiyeyi sunucudan yeniden okur.
+- Kilitli oyunda (Cömertlik seviyesi yetmiyor) ya da 18 yaş şartında sunucunun cümlesi gösterilir; jeton düşmez.
+- Eski APK'lar Oyunlar bölümünü bilmez, API oyunlarını görmez.
+- Kod: `app/src/lib/api-games-core.ts` (sunucu cevabını güvenli okur), `app/src/lib/live/api-games.ts`,
+  `app/src/app/oyunlar.tsx`, `app/src/app/oyun.tsx`, `app/src/components/api-game-view.tsx`. Testler:
+  `app/tests/api-games.test.ts`.
+
 ## Henüz yapılmayanlar
+
+- **Telefonda denenmedi:** ilk sağlayıcı bağlanınca bir Android telefonda oyunun açılması, sesi ve odanın sesinin
+  birlikte çalışması denenmeli.
 
 - **Finans paneli sayfası** (ayrı depo `similarclup-finance-control`): `APP_ROUTES`'a beş uç, bir yetki (`app.games`
   önerisi), rol migrasyonu ve sayfa. Uçlar bu tarafta `PANEL_ROUTES`'ta hazır.
-- **Uygulama:** Oyunlar bölümünün listesi ve oyunu açan ekran (WebView) uygulama oturumunun işi.
 - **Finans paneline giden olaylar:** bahsin jetonla ödenen kısmı Oyun Salonu gibi `coin_spend` olarak gider
   (`item_ref` `api:<oyun>`). İade edilen bahis (rollback) panele gitmez (Yörünge'nin yeniden başlatma iadesi gibi); panelde
   bahis harcaması iadeden biraz fazla görünebilir.

@@ -5,9 +5,10 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { mayNavigate } from '@/lib/api-games-core';
+import { isLobby, mayNavigate } from '@/lib/api-games-core';
 
-export function ApiGameView({ url, onFail }: { url: string; onFail: (why: string) => void }) {
+/** `onExit`: the game sent the player back to the lobby (its {lobby} link). */
+export function ApiGameView({ url, onFail, onExit }: { url: string; onFail: (why: string) => void; onExit?: () => void }) {
   const [loading, setLoading] = useState(true);
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -15,7 +16,13 @@ export function ApiGameView({ url, onFail }: { url: string; onFail: (why: string
         source={{ uri: url }}
         style={styles.web}
         originWhitelist={['https://*']}
-        onShouldStartLoadWithRequest={(r) => mayNavigate(r.url)}
+        onShouldStartLoadWithRequest={(r) => {
+          if (isLobby(r.url)) {
+            onExit?.();
+            return false;
+          }
+          return mayNavigate(r.url);
+        }}
         setSupportMultipleWindows={false}
         javaScriptEnabled
         domStorageEnabled
