@@ -292,7 +292,8 @@ function FaceImage({ uri, size, style }: { uri?: string; size: number; style: ob
 export const FramedAvatar = memo(FramedAvatarBase);
 // `room`: a room seat's cell around the avatar (lib/seat-cell): the frame keeps inside it, off the name and the next seats.
 // `markUid`: whose Profil izleri to draw on the photo (components/profile-mark), under the frame's ring.
-function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artScale, room, markUid }: { uri: string; size?: number; vipLevel?: number; frameId?: string; online?: boolean; /** How far illustrated frames may spread (see ArtFrame). */ artScale?: number; room?: SeatRoom; markUid?: string }) {
+// `rim`: a picture frame's speaking wave, inside its hole over the photo's rim (components/fx/frame-art ArtFrame).
+function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artScale, room, markUid, rim }: { uri: string; size?: number; vipLevel?: number; frameId?: string; online?: boolean; /** How far illustrated frames may spread (see ArtFrame). */ artScale?: number; room?: SeatRoom; markUid?: string; rim?: (disc: number) => ReactNode }) {
   const settings = useSettings();
   const { colors } = useTheme();
   const tier = vipTier(vipLevel);
@@ -301,7 +302,7 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
   const mark = markUid ? <MarkLayer uid={markUid} size={size} /> : null;
   if (art) {
     return (
-      <ArtFrame art={art} size={size} still={settings.reduceMotion} maxScale={artScale} room={room}>
+      <ArtFrame art={art} size={size} still={settings.reduceMotion} maxScale={artScale} room={room} rim={rim}>
         <FaceImage uri={uri} size={size} style={{ width: '100%', height: '100%' }} />
         {mark}
       </ArtFrame>

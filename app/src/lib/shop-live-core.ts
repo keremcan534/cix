@@ -53,10 +53,31 @@ export const PLATE_LOOK = { show: true, upper: false, spacing: 0, shadow: PLATE_
 export type BubbleArt = { url: string; w: number; h: number; t: number; r: number; b: number; l: number };
 /** An admin's chat bubble: two colours (left to right), the text's colour, and a picture if it has one. */
 export type BubbleLook = { colors: readonly [string, string]; text: string; art?: BubbleArt };
-export const WAVE_STYLES = ['ring', 'double', 'spin', 'ripple', 'sparkle'] as const;
+/**
+ * The styles components/room/voice-wave draws (on a phone with Skia, components/room/wave-skia). The last nine came with
+ * the 18 new waves (owners, 28 Nov 2026: an equaliser's bars, star dust, comets, a heartbeat, two orbits, a sound wave's
+ * line, fire, an aurora, electricity); an app from before them reads none of those styles, so it leaves such a wave out
+ * of its shop and draws the plain ring for whoever wears one.
+ */
+export const WAVE_STYLES = ['ring', 'double', 'spin', 'ripple', 'sparkle', 'bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric'] as const;
 export type WaveStyle = (typeof WAVE_STYLES)[number];
 /** How many colours each wave style takes (server/api/shop-items.mjs WAVE_STYLES). */
-const WAVE_COLORS: Record<WaveStyle, readonly [number, number]> = { ring: [1, 1], double: [2, 2], spin: [2, 4], ripple: [1, 1], sparkle: [2, 2] };
+const WAVE_COLORS: Record<WaveStyle, readonly [number, number]> = {
+  ring: [1, 1],
+  double: [2, 2],
+  spin: [2, 4],
+  ripple: [1, 1],
+  sparkle: [2, 2],
+  bars: [1, 4],
+  dots: [1, 2],
+  comet: [2, 2],
+  pulse: [2, 2],
+  orbit: [2, 2],
+  flow: [1, 4],
+  flame: [2, 2],
+  aurora: [2, 4],
+  electric: [1, 2],
+};
 /** An admin's voice wave: a style the app draws, its colours, and for the sparkle style a picture for its sparks. */
 export type WaveLook = { style: WaveStyle; colors: readonly string[]; art?: { url: string } };
 /**
