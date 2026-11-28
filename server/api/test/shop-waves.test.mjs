@@ -35,6 +35,8 @@ const waitFor = async (fn, ms = 8000) => {
 let admin;
 const panel = async () => (await ok(call('GET', '/api/admin/shop', null, admin.session), 'panel')).items;
 const post = (p, body) => call('POST', `/api/admin/shop${p}`, body, admin.session);
+/** The panel's rows of the owners' waves (an app's frame or entry effect may share a name). */
+const ownerWaves = async () => (await panel()).filter((x) => x.kind === 'wave' && !x.builtin && NAMES.includes(x.name));
 
 describe('Çarşı: sahiplerin 18 ses dalgası', () => {
   test('açılışta bir kez eklenir: ekibin dalgaları gibi, süresiz, rafın başında ucuzdan pahalıya; telefon görünüşüyle alır', async () => {
@@ -59,8 +61,9 @@ describe('Çarşı: sahiplerin 18 ses dalgası', () => {
       'ucuzdan pahalıya',
     );
     assert.equal(OWNER_WAVES.filter(([, style]) => !WAVE_STYLES[style].newApp).length, 4, 'dördü her APK’da');
-    const items = (await panel()).filter((x) => NAMES.includes(x.name));
-    assert.ok(items.every((x) => !x.builtin && x.enabled && x.owners === 0 && x.art === null));
+    const items = await ownerWaves();
+    assert.equal(items.length, NAMES.length);
+    for (const x of items) assert.deepEqual([x.enabled, x.owners, x.art, x.days, x.minVip], [true, 0, null, null, 0], x.name);
     const audit = (await h.sql.query("SELECT actor, detail FROM audit_events WHERE action = 'shop.create' AND detail->>'why' LIKE '%18 yeni ses dalgası%' ORDER BY id")).rows;
     assert.deepEqual(audit.map((r) => r.detail.item), waves.slice(0, NAMES.length).map((x) => x.sku));
     assert.ok(audit.every((r) => r.actor === null && r.detail.after.kind === 'wave' && /18 yeni ses dalgası/.test(r.detail.why)));
@@ -69,7 +72,7 @@ describe('Çarşı: sahiplerin 18 ses dalgası', () => {
   });
 
   test('satılır, takılır, başkası görür; panel değiştirir ve siler; yeniden açılışta tekrar eklenmez', async () => {
-    const items = (await panel()).filter((x) => NAMES.includes(x.name));
+    const items = await ownerWaves();
     const ekolayzir = items.find((x) => x.name === 'Ekolayzır');
     const buyer = await signUp('Ekolayzır Alan');
     await ok(call('POST', '/api/wallet/test-topup', { amount: 10_000, ref: `t-${rnd()}` }, buyer.session), 'yükleme');

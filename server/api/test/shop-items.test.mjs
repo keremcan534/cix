@@ -231,37 +231,6 @@ describe('Yönetim › Mağaza', () => {
     assert.deepEqual(c.shop.items.find((x) => x.sku === 'en-dragon'), { sku: 'en-dragon', kind: 'entry', name: 'Ejderha', price: 3000, days: 30, minVip: 7, builtin: true });
   });
 
-  test('yeni dalga stilleri: Ekolayzır ve Ses dalgası 1–4, Yıldız tozu ve Elektrik 1–2, Kuzey ışıkları 2–4, Kuyruklu yıldız, Kalp atışı, Çift yörünge ve Alev çemberi 2 renk alır', async () => {
-    await freshAdmin();
-    const styles = (await ok(call('GET', '/api/admin/shop', null, admin.session), 'panel')).limits.waveStyles;
-    assert.deepEqual(Object.keys(styles), ['ring', 'double', 'spin', 'ripple', 'sparkle', 'bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric']);
-    assert.deepEqual(
-      Object.keys(styles).filter((k) => styles[k].newApp),
-      ['bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric'],
-      'eski uygulama yalnız ilk beşini çizer',
-    );
-    const wave = (name, style, colors) => post('', { kind: 'wave', name, price: 1000, days: 0, look: { style, colors } });
-    await refused(wave('Çubuklar', 'bars', []), 400, /Ekolayzır 1–4 renk alır/);
-    await refused(wave('Çubuklar', 'bars', ['#000000', '#111111', '#222222', '#333333', '#444444']), 400, /Ekolayzır 1–4 renk alır/);
-    await refused(wave('Boncuk', 'dots', ['#000000', '#111111', '#222222']), 400, /Yıldız tozu 1–2 renk alır/);
-    await refused(wave('Dalgacık', 'flow', ['#000000', '#111111', '#222222', '#333333', '#444444']), 400, /Ses dalgası 1–4 renk alır/);
-    await refused(wave('Ateş', 'flame', ['#000000']), 400, /Alev çemberi 2 renk alır/);
-    await refused(wave('Işık', 'aurora', ['#000000']), 400, /Kuzey ışıkları 2–4 renk alır/);
-    await refused(wave('Şimşek', 'electric', ['#000000', '#111111', '#222222']), 400, /Elektrik 1–2 renk alır/);
-    await refused(wave('Kuyruk', 'comet', ['#000000']), 400, /Kuyruklu yıldız 2 renk alır/);
-    await refused(wave('Nabız', 'pulse', ['#000000']), 400, /Kalp atışı 2 renk alır/);
-    await refused(wave('Halkalar', 'orbit', ['#000000', '#111111', '#222222']), 400, /Çift yörünge 2 renk alır/);
-    // Not a style: the names on its prototype aren't either.
-    await refused(wave('Bozuk', 'toString', ['#000000']), 400, /stili/);
-    await refused(post('', { kind: 'wave', name: 'Kuyruk', price: 1000, days: 0, art: await upload(admin, 'shopframe', png(128, 128), 'image/png'), look: { style: 'comet', colors: ['#000000', '#FFFFFF'] } }), 400, /yalnız Parıltı/);
-    const one = (await ok(wave('Tek Renk Çubuk', 'bars', ['#13d9df']), 'tek renk')).item;
-    assert.deepEqual((await inCatalog(one.id)).look, { style: 'bars', colors: ['#13D9DF'] });
-    const dots = (await ok(wave('Boncuk', 'dots', ['#ffffff']), 'yıldız tozu')).item;
-    assert.deepEqual((await inCatalog(dots.id)).look, { style: 'dots', colors: ['#FFFFFF'] });
-    const fire = (await ok(wave('Ateş', 'flame', ['#ffd60a', '#ff3b30']), 'alev')).item;
-    assert.deepEqual((await inCatalog(fire.id)).look, { style: 'flame', colors: ['#FFD60A', '#FF3B30'] });
-  });
-
   test('uygulamanın eşyası: ad, fiyat, gün değişir; yeni uygulama gösterdiğiyle alır, eski uygulama güncellemeye yönlenir; orijinale döner', async () => {
     await freshAdmin();
     const base = SHOP.get('fr-neon');
@@ -577,6 +546,37 @@ describe('Yönetim › Mağaza', () => {
     const waves = (await panel()).filter((x) => x.kind === 'wave').map((x) => x.id);
     await ok(post('/order', { kind: 'wave', ids: [...waves].reverse() }), 'sıra');
     assert.deepEqual((await catalog()).shop.items.filter((x) => x.kind === 'wave').map((x) => x.sku), [...waves].reverse());
+  });
+
+  test('yeni dalga stilleri: Ekolayzır ve Ses dalgası 1–4, Yıldız tozu ve Elektrik 1–2, Kuzey ışıkları 2–4, Kuyruklu yıldız, Kalp atışı, Çift yörünge ve Alev çemberi 2 renk alır', async () => {
+    await freshAdmin();
+    const styles = (await ok(call('GET', '/api/admin/shop', null, admin.session), 'panel')).limits.waveStyles;
+    assert.deepEqual(Object.keys(styles), ['ring', 'double', 'spin', 'ripple', 'sparkle', 'bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric']);
+    assert.deepEqual(
+      Object.keys(styles).filter((k) => styles[k].newApp),
+      ['bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric'],
+      'eski uygulama yalnız ilk beşini çizer',
+    );
+    const wave = (name, style, colors) => post('', { kind: 'wave', name, price: 1000, days: 0, look: { style, colors } });
+    await refused(wave('Çubuklar', 'bars', []), 400, /Ekolayzır 1–4 renk alır/);
+    await refused(wave('Çubuklar', 'bars', ['#000000', '#111111', '#222222', '#333333', '#444444']), 400, /Ekolayzır 1–4 renk alır/);
+    await refused(wave('Boncuk', 'dots', ['#000000', '#111111', '#222222']), 400, /Yıldız tozu 1–2 renk alır/);
+    await refused(wave('Dalgacık', 'flow', ['#000000', '#111111', '#222222', '#333333', '#444444']), 400, /Ses dalgası 1–4 renk alır/);
+    await refused(wave('Ateş', 'flame', ['#000000']), 400, /Alev çemberi 2 renk alır/);
+    await refused(wave('Işık', 'aurora', ['#000000']), 400, /Kuzey ışıkları 2–4 renk alır/);
+    await refused(wave('Şimşek', 'electric', ['#000000', '#111111', '#222222']), 400, /Elektrik 1–2 renk alır/);
+    await refused(wave('Kuyruk', 'comet', ['#000000']), 400, /Kuyruklu yıldız 2 renk alır/);
+    await refused(wave('Nabız', 'pulse', ['#000000']), 400, /Kalp atışı 2 renk alır/);
+    await refused(wave('Halkalar', 'orbit', ['#000000', '#111111', '#222222']), 400, /Çift yörünge 2 renk alır/);
+    // Not a style: the names on its prototype aren't either.
+    await refused(wave('Bozuk', 'toString', ['#000000']), 400, /stili/);
+    await refused(post('', { kind: 'wave', name: 'Kuyruk', price: 1000, days: 0, art: await upload(admin, 'shopframe', png(128, 128), 'image/png'), look: { style: 'comet', colors: ['#000000', '#FFFFFF'] } }), 400, /yalnız Parıltı/);
+    const one = (await ok(wave('Tek Renk Çubuk', 'bars', ['#13d9df']), 'tek renk')).item;
+    assert.deepEqual((await inCatalog(one.id)).look, { style: 'bars', colors: ['#13D9DF'] });
+    const dots = (await ok(wave('Boncuk', 'dots', ['#ffffff']), 'yıldız tozu')).item;
+    assert.deepEqual((await inCatalog(dots.id)).look, { style: 'dots', colors: ['#FFFFFF'] });
+    const fire = (await ok(wave('Ateş', 'flame', ['#ffd60a', '#ff3b30']), 'alev')).item;
+    assert.deepEqual((await inCatalog(fire.id)).look, { style: 'flame', colors: ['#FFD60A', '#FF3B30'] });
   });
 
   test('çerçevenin çizili kısmı ölçülür: telefonlar ne kadar uzandığını alır (hareketli hali dahil); okunamayan resim yine kaydedilir', { skip: NO_PILLOW }, async () => {
