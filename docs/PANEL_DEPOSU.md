@@ -1,5 +1,11 @@
 # Panel deposunu başka bir GitHub'a taşımak
 
+**Karar (28 Kasım 2026, sahipler):** panel APK'da görünmediği için aynı depoda kalıyor. Doğrulandı: finans paneli ayrı
+bir web sitesi, kodu APK'ya girmez; uygulamanın içindeki eski Yönetim ekranı da yeni APK'nın paketinde yok (Android
+paketinde "Canlı ayarlar", "Panel kullanıcıları", "Yönetim sitesi" yazıları geçmiyor). Odadaki oda yönetimi (atma, oda
+içi susturma) oda sahibinin ve yöneticilerinin aracı olarak uygulamada kalır. Aşağıdaki adımlar ileride taşımak
+istenirse diye duruyor; `FINANCE_REPO` boş kaldıkça kurulum bugünkü depodan alır.
+
 Finans paneli (Finance Control) bugün ayrı bir depoda: `keremcan534/similarclup-finance-control`. Sunucuya her kurulumda
 (`.github/workflows/server.yml`, "Get the finance panel") panelin son hali bu depodan alınıp kurulur. Artık hangi depodan
 alınacağı bir GitHub ayarıdır: depoyu başka bir hesaba ya da kuruluşa taşıyınca kod değişmeden kurulum oradan devam eder.
