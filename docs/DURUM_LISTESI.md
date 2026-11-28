@@ -72,7 +72,10 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
   - Yeni çerçeve: saydam PNG yüklenir, fotoğrafın çevresine çizilir.
   - Yeni giriş efekti: video ya da SVGA yüklenir, odaya girenin adı isim plakasına yazılır.
   - Yeni sohbet balonu: iki renk ve yazı rengi, ya da köşeleri bozulmadan uzayan bir resim.
-  - Yeni ses dalgası: beş stilden biri ve renkleri; Parıltı'da dönen şekil resim olabilir.
+  - Yeni ses dalgası: on dört stilden biri ve renkleri; Parıltı'da dönen şekil resim olabilir. Son dokuz stil (Ekolayzır, Yıldız tozu, Kuyruklu yıldız, Kalp atışı, Çift yörünge, Ses dalgası, Alev çemberi, Kuzey ışıkları, Elektrik) yalnız yeni APK'da.
+  - 18 yeni ses dalgası (28 Kasım 2026) mağazada: 4'ü her APK'da (eskide sade), 14'ü yeni APK'da. Liste: [`MAGAZA_YONETIMI.md`](MAGAZA_YONETIMI.md).
+  - Yeni APK dalgaları Skia ile çizer: neon, parlama, alev, ışık perdeleri, şimşek; sese göre oynar. "Efektleri kapat" açıkken sade halka.
+  - Resimli çerçeve takan konuşunca dalga çerçevenin iç boşluğunda, fotoğrafın kenarında görünür (önceden çerçevenin arkasında kalıp görünmüyordu).
 - **Eski APK'lar:** kendi mağazasını gösterir; değişen eşyayı alamaz ("uygulamayı güncelle"), yeni eşyaları görmez.
 - Ayrıntı: [`MAGAZA_YONETIMI.md`](MAGAZA_YONETIMI.md).
 

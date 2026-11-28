@@ -68,7 +68,11 @@ export const frameArtOf = (id?: string): Art | undefined => {
  * whatever its shape, so wide wings or a crown never run over the next seat or the row above, and hanging gems stay
  * behind the seat's own name.
  */
-export function ArtFrame({ art, size, still, maxScale = 1.8, room, children }: { art: Art; size: number; still?: boolean; maxScale?: number; room?: SeatRoom; children: ReactNode }) {
+/**
+ * `rim`: drawn over the photo inside the hole, under the picture, given the hole's diameter (components/room/parts:
+ * the speaking wave of a face wearing a picture frame, so the frame never covers it; components/room/voice-wave).
+ */
+export function ArtFrame({ art, size, still, maxScale = 1.8, room, rim, children }: { art: Art; size: number; still?: boolean; maxScale?: number; room?: SeatRoom; rim?: (disc: number) => ReactNode; children: ReactNode }) {
   const [t] = useState(() => new Animated.Value(0));
   // On a seat the picture keeps to the seat's cell (lib/seat-cell seatArt, its header has the rule): the photo fills
   // the face, or the picture is drawn smaller with its ring over the photo's edge, or the photo shrinks a little under
@@ -135,9 +139,13 @@ export function ArtFrame({ art, size, still, maxScale = 1.8, room, children }: {
         // The photo at its size, only its middle (the hole's) showing.
         <View style={{ position: 'absolute', left: shown, top: shown, width: disc, height: disc, borderRadius: disc / 2, overflow: 'hidden' }}>
           <View style={{ position: 'absolute', left: -(avatar - disc) / 2, top: -(avatar - disc) / 2, width: avatar, height: avatar }}>{children}</View>
+          {rim?.(disc)}
         </View>
       ) : (
-        <View style={{ position: 'absolute', left: inset, top: inset, width: avatar, height: avatar, borderRadius: avatar / 2, overflow: 'hidden' }}>{children}</View>
+        <View style={{ position: 'absolute', left: inset, top: inset, width: avatar, height: avatar, borderRadius: avatar / 2, overflow: 'hidden' }}>
+          {children}
+          {rim?.(avatar)}
+        </View>
       )}
       {seat?.clip ? (
         <View pointerEvents="none" style={{ position: 'absolute', ...seat.box, overflow: 'hidden' }}>

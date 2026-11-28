@@ -182,6 +182,14 @@ export function Seat({
   // A shop frame's picture (its gems hang behind the name): the name line sits in a soft dark capsule, so the gems read
   // as behind a label, not on its letters. The line keeps its height (lib/seat-fit nameLine); its width the slot's.
   const capsule = !!user && !mini && !!frameArtOf(frameId);
+  const pictured = capsule;
+  // A picture frame covers the ring round the face, so its wearer's wave goes inside the frame's hole, on the photo's
+  // rim under the picture (owners, 28 Nov 2026: "çerçeveler ses dalgalarını kapamasın ama dikkat et": the frame
+  // never covers the wave, the wave never covers the frame, nothing leaves the seat). Every other face: round it.
+  const rim = useMemo(
+    () => (speaking && pictured ? (disc: number) => <VoiceWave wave={wave} size={disc} color={voice} level={level} still={still} inside /> : undefined),
+    [speaking, pictured, wave, voice, level, still],
+  );
   const name = {
     fontSize: nameSize(size),
     lineHeight: nameLine(size),
@@ -217,10 +225,11 @@ export function Seat({
       >
         <Animated.View ref={anchorRef} collapsable={false} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', transform: [{ scale: press.scale }] }}>
           {/* Behind the photo and its frame, round the face: the same ring for every speaker (components/room/voice-wave).
-              The owners' call (güncelleme 5, "dalgalar çerçeveyi kesiyor"): the ring never covers a frame. */}
-          {speaking && <VoiceWave wave={wave} size={size} color={voice} level={level} still={still} reach={ringReach(size, room)} />}
+              The owners' call (güncelleme 5, "dalgalar çerçeveyi kesiyor"): the ring never covers a frame. A picture
+              frame's wearer has it inside the frame's hole instead (`rim`). */}
+          {speaking && !pictured && <VoiceWave wave={wave} size={size} color={voice} level={level} still={still} reach={ringReach(size, room)} />}
           {user && !mini && (vipLevel > 0 || frameId) ? (
-            <FramedAvatar uri={user.avatar} size={size} vipLevel={vipLevel} frameId={frameId} room={room} markUid={userId ?? undefined} />
+            <FramedAvatar uri={user.avatar} size={size} vipLevel={vipLevel} frameId={frameId} room={room} markUid={userId ?? undefined} rim={rim} />
           ) : user ? (
             <>
               <Photo uri={user.avatar} kind="face" style={{ width: size, height: size, borderRadius: size / 2 }} />

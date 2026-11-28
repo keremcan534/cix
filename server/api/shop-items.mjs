@@ -107,6 +107,12 @@ const SEAT_COLOR_START = SEAT_COLORS.get(SEAT_DEFAULT).color;
  * The voice waves' styles the app draws (components/room/voice-wave), and how many colours each takes: a ring that
  * glows with the voice; two rings, the outer one going further with it; a ring turning in its colours; a ring with a
  * ripple leaving it again and again; a ring with four sparks turning on it (the second colour, or a picture).
+ * The last nine came with the 18 new waves (owners, 28 Nov 2026: "aşırı havalı ses dalgası"; 141), drawn with Skia on the
+ * new APK (app components/room/wave-skia): an equaliser's bars round the face (1–4 colours flowing round); star dust
+ * (the two colours); comets racing round (ring and tail, head); a heartbeat's shockwaves (one colour each); two orbits
+ * (inner, outer); a sound wave's line rippling round (1–4 colours flowing); fire (core, tips); an aurora (2–4); crackling
+ * electricity (bolt, glow). The first five are drawn in neon there too. `newApp`: an app from before them reads none of
+ * these styles, so it leaves such a wave out of its shop and draws the plain ring for whoever wears one (the panel says so).
  */
 export const WAVE_STYLES = Object.freeze({
   ring: Object.freeze({ name: 'Halka', colors: [1, 1] }),
@@ -114,6 +120,15 @@ export const WAVE_STYLES = Object.freeze({
   spin: Object.freeze({ name: 'Dönen renkler', colors: [2, 4] }),
   ripple: Object.freeze({ name: 'Yayılan halka', colors: [1, 1] }),
   sparkle: Object.freeze({ name: 'Parıltı', colors: [2, 2] }),
+  bars: Object.freeze({ name: 'Ekolayzır', colors: [1, 4], newApp: true }),
+  dots: Object.freeze({ name: 'Yıldız tozu', colors: [1, 2], newApp: true }),
+  comet: Object.freeze({ name: 'Kuyruklu yıldız', colors: [2, 2], newApp: true }),
+  pulse: Object.freeze({ name: 'Kalp atışı', colors: [2, 2], newApp: true }),
+  orbit: Object.freeze({ name: 'Çift yörünge', colors: [2, 2], newApp: true }),
+  flow: Object.freeze({ name: 'Ses dalgası', colors: [1, 4], newApp: true }),
+  flame: Object.freeze({ name: 'Alev çemberi', colors: [2, 2], newApp: true }),
+  aurora: Object.freeze({ name: 'Kuzey ışıkları', colors: [2, 4], newApp: true }),
+  electric: Object.freeze({ name: 'Elektrik', colors: [1, 2], newApp: true }),
 });
 /** The look a new bubble and wave get until the panel changes it. */
 export const LOOK_DEFAULT = Object.freeze({
@@ -848,7 +863,7 @@ function sliceOf(v, w, h) {
 /** A wave's style and its colours (as many as the style takes). */
 function waveLookOf(v) {
   const o = objOf(v, 'Dalganın görünüşü');
-  const style = WAVE_STYLES[o.style] ? o.style : null;
+  const style = typeof o.style === 'string' && Object.hasOwn(WAVE_STYLES, o.style) ? o.style : null;
   if (!style) throw bad(`Dalganın stili şunlardan biri olmalı: ${Object.values(WAVE_STYLES).map((x) => x.name).join(', ')}`);
   const [lo, hi] = WAVE_STYLES[style].colors;
   if (!Array.isArray(o.colors) || o.colors.length < lo || o.colors.length > hi) throw bad(`${WAVE_STYLES[style].name} ${lo === hi ? lo : `${lo}–${hi}`} renk alır`);

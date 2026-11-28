@@ -263,6 +263,31 @@ describe('Mağaza: sohbet balonları ve ses dalgaları', () => {
       assert.equal(parseWaveLook(bad), null, JSON.stringify(bad));
   });
 
+  test('yeni dalga stilleri (18 yeni dalga): Ekolayzır ve Ses dalgası 1–4, Yıldız tozu ve Elektrik 1–2, Kuzey ışıkları 2–4, diğerleri 2 renk; resim yok', () => {
+    const four = ['#FF2D55', '#FFD60A', '#13D9DF', '#34C759'];
+    assert.deepEqual(parseWaveLook({ style: 'bars', colors: ['#13d9df'] }), { style: 'bars', colors: ['#13D9DF'] });
+    assert.deepEqual(parseWaveLook({ style: 'bars', colors: four }), { style: 'bars', colors: four });
+    assert.deepEqual(parseWaveLook({ style: 'flow', colors: four }), { style: 'flow', colors: four });
+    assert.deepEqual(parseWaveLook({ style: 'aurora', colors: four }), { style: 'aurora', colors: four });
+    assert.deepEqual(parseWaveLook({ style: 'electric', colors: ['#E0FBFF'] }), { style: 'electric', colors: ['#E0FBFF'] });
+    assert.deepEqual(parseWaveLook({ style: 'dots', colors: ['#FFFFFF', '#F5E6D3'] }), { style: 'dots', colors: ['#FFFFFF', '#F5E6D3'] });
+    for (const style of ['comet', 'pulse', 'orbit', 'flame'])
+      assert.deepEqual(parseWaveLook({ style, colors: ['#3D9BFF', '#FFFFFF'], art: { url: SPARK } }), { style, colors: ['#3D9BFF', '#FFFFFF'] }, `${style}: resim yalnız Parıltı'da`);
+    for (const bad of [
+      { style: 'bars', colors: [] },
+      { style: 'bars', colors: [...four, '#000000'] },
+      { style: 'dots', colors: ['#FFFFFF', '#000000', '#111111'] },
+      { style: 'comet', colors: ['#FFFFFF'] },
+      { style: 'pulse', colors: ['#FFFFFF', '#000000', '#111111'] },
+      { style: 'orbit', colors: ['#FFFFFF'] },
+      { style: 'flow', colors: [...four, '#000000'] },
+      { style: 'flame', colors: ['#FFFFFF'] },
+      { style: 'aurora', colors: ['#FFFFFF'] },
+      { style: 'electric', colors: ['#FFFFFF', '#000000', '#111111'] },
+    ])
+      assert.equal(parseWaveLook(bad), null, JSON.stringify(bad));
+  });
+
   test('listede uygulamanın balon ve dalgası sunucunun değerleriyle; ekibinki görünüşüyle; görünüşü bozuk olan atlanır', () => {
     const shop = parseLiveShop({
       items: [

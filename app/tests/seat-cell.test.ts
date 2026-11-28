@@ -298,12 +298,21 @@ describe('Konuşma halkası', () => {
     assert.ok(ringReach(60, seatRoom(60, slot)) <= (slot - 60) / 2);
   });
 
-  test('halka her yüzde, çerçeveli ya da değil, fotoğrafın ve çerçevenin arkasında (güncelleme 5: dalgalar çerçeveyi kesmesin)', () => {
+  test('halka çerçevenin arkasında, resimli çerçevede deliğin içinde: dalga çerçeveyi kesmez, çerçeve dalgayı kapatmaz', () => {
+    // Güncelleme 5 ("dalgalar çerçeveyi kesiyor"): the ring is behind the photo and the frame. The owners, 28 Nov 2026
+    // ("çerçeveler ses dalgalarını kapamasın ama dikkat et"): a picture frame covered the ring, so its wearer's wave is
+    // inside the frame's hole, over the photo's rim and under the picture.
     const parts = readFileSync(resolve(SRC, 'components/room/parts.tsx'), 'utf8');
-    const ring = parts.indexOf('{speaking && <VoiceWave ');
+    const ring = parts.indexOf('{speaking && !pictured && <VoiceWave ');
     const framed = parts.indexOf('<FramedAvatar uri={user.avatar}');
     assert.ok(ring > 0 && framed > ring, 'konuşma halkası çerçeveden önce (arkasında) çizilir');
-    assert.equal(parts.match(/<VoiceWave /g)?.length, 1, 'tek halka, her yüzde aynı yerde');
-    assert.doesNotMatch(parts, /framed && ring/);
+    assert.match(parts, /speaking && pictured \? \(disc: number\) => <VoiceWave [^\n]*\binside \/>/);
+    assert.match(parts, /<FramedAvatar [^\n]*rim=\{rim\} \/>/);
+    assert.equal(parts.match(/<VoiceWave /g)?.length, 2, 'bir yüzde tek halka: ya çevresinde ya çerçevenin deliğinde');
+    const fa = readFileSync(resolve(SRC, 'components/fx/frame-art.tsx'), 'utf8');
+    const photo = fa.indexOf('width: avatar, height: avatar }}>{children}</View>');
+    const rim = fa.indexOf('{rim?.(disc)}');
+    const picture = fa.indexOf('{seat?.clip ? (');
+    assert.ok(photo > 0 && rim > photo && picture > rim, 'delikteki dalga fotoğrafın üstünde, çerçeve resminin altında');
   });
 });

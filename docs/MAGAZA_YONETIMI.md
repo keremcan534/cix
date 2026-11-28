@@ -61,8 +61,34 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
   - **Önizleme:** kısa ve uzun bir mesaj, odadaki koyu zeminde.
 - **Yeni ses dalgası:**
   - **Stil:** Halka (tek renk), Çift halka (iki renk; dıştaki sesle daha çok açılır), Dönen renkler (2–4 renk), Yayılan halka (tek renk), Parıltı (halka rengi ve dönen dört şekil).
+  - **Yeni APK'nın stilleri** (28 Kasım 2026, "aşırı havalı"): Ekolayzır (yüzün çevresinde çubuklar sesle ayrı ayrı yükselir; 1–4 renk akar), Yıldız tozu (parlayan tanecikler ve küçük yıldızlar döner, sesle açılır; 1–2 renk), Kuyruklu yıldız (iki kuyruklu yıldız döner; halka ve kuyruk 1. renk, baş 2. renk), Kalp atışı (halka iki kez atar, her atışta iki renkte şok dalgası yayılır), Çift yörünge (içte ve dışta ikişer yay ters yönlere döner), Ses dalgası (yüzün çevresinde sesle kıvrılan, renkleri akan dalga çizgisi; 1–4 renk), Alev çemberi (halkadan dışa yalayan alevler; ateşin içi ve uçları), Kuzey ışıkları (dalgalanan ışık perdeleri; 2–4 renk), Elektrik (çatırdayan şimşek çizgileri; şimşek ve ışıltı). Panel bunları "(yeni APK)" diye gösterir: **eski APK'lar bu stildeki dalgayı mağazada göstermez**, takan kişiyi düz halkayla çizer.
+  - **Yeni APK'da bütün dalgalar Skia ile çizilir** (uygulamanın oyunlarda kullandığı grafik motoru): neon, parlama, akan renkler, alev; eski beş stil de neon görünür. Ayarlar'da "Efektleri kapat" açıksa telefon sade halkaları çizer.
   - **Parıltı resmi (isteğe bağlı):** saydam PNG ya da WebP, 64–4096 px, en çok 10 MB; 512 px ve 512 KB'tan büyüğünü sunucu kendisi küçültür. Kalp ya da yıldız gibi bir şekil; noktaların yerine döner.
   - **Önizleme:** konuşan bir yüzün çevresinde.
+- **18 yeni ses dalgası** (sahiplerin isteği, 28 Kasım 2026; `141_shop_waves_18.sql`): sunucu güncellenince Ses dalgaları sekmesinde, sizin eklediğiniz dalgalar gibi ("Eklenen") durur. Hepsi süresiz, VIP şartı yok, rafın başında ucuzdan pahalıya. Adı, fiyatı, rengi, stili, sırası panelden değişir; kimsede yoksa silinir. Fiyatlar başlangıç önerisidir.
+
+  | Dalga | Stil | Fiyat (jeton) | Eski APK'da |
+  | --- | --- | --- | --- |
+  | Kar Tanesi | Parıltı | 2.000 | sade halde görünür |
+  | Buz Kristali | Çift halka | 2.500 | sade halde görünür |
+  | Yakut Halka | Yayılan halka | 2.500 | sade halde görünür |
+  | Gün Batımı | Dönen renkler | 3.000 | sade halde görünür |
+  | Ateş Böceği | Yıldız tozu | 3.500 | yalnız yeni APK |
+  | Ses Dalgası | Ses dalgası | 4.000 | yalnız yeni APK |
+  | Yıldız Tozu | Yıldız tozu | 4.000 | yalnız yeni APK |
+  | Ekolayzır | Ekolayzır | 4.500 | yalnız yeni APK |
+  | Kalp Atışı | Kalp atışı | 4.500 | yalnız yeni APK |
+  | Renk Dalgası | Ses dalgası | 5.000 | yalnız yeni APK |
+  | Kuyruklu Yıldız | Kuyruklu yıldız | 5.500 | yalnız yeni APK |
+  | Disko | Ekolayzır | 6.000 | yalnız yeni APK |
+  | Elektrik | Elektrik | 6.500 | yalnız yeni APK |
+  | Çift Yörünge | Çift yörünge | 7.000 | yalnız yeni APK |
+  | Kuzey Işıkları | Kuzey ışıkları | 7.500 | yalnız yeni APK |
+  | Alev Çemberi | Alev çemberi | 8.000 | yalnız yeni APK |
+  | Mavi Alev | Alev çemberi | 8.500 | yalnız yeni APK |
+  | Altın Frekans | Ekolayzır | 9.000 | yalnız yeni APK |
+
+  "Sade halde görünür": panelin dalgalarını gösteren her APK'da sunucu güncellenir güncellenmez satılır (yeni APK'da neon). Adı alınmış bir dalga (sizin ya da uygulamanın adı değiştirilmiş olanı) eklenmez, iki kez olmaz.
 - **Koltuk renkleri:** odadaki boş ve kilitli mikrofonların rengi. Oda sahibi rengi odası için alır, odadaki herkes görür.
   - Her rengin adı, rengi, fiyatı ve süresi (gün; 0 = süresiz) değişir; uygulamanın altı renginin rengi de. **Yeni koltuk rengi** ile renk eklenir.
   - **Renk:** renk seçici ve hazır yumuşak tonlar. Önizleme telefondaki gibidir: boş ve kilitli koltuk, minder seçilen renge boyanır, altın kenarı, ayakları ve kilidi aynı kalır.
@@ -103,12 +129,14 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
   - Yazının görünüşünü (büyük harf, harf aralığı, gölge, kontur, bant) ve zamanını panelden okur. "Ad yazılsın" kapalıysa yalnız video oynar. Mağazada efektin ikonunu gösterir.
   - Sizin sohbet balonunuzu odadaki sohbette çizer: renkleriyle ya da resmiyle, köşeler bozulmadan.
   - Sizin ses dalganızı konuşanın koltuğunda çizer; dalga sese göre büyür.
+  - **Resimli çerçeve takan konuşunca** (sahiplerin isteği, 28 Kasım 2026: "çerçeveler ses dalgalarını kapamasın"): çerçeve resmi yüzün çevresini örttüğü için dalga çerçevenin iç boşluğunda, fotoğrafın kenarında çizilir. Çerçeve dalgayı kapatmaz, dalga çerçeveyi kesmez (güncelleme 5'teki sorun geri gelmez), koltuğun dışına taşmaz. Sesle biraz içeri açılır; en çok fotoğrafın yarıçapının dörtte birini kaplar. Renkli ve hareketli (kod) çerçevelerde dalga eskisi gibi çerçevenin çevresindedir.
   - Koltuk renklerini panelden okur: adı, rengi, fiyatı ve süresi; sizin eklediğiniz renkler de. Kalan günü gösterir. Bağlantı bir an kopup dönerken koltuklar son rengi korur (önceden bir an varsayılan renge dönüp geri geliyordu).
 - **Eski APK'lar:**
   - Hareketli çerçeveden önceki APK'lar çerçevenin durağan resmini gösterir.
   - Kendi içindeki mağazayı gösterir.
   - Panelde fiyatı ya da süresi değişmiş bir eşyayı alamaz, "uygulamayı güncelle" görür. Satıştan kaldırılmış eşya için "artık satışta değil" görür.
   - Sizin eklediğiniz eşyaları göremez. Onları takan birini görünce çerçeve, giriş efekti, balon ya da dalga çizmez; düz halini gösterir.
+  - Panelin dalgalarını gösteren APK'lar yeni dokuz stili (Ekolayzır, Yıldız tozu, Kuyruklu yıldız, Kalp atışı, Çift yörünge, Ses dalgası, Alev çemberi, Kuzey ışıkları, Elektrik) bilmez: o stildeki dalgayı mağazasında göstermez, takan kişiyi düz halkayla çizer. Eski beş stili sade (Skia'sız) çizer.
   - Çerçeve ve giriş efektiyle çıkan APK (preview-172) balon ve dalga satırlarını atlar; kendi balonlarını ve dalgalarını gösterir.
   - Koltuk renklerini kendi altı rengiyle ve eski resimleriyle gösterir; sizin eklediğiniz rengi bilmez, kendi varsayılanını (turkuaz) çizer. Gümüş'ü artık ücretsiz alır; panelde fiyatı ya da süresi değişen rengi ve artık ücretli olan Turkuaz'ı alamaz ("uygulamayı güncelle", jeton düşmez).
   - Yazı ayarlarından önceki APK'lar adı plakanın yerine, boyunda, renginde ve kalınlığında yazar. "Ad yazılsın" kapalı olsa da adı yazar. Büyük harf, harf aralığı, gölge, kontur, bant ve zamanı bilmez. İkonu göstermez.
