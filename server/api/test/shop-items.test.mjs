@@ -36,8 +36,6 @@ const refused = async (p, code, re) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = () => Math.random().toString(36).slice(2, 12);
-/** The waves 141 added, in their order on the shelf. */
-const NEW_WAVES = ['Kar Tanesi', 'Buz Kristali', 'Yakut Halka', 'Gün Batımı', 'Ateş Böceği', 'Ses Dalgası', 'Yıldız Tozu', 'Ekolayzır', 'Kalp Atışı', 'Renk Dalgası', 'Kuyruklu Yıldız', 'Disko', 'Elektrik', 'Çift Yörünge', 'Kuzey Işıkları', 'Alev Çemberi', 'Mavi Alev', 'Altın Frekans'];
 
 const PYTHON = process.env.PYTHON || 'python3';
 // The server measures a frame's drawn part with Python and Pillow (tools/frame-reach.py); without them it saves the
@@ -223,71 +221,25 @@ describe('Yönetim › Mağaza', () => {
     const appOnes = [...SHOP.values()].filter((x) => ['frame', 'entry', 'bubble', 'wave', 'ride', 'specialId'].includes(x.kind));
     assert.ok(appOnes.some((x) => x.kind === 'bubble') && appOnes.some((x) => x.kind === 'wave'));
     // The rooms' seat colors are on the list too (room-seat-color.test.mjs), and the app's rides (Binekler).
-    assert.deepEqual(items.filter((x) => x.builtin).map((x) => x.id).sort(), [...appOnes.map((x) => x.sku), ...SEAT_COLORS.keys()].sort());
-    // The team's own before anyone added one: the 18 waves 141 added, first on the wave shelf, cheapest first.
-    assert.deepEqual(items.filter((x) => !x.builtin).map((x) => [x.kind, x.name]), NEW_WAVES.map((n) => ['wave', n]));
-    const waves = items.filter((x) => x.kind === 'wave');
-    assert.deepEqual(waves.slice(0, NEW_WAVES.length).map((x) => x.name), NEW_WAVES);
-    assert.ok(waves.slice(NEW_WAVES.length).every((x) => x.builtin), 'uygulamanın dalgaları sonra');
+    assert.deepEqual(items.map((x) => x.id).sort(), [...appOnes.map((x) => x.sku), ...SEAT_COLORS.keys()].sort());
     const neon = items.find((x) => x.id === 'fr-neon');
     assert.deepEqual([neon.builtin, neon.name, neon.price, neon.days, neon.changed], [true, SHOP.get('fr-neon').name, SHOP.get('fr-neon').price, SHOP.get('fr-neon').days, []]);
     const old = await catalog('');
     assert.equal(old.shop, undefined, 'eski uygulama istemez');
     const c = await catalog();
-    assert.equal(c.shop.items.length, appOnes.length + SEAT_COLORS.size + NEW_WAVES.length);
+    assert.equal(c.shop.items.length, appOnes.length + SEAT_COLORS.size);
     assert.deepEqual(c.shop.items.find((x) => x.sku === 'en-dragon'), { sku: 'en-dragon', kind: 'entry', name: 'Ejderha', price: 3000, days: 30, minVip: 7, builtin: true });
   });
 
-  test('18 yeni ses dalgası (141): ekibin kendi dalgaları, kalıcı, satılır; yeni stiller yeni uygulamada; panel değiştirir ve siler', async () => {
+  test('yeni dalga stilleri: Ekolayzır ve Ses dalgası 1–4, Yıldız tozu ve Elektrik 1–2, Kuzey ışıkları 2–4, Kuyruklu yıldız, Kalp atışı, Çift yörünge ve Alev çemberi 2 renk alır', async () => {
     await freshAdmin();
-    const j = await ok(call('GET', '/api/admin/shop', null, admin.session), 'panel');
-    const styles = j.limits.waveStyles;
+    const styles = (await ok(call('GET', '/api/admin/shop', null, admin.session), 'panel')).limits.waveStyles;
     assert.deepEqual(Object.keys(styles), ['ring', 'double', 'spin', 'ripple', 'sparkle', 'bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric']);
     assert.deepEqual(
       Object.keys(styles).filter((k) => styles[k].newApp),
       ['bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric'],
       'eski uygulama yalnız ilk beşini çizer',
     );
-    const added = j.items.filter((x) => x.kind === 'wave' && NEW_WAVES.includes(x.name));
-    assert.equal(added.length, 18);
-    const shelf = new Map((await catalog()).shop.items.map((x) => [x.sku, x]));
-    for (const x of added) {
-      assert.match(x.id, /^sw[0-9]+$/);
-      assert.deepEqual([x.builtin, x.days, x.minVip, x.enabled, x.owners, x.art], [false, null, 0, true, 0, null], x.name);
-      const [lo, hi] = styles[x.look.style].colors;
-      assert.ok(x.look.colors.length >= lo && x.look.colors.length <= hi && x.look.colors.every((c) => /^#[0-9A-F]{6}$/.test(c)), x.name);
-      // Phones get it with its look, as a wave added in the panel.
-      assert.deepEqual(shelf.get(x.id), { sku: x.id, kind: 'wave', name: x.name, price: x.price, days: null, minVip: 0, look: x.look }, x.name);
-    }
-    // Prices go up the shelf; four in the styles every APK out there draws, fourteen in the new ones.
-    assert.deepEqual(added.map((x) => x.price), [...added.map((x) => x.price)].sort((a, b) => a - b));
-    assert.equal(added.filter((x) => !styles[x.look.style].newApp).length, 4);
-    const audit = (await h.sql.query("SELECT detail FROM audit_events WHERE action = 'shop.create' AND detail->>'why' LIKE '%18 yeni ses dalgası%'")).rows;
-    assert.deepEqual(audit.map((r) => r.detail.item).sort(), added.map((x) => x.id).sort());
-    assert.equal(audit[0].detail.after.kind, 'wave');
-
-    // Sold at its price for good, worn, and seen by others.
-    const ekolayzir = added.find((x) => x.name === 'Ekolayzır');
-    assert.deepEqual(ekolayzir.look, { style: 'bars', colors: ['#13D9DF', '#3D9BFF'] });
-    const buyer = await h.signUp('Ekolayzır Alan');
-    await ok(call('POST', '/api/wallet/test-topup', { amount: 20_000, ref: `t-${rnd()}` }, buyer.session), 'yükleme');
-    await ok(buy(ekolayzir.id, ekolayzir.price, 0, buyer), 'süresiz alır');
-    await ok(call('POST', '/api/shop/equip', { slot: 'wave', sku: ekolayzir.id }, buyer.session), 'takar');
-    const bob = await h.signUp('Ekolayzıra Bakan');
-    assert.equal((await ok(call('GET', `/api/looks?ids=${buyer.user.id}`, null, bob.session), 'görünüm')).looks[buyer.user.id].wave, ekolayzir.id);
-
-    // The panel changes one like any of its own (style and colours too) and deletes one nobody has.
-    const elektrik = added.find((x) => x.name === 'Elektrik');
-    const moved = (await ok(post('/update', { id: elektrik.id, price: 6000, look: { style: 'flame', colors: ['#ff3b30', '#ffd60a'] } }), 'değiştir')).item;
-    assert.deepEqual([moved.price, moved.look], [6000, { style: 'flame', colors: ['#FF3B30', '#FFD60A'] }]);
-    await refused(post('/delete', { id: ekolayzir.id }), 409, /kişide var/);
-    const gone = added.find((x) => x.name === 'Ateş Böceği').id;
-    await ok(post('/delete', { id: gone }), 'sil');
-    assert.equal(await inCatalog(gone), undefined);
-  });
-
-  test('yeni dalga stilleri: Ekolayzır ve Ses dalgası 1–4, Yıldız tozu ve Elektrik 1–2, Kuzey ışıkları 2–4, Kuyruklu yıldız, Kalp atışı, Çift yörünge ve Alev çemberi 2 renk alır', async () => {
-    await freshAdmin();
     const wave = (name, style, colors) => post('', { kind: 'wave', name, price: 1000, days: 0, look: { style, colors } });
     await refused(wave('Çubuklar', 'bars', []), 400, /Ekolayzır 1–4 renk alır/);
     await refused(wave('Çubuklar', 'bars', ['#000000', '#111111', '#222222', '#333333', '#444444']), 400, /Ekolayzır 1–4 renk alır/);

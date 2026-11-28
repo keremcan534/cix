@@ -54,6 +54,8 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       PUSH_ENABLED: '0',
       // The owners' one-time shop move (shop-items.mjs ownerShopMoves) would take fr-neon, which tests sell, off the shelf.
       SHOP_OWNER_MOVES: '0',
+      // The owners' 18 voice waves (shop-items.mjs ownerShopWaves): every test's shop starts as the app's; shop-waves.test.mjs adds them.
+      SHOP_OWNER_WAVES: '0',
       // The app's sticker packs start "Yakında" (emoji.mjs); the tests buy them, so they are sold here. emoji.test.mjs
       // checks the default.
       PACKS_SOON: '0',
