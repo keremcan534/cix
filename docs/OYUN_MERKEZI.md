@@ -159,6 +159,15 @@ Uğurlu hediye bu kurala dahil değildir; ayrı bir modüldür (`lib/lucky.ts`, 
 
 ## Oyun anahtarları: her oyun sunucudan açılır ve kapanır
 
+> **28 Kasım 2026, sahiplerin kararı: yerleşik oyunlar emekli.** Kendi oyunlarımızın hepsi (Oyun Salonu, Yörünge ve
+> Pachinko dahil; Rüzgâr Gülü; Şanslı hediyeler; ücretsiz oda oyunları) APK'dan çıkıyor ve sunucuda **kapalı**. Sunucu
+> `BUILTIN_GAMES=1` olmadan bu listedeki her oyunu herkese, yöneticiler dahil, kapalı sayar; aşağıdaki üç ayar ne derse
+> desin (ayarlar kaydedilir ama etkisizdir, yardım yazısı da bunu söyler). Eski APK'lar da oyunları kapalı görür,
+> sunucu her yeni tur, gönderim ve masayı reddeder, jeton düşmez; oyun jetonu bakiyesi ve geçmiş kalır. Yayında süren işler
+> biter: dağıtılmış el oynanır, Yörünge'de bekleyen yakıt yeniden başlarken iade edilir. Oda roketi ve Şanslı çanta bu
+> karara dahil değil (sahipler ayrıca karar verecek). Geri açmak için `.env`'e `BUILTIN_GAMES=1` (kurulumda yok, bilerek).
+> Yerine başka şirketlerin oyunları gelebilir: [`API_OYUNLARI.md`](API_OYUNLARI.md). Testler: `server/api/test/builtin-games.test.mjs`.
+
 Sahiplerin isteği (26 Kasım 2026): oyunlar sunucudan açılıp kapatılabilsin. Yeni sürüm gerekmez; finans paneli › Canlı
 ayarlar › Oyun ve şanslı hediyeler (ya da uygulamada Yönetim › Canlı ayarlar › Oyun Salonu ve oyunlar):
 

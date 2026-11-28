@@ -109,7 +109,7 @@ describe('Oyun Salonu canlı ayarları', () => {
     assert.equal(validate('casino_daily_rounds', 0), 0, '0 = sınırsız (varsayılan)');
     assert.equal(isBig('casino_daily_rounds', 40, 81), true);
     assert.equal(isBig('casino_daily_rounds', 40, 80), false);
-    const s = snapshotOf([{ key: 'casino_off', value: ['fish'] }, { key: 'casino_max_bet', value: 5000 }]);
+    const s = snapshotOf([{ key: 'casino_off', value: ['fish'] }, { key: 'casino_max_bet', value: 5000 }], { BUILTIN_GAMES: '1' });
     assert.deepEqual([[...s.casinoOff], s.casinoMaxBet, s.casinoDailyRounds], [['fish'], 5000, 0]);
   });
 });

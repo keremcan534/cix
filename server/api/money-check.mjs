@@ -20,6 +20,9 @@
 //            without that it gave back what it says it did (`{ref}:iade`), and while it waits it did neither
 //   album    every opened Özel albüm (private_album_unlocks, private-album.mjs) took its price from the viewer (`{ref}`)
 //            and gave the streamer as much in diamonds (`{ref}-in`)
+//   games    every API game call (game_wallet_tx, game-providers.mjs) moved what its row says, ref gp:<provider>:<txId>:
+//            a bet took its game coins and coins (adding up to the bet), a win paid game coins only, a bet given back
+//            returned what it says (never more than the bet); a bet marked given back has its rollback
 //
 // `since` (a ledger id): only the accounts with a ledger row after it, and only those rows for `chain` and `moved`.
 // 0 checks everything. The live server watches from migration 071 on (money_check_from); its earlier rows, the test
@@ -109,6 +112,21 @@ export const MONEY_CHECKS = {
             LEFT JOIN ledger r ON r.user_id = a.owner AND r.currency = 'diamond' AND r.ref = a.ref || '-in'
            WHERE ($1::bigint = 0 OR a.viewer IN (SELECT user_id FROM ledger WHERE id > $1) OR a.owner IN (SELECT user_id FROM ledger WHERE id > $1))
              AND (s.amount IS DISTINCT FROM -a.coins OR r.amount IS DISTINCT FROM a.coins)`,
+  },
+  games: {
+    message: (n) => `${n} API oyunu işleminde düşülen ya da yazılan jeton kaydıyla tutmuyor`,
+    sql: `SELECT t.provider, t.tx_id, t.kind, t.state, t.amount, t.game_leg, t.coin_leg, g.amount AS game_row, c.amount AS coin_row
+            FROM game_wallet_tx t
+            LEFT JOIN ledger g ON g.user_id = t.user_id AND g.currency = 'game' AND g.ref = 'gp:' || t.provider || ':' || t.tx_id
+            LEFT JOIN ledger c ON c.user_id = t.user_id AND c.currency = 'coin' AND c.ref = 'gp:' || t.provider || ':' || t.tx_id
+           WHERE ($1::bigint = 0 OR t.user_id IN (SELECT user_id FROM ledger WHERE id > $1)) AND t.state <> 'tombstone'
+             AND ((CASE WHEN t.kind = 'debit' THEN -t.game_leg ELSE t.game_leg END) <> coalesce(g.amount, 0)
+                  OR (CASE WHEN t.kind = 'debit' THEN -t.coin_leg ELSE t.coin_leg END) <> coalesce(c.amount, 0)
+                  OR t.game_leg + t.coin_leg <> t.amount
+                  OR (t.kind = 'credit' AND t.coin_leg <> 0)
+                  OR (t.kind = 'rollback' AND t.amount > 0 AND NOT EXISTS (SELECT 1 FROM game_wallet_tx d WHERE d.provider = t.provider AND d.tx_id = t.ref_tx
+                       AND d.kind = 'debit' AND d.state = 'rolled_back' AND d.user_id = t.user_id AND t.game_leg = d.game_leg AND t.coin_leg <= d.coin_leg))
+                  OR (t.kind = 'debit' AND t.state = 'rolled_back' AND NOT EXISTS (SELECT 1 FROM game_wallet_tx r WHERE r.provider = t.provider AND r.ref_tx = t.tx_id AND r.kind = 'rollback')))`,
   },
 };
 

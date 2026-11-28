@@ -52,6 +52,9 @@ export const ROUTES = {
   // replay (game-switch.mjs): a send that went through keeps its answer. Yörünge's escape stays open, so a fuel on board
   // can still be cashed.
   'POST /api/rooms/table': ['games'],
+  // API oyunları (game-providers.mjs): a new launch. The provider's wallet calls are in none: a bet checks Oyunlar
+  // itself, and a win or a bet given back settles a round in flight whatever is switched off.
+  'POST /api/games/launch': ['games'],
   'POST /api/shop/buy': ['shop'],
   'POST /api/wallet/spend': ['shop'],
   'POST /api/messages': ['dm'],

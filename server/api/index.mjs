@@ -23,6 +23,7 @@
 // everyone at once: rocket-live.mjs. Sıralama's Oda XP board: room-xp.mjs.
 // A room's Katkı sıralaması (Cömertlik and Yankı by hour, day, week): room-contrib.mjs.
 // Oda oyunları at a table in a room (Ludo, Renk Kartları, XOX, Dört Taş): room-games.mjs.
+// API oyunları, third-party games paid from our wallet by the provider's server (seamless wallet): game-providers.mjs.
 // Patron koltuğu: boss-seat.mjs. A room left without its owner and admins rests: room-autoclose.mjs.
 // Agency network (top/sub agencies, commission, performance tiers, payouts, transfers): agency.mjs for
 // agencies and streamers, agency-admin.mjs for the centre (docs/AJANS_HIYERARSI.md).
@@ -52,6 +53,7 @@ import { bondRoutes, startBondSweep, stopBondSweep } from './bonds.mjs';
 import { paidGamesShown, wealthPoints, wheelRoutes } from './wheel.mjs';
 import { casinoRoutes } from './casino.mjs';
 import { recoverRocket, rocketRoutes, stopRocket } from './rocket-live.mjs';
+import { GAME_WALLET_PATH, gameProviderRoutes, gameWallet } from './game-providers.mjs';
 import { roomXpRoutes } from './room-xp.mjs';
 import { roomGameRoutes } from './room-games.mjs';
 import { EXCHANGE, SHOP, exchangeCoins } from './catalog.mjs';
@@ -180,6 +182,11 @@ const UNLIMITED = new Set(['/api/livekit/webhook', '/api/health']);
 const SEND_PATHS = new Set(['/api/gifts/send', '/api/lucky/send']);
 const RATE_SEND = Number(env.RATE_SEND ?? 600);
 const RATE_SEND_IP = Number(env.RATE_SEND_IP ?? Math.max(RATE_SEND * 5, 3000));
+/**
+ * A game provider's server (game-providers.mjs) calls for every bet of every player from a few addresses: a budget of
+ * its own per address, never a person's or the phones' one.
+ */
+const RATE_GAME_WALLET = Number(env.RATE_GAME_WALLET ?? 6000);
 
 // --- Test server: admins at the top of everything (test-admin.mjs) ------------------------------------------------
 const ADMIN_COINS_MIN = 5_000_000;
@@ -366,6 +373,7 @@ const routes = {
   ...wheelRoutes,
   ...casinoRoutes,
   ...rocketRoutes,
+  ...gameProviderRoutes,
   ...roomXpRoutes,
   ...roomGameRoutes,
   ...luckyRoutes,
@@ -428,6 +436,7 @@ const routes = {
 function limited(req, path, ip) {
   if (UNLIMITED.has(path)) return false;
   if (path.startsWith('/api/auth/')) return !allow(`ip-auth:${ip}`, RATE_AUTH);
+  if (path.startsWith(GAME_WALLET_PATH)) return !allow(`ip-games:${ip}`, RATE_GAME_WALLET);
   const send = SEND_PATHS.has(path);
   if (!allow(send ? `ip-send:${ip}` : `ip:${ip}`, send ? RATE_SEND_IP : RATE_IP)) return true;
   const bearer = /^Bearer (\S{20,200})$/.exec(req.headers.authorization ?? '');
@@ -503,7 +512,8 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const route = routes[`${req.method} ${url.pathname}`];
+  // A game provider's wallet calls name the provider in the path (game-providers.mjs).
+  const route = routes[`${req.method} ${url.pathname}`] ?? (req.method === 'POST' && url.pathname.startsWith(GAME_WALLET_PATH) ? gameWallet : null);
   if (!route) return send(404, { error: 'Bulunamadı' });
 
   const ip = clientIp(req);

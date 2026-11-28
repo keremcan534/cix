@@ -6,6 +6,9 @@
 //   - it is in Yalnız yöneticilere açık oyunlar (games_staff) and the account is not an admin.
 // Oyun Salonu and Rüzgâr Gülü are also behind casino_open (wheel.mjs paidGamesOpen), checked where they were.
 // Oda roketi keeps its own switch (room-rocket.mjs, panel › Oda roketi).
+// Retired (the owners, 28 Nov 2026): unless the API runs with BUILTIN_GAMES=1, every one of these games is in casinoOff
+// whatever is stored (live-registry.mjs builtinGamesOn, snapshotOf), so they are shut for everyone here and everywhere
+// that reads casinoOff. Third-party games (game-providers.mjs) have their own statuses and are not in this list.
 //
 // The reads show a shut game as off, so an installed app hides it (older apps included where they read the server's
 // list: Oyun Salonu, Yörünge); the writes refuse a new round with nothing moved. Every route checks after its replay

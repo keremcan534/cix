@@ -366,6 +366,26 @@ export async function exportOf(c, uid) {
       at: x.created_at,
     })),
     luckyBagEntries: await all('SELECT bag_id, created_at FROM lucky_bag_entries WHERE user_id = $1 ORDER BY created_at', (x) => ({ bag: num(x.bag_id), at: x.created_at })),
+    // API oyunları (game-providers.mjs): the games I opened (never the token), and every bet, win and bet given back.
+    apiLaunches: await all('SELECT provider, game, created_at, expires_at FROM game_sessions WHERE user_id = $1 ORDER BY created_at', (x) => ({
+      provider: x.provider,
+      game: x.game,
+      at: x.created_at,
+      until: x.expires_at,
+    })),
+    apiGames: await all("SELECT provider, tx_id, kind, game, round_id, amount, game_leg, coin_leg, ref_tx, state, created_at FROM game_wallet_tx WHERE user_id = $1 AND state <> 'tombstone' ORDER BY created_at, tx_id", (x) => ({
+      provider: x.provider,
+      game: x.game,
+      kind: x.kind,
+      txId: x.tx_id,
+      round: x.round_id ?? null,
+      amount: num(x.amount),
+      gameCoins: num(x.game_leg),
+      coins: num(x.coin_leg),
+      ...(x.ref_tx ? { of: x.ref_tx } : {}),
+      state: x.state,
+      at: x.created_at,
+    })),
   };
 
   const rooms = {

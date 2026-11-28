@@ -17,7 +17,7 @@ export const EXPORTED = [
   'events', 'event_reservations', 'event_participants', 'event_reminders_sent', 'event_reminder_optout',
   'agency_assistants', 'agency_assistant_ledger', 'agency_assistant_removals', 'level_drops', 'level_offsets', 'guards', 'guard_settings',
   'message_holds', 'auto_templates', 'auto_quota', 'auto_sends', 'profile_marks', 'private_album_photos', 'private_album_unlocks',
-  'host_bonuses', 'vip_points', 'vip_evaluations', 'vip_extensions', 'identity_checks',
+  'host_bonuses', 'vip_points', 'vip_evaluations', 'vip_extensions', 'identity_checks', 'game_sessions', 'game_wallet_tx',
 ];
 
 /** Tables that point at an account but are not that person's to receive, with the reason. */
@@ -48,6 +48,8 @@ export const NOT_EXPORTED = {
   emoji_packs: 'the emoji panel’s packs, kept by staff (which admin added or changed a pack)',
   emoji_stickers: 'the emoji panel’s stickers, kept by staff (which admin added or changed a sticker)',
   lucky_config: 'platform settings, set by staff',
+  game_providers: 'API oyunları’s providers, kept by staff (which admin added or changed one)',
+  provider_games: 'API oyunları’s games, kept by staff (which admin added or changed one); the games someone played are in game_wallet_tx',
   room_rocket_config: 'platform settings, set by staff',
   agency_settings: 'platform settings, set by staff',
   agency_appeals: 'an agency’s own records',
