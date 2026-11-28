@@ -130,8 +130,8 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
     const sheet = fs.readFileSync(path.join(import.meta.dirname, '..', 'src/components/room/gift-sheet.tsx'), 'utf8');
     const counts = /const COUNTS = \[([\d,\s]+)\]/.exec(sheet)?.[1].split(',').map(Number);
     assert.deepEqual(server.GIFT_COUNTS, counts);
-    // Şanslı hediye (and its ×777) left the app with the games (Kasım 2026): the sheet offers the plain counts only.
-    assert.doesNotMatch(sheet, /LUCKY_COUNTS|777/);
+    // The sheet offers the plain counts only (no ×777 since Kasım 2026).
+    assert.doesNotMatch(sheet, /777/);
   });
 
   test('Abonelik planları: gün, fiyat ve mağaza ürün kimlikleri', () => {

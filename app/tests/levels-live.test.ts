@@ -57,7 +57,7 @@ const today = () => ({
       { key: 'frame', from: 1 },
     ],
   },
-  wealth: { points: WEALTH_XP, groups: groups(WEALTH_TIERS.map((t) => [t.name, t.from, t.to])), perks: [{ key: 'badge', from: 1 }, { key: 'casino', from: 2 }], decay: null },
+  wealth: { points: WEALTH_XP, groups: groups(WEALTH_TIERS.map((t) => [t.name, t.from, t.to])), perks: [{ key: 'badge', from: 1 }], decay: null },
   charm: {
     points: CHARM_XP,
     groups: groups(CHARM_TIERS.map((t) => [t.name, t.from, t.to])),
@@ -107,7 +107,7 @@ describe('Seviye ve VIP ayarları: okuma', () => {
     raw.vip.perks = [{ key: 'silent_visit', from: 3 }, { key: 'badge', from: 1 }, { key: 'chat_bubble', from: 1 }];
     raw.noble.levels[1] = { level: 2, name: 'Kaptan', price: 70_000, days: 15 };
     const wealth = levelCurve(20, 40_000_000);
-    raw.wealth = { ...raw.wealth, points: wealth, groups: groups([['Başlangıç', 0, 9], ['Usta', 10, 50]]), perks: [{ key: 'badge', from: 1 }, { key: 'casino', from: 4 }] };
+    raw.wealth = { ...raw.wealth, points: wealth, groups: groups([['Başlangıç', 0, 9], ['Usta', 10, 50]]), perks: [{ key: 'badge', from: 1 }] };
     raw.charm = { ...raw.charm, perks: [{ key: 'badge', from: 1 }, { key: 'moments_post', from: 3 }] };
     raw.sub.plans = [{ productId: 'vip_30d', days: 30, label: 'Aylık', tl: 300, was: 0 }];
     raw.sub.perks = [{ key: 'visitors', from: 1 }];

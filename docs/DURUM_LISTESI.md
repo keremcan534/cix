@@ -336,7 +336,10 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | Oyun Salonu (bütün makineler, Yörünge, Pachinko), Rüzgâr Gülü, oda masaları (Ludo, Renk Kartları, XOX, Dört Taş, Okey), Zar Düellosu | Kaldırıldı | Kodu, görselleri ve sesleri yeni APK'da yok. Sunucuda da kapalı (`BUILTIN_GAMES`), eski APK'lar için de. Oyun bakiyesi silinmedi. |
 | Şanslı hediye | Kaldırıldı | Hediye panelinde raf yok, odada şerit ve tekrar çarkında Şanslı yok. Sunucuda kapalı. |
 | Oyunlar (API oyunları) | Sunucu listelerse görünür | Profil › Oyunlar kartı, ana sayfadaki Oyunlar kısayolu ve oda menüsündeki Oyunlar bölümü yalnız sunucuda açık bir oyun varken görünür; bugün hiç yok. Oyun kendi ekranında, WebView içinde açılır; oda arkada devam eder. Telefonda denenmeli: ilk sağlayıcı bağlanınca. ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
-| Oda roketi, Şanslı çanta | Değişmedi | Oyun değil, oda özelliği; Oda roketi kapalı gelir. Kaldırılsın mı, sahiplerin kararı. |
+| Şanslı çanta ve oda zarfı | Kaldırıldı | Sahiplerin kararı: APK'dan çıktı (oda menüsü, düşen çanta, kart), sunucuda kodu duruyor ama **kapalı** (Canlı ayarlar › Şanslı çanta › Şanslı çanta açık; varsayılan kapalı). Eski APK'larda menüde "Yakında" kalır, çanta atılamaz. |
+| Oda roketi | Değişmedi | Sahiplerin kararı: kalıyor. Kapalı gelir, panelden açılır. |
+| Filtre kelimeleri | Temizlendi | Yeni APK'nın kodunda, yorumlarında, ekran yazılarında, görsel adlarında ve sunucudan okuduğu cevaplarda kumar ya da eski oyunları çağrıştıran söz yok (`app/tests/store-words.test.ts`, `server/api/test/app-words.test.mjs` bunu her seferinde denetler). Oda kuralı yazısı: "Müstehcen, şiddet içeren ve yasa dışı içerik yasak." |
+| Uygulamadaki eski Yönetim ekranı | Kaldırıldı | Zaten hiçbir yerden açılmıyordu; kodu silindi. Yönetim yalnız panel sitesinde. |
 
 ## Kalanlar: tam liste
 

@@ -748,13 +748,12 @@ const g = StyleSheet.create({
   tileWrap: { width: '25%', padding: 3 },
   // One height for every tile: art, two lines kept for the name, and the price on the same line across a row.
   tile: { height: 108, alignItems: 'center', paddingTop: 4, paddingBottom: 3, paddingHorizontal: 2, borderRadius: radius.md, borderWidth: 2, borderColor: 'transparent', backgroundColor: 'rgba(255,255,255,0.03)' },
-  // Şanslı: one line more, for the top multiplier.
   tileOn: { borderColor: colors.primaryText, backgroundColor: semantic.tonal },
   tileArtBox: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   // An emoji in place of a picture grows with the phone's text size and still has to fit the 44 dp box.
   tileArt: { fontSize: 30, lineHeight: 38 },
   tileNameBox: { flex: 1, alignSelf: 'stretch', minHeight: 0, alignItems: 'center', justifyContent: 'center' },
-  // Two lines, broken between words ("Şans / Yoncası"), instead of "Şans Yon…".
+  // Two lines, broken between words ("Gül / Buketi"), instead of "Gül Bu…".
   tileName: { color: colors.text, fontSize: type.caption, fontWeight: '600', maxWidth: '100%', textAlign: 'center' },
   tilePriceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, maxWidth: '100%' },
   tilePrice: { color: colors.textDim, fontSize: type.caption, fontVariant: ['tabular-nums'], flexShrink: 1 },

@@ -57,14 +57,22 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
 - **Yerleşik oyunlar emekli, API oyunları hazır (28 Kasım 2026, sahiplerin kararı):** kendi oyunlarımızın hepsi (Oyun
   Salonu, Yörünge, Rüzgâr Gülü, **Şanslı hediyeler**, oda oyunları) APK'dan çıkıyor; sunucu `BUILTIN_GAMES=1` olmadan
   hepsini herkese kapalı tutar, Canlı ayarlar ne derse desin, eski APK'larda da ([`OYUN_MERKEZI.md`](OYUN_MERKEZI.md) ›
-  Oyun anahtarları). Bu, Şanslı hediyenin nakde giden yolunu kapatır. **Oda roketi ve Şanslı çanta açık kalır** (kararı
-  sizde). Yerine başka şirketlerin oyunları bağlanabilir ([`API_OYUNLARI.md`](API_OYUNLARI.md)); bugün hiçbiri yok. Kazanç
+  Oyun anahtarları). Bu, Şanslı hediyenin nakde giden yolunu kapatır. **Oda roketi kalır** (sahiplerin kararı, kapalı gelir); **Şanslı
+  çanta da APK'dan çıktı**, sunucuda kodu duruyor ama kapalı (Canlı ayarlar › Şanslı çanta). Yerine başka şirketlerin oyunları bağlanabilir ([`API_OYUNLARI.md`](API_OYUNLARI.md)); bugün hiçbiri yok. Kazanç
   yalnız oyun jetonu (nakde dönmez), ama **satın alınan jetonla oynanan bir şans oyunu bu hukuki soruyu yine genişletir**;
   mağaza beyanında yer almalı, incelemeden sonra eklemek "gizli özellik" riskidir. Avukat görüşünden önce şans oyunu
   herkese açılmamalı.
   **APK'da kod da yok:** yeni APK'da bu oyunların kodu, görselleri ve sesleri yok (düğmeyle gizlemek değil, çıkarmak), yani
   mağaza incelemesinde "gizli oyun" riski bu oyunlar için kalkar. Eski APK'larda kod durur, sunucu reddeder; yeni APK
   dağıtılınca Canlı ayarlar › Zorunlu sürüm yükseltilirse eski kod da kullanımdan çıkar.
+  **Filtre kelimeleri (28 Kasım 2026, sahiplerin isteği):** yeni APK'nın kodunda, yorumlarında, ekran yazılarında, görsel
+  adlarında ve sunucudan okuduğu cevaplarda kumar ya da eski oyunları çağrıştıran söz bırakılmadı; iki test bunu her
+  seferinde denetler. Bu, beyanın yerini tutmaz: ileride jetonla oynanan bir oyun açılırsa mağazaya yine beyan edilmeli.
+  Sunucu kodu APK'ya girmez; orada eski oyunların kodu kapalı olarak duruyor. Depolar herkese açık olduğu sürece bu kod
+  ve belgeler herkesçe okunabilir: depoları gizli yapmak önerilir.
+  **Zorunlu sürüm (siz: bir karar):** uygulamadaki eski Yönetim ekranı kalktığı için Zorunlu sürüm ne uygulamadan ne
+  panelden kaydedilebiliyor; yalnız sunucu ayarıyla (`APP_MIN_VERSION`). Eski APK'ları güncellemeye zorlamak için
+  panelden kaydedilebilir yapılmalı (Claude yapar).
 - **Öneri:** İlk sürümde Şanslı hediye kapalı olsun, ya da kazancı nakde dönmeyen ayrı bir bakiyeye gitsin (Oyun
   Salonu gibi). Kararı bir avukat görüşüyle siz verin; kapatma artık panelden tek tık (Kapalı oyunlar › Şanslı
   hediyeler), ayrı bakiye işini Claude yapar.

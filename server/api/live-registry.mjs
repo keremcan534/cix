@@ -184,6 +184,8 @@ export function defaultsOf(e = process.env) {
     // Şanslı çanta's choices as lucky-bag-rules.mjs had them (BAG_LISTS), the way the panel writes them.
     ...Object.fromEntries(Object.entries(BAG_LISTS).map(([k, x]) => [k, x.default.join(', ')])),
     lucky_bag_seconds: 30,
+    // Şanslı çanta is off (the owners, 28 Nov 2026: out of the APK, kept on the server switched off); the tests run it on.
+    lucky_bags_open: e.LUCKY_BAGS_OPEN === '1' ? ['everyone'] : [],
     // Otomatik mesaj (auto-chat-rules.mjs): the spec's numbers and texts, every part on, every SimilarClub Sistem notice on.
     auto_chat_off: [],
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [k, x.default])),
@@ -753,7 +755,7 @@ const added = (before, after) => after.filter((x) => !before.includes(x));
 
 /** The sentence each newly switched-off feature adds to the preview. */
 const OFF_EFFECT = {
-  gifts: 'Yeni hediye gönderimi (Şanslı hediyeler dahil) durur.',
+  gifts: 'Yeni hediye gönderimi durur.',
   purchases: 'Jeton satın alma durur. Ödemesi alınmış satın almalar açınca tekrar denenir; 3 günden uzun kapalı kalırsa Google parayı iade eder.',
   topup: 'Test jeton yüklemesi durur.',
   exchange: "Elmas çevirme ve Jeton Noktası'na bozdurma durur.",
@@ -1400,6 +1402,23 @@ export const REGISTRY = {
   ...winEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
   ...bagEntries(),
+  lucky_bags_open: {
+    field: 'luckyBagsOpen',
+    group: BAGS,
+    label: 'Şanslı çanta açık',
+    help: 'Kapalıyken (varsayılan, 28 Kasım 2026) yeni çanta atılamaz, odada çanta görünmez ve dokunulamaz; jeton düşmez. Önceden atılmış çanta süresi dolunca kapanır: katılanlara payı ödenir, kimse katılmadıysa jeton atana döner. Yeni APK’da Şanslı çanta yok; açmak yalnız eski APK’ları etkiler.',
+    type: 'set',
+    bounds: { options: ['everyone'], labels: { everyone: 'Açık' }, max: 1 },
+    parse: (v) => setOf(v, REGISTRY.lucky_bags_open.bounds, 'Şanslı çanta'),
+    // A random share of coins: opening it is confirmed twice, as the coin games were.
+    big: (before, after) => (after ?? []).includes('everyone') && !before.includes('everyone'),
+    impact: (before, after) =>
+      after.includes('everyone') === before.includes('everyone')
+        ? 'Görünür bir etkisi yok.'
+        : after.includes('everyone')
+          ? 'Şanslı çanta eski APK’larda yeniden atılabilir ve açılabilir.'
+          : 'Yeni çanta atılamaz, odalarda çanta görünmez; atılmış çantalar süresi dolunca kapanır, jeton kaybolmaz.',
+  },
   lucky_bag_seconds: {
     field: 'luckyBagSeconds',
     group: BAGS,
@@ -1556,6 +1575,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     // As written ("1000, 5000"), so the panel shows it so; lucky-bags.mjs reads it with bagList.
     ...Object.fromEntries(Object.entries(BAG_LISTS).map(([k, x]) => [x.field, val(k)])),
     luckyBagSeconds: val('lucky_bag_seconds'),
+    luckyBagsOpen: readOnlySet(val('lucky_bags_open')),
     autoChatOff: readOnlySet(val('auto_chat_off')),
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(AUTO_TEXTS).map(([k, x]) => [x.field, val(k)])),

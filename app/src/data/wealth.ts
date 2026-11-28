@@ -1,6 +1,6 @@
 // Cömertlik Seviyesi (wealth level): Lv.0–50 from wealth points. Points come from qualifying coin spending
-// (gifts, Lucky gifts at the coins actually spent, paid messages and calls, store, family, room activities).
-// Coin games and coin hand-outs (room envelopes, transfers) never add points.
+// (gifts, paid messages and calls, store, family, room activities).
+// Coin hand-outs (transfers) and game stakes never add points.
 import type { ArtName } from '@/components/Art';
 
 /** Readable threshold: to the nearest 5 below 100, otherwise two significant digits (1.700, 30.000, 1.100.000). */
@@ -34,7 +34,7 @@ export const levelFromTable = (table: number[], xp: number) => {
 };
 export const wealthLevelOf = (xp: number) => levelFromTable(WEALTH_XP, xp);
 
-/** Spending that does not count: coin games and coin hand-outs. */
+/** Spending that does not count: game stakes and coin hand-outs. */
 const NOT_COUNTED = [/· tur /, /Zar Düellosu/i, /zarf/i, /çantası/i, /transfer/i, /jeton gönder/i];
 export const countsForWealth = (reason: string) => !NOT_COUNTED.some((r) => r.test(reason));
 

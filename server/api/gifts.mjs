@@ -174,7 +174,7 @@ export const giftRoutes = {
       // The emoji panel's packs and stickers as they are now (emoji.mjs): only for an app that asks (emoji=1).
       ...(url?.searchParams.get('emoji') === '1' ? { emoji: emojiCatalog() } : {}),
       // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
-      ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload() } : {}),
+      ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload({ games: url.searchParams.get('games') !== '0' }) } : {}),
       // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1).
       ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog() } : {}),
       // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with

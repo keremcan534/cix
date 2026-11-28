@@ -35,7 +35,7 @@ export function GiftCombo({
   count: number;
   /** Changes on every successful send; restarts the line. */
   restartKey: number;
-  /** From the screen's right edge: further in while a lucky bag holds the corner. */
+  /** From the screen's right edge. */
   right?: number;
   onPress: () => void;
   onExpire: () => void;

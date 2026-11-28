@@ -85,6 +85,9 @@ closed (`docs/YAYIN_HAZIRLIGI.md` §1, `docs/DENETIM.md`): never widen them with
 own games and Şanslı hediye are out of the APK (no code, art or sounds) and off on the server (`BUILTIN_GAMES`); games
 come only from providers by API (`docs/API_OYUNLARI.md`), off until staff add one. Don't bring the built-in games back
 into the app without the owners; a provider's chance game opened after store review is the "hidden feature" risk.
+Şanslı çanta is out of the APK too and off on the server (`lucky_bags_open`); Oda roketi stays. Nothing that ships in
+the APK (code, comments, strings, asset names) and nothing the new app reads from the server may carry a gambling or
+retired-game word: `app/tests/store-words.test.ts` and `server/api/test/app-words.test.mjs` enforce it.
 
 ## Checklist for any feature
 

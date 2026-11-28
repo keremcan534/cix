@@ -16,8 +16,7 @@ const fmt = (n: number) => n.toLocaleString('tr-TR');
 
 /**
  * Oyunlar (docs/API_OYUNLARI.md): the games providers play by API, as the server lists them (lib/live/api-games). The
- * app's own games (Oyun Salonu, Rüzgâr Gülü, the room tables, Şanslı hediye) left the app in Kasım 2026; this screen
- * keeps their old address (/oyunlar) for notices and links. A game opens on its own screen (app/oyun). The demo and a
+ * app's own games left the app in Kasım 2026; this screen keeps the old address (/oyunlar) for notices and links. A game opens on its own screen (app/oyun). The demo and a
  * server with no game show a calm "nothing here yet".
  */
 export default function GamesScreen() {

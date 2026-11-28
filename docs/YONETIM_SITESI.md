@@ -1,5 +1,9 @@
 # Yönetim sitesi: uygulamadaki Yönetim ekranı siteye taşındı
 
+> **28 Kasım 2026:** uygulamadaki eski Yönetim ekranının kodu yeni APK'dan silindi (zaten hiçbir yerden açılmıyordu).
+> Yönetim yalnız bu sitede. Aşağıdaki "Geri almak için" yolu artık yok. Zorunlu sürüm şimdilik yalnız sunucu ayarıyla
+> değişiyor ([`DENETIM.md`](DENETIM.md) › Kritik 1).
+
 Uygulamada Ayarlar › Yönetim'de ne yapılabiliyorsa, artık hepsi finans panelinin sitesinde (**Finance Control**)
 yapılabiliyor. Menü konulara göre gruplu; üstteki arama kutusu (Ctrl+K) her sayfayı bulur. Uygulamada yalnız odanın içinden yapılanlar kalıyor: odadan atma ve oda içi susturma
 gibi.

@@ -1,4 +1,4 @@
-// Room menu: grid sections (interactive games, coin games, room tools/settings). Icons stand free on their
+// Room menu: grid sections (interactive features, games, room tools/settings). Icons stand free on their
 // own colored light (fx/float) instead of sitting in boxes; game tiles break out of a lit plate.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -51,7 +51,7 @@ export function RoomMenuSheet({ visible, onClose, sections }: { visible: boolean
               <View style={[styles.grid, s.alignEnd && { justifyContent: 'flex-end' }]}>
                 {s.items.map((it, i) => {
                   const hue = it.hue ?? it.colors?.[0] ?? hueAt(i);
-                  // "Yakında": listed, faded, and a tap does nothing (owners, 26 Nov 2026: Şanslı çanta).
+                  // "Yakında": listed, faded, and a tap does nothing (owners, 26 Nov 2026).
                   const soon = it.badge === 'SOON';
                   const press = () => {
                     if (soon) return;

@@ -3,20 +3,6 @@
 // start time — past ledger rows keep the rule they were made with) is done on the separate
 // Finance Control platform, not in the mobile app.
 
-/**
- * Lucky gifts: share of the gift value the recipient earns (diamonds) and scores in PK. The owners' rule is 10 % (24 Nov
- * 2026; 20 % before); the server's panel sets it (server/api/lucky-rules.mjs sharePct), and live mode reads it with the
- * packages (luckyShare). This is the demo's and the first screen's value.
- */
-export const LUCKY_RECIPIENT_SHARE = 0.1;
-let luckyShareNow = LUCKY_RECIPIENT_SHARE;
-/** The recipient's share now: the server's (GET /api/lucky `share`) once read, else LUCKY_RECIPIENT_SHARE. */
-export const luckyShare = () => luckyShareNow;
-/** Live mode: the server's share; anything not a fraction above 0 and at most 1 is ignored. */
-export const setLuckyShare = (v: unknown) => {
-  if (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1) luckyShareNow = v;
-};
-
 export type Rules = {
   version: number;
   diamondsPerUsd: number; // 1 USD = ? elmas (owners, 24 Nov 2026: 1.000; Canlı ayarlar › diamonds_per_usd)
@@ -32,8 +18,6 @@ export type Rules = {
   coinsBankWholesaleTlPer1000: number;
   /** Coins Bank margin when it pays a host/agency their diamonds and turns them into coins (main account only). */
   coinsBankExchangeFee: number;
-  /** Lucky gifts: share of the gift value written to the recipient as diamonds (the rest funds the rewards). */
-  luckyHostShare: number;
   agencyCommission: number; // paid on top, never deducted from the streamer
   roomOwnerBonus: number; // on eligible gifts in the owner's room
   familyRates: number[]; // index 0 = LV1 … 14 = LV15
@@ -79,7 +63,6 @@ export const DEFAULT_RULES: Rules = {
   coinsBankRetailCoinsPerTl: 1_000 / 220,
   coinsBankWholesaleTlPer1000: 220,
   coinsBankExchangeFee: 0.03,
-  luckyHostShare: LUCKY_RECIPIENT_SHARE,
   agencyCommission: 0.4,
   // Oda sahibi bonusu: 0 (owners, 25 Nov 2026; the server pays none: Canlı ayarlar › Odalar › room_owner_bonus_pct).
   roomOwnerBonus: 0,
@@ -128,8 +111,6 @@ export const pctOf = (r: number) => {
   return `${pct(r)}’${end}`;
 };
 export const usdValue = (diamonds: number) => diamonds / RULES.diamondsPerUsd;
-/** Lucky gifts: diamonds the recipient earns (and PK points it scores) for one send: the share of the price, rounded down. */
-export const luckyHostDiamonds = (price: number, share = luckyShare()) => Math.floor(price * share);
 export const usd = (diamonds: number) => `$${usdValue(diamonds).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Streamer keeps 100% of earned diamonds; agency commission is a separate platform liability. */

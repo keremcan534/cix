@@ -203,11 +203,20 @@ export function stopBagSweep() {
   timer = null;
 }
 
+/**
+ * Canlı ayarlar › Şanslı çanta › Şanslı çanta açık (live-registry.mjs lucky_bags_open), off since the owners took it out
+ * of the APK (28 Nov 2026): no new bag, none listed, none joined; nothing is taken. A bag dropped before still ends on
+ * time (drawBags): who joined gets their shares, else it all goes back to its sender.
+ */
+const bagsOpen = (s = live()) => s.luckyBagsOpen.has('everyone');
+const BAGS_OFF = 'Şanslı çanta şu an kapalı';
+
 export const luckyBagRoutes = {
   async 'GET /api/lucky-bags'(req, url) {
     const u = await auth(req);
     const room = liveKitRoom(url.searchParams.get('room'));
     if (!room) throw new HttpError(400, 'Geçersiz oda');
+    if (!bagsOpen()) return { bags: [], rules: bagRules(), serverNow: new Date().toISOString() };
     const r = await db.query(
       `${SELECT.replace('SELECT b.*', `SELECT b.*, g.units AS my_units, ${DRAW_COLS}`)} LEFT JOIN lucky_bag_grabs g ON g.bag_id = b.id AND g.user_id = $2
         WHERE b.room = $1 AND b.status = 'open' AND b.closes_at > now() ORDER BY b.opens_at, b.id LIMIT 20`,
@@ -269,6 +278,8 @@ export const luckyBagRoutes = {
     const out = await once(u.id, 'coin', b.ref, async (c) => {
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [u.id]);
       await claimRef(c, u.id, 'coin', b.ref);
+      // After the ref claim, so a retry of a drop that went through still gets its answer: switched off, nothing moves.
+      if (!bagsOpen()) throw new HttpError(409, BAGS_OFF);
       // The unit price the phone showed (none from an older app): a gift whose price moved is refused, nothing moves.
       if (gift) checkShownPrice(gift, b.price);
       // "çantası" keeps it out of Cömertlik (wheel.mjs wealthPoints).
@@ -294,6 +305,7 @@ export const luckyBagRoutes = {
     const id = int(b.id, 1, Number.MAX_SAFE_INTEGER);
     if (!id) throw new HttpError(400, 'Geçersiz çanta');
     limit(`bag-grab:${u.id}`, 30);
+    if (!bagsOpen()) throw Object.assign(new HttpError(409, BAGS_OFF), { extra: { code: 'off' } });
     const peek = (await db.query(`${SELECT} WHERE b.id = $1`, [id])).rows[0];
     if (!peek) throw new HttpError(404, 'Çanta bulunamadı');
     if (peek.sender === u.id) throw new HttpError(400, 'Kendi çantanı açamazsın');

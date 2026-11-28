@@ -179,7 +179,7 @@ const useStyles = makeStyles(({ colors, semantic, dark, ink, edge }) => ({
   // An emoji in place of a picture grows with the phone's text size and still has to fit the 44 dp box.
   tileArt: { fontSize: 30, lineHeight: 38 },
   tileNameBox: { flex: 1, alignSelf: 'stretch', minHeight: 0, alignItems: 'center', justifyContent: 'center' },
-  // Two lines, broken between words ("Şans / Yoncası"), instead of "Şans Yon…".
+  // Two lines, broken between words ("Gül / Buketi"), instead of "Gül Bu…".
   tileName: { color: colors.text, fontSize: type.caption, fontWeight: '600', maxWidth: '100%', textAlign: 'center' },
   priceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, maxWidth: '100%' },
   tilePrice: { color: colors.textDim, fontSize: type.caption, fontVariant: ['tabular-nums'], flexShrink: 1 },

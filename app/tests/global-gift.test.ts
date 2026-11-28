@@ -190,7 +190,7 @@ describe('Yakında hediyeler', () => {
     const sheet = src('components/room/gift-sheet.tsx');
     assert.match(sheet, /if \(shelf !== 'bag' && isSoonGift\(it\.id, catalog\)\) return showAlert\('Yakında'/);
     assert.match(sheet, /<Text style=\{g\.soonText\}>Yakında<\/Text>/);
-    assert.match(src('lib/live/catalog-live.ts'), /&soon=1`/);
+    assert.match(src('lib/live/catalog-live.ts'), /&soon=1[&`]/);
     assert.match(src('components/bonds.tsx'), /if \(soonKind\(kind\)\) return showAlert\('Yakında'/);
   });
 });

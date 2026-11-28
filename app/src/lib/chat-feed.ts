@@ -5,7 +5,7 @@
 
 export type FeedKind = 'chat' | 'gift' | 'system' | 'bot';
 export type FeedTab = 'all' | 'gifts' | 'chat';
-export type GiftEvent = { fromId: string; toIds: string[]; emoji: string; name: string; count: number; lucky?: boolean; /** Catalog gift id (picks the gift's image). */ giftId?: string };
+export type GiftEvent = { fromId: string; toIds: string[]; emoji: string; name: string; count: number; /** Catalog gift id (picks the gift's image). */ giftId?: string };
 export type FeedMsg = {
   id: string;
   kind?: FeedKind;
@@ -25,7 +25,7 @@ export type FeedMsg = {
 /**
  * Classification rule:
  *  - chat:   a person's own message in the room chat;
- *  - gift:   gift sends, Lucky gifts, paid effect gifts and their win/announcement lines;
+ *  - gift:   gift sends, paid effect gifts and their announcement lines;
  *  - bot:    the labeled room bot;
  *  - system: everything else (joins, mic changes, moderation, PK status, announcements, envelopes).
  * Tümü shows all four; Hediyeler only gifts; Sohbet only chat. Nothing unknown falls into Sohbet: a message

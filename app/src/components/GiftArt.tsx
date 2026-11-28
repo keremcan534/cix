@@ -1,10 +1,9 @@
 // Produced gift visuals (docs/GORSEL_URETIM_LISTESI.md §1, all 60 delivered): transparent PNGs,
 // 192 px for lists, chat and flights, 512 px for the full-screen send animation. Keyed by gift id
-// (GIFTS and the Lucky packages), so an admin renaming a gift or editing its emoji keeps its image.
+// (GIFTS), so an admin renaming a gift or editing its emoji keeps its image.
 // A gift with no image (a new catalog entry) keeps its emoji until one is delivered. An admin's gift (Yönetim ›
 // Hediyeler), and one of the app's whose icon was replaced there, is drawn from the icon address the server's catalog
-// gives (lib/live/catalog-live remoteIconOf), one file for both sizes; the phone keeps it in its image cache. The
-// Şanslı packages left the app with the games (Kasım 2026); lk1–lk4 keep their pictures for gift history lines.
+// gives (lib/live/catalog-live remoteIconOf), one file for both sizes; the phone keeps it in its image cache.
 import { Image, type ImageSourcePropType, type ImageStyle, type StyleProp, type TextStyle } from 'react-native';
 
 import { Text } from '@/components/text';
@@ -91,10 +90,6 @@ const ART: Record<string, Art> = {
   v10: { sm: require('../../assets/gifts/192/hediye-luks-yat.png'), lg: require('../../assets/gifts/512/hediye-luks-yat.png') },
   v11: { sm: require('../../assets/gifts/192/hediye-altin-tavus.png'), lg: require('../../assets/gifts/512/hediye-altin-tavus.png') },
   v12: { sm: require('../../assets/gifts/192/hediye-atlikarinca-gecesi.png'), lg: require('../../assets/gifts/512/hediye-atlikarinca-gecesi.png') },
-  lk1: { sm: require('../../assets/gifts/192/lucky-sans-yoncasi.png'), lg: require('../../assets/gifts/512/lucky-sans-yoncasi.png') },
-  lk2: { sm: require('../../assets/gifts/192/lucky-ugur-bocegi.png'), lg: require('../../assets/gifts/512/lucky-ugur-bocegi.png') },
-  lk3: { sm: require('../../assets/gifts/192/lucky-altin-nal.png'), lg: require('../../assets/gifts/512/lucky-altin-nal.png') },
-  lk4: { sm: require('../../assets/gifts/192/lucky-kayan-yildiz.png'), lg: require('../../assets/gifts/512/lucky-kayan-yildiz.png') },
 };
 
 /** Corner badge on gift tiles whose effect plays music. */
@@ -103,8 +98,7 @@ export const MUSIC_BADGE = require('../../assets/gifts/192/hediye-rozet-muzikli-
 /** One source object per icon address, so an image isn't handed a new source on every render. */
 const remoteArt = new Map<string, Art>();
 function remoteArtOf(giftId: string): Art | undefined {
-  // A Şanslı package is never a catalog gift (server/api/lucky-art.mjs): only its compiled picture, if any.
-  const uri = giftId.startsWith('lk') ? null : remoteIconOf(giftId);
+  const uri = remoteIconOf(giftId);
   if (!uri) return undefined;
   let art = remoteArt.get(uri);
   if (!art) {
@@ -116,8 +110,8 @@ function remoteArtOf(giftId: string): Art | undefined {
 }
 
 /**
- * The image for a gift or a Şanslı package: the icon the server gave (an admin's gift, a replaced one, a package's
- * from the panel), else the app's own; undefined (the emoji is drawn) for one with neither.
+ * The image for a gift: the icon the server gave (an admin's gift, a replaced one), else the app's own; undefined (the
+ * emoji is drawn) for one with neither.
  */
 export const giftArtOf = (giftId?: string): Art | undefined => (giftId ? (remoteArtOf(giftId) ?? ART[giftId]) : undefined);
 /** Picks the file for the size it is drawn at (192 px covers up to ~64 pt on 3x screens). */

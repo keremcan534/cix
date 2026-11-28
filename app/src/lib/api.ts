@@ -27,7 +27,7 @@ import { parseLookup } from '@/lib/public-no';
  * missing from an older server).
  */
 export type ServerUser = {
-  id: string; name: string; coins: number; diamonds: number; gameCoins: number; createdAt: string; phone?: string | null; svipXp?: number; wealthXp?: number; charmXp?: number; paidGames?: boolean;
+  id: string; name: string; coins: number; diamonds: number; gameCoins: number; createdAt: string; phone?: string | null; svipXp?: number; wealthXp?: number; charmXp?: number;
   vipSubUntil?: string | null;
   /** The person's ID in the app (12 digits, server/api/public-no.mjs); the account's server id above is never shown. */
   publicNo?: string | null;
@@ -239,7 +239,7 @@ export async function retrySignIn(): Promise<boolean> {
 export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: object) => call<T>(method, path, body);
 
 /** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift). The
- *  games' wins and Canlı Yörünge's round (wins=1, rocket=1) are no longer asked for: the games left the app (Kasım 2026). */
+ *  old games' news is no longer asked for: the games left the app (Kasım 2026). */
 const LIVE_LINE = '/api/live?global=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
@@ -1400,13 +1400,9 @@ export type LiveKey =
   | 'backpack_call_task'
   | OneOnOneKey
   | RewardKey
-  | CasinoKey
   | DecorKey
   | RoomKey
-  | EventKey
-  | WinKey;
-/** Kazanç duyurusu (server/api/live-registry.mjs): from how many coins a Şanslı win is announced in every room (0: every win). */
-export type WinKey = 'lucky_announce_min_coins';
+  | EventKey;
 /** Odalar (server/api/live-registry.mjs, "Odalar"): when a room without its staff closes, and the Patron koltuğu's coins and minutes. */
 export type RoomKey = 'room_staff_away_minutes' | 'boss_seat_coins' | 'room_owner_bonus_pct' | 'boss_seat_minutes' | 'dj_live_kbps' | 'dj_live_per_room';
 /** Etkinlik Merkezi (server/api/live-registry.mjs, "Etkinlikler"): who may apply, how far ahead, how long and big, the grace, strikes. */
@@ -1423,9 +1419,6 @@ export type EventKey =
 export type DecorKey = 'room_decor_off' | 'room_bg_custom_price' | 'room_bg_custom_days';
 /** Yeni üye ödülleri (server/api/live-registry.mjs): which rewards are off, and their amounts and daily cap. */
 export type RewardKey = 'rewards_off' | 'welcome_coins' | 'invite_coins' | 'invite_daily_cap';
-/** Oyun Salonu (server/api/live-registry.mjs, "Oyun Salonu"): games switched off, who the coin games are open to, the top stake, the daily limit,
- *  Canlı Yörünge's house share. */
-export type CasinoKey = 'casino_off' | 'casino_open' | 'games_staff' | 'casino_max_bet' | 'casino_daily_rounds' | 'rocket_house_pct';
 /** 1v1 and Eşleşme (server/api/live-registry.mjs, "Birebir ve eşleşme"): whole numbers. */
 export type OneOnOneKey =
   | 'dm_price'

@@ -16,8 +16,6 @@ import { useReport } from '@/components/report-sheet';
 import { useRoomMute } from '@/components/room/room-mute';
 import { EmojiPanel } from '@/components/EmojiPanel';
 import {
-  EnvelopeDrop,
-  EnvelopeSendModal,
   MusicBar,
   MusicSheet,
   PasswordGate,
@@ -49,7 +47,6 @@ import { RoomFollowHeart } from '@/components/room/members';
 import { BossSeat, BossSeatSheet, RoomInfoSheet, RoomSettingsScreen, type BossPick, type GiftLogRow, type SettingsSection } from '@/components/room/owner';
 import { GiftSheet } from '@/components/room/gift-sheet';
 import { GiftCombo } from '@/components/room/gift-combo';
-import { LuckyBagCard, LuckyBagFloat, LuckyBagRain, LuckyBagSheet, bagWhat, type BagOutcome } from '@/components/room/lucky-bag';
 import { SeatMenu, type Rect, type SeatMenuItem } from '@/components/room/seat-menu';
 import { PersonCard } from '@/components/room/person-card';
 import { insertMention, mentionPicks, mentionQuery, mentions, stripMentions } from '@/lib/room-mention';
@@ -110,7 +107,6 @@ import { useApiGames } from '@/lib/live/api-games';
 import { onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { useOwnerStats } from '@/lib/live/owner-stats';
-import { bagResult, grabCode, joinBag, useRoomBags, type Bag } from '@/lib/live/lucky-bags';
 import { banLeft, roomBan, roomQueue, roomSeat, roomSetAdmin, roomSetDj, roomUnban, useRoomStaff, type QueueAction, type SeatAction } from '@/lib/live/room-staff';
 import { roomMusicAction, type MusicAction } from '@/lib/live/music';
 import { useFollowerInvite, useServerMicInvites, useServerPoll } from '@/lib/live/room-social';
@@ -211,12 +207,8 @@ const nowMs = () => Date.now();
 const reactionKey = () => Date.now() + Math.random();
 /** A server room's slow mode: one chat line per 10 seconds for everyone but its staff (server/api/room-rules.mjs). */
 const SLOW_MS = 10_000;
-/** How high the Oda roketi shortcut stands (its rocket, bar and level). */
-const ROCKET_STACK = 74;
 /** Room the chat leaves on its right for the Oda roketi shortcut (styles.wheelBtn: 46 wide, 10 from the edge). */
 const WHEEL_ROOM = 62;
-/** From the screen's right edge, past the lucky bag float (80 px) or the repeat wheel (90 px) that holds the chat's corner. */
-const CORNER_ROOM = 92;
 /** The header's small buttons: 44 px tall to the finger, without reaching their neighbours across the 8 px gaps. */
 const HEAD_SLOP = { top: 12, bottom: 12, left: 4, right: 4 };
 /** The header's name line and the PK / rocket pill line under it (the rocket pill is 20 px tall). */
@@ -241,7 +233,7 @@ const sameCombo = (a: ComboSpec, b: ComboSpec) => a.giftId === b.giftId && a.eac
 /** Taps on the wheel while its send is on the way wait for it; past this many more, a tap is not kept. */
 const COMBO_MORE = 10;
 /** SimilarClub's own community rules, the first line of the chat on every entry (my screen only): short and plain. */
-const ROOM_RULES_NOTICE = 'Müstehcen, şiddet, kumar ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.';
+const ROOM_RULES_NOTICE = 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.';
 /** Arrival time of a room event (called from handlers and effects, never while rendering). */
 const stamp = () => Date.now();
 const QUESTIONS = ['Türkiye\'nin en kalabalık şehri?', 'En sevdiğiniz film hangisi?', 'Yarın etkinlik var mı?', 'Hangi şarkıyı çalalım?', 'Nasıl yönetici olunur?'];
@@ -705,7 +697,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [inviteSeat, setInviteSeat] = useState<number | null>(null);
   const [sheet, setSheet] = useState<{ title: string; options: SheetOption[] } | null>(null);
   const [msgFilter, setMsgFilter] = useState({ joins: true, gifts: true, bot: true });
-  const [panel, setPanel] = useState<null | 'menu' | 'msgSettings' | 'info' | 'settings' | 'music' | 'envelope' | 'bag' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj'>(null);
+  const [panel, setPanel] = useState<null | 'menu' | 'msgSettings' | 'info' | 'settings' | 'music' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj'>(null);
   const [poll, setPoll] = useState<Poll | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [events, setEvents] = useState<RoomEvent[]>(() =>
@@ -842,7 +834,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [minutes, setMinutes] = useState(0);
   const [giftLog, setGiftLog] = useState<GiftLogRow[]>([]);
   const [requests, setRequests] = useState<string[]>([]);
-  const [envelope, setEnvelope] = useState<{ from: string; amount: number; count: number; seconds: number } | null>(null);
   // Room music on this phone: on/off and how loud (a server room plays its music here, components/room/room-music).
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [musicVolume, setMusicVolume] = useState(0.65);
@@ -1204,48 +1195,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       setPkAnswering(false);
       if (!r.ok) showAlert(accept ? 'PK başlatılamadı' : 'Davet yanıtlanamadı', r.reason);
     });
-  };
-  // Şanslı çanta in a server room (lib/live/lucky-bags): the room's open bags; a new one gets a line in the chat.
-  // A bag dropped while I'm in the room (not one that was already there) also gets its show (LuckyBagRain).
-  // A bag falls for everyone in the room from the moment it opens until its draw (LuckyBagRain); a tap joins the
-  // draw. When a bag I joined (or dropped) is drawn, its card shows how it went.
-  const [bagOpen, setBagOpen] = useState<Bag | null>(null);
-  const [bagOutcome, setBagOutcome] = useState<BagOutcome | null>(null);
-  const bags = useRoomBags(
-    id,
-    real && unlocked,
-    (b) => {
-      if (b.mine || blocked.has(b.from.id)) return;
-      sysNote(`🧧 ${b.from.name} Şanslı çanta attı: ${bagWhat(b)} · ${b.packets} pay`);
-    },
-    (bagId) => {
-      void bagResult(bagId)
-        .then((r) => {
-          setBagOutcome({ got: r.got, grabs: r.grabs });
-          setBagOpen(r.bag);
-          if (r.got) successHaptic();
-        })
-        .catch(() => {});
-    },
-  );
-  // The bag falling now (opened, not drawn yet): its rain shows for as long as it falls.
-  const bagRain = real ? bags.bags.find((b) => !blocked.has(b.from.id) && Date.parse(b.opensAt) <= bags.now && bags.now < Date.parse(b.closesAt)) : undefined;
-  // Bags whose join is on its way: quick taps on the falling bags send it once.
-  const joiningBags = useRef(new Set<Bag['id']>());
-  const joinLuckyBag = async (b: Bag) => {
-    if (b.mine || b.joined || joiningBags.current.has(b.id)) return;
-    joiningBags.current.add(b.id);
-    try {
-      const r = await joinBag(b.id);
-      bags.put(r.bag);
-      tapHaptic();
-    } catch (e) {
-      const code = grabCode(e);
-      if (code === 'followers') showAlert('Takipçilere özel', errorText(e));
-      else if (code !== 'early' && code !== 'empty') showAlert('Çekilişe katılamadın', errorText(e));
-    } finally {
-      joiningBags.current.delete(b.id);
-    }
   };
   // Bağlar in the room: the mic mark from Lv1, Lv8 joint entrance, Lv10 chat bubble (components/room/room-bonds).
   const roomBondsNow = useRoomBonds(live.members, real);
@@ -1721,7 +1670,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       }),
     );
   };
-  /** Where a sent gift shows first and flies out from: the middle of the screen (Güncelleme 8: every gift, Şanslı too). */
+  /** Where a sent gift shows first and flies out from: the middle of the screen (Güncelleme 8: every gift). */
   const giftMiddle = (): Point => ({ x: win.width / 2, y: win.height * 0.42 });
   const GIFT_HOLD_MS = 950;
   // Other people on mic send seat emoji now and then (quiet when effects are off).
@@ -1982,19 +1931,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queueReady, freeSeatIndex]);
-
-  // Other rooms: the host drops a red envelope after a while.
-  useEffect(() => {
-    if (isOwn || real || liveMode()) return;
-    const t = setTimeout(() => setEnvelope({ from: hostId, amount: 300, count: 10, seconds: 15 }), 25_000);
-    return () => clearTimeout(t);
-  }, [isOwn, real, hostId]);
-  const envelopeLive = !!envelope;
-  useEffect(() => {
-    if (!envelopeLive) return;
-    const t = setInterval(() => setEnvelope((e) => (e && e.seconds > 1 ? { ...e, seconds: e.seconds - 1 } : null)), 1000);
-    return () => clearInterval(t);
-  }, [envelopeLive]);
 
   // Shared music clock.
   const musicPlaying = !real && musicEnabled && music.playing && music.queue.length > 0;
@@ -2926,35 +2862,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   };
   const comboGift = combo ? giftById(combo.giftId) : undefined;
 
-  const sendEnvelope = (amount: number, count: number) => {
-    setPanel(null);
-    // Live mode never offers the room envelope (menu): no coins leave or arrive on this phone for it.
-    if (liveMode()) return;
-    if (!spendCoins(amount, 'Oda zarfı dağıtıldı')) return showAlert('Yetersiz jeton');
-    addMsg({ system: true, text: `🧧 ${ME.name} ${amount} jetonluk zarf attı! (${count} kişi)` });
-    let left = amount;
-    const grabbers = [...USERS].sort(() => Math.random() - 0.5).slice(0, Math.min(count, 5));
-    grabbers.forEach((u, i) =>
-      setTimeout(
-        () => {
-          const share = i === grabbers.length - 1 ? left : Math.max(1, Math.floor((left / (grabbers.length - i)) * (0.5 + Math.random())));
-          left -= share;
-          addMsg({ system: true, text: `🧧 ${u.name} zarftan ${share} jeton kaptı` });
-        },
-        800 * (i + 1),
-      ),
-    );
-  };
-
-  const grabEnvelope = () => {
-    // Demo only: live mode never drops an envelope, and no coins are ever added on this phone there.
-    if (!envelope || liveMode()) return;
-    const share = Math.max(5, Math.floor((envelope.amount / envelope.count) * (0.5 + Math.random())));
-    addCoins(share, 'Oda zarfı');
-    addMsg({ system: true, text: `🧧 Zarftan ${share} jeton kaptın!` });
-    setEnvelope(null);
-  };
-
   const liveMusicAct = (body: MusicAction) => void roomMusicAction(id, body).catch((e) => showAlert('Müzik değişmedi', errorText(e)));
   const music$ = {
     toggle: () => (real ? liveMusicAct({ action: nowMusic?.paused ? 'resume' : 'pause' }) : setMusic((m) => ({ ...m, playing: !m.playing }))),
@@ -3077,8 +2984,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       items: [
         // In live mode Oda içi PK runs on the server (lib/live/pk), so only in a server room.
         ...(myRole !== 'member' && !pk && (!liveMode() || real) ? [{ key: 'pk', label: 'PK', emoji: '⚔️', art: artSource('pk-takim-pk'), colors: ['#FF6576', '#B81F66'] as [string, string], onPress: () => (setPanel(null), setPkSetup(true)) }] : []),
-        // Şanslı çanta: listed as "Yakında", faded and closed (owners, 26 Nov 2026). Live mode: the server's (lib/live/lucky-bags).
-        ...(!liveMode() || real ? [{ key: 'env', label: 'Şanslı çanta', emoji: '🧧', art: ROOM_ICON_ART.envelope, colors: ['#B91C1C', '#F59E0B'] as [string, string], badge: 'SOON' as const, onPress: () => setPanel(liveMode() ? 'bag' : 'envelope') }] : []),
         ...(canFunctions ? [{ key: 'poll', label: 'Anket', emoji: '📊', art: ROOM_ICON_ART.poll, colors: ['#0EA5E9', '#2563EB'] as [string, string], onPress: () => setPanel('poll') }] : []),
         ...(roomType === 'qa' ? [{ key: 'qa', label: 'Sorular', emoji: '❓', art: ROOM_ICON_ART.questions, colors: ['#F97316', '#DC2626'] as [string, string], onPress: () => setPanel('qa'), badge: questions.filter((q) => !q.picked).length }] : []),
         // Müzik is the room's staff's and its DJs' (they play it); everyone else just hears it.
@@ -3089,7 +2994,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     },
     // Oyunlar: the games a provider plays by API (lib/live/api-games, server/api/game-providers.mjs), when the server
     // lists any. One opens on its own screen over the room (app/oyun); the room keeps going, mic and seat included.
-    // The app's own games (Oyun Salonu, Rüzgâr Gülü, the room tables, Şanslı hediye) left the app in Kasım 2026.
+    // The app's own games left the app in Kasım 2026.
     ...(apiGames.games.length
       ? [
           {
@@ -3567,12 +3472,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const promptUp = (!!myInvite && !offline) || (real && canManage && !!incomingPk && !offline) || !!moving;
   // The chat's lower right corner: the shortcuts float just above the controls and the notes over them.
   const overBar = insets.bottom + controlsH + notesH + 8;
-  const bagsUp = real && bags.bags.some((b) => !blocked.has(b.from.id));
-  // The bag float stands on the rocket shortcut (61 px) or the repeat wheel (94 px) when the chat is tall enough for
-  // both under its tabs (41 px); otherwise it takes their corner, the shortcut stays in the menu and the repeat wheel
-  // stands beside it.
-  const bagLift = combo ? 102 : 72;
-  const bagsStack = overBar + bagLift + 99 <= insets.bottom + roomH - headerH - balkonLine - 41;
   // Narrow phones: the buttons close up, so the chat's field keeps room for its words.
   const narrowBar = win.width < 380;
   return (
@@ -3746,7 +3645,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               />
             }
             chat={(onBasis) => (
-              <ChatFeed messages={messages} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? () => setEmojiOpen(false) : undefined} sideRoom={rocketShown || (bagsUp && !typing) ? WHEEL_ROOM : 0} mentions={chipMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
+              <ChatFeed messages={messages} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? () => setEmojiOpen(false) : undefined} sideRoom={rocketShown ? WHEEL_ROOM : 0} mentions={chipMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
             )}
             overlay={
               emojiOpen && (
@@ -3885,36 +3784,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           </View>
         </KeyboardAvoid>
       </SafeAreaView>
-
-      {envelope && <EnvelopeDrop from={envelope.from} seconds={envelope.seconds} top={noticeTop} onGrab={grabEnvelope} />}
-      {/* Over the Oda roketi shortcut or the repeat wheel (or where they would be): the room's bags, one page each, with their times. */}
-      {real && bags.bags.length > 0 && (
-        <LuckyBagFloat
-          bags={bags.bags.filter((b) => !blocked.has(b.from.id))}
-          now={bags.now}
-          bottom={bagsStack && (combo || rocketShown) ? overBar + (combo ? bagLift : 0) + (rocketShown ? ROCKET_STACK : 0) : overBar}
-          still={settings.reduceMotion}
-          onOpen={(b) => {
-            setBagOutcome(null);
-            setBagOpen(b);
-          }}
-        />
-      )}
-      {bagRain && (
-        <LuckyBagRain
-          key={bagRain.id}
-          bag={bagRain}
-          now={bags.now}
-          width={win.width}
-          height={win.height}
-          still={settings.reduceMotion}
-          onJoin={(b) => void joinLuckyBag(b)}
-          onOpen={(b) => {
-            setBagOutcome(null);
-            setBagOpen(b);
-          }}
-        />
-      )}
 
       <GiftSheet
         key={giftOpen ? `gift-open-${giftTo}` : 'gift-closed'}
@@ -4130,36 +3999,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         onReject={(i) => setMusicRequests((l) => l.filter((_, j) => j !== i))}
       />
       )}
-      <EnvelopeSendModal visible={panel === 'envelope'} onClose={closePanel} onSend={sendEnvelope} coins={coins} />
       {panel === 'rocket' && roomRocket.rocket && (
         <RocketSheet rocket={roomRocket.rocket} onClose={closePanel} onGift={() => (setPanel(null), setGiftTo(null), setGiftOpen(true))} />
-      )}
-      {real && panel === 'bag' && (
-        <LuckyBagSheet
-          visible
-          room={id}
-          rules={bags.rules}
-          coins={coins}
-          svipLevel={svipLevel}
-          onClose={closePanel}
-          onDropped={(b) => {
-            // It falls for the room when it opens (now, or after its wait): the rain starts then by itself.
-            bags.put(b);
-            sysNote(`🧧 Şanslı çanta attın: ${bagWhat(b)} · ${b.packets} pay`);
-          }}
-        />
-      )}
-      {bagOpen && (
-        <LuckyBagCard
-          bag={bags.bags.find((b) => b.id === bagOpen.id) ?? bagOpen}
-          now={bags.now}
-          outcome={bagOutcome}
-          onClose={() => {
-            setBagOpen(null);
-            setBagOutcome(null);
-          }}
-          onJoin={joinLuckyBag}
-        />
       )}
       <ContribBoard
         visible={panel === 'contrib'}
@@ -4379,7 +4220,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {bursts.length > 0 && <GiftBursts bursts={bursts} onDone={(k) => setBursts((b) => b.filter((x) => x.key !== k))} />}
       {flights.length > 0 && <GiftFlights flights={flights} onDone={(k) => setFlights((f) => f.filter((x) => x.key !== k))} />}
       {/* Oda roketi shortcut: one tap from the room while the room's rocket is on. */}
-      {rocketShown && (!bagsUp || bagsStack) && roomRocket.rocket && (
+      {rocketShown && roomRocket.rocket && (
         <RocketShortcut rocket={roomRocket.rocket} onPress={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />
       )}
       {stageFx}
@@ -4392,7 +4233,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           price={comboGift.price * combo.each * combo.to.length}
           count={combo.count}
           restartKey={combo.key}
-          right={bagsUp && !bagsStack ? CORNER_ROOM : undefined}
           onPress={tapCombo}
           onExpire={() => setCombo(null)}
         />

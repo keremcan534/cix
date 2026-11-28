@@ -260,12 +260,12 @@ function GiftReceipts({ earnings, onRetry }: { earnings: Earning[]; onRetry: () 
         <Empty onRetry={onRetry} />
       </View>
     );
-  // Group by the gift stored with each earning (Lucky apart) and list the top senders for each.
+  // Group by the gift stored with each earning and list the top senders for each.
   const groups = new Map<string, { label: string; count: number; total: number; senders: Map<string, number> }>();
   gifts.forEach((e) => {
     const g = e.gift;
-    const key = g ? `${g.id}${g.lucky ? ':lucky' : ''}` : 'unknown';
-    const cur = groups.get(key) ?? { label: g ? `${g.emoji} ${g.name}${g.lucky ? ' (Şanslı)' : ''}` : '🎁 Hediye (eski kayıt)', count: 0, total: 0, senders: new Map<string, number>() };
+    const key = g ? g.id : 'unknown';
+    const cur = groups.get(key) ?? { label: g ? `${g.emoji} ${g.name}` : '🎁 Hediye (eski kayıt)', count: 0, total: 0, senders: new Map<string, number>() };
     cur.count += g?.count ?? 1;
     cur.total += e.amount;
     if (e.fromId) cur.senders.set(e.fromId, (cur.senders.get(e.fromId) ?? 0) + 1);

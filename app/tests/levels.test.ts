@@ -63,7 +63,7 @@ describe('levelCurve', () => {
     assert.equal(charmLevelOf(1e12), CHARM_MAX);
   });
   it('açılan ayrıcalıklar ulaşılabilir kalır', () => {
-    // Oyun Salonu (Lv.2) tek bir Kalp hediyesiyle (50 jeton) açılır.
+    // Lv.2 tek bir Kalp hediyesiyle (50 jeton) açılır.
     assert.ok(WEALTH_XP[2] <= 50);
     // Giriş efekti (Lv.5) bir Taç (500), seviye duyurusu (Lv.10) bir Roket (1.999) civarında.
     assert.ok(WEALTH_XP[5] <= 500);

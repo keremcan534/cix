@@ -12,10 +12,8 @@
 //    SendData: a packet with no sending participant), so no phone can fake one; a gift packet from a phone is
 //    dropped. A paid Hareketli is announced the same way (server/api/room-fx.mjs: 'fx'); the room screen plays a
 //    phone's own 'anim' only when its catalog says that animation is free. The server also says when a PK starts or is cancelled
-//    (server/api/pk.mjs): only "read the PK again", which lib/live/pk does; and when a Şanslı çanta is dropped
-//    (server/api/lucky-bags.mjs): "read the room's bags again" (lib/live/lucky-bags); and when a mic invite was sent
-//    or answered, or the room poll changed (server/api/room-social.mjs): "read it again" (lib/live/room-social); and
-//    when the room's game table changed (server/api/room-games.mjs): "read it again" (lib/live/room-table); what
+//    (server/api/pk.mjs): only "read the PK again", which lib/live/pk does; and when a mic invite was sent
+//    or answered, or the room poll changed (server/api/room-social.mjs): "read it again" (lib/live/room-social); what
 //    happened to the Patron koltuğu (server/api/boss-seat.mjs: who sat, took it, whose time ended), for the chat;
 //    and that the room closed for lack of staff (server/api/room-autoclose.mjs: parseServerClosed, which the voice
 //    engine turns into the session's end with its reason); and someone's new look (server/api/economy.mjs
@@ -107,8 +105,6 @@ const seatListeners = new Set<(roomId: string, seat: number | null) => void>();
 const pkListeners = new Set<(roomId: string) => void>();
 const roomListeners = new Set<(roomId: string) => void>();
 /** A bag packet: which bag, and whether it is the draw's (the bag was just drawn) rather than a new bag. */
-export type BagNews = { id: number | null; drawn: boolean };
-const bagListeners = new Set<(roomId: string, news: BagNews) => void>();
 /**
  * The room's rocket (server/api/room-rocket.mjs): a level launched, then who won what (a few words per prize, as the
  * server wrote them).
@@ -119,7 +115,6 @@ const rocketListeners = new Set<(roomId: string, news: RocketNews) => void>();
 export type InviteNews = { to: string | null; from: string | null };
 const inviteListeners = new Set<(roomId: string, news: InviteNews) => void>();
 const pollListeners = new Set<(roomId: string) => void>();
-const tableListeners = new Set<(roomId: string) => void>();
 const bossListeners = new Set<(roomId: string, news: BossNews) => void>();
 const lookListeners = new Set<(roomId: string, user: string, look: Look) => void>();
 // Gift announcements already shown (a reliable packet can come twice around a reconnect).
@@ -273,19 +268,16 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
       return inviteListeners.forEach((l) => l(roomId, news));
     }
     if (isServerPoll(raw)) return pollListeners.forEach((l) => l(roomId));
-    // The room's game table changed (server/api/room-games.mjs): read it again (lib/live/room-table).
-    if (isServerTable(raw)) return tableListeners.forEach((l) => l(roomId));
+    // An older server's table packet (the room tables left the app, Kasım 2026): nothing to read.
+    if (isServerTable(raw)) return;
     // The Patron koltuğu changed hands (server/api/boss-seat.mjs): a chat line; the room read follows its 'room' packet.
     const boss = parseServerBoss(raw);
     if (boss) return bossListeners.forEach((l) => l(roomId, boss));
     // Someone's look changed (server/api/economy.mjs announceLook): their mic and Balkon face are drawn with it now.
     const look = parseServerLook(raw);
     if (look) return lookListeners.forEach((l) => l(roomId, look.user, look.look));
-    if (isServerBag(raw)) {
-      const p = raw as Record<string, unknown>;
-      const news: BagNews = { id: typeof p.id === 'number' && Number.isSafeInteger(p.id) ? p.id : null, drawn: p.drawn === true };
-      return bagListeners.forEach((l) => l(roomId, news));
-    }
+    // An older server's bag packet (the room's bag left the app, Kasım 2026): nothing to read.
+    if (isServerBag(raw)) return;
     // The room's rocket launched a level, or its prizes were paid (server/api/room-rocket.mjs): play it, read it again.
     const rocket = parseServerRocket(raw);
     if (rocket) return rocketListeners.forEach((l) => l(roomId, rocket));
@@ -297,7 +289,7 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
       signalListeners.forEach((l) => l(roomId, fx.from, fx.msg));
       return;
     }
-    // A Şanslı packet (an older server's; the games left the app in Kasım 2026) isn't a gift: nothing to draw.
+    // An older server's game packet isn't a gift (the games left the app in Kasım 2026): nothing to draw.
     const g = parseServerGift(raw);
     if (!g || seenGifts.includes(g.msg.eventId)) return;
     seenGifts.push(g.msg.eventId);
@@ -356,7 +348,7 @@ export const isServerPk = (raw: unknown) => !!raw && typeof raw === 'object' && 
 /** The server's room packet: the room's level, mics or layout changed (server/api/rooms.mjs, gifts.mjs, admin.mjs);
  *  read the room from the server. */
 export const isServerRoom = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'room';
-/** The server's bag packet: someone dropped a Şanslı çanta in the room (server/api/lucky-bags.mjs); read the bags. */
+/** An older server's room bag packet, dropped here: the room bag is not in the app. */
 export const isServerBag = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'bag';
 
 /** The server's rocket packet (server/api/room-rocket.mjs launchRockets / announcePaid); null for anything else. */
@@ -381,7 +373,7 @@ export function parseServerRocket(raw: unknown): RocketNews | null {
 export const isServerInvite = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'invite';
 /** The server's poll packet (server/api/room-social.mjs): the room's poll started, got votes or ended. */
 export const isServerPoll = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'poll';
-/** The server's table packet (server/api/room-games.mjs): the room's game table opened, changed or closed. */
+/** An older server's table packet (server/api/room-games.mjs), dropped here. */
 export const isServerTable = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'table';
 
 const BOSS_EVENTS: readonly BossNews['event'][] = ['sat', 'took', 'expired', 'left', 'removed', 'mode'];
@@ -476,11 +468,6 @@ export function onServerRoom(roomId: string, fn: () => void) {
   return () => void roomListeners.delete(l);
 }
 /** The server says a bag was dropped in this room, or drawn (news.drawn); returns the unsubscribe. */
-export function onServerBag(roomId: string, fn: (news: BagNews) => void) {
-  const l = (r: string, news: BagNews) => r === roomId && fn(news);
-  bagListeners.add(l);
-  return () => void bagListeners.delete(l);
-}
 /** The server says this room's rocket launched a level, or paid its prizes; returns the unsubscribe. */
 export function onServerRocket(roomId: string, fn: (news: RocketNews) => void) {
   const l = (r: string, news: RocketNews) => r === roomId && fn(news);
@@ -518,12 +505,6 @@ export function useBossNews(roomId: string, on: boolean, fn: (news: BossNews) =>
     cb.current = fn;
   });
   useEffect(() => (on ? onServerBoss(roomId, (news) => cb.current(news)) : undefined), [roomId, on]);
-}
-/** The server says the room's game table changed; returns the unsubscribe. */
-export function onServerTable(roomId: string, fn: () => void) {
-  const l = (r: string) => r === roomId && fn();
-  tableListeners.add(l);
-  return () => void tableListeners.delete(l);
 }
 /** Shows the other phones which mic I sit on (null = Balkon). Kept across reconnects by the engine. */
 export const publishSeat = (seat: number | null) => link?.setSeat(seat);

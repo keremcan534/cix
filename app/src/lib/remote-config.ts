@@ -19,8 +19,8 @@ export type RemoteConfig = {
    *  screen; null keeps the screen (an older server sends none). */
   adminSite: string | null;
   featuresOff: Feature[];
-  /** Canlı ayarlar › Oyun Salonu › Kapalı oyunlar and Yalnız yöneticilere açık oyunlar (server/api/game-switch.mjs):
-   *  game ids (Oyun Salonu's, 'wheel', 'lucky', the room tables'). Empty from an older server. */
+  /** Old games' switches (server/api/game-switch.mjs): this app asks the config without them (?games=0), so these stay
+   *  empty; kept so an answer that has them still reads. */
   gamesOff: string[];
   gamesStaff: string[];
   /** The server's live settings version (Canlı ayarlar); 0 from an older server. When it changes, the live

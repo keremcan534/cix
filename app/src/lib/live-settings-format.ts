@@ -81,11 +81,6 @@ export function bigChange(key: LiveKey, before: LiveValue, after: LiveValue): bo
       return typeof after === 'number' && after > 1000;
     case 'backpack_call_task':
       return typeof after === 'number' && after > BACKPACK_BIG;
-    case 'casino_daily_rounds':
-      return typeof after === 'number' && after > 80;
-    case 'rocket_house_pct':
-      // Giving Canlı Yörünge's players more back.
-      return typeof after === 'number' && typeof before === 'number' && after < before;
     case 'min_version':
       return after !== null;
     case 'dm_price':
@@ -149,12 +144,6 @@ export const ROOM_NUMBER_KEYS: { key: RoomKey; unit: string }[] = [
   { key: 'dj_live_per_room', unit: ' DJ' },
 ];
 
-/** Oyun Salonu's numbers in the order the admin card shows them, with each one's unit. */
-export const CASINO_NUMBER_KEYS: { key: 'casino_max_bet' | 'casino_daily_rounds' | 'rocket_house_pct'; unit: string }[] = [
-  { key: 'casino_max_bet', unit: ' jeton' },
-  { key: 'casino_daily_rounds', unit: '' },
-  { key: 'rocket_house_pct', unit: ' %' },
-];
 
 /** The 1v1 settings in the order the admin card shows them, with each one's unit. */
 export const ONE_ON_ONE_KEYS: { key: OneOnOneKey; unit: string }[] = [
@@ -217,7 +206,7 @@ const some = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 4).join(', ')} ve
 const short = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const isCampaign = (v: LiveValue): v is CatalogCampaign => !!v && typeof v === 'object' && !Array.isArray(v);
 
-export type Names = { gift?: (id: string) => string; pack?: (id: string) => string; shop?: (sku: string) => string; game?: (id: string) => string };
+export type Names = { gift?: (id: string) => string; pack?: (id: string) => string; shop?: (sku: string) => string };
 
 /**
  * A value as the admin reads it. `stored`: a saved value from the history, where null is "Varsayılan"; otherwise
@@ -291,18 +280,6 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
       return typeof v === 'number' ? `${fmtNum(v)} jeton` : String(v);
     case 'invite_daily_cap':
       return typeof v === 'number' ? `Günde ${fmtNum(v)} davet` : String(v);
-    case 'casino_off':
-      return Array.isArray(v) && v.length ? `Kapalı: ${some(v.map((id) => names.game?.(id) ?? id))}` : 'Hepsi açık';
-    case 'casino_open':
-      return Array.isArray(v) && v.includes('everyone') ? 'Herkese açık' : 'Yalnız yöneticiler';
-    case 'games_staff':
-      return Array.isArray(v) && v.length ? `Yalnız yöneticilere: ${some(v.map((id) => names.game?.(id) ?? id))}` : 'Hiçbiri';
-    case 'casino_max_bet':
-      return typeof v === 'number' ? `${fmtNum(v)} jeton` : String(v);
-    case 'casino_daily_rounds':
-      return typeof v === 'number' ? (v ? `En yüksek bahisle ${fmtNum(v)} tur` : 'Sınırsız') : String(v);
-    case 'rocket_house_pct':
-      return typeof v === 'number' ? `Kasaya %${v}, oyunculara %${100 - v}` : String(v);
     case 'room_decor_off':
       return Array.isArray(v) && v.length ? `Kapalı: ${v.map((k) => DECOR_LABEL[k] ?? k).join(', ')}` : 'Hepsi açık';
     case 'room_bg_custom_price':
@@ -335,8 +312,6 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
       return typeof v === 'number' ? `${fmtNum(v)} gün` : String(v);
     case 'event_reminders_off':
       return Array.isArray(v) && v.length ? `Kapalı: ${v.map((k) => REMINDER_LABEL[k as keyof typeof REMINDER_LABEL] ?? k).join(', ')}` : 'Hepsi açık';
-    case 'lucky_announce_min_coins':
-      return typeof v === 'number' ? (v === 0 ? 'Her kazanç' : `${fmtNum(v)} jeton ve üstü`) : String(v);
     default:
       return String(v);
   }

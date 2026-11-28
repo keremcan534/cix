@@ -5,7 +5,7 @@
 // older app), or a part that is malformed, gives the app's values for that part (data/status, data/wealth,
 // data/charm). The pictures, colours and emblems stay the app's; the server says the points, names, prices, days,
 // group ranges, which perk opens where, the level drop rule and the subscription plans shown. The server checks every
-// gate again (gifts, shop, Oyun Salonu, Anlar…); this only keeps the screens in step with it.
+// gate again (gifts, shop, Anlar…); this only keeps the screens in step with it.
 import type { ArtName } from '@/components/Art';
 import { CHARM_TIERS, CHARM_XP } from '@/data/charm';
 import { NOBLE_DAYS, NOBLE_SHOWN, NOBLE_TIERS, nobleDefaultPlans, type NobleRight, SVIP_LEVELS, SVIP_SHOWN, VIP_COMPARE, VIP_PERKS, VIP_PLANS, type ShownRight } from '@/data/status';
