@@ -511,6 +511,8 @@ export async function exportOf(c, uid) {
     pieces: await all('SELECT item, family_id, since, until, revoked_at FROM family_member_owned WHERE user_id = $1 ORDER BY id', (x) => ({ item: x.item, family: num(x.family_id), since: x.since, until: x.until, revoked: x.revoked_at })),
     chestsOpened: await all('SELECT family_id, tier, abp, item, opened_at FROM family_chest_opens WHERE opened_by = $1 ORDER BY id', (x) => ({ family: num(x.family_id), tier: x.tier, abp: x.abp, item: x.item, at: x.opened_at })),
     monumentSeen: await all('SELECT season, stage, seen_at FROM family_monument_seen WHERE user_id = $1 ORDER BY seen_at', (x) => ({ month: x.season, stage: x.stage, at: x.seen_at })),
+    // Aile Faz 6: what the scan noted about me, what staff decided and my appeal (staff's own note stays theirs).
+    flags: await all('SELECT family_id, kind, first_at, status, decided_at, appeal, appeal_at FROM family_suspicions WHERE user_id = $1 ORDER BY id', (x) => ({ family: num(x.family_id), kind: x.kind, at: x.first_at, status: x.status, decidedAt: x.decided_at, appeal: x.appeal, appealAt: x.appeal_at })),
     // Aile Faz 4: the challenges I opened, answered, disputed (with my words) or cancelled for my family.
     challenges: await all(
       'SELECT id, from_family, to_family, status, days, starts_on, created_at, (created_by = $1) AS opened, (answered_by = $1) AS answered, CASE WHEN dispute_by = $1 THEN dispute_text END AS dispute, (cancelled_by = $1) AS cancelled FROM family_challenges WHERE $1 IN (created_by, answered_by, dispute_by, cancelled_by) ORDER BY id',

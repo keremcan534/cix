@@ -112,6 +112,15 @@ Ayrıntı: [`AILE_FAZ5.md`](AILE_FAZ5.md). Canlı ayarlar'dan açılana kadar ka
 - **Birlik Anıtı:** her ay beş aşama, üyelerin birlikte yaptıklarından (hediye saymaz); her aşamada ödül ve kutlama.
 - **Panel:** parça kataloğu, parça verme ve geri alma, anıt ayları.
 
+## Aile Faz 6
+
+Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
+
+- **Hile taraması (saatte bir):** aynı cihazdan birden çok üye, sık aile değiştirme, karşılıklı büyük hediye, birçok ailede görev ödülü. Tarama yalnız işaretler.
+- **Yönetimin kararı:** incele, beklet (o ailedeki yeni puanlar bekler; kişi itiraz yazar), serbest bırak, son günlerin puanlarını geri al, temizle; hepsi gerekçeli ve denetim kayıtlı.
+- **Performans:** aile sayımları gün ve zaman indeksleriyle; Birlik Anıtı tek sorguda. 10.000 aileyle yerel yük testi.
+- **Panel:** Şüpheli sekmesi, genel bakışta bekleyen kayıtlar, sağlık uyarısı.
+
 ## Paket 4'te gelenler (bildirimler)
 
 - **Aramalar çalacak:** Uygulama kapalıyken de çalacak, kendi zil sesiyle.

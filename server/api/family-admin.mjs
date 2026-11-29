@@ -9,7 +9,7 @@
 //                                                          description, announcement cleared or rewritten; cover taken off)
 //   POST /api/admin/families/leader { id, user }         → { family }   (staff name the leader: a member, by ID or 12-digit no)
 //   POST /api/admin/families/create { name, founder }    → { family }   (a family founded by staff, free; owners 25 Nov 2026)
-//   POST /api/admin/families/recount                     → { counted }  (the minute's count now)
+//   POST /api/admin/families/recount { full? }           → { counted }  (the minute's count now; full: Anıt's past days too)
 //   GET  /api/admin/families/chat?id=&before=            → { messages, more }   (Faz 2: the chat with deleted lines)
 //   POST /api/admin/families/chat/delete { id, message, reason } → { ok }       (moderation; audited)
 //
@@ -26,9 +26,10 @@ import { whoIs } from './public-no.mjs';
 import { WEEK, addMember, closeFamily, familyCapacity, familyId, familyLevel, familyView, iso, lockFamily, logFamily, myMembership, rankHasRoom } from './families.mjs';
 import { roleOfRank } from './family-rules.mjs';
 import { assistantSay, chatChanged } from './family-assistant.mjs';
-import { growthLevel, growthSweep } from './family-score.mjs';
+import { growthLevel, growthLevels, growthSweep } from './family-score.mjs';
 import { competeOn, competeSweep } from './family-compete.mjs';
-import { ecoSweep } from './family-eco.mjs';
+import { ecoSweep, recountMonumentDays } from './family-eco.mjs';
+import { guardScan, suspicionCounts } from './family-guard.mjs';
 
 async function admin(req) {
   const u = await auth(req);
@@ -136,6 +137,8 @@ export const familyAdminRoutes = {
         disbanding,
         leaderIssues: issues,
         openRooms: rooms,
+        // Faz 6: flags to look at and points held.
+        suspicious: await suspicionCounts(),
       },
     };
   },
@@ -333,7 +336,9 @@ export const familyAdminRoutes = {
 
   async 'POST /api/admin/families/recount'(req) {
     await admin(req);
-    return { counted: await familySweep() };
+    // full: Birlik Anıtı's past days of the month too (after a data fix; otherwise they're counted once a day).
+    if ((await readJson(req).catch(() => ({})))?.full === true) recountMonumentDays();
+    return { counted: await familySweep({ force: true }) };
   },
 };
 
@@ -341,10 +346,22 @@ export const familyAdminRoutes = {
  * Each open family's numbers into family_stats in one statement (the lists read these), then the due disbands, ended
  * offers and statuses whose time ran out. Returns how many families were counted.
  */
-export async function familySweep() {
+/** Days of family_day_counts / family_day_peers kept (docs/AILE_FAZ6.md). */
+export const DAY_COUNTS_KEPT = 70;
+let prunedOn = '';
+/** The minute's count; `force` (staff's recount): the steps that run less often run now too. */
+export async function familySweep({ force = false } = {}) {
   const c = await db.connect();
   let counted = 0;
   const closed = [];
+  // Each step's time; a slow count (Aile Faz 6 load test) says which step in the log.
+  const took = {};
+  let t0 = performance.now();
+  const lap = (k) => {
+    const t = performance.now();
+    took[k] = Math.round(t - t0);
+    t0 = t;
+  };
   try {
     if (!(await c.query('SELECT pg_try_advisory_lock(746101) AS ok')).rows[0].ok) return 0;
     try {
@@ -370,26 +387,39 @@ export async function familySweep() {
            FROM families f LEFT JOIN m ON m.family_id = f.id LEFT JOIN p ON p.family_id = f.id LEFT JOIN a ON a.family_id = f.id LEFT JOIN j ON j.family_id = f.id
           WHERE f.closed_at IS NULL
          ON CONFLICT (family_id) DO UPDATE SET members = EXCLUDED.members, power = EXCLUDED.power, weekly = EXCLUDED.weekly,
-                                               active7 = EXCLUDED.active7, joined7 = EXCLUDED.joined7, week = EXCLUDED.week, updated_at = now()`,
+                                               active7 = EXCLUDED.active7, joined7 = EXCLUDED.joined7, week = EXCLUDED.week, updated_at = now()
+          WHERE (family_stats.members, family_stats.power, family_stats.weekly, family_stats.active7, family_stats.joined7, family_stats.week)
+                IS DISTINCT FROM (EXCLUDED.members, EXCLUDED.power, EXCLUDED.weekly, EXCLUDED.active7, EXCLUDED.joined7, EXCLUDED.week)`,
         [today.w],
       );
-      counted = r.rowCount;
+      // Only changed rows are written (Faz 6: every family's row rewritten every minute left 10.000 dead rows a
+      // minute); `counted` stays the open families.
+      counted = Number((await c.query('SELECT count(*) AS n FROM families WHERE closed_at IS NULL')).rows[0].n);
+      lap('stats');
       // A level reached: Aile Asistanı says it once (the first count only remembers the level; a level lost when members
       // leave is remembered quietly).
       // Aile Faz 3: points of the minute (room, talk, gifts), the transition's starting experience, the activity status.
       await growthSweep().catch((e) => console.error('family growth', e.message));
+      lap('growth');
       // Aile Faz 4: the weekly prestige, the week's close and rewards, the challenges that ended.
-      await competeSweep().catch((e) => console.error('family compete', e.message));
+      await competeSweep({ force }).catch((e) => console.error('family compete', e.message));
+      lap('compete');
       // Aile Faz 5: pieces earned by level, Birlik Anıtı's month and its stages.
       await ecoSweep().catch((e) => console.error('family eco', e.message));
+      lap('eco');
+      // Aile Faz 6: the hourly suspicious-activity scan (it only flags).
+      await guardScan().catch((e) => console.error('family guard', e.message));
+      lap('guard');
       const levels = (await c.query('SELECT st.family_id, st.power, st.level, f.xp FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL')).rows;
+      const levelOf = growthLevels();
       for (const x of levels) {
-        const g = growthLevel(x.xp);
+        const g = levelOf(x.xp);
         const now = g ? g.level : familyLevel(Number(x.power));
         if (now === x.level) continue;
         if (x.level > 0 && now > x.level) await assistantSay(c, x.family_id, 'level', { seviye: now, kapasite: g ? g.capacity : familyCapacity(now) }, { push: true }).catch((e) => console.error('family level', e.message));
         await c.query('UPDATE family_stats SET level = $2 WHERE family_id = $1', [x.family_id, now]);
       }
+      lap('levels');
       // A family's birthday, once a day.
       const born = (
         await c.query(
@@ -401,6 +431,13 @@ export async function familySweep() {
       ).rows;
       for (const x of born) await assistantSay(c, x.id, 'anniversary', { yıl: x.years }, { push: true }).catch((e) => console.error('family anniversary', e.message));
       await c.query('UPDATE family_stats SET day = $1 WHERE day IS NULL OR day < $1', [today.d]);
+      // Once a day (and on staff's recount): the day counts nothing reads any more (Görev Merkezi shows 60 days, the
+      // scan looks at 30; Faz 6 load test: ~45 MB a day at 10.000 families, kept forever otherwise).
+      if (force || prunedOn !== String(today.d)) {
+        await c.query(`DELETE FROM family_day_counts WHERE day < $1::date - ${DAY_COUNTS_KEPT}`, [today.d]);
+        await c.query(`DELETE FROM family_day_peers WHERE day < $1::date - ${DAY_COUNTS_KEPT}`, [today.d]);
+        prunedOn = String(today.d);
+      }
       await c.query("UPDATE family_transfers SET outcome = 'expired', answered_at = now() WHERE outcome IS NULL AND expires_at <= now()");
       const lifted = await c.query("UPDATE families SET status = 'active', status_reason = '', status_until = NULL WHERE closed_at IS NULL AND status <> 'active' AND status_until <= now() RETURNING id");
       for (const x of lifted.rows) await logFamily(c, x.id, 'status', { detail: { to: 'active', ended: true }, scope: 'staff' });
@@ -416,12 +453,14 @@ export async function familySweep() {
           console.error('family disband', id, e.message);
         }
       }
+      lap('rest');
     } finally {
       await c.query('SELECT pg_advisory_unlock(746101)');
     }
   } finally {
     c.release();
   }
+  if (Object.values(took).reduce((a, b) => a + b, 0) > Number(process.env.FAMILY_SWEEP_WARN_MS ?? 5000)) console.warn('family sweep slow', JSON.stringify(took));
   for (const x of closed) notify(x.members, { title: x.name, body: 'Aile dağıldı. Yeni bir aileye katılabilir ya da kendi aileni kurabilirsin.', data: { type: 'family_closed', family: String(x.id) } });
   return counted;
 }

@@ -184,6 +184,8 @@ export function defaultsOf(e = process.env) {
     family_level_names: FAMILY_LEVELS.map((l) => l.name).join(', '),
     family_member_level_akp: MEMBER_LEVELS.map((l) => l.akp).join(', '),
     family_member_level_names: MEMBER_LEVELS.map((l) => l.name).join(', '),
+    // Aile güvenliği (Faz 6): the scan on (it only flags).
+    ...Object.fromEntries(Object.entries(GUARD_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Aile ekosistemi (Faz 5): off until the owners open it; the spec's stages.
     ...Object.fromEntries(Object.entries(ECO_AMOUNTS).map(([k, x]) => [k, x.default])),
     family_monument_goals: MONUMENT_STAGES.map((s) => s.goal).join(', '),
@@ -699,6 +701,21 @@ const ecoEntries = () => {
   };
 };
 
+/**
+ * Aile güvenliği (Aile Faz 6, family-guard.mjs): the hourly scan's switch and thresholds. A flag takes nothing away;
+ * staff decide in the panel's Şüpheli tab.
+ */
+const GUARD = 'Aile güvenliği';
+const GUARD_AMOUNTS = {
+  family_guard_on: { group: GUARD, field: 'familyGuardOn', label: 'Şüpheli etkinlik taraması', default: 1, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: saatte bir aileler taranır (aynı cihaz, sık aile değiştirme, karşılıklı büyük hediye, birçok ailede görev ödülü); bulunanlar panelin Şüpheli sekmesine düşer. Tarama hiçbir şeyi kendisi geri almaz.', text: (a, b) => `Şüpheli taraması ${a ? 'açık' : 'kapalı'} → ${b ? 'açık' : 'kapalı'}.` },
+  family_guard_every_min: { group: GUARD, field: 'familyGuardEveryMin', label: 'Tarama sıklığı', default: 60, bounds: { min: 5, max: 1_440, step: 5 }, unit: ' dakika', help: 'Taramanın kaç dakikada bir yapılacağı.', text: (a, b) => `Tarama ${a} → ${b} dakikada bir.` },
+  family_guard_device_accounts: { group: GUARD, field: 'familyGuardDeviceAccounts', label: 'Aynı cihazda en çok üye', default: 2, bounds: { min: 2, max: 20, step: 1 }, unit: ' hesap', help: 'Bir ailenin bu kadar ya da daha çok üyesi son 30 günde aynı telefonu kullandıysa işaretlenir (aynı evden aile üyeleri de olabilir: inceleyin).', text: (a, b) => `Aynı cihaz sınırı ${a} → ${b} hesap.` },
+  family_guard_hops: { group: GUARD, field: 'familyGuardHops', label: 'Haftada aileye katılma', default: 3, bounds: { min: 2, max: 50, step: 1 }, unit: ' kez', help: 'Son 7 günde bu kadar kez aileye katılan kişi işaretlenir.', text: (a, b) => `Haftalık katılma sınırı ${a} → ${b}.` },
+  family_guard_ring_coins: { group: GUARD, field: 'familyGuardRingCoins', label: 'Karşılıklı hediye eşiği', default: 20_000, bounds: { min: 1_000, max: 10_000_000, step: 1_000 }, unit: ' jeton', help: 'Aynı ailenin iki üyesi son 7 günde birbirine her yönde bu kadar ya da daha çok hediye gönderdiyse ikisi de işaretlenir.', text: (a, b) => `Karşılıklı hediye eşiği ${a} → ${b} jeton.` },
+  family_guard_reward_families: { group: GUARD, field: 'familyGuardRewardFamilies', label: 'Görev ödülü alınan aile sayısı', default: 2, bounds: { min: 2, max: 20, step: 1 }, unit: ' aile', help: 'Son 30 günde bu kadar farklı ailede görev ödülü alan kişi işaretlenir.', text: (a, b) => `Görev ödülü aile sınırı ${a} → ${b}.` },
+  family_guard_alert: { group: GUARD, field: 'familyGuardAlert', label: 'Uyarı: açık şüpheli kayıt', default: 20, bounds: { min: 1, max: 100_000, step: 1 }, unit: ' kayıt', help: 'Bakılmamış şüpheli kayıt bu sayıya ulaşınca sağlık uyarısı ("family_suspicious") verilir.', text: (a, b) => `Şüpheli uyarı eşiği ${a} → ${b}.` },
+};
+
 /** Aile's tasks, chests and themes as Canlı ayarlar has them (snapshot `s`), in family-rules.mjs's shapes. */
 export function familyRulesOf(s) {
   const v = (field, d) => (Number.isSafeInteger(s?.[field]) ? s[field] : d);
@@ -742,6 +759,8 @@ export function familyRulesOf(s) {
         memberLevels: MEMBER_LEVELS.map((l, i) => ({ n: l.n, name: mnames[i], akp: akp[i] })),
       };
     })(),
+    // Faz 6: the suspicious-activity scan.
+    guard: { on: v('familyGuardOn', 1) === 1, everyMin: v('familyGuardEveryMin', 60), deviceAccounts: v('familyGuardDeviceAccounts', 2), hops: v('familyGuardHops', 3), ringCoins: v('familyGuardRingCoins', 20_000), rewardFamilies: v('familyGuardRewardFamilies', 2), alert: v('familyGuardAlert', 20) },
     // Faz 5: the treasury's chests and Birlik Anıtı's stages.
     eco: {
       on: v('familyEcoOn', 0) === 1,
@@ -1760,6 +1779,7 @@ export const REGISTRY = {
   ...roomEntries(COMPETE_AMOUNTS),
   ...roomEntries(ECO_AMOUNTS),
   ...ecoEntries(),
+  ...roomEntries(GUARD_AMOUNTS),
   admin_site: {
     field: 'adminSite',
     group: 'Yönetim',
@@ -1907,6 +1927,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     familyMemberLevelNames: val('family_member_level_names'),
     ...Object.fromEntries(Object.entries(COMPETE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(ECO_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(GUARD_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     familyMonumentGoals: val('family_monument_goals'),
     familyMonumentAxp: val('family_monument_axp'),
     familyMonumentAbp: val('family_monument_abp'),

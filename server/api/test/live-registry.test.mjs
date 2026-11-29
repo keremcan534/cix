@@ -345,6 +345,13 @@ describe('defaults are today', () => {
       family_monument_goals: '500, 1500, 3500, 7000, 12000',
       family_monument_axp: '300, 600, 1000, 1500, 3000',
       family_monument_abp: '20, 40, 80, 120, 250',
+      family_guard_on: 1,
+      family_guard_every_min: 60,
+      family_guard_device_accounts: 2,
+      family_guard_hops: 3,
+      family_guard_ring_coins: 20000,
+      family_guard_reward_families: 2,
+      family_guard_alert: 20,
     });
     assert.equal(EXCHANGE.usdTry, 50.62);
     assert.equal(WITHDRAW.maxDiamonds, 1_000_000);
@@ -665,6 +672,13 @@ describe('defaults are today', () => {
       'family_monument_goals',
       'family_monument_axp',
       'family_monument_abp',
+      'family_guard_on',
+      'family_guard_every_min',
+      'family_guard_device_accounts',
+      'family_guard_hops',
+      'family_guard_ring_coins',
+      'family_guard_reward_families',
+      'family_guard_alert',
       'admin_site',
     ]);
     for (const k of ['need_level', 'need_points', 'min_age', 'lucky_min_age', 'coin_diamond_ratio', 'lock_hours', 'test_daily', 'allow_test_topup', 'gift_prices', 'pack_prices', 'pack_coins', 'product_ids', 'sms_provider', '__proto__', 'constructor', 'toString']) {

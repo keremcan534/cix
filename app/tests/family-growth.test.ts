@@ -73,6 +73,21 @@ describe('Aile Faz 3, canlı istemci', () => {
     assert.equal(fam.stepProgress(10, 50, 100), 0);
   });
 
+  test('Faz 6: bekletilen puan ve itiraz', async () => {
+    const fam = await import('@/lib/live/family');
+    serve({ ...GROWTH, held: true, tasks: GROWTH.tasks.map((t) => ({ ...t, claimable: false, waiting: true })) });
+    const held = await fam.growth();
+    assert.equal(held?.held, true);
+    assert.ok(held?.tasks.every((t) => t.waiting && !t.claimable), 'ödül bekliyor');
+    serve(GROWTH);
+    const plain = await fam.growth();
+    assert.equal(plain?.held, false, 'eski sunucu: bekletme yok');
+    assert.ok(plain?.tasks.every((t) => !t.waiting), 'eski sunucu: bekleyen ödül yok');
+    const asked = serve({ ok: true });
+    await fam.appeal('Telefonu kardeşimle paylaşıyorum');
+    assert.deepEqual([asked[0].url.endsWith('/api/family/appeal'), asked[0].body], [true, { text: 'Telefonu kardeşimle paylaşıyorum' }]);
+  });
+
   test('ailenin yeni alanları eski sunucuda boş; durum adları', async () => {
     const fam = await import('@/lib/live/family');
     const f = fam.normalizeFamily({ id: '1', name: 'Eski', level: 2 } as never);

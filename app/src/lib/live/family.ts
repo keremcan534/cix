@@ -683,6 +683,8 @@ export type GrowthTask = {
   done: boolean;
   claimed: boolean;
   claimable: boolean;
+  /** Done, but my points in this family are held (Faz 6): the reward waits for staff. */
+  waiting: boolean;
   blocked: boolean;
   minMembers: number;
   endsAt: string | null;
@@ -695,6 +697,8 @@ export type Growth = {
   sources: GrowthSource[];
   tasks: GrowthTask[];
   recent: { metric: string; label: string; akp: number; at: string; reversed: boolean }[];
+  /** Faz 6: my points here wait while staff look at a flag (an appeal can be written). */
+  held: boolean;
 };
 const SCOPES = ['daily', 'weekly', 'family', 'special'] as const;
 /** The growth answer, every field checked; null when the new levels are off or the answer is malformed. */
@@ -738,13 +742,17 @@ export function growthOf(v: unknown): Growth | null {
         done: x.done === true,
         claimed: x.claimed === true,
         claimable: x.claimable === true,
+        waiting: x.waiting === true,
         blocked: x.blocked === true,
         minMembers: num(x.minMembers),
         endsAt: typeof x.endsAt === 'string' ? x.endsAt : null,
       })),
     recent: list(r.recent).map((x) => ({ metric: str(x.metric), label: str(x.label), akp: num(x.akp), at: str(x.at), reversed: x.reversed === true })),
+    held: r.held === true,
   };
 }
+/** An appeal while my points are held (Faz 6): what I write goes to staff beside the flag. */
+export const appeal = (text: string) => api.apiRequest<{ ok: true }>('POST', '/api/family/appeal', { text });
 /** My family's growth; null when the new levels are off or the server is older (no such address). */
 export const growth = () =>
   api.apiRequest<unknown>('GET', '/api/family/growth').then(growthOf, (e: unknown) => {

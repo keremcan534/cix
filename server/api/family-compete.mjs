@@ -41,13 +41,25 @@ const LISTED = `f.closed_at IS NULL AND f.status = 'active'`;
 // --- The minute's count --------------------------------------------------------------------------------------------
 
 /** Closes every week that ended (ranks kept, the first three rewarded once), then counts this week's prestige. */
-export async function competeSweep() {
+// The live week's prestige is counted every 5 minutes, not every minute (Faz 6: it reads two weeks of every family's
+// days, ~0,3 s at 10.000 families on the week's second day and more by Sunday; the lists are cached 30 s anyway); at
+// once when staff recount (`force`) or a week starts; and a last time for a week this process was counting, before it
+// closes, so its last minutes count.
+const COUNT_EVERY_MS = 5 * 60_000;
+let lastCount = { week: '', at: 0 };
+export async function competeSweep({ force = false } = {}) {
   if (!competeOn()) return;
   const r = rulesNow().compete;
   const week = dayKey((await db.query(`SELECT ${WEEK_DAY} AS w`)).rows[0].w);
   const ended = (await db.query('SELECT DISTINCT app_week FROM family_stats WHERE app_week IS NOT NULL AND app_week < $1', [week])).rows.map((x) => dayKey(x.app_week));
-  for (const w of ended) await closeWeek(w, r);
-  await countWeek(week, r);
+  for (const w of ended) {
+    if (lastCount.week === w) await countWeek(w, r);
+    await closeWeek(w, r);
+  }
+  if (force || lastCount.week !== week || Date.now() - lastCount.at >= COUNT_EVERY_MS) {
+    await countWeek(week, r);
+    lastCount = { week, at: Date.now() };
+  }
   await challengesSweep(r);
 }
 
@@ -81,17 +93,23 @@ async function closeWeek(w, r) {
 async function countWeek(week, r) {
   const rows = (
     await db.query(
-      `WITH wk AS (SELECT family_id, user_id, metric, sum(n)::bigint AS n FROM family_day_counts WHERE day >= $1::date GROUP BY 1, 2, 3),
-            act AS (SELECT family_id, count(DISTINCT user_id)::int AS n FROM wk WHERE n > 0 GROUP BY 1),
-            sums AS (SELECT family_id, COALESCE(sum(n) FILTER (WHERE metric IN ('chat', 'peers')), 0)::bigint AS social,
-                            COALESCE(sum(n) FILTER (WHERE metric = 'room_min'), 0)::bigint AS room, COALESCE(sum(n) FILTER (WHERE metric = 'gift_coins'), 0)::bigint AS gifts FROM wk GROUP BY 1),
-            prev AS (SELECT DISTINCT family_id, user_id FROM family_day_counts WHERE day >= $1::date - 7 AND day < $1::date AND n > 0),
-            ret AS (SELECT p.family_id, count(*)::int AS total, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM wk w WHERE w.family_id = p.family_id AND w.user_id = p.user_id AND w.n > 0))::int AS back FROM prev p GROUP BY 1),
-            tk AS (SELECT family_id, count(*)::int AS n FROM family_task_claims WHERE user_id IS NOT NULL AND claimed_at >= ($1::date::timestamp AT TIME ZONE '${TZ}') GROUP BY 1)
-       SELECT st.family_id, st.members, COALESCE(act.n, 0) AS active, COALESCE(sums.social, 0) AS social, COALESCE(sums.room, 0) AS room, COALESCE(sums.gifts, 0) AS gifts,
-              COALESCE(ret.total, 0) AS prev, COALESCE(ret.back, 0) AS back, COALESCE(tk.n, 0) AS tasks
+      // One pass over the last two weeks' day counts, per person and then per family (Faz 6: written as joins of
+      // grouped CTEs the planner guessed 200 rows each and compared every family with every other, 10 s at 10.000).
+      // A member whose points are held there (Faz 6) counts again once staff let them go.
+      `WITH u AS (SELECT family_id, user_id, bool_or(n > 0 AND day >= $1::date) AS cur, bool_or(n > 0 AND day < $1::date) AS prev,
+                         COALESCE(sum(n) FILTER (WHERE day >= $1::date AND metric IN ('chat', 'peers')), 0)::bigint AS social,
+                         COALESCE(sum(n) FILTER (WHERE day >= $1::date AND metric = 'room_min'), 0)::bigint AS room,
+                         COALESCE(sum(n) FILTER (WHERE day >= $1::date AND metric = 'gift_coins'), 0)::bigint AS gifts
+                    FROM family_day_counts d WHERE day >= $1::date - 7 AND day < $1::date + 7
+                     AND NOT EXISTS (SELECT 1 FROM family_suspicions s WHERE s.status = 'held' AND s.user_id = d.user_id AND s.family_id = d.family_id) GROUP BY 1, 2),
+            fam AS (SELECT family_id, count(*) FILTER (WHERE cur)::int AS active, sum(social)::bigint AS social, sum(room)::bigint AS room, sum(gifts)::bigint AS gifts,
+                           count(*) FILTER (WHERE prev)::int AS prev, count(*) FILTER (WHERE prev AND cur)::int AS back FROM u GROUP BY 1),
+            tk AS (SELECT family_id, count(*)::int AS n FROM family_task_claims WHERE user_id IS NOT NULL AND claimed_at >= ($1::date::timestamp AT TIME ZONE '${TZ}')
+                      AND claimed_at < (($1::date + 7)::timestamp AT TIME ZONE '${TZ}') GROUP BY 1)
+       SELECT st.family_id, st.members, COALESCE(fam.active, 0) AS active, COALESCE(fam.social, 0) AS social, COALESCE(fam.room, 0) AS room, COALESCE(fam.gifts, 0) AS gifts,
+              COALESCE(fam.prev, 0) AS prev, COALESCE(fam.back, 0) AS back, COALESCE(tk.n, 0) AS tasks
          FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
-         LEFT JOIN act ON act.family_id = st.family_id LEFT JOIN sums ON sums.family_id = st.family_id LEFT JOIN ret ON ret.family_id = st.family_id LEFT JOIN tk ON tk.family_id = st.family_id`,
+         LEFT JOIN fam ON fam.family_id = st.family_id LEFT JOIN tk ON tk.family_id = st.family_id`,
       [week],
     )
   ).rows;
@@ -111,7 +129,8 @@ async function countWeek(week, r) {
   }
   await db.query(
     `UPDATE family_stats st SET app = x.app, app_parts = x.parts::jsonb, tasks_week = x.tasks, active_week = x.active, app_week = $6
-       FROM unnest($1::bigint[], $2::numeric[], $3::text[], $4::int[], $5::int[]) AS x(id, app, parts, tasks, active) WHERE st.family_id = x.id`,
+       FROM unnest($1::bigint[], $2::numeric[], $3::text[], $4::int[], $5::int[]) AS x(id, app, parts, tasks, active)
+      WHERE st.family_id = x.id AND (st.app, st.app_parts, st.tasks_week, st.active_week, st.app_week) IS DISTINCT FROM (x.app::numeric(6, 2), x.parts::jsonb, x.tasks, x.active, $6::date)`,
     [ids, apps, parts, tasks, active, week],
   );
 }
