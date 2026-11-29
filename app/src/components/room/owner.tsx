@@ -20,8 +20,6 @@ import { Avatar } from '@/components/ui';
 import {
   LOCK_MIN_LEVEL,
   MIC_COUNT_OPTIONS,
-  ROOM_LEVEL_REWARDS,
-  ROOM_LIMITS,
   ROOM_THEMES,
   ROOM_TYPES,
   ROOM_XP_THRESHOLDS,
@@ -35,6 +33,8 @@ import { serverRoomCode, userById } from '@/data/mock';
 import { RULES, pct } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel } from '@/lib/live/catalog-live';
+import { HONOUR_RULES } from '@/lib/profile-more';
+import { ROOM_XP_HOWTO, roomLevelRows, type RoomLevelRules } from '@/lib/room-level-perks';
 import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
 import type { ServerOwnerStats } from '@/lib/api';
 import type { JoinMode, Membership } from '@/lib/room-follow';
@@ -192,25 +192,42 @@ function Row({
 
 const Section = ({ title }: { title: string }) => <Text style={styles.section}>{title}</Text>;
 
+/** The rules the table is built from: the server's where it sent them (Canlı ayarlar), else the app's own. */
+const levelRules = (): RoomLevelRules => ({
+  caps: Array.from({ length: ROOM_XP_THRESHOLDS.length }, (_, i) => liveMemberLimit(i + 1)),
+  micMinLevel: liveMicMinLevel(),
+  bossMinLevel: liveBossMinLevel(),
+  titleLevel: HONOUR_RULES.roomLevel,
+});
+
 export function LevelTable({ xp, level }: { xp: number; level: number }) {
   const next = ROOM_XP_THRESHOLDS[level];
   const prev = ROOM_XP_THRESHOLDS[level - 1];
+  const rows = roomLevelRows(levelRules());
+  const coming = rows[level];
   return (
     <View style={{ gap: 6 }}>
       <View style={styles.track}>
         <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 8, width: next ? `${((xp - prev) / (next - prev)) * 100}%` : '100%' }} />
       </View>
-      <Text style={styles.dim}>{next ? `${xp.toLocaleString('tr-TR')} / ${next.toLocaleString('tr-TR')} XP · sonraki ödül: ${ROOM_LEVEL_REWARDS[level]}` : `${xp} XP · maksimum seviye`}</Text>
-      <Text style={styles.dim}>XP kaynakları: hediye, katılım, mikrofonda konuşma, etkinlik, sohbet. Spam ve sahte işlemler XP üretmez.</Text>
-      <Text style={[styles.dim, { fontWeight: '800', marginTop: 4 }]}>Seviye · oda limiti · üye · yönetici</Text>
-      {ROOM_LEVEL_REWARDS.map((r, i) => (
-        <View key={r} style={[styles.levelRow, i + 1 === level && { borderColor: colors.primaryText }]}>
-          <ArtText art={roomLevelArt(i + 1)} size={20} style={[styles.dim, i < level && { color: '#fff' }, { fontWeight: '800' }]}>
-            {i < level ? '✅' : '🔒'} LV{i + 1} · {ROOM_LIMITS[i].rooms.toLocaleString('tr-TR')} · {ROOM_LIMITS[i].members.toLocaleString('tr-TR')} · {ROOM_LIMITS[i].admins}
-          </ArtText>
-          <Text style={[styles.dim, i < level && { color: '#fff' }]}>{r}</Text>
-        </View>
-      ))}
+      <Text style={styles.dim}>
+        {next
+          ? `${xp.toLocaleString('tr-TR')} / ${next.toLocaleString('tr-TR')} XP · Lv.${level + 1}: ${[...(coming?.opens ?? []), `${coming?.people.toLocaleString('tr-TR')} kişi`].join(', ')}`
+          : `${xp.toLocaleString('tr-TR')} XP · en üst seviye`}
+      </Text>
+      <Text style={styles.dim}>{ROOM_XP_HOWTO}</Text>
+      <Text style={[styles.dim, { fontWeight: '800', marginTop: 4 }]}>Seviye · gereken XP · kişi · yönetici · DJ · mikrofon</Text>
+      {rows.map((r) => {
+        const done = r.level <= level;
+        return (
+          <View key={r.level} style={[styles.levelRow, r.level === level && { borderColor: colors.primaryText }]}>
+            <ArtText art={roomLevelArt(r.level)} size={20} style={[styles.dim, done && { color: '#fff' }, { fontWeight: '800' }]}>
+              {done ? '✅' : '🔒'} LV{r.level} · {r.xp.toLocaleString('tr-TR')} XP · {r.people.toLocaleString('tr-TR')} · {r.admins} · {r.djs} · {r.mics}
+            </ArtText>
+            {r.opens.length > 0 && <Text style={[styles.dim, done && { color: '#fff' }]}>{r.opens.join(' · ')}</Text>}
+          </View>
+        );
+      })}
     </View>
   );
 }

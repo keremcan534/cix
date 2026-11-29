@@ -387,6 +387,15 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   - Fiyat Canlı ayarlar › Birebir ve eşleşme › Ücretli fotoğraf'tan değişir; 0 yapılırsa özellik kapanır. Kalp seviyesi şartı yoktur, çünkü açıp açmamak alıcının seçimidir.
   - Eski APK'larda kart yerine "Ücretli fotoğraf (120 jeton). Açmak için uygulamayı güncelle." yazısı görünür; fotoğrafın adresi eski uygulamaya hiç gitmez.
 
+## Oda seviyesi tablosu düzeldi (29 Kasım 2026)
+
+- Oda kartındaki seviye tablosu artık elle yazılmış bir listeden değil, sunucunun gerçekten uyguladığı kurallardan
+  çıkıyor: her seviyenin gereken XP'si, kişi sınırı (Canlı ayarlar), yönetici, DJ ve mikrofon sayısı, ve o seviyede ne
+  açıldığı (Patron koltuğu Lv.3, oda şifresi ve mikrofon izni Lv.4, 12 mikrofon Lv.8, 15 mikrofon Lv.15, arka planlar,
+  Oda Efsanesi Lv.10). Panelden Patron koltuğu ya da mikrofon izni seviyesi değişirse tablo da değişir.
+- Eski tabloda Patron koltuğu Lv.10'da yazıyordu ve odada olmayan şeyler (özel oda hediyeleri, özel tema…) vardı;
+  kaldırıldı. "XP kaynakları" satırı da düzeldi: yalnızca odada gönderilen hediyeler sayılır (1 jeton = 1 XP).
+
 ## Ayarlar sadeleştirmesi (27 Kasım 2026)
 
 Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:

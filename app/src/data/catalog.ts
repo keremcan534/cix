@@ -537,23 +537,6 @@ export const ROOM_LIMITS: { rooms: number; members: number; admins: number; djs:
   { rooms: 2_000, members: 3_000, admins: 27, djs: 16 },
   { rooms: 2_500, members: 5_000, admins: 30, djs: 18 },
 ];
-export const ROOM_LEVEL_REWARDS = [
-  'Temel seviye simgesi, standart oda, 5 yöneticiye kadar',
-  'Yeni oda arka planı, temel oda teması',
-  'Gelişmiş seviye simgesi, 200 kişilik üye sınırı, katkı sıralaması',
-  '300 kişilik üye sınırı, ilave oda görünüm seçenekleri',
-  '500 kişilik üye sınırı, özel oda hediyeleri, özel tema, mikrofon modu ve özel mikrofon açma yetkisi',
-  '7 yöneticiye kadar, ek hediye efektleri ve gelişmiş oda görünümü',
-  '9 yöneticiye kadar, yeni oda arka planları ve özel mikrofon düzenleri',
-  '1.200 kişilik üye sınırı, 12 yöneticiye kadar, üst seviye oda simgesi, +2 mikrofon',
-  '1.350 kişilik üye sınırı, ek tema ve hediye animasyonları',
-  '1.500 kişilik üye sınırı, 15 yöneticiye kadar, özel yönetici yeri (Patron koltuğu)',
-  '1.750 kişilik üye sınırı, 17 yöneticiye kadar, yeni oda teması',
-  '2.000 kişilik üye sınırı, 20 yöneticiye kadar, özel hediye paketi',
-  '2.500 kişilik üye sınırı, 23 yöneticiye kadar, gelişmiş mikrofon düzeni',
-  '3.000 kişilik üye sınırı, 27 yöneticiye kadar, özel oda görünümü',
-  '5.000 kişilik üye sınırı, 30 yöneticiye kadar, en üst simge, özel tema, hediye ve yönetici alanı',
-];
 export const memberLimit = (level: number) => ROOM_LIMITS[level - 1].members;
 export const ROOM_LEVEL_ICONS = ['🥉', '🥉', '🥈', '🥈', '🥇', '🥇', '🏅', '🏅', '🎖️', '💜', '💜', '💎', '💎', '👑', '🔱'];
 
