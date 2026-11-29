@@ -430,7 +430,7 @@ export const familyCompeteRoutes = {
       if (!['disputed', 'done'].includes(ch.status)) throw new HttpError(409, 'Yalnız biten ya da itiraz edilen mücadeleye karar verilir');
       if (b.outcome === 'void') await voidRewards(c, ch, a.id, reason);
       await c.query(`UPDATE family_challenges SET status = $2, resolved_by = $3, resolved_at = now(), resolve_reason = $4 WHERE id = $1`, [id, b.outcome === 'void' ? 'void' : 'done', a.id, reason]);
-      for (const f of [ch.from_family, ch.to_family]) await systemSay(c, Number(f), b.outcome === 'void' ? `⚔️ Yönetim Aile Mücadelesini geçersiz saydı: ${reason}` : '⚔️ Yönetim itirazı inceledi; mücadelenin sonucu geçerli.', 'challenge');
+      for (const f of [ch.from_family, ch.to_family]) await systemSay(c, Number(f), b.outcome === 'void' ? `⚔️ Yönetim Aile Mücadelesini geçersiz saydı: ${reason}` : ch.status === 'disputed' ? '⚔️ Yönetim itirazı inceledi; mücadelenin sonucu geçerli.' : '⚔️ Yönetim Aile Mücadelesinin sonucunu onayladı.', 'challenge');
       await audit(c, a, 'family.challenge_resolve', null, { challenge: String(id), outcome: b.outcome, reason, before: { status: ch.status } }, req);
     });
     return { ok: true };
@@ -445,7 +445,7 @@ export const familyCompeteRoutes = {
     await tx(async (c) => {
       const ch = (await c.query('SELECT * FROM family_challenges WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!ch) throw new HttpError(404, 'Bu mücadele yok');
-      if (!['pending', 'accepted'].includes(ch.status)) throw new HttpError(409, 'Bu mücadele zaten bitti; sonucuna karar verilebilir');
+      if (!['pending', 'accepted'].includes(ch.status)) throw new HttpError(409, ['cancelled', 'declined'].includes(ch.status) ? 'Bu mücadele zaten iptal edildi' : 'Bu mücadele zaten bitti; sonucuna karar verilebilir');
       await c.query("UPDATE family_challenges SET status = 'cancelled', cancelled_by = $2, resolve_reason = $3 WHERE id = $1", [id, a.id, reason]);
       for (const f of [ch.from_family, ch.to_family]) await systemSay(c, Number(f), `⚔️ Yönetim Aile Mücadelesini durdurdu: ${reason}`, 'challenge');
       await audit(c, a, 'family.challenge_cancel', null, { challenge: String(id), reason, before: { status: ch.status } }, req);
