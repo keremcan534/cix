@@ -20,7 +20,8 @@
 // shelf, order, icon) and trusts its list alone (giftsFormat: 2); without it the re-priced ones are left out.
 // levels=1: Seviye ve VIP ayarları as the finance panel set them (levels.mjs levelsPayload); `v` grows with them too.
 // shop=1: the shop's frames and entry effects as Yönetim › Mağaza has them (shop-items.mjs shopCatalog); `v` too.
-// A members-only gift needs its own VIP level and at least the one the settings open `vip_gifts` at (vipItemNeed).
+// A members-only gift needs its own VIP level and at least the one the settings open `vip_gifts` at (checkVipGift:
+// 403 vip_required, after the ref claim).
 // A gift sent in a server room is announced to the room's voice connection from here, after it is paid
 // (LiveKit SendData, so no phone can fake one); the phones draw only these, never a peer's own claim. A global gift
 // (global-gifts.mjs) is also told, once paid, to every room of the sender's country; the catalog marks it `global`.
@@ -118,6 +119,16 @@ export function bondGiftNotice({ from, to, label, total, eventId, kind, giftId, 
     data: { kind, from: { id: from.id, name: from.name }, gift: giftId, count, diamonds: total, event: eventId },
   });
 }
+/**
+ * A members-only gift needs its own VIP level and at least the one Seviye ayarları open `vip_gifts` at (vipItemNeed):
+ * below it, 403 `vip_required` with the Turkish sentence in `error` (older apps read only that). Callers run it after
+ * the ref claim, inside the money transaction, so the refusal moves nothing and a replay never meets it.
+ */
+export function checkVipGift(u, gift) {
+  const need = vipItemNeed('vip_gifts', gift.minSvip);
+  if (need && svipLevel(u.svip_xp) < need) throw Object.assign(new HttpError(403, `${gift.name} VIP ${need} ve üstü için`), { extra: { code: 'vip_required' } });
+}
+
 /** A server room's LiveKit name (rooms.mjs liveKitName), from its id or that name; null for anything else. */
 export const liveKitRoom = (room) => {
   const m = /^(?:oda-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(room ?? '');
@@ -213,8 +224,6 @@ export const giftRoutes = {
     if (room !== null && !ROOM.test(room)) throw new HttpError(400, 'Geçersiz oda');
     // Outside a room, where it was sent (Gelir's sources); older apps send none.
     const place = room === null && PLACES.includes(b.place) ? b.place : null;
-    const needVip = vipItemNeed('vip_gifts', gift.minSvip);
-    if (needVip && svipLevel(u.svip_xp) < needVip) throw new HttpError(403, `${gift.name} VIP ${needVip} ve üstü için`);
     const total = gift.price * count;
     const label = count > 1 ? `${gift.name} ×${count}` : gift.name;
     let eventId = null;
@@ -237,6 +246,9 @@ export const giftRoutes = {
       if (s.giftsHidden.has(gift.id)) throw new HttpError(400, 'Bu hediye artık yok');
       // Yakında (custom-gifts.mjs giftSoon): shown greyed to a newer app; an older one, which offers it, is told.
       if (giftSoon(gift.id)) throw new HttpError(409, `${gift.name} yakında açılacak`);
+      // Members-only (checkVipGift): after the ref check, so a retry of a gift that went through before the sender's VIP
+      // level fell (or the gift's level rose) gets its replay, not a 403.
+      checkVipGift(u, gift);
       // The price the phone showed (none from an older app): a gift whose price moved is refused, nothing moves.
       checkShownPrice(gift, b.price);
       if (gift.bond) await checkBondGift(c, u.id, to, gift.bond);
