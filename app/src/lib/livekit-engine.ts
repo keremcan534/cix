@@ -148,10 +148,15 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
 
   async function join(roomId: string, r: Room) {
     try {
+      // All at once, not one after another (owners, 29 Nov 2026: a faster join): the entry token from our server, the
+      // phone's audio session, and the voice server's address warmed up (DNS, TLS) while the token comes. A room left
+      // meanwhile lets the audio go with its disconnect (releaseAudio), as before.
+      audioRooms.add(r);
+      const opening = Promise.resolve(cfg.onRoomOpen?.());
+      void r.prepareConnection(cfg.url).catch(() => {});
       const token = await cfg.getToken(roomName(roomId));
       if (room !== r) return;
-      audioRooms.add(r);
-      await cfg.onRoomOpen?.();
+      await opening;
       if (room !== r) return;
       await r.connect(cfg.url, token);
       if (room !== r) return void r.disconnect();

@@ -14,7 +14,8 @@
 //   GET  /api/admin/wallet/audit?user=                                      (admin) → everything about one account's money
 //
 // A Jeton Noktası sells coins to people who pay it outside the app (payment_ref: its receipt), buys hosts'
-// unlocked diamonds at their value (it pays the host; it gets coins worth the value plus its fee), and buys
+// unlocked diamonds at their value (it pays the host; the diamonds reach it as diamonds, which it turns into coins
+// with Çevir when it wants: owners, 29 Nov 2026; before, it got coins worth the value plus a fee), and buys
 // its stock from management (wholesale, booked by an admin against management's receipt). People blocked either way
 // don't see or reach each other here: the list leaves them out, a sale or a diamond sale between them is refused.
 // Every transfer is a coin_transfers row with who gave, who got, who pressed the button, the receipt, the IP and the
@@ -25,9 +26,9 @@
 // wherever a Jeton Noktası passed them, and the diamonds they became that are still locked. Diamonds already
 // unlocked are reported as unrecovered. The agency commission those gifts earned is reversed. Admin only:
 // moderators don't touch money. Google Play refunds also arrive on their own (refunds.mjs).
-import { HttpError, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, readJson, selfUser, text, tx, userId } from './core.mjs';
+import { HttpError, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
 import { addVipPoints } from './vip-month.mjs';
-import { EXCHANGE, bankExchangeCoins, diamondValueTl, wholesaleTl } from './catalog.mjs';
+import { EXCHANGE, diamondValueTl, wholesaleTl } from './catalog.mjs';
 import { CHANNELS, creditCoins, diamondState, spendCoins, spendDiamonds } from './wallet.mjs';
 import { live } from './live-settings.mjs';
 import { recordIncome } from './agency-lib.mjs';
@@ -252,7 +253,7 @@ export const jetonRoutes = {
   /** A Jeton Noktası sends coins from its stock to someone who paid it. */
   async 'POST /api/jeton/transfer'(req) {
     const u = await auth(req);
-    if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Jeton Noktası hesapları jeton aktarabilir');
+    if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları jeton aktarabilir');
     const b = await readJson(req);
     const to = userId(b.to, 'alıcı');
     if (to === u.id) throw new HttpError(400, 'Kendine aktaramazsın');
@@ -285,22 +286,24 @@ export const jetonRoutes = {
   },
 
   /**
-   * Anında bozdur: a host sells unlocked diamonds to a Jeton Noktası. The diamonds leave at once; the bank
-   * gets coins worth their value plus its fee and owes the host the value in TL (valueTl), outside the app.
+   * Anında bozdur: a host sells unlocked diamonds to a Jeton Noktası. The diamonds leave at once and reach the bank as
+   * the same diamonds (owners, 29 Nov 2026: "elmas transferi elmasa işler"), unlocked and with no counterparty (they
+   * are no gift: no Yankı points); the bank owes the host their value in TL (valueTl), outside the app, and turns
+   * them into coins with Çevir when it wants. A bank can't take them out (streamer-rule.mjs cashOutOf: no Para Çek,
+   * no sale to another bank). The transfer row has coins 0 (144).
    */
   async 'POST /api/jeton/sell-diamonds'(req) {
     const u = await auth(req);
     const b = await readJson(req);
-    const bank = userId(b.bank, 'Jeton Noktası');
-    if (bank === u.id) throw new HttpError(400, 'Kendi Jeton Noktana bozduramazsın');
+    const bank = userId(b.bank, 'Coins Bank');
+    if (bank === u.id) throw new HttpError(400, 'Kendi Coins Bank hesabına bozduramazsın');
     const diamonds = int(b.diamonds, EXCHANGE.minDiamonds, DIAMONDS_MAX);
     if (!diamonds) throw new HttpError(400, `En az ${EXCHANGE.minDiamonds} elmas bozdurulabilir`);
     // The host is paid at the payout rate (Canlı ayarlar › payout_usd_try); the bank's coins, at the coin value in
     // effect, are worth what it pays plus its fee.
     const s = live();
-    const coins = bankExchangeCoins(diamonds, s.coinValueTl, s.payoutUsdTry, s.diamondsPerUsd);
     const valueTl = diamondValueTl(diamonds, s.payoutUsdTry, s.diamondsPerUsd);
-    if (await blockedBetween(u.id, bank)) throw new HttpError(403, 'Bu Jeton Noktası ile işlem yapamazsın');
+    if (await blockedBetween(u.id, bank)) throw new HttpError(403, 'Bu Coins Bank ile işlem yapamazsın');
     const ip = clientIp(req);
     const out = await once(u.id, 'diamond', b.ref, async (c) => {
       const rows = await lockUsers(c, [u.id, bank]);
@@ -310,34 +313,33 @@ export const jetonRoutes = {
       await assertCashOut(c, u.id);
       const transfer = await insertTransfer(
         c,
-        "INSERT INTO coin_transfers (kind, from_user, to_user, coins, diamonds, value_tl, actor, ip, ref) VALUES ('diamond_sale', $1, $2, $3, $4, $5, $1, $6, $7) RETURNING id",
-        [u.id, bank, coins, diamonds, valueTl, ip, b.ref],
+        "INSERT INTO coin_transfers (kind, from_user, to_user, coins, diamonds, value_tl, actor, ip, ref) VALUES ('diamond_sale', $1, $2, 0, $3, $4, $1, $5, $6) RETURNING id",
+        [u.id, bank, diamonds, valueTl, ip, b.ref],
       );
       await spendDiamonds(c, u.id, diamonds, "Jeton Noktası'na bozduruldu", b.ref, bank, { channel: 'bozdurma', detail: { transfer, valueTl } });
-      await creditCoins(c, bank, [{ channel: 'bozdurma', amount: coins, transferId: transfer, sourceUser: u.id }], 'Elmas bozdurma', `${b.ref}-in`, u.id, {
-        actor: u.id,
-        detail: { transfer, diamonds, valueTl },
-      });
+      await move(c, bank, 'diamond', diamonds, 'Elmas bozdurma: alınan elmas', `${b.ref}-in`, null, { channel: 'bozdurma', actor: u.id, detail: { transfer, from: u.id, valueTl } });
     });
     return { ...out, transfer: await findTransfer(u.id, b.ref) };
   },
 
   /**
    * A Jeton Noktası's buyers: the people who wrote to it lately (that is how they reach it), newest first; deleted
-   * accounts and blocks either way left out. Nothing is stored for this: it is read from the messages.
+   * accounts and blocks either way left out. Nothing is stored for this: it is read from the messages. Each comes with
+   * their 12-digit number and when they last wrote (owners, 29 Nov 2026: with many messages the bank must tell people
+   * apart and find them; anyone else is found by number, GET /api/lookup). An older app reads id, name and photo.
    */
   async 'GET /api/jeton/buyers'(req) {
     const u = await auth(req);
-    if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Jeton Noktası hesapları');
+    if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları');
     const r = await db.query(
-      `SELECT p.id, p.name, p.avatar_url FROM (SELECT sender, max(id) AS last FROM messages WHERE recipient = $1 GROUP BY sender) m
+      `SELECT p.id, p.name, p.avatar_url, p.public_no, m.last_at FROM (SELECT sender, max(id) AS last, max(created_at) AS last_at FROM messages WHERE recipient = $1 GROUP BY sender) m
          JOIN users p ON p.id = m.sender
         WHERE p.deleted_at IS NULL AND p.id <> $1
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = p.id) OR (b.blocker = p.id AND b.blocked = $1))
-        ORDER BY m.last DESC LIMIT 30`,
+        ORDER BY m.last DESC LIMIT 100`,
       [u.id],
     );
-    return { buyers: r.rows.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null })) };
+    return { buyers: r.rows.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, publicNo: publicNoOf(x), lastAt: x.last_at?.toISOString() ?? null })) };
   },
 
   async 'GET /api/jeton/transfers'(req) {

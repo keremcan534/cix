@@ -1,5 +1,5 @@
 // Koltuk rengi: the color of a room's empty mics (server/api/room-seat-color.mjs), bought for the room by its owner
-// for the color's days (none: for good); silver is every room's free default. A seat is drawn in any color
+// for the color's days (none: for good); lilac is every room's free default (silver before 29 Nov 2026). A seat is drawn in any color
 // (components/room/seat-pouf: its cushion tinted, its gold kept), so Yönetim › Mağaza › Koltuk renkleri changes these
 // (name, price, days, color) and adds more: the shop's list (GET /api/catalog?shop=1, kind seat, lib/shop-live-core)
 // is what the app shows; this compiled list stands in before it comes (and from an older server). In step with the
@@ -9,10 +9,12 @@ export type SeatColorId = string;
 export type SeatColor = { id: SeatColorId; name: string; price: number; days: number | null; color: string; off?: true; isDefault?: true };
 
 /** Every room's color until its owner picks another (the server writes it by this id). */
-export const SEAT_DEFAULT: SeatColorId = 'gumus';
+/** Lilac since 29 Nov 2026 (owners: "Lila koltuk default, diğer tüm renkler ücretli"); silver before. */
+export const SEAT_DEFAULT: SeatColorId = 'lila';
 
 export const SEAT_COLORS: readonly { id: SeatColorId; name: string; price: number; color: string }[] = [
-  { id: 'gumus', name: 'Gümüş', price: 0, color: '#D5DAE1' },
+  { id: 'lila', name: 'Lila', price: 0, color: '#C8A8E9' },
+  { id: 'gumus', name: 'Gümüş', price: 2_000, color: '#D5DAE1' },
   { id: 'pembe', name: 'Açık Pembe', price: 2_000, color: '#F4B6C8' },
   { id: 'kirmizi', name: 'Kırmızı', price: 2_000, color: '#D2453F' },
   { id: 'turuncu', name: 'Turuncu', price: 2_000, color: '#EE9447' },

@@ -2,7 +2,7 @@
 //   - Çevir (everyone, Gelir screen): your own diamonds become coins at their official value, priced like the
 //     best coin pack in the store, with no fee. Coins are rounded down, so a diamond never buys more than the
 //     coins its cash value would buy (server/api/catalog.mjs exchangeCoins does the same sum).
-// Coins Bank rules: the main Jeton Noktası account also trades with hosts and management.
+// Coins Bank rules: the main Coins Bank account also trades with hosts and management.
 //   - Exchange: it pays a host or agency the official value of their diamonds at once and receives coins worth
 //     that value plus its fee (3 %) at its selling price. The rate is derived from value, never a fixed number,
 //     so a diamond can't be sold for more than it is worth when the exchange rate or pack prices change.
@@ -39,7 +39,7 @@ export function exchangeOwnDiamonds(diamonds: number, balance: number, r: Rules 
  * its fee).
  */
 export function convertDiamonds(kind: AccountKind, diamonds: number, r: Rules = RULES): Quote<{ coins: number; paidTl: number; feeTl: number }> {
-  if (kind !== 'coins_bank_main') return { ok: false, reason: 'Bu kur yalnızca ana Jeton Noktası hesabına açıktır. Kendi elmasını Gelir > Çevir ile jetona çevirebilirsin.' };
+  if (kind !== 'coins_bank_main') return { ok: false, reason: 'Bu kur yalnızca ana Coins Bank hesabına açıktır. Kendi elmasını Gelir > Çevir ile jetona çevirebilirsin.' };
   if (!Number.isInteger(diamonds) || diamonds <= 0) return { ok: false, reason: 'Geçerli bir elmas miktarı gir.' };
   const coins = Math.floor(diamonds * exchangeRate(r));
   const paidTl = diamondValueTl(diamonds, r);
@@ -48,22 +48,49 @@ export function convertDiamonds(kind: AccountKind, diamonds: number, r: Rules = 
 
 /** Price the Coins Bank pays management for coins: the wholesale price (TL per 1.000 coins); `feeTl` is its margin at the coin value. */
 export function wholesaleQuote(kind: AccountKind, coins: number, r: Rules = RULES): Quote<{ priceTl: number; retailTl: number; feeTl: number }> {
-  if (kind !== 'coins_bank_main') return { ok: false, reason: 'Toptan jeton alımı yalnızca ana Jeton Noktası hesabına açıktır.' };
+  if (kind !== 'coins_bank_main') return { ok: false, reason: 'Toptan jeton alımı yalnızca ana Coins Bank hesabına açıktır.' };
   if (!Number.isInteger(coins) || coins <= 0) return { ok: false, reason: 'Geçerli bir jeton miktarı gir.' };
   const retailTl = coins / r.coinsBankRetailCoinsPerTl;
   const priceTl = (coins * r.coinsBankWholesaleTlPer1000) / 1000;
   return { ok: true, priceTl, retailTl, feeTl: retailTl - priceTl };
 }
 
-// --- Jeton Noktası on the server (components/coins-bank-live.tsx) ---------------------------------------------
+// --- Coins Bank on the server (components/coins-bank-live.tsx) ---------------------------------------------
 /** Most coins one sale may move (server/api/jeton.mjs TRANSFER_MAX). */
 export const BANK_SALE_MAX = 100_000_000;
 const tr = (n: number) => n.toLocaleString('tr-TR');
 
 /**
- * A Jeton Noktası selling coins from its stock: whole coins, at most its stock, and the receipt of the payment it
+ * A Coins Bank selling coins from its stock: whole coins, at most its stock, and the receipt of the payment it
  * took outside the app (the server keeps it with the transfer). Null when the server would take it.
  */
+/** A 12-digit number as people read it: 1005 7925 9012. */
+export const spacedNo = (no: string | null | undefined) => (no && /^\d{12}$/.test(no) ? no.replace(/(\d{4})(?=\d)/g, '$1 ') : '');
+
+/**
+ * The bank's buyers filtered by what it typed: digits match a person's number (spaces ignored), anything else their
+ * name (Turkish case). Empty: everyone, newest first as the server sends them.
+ */
+export function filterBuyers<T extends { name: string; publicNo?: string | null }>(list: readonly T[], query: string): T[] {
+  const q = query.trim();
+  if (!q) return [...list];
+  const digits = q.replace(/[\s-]/g, '');
+  if (/^\d+$/.test(digits)) return list.filter((b) => (b.publicNo ?? '').includes(digits));
+  const n = q.toLocaleLowerCase('tr');
+  return list.filter((b) => b.name.toLocaleLowerCase('tr').includes(n));
+}
+
+/** When someone last wrote, short: az önce, 5 dk önce, 3 sa önce, 2 gün önce; nothing when not known. */
+export function wroteAgo(iso: string | null | undefined, now = Date.now()): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return '';
+  const m = Math.max(0, Math.floor((now - t) / 60_000));
+  if (m < 1) return 'az önce yazdı';
+  if (m < 60) return `${m} dk önce yazdı`;
+  if (m < 24 * 60) return `${Math.floor(m / 60)} sa önce yazdı`;
+  return `${Math.floor(m / (24 * 60))} gün önce yazdı`;
+}
+
 export function bankSaleError({ to, coins, stock, paymentRef }: { to: string | null; coins: number; stock: number; paymentRef: string }): string | null {
   if (!to) return 'Jeton göndereceğin kişiyi seç.';
   if (!Number.isSafeInteger(coins) || coins <= 0) return 'Geçerli bir jeton miktarı gir.';
@@ -75,7 +102,7 @@ export function bankSaleError({ to, coins, stock, paymentRef }: { to: string | n
   return null;
 }
 
-/** A host selling unlocked diamonds to a Jeton Noktası: at least the exchange minimum, at most what is withdrawable. */
+/** A host selling unlocked diamonds to a Coins Bank: at least the exchange minimum, at most what is withdrawable. */
 export function diamondSaleError(diamonds: number, withdrawable: number, r: Rules = RULES): string | null {
   if (!Number.isSafeInteger(diamonds) || diamonds <= 0) return 'Geçerli bir elmas miktarı gir.';
   if (diamonds < r.exchangeMinDiamonds) return `En az ${tr(r.exchangeMinDiamonds)} elmas bozdurabilirsin.`;
@@ -101,10 +128,12 @@ export function transferLine(t: TransferLike, me: string | null): { title: strin
   const ref = t.paymentRef ? ` · Dekont ${t.paymentRef}` : '';
   if (t.kind === 'wholesale') return { title: 'Toptan jeton alımı', detail: `Yönetimden${ref}`, amount: `+${tr(t.coins)} jeton`, incoming: true };
   if (t.kind === 'diamond_sale') {
-    // The host sold diamonds; the bank got coins for them and owes the host their value outside the app.
-    if (mine(t.from?.id)) return { title: 'Elmas bozdurdun', detail: `${t.to.name ?? 'Jeton Noktası'}${tl(t.valueTl)}`, amount: `-${tr(t.diamonds ?? 0)} elmas`, incoming: false };
+    // The host sold diamonds; the bank owes the host their value outside the app. Since 29 Nov 2026 the bank gets the
+    // diamonds themselves (coins 0) and turns them into coins with Çevir; before, coins.
+    if (mine(t.from?.id)) return { title: 'Elmas bozdurdun', detail: `${t.to.name ?? 'Coins Bank'}${tl(t.valueTl)}`, amount: `-${tr(t.diamonds ?? 0)} elmas`, incoming: false };
+    if (!t.coins) return { title: 'Elmas bozdurma', detail: `${t.from?.name ?? 'Yayıncı'}${tl(t.valueTl)} · Gelir › Çevir ile jetona çevir`, amount: `+${tr(t.diamonds ?? 0)} elmas`, incoming: true };
     return { title: 'Elmas bozdurma', detail: `${t.from?.name ?? 'Yayıncı'} · ${tr(t.diamonds ?? 0)} elmas${tl(t.valueTl)}`, amount: `+${tr(t.coins)} jeton`, incoming: true };
   }
   if (mine(t.from?.id)) return { title: 'Jeton satışı', detail: `${t.to.name ?? 'Alıcı'}${ref}`, amount: `-${tr(t.coins)} jeton`, incoming: false };
-  return { title: 'Jeton Noktası yüklemesi', detail: t.from?.name ?? 'Jeton Noktası', amount: `+${tr(t.coins)} jeton`, incoming: true };
+  return { title: 'Coins Bank yüklemesi', detail: t.from?.name ?? 'Coins Bank', amount: `+${tr(t.coins)} jeton`, incoming: true };
 }

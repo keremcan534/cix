@@ -439,11 +439,12 @@ describe('Hiç bağlanmamış oda "koptu" demez', () => {
   };
   const line = (offline = false) => connectionLine(s(), offline)?.text ?? null;
 
-  test('ilk katılım: önce "Bağlanılıyor…", hata olunca "Bağlanılamadı · yeniden deneniyor (n. deneme)"', () => {
+  test('ilk katılım: bağlanırken yazı yok (internet yoksa söyler), hata olunca "Bağlanılamadı · yeniden deneniyor (n. deneme)"', () => {
     reporting();
     openRoom('r1', info);
     assert.equal(s().everConnected, false);
-    assert.equal(line(), 'Bağlanılıyor…');
+    assert.equal(line(), null);
+    assert.equal(line(true), 'İnternet bağlantısı yok.');
     engineEvent('r1', { type: 'failed', final: false, message: 'Ses bağlantısı kurulamadı' });
     assert.equal(line(), 'Bağlanılamadı · yeniden deneniyor.');
     mock.timers.tick(RECONNECT_DELAYS[0]);

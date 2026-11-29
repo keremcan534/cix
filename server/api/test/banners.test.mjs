@@ -29,6 +29,8 @@ describe('Banner Yönetimi', () => {
     // The agency application banner first (owners, 26 Nov 2026): for someone in no agency.
     assert.deepEqual(live.map((b) => b.art), ['ajans-basvurusu', 'ornek-hediye-alanlar', 'ornek-hediye-gonderenler', 'ornek-zirvedeki-ajanslar']);
     assert.deepEqual(Object.keys(live[0]).sort(), ['accent', 'art', 'cta', 'endsAt', 'id', 'imageUrl', 'link', 'showText', 'subtitle', 'title']);
+    // It opens only the agency application (owners, 29 Nov 2026), not the agency screen with joining beside it.
+    assert.deepEqual([live[0].link, live[0].subtitle], ['/ajans?basvuru=1', 'Kendi ajansını kur']);
     const old = await ok(call('GET', '/api/room-banners', null, user.session), 'eski');
     assert.equal(old.banners, undefined, 'eski uygulamaya yeni alan gitmez');
     const slides = old.events.filter((e) => e.id.startsWith('b'));

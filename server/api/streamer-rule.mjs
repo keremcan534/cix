@@ -86,8 +86,11 @@ export const isStreamer = async (q, uid) => (await q.query(`SELECT ${streamerSql
  */
 export async function cashOutOf(q, uid, { id = true } = {}) {
   const members = live().familyCashoutMembers;
-  const r = (await q.query(`SELECT u.gender, ${agencyOwnerSql('u.id')} AS agency, ${familyOwnerSql('u.id', members)} AS family, ${ID_OK} AS id_ok FROM users u WHERE u.id = $1`, [uid])).rows[0];
+  const r = (await q.query(`SELECT u.gender, u.role, ${agencyOwnerSql('u.id')} AS agency, ${familyOwnerSql('u.id', members)} AS family, ${ID_OK} AS id_ok FROM users u WHERE u.id = $1`, [uid])).rows[0];
   if (!r) throw new HttpError(404, 'Kullanıcı bulunamadı');
+  // A Coins Bank's diamonds are the ones hosts sold it (jeton.mjs sell-diamonds): it turns them into coins with Çevir,
+  // never takes them out as money or sells them to another bank (owners, 29 Nov 2026).
+  if (r.role === 'coins_bank') return { allowed: false, code: 'coins_bank', why: 'Coins Bank hesabındaki elmaslar çekilmez ve bozdurulmaz; Gelir › Çevir ile jetona çevrilir.' };
   if (r.agency || r.family || r.gender === 'Kadın') {
     if (id && !r.id_ok && idRequired()) return { allowed: false, code: 'id_required', why: ID_WHY };
     return { allowed: true, code: null, why: null };

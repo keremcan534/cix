@@ -117,7 +117,7 @@ export default function ProfileScreen() {
     // Not on a phone whose streamer is another account (one streamer per phone, owners 26 Nov 2026).
     ...(me.gender === 'Kadın' && !server.deviceTaken ? [{ icon: 'mic-outline', img: 'mic', label: 'Yayıncı ol', onPress: () => router.push('/ajans'), noAgencyOnly: true } satisfies Item] : []),
     { icon: 'diamond-outline', img: 'diamond', label: 'Gelir', onPress: () => router.push('/gelir') },
-    { icon: 'business-outline', img: 'coin', label: 'Jeton Noktası', onPress: () => router.push('/coins-bank') },
+    { icon: 'business-outline', img: 'coin', label: 'Coins Bank', onPress: () => router.push('/coins-bank') },
     { icon: 'storefront-outline', img: 'bag', label: 'Çarşı', onPress: () => router.push('/magaza') },
     {
       icon: 'checkmark-circle-outline',

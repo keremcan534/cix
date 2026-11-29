@@ -100,21 +100,21 @@ export default function IncomeScreen() {
   const income = live ? diamondIncome(history.rows) : [];
   const lockedNote = locked > 0 ? `\n\n${fmt(locked)} elmasın kilidi henüz açılmadı; açıldıkça bu tutara eklenir.` : '';
   // Three ways out, all from the withdrawable part: Çevir (own diamonds → coins at the in-app price), Anında
-  // bozdur (Jeton Noktası pays the cash value now) and Para Çek (weekly payout).
+  // bozdur (Coins Bank pays the cash value now) and Para Çek (weekly payout).
   const instant = () =>
     showAlert(
       'Anında bozdur',
-      `Jeton Noktası çekilebilir elmasını resmi değerinden hemen öder: ${fmt(free)} 💎 ≈ ${fmt(Math.floor(diamondValueTl(free, liveRules())))} TL. Senden ücret kesilmez. Haftalık ödemeyi beklemek istersen Para Çek'i kullan.${lockedNote}`,
+      `Coins Bank çekilebilir elmasını resmi değerinden hemen öder: ${fmt(free)} 💎 ≈ ${fmt(Math.floor(diamondValueTl(free, liveRules())))} TL. Senden ücret kesilmez. Haftalık ödemeyi beklemek istersen Para Çek'i kullan.${lockedNote}`,
       [
         { text: 'Kapat', style: 'cancel' },
-        { text: "Jeton Noktası'na git", onPress: () => router.push('/coins-bank') },
+        { text: "Coins Bank'a git", onPress: () => router.push('/coins-bank') },
       ],
     );
 
   const info = () =>
     showAlert(
       'Elmasların',
-      `${fmt(liveRules().diamondsPerUsd)} elmas = 1 USD. Toplam ${fmt(diamonds)} elmasın yaklaşık ${usd(diamonds)} değerindedir.\n\nÇekilebilir: hemen çekebileceğin, bozdurabileceğin ya da jetona çevirebileceğin elmaslar.\nKilitli: Google Play veya App Store'dan alınan jetonla gelen hediyeler ${RULES.pendingDays} gün, Jeton Noktası jetonuyla gelenler ${RULES.jetonPendingDays} gün kilitli kalır (iade süresi). Süre dolunca kendiliğinden çekilebilir kazanca geçer.\n\nPara çekmek için en az ${fmt(RULES.minWithdrawDiamonds)} elmas (${usd(RULES.minWithdrawDiamonds)}) gerekir.`,
+      `${fmt(liveRules().diamondsPerUsd)} elmas = 1 USD. Toplam ${fmt(diamonds)} elmasın yaklaşık ${usd(diamonds)} değerindedir.\n\nÇekilebilir: hemen çekebileceğin, bozdurabileceğin ya da jetona çevirebileceğin elmaslar.\nKilitli: Google Play veya App Store'dan alınan jetonla gelen hediyeler ${RULES.pendingDays} gün, Coins Bank jetonuyla gelenler ${RULES.jetonPendingDays} gün kilitli kalır (iade süresi). Süre dolunca kendiliğinden çekilebilir kazanca geçer.\n\nPara çekmek için en az ${fmt(RULES.minWithdrawDiamonds)} elmas (${usd(RULES.minWithdrawDiamonds)}) gerekir.`,
     );
 
   return (
@@ -180,9 +180,9 @@ export default function IncomeScreen() {
               <Pressable style={styles.outlineBtn} onPress={() => router.push('/yayinci/cek')}>
                 <Text style={styles.outlineText}>Para Çek</Text>
               </Pressable>
-              {/* Live: Para Çek's Jeton Noktası way (the server moves the diamonds); the demo keeps its own screen. */}
+              {/* Live: Para Çek's Coins Bank way (the server moves the diamonds); the demo keeps its own screen. */}
               <Pressable style={styles.outlineBtn} onPress={live ? () => router.push({ pathname: '/yayinci/cek', params: { yol: 'jeton' } }) : instant}>
-                <Text style={styles.outlineText}>{live ? 'Jeton Noktası' : 'Anında bozdur'}</Text>
+                <Text style={styles.outlineText}>{live ? 'Coins Bank' : 'Anında bozdur'}</Text>
               </Pressable>
             </View>
           ) : (
@@ -207,12 +207,12 @@ export default function IncomeScreen() {
         {/* An agency owner's withdrawable commission and payout request (owners, 26 Nov 2026; was the office's Kazanç). */}
         {live && <AgencyPayoutCard />}
 
-        {/* Live: the server's Jeton Noktası (the banks, Anında bozdur, transfers); the demo's sample books otherwise. */}
-        <Pressable style={styles.bankLink} onPress={() => router.push('/coins-bank')} accessibilityLabel="Jeton Noktası">
+        {/* Live: the server's Coins Bank (the banks, Anında bozdur, transfers); the demo's sample books otherwise. */}
+        <Pressable style={styles.bankLink} onPress={() => router.push('/coins-bank')} accessibilityLabel="Coins Bank">
           <Art name="finans-haftalik-odeme-banka" size={26} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>Jeton Noktası</Text>
-            <Text style={styles.dim}>{!live ? 'Cüzdan, kazançlar, ödemeler ve kurallar' : cashOut ? 'Jeton Noktaları, anında bozdurma ve işlemlerin' : 'Jeton Noktaları ve işlemlerin'}</Text>
+            <Text style={styles.rowTitle}>Coins Bank</Text>
+            <Text style={styles.dim}>{!live ? 'Cüzdan, kazançlar, ödemeler ve kurallar' : cashOut ? 'Coins Bank hesapları, anında bozdurma ve işlemlerin' : 'Coins Bank hesapları ve işlemlerin'}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
         </Pressable>
@@ -249,7 +249,7 @@ export default function IncomeScreen() {
           </Card>
         )}
         <Text style={styles.lockNote}>
-          {`Google Play veya App Store'dan alınan jetonla gönderilen hediyelerin elmasları ${RULES.pendingDays} gün, Jeton Noktası jetonuyla gönderilenler ${RULES.jetonPendingDays} gün kilitli kalır. Bu süre iade içindir; dolunca elmaslar kendiliğinden çekilebilir kazanca geçer.`}
+          {`Google Play veya App Store'dan alınan jetonla gönderilen hediyelerin elmasları ${RULES.pendingDays} gün, Coins Bank jetonuyla gönderilenler ${RULES.jetonPendingDays} gün kilitli kalır. Bu süre iade içindir; dolunca elmaslar kendiliğinden çekilebilir kazanca geçer.`}
         </Text>
 
         <View style={styles.sectionHead}>

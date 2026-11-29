@@ -13,7 +13,7 @@ import { parseLiveShop } from '@/lib/shop-live-core';
 const fromServer = () => ({
   items: [
     { sku: 'fr-neon', kind: 'frame', name: 'Neon', price: 200, days: 14, minVip: 0, builtin: true },
-    { sku: 'gumus', kind: 'seat', name: 'Gümüş', price: 0, days: null, minVip: 0, builtin: true, look: { color: '#D5DAE1' }, default: true },
+    { sku: 'lila', kind: 'seat', name: 'Lila', price: 0, days: null, minVip: 0, builtin: true, look: { color: '#C8A8E9' }, default: true },
     { sku: 'pembe', kind: 'seat', name: 'Açık Pembe', price: 2500, days: 30, minVip: 0, builtin: true, look: { color: '#f4b6c8' } },
     { sku: 'sc4', kind: 'seat', name: 'Lacivert', price: 3000, days: null, minVip: 0, off: true, look: { color: '#1F2A5A' } },
     // Left out: no color, free but not the default, a bad id, a second default, a color that isn't #RRGGBB.
@@ -34,7 +34,7 @@ describe('Koltuk renkleri', () => {
       'koltuk rengi kişinin eşyası değil',
     );
     assert.deepEqual(shop.seats, [
-      { id: 'gumus', name: 'Gümüş', price: 0, days: null, color: '#D5DAE1', isDefault: true },
+      { id: 'lila', name: 'Lila', price: 0, days: null, color: '#C8A8E9', isDefault: true },
       { id: 'pembe', name: 'Açık Pembe', price: 2500, days: 30, color: '#F4B6C8' },
       { id: 'sc4', name: 'Lacivert', price: 3000, days: null, color: '#1F2A5A', off: true },
     ]);
@@ -52,7 +52,7 @@ describe('Koltuk renkleri', () => {
       assert.equal(seatColorOf(null).id, SEAT_DEFAULT);
       assert.deepEqual(
         seatColors().map((c) => c.id),
-        ['gumus', 'pembe', 'sc4'],
+        ['lila', 'pembe', 'sc4'],
       );
     } finally {
       setLiveSeatColors(null);
@@ -63,7 +63,7 @@ describe('Koltuk renkleri', () => {
     assert.deepEqual(
       SEAT_COLORS.filter((c) => c.price === 0).map((c) => c.id),
       [SEAT_DEFAULT],
-      'yalnız gümüş ücretsiz',
+      'yalnız lila ücretsiz',
     );
   });
 

@@ -1,5 +1,5 @@
 // Coins Bank – central virtual-economy screen (PROTOTYPE: mock data, no real payments). A live build shows the
-// server's Jeton Noktası instead (components/coins-bank-live).
+// server's Coins Bank instead (components/coins-bank-live).
 // Coins (bought, spent on gifts), Diamonds (creator earnings) and Bonus Credits (promotions, not
 // withdrawable) are separate currencies. Creator earnings are never reduced by agency/BD commissions;
 // those are separate platform liabilities. Payout state lives in src/lib/bank.ts.
@@ -121,7 +121,7 @@ function bdNumbers(bank: BankState) {
 }
 
 // --- screen -------------------------------------------------------------------------
-// A live build shows the server's Jeton Noktası (the banks, a host's diamond sale, a bank's stock and coin sales):
+// A live build shows the server's Coins Bank (the banks, a host's diamond sale, a bank's stock and coin sales):
 // the bonus balance, bonus ledger, agency and BD figures and payouts below are sample data on this phone.
 export default function CoinsBankScreen() {
   return liveMode() ? <LiveCoinsBank /> : <DemoCoinsBank />;
@@ -136,7 +136,7 @@ function DemoCoinsBank() {
   return (
     <SafeAreaView style={styles.safe}>
       <Header
-        title="Jeton Noktası"
+        title="Coins Bank"
         right={
           <View style={styles.protoPill}>
             <Text style={styles.protoPillText}>PROTOTİP</Text>
@@ -301,7 +301,7 @@ function CreatorTab() {
         <Stat label="Tamamlanan ödemeler" value={dia(completed)} sub={usd(completed)} color={colors.green} />
         <Stat label="Reddedilen / başarısız" value={dia(rejected)} sub="Blokajı çözüldü" color={colors.red} />
       </View>
-      <Note text={`Kilitli elmas iade süresindedir: Google Play veya App Store jetonuyla gelen hediyeler ${rules.pendingDays} gün, Jeton Noktası jetonuyla gelenler ${rules.jetonPendingDays} gün kilitli kalır; süre dolunca çekilebilir kazanca geçer. Ajans ve BD komisyonları yayıncı kazancından kesilmez; platform ayrıca öder.`} />
+      <Note text={`Kilitli elmas iade süresindedir: Google Play veya App Store jetonuyla gelen hediyeler ${rules.pendingDays} gün, Coins Bank jetonuyla gelenler ${rules.jetonPendingDays} gün kilitli kalır; süre dolunca çekilebilir kazanca geçer. Ajans ve BD komisyonları yayıncı kazancından kesilmez; platform ayrıca öder.`} />
 
       <PayoutAccountCard scope="creator" />
       <PayoutForm scope="creator" available={available} legacyWeekly={legacySum} />

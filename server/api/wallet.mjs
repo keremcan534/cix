@@ -33,7 +33,8 @@ export const CHANNELS = {
   // The campaign's extra coins on a store purchase (Canlı ayarlar, live-settings.mjs); a refund takes them back.
   kampanya: { label: 'Kampanya hediyesi', lock: 'store' },
   legacy: { label: 'Önceki bakiye', lock: 'store' },
-  jeton_noktasi: { label: 'Jeton Noktası', lock: 'jeton' },
+  // Shown in the app as the coins' source (Coins Bank since 29 Nov 2026; the channel's id stays).
+  jeton_noktasi: { label: 'Coins Bank', lock: 'jeton' },
   toptan: { label: 'Toptan alım', lock: 'jeton' },
   bozdurma: { label: 'Elmas bozdurma', lock: 'jeton' },
   cevir: { label: 'Elmastan çevrildi', lock: 'jeton' },

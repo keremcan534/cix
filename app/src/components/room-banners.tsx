@@ -102,7 +102,7 @@ function demoSlides(): Slide[] {
     b: { id, title, subtitle: '', cta: 'Sıralamayı Gör', link, imageUrl: null, art, showText: false, accent },
   });
   return [
-    { kind: 'banner', id: 'demo-ajans', b: { id: 'demo-ajans', title: 'Ajans Başvurusu', subtitle: '', cta: '', link: '/ajans', imageUrl: null, art: 'ajans-basvurusu', showText: false, accent: 'mor' } },
+    { kind: 'banner', id: 'demo-ajans', b: { id: 'demo-ajans', title: 'Ajans Başvurusu', subtitle: '', cta: '', link: '/ajans?basvuru=1', imageUrl: null, art: 'ajans-basvurusu', showText: false, accent: 'mor' } },
     example('demo-alan', 'En Çok Hediye Alanlar', 'ornek-hediye-alanlar', 'turkuaz', '/siralama?board=yayinci&period=weekly'),
     example('demo-gonderen', 'En Çok Hediye Gönderenler', 'ornek-hediye-gonderenler', 'altin', '/siralama?board=zengin&period=weekly'),
     ...ROOM_EVENTS.slice(0, 1).map((e): Slide => ({ kind: 'event', id: e.id, tag: 'event', title: e.title, body: e.when, image: null, link: `/oda/${e.roomId}` })),

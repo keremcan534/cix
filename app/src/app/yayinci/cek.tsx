@@ -21,11 +21,11 @@ import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
-/** How the diamonds leave: a payout request (IBAN, other) or straight to a Jeton Noktası, who pays in TL. */
+/** How the diamonds leave: a payout request (IBAN, other) or straight to a Coins Bank, who pays in TL. */
 type Way = WithdrawMethod | 'jeton';
 const METHODS: [Way, string][] = [
   ['iban', 'IBAN'],
-  ['jeton', 'Jeton Noktası'],
+  ['jeton', 'Coins Bank'],
   ['other', 'Diğer'],
 ];
 const tl = (v: number) => `${v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`;
@@ -50,14 +50,14 @@ export default function Withdraw() {
   const [typed, setTyped] = useState<string | null>(null);
   const amount = typed ?? (suggested ? String(suggested) : '');
   const setAmount = (t: string) => setTyped(t);
-  // Gelir → Jeton Noktası opens this screen with the Jeton Noktası way chosen (?yol=jeton).
+  // Gelir → Coins Bank opens this screen with the Coins Bank way chosen (?yol=jeton).
   const { yol } = useLocalSearchParams<{ yol?: string }>();
   const [way, setWay] = useState<Way>(live && yol === 'jeton' ? 'jeton' : 'iban');
   const jeton = way === 'jeton';
   const method: WithdrawMethod = jeton ? 'iban' : way;
   const [banks, setBanks] = useState<JetonBank[] | null>(null);
   const [bank, setBank] = useState<JetonBank | null>(null);
-  // The list is read the first time the Jeton Noktası way is shown.
+  // The list is read the first time the Coins Bank way is shown.
   useEffect(() => {
     if (!jeton || banks) return;
     let on = true;
@@ -66,7 +66,7 @@ export default function Withdraw() {
       .catch((e) => {
         if (!on) return;
         setBanks([]);
-        showAlert('Jeton Noktaları yüklenemedi', message(e));
+        showAlert('Coins Bank hesapları yüklenemedi', message(e));
       });
     return () => {
       on = false;
@@ -98,24 +98,24 @@ export default function Withdraw() {
   const styles = useStyles();
   // Live mode: one request at a time; a new one waits until the pending one is settled or cancelled.
   const pending = live ? server.list.find((w) => w.status === 'pending') : undefined;
-  // Jeton Noktası: no payout limits (it is a sale), only the exchange minimum and the unlocked balance.
+  // Coins Bank: no payout limits (it is a sale), only the exchange minimum and the unlocked balance.
   const jetonMin = RULES.exchangeMinDiamonds;
   const jetonOk = n >= jetonMin && n <= diamonds;
   const jetonPresets = [1_000, 10_000, 100_000].filter((p) => p >= jetonMin && p <= diamonds);
 
   const sell = () => {
     if (busy || blockedFeature('withdraw')) return;
-    if (!bank) return showAlert('Jeton Noktası seç', 'Elmaslarını aktaracağın Jeton Noktasını seç.');
+    if (!bank) return showAlert('Coins Bank seç', 'Elmaslarını aktaracağın Coins Bank’ı seç.');
     if (!Number.isSafeInteger(n) || n < jetonMin) return showAlert('Hata', `En az ${fmt(jetonMin)} elmas aktarabilirsin.`);
     if (n > diamonds) return showAlert('Hata', 'Çekilebilir elmasın yetmiyor. Kilitli elmaslar süresi dolunca eklenir.');
-    showAlert(`${bank.name} Jeton Noktası`, `${fmt(n)} elmas hemen ${bank.name} hesabına geçer. Karşılığı yaklaşık ${tl(diamondValueTl(n, liveRules()))}; ödemeyi Jeton Noktası uygulama dışında yapar. Onaylıyor musun?`, [
+    showAlert(`${bank.name} Coins Bank`, `${fmt(n)} elmas hemen ${bank.name} hesabına geçer. Karşılığı yaklaşık ${tl(diamondValueTl(n, liveRules()))}; ödemeyi Coins Bank uygulama dışında yapar. Onaylıyor musun?`, [
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Aktar',
         onPress: () => {
           setBusy(true);
           sellToBank(bank.id, n)
-            .then((t) => showAlert('Aktarıldı', `${fmt(t.diamonds ?? n)} elmas ${bank.name} hesabına geçti. Sana ödeyeceği tutar: ${tl(t.valueTl ?? diamondValueTl(n, liveRules()))}. Ödeme için Jeton Noktası ile görüş.`))
+            .then((t) => showAlert('Aktarıldı', `${fmt(t.diamonds ?? n)} elmas ${bank.name} hesabına geçti. Sana ödeyeceği tutar: ${tl(t.valueTl ?? diamondValueTl(n, liveRules()))}. Ödeme için Coins Bank ile görüş.`))
             .catch((e) => showAlert('Aktarılamadı', message(e)))
             .finally(() => setBusy(false));
         },
@@ -230,7 +230,7 @@ export default function Withdraw() {
           )}
         </View>
         {jeton ? (
-          jetonOk && <Text style={styles.receive}>Jeton Noktası sana ödeyecek: ≈ {tl(diamondValueTl(n, liveRules()))}</Text>
+          jetonOk && <Text style={styles.receive}>Coins Bank sana ödeyecek: ≈ {tl(diamondValueTl(n, liveRules()))}</Text>
         ) : !enough ? (
           <Text style={styles.dim}>
             Para çekmek için en az {fmt(RULES.minWithdrawDiamonds)} çekilebilir elmas gerekli; {fmt(RULES.minWithdrawDiamonds - diamonds)} elmas daha biriktirmelisin.
@@ -250,11 +250,11 @@ export default function Withdraw() {
         )}
         {jeton ? (
           <>
-            <Text style={styles.label}>Jeton Noktası</Text>
+            <Text style={styles.label}>Coins Bank</Text>
             {banks === null ? (
-              <Text style={styles.dim}>Jeton Noktaları yükleniyor…</Text>
+              <Text style={styles.dim}>Coins Bank hesapları yükleniyor…</Text>
             ) : banks.length === 0 ? (
-              <Text style={styles.dim}>Şu an aktif Jeton Noktası yok.</Text>
+              <Text style={styles.dim}>Şu an aktif Coins Bank yok.</Text>
             ) : (
               <Card style={{ gap: 2, paddingVertical: 6 }}>
                 {banks.map((b) => (
@@ -270,7 +270,7 @@ export default function Withdraw() {
                 ))}
               </Card>
             )}
-            <Text style={styles.dim}>Elmaslar hemen seçtiğin Jeton Noktasına geçer. Karşılığını Jeton Noktası uygulama dışında sana öder; kayıt iki tarafta da görünür.</Text>
+            <Text style={styles.dim}>Elmaslar hemen seçtiğin Coins Bank’a geçer. Karşılığını Coins Bank uygulama dışında sana öder; kayıt iki tarafta da görünür.</Text>
           </>
         ) : (
           <>
@@ -291,7 +291,7 @@ export default function Withdraw() {
         )}
 
         <Button
-          title={busy ? 'Gönderiliyor…' : jeton ? "Jeton Noktası'na aktar" : 'Çekim talebi oluştur'}
+          title={busy ? 'Gönderiliyor…' : jeton ? "Coins Bank'a aktar" : 'Çekim talebi oluştur'}
           icon={jeton ? 'swap-horizontal' : 'cash'}
           onPress={submit}
           disabled={busy || (jeton ? !jetonOk || !bank : !enough)}

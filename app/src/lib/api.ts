@@ -1258,7 +1258,7 @@ export const backpack = () => call<ServerBackpack>('GET', '/api/backpack');
 export const backpackSend = (to: string, giftId: string, count: number, room: string, ref = newRef()) =>
   call<{ user: ServerUser; replay: boolean; total: number; items: BackpackItem[] }>('POST', '/api/backpack/send', { to, giftId, count, room, ref });
 
-/** Jeton Noktası (server/api/jeton.mjs). `mine`: this account is a Jeton Noktası. Blocks either way are left out. */
+/** Coins Bank (server/api/jeton.mjs). `mine`: this account is a Coins Bank. Blocks either way are left out. */
 export type JetonTransfer = {
   id: number;
   kind: 'bank_sale' | 'diamond_sale' | 'wholesale';
@@ -1273,12 +1273,14 @@ export type JetonTransfer = {
 };
 export const jetonBanks = () => call<{ banks: UserCard[]; mine?: boolean }>('GET', '/api/jeton/banks');
 export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers').then((r) => r.rows);
-/** A Jeton Noktası's buyers: who wrote to it lately (blocks either way left out). */
-export const jetonBuyers = () => call<{ buyers: UserCard[] }>('GET', '/api/jeton/buyers').then((r) => r.buyers);
-/** A Jeton Noktası sends coins from its stock to someone who paid it outside the app (paymentRef: the receipt). */
+/** A Coins Bank's buyers: who wrote to it lately (blocks either way left out). */
+/** `lastAt`: when they last wrote (an older server: none). */
+export type JetonBuyer = UserCard & { lastAt?: string | null };
+export const jetonBuyers = () => call<{ buyers: JetonBuyer[] }>('GET', '/api/jeton/buyers').then((r) => r.buyers);
+/** A Coins Bank sends coins from its stock to someone who paid it outside the app (paymentRef: the receipt). */
 export const jetonTransfer = (to: string, coins: number, paymentRef: string, note: string, ref = newRef()) =>
   call<{ user: ServerUser; replay: boolean; transfer: JetonTransfer }>('POST', '/api/jeton/transfer', { to, coins, paymentRef, note, ref });
-/** Where my coins came from (server/api/wallet.mjs): a Jeton Noktası's stock by source. */
+/** Where my coins came from (server/api/wallet.mjs): a Coins Bank's stock by source. */
 export const walletCoins = () => call<{ coins: number; channels: { channel: string; label: string; remaining: number }[] }>('GET', '/api/wallet/coins');
 /**
  * Odalar arası PK (server/api/pk-cross.mjs): `red` is the inviting room, `blue` the invited one; `score` each room's

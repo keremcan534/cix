@@ -141,9 +141,8 @@ export function AffiliationPills({ user, glassy }: { user: User; glassy?: boolea
     <View style={styles.pills}>
       {agency ? (
         <Pill icon="business" label={agency.name} emoji={agency.emoji} a11y={`Ajans: ${agency.name}, ${agency.sub}`} href={agency.href} glassy={glassy} />
-      ) : (
-        isMe && known && <Pill icon="business" label="Ajans yok · Katıl" empty a11y="Ajans: yok. Ajansa katıl" href="/ajans" glassy={glassy} />
-      )}
+      ) : null
+      /* No "Ajans yok · Katıl" (owners, 29 Nov 2026): joining an agency is only Ben › Yayıncı ol, for women. */}
       {kabile ? (
         <Pill icon="people" label={kabile.name} emoji={kabile.emoji} a11y={`Aile: ${kabile.name}, ${kabile.sub}`} href={kabile.href} glassy={glassy} />
       ) : (

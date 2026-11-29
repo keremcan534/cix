@@ -415,7 +415,7 @@ function Tracking({ app, onNew }: { app: Application; onNew?: () => void }) {
         {app.status === 'Onaylandı' && (
           <Section title="Tebrikler, ajansın onaylandı" icon="checkmark-done">
             <KV k="Ajans kimliği" v={app.agencyId ?? '—'} />
-            <Text style={s.dim}>Sıradaki adımlar: sözleşme ve komisyon tanımı{liveMode() ? '' : ', Jeton Noktası'}, finansal doğrulama. Para çekme yetkisi bu adımlar tamamlanınca açılır.</Text>
+            <Text style={s.dim}>Sıradaki adımlar: sözleşme ve komisyon tanımı{liveMode() ? '' : ', Coins Bank'}, finansal doğrulama. Para çekme yetkisi bu adımlar tamamlanınca açılır.</Text>
             <Button title="Ajans hesabıma git" icon="business" onPress={goAgency} />
           </Section>
         )}

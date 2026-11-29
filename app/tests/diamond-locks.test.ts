@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // Gelir: "Çekilebilir kazanç" / "Kilitli elmas" (lib/diamond-locks). Gift diamonds stay locked through the refund
-// window: 7 days for store coins, 1 day for Jeton Noktası coins; locked diamonds can't be withdrawn or exchanged.
+// window: 7 days for store coins, 1 day for Coins Bank coins; locked diamonds can't be withdrawn or exchanged.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -32,7 +32,7 @@ const T = 1_800_000_000_000;
 const lock = (amount: number, unlockAt: number, extra: Partial<DiamondLock> = {}): DiamondLock => ({ id: `l${amount}-${unlockAt}`, amount, unlockAt, channel: 'store', source: 'Hediye', ...extra });
 
 describe('Elmas kilidi', () => {
-  test('mağaza jetonu 7 gün, Jeton Noktası jetonu 1 gün kilitler', () => {
+  test('mağaza jetonu 7 gün, Coins Bank jetonu 1 gün kilitler', () => {
     assert.equal(DEFAULT_RULES.pendingDays, 7);
     assert.equal(DEFAULT_RULES.jetonPendingDays, 1);
     assert.equal(lockDays('store'), 7);
@@ -50,7 +50,7 @@ describe('Elmas kilidi', () => {
     const locks = [lock(3_000, T + 2 * D), lock(500, T + H, { channel: 'jeton' }), lock(900, T - 1)];
     assert.deepEqual(diamondSplit(10_000, locks, T), { locked: 3_500, withdrawable: 6_500 });
     assert.deepEqual(diamondSplit(2_000, locks, T), { locked: 2_000, withdrawable: 0 });
-    assert.deepEqual(diamondSplit(10_000, locks, T + H), { locked: 3_000, withdrawable: 7_000 }, 'Jeton Noktası kilidi bir saat sonra açıldı');
+    assert.deepEqual(diamondSplit(10_000, locks, T + H), { locked: 3_000, withdrawable: 7_000 }, 'Coins Bank kilidi bir saat sonra açıldı');
     assert.deepEqual(diamondSplit(10_000, [], T), { locked: 0, withdrawable: 10_000 });
     assert.deepEqual(activeLocks(locks, T).map((l) => l.amount), [3_000, 500]);
   });
@@ -149,8 +149,8 @@ describe('Sunucudaki kilitler (canlı mod)', () => {
     assert.equal(lockLabel(cevir), 'Elmastan çevrildi');
     assert.equal(lockLength(cevir), '1 gün');
 
-    // A Jeton Noktası passing on store coins keeps the 7-day lock: the length is the server's, whatever the channel.
-    const bank = fromServerLock(srv('jeton_noktasi', 'Jeton Noktası', 7 * 24));
+    // A Coins Bank passing on store coins keeps the 7-day lock: the length is the server's, whatever the channel.
+    const bank = fromServerLock(srv('jeton_noktasi', 'Coins Bank', 7 * 24));
     assert.equal(bank.channel, 'jeton');
     assert.equal(lockTotalMs(bank), 7 * D);
     assert.equal(lockLength(bank), '7 gün');
@@ -158,7 +158,7 @@ describe('Sunucudaki kilitler (canlı mod)', () => {
   });
 
   test('progress runs over the real lock length', () => {
-    const l = fromServerLock(srv('jeton_noktasi', 'Jeton Noktası', 7 * 24));
+    const l = fromServerLock(srv('jeton_noktasi', 'Coins Bank', 7 * 24));
     assert.equal(lockProgress(l, T + 7 * 12 * H), 0.5, 'local jeton channel would say 1 day and show it full');
     assert.equal(lockProgress(l, T + 8 * D), 1);
   });
@@ -170,7 +170,7 @@ describe('Sunucudaki kilitler (canlı mod)', () => {
     assert.deepEqual(l.gift, { id: 'rose', name: 'Gül', emoji: '', count: 3 });
     assert.equal(l.lockedAt, T);
     const local = lock(10, T + D, { channel: 'jeton' });
-    assert.equal(lockLabel(local), 'Jeton Noktası');
+    assert.equal(lockLabel(local), 'Coins Bank');
     assert.equal(lockTotalMs(local, DEFAULT_RULES), lockMs('jeton', DEFAULT_RULES));
   });
 

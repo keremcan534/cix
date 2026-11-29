@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,27 +20,29 @@ import { colors } from '@/theme';
 import { BrandLoader } from '@/components/fx/brand-loader';
 
 export default function AgencyHub() {
+  // The Ajans Başvurusu banner opens /ajans?basvuru=1: only the application. An older app ignores the parameter.
+  const apply = useLocalSearchParams<{ basvuru?: string }>().basvuru === '1';
   // With our server the agency network is the server's (hierarchy, commission, approvals); the local prototype
   // below stays for builds without a server address.
-  return apiEnabled() ? <LiveAgencyHub /> : <LocalAgencyHub />;
+  return apiEnabled() ? <LiveAgencyHub apply={apply} /> : <LocalAgencyHub apply={apply} />;
 }
 
 /** A woman who streams for an agency sees none of its screens (owners, 25 Nov 2026): a link here takes her home. */
-function LiveAgencyHub() {
+function LiveAgencyHub({ apply }: { apply: boolean }) {
   const { me } = useApp();
   const mine = useMyServerAgency(true);
   if (agencyScreensHidden(me.gender, mine?.role)) return <Redirect href="/" />;
-  return <NetworkHub />;
+  return <NetworkHub apply={apply} />;
 }
 
-function LocalAgencyHub() {
+function LocalAgencyHub({ apply }: { apply: boolean }) {
   const { agencyId, agencyRole, ownedAgency, pendingAgency, me } = useApp();
   if (agencyRole === 'owner' || agencyRole === 'assistant') return <OwnerEntry />;
   if (agencyId && agencyScreensHidden(me.gender, 'member')) return <Redirect href="/" />;
   // An agency id the app doesn't know (an old save) shows the join screen instead of an empty member view.
   if (agencyId && AGENCIES.some((x) => x.id === agencyId)) return <MemberView />;
   if (pendingAgency || ownedAgency?.status === 'İnceleniyor') return <Pending />;
-  return <JoinOrCreate />;
+  return <JoinOrCreate apply={apply} />;
 }
 
 function Pending() {
@@ -58,9 +60,10 @@ function Pending() {
   );
 }
 
-function JoinOrCreate() {
+/** Joining, or (from the banner) only the agency application: never both on one screen (owners, 29 Nov 2026). */
+function JoinOrCreate({ apply }: { apply: boolean }) {
   const { joinAgency, isHost } = useApp();
-  const [mode, setMode] = useState<'join' | 'create'>('join');
+  const mode = apply ? 'create' : 'join';
   const [code, setCode] = useState('');
   const [accepted, setAccepted] = useState(false);
   const preview = agencyByCode(code);
@@ -75,14 +78,7 @@ function JoinOrCreate() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <Header title="Ajans" />
-      <View style={styles.segment}>
-        {(['join', 'create'] as const).map((m) => (
-          <Pressable key={m} onPress={() => setMode(m)} style={[styles.segBtn, mode === m && styles.segActive]}>
-            <Text style={styles.segText}>{m === 'join' ? 'Ajansa katıl' : 'Ajans kur'}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Header title={apply ? 'Ajans başvurusu' : 'Ajans'} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
         {mode === 'join' ? (
           <>

@@ -1,6 +1,6 @@
-// Jeton Noktası in a live build (app/src/app/coins-bank.tsx), on the server's routes (server/api/jeton.mjs, through
-// lib/live/jeton). Everyone sees the Jeton Noktaları and reaches them by message, the way to buy coins outside the
-// store; a host sells unlocked diamonds to one of them, who pays their value outside the app; a Jeton Noktası
+// Coins Bank in a live build (app/src/app/coins-bank.tsx), on the server's routes (server/api/jeton.mjs, through
+// lib/live/jeton). Everyone sees the Coins Bank hesapları and reaches them by message, the way to buy coins outside the
+// store; a host sells unlocked diamonds to one of them, who pays their value outside the app; a Coins Bank
 // account sees its stock and sells coins to someone who paid it, with the payment's receipt number. The server
 // decides and checks every amount, the stock, the lock and blocks either way; the checks here only say early what it
 // will refuse. The demo's tabs (bonus credits, agency and BD books) are sample data and stay in the demo.
@@ -18,8 +18,8 @@ import { Text, TextInput } from '@/components/text';
 import { Avatar, Button, Card, Header } from '@/components/ui';
 import { RULES, usd } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
-import type { JetonTransfer, UserCard } from '@/lib/api';
-import { bankSaleError, diamondSaleError, diamondValueTl, transferLine } from '@/lib/coins-bank';
+import { lookup as lookupNo, type JetonBuyer, type JetonTransfer, type UserCard } from '@/lib/api';
+import { bankSaleError, diamondSaleError, diamondValueTl, filterBuyers, spacedNo, transferLine, wroteAgo } from '@/lib/coins-bank';
 import { liveRules } from '@/lib/live/catalog-live';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { useLiveEarnings } from '@/lib/live/earnings';
@@ -40,7 +40,7 @@ const DIAMOND_PRESETS = [1_000, 10_000, 100_000];
 export function LiveCoinsBank() {
   const { coins, blocked } = useApp();
   const data = useJeton();
-  // Selling diamonds to a Jeton Noktası is taking money out (server streamer-rule.mjs).
+  // Selling diamonds to a Coins Bank is taking money out (server streamer-rule.mjs).
   const cashOut = offersCashOut(true, useServerWithdrawals());
   // The store keeps the last good answer; nothing at all after a read means it failed.
   const [failed, setFailed] = useState(false);
@@ -54,13 +54,13 @@ export function LiveCoinsBank() {
   }, []);
   return (
     <SafeAreaView style={styles.safe}>
-      <Header title="Jeton Noktası" />
+      <Header title="Coins Bank" />
       {/* The sale fields sit low in the scroll: the keyboard must not cover them (Android). */}
       <KeyboardAvoid style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Balance coins={coins} stock={data?.mine ? data.stock : null} />
           {data === null ? (
-            failed ? <LoadError text="Jeton Noktası bilgileri okunamadı." onRetry={retry} /> : <Text style={styles.dim}>Yükleniyor…</Text>
+            failed ? <LoadError text="Coins Bank bilgileri okunamadı." onRetry={retry} /> : <Text style={styles.dim}>Yükleniyor…</Text>
           ) : (
             <>
               {data.mine && <BankSale stock={data.stock?.coins ?? coins} buyers={data.buyers.filter((b) => !blocked.has(b.id))} />}
@@ -96,7 +96,7 @@ function Balance({ coins, stock }: { coins: number; stock: JetonStock | null }) 
         ))
       ) : (
         <>
-          <Text style={styles.heroSub}>Jetonu mağazadan ya da bir Jeton Noktası&apos;ndan alabilirsin. Nakde çevrilmez.</Text>
+          <Text style={styles.heroSub}>Jetonu mağazadan ya da bir Coins Bank&apos;tan alabilirsin. Nakde çevrilmez.</Text>
           <Pressable style={styles.heroBtn} onPress={() => router.push('/cuzdan')} accessibilityRole="button" accessibilityLabel="Jeton yükle">
             <Ionicons name="add-circle" size={18} color={dark ? colors.text : semantic.tonalText} />
             <Text style={styles.heroBtnText}>Jeton yükle</Text>
@@ -107,8 +107,114 @@ function Balance({ coins, stock }: { coins: number; stock: JetonStock | null }) 
   );
 }
 
-/** A Jeton Noktası's sale: who (the people who wrote to it), how many coins, the receipt of their payment. */
-function BankSale({ stock, buyers }: { stock: number; buyers: UserCard[] }) {
+/**
+ * Whom the coins go to (owners, 29 Nov 2026: with many messages a row of names got confusing): anyone by their 12-digit
+ * number (GET /api/lookup), or one of the people who wrote, in a list with their photo, number and when they wrote,
+ * filtered by name or number. The one picked stays in a card of its own with their number until it is changed.
+ */
+function Recipient({ buyers, to, onPick }: { buyers: JetonBuyer[]; to: UserCard | null; onPick: (u: UserCard | null) => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const [q, setQ] = useState('');
+  const [all, setAll] = useState(false);
+  const [found, setFound] = useState<UserCard | null>(null);
+  const [looking, setLooking] = useState(false);
+  const digitsOnly = q.replace(/[\s-]/g, '');
+  const byNo = /^\d{12}$/.test(digitsOnly);
+  const list = filterBuyers(buyers, q);
+  const shown = all ? list : list.slice(0, 6);
+  const findByNo = () => {
+    if (looking) return;
+    setLooking(true);
+    setFound(null);
+    lookupNo(digitsOnly)
+      .then((r) => {
+        if (!r) return showAlert('Bulunamadı', 'Bu numarada kimse yok: numarayı kontrol et.');
+        if (r.user.id === myServerId()) return showAlert('Kendin', 'Kendine jeton gönderemezsin.');
+        setFound({ id: r.user.id, name: r.user.name, avatarUrl: r.user.avatarUrl, publicNo: r.user.publicNo });
+      })
+      .catch((e) => showAlert('Bulunamadı', message(e)))
+      .finally(() => setLooking(false));
+  };
+  const pick = (u: UserCard) => {
+    onPick(u);
+    setQ('');
+    setFound(null);
+    setAll(false);
+  };
+  if (to)
+    return (
+      <View style={styles.picked}>
+        <Avatar uri={to.avatarUrl ?? undefined} size={44} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.rowTitle} numberOfLines={1}>
+            {to.name}
+          </Text>
+          <Text style={styles.dim}>{to.publicNo ? `ID ${spacedNo(to.publicNo)}` : 'ID bilinmiyor'}</Text>
+        </View>
+        <Pressable onPress={() => onPick(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Alıcıyı değiştir">
+          <Text style={styles.link}>Değiştir</Text>
+        </Pressable>
+      </View>
+    );
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <TextInput
+          value={q}
+          onChangeText={(t) => (setQ(t), setFound(null))}
+          placeholder="Ad ya da 12 haneli ID"
+          placeholderTextColor={colors.textDim}
+          autoCorrect={false}
+          style={[styles.input, { flex: 1 }]}
+          accessibilityLabel="Alıcıyı ada ya da ID'ye göre ara"
+        />
+        {byNo && <Button title={looking ? 'Aranıyor…' : 'ID ile bul'} small onPress={findByNo} disabled={looking} />}
+      </View>
+      {found && (
+        <Pressable style={styles.buyer} onPress={() => pick(found)} accessibilityRole="button" accessibilityLabel={`${found.name} seç`}>
+          <Avatar uri={found.avatarUrl ?? undefined} size={36} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle} numberOfLines={1}>
+              {found.name}
+            </Text>
+            <Text style={styles.dim}>ID {spacedNo(found.publicNo)}</Text>
+          </View>
+          <Text style={styles.link}>Seç</Text>
+        </Pressable>
+      )}
+      {buyers.length === 0 ? (
+        <Text style={[styles.dim, { color: colors.gold }]}>Henüz sana yazan kimse yok. Alıcıyı ID’siyle bulabilirsin.</Text>
+      ) : (
+        <>
+          <Text style={styles.dim}>{q.trim() ? `${list.length} kişi bulundu` : 'Sana son yazanlar'}</Text>
+          {shown.map((b) => (
+            <Pressable key={b.id} style={styles.buyer} onPress={() => pick(b)} accessibilityRole="button" accessibilityLabel={`${b.name} seç`}>
+              <Avatar uri={b.avatarUrl ?? undefined} size={36} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {b.name}
+                </Text>
+                <Text style={styles.dim} numberOfLines={1}>
+                  {[b.publicNo ? `ID ${spacedNo(b.publicNo)}` : null, wroteAgo(b.lastAt)].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
+            </Pressable>
+          ))}
+          {list.length > shown.length && (
+            <Pressable onPress={() => setAll(true)} accessibilityRole="button">
+              <Text style={styles.link}>Tümünü göster ({list.length})</Text>
+            </Pressable>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+/** A Coins Bank's sale: whom (by ID, or someone who wrote to it), how many coins, the receipt of their payment. */
+function BankSale({ stock, buyers }: { stock: number; buyers: JetonBuyer[] }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [to, setTo] = useState<UserCard | null>(null);
@@ -122,7 +228,7 @@ function BankSale({ stock, buyers }: { stock: number; buyers: UserCard[] }) {
     if (busy || blockedFeature('jeton')) return;
     if (error) return showAlert('Gönderilemez', error);
     if (!to) return;
-    showAlert('Jeton gönderilsin mi?', `${fmt(n)} jeton stoğundan ${to.name} hesabına geçer. Dekont: ${receipt.trim()}. Bu işlem geri alınamaz.`, [
+    showAlert('Jeton gönderilsin mi?', `${fmt(n)} jeton stoğundan ${to.name}${to.publicNo ? ` (ID ${spacedNo(to.publicNo)})` : ''} hesabına geçer. Dekont: ${receipt.trim()}. Bu işlem geri alınamaz.`, [
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Gönder',
@@ -134,6 +240,8 @@ function BankSale({ stock, buyers }: { stock: number; buyers: UserCard[] }) {
               setAmount('');
               setReceipt('');
               setNote('');
+              // The next sale picks its person again: never the last one's by mistake.
+              setTo(null);
             })
             .catch((e) => showAlert('Gönderilemedi', message(e)))
             .finally(() => setBusy(false));
@@ -144,16 +252,10 @@ function BankSale({ stock, buyers }: { stock: number; buyers: UserCard[] }) {
   return (
     <Card style={{ gap: 8 }}>
       <SectionTitle icon="swap-horizontal" title="Jeton sat" />
-      <Text style={styles.dim}>Ödemeyi uygulama dışında aldıktan sonra jetonu buradan gönder. Alıcı sana mesaj atmış olmalı; son yazışanlar aşağıda.</Text>
-      {buyers.length === 0 ? (
-        <Text style={[styles.dim, { color: colors.gold }]}>Henüz sana yazan kimse yok.</Text>
-      ) : (
-        <View style={styles.chips}>
-          {buyers.map((b) => (
-            <Chip key={b.id} label={b.name} on={to?.id === b.id} onPress={() => setTo(to?.id === b.id ? null : b)} />
-          ))}
-        </View>
-      )}
+      <Text style={styles.dim}>Ödemeyi uygulama dışında aldıktan sonra jetonu buradan gönder. Alıcıyı 12 haneli ID’siyle bul ya da sana yazanlardan seç.</Text>
+      {/* Since 29 Nov 2026 a host's diamonds reach the bank as diamonds (server/api/jeton.mjs sell-diamonds). */}
+      <Text style={styles.dim}>Yayıncıların bozdurduğu elmaslar sana elmas olarak gelir; istediğinde Gelir › Çevir ile jetona çevirirsin. Bu elmaslar çekilmez ve başka Coins Bank’a bozdurulmaz.</Text>
+      <Recipient buyers={buyers} to={to} onPick={setTo} />
       <View style={styles.chips}>
         {COIN_PRESETS.filter((p) => p <= stock).map((p) => (
           <Chip key={p} label={fmt(p)} on={n === p} onPress={() => setAmount(String(p))} />
@@ -168,7 +270,7 @@ function BankSale({ stock, buyers }: { stock: number; buyers: UserCard[] }) {
   );
 }
 
-/** A host sells unlocked diamonds to a Jeton Noktası, which pays their value outside the app at once. */
+/** A host sells unlocked diamonds to a Coins Bank, which pays their value outside the app at once. */
 function DiamondSale({ banks }: { banks: UserCard[] }) {
   const app = useApp();
   const server = useLiveEarnings(app.diamonds);
@@ -186,9 +288,9 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
   const error = diamondSaleError(n, free);
   const sell = () => {
     if (busy || blockedFeature('jeton')) return;
-    if (!bank) return showAlert('Jeton Noktası seç', 'Elmaslarını bozduracağın Jeton Noktası’nı seç.');
+    if (!bank) return showAlert('Coins Bank seç', 'Elmaslarını bozduracağın Coins Bank’ı seç.');
     if (error) return showAlert('Bozdurulamaz', error);
-    showAlert(`${bank.name} Jeton Noktası`, `${fmt(n)} elmas hemen ${bank.name} hesabına geçer. Karşılığı yaklaşık ${tl(diamondValueTl(n, liveRules()))}; ödemeyi Jeton Noktası uygulama dışında yapar. Onaylıyor musun?`, [
+    showAlert(`${bank.name} Coins Bank`, `${fmt(n)} elmas hemen ${bank.name} hesabına geçer. Karşılığı yaklaşık ${tl(diamondValueTl(n, liveRules()))}; ödemeyi Coins Bank uygulama dışında yapar. Onaylıyor musun?`, [
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Bozdur',
@@ -196,7 +298,7 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
           setBusy(true);
           sellDiamonds(bank.id, n)
             .then((t) => {
-              showAlert('Bozduruldu', `${fmt(t.diamonds ?? n)} elmas ${bank.name} hesabına geçti. Sana ödeyeceği tutar: ${tl(t.valueTl ?? diamondValueTl(n, liveRules()))}. Ödeme için Jeton Noktası ile mesajlaş.`);
+              showAlert('Bozduruldu', `${fmt(t.diamonds ?? n)} elmas ${bank.name} hesabına geçti. Sana ödeyeceği tutar: ${tl(t.valueTl ?? diamondValueTl(n, liveRules()))}. Ödeme için Coins Bank ile mesajlaş.`);
               setAmount('');
               server.reload();
             })
@@ -210,10 +312,10 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
     <Card style={{ gap: 8 }}>
       <SectionTitle icon="flash" title="Anında bozdur" />
       <Text style={styles.dim}>
-        Çekilebilir: {fmt(free)} 💎 (≈ {usd(free)}){locked > 0 ? ` · ${fmt(locked)} elmasın kilidi henüz açılmadı` : ''}. Jeton Noktası elmasının resmi değerini hemen öder; senden ücret kesilmez.
+        Çekilebilir: {fmt(free)} 💎 (≈ {usd(free)}){locked > 0 ? ` · ${fmt(locked)} elmasın kilidi henüz açılmadı` : ''}. Coins Bank elmasının resmi değerini hemen öder; senden ücret kesilmez.
       </Text>
       {banks.length === 0 ? (
-        <Text style={[styles.dim, { color: colors.gold }]}>Şu an aktif Jeton Noktası yok.</Text>
+        <Text style={[styles.dim, { color: colors.gold }]}>Şu an aktif Coins Bank yok.</Text>
       ) : (
         <View style={styles.chips}>
           {banks.map((b) => (
@@ -228,13 +330,13 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
         {free >= RULES.exchangeMinDiamonds && <Chip label="Tümü" on={n === free} onPress={() => setAmount(String(free))} />}
       </View>
       <TextInput value={amount} onChangeText={(t) => setAmount(digits(t))} keyboardType="number-pad" placeholder={`En az ${fmt(RULES.exchangeMinDiamonds)} elmas`} placeholderTextColor={colors.textDim} style={styles.input} />
-      {n > 0 && <Text style={[styles.dim, { color: error ? colors.red : colors.green }]}>{error ?? `Jeton Noktası sana ödeyecek: ≈ ${tl(diamondValueTl(n, liveRules()))}`}</Text>}
-      <Button title={busy ? 'Gönderiliyor…' : "Jeton Noktası'na bozdur"} icon="flash-outline" onPress={sell} disabled={busy || !bank || !!error || banks.length === 0} />
+      {n > 0 && <Text style={[styles.dim, { color: error ? colors.red : colors.green }]}>{error ?? `Coins Bank sana ödeyecek: ≈ ${tl(diamondValueTl(n, liveRules()))}`}</Text>}
+      <Button title={busy ? 'Gönderiliyor…' : "Coins Bank'a bozdur"} icon="flash-outline" onPress={sell} disabled={busy || !bank || !!error || banks.length === 0} />
     </Card>
   );
 }
 
-/** The Jeton Noktaları and how to reach them: their profile and a message. */
+/** The Coins Bank hesapları and how to reach them: their profile and a message. */
 function Banks({ banks }: { banks: UserCard[] }) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -244,10 +346,10 @@ function Banks({ banks }: { banks: UserCard[] }) {
   };
   return (
     <Card style={{ gap: 4 }}>
-      <SectionTitle icon="storefront" title="Jeton Noktaları" />
-      <Text style={styles.dim}>Jeton almak ya da elmasını bozdurmak için bir Jeton Noktası ile mesajlaş. Ödeme uygulama dışında yapılır; jeton veya elmas aktarımının kaydı iki tarafta da görünür.</Text>
+      <SectionTitle icon="storefront" title="Coins Bank hesapları" />
+      <Text style={styles.dim}>Jeton almak ya da elmasını bozdurmak için bir Coins Bank ile mesajlaş. Ödeme uygulama dışında yapılır; jeton veya elmas aktarımının kaydı iki tarafta da görünür.</Text>
       {banks.length === 0 ? (
-        <Text style={[styles.dim, { paddingVertical: 8 }]}>Şu an aktif Jeton Noktası yok.</Text>
+        <Text style={[styles.dim, { paddingVertical: 8 }]}>Şu an aktif Coins Bank yok.</Text>
       ) : (
         banks.map((b) => (
           <View key={b.id} style={styles.row}>
@@ -276,7 +378,7 @@ function History({ rows }: { rows: JetonTransfer[] }) {
     <Card style={{ gap: 4 }}>
       <SectionTitle icon="receipt" title="İşlemlerim" />
       {rows.length === 0 ? (
-        <Text style={[styles.dim, { paddingVertical: 8 }]}>Henüz Jeton Noktası işlemin yok.</Text>
+        <Text style={[styles.dim, { paddingVertical: 8 }]}>Henüz Coins Bank işlemin yok.</Text>
       ) : (
         rows.slice(0, 50).map((t) => {
           const x = transferLine(t, me);
@@ -304,7 +406,7 @@ function Rules() {
     <View style={styles.note}>
       <Ionicons name="information-circle" size={16} color={semantic.diamondText} />
       <Text style={[styles.dim, { flex: 1 }]}>
-        {`Jeton Noktası jetonuyla gönderilen hediyelerin elması ${RULES.jetonPendingDays} gün, mağaza jetonundan gelenlerinki ${RULES.pendingDays} gün kilitli kalır. Yalnız kilidi açılmış elmas bozdurulabilir. Jeton Noktası'na bozdurulan elmas karşılığını o hesap öder; uygulama aracılık etmez.`}
+        {`Coins Bank jetonuyla gönderilen hediyelerin elması ${RULES.jetonPendingDays} gün, mağaza jetonundan gelenlerinki ${RULES.pendingDays} gün kilitli kalır. Yalnız kilidi açılmış elmas bozdurulabilir. Coins Bank'a bozdurulan elmas karşılığını o hesap öder; uygulama aracılık etmez.`}
       </Text>
     </View>
   );
@@ -351,6 +453,8 @@ const useStyles = makeStyles(({ colors, semantic, ink, dark }) => ({
   amount: { color: colors.text, fontWeight: '800', fontSize: 14 },
   dim: { color: colors.textDim, fontSize: 12, lineHeight: 17 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  buyer: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.cardAlt },
+  picked: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.cardAlt },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.cardAlt, borderWidth: 1, borderColor: colors.border, maxWidth: 180 },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.textDim, fontWeight: '700', fontSize: 12 },
