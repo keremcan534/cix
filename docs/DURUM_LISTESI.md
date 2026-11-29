@@ -387,6 +387,14 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   - Fiyat Canlı ayarlar › Birebir ve eşleşme › Ücretli fotoğraf'tan değişir; 0 yapılırsa özellik kapanır. Kalp seviyesi şartı yoktur, çünkü açıp açmamak alıcının seçimidir.
   - Eski APK'larda kart yerine "Ücretli fotoğraf (120 jeton). Açmak için uygulamayı güncelle." yazısı görünür; fotoğrafın adresi eski uygulamaya hiç gitmez.
 
+## Dinamik oda sıralaması (29 Kasım 2026)
+
+- Odalar › Popüler artık sunucunun 100 puanlık sıralamasıyla dizilir: benzersiz kullanıcı, konuşma, kalma süresi, hediye,
+  yazılı sohbet, tekrar gelen. Puan her dakika hesaplanır; sayılar Canlı ayarlar › Oda sıralaması'ndan değişir; panelde
+  Oda sıralaması sayfasından oda sabitlenir ve her odanın puan dökümü görülür. Ayrıntı: [ODA_SIRALAMA.md](ODA_SIRALAMA.md).
+- Telefon odadayken dakikada bir kısa etkinlik raporu gönderir (konuşma, yazma, AFK). Eski APK rapor göndermez ve listeyi
+  kendi içinde kişi sayısına göre dizer.
+
 ## Toplu güncelleme (29 Kasım 2026)
 
 1. **Odaya giriş:** "Bağlanılıyor…" yazısı kalktı (internet yoksa ya da bağlanılamazsa yine söylenir). Telefon giriş

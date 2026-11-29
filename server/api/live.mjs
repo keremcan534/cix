@@ -27,6 +27,7 @@ import { eventJoined, eventRoomFinished } from './events.mjs';
 import { connectionEnded, roomEnded, sessionsEnded, trackPublished, trackUnpublished } from './media-minutes.mjs';
 import { leftVoiceRoom, mayStay, refreshRoomMetaSoon, voiceAccess, voiceRoomStarted } from './rooms.mjs';
 import { voiceGrant } from './sanctions.mjs';
+import { noteRoomVisit } from './room-rank.mjs';
 
 export const [LK_KEY, LK_SECRET] = (env.LIVEKIT_KEYS ?? '').split(/:\s*/);
 if (!LK_KEY || !LK_SECRET) throw new Error('LIVEKIT_KEYS missing');
@@ -190,6 +191,29 @@ export async function voiceParticipants(room) {
   const j = await r.json();
   // dj: in DJ modu now (dj-live.mjs writes the attribute; a phone can write its own too, so callers check who may).
   return (j.participants ?? []).map((p) => ({ identity: String(p.identity ?? ''), seat: /^\d{1,2}$/.test(p.attributes?.seat ?? '') ? Number(p.attributes.seat) : null, dj: p.attributes?.dj === '1' }));
+}
+
+/**
+ * Dinamik oda sıralaması (room-rank.mjs): everyone in a voice room with when they came in (ms) and whether they sit on a
+ * mic with their microphone on (an audio track that isn't muted). null without a voice server.
+ */
+export async function voiceParticipantsDetail(room) {
+  if (!env.LIVEKIT_API_URL) return null;
+  const r = await fetch(`${env.LIVEKIT_API_URL.replace(/\/$/, '')}/twirp/livekit.RoomService/ListParticipants`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${liveKitJwt({ video: { roomAdmin: true, room } }, 60)}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ room }),
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error(`livekit ListParticipants ${r.status}`);
+  const j = await r.json();
+  return (j.participants ?? []).map((p) => {
+    // LiveKit's JSON: joinedAt in seconds (a string), tracks with their type or source and muted.
+    const joined = Number(p.joinedAt ?? p.joined_at ?? 0);
+    const mic = (p.tracks ?? []).some((t) => (t.type === 'AUDIO' || t.source === 'MICROPHONE') && !t.muted);
+    return { identity: String(p.identity ?? ''), seat: /^\d{1,2}$/.test(p.attributes?.seat ?? '') ? Number(p.attributes.seat) : null, joinedAt: joined > 0 ? joined * 1000 : Date.now(), micOn: mic };
+  });
 }
 
 /** Ends a voice room for everyone in it. Never fails the caller: the room is closed in our records either way. */
@@ -362,6 +386,8 @@ export const liveRoutes = {
     const g = await voiceGrant(u.id, room);
     const video = { room, roomJoin: true, canPublish: g.canPublish, canPublishSources: ['microphone', 'camera'], canSubscribe: true, canPublishData: g.canPublishData, canUpdateOwnMetadata: true };
     const via = await followedVia(room, u, url.searchParams.get('via'));
+    // Dinamik oda sıralaması: a visit to this owner's room (room-rank.mjs: "Tekrar gelen"). Best effort.
+    if (room.startsWith('oda-')) await noteRoomVisit(room.slice(4), u.id);
     const token = liveKitJwt({ sub: u.id, name: u.name, video, ...(via && { attributes: { via } }) }, TOKEN_TTL);
     // The room's metadata (seat color, locked mics, layout, queue) written again for whoever joins (rooms.mjs).
     refreshRoomMetaSoon(room);

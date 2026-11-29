@@ -191,6 +191,9 @@ Odadaki boş ve kilitli mikrofonların rengi; odadaki herkes aynı rengi görür
 
 | Çağrı | Ne yapar |
 |---|---|
+| `POST /api/rooms/activity` `{room, talkSec, chats, idleSec, background}` | Dinamik oda sıralaması (`room-rank.mjs`, [`ODA_SIRALAMA.md`](ODA_SIRALAMA.md)): odadaki telefonun dakikalık raporu (konuşma saniyesi en çok 60, sohbete yazdı mı, son dokunuştan beri saniye, arka planda mı). Yalnız o anda odada olan kişiden sayılır; dakikada en çok 6. |
+| `GET /api/admin/room-rank`, `POST …/recompute` | Yönetici: açık odaların puanı ve altı kriteri, sabitlemeler, kurallar; `recompute` hemen hesaplar. |
+| `POST /api/admin/room-rank/pin` `{owner, position, until?, note?}`, `POST …/unpin` `{owner}` | Yönetici: oda sahibinin (id ya da 12 haneli ID) odasını listede 1–100. sıraya sabitler / kaldırır; `audit_events` `room_rank.pin` / `unpin`. `GET /api/rooms` sabitlenenleri başa, sonra puana göre dizer, her satırda `rankScore` ve `pinned` verir. |
 | `GET /api/rooms/seat-color?room=` | Oturum açmış herkes: odanın rengi (`color`, varsayılan `gumus`), odanın sahip olduğu renkler (`owned`) ve süreli olanların bitişi (`until`: `{ id: ISO }`). |
 | `GET /api/rooms/cilve?room=` | Cilveli Mod (`cilve.mjs`), oturum açmış herkes: `{on, since, values: {kullanıcı: jeton}, pk, now}`. Değer, kişinin bu odada bugün (İstanbul günü) aldığı hediyelerin jetonu; sayım şunların en geçinden başlar: 00:00, modun açıldığı an, kişinin sıfırlandığı an, süren bir PK'nın başlangıcı (PK bitince önceki + PK). Sunucuda oda başına 2 sn önbellek. |
 | `POST /api/rooms/cilve` `{room, on}` | Sahip veya oda yöneticisi: modu açar/kapatır. Kapatıp yeniden açmak herkesi sıfırlar; zaten açıkken tekrar açmak değiştirmez. Odaya `{type: 'cilve'}` duyurulur. |

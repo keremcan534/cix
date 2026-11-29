@@ -24,6 +24,7 @@ import { loadPrivacy } from '@/lib/live/privacy';
 import { refreshSpendLimit } from '@/lib/live/spend-limit';
 import { onBag, refreshBag } from '@/lib/live/bag';
 import { settleWithdrawals } from '@/lib/live/withdraw';
+import { startRoomActivity, stopRoomActivity } from '@/lib/live/room-activity';
 import { startPush } from '@/lib/push';
 import { useApp } from '@/store';
 
@@ -45,6 +46,13 @@ export function LiveSync() {
   useEffect(() => {
     if (!liveMode()) return;
     return onContactRefusal((r) => void countContactRefusal(r.category, r.place).catch(() => {}));
+  }, []);
+
+  // Dinamik oda sıralaması: what I do in my room, reported about every minute (lib/live/room-activity).
+  useEffect(() => {
+    if (!liveMode()) return;
+    startRoomActivity();
+    return stopRoomActivity;
   }, []);
 
   // Every read of Çantam (signing in, the screen coming to the front) adds what the server gave me to my items.

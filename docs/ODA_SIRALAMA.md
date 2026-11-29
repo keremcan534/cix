@@ -1,0 +1,84 @@
+# Dinamik oda sıralaması
+
+Sahiplerin "SimilarClub – Dinamik Oda Sıralama Sistemi V1.0" belgesi (29 Kasım 2026). Odalar › Popüler sekmesindeki
+sıra artık yalnızca kişi sayısıyla belirlenmiyor. Oda; gerçek kullanıcılarına, konuşmaya, kalma süresine, hediyeye, yazılı
+sohbete ve tekrar gelenlere göre puan alıyor. Hesabın hepsi sunucuda yapılıyor, telefon puan gönderemiyor.
+
+Kod: `server/api/room-rank.mjs` (toplama, uçlar), `server/api/room-rank-rules.mjs` (puan hesabı ve ayarlar),
+`app/src/lib/room-activity-core.ts` ve `app/src/lib/live/room-activity.ts` (telefonun dakikalık raporu).
+
+## Puanlama (varsayılanlar belgedeki gibi)
+
+| Kriter | Nasıl sayılır | Puan | En çok |
+| --- | --- | --- | --- |
+| Benzersiz kullanıcı | Odadaki her farklı kişi (dinleyiciler dahil). En az 60 sn kalmış olmalı, AFK değil. | 1 | 25 |
+| Aktif sesli sohbet | Son 10 dakikada toplam en az 30 sn konuşan her kişi. Konuşma yalnızca mikrofonda, mikrofonu açık kişiden sayılır. | 2 | 20 |
+| Odada kalma süresi | Odadakilerin (AFK olmayanların) ortalama kalma süresinin her dakikası. | 1 | 20 |
+| Gönderilen hediyeler | Son 30 dakikada odada gönderilen hediyelerin her 1.000 jetonu. | 1 | 15 |
+| Aktif yazılı sohbet | Son 10 dakikada odanın sohbetine yazan her farklı kişi (çok mesaj ek puan vermez). | 1 | 10 |
+| Tekrar gelen | Odaya son 24 saatte gelmiş, en az 30 dk ayrı kalıp dönmüş ve şimdi odada olan her kişi. | 1 | 10 |
+
+Puan her 60 saniyede bir yeniden hesaplanır.
+
+Liste sırası:
+1. Sabitlenen odalar, sabitleme sırasına göre en başta. Sabitlenen oda, içinde kimse yokken de listede görünür.
+2. Sonra puana göre.
+3. Puan eşitse kişi sayısına göre.
+
+Koltuk, VIP, ajans, oda sahibinin seviyesi ve odanın ne kadar süredir açık olduğu puan vermez. Kapalı ve dinlenmedeki
+odalar sıralanmaz.
+
+## Bilgiler nereden geliyor
+
+- **Odadakiler ve ne zamandır orada oldukları:** ses sunucusunun (LiveKit) kendi listesinden; yoksa giriş-çıkış
+  kayıtlarından.
+  - Yalnızca gerçek hesaplar sayılır; bot ve silinmiş hesaplar sayılmaz.
+- **Konuşma ve yazılı sohbet:** sunucu odadaki sesi duymaz, oda sohbeti de sunucudan geçmez (telefondan telefona
+  gider). Bu yüzden her telefon odadayken dakikada bir kısa rapor gönderir. Raporda şunlar var:
+  - kaç saniye konuştuğu,
+  - sohbete yazıp yazmadığı,
+  - ekrana en son ne zaman dokunduğu,
+  - uygulamanın arka planda olup olmadığı.
+
+  Sunucu raporu yalnızca o anda odada olan kişiden sayar. Konuşmayı yalnızca mikrofonda ve mikrofonu açık kişiden
+  sayar; bir rapor en çok 1 dakika konuşma getirir. Bir kişinin yazması tek kez sayılır.
+- **AFK:** uygulama arka plandaysa ya da kişi 10 dakikadır ekrana dokunmadıysa AFK sayılır. AFK kişi kullanıcı
+  sayısına ve kalma süresine katılmaz.
+- **Hediyeler:** sunucunun hediye kayıtlarından alınır; iptal olan hediye kayda geçmez.
+- **Tekrar gelen:**
+  - Kişinin bir odaya gelişi ses izni alındığında kaydedilir.
+  - Oda kapanıp yeniden açılsa da aynı sahibin odası aynı oda sayılır.
+  - Gir-çık ile puan toplanamaz: kişinin en az 30 dakika ayrı kalıp dönmesi gerekir.
+
+## Yönetim paneli
+
+Canlı ayarlar › **Oda sıralaması** grubunda bütün sayılar kod değişikliği olmadan değişir:
+- her kriterin açık/kapalı ayarı, kişi başı puanı ve en çok puanı;
+- en az konuşma süresi ve konuşmanın, yazılı sohbetin, hediyenin değerlendirme aralığı;
+- bir puan için gereken hediye jetonu ve kalma süresi katsayısı;
+- tekrar gelende geriye bakılan süre ve en az ayrı kalma süresi;
+- AFK süresi ve sayılmak için en az kalma süresi;
+- güncelleme sıklığı (15–600 sn).
+
+Panelde **Oda sıralaması** sayfası:
+- Her açık odanın toplam puanı ve altı kriterin ayrı ayrı puanı, kaç kişi, kaç AFK, ortalama kalma süresi görünür.
+- **Şimdi hesapla** düğmesi puanı bir dakika beklemeden yeniden hesaplar.
+- **Sabitle:** oda sahibinin 12 haneli ID'si, sıra (1 en üst), isteğe bağlı bitiş zamanı ve not. Sabitleme oda sahibine
+  bağlıdır; oda kapanıp yeniden açılsa da sabit kalır. Bitiş zamanı geçince kendiliğinden düşer.
+- **Kaldır:** sabitlemeyi kaldırır.
+
+Her sabitleme ve kaldırma denetim kaydına yazılır.
+
+## Eski APK'lar
+
+- Eski APK listeyi kendi içinde kişi sayısına göre yeniden sıralar; sabitleme ve puan sırası onda görünmez.
+  Yeni APK'da görünür.
+- Eski APK rapor göndermez. Onu kullanan kişiler odada ve AFK değilmiş gibi sayılır, ama konuşma ve yazma puanı
+  getirmez.
+
+## Bilinen sınırlar
+
+- Konuşma ve yazma telefonun raporuna dayanır. Değiştirilmiş bir uygulama "konuştum" diyebilir. Bunun etkisi
+  sınırlıdır: yalnızca o anda odada ve mikrofonu açık biri için, raporu başına en çok 1 dakika ve kişi başı en çok
+  2 puan (ayardan değişir).
+- Raporlar sunucunun belleğinde tutulur; sunucu yeniden başlayınca son birkaç dakikanın konuşma ve yazma puanı sıfırlanır.

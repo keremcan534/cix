@@ -53,6 +53,8 @@ import { closeRoomEvents, roomEventBrief } from './events.mjs';
 import { shownBackground } from './room-decor.mjs';
 // boss-seat.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { bossOf, bossRulesChanged, clearBoss } from './boss-seat.mjs';
+import { activePins, rankOf as roomRankOf } from './room-rank.mjs';
+import { rankOrder } from './room-rank-rules.mjs';
 
 const TYPES = ['free', 'stage', 'qa', 'music', 'event', 'private'];
 /** LiveKit room name of a server room. */
@@ -421,21 +423,28 @@ export const roomRoutes = {
    * webhooks arrive (live.mjs presenceTracked), also without other people's rooms nobody is in: such a room stays
    * open with its blacklist and admins, and is listed again as soon as someone joins. A room resting for lack of
    * staff (room-autoclose.mjs) is left out the same way. Rooms you own or run are always listed.
+   *
+   * The order is the Dinamik oda sıralaması's (room-rank.mjs, 29 Nov 2026): the rooms staff pinned first, at their place
+   * (listed even with nobody in them), then the last count's score, then the people. Each row says so: `rankScore`
+   * (null before the first count) and `pinned`. A newer app keeps this order on its Popüler tab; an older one sorts
+   * the list by people again on its own.
    */
   async 'GET /api/rooms'(req) {
     const me = await auth(req);
+    const pins = await activePins();
     const r = await db.query(
       `${SELECT} WHERE r.closed_at IS NULL AND u.deleted_at IS NULL
          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = r.owner AND b.blocked = $1) OR (b.blocker = $1 AND b.blocked = r.owner))
          AND (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)
-              OR (r.paused_at IS NULL AND (NOT $2::boolean OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
+              OR (r.paused_at IS NULL AND (NOT $2::boolean OR r.owner = ANY($3::uuid[]) OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
        ORDER BY listeners DESC, r.created_at DESC LIMIT 100`,
-      [me.id, presenceTracked()],
+      [me.id, presenceTracked(), [...pins.keys()]],
     );
-    const rows = await withVoiceCounts(r.rows);
-    rows.sort((a, b) => Number(b.listeners) - Number(a.listeners) || new Date(b.created_at) - new Date(a.created_at));
+    const rows = (await withVoiceCounts(r.rows)).map((x) => ({ ...x, pin: pins.get(x.owner) ?? null, score: roomRankOf(x.id)?.score ?? null }));
+    rows.sort(rankOrder);
     // The Odalar rows' agency or family chip, PK pill and weekly TOP place (room-social.mjs).
-    return { rooms: await withRoomBadges(rows.map(out)) };
+    const listed = await withRoomBadges(rows.map(out));
+    return { rooms: listed.map((x, i) => ({ ...x, rankScore: rows[i].score, pinned: !!rows[i].pin })) };
   },
 
   async 'GET /api/room'(req, url) {

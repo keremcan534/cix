@@ -30,6 +30,7 @@ import type { Look } from '@/lib/live/looks';
 import type { BossNews } from '@/lib/patron-seat';
 import { parseMove, type Move } from '@/lib/room-moves';
 import { parseMarkNews, type MarkNews } from '@/lib/profile-marks';
+import { noteChat, noteSpeaking } from '@/lib/room-activity-core';
 
 /**
  * `joinedAt`: when they came into the room, on the voice server's clock (ms; 0 or missing: not known). `via`: whom
@@ -139,6 +140,8 @@ export const bindLink = (l: Link | null) => void (link = l);
  * `meJoinedAt`: when I came in on this connection (voice server ms; 0 while connecting).
  */
 export function reportPeers(roomId: string | null, peers: LivePeer[], meSpeaking = false, meJoinedAt = 0) {
+  // Dinamik oda sıralaması: my seconds of speaking (lib/room-activity-core).
+  noteSpeaking(roomId, meSpeaking);
   const same =
     snap.roomId === roomId &&
     snap.meSpeaking === meSpeaking &&
@@ -534,7 +537,11 @@ export function useBossNews(roomId: string, on: boolean, fn: (news: BossNews) =>
 /** Shows the other phones which mic I sit on (null = Balkon). Kept across reconnects by the engine. */
 export const publishSeat = (seat: number | null) => link?.setSeat(seat);
 /** False when it could not go out (no voice connection yet, or it dropped). */
-export const sendSignal = (msg: PeerSignal) => link?.send(msg) ?? false;
+export const sendSignal = (msg: PeerSignal) => {
+  // Dinamik oda sıralaması: a chat line I wrote (lib/room-activity-core).
+  if (msg.t === 'chat') noteChat();
+  return link?.send(msg) ?? false;
+};
 
 // --- Wire format ------------------------------------------------------------------------------------
 // UTF-8 by hand: Turkish letters must survive, and not every phone JavaScript engine has TextEncoder/TextDecoder.

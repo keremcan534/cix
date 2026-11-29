@@ -62,6 +62,9 @@ export type Room = {
   seatUserIds: (string | null)[];
   tags: string[];
   level?: number;
+  /** Live: the server's ranking order says this room was pinned by staff; `rankScore` its last score (server/api/room-rank.mjs). */
+  pinned?: boolean;
+  rankScore?: number | null;
   /** A server room's XP toward the next level (the owner's room XP). */
   xp?: number;
   agency?: boolean; // agency rooms start with 15 mics
