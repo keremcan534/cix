@@ -106,8 +106,10 @@ import { useLiveRoomSync } from '@/lib/live/room';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
 import { useApiGames } from '@/lib/live/api-games';
-import { onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal } from '@/lib/live/room-bus';
+import { onServerChatClear, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
+import { clearChatForAll, resetCilve, setCilve, useRoomCilve } from '@/lib/live/cilve';
+import { QuickControlsSheet, type QuickControl } from '@/components/room/quick-controls';
 import { useOwnerStats } from '@/lib/live/owner-stats';
 import { banLeft, roomBan, roomQueue, roomSeat, roomSetAdmin, roomSetDj, roomUnban, useRoomStaff, type QueueAction, type SeatAction } from '@/lib/live/room-staff';
 import { roomMusicAction, type MusicAction } from '@/lib/live/music';
@@ -699,7 +701,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [inviteSeat, setInviteSeat] = useState<number | null>(null);
   const [sheet, setSheet] = useState<{ title: string; options: SheetOption[] } | null>(null);
   const [msgFilter, setMsgFilter] = useState({ joins: true, gifts: true, bot: true });
-  const [panel, setPanel] = useState<null | 'menu' | 'msgSettings' | 'info' | 'settings' | 'music' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj'>(null);
+  const [panel, setPanel] = useState<null | 'menu' | 'msgSettings' | 'info' | 'settings' | 'quick' | 'music' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj'>(null);
   const [poll, setPoll] = useState<Poll | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [events, setEvents] = useState<RoomEvent[]>(() =>
@@ -1072,6 +1074,16 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useMarkLines(id, (text, key) => addMsg({ id: key, system: true, text }));
   // A room note after a server call went through (so online), straight into the feed.
   const sysNote = (text: string) => setMessages((list) => mergeFeed(list, [{ system: true, text, id: msgId(), at: stamp() }]));
+  /** Sohbeti temizle: the chat empties, one line says who did it. */
+  const wipeChat = (who: string | null) => {
+    offlineFeed.current = [];
+    setMessages([{ system: true, text: who ? `🧹 Sohbet ${who} tarafından temizlendi` : '🧹 Sohbet temizlendi', id: msgId(), at: stamp() }]);
+  };
+  // The room's staff cleared the chat for everyone (server/api/cilve.mjs announces it; no phone can send it).
+  useEffect(() => {
+    if (!real) return;
+    return onServerChatClear(id, (by) => wipeChat(by ? userById(toLocal(by)).name : null));
+  }, [id, real]);
   // Global hediye (lib/live/global-gift): a global gift sent in another room of my country gets a line here.
   useGlobalGiftLines(id, blocked, addMsg);
   // Room staff's timed mutes (server room only); the note shows on my screen.
@@ -1181,6 +1193,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useRoomPkSync(id, real && unlocked, pk);
   // On a mic while the room's PK runs and not in it yet (came after the start): this phone joins it (lib/live/pk).
   useRoomPkJoin(id, real && unlocked && !offline, pk, amSeated);
+  // Cilveli Mod (lib/live/cilve): each person's gift coins in the room today under their mic while it is on; read
+  // again when a PK starts or ends (the values count from the PK's start while it runs).
+  const cilve = useRoomCilve(id, real && unlocked, pk ? `${pk.id}:${pk.status}` : '');
+  const cilveOf = (uid: string | null) => (cilve.on && uid ? (cilve.values[uid] ?? 0) : undefined);
+  const [cilveBusy, setCilveBusy] = useState(false);
   // The demo plays the PK server here: everyone who takes a mic while the room's PK runs joins it the same way.
   const micKey = view.micIds.join(',');
   const demoPkId = !real && pk?.kind === 'room' ? pk.id : null;
@@ -2141,6 +2158,23 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const r = kick(id, hostId, 'me', KICK_BAN_MIN);
     if (!r.ok) showAlert('Yapılamadı', r.reason);
   };
+  // Cilveli Mod: the person's count starts again from now (till 00:00, when everyone's does).
+  const confirmCilveReset = (uid: string) => {
+    const name = uid === 'me' ? app.me.name : userById(uid).name;
+    showAlert('Cilve sıfırlansın mı?', `${uid === 'me' ? 'Bugünkü cilven' : name + ' adlı kişinin bugünkü cilvesi'} sıfırlanır ve şu andan itibaren yeniden sayılır.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sıfırla',
+        style: 'destructive',
+        onPress: () =>
+          void resetCilve(id, toServer(uid) ?? '').then((r) => {
+            if (!r.ok) return showAlert('Cilve sıfırlanamadı', r.reason);
+            addMsg({ system: true, text: uid === 'me' ? `💗 ${name} kendi cilvesini sıfırladı` : `💗 ${name} adlı kişinin cilvesi sıfırlandı` });
+            logMod('Cilveyi sıfırladı', name);
+          }),
+      },
+    ]);
+  };
   const confirmKick = (uid: string) =>
     showAlert('Odadan çıkarılsın mı?', `${userById(uid).name} ${KICK_BAN_MIN} dk odaya giremez.`, [
       { text: 'Vazgeç', style: 'cancel' },
@@ -2311,6 +2345,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (uid === 'me') {
       const items: SeatMenuItem[] = [{ key: 'profile', label: 'Profilim', icon: 'person-circle-outline', onPress: () => router.push('/kullanici/me') }];
       if (camAllowed) items.push({ key: 'cam', label: camOn ? 'Kamerayı kapat' : 'Kamerayı aç', icon: camOn ? 'videocam-off-outline' : 'videocam-outline', onPress: toggleCam });
+      if (real && canManage && cilve.on) items.push({ key: 'cilve', label: 'Cilvemi sıfırla', icon: 'heart-dislike-outline', onPress: () => confirmCilveReset('me') });
       if (!isOwn || index !== 0) items.push({ key: 'leave', label: 'Koltuktan in', icon: 'arrow-down-circle-outline', onPress: () => !offlineBlocked() && removeFromSeat('me') });
       return openSeatMenu(index, `${index + 1}. koltuk · sen`, items);
     }
@@ -2393,6 +2428,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         if (real && toServer(uid))
           items.push({ key: 'sanction', label: 'Süreli sustur', icon: 'timer-outline', onPress: () => roomMute.start(uid, u.name) });
       }
+      // Cilveli Mod: any of the room's staff starts this person's count again (not only above them: it is no sanction).
+      if (real && canManage && cilve.on && toServer(uid)) items.push({ key: 'cilve', label: 'Cilveyi sıfırla', icon: 'heart-dislike-outline', onPress: () => confirmCilveReset(uid) });
       items.push(
         { key: 'gift', label: 'Hediye gönder', icon: 'gift-outline', dividerBefore: !outranks, onPress: () => (setGiftTo(uid), setGiftOpen(true)) },
         { key: 'dm', label: 'Mesaj gönder', icon: 'chatbubble-outline', onPress: () => router.push(`/sohbet/${uid}`) },
@@ -2979,6 +3016,53 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
 
   // An API game opens on its own screen (app/oyun); the room keeps going behind it, mic and seat included.
   const openApiGame = (gid: string) => router.push({ pathname: '/oyun', params: { id: gid } });
+  // Hızlı kontroller (the settings button in the top bar, the room's staff): Cilveli Mod, Sohbeti temizle and shortcuts.
+  const toggleCilve = () => {
+    if (cilveBusy || offlineBlocked()) return;
+    const next = !cilve.on;
+    const go = () => {
+      setCilveBusy(true);
+      void setCilve(id, next).then((r) => {
+        setCilveBusy(false);
+        if (!r.ok) return showAlert('Cilveli Mod değiştirilemedi', r.reason);
+        addMsg({ system: true, text: next ? '💗 Cilveli Mod açıldı: mikrofondakilerin bugün aldığı hediyeler altlarında görünür' : 'Cilveli Mod kapandı' });
+        logMod(next ? 'Cilveli Modu açtı' : 'Cilveli Modu kapattı', '');
+      });
+    };
+    if (next) return go();
+    showAlert('Cilveli Mod kapatılsın mı?', 'Yeniden açıldığında mikrofondaki herkesin cilvesi sıfırdan başlar.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Kapat', style: 'destructive', onPress: go },
+    ]);
+  };
+  const clearChat = () =>
+    showAlert('Sohbet herkes için temizlensin mi?', 'Odadaki herkesin ekranındaki sohbet silinir. Kötü sözleri herkesin ekranından kaldırmak için kullan.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Temizle',
+        style: 'destructive',
+        onPress: () => {
+          if (!real) return void (wipeChat(app.me.name), logMod('Sohbeti temizledi', ''));
+          if (offlineBlocked()) return;
+          void clearChatForAll(id).then((r) => {
+            if (!r.ok) return showAlert('Sohbet temizlenemedi', r.reason);
+            // The server's packet empties it on every phone, mine too; here at once all the same.
+            wipeChat(app.me.name);
+            logMod('Sohbeti temizledi', '');
+          });
+        },
+      },
+    ]);
+  const quickControls: QuickControl[] = [
+    ...(real ? [{ key: 'cilve', label: 'Cilveli Mod', icon: 'heart' as const, hue: '#FF5FA8', on: cilve.on, hint: cilve.on ? 'Açık' : 'Kapalı', busy: cilveBusy, stay: true, onPress: toggleCilve }] : []),
+    { key: 'clear', label: 'Sohbeti temizle', icon: 'trash-bin' as const, hue: '#38BDF8', onPress: clearChat },
+    ...(canManage && (micQueue || queue.length > 0) ? [{ key: 'requests', label: 'Mikrofon istekleri', icon: 'hand-left' as const, hue: '#A78BFA', hint: queue.length ? `${queue.length} istek` : undefined, onPress: () => setPanel('requests') }] : []),
+    ...(canStage ? [{ key: 'layout', label: 'Yayın modu', icon: 'grid' as const, hue: '#F59E0B', onPress: () => setLayoutsOpen(true) }] : []),
+    ...(canControlMusic ? [{ key: 'music', label: 'Müzik', icon: 'musical-notes' as const, hue: '#F472B6', onPress: () => setPanel('music') }] : []),
+    ...(bossOn ? [{ key: 'boss', label: 'Patron koltuğu', icon: 'ribbon' as const, hue: '#FBBF24', onPress: () => setBossSheet(true) }] : []),
+    ...(canManage ? [{ key: 'mod', label: 'Moderasyon', icon: 'shield-checkmark' as const, hue: '#34D399', onPress: () => setPanel('mod') }] : []),
+    { key: 'all', label: 'Tüm ayarlar', icon: 'settings' as const, hue: '#94A3B8', onPress: () => setPanel('settings') },
+  ];
   const menuSections: MenuSection[] = [
     {
       title: 'Etkileşimli Oyunlar',
@@ -3354,6 +3438,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         camera={uid === 'me' ? camOn : !!camOf(uid)}
         teamColor={teamColorOf(uid)}
         pkPoints={pkPointsOf(uid)}
+        cilve={cilveOf(uid)}
         avatarSize={extra?.slot?.size ?? extra?.grid?.size}
         slotWidth={extra?.slot?.width ?? extra?.grid?.width}
         roomTop={extra?.slot?.top ?? extra?.grid?.top}
@@ -3551,7 +3636,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               </Pressable>
             )}
             {(isOwn || !!liveSettings) && (
-              <Pressable onPress={() => setPanel('settings')} accessibilityLabel="Oda ayarları" hitSlop={HEAD_SLOP}>
+              <Pressable onPress={() => setPanel('quick')} accessibilityLabel="Hızlı kontroller" hitSlop={HEAD_SLOP}>
                 <GlyphIcon name="settings-outline" size={20} color="#fff" />
               </Pressable>
             )}
@@ -3881,6 +3966,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         onInvite={() => setPanel('invite')}
         live={real}
       />
+      <QuickControlsSheet visible={panel === 'quick'} onClose={() => setPanel(null)} controls={quickControls} />
       {/* A full page over the room: the sheets it opens keep their own heights, the room isn't in sight behind it. */}
       <RoomSheetSpace.Provider value={null}>
         <RoomSettingsScreen

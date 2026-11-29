@@ -27,6 +27,7 @@
 import { recordIncome } from './agency-lib.mjs';
 import { addBondCoins, bondCatalog, bondGiftOf, checkBondGift } from './bonds.mjs';
 import { systemNotice } from './system-notices.mjs';
+import { forgetCilve } from './cilve.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp } from './catalog.mjs';
 import { docsNow, levelsPayload, levelsRev, svipLevel, vipItemNeed } from './levels.mjs';
@@ -128,6 +129,8 @@ export const liveKitRoom = (room) => {
  * A packet with its own type (lucky.mjs: 'lucky') keeps it.
  */
 export function announceGift(room, packet) {
+  // Cilveli Mod (cilve.mjs): a value read just before this gift is not served again.
+  forgetCilve(room);
   const data = Buffer.from(JSON.stringify({ type: 'gift', ...packet })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData', room, String(e).slice(0, 200)));
 }
