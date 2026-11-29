@@ -526,6 +526,8 @@ export const economyRoutes = {
     if (r.replay && !(await boughtWith(u.id, b.ref))) throw new HttpError(409, 'Geçersiz istek kimliği');
     // A bought item is worn at once (and a noble rank or VIP can change the frame): the room the buyer is in sees it.
     if (!r.replay) void announceLook(u.id);
+    // SimilarClub Sistem: a Rütbe renewed or upgraded (rank-lifecycle.mjs), after the purchase committed.
+    if (!r.replay && item.kind === 'noble') void import('./rank-lifecycle.mjs').then((m) => m.noteRankBuy(u.id, b.ref));
     return { ...r, economy: await economyOf(u.id) };
   },
 

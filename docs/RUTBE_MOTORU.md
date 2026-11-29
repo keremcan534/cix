@@ -154,6 +154,22 @@ Faz 5'in geri kalanı neden yapılmadı:
 | Gelişmiş Aile arması (R4+) | Aile sistemi (ayrı oturum). |
 | Kişiselleştirilmiş giriş efekti (R5) | Şablonlar ve onay kuyruğu; giriş efekti medyası. |
 
+## Faz 6: satın alma yaşam döngüsü (29 Kasım)
+
+- **Bildirimler** (SimilarClub Sistem sohbeti, telefona da bildirim; yeni kategori **Rütbe süresi ve yenileme**,
+  Canlı ayarlar › Sistem bildirimleri'nden kapatılabilir): rütbenin bitişine **7 gün**, **3 gün** ve **24 saat** kala
+  ("Kont rütbenin sona ermesine 3 gün kaldı. Ayrıcalıklarını kullanmaya devam etmek için rütbeni yenileyebilirsin."),
+  **bitince**, **yenilenince** (aynı kademe yeniden alınınca) ve **yükseltilince**. Her biri bir kez; sunucu bir adımı
+  kaçırdıysa yalnız en acil olanı gider; iki günden eski bitişler için hiç gitmez. Eski APK'lar da görür (Similar
+  Ekibi kartı).
+- "Bitiş" bütün rütbenin bitişidir: Kont alınınca Vikont aynı anda işlemeye devam eder; Kont biterken Vikont'un günü
+  varsa rütbe bitmiş sayılmaz.
+- Yönetimin verdiği rütbe için zaten "hediye edildi" bildirimi gidiyor; yenileme/yükseltme bildirimi yalnız satın almada.
+- **Alım önizlemesi** (Rütbe sayfası, "Al"dan sonra onayda): şu anki rütbe ve kalan gün, alınacak kademe ve paket,
+  ücret, yeni süre (yenilemede eklenen gün, yükseltmede "hemen açılır"), açılacak haklar ve yükseltmede "alttaki
+  rütbenin kalan günü aynı anda işler; mahsup edilmez". Fiyatı yine sunucu belirler; politika değişmedi.
+- Uygulama açıkken rütbe bitince haklar en geç bir dakika içinde kalkar (telefon rütbesini dakikada bir okur).
+
 ## Uçlar
 
 | Uç | Ne yapar |

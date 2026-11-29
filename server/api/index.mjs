@@ -69,6 +69,7 @@ import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs
 import { rankPrivilegeRoutes, refreshRankPrivileges, startRankPrivileges, stopRankPrivileges } from './rank-privileges.mjs';
 import { rankPrivilegeAdminRoutes } from './rank-privileges-admin.mjs';
 import { rankWelcomeRoutes } from './rank-room-welcome.mjs';
+import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
 import { registerReadiness } from './rank-privileges.mjs';
 import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
 import { addVipSet } from './vip-set.mjs';
@@ -597,6 +598,7 @@ function shutdown(signal) {
   stopEmoji();
   stopLevels();
   stopRankPrivileges();
+  stopRankNotices();
   stopPrivacyPerks();
   stopLevelDecay();
   stopGuardSweep();
@@ -656,6 +658,8 @@ startEmoji();
 startLevels();
 // Rütbe ayrıcalıkları: the matrix the panel saved, read again when another process saves (rank-privileges.mjs).
 startRankPrivileges();
+// Rütbe süresi bildirimleri (rank-lifecycle.mjs): 7 gün, 3 gün, 24 saat kala ve bitince.
+startRankNotices();
 // Rütbe Hediyeleri count as built only while the team has a gift on the Rütbe shelf (custom-gifts.mjs).
 registerReadiness('RANK_EXCLUSIVE_GIFT', () => hasRankGifts());
 registerReadiness('RANK_EXCLUSIVE_GIFT_CATALOG', () => hasRankGifts(true));

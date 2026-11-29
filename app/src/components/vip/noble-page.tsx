@@ -18,6 +18,7 @@ import { useLevels } from '@/lib/live/levels-live';
 import { liveMode } from '@/lib/live';
 import { useMyRank, useRankMatrix } from '@/lib/live/rank';
 import { withEngine } from '@/lib/rank-core';
+import { rankOffer, rightsOpened } from '@/lib/rank-offer';
 import { useApp } from '@/store';
 import { SCRIM } from '@/theme';
 
@@ -159,7 +160,14 @@ export function NoblePage() {
                 { text: 'Yükle', onPress: () => router.push('/cuzdan') },
               ]);
             }
-            showAlert(`${t.name} · ${daysText(p.days)}`, `🪙 ${fmt(p.price)} ödenecek${mine ? '; süren uzar' : ''}. Onaylıyor musun?`, [
+            // What it will do before it does it (lib/rank-offer): now, the target, the cost, the term, what opens.
+            const offer = rankOffer({
+              current: { tier: nobleTier, name: tiers[nobleTier - 1]?.name ?? null, daysLeft: nobleDays },
+              target: { tier: t.tier, name: t.name },
+              plan: p,
+              opens: rightsOpened(rights, nobleTier, t.tier),
+            });
+            showAlert(`${t.name} · ${daysText(p.days)}`, `${offer.lines.join('\n')}\n\nOnaylıyor musun?`, [
               { text: 'Vazgeç', style: 'cancel' },
               {
                 text: 'Al',
