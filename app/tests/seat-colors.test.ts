@@ -6,14 +6,14 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SEAT_COLORS, SEAT_DEFAULT, roomSeatColorShown, seatColorOf, seatColors, setLiveSeatColors } from '@/data/seat-colors';
+import { PLAIN_SEAT, SEAT_COLORS, SEAT_DEFAULT, isPlainSeat, roomSeatColorShown, seatColorOf, seatColors, setLiveSeatColors } from '@/data/seat-colors';
 import { parseLiveShop } from '@/lib/shop-live-core';
 
 /** GET /api/catalog?shop=1 `shop` with seat colors, as server/api/shop-items.mjs shopCatalog builds it. */
 const fromServer = () => ({
   items: [
     { sku: 'fr-neon', kind: 'frame', name: 'Neon', price: 200, days: 14, minVip: 0, builtin: true },
-    { sku: 'lila', kind: 'seat', name: 'Lila', price: 0, days: null, minVip: 0, builtin: true, look: { color: '#C8A8E9' }, default: true },
+    { sku: 'standart', kind: 'seat', name: 'Standart', price: 0, days: null, minVip: 0, builtin: true, look: { color: '#A7B0C0' }, default: true },
     { sku: 'pembe', kind: 'seat', name: 'Açık Pembe', price: 2500, days: 30, minVip: 0, builtin: true, look: { color: '#f4b6c8' } },
     { sku: 'sc4', kind: 'seat', name: 'Lacivert', price: 3000, days: null, minVip: 0, off: true, look: { color: '#1F2A5A' } },
     // Left out: no color, free but not the default, a bad id, a second default, a color that isn't #RRGGBB.
@@ -34,7 +34,7 @@ describe('Koltuk renkleri', () => {
       'koltuk rengi kişinin eşyası değil',
     );
     assert.deepEqual(shop.seats, [
-      { id: 'lila', name: 'Lila', price: 0, days: null, color: '#C8A8E9', isDefault: true },
+      { id: 'standart', name: 'Standart', price: 0, days: null, color: '#A7B0C0', isDefault: true },
       { id: 'pembe', name: 'Açık Pembe', price: 2500, days: 30, color: '#F4B6C8' },
       { id: 'sc4', name: 'Lacivert', price: 3000, days: null, color: '#1F2A5A', off: true },
     ]);
@@ -52,7 +52,7 @@ describe('Koltuk renkleri', () => {
       assert.equal(seatColorOf(null).id, SEAT_DEFAULT);
       assert.deepEqual(
         seatColors().map((c) => c.id),
-        ['lila', 'pembe', 'sc4'],
+        ['standart', 'pembe', 'sc4'],
       );
     } finally {
       setLiveSeatColors(null);
@@ -60,10 +60,14 @@ describe('Koltuk renkleri', () => {
     assert.equal(seatColors().length, SEAT_COLORS.length, 'liste gelmeyince uygulamanınki');
     assert.equal(seatColorOf('pembe').price, SEAT_COLORS.find((c) => c.id === 'pembe')!.price);
     assert.equal(seatColorOf('sc4').id, SEAT_DEFAULT);
+    // Standart is the default and the plain glass seat; a room with no color, or an unknown one, gets it.
+    assert.equal(SEAT_DEFAULT, PLAIN_SEAT);
+    assert.deepEqual([isPlainSeat(null), isPlainSeat('silinmis'), isPlainSeat('lila'), isPlainSeat('pembe')], [true, true, false, false]);
+    assert.ok(SEAT_COLORS.find((c) => c.id === 'lila')!.price > 0, 'Lila ücretli');
     assert.deepEqual(
       SEAT_COLORS.filter((c) => c.price === 0).map((c) => c.id),
       [SEAT_DEFAULT],
-      'yalnız lila ücretsiz',
+      'yalnız Standart ücretsiz (30 Kasım 2026); Lila da ücretli',
     );
   });
 

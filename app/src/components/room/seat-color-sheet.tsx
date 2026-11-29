@@ -10,9 +10,9 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-nat
 
 import { Icon3D } from '@/components/Icon3D';
 import { useSheetBottom } from '@/components/room/parts';
-import { SeatPouf } from '@/components/room/seat-pouf';
+import { SeatGlass, SeatPouf } from '@/components/room/seat-pouf';
 import { Text } from '@/components/text';
-import { SEAT_DEFAULT, isSeatColorId, seatColorOf, seatColors, type SeatColor, type SeatColorId } from '@/data/seat-colors';
+import { PLAIN_SEAT, SEAT_DEFAULT, isSeatColorId, seatColorOf, seatColors, type SeatColor, type SeatColorId } from '@/data/seat-colors';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
 import { refusalTitle } from '@/lib/contact-filter';
@@ -139,7 +139,7 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
                   accessibilityState={{ selected: on, busy: busy === c.id }}
                   accessibilityLabel={`${c.name}${on ? ', seçili' : ''}${c.isDefault ? ', ücretsiz' : have ? (left ? `, odanın, ${left} gün kaldı` : ', odanın') : `, ${fmt(c.price)} jeton${c.days ? `, ${c.days} gün` : ', süresiz'}`}`}
                 >
-                  <SeatPouf color={c.color} size={64} />
+                  {c.id === PLAIN_SEAT ? <SeatGlass size={64} /> : <SeatPouf color={c.color} size={64} />}
                   <Text style={s.name} numberOfLines={1}>
                     {c.name}
                   </Text>

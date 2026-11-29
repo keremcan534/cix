@@ -17,10 +17,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/text';
 import { frameArtOf } from '@/components/fx/frame-art';
 import { themeStagePhoto } from '@/components/room/stage-backdrop';
-import { SeatPouf } from '@/components/room/seat-pouf';
+import { SeatGlass, SeatPouf } from '@/components/room/seat-pouf';
 import { FramedAvatar } from '@/components/ui';
 import type { Cosmetic } from '@/data/catalog';
-import { seatColorOf } from '@/data/seat-colors';
+import { isPlainSeat, seatColorOf } from '@/data/seat-colors';
 import { framePreviewSizes } from '@/lib/frame-preview';
 import { NAME_GAP, artFit } from '@/lib/seat-cell';
 import { useApp } from '@/store';
@@ -43,6 +43,7 @@ export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | 
   // the room a code-drawn frame's glow and sparks take round it.
   const spread = (size: number, scale: number) => Math.ceil(art ? artFit(art, size, scale).frame : size * 1.35);
   const empty = seatColorOf(null).color;
+  const plain = isPlainSeat(null);
   const meta = [item.days ? `${item.days} gün` : 'Kalıcı', item.minVip ? `VIP ${item.minVip}+` : null].filter(Boolean).join(' · ');
 
   return (
@@ -76,7 +77,7 @@ export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | 
                   {i === 1 ? (
                     <FramedAvatar uri={me.avatar} size={seat.face} vipLevel={vipLevel} frameId={item.id} room={seat.room} />
                   ) : (
-                    <SeatPouf color={empty} size={seat.face} />
+                    plain ? <SeatGlass size={seat.face} /> : <SeatPouf color={empty} size={seat.face} />
                   )}
                   <View style={[styles.nameLine, i === 1 && capsule && styles.capsule]}>
                     <Text
