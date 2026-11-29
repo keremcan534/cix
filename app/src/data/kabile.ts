@@ -18,6 +18,9 @@ export const KABILE_ROUTES = {
   uyeler: '/kabile/uyeler' as Href,
   ayarlar: '/kabile/ayarlar' as Href,
   gecmis: '/kabile/gecmis' as Href,
+  // Aile Faz 5 (live builds).
+  hazine: '/kabile/hazine' as Href,
+  anit: '/kabile/anit' as Href,
   rooms: '/(tabs)' as Href,
 };
 

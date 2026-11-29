@@ -28,6 +28,7 @@ import { roleOfRank } from './family-rules.mjs';
 import { assistantSay, chatChanged } from './family-assistant.mjs';
 import { growthLevel, growthSweep } from './family-score.mjs';
 import { competeOn, competeSweep } from './family-compete.mjs';
+import { ecoSweep } from './family-eco.mjs';
 
 async function admin(req) {
   const u = await auth(req);
@@ -379,6 +380,8 @@ export async function familySweep() {
       await growthSweep().catch((e) => console.error('family growth', e.message));
       // Aile Faz 4: the weekly prestige, the week's close and rewards, the challenges that ended.
       await competeSweep().catch((e) => console.error('family compete', e.message));
+      // Aile Faz 5: pieces earned by level, Birlik Anıtı's month and its stages.
+      await ecoSweep().catch((e) => console.error('family eco', e.message));
       const levels = (await c.query('SELECT st.family_id, st.power, st.level, f.xp FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL')).rows;
       for (const x of levels) {
         const g = growthLevel(x.xp);

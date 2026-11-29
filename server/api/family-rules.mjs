@@ -60,7 +60,7 @@ export const rankOfRole = (role) => (role === 'owner' ? 'reis' : role === 'helpe
  * announcement; members: answer requests and send invites; link: share the invite link; ranks: give ranks below one's
  * own; kick: put out someone below one's own rank; log: read the managers' history.
  */
-export const FAMILY_PERMS = { profile: 2, announce: 3, members: 3, link: 4, ranks: 2, kick: 3, log: 3, chat: 3, rooms: 3, challenge: 2 };
+export const FAMILY_PERMS = { profile: 2, announce: 3, members: 3, link: 4, ranks: 2, kick: 3, log: 3, chat: 3, rooms: 3, challenge: 2, treasury: 2 };
 export const PERM_IDS = Object.keys(FAMILY_PERMS);
 
 /** Ways in: open (join at once), approve (a manager accepts), invite (invites and the link only), closed (nobody for now). */
@@ -275,3 +275,57 @@ export function challengeScoreOf(days, tasks, giftPct = 10) {
   const gifts = giftPct >= 100 ? giftRaw : Math.min(giftRaw, Math.floor((rest * giftPct) / (100 - giftPct)));
   return { total: rest + gifts, parts: { room, chat, peers, tasks: tasks * 20, people: people.size * 30, gifts } };
 }
+
+// --- Aile Faz 5: özgün ekosistem (the owners' spec §12, §17, §18) ----------------------------------------------------
+
+/** Aile Hazinesi's four chests: what each costs in union points (ABP). The panel changes the costs. */
+export const CHEST_TIERS = Object.freeze([
+  { tier: 1, name: 'Bronz Sandık', abp: 100 },
+  { tier: 2, name: 'Gümüş Sandık', abp: 300 },
+  { tier: 3, name: 'Altın Sandık', abp: 700 },
+  { tier: 4, name: 'Elmas Sandık', abp: 1_500 },
+]);
+/** Birlik Anıtı's five stages (spec §17): the month's points each needs and what it gives (experience, union points). */
+export const MONUMENT_STAGES = Object.freeze([
+  { n: 1, name: 'Temel Taşı', goal: 500, axp: 300, abp: 20 },
+  { n: 2, name: 'Birlik Sütunları', goal: 1_500, axp: 600, abp: 40 },
+  { n: 3, name: 'Aile Mührü', goal: 3_500, axp: 1_000, abp: 80 },
+  { n: 4, name: 'Işık Kulesi', goal: 7_000, axp: 1_500, abp: 120 },
+  { n: 5, name: 'Birlik Anıtı', goal: 12_000, axp: 3_000, abp: 250 },
+]);
+/** "500, 1500, …" → `n` whole numbers, each above the one before (the first above 0), or null. */
+export function risingOf(v, n, max = 100_000_000) {
+  const xs = typeof v === 'string' ? v.split(',').map((x) => x.trim().replace(/\./g, '')) : null;
+  if (!xs || xs.length !== n || xs.some((x) => !/^\d{1,9}$/.test(x))) return null;
+  const ns = xs.map(Number);
+  return ns.some((x, i) => x < 1 || x > max || (i > 0 && x <= ns[i - 1])) ? null : ns;
+}
+/** "300, 600, …" → `n` whole numbers from 0, or null. */
+export function amountsOf(v, n, max = 1_000_000) {
+  const xs = typeof v === 'string' ? v.split(',').map((x) => x.trim().replace(/\./g, '')) : null;
+  if (!xs || xs.length !== n || xs.some((x) => !/^\d{1,7}$/.test(x))) return null;
+  const ns = xs.map(Number);
+  return ns.some((x) => x > max) ? null : ns;
+}
+/**
+ * A month's Anıt points from what members did on each day (spec §17: tasks, the family room together, different
+ * members, social activity and coming back; never coins): room minutes (1, at most 60 a member a day), valid chat
+ * lines (2, at most 25), people talked to (3, at most 10), a day's visit (5), a task reward (10) and each member who
+ * did anything that day (10). days: [{ user, day, metric, n }]; tasks: the task rewards taken in the month.
+ */
+export function monumentPointsOf(days, tasks) {
+  let pts = 0;
+  const active = new Set();
+  for (const d of days) {
+    const n = Number(d.n) || 0;
+    if (n <= 0) continue;
+    active.add(`${d.user}:${d.day}`);
+    if (d.metric === 'room_min') pts += Math.min(n, 60);
+    else if (d.metric === 'chat') pts += Math.min(n, 25) * 2;
+    else if (d.metric === 'peers') pts += Math.min(n, 10) * 3;
+    else if (d.metric === 'visit') pts += 5;
+  }
+  return pts + tasks * 10 + active.size * 10;
+}
+/** The stage `points` reach in `goals` (0: none yet). */
+export const stageOf = (goals, points) => goals.filter((g) => points >= g).length;

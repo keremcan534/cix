@@ -103,6 +103,15 @@ Ayrıntı: [`AILE_FAZ4.md`](AILE_FAZ4.md). Canlı ayarlar'dan açılana kadar ka
 - **Aile Mücadelesi:** davet, kabul/ret, 1–7 gün, canlı tablo, kazanana deneyim + prestij + rozet; itiraz ve yönetim kararı. Bahis ve para yok.
 - **Panel:** mücadeleler, itiraz kararı, durdurma.
 
+## Aile Faz 5
+
+Ayrıntı: [`AILE_FAZ5.md`](AILE_FAZ5.md). Canlı ayarlar'dan açılana kadar kapalı. Görseller sahiplerden bekleniyor (şimdilik 3B ikon ve renk).
+
+- **Aile Hazinesi:** birlik puanıyla dört sandık; her biri listesinin sıradaki parçasını verir (şans yok). Ödül jetonlu eski sandıklar kapanır.
+- **Koleksiyon:** ailenin rozet, çerçeve, sohbet teması, madalyası; kişinin unvan ve madalyası. Seviye, hafta, mücadele, anıt, sandık ve kampanyadan.
+- **Birlik Anıtı:** her ay beş aşama, üyelerin birlikte yaptıklarından (hediye saymaz); her aşamada ödül ve kutlama.
+- **Panel:** parça kataloğu, parça verme ve geri alma, anıt ayları.
+
 ## Paket 4'te gelenler (bildirimler)
 
 - **Aramalar çalacak:** Uygulama kapalıyken de çalacak, kendi zil sesiyle.

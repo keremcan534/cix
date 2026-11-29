@@ -129,6 +129,7 @@ describe('defaults are today', () => {
       family_perm_chat: 3,
       family_perm_rooms: 3,
       family_perm_challenge: 2,
+      family_perm_treasury: 2,
       private_album_price: 1_000,
       verify_payout_required: 0,
       verify_monthly_usd: 100,
@@ -336,6 +337,14 @@ describe('defaults are today', () => {
       family_challenge_win_prestige: 100,
       family_challenge_gift_pct: 10,
       family_challenge_dispute_hours: 24,
+      family_eco_on: 0,
+      family_chest_abp_1: 100,
+      family_chest_abp_2: 300,
+      family_chest_abp_3: 700,
+      family_chest_abp_4: 1500,
+      family_monument_goals: '500, 1500, 3500, 7000, 12000',
+      family_monument_axp: '300, 600, 1000, 1500, 3000',
+      family_monument_abp: '20, 40, 80, 120, 250',
     });
     assert.equal(EXCHANGE.usdTry, 50.62);
     assert.equal(WITHDRAW.maxDiamonds, 1_000_000);
@@ -441,6 +450,7 @@ describe('defaults are today', () => {
       'family_perm_chat',
       'family_perm_rooms',
       'family_perm_challenge',
+      'family_perm_treasury',
       'private_album_price',
       'verify_payout_required',
       'verify_monthly_usd',
@@ -647,6 +657,14 @@ describe('defaults are today', () => {
       'family_challenge_win_prestige',
       'family_challenge_gift_pct',
       'family_challenge_dispute_hours',
+      'family_eco_on',
+      'family_chest_abp_1',
+      'family_chest_abp_2',
+      'family_chest_abp_3',
+      'family_chest_abp_4',
+      'family_monument_goals',
+      'family_monument_axp',
+      'family_monument_abp',
       'admin_site',
     ]);
     for (const k of ['need_level', 'need_points', 'min_age', 'lucky_min_age', 'coin_diamond_ratio', 'lock_hours', 'test_daily', 'allow_test_topup', 'gift_prices', 'pack_prices', 'pack_coins', 'product_ids', 'sms_provider', '__proto__', 'constructor', 'toString']) {

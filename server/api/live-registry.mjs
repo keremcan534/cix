@@ -16,7 +16,7 @@ import { COIN_VALUE_TL, EXCHANGE, GIFTS, PACKS, PAYOUT_USD_TRY, SHOP, WHOLESALE_
 import { DAILY_ROUNDS as CASINO_DAILY_ROUNDS, GAMES as CASINO_GAMES, STAKES as CASINO_STAKES } from './casino-rules.mjs';
 import { REMINDER_KINDS, REMINDER_LABEL } from './event-rules.mjs';
 import { TABLE_GAMES } from './room-games-rules.mjs';
-import { ASSISTANT_FIELDS, ASSISTANT_KINDS, ASSISTANT_TEXTS, CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES, FAMILY_LEVELS, MEMBER_LEVELS, AKP_SOURCES, stepsOf, capacitiesOf, levelNamesOf } from './family-rules.mjs';
+import { ASSISTANT_FIELDS, ASSISTANT_KINDS, ASSISTANT_TEXTS, CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES, FAMILY_LEVELS, MEMBER_LEVELS, AKP_SOURCES, stepsOf, capacitiesOf, levelNamesOf, CHEST_TIERS, MONUMENT_STAGES, risingOf, amountsOf } from './family-rules.mjs';
 import { MEDAL_RULES, TITLE_RULES } from './profile-rules.mjs';
 import { HOST_BONUS_DEFAULT } from './host-bonus-rules.mjs';
 import { MARK_HOURS } from './profile-mark-rules.mjs';
@@ -184,6 +184,11 @@ export function defaultsOf(e = process.env) {
     family_level_names: FAMILY_LEVELS.map((l) => l.name).join(', '),
     family_member_level_akp: MEMBER_LEVELS.map((l) => l.akp).join(', '),
     family_member_level_names: MEMBER_LEVELS.map((l) => l.name).join(', '),
+    // Aile ekosistemi (Faz 5): off until the owners open it; the spec's stages.
+    ...Object.fromEntries(Object.entries(ECO_AMOUNTS).map(([k, x]) => [k, x.default])),
+    family_monument_goals: MONUMENT_STAGES.map((s) => s.goal).join(', '),
+    family_monument_axp: MONUMENT_STAGES.map((s) => s.axp).join(', '),
+    family_monument_abp: MONUMENT_STAGES.map((s) => s.abp).join(', '),
     // Aile rekabeti (Faz 4): off until the owners open it.
     ...Object.fromEntries(Object.entries(COMPETE_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Oda seviyeleri and Vitrin (ROOM_LEVEL_AMOUNTS, BADGE_AMOUNTS): room-rules.mjs's and profile-rules.mjs's numbers.
@@ -454,6 +459,7 @@ const PERM_LABEL = {
   chat: 'Sohbette susturma ve silme',
   rooms: 'Aile odası bağlama',
   challenge: 'Aile Mücadelesi',
+  treasury: 'Hazineden sandık açma',
 };
 const PERM_HELP = {
   profile: 'Ailenin adını, görünümünü, profilini ve kimlerin katılabileceğini değiştirebilen en alt rütbe.',
@@ -466,6 +472,7 @@ const PERM_HELP = {
   chat: 'Aile sohbetinde kendisinden alt rütbedekini susturabilen ve mesajını silebilen en alt rütbe.',
   rooms: 'Kendi odasını aileye bağlayabilen (aile odası, yalnız üyelere açık oda, etkinlik odası) en alt rütbe.',
   challenge: 'Başka bir aileyi Aile Mücadelesine davet edebilen, gelen daveti kabul ya da reddedebilen ve itiraz yazabilen en alt rütbe.',
+  treasury: 'Aile Hazinesi’nden birlik puanıyla sandık açabilen en alt rütbe.',
 };
 const RANK_WORD = Object.fromEntries(FAMILY_RANKS.map((r) => [r.step, r.step === 5 ? 'herkes' : `${r.name} ve üstü`]));
 RANK_WORD[1] = 'yalnız Aile Reisi';
@@ -657,6 +664,41 @@ const COMPETE_AMOUNTS = {
   family_challenge_dispute_hours: { group: COMPETE, field: 'familyChallengeDisputeHours', label: 'Mücadele: itiraz süresi', default: 24, bounds: { min: 1, max: 168, step: 1 }, unit: ' saat', help: 'Mücadele bittikten sonra iki aile bu kadar saat içinde itiraz yazabilir; yönetim panelden karar verir.', text: (a, b) => `İtiraz süresi ${a} → ${b} saat.` },
 };
 
+/**
+ * Aile ekosistemi (Aile Faz 5, family-eco.mjs): the switch, Aile Hazinesi's chest costs in union points, and Birlik
+ * Anıtı's stage goals and rewards. Chests open cosmetic pieces; when this is on, the old weekly chests with reward coins
+ * close (owners' decision #2).
+ */
+const ECO = 'Aile ekosistemi';
+const ECO_AMOUNTS = {
+  family_eco_on: { group: ECO, field: 'familyEcoOn', label: 'Aile Hazinesi, Birlik Anıtı ve koleksiyon', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: hazine sandıkları birlik puanıyla kozmetik parça açar, Birlik Anıtı ve koleksiyon açılır; ödül jetonlu eski haftalık sandıklar kapanır (eski uygulama "güncelle" cevabı alır, jeton verilmez). Aile gelişimi açık olmalı.', text: (a, b) => `Aile ekosistemi ${a ? 'açık' : 'kapalı'} → ${b ? 'açık' : 'kapalı'}.` },
+  ...Object.fromEntries(
+    CHEST_TIERS.map((c) => [`family_chest_abp_${c.tier}`, { group: ECO, field: `familyChestAbp_${c.tier}`, label: `${c.name}: birlik puanı`, default: c.abp, bounds: { min: 1, max: 1_000_000, step: 1 }, unit: ' ABP', help: `${c.name} açmak bu kadar birlik puanı harcar ve koleksiyondan sıradaki ${c.name.toLocaleLowerCase('tr-TR')} parçasını verir.`, text: (a, b) => `${c.name} ${a} → ${b} birlik puanı.` }]),
+  ),
+};
+const ecoEntries = () => {
+  const list = (field, label, help, parse) => ({
+    field,
+    group: ECO,
+    label,
+    help,
+    type: 'text',
+    bounds: { max: 200 },
+    parse(v) {
+      const xs = parse(v);
+      if (!xs) bad(`${label}: ${help}`);
+      return xs.join(', ');
+    },
+    big: () => true,
+    impact: (before, after) => `${label}: ${(parse(before) ?? []).join(', ')} → ${(parse(after) ?? []).join(', ')}.`,
+  });
+  return {
+    family_monument_goals: list('familyMonumentGoals', 'Birlik Anıtı: aşama puanları', '5 tam sayı yaz, virgülle; her biri öncekinden büyük (Temel Taşı → Birlik Anıtı için ayın puanı).', (v) => risingOf(v, 5)),
+    family_monument_axp: list('familyMonumentAxp', 'Birlik Anıtı: aşama deneyimi', '5 tam sayı yaz, virgülle (her aşama tamamlanınca aileye yazılan deneyim).', (v) => amountsOf(v, 5)),
+    family_monument_abp: list('familyMonumentAbp', 'Birlik Anıtı: aşama birlik puanı', '5 tam sayı yaz, virgülle (her aşama tamamlanınca aileye yazılan birlik puanı).', (v) => amountsOf(v, 5)),
+  };
+};
+
 /** Aile's tasks, chests and themes as Canlı ayarlar has them (snapshot `s`), in family-rules.mjs's shapes. */
 export function familyRulesOf(s) {
   const v = (field, d) => (Number.isSafeInteger(s?.[field]) ? s[field] : d);
@@ -700,6 +742,12 @@ export function familyRulesOf(s) {
         memberLevels: MEMBER_LEVELS.map((l, i) => ({ n: l.n, name: mnames[i], akp: akp[i] })),
       };
     })(),
+    // Faz 5: the treasury's chests and Birlik Anıtı's stages.
+    eco: {
+      on: v('familyEcoOn', 0) === 1,
+      chests: CHEST_TIERS.map((c) => ({ ...c, abp: v(`familyChestAbp_${c.tier}`, c.abp) })),
+      stages: ((goals, axp, abp) => MONUMENT_STAGES.map((st, i) => ({ ...st, goal: goals?.[i] ?? st.goal, axp: axp?.[i] ?? st.axp, abp: abp?.[i] ?? st.abp })))(risingOf(s?.familyMonumentGoals, 5), amountsOf(s?.familyMonumentAxp, 5), amountsOf(s?.familyMonumentAbp, 5)),
+    },
     // Faz 4: the weekly prestige's targets, the week's rewards and Aile Mücadelesi's.
     compete: {
       on: v('familyCompeteOn', 0) === 1,
@@ -1710,6 +1758,8 @@ export const REGISTRY = {
   ...roomEntries(GROWTH_AMOUNTS),
   ...growthEntries(),
   ...roomEntries(COMPETE_AMOUNTS),
+  ...roomEntries(ECO_AMOUNTS),
+  ...ecoEntries(),
   admin_site: {
     field: 'adminSite',
     group: 'Yönetim',
@@ -1856,6 +1906,10 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     familyMemberLevelAkp: val('family_member_level_akp'),
     familyMemberLevelNames: val('family_member_level_names'),
     ...Object.fromEntries(Object.entries(COMPETE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(ECO_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    familyMonumentGoals: val('family_monument_goals'),
+    familyMonumentAxp: val('family_monument_axp'),
+    familyMonumentAbp: val('family_monument_abp'),
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),

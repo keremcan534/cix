@@ -507,6 +507,10 @@ export async function exportOf(c, uid) {
     days: await all('SELECT family_id, day, metric, n FROM family_day_counts WHERE user_id = $1 ORDER BY day, metric', (x) => ({ family: num(x.family_id), day: x.day, what: x.metric, n: num(x.n) })),
     talkedTo: await all('SELECT day, count(*)::int AS n FROM family_day_peers WHERE user_id = $1 GROUP BY day ORDER BY day', (x) => ({ day: x.day, people: x.n })),
     tasks: await all('SELECT task_id, family_id, period, akp, abp, claimed_at FROM family_task_claims WHERE user_id = $1 ORDER BY id', (x) => ({ task: x.task_id, family: num(x.family_id), period: x.period, akp: x.akp, abp: x.abp, at: x.claimed_at })),
+    // Aile Faz 5: my own pieces, the chests I opened for my family and the Anıt stages I saw celebrated.
+    pieces: await all('SELECT item, family_id, since, until, revoked_at FROM family_member_owned WHERE user_id = $1 ORDER BY id', (x) => ({ item: x.item, family: num(x.family_id), since: x.since, until: x.until, revoked: x.revoked_at })),
+    chestsOpened: await all('SELECT family_id, tier, abp, item, opened_at FROM family_chest_opens WHERE opened_by = $1 ORDER BY id', (x) => ({ family: num(x.family_id), tier: x.tier, abp: x.abp, item: x.item, at: x.opened_at })),
+    monumentSeen: await all('SELECT season, stage, seen_at FROM family_monument_seen WHERE user_id = $1 ORDER BY seen_at', (x) => ({ month: x.season, stage: x.stage, at: x.seen_at })),
     // Aile Faz 4: the challenges I opened, answered, disputed (with my words) or cancelled for my family.
     challenges: await all(
       'SELECT id, from_family, to_family, status, days, starts_on, created_at, (created_by = $1) AS opened, (answered_by = $1) AS answered, CASE WHEN dispute_by = $1 THEN dispute_text END AS dispute, (cancelled_by = $1) AS cancelled FROM family_challenges WHERE $1 IN (created_by, answered_by, dispute_by, cancelled_by) ORDER BY id',

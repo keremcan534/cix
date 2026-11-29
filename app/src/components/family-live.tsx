@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { FoundFamily } from '@/components/family-found';
 import { FamilyRoomsCard } from '@/components/family-rooms-live';
 import { FamilyRankingOr } from '@/components/family-rank-live';
+import { PieceArt } from '@/components/family-eco-live';
 import { FamilyCard, FamilyEmblem, FamilyTag, LevelChip, MiniStat, RankBadge, accessLine } from '@/components/family-ui';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
@@ -467,13 +468,21 @@ function Hero({ f }: { f: fam.LiveFamily }) {
       )}
       <LinearGradient colors={['rgba(22,14,18,0.05)', 'rgba(22,14,18,0.85)']} style={styles.heroShade} />
       <View style={styles.heroBody}>
-        <FamilyEmblem emblem={f.emblem} color={f.color} size={78} />
+        {/* Faz 5: the frame the family wears rings its emblem. */}
+        {f.equipped.frame ? (
+          <LinearGradient colors={f.equipped.frame.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.frame}>
+            <FamilyEmblem emblem={f.emblem} color={f.color} size={70} />
+          </LinearGradient>
+        ) : (
+          <FamilyEmblem emblem={f.emblem} color={f.color} size={78} />
+        )}
         <View style={{ flex: 1, gap: 3 }}>
           <View style={styles.rowTight}>
             <Text style={styles.heroName} numberOfLines={1}>
               {f.name}
             </Text>
             <FamilyTag tag={f.tag} />
+            {f.equipped.badge && <PieceArt art={f.equipped.badge.art} colors={f.equipped.badge.colors} size={24} />}
           </View>
           <Text style={styles.heroMeta} numberOfLines={1}>
             Aile ID {f.id}
@@ -635,8 +644,18 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
           <Quick icon="tasks" label="Görevler" badge={ov ? ov.tasks.length - doneToday : undefined} onPress={() => router.push(KABILE_ROUTES.merkez)} />
           <Quick icon="group" label="Üyeler" badge={detail.requests.length} onPress={() => router.push(KABILE_ROUTES.uyeler)} />
           <Quick icon="trophy" label="Sıralama" onPress={onRanking} />
-          <Quick icon="userAdd" label={may.members || may.link ? 'Davet et' : 'Paylaş'} onPress={may.members || may.link ? () => router.push(KABILE_ROUTES.uyeler) : share} />
-          <Quick icon="heart" label="Uyum Köşesi" onPress={() => router.push(KABILE_ROUTES.iliski)} />
+          {f.eco ? (
+            // Faz 5: Hazine and Birlik Anıtı in the shortcuts (Uyum Köşesi stays reachable from the chat, decision 9).
+            <>
+              <Quick icon="diamond" label="Hazine" onPress={() => router.push(KABILE_ROUTES.hazine)} />
+              <Quick icon="tent" label="Birlik Anıtı" onPress={() => router.push(KABILE_ROUTES.anit)} />
+            </>
+          ) : (
+            <>
+              <Quick icon="userAdd" label={may.members || may.link ? 'Davet et' : 'Paylaş'} onPress={may.members || may.link ? () => router.push(KABILE_ROUTES.uyeler) : share} />
+              <Quick icon="heart" label="Uyum Köşesi" onPress={() => router.push(KABILE_ROUTES.iliski)} />
+            </>
+          )}
           <Quick icon="crown" label="Ayarlar" onPress={() => router.push(KABILE_ROUTES.ayarlar)} />
         </View>
         <FamilyRoomsCard may={may} />
@@ -880,6 +899,7 @@ const useStyles = makeStyles(({ colors, semantic, surface }) => ({
   },
   badgeText: { color: '#fff', fontWeight: '800', fontSize: 10.5 },
   rankChip: { color: colors.gold, fontWeight: '800', fontSize: 13 },
+  frame: { width: 82, height: 88, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   activityChip: { color: colors.green, fontWeight: '800', fontSize: 11.5, borderWidth: 1, borderColor: colors.green, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1, overflow: 'hidden' },
   leave: { alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 20 },
   leaveText: { color: semantic.danger, fontWeight: '700' },
