@@ -152,7 +152,9 @@ export function connectionLine(s: RoomSession, offline: boolean): ConnectionLine
     // Never joined: nothing dropped, and nothing on screen came from this room's connection yet.
     if (s.status === 'disconnected') return { text: 'Odaya bağlanılamadı. Ağ dönünce yeniden denenecek.', bad: true, retry: true };
     if (s.status === 'reconnecting') return { text: `Bağlanılamadı · yeniden deneniyor${attempt}.`, bad: false, retry: true };
-    if (s.status === 'connecting') return { text: offline ? 'İnternet bağlantısı yok · bağlanılıyor…' : 'Bağlanılıyor…', bad: false, retry: false };
+    // Joining says nothing (owners, 29 Nov 2026: "bağlanıyor yazısı kalkacak"): the room is on screen at once and its
+    // sound comes in when it is there. Only a real problem shows.
+    if (s.status === 'connecting') return offline ? { text: 'İnternet bağlantısı yok.', bad: false, retry: false } : null;
     return null;
   }
   if (s.status === 'disconnected') return { text: 'Oda bağlantısı kesildi.', bad: true, retry: true };

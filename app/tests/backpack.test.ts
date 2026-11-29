@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// Çantam's shelf (lib/backpack) and the live Jeton Noktası screen's checks and transfer lines (lib/coins-bank). The
+// Çantam's shelf (lib/backpack) and the live Coins Bank screen's checks and transfer lines (lib/coins-bank). The
 // server decides and checks every amount (server/api/backpack.mjs, jeton.mjs); these say early what it will refuse.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ describe('Çantam rafı', () => {
   });
 });
 
-describe('Jeton Noktası', () => {
+describe('Coins Bank', () => {
   test('banka satışı: alıcı, tam jeton, stok ve dekont', () => {
     const ok = { to: 'u1', coins: 1000, stock: 5000, paymentRef: 'HAVALE-1' };
     assert.equal(bankSaleError(ok), null);
@@ -54,7 +54,7 @@ describe('Jeton Noktası', () => {
     const buyer = { id: 'u', name: 'Ufuk' };
     const sale: TransferLike = { kind: 'bank_sale', from: bank, to: buyer, coins: 1000, diamonds: null, valueTl: null, paymentRef: 'HAVALE-1' };
     assert.deepEqual(transferLine(sale, 'b'), { title: 'Jeton satışı', detail: 'Ufuk · Dekont HAVALE-1', amount: '-1.000 jeton', incoming: false });
-    assert.deepEqual(transferLine(sale, 'u'), { title: 'Jeton Noktası yüklemesi', detail: 'Nokta', amount: '+1.000 jeton', incoming: true });
+    assert.deepEqual(transferLine(sale, 'u'), { title: 'Coins Bank yüklemesi', detail: 'Nokta', amount: '+1.000 jeton', incoming: true });
     const bozdur: TransferLike = { kind: 'diamond_sale', from: host, to: bank, coins: 434, diamonds: 1000, valueTl: 9.96, paymentRef: null };
     assert.deepEqual(transferLine(bozdur, 'h'), { title: 'Elmas bozdurdun', detail: 'Nokta · 9,96 TL', amount: '-1.000 elmas', incoming: false });
     assert.deepEqual(transferLine(bozdur, 'b'), { title: 'Elmas bozdurma', detail: 'Hande · 1.000 elmas · 9,96 TL', amount: '+434 jeton', incoming: true });

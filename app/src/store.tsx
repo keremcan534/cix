@@ -211,8 +211,8 @@ type AppState = {
   isHost: boolean;
   becomeHost: () => void;
   diamonds: number;
-  /** The balance in two parts (lib/diamond-locks): what may leave now (withdraw, Çevir, Jeton Noktası) and what
-   *  is still locked because the coins behind it can be refunded (store 7 days, Jeton Noktası 1 day). */
+  /** The balance in two parts (lib/diamond-locks): what may leave now (withdraw, Çevir, Coins Bank) and what
+   *  is still locked because the coins behind it can be refunded (store 7 days, Coins Bank 1 day). */
   withdrawableDiamonds: number;
   lockedDiamonds: number;
   /** Open locks, newest first. */
@@ -1062,7 +1062,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       setWeekly([1_240, 3_310, 860, 4_920, 2_150, 5_480, 0]);
       setDiamonds(12_450);
       setTotalDiamonds(17_960);
-      // …with part of it still locked: two store-coin gifts (7 days) and one paid with Jeton Noktası coins (1 day).
+      // …with part of it still locked: two store-coin gifts (7 days) and one paid with Coins Bank coins (1 day).
       const at = Date.now();
       const h = 3_600_000;
       setLockNow(at);

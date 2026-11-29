@@ -1,5 +1,5 @@
 // Koltuk rengi: the color of a room's empty mics (the poufs, their cushion drawn in the color, the gold kept), the same
-// on every phone. Only the owner picks it. The colors are Yönetim › Mağaza › Koltuk renkleri's (shop-items.mjs
+// on every phone (lilac, the default, since 29 Nov 2026; silver before). Only the owner picks it. The colors are Yönetim › Mağaza › Koltuk renkleri's (shop-items.mjs
 // seatItem: the app's own, catalog.mjs SEAT_COLORS, and the admins' 'sc…'): a name, a price, days and a color. Silver
 // (SEAT_DEFAULT) is every room's free default; any other is bought for the room with the owner's coins for its days
 // (none: for good, as every color bought before them) and the room has it till then, so going back to it costs

@@ -202,6 +202,7 @@ export default function RoomsScreen() {
                   locked={!!myLive && isLockedRoom(myLive.id)}
                   avatar={me.avatar}
                   listeners={myLive?.listeners ?? 0}
+                  level={myLive ? (myLive.level ?? 1) : undefined}
                 />
               ) : (
                 <MyRoomCard title={myRoom.title} announcement={myRoom.announcement} cover={myRoom.cover} locked={myRoom.locked} avatar={me.avatar} />
@@ -446,7 +447,19 @@ function SimilarPeople({ people, rooms }: { people: { u: User; score: number }[]
   );
 }
 
-function MyRoomCard({ title, announcement, cover, locked, avatar, listeners = 0 }: { title: string; announcement: string; cover: string; locked: boolean; avatar: string; listeners?: number }) {
+/** A room's level on its card (owners, 29 Nov 2026: "oda listesinde oda lvl görünsün"), like the room's own header. */
+function LevelPill({ level }: { level: number }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.lvPill} accessibilityLabel={`Oda seviyesi ${level}`}>
+      <Text style={styles.lvText} numberOfLines={1} maxFontSizeMultiplier={1}>
+        Lv.{level}
+      </Text>
+    </View>
+  );
+}
+
+function MyRoomCard({ title, announcement, cover, locked, avatar, listeners = 0, level }: { title: string; announcement: string; cover: string; locked: boolean; avatar: string; listeners?: number; /** My open room's level (none: no room yet). */ level?: number }) {
   const { colors, semantic, dark } = useTheme();
   const styles = useStyles();
   return (
@@ -456,6 +469,7 @@ function MyRoomCard({ title, announcement, cover, locked, avatar, listeners = 0 
         <View style={{ flex: 1, gap: 6 }}>
           <View style={styles.titleRow}>
             <Art name="ulke-turkiye" size={18} />
+            {level !== undefined && <LevelPill level={level} />}
             {locked && <Ionicons name="lock-closed" size={13} color={colors.gold} />}
             <Text style={[styles.roomTitle, { fontSize: 17 }]} numberOfLines={1}>
               {title || 'Odam'}
@@ -561,6 +575,7 @@ function RoomRowBody({ room, match, pk, mark, closed }: { room: Room; match: num
       <View style={{ flex: 1, gap: 5, justifyContent: 'center' }}>
         <View style={styles.titleRow}>
           <Art name={countryArt(roomCountry(room.id))} size={18} />
+          <LevelPill level={room.level ?? 1} />
           {locked(room) && <Ionicons name="lock-closed" size={13} color={colors.gold} accessibilityLabel="Şifreli oda" />}
           <Text style={styles.roomTitle} numberOfLines={1}>
             {room.title}
@@ -787,6 +802,8 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark, edge
   coverFrame: { width: 74, height: 74, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.cardAlt, boxShadow: dark ? '0 4px 10px rgba(0,0,0,0.35)' : SOFT_SHADOW },
   cover: { width: '100%', height: '100%' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  lvPill: { backgroundColor: colors.primary, borderRadius: 6, paddingHorizontal: 5, borderWidth: 1, borderColor: 'rgba(165,243,245,0.35)', flexShrink: 0 },
+  lvText: { color: '#fff', fontSize: 10, lineHeight: 14, fontWeight: '800' },
   roomTitle: { color: colors.text, fontWeight: '800', fontSize: 15, flexShrink: 1 },
   announce: { color: colors.textDim, fontSize: 12 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, rowGap: 3 },

@@ -1,6 +1,6 @@
 // Locked diamonds (Gelir: "Çekilebilir kazanç" / "Kilitli elmas"). The diamonds a gift earns stay locked until
 // the coins behind it can no longer be refunded: coins bought in the store (Google Play / App Store) lock them for
-// RULES.pendingDays (7), coins bought at a Jeton Noktası for RULES.jetonPendingDays (1). Locked diamonds count in
+// RULES.pendingDays (7), coins bought at a Coins Bank for RULES.jetonPendingDays (1). Locked diamonds count in
 // the balance but can't be withdrawn, exchanged or sold until they open. The server keeps the real locks
 // (server/api/wallet.mjs, diamond_locks) and refuses the same moves with the same message; the app mirrors them so
 // the Gelir screen can show both parts. Kept pure so node --test can load it (tests/diamond-locks.test.ts).
@@ -8,7 +8,7 @@ import { RULES, type Rules } from '@/data/rules';
 import type { ServerLock } from '@/lib/api';
 import type { EarningGift, EarningSource } from '@/store';
 
-/** Where the sender's coins came from: the store (refundable for a week) or a Jeton Noktası. */
+/** Where the sender's coins came from: the store (refundable for a week) or a Coins Bank. */
 export type LockChannel = 'store' | 'jeton';
 export type DiamondLock = {
   id: string;
@@ -19,7 +19,7 @@ export type DiamondLock = {
   source: EarningSource;
   fromId?: string;
   gift?: EarningGift;
-  /** Live mode: the server's name for the coins behind it ("Google Play", "Jeton Noktası", "Elmastan çevrildi"…). */
+  /** Live mode: the server's name for the coins behind it ("Google Play", "Coins Bank", "Elmastan çevrildi"…). */
   label?: string;
   /** Live mode: epoch ms when the lock started. With unlockAt it gives the real lock length, whatever the channel. */
   lockedAt?: number;
@@ -31,14 +31,14 @@ const fmt = (n: number) => n.toLocaleString('tr-TR');
 
 export const lockDays = (channel: LockChannel, r: Rules = RULES) => (channel === 'jeton' ? r.jetonPendingDays : r.pendingDays);
 export const lockMs = (channel: LockChannel, r: Rules = RULES) => lockDays(channel, r) * DAY;
-export const channelLabel = (channel: LockChannel) => (channel === 'jeton' ? 'Jeton Noktası' : 'Mağaza jetonu');
+export const channelLabel = (channel: LockChannel) => (channel === 'jeton' ? 'Coins Bank' : 'Mağaza jetonu');
 
-/** The server's coin channels that lock for the short (Jeton Noktası) period (server/api/wallet.mjs CHANNELS). */
+/** The server's coin channels that lock for the short (Coins Bank) period (server/api/wallet.mjs CHANNELS). */
 const SERVER_JETON_CHANNELS = new Set(['jeton_noktasi', 'toptan', 'bozdurma', 'cevir']);
 
 /**
  * A lock as the server sends it (GET /api/wallet/earnings). The label and the length come from the server row
- * (its channel label, created_at and unlock_at), never from the two local channels: a Jeton Noktası passing on
+ * (its channel label, created_at and unlock_at), never from the two local channels: a Coins Bank passing on
  * store coins keeps the 7-day lock, and Çevir coins lock for 1 day. `giftOf` names the gift from the catalog.
  */
 export function fromServerLock(l: ServerLock, giftOf: (id: string) => { name: string; emoji: string } | undefined = () => undefined): DiamondLock {

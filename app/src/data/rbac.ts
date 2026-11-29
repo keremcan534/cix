@@ -55,7 +55,7 @@ export const PERMISSIONS: { key: PermissionKey; label: string; group: string; cr
   { key: 'agency_apps.decide', label: 'Başvuruyu kesin onaylama / reddetme / askıya alma', group: 'Ajans başvurusu', critical: true },
   { key: 'agencies.manage', label: 'Ajans hesabı yönetimi (sahip, yöneticiler, sözleşme)', group: 'Ajans başvurusu' },
   { key: 'agencies.commission', label: 'Ajans komisyon kuralı tanımlama', group: 'Ajans başvurusu', critical: true, minScope: 'platform' },
-  { key: 'agencies.coinsbank', label: 'Ajans Jeton Noktası erişimini etkinleştirme', group: 'Ajans başvurusu', critical: true },
+  { key: 'agencies.coinsbank', label: 'Ajans Coins Bank erişimini etkinleştirme', group: 'Ajans başvurusu', critical: true },
   { key: 'agencies.payout', label: 'Ajans ödeme yetkisi, finansal doğrulama ve ödeme onayı', group: 'Ajans başvurusu', critical: true, minScope: 'platform' },
   { key: 'agencies.performance', label: 'Atanmış ajansların performansını görüntüle', group: 'Ajans başvurusu' },
   { key: 'games.manage', label: 'Oyun kataloğu, VIP şartı, limit ve sağlayıcı ayarları', group: 'Oyun', critical: true, minScope: 'platform' },

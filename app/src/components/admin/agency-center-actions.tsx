@@ -27,7 +27,7 @@ const ROLE_TEXT: Record<string, string> = {
   user: 'Üye',
   moderator: 'Moderatör',
   admin: 'Yönetici',
-  coins_bank: 'Jeton Noktası hesabı',
+  coins_bank: 'Coins Bank hesabı',
 };
 
 export function CenterActions({ nodes, demo, after }: { nodes: TreeNode[]; demo: boolean; after: () => void }) {

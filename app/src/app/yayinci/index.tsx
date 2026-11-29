@@ -140,9 +140,9 @@ function Dashboard() {
   const exchange = () =>
     // Diamonds turn into coins only in the main Coins Bank account (lib/coins-bank); hosts cash out instead.
     // Only the withdrawable part: locked diamonds (lib/diamond-locks) wait for their lock.
-    showAlert('Anında bozdur', `Jeton Noktası çekilebilir elmasını resmi değerinden hemen öder: ${free.toLocaleString('tr-TR')} elmas ≈ ${Math.floor(diamondValueTl(free, liveRules())).toLocaleString('tr-TR')} TL. Senden ücret kesilmez.${locked > 0 ? `\n\n${locked.toLocaleString('tr-TR')} elmasın kilidi henüz açılmadı.` : ''}`, [
+    showAlert('Anında bozdur', `Coins Bank çekilebilir elmasını resmi değerinden hemen öder: ${free.toLocaleString('tr-TR')} elmas ≈ ${Math.floor(diamondValueTl(free, liveRules())).toLocaleString('tr-TR')} TL. Senden ücret kesilmez.${locked > 0 ? `\n\n${locked.toLocaleString('tr-TR')} elmasın kilidi henüz açılmadı.` : ''}`, [
       { text: 'Kapat', style: 'cancel' },
-      { text: "Jeton Noktası'na git", onPress: () => router.push('/coins-bank') },
+      { text: "Coins Bank'a git", onPress: () => router.push('/coins-bank') },
     ]);
 
   return (
@@ -171,7 +171,7 @@ function Dashboard() {
                 <Ionicons name="cash-outline" size={18} color="#fff" />
                 <Text style={styles.balanceBtnText}>Para çek</Text>
               </Pressable>
-              {/* Live: /coins-bank is the server's Jeton Noktası, where the diamonds are sold to a bank. */}
+              {/* Live: /coins-bank is the server's Coins Bank, where the diamonds are sold to a bank. */}
               <Pressable style={styles.balanceBtn} onPress={exchange}>
                 <Ionicons name="flash-outline" size={18} color="#fff" />
                 <Text style={styles.balanceBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
@@ -198,9 +198,8 @@ function Dashboard() {
               ? `${RULES.agencyHostInactiveDays} gün çevrimiçi olmazsan ajanstan düşersin. Döndüğünde ${RULES.hostAgencyJoinDays} gün içinde bir ajansa katılabilirsin; katılmazsan yönetim yayıncısı olursun. Kazancın etkilenmez.`
               : `Kayıttan itibaren ${RULES.hostAgencyJoinDays} gün içinde bir ajansa katılmazsan yönetim hesabına (platform) bağlanırsın: kazancını almaya ve para çekmeye sorunsuz devam edersin, sadece senin üzerinden ajans komisyonu oluşmaz. ${joinDaysLeft > 0 ? `Kalan süre: ${joinDaysLeft} gün.` : 'Bu süre doldu: yönetim yayıncısısın. Bir ajansa artık kodla katılamazsın, yalnız ajansın ve merkezin onayladığı transfer talebiyle geçebilirsin.'}`}
           </Text>
-          {!agency && (
-            <TextLink title={joinDaysLeft > 0 ? 'Ajansa katıl' : 'Transfer talebi oluştur'} color={colors.gold} onPress={() => router.push('/ajans')} />
-          )}
+          {/* Joining is Ben › Yayıncı ol only (owners, 29 Nov 2026); a streamer past her days still asks for a transfer here. */}
+          {!agency && joinDaysLeft <= 0 && <TextLink title="Transfer talebi oluştur" color={colors.gold} onPress={() => router.push('/ajans')} />}
         </View>
 
         <Card style={{ gap: 10 }}>
@@ -245,6 +244,7 @@ function Dashboard() {
           <Stat label="Para çekme" value={`${withdrawals.length} talep`} />
         </View>
 
+        {agency && (
         <Pressable onPress={() => router.push('/ajans')}>
           <Card style={styles.perk}>
             <Text style={{ fontSize: 28 }}>{agency?.logo ?? '🏢'}</Text>
@@ -255,6 +255,7 @@ function Dashboard() {
             <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
           </Card>
         </Pressable>
+        )}
 
         <Analytics />
 

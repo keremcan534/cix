@@ -181,7 +181,7 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
     assert.equal(coinsAt(10_000), coinsAt(10_000, RULES.usdTry));
   });
 
-  test('Jeton Noktası: elmas bozdurma ve toptan fiyat sunucuyla aynı', () => {
+  test('Coins Bank: elmas bozdurma ve toptan fiyat sunucuyla aynı', () => {
     const ex = server.EXCHANGE as unknown as { bankFee: number };
     assert.equal(ex.bankFee, RULES.coinsBankExchangeFee);
     assert.equal(server.WHOLESALE_TL, RULES.coinsBankWholesaleTlPer1000, 'toptan fiyat');

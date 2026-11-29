@@ -105,6 +105,9 @@ const signalListeners = new Set<(roomId: string, from: string, msg: RoomSignal) 
 const seatListeners = new Set<(roomId: string, seat: number | null) => void>();
 const pkListeners = new Set<(roomId: string) => void>();
 const roomListeners = new Set<(roomId: string) => void>();
+/** Cilveli Mod changed (server/api/cilve.mjs): read it again. Sohbeti temizle: empty the room's chat. */
+const cilveListeners = new Set<(roomId: string) => void>();
+const chatClearListeners = new Set<(roomId: string, by: string | null) => void>();
 /** A bag packet: which bag, and whether it is the draw's (the bag was just drawn) rather than a new bag. */
 /**
  * The room's rocket (server/api/room-rocket.mjs): a level launched, then who won what (a few words per prize, as the
@@ -263,6 +266,12 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
   if (from === null) {
     if (isServerPk(raw)) return pkListeners.forEach((l) => l(roomId));
     if (isServerRoom(raw)) return roomListeners.forEach((l) => l(roomId));
+    // Cilveli Mod and Sohbeti temizle (server/api/cilve.mjs): only the server sends these, so no phone can fake them.
+    if (isServerCilve(raw)) return cilveListeners.forEach((l) => l(roomId));
+    if (isServerChatClear(raw)) {
+      const by = (raw as Record<string, unknown>).by;
+      return chatClearListeners.forEach((l) => l(roomId, typeof by === 'string' && by.length <= 64 ? by : null));
+    }
     // A mic invite was sent or answered, the room poll changed (server/api/room-social.mjs): read it again.
     if (isServerInvite(raw)) {
       const p = raw as Record<string, unknown>;
@@ -351,6 +360,10 @@ export const isServerPk = (raw: unknown) => !!raw && typeof raw === 'object' && 
 /** The server's room packet: the room's level, mics or layout changed (server/api/rooms.mjs, gifts.mjs, admin.mjs);
  *  read the room from the server. */
 export const isServerRoom = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'room';
+/** The server's Cilveli Mod packet: the mode, a reset or the values changed; read them again. */
+export const isServerCilve = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'cilve';
+/** The server's Sohbeti temizle packet: the room's staff cleared the chat for everyone. */
+export const isServerChatClear = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'chatClear';
 /** An older server's room bag packet, dropped here: the room bag is not in the app. */
 export const isServerBag = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'bag';
 
@@ -463,6 +476,18 @@ export function onServerPk(roomId: string, fn: () => void) {
   const l = (r: string) => r === roomId && fn();
   pkListeners.add(l);
   return () => void pkListeners.delete(l);
+}
+/** The server says this room's Cilveli Mod changed; returns the unsubscribe. */
+export function onServerCilve(roomId: string, fn: () => void) {
+  const l = (r: string) => r === roomId && fn();
+  cilveListeners.add(l);
+  return () => void cilveListeners.delete(l);
+}
+/** The room's staff cleared the chat for everyone (`by`: their server id); returns the unsubscribe. */
+export function onServerChatClear(roomId: string, fn: (by: string | null) => void) {
+  const l = (r: string, by: string | null) => r === roomId && fn(by);
+  chatClearListeners.add(l);
+  return () => void chatClearListeners.delete(l);
 }
 /** The server says this room changed (level, mics, layout); returns the unsubscribe. */
 export function onServerRoom(roomId: string, fn: () => void) {

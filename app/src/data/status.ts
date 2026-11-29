@@ -1,7 +1,7 @@
 // Status systems: VIP 1–10 (SVIP, recharge experience), VIP subscription (Abonelik), Rütbe (noble, monthly title).
 import type { ArtName } from '@/components/Art';
 
-// --- VIP 1–10 (SVIP): 1 loaded coin = 1 experience point (store, Jeton Noktası, management load; owners 24 Nov 2026)
+// --- VIP 1–10 (SVIP): 1 loaded coin = 1 experience point (store, Coins Bank, management load; owners 24 Nov 2026)
 export const SVIP_LEVELS = [
   { level: 1, xp: 25_000, rights: 2, colors: ['#134E4A', '#0F172A'] as [string, string], emoji: '💠', art: 'svip-01' as ArtName },
   { level: 2, xp: 62_500, rights: 3, colors: ['#14532D', '#052E16'] as [string, string], emoji: '🟢', art: 'svip-02' as ArtName },

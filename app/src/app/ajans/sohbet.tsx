@@ -37,7 +37,7 @@ function DemoAgencyChat() {
           roomId="r2"
           quickActions={[
             { key: 'panel', label: 'Ajans paneli', emoji: '📊', onPress: () => router.push('/ajans') },
-            { key: 'bank', label: 'Jeton Noktası', emoji: '🏦', onPress: () => router.push('/coins-bank') },
+            { key: 'bank', label: 'Coins Bank', emoji: '🏦', onPress: () => router.push('/coins-bank') },
             { key: 'net', label: 'Üye ağı', emoji: '🌐', onPress: () => router.push('/ajans/ag') },
           ]}
         />

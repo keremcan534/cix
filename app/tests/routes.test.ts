@@ -66,8 +66,8 @@ describe('Canlı sürümde demo ekranları', () => {
     }
   });
 
-  // Jeton Noktası is on the server (lib/live/jeton): the banks, a host's diamond sale, a bank's stock and coin sales.
-  test('Jeton Noktası canlıda sunucudan', () => {
+  // Coins Bank is on the server (lib/live/jeton): the banks, a host's diamond sale, a bank's stock and coin sales.
+  test('Coins Bank canlıda sunucudan', () => {
     assert.match(readFileSync(join(APP, 'coins-bank.tsx'), 'utf8'), /liveMode\(\) \? <LiveCoinsBank \/> : <DemoCoinsBank \/>/);
     assert.match(readFileSync(join(APP, '../components/coins-bank-live.tsx'), 'utf8'), /from '@\/lib\/live\/jeton'/);
   });

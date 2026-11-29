@@ -39,7 +39,7 @@ export type Rules = {
   autoApproveUnderDiamonds: number; // smaller payouts are auto-approved, larger ones need manual review
   /** Days the diamonds from a gift of store-bought coins (Google Play / App Store) stay locked: refund window. */
   pendingDays: number;
-  /** Days the diamonds from a gift of coins bought at a Jeton Noktası (coins bank) stay locked. */
+  /** Days the diamonds from a gift of coins bought at a Coins Bank (coins bank) stay locked. */
   jetonPendingDays: number;
   bonusCashable: number; // 0 = bonus credits can never be withdrawn
   // Host & agency lifecycle
