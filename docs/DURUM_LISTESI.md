@@ -421,6 +421,15 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 - Eski tabloda Patron koltuğu Lv.10'da yazıyordu ve odada olmayan şeyler (özel oda hediyeleri, özel tema…) vardı;
   kaldırıldı. "XP kaynakları" satırı da düzeldi: yalnızca odada gönderilen hediyeler sayılır (1 jeton = 1 XP).
 
+## İz satırlarında hediyenin kendi resmi (30 Kasım 2026)
+
+- Panelde resmi değişen bir iz hediyesi (Kar Topu → Büyülü Meşale) odadaki sohbet satırında eski emojisiyle (❄️)
+  görünüyordu. Yeni APK'da satır hediyenin resmiyle başlar ve hediyeleri bugünkü adlarıyla yazar. Temizleyen hediye
+  de adıyla geçer. Aynısı Muzip rafının notunda ve kendi profilimdeki notta.
+- Oda dışındaki bildirim (sunucu, eski APK'lar dahil) resmi olan hediyeyi adıyla yazar.
+- Eski APK'lar odada emojiyi göstermeye devam eder.
+- Telefonda denenmedi; uygulama ve sunucu testleri geçiyor.
+
 ## Hızlı kontroller ve Cilveli Mod (29 Kasım 2026)
 
 - Odanın üst çubuğundaki ayarlar düğmesi (oda sahibi ve yöneticiler) artık ekranın üstünden aşağı inen kısa bir **Hızlı kontroller** paneli açar:

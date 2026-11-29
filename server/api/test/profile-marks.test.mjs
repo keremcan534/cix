@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 
 import { startApi } from './harness.mjs';
+import { markPushText } from '../profile-mark-rules.mjs';
 
 // A fake LiveKit: what the server tells the rooms (SendData packets).
 const lkCalls = [];
@@ -313,6 +314,34 @@ describe('Profil izleri', () => {
     assert.equal((await ok(kaka(ali, ayse), 'düz kaka')).mark, undefined);
     await ok(call('POST', '/api/admin/gifts/reset', { id: 'k1', fields: ['mark'] }, admin.session), 'kural geri');
     await sleep(300);
+  });
+
+  test('temizleyen hediye pakette kimliğiyle gelir; resmi olan hediye bildirimde adıyla (30 Kasım 2026)', async () => {
+    const up = await ok(call('POST', '/api/media/upload-url', { kind: 'gifticon', contentType: 'image/png', size: 1000 }, admin.session), 'ikon adresi');
+    const rose = await ok(call('POST', '/api/admin/gifts', { cat: 'gameplay', icon: up.publicUrl, name: 'Gül Suyu', emoji: '🌹', price: 1500, mark: { role: 'clean', kind: 'kaka' } }, admin.session), 'temizleyen');
+    await sleep(300);
+    const r = await ok(kaka(ali, ayse), 'kaka');
+    assert.equal(r.mark.clean, '🌹', 'en ucuz temizleyen');
+    assert.equal(r.mark.cleanGift, rose.gift.id);
+    const words = { k1: null, [rose.gift.id]: 'Gül Suyu' };
+    assert.equal(markPushText(r.mark, 'Ali', (id) => words[id] ?? null), 'Ali sana 💩 attı; 24 saat kalır ya da biri Gül Suyu gönderene kadar');
+    await ok(call('POST', '/api/admin/gifts/delete', { id: rose.gift.id }, admin.session), 'sil');
+    await sleep(300);
+    const again = await ok(kaka(deniz, ayse), 'ikinci kaka');
+    assert.equal(again.mark.cleanGift, 'k2', 'silinince Temizlik Suyu');
+    assert.equal(again.mark.clean, '💧');
+    await ok(su(can, ayse), 'temizle');
+  });
+
+  test('bildirim metni: resmi olan hediye adıyla, olmayan emojiyle; eski paket emojiyle', () => {
+    const mark = { role: 'leave', kind: 'kar', gift: 'g1', emoji: '❄️', minutes: 90, clean: '💘', cleanGift: 'g2' };
+    const words = { g1: 'Büyülü Meşale', g2: 'Kalp Suyu' };
+    assert.equal(markPushText(mark, 'KaaN', (id) => words[id] ?? null), 'KaaN sana Büyülü Meşale attı; 1 saat 30 dakika kalır ya da biri Kalp Suyu gönderene kadar');
+    assert.equal(markPushText(mark, 'KaaN', () => null), 'KaaN sana ❄️ attı; 1 saat 30 dakika kalır ya da biri 💘 gönderene kadar');
+    assert.equal(markPushText({ ...mark, cleanGift: undefined }, 'KaaN', (id) => words[id] ?? null), 'KaaN sana Büyülü Meşale attı; 1 saat 30 dakika kalır ya da biri 💘 gönderene kadar');
+    assert.equal(markPushText({ ...mark, clean: null }, 'KaaN', (id) => words[id] ?? null), 'KaaN sana Büyülü Meşale attı; 1 saat 30 dakika kalır');
+    assert.equal(markPushText({ role: 'clean', kind: 'kar', gift: 'g2', emoji: '💘' }, 'KaaN'), null);
+    assert.equal(markPushText(null, 'KaaN'), null);
   });
 
   test('Canlı ayar 0: profil izleri kapalı, hediyeler düz; açınca izler yeniden görünür', async () => {

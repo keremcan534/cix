@@ -255,6 +255,15 @@ export const giftSoon = (id) => builtinGift(id)?.soon === true;
 export const giftNameOf = (id) => builtinGift(id)?.name ?? snap.rows.get(id)?.name ?? null;
 /** A gift's emoji now, a taken-down or deleted one's too (Profil izleri's badge); null when nothing has this id. */
 export const giftEmojiOf = (id) => builtinGift(id)?.emoji ?? snap.rows.get(id)?.emoji ?? null;
+/**
+ * How a text line names a gift (Profil izleri's push): its name when staff gave it a picture (its emoji may be an old
+ * one: Kar Topu became Büyülü Meşale and kept ❄️), else its emoji. Null when nothing has this id.
+ */
+export function giftWordOf(id) {
+  const g = builtinGift(id) ?? snap.rows.get(id);
+  if (!g) return null;
+  return g.icon && g.name ? g.name : g.emoji;
+}
 /** Every admin's gift that isn't deleted (the profile's Vitrin counts them; the app's own it counts anyway). */
 export const customGiftIds = () => [...snap.rows.values()].filter((g) => !g.builtin && !g.deleted).map((g) => g.id);
 

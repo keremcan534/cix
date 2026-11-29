@@ -13,7 +13,7 @@ import { Animated, Easing, Image, StyleSheet, View, type ImageSourcePropType } f
 import { GiftArt } from '@/components/GiftArt';
 import { Text } from '@/components/text';
 import { markKinds, useLiveCatalog } from '@/lib/live/catalog-live';
-import { cleanGiftFor, markKeyOf } from '@/lib/live/marks-live';
+import { cleanGiftFor, giftWordOf, markKeyOf } from '@/lib/live/marks-live';
 import { useMarkOf } from '@/lib/mark-store';
 import { markLayerOf, ownMarkNote } from '@/lib/profile-marks';
 import { useSettings } from '@/store';
@@ -136,7 +136,7 @@ export function OwnMarkNote({ style, textColor }: { style?: object; textColor?: 
     <View style={[s.note, style]} accessibilityRole="text">
       <GiftArt giftId={mark.gift} emoji={mark.emoji} size={22} />
       <Text style={[s.noteText, textColor ? { color: textColor } : null]} numberOfLines={4}>
-        {ownMarkNote(mark, clean?.emoji ?? null)} Kimlerin yeni iz bırakabileceğini Ayarlar › Gizlilik’ten seçebilirsin.
+        {ownMarkNote(mark, clean ? giftWordOf(clean.id, clean.emoji).word : null, undefined, giftWordOf(mark.gift, mark.emoji).word)} Kimlerin yeni iz bırakabileceğini Ayarlar › Gizlilik’ten seçebilirsin.
       </Text>
     </View>
   );
