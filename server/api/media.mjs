@@ -30,6 +30,9 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { FILE_PATH, HttpError, auth, db, env, limit, readJson, servedFiles } from './core.mjs';
+import { rankStep } from './family-rules.mjs';
+import { familyRulesOf } from './live-registry.mjs';
+import { live } from './live-settings.mjs';
 
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'application/x-svga': 'svga', 'application/json': 'json' };
 // What phones call the usual music files (the app names a file's type from its ending when the phone doesn't).
@@ -60,6 +63,12 @@ const KINDS = {
   // room's card picture (800 × 800).
   roombg: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 4 * 1024 * 1024, may: hasOpenRoom, refused: 'Özel süsleme açık bir odası olan oda sahipleri için' },
   roomcover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 2 * 1024 * 1024, may: mayChangeCover, refused: 'Oda kapağını oda sahibi veya Süper Yönetici değiştirebilir' },
+  // A family's cover (family-manage.mjs), cut to 1280 × 720 on the phone: for members whose rank may change the family.
+  familycover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 2 * 1024 * 1024, may: mayEditFamily, refused: 'Aile kapağını ailenin yöneticileri değiştirebilir' },
+  // The family chat's photos and voice notes (family-chat.mjs, Aile Faz 2): a member's; a voice note is read back and
+  // checked (an MP4 sound file within the family's longest voice note) before the chat shows it.
+  familychat: { types: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'], max: 8 * 1024 * 1024, may: inAFamily, refused: 'Aile sohbetine yalnız ailenin üyeleri fotoğraf gönderir' },
+  familyvoice: { types: ['audio/mp4', 'audio/x-m4a', 'audio/m4a'], max: 3 * 1024 * 1024, may: inAFamily, refused: 'Aile sohbetine yalnız ailenin üyeleri sesli mesaj gönderir' },
   // An event's cover (events.mjs), cut to 1280 × 720 on the phone: for owners of an open room, who apply for events.
   eventcover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 2 * 1024 * 1024, may: hasOpenRoom, refused: 'Etkinlik kapağını açık bir odası olan oda sahibi yükler' },
   // Yönetim › Hediyeler (custom-gifts.mjs), admins only: a gift's icon (a transparent PNG or WebP), its ready stacked
@@ -111,6 +120,15 @@ async function albumStreamer(uid) {
 /** Whether `uid` has an open room of their own (an owner's own background, room-decor.mjs). */
 async function hasOpenRoom(uid) {
   return (await db.query('SELECT 1 FROM rooms WHERE owner = $1 AND closed_at IS NULL', [uid])).rowCount > 0;
+}
+/** Whether `uid` is in an open family (the family chat's photos and voice notes). */
+async function inAFamily(uid) {
+  return (await db.query('SELECT 1 FROM family_members fm JOIN families f ON f.id = fm.family_id AND f.closed_at IS NULL WHERE fm.user_id = $1', [uid])).rowCount > 0;
+}
+/** Whether `uid`'s rank may change their family (Canlı ayarlar › Aile yetkileri › Aileyi düzenleme; family-manage.mjs). */
+async function mayEditFamily(uid) {
+  const m = (await db.query('SELECT fm.rank FROM family_members fm JOIN families f ON f.id = fm.family_id AND f.closed_at IS NULL WHERE fm.user_id = $1', [uid])).rows[0];
+  return !!m && rankStep(m.rank) <= familyRulesOf(live()).perms.profile;
 }
 /** Whether `uid` may change some open room's cover: its owner or a Süper Yönetici of it (room-decor.mjs). */
 async function mayChangeCover(uid) {
@@ -173,7 +191,7 @@ const signed = (method, key, query = {}) =>
     expires: 60,
     query,
   });
-const FILE_KEY = /^(avatar|moment|dm|album|voice|private|notice|evidence|music|ticket|roombg|roomcover|eventcover|gifticon|giftvideo|giftsource|stickerart|shopframe|markart)\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
+const FILE_KEY = /^(avatar|moment|dm|album|voice|private|notice|evidence|music|ticket|roombg|roomcover|eventcover|familycover|familychat|familyvoice|gifticon|giftvideo|giftsource|stickerart|shopframe|markart)\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
 
 /** The storage key of one of our files from its public address (kind/<uploader>/<name>), else null. With
  *  `owner`, only a file that person uploaded. */

@@ -17,8 +17,12 @@
 // change (level: the points' level at the last write, level_said: the one told) by tellLevels, a moment after the
 // gift or reply and else by the sweep. Points that drop without a level change tell nothing. A notice never rings
 // the phone: the routes still send their pushes (request, accept, refuse, end) as before.
+//
+// İlişki (151, docs/ILISKI_SISTEMI_PLAN.md): a Çift bond is a relationship now. It never drops at night nor ends for
+// being quiet (spec §7), its notices speak of the relationship (relNotices), its old bond level changes are no news
+// (the Kalp Seviyesi replaces them), and a relationship made of a bond of before is introduced once (tellRelIntros).
 import { db } from './core.mjs';
-import { builtinGift } from './custom-gifts.mjs';
+import { builtinGift, giftNameOf } from './custom-gifts.mjs';
 import { live } from './live-settings.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { DECAY, KINDS, LEVELS, levelsOf } from './bond-rules.mjs';
@@ -78,6 +82,11 @@ export async function tellLevels(only = null) {
     only ? [only] : [],
   );
   for (const b of r.rows) {
+    // A relationship's old bond level (Lv1–20) is no news: its Kalp Seviyesi is (only an older APK still shows it).
+    if (b.kind === 'cift') {
+      await db.query('UPDATE bonds SET level_said = $2 WHERE id = $1 AND level_seq = $3', [b.id, b.level, b.level_seq]);
+      continue;
+    }
     const up = b.level > b.level_said;
     const ref = `bond:${b.id}:level:${b.level_seq + 1}`;
     for (const [target, partner] of [[b.a, { id: b.b, name: b.b_name }], [b.b, { id: b.a, name: b.a_name }]]) {
@@ -99,8 +108,77 @@ export async function tellLevels(only = null) {
   return r.rowCount;
 }
 
+/**
+ * A relationship's notices (a Çift bond, 151): the proposal with its gift (or İlk Bağ, free) and note, its answer,
+ * its end. 'taken': it closed because one of the two started a relationship with someone else; the sender hears that
+ * it closed (never why: a hidden relationship stays hidden), and the recipient hears of a withdrawal only when the
+ * sender is the one who did (`a_taken`).
+ */
+function relNotices(b) {
+  const A = { id: b.a, name: b.a_name };
+  const B = { id: b.b, name: b.b_name };
+  const held = Number(b.held_coins);
+  const back = Number(b.back ?? 0);
+  const free = b.proposal_gift === 'free';
+  const gift = free ? null : (giftNameOf(b.proposal_gift ?? 'bag-cift') ?? 'Teklif hediyesi');
+  const base = { bond: Number(b.id), kind: 'cift', relationship: true, status: 'done' };
+  const one = (target, partner, event, title, lines) => ({ target, ref: `bond:${b.id}:${event}`, title, body: lines.filter(Boolean).join('\n'), data: { ...base, event, partner } });
+  const returned = held > 0 ? `${fmt(back || held)} jetonun hesabına iade edildi.` : null;
+  switch (b.status) {
+    case 'pending': {
+      const hours = Math.max(1, Math.ceil((new Date(b.expires_at).getTime() - Date.now()) / 3_600_000));
+      return [
+        one(b.b, A, 'request', '💗 İlişki teklifi', [
+          `${A.name} sana ilişki teklif etti.`,
+          b.proposal_note ? `Mesajı: “${b.proposal_note}”` : null,
+          gift ? `Teklif hediyesi: ${gift} (${fmt(held)} jeton). Kabul edersen hediye sana elmas olarak geçer.` : 'Ücretsiz teklif (İlk Bağ).',
+          `${hours} saat içinde yanıtlamazsan teklif düşer${gift ? ' ve jeton gönderene döner' : ''}.`,
+        ]),
+      ];
+    }
+    case 'active':
+      return [
+        one(b.a, B, 'accept', '💗 İlişkiniz başladı', [`${B.name} ilişki teklifini kabul etti.`, gift ? `${gift} ona geçti.` : null, 'İlişkinizde puan düşmez; birlikte geçirdiğiniz zaman ilişkinizi büyütür.']),
+        one(b.b, A, 'accept', '💗 İlişkiniz başladı', [`${A.name} ile ilişkiniz başladı.`, gift ? `${gift} hesabına 💎 ${fmt(held)} elmas olarak geçti.` : null]),
+      ];
+    case 'refused':
+      return [one(b.a, B, 'refuse', 'İlişki teklifi kabul edilmedi', [`${B.name} ilişki teklifini kabul etmedi.`, returned])];
+    case 'expired':
+      return [one(b.a, B, 'expire', 'İlişki teklifinin süresi doldu', [`${B.name} ilişki teklifine zamanında yanıt vermedi.`, returned])];
+    case 'withdrawn':
+      if (b.end_reason === 'refund')
+        return [
+          one(b.a, B, 'refund', 'İlişki teklifi iptal edildi', [
+            `Bir jeton satın alman iade edildiği için ${B.name} kişisine gönderdiğin ilişki teklifi iptal edildi.`,
+            back > 0 ? `İade edilen satın almadan gelmeyen ${fmt(back)} jetonun hesabına döndü.` : 'Teklifin jetonları iade edilen satın almayla birlikte geri alındı.',
+          ]),
+        ];
+      if (b.end_reason === 'taken')
+        return [
+          one(b.a, B, 'closed', 'İlişki teklifi kapandı', [`${B.name} kişisine gönderdiğin ilişki teklifi artık kabul edilemiyor ve kapandı.`, returned]),
+          ...(b.a_taken ? [one(b.b, A, 'withdraw', 'İlişki teklifi geri çekildi', [`${A.name} sana gönderdiği ilişki teklifini geri çekti.`])] : []),
+        ];
+      return [one(b.b, A, 'withdraw', 'İlişki teklifi geri çekildi', [`${A.name} sana gönderdiği ilişki teklifini geri çekti.`])];
+    case 'ended': {
+      if (b.end_reason === 'block') return [];
+      if (b.end_reason === 'gone') {
+        const out = [];
+        if (!b.a_gone) out.push(one(b.a, B, 'end', 'İlişki bitti', [`${B.name} hesabını kapattığı için ilişkiniz bitti.`]));
+        if (!b.b_gone) out.push(one(b.b, A, 'end', 'İlişki bitti', [`${A.name} hesabını kapattığı için ilişkiniz bitti.`]));
+        return out;
+      }
+      const by = b.ended_by === b.a ? A : B;
+      const other = by === A ? B : A;
+      return [one(other.id, by, 'end', 'İlişki bitti', [`${by.name} ilişkinizi bitirdi.`, 'Kalp seviyesi ve ortak haklar sona erdi; jeton iadesi yok.'])];
+    }
+    default:
+      return [];
+  }
+}
+
 /** The notices of one bond's new status (`b`: its row with the two names, and `back`, the coins its refund returned). */
 function statusNotices(b) {
+  if (b.kind === 'cift') return relNotices(b);
   const A = { id: b.a, name: b.a_name };
   const B = { id: b.b, name: b.b_name };
   const k = label(b.kind);
@@ -169,6 +247,7 @@ export async function tellStatus(id = null) {
     const r = await db.query(
       `SELECT x.*, ua.name AS a_name, ub.name AS b_name, ua.deleted_at IS NOT NULL AS a_gone, ub.deleted_at IS NOT NULL AS b_gone,
               (SELECT l.amount FROM ledger l WHERE l.user_id = x.a AND l.currency = 'coin' AND l.ref = 'bond:' || x.id || ':iade') AS back,
+              EXISTS (SELECT 1 FROM relationship_members m WHERE m.user_id = x.a) AS a_taken,
               ${TODAY} - x.gift_day AS quiet
          FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
         WHERE x.told_status IS DISTINCT FROM x.status ${id === null ? '' : 'AND x.id = $1'} ORDER BY x.id LIMIT 200`,
@@ -203,7 +282,7 @@ export async function runBondDecay() {
     const r = await db.query(
       `WITH due AS (
          SELECT id, ${scoreSql()} AS s, ${TODAY} - gift_day AS quiet
-           FROM bonds WHERE status = 'active' AND (decayed_on IS NULL OR decayed_on < ${TODAY}) AND id > $5::bigint
+           FROM bonds WHERE status = 'active' AND kind <> 'cift' AND (decayed_on IS NULL OR decayed_on < ${TODAY}) AND id > $5::bigint
           ORDER BY id LIMIT ${BATCH} FOR UPDATE SKIP LOCKED),
        calc AS (
          SELECT id, s, coalesce($3::int > 0 AND quiet > $3::int, false) AS idle,
@@ -237,7 +316,7 @@ export async function warnQuietBonds() {
   const r = await db.query(
     `SELECT x.id, x.a, x.b, x.kind, x.gift_day::text AS day, ${TODAY} - x.gift_day AS quiet, ua.name AS a_name, ub.name AS b_name
        FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
-      WHERE x.status = 'active' AND x.gift_day < ${TODAY} - ($1::int - $2::int) AND x.gift_day >= ${TODAY} - $1::int
+      WHERE x.status = 'active' AND x.kind <> 'cift' AND x.gift_day < ${TODAY} - ($1::int - $2::int) AND x.gift_day >= ${TODAY} - $1::int
         AND x.idle_warned IS DISTINCT FROM x.gift_day
       ORDER BY x.id LIMIT 500`,
     [end, warn],
@@ -261,5 +340,38 @@ export async function warnQuietBonds() {
     }
     await db.query('UPDATE bonds SET idle_warned = gift_day WHERE id = $1 AND gift_day = $2::date', [b.id, b.day]);
   }
+  return r.rowCount;
+}
+
+/**
+ * The relationships made of a Çift bond of before (151 relationship_assign): both partners are told once what changed,
+ * then the mark. → how many were told.
+ */
+export async function tellRelIntros() {
+  const r = await db.query(
+    `SELECT x.id, x.a, x.b, ua.name AS a_name, ub.name AS b_name
+       FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
+      WHERE x.rel_intro_due AND x.status = 'active' ORDER BY x.id LIMIT 200`,
+  );
+  for (const b of r.rows) {
+    for (const [target, partner] of [[b.a, { id: b.b, name: b.b_name }], [b.b, { id: b.a, name: b.a_name }]]) {
+      await systemNotice({
+        target,
+        category: 'bond',
+        ref: `bond:${b.id}:relationship`,
+        push: false,
+        title: '💗 Çift bağınız artık İlişki',
+        body: [
+          `${partner.name} ile Çift bağınız yeni İlişki sistemine geçti.`,
+          'Puanınız korundu; gece düşüşünde kaybettiğiniz puan geri verildi.',
+          'İlişkide puan artık düşmez ve ilişki kendiliğinden bitmez.',
+        ].join('\n'),
+        data: { bond: Number(b.id), kind: 'cift', relationship: true, event: 'relationship', partner, status: 'done' },
+        link: BOND_LINK,
+      });
+    }
+    await db.query('UPDATE bonds SET rel_intro_due = false WHERE id = $1', [b.id]);
+  }
+  await db.query(`UPDATE bonds SET rel_intro_due = false WHERE rel_intro_due AND status <> 'active'`);
   return r.rowCount;
 }

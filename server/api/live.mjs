@@ -28,6 +28,7 @@ import { connectionEnded, roomEnded, sessionsEnded, trackPublished, trackUnpubli
 import { leftVoiceRoom, mayStay, refreshRoomMetaSoon, voiceAccess, voiceRoomStarted } from './rooms.mjs';
 import { voiceGrant } from './sanctions.mjs';
 import { noteRoomVisit } from './room-rank.mjs';
+import { coupleEntered } from './relationship-room.mjs';
 
 export const [LK_KEY, LK_SECRET] = (env.LIVEKIT_KEYS ?? '').split(/:\s*/);
 if (!LK_KEY || !LK_SECRET) throw new Error('LIVEKIT_KEYS missing');
@@ -117,6 +118,8 @@ async function onEvent(e) {
       await roomEntered(who, room);
       // A running event in the room counts them as come (events.mjs; never fails the webhook).
       await eventJoined(room, who);
+      // İlişki Lv5: their partner came in just before: the room plays the couple's entrance (never fails the webhook).
+      await coupleEntered(room, who, roomPacket);
       break;
     }
     case 'participant_left':
@@ -378,6 +381,8 @@ export const liveRoutes = {
     const room = url.searchParams.get('room') ?? '';
     if (!ROOM.test(room)) throw new HttpError(400, 'Geçersiz oda');
     await voiceAccess(room, u, url.searchParams.get('password'));
+    // A family's members-only room (family-rooms.mjs, Aile Faz 2): only its members and the room's own staff.
+    if (room.startsWith('oda-')) await (await import('./family-rooms.mjs')).familyRoomGate(room.slice(4), u);
     // The identity is the signed-in account, never a value from the request, so nobody can join as someone else.
     // Microphone, and the camera for a Video layout's camera seats (görüntülü yuva; the app sends it only from one).
     // No screen share.

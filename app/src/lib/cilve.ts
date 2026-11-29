@@ -27,3 +27,13 @@ export function cilveText(n: number): string {
   if (n >= 1_000) return short(n / 1_000, 'B');
   return String(Math.floor(n));
 }
+
+/**
+ * Who wears the crown: the people on a mic (`seated`, null for an empty mic) with the most cilve, when it is more than
+ * zero. A tie crowns each of them.
+ */
+export function cilveLeaders(values: Record<string, number>, seated: readonly (string | null)[]): Set<string> {
+  const on = seated.filter((u): u is string => !!u);
+  const top = Math.max(0, ...on.map((u) => values[u] ?? 0));
+  return new Set(top > 0 ? on.filter((u) => (values[u] ?? 0) === top) : []);
+}

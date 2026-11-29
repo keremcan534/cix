@@ -33,6 +33,7 @@ import { CHANNELS, creditCoins, diamondState, spendCoins, spendDiamonds } from '
 import { live } from './live-settings.mjs';
 import { recordIncome } from './agency-lib.mjs';
 import { voidRefundedBonds } from './bonds.mjs';
+import { reverseGiftXp } from './relationship-xp.mjs';
 import { refundItems } from './economy.mjs';
 import { voidRefundedBags } from './lucky-bags.mjs';
 import { HELD_EARNERS, voidRefundedHolds } from './message-holds.mjs';
@@ -148,7 +149,7 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
       )
     ).rows;
     locks = (
-      await c.query("SELECT id, user_id, amount, channel, created_at, unlock_at > now() AS locked FROM diamond_locks WHERE coin_lot = ANY($1::bigint[]) AND status = 'active' ORDER BY id", [
+      await c.query("SELECT id, user_id, amount, channel, created_at, gift_event, unlock_at > now() AS locked FROM diamond_locks WHERE coin_lot = ANY($1::bigint[]) AND status = 'active' ORDER BY id", [
         lots.map((l) => l.id),
       ])
     ).rows;
@@ -229,6 +230,8 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
     diamonds += take;
     unrecoveredDiamonds += amount - take;
   }
+  // İlişki: a refunded gift between partners gives back the İDP its coins made (relationship-xp.mjs).
+  await reverseGiftXp(c, locks, id);
   await c.query("UPDATE purchases SET status = 'refunded' WHERE id = $1", [id]);
   await addVipPoints(c, p.user_id, -Number(p.coins), 'store_refund', `refund:${id}`);
   // Coins already spent on shop items can't come back as coins: the buyer's items go, others' go to staff review.

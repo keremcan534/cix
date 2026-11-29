@@ -2,7 +2,7 @@
 // family room, gifts to new members, in the family room, Çift gifts to members, gifts from the family chat, the
 // daily check-in),
 // the weekly milestone chests, the family room, the week's ranking and highlights, active members, the Uyum Köşesi
-// pairs and the weekly bonus estimate.
+// pairs.
 //
 //   GET  /api/family/overview                → { tasks, me, chests, week, bonus, rank, room, highlights, active, pairs, checkedIn, online }
 //   POST /api/family/checkin                 → { checkedIn: true }
@@ -10,16 +10,18 @@
 //
 // Tasks give contribution points, never coins. A chest gives reward coins ('odul': only for the shop, never gifted,
 // exchanged or withdrawn), once per person and week whichever family they were in, when their family's week (gift
-// coins of its members) reached it and they did something for the family this week. The weekly bonus is shown as an
-// estimate (family level rate × the week): paying it is a management decision, nothing here pays it.
+// coins of its members) reached it and they did something for the family this week. There is no weekly family bonus
+// (the owners, 29 Nov 2026): the overview's bonus is zero for the older apps that still show it.
 import { bonusNotice } from './system-notices.mjs';
 import { HttpError, auth, claimRef, db, limit, once, readJson } from './core.mjs';
-import { CP_GIFT_IDS, FAMILY_RATES, taskPoints } from './family-rules.mjs';
+import { CP_GIFT_IDS, taskPoints } from './family-rules.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
-import { WEEK, familyView, membersOf, myMembership, statsOf } from './families.mjs';
+import { WEEK, familyView, membersOf, myMembership } from './families.mjs';
 import { privacyMap } from './privacy.mjs';
 import { creditCoins } from './wallet.mjs';
+import { visited } from './family-score.mjs';
+import { ecoOn } from './family-eco.mjs';
 
 const TZ = 'Europe/Istanbul';
 const DAY = (col) => `(${col} AT TIME ZONE '${TZ}')::date`;
@@ -111,12 +113,16 @@ async function overviewOf(uid) {
   const week = (await db.query(`SELECT ${DAY(WEEK)} AS w`)).rows[0].w;
   const weekKey = week instanceof Date ? week.toISOString().slice(0, 10) : String(week);
   const claimed = new Set((await db.query('SELECT chest FROM family_chest_claims WHERE user_id = $1 AND week = $2', [uid, weekKey])).rows.map((x) => x.chest));
-  const chests = rules.chests.map((c) => ({ id: c.id, need: c.need, coins: c.coins, reached: family.weekly >= c.need, claimed: claimed.has(c.id) }));
+  // With Aile Hazinesi on (Faz 5, owners' decision #2) the reward-coin chests are closed: none is offered.
+  const chests = ecoOn() ? [] : rules.chests.map((c) => ({ id: c.id, need: c.need, coins: c.coins, reached: family.weekly >= c.need, claimed: claimed.has(c.id) }));
 
-  // The week's rank among open families, by their week (the same as GET /api/families).
-  const all = await db.query('SELECT id FROM families WHERE closed_at IS NULL');
-  const stats = await statsOf(all.rows.map((x) => Number(x.id)));
-  const rank = 1 + Object.values(stats).filter((s) => s.weekly > family.weekly).length;
+  // The week's rank among open families, by their week (the same as GET /api/families): the others' as last counted
+  // (family_stats, every minute), mine now.
+  const rank =
+    1 +
+    Number(
+      (await db.query('SELECT count(*) AS n FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL WHERE st.family_id <> $1 AND st.weekly > $2', [id, family.weekly])).rows[0].n,
+    );
 
   const ids = members.map((m) => m.id);
   const pairs = await db.query(
@@ -152,7 +158,9 @@ async function overviewOf(uid) {
     chestMin: rules.chestMin,
     chests,
     week: { power: family.weekly, start: weekKey },
-    bonus: { rate: FAMILY_RATES[family.level - 1], pool: Math.round(family.weekly * FAMILY_RATES[family.level - 1]) },
+    // The weekly family bonus was only ever an estimate nobody paid; the owners took it away with the family spec
+    // (29 Nov 2026: a family gives no money). Older apps read zero.
+    bonus: { rate: 0, pool: 0 },
     rank,
     room,
     highlights: [...members]
@@ -170,6 +178,8 @@ async function overviewOf(uid) {
 export const familyMoreRoutes = {
   async 'GET /api/family/overview'(req) {
     const me = await auth(req);
+    // Aile Faz 3: opening Aile Merkezi is the day's visit (once a day, while the new levels are on).
+    await visited(me.id).catch((e) => console.error('family visit', e.message));
     return overviewOf(me.id);
   },
 
@@ -187,6 +197,8 @@ export const familyMoreRoutes = {
     const me = await auth(req);
     const b = await readJson(req);
     const rules = familyRulesOf(live());
+    // Aile Hazinesi (Faz 5) replaced these chests: no reward coins any more; an older app is told to update.
+    if (ecoOn()) throw Object.assign(new HttpError(409, 'Aile sandıkları artık Aile Hazinesi’nde. Uygulamayı güncelle.'), { extra: { code: 'update_required' } });
     const chest = rules.chests.find((c) => c.id === b.chest);
     if (!chest) throw new HttpError(400, 'Geçersiz sandık');
     limit(`family-chest:${me.id}`, 20);

@@ -18,7 +18,7 @@ import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { Art } from '@/components/Art';
 import { HOST_FRAME_SCALE, SEAT_ART } from '@/components/RoomArt';
-import { seatColorOf, type SeatColorId } from '@/data/seat-colors';
+import { isPlainSeat, seatColorOf, type SeatColorId } from '@/data/seat-colors';
 import { SeatPouf } from '@/components/room/seat-pouf';
 import { Gloss, Shine, useSpringPress } from '@/components/fx/surface';
 import { Photo } from '@/components/photo';
@@ -38,6 +38,9 @@ import { AssetView } from '@/components/fx/anim-player';
 import { ShopBubble } from '@/components/fx/shop-bubble';
 import type { Asset } from '@/data/animations';
 import { GlyphIcon, MIC_RING, UiIcon } from '@/components/UiIcon';
+import { RankBadge } from '@/components/rank/rank-badge';
+import { RankName } from '@/components/rank/rank-name';
+import type { RankLook } from '@/lib/rank-core';
 
 export type ChatMsg = FeedMsg;
 export type RoomRole = 'owner' | 'admin' | 'member';
@@ -66,6 +69,7 @@ export function Seat({
   teamColor,
   pkPoints,
   cilve,
+  cilveTop,
   avatarSize,
   slotWidth,
   roomTop,
@@ -78,7 +82,10 @@ export function Seat({
   mini,
   enterDelay,
   onPress,
+  rank,
 }: {
+  /** The seated person's Rütbe (badge after the name), as the server says others see it. */
+  rank?: RankLook | null;
   index: number;
   userId: string | null;
   /** The seated person's gender, for the speaking ring's color (VOICE_RING). */
@@ -111,6 +118,8 @@ export function Seat({
   pkPoints?: number;
   /** Cilveli Mod on (lib/live/cilve): the gift coins this person got in the room today, on the PK pill's line (a PK's own pill wins). */
   cilve?: number;
+  /** Cilveli Mod: the room's first in cilve now (owners, 30 Nov 2026: a crown on #1 all the while, as the PK's first). */
+  cilveTop?: boolean;
   /** Layout overrides (team PK arena). */
   avatarSize?: number;
   slotWidth?: number;
@@ -201,12 +210,13 @@ export function Seat({
   };
   // An empty or locked seat is the pouf in the room's seat color (a pending invite keeps the gold bubble); the host's
   // own photo sits in the gold host frame unless they wear a VIP or shop frame.
-  const pouf = !user && (locked || !invitee);
+  // Standart is the plain glass seat (no cushion), as before the colors.
+  const pouf = !user && (locked || !invitee) && !isPlainSeat(seatColor);
   const hostFrame = host && !mini ? SEAT_ART.hostFrame : undefined;
   const frameSize = Math.round(size * HOST_FRAME_SCALE);
   const muteText = modMuted ? ', yönetim tarafından susturuldu' : muted ? ', mikrofonu kapalı' : '';
   const label = user
-    ? `${index + 1}. mikrofon, ${user.name}${similarity !== undefined ? `, sana yüzde ${similarity} benzer` : ''}${muteText}${pkPoints !== undefined ? `, ${pkPoints} PK puanı` : ''}`
+    ? `${index + 1}. mikrofon, ${user.name}${similarity !== undefined ? `, sana yüzde ${similarity} benzer` : ''}${muteText}${pkPoints !== undefined ? `, ${pkPoints} PK puanı` : ''}${cilveTop ? ', cilvede birinci' : ''}`
     : `${index + 1}. mikrofon, ${locked ? 'kilitli' : invitee ? `${invitee} için davet bekliyor` : 'boş'}`;
 
   return (
@@ -266,6 +276,14 @@ export function Seat({
             </LinearGradient>
           )}
           {teamColor && user && <View pointerEvents="none" style={[styles.teamRing, { width: size + 8, height: size + 8, borderRadius: (size + 8) / 2, borderColor: teamColor }]} />}
+          {/* Cilvede birinci: a crown on the face's top left, tilted, clear of a frame's own ornament at the top. */}
+          {cilveTop && user && !mini && (
+            <Icon3D
+              name="crown"
+              size={Math.round(Math.max(14, size * 0.4))}
+              style={{ position: 'absolute', top: -Math.round(size * 0.22), left: -Math.round(size * 0.1), transform: [{ rotate: '-24deg' }], zIndex: 3 }}
+            />
+          )}
           {camera && user && (
             <View style={styles.camBadge} accessibilityLabel="Kamerası açık">
               <Ionicons name="videocam" size={10} color={semantic.liveInk} />
@@ -289,6 +307,7 @@ export function Seat({
             <Text style={[styles.seatName, name, !user && { color: colors.textDim, fontWeight: '500' }]} numberOfLines={1} maxFontSizeMultiplier={1}>
               {user ? user.name : invitee && !locked ? 'Davet' : `${index + 1}`}
             </Text>
+            {user && rank?.badge && <RankBadge tier={rank.tier} size={mark} />}
             {tick && <VerifiedBadge size={11} />}
           </View>
         )}
@@ -494,6 +513,9 @@ export function ChatLine({
   myName,
   onPerson,
   compact,
+  rankOf,
+  translation,
+  onTranslate,
 }: {
   msg: ChatMsg;
   bubbleId?: string;
@@ -511,6 +533,12 @@ export function ChatLine({
   onPerson?: (uid: string) => void;
   /** While typing: one short line (CompactLine). */
   compact?: boolean;
+  /** The writer's Rütbe (badge, name style) as the server says others see it; mine too. */
+  rankOf?: (userId: string) => RankLook | null;
+  /** Oda mesaj çevirisi: this line's translation (null text while it comes) and whether the original shows instead. */
+  translation?: { text: string | null; original: boolean };
+  /** "Çevir" under someone else's line (my Rütbe gives the right); a second tap switches original / translation. */
+  onTranslate?: (msg: ChatMsg) => void;
 }) {
   if (compact) return <CompactLine msg={msg} />;
   if (msg.bot) {
@@ -557,9 +585,11 @@ export function ChatLine({
     );
   }
   if (msg.system) {
+    // A line about a gift (Profil izleri) leads with the gift's picture as it is now, never an emoji it once had.
     return (
-      <View style={styles.systemMsg}>
-        <Text style={styles.systemText}>{msg.text}</Text>
+      <View style={[styles.systemMsg, msg.icon && styles.systemRow]}>
+        {msg.icon && <GiftArt giftId={msg.icon.giftId} emoji={msg.icon.emoji} size={18} />}
+        <Text style={[styles.systemText, msg.icon && { flexShrink: 1 }]}>{msg.text}</Text>
       </View>
     );
   }
@@ -568,6 +598,7 @@ export function ChatLine({
   // One the team added (Yönetim › Mağaza): its colours or picture, and its text colour.
   const shopLook = bubble?.remote?.bubble;
   const nameColor = msg.userId === 'me' ? colors.gold : '#FFC2DC';
+  const rank = msg.userId && rankOf ? rankOf(msg.userId) : null;
   const stickers = stickersOf(msg.text);
   // Avatar, name above, text in its own bubble: who said what reads at a glance, like a group chat.
   const body = stickers ? (
@@ -577,8 +608,16 @@ export function ChatLine({
       ))}
     </View>
   ) : (
-    <EmojiText text={messagePreview(msg.text)} style={shopLook ? [styles.chatText, { color: shopLook.text }] : styles.chatText} mentions={mentionNames} me={myName} />
+    <EmojiText
+      text={translation?.text && !translation.original ? translation.text : messagePreview(msg.text)}
+      style={shopLook ? [styles.chatText, { color: shopLook.text }] : styles.chatText}
+      mentions={mentionNames}
+      me={myName}
+    />
   );
+  // Translate: under someone else's words (not stickers), "Çevir", then "Orijinali göster" / "Çeviriyi göster".
+  const canTranslate = !!onTranslate && msg.userId !== 'me' && !stickers && !!msg.text.trim();
+  const translateLabel = !translation ? 'Çevir' : translation.text === null ? 'Çevriliyor…' : translation.original ? 'Çeviriyi göster' : 'Orijinali göster';
   const bubbleView = stickers ? (
     body
   ) : shopLook ? (
@@ -602,14 +641,29 @@ export function ChatLine({
       </Pressable>
       <View style={{ flexShrink: 1, gap: 2 }}>
         <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} onPress={who} disabled={!who}>
-          <Text style={[styles.chatName, { color: nameColor }]} numberOfLines={1}>
-            {u.name}
-          </Text>
+          {rank?.style ? (
+            <RankName style={[styles.chatName, { color: nameColor }]} styleKey={rank.style} tier={rank.tier}>
+              {u.name}
+            </RankName>
+          ) : (
+            <Text style={[styles.chatName, { color: nameColor }]} numberOfLines={1}>
+              {u.name}
+            </Text>
+          )}
           {u.vip && <Text style={styles.chatVip}>VIP</Text>}
+          {rank?.badge && <RankBadge tier={rank.tier} size={14} />}
           {bond && <BondChip bond={bond} />}
           {mentionsMe && <Text style={styles.chatMentionTag}>senden bahsetti</Text>}
         </Pressable>
         {mentionsMe ? <View style={styles.chatMention}>{bubbleView}</View> : bubbleView}
+        {canTranslate && (
+          <Pressable onPress={() => onTranslate!(msg)} disabled={translation?.text === null} hitSlop={6} accessibilityRole="button" accessibilityLabel={translateLabel}>
+            <Text style={styles.translate}>
+              {translation?.text && !translation.original ? '🌐 Çevrildi · ' : ''}
+              {translateLabel}
+            </Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -843,6 +897,7 @@ const styles = StyleSheet.create({
   giftText: { color: '#FDE7C2', fontSize: 13, flexShrink: 1 },
   giftName: { color: '#fff', fontWeight: '800' },
   failed: { color: '#FF9AA1', fontSize: 12, fontWeight: '700' },
+  translate: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontWeight: '700', marginLeft: 4 },
   // A soft dark shadow, so the name reads over a frame's hanging gems drawn behind it.
   seatName: { color: '#fff', fontSize: 12, fontWeight: '600', maxWidth: 64, textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 3 },
   // The name line of a face in a shop frame's picture: a label the hanging gems go behind (no vertical padding: the
@@ -853,6 +908,7 @@ const styles = StyleSheet.create({
   // Room events stay in the background of the conversation: no box shouting over people's messages.
   systemMsg: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, maxWidth: '92%' },
   systemText: { color: '#B9C7DE', fontSize: 12 },
+  systemRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // The community rules on entering a room: SimilarClub's own notice, set apart from people's lines and room notes.
   noticeMsg: { alignSelf: 'stretch', gap: 4, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: 'rgba(246,189,96,0.08)', borderWidth: 1, borderColor: 'rgba(246,189,96,0.35)' },
   noticeHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },

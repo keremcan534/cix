@@ -259,11 +259,14 @@ export function liveEquip(slot: string, sku: string | null) {
  * Mirrors a shop buy the store already took locally, at the price (and Rütbe days) the phone showed (api.shopBuy). A
  * refusal re-reads the real balance, and a moved price or tier the catalog too; `refused` hears the server's sentence.
  */
-export function liveShopBuy(sku: string, price: number, days: number | undefined, refused: (message: string) => void) {
+export function liveShopBuy(sku: string, price: number, days: number | undefined, refused: (message: string) => void, done?: () => void) {
   if (!liveMode() || !myId) return;
   api
     .shopBuy(sku, price, days)
-    .then((r) => applied(r))
+    .then((r) => {
+      applied(r);
+      done?.();
+    })
     .catch((e: unknown) => {
       if (e instanceof api.ApiError && e.status === 409 && (e.data.code === 'price_changed' || e.data.code === 'update_required')) void refreshLiveCatalog();
       refreshWallet().catch(() => {});
@@ -421,7 +424,7 @@ export function roomOf(r: api.ServerRoom): Room {
   const chips: Room['serverChips'] =
     r.pk === undefined
       ? roomChips.get(r.id)
-      : { pk: !!r.pk, ...(r.agency && { agency: r.agency.name }), ...(r.family && { family: r.family.name }), ...(r.weekRank && { weekRank: r.weekRank }) };
+      : { pk: !!r.pk, ...(r.agency && { agency: r.agency.name }), ...(r.family && { family: r.family.name }), ...(typeof r.family?.tag === 'string' && r.family.tag && { familyTag: r.family.tag.slice(0, 6) }), ...(r.family?.membersOnly === true && { familyLocked: true }), ...(r.weekRank && { weekRank: r.weekRank }) };
   if (chips) {
     room.serverChips = chips;
     roomChips.set(r.id, chips);

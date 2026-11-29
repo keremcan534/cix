@@ -70,6 +70,7 @@ import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, sv
 import { FX_PATH } from './fx.mjs';
 import { keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, verifyUpload, writeStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
+import { plansNow } from './shop-plan-rules.mjs';
 
 const positive = (v, d) => {
   const n = Number(v ?? d);
@@ -422,7 +423,11 @@ function lookOut(x) {
  * admin's frame its picture, an admin's entry effect that it has a video (in `fx`), its plate and its icon, an admin's
  * bubble or wave its look.
  */
-export function shopCatalog() {
+/**
+ * The shop for phones (GET /api/catalog?shop=1). `s`: the live settings (Çarşı süre paketleri: a 30-day item with no
+ * packages of its own gets 7 and 15 days, shop-plan-rules.mjs).
+ */
+export function shopCatalog(s) {
   return {
     items: allShopItems().map((x) => ({
       sku: x.sku,
@@ -432,7 +437,8 @@ export function shopCatalog() {
       days: x.days,
       minVip: x.minVip,
       // Güncelleme 8: its other durations, each with its own price (an older app reads none and sells the main one).
-      ...(x.days && x.plans.length ? { plans: x.plans } : {}),
+      // Its own from the panel, else the automatic 7 and 15 days of a 30-day item (Çarşı süre paketleri).
+      ...(x.days && plansNow(x, s).length ? { plans: plansNow(x, s) } : {}),
       ...(x.builtin ? { builtin: true } : {}),
       ...(x.enabled ? {} : { off: true }),
       // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).

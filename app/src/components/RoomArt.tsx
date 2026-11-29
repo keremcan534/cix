@@ -26,31 +26,48 @@ export const ROOM_THEME_ART: Record<RoomTheme, number> = {
   friends: require('../../assets/room/oda-tema-arkadaslik.png'),
 };
 
-// One badge per level group, in the order of ROOM_LEVEL_ICONS (data/catalog).
-const BRONZE = require('../../assets/room/oda-seviye-bronz.png');
-const SILVER = require('../../assets/room/oda-seviye-gumus.png');
-const GOLD = require('../../assets/room/oda-seviye-altin.png');
-const MEDAL = require('../../assets/room/oda-seviye-madalya.png');
-const HEART = require('../../assets/room/oda-seviye-kalp.png');
-const DIAMOND = require('../../assets/room/oda-seviye-elmas.png');
+// One badge per room level (the owners' 15, 29 Nov 2026), in level order; lib/room-level-theme names each level and
+// its badgeAsset (oda-seviye-N). Square, transparent, 288 px.
 const ROOM_LEVEL_ART: number[] = [
-  BRONZE,
-  BRONZE,
-  SILVER,
-  SILVER,
-  GOLD,
-  GOLD,
-  MEDAL,
-  MEDAL,
-  require('../../assets/room/oda-seviye-nisan.png'),
-  HEART,
-  HEART,
-  DIAMOND,
-  DIAMOND,
-  require('../../assets/room/oda-seviye-tac.png'),
-  require('../../assets/room/oda-seviye-uc-disli.png'),
+  require('../../assets/room/levels/oda-seviye-1.png'),
+  require('../../assets/room/levels/oda-seviye-2.png'),
+  require('../../assets/room/levels/oda-seviye-3.png'),
+  require('../../assets/room/levels/oda-seviye-4.png'),
+  require('../../assets/room/levels/oda-seviye-5.png'),
+  require('../../assets/room/levels/oda-seviye-6.png'),
+  require('../../assets/room/levels/oda-seviye-7.png'),
+  require('../../assets/room/levels/oda-seviye-8.png'),
+  require('../../assets/room/levels/oda-seviye-9.png'),
+  require('../../assets/room/levels/oda-seviye-10.png'),
+  require('../../assets/room/levels/oda-seviye-11.png'),
+  require('../../assets/room/levels/oda-seviye-12.png'),
+  require('../../assets/room/levels/oda-seviye-13.png'),
+  require('../../assets/room/levels/oda-seviye-14.png'),
+  require('../../assets/room/levels/oda-seviye-15.png'),
 ];
 export const roomLevelArt = (level: number) => ROOM_LEVEL_ART[Math.min(Math.max(level, 1), ROOM_LEVEL_ART.length) - 1];
+/**
+ * Each level's ribbon ("Lv.N Name", cut from the owners' badge sheet): drawn under the badge where a level is shown
+ * large (app/oda-seviye). About 5.5:1, transparent around its rounded ends.
+ */
+const ROOM_LEVEL_RIBBON: number[] = [
+  require('../../assets/room/levels/oda-seviye-1-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-2-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-3-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-4-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-5-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-6-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-7-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-8-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-9-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-10-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-11-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-12-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-13-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-14-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-15-tabela.png'),
+];
+export const roomLevelRibbon = (level: number) => ROOM_LEVEL_RIBBON[Math.min(Math.max(level, 1), ROOM_LEVEL_RIBBON.length) - 1];
 
 export const ROOM_ICON_ART = {
   activity: require('../../assets/room/oda-aktivite.png'),

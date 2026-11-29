@@ -40,7 +40,9 @@ import { roomPacket, roomService, voiceRoomsOf } from './live.mjs';
 import { paidCoins, spendCoins } from './wallet.mjs';
 import { marksView } from './profile-marks.mjs';
 import { marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
+import { NOT_SUSPENDED } from './rank-privilege-rules.mjs';
 import { wealthPoints } from './wheel.mjs';
+import { plansNow } from './shop-plan-rules.mjs';
 
 const DAY = 86_400_000;
 const SPEND_MAX = 10_000_000;
@@ -184,6 +186,19 @@ export function rewardChoices() {
     .filter((x) => x && PICKABLE.includes(x.kind))
     .map((x) => ({ sku: x.sku, kind: x.kind, kindName: REWARD_KIND_NAME[x.kind], name: x.name, days: x.days ?? null }));
 }
+/** Kademe eşyaları (rank-privileges.mjs): the shop's frames, mic effects and entry effects a Rütbe tier may wear. */
+const RANK_ITEM_KINDS = ['frame', 'micfx', 'entry'];
+export function rankItemChoices() {
+  const out = new Map();
+  for (const x of allShopItems()) out.set(x.sku, x);
+  for (const x of SHOP.values()) if (!out.has(x.sku)) out.set(x.sku, x);
+  return [...out.values()]
+    .map((x) => rewardItem(x.sku))
+    .filter((x) => x && RANK_ITEM_KINDS.includes(x.kind))
+    .map((x) => ({ sku: x.sku, kind: x.kind, kindName: REWARD_KIND_NAME[x.kind], name: x.name }));
+}
+/** Whether `sku` is a shop item of `kind` now (a removed one isn't worn). */
+export const rankItemOk = (sku, kind) => rewardItem(sku)?.kind === kind;
 /** The panel's reward of `sku` for `days` (empty: the shop's term): the item and the days to keep, or a 400 saying what to fix. */
 export function pickReward(sku, days) {
   const item = rewardItem(sku);
@@ -222,6 +237,10 @@ async function buyInTx(c, uid, item, ref, shown, source, { days, compiled } = {}
   const needVip = vipItemNeed('vip_store', item.minVip);
   if (needVip && vipLevelOf(me.svip_xp, st.noble?.tier) < needVip) throw err(403, `Bu ürün VIP ${needVip} ve üzeri için`, 'vip_required');
   startOf(item, st, 'buy');
+  // A Rütbe whose rights staff suspended gives nothing until they lift it: not sold meanwhile (rank-privileges.mjs).
+  if (item.kind === 'noble' && (await c.query(`SELECT NOT ${NOT_SUSPENDED('$1')} AS held`, [uid])).rows[0].held) {
+    throw err(409, 'Rütbe ayrıcalıkların şu an askıda; destek ekibine yazabilirsin', 'rank_suspended');
+  }
   if (Number(me.coins) < item.price) throw err(409, 'Yetersiz jeton', 'insufficient');
   const use = PAID_ONLY.includes(item.kind) ? 'paid' : 'items';
   if (use === 'paid' && (await paidCoins(c, uid)) < item.price) throw err(409, 'Özel numara sadece satın alınan jetonla alınır', 'reward_coins_only');
@@ -292,6 +311,8 @@ export async function economyOf(uid, q = db) {
     items: [...st.items.values()].map((x) => ({ sku: x.sku, kind: x.kind, until: iso(x.until), source: x.source, ...(x.origin ? { origin: x.origin } : {}) })),
     equipped: wornOf(u.equipped, (slot, sku) => st.items.get(sku)?.kind === slot),
     noble: st.noble && { tier: st.noble.tier, until: iso(st.noble.until) },
+    // Their Rütbe runs, but staff suspended its rights (rank-privileges.mjs); an older app doesn't read it.
+    rankSuspended: (await q.query(`SELECT NOT ${NOT_SUSPENDED('$1')} AS held`, [uid])).rows[0].held,
     vipLevel: vipLevelOf(u.svip_xp, st.noble?.tier),
     wealthXp: await wealthPoints(q, uid),
     rewardCoins: Number(u.reward),
@@ -310,25 +331,35 @@ export async function looksOf(ids, q = db, viewer = null) {
   if (!ids.length) return {};
   const r = await q.query(
     `SELECT u.id, u.name, u.equipped, u.svip_xp, u.gender, u.gender_hidden, u.avatar_url,
-            (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = u.id AND e.kind = 'noble' AND ${LIVE}) AS noble,
+            -- Rütbe as others see it: none while staff suspended their Rütbe rights (rank-privileges.mjs).
+            (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = u.id AND e.kind = 'noble' AND ${LIVE} AND ${NOT_SUSPENDED('u.id')}) AS noble,
             (SELECT coalesce(array_agg(e.kind || ':' || e.sku), '{}') FROM entitlements e WHERE e.user_id = u.id AND e.kind = ANY($2::text[]) AND ${LIVE}) AS owned,
             (SELECT json_agg(json_build_object('kind', m.kind, 'gift_id', m.gift_id, 'expires_at', m.expires_at) ORDER BY m.id) FROM profile_marks m
               WHERE m.user_id = u.id AND m.cleared_at IS NULL AND m.expires_at > now()) AS marks,
-            p.profile_marks, p.marks_from,
+            p.profile_marks, p.marks_from, rp.prefs AS rank_prefs, rp.choices AS rank_choices,
             ($3::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower = u.id AND f.followee = $3)) AS follows_viewer
-       FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id WHERE u.id = ANY($1::uuid[])`,
+       FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN rank_user_preferences rp ON rp.user_id = u.id
+      WHERE u.id = ANY($1::uuid[])`,
     [ids, SLOTS, viewer],
   );
   const out = {};
+  // Imported here: rank-privileges.mjs reads this module (statusOf); its look helper runs only inside the call.
+  const { rankLookOf, rankItemsOf } = await import('./rank-privileges.mjs');
   for (const x of r.rows) {
     const worn = wornOf(x.equipped, (slot, sku) => x.owned.includes(`${slot}:${sku}`));
-    const noble = x.noble === null ? null : Number(x.noble);
+    // Rütbe as others see it (rank-privileges.mjs): nothing of it when they hid their badge (old apps' `noble` too).
+    const rank = x.noble === null ? null : rankLookOf(Number(x.noble), x.rank_prefs ?? {}, x.rank_choices ?? {});
+    // Kademe eşyaları: their tier's frame, mic effect and entry effect where they wear nothing of their own.
+    if (rank) for (const [slot, sku] of Object.entries(rankItemsOf(rank.tier, x.rank_prefs ?? {}))) worn[slot] ??= sku;
+    const noble = rank === null ? null : Number(x.noble);
     const marksFrom = marksRuleOf(x.profile_marks ?? true, x.marks_from);
     const refused = marksFrom === 'nobody' || (viewer !== null && viewer !== x.id && !marksAllow(marksFrom, x.follows_viewer));
     // The gender colors their speaking ring in rooms (pink, blue); a hidden one is none, as on the profile.
     out[x.id] = {
       ...Object.fromEntries(SLOTS.map((s) => [s, worn[s] ?? null])),
       noble,
+      // What new apps draw of it: { tier, badge, style, listed, card } or null (rank-privileges.mjs rankLookOf).
+      rank,
       vipLevel: vipLevelOf(x.svip_xp, noble),
       gender: x.gender_hidden ? null : (x.gender ?? null),
       // Their name and photo: a room knows its people from the voice connection by id and name only, so someone no
@@ -494,8 +525,9 @@ export const economyRoutes = {
     if (waiting?.soon && waiting.enabled !== false) throw new HttpError(409, `${waiting.name} yakında satışa çıkacak`);
     if (!sold) throw new HttpError(400, 'Bu ürün artık satışta değil');
     // A Rütbe package (7, 30 or 90 days, Seviye ayarları) or a shop item's other duration (Yönetim › Mağaza,
-    // Güncelleme 8): the one of the days the phone showed; any other days get the main term (and a 409 below).
-    const plan = sold.kind !== 'noble' && Number.isSafeInteger(b.days) && b.days > 0 && b.days !== sold.days ? sold.plans?.find((p) => p.days === b.days) : undefined;
+    // Güncelleme 8; or the automatic 7 and 15 days of a 30-day item, shop-plan-rules.mjs): the one of the days the
+    // phone showed; any other days get the main term (and a 409 below).
+    const plan = sold.kind !== 'noble' && Number.isSafeInteger(b.days) && b.days > 0 && b.days !== sold.days ? plansNow(sold, live()).find((p) => p.days === b.days) : undefined;
     const item =
       sold.kind === 'noble' && Number.isSafeInteger(b.days) && b.days > 0
         ? nobleItem(SHOP.get(b.sku), b.days)
@@ -511,6 +543,8 @@ export const economyRoutes = {
     if (r.replay && !(await boughtWith(u.id, b.ref))) throw new HttpError(409, 'Geçersiz istek kimliği');
     // A bought item is worn at once (and a noble rank or VIP can change the frame): the room the buyer is in sees it.
     if (!r.replay) void announceLook(u.id);
+    // SimilarClub Sistem: a Rütbe renewed or upgraded (rank-lifecycle.mjs), after the purchase committed.
+    if (!r.replay && item.kind === 'noble') void import('./rank-lifecycle.mjs').then((m) => m.noteRankBuy(u.id, b.ref));
     return { ...r, economy: await economyOf(u.id) };
   },
 

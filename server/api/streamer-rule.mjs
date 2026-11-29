@@ -4,6 +4,10 @@
 // gender; a woman with an approved place in an agency; a woman held by the centre, who chose no agency in the first
 // pick_days days after signing up or left one (agency-ops.mjs streamerState calls her "held").
 // Taking money out (Para Çek, and selling diamonds to a Jeton Noktası): women, agency owners and those family owners.
+// Family owners only until Canlı ayarlar › Aile › family_owner_streamer_ends, when one is set (owners, 29 Nov 2026):
+// from that day (00:00 in Istanbul) leading a family makes nobody a streamer. What was earned stays: diamonds are never
+// touched, a withdrawal asked for before the day is decided as any other, and a paid message or call that started
+// before it settles as it started (message-holds.mjs and calls keep their earner). family-streamer.mjs tells them.
 // A man's account can't, and neither can an account that has not said its gender (a man could otherwise just not say).
 // Çevir (diamonds into coins) stays open to everyone: nothing leaves the app. A Jeton Noktası account keeps selling
 // coins: management gave it that role.
@@ -11,6 +15,7 @@
 // out also needs an approved ID check (verify.mjs), and so does an agency's payout (its owner's).
 import { HttpError, env } from './core.mjs';
 import { live } from './live-settings.mjs';
+import { dayStartMs, dayWords } from './live-registry.mjs';
 import { providerReady } from './verify-rules.mjs';
 
 /** Whether money out needs an approved ID check now: the switch is on and the provider has its keys. */
@@ -39,10 +44,24 @@ export const deviceTakenSql = (x) =>
 /** Whether account `x` (an SQL expression) owns an approved agency. */
 export const agencyOwnerSql = (x) => `EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = ${x} AND a.status = 'approved')`;
 
-/** Whether account `x` leads an open family that is big enough (Canlı ayarlar family_cashout_members). */
-export const familyOwnerSql = (x, members = live().familyCashoutMembers) =>
+/** Whether account `x` streams for an agency now (contract approved). */
+const agencyStreamerSql = (x) => `EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = ${x} AND s.ended_at IS NULL AND s.contract = 'approved')`;
+
+/** The day leading a family stops making a streamer ('YYYY-MM-DD', Canlı ayarlar family_owner_streamer_ends), or null. */
+export const familyStreamerEnds = () => live().familyOwnerStreamerEnds ?? null;
+/** Whether that day has begun (00:00 in Istanbul) at `now`. */
+export function familyStreamerEnded(now = Date.now()) {
+  const d = familyStreamerEnds();
+  return !!d && now >= dayStartMs(d);
+}
+
+/** Whether account `x` leads an open family that is big enough (Canlı ayarlar family_cashout_members), whatever the end day. */
+export const leadsFamilySql = (x, members = live().familyCashoutMembers) =>
   `EXISTS (SELECT 1 FROM family_members o JOIN families f ON f.id = o.family_id AND f.closed_at IS NULL
             WHERE o.user_id = ${x} AND o.role = 'owner' AND (SELECT count(*) FROM family_members m WHERE m.family_id = o.family_id) >= ${Number(members)})`;
+
+/** Whether leading a family makes account `x` a streamer now: it leads a big enough one and the end day hasn't come. */
+export const familyOwnerSql = (x, members = live().familyCashoutMembers, now = Date.now()) => (familyStreamerEnded(now) ? 'false' : leadsFamilySql(x, members));
 
 /**
  * Whether account `x` is a woman the centre holds at instant `at` (SQL; the yönetim yayıncısı): in no agency then,
@@ -62,9 +81,14 @@ export const heldWomanAtSql = (x, at) =>
 export const heldWomanSql = (x) => heldWomanAtSql(x, 'now()');
 
 /** Whether account `x` (an SQL expression) is a streamer now. */
-export const streamerSql = (x) =>
-  `(EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = ${x} AND s.ended_at IS NULL AND s.contract = 'approved')
-    OR ${agencyOwnerSql(x)} OR ${familyOwnerSql(x)} OR ${heldWomanSql(x)})`;
+export const streamerSql = (x) => `(${agencyStreamerSql(x)} OR ${agencyOwnerSql(x)} OR ${familyOwnerSql(x)} OR ${heldWomanSql(x)})`;
+
+/**
+ * Whether account `x` leads a big enough family and is a streamer for no other reason: the people the end day
+ * touches (family-streamer.mjs), whatever the day.
+ */
+export const familyOnlySql = (x, members = live().familyCashoutMembers) =>
+  `(${leadsFamilySql(x, members)} AND NOT ${agencyOwnerSql(x)} AND NOT ${agencyStreamerSql(x)} AND NOT ${heldWomanSql(x)})`;
 
 /**
  * What kind of streamer account `x` is, for staff (Yönetim › Kullanıcılar): 'agency' (a woman in an agency, contract
@@ -73,7 +97,7 @@ export const streamerSql = (x) =>
  */
 export const streamerKindSql = (x) =>
   `(CASE WHEN ${agencyOwnerSql(x)} THEN 'agency_owner'
-         WHEN EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = ${x} AND s.ended_at IS NULL AND s.contract = 'approved') THEN 'agency'
+         WHEN ${agencyStreamerSql(x)} THEN 'agency'
          WHEN ${heldWomanSql(x)} THEN 'management'
          WHEN ${familyOwnerSql(x)} THEN 'family_owner' END)`;
 
@@ -81,28 +105,37 @@ export const streamerKindSql = (x) =>
 export const isStreamer = async (q, uid) => (await q.query(`SELECT ${streamerSql('$1::uuid')} AS yes`, [uid])).rows[0].yes;
 
 /**
- * Whether `uid` may take money out: { allowed, code, why } (code and why are null when allowed). `id: false` leaves
- * the ID check out (verify.mjs asks who may open one).
+ * Whether `uid` may take money out: { allowed, code, why, endsOn } (code and why are null when allowed). `endsOn`:
+ * the day the right ends ('YYYY-MM-DD') when it comes only from leading a family and an end day is set, else null.
+ * `id: false` leaves the ID check out (verify.mjs asks who may open one).
  */
 export async function cashOutOf(q, uid, { id = true } = {}) {
   const members = live().familyCashoutMembers;
-  const r = (await q.query(`SELECT u.gender, u.role, ${agencyOwnerSql('u.id')} AS agency, ${familyOwnerSql('u.id', members)} AS family, ${ID_OK} AS id_ok FROM users u WHERE u.id = $1`, [uid])).rows[0];
+  const ends = familyStreamerEnds();
+  const ended = familyStreamerEnded();
+  const r = (await q.query(`SELECT u.gender, u.role, ${agencyOwnerSql('u.id')} AS agency, ${leadsFamilySql('u.id', members)} AS leads, ${ID_OK} AS id_ok FROM users u WHERE u.id = $1`, [uid])).rows[0];
   if (!r) throw new HttpError(404, 'Kullanıcı bulunamadı');
   // A Coins Bank's diamonds are the ones hosts sold it (jeton.mjs sell-diamonds): it turns them into coins with Çevir,
   // never takes them out as money or sells them to another bank (owners, 29 Nov 2026).
-  if (r.role === 'coins_bank') return { allowed: false, code: 'coins_bank', why: 'Coins Bank hesabındaki elmaslar çekilmez ve bozdurulmaz; Gelir › Çevir ile jetona çevrilir.' };
-  if (r.agency || r.family || r.gender === 'Kadın') {
-    if (id && !r.id_ok && idRequired()) return { allowed: false, code: 'id_required', why: ID_WHY };
-    return { allowed: true, code: null, why: null };
+  if (r.role === 'coins_bank') return { allowed: false, code: 'coins_bank', why: 'Coins Bank hesabındaki elmaslar çekilmez ve bozdurulmaz; Gelir › Çevir ile jetona çevrilir.', endsOn: null };
+  const family = r.leads && !ended;
+  if (r.agency || family || r.gender === 'Kadın') {
+    if (id && !r.id_ok && idRequired()) return { allowed: false, code: 'id_required', why: ID_WHY, endsOn: null };
+    return { allowed: true, code: null, why: null, endsOn: !r.agency && r.gender !== 'Kadın' && ends ? ends : null };
   }
   if (r.gender === 'Erkek') {
     return {
       allowed: false,
       code: 'men_no_cashout',
-      why: `Erkek hesaplar para çekemez ve elmas bozduramaz; ajans sahipleri ile en az ${members} üyeli ailenin sahibi hariç. Elmaslarını Çevir ile jetona çevirebilirsin.`,
+      why: !ended
+        ? `Erkek hesaplar para çekemez ve elmas bozduramaz; ajans sahipleri ile en az ${members} üyeli ailenin sahibi hariç. Elmaslarını Çevir ile jetona çevirebilirsin.`
+        : r.leads
+          ? `Erkek hesaplar para çekemez ve elmas bozduramaz: aile liderlerinin bu hakkı ${dayWords(ends)} tarihinde sona erdi. Kazandığın elmaslar hesabında kalır, Çevir ile jetona çevirebilirsin; bu tarihten önce açtığın çekim talebi olduğu gibi işlenir.`
+          : 'Erkek hesaplar para çekemez ve elmas bozduramaz; ajans sahipleri hariç. Elmaslarını Çevir ile jetona çevirebilirsin.',
+      endsOn: null,
     };
   }
-  return { allowed: false, code: 'gender_needed', why: 'Para çekmek için önce profilinden cinsiyetini seç.' };
+  return { allowed: false, code: 'gender_needed', why: 'Para çekmek için önce profilinden cinsiyetini seç.', endsOn: null };
 }
 
 /** Refuses (403, with the reason's code) someone who may not take money out; nothing has moved yet. */

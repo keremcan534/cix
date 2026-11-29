@@ -34,8 +34,11 @@ import { RULES, pct } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel } from '@/lib/live/catalog-live';
 import { roomLevelProgress } from '@/lib/room-level-perks';
-import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
+import { CONTACT_TITLE, contactRefusal, refusalTitle } from '@/lib/contact-filter';
+import * as api from '@/lib/api';
 import type { ServerOwnerStats } from '@/lib/api';
+import { message as errorText } from '@/lib/live';
+import { WELCOME_VAR, parseWelcomeEditor, previewWelcome, welcomeHelp, welcomeLock, type RoomWelcomeEditor } from '@/lib/room-welcome';
 import type { JoinMode, Membership } from '@/lib/room-follow';
 import { defaultMicQueue } from '@/lib/room-invites';
 import { BOSS_SEAT_DEFAULTS, bossHeadline, bossRules, type BossCfg, type BossMode } from '@/lib/patron-seat';
@@ -269,6 +272,7 @@ export function RoomInfoSheet({
   live = false,
   ownerStats,
   actions = [],
+  welcomeRoom = null,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -322,8 +326,10 @@ export function RoomInfoSheet({
   ownerStats?: ServerOwnerStats | null;
   /** Shortcuts to the room's sheets; each one opens from here and comes back here. */
   actions?: { key: string; label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void }[];
+  /** A server room whose owner or Süper Yönetici I am: its Rütbe karşılama mesajı is mine to edit (null: not). */
+  welcomeRoom?: string | null;
 }) {
-  const [sub, setSub] = useState<null | 'level' | 'traffic' | 'gifts' | 'decor' | 'cover' | 'title' | 'bulletin'>(null);
+  const [sub, setSub] = useState<null | 'level' | 'traffic' | 'gifts' | 'decor' | 'cover' | 'title' | 'bulletin' | 'welcome'>(null);
   const [draft, setDraft] = useState('');
   const th = roomThemeInfo(theme);
   const type = ROOM_TYPES.find((t) => t.id === roomType);
@@ -471,6 +477,8 @@ export function RoomInfoSheet({
           {/* The cover is its own thing (the picture on the room's card in lists), so it has its own line too. */}
           {lookEditor && <Line label="Oda Kapağı" onPress={() => setSub('cover')} right={<Photo uri={cover} kind="cover" seed={roomId} style={{ width: 44, height: 44, borderRadius: 8 }} />} />}
           <Line label="Oda hediye kaydı" onPress={() => setSub('gifts')} />
+          {/* Rütbe: Özel oda karşılama mesajı (Kont and above; the server says who may write it and whether it shows). */}
+          {welcomeRoom && <Line label="Karşılama mesajı" onPress={() => setSub('welcome')} right={<Ionicons name="hand-left-outline" size={18} color={colors.gold} />} />}
           <View style={{ gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={[styles.h2, { flex: 1 }]}>Bülten</Text>
@@ -523,6 +531,8 @@ export function RoomInfoSheet({
 
       {look?.render(sub === 'decor' || sub === 'cover' ? sub : null, () => setSub(null))}
 
+      {welcomeRoom && <WelcomeSheet visible={sub === 'welcome'} room={welcomeRoom} onClose={() => setSub(null)} />}
+
       <BottomSheet visible={sub === 'title' || sub === 'bulletin'} onClose={() => setSub(null)} title={sub === 'title' ? 'Oda adı' : 'Bülten'}>
         <TextInput value={draft} onChangeText={setDraft} style={[styles.input, sub === 'bulletin' && { minHeight: 70 }]} multiline={sub === 'bulletin'} maxLength={sub === 'title' ? 30 : 120} />
         <Pressable
@@ -539,6 +549,117 @@ export function RoomInfoSheet({
         </Pressable>
       </BottomSheet>
     </Modal>
+  );
+}
+
+/**
+ * Özel oda karşılama mesajı (server/api/rank-room-welcome.mjs): write it, turn it on or off, see how it reads, remove
+ * it. Writing and turning it on need the Rütbe right (the sheet says which tier opens it); turning it off and removing
+ * it never do. A welcome another editor wrote shows with their name.
+ */
+function WelcomeSheet({ visible, room, onClose }: { visible: boolean; room: string; onClose: () => void }) {
+  const [view, setView] = useState<RoomWelcomeEditor | null | 'error'>(null);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [reads, setReads] = useState(0);
+  useEffect(() => {
+    if (!visible) return;
+    let on = true;
+    api
+      .roomWelcome(room)
+      .then((x) => {
+        if (!on) return;
+        const v = parseWelcomeEditor(x);
+        setView(v ?? 'error');
+        setDraft(v?.welcome?.text ?? '');
+      })
+      .catch(() => on && setView('error'));
+    return () => {
+      on = false;
+    };
+  }, [visible, room, reads]);
+  const v = view === 'error' ? null : view;
+  const lock = v ? welcomeLock(v.right) : null;
+  const w = v?.welcome ?? null;
+  const act = (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    fn()
+      .then(() => setReads((n) => n + 1))
+      .catch((e) => showAlert(refusalTitle(e, 'Kaydedilemedi'), errorText(e)))
+      .finally(() => setBusy(false));
+  };
+  const save = () => {
+    const text = draft.trim();
+    if (!text) return showAlert('Karşılama mesajı boş olamaz');
+    // Contact details never go on the room (lib/contact-filter): the sheet stays open with the text in it.
+    const refusal = contactRefusal(text, 'room.welcome');
+    if (refusal) return showAlert(CONTACT_TITLE, refusal);
+    act(() => api.saveRoomWelcome(room, { text, enabled: true }));
+  };
+  return (
+    <BottomSheet visible={visible} onClose={onClose} title="Karşılama mesajı">
+      {view === null ? (
+        <Text style={styles.dim}>Yükleniyor…</Text>
+      ) : !v ? (
+        <Text style={styles.dim}>Karşılama mesajı okunamadı. Biraz sonra tekrar dene.</Text>
+      ) : (
+        <>
+          <Text style={styles.dim}>{welcomeHelp(v.repeatHours)}</Text>
+          {lock && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="lock-closed" size={16} color={colors.gold} />
+              <Text style={[styles.dim, { flex: 1, color: colors.gold }]}>{lock}</Text>
+              <Pressable
+                onPress={() => {
+                  onClose();
+                  router.push({ pathname: '/vip', params: { tab: 'noble' } });
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Rütbe sayfasını aç">
+                <Text style={{ color: '#fff', fontWeight: '800' }}>Rütbe</Text>
+              </Pressable>
+            </View>
+          )}
+          {w && !w.mine && <Text style={styles.dim}>Yazan: {w.authorName}</Text>}
+          {w && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={[styles.h3, { flex: 1, marginTop: 0 }]}>{w.showing ? 'Girenlere görünüyor' : w.enabled ? 'Şu an görünmüyor (yazanın rütbe hakkı yok)' : 'Kapalı'}</Text>
+              <Switch
+                value={w.enabled}
+                disabled={busy}
+                onValueChange={(on) => (on && lock ? showAlert('Kilitli', lock) : act(() => api.saveRoomWelcome(room, { enabled: on })))}
+              />
+            </View>
+          )}
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            editable={!lock && !busy}
+            style={[styles.input, { minHeight: 70 }, !!lock && { opacity: 0.5 }]}
+            multiline
+            maxLength={v.maxChars}
+            placeholder={`Hoş geldin ${WELCOME_VAR}! Mikrofona çıkmak için sıraya yazıl.`}
+            placeholderTextColor={colors.textDim}
+            accessibilityLabel="Karşılama mesajı"
+          />
+          <Text style={[styles.dim, { textAlign: 'right' }]}>
+            {draft.length}/{v.maxChars}
+          </Text>
+          {!!draft.trim() && <Text style={styles.dim}>Önizleme: 👋 {previewWelcome(draft, 'Ayşe')}</Text>}
+          {!lock && (
+            <Pressable style={[styles.bigBtn, { backgroundColor: colors.primary, flex: 0, opacity: busy ? 0.6 : 1 }]} disabled={busy} onPress={save} accessibilityRole="button">
+              <Text style={{ color: '#fff', fontWeight: '800' }}>Kaydet</Text>
+            </Pressable>
+          )}
+          {w && (
+            <Pressable style={{ alignItems: 'center', paddingVertical: 10 }} disabled={busy} onPress={() => act(() => api.removeRoomWelcome(room).then(() => setDraft('')))} accessibilityRole="button">
+              <Text style={{ color: colors.red, fontWeight: '700' }}>Karşılama mesajını kaldır</Text>
+            </Pressable>
+          )}
+        </>
+      )}
+    </BottomSheet>
   );
 }
 

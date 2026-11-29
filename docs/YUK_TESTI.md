@@ -166,6 +166,39 @@ makinede arka arkaya (makine bu sefer biraz daha yavaştı; karşılaştırma ik
 Fark yine gürültünün içinde, hata yok. Kaka ölçümünde her alıcı aynı göndericiden 15 Kaka alıyor, yani ilkinden sonra
 hepsi "aynı tür yeniden" yolundan geçiyor.
 
+## Aileler: 10.000 aile (30 Kasım 2026, Aile Faz 6)
+
+Dakikalık aile sayımı (özet, puanlar, haftalık prestij, Birlik Anıtı, hile taraması) 10.000 aile ve 100.000 kişiyle
+7–9 saniyeden ~0,7 saniyeye indi; listeler önbellekten 2–3 ms. Ayrıntı ve ne düzeltildiği: [`AILE_FAZ6.md`](AILE_FAZ6.md).
+Kendi betiği: `server/infra/loadtest/family-load.mjs` (ayrı bir `similar_…_load` veritabanı, yalnız bu makinede).
+
+## İlişki Merkezi (30 Kasım 2026, İlişki Faz 6)
+
+`rel-load.mjs` her aşamada gerçek hesaplarla çiftler kurar (ücretsiz teklif, kabul). Sonra her kişi ortalama 2 saniyede
+bir, Merkez'in yaptığı işlerden birini yapar:
+- ilişkimi okur (kalp, bugünkü deneyim, görevler, haftalık sıra, yıldönümleri);
+- haftalık sıralamayı açar;
+- anıları açar;
+- günlük ziyareti yapar;
+- partnere mesaj yazar (sohbet İDP'si).
+
+İDP işleyicisi ve sıralamanın dakikalık hesabı üretimdeki gibi çalışır.
+
+Bu makinede ölçüldü (Windows, yerel Postgres, API tek süreç, hız sınırları yüksek), aşama başına 40 saniye:
+
+| Aşama | İstek | Yarısı (p50) | 100'de 95'i (p95) | En yavaş | Hata |
+| --- | --- | --- | --- | --- | --- |
+| 50 çift, 100 kişi | 1.994 | 11–19 ms | 39–63 ms | 136 ms | 0 |
+| 150 çift, 300 kişi | 5.946 | 7–14 ms | 21–30 ms | 77 ms | 1 mesaj |
+
+- Sunucu kaydında hata yok.
+- Testten sonra 200 çiftin hepsinin puanı işlenmişti: sohbet, geçerli gün, görev ve ziyaret. İşleyici yük altında geride
+  kalmadı.
+- İkinci aşama daha hızlı, çünkü ilk aşama önbellekleri ve bağlantıları ısıtmıştı.
+- Tek hata 1.782 mesajdan biriydi. Betik hatanın nedenini yazmıyor.
+- Betik ilk çalıştırmada iki şeyde düzeltildi: cihaz anahtarı 32 karakterden kısaydı; hız sınırının yükseltilmesi gerekiyordu
+  (aşağıdaki komut).
+
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**
@@ -211,6 +244,9 @@ LK=./tools/lk LIVEKIT_API_KEY=yuk LIVEKIT_API_SECRET=<secret> python3 server/inf
 # API: ALLOW_DEV_AUTH=1 ALLOW_TEST_TOPUP=1, hız sınırları yüksek (RATE_IP, RATE_AUTH, RATE_ALL), çekirdek 0'da
 taskset -c 1-3 node server/infra/loadtest/api-load.mjs --base http://127.0.0.1:7890 --stages 250,500,750,1000 \
   --seconds 45 --burst 200 --api-pid <API süreci>
+
+# İlişki Merkezi (aynı API; Canlı ayarlar › İlişki › Hesabın en az yaşı 0, yeni hesaplar teklif edebilsin)
+node server/infra/loadtest/rel-load.mjs --base http://127.0.0.1:7890 --stages 50,150 --seconds 40
 
 # Bir odanın hediyeleri (aynı API, TEST_TOPUP_DAILY yüksek)
 taskset -c 1-3 node server/infra/loadtest/room-gifts.mjs --base http://127.0.0.1:7890 --senders 30 --gifts 15 --rounds 4

@@ -241,7 +241,7 @@ export const luckyRoutes = {
           events.push({ to: rid, eventId });
           // The share leaves the sender as a gift (its coin lots decide the diamonds' lock, wallet.mjs).
           await giftCoins(c, { sender: me.id, recipient: rid, total: share, label, ref: gref, giftEvent: eventId });
-          await addBondCoins(c, me.id, rid, share);
+          await addBondCoins(c, me.id, rid, share, eventId);
           if (room) await scorePkGift(c, { room, eventId, sender: me.id, recipient: rid, coins: share });
           // Room level: each share is the owner's room XP, added once this commits (room-xp-add.mjs).
           if (roomId) xpOwner = (await holdRoomXp(c, roomId, eventId, share)) ?? xpOwner;

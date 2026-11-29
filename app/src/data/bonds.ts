@@ -119,6 +119,14 @@ export type Bond = {
   /** When it was accepted (active bonds). */
   since: string | null;
   expiresAt: string | null;
+  /** İlişki (a Çift bond): it is the two's relationship; the proposal's gift ('free': İlk Bağ) and note. */
+  relationship?: boolean;
+  /** Its Kalp Seviyesi (Faz 2); null: not a relationship, hidden by its partners, or an older server. */
+  heartLevel?: number | null;
+  /** Its İlişki Deneyimi, to its two people only (the Bağlar row's way to the next level). */
+  heartXp?: number | null;
+  proposalGift?: { id: string; name: string } | null;
+  note?: string | null;
 };
 
 /** Whole days since `since` (at least 1 on the first day). */
@@ -133,7 +141,12 @@ export const bondTint = (kind: BondKind): readonly [string, string] => (kind ===
 
 // --- Room effects ---------------------------------------------------------------------------------------
 /** An active bond as a room sees it: two local ids ('me', u1… or server ids). */
-export type RoomBond = { a: string; b: string; kind: BondKind; level: number };
+/**
+ * A bond between two people in a room. `rel`: it is their relationship (İlişki): only its Kalp Seviyesi shows (`heart`,
+ * null when the partners hide it), never the bond's own level. The rewards its points had already opened stay (Lv6
+ * frame, Lv8 joint entrance, Lv10 bubble; ILISKI_SISTEMI_PLAN.md › taşıma) until the relationship's own take over.
+ */
+export type RoomBond = { a: string; b: string; kind: BondKind; level: number; rel?: boolean; heart?: number | null };
 const pairKey = (x: string, y: string) => (x < y ? `${x}|${y}` : `${y}|${x}`);
 export const roomBondKey = (r: RoomBond) => pairKey(r.a, r.b);
 

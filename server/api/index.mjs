@@ -50,6 +50,9 @@ import { recordIncome } from './agency-lib.mjs';
 import { authRoutes, startOtpSweep, stopOtpSweep, withSignIn } from './auth.mjs';
 import { backpackRoutes } from './backpack.mjs';
 import { bondRoutes, startBondSweep, stopBondSweep } from './bonds.mjs';
+import { relationshipRoutes } from './relationships.mjs';
+import { startRelationshipXp } from './relationship-xp.mjs';
+import { startRelationshipRanks } from './relationship-ranks.mjs';
 import { paidGamesShown, wealthPoints, wheelRoutes } from './wheel.mjs';
 import { casinoRoutes } from './casino.mjs';
 import { recoverRocket, rocketRoutes, stopRocket } from './rocket-live.mjs';
@@ -62,10 +65,16 @@ import { FILE_PATH, HttpError, RawText, allow, auth, claimRef, clientIp, db, env
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
-import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts } from './custom-gifts.mjs';
+import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
 import { refreshLevels, startLevels, stopLevels, topPoints } from './levels.mjs';
 import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs';
+import { rankPrivilegeRoutes, refreshRankPrivileges, startRankPrivileges, stopRankPrivileges } from './rank-privileges.mjs';
+import { rankPrivilegeAdminRoutes } from './rank-privileges-admin.mjs';
+import { rankWelcomeRoutes } from './rank-room-welcome.mjs';
+import { rankTranslateRoutes } from './rank-translate.mjs';
+import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
+import { registerReadiness } from './rank-privileges.mjs';
 import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
 import { addVipSet } from './vip-set.mjs';
 import { guardRoutes, startGuardSweep, stopGuardSweep } from './guards.mjs';
@@ -79,6 +88,14 @@ import { levelRewardRoutes } from './level-rewards.mjs';
 import { taskRewardRoutes } from './task-rewards.mjs';
 import { familyRoutes } from './families.mjs';
 import { familyMoreRoutes } from './family-more.mjs';
+import { familyManageRoutes } from './family-manage.mjs';
+import { familyChatRoutes } from './family-chat.mjs';
+import { familyRoomRoutes } from './family-rooms.mjs';
+import { familyScoreRoutes } from './family-score.mjs';
+import { familyCompeteRoutes } from './family-compete.mjs';
+import { familyEcoRoutes } from './family-eco.mjs';
+import { familyGuardRoutes } from './family-guard.mjs';
+import { familyAdminRoutes, startFamilySweep, stopFamilySweep } from './family-admin.mjs';
 import { exchangeOk } from './live-registry.mjs';
 import { live, liveSettingsRoutes, refreshLive, startLiveSync, stopLiveSync } from './live-settings.mjs';
 import { mediaRoutes, sendFile } from './media.mjs';
@@ -87,6 +104,7 @@ import { messageRoutes } from './messages.mjs';
 import { autoChatRoutes, startAutoChat, stopAutoChat } from './auto-chat.mjs';
 import { startHoldSweep, stopHoldSweep } from './message-holds.mjs';
 import { startCallNoticeSweep, stopCallNoticeSweep, systemNoticeRoutes } from './system-notices.mjs';
+import { startFamilyStreamerSweep, stopFamilyStreamerSweep } from './family-streamer.mjs';
 import { momentRoutes } from './moments.mjs';
 import { oneOnOneRoutes, startCallSweep, stopCallSweep } from './one-on-one.mjs';
 import { callLogRoutes } from './call-log.mjs';
@@ -363,6 +381,10 @@ const routes = {
   ...customGiftRoutes,
   ...emojiRoutes,
   ...levelRoutes,
+  ...rankPrivilegeRoutes,
+  ...rankPrivilegeAdminRoutes,
+  ...rankWelcomeRoutes,
+  ...rankTranslateRoutes,
   ...shopRoutes,
   ...guardRoutes,
   ...markRoutes,
@@ -372,6 +394,7 @@ const routes = {
   ...pkRoutes,
   ...crossPkRoutes,
   ...bondRoutes,
+  ...relationshipRoutes,
   ...wheelRoutes,
   ...casinoRoutes,
   ...rocketRoutes,
@@ -381,6 +404,14 @@ const routes = {
   ...luckyRoutes,
   ...familyRoutes,
   ...familyMoreRoutes,
+  ...familyManageRoutes,
+  ...familyChatRoutes,
+  ...familyRoomRoutes,
+  ...familyScoreRoutes,
+  ...familyCompeteRoutes,
+  ...familyEcoRoutes,
+  ...familyGuardRoutes,
+  ...familyAdminRoutes,
   ...purchaseRoutes,
   ...vipRoutes,
   ...mediaRoutes,
@@ -572,6 +603,7 @@ function shutdown(signal) {
   stopVipRecheck();
   stopBondSweep();
   stopSanctionSweep();
+  stopFamilySweep();
   stopLiveSync();
   stopOtpSweep();
   stopVerifySweep();
@@ -579,6 +611,7 @@ function shutdown(signal) {
   stopHoldSweep();
   stopAutoChat();
   stopCallNoticeSweep();
+  stopFamilyStreamerSweep();
   stopBagSweep();
   stopRocketSweep();
   stopDecorSweep();
@@ -589,6 +622,8 @@ function shutdown(signal) {
   stopCustomGifts();
   stopEmoji();
   stopLevels();
+  stopRankPrivileges();
+  stopRankNotices();
   stopPrivacyPerks();
   stopLevelDecay();
   stopGuardSweep();
@@ -616,6 +651,7 @@ await refreshLive();
 await refreshCustomGifts();
 await refreshEmoji();
 await refreshLevels();
+await refreshRankPrivileges();
 await refreshShopItems();
 await refreshLuckyArt();
 await refreshMarkKinds();
@@ -627,7 +663,10 @@ startFinanceSync();
 startRefundSync();
 startVipRecheck();
 startBondSweep();
+startRelationshipXp();
+startRelationshipRanks();
 startSanctionSweep();
+startFamilySweep();
 startLiveSync();
 startOtpSweep();
 startVerifySweep();
@@ -635,6 +674,7 @@ startCallSweep();
 startHoldSweep();
 startAutoChat();
 startCallNoticeSweep();
+startFamilyStreamerSweep();
 startBagSweep();
 startRocketSweep();
 startDecorSweep();
@@ -645,6 +685,13 @@ startStaffSweep();
 startCustomGifts();
 startEmoji();
 startLevels();
+// Rütbe ayrıcalıkları: the matrix the panel saved, read again when another process saves (rank-privileges.mjs).
+startRankPrivileges();
+// Rütbe süresi bildirimleri (rank-lifecycle.mjs): 7 gün, 3 gün, 24 saat kala ve bitince.
+startRankNotices();
+// Rütbe Hediyeleri count as built only while the team has a gift on the Rütbe shelf (custom-gifts.mjs).
+registerReadiness('RANK_EXCLUSIVE_GIFT', () => hasRankGifts());
+registerReadiness('RANK_EXCLUSIVE_GIFT_CATALOG', () => hasRankGifts(true));
 // Gizlilik as a VIP / Rütbe right: a lapsed right puts its setting back (privacy.mjs).
 startPrivacyPerks();
 startLevelDecay();

@@ -28,8 +28,9 @@
 import { HttpError, auth, db, env, int, limit, publicText, readJson, subActive, tx, userId } from './core.mjs';
 import { GIFTS } from './catalog.mjs';
 import { charmLevel, hasPerk, levelsRev, wealthLevel } from './levels.mjs';
+import { NOT_SUSPENDED, rankTierOf } from './rank-privileges.mjs';
 import { customGiftIds } from './custom-gifts.mjs';
-import { LIVE, announceLook, statusOf } from './economy.mjs';
+import { LIVE, announceLook } from './economy.mjs';
 import { topBoard } from './gifts.mjs';
 import { removeFiles, verifyUpload } from './media.mjs';
 import { live } from './live-settings.mjs';
@@ -113,7 +114,7 @@ async function hiddenOf(ids) {
   if (!ids.length) return {};
   const r = await db.query(
     `SELECT x.user_id, x.hide_wealth, x.hide_charm, u.svip_xp, u.vip_sub_until,
-            (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = x.user_id AND e.kind = 'noble' AND ${LIVE}) AS noble
+            (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = x.user_id AND e.kind = 'noble' AND ${LIVE} AND ${NOT_SUSPENDED('x.user_id')}) AS noble
        FROM profile_extras x JOIN users u ON u.id = x.user_id
       WHERE x.user_id = ANY($1::uuid[]) AND (x.hide_wealth OR x.hide_charm)`,
     [ids],
@@ -314,7 +315,7 @@ export const profileRoutes = {
       if (b[k] === undefined) continue;
       if (typeof b[k] !== 'boolean') throw new HttpError(400, 'Geçersiz seviye görünürlüğü');
       // Hiding is a VIP right (VIP 1 and up, or the Abonelik); showing again is always allowed.
-      if (b[k] && !mayHideLevels(u, (await statusOf(db, u.id)).noble?.tier)) throw new HttpError(403, 'Seviyeleri gizlemek VIP ayrıcalığıdır');
+      if (b[k] && !mayHideLevels(u, await rankTierOf(db, u.id))) throw new HttpError(403, 'Seviyeleri gizlemek VIP ayrıcalığıdır');
       set[col] = b[k];
     }
     const keys = Object.keys(set);

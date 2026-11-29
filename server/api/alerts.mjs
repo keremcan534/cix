@@ -18,10 +18,14 @@
 //                       on the accounts touched since migration 071, and this uses the last finished run
 //   verify_minor        an ID check (verify.mjs) says the person is under 18 and staff haven't decided it yet: the
 //                       account should be closed (an 18+ app; docs/YUZ_DOGRULAMA.md)
+//   family_suspicious   unlooked-at suspicious family activity reached Canlı ayarlar family_guard_alert (20;
+//                       family-guard.mjs; the panel's Aileler › Şüpheli)
 //   alerts_error        the checks themselves failed (see the API log)
 //
 // The checks read the last hour of the ledger, so the public answer is computed at most once a minute
 // (ALERT_CACHE_S): the health endpoint has no rate limit.
+import { live } from './live-settings.mjs';
+import { familyRulesOf } from './live-registry.mjs';
 import fs from 'node:fs';
 
 import { HttpError, auth, db, env } from './core.mjs';
@@ -169,6 +173,12 @@ export async function checkAll() {
     add('money_mismatch', `Para kayıtlarında ${n} tutarsızlık: ${m.problems.map((p) => p.message).join('; ')}`, n, 0, { checkedAt: m.at, problems: m.problems });
   }
   if (m.error) add('alerts_error', `Para denetimi çalışmadı: ${m.error}`, null, null);
+  // Aile Faz 6: suspicious family activity piling up without anyone looking.
+  const guard = familyRulesOf(live()).guard;
+  if (guard.on) {
+    const open = Number((await db.query("SELECT count(*) AS n FROM family_suspicions WHERE status = 'open'")).rows[0].n);
+    if (open >= guard.alert) add('family_suspicious', `Ailelerde bakılmamış ${open} şüpheli kayıt var`, open, guard.alert);
+  }
   return out;
 }
 

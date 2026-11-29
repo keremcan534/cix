@@ -1,8 +1,8 @@
 // Aile in a live build, the rest (lib/live/family → server/api/family-more.mjs): Görevler (the daily tasks as the
 // server counted them, the check-in, the weekly chests) and Uyum Köşesi (the family's pairs, Çift gifts to a
 // member), plus the gift sheet the family chat uses. Everything shown is the server's answer: a task is done
-// when the server saw it happen, a chest pays reward coins once per person and week, and the weekly bonus is an
-// estimate (paying it is a management decision).
+// when the server saw it happen and a chest pays reward coins once per person and week. There is no weekly family
+// bonus (the owners, 29 Nov 2026: a family gives no money), so none is shown.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionSheet } from '@/components/ActionSheet';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
+import { FamilyGrowth } from '@/components/family-growth-live';
 import { ProfileGiftSheet } from '@/components/profile-gift-sheet';
 import { useGiftStage } from '@/components/fx/gift-stage';
 import { Text } from '@/components/text';
@@ -149,8 +150,23 @@ export function MemberPicker({ visible, title, members, onPick, onClose }: { vis
   );
 }
 
-/** Görevler: today's tasks, the check-in, my week and the weekly chests. */
+/**
+ * Görevler: with the new levels on (Aile Faz 3), Görev Merkezi (components/family-growth-live); otherwise, or with an
+ * older server, today's tasks, the check-in, my week and the weekly chests.
+ */
 export function LiveFamilyTasks() {
+  const [g, setG] = useState<fam.Growth | null | undefined>(undefined);
+  useFocusEffect(
+    useCallback(() => {
+      fam.growth().then(setG, () => setG((cur) => cur ?? null));
+    }, []),
+  );
+  if (g === undefined) return <NoFamily title="Görevler" state="loading" onRetry={() => undefined} />;
+  return g ? <FamilyGrowth g={g} onChange={setG} /> : <GiftWeekTasks />;
+}
+
+/** Görevler as before Faz 3: today's tasks, the check-in, my week and the weekly chests. */
+function GiftWeekTasks() {
   const { colors } = useTheme();
   const styles = useStyles();
   const { ov, state, load } = useOverview();
@@ -304,14 +320,6 @@ export function LiveFamilyTasks() {
               </View>
             );
           })}
-        </Card>
-
-        <Card style={{ gap: 6 }}>
-          <Text style={styles.title}>Haftalık aile bonusu (tahmini)</Text>
-          <Text style={styles.big}>{fmt(ov.bonus.pool)} elmas</Text>
-          <Text style={styles.dim}>
-            Ailenin bu haftaki gücünün %{(ov.bonus.rate * 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 })}&apos;i (aile seviyesine göre). Bu bir tahmindir; bonus ödemesi yönetim kararıyla yapılır.
-          </Text>
         </Card>
       </ScrollView>
     </SafeAreaView>

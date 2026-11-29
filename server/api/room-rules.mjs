@@ -16,6 +16,8 @@
 //   bot            boolean                  each phone shows the room's welcome and rules on entry
 //   slowMode       boolean                  one chat line per 10 seconds for everyone but staff
 //   words          string[]                 the room's own forbidden words (chat lines with them are dropped)
+//   entryEffects   'all' | 'light' | 'off'  how much of an entrant's entry effect the room shows (Rütbe şartnamesi §9:
+//                                           the owner limits it): all, the banner only (no full-screen clip), none
 import { HttpError } from './core.mjs';
 import { roomNumbersOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
@@ -48,6 +50,7 @@ export const RULE_DEFAULTS = Object.freeze({
   bot: false,
   slowMode: false,
   words: Object.freeze([]),
+  entryEffects: 'all',
 });
 
 const ONE_OF = {
@@ -57,6 +60,7 @@ const ONE_OF = {
   manageMembers: ['owner', 'admins'],
   manageFunctions: ['owner', 'admins'],
   autoRemoveDays: [0, 7, 14, 30],
+  entryEffects: ['all', 'light', 'off'],
 };
 const BOOLS = ['bossSeat', 'profileVisible', 'videoPrivacy', 'bot', 'slowMode'];
 /** Rules the room's staff may change (when the owner lets admins run the room's tools); the rest are the owner's. */

@@ -163,7 +163,7 @@ const useItemStyles = makeStyles((t) => ({
   artStack: { alignItems: 'center', gap: 4 },
   artIcon: { width: 56, height: 56 },
   rideArt: { width: 72, height: 72 },
-  item: { width: '48.5%', borderRadius: 18, padding: 9, alignItems: 'center', gap: 4, borderWidth: 1.5 },
+  item: { width: '48.5%', borderRadius: 18, paddingHorizontal: 7, paddingVertical: 7, alignItems: 'center', gap: 3, borderWidth: 1.5 },
   halo: { position: 'absolute', top: 14, alignSelf: 'center', width: 90, height: 90 },
   onTag: { position: 'absolute', top: 8, right: 8, color: t.semantic.actionInk, backgroundColor: t.semantic.action, fontSize: 10, fontWeight: '800', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden', zIndex: 1 },
   framePreview: { width: 64, height: 64, borderRadius: 32, padding: 4 },

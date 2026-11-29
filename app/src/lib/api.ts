@@ -238,9 +238,10 @@ export async function retrySignIn(): Promise<boolean> {
 /** Any route of the API with this session (the agency panels go through lib/agency-net). */
 export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: object) => call<T>(method, path, body);
 
-/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift). The
- *  old games' news is no longer asked for: the games left the app (Kasım 2026). */
-const LIVE_LINE = '/api/live?global=1';
+/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift) and my
+ *  family chat's changes (lineFamily; the chat screen reads it again). The old games' news is no longer asked for: the
+ *  games left the app (Kasım 2026). */
+const LIVE_LINE = '/api/live?global=1&family=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
  * Null when there is no server or no session yet. Not compressed, so each event comes through as it is written.
@@ -552,7 +553,7 @@ export const unregisterPush = (token: string) => call<{ registered: boolean }>('
 
 /** A signed address to PUT a photo or video to (with exactly `headers`); save `publicUrl` afterwards. */
 export const uploadUrl = (
-  kind: 'avatar' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'gifticon' | 'giftvideo' | 'giftsource',
+  kind: 'avatar' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'gifticon' | 'giftvideo' | 'giftsource',
   contentType: string,
   size: number,
 ) =>
@@ -642,7 +643,8 @@ export type ServerRoom = {
   /** The Odalar row's chips (server/api/room-social.mjs): the owner's agency or family, a running in-room PK, and
    *  the room's place in this week's gift ranking (1–3, else null). */
   agency?: { id: string; name: string } | null;
-  family?: { id: string; name: string } | null;
+  /** tag and membersOnly: Aile Faz 2 (a room linked to a family as members-only); an older server sends neither. */
+  family?: { id: string; name: string; tag?: unknown; membersOnly?: unknown } | null;
   pk?: boolean;
   weekRank?: number | null;
   /** Following the room (server/api/room-follow.mjs), on the read of one room: how many follow it, and whether I do. */
@@ -688,6 +690,8 @@ export type RoomRules = {
   bot: boolean;
   slowMode: boolean;
   words: string[];
+  /** Giriş efektleri in the room (Rütbe şartnamesi §9): all, the banner only, none; an older server sends none (all). */
+  entryEffects?: 'all' | 'light' | 'off';
 };
 /** `since`: when they joined (null for the owner and the staff, who are members without joining). */
 export type RoomMember = UserCard & { since: string | null };
@@ -722,7 +726,8 @@ export type ServerEarnings = { diamonds: number; withdrawable: number; locked: n
 export type ProfilePatch = { name?: string; gender?: 'Kadın' | 'Erkek'; birthDate?: string; city?: string; bio?: string; interests?: string[]; avatarUrl?: string | null };
 export const updateProfile = (p: ProfilePatch) => call<{ user: ServerMe }>('PATCH', '/api/me', p).then((r) => r.user);
 /** Someone's agency (an approved one they stream in now) and family, on their profile. */
-export type ProfileTies = { agency: { id: string; name: string } | null; family: { id: string; name: string; role: 'owner' | 'helper' | 'member' } | null };
+/** family: rank, tag and level from Aile Faz 1–2 (an older server sends only id, name and role; unchecked, read with care). */
+export type ProfileTies = { agency: { id: string; name: string } | null; family: { id: string; name: string; role: 'owner' | 'helper' | 'member'; rank?: unknown; tag?: unknown; level?: unknown } | null };
 /**
  * Someone by the number they gave me (server/api/public-no.mjs): their own 12-digit ID (their room's too), a special
  * ID they have, or an open room's older 8-digit ID; their room if it is open. 404: nobody (an older server: no such
@@ -751,10 +756,11 @@ export type ServerVisitor = { id: string; name: string; avatarUrl: string | null
 /** A visit without who made it (no VIP): how many times and when, to the minute. */
 export type HiddenVisitor = { visits: number; lastAt: string };
 /**
- * Profil ziyaretçileri: how many came, and who (`visitors`, VIP only: null without it). Without VIP, `hidden` has the
- * same visits without anyone's id, name or photo (an older server leaves it out).
+ * Profil ziyaretçileri: how many came, and who (`visitors`, with the Abonelik or a Rütbe's "Profil ziyaretçi geçmişi":
+ * null without them). Without them, `hidden` has the same visits without anyone's id, name or photo (an older server
+ * leaves it out); with a Rütbe alone, `visitors` holds its own last `days` and `hidden` the older ones.
  */
-export const myVisitors = () => call<{ count: number; visitors: ServerVisitor[] | null; hidden?: HiddenVisitor[] }>('GET', '/api/me/visitors');
+export const myVisitors = () => call<{ count: number; visitors: ServerVisitor[] | null; hidden?: HiddenVisitor[]; days?: number }>('GET', '/api/me/visitors');
 export const follow = (to: string, on: boolean) => call<{ following: boolean }>('POST', '/api/follow', { to, follow: on }).then((r) => r.following);
 /** Keşfet: real people, most recently active first, with how far each is from me by city (no location). */
 export type DiscoverUser = { id: string; name: string } & ServerProfile & { online: boolean; levels?: Levels; country?: string | null; distance?: CityDistance | null };
@@ -1018,6 +1024,10 @@ export type ServerBond = {
   partner: UserCard; price: number; score: number; level: number; nextLevelAt: number | null; createdAt: string; expiresAt: string; since: string | null;
   /** Güncelleme 7 (an older server sends none): days since the last gift either way, days before a quiet bond ends. */
   quietDays?: number | null; endsInDays?: number | null;
+  /** İlişki (a Çift bond, server/api/relationships.mjs; an older server sends none): whether it is the two's relationship, the proposal's gift and note. */
+  relationship?: boolean; proposalGift?: { id: string; name: string } | null; note?: string | null;
+  /** Faz 2: the relationship's Kalp Seviyesi and İDP, to its two people only. */
+  heartLevel?: number; xp?: number;
 };
 /**
  * `lv=20` on every bond route: the server sends a bond's real points and next step (the bar is drawn from the
@@ -1031,13 +1041,39 @@ export const bonds = (user?: string, offset = 0) => {
 };
 export const bondRequests = () => call<{ incoming: ServerBond[]; outgoing: ServerBond[] }>('GET', `/api/bonds/requests?${BOND_LV}`);
 /** `price`: the bond gift's price this phone showed; another one now is a 409 price_changed and nothing is taken. */
-export const requestBond = (to: string, kind: string, ref = newRef(), room?: string, price?: number) =>
-  call<{ user: ServerUser; replay: boolean; bond: ServerBond }>('POST', `/api/bonds/request?${BOND_LV}`, { to, kind, ref, ...(room ? { room } : {}), ...(price !== undefined ? { price } : {}) });
+export const requestBond = (to: string, kind: string, ref = newRef(), room?: string, price?: number, extra: { gift?: string; note?: string } = {}) =>
+  call<{ user: ServerUser; replay: boolean; bond: ServerBond }>('POST', `/api/bonds/request?${BOND_LV}`, { to, kind, ref, ...(room ? { room } : {}), ...(price !== undefined ? { price } : {}), ...extra });
 export const respondBond = (id: number, accept: boolean) => call<{ bond: ServerBond }>('POST', `/api/bonds/respond?${BOND_LV}`, { id, accept }).then((r) => r.bond);
 export const withdrawBond = (id: number) => call<{ bond: ServerBond }>('POST', `/api/bonds/withdraw?${BOND_LV}`, { id }).then((r) => r.bond);
 export const endBond = (id: number) => call<{ bond: ServerBond }>('POST', `/api/bonds/end?${BOND_LV}`, { id }).then((r) => r.bond);
-export const bondsAmong = (ids: string[]) => call<{ bonds: { a: string; b: string; kind: string; level: number }[] }>('POST', '/api/bonds/among', { ids }).then((r) => r.bonds);
+export const bondsAmong = (ids: string[]) =>
+  call<{ bonds: { a: string; b: string; kind: string; level: number; relationship?: boolean; heartLevel?: number | null }[] }>('POST', '/api/bonds/among', { ids }).then((r) => r.bonds);
 export const setBondsHidden =(hidden: boolean) => call<{ hidden: boolean }>('POST', '/api/bonds/privacy', { hidden }).then((r) => r.hidden);
+
+// --- İlişki (server/api/relationships.mjs) -------------------------------------------------------------------
+/** Parsed defensively in lib/live/relationships: every field may be missing from an older or odd answer. */
+export type ServerRelationshipMe = { relationship?: unknown; incoming?: unknown; outgoing?: unknown; prefs?: unknown; rules?: unknown };
+export const relationshipMe = () => call<ServerRelationshipMe>('GET', '/api/relationships/me');
+export const relationshipOf = (user: string) => call<{ relationship?: unknown }>('GET', `/api/relationships/of?user=${encodeURIComponent(user)}`);
+export const relationshipEndPreview = (id: number) => call<{ preview?: unknown }>('GET', `/api/relationships/end-preview?id=${id}`);
+export const relationshipPrefs = () => call<{ prefs?: unknown; shared?: unknown }>('GET', '/api/relationships/prefs');
+export const setRelationshipPrefs = (patch: Record<string, boolean>) => call<{ prefs?: unknown; shared?: unknown }>('PATCH', '/api/relationships/prefs', patch);
+export const relationshipLevels = () => call<{ levels?: unknown[] }>('GET', '/api/relationships/levels');
+export const relationshipVisit = () => call<{ visited?: boolean }>('POST', '/api/relationships/visit', {});
+export const relationshipCelebrated = (id: number, level: number) => call<{ seen?: number }>('POST', '/api/relationships/celebrated', { id, level });
+export const relationshipXp = (offset = 0) => call<{ events?: unknown; next?: unknown }>('GET', `/api/relationships/xp?offset=${offset}`);
+export const relationshipRankings = (board: string, offset = 0) => call<Record<string, unknown>>('GET', `/api/relationships/rankings?board=${encodeURIComponent(board)}&offset=${offset}`);
+// İlişki Merkezi's contents (Faz 4): Anılarımız, the couple's cover and motto, Koleksiyonumuz.
+export const relationshipMemories = (offset = 0, user?: string) =>
+  call<{ memories?: unknown; next?: unknown }>('GET', `/api/relationships/memories?offset=${offset}${user ? `&user=${encodeURIComponent(user)}` : ''}`);
+export const writeRelationshipMemory = (text: string, cover: string, ref = newRef()) => call<{ memory?: unknown }>('POST', '/api/relationships/memories', { text, cover, ref });
+export const approveRelationshipMemory = (id: number) => call<{ memory?: unknown }>('POST', '/api/relationships/memories/approve', { id });
+export const deleteRelationshipMemory = (id: number) => call<{ deleted?: boolean }>('POST', '/api/relationships/memories/delete', { id });
+export const askRelationshipProfile = (change: { cover?: string; motto?: string }) => call<{ profile?: unknown }>('POST', '/api/relationships/profile', change);
+export const answerRelationshipProfile = (yes: boolean) => call<{ profile?: unknown }>('POST', '/api/relationships/profile/answer', { yes });
+export const relationshipCollection = () => call<Record<string, unknown>>('GET', '/api/relationships/collection');
+/** Faz 5: which of these (seated) people are couples showing the mic link (server ids). */
+export const relationshipPairs = (users: string[]) => call<{ pairs?: unknown }>('GET', `/api/relationships/pairs?users=${users.map(encodeURIComponent).join(',')}`);
 
 export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean } = {}) =>
   call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', { to, text, ref, ...(image && { image }), ...(event && { event }), ...(opts.replyTo && { replyTo: opts.replyTo }), ...(opts.paid && { paid: true }) }).then((r) => r.message);
@@ -1073,6 +1109,29 @@ export const shopBuy = (sku: string, price: number, days?: number, ref = newRef(
  * level rewards I've reached (server/api/level-rewards.mjs).
  */
 export const economy = () => call<unknown>('GET', '/api/economy');
+/** Rütbe ayrıcalıklarım (server/api/rank-privileges.mjs): my Rütbe and each right's state now (lib/rank-core parses it). */
+export const rankPrivileges = () => call<unknown>('GET', '/api/ranks/me/privileges');
+/** What each Rütbe tier gets of every right (the Rütbe page's grid). */
+export const rankMatrix = () => call<unknown>('GET', '/api/ranks/privilege-matrix');
+/** My Rütbe choices: on/off per right and the username style, with the styles my tier opens. */
+export const rankPrefs = () => call<unknown>('GET', '/api/ranks/me/preferences');
+/** Changes some of them: `prefs` { RANK_X: true/false }, `choices` { nameStyle: key | null }. */
+export const saveRankPrefs = (body: { prefs?: Record<string, boolean>; choices?: { nameStyle?: string | null; entryMusic?: string | null } }) => call<unknown>('PATCH', '/api/ranks/me/preferences', body);
+/**
+ * Özel oda karşılama mesajı (server/api/rank-room-welcome.mjs; lib/room-welcome parses the answers): the room's
+ * welcome for its owner and Süper Yönetici, writing or turning it on (the Rütbe right's), turning it off or removing it,
+ * and the newcomer's own one, asked once on entry (null when there's none to show).
+ */
+export const roomWelcome = (room: string) => call<unknown>('GET', `/api/rooms/welcome?room=${encodeURIComponent(room)}`);
+export const saveRoomWelcome = (room: string, body: { text?: string; enabled?: boolean }) => call<unknown>('POST', '/api/rooms/welcome', { room, ...body });
+export const removeRoomWelcome = (room: string) => call<unknown>('POST', '/api/rooms/welcome/remove', { room });
+export const takeRoomWelcome = (room: string) => call<unknown>('POST', '/api/rooms/welcome/take', { room });
+/**
+ * Oda mesaj çevirisi (server/api/rank-translate.mjs): `text` in Turkish, with the Rütbe's daily quota left (null when
+ * unknown). `opId`: once per tap (a retry uses no second quota). Refused with the server's sentence.
+ */
+export const translateText = (text: string, opId = `tr-${newRef()}`) =>
+  call<{ text: string; from: string | null; cached: boolean; remaining: number | null }>('POST', '/api/translate', { text, place: 'room', opId });
 /** Wears a shop item I own in its slot, or takes it off (sku null); others see it in GET /api/looks. */
 export const equipShop = (slot: string, sku: string | null) => call<{ economy: unknown }>('POST', '/api/shop/equip', { slot, sku });
 /** Çevir. `usdTry`: the rate the screen showed; the server never gives less than it, and answers 409 rate_changed

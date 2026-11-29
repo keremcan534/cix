@@ -228,7 +228,7 @@ describe('Yönetim › Mağaza', () => {
     assert.equal(old.shop, undefined, 'eski uygulama istemez');
     const c = await catalog();
     assert.equal(c.shop.items.length, appOnes.length + SEAT_COLORS.size);
-    assert.deepEqual(c.shop.items.find((x) => x.sku === 'en-dragon'), { sku: 'en-dragon', kind: 'entry', name: 'Ejderha', price: 3000, days: 30, minVip: 7, builtin: true });
+    assert.deepEqual(c.shop.items.find((x) => x.sku === 'en-dragon'), { sku: 'en-dragon', kind: 'entry', name: 'Ejderha', price: 3000, days: 30, minVip: 7, builtin: true, plans: [{ days: 7, price: 1050 }, { days: 15, price: 1800 }] }, '30 günlük: otomatik 7 ve 15 gün (shop-plan-rules.mjs)');
   });
 
   test('uygulamanın eşyası: ad, fiyat, gün değişir; yeni uygulama gösterdiğiyle alır, eski uygulama güncellemeye yönlenir; orijinale döner', async () => {
@@ -290,7 +290,7 @@ describe('Yönetim › Mağaza', () => {
     assert.match(f.id, /^sf[0-9]+$/);
     assert.deepEqual([f.builtin, f.kind, f.art.hole, f.owners], [false, 'frame', 0.3, 0]);
     const listed = await inCatalog(f.id);
-    assert.deepEqual(Object.keys(listed).sort(), ['art', 'days', 'kind', 'minVip', 'name', 'price', 'sku']);
+    assert.deepEqual(Object.keys(listed).sort(), ['art', 'days', 'kind', 'minVip', 'name', 'plans', 'price', 'sku']);
     assert.equal(listed.art.hole, 0.3);
     assert.ok((await catalog('')).v > c0.v);
     assert.equal((await catalog()).shop.items.filter((x) => x.kind === 'frame')[0].sku, f.id, 'yeni eşya başta');
@@ -413,7 +413,7 @@ describe('Yönetim › Mağaza', () => {
     const e = (await ok(add({ plate: look, icon }), 'ekle')).item;
     const want = { ...look, bold: true, show: true, shadow: { color: '#FF00FF', size: 0.35 } };
     assert.deepEqual([e.plate, e.icon], [want, { url: icon, px: 192 }]);
-    assert.deepEqual(await inCatalog(e.id), { sku: e.id, kind: 'entry', name: 'Parlak Giriş', price: 800, days: 30, minVip: 0, video: true, plate: want, icon: { url: icon } });
+    assert.deepEqual(await inCatalog(e.id), { sku: e.id, kind: 'entry', name: 'Parlak Giriş', price: 800, days: 30, minVip: 0, plans: [{ days: 7, price: 280 }, { days: 15, price: 480 }], video: true, plate: want, icon: { url: icon } });
 
     // No name over the clip: the plate keeps its place and look for when it is written again.
     const off = (await ok(post('/update', { id: e.id, plate: { ...want, show: false } }), 'yazısız')).item;
@@ -477,7 +477,7 @@ describe('Yönetim › Mağaza', () => {
     const plain = (await ok(post('', { kind: 'bubble', name: 'Gece Mavisi', price: 300, days: 30, look: { colors: ['#0f172a', '#1e3a8a'], text: '#e0f2fe' } }), 'balon')).item;
     assert.match(plain.id, /^sb[0-9]+$/);
     assert.deepEqual(plain.look, { colors: ['#0F172A', '#1E3A8A'], text: '#E0F2FE' });
-    assert.deepEqual(await inCatalog(plain.id), { sku: plain.id, kind: 'bubble', name: 'Gece Mavisi', price: 300, days: 30, minVip: 0, look: { colors: ['#0F172A', '#1E3A8A'], text: '#E0F2FE' } });
+    assert.deepEqual(await inCatalog(plain.id), { sku: plain.id, kind: 'bubble', name: 'Gece Mavisi', price: 300, days: 30, minVip: 0, plans: [{ days: 7, price: 110 }, { days: 15, price: 180 }], look: { colors: ['#0F172A', '#1E3A8A'], text: '#E0F2FE' } });
     const dflt = (await ok(post('', { kind: 'bubble', name: 'Varsayılan Balon', price: 100, days: 7 }), 'görünüşsüz')).item;
     assert.deepEqual(dflt.look, { colors: ['#7C3AED', '#EC4899'], text: '#FFFFFF' });
 

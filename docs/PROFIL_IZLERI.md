@@ -77,6 +77,12 @@ kaldırma yok.
   - Odaya: "🩴 Ayşe: profilinde 24 saat iz kalır…", temizlenince "Can, Ayşe kişisinin profilindeki izi temizledi".
   - Kendi profilimde: izin altında kimin bıraktığı, ne kadar kalacağı ve neyin temizleyeceği. Hiçbir yerde
     "temizlemek için harca" yazmaz.
+  - **Resmi olan hediye (30 Kasım 2026):** panelde resmi değişen bir hediyenin eski emojisi satırlarda kalıyordu (Kar
+    Topu Büyülü Meşale oldu, sohbette hâlâ ❄️ yazıyordu). Artık yeni APK'da odadaki satır hediyenin resmiyle başlar ve
+    hediyeleri bugünkü adlarıyla söyler: "[resim] ARTEMİS: profilinde 24 saat iz kalır ya da biri Temizlik Suyu
+    gönderene kadar". Muzip rafının notu ve kendi profilimdeki not da öyle. Resmi olmayan hediyede emoji kalır. Oda
+    dışındaki bildirimde (sunucu, her APK) resmi olan hediye adıyla geçer. Eski APK'lar odada emojiyi göstermeye
+    devam eder.
 - **Muzip rafının notu:** rafta iz bırakan hediyeler varsa hepsi bir cümlede sayılır: ne kadar kalır, ne temizler,
   "Kimlerin iz bırakabileceğini herkes Ayarlar › Gizlilik'ten seçer".
 

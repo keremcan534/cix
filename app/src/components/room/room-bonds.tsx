@@ -16,6 +16,7 @@ import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
 import { knotBox, lineBox, markSize } from '@/lib/bond-link';
 import { bondRefusal, loadRoomBonds } from '@/lib/live/bonds';
+import { KalpHeart } from '@/components/kalp-heart';
 
 /** Wait after the last join or leave before asking the server again (people come in waves). */
 const SETTLE_MS = 1200;
@@ -98,7 +99,17 @@ export function BondLine({ bond, size, gap }: { bond: RoomBond; size: number; ga
 export function BondKnot({ bond, size, gap }: { bond: RoomBond; size: number; gap: number }) {
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[st.knot, knotBox(size, gap)]}>
-      <BondMark kind={bond.kind} level={bond.level} size={markSize(size)} />
+      {bond.rel ? <HeartKnot level={bond.heart ?? null} size={markSize(size)} /> : <BondMark kind={bond.kind} level={bond.level} size={markSize(size)} />}
+    </View>
+  );
+}
+
+/** A relationship between two mics: its Kalp Seviyesi's heart and "Lv" (none when the partners hide the level). */
+function HeartKnot({ level, size }: { level: number | null; size: number }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <KalpHeart level={level ?? 1} size={size} small still />
+      {level !== null && <Text style={st.heartLv}>Lv{level}</Text>}
     </View>
   );
 }
@@ -116,6 +127,14 @@ export function BondBubble({ bond, children }: { bond: RoomBond; children: React
 /** Small "Çift Lv10" chip next to the name in the chat. */
 export function BondChip({ bond }: { bond: RoomBond }) {
   const [, c2] = bondTint(bond.kind);
+  // İlişki: only the Kalp Seviyesi (the bond's own level never shows for a relationship).
+  if (bond.rel)
+    return (
+      <View style={[st.chip, { backgroundColor: '#C2185B' }]} accessibilityLabel={bond.heart ? `İlişki, Kalp Seviyesi ${bond.heart}` : 'İlişki'}>
+        <Ionicons name="heart" size={9} color="#fff" />
+        <Text style={st.chipText}>{bond.heart ? `Kalp Lv${bond.heart}` : 'İlişki'}</Text>
+      </View>
+    );
   return (
     <View style={[st.chip, { backgroundColor: c2 }]} accessibilityLabel={`${BOND_KINDS[bond.kind].label} bağı, seviye ${bond.level}`}>
       <Ionicons name={BOND_KINDS[bond.kind].icon} size={9} color="#fff" />
@@ -127,6 +146,7 @@ export function BondChip({ bond }: { bond: RoomBond }) {
 }
 
 const st = StyleSheet.create({
+  heartLv: { position: 'absolute', bottom: -9, color: '#fff', fontSize: 8, fontWeight: '900', backgroundColor: '#C2185B', borderRadius: 6, paddingHorizontal: 3, overflow: 'hidden' },
   link: { position: 'absolute' },
   line: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 2, boxShadow: '0 0 6px rgba(255,140,170,0.8)' },
   knot: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },

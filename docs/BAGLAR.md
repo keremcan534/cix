@@ -6,6 +6,16 @@ Sekmede iki bölüm var: **Çift** ve **Aile ve Dost** (diğer yedi tür). Aile 
 
 Odadaki hediye panelinde **Aile ve Dost** rafı var: Koruma Kartı ve sekiz bağ hediyesi (20 Kasım 2026'dan beri Bağ Yüzüğü de; aşağıda **Bağ Yüzüğü rafta**). Bu raftan gönderilen bağ hediyesi, aranızda bağ yoksa bağ isteğidir: jeton bekletilir, kabul edilince bağ kurulur, reddedilirse geri döner; tek kişiye, birer birer gider. Aranızda **o türde bir bağ varsa** normal hediye olarak gider (aşağıda **Bağ hediyesi yeniden**). Panelde Hediyeler › Aile ve Dost rafından adı, ikonu, videosu ve fiyatı değişir (aşağıda **Fiyat panelden**). Eski APK'lar bu rafı görmez; Koruma Kartı onlarda İkili rafında kalır.
 
+## Çift artık İlişki (29 Kasım 2026)
+
+Sahiplerin İlişki şartnamesiyle ([`ILISKI_SISTEMI_PLAN.md`](ILISKI_SISTEMI_PLAN.md)) Çift bağı **İlişki** oldu:
+- Herkesin aynı anda tek ilişkisi olur; Canlı ayarlar'daki Çift sınırı artık kullanılmıyor.
+- Teklif ücretsiz (İlk Bağ) ya da panelin seçtiği bir Çift rafı hediyesiyle gider ve 24 saat geçerlidir.
+- Çift'te gece düşüşü ve 30 günlük kendiliğinden bitiş yok.
+- Bitiş bildirimleri "ilişki" diliyle yazılır.
+
+Kardeş, Kanka ve diğer bağ türlerinde aşağıdaki kurallar aynen sürer.
+
 ## Panelden bağ işaretleri (21 Kasım 2026)
 
 Müşteri: "Bağların seviyeleri ilerledikçe koltukta oturan bağ sahipleri arasında kalp gibi duygusal efektler var; bunları yönetim panelinde seviye seviye görelim, her seviyeye özgü ikon, SVGA ve hareketli görsel girebilelim."

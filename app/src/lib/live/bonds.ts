@@ -25,6 +25,11 @@ const toBond = (b: api.ServerBond): Bond => {
     expiresAt: b.expiresAt,
     quietDays: typeof b.quietDays === 'number' && Number.isSafeInteger(b.quietDays) && b.quietDays >= 0 ? b.quietDays : null,
     endsInDays: typeof b.endsInDays === 'number' && Number.isSafeInteger(b.endsInDays) && b.endsInDays >= 0 ? b.endsInDays : null,
+    relationship: b.relationship === true,
+    heartLevel: b.relationship === true && typeof b.heartLevel === 'number' && Number.isInteger(b.heartLevel) && b.heartLevel >= 1 ? b.heartLevel : null,
+    heartXp: b.relationship === true && typeof b.xp === 'number' && Number.isSafeInteger(b.xp) && b.xp >= 0 ? b.xp : null,
+    proposalGift: b.proposalGift && typeof b.proposalGift.id === 'string' && typeof b.proposalGift.name === 'string' ? { id: b.proposalGift.id, name: b.proposalGift.name } : null,
+    note: typeof b.note === 'string' ? b.note : null,
   };
 };
 
@@ -59,11 +64,13 @@ export const bondKindNow = (kind: BondKind): BondKindInfo => (liveMode() ? bondK
  * which sees the gift. `price`: what the screen showed (bondKindNow); a moved price is a 409 price_changed, nothing is
  * taken and the catalog is read again, so the screen shows the new one.
  */
-export async function liveRequestBond(to: string, kind: BondKind, room?: string, price = bondKindNow(kind).price) {
+export async function liveRequestBond(to: string, kind: BondKind, room?: string, price = bondKindNow(kind).price, proposal?: { gift: string; note?: string; name: string }) {
   const id = serverId(to);
   try {
-    const r = await once(`bond:${id}:${kind}`, (ref) => api.requestBond(id, kind, ref, room, price));
-    applyServerUser(r, `Bağ isteği: ${BOND_KINDS[kind].label} (${bondKindNow(kind).gift})`);
+    // İlişki: a Çift request with its proposal gift ('free': İlk Bağ) and note (server/api/relationships.mjs).
+    const extra = kind === 'cift' && proposal ? { gift: proposal.gift, ...(proposal.note ? { note: proposal.note } : {}) } : {};
+    const r = await once(`bond:${id}:${kind}`, (ref) => api.requestBond(id, kind, ref, room, price, extra));
+    applyServerUser(r, kind === 'cift' && proposal ? `İlişki teklifi (${proposal.name})` : `Bağ isteği: ${BOND_KINDS[kind].label} (${bondKindNow(kind).gift})`);
     return toBond(r.bond);
   } catch (e) {
     if (e instanceof api.ApiError && e.status === 409 && (e.data.code === 'price_changed' || e.data.code === 'update_required')) void refreshLiveCatalog();
@@ -94,7 +101,10 @@ export async function loadRoomBonds(ids: readonly string[]): Promise<RoomBond[]>
   const server = ids.map(toServer).filter((x): x is string => !!x);
   if (!server.length) return [];
   const list = await api.bondsAmong(server);
-  return list.filter((r) => isBondKind(r.kind)).map((r) => ({ a: toLocal(r.a), b: toLocal(r.b), kind: r.kind as BondKind, level: r.level }));
+  const heart = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 20 ? v : null);
+  return list
+    .filter((r) => isBondKind(r.kind))
+    .map((r) => ({ a: toLocal(r.a), b: toLocal(r.b), kind: r.kind as BondKind, level: r.level, ...(r.relationship === true ? { rel: true, heart: heart(r.heartLevel) } : {}) }));
 }
 
 /**

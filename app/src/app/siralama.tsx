@@ -17,7 +17,10 @@ import { goBack } from '@/lib/nav';
 import { Photo } from '@/components/photo';
 import { periodLabel } from '@/lib/tr';
 import { agencyRankings, rankings, roomXpRankings, type AgencyRankingRow, type RankingRow, type RoomXpRow } from '@/lib/api';
-import { liveMode, rememberUser, roomOf, toLocal, useServerRooms } from '@/lib/live';
+import { liveMode, rememberUser, roomOf, toLocal, toServer, useServerRooms } from '@/lib/live';
+import { useLooks } from '@/lib/live/looks';
+import { RankBadge } from '@/components/rank/rank-badge';
+import { rankOfServer } from '@/components/rank/use-rank-look';
 import { userById } from '@/data/mock';
 import { BrandLoader } from '@/components/fx/brand-loader';
 import { compact } from '@/lib/compact';
@@ -100,6 +103,10 @@ export default function Leaderboard() {
 
   const open = (r: Row) => (r.roomId ? router.push(`/oda/${r.roomId}`) : r.user ? router.push(`/kullanici/${r.id}`) : undefined);
   const first = rows[0];
+  // Rütbe rozeti beside the people's names (their looks; rooms and agencies wear none). Ranking points are untouched.
+  const peopleIds = live ? rows.flatMap((r) => (r.user && !r.roomId ? [toServer(r.id)].filter((x): x is string => !!x) : [])) : [];
+  useLooks(peopleIds, live && peopleIds.length > 0);
+  const rankFor = (r: Row) => (live && r.user && !r.roomId ? rankOfServer(toServer(r.id)) : null);
 
   // The podium card as in the design: its frame (wings, glass, stage) is the design's own picture, 830 x 514.
   const cardW = Math.min(width, 520) - 20;
@@ -143,6 +150,12 @@ export default function Leaderboard() {
             </Pressable>
           );
         })}
+        {/* Çift Sıralaması (İlişki, Faz 3) has its own screen: weekly, monthly, all time, rising, longest. */}
+        {live && (
+          <Pressable onPress={() => router.push('/iliski/siralama')} hitSlop={{ top: 5, bottom: 5 }} style={styles.tab} accessibilityRole="button" accessibilityLabel="Çift Sıralaması">
+            <Text style={[styles.tabText, { fontSize: tabFont }]}>💗 Çiftler</Text>
+          </Pressable>
+        )}
       </ScrollView>
       <View style={styles.periods}>
         {PERIOD_KEYS.map((p) => {
@@ -178,9 +191,12 @@ export default function Leaderboard() {
                   </View>
                 </View>
                 <View style={[styles.place, { top: cardH * 0.61 }]}>
-                  <Text style={styles.firstName} numberOfLines={1}>
-                    {first.name}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
+                    <Text style={[styles.firstName, { flexShrink: 1 }]} numberOfLines={1}>
+                      {first.name}
+                    </Text>
+                    {rankFor(first)?.badge && <RankBadge tier={rankFor(first)!.tier} size={18} />}
+                  </View>
                 </View>
                 <View style={[styles.place, styles.plateRow, { top: cardH * 0.735 }]}>
                   <Image source={GOLD_LAUREL} style={styles.plateLaurel} resizeMode="contain" />
@@ -209,9 +225,10 @@ export default function Leaderboard() {
             <Pressable style={[styles.row, place <= 3 && styles.rowTop]} onPress={() => open(item)} accessibilityRole="button" accessibilityLabel={`${place}. ${item.name}`}>
               {place <= 3 ? <Art name={place === 2 ? 'derece-2' : 'derece-3'} size={26} /> : <Text style={styles.rank}>{place}</Text>}
               {item.roomId ? <Photo uri={item.avatar} kind="cover" seed={item.roomId} style={{ width: 42, height: 42, borderRadius: 12 }} /> : <Avatar uri={item.avatar} size={42} />}
-              <Text style={styles.name} numberOfLines={1}>
+              <Text style={[styles.name, { flexShrink: 1 }]} numberOfLines={1}>
                 {item.name}
               </Text>
+              {rankFor(item)?.badge && <RankBadge tier={rankFor(item)!.tier} size={16} />}
               <Score unit={unit} n={item.score} />
             </Pressable>
           );

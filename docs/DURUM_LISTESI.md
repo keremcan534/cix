@@ -59,6 +59,68 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
   - aileyi şikâyet
   - aile sohbetinde Görevler, Uyum Köşesi ve Ailem kısayolları
 
+## Aile Faz 1
+
+Ayrıntı: [`AILE_FAZ1.md`](AILE_FAZ1.md).
+
+- **Aile kurmak:** koşullar ekranda (seviye 5, hesap 7 gün, ceza yok), 5.000 jeton; ad, etiket, slogan, kategori, dil, arma ve renk.
+- **Katılmak:** herkese açık, başvuruyla (notla), yalnız davetle, geçici kapalı; ailenin kendi koşulları; davet kodu; ayrılınca 24 saat bekleme.
+- **Rütbeler:** Aile Reisi, Reis Yardımcısı (2), Aile Yöneticisi (5), Kıdemli Üye, Aile Üyesi; herkes kendi altındakine karar verir.
+- **Reislik:** devir yeni reisin kabulüyle; reis devretmeden ayrılamaz; dağıtma 72 saat sonra, vazgeçilebilir.
+- **Ekranlar:** Aileler (beş sekme, ad/ID/kodla arama), Aile kur, Aile Merkezi, Üyeler, Aile ayarları, Aile geçmişi.
+- **Panel:** Aileler'de genel bakış, aile penceresi, durum (kısıtlı, askıda), içerik düzeltme, reis atama.
+- **Kalkan:** "Haftalık aile bonusu (tahmini)" yazısı (hiç ödenmiyordu).
+
+## Aile Faz 2
+
+Ayrıntı: [`AILE_FAZ2.md`](AILE_FAZ2.md).
+
+- **Aile sohbeti:** yanıt, @etiket, fotoğraf, sesli mesaj (60 sn), oda paylaşma, silme ("Bu mesaj silindi"), canlı gelir.
+- **Duyurular:** megafonla yazılır, üstte en çok 3 sabit mesaj, aileye bildirim.
+- **Yönetim:** yetkili, kendinden düşük rütbelinin mesajını siler, sohbette 1 saat–7 gün susturur.
+- **Aile Asistanı:** hoş geldin, rütbe, yeni reis, seviye, haftalık özet, yıl dönümü; Canlı ayarlardan kapatılır ve sözleri değişir.
+- **Aile odaları:** odanı aileye bağla (herkese açık, yalnız üyelere, etkinlik); Odalar'da ailenin etiketi ve kilit.
+- **Tercihler:** sohbet bildirimi (her mesaj, etiketlenince, kapalı), duyurular, asistan, "Profilimde ailemi göster".
+- **Panel:** aile penceresinde Sohbet sekmesi; silinenleri görür, gerekçeyle siler.
+
+## Aile Faz 3
+
+Ayrıntı: [`AILE_FAZ3.md`](AILE_FAZ3.md). Canlı ayarlar'dan açılana kadar kapalı.
+
+- **Puanlar:** katkı (kişinin), aile deneyimi (seviye), birlik puanı (ortak görev); jetona ya da paraya dönmez.
+- **Katkı kaynakları:** ziyaret, geçerli mesaj, aile odasında süre, aile üyeleriyle konuşma, görev, aktif yeni üye, farklı üyelerle konuşma, hediye; her biri günlük sınırlı, sunucu sayar.
+- **On aile seviyesi** (Yeni Yuva → Similar Hanedanı, kapasite 30 → 250) ve **on kişisel seviye**; açıldığı gün her aileye üyelerini alacak başlangıç deneyimi.
+- **Görev Merkezi:** günlük, haftalık, ortak ve özel dönem görevleri; ödül bir kez. Aile durumu: Çok Aktif, Aktif, Sakin, Hareketsiz.
+- **Panel:** puan hareketleri, gerekçeli düzeltme ve geri alma, görev yönetimi.
+
+## Aile Faz 4
+
+Ayrıntı: [`AILE_FAZ4.md`](AILE_FAZ4.md). Canlı ayarlar'dan açılana kadar kapalı.
+
+- **Haftalık prestij:** 100 üzerinden yedi parça (aktif üye, oran, görevler, sosyal, oda, devamlılık, hediye en çok %10); dakikada bir.
+- **Hafta kapanışı:** Pazartesi 00:00; ilk üçe deneyim, prestij ve "Haftanın Ailesi" rozeti.
+- **Sıralama:** Haftanın, Ayın, Yükselen, Yeni, En Aktif, En Başarılı Görev, Ülkende, Genel.
+- **Aile Mücadelesi:** davet, kabul/ret, 1–7 gün, canlı tablo, kazanana deneyim + prestij + rozet; itiraz ve yönetim kararı. Bahis ve para yok.
+- **Panel:** mücadeleler, itiraz kararı, durdurma.
+
+## Aile Faz 5
+
+Ayrıntı: [`AILE_FAZ5.md`](AILE_FAZ5.md). Canlı ayarlar'dan açılana kadar kapalı. Görseller sahiplerden bekleniyor (şimdilik 3B ikon ve renk).
+
+- **Aile Hazinesi:** birlik puanıyla dört sandık; her biri listesinin sıradaki parçasını verir (şans yok). Ödül jetonlu eski sandıklar kapanır.
+- **Koleksiyon:** ailenin rozet, çerçeve, sohbet teması, madalyası; kişinin unvan ve madalyası. Seviye, hafta, mücadele, anıt, sandık ve kampanyadan.
+- **Birlik Anıtı:** her ay beş aşama, üyelerin birlikte yaptıklarından (hediye saymaz); her aşamada ödül ve kutlama.
+- **Panel:** parça kataloğu, parça verme ve geri alma, anıt ayları.
+
+## Aile Faz 6
+
+Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
+
+- **Hile taraması (saatte bir):** aynı cihazdan birden çok üye, sık aile değiştirme, karşılıklı büyük hediye, birçok ailede görev ödülü. Tarama yalnız işaretler.
+- **Yönetimin kararı:** incele, beklet (o ailedeki yeni puanlar bekler; kişi itiraz yazar), serbest bırak, son günlerin puanlarını geri al, temizle; hepsi gerekçeli ve denetim kayıtlı.
+- **Performans:** aile sayımları gün ve zaman indeksleriyle; Birlik Anıtı tek sorguda. 10.000 aileyle yerel yük testi.
+- **Panel:** Şüpheli sekmesi, genel bakışta bekleyen kayıtlar, sağlık uyarısı.
+
 ## Paket 4'te gelenler (bildirimler)
 
 - **Aramalar çalacak:** Uygulama kapalıyken de çalacak, kendi zil sesiyle.
@@ -94,6 +156,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 ## Seviye ve VIP ayarları (yeni APK)
 
 - **Rütbe yenilendi (yeni APK, 21 Kasım; [`SEVIYE_AYARLARI.md`](SEVIYE_AYARLARI.md)):** Şövalye … Dük; jetonla 7/30/90 gün paketleri, aynı kademe süreyi uzatır; 28 hak, yapılmayanlar "Yakında"; Rütbe artık VIP seviyesi vermez. Eski APK eski adları ve tek paketi (30 gün) gösterir.
+- **Rütbe Faz 2 (yeni APK, 29 Kasım; [`RUTBE_MOTORU.md`](RUTBE_MOTORU.md)):** telefon rütbesini artık sunucudan okur (süre bitince kalkar, yönetimin verdiği rütbe görünür). Rütbe rozeti profilde, kişi kartında, koltukta, oda sohbetinde, oda kullanıcı listesinde, mesajlarda ve sıralamalarda; kullanıcı adı stili (kademeye göre 7 stil); oda kullanıcı listesinde Rütbeliler sekmesi; kademe tasarımlı kişi kartı; Rütbe Ayrıcalıklarım ekranı (aç/kapa, stil seçimi). Aile listelerindeki rozet Aile sistemiyle gelecek. Faz 3'ün ilk kısmı: rütbeli girişte "⚔️ Kont Ada aramıza katıldı", girişin rütbesini sunucu söyler (kişi kapatabilir), aynı kişinin giriş efekti dakikada bir, oda sahibi giriş efektlerini Hepsi / Hafif / Kapalı yapabilir (eski APK bilmez). Rütbe Hediyeleri rafı hazır; panelden hediye eklenince açılır (eski APK göstermez). Faz 4: Mesajlar'da kademe balonu ve kendi ekranında kademe tonu (Vikont+), profilde kademe bandı (Vikont+) ve ışıldayan kademe simgesi (Kont+), ziyaretçi geçmişi (Vikont son 3 gün, Kont+ hafta; eski APK da görür). Faz 5: oda karşılama mesajı (Kont+; odaya girene kendi ekranında sistem satırı, 24 saatte bir; eski APK göstermez). Faz 6: rütbe bitişine 7 gün / 3 gün / 24 saat kala, bitince, yenilenince ve yükseltilince SimilarClub Sistem bildirimi (eski APK da görür); alım onayında önizleme (yeni APK). Eski APK'lar rozet ve stili göstermez; rozetini gizleyen kişinin rütbesi onlarda da görünmez.
 - **Çalışıyor (yeni APK):** VIP, Rütbe, Cömertlik, Yankı ve Abonelik finans panelinden (Seviye ve VIP › Seviyeler ve VIP) ayarlanıyor; telefon ayarı katalogla alıyor.
   - VIP sayfası: seviye adları, puanları ve hangi hakkın hangi seviyede açıldığı.
   - Abonelik: hangi paket görünür, etiketi, uygulamada yazan fiyat.
@@ -411,6 +474,41 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 7. **Elmas bozdurma:** yayıncının bozdurduğu elmas bankaya elmas olarak geçer (jeton ve %3 yok); banka Gelir › Çevir ile
    jetona çevirir. Coins Bank hesabı para çekemez ve elmas bozduramaz.
 
+## Standart koltuk varsayılan (30 Kasım 2026)
+
+- Boş mikrofonların varsayılanı artık **Standart**: renksiz, sade cam koltuk (ortasında +). Ücretsiz, her odada seçili gelir.
+- **Lila dahil** diğer bütün koltuk renkleri ücretli (2.000 jeton, panelden değişir).
+- Rengi seçilmemiş odalar Standart'a döner. Satın alınmış renkler süreleri boyunca kalır.
+- Eski APK'lar Standart'ı tanımaz, onu kendi varsayılan renkleriyle çizer: 29 Kasım APK'sı lila, daha eskiler gümüş.
+- Telefonda denenmedi.
+
+
+## Çarşı: daha sık kartlar, 7/15/30 gün (30 Kasım 2026)
+
+- Çarşı kartları kısaldı: resmin üstündeki boşluk ve kart içi boşluklar daraldı.
+- "Önizle" fiyat ya da Kullan düğmesinin yanında duruyor. Fiyat çok uzunsa (12.000) yalnız göz simgesi görünür.
+- 30 günlük ürünler 7 ve 15 gün seçenekleriyle de satılıyor; fiyatlar 30 günlük fiyatın %35 ve %60'ı. Panelden değişir (Canlı ayarlar › Çarşı süre paketleri).
+- Eski APK'lar: süre seçeneği 21 Kasım (Güncelleme 8) sonrası APK'larda görünür. Daha eskiler ana süreyi ana fiyatla satmaya devam eder.
+- Telefonda denenmedi.
+
+## Oda seviyesi renk ve rozet sistemi (29 Kasım 2026)
+
+- **15 seviyenin her birinin kendi adı, rengi ve rozeti var.** Adlar ve renkler sahiplerin rozet sayfasındakiyle aynı:
+  Başlangıç, Gelişim, Samimiyet, Birlik, Yükseliş, Keşif, Öncü, Seçkin, İtibar, Kudret, Zirve, Işıltı, Asalet, Destan,
+  Efsane. Rozetler sahiplerin gönderdiği 15 ayrı görsel. Eski "Bronz, Gümüş, Elmas…" grup adları kalktı.
+- Rozetler her yerde değişti: oda kartındaki seviye satırı, oda ayarları, profildeki oda seviyesi ve odalar listesi.
+- **Oda Seviyesi ekranı:** her seviye kendi renginde tek bir sayfa.
+  - Seviye kartı, kutular, şerit, paneller, oklar ve zemin, bakılan seviyenin rengine geçer.
+  - Odanın kendi seviyesi ve XP'si başlığın altında yazar, şeritte küçük bir ev işaretiyle gösterilir.
+  - Kartta şunlar var: rozet ve tabelası, gereken XP, odanın o seviyeye göre durumu (açık, odanın seviyesi ya da "X XP
+    daha"), kişi, yönetici, DJ ve mikrofon sayısı.
+  - Altta o seviyede açılanlar, önceki seviyelerden gelenler ve "Oda nasıl yükselir?" bölümü var.
+  - Ekran standart bir telefonda kaydırmadan sığıyor.
+- Yazıların hepsi her seviyenin renginde okunur (WCAG AA). Açık renklerde (sarı, altın, turkuaz, gümüş) zemin, yazı
+  okunacak kadar koyulaşır; tabelalar ve isim etiketleri seviyenin kendi rengindedir.
+- Sayılar değişmedi: XP eşikleri, kişi sınırları, yönetici, DJ, mikrofon ve açılan haklar sunucunun kurallarından gelir.
+- Telefonda denenmedi; tarayıcıda 15 seviyenin hepsi tek tek açılıp bakıldı. Uygulama testleri geçiyor.
+
 ## Oda seviyesi tablosu düzeldi (29 Kasım 2026)
 
 - **Oda Seviyesi ekranı:** oda kartındaki seviye kutusu kalktı; yerinde "Oda seviyesi Lv.N · Lv.N+1 için X XP daha" satırı var. Dokununca Yankı ve VIP ekranlarının görünümünde ayrı bir ekran açılır: üstte odanın kendisi (kapak, ad, seviye, XP çubuğu), ortada sağa sola kaydırılan 15 seviye kartı (rozet, kademe adı, gereken XP, açık/kilitli, kişi, yönetici, DJ, mikrofon), altta o seviyede açılanlar, o seviyedeki odanın tüm hakları ve "Oda nasıl yükselir?". Oda ayarlarındaki "Oda seviyesi" satırı da bu ekranı açar.
@@ -420,6 +518,15 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   Oda Efsanesi Lv.10). Panelden Patron koltuğu ya da mikrofon izni seviyesi değişirse tablo da değişir.
 - Eski tabloda Patron koltuğu Lv.10'da yazıyordu ve odada olmayan şeyler (özel oda hediyeleri, özel tema…) vardı;
   kaldırıldı. "XP kaynakları" satırı da düzeldi: yalnızca odada gönderilen hediyeler sayılır (1 jeton = 1 XP).
+
+## İz satırlarında hediyenin kendi resmi (30 Kasım 2026)
+
+- Panelde resmi değişen bir iz hediyesi (Kar Topu → Büyülü Meşale) odadaki sohbet satırında eski emojisiyle (❄️)
+  görünüyordu. Yeni APK'da satır hediyenin resmiyle başlar ve hediyeleri bugünkü adlarıyla yazar. Temizleyen hediye
+  de adıyla geçer. Aynısı Muzip rafının notunda ve kendi profilimdeki notta.
+- Oda dışındaki bildirim (sunucu, eski APK'lar dahil) resmi olan hediyeyi adıyla yazar.
+- Eski APK'lar odada emojiyi göstermeye devam eder.
+- Telefonda denenmedi; uygulama ve sunucu testleri geçiyor.
 
 ## Hızlı kontroller ve Cilveli Mod (29 Kasım 2026)
 
@@ -432,7 +539,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   bir etikette görünür. Gece 00:00'da (Türkiye saati) herkes sıfırlanır. Sahip veya yönetici mikrofondaki birine
   dokunup **Cilveyi sıfırla** derse o kişi şu andan itibaren yeniden sayılır. Mod kapatılıp yeniden açılırsa herkes
   sıfırdan başlar. PK açılırsa PK süresince değerler 0'dan başlar (PK'daki kişide PK puanı görünür); PK bitince
-  "PK öncesi + PK'da alınan" gösterilir. Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
+  "PK öncesi + PK'da alınan" gösterilir. Mikrofonda cilvesi en yüksek olan kişinin yüzünün sol üstünde sürekli bir taç durur (eşitlikte ikisinde de; hediye yokken taç yok). Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
 - Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`) ve uygulama testleri geçiyor.
 
 ## Ayarlar sadeleştirmesi (27 Kasım 2026)

@@ -194,6 +194,7 @@ export const FEATURE_LABEL: Record<string, string> = {
   rooms: 'Odalar',
   withdraw: 'Para çekme',
   shop: 'Mağaza',
+  iliski: 'İlişki',
 };
 /**
  * 'Para işlemlerini durdur': every money flow but purchases (paid purchases would wait, and Google refunds after 3

@@ -8,7 +8,7 @@ export const EXPORTED = [
   'spend_limits', 'calls', 'wheel_spins', 'lucky_sends', 'lucky_bags', 'lucky_bag_grabs', 'lucky_bag_entries',
   'rooms', 'room_admins', 'room_djs', 'room_members', 'room_bans', 'presence_log', 'room_animations', 'room_events',
   'room_event_going', 'music_tracks', 'families', 'family_members', 'family_requests', 'family_invites',
-  'family_messages', 'family_checkins', 'family_chest_claims', 'bonds', 'agencies', 'agency_streamers',
+  'family_messages', 'family_checkins', 'family_chest_claims', 'family_log', 'family_transfers', 'family_invite_links', 'family_reads', 'family_prefs', 'family_mutes', 'family_rooms', 'family_score_events', 'family_day_counts', 'family_day_peers', 'family_task_claims', 'family_challenges', 'family_member_owned', 'family_chest_opens', 'family_monument_seen', 'family_suspicions', 'bonds', 'relationship_members', 'relationship_prefs', 'agencies', 'agency_streamers',
   'agency_requests', 'agency_transfers', 'agency_messages', 'profile_visits', 'reports', 'user_sanctions', 'sanction_appeals',
   'contact_refusals', 'team_notices', 'team_notice_seen', 'support_tickets', 'support_messages', 'data_exports',
   'profile_extras', 'profile_photos', 'privacy_settings', 'call_history_cleared', 'room_mic_invites', 'room_polls',
@@ -18,6 +18,7 @@ export const EXPORTED = [
   'agency_assistants', 'agency_assistant_ledger', 'agency_assistant_removals', 'level_drops', 'level_offsets', 'guards', 'guard_settings',
   'message_holds', 'auto_templates', 'auto_quota', 'auto_sends', 'profile_marks', 'private_album_photos', 'private_album_unlocks',
   'host_bonuses', 'vip_points', 'vip_evaluations', 'vip_extensions', 'identity_checks', 'game_sessions', 'game_wallet_tx',
+  'rank_user_preferences', 'rank_privilege_usage', 'rank_privilege_usage_events', 'rank_suspensions', 'rank_room_welcomes',
 ];
 
 /** Tables that point at an account but are not that person's to receive, with the reason. */
@@ -28,6 +29,9 @@ export const NOT_EXPORTED = {
   room_xp_pending: 'room XP of a gift on its way to the owner (milliseconds; room-xp-add.mjs): the total is users.room_xp, in the copy',
   family_cooldowns: 'the date a rule lets someone join another family again; the families they were in are in family_members',
   audit_events: 'staff action log (who on the staff did what)',
+  family_task_defs: 'platform settings, set by staff (Aile görevleri: which staff member saved a task)',
+  family_items: 'platform settings, set by staff (Aile koleksiyonu: which staff member saved a piece)',
+  family_owned: 'a family’s pieces; the person in it is only the staff member who took one back',
   event_log: 'an event’s change log (staff review decisions); the person’s own events are in events',
   sanction_audit_logs: 'staff action log of sanctions',
   moderation_evidence: 'staff evidence for a decision',
@@ -37,6 +41,9 @@ export const NOT_EXPORTED = {
   staff_assignments: 'staff roles in agencies, set by staff',
   live_settings: 'platform settings, set by staff',
   level_settings: 'platform settings, set by staff (Seviye ayarları: which staff member saved them)',
+  rank_items: 'platform settings, set by staff (Kademe eşyaları: which staff member linked a Mağaza item to a Rütbe tier)',
+  rank_room_welcome_seen: 'when a room’s Rütbe karşılama mesajı last showed to someone (its repeat limit), nothing they wrote or chose',
+  rank_privilege_versions: 'platform settings, set by staff (Rütbe ayrıcalık matrisi: which staff member saved each version)',
   level_rewards: 'platform settings, set by staff (Seviye ödülleri: which staff member made or removed a reward)',
   level_reward_claims: 'which level rewards someone was given: the items themselves are in the copy (shopItems, source level)',
   task_rewards: 'platform settings, set by staff (Görev ödülleri: which staff member made or removed a reward)',

@@ -20,12 +20,16 @@
 // shelf, order, icon) and trusts its list alone (giftsFormat: 2); without it the re-priced ones are left out.
 // levels=1: Seviye ve VIP ayarları as the finance panel set them (levels.mjs levelsPayload); `v` grows with them too.
 // shop=1: the shop's frames and entry effects as Yönetim › Mağaza has them (shop-items.mjs shopCatalog); `v` too.
-// A members-only gift needs its own VIP level and at least the one the settings open `vip_gifts` at (vipItemNeed).
+// A members-only gift needs its own VIP level and at least the one the settings open `vip_gifts` at (checkVipGift:
+// 403 vip_required, after the ref claim).
 // A gift sent in a server room is announced to the room's voice connection from here, after it is paid
 // (LiveKit SendData, so no phone can fake one); the phones draw only these, never a peer's own claim. A global gift
 // (global-gifts.mjs) is also told, once paid, to every room of the sender's country; the catalog marks it `global`.
+import { checkRankGift } from './rank-privileges.mjs';
 import { recordIncome } from './agency-lib.mjs';
 import { addBondCoins, bondCatalog, bondGiftOf, checkBondGift } from './bonds.mjs';
+import { checkRelationshipGift } from './relationship-core.mjs';
+import { relationshipCatalog } from './relationships.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
@@ -37,6 +41,7 @@ import { emojiCatalog, emojiRev } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
 import { live } from './live-settings.mjs';
 import { familyRulesOf, roomNumbersOf } from './live-registry.mjs';
+import { chatChanged } from './family-assistant.mjs';
 import { scorePkGift } from './pk.mjs';
 import { notify } from './push.mjs';
 import { purchaseOptions } from './purchases.mjs';
@@ -118,6 +123,16 @@ export function bondGiftNotice({ from, to, label, total, eventId, kind, giftId, 
     data: { kind, from: { id: from.id, name: from.name }, gift: giftId, count, diamonds: total, event: eventId },
   });
 }
+/**
+ * A members-only gift needs its own VIP level and at least the one Seviye ayarları open `vip_gifts` at (vipItemNeed):
+ * below it, 403 `vip_required` with the Turkish sentence in `error` (older apps read only that). Callers run it after
+ * the ref claim, inside the money transaction, so the refusal moves nothing and a replay never meets it.
+ */
+export function checkVipGift(u, gift) {
+  const need = vipItemNeed('vip_gifts', gift.minSvip);
+  if (need && svipLevel(u.svip_xp) < need) throw Object.assign(new HttpError(403, `${gift.name} VIP ${need} ve üstü için`), { extra: { code: 'vip_required' } });
+}
+
 /** A server room's LiveKit name (rooms.mjs liveKitName), from its id or that name; null for anything else. */
 export const liveKitRoom = (room) => {
   const m = /^(?:oda-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(room ?? '');
@@ -146,6 +161,9 @@ export const giftRoutes = {
     const family = url?.searchParams.get('family') === '1';
     // Yakında gifts (custom-gifts.mjs giftSoon): only for a phone that draws them greyed.
     const soon = url?.searchParams.get('soon') === '1';
+    // İlişki Hediyeleri (custom-gifts.mjs catalogGifts): only for a phone that locks them (rel=1); an older one, which
+    // would offer them to anyone, doesn't get them.
+    const rel = url?.searchParams.get('rel') === '1';
     // Profil izleri (profile-marks.mjs marksLevel): 0 an app without them, 1 G7's (hours), 2 kinds and minutes.
     const marks = marksLevel(url);
     return {
@@ -154,7 +172,7 @@ export const giftRoutes = {
       // catalog.mjs GIFTS_PAUSED) or hidden in Canlı ayarlar: left out, so older apps drop them too.
       // Profil izleri (profile-marks.mjs): the gifts that leave or clean a mark, and each one's `mark`, only for a phone
       // that has them (marks=1, marks=2).
-      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon }), marks, s),
+      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel }), marks, s),
       ...(app2 ? { giftsFormat: 2 } : {}),
       counts: GIFT_COUNTS,
       // In the panel's order, with its first-purchase gifts; `extra` (coins on every purchase) for a newer app, which an
@@ -179,7 +197,7 @@ export const giftRoutes = {
       // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
       ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload({ games: url.searchParams.get('games') !== '0' }) } : {}),
       // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1).
-      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog() } : {}),
+      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live()) } : {}),
       // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with
       // marks=2 also the kinds (mark-kinds.mjs: name, overlay picture, minutes).
       ...(marks ? { marks: marksInfo(s, marks) } : {}),
@@ -188,6 +206,8 @@ export const giftRoutes = {
       rooms: (({ micMinLevel, bossMinLevel, caps }) => ({ micMinLevel, bossMinLevel, caps }))(roomNumbersOf(s)),
       family: { themes: Object.fromEntries(familyRulesOf(s).themes.map((t) => [t.id, t.minLevel])) },
       bonds: bondCatalog(s),
+      // İlişki (relationships.mjs): the proposal's numbers and gifts (a newer app reads it; an older one ignores it).
+      relationship: relationshipCatalog(),
       // Bağ işaretleri as staff designed them level by level (bond-looks.mjs): only for an app that draws them (bondlooks=1).
       ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
       // Grows with every live settings save, every change in Yönetim › Hediyeler (its İz türleri too) and Emojiler,
@@ -213,8 +233,6 @@ export const giftRoutes = {
     if (room !== null && !ROOM.test(room)) throw new HttpError(400, 'Geçersiz oda');
     // Outside a room, where it was sent (Gelir's sources); older apps send none.
     const place = room === null && PLACES.includes(b.place) ? b.place : null;
-    const needVip = vipItemNeed('vip_gifts', gift.minSvip);
-    if (needVip && svipLevel(u.svip_xp) < needVip) throw new HttpError(403, `${gift.name} VIP ${needVip} ve üstü için`);
     const total = gift.price * count;
     const label = count > 1 ? `${gift.name} ×${count}` : gift.name;
     let eventId = null;
@@ -223,6 +241,8 @@ export const giftRoutes = {
     let guardNew = false;
     let rocket = null;
     let mark = null;
+    // The family whose chat this gift wrote a line in (place 'family'): its members' newer phones read it at once.
+    let familyLine = null;
     let markNote = null;
     let xpOwner = null;
     const out = await once(u.id, 'coin', b.ref, async (c) => {
@@ -237,9 +257,17 @@ export const giftRoutes = {
       if (s.giftsHidden.has(gift.id)) throw new HttpError(400, 'Bu hediye artık yok');
       // Yakında (custom-gifts.mjs giftSoon): shown greyed to a newer app; an older one, which offers it, is told.
       if (giftSoon(gift.id)) throw new HttpError(409, `${gift.name} yakında açılacak`);
+      // Members-only (checkVipGift): after the ref check, so a retry of a gift that went through before the sender's VIP
+      // level fell (or the gift's level rose) gets its replay, not a 403.
+      checkVipGift(u, gift);
       // The price the phone showed (none from an older app): a gift whose price moved is refused, nothing moves.
       checkShownPrice(gift, b.price);
       if (gift.bond) await checkBondGift(c, u.id, to, gift.bond);
+
+      // Rütbe Hediyeleri (rank-privileges.mjs checkRankGift): only a Rütbe of its tier sends it, for its coins.
+      if (gift.minRank) await checkRankGift(c, u.id, gift);
+      // İlişki Hediyesi (relationship-core.mjs): to the partner only, from its Kalp Seviyesi.
+      if (gift.relLevel > 0) await checkRelationshipGift(c, u.id, to, gift.relLevel);
       // Koruma Kartı (guards.mjs): starts a Koruma before the gift's row, so its coins are the first points.
       if (gift.id === GUARD_CARD) guardNew = await startGuard(c, u.id, to);
       const g = await c.query('INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [
@@ -271,11 +299,12 @@ export const giftRoutes = {
           [u.id, to],
         );
         if (!fam.rowCount) throw new HttpError(403, 'Aile sohbetinden yalnızca ailendeki birine hediye gönderebilirsin');
-        await c.query('INSERT INTO family_messages (family_id, author, body) VALUES ($1, $2, $3)', [fam.rows[0].family_id, u.id, `Hediye gönderdi: ${label} → ${fam.rows[0].name}`.slice(0, 500)]);
+        await c.query("INSERT INTO family_messages (family_id, author, body, kind) VALUES ($1, $2, $3, 'gift')", [fam.rows[0].family_id, u.id, `Hediye gönderdi: ${label} → ${fam.rows[0].name}`.slice(0, 500)]);
+        familyLine = Number(fam.rows[0].family_id);
       }
       // The diamonds stay locked by where the coins came from (wallet.mjs): store 7 days, Jeton Noktası 1 day.
       await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
-      await addBondCoins(c, u.id, to, total);
+      await addBondCoins(c, u.id, to, total, Number(g.rows[0].id));
       // Oda içi PK (pk.mjs): scores for the recipient while a PK runs in this room; never fails the gift.
       if (room) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
       // Room level (rooms.mjs roomLevel): the coins count as XP for the owner of the open server room, held here and
@@ -314,6 +343,7 @@ export const giftRoutes = {
     // once per gift (its ref); never fails the gift.
     if (!out.replay && !room && gift.bond && eventId !== null) void bondGiftNotice({ from: u, to, label, total, eventId, kind: gift.bond, giftId: gift.id, count });
     if (!out.replay && guardNew) guardStarted(u, to);
+    if (!out.replay && familyLine) chatChanged(familyLine);
     // Global hediye (global-gifts.mjs): sent in a server room, every room of the sender's country hears of it, paced
     // (not awaited). A send from a chat, a profile, the family chat or Anlar stays between the two.
     if (!out.replay && eventId !== null && gift.global && lkRoom) void announceGlobalGift({ sender: u.id, to, gift, count, eventId, roomId: lkRoom.slice(4) });

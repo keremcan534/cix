@@ -69,8 +69,9 @@ describe('Para: aynı anda rastgele işlemler', () => {
       await q("UPDATE users SET svip_xp = 200000, vip_period_start = now() - interval '20 days', vip_eval_at = now() + interval '2 days', vip_period_level = 4, vip_first = false WHERE id = $1", [p.user.id]);
       await q("INSERT INTO vip_points (user_id, amount, source, at) VALUES ($1, 80000, 'test', now() - interval '1 day')", [p.user.id]);
     }
-    // Şanslı hediye is for adults (lucky.mjs); Cömertlik Lv.2 comes with what they spend here.
-    await h.sql.query("UPDATE users SET birth_date = '1990-01-01' WHERE id = ANY($1::uuid[])", [people.map((x) => x.user.id)]);
+    // Şanslı hediye is for adults (lucky.mjs); Cömertlik Lv.2 comes with what they spend here. İlişki proposals need
+    // adults with accounts 3 days old (relationship-core.mjs).
+    await h.sql.query("UPDATE users SET birth_date = '1990-01-01', created_at = now() - interval '10 days' WHERE id = ANY($1::uuid[])", [people.map((x) => x.user.id)]);
     /** What Şanslı sheets showed (GET /api/lucky): its version and the packages' prices; an older one is a sheet left open. */
     const luckySeen = [];
     const bondIds = async () => (await q("SELECT id FROM bonds WHERE status = 'pending'")).map((r) => Number(r.id));
@@ -120,6 +121,12 @@ describe('Para: aynı anda rastgele işlemler', () => {
       [6, async (u) => ['test hediyesi', 'POST', '/api/wallet/gift', { to: other(u).user.id, amount: 1 + Math.floor(random() * 500), ref: rnd(6) }, u.session]],
       [8, async (u) => ['çevir', 'POST', '/api/wallet/exchange', { usdTry: 50.62, coinValueTl: 220, diamonds: pick([100, 500, 1000]), ref: rnd(6) }, u.session]],
       [5, async (u) => ['bağ isteği', 'POST', '/api/bonds/request', { to: other(u).user.id, kind: pick(['kardes', 'kanka']), ref: rnd(6) }, u.session]],
+      // İlişki (relationships.mjs): a proposal, free (İlk Bağ) or with Kalbim Seninle held, answered by the same
+      // routes as any bond; accepting one closes the two's other proposals (coins back) while gifts and ends race it.
+      [3, async (u) => {
+        const free = random() < 0.4;
+        return ['ilişki teklifi', 'POST', '/api/bonds/request', { to: other(u).user.id, kind: 'cift', gift: free ? 'free' : 'bag-cift', ...(free ? {} : { price: bondPrice['bag-cift'] }), ref: rnd(6) }, u.session];
+      }],
       [5, async (u) => {
         const id = pick(await bondIds());
         return id ? ['bağ cevabı', 'POST', '/api/bonds/respond', { id, accept: random() < 0.6 }, u.session] : null;

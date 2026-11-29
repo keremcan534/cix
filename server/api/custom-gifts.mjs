@@ -47,6 +47,7 @@
 // The table is kept in memory (refreshCustomGifts after every change here, and every CUSTOM_GIFTS_POLL_MS for
 // another process's). FFMPEG / FFPROBE / PYTHON: the programs (default ffmpeg, ffprobe, python3 with numpy and
 // Pillow; the Dockerfile installs them).
+import { nobleTierOf } from './levels.mjs';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -59,6 +60,7 @@ import { BOND_GIFTS, GIFTS, GIFTS_PAUSED, GIFTS_SOON } from './catalog.mjs';
 import { HttpError, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { FX_PATH, giftClip, mp4Duration } from './fx.mjs';
 import { globalMinPrice, globalNow, globalSave } from './global-gifts.mjs';
+import { DEFAULT_PROPOSAL_GIFT } from './relationship-rules.mjs';
 import { GUARD_CARD } from './guard-rules.mjs';
 import { panelDetail } from './panel.mjs';
 import { appMarkOf, markInput, markPriceProblem, storedMark } from './profile-mark-rules.mjs';
@@ -79,7 +81,8 @@ const FRAME_TOOL = path.join(import.meta.dirname, 'tools', 'svga-to-webp.py');
 /** A conversion that fails for no reason of the file's own (storage, a restart) is tried this many times. */
 const MAX_TRIES = 3;
 
-export const CATS = ['hot', 'couple', 'family', 'gameplay', 'privilege'];
+// rank: Rütbe Hediyeleri (156; the owners' Rütbe şartnamesi §15): an admin's own gift a Rütbe of its tier sends.
+export const CATS = ['hot', 'couple', 'family', 'gameplay', 'privilege', 'rank'];
 /** The rules the panel shows and every save checks. */
 export const LIMITS = Object.freeze({
   nameMin: 2,
@@ -129,6 +132,7 @@ const viewOf = (r) =>
     price: num(r.price),
     cat: r.cat,
     minSvip: num(r.min_svip),
+    minRank: Number(r.min_rank ?? 0),
     sort: num(r.sort),
     enabled: r.enabled,
     deleted: !!r.deleted_at,
@@ -138,6 +142,10 @@ const viewOf = (r) =>
     global: r.global === true,
     // Yakında (115): null on an app's gift is "as in the app" (catalog.mjs GIFTS_SOON).
     soon: r.soon ?? null,
+    // İlişki teklifinde kullanılır (151): null on an app's gift is "as in the app" (only bag-cift).
+    proposal: r.proposal ?? null,
+    // İlişki Hediyesi (155): the Kalp Seviyesi it needs, partners only; null on an app's gift is "as in the app" (none).
+    relLevel: r.rel_level ?? null,
     job: r.job_status ?? null,
     // Profil izleri (profile-mark-rules.mjs): undefined as in the app (or a plain admin's gift), null none, else the rule.
     mark: storedMark(r),
@@ -206,6 +214,8 @@ function appGiftOf(base, o) {
     mark: appMarkOf(base.id, o?.mark),
     global: o?.global === true,
     soon: o?.soon ?? GIFTS_SOON.has(base.id),
+    proposal: o?.proposal ?? base.id === DEFAULT_PROPOSAL_GIFT,
+    relLevel: o?.relLevel ?? 0,
   };
 }
 /** One of the app's gifts as it is now (appGiftOf); undefined for an id that isn't one of them. */
@@ -214,7 +224,7 @@ export function builtinGift(id) {
   return base ? appGiftOf(base, snap.rows.get(id) ?? null) : undefined;
 }
 /** An admin's gift as the rest of this module reads it. */
-const customGift = (r) => ({ ...r, builtin: false, videoOff: false, mark: r.mark ?? null });
+const customGift = (r) => ({ ...r, builtin: false, videoOff: false, mark: r.mark ?? null, proposal: r.proposal === true, relLevel: r.relLevel ?? 0 });
 
 const CAT_ORDER = (cat) => CATS.indexOf(cat);
 /** The shelves' order: shelf, place on it, an admin's before the app's at the same place, then the older first. */
@@ -243,18 +253,42 @@ export function giftOf(id) {
   // A bond gift goes as a bond request (bonds.mjs), which holds its coins until the other person answers.
   if (typeof id !== 'string' || BOND_GIFTS.has(id)) return undefined;
   const app = builtinGift(id);
-  if (app) return { id, name: app.name, emoji: app.emoji, price: app.price, cat: app.cat, minSvip: app.minSvip, builtin: true, mark: app.mark, ...(globalNow(app) ? { global: true, icon: app.icon } : {}) };
+  if (app) return { id, name: app.name, emoji: app.emoji, price: app.price, cat: app.cat, minSvip: app.minSvip, builtin: true, mark: app.mark, ...(app.relLevel > 0 ? { relLevel: app.relLevel } : {}), ...(globalNow(app) ? { global: true, icon: app.icon } : {}) };
   const g = snap.rows.get(id);
   return g && !g.builtin && g.enabled && !g.deleted
-    ? { id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat: g.cat, minSvip: g.minSvip, custom: true, mark: g.mark ?? null, ...(globalNow(g) ? { global: true, icon: g.icon } : {}) }
+    ? { id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat: g.cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), custom: true, mark: g.mark ?? null, ...(g.relLevel > 0 ? { relLevel: g.relLevel } : {}), ...(globalNow(g) ? { global: true, icon: g.icon } : {}) }
     : undefined;
 }
+/**
+ * Whether the Rütbe shelf has a gift on it now (rank-privileges.mjs: the Rütbe gift rights count as built only then, so
+ * the Rütbe page never sells an empty shelf): any tier, or the top tier's own catalog (`top`, minRank 5).
+ */
+export const hasRankGifts = (top = false) => listed().some((g) => !g.builtin && g.cat === 'rank' && (top ? g.minRank >= 5 : g.minRank >= 1));
 /** Yakında (owners, 22 Nov 2026): one of the app's gifts shown greyed on its shelf that can't be sent now. */
 export const giftSoon = (id) => builtinGift(id)?.soon === true;
+/**
+ * İlişki teklif hediyeleri (relationships.mjs, owners 29 Nov 2026): the Çift shelf's gifts the panel marked "İlişki
+ * teklifinde kullanılır" (bag-cift, Kalbim Seninle, unless unmarked), on the shelf and not Yakında, in the shelf's order.
+ */
+export const proposalGifts = () => listed().filter((g) => g.proposal === true && g.cat === 'couple' && !g.soon);
+/** One of proposalGifts as a proposal holds it ({ id, name, price, emoji, icon }), or undefined. */
+export function proposalGiftOf(id) {
+  const g = typeof id === 'string' ? proposalGifts().find((x) => x.id === id) : undefined;
+  return g ? { id: g.id, name: g.name, price: g.price, emoji: g.emoji, icon: g.icon ?? null } : undefined;
+}
 /** A gift's name now, a taken-down or deleted one's too (history lines, Şanslı çanta); null when nothing has this id. */
 export const giftNameOf = (id) => builtinGift(id)?.name ?? snap.rows.get(id)?.name ?? null;
 /** A gift's emoji now, a taken-down or deleted one's too (Profil izleri's badge); null when nothing has this id. */
 export const giftEmojiOf = (id) => builtinGift(id)?.emoji ?? snap.rows.get(id)?.emoji ?? null;
+/**
+ * How a text line names a gift (Profil izleri's push): its name when staff gave it a picture (its emoji may be an old
+ * one: Kar Topu became Büyülü Meşale and kept ❄️), else its emoji. Null when nothing has this id.
+ */
+export function giftWordOf(id) {
+  const g = builtinGift(id) ?? snap.rows.get(id);
+  if (!g) return null;
+  return g.icon && g.name ? g.name : g.emoji;
+}
 /** Every admin's gift that isn't deleted (the profile's Vitrin counts them; the app's own it counts anyway). */
 export const customGiftIds = () => [...snap.rows.values()].filter((g) => !g.builtin && !g.deleted).map((g) => g.id);
 
@@ -286,16 +320,19 @@ export function checkShownPrice(gift, shown) {
  * bond gifts and sees that shelf's other gifts on Çift (İkili before), where Koruma Kartı was. A global gift (global-gifts.mjs
  * globalNow) also says global: true, which an older app ignores (it shows it on its shelf as any gift).
  */
-export function catalogGifts({ app2 = false, hidden = new Set(), family = false, soon = false } = {}) {
+export function catalogGifts({ app2 = false, hidden = new Set(), family = false, soon = false, rel = false } = {}) {
   const out = [];
   for (const g of listed()) {
+    // An İlişki Hediyesi only for a phone that locks it to the partner (?rel=1), with the level it needs.
+    if (g.relLevel > 0 && !rel) continue;
+    const relOf = g.relLevel > 0 ? { relLevel: g.relLevel } : {};
     const cat = family || g.cat !== 'family' ? g.cat : 'couple';
     if (g.builtin) {
       if (hidden.has(g.id) || (!family && BOND_GIFTS.has(g.id)) || (!app2 && g.price !== GIFTS.get(g.id).price)) continue;
       // Yakında: a phone that draws it (?soon=1) gets it greyed; an older one, which would offer it, doesn't get it.
       if (g.soon && !soon) continue;
-      out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: g.icon } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}) });
-    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, emoji: g.emoji, icon: g.icon, custom: true, ...(globalNow(g) ? { global: true } : {}) });
+      out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: g.icon } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...relOf });
+    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: g.icon, custom: true, ...(globalNow(g) ? { global: true } : {}), ...relOf });
   }
   return out;
 }
@@ -1024,8 +1061,15 @@ const priceOf = (v) => {
   return n;
 };
 const catOf = (v) => {
-  if (!CATS.includes(v)) throw new HttpError(400, 'Raf Popüler, Çift, Aile ve Dost, Muzip ya da Özel olmalı');
+  if (!CATS.includes(v)) throw new HttpError(400, 'Raf Popüler, Çift, Aile ve Dost, Muzip, Özel ya da Rütbe olmalı');
   return v;
+};
+/** The Rütbe tier a gift needs: only on the Rütbe shelf (1–5); 0 elsewhere. */
+const rankOf = (v, cat) => {
+  if (cat !== 'rank') return 0;
+  const n = int(v, 1, 5);
+  if (!n) throw new HttpError(400, 'Rütbe rafındaki hediye için en düşük rütbe 1–5 arasında olmalı');
+  return n;
 };
 /** The VIP level a gift needs: only on the Özel shelf (1–10); 0 elsewhere. */
 const svipOf = (v, cat) => {
@@ -1110,6 +1154,7 @@ const auditOf = (r) =>
     price: num(r.price),
     cat: r.cat,
     minSvip: num(r.min_svip),
+    ...(Number(r.min_rank) > 0 ? { minRank: Number(r.min_rank) } : {}),
     sort: num(r.sort),
     enabled: r.enabled,
     icon: r.icon_url,
@@ -1117,6 +1162,8 @@ const auditOf = (r) =>
     ...(r.video_off ? { videoOff: true } : {}),
     ...(r.global ? { global: true } : {}),
     ...(r.soon !== null && r.soon !== undefined ? { soon: r.soon } : {}),
+    ...(r.proposal !== null && r.proposal !== undefined ? { proposal: r.proposal } : {}),
+    ...(r.rel_level !== null && r.rel_level !== undefined ? { relLevel: r.rel_level } : {}),
     job: r.job_status ?? null,
     iconLink: r.icon_link ?? null,
     videoLink: r.video_link ?? null,
@@ -1158,6 +1205,8 @@ function originalOf(id) {
     minSvip: base.minSvip,
     enabled: !GIFTS_PAUSED.has(id),
     soon: GIFTS_SOON.has(id),
+    proposal: id === DEFAULT_PROPOSAL_GIFT,
+    relLevel: 0,
     mark: appMarkOf(id, undefined),
     icon: artUrl('gifts', id),
     video: clip ? { url: clip.url, bytes: clip.bytes, ms: clip.ms } : null,
@@ -1181,6 +1230,8 @@ const changedOf = (r) =>
         ...(r.video_url !== null || r.video_off || r.job_status !== null ? ['video'] : []),
         ...(r.global ? ['global'] : []),
         ...(r.soon !== null && r.soon !== undefined ? ['soon'] : []),
+        ...(r.proposal !== null && r.proposal !== undefined ? ['proposal'] : []),
+        ...(r.rel_level !== null && r.rel_level !== undefined ? ['relLevel'] : []),
       ];
 
 /** An admin's gift as the panel shows it. */
@@ -1192,11 +1243,14 @@ const customView = (x, sent) => ({
   price: Number(x.price),
   cat: x.cat,
   minSvip: Number(x.min_svip),
+  minRank: Number(x.min_rank ?? 0),
   sort: Number(x.sort),
   enabled: x.enabled,
   // Profil izleri: { role, kind, hours } or null (a plain gift).
   mark: storedMark(x) ?? null,
   global: x.global === true,
+  proposal: x.proposal === true,
+  relLevel: Number(x.rel_level ?? 0),
   icon: x.icon_url,
   // Where the icon and the video were fetched from (null: uploaded), for fetching them again.
   iconLink: x.icon_link ?? null,
@@ -1230,6 +1284,8 @@ function appView(id, x, sent) {
     mark: g.mark,
     global: g.global,
     soon: g.soon,
+    proposal: g.proposal,
+    relLevel: g.relLevel ?? 0,
     icon: g.icon ?? original.icon,
     iconLink: x?.icon_link ?? null,
     videoLink: x?.video_link ?? null,
@@ -1332,7 +1388,24 @@ const writeLimit = (a) => limit(`gifts-admin:${a.id}`, 60, 'Çok fazla deneme, b
  * What POST /api/admin/gifts/reset can give back to one of the app's gifts; without `fields`, all but its place (an
  * ordered shelf keeps its order). Its place goes back with its shelf when it was moved to another one.
  */
-const RESET = ['name', 'emoji', 'price', 'cat', 'enabled', 'sort', 'icon', 'video', 'mark', 'global', 'soon'];
+const RESET = ['name', 'emoji', 'price', 'cat', 'enabled', 'sort', 'icon', 'video', 'mark', 'global', 'soon', 'proposal', 'relLevel'];
+/** İlişki Hediyesi (155): `b.relLevel` 0 (none) or the Kalp Seviyesi 1–10 it needs; undefined when the body doesn't say. */
+function relLevelOf(b) {
+  if (b.relLevel === undefined) return undefined;
+  if (!Number.isInteger(b.relLevel) || b.relLevel < 0 || b.relLevel > 10) throw new HttpError(400, 'İlişki hediyesi seviyesi 0–10 olmalı');
+  return b.relLevel;
+}
+
+/**
+ * İlişki teklifinde kullanılır (relationships.mjs): `b.proposal` checked for a gift that will be on shelf `cat`;
+ * undefined when the body doesn't say. Only a Çift shelf gift may be a proposal's.
+ */
+function proposalOf(b, cat) {
+  if (b.proposal === undefined) return undefined;
+  if (typeof b.proposal !== 'boolean') throw new HttpError(400, 'İlişki teklifi seçimi geçersiz');
+  if (b.proposal && cat !== 'couple') throw new HttpError(400, 'İlişki teklifinde yalnız Çift rafındaki hediyeler kullanılır');
+  return b.proposal;
+}
 const RESET_ALL = RESET.filter((f) => f !== 'sort');
 
 /**
@@ -1359,8 +1432,11 @@ async function updateApp(req, a, id, b) {
   let cat = cur.cat;
   if (b.cat !== undefined) {
     cat = catOf(b.cat);
+    // The Rütbe shelf is for the admins' own gifts: an older app shows the app's gifts by their compiled shelf.
+    if (cat === 'rank') throw new HttpError(400, 'Uygulamanın kendi hediyeleri Rütbe rafına konmaz; Rütbe hediyesini yeni hediye olarak ekle');
     next.cat = cat === base.cat ? null : cat;
   }
+  if (b.minRank !== undefined && b.minRank !== 0) throw new HttpError(400, 'Uygulamanın kendi hediyelerinde rütbe sınırı olmaz');
   if (b.minSvip !== undefined || b.cat !== undefined) {
     const was = cur.cat === 'privilege' ? cur.minSvip : base.cat === 'privilege' ? base.minSvip : 1;
     const svip = svipOf(b.minSvip ?? (cat === 'privilege' ? was : 0), cat);
@@ -1379,6 +1455,12 @@ async function updateApp(req, a, id, b) {
     if (typeof b.soon !== 'boolean') throw new HttpError(400, 'Yakında seçimi geçersiz');
     next.soon = b.soon === GIFTS_SOON.has(id) ? null : b.soon;
   }
+  // İlişki teklifinde kullanılır: the app's own value again (only bag-cift's is on) is kept as "as in the app".
+  const proposal = proposalOf(b, cat);
+  if (proposal !== undefined) next.proposal = proposal === (id === DEFAULT_PROPOSAL_GIFT) ? null : proposal;
+  // İlişki Hediyesi: 0 is the app's own (none), kept as "as in the app".
+  const relLevel = relLevelOf(b);
+  if (relLevel !== undefined) next.relLevel = relLevel === 0 ? null : relLevel;
   // Profil izleri: the app's own rule again is kept as "as in the app" (null columns).
   const mark = markCols(b.mark);
   if (mark !== undefined) next.mark = JSON.stringify(storedMark(mark) ?? null) === JSON.stringify(appMarkOf(id, undefined)) ? { mark_role: null, mark_kind: null, mark_hours: null, mark_minutes: null } : mark;
@@ -1422,6 +1504,8 @@ async function updateApp(req, a, id, b) {
       if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);
       if (next.global !== undefined) set('global', next.global);
       if (next.soon !== undefined) set('soon', next.soon);
+      if (next.proposal !== undefined) set('proposal', next.proposal);
+      if (next.relLevel !== undefined) set('rel_level', next.relLevel);
       // Moved to another shelf: first there, as an admin's gift is.
       if (next.cat !== undefined) {
         set('cat', next.cat);
@@ -1466,7 +1550,16 @@ export const customGiftRoutes = {
   async 'GET /api/admin/gifts'(req, url) {
     await admin(req);
     const app = url?.searchParams.get('builtin') === '1';
-    return { gifts: await adminGifts(null, { app }), limits: LIMITS, convert: await canConvert(), svga: await canSvga(), storage: storageOn(), globalMinPrice: globalMinPrice() };
+    return {
+      gifts: await adminGifts(null, { app }),
+      limits: LIMITS,
+      convert: await canConvert(),
+      svga: await canSvga(),
+      storage: storageOn(),
+      globalMinPrice: globalMinPrice(),
+      // The Rütbe shelf's tiers by the names Seviye ayarları give them.
+      rankTiers: [1, 2, 3, 4, 5].map((level) => ({ level, name: nobleTierOf(level)?.name ?? `Rütbe ${level}` })),
+    };
   },
 
   /** A new gift, first on its shelf; on the shelves at once unless enabled is false. */
@@ -1478,10 +1571,13 @@ export const customGiftRoutes = {
     const price = priceOf(b.price);
     const cat = catOf(b.cat);
     const minSvip = svipOf(b.minSvip, cat);
+    const minRank = rankOf(b.minRank, cat);
     const emoji = emojiOf(b.emoji);
     if (b.enabled !== undefined && typeof b.enabled !== 'boolean') throw new HttpError(400, 'Açık/kapalı geçersiz');
     const mark = markCols(b.mark ?? null);
     const global = globalSave(b, { price }) ?? null;
+    const proposal = proposalOf(b, cat) ?? null;
+    const relLevel = relLevelOf(b) ?? 0;
     nameFree(name, null);
     if (typeof b.icon !== 'string' || !b.icon) throw new HttpError(400, 'İkonu önce yükle');
     const icon = await checkIcon(b.icon);
@@ -1495,11 +1591,11 @@ export const customGiftRoutes = {
         const first = await firstSort(c, cat);
         const r = await c.query(
           `INSERT INTO custom_gifts (id, name, emoji, price, cat, min_svip, sort, enabled, icon_url, video_url, video_bytes, video_ms, video_v, job_status, job_source, job_fill,
-                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25) RETURNING *`,
+                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, min_rank, proposal, rel_level)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28) RETURNING *`,
           [id, name, emoji, price, cat, minSvip, first, b.enabled !== false, icon.url, stacked?.url ?? null, stacked?.bytes ?? null, stacked?.ms ?? null, stacked?.v ?? null,
             video?.kind === 'source' ? 'processing' : null, video?.kind === 'source' ? video.url : null, video?.kind === 'source' ? video.fill : null, a.id, iconLink, videoLink,
-            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global],
+            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, minRank, proposal, relLevel],
         );
         await checkMarkPrices(c, r.rows[0]);
         await audited(c, a.id, 'gift.create', { gift: id, before: null, after: auditOf(r.rows[0]), ...panelDetail(a) }, clientIp(req));
@@ -1538,6 +1634,7 @@ export const customGiftRoutes = {
     if (b.cat !== undefined) next.cat = catOf(b.cat);
     const cat = next.cat ?? cur.cat;
     if (b.minSvip !== undefined || b.cat !== undefined) next.minSvip = svipOf(b.minSvip ?? (cat === 'privilege' ? cur.minSvip || 1 : 0), cat);
+    if (b.minRank !== undefined || b.cat !== undefined) next.minRank = rankOf(b.minRank ?? (cat === 'rank' ? cur.minRank || 1 : 0), cat);
     if (b.emoji !== undefined) next.emoji = emojiOf(b.emoji);
     if (b.enabled !== undefined) {
       if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'Açık/kapalı geçersiz');
@@ -1547,6 +1644,10 @@ export const customGiftRoutes = {
     if (mark !== undefined) next.mark = { ...mark, mark_role: mark.mark_role === 'none' ? null : mark.mark_role };
     const global = globalSave(b, { id, price: next.price ?? cur.price, was: cur.global });
     if (global !== undefined) next.global = global;
+    const proposal = proposalOf(b, cat);
+    if (proposal !== undefined) next.proposal = proposal;
+    const relLevel = relLevelOf(b);
+    if (relLevel !== undefined) next.relLevel = relLevel;
     let iconUpload = null;
     if (b.icon !== undefined && b.icon !== cur.icon) {
       if (typeof b.icon !== 'string' || !b.icon) throw new HttpError(400, 'İkonu önce yükle');
@@ -1575,10 +1676,13 @@ export const customGiftRoutes = {
         if (next.name !== undefined) set('name', next.name);
         if (next.price !== undefined) set('price', next.price);
         if (next.minSvip !== undefined) set('min_svip', next.minSvip);
+        if (next.minRank !== undefined) set('min_rank', next.minRank);
         if (next.emoji !== undefined) set('emoji', next.emoji);
         if (next.enabled !== undefined) set('enabled', next.enabled);
         if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);
         if (next.global !== undefined) set('global', next.global);
+        if (next.proposal !== undefined) set('proposal', next.proposal);
+        if (next.relLevel !== undefined) set('rel_level', next.relLevel);
         // A gift moved to another shelf goes first there.
         if (next.cat !== undefined && next.cat !== r.cat) {
           set('cat', next.cat);
@@ -1696,6 +1800,8 @@ export const customGiftRoutes = {
         if (fields.includes('mark')) sets.push('mark_role = NULL', 'mark_kind = NULL', 'mark_hours = NULL', 'mark_minutes = NULL');
         if (fields.includes('global')) sets.push('global = NULL');
         if (fields.includes('soon')) sets.push('soon = NULL');
+        if (fields.includes('proposal')) sets.push('proposal = NULL');
+        if (fields.includes('relLevel')) sets.push('rel_level = NULL');
         // Moved to another shelf: its place there means nothing on its own one.
         if (fields.includes('sort') || (fields.includes('cat') && r.cat !== null)) sets.push('sort = NULL');
         if (fields.includes('icon')) {

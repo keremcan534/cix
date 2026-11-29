@@ -285,6 +285,12 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 
 ## 5. Oda (55)
 
+> **Oda seviyesi rozetleri (29 Kasım 2026):** aşağıdaki 13–21 numaralı ortak rozetler (Bronz, Gümüş, Altın, Madalya,
+> Nişan, Kalp, Elmas, Taç, Üç dişli) kaldırıldı. Yerlerine sahiplerin her seviye için ayrı çizdiği 15 rozet geldi:
+> `app/assets/room/levels/oda-seviye-1.png` … `oda-seviye-15.png` (Başlangıç … Efsane). Her rozetin altındaki "Lv.N
+> İsim" tabelası, sahiplerin rozet sayfasından kesildi: `oda-seviye-N-tabela.png`. Adlar, renkler ve rozet eşleşmesi tek
+> yerde: `app/src/lib/room-level-theme.ts`.
+
 | # | Dosya adı | Ad | Şu an | Ne çizilecek | Öncelik | Not |
 |---|---|---|---|---|---|---|
 | 1 | `oda-turu-serbest-sohbet.png` | Serbest sohbet | 💬 | oda türü: Serbest sohbet | P1 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, oda tipi satırı ve seçicisi · Sohbet teması ile aynı görsel |

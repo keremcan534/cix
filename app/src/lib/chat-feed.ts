@@ -16,6 +16,8 @@ export type FeedMsg = {
   notice?: boolean;
   bot?: boolean;
   gift?: GiftEvent;
+  /** A system line's gift picture, drawn before its text (Profil izleri: the gift that left or cleaned a mark). */
+  icon?: { giftId: string; emoji: string };
   /** My message could not be sent (no connection); kept locally with a retry. */
   status?: 'failed';
   /** Arrival time (ms), used to keep order when buffered events are merged after a reconnect. */

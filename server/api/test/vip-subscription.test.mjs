@@ -290,16 +290,17 @@ describe('Aboneliğin açtıkları', () => {
   const visit = (who, owner) => ok(call('GET', `/api/user?id=${owner.user.id}&visit=1`, null, who.session), 'ziyaret');
   const visitors = (who) => ok(call('GET', '/api/me/visitors', null, who.session), 'ziyaretçiler');
 
-  test('Profiline bakanlar yalnız abonelikle: VIP seviyesi ve Rütbe açmaz; abonelik bitince yine bulanık', async () => {
+  // Rütbe'nin kendi "Profil ziyaretçi geçmişi" Vikont'tan açılır (rank-privileges.test.mjs, Faz 4); Şövalye'de yok.
+  test('Profiline bakanlar abonelikle: VIP seviyesi ve Şövalye açmaz; abonelik bitince yine bulanık', async () => {
     const a = await signUp('Bakan Kişi');
     const b = await signUp('Bakılan Kişi');
     await visit(a, b);
     await q('UPDATE users SET svip_xp = 4000000 WHERE id = $1', [b.user.id]);
     await q(
-      "INSERT INTO entitlements (user_id, sku, kind, tier, price, ends_at, source, ref) VALUES ($1, 'noble-5', 'noble', 5, 0, now() + interval '30 days', 'admin', $2)",
+      "INSERT INTO entitlements (user_id, sku, kind, tier, price, ends_at, source, ref) VALUES ($1, 'noble-1', 'noble', 1, 0, now() + interval '30 days', 'admin', $2)",
       [b.user.id, `admin:${rnd(6)}`],
     );
-    assert.equal((await visitors(b)).visitors, null, 'VIP 4 ve Paşa: yine bulanık');
+    assert.equal((await visitors(b)).visitors, null, 'VIP 4 ve Şövalye: yine bulanık');
     await ok(testBuy(b, 'vip_7d'));
     assert.equal((await visitors(b)).visitors[0].id, a.user.id, 'abonelikle kim baktığı görünür');
     await q("UPDATE users SET vip_sub_until = now() - interval '1 second' WHERE id = $1", [b.user.id]);
