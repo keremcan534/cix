@@ -109,6 +109,7 @@ import { useApiGames } from '@/lib/live/api-games';
 import { onServerChatClear, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { clearChatForAll, resetCilve, setCilve, useRoomCilve } from '@/lib/live/cilve';
+import { cilveLeaders } from '@/lib/cilve';
 import { QuickControlsSheet, type QuickControl } from '@/components/room/quick-controls';
 import { useOwnerStats } from '@/lib/live/owner-stats';
 import { banLeft, roomBan, roomQueue, roomSeat, roomSetAdmin, roomSetDj, roomUnban, useRoomStaff, type QueueAction, type SeatAction } from '@/lib/live/room-staff';
@@ -1197,6 +1198,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // again when a PK starts or ends (the values count from the PK's start while it runs).
   const cilve = useRoomCilve(id, real && unlocked, pk ? `${pk.id}:${pk.status}` : '');
   const cilveOf = (uid: string | null) => (cilve.on && uid ? (cilve.values[uid] ?? 0) : undefined);
+  // The crown: whoever on a mic has the most cilve now (a tie crowns each of them; nobody before the first gift).
+  const cilveFirst = cilve.on ? cilveLeaders(cilve.values, allSeats) : new Set<string>();
   const [cilveBusy, setCilveBusy] = useState(false);
   // The demo plays the PK server here: everyone who takes a mic while the room's PK runs joins it the same way.
   const micKey = view.micIds.join(',');
@@ -3439,6 +3442,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         teamColor={teamColorOf(uid)}
         pkPoints={pkPointsOf(uid)}
         cilve={cilveOf(uid)}
+        cilveTop={!!uid && cilveFirst.has(uid)}
         avatarSize={extra?.slot?.size ?? extra?.grid?.size}
         slotWidth={extra?.slot?.width ?? extra?.grid?.width}
         roomTop={extra?.slot?.top ?? extra?.grid?.top}
