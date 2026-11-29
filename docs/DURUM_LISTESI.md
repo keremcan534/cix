@@ -411,6 +411,14 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 7. **Elmas bozdurma:** yayıncının bozdurduğu elmas bankaya elmas olarak geçer (jeton ve %3 yok); banka Gelir › Çevir ile
    jetona çevirir. Coins Bank hesabı para çekemez ve elmas bozduramaz.
 
+## Çarşı: daha sık kartlar, 7/15/30 gün (30 Kasım 2026)
+
+- Çarşı kartları kısaldı: resmin üstündeki boşluk ve kart içi boşluklar daraldı.
+- "Önizle" fiyat ya da Kullan düğmesinin yanında duruyor. Fiyat çok uzunsa (12.000) yalnız göz simgesi görünür.
+- 30 günlük ürünler 7 ve 15 gün seçenekleriyle de satılıyor; fiyatlar 30 günlük fiyatın %35 ve %60'ı. Panelden değişir (Canlı ayarlar › Çarşı süre paketleri).
+- Eski APK'lar: süre seçeneği 21 Kasım (Güncelleme 8) sonrası APK'larda görünür. Daha eskiler ana süreyi ana fiyatla satmaya devam eder.
+- Telefonda denenmedi.
+
 ## Oda seviyesi tablosu düzeldi (29 Kasım 2026)
 
 - **Oda Seviyesi ekranı:** oda kartındaki seviye kutusu kalktı; yerinde "Oda seviyesi Lv.N · Lv.N+1 için X XP daha" satırı var. Dokununca Yankı ve VIP ekranlarının görünümünde ayrı bir ekran açılır: üstte odanın kendisi (kapak, ad, seviye, XP çubuğu), ortada sağa sola kaydırılan 15 seviye kartı (rozet, kademe adı, gereken XP, açık/kilitli, kişi, yönetici, DJ, mikrofon), altta o seviyede açılanlar, o seviyedeki odanın tüm hakları ve "Oda nasıl yükselir?". Oda ayarlarındaki "Oda seviyesi" satırı da bu ekranı açar.

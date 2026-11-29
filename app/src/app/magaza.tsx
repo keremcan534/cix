@@ -191,18 +191,9 @@ export default function StoreScreen() {
                   >
                     <ItemPreview item={c} avatar={me.avatar} voice={voiceOf(me.gender, me.showGender !== false)} still={settings.reduceMotion} />
                   </Pressable>
-                  {(c.kind === 'entry' || c.kind === 'ride' || c.kind === 'frame') && (
-                    <Pressable
-                      onPress={() => (c.kind === 'frame' ? setFrameShown(c.id) : playPreview(c))}
-                      style={styles.previewBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${c.name} önizle`}
-                    >
-                      <Ionicons name={c.kind === 'frame' ? 'eye' : 'play'} size={12} color={t.colors.primaryText} />
-                      <Text style={styles.previewText}>Önizle</Text>
-                    </Pressable>
-                  )}
-                  <Text style={styles.name}>{c.name}</Text>
+                  <Text style={styles.name} numberOfLines={2}>
+                    {c.name}
+                  </Text>
                   {durationsOf(c) && !inventory.has(c.id) ? (
                     <View style={styles.durations} accessibilityRole="radiogroup" accessibilityLabel="Süre">
                       {durationsOf(c)!.map((o) => {
@@ -221,8 +212,24 @@ export default function StoreScreen() {
                       {c.minVip ? ` · VIP ${c.minVip}+` : ''}
                     </Text>
                   )}
-                  {/* Pinned to the card bottom so prices line up when a name wraps to two lines. */}
-                  <View style={styles.cta}>{cta(c)}</View>
+                  {/* Pinned to the card bottom so prices line up when a name wraps to two lines; Önizle beside the
+                      button (owners, 30 Nov 2026: "yan yana olsun", the tiles shorter). */}
+                  <View style={[styles.cta, styles.ctaRow]}>
+                    {(c.kind === 'entry' || c.kind === 'ride' || c.kind === 'frame') && (
+                      <Pressable
+                        onPress={() => (c.kind === 'frame' ? setFrameShown(c.id) : playPreview(c))}
+                        hitSlop={6}
+                        style={styles.previewBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${c.name} önizle`}
+                      >
+                        <Ionicons name={c.kind === 'frame' ? 'eye' : 'play'} size={13} color={t.colors.primaryText} />
+                        {/* A long price (12.000) leaves room for the eye alone, so the two stay on one line. */}
+                        {chosenOf(c).price.toLocaleString('tr-TR').length <= 5 || inventory.has(c.id) ? <Text style={styles.previewText}>Önizle</Text> : null}
+                      </Pressable>
+                    )}
+                    {cta(c)}
+                  </View>
                 </Shelf>
               );
             })}
@@ -243,10 +250,12 @@ export default function StoreScreen() {
 }
 
 const useStyles = makeStyles((t) => ({
-  previewSlot: { height: PREVIEW_H, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
-  previewBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 24, borderRadius: 999, backgroundColor: t.dark ? 'rgba(255,95,162,0.18)' : 'rgba(208,46,120,0.11)' },
-  previewText: { color: t.colors.primaryText, fontWeight: '700', fontSize: 12 },
-  durations: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4 },
+  // Owners, 30 Nov 2026: less room over the picture ("burası az daha daralabilir"): the slot is shorter and sits higher.
+  previewSlot: { height: PREVIEW_H - 10, marginTop: -8, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  previewBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, minWidth: 30, justifyContent: 'center', height: 30, borderRadius: 999, backgroundColor: t.dark ? 'rgba(255,95,162,0.18)' : 'rgba(208,46,120,0.11)' },
+  ctaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'stretch' },
+  previewText: { color: t.colors.primaryText, fontWeight: '700', fontSize: 11 },
+  durations: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4, marginBottom: 2 },
   duration: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: t.dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.15)' },
   durationOn: { backgroundColor: t.colors.primaryText, borderColor: t.colors.primaryText },
   durationText: { color: t.colors.textDim, fontSize: 11, fontWeight: '700' },
@@ -258,7 +267,7 @@ const useStyles = makeStyles((t) => ({
   tabRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   warn: { color: t.colors.gold, fontSize: 12, paddingHorizontal: 16, paddingBottom: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, paddingHorizontal: 16, paddingBottom: 30 },
-  cta: { marginTop: 'auto' },
+  cta: { marginTop: 'auto', paddingTop: 2 },
   packPreview: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, height: 64 },
   freeNote: { width: '100%', color: t.colors.textDim, fontSize: 12, textAlign: 'center' },
   name: { color: t.colors.text, fontFamily: fonts.display, fontSize: 14.5, lineHeight: 19, textAlign: 'center' },

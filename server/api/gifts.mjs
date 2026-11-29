@@ -179,7 +179,7 @@ export const giftRoutes = {
       // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
       ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload({ games: url.searchParams.get('games') !== '0' }) } : {}),
       // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1).
-      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog() } : {}),
+      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live()) } : {}),
       // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with
       // marks=2 also the kinds (mark-kinds.mjs: name, overlay picture, minutes).
       ...(marks ? { marks: marksInfo(s, marks) } : {}),

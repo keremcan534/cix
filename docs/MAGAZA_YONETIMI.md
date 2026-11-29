@@ -16,6 +16,14 @@ Sahibin isteği (17 Kasım, koltuk rengi): koltuk rengi kendi kendine değişmes
 - **Eski APK'lar** paketleri görmez, ana süreyi ana fiyatla satmaya devam eder.
 - Uygulamanın kendi ürünlerinde de olur; **Orijinale dön** paketleri de kaldırır.
 - Teknik: `shop-items.mjs` (`plansOf`), `110_shop_plans.sql`, katalog `shop.items[].plans`, alım `POST /api/shop/buy {days}`; test `test/shop-plans.test.mjs`.
+- **Otomatik 7 ve 15 gün (30 Kasım 2026):**
+  - 30 günlük olup panelde kendi paketi olmayan her ürün 7 ve 15 gün seçenekleriyle de satılır.
+  - Fiyatları 30 günlük fiyattan çıkar: varsayılan 7 gün %35, 15 gün %60. Ör. 10.000 jetonluk ürün 3.500 / 6.000 / 10.000 olur.
+  - Yüzdeler ve aç/kapat Canlı ayarlar › Mağaza ve paketler › **Çarşı süre paketleri**'nde; 7 günün yüzdesi 15 günden küçük olmalı.
+  - Fiyatlar 10 jetona yuvarlanır (100 jetonun altında 1 jetona).
+  - Panelde elle paket verilen ürün kendi paketleriyle satılır.
+  - Süresiz ürünlerde, koltuk renklerinde ve 30 gün dışındaki sürelerde otomatik paket olmaz.
+  - Teknik: `shop-plan-rules.mjs`.
 ## Panelde: Hediye ve mağaza › Mağaza
 
 Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, **Ses dalgaları** ve **Koltuk renkleri**.

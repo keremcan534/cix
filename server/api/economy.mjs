@@ -41,6 +41,7 @@ import { paidCoins, spendCoins } from './wallet.mjs';
 import { marksView } from './profile-marks.mjs';
 import { marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
 import { wealthPoints } from './wheel.mjs';
+import { plansNow } from './shop-plan-rules.mjs';
 
 const DAY = 86_400_000;
 const SPEND_MAX = 10_000_000;
@@ -494,8 +495,9 @@ export const economyRoutes = {
     if (waiting?.soon && waiting.enabled !== false) throw new HttpError(409, `${waiting.name} yakında satışa çıkacak`);
     if (!sold) throw new HttpError(400, 'Bu ürün artık satışta değil');
     // A Rütbe package (7, 30 or 90 days, Seviye ayarları) or a shop item's other duration (Yönetim › Mağaza,
-    // Güncelleme 8): the one of the days the phone showed; any other days get the main term (and a 409 below).
-    const plan = sold.kind !== 'noble' && Number.isSafeInteger(b.days) && b.days > 0 && b.days !== sold.days ? sold.plans?.find((p) => p.days === b.days) : undefined;
+    // Güncelleme 8; or the automatic 7 and 15 days of a 30-day item, shop-plan-rules.mjs): the one of the days the
+    // phone showed; any other days get the main term (and a 409 below).
+    const plan = sold.kind !== 'noble' && Number.isSafeInteger(b.days) && b.days > 0 && b.days !== sold.days ? plansNow(sold, live()).find((p) => p.days === b.days) : undefined;
     const item =
       sold.kind === 'noble' && Number.isSafeInteger(b.days) && b.days > 0
         ? nobleItem(SHOP.get(b.sku), b.days)
