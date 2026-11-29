@@ -29,7 +29,7 @@ import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). `games` stops every game the server plays (game-switch.mjs). */
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop'];
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop', 'iliski'];
 export const FEATURE_LABEL = {
   gifts: 'Hediye',
   purchases: 'Jeton satın alma',
@@ -41,6 +41,8 @@ export const FEATURE_LABEL = {
   rooms: 'Odalar',
   withdraw: 'Para çekme',
   shop: 'Mağaza',
+  // İlişki (Faz 6): new proposals and İlişki Merkezi's writes stop; relationships, their points and history stay.
+  iliski: 'İlişki',
 };
 /**
  * The app's emergency stop (live-settings-format.ts MONEY_STOP) as admin builds before the shop moved to the

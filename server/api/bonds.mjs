@@ -46,6 +46,7 @@ import { recordIncome } from './agency-lib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, limit, move, once, readJson, tx, userId } from './core.mjs';
 import { roomPacket } from './live.mjs';
 import { live } from './live-settings.mjs';
+import { assertOn } from './features.mjs';
 import { notify } from './push.mjs';
 import { giftDiamonds, spendCoins } from './wallet.mjs';
 import { builtinGift, checkShownPrice, giftNameOf, giftSoon } from './custom-gifts.mjs';
@@ -443,6 +444,8 @@ export const bondRoutes = {
     let gift = bondGift(kind);
     if (await blockedBetween(me.id, to)) throw new HttpError(403, 'Bu kişiyle bağ kuramazsın');
     // İlişki: the proposal's note is checked before anything is held (a contact detail in it is refused and counted).
+    // Acil durum › İlişki (Faz 6): no new relationship proposal while it is off (answering a waiting one stays open).
+    if (kind === 'cift') assertOn('iliski');
     const rel = kind === 'cift' ? relRules() : null;
     const note = rel ? await proposalNote(b.note, me, rel) : null;
     let pick = null;

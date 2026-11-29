@@ -69,6 +69,11 @@ export const REL_AMOUNTS = {
   rel_entry_on: onOff('relEntryOn', 'Çift giriş animasyonu', 'İkinci partner odaya süre içinde girerse odadaki herkese bir kez "Birlikte gelen iki kalp" oynar (Lv5+, ikisinin tercihi açıksa).'),
   rel_entry_window_sec: n('relEntryWindowSec', 'Çift girişi: birlikte sayılma süresi', 30, 5, 600, ' sn', 'İkinci partner ilkinden en çok bu kadar sonra girerse birlikte gelmiş sayılır.'),
   rel_entry_cooldown_min: n('relEntryCooldownMin', 'Çift girişi: bekleme', 5, 0, 1440, ' dk', 'Aynı çift aynı odada bu kadar dakika içinde yeniden girerse animasyon tekrar oynamaz.'),
+  // Şüpheli hareketler (spec §28, §33, Faz 6; relationship-guard.mjs): when a couple is listed for staff to look at.
+  rel_guard_churn: n('relGuardChurn', 'Şüpheli: 30 günde ilişki sayısı', 3, 2, 50, ' ilişki', 'Bir kişi 30 günde bu kadar ya da daha çok ilişki başlattıysa çifti listelenir (ilişki değiştirerek ödül toplama).'),
+  rel_guard_gift_share: n('relGuardGiftShare', 'Şüpheli: hediyeden gelen İDP payı', 80, 50, 100, ' %', 'Son 7 günün İDP\'sinin bu kadarı ya da fazlası hediyeden geldiyse (en az "hediye İDP alt sınırı" kadar İDP ile) çift listelenir.'),
+  rel_guard_gift_min_xp: n('relGuardGiftMinXp', 'Şüpheli: hediye İDP alt sınırı', 300, 1, 100000, ' İDP', 'Hediye payı kontrolü son 7 günde en az bu kadar İDP kazanmış çiftlere bakar.'),
+  rel_guard_capped_days: n('relGuardCappedDays', 'Şüpheli: günlük tavan günü', 5, 1, 7, ' gün', 'Son 7 günün bu kadarında günlük toplam İDP sınırına ulaşan çift listelenir.'),
 };
 
 /** The shared tasks (spec §18; relationship-life.mjs). `ready` false: listed as coming, never done (no source yet). */

@@ -27,6 +27,7 @@
 //   GET   /api/admin/relationships/rankings?board=&period= → { board, period, rows, closings }  (panel: Sıralama izleme)
 //   POST  /api/admin/relationships/rankings/close { board, period } → { closed }       (panel: close a period, audited)
 //   GET   /api/admin/relationships/memories?offset= → { memories, next }                 (panel: written memories)
+//   GET   /api/admin/relationships/suspicious   → { couples }                                 (panel: Şüpheli hareketler)
 //   POST  /api/admin/relationships/memories/delete { id, reason } → { deleted }         (panel: audited)
 // Faz 2 (relationship-xp.mjs): my relationship carries its heart (Kalp Seviyesi, İDP, progress), today's İDP by
 // source, the latest points, the rights it has and the next level's, and a level-up this phone hasn't played.
@@ -42,6 +43,7 @@ import { queueXp, visitXp } from './relationship-xp.mjs';
 import { panelDetail } from './panel.mjs';
 import { RANK_BOARDS, RANK_PAGE, awardOf, board as rankBoard, closePeriod } from './relationship-ranks.mjs';
 import { micCouples } from './relationship-room.mjs';
+import { suspiciousCouples } from './relationship-guard.mjs';
 import { anniversaryView, answerProfile, approveMemory, askProfile, checkTasks, collectionOf, deleteMemory, memoriesOf, profileOf, sharedMemoriesOf, storyOf, tasksOf, writeMemory } from './relationship-life.mjs';
 import { catalogLooks } from './bond-looks.mjs';
 
@@ -357,6 +359,11 @@ export const relationshipRoutes = {
     const me = await auth(req);
     const x = await myRel(me);
     return collectionOf(x, x.a === me.id, ringIds());
+  },
+
+  async 'GET /api/admin/relationships/suspicious'(req) {
+    await admin(req);
+    return { couples: await suspiciousCouples() };
   },
 
   async 'GET /api/admin/relationships/memories'(req, url) {
