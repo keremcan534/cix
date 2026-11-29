@@ -25,7 +25,9 @@ const WEEK_DAY = `(date_trunc('week', now() AT TIME ZONE '${TZ}'))::date`;
 const DAY_START = `((now() AT TIME ZONE '${TZ}')::date::timestamp AT TIME ZONE '${TZ}')`;
 const growth = () => familyRulesOf(live()).growth;
 export const growthOn = () => growth().on;
-const dayKey = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d));
+/** A date column as YYYY-MM-DD. pg makes a date a Date at local midnight: its local parts are the day (toISOString
+ * would move it a day back east of Greenwich). */
+const dayKey = (d) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : d === null || d === undefined ? null : String(d));
 
 /** The family's level from its experience, or (growth off) null: families.mjs then uses today's gift power. */
 export function growthLevel(xp) {
