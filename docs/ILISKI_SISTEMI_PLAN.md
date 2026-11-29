@@ -2,7 +2,15 @@
 
 Sahiplerin 29 Kasım 2026 şartnamesi: "SIMILARCLUB — MASTER RELATIONSHIP SYSTEM v1.0". Bütün sayılarıyla saklanmış hali repo dışında, `ILISKI_SISTEMI_SARTNAME.md` dosyasında.
 
-Bu belge kod yazmadan önceki incelemedir. Bugünkü **Bağlar › Çift** sisteminde neyin çalıştığını, neyin eksik olduğunu ve şartnameyle neyin çeliştiğini anlatır. Sonda fazlar ve **sizin vermeniz gereken 11 karar** var.
+Bu belge kod yazmadan önceki incelemedir. Bugünkü **Bağlar › Çift** sisteminde neyin çalıştığını, neyin eksik olduğunu ve şartnameyle neyin çeliştiğini anlatır. Sonda fazlar ve **11 karar** var; sahipler 29 Kasım'da önerilerle onayladı (madde 1 ve 5 canlı verilere göre düzeltildi).
+
+**Canlı sunucudan doğrulama (29 Kasım).** Koddaki değerlerin bir kısmı panelden değiştirilmiş. Canlı katalogdan okunan gerçek durum:
+
+- Çift bağını başlatan hediye **Kalbim Seninle** (`bag-cift`): 4.999 jeton, kendi ikonu ve 8 saniyelik videosu var, Çift rafında. Uygulamanın içindeki eski adı "Bağ Yüzüğü" (5.000); panel adı ve fiyatı ezer.
+- Canlıda **Çift sınırı 5**: bir kişinin aynı anda 5'e kadar Çift bağı olabiliyor.
+- Diğer 7 bağ türü (Kanka Kilidi, Kardeşlik Bağı, Can Bacım, Can Ağabey, Ablamın Işığı, Yenge Bizden Biri, Enişte Makamı) 22 Kasım'dan beri **Yakında**: yeni istek gönderilemiyor, kurulmuş olanlar sürüyor.
+- Çift rafında yüzük benzeri iki hediye daha var: **Nişan Yüzüğü** (2.999, panelde eklenmiş) ve **Evlilik Teklifi** (7.499).
+- Gece düşüşü ve diğer bağ sayıları canlıda da kodun varsayılanları.
 
 Ekran taslakları `docs/iliski-tasarim/` klasöründe. Uygulamanın kendi renkleri ve görselleriyle hazırlandı. Kaynağı `ekranlar.html`; örnek isimler ve sayılar uydurmadır.
 
@@ -33,10 +41,10 @@ Ekran taslakları `docs/iliski-tasarim/` klasöründe. Uygulamanın kendi renkle
 
 | Şartnamede | Bugün | Durum |
 |---|---|---|
-| Teklif, karşılıklı onay | Profilde Bağ kur › Çift. Bağ Yüzüğü (5.000 jeton) zorunlu, jeton bekletilir. Kabul, ret, geri çekme var. 3 gün geçerli. | 🟡 Ücretsiz yüzük, yüzük seçimi, teklif mesajı yok; süre 24 saat değil |
+| Teklif, karşılıklı onay | Profilde Bağ kur › Çift ya da odada Çift rafından. Kalbim Seninle (4.999 jeton) zorunlu, jeton bekletilir. Kabul, ret, geri çekme var. 3 gün geçerli. | 🟡 Ücretsiz teklif, hediye seçimi, teklif mesajı yok; süre 24 saat değil |
 | Durumlar (bekleyen, aktif, ret, iptal, süresi doldu, bitti) | Hepsi var: `pending / active / refused / withdrawn / expired / ended` | ✅ |
-| Tek aktif romantik ilişki | Çift sınırı 1 (Canlı ayarlar), ama panelden 5'e kadar açılabiliyor. Kuralı yalnız sunucu kodu uyguluyor. | 🟡 Veritabanı kilidi eklenecek, sınır 1'e sabitlenecek |
-| Başka bağ türleri | Kardeş, Bacı, Ağabey, Abla, Yenge, Enişte, Kanka (kişi başına 1000) | ✅ Aynen kalır |
+| Tek aktif romantik ilişki | Canlıda Çift sınırı **5**. Kuralı yalnız sunucu kodu uyguluyor. | ⚠️ Veritabanı kilidi eklenecek, İlişki 1'e sabitlenecek (birden çok Çift'i olanlar için karar 5) |
+| Başka bağ türleri | Kardeş, Bacı, Ağabey, Abla, Yenge, Enişte, Kanka (kişi başına 1000); 22 Kasım'dan beri Yakında | ✅ Aynen kalır |
 | Engel, hesap silme | Engel bağı sessizce bitirir. Silinen hesabın bağı biter, bekleyen isteğin jetonu iade edilir. | ✅ |
 | Jeton rezervasyonu ve iadesi | Var. Satın alma iadesinde bekleyen istek iptal olur. Kilit sırası testli. | ✅ |
 | Bitirme | İki taraf da tek başına, ücretsiz bitirebilir. Sonra 7 gün bekleme var. | 🟡 "Ne olacak" önizlemesi yok |
@@ -49,7 +57,7 @@ Ekran taslakları `docs/iliski-tasarim/` klasöründe. Uygulamanın kendi renkle
 | İlişki Merkezi | Yok. Canlıda "Kabile › İlişki" Aile çiftlerini, demoda örnek "Uyum Köşesi"ni gösteriyor. | 🔴 |
 | Sıralamalar (haftalık, aylık, tüm zamanlar, yükselen) | Çiftler için yok | 🔴 |
 | Görevler, anılar, yıldönümleri, Bizim Hikâyemiz | Yok | 🔴 |
-| Yüzük koleksiyonu | Tek yüzük (Bağ Yüzüğü). Mağaza ve envanterde yüzük türü yok. | 🔴 |
+| Yüzük koleksiyonu | Teklif hediyesi tek (Kalbim Seninle). Nişan Yüzüğü ve Evlilik Teklifi Çift rafında sıradan hediye. Mağaza ve envanterde yüzük türü yok. | 🔴 |
 | Çift mikrofon efekti | Bağ Lv1'den, yalnız aynı sırada yan yana iki koltukta | 🟡 Koltuklar nerede olursa olsun çizilecek; Lv4'ten |
 | Çift giriş animasyonu | Bağ Lv8'den, 20 saniye içinde birlikte girişte | 🟡 Lv5, 30 saniye, 5 dakika bekleme |
 | Partner mesaj balonu | Bağ Lv10'da | 🟡 Lv2'ye iner |
@@ -94,9 +102,9 @@ Ekran taslakları `docs/iliski-tasarim/` klasöründe. Uygulamanın kendi renkle
 | | |
 |---|---|
 | ![Profilde İlişki kartı](iliski-tasarim/profil.jpg) | ![Teklif gönder](iliski-tasarim/teklif.jpg) |
-| **1 · Profilde İlişki kartı.** İki fotoğraf, ortada seviyenin kalbi, gün sayısı, ilerleme, İlişki Merkezi. İki profil aynı kaydı gösterir. | **2 · Teklif.** Yüzük seçilir (ilki ücretsiz), mesaj yazılır, koşullar ve maliyet görünür. |
+| **1 · Profilde İlişki kartı.** İki fotoğraf, ortada seviyenin kalbi, gün sayısı, ilerleme, İlişki Merkezi. İki profil aynı kaydı gösterir. | **2 · Teklif.** Teklif hediyesi seçilir (ilki ücretsiz; diğerleri Çift rafındaki gerçek hediyeler), mesaj yazılır, koşullar ve maliyet görünür. |
 | ![Teklif geldi](iliski-tasarim/gelen.jpg) | ![İlişki Merkezi](iliski-tasarim/merkez.jpg) |
-| **3 · Teklif geldi.** 24 saatlik süre; kabulde ilişki tek işlemde kurulur. | **4 · İlişki Merkezi.** Kalp, İDP, sonraki seviyenin hakları, hızlı erişim, iki partnerin katkısıyla görevler. |
+| **3 · Teklif geldi.** Kalbim Seninle ile gelen teklif; 24 saatlik süre; kabulde ilişki tek işlemde kurulur. | **4 · İlişki Merkezi.** Kalp, İDP, sonraki seviyenin hakları, hızlı erişim, iki partnerin katkısıyla görevler. |
 | ![Seviye atlama](iliski-tasarim/seviye.jpg) | ![Kalp seviyeleri](iliski-tasarim/kalpler.jpg) |
 | **5 · Seviye atlama.** İki telefonda aynı anda, bir kez oynar; geçilebilir. | **6 · 10 Kalp Seviyesi.** Şartnamenin eşikleri ve hakları; kalpler taslak çizimdir. |
 | ![Sıralama](iliski-tasarim/siralama.jpg) | ![Odada](iliski-tasarim/oda.jpg) |
@@ -130,9 +138,9 @@ Her faz birlikte gelir: sunucu, veritabanı, uygulama ve panel. Her faz için bi
 
 Faz 1–3 şartnamenin "mutlaka tam çalışması gereken üç şeyi"ni getirir. Faz 4–6 sonra gelir.
 
-## Önerdiğim varsayılanlar
+## Varsayılanlar (onaylandı)
 
-İtiraz etmezseniz bunlarla başlarım; hepsi panelden değişir.
+Hepsi panelden değişir.
 
 - **Şartnamenin bütün sayıları aynen:**
   - İDP tablosu ve günlük 500 sınırı;
@@ -151,68 +159,38 @@ Faz 1–3 şartnamenin "mutlaka tam çalışması gereken üç şeyi"ni getirir.
   - Hediye: yalnız iki partner arasında doğrudan gönderilenler sayılır. Satın alma iade edilirse o hediyenin İDP'si geri alınır.
 - **Yeni ilişki sıfırdan başlar.** Ayrılıp yeniden kuran çift yeni bir dönem başlatır, eski İDP taşınmaz.
 
-## Sizin kararınız gereken konular
+## Kararlar (29 Kasım 2026: sahipler önerilerle onayladı)
 
-1. **Teklif ücreti ve yüzük fiyatları.**
-   - Bugün: Çift isteği 5.000 jetonluk Bağ Yüzüğü ile zorunlu. Şartname ücretsiz bir başlangıç yüzüğü istiyor.
-   - **Öneri:** kurma ücreti 0, 7 yüzük. Hepsi panelden değişir.
-     - İlk Bağ: ücretsiz
-     - Gümüş Hatıra: 1.000
-     - Yakut Kalp: 5.000. Bugünkü Bağ Yüzüğü bu olur; eski APK'lar onu yine "Bağ Yüzüğü" diye görür.
-     - Altın Söz: 10.000
-     - Kristal Birlik: 25.000
-     - Elmas Sonsuzluk: 50.000
-     - Efsanevi Bağ: 100.000
-2. **Ücretli yüzüğün jetonu elmasa dönüşsün mü?**
-   - Bugün: kabul edilen Bağ Yüzüğü alana hediye gibi elmas olur (ajans geliri dahil).
-   - **Öneri:** aynen sürsün. Ücretli yüzük kabulde alana hediye kurallarıyla elmas olur ve ikisinin koleksiyonuna girer. Ücretsiz yüzük elmas getirmez. İDP ve seviye hiçbir zaman jetona ya da elmasa dönmez.
-   - Alternatif: yüzük satın alma sayılır, kimseye elmas gitmez.
-3. **Yaş ve uygunluk koşulu.**
-   - **Öneri:** iki tarafın da doğum tarihi girili ve 18 yaşından büyük olmalı. Hesap en az 3 günlük olmalı (sahte partner hesabına karşı). Hesapta yasak (ban) olmamalı, aralarında engel olmamalı.
-   - Yüz doğrulaması şart olmasın; o iş beklemede. e-Devlet yaş doğrulaması gelince buraya da bağlanır (DENETİM madde 9).
-4. **Eksik görselleri ve animasyonları kim hazırlayacak?**
-   - Gerekenler:
-     - 10 kalp
-     - 7 yüzük
-     - 9 ilişki hediyesi (4'ünün benzeri uygulamada var)
-     - 3 sıralama rozeti
-     - 2 çift çerçevesi
-     - 1 ödül kalbi katmanı
-     - 5 Hikâye bölümü kartı
-   - **Öneri:** durağan görselleri siz, önceki listeler gibi ChatGPT ile üretin; satır satır listeyi ben hazırlarım. Hareketi uygulama kodla çizer: kalp atışı, parlama, parçacık, seviye atlama dönüşümü, mikrofon bağlantısı.
-   - Daha gösterişli bir seviye için tasarımcınız panelden SVGA ya da hareketli WebP yükler.
-   - Görsel gelene kadar uygulama taslaktaki gibi çizilmiş kalbi gösterir. Panel bunu "kod" diye açıkça yazar; olmayan animasyon varmış gibi gösterilmez.
-5. **Mevcut Çiftlerin taşınması.**
-   - **Öneri:** yukarıdaki tablo. Aynı puan, gece düşüşünün aldığı geri verilir, bugünkü ödüller korunur.
-   - Alternatif: seviyeden seviyeye (Lv20 → Lv10). Puanı şişirir; önermem.
-   - Panelde Çift sınırı hiç 1'den büyük yapıldıysa söyleyin. O zaman iki Çift bağı olan kişiler için ayrıca karar gerekir.
-6. **Kardeş, Kanka ve diğer bağlarda gece düşüşü kalsın mı?**
-   - Şartname yalnız İlişki'yi kapsıyor.
-   - **Öneri:** İlişki'de düşüş ve 30 günlük kendiliğinden bitiş tamamen kalkar. Diğer 7 türde 19 Kasım kararınız aynen sürer.
-7. **Lv9'un rengi.**
-   - Şartname "mor-pembe kristal kalp" diyor. Görsel kurallarınız "mor ve mor-pembe gradyan kullanmayın" diyor.
-   - **Öneri:** yakut-pembe kristal ve altın sonsuzluk halkası (taslaktaki gibi).
-   - Alternatif: yalnız Lv9 için mora izin.
-8. **Aktif sesli sohbet puanı (10 dakikada 20 İDP).**
-   - Sunucu sesi duymaz.
-   - **Öneri:** ikisi aynı odada, mikrofonda ve mikrofonları açıkken (bunu sunucu doğrular), iki telefon da o 10 dakikada en az 60 saniye konuşma bildirirse puan gelsin. Oda sıralamasındaki gibi.
-   - Alternatif: bu satır şimdilik kapalı (0) kalsın.
-9. **Aralarında Kanka ya da Kardeş bağı olan iki kişi ilişki kurmak isterse.**
-   - Bugün iki kişi arasında yalnız tek bağ olabiliyor.
-   - **Öneri:** teklif gönderilebilsin. Kabul edilince aradaki bağ sessizce kapanır, puanı ilişkiye taşınmaz.
-10. **Fotoğraflı anılar ve ortak kapak.**
-    - Otomatik görsel denetimi henüz yok (DENETİM).
-    - **Öneri:** Faz 4'te anılar metin ve sistem kartlarından oluşsun (başlangıç, seviye, yıldönümü). Kapak 6 hazır arka plandan seçilsin. Fotoğraf, moderasyon hizmeti seçilince açılsın.
-11. **Sıralama ödülleri ve ek sıralamalar.**
-    - Haftalık ödüller şartnamedeki gibi: rozet, 7 günlük kalp görünümü ya da çerçeve.
-    - **Öneri (aylık):** ilk 3'e 30 günlük özel çift çerçevesi ve rozet.
-    - **Öneri (ek sıralamalar):** "Ülke" ve "Aile içi" sıralamaları, Aile sistemi yenilendikten sonra gelsin. Aile işi ayrı bir oturumda yürüyor.
-
-Cevabınız "önerilerle devam" ise Faz 1'e başlarım. Bir maddeyi değiştirmek isterseniz numarasıyla yazmanız yeter.
+1. **Teklif hediyesi ve ücret.** Kurma ücreti yok.
+   - Teklif ücretsiz gönderilebilir: **İlk Bağ**. Hediye değildir, jeton ve elmas oynamaz.
+   - Ücretli teklif, Çift rafından seçilen bir **teklif hediyesiyle** gider. Bu hediyelere Hediyeler'de "İlişki teklifinde kullanılır" işareti konur.
+   - Başlangıç listesi: **Kalbim Seninle** (4.999, bugünkü; adı, ikonu, videosu ve fiyatı panelde nasılsa öyle kalır), **Nişan Yüzüğü** (2.999), **Evlilik Teklifi** (7.499).
+   - Şartnamedeki diğer yüzük adları (Gümüş Hatıra, Altın Söz, Kristal Birlik, Elmas Sonsuzluk, Efsanevi Bağ) panelde hediye olarak eklenip işaretlenince listeye girer; görselleri sizden gelir.
+   - Eski APK'lar Kalbim Seninle ile teklif göndermeye devam eder.
+   - İlk sürümdeki "7 yeni yüzük, Bağ Yüzüğü Yakut Kalp olur" önerisi yanlış bilgiye dayanıyordu: canlıdaki hediye Kalbim Seninle. Düzeltilmiş hali budur.
+2. **Elmasa dönüşüm.** Bugünkü gibi: ücretli teklif hediyesi kabulde alana hediye kurallarıyla elmas olur ve çiftin koleksiyonuna girer. Ücretsiz teklif elmas getirmez. İDP ve seviye jetona ya da elmasa dönmez.
+3. **Yaş ve uygunluk.**
+   - İki tarafın da doğum tarihi girili ve 18 yaşından büyük olmalı.
+   - Hesap en az 3 günlük olmalı; hesapta ban olmamalı; aralarında engel olmamalı.
+   - Yüz doğrulaması şart değil.
+4. **Görseller.**
+   - Durağan görselleri sahipler ChatGPT ile üretir; listeyi Claude hazırlar.
+   - Hareketi uygulama kodla çizer.
+   - SVGA ve hareketli WebP isteğe bağlı olarak panelden yüklenir.
+   - Görsel gelene kadar kodla çizilen kalp görünür; panel bunu "kod" diye yazar.
+5. **Mevcut Çiftlerin taşınması.** Puan aynen taşınır, gece düşüşünün aldığı geri verilir, bugünkü ödüller korunur.
+   - **Birden çok Çift bağı olanlar** (canlıda sınır 5): en yüksek puanlı (eşitse en eski) Çift İlişki olur. Diğerleri **silinmez**: Bağlar sekmesinde "Çift" olarak durur, puanı artık düşmez, ama kalp, Merkez ve sıralama almaz. Kişi istediğinde bitirir.
+   - Taşınmadan sonra yeni Çift isteği, ancak aktif ilişkisi olmayan iki kişi arasında gider.
+6. **Diğer bağlar.** İlişki'de gece düşüşü ve 30 günlük kendiliğinden bitiş kalkar. Diğer 7 türde 19 Kasım kuralı sürer; o türler zaten Yakında.
+7. **Lv9 rengi.** Yakut-pembe kristal ve altın sonsuzluk halkası; mor yok.
+8. **Sesli sohbet puanı.** İkisi aynı odada, mikrofonda ve mikrofonları açık (sunucu doğrular), iki telefon da o 10 dakikada en az 60 saniye konuşma bildirirse 20 İDP. Ortak oyun satırı kaynak gelene kadar kapalı.
+9. **Aralarında başka bağ olan iki kişi.** Teklif gönderilebilir; kabulde aradaki bağ sessizce kapanır, puanı taşınmaz. Diğer türler Yakında olduğu için bu bugün yalnız önceden kurulmuş bağlarda olur.
+10. **Anılar.** Faz 4'te metin ve sistem kartları; kapak hazır arka planlardan seçilir; fotoğraf, moderasyon hizmeti seçilince açılır.
+11. **Sıralama ödülleri.** Haftalık ödüller şartnamedeki gibi. Aylık sıralamada ilk 3'e 30 günlük çift çerçevesi ve rozet. Ülke ve Aile içi sıralama, Aile yenilendikten sonra.
 
 ## Teknik taslak (uygulayan için)
 
-- **Kayıt.** `bonds` tablosu (`kind = 'cift'`) ilişki kaydı olarak kalır; tablo tekrarı yok. Durumlar birebir eşleşir. Eski `/api/bonds/*` uçları ve eski APK akışı aynen çalışır.
+- **Kayıt.** `bonds` tablosu (`kind = 'cift'`) ilişki kaydı olarak kalır; tablo tekrarı yok. Durumlar birebir eşleşir. Eski `/api/bonds/*` uçları ve eski APK akışı aynen çalışır. Teklif hediyesi `bonds` üstünde ayrı bir sütunda tutulur (`proposal_gift`; boş: Kalbim Seninle, ücretsiz: `free`).
 - **Migrasyonlar.** 151–155 (146–149 Aile'nin, 150 Rütbe'nin). Panelde `015_*` ve sonrası.
 - **Tek aktif ilişki.** `relationship_members (user_id PRIMARY KEY, bond_id)`, kabulde iki satır yazılır, bitince silinir. Aynı anda gelen iki kabul veritabanında çakışır.
 - **İDP.**
