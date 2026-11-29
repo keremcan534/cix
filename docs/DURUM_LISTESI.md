@@ -411,6 +411,24 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 7. **Elmas bozdurma:** yayıncının bozdurduğu elmas bankaya elmas olarak geçer (jeton ve %3 yok); banka Gelir › Çevir ile
    jetona çevirir. Coins Bank hesabı para çekemez ve elmas bozduramaz.
 
+## Oda seviyesi renk ve rozet sistemi (29 Kasım 2026)
+
+- **15 seviyenin her birinin kendi adı, rengi ve rozeti var.** Adlar ve renkler sahiplerin rozet sayfasındakiyle aynı:
+  Başlangıç, Gelişim, Samimiyet, Birlik, Yükseliş, Keşif, Öncü, Seçkin, İtibar, Kudret, Zirve, Işıltı, Asalet, Destan,
+  Efsane. Rozetler sahiplerin gönderdiği 15 ayrı görsel. Eski "Bronz, Gümüş, Elmas…" grup adları kalktı.
+- Rozetler her yerde değişti: oda kartındaki seviye satırı, oda ayarları, profildeki oda seviyesi ve odalar listesi.
+- **Oda Seviyesi ekranı:** her seviye kendi renginde tek bir sayfa.
+  - Seviye kartı, kutular, şerit, paneller, oklar ve zemin, bakılan seviyenin rengine geçer.
+  - Odanın kendi seviyesi ve XP'si başlığın altında yazar, şeritte küçük bir ev işaretiyle gösterilir.
+  - Kartta şunlar var: rozet ve tabelası, gereken XP, odanın o seviyeye göre durumu (açık, odanın seviyesi ya da "X XP
+    daha"), kişi, yönetici, DJ ve mikrofon sayısı.
+  - Altta o seviyede açılanlar, önceki seviyelerden gelenler ve "Oda nasıl yükselir?" bölümü var.
+  - Ekran standart bir telefonda kaydırmadan sığıyor.
+- Yazıların hepsi her seviyenin renginde okunur (WCAG AA). Açık renklerde (sarı, altın, turkuaz, gümüş) zemin, yazı
+  okunacak kadar koyulaşır; tabelalar ve isim etiketleri seviyenin kendi rengindedir.
+- Sayılar değişmedi: XP eşikleri, kişi sınırları, yönetici, DJ, mikrofon ve açılan haklar sunucunun kurallarından gelir.
+- Telefonda denenmedi; tarayıcıda 15 seviyenin hepsi tek tek açılıp bakıldı. Uygulama testleri geçiyor.
+
 ## Oda seviyesi tablosu düzeldi (29 Kasım 2026)
 
 - **Oda Seviyesi ekranı:** oda kartındaki seviye kutusu kalktı; yerinde "Oda seviyesi Lv.N · Lv.N+1 için X XP daha" satırı var. Dokununca Yankı ve VIP ekranlarının görünümünde ayrı bir ekran açılır: üstte odanın kendisi (kapak, ad, seviye, XP çubuğu), ortada sağa sola kaydırılan 15 seviye kartı (rozet, kademe adı, gereken XP, açık/kilitli, kişi, yönetici, DJ, mikrofon), altta o seviyede açılanlar, o seviyedeki odanın tüm hakları ve "Oda nasıl yükselir?". Oda ayarlarındaki "Oda seviyesi" satırı da bu ekranı açar.
