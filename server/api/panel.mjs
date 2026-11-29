@@ -192,6 +192,11 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/banners/order',
   'POST /api/admin/banners/remove',
   'GET /api/admin/banners/stats',
+  // Dinamik oda sıralaması (room-rank.mjs): the scores, recompute, pins.
+  'GET /api/admin/room-rank',
+  'POST /api/admin/room-rank/recompute',
+  'POST /api/admin/room-rank/pin',
+  'POST /api/admin/room-rank/unpin',
   // Etkinlikler (events.mjs).
   'GET /api/admin/events',
   'POST /api/admin/events/review',
