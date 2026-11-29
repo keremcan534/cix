@@ -50,6 +50,9 @@ import { recordIncome } from './agency-lib.mjs';
 import { authRoutes, startOtpSweep, stopOtpSweep, withSignIn } from './auth.mjs';
 import { backpackRoutes } from './backpack.mjs';
 import { bondRoutes, startBondSweep, stopBondSweep } from './bonds.mjs';
+import { relationshipRoutes } from './relationships.mjs';
+import { startRelationshipXp } from './relationship-xp.mjs';
+import { startRelationshipRanks } from './relationship-ranks.mjs';
 import { paidGamesShown, wealthPoints, wheelRoutes } from './wheel.mjs';
 import { casinoRoutes } from './casino.mjs';
 import { recoverRocket, rocketRoutes, stopRocket } from './rocket-live.mjs';
@@ -391,6 +394,7 @@ const routes = {
   ...pkRoutes,
   ...crossPkRoutes,
   ...bondRoutes,
+  ...relationshipRoutes,
   ...wheelRoutes,
   ...casinoRoutes,
   ...rocketRoutes,
@@ -659,6 +663,8 @@ startFinanceSync();
 startRefundSync();
 startVipRecheck();
 startBondSweep();
+startRelationshipXp();
+startRelationshipRanks();
 startSanctionSweep();
 startFamilySweep();
 startLiveSync();

@@ -1024,6 +1024,10 @@ export type ServerBond = {
   partner: UserCard; price: number; score: number; level: number; nextLevelAt: number | null; createdAt: string; expiresAt: string; since: string | null;
   /** Güncelleme 7 (an older server sends none): days since the last gift either way, days before a quiet bond ends. */
   quietDays?: number | null; endsInDays?: number | null;
+  /** İlişki (a Çift bond, server/api/relationships.mjs; an older server sends none): whether it is the two's relationship, the proposal's gift and note. */
+  relationship?: boolean; proposalGift?: { id: string; name: string } | null; note?: string | null;
+  /** Faz 2: the relationship's Kalp Seviyesi and İDP, to its two people only. */
+  heartLevel?: number; xp?: number;
 };
 /**
  * `lv=20` on every bond route: the server sends a bond's real points and next step (the bar is drawn from the
@@ -1037,13 +1041,39 @@ export const bonds = (user?: string, offset = 0) => {
 };
 export const bondRequests = () => call<{ incoming: ServerBond[]; outgoing: ServerBond[] }>('GET', `/api/bonds/requests?${BOND_LV}`);
 /** `price`: the bond gift's price this phone showed; another one now is a 409 price_changed and nothing is taken. */
-export const requestBond = (to: string, kind: string, ref = newRef(), room?: string, price?: number) =>
-  call<{ user: ServerUser; replay: boolean; bond: ServerBond }>('POST', `/api/bonds/request?${BOND_LV}`, { to, kind, ref, ...(room ? { room } : {}), ...(price !== undefined ? { price } : {}) });
+export const requestBond = (to: string, kind: string, ref = newRef(), room?: string, price?: number, extra: { gift?: string; note?: string } = {}) =>
+  call<{ user: ServerUser; replay: boolean; bond: ServerBond }>('POST', `/api/bonds/request?${BOND_LV}`, { to, kind, ref, ...(room ? { room } : {}), ...(price !== undefined ? { price } : {}), ...extra });
 export const respondBond = (id: number, accept: boolean) => call<{ bond: ServerBond }>('POST', `/api/bonds/respond?${BOND_LV}`, { id, accept }).then((r) => r.bond);
 export const withdrawBond = (id: number) => call<{ bond: ServerBond }>('POST', `/api/bonds/withdraw?${BOND_LV}`, { id }).then((r) => r.bond);
 export const endBond = (id: number) => call<{ bond: ServerBond }>('POST', `/api/bonds/end?${BOND_LV}`, { id }).then((r) => r.bond);
-export const bondsAmong = (ids: string[]) => call<{ bonds: { a: string; b: string; kind: string; level: number }[] }>('POST', '/api/bonds/among', { ids }).then((r) => r.bonds);
+export const bondsAmong = (ids: string[]) =>
+  call<{ bonds: { a: string; b: string; kind: string; level: number; relationship?: boolean; heartLevel?: number | null }[] }>('POST', '/api/bonds/among', { ids }).then((r) => r.bonds);
 export const setBondsHidden =(hidden: boolean) => call<{ hidden: boolean }>('POST', '/api/bonds/privacy', { hidden }).then((r) => r.hidden);
+
+// --- İlişki (server/api/relationships.mjs) -------------------------------------------------------------------
+/** Parsed defensively in lib/live/relationships: every field may be missing from an older or odd answer. */
+export type ServerRelationshipMe = { relationship?: unknown; incoming?: unknown; outgoing?: unknown; prefs?: unknown; rules?: unknown };
+export const relationshipMe = () => call<ServerRelationshipMe>('GET', '/api/relationships/me');
+export const relationshipOf = (user: string) => call<{ relationship?: unknown }>('GET', `/api/relationships/of?user=${encodeURIComponent(user)}`);
+export const relationshipEndPreview = (id: number) => call<{ preview?: unknown }>('GET', `/api/relationships/end-preview?id=${id}`);
+export const relationshipPrefs = () => call<{ prefs?: unknown; shared?: unknown }>('GET', '/api/relationships/prefs');
+export const setRelationshipPrefs = (patch: Record<string, boolean>) => call<{ prefs?: unknown; shared?: unknown }>('PATCH', '/api/relationships/prefs', patch);
+export const relationshipLevels = () => call<{ levels?: unknown[] }>('GET', '/api/relationships/levels');
+export const relationshipVisit = () => call<{ visited?: boolean }>('POST', '/api/relationships/visit', {});
+export const relationshipCelebrated = (id: number, level: number) => call<{ seen?: number }>('POST', '/api/relationships/celebrated', { id, level });
+export const relationshipXp = (offset = 0) => call<{ events?: unknown; next?: unknown }>('GET', `/api/relationships/xp?offset=${offset}`);
+export const relationshipRankings = (board: string, offset = 0) => call<Record<string, unknown>>('GET', `/api/relationships/rankings?board=${encodeURIComponent(board)}&offset=${offset}`);
+// İlişki Merkezi's contents (Faz 4): Anılarımız, the couple's cover and motto, Koleksiyonumuz.
+export const relationshipMemories = (offset = 0, user?: string) =>
+  call<{ memories?: unknown; next?: unknown }>('GET', `/api/relationships/memories?offset=${offset}${user ? `&user=${encodeURIComponent(user)}` : ''}`);
+export const writeRelationshipMemory = (text: string, cover: string, ref = newRef()) => call<{ memory?: unknown }>('POST', '/api/relationships/memories', { text, cover, ref });
+export const approveRelationshipMemory = (id: number) => call<{ memory?: unknown }>('POST', '/api/relationships/memories/approve', { id });
+export const deleteRelationshipMemory = (id: number) => call<{ deleted?: boolean }>('POST', '/api/relationships/memories/delete', { id });
+export const askRelationshipProfile = (change: { cover?: string; motto?: string }) => call<{ profile?: unknown }>('POST', '/api/relationships/profile', change);
+export const answerRelationshipProfile = (yes: boolean) => call<{ profile?: unknown }>('POST', '/api/relationships/profile/answer', { yes });
+export const relationshipCollection = () => call<Record<string, unknown>>('GET', '/api/relationships/collection');
+/** Faz 5: which of these (seated) people are couples showing the mic link (server ids). */
+export const relationshipPairs = (users: string[]) => call<{ pairs?: unknown }>('GET', `/api/relationships/pairs?users=${users.map(encodeURIComponent).join(',')}`);
 
 export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean } = {}) =>
   call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', { to, text, ref, ...(image && { image }), ...(event && { event }), ...(opts.replyTo && { replyTo: opts.replyTo }), ...(opts.paid && { paid: true }) }).then((r) => r.message);

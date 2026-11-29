@@ -100,6 +100,8 @@ import { SCRIM, fonts, glass, makeStyles, useTheme } from '@/theme';
 import { Art, type ArtName } from '@/components/Art';
 import { useReport } from '@/components/report-sheet';
 import { BondBadge, BondFrame, BondsTab, shownTopBond, useBonds } from '@/components/bonds';
+import { RelationshipCard } from '@/components/relationship';
+import { useRelationshipOf } from '@/lib/live/relationships';
 import { MarkLayer, OwnMarkNote } from '@/components/profile-mark';
 import { keepingMarks, keptLine, parseMarkNote } from '@/lib/profile-marks';
 import { photoMarksOf } from '@/lib/live/marks-live';
@@ -231,6 +233,8 @@ export default function UserProfile() {
   const guardian = guardianOf(user.id);
   const bondState = useBonds(user.id);
   const topBondShown = shownTopBond(bondState, isMe);
+  // İlişki (live): their relationship as others may see it; its card takes the İlişki Duvarı's place.
+  const relOf = useRelationshipOf(user.id);
 
   // What this viewer may see and do (profile spec §3, §5). Others' choices come with their profile; mine from Settings.
   const priv = isMe ? { ...privacyOf('me'), showOnline: settings.showOnline, showLastSeen: settings.showLastSeen, showCurrentRoom: settings.showCurrentRoom } : privacyOf(user.id);
@@ -864,7 +868,7 @@ export default function UserProfile() {
               {isMe && <CompletionCard percent={completion} onPress={openEdit} />}
               {/* Ses tanıtımı: their clip to play; mine to change, or an invitation to record one. */}
               {voiceShown && <VoiceCard voice={voice} mine={isMe} onEdit={isMe ? () => setVoiceOpen(true) : undefined} />}
-              <RelationWall owner={user.avatar} partner={partner} days={bondDaysNow || null} onPress={() => pickTab('iliski')} />
+              {live && relOf.rel ? <RelationshipCard rel={relOf.rel} ownerId={user.id} /> : <RelationWall owner={user.avatar} partner={live ? null : partner} days={live ? null : bondDaysNow || null} onPress={() => pickTab('iliski')} />}
               <GuardWall people={guardPeople} mine={myGuard} off={guardArea.off} onPress={openGuard} onOpen={openPerson} />
               <GiftWall top={wallTop} lit={wallLit} total={wallAll?.length ?? null} received={giftCount} onPress={() => pickTab('onur')} />
 
@@ -1116,7 +1120,7 @@ export default function UserProfile() {
             // Bağlar: Koruma, the top bond, agency and Aile, the connections, then every bond (components/bonds).
             <>
               <GuardWall hero people={guardPeople} mine={myGuard} off={guardArea.off} onPress={openGuard} onOpen={openPerson} />
-              <RelationWall compact owner={user.avatar} partner={partner} days={bondDaysNow || null} onPress={toBonds} />
+              {live && relOf.rel ? <RelationshipCard compact rel={relOf.rel} ownerId={user.id} /> : <RelationWall compact owner={user.avatar} partner={live ? null : partner} days={live ? null : bondDaysNow || null} onPress={toBonds} />}
               {/* No agency: no block and no way to join from here (owners, 29 Nov 2026: only Ben › Yayıncı ol). */}
               {showAgency && <AffiliationBlock title="Ajans" icon="business" item={agency} empty="Henüz bir ajansa katılmadın" />}
               {showAgency && <AffiliationBlock title="Aile" icon="people" item={kabile} empty="Henüz bir aileye katılmadın" emptyHref={isMe ? '/aile' : undefined} />}

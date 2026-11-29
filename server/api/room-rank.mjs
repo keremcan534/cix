@@ -25,6 +25,7 @@ import { live } from './live-settings.mjs';
 import { presenceTracked, voiceParticipantsDetail } from './live.mjs';
 import { whoIs } from './public-no.mjs';
 import { RANK_PARTS, rankRulesOf, scoreRoom } from './room-rank-rules.mjs';
+import { roomTick } from './relationship-xp.mjs';
 
 const REPORT_MAX_TALK = 60;
 /** A phone's report is about its last minute; one this old says nothing about now (AFK). */
@@ -116,6 +117,8 @@ export async function computeRanks(now = Date.now()) {
   }
   const next = new Map();
   const seen = [];
+  // İlişki (relationship-xp.mjs roomTick): who is in each room, on a mic, talking.
+  const relRooms = [];
   for (const id of ids) {
     const here = (people.get(id) ?? []).filter((p) => real.has(p.identity));
     const rep = reports.get(id) ?? new Map();
@@ -135,7 +138,10 @@ export async function computeRanks(now = Date.now()) {
       return { user: p.identity, joinedAt: p.joinedAt, afk };
     });
     next.set(id, scoreRoom({ people: list, talk, chatters, giftCoins: gifts.get(id) ?? 0, returners: returns.get(owners.get(id)) ?? new Set() }, rules, now));
+    relRooms.push({ people: here.map((p) => ({ identity: p.identity, seat: p.seat ?? null, micOn: p.micOn ?? null, talkSec: talk.get(p.identity) ?? 0 })) });
   }
+  // Partners together in a room: their time counts (never fails the ranking).
+  await roomTick(relRooms, rules.rankEverySec, now).catch((e) => console.error('relationship room', e.message));
   scores = next;
   computedAt = new Date(now);
   // Reports of rooms that closed, and of people long gone, go.

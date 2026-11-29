@@ -232,6 +232,8 @@ describe('İade', () => {
     const buyer = await signUp('Bağcı');
     const friend = await signUp('Arkadaş');
     const grabber = await signUp('Kapan');
+    // A Çift request is a relationship proposal (İlişki, 151): both must be adults with accounts old enough.
+    await h.sql.query("UPDATE users SET birth_date = '1995-05-05', created_at = now() - interval '10 days' WHERE id = ANY($1::uuid[])", [[buyer.user.id, friend.user.id]]);
     // 1.000 clean coins, then a purchase: 5.000 + its 2.500 first-purchase gift. Store-locked coins go oldest first,
     // so the bond (5.000) takes the clean 1.000 and 4.000 of the purchase; the bag (1.000) the purchase's.
     await ok(call('POST', '/api/wallet/test-topup', { amount: 1000, ref: rnd(6) }, buyer.session));

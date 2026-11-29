@@ -150,6 +150,12 @@ export default function Leaderboard() {
             </Pressable>
           );
         })}
+        {/* Çift Sıralaması (İlişki, Faz 3) has its own screen: weekly, monthly, all time, rising, longest. */}
+        {live && (
+          <Pressable onPress={() => router.push('/iliski/siralama')} hitSlop={{ top: 5, bottom: 5 }} style={styles.tab} accessibilityRole="button" accessibilityLabel="Çift Sıralaması">
+            <Text style={[styles.tabText, { fontSize: tabFont }]}>💗 Çiftler</Text>
+          </Pressable>
+        )}
       </ScrollView>
       <View style={styles.periods}>
         {PERIOD_KEYS.map((p) => {

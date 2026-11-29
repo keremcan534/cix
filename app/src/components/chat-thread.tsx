@@ -47,6 +47,8 @@ import { messageRefusal, noteSent } from '@/lib/contact-filter';
 import { ContactNote } from '@/components/contact-note';
 import { newRef, openPaidPhoto, sendDm, unsendDm } from '@/lib/api';
 import { HeartBar, heartOf, paidPair, useChatGift, usePair } from '@/components/one-on-one-bar';
+import { coverColors } from '@/components/relationship-covers';
+import { useCouple } from '@/lib/live/relationships';
 import { liveMode, message as errorText, refreshWallet, serverRoomByCode, toServer, useServerRoomList } from '@/lib/live';
 import { useLooks } from '@/lib/live/looks';
 import { RankBadge } from '@/components/rank/rank-badge';
@@ -117,6 +119,11 @@ export function ChatThread({
   // A real person: what a message costs is the server's (0 while it is still being read; the server charges anyway).
   const { pair, reload } = usePair(user.id, real);
   const heart = missing ? null : heartOf(user.id, pair);
+  // İlişki (Faz 5): with my partner, my bubbles are the relationship's (Lv2 Özel partner mesaj balonu) and the chat
+  // takes our cover's colours behind it (Lv4 İlişkiye özel sohbet teması).
+  const couple = useCouple(user.id);
+  const coupleBubble = !!couple?.rights.includes('REL_BUBBLE');
+  const coupleTheme = couple?.rights.includes('REL_CHAT_THEME') ? coverColors(couple.cover) : null;
   const price = real ? (pair?.dmPrice ?? 0) : DM_PRICE;
   const mutual = real ? price === 0 : following.has(user.id) && FOLLOWS_ME.has(user.id);
   const ownStage = useGiftStage();
@@ -444,6 +451,7 @@ export function ChatThread({
       {heart && (paidPair(pair) || heart.level > 0) && <HeartBar heart={heart} pair={pair} />}
       <Body style={{ flex: 1 }}>
         {myTint && <LinearGradient colors={myTint} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.6 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} pointerEvents="none" />}
+        {coupleTheme && <LinearGradient pointerEvents="none" colors={coupleTheme} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coupleTheme} />}
         <FlatList
           data={[...(last && messages.length > last ? messages.slice(-last) : messages)].reverse()}
           inverted
@@ -480,7 +488,7 @@ export function ChatThread({
             ) : item.fromMe ? (
               <Pressable onLongPress={() => setPicked(item)} delayLongPress={350} style={styles.mine} accessibilityHint="Seçenekler için basılı tut">
                 {!!sourceLabel(item.source ?? extras(item.sid)?.source, true) && <Text style={[styles.autoLabel, { alignSelf: 'flex-end' }]}>{sourceLabel(item.source ?? extras(item.sid)?.source, true)}</Text>}
-                <LinearGradient colors={myBubble ?? gradientDeep} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.bubble, styles.mineBubble, item.retracted && styles.retractedBubble]}>
+                <LinearGradient colors={coupleBubble ? COUPLE_BUBBLE : (myBubble ?? gradientDeep)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.bubble, styles.mineBubble, item.retracted && styles.retractedBubble]}>
                   {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : user.name} />}
                   {!!item.image && (
                     <Pressable onPress={() => setViewing(item.image!)} onLongPress={() => setPicked(item)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğraf. Büyütmek için dokun">
@@ -901,6 +909,9 @@ function SafetyNote({ text, onReport }: { text: string; onReport: () => void }) 
   );
 }
 
+/** My bubble to my partner (İlişki Lv2): the relationship's pink, white words on it. */
+const COUPLE_BUBBLE = ['#FF5FA2', '#B3186F'] as const;
+
 const useStyles = makeStyles(({ colors, lift, ink, dark }) => ({
   autoLabel: { color: colors.textDim, fontSize: 11, fontWeight: '700', marginBottom: 2 },
   feeLine: { color: colors.textDim, fontSize: 11, alignSelf: 'flex-end', marginTop: 3, textAlign: 'right' },
@@ -920,6 +931,7 @@ const useStyles = makeStyles(({ colors, lift, ink, dark }) => ({
   // My bubble sits in a pressable row (long press): the row aligns right and the bubble inside keeps the width limit.
   mine: { alignSelf: 'flex-end', maxWidth: '78%' },
   mineBubble: { maxWidth: '100%', borderBottomRightRadius: 4 },
+  coupleTheme: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.16 },
   failed: { color: '#FECACA', fontWeight: '700' },
   // The other side's bubble is a themed card (a white card with a rim and soft shadow in the light scheme); my own
   // bubble stays on the deep turquoise gradient with white text.

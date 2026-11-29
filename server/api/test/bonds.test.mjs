@@ -6,7 +6,16 @@ import assert from 'node:assert/strict';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi({ BOND_SWEEP_MS: '300' });
-const { call, signUp } = h;
+const { call } = h;
+/**
+ * Accounts that may be in a relationship (İlişki, 151: a birth date of someone over 18 and an account 3 days old), so
+ * a Çift request goes through as it did before.
+ */
+const signUp = async (...args) => {
+  const u = await h.signUp(...args);
+  await h.sql.query("UPDATE users SET birth_date = '1995-05-05', created_at = now() - interval '10 days' WHERE id = $1", [u.user.id]);
+  return u;
+};
 const me = async (s) => (await call('GET', '/api/me', null, s))[1].user;
 // Test top-ups come in packs of 1000, 5000 and 10000; `amount` is made of those.
 const topUp = async (s, amount) => {
@@ -111,7 +120,7 @@ describe('Bağlar', () => {
     await call('POST', '/api/bonds/respond', { id: r.bond.id, accept: true }, b.session);
     const [full, why] = await ask(c.session, b.user.id, 'cift');
     assert.equal(full, 409);
-    assert.match(why.error, /dolu/);
+    assert.match(why.error, /zaten bir ilişkisi var/, 'İlişki: herkesin tek ilişkisi olur');
     assert.equal((await ask(a.session, a.user.id, 'kanka'))[0], 400);
     assert.equal((await ask(a.session, c.user.id, 'patron'))[0], 400);
     assert.equal((await ask(d.session, a.user.id, 'kanka'))[0], 409, 'jetonu yok');
@@ -398,7 +407,10 @@ describe('Bağlar: yeniden bağ hediyesi, düşüş, bildirimler', () => {
   });
 
   test('gece düşüşü: ilk gece yok, hediyesiz gece %10 (en az 10), hediye durdurur, seviye düşünce iki tarafa bildirim', async () => {
-    const { a, b, id } = await bonded('cift');
+    // A Kanka bond (a Çift bond is a relationship now and never drops, relationships.test.mjs), at 50 points as a
+    // 5.000-coin gift would make it.
+    const { a, b, id } = await bonded('kanka');
+    await h.sql.query('UPDATE bonds SET gift_coins = 5000, held_coins = 5000, level = 3, level_said = 3 WHERE id = $1', [id]);
     const day = async (d) => (await h.sql.query(`SELECT ((now() AT TIME ZONE 'Europe/Istanbul')::date + $1::int)::text AS d`, [d])).rows[0].d;
     const today = await day(0);
     // The accept day is a gift day: the sweep works it out with no drop.
@@ -409,7 +421,7 @@ describe('Bağlar: yeniden bağ hediyesi, düşüş, bildirimler', () => {
       await until(async () => (await row(id)).decayed_on?.getTime() === new Date(`${today}T00:00:00`).getTime(), 'gece işlendi');
       return row(id);
     };
-    // 50 points (Çift, 5.000 jeton): 10 % is 5, so the least drop (10) goes.
+    // 50 points: 10 % is 5, so the least drop (10) goes.
     let r = await night(await day(-2));
     assert.equal(Number(r.points_lost), 10);
     assert.equal(r.level, 3, '40 puan hâlâ Lv3');
@@ -437,7 +449,7 @@ describe('Bağlar: yeniden bağ hediyesi, düşüş, bildirimler', () => {
     }
     // A bond gift today takes it back up (20 + 50 = 70 points, Lv4) and both hear it once.
     await topUp(a.session, 5000);
-    const [st, j] = await send(a.session, b.user.id, 'bag-cift', 1, 5000);
+    const [st, j] = await send(a.session, b.user.id, 'bag-kanka', 10, 500);
     assert.equal(st, 200, j.error);
     for (const u of [a, b]) assert.match((await until(async () => (await notes(u.user.id, `bond:${id}:level:2`))[0], 'yükselme bildirimi')).title, /yükseldi: Lv\.4/);
     await wait(400);

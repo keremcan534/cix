@@ -121,6 +121,7 @@ const inviteListeners = new Set<(roomId: string, news: InviteNews) => void>();
 const pollListeners = new Set<(roomId: string) => void>();
 const bossListeners = new Set<(roomId: string, news: BossNews) => void>();
 const lookListeners = new Set<(roomId: string, user: string, look: Look) => void>();
+const coupleListeners = new Set<(roomId: string, couple: ServerCouple) => void>();
 // Gift announcements already shown (a reliable packet can come twice around a reconnect).
 const seenGifts: number[] = [];
 // The same for paid Hareketli (their own ids: a room_animations row, not a gift_events one).
@@ -288,6 +289,9 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
     // Someone's look changed (server/api/economy.mjs announceLook): their mic and Balkon face are drawn with it now.
     const look = parseServerLook(raw);
     if (look) return lookListeners.forEach((l) => l(roomId, look.user, look.look));
+    // Two partners came in together (server/api/relationship-room.mjs, İlişki Lv5): their joint entrance, once.
+    const couple = parseServerCouple(raw);
+    if (couple) return coupleListeners.forEach((l) => l(roomId, couple));
     // An older server's bag packet (the room's bag left the app, Kasım 2026): nothing to read.
     if (isServerBag(raw)) return;
     // The room's rocket launched a level, or its prizes were paid (server/api/room-rocket.mjs): play it, read it again.
@@ -519,6 +523,21 @@ export function onServerBoss(roomId: string, fn: (news: BossNews) => void) {
   const l = (r: string, news: BossNews) => r === roomId && fn(news);
   bossListeners.add(l);
   return () => void bossListeners.delete(l);
+}
+/** Çift girişi: `{ type: 'couple', a, b, level }` (server ids, the relationship's Kalp Seviyesi). Anything else: null. */
+export type ServerCouple = { a: string; b: string; level: number };
+export function parseServerCouple(raw: unknown): ServerCouple | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Record<string, unknown>;
+  const uuid = (v: unknown) => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
+  if (m.type !== 'couple' || !uuid(m.a) || !uuid(m.b) || m.a === m.b || !Number.isInteger(m.level) || (m.level as number) < 1 || (m.level as number) > 20) return null;
+  return { a: m.a as string, b: m.b as string, level: m.level as number };
+}
+/** Two partners came into this room together (the server's word); returns the unsubscribe. */
+export function onServerCouple(roomId: string, fn: (couple: ServerCouple) => void) {
+  const l = (r: string, c: ServerCouple) => r === roomId && fn(c);
+  coupleListeners.add(l);
+  return () => void coupleListeners.delete(l);
 }
 /** The server says someone in this room looks different now (`user`: their server id); returns the unsubscribe. */
 export function onServerLook(roomId: string, fn: (user: string, look: Look) => void) {

@@ -18,6 +18,7 @@ import { MatchLayer } from '@/components/match-layer';
 import { IncomingCall } from '@/components/incoming-call';
 import { EventCenterHost } from '@/components/events/event-center';
 import { FeatureGate, RemoteControl } from '@/components/remote-control';
+import { RelationshipCelebration } from '@/components/relationship-celebration';
 import { RoomHost } from '@/components/room/room-host';
 import { SanctionLayer } from '@/components/sanction-screen';
 import { UpdatePrompt } from '@/components/update-prompt';
@@ -159,6 +160,14 @@ function RootStack() {
           <Stack.Screen name="davet" />
           <Stack.Screen name="seviye" />
           <Stack.Screen name="oda-seviye" />
+          {/* İlişki (docs/ILISKI_SISTEMI_PLAN.md): my relationship, its proposals and its settings. */}
+          <Stack.Screen name="iliski/index" />
+          <Stack.Screen name="iliski/ayarlar" />
+          <Stack.Screen name="iliski/seviyeler" />
+          <Stack.Screen name="iliski/siralama" />
+          <Stack.Screen name="iliski/gorevler" />
+          <Stack.Screen name="iliski/anilar" />
+          <Stack.Screen name="iliski/koleksiyon" />
           <Stack.Screen name="koruma/index" />
           <Stack.Screen name="koruma/kurallar" />
           <Stack.Screen name="kabile/index" />
@@ -203,6 +212,8 @@ function RootStack() {
       {loggedIn && <IncomingCall />}
       {/* Etkinlik Merkezi, opened from the Odalar calendar, a room or a notice (components/events/open). */}
       {loggedIn && <EventCenterHost />}
+      {/* Kalp Seviyesi kutlaması: our relationship reached a new level (live mode). */}
+      {loggedIn && <RelationshipCelebration />}
       {/* Over everything, signed in or not: a ban refusal can come from the sign-in screen itself. */}
       <SanctionLayer signedIn={loggedIn} />
       {/* The server's notice and required update, signed in or not. */}

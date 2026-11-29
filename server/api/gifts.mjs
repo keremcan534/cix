@@ -28,6 +28,8 @@
 import { checkRankGift } from './rank-privileges.mjs';
 import { recordIncome } from './agency-lib.mjs';
 import { addBondCoins, bondCatalog, bondGiftOf, checkBondGift } from './bonds.mjs';
+import { checkRelationshipGift } from './relationship-core.mjs';
+import { relationshipCatalog } from './relationships.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
@@ -159,6 +161,9 @@ export const giftRoutes = {
     const family = url?.searchParams.get('family') === '1';
     // Yakında gifts (custom-gifts.mjs giftSoon): only for a phone that draws them greyed.
     const soon = url?.searchParams.get('soon') === '1';
+    // İlişki Hediyeleri (custom-gifts.mjs catalogGifts): only for a phone that locks them (rel=1); an older one, which
+    // would offer them to anyone, doesn't get them.
+    const rel = url?.searchParams.get('rel') === '1';
     // Profil izleri (profile-marks.mjs marksLevel): 0 an app without them, 1 G7's (hours), 2 kinds and minutes.
     const marks = marksLevel(url);
     return {
@@ -167,7 +172,7 @@ export const giftRoutes = {
       // catalog.mjs GIFTS_PAUSED) or hidden in Canlı ayarlar: left out, so older apps drop them too.
       // Profil izleri (profile-marks.mjs): the gifts that leave or clean a mark, and each one's `mark`, only for a phone
       // that has them (marks=1, marks=2).
-      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon }), marks, s),
+      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel }), marks, s),
       ...(app2 ? { giftsFormat: 2 } : {}),
       counts: GIFT_COUNTS,
       // In the panel's order, with its first-purchase gifts; `extra` (coins on every purchase) for a newer app, which an
@@ -201,6 +206,8 @@ export const giftRoutes = {
       rooms: (({ micMinLevel, bossMinLevel, caps }) => ({ micMinLevel, bossMinLevel, caps }))(roomNumbersOf(s)),
       family: { themes: Object.fromEntries(familyRulesOf(s).themes.map((t) => [t.id, t.minLevel])) },
       bonds: bondCatalog(s),
+      // İlişki (relationships.mjs): the proposal's numbers and gifts (a newer app reads it; an older one ignores it).
+      relationship: relationshipCatalog(),
       // Bağ işaretleri as staff designed them level by level (bond-looks.mjs): only for an app that draws them (bondlooks=1).
       ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
       // Grows with every live settings save, every change in Yönetim › Hediyeler (its İz türleri too) and Emojiler,
@@ -259,6 +266,8 @@ export const giftRoutes = {
 
       // Rütbe Hediyeleri (rank-privileges.mjs checkRankGift): only a Rütbe of its tier sends it, for its coins.
       if (gift.minRank) await checkRankGift(c, u.id, gift);
+      // İlişki Hediyesi (relationship-core.mjs): to the partner only, from its Kalp Seviyesi.
+      if (gift.relLevel > 0) await checkRelationshipGift(c, u.id, to, gift.relLevel);
       // Koruma Kartı (guards.mjs): starts a Koruma before the gift's row, so its coins are the first points.
       if (gift.id === GUARD_CARD) guardNew = await startGuard(c, u.id, to);
       const g = await c.query('INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [
@@ -295,7 +304,7 @@ export const giftRoutes = {
       }
       // The diamonds stay locked by where the coins came from (wallet.mjs): store 7 days, Jeton Noktası 1 day.
       await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
-      await addBondCoins(c, u.id, to, total);
+      await addBondCoins(c, u.id, to, total, Number(g.rows[0].id));
       // Oda içi PK (pk.mjs): scores for the recipient while a PK runs in this room; never fails the gift.
       if (room) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
       // Room level (rooms.mjs roomLevel): the coins count as XP for the owner of the open server room, held here and

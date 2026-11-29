@@ -26,9 +26,10 @@ import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTI
 import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
 import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
+import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). `games` stops every game the server plays (game-switch.mjs). */
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop'];
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop', 'iliski'];
 export const FEATURE_LABEL = {
   gifts: 'Hediye',
   purchases: 'Jeton satın alma',
@@ -40,6 +41,8 @@ export const FEATURE_LABEL = {
   rooms: 'Odalar',
   withdraw: 'Para çekme',
   shop: 'Mağaza',
+  // İlişki (Faz 6): new proposals and İlişki Merkezi's writes stop; relationships, their points and history stay.
+  iliski: 'İlişki',
 };
 /**
  * The app's emergency stop (live-settings-format.ts MONEY_STOP) as admin builds before the shop moved to the
@@ -199,6 +202,13 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dinamik oda sıralaması (room-rank-rules.mjs RANK_AMOUNTS): the owners' document's numbers.
     ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // İlişki (relationship-rules.mjs REL_AMOUNTS): the owners' decisions of 29 Nov 2026; the Kalp Seviyeleri' steps and
+    // titles as the panel writes them.
+    ...Object.fromEntries(Object.entries(REL_AMOUNTS).map(([k, x]) => [k, x.default])),
+    rel_levels: REL_LEVELS.join(', '),
+    rel_level_titles: REL_TITLES.join(', '),
+    rel_anniversaries: REL_ANNIVERSARIES.join(', '),
+    rel_story_steps: REL_STORY_STEPS.join(', '),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Etkinlik Merkezi (events.mjs): every room owner may apply; 30 minutes ahead at least, 3 hours, 500 places.
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [k, x.default])),
@@ -534,7 +544,7 @@ const ROOM_AMOUNTS = {
   vip_extend_days: { group: 'VIP', field: 'vipExtendDays', label: 'VIP yükseltme koruma dönemi süresi', default: 7, bounds: { min: 1, max: 31, step: 1 }, unit: ' gün', help: 'Satın alınınca VIP değerlendirmesi bu kadar gün ertelenir.', text: (a, b) => `VIP koruma dönemi ${a} → ${b} gün.` },
   vip_extend_offer_days: { group: 'VIP', field: 'vipExtendOfferDays', label: 'VIP koruma dönemi: kaç gün kala teklif edilir', default: 3, bounds: { min: 1, max: 15, step: 1 }, unit: ' gün', help: 'Değerlendirmeye bu kadar gün kala, seviyesini koruyup yükseltemeyen VIP üyeye koruma dönemi teklif edilir.', text: (a, b) => `VIP koruma dönemi teklifi ${a} → ${b} gün kala.` },
   // Bağlar (bonds.mjs, docs/BAGLAR.md): how many bonds of a kind one person may have, the requests and their days.
-  bond_max_cift: { group: 'Bağlar', field: 'bondMaxCift', label: 'Çift bağı: kişi başına en fazla', default: 1, bounds: { min: 1, max: 5, step: 1 }, unit: ' bağ', help: 'Bir kişinin aynı anda kaç Çift bağı olabilir. Kurulmuş bağlar sınır düşse de sürer; yalnız yenisi kurulamaz.', text: (a, b) => `Kişi başına Çift bağı ${a} → ${b}.` },
+  bond_max_cift: { group: 'Bağlar', field: 'bondMaxCift', label: 'Çift bağı: kişi başına en fazla', default: 1, bounds: { min: 1, max: 5, step: 1 }, unit: ' bağ', help: 'Artık kullanılmıyor: Çift bağı İlişki oldu ve herkesin aynı anda tek ilişkisi olur (29 Kasım 2026). İlişkinin ayarları İlişki grubunda.', text: (a, b) => `Kişi başına Çift bağı ${a} → ${b}.` },
   bond_max_kin: { group: 'Bağlar', field: 'bondMaxKin', label: 'Aile bağları: türü başına en fazla', default: 1000, bounds: { min: 1, max: 1000, step: 1 }, unit: ' bağ', help: 'Kardeş, Bacı, Ağabey, Abla, Yenge ve Enişte bağlarının her birinden bir kişinin aynı anda kaç tane olabilir. 1000: pratikte sınırsız (sahiplerin kararı, Güncelleme 7). Kurulmuş bağlar sürer.', text: (a, b) => `Kardeş, Bacı, Ağabey, Abla, Yenge, Enişte: türü başına ${a} → ${b} bağ.` },
   bond_max_kanka: { group: 'Bağlar', field: 'bondMaxKanka', label: 'Kanka bağı: kişi başına en fazla', default: 1000, bounds: { min: 1, max: 1000, step: 1 }, unit: ' bağ', help: 'Bir kişinin aynı anda kaç Kanka bağı olabilir. 1000: pratikte sınırsız. Kurulmuş bağlar sürer.', text: (a, b) => `Kişi başına Kanka bağı ${a} → ${b}.` },
   bond_pending_max: { group: 'Bağlar', field: 'bondPendingMax', label: 'Bekleyen istek: en fazla', default: 10, bounds: { min: 1, max: 50, step: 1 }, unit: ' istek', help: 'Bir kişinin cevap bekleyen bağ isteği en çok bu kadar olabilir (her istek jetonunu bekletir).', text: (a, b) => `Aynı anda bekleyen bağ isteği ${a} → ${b}.` },
@@ -1822,6 +1832,70 @@ export const REGISTRY = {
   ...roomEntries(FAMILY_AMOUNTS),
   ...roomEntries(ROOM_LEVEL_AMOUNTS),
   ...roomEntries(RANK_AMOUNTS),
+  ...roomEntries(REL_AMOUNTS),
+  // Kalp Seviyeleri (relationship-rules.mjs): the İDP each level needs and its title, written as the panel shows them.
+  rel_levels: {
+    field: 'relLevels',
+    group: 'İlişki',
+    label: 'Kalp Seviyesi eşikleri (İDP)',
+    help: 'Lv1, Lv2, … için gereken toplam İlişki Deneyimi, virgülle ve küçükten büyüğe: 2–20 sayı, ilki 0. Değişince seviyeler yeni eşiklerle hesaplanır; eşik yükselirse kimse kazandığı İDP\'yi kaybetmez, yalnız seviye numarası değişebilir.',
+    type: 'text',
+    bounds: { max: 300 },
+    parse(v) {
+      const xs = relLevelsOf(v);
+      if (!xs) bad('Kalp Seviyesi eşikleri: 2–20 tam sayı yaz, virgülle; ilki 0 ve her biri öncekinden büyük olmalı');
+      return xs.join(', ');
+    },
+    big: () => true,
+    impact: (before, after) => `Lv2 ${fmt(relLevelsOf(before)?.[1] ?? 0)} → ${fmt(relLevelsOf(after)?.[1] ?? 0)}, son seviye ${fmt(relLevelsOf(before)?.at(-1) ?? 0)} → ${fmt(relLevelsOf(after)?.at(-1) ?? 0)} İDP.`,
+  },
+  rel_level_titles: {
+    field: 'relLevelTitles',
+    group: 'İlişki',
+    label: 'Kalp Seviyesi unvanları',
+    help: 'Her seviyenin adı, virgülle ve sırayla (Lv1 ilk). Eşik sayısı kadar yazın; eksik kalanlar "Lv.N" diye görünür.',
+    type: 'text',
+    bounds: { max: 600 },
+    parse(v) {
+      const xs = relTitlesOf(v);
+      if (!xs) bad('Kalp Seviyesi unvanları: 2–20 ad yaz, virgülle; her biri 2–30 karakter');
+      return xs.join(', ');
+    },
+    big: () => false,
+    impact: (before, after) => `Unvanlar: ${before} → ${after}`,
+  },
+  // Yıldönümleri (relationship-life.mjs): the days a relationship is celebrated, once each.
+  rel_anniversaries: {
+    field: 'relAnniversaries',
+    group: 'İlişki',
+    label: 'Yıldönümü günleri',
+    help: 'İlişkinin kutlandığı günler, virgülle ve küçükten büyüğe (1–20 gün). Her biri bir ilişkiye bir kez: anı kartı, bildirim, Merkezde kutlama. Geçmiş günler sonradan eklenirse o güne gelmiş ilişkiler bir kez kutlanır.',
+    type: 'text',
+    bounds: { max: 200 },
+    parse(v) {
+      const xs = relAnniversaryListOf(v);
+      if (!xs) bad('Yıldönümü günleri: 1–20 tam sayı yaz, virgülle; her biri öncekinden büyük olmalı');
+      return xs.join(', ');
+    },
+    big: () => false,
+    impact: (before, after) => `Yıldönümleri: ${before} → ${after}`,
+  },
+  // Bizim Hikâyemiz (relationship-life.mjs): the shared tasks that open each of its five chapters.
+  rel_story_steps: {
+    field: 'relStorySteps',
+    group: 'İlişki',
+    label: 'Bizim Hikâyemiz: bölüm başına görev',
+    help: 'Beş bölümü (İlk Karşılaşma … Sonsuz Hikâye) açmak için toplam tamamlanan ortak görev, virgülle ve küçükten büyüğe. Açılan bölüm geri alınmaz.',
+    type: 'text',
+    bounds: { max: 100 },
+    parse(v) {
+      const xs = relStoryStepsOf(v);
+      if (!xs) bad('Bizim Hikâyemiz: beş tam sayı yaz, virgülle; her biri öncekinden büyük olmalı');
+      return xs.join(', ');
+    },
+    big: () => false,
+    impact: (before, after) => `Bölümler: ${before} → ${after}`,
+  },
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...winEntries(),
@@ -2018,6 +2092,12 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     familyMonumentAbp: val('family_monument_abp'),
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(REL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    // As written ("0, 500, …"); relationship-rules.mjs relLevelTable reads them.
+    relLevels: val('rel_levels'),
+    relLevelTitles: val('rel_level_titles'),
+    relAnniversaries: val('rel_anniversaries'),
+    relStorySteps: val('rel_story_steps'),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [x.field, val(k)])),
     eventRemindersOff: readOnlySet(val('event_reminders_off')),

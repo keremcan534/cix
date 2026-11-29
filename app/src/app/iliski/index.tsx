@@ -1,0 +1,563 @@
+// İlişki Merkezi (spec §17; docs/ILISKI_SISTEMI_PLAN.md, Faz 2): the two of us with the Kalp Seviyesi's heart between,
+// the level's title, the days, the İlişki Deneyimi (İDP) with the way to the next level and the rights it opens; today's
+// İDP by source with each cap (and what each of us did), the latest points, the rights we have (the coming ones marked
+// "yakında", never as done), the proposals waiting, the settings and ending it. Opening it counts as today's visit (both
+// of us: the visit's İDP). A relationship notice and its push open here. Live mode only. Faz 3: this week's place and
+// the award on show. Faz 4: our cover and motto (a change waits for the partner's yes), today's shared tasks, the next
+// anniversary (and the one just reached), and the way to Görevler, Anılarımız and Koleksiyonumuz.
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { KalpHeart } from '@/components/kalp-heart';
+import { AwardChip, EndSheet, RelHeart, Sheet } from '@/components/relationship';
+import { coverColors } from '@/components/relationship-covers';
+import { Text, TextInput } from '@/components/text';
+import { Avatar, Header, Screen } from '@/components/ui';
+import { showAlert } from '@/lib/alert';
+import { message } from '@/lib/live';
+import { liveRespondBond, liveWithdrawBond } from '@/lib/live/bonds';
+import { answerProfile, askProfile, markVisit, useRelationshipMe } from '@/lib/live/relationships';
+import {
+  COVERS,
+  heartProgressText,
+  rankChangeText,
+  rankScoreText,
+  timeLeft,
+  type Anniversaries,
+  type Proposal,
+  type RankMine,
+  type RelProfile,
+  type RelTasks,
+  type RelToday,
+} from '@/lib/relationship-view';
+import { useApp } from '@/store';
+import { makeStyles, useTheme } from '@/theme';
+
+const fmt = (n: number) => n.toLocaleString('tr-TR');
+const dateTr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+/** The sources the Merkez lists today: those that work now (games and events come later). */
+const LIVE_SOURCES = ['visit', 'chat', 'room', 'voice', 'task', 'memory', 'gift', 'day'];
+const SOURCE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
+  visit: 'home-outline',
+  chat: 'chatbubbles-outline',
+  room: 'headset-outline',
+  voice: 'mic-outline',
+  task: 'checkbox-outline',
+  memory: 'images-outline',
+  gift: 'gift-outline',
+  day: 'calendar-outline',
+};
+
+export default function RelationshipCenter() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const { me } = useApp();
+  const { data, error, reload, on } = useRelationshipMe();
+  const [ending, setEnding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState<number | null>(null);
+  const rel = data?.relationship ?? null;
+  // Today's visit: once a screen open, when there is a relationship (the server counts each partner once a day).
+  const visited = useRef(false);
+  useEffect(() => {
+    if (!rel || visited.current) return;
+    visited.current = true;
+    void markVisit().then(() => setTimeout(reload, 900));
+  }, [rel, reload]);
+
+  const act = async (id: number, run: () => Promise<unknown>, done: string) => {
+    setBusy(id);
+    try {
+      await run();
+      showAlert(done);
+    } catch (e) {
+      showAlert('Olmadı', message(e));
+    } finally {
+      setBusy(null);
+      reload();
+    }
+  };
+
+  return (
+    <Screen>
+      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+        <Header
+          title={rel ? 'İlişki Merkezi' : 'İlişkim'}
+          right={
+            rel ? (
+              <Pressable onPress={() => router.push('/iliski/ayarlar')} hitSlop={10} accessibilityRole="button" accessibilityLabel="İlişki ayarları">
+                <Ionicons name="settings-outline" size={22} color={colors.text} />
+              </Pressable>
+            ) : undefined
+          }
+        />
+        {!on ? (
+          <View style={styles.empty}>
+            <Text style={styles.dim}>İlişki için hesabınla giriş yapmalısın.</Text>
+          </View>
+        ) : !data ? (
+          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color={colors.textDim} />}</View>
+        ) : (
+          <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={colors.textDim} />}>
+            {rel ? (
+              <>
+                <LinearGradient colors={coverColors(rel.profile?.cover)} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={styles.hero}>
+                  <Pressable onPress={() => setEditing(true)} hitSlop={10} style={styles.editCover} accessibilityRole="button" accessibilityLabel="Kapak ve ortak söz">
+                    <Ionicons name="color-palette-outline" size={18} color="#FFD3E8" />
+                  </Pressable>
+                  <View style={styles.couple}>
+                    <View style={styles.person}>
+                      <Avatar uri={me.avatar ?? undefined} size={78} name={me.name} />
+                      <Text style={styles.name} numberOfLines={1}>
+                        {me.name}
+                      </Text>
+                    </View>
+                    <View style={styles.middle}>
+                      <LinearGradient colors={['#FF8FC0', '#FF4F8B', '#93D8FF']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.tie} />
+                      <KalpHeart level={rel.heart.level} size={128} />
+                      <View style={styles.lvPill}>
+                        <Text style={styles.lvPillText}>Lv.{rel.heart.level}</Text>
+                      </View>
+                    </View>
+                    <Pressable style={styles.person} onPress={() => router.push(`/kullanici/${rel.partner.id}`)} accessibilityRole="button" accessibilityLabel={`${rel.partner.name} profili`}>
+                      <Avatar uri={rel.partner.avatarUrl ?? undefined} size={78} name={rel.partner.name} />
+                      <Text style={styles.name} numberOfLines={1}>
+                        {rel.partner.name}
+                      </Text>
+                    </Pressable>
+                  </View>
+                  <Text style={styles.title}>{rel.heart.title}</Text>
+                  {rel.profile?.motto ? <Text style={styles.motto}>“{rel.profile.motto}”</Text> : null}
+                  {rel.award && <AwardChip award={rel.award} />}
+                  <Text style={styles.heroDim}>
+                    {fmt(rel.days)}. gün{rel.since ? ` · ${dateTr(rel.since)} tarihinden beri` : ''}
+                  </Text>
+                  <View style={styles.progressBox}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.xpText}>{heartProgressText(rel.heart)}</Text>
+                      {rel.today && rel.today.xp > 0 ? <Text style={styles.todayChip}>Bugün +{fmt(rel.today.xp)}</Text> : null}
+                    </View>
+                    <View style={styles.track}>
+                      <LinearGradient colors={['#7DD3FC', '#FF5FA2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${rel.heart.progress}%` }]} />
+                    </View>
+                    {rel.heart.next && (
+                      <View style={styles.nextRow}>
+                        <KalpHeart level={rel.heart.next.level} size={30} small />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.nextTitle}>
+                            Lv.{rel.heart.next.level} {rel.heart.next.title}: {fmt(rel.heart.next.xp - rel.heart.xp)} İDP kaldı
+                          </Text>
+                          {rel.nextPrivileges.length > 0 && <Text style={[styles.heroDim, { textAlign: 'left' }]}>{rel.nextPrivileges.map((p) => p.label + (p.ready ? '' : ' (yakında)')).join(' · ')}</Text>}
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                </LinearGradient>
+
+                {rel.profile?.pending && <PendingProfile p={rel.profile} partner={rel.partner.name} onDone={reload} />}
+
+                <View style={styles.quick}>
+                  <QuickLink icon="checkbox-outline" label="Görevler" onPress={() => router.push('/iliski/gorevler')} />
+                  <QuickLink icon="images-outline" label="Anılarımız" onPress={() => router.push('/iliski/anilar')} />
+                  <QuickLink icon="diamond-outline" label="Koleksiyon" onPress={() => router.push('/iliski/koleksiyon')} />
+                  <QuickLink icon="heart-circle-outline" label="Kalp Seviyeleri" onPress={() => router.push('/iliski/seviyeler')} />
+                  <QuickLink icon="podium-outline" label="Sıralama" onPress={() => router.push('/iliski/siralama')} />
+                  <QuickLink icon="shield-checkmark-outline" label="Ayarlar" onPress={() => router.push('/iliski/ayarlar')} />
+                </View>
+
+                {rel.anniversary && <AnniversaryCard a={rel.anniversary} />}
+                {rel.tasks && <TasksCard t={rel.tasks} />}
+                {rel.weekRank && <WeekRankCard rank={rel.weekRank} />}
+
+                {rel.today && <TodayCard today={rel.today} partner={rel.partner.name} />}
+
+                {rel.recent.length > 0 && (
+                  <View style={styles.card}>
+                    <Text style={styles.cardTitle}>Son kazanılan deneyim</Text>
+                    {rel.recent.slice(0, 8).map((e) => (
+                      <View key={e.id} style={styles.xpRow}>
+                        <Text style={styles.xpLabel} numberOfLines={1}>
+                          {e.label}
+                          {e.coins && e.coins > 0 ? ` (${fmt(e.coins)} jeton)` : ''}
+                        </Text>
+                        <Text style={[styles.xpValue, e.xp < 0 && { color: '#FF7A82' }]}>
+                          {e.xp > 0 ? '+' : ''}
+                          {fmt(e.xp)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Ayrıcalıklarınız</Text>
+                  {rel.privileges.map((p) => (
+                    <View key={p.key} style={styles.privRow}>
+                      <Ionicons name={p.ready ? 'checkmark-circle' : 'time-outline'} size={18} color={p.ready ? colors.green : colors.textDim} />
+                      <Text style={[styles.privText, !p.ready && { color: colors.textDim }]}>{p.label}</Text>
+                      {!p.ready && <Text style={styles.soon}>yakında</Text>}
+                    </View>
+                  ))}
+                </View>
+
+                <View style={styles.card}>
+                  <Text style={styles.small}>
+                    {rel.proposedByMe ? 'Teklifi sen gönderdin' : `Teklifi ${rel.partner.name} gönderdi`} · {rel.proposalGift.name}
+                  </Text>
+                  {rel.note && <Text style={[styles.small, { fontStyle: 'italic', marginTop: 4 }]}>“{rel.note}”</Text>}
+                  <Text style={[styles.small, { marginTop: 6 }]}>İlişkinizde puan hareketsizlikten düşmez; ilişki kendiliğinden bitmez. Para harcamadan da büyür: birlikte geçirdiğiniz zaman sayılır.</Text>
+                </View>
+              </>
+            ) : (
+              <View style={styles.card}>
+                <View style={{ alignItems: 'center', gap: 8 }}>
+                  <RelHeart size={64} />
+                  <Text style={styles.cardTitle}>Henüz bir ilişkin yok</Text>
+                  <Text style={[styles.small, { textAlign: 'center' }]}>Birinin profilinde Bağlar › Bağ kur › Çift ile ilişki teklifi gönderebilirsin. Teklif ücretsiz de olabilir.</Text>
+                </View>
+              </View>
+            )}
+
+            {data.incoming.length > 0 && <Text style={styles.section}>Sana gelen teklifler</Text>}
+            {data.incoming.map((p) => (
+              <ProposalRow key={p.id} p={p} incoming busy={busy === p.id} onAnswer={(yes) => void act(p.id, () => liveRespondBond(String(p.id), yes), yes ? 'İlişkiniz başladı 💗' : 'Teklif reddedildi.')} />
+            ))}
+            {data.outgoing.length > 0 && <Text style={styles.section}>Gönderdiğin teklif</Text>}
+            {data.outgoing.map((p) => (
+              <ProposalRow key={p.id} p={p} busy={busy === p.id} onWithdraw={() => void act(p.id, () => liveWithdrawBond(String(p.id)), p.price > 0 ? 'Teklif geri çekildi, jetonun iade edildi.' : 'Teklif geri çekildi.')} />
+            ))}
+
+            {rel && (
+              <Pressable onPress={() => setEnding(true)} style={({ pressed }) => [styles.rowBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+                <Ionicons name="heart-dislike-outline" size={20} color="#FF7A82" />
+                <Text style={[styles.rowBtnText, { color: '#FF7A82' }]}>İlişkiyi bitir</Text>
+                <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+              </Pressable>
+            )}
+          </ScrollView>
+        )}
+        {rel && <ProfileSheet visible={editing} p={rel.profile} partner={rel.partner.name} onClose={() => setEditing(false)} onDone={() => (setEditing(false), reload())} />}
+        {rel && (
+          <EndSheet
+            id={rel.id}
+            visible={ending}
+            onClose={() => setEnding(false)}
+            onEnded={() => {
+              setEnding(false);
+              reload();
+              showAlert('İlişki bitti', `${rel.partner.name} ile ilişkiniz bitti.`);
+            }}
+          />
+        )}
+      </SafeAreaView>
+    </Screen>
+  );
+}
+
+/** Today's shared tasks at a glance (spec §17: Günlük ortak görevler). */
+function TasksCard({ t }: { t: RelTasks }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const day = t.tasks.filter((x) => x.period === 'day' && x.ready);
+  const done = day.filter((x) => x.done).length;
+  return (
+    <Pressable onPress={() => router.push('/iliski/gorevler')} style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+      <View style={styles.rowBetween}>
+        <Text style={styles.cardTitle}>Bugünün görevleri</Text>
+        <Text style={styles.small}>
+          {done}/{day.length}
+          {t.reward > 0 ? ` · her biri +${t.reward} İDP` : ''}
+        </Text>
+      </View>
+      {day.map((x) => (
+        <View key={x.key} style={styles.taskRow}>
+          <Ionicons name={x.done ? 'checkmark-circle' : x.locked ? 'lock-closed-outline' : 'ellipse-outline'} size={18} color={x.done ? colors.green : colors.textDim} />
+          <Text style={[styles.taskText, x.locked && { color: colors.textDim }]} numberOfLines={1}>
+            {x.title}
+          </Text>
+          <Text style={styles.small}>{x.done ? 'tamam' : x.locked ? 'Lv3' : `${x.progress}/${x.target}`}</Text>
+        </View>
+      ))}
+    </Pressable>
+  );
+}
+
+/** The next anniversary, and the one just reached (spec §25: kutlama in the Merkez). */
+function AnniversaryCard({ a }: { a: Anniversaries }) {
+  const styles = useStyles();
+  if (!a.recent && !a.next) return null;
+  return (
+    <View style={[styles.card, styles.rankCard, a.recent ? styles.anniOn : null]}>
+      <Ionicons name={a.recent ? 'sparkles' : 'calendar-outline'} size={22} color={a.recent ? '#FF5FA2' : '#B9A2AE'} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.cardTitle}>{a.recent ? `${a.recent.toLocaleString('tr-TR')}. gününüz kutlu olsun 💗` : `Sonraki yıldönümü: ${a.next!.days.toLocaleString('tr-TR')}. gün`}</Text>
+        <Text style={styles.small}>{a.recent ? 'Anılarınıza bir kart eklendi.' : `${a.next!.left.toLocaleString('tr-TR')} gün kaldı`}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** The partner asked for a new cover or motto (or I did and it waits). */
+function PendingProfile({ p, partner, onDone }: { p: RelProfile; partner: string; onDone: () => void }) {
+  const styles = useStyles();
+  const w = p.pending!;
+  const what = [w.cover ? `kapak: ${COVERS.find((c) => c.key === w.cover)?.label ?? w.cover}` : null, w.motto !== null ? (w.motto ? `söz: “${w.motto}”` : 'sözü kaldırmak') : null].filter(Boolean).join(', ');
+  const answer = async (yes: boolean) => {
+    try {
+      await answerProfile(yes);
+    } catch (e) {
+      showAlert('Olmadı', message(e));
+    }
+    onDone();
+  };
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>{w.mine ? 'Önerin onay bekliyor' : `${partner} bir değişiklik önerdi`}</Text>
+      <Text style={styles.small}>{what}</Text>
+      <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end', marginTop: 6 }}>
+        {w.mine ? (
+          <SmallBtn title="Geri çek" onPress={() => void answer(false)} />
+        ) : (
+          <>
+            <SmallBtn title="Reddet" onPress={() => void answer(false)} />
+            <SmallBtn title="Onayla" primary onPress={() => void answer(true)} />
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** Kapak ve ortak söz: I pick, the partner approves (spec §17). */
+function ProfileSheet({ visible, p, partner, onClose, onDone }: { visible: boolean; p: RelProfile | null; partner: string; onClose: () => void; onDone: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const [cover, setCover] = useState<string | null>(null);
+  const [motto, setMotto] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pickedCover = cover ?? p?.cover ?? 'gul';
+  const pickedMotto = motto ?? p?.motto ?? '';
+  const send = async () => {
+    const change: { cover?: string; motto?: string } = {};
+    if (pickedCover !== (p?.cover ?? 'gul') || (!p?.cover && cover)) change.cover = pickedCover;
+    if (pickedMotto.trim() !== (p?.motto ?? '')) change.motto = pickedMotto.trim();
+    if (!Object.keys(change).length) return onClose();
+    setBusy(true);
+    try {
+      await askProfile(change);
+      showAlert('Öneri gönderildi', `${partner} onaylayınca değişir.`);
+      setCover(null);
+      setMotto(null);
+      onDone();
+    } catch (e) {
+      showAlert('Olmadı', message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <View style={{ gap: 10, paddingBottom: 12 }}>
+        <Text style={styles.cardTitle}>Kapak ve ortak söz</Text>
+        <Text style={styles.small}>İkinizin Merkezi ve profildeki ilişki kartı bu kapakla görünür. Değişiklik {partner} onaylayınca olur.</Text>
+        <View style={styles.coverRow}>
+          {COVERS.map((c) => (
+            <Pressable key={c.key} onPress={() => setCover(c.key)} style={styles.coverItem} accessibilityRole="button" accessibilityState={{ selected: pickedCover === c.key }}>
+              <LinearGradient colors={coverColors(c.key)} style={[styles.coverSwatch, pickedCover === c.key && styles.coverOn]} />
+              <Text style={styles.small}>{c.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <TextInput value={pickedMotto} onChangeText={setMotto} placeholder="Ortak sözünüz (isteğe bağlı)" placeholderTextColor={colors.textDim} maxLength={60} style={styles.input} />
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+          <SmallBtn title="Vazgeç" onPress={onClose} />
+          <SmallBtn title="Öner" primary onPress={() => void send()} disabled={busy} />
+        </View>
+      </View>
+    </Sheet>
+  );
+}
+
+/** This week's place in Çift Sıralaması (spec §17: Haftalık sıra). */
+function WeekRankCard({ rank }: { rank: RankMine }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const text = rank.hidden ? 'Sıralamada görünmüyorsunuz' : rank.rank === null ? 'Bu hafta henüz puanınız yok' : `Bu hafta ${rank.rank}. sıradasınız`;
+  return (
+    <Pressable onPress={() => router.push('/iliski/siralama')} style={({ pressed }) => [styles.card, styles.rankCard, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+      <Ionicons name="trophy-outline" size={22} color={colors.gold} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.cardTitle}>{text}</Text>
+        <Text style={styles.small}>{rank.hidden ? 'İlişki ayarlarından açabilirsiniz.' : `Haftalık puan: ${rankScoreText('week', rank.score)}`}</Text>
+      </View>
+      {!rank.hidden && rank.rank !== null && (
+        <Text style={[styles.rankChange, { color: rank.change === null || rank.change === 0 ? colors.textDim : rank.change > 0 ? colors.green : '#E5484D' }]}>{rankChangeText(rank.change)}</Text>
+      )}
+      <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+    </Pressable>
+  );
+}
+
+function QuickLink({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.quickItem, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+      <Ionicons name={icon} size={22} color={colors.primaryText} />
+      <Text style={styles.quickText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Today's İDP: the day's total and cap, each source with its cap, what each of us did. */
+function TodayCard({ today, partner }: { today: RelToday; partner: string }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const hint: Record<string, string> = {
+    visit: `Sen ${today.visit.me ? '✓' : '—'} · ${partner} ${today.visit.partner ? '✓' : '—'}`,
+    chat: `Sen ${Math.min(today.messages.me, today.messages.need)}/${today.messages.need} · ${partner} ${Math.min(today.messages.partner, today.messages.need)}/${today.messages.need} mesaj`,
+    room: `${fmt(today.roomMinutes)} dk birlikte · her ${today.unitMinutes} dk`,
+    voice: `${fmt(today.voiceMinutes)} dk birlikte konuştunuz`,
+    gift: 'Birbirinize gönderdiğiniz hediyeler',
+    task: 'İkinizin bitirdiği ortak görevler',
+    memory: 'Partnerinin onayladığı ortak anı',
+    day: 'İkiniz de bugün bir şey yaptıysanız',
+  };
+  const sources = today.sources.filter((s) => LIVE_SOURCES.includes(s.key) && s.cap > 0);
+  return (
+    <View style={styles.card}>
+      <View style={styles.rowBetween}>
+        <Text style={styles.cardTitle}>Bugünkü deneyim</Text>
+        <Text style={styles.small}>
+          {fmt(today.xp)} / {fmt(today.cap)} İDP
+        </Text>
+      </View>
+      <View style={[styles.track, { marginTop: 8, backgroundColor: colors.border }]}>
+        <View style={[styles.fill, { width: `${today.cap ? Math.min(100, Math.round((today.xp * 100) / today.cap)) : 0}%`, backgroundColor: '#FF5FA2' }]} />
+      </View>
+      {sources.map((s) => (
+        <View key={s.key} style={styles.srcRow}>
+          <Ionicons name={SOURCE_ICON[s.key] ?? 'sparkles-outline'} size={18} color={s.xp >= s.cap ? colors.green : colors.textDim} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.srcLabel}>{s.label}</Text>
+            <Text style={styles.small}>{hint[s.key]}</Text>
+          </View>
+          <Text style={[styles.srcValue, s.xp >= s.cap && { color: colors.green }]}>
+            {fmt(s.xp)}/{fmt(s.cap)}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ProposalRow({ p, incoming, busy, onAnswer, onWithdraw }: { p: Proposal; incoming?: boolean; busy: boolean; onAnswer?: (yes: boolean) => void; onWithdraw?: () => void }) {
+  const styles = useStyles();
+  const other = incoming ? p.from : p.to;
+  const left = timeLeft(p.expiresAt);
+  return (
+    <View style={styles.proposal}>
+      <Pressable onPress={() => router.push(`/kullanici/${other.id}`)} accessibilityRole="button" accessibilityLabel={`${other.name} profili`}>
+        <Avatar uri={other.avatarUrl ?? undefined} size={46} name={other.name} />
+      </Pressable>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={styles.proposalTitle} numberOfLines={2}>
+          {incoming ? `${other.name} sana ilişki teklif etti` : `${other.name} kişisine teklifin`}
+        </Text>
+        <Text style={styles.small} numberOfLines={2}>
+          {p.gift.name}
+          {p.price > 0 ? ` · ${fmt(p.price)} jeton` : ' · ücretsiz'}
+          {left ? ` · ${left} kaldı` : ''}
+        </Text>
+        {p.note && (
+          <Text style={[styles.small, { fontStyle: 'italic' }]} numberOfLines={3}>
+            “{p.note}”
+          </Text>
+        )}
+        <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end', marginTop: 6 }}>
+          {incoming ? (
+            <>
+              <SmallBtn title="Reddet" onPress={() => onAnswer?.(false)} disabled={busy} />
+              <SmallBtn title="Kabul et" primary onPress={() => onAnswer?.(true)} disabled={busy} />
+            </>
+          ) : (
+            <SmallBtn title="Geri çek" onPress={() => onWithdraw?.()} disabled={busy} />
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function SmallBtn({ title, onPress, primary, disabled }: { title: string; onPress: () => void; primary?: boolean; disabled?: boolean }) {
+  const styles = useStyles();
+  return (
+    <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => [styles.smallBtn, primary && styles.smallBtnOn, (pressed || disabled) && { opacity: 0.7 }]} accessibilityRole="button">
+      <Text style={[styles.smallBtnText, primary && { color: '#2A0A18' }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+// The hero is the relationship's deep pink in both schemes, its words light on it.
+const useStyles = makeStyles(({ colors, ink }) => ({
+  body: { padding: 16, gap: 12, paddingBottom: 40 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
+  hero: { borderRadius: 24, padding: 16, alignItems: 'center', gap: 4, borderWidth: 1, borderColor: 'rgba(255,143,192,0.25)' },
+  couple: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
+  person: { flex: 1, alignItems: 'center', gap: 6 },
+  middle: { width: 118, alignItems: 'center', justifyContent: 'center' },
+  tie: { position: 'absolute', left: -26, right: -26, top: 62, height: 4, borderRadius: 2 },
+  lvPill: { position: 'absolute', bottom: 2, backgroundColor: '#5A0E33', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' },
+  lvPillText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  name: { color: '#FFFFFF', fontWeight: '800', fontSize: 14, maxWidth: 120 },
+  title: { color: '#FFFFFF', fontSize: 24, fontWeight: '800', marginTop: 4 },
+  heroDim: { color: '#F3C6DD', fontSize: 12.5, lineHeight: 17, textAlign: 'center' },
+  progressBox: { alignSelf: 'stretch', marginTop: 10, gap: 8, backgroundColor: 'rgba(0,0,0,0.18)', borderRadius: 16, padding: 12 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  xpText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13.5 },
+  todayChip: { color: '#B9E8FF', fontWeight: '800', fontSize: 12, backgroundColor: 'rgba(125,211,252,0.16)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
+  track: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4 },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  nextTitle: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
+  quick: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  quickItem: { flexBasis: '30%', flexGrow: 1, alignItems: 'center', gap: 6, backgroundColor: colors.card, borderRadius: 16, paddingVertical: 14 },
+  editCover: { position: 'absolute', right: 12, top: 12, zIndex: 2, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 999, padding: 6 },
+  motto: { color: '#FFE3F0', fontSize: 14, fontStyle: 'italic', textAlign: 'center' },
+  taskRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 },
+  taskText: { flex: 1, color: colors.text, fontSize: 13.5, fontWeight: '600' },
+  anniOn: { borderWidth: 1.5, borderColor: '#FF5FA2' },
+  coverRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  coverItem: { alignItems: 'center', gap: 4, width: 70 },
+  coverSwatch: { width: 56, height: 40, borderRadius: 12 },
+  coverOn: { borderWidth: 3, borderColor: '#FF5FA2' },
+  input: { color: colors.text, fontSize: 14.5, backgroundColor: ink(0.06), borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  quickText: { color: colors.text, fontWeight: '700', fontSize: 13 },
+  rankCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rankChange: { color: colors.green, fontWeight: '800', fontSize: 13 },
+  card: { backgroundColor: colors.card, borderRadius: 18, padding: 14, gap: 4 },
+  cardTitle: { color: colors.text, fontWeight: '800', fontSize: 15.5 },
+  section: { color: colors.text, fontWeight: '800', fontSize: 15, marginTop: 6 },
+  srcRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: ink(0.07) },
+  srcLabel: { color: colors.text, fontWeight: '700', fontSize: 13.5 },
+  srcValue: { color: colors.gold, fontWeight: '800', fontSize: 13 },
+  xpRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 7, borderTopWidth: 1, borderTopColor: ink(0.07) },
+  xpLabel: { color: colors.text, fontSize: 13.5, flex: 1 },
+  xpValue: { color: colors.gold, fontWeight: '800', fontSize: 13.5 },
+  privRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  privText: { color: colors.text, fontSize: 13.5, fontWeight: '600', flex: 1 },
+  soon: { color: colors.textDim, fontSize: 11, fontWeight: '800', backgroundColor: ink(0.07), borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
+  dim: { color: colors.textDim, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  small: { color: colors.textDim, fontSize: 12.5, lineHeight: 17 },
+  proposal: { flexDirection: 'row', gap: 12, backgroundColor: colors.card, borderRadius: 18, padding: 12 },
+  proposalTitle: { color: colors.text, fontWeight: '700', fontSize: 14 },
+  smallBtn: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: ink(0.08) },
+  smallBtnOn: { backgroundColor: '#FF5FA2' },
+  smallBtnText: { color: colors.text, fontWeight: '800', fontSize: 13 },
+  rowBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 14 },
+  rowBtnText: { flex: 1, color: colors.text, fontWeight: '700', fontSize: 15 },
+}));

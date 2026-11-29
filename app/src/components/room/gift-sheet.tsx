@@ -25,7 +25,7 @@ import { GIFTS, isBondGift, userById, type Gift, type GiftCat } from '@/data/moc
 import { bagCounts, bagLabel, bagNeed as needOf, bagShort as shortOf } from '@/lib/backpack';
 import { pressHaptic, tapHaptic } from '@/lib/haptics';
 import { showAlert } from '@/lib/alert';
-import { bagGifts, giftMarkOf, isGlobalGift, isSoonGift, roomGiftShelf, useLiveCatalog, type LiveCatalog } from '@/lib/live/catalog-live';
+import { bagGifts, giftMarkOf, giftRelLevel, isGlobalGift, isSoonGift, roomGiftShelf, useLiveCatalog, type LiveCatalog } from '@/lib/live/catalog-live';
 import { liveMode } from '@/lib/live';
 import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
 import { useApp } from '@/store';
@@ -38,6 +38,7 @@ import { marksRefusalOf, marksShelfNote, photoMarksOf, refusesMarks } from '@/li
 import { keepingMarks, keptLine, refusalLine, refusingMarks } from '@/lib/profile-marks';
 import { serverNow } from '@/lib/sanction-time';
 import { UiIcon } from '@/components/UiIcon';
+import { useCouple } from '@/lib/live/relationships';
 
 type Shelf = GiftCat | 'fav' | 'bag' | 'global';
 type PriceSort = 'default' | 'asc' | 'desc';
@@ -207,8 +208,15 @@ export function GiftSheet({
   // An empty shelf (bag, favorites) keeps the last pick in state; never send it from here.
   const onShelf = list.some((it) => it.id === sel.id && sel.bag === (shelf === 'bag'));
   const fromBag = sel.bag;
-  const locked = !fromBag && isLocked(gift, svipLevel, nobleTier);
-  const rankLocked = locked && (gift.minRank ?? 0) > nobleTier;
+  // İlişki Hediyesi (İlişki Faz 5): only to my partner, from its Kalp Seviyesi (the server checks it again).
+  const relNeed = fromBag ? 0 : giftRelLevel(gift.id);
+  const partnerPick = targets.length === 1 ? targets[0] : '';
+  const coupleNow = useCouple(partnerPick);
+  const relBlock = relNeed > 0 ? (!coupleNow ? 'partner' : coupleNow.level < relNeed ? 'level' : null) : null;
+  // VIP and Rütbe locks (the Rütbe shelf), then the relationship one.
+  const baseLocked = !fromBag && isLocked(gift, svipLevel, nobleTier);
+  const rankLocked = baseLocked && (gift.minRank ?? 0) > nobleTier;
+  const locked = baseLocked || (!fromBag && !!relBlock);
   // A bond gift to someone I have that bond with goes as an ordinary gift, any count, and adds bond points; to someone
   // with a bond of another kind it can't go (one bond per pair); else it goes one at a time, to one person, and asks
   // them for a bond (data/bonds bondGiftMode).
@@ -329,7 +337,9 @@ export function GiftSheet({
     : rankLocked
       ? { tone: 'lock' as const, text: `${nobleInfo(gift.minRank ?? 1)?.name ?? 'Üst'} ve üzeri rütbelere özel (${nobleTier ? `senin rütben: ${nobleInfo(nobleTier)?.name ?? ''}` : 'rütben yok'}).`, cta: 'Rütbeni Yükselt', variant: 'tonal' as const, onPress: goRank }
     : locked
-      ? { tone: 'lock' as const, text: `VIP ${gift.minSvip} ve üzerine özel (sen VIP ${svipLevel}).`, cta: 'VIP ayrıcalıklarını gör', variant: 'tonal' as const, onPress: goVip }
+      ? relBlock
+        ? { tone: 'lock' as const, text: relBlock === 'partner' ? 'İlişki Hediyesi: yalnız partnerine gönderilir.' : `İlişki Hediyesi: Kalp Seviyesi ${relNeed}’te açılır.`, cta: 'Gönderilemez', disabled: true }
+        : { tone: 'lock' as const, text: `VIP ${gift.minSvip} ve üzerine özel (sen VIP ${svipLevel}).`, cta: 'VIP ayrıcalıklarını gör', variant: 'tonal' as const, onPress: goVip }
       : bagShort
         ? { tone: 'warn' as const, text: `Çantanda ${bag[gift.id] ?? 0} adet var, ${bagNeed} gerekli.`, cta: 'Adedi azalt', variant: 'tonal' as const, onPress: () => setCountOpen(true) }
         : fromBag
@@ -666,6 +676,12 @@ function GiftTile({
           <View style={g.lockPill}>
             <Ionicons name="lock-closed" size={10} color={colors.gold} />
             <Text style={g.lockText}>VIP {gift.minSvip}</Text>
+          </View>
+        ) : giftRelLevel(gift.id) > 0 ? (
+          // İlişki Hediyesi: the partner's gift from its Kalp Seviyesi (the sheet's footer says why it can't go).
+          <View style={g.lockPill}>
+            <Ionicons name="heart" size={10} color="#FF5FA2" />
+            <Text style={[g.lockText, { color: '#FF5FA2' }]}>Lv{giftRelLevel(gift.id)}</Text>
           </View>
         ) : stock !== undefined ? (
           <Text style={[g.tilePrice, { color: semantic.success }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
