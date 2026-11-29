@@ -392,6 +392,8 @@ export function roomOf(r: api.ServerRoom): Room {
     tags: ['Canlı'],
     level: r.level ?? 1,
     xp: r.xp ?? 0,
+    // The ranking (an older server sends neither): the list comes in its order (loadRooms keeps it).
+    ...(r.rankScore !== undefined && { rankScore: typeof r.rankScore === 'number' ? r.rankScore : null, pinned: r.pinned === true }),
     roomType: (['free', 'stage', 'qa', 'music', 'event', 'private'].includes(r.roomType) ? r.roomType : 'free') as Room['roomType'],
     announcement: r.announcement || undefined,
     micCount: r.micCount ?? undefined,

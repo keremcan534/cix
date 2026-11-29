@@ -191,6 +191,9 @@ Odadaki boş ve kilitli mikrofonların rengi; odadaki herkes aynı rengi görür
 
 | Çağrı | Ne yapar |
 |---|---|
+| `POST /api/rooms/activity` `{room, talkSec, chats, idleSec, background}` | Dinamik oda sıralaması (`room-rank.mjs`, [`ODA_SIRALAMA.md`](ODA_SIRALAMA.md)): odadaki telefonun dakikalık raporu (konuşma saniyesi en çok 60, sohbete yazdı mı, son dokunuştan beri saniye, arka planda mı). Yalnız o anda odada olan kişiden sayılır; dakikada en çok 6. |
+| `GET /api/admin/room-rank`, `POST …/recompute` | Yönetici: açık odaların puanı ve altı kriteri, sabitlemeler, kurallar; `recompute` hemen hesaplar. |
+| `POST /api/admin/room-rank/pin` `{owner, position, until?, note?}`, `POST …/unpin` `{owner}` | Yönetici: oda sahibinin (id ya da 12 haneli ID) odasını listede 1–100. sıraya sabitler / kaldırır; `audit_events` `room_rank.pin` / `unpin`. `GET /api/rooms` sabitlenenleri başa, sonra puana göre dizer, her satırda `rankScore` ve `pinned` verir. |
 | `GET /api/rooms/seat-color?room=` | Oturum açmış herkes: odanın rengi (`color`, varsayılan `gumus`), odanın sahip olduğu renkler (`owned`) ve süreli olanların bitişi (`until`: `{ id: ISO }`). |
 | `POST /api/rooms/seat-color` `{room, color, ref, price?, days?}` | Yalnız sahip: rengi seçer; oda sahip değilse alır. `price` ve `days` telefonun gösterdiğidir: fiyat ya da gün değiştiyse 409 `price_changed` (`{price, days}`), jeton düşmez. Aynı `ref` ikinci kez ödetmez; satıştan kalkmış renk alınamaz ama odada varsa seçilir. Cevap `{color, owned, until, price, user?, replay?}`. |
 

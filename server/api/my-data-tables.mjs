@@ -82,5 +82,8 @@ export const NOT_EXPORTED = {
   phone_claims: 'a phone check’s one-time code, kept minutes',
   room_tables: 'a free game table in a room, kept only while it is played',
   room_seat_colors: 'a room’s seat colors; the coins paid for each are in ledger',
+  room_rank: 'a room’s ranking score, recomputed every minute; no person in it',
+  room_rank_pins: 'a room pinned in the list by staff (created_by), keyed by its owner',
+  room_returns: 'when someone was last in a room, kept two days for the ranking’s returning count',
   chat_days: 'how many messages two people wrote a day, counted for the heart; the messages themselves are in messages',
 };

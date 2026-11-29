@@ -25,6 +25,7 @@ import { LEVELS as BOND_LEVELS, levelsOf as bondLevelsOf } from './bond-rules.mj
 import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTICE_CATEGORIES, NOTICE_LABEL, linesOf } from './auto-chat-rules.mjs';
 import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
 import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
+import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). `games` stops every game the server plays (game-switch.mjs). */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop'];
@@ -172,6 +173,8 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(FAMILY_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Oda seviyeleri and Vitrin (ROOM_LEVEL_AMOUNTS, BADGE_AMOUNTS): room-rules.mjs's and profile-rules.mjs's numbers.
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // Dinamik oda sıralaması (room-rank-rules.mjs RANK_AMOUNTS): the owners' document's numbers.
+    ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [k, x.default])),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Etkinlik Merkezi (events.mjs): every room owner may apply; 30 minutes ahead at least, 3 hours, 500 places.
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [k, x.default])),
@@ -1397,6 +1400,7 @@ export const REGISTRY = {
   },
   ...roomEntries(FAMILY_AMOUNTS),
   ...roomEntries(ROOM_LEVEL_AMOUNTS),
+  ...roomEntries(RANK_AMOUNTS),
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...winEntries(),
@@ -1567,6 +1571,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     bondLevels: val('bond_levels'),
     ...Object.fromEntries(Object.entries(FAMILY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [x.field, val(k)])),
     eventRemindersOff: readOnlySet(val('event_reminders_off')),

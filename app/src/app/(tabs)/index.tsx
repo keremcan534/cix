@@ -95,9 +95,12 @@ export default function RoomsScreen() {
   // Live: my own open room on the server ("Odam").
   const myLive = live ? serverRooms.find((r) => r.hostId === 'me') : undefined;
 
+  const ranked = live && visible.some((r) => r.rankScore !== undefined);
   const recRooms = visible
     .filter((r) => matchesTab(r, cat) && (country === 'ALL' || roomCountry(r.id) === country))
-    .sort((a, b) => (cat === 'Popüler' ? popularScore(b) - popularScore(a) : b.listeners - a.listeners));
+    // Popüler: the server's Dinamik oda sıralaması (pinned rooms, then the score) when it sends one, as it comes;
+    // otherwise the week's TOP and the people. The other tabs: the people.
+    .sort((a, b) => (cat === 'Popüler' ? (ranked ? 0 : popularScore(b) - popularScore(a)) : b.listeners - a.listeners));
 
   // Odalarım › Katıl: the rooms I'm a member of and the rooms I follow as one list (lib/room-follow): open ones
   // first with their people count, a followed room that is closed after them, marked as closed.

@@ -29,7 +29,9 @@ import { initReporting } from '@/lib/reporting';
 import { SPLASH_FADE, SPLASH_WAIT } from '@/lib/splash';
 import { setupVoice } from '@/lib/voice-setup';
 import { liveMode } from '@/lib/live';
+import { View } from 'react-native';
 import { LiveSync } from '@/lib/live/sync';
+import { noteTouch } from '@/lib/room-activity-core';
 import { AppProvider, useApp } from '@/store';
 import { colors } from '@/theme';
 
@@ -86,7 +88,10 @@ export default function RootLayout() {
     <AppProvider onReady={hideSplash}>
       <ThemeProvider value={theme}>
         <StatusBar style="light" />
-        <RootStack />
+        {/* A touch anywhere: the room ranking's AFK check (lib/room-activity-core); the touch goes on as before. */}
+        <View style={{ flex: 1 }} onTouchStart={() => noteTouch()}>
+          <RootStack />
+        </View>
       </ThemeProvider>
       {/* Dark ↔ light: the old background fades off the new look instead of a flash (components/fx/theme-fade). */}
       <ThemeFade />

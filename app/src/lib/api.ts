@@ -531,6 +531,9 @@ export const roomSeatColor = (room: string) => call<RoomSeatColors>('GET', `/api
 export const setRoomSeatColor = (room: string, color: string, shown: { price: number; days: number | null }, ref = newRef()) =>
   call<RoomSeatColors & { price: number; user?: ServerUser; replay?: boolean }>('POST', '/api/rooms/seat-color', { room, color, price: shown.price, days: shown.days ?? 0, ref });
 
+/** Dinamik oda sıralaması: what this phone did in its room in about the last minute (lib/live/room-activity). */
+export const roomActivity = (room: string, a: { talkSec: number; chats: number; idleSec: number; background: boolean }) => call<{ ok: boolean }>('POST', '/api/rooms/activity', { room, ...a });
+
 /** This phone's push token: an Expo one, or Firebase's own (kind 'fcm', lib/push), which the server sends to through Firebase. */
 export const registerPush = (token: string, platform: 'ios' | 'android' | 'web', kind: 'expo' | 'fcm' = 'expo') =>
   call<{ registered: boolean }>('POST', '/api/push/register', { token, platform, kind });
@@ -588,6 +591,9 @@ export type UserCard = { id: string; name: string; avatarUrl: string | null; pub
  *  `micQueue`: members ask for a mic and the staff let them up. */
 export type ServerRoom = {
   id: string;
+  /** Dinamik oda sıralaması (server/api/room-rank.mjs): its last score (null before the first count), pinned by staff. */
+  rankScore?: number | null;
+  pinned?: boolean;
   /** The room's ID: its owner's own number, the same however often it opens (an older server sends none). */
   code?: string;
   owner: UserCard;
