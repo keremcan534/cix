@@ -389,6 +389,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 
 ## Oda seviyesi tablosu düzeldi (29 Kasım 2026)
 
+- **Oda Seviyesi ekranı:** oda kartındaki seviye kutusu kalktı; yerinde "Oda seviyesi Lv.N · Lv.N+1 için X XP daha" satırı var. Dokununca Yankı ve VIP ekranlarının görünümünde ayrı bir ekran açılır: üstte odanın kendisi (kapak, ad, seviye, XP çubuğu), ortada sağa sola kaydırılan 15 seviye kartı (rozet, kademe adı, gereken XP, açık/kilitli, kişi, yönetici, DJ, mikrofon), altta o seviyede açılanlar, o seviyedeki odanın tüm hakları ve "Oda nasıl yükselir?". Oda ayarlarındaki "Oda seviyesi" satırı da bu ekranı açar.
 - Oda kartındaki seviye tablosu artık elle yazılmış bir listeden değil, sunucunun gerçekten uyguladığı kurallardan
   çıkıyor: her seviyenin gereken XP'si, kişi sınırı (Canlı ayarlar), yönetici, DJ ve mikrofon sayısı, ve o seviyede ne
   açıldığı (Patron koltuğu Lv.3, oda şifresi ve mikrofon izni Lv.4, 12 mikrofon Lv.8, 15 mikrofon Lv.15, arka planlar,

@@ -98,9 +98,9 @@ import { roomPassword } from '@/lib/live/room-password';
 import * as api from '@/lib/api';
 import { isLiveRoom, isLockedRoom, isMarkRefusal, liveGift, liveMode, liveRoomAnimation, message as errorText, myServerId, putRoomAnswer, refreshServerRoom, rememberUser, toLocal, toServer, updateServerRoom, useServerRoomList } from '@/lib/live';
 import { liveBackpackGift } from '@/lib/live/backpack';
-import { giftById, liveBossMinLevel, liveMemberLimit, liveMicMinLevel, refreshLiveCatalog } from '@/lib/live/catalog-live';
-import { HONOUR_RULES } from '@/lib/profile-more';
+import { giftById, liveBossMinLevel, liveMemberLimit, refreshLiveCatalog } from '@/lib/live/catalog-live';
 import { levelUpText } from '@/lib/room-level-perks';
+import { liveRoomLevelRules } from '@/lib/room-level-live';
 import { liveSticker } from '@/lib/live/emoji-live';
 import { useLiveRoomSync } from '@/lib/live/room';
 import { useRoomTop } from '@/lib/live/room-contrib';
@@ -1471,7 +1471,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     xpRef.current += n;
     const after = roomLevel(xpRef.current);
     addRoomXp(n);
-    if (after > before) addMsg({ system: true, text: levelUpText(after, { caps: Array.from({ length: 15 }, (_, i) => liveMemberLimit(i + 1)), micMinLevel: liveMicMinLevel(), bossMinLevel: liveBossMinLevel(), titleLevel: HONOUR_RULES.roomLevel }) });
+    if (after > before) addMsg({ system: true, text: levelUpText(after, liveRoomLevelRules()) });
   };
 
   // Announce a new holder once per change (deferred so it isn't a synchronous effect update). The mic stays as it
@@ -3885,6 +3885,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <RoomSheetSpace.Provider value={null}>
         <RoomSettingsScreen
           visible={panel === 'settings'}
+          info={{ id, title, cover }}
           onClose={closePanel}
           room={
             liveSettings
