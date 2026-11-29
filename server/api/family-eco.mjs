@@ -110,6 +110,20 @@ export async function ecoSweep() {
      ON CONFLICT DO NOTHING`,
     [akp],
   );
+  // Worn pieces that ran out (or were taken back) come off: the family's, and a member's (one from another family
+  // only if it keeps).
+  await db.query(
+    `UPDATE families f SET equipped = (SELECT COALESCE(jsonb_object_agg(e.k, e.v), '{}') FROM jsonb_each_text(f.equipped) e(k, v)
+                                        WHERE EXISTS (SELECT 1 FROM family_owned o WHERE o.family_id = f.id AND o.item = e.v AND o.revoked_at IS NULL AND (o.until IS NULL OR o.until > now())))
+      WHERE f.equipped <> '{}' AND EXISTS (SELECT 1 FROM jsonb_each_text(f.equipped) e(k, v)
+                                            WHERE NOT EXISTS (SELECT 1 FROM family_owned o WHERE o.family_id = f.id AND o.item = e.v AND o.revoked_at IS NULL AND (o.until IS NULL OR o.until > now())))`,
+  );
+  const wearable = `EXISTS (SELECT 1 FROM family_member_owned o JOIN family_items i ON i.id = o.item WHERE o.user_id = fm.user_id AND o.item = e.v AND o.revoked_at IS NULL
+                                    AND (o.until IS NULL OR o.until > now()) AND (o.family_id = fm.family_id OR i.keeps))`;
+  await db.query(
+    `UPDATE family_members fm SET equipped = (SELECT COALESCE(jsonb_object_agg(e.k, e.v), '{}') FROM jsonb_each_text(fm.equipped) e(k, v) WHERE ${wearable})
+      WHERE fm.equipped <> '{}' AND EXISTS (SELECT 1 FROM jsonb_each_text(fm.equipped) e(k, v) WHERE NOT ${wearable})`,
+  );
   await monumentCount(r.eco.stages);
 }
 
@@ -230,7 +244,7 @@ async function collectionOf(uid) {
       .map((x) => {
         const row = rows.find((o) => o.item === x.id);
         const has = !!row && valid(row, current);
-        return { ...itemView(x), owned: has, since: has ? row.since : null, until: has ? row.until : null, equipped: Object.values(eq ?? {}).includes(x.id) };
+        return { ...itemView(x), owned: has, since: has ? row.since : null, until: has ? row.until : null, equipped: has && Object.values(eq ?? {}).includes(x.id) };
       });
   return { on: ecoOn(), family: { items: view(fam, 'family', f?.equipped, null), equipped: equippedView(f?.equipped) }, me: { items: view(me, 'member', meEq, fid), equipped: equippedView(meEq) } };
 }
@@ -375,12 +389,26 @@ export const familyEcoRoutes = {
     const reason = reasonOf(b.reason);
     await loadCatalog();
     const x = catalog.get(b.item);
-    if (!x || x.scope !== 'family') throw new HttpError(404, 'Bu aile parçası yok');
+    if (!x) throw new HttpError(404, 'Bu parça yok');
+    if (!x.active) throw new HttpError(409, 'Bu parça kapalı: önce Koleksiyon sekmesinden açın');
     await tx(async (c) => {
       if (!(await c.query('SELECT 1 FROM families WHERE id = $1 AND closed_at IS NULL FOR UPDATE', [fid])).rowCount) throw new HttpError(404, 'Aile bulunamadı');
-      const has = (await c.query('SELECT * FROM family_owned WHERE family_id = $1 AND item = $2', [fid, x.id])).rows[0];
-      if ((has && valid(has, null)) || !(await grantFamily(c, fid, x.id, 'staff'))) throw new HttpError(409, 'Bu parça ailede zaten var');
-      await audit(c, a, 'family.item_grant', null, { family: String(fid), item: x.id, reason }, req);
+      if (x.scope === 'family') {
+        const has = (await c.query('SELECT * FROM family_owned WHERE family_id = $1 AND item = $2', [fid, x.id])).rows[0];
+        if ((has && valid(has, null)) || !(await grantFamily(c, fid, x.id, 'staff'))) throw new HttpError(409, 'Bu parça ailede zaten var');
+        await audit(c, a, 'family.item_grant', null, { family: String(fid), item: x.id, reason }, req);
+        return;
+      }
+      // A member's piece: to one of this family's members, by their 12-digit ID.
+      const m = await memberOf(c, fid, b.member);
+      const has = (await c.query('SELECT * FROM family_member_owned WHERE user_id = $1 AND item = $2', [m.user_id, x.id])).rows[0];
+      if (has && valid(has, fid)) throw new HttpError(409, 'Bu parça bu üyede zaten var');
+      await c.query(
+        `INSERT INTO family_member_owned (user_id, family_id, item, source_key, until) VALUES ($1, $2, $3, 'staff', ${x.days ? `now() + make_interval(days => ${Number(x.days)})` : 'NULL'})
+         ON CONFLICT (user_id, item) DO UPDATE SET family_id = EXCLUDED.family_id, source_key = EXCLUDED.source_key, until = EXCLUDED.until, revoked_at = NULL, since = now()`,
+        [m.user_id, fid, x.id],
+      );
+      await audit(c, a, 'family.item_grant', m.user_id, { family: String(fid), item: x.id, member: m.public_no, reason }, req);
     });
     return { ok: true };
   },
@@ -391,6 +419,14 @@ export const familyEcoRoutes = {
     const fid = famId(b.id);
     const reason = reasonOf(b.reason);
     await tx(async (c) => {
+      if (b.member !== undefined && b.member !== null && b.member !== '') {
+        const m = await memberOf(c, fid, b.member);
+        const r = await c.query('UPDATE family_member_owned SET revoked_at = now() WHERE user_id = $1 AND item = $2 AND revoked_at IS NULL RETURNING id', [m.user_id, b.item]);
+        if (!r.rowCount) throw new HttpError(404, 'Bu parça bu üyede yok');
+        await c.query("UPDATE family_members SET equipped = (SELECT COALESCE(jsonb_object_agg(k, v), '{}') FROM jsonb_each_text(equipped) e(k, v) WHERE v <> $2) WHERE user_id = $1", [m.user_id, b.item]);
+        await audit(c, a, 'family.item_revoke', m.user_id, { family: String(fid), item: b.item, member: m.public_no, reason }, req);
+        return;
+      }
       const r = await c.query('UPDATE family_owned SET revoked_at = now(), revoked_by = $3 WHERE family_id = $1 AND item = $2 AND revoked_at IS NULL RETURNING id', [fid, b.item, a.id]);
       if (!r.rowCount) throw new HttpError(404, 'Bu parça ailede yok');
       // Taken off too, wherever it was worn.
@@ -405,10 +441,26 @@ export const familyEcoRoutes = {
     const fid = famId(url.searchParams.get('id'));
     const r = await db.query('SELECT season, points, stage, reached FROM family_monuments WHERE family_id = $1 ORDER BY season DESC LIMIT 12', [fid]);
     const owned = await db.query('SELECT item, since, until, revoked_at, source_key FROM family_owned WHERE family_id = $1 ORDER BY id DESC', [fid]);
+    const members = await db.query(
+      `SELECT o.item, o.since, o.until, o.revoked_at, o.source_key, o.family_id, u.name, u.public_no, fm.equipped FROM family_members fm JOIN users u ON u.id = fm.user_id
+         JOIN family_member_owned o ON o.user_id = fm.user_id WHERE fm.family_id = $1 ORDER BY o.id DESC LIMIT 300`,
+      [fid],
+    );
     await items();
     return {
       seasons: r.rows.map((x) => ({ season: dayKey(x.season), points: Number(x.points), stage: x.stage, reached: x.reached })),
       owned: owned.rows.map((x) => ({ item: itemView(catalog.get(x.item) ?? null) ?? { id: x.item }, since: x.since, until: x.until, revoked: x.revoked_at, source: x.source_key })),
+      // Pieces its members hold (their own here, or one kept from another family: here false).
+      memberOwned: members.rows.map((x) => ({
+        item: itemView(catalog.get(x.item) ?? null) ?? { id: x.item },
+        person: { name: x.name, id: x.public_no === null ? null : String(x.public_no) },
+        here: String(x.family_id) === String(fid),
+        since: x.since,
+        until: x.until,
+        revoked: x.revoked_at,
+        source: x.source_key,
+        equipped: Object.values(x.equipped ?? {}).includes(x.item),
+      })),
     };
   },
 };
@@ -426,6 +478,14 @@ function famId(v) {
   if (!id || !Number.isSafeInteger(id)) throw new HttpError(400, 'Geçersiz aile');
   return id;
 }
+/** One of family `fid`'s members by their 12-digit ID (staff giving or taking back a member's piece). */
+async function memberOf(c, fid, no) {
+  const s = typeof no === 'string' || typeof no === 'number' ? String(no).replace(/\D/g, '') : '';
+  if (s.length !== 12) throw new HttpError(400, 'Üyenin 12 haneli ID’sini yaz');
+  const m = (await c.query('SELECT fm.user_id, u.public_no FROM family_members fm JOIN users u ON u.id = fm.user_id WHERE fm.family_id = $1 AND u.public_no = $2', [fid, s])).rows[0];
+  if (!m) throw new HttpError(404, 'Bu ID bu ailenin üyesi değil');
+  return { user_id: m.user_id, public_no: String(m.public_no) };
+}
 function reasonOf(v) {
   const t = typeof v === 'string' ? v.trim() : '';
   if (t.length < 3 || t.length > 300) throw new HttpError(400, 'Gerekçe 3–300 harf olmalı');
@@ -440,7 +500,8 @@ function itemOf(b) {
   if (!['family', 'member'].includes(b.scope)) throw new HttpError(400, 'Parça ailenin ya da kişinin olmalı');
   const name = typeof b.name === 'string' ? b.name.trim() : '';
   if (name.length < 2 || name.length > 40) throw new HttpError(400, 'Ad 2–40 harf olmalı');
-  const description = typeof b.description === 'string' ? b.description.trim().slice(0, 160) : '';
+  const description = typeof b.description === 'string' ? b.description.trim() : '';
+  if (description.length > 160) throw new HttpError(400, 'Açıklama en çok 160 harf olmalı');
   const art = typeof b.art === 'string' ? b.art.trim() : '';
   if (art.length < 1 || art.length > 32) throw new HttpError(400, 'Görsel: uygulamanın 3B ikonlarından birinin adı ya da bir emoji');
   const colors = Array.isArray(b.colors) ? b.colors : [];
@@ -451,7 +512,10 @@ function itemOf(b) {
   if (requirement === null || requirement === undefined) throw new HttpError(400, 'Koşul 0–100 olmalı');
   if (b.source === 'chest' && (requirement < 1 || requirement > 4)) throw new HttpError(400, 'Sandık parçasının koşulu sandık türüdür (1–4)');
   if (b.source === 'monument' && (requirement < 1 || requirement > 5)) throw new HttpError(400, 'Anıt parçasının koşulu aşamadır (1–5)');
-  const days = b.days === undefined || b.days === null || b.days === '' ? null : int(Number(b.days), 1, 365);
-  if (days === undefined) throw new HttpError(400, 'Süre 1–365 gün olmalı (boş: kalıcı)');
-  return { id, kind: b.kind, scope: b.scope, name, description, art, colors, source: b.source, requirement, days, keeps: b.scope === 'member' && b.keeps === true, active: b.active !== false, sort: int(Number(b.sort ?? 0), 0, 10_000) ?? 0 };
+  const permanent = b.days === undefined || b.days === null || b.days === '';
+  const days = permanent ? null : int(Number(b.days), 1, 365);
+  if (!permanent && !days) throw new HttpError(400, 'Süre 1–365 gün olmalı (boş: kalıcı)');
+  const sort = int(Number(b.sort ?? 0), 0, 10_000);
+  if (sort === null || sort === undefined) throw new HttpError(400, 'Sıra 0–10.000 olmalı');
+  return { id, kind: b.kind, scope: b.scope, name, description, art, colors, source: b.source, requirement, days, keeps: b.scope === 'member' && b.keeps === true, active: b.active !== false, sort };
 }
