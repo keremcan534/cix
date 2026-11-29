@@ -65,6 +65,7 @@ export function Seat({
   camera,
   teamColor,
   pkPoints,
+  cilve,
   avatarSize,
   slotWidth,
   roomTop,
@@ -108,6 +109,8 @@ export function Seat({
   teamColor?: string;
   /** PK running: points this person received since the PK started (server value). */
   pkPoints?: number;
+  /** Cilveli Mod on (lib/live/cilve): the gift coins this person got in the room today, on the PK pill's line (a PK's own pill wins). */
+  cilve?: number;
   /** Layout overrides (team PK arena). */
   avatarSize?: number;
   slotWidth?: number;
@@ -290,7 +293,11 @@ export function Seat({
           </View>
         )}
         {/* The points line is kept under every name, PK or not (lib/seat-fit PK_LINE): a PK starting moves nothing. */}
-        {!mini && <View style={styles.pkLine}>{user && pkPoints !== undefined && <PkPoints value={pkPoints} still={still} width={slotWidth} />}</View>}
+        {!mini && (
+          <View style={styles.pkLine}>
+            {user && pkPoints !== undefined ? <PkPoints value={pkPoints} still={still} width={slotWidth} /> : user && cilve !== undefined ? <PkPoints value={cilve} still={still} width={slotWidth} cilve /> : null}
+          </View>
+        )}
       </Animated.View>
       {/* Last, so the knot of the line from the seat before is over both frames (lib/bond-link). */}
       {user && bondKnot && !mini && <BondKnot bond={bondKnot.bond} size={size} gap={bondKnot.gap} />}
@@ -310,7 +317,8 @@ const CAPSULE_PAD = 3;
  * px on some phones: Güncelleme 7, madde 13). When the value grows, the pill bumps once and a small "+N" rises and
  * fades (≈0.5 s, native driver only). Several gifts in a row just restart it, so a burst stays cheap.
  */
-export function PkPoints({ value, still, width = 64 }: { value: number; still?: boolean; width?: number }) {
+/** `cilve`: the same pill for Cilveli Mod, in its pink with a heart. */
+export function PkPoints({ value, still, width = 64, cilve }: { value: number; still?: boolean; width?: number; cilve?: boolean }) {
   const [shown, setShown] = useState(value);
   const [delta, setDelta] = useState<{ n: number; key: number } | null>(null);
   const [v] = useState(() => new Animated.Value(1));
@@ -333,13 +341,14 @@ export function PkPoints({ value, still, width = 64 }: { value: number; still?: 
           styles.pkPill,
           { width: box.width, height: box.height, paddingHorizontal: box.pad },
           big && styles.pkPillBig,
+          cilve && styles.cilvePill,
           { transform: [{ scale: v.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, big ? 1.25 : 1.12, 1] }) }] },
         ]}
       >
-        {box.icon && <Icon3D name="gift" size={box.size} />}
+        {box.icon && <Icon3D name={cilve ? 'heart' : 'gift'} size={box.size} />}
         {/* The short form already fits the pill at this size: one line, never shrunk, not scaled by the phone's text
             size; its line as tall as the pill's inside, so nothing pushes it smaller. */}
-        <RollingNumber value={value} duration={500} format={(n) => pkPointsText(n, box.chars)} numberOfLines={1} maxFontSizeMultiplier={1} style={[styles.pkText, { fontSize: box.size, lineHeight: box.height - 2 }]} />
+        <RollingNumber value={value} duration={500} format={(n) => pkPointsText(n, box.chars)} numberOfLines={1} maxFontSizeMultiplier={1} style={[styles.pkText, cilve && styles.cilveText, { fontSize: box.size, lineHeight: box.height - 2 }]} />
       </Animated.View>
       {delta && !still && (
         <Animated.Text
@@ -825,6 +834,9 @@ const styles = StyleSheet.create({
   // under the pill (lib/seat-cell SEAT_TOP) is really covered and the score reads.
   pkPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: PILL_GAP, backgroundColor: pkPillFill(), borderColor: 'rgba(246,189,96,0.55)', borderWidth: 1, borderRadius: 999 },
   pkPillBig: { backgroundColor: pkPillFill(true) },
+  // Cilveli Mod's pill: opaque too (a crown tip under it stays covered), pink instead of gold.
+  cilvePill: { backgroundColor: '#3A1733', borderColor: 'rgba(255,106,170,0.6)' },
+  cilveText: { color: '#FF9CCB' },
   pkText: { color: colors.gold, fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
   pkDelta: { position: 'absolute', top: -14, color: '#FDE7C2', fontWeight: '900', fontSize: 12 },
   giftMsg: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(246,189,96,0.16)', borderColor: 'rgba(246,189,96,0.35)', borderWidth: 1, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 5, maxWidth: '90%' },

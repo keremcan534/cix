@@ -192,6 +192,10 @@ Odadaki boş ve kilitli mikrofonların rengi; odadaki herkes aynı rengi görür
 | Çağrı | Ne yapar |
 |---|---|
 | `GET /api/rooms/seat-color?room=` | Oturum açmış herkes: odanın rengi (`color`, varsayılan `gumus`), odanın sahip olduğu renkler (`owned`) ve süreli olanların bitişi (`until`: `{ id: ISO }`). |
+| `GET /api/rooms/cilve?room=` | Cilveli Mod (`cilve.mjs`), oturum açmış herkes: `{on, since, values: {kullanıcı: jeton}, pk, now}`. Değer, kişinin bu odada bugün (İstanbul günü) aldığı hediyelerin jetonu; sayım şunların en geçinden başlar: 00:00, modun açıldığı an, kişinin sıfırlandığı an, süren bir PK'nın başlangıcı (PK bitince önceki + PK). Sunucuda oda başına 2 sn önbellek. |
+| `POST /api/rooms/cilve` `{room, on}` | Sahip veya oda yöneticisi: modu açar/kapatır. Kapatıp yeniden açmak herkesi sıfırlar; zaten açıkken tekrar açmak değiştirmez. Odaya `{type: 'cilve'}` duyurulur. |
+| `POST /api/rooms/cilve/reset` `{room, user}` | Sahip veya oda yöneticisi: o kişinin cilvesi şu andan sayılır (mod kapalıyken 409). |
+| `POST /api/rooms/chat/clear` `{room}` | Sahip veya oda yöneticisi: odaya `{type: 'chatClear', by, at}` duyurulur, her telefon sohbeti boşaltır (sohbet sunucuda tutulmaz). Eski APK bu paketi yok sayar. |
 | `POST /api/rooms/seat-color` `{room, color, ref, price?, days?}` | Yalnız sahip: rengi seçer; oda sahip değilse alır. `price` ve `days` telefonun gösterdiğidir: fiyat ya da gün değiştiyse 409 `price_changed` (`{price, days}`), jeton düşmez. Aynı `ref` ikinci kez ödetmez; satıştan kalkmış renk alınamaz ama odada varsa seçilir. Cevap `{color, owned, until, price, user?, replay?}`. |
 
 **Para çekme (`withdraw.mjs`)**: yayıncı çekilebilir elmasını parayla ister; ödemeyi yönetim uygulama dışında (havale) yapar ve talebi "ödendi" işaretler. Talep açılınca elmas hemen bakiyeden düşer (defterde "Para çekme talebi", kanal `cekim`), iptal veya retle geri gelir; böylece aynı elmas ikinci kez harcanamaz.

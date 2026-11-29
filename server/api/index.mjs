@@ -111,6 +111,7 @@ import { djLiveRoutes } from './dj-live.mjs';
 import { musicRoutes } from './music.mjs';
 import { roomVideoRoutes } from './room-video.mjs';
 import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs';
+import { cilveRoutes } from './cilve.mjs';
 import { roomFxRoutes } from './room-fx.mjs';
 import { roomEventRoutes } from './room-events.mjs';
 import { eventRoutes, startEventSweep, stopEventSweep } from './events.mjs';
@@ -406,6 +407,7 @@ const routes = {
   ...djLiveRoutes,
   ...roomVideoRoutes,
   ...roomSeatColorRoutes,
+  ...cilveRoutes,
   ...roomFxRoutes,
   ...roomEventRoutes,
   ...roomSocialRoutes,

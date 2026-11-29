@@ -387,6 +387,20 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   - Fiyat Canlı ayarlar › Birebir ve eşleşme › Ücretli fotoğraf'tan değişir; 0 yapılırsa özellik kapanır. Kalp seviyesi şartı yoktur, çünkü açıp açmamak alıcının seçimidir.
   - Eski APK'larda kart yerine "Ücretli fotoğraf (120 jeton). Açmak için uygulamayı güncelle." yazısı görünür; fotoğrafın adresi eski uygulamaya hiç gitmez.
 
+## Hızlı kontroller ve Cilveli Mod (29 Kasım 2026)
+
+- Odanın üst çubuğundaki ayarlar düğmesi (oda sahibi ve yöneticiler) artık ekranın üstünden aşağı inen kısa bir **Hızlı kontroller** paneli açar:
+  Cilveli Mod (aç/kapat), Sohbeti temizle, Mikrofon istekleri, Yayın modu, Müzik, Patron koltuğu, Moderasyon ve Tüm
+  ayarlar. Oda kartındaki "Oda ayarları" eskisi gibi tam sayfayı açar.
+- **Sohbeti temizle**: onaydan sonra odadaki herkesin ekranında sohbet silinir, yerine "Sohbet X tarafından temizlendi"
+  yazar. Eski APK'lar bu komutu görmez; onlarda sohbet kalır.
+- **Cilveli Mod**: açıkken mikrofondaki herkesin altında, bu odada bugün aldığı hediyelerin toplam jetonu pembe kalpli
+  bir etikette görünür. Gece 00:00'da (Türkiye saati) herkes sıfırlanır. Sahip veya yönetici mikrofondaki birine
+  dokunup **Cilveyi sıfırla** derse o kişi şu andan itibaren yeniden sayılır. Mod kapatılıp yeniden açılırsa herkes
+  sıfırdan başlar. PK açılırsa PK süresince değerler 0'dan başlar (PK'daki kişide PK puanı görünür); PK bitince
+  "PK öncesi + PK'da alınan" gösterilir. Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
+- Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`) ve uygulama testleri geçiyor.
+
 ## Ayarlar sadeleştirmesi (27 Kasım 2026)
 
 Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
