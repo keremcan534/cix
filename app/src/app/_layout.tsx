@@ -168,6 +168,8 @@ function RootStack() {
           <Stack.Screen name="kabile/uyeler" />
           <Stack.Screen name="kabile/ayarlar" />
           <Stack.Screen name="kabile/gecmis" />
+          <Stack.Screen name="kabile/hazine" />
+          <Stack.Screen name="kabile/anit" />
           <Stack.Screen name="coins-bank" />
           <Stack.Screen name="ajans/basvuru" />
           {/* İz önizleme (Yönetim › Hediyeler): the mark kinds on a photo with this phone's drawing; reads only the public

@@ -270,6 +270,7 @@ export function LiveFamilyChat() {
   };
 
   const pin = pins.length ? pins[pinAt % pins.length] : null;
+  const theme = detail?.family?.equipped.chat_theme ?? null;
   const goToPin = () => {
     if (!pin) return;
     const i = (lines ?? []).findIndex((m) => m.id === pin.id);
@@ -316,6 +317,8 @@ export function LiveFamilyChat() {
         </View>
       ) : (
         <KeyboardAvoid style={{ flex: 1 }}>
+          {/* Faz 5: the chat theme the family wears colours the chat behind the lines. */}
+          {theme && <LinearGradient colors={[`${theme.colors[0]}55`, `${theme.colors[1]}22`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleFill} pointerEvents="none" />}
           {pin && (
             <Pressable onPress={goToPin} style={styles.pinBar} accessibilityRole="button" accessibilityLabel={`Sabit mesaj: ${pin.text}`}>
               <LinearGradient colors={['rgba(246,189,96,0.22)', 'rgba(255,95,162,0.12)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleFill} />

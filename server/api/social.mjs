@@ -210,6 +210,9 @@ export async function eraseAccount(c, id, phone) {
     // them; the account itself is anonymised).
     await c.query('DELETE FROM family_day_counts WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_day_peers WHERE user_id = $1 OR peer = $1', [id]);
+    // Aile Faz 5: their own pieces and the celebrations they saw (the chests they opened stay with the family).
+    await c.query('DELETE FROM family_member_owned WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM family_monument_seen WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_prefs WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_mutes WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_rooms WHERE room_id IN (SELECT id FROM rooms WHERE owner = $1)', [id]);

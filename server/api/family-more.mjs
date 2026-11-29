@@ -21,6 +21,7 @@ import { WEEK, familyView, membersOf, myMembership } from './families.mjs';
 import { privacyMap } from './privacy.mjs';
 import { creditCoins } from './wallet.mjs';
 import { visited } from './family-score.mjs';
+import { ecoOn } from './family-eco.mjs';
 
 const TZ = 'Europe/Istanbul';
 const DAY = (col) => `(${col} AT TIME ZONE '${TZ}')::date`;
@@ -112,7 +113,8 @@ async function overviewOf(uid) {
   const week = (await db.query(`SELECT ${DAY(WEEK)} AS w`)).rows[0].w;
   const weekKey = week instanceof Date ? week.toISOString().slice(0, 10) : String(week);
   const claimed = new Set((await db.query('SELECT chest FROM family_chest_claims WHERE user_id = $1 AND week = $2', [uid, weekKey])).rows.map((x) => x.chest));
-  const chests = rules.chests.map((c) => ({ id: c.id, need: c.need, coins: c.coins, reached: family.weekly >= c.need, claimed: claimed.has(c.id) }));
+  // With Aile Hazinesi on (Faz 5, owners' decision #2) the reward-coin chests are closed: none is offered.
+  const chests = ecoOn() ? [] : rules.chests.map((c) => ({ id: c.id, need: c.need, coins: c.coins, reached: family.weekly >= c.need, claimed: claimed.has(c.id) }));
 
   // The week's rank among open families, by their week (the same as GET /api/families): the others' as last counted
   // (family_stats, every minute), mine now.
@@ -195,6 +197,8 @@ export const familyMoreRoutes = {
     const me = await auth(req);
     const b = await readJson(req);
     const rules = familyRulesOf(live());
+    // Aile Hazinesi (Faz 5) replaced these chests: no reward coins any more; an older app is told to update.
+    if (ecoOn()) throw Object.assign(new HttpError(409, 'Aile sandıkları artık Aile Hazinesi’nde. Uygulamayı güncelle.'), { extra: { code: 'update_required' } });
     const chest = rules.chests.find((c) => c.id === b.chest);
     if (!chest) throw new HttpError(400, 'Geçersiz sandık');
     limit(`family-chest:${me.id}`, 20);

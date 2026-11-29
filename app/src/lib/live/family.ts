@@ -81,7 +81,13 @@ export type LiveFamily = {
   xpFrom: number | null;
   xpNext: number | null;
   activity: FamilyActivity | null;
+  // Faz 5: the pieces the family wears and whether the ecosystem (Hazine, Anıt, koleksiyon) is on.
+  equipped: Worn;
+  eco: boolean;
 };
+/** A worn piece as drawn: its name, art (a 3D icon name or an emoji) and two colours. */
+export type WornPiece = { id: string; name: string; art: string; colors: [string, string] };
+export type Worn = Partial<Record<'badge' | 'frame' | 'chat_theme' | 'medal' | 'title', WornPiece>>;
 export type FamilyActivity = 'cok_aktif' | 'aktif' | 'sakin' | 'hareketsiz';
 export const ACTIVITY_NAME: Record<FamilyActivity, string> = { cok_aktif: 'Çok Aktif', aktif: 'Aktif', sakin: 'Sakin', hareketsiz: 'Hareketsiz' };
 const ACTIVITIES = Object.keys(ACTIVITY_NAME) as FamilyActivity[];
@@ -104,6 +110,7 @@ export type FamilyMay = {
   chat: boolean;
   rooms: boolean;
   challenge: boolean;
+  treasury: boolean;
   transfer: boolean;
   disband: boolean;
 };
@@ -190,7 +197,22 @@ export function normalizeFamily(f: LiveFamily): LiveFamily {
     xpFrom: typeof x.xpFrom === 'number' ? x.xpFrom : null,
     xpNext: typeof x.xpNext === 'number' ? x.xpNext : null,
     activity: typeof x.activity === 'string' && (ACTIVITIES as string[]).includes(x.activity) ? (x.activity as FamilyActivity) : null,
+    equipped: wornOf(x.equipped),
+    eco: x.eco === true,
   };
+}
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+/** Worn pieces from the server, each checked (a malformed one is left out). */
+export function wornOf(v: unknown): Worn {
+  const out: Worn = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [slot, p] of Object.entries(v as Record<string, unknown>)) {
+    if (!['badge', 'frame', 'chat_theme', 'medal', 'title'].includes(slot) || !p || typeof p !== 'object') continue;
+    const x = p as Record<string, unknown>;
+    const colors = Array.isArray(x.colors) && x.colors.length === 2 && x.colors.every((c) => typeof c === 'string' && HEX.test(c)) ? (x.colors as [string, string]) : null;
+    if (typeof x.id === 'string' && typeof x.name === 'string' && colors) out[slot as keyof Worn] = { id: x.id, name: x.name, art: typeof x.art === 'string' ? x.art : 'trophy', colors };
+  }
+  return out;
 }
 const NO_MAY: FamilyMay = {
   profile: false,
@@ -203,6 +225,7 @@ const NO_MAY: FamilyMay = {
   chat: false,
   rooms: false,
   challenge: false,
+  treasury: false,
   transfer: false,
   disband: false,
 };
@@ -833,6 +856,69 @@ export const answerChallenge = (id: string, accept: boolean) => api.apiRequest<{
 export const cancelChallenge = (id: string) => api.apiRequest<{ ok: true }>('POST', '/api/family/challenges/cancel', { id });
 export const disputeChallenge = (id: string, text: string) => api.apiRequest<{ challenge: unknown }>('POST', '/api/family/challenges/dispute', { id, text }).then((r) => challengeOf(r.challenge));
 export const CHALLENGE_PART_NAME: Record<string, string> = { room: 'Oda dakikası', chat: 'Sohbet', peers: 'Farklı üyeler', tasks: 'Görevler', people: 'Aktif üyeler', gifts: 'Hediye (en çok %10)' };
+
+// --- Faz 5: özgün ekosistem (server/api/family-eco.mjs) ---
+export type Piece = { id: string; kind: string; kindName: string; scope: 'family' | 'member'; name: string; description: string; art: string; colors: [string, string]; source: string; requirement: number; days: number | null; keeps: boolean; owned: boolean; until: string | null; equipped: boolean };
+const pieceOf = (v: unknown): Piece | null => {
+  const x = (v && typeof v === 'object' ? v : null) as Record<string, unknown> | null;
+  if (!x || typeof x.id !== 'string') return null;
+  const colors = Array.isArray(x.colors) && x.colors.length === 2 && x.colors.every((c) => typeof c === 'string' && HEX.test(c)) ? (x.colors as [string, string]) : (['#F6BD60', '#FF5FA2'] as [string, string]);
+  return {
+    id: x.id,
+    kind: str(x.kind),
+    kindName: str(x.kindName),
+    scope: x.scope === 'member' ? 'member' : 'family',
+    name: str(x.name),
+    description: str(x.description),
+    art: str(x.art, 'trophy'),
+    colors,
+    source: str(x.source),
+    requirement: num(x.requirement),
+    days: typeof x.days === 'number' ? x.days : null,
+    keeps: x.keeps === true,
+    owned: x.owned === true,
+    until: typeof x.until === 'string' ? x.until : null,
+    equipped: x.equipped === true,
+  };
+};
+const piecesOf = (v: unknown) => (Array.isArray(v) ? v : []).map(pieceOf).filter((p): p is Piece => !!p);
+export type Chest = { tier: number; name: string; abp: number; next: Piece | null; canOpen: boolean };
+export type Treasury = { on: boolean; abp: number; may: boolean; chests: Chest[]; opened: { tier: number; item: Piece | null; by: string; at: string }[] };
+export const treasury = (): Promise<Treasury> =>
+  api.apiRequest<Record<string, unknown>>('GET', '/api/family/treasury').then((r) => ({
+    on: r.on === true,
+    abp: num(r.abp),
+    may: r.may === true,
+    chests: (Array.isArray(r.chests) ? r.chests : [])
+      .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+      .map((c) => ({ tier: num(c.tier), name: str(c.name), abp: num(c.abp), next: pieceOf(c.next), canOpen: c.canOpen === true })),
+    opened: (Array.isArray(r.opened) ? r.opened : [])
+      .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+      .map((c) => ({ tier: num(c.tier), item: pieceOf(c.item), by: str(c.by), at: str(c.at) })),
+  }));
+export const openTreasuryChest = (tier: number) => api.apiRequest<{ item: unknown; abp: number }>('POST', '/api/family/treasury/open', { tier }).then((r) => ({ item: pieceOf(r.item), abp: num(r.abp) }));
+export type Collection = { on: boolean; family: { items: Piece[]; equipped: Worn }; me: { items: Piece[]; equipped: Worn } };
+const collectionOf = (r: Record<string, unknown>): Collection => {
+  const f = (r.family ?? {}) as Record<string, unknown>;
+  const m = (r.me ?? {}) as Record<string, unknown>;
+  return { on: r.on === true, family: { items: piecesOf(f.items), equipped: wornOf(f.equipped) }, me: { items: piecesOf(m.items), equipped: wornOf(m.equipped) } };
+};
+export const collection = () => api.apiRequest<Record<string, unknown>>('GET', '/api/family/collection').then(collectionOf);
+export const equip = (item: string, on = true) => api.apiRequest<Record<string, unknown>>('POST', '/api/family/collection/equip', { item, on }).then(collectionOf);
+export type MonumentStage = { n: number; name: string; goal: number; axp: number; abp: number; reached: boolean };
+export type Monument = { on: boolean; season: string; points: number; stage: number; stages: MonumentStage[]; celebrate: number | null };
+export const monument = (): Promise<Monument> =>
+  api.apiRequest<Record<string, unknown>>('GET', '/api/family/monument').then((r) => ({
+    on: r.on === true,
+    season: str(r.season),
+    points: num(r.points),
+    stage: Math.max(0, Math.min(5, num(r.stage))),
+    stages: (Array.isArray(r.stages) ? r.stages : [])
+      .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object')
+      .map((s) => ({ n: num(s.n), name: str(s.name), goal: num(s.goal), axp: num(s.axp), abp: num(s.abp), reached: s.reached === true })),
+    celebrate: typeof r.celebrate === 'number' ? r.celebrate : null,
+  }));
+export const monumentSeen = (stage: number) => api.apiRequest<{ ok: true }>('POST', '/api/family/monument/seen', { stage });
 
 /** May I (rank `mine`) act on someone of rank `theirs` with `perm`? Only below my own rank. */
 export const mayActOn = (may: FamilyMay, perm: 'kick' | 'ranks' | 'chat', mine: FamilyRank | null, theirs: FamilyRank) => !!mine && may[perm] && rankStep(theirs) > rankStep(mine);

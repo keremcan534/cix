@@ -143,6 +143,7 @@ describe('Aile Faz 1, canlı istemci', () => {
       chat: true,
       rooms: true,
       challenge: true,
+      treasury: true,
       transfer: true,
       disband: true,
     };

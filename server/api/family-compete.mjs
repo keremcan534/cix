@@ -17,6 +17,7 @@
 import { HttpError, auth, clientIp, db, int, limit, publicText, readJson, tx } from './core.mjs';
 import { systemSay } from './family-assistant.mjs';
 import { APP_PARTS, APP_PART_NAME, challengeScoreOf, prestigeOf } from './family-rules.mjs';
+import { grantBySource } from './family-eco.mjs';
 import { growthLevel, write } from './family-score.mjs';
 import { lockFamily, memberIn } from './families.mjs';
 import { familyRulesOf } from './live-registry.mjs';
@@ -68,6 +69,8 @@ async function closeWeek(w, r) {
       const badge = await c.query("INSERT INTO family_badges (family_id, kind, key, title) VALUES ($1, 'week_top', $2, $3) ON CONFLICT DO NOTHING RETURNING id", [t.family_id, w, `Haftanın Ailesi · ${t.rank}.`]);
       if (!badge.rowCount) continue;
       await c.query('UPDATE families SET prestige = prestige + $2 WHERE id = $1', [t.family_id, prize.prestige]);
+      // Aile Faz 5: the collection's week pieces (e.g. Haftanın Ailesi for 7 days) for a place they cover.
+      await grantBySource(c, Number(t.family_id), 'week', (req) => t.rank <= req, `week:${w}`);
       if (prize.axp) await write(c, { fid: Number(t.family_id), metric: 'week', source: `week:${w}`, axp: prize.axp, reason: `Haftanın ${t.rank}. ailesi (${w})` });
       await systemSay(c, Number(t.family_id), `🏆 Ailemiz geçen hafta ${t.rank}. oldu! ${prize.axp ? `${prize.axp.toLocaleString('tr-TR')} deneyim ve ` : ''}“Haftanın Ailesi” rozeti kazandık.`, 'week');
     }
@@ -235,6 +238,7 @@ async function challengesSweep(r) {
         if (won) {
           await c.query('UPDATE families SET prestige = prestige + $2 WHERE id = $1', [fid, r.challenge.winPrestige]);
           await c.query("INSERT INTO family_badges (family_id, kind, key, title) VALUES ($1, 'challenge_win', $2, 'Mücadele galibi') ON CONFLICT DO NOTHING", [fid, String(row.id)]);
+          await grantBySource(c, Number(fid), 'challenge', () => true, `challenge:${row.id}`);
         }
         const other = await sideOf(String(fid) === String(row.from_family) ? row.to_family : row.from_family, c);
         const mineScore = String(fid) === String(row.from_family) ? a.total : b.total;

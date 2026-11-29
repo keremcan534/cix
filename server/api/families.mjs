@@ -37,6 +37,7 @@
 // accepts) or disband it. Founding needs the higher of Cömertlik and Yankı at family_found_min_level, an account
 // family_found_min_days old and no live mute or ban.
 import { growthLevel, memberLevelView } from './family-score.mjs';
+import { ecoOn, equippedView } from './family-eco.mjs';
 import { HttpError, LIVE_SANCTION, auth, blockedBetween, db, int, limit, once, publicText, readJson, tx, userId } from './core.mjs';
 import { notify } from './push.mjs';
 import { spendCoins } from './wallet.mjs';
@@ -145,6 +146,9 @@ export function view(f, s) {
     xpFrom: g?.from ?? null,
     xpNext: g?.next ?? null,
     activity: g ? (s.activity ?? f.st_activity ?? null) : null,
+    // Faz 5: the pieces the family wears (badge, frame, chat theme, medal) and whether the ecosystem is on.
+    equipped: equippedView(f.equipped),
+    eco: ecoOn(),
   };
 }
 
@@ -201,6 +205,7 @@ const PERM_REFUSED = {
   chat: 'Sohbette susturma ve silme için rütben yetmiyor',
   rooms: 'Aile odası bağlamaya rütben yetmiyor',
   challenge: 'Aile Mücadelesi için rütben yetmiyor (Aile Reisi ve Reis Yardımcısı)',
+  treasury: 'Hazineden sandık açmaya rütben yetmiyor (Aile Reisi ve Reis Yardımcısı)',
 };
 /** Whether rank `rank` may do `perm` (Canlı ayarlar › Aile yetkileri). */
 export const mayDo = (rank, perm, r = rules()) => rankStep(rank) <= (r.perms[perm] ?? 1);
@@ -313,14 +318,14 @@ export async function leaveFamily(c, uid) {
  */
 export async function familyOf(uid, q = db, { viewer = null } = {}) {
   const r = await q.query(
-    `SELECT f.id, f.name, f.tag, f.emblem, f.color, f.xp, fm.role, fm.rank, fm.joined_at, fm.akp, COALESCE(st.power, 0)::bigint AS power, COALESCE(p.show_on_profile, true) AS shown
+    `SELECT f.id, f.name, f.tag, f.emblem, f.color, f.xp, f.equipped AS f_equipped, fm.equipped AS m_equipped, fm.role, fm.rank, fm.joined_at, fm.akp, COALESCE(st.power, 0)::bigint AS power, COALESCE(p.show_on_profile, true) AS shown
        FROM family_members fm JOIN families f ON f.id = fm.family_id LEFT JOIN family_stats st ON st.family_id = f.id LEFT JOIN family_prefs p ON p.user_id = fm.user_id
       WHERE fm.user_id = $1 AND f.closed_at IS NULL`,
     [uid],
   );
   const x = r.rows[0];
   if (!x || (viewer && viewer !== uid && !x.shown)) return null;
-  return { id: String(x.id), name: x.name, role: x.role, rank: x.rank, tag: x.tag ?? '', emblem: x.emblem, color: x.color, level: growthLevel(x.xp)?.level ?? familyLevel(Number(x.power)), since: iso(x.joined_at), ...memberLevelView(x.akp) };
+  return { id: String(x.id), name: x.name, role: x.role, rank: x.rank, tag: x.tag ?? '', emblem: x.emblem, color: x.color, level: growthLevel(x.xp)?.level ?? familyLevel(Number(x.power)), since: iso(x.joined_at), ...memberLevelView(x.akp), ...(ecoOn() && { worn: equippedView(x.f_equipped), mine: equippedView(x.m_equipped) }) };
 }
 
 /**
