@@ -89,18 +89,23 @@ let visitsPrunedAt = 0;
  * see that someone came and when, never who.
  */
 export const seesVisitors = (user) => hasPerk('visitors', { svipXp: user.svip_xp, sub: subActive(user) });
-/** How long visits are kept and listed (recordVisit prunes a day after). */
+/** The visits everyone sees (how many, when) and the Abonelik's "Profiline bakanları gör" names: the last week. */
 const VISIT_DAYS = 7;
 /**
- * For how many of the last days `user` (a users row) may see who came: the whole week with "Profiline bakanları gör";
- * else their Rütbe's "Profil ziyaretçi geçmişi" (the owners' Rütbe şartnamesi: Vikont 3, Kont 7, Markiz 15, Dük 30
- * days, panel-set), never past the week visits are kept (15 and 30 wait for the owners' call on keeping them longer).
- * 0: they see that someone came and when, never who. The larger of the two (§37 MAX).
+ * How long visits are kept (owners, 29 Nov 2026: 30 days, for the Dük's "Profil ziyaretçi geçmişi"; the privacy policy
+ * says so; recordVisit prunes a day after). Older ones are gone for good.
+ */
+const VISIT_KEEP_DAYS = 30;
+/**
+ * For how many of the last days `user` (a users row) may see who came: their Rütbe's "Profil ziyaretçi geçmişi"
+ * (the owners' Rütbe şartnamesi: Vikont 3, Kont 7, Markiz 15, Dük 30 days, panel-set; never past the 30 days visits
+ * are kept), and at least the week with "Profiline bakanları gör" (the larger of the two, §37 MAX). 0: they see that
+ * someone came and when, never who.
  */
 async function visitorDays(user) {
-  if (seesVisitors(user)) return VISIT_DAYS;
   const v = await privilegeOf(db, user.id, 'RANK_VISITOR_HISTORY');
-  return v.active ? Math.min(VISIT_DAYS, Math.max(0, Math.floor(Number(v.quota) || 0))) : 0;
+  const rank = v.active ? Math.min(VISIT_KEEP_DAYS, Math.max(0, Math.floor(Number(v.quota) || 0))) : 0;
+  return Math.max(rank, seesVisitors(user) ? VISIT_DAYS : 0);
 }
 
 /**
@@ -130,7 +135,7 @@ async function recordVisit(owner, me) {
   else if (r.rowCount && allow(`visit-line:${owner}`, 20)) line([owner], 'visitors');
   if (Date.now() - visitsPrunedAt > 3_600_000) {
     visitsPrunedAt = Date.now();
-    await db.query("DELETE FROM profile_visits WHERE last_at < now() - interval '8 days'").catch((e) => console.error('visits prune', e.message));
+    await db.query("DELETE FROM profile_visits WHERE last_at < now() - interval '31 days'").catch((e) => console.error('visits prune', e.message));
   }
 }
 
@@ -444,7 +449,8 @@ export const socialRoutes = {
   },
 
   /**
-   * Profil ziyaretçileri: who opened my profile in the last 7 days, newest first, at most 100. The list is open to
+   * Profil ziyaretçileri: who opened my profile in the last 7 days (or my Rütbe's longer `days`, up to the 30 days
+   * visits are kept), newest first, at most 100. The list is open to
    * everyone; who they are is the Abonelik's right (seesVisitors), and a Rütbe's for its own last `days` (visitorDays).
    * With it, `visitors` names the visits of those days and `hidden` has the older ones; without it `visitors` is null
    * (older apps show the count alone) and `hidden` has every visit. A hidden visit has only how many times and when
@@ -453,15 +459,15 @@ export const socialRoutes = {
    */
   async 'GET /api/me/visitors'(req) {
     const me = await auth(req);
+    const days = await visitorDays(me);
     const r = await db.query(
       `SELECT v.visitor_id AS id, u.name, u.avatar_url, v.visits, v.last_at, count(*) OVER () AS total
          FROM profile_visits v JOIN users u ON u.id = v.visitor_id
-        WHERE v.owner_id = $1 AND v.last_at > now() - interval '7 days' AND u.deleted_at IS NULL
+        WHERE v.owner_id = $1 AND v.last_at > now() - make_interval(days => $2::int) AND u.deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = v.visitor_id) OR (b.blocker = v.visitor_id AND b.blocked = $1))
         ORDER BY v.last_at DESC LIMIT 100`,
-      [me.id],
+      [me.id, Math.max(VISIT_DAYS, days)],
     );
-    const days = await visitorDays(me);
     const since = Date.now() - days * 86_400_000;
     const named = days ? r.rows.filter((x) => x.last_at.getTime() > since) : [];
     const older = days ? r.rows.filter((x) => x.last_at.getTime() <= since) : r.rows;

@@ -1,6 +1,6 @@
 // "Profilimi Kimler Ziyaret Etti": the people who opened my profile in the last 7 days, newest first. Open to
 // everyone; who they were is the Abonelik's right ("Profiline bakanları gör"; VIP 1–10 don't open it), and a Rütbe's
-// "Profil ziyaretçi geçmişi" names the visits of its own last days (Vikont 3, Kont and above the whole week; older
+// "Profil ziyaretçi geçmişi" names the visits of its own last days (Vikont 3, Kont 7, Markiz 15, Dük 30 days, kept 30; older
 // ones stay blurred). Without it each visit shows blurred, with when it was and how many times, and the sheet asks to
 // subscribe. A blurred row has nothing behind it
 // to uncover: the server sends no one's id, name or photo without the right (server/api/social.mjs), and the demo
@@ -104,7 +104,7 @@ export function VisitorsSheet({
           <Text style={s.title}>Profilimi Kimler Ziyaret Etti</Text>
           <VipBadge />
         </View>
-        <Text style={s.sub}>Son 7 günde {total} kişi profilini ziyaret etti</Text>
+        <Text style={s.sub}>Son {days && days > 7 ? days : 7} günde {total} kişi profilini ziyaret etti</Text>
         {someHidden && (
           <View style={s.offer}>
             <View style={s.offerIcon}>

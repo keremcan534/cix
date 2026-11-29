@@ -535,7 +535,12 @@ describe('Rütbe sohbet ve profil görünümü (Faz 4): balon, tema, profil band
     assert.deepEqual(Object.keys(vv.hidden[0]).sort(), ['lastAt', 'visits'], 'bulanık satırda kimlik yok');
     const kv = await seen(k);
     assert.deepEqual([ids(kv), kv.hidden.length, kv.days], [[fresh.user.id, older.user.id], 0, 7], 'Kont: hafta');
-    assert.equal((await seen(d)).days, 7, 'Dük 30 gün alır; ziyaretler 7 gün saklanıyor');
+    // Kept 30 days (owners, 29 Nov 2026): the Dük sees a visit of 20 days ago by name; the Kont not even its count.
+    await h.sql.query("UPDATE profile_visits SET last_at = now() - interval '20 days' WHERE owner_id = ANY($1) AND visitor_id = $2", [[k.user.id, d.user.id], older.user.id]);
+    const dv = await seen(d);
+    assert.deepEqual([dv.days, ids(dv), dv.count], [30, [fresh.user.id, older.user.id], 2], 'Dük: 30 gün');
+    const kv2 = await seen(k);
+    assert.deepEqual([kv2.days, ids(kv2), kv2.count], [7, [fresh.user.id], 1], 'Kont: hafta');
     await ok(call('POST', '/api/admin/ranks/suspend', { userId: k.user.id, reason: 'Şikâyet inceleniyor' }, admin.session), 'askıya al');
     assert.deepEqual([ids(await seen(k)), (await seen(k)).days], [null, 0], 'askıda bulanık');
   });
