@@ -17,12 +17,18 @@ export type LedgerEntry = {
 };
 export type RawLedgerRow = Omit<LedgerEntry, 'createdAt' | 'channel'> & { channel?: string | null; created_at: string };
 
+/**
+ * A history line as shown: Coins Bank was "Jeton Noktası" (renamed in the app, 29 Nov 2026). The server keeps writing
+ * the old name, which its own rules read, so it is renamed here; older rows read the same.
+ */
+export const shownReason = (reason: string) => reason.replace(/Jeton Noktası'na/g, "Coins Bank'a").replace(/Jeton Noktası/g, 'Coins Bank');
+
 export const toLedgerEntry = (r: RawLedgerRow): LedgerEntry => ({
   id: Number(r.id),
   currency: r.currency,
   amount: Number(r.amount),
   balance: Number(r.balance),
-  reason: r.reason,
+  reason: shownReason(r.reason),
   ref: r.ref,
   counterparty: r.counterparty ?? null,
   channel: r.channel ?? null,

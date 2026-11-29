@@ -129,7 +129,7 @@ describe('Uzaktan ayar: kapalı özelliğin ekranları', () => {
     assert.equal(routeGate(off('rooms'), '(tabs)'), null);
   });
 
-  test('odalar, oyunlar ve Jeton Noktası kapanınca ekran yerine bildirim gelir', () => {
+  test('odalar, oyunlar ve Coins Bank kapanınca ekran yerine bildirim gelir', () => {
     assert.deepEqual(routeGate(off('rooms'), 'oda/[id]'), { feature: 'rooms', mode: 'block' });
     assert.deepEqual(routeGate(off('games'), 'oyunlar'), { feature: 'games', mode: 'block' });
     assert.deepEqual(routeGate(off('jeton'), 'coins-bank'), { feature: 'jeton', mode: 'block' });

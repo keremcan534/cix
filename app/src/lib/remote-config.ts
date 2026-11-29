@@ -101,7 +101,7 @@ const LABEL: Record<Feature, string> = {
   purchases: 'Jeton satın alma',
   topup: 'Jeton yükleme',
   exchange: 'Elmas çevirme',
-  jeton: 'Jeton Noktası',
+  jeton: 'Coins Bank',
   games: 'Oyunlar',
   dm: 'Özel mesajlar',
   rooms: 'Sesli odalar',

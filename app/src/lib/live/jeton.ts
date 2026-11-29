@@ -1,5 +1,5 @@
-// Live mode (lib/live): Jeton Noktası on the server (server/api/jeton.mjs) for /coins-bank. Everyone sees the banks
-// (blocks either way left out) and their own transfers; a Jeton Noktası account also sees its stock by source
+// Live mode (lib/live): Coins Bank on the server (server/api/jeton.mjs) for /coins-bank. Everyone sees the banks
+// (blocks either way left out) and their own transfers; a Coins Bank account also sees its stock by source
 // (wallet.mjs GET /api/wallet/coins) and the people who wrote to it lately (its buyers reach it by message). Read
 // again each time the screen comes to the front. A sale answers with the new balance, which reaches the wallet like
 // every live call. Without a server address none of this runs.
@@ -24,15 +24,15 @@ export const refreshJeton = store.refresh;
 /** What is held now (null: never read, or the last read failed with nothing before it). */
 export const jetonNow = store.current;
 
-/** A Jeton Noktası sells `coins` from its stock to `to`, who paid outside the app (`paymentRef`: the receipt). */
+/** A Coins Bank sells `coins` from its stock to `to`, who paid outside the app (`paymentRef`: the receipt). */
 export async function sellCoins(to: string, coins: number, paymentRef: string, note: string) {
   const r = await once(`jeton:${to}:${coins}:${paymentRef.trim()}`, (ref) => api.jetonTransfer(to, coins, paymentRef.trim(), note.trim(), ref));
-  applyServerUser(r, 'Jeton Noktası satışı');
+  applyServerUser(r, 'Coins Bank satışı');
   void refreshJeton();
   return r.transfer;
 }
 
-/** A host sells unlocked diamonds to a Jeton Noktası (Para çek's way, lib/live/withdraw); the list is read again. */
+/** A host sells unlocked diamonds to a Coins Bank (Para çek's way, lib/live/withdraw); the list is read again. */
 export async function sellDiamonds(bank: string, diamonds: number) {
   const t = await sellToBank(bank, diamonds);
   void refreshJeton();

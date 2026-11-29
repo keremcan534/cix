@@ -156,7 +156,7 @@ describe('Jeton Noktası', () => {
     assert.equal((await gift(buyer.session, host, 5000))[0], 200);
     const e = await earnings(host.session);
     assert.deepEqual(byDays(e.locks), { 1: 5000 });
-    assert.equal(e.locks[0].channelLabel, 'Jeton Noktası');
+    assert.equal(e.locks[0].channelLabel, 'Coins Bank', 'uygulamada Coins Bank');
   });
 
   test('kilit mirası: bankanın mağazadan aldığı jeton 7 gün kilitle geçer', async () => {

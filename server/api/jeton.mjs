@@ -252,7 +252,7 @@ export const jetonRoutes = {
   /** A Jeton Noktası sends coins from its stock to someone who paid it. */
   async 'POST /api/jeton/transfer'(req) {
     const u = await auth(req);
-    if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Jeton Noktası hesapları jeton aktarabilir');
+    if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları jeton aktarabilir');
     const b = await readJson(req);
     const to = userId(b.to, 'alıcı');
     if (to === u.id) throw new HttpError(400, 'Kendine aktaramazsın');
@@ -291,8 +291,8 @@ export const jetonRoutes = {
   async 'POST /api/jeton/sell-diamonds'(req) {
     const u = await auth(req);
     const b = await readJson(req);
-    const bank = userId(b.bank, 'Jeton Noktası');
-    if (bank === u.id) throw new HttpError(400, 'Kendi Jeton Noktana bozduramazsın');
+    const bank = userId(b.bank, 'Coins Bank');
+    if (bank === u.id) throw new HttpError(400, 'Kendi Coins Bank hesabına bozduramazsın');
     const diamonds = int(b.diamonds, EXCHANGE.minDiamonds, DIAMONDS_MAX);
     if (!diamonds) throw new HttpError(400, `En az ${EXCHANGE.minDiamonds} elmas bozdurulabilir`);
     // The host is paid at the payout rate (Canlı ayarlar › payout_usd_try); the bank's coins, at the coin value in
@@ -300,7 +300,7 @@ export const jetonRoutes = {
     const s = live();
     const coins = bankExchangeCoins(diamonds, s.coinValueTl, s.payoutUsdTry, s.diamondsPerUsd);
     const valueTl = diamondValueTl(diamonds, s.payoutUsdTry, s.diamondsPerUsd);
-    if (await blockedBetween(u.id, bank)) throw new HttpError(403, 'Bu Jeton Noktası ile işlem yapamazsın');
+    if (await blockedBetween(u.id, bank)) throw new HttpError(403, 'Bu Coins Bank ile işlem yapamazsın');
     const ip = clientIp(req);
     const out = await once(u.id, 'diamond', b.ref, async (c) => {
       const rows = await lockUsers(c, [u.id, bank]);
@@ -328,7 +328,7 @@ export const jetonRoutes = {
    */
   async 'GET /api/jeton/buyers'(req) {
     const u = await auth(req);
-    if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Jeton Noktası hesapları');
+    if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları');
     const r = await db.query(
       `SELECT p.id, p.name, p.avatar_url FROM (SELECT sender, max(id) AS last FROM messages WHERE recipient = $1 GROUP BY sender) m
          JOIN users p ON p.id = m.sender
