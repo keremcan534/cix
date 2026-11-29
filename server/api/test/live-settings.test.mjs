@@ -124,6 +124,7 @@ describe('nothing saved', () => {
         ...['auto_online_weight', 'auto_streamer_coef', 'auto_busy_pending', 'auto_active_minutes', 'auto_online_minutes', 'template_max_chars', 'template_min_chars', 'reply_minutes', 'reply_grace_seconds'],
         ...['message_notice_min', 'reply_min_chars', 'perf_warn_rate', 'perf_warn_min', 'perf_warn_days', 'perf_warn_gap_days', 'auto_templates_default', 'auto_opener_pool', 'auto_quick_pool', 'system_notices_off'],
         ...['family_assistant_off', 'family_assistant_welcome', 'family_assistant_rank', 'family_assistant_leader', 'family_assistant_level', 'family_assistant_weekly', 'family_assistant_anniversary'],
+        ...['family_growth_on', 'family_axp_pct', 'family_akp_visit', 'family_akp_visit_cap', 'family_akp_chat', 'family_akp_chat_cap', 'family_akp_room', 'family_akp_room_cap', 'family_akp_voice', 'family_akp_voice_cap', 'family_akp_event', 'family_akp_event_cap', 'family_akp_task', 'family_akp_task_cap', 'family_akp_newbie', 'family_akp_newbie_cap', 'family_akp_peers', 'family_akp_peers_cap', 'family_akp_gift', 'family_akp_gift_cap', 'family_chat_min_chars', 'family_newbie_akp', 'family_active_high_pct', 'family_active_low_pct', 'family_level_xp', 'family_level_capacity', 'family_level_names', 'family_member_level_akp', 'family_member_level_names'],
         'admin_site',
       ],
     );

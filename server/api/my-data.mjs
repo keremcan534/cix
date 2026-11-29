@@ -501,6 +501,12 @@ export async function exportOf(c, uid) {
     prefs: await all('SELECT chat, announcements, assistant, show_on_profile FROM family_prefs WHERE user_id = $1', (x) => ({ chat: x.chat, announcements: x.announcements, assistant: x.assistant, showOnProfile: x.show_on_profile })),
     mutes: await all('SELECT family_id, until, reason, created_at FROM family_mutes WHERE user_id = $1 ORDER BY created_at', (x) => ({ family: num(x.family_id), until: x.until, reason: x.reason, at: x.created_at })),
     rooms: await all('SELECT room_id, family_id, kind, linked_at FROM family_rooms WHERE linked_by = $1 ORDER BY linked_at', (x) => ({ room: x.room_id, family: num(x.family_id), kind: x.kind, at: x.linked_at })),
+    // Aile Faz 3: my contribution points by source (and staff's corrections with their reason, which concern me), what
+    // the server counted each day, the people I talked to by day, and the task rewards I took.
+    points: await all('SELECT family_id, metric, akp, axp, abp, day, reason, created_at, reversed_at, reverse_reason FROM family_score_events WHERE user_id = $1 ORDER BY id', (x) => ({ family: num(x.family_id), source: x.metric, akp: x.akp, axp: x.axp, abp: x.abp, day: x.day, reason: x.reason, at: x.created_at, reversed: x.reversed_at, reversedWhy: x.reverse_reason })),
+    days: await all('SELECT family_id, day, metric, n FROM family_day_counts WHERE user_id = $1 ORDER BY day, metric', (x) => ({ family: num(x.family_id), day: x.day, what: x.metric, n: num(x.n) })),
+    talkedTo: await all('SELECT day, count(*)::int AS n FROM family_day_peers WHERE user_id = $1 GROUP BY day ORDER BY day', (x) => ({ day: x.day, people: x.n })),
+    tasks: await all('SELECT task_id, family_id, period, akp, abp, claimed_at FROM family_task_claims WHERE user_id = $1 ORDER BY id', (x) => ({ task: x.task_id, family: num(x.family_id), period: x.period, akp: x.akp, abp: x.abp, at: x.claimed_at })),
     led: await all('SELECT id, name, tag, announcement, created_at, closed_at FROM families WHERE leader = $1 ORDER BY id', (x) => ({
       id: num(x.id),
       name: x.name,

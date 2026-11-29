@@ -16,7 +16,7 @@ import { COIN_VALUE_TL, EXCHANGE, GIFTS, PACKS, PAYOUT_USD_TRY, SHOP, WHOLESALE_
 import { DAILY_ROUNDS as CASINO_DAILY_ROUNDS, GAMES as CASINO_GAMES, STAKES as CASINO_STAKES } from './casino-rules.mjs';
 import { REMINDER_KINDS, REMINDER_LABEL } from './event-rules.mjs';
 import { TABLE_GAMES } from './room-games-rules.mjs';
-import { ASSISTANT_FIELDS, ASSISTANT_KINDS, ASSISTANT_TEXTS, CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES } from './family-rules.mjs';
+import { ASSISTANT_FIELDS, ASSISTANT_KINDS, ASSISTANT_TEXTS, CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES, FAMILY_LEVELS, MEMBER_LEVELS, AKP_SOURCES, stepsOf, capacitiesOf, levelNamesOf } from './family-rules.mjs';
 import { MEDAL_RULES, TITLE_RULES } from './profile-rules.mjs';
 import { HOST_BONUS_DEFAULT } from './host-bonus-rules.mjs';
 import { MARK_HOURS } from './profile-mark-rules.mjs';
@@ -177,6 +177,13 @@ export function defaultsOf(e = process.env) {
     // Aile Asistanı (Faz 2): every kind on, the spec's words.
     family_assistant_off: [],
     ...Object.fromEntries(ASSISTANT_KINDS.map((k) => [`family_assistant_${k}`, ASSISTANT_TEXTS[k]])),
+    // Aile gelişimi (Faz 3): off until the owners open it; the spec's numbers and tables.
+    ...Object.fromEntries(Object.entries(GROWTH_AMOUNTS).map(([k, x]) => [k, x.default])),
+    family_level_xp: FAMILY_LEVELS.map((l) => l.xp).join(', '),
+    family_level_capacity: FAMILY_LEVELS.map((l) => l.capacity).join(', '),
+    family_level_names: FAMILY_LEVELS.map((l) => l.name).join(', '),
+    family_member_level_akp: MEMBER_LEVELS.map((l) => l.akp).join(', '),
+    family_member_level_names: MEMBER_LEVELS.map((l) => l.name).join(', '),
     // Oda seviyeleri and Vitrin (ROOM_LEVEL_AMOUNTS, BADGE_AMOUNTS): room-rules.mjs's and profile-rules.mjs's numbers.
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dinamik oda sıralaması (room-rank-rules.mjs RANK_AMOUNTS): the owners' document's numbers.
@@ -573,6 +580,52 @@ const FAMILY_AMOUNTS = {
     FAMILY_THEMES.map((t) => [`family_theme_${t.id}_level`, { group: 'Aile', field: `familyTheme_${t.id}`, theme: t.id, label: `${FAMILY_THEME_NAME[t.id] ?? t.id} teması: aile seviyesi`, default: t.minLevel, bounds: { min: 1, max: 15, step: 1 }, unit: '', help: `${FAMILY_THEME_NAME[t.id] ?? t.id} teması bu aile seviyesinden itibaren seçilir. Seçilmiş tema kalır.`, text: (a, b) => `${FAMILY_THEME_NAME[t.id] ?? t.id} teması Lv.${a} → Lv.${b} ailede açılır.` }]),
   ),
 };
+/**
+ * Aile gelişimi (Aile Faz 3, family-score.mjs): the new levels and tasks switch, the AKP → AXP coefficient, each
+ * source's points and daily cap (spec §8), what counts as a chat line, when an invited newcomer counts as active, and
+ * the activity status thresholds.
+ */
+const GROWTH = 'Aile gelişimi';
+const GROWTH_AMOUNTS = {
+  family_growth_on: { group: GROWTH, field: 'familyGrowthOn', label: 'Yeni aile seviyeleri ve görevler', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: aile seviyesi ve kapasitesi aile deneyiminden (AXP) gelir, görev merkezi açılır; açıldığı an her aileye bir kez başlangıç deneyimi yazılır (bugünkü üyelerini alacak seviyenin alt sınırı). 0: bugünkü hediye gücüyle seviye.', text: (a, b) => `Yeni aile seviyeleri ${a ? 'açık' : 'kapalı'} → ${b ? 'açık' : 'kapalı'}.` },
+  family_axp_pct: { group: GROWTH, field: 'familyAxpPct', label: 'Katkıdan aile deneyimine katsayı', default: 100, bounds: { min: 0, max: 1_000, step: 1 }, unit: '%', help: 'Bir üyenin kazandığı her katkı puanının (AKP) aileye deneyim (AXP) olarak yüzde kaçı yazılır. 100: 1 AKP = 1 AXP.', text: (a, b) => `AKP → AXP katsayısı %${a} → %${b}.` },
+  ...Object.fromEntries(
+    Object.entries(AKP_SOURCES).flatMap(([k, x]) => [
+      [`family_akp_${k}`, { group: GROWTH, field: `familyAkp_${k}`, label: `Katkı puanı: ${x.label}`, default: x.points, bounds: { min: 0, max: 1_000, step: 1 }, unit: ' puan', help: `${x.label} için verilen katkı puanı (AKP). 0: bu kaynak puan vermez.`, text: (a, b) => `${x.label}: ${a} → ${b} puan.` }],
+      [`family_akp_${k}_cap`, { group: GROWTH, field: `familyAkpCap_${k}`, label: `Günlük sınır: ${x.label}`, default: x.cap, bounds: { min: 0, max: 10_000, step: 1 }, unit: ' puan', help: `Bir üyenin bir günde (Türkiye saati) ${x.label.toLocaleLowerCase('tr-TR')} ile kazanabileceği en çok katkı puanı.`, text: (a, b) => `${x.label} günlük sınırı ${a} → ${b}.` }],
+    ]),
+  ),
+  family_chat_min_chars: { group: GROWTH, field: 'familyChatMinChars', label: 'Puan veren sohbet mesajı: en az harf', default: 3, bounds: { min: 1, max: 50, step: 1 }, unit: ' harf', help: 'Aile sohbetinde bundan kısa mesaj ve aynı kişinin bir önceki mesajını tekrar eden mesaj puan vermez.', text: (a, b) => `Puan veren mesaj en az ${a} → ${b} harf.` },
+  family_newbie_akp: { group: GROWTH, field: 'familyNewbieAkp', label: 'Yeni üye ne zaman aktif sayılır', default: 50, bounds: { min: 1, max: 10_000, step: 1 }, unit: ' puan', help: 'Davetle ya da davet bağlantısıyla gelen üye, katıldığı ilk 14 günde ailede bu kadar katkı puanı toplayınca aktif sayılır ve onu getiren kişi "aktif yeni üye" puanını alır.', text: (a, b) => `Yeni üye ${a} → ${b} puanda aktif sayılır.` },
+  family_active_high_pct: { group: GROWTH, field: 'familyActiveHighPct', label: 'Çok Aktif aile: aktif üye oranı', default: 60, bounds: { min: 1, max: 100, step: 1 }, unit: '%', help: 'Son 7 günde üyelerinin en az bu kadarı aktif olan aile Çok Aktif görünür.', text: (a, b) => `Çok Aktif sınırı %${a} → %${b}.` },
+  family_active_low_pct: { group: GROWTH, field: 'familyActiveLowPct', label: 'Aktif aile: aktif üye oranı', default: 30, bounds: { min: 1, max: 100, step: 1 }, unit: '%', help: 'Son 7 günde üyelerinin en az bu kadarı aktif olan aile Aktif görünür; altı Sakin, hiç aktif üyesi olmayan Hareketsiz. Hareketsizlik seviyeyi düşürmez.', text: (a, b) => `Aktif sınırı %${a} → %${b}.` },
+};
+const growthEntries = () => {
+  const list = (key, field, label, help, parse, fmt) => ({
+    field,
+    group: GROWTH,
+    label,
+    help,
+    type: 'text',
+    bounds: { max: 400 },
+    parse(v) {
+      const xs = parse(v);
+      if (!xs) bad(`${label}: ${help}`);
+      return xs.join(', ');
+    },
+    big: () => true,
+    impact: (before, after) => `${label}: ${fmt(parse(before) ?? [])} → ${fmt(parse(after) ?? [])}.`,
+  });
+  const nums = (xs) => xs.map((x) => x.toLocaleString('tr-TR')).join(', ');
+  return {
+    family_level_xp: list('family_level_xp', 'familyLevelXp', 'Aile seviyeleri: toplam deneyim', '10 tam sayı yaz, virgülle; ilki 0 ve her biri öncekinden büyük (Lv.1–Lv.10 için gereken toplam AXP).', (v) => stepsOf(v, 10), nums),
+    family_level_capacity: list('family_level_capacity', 'familyLevelCapacity', 'Aile seviyeleri: üye kapasitesi', '10 sayı yaz, virgülle; her biri 10–5.000 ve öncekinden küçük değil. Düşürülünce kimse çıkarılmaz; dolu aile yeni üye alamaz.', (v) => capacitiesOf(v, 10), nums),
+    family_level_names: list('family_level_names', 'familyLevelNames', 'Aile seviyeleri: adlar', '10 farklı ad yaz, virgülle; her biri 2–30 harf.', (v) => levelNamesOf(v, 10), (xs) => xs.join(', ')),
+    family_member_level_akp: list('family_member_level_akp', 'familyMemberLevelAkp', 'Kişisel seviyeler: toplam katkı', '10 tam sayı yaz, virgülle; ilki 0 ve her biri öncekinden büyük (üyenin ailedeki Lv.1–Lv.10 için gereken toplam AKP).', (v) => stepsOf(v, 10), nums),
+    family_member_level_names: list('family_member_level_names', 'familyMemberLevelNames', 'Kişisel seviyeler: adlar', '10 farklı ad yaz, virgülle; her biri 2–30 harf.', (v) => levelNamesOf(v, 10), (xs) => xs.join(', ')),
+  };
+};
+
 /** Aile's tasks, chests and themes as Canlı ayarlar has them (snapshot `s`), in family-rules.mjs's shapes. */
 export function familyRulesOf(s) {
   const v = (field, d) => (Number.isSafeInteger(s?.[field]) ? s[field] : d);
@@ -598,6 +651,24 @@ export function familyRulesOf(s) {
       off: new Set(Array.isArray(s?.familyAssistantOff) || s?.familyAssistantOff instanceof Set ? s.familyAssistantOff : []),
       texts: Object.fromEntries(ASSISTANT_KINDS.map((k) => [k, typeof s?.[`familyAssistant_${k}`] === 'string' && s[`familyAssistant_${k}`] ? s[`familyAssistant_${k}`] : ASSISTANT_TEXTS[k]])),
     },
+    // Faz 3: the score engine's numbers and the level tables.
+    growth: (() => {
+      const xp = stepsOf(s?.familyLevelXp, 10) ?? FAMILY_LEVELS.map((l) => l.xp);
+      const cap = capacitiesOf(s?.familyLevelCapacity, 10) ?? FAMILY_LEVELS.map((l) => l.capacity);
+      const names = levelNamesOf(s?.familyLevelNames, 10) ?? FAMILY_LEVELS.map((l) => l.name);
+      const akp = stepsOf(s?.familyMemberLevelAkp, 10) ?? MEMBER_LEVELS.map((l) => l.akp);
+      const mnames = levelNamesOf(s?.familyMemberLevelNames, 10) ?? MEMBER_LEVELS.map((l) => l.name);
+      return {
+        on: v('familyGrowthOn', 0) === 1,
+        axpPct: v('familyAxpPct', 100),
+        sources: Object.fromEntries(Object.entries(AKP_SOURCES).map(([k, x]) => [k, { label: x.label, points: v(`familyAkp_${k}`, x.points), cap: v(`familyAkpCap_${k}`, x.cap) }])),
+        chatMinChars: v('familyChatMinChars', 3),
+        newbieAkp: v('familyNewbieAkp', 50),
+        activity: { high: v('familyActiveHighPct', 60), low: v('familyActiveLowPct', 30) },
+        levels: FAMILY_LEVELS.map((l, i) => ({ n: l.n, name: names[i], xp: xp[i], capacity: cap[i] })),
+        memberLevels: MEMBER_LEVELS.map((l, i) => ({ n: l.n, name: mnames[i], akp: akp[i] })),
+      };
+    })(),
   };
 }
 
@@ -1598,6 +1669,8 @@ export const REGISTRY = {
   },
   ...autoEntries(),
   ...assistantEntries(),
+  ...roomEntries(GROWTH_AMOUNTS),
+  ...growthEntries(),
   admin_site: {
     field: 'adminSite',
     group: 'Yönetim',
@@ -1737,6 +1810,12 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     familyCategories: val('family_categories'),
     familyAssistantOff: readOnlySet(val('family_assistant_off')),
     ...Object.fromEntries(ASSISTANT_KINDS.map((k) => [`familyAssistant_${k}`, val(`family_assistant_${k}`)])),
+    ...Object.fromEntries(Object.entries(GROWTH_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    familyLevelXp: val('family_level_xp'),
+    familyLevelCapacity: val('family_level_capacity'),
+    familyLevelNames: val('family_level_names'),
+    familyMemberLevelAkp: val('family_member_level_akp'),
+    familyMemberLevelNames: val('family_member_level_names'),
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),

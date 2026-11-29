@@ -26,6 +26,7 @@ import { whoIs } from './public-no.mjs';
 import { WEEK, addMember, closeFamily, familyCapacity, familyId, familyLevel, familyView, iso, lockFamily, logFamily, myMembership, rankHasRoom } from './families.mjs';
 import { roleOfRank } from './family-rules.mjs';
 import { assistantSay, chatChanged } from './family-assistant.mjs';
+import { growthLevel, growthSweep } from './family-score.mjs';
 
 async function admin(req) {
   const u = await auth(req);
@@ -373,11 +374,14 @@ export async function familySweep() {
       counted = r.rowCount;
       // A level reached: Aile Asistanı says it once (the first count only remembers the level; a level lost when members
       // leave is remembered quietly).
-      const levels = (await c.query('SELECT st.family_id, st.power, st.level FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL')).rows;
+      // Aile Faz 3: points of the minute (room, talk, gifts), the transition's starting experience, the activity status.
+      await growthSweep().catch((e) => console.error('family growth', e.message));
+      const levels = (await c.query('SELECT st.family_id, st.power, st.level, f.xp FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL')).rows;
       for (const x of levels) {
-        const now = familyLevel(Number(x.power));
+        const g = growthLevel(x.xp);
+        const now = g ? g.level : familyLevel(Number(x.power));
         if (now === x.level) continue;
-        if (x.level > 0 && now > x.level) await assistantSay(c, x.family_id, 'level', { seviye: now, kapasite: familyCapacity(now) }, { push: true }).catch((e) => console.error('family level', e.message));
+        if (x.level > 0 && now > x.level) await assistantSay(c, x.family_id, 'level', { seviye: now, kapasite: g ? g.capacity : familyCapacity(now) }, { push: true }).catch((e) => console.error('family level', e.message));
         await c.query('UPDATE family_stats SET level = $2 WHERE family_id = $1', [x.family_id, now]);
       }
       // A family's birthday, once a day.

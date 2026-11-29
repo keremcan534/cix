@@ -73,7 +73,18 @@ export type LiveFamily = {
   disbandAt: string | null;
   /** Members seen in the app this week (0 when not counted). */
   active: number;
+  // Faz 3 (the new levels on): the experience, its level's name and steps, the union points, the activity status.
+  // levelName null: the new levels are off (or an older server), the level is the gift power's.
+  xp: number;
+  abp: number;
+  levelName: string | null;
+  xpFrom: number | null;
+  xpNext: number | null;
+  activity: FamilyActivity | null;
 };
+export type FamilyActivity = 'cok_aktif' | 'aktif' | 'sakin' | 'hareketsiz';
+export const ACTIVITY_NAME: Record<FamilyActivity, string> = { cok_aktif: 'Çok Aktif', aktif: 'Aktif', sakin: 'Sakin', hareketsiz: 'Hareketsiz' };
+const ACTIVITIES = Object.keys(ACTIVITY_NAME) as FamilyActivity[];
 export type FamilyMember = FamilyPerson & {
   role: FamilyRole;
   rank: FamilyRank;
@@ -172,6 +183,12 @@ export function normalizeFamily(f: LiveFamily): LiveFamily {
     status: oneOf(x.status, ['active', 'restricted', 'suspended'] as const, 'active'),
     disbandAt: typeof x.disbandAt === 'string' ? x.disbandAt : null,
     active: num(x.active),
+    xp: num(x.xp),
+    abp: num(x.abp),
+    levelName: typeof x.levelName === 'string' && x.levelName ? x.levelName : null,
+    xpFrom: typeof x.xpFrom === 'number' ? x.xpFrom : null,
+    xpNext: typeof x.xpNext === 'number' ? x.xpNext : null,
+    activity: typeof x.activity === 'string' && (ACTIVITIES as string[]).includes(x.activity) ? (x.activity as FamilyActivity) : null,
   };
 }
 const NO_MAY: FamilyMay = {
@@ -626,6 +643,94 @@ const myRoomOf = (v: unknown): MyRoom | null => {
 export const rooms = () => api.apiRequest<{ rooms: unknown[]; mine?: unknown }>('GET', '/api/family/rooms').then((r) => ({ rooms: roomsOf(r), mine: myRoomOf(r.mine) }));
 export const linkRoom = (room: string, kind: FamilyRoomKind) => api.apiRequest<{ rooms: unknown[] }>('POST', '/api/family/rooms/link', { room, kind }).then(roomsOf);
 export const unlinkRoom = (room: string) => api.apiRequest<{ rooms: unknown[] }>('POST', '/api/family/rooms/unlink', { room }).then(roomsOf);
+
+// --- Faz 3: gelişim (server/api/family-score.mjs) ---
+export type GrowthTask = {
+  id: string;
+  name: string;
+  description: string;
+  scope: 'daily' | 'weekly' | 'family' | 'special';
+  metric: string;
+  goal: number;
+  progress: number;
+  akp: number;
+  abp: number;
+  done: boolean;
+  claimed: boolean;
+  claimable: boolean;
+  blocked: boolean;
+  minMembers: number;
+  endsAt: string | null;
+};
+export type GrowthSource = { id: string; label: string; points: number; cap: number; earned: number };
+export type Growth = {
+  on: boolean;
+  family: { level: number; name: string; xp: number; from: number; next: number | null; nextName: string | null; capacity: number; abp: number; activity: FamilyActivity; activityName: string };
+  me: { level: number; name: string; akp: number; from: number; next: number | null; nextName: string | null; week: number };
+  sources: GrowthSource[];
+  tasks: GrowthTask[];
+  recent: { metric: string; label: string; akp: number; at: string; reversed: boolean }[];
+};
+const SCOPES = ['daily', 'weekly', 'family', 'special'] as const;
+/** The growth answer, every field checked; null when the new levels are off or the answer is malformed. */
+export function growthOf(v: unknown): Growth | null {
+  const r = (v && typeof v === 'object' ? v : null) as Record<string, unknown> | null;
+  if (!r || r.on !== true) return null;
+  const f = (r.family ?? {}) as Record<string, unknown>;
+  const m = (r.me ?? {}) as Record<string, unknown>;
+  const nOrNull = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  const list = (x: unknown) => (Array.isArray(x) ? x : []).filter((i): i is Record<string, unknown> => !!i && typeof i === 'object');
+  return {
+    on: true,
+    family: {
+      level: num(f.level, 1),
+      name: str(f.name),
+      xp: num(f.xp),
+      from: num(f.from),
+      next: nOrNull(f.next),
+      nextName: typeof f.nextName === 'string' ? f.nextName : null,
+      capacity: num(f.capacity),
+      abp: num(f.abp),
+      activity: oneOf(f.activity, ACTIVITIES, 'sakin'),
+      activityName: str(f.activityName, 'Sakin'),
+    },
+    me: { level: num(m.level, 1), name: str(m.name), akp: num(m.akp), from: num(m.from), next: nOrNull(m.next), nextName: typeof m.nextName === 'string' ? m.nextName : null, week: num(m.week) },
+    sources: list(r.sources)
+      .filter((x) => typeof x.id === 'string')
+      .map((x) => ({ id: str(x.id), label: str(x.label), points: num(x.points), cap: num(x.cap), earned: num(x.earned) })),
+    tasks: list(r.tasks)
+      .filter((x) => typeof x.id === 'string')
+      .map((x) => ({
+        id: str(x.id),
+        name: str(x.name),
+        description: str(x.description),
+        scope: oneOf(x.scope, SCOPES, 'daily'),
+        metric: str(x.metric),
+        goal: Math.max(1, num(x.goal, 1)),
+        progress: num(x.progress),
+        akp: num(x.akp),
+        abp: num(x.abp),
+        done: x.done === true,
+        claimed: x.claimed === true,
+        claimable: x.claimable === true,
+        blocked: x.blocked === true,
+        minMembers: num(x.minMembers),
+        endsAt: typeof x.endsAt === 'string' ? x.endsAt : null,
+      })),
+    recent: list(r.recent).map((x) => ({ metric: str(x.metric), label: str(x.label), akp: num(x.akp), at: str(x.at), reversed: x.reversed === true })),
+  };
+}
+/** My family's growth; null when the new levels are off or the server is older (no such address). */
+export const growth = () =>
+  api.apiRequest<unknown>('GET', '/api/family/growth').then(growthOf, (e: unknown) => {
+    if ((e as { status?: number })?.status === 404) return null;
+    throw e;
+  });
+/** Takes a finished task's reward; resolves with what it gave and the growth as it now is. */
+export const claimTask = (task: string) =>
+  api.apiRequest<{ akp?: number; abp?: number; growth?: unknown }>('POST', '/api/family/tasks/claim', { task }).then((r) => ({ akp: num(r.akp), abp: num(r.abp), growth: growthOf(r.growth) }));
+/** A bar's fill between a step's start and the next (1 at the top level). */
+export const stepProgress = (value: number, from: number, next: number | null) => (next === null || next <= from ? 1 : Math.min(1, Math.max(0, (value - from) / (next - from))));
 
 /** May I (rank `mine`) act on someone of rank `theirs` with `perm`? Only below my own rank. */
 export const mayActOn = (may: FamilyMay, perm: 'kick' | 'ranks' | 'chat', mine: FamilyRank | null, theirs: FamilyRank) => !!mine && may[perm] && rankStep(theirs) > rankStep(mine);

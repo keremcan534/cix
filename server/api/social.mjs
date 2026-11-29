@@ -206,6 +206,10 @@ export async function eraseAccount(c, id, phone) {
     await c.query('UPDATE family_invite_links SET revoked_at = now() WHERE created_by = $1 AND revoked_at IS NULL', [id]);
     // Aile Faz 2: where they read up to, their notification choices and mutes; their rooms leave the families.
     await c.query('DELETE FROM family_reads WHERE user_id = $1', [id]);
+    // Aile Faz 3: the day counts and people talked to go; the score events stay (the family's experience is made of
+    // them; the account itself is anonymised).
+    await c.query('DELETE FROM family_day_counts WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM family_day_peers WHERE user_id = $1 OR peer = $1', [id]);
     await c.query('DELETE FROM family_prefs WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_mutes WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_rooms WHERE room_id IN (SELECT id FROM rooms WHERE owner = $1)', [id]);

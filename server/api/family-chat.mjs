@@ -22,6 +22,7 @@ import { HttpError, assertClean, auth, db, env, int, limit, publicText, readJson
 import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
 import { chatChanged } from './family-assistant.mjs';
+import { chatScored } from './family-score.mjs';
 import { iso, lockFamily, logFamily, memberIn, myMembership, rules } from './families.mjs';
 import { rankStep, stripMentions } from './family-rules.mjs';
 import { keyOf, readStored, removeFiles, storageOn, verifyUpload } from './media.mjs';
@@ -216,6 +217,9 @@ export const familyChatRoutes = {
       return { id: m.id, named };
     });
     const message = view((await db.query(`${SELECT} WHERE m.id = $1`, [row.id])).rows[0]);
+    // Aile Faz 3: a valid line gives chat points; an answer or a mention counts the people talked to today.
+    const replyAuthor = replyTo ? (await db.query('SELECT author FROM family_messages WHERE id = $1', [replyTo])).rows[0]?.author : null;
+    await chatScored(me.id, id, { id: row.id, text: body, kind, replyAuthor, mentions: row.named }).catch((e) => console.error('family chat points', e.message));
     chatChanged(id, { id: message.id });
     void tellOf(id, me, message, row.named, kind === 'announcement').catch(() => {});
     return { message };
