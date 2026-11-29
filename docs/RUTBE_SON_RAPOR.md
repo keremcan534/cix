@@ -23,7 +23,7 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | 9 | Uygulama | cix#257 | Faz 4: mesaj balonu, sohbet teması, profil bandı ve ışığı, ziyaretçi geçmişi |
 | 10 | Uygulama | cix#258 | Faz 5: oda karşılama mesajı |
 | 11 | Uygulama | cix#260 | Faz 6: süre bildirimleri ve alım önizlemesi; bu rapor (Faz 7) |
-| 12 | Uygulama | cix#{C8} | Faz 8: sahiplerin kararları (ziyaret 30 gün, kademe eşyaları, giriş müziği, çeviri) |
+| 12 | Uygulama | cix#264 | Faz 8: sahiplerin kararları (ziyaret 30 gün, kademe eşyaları, giriş müziği, çeviri) |
 
 ## 25 ayrıcalığın durumu
 
