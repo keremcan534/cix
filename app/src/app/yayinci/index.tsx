@@ -198,9 +198,8 @@ function Dashboard() {
               ? `${RULES.agencyHostInactiveDays} gün çevrimiçi olmazsan ajanstan düşersin. Döndüğünde ${RULES.hostAgencyJoinDays} gün içinde bir ajansa katılabilirsin; katılmazsan yönetim yayıncısı olursun. Kazancın etkilenmez.`
               : `Kayıttan itibaren ${RULES.hostAgencyJoinDays} gün içinde bir ajansa katılmazsan yönetim hesabına (platform) bağlanırsın: kazancını almaya ve para çekmeye sorunsuz devam edersin, sadece senin üzerinden ajans komisyonu oluşmaz. ${joinDaysLeft > 0 ? `Kalan süre: ${joinDaysLeft} gün.` : 'Bu süre doldu: yönetim yayıncısısın. Bir ajansa artık kodla katılamazsın, yalnız ajansın ve merkezin onayladığı transfer talebiyle geçebilirsin.'}`}
           </Text>
-          {!agency && (
-            <TextLink title={joinDaysLeft > 0 ? 'Ajansa katıl' : 'Transfer talebi oluştur'} color={colors.gold} onPress={() => router.push('/ajans')} />
-          )}
+          {/* Joining is Ben › Yayıncı ol only (owners, 29 Nov 2026); a streamer past her days still asks for a transfer here. */}
+          {!agency && joinDaysLeft <= 0 && <TextLink title="Transfer talebi oluştur" color={colors.gold} onPress={() => router.push('/ajans')} />}
         </View>
 
         <Card style={{ gap: 10 }}>
@@ -245,6 +244,7 @@ function Dashboard() {
           <Stat label="Para çekme" value={`${withdrawals.length} talep`} />
         </View>
 
+        {agency && (
         <Pressable onPress={() => router.push('/ajans')}>
           <Card style={styles.perk}>
             <Text style={{ fontSize: 28 }}>{agency?.logo ?? '🏢'}</Text>
@@ -255,6 +255,7 @@ function Dashboard() {
             <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
           </Card>
         </Pressable>
+        )}
 
         <Analytics />
 

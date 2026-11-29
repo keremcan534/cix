@@ -1093,7 +1093,8 @@ export default function UserProfile() {
             <>
               <GuardWall hero people={guardPeople} mine={myGuard} off={guardArea.off} onPress={openGuard} onOpen={openPerson} />
               <RelationWall compact owner={user.avatar} partner={partner} days={bondDaysNow || null} onPress={toBonds} />
-              {showAgency && <AffiliationBlock title="Ajans" icon="business" item={agency} empty="Henüz bir ajansa katılmadın" emptyHref={isMe ? '/ajans' : undefined} />}
+              {/* No agency: no block and no way to join from here (owners, 29 Nov 2026: only Ben › Yayıncı ol). */}
+              {showAgency && <AffiliationBlock title="Ajans" icon="business" item={agency} empty="Henüz bir ajansa katılmadın" />}
               {showAgency && <AffiliationBlock title="Aile" icon="people" item={kabile} empty="Henüz bir aileye katılmadın" emptyHref={isMe ? '/aile' : undefined} />}
               <SectionLabel icon="link" title="Bağlantılar" />
               <ConnectionCounts
