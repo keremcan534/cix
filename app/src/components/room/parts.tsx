@@ -69,6 +69,7 @@ export function Seat({
   teamColor,
   pkPoints,
   cilve,
+  cilveTop,
   avatarSize,
   slotWidth,
   roomTop,
@@ -117,6 +118,8 @@ export function Seat({
   pkPoints?: number;
   /** Cilveli Mod on (lib/live/cilve): the gift coins this person got in the room today, on the PK pill's line (a PK's own pill wins). */
   cilve?: number;
+  /** Cilveli Mod: the room's first in cilve now (owners, 30 Nov 2026: a crown on #1 all the while, as the PK's first). */
+  cilveTop?: boolean;
   /** Layout overrides (team PK arena). */
   avatarSize?: number;
   slotWidth?: number;
@@ -212,7 +215,7 @@ export function Seat({
   const frameSize = Math.round(size * HOST_FRAME_SCALE);
   const muteText = modMuted ? ', yönetim tarafından susturuldu' : muted ? ', mikrofonu kapalı' : '';
   const label = user
-    ? `${index + 1}. mikrofon, ${user.name}${similarity !== undefined ? `, sana yüzde ${similarity} benzer` : ''}${muteText}${pkPoints !== undefined ? `, ${pkPoints} PK puanı` : ''}`
+    ? `${index + 1}. mikrofon, ${user.name}${similarity !== undefined ? `, sana yüzde ${similarity} benzer` : ''}${muteText}${pkPoints !== undefined ? `, ${pkPoints} PK puanı` : ''}${cilveTop ? ', cilvede birinci' : ''}`
     : `${index + 1}. mikrofon, ${locked ? 'kilitli' : invitee ? `${invitee} için davet bekliyor` : 'boş'}`;
 
   return (
@@ -272,6 +275,14 @@ export function Seat({
             </LinearGradient>
           )}
           {teamColor && user && <View pointerEvents="none" style={[styles.teamRing, { width: size + 8, height: size + 8, borderRadius: (size + 8) / 2, borderColor: teamColor }]} />}
+          {/* Cilvede birinci: a crown on the face's top left, tilted, clear of a frame's own ornament at the top. */}
+          {cilveTop && user && !mini && (
+            <Icon3D
+              name="crown"
+              size={Math.round(Math.max(14, size * 0.4))}
+              style={{ position: 'absolute', top: -Math.round(size * 0.22), left: -Math.round(size * 0.1), transform: [{ rotate: '-24deg' }], zIndex: 3 }}
+            />
+          )}
           {camera && user && (
             <View style={styles.camBadge} accessibilityLabel="Kamerası açık">
               <Ionicons name="videocam" size={10} color={semantic.liveInk} />

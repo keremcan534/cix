@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CILVE_OFF, cilveText, parseCilve } from '@/lib/cilve';
+import { CILVE_OFF, cilveLeaders, cilveText, parseCilve } from '@/lib/cilve';
 import { isServerChatClear, isServerCilve, parseSignal } from '@/lib/live/room-bus';
 
 test('parseCilve: açık, kapalı, bozuk cevap', () => {
@@ -35,4 +35,11 @@ test('sunucu paketleri: cilve ve sohbet temizleme; bir telefon gönderemez', () 
   // From a phone the same shapes are not a signal at all.
   assert.equal(parseSignal({ type: 'chatClear' }), null);
   assert.equal(parseSignal({ t: 'chatClear' }), null);
+});
+
+test('taç: mikrofondakilerden cilvesi en yüksek olan; eşitlikte ikisi; kimse yoksa yok', () => {
+  assert.deepEqual([...cilveLeaders({ a: 300, b: 900, c: 50, d: 5000 }, ['a', null, 'b', 'c'])], ['b'], 'mikrofonda olmayan d sayılmaz');
+  assert.deepEqual([...cilveLeaders({ a: 400, b: 400 }, ['a', 'b'])].sort(), ['a', 'b']);
+  assert.equal(cilveLeaders({}, ['a', 'b']).size, 0, 'hediye yokken taç yok');
+  assert.equal(cilveLeaders({ a: 10 }, [null, null]).size, 0);
 });
