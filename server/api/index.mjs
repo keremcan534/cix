@@ -85,6 +85,7 @@ import { familyRoomRoutes } from './family-rooms.mjs';
 import { familyScoreRoutes } from './family-score.mjs';
 import { familyCompeteRoutes } from './family-compete.mjs';
 import { familyEcoRoutes } from './family-eco.mjs';
+import { familyGuardRoutes } from './family-guard.mjs';
 import { familyAdminRoutes, startFamilySweep, stopFamilySweep } from './family-admin.mjs';
 import { exchangeOk } from './live-registry.mjs';
 import { live, liveSettingsRoutes, refreshLive, startLiveSync, stopLiveSync } from './live-settings.mjs';
@@ -394,6 +395,7 @@ const routes = {
   ...familyScoreRoutes,
   ...familyCompeteRoutes,
   ...familyEcoRoutes,
+  ...familyGuardRoutes,
   ...familyAdminRoutes,
   ...purchaseRoutes,
   ...vipRoutes,

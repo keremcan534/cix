@@ -8,7 +8,7 @@ export const EXPORTED = [
   'spend_limits', 'calls', 'wheel_spins', 'lucky_sends', 'lucky_bags', 'lucky_bag_grabs', 'lucky_bag_entries',
   'rooms', 'room_admins', 'room_djs', 'room_members', 'room_bans', 'presence_log', 'room_animations', 'room_events',
   'room_event_going', 'music_tracks', 'families', 'family_members', 'family_requests', 'family_invites',
-  'family_messages', 'family_checkins', 'family_chest_claims', 'family_log', 'family_transfers', 'family_invite_links', 'family_reads', 'family_prefs', 'family_mutes', 'family_rooms', 'family_score_events', 'family_day_counts', 'family_day_peers', 'family_task_claims', 'family_challenges', 'family_member_owned', 'family_chest_opens', 'family_monument_seen', 'bonds', 'agencies', 'agency_streamers',
+  'family_messages', 'family_checkins', 'family_chest_claims', 'family_log', 'family_transfers', 'family_invite_links', 'family_reads', 'family_prefs', 'family_mutes', 'family_rooms', 'family_score_events', 'family_day_counts', 'family_day_peers', 'family_task_claims', 'family_challenges', 'family_member_owned', 'family_chest_opens', 'family_monument_seen', 'family_suspicions', 'bonds', 'agencies', 'agency_streamers',
   'agency_requests', 'agency_transfers', 'agency_messages', 'profile_visits', 'reports', 'user_sanctions', 'sanction_appeals',
   'contact_refusals', 'team_notices', 'team_notice_seen', 'support_tickets', 'support_messages', 'data_exports',
   'profile_extras', 'profile_photos', 'privacy_settings', 'call_history_cleared', 'room_mic_invites', 'room_polls',

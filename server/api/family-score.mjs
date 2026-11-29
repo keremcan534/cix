@@ -15,7 +15,8 @@
 //   POST /api/admin/families/tasks { id, name, … }       → { task }                       (admin: add or change)
 import { HttpError, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
 import { panelDetail } from './panel.mjs';
-import { ACTIVITY, GIFT_UNIT_COINS, ROOM_UNIT_MIN, VOICE_UNIT_SEC, activityOf, levelOfXp, memberLevelOf, seedXpFor } from './family-rules.mjs';
+import { isHeld } from './family-guard.mjs';
+import { ACTIVITY, GIFT_UNIT_COINS, ROOM_UNIT_MIN, VOICE_UNIT_SEC, activityOf, levelOfXp, memberLevelOf } from './family-rules.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 
@@ -33,6 +34,11 @@ const dayKey = (d) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMon
 export function growthLevel(xp) {
   const g = growth();
   return g.on ? levelOfXp(g.levels, Number(xp) || 0) : null;
+}
+/** growthLevel with the rules read once, for a loop over every family (Faz 6: read per row it was 0,7 s at 10.000). */
+export function growthLevels() {
+  const g = growth();
+  return (xp) => (g.on ? levelOfXp(g.levels, Number(xp) || 0) : null);
 }
 
 /** A member's personal level for their profile (Faz 3 on), else nothing. */
@@ -85,6 +91,8 @@ export async function award(c, { uid, fid, metric, source, points = null, abp = 
   await c.query('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [fid]);
   const m = (await c.query('SELECT akp, joined_at FROM family_members WHERE user_id = $1 AND family_id = $2 FOR UPDATE', [uid, fid])).rows[0];
   if (!m) return 0;
+  // Aile Faz 6: while staff look at a flag on them in this family, their points wait.
+  if (await isHeld(c, uid, fid)) return 0;
   const earned = Number((await c.query(`SELECT COALESCE(sum(akp), 0) AS n FROM family_score_events WHERE user_id = $1 AND day = ${TODAY} AND metric = $2 AND reversed_at IS NULL`, [uid, metric])).rows[0].n);
   const akp = src ? Math.max(0, Math.min(want, src.cap - earned)) : want;
   if (akp <= 0 && !abp) return 0;
@@ -171,15 +179,18 @@ export async function growthSweep() {
   const g = growth();
   if (!g.on) return;
   const day = dayKey((await db.query(`SELECT ${TODAY} AS d`)).rows[0].d);
-  // The transition (owners' decision #4): each family once, at the floor of the level that takes all its members.
-  const unseeded = (await db.query('SELECT f.id, (SELECT count(*) FROM family_members m WHERE m.family_id = f.id)::int AS members FROM families f WHERE f.closed_at IS NULL AND f.xp_seeded_at IS NULL LIMIT 500')).rows;
-  for (const f of unseeded)
-    await tx(async (c) => {
-      await c.query('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [f.id]);
-      const xp = seedXpFor(g.levels, f.members);
-      if (xp) await write(c, { fid: Number(f.id), metric: 'seed', source: 'seed', axp: xp, reason: `Geçiş: ${f.members} üye için başlangıç deneyimi` });
-      await c.query('UPDATE families SET xp_seeded_at = now() WHERE id = $1', [f.id]);
-    });
+  // The transition (owners' decision #4): every family not yet given it, in one statement (Faz 6: 10.000 families at
+  // once, not 500 a minute): the floor of the lowest level whose capacity takes all its members (the top level's above
+  // the top capacity), written as a score event of its own so staff can take it back.
+  await db.query(
+    `WITH s AS (SELECT f.id, (SELECT count(*) FROM family_members m WHERE m.family_id = f.id)::int AS members FROM families f
+                 WHERE f.closed_at IS NULL AND f.xp_seeded_at IS NULL FOR UPDATE OF f SKIP LOCKED),
+          x AS (SELECT s.id, s.members, COALESCE((SELECT l.xp FROM unnest($1::bigint[], $2::int[]) AS l(xp, cap) WHERE l.cap >= s.members ORDER BY l.xp LIMIT 1), $3::bigint) AS xp FROM s),
+          e AS (INSERT INTO family_score_events (family_id, metric, source, axp, reason)
+                SELECT id, 'seed', 'seed', xp, 'Geçiş: ' || members || ' üye için başlangıç deneyimi' FROM x WHERE xp > 0 ON CONFLICT DO NOTHING RETURNING family_id, axp)
+     UPDATE families f SET xp = f.xp + COALESCE(e.axp, 0), xp_seeded_at = now() FROM x LEFT JOIN e ON e.family_id = x.id WHERE f.id = x.id`,
+    [g.levels.map((l) => l.xp), g.levels.map((l) => l.capacity), g.levels[g.levels.length - 1].xp],
+  );
   // The family rooms: linked ones and the leader's open room.
   const ROOMS = `SELECT fr.family_id, 'oda-' || fr.room_id::text AS room FROM family_rooms fr JOIN families f ON f.id = fr.family_id AND f.closed_at IS NULL
                  UNION SELECT f.id, 'oda-' || r.id::text FROM families f JOIN rooms r ON r.owner = f.leader AND r.closed_at IS NULL WHERE f.closed_at IS NULL`;
@@ -228,7 +239,9 @@ export async function growthSweep() {
   await awardUnits(gifts, 'gift', GIFT_UNIT_COINS, day);
   // Activity status from the minute's count of active members (family_stats).
   await db.query(
-    `UPDATE family_stats SET activity = CASE WHEN members = 0 OR active7 = 0 THEN 'hareketsiz' WHEN active7 * 100 >= members * $1 THEN 'cok_aktif' WHEN active7 * 100 >= members * $2 THEN 'aktif' ELSE 'sakin' END`,
+    `UPDATE family_stats SET activity = x.a FROM (SELECT family_id, CASE WHEN members = 0 OR active7 = 0 THEN 'hareketsiz' WHEN active7 * 100 >= members * $1 THEN 'cok_aktif'
+                                                     WHEN active7 * 100 >= members * $2 THEN 'aktif' ELSE 'sakin' END AS a FROM family_stats) x
+      WHERE family_stats.family_id = x.family_id AND family_stats.activity IS DISTINCT FROM x.a`,
     [g.activity.high, g.activity.low],
   );
 }
@@ -290,6 +303,8 @@ export async function growthOf(uid) {
     me: { ...memberLevelOf(g.memberLevels, Number(m.akp)), week: m.akp_week_of && dayKey(m.akp_week_of) === week ? m.akp_week : 0 },
     sources: Object.entries(g.sources).map(([id, x]) => ({ id, label: x.label, points: x.points, cap: x.cap, earned: earned.find((e) => e.metric === id)?.n ?? 0 })),
     tasks: g.on ? await tasksOf(uid, fid) : [],
+    // Faz 6: my points here are held while staff look (the app offers an appeal).
+    held: await isHeld(db, uid, fid),
     recent: recent.map((x) => ({ metric: x.metric, label: g.sources[x.metric]?.label ?? (x.metric === 'staff' ? 'Yönetim düzeltmesi' : x.metric), akp: x.akp, at: x.created_at, reversed: !!x.reversed_at })),
   };
 }

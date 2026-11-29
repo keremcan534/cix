@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
-import { Text } from '@/components/text';
+import { Text, TextInput } from '@/components/text';
 import { Card, Header } from '@/components/ui';
 import { KABILE_ROUTES } from '@/data/kabile';
 import { showAlert } from '@/lib/alert';
@@ -81,7 +81,8 @@ export function FamilyGrowth({ g, onChange }: { g: fam.Growth; onChange: (next: 
     <SafeAreaView style={styles.safe}>
       <Backdrop scene={SCENES.family} />
       <Header title="Görev Merkezi" />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        {g.held && <HeldCard />}
         <LinearGradient colors={['#3B0D3A', '#1F0A2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <View style={styles.rowBetween}>
             <View style={styles.lvBadge}>
@@ -236,6 +237,42 @@ export function FamilyGrowth({ g, onChange }: { g: fam.Growth; onChange: (next: 
   );
 }
 
+/** My points in this family wait while staff look (Faz 6); I can write why it's all right. */
+function HeldCard() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const [text, setText] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const send = () => {
+    if (busy || text.trim().length < 10) return showAlert('Biraz daha yaz', 'İtirazın en az 10 harf olmalı.');
+    setBusy(true);
+    fam.appeal(text.trim()).then(
+      () => setSent(true),
+      (e) => showAlert('Gönderilemedi', message(e)),
+    ).finally(() => setBusy(false));
+  };
+  return (
+    <View style={[styles.held, { borderColor: colors.gold }]}>
+      <View style={styles.row}>
+        <Ionicons name="hourglass-outline" size={20} color={colors.gold} />
+        <Text style={[styles.title, { flex: 1 }]}>Katkı puanların inceleniyor</Text>
+      </View>
+      <Text style={styles.dim}>Hesabında olağan dışı bir durum görüldü; yönetim bakarken bu ailedeki yeni puanların bekletiliyor. Hiçbir şey silinmedi.</Text>
+      {sent ? (
+        <Text style={[styles.dim, { color: colors.green }]}>İtirazın yönetime iletildi.</Text>
+      ) : (
+        <>
+          <TextInput value={text} onChangeText={setText} placeholder="Durumu açıkla (ör. telefonu kardeşimle paylaşıyorum)" placeholderTextColor={colors.textDim} style={styles.input} multiline maxLength={500} />
+          <Pressable onPress={send} style={[styles.btn, { alignSelf: 'flex-start' }]} accessibilityRole="button">
+            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>İtiraz gönder</Text>}
+          </Pressable>
+        </>
+      )}
+    </View>
+  );
+}
+
 const useStyles = makeStyles(({ colors, surface }) => ({
   safe: { flex: 1, backgroundColor: colors.bg },
   title: { color: colors.text, fontWeight: '800', fontSize: 15 },
@@ -266,4 +303,6 @@ const useStyles = makeStyles(({ colors, surface }) => ({
   reward: { color: colors.primary, fontWeight: '800', fontSize: 12.5 },
   btn: { minWidth: 52, height: 34, borderRadius: 17, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
   btnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  held: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 8, backgroundColor: 'rgba(246,189,96,0.08)' },
+  input: { backgroundColor: colors.cardAlt, borderRadius: 14, color: colors.text, fontSize: 15, paddingHorizontal: 12, paddingVertical: 10, minHeight: 70 },
 }));

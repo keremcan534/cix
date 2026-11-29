@@ -18,7 +18,7 @@
 //   GET  /api/admin/families/monument?id=        → { seasons }
 import { HttpError, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
 import { systemSay } from './family-assistant.mjs';
-import { monumentPointsOf, rankStep, stageOf } from './family-rules.mjs';
+import { rankStep } from './family-rules.mjs';
 import { write } from './family-score.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
@@ -113,46 +113,79 @@ export async function ecoSweep() {
   await monumentCount(r.eco.stages);
 }
 
-/** The month's Anıt points of every family with something this month, and the stages newly reached. */
+// A day's Anıt points per family, between `from` (inclusive) and `to` (exclusive), both SQL dates (the same rules as
+// family-rules.mjs monumentPointsOf: room minutes ≤ 60, chat lines ≤ 25 × 2, people ≤ 10 × 3, a visit 5 a member a
+// day; a task reward 10; each member active on a day 10).
+const pointsOf = (from, to) => `
+  d AS (SELECT c.family_id, c.user_id, c.day, c.metric, c.n FROM family_day_counts c JOIN families f ON f.id = c.family_id AND f.closed_at IS NULL
+         WHERE c.day >= ${from} AND c.day < ${to} AND c.metric IN ('room_min', 'chat', 'peers', 'visit') AND c.n > 0),
+  pts AS (SELECT family_id, sum(CASE metric WHEN 'room_min' THEN LEAST(n, 60) WHEN 'chat' THEN LEAST(n, 25) * 2 WHEN 'peers' THEN LEAST(n, 10) * 3 ELSE 5 END)::bigint AS p,
+                 count(DISTINCT (user_id, day))::bigint AS a FROM d GROUP BY 1),
+  tk AS (SELECT family_id, count(*)::bigint AS n FROM family_task_claims
+          WHERE user_id IS NOT NULL AND claimed_at >= (${from}::timestamp AT TIME ZONE '${TZ}') AND claimed_at < (${to}::timestamp AT TIME ZONE '${TZ}') GROUP BY 1),
+  tot AS (SELECT COALESCE(pts.family_id, tk.family_id) AS family_id, COALESCE(pts.p, 0) + COALESCE(tk.n, 0) * 10 + COALESCE(pts.a, 0) * 10 AS points
+            FROM pts FULL JOIN tk ON tk.family_id = pts.family_id)`;
+
+// The season's days before today are counted once a day into family_monuments.base (counts are only ever written
+// for today, so a past day never changes); the minute's count reads today's rows and adds it. Faz 6 load test: the
+// month's rows every minute were 1,3 s at 10.000 families on the month's third day, ten times that by its end.
+let based = '';
+/** The next count recounts the season's past days too (POST /api/admin/families/recount { full: true }). */
+export const recountMonumentDays = () => {
+  based = '';
+};
+
+/**
+ * The month's Anıt points of every family, in one statement, written in one upsert; only the families whose stage
+ * went up are then rewarded one by one. Faz 6: 10.000 families cost one pass, not 10.000 transactions a minute
+ * (docs/AILE_FAZ6.md).
+ */
 async function monumentCount(stages) {
-  const season = dayKey((await db.query(`SELECT ${MONTH} AS m`)).rows[0].m);
-  const rows = (
+  const now = (await db.query(`SELECT ${MONTH} AS m, ${TODAY} AS d`)).rows[0];
+  const season = dayKey(now.m);
+  const today = dayKey(now.d);
+  if (based !== `${season}:${today}`) {
+    await tx(async (c) => {
+      await c.query('UPDATE family_monuments SET base = 0, base_day = $2 WHERE season = $1 AND base_day IS DISTINCT FROM $2', [season, today]);
+      await c.query(
+        `WITH ${pointsOf('$1::date', '$2::date')}
+         INSERT INTO family_monuments (family_id, season, points, stage, base, base_day) SELECT family_id, $1::date, points, 0, points, $2::date FROM tot
+         ON CONFLICT (family_id, season) DO UPDATE SET base = EXCLUDED.base, base_day = EXCLUDED.base_day`,
+        [season, today],
+      );
+    });
+    based = `${season}:${today}`;
+  }
+  const goals = stages.map((s) => s.goal);
+  const up = (
     await db.query(
-      `SELECT d.family_id, d.user_id AS user, d.day, d.metric, d.n FROM family_day_counts d JOIN families f ON f.id = d.family_id AND f.closed_at IS NULL
-        WHERE d.day >= $1::date AND d.metric IN ('room_min', 'chat', 'peers', 'visit')`,
-      [season],
+      `WITH ${pointsOf('$2::date', '($2::date + 1)')},
+            old AS (SELECT family_id, stage, base FROM family_monuments WHERE season = $1::date),
+            al AS (SELECT COALESCE(old.family_id, tot.family_id) AS family_id, COALESCE(old.base, 0) + COALESCE(tot.points, 0) AS points
+                      FROM old FULL JOIN tot ON tot.family_id = old.family_id),
+            st AS (SELECT family_id, points, (SELECT count(*) FROM unnest($3::bigint[]) g WHERE g <= points)::int AS stage FROM al),
+            w AS (INSERT INTO family_monuments (family_id, season, points, stage, base, base_day)
+                  SELECT family_id, $1::date, points, stage, 0, $2::date FROM st
+                  ON CONFLICT (family_id, season) DO UPDATE SET points = EXCLUDED.points, stage = GREATEST(family_monuments.stage, EXCLUDED.stage), updated_at = now()
+                  WHERE family_monuments.points IS DISTINCT FROM EXCLUDED.points OR family_monuments.stage < EXCLUDED.stage RETURNING family_id, stage)
+       SELECT w.family_id, COALESCE(old.stage, 0) AS before, w.stage FROM w LEFT JOIN old ON old.family_id = w.family_id WHERE w.stage > COALESCE(old.stage, 0)`,
+      [season, today, goals],
     )
   ).rows;
-  const tasks = new Map(
-    (await db.query(`SELECT family_id, count(*)::int AS n FROM family_task_claims WHERE user_id IS NOT NULL AND claimed_at >= ($1::date::timestamp AT TIME ZONE '${TZ}') GROUP BY 1`, [season])).rows.map((x) => [String(x.family_id), x.n]),
-  );
-  const byFamily = new Map();
-  for (const x of rows) {
-    const k = String(x.family_id);
-    if (!byFamily.has(k)) byFamily.set(k, []);
-    byFamily.get(k).push({ user: x.user, day: dayKey(x.day), metric: x.metric, n: x.n });
-  }
-  for (const k of tasks.keys()) if (!byFamily.has(k)) byFamily.set(k, []);
-  const goals = stages.map((s) => s.goal);
-  for (const [fid, days] of byFamily) {
-    const points = monumentPointsOf(days, tasks.get(fid) ?? 0);
+  for (const x of up)
     await tx(async (c) => {
-      const before = (await c.query('SELECT stage FROM family_monuments WHERE family_id = $1 AND season = $2 FOR UPDATE', [fid, season])).rows[0]?.stage ?? 0;
-      const stage = Math.max(before, stageOf(goals, points));
-      await c.query(
-        `INSERT INTO family_monuments (family_id, season, points, stage) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (family_id, season) DO UPDATE SET points = EXCLUDED.points, stage = GREATEST(family_monuments.stage, EXCLUDED.stage), updated_at = now()`,
-        [fid, season, points, stage],
-      );
-      for (let n = before + 1; n <= stage; n++) {
+      const fid = Number(x.family_id);
+      for (let n = Number(x.before) + 1; n <= x.stage; n++) {
         const st = stages[n - 1];
         await c.query('UPDATE family_monuments SET reached = reached || jsonb_build_object($3::text, now()) WHERE family_id = $1 AND season = $2', [fid, season, String(n)]);
-        await write(c, { fid: Number(fid), metric: 'monument', source: `monument:${season}:${n}`, axp: st.axp, abp: st.abp, reason: `Birlik Anıtı: ${st.name}` });
-        await grantBySource(c, Number(fid), 'monument', (req) => req === n, `${season}:${n}`);
-        await systemSay(c, Number(fid), n === 5 ? '🏛️ Birlik Anıtı tamamlandı! Bu ay hep birlikte başardık.' : `🏛️ Birlik Anıtı’nda “${st.name}” aşaması tamamlandı!`, 'monument');
+        // Each stage once (its source): a count that runs twice gives nothing twice.
+        if (!(await c.query("SELECT 1 FROM family_score_events WHERE family_id = $1 AND user_id IS NULL AND source = $2", [fid, `monument:${season}:${n}`])).rowCount) {
+          await write(c, { fid, metric: 'monument', source: `monument:${season}:${n}`, axp: st.axp, abp: st.abp, reason: `Birlik Anıtı: ${st.name}` });
+          await grantBySource(c, fid, 'monument', (req) => req === n, `${season}:${n}`);
+          await systemSay(c, fid, n === 5 ? '🏛️ Birlik Anıtı tamamlandı! Bu ay hep birlikte başardık.' : `🏛️ Birlik Anıtı’nda “${st.name}” aşaması tamamlandı!`, 'monument');
+        }
       }
     });
-  }
 }
 
 // --- Routes -----------------------------------------------------------------------------------------------------------

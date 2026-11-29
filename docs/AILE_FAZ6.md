@@ -1,0 +1,79 @@
+# Aile — Faz 6 (optimizasyon ve güvenlik)
+
+Şartnamenin 30 ve 31. bölümleri: 10.000+ aile için ölçek ve hile önlemleri. Önceki fazlar:
+[`AILE_FAZ1.md`](AILE_FAZ1.md) … [`AILE_FAZ5.md`](AILE_FAZ5.md).
+
+## Ne değişti
+
+**Hile taraması.** Saatte bir (Canlı ayarlar › Aile güvenliği › Tarama sıklığı) aileler taranır ve bulunanlar panelin
+**Aileler › Şüpheli** sekmesine düşer:
+
+| Durum | Ne zaman işaretlenir (varsayılan) |
+| --- | --- |
+| Aynı cihazdan birden çok üye | Bir ailenin 2+ üyesi son 30 günde aynı telefonu kullandı |
+| Sık aile değiştirme | Son 7 günde 3+ kez aileye katıldı |
+| Karşılıklı büyük hediye | Aynı ailenin iki üyesi son 7 günde birbirine her yönde 20.000+ jetonluk hediye gönderdi |
+| Birçok ailede görev ödülü | Son 30 günde 2+ farklı ailede görev ödülü aldı |
+
+**Tarama hiçbir şeyi kendisi almaz** (şartnamenin "orantılı işlem" kuralı). Yönetim her kayda bakar ve gerekçeyle karar
+verir: **Beklet** (o kişinin o ailedeki yeni puanları bekler; kişi Görev Merkezi'nde bunu görür ve itiraz yazar),
+**Serbest bırak**, **Puanları geri al** (son 1–30 günün puan hareketleri; aile deneyimi ve kişinin katkısı düşer),
+**Temizle** (sorun yok). Her karar denetim kaydına yazılır; kişinin itirazı kaydın yanında görünür. Aynı evden aile
+üyeleri tek telefon kullanabilir: bu yüzden karar insana bırakıldı.
+
+**Uyarı.** Bakılmamış şüpheli kayıt 20'ye ulaşınca sunucunun sağlık uyarısı `family_suspicious` verir (15 dakikada
+bir çalışan uptime kontrolü GitHub'dan e-posta atar). Aileler › Genel bakış'ta bekleyen ve bekletilen kayıt sayısı görünür.
+
+**Performans.** Yük testi (aşağıda) dakikalık sayımın 10.000 ailede 7–9 saniye sürdüğünü gösterdi; düzeltmelerden sonra
+~0,7 saniye:
+
+| Adım | Önce | Sonra | Ne yapıldı |
+| --- | --- | --- | --- |
+| Haftalık prestij | 5,6 sn | 0,25 sn | Sorgu tek geçişe çevrildi (veritabanı her aileyi her aileyle karşılaştırıyordu). Artık 5 dakikada bir sayılır (listeler zaten 30 saniye önbellekte); hafta biterken kapanmadan önce son bir kez sayılır. |
+| Birlik Anıtı | 1,3 sn (ay sonunda ~13 sn olacaktı) | 0,43 sn | Ayın geçmiş günleri günde bir kez sayılıp saklanır; her dakika yalnız bugün okunur. |
+| Aile seviyeleri | 0,7 sn | 0,01 sn | Kurallar her aile için ayrı ayrı okunuyordu, artık bir kez. |
+| Aile özeti, puanlar | 0,15 sn | 0,03 sn | Yalnız değişen satırlar yazılır. |
+
+Yalnız değişen satırların yazılması diski de rahatlattı: aile özet tablosu her dakika 10.000 satırı yeniden yazıp 40 MB'tan
+85 MB'a şişiyordu, şimdi 3,4 MB'ta duruyor. Günlük aile sayımları **70 gün** saklanır (Görev Merkezi son 60 günü
+gösterir), eskisi günde bir silinir; yoksa 10.000 ailede günde ~45 MB büyüyüp hiç küçülmeyecekti. Gün ve zaman indeksleri
+eklendi; Birlik Anıtı'nın aşama ödülleri yalnız aşama atlayan ailelere ayrıca verilir. Sayım 5 saniyeyi geçerse sunucu
+günlüğüne hangi adımın ne kadar sürdüğünü yazar (`family sweep slow`).
+
+## Yük testi (yerel, canlı sunucuda asla)
+
+`server/infra/loadtest/family-load.mjs` bu makinede ayrı bir veritabanına aileleri, üyeleri ve günlerini doldurur,
+sonra dakikalık sayımı (aile özeti, puanlar, prestij, anıt, tarama) ve listeleri API üzerinden ölçer.
+
+```
+PGHOST=127.0.0.1 PGPORT=5432 POSTGRES_USER=postgres POSTGRES_PASSWORD=… node server/infra/loadtest/family-load.mjs --families 10000 --members 10 --days 3 --fresh
+```
+
+Veritabanı adı `similar_…_load` olmak zorunda, sunucu yalnız `127.0.0.1`. 30 Kasım 2026, bu geliştirme makinesi (paylaşılan
+Postgres), **10.000 aile, 100.000 kişi, 3 günlük etkinlik (841.000 günlük sayım satırı)**:
+
+| Ölçüm | Sonuç |
+| --- | --- |
+| Dakikalık sayım (sunucu açıldıktan sonra ilk) | 1,4 sn (Anıt'ın geçmiş günleri bir kez sayılır) |
+| Dakikalık sayım (sonrakiler) | ~0,7 sn (prestijin sayılmadığı dakikalarda ~0,5 sn) |
+| Sıralama listeleri | ilk okuma 50–80 ms, önbellekten 2–3 ms |
+| Üyenin ekranları (Aile, Görev Merkezi, prestij, anıt, hazine) | 4–19 ms |
+| Tablolar | günlük sayımlar 134 MB (3 gün), aile özeti 3,4 MB, anıt 4,6 MB, puan hareketleri 3 MB |
+
+Üretim makinesi (1 çekirdek) bu makineden yavaştır; 10.000 ailede dakikada yaklaşık bir saniyelik iş beklenir. Günlük
+sayımlar 70 günde 10.000 ailede ~3 GB eder: aile sayısı bunun üstüne çıkarken diski izleyin (`docs/YUK_TESTI.md`).
+
+## Eski uygulamalar
+
+Değişen bir şey yok; bekletme yalnız puanları etkiler, eski uygulama bunu görmez (yeni uygulama Görev Merkezi'nde
+gösterir).
+
+## Ayarlar ve geri alma
+
+Canlı ayarlar › Aile güvenliği: tarama açık/kapalı, sıklık, dört eşik, uyarı eşiği. Tarama kapatılınca yeni kayıt
+düşmez; bekletilen kişiler yönetim serbest bırakana kadar bekler. Göç `171_family_guard` yalnız ekler.
+
+## Bilerek bu fazda olmayanlar
+
+Ses etkinliğinin sahteliği (sessiz mikrofonla oturma) oda sıralamasının telefon raporuna bağlı; ayrı bir "sahte ses"
+kuralı yok. Davetle gelen hesapların gerçekliği Faz 3'teki "aktif yeni üye" eşiğiyle sınırlı (50 katkı).

@@ -695,6 +695,8 @@ export type Growth = {
   sources: GrowthSource[];
   tasks: GrowthTask[];
   recent: { metric: string; label: string; akp: number; at: string; reversed: boolean }[];
+  /** Faz 6: my points here wait while staff look at a flag (an appeal can be written). */
+  held: boolean;
 };
 const SCOPES = ['daily', 'weekly', 'family', 'special'] as const;
 /** The growth answer, every field checked; null when the new levels are off or the answer is malformed. */
@@ -743,8 +745,11 @@ export function growthOf(v: unknown): Growth | null {
         endsAt: typeof x.endsAt === 'string' ? x.endsAt : null,
       })),
     recent: list(r.recent).map((x) => ({ metric: str(x.metric), label: str(x.label), akp: num(x.akp), at: str(x.at), reversed: x.reversed === true })),
+    held: r.held === true,
   };
 }
+/** An appeal while my points are held (Faz 6): what I write goes to staff beside the flag. */
+export const appeal = (text: string) => api.apiRequest<{ ok: true }>('POST', '/api/family/appeal', { text });
 /** My family's growth; null when the new levels are off or the server is older (no such address). */
 export const growth = () =>
   api.apiRequest<unknown>('GET', '/api/family/growth').then(growthOf, (e: unknown) => {
