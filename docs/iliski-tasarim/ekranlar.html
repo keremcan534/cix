@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>İlişki sistemi — ekran tasarımları</title>
+<!--
+  İlişki sistemi (docs/ILISKI_SISTEMI_PLAN.md) için ekran taslakları. Uygulamanın kendi renkleri (app/src/theme.ts "Pembe"
+  koyu şema), yazı tipi (Plus Jakarta Sans) ve 3B görselleri (app/assets) kullanılır; ortak stiller Aile taslaklarıyla
+  aynıdır. Her <section class="shot"> bir ekran; JPG'ler docs/iliski-tasarim/*.jpg olarak bu sayfadan çekildi. On kalp
+  bu sayfada SVG ile çizilmiş taslaktır (gerçek görseller plandaki listeden gelir). Örnek isimler ve sayılar uydurmadır.
+-->
+<style>
+@font-face { font-family: 'Jakarta'; font-weight: 400; src: local('Plus Jakarta Sans'), url('../../app/node_modules/@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.ttf'); }
+@font-face { font-family: 'Jakarta'; font-weight: 600; src: local('Plus Jakarta Sans SemiBold'), url('../../app/node_modules/@expo-google-fonts/plus-jakarta-sans/600SemiBold/PlusJakartaSans_600SemiBold.ttf'); }
+@font-face { font-family: 'Jakarta'; font-weight: 700; src: local('Plus Jakarta Sans Bold'), url('../../app/node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf'); }
+@font-face { font-family: 'Jakarta'; font-weight: 800; src: local('Plus Jakarta Sans ExtraBold'), url('../../app/node_modules/@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf'); }
+:root {
+  --bg: #160E12; --card: #2A1A22; --card-alt: #36222D; --border: #4A3040;
+  --text: #FFFFFF; --dim: #CDB3C0; --faint: rgba(255,255,255,.55);
+  --pink: #FF5FA2; --pink-deep: #D02E78; --pink-fill: #B81F66; --coral: #FF6576;
+  --gold: #F6BD60; --gold-deep: #E89B2C; --green: #22C55E; --red: #FF7A82; --sky: #7DD3FC; --teal: #2DD4BF;
+  --tonal: rgba(255,95,162,.14); --tonal-text: #FFC2DC;
+  --rim: rgba(255,255,255,.07); --hair: rgba(255,255,255,.08);
+  --A: '../../app/assets';
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0c0709; font-family: 'Jakarta', system-ui, sans-serif; color: var(--text); padding: 40px; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; -webkit-font-smoothing: antialiased; }
+.shot { display: flex; flex-direction: column; gap: 10px; }
+.shot > h2 { font-size: 14px; font-weight: 700; color: var(--dim); letter-spacing: .2px; }
+
+/* The phone screen */
+.phone { width: 390px; min-height: 844px; position: relative; overflow: hidden; background: var(--bg); border-radius: 0; }
+.phone.fixed { height: 844px; }
+.scene { position: absolute; inset: 0 0 auto 0; height: 520px; background: url('../../app/assets/bg/sahne-aile.jpg') center 30% / cover; }
+.scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22,14,18,.35) 0%, rgba(22,14,18,.72) 45%, #160E12 100%); }
+.glow { position: absolute; width: 320px; height: 320px; border-radius: 50%; filter: blur(70px); opacity: .35; pointer-events: none; }
+.content { position: relative; z-index: 1; }
+.status { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 28px; font-weight: 700; font-size: 15px; }
+.status .icons { display: flex; gap: 6px; align-items: center; }
+.status .bat { width: 24px; height: 11px; border: 1.5px solid #fff; border-radius: 3px; position: relative; }
+.status .bat::after { content: ''; position: absolute; inset: 1.5px; right: 5px; background: #fff; border-radius: 1px; }
+.bars { display: flex; gap: 2px; align-items: flex-end; }
+.bars i { width: 3px; background: #fff; border-radius: 1px; }
+.header { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+.header h1 { flex: 1; text-align: center; font-size: 17px; font-weight: 800; }
+.hbtn { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.12); display: grid; place-items: center; flex: none; backdrop-filter: blur(8px); }
+.hbtn svg { width: 20px; height: 20px; }
+.pad { padding: 0 16px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.between { justify-content: space-between; }
+.grow { flex: 1; min-width: 0; }
+.card { background: rgba(42,26,34,.86); border: 1px solid var(--rim); border-radius: 18px; padding: 14px; backdrop-filter: blur(14px); }
+.card.alt { background: rgba(54,34,45,.9); }
+.card.glass { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.10); }
+.title { font-size: 16px; font-weight: 800; }
+.h3 { font-size: 14px; font-weight: 800; }
+.dim { color: var(--dim); font-size: 13px; line-height: 18px; }
+.tiny { color: var(--dim); font-size: 11.5px; line-height: 15px; }
+.gold { color: var(--gold); }
+.pinkt { color: var(--pink); }
+.green { color: var(--green); }
+.num { font-variant-numeric: tabular-nums; }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--tonal); color: var(--tonal-text); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.chip.gold { background: rgba(246,189,96,.16); color: var(--gold); }
+.chip.green { background: rgba(34,197,94,.15); color: #7EE2A4; }
+.chip.sky { background: rgba(125,211,252,.14); color: var(--sky); }
+.chip.ghost { background: rgba(255,255,255,.08); color: var(--dim); }
+.chip.red { background: rgba(255,122,130,.14); color: var(--red); }
+.tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 800; letter-spacing: .6px; color: #3B2300; background: linear-gradient(180deg, #F6BD60, #E89B2C); }
+.seg { display: flex; gap: 8px; overflow: hidden; }
+.seg span { height: 34px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 700; color: var(--dim); background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.06); white-space: nowrap; }
+.seg span.on { color: #2A0A18; background: linear-gradient(180deg, #FF5FA2, #F0468E); border-color: transparent; }
+.tabs { display: flex; background: rgba(255,255,255,.07); border-radius: 14px; padding: 4px; }
+.tabs span { flex: 1; text-align: center; height: 34px; line-height: 34px; border-radius: 10px; font-size: 13px; font-weight: 700; color: var(--dim); }
+.tabs span.on { background: var(--card-alt); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.btn { height: 50px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; font-size: 15.5px; color: #2A0A18; background: linear-gradient(180deg, #FF5FA2, #F0468E); box-shadow: 0 8px 22px rgba(255,95,162,.28); }
+.btn.sm { height: 34px; padding: 0 16px; font-size: 13px; box-shadow: none; }
+.btn.ghost { background: rgba(255,255,255,.09); color: #fff; box-shadow: none; border: 1px solid rgba(255,255,255,.1); }
+.btn.green { background: #15803D; color: #fff; box-shadow: none; }
+.btn .coin { width: 18px; height: 18px; }
+.bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.10); overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #FF5FA2, #F6BD60); }
+.bar.gold > i { background: linear-gradient(90deg, #E89B2C, #F6BD60); }
+.bar.green > i { background: linear-gradient(90deg, #15803D, #22C55E); }
+.bar.thin { height: 6px; }
+.av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff; flex: none; border: 2px solid rgba(255,255,255,.14); }
+.av.s { width: 28px; height: 28px; font-size: 11px; border-width: 1.5px; }
+.av.xs { width: 24px; height: 24px; font-size: 10px; border-width: 1.5px; }
+.c1 { background: linear-gradient(135deg, #FF8FC0, #D02E78); }
+.c2 { background: linear-gradient(135deg, #FFB088, #E0565F); }
+.c3 { background: linear-gradient(135deg, #F9D27A, #C98A1E); }
+.c4 { background: linear-gradient(135deg, #67E8D5, #0F8F80); }
+.c5 { background: linear-gradient(135deg, #93D8FF, #2A7DC0); }
+.c6 { background: linear-gradient(135deg, #8EE6A8, #1C8F4A); }
+.avs { display: flex; }
+.avs .av { margin-left: -8px; }
+.avs .av:first-child { margin-left: 0; }
+.ico { width: 44px; height: 44px; object-fit: contain; flex: none; }
+.sep { height: 1px; background: var(--hair); margin: 10px 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; flex: none; }
+.lock { width: 14px; height: 14px; }
+.section-t { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 0; }
+.section-t b { font-size: 16px; font-weight: 800; }
+.section-t span { font-size: 12.5px; color: var(--pink); font-weight: 700; }
+
+/* Family emblem (arma): a shield with a gold rim and the family's icon */
+.arma { --s: 56px; width: var(--s); height: calc(var(--s) * 1.14); flex: none; position: relative; filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
+.arma::before { content: ''; position: absolute; inset: 0; clip-path: polygon(50% 0, 100% 13%, 100% 56%, 50% 100%, 0 56%, 0 13%); background: linear-gradient(180deg, #FFE2A6, #C98A1E); }
+.arma > div { position: absolute; inset: calc(var(--s) * .055); clip-path: polygon(50% 0, 100% 13%, 100% 56%, 50% 100%, 0 56%, 0 13%); display: grid; place-items: center; }
+.arma img { width: 64%; height: 64%; object-fit: contain; margin-top: -8%; }
+.arma.p > div { background: radial-gradient(circle at 50% 30%, #FF7DB5, #9C1857 75%); }
+.arma.t > div { background: radial-gradient(circle at 50% 30%, #3FD3C2, #0B5E57 75%); }
+.arma.b > div { background: radial-gradient(circle at 50% 30%, #6BB8F0, #173F78 75%); }
+.arma.o > div { background: radial-gradient(circle at 50% 30%, #FFA36B, #9A3412 75%); }
+.arma.g > div { background: radial-gradient(circle at 50% 30%, #6EE7A0, #14532D 75%); }
+.lvl { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #2A0A18; background: linear-gradient(180deg, #FF8FC0, #F0468E); }
+
+/* Bottom fixed area */
+.dock { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 16px 30px; background: linear-gradient(180deg, rgba(22,14,18,0), rgba(22,14,18,.94) 30%); z-index: 2; }
+.home-ind { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: rgba(255,255,255,.85); z-index: 3; }
+
+/* Family card in the list */
+.fam { display: flex; gap: 12px; align-items: flex-start; }
+.fam .name { font-size: 15.5px; font-weight: 800; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.meta .m { font-size: 11.5px; color: var(--dim); display: inline-flex; align-items: center; gap: 4px; }
+
+/* Quick access grid */
+.qgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.qgrid .q { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px 9px; border-radius: 16px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.07); position: relative; }
+.qgrid .q img { width: 46px; height: 46px; object-fit: contain; }
+.qgrid .q b { font-size: 12px; font-weight: 700; }
+.badge { position: absolute; top: 6px; right: 10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--coral); color: #fff; font-size: 10.5px; font-weight: 800; display: grid; place-items: center; }
+
+/* Member rows */
+.mrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.mrow + .mrow { border-top: 1px solid var(--hair); }
+.mrow .nm { font-size: 14px; font-weight: 700; display: flex; gap: 6px; align-items: center; }
+.rank-h { display: flex; align-items: center; justify-content: space-between; margin: 2px 2px -2px; }
+.rank-h b { font-size: 13px; font-weight: 800; color: var(--tonal-text); letter-spacing: .3px; }
+.rank-h span { font-size: 12px; color: var(--dim); font-weight: 700; }
+.plv { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 6px; color: var(--sky); background: rgba(125,211,252,.12); }
+
+/* Chat */
+.msg { display: flex; gap: 8px; align-items: flex-end; max-width: 88%; }
+.msg .bub { background: var(--card-alt); border-radius: 18px 18px 18px 6px; padding: 9px 12px; font-size: 14px; line-height: 19px; }
+.msg .who { font-size: 11.5px; font-weight: 700; color: var(--tonal-text); margin-bottom: 3px; display: flex; gap: 5px; align-items: center; }
+.msg.me { margin-left: auto; flex-direction: row-reverse; }
+.msg.me .bub { background: linear-gradient(180deg, #D02E78, #9C1857); border-radius: 18px 18px 6px 18px; }
+.ts { font-size: 10.5px; color: var(--faint); margin-top: 3px; text-align: right; }
+.quote { border-left: 3px solid var(--pink); background: rgba(255,255,255,.06); border-radius: 6px; padding: 5px 8px; margin-bottom: 6px; font-size: 12px; color: var(--dim); }
+.sys { margin: 2px auto; text-align: center; font-size: 12px; color: var(--dim); background: rgba(255,255,255,.06); padding: 6px 12px; border-radius: 999px; }
+.wave { display: flex; align-items: center; gap: 2px; height: 22px; }
+.wave i { width: 3px; border-radius: 2px; background: rgba(255,255,255,.85); }
+
+/* Tasks */
+.task { display: flex; gap: 12px; align-items: center; padding: 11px 0; }
+.task + .task { border-top: 1px solid var(--hair); }
+.task .ico { width: 42px; height: 42px; }
+.task .tn { font-size: 14px; font-weight: 700; }
+.pts { font-size: 12px; font-weight: 800; color: var(--gold); white-space: nowrap; }
+.check { width: 26px; height: 26px; border-radius: 50%; background: #15803D; display: grid; place-items: center; flex: none; }
+
+/* Ranking */
+.podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; }
+.pod { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pod .stand { width: 100%; border-radius: 14px 14px 6px 6px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 10px; font-weight: 800; }
+.pod .nm { font-size: 13px; font-weight: 800; text-align: center; }
+.pod .sc { font-size: 12px; color: var(--gold); font-weight: 800; }
+.rrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.rrow + .rrow { border-top: 1px solid var(--hair); }
+.rrow .pos { width: 22px; text-align: center; font-weight: 800; color: var(--dim); font-size: 14px; }
+.up { color: var(--green); font-size: 11px; font-weight: 800; }
+.down { color: var(--red); font-size: 11px; font-weight: 800; }
+.part { display: grid; grid-template-columns: 112px 1fr 46px; gap: 8px; align-items: center; font-size: 12px; }
+.part span:first-child { color: var(--dim); font-weight: 600; }
+.part b { text-align: right; font-size: 12px; }
+
+/* Collection grid */
+.cgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cgrid .c { border-radius: 16px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.07); padding: 10px 6px 9px; display: flex; flex-direction: column; align-items: center; gap: 5px; position: relative; }
+.cgrid .c img { width: 58px; height: 58px; object-fit: contain; }
+.cgrid .c b { font-size: 12px; font-weight: 700; text-align: center; }
+.cgrid .c.locked img { filter: grayscale(1) brightness(.55); }
+.cgrid .c .st { font-size: 10.5px; font-weight: 700; color: var(--dim); text-align: center; }
+.cgrid .c.on { border-color: rgba(246,189,96,.55); box-shadow: inset 0 0 0 1px rgba(246,189,96,.25); }
+
+/* Room preview */
+.seat { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.seat .av { width: 52px; height: 52px; font-size: 17px; }
+.seat .sn { font-size: 11px; font-weight: 700; max-width: 70px; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ftag { display: inline-flex; align-items: center; gap: 3px; height: 15px; padding: 0 5px; border-radius: 5px; font-size: 9px; font-weight: 800; letter-spacing: .4px; color: #3B2300; background: linear-gradient(180deg, #F6BD60, #E89B2C); }
+.toggle { width: 46px; height: 28px; border-radius: 14px; background: #15803D; position: relative; flex: none; }
+.toggle::after { content: ''; position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
+.field { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: 9px 12px; }
+.field label { display: block; font-size: 11px; color: var(--dim); font-weight: 700; margin-bottom: 2px; }
+.field div { font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; }
+.field small { color: var(--faint); font-size: 11.5px; font-weight: 600; }
+.ok { width: 20px; height: 20px; border-radius: 50%; background: rgba(34,197,94,.18); display: grid; place-items: center; flex: none; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #2A1A22; border-radius: 24px 24px 0 0; border-top: 1px solid rgba(255,255,255,.12); box-shadow: 0 -10px 30px rgba(0,0,0,.5); padding: 10px 16px 34px; z-index: 5; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 4; }
+.grab { width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); margin: 0 auto 12px; }
+.opt { display: flex; align-items: center; gap: 12px; height: 50px; font-size: 15px; font-weight: 700; }
+.opt + .opt { border-top: 1px solid var(--hair); }
+.opt svg { width: 22px; height: 22px; }
+.opt small { margin-left: auto; color: var(--dim); font-size: 12px; font-weight: 700; }
+
+/* Admin panel (finance-control look: calm, flat, light) */
+.panel { width: 1280px; height: 860px; background: #f4f6f8; color: #0f172a; font-family: system-ui, 'Segoe UI', sans-serif; display: grid; grid-template-columns: 220px 1fr; font-size: 13px; }
+.panel .side { background: #fff; border-right: 1px solid #e2e8f0; padding: 14px 10px; }
+.panel .brand { font-weight: 800; color: #0f3d5e; font-size: 15px; padding: 4px 10px 14px; }
+.panel .nv { padding: 7px 10px; border-radius: 7px; color: #334155; margin-bottom: 2px; }
+.panel .nv.on { background: #e6f0f6; color: #0f3d5e; font-weight: 700; }
+.panel .ng { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: .6px; margin: 12px 10px 6px; }
+.panel .pg { padding: 18px 20px; overflow: hidden; }
+.panel h1 { font-size: 20px; font-weight: 800; }
+.panel .sub { color: #64748b; margin-top: 3px; }
+.panel .ptabs { display: flex; gap: 2px; border-bottom: 1px solid #e2e8f0; margin: 14px 0; }
+.panel .ptabs span { padding: 8px 12px; color: #64748b; border-bottom: 2px solid transparent; }
+.panel .ptabs span.on { color: #0f3d5e; border-color: #0f3d5e; font-weight: 700; }
+.panel .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+.panel .kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px 12px; }
+.panel .kpi .l { font-size: 12px; color: #64748b; }
+.panel .kpi .v { font-size: 19px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.panel .kpi .d { font-size: 11.5px; margin-top: 2px; }
+.panel .kpi.bad { border-color: #fecaca; background: #fef2f2; }
+.panel .cols { display: grid; grid-template-columns: 1fr 330px; gap: 14px; }
+.panel .pc { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+.panel table { width: 100%; border-collapse: collapse; }
+.panel th { text-align: left; font-size: 11.5px; color: #64748b; font-weight: 600; padding: 7px 8px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+.panel td { padding: 8px; border-bottom: 1px solid #eef2f6; font-variant-numeric: tabular-nums; }
+.panel .bd { white-space: nowrap; display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; }
+.panel .bd.ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.panel .bd.warn { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.panel .bd.bad { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.panel .bd.info { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.panel .pbtn { display: inline-block; border: 1px solid #e2e8f0; border-radius: 7px; padding: 4px 10px; background: #fff; font-size: 12px; }
+.panel .pbtn.pr { background: #0f3d5e; color: #fff; border-color: #0f3d5e; }
+.panel .cf { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eef2f6; }
+.panel .cf b { font-variant-numeric: tabular-nums; }
+.panel .muted { color: #64748b; font-size: 12px; }
+</style>
+</head>
+<body>
+<style>
+/* İlişki: two photos with the heart between them, the heart levels, the room link */
+.couple { display: flex; align-items: center; justify-content: center; gap: 0; position: relative; }
+.couple .av { position: relative; z-index: 2; }
+.couple .av.l { width: 72px; height: 72px; font-size: 24px; border-width: 3px; }
+.couple .av.m { width: 56px; height: 56px; font-size: 19px; border-width: 2.5px; }
+.couple .av.xl { width: 92px; height: 92px; font-size: 30px; border-width: 3px; }
+.couple .ln { height: 3px; flex: 1; max-width: 46px; border-radius: 3px; position: relative; z-index: 1; }
+.couple .hz { position: relative; z-index: 3; display: grid; place-items: center; margin: 0 -10px; }
+.hz .lvb { position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%); height: 18px; padding: 0 7px; border-radius: 9px; font-size: 10.5px; font-weight: 800; color: #fff; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.35); }
+.names { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; margin-top: 6px; }
+.heart { display: inline-grid; place-items: center; line-height: 0; }
+.heart svg { overflow: visible; }
+.pair { display: flex; }
+.pair .av { width: 34px; height: 34px; font-size: 13px; }
+.pair .av + .av { margin-left: -10px; }
+.ring-row { display: flex; gap: 10px; overflow: hidden; }
+.ring { width: 96px; flex: none; border-radius: 16px; background: rgba(255,255,255,.055); border: 1.5px solid rgba(255,255,255,.08); padding: 10px 6px 9px; display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
+.ring img { width: 58px; height: 58px; object-fit: contain; }
+.ring b { font-size: 12px; font-weight: 800; text-align: center; }
+.ring .pr { font-size: 11.5px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 3px; }
+.ring.on { border-color: #FF5FA2; background: rgba(255,95,162,.12); }
+.ring .sel { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%; background: #FF5FA2; display: grid; place-items: center; }
+.cond { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; line-height: 18px; color: var(--dim); }
+.cond + .cond { margin-top: 7px; }
+.cond .ok { margin-top: -1px; }
+.ladder .lrow { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.ladder .lrow + .lrow { border-top: 1px solid var(--hair); }
+.ladder .lrow.cur { background: rgba(255,95,162,.10); margin: 0 -14px; padding: 8px 14px; border-radius: 14px; border-top-color: transparent; }
+.ladder .lrow.cur + .lrow { border-top-color: transparent; }
+.ladder .lrow.dim2 { opacity: .62; }
+.ladder .lt { font-size: 14px; font-weight: 800; }
+.ladder .lp { font-size: 11.5px; color: var(--dim); margin-top: 2px; line-height: 15px; }
+.ladder .lx { margin-left: auto; text-align: right; font-size: 12.5px; font-weight: 800; color: var(--gold); white-space: nowrap; }
+.contrib { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--dim); margin-top: 6px; }
+.contrib .mini { width: 18px; height: 18px; border-radius: 50%; font-size: 9px; font-weight: 800; display: grid; place-items: center; color: #fff; }
+.contrib .bar { flex: 1; }
+.xp { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font-size: 13px; }
+.xp + .xp { border-top: 1px solid var(--hair); }
+.xp b { color: var(--gold); font-size: 13px; }
+.room-bg { position: absolute; inset: 0; background: url('../../app/assets/room/oda-arka-sohbet.jpg') center / cover; }
+.room-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,6,12,.55), rgba(10,6,12,.82) 70%, #0d0810); }
+.mics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 6px; padding: 8px 14px; position: relative; }
+.mics .seat .av { width: 58px; height: 58px; }
+.mics .seat .emp { width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,.08); border: 1.5px dashed rgba(255,255,255,.2); display: grid; place-items: center; }
+.mics .seat .emp img { width: 26px; height: 26px; opacity: .55; }
+.mics .seat .num { font-size: 10px; color: var(--faint); font-weight: 700; }
+.entry { border-radius: 999px; padding: 6px 14px 6px 6px; display: flex; align-items: center; gap: 10px; background: linear-gradient(90deg, rgba(232,155,44,.95), rgba(255,95,162,.92)); box-shadow: 0 8px 26px rgba(246,189,96,.35); border: 1px solid rgba(255,255,255,.35); }
+.entry .pair .av { width: 38px; height: 38px; border-color: #fff; }
+.entry b { font-size: 13.5px; font-weight: 800; color: #fff; display: block; }
+.entry small { font-size: 11.5px; color: rgba(255,255,255,.92); font-weight: 700; }
+.chatline { font-size: 13.5px; line-height: 19px; padding: 7px 11px; border-radius: 14px; background: rgba(0,0,0,.35); display: inline-block; max-width: 92%; }
+.chatline.couple-b { background: linear-gradient(90deg, rgba(255,95,162,.38), rgba(232,155,44,.30)); border: 1px solid rgba(255,190,220,.45); }
+.chatline .n { font-weight: 800; color: #FFC2DC; }
+.cons { display: flex; gap: 11px; align-items: center; padding: 8px 0; font-size: 13.5px; font-weight: 600; }
+.cons + .cons { border-top: 1px solid var(--hair); }
+.cons .ci { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; flex: none; background: rgba(255,122,130,.13); }
+.cons .ci.g { background: rgba(34,197,94,.13); }
+.cons small { display: block; font-size: 11.5px; color: var(--dim); font-weight: 600; margin-top: 1px; }
+.pref { display: flex; gap: 12px; align-items: center; padding: 10px 0; }
+.pref + .pref { border-top: 1px solid var(--hair); }
+.pref b { font-size: 14px; font-weight: 700; display: block; }
+.pref small { font-size: 11.5px; color: var(--dim); display: block; margin-top: 1px; line-height: 15px; }
+.toggle.off { background: rgba(255,255,255,.18); }
+.toggle.off::after { right: auto; left: 3px; }
+.celebrate { position: absolute; inset: 0; background: radial-gradient(circle at 50% 36%, rgba(125,211,252,.30), rgba(255,95,162,.18) 30%, rgba(13,8,16,.96) 62%), #0d0810; }
+.rays { position: absolute; left: 50%; top: 300px; width: 760px; height: 760px; margin: -380px 0 0 -380px; background: repeating-conic-gradient(rgba(255,255,255,.07) 0 6deg, transparent 6deg 18deg); border-radius: 50%; -webkit-mask: radial-gradient(circle, #000 20%, transparent 62%); mask: radial-gradient(circle, #000 20%, transparent 62%); }
+.unlock { display: flex; gap: 12px; align-items: center; padding: 11px 12px; border-radius: 16px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.10); }
+.unlock + .unlock { margin-top: 8px; }
+.unlock .ui { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, rgba(125,211,252,.25), rgba(255,95,162,.25)); flex: none; }
+.podc { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.podc .pair .av { width: 44px; height: 44px; font-size: 15px; border-width: 2px; }
+.podc.first .pair .av { width: 54px; height: 54px; font-size: 18px; }
+.podc .medal { width: 40px; height: 40px; object-fit: contain; margin-bottom: -6px; position: relative; z-index: 2; }
+.podc.first .medal { width: 50px; height: 50px; }
+.podc .base { width: 100%; border-radius: 16px 16px 8px 8px; display: flex; flex-direction: column; align-items: center; padding: 10px 4px 10px; gap: 3px; margin-top: 4px; }
+.podc .base .nm { font-size: 12px; font-weight: 800; text-align: center; line-height: 15px; }
+.podc .base .sc { font-size: 15px; font-weight: 800; }
+.podc .base .lab { font-size: 9.5px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; opacity: .85; }
+.gold-b { background: linear-gradient(180deg, rgba(246,189,96,.30), rgba(246,189,96,.08)); border: 1px solid rgba(246,189,96,.45); }
+.silver-b { background: linear-gradient(180deg, rgba(203,213,225,.24), rgba(203,213,225,.06)); border: 1px solid rgba(203,213,225,.38); }
+.bronze-b { background: linear-gradient(180deg, rgba(217,135,80,.28), rgba(217,135,80,.07)); border: 1px solid rgba(217,135,80,.42); }
+.me-row { border-radius: 16px; background: linear-gradient(90deg, rgba(255,95,162,.22), rgba(255,95,162,.08)); border: 1px solid rgba(255,95,162,.35); padding: 10px 12px; }
+.note { font-size: 11px; color: var(--faint); line-height: 15px; }
+.pill-gold { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; background: rgba(246,189,96,.16); color: var(--gold); font-size: 11px; font-weight: 800; }
+.statrow { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+.statrow b { display: block; font-size: 17px; font-weight: 800; }
+.statrow span { font-size: 11.5px; color: var(--dim); }
+.statrow > div + div { border-left: 1px solid var(--hair); }
+.panel .slot { display: inline-block; font-size: 10.5px; padding: 1px 6px; border-radius: 5px; border: 1px solid #e2e8f0; color: #64748b; background: #f8fafc; white-space: nowrap; }
+.panel .slot.y { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.panel .slot.c { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.panel .slot.n { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.panel .hcell { width: 26px; height: 26px; display: inline-grid; place-items: center; vertical-align: middle; }
+.panel .bigv { font-variant-numeric: tabular-nums; font-weight: 700; }
+.panel .inp { display: inline-block; min-width: 54px; text-align: right; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px 7px; background: #fff; font-variant-numeric: tabular-nums; }
+</style>
+
+<!-- ============ 1. Profil: İlişki kartı ============ -->
+<section class="shot" id="profil"><h2>1 · Profilde İlişki kartı (iki fotoğraf, ortada kalp)</h2>
+<div class="phone fixed">
+  <div class="scene" style="background-image:url('../../app/assets/bg/sahne-ben.jpg'); height: 430px"></div>
+  <div class="glow" style="background:#FF5FA2; left:-80px; top:300px"></div>
+  <div class="content">
+    <div class="status"><span>21:43</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header"><div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div><h1></h1><div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></div></div>
+    <div class="pad" style="display:flex; flex-direction:column; align-items:center; gap:6px; margin-top:6px">
+      <div class="av c1" style="width:96px;height:96px;font-size:34px;border:3px solid #FF8FC0; box-shadow:0 0 0 4px rgba(255,95,162,.25)">E</div>
+      <div style="font-size:22px; font-weight:800; display:flex; gap:8px; align-items:center">Elif <span class="lvl">Lv.18</span></div>
+      <div class="dim">ID 384920175562 · İstanbul</div>
+    </div>
+    <div class="pad stack" style="margin-top:14px">
+      <!-- RelationshipCard -->
+      <div class="card" style="background:linear-gradient(180deg, rgba(158,10,98,.55), rgba(42,26,34,.92)); border-color: rgba(255,143,192,.25); padding:14px 14px 16px">
+        <div class="row between"><b class="title">İlişki</b><span class="chip" style="background:rgba(224,17,95,.22); color:#FFC2DC">❤ Kalp Seviyesi</span></div>
+        <div class="couple" style="margin-top:14px">
+          <div class="av l c1">E</div>
+          <div class="ln" style="background:linear-gradient(90deg,#FF8FC0,#E0115F)"></div>
+          <div class="hz"><span data-heart="5" data-size="86"></span><span class="lvb" style="background:linear-gradient(180deg,#E0115F,#8E0F3E)">Lv.5</span></div>
+          <div class="ln" style="background:linear-gradient(90deg,#E0115F,#93D8FF)"></div>
+          <div class="av l c5">C</div>
+        </div>
+        <div class="names" style="padding:0 18px"><span>Elif</span><span>Can</span></div>
+        <div style="text-align:center; margin-top:8px"><div style="font-size:17px; font-weight:800">Derin Bağ</div><div class="dim">128 gündür birlikte · 24 Temmuz 2026'dan beri</div></div>
+        <div style="margin-top:12px"><div class="bar"><i style="width:16%; background:linear-gradient(90deg,#E0115F,#FF8FC0)"></i></div>
+          <div class="row between" style="margin-top:6px"><span class="tiny"><b class="gold num">12.480</b> / 25.000 İlişki Deneyimi</span><span class="tiny">Sonraki: <b style="color:#fff">Lv.6 Kristal Kalp</b></span></div></div>
+        <div class="btn" style="margin-top:14px; height:46px">İlişki Merkezi <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2A0A18" stroke-width="2.6" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></div>
+      </div>
+      <div class="card glass">
+        <div class="row" style="gap:12px">
+          <img class="ico" src="../../app/assets/art/derece-2.png" style="width:40px;height:40px">
+          <div class="grow"><div class="h3">Haftalık sırada #2</div><div class="tiny">Gümüş İlişki rozeti bu hafta profilde</div></div>
+          <span class="chip ghost">Sıralama</span>
+        </div>
+      </div>
+      <div class="tabs"><span>Hakkımda</span><span class="on">Bağlar</span><span>Anlar</span><span>Hediyeler</span></div>
+      <div class="tiny" style="text-align:center">Kardeş ve Kanka bağları "Bağlar" sekmesinde aynen kalır. Kartı herkes görür; ikinizden biri gizlerse ikinizin profilinde de kalkar.</div>
+    </div>
+  </div>
+  <div class="home-ind"></div>
+</div>
+</section>
+
+<!-- ============ 2. Teklif gönder ============ -->
+<section class="shot" id="teklif"><h2>2 · İlişki teklifi gönder (yüzük seç, mesaj, koşullar)</h2>
+<div class="phone fixed">
+  <div class="scene" style="background-image:url('../../app/assets/bg/sahne-ben.jpg'); height: 430px"></div>
+  <div class="content">
+    <div class="status"><span>21:44</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="pad" style="display:flex; flex-direction:column; align-items:center; gap:6px; margin-top:58px">
+      <div class="av c5" style="width:96px;height:96px;font-size:34px;border-width:3px">C</div>
+      <div style="font-size:22px; font-weight:800">Can</div>
+      <div class="dim">ID 551028736419</div>
+    </div>
+  </div>
+  <div class="scrim"></div>
+  <div class="sheet" style="padding-bottom:30px">
+    <div class="grab"></div>
+    <div class="row between"><b class="title" style="font-size:18px">İlişki Teklifi</b><span class="chip ghost">24 saat geçerli</span></div>
+    <div class="couple" style="margin:12px 0 4px">
+      <div class="av m c1">E</div><div class="ln" style="background:linear-gradient(90deg,#FFD1DC,#FF9DB8); max-width:34px"></div>
+      <div class="hz"><span data-heart="1" data-size="58"></span></div>
+      <div class="ln" style="background:linear-gradient(90deg,#FF9DB8,#93D8FF); max-width:34px"></div><div class="av m c5">C</div>
+    </div>
+    <div class="tiny" style="text-align:center; margin-bottom:12px">Kabul ederse ilişkiniz <b style="color:#fff">Lv.1 İlk Kıvılcım</b> ile başlar</div>
+    <div class="h3" style="margin-bottom:8px">1 · Yüzüğünü seç</div>
+    <div class="ring-row">
+      <div class="ring on"><span class="sel"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span><img src="../../app/assets/bonds/bag-cift.png"><b>İlk Bağ</b><span class="pr" style="color:#7EE2A4">Ücretsiz</span></div>
+      <div class="ring"><img src="../../app/assets/gifts/512/hediye-kristal-kolye.png" style="filter:saturate(.2) brightness(1.15)"><b>Gümüş Hatıra</b><span class="pr"><img src="../../app/assets/icons/coin.png" style="width:13px;height:13px">1.000</span></div>
+      <div class="ring"><img src="../../app/assets/gifts/512/hediye-pirlanta-yuzuk.png"><b>Yakut Kalp</b><span class="pr"><img src="../../app/assets/icons/coin.png" style="width:13px;height:13px">5.000</span></div>
+      <div class="ring"><img src="../../app/assets/bonds/bag-cift.png" style="filter:hue-rotate(-8deg) saturate(1.4)"><b>Altın Söz</b><span class="pr"><img src="../../app/assets/icons/coin.png" style="width:13px;height:13px">10.000</span></div>
+    </div>
+    <div class="h3" style="margin:14px 0 8px">2 · Mesajın <span class="tiny">(isteğe bağlı)</span></div>
+    <div class="field"><div style="font-size:14px; font-weight:600">Seninle her gün konuşmak istiyorum 💗 <small>34/120</small></div></div>
+    <div class="card glass" style="margin-top:12px; padding:12px">
+      <div class="cond"><span class="ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span>İkiniz de 18 yaşını geçtiniz, ikinizin de aktif ilişkisi yok.</div>
+      <div class="cond"><span class="ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span>Can 24 saat içinde kabul eder ya da reddeder. Aynı anda tek teklifin olur.</div>
+      <div class="cond"><span class="ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span>Ücretli yüzükte jeton bekletilir; reddedilir, geri alınır ya da süresi dolarsa hesabına döner.</div>
+    </div>
+    <div class="btn" style="margin-top:14px">Teklifi gönder · Ücretsiz</div>
+  </div>
+  <div class="home-ind" style="z-index:6"></div>
+</div>
+</section>
+
+<!-- ============ 3. Teklif geldi ============ -->
+<section class="shot" id="gelen"><h2>3 · Teklif geldi (kabul / ret)</h2>
+<div class="phone fixed">
+  <div class="celebrate" style="background: radial-gradient(circle at 50% 30%, rgba(255,95,162,.38), rgba(13,8,16,.97) 58%), #0d0810"></div>
+  <div class="content">
+    <div class="status"><span>21:46</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header"><div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div><h1></h1><span style="width:38px"></span></div>
+    <div class="pad" style="display:flex; flex-direction:column; align-items:center; text-align:center">
+      <img src="../../app/assets/gifts/512/hediye-pirlanta-yuzuk.png" style="width:190px; height:190px; object-fit:contain; filter: drop-shadow(0 0 30px rgba(255,95,162,.55)); margin-top:4px">
+      <div style="font-size:24px; font-weight:800; margin-top:4px">Can sana ilişki teklif etti</div>
+      <div class="dim" style="margin-top:4px">Yüzük: <b style="color:#fff">Yakut Kalp</b> · <b class="gold">5.000 jeton</b></div>
+      <div class="couple" style="margin-top:18px; width:100%">
+        <div class="av l c5">C</div><div class="ln" style="background:linear-gradient(90deg,#93D8FF,#FF9DB8)"></div>
+        <div class="hz"><span data-heart="1" data-size="70"></span><span class="lvb" style="background:linear-gradient(180deg,#FF9DB8,#E2586E)">Lv.1</span></div>
+        <div class="ln" style="background:linear-gradient(90deg,#FF9DB8,#FF8FC0)"></div><div class="av l c1">E</div>
+      </div>
+      <div class="msg" style="margin:18px auto 0; max-width:300px"><div class="bub" style="border-radius:18px; text-align:left; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.1)">“Seninle her gün konuşmak istiyorum 💗”</div></div>
+      <div class="chip ghost" style="margin-top:16px; height:28px; font-size:12.5px">⏳ 23 sa 41 dk içinde yanıtla</div>
+    </div>
+  </div>
+  <div class="dock" style="padding-bottom:34px">
+    <div class="card glass" style="padding:11px 12px; margin-bottom:12px"><div class="tiny" style="line-height:16px">Kabul edersen ilişkiniz hemen başlar, ikinizin profilinde kart çıkar. Yüzük ikinizin koleksiyonuna girer; jetonu <b style="color:#fff">karar 2</b>'ye göre sana 💎 elmas olarak geçer. Reddedersen jeton Can'a döner, sebep sorulmaz.</div></div>
+    <div class="row" style="gap:10px"><div class="btn ghost" style="flex:1">Reddet</div><div class="btn" style="flex:1.4">Kabul et ❤</div></div>
+  </div>
+  <div class="home-ind"></div>
+</div>
+</section>
+
+<!-- ============ 4. İlişki Merkezi ============ -->
+<section class="shot" id="merkez"><h2>4 · İlişki Merkezi</h2>
+<div class="phone" style="min-height:1180px">
+  <div class="scene" style="background-image:url('../../app/assets/bg/sahne-mesajlar.jpg'); height:470px"></div>
+  <div class="glow" style="background:#7DD3FC; right:-120px; top:80px; opacity:.28"></div>
+  <div class="content">
+    <div class="status"><span>21:50</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header"><div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div><h1>İlişki Merkezi</h1><div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></div></div>
+    <div class="couple" style="margin-top:8px">
+      <div class="av xl c1">E</div>
+      <div class="ln" style="background:linear-gradient(90deg,#FF8FC0,#BFEFFF); max-width:40px; height:4px; box-shadow:0 0 10px #BFEFFF"></div>
+      <div class="hz"><span data-heart="6" data-size="120"></span><span class="lvb" style="background:linear-gradient(180deg,#7DD3FC,#E0287D)">Lv.6</span></div>
+      <div class="ln" style="background:linear-gradient(90deg,#BFEFFF,#93D8FF); max-width:40px; height:4px; box-shadow:0 0 10px #BFEFFF"></div>
+      <div class="av xl c5">C</div>
+    </div>
+    <div style="text-align:center; margin-top:8px"><div style="font-size:23px; font-weight:800">Kristal Kalp</div><div class="dim">Elif & Can · 214. gün</div></div>
+    <div class="pad stack" style="margin-top:14px">
+      <div class="card">
+        <div class="row between"><span class="tiny"><b class="gold num" style="font-size:15px">31.240</b> / 60.000 İlişki Deneyimi</span><span class="chip sky">Bugün +185</span></div>
+        <div class="bar" style="margin-top:8px"><i style="width:18%; background:linear-gradient(90deg,#7DD3FC,#FF5FA2)"></i></div>
+        <div class="sep"></div>
+        <div class="row" style="gap:10px; align-items:flex-start"><span data-heart="7" data-size="34"></span><div class="grow"><div class="h3">Lv.7 Altın Kalp'te açılacak</div><div class="tiny">Altın çift koleksiyonu · Gelişmiş mikrofon bağlantısı</div></div></div>
+      </div>
+      <div class="qgrid">
+        <div class="q"><img src="../../app/assets/icons/tasks.png"><b>Görevler</b><span class="badge">2</span></div>
+        <div class="q"><img src="../../app/assets/gifts/512/hediye-ani-fotografi.png"><b>Anılarımız</b></div>
+        <div class="q"><img src="../../app/assets/bonds/bag-cift.png"><b>Yüzüklerimiz</b></div>
+        <div class="q"><img src="../../app/assets/art/iliski-bulusma-odasi.png"><b>Koleksiyon</b></div>
+        <div class="q"><img src="../../app/assets/gifts/512/hediye-gul.png"><b>Hediyeler</b></div>
+        <div class="q"><img src="../../app/assets/icons/trophy.png"><b>Sıralama</b></div>
+        <div class="q"><img src="../../app/assets/gifts/512/hediye-ask-mektubu.png"><b>Hikâyemiz</b></div>
+        <div class="q"><img src="../../app/assets/art/iliski-koruma.png"><b>Ayarlar</b></div>
+      </div>
+      <div class="section-t"><b>Bugünün ortak görevleri</b><span>Tümü</span></div>
+      <div class="card" style="padding:4px 14px">
+        <div class="task"><img class="ico" src="../../app/assets/icons/heart.png"><div class="grow"><div class="tn">Birlikte Güne Başla</div><div class="contrib"><span class="mini c1">E</span>✓<span class="mini c5" style="margin-left:6px">C</span>✓<span style="margin-left:auto">Merkezi ikiniz de açtınız</span></div></div><div class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></div></div>
+        <div class="task"><img class="ico" src="../../app/assets/icons/chat.png"><div class="grow"><div class="tn">Güzel Bir Sohbet</div><div class="contrib"><span class="mini c1">E</span>5/3<span class="mini c5" style="margin-left:6px">C</span>1/3<span style="margin-left:auto">Can'ın 2 mesajı kaldı</span></div></div><span class="pts">+20</span></div>
+        <div class="task"><img class="ico" src="../../app/assets/icons/mic.png"><div class="grow"><div class="tn">Birlikte Vakit Geçir</div><div class="contrib"><div class="bar thin" style="flex:1"><i style="width:60%"></i></div><span>12/20 dk aynı odada</span></div></div><span class="pts">+30</span></div>
+      </div>
+      <div class="section-t"><b>Son kazanılan deneyim</b><span>Geçmiş</span></div>
+      <div class="card" style="padding:4px 14px">
+        <div class="xp"><span>Aynı sesli odada 10 dakika</span><b>+10</b></div>
+        <div class="xp"><span>Can'dan Kırmızı Gül ×10 (5.000 jeton)</span><b>+50</b></div>
+        <div class="xp"><span>Karşılıklı günlük ziyaret</span><b>+10</b></div>
+        <div class="xp"><span class="tiny">Bugün 185 / 500 · her etkinliğin kendi günlük sınırı var</span></div>
+      </div>
+      <div class="row" style="gap:12px">
+        <div class="card grow" style="padding:12px"><div class="tiny">Sonraki yıldönümü</div><div class="h3" style="margin-top:3px">365. gün</div><div class="tiny">151 gün sonra · rozet + anı kartı</div></div>
+        <div class="card grow" style="padding:12px"><div class="tiny">Haftalık sıra</div><div class="h3" style="margin-top:3px">#14 <span class="up">▲3</span></div><div class="tiny">76,2 / 100 puan</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ============ 5. Seviye atlama ============ -->
+<section class="shot" id="seviye"><h2>5 · Seviye atlama (bir kez oynar, geçilebilir)</h2>
+<div class="phone fixed">
+  <div class="celebrate"></div><div class="rays"></div>
+  <div class="content">
+    <div class="status"><span>22:03</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header"><span style="width:38px"></span><h1></h1><span class="chip ghost" style="height:30px; font-size:13px">Geç</span></div>
+    <div style="display:flex; align-items:center; justify-content:center; gap:14px; margin-top:26px">
+      <div style="opacity:.55; display:flex; flex-direction:column; align-items:center; gap:4px"><span data-heart="5" data-size="62"></span><span class="tiny">Lv.5</span></div>
+      <svg width="34" height="20" viewBox="0 0 34 20" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2.4" stroke-linecap="round"><path d="M2 10h28M22 3l8 7-8 7"/></svg>
+      <div style="display:flex; flex-direction:column; align-items:center; gap:2px"><span data-heart="6" data-size="170"></span></div>
+    </div>
+    <div style="text-align:center; margin-top:8px">
+      <div class="chip sky" style="height:26px">KALP SEVİYESİ 6</div>
+      <div style="font-size:26px; font-weight:800; margin-top:10px; line-height:32px; padding:0 30px">Tebrikler! Birlikte Kristal Kalp seviyesine ulaştınız.</div>
+      <div class="pair" style="justify-content:center; margin-top:12px"><div class="av c1" style="width:40px;height:40px">E</div><div class="av c5" style="width:40px;height:40px">C</div></div>
+    </div>
+    <div class="pad" style="margin-top:18px">
+      <div class="h3" style="margin-bottom:8px">Açılan ayrıcalıklar</div>
+      <div class="unlock"><div class="ui"><img src="../../app/assets/frames/fr-frost.png" style="width:34px;height:34px;object-fit:contain"></div><div><div class="h3">Kristal çift çerçevesi</div><div class="tiny">İkinizin profil fotoğrafında</div></div></div>
+      <div class="unlock"><div class="ui" style="font-size:20px">🥰</div><div><div class="h3">Gelişmiş çift emojileri</div><div class="tiny">Odada ve sohbette</div></div></div>
+    </div>
+  </div>
+  <div class="dock"><div class="btn">Harika!</div><div class="tiny" style="text-align:center; margin-top:8px">Can'ın telefonunda da aynı anda oynar · uygulamayı yeniden açınca tekrar oynamaz</div></div>
+  <div class="home-ind"></div>
+</div>
+</section>
+
+<!-- ============ 6. Kalp seviyeleri ============ -->
+<section class="shot" id="kalpler"><h2>6 · Kalp seviyeleri (şartnamenin tablosu)</h2>
+<div class="phone" style="min-height:960px">
+  <div class="content">
+    <div class="status"><span>22:05</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header"><div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div><h1>Kalp Seviyeleri</h1><span style="width:38px"></span></div>
+    <div class="pad">
+      <div class="tiny" style="margin:2px 2px 10px">Kalp hareketsizlikten <b style="color:#fff">düşmez</b>. Üst seviye alttakilerin bütün haklarını içerir. Eşikler, adlar ve görseller panelden değişir.</div>
+      <div class="card ladder" id="ladder"></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ============ 7. Sıralama ============ -->
+<section class="shot" id="siralama"><h2>7 · İlişki Sıralaması (haftalık podyum)</h2>
+<div class="phone fixed">
+  <div class="scene" style="background-image:url('../../app/assets/bg/sahne-seviye.jpg'); height:420px"></div>
+  <div class="content">
+    <div class="status"><span>22:10</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header"><div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div><h1>İlişki Sıralaması</h1><div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg></div></div>
+    <div class="pad">
+      <div class="seg"><span class="on">Haftalık</span><span>Aylık</span><span>Tüm Zamanlar</span><span>Yükselen</span></div>
+      <div class="tiny" style="margin:8px 2px 0">Pazartesi 00:00'da kapanır · 2 gün 14 sa · puan 100 üzerinden, hediye en çok 15</div>
+      <div class="podium" style="margin-top:14px">
+        <div class="podc"><img class="medal" src="../../app/assets/art/derece-2.png"><div class="pair"><div class="av c2">D</div><div class="av c4">M</div></div><span data-heart="8" data-size="30" style="margin-top:-12px; position:relative; z-index:3"></span>
+          <div class="base silver-b" style="height:112px"><span class="lab" style="color:#E2E8F0">Gümüş</span><div class="nm">Deniz & Mert</div><div class="sc num" style="color:#E2E8F0">91,8</div><span class="tiny">Lv.8</span></div></div>
+        <div class="podc first"><img class="medal" src="../../app/assets/art/derece-1.png"><div class="pair"><div class="av c3">A</div><div class="av c1">B</div></div><span data-heart="9" data-size="36" style="margin-top:-14px; position:relative; z-index:3"></span>
+          <div class="base gold-b" style="height:138px"><span class="lab gold">Zirve Çifti</span><div class="nm">Ayşe & Burak</div><div class="sc num gold">96,4</div><span class="tiny">Lv.9</span></div></div>
+        <div class="podc"><img class="medal" src="../../app/assets/art/derece-3.png"><div class="pair"><div class="av c6">S</div><div class="av c2">K</div></div><span data-heart="4" data-size="30" style="margin-top:-12px; position:relative; z-index:3"></span>
+          <div class="base bronze-b" style="height:98px"><span class="lab" style="color:#F2B48A">Bronz</span><div class="nm">Selin & Kaan</div><div class="sc num" style="color:#F2B48A">88,1</div><span class="tiny">Lv.4</span></div></div>
+      </div>
+      <div class="card" style="padding:2px 14px; margin-top:12px">
+        <div class="rrow"><span class="pos">4</span><div class="pair"><div class="av c4">Z</div><div class="av c5">O</div></div><div class="grow"><div class="h3">Zeynep & Onur</div><div class="row" style="gap:5px"><span data-heart="7" data-size="16"></span><span class="tiny">Lv.7</span></div></div><div style="text-align:right"><div class="h3 num">85,0</div><span class="up">▲1</span></div></div>
+        <div class="rrow"><span class="pos">5</span><div class="pair"><div class="av c1">I</div><div class="av c3">E</div></div><div class="grow"><div class="h3">İrem & Emre</div><div class="row" style="gap:5px"><span data-heart="3" data-size="16"></span><span class="tiny">Lv.3</span></div></div><div style="text-align:right"><div class="h3 num">83,7</div><span class="up">▲6</span></div></div>
+        <div class="rrow"><span class="pos">6</span><div class="pair"><div class="av c2">N</div><div class="av c6">T</div></div><div class="grow"><div class="h3">Nehir & Tuna</div><div class="row" style="gap:5px"><span data-heart="10" data-size="16"></span><span class="tiny">Lv.10</span></div></div><div style="text-align:right"><div class="h3 num">82,9</div><span class="down">▼2</span></div></div>
+        <div class="rrow"><span class="pos">7</span><div class="pair"><div class="av c5">G</div><div class="av c1">Y</div></div><div class="grow"><div class="h3">Gizem & Yiğit</div><div class="row" style="gap:5px"><span data-heart="2" data-size="16"></span><span class="tiny">Lv.2</span></div></div><div style="text-align:right"><div class="h3 num">80,5</div><span class="tiny">—</span></div></div>
+      </div>
+      <div class="tiny" style="margin:8px 2px 0">Kalp seviyesi (Lv) kalıcıdır; sıra yalnız bu haftanın birlikte geçen zamanını ölçer. Lv.2 bir çift de zirveye çıkabilir.</div>
+    </div>
+  </div>
+  <div class="dock" style="padding-bottom:30px">
+    <div class="me-row row"><span class="pos h3" style="width:30px">#14</span><div class="pair"><div class="av c1">E</div><div class="av c5">C</div></div><div class="grow"><div class="h3">Siz · Elif & Can</div><div class="tiny">Aktif gün 18 · oda 16 · sohbet 15 · görev 14 · etkinlik 6 · hediye 7</div></div><div style="text-align:right"><div class="h3 num">76,2</div><span class="up">▲3</span></div></div>
+  </div>
+  <div class="home-ind"></div>
+</div>
+</section>
+
+<!-- ============ 8. Odada ============ -->
+<section class="shot" id="oda"><h2>8 · Odada: çift mikrofon bağlantısı (Lv4+) ve birlikte giriş (Lv5+)</h2>
+<div class="phone fixed">
+  <div class="room-bg"></div>
+  <div class="content">
+    <div class="status"><span>22:15</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="row" style="padding:4px 14px 10px; gap:10px"><div class="av c3 s" style="width:38px;height:38px">G</div><div class="grow"><div class="h3">Gece Sohbeti 🌙</div><div class="tiny">ID 772401 · 86 kişi</div></div><span class="chip ghost">Takip et</span></div>
+    <div style="position:relative">
+      <svg id="miclink" style="position:absolute; inset:0; width:100%; height:100%; z-index:1; overflow:visible; pointer-events:none"></svg>
+      <div class="mics" id="mics" style="z-index:2">
+        <div class="seat"><div class="av c3" style="box-shadow:0 0 0 3px #F6BD60">G</div><span class="sn">Gökhan</span></div>
+        <div class="seat" id="seatA"><div class="av c1" style="box-shadow:0 0 0 3px #F6BD60, 0 0 18px #F6BD60">E</div><span class="sn">Elif</span></div>
+        <div class="seat"><div class="av c4">M</div><span class="sn">Melis</span></div>
+        <div class="seat"><div class="emp"><img src="../../app/assets/icons/mic.png"></div><span class="num">4</span></div>
+        <div class="seat"><div class="av c2">H</div><span class="sn">Hakan</span></div>
+        <div class="seat"><div class="emp"><img src="../../app/assets/icons/mic.png"></div><span class="num">6</span></div>
+        <div class="seat" id="seatB"><div class="av c5" style="box-shadow:0 0 0 3px #F6BD60, 0 0 18px #F6BD60">C</div><span class="sn">Can</span></div>
+        <div class="seat"><div class="av c6">S</div><span class="sn">Sena</span></div>
+      </div>
+    </div>
+    <div class="pad" style="margin-top:22px">
+      <div class="entry"><div class="pair"><div class="av c1">E</div><div class="av c5">C</div></div><div class="grow"><b>Elif & Can · Kalp Lv.7</b><small>Birlikte gelen iki kalp aramızda!</small></div><span data-heart="7" data-size="40"></span></div>
+      <div class="tiny" style="margin:6px 4px 0">İkinci partner 30 sn içinde girerse bir kez oynar · 5 dk bekleme · rütbe girişinden sonra sıraya girer</div>
+    </div>
+    <div class="pad stack" style="margin-top:16px; gap:8px">
+      <div><span class="chatline"><span class="n">Melis:</span> hoş geldiniz 👋</span></div>
+      <div><span class="chatline couple-b"><span class="n">Elif <span data-heart="7" data-size="13"></span></span> herkese iyi akşamlar 💗</span></div>
+      <div><span class="chatline"><span class="n">Hakan:</span> ooo çiftimiz geldi</span></div>
+      <div class="tiny" style="margin-top:2px">Altın ışık bağlantısı (Lv.7) iki koltuğun gerçek yerine göre çizilir; biri inerse ya da çıkarsa kalkar, diğer koltukları kapatmaz.</div>
+    </div>
+  </div>
+  <div class="dock" style="padding-bottom:26px"><div class="row" style="gap:10px"><div class="field grow" style="border-radius:999px; padding:10px 16px"><div style="font-size:14px; font-weight:600; color:var(--faint)">Bir şey yaz…</div></div><div class="hbtn" style="width:44px;height:44px"><img src="../../app/assets/icons/mic.png" style="width:26px;height:26px"></div><div class="hbtn" style="width:44px;height:44px; background:linear-gradient(180deg,#FF5FA2,#F0468E)"><img src="../../app/assets/icons/gift.png" style="width:28px;height:28px"></div></div></div>
+  <div class="home-ind"></div>
+</div>
+</section>
+
+<!-- ============ 9. Bitirme önizlemesi ============ -->
+<section class="shot" id="bitir"><h2>9 · İlişkiyi bitir (önce ne olacağını göster)</h2>
+<div class="phone fixed">
+  <div class="scene" style="background-image:url('../../app/assets/bg/sahne-mesajlar.jpg'); height:380px; filter:grayscale(.6)"></div>
+  <div class="content"><div class="status"><span>22:20</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div></div>
+  <div class="scrim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="couple" style="margin:2px 0 8px; filter:grayscale(.55); opacity:.85">
+      <div class="av m c1">E</div><div class="ln" style="background:rgba(255,255,255,.25); max-width:30px"></div>
+      <div class="hz"><span data-heart="6" data-size="62"></span></div>
+      <div class="ln" style="background:rgba(255,255,255,.25); max-width:30px"></div><div class="av m c5">C</div>
+    </div>
+    <div style="text-align:center"><div class="title" style="font-size:19px">İlişkiyi bitirmek istiyor musun?</div><div class="tiny" style="margin-top:3px">Ücretsiz. Can'ın onayı gerekmez; Can'a yalnız "ilişki bitti" yazar.</div></div>
+    <div style="margin-top:10px">
+      <div class="cons"><span class="ci"><span data-heart="6" data-size="18"></span></span><div>Kalp Seviyesi sona erer<small>Lv.6 Kristal Kalp · 31.240 deneyim yeni ilişkiye taşınmaz</small></div></div>
+      <div class="cons"><span class="ci">🪪</span><div>Kart iki profilden kalkar, gün sayacı 214'te durur</div></div>
+      <div class="cons"><span class="ci">✨</span><div>Ortak haklar, mikrofon ve giriş efektleri kapanır</div></div>
+      <div class="cons"><span class="ci">🏆</span><div>Bu haftaki sıralama kaydınız kalkar</div></div>
+      <div class="cons"><span class="ci g">🔒</span><div>Kalanlar<small>Satın aldığın yüzükler ve ürünler, jeton/elmas geçmişin, engelleme ve şikâyet hakkın</small></div></div>
+    </div>
+    <div class="row" style="gap:10px; margin-top:12px"><div class="btn ghost" style="flex:1; color:#FF7A82">İlişkiyi bitir</div><div class="btn" style="flex:1">Vazgeç</div></div>
+  </div>
+  <div class="home-ind" style="z-index:6"></div>
+</div>
+</section>
+
+<!-- ============ 10. Gizlilik ============ -->
+<section class="shot" id="gizlilik"><h2>10 · İlişki ayarları (gizlilik)</h2>
+<div class="phone fixed">
+  <div class="content">
+    <div class="status"><span>22:22</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header"><div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div><h1>İlişki Ayarları</h1><span style="width:38px"></span></div>
+    <div class="pad stack">
+      <div class="card" style="background:rgba(125,211,252,.10); border-color:rgba(125,211,252,.25); padding:12px"><div class="tiny" style="color:#D6F0FF; line-height:16px">Herkese görünen yerlerde <b style="color:#fff">ikinizin tercihinden kısıtlayıcı olan</b> geçerlidir. Can "Gün sayısını göster"i kapattı: gün sayınız iki profilde de görünmüyor.</div></div>
+      <div class="card" style="padding:2px 14px">
+        <div class="pref"><div class="grow"><b>Profilde ilişkimi göster</b><small>Kapatırsan kart ikinizin profilinden de kalkar</small></div><span class="toggle"></span></div>
+        <div class="pref"><div class="grow"><b>Sıralamada görün</b><small>İkinizin de açık olması gerekir</small></div><span class="toggle"></span></div>
+        <div class="pref"><div class="grow"><b>Kalp seviyemi göster</b></div><span class="toggle"></span></div>
+        <div class="pref"><div class="grow"><b>Gün sayısını göster</b><small style="color:#7DD3FC">Can kapattı</small></div><span class="toggle"></span></div>
+        <div class="pref"><div class="grow"><b>Ortak anıları paylaş</b><small>Anılar varsayılan olarak yalnız ikinize açık</small></div><span class="toggle off"></span></div>
+        <div class="pref"><div class="grow"><b>Mikrofon bağlantı efektini göster</b></div><span class="toggle"></span></div>
+        <div class="pref"><div class="grow"><b>Çift giriş animasyonunu oynat</b></div><span class="toggle"></span></div>
+        <div class="pref"><div class="grow"><b>İlişki bildirimleri</b></div><span class="toggle"></span></div>
+      </div>
+      <div class="tiny" style="padding:0 4px">İlişki; konumunu, özel mesajlarını, bakiyeni, görüşmelerini, gizli çevrim içi durumunu ve cihaz bilgini partnerine göstermez.</div>
+    </div>
+  </div>
+  <div class="home-ind"></div>
+</div>
+</section>
+
+<!-- ============ 11. Panel ============ -->
+<section class="shot" id="panel"><h2>11 · Yönetim paneli › İlişki</h2>
+<div class="panel">
+  <div class="side">
+    <div class="brand">SimilarClub Panel</div>
+    <div class="ng">Uygulama</div>
+    <div class="nv">Kullanıcılar</div><div class="nv">Hediyeler</div><div class="nv">Mağaza</div><div class="nv">Aileler</div><div class="nv">Rütbeler</div>
+    <div class="nv on">İlişki</div>
+    <div class="nv">Oda sıralaması</div><div class="nv">Canlı ayarlar</div>
+    <div class="ng">Finans</div><div class="nv">Gelir</div><div class="nv">Ödemeler</div>
+  </div>
+  <div class="pg">
+    <h1>İlişki</h1><div class="sub">Kalp Seviyesi, puanlar, sıralama ve kayıtlar. Her değişiklik denetim kaydına yazılır.</div>
+    <div class="ptabs"><span>Özet</span><span class="on">Kalp seviyeleri</span><span>Puanlar</span><span>Sıralama ve ödüller</span><span>Yüzükler ve koleksiyon</span><span>Kayıt inceleme</span></div>
+    <div class="kpis">
+      <div class="kpi"><div class="l">Aktif ilişki</div><div class="v">1.284</div><div class="d" style="color:#047857">+96 bu hafta</div></div>
+      <div class="kpi"><div class="l">Biten (bu hafta)</div><div class="v">21</div><div class="d muted">ort. süre 47 gün</div></div>
+      <div class="kpi"><div class="l">Haftalık aktif çift</div><div class="v">812</div><div class="d muted">%63</div></div>
+      <div class="kpi"><div class="l">Görev tamamlama</div><div class="v">%41</div><div class="d muted">günlük görevler</div></div>
+      <div class="kpi bad"><div class="l">Şüpheli puan hareketi</div><div class="v" style="color:#b91c1c">3</div><div class="d" style="color:#b91c1c">incele</div></div>
+    </div>
+    <div class="cols">
+      <div class="pc">
+        <div class="row between" style="margin-bottom:8px"><b>Kalp seviyeleri</b><span class="pbtn pr">+ Yeni seviye</span></div>
+        <table id="ptable"><thead><tr><th>Lv</th><th></th><th>Unvan</th><th>Eşik (İDP)</th><th>Durağan</th><th>Hareketli</th><th>Seviye atlama</th><th>Mikrofon</th><th>Çift</th><th>Açık</th></tr></thead><tbody></tbody></table>
+        <div class="muted" style="margin-top:8px"><span class="slot y">yüklü</span> panelden yüklenen dosya · <span class="slot c">kod</span> uygulamanın kendi çizimi (dosya yüklenene kadar) · <span class="slot n">yok</span> o seviyede bu varlık yok, uygulama göstermez · Yüklenen SVGA, hareketli WebP ve PNG'ye çevrilir.</div>
+      </div>
+      <div class="pc">
+        <b>Puanlar (Canlı ayarlar)</b><div class="muted" style="margin:3px 0 6px">Aktivite başına İDP · çift başına günlük sınır</div>
+        <div class="cf"><span>Karşılıklı günlük ziyaret</span><span><span class="inp">10</span> / <span class="inp">10</span></span></div>
+        <div class="cf"><span>Karşılıklı sohbet (3+3 mesaj)</span><span><span class="inp">20</span> / <span class="inp">20</span></span></div>
+        <div class="cf"><span>Aynı odada her 10 dk</span><span><span class="inp">10</span> / <span class="inp">60</span></span></div>
+        <div class="cf"><span>Aktif sesli sohbet <span class="bd warn">karar 8</span></span><span><span class="inp">20</span> / <span class="inp">40</span></span></div>
+        <div class="cf"><span>Ortak görev</span><span><span class="inp">30</span> / <span class="inp">90</span></span></div>
+        <div class="cf"><span style="white-space:nowrap">Ortak oyun <span class="bd">kaynak yok</span></span><span><span class="inp">20</span> / <span class="inp">40</span></span></div>
+        <div class="cf"><span>Ortak anı</span><span><span class="inp">10</span> / <span class="inp">10</span></span></div>
+        <div class="cf"><span>İlişki etkinliği</span><span><span class="inp">50</span> / <span class="inp">100</span></span></div>
+        <div class="cf"><span>Hediye (100 jeton = 1)</span><span><span class="inp">100</span> / <span class="inp">100</span></span></div>
+        <div class="cf"><span>Geçerli ilişki günü</span><span><span class="inp">5</span> / <span class="inp">5</span></span></div>
+        <div class="cf" style="border:0"><b>Günlük toplam sınır</b><span class="inp" style="font-weight:700">500</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<script>
+// Heart drawings for the mockups: one SVG heart per level (spec §8), drawn here so the owners see ten distinct looks.
+// The real app gets its static art from the PNG list and its motion from code (or a panel upload).
+const H = 'M50 90 C22 70 5 52 5 33 C5 18 16 8 30 8 C40 8 46 14 50 22 C54 14 60 8 70 8 C84 8 95 18 95 33 C95 52 78 70 50 90 Z';
+const LV = {
+  1: { t: 'İlk Kıvılcım', x: 0, g: ['#FFE6EE', '#FFB3C7', '#FF8FB0'], glow: 'rgba(255,170,195,.45)', p: 'Merkez · profil bağlantısı · gün sayacı · görevler · sıralama' },
+  2: { t: 'Yakınlaşma', x: 500, g: ['#FFC2DE', '#FF5FA2', '#E0287D'], glow: 'rgba(255,95,162,.55)', p: 'Partner mesaj balonu · ilk çift emojileri' },
+  3: { t: 'Gönül Bağı', x: 1500, g: ['#FF8A8A', '#E8203A', '#A50E25'], glow: 'rgba(232,32,58,.55)', p: 'Özel ilişki kartı · animasyonlu bağlantı · anı defteri' },
+  4: { t: 'Uyum', x: 4000, g: ['#FF3B5C', '#FF5FA2', '#FFB3D1'], glow: 'rgba(255,95,162,.6)', p: 'Çift mikrofon efekti · sohbet temaları', dir: 1 },
+  5: { t: 'Derin Bağ', x: 10000, g: ['#FF4D7E', '#C8104F', '#6E0026'], glow: 'rgba(224,17,95,.6)', p: 'Çift giriş animasyonu · ilişki hediye kategorisi' },
+  6: { t: 'Kristal Kalp', x: 25000, g: ['#E8FBFF', '#A9E4FF', '#FFB8DA'], glow: 'rgba(150,220,255,.7)', p: 'Kristal çift çerçevesi · gelişmiş çift emojileri' },
+  7: { t: 'Altın Kalp', x: 60000, g: ['#FFF0BF', '#F6BD60', '#B9741A'], glow: 'rgba(246,189,96,.65)', p: 'Altın çift koleksiyonu · gelişmiş mikrofon bağlantısı' },
+  8: { t: 'Elmas Kalp', x: 150000, g: ['#FFFFFF', '#CFE6FF', '#7FB2F0'], glow: 'rgba(190,225,255,.75)', p: 'Elmas çift profili · özel Merkez teması' },
+  9: { t: 'Sonsuz Bağ', x: 350000, g: ['#FFD6EA', '#FF3D8E', '#A0124E'], glow: 'rgba(255,61,142,.65)', p: 'Sonsuzluk bağlantı animasyonu · ortak profil özelleştirme' },
+  10: { t: 'Efsanevi Aşk', x: 750000, g: ['#FFF3C8', '#F6BD60', '#C9821F'], glow: 'rgba(246,189,96,.8)', p: 'Efsanevi çift girişi · efsanevi koleksiyon · üst seviye çift profili' },
+};
+let uid = 0;
+const star = (x, y, s, c, o = 1) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 -6 L1.4 -1.4 L6 0 L1.4 1.4 L0 6 L-1.4 1.4 L-6 0 L-1.4 -1.4 Z" fill="${c}" opacity="${o}"/>`;
+const mini = (x, y, s, c, o = 1) => `<path transform="translate(${x} ${y}) scale(${s}) translate(-50 -50)" d="${H}" fill="${c}" opacity="${o}"/>`;
+function heart(lv, size) {
+  const L = LV[lv], id = 'h' + (++uid);
+  const big = size >= 40;
+  let defs = `<linearGradient id="${id}g" x1="${L.dir ? 0 : .15}" y1="0" x2="${L.dir ? 1 : .85}" y2="1"><stop offset="0" stop-color="${L.g[0]}"/><stop offset=".5" stop-color="${L.g[1]}"/><stop offset="1" stop-color="${L.g[2]}"/></linearGradient>
+    <radialGradient id="${id}h" cx=".34" cy=".3" r=".4"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <clipPath id="${id}c"><path d="${H}"/></clipPath>
+    <linearGradient id="${id}gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1C4"/><stop offset=".55" stop-color="#F6BD60"/><stop offset="1" stop-color="#B9741A"/></linearGradient>
+    <radialGradient id="${id}glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${L.glow}"/><stop offset="1" stop-color="${L.glow.replace(/[\d.]+\)$/, '0)')}"/></radialGradient>`;
+  let back = '', front = '', body = '';
+  if (big) back += `<circle cx="50" cy="50" r="${lv >= 6 ? 70 : 58}" fill="url(#${id}glow)"/>`;
+  if (lv === 4 && big) back += `<circle cx="50" cy="50" r="60" fill="none" stroke="#FFC2DC" stroke-opacity=".55" stroke-width="2.5"/><circle cx="50" cy="50" r="66" fill="none" stroke="#FF5FA2" stroke-opacity=".25" stroke-width="1.5" stroke-dasharray="3 7"/>`;
+  if (lv === 5 && big) for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; back += mini(50 + Math.cos(a) * 64, 50 + Math.sin(a) * 64, .09, i % 2 ? '#FF4D7E' : '#FFB3C7', .9); }
+  if (lv === 7 && big) back += `<circle cx="50" cy="50" r="63" fill="none" stroke="url(#${id}gold)" stroke-width="4"/><circle cx="50" cy="50" r="70" fill="none" stroke="#F6BD60" stroke-opacity=".35" stroke-width="1.5"/>`;
+  if (lv === 9 && big) back += `<ellipse cx="50" cy="52" rx="74" ry="22" transform="rotate(-14 50 52)" fill="none" stroke="#FFB3D1" stroke-opacity=".7" stroke-width="2.2"/><path d="M14 52 C 14 34, 40 34, 50 52 C 60 70, 86 70, 86 52 C 86 34, 60 34, 50 52 C 40 70, 14 70, 14 52 Z" transform="translate(0 46) scale(1 .42) translate(0 -52)" fill="none" stroke="url(#${id}gold)" stroke-width="3" opacity=".0"/>`;
+  if (lv === 10 && big) back += `<circle cx="50" cy="52" r="62" fill="none" stroke="#F6BD60" stroke-opacity=".55" stroke-width="2"/><circle cx="50" cy="52" r="71" fill="none" stroke="#F6BD60" stroke-opacity=".3" stroke-width="1.5"/><circle cx="50" cy="52" r="80" fill="none" stroke="#F6BD60" stroke-opacity=".15" stroke-width="1.2"/>`;
+  body += `<path d="${H}" fill="url(#${id}g)"/>`;
+  // facets: crystal, ruby, diamond, sonsuz, efsanevi
+  if ([5, 6, 8, 9, 10].includes(lv)) {
+    const o = lv === 5 ? .12 : lv === 9 ? .16 : .28;
+    body += `<g clip-path="url(#${id}c)"><polygon points="50,22 30,8 5,33 28,40" fill="#fff" opacity="${o}"/><polygon points="50,22 70,8 95,33 72,40" fill="#fff" opacity="${o * .55}"/><polygon points="28,40 50,22 72,40 50,90" fill="#fff" opacity="${o * .35}"/><polygon points="5,33 28,40 50,90 22,70" fill="#000" opacity="${lv === 8 ? .05 : .10}"/><polygon points="95,33 72,40 50,90 78,70" fill="#000" opacity="${lv === 8 ? .10 : .16}"/></g>`;
+  }
+  if (lv === 10) body += `<g transform="translate(50 50) scale(.5) translate(-50 -48)"><path d="${H}" fill="#EAF4FF"/><g clip-path="url(#${id}c)"><polygon points="50,22 30,8 5,33 28,40" fill="#fff" opacity=".9"/><polygon points="95,33 72,40 50,90 78,70" fill="#9CC3FF" opacity=".8"/><polygon points="5,33 28,40 50,90 22,70" fill="#CFE3FF"/></g></g>`;
+  body += `<path d="${H}" fill="url(#${id}h)"/>`;
+  if ([7, 10].includes(lv)) body += `<path d="${H}" fill="none" stroke="url(#${id}gold)" stroke-width="3.2"/>`;
+  if (lv === 8) body += `<path d="${H}" fill="none" stroke="#F4F8FF" stroke-width="2.4"/>`;
+  if (lv === 6) body += `<path d="${H}" fill="none" stroke="#FFFFFF" stroke-opacity=".8" stroke-width="1.8"/>`;
+  if (lv === 9) body += `<path d="${H}" fill="none" stroke="#FFD1E6" stroke-width="2"/>`;
+  if (lv === 10 && big) front += `<g transform="translate(50 -2)"><path d="M-20 6 L-23 -14 L-11 -4 L0 -20 L11 -4 L23 -14 L20 6 Z" fill="url(#${id}gold)" stroke="#9A5E12" stroke-width="1"/><circle cx="-23" cy="-15" r="3" fill="#EAF4FF"/><circle cx="0" cy="-21" r="3.4" fill="#FF5FA2"/><circle cx="23" cy="-15" r="3" fill="#EAF4FF"/><rect x="-20" y="2" width="40" height="5" rx="2" fill="#E89B2C"/></g>`;
+  if (lv === 9 && big) front += `<path d="M-24 52 A74 22 -14 0 0 124 52" transform="rotate(-14 50 52)" fill="none" stroke="#FFD1E6" stroke-width="2.4" opacity=".0"/>` + star(-12, 66, .9, '#FFF1C4') + star(112, 30, .8, '#FFD1E6') + star(102, 78, .6, '#fff') + star(-6, 30, .55, '#fff');
+  if (big && lv === 3) front += mini(-2, 18, .13, '#FF5A6E', .9) + mini(104, 24, .1, '#FF8A8A', .8) + mini(98, 82, .08, '#FF5A6E', .7);
+  if (big && lv === 2) front += mini(96, 14, .1, '#FF8FC0', .8);
+  if (big && lv === 1) front += star(92, 10, .7, '#fff', .9);
+  if (big && lv === 6) front += star(96, 12, 1, '#fff') + star(0, 70, .7, '#D6F5FF') + star(108, 60, .55, '#FFD1E6') + star(-6, 20, .5, '#fff');
+  if (big && lv === 7) front += star(100, 8, 1, '#FFF1C4') + `<circle cx="-4" cy="74" r="2.4" fill="#F6BD60"/><circle cx="108" cy="70" r="2" fill="#F6BD60"/><circle cx="2" cy="16" r="1.6" fill="#FFF1C4"/>`;
+  if (big && lv === 8) front += star(98, 10, 1.2, '#fff') + star(-2, 66, .8, '#CFE6FF') + star(106, 64, .7, '#fff') + star(14, 2, .5, '#9CC3FF');
+  if (big && lv === 10) front += star(110, 20, 1, '#fff') + star(-12, 28, .8, '#EAF4FF') + star(104, 86, .7, '#FFF1C4') + star(-4, 84, .6, '#fff');
+  const pad = big ? 34 : 4;
+  return `<svg width="${size}" height="${size}" viewBox="${-pad} ${-pad} ${100 + pad * 2} ${100 + pad * 2}" style="filter: drop-shadow(0 ${big ? 6 : 1}px ${big ? 10 : 2}px rgba(0,0,0,.45))"><defs>${defs}</defs>${back}${body}${front}</svg>`;
+}
+// Ladder (screen 6) and panel table (screen 11) rows, before the hearts are drawn.
+const fmt = (n) => n.toLocaleString('tr-TR');
+const lad = document.getElementById('ladder');
+for (let lv = 10; lv >= 1; lv--) {
+  const L = LV[lv];
+  lad.insertAdjacentHTML('beforeend', `<div class="lrow ${lv === 6 ? 'cur' : lv > 6 ? 'dim2' : ''}"><span data-heart="${lv}" data-size="58"></span><div style="min-width:0"><div class="lt">Lv.${lv} ${L.t}${lv === 6 ? ' <span class="chip sky" style="height:20px;font-size:10.5px;margin-left:4px">Siz</span>' : ''}</div><div class="lp">${L.p}</div></div><div class="lx">${fmt(L.x)}</div></div>`);
+}
+const slot = (s) => (s === 'y' ? '<span class="slot y">yüklü</span>' : s === 'c' ? '<span class="slot c">kod</span>' : '<span class="slot n">yok</span>');
+const tb = document.querySelector('#ptable tbody');
+for (let lv = 1; lv <= 10; lv++) {
+  const L = LV[lv];
+  const mic = lv >= 4 ? 'c' : 'n';
+  const entry = lv >= 5 ? 'c' : 'n';
+  tb.insertAdjacentHTML('beforeend', `<tr><td><b>${lv}</b></td><td><span class="hcell" data-heart="${lv}" data-size="24"></span></td><td>${L.t}</td><td class="bigv">${fmt(L.x)}</td><td>${slot('c')}</td><td>${slot('c')}</td><td>${slot('c')}</td><td>${slot(mic)}</td><td>${slot(entry)}</td><td><span class="bd ok">açık</span></td></tr>`);
+}
+document.querySelectorAll('[data-heart]').forEach((el) => { el.classList.add('heart'); el.innerHTML = heart(+el.dataset.heart, +(el.dataset.size || 60)); });
+// The room's mic link (screen 8): a gold light line between the two partners' real seats, the heart at its middle.
+(function () {
+  const svg = document.getElementById('miclink');
+  const box = svg.getBoundingClientRect();
+  const c = (id) => { const r = document.querySelector('#' + id + ' .av').getBoundingClientRect(); return [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top]; };
+  const [ax, ay] = c('seatA'), [bx, by] = c('seatB');
+  const mx = (ax + bx) / 2, my = (ay + by) / 2;
+  svg.innerHTML = `<defs><linearGradient id="ml" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF1C4"/><stop offset=".5" stop-color="#F6BD60"/><stop offset="1" stop-color="#FFF1C4"/></linearGradient><filter id="mb"><feGaussianBlur stdDeviation="4"/></filter></defs>
+    <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#F6BD60" stroke-width="10" opacity=".45" filter="url(#mb)"/>
+    <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="url(#ml)" stroke-width="3" stroke-linecap="round"/>
+    ${[0.2, 0.35, 0.65, 0.8].map((t) => `<circle cx="${ax + (bx - ax) * t}" cy="${ay + (by - ay) * t}" r="${t === .35 || t === .65 ? 2.6 : 1.8}" fill="#FFF1C4"/>`).join('')}`;
+  const h = document.createElement('div');
+  h.innerHTML = heart(7, 40);
+  Object.assign(h.style, { position: 'absolute', left: mx - 20 + 'px', top: my - 20 + 'px', zIndex: 3, lineHeight: 0 });
+  svg.parentElement.appendChild(h);
+})();
+</script>
+</body>
+</html>
