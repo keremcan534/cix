@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Aile sistemi — ekran tasarımları</title>
+<!--
+  Aile sistemi (docs/AILE_SISTEMI_PLAN.md) için ekran taslakları. Uygulamanın kendi renkleri (app/src/theme.ts "Pembe"
+  koyu şema), yazı tipi (Plus Jakarta Sans) ve 3B ikonları (app/assets) kullanılır. Her <section class="shot"> bir ekran;
+  PNG'ler docs/aile-tasarim/*.png olarak bu sayfadan çekildi. Örnek isimler ve sayılar uydurmadır.
+-->
+<style>
+@font-face { font-family: 'Jakarta'; font-weight: 400; src: local('Plus Jakarta Sans'), url('../../app/node_modules/@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.ttf'); }
+@font-face { font-family: 'Jakarta'; font-weight: 600; src: local('Plus Jakarta Sans SemiBold'), url('../../app/node_modules/@expo-google-fonts/plus-jakarta-sans/600SemiBold/PlusJakartaSans_600SemiBold.ttf'); }
+@font-face { font-family: 'Jakarta'; font-weight: 700; src: local('Plus Jakarta Sans Bold'), url('../../app/node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf'); }
+@font-face { font-family: 'Jakarta'; font-weight: 800; src: local('Plus Jakarta Sans ExtraBold'), url('../../app/node_modules/@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf'); }
+:root {
+  --bg: #160E12; --card: #2A1A22; --card-alt: #36222D; --border: #4A3040;
+  --text: #FFFFFF; --dim: #CDB3C0; --faint: rgba(255,255,255,.55);
+  --pink: #FF5FA2; --pink-deep: #D02E78; --pink-fill: #B81F66; --coral: #FF6576;
+  --gold: #F6BD60; --gold-deep: #E89B2C; --green: #22C55E; --red: #FF7A82; --sky: #7DD3FC; --teal: #2DD4BF;
+  --tonal: rgba(255,95,162,.14); --tonal-text: #FFC2DC;
+  --rim: rgba(255,255,255,.07); --hair: rgba(255,255,255,.08);
+  --A: '../../app/assets';
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0c0709; font-family: 'Jakarta', system-ui, sans-serif; color: var(--text); padding: 40px; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; -webkit-font-smoothing: antialiased; }
+.shot { display: flex; flex-direction: column; gap: 10px; }
+.shot > h2 { font-size: 14px; font-weight: 700; color: var(--dim); letter-spacing: .2px; }
+
+/* The phone screen */
+.phone { width: 390px; min-height: 844px; position: relative; overflow: hidden; background: var(--bg); border-radius: 0; }
+.phone.fixed { height: 844px; }
+.scene { position: absolute; inset: 0 0 auto 0; height: 520px; background: url('../../app/assets/bg/sahne-aile.jpg') center 30% / cover; }
+.scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22,14,18,.35) 0%, rgba(22,14,18,.72) 45%, #160E12 100%); }
+.glow { position: absolute; width: 320px; height: 320px; border-radius: 50%; filter: blur(70px); opacity: .35; pointer-events: none; }
+.content { position: relative; z-index: 1; }
+.status { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 28px; font-weight: 700; font-size: 15px; }
+.status .icons { display: flex; gap: 6px; align-items: center; }
+.status .bat { width: 24px; height: 11px; border: 1.5px solid #fff; border-radius: 3px; position: relative; }
+.status .bat::after { content: ''; position: absolute; inset: 1.5px; right: 5px; background: #fff; border-radius: 1px; }
+.bars { display: flex; gap: 2px; align-items: flex-end; }
+.bars i { width: 3px; background: #fff; border-radius: 1px; }
+.header { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+.header h1 { flex: 1; text-align: center; font-size: 17px; font-weight: 800; }
+.hbtn { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.12); display: grid; place-items: center; flex: none; backdrop-filter: blur(8px); }
+.hbtn svg { width: 20px; height: 20px; }
+.pad { padding: 0 16px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.between { justify-content: space-between; }
+.grow { flex: 1; min-width: 0; }
+.card { background: rgba(42,26,34,.86); border: 1px solid var(--rim); border-radius: 18px; padding: 14px; backdrop-filter: blur(14px); }
+.card.alt { background: rgba(54,34,45,.9); }
+.card.glass { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.10); }
+.title { font-size: 16px; font-weight: 800; }
+.h3 { font-size: 14px; font-weight: 800; }
+.dim { color: var(--dim); font-size: 13px; line-height: 18px; }
+.tiny { color: var(--dim); font-size: 11.5px; line-height: 15px; }
+.gold { color: var(--gold); }
+.pinkt { color: var(--pink); }
+.green { color: var(--green); }
+.num { font-variant-numeric: tabular-nums; }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--tonal); color: var(--tonal-text); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.chip.gold { background: rgba(246,189,96,.16); color: var(--gold); }
+.chip.green { background: rgba(34,197,94,.15); color: #7EE2A4; }
+.chip.sky { background: rgba(125,211,252,.14); color: var(--sky); }
+.chip.ghost { background: rgba(255,255,255,.08); color: var(--dim); }
+.chip.red { background: rgba(255,122,130,.14); color: var(--red); }
+.tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 800; letter-spacing: .6px; color: #3B2300; background: linear-gradient(180deg, #F6BD60, #E89B2C); }
+.seg { display: flex; gap: 8px; overflow: hidden; }
+.seg span { height: 34px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 700; color: var(--dim); background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.06); white-space: nowrap; }
+.seg span.on { color: #2A0A18; background: linear-gradient(180deg, #FF5FA2, #F0468E); border-color: transparent; }
+.tabs { display: flex; background: rgba(255,255,255,.07); border-radius: 14px; padding: 4px; }
+.tabs span { flex: 1; text-align: center; height: 34px; line-height: 34px; border-radius: 10px; font-size: 13px; font-weight: 700; color: var(--dim); }
+.tabs span.on { background: var(--card-alt); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.btn { height: 50px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; font-size: 15.5px; color: #2A0A18; background: linear-gradient(180deg, #FF5FA2, #F0468E); box-shadow: 0 8px 22px rgba(255,95,162,.28); }
+.btn.sm { height: 34px; padding: 0 16px; font-size: 13px; box-shadow: none; }
+.btn.ghost { background: rgba(255,255,255,.09); color: #fff; box-shadow: none; border: 1px solid rgba(255,255,255,.1); }
+.btn.green { background: #15803D; color: #fff; box-shadow: none; }
+.btn .coin { width: 18px; height: 18px; }
+.bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.10); overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #FF5FA2, #F6BD60); }
+.bar.gold > i { background: linear-gradient(90deg, #E89B2C, #F6BD60); }
+.bar.green > i { background: linear-gradient(90deg, #15803D, #22C55E); }
+.bar.thin { height: 6px; }
+.av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff; flex: none; border: 2px solid rgba(255,255,255,.14); }
+.av.s { width: 28px; height: 28px; font-size: 11px; border-width: 1.5px; }
+.av.xs { width: 24px; height: 24px; font-size: 10px; border-width: 1.5px; }
+.c1 { background: linear-gradient(135deg, #FF8FC0, #D02E78); }
+.c2 { background: linear-gradient(135deg, #FFB088, #E0565F); }
+.c3 { background: linear-gradient(135deg, #F9D27A, #C98A1E); }
+.c4 { background: linear-gradient(135deg, #67E8D5, #0F8F80); }
+.c5 { background: linear-gradient(135deg, #93D8FF, #2A7DC0); }
+.c6 { background: linear-gradient(135deg, #8EE6A8, #1C8F4A); }
+.avs { display: flex; }
+.avs .av { margin-left: -8px; }
+.avs .av:first-child { margin-left: 0; }
+.ico { width: 44px; height: 44px; object-fit: contain; flex: none; }
+.sep { height: 1px; background: var(--hair); margin: 10px 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; flex: none; }
+.lock { width: 14px; height: 14px; }
+.section-t { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 0; }
+.section-t b { font-size: 16px; font-weight: 800; }
+.section-t span { font-size: 12.5px; color: var(--pink); font-weight: 700; }
+
+/* Family emblem (arma): a shield with a gold rim and the family's icon */
+.arma { --s: 56px; width: var(--s); height: calc(var(--s) * 1.14); flex: none; position: relative; filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
+.arma::before { content: ''; position: absolute; inset: 0; clip-path: polygon(50% 0, 100% 13%, 100% 56%, 50% 100%, 0 56%, 0 13%); background: linear-gradient(180deg, #FFE2A6, #C98A1E); }
+.arma > div { position: absolute; inset: calc(var(--s) * .055); clip-path: polygon(50% 0, 100% 13%, 100% 56%, 50% 100%, 0 56%, 0 13%); display: grid; place-items: center; }
+.arma img { width: 64%; height: 64%; object-fit: contain; margin-top: -8%; }
+.arma.p > div { background: radial-gradient(circle at 50% 30%, #FF7DB5, #9C1857 75%); }
+.arma.t > div { background: radial-gradient(circle at 50% 30%, #3FD3C2, #0B5E57 75%); }
+.arma.b > div { background: radial-gradient(circle at 50% 30%, #6BB8F0, #173F78 75%); }
+.arma.o > div { background: radial-gradient(circle at 50% 30%, #FFA36B, #9A3412 75%); }
+.arma.g > div { background: radial-gradient(circle at 50% 30%, #6EE7A0, #14532D 75%); }
+.lvl { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #2A0A18; background: linear-gradient(180deg, #FF8FC0, #F0468E); }
+
+/* Bottom fixed area */
+.dock { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 16px 30px; background: linear-gradient(180deg, rgba(22,14,18,0), rgba(22,14,18,.94) 30%); z-index: 2; }
+.home-ind { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: rgba(255,255,255,.85); z-index: 3; }
+
+/* Family card in the list */
+.fam { display: flex; gap: 12px; align-items: flex-start; }
+.fam .name { font-size: 15.5px; font-weight: 800; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.meta .m { font-size: 11.5px; color: var(--dim); display: inline-flex; align-items: center; gap: 4px; }
+
+/* Quick access grid */
+.qgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.qgrid .q { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px 9px; border-radius: 16px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.07); position: relative; }
+.qgrid .q img { width: 46px; height: 46px; object-fit: contain; }
+.qgrid .q b { font-size: 12px; font-weight: 700; }
+.badge { position: absolute; top: 6px; right: 10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--coral); color: #fff; font-size: 10.5px; font-weight: 800; display: grid; place-items: center; }
+
+/* Member rows */
+.mrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.mrow + .mrow { border-top: 1px solid var(--hair); }
+.mrow .nm { font-size: 14px; font-weight: 700; display: flex; gap: 6px; align-items: center; }
+.rank-h { display: flex; align-items: center; justify-content: space-between; margin: 2px 2px -2px; }
+.rank-h b { font-size: 13px; font-weight: 800; color: var(--tonal-text); letter-spacing: .3px; }
+.rank-h span { font-size: 12px; color: var(--dim); font-weight: 700; }
+.plv { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 6px; color: var(--sky); background: rgba(125,211,252,.12); }
+
+/* Chat */
+.msg { display: flex; gap: 8px; align-items: flex-end; max-width: 88%; }
+.msg .bub { background: var(--card-alt); border-radius: 18px 18px 18px 6px; padding: 9px 12px; font-size: 14px; line-height: 19px; }
+.msg .who { font-size: 11.5px; font-weight: 700; color: var(--tonal-text); margin-bottom: 3px; display: flex; gap: 5px; align-items: center; }
+.msg.me { margin-left: auto; flex-direction: row-reverse; }
+.msg.me .bub { background: linear-gradient(180deg, #D02E78, #9C1857); border-radius: 18px 18px 6px 18px; }
+.ts { font-size: 10.5px; color: var(--faint); margin-top: 3px; text-align: right; }
+.quote { border-left: 3px solid var(--pink); background: rgba(255,255,255,.06); border-radius: 6px; padding: 5px 8px; margin-bottom: 6px; font-size: 12px; color: var(--dim); }
+.sys { margin: 2px auto; text-align: center; font-size: 12px; color: var(--dim); background: rgba(255,255,255,.06); padding: 6px 12px; border-radius: 999px; }
+.wave { display: flex; align-items: center; gap: 2px; height: 22px; }
+.wave i { width: 3px; border-radius: 2px; background: rgba(255,255,255,.85); }
+
+/* Tasks */
+.task { display: flex; gap: 12px; align-items: center; padding: 11px 0; }
+.task + .task { border-top: 1px solid var(--hair); }
+.task .ico { width: 42px; height: 42px; }
+.task .tn { font-size: 14px; font-weight: 700; }
+.pts { font-size: 12px; font-weight: 800; color: var(--gold); white-space: nowrap; }
+.check { width: 26px; height: 26px; border-radius: 50%; background: #15803D; display: grid; place-items: center; flex: none; }
+
+/* Ranking */
+.podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; }
+.pod { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pod .stand { width: 100%; border-radius: 14px 14px 6px 6px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 10px; font-weight: 800; }
+.pod .nm { font-size: 13px; font-weight: 800; text-align: center; }
+.pod .sc { font-size: 12px; color: var(--gold); font-weight: 800; }
+.rrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.rrow + .rrow { border-top: 1px solid var(--hair); }
+.rrow .pos { width: 22px; text-align: center; font-weight: 800; color: var(--dim); font-size: 14px; }
+.up { color: var(--green); font-size: 11px; font-weight: 800; }
+.down { color: var(--red); font-size: 11px; font-weight: 800; }
+.part { display: grid; grid-template-columns: 112px 1fr 46px; gap: 8px; align-items: center; font-size: 12px; }
+.part span:first-child { color: var(--dim); font-weight: 600; }
+.part b { text-align: right; font-size: 12px; }
+
+/* Collection grid */
+.cgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cgrid .c { border-radius: 16px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.07); padding: 10px 6px 9px; display: flex; flex-direction: column; align-items: center; gap: 5px; position: relative; }
+.cgrid .c img { width: 58px; height: 58px; object-fit: contain; }
+.cgrid .c b { font-size: 12px; font-weight: 700; text-align: center; }
+.cgrid .c.locked img { filter: grayscale(1) brightness(.55); }
+.cgrid .c .st { font-size: 10.5px; font-weight: 700; color: var(--dim); text-align: center; }
+.cgrid .c.on { border-color: rgba(246,189,96,.55); box-shadow: inset 0 0 0 1px rgba(246,189,96,.25); }
+
+/* Room preview */
+.seat { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.seat .av { width: 52px; height: 52px; font-size: 17px; }
+.seat .sn { font-size: 11px; font-weight: 700; max-width: 70px; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ftag { display: inline-flex; align-items: center; gap: 3px; height: 15px; padding: 0 5px; border-radius: 5px; font-size: 9px; font-weight: 800; letter-spacing: .4px; color: #3B2300; background: linear-gradient(180deg, #F6BD60, #E89B2C); }
+.toggle { width: 46px; height: 28px; border-radius: 14px; background: #15803D; position: relative; flex: none; }
+.toggle::after { content: ''; position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
+.field { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: 9px 12px; }
+.field label { display: block; font-size: 11px; color: var(--dim); font-weight: 700; margin-bottom: 2px; }
+.field div { font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; }
+.field small { color: var(--faint); font-size: 11.5px; font-weight: 600; }
+.ok { width: 20px; height: 20px; border-radius: 50%; background: rgba(34,197,94,.18); display: grid; place-items: center; flex: none; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #2A1A22; border-radius: 24px 24px 0 0; border-top: 1px solid rgba(255,255,255,.12); box-shadow: 0 -10px 30px rgba(0,0,0,.5); padding: 10px 16px 34px; z-index: 5; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 4; }
+.grab { width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); margin: 0 auto 12px; }
+.opt { display: flex; align-items: center; gap: 12px; height: 50px; font-size: 15px; font-weight: 700; }
+.opt + .opt { border-top: 1px solid var(--hair); }
+.opt svg { width: 22px; height: 22px; }
+.opt small { margin-left: auto; color: var(--dim); font-size: 12px; font-weight: 700; }
+
+/* Admin panel (finance-control look: calm, flat, light) */
+.panel { width: 1280px; height: 860px; background: #f4f6f8; color: #0f172a; font-family: system-ui, 'Segoe UI', sans-serif; display: grid; grid-template-columns: 220px 1fr; font-size: 13px; }
+.panel .side { background: #fff; border-right: 1px solid #e2e8f0; padding: 14px 10px; }
+.panel .brand { font-weight: 800; color: #0f3d5e; font-size: 15px; padding: 4px 10px 14px; }
+.panel .nv { padding: 7px 10px; border-radius: 7px; color: #334155; margin-bottom: 2px; }
+.panel .nv.on { background: #e6f0f6; color: #0f3d5e; font-weight: 700; }
+.panel .ng { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: .6px; margin: 12px 10px 6px; }
+.panel .pg { padding: 18px 20px; overflow: hidden; }
+.panel h1 { font-size: 20px; font-weight: 800; }
+.panel .sub { color: #64748b; margin-top: 3px; }
+.panel .ptabs { display: flex; gap: 2px; border-bottom: 1px solid #e2e8f0; margin: 14px 0; }
+.panel .ptabs span { padding: 8px 12px; color: #64748b; border-bottom: 2px solid transparent; }
+.panel .ptabs span.on { color: #0f3d5e; border-color: #0f3d5e; font-weight: 700; }
+.panel .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+.panel .kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px 12px; }
+.panel .kpi .l { font-size: 12px; color: #64748b; }
+.panel .kpi .v { font-size: 19px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.panel .kpi .d { font-size: 11.5px; margin-top: 2px; }
+.panel .kpi.bad { border-color: #fecaca; background: #fef2f2; }
+.panel .cols { display: grid; grid-template-columns: 1fr 330px; gap: 14px; }
+.panel .pc { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+.panel table { width: 100%; border-collapse: collapse; }
+.panel th { text-align: left; font-size: 11.5px; color: #64748b; font-weight: 600; padding: 7px 8px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+.panel td { padding: 8px; border-bottom: 1px solid #eef2f6; font-variant-numeric: tabular-nums; }
+.panel .bd { white-space: nowrap; display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; }
+.panel .bd.ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.panel .bd.warn { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.panel .bd.bad { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.panel .bd.info { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.panel .pbtn { display: inline-block; border: 1px solid #e2e8f0; border-radius: 7px; padding: 4px 10px; background: #fff; font-size: 12px; }
+.panel .pbtn.pr { background: #0f3d5e; color: #fff; border-color: #0f3d5e; }
+.panel .cf { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eef2f6; }
+.panel .cf b { font-variant-numeric: tabular-nums; }
+.panel .muted { color: #64748b; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<!-- ============ 1. Aileler: keşfet ============ -->
+<section class="shot" id="kesfet"><h2>1 · Aileler (keşfet)</h2>
+<div class="phone fixed">
+  <div class="scene"></div>
+  <div class="content">
+    <div class="status"><span>21:41</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header">
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <h1>Aileler</h1>
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg></div>
+    </div>
+    <div class="pad stack" style="gap:12px">
+      <div class="field row" style="padding:11px 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#CDB3C0" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="dim" style="font-size:14px">Aile adı ya da Aile ID ara</span></div>
+      <div class="card row" style="padding:10px 12px;background:linear-gradient(90deg,rgba(208,46,120,.55),rgba(42,26,34,.9))">
+        <img class="ico" src="../../app/assets/icons/envelope.png" style="width:38px;height:38px">
+        <div class="grow"><div class="h3">Mavi Liman seni çağırıyor</div><div class="tiny">Reis Yardımcısı Elif davet etti · 2 saat önce</div></div>
+        <span class="btn sm ghost" style="padding:0 12px">Bak</span>
+      </div>
+      <div class="seg"><span class="on">Sana önerilen</span><span>Haftanın</span><span>Yükselen</span><span>Yeni kurulan</span></div>
+      <div class="section-t"><b>Sana önerilen</b><span>Dilin, şehrin, ilgi alanların</span></div>
+
+      <div class="card fam">
+        <div class="arma t"><div><img src="../../app/assets/icons/tent.png"></div></div>
+        <div class="grow">
+          <div class="row" style="gap:6px"><span class="name">Gece Kuşları</span><span class="tag">GECE</span></div>
+          <div class="row" style="gap:6px;margin-top:4px"><span class="lvl">Lv.3</span><span class="tiny">Güçlenen Aile · Sohbet</span></div>
+          <div class="meta"><span class="m"><span class="dot"></span>12 çevrim içi</span><span class="m">· 41/50 üye</span></div>
+        </div>
+        <span class="btn sm" style="align-self:center">Katıl</span>
+      </div>
+      <div class="card fam">
+        <div class="arma o"><div><img src="../../app/assets/icons/mic.png"></div></div>
+        <div class="grow">
+          <div class="row" style="gap:6px"><span class="name">Anadolu Sesi</span><span class="tag">SES</span></div>
+          <div class="row" style="gap:6px;margin-top:4px"><span class="lvl">Lv.5</span><span class="tiny">Büyük Aile · Müzik</span></div>
+          <div class="meta"><span class="m"><span class="dot"></span>23 çevrim içi</span><span class="m">· 64/80 üye</span></div>
+        </div>
+        <span class="btn sm ghost" style="align-self:center">Başvur</span>
+      </div>
+      <div class="card fam">
+        <div class="arma b"><div><img src="../../app/assets/icons/swords.png"></div></div>
+        <div class="grow">
+          <div class="row" style="gap:6px"><span class="name">Kuzey Yıldızı</span><span class="tag">KUZEY</span></div>
+          <div class="row" style="gap:6px;margin-top:4px"><span class="lvl">Lv.2</span><span class="tiny">Birlik · Rekabet</span><span class="chip green" style="height:18px;font-size:10px">▲ Yükselen</span></div>
+          <div class="meta"><span class="m"><span class="dot"></span>9 çevrim içi</span><span class="m">· 22/40 üye</span></div>
+        </div>
+        <span class="btn sm" style="align-self:center">Katıl</span>
+      </div>
+      <div class="card fam">
+        <div class="arma g"><div><img src="../../app/assets/icons/heart.png"></div></div>
+        <div class="grow">
+          <div class="row" style="gap:6px"><span class="name">Yeşil Vadi</span><span class="tag">VADİ</span></div>
+          <div class="row" style="gap:6px;margin-top:4px"><span class="lvl">Lv.4</span><span class="tiny">Köklü Aile · Dayanışma</span></div>
+        </div>
+        <span class="btn sm ghost" style="align-self:center;opacity:.6">🔒 Davetle</span>
+      </div>
+    </div>
+  </div>
+  <div class="dock"><div class="btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2A0A18" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Kendi aileni kur<span style="opacity:.75;font-weight:700;font-size:13px">· 5.000</span><img class="coin" src="../../app/assets/icons/coin.png"></div></div>
+  <div class="home-ind"></div>
+</div></section>
+
+<!-- ============ 2. Aile kur ============ -->
+<section class="shot" id="kur"><h2>2 · Aile kur</h2>
+<div class="phone">
+  <div class="glow" style="background:#FF5FA2;left:-120px;top:-80px"></div>
+  <div class="content">
+    <div class="status"><span>21:42</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header">
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <h1>Aile kur</h1><div style="width:38px"></div>
+    </div>
+    <div class="pad stack">
+      <div style="position:relative;height:150px;border-radius:18px;overflow:hidden;background:url('../../app/assets/bg/sahne-aile.jpg') center 62%/cover;border:1px solid rgba(255,255,255,.1)">
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,14,18,.05),rgba(22,14,18,.65))"></div>
+        <span class="chip ghost" style="position:absolute;right:10px;top:10px;background:rgba(0,0,0,.45);color:#fff">📷 Kapağı değiştir</span>
+        <div class="row" style="position:absolute;left:14px;bottom:12px;gap:12px">
+          <div class="arma t" style="--s:62px"><div><img src="../../app/assets/icons/tent.png"></div></div>
+          <div><div class="title">Gece Kuşları</div><div class="tiny" style="color:#fff">Arma ve bayrağı dokunarak seç</div></div>
+        </div>
+      </div>
+      <div class="field"><label>Aile adı</label><div>Gece Kuşları<small>12/24</small></div></div>
+      <div class="row" style="gap:10px">
+        <div class="field grow"><label>Kısa etiket</label><div>GECE<small>4/8</small></div></div>
+        <div class="field grow"><label>Dil · Ülke</label><div>Türkçe · Türkiye<small>›</small></div></div>
+      </div>
+      <div class="field"><label>Slogan</label><div style="font-weight:600">Gece uzun, sohbet güzel.<small>24/60</small></div></div>
+      <div>
+        <div class="h3" style="margin:2px 2px 8px">Kategori</div>
+        <div class="row" style="flex-wrap:wrap;gap:7px">
+          <span class="chip" style="background:linear-gradient(180deg,#FF5FA2,#F0468E);color:#2A0A18;height:28px">Sohbet ve arkadaşlık</span>
+          <span class="chip ghost" style="height:28px">Eğlence</span><span class="chip ghost" style="height:28px">Oyun</span><span class="chip ghost" style="height:28px">Müzik</span>
+          <span class="chip ghost" style="height:28px">Kültür ve sanat</span><span class="chip ghost" style="height:28px">Rekabet</span><span class="chip ghost" style="height:28px">Sosyal dayanışma</span><span class="chip ghost" style="height:28px">Karma</span>
+        </div>
+      </div>
+      <div>
+        <div class="h3" style="margin:2px 2px 8px">Kimler katılabilir?</div>
+        <div class="tabs"><span>Herkes</span><span class="on">Başvuruyla</span><span>Davetle</span></div>
+        <div class="tiny" style="margin:7px 4px 0">Başvuruları sen, yardımcıların ve yöneticilerin onaylar. En düşük seviye ve dil gibi koşulları sonra Ayarlar’dan ekleyebilirsin.</div>
+      </div>
+      <div class="card">
+        <div class="h3" style="margin-bottom:10px">Aile kurma koşulları</div>
+        <div class="stack" style="gap:9px">
+          <div class="row"><span class="ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span><span class="grow" style="font-size:13.5px;font-weight:600">Kullanıcı seviyesi en az 5</span><span class="tiny">Sen: Lv.12</span></div>
+          <div class="row"><span class="ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span><span class="grow" style="font-size:13.5px;font-weight:600">Hesap en az 7 günlük</span><span class="tiny">64 gün</span></div>
+          <div class="row"><span class="ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span><span class="grow" style="font-size:13.5px;font-weight:600">Aktif cezan yok</span></div>
+          <div class="row"><span class="ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span><span class="grow" style="font-size:13.5px;font-weight:600">Başka bir ailede değilsin</span></div>
+        </div>
+        <div class="sep"></div>
+        <div class="tiny">Ailen 30 kişiyle başlar; aile büyüdükçe 250 kişiye kadar çıkar. Aile kurmak sana para kazandırmaz, ajansını da değiştirmez.</div>
+      </div>
+      <div class="btn" style="margin:4px 0 6px">Aileyi kur<span style="opacity:.75;font-weight:700;font-size:13px">· 5.000</span><img class="coin" src="../../app/assets/icons/coin.png"></div>
+      <div class="tiny" style="text-align:center;margin-bottom:34px">Ücret kampanyalarda değişebilir; ekranda gördüğün ücret alınır.</div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ 3. Aile Merkezi ============ -->
+<section class="shot" id="merkez"><h2>3 · Aile Merkezi</h2>
+<div class="phone">
+  <div class="scene" style="height:330px"></div>
+  <div class="content">
+    <div class="status"><span>21:43</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header">
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <h1></h1>
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5"/></svg></div>
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></div>
+    </div>
+    <div class="pad" style="margin-top:34px">
+      <div class="row" style="gap:14px;align-items:flex-end">
+        <div class="arma t" style="--s:86px"><div><img src="../../app/assets/icons/tent.png"></div></div>
+        <div class="grow" style="padding-bottom:6px">
+          <div class="row" style="gap:7px"><span style="font-size:24px;font-weight:800;letter-spacing:-.3px">Gece Kuşları</span><span class="tag">GECE</span></div>
+          <div class="tiny" style="color:#fff;opacity:.85;margin-top:3px">Aile ID 204815 · Sohbet ve arkadaşlık · Türkçe</div>
+        </div>
+      </div>
+      <div style="font-size:13.5px;font-style:italic;color:var(--tonal-text);margin:10px 2px 0">“Gece uzun, sohbet güzel.”</div>
+    </div>
+    <div class="pad stack" style="margin-top:14px">
+      <div class="card">
+        <div class="row between"><div class="row" style="gap:8px"><span class="lvl">Lv.3</span><b style="font-size:14px">Güçlenen Aile</b></div><span class="tiny">Sonraki: <b style="color:#fff">Lv.4 Köklü Aile</b></span></div>
+        <div class="bar" style="margin:10px 0 7px"><i style="width:52%"></i></div>
+        <div class="row between"><span class="tiny num"><b class="gold">25.480</b> / 35.000 aile deneyimi</span><span class="tiny">Kapasite 50 → 65</span></div>
+        <div class="sep"></div>
+        <div class="row" style="justify-content:space-around;text-align:center">
+          <div><div class="title num">41<span class="dim" style="font-size:13px">/50</span></div><div class="tiny">üye</div></div>
+          <div style="width:1px;height:30px;background:var(--hair)"></div>
+          <div><div class="title num" style="display:flex;gap:5px;align-items:center;justify-content:center"><span class="dot"></span>12</div><div class="tiny">çevrim içi</div></div>
+          <div style="width:1px;height:30px;background:var(--hair)"></div>
+          <div><div class="title num gold">#7</div><div class="tiny">bu hafta</div></div>
+          <div style="width:1px;height:30px;background:var(--hair)"></div>
+          <div><div class="title green" style="font-size:15px;line-height:22px">Çok aktif</div><div class="tiny">durum</div></div>
+        </div>
+      </div>
+      <div class="qgrid">
+        <div class="q"><img src="../../app/assets/icons/chat.png"><b>Sohbet</b><span class="badge">23</span></div>
+        <div class="q"><img src="../../app/assets/icons/mic.png"><b>Odalar</b><span class="badge" style="background:#15803D">3</span></div>
+        <div class="q"><img src="../../app/assets/art/ana-gorevler.png"><b>Görevler</b></div>
+        <div class="q"><img src="../../app/assets/icons/group.png"><b>Üyeler</b><span class="badge">2</span></div>
+        <div class="q"><img src="../../app/assets/art/kabile-mavi-sandik.png"><b>Hazine</b></div>
+        <div class="q"><img src="../../app/assets/icons/trophy.png"><b>Sıralama</b></div>
+        <div class="q"><img src="../../app/assets/icons/swords.png"><b>Etkinlikler</b></div>
+        <div class="q"><img src="../../app/assets/art/rozet-haftanin-yildizi.png"><b>Koleksiyon</b></div>
+      </div>
+      <div class="card" style="background:linear-gradient(135deg,rgba(246,189,96,.18),rgba(42,26,34,.9) 60%);border-color:rgba(246,189,96,.25)">
+        <div class="row" style="gap:8px;margin-bottom:6px"><span style="font-size:15px">📌</span><b class="h3 gold">Duyuru</b><span class="tiny" style="margin-left:auto">Reis Ayşe · 2 saat önce</span></div>
+        <div style="font-size:14px;line-height:20px">Cuma 21:00’de karaoke gecesi var. Herkesi aile odasına bekliyoruz; yeni gelenlere hoş geldin demeyi unutmayın 🎤</div>
+      </div>
+      <div class="card">
+        <div class="row between"><b class="h3">Ortak aile görevi</b><span class="chip">Bu hafta</span></div>
+        <div style="font-size:14px;font-weight:700;margin:9px 0 3px">25 farklı üye aile odasında 15 dakika geçirsin</div>
+        <div class="row" style="gap:10px;margin:8px 0">
+          <div class="avs"><span class="av s c1">A</span><span class="av s c4">M</span><span class="av s c3">E</span><span class="av s c5">D</span><span class="av s c2">S</span></div>
+          <span class="tiny">+13 üye daha katıldı</span><b class="num" style="margin-left:auto">18<span class="dim">/25</span></b>
+        </div>
+        <div class="bar green"><i style="width:72%"></i></div>
+        <div class="tiny" style="margin-top:7px">Ödül ailenin: <b class="gold">+500 aile deneyimi</b> · <b style="color:var(--sky)">+80 birlik puanı</b></div>
+      </div>
+      <div class="section-t"><b>Aile odaları</b><span>Tümü</span></div>
+      <div class="row" style="gap:10px;overflow:hidden">
+        <div class="card" style="width:220px;flex:none;padding:12px;background:linear-gradient(160deg,rgba(208,46,120,.5),rgba(42,26,34,.95) 70%)">
+          <div class="row between"><span class="chip" style="background:rgba(255,95,162,.25);color:#fff">● CANLI</span><span class="tiny">👥 23</span></div>
+          <div class="h3" style="margin:10px 0 8px">Gece Sohbeti ☕</div>
+          <div class="avs"><span class="av s c1">A</span><span class="av s c3">E</span><span class="av s c4">M</span><span class="av s c6">B</span></div>
+        </div>
+        <div class="card" style="width:220px;flex:none;padding:12px">
+          <div class="row between"><span class="chip sky">Yalnız üyeler</span><span class="tiny">👥 8</span></div>
+          <div class="h3" style="margin:10px 0 8px">Reisler Masası</div>
+          <div class="avs"><span class="av s c5">D</span><span class="av s c2">S</span></div>
+        </div>
+      </div>
+      <div class="card row" style="gap:12px">
+        <img class="ico" src="../../app/assets/art/oda-ailem.png">
+        <div class="grow"><div class="h3">Senin katkın</div><div class="tiny">Bu hafta <b class="gold">340</b> katkı puanı · kişisel seviyen <b style="color:var(--sky)">Lv.4 Aile Dostu</b></div></div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#CDB3C0" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+      </div>
+      <div style="height:30px"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ 4. Üyeler ve rütbeler ============ -->
+<section class="shot" id="uyeler"><h2>4 · Üyeler ve rütbeler</h2>
+<div class="phone fixed">
+  <div class="glow" style="background:#2DD4BF;right:-160px;top:-60px;opacity:.18"></div>
+  <div class="content">
+    <div class="status"><span>21:44</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header">
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <h1>Üyeler</h1>
+      <div class="hbtn" style="background:var(--tonal)"><img src="../../app/assets/icons/user-add.png" style="width:24px;height:24px"></div>
+    </div>
+    <div class="pad stack" style="gap:10px">
+      <div class="tabs"><span class="on">Üyeler · 41</span><span>Başvurular <b class="pinkt">3</b></span><span>Davetler · 2</span></div>
+      <div class="rank-h"><b>👑 AİLE REİSİ</b><span>1/1</span></div>
+      <div class="card" style="padding:4px 12px">
+        <div class="mrow"><span class="av c1">A</span><div class="grow"><div class="nm">Ayşe Yıldız <span class="plv">Lv.8 Aile Onuru</span></div><div class="tiny">Kurucu · 14 Ekim 2026’dan beri</div></div><span class="pts">2.140</span></div>
+      </div>
+      <div class="rank-h"><b>🛡️ REİS YARDIMCISI</b><span>2/2</span></div>
+      <div class="card" style="padding:4px 12px">
+        <div class="mrow"><span class="av c4">M</span><div class="grow"><div class="nm">Mert Aydın <span class="plv">Lv.6</span></div><div class="tiny"><span class="dot" style="width:6px;height:6px"></span> Gece Sohbeti’nde</div></div><span class="pts">1.380</span></div>
+        <div class="mrow"><span class="av c3">E</span><div class="grow"><div class="nm">Elif Şahin <span class="plv">Lv.5</span></div><div class="tiny">3 saat önce</div></div><span class="pts">960</span></div>
+      </div>
+      <div class="rank-h"><b>⭐ AİLE YÖNETİCİSİ</b><span>3/5</span></div>
+      <div class="card" style="padding:4px 12px">
+        <div class="mrow"><span class="av c5">D</span><div class="grow"><div class="nm">Deniz Kara <span class="plv">Lv.5</span></div><div class="tiny">Başvuru ve davetlerden sorumlu</div></div><span class="pts">740</span></div>
+        <div class="mrow"><span class="av c2">S</span><div class="grow"><div class="nm">Selin Kaya <span class="plv">Lv.4</span></div><div class="tiny"><span class="dot" style="width:6px;height:6px"></span> Çevrim içi</div></div><span class="pts">610</span></div>
+      </div>
+      <div class="rank-h"><b>KIDEMLİ ÜYE · AİLE ÜYESİ</b><span>35</span></div>
+      <div class="card" style="padding:4px 12px">
+        <div class="mrow"><span class="av c6">B</span><div class="grow"><div class="nm">Burak Demir <span class="plv">Lv.3</span></div><div class="tiny">Kıdemli Üye</div></div><span class="pts">420</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="scrim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="row" style="gap:12px;margin-bottom:8px"><span class="av c2">S</span><div><div class="title">Selin Kaya</div><div class="tiny">Aile Yöneticisi · 9 Kasım’da katıldı · bu hafta 610 katkı</div></div></div>
+    <div class="opt" style="opacity:.45"><svg viewBox="0 0 24 24" fill="none" stroke="#FF5FA2" stroke-width="2.2" stroke-linecap="round"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg>Reis Yardımcısı yap<small>Kontenjan dolu · 2/2</small></div>
+    <div class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M12 19V5M6 13l6 6 6-6"/></svg>Kıdemli Üye yap</div>
+    <div class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Profili gör</div>
+    <div class="opt" style="color:var(--red)"><svg viewBox="0 0 24 24" fill="none" stroke="#FF7A82" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>Aileden çıkar<small>Gerekçe sorulur</small></div>
+  </div>
+  <div class="home-ind"></div>
+</div></section>
+
+<!-- ============ 5. Aile sohbeti ============ -->
+<section class="shot" id="sohbet"><h2>5 · Aile sohbeti ve Aile Asistanı</h2>
+<div class="phone fixed">
+  <div class="glow" style="background:#FF5FA2;left:-140px;bottom:120px;opacity:.16"></div>
+  <div class="content" style="height:100%;display:flex;flex-direction:column">
+    <div class="status"><span>21:45</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header" style="gap:10px">
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <div class="arma t" style="--s:34px"><div><img src="../../app/assets/icons/tent.png"></div></div>
+      <div class="grow"><div class="h3">Gece Kuşları</div><div class="tiny"><span class="dot" style="width:6px;height:6px"></span> 12 çevrim içi · 41 üye</div></div>
+      <div class="hbtn"><img src="../../app/assets/icons/mic.png" style="width:24px;height:24px"></div>
+    </div>
+    <div class="row" style="margin:2px 12px 8px;padding:8px 12px;border-radius:12px;background:rgba(246,189,96,.12);border:1px solid rgba(246,189,96,.22);gap:8px"><span>📌</span><span class="grow" style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Cuma 21:00’de karaoke gecesi var, herkes aile odasına!</span><span class="tiny">1/2</span></div>
+    <div class="pad stack" style="gap:10px;flex:1">
+      <div class="card" style="padding:11px 12px;background:linear-gradient(135deg,rgba(125,211,252,.14),rgba(42,26,34,.92) 65%);border-color:rgba(125,211,252,.22)">
+        <div class="row" style="gap:8px;margin-bottom:6px"><span style="width:24px;height:24px;border-radius:8px;background:linear-gradient(135deg,#7DD3FC,#2A7DC0);display:grid;place-items:center;font-size:13px">✦</span><b style="font-size:12.5px;color:var(--sky)">Aile Asistanı</b><span class="chip sky" style="height:18px;font-size:10px">Sistem</span><span class="tiny" style="margin-left:auto">21:30</span></div>
+        <div style="font-size:13.5px;line-height:19px">🎉 Ailemiz <b>Lv.3 Güçlenen Aile</b> oldu! Kapasite <b>50 kişiye</b> çıktı ve <b>Zümrüt Orman</b> sohbet teması açıldı.</div>
+      </div>
+      <div class="sys">Burak aileye katıldı · hoş geldin de 👋</div>
+      <div class="msg"><span class="av s c4">M</span><div><div class="who">Mert <span class="ftag">YARDIMCI</span></div><div class="bub">Akşam karaoke için listeyi hazırladım, istek şarkısı olan yazsın 🎶</div></div></div>
+      <div class="msg"><span class="av s c3">E</span><div><div class="who">Elif</div><div class="bub"><div class="wave">▶&nbsp;<i style="height:8px"></i><i style="height:14px"></i><i style="height:20px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:9px"></i><i style="height:16px"></i><i style="height:22px"></i><i style="height:11px"></i><i style="height:7px"></i><i style="height:15px"></i><i style="height:10px"></i>&nbsp;<span class="tiny" style="color:#fff">0:14</span></div></div></div></div>
+      <div class="msg me"><div><div class="bub"><div class="quote">Mert: istek şarkısı olan yazsın</div>Ben ilk sıraya yazılıyorum 😄</div><div class="ts">21:44 ✓✓</div></div></div>
+      <div class="card row" style="padding:10px 12px;gap:10px;background:linear-gradient(90deg,rgba(208,46,120,.4),rgba(42,26,34,.92) 70%)">
+        <img class="ico" src="../../app/assets/icons/mic.png" style="width:36px;height:36px">
+        <div class="grow"><div class="tiny">Deniz bir oda paylaştı</div><div class="h3">Gece Sohbeti ☕ · 23 kişi</div></div>
+        <span class="btn sm">Katıl</span>
+      </div>
+      <div class="sys" style="color:var(--gold)">🎁 Ayşe, Burak’a Hoş Geldin Çiçeği gönderdi</div>
+    </div>
+    <div class="row" style="padding:10px 12px 30px;gap:8px;background:rgba(22,14,18,.96);border-top:1px solid var(--hair)">
+      <div class="hbtn" style="width:40px;height:40px"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1.8 2 5.2 2 7 0" stroke-linecap="round"/><circle cx="9" cy="10" r="1" fill="#fff"/><circle cx="15" cy="10" r="1" fill="#fff"/></svg></div>
+      <div class="field grow" style="padding:10px 14px;border-radius:999px"><span class="dim" style="font-size:14px">Aileye yaz… @ ile etiketle</span></div>
+      <div class="hbtn" style="width:40px;height:40px"><img src="../../app/assets/icons/gift.png" style="width:26px;height:26px"></div>
+      <div class="hbtn" style="width:40px;height:40px;background:linear-gradient(180deg,#FF5FA2,#F0468E);border:none"><svg viewBox="0 0 24 24" fill="#2A0A18"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11a6 6 0 0012 0M12 17v4" stroke="#2A0A18" stroke-width="2" fill="none" stroke-linecap="round"/></svg></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ 6. Görevler ============ -->
+<section class="shot" id="gorevler"><h2>6 · Görev merkezi ve kişisel katkı</h2>
+<div class="phone">
+  <div class="glow" style="background:#F6BD60;right:-150px;top:-40px;opacity:.2"></div>
+  <div class="content">
+    <div class="status"><span>21:46</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header">
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <h1>Görevler</h1>
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></div>
+    </div>
+    <div class="pad stack">
+      <div class="card" style="background:linear-gradient(140deg,rgba(208,46,120,.55),rgba(42,26,34,.95) 62%)">
+        <div class="row" style="gap:14px">
+          <div style="width:84px;height:84px;border-radius:50%;background:conic-gradient(#F6BD60 0 62%, rgba(255,255,255,.12) 62% 100%);display:grid;place-items:center;flex:none">
+            <div style="width:68px;height:68px;border-radius:50%;background:#2A1A22;display:grid;place-items:center;text-align:center"><div><div style="font-size:20px;font-weight:800" class="gold num">85</div><div class="tiny" style="font-size:10px;margin-top:-2px">bugün</div></div></div>
+          </div>
+          <div class="grow">
+            <div class="tiny">Kişisel aile seviyen</div>
+            <div class="row" style="gap:6px;margin:2px 0 8px"><span class="plv" style="font-size:12px">Lv.4</span><b style="font-size:16px">Aile Dostu</b></div>
+            <div class="bar thin gold"><i style="width:61%"></i></div>
+            <div class="tiny num" style="margin-top:5px">1.840 / 3.000 katkı puanı → <b style="color:#fff">Güvenilir Üye</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="tabs"><span class="on">Günlük</span><span>Haftalık</span><span>Ortak <b class="pinkt">•</b></span></div>
+      <div class="card" style="padding:2px 14px">
+        <div class="task"><img class="ico" src="../../app/assets/art/oda-ailem.png"><div class="grow"><div class="tn">Aile merkezini ziyaret et</div><div class="tiny">Günde bir kez</div></div><span class="pts">+10</span><span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span></div>
+        <div class="task"><img class="ico" src="../../app/assets/icons/chat.png"><div class="grow"><div class="tn">Aile sohbetine katıl</div><div class="bar thin" style="margin:6px 0 4px"><i style="width:60%"></i></div><div class="tiny num">3 / 5 geçerli mesaj · mesaj başı 5</div></div><span class="pts">15/25</span></div>
+        <div class="task"><img class="ico" src="../../app/assets/icons/mic.png"><div class="grow"><div class="tn">Aile odasında vakit geçir</div><div class="bar thin" style="margin:6px 0 4px"><i style="width:50%"></i></div><div class="tiny num">30 / 60 dk · her 10 dakikaya 10</div></div><span class="pts">30/60</span></div>
+        <div class="task"><img class="ico" src="../../app/assets/icons/group.png"><div class="grow"><div class="tn">3 farklı üyeyle konuş</div><div class="bar thin" style="margin:6px 0 4px"><i style="width:66%"></i></div><div class="tiny num">2 / 3 üye</div></div><span class="pts">10/25</span></div>
+        <div class="task"><img class="ico" src="../../app/assets/icons/swords.png"><div class="grow"><div class="tn">Bir aile etkinliğine katıl</div><div class="tiny">Cuma 21:00 · Karaoke gecesi</div></div><span class="btn sm ghost" style="height:30px;padding:0 12px">Hatırlat</span></div>
+      </div>
+      <div class="card" style="border-color:rgba(34,197,94,.3);background:linear-gradient(140deg,rgba(21,128,61,.28),rgba(42,26,34,.95) 60%)">
+        <div class="row between"><b class="h3">Ortak görev: Birlikte güçlüyüz</b><span class="chip green">3 gün kaldı</span></div>
+        <div class="tiny" style="margin:6px 0 9px">Bu hafta 25 farklı üye aile odasında en az 15 dakika geçirsin. Sen tamamladın ✓</div>
+        <div class="row" style="gap:8px"><div class="bar green grow"><i style="width:72%"></i></div><b class="num" style="font-size:13px">18/25</b></div>
+        <div class="tiny" style="margin-top:7px">Ödül ailenin: <b class="gold">+500 aile deneyimi</b> · <b style="color:var(--sky)">+80 birlik puanı</b></div>
+      </div>
+      <div class="tiny" style="text-align:center;padding:0 10px 34px">Günlük görevler her gece 00:00’da (Türkiye saati) yenilenir. Görevler puan verir, jeton vermez. Aynı mesajı tekrarlamak, odaya girip çıkmak ya da boş koltukta beklemek sayılmaz.</div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ 7. Sıralama ============ -->
+<section class="shot" id="siralama"><h2>7 · Aile sıralaması (haftalık prestij)</h2>
+<div class="phone">
+  <div class="glow" style="background:#F6BD60;left:35px;top:40px;opacity:.22"></div>
+  <div class="content">
+    <div class="status"><span>21:47</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header">
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <h1>Aile sıralaması</h1>
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></div>
+    </div>
+    <div class="pad stack">
+      <div class="seg"><span class="on">Haftanın</span><span>Ayın</span><span>Yükselen</span><span>Yeni</span><span>Türkiye</span></div>
+      <div class="tiny" style="text-align:center">Hafta Pazartesi 00:00’da kapanır · <b style="color:#fff">2 gün 14 saat</b> kaldı</div>
+      <div class="podium" style="margin-top:6px">
+        <div class="pod"><div class="arma b" style="--s:54px"><div><img src="../../app/assets/icons/swords.png"></div></div><div class="nm">Kuzey Yıldızı</div><div class="sc num">88,1</div><div class="stand" style="height:70px;background:linear-gradient(180deg,rgba(203,213,225,.35),rgba(203,213,225,.06))">2</div></div>
+        <div class="pod"><img src="../../app/assets/icons/crown.png" style="width:44px;height:44px;margin-bottom:-12px;z-index:1"><div class="arma o" style="--s:66px"><div><img src="../../app/assets/icons/mic.png"></div></div><div class="nm">Anadolu Sesi</div><div class="sc num">92,4</div><div class="stand" style="height:96px;background:linear-gradient(180deg,rgba(246,189,96,.5),rgba(246,189,96,.06));color:#3B2300;font-size:20px">1</div></div>
+        <div class="pod"><div class="arma g" style="--s:54px"><div><img src="../../app/assets/icons/heart.png"></div></div><div class="nm">Yeşil Vadi</div><div class="sc num">85,0</div><div class="stand" style="height:56px;background:linear-gradient(180deg,rgba(234,88,12,.4),rgba(234,88,12,.06))">3</div></div>
+      </div>
+      <div class="card" style="padding:4px 12px">
+        <div class="rrow"><span class="pos">4</span><div class="arma p" style="--s:30px"><div><img src="../../app/assets/icons/heart.png"></div></div><div class="grow"><div class="h3">Pembe Bulut</div><div class="tiny">Lv.6 · 88 üye</div></div><span class="up">▲2</span><b class="num gold" style="width:40px;text-align:right">83,7</b></div>
+        <div class="rrow"><span class="pos">5</span><div class="arma t" style="--s:30px"><div><img src="../../app/assets/icons/chat.png"></div></div><div class="grow"><div class="h3">Sessiz Nehir</div><div class="tiny">Lv.4 · 51 üye</div></div><span class="down">▼1</span><b class="num gold" style="width:40px;text-align:right">81,2</b></div>
+        <div class="rrow"><span class="pos">6</span><div class="arma b" style="--s:30px"><div><img src="../../app/assets/icons/bolt.png"></div></div><div class="grow"><div class="h3">Mavi Liman</div><div class="tiny">Lv.3 · 37 üye</div></div><span class="up">▲5</span><b class="num gold" style="width:40px;text-align:right">79,9</b></div>
+      </div>
+      <div class="card" style="border-color:rgba(255,95,162,.45);background:linear-gradient(140deg,rgba(208,46,120,.42),rgba(42,26,34,.95) 60%)">
+        <div class="row" style="gap:10px"><span class="pos" style="font-weight:800;font-size:16px">7</span><div class="arma t" style="--s:34px"><div><img src="../../app/assets/icons/tent.png"></div></div><div class="grow"><div class="h3">Gece Kuşları · ailen</div><div class="tiny">6. sıraya 1,3 puan var</div></div><b class="num gold" style="font-size:18px">78,6</b></div>
+        <div class="sep"></div>
+        <div class="tiny" style="margin-bottom:8px;font-weight:700;color:#fff">Bu haftaki puanın nereden geliyor (100 üzerinden)</div>
+        <div class="stack" style="gap:7px">
+          <div class="part"><span>Aktif üye</span><div class="bar thin"><i style="width:85%"></i></div><b>17/20</b></div>
+          <div class="part"><span>Aktiflik oranı</span><div class="bar thin"><i style="width:73%"></i></div><b>11/15</b></div>
+          <div class="part"><span>Görevler</span><div class="bar thin"><i style="width:80%"></i></div><b>16/20</b></div>
+          <div class="part"><span>Sosyal etkileşim</span><div class="bar thin"><i style="width:80%"></i></div><b>12/15</b></div>
+          <div class="part"><span>Oda aktivitesi</span><div class="bar thin"><i style="width:90%"></i></div><b>9/10</b></div>
+          <div class="part"><span>Devamlılık</span><div class="bar thin"><i style="width:80%"></i></div><b>8/10</b></div>
+          <div class="part"><span>Hediye</span><div class="bar thin gold"><i style="width:56%"></i></div><b>5,6/10</b></div>
+        </div>
+        <div class="tiny" style="margin-top:9px">Hediyeler en fazla 10 puan getirir. VIP olmak ya da ajansta olmak puan vermez; en çok harcayan değil, en canlı aile öne çıkar.</div>
+      </div>
+      <div style="height:30px"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ 8. Birlik Anıtı ============ -->
+<section class="shot" id="anit"><h2>8 · Birlik Anıtı (ailenin ortak eseri)</h2>
+<div class="phone">
+  <div class="scene" style="height:470px;filter:hue-rotate(-8deg)"></div>
+  <div class="content">
+    <div class="status"><span>21:48</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header">
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <h1>Birlik Anıtı</h1>
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></div>
+    </div>
+    <div class="pad">
+      <div class="tiny" style="text-align:center;color:#fff;opacity:.9">Aileyle birlikte, adım adım yükselen ortak eser</div>
+      <div style="position:relative;height:330px;margin-top:4px">
+        <svg viewBox="0 0 358 330" width="358" height="330" style="position:absolute;inset:0">
+          <defs>
+            <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE2A6"/><stop offset="1" stop-color="#B7832E"/></linearGradient>
+            <linearGradient id="stone2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C98A1E"/><stop offset=".5" stop-color="#FFE7B5"/><stop offset="1" stop-color="#B7832E"/></linearGradient>
+            <radialGradient id="seal" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#FF8FC0"/><stop offset="1" stop-color="#9C1857"/></radialGradient>
+            <radialGradient id="halo" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FF5FA2" stop-opacity=".55"/><stop offset="1" stop-color="#FF5FA2" stop-opacity="0"/></radialGradient>
+            <clipPath id="sealfill"><rect x="0" y="179" width="358" height="60"/></clipPath>
+          </defs>
+          <!-- 5 Birlik Anıtı: the crowning light (locked) -->
+          <path d="M179 14 l7 16 17 2 -13 11 4 17 -15 -9 -15 9 4 -17 -13 -11 17 -2z" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <!-- 4 Işık Kulesi (locked) -->
+          <path d="M159 70 h40 l8 76 h-56z" fill="rgba(255,255,255,.04)" stroke="rgba(255,255,255,.35)" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <!-- 3 Aile Mührü (in progress) -->
+          <circle cx="179" cy="190" r="70" fill="url(#halo)"/>
+          <circle cx="179" cy="190" r="38" fill="rgba(255,255,255,.06)"/>
+          <g clip-path="url(#sealfill)"><circle cx="179" cy="190" r="38" fill="url(#seal)"/></g>
+          <circle cx="179" cy="190" r="38" fill="none" stroke="url(#stone)" stroke-width="4" opacity=".9"/>
+          <!-- 2 Birlik Sütunları (done) -->
+          <rect x="92" y="150" width="30" height="120" rx="4" fill="url(#stone2)"/>
+          <rect x="86" y="142" width="42" height="12" rx="3" fill="url(#stone)"/>
+          <rect x="236" y="150" width="30" height="120" rx="4" fill="url(#stone2)"/>
+          <rect x="230" y="142" width="42" height="12" rx="3" fill="url(#stone)"/>
+          <path d="M100 160v100M108 160v100M114 160v100M244 160v100M252 160v100M258 160v100" stroke="rgba(120,72,10,.35)" stroke-width="1.5"/>
+          <!-- 1 Temel Taşı (done) -->
+          <rect x="48" y="270" width="262" height="22" rx="5" fill="url(#stone)"/>
+          <rect x="30" y="292" width="298" height="22" rx="5" fill="url(#stone2)"/>
+          <path d="M100 292v22M170 292v22M240 292v22M135 270v22M205 270v22" stroke="rgba(120,72,10,.4)" stroke-width="1.5"/>
+        </svg>
+        <img src="../../app/assets/icons/tent.png" style="position:absolute;left:159px;top:170px;width:40px;height:40px;opacity:.95">
+        <span class="chip" style="position:absolute;left:224px;top:226px;background:rgba(255,95,162,.92);color:#2A0A18">%64</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:2px;text-align:center;position:relative">
+        <div style="position:absolute;left:10%;right:10%;top:13px;height:3px;background:linear-gradient(90deg,#F6BD60 0 50%,#FF5FA2 50% 62%,rgba(255,255,255,.15) 62%)"></div>
+        <div style="position:relative"><div style="width:28px;height:28px;margin:0 auto;border-radius:50%;background:linear-gradient(180deg,#FFE2A6,#C98A1E);display:grid;place-items:center;color:#3B2300;font-weight:800;font-size:13px">✓</div><div class="tiny" style="color:#fff;font-weight:700;margin-top:4px">Temel Taşı</div></div>
+        <div style="position:relative"><div style="width:28px;height:28px;margin:0 auto;border-radius:50%;background:linear-gradient(180deg,#FFE2A6,#C98A1E);display:grid;place-items:center;color:#3B2300;font-weight:800;font-size:13px">✓</div><div class="tiny" style="color:#fff;font-weight:700;margin-top:4px">Birlik Sütunları</div></div>
+        <div style="position:relative"><div style="width:28px;height:28px;margin:0 auto;border-radius:50%;background:linear-gradient(180deg,#FF8FC0,#D02E78);display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px;box-shadow:0 0 0 4px rgba(255,95,162,.25)">3</div><div class="tiny" style="color:var(--pink);font-weight:800;margin-top:4px">Aile Mührü</div></div>
+        <div style="position:relative"><div style="width:28px;height:28px;margin:0 auto;border-radius:50%;background:#36222D;border:1.5px dashed rgba(255,255,255,.3);display:grid;place-items:center;font-size:11px">🔒</div><div class="tiny" style="margin-top:4px">Işık Kulesi</div></div>
+        <div style="position:relative"><div style="width:28px;height:28px;margin:0 auto;border-radius:50%;background:#36222D;border:1.5px dashed rgba(255,255,255,.3);display:grid;place-items:center;font-size:11px">🔒</div><div class="tiny" style="margin-top:4px">Birlik Anıtı</div></div>
+      </div>
+    </div>
+    <div class="pad stack" style="margin-top:6px">
+      <div class="card">
+        <div class="row between"><b class="h3">3. aşama: Aile Mührü</b><span class="chip">4 gün kaldı</span></div>
+        <div class="row" style="gap:8px;margin:10px 0 4px"><div class="bar grow"><i style="width:64%"></i></div><b class="num" style="font-size:13px">6.400/10.000</b></div>
+        <div class="tiny">Anıt yalnızca jetonla tamamlanamaz: hediyeler en fazla %10 katkı sağlar.</div>
+        <div class="sep"></div>
+        <div class="stack" style="gap:8px">
+          <div class="part" style="grid-template-columns:130px 1fr 52px"><span>Görevler</span><div class="bar thin"><i style="width:80%"></i></div><b>2.300</b></div>
+          <div class="part" style="grid-template-columns:130px 1fr 52px"><span>Ortak sesli oda</span><div class="bar thin"><i style="width:70%"></i></div><b>1.900</b></div>
+          <div class="part" style="grid-template-columns:130px 1fr 52px"><span>Farklı üyeler</span><div class="bar thin"><i style="width:55%"></i></div><b>1.100</b></div>
+          <div class="part" style="grid-template-columns:130px 1fr 52px"><span>Devamlılık</span><div class="bar thin"><i style="width:40%"></i></div><b>700</b></div>
+          <div class="part" style="grid-template-columns:130px 1fr 52px"><span>Hediye (en çok %10)</span><div class="bar thin gold"><i style="width:40%"></i></div><b>400</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="h3" style="margin-bottom:10px">Tamamlanınca ailece kazanılır</div>
+        <div class="row" style="justify-content:space-between;text-align:center">
+          <div><img src="../../app/assets/art/ayricalik-seviye-madalyasi.png" style="width:48px;height:48px"><div class="tiny" style="font-weight:700;color:#fff">Madalya</div></div>
+          <div><img src="../../app/assets/art/rozet-haftanin-yildizi.png" style="width:48px;height:48px"><div class="tiny" style="font-weight:700;color:#fff">30 gün rozet</div></div>
+          <div><img src="../../app/assets/art/cerceve-altin-tac.png" style="width:48px;height:48px"><div class="tiny" style="font-weight:700;color:#fff">Çerçeve</div></div>
+          <div><div style="width:48px;height:48px;display:grid;place-items:center;font-weight:800;color:var(--gold);font-size:13px;margin:0 auto">+2.000</div><div class="tiny" style="font-weight:700;color:#fff">Deneyim</div></div>
+        </div>
+      </div>
+      <div style="height:30px"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ 9. Hazine ve koleksiyon ============ -->
+<section class="shot" id="hazine"><h2>9 · Aile Hazinesi ve koleksiyon</h2>
+<div class="phone">
+  <div class="glow" style="background:#7DD3FC;left:-120px;top:-60px;opacity:.18"></div>
+  <div class="content">
+    <div class="status"><span>21:49</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="header">
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <h1>Aile Hazinesi</h1>
+      <div class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></div>
+    </div>
+    <div class="pad stack">
+      <div class="card row" style="gap:14px;background:linear-gradient(140deg,rgba(42,125,192,.45),rgba(42,26,34,.95) 62%);border-color:rgba(125,211,252,.25)">
+        <img src="../../app/assets/art/kabile-mavi-sandik.png" style="width:72px;height:72px">
+        <div class="grow">
+          <div class="tiny">Ailenin birlik puanı</div>
+          <div style="font-size:28px;font-weight:800;color:var(--sky)" class="num">1.240</div>
+          <div class="tiny">Ortak görevlerle ve etkinliklerle birikir. Para değildir: jetona, elmasa dönmez, kimseye aktarılmaz.</div>
+        </div>
+      </div>
+      <div class="section-t"><b>Sandıklar</b><span>Reis ya da yardımcı açar</span></div>
+      <div class="row" style="gap:10px">
+        <div class="card" style="flex:1;padding:10px;text-align:center;opacity:.7"><img src="../../app/assets/art/kabile-ahsap-sandik.png" style="width:54px;height:54px"><div class="h3" style="font-size:12.5px">Ahşap</div><div class="tiny green" style="font-weight:700">✓ Açıldı</div></div>
+        <div class="card" style="flex:1;padding:10px;text-align:center;border-color:rgba(34,197,94,.45)"><img src="../../app/assets/art/kabile-yesil-sandik.png" style="width:54px;height:54px"><div class="h3" style="font-size:12.5px">Yeşil</div><div class="tiny" style="color:var(--sky);font-weight:800">800 puan</div></div>
+        <div class="card" style="flex:1;padding:10px;text-align:center"><img src="../../app/assets/art/kabile-kirmizi-sandik.png" style="width:54px;height:54px;filter:grayscale(.6) brightness(.7)"><div class="h3" style="font-size:12.5px">Kırmızı</div><div class="tiny">🔒 Lv.5 aile</div></div>
+      </div>
+      <div class="section-t"><b>Koleksiyon</b><span>14/38</span></div>
+      <div class="tabs"><span class="on">Ailenin</span><span>Benim</span></div>
+      <div class="cgrid">
+        <div class="c on"><img src="../../app/assets/art/cerceve-altin-tac.png"><b>Altın taç çerçeve</b><span class="st gold">Takılı</span></div>
+        <div class="c"><img src="../../app/assets/art/rozet-haftanin-yildizi.png"><b>Haftanın ailesi</b><span class="st">Süreli · 6 gün</span></div>
+        <div class="c"><img src="../../app/assets/art/ayricalik-giris-efekti.png"><b>Giriş efekti</b><span class="st">Anıt ödülü</span></div>
+        <div class="c"><img src="../../app/assets/art/cerceve-aurora.png"><b>Kuzey ışığı tema</b><span class="st">Kalıcı</span></div>
+        <div class="c locked"><img src="../../app/assets/art/cerceve-ates.png"><b>Ateş çerçeve</b><span class="st">🔒 Lv.5 aile</span></div>
+        <div class="c locked"><img src="../../app/assets/art/ayricalik-seviye-madalyasi.png"><b>Hanedan madalyası</b><span class="st">🔒 Lv.10 aile</span></div>
+      </div>
+      <div class="card" style="padding:10px 12px">
+        <div class="row" style="gap:10px"><span class="av s c1">A</span><div class="grow tiny" style="color:#fff">Reis Ayşe <b>Yeşil Sandık</b> için 800 puan ayırdı</div><span class="tiny">dün</span></div>
+        <div class="sep" style="margin:8px 0"></div>
+        <div class="row" style="gap:10px"><span style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#7DD3FC,#2A7DC0);display:grid;place-items:center;font-size:13px;flex:none">✦</span><div class="grow tiny" style="color:#fff">Ortak görevden <b style="color:var(--sky)">+80 birlik puanı</b></div><span class="tiny">2 gün</span></div>
+      </div>
+      <div style="height:30px"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ 10. Profilde ve odada aile ============ -->
+<section class="shot" id="profil-oda"><h2>10 · Profilde ve odada aile</h2>
+<div class="phone fixed">
+  <div class="glow" style="background:#FF5FA2;right:-140px;top:120px;opacity:.16"></div>
+  <div class="content">
+    <div class="status"><span>21:50</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span><span class="bat"></span></span></div>
+    <div class="pad stack" style="margin-top:8px">
+      <div class="tiny" style="font-weight:800;letter-spacing:.6px;color:var(--tonal-text)">PROFİLDE</div>
+      <div class="card">
+        <div class="row" style="gap:12px">
+          <div class="arma t" style="--s:58px"><div><img src="../../app/assets/icons/tent.png"></div></div>
+          <div class="grow">
+            <div class="row" style="gap:6px"><b style="font-size:16px">Gece Kuşları</b><span class="tag">GECE</span><span class="lvl" style="height:18px">Lv.3</span></div>
+            <div class="tiny" style="margin-top:3px">🛡️ Reis Yardımcısı · kişisel <b style="color:var(--sky)">Lv.6 Ailenin Gücü</b></div>
+            <div class="tiny">12 Ekim 2026’dan beri · 3 başarı</div>
+          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#CDB3C0" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+        </div>
+        <div class="row" style="gap:8px;margin-top:10px"><span class="chip gold">🏆 Haftanın ailesi ×2</span><span class="chip">Birlik Anıtı</span></div>
+        <div class="sep"></div>
+        <div class="row between"><span style="font-size:13.5px;font-weight:600">Profilimde ailemi göster</span><span class="toggle"></span></div>
+        <div class="tiny" style="margin-top:6px">Ajans bilgin ayrı yerde durur; aile ajansla karışmaz.</div>
+      </div>
+      <div class="tiny" style="font-weight:800;letter-spacing:.6px;color:var(--tonal-text);margin-top:6px">ODADA</div>
+      <div style="border-radius:22px;overflow:hidden;position:relative;background:url('../../app/assets/bg/sahne-aile.jpg') center 20%/cover;border:1px solid rgba(255,255,255,.1)">
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,14,18,.4),rgba(22,14,18,.85))"></div>
+        <div style="position:relative;padding:12px">
+          <div class="row" style="gap:10px">
+            <span class="av c4" style="border-radius:12px">M</span>
+            <div class="grow"><div class="h3">Gece Sohbeti ☕</div><div class="row" style="gap:5px;margin-top:3px"><span class="ftag" style="height:17px;font-size:10px">⛺ GECE · Lv.3</span><span class="tiny" style="color:#fff">👥 23</span></div></div>
+            <span class="chip" style="background:rgba(255,255,255,.12);color:#fff">Aile odası</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px 6px;margin-top:16px">
+            <div class="seat"><span class="av c4" style="box-shadow:0 0 0 3px rgba(255,95,162,.65)">M</span><span class="sn">Mert</span><span class="ftag">GECE</span></div>
+            <div class="seat"><span class="av c1">A</span><span class="sn">Ayşe</span><span class="ftag">GECE</span></div>
+            <div class="seat"><span class="av c3">E</span><span class="sn">Elif</span><span class="ftag">GECE</span></div>
+            <div class="seat"><span class="av c5">K</span><span class="sn">Kaan</span><span style="height:15px"></span></div>
+            <div class="seat"><span class="av c6">B</span><span class="sn">Burak</span><span class="ftag">GECE</span></div>
+            <div class="seat"><span class="av c2">Z</span><span class="sn">Zeynep</span><span class="ftag" style="background:linear-gradient(180deg,#7DD3FC,#2A7DC0);color:#04233a">KUZEY</span></div>
+            <div class="seat"><span class="av" style="background:rgba(255,255,255,.08);border-style:dashed">+</span><span class="sn dim">Boş</span><span style="height:15px"></span></div>
+            <div class="seat"><span class="av" style="background:rgba(255,255,255,.08);border-style:dashed">+</span><span class="sn dim">Boş</span><span style="height:15px"></span></div>
+          </div>
+          <div class="sys" style="margin-top:14px;background:rgba(0,0,0,.35)">⛺ Gece Kuşları ailesinden <b>Burak</b> odaya katıldı</div>
+        </div>
+      </div>
+      <div class="tiny" style="font-weight:800;letter-spacing:.6px;color:var(--tonal-text);margin-top:6px">ODALAR LİSTESİNDE</div>
+      <div class="card row" style="gap:12px;padding:10px 12px">
+        <span class="av c4" style="width:56px;height:56px;border-radius:14px;font-size:20px">M</span>
+        <div class="grow">
+          <div class="h3">Gece Sohbeti ☕</div>
+          <div class="row" style="gap:6px;margin-top:5px"><span class="ftag" style="height:17px;font-size:10px">⛺ GECE · Lv.3</span><span class="chip ghost" style="height:18px;font-size:10px">Sohbet</span></div>
+        </div>
+        <div style="text-align:right"><div class="tiny">👥 23</div><div class="avs" style="margin-top:5px"><span class="av xs c1">A</span><span class="av xs c3">E</span><span class="av xs c6">B</span></div></div>
+      </div>
+      <div class="tiny" style="text-align:center;padding:0 12px">Aile seviyesi odanın ana sıralamadaki yerini değiştirmez; dinamik oda sıralaması aynen çalışır.</div>
+    </div>
+  </div>
+  <div class="home-ind"></div>
+</div></section>
+
+<!-- ============ 11. Panel: Aile yönetimi ============ -->
+<section class="shot" id="panel"><h2>11 · Panel: Aile yönetimi</h2>
+<div class="panel">
+  <div class="side">
+    <div class="brand">SimilarClub Panel</div>
+    <div class="ng">Uygulama</div>
+    <div class="nv">Kullanıcılar</div><div class="nv">Odalar</div><div class="nv">Ajanslar</div><div class="nv on">Aileler</div><div class="nv">Şikâyetler</div><div class="nv">Hediyeler</div>
+    <div class="ng">Ayarlar</div>
+    <div class="nv">Canlı ayarlar</div><div class="nv">Denetim kayıtları</div>
+  </div>
+  <div class="pg">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div><h1>Aileler</h1><div class="sub">Ailelerin durumu, şüpheli puan hareketleri ve aile kuralları. Her değişiklik denetim kaydına yazılır.</div></div>
+      <div style="display:flex;gap:8px"><span class="pbtn">Dışa aktar</span><span class="pbtn pr">+ Aile oluştur</span></div>
+    </div>
+    <div class="ptabs"><span class="on">Genel bakış</span><span>Aileler</span><span>Puan hareketleri</span><span>Şüpheli <span class="bd bad" style="padding:0 6px">7</span></span><span>Liderlik sorunları <span class="bd warn" style="padding:0 6px">2</span></span><span>Ayarlar</span><span>Seviyeler ve rütbeler</span><span>Görevler</span></div>
+    <div class="kpis">
+      <div class="kpi"><div class="l">Toplam aile</div><div class="v">1.284</div><div class="d" style="color:#047857">+64 bu hafta</div></div>
+      <div class="kpi"><div class="l">Aktif aile (7 gün)</div><div class="v">812</div><div class="d muted">%63</div></div>
+      <div class="kpi"><div class="l">Ailedeki kişi</div><div class="v">38.420</div><div class="d muted">ortalama 29,9 üye</div></div>
+      <div class="kpi"><div class="l">Günlük / haftalık aktif</div><div class="v">%41</div><div class="d muted">15.760 / 38.420</div></div>
+      <div class="kpi bad"><div class="l">Manipülasyon şüphesi</div><div class="v" style="color:#b91c1c">7</div><div class="d" style="color:#b91c1c">incelenmedi</div></div>
+      <div class="kpi"><div class="l">Ayrılma oranı (hafta)</div><div class="v">%3,2</div><div class="d muted">1.229 kişi</div></div>
+      <div class="kpi"><div class="l">Görev tamamlama</div><div class="v">%58</div><div class="d muted">günlük görevler</div></div>
+      <div class="kpi"><div class="l">Açık aile odası</div><div class="v">143</div><div class="d muted">şu an</div></div>
+      <div class="kpi"><div class="l">Etkinlik katılımı</div><div class="v">%22</div><div class="d muted">son 7 gün</div></div>
+      <div class="kpi"><div class="l">Bekleyen dağıtma</div><div class="v">3</div><div class="d muted">72 saatlik süre</div></div>
+    </div>
+    <div class="cols">
+      <div class="pc" style="padding:0;overflow:hidden">
+        <table>
+          <tr><th>Aile</th><th>Reis (ID)</th><th>Lv</th><th>Üye</th><th>Haftalık puan</th><th>Durum</th><th>Uyarı</th><th></th></tr>
+          <tr><td><b>Anadolu Sesi</b> <span class="muted">#100412</span></td><td>Kerem A. <span class="muted">· 482019334870</span></td><td>5</td><td>64/80</td><td>92,4</td><td><span class="bd ok">Çok aktif</span></td><td></td><td><span class="pbtn">Aç</span></td></tr>
+          <tr><td><b>Kuzey Yıldızı</b> <span class="muted">#100873</span></td><td>Zeynep T. <span class="muted">· 730184559201</span></td><td>2</td><td>22/40</td><td>88,1</td><td><span class="bd ok">Çok aktif</span></td><td></td><td><span class="pbtn">Aç</span></td></tr>
+          <tr><td><b>Gece Kuşları</b> <span class="muted">#204815</span></td><td>Ayşe Y. <span class="muted">· 119038477265</span></td><td>3</td><td>41/50</td><td>78,6</td><td><span class="bd ok">Aktif</span></td><td></td><td><span class="pbtn">Aç</span></td></tr>
+          <tr style="background:#fef2f2"><td><b>Altın Yol</b> <span class="muted">#205530</span></td><td>Onur B. <span class="muted">· 604417920358</span></td><td>4</td><td>58/65</td><td>74,0</td><td><span class="bd ok">Aktif</span></td><td><span class="bd bad">Aynı cihazdan 9 üye</span></td><td><span class="pbtn">İncele</span></td></tr>
+          <tr style="background:#fffbeb"><td><b>Lodos Ailesi</b> <span class="muted">#100229</span></td><td>Cem K. <span class="muted">· 238850176604</span></td><td>6</td><td>91/100</td><td>40,3</td><td><span class="bd warn">Sakin</span></td><td><span class="bd warn">Reis 31 gündür yok</span></td><td><span class="pbtn">İncele</span></td></tr>
+          <tr><td><b>Sessiz Nehir</b> <span class="muted">#101118</span></td><td>Derya S. <span class="muted">· 557201983346</span></td><td>4</td><td>51/65</td><td>81,2</td><td><span class="bd ok">Aktif</span></td><td><span class="bd info">Hediye payı %10’da</span></td><td><span class="pbtn">Aç</span></td></tr>
+          <tr><td><b>Yeni Umut</b> <span class="muted">#209901</span></td><td>Ali R. <span class="muted">· 902255410387</span></td><td>1</td><td>6/30</td><td>—</td><td><span class="bd">Yeni</span></td><td></td><td><span class="pbtn">Aç</span></td></tr>
+          <tr><td><b>Dost Meclisi</b> <span class="muted">#100067</span></td><td>Hakan E. <span class="muted">· 341129875502</span></td><td>7</td><td>118/125</td><td>12,8</td><td><span class="bd">Hareketsiz</span></td><td><span class="bd warn">Dağıtma talebi · 41 sa</span></td><td><span class="pbtn">Aç</span></td></tr>
+        </table>
+      </div>
+      <div class="pc">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:14px">Aile kurma kuralları</b><span class="pbtn">Düzenle</span></div>
+        <div class="cf"><span>Kurma ücreti</span><b>5.000 jeton</b></div>
+        <div class="cf"><span>En düşük kullanıcı seviyesi</span><b>5</b></div>
+        <div class="cf"><span>En az hesap yaşı</span><b>7 gün</b></div>
+        <div class="cf"><span>Başlangıç kapasitesi</span><b>30 üye</b></div>
+        <div class="cf"><span>Ayrılınca yeniden katılma</span><b>24 saat</b></div>
+        <div class="cf"><span>Reis hareketsizlik uyarıları</span><b>15 / 30 / 45 gün</b></div>
+        <div class="cf"><span>Dağıtma iptal süresi</span><b>72 saat</b></div>
+        <div class="cf" style="border:none"><span>Hediyenin sıralamadaki payı</span><b>en çok 10 puan</b></div>
+        <div class="muted" style="margin-top:8px">Puan düzeltmesi gerekçe ister; önceki ve yeni değer denetim kaydına düşer.</div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+</body>
+</html>
