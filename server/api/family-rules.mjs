@@ -60,7 +60,7 @@ export const rankOfRole = (role) => (role === 'owner' ? 'reis' : role === 'helpe
  * announcement; members: answer requests and send invites; link: share the invite link; ranks: give ranks below one's
  * own; kick: put out someone below one's own rank; log: read the managers' history.
  */
-export const FAMILY_PERMS = { profile: 2, announce: 3, members: 3, link: 4, ranks: 2, kick: 3, log: 3, chat: 3, rooms: 3 };
+export const FAMILY_PERMS = { profile: 2, announce: 3, members: 3, link: 4, ranks: 2, kick: 3, log: 3, chat: 3, rooms: 3, challenge: 2 };
 export const PERM_IDS = Object.keys(FAMILY_PERMS);
 
 /** Ways in: open (join at once), approve (a manager accepts), invite (invites and the link only), closed (nobody for now). */
@@ -213,3 +213,65 @@ export function activityOf(active7, members, high = 60, low = 30) {
 }
 /** Points still allowed today for a source with `cap`, after `earned`; an award never goes past the cap. */
 export const roomUnder = (earned, points, cap) => Math.max(0, Math.min(points, cap - earned));
+
+// --- Aile Faz 4: rekabet (the owners' spec §10, §16) -----------------------------------------------------------------
+
+/** The weekly prestige's seven parts and their weights (100 in all). */
+export const APP_PARTS = Object.freeze({ active: 20, ratio: 15, tasks: 20, social: 15, room: 10, returning: 10, gifts: 10 });
+export const APP_PART_NAME = Object.freeze({
+  active: 'Aktif üye',
+  ratio: 'Aktivite oranı',
+  tasks: 'Görevler',
+  social: 'Sosyal etkileşim',
+  room: 'Oda aktivitesi',
+  returning: 'Devamlılık',
+  gifts: 'Hediye',
+});
+const clamp01 = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0);
+/**
+ * A family's prestige (APP, 0–100) this week from what its members did (spec §10). x: { members, active, tasks,
+ * social, roomMinutes, giftCoins, prevActive, returned }; t: the targets (Canlı ayarlar). A small family's ratios use
+ * at least `t.minMembers` as the member count, so three active people out of three don't outrank thirty out of forty;
+ * a family with nobody active last week gets the returning part in full only when it is new (no last week).
+ */
+export function prestigeOf(x, t) {
+  const members = Math.max(x.members ?? 0, t.minMembers ?? 5, 1);
+  const parts = {
+    active: clamp01((x.active ?? 0) / Math.max(1, t.active)) * APP_PARTS.active,
+    ratio: clamp01((x.active ?? 0) / members) * APP_PARTS.ratio,
+    tasks: clamp01((x.tasks ?? 0) / Math.max(1, members * t.tasks)) * APP_PARTS.tasks,
+    social: clamp01((x.social ?? 0) / Math.max(1, t.social)) * APP_PARTS.social,
+    room: clamp01((x.roomMinutes ?? 0) / Math.max(1, t.room)) * APP_PARTS.room,
+    returning: (x.prevActive ?? 0) > 0 ? clamp01((x.returned ?? 0) / x.prevActive) * APP_PARTS.returning : 0,
+    gifts: clamp01(Math.log(1 + (x.giftCoins ?? 0) / 1000) / Math.log(1 + Math.max(1000, t.gifts) / 1000)) * APP_PARTS.gifts,
+  };
+  const rounded = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round(v * 100) / 100]));
+  return { app: Math.round(Object.values(parts).reduce((a, v) => a + v, 0) * 100) / 100, parts: rounded };
+}
+
+/**
+ * A challenge's score for one family from its members' days in the window (spec §16): room minutes (1 each, 60 a
+ * member a day), valid chat lines (2 each, 25 a member a day), people talked to (3 each, 10 a member a day), task
+ * rewards taken (20 each), each member who did anything (30), and gifts (1 per 100 coins) that may make at most
+ * `giftPct`% of the total. days: [{ user, metric, n }] (one row per member, day and metric).
+ */
+export function challengeScoreOf(days, tasks, giftPct = 10) {
+  let room = 0;
+  let chat = 0;
+  let peers = 0;
+  let giftRaw = 0;
+  const people = new Set();
+  for (const d of days) {
+    const n = Number(d.n) || 0;
+    if (n <= 0) continue;
+    people.add(d.user);
+    if (d.metric === 'room_min') room += Math.min(n, 60);
+    else if (d.metric === 'chat') chat += Math.min(n, 25) * 2;
+    else if (d.metric === 'peers') peers += Math.min(n, 10) * 3;
+    else if (d.metric === 'gift_coins') giftRaw += Math.floor(n / 100);
+  }
+  const rest = room + chat + peers + tasks * 20 + people.size * 30;
+  // gift / (rest + gift) ≤ pct  ⇔  gift ≤ rest × pct / (100 − pct)
+  const gifts = giftPct >= 100 ? giftRaw : Math.min(giftRaw, Math.floor((rest * giftPct) / (100 - giftPct)));
+  return { total: rest + gifts, parts: { room, chat, peers, tasks: tasks * 20, people: people.size * 30, gifts } };
+}

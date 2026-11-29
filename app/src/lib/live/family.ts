@@ -103,6 +103,7 @@ export type FamilyMay = {
   log: boolean;
   chat: boolean;
   rooms: boolean;
+  challenge: boolean;
   transfer: boolean;
   disband: boolean;
 };
@@ -201,6 +202,7 @@ const NO_MAY: FamilyMay = {
   log: false,
   chat: false,
   rooms: false,
+  challenge: false,
   transfer: false,
   disband: false,
 };
@@ -731,6 +733,106 @@ export const claimTask = (task: string) =>
   api.apiRequest<{ akp?: number; abp?: number; growth?: unknown }>('POST', '/api/family/tasks/claim', { task }).then((r) => ({ akp: num(r.akp), abp: num(r.abp), growth: growthOf(r.growth) }));
 /** A bar's fill between a step's start and the next (1 at the top level). */
 export const stepProgress = (value: number, from: number, next: number | null) => (next === null || next <= from ? 1 : Math.min(1, Math.max(0, (value - from) / (next - from))));
+
+// --- Faz 4: rekabet (server/api/family-compete.mjs) ---
+export type RankBoard = 'week' | 'month' | 'rising' | 'new' | 'active' | 'tasks' | 'country' | 'general';
+export const RANK_BOARDS: RankBoard[] = ['week', 'month', 'rising', 'new', 'active', 'tasks', 'country', 'general'];
+export const BOARD_NAME: Record<RankBoard, string> = { week: 'Haftanın', month: 'Ayın', rising: 'Yükselen', new: 'Yeni', active: 'En Aktif', tasks: 'En Başarılı Görev', country: 'Ülkende', general: 'Genel' };
+export type RankRow = { rank: number; id: string; name: string; tag: string; emblem: string; color: string; level: number; levelName: string | null; members: number; prestige: number; value: number };
+type Obj = Record<string, unknown>;
+const objs = (x: unknown) => (Array.isArray(x) ? x : []).filter((i): i is Obj => !!i && typeof i === 'object');
+const rankRow = (x: Obj): RankRow | null =>
+  typeof x.id === 'string'
+    ? { rank: num(x.rank), id: x.id, name: str(x.name), tag: str(x.tag), emblem: str(x.emblem, 'cadir'), color: str(x.color, 'turkuaz'), level: num(x.level, 1), levelName: typeof x.levelName === 'string' ? x.levelName : null, members: num(x.members), prestige: num(x.prestige), value: num(x.value) }
+    : null;
+/** A board's families (the first 50) and mine; on false: rivalry is off (or an older server). */
+export const rankings = (board: RankBoard, country?: string) =>
+  api
+    .apiRequest<Obj>('GET', `/api/family/rankings?board=${board}${country ? `&country=${encodeURIComponent(country)}` : ''}`)
+    .then((r) => ({ on: r.on === true, rows: objs(r.rows).map(rankRow).filter((x): x is RankRow => !!x), mine: r.mine && typeof r.mine === 'object' ? rankRow(r.mine as Obj) : null, country: typeof r.country === 'string' ? r.country : null }))
+    .catch((e: unknown) => {
+      if ((e as { status?: number })?.status === 404) return { on: false, rows: [] as RankRow[], mine: null, country: null };
+      throw e;
+    });
+/** Format of a board's value as its row shows it. */
+export function boardValue(board: RankBoard, v: number): string {
+  const n = (x: number, d = 0) => x.toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d });
+  switch (board) {
+    case 'rising':
+      return `${v >= 0 ? '+' : ''}${n(v, 1)}`;
+    case 'active':
+      return `${n(v)} aktif üye`;
+    case 'tasks':
+      return `${n(v)} görev`;
+    case 'general':
+      return `${n(v)} deneyim`;
+    default:
+      return `${n(v, 1)} prestij`;
+  }
+}
+export type PrestigePart = { id: string; name: string; max: number; value: number };
+export type Prestige = { on: boolean; app: number; last: number; parts: PrestigePart[]; rank: number | null; history: { week: string; app: number; rank: number | null }[]; badges: { kind: string; title: string; at: string }[]; prestige: number };
+export const prestige = (): Promise<Prestige> =>
+  api
+    .apiRequest<Obj>('GET', '/api/family/prestige')
+    .then((r) => ({
+      on: r.on === true,
+      app: num(r.app),
+      last: num(r.last),
+      parts: objs(r.parts).map((x) => ({ id: str(x.id), name: str(x.name), max: num(x.max), value: num(x.value) })),
+      rank: typeof r.rank === 'number' ? r.rank : null,
+      history: objs(r.history).map((x) => ({ week: str(x.week), app: num(x.app), rank: typeof x.rank === 'number' ? x.rank : null })),
+      badges: objs(r.badges).map((x) => ({ kind: str(x.kind), title: str(x.title), at: str(x.at) })),
+      prestige: num(r.prestige),
+    }))
+    .catch((e: unknown) => {
+      if ((e as { status?: number })?.status === 404) return { on: false, app: 0, last: 0, parts: [], rank: null, history: [], badges: [], prestige: 0 };
+      throw e;
+    });
+
+export type ChallengeSide = { id: string; name: string; tag: string; emblem: string; color: string; score: number | null; parts: Record<string, number> | null };
+export type Challenge = {
+  id: string;
+  status: 'pending' | 'scheduled' | 'live' | 'done' | 'disputed' | 'void' | 'declined' | 'cancelled';
+  days: number;
+  startsOn: string | null;
+  endsOn: string | null;
+  from: ChallengeSide;
+  to: ChallengeSide;
+  mine: 'from' | 'to' | null;
+  winner: string | null;
+  disputeUntil: string | null;
+};
+const STATUSES = ['pending', 'scheduled', 'live', 'done', 'disputed', 'void', 'declined', 'cancelled'] as const;
+const sideOf = (v: unknown): ChallengeSide => {
+  const x = (v && typeof v === 'object' ? v : {}) as Obj;
+  const parts = x.parts && typeof x.parts === 'object' ? Object.fromEntries(Object.entries(x.parts as Obj).map(([k, n]) => [k, num(n)])) : null;
+  return { id: str(x.id), name: str(x.name), tag: str(x.tag), emblem: str(x.emblem, 'cadir'), color: str(x.color, 'turkuaz'), score: typeof x.score === 'number' ? x.score : null, parts };
+};
+export function challengeOf(v: unknown): Challenge | null {
+  const x = (v && typeof v === 'object' ? v : null) as Obj | null;
+  if (!x || typeof x.id !== 'string') return null;
+  return {
+    id: x.id,
+    status: oneOf(x.status, STATUSES, 'cancelled'),
+    days: num(x.days, 1),
+    startsOn: typeof x.startsOn === 'string' ? x.startsOn : null,
+    endsOn: typeof x.endsOn === 'string' ? x.endsOn : null,
+    from: sideOf(x.from),
+    to: sideOf(x.to),
+    mine: x.mine === 'from' || x.mine === 'to' ? x.mine : null,
+    winner: typeof x.winner === 'string' ? x.winner : null,
+    disputeUntil: typeof x.disputeUntil === 'string' ? x.disputeUntil : null,
+  };
+}
+const challengesOf = (x: unknown) => objs(x).map(challengeOf).filter((c): c is Challenge => !!c);
+export const challenges = () =>
+  api.apiRequest<Obj>('GET', '/api/family/challenges').then((r) => ({ on: r.on === true, current: challengeOf(r.current), incoming: challengesOf(r.incoming), outgoing: challengesOf(r.outgoing), history: challengesOf(r.history) }));
+export const inviteChallenge = (to: string, days: number) => api.apiRequest<{ challenge: unknown }>('POST', '/api/family/challenges', { to, days }).then((r) => challengeOf(r.challenge));
+export const answerChallenge = (id: string, accept: boolean) => api.apiRequest<{ challenge: unknown }>('POST', '/api/family/challenges/answer', { id, accept }).then((r) => challengeOf(r.challenge));
+export const cancelChallenge = (id: string) => api.apiRequest<{ ok: true }>('POST', '/api/family/challenges/cancel', { id });
+export const disputeChallenge = (id: string, text: string) => api.apiRequest<{ challenge: unknown }>('POST', '/api/family/challenges/dispute', { id, text }).then((r) => challengeOf(r.challenge));
+export const CHALLENGE_PART_NAME: Record<string, string> = { room: 'Oda dakikası', chat: 'Sohbet', peers: 'Farklı üyeler', tasks: 'Görevler', people: 'Aktif üyeler', gifts: 'Hediye (en çok %10)' };
 
 /** May I (rank `mine`) act on someone of rank `theirs` with `perm`? Only below my own rank. */
 export const mayActOn = (may: FamilyMay, perm: 'kick' | 'ranks' | 'chat', mine: FamilyRank | null, theirs: FamilyRank) => !!mine && may[perm] && rankStep(theirs) > rankStep(mine);

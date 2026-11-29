@@ -93,6 +93,16 @@ Ayrıntı: [`AILE_FAZ3.md`](AILE_FAZ3.md). Canlı ayarlar'dan açılana kadar ka
 - **Görev Merkezi:** günlük, haftalık, ortak ve özel dönem görevleri; ödül bir kez. Aile durumu: Çok Aktif, Aktif, Sakin, Hareketsiz.
 - **Panel:** puan hareketleri, gerekçeli düzeltme ve geri alma, görev yönetimi.
 
+## Aile Faz 4
+
+Ayrıntı: [`AILE_FAZ4.md`](AILE_FAZ4.md). Canlı ayarlar'dan açılana kadar kapalı.
+
+- **Haftalık prestij:** 100 üzerinden yedi parça (aktif üye, oran, görevler, sosyal, oda, devamlılık, hediye en çok %10); dakikada bir.
+- **Hafta kapanışı:** Pazartesi 00:00; ilk üçe deneyim, prestij ve "Haftanın Ailesi" rozeti.
+- **Sıralama:** Haftanın, Ayın, Yükselen, Yeni, En Aktif, En Başarılı Görev, Ülkende, Genel.
+- **Aile Mücadelesi:** davet, kabul/ret, 1–7 gün, canlı tablo, kazanana deneyim + prestij + rozet; itiraz ve yönetim kararı. Bahis ve para yok.
+- **Panel:** mücadeleler, itiraz kararı, durdurma.
+
 ## Paket 4'te gelenler (bildirimler)
 
 - **Aramalar çalacak:** Uygulama kapalıyken de çalacak, kendi zil sesiyle.

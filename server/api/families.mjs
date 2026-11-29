@@ -200,6 +200,7 @@ const PERM_REFUSED = {
   log: 'Yönetim kayıtlarını görmeye rütben yetmiyor',
   chat: 'Sohbette susturma ve silme için rütben yetmiyor',
   rooms: 'Aile odası bağlamaya rütben yetmiyor',
+  challenge: 'Aile Mücadelesi için rütben yetmiyor (Aile Reisi ve Reis Yardımcısı)',
 };
 /** Whether rank `rank` may do `perm` (Canlı ayarlar › Aile yetkileri). */
 export const mayDo = (rank, perm, r = rules()) => rankStep(rank) <= (r.perms[perm] ?? 1);
