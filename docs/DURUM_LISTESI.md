@@ -387,6 +387,22 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   - Fiyat Canlı ayarlar › Birebir ve eşleşme › Ücretli fotoğraf'tan değişir; 0 yapılırsa özellik kapanır. Kalp seviyesi şartı yoktur, çünkü açıp açmamak alıcının seçimidir.
   - Eski APK'larda kart yerine "Ücretli fotoğraf (120 jeton). Açmak için uygulamayı güncelle." yazısı görünür; fotoğrafın adresi eski uygulamaya hiç gitmez.
 
+## Toplu güncelleme (29 Kasım 2026)
+
+1. **Odaya giriş:** "Bağlanılıyor…" yazısı kalktı (internet yoksa ya da bağlanılamazsa yine söylenir). Telefon giriş
+   iznini beklerken ses oturumunu açıp ses sunucusuna bağlantıyı önceden hazırlıyor; giriş daha kısa sürer.
+2. **Koltuk rengi:** Lila her odanın ücretsiz rengi; Gümüş dahil diğer bütün renkler ücretli (Gümüş 2.000 jeton,
+   panelden değişir). Renk almamış odalar lila görünür. Eski APK lilayı tanımaz, kendi varsayılanını çizer.
+3. **Ajansa katıl** yalnız Ben › Yayıncı ol'da (ajansı olmayan kadınlar). Profildeki "Ajans yok · Katıl", Mesajlar'daki
+   Ajansım (ajansı olmayana) ve Yayıncı Merkezi'ndeki katıl bağlantıları kalktı.
+4. **Ajans kur** ajans ekranında yok; Ajans Başvurusu bannerı yalnız başvuru formunu açar. Eski APK eskisi gibi açar.
+5. **Jeton Noktası adı uygulamada Coins Bank.** Hesap geçmişindeki satırlar sunucuda eski adla yazılır, uygulama Coins
+   Bank gösterir.
+6. **Coins Bank jeton satışı:** alıcı 12 haneli ID ile bulunur (mesaj atmış olması gerekmez); yazanlar fotoğraf, ID ve
+   ne zaman yazdığıyla listelenir, ad ya da ID ile süzülür; seçilen kişi ID'siyle ayrı kartta durur.
+7. **Elmas bozdurma:** yayıncının bozdurduğu elmas bankaya elmas olarak geçer (jeton ve %3 yok); banka Gelir › Çevir ile
+   jetona çevirir. Coins Bank hesabı para çekemez ve elmas bozduramaz.
+
 ## Ayarlar sadeleştirmesi (27 Kasım 2026)
 
 Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
