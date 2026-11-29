@@ -80,6 +80,8 @@ import { taskRewardRoutes } from './task-rewards.mjs';
 import { familyRoutes } from './families.mjs';
 import { familyMoreRoutes } from './family-more.mjs';
 import { familyManageRoutes } from './family-manage.mjs';
+import { familyChatRoutes } from './family-chat.mjs';
+import { familyRoomRoutes } from './family-rooms.mjs';
 import { familyAdminRoutes, startFamilySweep, stopFamilySweep } from './family-admin.mjs';
 import { exchangeOk } from './live-registry.mjs';
 import { live, liveSettingsRoutes, refreshLive, startLiveSync, stopLiveSync } from './live-settings.mjs';
@@ -384,6 +386,8 @@ const routes = {
   ...familyRoutes,
   ...familyMoreRoutes,
   ...familyManageRoutes,
+  ...familyChatRoutes,
+  ...familyRoomRoutes,
   ...familyAdminRoutes,
   ...purchaseRoutes,
   ...vipRoutes,

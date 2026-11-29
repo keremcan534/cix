@@ -1,11 +1,12 @@
-// Aile ayarları and Aile geçmişi (docs/AILE_SISTEMI_PLAN.md Faz 1): the profile, the look (emblem, color, cover,
+// Aile ayarları and Aile geçmişi (docs/AILE_SISTEMI_PLAN.md Faz 1, 2): the profile, the look (emblem, color, cover,
 // theme), who may join and on what conditions, the announcement, the leader's disband (with its way back), and the
-// family's history. Each part shows only to the ranks Canlı ayarlar › Aile yetkileri allow; the server checks again.
+// family's history; for everyone, their own notifications and whether their profile shows the family (Faz 2). Each
+// part shows only to the ranks Canlı ayarlar › Aile yetkileri allow; the server checks again.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/family-found';
@@ -332,6 +333,8 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
             </Card>
           )}
 
+          <MyPrefs />
+
           <Pressable onPress={() => router.push(KABILE_ROUTES.gecmis)} accessibilityRole="link">
             <Card style={styles.navRow}>
               <Ionicons name="time-outline" size={20} color={colors.text} />
@@ -362,6 +365,52 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
         </ScrollView>
       </KeyboardAvoid>
     </SafeAreaView>
+  );
+}
+
+const CHAT_PREF: [fam.FamilyPrefs['chat'], string][] = [
+  ['all', 'Her mesaj'],
+  ['mentions', 'Beni etiketleyince'],
+  ['off', 'Kapalı'],
+];
+
+/** My own choices (Aile Faz 2): which family news reach me as a notification, and whether my profile shows my family. */
+function MyPrefs() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const [p, setP] = useState<fam.FamilyPrefs | null>(null);
+  useEffect(() => {
+    fam.prefs().then(setP, () => setP(fam.PREFS_DEFAULT));
+  }, []);
+  const change = (x: Partial<fam.FamilyPrefs>) => {
+    if (!p) return;
+    const before = p;
+    setP({ ...p, ...x });
+    fam.setPrefs(x).then(setP, (e) => (setP(before), showAlert('Kaydedilemedi', message(e))));
+  };
+  if (!p) return null;
+  const row = (label: string, help: string, on: boolean, key: 'announcements' | 'assistant' | 'showOnProfile') => (
+    <View style={styles.prefRow}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.name}>{label}</Text>
+        <Text style={styles.dim}>{help}</Text>
+      </View>
+      <Switch value={on} onValueChange={(v) => change({ [key]: v })} trackColor={{ true: colors.primary }} accessibilityLabel={label} />
+    </View>
+  );
+  return (
+    <Card style={{ gap: 12 }}>
+      <Text style={styles.h3}>Bildirimlerim ve profilim</Text>
+      <Text style={styles.label}>Aile sohbeti bildirimi</Text>
+      <View style={styles.chips}>
+        {CHAT_PREF.map(([k, label]) => (
+          <Chip key={k} label={label} on={p.chat === k} onPress={() => change({ chat: k })} />
+        ))}
+      </View>
+      {row('Duyurular', 'Reis ve yöneticilerin duyuruları', p.announcements, 'announcements')}
+      {row('Aile Asistanı', 'Yeni seviye, haftanın özeti, yıl dönümü', p.assistant, 'assistant')}
+      {row('Profilimde ailemi göster', 'Kapalıyken profiline bakanlar aileni görmez', p.showOnProfile, 'showOnProfile')}
+    </Card>
   );
 }
 
@@ -458,6 +507,7 @@ const useStyles = makeStyles(({ colors, semantic, surface }) => ({
     paddingVertical: 10,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  prefRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   pick: {
     padding: 5,
     borderRadius: 12,

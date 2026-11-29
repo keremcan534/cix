@@ -104,7 +104,7 @@ export type Room = {
   lockedSeats?: number[];
   /** A server room's Odalar chips as the server knows them (server/api/room-social.mjs): the owner's agency or
    *  family, a running in-room PK, this week's gift ranking place (1–3). */
-  serverChips?: { agency?: string; family?: string; pk: boolean; weekRank?: number };
+  serverChips?: { agency?: string; family?: string; familyTag?: string; familyLocked?: boolean; pk: boolean; weekRank?: number };
 };
 
 export type Moment = {

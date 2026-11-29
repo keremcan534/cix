@@ -33,15 +33,16 @@ function handlers(buf) {
  * Whether `buf` is a voice clip: an MP4 file (its first box "ftyp") with a sound track and no picture track, and its
  * length in ms from its own header. `why` names what is wrong, in the words the person reads.
  */
-export function voiceCheck(buf) {
+export function voiceCheck(buf, maxMs = VOICE_LIMITS.maxMs) {
   if (!Buffer.isBuffer(buf) || buf.length < 16 || buf.toString('latin1', 4, 8) !== 'ftyp') return { ok: false, ms: 0, why: 'Ses kaydı okunamadı, yeniden kaydet' };
   const tracks = handlers(buf);
   if (!tracks.includes('soun') || tracks.includes('vide')) return { ok: false, ms: 0, why: 'Bu dosya bir ses kaydı değil, yeniden kaydet' };
   const ms = mp4Duration(buf);
   if (!ms) return { ok: false, ms: 0, why: 'Ses kaydı okunamadı, yeniden kaydet' };
   if (ms < VOICE_LIMITS.minMs) return { ok: false, ms, why: 'Ses kaydı en az 1 saniye olmalı' };
-  if (ms > VOICE_LIMITS.maxMs + VOICE_LIMITS.slackMs) return { ok: false, ms, why: 'Ses kaydı en çok 15 saniye olabilir' };
-  return { ok: true, ms: Math.min(ms, VOICE_LIMITS.maxMs), why: null };
+  // `maxMs`: a profile's clip 15 s; the family chat's voice note its own (family-chat.mjs).
+  if (ms > maxMs + VOICE_LIMITS.slackMs) return { ok: false, ms, why: `Ses kaydı en çok ${Math.round(maxMs / 1000)} saniye olabilir` };
+  return { ok: true, ms: Math.min(ms, maxMs), why: null };
 }
 
 /** Puts `uid`'s clip to `url` (null: none) in transaction `c`; answers the address it had before. */

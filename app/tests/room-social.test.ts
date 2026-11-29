@@ -158,6 +158,9 @@ describe('Odalar satırı (sunucu)', () => {
     const ag = roomBadge(server({ pk: false, agency: 'Kıyı Ajans', family: 'Gece Ailesi' }));
     assert.deepEqual([ag?.label, ag?.icon], ['Kıyı Ajans', 'business'], 'ajans önce');
     assert.deepEqual([roomBadge(server({ pk: false, family: 'Gece Ailesi' }))?.label, roomBadge(server({ pk: false, family: 'Gece Ailesi' }))?.icon], ['Gece Ailesi', 'people']);
+    // Aile Faz 2: a linked family's tag, and a lock on its members-only room.
+    const locked = roomBadge(server({ pk: false, family: 'Gece Ailesi', familyTag: 'GECE', familyLocked: true }));
+    assert.deepEqual([locked?.label, locked?.icon], ['[GECE] Gece Ailesi', 'lock-closed']);
     assert.equal(matchesTab(server({ pk: true }), 'PK'), true);
     assert.equal(matchesTab(plain, 'PK'), false);
     assert.ok(popularScore(server({ pk: false, weekRank: 1 }, 1)) > popularScore(server({ pk: false }, 900)), 'haftanın ilk odası önde');

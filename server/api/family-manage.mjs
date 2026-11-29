@@ -47,6 +47,7 @@ import {
   setRank,
 } from './families.mjs';
 import { roleOfRank } from './family-rules.mjs';
+import { assistantSay, systemSay } from './family-assistant.mjs';
 
 /** Link codes: 8 letters and digits without the ones people mix up (I, O, 0, 1). */
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -168,6 +169,7 @@ export const familyManageRoutes = {
       await c.query('UPDATE families SET leader = $2, leader_issue = NULL, leader_issue_at = NULL WHERE id = $1', [id, me.id]);
       await c.query("UPDATE family_transfers SET outcome = 'accepted', answered_at = now() WHERE id = $1", [t.id]);
       await logFamily(c, id, 'leader', { actor: t.from_user, target: me.id, detail: { from: t.from_user, stepDown: down } });
+      await assistantSay(c, id, 'leader', { ad: me.name });
       return { accepted: true, from: t.from_user, name: f.name };
     });
     if (out.gone) throw new HttpError(409, 'Bu teklif artık geçerli değil: aile ya da reis değişti');
@@ -204,6 +206,7 @@ export const familyManageRoutes = {
       await c.query('DELETE FROM family_requests WHERE family_id = $1', [id]);
       await c.query('UPDATE family_invite_links SET revoked_at = now() WHERE family_id = $1 AND revoked_at IS NULL', [id]);
       await logFamily(c, id, 'disband_started', { actor: me.id, detail: { at: iso(at) } });
+      await systemSay(c, id, `⚠️ Aile Reisi aileyi dağıtmaya karar verdi. Aile ${new Date(at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}’de kapanacak; Reis bu süre içinde vazgeçebilir.`, 'disband');
       return { at, name: f.name };
     });
     const hours = live().familyDisbandHours;
@@ -220,6 +223,7 @@ export const familyManageRoutes = {
       if (!f.disband_at) throw new HttpError(409, 'Aile dağılmıyor');
       await c.query('UPDATE families SET disband_at = NULL WHERE id = $1', [id]);
       await logFamily(c, id, 'disband_cancelled', { actor: me.id });
+      await systemSay(c, id, '✅ Aile Reisi dağıtmaktan vazgeçti: aile devam ediyor.', 'disband');
       return f.name;
     });
     notify((await membersIds(id)).filter((u) => u !== me.id), { title: name, body: 'Aile Reisi dağıtmaktan vazgeçti: aile devam ediyor', data: { type: 'family_disband', family: String(id) } });

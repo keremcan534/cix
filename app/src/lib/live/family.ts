@@ -90,6 +90,8 @@ export type FamilyMay = {
   ranks: boolean;
   kick: boolean;
   log: boolean;
+  chat: boolean;
+  rooms: boolean;
   transfer: boolean;
   disband: boolean;
 };
@@ -122,6 +124,8 @@ export type FamilyDetail = {
   } | null;
   /** An offer to me to lead a family. */
   offer: FamilyOffer | null;
+  /** My family chat's unread lines (Faz 2; an older server: 0). */
+  unread: number;
 };
 export type FamilyMessage = {
   id: string;
@@ -178,6 +182,8 @@ const NO_MAY: FamilyMay = {
   ranks: false,
   kick: false,
   log: false,
+  chat: false,
+  rooms: false,
   transfer: false,
   disband: false,
 };
@@ -248,6 +254,7 @@ export async function family(id?: string): Promise<FamilyDetail> {
     quotas: r.quotas && typeof r.quotas === 'object' ? r.quotas : {},
     transfer: r.transfer ?? null,
     offer: r.offer ?? null,
+    unread: typeof r.unread === 'number' && r.unread >= 0 ? r.unread : 0,
   };
 }
 
@@ -409,6 +416,17 @@ export function logText(e: FamilyLogEntry, rankName: (r: FamilyRank) => string =
       return `${a} yeni davet bağlantısı aldı`;
     case 'request_declined':
       return `${a}, ${t} başvurusunu kabul etmedi`;
+    // Aile Faz 2: the chat and the family's rooms.
+    case 'chat_deleted':
+      return `${a}, ${e.target ? `${t} kişisinin` : 'Aile Asistanı’nın'} bir mesajını sildi`;
+    case 'muted':
+      return `${a}, ${t} kişisini sohbette ${typeof d.hours === 'number' ? `${d.hours} saat ` : ''}susturdu${typeof d.reason === 'string' && d.reason ? `: ${d.reason}` : ''}`;
+    case 'unmuted':
+      return `${a}, ${t} kişisinin susturmasını kaldırdı`;
+    case 'room_linked':
+      return `${a}, ${typeof d.title === 'string' && d.title ? `“${d.title}”` : 'bir odayı'} ${d.kind === 'uyeler' ? 'yalnız üyelere açık oda olarak ' : d.kind === 'etkinlik' ? 'etkinlik odası olarak ' : d.kind === 'genel' ? 'aile odası olarak ' : ''}aileye bağladı`;
+    case 'room_unlinked':
+      return `${a}, ${typeof d.title === 'string' && d.title ? `“${d.title}”` : 'bir odayı'} aileden çıkardı`;
     default:
       return 'Ailede bir değişiklik oldu';
   }
@@ -488,9 +506,129 @@ export const say = (text: string) =>
       text,
     })
     .then((r) => r.message);
+// --- Faz 2: the family chat (server/api/family-chat.mjs) ---
+export type ChatKind = 'text' | 'image' | 'voice' | 'room' | 'announcement' | 'gift' | 'assistant' | 'system';
+/** A chat line as a newer app reads it (v=2). `author` null: Aile Asistanı or the system. */
+export type ChatLine = {
+  id: string;
+  author: FamilyPerson | null;
+  text: string;
+  createdAt: string;
+  kind: ChatKind;
+  about: string | null;
+  replyTo: { id: string; name: string; text: string } | null;
+  media: { url: string; ms: number | null } | null;
+  room: { id: string; title: string; open: boolean } | null;
+  mentions: string[];
+  pinned: boolean;
+  deleted: boolean;
+};
+const KINDS: ChatKind[] = ['text', 'image', 'voice', 'room', 'announcement', 'gift', 'assistant', 'system'];
+type Loose = Record<string, unknown>;
+const obj = (v: unknown): Loose | null => (v && typeof v === 'object' ? (v as Loose) : null);
+/** A line as the server sent it, every field checked (a malformed one is dropped). */
+export function chatLine(x: unknown): ChatLine | null {
+  const m = obj(x);
+  if (!m || typeof m.id !== 'string' || typeof m.createdAt !== 'string') return null;
+  const a = obj(m.author);
+  const rp = obj(m.replyTo);
+  const md = obj(m.media);
+  const rm = obj(m.room);
+  return {
+    id: m.id,
+    author: a && typeof a.id === 'string' ? { id: a.id, name: str(a.name), avatarUrl: typeof a.avatarUrl === 'string' ? a.avatarUrl : null, gender: a.gender === 'Kadın' || a.gender === 'Erkek' ? a.gender : null } : null,
+    text: str(m.text),
+    createdAt: m.createdAt,
+    kind: oneOf(m.kind, KINDS, 'text'),
+    about: typeof m.about === 'string' ? m.about : null,
+    replyTo: rp && typeof rp.id === 'string' ? { id: rp.id, name: str(rp.name), text: str(rp.text) } : null,
+    media: md && typeof md.url === 'string' ? { url: md.url, ms: typeof md.ms === 'number' ? md.ms : null } : null,
+    room: rm && typeof rm.id === 'string' ? { id: rm.id, title: str(rm.title), open: rm.open !== false } : null,
+    mentions: Array.isArray(m.mentions) ? m.mentions.filter((i): i is string => typeof i === 'string') : [],
+    pinned: m.pinned === true,
+    deleted: m.deleted === true,
+  };
+}
+const linesOf = (xs: unknown) => (Array.isArray(xs) ? xs : []).map(chatLine).filter((x): x is ChatLine => !!x);
+export type ChatPage = { messages: ChatLine[]; pins: ChatLine[]; unread: number; mutedUntil: string | null };
+/** The chat after `after` (new lines) or before `before` (older ones), with the pins and my unread count. */
+export async function chatPage(opts: { after?: string; before?: string } = {}): Promise<ChatPage> {
+  const qs = ['v=2', opts.after && `after=${encodeURIComponent(opts.after)}`, opts.before && `before=${encodeURIComponent(opts.before)}`].filter(Boolean).join('&');
+  const r = await api.apiRequest<{ messages: unknown[]; pins?: unknown[]; unread?: number; mutedUntil?: string | null }>('GET', `/api/family/chat?${qs}`);
+  const messages = linesOf(r.messages);
+  messages.forEach((m) => m.author && know(m.author));
+  return { messages, pins: linesOf(r.pins), unread: typeof r.unread === 'number' ? r.unread : 0, mutedUntil: typeof r.mutedUntil === 'string' ? r.mutedUntil : null };
+}
+export type ChatSend = { text?: string; replyTo?: string; image?: string; voice?: string; room?: string; mentions?: string[]; announce?: boolean };
+export const send = (b: ChatSend) =>
+  api.apiRequest<{ message: unknown }>('POST', '/api/family/chat', b).then((r) => {
+    const m = chatLine(r.message);
+    if (!m) throw new Error('Mesaj gönderilemedi');
+    return m;
+  });
+/** A recorded voice note put in the app's storage for the family chat; resolves with its address for send({ voice }). */
+export async function uploadVoice(uri: string): Promise<string> {
+  let file: { data: ArrayBuffer; type: string };
+  try {
+    file = await api.readFile(uri);
+  } catch {
+    throw new Error('Ses kaydı okunamadı. Yeniden kaydet.');
+  }
+  if (!file.data.byteLength) throw new Error('Ses kaydı boş. Yeniden kaydet.');
+  const target = await api.uploadUrl('familyvoice', 'audio/mp4', file.data.byteLength);
+  let res: Response;
+  try {
+    res = await fetch(target.uploadUrl, { method: target.method ?? 'PUT', headers: target.headers, body: file.data });
+  } catch {
+    throw new Error('Ses kaydı yüklenemedi. İnternetini kontrol edip tekrar dene.');
+  }
+  if (!res.ok) throw new Error(`Ses kaydı yüklenemedi (${await api.storageRefusal(res)}). Tekrar dene.`);
+  return target.publicUrl;
+}
+export const pin = (id: string, on = true) => api.apiRequest<{ pins: unknown[] }>('POST', '/api/family/chat/pin', { id, pin: on }).then((r) => linesOf(r.pins));
+export const removeLine = (id: string) => api.apiRequest<{ ok: true }>('POST', '/api/family/chat/delete', { id });
+export const markRead = (id: string) => api.apiRequest<{ unread: number }>('POST', '/api/family/chat/read', { id });
+export const mute = (userId: string, hours: number, reason?: string) => api.apiRequest<{ until: string }>('POST', '/api/family/mute', { userId, hours, ...(reason ? { reason } : {}) });
+export const unmute = (userId: string) => api.apiRequest<{ ok: true }>('POST', '/api/family/unmute', { userId });
+
+/** How the family may notify me, and whether my profile shows my family. */
+export type FamilyPrefs = { chat: 'all' | 'mentions' | 'off'; announcements: boolean; assistant: boolean; showOnProfile: boolean };
+export const PREFS_DEFAULT: FamilyPrefs = { chat: 'mentions', announcements: true, assistant: true, showOnProfile: true };
+const prefsOf = (v: unknown): FamilyPrefs => {
+  const p = obj(v) ?? {};
+  return { chat: oneOf(p.chat, ['all', 'mentions', 'off'] as const, 'mentions'), announcements: p.announcements !== false, assistant: p.assistant !== false, showOnProfile: p.showOnProfile !== false };
+};
+export const prefs = () => api.apiRequest<{ prefs: unknown }>('GET', '/api/family/prefs').then((r) => prefsOf(r.prefs));
+export const setPrefs = (p: Partial<FamilyPrefs>) => api.apiRequest<{ prefs: unknown }>('POST', '/api/family/prefs', p).then((r) => prefsOf(r.prefs));
+
+// --- Faz 2: the family's rooms (server/api/family-rooms.mjs) ---
+export type FamilyRoomKind = 'genel' | 'uyeler' | 'etkinlik';
+export const ROOM_KIND_NAME: Record<FamilyRoomKind, string> = { genel: 'Aile odası', uyeler: 'Yalnız üyelere', etkinlik: 'Etkinlik odası' };
+/** Aile Asistanı's kinds of line (server/api/family-rules.mjs ASSISTANT_KINDS), as its card names them. */
+export type AssistantKind = 'welcome' | 'rank' | 'leader' | 'level' | 'weekly' | 'anniversary';
+export const ASSISTANT_NAME: Record<AssistantKind, string> = { welcome: 'Hoş geldin', rank: 'Rütbe', leader: 'Yeni reis', level: 'Seviye', weekly: 'Haftanın özeti', anniversary: 'Yıl dönümü' };
+export type FamilyRoom = { id: string; title: string; owner: { id: string; name: string }; kind: FamilyRoomKind; kindName: string; listeners: number; linked: boolean };
+const roomsOf = (r: { rooms?: unknown[] }): FamilyRoom[] =>
+  (Array.isArray(r.rooms) ? r.rooms : [])
+    .map(obj)
+    .filter((x): x is Loose => !!x && typeof x.id === 'string')
+    .map((x) => {
+      const o = obj(x.owner) ?? {};
+      return { id: str(x.id), title: str(x.title), owner: { id: str(o.id), name: str(o.name) }, kind: oneOf(x.kind, ['genel', 'uyeler', 'etkinlik'] as const, 'genel'), kindName: str(x.kindName, 'Aile odası'), listeners: num(x.listeners), linked: x.linked === true };
+    });
+/** My own open room as the family's rooms see it: linked here, to another family, or to none. */
+export type MyRoom = { id: string; title: string; linked: 'here' | 'other' | 'none' };
+const myRoomOf = (v: unknown): MyRoom | null => {
+  const m = obj(v);
+  return m && typeof m.id === 'string' ? { id: m.id, title: str(m.title), linked: oneOf(m.linked, ['here', 'other', 'none'] as const, 'none') } : null;
+};
+/** The family's rooms, and my own open room (an older server sends none: null). */
+export const rooms = () => api.apiRequest<{ rooms: unknown[]; mine?: unknown }>('GET', '/api/family/rooms').then((r) => ({ rooms: roomsOf(r), mine: myRoomOf(r.mine) }));
+export const linkRoom = (room: string, kind: FamilyRoomKind) => api.apiRequest<{ rooms: unknown[] }>('POST', '/api/family/rooms/link', { room, kind }).then(roomsOf);
+export const unlinkRoom = (room: string) => api.apiRequest<{ rooms: unknown[] }>('POST', '/api/family/rooms/unlink', { room }).then(roomsOf);
 
 /** May I (rank `mine`) act on someone of rank `theirs` with `perm`? Only below my own rank. */
-export const mayActOn = (may: FamilyMay, perm: 'kick' | 'ranks', mine: FamilyRank | null, theirs: FamilyRank) => !!mine && may[perm] && rankStep(theirs) > rankStep(mine);
+export const mayActOn = (may: FamilyMay, perm: 'kick' | 'ranks' | 'chat', mine: FamilyRank | null, theirs: FamilyRank) => !!mine && may[perm] && rankStep(theirs) > rankStep(mine);
 /** May `me` (role `mine`) remove someone whose role is `theirs`? The leader removes anyone, a helper only members. (Older servers.) */
 export const mayKick = (mine: FamilyRole | null, theirs: FamilyRole) => (mine === 'owner' ? theirs !== 'owner' : mine === 'helper' && theirs === 'member');
 /** The ranks I may give someone below me: below my own, with room in the quota (the server checks again). */

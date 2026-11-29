@@ -10,6 +10,8 @@
 //   POST /api/admin/families/leader { id, user }         → { family }   (staff name the leader: a member, by ID or 12-digit no)
 //   POST /api/admin/families/create { name, founder }    → { family }   (a family founded by staff, free; owners 25 Nov 2026)
 //   POST /api/admin/families/recount                     → { counted }  (the minute's count now)
+//   GET  /api/admin/families/chat?id=&before=            → { messages, more }   (Faz 2: the chat with deleted lines)
+//   POST /api/admin/families/chat/delete { id, message, reason } → { ok }       (moderation; audited)
 //
 // Every change writes audit_events (before and after, the panel user) and the family's staff history. Restricted: out of
 // the lists, no new members. Suspended: also no chat and no changes by its members. `until` ends a status by itself.
@@ -21,8 +23,9 @@ import { HttpError, UUID, auth, clientIp, db, env, publicNoOf, readJson, text, t
 import { notify } from './push.mjs';
 import { panelDetail } from './panel.mjs';
 import { whoIs } from './public-no.mjs';
-import { WEEK, addMember, closeFamily, familyId, familyView, iso, lockFamily, logFamily, myMembership, rankHasRoom } from './families.mjs';
+import { WEEK, addMember, closeFamily, familyCapacity, familyId, familyLevel, familyView, iso, lockFamily, logFamily, myMembership, rankHasRoom } from './families.mjs';
 import { roleOfRank } from './family-rules.mjs';
+import { assistantSay, chatChanged } from './family-assistant.mjs';
 
 async function admin(req) {
   const u = await auth(req);
@@ -245,6 +248,7 @@ export const familyAdminRoutes = {
       }
       await c.query('UPDATE families SET leader = $2, leader_issue = NULL, leader_issue_at = NULL WHERE id = $1', [id, who.id]);
       await logFamily(c, id, 'leader', { actor: a.id, target: who.id, detail: { from: old, staff: true } });
+      if (old !== who.id) await assistantSay(c, id, 'leader', { ad: who.name });
       await audit(c, a, 'family.leader', who.id, { family: String(id), before: { leader: old, issue: f.leader_issue }, after: { leader: who.id } }, req);
       return f.name;
     });
@@ -277,6 +281,53 @@ export const familyAdminRoutes = {
     return { family: f };
   },
 
+  /** (admin) A family's chat as staff read it: deleted lines too, who wrote and who deleted them, by 12-digit ID. */
+  async 'GET /api/admin/families/chat'(req, url) {
+    await admin(req);
+    const id = familyId(url.searchParams.get('id'));
+    const before = Number(url.searchParams.get('before'));
+    const r = await db.query(
+      `SELECT m.id, m.kind, m.body, m.media_url, m.media_ms, m.created_at, m.deleted_at, m.pinned_at, u.name, u.public_no, d.name AS deleted_name, d.public_no AS deleted_no
+         FROM family_messages m LEFT JOIN users u ON u.id = m.author LEFT JOIN users d ON d.id = m.deleted_by
+        WHERE m.family_id = $1 AND ($2::bigint IS NULL OR m.id < $2) ORDER BY m.id DESC LIMIT 101`,
+      [id, Number.isSafeInteger(before) && before > 0 ? before : null],
+    );
+    const no = (v) => (v === null || v === undefined ? null : String(v));
+    return {
+      messages: r.rows.slice(0, 100).map((x) => ({
+        id: String(x.id),
+        kind: x.kind,
+        text: x.body,
+        media: x.media_url ? { url: x.media_url, ms: x.media_ms ?? null } : null,
+        at: iso(x.created_at),
+        author: x.name ? { name: x.name, no: no(x.public_no) } : null,
+        pinned: !!x.pinned_at,
+        deleted: x.deleted_at ? { at: iso(x.deleted_at), by: x.deleted_name ? { name: x.deleted_name, no: no(x.deleted_no) } : null } : null,
+      })),
+      more: r.rowCount > 100,
+    };
+  },
+
+  /** (admin) Deletes a line of a family's chat (moderation): the family sees "Bu mesaj silindi"; audited with the reason. */
+  async 'POST /api/admin/families/chat/delete'(req) {
+    const a = await admin(req);
+    const b = await readJson(req);
+    const id = familyId(b.id);
+    const msg = Number(b.message);
+    if (!Number.isSafeInteger(msg) || msg < 1) throw new HttpError(400, 'Geçersiz mesaj');
+    const reason = text(b.reason, 3, 300, 'Gerekçe');
+    await tx(async (c) => {
+      const m = (await c.query('SELECT author, body, deleted_at FROM family_messages WHERE id = $1 AND family_id = $2 FOR UPDATE', [msg, id])).rows[0];
+      if (!m) throw new HttpError(404, 'Bu mesaj yok');
+      if (m.deleted_at) throw new HttpError(409, 'Bu mesaj zaten silinmiş');
+      await c.query('UPDATE family_messages SET deleted_at = now(), deleted_by = $2, pinned_at = NULL, pinned_by = NULL WHERE id = $1', [msg, a.id]);
+      await logFamily(c, id, 'staff_chat_deleted', { actor: a.id, target: m.author, detail: { message: String(msg), reason }, scope: 'staff' });
+      await audit(c, a, 'family.chat_delete', m.author, { family: String(id), message: String(msg), reason, before: { text: m.body } }, req);
+    });
+    chatChanged(id, { id: String(msg) });
+    return { ok: true };
+  },
+
   async 'POST /api/admin/families/recount'(req) {
     await admin(req);
     return { counted: await familySweep() };
@@ -294,6 +345,16 @@ export async function familySweep() {
   try {
     if (!(await c.query('SELECT pg_try_advisory_lock(746101) AS ok')).rows[0].ok) return 0;
     try {
+      const today = (await c.query(`SELECT (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul'))::date AS w, (now() AT TIME ZONE 'Europe/Istanbul')::date AS d`)).rows[0];
+      // Aile Asistanı's week: last week's summary in each family once, before this count starts the new week.
+      const ended = (
+        await c.query(
+          `SELECT st.family_id, st.active7, RANK() OVER (ORDER BY st.weekly DESC)::int AS pos FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
+            WHERE st.week IS NOT NULL AND st.week < $1 AND st.members > 0`,
+          [today.w],
+        )
+      ).rows;
+      for (const x of ended) await assistantSay(c, x.family_id, 'weekly', { aktif: x.active7, sıra: x.pos }, { push: true }).catch((e) => console.error('family weekly', e.message));
       const r = await c.query(
         `WITH m AS (SELECT family_id, count(*)::int AS n FROM family_members GROUP BY family_id),
               p AS (SELECT fm.family_id, sum(g.total)::bigint AS power, COALESCE(sum(g.total) FILTER (WHERE g.created_at >= ${WEEK}), 0)::bigint AS weekly
@@ -301,14 +362,35 @@ export async function familySweep() {
               a AS (SELECT fm.family_id, count(*)::int AS n FROM family_members fm
                      WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = fm.user_id AND s.last_seen_at > now() - interval '7 days') GROUP BY fm.family_id),
               j AS (SELECT family_id, count(*)::int AS n FROM family_log WHERE kind = 'joined' AND created_at > now() - interval '7 days' GROUP BY family_id)
-         INSERT INTO family_stats (family_id, members, power, weekly, active7, joined7, updated_at)
-         SELECT f.id, COALESCE(m.n, 0), COALESCE(p.power, 0), COALESCE(p.weekly, 0), COALESCE(a.n, 0), COALESCE(j.n, 0), now()
+         INSERT INTO family_stats (family_id, members, power, weekly, active7, joined7, week, updated_at)
+         SELECT f.id, COALESCE(m.n, 0), COALESCE(p.power, 0), COALESCE(p.weekly, 0), COALESCE(a.n, 0), COALESCE(j.n, 0), $1, now()
            FROM families f LEFT JOIN m ON m.family_id = f.id LEFT JOIN p ON p.family_id = f.id LEFT JOIN a ON a.family_id = f.id LEFT JOIN j ON j.family_id = f.id
           WHERE f.closed_at IS NULL
          ON CONFLICT (family_id) DO UPDATE SET members = EXCLUDED.members, power = EXCLUDED.power, weekly = EXCLUDED.weekly,
-                                               active7 = EXCLUDED.active7, joined7 = EXCLUDED.joined7, updated_at = now()`,
+                                               active7 = EXCLUDED.active7, joined7 = EXCLUDED.joined7, week = EXCLUDED.week, updated_at = now()`,
+        [today.w],
       );
       counted = r.rowCount;
+      // A level reached: Aile Asistanı says it once (the first count only remembers the level; a level lost when members
+      // leave is remembered quietly).
+      const levels = (await c.query('SELECT st.family_id, st.power, st.level FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL')).rows;
+      for (const x of levels) {
+        const now = familyLevel(Number(x.power));
+        if (now === x.level) continue;
+        if (x.level > 0 && now > x.level) await assistantSay(c, x.family_id, 'level', { seviye: now, kapasite: familyCapacity(now) }, { push: true }).catch((e) => console.error('family level', e.message));
+        await c.query('UPDATE family_stats SET level = $2 WHERE family_id = $1', [x.family_id, now]);
+      }
+      // A family's birthday, once a day.
+      const born = (
+        await c.query(
+          `SELECT f.id, extract(year FROM age($1::date, (f.created_at AT TIME ZONE 'Europe/Istanbul')::date))::int AS years FROM families f JOIN family_stats st ON st.family_id = f.id
+            WHERE f.closed_at IS NULL AND (st.day IS NULL OR st.day < $1::date) AND to_char(f.created_at AT TIME ZONE 'Europe/Istanbul', 'MM-DD') = to_char($1::date, 'MM-DD')
+              AND (f.created_at AT TIME ZONE 'Europe/Istanbul')::date <= $1::date - interval '1 year'`,
+          [today.d],
+        )
+      ).rows;
+      for (const x of born) await assistantSay(c, x.id, 'anniversary', { yıl: x.years }, { push: true }).catch((e) => console.error('family anniversary', e.message));
+      await c.query('UPDATE family_stats SET day = $1 WHERE day IS NULL OR day < $1', [today.d]);
       await c.query("UPDATE family_transfers SET outcome = 'expired', answered_at = now() WHERE outcome IS NULL AND expires_at <= now()");
       const lifted = await c.query("UPDATE families SET status = 'active', status_reason = '', status_until = NULL WHERE closed_at IS NULL AND status <> 'active' AND status_until <= now() RETURNING id");
       for (const x of lifted.rows) await logFamily(c, x.id, 'status', { detail: { to: 'active', ended: true }, scope: 'staff' });
