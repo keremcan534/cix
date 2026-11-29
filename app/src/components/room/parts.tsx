@@ -502,6 +502,8 @@ export function ChatLine({
   onPerson,
   compact,
   rankOf,
+  translation,
+  onTranslate,
 }: {
   msg: ChatMsg;
   bubbleId?: string;
@@ -521,6 +523,10 @@ export function ChatLine({
   compact?: boolean;
   /** The writer's Rütbe (badge, name style) as the server says others see it; mine too. */
   rankOf?: (userId: string) => RankLook | null;
+  /** Oda mesaj çevirisi: this line's translation (null text while it comes) and whether the original shows instead. */
+  translation?: { text: string | null; original: boolean };
+  /** "Çevir" under someone else's line (my Rütbe gives the right); a second tap switches original / translation. */
+  onTranslate?: (msg: ChatMsg) => void;
 }) {
   if (compact) return <CompactLine msg={msg} />;
   if (msg.bot) {
@@ -588,8 +594,16 @@ export function ChatLine({
       ))}
     </View>
   ) : (
-    <EmojiText text={messagePreview(msg.text)} style={shopLook ? [styles.chatText, { color: shopLook.text }] : styles.chatText} mentions={mentionNames} me={myName} />
+    <EmojiText
+      text={translation?.text && !translation.original ? translation.text : messagePreview(msg.text)}
+      style={shopLook ? [styles.chatText, { color: shopLook.text }] : styles.chatText}
+      mentions={mentionNames}
+      me={myName}
+    />
   );
+  // Translate: under someone else's words (not stickers), "Çevir", then "Orijinali göster" / "Çeviriyi göster".
+  const canTranslate = !!onTranslate && msg.userId !== 'me' && !stickers && !!msg.text.trim();
+  const translateLabel = !translation ? 'Çevir' : translation.text === null ? 'Çevriliyor…' : translation.original ? 'Çeviriyi göster' : 'Orijinali göster';
   const bubbleView = stickers ? (
     body
   ) : shopLook ? (
@@ -628,6 +642,14 @@ export function ChatLine({
           {mentionsMe && <Text style={styles.chatMentionTag}>senden bahsetti</Text>}
         </Pressable>
         {mentionsMe ? <View style={styles.chatMention}>{bubbleView}</View> : bubbleView}
+        {canTranslate && (
+          <Pressable onPress={() => onTranslate!(msg)} disabled={translation?.text === null} hitSlop={6} accessibilityRole="button" accessibilityLabel={translateLabel}>
+            <Text style={styles.translate}>
+              {translation?.text && !translation.original ? '🌐 Çevrildi · ' : ''}
+              {translateLabel}
+            </Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -861,6 +883,7 @@ const styles = StyleSheet.create({
   giftText: { color: '#FDE7C2', fontSize: 13, flexShrink: 1 },
   giftName: { color: '#fff', fontWeight: '800' },
   failed: { color: '#FF9AA1', fontSize: 12, fontWeight: '700' },
+  translate: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontWeight: '700', marginLeft: 4 },
   // A soft dark shadow, so the name reads over a frame's hanging gems drawn behind it.
   seatName: { color: '#fff', fontSize: 12, fontWeight: '600', maxWidth: 64, textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 3 },
   // The name line of a face in a shop frame's picture: a label the hanging gems go behind (no vertical padding: the

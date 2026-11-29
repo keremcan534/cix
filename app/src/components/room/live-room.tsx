@@ -185,6 +185,7 @@ import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { useApp, type MyRoom } from '@/store';
 import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
 import { playEntryMusic } from '@/components/rank/entry-music';
+import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { similarity } from '@/lib/similarity';
 import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, type Fitted } from '@/lib/seat-fit';
 import { gridPlace, stageTop } from '@/lib/stage-rows';
@@ -2696,6 +2697,30 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const sid = toServer(uid);
     return roomMeta.peers.find((p) => p.identity === sid)?.joinedAt || null;
   }, [roomMeta.peers]);
+  // Oda mesaj çevirisi (server/api/rank-translate.mjs): "Çevir" under others' lines while my Rütbe gives it; each
+  // translation is kept for this visit, and a second tap shows the original again (it is never replaced).
+  const myRankRights = useMyRank(real);
+  const canTranslate = real && !!myRankRights?.privileges.find((p) => p.key === 'RANK_ROOM_TRANSLATION')?.available;
+  const [translations, setTranslations] = useState<Record<string, { text: string | null; original: boolean }>>({});
+  const translate = useCallback((m: ChatMsg) => {
+    const had = translations[m.id];
+    if (had?.text) return setTranslations((t) => ({ ...t, [m.id]: { ...had, original: !had.original } }));
+    setTranslations((t) => ({ ...t, [m.id]: { text: null, original: false } }));
+    api
+      .translateText(m.text)
+      .then((r) => {
+        setTranslations((t) => ({ ...t, [m.id]: { text: r.text, original: false } }));
+        if (!r.cached) void refreshRank();
+      })
+      .catch((e) => {
+        setTranslations((t) => {
+          const n = { ...t };
+          delete n[m.id];
+          return n;
+        });
+        showAlert('Çevrilemedi', errorText(e));
+      });
+  }, [translations]);
   const renderChat = useCallback(
     ({ item }: { item: ChatMsg }) => (
       <ChatLine
@@ -2709,9 +2734,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         myName={myName}
         onPerson={openPerson}
         rankOf={rankLookFor}
+        translation={translations[item.id]}
+        onTranslate={canTranslate && !item.system && !item.bot ? translate : undefined}
       />
     ),
-    [equipped.bubble, bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor],
+    [equipped.bubble, bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate],
   );
   const renderTyping = useCallback(({ item }: { item: ChatMsg }) => <ChatLine msg={item} compact />, []);
   // @bahset: "@" in the line offers the people on the mics and the balcony; a pick (or the card's Bahset) writes "@Name ".

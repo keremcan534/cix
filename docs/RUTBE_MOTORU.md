@@ -187,6 +187,16 @@ Faz 5'in geri kalanı neden yapılmadı:
   dinleyip seçer; seçmezse çalmaz. Odaya girince, odadakilerin telefonunda hediye/efekt sesleri açıksa ve oda sahibi giriş
   efektlerini "Hepsi"nde bıraktıysa kısık sesle, konuşmaları kısmadan çalar; aynı kişi için 5 dakikada bir (panelden
   30 sn–1 sa). Görünümde `rank.music` ve `musicWait`; eski APK'lar çalmaz.
+- **Oda mesaj çevirisi (Kont 50, Markiz 150, Dük 500 / gün):** başkasının oda mesajının altında **Çevir**; çeviri
+  Türkçe gelir, orijinal silinmez ("Orijinali göster"). Sağlayıcı **Google Cloud Translation**. Her çeviri günün
+  hakkından bir düşer (00:00'da yenilenir); başarısız ya da önbellekten gelen çeviri hak yemez, aynı dokunuş iki kez
+  sayılmaz. **Günlük toplam sınır**: bütün kullanıcılar için günde 200.000 karakter (panelde Rütbe ayrıcalıkları ›
+  Oda mesaj çevirisi › "Günlük toplam sınır"); dolunca o gün herkes için durur. Google'a yalnız mesaj metni gider (ad,
+  kimlik yok); çeviriler 30 gün önbellekte. Gizlilik metni §5'e yazıldı.
+  - **Açmak için:** Google Cloud'da Translation API'yi açıp bir API anahtarı oluşturun; GitHub › Settings › Secrets ›
+    Actions'a `GOOGLE_TRANSLATE_KEY` olarak ekleyin. Sonraki yayında çeviri kendiliğinden açılır; anahtar yokken
+    "Yakında".
+  - Aile sohbeti çevirisi Aile sistemiyle gelecek.
 
 ## Uçlar
 
@@ -208,6 +218,7 @@ Faz 5'in geri kalanı neden yapılmadı:
 | `POST /api/rooms/welcome` `{room, text?, enabled?}` | Yazar ya da açar (rütbe hakkı gerekir), kapatır (gerekmez). |
 | `POST /api/rooms/welcome/remove` `{room}` | Kaldırır (rütbe gerekmez; sahibinkini yalnız sahip). |
 | `POST /api/rooms/welcome/take` `{room}` | Giren telefon bir kez sorar: gösterilecek metin (adıyla) ya da `null`; gösterim sayılır. |
+| `POST /api/translate` `{text, place: 'room', opId}` | Oda mesajını Türkçeye çevirir: `{text, from, cached, remaining}` (Faz 8). |
 | `GET /api/admin/ranks/items` · `POST /api/admin/ranks/items/save` `{key, tier, sku}` | Yönetici: kademe eşyaları (çerçeve, mikrofon efekti, giriş efekti) ve Mağaza'daki seçenekler; `sku: null` bağı kaldırır (Faz 8). |
 | `POST /api/admin/ranks/welcome/remove` `{owner, reason}` | Yönetici: bir odanın karşılama mesajını gerekçeyle kaldırır (denetim kaydı). |
 

@@ -1093,6 +1093,12 @@ export const roomWelcome = (room: string) => call<unknown>('GET', `/api/rooms/we
 export const saveRoomWelcome = (room: string, body: { text?: string; enabled?: boolean }) => call<unknown>('POST', '/api/rooms/welcome', { room, ...body });
 export const removeRoomWelcome = (room: string) => call<unknown>('POST', '/api/rooms/welcome/remove', { room });
 export const takeRoomWelcome = (room: string) => call<unknown>('POST', '/api/rooms/welcome/take', { room });
+/**
+ * Oda mesaj çevirisi (server/api/rank-translate.mjs): `text` in Turkish, with the Rütbe's daily quota left (null when
+ * unknown). `opId`: once per tap (a retry uses no second quota). Refused with the server's sentence.
+ */
+export const translateText = (text: string, opId = `tr-${newRef()}`) =>
+  call<{ text: string; from: string | null; cached: boolean; remaining: number | null }>('POST', '/api/translate', { text, place: 'room', opId });
 /** Wears a shop item I own in its slot, or takes it off (sku null); others see it in GET /api/looks. */
 export const equipShop = (slot: string, sku: string | null) => call<{ economy: unknown }>('POST', '/api/shop/equip', { slot, sku });
 /** Çevir. `usdTry`: the rate the screen showed; the server never gives less than it, and answers 409 rate_changed
