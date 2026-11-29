@@ -26,7 +26,7 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(BASE)) {
   console.error('Yalnız bu makinedeki bir test sunucusuna yük verilir.');
   process.exit(2);
 }
-const rnd = (n = 10) => Math.random().toString(36).slice(2, 2 + n);
+const rnd = (n = 10) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function call(method, path, body, session) {
@@ -40,7 +40,7 @@ async function call(method, path, body, session) {
   }
 }
 async function person(name) {
-  const r = await call('POST', '/api/auth/dev', { deviceKey: `${rnd(16)}${rnd(16)}`, name });
+  const r = await call('POST', '/api/auth/dev', { deviceKey: rnd(40), name });
   if (!r.ok) throw new Error(`giriş: ${r.status} ${r.j.error ?? ''}`);
   // An adult with an older account (the relationship's rules): the test server's own profile route.
   await call('PATCH', '/api/me', { birthDate: '1996-05-05' }, r.j.session);
