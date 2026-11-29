@@ -39,6 +39,7 @@ import { emojiCatalog, emojiRev } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
 import { live } from './live-settings.mjs';
 import { familyRulesOf, roomNumbersOf } from './live-registry.mjs';
+import { chatChanged } from './family-assistant.mjs';
 import { scorePkGift } from './pk.mjs';
 import { notify } from './push.mjs';
 import { purchaseOptions } from './purchases.mjs';
@@ -233,6 +234,8 @@ export const giftRoutes = {
     let guardNew = false;
     let rocket = null;
     let mark = null;
+    // The family whose chat this gift wrote a line in (place 'family'): its members' newer phones read it at once.
+    let familyLine = null;
     let markNote = null;
     let xpOwner = null;
     const out = await once(u.id, 'coin', b.ref, async (c) => {
@@ -287,7 +290,8 @@ export const giftRoutes = {
           [u.id, to],
         );
         if (!fam.rowCount) throw new HttpError(403, 'Aile sohbetinden yalnızca ailendeki birine hediye gönderebilirsin');
-        await c.query('INSERT INTO family_messages (family_id, author, body) VALUES ($1, $2, $3)', [fam.rows[0].family_id, u.id, `Hediye gönderdi: ${label} → ${fam.rows[0].name}`.slice(0, 500)]);
+        await c.query("INSERT INTO family_messages (family_id, author, body, kind) VALUES ($1, $2, $3, 'gift')", [fam.rows[0].family_id, u.id, `Hediye gönderdi: ${label} → ${fam.rows[0].name}`.slice(0, 500)]);
+        familyLine = Number(fam.rows[0].family_id);
       }
       // The diamonds stay locked by where the coins came from (wallet.mjs): store 7 days, Jeton Noktası 1 day.
       await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
@@ -330,6 +334,7 @@ export const giftRoutes = {
     // once per gift (its ref); never fails the gift.
     if (!out.replay && !room && gift.bond && eventId !== null) void bondGiftNotice({ from: u, to, label, total, eventId, kind: gift.bond, giftId: gift.id, count });
     if (!out.replay && guardNew) guardStarted(u, to);
+    if (!out.replay && familyLine) chatChanged(familyLine);
     // Global hediye (global-gifts.mjs): sent in a server room, every room of the sender's country hears of it, paced
     // (not awaited). A send from a chat, a profile, the family chat or Anlar stays between the two.
     if (!out.replay && eventId !== null && gift.global && lkRoom) void announceGlobalGift({ sender: u.id, to, gift, count, eventId, roomId: lkRoom.slice(4) });

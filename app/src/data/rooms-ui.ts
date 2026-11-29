@@ -59,19 +59,20 @@ export const roomExtra = (id: string): RoomExtra => ROOM_EXTRA[id] ?? {};
  * A row's extras: a server room's from what the server knows (Room.serverChips: the owner's agency or family, a
  * running PK, this week's place); nothing else of a server room is made up. A demo room's from the table above.
  */
-export const rowExtra = (room: Room): RoomExtra & { agencyName?: string; familyName?: string } => {
+export const rowExtra = (room: Room): RoomExtra & { agencyName?: string; familyName?: string; familyTag?: string; familyLocked?: boolean } => {
   const c = room.serverChips;
   if (!c) return roomExtra(room.id);
-  return { pk: c.pk, ...(c.weekRank && { top: c.weekRank }), ...(c.agency && { agencyName: c.agency }), ...(c.family && { familyName: c.family }) };
+  return { pk: c.pk, ...(c.weekRank && { top: c.weekRank }), ...(c.agency && { agencyName: c.agency }), ...(c.family && { familyName: c.family }), ...(c.familyTag && { familyTag: c.familyTag }), ...(c.familyLocked && { familyLocked: true }) };
 };
 export const roomCountry = (id: string): Exclude<CountryId, 'ALL'> => roomExtra(id).country ?? 'TR';
 
 /** `icon`: a server room's chip shows an icon instead of the demo's emoji. */
-export type RoomBadge = { emoji: string; label: string; colors: readonly [string, string]; icon?: 'business' | 'people' };
+/** A family's members-only room (Aile Faz 2) shows a lock and its tag. */
+export type RoomBadge = { emoji: string; label: string; colors: readonly [string, string]; icon?: 'business' | 'people' | 'lock-closed' };
 export const roomBadge = (room: Room): RoomBadge | null => {
   const x = rowExtra(room);
   if (x.agencyName) return { emoji: '', icon: 'business', label: x.agencyName, colors: ['#B45309', '#7C2D12'] };
-  if (x.familyName) return { emoji: '', icon: 'people', label: x.familyName, colors: ['#B81F66', '#4A1630'] };
+  if (x.familyName) return { emoji: '', icon: x.familyLocked ? 'lock-closed' : 'people', label: x.familyTag ? `[${x.familyTag}] ${x.familyName}` : x.familyName, colors: ['#B81F66', '#4A1630'] };
   const agency = x.agencyId ? AGENCIES.find((a) => a.id === x.agencyId) : undefined;
   if (agency) return { emoji: agency.logo, label: agency.name, colors: ['#B45309', '#7C2D12'] };
   const family = x.familyId ? FAMILIES.find((f) => f.id === x.familyId) : undefined;

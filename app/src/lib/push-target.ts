@@ -21,6 +21,9 @@ export function pushTarget(data: Record<string, unknown> | undefined): Href | nu
     case 'family_request':
     case 'family_invite':
       return '/aile';
+    // A family chat line that names me, an announcement, Aile Asistanı's news (server/api/family-chat.mjs): the chat.
+    case 'family_chat':
+      return '/kabile/sohbet';
     case 'withdrawal':
       return '/cuzdan';
     // An invite reward paid (server/api/referrals.mjs): Arkadaşını Getir.

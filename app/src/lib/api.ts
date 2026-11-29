@@ -238,9 +238,10 @@ export async function retrySignIn(): Promise<boolean> {
 /** Any route of the API with this session (the agency panels go through lib/agency-net). */
 export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: object) => call<T>(method, path, body);
 
-/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift). The
- *  old games' news is no longer asked for: the games left the app (Kasım 2026). */
-const LIVE_LINE = '/api/live?global=1';
+/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift) and my
+ *  family chat's changes (lineFamily; the chat screen reads it again). The old games' news is no longer asked for: the
+ *  games left the app (Kasım 2026). */
+const LIVE_LINE = '/api/live?global=1&family=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
  * Null when there is no server or no session yet. Not compressed, so each event comes through as it is written.
@@ -552,7 +553,7 @@ export const unregisterPush = (token: string) => call<{ registered: boolean }>('
 
 /** A signed address to PUT a photo or video to (with exactly `headers`); save `publicUrl` afterwards. */
 export const uploadUrl = (
-  kind: 'avatar' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'gifticon' | 'giftvideo' | 'giftsource',
+  kind: 'avatar' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'gifticon' | 'giftvideo' | 'giftsource',
   contentType: string,
   size: number,
 ) =>
@@ -642,7 +643,8 @@ export type ServerRoom = {
   /** The Odalar row's chips (server/api/room-social.mjs): the owner's agency or family, a running in-room PK, and
    *  the room's place in this week's gift ranking (1–3, else null). */
   agency?: { id: string; name: string } | null;
-  family?: { id: string; name: string } | null;
+  /** tag and membersOnly: Aile Faz 2 (a room linked to a family as members-only); an older server sends neither. */
+  family?: { id: string; name: string; tag?: unknown; membersOnly?: unknown } | null;
   pk?: boolean;
   weekRank?: number | null;
   /** Following the room (server/api/room-follow.mjs), on the read of one room: how many follow it, and whether I do. */
@@ -724,7 +726,8 @@ export type ServerEarnings = { diamonds: number; withdrawable: number; locked: n
 export type ProfilePatch = { name?: string; gender?: 'Kadın' | 'Erkek'; birthDate?: string; city?: string; bio?: string; interests?: string[]; avatarUrl?: string | null };
 export const updateProfile = (p: ProfilePatch) => call<{ user: ServerMe }>('PATCH', '/api/me', p).then((r) => r.user);
 /** Someone's agency (an approved one they stream in now) and family, on their profile. */
-export type ProfileTies = { agency: { id: string; name: string } | null; family: { id: string; name: string; role: 'owner' | 'helper' | 'member' } | null };
+/** family: rank, tag and level from Aile Faz 1–2 (an older server sends only id, name and role; unchecked, read with care). */
+export type ProfileTies = { agency: { id: string; name: string } | null; family: { id: string; name: string; role: 'owner' | 'helper' | 'member'; rank?: unknown; tag?: unknown; level?: unknown } | null };
 /**
  * Someone by the number they gave me (server/api/public-no.mjs): their own 12-digit ID (their room's too), a special
  * ID they have, or an open room's older 8-digit ID; their room if it is open. 404: nobody (an older server: no such

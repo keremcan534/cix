@@ -8,6 +8,8 @@
 //   GET /api/live?wins=1      the same, and the wins announced to everyone (lineWin): an app that shows them asks.
 //   GET /api/live?rocket=1    the same, and Canlı Yörünge's round while its screen is open (lineRocket, rocket-live.mjs).
 //   GET /api/live?global=1    the same, and the global gifts of my country (lineGlobal, global-gifts.mjs).
+//   GET /api/live?family=1    the same, and my family chat's changes (lineFamily, family-chat.mjs): a newer app asks;
+//                             an older one would take each line of a busy family for "read everything again".
 //
 // Server-Sent Events: plain HTTP, no extra package, and Caddy passes the stream through as it is written. An event
 // says only what changed (its type and ids, never a message's text or a name): the phone reads the thing itself
@@ -27,6 +29,8 @@ const winLines = new WeakSet();
 const rocketLines = new WeakSet();
 /** The lines of an app that shows the global gifts (global-gifts.mjs; an older one: "read everything again"). */
 const globalLines = new WeakSet();
+/** The lines of an app that reads the family chat's changes from the line (family-chat.mjs). */
+const familyLines = new WeakSet();
 const MAX_PER_USER = 3;
 const BEAT_MS = Number(process.env.LIVE_BEAT_MS) >= 50 ? Number(process.env.LIVE_BEAT_MS) : 20_000;
 
@@ -38,6 +42,7 @@ export async function openLine(req, res) {
   if (ask.get('wins') === '1') winLines.add(res);
   if (ask.get('rocket') === '1') rocketLines.add(res);
   if (ask.get('global') === '1') globalLines.add(res);
+  if (ask.get('family') === '1') familyLines.add(res);
   // no-transform: nothing on the way (Caddy's compression) may hold the events back to pack them.
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
   res.write('retry: 3000\n: ok\n\n');
@@ -75,6 +80,24 @@ export function line(userIds, type, data = {}) {
   const event = `data: ${JSON.stringify({ ...facts(data), type })}\n\n`;
   for (const uid of new Set(userIds.map(String))) {
     for (const res of lines.get(uid) ?? []) {
+      try {
+        res.write(event);
+      } catch {
+        // A line that just broke: its 'close' removes it.
+      }
+    }
+  }
+}
+
+/** Tells these people's newer phones that their family chat changed ({ family, id }); the phone reads it again. */
+export function lineFamily(userIds, data = {}) {
+  if (!lines.size) return;
+  const event = `data: ${JSON.stringify({ ...facts(data), type: 'family_chat' })}
+
+`;
+  for (const uid of new Set(userIds.map(String))) {
+    for (const res of lines.get(uid) ?? []) {
+      if (!familyLines.has(res)) continue;
       try {
         res.write(event);
       } catch {

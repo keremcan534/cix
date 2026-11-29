@@ -206,7 +206,9 @@ export async function withRoomBadges(list) {
   try {
     const ids = list.map((r) => r.id);
     const owners = [...new Set(list.map((r) => r.owner.id))];
-    const fam = await db.query('SELECT fm.user_id, f.id, f.name FROM family_members fm JOIN families f ON f.id = fm.family_id WHERE fm.user_id = ANY($1::uuid[]) AND f.closed_at IS NULL', [owners]);
+    const fam = await db.query('SELECT fm.user_id, f.id, f.name, f.tag, f.emblem, f.color FROM family_members fm JOIN families f ON f.id = fm.family_id WHERE fm.user_id = ANY($1::uuid[]) AND f.closed_at IS NULL', [owners]);
+    // A room a member linked to their family (family-rooms.mjs, Aile Faz 2) shows that family whoever owns it.
+    const famRooms = await (await import('./family-rooms.mjs')).linkedFamilies(ids);
     // A room linked to an agency (agencies.room_id, owners 25 Nov 2026) shows that agency whoever owns it.
     const linked = await db.query("SELECT room_id, id, name FROM agencies WHERE room_id = ANY($1::uuid[]) AND status = 'approved'", [ids]);
     const byRoom = new Map(linked.rows.map((x) => [x.room_id, { id: String(x.id), name: x.name }]));
@@ -224,10 +226,11 @@ export async function withRoomBadges(list) {
       [ids],
     );
     const week = await weekRanks();
-    const families = new Map(fam.rows.map((x) => [x.user_id, { id: String(x.id), name: x.name }]));
+    // Older apps read id and name; a newer one the tag, emblem and color too.
+    const families = new Map(fam.rows.map((x) => [x.user_id, { id: String(x.id), name: x.name, tag: x.tag ?? '', emblem: x.emblem, color: x.color, membersOnly: false }]));
     const agencies = new Map(ag.rows.map((x) => [x.uid, { id: String(x.id), name: x.name }]));
     const pks = new Set(pk.rows.map((x) => x.room_id));
-    return list.map((r) => ({ ...r, agency: byRoom.get(r.id) ?? agencies.get(r.owner.id) ?? null, family: families.get(r.owner.id) ?? null, pk: pks.has(r.id), weekRank: week.get(r.id) ?? null }));
+    return list.map((r) => ({ ...r, agency: byRoom.get(r.id) ?? agencies.get(r.owner.id) ?? null, family: famRooms.get(r.id) ?? families.get(r.owner.id) ?? null, pk: pks.has(r.id), weekRank: week.get(r.id) ?? null }));
   } catch (e) {
     console.error('room badges', String(e).slice(0, 200));
     return list;

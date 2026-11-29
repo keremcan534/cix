@@ -59,6 +59,68 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
   - aileyi şikâyet
   - aile sohbetinde Görevler, Uyum Köşesi ve Ailem kısayolları
 
+## Aile Faz 1
+
+Ayrıntı: [`AILE_FAZ1.md`](AILE_FAZ1.md).
+
+- **Aile kurmak:** koşullar ekranda (seviye 5, hesap 7 gün, ceza yok), 5.000 jeton; ad, etiket, slogan, kategori, dil, arma ve renk.
+- **Katılmak:** herkese açık, başvuruyla (notla), yalnız davetle, geçici kapalı; ailenin kendi koşulları; davet kodu; ayrılınca 24 saat bekleme.
+- **Rütbeler:** Aile Reisi, Reis Yardımcısı (2), Aile Yöneticisi (5), Kıdemli Üye, Aile Üyesi; herkes kendi altındakine karar verir.
+- **Reislik:** devir yeni reisin kabulüyle; reis devretmeden ayrılamaz; dağıtma 72 saat sonra, vazgeçilebilir.
+- **Ekranlar:** Aileler (beş sekme, ad/ID/kodla arama), Aile kur, Aile Merkezi, Üyeler, Aile ayarları, Aile geçmişi.
+- **Panel:** Aileler'de genel bakış, aile penceresi, durum (kısıtlı, askıda), içerik düzeltme, reis atama.
+- **Kalkan:** "Haftalık aile bonusu (tahmini)" yazısı (hiç ödenmiyordu).
+
+## Aile Faz 2
+
+Ayrıntı: [`AILE_FAZ2.md`](AILE_FAZ2.md).
+
+- **Aile sohbeti:** yanıt, @etiket, fotoğraf, sesli mesaj (60 sn), oda paylaşma, silme ("Bu mesaj silindi"), canlı gelir.
+- **Duyurular:** megafonla yazılır, üstte en çok 3 sabit mesaj, aileye bildirim.
+- **Yönetim:** yetkili, kendinden düşük rütbelinin mesajını siler, sohbette 1 saat–7 gün susturur.
+- **Aile Asistanı:** hoş geldin, rütbe, yeni reis, seviye, haftalık özet, yıl dönümü; Canlı ayarlardan kapatılır ve sözleri değişir.
+- **Aile odaları:** odanı aileye bağla (herkese açık, yalnız üyelere, etkinlik); Odalar'da ailenin etiketi ve kilit.
+- **Tercihler:** sohbet bildirimi (her mesaj, etiketlenince, kapalı), duyurular, asistan, "Profilimde ailemi göster".
+- **Panel:** aile penceresinde Sohbet sekmesi; silinenleri görür, gerekçeyle siler.
+
+## Aile Faz 3
+
+Ayrıntı: [`AILE_FAZ3.md`](AILE_FAZ3.md). Canlı ayarlar'dan açılana kadar kapalı.
+
+- **Puanlar:** katkı (kişinin), aile deneyimi (seviye), birlik puanı (ortak görev); jetona ya da paraya dönmez.
+- **Katkı kaynakları:** ziyaret, geçerli mesaj, aile odasında süre, aile üyeleriyle konuşma, görev, aktif yeni üye, farklı üyelerle konuşma, hediye; her biri günlük sınırlı, sunucu sayar.
+- **On aile seviyesi** (Yeni Yuva → Similar Hanedanı, kapasite 30 → 250) ve **on kişisel seviye**; açıldığı gün her aileye üyelerini alacak başlangıç deneyimi.
+- **Görev Merkezi:** günlük, haftalık, ortak ve özel dönem görevleri; ödül bir kez. Aile durumu: Çok Aktif, Aktif, Sakin, Hareketsiz.
+- **Panel:** puan hareketleri, gerekçeli düzeltme ve geri alma, görev yönetimi.
+
+## Aile Faz 4
+
+Ayrıntı: [`AILE_FAZ4.md`](AILE_FAZ4.md). Canlı ayarlar'dan açılana kadar kapalı.
+
+- **Haftalık prestij:** 100 üzerinden yedi parça (aktif üye, oran, görevler, sosyal, oda, devamlılık, hediye en çok %10); dakikada bir.
+- **Hafta kapanışı:** Pazartesi 00:00; ilk üçe deneyim, prestij ve "Haftanın Ailesi" rozeti.
+- **Sıralama:** Haftanın, Ayın, Yükselen, Yeni, En Aktif, En Başarılı Görev, Ülkende, Genel.
+- **Aile Mücadelesi:** davet, kabul/ret, 1–7 gün, canlı tablo, kazanana deneyim + prestij + rozet; itiraz ve yönetim kararı. Bahis ve para yok.
+- **Panel:** mücadeleler, itiraz kararı, durdurma.
+
+## Aile Faz 5
+
+Ayrıntı: [`AILE_FAZ5.md`](AILE_FAZ5.md). Canlı ayarlar'dan açılana kadar kapalı. Görseller sahiplerden bekleniyor (şimdilik 3B ikon ve renk).
+
+- **Aile Hazinesi:** birlik puanıyla dört sandık; her biri listesinin sıradaki parçasını verir (şans yok). Ödül jetonlu eski sandıklar kapanır.
+- **Koleksiyon:** ailenin rozet, çerçeve, sohbet teması, madalyası; kişinin unvan ve madalyası. Seviye, hafta, mücadele, anıt, sandık ve kampanyadan.
+- **Birlik Anıtı:** her ay beş aşama, üyelerin birlikte yaptıklarından (hediye saymaz); her aşamada ödül ve kutlama.
+- **Panel:** parça kataloğu, parça verme ve geri alma, anıt ayları.
+
+## Aile Faz 6
+
+Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
+
+- **Hile taraması (saatte bir):** aynı cihazdan birden çok üye, sık aile değiştirme, karşılıklı büyük hediye, birçok ailede görev ödülü. Tarama yalnız işaretler.
+- **Yönetimin kararı:** incele, beklet (o ailedeki yeni puanlar bekler; kişi itiraz yazar), serbest bırak, son günlerin puanlarını geri al, temizle; hepsi gerekçeli ve denetim kayıtlı.
+- **Performans:** aile sayımları gün ve zaman indeksleriyle; Birlik Anıtı tek sorguda. 10.000 aileyle yerel yük testi.
+- **Panel:** Şüpheli sekmesi, genel bakışta bekleyen kayıtlar, sağlık uyarısı.
+
 ## Paket 4'te gelenler (bildirimler)
 
 - **Aramalar çalacak:** Uygulama kapalıyken de çalacak, kendi zil sesiyle.

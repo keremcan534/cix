@@ -223,6 +223,21 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM family_requests WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_invites WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_messages WHERE author = $1', [id]);
+    // Aile Faz 1: offers made to them end and the invite links they made stop working.
+    await c.query("UPDATE family_transfers SET outcome = 'cancelled', answered_at = now() WHERE outcome IS NULL AND (to_user = $1 OR from_user = $1)", [id]);
+    await c.query('UPDATE family_invite_links SET revoked_at = now() WHERE created_by = $1 AND revoked_at IS NULL', [id]);
+    // Aile Faz 2: where they read up to, their notification choices and mutes; their rooms leave the families.
+    await c.query('DELETE FROM family_reads WHERE user_id = $1', [id]);
+    // Aile Faz 3: the day counts and people talked to go; the score events stay (the family's experience is made of
+    // them; the account itself is anonymised).
+    await c.query('DELETE FROM family_day_counts WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM family_day_peers WHERE user_id = $1 OR peer = $1', [id]);
+    // Aile Faz 5: their own pieces and the celebrations they saw (the chests they opened stay with the family).
+    await c.query('DELETE FROM family_member_owned WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM family_monument_seen WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM family_prefs WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM family_mutes WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM family_rooms WHERE room_id IN (SELECT id FROM rooms WHERE owner = $1)', [id]);
     // Their lines in agency groups (agency-chat.mjs).
     await c.query('DELETE FROM agency_messages WHERE author = $1', [id]);
     // No longer an agency assistant (agency-assistants.mjs): no share from now on; the share records stay.
@@ -441,7 +456,8 @@ export const socialRoutes = {
       // Profil izleri (profile-marks.mjs): the marks on their photo now; on my own profile with who left each.
       marks: id === me.id ? await profileMarksOf(id, true) : (looks?.marks ?? []),
       agency: ag.rowCount ? { id: String(ag.rows[0].id), name: ag.rows[0].name } : null,
-      family: await familyOf(id),
+      // Their family as their profile shows it; null when they chose not to show it (family_prefs, Aile Faz 2) to others.
+      family: await familyOf(id, undefined, { viewer: me.id }),
       // "Şu an odada" (presence-room.mjs): the room they are in now, as I may see it; null for none, for my own
       // profile and for someone I blocked. An added field: an older app reads none.
       room: x.blocked_by_me ? null : await shownRoomOf(id, me.id),

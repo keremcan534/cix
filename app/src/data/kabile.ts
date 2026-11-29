@@ -14,6 +14,13 @@ export const KABILE_ROUTES = {
   merkez: '/kabile/merkez' as Href,
   kasa: '/kabile/kasa' as Href,
   iliski: '/kabile/iliski' as Href,
+  // Aile Faz 1 (live builds; the demo goes back to /aile).
+  uyeler: '/kabile/uyeler' as Href,
+  ayarlar: '/kabile/ayarlar' as Href,
+  gecmis: '/kabile/gecmis' as Href,
+  // Aile Faz 5 (live builds).
+  hazine: '/kabile/hazine' as Href,
+  anit: '/kabile/anit' as Href,
   rooms: '/(tabs)' as Href,
 };
 
@@ -38,7 +45,7 @@ export const tayfaAvailable = (live: boolean = !!process.env.EXPO_PUBLIC_API_URL
 type Spend = (amount: number, reason?: string) => boolean;
 type Credit = (amount: number, reason?: string) => void;
 /** Founding a family (the demo's; a live build shows the server's foundPrice). The owners' price, 25 Nov 2026. */
-export const KABILE_CREATE_COST = 4999;
+export const KABILE_CREATE_COST = 5000;
 
 /** Aile kur: the fee, then my new aile. 'off' in a live build (nothing is charged), 'coins' when the fee is short. */
 export function createKabile(name: string, spend: Spend, live?: boolean): KabileFamily | 'off' | 'coins' {

@@ -51,6 +51,8 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       LOG_REQUESTS: '0',
       // Boards read fresh after each gift (gifts.mjs keeps them RANKINGS_CACHE_MS); test/rankings-cache.test.mjs keeps them.
       RANKINGS_CACHE_MS: '0',
+      // Aile's minute count (family-admin.mjs) every second, so a list shows a new gift or member soon.
+      FAMILY_SWEEP_MS: '1000',
       PUSH_ENABLED: '0',
       // The owners' one-time shop move (shop-items.mjs ownerShopMoves) would take fr-neon, which tests sell, off the shelf.
       SHOP_OWNER_MOVES: '0',
@@ -169,6 +171,19 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
     await h.sql.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')", [crypto.createHash('sha256').update(session).digest('hex'), u.id]);
     return { user: { id: u.id, name: u.name }, session };
   };
+
+  /** Canlı ayarlar changed as staff change them (an admin account made once), e.g. { family_found_min_level: 0 }. */
+  let liveAdmin = null;
+  h.setLive = async (changes) => {
+    liveAdmin ??= await h.account('Ayar Yöneticisi', 'admin');
+    const [st, view] = await h.call('GET', '/api/admin/live-settings', null, liveAdmin.session);
+    assert.equal(st, 200, view.error);
+    const [st2, j] = await h.call('POST', '/api/admin/live-settings', { changes, reason: 'Test ayarı', baseV: view.v, confirm: true }, liveAdmin.session);
+    assert.equal(st2, 200, j.error);
+    return j;
+  };
+  /** Aile's founding conditions off (fresh test accounts are new and level 0), as most family tests want. */
+  h.easyFamilies = () => h.setLive({ family_found_min_level: 0, family_found_min_days: 0 });
 
   /**
    * A starting balance outside any flow, booked the way wallet.mjs books one so the money checks hold: the balance,

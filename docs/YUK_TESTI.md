@@ -166,6 +166,12 @@ makinede arka arkaya (makine bu sefer biraz daha yavaştı; karşılaştırma ik
 Fark yine gürültünün içinde, hata yok. Kaka ölçümünde her alıcı aynı göndericiden 15 Kaka alıyor, yani ilkinden sonra
 hepsi "aynı tür yeniden" yolundan geçiyor.
 
+## Aileler: 10.000 aile (30 Kasım 2026, Aile Faz 6)
+
+Dakikalık aile sayımı (özet, puanlar, haftalık prestij, Birlik Anıtı, hile taraması) 10.000 aile ve 100.000 kişiyle
+7–9 saniyeden ~0,7 saniyeye indi; listeler önbellekten 2–3 ms. Ayrıntı ve ne düzeltildiği: [`AILE_FAZ6.md`](AILE_FAZ6.md).
+Kendi betiği: `server/infra/loadtest/family-load.mjs` (ayrı bir `similar_…_load` veritabanı, yalnız bu makinede).
+
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**

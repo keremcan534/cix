@@ -378,6 +378,8 @@ export const liveRoutes = {
     const room = url.searchParams.get('room') ?? '';
     if (!ROOM.test(room)) throw new HttpError(400, 'Geçersiz oda');
     await voiceAccess(room, u, url.searchParams.get('password'));
+    // A family's members-only room (family-rooms.mjs, Aile Faz 2): only its members and the room's own staff.
+    if (room.startsWith('oda-')) await (await import('./family-rooms.mjs')).familyRoomGate(room.slice(4), u);
     // The identity is the signed-in account, never a value from the request, so nobody can join as someone else.
     // Microphone, and the camera for a Video layout's camera seats (görüntülü yuva; the app sends it only from one).
     // No screen share.

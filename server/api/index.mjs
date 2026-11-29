@@ -85,6 +85,14 @@ import { levelRewardRoutes } from './level-rewards.mjs';
 import { taskRewardRoutes } from './task-rewards.mjs';
 import { familyRoutes } from './families.mjs';
 import { familyMoreRoutes } from './family-more.mjs';
+import { familyManageRoutes } from './family-manage.mjs';
+import { familyChatRoutes } from './family-chat.mjs';
+import { familyRoomRoutes } from './family-rooms.mjs';
+import { familyScoreRoutes } from './family-score.mjs';
+import { familyCompeteRoutes } from './family-compete.mjs';
+import { familyEcoRoutes } from './family-eco.mjs';
+import { familyGuardRoutes } from './family-guard.mjs';
+import { familyAdminRoutes, startFamilySweep, stopFamilySweep } from './family-admin.mjs';
 import { exchangeOk } from './live-registry.mjs';
 import { live, liveSettingsRoutes, refreshLive, startLiveSync, stopLiveSync } from './live-settings.mjs';
 import { mediaRoutes, sendFile } from './media.mjs';
@@ -391,6 +399,14 @@ const routes = {
   ...luckyRoutes,
   ...familyRoutes,
   ...familyMoreRoutes,
+  ...familyManageRoutes,
+  ...familyChatRoutes,
+  ...familyRoomRoutes,
+  ...familyScoreRoutes,
+  ...familyCompeteRoutes,
+  ...familyEcoRoutes,
+  ...familyGuardRoutes,
+  ...familyAdminRoutes,
   ...purchaseRoutes,
   ...vipRoutes,
   ...mediaRoutes,
@@ -582,6 +598,7 @@ function shutdown(signal) {
   stopVipRecheck();
   stopBondSweep();
   stopSanctionSweep();
+  stopFamilySweep();
   stopLiveSync();
   stopOtpSweep();
   stopVerifySweep();
@@ -641,6 +658,7 @@ startRefundSync();
 startVipRecheck();
 startBondSweep();
 startSanctionSweep();
+startFamilySweep();
 startLiveSync();
 startOtpSweep();
 startVerifySweep();

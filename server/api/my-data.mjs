@@ -493,11 +493,48 @@ export async function exportOf(c, uid) {
   };
 
   const family = {
-    membership: await all('SELECT f.id, f.name, m.role, m.joined_at FROM family_members m JOIN families f ON f.id = m.family_id WHERE m.user_id = $1', (x) => ({
+    membership: await all('SELECT f.id, f.name, m.role, m.rank, m.joined_at FROM family_members m JOIN families f ON f.id = m.family_id WHERE m.user_id = $1', (x) => ({
       family: { id: num(x.id), name: x.name },
       role: x.role,
+      rank: x.rank,
       since: x.joined_at,
     })),
+    // Aile Faz 1: what the families' history says about me (joins, leaves, ranks), the leadership offers made to or by
+    // me, and the invite links I made. The managers' reasons for putting someone out are theirs, not in here.
+    history: await all(
+      "SELECT l.family_id, l.kind, l.created_at, l.detail - 'reason' AS detail FROM family_log l WHERE (l.target = $1 OR l.actor = $1) AND l.scope = 'social' ORDER BY l.id",
+      (x) => ({ family: num(x.family_id), kind: x.kind, at: x.created_at, detail: x.detail }),
+    ),
+    transfers: await all('SELECT family_id, from_user = $1 AS mine, created_at, outcome FROM family_transfers WHERE from_user = $1 OR to_user = $1 ORDER BY id', (x) => ({
+      family: num(x.family_id),
+      offeredByMe: x.mine,
+      at: x.created_at,
+      outcome: x.outcome ?? 'open',
+    })),
+    links: await all('SELECT family_id, created_at, expires_at, uses FROM family_invite_links WHERE created_by = $1 ORDER BY created_at', (x) => ({ family: num(x.family_id), at: x.created_at, until: x.expires_at, uses: x.uses })),
+    // Aile Faz 2: where I read the chat up to, my notification choices, mutes on me (the reason the manager wrote is
+    // shown: it was told to me), and the rooms I linked.
+    read: await all('SELECT family_id, last_read, updated_at FROM family_reads WHERE user_id = $1', (x) => ({ family: num(x.family_id), upTo: num(x.last_read), at: x.updated_at })),
+    prefs: await all('SELECT chat, announcements, assistant, show_on_profile FROM family_prefs WHERE user_id = $1', (x) => ({ chat: x.chat, announcements: x.announcements, assistant: x.assistant, showOnProfile: x.show_on_profile })),
+    mutes: await all('SELECT family_id, until, reason, created_at FROM family_mutes WHERE user_id = $1 ORDER BY created_at', (x) => ({ family: num(x.family_id), until: x.until, reason: x.reason, at: x.created_at })),
+    rooms: await all('SELECT room_id, family_id, kind, linked_at FROM family_rooms WHERE linked_by = $1 ORDER BY linked_at', (x) => ({ room: x.room_id, family: num(x.family_id), kind: x.kind, at: x.linked_at })),
+    // Aile Faz 3: my contribution points by source (and staff's corrections with their reason, which concern me), what
+    // the server counted each day, the people I talked to by day, and the task rewards I took.
+    points: await all('SELECT family_id, metric, akp, axp, abp, day, reason, created_at, reversed_at, reverse_reason FROM family_score_events WHERE user_id = $1 ORDER BY id', (x) => ({ family: num(x.family_id), source: x.metric, akp: x.akp, axp: x.axp, abp: x.abp, day: x.day, reason: x.reason, at: x.created_at, reversed: x.reversed_at, reversedWhy: x.reverse_reason })),
+    days: await all('SELECT family_id, day, metric, n FROM family_day_counts WHERE user_id = $1 ORDER BY day, metric', (x) => ({ family: num(x.family_id), day: x.day, what: x.metric, n: num(x.n) })),
+    talkedTo: await all('SELECT day, count(*)::int AS n FROM family_day_peers WHERE user_id = $1 GROUP BY day ORDER BY day', (x) => ({ day: x.day, people: x.n })),
+    tasks: await all('SELECT task_id, family_id, period, akp, abp, claimed_at FROM family_task_claims WHERE user_id = $1 ORDER BY id', (x) => ({ task: x.task_id, family: num(x.family_id), period: x.period, akp: x.akp, abp: x.abp, at: x.claimed_at })),
+    // Aile Faz 5: my own pieces, the chests I opened for my family and the Anıt stages I saw celebrated.
+    pieces: await all('SELECT item, family_id, since, until, revoked_at FROM family_member_owned WHERE user_id = $1 ORDER BY id', (x) => ({ item: x.item, family: num(x.family_id), since: x.since, until: x.until, revoked: x.revoked_at })),
+    chestsOpened: await all('SELECT family_id, tier, abp, item, opened_at FROM family_chest_opens WHERE opened_by = $1 ORDER BY id', (x) => ({ family: num(x.family_id), tier: x.tier, abp: x.abp, item: x.item, at: x.opened_at })),
+    monumentSeen: await all('SELECT season, stage, seen_at FROM family_monument_seen WHERE user_id = $1 ORDER BY seen_at', (x) => ({ month: x.season, stage: x.stage, at: x.seen_at })),
+    // Aile Faz 6: what the scan noted about me, what staff decided and my appeal (staff's own note stays theirs).
+    flags: await all('SELECT family_id, kind, first_at, status, decided_at, appeal, appeal_at FROM family_suspicions WHERE user_id = $1 ORDER BY id', (x) => ({ family: num(x.family_id), kind: x.kind, at: x.first_at, status: x.status, decidedAt: x.decided_at, appeal: x.appeal, appealAt: x.appeal_at })),
+    // Aile Faz 4: the challenges I opened, answered, disputed (with my words) or cancelled for my family.
+    challenges: await all(
+      'SELECT id, from_family, to_family, status, days, starts_on, created_at, (created_by = $1) AS opened, (answered_by = $1) AS answered, CASE WHEN dispute_by = $1 THEN dispute_text END AS dispute, (cancelled_by = $1) AS cancelled FROM family_challenges WHERE $1 IN (created_by, answered_by, dispute_by, cancelled_by) ORDER BY id',
+      (x) => ({ id: num(x.id), from: num(x.from_family), to: num(x.to_family), status: x.status, days: x.days, startsOn: x.starts_on, at: x.created_at, opened: x.opened, answered: x.answered, dispute: x.dispute, cancelled: x.cancelled }),
+    ),
     led: await all('SELECT id, name, tag, announcement, created_at, closed_at FROM families WHERE leader = $1 ORDER BY id', (x) => ({
       id: num(x.id),
       name: x.name,
@@ -506,13 +543,13 @@ export async function exportOf(c, uid) {
       createdAt: x.created_at,
       closedAt: x.closed_at,
     })),
-    requests: await all('SELECT family_id, created_at FROM family_requests WHERE user_id = $1', (x) => ({ family: num(x.family_id), at: x.created_at })),
+    requests: await all('SELECT family_id, note, created_at FROM family_requests WHERE user_id = $1', (x) => ({ family: num(x.family_id), note: x.note ?? '', at: x.created_at })),
     invites: await all('SELECT i.family_id, i.invited_by, u.name, i.created_at FROM family_invites i LEFT JOIN users u ON u.id = i.invited_by WHERE i.user_id = $1', (x) => ({
       family: num(x.family_id),
       by: person(x.invited_by, x.name),
       at: x.created_at,
     })),
-    messages: await all('SELECT family_id, body, created_at FROM family_messages WHERE author = $1 ORDER BY id', (x) => ({ family: num(x.family_id), text: x.body, at: x.created_at })),
+    messages: await all('SELECT family_id, body, kind, media_url, created_at, deleted_at FROM family_messages WHERE author = $1 ORDER BY id', (x) => ({ family: num(x.family_id), text: x.body, kind: x.kind, media: x.media_url ?? null, at: x.created_at, deletedAt: x.deleted_at })),
     checkins: await all('SELECT family_id, day FROM family_checkins WHERE user_id = $1 ORDER BY day', (x) => ({ family: num(x.family_id), day: x.day })),
     chests: await all('SELECT family_id, week, chest, coins, created_at FROM family_chest_claims WHERE user_id = $1 ORDER BY created_at', (x) => ({
       family: num(x.family_id),
