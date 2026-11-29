@@ -203,6 +203,7 @@ describe('Rütbe paketleri ve hakları', () => {
     const live = nobleRightsOf(parseLiveLevels(raw));
     assert.equal(live.find((r) => r.perk === 'silent_visit')?.level, 5);
     assert.equal(live.some((r) => r.perk === 'frame'), false, 'kapalı hak gösterilmez');
-    assert.equal(live.filter((r) => r.soon).length, all.filter((r) => r.soon).length);
+    // The rights without a Seviye ayarları perk keep their "Yakında" (a perk right the server leaves out goes, soon or not).
+    assert.equal(live.filter((r) => r.soon && !r.perk).length, all.filter((r) => r.soon && !r.perk).length);
   });
 });
