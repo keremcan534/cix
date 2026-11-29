@@ -12,7 +12,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MyAssistantCard } from '@/components/agency-assistants';
-import { NetState, Panel, Pill, Section, Tabs, ns, statusTone, useAsk } from '@/components/agency-net';
+import { NetState, Panel, Pill, Section, ns, statusTone, useAsk } from '@/components/agency-net';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop, DepthCard } from '@/components/fx/surface';
 import { ListGroup, ListRow } from '@/components/list';
@@ -31,16 +31,31 @@ const METHOD_TEXT: Record<string, string> = { code: 'Davet kodu', link: 'Davet b
 export const openChat = (id: string) => router.push({ pathname: '/ajans/sohbet', params: { id } } as unknown as Href);
 export const openOffice = (id: string) => router.push({ pathname: '/ajans/ofis', params: { id } } as unknown as Href);
 
-export function NetworkHub() {
+/**
+ * `apply`: opened from the Ajans Başvurusu banner (/ajans?basvuru=1): only the agency application, nothing else
+ * (owners, 29 Nov 2026: "ajansa katıl ve kur aynı ekranda olmasın"). Otherwise the agency screen, whose joining part
+ * is only how to join (Ben › Yayıncı ol).
+ */
+export function NetworkHub({ apply = false }: { apply?: boolean }) {
   const { me } = useApp();
   const q = useNet<Me>(me.name, agencyNet.me, demoMe);
   const ask = useAsk();
   // The agency I own opens first: its panel, with this screen's other sections as a tab there.
-  const ownId = q.data?.agencies.find((a) => a.viewer === 'owner')?.id;
+  const ownId = apply ? undefined : q.data?.agencies.find((a) => a.viewer === 'owner')?.id;
   useEffect(() => {
     if (ownId) router.replace({ pathname: '/ajans/ofis', params: { id: ownId, hub: '1' } } as unknown as Href);
   }, [ownId]);
   if (ownId) return <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (apply)
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+        <Backdrop scene={SCENES.family} />
+        <Header title="Ajans başvurusu" />
+        <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
+          <NetState q={q}>{() => <Apply demo={q.demo} reload={q.reload} />}</NetState>
+        </ScrollView>
+      </SafeAreaView>
+    );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <Backdrop scene={SCENES.family} />
@@ -157,7 +172,8 @@ function HubBody({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload: ()
         </ListGroup>
       )}
 
-      {!d.membership && <JoinOrApply d={d} demo={demo} reload={reload} askFor={askFor} />}
+      {/* Joining only (the agency application is the banner's own screen); not for agency staff and owners. */}
+      {!d.membership && !d.agencies.length && <StreamerJoin d={d} demo={demo} reload={reload} askFor={askFor} />}
     </View>
   );
 }
@@ -224,23 +240,6 @@ export function TransferCard({ t }: { t: Transfer }) {
       {t.fee > 0 && <Text style={ns.dim}>Transfer ücreti: {t.fee.toLocaleString('tr-TR')} elmas</Text>}
       {!!t.feeRule && <Text style={st.note}>{t.feeRule.rule}</Text>}
       {!!t.reason && <Text style={ns.dim}>Gerekçe: {t.reason}</Text>}
-    </View>
-  );
-}
-
-function JoinOrApply({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload: () => void; askFor: ReturnType<typeof useAsk>[1] }) {
-  const [mode, setMode] = useState<'join' | 'apply'>(d.agencies.length > 0 ? 'apply' : 'join');
-  return (
-    <View style={{ gap: space.md }}>
-      <Tabs
-        value={mode}
-        onChange={setMode}
-        options={[
-          { key: 'join', label: 'Ajansa katıl' },
-          { key: 'apply', label: 'Ajans kur' },
-        ]}
-      />
-      {mode === 'apply' ? <Apply demo={demo} reload={reload} /> : <StreamerJoin d={d} demo={demo} reload={reload} askFor={askFor} />}
     </View>
   );
 }
