@@ -17,6 +17,7 @@ import {
   parsePrefs,
   parsePreview,
   parseProposal,
+  parseRankPage,
   parseRules,
   parseSeen,
   type EndPreview,
@@ -24,6 +25,8 @@ import {
   type HeartStep,
   type MyRelationship,
   type Proposal,
+  type RankBoard,
+  type RankPage,
   type RelPerson,
   type RelPrefs,
   type RelRules,
@@ -78,6 +81,13 @@ export const markVisit = () => api.relationshipVisit().catch(() => null);
 /** This phone played the level-up to `level`: it never plays again. */
 export const markCelebrated = (id: number, level: number) => api.relationshipCelebrated(id, level).catch(() => null);
 export const loadXpHistory = async (offset = 0) => parseXpPage(await api.relationshipXp(offset));
+
+/** Çift Sıralaması: a board's page (50 a page from `offset`), my place, last period's first three. */
+export async function loadRankings(board: RankBoard, offset = 0): Promise<RankPage> {
+  const p = parseRankPage(await api.relationshipRankings(board, offset), board);
+  const both = <T extends { a: RelPerson; b: RelPerson }>(r: T): T => ({ ...r, a: local(r.a), b: local(r.b) });
+  return { ...p, rows: p.rows.map(both), last: p.last ? { ...p.last, rows: p.last.rows.map(both) } : null };
+}
 
 /** Someone's relationship as their profile shows it (null: none, or either partner hides it). */
 export async function loadRelationshipOf(userId: string): Promise<SeenRelationship | null> {

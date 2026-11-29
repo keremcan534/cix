@@ -92,11 +92,14 @@ export type MyRelationship = {
   celebrate: Celebrate | null;
   today: RelToday | null;
   recent: XpEvent[];
+  /** Faz 3: this week's place (null: an older server), and the award on show. */
+  weekRank: RankMine | null;
+  award: RelAward | null;
 };
 export type Proposal = { id: number; from: RelPerson; to: RelPerson; gift: { id: string; name: string }; price: number; note: string | null; expiresAt: string | null };
 /** Someone's relationship as a profile shows it; `mine`: the viewer is one of the two. */
 /** `perks`: the card's level rights (REL_CARD: the special card, REL_LINK_MOTION: the moving link; Lv3, Faz 2). */
-export type SeenRelationship = { id: number; a: RelPerson; b: RelPerson; since: string | null; days: number | null; showLevel: boolean; mine: boolean; heart: Heart | null; perks: string[] };
+export type SeenRelationship = { id: number; a: RelPerson; b: RelPerson; since: string | null; days: number | null; showLevel: boolean; mine: boolean; heart: Heart | null; perks: string[]; award: RelAward | null };
 export type EndPreview = { id: number; partner: RelPerson; days: number; cooldownDays: number; ends: string[]; keeps: string[] };
 
 type Obj = Record<string, unknown>;
@@ -250,6 +253,8 @@ export function parseMine(v: unknown): MyRelationship | null {
     celebrate: parseCelebrate(o.celebrate),
     today: parseToday(o.today),
     recent: parseEvents(o.recent),
+    weekRank: parseRankMine(o.weekRank),
+    award: parseAward(o.award),
   };
 }
 /** GET /api/relationships/xp: the history, and the next page's offset. */
@@ -271,7 +276,7 @@ export function parseSeen(v: unknown): SeenRelationship | null {
   if (!o || !a || !b || !whole(o.id)) return null;
   const shared = obj(o.shared) ?? {};
   const days = typeof o.days === 'number' && Number.isSafeInteger(o.days) && o.days > 0 ? o.days : null;
-  return { id: whole(o.id), a, b, since: strOrNull(o.since), days, showLevel: flag(shared.showLevel, true), mine: o.mine === true, heart: parseHeart(o.heart), perks: Array.isArray(o.perks) ? o.perks.filter((k): k is string => typeof k === 'string') : [] };
+  return { id: whole(o.id), a, b, since: strOrNull(o.since), days, showLevel: flag(shared.showLevel, true), mine: o.mine === true, heart: parseHeart(o.heart), perks: Array.isArray(o.perks) ? o.perks.filter((k): k is string => typeof k === 'string') : [], award: parseAward(o.award) };
 }
 export function parsePreview(v: unknown): EndPreview | null {
   const o = obj(v);
@@ -319,3 +324,99 @@ export function heartProgressText(h: Heart) {
   const f = (n: number) => n.toLocaleString('tr-TR');
   return h.next ? `${f(h.xp)} / ${f(h.next.xp)} İDP` : `${f(h.xp)} İDP · en yüksek seviye`;
 }
+
+// --- Çift Sıralaması (Faz 3; server/api/relationship-ranks.mjs) -------------------------------------------------
+export type RankBoard = 'week' | 'month' | 'all' | 'rising' | 'long';
+export const RANK_TABS: { key: RankBoard; label: string; how: string }[] = [
+  { key: 'week', label: 'Haftalık', how: 'Bu haftanın İlişki Sıralama Puanı (100 üzerinden): aktif günler, birlikte oda, sohbet, görevler, etkinlikler ve hediye. Pazartesi 00:00 yenilenir.' },
+  { key: 'month', label: 'Aylık', how: 'Bu ayın İlişki Sıralama Puanı: haftalıkla aynı hesap, ayın günlerine göre. Ayın 1’inde yenilenir.' },
+  { key: 'all', label: 'Tüm Zamanlar', how: 'İlişkinin bugüne kadar kazandığı İlişki Deneyimi (İDP).' },
+  { key: 'rising', label: 'Yükselen', how: 'Son 7 günde kazanılan İDP.' },
+  { key: 'long', label: 'En Uzun', how: 'En uzun süredir birlikte olan çiftler.' },
+];
+/** The weekly score's parts, in the spec's order (§12). */
+export const RANK_PARTS: { key: 'days' | 'room' | 'chat' | 'task' | 'event' | 'gift'; label: string }[] = [
+  { key: 'days', label: 'Karşılıklı aktif günler' },
+  { key: 'room', label: 'Birlikte sesli odada' },
+  { key: 'chat', label: 'Karşılıklı sohbet günleri' },
+  { key: 'task', label: 'Ortak görevler' },
+  { key: 'event', label: 'İlişki etkinlikleri' },
+  { key: 'gift', label: 'Hediye' },
+];
+export type RankParts = Partial<Record<(typeof RANK_PARTS)[number]['key'], number>>;
+/** A couple on a board. `change`: places moved since today began (+ up), null: new today. */
+export type RankRow = { rank: number; id: number; a: RelPerson; b: RelPerson; level: number | null; score: number; change: number | null };
+export type RankMine = { id: number; rank: number | null; score: number; change: number | null; hidden: boolean; parts: RankParts | null };
+/** An award on show (Haftanın Zirve Çifti…): `kind` gold | silver | bronze | tag. */
+export type RelAward = { board: 'week' | 'month'; rank: number; kind: 'gold' | 'silver' | 'bronze' | 'tag'; title: string; endsAt: string | null };
+export type RankPage = {
+  board: RankBoard;
+  period: { start: string; end: string } | null;
+  rows: RankRow[];
+  next: number | null;
+  mine: RankMine | null;
+  weights: RankParts | null;
+  last: { start: string; rows: (RankRow & { title: string | null })[] } | null;
+};
+
+const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const intOrNull = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : null);
+function parseParts(v: unknown): RankParts | null {
+  const o = obj(v);
+  if (!o) return null;
+  const out: RankParts = {};
+  for (const { key } of RANK_PARTS) if (typeof o[key] === 'number' && Number.isFinite(o[key] as number)) out[key] = o[key] as number;
+  return out;
+}
+export function parseRankMine(v: unknown): RankMine | null {
+  const m = obj(v);
+  return m && whole(m.id) ? { id: whole(m.id), rank: intOrNull(m.rank), score: num(m.score), change: intOrNull(m.change), hidden: m.hidden === true, parts: parseParts(m.parts) } : null;
+}
+export function parseRankRow(v: unknown): RankRow | null {
+  const o = obj(v);
+  const a = parsePerson(o?.a);
+  const b = parsePerson(o?.b);
+  if (!o || !a || !b || !whole(o.id) || !whole(o.rank)) return null;
+  const level = intOrNull(o.level);
+  return { rank: whole(o.rank), id: whole(o.id), a, b, level: level && level >= 1 ? level : null, score: num(o.score), change: intOrNull(o.change) };
+}
+export function parseAward(v: unknown): RelAward | null {
+  const o = obj(v);
+  if (!o || typeof o.title !== 'string' || !o.title) return null;
+  const kind = ['gold', 'silver', 'bronze', 'tag'].includes(o.kind as string) ? (o.kind as RelAward['kind']) : 'tag';
+  return { board: o.board === 'month' ? 'month' : 'week', rank: whole(o.rank, 0), kind, title: o.title, endsAt: strOrNull(o.endsAt) };
+}
+export function parseRankPage(v: unknown, asked: RankBoard): RankPage {
+  const o = obj(v) ?? {};
+  const rows = (Array.isArray(o.rows) ? o.rows : []).map(parseRankRow).filter((r): r is RankRow => !!r);
+  const period = obj(o.period);
+  const last = obj(o.last);
+  return {
+    board: RANK_TABS.some((t) => t.key === o.board) ? (o.board as RankBoard) : asked,
+    period: period && typeof period.start === 'string' && typeof period.end === 'string' ? { start: period.start, end: period.end } : null,
+    rows,
+    next: whole(o.next, -1) >= 0 ? whole(o.next) : null,
+    mine: parseRankMine(o.mine),
+    weights: parseParts(o.weights),
+    last:
+      last && typeof last.start === 'string'
+        ? {
+            start: last.start,
+            rows: (Array.isArray(last.rows) ? last.rows : [])
+              .map((x) => {
+                const r = parseRankRow(x);
+                return r ? { ...r, title: strOrNull(obj(x)?.title) } : null;
+              })
+              .filter((r): r is RankRow & { title: string | null } => !!r),
+          }
+        : null,
+  };
+}
+/** "64,5 puan", "12.384 İDP" or "128 gün", as the board counts. */
+export function rankScoreText(board: RankBoard, score: number) {
+  if (board === 'week' || board === 'month') return `${score.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} puan`;
+  if (board === 'long') return `${Math.round(score).toLocaleString('tr-TR')} gün`;
+  return `${Math.round(score).toLocaleString('tr-TR')} İDP`;
+}
+/** "▲3", "▼1", "–" or "yeni". */
+export const rankChangeText = (change: number | null) => (change === null ? 'yeni' : change > 0 ? `▲${change}` : change < 0 ? `▼${-change}` : '–');

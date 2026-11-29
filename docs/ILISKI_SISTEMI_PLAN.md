@@ -315,6 +315,63 @@ Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kay
 - Sıralamalar ve ödüller: Faz 3.
 - Bir çiftin profilini açık tutan üçüncü kişi yeni seviyeyi sayfayı yeniden açınca görür. Canlı değişim yalnız çiftin iki telefonunda olur.
 
+## Faz 3: yapılanlar (29 Kasım 2026)
+
+**Kullanıcı ne görür (yeni APK):**
+- **Çift Sıralaması** ekranı (`/iliski/siralama`). Girişler: İlişki Merkezi, Sıralama ekranındaki **💗 Çiftler** sekmesi.
+  - Beş sekme: **Haftalık, Aylık, Tüm Zamanlar, Yükselen** (son 7 gün), **En Uzun**.
+  - İlk üç podyumda: altın, gümüş, bronz. Her birinde iki fotoğraf, kalp ve seviye, puan.
+  - Sonraki satırlarda: sıra, iki fotoğraf ve ad, küçük kalp ve seviye, puan, bugünkü sıra değişimi (▲ ▼ ya da "yeni").
+  - Kendi sıranız altta hep görünür. Sıralamayı gizlediyseniz ayara götürür.
+  - ⓘ **Puan nasıl hesaplanır:** altı kriter, en çok puanları ve sizin bu haftaki puanlarınız.
+  - Kalp Seviyesi ile sıra ayrı gösterilir. Listede kalpler hareket etmez.
+- **Haftalık puan** (100 üzerinden; şartnamedeki gibi):
+
+  | Kriter | En çok | Hedef |
+  |---|---:|---|
+  | Karşılıklı aktif gün | 20 | 7 gün |
+  | Birlikte sesli odada | 20 | 420 dakika |
+  | Karşılıklı sohbet günü | 15 | 7 gün |
+  | Ortak görev | 20 | 14 görev (Faz 4) |
+  | İlişki etkinliği | 10 | 5 etkinlik |
+  | Hediye | 15 | 30.000 jeton; fazlası puan getirmez |
+
+  Aylık puan aynı hesap; hedefler ayın gün sayısına göre büyür. Eşit puanda hediye dışı puanı yüksek olan önde.
+- **Ödüller:** pazartesi 00:00 hafta, ayın 1'i 00:00 ay kendiliğinden kapanır.
+  - Haftalık 1.: **Haftanın Zirve Çifti** rozeti ve altın parlayan kalp.
+  - 2. ve 3.: **Gümüş İlişki** ve **Bronz İlişki** rozeti ve gümüş ya da bronz çerçeve.
+  - 4–10: **Haftanın Seçkin Çiftleri** etiketi.
+  - Aylık ilk 3: **Ayın Zirve / Gümüş / Bronz Çifti**, 30 gün.
+  - Ödül profildeki ilişki kartında ve Merkez'de görünür. İkisine bildirim gider.
+  - Yalnız görünüştür: jeton, elmas ya da çekilebilir bir şey yok.
+- İlişki Merkezi'nde **"Bu hafta N. sıradasınız"** kartı.
+- Sıralamada yalnız iki partnerin de "Sıralamada görün" dediği ilişkiler var.
+  - Biten ilişki ve banlı hesap çıkar.
+  - Engellediğiniz kişinin çifti size görünmez.
+  - Sıralamayı gizleyen çiftin ödülü de başkalarına görünmez.
+
+**Panel:** İlişkiler › **Çift Sıralaması**.
+- Her tablo uygulamadaki gibi. Her çiftin puan dökümü 12 haneli ID ile.
+- Kapanan dönemler ve verilen ödüller.
+- **Dönemi kapat:** kaçan bir kapanış için. Bir kez çalışır, denetim kaydına yazılır.
+- Ağırlıklar, hedefler, ödül süreleri ve ödülleri kapatma: Canlı ayarlar › İlişki.
+
+**Bilinmesi gerekenler:**
+- Görev ve etkinlik puanı (30 puan) Faz 4'te görevler gelince dolmaya başlar. O zamana kadar en yüksek haftalık puan 70.
+- Sıralama, kurulduğu andan önceki hafta ve ay için ödül vermez. İlk ödül, kurulduğu haftanın sonunda verilir.
+  - O hafta yarım sayılır.
+  - İsterseniz ilk hafta için ödülü Canlı ayarlar › İlişki › Sıralama ödülleri ile kapatın.
+- Ülke ve Aile içi sıralama Aile yenilendikten sonra gelecek (karar 11).
+
+**Uygulamadan gerçek görüntüler** (yerel sunucu, 6 örnek çift):
+
+| | | |
+|---|---|---|
+| ![Haftalık](iliski-tasarim/faz3-haftalik.jpg) | ![Tüm zamanlar](iliski-tasarim/faz3-tum.jpg) | ![Puan nasıl hesaplanır](iliski-tasarim/faz3-nasil.jpg) |
+| Haftalık sıralama | Tüm Zamanlar | Puan nasıl hesaplanır |
+| ![Merkez](iliski-tasarim/faz3-merkez-2.jpg) | ![Profil](iliski-tasarim/faz3-profil.jpg) | ![Sıralama](iliski-tasarim/faz3-ana-siralama.jpg) |
+| Merkez'de haftalık sıra ve ödül | Profilde Haftanın Zirve Çifti | Sıralama'da Çiftler sekmesi |
+
 ## Teknik taslak (uygulayan için)
 
 - **Kayıt.** `bonds` tablosu (`kind = 'cift'`) ilişki kaydı olarak kalır; tablo tekrarı yok. Durumlar birebir eşleşir. Eski `/api/bonds/*` uçları ve eski APK akışı aynen çalışır. Teklif hediyesi `bonds` üstünde ayrı bir sütunda tutulur (`proposal_gift`; boş: Kalbim Seninle, ücretsiz: `free`).

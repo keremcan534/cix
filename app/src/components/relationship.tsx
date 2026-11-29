@@ -19,7 +19,7 @@ import { ApiError } from '@/lib/api';
 import { message } from '@/lib/live';
 import { liveEndBond, liveRequestBond } from '@/lib/live/bonds';
 import { loadEndPreview, useRelationshipMe } from '@/lib/live/relationships';
-import { END_TEXTS, KEEP_TEXTS, heartProgressText, proposalConditions, type EndPreview, type RelPerson, type SeenRelationship } from '@/lib/relationship-view';
+import { END_TEXTS, KEEP_TEXTS, heartProgressText, proposalConditions, type EndPreview, type RelAward, type RelPerson, type SeenRelationship } from '@/lib/relationship-view';
 import { useSheetMax } from '@/lib/sheet-space';
 import { useSettings } from '@/store';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
@@ -51,12 +51,14 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
   // Lv3 rights (Özel ilişki kartı, Animasyonlu profil bağlantısı): a deeper card with a lit rim, a light running along
   // the link between the photos.
   const special = rel.perks.includes('REL_CARD');
+  // A ranking award on show (Faz 3): the week's first has a golden heart, the second and third a silver or bronze frame.
+  const frame = rel.award && (rel.award.kind === 'silver' || rel.award.kind === 'bronze' || rel.award.kind === 'gold') ? AWARD_LOOK[rel.award.kind].frame : null;
   return (
     <LinearGradient
       colors={special ? SPECIAL_CARD : PROFILE_GRADIENT.relation}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={[styles.card, special && styles.cardSpecial, compact && { paddingVertical: 12 }]}
+      style={[styles.card, special && styles.cardSpecial, frame && { borderWidth: 2.5, borderColor: frame }, compact && { paddingVertical: 12 }]}
     >
       <View style={styles.cardTop} accessible accessibilityLabel={label}>
         <Ionicons name="heart" size={16} color="#FF8CC6" />
@@ -64,6 +66,7 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
         <View style={{ flex: 1 }} />
         {rel.days ? <Text style={styles.cardDays}>{fmt(rel.days)} gündür birlikte</Text> : null}
       </View>
+      {rel.award && <AwardChip award={rel.award} />}
       <View style={styles.couple}>
         <Pressable style={styles.person} onPress={() => open(left)} accessibilityRole="button" accessibilityLabel={`${left.name} profili`}>
           <Avatar uri={left.avatarUrl ?? undefined} size={avatar} name={left.name} />
@@ -76,6 +79,7 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
             <LinearGradient colors={['#FF8FC0', '#FF4F8B', '#93D8FF']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex: 1 }} />
             {rel.perks.includes('REL_LINK_MOTION') && <LinkLight />}
           </View>
+          {rel.award?.kind === 'gold' && <View style={[styles.goldGlow, { width: compact ? 70 : 92, height: compact ? 70 : 92, borderRadius: compact ? 35 : 46 }]} />}
           {rel.heart ? <KalpHeart level={rel.heart.level} size={compact ? 70 : 92} /> : <RelHeart size={compact ? 46 : 60} />}
           {rel.heart && (
             <View style={styles.lvPill}>
@@ -118,6 +122,26 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
 
 const SPECIAL_CARD = ['#B0106E', '#7A0F57', '#3E0B33'] as const;
 
+const AWARD_LOOK: Record<RelAward['kind'], { frame: string; bg: string; ink: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  gold: { frame: '#FFD36B', bg: '#FFE08A', ink: '#4A2C00', icon: 'trophy' },
+  silver: { frame: '#D8DEE6', bg: '#EEF1F5', ink: '#26303C', icon: 'medal' },
+  bronze: { frame: '#D8925F', bg: '#F6C8A0', ink: '#3D1E08', icon: 'medal' },
+  tag: { frame: '#FFC4E1', bg: '#FFD3E8', ink: '#5A0E33', icon: 'ribbon' },
+};
+/** A Çift Sıralaması award on show: "🏆 Haftanın Zirve Çifti" in its medal's colours. */
+export function AwardChip({ award }: { award: RelAward }) {
+  const styles = useStyles();
+  const l = AWARD_LOOK[award.kind];
+  return (
+    <View style={[styles.award, { backgroundColor: l.bg }]} accessible accessibilityLabel={`Ödül: ${award.title}`}>
+      <Ionicons name={l.icon} size={13} color={l.ink} />
+      <Text style={[styles.awardText, { color: l.ink }]} numberOfLines={1}>
+        {award.title}
+      </Text>
+    </View>
+  );
+}
+
 /** Animasyonlu profil bağlantısı: a light running along the link, again and again; still with reduced motion or effects off. */
 function LinkLight() {
   const settings = useSettings();
@@ -138,7 +162,7 @@ function LinkLight() {
 }
 
 /** A bottom sheet in the app's colours (the profile's sheets are dark in both schemes' cards). */
-function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
   const styles = useStyles();
   const { bottom } = useSafeAreaInsets();
   const maxHeight = useSheetMax(0.92);
@@ -373,6 +397,9 @@ const useStyles = makeStyles(({ colors, edge, ink }) => ({
   middle: { width: 96, alignItems: 'center', justifyContent: 'center' },
   tie: { position: 'absolute', left: -28, right: -28, height: 3, borderRadius: 2, overflow: 'hidden' },
   cardSpecial: { borderWidth: 2, borderColor: '#FFC4E1' },
+  award: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'center', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  awardText: { fontWeight: '800', fontSize: 12 },
+  goldGlow: { position: 'absolute', backgroundColor: 'rgba(255,211,107,0.35)', boxShadow: '0 0 22px rgba(255,200,80,0.9)' },
   cardBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'center', backgroundColor: '#FFC2DC', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
   cardBtnText: { color: '#5A0E33', fontWeight: '800', fontSize: 14 },
   lvPill: { position: 'absolute', bottom: -4, alignSelf: 'center', backgroundColor: '#5A0E33', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 1, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },

@@ -1055,6 +1055,7 @@ export const relationshipLevels = () => call<{ levels?: unknown[] }>('GET', '/ap
 export const relationshipVisit = () => call<{ visited?: boolean }>('POST', '/api/relationships/visit', {});
 export const relationshipCelebrated = (id: number, level: number) => call<{ seen?: number }>('POST', '/api/relationships/celebrated', { id, level });
 export const relationshipXp = (offset = 0) => call<{ events?: unknown; next?: unknown }>('GET', `/api/relationships/xp?offset=${offset}`);
+export const relationshipRankings = (board: string, offset = 0) => call<Record<string, unknown>>('GET', `/api/relationships/rankings?board=${encodeURIComponent(board)}&offset=${offset}`);
 
 export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean } = {}) =>
   call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', { to, text, ref, ...(image && { image }), ...(event && { event }), ...(opts.replyTo && { replyTo: opts.replyTo }), ...(opts.paid && { paid: true }) }).then((r) => r.message);

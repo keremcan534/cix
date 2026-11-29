@@ -40,6 +40,21 @@ export const REL_AMOUNTS = {
   rel_xp_day: n('relXpDay', 'İDP: geçerli ilişki günü', 5, 0, 1000, ' İDP', 'İki partner de o gün en az bir uygun etkinlik yaparsa (ziyaret, mesaj, ortak oda, hediye).'),
   rel_cap_day: n('relCapDay', 'İDP: geçerli gün günlük sınırı', 5, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
   rel_xp_daily_max: n('relXpDailyMax', 'İDP: günlük toplam sınır', 500, 0, 100000, ' İDP', 'Bir çiftin bir günde kazanabileceği en çok İDP (bütün etkinlikler birlikte).'),
+  // Çift Sıralaması (spec §12–§15, Faz 3; relationship-ranks.mjs): the weekly score's weights (100 in all) and targets;
+  // the month scales the targets by its days / 7. Awards are looks only (badge, frame, heart), for these many days.
+  rel_rank_w_days: n('relRankWDays', 'Sıralama: aktif gün ağırlığı', 20, 0, 100, ' puan', 'İki partnerin de aktif olduğu günler; haftada 7 günün hepsi bu kadar puan.'),
+  rel_rank_w_room: n('relRankWRoom', 'Sıralama: ortak oda ağırlığı', 20, 0, 100, ' puan', 'Aynı sesli odada birlikte geçen süre; hedefe ulaşınca bu kadar puan.'),
+  rel_rank_w_chat: n('relRankWChat', 'Sıralama: sohbet günü ağırlığı', 15, 0, 100, ' puan', 'İkisinin de "sohbet için mesaj" kadar yazdığı günler; haftada 7 gün bu kadar puan.'),
+  rel_rank_w_task: n('relRankWTask', 'Sıralama: ortak görev ağırlığı', 20, 0, 100, ' puan', 'Tamamlanan ortak görevler; hedefe ulaşınca bu kadar puan.'),
+  rel_rank_w_event: n('relRankWEvent', 'Sıralama: etkinlik ağırlığı', 10, 0, 100, ' puan', 'Katılınan ilişki etkinlikleri; hedefe ulaşınca bu kadar puan.'),
+  rel_rank_w_gift: n('relRankWGift', 'Sıralama: hediye ağırlığı', 15, 0, 100, ' puan', 'Partnerler arası hediyeler, azalan getiriyle (log); hedefte bu kadar puan, fazlası puan getirmez.'),
+  rel_rank_room_min: n('relRankRoomMin', 'Sıralama: haftalık ortak oda hedefi', 420, 1, 10080, ' dk', 'Haftada bu kadar dakika birlikte sesli odada kalmak oda puanının tamamı.'),
+  rel_rank_tasks: n('relRankTasks', 'Sıralama: haftalık görev hedefi', 14, 1, 1000, ' görev', 'Haftada bu kadar ortak görev, görev puanının tamamı.'),
+  rel_rank_events: n('relRankEvents', 'Sıralama: haftalık etkinlik hedefi', 5, 1, 1000, ' etkinlik', 'Haftada bu kadar ilişki etkinliği, etkinlik puanının tamamı.'),
+  rel_rank_gift_coins: n('relRankGiftCoins', 'Sıralama: haftalık hediye tavanı', 30000, 1000, 100_000_000, ' jeton', 'Haftada bu kadar jetonluk hediye, hediye puanının tamamı; fazlası puan getirmez.'),
+  rel_rank_rewards: onOff('relRankRewards', 'Sıralama ödülleri', 'Haftalık ilk 10 ve aylık ilk 3 çift rozet, çerçeve ya da özel kalp kazanır (yalnız görünüş).'),
+  rel_rank_award_days_week: n('relRankAwardDaysWeek', 'Haftalık ödülün süresi', 7, 0, 60, ' gün', 'Haftanın ödülü profilde bu kadar gün görünür (0: ödül verilmez).'),
+  rel_rank_award_days_month: n('relRankAwardDaysMonth', 'Aylık ödülün süresi', 30, 0, 120, ' gün', 'Ayın ödülü profilde bu kadar gün görünür (0: ödül verilmez).'),
 };
 
 /** Kalp Seviyeleri (spec §7): the İDP each level needs, and its title (Canlı ayarlar rel_levels, rel_level_titles). */
@@ -112,7 +127,7 @@ export const REL_PRIVILEGES = [
   { level: 1, key: 'REL_HEART', label: 'Temel kalp', ready: true },
   { level: 1, key: 'REL_DAYS', label: 'Gün sayacı', ready: true },
   { level: 1, key: 'REL_TASKS', label: 'İlişki görevleri', ready: false },
-  { level: 1, key: 'REL_RANKING', label: 'Sıralamaya katılım', ready: false },
+  { level: 1, key: 'REL_RANKING', label: 'Sıralamaya katılım', ready: true },
   { level: 2, key: 'REL_BUBBLE', label: 'Özel partner mesaj balonu', ready: false },
   { level: 2, key: 'REL_EMOJI', label: 'İlk çift emojileri', ready: false },
   { level: 3, key: 'REL_CARD', label: 'Özel ilişki kartı', ready: true },
