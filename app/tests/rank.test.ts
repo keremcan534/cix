@@ -3,8 +3,9 @@
 // and the room's Rütbeliler list keeps the şartname's order (§11).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 
-import { NAME_STYLES, RANK_CATEGORIES, RANK_PRIVILEGES } from '@/data/rank';
+import { ENTRY_MUSICS, NAME_STYLES, RANK_CATEGORIES, RANK_PRIVILEGES } from '@/data/rank';
 import { NOBLE_RIGHTS, NOBLE_SHOWN } from '@/data/status';
 import { STATUS_TEXT, daysLeftOf, demoNameStyles, demoRank, parseMyRank, parseRankMatrix, parseRankPrefs, rankLookOf, rankedPeople, withEngine } from '@/lib/rank-core';
 
@@ -31,6 +32,8 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
 
   test('kullanıcı adı stilleri: anahtar, ad, tür, kademe, renkler', () => {
     assert.deepEqual(NAME_STYLES, server.NAME_STYLES.map((x: object) => ({ ...x })));
+    assert.deepEqual(ENTRY_MUSICS, server.ENTRY_MUSICS.map((x: object) => ({ ...x })), 'giriş müzikleri aynı');
+    for (const m of ENTRY_MUSICS) assert.ok(existsSync(new URL(`../assets/sounds/rutbe-giris-${m.key}.wav`, import.meta.url)), m.key);
     for (const s of NAME_STYLES) assert.ok(s.kind === 'emblem' || s.colors.every((c) => /^#[0-9a-fA-F]{6}$/.test(c)), s.key);
   });
 
@@ -65,7 +68,11 @@ describe('Rütbe: sunucunun yanıtları güvenle okunur', () => {
       chatTheme: false,
       profileBg: false,
       profileAnim: false,
+      music: null,
+      musicWait: 300,
     });
+    assert.deepEqual([rankLookOf({ tier: 4, music: 'kristal', musicWait: 120 })?.music, rankLookOf({ tier: 4, music: 'kristal', musicWait: 120 })?.musicWait], ['kristal', 120]);
+    assert.deepEqual([rankLookOf({ tier: 4, music: 'rock', musicWait: 5 })?.music, rankLookOf({ tier: 4, music: 'rock', musicWait: 5 })?.musicWait], [null, 300], 'bilinmeyen müzik yok');
     assert.deepEqual([rankLookOf({ tier: 2 })?.entry, rankLookOf({ tier: 2 })?.entryWait], [true, 60], 'giriş kuralı göndermeyen sunucu: kademe girişte görünür, 60 sn');
     assert.equal(rankLookOf({ tier: 2, entryWait: 99999 })?.entryWait, 60);
     assert.equal(rankLookOf({ tier: 3, style: 'neon' })?.style, null, 'bilinmeyen stil düz ad');
@@ -95,7 +102,12 @@ describe('Rütbe: sunucunun yanıtları güvenle okunur', () => {
 
   test('tercihler ve stil listesi; PATCH yanıtında liste yoksa eskisi kalır', () => {
     const first = parseRankPrefs({ prefs: { RANK_BADGE: false, RANK_X: 'evet', kötü: true }, choices: { nameStyle: 'gold' }, nameStyles: [{ key: 'gold', unlocked: true }, { key: 'yok', unlocked: true }] });
-    assert.deepEqual(first, { prefs: { RANK_BADGE: false }, nameStyle: 'gold', nameStyles: [{ key: 'gold', name: 'Altın', minTier: 2, unlocked: true }] });
+    assert.deepEqual(first, { prefs: { RANK_BADGE: false }, nameStyle: 'gold', nameStyles: [{ key: 'gold', name: 'Altın', minTier: 2, unlocked: true }], entryMusic: null, musicOpen: false, musicFrom: null });
+    const tunes = parseRankPrefs({ prefs: {}, choices: { entryMusic: 'davul' }, entryMusics: [{ key: 'davul', unlocked: true }], entryMusicFrom: 4 });
+    assert.deepEqual([tunes?.entryMusic, tunes?.musicOpen, tunes?.musicFrom], ['davul', true, 4]);
+    const kept = parseRankPrefs({ prefs: {}, choices: { entryMusic: 'zafer' } }, tunes);
+    assert.deepEqual([kept?.entryMusic, kept?.musicOpen, kept?.musicFrom], ['zafer', true, 4], 'PATCH yanıtında liste yoksa eskisi');
+    assert.equal(parseRankPrefs({ prefs: {}, choices: { entryMusic: 'rock' } })?.entryMusic, null);
     assert.deepEqual(parseRankPrefs({ prefs: {}, choices: { nameStyle: 'uydurma' } }, first)?.nameStyles, first?.nameStyles);
     assert.equal(parseRankPrefs({ prefs: {}, choices: { nameStyle: 'uydurma' } })?.nameStyle, null);
     assert.equal(parseRankPrefs('x'), null);
@@ -140,7 +152,7 @@ describe('Rütbe: sunucusuz görünüm, durum yazıları, kalan gün', () => {
 
 describe('Rütbe: odadaki Rütbeliler listesi (§11)', () => {
   test('yalnız listelenmek isteyen rütbeliler; kademe, geliş, kimlik sırasıyla', () => {
-    const look = (tier: number, listed = true) => ({ tier, badge: true, style: null, listed, card: true, entry: true, entryWait: 60, bubble: false, chatTheme: false, profileBg: false, profileAnim: false });
+    const look = (tier: number, listed = true) => ({ tier, badge: true, style: null, listed, card: true, entry: true, entryWait: 60, bubble: false, chatTheme: false, profileBg: false, profileAnim: false, music: null, musicWait: 300 });
     const people = [
       { id: 'b', rank: look(3), joinedAt: 200 },
       { id: 'a', rank: look(3), joinedAt: 200 },

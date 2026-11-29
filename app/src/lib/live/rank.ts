@@ -49,7 +49,7 @@ export const useRankPrefs = (on = true) => prefs.useData(on);
  * Saves some of my choices; the screens show the answer, the rooms I'm in hear it from the server at once, and my own
  * look is read again so my badge and name show the change here too. Throws the server's sentence when refused.
  */
-export async function saveRankChoice(body: { prefs?: Record<string, boolean>; choices?: { nameStyle: string | null } }) {
+export async function saveRankChoice(body: { prefs?: Record<string, boolean>; choices?: { nameStyle?: string | null; entryMusic?: string | null } }) {
   if (!liveMode()) return;
   const next = parseRankPrefs(await api.saveRankPrefs(body), prefs.current());
   if (next) prefs.put(next);

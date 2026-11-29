@@ -40,7 +40,7 @@ export const PRIVILEGE_LIST = [
   { key: 'RANK_DYNAMIC_ROOM_COVER', name: 'Dinamik oda kapağı', description: 'Sahibi olduğun odalarda hareketli kapak; aynı anda en fazla kotan kadar oda.', category: 'room', quotaType: 'active_assignments', defaults: [0, 0, 1, 3, 5], status: 'soon', ownership: true, moderation: true, merge: 'MAX', route: 'rank.room_cover' },
   { key: 'RANK_ROOM_WELCOME_MESSAGE', name: 'Özel oda karşılama mesajı', description: 'Odana girenlere sistem mesajı olarak karşılama.', category: 'room', quotaType: 'none', defaults: on(3), status: 'ready', toggle: true, ownership: true, moderation: true, merge: 'OVERRIDE', route: 'rank.room_welcome', params: [param('maxChars', 'En uzun metin', 120, 20, 300, ' karakter'), param('repeatHours', 'Aynı kişiye tekrar', 24, 1, 168, ' sa')] },
   { key: 'RANK_CUSTOM_ROOM_BACKGROUND', name: 'Özel oda arka planı', description: 'Yetkili olduğun odalara özel arka plan; aynı anda en fazla kotan kadar oda.', category: 'room', quotaType: 'active_assignments', defaults: [0, 0, 0, 1, 3], status: 'soon', ownership: true, moderation: true, merge: 'MAX', route: 'rank.room_background', params: [param('feeCoins', 'Ek jeton ücreti', 0, 0, 0, ' jeton', FEE_HELP)] },
-  { key: 'RANK_ROOM_ENTRY_MUSIC', name: 'Özel oda giriş müziği', description: 'Odaya girerken kısa, lisanslı bir giriş müziği.', category: 'room', quotaType: 'none', defaults: on(4), status: 'needs_media', toggle: true, merge: 'EXCLUSIVE', route: 'rank.entry_music', needs: 'Lisanslı sesler', params: [param('maxSeconds', 'En uzun süre', 5, 1, 5, ' sn'), param('cooldownSec', 'Tekrar bekleme', 300, 30, 3600, ' sn')] },
+  { key: 'RANK_ROOM_ENTRY_MUSIC', name: 'Özel oda giriş müziği', description: 'Odaya girerken kısa, lisanslı bir giriş müziği.', category: 'room', quotaType: 'none', defaults: on(4), status: 'ready', toggle: true, merge: 'EXCLUSIVE', route: 'rank.entry_music', params: [param('maxSeconds', 'En uzun süre', 5, 1, 5, ' sn'), param('cooldownSec', 'Tekrar bekleme', 300, 30, 3600, ' sn')] },
   // Profil Kişiselleştirme
   { key: 'RANK_ANIMATED_AVATAR', name: 'Hareketli profil fotoğrafı', description: 'Kısa, sessiz, döngülü hareketli profil fotoğrafı.', category: 'profile', quotaType: 'none', defaults: on(2), status: 'soon', toggle: true, moderation: true, merge: 'UNION', route: 'rank.animated_avatar', params: [param('maxSeconds', 'En uzun süre', 5, 1, 5, ' sn'), param('maxKb', 'En büyük dosya', 3072, 256, 3072, ' KB'), param('maxPx', 'En büyük boyut', 512, 128, 512, ' px')] },
   { key: 'RANK_PROFILE_BACKGROUND', name: 'Özel profil arka planı', description: 'Profilinde rütbene özel arka plan.', category: 'profile', quotaType: 'none', defaults: on(2), status: 'partial', toggle: true, merge: 'EXCLUSIVE', route: 'rank.profile_background', needs: 'Kademe arka plan görselleri (şimdilik kademe rengi çiziliyor)' },
@@ -67,6 +67,17 @@ export const PRIVILEGE_LIST = [
  * of them (`minTier`); the person picks one (Rütbe Ayrıcalıklarım). Colors only: no words or marks staff names carry, so
  * nobody looks like a manager or moderator. `colors`: one for a plain color, top to bottom for a gradient.
  */
+/**
+ * Oda giriş müzikleri (owners, 29 Nov 2026: the team makes the sounds): short original tunes made for the app (no
+ * licence needed, app/assets/sounds/rutbe-giris-*.wav), at most 4 seconds. The person picks one (none until they do).
+ */
+export const ENTRY_MUSICS = [
+  { key: 'zafer', name: 'Zafer' },
+  { key: 'kristal', name: 'Kristal' },
+  { key: 'saray', name: 'Saray' },
+  { key: 'yildiz', name: 'Yıldız' },
+  { key: 'davul', name: 'Davul' },
+];
 export const NAME_STYLES = [
   { key: 'rose', name: 'Gül', kind: 'color', minTier: 1, colors: ['#FF7EB3'] },
   { key: 'sky', name: 'Gökyüzü', kind: 'color', minTier: 1, colors: ['#6EC8FF'] },

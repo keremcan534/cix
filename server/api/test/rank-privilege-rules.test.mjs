@@ -69,13 +69,14 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
       'RANK_PROFILE_ANIMATION',
       'RANK_PROFILE_BACKGROUND',
       'RANK_PROFILE_CARD',
+      'RANK_ROOM_ENTRY_MUSIC',
       'RANK_ROOM_WELCOME_MESSAGE',
       'RANK_USERNAME_STYLE',
       'RANK_VISITOR_HISTORY',
     ]);
     assert.equal(PRIVILEGE.get('RANK_ENTRY_EFFECT').status, 'partial');
     assert.equal(PRIVILEGE.get('RANK_ROOM_TRANSLATION').status, 'needs_provider');
-    assert.equal(PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC').status, 'needs_media');
+    assert.equal(PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC').status, 'ready', 'sesleri ekip üretti (29 Kasım)');
     assert.equal(PRIVILEGE.get('RANK_PREMIUM_EMOJI').status, 'needs_media');
     assert.equal(PRIVILEGE.get('RANK_FAMILY_EMBLEM').status, 'needs_family');
     for (const p of PRIVILEGES.filter((x) => x.status.startsWith('needs_'))) assert.ok(p.needs, `${p.key}: neyin eksik olduğu yazılı`);

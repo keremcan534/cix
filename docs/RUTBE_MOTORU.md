@@ -182,6 +182,11 @@ Faz 5'in geri kalanı neden yapılmadı:
   Mağaza'ya yüklenir (SVGA, video). Her bağlama denetim kaydına yazılır. Eski APK'lar Mağaza eşyasını tanıdıkları kadar
   gösterir.
 - Rütbe sayfasındaki "Profil çerçevesi" çerçeve bağlanana kadar "Yakında".
+- **Oda giriş müziği (Markiz ve üstü):** ekibin ürettiği 5 kısa müzik (Zafer, Kristal, Saray, Yıldız, Davul; 3–4 sn,
+  kendi üretimimiz, lisans gerekmez; `app/scripts/make-entry-music.mjs` yeniden üretir). Kişi Rütbe Ayrıcalıklarım'dan
+  dinleyip seçer; seçmezse çalmaz. Odaya girince, odadakilerin telefonunda hediye/efekt sesleri açıksa ve oda sahibi giriş
+  efektlerini "Hepsi"nde bıraktıysa kısık sesle, konuşmaları kısmadan çalar; aynı kişi için 5 dakikada bir (panelden
+  30 sn–1 sa). Görünümde `rank.music` ve `musicWait`; eski APK'lar çalmaz.
 
 ## Uçlar
 

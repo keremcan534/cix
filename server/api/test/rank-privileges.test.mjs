@@ -102,6 +102,7 @@ describe('Rütbe ayrıcalıkları: okuma ve yetki', () => {
       'RANK_PROFILE_ANIMATION',
       'RANK_PROFILE_BACKGROUND',
       'RANK_PROFILE_CARD',
+      'RANK_ROOM_ENTRY_MUSIC',
       'RANK_ROOM_WELCOME_MESSAGE',
       'RANK_USERNAME_STYLE',
       'RANK_VISITOR_HISTORY',
@@ -392,7 +393,7 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     const v = await signUp('Bakan Kişi');
     const l = await lookOf(v, u);
     assert.equal(l.noble, 3);
-    assert.deepEqual(l.rank, { tier: 3, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60, bubble: true, chatTheme: true, profileBg: true, profileAnim: true });
+    assert.deepEqual(l.rank, { tier: 3, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60, bubble: true, chatTheme: true, profileBg: true, profileAnim: true, music: null, musicWait: 300 });
     const none = await lookOf(v, await member('Rütbesiz Görünüm', 0));
     assert.deepEqual([none.noble, none.rank], [null, null]);
   });
@@ -402,15 +403,15 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     const v = await signUp('Stil Bakan');
     const got = await ok(call('GET', '/api/ranks/me/preferences', null, u.session), 'tercihler');
     assert.deepEqual(got.nameStyles.filter((s) => s.unlocked).map((s) => s.key), ['rose', 'sky', 'emblem', 'gold', 'sunset']);
-    assert.deepEqual(got.choices, { nameStyle: null });
-    assert.deepEqual((await ok(prefs(u, { choices: { nameStyle: 'gold' } }), 'altın')).choices, { nameStyle: 'gold' });
+    assert.deepEqual(got.choices, { nameStyle: null, entryMusic: null });
+    assert.deepEqual((await ok(prefs(u, { choices: { nameStyle: 'gold' } }), 'altın')).choices, { nameStyle: 'gold', entryMusic: null });
     assert.equal((await lookOf(v, u)).rank.style, 'gold');
     const [st, j] = await prefs(u, { choices: { nameStyle: 'glow' } });
     assert.deepEqual([st, j.code, j.requiredRank], [403, 'rank_required', 5]);
     assert.match(j.error, /Dük ve üzeri/);
     assert.equal((await prefs(u, { choices: { nameStyle: 'neon-kirmizi' } }))[0], 400);
     assert.equal((await prefs(u, { choices: { renk: 'x' } }))[0], 400);
-    assert.deepEqual((await ok(prefs(u, { choices: { nameStyle: null } }), 'kaldır')).choices, { nameStyle: null });
+    assert.deepEqual((await ok(prefs(u, { choices: { nameStyle: null } }), 'kaldır')).choices, { nameStyle: null, entryMusic: null });
     assert.equal((await lookOf(v, u)).rank.style, null);
 
     const low = await member('Stilli Şövalye', 1);
@@ -425,7 +426,7 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     const u = await member('Gizlenen Kont', 3);
     const v = await signUp('Gizli Bakan');
     await ok(prefs(u, { prefs: { RANK_MEMBER_LIST: false, RANK_PROFILE_CARD: false } }), 'tercih');
-    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: false, entry: true, entryWait: 60, bubble: true, chatTheme: true, profileBg: true, profileAnim: true });
+    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: false, entry: true, entryWait: 60, bubble: true, chatTheme: true, profileBg: true, profileAnim: true, music: null, musicWait: 300 });
     await ok(prefs(u, { prefs: { RANK_BADGE: false } }), 'rozeti gizle');
     const hidden = await lookOf(v, u);
     assert.deepEqual([hidden.noble, hidden.rank], [null, null], 'eski uygulamalarda da görünmez');
@@ -444,7 +445,7 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     d.privileges.RANK_USERNAME_STYLE.enabled = false;
     d.privileges.RANK_MEMBER_LIST.tiers[2].on = false;
     await ok(save(d, rev), 'kapat');
-    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: true, entry: true, entryWait: 60, bubble: true, chatTheme: true, profileBg: true, profileAnim: true });
+    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: true, entry: true, entryWait: 60, bubble: true, chatTheme: true, profileBg: true, profileAnim: true, music: null, musicWait: 300 });
     await ok(call('POST', '/api/admin/ranks/privileges/reset', { rev: rev + 1 }, admin.session), 'sıfırla');
     assert.equal((await lookOf(v, u)).rank.style, 'sunset', 'seçim saklanır, açılınca geri gelir');
 
@@ -543,5 +544,30 @@ describe('Rütbe sohbet ve profil görünümü (Faz 4): balon, tema, profil band
     assert.deepEqual([kv2.days, ids(kv2), kv2.count], [7, [fresh.user.id], 1], 'Kont: hafta');
     await ok(call('POST', '/api/admin/ranks/suspend', { userId: k.user.id, reason: 'Şikâyet inceleniyor' }, admin.session), 'askıya al');
     assert.deepEqual([ids(await seen(k)), (await seen(k)).days], [null, 0], 'askıda bulanık');
+  });
+});
+
+describe('Oda giriş müziği (Faz 8): Markiz ve üstü seçer; görünüm söyler', () => {
+  const lookOf = async (viewer, u) => (await ok(call('GET', `/api/looks?ids=${u.user.id}`, null, viewer.session), 'görünüm')).looks[u.user.id];
+  const prefs = (u, body) => call('PATCH', '/api/ranks/me/preferences', body, u.session);
+
+  test('seçilmeden çalmaz; seçilince görünümde, bekleme süresiyle; alt kademe seçemez; kapatınca ve kaldırınca yok', async () => {
+    const v = await signUp('Müzik Bakan');
+    const markiz = await member('Müzikli Markiz', 4);
+    const got = await ok(call('GET', '/api/ranks/me/preferences', null, markiz.session), 'tercihler');
+    assert.deepEqual([got.entryMusics.map((x) => x.key), got.entryMusics.every((x) => x.unlocked), got.entryMusicFrom], [['zafer', 'kristal', 'saray', 'yildiz', 'davul'], true, 4]);
+    assert.deepEqual([(await lookOf(v, markiz)).rank.music, (await lookOf(v, markiz)).rank.musicWait], [null, 300], 'seçilmeden yok');
+    assert.equal((await ok(prefs(markiz, { choices: { entryMusic: 'kristal' } }), 'seç')).choices.entryMusic, 'kristal');
+    assert.equal((await lookOf(v, markiz)).rank.music, 'kristal');
+    assert.equal((await prefs(markiz, { choices: { entryMusic: 'rock' } }))[0], 400);
+    await ok(prefs(markiz, { prefs: { RANK_ROOM_ENTRY_MUSIC: false } }), 'kapat');
+    assert.equal((await lookOf(v, markiz)).rank.music, null);
+    await ok(prefs(markiz, { prefs: { RANK_ROOM_ENTRY_MUSIC: true }, choices: { entryMusic: null } }), 'kaldır');
+    assert.equal((await lookOf(v, markiz)).rank.music, null);
+
+    const kont = await member('Müziksiz Kont', 3);
+    const [st, j] = await prefs(kont, { choices: { entryMusic: 'zafer' } });
+    assert.deepEqual([st, j.code, j.requiredRank], [403, 'rank_required', 4]);
+    assert.ok((await ok(call('GET', '/api/ranks/me/preferences', null, kont.session), 'tercihler')).entryMusics.every((x) => !x.unlocked));
   });
 });

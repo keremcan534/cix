@@ -2,7 +2,7 @@
 // /api/ranks/me/privileges, /api/ranks/me/preferences, a look's `rank`), the words each state shows (the owners'
 // şartname §6), the demo's own view without a server, and the order of the room's Rütbeliler list (§11). The server
 // decides every right; this only shows what it said.
-import { NAME_STYLES, RANK_PRIVILEGES, type RankCategory, type RankQuotaType } from '@/data/rank';
+import { ENTRY_MUSICS, NAME_STYLES, RANK_PRIVILEGES, type RankCategory, type RankQuotaType } from '@/data/rank';
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const tierOf = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 15 ? v : 0);
@@ -26,6 +26,9 @@ export type RankLook = {
   chatTheme: boolean;
   profileBg: boolean;
   profileAnim: boolean;
+  /** Oda giriş müziği: the tune they picked (null: none), played at most once every `musicWait` seconds per room. */
+  music: string | null;
+  musicWait: number;
 };
 /** A look's `rank`, or null (none, an older server, or a malformed answer). */
 export function rankLookOf(x: unknown): RankLook | null {
@@ -34,6 +37,7 @@ export function rankLookOf(x: unknown): RankLook | null {
   if (!o || !tier) return null;
   const style = str(o.style);
   const wait = num(o.entryWait);
+  const musicWait = num(o.musicWait);
   return {
     tier,
     badge: o.badge === true,
@@ -47,6 +51,8 @@ export function rankLookOf(x: unknown): RankLook | null {
     chatTheme: o.chatTheme === true,
     profileBg: o.profileBg === true,
     profileAnim: o.profileAnim === true,
+    music: typeof o.music === 'string' && ENTRY_MUSICS.some((m) => m.key === o.music) ? o.music : null,
+    musicWait: musicWait !== null && musicWait >= 30 && musicWait <= 3600 ? Math.round(musicWait) : 300,
   };
 }
 
@@ -183,7 +189,15 @@ export function withEngine<T extends { engine?: string; level: number; soon?: bo
 
 /** A username style as the server lists it for me: whether my tier wears it now. */
 export type NameStyleChoice = { key: string; name: string; minTier: number; unlocked: boolean };
-export type RankPrefs = { prefs: Record<string, boolean>; nameStyle: string | null; nameStyles: NameStyleChoice[] };
+export type RankPrefs = {
+  prefs: Record<string, boolean>;
+  nameStyle: string | null;
+  nameStyles: NameStyleChoice[];
+  /** Oda giriş müziği: the tune picked, whether my tier may pick one now and from which tier it opens. */
+  entryMusic: string | null;
+  musicOpen: boolean;
+  musicFrom: number | null;
+};
 /** GET /api/ranks/me/preferences (and the PATCH's answer, which has no style list: `fallback` keeps the last one). */
 export function parseRankPrefs(x: unknown, fallback?: RankPrefs | null): RankPrefs | null {
   const o = obj(x);
@@ -200,7 +214,17 @@ export function parseRankPrefs(x: unknown, fallback?: RankPrefs | null): RankPre
         return r && known ? [{ key: known.key, name: known.name, minTier: known.minTier, unlocked: r.unlocked === true }] : [];
       })
     : (fallback?.nameStyles ?? []);
-  return { prefs, nameStyle: picked && NAME_STYLES.some((n) => n.key === picked) ? picked : null, nameStyles: list };
+  const tune = str(obj(o.choices)?.entryMusic);
+  const musics = Array.isArray(o.entryMusics) ? o.entryMusics : null;
+  const from = num(o.entryMusicFrom);
+  return {
+    prefs,
+    nameStyle: picked && NAME_STYLES.some((n) => n.key === picked) ? picked : null,
+    nameStyles: list,
+    entryMusic: tune && ENTRY_MUSICS.some((m) => m.key === tune) ? tune : null,
+    musicOpen: musics ? musics.some((m) => obj(m)?.unlocked === true) : (fallback?.musicOpen ?? false),
+    musicFrom: from !== null && from >= 1 && from <= 5 ? from : from === null && musics === null ? (fallback?.musicFrom ?? null) : null,
+  };
 }
 /** The demo's style list: what my tier opens. */
 export const demoNameStyles = (tier: number): NameStyleChoice[] => NAME_STYLES.map((s) => ({ key: s.key, name: s.name, minTier: s.minTier, unlocked: tier >= s.minTier }));

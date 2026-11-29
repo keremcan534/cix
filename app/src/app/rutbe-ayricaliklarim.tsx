@@ -12,10 +12,11 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
+import { playEntryMusic } from '@/components/rank/entry-music';
 import { RankName } from '@/components/rank/rank-name';
 import { useTierName } from '@/components/rank/rank-badge';
 import { Text } from '@/components/text';
-import { NAME_STYLES, RANK_CATEGORIES } from '@/data/rank';
+import { ENTRY_MUSICS, NAME_STYLES, RANK_CATEGORIES } from '@/data/rank';
 import { nobleInfo } from '@/data/status';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
@@ -37,6 +38,7 @@ export default function RankPrivilegesScreen() {
   // The demo's own choices (no server): kept on this phone while the screen is open.
   const [demoPrefs, setDemoPrefs] = useState<Record<string, boolean>>({});
   const [demoStyle, setDemoStyle] = useState<string | null>(null);
+  const [demoTune, setDemoTune] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const rank: MyRank | null = live ? server : demoRank(app.nobleTier, demoPrefs);
   const styleKey = live ? (serverPrefs?.nameStyle ?? null) : demoStyle;
@@ -59,6 +61,22 @@ export default function RankPrivilegesScreen() {
     setBusy('style');
     try {
       await saveRankChoice({ choices: { nameStyle: key } });
+    } catch (e) {
+      showAlert('Seçilemedi', message(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Oda giriş müziği: the tune I pick (none until I do), heard first with ▶ on this phone only.
+  const tuneKey = live ? (serverPrefs?.entryMusic ?? null) : demoTune;
+  const musicRight = rank?.privileges.find((p) => p.key === 'RANK_ROOM_ENTRY_MUSIC');
+  const tunesOpen = !!musicRight?.available && (live ? !!serverPrefs?.musicOpen : app.nobleTier >= 4);
+  const pickTune = async (key: string | null) => {
+    if (!live) return setDemoTune(key);
+    setBusy('tune');
+    try {
+      await saveRankChoice({ choices: { entryMusic: key } });
     } catch (e) {
       showAlert('Seçilemedi', message(e));
     } finally {
@@ -130,6 +148,43 @@ export default function RankPrivilegesScreen() {
                         </RankName>
                         <Text style={s.styleSub}>{open ? st.name : `🔒 ${nobleInfo(st.minTier)?.name ?? ''}`}</Text>
                       </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {musicRight && musicRight.status !== 'soon' && (
+              <View style={s.card}>
+                <Text style={s.cardTitle}>Giriş müziği</Text>
+                <Text style={s.dim}>
+                  {tunesOpen
+                    ? 'Odaya girdiğinde kısa ve kısık sesle çalar; sesleri açık olanlar duyar, oda sahibi giriş efektlerini kısarsa çalmaz.'
+                    : `${nobleInfo(musicRight.requiredRank ?? 4)?.name ?? 'Üst kademe'} ve üzeri rütbelerde açılır.`}
+                </Text>
+                <View style={s.styles}>
+                  <Pressable onPress={() => pickTune(null)} disabled={busy === 'tune'} style={[s.style, tuneKey === null && s.styleOn]} accessibilityRole="radio" accessibilityState={{ selected: tuneKey === null }} accessibilityLabel="Giriş müziği yok">
+                    <Text style={s.styleText}>Yok</Text>
+                    <Text style={s.styleSub}>Sessiz giriş</Text>
+                  </Pressable>
+                  {ENTRY_MUSICS.map((m) => {
+                    const on = tuneKey === m.key;
+                    return (
+                      <View key={m.key} style={[s.style, on && s.styleOn, !tunesOpen && { opacity: 0.45 }, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
+                        <Pressable onPress={() => playEntryMusic(m.key, 0.7)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${m.name} müziğini dinle`}>
+                          <Ionicons name="play-circle" size={26} color={GOLD} />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => (tunesOpen ? pickTune(m.key) : showAlert(m.name, `${nobleInfo(musicRight.requiredRank ?? 4)?.name ?? 'Üst kademe'} ve üzeri rütbelerde açılır.`, [{ text: 'Tamam', style: 'cancel' }, { text: 'Rütbeni Yükselt', onPress: toRankPage }]))}
+                          disabled={busy === 'tune'}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: on, disabled: !tunesOpen }}
+                          accessibilityLabel={m.name}
+                        >
+                          <Text style={s.styleText}>{m.name}</Text>
+                          <Text style={s.styleSub}>{on ? 'Seçili' : tunesOpen ? 'Seç' : '🔒'}</Text>
+                        </Pressable>
+                      </View>
                     );
                   })}
                 </View>

@@ -11,7 +11,7 @@
 // give their perk (levels.mjs `badge`, `frame`, `entry_greeting`): `linked`, read there, not set twice.
 
 import { HttpError, int } from './core.mjs';
-import { CATEGORIES, FEE_HELP, NAME_STYLES, PRIVILEGE_LIST as LIST, TIERS } from './rank-catalog.mjs';
+import { CATEGORIES, ENTRY_MUSICS, FEE_HELP, NAME_STYLES, PRIVILEGE_LIST as LIST, TIERS } from './rank-catalog.mjs';
 
 export { CATEGORIES, NAME_STYLES, TIERS };
 
@@ -202,6 +202,8 @@ export function mergeQuota(policy, values) {
   throw new Error(`mergeQuota: unknown policy ${policy}`);
 }
 
+/** An entry tune by key, or undefined. */
+export const ENTRY_MUSIC = new Map(ENTRY_MUSICS.map((x) => [x.key, x]));
 /** A username style by key, or undefined. */
 export const NAME_STYLE = new Map(NAME_STYLES.map((x) => [x.key, x]));
 
@@ -234,6 +236,10 @@ export function rankLook(tier, prefs, choices, ruleOf, defOf = (p) => p) {
     chatTheme: on('RANK_CHAT_THEME'),
     profileBg: on('RANK_PROFILE_BACKGROUND'),
     profileAnim: on('RANK_PROFILE_ANIMATION'),
+    // Oda giriş müziği (§25): the tune they picked, played as they come in (sound effects on, the room's entry
+    // effects on), at most once every `musicWait` seconds per room; null without one.
+    music: on('RANK_ROOM_ENTRY_MUSIC') && ENTRY_MUSIC.has(choices?.entryMusic) ? choices.entryMusic : null,
+    musicWait: ruleOf(PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC')).params?.cooldownSec ?? 300,
   };
 }
 

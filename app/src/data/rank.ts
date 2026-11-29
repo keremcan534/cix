@@ -30,7 +30,7 @@ export const RANK_PRIVILEGES: RankPrivilegeDef[] = [
   { key: 'RANK_DYNAMIC_ROOM_COVER', name: 'Dinamik oda kapağı', description: 'Sahibi olduğun odalarda hareketli kapak; aynı anda en fazla kotan kadar oda.', category: 'room', quotaType: 'active_assignments', from: 3, built: false, toggle: false },
   { key: 'RANK_ROOM_WELCOME_MESSAGE', name: 'Özel oda karşılama mesajı', description: 'Odana girenlere sistem mesajı olarak karşılama.', category: 'room', quotaType: 'none', from: 3, built: true, toggle: true },
   { key: 'RANK_CUSTOM_ROOM_BACKGROUND', name: 'Özel oda arka planı', description: 'Yetkili olduğun odalara özel arka plan; aynı anda en fazla kotan kadar oda.', category: 'room', quotaType: 'active_assignments', from: 4, built: false, toggle: false },
-  { key: 'RANK_ROOM_ENTRY_MUSIC', name: 'Özel oda giriş müziği', description: 'Odaya girerken kısa, lisanslı bir giriş müziği.', category: 'room', quotaType: 'none', from: 4, built: false, toggle: true },
+  { key: 'RANK_ROOM_ENTRY_MUSIC', name: 'Özel oda giriş müziği', description: 'Odaya girerken kısa, lisanslı bir giriş müziği.', category: 'room', quotaType: 'none', from: 4, built: true, toggle: true },
   { key: 'RANK_ANIMATED_AVATAR', name: 'Hareketli profil fotoğrafı', description: 'Kısa, sessiz, döngülü hareketli profil fotoğrafı.', category: 'profile', quotaType: 'none', from: 2, built: false, toggle: true },
   { key: 'RANK_PROFILE_BACKGROUND', name: 'Özel profil arka planı', description: 'Profilinde rütbene özel arka plan.', category: 'profile', quotaType: 'none', from: 2, built: true, toggle: true },
   { key: 'RANK_VISITOR_HISTORY', name: 'Profil ziyaretçi geçmişi', description: 'Profiline bakanları geriye dönük gör (gizli ziyaretler görünmez).', category: 'profile', quotaType: 'days', from: 2, built: true, toggle: false },
@@ -48,6 +48,14 @@ export const RANK_PRIVILEGES: RankPrivilegeDef[] = [
 
 export type NameStyleKind = 'color' | 'gradient' | 'emblem' | 'glow';
 /** Kullanıcı adı stilleri (§10), as the server lists them; `colors` top to bottom for a gradient. */
+/** Oda giriş müzikleri (the server's ENTRY_MUSICS; components/rank/entry-music plays them). */
+export const ENTRY_MUSICS: { key: string; name: string }[] = [
+  { key: 'zafer', name: 'Zafer' },
+  { key: 'kristal', name: 'Kristal' },
+  { key: 'saray', name: 'Saray' },
+  { key: 'yildiz', name: 'Yıldız' },
+  { key: 'davul', name: 'Davul' },
+];
 export const NAME_STYLES: { key: string; name: string; kind: NameStyleKind; minTier: number; colors: string[] }[] = [
   { key: 'rose', name: 'Gül', kind: 'color', minTier: 1, colors: ['#FF7EB3'] },
   { key: 'sky', name: 'Gökyüzü', kind: 'color', minTier: 1, colors: ['#6EC8FF'] },

@@ -20,7 +20,7 @@ export function useMyRankLook(): RankLook | null {
   const now = me
     ? rankLookOf(lookOf(me)?.rank)
     : nobleTier > 0
-      ? { tier: nobleTier, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60, bubble: nobleTier >= 2, chatTheme: nobleTier >= 2, profileBg: nobleTier >= 2, profileAnim: nobleTier >= 3 }
+      ? { tier: nobleTier, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60, bubble: nobleTier >= 2, chatTheme: nobleTier >= 2, profileBg: nobleTier >= 2, profileAnim: nobleTier >= 3, music: null, musicWait: 300 }
       : null;
   const key = now ? JSON.stringify(now) : '';
   // eslint-disable-next-line react-hooks/exhaustive-deps

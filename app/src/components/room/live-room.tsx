@@ -184,6 +184,7 @@ import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics'
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { useApp, type MyRoom } from '@/store';
 import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
+import { playEntryMusic } from '@/components/rank/entry-music';
 import { similarity } from '@/lib/similarity';
 import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, type Fitted } from '@/lib/seat-fit';
 import { gridPlace, stageTop } from '@/lib/stage-rows';
@@ -583,6 +584,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [arrivals] = useState(() => new Map<string, number>());
   // When each person's entry effect last showed on my phone (this visit), for the once-a-minute rule.
   const [entryShownAt] = useState(() => new Map<string, number>());
+  // When each person's Rütbe entry tune last played here (this visit), for its own wait (a look's musicWait).
+  const [musicPlayedAt] = useState(() => new Map<string, number>());
   const [openedAt] = useState(() => Date.now());
   const [messages, setMessages] = useState<ChatMsg[]>(() => [
     // Every entry, on my own screen only: the community rules first.
@@ -1149,6 +1152,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const playEntry = () => {
         writeLine();
         if (!v.effect) return;
+        // Oda giriş müziği (components/rank/entry-music): their picked tune, soft, with sound effects on and the room's
+        // entry effects at "Hepsi", at most once every musicWait seconds for the same person here.
+        const tune = rankOfServer(sid);
+        if (tune?.music && !fxMuted && roomEntryFx === 'all' && nowMs() - (musicPlayedAt.get(uid) ?? -Infinity) >= tune.musicWait * 1000) {
+          musicPlayedAt.set(uid, nowMs());
+          playEntryMusic(tune.music, 0.6 * musicVolume);
+        }
         // The same person's entry effect at most once a minute on my phone (in and out again is no show).
         const now = nowMs();
         if (!entryEffectDue(entryShownAt.get(uid), now)) return;

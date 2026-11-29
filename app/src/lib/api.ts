@@ -1083,7 +1083,7 @@ export const rankMatrix = () => call<unknown>('GET', '/api/ranks/privilege-matri
 /** My Rütbe choices: on/off per right and the username style, with the styles my tier opens. */
 export const rankPrefs = () => call<unknown>('GET', '/api/ranks/me/preferences');
 /** Changes some of them: `prefs` { RANK_X: true/false }, `choices` { nameStyle: key | null }. */
-export const saveRankPrefs = (body: { prefs?: Record<string, boolean>; choices?: { nameStyle: string | null } }) => call<unknown>('PATCH', '/api/ranks/me/preferences', body);
+export const saveRankPrefs = (body: { prefs?: Record<string, boolean>; choices?: { nameStyle?: string | null; entryMusic?: string | null } }) => call<unknown>('PATCH', '/api/ranks/me/preferences', body);
 /**
  * Özel oda karşılama mesajı (server/api/rank-room-welcome.mjs; lib/room-welcome parses the answers): the room's
  * welcome for its owner and Süper Yönetici, writing or turning it on (the Rütbe right's), turning it off or removing it,

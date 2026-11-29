@@ -22,7 +22,7 @@ import { HttpError, auth, db, env, limit, readJson } from './core.mjs';
 import { LIVE, announceLook, rankItemOk, statusOf } from './economy.mjs';
 import { nobleTierOf, perkFrom } from './levels.mjs';
 import {
-  BUILT, CATEGORIES, CONSUMED, DEFAULT_DOC, NAME_STYLE, NAME_STYLES, NOT_SUSPENDED, OP_ID, PRIVILEGE, PRIVILEGES, TIERS, linkedRule, minTierOf, privilegeState, rankLook,
+  BUILT, CATEGORIES, CONSUMED, DEFAULT_DOC, ENTRY_MUSIC, NAME_STYLE, NAME_STYLES, NOT_SUSPENDED, OP_ID, PRIVILEGE, PRIVILEGES, TIERS, linkedRule, minTierOf, privilegeState, rankLook,
   validateDoc,
 } from './rank-privilege-rules.mjs';
 
@@ -183,7 +183,7 @@ export async function rankTierOf(q, uid) {
 /** Their own on/off choices (a right they never touched is on), from a stored `prefs` object. */
 const prefsFrom = (raw) => Object.fromEntries(PRIVILEGES.filter((p) => p.toggle && typeof raw?.[p.key] === 'boolean').map((p) => [p.key, raw[p.key]]));
 /** What they picked where a right has choices (the username style), from a stored `choices` object. */
-const choicesFrom = (raw) => ({ nameStyle: NAME_STYLE.has(raw?.nameStyle) ? raw.nameStyle : null });
+const choicesFrom = (raw) => ({ nameStyle: NAME_STYLE.has(raw?.nameStyle) ? raw.nameStyle : null, entryMusic: ENTRY_MUSIC.has(raw?.entryMusic) ? raw.entryMusic : null });
 /** Their own on/off choices (a right they never touched is on). */
 export async function prefsOf(q, uid) {
   const r = await q.query('SELECT prefs FROM rank_user_preferences WHERE user_id = $1', [uid]);
@@ -421,7 +421,17 @@ export const rankPrivilegeRoutes = {
   async 'GET /api/ranks/me/preferences'(req) {
     const u = await auth(req);
     const [prefs, choices, tier] = await Promise.all([prefsOf(db, u.id), choicesOf(db, u.id), rankTierOf(db, u.id)]);
-    return { prefs, toggles: PRIVILEGES.filter((p) => p.toggle).map((p) => p.key), choices, nameStyles: stylesFor(tier) };
+    const music = PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC');
+    const musicOpen = tier > 0 && privilegeState(asBuilt(music), ruleFor(music), { tier, status: 'active' }).available;
+    return {
+      prefs,
+      toggles: PRIVILEGES.filter((p) => p.toggle).map((p) => p.key),
+      choices,
+      nameStyles: stylesFor(tier),
+      // Oda giriş müzikleri: whether their tier may pick one now, and from which tier it opens.
+      entryMusics: [...ENTRY_MUSIC.values()].map((x) => ({ key: x.key, name: x.name, unlocked: musicOpen })),
+      entryMusicFrom: minTierOf(ruleFor(music)),
+    };
   },
 
   async 'PATCH /api/ranks/me/preferences'(req) {
@@ -437,7 +447,13 @@ export const rankPrivilegeRoutes = {
       if (!p?.toggle) throw new HttpError(400, `Bu ayrıcalık açılıp kapatılamaz: ${String(k).slice(0, 40)}`);
       if (typeof v !== 'boolean') throw new HttpError(400, `${p.name}: açık / kapalı seçimi geçersiz`);
     }
-    for (const k of Object.keys(picked)) if (k !== 'nameStyle') throw new HttpError(400, `Bilinmeyen seçim: ${String(k).slice(0, 40)}`);
+    for (const k of Object.keys(picked)) if (k !== 'nameStyle' && k !== 'entryMusic') throw new HttpError(400, `Bilinmeyen seçim: ${String(k).slice(0, 40)}`);
+    if (picked.entryMusic !== undefined && picked.entryMusic !== null) {
+      // A tune is picked only while their Rütbe opens it; taking it off (null) is always allowed.
+      if (!ENTRY_MUSIC.has(picked.entryMusic)) throw new HttpError(400, 'Bilinmeyen giriş müziği');
+      const v = await privilegeOf(db, u.id, 'RANK_ROOM_ENTRY_MUSIC');
+      if (!v.available) throw REFUSALS[v.status](v);
+    }
     if (picked.nameStyle !== undefined && picked.nameStyle !== null) {
       // A style is picked only while their tier opens it (Rütbe Ayrıcalıklarım shows the rest locked); taking it off
       // (null) is always allowed.
