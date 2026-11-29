@@ -88,7 +88,7 @@ import { BOND_KINDS, bondTint, bubbleBondOf, jointEntries, roomBondKey, type Bon
 import { liveRequestBond } from '@/lib/live/bonds';
 import { Avatar } from '@/components/ui';
 import { AGENCIES } from '@/data/agency';
-import { COSMETICS, MUSIC_CATALOG, STANDARD_EMOJI, adminCapacity, cosmeticById, djCapacity, micCapacity, roomIdText, roomLevel, ROOM_LEVEL_REWARDS, type RoomTheme, type Track } from '@/data/catalog';
+import { COSMETICS, MUSIC_CATALOG, STANDARD_EMOJI, adminCapacity, cosmeticById, djCapacity, micCapacity, roomIdText, roomLevel, type RoomTheme, type Track } from '@/data/catalog';
 import { FAMILIES, INCOMING_GIFT_POOL, vipTier } from '@/data/economy';
 import { GATES, nobleInfo } from '@/data/status';
 import { RULES } from '@/data/rules';
@@ -99,6 +99,8 @@ import * as api from '@/lib/api';
 import { isLiveRoom, isLockedRoom, isMarkRefusal, liveGift, liveMode, liveRoomAnimation, message as errorText, myServerId, putRoomAnswer, refreshServerRoom, rememberUser, toLocal, toServer, updateServerRoom, useServerRoomList } from '@/lib/live';
 import { liveBackpackGift } from '@/lib/live/backpack';
 import { giftById, liveBossMinLevel, liveMemberLimit, refreshLiveCatalog } from '@/lib/live/catalog-live';
+import { levelUpText } from '@/lib/room-level-perks';
+import { liveRoomLevelRules } from '@/lib/room-level-live';
 import { liveSticker } from '@/lib/live/emoji-live';
 import { useLiveRoomSync } from '@/lib/live/room';
 import { useRoomTop } from '@/lib/live/room-contrib';
@@ -1486,7 +1488,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     xpRef.current += n;
     const after = roomLevel(xpRef.current);
     addRoomXp(n);
-    if (after > before) addMsg({ system: true, text: `🎉 Oda seviyesi Lv.${after} oldu! Açılan: ${ROOM_LEVEL_REWARDS[after - 1]}` });
+    if (after > before) addMsg({ system: true, text: levelUpText(after, liveRoomLevelRules()) });
   };
 
   // Announce a new holder once per change (deferred so it isn't a synchronous effect update). The mic stays as it
@@ -3969,6 +3971,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <RoomSheetSpace.Provider value={null}>
         <RoomSettingsScreen
           visible={panel === 'settings'}
+          info={{ id, title, cover }}
           onClose={closePanel}
           room={
             liveSettings

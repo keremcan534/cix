@@ -20,8 +20,6 @@ import { Avatar } from '@/components/ui';
 import {
   LOCK_MIN_LEVEL,
   MIC_COUNT_OPTIONS,
-  ROOM_LEVEL_REWARDS,
-  ROOM_LIMITS,
   ROOM_THEMES,
   ROOM_TYPES,
   ROOM_XP_THRESHOLDS,
@@ -35,6 +33,7 @@ import { serverRoomCode, userById } from '@/data/mock';
 import { RULES, pct } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel } from '@/lib/live/catalog-live';
+import { roomLevelProgress } from '@/lib/room-level-perks';
 import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
 import type { ServerOwnerStats } from '@/lib/api';
 import type { JoinMode, Membership } from '@/lib/room-follow';
@@ -45,7 +44,7 @@ import { useSheetMax } from '@/lib/sheet-space';
 import { PK_LINE } from '@/lib/seat-fit';
 import { compact } from '@/lib/compact';
 import type { MyRoom } from '@/store';
-import { SCRIM, colors, edge, gradient } from '@/theme';
+import { SCRIM, colors, edge } from '@/theme';
 import { Photo } from '@/components/photo';
 
 export type GiftLogRow = { id: string; from: string; to: string; emoji: string; name: string; count: number; coins: number; time: string; giftId?: string };
@@ -192,27 +191,40 @@ function Row({
 
 const Section = ({ title }: { title: string }) => <Text style={styles.section}>{title}</Text>;
 
-export function LevelTable({ xp, level }: { xp: number; level: number }) {
-  const next = ROOM_XP_THRESHOLDS[level];
-  const prev = ROOM_XP_THRESHOLDS[level - 1];
+/**
+ * Oda seviyesi as a row (owners, 29 Nov 2026: the level tile became a row that opens its own screen, app/oda-seviye,
+ * with the levels to swipe through): the badge, the level, how far to the next one.
+ */
+export function RoomLevelRow({ level, xp, onPress }: { level: number; xp: number | null; onPress: () => void }) {
+  const p = roomLevelProgress(xp ?? ROOM_XP_THRESHOLDS[level - 1], level);
   return (
-    <View style={{ gap: 6 }}>
-      <View style={styles.track}>
-        <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 8, width: next ? `${((xp - prev) / (next - prev)) * 100}%` : '100%' }} />
-      </View>
-      <Text style={styles.dim}>{next ? `${xp.toLocaleString('tr-TR')} / ${next.toLocaleString('tr-TR')} XP · sonraki ödül: ${ROOM_LEVEL_REWARDS[level]}` : `${xp} XP · maksimum seviye`}</Text>
-      <Text style={styles.dim}>XP kaynakları: hediye, katılım, mikrofonda konuşma, etkinlik, sohbet. Spam ve sahte işlemler XP üretmez.</Text>
-      <Text style={[styles.dim, { fontWeight: '800', marginTop: 4 }]}>Seviye · oda limiti · üye · yönetici</Text>
-      {ROOM_LEVEL_REWARDS.map((r, i) => (
-        <View key={r} style={[styles.levelRow, i + 1 === level && { borderColor: colors.primaryText }]}>
-          <ArtText art={roomLevelArt(i + 1)} size={20} style={[styles.dim, i < level && { color: '#fff' }, { fontWeight: '800' }]}>
-            {i < level ? '✅' : '🔒'} LV{i + 1} · {ROOM_LIMITS[i].rooms.toLocaleString('tr-TR')} · {ROOM_LIMITS[i].members.toLocaleString('tr-TR')} · {ROOM_LIMITS[i].admins}
-          </ArtText>
-          <Text style={[styles.dim, i < level && { color: '#fff' }]}>{r}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Oda seviyesi Lv.${level}, seviyeleri gör`}>
+      <LinearGradient colors={['#3B1747', '#231031']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.levelRowCard}>
+        <Image source={roomLevelArt(level)} style={{ width: 40, height: 40 }} accessibilityIgnoresInvertColors />
+        <View style={{ flex: 1, gap: 5 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={styles.levelRowTitle}>Oda seviyesi</Text>
+            <View style={styles.levelRowPill}>
+              <Text style={styles.levelRowPillText}>Lv.{level}</Text>
+            </View>
+          </View>
+          {xp !== null && (
+            <View style={styles.levelRowTrack}>
+              <LinearGradient colors={['#B4237A', '#E53C9A', '#F5C878']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 5, borderRadius: 3, width: `${Math.round(p.pct * 100)}%` }} />
+            </View>
+          )}
+          <Text style={styles.levelRowSub} numberOfLines={1}>
+            {p.next === null ? 'En yüksek seviye' : xp !== null ? `Lv.${p.next} için ${p.need.toLocaleString('tr-TR')} XP daha` : 'Seviyeleri ve açılanları gör'}
+          </Text>
         </View>
-      ))}
-    </View>
+        <Ionicons name="chevron-forward" size={20} color="#F5C878" />
+      </LinearGradient>
+    </Pressable>
   );
+}
+/** Opens the Oda Seviyesi screen for a room (its level, its XP when known, its name and cover for the top card). */
+export function openRoomLevels(o: { level: number; xp: number | null; title?: string; cover?: string; id?: string }) {
+  router.push({ pathname: '/oda-seviye', params: { level: String(o.level), ...(o.xp !== null && { xp: String(o.xp) }), ...(o.title && { title: o.title }), ...(o.cover && { cover: o.cover }), ...(o.id && { id: o.id }) } });
 }
 
 // --- Room info card -------------------------------------------------------------------
@@ -374,15 +386,8 @@ export function RoomInfoSheet({
             </View>
           )}
 
+          <RoomLevelRow level={level} xp={xp ?? null} onPress={() => (onClose(), openRoomLevels({ level, xp: xp ?? null, title, cover, id: roomId }))} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Pressable style={{ flex: 1 }} onPress={() => setSub('level')} accessibilityLabel="Oda seviyesi">
-              <LinearGradient colors={['#0E7490', '#155E75']} style={[styles.card, { flexGrow: 1 }]}>
-                <Text style={styles.cardLabel}>Oda seviyesi</Text>
-                <ArtText art={roomLevelArt(level)} size={26} style={styles.cardValue}>
-                  Lv.{level}
-                </ArtText>
-              </LinearGradient>
-            </Pressable>
             {/* The owner's family: the server's in a live build (their profile), else the demo's. */}
             <Pressable style={{ flex: 1 }} onPress={() => (clan ? (onClose(), router.push(clan.href)) : owner && (onClose(), router.push('/aile')))} accessibilityLabel="Aile">
               <LinearGradient colors={['#15803D', '#166534']} style={[styles.card, { flexGrow: 1 }]}>
@@ -490,9 +495,6 @@ export function RoomInfoSheet({
         </View>
       </View>
 
-      <BottomSheet visible={sub === 'level'} onClose={() => setSub(null)} title={`Oda seviyesi Lv.${level}`}>
-        <LevelTable xp={xp ?? ROOM_XP_THRESHOLDS[level - 1]} level={level} />
-      </BottomSheet>
 
       <BottomSheet visible={sub === 'traffic'} onClose={() => setSub(null)} title="Trafik paneli">
         {live ? <LiveTraffic stats={ownerStats ?? null} /> : <Traffic peak={stats.peak} minutes={stats.minutes} />}
@@ -690,8 +692,7 @@ type Picker =
   | 'limit'
   | 'blacklist'
   | 'admins'
-  | 'log'
-  | 'level';
+  | 'log';
 
 export function RoomSettingsScreen({
   visible,
@@ -714,10 +715,13 @@ export function RoomSettingsScreen({
   sections = [],
   look,
   bossCfg = BOSS_SEAT_DEFAULTS,
+  info,
 }: {
   visible: boolean;
   onClose: () => void;
   room: MyRoom;
+  /** The room's name, cover and id, for the Oda Seviyesi screen's top card. */
+  info?: { id: string; title: string; cover: string };
   update: (p: Partial<MyRoom>) => void;
   level: number;
   vipLevel: number;
@@ -801,7 +805,7 @@ export function RoomSettingsScreen({
             </View>
           )}
           <Row label="Oda Günlüğü" onPress={() => setPicker('log')} />
-          <Row label={`Oda seviyesi`} value={`Lv.${level}`} valueArt={roomLevelArt(level)} onPress={() => setPicker('level')} />
+          <Row label={`Oda seviyesi`} value={`Lv.${level}`} valueArt={roomLevelArt(level)} onPress={() => (onClose(), openRoomLevels({ level, xp: room.xp ?? null, title: info?.title, cover: info?.cover, id: info?.id }))} />
 
           {look?.available && (
             <>
@@ -1042,9 +1046,6 @@ export function RoomSettingsScreen({
         ))}
       </BottomSheet>
 
-      <BottomSheet visible={picker === 'level'} onClose={close} title={`Oda seviyesi Lv.${level}`}>
-        <LevelTable xp={room.xp} level={level} />
-      </BottomSheet>
     </Modal>
   );
 }
@@ -1368,6 +1369,12 @@ const styles = StyleSheet.create({
   coverLabel: { position: 'absolute', bottom: 0, left: 0, right: 0, textAlign: 'center', color: '#fff', fontSize: 12, backgroundColor: 'rgba(0,0,0,0.5)', borderBottomLeftRadius: 10, borderBottomRightRadius: 10, paddingVertical: 2, overflow: 'hidden' },
   bigTitle: { color: '#fff', fontWeight: '900', fontSize: 20, flexShrink: 1 },
   card: { borderRadius: 12, padding: 12, gap: 6, minHeight: 64 },
+  levelRowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: 'rgba(245,200,120,0.45)' },
+  levelRowTitle: { color: '#FFF4F8', fontSize: 15, fontWeight: '800' },
+  levelRowPill: { backgroundColor: '#E53C9A', borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1 },
+  levelRowPillText: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  levelRowTrack: { height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
+  levelRowSub: { color: '#D7B9CB', fontSize: 12 },
   cardLabel: { color: '#fff', fontSize: 13, fontWeight: '600' },
   cardValue: { color: '#fff', fontSize: 16, fontWeight: '900' },
   bell: { backgroundColor: colors.red, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, marginRight: 6 },
