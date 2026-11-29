@@ -7,6 +7,7 @@ import {
   APP_MARKS,
   activeMark,
   durationText,
+  giftWord,
   leftText,
   markLayerOf,
   markLine,
@@ -132,10 +133,38 @@ describe('Profil izleri: söylenenler', () => {
     assert.equal(markLine(clean, 'Can', 'x', 'Ayşe'), '💧 Can, Ayşe kişisinin profilindeki izi temizledi');
   });
 
+  test('resmi olan hediye: satır resmiyle başlar, hediyeyi bugünkü adıyla söyler, eski emojiyi değil (30 Kasım 2026)', () => {
+    // Kar Topu (❄️) panelde Büyülü Meşale oldu, emojisi satırda ❄️ kaldı; temizleyen de resmiyle ve adıyla.
+    const leave = { role: 'leave' as const, kind: 'kar', gift: 'g-mesale', emoji: '❄️', until: NOW + 24 * H, hours: 24, clean: '💘', cleanGift: 'g-kalp' };
+    const words = { lead: true, gift: 'Büyülü Meşale', clean: 'Kalp Suyu' };
+    assert.equal(markLine(leave, 'KaaN', 'x', 'ARTEMİS', words), 'ARTEMİS: profilinde 24 saat iz kalır ya da biri Kalp Suyu gönderene kadar');
+    assert.equal(markLine(leave, 'KaaN', 'me', 'Ben', words), 'KaaN sana Büyülü Meşale attı; 24 saat kalır ya da biri Kalp Suyu gönderene kadar');
+    const clean = { role: 'clean' as const, kind: 'kar', gift: 'g-kalp', emoji: '💘' };
+    assert.equal(markLine(clean, 'Asasa', 'x', 'ARTEMİS', { lead: true, gift: 'Kalp Suyu', clean: null }), 'Asasa, ARTEMİS kişisinin profilindeki izi temizledi');
+    // Resmi olmayan hediye: emoji, eskisi gibi.
+    assert.equal(markLine(leave, 'KaaN', 'x', 'ARTEMİS', { lead: false, gift: '❄️', clean: '💘' }), '❄️ ARTEMİS: profilinde 24 saat iz kalır ya da biri 💘 gönderene kadar');
+    for (const line of [markLine(leave, 'KaaN', 'x', 'ARTEMİS', words), markLine(leave, 'KaaN', 'me', 'Ben', words)]) assert.ok(!line?.includes('❄️') && !line?.includes('💘'), 'eski emoji yok');
+    assert.equal(giftWord({ emoji: '❄️', name: 'Büyülü Meşale' }, true), 'Büyülü Meşale');
+    assert.equal(giftWord({ emoji: '❄️', name: 'Büyülü Meşale' }, false), '❄️');
+    assert.equal(giftWord({ emoji: '❄️', name: '  ' }, true), '❄️', 'adı yoksa emoji');
+    assert.equal(giftWord({ emoji: '❄️' }, true), '❄️');
+  });
+
+  test('temizleyen hediyenin kimliği okunur; bozuksa yok sayılır, eski sunucu göndermez', () => {
+    const base = { role: 'leave', kind: 'kaka', gift: 'k1', emoji: '💩', until: new Date(NOW + H).toISOString(), minutes: 60, clean: '💧' };
+    assert.equal(parseMarkNews({ ...base, cleanGift: 'k2' })?.cleanGift, 'k2');
+    assert.equal(parseMarkNews({ ...base, cleanGift: 'k 2<' })?.cleanGift, undefined);
+    assert.equal(parseMarkNews({ ...base, cleanGift: 5 })?.cleanGift, undefined);
+    assert.equal(parseMarkNews(base)?.cleanGift, undefined);
+    assert.equal(parseMarkNews(base)?.clean, '💧');
+  });
+
   test('kendi profilimdeki not: kim, ne kadar, ne temizler', () => {
     const m: ProfileMark = { kind: 'kaka', gift: 'k1', emoji: '💩', until: NOW + 3 * H, from: { id: 'a', name: 'Ali' } };
     assert.equal(ownMarkNote(m, '💧', NOW), 'Ali bıraktı. Profilindeki 💩 izi 3 saat sonra gider ya da biri 💧 gönderince temizlenir.');
     assert.equal(ownMarkNote({ ...m, from: null }, null, NOW), 'Profilindeki 💩 izi 3 saat sonra gider.');
+    // Resmi olan hediyeler adıyla.
+    assert.equal(ownMarkNote({ ...m, emoji: '❄️' }, 'Kalp Suyu', NOW, 'Büyülü Meşale'), 'Ali bıraktı. Profilindeki Büyülü Meşale izi 3 saat sonra gider ya da biri Kalp Suyu gönderince temizlenir.');
   });
 
   test('hediye paneli: iz istemeyen alıcı; tek kişi, hepsi, bazıları', () => {
@@ -235,6 +264,14 @@ describe('Muzip hediyeler: türler, dakika, çizim', () => {
     ]);
     assert.equal(many, 'Bazı hediyeler alıcının profil fotoğrafında iz bırakır: 💩 Kaka Şakası (24 saat, 💧 temizler), 🩴 Terlik Geldi! (24 saat, 🪟 temizler), ❄️ Kar Topu (1 saat 30 dakika) ve 1 hediye daha. Aynı anda tek iz kalır. Kimlerin iz bırakabileceğini herkes Ayarlar › Gizlilik’ten seçer.');
     for (const line of [one, many]) assert.ok(!/harca|temizlet|satın/i.test(line ?? ''), 'harcamaya itmez');
+    // Resmi olan hediye (emoji boş): adıyla, eski emoji olmadan.
+    const art = shelfNoteOf([{ leave: { emoji: '', name: 'Büyülü Meşale' }, minutes: 90, clean: { emoji: '', name: 'Kalp Suyu' } }]);
+    assert.equal(art, 'Büyülü Meşale alıcının profil fotoğrafında 1 saat 30 dakika iz bırakır; Kalp Suyu izi temizler. Kimlerin iz bırakabileceğini herkes Ayarlar › Gizlilik’ten seçer.');
+    const mixed = shelfNoteOf([
+      { leave: { emoji: '', name: 'Büyülü Meşale' }, minutes: 90, clean: { emoji: '', name: 'Kalp Suyu' } },
+      { leave: { emoji: '💩', name: 'Kaka Şakası' }, minutes: 1440, clean: { emoji: '💧', name: 'Temizlik Suyu' } },
+    ]);
+    assert.equal(mixed, 'Bazı hediyeler alıcının profil fotoğrafında iz bırakır: Büyülü Meşale (1 saat 30 dakika, Kalp Suyu temizler), 💩 Kaka Şakası (24 saat, 💧 temizler). Aynı anda tek iz kalır. Kimlerin iz bırakabileceğini herkes Ayarlar › Gizlilik’ten seçer.');
   });
 });
 

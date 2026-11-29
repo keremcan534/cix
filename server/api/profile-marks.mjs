@@ -29,11 +29,11 @@
 // Gizlilik choice that changes who may mark them) reaches the rooms the person is in as their look (economy.mjs
 // announceLook).
 import { HttpError, auth, clientIp, db, readJson, tx, userId } from './core.mjs';
-import { allGifts, giftEmojiOf, giftNameOf } from './custom-gifts.mjs';
+import { allGifts, giftEmojiOf, giftNameOf, giftWordOf } from './custom-gifts.mjs';
 import { live } from './live-settings.mjs';
 import { kindsCatalog, markKindOf, markKindOn } from './mark-kinds.mjs';
 import { panelDetail } from './panel.mjs';
-import { KIND, MARK_GIFTS, MARK_ROLES, hoursFor, keptNote, markNotice, marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
+import { KIND, MARK_GIFTS, MARK_ROLES, hoursFor, keptNote, markPushText, marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
 
 /** Profil izleri run (Canlı ayarlar › Profil izleri › süre above 0). */
 export const marksOn = (s = live()) => Number(s.markHours) > 0;
@@ -50,13 +50,21 @@ const markOut = (m) => ({ kind: m.kind, gift: m.gift_id, emoji: giftEmojiOf(m.gi
  */
 export const marksView = (rows, s = live()) => (marksOn(s) && Array.isArray(rows) ? rows.filter((m) => markKindOn(m.kind)).map(markOut) : []);
 
-/** The emoji of the gift that cleans `kind` now (the cheapest on the shelves), or null when none does. */
-export function cleanEmojiOf(kind, s = live()) {
-  const g = allGifts()
+/** The gift that cleans `kind` now (the cheapest on the shelves), or undefined when none does. */
+export const cleanGiftOf = (kind, s = live()) =>
+  allGifts()
     .filter((x) => x.enabled && !s.giftsHidden.has(x.id) && x.mark?.role === 'clean' && x.mark.kind === kind)
     .sort((a, b) => a.price - b.price)[0];
-  return g ? g.emoji : null;
-}
+/** The emoji of the gift that cleans `kind` now, or null when none does. */
+export const cleanEmojiOf = (kind, s = live()) => cleanGiftOf(kind, s)?.emoji ?? null;
+/**
+ * A leave's cleaning gift for the packet: `clean` its emoji (every app), `cleanGift` its id (an app since 30 Nov 2026
+ * draws its picture and name, which staff may have changed since its emoji).
+ */
+const cleanFields = (kind, s) => {
+  const g = cleanGiftOf(kind, s);
+  return { clean: g?.emoji ?? null, cleanGift: g?.id ?? null };
+};
 
 /**
  * Why `name` refuses a mark from this sender (their Gizlilik rule, privacy.mjs marksFrom): the 403 a send gets, the
@@ -128,7 +136,7 @@ export async function markGift(c, { gift, from, to, eventId, s = live() }) {
       hours: hoursFor(shows),
       minutes: shows,
       again: same.length > 0,
-      clean: cleanEmojiOf(rule.kind, s),
+      ...cleanFields(rule.kind, s),
     };
   }
   const r = await c.query(
@@ -152,15 +160,18 @@ export async function markOfEvent(eventId, s = live()) {
   const left = r.rows.find((m) => m.left_now);
   if (left && markKindOn(left.kind)) {
     const minutes = Math.max(1, Math.round((new Date(left.expires_at) - new Date(left.created_at)) / 60_000));
-    return { role: 'leave', kind: left.kind, gift: left.gift_id, emoji: giftEmojiOf(left.gift_id) ?? '💩', until: new Date(left.expires_at).toISOString(), hours: hoursFor(minutes), minutes, again: false, clean: cleanEmojiOf(left.kind, s) };
+    return { role: 'leave', kind: left.kind, gift: left.gift_id, emoji: giftEmojiOf(left.gift_id) ?? '💩', until: new Date(left.expires_at).toISOString(), hours: hoursFor(minutes), minutes, again: false, ...cleanFields(left.kind, s) };
   }
   const clean = r.rows.find((m) => m.cleaned);
   const by = clean && (await db.query('SELECT gift_id FROM gift_events WHERE id = $1', [eventId])).rows[0];
   return by ? { role: 'clean', kind: clean.kind, gift: by.gift_id, emoji: giftEmojiOf(by.gift_id) ?? '💧' } : null;
 }
 
-/** The push a gift outside a room sends when it left a mark ("X sana 💩 attı; 24 saat kalır…"); null for any other gift. */
-export const markPushBody = (mark, fromName) => (mark?.role === 'leave' ? markNotice(fromName, mark.emoji, mark.minutes ?? (mark.hours ?? 24) * 60, mark.clean) : null);
+/**
+ * The push a gift outside a room sends when it left a mark ("X sana 💩 attı; 24 saat kalır…"); null for any other gift.
+ * A gift with a picture is named by its name (giftWordOf): its emoji may be one it had before staff re-drew it.
+ */
+export const markPushBody = (mark, fromName) => markPushText(mark, fromName, giftWordOf);
 
 /**
  * Which Profil izleri a catalog request asks for (GET /api/catalog `marks`, more than one allowed): 2 the kinds and

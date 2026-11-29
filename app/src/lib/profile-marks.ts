@@ -24,6 +24,8 @@ export type MarkNews = {
   hours?: number;
   minutes?: number;
   clean?: string | null;
+  /** The gift that cleans it (a server since 30 Nov 2026): its picture and name for the room's line. */
+  cleanGift?: string | null;
   again?: boolean;
 };
 /** A kind as the server says it is now (marks=2): its name, its overlay (url + version), its own minutes. */
@@ -136,6 +138,7 @@ export function parseMarkNews(x: unknown): MarkNews | null {
     hours: hoursOf(m.hours) ?? (minutes ? Math.min(168, Math.ceil(minutes / 60)) : MARK_HOURS),
     ...(minutes ? { minutes } : {}),
     clean: typeof m.clean === 'string' && m.clean.trim() && m.clean.length <= 16 ? m.clean.trim() : null,
+    ...(typeof m.cleanGift === 'string' && GIFT_ID.test(m.cleanGift) ? { cleanGift: m.cleanGift } : {}),
     again: m.again === true,
   };
 }
@@ -191,25 +194,42 @@ export const markNotice = (fromName: string, emoji: string, minutes: number, cle
   `${fromName} sana ${emoji} attı; ${durationText(minutes)} kalır${clean ? ` ya da biri ${clean} gönderene kadar` : ''}`;
 
 /**
- * The room's chat line for a gift's news, or null when there is nothing to say. `to` is 'me' for my own photo; names
- * stand alone (no suffix after them).
+ * How a line names a gift: by its name when it has a picture, else by its emoji. Staff may re-draw a gift in the panel
+ * (Kar Topu became Büyülü Meşale, 30 Nov 2026) and its old emoji stays on the row: a line then shows the picture and the
+ * name as they are now, never the old emoji.
  */
-export function markLine(news: MarkNews, fromName: string, to: 'me' | string, toName: string): string | null {
+export const giftWord = (gift: { emoji: string; name?: string | null }, hasArt: boolean) => (hasArt && gift.name?.trim() ? gift.name.trim() : gift.emoji);
+
+/**
+ * How the room's line draws its gifts: `lead` the gift's picture goes before the line (no emoji there then), `gift` and
+ * `clean` the words for the gift that did it and for the one that cleans (giftWord). None: the emojis, as before.
+ */
+export type MarkWords = { lead: boolean; gift: string; clean: string | null };
+
+/**
+ * The room's chat line for a gift's news, or null when there is nothing to say. `to` is 'me' for my own photo; names
+ * stand alone (no suffix after them). `words`: the gifts' pictures and names as this phone has them (MarkWords).
+ */
+export function markLine(news: MarkNews, fromName: string, to: 'me' | string, toName: string, words?: MarkWords): string | null {
+  const head = words?.lead ? '' : `${news.emoji} `;
   if (news.role === 'leave') {
     const minutes = newsMinutes(news);
-    if (to === 'me') return markNotice(fromName, news.emoji, minutes, news.clean);
-    return `${news.emoji} ${toName}: profilinde ${durationText(minutes)} iz kalır${news.clean ? ` ya da biri ${news.clean} gönderene kadar` : ''}`;
+    const gift = words?.gift ?? news.emoji;
+    const clean = words ? words.clean : news.clean;
+    if (to === 'me') return markNotice(fromName, gift, minutes, clean);
+    return `${head}${toName}: profilinde ${durationText(minutes)} iz kalır${clean ? ` ya da biri ${clean} gönderene kadar` : ''}`;
   }
-  return to === 'me' ? `${news.emoji} ${fromName} profilindeki izi temizledi` : `${news.emoji} ${fromName}, ${toName} kişisinin profilindeki izi temizledi`;
+  return to === 'me' ? `${head}${fromName} profilindeki izi temizledi` : `${head}${fromName}, ${toName} kişisinin profilindeki izi temizledi`;
 }
 
 /**
  * My own profile's line under my photo while a mark shows: who left it, how long is left and how it comes off. Never
  * a "spend more" nudge, and never a free removal (the owners' decision): it goes by itself or when someone cleans it.
+ * `word`: how it names the gift that left it (giftWord: its name when it has a picture).
  */
-export function ownMarkNote(mark: ProfileMark, clean: string | null, now = Date.now()): string {
+export function ownMarkNote(mark: ProfileMark, clean: string | null, now = Date.now(), word: string = mark.emoji): string {
   const who = mark.from?.name ? `${mark.from.name} bıraktı. ` : '';
-  return `${who}Profilindeki ${mark.emoji} izi ${leftText(mark.until, now)} sonra gider${clean ? ` ya da biri ${clean} gönderince temizlenir` : ''}.`;
+  return `${who}Profilindeki ${word} izi ${leftText(mark.until, now)} sonra gider${clean ? ` ya da biri ${clean} gönderince temizlenir` : ''}.`;
 }
 
 // --- Drawing ---------------------------------------------------------------------------------------------------
@@ -294,7 +314,10 @@ export function previewFaceOf(foto: unknown, apiBase: string): string | null {
   return /^[A-Za-z0-9._~%/-]+(\?[A-Za-z0-9=&._~%-]*)?$/.test(rest) && !rest.split('/').includes('..') ? foto : null;
 }
 
-/** A pair on the Muzip shelf: the gift that leaves a mark, how long, and the gift that cleans it (none: time alone). */
+/**
+ * A pair on the Muzip shelf: the gift that leaves a mark, how long, and the gift that cleans it (none: time alone). An
+ * empty emoji: the gift has a picture, named alone (giftWord).
+ */
 export type MarkPair = { leave: { emoji: string; name: string }; minutes: number; clean: { emoji: string; name: string } | null };
 /**
  * The Muzip shelf's note while gifts on it leave a mark: what they do, how long, what cleans them and that anyone may
@@ -303,11 +326,12 @@ export type MarkPair = { leave: { emoji: string; name: string }; minutes: number
 export function shelfNoteOf(pairs: readonly MarkPair[]): string | null {
   if (!pairs.length) return null;
   const tail = ' Kimlerin iz bırakabileceğini herkes Ayarlar › Gizlilik’ten seçer.';
+  const both = (g: { emoji: string; name: string }) => (g.emoji ? `${g.emoji} ${g.name}` : g.name);
   if (pairs.length === 1) {
     const [p] = pairs;
-    return `${p.leave.emoji} ${p.leave.name} alıcının profil fotoğrafında ${durationText(p.minutes)} iz bırakır${p.clean ? `; ${p.clean.emoji} ${p.clean.name} izi temizler` : ''}.${tail}`;
+    return `${both(p.leave)} alıcının profil fotoğrafında ${durationText(p.minutes)} iz bırakır${p.clean ? `; ${both(p.clean)} izi temizler` : ''}.${tail}`;
   }
-  const shown = pairs.slice(0, 3).map((p) => `${p.leave.emoji} ${p.leave.name} (${durationText(p.minutes)}${p.clean ? `, ${p.clean.emoji} temizler` : ''})`);
+  const shown = pairs.slice(0, 3).map((p) => `${both(p.leave)} (${durationText(p.minutes)}${p.clean ? `, ${p.clean.emoji || p.clean.name} temizler` : ''})`);
   const more = pairs.length > 3 ? ` ve ${pairs.length - 3} hediye daha` : '';
   return `Bazı hediyeler alıcının profil fotoğrafında iz bırakır: ${shown.join(', ')}${more}. Aynı anda tek iz kalır.${tail}`;
 }

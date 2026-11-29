@@ -1129,7 +1129,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     };
   });
   // Profil izleri: a mark left or cleaned here (lib/live/marks-live), one line per gift.
-  useMarkLines(id, (text, key) => addMsg({ id: key, system: true, text }));
+  useMarkLines(id, (text, key, icon) => addMsg({ id: key, system: true, text, ...(icon ? { icon } : {}) }));
   // A room note after a server call went through (so online), straight into the feed.
   const sysNote = (text: string) => setMessages((list) => mergeFeed(list, [{ system: true, text, id: msgId(), at: stamp() }]));
   /** Sohbeti temizle: the chat empties, one line says who did it. */

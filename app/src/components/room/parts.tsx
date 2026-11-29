@@ -584,9 +584,11 @@ export function ChatLine({
     );
   }
   if (msg.system) {
+    // A line about a gift (Profil izleri) leads with the gift's picture as it is now, never an emoji it once had.
     return (
-      <View style={styles.systemMsg}>
-        <Text style={styles.systemText}>{msg.text}</Text>
+      <View style={[styles.systemMsg, msg.icon && styles.systemRow]}>
+        {msg.icon && <GiftArt giftId={msg.icon.giftId} emoji={msg.icon.emoji} size={18} />}
+        <Text style={[styles.systemText, msg.icon && { flexShrink: 1 }]}>{msg.text}</Text>
       </View>
     );
   }
@@ -905,6 +907,7 @@ const styles = StyleSheet.create({
   // Room events stay in the background of the conversation: no box shouting over people's messages.
   systemMsg: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, maxWidth: '92%' },
   systemText: { color: '#B9C7DE', fontSize: 12 },
+  systemRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // The community rules on entering a room: SimilarClub's own notice, set apart from people's lines and room notes.
   noticeMsg: { alignSelf: 'stretch', gap: 4, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: 'rgba(246,189,96,0.08)', borderWidth: 1, borderColor: 'rgba(246,189,96,0.35)' },
   noticeHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },

@@ -118,6 +118,18 @@ export function markNotice(fromName, emoji, minutes, clean) {
 }
 
 /**
+ * The push a gift outside a room sends when it left a mark (markNotice), null for any other news. `wordOf(giftId)`: how
+ * the text names a gift now (custom-gifts.mjs giftWordOf: its name when staff gave it a picture, since its emoji may
+ * be one it had before; null for none); the packet's emojis when it says nothing. `cleanGift` is the cleaning gift's id
+ * (a server since 30 Nov 2026).
+ */
+export function markPushText(mark, fromName, wordOf = () => null) {
+  if (mark?.role !== 'leave') return null;
+  const clean = mark.clean ? ((mark.cleanGift && wordOf(mark.cleanGift)) ?? mark.clean) : null;
+  return markNotice(fromName, wordOf(mark.gift) ?? mark.emoji, mark.minutes ?? (mark.hours ?? 24) * 60, clean);
+}
+
+/**
  * What a leave gift does while `name`'s photo shows a mark of another kind (the owners' decision, 20 Nov 2026): nothing
  * to the mark; the gift goes as a plain gift. The sentence the sender's app shows (the send's answer `markNote`; the
  * name stands alone, as everywhere: no suffix after a name anyone chose).
