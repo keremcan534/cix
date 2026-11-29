@@ -19,10 +19,11 @@
 // the owners decide (rank-privilege-rules.mjs FEE_HELP).
 
 import { HttpError, auth, db, env, limit, readJson } from './core.mjs';
-import { LIVE, statusOf } from './economy.mjs';
+import { LIVE, announceLook, statusOf } from './economy.mjs';
 import { nobleTierOf, perkFrom } from './levels.mjs';
 import {
-  BUILT, CATEGORIES, CONSUMED, DEFAULT_DOC, NOT_SUSPENDED, OP_ID, PRIVILEGE, PRIVILEGES, TIERS, linkedRule, minTierOf, privilegeState, validateDoc,
+  BUILT, CATEGORIES, CONSUMED, DEFAULT_DOC, NAME_STYLE, NAME_STYLES, NOT_SUSPENDED, OP_ID, PRIVILEGE, PRIVILEGES, TIERS, linkedRule, minTierOf, privilegeState, rankLook,
+  validateDoc,
 } from './rank-privilege-rules.mjs';
 
 const positive = (v, d) => {
@@ -174,11 +175,19 @@ export async function rankTierOf(q, uid) {
   return r.rows[0].free ? Number(r.rows[0].tier ?? 0) : 0;
 }
 
+/** Their own on/off choices (a right they never touched is on), from a stored `prefs` object. */
+const prefsFrom = (raw) => Object.fromEntries(PRIVILEGES.filter((p) => p.toggle && typeof raw?.[p.key] === 'boolean').map((p) => [p.key, raw[p.key]]));
+/** What they picked where a right has choices (the username style), from a stored `choices` object. */
+const choicesFrom = (raw) => ({ nameStyle: NAME_STYLE.has(raw?.nameStyle) ? raw.nameStyle : null });
 /** Their own on/off choices (a right they never touched is on). */
 export async function prefsOf(q, uid) {
   const r = await q.query('SELECT prefs FROM rank_user_preferences WHERE user_id = $1', [uid]);
-  const raw = r.rows[0]?.prefs ?? {};
-  return Object.fromEntries(PRIVILEGES.filter((p) => p.toggle && typeof raw[p.key] === 'boolean').map((p) => [p.key, raw[p.key]]));
+  return prefsFrom(r.rows[0]?.prefs);
+}
+/** What they picked (Rütbe Ayrıcalıklarım): { nameStyle }. */
+export async function choicesOf(q, uid) {
+  const r = await q.query('SELECT choices FROM rank_user_preferences WHERE user_id = $1', [uid]);
+  return choicesFrom(r.rows[0]?.choices);
 }
 
 /**
@@ -206,6 +215,21 @@ export function buildForTest(keys) {
   for (const k of keys) builtForTest.add(defOf(k).key);
 }
 const asBuilt = (p) => (builtForTest.has(p.key) ? { ...p, status: 'ready' } : p);
+
+/**
+ * What others see of a person's Rütbe (economy.mjs looksOf `rank`), from their running unsuspended `tier` and their
+ * stored prefs and choices: null without a tier or when they hid their badge (then nothing of their Rütbe shows).
+ */
+export function rankLookOf(tier, prefs, choices) {
+  if (!tier || prefs?.RANK_BADGE === false) return null;
+  return rankLook(Number(tier), prefsFrom(prefs), choicesFrom(choices), ruleFor, asBuilt);
+}
+/** The username styles with whether `tier` (0: none) may wear each now. */
+const stylesFor = (tier) => {
+  const p = PRIVILEGE.get('RANK_USERNAME_STYLE');
+  const open = tier > 0 && privilegeState(asBuilt(p), ruleFor(p), { tier, status: 'active' }).available;
+  return NAME_STYLES.map((x) => ({ key: x.key, name: x.name, kind: x.kind, minTier: x.minTier, minTierName: tierName(x.minTier), unlocked: open && x.minTier <= tier }));
+};
 
 const viewOf = (p, rule, member, prefs, used) => {
   const s = privilegeState(asBuilt(p), rule, member, { pref: prefs[p.key], used: used.get(p.key) ?? 0 });
@@ -368,25 +392,42 @@ export const rankPrivilegeRoutes = {
 
   async 'GET /api/ranks/me/preferences'(req) {
     const u = await auth(req);
-    return { prefs: await prefsOf(db, u.id), toggles: PRIVILEGES.filter((p) => p.toggle).map((p) => p.key) };
+    const [prefs, choices, tier] = await Promise.all([prefsOf(db, u.id), choicesOf(db, u.id), rankTierOf(db, u.id)]);
+    return { prefs, toggles: PRIVILEGES.filter((p) => p.toggle).map((p) => p.key), choices, nameStyles: stylesFor(tier) };
   },
 
   async 'PATCH /api/ranks/me/preferences'(req) {
     const u = await auth(req);
     limit(`rank-prefs:${u.id}`, 30, 'Çok fazla değişiklik, biraz bekle');
     const b = await readJson(req);
-    const given = b?.prefs && typeof b.prefs === 'object' && !Array.isArray(b.prefs) ? b.prefs : null;
-    if (!given || !Object.keys(given).length) throw new HttpError(400, 'Değiştirilecek ayar gerekli');
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+    const given = obj(b?.prefs) ?? {};
+    const picked = obj(b?.choices) ?? {};
+    if (!Object.keys(given).length && !Object.keys(picked).length) throw new HttpError(400, 'Değiştirilecek ayar gerekli');
     for (const [k, v] of Object.entries(given)) {
       const p = PRIVILEGE.get(k);
       if (!p?.toggle) throw new HttpError(400, `Bu ayrıcalık açılıp kapatılamaz: ${String(k).slice(0, 40)}`);
       if (typeof v !== 'boolean') throw new HttpError(400, `${p.name}: açık / kapalı seçimi geçersiz`);
     }
+    for (const k of Object.keys(picked)) if (k !== 'nameStyle') throw new HttpError(400, `Bilinmeyen seçim: ${String(k).slice(0, 40)}`);
+    if (picked.nameStyle !== undefined && picked.nameStyle !== null) {
+      // A style is picked only while their tier opens it (Rütbe Ayrıcalıklarım shows the rest locked); taking it off
+      // (null) is always allowed.
+      const style = NAME_STYLE.get(picked.nameStyle);
+      if (!style) throw new HttpError(400, 'Bilinmeyen kullanıcı adı stili');
+      const v = await privilegeOf(db, u.id, 'RANK_USERNAME_STYLE');
+      if (!v.available) throw REFUSALS[v.status](v);
+      const tier = await rankTierOf(db, u.id);
+      if (style.minTier > tier) throw err(403, `${style.name} stili ${tierName(style.minTier)} ve üzeri rütbelerde açılır`, 'rank_required', { requiredRank: style.minTier });
+    }
     await db.query(
-      `INSERT INTO rank_user_preferences (user_id, prefs) VALUES ($1, $2)
-       ON CONFLICT (user_id) DO UPDATE SET prefs = rank_user_preferences.prefs || EXCLUDED.prefs, updated_at = now()`,
-      [u.id, JSON.stringify(given)],
+      `INSERT INTO rank_user_preferences (user_id, prefs, choices) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id) DO UPDATE SET prefs = rank_user_preferences.prefs || EXCLUDED.prefs,
+                                           choices = rank_user_preferences.choices || EXCLUDED.choices, updated_at = now()`,
+      [u.id, JSON.stringify(given), JSON.stringify(picked)],
     );
-    return { prefs: await prefsOf(db, u.id) };
+    // Rooms they are in see the change at once (their badge, name style; economy.mjs looksOf).
+    void announceLook(u.id);
+    return { prefs: await prefsOf(db, u.id), choices: await choicesOf(db, u.id) };
   },
 };

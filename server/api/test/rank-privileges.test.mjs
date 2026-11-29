@@ -92,7 +92,7 @@ describe('Rütbe ayrıcalıkları: okuma ve yetki', () => {
     assert.deepEqual([tr.requiredRank, tr.requiredRankName, tr.soon, tr.routeKey], [3, 'Kont', true, 'rank.translation']);
     const badge = m.privileges.find((p) => p.key === 'RANK_BADGE');
     assert.deepEqual([badge.requiredRank, badge.soon], [1, false]);
-    assert.deepEqual(m.privileges.filter((p) => !p.soon).map((p) => p.key).sort(), ['RANK_BADGE', 'RANK_ENTRY_EFFECT']);
+    assert.deepEqual(m.privileges.filter((p) => !p.soon).map((p) => p.key).sort(), ['RANK_BADGE', 'RANK_ENTRY_EFFECT', 'RANK_MEMBER_LIST', 'RANK_PRIVILEGE_SETTINGS', 'RANK_PROFILE_CARD', 'RANK_USERNAME_STYLE']);
   });
 });
 
@@ -367,5 +367,80 @@ describe('Rütbe ayrıcalıkları: günlük kota (motorun kendisi)', () => {
     eng.buildForTest([]);
     const usage = await ok(call('GET', '/api/ranks/me/usage', null, high.session), 'kullanım');
     assert.deepEqual(usage.usage.find((x) => x.key === KEY), { key: KEY, quotaType: 'daily', quota: null, usedQuota: 100, remainingQuota: null, status: 'soon' }, 'API kendi sürecinde: çeviri yapılmadı');
+  });
+});
+
+describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbeliler listesi, profil kartı', () => {
+  const lookOf = async (viewer, u) => (await ok(call('GET', `/api/looks?ids=${u.user.id}`, null, viewer.session), 'görünüm')).looks[u.user.id];
+  const prefs = (u, body) => call('PATCH', '/api/ranks/me/preferences', body, u.session);
+
+  test('başkasının gördüğü rütbe: kademe, rozet, listede görünme, kart; eski uygulamaların noble alanı aynı', async () => {
+    const u = await member('Görünen Kont', 3);
+    const v = await signUp('Bakan Kişi');
+    const l = await lookOf(v, u);
+    assert.equal(l.noble, 3);
+    assert.deepEqual(l.rank, { tier: 3, badge: true, style: null, listed: true, card: true });
+    const none = await lookOf(v, await member('Rütbesiz Görünüm', 0));
+    assert.deepEqual([none.noble, none.rank], [null, null]);
+  });
+
+  test('kullanıcı adı stili: kademe açınca seçilir, üstü kilitli; kaldırmak her zaman olur', async () => {
+    const u = await member('Stilli Kont', 3);
+    const v = await signUp('Stil Bakan');
+    const got = await ok(call('GET', '/api/ranks/me/preferences', null, u.session), 'tercihler');
+    assert.deepEqual(got.nameStyles.filter((s) => s.unlocked).map((s) => s.key), ['rose', 'sky', 'emblem', 'gold', 'sunset']);
+    assert.deepEqual(got.choices, { nameStyle: null });
+    assert.deepEqual((await ok(prefs(u, { choices: { nameStyle: 'gold' } }), 'altın')).choices, { nameStyle: 'gold' });
+    assert.equal((await lookOf(v, u)).rank.style, 'gold');
+    const [st, j] = await prefs(u, { choices: { nameStyle: 'glow' } });
+    assert.deepEqual([st, j.code, j.requiredRank], [403, 'rank_required', 5]);
+    assert.match(j.error, /Dük ve üzeri/);
+    assert.equal((await prefs(u, { choices: { nameStyle: 'neon-kirmizi' } }))[0], 400);
+    assert.equal((await prefs(u, { choices: { renk: 'x' } }))[0], 400);
+    assert.deepEqual((await ok(prefs(u, { choices: { nameStyle: null } }), 'kaldır')).choices, { nameStyle: null });
+    assert.equal((await lookOf(v, u)).rank.style, null);
+
+    const low = await member('Stilli Şövalye', 1);
+    assert.equal((await prefs(low, { choices: { nameStyle: 'gold' } }))[1].code, 'rank_required');
+    assert.equal((await ok(prefs(low, { choices: { nameStyle: 'emblem' } }), 'simgeli')).choices.nameStyle, 'emblem');
+    const none = await member('Stilsiz', 0);
+    assert.equal((await prefs(none, { choices: { nameStyle: 'rose' } }))[1].code, 'rank_required');
+    assert.ok((await ok(call('GET', '/api/ranks/me/preferences', null, none.session), 'tercihler')).nameStyles.every((s) => !s.unlocked));
+  });
+
+  test('kişinin tercihleri: listede görünmemek, kartı sade tutmak; rozeti gizleyen kişinin rütbesi hiç görünmez', async () => {
+    const u = await member('Gizlenen Kont', 3);
+    const v = await signUp('Gizli Bakan');
+    await ok(prefs(u, { prefs: { RANK_MEMBER_LIST: false, RANK_PROFILE_CARD: false } }), 'tercih');
+    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: false });
+    await ok(prefs(u, { prefs: { RANK_BADGE: false } }), 'rozeti gizle');
+    const hidden = await lookOf(v, u);
+    assert.deepEqual([hidden.noble, hidden.rank], [null, null], 'eski uygulamalarda da görünmez');
+    assert.equal((await ok(call('GET', '/api/ranks/me', null, u.session), 'ben')).membershipStatus, 'active', 'gizlemek ayrıcalıkları iptal etmez');
+    await ok(prefs(u, { prefs: { RANK_BADGE: true, RANK_MEMBER_LIST: true, RANK_PROFILE_CARD: true } }), 'geri aç');
+    assert.equal((await lookOf(v, u)).rank.listed, true);
+  });
+
+  test('yönetici bir ayrıcalığı kapatınca görünümden de kalkar; süresi biten rütbe görünmez', async () => {
+    await freshAdmin();
+    const u = await member('Ayarlı Kont', 3);
+    const v = await signUp('Ayar Bakan');
+    await ok(prefs(u, { choices: { nameStyle: 'sunset' } }), 'gün batımı');
+    const { rev, doc } = await settings();
+    const d = structuredClone(doc);
+    d.privileges.RANK_USERNAME_STYLE.enabled = false;
+    d.privileges.RANK_MEMBER_LIST.tiers[2].on = false;
+    await ok(save(d, rev), 'kapat');
+    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: true });
+    await ok(call('POST', '/api/admin/ranks/privileges/reset', { rev: rev + 1 }, admin.session), 'sıfırla');
+    assert.equal((await lookOf(v, u)).rank.style, 'sunset', 'seçim saklanır, açılınca geri gelir');
+
+    const old = await member('Eski Görünüm', 0);
+    await h.sql.query(
+      `INSERT INTO entitlements (user_id, sku, kind, tier, price, starts_at, ends_at, source, ref, actor)
+       VALUES ($1, 'noble-4', 'noble', 4, 0, now() - interval '40 days', now() - interval '10 days', 'admin', $2, $3)`,
+      [old.user.id, `admin:${rnd(8)}`, admin.user.id],
+    );
+    assert.deepEqual([(await lookOf(v, old)).noble, (await lookOf(v, old)).rank], [null, null]);
   });
 });

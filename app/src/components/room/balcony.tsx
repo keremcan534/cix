@@ -17,6 +17,11 @@ import { useSheetMax } from '@/lib/sheet-space';
 import { SCRIM, colors, edge, semantic } from '@/theme';
 import { Photo } from '@/components/photo';
 import { GlyphIcon } from '@/components/UiIcon';
+import { RankBadge } from '@/components/rank/rank-badge';
+import { RankName } from '@/components/rank/rank-name';
+import { useLevels } from '@/lib/live/levels-live';
+import { nobleTiersOf } from '@/lib/levels-live-core';
+import { rankedPeople, type RankLook } from '@/lib/rank-core';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const nameOf = (uid: string) => (uid === 'me' ? 'Sen' : userById(uid).name);
@@ -60,7 +65,7 @@ export function BalconyBar({ view, stale, onOpen }: { view: RoomView; stale: boo
 }
 
 // --- Participants sheet ----------------------------------------------------------------------------------
-type Tab = 'balcony' | 'mic' | 'all';
+type Tab = 'balcony' | 'mic' | 'all' | 'ranked';
 export type ParticipantActions = {
   invite: (uid: string) => void;
   micMute: (uid: string, muted: boolean) => void;
@@ -82,6 +87,8 @@ export function ParticipantsSheet({
   blocked,
   hiddenMe,
   actions,
+  rankOf,
+  joinedAt,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -94,6 +101,10 @@ export function ParticipantsSheet({
   blocked: Set<string>;
   hiddenMe: boolean;
   actions: ParticipantActions;
+  /** Their Rütbe as the server says others see it (badge, name style, listed under Rütbeliler); mine too. */
+  rankOf?: (uid: string) => RankLook | null;
+  /** When they came into the room (the voice server's clock; null: not known), for the Rütbeliler order. */
+  joinedAt?: (uid: string) => number | null;
 }) {
   const [tab, setTab] = useState<Tab>('balcony');
   const [query, setQuery] = useState('');
@@ -101,11 +112,16 @@ export function ParticipantsSheet({
   const roleOf = (uid: string): RoomRole => (uid === room.ownerId ? 'owner' : room.adminIds.includes(uid) ? 'admin' : 'member');
   const seatOf = (uid: string) => room.seats.indexOf(uid);
   const pending = useMemo(() => new Set(room.invites.filter((i) => i.status === 'pending').map((i) => i.toId)), [room.invites]);
-  const base = tab === 'balcony' ? view.balconyIds : tab === 'mic' ? view.micIds : [...view.micIds, ...view.balconyIds];
+  // Rütbeliler (the owners' Rütbe şartnamesi §11): those here whose Rütbe runs and who chose to be listed, by tier, then
+  // who came first, then a fixed id. The room's own order and its ranking points don't change for it.
+  const tierNames = nobleTiersOf(useLevels());
+  const ranked = rankedPeople([...view.micIds, ...view.balconyIds].map((id) => ({ id, rank: rankOf?.(id) ?? null, joinedAt: joinedAt?.(id) ?? null }))).map((p) => p.id);
+  const base = tab === 'balcony' ? view.balconyIds : tab === 'mic' ? view.micIds : tab === 'ranked' ? ranked : [...view.micIds, ...view.balconyIds];
   const q = query.trim().toLocaleLowerCase('tr-TR');
   // You first, then managers, then join order (the newest at the end), as the presence server keeps them.
   const rank = (uid: string) => (uid === 'me' ? 9 : ROLE_RANK[roleOf(uid)]);
-  const list = base.filter((uid) => !q || nameOf(uid).toLocaleLowerCase('tr-TR').includes(q)).sort((a, b) => rank(b) - rank(a));
+  const found = base.filter((uid) => !q || nameOf(uid).toLocaleLowerCase('tr-TR').includes(q));
+  const list = tab === 'ranked' ? found : found.sort((a, b) => rank(b) - rank(a));
   const canManage = myRole !== 'member';
   const outranks = (uid: string) => canManage && ROLE_RANK[myRole] > ROLE_RANK[roleOf(uid)];
   const close = () => {
@@ -145,6 +161,7 @@ export function ParticipantsSheet({
                 ['balcony', 'Balkon', view.balcony],
                 ['mic', 'Mikrofonda', view.mic],
                 ['all', 'Tümü', view.total],
+                ['ranked', 'Rütbeliler', ranked.length],
               ] as const
             ).map(([k, l, n]) => (
               <Pressable key={k} onPress={() => setTab(k)} style={[s.tab, tab === k && s.tabOn]} accessibilityRole="tab" aria-selected={tab === k}>
@@ -183,7 +200,7 @@ export function ParticipantsSheet({
                 </View>
               ) : undefined
             }
-            ListEmptyComponent={<Text style={[s.dim, { textAlign: 'center', paddingVertical: 24 }]}>{q ? 'Aramaya uyan kimse yok.' : tab === 'balcony' ? 'Balkon boş: odadaki herkes mikrofonda.' : tab === 'mic' ? 'Mikrofonda kimse yok.' : 'Oda boş.'}</Text>}
+            ListEmptyComponent={<Text style={[s.dim, { textAlign: 'center', paddingVertical: 24 }]}>{q ? 'Aramaya uyan kimse yok.' : tab === 'balcony' ? 'Balkon boş: odadaki herkes mikrofonda.' : tab === 'mic' ? 'Mikrofonda kimse yok.' : tab === 'ranked' ? 'Odada listede görünen rütbeli yok.' : 'Oda boş.'}</Text>}
             renderItem={({ item: uid }) => {
               const u = userById(uid);
               const role = roleOf(uid);
@@ -201,17 +218,32 @@ export function ParticipantsSheet({
                 .join(' · ');
               const canInvite = canManage && !onMic && !me && !pending.has(uid);
               const expanded = open === uid;
+              const theirRank = rankOf?.(uid) ?? null;
+              const tierName = theirRank ? (tierNames.find((t) => t.tier === theirRank.tier)?.name ?? '') : '';
               return (
                 <View style={[s.row, expanded && s.rowOpen]}>
                   <Pressable style={s.rowMain} onPress={() => setOpen(expanded ? null : uid)} accessibilityRole="button" accessibilityLabel={`${me ? 'Sen' : u.name}, ${status}. İşlemler`} aria-expanded={expanded}>
                     <Photo uri={u.avatar} kind="face" style={[s.av, blocked.has(uid) && { opacity: 0.45 }]} />
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={s.name} numberOfLines={1}>
-                        {me ? 'Sen' : u.name}
-                        {role === 'owner' ? ' · Oda sahibi' : role === 'admin' ? ' 🛡️' : ''}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                        {theirRank?.style && !me ? (
+                          <RankName style={s.name} styleKey={theirRank.style} tier={theirRank.tier}>
+                            {u.name}
+                          </RankName>
+                        ) : (
+                          <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={1}>
+                            {me ? 'Sen' : u.name}
+                          </Text>
+                        )}
+                        {theirRank?.badge && <RankBadge tier={theirRank.tier} size={15} />}
+                        {role !== 'member' && (
+                          <Text style={s.name} numberOfLines={1}>
+                            {role === 'owner' ? '· Oda sahibi' : '🛡️'}
+                          </Text>
+                        )}
+                      </View>
                       <Text style={s.dim} numberOfLines={1}>
-                        {status}
+                        {tab === 'ranked' && tierName ? `${tierName} · ${status}` : status}
                       </Text>
                     </View>
                     {inviteSeat !== null && canInvite ? (

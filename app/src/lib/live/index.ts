@@ -259,11 +259,14 @@ export function liveEquip(slot: string, sku: string | null) {
  * Mirrors a shop buy the store already took locally, at the price (and Rütbe days) the phone showed (api.shopBuy). A
  * refusal re-reads the real balance, and a moved price or tier the catalog too; `refused` hears the server's sentence.
  */
-export function liveShopBuy(sku: string, price: number, days: number | undefined, refused: (message: string) => void) {
+export function liveShopBuy(sku: string, price: number, days: number | undefined, refused: (message: string) => void, done?: () => void) {
   if (!liveMode() || !myId) return;
   api
     .shopBuy(sku, price, days)
-    .then((r) => applied(r))
+    .then((r) => {
+      applied(r);
+      done?.();
+    })
     .catch((e: unknown) => {
       if (e instanceof api.ApiError && e.status === 409 && (e.data.code === 'price_changed' || e.data.code === 'update_required')) void refreshLiveCatalog();
       refreshWallet().catch(() => {});

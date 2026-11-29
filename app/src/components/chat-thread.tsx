@@ -48,6 +48,9 @@ import { ContactNote } from '@/components/contact-note';
 import { newRef, openPaidPhoto, sendDm, unsendDm } from '@/lib/api';
 import { HeartBar, heartOf, paidPair, useChatGift, usePair } from '@/components/one-on-one-bar';
 import { liveMode, message as errorText, refreshWallet, serverRoomByCode, toServer, useServerRoomList } from '@/lib/live';
+import { useLooks } from '@/lib/live/looks';
+import { RankBadge } from '@/components/rank/rank-badge';
+import { rankOfServer } from '@/components/rank/use-rank-look';
 import { sharedRoomInvite } from '@/lib/room-social';
 import type { Pair } from '@/lib/live/one-on-one';
 import { MESSAGE_REPORT_REASONS, isLiveUser, liveDm, reportDm, syncThread, useLiveThread, type SendResult } from '@/lib/live/messages';
@@ -165,6 +168,9 @@ export function ChatThread({
     openedAt.current = Date.now();
   }, [user.id]);
   const peer = real ? toServer(user.id) : null;
+  // Their Rütbe rozeti at the top of our messages (their look).
+  useLooks(peer ? [peer] : [], !!peer);
+  const peerRank = rankOfServer(peer);
   useEffect(() => {
     if (!peer || !messages.length) return;
     let alive = true;
@@ -445,7 +451,10 @@ export function ChatThread({
             ) : (
             <View style={[styles.intro, compact && { paddingVertical: 12 }]}>
               <Avatar uri={missing ? '' : user.avatar} size={compact ? 52 : 72} ring />
-              <Text style={styles.introName}>{missing ? 'Kullanıcı bulunamadı' : user.age > 0 ? `${user.name}, ${user.age}` : user.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.introName}>{missing ? 'Kullanıcı bulunamadı' : user.age > 0 ? `${user.name}, ${user.age}` : user.name}</Text>
+                {!missing && peerRank?.badge && <RankBadge tier={peerRank.tier} size={20} />}
+              </View>
               {!missing && !!user.bio && <Text style={styles.status}>{user.bio}</Text>}
             </View>
             )

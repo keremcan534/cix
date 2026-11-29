@@ -38,6 +38,9 @@ import { AssetView } from '@/components/fx/anim-player';
 import { ShopBubble } from '@/components/fx/shop-bubble';
 import type { Asset } from '@/data/animations';
 import { GlyphIcon, MIC_RING, UiIcon } from '@/components/UiIcon';
+import { RankBadge } from '@/components/rank/rank-badge';
+import { RankName } from '@/components/rank/rank-name';
+import type { RankLook } from '@/lib/rank-core';
 
 export type ChatMsg = FeedMsg;
 export type RoomRole = 'owner' | 'admin' | 'member';
@@ -78,7 +81,10 @@ export function Seat({
   mini,
   enterDelay,
   onPress,
+  rank,
 }: {
+  /** The seated person's Rütbe (badge after the name), as the server says others see it. */
+  rank?: RankLook | null;
   index: number;
   userId: string | null;
   /** The seated person's gender, for the speaking ring's color (VOICE_RING). */
@@ -289,6 +295,7 @@ export function Seat({
             <Text style={[styles.seatName, name, !user && { color: colors.textDim, fontWeight: '500' }]} numberOfLines={1} maxFontSizeMultiplier={1}>
               {user ? user.name : invitee && !locked ? 'Davet' : `${index + 1}`}
             </Text>
+            {user && rank?.badge && <RankBadge tier={rank.tier} size={mark} />}
             {tick && <VerifiedBadge size={11} />}
           </View>
         )}
@@ -494,6 +501,7 @@ export function ChatLine({
   myName,
   onPerson,
   compact,
+  rankOf,
 }: {
   msg: ChatMsg;
   bubbleId?: string;
@@ -511,6 +519,8 @@ export function ChatLine({
   onPerson?: (uid: string) => void;
   /** While typing: one short line (CompactLine). */
   compact?: boolean;
+  /** The writer's Rütbe (badge, name style) as the server says others see it; mine too. */
+  rankOf?: (userId: string) => RankLook | null;
 }) {
   if (compact) return <CompactLine msg={msg} />;
   if (msg.bot) {
@@ -568,6 +578,7 @@ export function ChatLine({
   // One the team added (Yönetim › Mağaza): its colours or picture, and its text colour.
   const shopLook = bubble?.remote?.bubble;
   const nameColor = msg.userId === 'me' ? colors.gold : '#FFC2DC';
+  const rank = msg.userId && rankOf ? rankOf(msg.userId) : null;
   const stickers = stickersOf(msg.text);
   // Avatar, name above, text in its own bubble: who said what reads at a glance, like a group chat.
   const body = stickers ? (
@@ -602,10 +613,17 @@ export function ChatLine({
       </Pressable>
       <View style={{ flexShrink: 1, gap: 2 }}>
         <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} onPress={who} disabled={!who}>
-          <Text style={[styles.chatName, { color: nameColor }]} numberOfLines={1}>
-            {u.name}
-          </Text>
+          {rank?.style ? (
+            <RankName style={[styles.chatName, { color: nameColor }]} styleKey={rank.style} tier={rank.tier}>
+              {u.name}
+            </RankName>
+          ) : (
+            <Text style={[styles.chatName, { color: nameColor }]} numberOfLines={1}>
+              {u.name}
+            </Text>
+          )}
           {u.vip && <Text style={styles.chatVip}>VIP</Text>}
+          {rank?.badge && <RankBadge tier={rank.tier} size={14} />}
           {bond && <BondChip bond={bond} />}
           {mentionsMe && <Text style={styles.chatMentionTag}>senden bahsetti</Text>}
         </Pressable>

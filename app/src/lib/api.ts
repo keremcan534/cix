@@ -1073,6 +1073,14 @@ export const shopBuy = (sku: string, price: number, days?: number, ref = newRef(
  * level rewards I've reached (server/api/level-rewards.mjs).
  */
 export const economy = () => call<unknown>('GET', '/api/economy');
+/** Rütbe ayrıcalıklarım (server/api/rank-privileges.mjs): my Rütbe and each right's state now (lib/rank-core parses it). */
+export const rankPrivileges = () => call<unknown>('GET', '/api/ranks/me/privileges');
+/** What each Rütbe tier gets of every right (the Rütbe page's grid). */
+export const rankMatrix = () => call<unknown>('GET', '/api/ranks/privilege-matrix');
+/** My Rütbe choices: on/off per right and the username style, with the styles my tier opens. */
+export const rankPrefs = () => call<unknown>('GET', '/api/ranks/me/preferences');
+/** Changes some of them: `prefs` { RANK_X: true/false }, `choices` { nameStyle: key | null }. */
+export const saveRankPrefs = (body: { prefs?: Record<string, boolean>; choices?: { nameStyle: string | null } }) => call<unknown>('PATCH', '/api/ranks/me/preferences', body);
 /** Wears a shop item I own in its slot, or takes it off (sku null); others see it in GET /api/looks. */
 export const equipShop = (slot: string, sku: string | null) => call<{ economy: unknown }>('POST', '/api/shop/equip', { slot, sku });
 /** Çevir. `usdTry`: the rate the screen showed; the server never gives less than it, and answers 409 rate_changed

@@ -282,7 +282,7 @@ export async function exportOf(c, uid) {
     levelOffsets: await all('SELECT system, points FROM level_offsets WHERE user_id = $1 ORDER BY system', (x) => ({ system: x.system, points: num(x.points) })),
     // Rütbe ayrıcalıkları (rank-privileges.mjs): their own on/off choices, what they used of a daily right, and a
     // suspension of their Rütbe rights with its reason (not who on the staff did it).
-    rankPreferences: (await all('SELECT prefs, updated_at FROM rank_user_preferences WHERE user_id = $1', (x) => ({ prefs: x.prefs, at: x.updated_at })))[0] ?? null,
+    rankPreferences: (await all('SELECT prefs, choices, updated_at FROM rank_user_preferences WHERE user_id = $1', (x) => ({ prefs: x.prefs, choices: x.choices, at: x.updated_at })))[0] ?? null,
     rankUsage: await all('SELECT privilege, period, used FROM rank_privilege_usage WHERE user_id = $1 ORDER BY period, privilege', (x) => ({ privilege: x.privilege, day: x.period, used: x.used })),
     rankUsageEvents: await all('SELECT privilege, period, amount, created_at, refunded_at FROM rank_privilege_usage_events WHERE user_id = $1 ORDER BY id', (x) => ({
       privilege: x.privilege,

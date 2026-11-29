@@ -33,6 +33,7 @@ import { livePack } from '@/lib/live/emoji-live';
 import type { ServerEarnings, ServerUser } from '@/lib/api';
 import { block as serverBlock, follow } from '@/lib/api';
 import { bindWallet, forgetLiveAccount, liveEquip, liveMode, liveShopBuy, liveSpend, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
+import { refreshRank } from '@/lib/live/rank';
 import { charmLevelFor, nobleChanged, nobleTiersOf, svipLevelFor, wealthLevelFor } from '@/lib/levels-live-core';
 import { currentLevels, useLevels } from '@/lib/live/levels-live';
 import { forgetSeen, hideDms, markLiveRead } from '@/lib/live/messages';
@@ -252,6 +253,8 @@ type AppState = {
   nobleDays: number;
   /** Buys a Rütbe tier's package of `days` (its main term when none). */
   buyNoble: (tier: number, days?: number) => boolean;
+  /** Live mode: my Rütbe as the server has it (lib/live/rank): the tier my rights follow (0: none or suspended) and days left. */
+  takeServerRank: (r: { tier: number; days: number }) => void;
   /** Days left of the Abonelik: the server's (vipSubUntil) in a live build, the demo's own count otherwise. */
   vipDays: number;
   /** Live build: when the Abonelik ends (ISO, from the server), null when none runs; always null in the demo. */
@@ -1173,17 +1176,29 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const mirror =
         plan.days !== t.days || nobleChanged(lv, tier) || plan.days !== NOBLE_DAYS
           ? () =>
-              liveShopBuy(`noble-${tier}`, plan.price, plan.days, (message) => {
-                setNobleTier(was.tier);
-                setNobleDays(was.days);
-                showAlert('Rütbe alınamadı', message);
-              })
+              liveShopBuy(
+                `noble-${tier}`,
+                plan.price,
+                plan.days,
+                (message) => {
+                  setNobleTier(was.tier);
+                  setNobleDays(was.days);
+                  showAlert('Rütbe alınamadı', message);
+                },
+                () => void refreshRank(),
+              )
           : undefined;
       if (!spend(plan.price, `Rütbe: ${t.name} (${plan.days} gün)`, mirror)) return false;
       // The same tier again adds its days (the server keeps at most 365 ahead); a higher one starts now.
       setNobleDays(tier === nobleTier ? Math.min(365, nobleDays + plan.days) : plan.days);
       setNobleTier(Math.max(tier, nobleTier));
+      // Live: the server's own term once the buy has landed (the older apps' spend path has no answer to wait for).
+      if (liveMode()) setTimeout(() => void refreshRank(), 2500);
       return true;
+    },
+    takeServerRank: ({ tier, days }) => {
+      setNobleTier(Math.max(0, Math.floor(tier) || 0));
+      setNobleDays(Math.max(0, Math.floor(days) || 0));
     },
     rbac,
     updateRbac: (fn) => setRbac((s) => fn(s)),

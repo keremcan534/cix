@@ -57,9 +57,10 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
     assert.equal(rule('RANK_CUSTOM_ROOM_BACKGROUND').params.feeCoins, 0, 'ek ücret varsayılan kapalı');
   });
 
-  test('bağımlılığı eksik olanlar bitmiş sayılmaz; bugün yalnız rozet ve giriş kısmen var', () => {
+  test('bağımlılığı eksik olanlar bitmiş sayılmaz; Faz 2 kimlik ayrıcalıkları hazır, giriş kısmen var', () => {
     const builtNow = PRIVILEGES.filter((p) => BUILT.includes(p.status)).map((p) => p.key);
-    assert.deepEqual(builtNow.sort(), ['RANK_BADGE', 'RANK_ENTRY_EFFECT']);
+    assert.deepEqual(builtNow.sort(), ['RANK_BADGE', 'RANK_ENTRY_EFFECT', 'RANK_MEMBER_LIST', 'RANK_PRIVILEGE_SETTINGS', 'RANK_PROFILE_CARD', 'RANK_USERNAME_STYLE']);
+    assert.equal(PRIVILEGE.get('RANK_ENTRY_EFFECT').status, 'partial');
     assert.equal(PRIVILEGE.get('RANK_ROOM_TRANSLATION').status, 'needs_provider');
     assert.equal(PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC').status, 'needs_media');
     assert.equal(PRIVILEGE.get('RANK_PREMIUM_EMOJI').status, 'needs_media');

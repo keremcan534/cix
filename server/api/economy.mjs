@@ -322,21 +322,28 @@ export async function looksOf(ids, q = db, viewer = null) {
             (SELECT coalesce(array_agg(e.kind || ':' || e.sku), '{}') FROM entitlements e WHERE e.user_id = u.id AND e.kind = ANY($2::text[]) AND ${LIVE}) AS owned,
             (SELECT json_agg(json_build_object('kind', m.kind, 'gift_id', m.gift_id, 'expires_at', m.expires_at) ORDER BY m.id) FROM profile_marks m
               WHERE m.user_id = u.id AND m.cleared_at IS NULL AND m.expires_at > now()) AS marks,
-            p.profile_marks, p.marks_from,
+            p.profile_marks, p.marks_from, rp.prefs AS rank_prefs, rp.choices AS rank_choices,
             ($3::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower = u.id AND f.followee = $3)) AS follows_viewer
-       FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id WHERE u.id = ANY($1::uuid[])`,
+       FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN rank_user_preferences rp ON rp.user_id = u.id
+      WHERE u.id = ANY($1::uuid[])`,
     [ids, SLOTS, viewer],
   );
   const out = {};
+  // Imported here: rank-privileges.mjs reads this module (statusOf); its look helper runs only inside the call.
+  const { rankLookOf } = await import('./rank-privileges.mjs');
   for (const x of r.rows) {
     const worn = wornOf(x.equipped, (slot, sku) => x.owned.includes(`${slot}:${sku}`));
-    const noble = x.noble === null ? null : Number(x.noble);
+    // Rütbe as others see it (rank-privileges.mjs): nothing of it when they hid their badge (old apps' `noble` too).
+    const rank = x.noble === null ? null : rankLookOf(Number(x.noble), x.rank_prefs ?? {}, x.rank_choices ?? {});
+    const noble = rank === null ? null : Number(x.noble);
     const marksFrom = marksRuleOf(x.profile_marks ?? true, x.marks_from);
     const refused = marksFrom === 'nobody' || (viewer !== null && viewer !== x.id && !marksAllow(marksFrom, x.follows_viewer));
     // The gender colors their speaking ring in rooms (pink, blue); a hidden one is none, as on the profile.
     out[x.id] = {
       ...Object.fromEntries(SLOTS.map((s) => [s, worn[s] ?? null])),
       noble,
+      // What new apps draw of it: { tier, badge, style, listed, card } or null (rank-privileges.mjs rankLookOf).
+      rank,
       vipLevel: vipLevelOf(x.svip_xp, noble),
       gender: x.gender_hidden ? null : (x.gender ?? null),
       // Their name and photo: a room knows its people from the voice connection by id and name only, so someone no

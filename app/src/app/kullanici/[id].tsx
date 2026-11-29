@@ -70,6 +70,10 @@ import { splitTies, tieCounts, tiesOf, type TieSide } from '@/lib/follow-ties';
 import { agoText, feed as momentFeed } from '@/lib/live/moments';
 import { addAlbumPhoto, followOnServer, loadMe, loadPublicProfile, loadShowcase, profilePatch, removeAlbumPhoto, saveMyExtras, saveMyProfile, uploadAvatar, type ProfileEdit, type SocialCounts } from '@/lib/live/profile';
 import { lookOf, useLooks } from '@/lib/live/looks';
+import { RankBadge } from '@/components/rank/rank-badge';
+import { RankName } from '@/components/rank/rank-name';
+import { useMyRankLook } from '@/components/rank/use-rank-look';
+import { rankLookOf } from '@/lib/rank-core';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
 import { MEDAL_HOWTO, TITLE_HOWTO, draftFromExtras, extrasFromServer, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
 import { ProfileExtrasForm } from '@/components/profile-extras-form';
@@ -253,6 +257,9 @@ export default function UserProfile() {
   useLooks(serverId && !isMe ? [serverId] : [], live);
   // Live mode: someone else's look (their frame, VIP level and special ID).
   const look = live && !isMe ? lookOf(serverId) : undefined;
+  // Their Rütbe badge and name style as the server says others see them (mine the same way).
+  const myRank = useMyRankLook();
+  const rank = isMe ? myRank : rankLookOf(look?.rank);
   const special = live ? cosmeticById(isMe ? equipped.specialId : look?.specialId) : undefined;
   const publicId = !live ? displayId(user.id) : special?.kind === 'specialId' ? special.name.replace('ID ', '') : publicIdOf(user, serverId);
   const can = (a: Action) => checkInteraction(a, user, { blocked, following, myAge: me.age });
@@ -723,9 +730,16 @@ export default function UserProfile() {
             </View>
             <View style={styles.idText}>
               <View style={styles.nameRow}>
-                <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-                  {user.name}
-                </Text>
+                {rank?.style ? (
+                  <RankName style={styles.name} styleKey={rank.style} tier={rank.tier}>
+                    {user.name}
+                  </RankName>
+                ) : (
+                  <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                    {user.name}
+                  </Text>
+                )}
+                {rank?.badge && <RankBadge tier={rank.tier} size={22} />}
                 {country && (
                   <View style={styles.flag} accessibilityLabel={country.name}>
                     <Art name={countryArt(country.code)} size={16} />

@@ -11,20 +11,9 @@
 // give their perk (levels.mjs `badge`, `frame`, `entry_greeting`): `linked`, read there, not set twice.
 
 import { HttpError, int } from './core.mjs';
+import { CATEGORIES, FEE_HELP, NAME_STYLES, PRIVILEGE_LIST as LIST, TIERS } from './rank-catalog.mjs';
 
-/** The five Rütbe tiers (Şövalye … Dük; their names, prices and days are Seviye ayarları'). R1–R5 are only keys. */
-export const TIERS = 5;
-
-/** The page's groups (§39). */
-export const CATEGORIES = Object.freeze([
-  { key: 'identity', name: 'Kimlik ve Prestij' },
-  { key: 'profile', name: 'Profil Kişiselleştirme' },
-  { key: 'room', name: 'Sesli Oda Ayrıcalıkları' },
-  { key: 'chat', name: 'Sohbet Ayrıcalıkları' },
-  { key: 'gifts', name: 'Hediyeler ve Emojiler' },
-  { key: 'family', name: 'Aile Ayrıcalıkları' },
-  { key: 'collection', name: 'Özel Koleksiyonlar' },
-]);
+export { CATEGORIES, NAME_STYLES, TIERS };
 
 /**
  * How far a right is built (§2's states, as the engine uses them). Only `ready` and `partial` (works where it is built
@@ -62,50 +51,6 @@ export const MERGES = Object.freeze({
   UNION: 'Uygun koleksiyonların hepsi açılır',
   EXCLUSIVE: 'Aynı anda tek ürün',
 });
-
-// --- Every right -------------------------------------------------------------------------------------------------
-const on = (from) => Array.from({ length: TIERS }, (_, i) => i + 1 >= from);
-const param = (key, name, value, min, max, unit = '', help = '') => Object.freeze({ key, name, value, min, max, unit, help });
-const FEE_HELP = 'Ek jeton ücreti sahiplerin kararıyla açılır; o güne kadar 0 dışında bir değer kaydedilmez.';
-
-/**
- * `defaults`: per tier, true/false (quota none) or the quota (0: closed at that tier; null for catalog: all).
- * `route`: the app's fixed screen for it (§36 routeKey; never a URL). `needs`: what is missing before it can be built.
- */
-const LIST = [
-  // Kimlik ve Prestij
-  { key: 'RANK_BADGE', name: 'Rütbe rozeti', description: 'Adının yanında rütbe rozetin: profil, oda, mesajlar, sıralamalar.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'partial', toggle: true, merge: 'UNION', route: 'rank.badge', linked: 'badge' },
-  { key: 'RANK_AVATAR_FRAME', name: 'Özel profil çerçevesi', description: 'Rütbene özel profil çerçevesi; önizle, tak, çıkar.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'soon', needs: 'Kademe başına çerçeve dosyaları', toggle: true, merge: 'EXCLUSIVE', route: 'rank.frame', linked: 'frame' },
-  { key: 'RANK_USERNAME_STYLE', name: 'Özel kullanıcı adı stili', description: 'Renkli, altın tonlu ya da gradyan kullanıcı adı.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'soon', toggle: true, merge: 'EXCLUSIVE', route: 'rank.name_style' },
-  { key: 'RANK_PROFILE_CARD', name: 'Özel profil kartı', description: 'Odada ve mesajlarda açılan kartında rütbe tasarımı.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'soon', toggle: true, merge: 'EXCLUSIVE', route: 'rank.profile_card' },
-  { key: 'RANK_PRIVILEGE_SETTINGS', name: 'Rütbe ayrıcalık ayarları', description: 'Rütbe Ayrıcalıklarım ekranı: her ayrıcalığı aç, kapat, özelleştir.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'soon', merge: 'OVERRIDE', route: 'rank.settings' },
-  // Sesli Oda Ayrıcalıkları
-  { key: 'RANK_ENTRY_EFFECT', name: 'Rütbe giriş animasyonu', description: 'Odaya girişinde adın ve rütbenle giriş animasyonu.', category: 'room', quotaType: 'none', defaults: on(1), status: 'partial', toggle: true, merge: 'EXCLUSIVE', route: 'rank.entry', linked: 'entry_greeting', params: [param('cooldownSec', 'Tekrar bekleme', 60, 10, 3600, ' sn', 'Gir-çık ile tekrar oynamasın.')] },
-  { key: 'RANK_MEMBER_LIST', name: 'Rütbe kullanıcı listesi', description: 'Oda kullanıcı listesinde Rütbeliler sekmesinde görün.', category: 'room', quotaType: 'none', defaults: on(1), status: 'soon', toggle: true, merge: 'UNION', route: 'rank.member_list' },
-  { key: 'RANK_MIC_EFFECT', name: 'Rütbeye özel mikrofon efekti', description: 'Koltukta ve konuşurken rütbene özel efekt.', category: 'room', quotaType: 'none', defaults: on(1), status: 'soon', toggle: true, merge: 'EXCLUSIVE', route: 'rank.mic_effect', needs: 'Efekt dosyaları' },
-  { key: 'RANK_DYNAMIC_ROOM_COVER', name: 'Dinamik oda kapağı', description: 'Sahibi olduğun odalarda hareketli kapak; aynı anda en fazla kotan kadar oda.', category: 'room', quotaType: 'active_assignments', defaults: [0, 0, 1, 3, 5], status: 'soon', ownership: true, moderation: true, merge: 'MAX', route: 'rank.room_cover' },
-  { key: 'RANK_ROOM_WELCOME_MESSAGE', name: 'Özel oda karşılama mesajı', description: 'Odana girenlere sistem mesajı olarak karşılama.', category: 'room', quotaType: 'none', defaults: on(3), status: 'soon', toggle: true, ownership: true, moderation: true, merge: 'OVERRIDE', route: 'rank.room_welcome', params: [param('maxChars', 'En uzun metin', 120, 20, 300, ' karakter'), param('repeatHours', 'Aynı kişiye tekrar', 24, 1, 168, ' sa')] },
-  { key: 'RANK_CUSTOM_ROOM_BACKGROUND', name: 'Özel oda arka planı', description: 'Yetkili olduğun odalara özel arka plan; aynı anda en fazla kotan kadar oda.', category: 'room', quotaType: 'active_assignments', defaults: [0, 0, 0, 1, 3], status: 'soon', ownership: true, moderation: true, merge: 'MAX', route: 'rank.room_background', params: [param('feeCoins', 'Ek jeton ücreti', 0, 0, 0, ' jeton', FEE_HELP)] },
-  { key: 'RANK_ROOM_ENTRY_MUSIC', name: 'Özel oda giriş müziği', description: 'Odaya girerken kısa, lisanslı bir giriş müziği.', category: 'room', quotaType: 'none', defaults: on(4), status: 'needs_media', toggle: true, merge: 'EXCLUSIVE', route: 'rank.entry_music', needs: 'Lisanslı sesler', params: [param('maxSeconds', 'En uzun süre', 5, 1, 5, ' sn'), param('cooldownSec', 'Tekrar bekleme', 300, 30, 3600, ' sn')] },
-  // Profil Kişiselleştirme
-  { key: 'RANK_ANIMATED_AVATAR', name: 'Hareketli profil fotoğrafı', description: 'Kısa, sessiz, döngülü hareketli profil fotoğrafı.', category: 'profile', quotaType: 'none', defaults: on(2), status: 'soon', toggle: true, moderation: true, merge: 'UNION', route: 'rank.animated_avatar', params: [param('maxSeconds', 'En uzun süre', 5, 1, 5, ' sn'), param('maxKb', 'En büyük dosya', 3072, 256, 3072, ' KB'), param('maxPx', 'En büyük boyut', 512, 128, 512, ' px')] },
-  { key: 'RANK_PROFILE_BACKGROUND', name: 'Özel profil arka planı', description: 'Profilinde rütbene özel arka plan.', category: 'profile', quotaType: 'none', defaults: on(2), status: 'soon', toggle: true, merge: 'EXCLUSIVE', route: 'rank.profile_background' },
-  { key: 'RANK_VISITOR_HISTORY', name: 'Profil ziyaretçi geçmişi', description: 'Profiline bakanları geriye dönük gör (gizli ziyaretler görünmez).', category: 'profile', quotaType: 'days', defaults: [0, 3, 7, 15, 30], status: 'soon', merge: 'MAX', route: 'rank.visitors' },
-  { key: 'RANK_PROFILE_ANIMATION', name: 'Özel profil animasyonu', description: 'Profilinde hafif, kontrollü bir rütbe animasyonu.', category: 'profile', quotaType: 'none', defaults: on(3), status: 'soon', toggle: true, merge: 'EXCLUSIVE', route: 'rank.profile_animation', needs: 'Animasyon dosyaları' },
-  // Sohbet Ayrıcalıkları
-  { key: 'RANK_CHAT_BUBBLE', name: 'Özel mesaj balonu', description: 'Mesajlarda ve aile sohbetinde rütbe balonu.', category: 'chat', quotaType: 'none', defaults: on(2), status: 'soon', toggle: true, merge: 'EXCLUSIVE', route: 'rank.chat_bubble' },
-  { key: 'RANK_CHAT_THEME', name: 'Özel sohbet teması', description: 'Mesaj ekranında kendi göreceğin rütbe teması.', category: 'chat', quotaType: 'none', defaults: on(2), status: 'soon', toggle: true, merge: 'EXCLUSIVE', route: 'rank.chat_theme' },
-  { key: 'RANK_ROOM_TRANSLATION', name: 'Oda mesaj çevirisi', description: 'Oda mesajlarını "Çevir" ile çevir; günlük ek hak.', category: 'chat', quotaType: 'daily', defaults: [0, 0, 50, 150, 500], status: 'needs_provider', merge: 'SUM', route: 'rank.translation', needs: 'Çeviri sağlayıcısı' },
-  // Hediyeler ve Emojiler
-  { key: 'RANK_PREMIUM_EMOJI', name: 'Özel hareketli emojiler', description: 'Rütbe Emojileri sekmesi; kademen yükseldikçe daha çok emoji.', category: 'gifts', quotaType: 'catalog', defaults: [3, 6, 10, 15, null], status: 'needs_media', merge: 'UNION', route: 'rank.emoji', needs: '20 hareketli emoji dosyası' },
-  { key: 'RANK_EXCLUSIVE_GIFT', name: 'Rütbeye özel hediyeler', description: 'Rütbe Hediyeleri kategorisi; jetonla gönderilir, rütbe ücretsiz yapmaz.', category: 'gifts', quotaType: 'none', defaults: on(1), status: 'needs_media', merge: 'UNION', route: 'rank.gifts', needs: '10 hediye görseli ve fiyatı' },
-  // Aile Ayrıcalıkları
-  { key: 'RANK_FAMILY_TRANSLATION', name: 'Aile mesaj çevirisi', description: 'Aile sohbetinde "Çevir"; günlük ek hak.', category: 'family', quotaType: 'daily', defaults: [0, 0, 50, 150, 500], status: 'needs_provider', merge: 'SUM', route: 'rank.family_translation', needs: 'Çeviri sağlayıcısı ve aile sohbeti' },
-  { key: 'RANK_FAMILY_EMBLEM', name: 'Gelişmiş Aile arması seçimi', description: 'Ailende arma yetkin varsa rütbe armaları.', category: 'family', quotaType: 'none', defaults: on(4), status: 'needs_family', merge: 'UNION', route: 'rank.family_emblem', needs: 'Aile sistemi (arma ve aile yetkileri)' },
-  // Özel Koleksiyonlar
-  { key: 'RANK_CUSTOM_ENTRY_EFFECT', name: 'Kişiselleştirilmiş giriş efekti', description: 'Hazır şablondan rengini ve yazını seç; onaydan sonra aktif.', category: 'collection', quotaType: 'none', defaults: on(5), status: 'soon', toggle: true, moderation: true, merge: 'EXCLUSIVE', route: 'rank.custom_entry' },
-  { key: 'RANK_EXCLUSIVE_GIFT_CATALOG', name: 'Özel Rütbe hediye kataloğu', description: 'En üst kademeye özel hediye kataloğu.', category: 'collection', quotaType: 'none', defaults: on(5), status: 'needs_media', merge: 'UNION', route: 'rank.gift_catalog', needs: 'Hediye görselleri ve fiyatları' },
-];
 
 export const PRIVILEGES = Object.freeze(
   LIST.map((p) =>
@@ -255,6 +200,31 @@ export function mergeQuota(policy, values) {
   if (policy === 'SUM') return nums.reduce((a, b) => a + b, 0);
   if (policy === 'MAX' || policy === 'UNION') return Math.max(...nums);
   throw new Error(`mergeQuota: unknown policy ${policy}`);
+}
+
+/** A username style by key, or undefined. */
+export const NAME_STYLE = new Map(NAME_STYLES.map((x) => [x.key, x]));
+
+/**
+ * What others see of someone's Rütbe (GET /api/looks `rank`; §7, §10, §11, §12), for a running, unsuspended `tier`:
+ * whether their badge shows, their username style, whether they are listed under Rütbeliler, whether their card wears
+ * the Rütbe design. Each follows its right (built, on at their tier, not turned off by them). `ruleOf(p)`: a right's
+ * rule now. The caller shows nothing of their Rütbe when they hid their badge (`prefs.RANK_BADGE === false`).
+ */
+export function rankLook(tier, prefs, choices, ruleOf, defOf = (p) => p) {
+  const member = { tier, status: 'active' };
+  const on = (key) => {
+    const p = PRIVILEGE.get(key);
+    return privilegeState(defOf(p), ruleOf(p), member, { pref: prefs?.[key] }).active;
+  };
+  const style = NAME_STYLE.get(choices?.nameStyle);
+  return {
+    tier,
+    badge: on('RANK_BADGE'),
+    style: style && style.minTier <= tier && on('RANK_USERNAME_STYLE') ? style.key : null,
+    listed: on('RANK_MEMBER_LIST'),
+    card: on('RANK_PROFILE_CARD'),
+  };
 }
 
 /** SQL: no open suspension of `alias`'s Rütbe rights (alias: the column or parameter holding the user's id). */

@@ -15,6 +15,9 @@ import { Text } from '@/components/text';
 import { showAlert } from '@/lib/alert';
 import { nobleRightsCount, nobleRightsOf, nobleTiersOf, type NoblePlan } from '@/lib/levels-live-core';
 import { useLevels } from '@/lib/live/levels-live';
+import { liveMode } from '@/lib/live';
+import { useMyRank, useRankMatrix } from '@/lib/live/rank';
+import { withEngine } from '@/lib/rank-core';
 import { useApp } from '@/store';
 import { SCRIM } from '@/theme';
 
@@ -39,7 +42,9 @@ export function NoblePage() {
   const { nobleTier, nobleDays, buyNoble, coins } = useApp();
   const levels = useLevels();
   const tiers = nobleTiersOf(levels);
-  const rights = nobleRightsOf(levels);
+  // The rights the Rütbe engine runs follow the server (their tier, and "Yakında" only while not built).
+  const rights = withEngine(nobleRightsOf(levels), useRankMatrix(liveMode()));
+  const myRank = useMyRank(liveMode());
   const [sel, setSel] = useState(Math.max(1, nobleTier));
   const [buying, setBuying] = useState(false);
   const [rules, setRules] = useState(false);
@@ -66,10 +71,17 @@ export function NoblePage() {
           {t.art ? <Art name={t.art} size={150} /> : <Text style={{ fontSize: 110 }}>{t.emoji}</Text>}
           {nobleTier === t.tier && <Text style={s.active}>✓ {t.name} · {daysText(nobleDays)} kaldı</Text>}
           {lower && <Text style={s.activeDim}>Daha yüksek bir rütben var</Text>}
-          <Pressable onPress={() => setRules(true)} accessibilityRole="button" hitSlop={8} style={s.rulesLink}>
-            <Ionicons name="help-circle-outline" size={16} color={GOLD} />
-            <Text style={s.rulesText}>Rütbe kuralları</Text>
-          </Pressable>
+          {myRank?.status === 'suspended' && <Text style={s.activeDim}>Rütbe ayrıcalıkların geçici olarak durduruldu</Text>}
+          <View style={{ flexDirection: 'row', gap: 18 }}>
+            <Pressable onPress={() => setRules(true)} accessibilityRole="button" hitSlop={8} style={s.rulesLink}>
+              <Ionicons name="help-circle-outline" size={16} color={GOLD} />
+              <Text style={s.rulesText}>Rütbe kuralları</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push('/rutbe-ayricaliklarim')} accessibilityRole="button" hitSlop={8} style={s.rulesLink}>
+              <Ionicons name="options-outline" size={16} color={GOLD} />
+              <Text style={s.rulesText}>Ayrıcalıklarım</Text>
+            </Pressable>
+          </View>
         </View>
 
         <View style={s.ribbon}>
@@ -89,7 +101,14 @@ export function NoblePage() {
                 key={r.name}
                 style={s.cell}
                 accessibilityLabel={`${r.name}${r.soon ? ', yakında' : on ? '' : `, ${need?.name ?? ''} ile açılır`}`}
-                onPress={() => showAlert(r.name, r.soon ? 'Bu hak yakında açılacak.' : on ? `${t.name} ile kullanabilirsin.` : `${need?.name ?? 'Üst kademe'} rütbesiyle açılır.`)}>
+                onPress={() =>
+                  r.engine && !r.soon
+                    ? showAlert(r.name, on ? `${t.name} ile kullanabilirsin. Açıp kapatmak ve özelleştirmek için Rütbe Ayrıcalıklarım.` : `${need?.name ?? 'Üst kademe'} rütbesiyle açılır.`, [
+                        { text: 'Tamam', style: 'cancel' },
+                        { text: 'Ayrıcalıklarım', onPress: () => router.push('/rutbe-ayricaliklarim') },
+                      ])
+                    : showAlert(r.name, r.soon ? 'Bu hak yakında açılacak.' : on ? `${t.name} ile kullanabilirsin.` : `${need?.name ?? 'Üst kademe'} rütbesiyle açılır.`)
+                }>
                 <View style={[s.icon, !on && { opacity: r.soon ? 0.3 : 0.4 }]}>{r.art ? <Art name={r.art} size={46} /> : <Text style={{ fontSize: 36 }}>{r.emoji}</Text>}</View>
                 {r.soon && (
                   <View style={s.soon}>

@@ -52,6 +52,28 @@ kalır; "Yakında" yazıları ancak ilgili özellik bitince kalkar (sonraki fazl
 - Oda sahipliğiyle atanan haklarda (dinamik kapak, oda arka planı) kaç atama yapıldığını özellik kendisi motora
   bildirir (`registerAssignments`); bugün atanmış bir şey yok.
 
+## Faz 2: kimlik ve prestij (29 Kasım)
+
+- **Rütbe artık sunucudan okunur.** Telefon rütbeyi girişte, dakikada bir, satın aldıktan sonra ve Rütbe ekranları
+  açılınca sunucudan okur: süre bitince kalkar, yönetimin verdiği ya da başka telefondan alınan rütbe görünür, askıdaki
+  rütbe telefonda da hak vermez. Eskiden telefon yalnız kendi satın aldığını biliyordu.
+- **Rütbe rozeti** (`RANK_BADGE`): profil, kişi kartı, koltuk, oda sohbeti, oda kullanıcı listesi, mesajlar ve
+  sıralamalar. Kişi gizleyebilir; gizleyenin rütbesi kimseye görünmez (eski APK'larda da), ayrıcalıkları sürer.
+- **Kullanıcı adı stili** (`RANK_USERNAME_STYLE`): Gül, Gökyüzü, Simgeli (Şövalye), Altın (Vikont), Gün batımı (Kont),
+  Kutup ışığı (Markiz), Işıltı (Dük). Yalnız renk; yönetici ya da moderatör işaretine benzeyen yazı yok. Seçim rütbe
+  bitince saklanır, yenileyince geri gelir.
+- **Rütbeliler sekmesi** (`RANK_MEMBER_LIST`): oda kullanıcı listesinde; yalnız rütbesi süren ve görünmeyi seçenler,
+  kademe, geliş sırası ve kimliğe göre. Odanın kendi sırası ve sıralama puanı değişmez.
+- **Özel profil kartı** (`RANK_PROFILE_CARD`): kişi kartı kademenin renklerinde, köşede kademe simgesi ve hafif ışık
+  (az hareket isteyen telefonda durur). Takip, mesaj, hediye, engel ve şikâyet düğmeleri aynı.
+- **Rütbe Ayrıcalıklarım** (`RANK_PRIVILEGE_SETTINGS`): her ayrıcalığın durumu (Aktif, Kapalı, Kilitli, Süresi bitti,
+  Yakında…), aç/kapa, stil seçimi; Rütbe sayfasından açılır.
+- Rütbe sayfasındaki "Rütbeliler listesi" (eski adı "VIP listesi"), "Özel profil kartı" (eski adı "Profil kartı
+  çerçevesi") ve "Renkli kullanıcı adı" artık "Yakında" değil; kademesini sunucu söyler.
+- `151_rank_choices.sql`: kişinin seçtiği stil. Görünüm (`GET /api/looks`) `rank` alanını taşır.
+- Denenmeyen: oda içindeki görünümler (kişi kartı, koltuk, Rütbeliler sekmesi) yerelde ses sunucusu olmadığı için
+  ekranda görülmedi; tip denetimi, lint ve testler geçti. Gerçek telefonda bakılmalı.
+
 ## Uçlar
 
 | Uç | Ne yapar |

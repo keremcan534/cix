@@ -180,6 +180,7 @@ import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/m
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { useApp, type MyRoom } from '@/store';
+import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
 import { similarity } from '@/lib/similarity';
 import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, type Fitted } from '@/lib/seat-fit';
 import { gridPlace, stageTop } from '@/lib/stage-rows';
@@ -2631,6 +2632,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const myName = app.me.name;
   // Someone else's chat bubble in a server room: their shop look (it changes when new looks arrive: looksVersion).
   const bubbleOf = useCallback((uid: string) => (real && looksVersion >= 0 && uid !== 'me' ? (lookOf(toServer(uid))?.bubble ?? undefined) : undefined), [real, looksVersion]);
+  // Their Rütbe badge and name style (the looks again); mine as others see it.
+  const myRankLook = useMyRankLook();
+  const rankLookFor = useCallback((uid: string) => (uid === 'me' ? myRankLook : real && looksVersion >= 0 ? rankOfServer(toServer(uid)) : null), [real, looksVersion, myRankLook]);
+  // When each came in (the voice server's clock), for the Rütbeliler order (lib/rank-core rankedPeople).
+  const joinedOf = useCallback((uid: string) => {
+    const sid = toServer(uid);
+    return roomMeta.peers.find((p) => p.identity === sid)?.joinedAt || null;
+  }, [roomMeta.peers]);
   const renderChat = useCallback(
     ({ item }: { item: ChatMsg }) => (
       <ChatLine
@@ -2643,9 +2652,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         mentionNames={roomNames}
         myName={myName}
         onPerson={openPerson}
+        rankOf={rankLookFor}
       />
     ),
-    [equipped.bubble, bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson],
+    [equipped.bubble, bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor],
   );
   const renderTyping = useCallback(({ item }: { item: ChatMsg }) => <ChatLine msg={item} compact />, []);
   // @bahset: "@" in the line offers the people on the mics and the balcony; a pick (or the card's Bahset) writes "@Name ".
@@ -3418,6 +3428,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         key={i}
         index={i}
         userId={uid}
+        rank={uid ? rankLookFor(uid) : null}
         gender={uid === 'me' ? (app.me.showGender === false ? null : (app.me.gender ?? null)) : uid ? lookFor(uid)?.gender : undefined}
         wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx)) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
         host={host}
@@ -3903,6 +3914,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         blocked={blocked}
         hiddenMe={invisible && !amSeated}
         actions={peopleActions}
+        rankOf={rankLookFor}
+        joinedAt={joinedOf}
       />
       <RoomInfoSheet
         key={panel === 'info' ? 'info-open' : 'info-closed'}
