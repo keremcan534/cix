@@ -80,7 +80,7 @@ const FRAME_TOOL = path.join(import.meta.dirname, 'tools', 'svga-to-webp.py');
 /** A conversion that fails for no reason of the file's own (storage, a restart) is tried this many times. */
 const MAX_TRIES = 3;
 
-// rank: Rütbe Hediyeleri (153; the owners' Rütbe şartnamesi §15): an admin's own gift a Rütbe of its tier sends.
+// rank: Rütbe Hediyeleri (156; the owners' Rütbe şartnamesi §15): an admin's own gift a Rütbe of its tier sends.
 export const CATS = ['hot', 'couple', 'family', 'gameplay', 'privilege', 'rank'];
 /** The rules the panel shows and every save checks. */
 export const LIMITS = Object.freeze({
