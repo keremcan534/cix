@@ -82,5 +82,7 @@ export const NOT_EXPORTED = {
   phone_claims: 'a phone check’s one-time code, kept minutes',
   room_tables: 'a free game table in a room, kept only while it is played',
   room_seat_colors: 'a room’s seat colors; the coins paid for each are in ledger',
+  room_cilve: 'a room’s Cilveli Mod switch; changed_by names the staff member',
+  room_cilve_resets: 'when a room’s staff reset someone’s cilve count today; the gifts are in gift_events',
   chat_days: 'how many messages two people wrote a day, counted for the heart; the messages themselves are in messages',
 };
