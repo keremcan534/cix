@@ -3,7 +3,7 @@
 // while, and the live settings version. Pure logic, no
 // React; the fetching and the hooks are in lib/remote-control, the screens in components/remote-control.
 
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw'] as const;
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'iliski'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** The welcome screen's ways in. `dev` = this device's development account (test servers only). */
@@ -106,6 +106,7 @@ const LABEL: Record<Feature, string> = {
   dm: 'Özel mesajlar',
   rooms: 'Sesli odalar',
   withdraw: 'Para çekme',
+  iliski: 'İlişki',
 };
 export const featureLabel = (f: Feature) => LABEL[f];
 
@@ -126,6 +127,14 @@ export const ROUTE_FEATURES: Record<string, { features: Feature[]; mode: 'block'
   'gelir/index': { features: ['exchange'], mode: 'banner' },
   // New requests stop; the history and cancelling a pending one stay (server features.mjs).
   'yayinci/cek': { features: ['withdraw'], mode: 'banner' },
+  // Acil durum › İlişki (server features.mjs): Merkez and its screens show the notice; the relationship card on
+  // profiles and its settings stay (ending one stays open).
+  'iliski/index': { features: ['iliski'], mode: 'banner' },
+  'iliski/gorevler': { features: ['iliski'], mode: 'block' },
+  'iliski/anilar': { features: ['iliski'], mode: 'block' },
+  'iliski/koleksiyon': { features: ['iliski'], mode: 'block' },
+  'iliski/siralama': { features: ['iliski'], mode: 'block' },
+  'iliski/seviyeler': { features: ['iliski'], mode: 'block' },
 };
 
 /** The switched-off feature of a screen and how to show it, or null when the screen is fully on. */

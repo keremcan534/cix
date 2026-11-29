@@ -56,6 +56,13 @@ export const ROUTES = {
   // itself, and a win or a bet given back settles a round in flight whatever is switched off.
   'POST /api/games/launch': ['games'],
   'POST /api/shop/buy': ['shop'],
+  // İlişki (Faz 6): Merkez's writes. A Çift proposal checks it in bonds.mjs (the route carries every bond kind); ending
+  // a relationship, its settings and every read stay open.
+  'POST /api/relationships/visit': ['iliski'],
+  'POST /api/relationships/memories': ['iliski'],
+  'POST /api/relationships/memories/approve': ['iliski'],
+  'POST /api/relationships/profile': ['iliski'],
+  'POST /api/relationships/profile/answer': ['iliski'],
   'POST /api/wallet/spend': ['shop'],
   'POST /api/messages': ['dm'],
   // New calls and matches; a live one can still be answered, charged and ended.

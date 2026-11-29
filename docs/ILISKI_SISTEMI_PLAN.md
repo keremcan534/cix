@@ -266,7 +266,7 @@ Kalp görselleri gelene kadar kart, kodla çizilen tek bir pembe kalp gösterir.
   - ayrıcalıklarınız (hazır olanlar ✓, gelecekler "yakında").
 - **Kalp Seviyeleri** ekranı: on seviye, her birinin kalbi, unvanı, puanı ve hakları. Siz neredeyseniz işaretli.
 - **Lv3 ayrıcalıkları gerçekten açılır:** profildeki İlişki kartı daha koyu ve parlak kenarlı olur (Özel ilişki kartı), iki fotoğraf arasındaki bağda ışık akar (Animasyonlu profil bağlantısı). "Seviyeyi göster" kapalıysa kart düz kalır, seviyeyi ele vermez.
-- Bağlar'da ilişki satırında "Kalp Lv.N · İlişki Merkezi" rozeti (yalnız ikinize).
+- Bağlar'da ilişki satırında "Kalp Lv.N · İlişki Merkezi" rozeti (yalnız ikinize). Faz 6'da bu satır ilişkinin kendi satırı oldu (aşağıda: yalnız Kalp seviyesi).
 
 **Henüz gelmeyen ayrıcalıklar** (listede "yakında" yazar, hiçbir yerde açılmış gibi gösterilmez):
 - Lv1: İlişki görevleri, Sıralamaya katılım
@@ -481,6 +481,55 @@ Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kay
 - Bunlar için sizden çizim ya da animasyon gelince panelden bağlanacak.
 
 **Bilinen eksik:** mikrofon bağlantısı ve çift girişi gerçek bir odada (LiveKit) iki telefonla henüz denenmedi. Sunucu tarafı otomatik testli; çizim yerel önizlemede odasız denenemedi.
+
+## Faz 6: güvenlik, yük ve kademeli açılış (30 Kasım 2026)
+
+**Kademeli açılış: panelden adım adım.**
+- **Acil durum › İlişki** her şeyi birden durdurur:
+  - Yeni ilişki teklifi ve Merkez işlemleri (ziyaret, anı, kapak) kapanır.
+  - Mevcut ilişkiler, puanları, sıralama ve ayarlar görünmeye devam eder; bitirmek açıktır.
+  - Uygulama İlişki ekranlarında "geçici olarak kapalı" yazar.
+- Parça parça kapatma: Canlı ayarlar › İlişki'de görevler, sıralama ödülleri, mikrofon bağlantısı, çift girişi, anı yazma (uzunluk 0), ücretsiz teklif.
+- Önerilen açılış sırası:
+  1. Faz 1–2: teklif, kalp, Merkez.
+  2. Bir hafta sonra Faz 3: sıralama. İlk hafta yarım olduğu için ilk haftanın ödülü kapalı başlasın.
+  3. Faz 4: görevler ve anılar.
+  4. Faz 5: oda efektleri. Önce gerçek bir odada iki telefonla denensin.
+
+**Manipülasyon izleme:** İlişkiler › **Şüpheli hareketler** (panel). Sunucu şu çiftleri işaretler:
+- iki partner aynı telefondan giriş yapmış (tek kişi iki hesap olabilir);
+- biri 30 günde 3 ya da daha çok ilişki başlatmış (ilişki değiştirerek ödül toplama);
+- son 7 günün İDP'sinin %80'i ya da fazlası hediyeden gelmiş;
+- 7 günün 5'inde günlük İDP tavanına dayanmış.
+
+Sunucu kendiliğinden puan silmez. Gerekirse "İDP düzelt" ile gerekçe yazarak düşürürsünüz. Özel mesaj ya da ses okunmaz, yalnız sayılara bakılır. Eşikler Canlı ayarlar › İlişki'de.
+
+**Otomatik güvenlik ve ekonomi testleri** (`relationship-guard.test.mjs`):
+- Hiçbir uç telefondan puan almaz. Kullanıcı panel ucunu çağıramaz.
+- Aynı anı 10 kez aynı anda onaylansa bir kez puan ve bir kez görev verir. Aynı anda 10 ziyaret, bir ziyaret puanı ve bir görev verir.
+- Yabancı, başka bir çiftin anısına, kapağına ve koleksiyonuna erişemez. Biten ilişkinin eski partnerleri Merkez içeriğine erişemez; biten ilişki puan almaz.
+- Acil durum anahtarı ve şüpheli listesi denendi.
+
+Önceki fazların testleri de yarışları ve tekrarları kapsar:
+- sıralama dönemi bir kez kapanır;
+- görev, anı ve yıldönümü bir kez işlenir;
+- iade edilen hediyenin puanı geri alınır;
+- reddedilen İlişki Hediyesinde jeton düşmez;
+- her dosyanın sonunda para kontrolleri çalışır.
+
+**Yük:** `server/infra/loadtest/rel-load.mjs` (YUK_TESTI.md › İlişki).
+
+**İlişkide yalnız Kalp seviyesi görünür** (yeni APK):
+- Eski bağın "Çift LvN" yazısı ilişkide hiçbir yerde gösterilmez: profil rozeti, Bağlar satırı, odada mikrofonlar arasındaki işaret, sohbet balonunun etiketi, birlikte giriş.
+- Yerine "Kalp Lv.N" ve o seviyenin kalbi görünür. Bağlar'daki satırda unvan, İDP ve sonraki seviyeye kalan da var (ikinize).
+- Başkaları da Kalp seviyesini görür; partnerlerden biri "Seviyeyi göster"i kapatırsa seviye yazılmaz.
+- Puanın daha önce açtığı ödüller kalır (Lv6 çerçeve, Lv8 birlikte giriş, Lv10 balon). Kalp Lv5'ten sonra birlikte girişi sunucunun Çift girişi yapar; ikisi birden oynamaz.
+- Eski APK'lar eskisi gibi "Çift LvN" görür; sunucu onlara aynı alanları gönderir.
+
+**Hâlâ insan gözü isteyenler (yayın öncesi):**
+- İki gerçek telefonla oda içi mikrofon bağlantısı ve çift girişi.
+- Kalp kutlaması ve kalp görselleri telefonda.
+- Bildirimlerin telefonda nasıl göründüğü.
 
 ## Teknik taslak (uygulayan için)
 

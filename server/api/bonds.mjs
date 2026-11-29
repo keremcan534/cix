@@ -11,7 +11,7 @@
 //   POST /api/bonds/withdraw { id }              → { bond }                             (the requester takes it back)
 //   POST /api/bonds/end      { id }              → { bond }                             (either side, any time)
 //   POST /api/bonds/privacy  { hidden }          → { hidden }
-//   POST /api/bonds/among    { ids }             → { bonds: [{ a, b, kind, level }] }   (room effects: the bonds between two of them, and
+//   POST /api/bonds/among    { ids }             → { bonds: [{ a, b, kind, level, relationship?, heartLevel? }] }   (room effects: the bonds between two of them, and
 //                                                                                        each one's best Lv10+ bond for the bubble; hidden
 //                                                                                        ones left out)
 //   POST /api/gifts/send     { giftId: 'bag-<kind>', … } (gifts.mjs)                    (a bond gift to someone I have that bond with:
@@ -46,6 +46,7 @@ import { recordIncome } from './agency-lib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, limit, move, once, readJson, tx, userId } from './core.mjs';
 import { roomPacket } from './live.mjs';
 import { live } from './live-settings.mjs';
+import { assertOn } from './features.mjs';
 import { notify } from './push.mjs';
 import { giftDiamonds, spendCoins } from './wallet.mjs';
 import { builtinGift, checkShownPrice, giftNameOf, giftSoon } from './custom-gifts.mjs';
@@ -128,7 +129,8 @@ export function bondCatalog(s = live()) {
 }
 
 const SELECT = `SELECT x.*, ua.name AS a_name, ua.avatar_url AS a_avatar, ub.name AS b_name, ub.avatar_url AS b_avatar,
-                       EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) AS rel
+                       EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) AS rel,
+                       coalesce((SELECT bool_and(p.show_level) FROM relationship_prefs p WHERE p.user_id IN (x.a, x.b)), true) AS rel_show_level
                   FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b`;
 /**
  * Someone else's view of a bond (GET /api/bonds?user=, POST /api/bonds/among): left out when either side hid their
@@ -178,9 +180,14 @@ function out(b, me, { n = bondNumbers(), viewer = me, real = false } = {}) {
     ...(b.kind === 'cift'
       ? {
           relationship: b.rel === true,
-          // Faz 2: the relationship's Kalp Seviyesi and İDP (relationship-xp.mjs), to its two people only: others see the
-          // level on the relationship card, where the partners' "Seviyeyi göster" applies (relationships.mjs).
-          ...(b.rel === true && (viewer === b.a || viewer === b.b) ? { heartLevel: b.heart_level ?? 1, xp: Number(b.xp ?? 0) } : {}),
+          // The relationship's Kalp Seviyesi (relationship-xp.mjs): a newer app shows only it for a relationship, never
+          // the bond's own level. Its two people get the İDP too; others the level alone, null when either partner
+          // turned off "Seviyeyi göster" (spec §11).
+          ...(b.rel === true
+            ? viewer === b.a || viewer === b.b
+              ? { heartLevel: b.heart_level ?? 1, xp: Number(b.xp ?? 0) }
+              : { heartLevel: b.rel_show_level === false ? null : (b.heart_level ?? 1) }
+            : {}),
           proposalGift: b.proposal_gift === 'free' ? { id: 'free', name: 'İlk Bağ' } : { id: b.proposal_gift ?? 'bag-cift', name: giftNameOf(b.proposal_gift ?? 'bag-cift') ?? 'Bağ hediyesi' },
           ...(viewer === b.a || viewer === b.b ? { note: b.proposal_note ?? null } : {}),
         }
@@ -443,6 +450,8 @@ export const bondRoutes = {
     let gift = bondGift(kind);
     if (await blockedBetween(me.id, to)) throw new HttpError(403, 'Bu kişiyle bağ kuramazsın');
     // İlişki: the proposal's note is checked before anything is held (a contact detail in it is refused and counted).
+    // Acil durum › İlişki (Faz 6): no new relationship proposal while it is off (answering a waiting one stays open).
+    if (kind === 'cift') assertOn('iliski');
     const rel = kind === 'cift' ? relRules() : null;
     const note = rel ? await proposalNote(b.note, me, rel) : null;
     let pick = null;
@@ -622,7 +631,9 @@ export const bondRoutes = {
     return { bond };
   },
 
-  // Room effects: the mic mark and the joint entrance need both people in the room, so every active bond between two
+  // İlişki: a relationship's bond says so (`relationship`) with its Kalp Seviyesi (`heartLevel`, null when either partner
+// hides the level): a newer app draws the heart and its level instead of the bond's; an older one reads `level` as before.
+// Room effects: the mic mark and the joint entrance need both people in the room, so every active bond between two
   // of them; the chat bubble (Lv10) has the partner anywhere, so each one's best such bond (Çift first, then the
   // highest), looked up per person (its Lv10+ bonds only, bonds_top_a / _b). Nothing is cut off, however many bonds
   // each has. A bond either side hid is left out, unless I am in it.
@@ -637,7 +648,8 @@ export const bondRoutes = {
     const SEEN = `ua.deleted_at IS NULL AND ub.deleted_at IS NULL AND ${SHOWN_TO('$2')}
       AND NOT (x.kind = 'cift' AND EXISTS (SELECT 1 FROM relationship_prefs p WHERE p.user_id IN (x.a, x.b) AND NOT p.mic_effect))`;
     const pairs = await db.query(
-      `SELECT x.id, x.a, x.b, x.kind, x.gift_coins, x.talk_points, x.points_lost
+      `SELECT x.id, x.a, x.b, x.kind, x.gift_coins, x.talk_points, x.points_lost, x.heart_level,
+              EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) AS rel, coalesce((SELECT bool_and(p.show_level) FROM relationship_prefs p WHERE p.user_id IN (x.a, x.b)), true) AS rel_show_level
          FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
         WHERE x.status = 'active' AND x.a = ANY($1::uuid[]) AND x.b = ANY($1::uuid[]) AND ${SEEN}`,
       [ids, me.id],
@@ -647,7 +659,8 @@ export const bondRoutes = {
     const top = await db.query(
       `SELECT t.* FROM unnest($1::uuid[]) p(id)
         CROSS JOIN LATERAL (
-          SELECT x.id, x.a, x.b, x.kind, x.gift_coins, x.talk_points, x.points_lost
+          SELECT x.id, x.a, x.b, x.kind, x.gift_coins, x.talk_points, x.points_lost, x.heart_level,
+                 EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) AS rel, coalesce((SELECT bool_and(p.show_level) FROM relationship_prefs p WHERE p.user_id IN (x.a, x.b)), true) AS rel_show_level
             FROM (SELECT * FROM bonds WHERE a = p.id AND ${ACTIVE_TOP} UNION ALL SELECT * FROM bonds WHERE b = p.id AND ${ACTIVE_TOP}) x
             JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
            WHERE ${SEEN}
@@ -660,7 +673,13 @@ export const bondRoutes = {
     for (const b of [...pairs.rows, ...top.rows]) {
       if (seen.has(b.id)) continue;
       seen.add(b.id);
-      bonds.push({ a: b.a, b: b.b, kind: b.kind, level: levelOf(scoreOf(b), levels) });
+      bonds.push({
+        a: b.a,
+        b: b.b,
+        kind: b.kind,
+        level: levelOf(scoreOf(b), levels),
+        ...(b.rel === true ? { relationship: true, heartLevel: b.rel_show_level === false ? null : (b.heart_level ?? 1) } : {}),
+      });
     }
     return { bonds };
   },
