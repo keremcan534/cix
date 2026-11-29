@@ -253,6 +253,8 @@ function BankSale({ stock, buyers }: { stock: number; buyers: JetonBuyer[] }) {
     <Card style={{ gap: 8 }}>
       <SectionTitle icon="swap-horizontal" title="Jeton sat" />
       <Text style={styles.dim}>Ödemeyi uygulama dışında aldıktan sonra jetonu buradan gönder. Alıcıyı 12 haneli ID’siyle bul ya da sana yazanlardan seç.</Text>
+      {/* Since 29 Nov 2026 a host's diamonds reach the bank as diamonds (server/api/jeton.mjs sell-diamonds). */}
+      <Text style={styles.dim}>Yayıncıların bozdurduğu elmaslar sana elmas olarak gelir; istediğinde Gelir › Çevir ile jetona çevirirsin. Bu elmaslar çekilmez ve başka Coins Bank’a bozdurulmaz.</Text>
       <Recipient buyers={buyers} to={to} onPick={setTo} />
       <View style={styles.chips}>
         {COIN_PRESETS.filter((p) => p <= stock).map((p) => (

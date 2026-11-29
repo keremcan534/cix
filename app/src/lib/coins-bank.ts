@@ -128,8 +128,10 @@ export function transferLine(t: TransferLike, me: string | null): { title: strin
   const ref = t.paymentRef ? ` · Dekont ${t.paymentRef}` : '';
   if (t.kind === 'wholesale') return { title: 'Toptan jeton alımı', detail: `Yönetimden${ref}`, amount: `+${tr(t.coins)} jeton`, incoming: true };
   if (t.kind === 'diamond_sale') {
-    // The host sold diamonds; the bank got coins for them and owes the host their value outside the app.
+    // The host sold diamonds; the bank owes the host their value outside the app. Since 29 Nov 2026 the bank gets the
+    // diamonds themselves (coins 0) and turns them into coins with Çevir; before, coins.
     if (mine(t.from?.id)) return { title: 'Elmas bozdurdun', detail: `${t.to.name ?? 'Coins Bank'}${tl(t.valueTl)}`, amount: `-${tr(t.diamonds ?? 0)} elmas`, incoming: false };
+    if (!t.coins) return { title: 'Elmas bozdurma', detail: `${t.from?.name ?? 'Yayıncı'}${tl(t.valueTl)} · Gelir › Çevir ile jetona çevir`, amount: `+${tr(t.diamonds ?? 0)} elmas`, incoming: true };
     return { title: 'Elmas bozdurma', detail: `${t.from?.name ?? 'Yayıncı'} · ${tr(t.diamonds ?? 0)} elmas${tl(t.valueTl)}`, amount: `+${tr(t.coins)} jeton`, incoming: true };
   }
   if (mine(t.from?.id)) return { title: 'Jeton satışı', detail: `${t.to.name ?? 'Alıcı'}${ref}`, amount: `-${tr(t.coins)} jeton`, incoming: false };

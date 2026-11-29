@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { filterBuyers, spacedNo, wroteAgo } from '@/lib/coins-bank';
+import { filterBuyers, spacedNo, transferLine, wroteAgo } from '@/lib/coins-bank';
 
 const BUYERS = [
   { id: 'a', name: 'Ayşe Yılmaz', publicNo: '100579259012' },
@@ -34,4 +34,11 @@ test('ne zaman yazdı', () => {
   assert.equal(wroteAgo('2026-11-27T12:00:00Z', now), '2 gün önce yazdı');
   assert.equal(wroteAgo(null, now), '');
   assert.equal(wroteAgo('bozuk', now), '');
+});
+
+test('elmas bozdurma bankaya elmas olarak gelir (eski kayıtlar jeton)', () => {
+  const t = { kind: 'diamond_sale', from: { id: 'host', name: 'Ada' }, to: { id: 'bank', name: 'Banka' }, coins: 0, diamonds: 1000, valueTl: 49, paymentRef: '' } as const;
+  assert.deepEqual(transferLine(t, 'bank'), { title: 'Elmas bozdurma', detail: 'Ada · 49,00 TL · Gelir › Çevir ile jetona çevir', amount: '+1.000 elmas', incoming: true });
+  assert.equal(transferLine({ ...t, coins: 1500 }, 'bank').amount, '+1.500 jeton', 'eski kayıt');
+  assert.equal(transferLine(t, 'host').amount, '-1.000 elmas');
 });
