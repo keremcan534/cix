@@ -531,6 +531,17 @@ export const roomSeatColor = (room: string) => call<RoomSeatColors>('GET', `/api
 export const setRoomSeatColor = (room: string, color: string, shown: { price: number; days: number | null }, ref = newRef()) =>
   call<RoomSeatColors & { price: number; user?: ServerUser; replay?: boolean }>('POST', '/api/rooms/seat-color', { room, color, price: shown.price, days: shown.days ?? 0, ref });
 
+/**
+ * Cilveli Mod (server/api/cilve.mjs): while on, each person's gift coins in this room today under their mic (server
+ * user ids); `pk`: a PK runs, so the values count from its start. Switching and resetting: the room's staff only.
+ */
+export type RoomCilve = { on: boolean; since: string | null; values: Record<string, number>; pk: boolean; now: string };
+export const roomCilve = (room: string) => call<RoomCilve>('GET', `/api/rooms/cilve?room=${encodeURIComponent(room)}`);
+export const setRoomCilve = (room: string, on: boolean) => call<RoomCilve>('POST', '/api/rooms/cilve', { room, on });
+export const resetRoomCilve = (room: string, user: string) => call<RoomCilve>('POST', '/api/rooms/cilve/reset', { room, user });
+/** Sohbeti temizle: the server tells every phone in the room to empty its chat (the room's staff only). */
+export const clearRoomChat = (room: string) => call<{ ok: boolean; at: string }>('POST', '/api/rooms/chat/clear', { room });
+
 /** This phone's push token: an Expo one, or Firebase's own (kind 'fcm', lib/push), which the server sends to through Firebase. */
 export const registerPush = (token: string, platform: 'ios' | 'android' | 'web', kind: 'expo' | 'fcm' = 'expo') =>
   call<{ registered: boolean }>('POST', '/api/push/register', { token, platform, kind });

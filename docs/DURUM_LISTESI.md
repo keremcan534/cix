@@ -403,6 +403,30 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 7. **Elmas bozdurma:** yayıncının bozdurduğu elmas bankaya elmas olarak geçer (jeton ve %3 yok); banka Gelir › Çevir ile
    jetona çevirir. Coins Bank hesabı para çekemez ve elmas bozduramaz.
 
+## Oda seviyesi tablosu düzeldi (29 Kasım 2026)
+
+- **Oda Seviyesi ekranı:** oda kartındaki seviye kutusu kalktı; yerinde "Oda seviyesi Lv.N · Lv.N+1 için X XP daha" satırı var. Dokununca Yankı ve VIP ekranlarının görünümünde ayrı bir ekran açılır: üstte odanın kendisi (kapak, ad, seviye, XP çubuğu), ortada sağa sola kaydırılan 15 seviye kartı (rozet, kademe adı, gereken XP, açık/kilitli, kişi, yönetici, DJ, mikrofon), altta o seviyede açılanlar, o seviyedeki odanın tüm hakları ve "Oda nasıl yükselir?". Oda ayarlarındaki "Oda seviyesi" satırı da bu ekranı açar.
+- Oda kartındaki seviye tablosu artık elle yazılmış bir listeden değil, sunucunun gerçekten uyguladığı kurallardan
+  çıkıyor: her seviyenin gereken XP'si, kişi sınırı (Canlı ayarlar), yönetici, DJ ve mikrofon sayısı, ve o seviyede ne
+  açıldığı (Patron koltuğu Lv.3, oda şifresi ve mikrofon izni Lv.4, 12 mikrofon Lv.8, 15 mikrofon Lv.15, arka planlar,
+  Oda Efsanesi Lv.10). Panelden Patron koltuğu ya da mikrofon izni seviyesi değişirse tablo da değişir.
+- Eski tabloda Patron koltuğu Lv.10'da yazıyordu ve odada olmayan şeyler (özel oda hediyeleri, özel tema…) vardı;
+  kaldırıldı. "XP kaynakları" satırı da düzeldi: yalnızca odada gönderilen hediyeler sayılır (1 jeton = 1 XP).
+
+## Hızlı kontroller ve Cilveli Mod (29 Kasım 2026)
+
+- Odanın üst çubuğundaki ayarlar düğmesi (oda sahibi ve yöneticiler) artık ekranın üstünden aşağı inen kısa bir **Hızlı kontroller** paneli açar:
+  Cilveli Mod (aç/kapat), Sohbeti temizle, Mikrofon istekleri, Yayın modu, Müzik, Patron koltuğu, Moderasyon ve Tüm
+  ayarlar. Oda kartındaki "Oda ayarları" eskisi gibi tam sayfayı açar.
+- **Sohbeti temizle**: onaydan sonra odadaki herkesin ekranında sohbet silinir, yerine "Sohbet X tarafından temizlendi"
+  yazar. Eski APK'lar bu komutu görmez; onlarda sohbet kalır.
+- **Cilveli Mod**: açıkken mikrofondaki herkesin altında, bu odada bugün aldığı hediyelerin toplam jetonu pembe kalpli
+  bir etikette görünür. Gece 00:00'da (Türkiye saati) herkes sıfırlanır. Sahip veya yönetici mikrofondaki birine
+  dokunup **Cilveyi sıfırla** derse o kişi şu andan itibaren yeniden sayılır. Mod kapatılıp yeniden açılırsa herkes
+  sıfırdan başlar. PK açılırsa PK süresince değerler 0'dan başlar (PK'daki kişide PK puanı görünür); PK bitince
+  "PK öncesi + PK'da alınan" gösterilir. Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
+- Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`) ve uygulama testleri geçiyor.
+
 ## Ayarlar sadeleştirmesi (27 Kasım 2026)
 
 Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
