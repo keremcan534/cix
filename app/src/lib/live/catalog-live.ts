@@ -113,6 +113,8 @@ export type LiveCatalog = {
   global?: string[];
   /** The gifts the server marks "Yakında" (greyed on their shelf, not sent); absent when none. */
   soon?: string[];
+  /** İlişki Hediyeleri (İlişki Faz 5): gift id → the Kalp Seviyesi it needs; partners only. Absent: none. */
+  relGifts?: Record<string, number>;
 };
 /** The rooms' numbers (server/api/live-registry.mjs roomNumbersOf): mic and boss seat levels, people per level. */
 export type RoomNumbers = { micMinLevel: number; bossMinLevel: number; caps: number[] };
@@ -312,9 +314,21 @@ export function parseLiveCatalog(raw: unknown): LiveCatalog {
     ...looksOf(r.bondLooks),
     ...globalOf(parseGlobalIds(r.gifts)),
     ...soonOf(parseSoonIds(r.gifts)),
+    ...relOf(parseRelGifts(r.gifts)),
   };
 }
 const soonOf = (ids: string[]) => (ids.length ? { soon: ids } : {});
+const relOf = (m: Record<string, number>) => (Object.keys(m).length ? { relGifts: m } : {});
+/** The gifts the server marks as İlişki Hediyeleri (`relLevel` 1–20 on a gift row, or an id → level map kept). */
+export function parseRelGifts(list: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  const rows = Array.isArray(list) ? list : Object.entries(obj(list)).map(([id, relLevel]) => ({ id, relLevel }));
+  for (const x of rows) {
+    const g = obj(x);
+    if (typeof g.id === 'string' && GIFT_ID.test(g.id) && typeof g.relLevel === 'number' && Number.isInteger(g.relLevel) && g.relLevel >= 1 && g.relLevel <= 20) out[g.id] = g.relLevel;
+  }
+  return out;
+}
 const globalOf = (ids: string[]) => (ids.length ? { global: ids } : {});
 const looksOf = (raw: unknown) => {
   const looks = parseBondLooks(raw);
@@ -361,6 +375,7 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
       ...looksOf(r.bondLooks),
       ...globalOf(parseGlobalIds(Array.isArray(r.global) ? r.global.map((id) => ({ id, global: true })) : null)),
       ...soonOf(parseSoonIds(Array.isArray(r.soon) ? r.soon.map((id) => ({ id, soon: true })) : null)),
+      ...relOf(parseRelGifts(r.relGifts)),
     },
     // A copy an older app saved counts as old: the next poll reads the catalog again. One from before the videos were
     // listed (no fx), or from before the shelves were (no shelf): that app hid the gifts put back on the shelves
@@ -475,6 +490,8 @@ export const bondLookOf = (kind: BondKind, level: number, c: LiveCatalog | null 
 export const isGlobalGift = (id: string, c: LiveCatalog | null = current) => !!c?.global?.includes(id);
 /** Whether the server marks this gift "Yakında": greyed on its shelf with the word, and not sent. */
 export const isSoonGift = (id: string, c: LiveCatalog | null = current) => !!c?.soon?.includes(id);
+/** İlişki Hediyesi: the Kalp Seviyesi it needs (0: an ordinary gift). It goes only to the sender's partner. */
+export const giftRelLevel = (id: string, c: LiveCatalog | null = current) => c?.relGifts?.[id] ?? 0;
 
 /** Every gift this phone can draw, the app's own as they are now and the admins' listed (the profile's gift wall). */
 export const everyGift = (c: LiveCatalog | null = current): Gift[] => [...viewsOf(c).byId.values()];
@@ -589,7 +606,7 @@ export function fetchLiveCatalog(): Promise<unknown> {
       // marks=1&marks=2: Profil izleri with the kinds and minutes (Muzip hediyeler); a server before kinds reads the
       // first and answers as for the G7 app (hours, no kinds: the app's own pictures and the gifts' badges).
       // bondlooks=1: Bağ işaretleri as staff designed them (server/api/bond-looks.mjs).
-      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&marks=1&marks=2&bondlooks=1&soon=1&games=0`, { signal: ctrl.signal });
+      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&marks=1&marks=2&bondlooks=1&soon=1&games=0&rel=1`, { signal: ctrl.signal });
       if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
       const body: unknown = await res.json();
       fetchedAt = Date.now();

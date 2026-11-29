@@ -26,6 +26,7 @@
 // (global-gifts.mjs) is also told, once paid, to every room of the sender's country; the catalog marks it `global`.
 import { recordIncome } from './agency-lib.mjs';
 import { addBondCoins, bondCatalog, bondGiftOf, checkBondGift } from './bonds.mjs';
+import { checkRelationshipGift } from './relationship-core.mjs';
 import { relationshipCatalog } from './relationships.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
@@ -147,6 +148,9 @@ export const giftRoutes = {
     const family = url?.searchParams.get('family') === '1';
     // Yakında gifts (custom-gifts.mjs giftSoon): only for a phone that draws them greyed.
     const soon = url?.searchParams.get('soon') === '1';
+    // İlişki Hediyeleri (custom-gifts.mjs catalogGifts): only for a phone that locks them (rel=1); an older one, which
+    // would offer them to anyone, doesn't get them.
+    const rel = url?.searchParams.get('rel') === '1';
     // Profil izleri (profile-marks.mjs marksLevel): 0 an app without them, 1 G7's (hours), 2 kinds and minutes.
     const marks = marksLevel(url);
     return {
@@ -155,7 +159,7 @@ export const giftRoutes = {
       // catalog.mjs GIFTS_PAUSED) or hidden in Canlı ayarlar: left out, so older apps drop them too.
       // Profil izleri (profile-marks.mjs): the gifts that leave or clean a mark, and each one's `mark`, only for a phone
       // that has them (marks=1, marks=2).
-      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon }), marks, s),
+      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel }), marks, s),
       ...(app2 ? { giftsFormat: 2 } : {}),
       counts: GIFT_COUNTS,
       // In the panel's order, with its first-purchase gifts; `extra` (coins on every purchase) for a newer app, which an
@@ -243,6 +247,8 @@ export const giftRoutes = {
       // The price the phone showed (none from an older app): a gift whose price moved is refused, nothing moves.
       checkShownPrice(gift, b.price);
       if (gift.bond) await checkBondGift(c, u.id, to, gift.bond);
+      // İlişki Hediyesi (relationship-core.mjs): to the partner only, from its Kalp Seviyesi.
+      if (gift.relLevel > 0) await checkRelationshipGift(c, u.id, to, gift.relLevel);
       // Koruma Kartı (guards.mjs): starts a Koruma before the gift's row, so its coins are the first points.
       if (gift.id === GUARD_CARD) guardNew = await startGuard(c, u.id, to);
       const g = await c.query('INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [

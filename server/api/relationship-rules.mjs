@@ -64,6 +64,11 @@ export const REL_AMOUNTS = {
   rel_memory_max: n('relMemoryMax', 'Anı: en uzun', 280, 0, 1000, ' karakter', 'Yazılı bir anının en çok uzunluğu (0: anı yazılamaz).'),
   rel_memory_day_max: n('relMemoryDayMax', 'Anı: kişi başına günde', 5, 1, 100, ' anı', 'Bir partnerin bir günde yazabileceği en çok anı.'),
   rel_motto_max: n('relMottoMax', 'Ortak söz: en uzun', 60, 1, 200, ' karakter', 'Çiftin Merkez ve profil kartındaki ortak sözünün en çok uzunluğu.'),
+  // In the voice rooms (spec §21, §22, Faz 5; relationship-room.mjs).
+  rel_mic_link_on: onOff('relMicLinkOn', 'Çift mikrofon bağlantısı', 'İki partner aynı odada mikrofondayken koltukları arasında seviyelerine göre bağlantı çizilir (Lv4+, ikisinin tercihi açıksa).'),
+  rel_entry_on: onOff('relEntryOn', 'Çift giriş animasyonu', 'İkinci partner odaya süre içinde girerse odadaki herkese bir kez "Birlikte gelen iki kalp" oynar (Lv5+, ikisinin tercihi açıksa).'),
+  rel_entry_window_sec: n('relEntryWindowSec', 'Çift girişi: birlikte sayılma süresi', 30, 5, 600, ' sn', 'İkinci partner ilkinden en çok bu kadar sonra girerse birlikte gelmiş sayılır.'),
+  rel_entry_cooldown_min: n('relEntryCooldownMin', 'Çift girişi: bekleme', 5, 0, 1440, ' dk', 'Aynı çift aynı odada bu kadar dakika içinde yeniden girerse animasyon tekrar oynamaz.'),
 };
 
 /** The shared tasks (spec §18; relationship-life.mjs). `ready` false: listed as coming, never done (no source yet). */
@@ -78,6 +83,15 @@ export const REL_TASKS = [
   { key: 'week_story', period: 'week', title: 'Bizim Hikâyemiz' },
   { key: 'week_xp', period: 'week', title: 'Kalbimizi Büyütelim' },
 ];
+/** Bizim Hikâyemiz (spec §19): five chapters a couple opens with shared tasks (the tasks done to open each). */
+export const REL_STORY = ['İlk Karşılaşma', 'Birlikte İlk Adımlar', 'Güzel Anılar', 'Kalpten Kalbe', 'Sonsuz Hikâye'];
+export const REL_STORY_STEPS = [1, 7, 20, 50, 100];
+/** "1, 7, 20, 50, 100": five whole numbers, each higher. Null otherwise (the default stands). */
+export function relStoryStepsOf(v) {
+  const parts = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',').map((x) => x.trim().replaceAll('.', '')).filter(Boolean).map(Number) : null;
+  if (!parts || parts.length !== REL_STORY.length) return null;
+  return parts.every((x, i) => Number.isSafeInteger(x) && x >= 1 && x <= 100000 && (i === 0 || x > parts[i - 1])) ? parts : null;
+}
 /** The covers a couple can pick for their Merkez and card (the app draws each). */
 export const REL_COVERS = ['gul', 'gece', 'deniz', 'gunbatimi', 'altin', 'kar'];
 
@@ -163,26 +177,26 @@ export const REL_PRIVILEGES = [
   { level: 1, key: 'REL_DAYS', label: 'Gün sayacı', ready: true },
   { level: 1, key: 'REL_TASKS', label: 'İlişki görevleri', ready: true },
   { level: 1, key: 'REL_RANKING', label: 'Sıralamaya katılım', ready: true },
-  { level: 2, key: 'REL_BUBBLE', label: 'Özel partner mesaj balonu', ready: false },
+  { level: 2, key: 'REL_BUBBLE', label: 'Özel partner mesaj balonu', ready: true },
   { level: 2, key: 'REL_EMOJI', label: 'İlk çift emojileri', ready: false },
   { level: 3, key: 'REL_CARD', label: 'Özel ilişki kartı', ready: true },
   { level: 3, key: 'REL_LINK_MOTION', label: 'Animasyonlu profil bağlantısı', ready: true },
   { level: 3, key: 'REL_MEMORIES', label: 'Anı defteri', ready: true },
-  { level: 4, key: 'REL_MIC_LINK', label: 'Çift mikrofon bağlantı efekti', ready: false },
-  { level: 4, key: 'REL_CHAT_THEME', label: 'İlişkiye özel sohbet temaları', ready: false },
-  { level: 5, key: 'REL_ENTRY', label: 'Çift giriş animasyonu', ready: false },
-  { level: 5, key: 'REL_GIFTS', label: 'Özel ilişki hediye kategorisi', ready: false },
-  { level: 6, key: 'REL_CRYSTAL_FRAME', label: 'Kristal çift çerçevesi', ready: false },
+  { level: 4, key: 'REL_MIC_LINK', label: 'Çift mikrofon bağlantı efekti', ready: true },
+  { level: 4, key: 'REL_CHAT_THEME', label: 'İlişkiye özel sohbet temaları', ready: true },
+  { level: 5, key: 'REL_ENTRY', label: 'Çift giriş animasyonu', ready: true },
+  { level: 5, key: 'REL_GIFTS', label: 'Özel ilişki hediye kategorisi', ready: true },
+  { level: 6, key: 'REL_CRYSTAL_FRAME', label: 'Kristal çift çerçevesi', ready: true },
   { level: 6, key: 'REL_EMOJI_PLUS', label: 'Gelişmiş çift emojileri', ready: false },
   { level: 7, key: 'REL_GOLD_COLLECTION', label: 'Altın çift koleksiyonu', ready: false },
-  { level: 7, key: 'REL_MIC_LINK_PLUS', label: 'Gelişmiş mikrofon bağlantısı', ready: false },
-  { level: 8, key: 'REL_DIAMOND_PROFILE', label: 'Elmas çift profili', ready: false },
+  { level: 7, key: 'REL_MIC_LINK_PLUS', label: 'Gelişmiş mikrofon bağlantısı', ready: true },
+  { level: 8, key: 'REL_DIAMOND_PROFILE', label: 'Elmas çift profili', ready: true },
   { level: 8, key: 'REL_CENTER_THEME', label: 'Özel İlişki Merkezi teması', ready: false },
-  { level: 9, key: 'REL_INFINITY_LINK', label: 'Sonsuzluk bağlantı animasyonu', ready: false },
+  { level: 9, key: 'REL_INFINITY_LINK', label: 'Sonsuzluk bağlantı animasyonu', ready: true },
   { level: 9, key: 'REL_PROFILE_PLUS', label: 'Gelişmiş ortak profil özelleştirme', ready: false },
   { level: 10, key: 'REL_LEGEND_ENTRY', label: 'Efsanevi çift giriş animasyonu', ready: false },
   { level: 10, key: 'REL_LEGEND_COLLECTION', label: 'Efsanevi koleksiyon', ready: false },
-  { level: 10, key: 'REL_LEGEND_PROFILE', label: 'Özel üst seviye çift profili', ready: false },
+  { level: 10, key: 'REL_LEGEND_PROFILE', label: 'Özel üst seviye çift profili', ready: true },
 ];
 /** The rights a relationship at `level` has (every lower level's too). */
 export const relPrivilegesOf = (level) => REL_PRIVILEGES.filter((p) => p.level <= level);

@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/text';
 import { Header, Screen } from '@/components/ui';
 import { useRelationshipMe } from '@/lib/live/relationships';
-import { taskProgressText, type RelTask } from '@/lib/relationship-view';
+import { taskProgressText, type RelStory, type RelTask } from '@/lib/relationship-view';
 import { makeStyles, useTheme } from '@/theme';
 
 export default function RelationshipTasks() {
@@ -37,6 +37,7 @@ export default function RelationshipTasks() {
               Görevler ikinizle tamamlanır; tek taraf yetmez. Her görev bir kez {t.reward > 0 ? `+${t.reward} İDP` : 'tamamlanır'} getirir ve Çift Sıralaması’nda sayılır. Günlük görevler her gece 00:00’da, haftalıklar pazartesi yenilenir.
             </Text>
             {!t.on && <Text style={styles.off}>Görevler şu an kapalı.</Text>}
+            {rel.story && <StoryCard story={rel.story} />}
             <Text style={styles.section}>Bugün · {day.filter((x) => x.done).length}/{day.filter((x) => x.ready).length}</Text>
             {day.map((x) => (
               <TaskCard key={x.key} t={x} partner={rel.partner.name} reward={t.reward} />
@@ -49,6 +50,32 @@ export default function RelationshipTasks() {
         )}
       </SafeAreaView>
     </Screen>
+  );
+}
+
+/** Bizim Hikâyemiz (spec §19): the chapters the couple's tasks open, once each; nothing is lost by a quiet week. */
+function StoryCard({ story }: { story: RelStory }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const next = story.chapters.find((c) => !c.open);
+  return (
+    <View style={styles.card}>
+      <View style={styles.row}>
+        <Ionicons name="book-outline" size={20} color={colors.primaryText} />
+        <Text style={[styles.title, { flex: 1 }]}>Bizim Hikâyemiz</Text>
+        <Text style={styles.small}>{story.done.toLocaleString('tr-TR')} görev</Text>
+      </View>
+      {story.chapters.map((c) => (
+        <View key={c.chapter} style={styles.row}>
+          <Ionicons name={c.open ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={c.open ? colors.green : colors.textDim} />
+          <Text style={[styles.small, { flex: 1, color: c.open ? colors.text : colors.textDim }]}>
+            {c.chapter}. {c.title}
+          </Text>
+          <Text style={styles.small}>{c.open ? 'açıldı' : `${c.need} görev`}</Text>
+        </View>
+      ))}
+      <Text style={styles.small}>{next ? `Sonraki bölüm için ${Math.max(0, next.need - story.done)} görev kaldı. Her bölüm anılarınıza bir kart ekler.` : 'Hikâyenizin bütün bölümleri açık.'}</Text>
+    </View>
   );
 }
 

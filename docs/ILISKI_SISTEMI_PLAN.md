@@ -433,6 +433,55 @@ Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kay
 | ![Profil](iliski-tasarim/faz4-profil.jpg) | | |
 | Profilde kapak ve söz | | |
 
+## Faz 5: yapılanlar (30 Kasım 2026)
+
+**Kullanıcı ne görür (yeni APK):**
+- **Partner mesaj balonu** (Lv2): partnerinizle sohbette sizin mesajlarınız ilişkinin pembe balonuyla görünür.
+- **Sohbet teması** (Lv4): partnerinizle sohbetin arkasında çiftin seçtiği kapağın renkleri durur.
+- **Çift mikrofon bağlantısı** (Lv4):
+  - İki partner aynı odada mikrofondayken koltukları arasında seviyelerine göre bir bağ çizilir.
+  - Görünüşler: Lv4 ince pembe, Lv5 kırmızı kalp, Lv6 kristal, Lv7 altın, Lv8 elmas, Lv9 sonsuzluk, Lv10 efsanevi. Lv7'den sonra bağ nefes alır.
+  - Koltuk değişince yeniden çizilir, biri inince kalkar. Yüzleri kapatmaz, dokunmayı engellemez.
+  - "Efektleri kapat" gizler, "Animasyonları azalt" durdurur. İkinizin de "Mikrofon bağlantı efektini göster" ayarı açık olmalı.
+- **Çift giriş animasyonu** (Lv5):
+  - İkinci partner 30 saniye içinde aynı odaya girerse odadaki herkese bir kez "Birlikte gelen iki kalp aramızda!" oynar.
+  - Aynı oda için 5 dakika bekleme var. İkinizin de tercihi açık olmalı; giriş efekti kapalı telefonda oynamaz.
+- **İlişki Hediyeleri** (Lv5):
+  - Panelde bir hediyeye "İlişki hediyesi: Kalp LvN" denirse o hediye yalnız partnerinize ve o seviyeden gider.
+  - Hediye listesinde 💗 LvN rozeti var; gönderilemezse nedeni yazar.
+  - Alıcının elması her hediyedeki gibidir; ilişki ek kazanç getirmez.
+- **Bizim Hikâyemiz:** ortak görevlerle açılan beş bölüm.
+
+  | Bölüm | Gereken toplam görev |
+  |---|---|
+  | İlk Karşılaşma | 1 |
+  | Birlikte İlk Adımlar | 7 |
+  | Güzel Anılar | 20 |
+  | Kalpten Kalbe | 50 |
+  | Sonsuz Hikâye | 100 |
+
+  Her bölüm Anılarımız'a bir kart ve koleksiyona bir rozet ekler. Ceza, kayıp ya da bitiş yok.
+- **Profil kartı seviyeleri:** Lv6 kristal çerçeve, Lv8 elmas çerçeve, Lv9 sonsuz akan bağ ışığı, Lv10 efsanevi altın çerçeve. Bir sıralama ödülünün çerçevesi açıkken o önce gelir.
+
+**Panel:**
+- Hediyeler'de "İlişki hediyesi" seçimi (Kalp Lv1–10).
+- Canlı ayarlar › İlişki: mikrofon bağlantısı ve çift girişi aç/kapat, birlikte sayılma süresi, bekleme, Bizim Hikâyemiz bölüm eşikleri.
+
+**Eski APK'lar:**
+- İlişki Hediyelerini görmezler.
+- Çift giriş paketini tanımazlar ve yok sayarlar.
+- Başka değişiklik yok.
+
+**Hâlâ "yakında" olanlar** (görsel gerekiyor):
+- Çift emojileri (Lv2, Lv6).
+- Altın ve efsanevi koleksiyonlar (Lv7, Lv10).
+- Özel İlişki Merkezi teması (Lv8).
+- Gelişmiş ortak profil özelleştirme (Lv9).
+- Efsanevi çift giriş animasyonu (Lv10). Bugün Lv5'in girişi her seviyede aynı.
+- Bunlar için sizden çizim ya da animasyon gelince panelden bağlanacak.
+
+**Bilinen eksik:** mikrofon bağlantısı ve çift girişi gerçek bir odada (LiveKit) iki telefonla henüz denenmedi. Sunucu tarafı otomatik testli; çizim yerel önizlemede odasız denenemedi.
+
 ## Teknik taslak (uygulayan için)
 
 - **Kayıt.** `bonds` tablosu (`kind = 'cift'`) ilişki kaydı olarak kalır; tablo tekrarı yok. Durumlar birebir eşleşir. Eski `/api/bonds/*` uçları ve eski APK akışı aynen çalışır. Teklif hediyesi `bonds` üstünde ayrı bir sütunda tutulur (`proposal_gift`; boş: Kalbim Seninle, ücretsiz: `free`).
