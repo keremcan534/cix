@@ -154,7 +154,7 @@ export const rankPrivilegeAdminRoutes = {
     await admin(req);
     const id = userId(url.searchParams.get('id') ?? '');
     const user = await personOf(id);
-    const [membership, privileges, prefs, terms, suspensions, events] = await Promise.all([
+    const [membership, privileges, prefs, terms, suspensions, events, welcomes] = await Promise.all([
       membershipOf(db, id),
       privilegesOf(db, id),
       prefsOf(db, id),
@@ -169,6 +169,12 @@ export const rankPrivilegeAdminRoutes = {
         [id],
       ),
       db.query('SELECT privilege, period, op_id, amount, created_at, refunded_at FROM rank_privilege_usage_events WHERE user_id = $1 ORDER BY id DESC LIMIT 30', [id]),
+      // Özel oda karşılama mesajları they wrote (rank-room-welcome.mjs), each by its room's owner.
+      db.query(
+        `SELECT w.owner_id, o.name AS owner_name, o.public_no AS owner_no, w.text, w.enabled, w.updated_at
+           FROM rank_room_welcomes w JOIN users o ON o.id = w.owner_id WHERE w.author_id = $1 ORDER BY w.updated_at DESC LIMIT 20`,
+        [id],
+      ),
     ]);
     return {
       user,
@@ -191,7 +197,31 @@ export const rankPrivilegeAdminRoutes = {
       })),
       suspensions: suspensions.rows.map((x) => ({ reason: x.reason, at: x.created_at, actor: x.actor, liftedAt: x.lifted_at, liftReason: x.lift_reason, liftedBy: x.lifted_by })),
       usage: events.rows.map((x) => ({ key: x.privilege, day: x.period, opId: x.op_id, amount: x.amount, at: x.created_at, refundedAt: x.refunded_at })),
+      welcomes: welcomes.rows.map((x) => ({
+        owner: { id: x.owner_id, name: x.owner_name, publicNo: x.owner_no === null ? null : String(x.owner_no) },
+        text: x.text,
+        enabled: x.enabled,
+        updatedAt: x.updated_at,
+      })),
     };
+  },
+
+  /**
+   * Staff take a room's Rütbe karşılama mesajı down (moderation; rank-room-welcome.mjs): the room owner's `owner` (an
+   * account id), with why. Audited with the text and its author.
+   */
+  async 'POST /api/admin/ranks/welcome/remove'(req) {
+    const a = await admin(req);
+    limit(`ranks-admin:${a.id}`, 30, 'Çok fazla deneme, biraz bekle');
+    const b = await readJson(req);
+    const owner = userId(b.owner);
+    const reason = text(b.reason, 3, 300, 'Gerekçe');
+    await tx(async (c) => {
+      const w = (await c.query('DELETE FROM rank_room_welcomes WHERE owner_id = $1 RETURNING author_id, text, enabled', [owner])).rows[0];
+      if (!w) throw new HttpError(404, 'Bu odada karşılama mesajı yok');
+      await audited(c, a, 'ranks.welcome_remove', owner, { reason, before: { author: w.author_id, text: w.text, enabled: w.enabled } }, req);
+    });
+    return { ok: true };
   },
 
   async 'POST /api/admin/ranks/suspend'(req) {

@@ -126,6 +126,34 @@ kalır; "Yakında" yazıları ancak ilgili özellik bitince kalkar (sonraki fazl
 - **Bekleyen:** hareketli profil fotoğrafı (sunucuda güvenli dosya çözümleme ve moderasyon gerekiyor; bugün yükleme
   dosyanın içini doğrulamıyor, Faz 0 bulgusu).
 
+## Faz 5: oda karşılama mesajı (29 Kasım)
+
+- **Kim yazar:** odanın sahibi ya da Süper Yöneticisi, rütbesi bu hakkı veriyorsa (Kont ve üstü; panelden değişir).
+  Oda bilgisi › **Karşılama mesajı**: yaz, önizle, aç/kapat, kaldır. Emoji olur; `{ad}` yazılan yere girenin adı gelir.
+  En çok 120 karakter (panelden 20–300). İletişim süzgecinden geçer (telefon, link, hesap adı reddedilir), odanın
+  duyurusu gibi.
+- **Kime görünür:** odaya giren herkese kendi ekranında, odanın sohbetinde **sistem satırı** olarak ("👋 Hoş geldin
+  Ayşe!"); kimsenin mesajı gibi görünmez, DM gitmez. Aynı kişiye aynı odada 24 saatte bir (panelden 1–168 saat). Yazan
+  kendisi görmez; yazanla engelleşen görmez.
+- **Ne zaman susar:** yazanın rütbesi biterse, askıya alınırsa, hakkı Rütbe Ayrıcalıklarım'dan kapatırsa ya da odadaki
+  görevi giderse mesaj görünmez ama silinmez (rütbe geri gelince yine görünür). Kapatmak ve kaldırmak rütbe istemez;
+  sahibin yazdığını Süper Yönetici değiştiremez.
+- Mesaj odanın sahibine bağlı: oda kapanıp yeniden açılınca kalır (Oda süslemesi gibi).
+- **Moderasyon:** panel › Rütbe ayrıcalıkları › Kişinin rütbesi'nde yazdığı karşılama mesajları; gerekçeyle
+  **Kaldır** (denetim kaydına metniyle yazılır). Hesap silinince mesajları da silinir.
+- Eski uygulamalar karşılama mesajını göstermez (yeni uç); başka hiçbir şeyleri değişmedi.
+
+Faz 5'in geri kalanı neden yapılmadı:
+
+| Ayrıcalık | Neden bekliyor |
+| --- | --- |
+| Dinamik oda kapağı (R3 1, R4 3, R5 5 oda) | Hareketli kapak yüklemesi: sunucuda dosya içi doğrulama ve moderasyon yok (Faz 0 bulgusu). |
+| Özel oda arka planı (R4 1, R5 3 oda) | Bugün kendi resmini koymak ücretli bir ürün (Oda süslemesi). Rütbeye ücretsiz vermek para kararı; ayrıca yükleme moderasyonu. |
+| Oda giriş müziği (R4+) | Lisanslı ses dosyaları. |
+| Oda ve aile mesaj çevirisi (R3+) | Çeviri sağlayıcısı ve bütçe kararı; aile çevirisi Aile sistemine de bağlı. |
+| Gelişmiş Aile arması (R4+) | Aile sistemi (ayrı oturum). |
+| Kişiselleştirilmiş giriş efekti (R5) | Şablonlar ve onay kuyruğu; giriş efekti medyası. |
+
 ## Uçlar
 
 | Uç | Ne yapar |
@@ -142,6 +170,11 @@ kalır; "Yakında" yazıları ancak ilgili özellik bitince kalkar (sonraki fazl
 | `GET /api/admin/ranks/user?id=` | Yönetici: kişinin rütbesi, dönemleri (satın alma / yönetim), askı geçmişi, kullanımı, tercihleri, ayrıcalıkları. |
 | `POST /api/admin/ranks/suspend` / `unsuspend` `{userId, reason}` | Yönetici: rütbe ayrıcalıklarını gerekçeyle durdurur / geri açar. |
 | `GET /api/me/visitors` | Profil ziyaretçileri; rütbenin ziyaretçi geçmişi günleri `days` (Faz 4). |
+| `GET /api/rooms/welcome?room=` | Oda sahibi / Süper Yönetici: karşılama mesajı, yazma hakkım (`right`), `maxChars`, `repeatHours`, `variable` (Faz 5). |
+| `POST /api/rooms/welcome` `{room, text?, enabled?}` | Yazar ya da açar (rütbe hakkı gerekir), kapatır (gerekmez). |
+| `POST /api/rooms/welcome/remove` `{room}` | Kaldırır (rütbe gerekmez; sahibinkini yalnız sahip). |
+| `POST /api/rooms/welcome/take` `{room}` | Giren telefon bir kez sorar: gösterilecek metin (adıyla) ya da `null`; gösterim sayılır. |
+| `POST /api/admin/ranks/welcome/remove` `{owner, reason}` | Yönetici: bir odanın karşılama mesajını gerekçeyle kaldırır (denetim kaydı). |
 
 Tanıtım rütbesi vermek ve süreyi gerekçeyle uzatmak mevcut Ekonomi ucundan yapılır (`POST /api/admin/economy/grant`,
 `noble-1` … `noble-5`, gün), böylece satın almadaki zincir kuralları aynen geçer.

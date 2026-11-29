@@ -1084,6 +1084,15 @@ export const rankMatrix = () => call<unknown>('GET', '/api/ranks/privilege-matri
 export const rankPrefs = () => call<unknown>('GET', '/api/ranks/me/preferences');
 /** Changes some of them: `prefs` { RANK_X: true/false }, `choices` { nameStyle: key | null }. */
 export const saveRankPrefs = (body: { prefs?: Record<string, boolean>; choices?: { nameStyle: string | null } }) => call<unknown>('PATCH', '/api/ranks/me/preferences', body);
+/**
+ * Özel oda karşılama mesajı (server/api/rank-room-welcome.mjs; lib/room-welcome parses the answers): the room's
+ * welcome for its owner and Süper Yönetici, writing or turning it on (the Rütbe right's), turning it off or removing it,
+ * and the newcomer's own one, asked once on entry (null when there's none to show).
+ */
+export const roomWelcome = (room: string) => call<unknown>('GET', `/api/rooms/welcome?room=${encodeURIComponent(room)}`);
+export const saveRoomWelcome = (room: string, body: { text?: string; enabled?: boolean }) => call<unknown>('POST', '/api/rooms/welcome', { room, ...body });
+export const removeRoomWelcome = (room: string) => call<unknown>('POST', '/api/rooms/welcome/remove', { room });
+export const takeRoomWelcome = (room: string) => call<unknown>('POST', '/api/rooms/welcome/take', { room });
 /** Wears a shop item I own in its slot, or takes it off (sku null); others see it in GET /api/looks. */
 export const equipShop = (slot: string, sku: string | null) => call<{ economy: unknown }>('POST', '/api/shop/equip', { slot, sku });
 /** Çevir. `usdTry`: the rate the screen showed; the server never gives less than it, and answers 409 rate_changed

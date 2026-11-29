@@ -132,6 +132,7 @@ import { useRoomCams } from '@/lib/live/room-cams';
 import { useGlobalGiftLines } from '@/lib/live/global-gift';
 import { emptyEntryLine, pushEntry, shiftEntry, type EntryItem, type EntryLine } from '@/lib/entry-queue';
 import { entranceView, entryEffectDue, entryPlanOf, rankArrivalLine, rankEntryOf, roomEntryFxOf, type RoomEntryFx } from '@/lib/room-entrance';
+import { parseTakenWelcome, welcomeLine } from '@/lib/room-welcome';
 import { currentLevels } from '@/lib/live/levels-live';
 import { nobleTiersOf } from '@/lib/levels-live-core';
 import { followLine, followedHere } from '@/lib/follow-room';
@@ -594,6 +595,22 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ...(via && !invisible ? [{ id: 'via', system: true, text: `👣 ${followLine(ME.name, userById(via).name)}` }] : []),
     ...(invisible ? [{ id: 'inv', system: true, text: '👻 Gizli girdin; seni yalnız moderasyon görür.' }] : []),
   ]);
+  // Rütbe: Özel oda karşılama mesajı (lib/room-welcome): asked once as I come in; the server says whether there is one
+  // for me now (it shows each person once in a while), with my name in it. A system line on my own screen only.
+  useEffect(() => {
+    if (!real) return;
+    let on = true;
+    api
+      .takeRoomWelcome(id)
+      .then((x) => {
+        const w = parseTakenWelcome(x);
+        if (on && w) setMessages((l) => (l.some((m) => m.id === 'welcome') ? l : [...l, { id: 'welcome', system: true, text: welcomeLine(w) }]));
+      })
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [real, id]);
   const [draft, setDraft] = useState('');
   // Why the line in the input did not go out (contact details, lib/contact-filter); cleared when it is edited.
   const [chatRefused, setChatRefused] = useState<string | null>(null);
@@ -3994,6 +4011,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         announcement={announcement ?? ''}
         // Server room: the owner and Süper Yönetici edit the name and bulletin (the server checks the rank).
         canEditText={real && myRank >= 2}
+        // …and the Rütbe karşılama mesajı (the server checks their Rütbe too).
+        welcomeRoom={real && myRank >= 2 ? id : null}
         look={look}
         onSave={(p) => {
           if (!real) return updateMyRoom(p);

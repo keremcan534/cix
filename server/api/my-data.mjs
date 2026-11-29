@@ -291,6 +291,11 @@ export async function exportOf(c, uid) {
       at: x.created_at,
       refundedAt: x.refunded_at,
     })),
+    // Özel oda karşılama mesajları they wrote (rank-room-welcome.mjs), each by its room's owner's name.
+    rankRoomWelcomes: await all(
+      'SELECT o.name AS room_owner, w.text, w.enabled, w.updated_at FROM rank_room_welcomes w JOIN users o ON o.id = w.owner_id WHERE w.author_id = $1 ORDER BY w.updated_at',
+      (x) => ({ roomOwner: x.room_owner, text: x.text, enabled: x.enabled, at: x.updated_at }),
+    ),
     rankSuspensions: await all('SELECT reason, created_at, lifted_at, lift_reason FROM rank_suspensions WHERE user_id = $1 ORDER BY id', (x) => ({ reason: x.reason, at: x.created_at, liftedAt: x.lifted_at, liftReason: x.lift_reason })),
     paidOneOnOne: await all(
       `SELECT p.kind, p.coins, p.payer, p.earner, p.created_at, o.id AS other, o.name AS other_name

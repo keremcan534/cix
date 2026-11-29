@@ -69,6 +69,7 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
       'RANK_PROFILE_ANIMATION',
       'RANK_PROFILE_BACKGROUND',
       'RANK_PROFILE_CARD',
+      'RANK_ROOM_WELCOME_MESSAGE',
       'RANK_USERNAME_STYLE',
       'RANK_VISITOR_HISTORY',
     ]);

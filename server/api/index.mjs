@@ -68,6 +68,7 @@ import { refreshLevels, startLevels, stopLevels, topPoints } from './levels.mjs'
 import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs';
 import { rankPrivilegeRoutes, refreshRankPrivileges, startRankPrivileges, stopRankPrivileges } from './rank-privileges.mjs';
 import { rankPrivilegeAdminRoutes } from './rank-privileges-admin.mjs';
+import { rankWelcomeRoutes } from './rank-room-welcome.mjs';
 import { registerReadiness } from './rank-privileges.mjs';
 import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
 import { addVipSet } from './vip-set.mjs';
@@ -368,6 +369,7 @@ const routes = {
   ...levelRoutes,
   ...rankPrivilegeRoutes,
   ...rankPrivilegeAdminRoutes,
+  ...rankWelcomeRoutes,
   ...shopRoutes,
   ...guardRoutes,
   ...markRoutes,

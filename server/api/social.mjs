@@ -26,6 +26,7 @@ import { autoFromReports } from './sanctions.mjs';
 import { announceLook, looksOf, revokeAllForDelete } from './economy.mjs';
 import { hasPerk } from './levels.mjs';
 import { privilegeOf, rankTierOf } from './rank-privileges.mjs';
+import { eraseWelcomes } from './rank-room-welcome.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
 import { removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
@@ -166,6 +167,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM follows WHERE follower = $1 OR followee = $1', [id]);
     await c.query('DELETE FROM blocks WHERE blocker = $1 OR blocked = $1', [id]);
     await c.query('DELETE FROM profile_visits WHERE owner_id = $1 OR visitor_id = $1', [id]);
+    await eraseWelcomes(c, id);
     // Profil izleri: the marks on them go; the ones they left elsewhere lose their name (profile-marks.mjs).
     await eraseMarks(c, id);
     // Their level drops and what the drops took off (levels-admin.mjs): no accounting record, nobody else's.
