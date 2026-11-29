@@ -507,6 +507,11 @@ export async function exportOf(c, uid) {
     days: await all('SELECT family_id, day, metric, n FROM family_day_counts WHERE user_id = $1 ORDER BY day, metric', (x) => ({ family: num(x.family_id), day: x.day, what: x.metric, n: num(x.n) })),
     talkedTo: await all('SELECT day, count(*)::int AS n FROM family_day_peers WHERE user_id = $1 GROUP BY day ORDER BY day', (x) => ({ day: x.day, people: x.n })),
     tasks: await all('SELECT task_id, family_id, period, akp, abp, claimed_at FROM family_task_claims WHERE user_id = $1 ORDER BY id', (x) => ({ task: x.task_id, family: num(x.family_id), period: x.period, akp: x.akp, abp: x.abp, at: x.claimed_at })),
+    // Aile Faz 4: the challenges I opened, answered, disputed (with my words) or cancelled for my family.
+    challenges: await all(
+      'SELECT id, from_family, to_family, status, days, starts_on, created_at, (created_by = $1) AS opened, (answered_by = $1) AS answered, CASE WHEN dispute_by = $1 THEN dispute_text END AS dispute, (cancelled_by = $1) AS cancelled FROM family_challenges WHERE $1 IN (created_by, answered_by, dispute_by, cancelled_by) ORDER BY id',
+      (x) => ({ id: num(x.id), from: num(x.from_family), to: num(x.to_family), status: x.status, days: x.days, startsOn: x.starts_on, at: x.created_at, opened: x.opened, answered: x.answered, dispute: x.dispute, cancelled: x.cancelled }),
+    ),
     led: await all('SELECT id, name, tag, announcement, created_at, closed_at FROM families WHERE leader = $1 ORDER BY id', (x) => ({
       id: num(x.id),
       name: x.name,

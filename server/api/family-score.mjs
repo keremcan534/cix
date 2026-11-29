@@ -54,7 +54,7 @@ export async function countDay(c, uid, fid, metric, n = 1, { set = false } = {})
 }
 
 /** Writes one score event and moves the totals with it. Returns whether it was new. */
-async function write(c, { fid, uid = null, metric, source, akp = 0, axp = 0, abp = 0, actor = null, reason = null }) {
+export async function write(c, { fid, uid = null, metric, source, akp = 0, axp = 0, abp = 0, actor = null, reason = null }) {
   const r = await c.query(
     'INSERT INTO family_score_events (family_id, user_id, metric, source, akp, axp, abp, actor, reason) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING RETURNING id',
     [fid, uid, metric, source, akp, axp, abp, actor, reason],

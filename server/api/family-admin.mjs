@@ -27,6 +27,7 @@ import { WEEK, addMember, closeFamily, familyCapacity, familyId, familyLevel, fa
 import { roleOfRank } from './family-rules.mjs';
 import { assistantSay, chatChanged } from './family-assistant.mjs';
 import { growthLevel, growthSweep } from './family-score.mjs';
+import { competeOn, competeSweep } from './family-compete.mjs';
 
 async function admin(req) {
   const u = await auth(req);
@@ -350,7 +351,7 @@ export async function familySweep() {
       // Aile Asistanı's week: last week's summary in each family once, before this count starts the new week.
       const ended = (
         await c.query(
-          `SELECT st.family_id, st.active7, RANK() OVER (ORDER BY st.weekly DESC)::int AS pos FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
+          `SELECT st.family_id, st.active7, RANK() OVER (ORDER BY ${competeOn() ? "st.app" : "st.weekly"} DESC)::int AS pos FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
             WHERE st.week IS NOT NULL AND st.week < $1 AND st.members > 0`,
           [today.w],
         )
@@ -376,6 +377,8 @@ export async function familySweep() {
       // leave is remembered quietly).
       // Aile Faz 3: points of the minute (room, talk, gifts), the transition's starting experience, the activity status.
       await growthSweep().catch((e) => console.error('family growth', e.message));
+      // Aile Faz 4: the weekly prestige, the week's close and rewards, the challenges that ended.
+      await competeSweep().catch((e) => console.error('family compete', e.message));
       const levels = (await c.query('SELECT st.family_id, st.power, st.level, f.xp FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL')).rows;
       for (const x of levels) {
         const g = growthLevel(x.xp);

@@ -184,6 +184,8 @@ export function defaultsOf(e = process.env) {
     family_level_names: FAMILY_LEVELS.map((l) => l.name).join(', '),
     family_member_level_akp: MEMBER_LEVELS.map((l) => l.akp).join(', '),
     family_member_level_names: MEMBER_LEVELS.map((l) => l.name).join(', '),
+    // Aile rekabeti (Faz 4): off until the owners open it.
+    ...Object.fromEntries(Object.entries(COMPETE_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Oda seviyeleri and Vitrin (ROOM_LEVEL_AMOUNTS, BADGE_AMOUNTS): room-rules.mjs's and profile-rules.mjs's numbers.
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dinamik oda sıralaması (room-rank-rules.mjs RANK_AMOUNTS): the owners' document's numbers.
@@ -451,6 +453,7 @@ const PERM_LABEL = {
   log: 'Yönetim kayıtlarını görme',
   chat: 'Sohbette susturma ve silme',
   rooms: 'Aile odası bağlama',
+  challenge: 'Aile Mücadelesi',
 };
 const PERM_HELP = {
   profile: 'Ailenin adını, görünümünü, profilini ve kimlerin katılabileceğini değiştirebilen en alt rütbe.',
@@ -462,6 +465,7 @@ const PERM_HELP = {
   log: 'Ailenin yönetim kayıtlarını (çıkarma, rütbe, devir) görebilen en alt rütbe.',
   chat: 'Aile sohbetinde kendisinden alt rütbedekini susturabilen ve mesajını silebilen en alt rütbe.',
   rooms: 'Kendi odasını aileye bağlayabilen (aile odası, yalnız üyelere açık oda, etkinlik odası) en alt rütbe.',
+  challenge: 'Başka bir aileyi Aile Mücadelesine davet edebilen, gelen daveti kabul ya da reddedebilen ve itiraz yazabilen en alt rütbe.',
 };
 const RANK_WORD = Object.fromEntries(FAMILY_RANKS.map((r) => [r.step, r.step === 5 ? 'herkes' : `${r.name} ve üstü`]));
 RANK_WORD[1] = 'yalnız Aile Reisi';
@@ -626,6 +630,33 @@ const growthEntries = () => {
   };
 };
 
+/**
+ * Aile rekabeti (Aile Faz 4, family-compete.mjs): the switch, the weekly prestige's targets (spec §10), the week's
+ * rewards for the first three, and Aile Mücadelesi's rewards and rules. Rewards are experience, prestige and badges;
+ * never coins.
+ */
+const COMPETE = 'Aile rekabeti';
+const COMPETE_AMOUNTS = {
+  family_compete_on: { group: COMPETE, field: 'familyCompeteOn', label: 'Haftalık sıralama ve Aile Mücadelesi', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: haftalık prestij (100 üzerinden, yedi parça) her dakika hesaplanır, Pazartesi 00:00’da hafta kapanır ve ilk üçe ödül yazılır; sıralama sekmeleri ve Aile Mücadelesi açılır. Aile gelişimi (yeni seviyeler) açık olmalı.', text: (a, b) => `Aile rekabeti ${a ? 'açık' : 'kapalı'} → ${b ? 'açık' : 'kapalı'}.` },
+  family_app_active_target: { group: COMPETE, field: 'familyAppActiveTarget', label: 'Prestij hedefi: aktif üye', default: 20, bounds: { min: 1, max: 1_000, step: 1 }, unit: ' üye', help: 'Haftada bu kadar farklı üyesi aktif olan aile "aktif üye" parçasının (20 puan) tamamını alır.', text: (a, b) => `Aktif üye hedefi ${a} → ${b}.` },
+  family_app_task_target: { group: COMPETE, field: 'familyAppTaskTarget', label: 'Prestij hedefi: üye başı görev', default: 5, bounds: { min: 1, max: 100, step: 1 }, unit: ' görev', help: 'Üye başına haftada bu kadar alınmış görev ödülü "görevler" parçasının (20 puan) tamamını verir.', text: (a, b) => `Üye başı görev hedefi ${a} → ${b}.` },
+  family_app_social_target: { group: COMPETE, field: 'familyAppSocialTarget', label: 'Prestij hedefi: sosyal etkileşim', default: 300, bounds: { min: 1, max: 100_000, step: 1 }, unit: '', help: 'Haftada bu kadar geçerli sohbet mesajı ve farklı kişiyle konuşma "sosyal etkileşim" parçasının (15 puan) tamamını verir.', text: (a, b) => `Sosyal etkileşim hedefi ${a} → ${b}.` },
+  family_app_room_target: { group: COMPETE, field: 'familyAppRoomTarget', label: 'Prestij hedefi: oda dakikası', default: 3_000, bounds: { min: 1, max: 1_000_000, step: 1 }, unit: ' üye-dakika', help: 'Üyelerin aile odalarında haftada toplam bu kadar dakikası "oda aktivitesi" parçasının (10 puan) tamamını verir.', text: (a, b) => `Oda dakikası hedefi ${a} → ${b}.` },
+  family_app_gift_target: { group: COMPETE, field: 'familyAppGiftTarget', label: 'Prestij hedefi: hediye jetonu', default: 500_000, bounds: { min: 1_000, max: 100_000_000, step: 1_000 }, unit: ' jeton', help: 'Hediye parçası (10 puan) logaritmiktir: bu kadar jetonluk hediye tamamını verir, çok fazlası fark yaratmaz. Prestijin en çok %10’u hediyedendir.', text: (a, b) => `Hediye hedefi ${a} → ${b} jeton.` },
+  family_app_min_members: { group: COMPETE, field: 'familyAppMinMembers', label: 'Prestij: küçük aile için en az sayılan üye', default: 5, bounds: { min: 1, max: 100, step: 1 }, unit: ' üye', help: 'Oranlar en az bu kadar üye varmış gibi hesaplanır; 3 üyeli ailenin 3 aktifi, 40 üyeli ailenin 30 aktifini geçmesin.', text: (a, b) => `Küçük aile sınırı ${a} → ${b}.` },
+  ...Object.fromEntries(
+    [1, 2, 3].flatMap((n, i) => [
+      [`family_week_axp_${n}`, { group: COMPETE, field: `familyWeekAxp_${n}`, label: `Haftanın ${n}. ailesi: deneyim`, default: [3_000, 2_000, 1_000][i], bounds: { min: 0, max: 100_000, step: 100 }, unit: ' AXP', help: `Hafta kapanınca ${n}. olan aileye bir kez yazılan aile deneyimi.`, text: (a, b) => `${n}. aileye ${a} → ${b} deneyim.` }],
+      [`family_week_prestige_${n}`, { group: COMPETE, field: `familyWeekPrestige_${n}`, label: `Haftanın ${n}. ailesi: prestij`, default: [300, 200, 100][i], bounds: { min: 0, max: 100_000, step: 10 }, unit: '', help: `Hafta kapanınca ${n}. olan ailenin kalıcı prestijine eklenen puan (rozetle birlikte).`, text: (a, b) => `${n}. aileye ${a} → ${b} prestij.` }],
+    ]),
+  ),
+  family_challenge_win_axp: { group: COMPETE, field: 'familyChallengeWinAxp', label: 'Mücadele: kazanana deneyim', default: 2_000, bounds: { min: 0, max: 100_000, step: 100 }, unit: ' AXP', help: 'Aile Mücadelesini kazanan aileye bir kez yazılan deneyim. Berabere biterse iki aile katılım ödülünü alır.', text: (a, b) => `Mücadele kazananına ${a} → ${b} deneyim.` },
+  family_challenge_play_axp: { group: COMPETE, field: 'familyChallengePlayAxp', label: 'Mücadele: katılana deneyim', default: 300, bounds: { min: 0, max: 100_000, step: 100 }, unit: ' AXP', help: 'Mücadeleyi kaybeden ya da berabere kalan aileye yazılan deneyim.', text: (a, b) => `Mücadeleye katılana ${a} → ${b} deneyim.` },
+  family_challenge_win_prestige: { group: COMPETE, field: 'familyChallengeWinPrestige', label: 'Mücadele: kazanana prestij', default: 100, bounds: { min: 0, max: 10_000, step: 10 }, unit: '', help: 'Kazanan ailenin kalıcı prestijine eklenen puan ve "Mücadele galibi" rozeti.', text: (a, b) => `Mücadele kazananına ${a} → ${b} prestij.` },
+  family_challenge_gift_pct: { group: COMPETE, field: 'familyChallengeGiftPct', label: 'Mücadele: hediyenin en çok payı', default: 10, bounds: { min: 0, max: 10, step: 1 }, unit: '%', help: 'Mücadele puanının en çok bu kadarı hediyeden gelebilir (şartname: en çok %10).', text: (a, b) => `Hediye payı %${a} → %${b}.` },
+  family_challenge_dispute_hours: { group: COMPETE, field: 'familyChallengeDisputeHours', label: 'Mücadele: itiraz süresi', default: 24, bounds: { min: 1, max: 168, step: 1 }, unit: ' saat', help: 'Mücadele bittikten sonra iki aile bu kadar saat içinde itiraz yazabilir; yönetim panelden karar verir.', text: (a, b) => `İtiraz süresi ${a} → ${b} saat.` },
+};
+
 /** Aile's tasks, chests and themes as Canlı ayarlar has them (snapshot `s`), in family-rules.mjs's shapes. */
 export function familyRulesOf(s) {
   const v = (field, d) => (Number.isSafeInteger(s?.[field]) ? s[field] : d);
@@ -669,6 +700,13 @@ export function familyRulesOf(s) {
         memberLevels: MEMBER_LEVELS.map((l, i) => ({ n: l.n, name: mnames[i], akp: akp[i] })),
       };
     })(),
+    // Faz 4: the weekly prestige's targets, the week's rewards and Aile Mücadelesi's.
+    compete: {
+      on: v('familyCompeteOn', 0) === 1,
+      targets: { active: v('familyAppActiveTarget', 20), tasks: v('familyAppTaskTarget', 5), social: v('familyAppSocialTarget', 300), room: v('familyAppRoomTarget', 3_000), gifts: v('familyAppGiftTarget', 500_000), minMembers: v('familyAppMinMembers', 5) },
+      week: [1, 2, 3].map((n, i) => ({ place: n, axp: v(`familyWeekAxp_${n}`, [3_000, 2_000, 1_000][i]), prestige: v(`familyWeekPrestige_${n}`, [300, 200, 100][i]) })),
+      challenge: { winAxp: v('familyChallengeWinAxp', 2_000), playAxp: v('familyChallengePlayAxp', 300), winPrestige: v('familyChallengeWinPrestige', 100), giftPct: v('familyChallengeGiftPct', 10), disputeHours: v('familyChallengeDisputeHours', 24) },
+    },
   };
 }
 
@@ -1671,6 +1709,7 @@ export const REGISTRY = {
   ...assistantEntries(),
   ...roomEntries(GROWTH_AMOUNTS),
   ...growthEntries(),
+  ...roomEntries(COMPETE_AMOUNTS),
   admin_site: {
     field: 'adminSite',
     group: 'Yönetim',
@@ -1816,6 +1855,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     familyLevelNames: val('family_level_names'),
     familyMemberLevelAkp: val('family_member_level_akp'),
     familyMemberLevelNames: val('family_member_level_names'),
+    ...Object.fromEntries(Object.entries(COMPETE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),

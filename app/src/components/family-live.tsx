@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FoundFamily } from '@/components/family-found';
 import { FamilyRoomsCard } from '@/components/family-rooms-live';
+import { FamilyRankingOr } from '@/components/family-rank-live';
 import { FamilyCard, FamilyEmblem, FamilyTag, LevelChip, MiniStat, RankBadge, accessLine } from '@/components/family-ui';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
@@ -85,7 +86,17 @@ export function LiveFamilies() {
 
   if (founding) return <FoundFamily price={price} onBack={() => setFounding(false)} onDone={() => (setFounding(false), void load())} />;
   if (preview && preview !== detail?.family?.id) return <FamilyView id={preview} onBack={back} onJoined={() => (setPreview(null), void load())} />;
-  if (detail?.family && ranking) return <FamilyList loading={false} failed={false} onRetry={retry} onOpen={setPreview} onJoined={load} mine={detail.family.id} onBack={() => setRanking(false)} />;
+  // With rivalry on (Aile Faz 4) the prestige lists and Aile Mücadelesi; otherwise the week's families as before.
+  if (detail?.family && ranking)
+    return (
+      <FamilyRankingOr
+        may={detail.may}
+        mineId={detail.family.id}
+        onBack={() => setRanking(false)}
+        onOpen={(id) => (id === detail.family?.id ? setRanking(false) : setPreview(id))}
+        fallback={<FamilyList loading={false} failed={false} onRetry={retry} onOpen={setPreview} onJoined={load} mine={detail.family.id} onBack={() => setRanking(false)} />}
+      />
+    );
   if (detail?.family) return <MyFamily detail={detail} reload={() => (setPreview(null), void load())} onRanking={() => setRanking(true)} />;
   return <FamilyList loading={!detail && !failed} failed={failed} onRetry={retry} onOpen={setPreview} onJoined={load} onFound={() => setFounding(true)} offer={detail?.offer ?? null} />;
 }
