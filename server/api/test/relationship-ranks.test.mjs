@@ -53,10 +53,14 @@ const periods = async () =>
                     (date_trunc('month', now() AT TIME ZONE 'Europe/Istanbul') - interval '2 months')::date::text AS month2,
                     (now() AT TIME ZONE 'Europe/Istanbul')::date::text AS today`)
   )[0];
-/** The board as `who` sees it, once the server has worked it out again after the last change. */
-async function boardOf(who, board, after = 0) {
-  await wait(after || 450);
-  return ok(call('GET', `/api/relationships/rankings?board=${board}`, null, who.session), board);
+/** The board as `who` sees it, once the server has worked it out again after the last change (however busy it is). */
+async function boardOf(who, board) {
+  const since = Date.now();
+  for (const end = since + 20000; Date.now() < end; await wait(100)) {
+    const j = await ok(call('GET', `/api/relationships/rankings?board=${board}`, null, who.session), board);
+    if (Date.parse(j.updatedAt) > since) return j;
+  }
+  assert.fail(`sıralama yeniden hesaplanmadı: ${board}`);
 }
 
 describe('Çift Sıralaması', () => {
@@ -91,11 +95,11 @@ describe('Çift Sıralaması', () => {
     assert.equal(w.rows[0].level, 1);
     assert.deepEqual(w.mine, { id: c1.id, rank: 1, score: 70, change: w.mine.change, hidden: false, parts: { days: 20, room: 20, chat: 15, task: 0, event: 0, gift: 15 } });
     assert.deepEqual(w.weights, { days: 20, room: 20, chat: 15, task: 20, event: 10, gift: 15 });
-    const hidden = await boardOf(c4.a, 'week', 1);
+    const hidden = await boardOf(c4.a, 'week');
     assert.deepEqual([hidden.mine.rank, hidden.mine.score, hidden.mine.hidden], [null, 70, true], 'gizli çift kendi puanını görür, sırası yok');
     // A blocked couple leaves my list; the places stay.
     await ok(call('POST', '/api/block', { to: c2.b.user.id }, c1.a.session), 'engel');
-    const blocked = await boardOf(c1.a, 'week', 1);
+    const blocked = await boardOf(c1.a, 'week');
     assert.deepEqual(blocked.rows.map((r) => r.rank), [1, 3, 4]);
     await call('POST', '/api/block', { to: c2.b.user.id, block: false }, c1.a.session);
     // The partners' "Seviyemi göster" hides the level in the list.
@@ -113,10 +117,10 @@ describe('Çift Sıralaması', () => {
     const all = await boardOf(c1.a, 'all');
     assert.deepEqual(all.rows.slice(0, 2).map((r) => [r.id, r.score]), [[c2.id, 9000], [c1.id, 3000]]);
     assert.equal(all.weights, null);
-    const long = await boardOf(c1.a, 'long', 1);
+    const long = await boardOf(c1.a, 'long');
     assert.equal(long.rows[0].id, c5.id);
     assert.ok(long.rows[0].score >= 300);
-    const rising = await boardOf(c1.a, 'rising', 1);
+    const rising = await boardOf(c1.a, 'rising');
     assert.ok(rising.rows.length >= 1 && rising.rows.every((r, i, l) => i === 0 || l[i - 1].score >= r.score));
     assert.equal((await call('GET', '/api/relationships/rankings?board=yanlis', null, c1.a.session))[0], 400);
 
