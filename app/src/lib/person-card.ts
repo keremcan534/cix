@@ -36,7 +36,7 @@ export const medalsFrom = (ids: readonly string[] | undefined): Medal[] => (ids 
  * into a room (their entry effect, ride and noble rank: the card's entry box, lib/entry-box). The server has sent all
  * of it in this answer all along (economy.mjs looksOf); a card before the entry box read only the first three.
  */
-export type CardLook = { frame: string | null; vipLevel: number; specialId: string | null; entry: string | null; ride: string | null; noble: number | null };
+export type CardLook = { frame: string | null; vipLevel: number; specialId: string | null; entry: string | null; ride: string | null; noble: number | null; rank?: unknown };
 
 const sku = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : null);
 const level = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(99, Math.floor(v))) : 0);
@@ -45,7 +45,7 @@ const level = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Mat
 export function cardLookOf(x: unknown): CardLook | null {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
   const o = x as Record<string, unknown>;
-  return { frame: sku(o.frame), vipLevel: level(o.vipLevel), specialId: sku(o.specialId), entry: sku(o.entry), ride: sku(o.ride), noble: level(o.noble) || null };
+  return { frame: sku(o.frame), vipLevel: level(o.vipLevel), specialId: sku(o.specialId), entry: sku(o.entry), ride: sku(o.ride), noble: level(o.noble) || null, ...(o.rank !== undefined && o.rank !== null ? { rank: o.rank } : {}) };
 }
 
 /** A country code GET /api/user sent (profile extras), or null: two capital letters only. */

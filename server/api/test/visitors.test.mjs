@@ -80,7 +80,8 @@ describe('Profil ziyaretçileri', () => {
     assert.deepEqual(shown.hidden, []);
   });
 
-  test('VIP seviyesi ve Rütbe kimin baktığını açmaz, yalnız abonelik; abonelik bitince yine bulanık', async () => {
+  // Vikont ve üstünün kendi günleri: rank-privileges.test.mjs (Faz 4).
+  test('VIP seviyesi ve Şövalye kimin baktığını açmaz, abonelik açar; abonelik bitince yine bulanık', async () => {
     const a = await signUp('Rütbe Ziyaretçi');
     const b = await signUp('Rütbe Sahibi');
     await visit(a, b);
@@ -90,7 +91,7 @@ describe('Profil ziyaretçileri', () => {
       [b.user.id, `admin:${rnd(6)}`],
     );
     const ranked = await visitors(b);
-    assert.equal(ranked.visitors, null, 'VIP 1 ve Rütbe ile bulanık');
+    assert.equal(ranked.visitors, null, 'VIP 1 ve Şövalye ile bulanık');
     assert.equal(ranked.hidden.length, 1);
     await subscribe(b);
     assert.equal((await visitors(b)).visitors[0].id, a.user.id);

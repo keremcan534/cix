@@ -24,6 +24,7 @@
 // A gift sent in a server room is announced to the room's voice connection from here, after it is paid
 // (LiveKit SendData, so no phone can fake one); the phones draw only these, never a peer's own claim. A global gift
 // (global-gifts.mjs) is also told, once paid, to every room of the sender's country; the catalog marks it `global`.
+import { checkRankGift } from './rank-privileges.mjs';
 import { recordIncome } from './agency-lib.mjs';
 import { addBondCoins, bondCatalog, bondGiftOf, checkBondGift } from './bonds.mjs';
 import { systemNotice } from './system-notices.mjs';
@@ -240,6 +241,9 @@ export const giftRoutes = {
       // The price the phone showed (none from an older app): a gift whose price moved is refused, nothing moves.
       checkShownPrice(gift, b.price);
       if (gift.bond) await checkBondGift(c, u.id, to, gift.bond);
+
+      // Rütbe Hediyeleri (rank-privileges.mjs checkRankGift): only a Rütbe of its tier sends it, for its coins.
+      if (gift.minRank) await checkRankGift(c, u.id, gift);
       // Koruma Kartı (guards.mjs): starts a Koruma before the gift's row, so its coins are the first points.
       if (gift.id === GUARD_CARD) guardNew = await startGuard(c, u.id, to);
       const g = await c.query('INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [

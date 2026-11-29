@@ -334,7 +334,7 @@ export default function ProfileScreen() {
         </Pressable>
       </ScrollView>
       <FollowListSheet visible={list !== null} {...MY_LISTS[list ?? 'followers']} load={() => loadList(list ?? 'followers')} onClose={() => setList(null)} />
-      <VisitorsSheet visible={visitorsOpen} rows={visitors.rows} count={visitors.count} unlocked={visitors.unlocked} newest={visitors.newest} onClose={() => setVisitorsOpen(false)} />
+      <VisitorsSheet visible={visitorsOpen} rows={visitors.rows} count={visitors.count} unlocked={visitors.unlocked} days={visitors.days} newest={visitors.newest} onClose={() => setVisitorsOpen(false)} />
     </SafeAreaView>
     </View>
   );

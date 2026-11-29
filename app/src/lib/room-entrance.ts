@@ -10,6 +10,7 @@ import { cosmeticById } from '@/data/catalog';
 import type { Plate } from '@/lib/shop-live-core';
 import { vipTier } from '@/data/economy';
 import { nobleInfo } from '@/data/status';
+import { rankLookOf } from '@/lib/rank-core';
 
 /**
  * How someone got into the room's people. `fresh`: they came in after me, an entrance I saw (the people already inside
@@ -160,6 +161,8 @@ function nextDue(held: ReadonlyMap<string, number>): number | null {
  */
 export type EntryPlan = {
   fx: EntryFx;
+  /** Their Rütbe tier when their entrance shows it (Rütbe giriş animasyonu). */
+  rank?: number;
   rideId?: string;
   ride?: string;
   badge?: string;
@@ -174,7 +177,7 @@ export type EntryPlan = {
  * brings the banner, and so does an entry effect this phone can't play: one taken out of the shop (data/catalog
  * `retired`), or one the team added after this phone last read the shop.
  */
-export function entryPlanOf(look: { entry?: string | null; ride?: string | null; noble?: number | null; vipLevel?: number } | undefined): EntryPlan | null {
+export function entryPlanOf(look: { entry?: string | null; ride?: string | null; noble?: number | null; vipLevel?: number; rank?: unknown } | undefined): EntryPlan | null {
   if (!look) return null;
   const known = cosmeticById(look.entry ?? undefined);
   const wearing = known?.kind === 'entry' || (!!look.entry && !known);
@@ -185,15 +188,46 @@ export function entryPlanOf(look: { entry?: string | null; ride?: string | null;
   };
   const entryItem = worn(look.entry, 'entry');
   const ride = worn(look.ride, 'ride');
-  const noble = look.noble ? nobleInfo(look.noble) : undefined;
+  // Their Rütbe's entrance as the server allows it (rankEntryOf); an older server's look has only `noble`.
+  const tier = rankEntryOf(look, true);
+  const noble = tier ? nobleInfo(tier) : undefined;
   const vip = look.vipLevel ?? 0;
   if (!wearing && !ride && !noble && vip < 1) return null;
-  const badge = [noble?.emoji, vip > 0 ? `VIP ${vip}` : ''].filter(Boolean).join(' ');
+  const badge = [noble ? `${noble.emoji} ${noble.name}` : '', vip > 0 ? `VIP ${vip}` : ''].filter(Boolean).join(' · ');
   return {
+    ...(tier ? { rank: tier } : {}),
     fx: (entryItem?.fx as EntryFx | undefined) ?? 'vip',
     ...(entryItem?.remote?.video ? { clip: entryItem.id, plate: entryItem.remote.plate ?? null } : {}),
     ...(ride ? { rideId: ride.id, ride: ride.emoji } : {}),
     ...(badge ? { badge } : {}),
     ...(entryItem ? {} : { tint: vipTier(vip)?.color ?? null }),
   };
+}
+
+// --- Rütbe giriş animasyonu (the owners' Rütbe şartnamesi §9) -----------------------------------------------------
+/**
+ * The tier someone's entrance shows (0: none): the server's look says it (`rank.entry`: their tier opens it, they
+ * didn't turn it off, it isn't suspended or hidden). `legacy`: a look from a server that sends no `rank` shows its
+ * `noble` as before (the banner); the chat line's greeting waits for the server's word.
+ */
+export function rankEntryOf(look: { noble?: number | null; rank?: unknown } | undefined, legacy = false): number {
+  if (!look) return 0;
+  if (look.rank === undefined) return legacy ? (look.noble ?? 0) : 0;
+  const r = rankLookOf(look.rank);
+  return r?.entry ? r.tier : 0;
+}
+
+/** How long the same person's entry effect waits before it shows again on my phone (§9: no in-and-out spam). */
+export const ENTRY_GAP_MS = 60_000;
+/** Whether someone's entry effect may show now: none shown for them in the last `gapMs` (`last`: when one did). */
+export const entryEffectDue = (last: number | undefined, now: number, gapMs = ENTRY_GAP_MS) => last === undefined || now - last >= gapMs;
+
+/** What a room's owner lets entrances show (room rules `entryEffects`): all, the banner only, or none. */
+export type RoomEntryFx = 'all' | 'light' | 'off';
+export const roomEntryFxOf = (v: unknown): RoomEntryFx => (v === 'light' || v === 'off' ? v : 'all');
+
+/** The room's chat line for a Rütbe entrance (its greeting): "🛡️ Kont Ada aramıza katıldı". */
+export function rankArrivalLine(tier: number, name: string, tierName?: string): string {
+  const t = nobleInfo(tier);
+  return `${t?.emoji ?? '✨'} ${tierName || t?.name || 'Rütbeli misafirimiz'} ${name} aramıza katıldı`;
 }

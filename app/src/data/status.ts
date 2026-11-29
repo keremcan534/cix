@@ -67,26 +67,31 @@ export const nobleDefaultPlans = (price: number, days = NOBLE_DAYS): { days: num
  * server's key for one the app really gives (Seviye ayarları may move or close it); the others are `soon`: the page
  * shows them faded with "Yakında" and doesn't count them (owners' decision, 21 Nov 2026).
  */
-export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: string; soon?: boolean }[] = [
+export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: string; soon?: boolean; engine?: string; from?: number }[] = [
   { name: 'Jeton hediye et', emoji: '💗', art: 'ayricalik-jeton-hediye-et', soon: true },
-  { name: 'VIP listesi', emoji: '👑', art: 'ayricalik-vip-listesi', soon: true },
+  // Rütbe ayrıcalık motoru (Faz 2, 29 Nov 2026): `engine` is the server's right (server/api/rank-catalog.mjs); its
+  // tier and "Yakında" come from GET /api/ranks/privilege-matrix when the server answers, `from` without it.
+  { name: 'Rütbeliler listesi', emoji: '👑', art: 'ayricalik-vip-listesi', engine: 'RANK_MEMBER_LIST', from: 1 },
   { name: 'Binekler', emoji: '🚘', art: 'ayricalik-araclar', soon: true },
   { name: 'Rütbe nişanı', emoji: '🏅', art: 'ayricalik-asil-madalyasi', perk: 'badge' },
   { name: 'Rütbe etiketi', emoji: '🔖', art: 'ayricalik-asil-etiketi', soon: true },
-  { name: 'Profil çerçevesi', emoji: '🖼️', art: 'ayricalik-profil-cercevesi', perk: 'frame' },
+  // Kademe çerçevesi (owners, 29 Nov 2026): "Yakında" until staff link a frame to a tier (server: RANK_AVATAR_FRAME).
+  { name: 'Profil çerçevesi', emoji: '🖼️', art: 'ayricalik-profil-cercevesi', perk: 'frame', soon: true, engine: 'RANK_AVATAR_FRAME' },
   { name: 'Giriş ekranı', emoji: '🌟', art: 'ayricalik-giris-ekrani', perk: 'entry_greeting' },
   { name: 'Oda kilitleme', emoji: '🔒', art: 'ayricalik-oda-kilitleme', perk: 'room_password' },
   { name: 'Seviyeleri gizle', emoji: '🙈', art: 'ayricalik-gizemli-kisi-kimligi', perk: 'hide_levels' },
   { name: 'Odada rütbe koltuğu', emoji: '🛋️', art: 'ayricalik-asil-koltugu', soon: true },
   { name: 'Özel arka plan', emoji: '🏞️', art: 'ayricalik-ozel-arka-plan', soon: true },
-  { name: 'Özel hediyeler', emoji: '🎁', art: 'ayricalik-ozel-hediyeler', soon: true },
-  { name: 'Sohbet balonu', emoji: '💬', art: 'ayricalik-sohbet-balonu', soon: true },
-  { name: 'Profil kartı çerçevesi', emoji: '🪪', art: 'ayricalik-profil-kart-cercevesi', soon: true },
+  // Rütbe Hediyeleri: lit by the server once the team has put a gift on the Rütbe shelf (until then "Yakında").
+  { name: 'Özel hediyeler', emoji: '🎁', art: 'ayricalik-ozel-hediyeler', soon: true, engine: 'RANK_EXCLUSIVE_GIFT', from: 1 },
+  // Faz 4: the tier's bubble in Mesajlar (components/chat-thread; lib/rank-theme), from the server's matrix.
+  { name: 'Sohbet balonu', emoji: '💬', art: 'ayricalik-sohbet-balonu', engine: 'RANK_CHAT_BUBBLE', from: 2 },
+  { name: 'Özel profil kartı', emoji: '🪪', art: 'ayricalik-profil-kart-cercevesi', engine: 'RANK_PROFILE_CARD', from: 1 },
   { name: 'Oda kartı', emoji: '🖼️', art: 'ayricalik-bilgi-karti-cercevesi', soon: true },
   { name: 'Oda kenarlığı', emoji: '🔲', art: 'ayricalik-oda-profil-arka-plani', soon: true },
   { name: 'Özel emoji paketleri', emoji: '😊', soon: true },
   { name: 'Hareketli oda kapağı', emoji: '✨', art: 'ayricalik-ozel-oda-kapagi', soon: true },
-  { name: 'Renkli kullanıcı adı', emoji: '🌈', art: 'ayricalik-diy-unvani', soon: true },
+  { name: 'Renkli kullanıcı adı', emoji: '🌈', art: 'ayricalik-diy-unvani', engine: 'RANK_USERNAME_STYLE', from: 1 },
   { name: 'Sessiz ziyaret', emoji: '🥷', art: 'ayricalik-gizli-ziyaret', perk: 'silent_visit' },
   { name: 'Dolu odaya girme', emoji: '🚪', art: 'ayricalik-tam-dolu-odalar', soon: true },
   // Gizlilik (owners, 26 Nov 2026; lib/privacy-perks): the tier each opens at comes from Seviye ayarları.
@@ -125,14 +130,15 @@ export const SVIP_SHOWN: ShownRight[] = [
   .map(({ name, emoji, art, level }) => ({ name, emoji, art, level }))
   .sort((a, b) => a.level - b.level);
 /** A Rütbe right as its page shows it: the tier it opens at, and `soon` for one not built yet. */
-export type NobleRight = ShownRight & { perk?: string; soon?: boolean };
+export type NobleRight = ShownRight & { perk?: string; soon?: boolean; engine?: string };
 /** Every Rütbe right by its place in the list (tier n: the first NOBLE_TIERS[n].rights). */
 export const NOBLE_SHOWN: NobleRight[] = NOBLE_RIGHTS.map((r, i) => ({
   name: r.name,
   emoji: r.emoji,
   ...(r.art ? { art: r.art } : {}),
-  level: NOBLE_TIERS.find((t) => t.rights > i)?.tier ?? NOBLE_TIERS.length,
+  level: r.from ?? NOBLE_TIERS.find((t) => t.rights > i)?.tier ?? NOBLE_TIERS.length,
   ...(r.perk ? { perk: r.perk } : {}),
+  ...(r.engine ? { engine: r.engine } : {}),
   ...(r.soon ? { soon: true } : {}),
 }));
 export const hasNobleRight = (tier: number, name: string) => {

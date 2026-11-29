@@ -40,6 +40,10 @@ import { countryCodeOf, shownPublicId, type CardLook } from '@/lib/person-card';
 import { entryPlanOf } from '@/lib/room-entrance';
 import { useSheetMax } from '@/lib/sheet-space';
 import { useApp } from '@/store';
+import { RankBadge } from '@/components/rank/rank-badge';
+import { RankName } from '@/components/rank/rank-name';
+import { useMyRankLook } from '@/components/rank/use-rank-look';
+import { rankLookOf } from '@/lib/rank-core';
 import { SCRIM } from '@/theme';
 
 /** The profile tab each wall opens (the Koruma banner sits on the profile's first tab). */
@@ -86,7 +90,7 @@ export type PersonCardProps = {
 };
 
 export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, onManage }: PersonCardProps) {
-  const { following, toggleFollow, takeServerSocial, blocked, equipped, vipLevel, nobleTier, charmLevel, wealthLevel } = useApp();
+  const { following, toggleFollow, takeServerSocial, blocked, equipped, vipLevel, nobleTier, charmLevel, wealthLevel, settings } = useApp();
   const u = userById(uid);
   const isMe = uid === 'me';
   const live = liveMode();
@@ -132,6 +136,9 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   const theirs: CardLook | undefined = isMe ? undefined : ((serverId ? lookOf(serverId) : undefined) ?? mine?.look ?? undefined);
   const frameId = isMe ? equipped.frame : (theirs?.frame ?? undefined);
   const vip = isMe ? vipLevel : (theirs?.vipLevel ?? 0);
+  // Their Rütbe (badge, name style, the tier's card) as the server says others see it; mine the same way.
+  const myRank = useMyRankLook();
+  const rank = isMe ? myRank : rankLookOf(theirs?.rank);
   // Their profile ID (a special ID they wear, else their own number) and country, as their profile shows them.
   const shownId = shownPublicId(live, u, serverId, isMe ? equipped.specialId : theirs?.specialId);
   const countryCode = serverId ? (mine?.country ?? null) : (u.country ?? 'TR');
@@ -187,6 +194,7 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
     charm !== null && <LevelPill key="charm" level={charm} h={BADGE_ART_H} />,
     wealth !== null && <WealthBadge key="wealth" level={wealth} size="md" />,
     vip > 0 ? <VipTitle key="vip" level={vip} /> : u.vip ? <VipBadge key="vip" /> : null,
+    rank?.badge ? <RankBadge key="rank" tier={rank.tier} size={30} /> : null,
     heart && heart.level > 0 ? <HeartBadge key="heart" level={heart.level} size="md" /> : null,
   ].filter(Boolean);
 
@@ -194,7 +202,7 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
       <View style={[s.float, { paddingBottom }]}>
-        <CardPanel style={[s.sheet, { maxHeight }]} vip={vip}>
+        <CardPanel style={[s.sheet, { maxHeight }]} vip={vip} rank={rank?.card ? rank.tier : 0} still={settings.reduceMotion || settings.lowData}>
           {/* Their photo in its frame; their name and, under it, their ID and country; their entrance beside, as the
               design lays them (the owners' clear design, 22 Nov 2026). */}
           <View style={s.head}>
@@ -202,9 +210,15 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
               <FramedAvatar uri={u.avatar} size={AVATAR} vipLevel={vip} frameId={frameId ?? undefined} artScale={1.6} markUid={uid} />
             </View>
             <View style={[s.who, !boxed && { paddingRight: 30 }]}>
-              <Text style={s.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-                {u.name}
-              </Text>
+              {rank?.style ? (
+                <RankName style={s.name} styleKey={rank.style} tier={rank.tier}>
+                  {u.name}
+                </RankName>
+              ) : (
+                <Text style={s.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                  {u.name}
+                </Text>
+              )}
               {(!!shownId.id || !!country) && (
                 <View style={s.pills}>
                   {!!shownId.id && (

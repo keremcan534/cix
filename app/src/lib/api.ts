@@ -688,6 +688,8 @@ export type RoomRules = {
   bot: boolean;
   slowMode: boolean;
   words: string[];
+  /** Giriş efektleri in the room (Rütbe şartnamesi §9): all, the banner only, none; an older server sends none (all). */
+  entryEffects?: 'all' | 'light' | 'off';
 };
 /** `since`: when they joined (null for the owner and the staff, who are members without joining). */
 export type RoomMember = UserCard & { since: string | null };
@@ -751,10 +753,11 @@ export type ServerVisitor = { id: string; name: string; avatarUrl: string | null
 /** A visit without who made it (no VIP): how many times and when, to the minute. */
 export type HiddenVisitor = { visits: number; lastAt: string };
 /**
- * Profil ziyaretçileri: how many came, and who (`visitors`, VIP only: null without it). Without VIP, `hidden` has the
- * same visits without anyone's id, name or photo (an older server leaves it out).
+ * Profil ziyaretçileri: how many came, and who (`visitors`, with the Abonelik or a Rütbe's "Profil ziyaretçi geçmişi":
+ * null without them). Without them, `hidden` has the same visits without anyone's id, name or photo (an older server
+ * leaves it out); with a Rütbe alone, `visitors` holds its own last `days` and `hidden` the older ones.
  */
-export const myVisitors = () => call<{ count: number; visitors: ServerVisitor[] | null; hidden?: HiddenVisitor[] }>('GET', '/api/me/visitors');
+export const myVisitors = () => call<{ count: number; visitors: ServerVisitor[] | null; hidden?: HiddenVisitor[]; days?: number }>('GET', '/api/me/visitors');
 export const follow = (to: string, on: boolean) => call<{ following: boolean }>('POST', '/api/follow', { to, follow: on }).then((r) => r.following);
 /** Keşfet: real people, most recently active first, with how far each is from me by city (no location). */
 export type DiscoverUser = { id: string; name: string } & ServerProfile & { online: boolean; levels?: Levels; country?: string | null; distance?: CityDistance | null };
@@ -1073,6 +1076,29 @@ export const shopBuy = (sku: string, price: number, days?: number, ref = newRef(
  * level rewards I've reached (server/api/level-rewards.mjs).
  */
 export const economy = () => call<unknown>('GET', '/api/economy');
+/** Rütbe ayrıcalıklarım (server/api/rank-privileges.mjs): my Rütbe and each right's state now (lib/rank-core parses it). */
+export const rankPrivileges = () => call<unknown>('GET', '/api/ranks/me/privileges');
+/** What each Rütbe tier gets of every right (the Rütbe page's grid). */
+export const rankMatrix = () => call<unknown>('GET', '/api/ranks/privilege-matrix');
+/** My Rütbe choices: on/off per right and the username style, with the styles my tier opens. */
+export const rankPrefs = () => call<unknown>('GET', '/api/ranks/me/preferences');
+/** Changes some of them: `prefs` { RANK_X: true/false }, `choices` { nameStyle: key | null }. */
+export const saveRankPrefs = (body: { prefs?: Record<string, boolean>; choices?: { nameStyle?: string | null; entryMusic?: string | null } }) => call<unknown>('PATCH', '/api/ranks/me/preferences', body);
+/**
+ * Özel oda karşılama mesajı (server/api/rank-room-welcome.mjs; lib/room-welcome parses the answers): the room's
+ * welcome for its owner and Süper Yönetici, writing or turning it on (the Rütbe right's), turning it off or removing it,
+ * and the newcomer's own one, asked once on entry (null when there's none to show).
+ */
+export const roomWelcome = (room: string) => call<unknown>('GET', `/api/rooms/welcome?room=${encodeURIComponent(room)}`);
+export const saveRoomWelcome = (room: string, body: { text?: string; enabled?: boolean }) => call<unknown>('POST', '/api/rooms/welcome', { room, ...body });
+export const removeRoomWelcome = (room: string) => call<unknown>('POST', '/api/rooms/welcome/remove', { room });
+export const takeRoomWelcome = (room: string) => call<unknown>('POST', '/api/rooms/welcome/take', { room });
+/**
+ * Oda mesaj çevirisi (server/api/rank-translate.mjs): `text` in Turkish, with the Rütbe's daily quota left (null when
+ * unknown). `opId`: once per tap (a retry uses no second quota). Refused with the server's sentence.
+ */
+export const translateText = (text: string, opId = `tr-${newRef()}`) =>
+  call<{ text: string; from: string | null; cached: boolean; remaining: number | null }>('POST', '/api/translate', { text, place: 'room', opId });
 /** Wears a shop item I own in its slot, or takes it off (sku null); others see it in GET /api/looks. */
 export const equipShop = (slot: string, sku: string | null) => call<{ economy: unknown }>('POST', '/api/shop/equip', { slot, sku });
 /** Çevir. `usdTry`: the rate the screen showed; the server never gives less than it, and answers 409 rate_changed

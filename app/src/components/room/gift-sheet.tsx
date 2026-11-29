@@ -18,6 +18,7 @@ import { Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindo
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
+import { nobleInfo } from '@/data/status';
 import { Avatar, Button } from '@/components/ui';
 import { BOND_KINDS, bondGiftMode, bondPointsOf, type RoomBond } from '@/data/bonds';
 import { GIFTS, isBondGift, userById, type Gift, type GiftCat } from '@/data/mock';
@@ -49,12 +50,14 @@ const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMa
   // Muzip (the owners' name, 20 Nov 2026; Kutlama before): the id stays, an older app keeps its own name.
   { key: 'gameplay', label: 'Muzip' },
   { key: 'privilege', label: 'Özel' },
+  // Rütbe Hediyeleri (Rütbe şartnamesi §15): shown once the team has put a gift there.
+  { key: 'rank', label: 'Rütbe' },
   { key: 'fav', label: 'Favoriler', icon: 'star' },
   // Drawn as the 3D bag with its count (the label is for screen readers).
   { key: 'bag', label: 'Çantam' },
 ];
 /** The shelves that are a gift category: one with no gift left on it (all off the shelf for now) isn't shown. */
-const CATEGORY_SHELVES = new Set<Shelf>(['hot', 'couple', 'family', 'gameplay', 'privilege']);
+const CATEGORY_SHELVES = new Set<Shelf>(['hot', 'couple', 'family', 'gameplay', 'privilege', 'rank']);
 /** One neutral line that explains the shelf; no countdowns, no "spend more" nudges. */
 const SHELF_NOTE: Record<Shelf, string> = {
   hot: 'En çok gönderilen hediyeler.',
@@ -63,6 +66,7 @@ const SHELF_NOTE: Record<Shelf, string> = {
   couple: 'Sevdiğine özel hediyeler.',
   family: 'Koruma Kartı koruyucu yapar. Bağ hediyesi istek olur, kabul edilmezse jeton döner; bağın varsa puan getirir.',
   privilege: 'VIP üyelerine özel hediyeler.',
+  rank: 'Rütbelere özel hediyeler: rütben açıyorsa jetonla gönderirsin. Alıcıya rütbe şartı yok.',
   global: 'Gönderince ülkendeki bütün odalarda adınla duyurulur. Adını Ayarlar › Gizlilik’ten gizleyebilirsin.',
   fav: 'Bir hediyeye uzun basarak favorilere ekle veya çıkar.',
   bag: 'Görev ve giriş ödüllerin. Gönderirken jeton harcanmaz.',
@@ -92,7 +96,8 @@ const backpackStock: Record<string, number> = { g1: 7, g3: 2, p3: 3, g2: 1 };
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const levelOf = (spent: number) => LEVEL_XP.filter((x) => spent >= x).length;
-const isLocked = (g: Gift, svip: number) => (g.minSvip ?? 0) > svip;
+/** A gift my VIP level or my Rütbe tier (the server's; 0: none) doesn't send yet. */
+const isLocked = (g: Gift, svip: number, rank = 0) => (g.minSvip ?? 0) > svip || (g.minRank ?? 0) > rank;
 
 /** `shown`: the gifts the server still offers (giftShelf); `inBag`: what the backpack may send (bagGifts). */
 /** The gift grid's sideways swipe: made once, it calls the latest handler. Up and down stays the grid's scroll. */
@@ -146,7 +151,7 @@ export function GiftSheet({
   /** The room's bonds (room-bonds useRoomBonds): a bond gift to someone I have that bond with goes as a gift (onSend). */
   bonds?: readonly RoomBond[];
 }) {
-  const { svipLevel, spentTotal, spendBlock } = useApp();
+  const { svipLevel, spentTotal, spendBlock, nobleTier } = useApp();
   // Android modals draw edge to edge: the Gönder row must sit above the navigation bar.
   const { top: statusBar, bottom: navBar } = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();
@@ -202,7 +207,8 @@ export function GiftSheet({
   // An empty shelf (bag, favorites) keeps the last pick in state; never send it from here.
   const onShelf = list.some((it) => it.id === sel.id && sel.bag === (shelf === 'bag'));
   const fromBag = sel.bag;
-  const locked = !fromBag && isLocked(gift, svipLevel);
+  const locked = !fromBag && isLocked(gift, svipLevel, nobleTier);
+  const rankLocked = locked && (gift.minRank ?? 0) > nobleTier;
   // A bond gift to someone I have that bond with goes as an ordinary gift, any count, and adds bond points; to someone
   // with a bond of another kind it can't go (one bond per pair); else it goes one at a time, to one person, and asks
   // them for a bond (data/bonds bondGiftMode).
@@ -280,6 +286,10 @@ export function GiftSheet({
     onClose();
     router.push('/vip');
   };
+  const goRank = () => {
+    onClose();
+    router.push({ pathname: '/vip', params: { tab: 'noble' } });
+  };
 
   const send = () => {
     if (!onShelf) return;
@@ -316,6 +326,8 @@ export function GiftSheet({
       ? { tone: 'lock' as const, text: `Aranızda ${BOND_KINDS[bondMode.bond.kind].label} bağı var; bir kişiyle tek bağ kurulur.`, cta: 'Gönderilemez', disabled: true }
     : refusing.length === targets.length
       ? { tone: 'lock' as const, text: refusalLine(gift, refusing, (id) => userById(id).name, targets.length, marksRefusalOf), cta: 'Gönderilemez', disabled: true }
+    : rankLocked
+      ? { tone: 'lock' as const, text: `${nobleInfo(gift.minRank ?? 1)?.name ?? 'Üst'} ve üzeri rütbelere özel (${nobleTier ? `senin rütben: ${nobleInfo(nobleTier)?.name ?? ''}` : 'rütben yok'}).`, cta: 'Rütbeni Yükselt', variant: 'tonal' as const, onPress: goRank }
     : locked
       ? { tone: 'lock' as const, text: `VIP ${gift.minSvip} ve üzerine özel (sen VIP ${svipLevel}).`, cta: 'VIP ayrıcalıklarını gör', variant: 'tonal' as const, onPress: goVip }
       : bagShort
@@ -484,7 +496,7 @@ export function GiftSheet({
                 gift={it}
                 selected={sel.id === it.id && sel.bag === (shelf === 'bag')}
                 favorite={favs.has(it.id)}
-                locked={shelf !== 'bag' && isLocked(it, svipLevel)}
+                locked={shelf !== 'bag' && isLocked(it, svipLevel, nobleTier)}
                 muted={targets.length > 0 && refusingMarks(giftMarkOf(it.id), targets, refusesMarks).length === targets.length}
                 global={isGlobalGift(it.id, catalog)}
                 soon={shelf !== 'bag' && isSoonGift(it.id, catalog)}

@@ -386,6 +386,8 @@ export function EffectsSheet({
   isOwner,
   roomFx,
   setRoomFx,
+  entryFx,
+  setEntryFx,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -398,6 +400,9 @@ export function EffectsSheet({
   isOwner: boolean;
   roomFx: { giftEffects: boolean };
   setRoomFx: (p: Partial<{ giftEffects: boolean }>) => void;
+  /** Giriş efektleri in the room (the owner's choice): all, the banner only, none. */
+  entryFx?: 'all' | 'light' | 'off';
+  setEntryFx?: (v: 'all' | 'light' | 'off') => void;
 }) {
   const all = settings.effectsOff;
   // Read every second while the sheet is open: whether the AI cleaning runs right now (real voice only). The count of
@@ -452,6 +457,25 @@ export function EffectsSheet({
             <Text style={{ color: '#fff', flex: 1 }}>Odada hediye efektleri</Text>
             <Switch value={roomFx.giftEffects} onValueChange={(v) => setRoomFx({ giftEffects: v })} />
           </View>
+          {entryFx && setEntryFx && (
+            <>
+              <Text style={{ color: '#fff', marginTop: 10 }}>Odada giriş efektleri</Text>
+              <Text style={styles.hint}>Odaya girenlerin karşılama gösterisi: hepsi, yalnız hafif bant (tam ekran video yok) ya da hiç.</Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }} accessibilityRole="radiogroup">
+                {(
+                  [
+                    ['all', 'Hepsi'],
+                    ['light', 'Hafif'],
+                    ['off', 'Kapalı'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <Pressable key={k} onPress={() => setEntryFx(k)} style={[styles.entryChoice, entryFx === k && styles.entryChoiceOn]} accessibilityRole="radio" accessibilityState={{ selected: entryFx === k }} accessibilityLabel={`Giriş efektleri: ${label}`}>
+                    <Text style={[styles.entryChoiceText, entryFx === k && { color: '#1F0B12' }]}>{label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          )}
         </>
       )}
     </Sheet>
@@ -703,6 +727,10 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.cardAlt, borderWidth: 1.5, borderColor: 'transparent' },
   chipText: { color: '#fff', fontWeight: '600', fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3 },
+  hint: { color: colors.textDim, fontSize: 12, lineHeight: 17 },
+  entryChoice: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, backgroundColor: colors.cardAlt, borderWidth: 1.5, borderColor: 'transparent' },
+  entryChoiceOn: { backgroundColor: '#F5D7A1', borderColor: '#F5D7A1' },
+  entryChoiceText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
   followers: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 14, padding: 12 },
   tiles: { flexDirection: 'row', gap: 8 },

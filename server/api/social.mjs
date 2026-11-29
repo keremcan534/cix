@@ -8,8 +8,9 @@
 //                                                                       marks: Profil izleri on their photo, profile-marks.mjs;
 //                                                                       &medals=1 adds user.medals, &card=1 leaves out giftsReceived:
 //                                                                       the room's person card)
-//   GET    /api/me/visitors                               → { count, visitors, hidden }  (last 7 days; who only with the
-//                                                                       Abonelik, without it `hidden`: when, never who)
+//   GET    /api/me/visitors                               → { count, visitors, hidden, days }  (last 7 days; who with
+//                                                                       the Abonelik or a Rütbe's days, the rest `hidden`:
+//                                                                       when, never who)
 //   POST   /api/follow  { to, follow }                    → { following }
 //   GET    /api/following · GET /api/followers            → { users }  (mine only; ?user= naming anyone else: 403)
 //   POST   /api/block   { to, block }                     → { blocked }
@@ -22,8 +23,10 @@ import { withSignIn } from './auth.mjs';
 import { notify } from './push.mjs';
 import { line } from './live-line.mjs';
 import { autoFromReports } from './sanctions.mjs';
-import { announceLook, looksOf, revokeAllForDelete, statusOf } from './economy.mjs';
+import { announceLook, looksOf, revokeAllForDelete } from './economy.mjs';
 import { hasPerk } from './levels.mjs';
+import { privilegeOf, rankTierOf } from './rank-privileges.mjs';
+import { eraseWelcomes } from './rank-room-welcome.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
 import { removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
@@ -86,6 +89,24 @@ let visitsPrunedAt = 0;
  * see that someone came and when, never who.
  */
 export const seesVisitors = (user) => hasPerk('visitors', { svipXp: user.svip_xp, sub: subActive(user) });
+/** The visits everyone sees (how many, when) and the Abonelik's "Profiline bakanları gör" names: the last week. */
+const VISIT_DAYS = 7;
+/**
+ * How long visits are kept (owners, 29 Nov 2026: 30 days, for the Dük's "Profil ziyaretçi geçmişi"; the privacy policy
+ * says so; recordVisit prunes a day after). Older ones are gone for good.
+ */
+const VISIT_KEEP_DAYS = 30;
+/**
+ * For how many of the last days `user` (a users row) may see who came: their Rütbe's "Profil ziyaretçi geçmişi"
+ * (the owners' Rütbe şartnamesi: Vikont 3, Kont 7, Markiz 15, Dük 30 days, panel-set; never past the 30 days visits
+ * are kept), and at least the week with "Profiline bakanları gör" (the larger of the two, §37 MAX). 0: they see that
+ * someone came and when, never who.
+ */
+async function visitorDays(user) {
+  const v = await privilegeOf(db, user.id, 'RANK_VISITOR_HISTORY');
+  const rank = v.active ? Math.min(VISIT_KEEP_DAYS, Math.max(0, Math.floor(Number(v.quota) || 0))) : 0;
+  return Math.max(rank, seesVisitors(user) ? VISIT_DAYS : 0);
+}
 
 /**
  * `me` opened `owner`'s profile. A visit within 10 minutes of the last one counts once; after a week without one
@@ -95,7 +116,7 @@ export const seesVisitors = (user) => hasPerk('visitors', { svipXp: user.svip_xp
  */
 async function recordVisit(owner, me) {
   // "Sessiz ziyaret" (silent visit): where Seviye ayarları give it (VIP 7 until the panel moves it) no trace is left.
-  if (hasPerk('silent_visit', { svipXp: me.svip_xp, nobleTier: (await statusOf(db, me.id)).noble?.tier })) return;
+  if (hasPerk('silent_visit', { svipXp: me.svip_xp, nobleTier: await rankTierOf(db, me.id) })) return;
   const r = await db.query(
     `INSERT INTO profile_visits (owner_id, visitor_id, notified_at) VALUES ($1, $2, now())
      ON CONFLICT (owner_id, visitor_id) DO UPDATE SET
@@ -114,20 +135,20 @@ async function recordVisit(owner, me) {
   else if (r.rowCount && allow(`visit-line:${owner}`, 20)) line([owner], 'visitors');
   if (Date.now() - visitsPrunedAt > 3_600_000) {
     visitsPrunedAt = Date.now();
-    await db.query("DELETE FROM profile_visits WHERE last_at < now() - interval '8 days'").catch((e) => console.error('visits prune', e.message));
+    await db.query("DELETE FROM profile_visits WHERE last_at < now() - interval '31 days'").catch((e) => console.error('visits prune', e.message));
   }
 }
 
 /**
  * Tells `owner` that `visitor` opened their profile: a push and the open app's live line. Who it was goes only to
- * someone who may see their visitors (seesVisitors); anyone else hears that someone came, and nothing in the notice
- * (its text or its data) names the visitor.
+ * someone who may see their visitors (visitorDays: a visit now is within any of their days); anyone else hears that
+ * someone came, and nothing in the notice (its text or its data) names the visitor.
  */
 async function tellVisit(owner, visitor) {
   if (!allow(`visit-notice:${owner}`, VISIT_NOTICE_BURST)) return;
-  const u = (await db.query('SELECT id, vip_sub_until FROM users WHERE id = $1 AND deleted_at IS NULL', [owner])).rows[0];
+  const u = (await db.query('SELECT id, svip_xp, vip_sub_until FROM users WHERE id = $1 AND deleted_at IS NULL', [owner])).rows[0];
   if (!u) return;
-  if (seesVisitors(u)) notify([owner], { title: 'Profil ziyareti', body: `${visitor.name} profiline baktı`, data: { type: 'visit', from: visitor.id } });
+  if ((await visitorDays(u)) > 0) notify([owner], { title: 'Profil ziyareti', body: `${visitor.name} profiline baktı`, data: { type: 'visit', from: visitor.id } });
   else notify([owner], { title: 'Profil ziyareti', body: 'Biri profiline baktı. Kim olduğunu abonelikle görebilirsin.', data: { type: 'visit' } });
 }
 
@@ -151,6 +172,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM follows WHERE follower = $1 OR followee = $1', [id]);
     await c.query('DELETE FROM blocks WHERE blocker = $1 OR blocked = $1', [id]);
     await c.query('DELETE FROM profile_visits WHERE owner_id = $1 OR visitor_id = $1', [id]);
+    await eraseWelcomes(c, id);
     // Profil izleri: the marks on them go; the ones they left elsewhere lose their name (profile-marks.mjs).
     await eraseMarks(c, id);
     // Their level drops and what the drops took off (levels-admin.mjs): no accounting record, nobody else's.
@@ -427,27 +449,33 @@ export const socialRoutes = {
   },
 
   /**
-   * Profil ziyaretçileri: who opened my profile in the last 7 days, newest first, at most 100. The list is open to
-   * everyone; who they are is the Abonelik's right (seesVisitors). With it, `visitors` names them; without it `visitors` is
-   * null (older apps show the count alone) and `hidden` has the same visits with only how many times and when (to
-   * the minute): no id, name or photo, so the app's blurred rows can't be turned back into people. Blocked people
-   * either way and deleted accounts are left out.
+   * Profil ziyaretçileri: who opened my profile in the last 7 days (or my Rütbe's longer `days`, up to the 30 days
+   * visits are kept), newest first, at most 100. The list is open to
+   * everyone; who they are is the Abonelik's right (seesVisitors), and a Rütbe's for its own last `days` (visitorDays).
+   * With it, `visitors` names the visits of those days and `hidden` has the older ones; without it `visitors` is null
+   * (older apps show the count alone) and `hidden` has every visit. A hidden visit has only how many times and when
+   * (to the minute): no id, name or photo, so the app's blurred rows can't be turned back into people. Blocked people
+   * either way and deleted accounts are left out. `days`: the window (0 without one; an added field).
    */
   async 'GET /api/me/visitors'(req) {
     const me = await auth(req);
+    const days = await visitorDays(me);
     const r = await db.query(
       `SELECT v.visitor_id AS id, u.name, u.avatar_url, v.visits, v.last_at, count(*) OVER () AS total
          FROM profile_visits v JOIN users u ON u.id = v.visitor_id
-        WHERE v.owner_id = $1 AND v.last_at > now() - interval '7 days' AND u.deleted_at IS NULL
+        WHERE v.owner_id = $1 AND v.last_at > now() - make_interval(days => $2::int) AND u.deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = v.visitor_id) OR (b.blocker = v.visitor_id AND b.blocked = $1))
         ORDER BY v.last_at DESC LIMIT 100`,
-      [me.id],
+      [me.id, Math.max(VISIT_DAYS, days)],
     );
-    const vip = seesVisitors(me);
+    const since = Date.now() - days * 86_400_000;
+    const named = days ? r.rows.filter((x) => x.last_at.getTime() > since) : [];
+    const older = days ? r.rows.filter((x) => x.last_at.getTime() <= since) : r.rows;
     return {
       count: Number(r.rows[0]?.total ?? 0),
-      visitors: vip ? r.rows.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, visits: x.visits, lastAt: x.last_at })) : null,
-      hidden: vip ? [] : r.rows.map((x) => ({ visits: x.visits, lastAt: new Date(Math.floor(x.last_at.getTime() / 60_000) * 60_000) })),
+      visitors: days ? named.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, visits: x.visits, lastAt: x.last_at })) : null,
+      hidden: older.map((x) => ({ visits: x.visits, lastAt: new Date(Math.floor(x.last_at.getTime() / 60_000) * 60_000) })),
+      days,
     };
   },
 

@@ -152,6 +152,7 @@ function RootStack() {
           <Stack.Screen name="gorevler" />
           <Stack.Screen name="siralama" />
           <Stack.Screen name="vip" />
+          <Stack.Screen name="rutbe-ayricaliklarim" />
           <Stack.Screen name="aile" />
           <Stack.Screen name="gelir/index" />
           <Stack.Screen name="gelir/detay" />

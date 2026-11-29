@@ -131,7 +131,10 @@ import { loadLooks, lookOf, putLook, useLooks, type Look } from '@/lib/live/look
 import { useRoomCams } from '@/lib/live/room-cams';
 import { useGlobalGiftLines } from '@/lib/live/global-gift';
 import { emptyEntryLine, pushEntry, shiftEntry, type EntryItem, type EntryLine } from '@/lib/entry-queue';
-import { entranceView, entryPlanOf } from '@/lib/room-entrance';
+import { entranceView, entryEffectDue, entryPlanOf, rankArrivalLine, rankEntryOf, roomEntryFxOf, type RoomEntryFx } from '@/lib/room-entrance';
+import { parseTakenWelcome, welcomeLine } from '@/lib/room-welcome';
+import { currentLevels } from '@/lib/live/levels-live';
+import { nobleTiersOf } from '@/lib/levels-live-core';
 import { followLine, followedHere } from '@/lib/follow-room';
 import { getPk, joinRoomPk, markPkSeen, modeLabel, pkPointsFor, recordGift, reportMismatch, teamOf, usePk } from '@/lib/pk';
 import {
@@ -180,6 +183,9 @@ import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/m
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { useApp, type MyRoom } from '@/store';
+import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
+import { playEntryMusic } from '@/components/rank/entry-music';
+import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { similarity } from '@/lib/similarity';
 import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, type Fitted } from '@/lib/seat-fit';
 import { gridPlace, stageTop } from '@/lib/stage-rows';
@@ -360,6 +366,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const serverQueue = useMemo(() => (real ? (liveState?.queue ?? []).map(toLocal) : []), [real, liveState]);
   // A server room's rules (Oda ayarları, Moderasyon), kept on the server and the same on every phone.
   const liveRules = real ? (base!.rules ?? null) : null;
+  // Giriş efektleri (the owner's choice, Rütbe şartnamesi §9): all, the banner only (no full-screen clip), none. The
+  // demo keeps it on this screen.
+  const [demoEntryFx, setDemoEntryFx] = useState<RoomEntryFx>('all');
+  const roomEntryFx = real ? roomEntryFxOf(liveRules?.entryEffects) : demoEntryFx;
+  // My Rütbe as others see it (badge, name style, entrance).
+  const myRankLook = useMyRankLook();
   const functionsBy = isOwn ? myRoom.manageFunctions : (liveRules?.manageFunctions ?? 'admins');
   // What the stage server (lib/room-modes) is told: my room's own choice; a server room's tools are checked here.
   const stageFunctionsBy = isOwn ? myRoom.manageFunctions : 'admins';
@@ -404,7 +416,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const roomGiftFx = isOwn ? myRoom.giftEffects : !real || base!.giftEffects !== false;
   const showFx = (price: number) => !settings.effectsOff && settings.giftFx && !settings.reduceMotion && roomGiftFx && (!settings.bigGiftsOnly || price >= 100);
   // Entry banners (mine, a bond pair's, a joiner's): Efekt ayarları › Giriş efektleri.
-  const entryOn = !settings.effectsOff && settings.entryFx;
+  const entryOn = !settings.effectsOff && settings.entryFx && roomEntryFx !== 'off';
 
   // Entry effect from cosmetics (ride/entry) or VIP level.
   const entryInfo = useMemo(() => {
@@ -414,9 +426,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // The team's own (Yönetim › Mağaza) still plays for whoever has it after it left the shelf.
     const entryItem = worn && (!worn.retired || worn.remote) ? worn : undefined;
     const ride = cosmeticById(equipped.ride);
-    const noble = nobleInfo(nobleTier);
+    // My Rütbe's entrance unless I turned it off (Rütbe Ayrıcalıklarım) or the server says it doesn't show.
+    const rankTier = myRankLook && !myRankLook.entry ? 0 : nobleTier;
+    const noble = nobleInfo(rankTier);
     // One taken out of the shop still brings the plain banner, as on everyone else's phone (lib/room-entrance).
-    if (worn?.kind !== 'entry' && !ride && !GATES.entryBanner(svipLevel, nobleTier)) return null;
+    if (worn?.kind !== 'entry' && !ride && !GATES.entryBanner(svipLevel, rankTier)) return null;
     const who = `${noble ? `${noble.emoji} ${noble.name} ` : ''}${svipLevel ? `VIP ${svipLevel} · ` : ''}${ME.name}`;
     const text = `${entryItem?.emoji ?? '✨'} ${ride ? `${ride.emoji} ${ride.name} ile ` : ''}${who} odaya girdi!`;
     const badge = [noble?.emoji, svipLevel ? `VIP ${svipLevel}` : ''].filter(Boolean).join(' ') || undefined;
@@ -424,7 +438,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const clip = entryItem?.remote?.video ? { clip: entryItem.id, plate: entryItem.remote.plate ?? null } : {};
     const show: EntryShow = { name: ME.name, avatar: app.me.avatar, fx, ...clip, ride: ride?.emoji, rideArt: storeArtOf(ride?.id), colors: entryItem ? undefined : (tier?.color ?? gradient), badge };
     return { text, show };
-  }, [vipLevel, svipLevel, nobleTier, equipped.entry, equipped.ride, app.me.avatar]);
+  }, [vipLevel, svipLevel, nobleTier, myRankLook, equipped.entry, equipped.ride, app.me.avatar]);
 
   const [unlocked, setUnlocked] = useState(!password);
   // Entering a room while a one-to-one call is live: join as a listener, never on a mic (lib/media).
@@ -569,6 +583,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // When each person came in (a server room: the voice server's clock; the demo: this phone's), for the joint entrance.
   // A mutable map kept in state (never replaced), filled by the join handlers.
   const [arrivals] = useState(() => new Map<string, number>());
+  // When each person's entry effect last showed on my phone (this visit), for the once-a-minute rule.
+  const [entryShownAt] = useState(() => new Map<string, number>());
+  // When each person's Rütbe entry tune last played here (this visit), for its own wait (a look's musicWait).
+  const [musicPlayedAt] = useState(() => new Map<string, number>());
   const [openedAt] = useState(() => Date.now());
   const [messages, setMessages] = useState<ChatMsg[]>(() => [
     // Every entry, on my own screen only: the community rules first.
@@ -581,6 +599,22 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ...(via && !invisible ? [{ id: 'via', system: true, text: `👣 ${followLine(ME.name, userById(via).name)}` }] : []),
     ...(invisible ? [{ id: 'inv', system: true, text: '👻 Gizli girdin; seni yalnız moderasyon görür.' }] : []),
   ]);
+  // Rütbe: Özel oda karşılama mesajı (lib/room-welcome): asked once as I come in; the server says whether there is one
+  // for me now (it shows each person once in a while), with my name in it. A system line on my own screen only.
+  useEffect(() => {
+    if (!real) return;
+    let on = true;
+    api
+      .takeRoomWelcome(id)
+      .then((x) => {
+        const w = parseTakenWelcome(x);
+        if (on && w) setMessages((l) => (l.some((m) => m.id === 'welcome') ? l : [...l, { id: 'welcome', system: true, text: welcomeLine(w) }]));
+      })
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [real, id]);
   const [draft, setDraft] = useState('');
   // Why the line in the input did not go out (contact details, lib/contact-filter); cleared when it is edited.
   const [chatRefused, setChatRefused] = useState<string | null>(null);
@@ -1103,14 +1137,39 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const sid = toServer(uid);
       // Came following someone still here (their voice token's `via`, lib/follow-room): "Kaan, Artemis’i takip ederek geldi".
       const followed = j.fresh && j.away === null && sid ? followedHere(roomMeta.peers, sid, myServerId()) : null;
-      if (v.line) addMsg({ system: true, text: followed ? `👣 ${followLine(name, userById(toLocal(followed)).name)}` : `${name} odaya girdi` });
-      if (!v.effect || !sid) return;
+      // The line: someone whose Rütbe's entrance shows is greeted ("🛡️ Kont Ada aramıza katıldı", Rütbe şartnamesi §9),
+      // once their look is read; it never waits longer than 2 s for it (then the plain line).
+      let lined = !v.line;
+      const writeLine = () => {
+        if (lined) return;
+        lined = true;
+        const tier = followed ? 0 : rankEntryOf(sid ? lookOf(sid) : undefined);
+        const tierName = tier ? nobleTiersOf(currentLevels()).find((t) => t.tier === tier)?.name : undefined;
+        addMsg({ system: true, text: followed ? `👣 ${followLine(name, userById(toLocal(followed)).name)}` : tier ? rankArrivalLine(tier, name, tierName) : `${name} odaya girdi` });
+      };
+      if (!sid) return writeLine();
+      if (!v.line && !v.effect) return;
       // Read now, not from a copy of a few minutes ago: what they wear may be new. A read that fails is tried once more.
       const playEntry = () => {
+        writeLine();
+        if (!v.effect) return;
+        // Oda giriş müziği (components/rank/entry-music): their picked tune, soft, with sound effects on and the room's
+        // entry effects at "Hepsi", at most once every musicWait seconds for the same person here.
+        const tune = rankOfServer(sid);
+        if (tune?.music && !fxMuted && roomEntryFx === 'all' && nowMs() - (musicPlayedAt.get(uid) ?? -Infinity) >= tune.musicWait * 1000) {
+          musicPlayedAt.set(uid, nowMs());
+          playEntryMusic(tune.music, 0.6 * musicVolume);
+        }
+        // The same person's entry effect at most once a minute on my phone (in and out again is no show).
+        const now = nowMs();
+        if (!entryEffectDue(entryShownAt.get(uid), now)) return;
         const show = entryShowOf(lookOf(sid), name, userById(uid).avatar);
-        if (show) queueEntry({ id: `in:${uid}:${j.at}`, who: [uid], show });
+        if (!show) return;
+        entryShownAt.set(uid, now);
+        queueEntry({ id: `in:${uid}:${j.at}`, who: [uid], show });
       };
       const asked = nowMs();
+      setTimeout(writeLine, 2_000);
       void loadLooks([sid], asked).then(() => {
         if (lookOf(sid)) return playEntry();
         setTimeout(() => void loadLooks([sid], asked).then(playEntry), 1_500);
@@ -1236,7 +1295,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const entryNow = entries.now;
   const [entryLook, setEntryLook] = useState<{ entry: EntryItem<EntryShow> | null; media: ReturnType<typeof entryVideoOf> }>({ entry: null, media: null });
   if (entryLook.entry !== entryNow)
-    setEntryLook({ entry: entryNow, media: entryNow && !settings.reduceMotion && !fxStage.now && !fxStage.next.length ? entryClipOf(entryNow.show) : null });
+    setEntryLook({ entry: entryNow, media: entryNow && roomEntryFx === 'all' && !settings.reduceMotion && !fxStage.now && !fxStage.next.length ? entryClipOf(entryNow.show) : null });
   const entryMedia = entryLook.entry === entryNow ? entryLook.media : null;
   useLayoutEffect(() => {
     entryVideoOn.current = !!entryMedia;
@@ -2631,6 +2690,37 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const myName = app.me.name;
   // Someone else's chat bubble in a server room: their shop look (it changes when new looks arrive: looksVersion).
   const bubbleOf = useCallback((uid: string) => (real && looksVersion >= 0 && uid !== 'me' ? (lookOf(toServer(uid))?.bubble ?? undefined) : undefined), [real, looksVersion]);
+  // Their Rütbe badge and name style (the looks again); mine as others see it.
+  const rankLookFor = useCallback((uid: string) => (uid === 'me' ? myRankLook : real && looksVersion >= 0 ? rankOfServer(toServer(uid)) : null), [real, looksVersion, myRankLook]);
+  // When each came in (the voice server's clock), for the Rütbeliler order (lib/rank-core rankedPeople).
+  const joinedOf = useCallback((uid: string) => {
+    const sid = toServer(uid);
+    return roomMeta.peers.find((p) => p.identity === sid)?.joinedAt || null;
+  }, [roomMeta.peers]);
+  // Oda mesaj çevirisi (server/api/rank-translate.mjs): "Çevir" under others' lines while my Rütbe gives it; each
+  // translation is kept for this visit, and a second tap shows the original again (it is never replaced).
+  const myRankRights = useMyRank(real);
+  const canTranslate = real && !!myRankRights?.privileges.find((p) => p.key === 'RANK_ROOM_TRANSLATION')?.available;
+  const [translations, setTranslations] = useState<Record<string, { text: string | null; original: boolean }>>({});
+  const translate = useCallback((m: ChatMsg) => {
+    const had = translations[m.id];
+    if (had?.text) return setTranslations((t) => ({ ...t, [m.id]: { ...had, original: !had.original } }));
+    setTranslations((t) => ({ ...t, [m.id]: { text: null, original: false } }));
+    api
+      .translateText(m.text)
+      .then((r) => {
+        setTranslations((t) => ({ ...t, [m.id]: { text: r.text, original: false } }));
+        if (!r.cached) void refreshRank();
+      })
+      .catch((e) => {
+        setTranslations((t) => {
+          const n = { ...t };
+          delete n[m.id];
+          return n;
+        });
+        showAlert('Çevrilemedi', errorText(e));
+      });
+  }, [translations]);
   const renderChat = useCallback(
     ({ item }: { item: ChatMsg }) => (
       <ChatLine
@@ -2643,9 +2733,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         mentionNames={roomNames}
         myName={myName}
         onPerson={openPerson}
+        rankOf={rankLookFor}
+        translation={translations[item.id]}
+        onTranslate={canTranslate && !item.system && !item.bot ? translate : undefined}
       />
     ),
-    [equipped.bubble, bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson],
+    [equipped.bubble, bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate],
   );
   const renderTyping = useCallback(({ item }: { item: ChatMsg }) => <ChatLine msg={item} compact />, []);
   // @bahset: "@" in the line offers the people on the mics and the balcony; a pick (or the card's Bahset) writes "@Name ".
@@ -3418,6 +3511,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         key={i}
         index={i}
         userId={uid}
+        rank={uid ? rankLookFor(uid) : null}
         gender={uid === 'me' ? (app.me.showGender === false ? null : (app.me.gender ?? null)) : uid ? lookFor(uid)?.gender : undefined}
         wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx)) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
         host={host}
@@ -3903,6 +3997,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         blocked={blocked}
         hiddenMe={invisible && !amSeated}
         actions={peopleActions}
+        rankOf={rankLookFor}
+        joinedAt={joinedOf}
       />
       <RoomInfoSheet
         key={panel === 'info' ? 'info-open' : 'info-closed'}
@@ -3952,6 +4048,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         announcement={announcement ?? ''}
         // Server room: the owner and Süper Yönetici edit the name and bulletin (the server checks the rank).
         canEditText={real && myRank >= 2}
+        // …and the Rütbe karşılama mesajı (the server checks their Rütbe too).
+        welcomeRoom={real && myRank >= 2 ? id : null}
         look={look}
         onSave={(p) => {
           if (!real) return updateMyRoom(p);
@@ -4225,6 +4323,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         isOwner={isOwn || (real && myRank === 3)}
         roomFx={{ giftEffects: roomGiftFx }}
         setRoomFx={real ? (p) => saveLook(p, p.giftEffects ? 'Odada hediye efektlerini açtı' : 'Odada hediye efektlerini kapattı') : updateMyRoom}
+        entryFx={roomEntryFx}
+        setEntryFx={(v) => (real ? saveLook({ rules: { entryEffects: v } }, `Odada giriş efektlerini ${v === 'all' ? 'açtı' : v === 'light' ? 'hafif yaptı' : 'kapattı'}`) : setDemoEntryFx(v))}
       />
       <ModerationSheet visible={panel === 'mod'} onClose={closePanel} log={modLog} slowMode={real ? !!liveRules?.slowMode : slowMode} setSlowMode={(v) => (real ? saveLook({ rules: { slowMode: v } }, v ? 'Yavaş modu açtı' : 'Yavaş modu kapattı') : (setSlowMode(v), logMod(v ? 'Yavaş modu açtı' : 'Yavaş modu kapattı', 'Oda')))} words={real ? (liveRules?.words ?? []) : words} setWords={(w) => (real ? saveLook({ rules: { words: w } }, 'Kelime filtresini değiştirdi') : setWords(w))} bans={real ? (staff.bans ?? []).map((b) => ({ userId: b.uid, until: banLeft(b.until) })) : bans} sample={!liveMode()} />
       <ShareRoomSheet

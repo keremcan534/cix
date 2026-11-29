@@ -47,6 +47,7 @@
 // The table is kept in memory (refreshCustomGifts after every change here, and every CUSTOM_GIFTS_POLL_MS for
 // another process's). FFMPEG / FFPROBE / PYTHON: the programs (default ffmpeg, ffprobe, python3 with numpy and
 // Pillow; the Dockerfile installs them).
+import { nobleTierOf } from './levels.mjs';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -79,7 +80,8 @@ const FRAME_TOOL = path.join(import.meta.dirname, 'tools', 'svga-to-webp.py');
 /** A conversion that fails for no reason of the file's own (storage, a restart) is tried this many times. */
 const MAX_TRIES = 3;
 
-export const CATS = ['hot', 'couple', 'family', 'gameplay', 'privilege'];
+// rank: Rütbe Hediyeleri (156; the owners' Rütbe şartnamesi §15): an admin's own gift a Rütbe of its tier sends.
+export const CATS = ['hot', 'couple', 'family', 'gameplay', 'privilege', 'rank'];
 /** The rules the panel shows and every save checks. */
 export const LIMITS = Object.freeze({
   nameMin: 2,
@@ -129,6 +131,7 @@ const viewOf = (r) =>
     price: num(r.price),
     cat: r.cat,
     minSvip: num(r.min_svip),
+    minRank: Number(r.min_rank ?? 0),
     sort: num(r.sort),
     enabled: r.enabled,
     deleted: !!r.deleted_at,
@@ -246,9 +249,14 @@ export function giftOf(id) {
   if (app) return { id, name: app.name, emoji: app.emoji, price: app.price, cat: app.cat, minSvip: app.minSvip, builtin: true, mark: app.mark, ...(globalNow(app) ? { global: true, icon: app.icon } : {}) };
   const g = snap.rows.get(id);
   return g && !g.builtin && g.enabled && !g.deleted
-    ? { id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat: g.cat, minSvip: g.minSvip, custom: true, mark: g.mark ?? null, ...(globalNow(g) ? { global: true, icon: g.icon } : {}) }
+    ? { id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat: g.cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), custom: true, mark: g.mark ?? null, ...(globalNow(g) ? { global: true, icon: g.icon } : {}) }
     : undefined;
 }
+/**
+ * Whether the Rütbe shelf has a gift on it now (rank-privileges.mjs: the Rütbe gift rights count as built only then, so
+ * the Rütbe page never sells an empty shelf): any tier, or the top tier's own catalog (`top`, minRank 5).
+ */
+export const hasRankGifts = (top = false) => listed().some((g) => !g.builtin && g.cat === 'rank' && (top ? g.minRank >= 5 : g.minRank >= 1));
 /** Yakında (owners, 22 Nov 2026): one of the app's gifts shown greyed on its shelf that can't be sent now. */
 export const giftSoon = (id) => builtinGift(id)?.soon === true;
 /** A gift's name now, a taken-down or deleted one's too (history lines, Şanslı çanta); null when nothing has this id. */
@@ -295,7 +303,7 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
       // Yakında: a phone that draws it (?soon=1) gets it greyed; an older one, which would offer it, doesn't get it.
       if (g.soon && !soon) continue;
       out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: g.icon } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}) });
-    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, emoji: g.emoji, icon: g.icon, custom: true, ...(globalNow(g) ? { global: true } : {}) });
+    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: g.icon, custom: true, ...(globalNow(g) ? { global: true } : {}) });
   }
   return out;
 }
@@ -1024,8 +1032,15 @@ const priceOf = (v) => {
   return n;
 };
 const catOf = (v) => {
-  if (!CATS.includes(v)) throw new HttpError(400, 'Raf Popüler, Çift, Aile ve Dost, Muzip ya da Özel olmalı');
+  if (!CATS.includes(v)) throw new HttpError(400, 'Raf Popüler, Çift, Aile ve Dost, Muzip, Özel ya da Rütbe olmalı');
   return v;
+};
+/** The Rütbe tier a gift needs: only on the Rütbe shelf (1–5); 0 elsewhere. */
+const rankOf = (v, cat) => {
+  if (cat !== 'rank') return 0;
+  const n = int(v, 1, 5);
+  if (!n) throw new HttpError(400, 'Rütbe rafındaki hediye için en düşük rütbe 1–5 arasında olmalı');
+  return n;
 };
 /** The VIP level a gift needs: only on the Özel shelf (1–10); 0 elsewhere. */
 const svipOf = (v, cat) => {
@@ -1110,6 +1125,7 @@ const auditOf = (r) =>
     price: num(r.price),
     cat: r.cat,
     minSvip: num(r.min_svip),
+    ...(Number(r.min_rank) > 0 ? { minRank: Number(r.min_rank) } : {}),
     sort: num(r.sort),
     enabled: r.enabled,
     icon: r.icon_url,
@@ -1192,6 +1208,7 @@ const customView = (x, sent) => ({
   price: Number(x.price),
   cat: x.cat,
   minSvip: Number(x.min_svip),
+  minRank: Number(x.min_rank ?? 0),
   sort: Number(x.sort),
   enabled: x.enabled,
   // Profil izleri: { role, kind, hours } or null (a plain gift).
@@ -1359,8 +1376,11 @@ async function updateApp(req, a, id, b) {
   let cat = cur.cat;
   if (b.cat !== undefined) {
     cat = catOf(b.cat);
+    // The Rütbe shelf is for the admins' own gifts: an older app shows the app's gifts by their compiled shelf.
+    if (cat === 'rank') throw new HttpError(400, 'Uygulamanın kendi hediyeleri Rütbe rafına konmaz; Rütbe hediyesini yeni hediye olarak ekle');
     next.cat = cat === base.cat ? null : cat;
   }
+  if (b.minRank !== undefined && b.minRank !== 0) throw new HttpError(400, 'Uygulamanın kendi hediyelerinde rütbe sınırı olmaz');
   if (b.minSvip !== undefined || b.cat !== undefined) {
     const was = cur.cat === 'privilege' ? cur.minSvip : base.cat === 'privilege' ? base.minSvip : 1;
     const svip = svipOf(b.minSvip ?? (cat === 'privilege' ? was : 0), cat);
@@ -1466,7 +1486,16 @@ export const customGiftRoutes = {
   async 'GET /api/admin/gifts'(req, url) {
     await admin(req);
     const app = url?.searchParams.get('builtin') === '1';
-    return { gifts: await adminGifts(null, { app }), limits: LIMITS, convert: await canConvert(), svga: await canSvga(), storage: storageOn(), globalMinPrice: globalMinPrice() };
+    return {
+      gifts: await adminGifts(null, { app }),
+      limits: LIMITS,
+      convert: await canConvert(),
+      svga: await canSvga(),
+      storage: storageOn(),
+      globalMinPrice: globalMinPrice(),
+      // The Rütbe shelf's tiers by the names Seviye ayarları give them.
+      rankTiers: [1, 2, 3, 4, 5].map((level) => ({ level, name: nobleTierOf(level)?.name ?? `Rütbe ${level}` })),
+    };
   },
 
   /** A new gift, first on its shelf; on the shelves at once unless enabled is false. */
@@ -1478,6 +1507,7 @@ export const customGiftRoutes = {
     const price = priceOf(b.price);
     const cat = catOf(b.cat);
     const minSvip = svipOf(b.minSvip, cat);
+    const minRank = rankOf(b.minRank, cat);
     const emoji = emojiOf(b.emoji);
     if (b.enabled !== undefined && typeof b.enabled !== 'boolean') throw new HttpError(400, 'Açık/kapalı geçersiz');
     const mark = markCols(b.mark ?? null);
@@ -1495,11 +1525,11 @@ export const customGiftRoutes = {
         const first = await firstSort(c, cat);
         const r = await c.query(
           `INSERT INTO custom_gifts (id, name, emoji, price, cat, min_svip, sort, enabled, icon_url, video_url, video_bytes, video_ms, video_v, job_status, job_source, job_fill,
-                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25) RETURNING *`,
+                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, min_rank)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26) RETURNING *`,
           [id, name, emoji, price, cat, minSvip, first, b.enabled !== false, icon.url, stacked?.url ?? null, stacked?.bytes ?? null, stacked?.ms ?? null, stacked?.v ?? null,
             video?.kind === 'source' ? 'processing' : null, video?.kind === 'source' ? video.url : null, video?.kind === 'source' ? video.fill : null, a.id, iconLink, videoLink,
-            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global],
+            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, minRank],
         );
         await checkMarkPrices(c, r.rows[0]);
         await audited(c, a.id, 'gift.create', { gift: id, before: null, after: auditOf(r.rows[0]), ...panelDetail(a) }, clientIp(req));
@@ -1538,6 +1568,7 @@ export const customGiftRoutes = {
     if (b.cat !== undefined) next.cat = catOf(b.cat);
     const cat = next.cat ?? cur.cat;
     if (b.minSvip !== undefined || b.cat !== undefined) next.minSvip = svipOf(b.minSvip ?? (cat === 'privilege' ? cur.minSvip || 1 : 0), cat);
+    if (b.minRank !== undefined || b.cat !== undefined) next.minRank = rankOf(b.minRank ?? (cat === 'rank' ? cur.minRank || 1 : 0), cat);
     if (b.emoji !== undefined) next.emoji = emojiOf(b.emoji);
     if (b.enabled !== undefined) {
       if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'Açık/kapalı geçersiz');
@@ -1575,6 +1606,7 @@ export const customGiftRoutes = {
         if (next.name !== undefined) set('name', next.name);
         if (next.price !== undefined) set('price', next.price);
         if (next.minSvip !== undefined) set('min_svip', next.minSvip);
+        if (next.minRank !== undefined) set('min_rank', next.minRank);
         if (next.emoji !== undefined) set('emoji', next.emoji);
         if (next.enabled !== undefined) set('enabled', next.enabled);
         if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);

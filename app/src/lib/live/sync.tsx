@@ -23,6 +23,8 @@ import { pollMessages } from '@/lib/live/messages';
 import { loadPrivacy } from '@/lib/live/privacy';
 import { refreshSpendLimit } from '@/lib/live/spend-limit';
 import { onBag, refreshBag } from '@/lib/live/bag';
+import { onRank, refreshRank } from '@/lib/live/rank';
+import { daysLeftOf } from '@/lib/rank-core';
 import { settleWithdrawals } from '@/lib/live/withdraw';
 import { startRoomActivity, stopRoomActivity } from '@/lib/live/room-activity';
 import { startPush } from '@/lib/push';
@@ -59,6 +61,13 @@ export function LiveSync() {
   useEffect(() => {
     if (!liveMode()) return;
     return onBag((bag) => appRef.current.takeServerItems(bag.items));
+  }, []);
+
+  // My Rütbe as the server has it (lib/live/rank): it ends here when it ends there, a staff grant or a purchase on
+  // another phone shows up, and a suspended one gives no rights on this phone either.
+  useEffect(() => {
+    if (!liveMode()) return;
+    return onRank((r) => appRef.current.takeServerRank({ tier: r.status === 'active' ? r.tier : 0, days: r.status === 'active' ? daysLeftOf(r.expiresAt) : 0 }));
   }, []);
 
   useEffect(() => {
@@ -102,11 +111,14 @@ export function LiveSync() {
           void refreshSpendLimit();
           // Çantam on the server: rewards and staff gifts this phone didn't know (lib/live/bag; the store takes them).
           void refreshBag();
+          // My Rütbe (lib/live/rank; the store takes the tier and days).
+          void refreshRank();
         } else {
           // A rejected withdrawal gives diamonds back: known before the balance is read, so it isn't a gift.
           await settleWithdrawals().catch(() => {});
           await refreshWallet();
           if (tick % 4 === 0) await refreshEarnings();
+          if (tick % 4 === 0) void refreshRank();
         }
         if (alive) await pollMessages(appRef.current);
         // New followers are noticed here as well, every minute and on returning to the app (push may be off).

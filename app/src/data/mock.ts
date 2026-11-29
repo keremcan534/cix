@@ -49,6 +49,8 @@ export type RoomRulesLike = {
   bot: boolean;
   slowMode: boolean;
   words: string[];
+  /** Giriş efektleri in the room (Rütbe şartnamesi §9); an older server sends none (all). */
+  entryEffects?: 'all' | 'light' | 'off';
 };
 export type Room = {
   id: string;
@@ -117,7 +119,7 @@ export type Moment = {
   time: string;
 };
 
-export type GiftCat = 'hot' | 'gameplay' | 'couple' | 'family' | 'privilege';
+export type GiftCat = 'hot' | 'gameplay' | 'couple' | 'family' | 'privilege' | 'rank';
 export type Gift = {
   id: string;
   name: string;
@@ -129,6 +131,8 @@ export type Gift = {
   badge?: '3D' | 'music';
   /** Ayrıcalık gifts: minimum SVIP level required to send. */
   minSvip?: number;
+  /** Rütbe Hediyeleri (an admin's gift on the Rütbe shelf): the lowest Rütbe tier that sends it (still for its coins). */
+  minRank?: number;
   /** Couple gifts: intimacy points gained per gift (already includes the +2% couple bonus). */
   intimacy?: number;
 };

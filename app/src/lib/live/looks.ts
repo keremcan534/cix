@@ -44,6 +44,8 @@ export type Look = {
   noMarks?: boolean;
   /** Who may leave a mark on them (Kimler profilime iz bırakabilir); an older server sends none. */
   marksFrom?: 'everyone' | 'following' | 'nobody';
+  /** Their Rütbe as others see it (lib/rank-core rankLookOf reads it); an older server sends none. */
+  rank?: unknown;
 };
 const TTL = 120_000;
 /** How long after a failed read it is tried again (first, second retry); after that the 30-second ask for missing faces. */

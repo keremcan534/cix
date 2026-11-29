@@ -1,6 +1,8 @@
 // "Profilimi Kimler Ziyaret Etti": the people who opened my profile in the last 7 days, newest first. Open to
-// everyone; who they were is the Abonelik's right ("Profiline bakanları gör"; VIP 1–10 and Rütbe don't open it).
-// Without it each visit shows blurred, with when it was and how many times, and the sheet asks to subscribe. A blurred row has nothing behind it
+// everyone; who they were is the Abonelik's right ("Profiline bakanları gör"; VIP 1–10 don't open it), and a Rütbe's
+// "Profil ziyaretçi geçmişi" names the visits of its own last days (Vikont 3, Kont 7, Markiz 15, Dük 30 days, kept 30; older
+// ones stay blurred). Without it each visit shows blurred, with when it was and how many times, and the sheet asks to
+// subscribe. A blurred row has nothing behind it
 // to uncover: the server sends no one's id, name or photo without the right (server/api/social.mjs), and the demo
 // drops them the same way.
 // One sheet for Mesajlar's "Profil ziyaretçilerin" row and the Ben tab's Ziyaretçiler count; a tap on a person opens
@@ -27,28 +29,31 @@ import { SCRIM, makeStyles, useTheme } from '@/theme';
 /**
  * My visitors for the screens: `count` how many (null until the server answers), `rows` the visits (blurred ones,
  * `hidden`, without the Abonelik), `unlocked` whether I may see who: in a live build the server decides by my
- * subscription (it names visitors only then; the list is read again when the subscription starts or ends), the demo
- * follows its own Abonelik.
+ * subscription and my Rütbe (it names visitors only then, a Rütbe's only within its `days`, the older ones blurred
+ * after them; the list is read again when the subscription or the Rütbe changes), the demo follows its own Abonelik and
+ * Rütbe.
  */
 /** `newest`: the newest visit's mark (lib/visitors-seen: its time; the count in the demo), null when nobody came. */
-export function useProfileVisitors(): { count: number | null; rows: VisitorRow[]; unlocked: boolean; newest: string | null } {
-  const { blocked, vipDays } = useApp();
+export function useProfileVisitors(): { count: number | null; rows: VisitorRow[]; unlocked: boolean; days: number | null; newest: string | null } {
+  const { blocked, vipDays, nobleTier } = useApp();
   const server = useVisitors();
-  const subscribed = vipDays > 0;
-  const was = useRef(subscribed);
+  const sees = `${vipDays > 0}:${nobleTier}`;
+  const was = useRef(sees);
   useEffect(() => {
-    if (was.current === subscribed) return;
-    was.current = subscribed;
+    if (was.current === sees) return;
+    was.current = sees;
     if (liveMode()) void refreshVisitors(true);
-  }, [subscribed]);
+  }, [sees]);
   if (liveMode()) {
     const list = server?.visitors ?? null;
-    const times = (list ?? server?.hidden ?? []).map((v) => v.lastAt);
-    return { count: server?.count ?? null, rows: list ? liveVisitorRows(list) : hiddenVisitorRows(server?.hidden ?? []), unlocked: !!list, newest: newestVisitMark(times, server?.count ?? null) };
+    const hidden = server?.hidden ?? [];
+    const times = [...(list ?? []), ...hidden].map((v) => v.lastAt);
+    const rows = [...(list ? liveVisitorRows(list) : []), ...hiddenVisitorRows(hidden)];
+    return { count: server?.count ?? null, rows, unlocked: !!list, days: list ? (server?.days ?? null) : null, newest: newestVisitMark(times, server?.count ?? null) };
   }
   const rows = demoVisitorRows(PROFILE_VISITORS, blocked, userById);
-  const unlocked = vipDays > 0;
-  return { count: rows.length, rows: unlocked ? rows : hideVisitorRows(rows), unlocked, newest: newestVisitMark([], rows.length) };
+  const unlocked = vipDays > 0 || nobleTier >= 2;
+  return { count: rows.length, rows: unlocked ? rows : hideVisitorRows(rows), unlocked, days: null, newest: newestVisitMark([], rows.length) };
 }
 
 /** Where "Abone ol" leads: the Abonelik tab of VIP. */
@@ -56,9 +61,26 @@ const openSubscription = () => router.push({ pathname: '/vip', params: { tab: 'v
 
 /**
  * `count`: how many came (the server lists only the newest 100 of them); the rows' own number without it.
- * `unlocked` false: the rows are blurred and the sheet offers the Abonelik.
+ * `unlocked` false: the rows are blurred and the sheet offers the Abonelik. `days`: a Rütbe's own window (the rows
+ * after it stay blurred, and the sheet says so).
  */
-export function VisitorsSheet({ visible, rows, count, unlocked = true, newest, onClose }: { visible: boolean; rows: VisitorRow[]; count?: number | null; unlocked?: boolean; newest?: string | null; onClose: () => void }) {
+export function VisitorsSheet({
+  visible,
+  rows,
+  count,
+  unlocked = true,
+  days,
+  newest,
+  onClose,
+}: {
+  visible: boolean;
+  rows: VisitorRow[];
+  count?: number | null;
+  unlocked?: boolean;
+  days?: number | null;
+  newest?: string | null;
+  onClose: () => void;
+}) {
   // Looking at the list puts Ben's dot out until someone new comes (lib/visitors-seen).
   useEffect(() => {
     if (visible) markVisitorsSeen(newest ?? null);
@@ -68,6 +90,7 @@ export function VisitorsSheet({ visible, rows, count, unlocked = true, newest, o
   // Android draws the modal edge to edge: the last row stays above the navigation bar.
   const { bottom } = useSafeAreaInsets();
   const total = Math.max(count ?? 0, rows.length);
+  const someHidden = rows.some((r) => r.hidden);
   const subscribe = () => {
     onClose();
     openSubscription();
@@ -81,15 +104,19 @@ export function VisitorsSheet({ visible, rows, count, unlocked = true, newest, o
           <Text style={s.title}>Profilimi Kimler Ziyaret Etti</Text>
           <VipBadge />
         </View>
-        <Text style={s.sub}>Son 7 günde {total} kişi profilini ziyaret etti</Text>
-        {!unlocked && total > 0 && (
+        <Text style={s.sub}>Son {days && days > 7 ? days : 7} günde {total} kişi profilini ziyaret etti</Text>
+        {someHidden && (
           <View style={s.offer}>
             <View style={s.offerIcon}>
               <Ionicons name="eye-off" size={20} color={colors.gold} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={s.offerTitle}>Kimlerin baktığını gör</Text>
-              <Text style={s.offerText}>Ziyaretçilerin bulanık görünür. Kim olduklarını abonelikle görebilirsin.</Text>
+              <Text style={s.offerText}>
+                {unlocked && days
+                  ? `Rütben son ${days} günün ziyaretçilerini gösterir. Daha eskilerini abonelikle görebilirsin.`
+                  : 'Ziyaretçilerin bulanık görünür. Kim olduklarını abonelikle görebilirsin.'}
+              </Text>
             </View>
             <Button title="Abone ol" small onPress={subscribe} />
           </View>
