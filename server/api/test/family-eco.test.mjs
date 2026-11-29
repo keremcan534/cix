@@ -158,4 +158,43 @@ describe('Aile Faz 5', () => {
     assert.ok((await q("SELECT 1 FROM audit_events WHERE action IN ('family.item_add', 'family.item_grant', 'family.item_revoke')")).rowCount >= 3);
     await refused(call('GET', '/api/admin/families/items', null, lead.session), 403);
   });
+
+  test('süresi biten parça çıkar; kişi parçası üyeye verilir ve geri alınır; kapalı parça ve yanlış süre söylenir', async () => {
+    await openAll();
+    const a0 = await admin();
+    const { f, lead, members } = await familyWith('Süreli', 1);
+    const [m] = members;
+    const piece = (b) => call('POST', '/api/admin/families/items', { art: 'crown', colors: ['#FF5FA2', '#7C5CFF'], source: 'staff', ...b }, a0.session);
+    await refused(piece({ id: 'sifir-gun', kind: 'badge', scope: 'family', name: 'Sıfır Gün', days: 0 }), 400, /Süre/);
+    await refused(piece({ id: 'cok-gun', kind: 'badge', scope: 'family', name: 'Çok Gün', days: 400 }), 400, /Süre/);
+    await refused(piece({ id: 'uzun-yazi', kind: 'badge', scope: 'family', name: 'Uzun Yazı', description: 'a'.repeat(161) }), 400, /160/);
+    await refused(piece({ id: 'sira-disi', kind: 'badge', scope: 'family', name: 'Sıra Dışı', sort: -1 }), 400, /Sıra/);
+    // A family piece that runs out comes off at the next count.
+    await ok(piece({ id: 'sureli-rozet', kind: 'badge', scope: 'family', name: 'Süreli Rozet', days: 3 }), 'ekle');
+    await ok(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'sureli-rozet', reason: 'Kampanya' }, a0.session), 'ver');
+    await ok(call('POST', '/api/family/collection/equip', { item: 'sureli-rozet' }, lead.session), 'tak');
+    await q("UPDATE family_owned SET until = now() - interval '1 minute' WHERE family_id = $1 AND item = 'sureli-rozet'", [f.id]);
+    assert.equal((await ok(call('GET', '/api/family/collection', null, lead.session), 'koleksiyon')).family.items.find((x) => x.id === 'sureli-rozet').equipped, false, 'bitti: takılı görünmez');
+    await ok(call('POST', '/api/admin/families/recount', {}, a0.session), 'say');
+    assert.equal((await q('SELECT equipped FROM families WHERE id = $1', [f.id])).rows[0].equipped.badge, undefined, 'sayımda çıktı');
+    // A switched-off piece says so.
+    await ok(piece({ id: 'sureli-rozet', kind: 'badge', scope: 'family', name: 'Süreli Rozet', days: 3, active: false }), 'kapat');
+    await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'sureli-rozet', reason: 'Tekrar' }, a0.session), 409, /kapalı/);
+    // A member's piece: to a member by their 12-digit ID, worn, listed, taken back (and off).
+    await ok(piece({ id: 'yonetim-unvan', kind: 'title', scope: 'member', name: 'Gönüllü' }), 'kişi parçası');
+    const no = String((await q('SELECT public_no FROM users WHERE id = $1', [m.user.id])).rows[0].public_no);
+    await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', reason: 'Gönüllü' }, a0.session), 400, /12 haneli/);
+    await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', member: '100000000000', reason: 'Gönüllü' }, a0.session), 404, /üyesi değil/);
+    await ok(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', member: no, reason: 'Gönüllü' }, a0.session), 'kişiye ver');
+    await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', member: no, reason: 'Gönüllü' }, a0.session), 409, /zaten var/);
+    await ok(call('POST', '/api/family/collection/equip', { item: 'yonetim-unvan' }, m.session), 'unvanı tak');
+    const mon = await ok(call('GET', `/api/admin/families/monument?id=${f.id}`, null, a0.session), 'pencere');
+    const held = mon.memberOwned.find((x) => x.item.id === 'yonetim-unvan');
+    assert.deepEqual([held.person.id, held.here, held.equipped, held.source], [no, true, true, 'staff']);
+    assert.ok(!JSON.stringify(mon).includes(m.user.id), 'hesap kimliği yok');
+    await ok(call('POST', '/api/admin/families/items/revoke', { id: f.id, item: 'yonetim-unvan', member: no, reason: 'Görev bitti' }, a0.session), 'kişiden geri al');
+    assert.deepEqual((await q('SELECT equipped FROM family_members WHERE user_id = $1', [m.user.id])).rows[0].equipped, {}, 'takılıysa çıkar');
+    await refused(call('POST', '/api/admin/families/items/revoke', { id: f.id, item: 'yonetim-unvan', member: no, reason: 'Görev bitti' }, a0.session), 404);
+    assert.ok((await q("SELECT 1 FROM audit_events WHERE action = 'family.item_grant' AND target = $1", [m.user.id])).rowCount);
+  });
 });
