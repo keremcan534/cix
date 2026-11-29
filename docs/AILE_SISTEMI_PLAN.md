@@ -323,7 +323,7 @@ sesli mesaj Faz 2'de, özel mesajlardaki aynı kurallarla açılsın.
 | Başvuru onay ve ret, davet gönderme | ✓ | ✓ | ✓ | – | – |
 | Davet bağlantısı paylaşma | ✓ | ✓ | ✓ | ✓ | – |
 | Rütbe verme (kendinden alt rütbelere, kontenjan içinde) | ✓ | ✓ (Yönetici ve altı) | – | – | – |
-| Aileden çıkarma (kendinden alt rütbe) | ✓ | ✓ | ✓ (yalnızca Üye) | – | – |
+| Aileden çıkarma (kendinden alt rütbe) | ✓ | ✓ | ✓ (Kıdemli Üye ve Aile Üyesi) | – | – |
 | Sohbette susturma ve mesaj silme | ✓ | ✓ | ✓ | – | – |
 | Etkinlik ve aile odası açma, oda bağlama | ✓ | ✓ | ✓ | – | – |
 | Hazineden sandık açma | ✓ | ✓ | – | – | – |
