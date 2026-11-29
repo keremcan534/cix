@@ -474,6 +474,14 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 7. **Elmas bozdurma:** yayıncının bozdurduğu elmas bankaya elmas olarak geçer (jeton ve %3 yok); banka Gelir › Çevir ile
    jetona çevirir. Coins Bank hesabı para çekemez ve elmas bozduramaz.
 
+## Çarşı: daha sık kartlar, 7/15/30 gün (30 Kasım 2026)
+
+- Çarşı kartları kısaldı: resmin üstündeki boşluk ve kart içi boşluklar daraldı.
+- "Önizle" fiyat ya da Kullan düğmesinin yanında duruyor. Fiyat çok uzunsa (12.000) yalnız göz simgesi görünür.
+- 30 günlük ürünler 7 ve 15 gün seçenekleriyle de satılıyor; fiyatlar 30 günlük fiyatın %35 ve %60'ı. Panelden değişir (Canlı ayarlar › Çarşı süre paketleri).
+- Eski APK'lar: süre seçeneği 21 Kasım (Güncelleme 8) sonrası APK'larda görünür. Daha eskiler ana süreyi ana fiyatla satmaya devam eder.
+- Telefonda denenmedi.
+
 ## Oda seviyesi renk ve rozet sistemi (29 Kasım 2026)
 
 - **15 seviyenin her birinin kendi adı, rengi ve rozeti var.** Adlar ve renkler sahiplerin rozet sayfasındakiyle aynı:

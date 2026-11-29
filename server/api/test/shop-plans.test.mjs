@@ -5,6 +5,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { startApi } from './harness.mjs';
+import { autoPlans, planPrice } from '../shop-plan-rules.mjs';
 
 const h = startApi();
 const { call } = h;
@@ -71,5 +72,63 @@ describe('Çarşı süre paketleri', () => {
     // Back to the app's values: the packages go too.
     await ok(call('POST', '/api/admin/shop/reset', { id: SKU }, (await staff()).session), 'orijinale dön');
     assert.equal((await ok(call('GET', '/api/catalog?shop=1'))).shop.items.find((x) => x.sku === SKU).plans, undefined);
+  });
+
+  test('otomatik paketler: 30 günlük ürün 7 ve 15 günle de satılır, fiyat ana fiyattan; panel paketi önce gelir; kapatılabilir', async () => {
+    const S30 = 'fr-frost'; // Buz Kristali: 1.200 jeton, 30 gün
+    const shop = async () => (await ok(call('GET', '/api/catalog?shop=1'), 'katalog')).shop.items;
+    const item = (await shop()).find((x) => x.sku === S30);
+    assert.equal(item.days, 30);
+    assert.deepEqual(item.plans, [
+      { days: 7, price: planPrice(item.price, 35) },
+      { days: 15, price: planPrice(item.price, 60) },
+    ]);
+    assert.deepEqual(item.plans, [{ days: 7, price: 420 }, { days: 15, price: 720 }], '1.200 jetonun %35 ve %60');
+    // Another term (7 days) and a permanent item get none.
+    assert.equal((await shop()).find((x) => x.sku === SKU).plans, undefined, '7 günlük üründe yok');
+
+    const u = await h.signUp('Haftalık Alıcı');
+    await h.credit(u.user.id, 10_000);
+    const buy = (body) => call('POST', '/api/shop/buy', { sku: S30, ref: rnd(), ...body }, u.session);
+    const before = (await ok(call('GET', '/api/me', null, u.session))).user.coins;
+    let j = await ok(buy({ price: 420, days: 7 }), '7 gün');
+    assert.equal((await ok(call('GET', '/api/me', null, u.session))).user.coins, before - 420);
+    const until = Date.parse(j.economy.items.find((x) => x.sku === S30).until);
+    assert.ok(Math.abs(until - Date.now() - 7 * 86_400_000) < 120_000, '7 gün sonra biter');
+    // The price the phone showed can't be below the package's (nothing moves).
+    const [st, e] = await buy({ price: 700, days: 15 });
+    assert.deepEqual([st, e.code], [409, 'price_changed']);
+
+    // The owners' percentages (Canlı ayarlar › Çarşı süre paketleri).
+    admin = await staff();
+    const setLive = async (changes) => {
+      const view = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'ayarlar');
+      await ok(call('POST', '/api/admin/live-settings', { changes, reason: 'Süre paketi testi', baseV: view.v, confirm: true }, admin.session), 'ayar kaydı');
+    };
+    await setLive({ shop_plan7_pct: 40, shop_plan15_pct: 70 });
+    assert.deepEqual((await shop()).find((x) => x.sku === S30).plans, [{ days: 7, price: 480 }, { days: 15, price: 840 }]);
+    j = await ok(buy({ price: 840, days: 15 }), '15 gün yeni yüzdeyle');
+    // A package set by hand wins over the automatic ones.
+    await ok(update({ id: S30, plans: [{ days: 10, price: 500 }] }), 'elle paket');
+    assert.deepEqual((await shop()).find((x) => x.sku === S30).plans, [{ days: 10, price: 500 }]);
+    await ok(call('POST', '/api/admin/shop/reset', { id: S30 }, admin.session), 'orijinale dön');
+    // Off: the main term alone; a buy of 7 days is asked again (409), nothing moves.
+    await setLive({ shop_auto_plans_on: 0 });
+    assert.equal((await shop()).find((x) => x.sku === S30).plans, undefined);
+    const [st2] = await buy({ price: 480, days: 7 });
+    assert.equal(st2, 409);
+    await setLive({ shop_auto_plans_on: 1, shop_plan7_pct: 35, shop_plan15_pct: 60 });
+  });
+
+  test('otomatik paket hesabı', () => {
+    const on = { shopAutoPlansOn: 1, shopPlan7Pct: 35, shopPlan15Pct: 60 };
+    assert.deepEqual(autoPlans({ price: 10_000, days: 30, kind: 'frame' }, on), [{ days: 7, price: 3_500 }, { days: 15, price: 6_000 }]);
+    assert.deepEqual(autoPlans({ price: 99, days: 30, kind: 'entry' }, on), [{ days: 7, price: 35 }, { days: 15, price: 59 }], '100 altında 1 jetona yuvarlanır');
+    assert.deepEqual(autoPlans({ price: 2, days: 30, kind: 'frame' }, on), [], 'bölünmeyecek kadar ucuz');
+    assert.deepEqual(autoPlans({ price: 10_000, days: 7, kind: 'frame' }, on), [], 'başka süre');
+    assert.deepEqual(autoPlans({ price: 10_000, days: null, kind: 'frame' }, on), [], 'kalıcı');
+    assert.deepEqual(autoPlans({ price: 10_000, days: 30, kind: 'seat' }, on), [], 'koltuk rengi');
+    assert.deepEqual(autoPlans({ price: 10_000, days: 30, kind: 'frame' }, { ...on, shopAutoPlansOn: 0 }), [], 'kapalı');
+    assert.deepEqual(autoPlans({ price: 10_000, days: 30, kind: 'frame' }, { ...on, shopPlan7Pct: 70 }), [], '7 gün 15 günden pahalı olamaz');
   });
 });

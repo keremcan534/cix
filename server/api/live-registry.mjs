@@ -27,6 +27,7 @@ import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
 import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
+import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). `games` stops every game the server plays (game-switch.mjs). */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop', 'iliski'];
@@ -209,6 +210,8 @@ export function defaultsOf(e = process.env) {
     rel_level_titles: REL_TITLES.join(', '),
     rel_anniversaries: REL_ANNIVERSARIES.join(', '),
     rel_story_steps: REL_STORY_STEPS.join(', '),
+    // Çarşı'da otomatik süre paketleri (shop-plan-rules.mjs SHOP_PLAN_AMOUNTS): 7 gün %35, 15 gün %60.
+    ...Object.fromEntries(Object.entries(SHOP_PLAN_AMOUNTS).map(([k, x]) => [k, x.default])),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Etkinlik Merkezi (events.mjs): every room owner may apply; 30 minutes ahead at least, 3 hours, 500 places.
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [k, x.default])),
@@ -1896,6 +1899,7 @@ export const REGISTRY = {
     big: () => false,
     impact: (before, after) => `Bölümler: ${before} → ${after}`,
   },
+  ...roomEntries(SHOP_PLAN_AMOUNTS),
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...winEntries(),
@@ -2098,6 +2102,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     relLevelTitles: val('rel_level_titles'),
     relAnniversaries: val('rel_anniversaries'),
     relStorySteps: val('rel_story_steps'),
+    ...Object.fromEntries(Object.entries(SHOP_PLAN_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [x.field, val(k)])),
     eventRemindersOff: readOnlySet(val('event_reminders_off')),
