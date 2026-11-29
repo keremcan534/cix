@@ -167,6 +167,8 @@ export function defaultsOf(e = process.env) {
     // Odalar: a room without its staff closes after 5 minutes (room-autoclose.mjs); Patron koltuğu 25.000 jeton, 10
     // dakika (boss-seat.mjs). The owner's numbers (Güncelleme 4).
     ...Object.fromEntries(Object.entries(ROOM_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // No end day: leading a big enough family keeps making a streamer (streamer-rule.mjs familyOwnerSql).
+    family_owner_streamer_ends: null,
     // Bağlar's level steps (bond-rules.mjs LEVELS), as the panel writes them.
     bond_levels: BOND_LEVELS.join(', '),
     // Aile's game (FAMILY_AMOUNTS): family-rules.mjs's numbers.
@@ -443,7 +445,7 @@ const ROOM_AMOUNTS = {
   // Aile (streamer-rule.mjs, families.mjs): the owners' numbers, 18 Nov.
   // The owners' price, 25 Nov 2026 (500 before, in the code): what founding a family costs in coins. 0: free.
   family_found_price: { group: 'Aile', field: 'familyFoundPrice', label: 'Aile kurma ücreti', default: 4999, bounds: { min: 0, max: 1_000_000, step: 1, money: true }, unit: ' jeton', help: 'Uygulamada aile kurmanın ücreti; kuran kişinin jetonundan düşer. 0: ücretsiz. Yönetimin panelden kurduğu aile her zaman ücretsizdir. Eski uygulamalar 500 jeton yazdığı için fiyat 500’den farklıyken onlara “uygulamayı güncelle” denir, jeton çekilmez.', text: (a, b) => (String(b) === '0' ? `Aile kurmak ücretsiz oldu (${a} jetondu).` : `Aile kurma ücreti ${a} → ${b} jeton.`) },
-  family_cashout_members: { group: 'Aile', field: 'familyCashoutMembers', label: 'Aile sahibinin çekim hakkı: en az üye', default: 10, bounds: { min: 0, max: 500, step: 1 }, unit: ' üye', help: 'Erkek hesaplar para çekemez; ajans sahipleri ile en az bu kadar üyeli ailenin sahibi hariç. Bu aile sahipleri yayıncı da sayılır. Aile kurmak ucuz olduğu için düşük tutma.', text: (a, b) => `Aile sahibinin çekim hakkı için gereken üye ${a} → ${b}.` },
+  family_cashout_members: { group: 'Aile', field: 'familyCashoutMembers', label: 'Aile sahibinin çekim hakkı: en az üye', default: 10, bounds: { min: 0, max: 500, step: 1 }, unit: ' üye', help: 'Erkek hesaplar para çekemez; ajans sahipleri ile en az bu kadar üyeli ailenin sahibi hariç. Bu aile sahipleri yayıncı da sayılır. Aile kurmak ucuz olduğu için düşük tutma. “Aile liderliğinin yayıncılık hakkı: bitiş günü” geçince bu sayının etkisi kalmaz.', text: (a, b) => `Aile sahibinin çekim hakkı için gereken üye ${a} → ${b}.` },
   family_rejoin_days: { group: 'Aile', field: 'familyRejoinDays', label: 'Aileden ayrılan yayıncının bekleme süresi', default: 90, bounds: { min: 0, max: 365, step: 1 }, unit: ' gün', help: 'Kendi isteğiyle aileden ayrılan yayıncı bu kadar gün başka bir aileye katılamaz ve aile kuramaz. Ayrıldığı aileye dönebilir. Aileden çıkarılan kişi beklemez.', text: (a, b) => `Aileden ayrılan yayıncının bekleme süresi ${a} → ${b} gün.` },
   // Özel albüm (private-album.mjs, owners 24 Nov 2026): one price for every streamer's album; its coins become the
   // streamer's diamonds as a gift's do. 0 closes it.
@@ -887,6 +889,42 @@ const timeOf = (v, what) => {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+
+// --- Days ------------------------------------------------------------------------------------------------------
+// A day is 'YYYY-MM-DD' in Istanbul, where it starts at 00:00 (UTC+3 all year since 2016).
+const DAY_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+// The panel's field for an unknown type is a plain one with a number keypad on phones, whose separator may be a comma.
+const TR_DAY_RE = /^(\d{1,2})[./,-](\d{1,2})[./,-](\d{4})$/;
+/** '2027-01-15' or '15.01.2027' (also 15/1/2027, 15,01,2027) → '2027-01-15'; null when it is no day of the calendar. */
+export function dayOf(v) {
+  const s = String(v ?? '').trim();
+  const m = DAY_RE.exec(s);
+  const t = m ? null : TR_DAY_RE.exec(s);
+  if (!m && !t) return null;
+  const [y, mo, d] = (m ? [m[1], m[2], m[3]] : [t[3], t[2], t[1]]).map(Number);
+  const at = new Date(Date.UTC(y, mo - 1, d));
+  if (at.getUTCFullYear() !== y || at.getUTCMonth() !== mo - 1 || at.getUTCDate() !== d) return null;
+  return at.toISOString().slice(0, 10);
+}
+/** The instant day `d` ('YYYY-MM-DD') starts in Istanbul, in ms. */
+export const dayStartMs = (d) => Date.parse(`${d}T00:00:00+03:00`);
+/** The day in Istanbul at instant `t` (ms). */
+export const istanbulDay = (t = Date.now()) => new Date(t + 3 * HOUR).toISOString().slice(0, 10);
+/** Day `d` in words: "15 Ocak 2027". */
+export const dayWords = (d) => new Date(dayStartMs(d)).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric' });
+
+/**
+ * Aile liderinin yayıncılığı (owners, 29 Nov 2026: the family plan's decision 1, docs/YAYINCI_KURALLARI.md): from
+ * family_owner_streamer_ends on, leading a family makes nobody a streamer, so a man who leads one can no longer take
+ * money out. The people it touches are told at least this many days ahead (family-streamer.mjs): the day saved starts
+ * at least that many times 24 hours after the save.
+ */
+export const FAMILY_STREAMER_NOTICE_DAYS = 30;
+/** The first day family_owner_streamer_ends may be when saved at `now`. */
+export function firstEndDay(now = Date.now()) {
+  const d = istanbulDay(now + FAMILY_STREAMER_NOTICE_DAYS * DAY);
+  return dayStartMs(d) >= now + FAMILY_STREAMER_NOTICE_DAYS * DAY ? d : istanbulDay(dayStartMs(d) + DAY + HOUR);
+}
 
 /**
  * Every key: `field` (the snapshot's name for it), `group` (the panel's card), `label`, `help`, `type`, `bounds`
@@ -1382,6 +1420,51 @@ export const REGISTRY = {
   ...gameApiEntries(),
   ...decorEntries(),
   ...roomEntries(),
+  family_owner_streamer_ends: {
+    field: 'familyOwnerStreamerEnds',
+    group: 'Aile',
+    label: 'Aile liderliğinin yayıncılık hakkı: bitiş günü',
+    help: `Bu günden itibaren (İstanbul saatiyle 00.00) aile lideri olmak kimseyi yayıncı yapmaz: yalnız aile lideri olduğu için yayıncı sayılanlar ücretli mesaj ve arama kazancını, erkek liderler ayrıca Para Çek ve Jeton Noktası’na elmas bozdurma hakkını kaybeder. Gün 2027-01-15 ya da 15.01.2027 diye yazılır ve en erken ${FAMILY_STREAMER_NOTICE_DAYS} gün sonrası olabilir (sahiplerin kararı: ${FAMILY_STREAMER_NOTICE_DAYS} gün önceden duyuru). Kaydedilince etkilenen kişilere birkaç dakika içinde SimilarClub Sistem’den bildirim gider; o güne kadar lider olanlar da duyar. Kazanılmış elmaslar ve o güne kadar açılmış çekim talepleri olduğu gibi kalır. Ajans sahipleri, ajanstaki ve yönetimdeki kadın yayıncılar etkilenmez. Varsayılan (boş): bitiş günü yok. Gün geçtikten sonra “Varsayılana dön”: aile liderleri yeniden yayıncı sayılır.`,
+    type: 'date',
+    bounds: { noticeDays: FAMILY_STREAMER_NOTICE_DAYS, format: 'YYYY-MM-DD' },
+    /** '' is no end day, like the default; a day is kept as 'YYYY-MM-DD'. */
+    parse(v) {
+      if (typeof v !== 'string') bad('Bitiş günü bir tarih olmalı (2027-01-15 ya da 15.01.2027)');
+      if (!v.trim()) return '';
+      const d = dayOf(v);
+      if (!d) bad('Bitiş günü geçerli bir tarih olmalı (2027-01-15 ya da 15.01.2027)');
+      if (d < '2026-01-01' || d > '2100-12-31') bad('Bitiş günü 2026 ile 2100 arasında olmalı');
+      return d;
+    },
+    // A new day (also one a rollback brings back) gives everyone it touches their days of notice. Clearing it is
+    // always possible.
+    change(before, after, { now = Date.now() } = {}) {
+      if (!after || after === before) return;
+      const first = firstEndDay(now);
+      if (after < first) bad(`Bitiş günü en erken ${dayWords(first)} olabilir: etkilenen kişilere en az ${FAMILY_STREAMER_NOTICE_DAYS} gün önceden haber verilir.`);
+    },
+    // Money out for the men who lead a family: every change asks twice.
+    big: () => true,
+    impact(before, after, ctx = {}) {
+      const now = ctx.now ?? Date.now();
+      const members = ctx.next?.family_cashout_members ?? DEFAULTS.family_cashout_members;
+      if (!after) {
+        if (!before) return 'Görünür bir etkisi yok.';
+        return dayStartMs(before) <= now
+          ? `Aile liderleri yeniden yayıncı sayılır: en az ${fmt(members)} üyeli ailenin lideri para çekebilir ve ücretli mesajdan kazanır. Bitiş bildirimi alan kişilere “geri alındı” bildirimi gider.`
+          : `${dayWords(before)} için duyurulan değişiklik iptal olur; aile liderleri yayıncı sayılmaya devam eder. Bitiş bildirimi alan kişilere iptal bildirimi gider.`;
+      }
+      return [
+        `${dayWords(after)} (İstanbul saatiyle 00.00) itibaren aile liderliği kimseyi yayıncı yapmaz.`,
+        'Yalnız aile lideri olduğu için yayıncı olanlar ücretli mesaj ve arama kazancını, erkek liderler ayrıca Para Çek ve Jeton Noktası’na elmas bozdurma hakkını kaybeder.',
+        'Kazanılmış elmaslar ve o güne kadar açılmış çekim talepleri olduğu gibi kalır; elmaslar Çevir ile jetona çevrilebilir.',
+        'Ajans sahipleri, ajanstaki ve yönetimdeki kadın yayıncılar etkilenmez.',
+        before && dayStartMs(before) > now
+          ? `Önceki gün (${dayWords(before)}) geçersiz olur; bildirim alanlara yeni gün yazılır.`
+          : 'Etkilenen kişilere birkaç dakika içinde SimilarClub Sistem’den bildirim gider; eski uygulamalarda da Similar Ekibi’nde görünür.',
+      ].join(' ');
+    },
+  },
   // Bağlar's level steps (bond-rules.mjs LEVELS), written as the panel shows them: "0, 10, 30, …".
   bond_levels: {
     field: 'bondLevels',
@@ -1567,6 +1650,8 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     roomDecorOff: readOnlySet(val('room_decor_off')),
     ...Object.fromEntries(Object.entries(DECOR_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(ROOM_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    // 'YYYY-MM-DD' or null ('' is saved for "no end day" too).
+    familyOwnerStreamerEnds: val('family_owner_streamer_ends') || null,
     // As written ("0, 10, 30"); bonds.mjs reads it with bond-rules.mjs levelsOf.
     bondLevels: val('bond_levels'),
     ...Object.fromEntries(Object.entries(FAMILY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),

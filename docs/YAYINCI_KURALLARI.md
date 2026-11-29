@@ -5,7 +5,7 @@ Müşterinin notları ve sahibin kararları (18 Kasım 2026). Kod: `server/api/s
 ## Kim yayıncıdır
 
 - Ajans sahibi, cinsiyeti ne olursa olsun.
-- En az 10 üyeli ailenin sahibi, cinsiyeti ne olursa olsun.
+- En az 10 üyeli ailenin sahibi, cinsiyeti ne olursa olsun; Canlı ayarlar'da bitiş günü kaydedilirse yalnız o güne kadar (aşağıda "Aile liderliğinin yayıncılık hakkının bitişi").
 - Bir ajansa kayıtlı ve sözleşmesi onaylı kadın hesap.
 - İlk 3 gün ajans seçmeyen ya da ajanstan çıkmış kadın hesap: yönetimde kalır ve yayıncı sayılır.
 
@@ -21,7 +21,7 @@ Yayıncı olmak birebir mesaj ve aramada kimin ödeyip kimin kazandığını bel
 |---|---|---|---|
 | Kadın | Evet | Evet | Evet |
 | Ajans sahibi (onaylı ajans) | Evet | Evet | Evet |
-| En az 10 üyeli ailenin sahibi | Evet | Evet | Evet |
+| En az 10 üyeli ailenin sahibi | Evet (bitiş günü kaydedildiyse o güne kadar) | Evet (aynı) | Evet |
 | Erkek | Hayır | Hayır | Evet |
 | Cinsiyetini seçmemiş | Önce seçmeli | Önce seçmeli | Evet |
 
@@ -30,6 +30,42 @@ Yayıncı olmak birebir mesaj ve aramada kimin ödeyip kimin kazandığını bel
 - Yönetimin atadığı Jeton Noktası hesapları cinsiyetten bağımsız jeton satmaya devam eder.
 - Kuraldan önce açılmış bekleyen çekim talepleri olduğu gibi kalır; panelden karara bağlanır.
 - **10 üye sınırı** Canlı ayarlar › Aile › "Aile sahibinin çekim hakkı" ile değişir.
+
+## Aile liderliğinin yayıncılık hakkının bitişi (sahiplerin kararı, 29 Kasım 2026)
+
+Aile planının 1. kararı (Master Family System v1.0): aile lideri olmak artık yayıncılık saymayacak. Sahiplerin onayladığı geçiş: **30 gün önceden duyuru, kazanılmış bakiyelere dokunulmaz.** Kod: `server/api/streamer-rule.mjs`, bildirimler `server/api/family-streamer.mjs`.
+
+**Nasıl açılır:** Canlı ayarlar › Aile ve bağlar › Aile › **"Aile liderliğinin yayıncılık hakkı: bitiş günü"**. Gün `2027-01-15` ya da `15.01.2027` diye yazılır.
+
+- Gün, kaydedildiği andan **en az 30 tam gün** sonrası olmalı (29 Kasım'da kaydedilirse en erken 30 Aralık 2026). Daha erken gün reddedilir; geri alma (rollback) da bu kurala uyar.
+- Her değişiklik ikinci kez onay ister ("Emin misin?"), kayda ve denetim kaydına (`audit_events`) yazılır.
+- Varsayılan (boş): bitiş günü yok, bugünkü kural sürer.
+
+**Kimler etkilenir:** yalnız aile lideri olduğu için yayıncı sayılanlar: en az 10 üyeli (Canlı ayarlar › "Aile sahibinin çekim hakkı: en az üye") ailenin lideri olup ajans sahibi, ajansta onaylı yayıncı ya da yönetim yayıncısı olmayanlar.
+
+| Kim | Gün gelene kadar | Gün geldikten sonra (İstanbul saatiyle 00.00) |
+|---|---|---|
+| Erkek aile lideri | Yayıncı, Para Çek ve bozdurma açık | Yayıncı değil: ücretli mesaj ve aramada öder, kazanmaz; Para Çek ve Jeton Noktası'na bozdurma kapalı; Çevir açık |
+| Kadın aile lideri (yalnız aile sayesinde yayıncı) | Yayıncı | Yayıncı değil (ücretli mesaj ve arama kazancı biter); kadın hesap olarak Para Çek açık kalır |
+| Ajans sahibi olan aile lideri | Değişmez | Değişmez (ajans sahibi olarak yayıncı) |
+| Yönetimdeki ya da ajanstaki kadın yayıncı lider | Değişmez | Değişmez |
+| 10 üyeden küçük ailenin lideri | Zaten yayıncı değil | Değişmez |
+
+**Bakiyeler ve süren işler:**
+
+- Kazanılmış elmaslara ve jetonlara dokunulmaz; hiçbir bakiye silinmez, hiçbir hareket yazılmaz.
+- **O güne kadar açılmış çekim talebi** olduğu gibi kalır: yönetim panelden her zamanki gibi öder ya da reddeder (ret elmasları geri verir). Gün geldikten sonra yeni talep ve Jeton Noktası'na bozdurma reddedilir: "aile liderlerinin bu hakkı … tarihinde sona erdi. Kazandığın elmaslar hesabında kalır, Çevir ile jetona çevirebilirsin."
+- Günden önce gönderilmiş ve cevap bekleyen ücretli mesaj (5 dakika kuralı) ve günden önce başlamış arama başladığı gibi sonuçlanır: kazanan yine lider olur.
+- Lider olarak kalır; aile, rütbeler ve ailenin her şeyi aynen sürer.
+
+**Bildirim (SimilarClub Sistem, tür "Yayıncılık ve para çekme hakkı"):**
+
+- Gün kaydedilince etkilenen herkese birkaç dakika içinde bildirim gider (telefon da çalar): hangi günden itibaren bittiği, kazandığı elmasların kendisinde kaldığı, erkek lidere ayrıca o güne kadar açtığı çekim talebinin işleneceği ve Çevir'in açık kaldığı; kadın lidere para çekme hakkının sürdüğü.
+- Gün geçmeden 10 üyeye ulaşıp lider olan kişi de bir sonraki taramada (5 dakikada bir) aynı bildirimi alır; o kişiye kalan süre 30 günden kısa olabilir.
+- Gün değiştirilirse bildirim alanlara yeni gün yazılır ("Daha önce … olarak bildirilen tarih değişti").
+- Gün kaldırılırsa ("Varsayılana dön") bildirim alanlara iptal bildirimi gider; gün geçmişse "hak geri geldi" bildirimi.
+- Eski APK'da bildirim Similar Ekibi'nde duyuru kartı olarak görünür. Yeni uygulama `GET /api/wallet/cash-out` yanıtındaki `endsOn` ile hakkın biteceği günü de gösterebilir (bu sürümde ekran eklenmedi).
+- Bu tür Canlı ayarlar › SimilarClub Sistem › Kapalı bildirimler'den kapatılırsa bildirim gitmez; bu yüzden kapatılmamalı.
 
 **Bilinen risk:** cinsiyet hesap sahibinin beyanıdır. Kendini kadın olarak seçen bir erkek hesap kuralı aşabilir. Ödeme öncesi kimlik kontrolü bu açığı kapatır.
 

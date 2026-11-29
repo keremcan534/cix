@@ -44,6 +44,8 @@ const CATEGORY: Record<string, { icon: keyof typeof Ionicons.glyphMap; color: st
   bond: { icon: 'link', color: '#DB2777', label: 'Bağlar' },
   // VIP aylık değerlendirme (server/api/vip-month.mjs).
   vip: { icon: 'diamond', color: '#B45309', label: 'VIP' },
+  // Aile liderliğinin yayıncılık hakkı (server/api/family-streamer.mjs).
+  streamer_rights: { icon: 'shield-checkmark', color: '#0F766E', label: 'Yayıncılık hakkı' },
 };
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
