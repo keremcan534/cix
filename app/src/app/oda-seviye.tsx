@@ -34,6 +34,8 @@ const LUX = {
   positive: '#42E5A3',
 };
 const MAX = ROOM_XP_THRESHOLDS.length;
+/** The time now, for the carousel's taps (outside the screen: a render never reads it). */
+const clock = () => Date.now();
 const num = (v: string | undefined, d: number) => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : d;
@@ -64,7 +66,7 @@ export default function RoomLevelScreen() {
   const clamp = (i: number) => Math.min(MAX - 1, Math.max(0, i));
   /** To a level's card (`to`), or a step from the one in view: quick taps add up from the latest. */
   const go = (to: number | ((i: number) => number)) => {
-    driving.current = Date.now();
+    driving.current = clock();
     setIndex((i) => clamp(typeof to === 'function' ? to(i) : to));
   };
   // The cards follow the level picked; a swipe that ended on a card lands where it already is.
@@ -87,7 +89,7 @@ export default function RoomLevelScreen() {
   const onWebScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
     if (settle.current) clearTimeout(settle.current);
-    if (Date.now() - driving.current < 700) return;
+    if (clock() - driving.current < 700) return;
     settle.current = setTimeout(() => {
       settle.current = null;
       const i = nearest(x);
