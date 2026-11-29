@@ -495,6 +495,12 @@ export async function exportOf(c, uid) {
       outcome: x.outcome ?? 'open',
     })),
     links: await all('SELECT family_id, created_at, expires_at, uses FROM family_invite_links WHERE created_by = $1 ORDER BY created_at', (x) => ({ family: num(x.family_id), at: x.created_at, until: x.expires_at, uses: x.uses })),
+    // Aile Faz 2: where I read the chat up to, my notification choices, mutes on me (the reason the manager wrote is
+    // shown: it was told to me), and the rooms I linked.
+    read: await all('SELECT family_id, last_read, updated_at FROM family_reads WHERE user_id = $1', (x) => ({ family: num(x.family_id), upTo: num(x.last_read), at: x.updated_at })),
+    prefs: await all('SELECT chat, announcements, assistant, show_on_profile FROM family_prefs WHERE user_id = $1', (x) => ({ chat: x.chat, announcements: x.announcements, assistant: x.assistant, showOnProfile: x.show_on_profile })),
+    mutes: await all('SELECT family_id, until, reason, created_at FROM family_mutes WHERE user_id = $1 ORDER BY created_at', (x) => ({ family: num(x.family_id), until: x.until, reason: x.reason, at: x.created_at })),
+    rooms: await all('SELECT room_id, family_id, kind, linked_at FROM family_rooms WHERE linked_by = $1 ORDER BY linked_at', (x) => ({ room: x.room_id, family: num(x.family_id), kind: x.kind, at: x.linked_at })),
     led: await all('SELECT id, name, tag, announcement, created_at, closed_at FROM families WHERE leader = $1 ORDER BY id', (x) => ({
       id: num(x.id),
       name: x.name,
@@ -509,7 +515,7 @@ export async function exportOf(c, uid) {
       by: person(x.invited_by, x.name),
       at: x.created_at,
     })),
-    messages: await all('SELECT family_id, body, created_at FROM family_messages WHERE author = $1 ORDER BY id', (x) => ({ family: num(x.family_id), text: x.body, at: x.created_at })),
+    messages: await all('SELECT family_id, body, kind, media_url, created_at, deleted_at FROM family_messages WHERE author = $1 ORDER BY id', (x) => ({ family: num(x.family_id), text: x.body, kind: x.kind, media: x.media_url ?? null, at: x.created_at, deletedAt: x.deleted_at })),
     checkins: await all('SELECT family_id, day FROM family_checkins WHERE user_id = $1 ORDER BY day', (x) => ({ family: num(x.family_id), day: x.day })),
     chests: await all('SELECT family_id, week, chest, coins, created_at FROM family_chest_claims WHERE user_id = $1 ORDER BY created_at', (x) => ({
       family: num(x.family_id),

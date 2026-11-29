@@ -19,10 +19,8 @@
 //   POST /api/family/settings { announcement?, joinMode?, access?, tag?, theme?, name?, slogan?, description?, category?,
 //                               language?, country?, interests?, emblem?, color?, minLevel?, minDays?, joinLanguage?,
 //                               joinCountry? } → { family }   (announcement: announce; the rest: profile)
-//   GET  /api/family/chat?after=                → { messages }             (members only, oldest first, at most 100)
-//   POST /api/family/chat   { text }            → { message }
-// The ranks, handover, disband, invite link, history and cover are in family-manage.mjs; staff's routes and the minute's
-// count in family-admin.mjs.
+// The ranks, handover, disband, invite link, history and cover are in family-manage.mjs; the family chat in
+// family-chat.mjs (Faz 2); staff's routes and the minute's count in family-admin.mjs.
 //
 // One family per person (family_members' key). Five ranks (family-rules.mjs FAMILY_RANKS): someone acts only on ranks
 // below their own, and what each rank may do is set in Canlı ayarlar › Aile yetkileri. `role` is kept for older apps
@@ -40,7 +38,6 @@
 // family_found_min_days old and no live mute or ban.
 import { HttpError, LIVE_SANCTION, auth, blockedBetween, db, int, limit, once, publicText, readJson, tx, userId } from './core.mjs';
 import { notify } from './push.mjs';
-import { assertMay } from './sanctions.mjs';
 import { spendCoins } from './wallet.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
@@ -49,6 +46,7 @@ import { FAMILY_COLORS, FAMILY_EMBLEMS, JOIN_MODES, RANK_IDS, rankOfRole, rankSt
 import { COUNTRIES, LANGUAGES } from './profile-rules.mjs';
 import { INTERESTS } from './social.mjs';
 import { levelsOf } from './profiles.mjs';
+import { assistantSay } from './family-assistant.mjs';
 
 /** The founding fee older apps show (compiled); the price now is live familyFoundPrice (Canlı ayarlar › Aile). */
 export const FAMILY_COST = 500;
@@ -190,6 +188,8 @@ const PERM_REFUSED = {
   ranks: 'Rütbe vermeye rütben yetmiyor',
   kick: 'Aileden çıkarmaya rütben yetmiyor',
   log: 'Yönetim kayıtlarını görmeye rütben yetmiyor',
+  chat: 'Sohbette susturma ve silme için rütben yetmiyor',
+  rooms: 'Aile odası bağlamaya rütben yetmiyor',
 };
 /** Whether rank `rank` may do `perm` (Canlı ayarlar › Aile yetkileri). */
 export const mayDo = (rank, perm, r = rules()) => rankStep(rank) <= (r.perms[perm] ?? 1);
@@ -245,6 +245,11 @@ export async function addMember(c, id, uid, rank = 'uye', { actor = null, via = 
   await c.query('DELETE FROM family_requests WHERE user_id = $1', [uid]);
   await c.query('DELETE FROM family_invites WHERE user_id = $1', [uid]);
   await logFamily(c, id, 'joined', { actor, target: uid, detail: { via } });
+  // Aile Asistanı greets everyone who comes in, not the one who founded it.
+  if (via !== 'found' && via !== 'staff') {
+    const name = (await c.query('SELECT name FROM users WHERE id = $1', [uid])).rows[0]?.name ?? '';
+    await assistantSay(c, id, 'welcome', { ad: name });
+  }
 }
 
 /** Closes family `id` (locked by the caller): everyone out, requests, invites, links and offers gone, the row archived. */
@@ -290,11 +295,20 @@ export async function leaveFamily(c, uid) {
   return m.family_id;
 }
 
-/** The family a profile shows: { id, name, role, rank, tag, emblem, color } or null. */
-export async function familyOf(uid, q = db) {
-  const r = await q.query('SELECT f.id, f.name, f.tag, f.emblem, f.color, fm.role, fm.rank FROM family_members fm JOIN families f ON f.id = fm.family_id WHERE fm.user_id = $1 AND f.closed_at IS NULL', [uid]);
+/**
+ * The family a profile shows: { id, name, role, rank, tag, emblem, color, level, since } or null. `viewer`: someone
+ * else looking, who sees nothing when the person hides their family (family_prefs.show_on_profile, Aile Faz 2).
+ */
+export async function familyOf(uid, q = db, { viewer = null } = {}) {
+  const r = await q.query(
+    `SELECT f.id, f.name, f.tag, f.emblem, f.color, fm.role, fm.rank, fm.joined_at, COALESCE(st.power, 0)::bigint AS power, COALESCE(p.show_on_profile, true) AS shown
+       FROM family_members fm JOIN families f ON f.id = fm.family_id LEFT JOIN family_stats st ON st.family_id = f.id LEFT JOIN family_prefs p ON p.user_id = fm.user_id
+      WHERE fm.user_id = $1 AND f.closed_at IS NULL`,
+    [uid],
+  );
   const x = r.rows[0];
-  return x ? { id: String(x.id), name: x.name, role: x.role, rank: x.rank, tag: x.tag ?? '', emblem: x.emblem, color: x.color } : null;
+  if (!x || (viewer && viewer !== uid && !x.shown)) return null;
+  return { id: String(x.id), name: x.name, role: x.role, rank: x.rank, tag: x.tag ?? '', emblem: x.emblem, color: x.color, level: familyLevel(Number(x.power)), since: iso(x.joined_at) };
 }
 
 /**
@@ -358,6 +372,11 @@ export async function setRank(c, me, id, who, rank) {
   }
   await c.query('UPDATE family_members SET rank = $3, role = $4 WHERE user_id = $1 AND family_id = $2', [who, id, rank, roleOfRank(rank)]);
   await logFamily(c, id, 'rank', { actor: me.id, target: who, detail: { from: them.rank, to: rank } });
+  // A promotion is told in the chat; a step down is not.
+  if (rankStep(rank) < rankStep(them.rank)) {
+    const name = (await c.query('SELECT name FROM users WHERE id = $1', [who])).rows[0]?.name ?? '';
+    await assistantSay(c, id, 'rank', { ad: name, rütbe: rules().ranks.find((r) => r.id === rank)?.name ?? rank });
+  }
   return true;
 }
 
@@ -565,6 +584,8 @@ export const familyRoutes = {
       quotas: Object.fromEntries(ranks.map((x) => [x.id, { used: counts[x.id] ?? 0, max: x.quota }])),
       transfer: t ? { id: String(t.id), to: { id: t.to_user, name: t.name }, expiresAt: iso(t.expires_at) } : null,
       offer: offerView,
+      // Faz 2: my family chat's unread lines (family-chat.mjs; loaded here, it imports this module).
+      unread: myRank ? await (await import('./family-chat.mjs')).unreadOf(me.id, id) : 0,
     };
   },
 
@@ -837,36 +858,6 @@ export const familyRoutes = {
       if (profile) await logFamily(c, id, 'profile', { actor: me.id, detail: { fields: [...Object.keys(fields), ...(theme !== undefined ? ['theme'] : [])] }, scope: 'manage' });
     });
     return { family: await familyView(id) };
-  },
-
-  async 'GET /api/family/chat'(req, url) {
-    const me = await auth(req);
-    const mine = await myMembership(me.id);
-    if (!mine) throw new HttpError(403, 'Bir ailede değilsin');
-    const after = Number(url.searchParams.get('after') ?? 0);
-    const r = await db.query(
-      `SELECT * FROM (SELECT m.id, m.author, m.body, m.created_at, u.name, u.avatar_url, CASE WHEN u.gender_hidden THEN NULL ELSE u.gender END AS gender
-         FROM family_messages m JOIN users u ON u.id = m.author
-        WHERE m.family_id = $1 AND m.id > $2 AND u.deleted_at IS NULL ORDER BY m.id DESC LIMIT 100) x ORDER BY id`,
-      [mine.family_id, Number.isSafeInteger(after) && after > 0 ? after : 0],
-    );
-    return {
-      messages: r.rows.map((x) => ({ id: String(x.id), author: { id: x.author, name: x.name, avatarUrl: x.avatar_url ?? null, gender: x.gender ?? null }, text: x.body, createdAt: x.created_at })),
-    };
-  },
-
-  async 'POST /api/family/chat'(req) {
-    const me = await auth(req);
-    const b = await readJson(req);
-    const mine = await myMembership(me.id);
-    if (!mine) throw new HttpError(403, 'Bir ailede değilsin');
-    await assertMay(me, 'post');
-    const status = (await db.query('SELECT status FROM families WHERE id = $1', [mine.family_id])).rows[0]?.status;
-    if (status === 'suspended') throw new HttpError(403, 'Bu aile yönetim tarafından askıya alındı; sohbete şu an yazılamaz');
-    const body = await publicText(b.text, 1, 500, 'Mesaj', me, 'family.chat', 'text');
-    limit(`family-chat:${me.id}`, 30, 'Çok hızlı yazıyorsun, biraz bekle');
-    const r = await db.query('INSERT INTO family_messages (family_id, author, body) VALUES ($1, $2, $3) RETURNING id, created_at', [mine.family_id, me.id, body]);
-    return { message: { id: String(r.rows[0].id), author: { id: me.id, name: me.name, avatarUrl: me.avatar_url ?? null, gender: me.gender_hidden ? null : (me.gender ?? null) }, text: body, createdAt: r.rows[0].created_at } };
   },
 };
 

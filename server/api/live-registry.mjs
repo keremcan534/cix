@@ -16,7 +16,7 @@ import { COIN_VALUE_TL, EXCHANGE, GIFTS, PACKS, PAYOUT_USD_TRY, SHOP, WHOLESALE_
 import { DAILY_ROUNDS as CASINO_DAILY_ROUNDS, GAMES as CASINO_GAMES, STAKES as CASINO_STAKES } from './casino-rules.mjs';
 import { REMINDER_KINDS, REMINDER_LABEL } from './event-rules.mjs';
 import { TABLE_GAMES } from './room-games-rules.mjs';
-import { CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES } from './family-rules.mjs';
+import { ASSISTANT_FIELDS, ASSISTANT_KINDS, ASSISTANT_TEXTS, CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES } from './family-rules.mjs';
 import { MEDAL_RULES, TITLE_RULES } from './profile-rules.mjs';
 import { HOST_BONUS_DEFAULT } from './host-bonus-rules.mjs';
 import { MARK_HOURS } from './profile-mark-rules.mjs';
@@ -174,6 +174,9 @@ export function defaultsOf(e = process.env) {
     // Aile Faz 1: the ranks' names and the categories as family-rules.mjs has them.
     family_rank_names: FAMILY_RANKS.map((r) => r.name).join(', '),
     family_categories: FAMILY_CATEGORIES.join(', '),
+    // Aile Asistanı (Faz 2): every kind on, the spec's words.
+    family_assistant_off: [],
+    ...Object.fromEntries(ASSISTANT_KINDS.map((k) => [`family_assistant_${k}`, ASSISTANT_TEXTS[k]])),
     // Oda seviyeleri and Vitrin (ROOM_LEVEL_AMOUNTS, BADGE_AMOUNTS): room-rules.mjs's and profile-rules.mjs's numbers.
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dinamik oda sıralaması (room-rank-rules.mjs RANK_AMOUNTS): the owners' document's numbers.
@@ -439,6 +442,8 @@ const PERM_LABEL = {
   ranks: 'Rütbe verme',
   kick: 'Aileden çıkarma',
   log: 'Yönetim kayıtlarını görme',
+  chat: 'Sohbette susturma ve silme',
+  rooms: 'Aile odası bağlama',
 };
 const PERM_HELP = {
   profile: 'Ailenin adını, görünümünü, profilini ve kimlerin katılabileceğini değiştirebilen en alt rütbe.',
@@ -448,6 +453,8 @@ const PERM_HELP = {
   ranks: 'Kendisinden alttaki rütbeleri verebilen en alt rütbe (kimse kendi rütbesini ya da üstünü veremez).',
   kick: 'Kendisinden alt rütbedeki birini aileden çıkarabilen en alt rütbe.',
   log: 'Ailenin yönetim kayıtlarını (çıkarma, rütbe, devir) görebilen en alt rütbe.',
+  chat: 'Aile sohbetinde kendisinden alt rütbedekini susturabilen ve mesajını silebilen en alt rütbe.',
+  rooms: 'Kendi odasını aileye bağlayabilen (aile odası, yalnız üyelere açık oda, etkinlik odası) en alt rütbe.',
 };
 const RANK_WORD = Object.fromEntries(FAMILY_RANKS.map((r) => [r.step, r.step === 5 ? 'herkes' : `${r.name} ve üstü`]));
 RANK_WORD[1] = 'yalnız Aile Reisi';
@@ -481,6 +488,9 @@ const ROOM_AMOUNTS = {
   family_quota_senior: { group: 'Aile', field: 'familyQuotaSenior', label: 'Rütbe kontenjanı: Kıdemli Üye', default: 0, bounds: { min: 0, max: 500, step: 1 }, unit: ' kişi', help: 'Bir ailede en çok bu kadar Kıdemli Üye olur. 0: sınırsız.', text: (a, b) => `Kıdemli Üye kontenjanı ${a} → ${b} (0: sınırsız).` },
   family_transfer_hours: { group: 'Aile', field: 'familyTransferHours', label: 'Reislik devri: cevap süresi', default: 48, bounds: { min: 1, max: 336, step: 1 }, unit: ' saat', help: 'Reis aileyi birine devretmek isteyince o kişinin kabul etmesi için verilen süre. Süre dolarsa devir olmaz.', text: (a, b) => `Reislik devri cevap süresi ${a} → ${b} saat.` },
   family_disband_hours: { group: 'Aile', field: 'familyDisbandHours', label: 'Aileyi dağıtma: vazgeçme süresi', default: 72, bounds: { min: 1, max: 720, step: 1 }, unit: ' saat', help: 'Reis aileyi dağıtınca aile bu kadar saat sonra kapanır; bu sürede Reis vazgeçebilir. Kapanan aile silinmez, arşivde kalır.', text: (a, b) => `Dağıtma için vazgeçme süresi ${a} → ${b} saat.` },
+  family_pins_max: { group: 'Aile', field: 'familyPinsMax', label: 'Aile sohbeti: sabit mesaj sayısı', default: 3, bounds: { min: 1, max: 10, step: 1 }, unit: ' mesaj', help: 'Aile sohbetinin üstünde en çok bu kadar sabit mesaj ya da duyuru durur; yenisi sabitlenince en eskisi iner.', text: (a, b) => `Sabit mesaj sınırı ${a} → ${b}.` },
+  family_voice_seconds: { group: 'Aile', field: 'familyVoiceSeconds', label: 'Aile sohbeti: sesli mesaj süresi', default: 60, bounds: { min: 5, max: 180, step: 5 }, unit: ' saniye', help: 'Aile sohbetinde bir sesli mesaj en çok bu kadar saniye olabilir.', text: (a, b) => `Sesli mesaj süresi ${a} → ${b} saniye.` },
+  family_mute_max_hours: { group: 'Aile', field: 'familyMuteMaxHours', label: 'Aile sohbeti: en uzun susturma', default: 168, bounds: { min: 1, max: 720, step: 1 }, unit: ' saat', help: 'Ailenin yöneticileri bir üyeyi aile sohbetinde en çok bu kadar saat susturabilir. Platform susturmaları ayrıdır.', text: (a, b) => `En uzun aile susturması ${a} → ${b} saat.` },
   family_link_days: { group: 'Aile', field: 'familyLinkDays', label: 'Davet bağlantısının ömrü', default: 7, bounds: { min: 1, max: 90, step: 1 }, unit: ' gün', help: 'Ailenin davet bağlantısı bu kadar gün geçerli kalır; yenisi alınınca eskisi hemen biter.', text: (a, b) => `Davet bağlantısı ${a} → ${b} gün geçerli.` },
   ...Object.fromEntries(
     Object.entries(FAMILY_PERMS).map(([k, d]) => [
@@ -580,6 +590,14 @@ export function familyRulesOf(s) {
     perms: Object.fromEntries(Object.entries(FAMILY_PERMS).map(([k, d]) => [k, v(`familyPerm_${k}`, d)])),
     quotas: { reis: 1, yardimci: v('familyQuotaDeputy', 2), yonetici: v('familyQuotaManager', 5), kidemli: v('familyQuotaSenior', 0), uye: 0 },
     categories: categoriesOf(s?.familyCategories) ?? FAMILY_CATEGORIES,
+    // Faz 2: the chat's pins, voice notes and mutes; Aile Asistanı's switches and words.
+    pinsMax: v('familyPinsMax', 3),
+    voiceSeconds: v('familyVoiceSeconds', 60),
+    muteMaxHours: v('familyMuteMaxHours', 168),
+    assistant: {
+      off: new Set(Array.isArray(s?.familyAssistantOff) || s?.familyAssistantOff instanceof Set ? s.familyAssistantOff : []),
+      texts: Object.fromEntries(ASSISTANT_KINDS.map((k) => [k, typeof s?.[`familyAssistant_${k}`] === 'string' && s[`familyAssistant_${k}`] ? s[`familyAssistant_${k}`] : ASSISTANT_TEXTS[k]])),
+    },
   };
 }
 
@@ -837,6 +855,57 @@ const OFF_EFFECT = {
  * message per line) and SimilarClub Sistem's categories. A change of the reply window more than doubles or halves asks
  * twice: it decides who gets a paid message's coins.
  */
+/**
+ * Aile Asistanı (family-chat.mjs, the owners' family spec §14): the system lines in a family's chat. Each kind can be
+ * switched off and its words changed; {…} names what the line fills in (a word it doesn't know stays as written).
+ */
+const ASSISTANT = 'Aile Asistanı';
+const ASSISTANT_LABEL = { welcome: 'Yeni üye', rank: 'Rütbe', leader: 'Yeni reis', level: 'Seviye atlama', weekly: 'Haftalık özet', anniversary: 'Yıldönümü' };
+const assistantEntries = () => {
+  const kinds = { options: ASSISTANT_KINDS, labels: ASSISTANT_LABEL, max: ASSISTANT_KINDS.length };
+  return {
+    family_assistant_off: {
+      field: 'familyAssistantOff',
+      group: ASSISTANT,
+      label: 'Kapalı mesajlar',
+      help: 'Aile Asistanı kapatılan türde mesaj yazmaz. Yazılmış mesajlar kalır.',
+      type: 'set',
+      bounds: kinds,
+      parse: (v) => setOf(v, kinds, 'Kapalı mesajlar'),
+      big: () => false,
+      impact(before, after) {
+        const off = added(before, after).map((k) => ASSISTANT_LABEL[k]);
+        const on = added(after, before).map((k) => ASSISTANT_LABEL[k]);
+        return [off.length ? `Kapanır: ${off.join(', ')}.` : '', on.length ? `Açılır: ${on.join(', ')}.` : ''].filter(Boolean).join(' ') || 'Görünür bir etkisi yok.';
+      },
+    },
+    ...Object.fromEntries(
+      ASSISTANT_KINDS.map((k) => [
+        `family_assistant_${k}`,
+        {
+          field: `familyAssistant_${k}`,
+          group: ASSISTANT,
+          label: `${ASSISTANT_LABEL[k]} mesajı`,
+          help: `Aile Asistanı'nın ${ASSISTANT_LABEL[k].toLocaleLowerCase('tr-TR')} mesajı, en çok 200 harf. Yerine konan sözler: ${ASSISTANT_FIELDS[k].map((f) => `{${f}}`).join(', ')}.`,
+          type: 'text',
+          bounds: { max: 200 },
+          parse(v) {
+            if (typeof v !== 'string') bad(`${ASSISTANT_LABEL[k]} mesajı metin olmalı`);
+            const t = v.trim();
+            if (t.length < 3 || t.length > 200) bad(`${ASSISTANT_LABEL[k]} mesajı 3–200 harf olmalı`);
+            if (CONTROL_ALL.test(t)) bad(`${ASSISTANT_LABEL[k]} mesajında özel karakter olamaz`);
+            const unknown = [...t.matchAll(/\{([^{}]{1,12})\}/g)].map((m) => m[1]).filter((f) => !ASSISTANT_FIELDS[k].includes(f));
+            if (unknown.length) bad(`${ASSISTANT_LABEL[k]} mesajında bilinmeyen söz: {${unknown[0]}}. Kullanılabilenler: ${ASSISTANT_FIELDS[k].map((f) => `{${f}}`).join(', ')}`);
+            return t;
+          },
+          big: () => false,
+          impact: (before, after) => `${ASSISTANT_LABEL[k]} mesajı: “${before}” → “${after}”.`,
+        },
+      ]),
+    ),
+  };
+};
+
 const AUTO = 'Otomatik mesaj';
 const NOTICES = 'SimilarClub Sistem';
 const autoEntries = () => {
@@ -1528,6 +1597,7 @@ export const REGISTRY = {
     impact: (before, after) => `Yeni çantalar açılınca ${fmt(before)} → ${fmt(after)} saniye açık kalır.`,
   },
   ...autoEntries(),
+  ...assistantEntries(),
   admin_site: {
     field: 'adminSite',
     group: 'Yönetim',
@@ -1665,6 +1735,8 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(FAMILY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     familyRankNames: val('family_rank_names'),
     familyCategories: val('family_categories'),
+    familyAssistantOff: readOnlySet(val('family_assistant_off')),
+    ...Object.fromEntries(ASSISTANT_KINDS.map((k) => [`familyAssistant_${k}`, val(`family_assistant_${k}`)])),
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),

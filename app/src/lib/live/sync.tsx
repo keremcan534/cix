@@ -158,6 +158,8 @@ export function LiveSync() {
       if (takeGlobalGiftEvent(e)) return;
       // An older server's game news: the games left the app (Kasım 2026); nothing to read.
       if (e.type === 'call' || e.type === 'message_read' || e.type === 'rocket' || e.type === 'win') return;
+      // The family chat changed (server/api/family-chat.mjs): its own screen reads it again; nothing else to read.
+      if (e.type === 'family_chat') return;
       // Someone opened my profile again the same day (no notice then): the lists follow at once, quietly.
       if (e.type === 'visitors') {
         void refreshVisitors(true);

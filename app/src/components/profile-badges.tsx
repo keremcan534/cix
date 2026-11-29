@@ -11,7 +11,7 @@ import { familyOf } from '@/data/profile';
 import { shownStaffBadge } from '@/data/rbac';
 import { liveMode, toServer } from '@/lib/live';
 import { useStaffRole } from '@/lib/live/admin';
-import { ROLE_NAME } from '@/lib/live/family';
+import { RANKS, RANK_NAME, ROLE_NAME, type FamilyRank } from '@/lib/live/family';
 import { useMyServerAgency } from '@/lib/live/me-stats';
 import { useTies } from '@/lib/live/profile';
 import { AGENCY_ROLE_TEXT, agencyScreensHidden } from '@/lib/me-view';
@@ -55,7 +55,8 @@ export function GenderChip({ user, owner, size = 'sm' }: { user: User; owner?: b
   );
 }
 
-export type Affiliation = { emoji?: string; name: string; sub: string; href?: Href };
+/** tag and level: a live family's (Aile Faz 2), drawn on its pill. */
+export type Affiliation = { emoji?: string; name: string; sub: string; href?: Href; tag?: string; level?: number };
 
 /**
  * The agency and kabile a user belongs to. Mine come from the store; others' from their public profile.
@@ -83,7 +84,12 @@ export function useAffiliations(user: User): { agency: Affiliation | null; kabil
         : null;
     const f = ties?.family;
     // /aile shows my own family; someone else's opens as a preview there (with join), unless it is mine too.
-    const kabile: Affiliation | null = f ? { name: f.name, sub: ROLE_NAME[f.role], href: isMe || mineTies?.family?.id === f.id ? '/aile' : `/aile?id=${f.id}` } : null;
+    const rank = typeof f?.rank === 'string' && (RANKS as string[]).includes(f.rank) ? (f.rank as FamilyRank) : null;
+    const level = typeof f?.level === 'number' && Number.isSafeInteger(f.level) && f.level > 0 ? f.level : undefined;
+    const tag = typeof f?.tag === 'string' && f.tag ? f.tag.slice(0, 6) : undefined;
+    const kabile: Affiliation | null = f
+      ? { name: f.name, sub: [rank ? RANK_NAME[rank] : ROLE_NAME[f.role], level && `Lv.${level}`].filter(Boolean).join(' · '), tag, level, href: isMe || mineTies?.family?.id === f.id ? '/aile' : `/aile?id=${f.id}` }
+      : null;
     return { agency, kabile, known: (isMe ? server !== undefined : true) && ties !== undefined };
   }
 
@@ -144,7 +150,7 @@ export function AffiliationPills({ user, glassy }: { user: User; glassy?: boolea
       ) : null
       /* No "Ajans yok · Katıl" (owners, 29 Nov 2026): joining an agency is only Ben › Yayıncı ol, for women. */}
       {kabile ? (
-        <Pill icon="people" label={kabile.name} emoji={kabile.emoji} a11y={`Aile: ${kabile.name}, ${kabile.sub}`} href={kabile.href} glassy={glassy} />
+        <Pill icon="people" label={kabile.name} emoji={kabile.emoji} tag={kabile.tag} level={kabile.level} a11y={`Aile: ${kabile.name}, ${kabile.sub}`} href={kabile.href} glassy={glassy} />
       ) : (
         isMe && known && <Pill icon="people" label="Aile yok · Katıl" empty a11y="Aile: yok. Bir aileye katıl" href={KABILE_ROUTES.profile} glassy={glassy} />
       )}
@@ -152,7 +158,7 @@ export function AffiliationPills({ user, glassy }: { user: User; glassy?: boolea
   );
 }
 
-function Pill({ icon, emoji, label, a11y, href, empty, glassy }: { icon: keyof typeof Ionicons.glyphMap; emoji?: string; label: string; a11y: string; href?: Href; empty?: boolean; glassy?: boolean }) {
+function Pill({ icon, emoji, label, a11y, href, empty, glassy, tag, level }: { icon: keyof typeof Ionicons.glyphMap; emoji?: string; label: string; a11y: string; href?: Href; empty?: boolean; glassy?: boolean; tag?: string; level?: number }) {
   const { colors: themed } = useTheme();
   const styles = useStyles();
   // On glass: deep ink on the light pill, whatever the scheme.
@@ -168,9 +174,11 @@ function Pill({ icon, emoji, label, a11y, href, empty, glassy }: { icon: keyof t
     >
       <Ionicons name={icon} size={12} color={empty ? colors.textDim : colors.primaryText} />
       {emoji && <Text style={{ fontSize: 12 }}>{emoji}</Text>}
+      {tag && <Text style={styles.tag}>{tag}</Text>}
       <Text style={[styles.pillText, glassy && { color: glass.ink }, empty && { color: colors.textDim, fontWeight: '600' }]} numberOfLines={1}>
         {label}
       </Text>
+      {!!level && <Text style={styles.level}>Lv.{level}</Text>}
       {href && !empty && <Ionicons name="chevron-forward" size={12} color={colors.textDim} />}
     </Pressable>
   );
@@ -194,4 +202,6 @@ const useStyles = makeStyles(({ colors }) => ({
   // Empty on glass keeps its light fill (plum on the dark page would be too faint), with a dashed edge.
   glassEmpty: { borderStyle: 'dashed', borderColor: glass.line },
   pillText: { color: colors.text, fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  tag: { color: '#fff', backgroundColor: '#B81F66', fontSize: 9.5, fontWeight: '800', borderRadius: 5, paddingHorizontal: 4, overflow: 'hidden' },
+  level: { color: colors.gold, fontSize: 11, fontWeight: '800' },
 }));

@@ -60,7 +60,7 @@ export const rankOfRole = (role) => (role === 'owner' ? 'reis' : role === 'helpe
  * announcement; members: answer requests and send invites; link: share the invite link; ranks: give ranks below one's
  * own; kick: put out someone below one's own rank; log: read the managers' history.
  */
-export const FAMILY_PERMS = { profile: 2, announce: 3, members: 3, link: 4, ranks: 2, kick: 3, log: 3 };
+export const FAMILY_PERMS = { profile: 2, announce: 3, members: 3, link: 4, ranks: 2, kick: 3, log: 3, chat: 3, rooms: 3 };
 export const PERM_IDS = Object.keys(FAMILY_PERMS);
 
 /** Ways in: open (join at once), approve (a manager accepts), invite (invites and the link only), closed (nobody for now). */
@@ -76,5 +76,37 @@ export const FAMILY_COLORS = ['turkuaz', 'pembe', 'mavi', 'turuncu', 'yesil', 'a
  */
 export const FAMILY_CATEGORIES = ['Sohbet ve arkadaşlık', 'Eğlence', 'Oyun', 'Müzik', 'Kültür ve sanat', 'Rekabet', 'Sosyal dayanışma', 'Karma'];
 
+// --- Faz 2: the family chat, Aile Asistanı and the family's rooms --------------------------------------------------
+
+/** What Aile Asistanı says, each its own switch and words (Canlı ayarlar › Aile Asistanı); {…} is filled in. */
+export const ASSISTANT_KINDS = ['welcome', 'rank', 'leader', 'level', 'weekly', 'anniversary'];
+export const ASSISTANT_TEXTS = {
+  welcome: '👋 {ad} aileye katıldı. Hoş geldin!',
+  rank: '🎖️ {ad} artık {rütbe}.',
+  leader: '👑 {ad} ailenin yeni reisi. Hayırlı olsun!',
+  level: '🎉 Ailemiz Lv.{seviye} oldu! Artık {kapasite} kişiye kadar büyüyebiliriz.',
+  weekly: '📊 Geçen hafta {aktif} üyemiz aktifti, sıramız #{sıra} oldu. Bu hafta daha iyisi için!',
+  anniversary: '🎂 Ailemiz bugün {yıl} yaşında! Birlikte nice yıllara.',
+};
+/** The words each kind may fill in. */
+export const ASSISTANT_FIELDS = { welcome: ['ad'], rank: ['ad', 'rütbe'], leader: ['ad'], level: ['seviye', 'kapasite'], weekly: ['aktif', 'sıra'], anniversary: ['yıl'] };
+/** A text with its {…} filled in from `vars` (a word it doesn't have stays as written). */
+export const fillText = (t, vars) => String(t).replace(/\{([^{}]{1,12})\}/g, (m, k) => (vars[k] === undefined || vars[k] === null ? m : String(vars[k])));
+/** The family's rooms: genel (anyone), uyeler (only the family's members and the room's staff), etkinlik (events). */
+export const FAMILY_ROOM_KINDS = ['genel', 'uyeler', 'etkinlik'];
+
 /** Points a task gives for its progress. */
 export const taskPoints = (t, progress) => (t.kind === 'count' ? (progress >= t.goal ? t.power : 0) : Math.floor(progress / t.per) * t.power);
+
+/**
+ * The text with "@Name" of the family's members written as plain names, for the contact filter only (which takes any
+ * @word for a social media handle): "@Ayşe selam" goes, "@ayse.insta" (nobody in the family) is still refused. The
+ * line keeps its @. As the app's room chat does (app/src/lib/room-mention.ts stripMentions).
+ */
+export function stripMentions(text, names) {
+  const list = [...new Set(names.map((n) => String(n ?? '').trim()).filter((n) => n.length > 0))].sort((a, b) => b.length - a.length);
+  let out = text;
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const n of list) out = out.replace(new RegExp(`@\\s*${escape(n)}(?![\\p{L}\\p{N}_])`, 'giu'), (m) => m.replace(/^@\s*/u, ''));
+  return out;
+}

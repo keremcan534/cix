@@ -140,6 +140,8 @@ describe('Aile Faz 1, canlı istemci', () => {
       ranks: true,
       kick: true,
       log: true,
+      chat: true,
+      rooms: true,
       transfer: true,
       disband: true,
     };

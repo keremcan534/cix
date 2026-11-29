@@ -1,22 +1,20 @@
 // Aile in a live build (lib/live/family → server/api/families.mjs, family-more.mjs, family-manage.mjs): Keşfet (the
 // families by tab, search by name, Aile ID or invite code, my invites, founding one), another family's page (its
 // profile, the way in and its conditions), Aile Merkezi (my family: emblem, level, this week, the quick tiles, the
-// announcement, who is online) and the family chat (with gifts to members). Üyeler, Aile ayarları and Aile geçmişi are
+// announcement, who is online); the family chat is components/family-chat-live (Aile Faz 2). Üyeler, Aile ayarları and Aile geçmişi are
 // their own screens (family-members, family-settings); Görevler and Uyum Köşesi are in family-center-live; Aile kur
 // is family-found. Everything shown is the server's answer; nothing is kept on the phone. The demo build keeps
 // app/aile's sample families. The screens follow docs/aile-tasarim.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Image, Pressable, ScrollView, Share, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Image, Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MemberPicker, useFamilyGift } from '@/components/family-center-live';
 import { FoundFamily } from '@/components/family-found';
+import { FamilyRoomsCard } from '@/components/family-rooms-live';
 import { FamilyCard, FamilyEmblem, FamilyTag, LevelChip, MiniStat, RankBadge, accessLine } from '@/components/family-ui';
-import { EmojiText } from '@/components/ReactionArt';
-import { RoomShareChip } from '@/components/room-share-chip';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
 import { Icon3D, type Icon3DName } from '@/components/Icon3D';
@@ -25,8 +23,7 @@ import { useReport } from '@/components/report-sheet';
 import { Text, TextInput } from '@/components/text';
 import { Avatar, Card, GradientButton, Header } from '@/components/ui';
 import { colorOf } from '@/data/family-look';
-import { CHAT_GIFT_IDS, KABILE_CREATE_COST, KABILE_ROUTES } from '@/data/kabile';
-import { GIFTS } from '@/data/mock';
+import { KABILE_CREATE_COST, KABILE_ROUTES } from '@/data/kabile';
 import { FAMILY_XP } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { message, myServerId, rememberUser } from '@/lib/live';
@@ -35,7 +32,6 @@ import * as fam from '@/lib/live/family';
 import { makeStyles, useTheme } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
-const CHAT_GIFTS = GIFTS.filter((g) => CHAT_GIFT_IDS.includes(g.id));
 const openProfile = (id: string) => (id === myServerId() ? router.push('/(tabs)/profil') : router.push(`/kullanici/${id}`));
 const timeText = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', {
@@ -619,7 +615,7 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
           </View>
         </Card>
         <View style={styles.quickGrid}>
-          <Quick icon="chat" label="Sohbet" onPress={() => router.push(KABILE_ROUTES.sohbet)} />
+          <Quick icon="chat" label="Sohbet" badge={detail.unread || undefined} onPress={() => router.push(KABILE_ROUTES.sohbet)} />
           <Quick icon="mic" label="Aile odası" badge={ov?.room?.listeners} onPress={openRoom} />
           <Quick icon="tasks" label="Görevler" badge={ov ? ov.tasks.length - doneToday : undefined} onPress={() => router.push(KABILE_ROUTES.merkez)} />
           <Quick icon="group" label="Üyeler" badge={detail.requests.length} onPress={() => router.push(KABILE_ROUTES.uyeler)} />
@@ -628,6 +624,7 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
           <Quick icon="heart" label="Uyum Köşesi" onPress={() => router.push(KABILE_ROUTES.iliski)} />
           <Quick icon="crown" label="Ayarlar" onPress={() => router.push(KABILE_ROUTES.ayarlar)} />
         </View>
+        <FamilyRoomsCard may={may} />
         <Card style={[{ gap: 6 }, styles.goldCard]}>
           <View style={styles.rowBetween}>
             <Text style={[styles.title, { color: colors.gold }]}>📌 Duyuru</Text>
@@ -726,149 +723,8 @@ function OnlineRow({ m }: { m: NonNullable<fam.FamilyOverview['online']>[number]
   );
 }
 
-/** Aile sohbeti: the family's chat, read again every few seconds while open, with gifts to members (the chat shows them). */
-export function LiveFamilyChat() {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  const [msgs, setMsgs] = useState<fam.FamilyMessage[] | null>(null);
-  const [closed, setClosed] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  const [members, setMembers] = useState<fam.FamilyMember[]>([]);
-  const [picking, setPicking] = useState(false);
-  // Bumped after a gift: the chat is read again at once (the server wrote the gift's line).
-  const [nudge, setNudge] = useState(0);
-  const list = useRef<FlatList<fam.FamilyMessage>>(null);
-  const last = useRef<string | undefined>(undefined);
-  const me = myServerId();
-  const gift = useFamilyGift(CHAT_GIFTS, 'family', () => setNudge((n) => n + 1));
-  useEffect(() => {
-    fam.family().then(
-      (d) => setMembers(d.members),
-      () => undefined,
-    );
-  }, []);
-
-  useEffect(() => {
-    let on = true;
-    const pull = () =>
-      fam.chat(last.current).then(
-        (m) => {
-          if (!on) return;
-          if (m.length) last.current = m[m.length - 1].id;
-          setMsgs((cur) => [...(cur ?? []), ...m.filter((x) => !(cur ?? []).some((c) => c.id === x.id))]);
-        },
-        (e) => on && e?.status === 403 && setClosed(true),
-      );
-    void pull();
-    const t = setInterval(pull, 4000);
-    return () => {
-      on = false;
-      clearInterval(t);
-    };
-  }, [nudge]);
-
-  const send = async () => {
-    const t = draft.trim();
-    if (!t || sending) return;
-    setSending(true);
-    try {
-      const m = await fam.say(t);
-      setDraft('');
-      setMsgs((cur) => (cur?.some((c) => c.id === m.id) ? cur : [...(cur ?? []), m]));
-    } catch (e) {
-      showAlert('Gönderilemedi', message(e));
-    } finally {
-      setSending(false);
-    }
-  };
-
-  return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <Header title="Aile sohbeti" />
-      {!closed && (
-        // Scrolls on a narrow phone; never shrinks, so the row keeps its height when the keyboard opens.
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={styles.quick}>
-          {(
-            [
-              ['checkbox-outline', 'Görevler', KABILE_ROUTES.merkez],
-              ['heart-outline', 'Uyum Köşesi', KABILE_ROUTES.iliski],
-              ['people-outline', 'Ailem', KABILE_ROUTES.profile],
-            ] as const
-          ).map(([icon, label, href]) => (
-            <Pressable key={label} style={styles.quickChip} hitSlop={{ top: 6, bottom: 6 }} onPress={() => router.push(href)} accessibilityRole="link" accessibilityLabel={label}>
-              <Ionicons name={icon} size={15} color={colors.primary} />
-              <Text style={styles.name}>{label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      )}
-      {closed ? (
-        <View style={{ padding: 24, gap: 12 }}>
-          <Text style={styles.dim}>Aile sohbetini okumak için bir ailede olmalısın.</Text>
-          <GradientButton title="Ailelere git" onPress={() => router.replace(KABILE_ROUTES.profile)} />
-        </View>
-      ) : (
-        <KeyboardAvoid style={{ flex: 1 }}>
-          <FlatList
-            ref={list}
-            data={msgs ?? []}
-            keyExtractor={(m) => m.id}
-            contentContainerStyle={{ padding: 12, gap: 8, flexGrow: 1 }}
-            onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
-            ListEmptyComponent={<Text style={[styles.dim, { textAlign: 'center', marginTop: 24 }]}>{msgs ? 'Henüz mesaj yok. İlk merhabayı sen yaz.' : 'Yükleniyor…'}</Text>}
-            renderItem={({ item: m }) => {
-              const mine = m.author.id === me;
-              return (
-                <View style={[styles.msgRow, mine && { flexDirection: 'row-reverse' }]}>
-                  {!mine && (
-                    <Pressable onPress={() => openProfile(m.author.id)}>
-                      <Avatar uri={m.author.avatarUrl ?? undefined} name={m.author.name} size={32} />
-                    </Pressable>
-                  )}
-                  <View style={[styles.bubble, { backgroundColor: mine ? colors.primary : colors.card }]}>
-                    {!mine && <Text style={styles.author}>{m.author.name}</Text>}
-                    <EmojiText text={m.text} style={[styles.msgText, mine && { color: '#fff' }]} />
-                    <RoomShareChip text={m.text} mine={mine} />
-                  </View>
-                </View>
-              );
-            }}
-          />
-          <View style={styles.composer}>
-            <Pressable onPress={() => setPicking(true)} style={[styles.send, { backgroundColor: colors.cardAlt }]} accessibilityLabel="Aileden birine hediye gönder">
-              <Ionicons name="gift-outline" size={20} color={colors.text} />
-            </Pressable>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="Ailene yaz"
-              placeholderTextColor={colors.textDim}
-              style={[styles.input, { flex: 1 }]}
-              maxLength={500}
-              onSubmitEditing={send}
-              returnKeyType="send"
-            />
-            <Pressable
-              onPress={send}
-              style={[
-                styles.send,
-                {
-                  backgroundColor: draft.trim() ? colors.primary : colors.cardAlt,
-                },
-              ]}
-              accessibilityLabel="Gönder"
-            >
-              <Ionicons name="send" size={18} color="#fff" />
-            </Pressable>
-          </View>
-        </KeyboardAvoid>
-      )}
-      <MemberPicker visible={picking} title="Kime hediye göndereceksin?" members={members} onPick={(m) => gift.giftTo(m)} onClose={() => setPicking(false)} />
-      {gift.sheet}
-    </SafeAreaView>
-  );
-}
+// Aile sohbeti (Aile Faz 2) lives in components/family-chat-live.
+export { LiveFamilyChat } from '@/components/family-chat-live';
 
 const useStyles = makeStyles(({ colors, semantic, surface }) => ({
   safe: { flex: 1, backgroundColor: colors.bg },

@@ -189,6 +189,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/families/edit',
   'POST /api/admin/families/leader',
   'POST /api/admin/families/recount',
+  'GET /api/admin/families/chat',
+  'POST /api/admin/families/chat/delete',
   'POST /api/admin/agency/room',
   'GET /api/admin/agency/assistant-removals',
   'POST /api/admin/agency/assistant-removals/resolve',

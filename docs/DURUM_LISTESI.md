@@ -71,6 +71,18 @@ Ayrıntı: [`AILE_FAZ1.md`](AILE_FAZ1.md).
 - **Panel:** Aileler'de genel bakış, aile penceresi, durum (kısıtlı, askıda), içerik düzeltme, reis atama.
 - **Kalkan:** "Haftalık aile bonusu (tahmini)" yazısı (hiç ödenmiyordu).
 
+## Aile Faz 2
+
+Ayrıntı: [`AILE_FAZ2.md`](AILE_FAZ2.md).
+
+- **Aile sohbeti:** yanıt, @etiket, fotoğraf, sesli mesaj (60 sn), oda paylaşma, silme ("Bu mesaj silindi"), canlı gelir.
+- **Duyurular:** megafonla yazılır, üstte en çok 3 sabit mesaj, aileye bildirim.
+- **Yönetim:** yetkili, kendinden düşük rütbelinin mesajını siler, sohbette 1 saat–7 gün susturur.
+- **Aile Asistanı:** hoş geldin, rütbe, yeni reis, seviye, haftalık özet, yıl dönümü; Canlı ayarlardan kapatılır ve sözleri değişir.
+- **Aile odaları:** odanı aileye bağla (herkese açık, yalnız üyelere, etkinlik); Odalar'da ailenin etiketi ve kilit.
+- **Tercihler:** sohbet bildirimi (her mesaj, etiketlenince, kapalı), duyurular, asistan, "Profilimde ailemi göster".
+- **Panel:** aile penceresinde Sohbet sekmesi; silinenleri görür, gerekçeyle siler.
+
 ## Paket 4'te gelenler (bildirimler)
 
 - **Aramalar çalacak:** Uygulama kapalıyken de çalacak, kendi zil sesiyle.

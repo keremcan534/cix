@@ -139,7 +139,8 @@ describe('Aile', () => {
     assert.equal(list.mine, null);
 
     const prof = await ok(call('GET', `/api/user?id=${a.user.id}`, null, out.session), 'profil');
-    assert.deepEqual(prof.family, { id: family.id, name: 'Yıldızlar', role: 'owner', rank: 'reis', tag: '', emblem: 'cadir', color: 'turkuaz' });
+    assert.deepEqual(prof.family, { id: family.id, name: 'Yıldızlar', role: 'owner', rank: 'reis', tag: '', emblem: 'cadir', color: 'turkuaz', level: 1, since: prof.family.since });
+    assert.ok(Date.parse(prof.family.since) > 0, 'katılma tarihi');
     assert.equal(prof.agency, null);
 
     await ok(call('DELETE', '/api/me', null, a.session), 'hesap silme');
