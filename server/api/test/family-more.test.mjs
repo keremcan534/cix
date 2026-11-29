@@ -18,10 +18,13 @@ const overview = (s) => ok(call('GET', '/api/family/overview', null, s), 'özet'
 const task = (o, id) => o.tasks.find((t) => t.id === id);
 
 /** A family with its leader and one member (open join). */
+let easy = null;
 async function familyOf(name) {
+  // New test accounts found families; leaving and joining another at once is allowed here (the wait: family-core.test.mjs).
+  await (easy ??= h.setLive({ family_found_min_level: 0, family_found_min_days: 0, family_rejoin_hours: 0 }));
   const lead = await signUp(`${name} Lider`);
   await topUp(lead.session, 5000);
-  const { family } = await ok(call('POST', '/api/families', { name: `${name} ${rnd(2)}`, ref: rnd(6), price: 4999 }, lead.session), 'kur');
+  const { family } = await ok(call('POST', '/api/families', { name: `${name} ${rnd(2)}`, ref: rnd(6), price: 5000 }, lead.session), 'kur');
   await ok(call('POST', '/api/family/settings', { joinMode: 'open' }, lead.session), 'açık');
   const member = await signUp(`${name} Üye`);
   assert.deepEqual(await ok(call('POST', '/api/family/join', { id: family.id }, member.session), 'katıl'), { joined: true });
@@ -94,7 +97,8 @@ describe('Aile görevleri ve sandıklar', () => {
     let o = await overview(lead.session);
     assert.equal(o.week.power, 12_500);
     assert.deepEqual(o.chests.map((c) => [c.id, c.reached, c.claimed]), [['c1', true, false], ['c2', false, false], ['c3', false, false], ['c4', false, false]]);
-    assert.equal(o.bonus.pool, Math.round(12_500 * o.bonus.rate));
+    // No weekly family bonus any more (the owners, 29 Nov 2026): older apps read zero.
+    assert.deepEqual(o.bonus, { rate: 0, pool: 0 });
 
     // The leader did nothing yet this week (the founding fee is no gift): no chest.
     assert.equal((await call('POST', '/api/family/chest', { chest: 'c1', ref: rnd(6) }, lead.session))[0], 409, 'katkı yok');

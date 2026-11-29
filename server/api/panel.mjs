@@ -180,9 +180,15 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/team',
   'POST /api/admin/team',
   'POST /api/admin/team/remove',
-  // Aileler (families.mjs) and an agency's own room (agency-admin.mjs).
+  // Aileler (family-admin.mjs) and an agency's own room (agency-admin.mjs).
   'GET /api/admin/families',
   'POST /api/admin/families/create',
+  'GET /api/admin/families/overview',
+  'GET /api/admin/families/detail',
+  'POST /api/admin/families/status',
+  'POST /api/admin/families/edit',
+  'POST /api/admin/families/leader',
+  'POST /api/admin/families/recount',
   'POST /api/admin/agency/room',
   'GET /api/admin/agency/assistant-removals',
   'POST /api/admin/agency/assistant-removals/resolve',

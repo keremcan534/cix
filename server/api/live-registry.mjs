@@ -16,7 +16,7 @@ import { COIN_VALUE_TL, EXCHANGE, GIFTS, PACKS, PAYOUT_USD_TRY, SHOP, WHOLESALE_
 import { DAILY_ROUNDS as CASINO_DAILY_ROUNDS, GAMES as CASINO_GAMES, STAKES as CASINO_STAKES } from './casino-rules.mjs';
 import { REMINDER_KINDS, REMINDER_LABEL } from './event-rules.mjs';
 import { TABLE_GAMES } from './room-games-rules.mjs';
-import { CHEST_MIN_CONTRIBUTION, FAMILY_CHESTS, FAMILY_TASKS, FAMILY_THEMES } from './family-rules.mjs';
+import { CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES } from './family-rules.mjs';
 import { MEDAL_RULES, TITLE_RULES } from './profile-rules.mjs';
 import { HOST_BONUS_DEFAULT } from './host-bonus-rules.mjs';
 import { MARK_HOURS } from './profile-mark-rules.mjs';
@@ -171,6 +171,9 @@ export function defaultsOf(e = process.env) {
     bond_levels: BOND_LEVELS.join(', '),
     // Aile's game (FAMILY_AMOUNTS): family-rules.mjs's numbers.
     ...Object.fromEntries(Object.entries(FAMILY_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // Aile Faz 1: the ranks' names and the categories as family-rules.mjs has them.
+    family_rank_names: FAMILY_RANKS.map((r) => r.name).join(', '),
+    family_categories: FAMILY_CATEGORIES.join(', '),
     // Oda seviyeleri and Vitrin (ROOM_LEVEL_AMOUNTS, BADGE_AMOUNTS): room-rules.mjs's and profile-rules.mjs's numbers.
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dinamik oda sıralaması (room-rank-rules.mjs RANK_AMOUNTS): the owners' document's numbers.
@@ -427,6 +430,28 @@ const decorEntries = () => {
  * Patron koltuğu's numbers (boss-seat.mjs): the coins one send needs to sit on the empty seat, and the minutes a
  * sitting lasts and each further gift of the holder adds.
  */
+/** Aile yetkileri (family-rules.mjs FAMILY_PERMS): what each setting decides, and the ranks by their step. */
+const PERM_LABEL = {
+  profile: 'Aileyi düzenleme',
+  announce: 'Duyuru yazma',
+  members: 'Başvuru ve davet',
+  link: 'Davet bağlantısı paylaşma',
+  ranks: 'Rütbe verme',
+  kick: 'Aileden çıkarma',
+  log: 'Yönetim kayıtlarını görme',
+};
+const PERM_HELP = {
+  profile: 'Ailenin adını, görünümünü, profilini ve kimlerin katılabileceğini değiştirebilen en alt rütbe.',
+  announce: 'Ailenin duyurusunu yazabilen en alt rütbe.',
+  members: 'Başvuruları kabul ya da reddedebilen ve davet gönderebilen en alt rütbe.',
+  link: 'Ailenin davet bağlantısını alıp paylaşabilen en alt rütbe.',
+  ranks: 'Kendisinden alttaki rütbeleri verebilen en alt rütbe (kimse kendi rütbesini ya da üstünü veremez).',
+  kick: 'Kendisinden alt rütbedeki birini aileden çıkarabilen en alt rütbe.',
+  log: 'Ailenin yönetim kayıtlarını (çıkarma, rütbe, devir) görebilen en alt rütbe.',
+};
+const RANK_WORD = Object.fromEntries(FAMILY_RANKS.map((r) => [r.step, r.step === 5 ? 'herkes' : `${r.name} ve üstü`]));
+RANK_WORD[1] = 'yalnız Aile Reisi';
+
 const ROOMS = 'Odalar';
 const ROOM_AMOUNTS = {
   room_staff_away_minutes: { field: 'roomStaffAwayMinutes', label: 'Yetkilisiz oda kapanır (dakika)', default: 5, bounds: { min: 1, max: 60, step: 1, big: 3 }, unit: ' dakika', help: 'Odada oda sahibi ya da yöneticisi bu kadar dakika yoksa herkes sesli odadan çıkarılır ve oda, yetkilisi gelene kadar kapalı kalır. Kısa bir bağlantı kopması odayı kapatmasın diye çok kısa tutma.', text: (a, b) => `Yetkilisiz kalan oda ${a} → ${b} dakika sonra kapanır.` },
@@ -441,10 +466,28 @@ const ROOM_AMOUNTS = {
   dj_live_kbps: { field: 'djLiveKbps', label: 'DJ modu: yayın kalitesi', default: 96, bounds: { min: 0, max: 192, step: 8 }, unit: ' kbps', help: 'Odanın DJ’i ya da sahibi mikseri telefona bağlayıp müziği mikrofondan canlı verirken kullanılan ses kalitesi. Konuşma yaklaşık 32 kbps’tir; her DJ yayını odadaki her dinleyiciye bu kadar veri gönderir (ses sunucusunun trafiği). 0: DJ modu kapalı, kimse açamaz; açık olanlar kapanır.', text: (a, b) => (b === '0' ? `DJ modu kapatıldı (${a} kbps idi).` : a === '0' ? `DJ modu ${b} kbps ile açıldı.` : `DJ modu kalitesi ${a} → ${b} kbps.`) },
   dj_live_per_room: { field: 'djLivePerRoom', label: 'DJ modu: bir odada aynı anda', default: 1, bounds: { min: 1, max: 4, step: 1 }, unit: ' DJ', help: 'Bir odada aynı anda en çok bu kadar kişi DJ modunda canlı yayın yapabilir. Biri kapatınca sıradaki açabilir.', text: (a, b) => `Bir odada aynı anda DJ modu ${a} → ${b} kişi.` },
   // Aile (streamer-rule.mjs, families.mjs): the owners' numbers, 18 Nov.
-  // The owners' price, 25 Nov 2026 (500 before, in the code): what founding a family costs in coins. 0: free.
-  family_found_price: { group: 'Aile', field: 'familyFoundPrice', label: 'Aile kurma ücreti', default: 4999, bounds: { min: 0, max: 1_000_000, step: 1, money: true }, unit: ' jeton', help: 'Uygulamada aile kurmanın ücreti; kuran kişinin jetonundan düşer. 0: ücretsiz. Yönetimin panelden kurduğu aile her zaman ücretsizdir. Eski uygulamalar 500 jeton yazdığı için fiyat 500’den farklıyken onlara “uygulamayı güncelle” denir, jeton çekilmez.', text: (a, b) => (String(b) === '0' ? `Aile kurmak ücretsiz oldu (${a} jetondu).` : `Aile kurma ücreti ${a} → ${b} jeton.`) },
+  // The owners' price, 25 Nov 2026 (500 before, in the code), 5.000 from Faz 1 (29 Nov 2026, the family spec): what
+  // founding a family costs in coins. 0: free.
+  family_found_price: { group: 'Aile', field: 'familyFoundPrice', label: 'Aile kurma ücreti', default: 5000, bounds: { min: 0, max: 1_000_000, step: 1, money: true }, unit: ' jeton', help: 'Uygulamada aile kurmanın ücreti; kuran kişinin jetonundan düşer. 0: ücretsiz. Yönetimin panelden kurduğu aile her zaman ücretsizdir. Eski uygulamalar 500 jeton yazdığı için fiyat 500’den farklıyken onlara “uygulamayı güncelle” denir, jeton çekilmez.', text: (a, b) => (String(b) === '0' ? `Aile kurmak ücretsiz oldu (${a} jetondu).` : `Aile kurma ücreti ${a} → ${b} jeton.`) },
   family_cashout_members: { group: 'Aile', field: 'familyCashoutMembers', label: 'Aile sahibinin çekim hakkı: en az üye', default: 10, bounds: { min: 0, max: 500, step: 1 }, unit: ' üye', help: 'Erkek hesaplar para çekemez; ajans sahipleri ile en az bu kadar üyeli ailenin sahibi hariç. Bu aile sahipleri yayıncı da sayılır. Aile kurmak ucuz olduğu için düşük tutma.', text: (a, b) => `Aile sahibinin çekim hakkı için gereken üye ${a} → ${b}.` },
   family_rejoin_days: { group: 'Aile', field: 'familyRejoinDays', label: 'Aileden ayrılan yayıncının bekleme süresi', default: 90, bounds: { min: 0, max: 365, step: 1 }, unit: ' gün', help: 'Kendi isteğiyle aileden ayrılan yayıncı bu kadar gün başka bir aileye katılamaz ve aile kuramaz. Ayrıldığı aileye dönebilir. Aileden çıkarılan kişi beklemez.', text: (a, b) => `Aileden ayrılan yayıncının bekleme süresi ${a} → ${b} gün.` },
+  // Aile Faz 1 (docs/AILE_SISTEMI_PLAN.md, families.mjs, family-manage.mjs): the spec's numbers.
+  family_found_min_level: { group: 'Aile', field: 'familyFoundMinLevel', label: 'Aile kurmak için en düşük seviye', default: 5, bounds: { min: 0, max: 100, step: 1 }, unit: '', help: 'Aile kurmak için kişinin Cömertlik ya da Yankı seviyesinden yüksek olanı en az bu kadar olmalı. 0: koşul yok. Yönetimin panelden kurduğu aileye uygulanmaz.', text: (a, b) => `Aile kurmak için en düşük seviye ${a} → ${b}.` },
+  family_found_min_days: { group: 'Aile', field: 'familyFoundMinDays', label: 'Aile kurmak için en az hesap yaşı', default: 7, bounds: { min: 0, max: 365, step: 1 }, unit: ' gün', help: 'Hesabı bu kadar günden yeni olan aile kuramaz. 0: koşul yok.', text: (a, b) => `Aile kurmak için hesap yaşı ${a} → ${b} gün.` },
+  family_rejoin_hours: { group: 'Aile', field: 'familyRejoinHours', label: 'Aileden ayrılınca bekleme (herkes)', default: 24, bounds: { min: 0, max: 720, step: 1 }, unit: ' saat', help: 'Kendi isteğiyle aileden ayrılan herkes bu kadar saat hiçbir aileye katılamaz ve aile kuramaz. Yayıncının uzun bekleme süresi ayrıca işler. Aileden çıkarılan kişi beklemez. 0: bekleme yok.', text: (a, b) => `Aileden ayrılınca bekleme ${a} → ${b} saat.` },
+  family_requests_max: { group: 'Aile', field: 'familyRequestsMax', label: 'Bir kişinin bekleyen başvuruları', default: 5, bounds: { min: 1, max: 20, step: 1 }, unit: ' aile', help: 'Bir kişi aynı anda en çok bu kadar aileye başvurmuş olabilir.', text: (a, b) => `Bekleyen başvuru sınırı ${a} → ${b} aile.` },
+  family_quota_deputy: { group: 'Aile', field: 'familyQuotaDeputy', label: 'Rütbe kontenjanı: Reis Yardımcısı', default: 2, bounds: { min: 0, max: 20, step: 1 }, unit: ' kişi', help: 'Bir ailede en çok bu kadar Reis Yardımcısı olur. Düşürülünce fazla olanların rütbesi alınmaz; yalnızca yenisi verilmez.', text: (a, b) => `Reis Yardımcısı kontenjanı ${a} → ${b}.` },
+  family_quota_manager: { group: 'Aile', field: 'familyQuotaManager', label: 'Rütbe kontenjanı: Aile Yöneticisi', default: 5, bounds: { min: 0, max: 50, step: 1 }, unit: ' kişi', help: 'Bir ailede en çok bu kadar Aile Yöneticisi olur. Düşürülünce fazla olanların rütbesi alınmaz; yalnızca yenisi verilmez.', text: (a, b) => `Aile Yöneticisi kontenjanı ${a} → ${b}.` },
+  family_quota_senior: { group: 'Aile', field: 'familyQuotaSenior', label: 'Rütbe kontenjanı: Kıdemli Üye', default: 0, bounds: { min: 0, max: 500, step: 1 }, unit: ' kişi', help: 'Bir ailede en çok bu kadar Kıdemli Üye olur. 0: sınırsız.', text: (a, b) => `Kıdemli Üye kontenjanı ${a} → ${b} (0: sınırsız).` },
+  family_transfer_hours: { group: 'Aile', field: 'familyTransferHours', label: 'Reislik devri: cevap süresi', default: 48, bounds: { min: 1, max: 336, step: 1 }, unit: ' saat', help: 'Reis aileyi birine devretmek isteyince o kişinin kabul etmesi için verilen süre. Süre dolarsa devir olmaz.', text: (a, b) => `Reislik devri cevap süresi ${a} → ${b} saat.` },
+  family_disband_hours: { group: 'Aile', field: 'familyDisbandHours', label: 'Aileyi dağıtma: vazgeçme süresi', default: 72, bounds: { min: 1, max: 720, step: 1 }, unit: ' saat', help: 'Reis aileyi dağıtınca aile bu kadar saat sonra kapanır; bu sürede Reis vazgeçebilir. Kapanan aile silinmez, arşivde kalır.', text: (a, b) => `Dağıtma için vazgeçme süresi ${a} → ${b} saat.` },
+  family_link_days: { group: 'Aile', field: 'familyLinkDays', label: 'Davet bağlantısının ömrü', default: 7, bounds: { min: 1, max: 90, step: 1 }, unit: ' gün', help: 'Ailenin davet bağlantısı bu kadar gün geçerli kalır; yenisi alınınca eskisi hemen biter.', text: (a, b) => `Davet bağlantısı ${a} → ${b} gün geçerli.` },
+  ...Object.fromEntries(
+    Object.entries(FAMILY_PERMS).map(([k, d]) => [
+      `family_perm_${k}`,
+      { group: 'Aile yetkileri', field: `familyPerm_${k}`, label: PERM_LABEL[k], default: d, bounds: { min: 1, max: 5, step: 1 }, unit: '', help: `${PERM_HELP[k]} Değer, bunu yapabilen en alt rütbedir: 1 yalnız Aile Reisi, 2 Reis Yardımcısı ve üstü, 3 Aile Yöneticisi ve üstü, 4 Kıdemli Üye ve üstü, 5 herkes.`, text: (a, b) => `${PERM_LABEL[k]}: ${RANK_WORD[a] ?? a} → ${RANK_WORD[b] ?? b}.` },
+    ]),
+  ),
   // Özel albüm (private-album.mjs, owners 24 Nov 2026): one price for every streamer's album; its coins become the
   // streamer's diamonds as a gift's do. 0 closes it.
   private_album_price: { group: 'Özel albüm', field: 'privateAlbumPrice', label: 'Özel albüm fiyatı', default: 1_000, bounds: { min: 0, max: 100_000, step: 10, money: true }, unit: ' jeton', help: 'Ajanstaki onaylı bir yayıncının özel albümünü açmanın fiyatı. Jeton hediye gibi yayıncıya elmas olarak geçer, ajans komisyonu hediye gibi işler. Açan kişi albümü (sonradan eklenenler dahil) hep görür. 0: özel albüm kapalı; kimse açamaz, yayıncılar fotoğraf ekleyemez (önceden açanlar görmeye devam eder).', text: (a, b) => (b === '0' ? `Özel albüm kapatıldı (${a} jetondu).` : a === '0' ? `Özel albüm ${b} jetonla açıldı.` : `Özel albüm fiyatı ${a} → ${b} jeton.`) },
@@ -531,7 +574,26 @@ export function familyRulesOf(s) {
     chests: FAMILY_CHESTS.map((c) => ({ ...c, need: v(`familyChest_${c.id}_need`, c.need), coins: v(`familyChest_${c.id}_coins`, c.coins) })),
     chestMin: v('familyChestMin', CHEST_MIN_CONTRIBUTION),
     themes: FAMILY_THEMES.map((t) => ({ ...t, minLevel: v(`familyTheme_${t.id}`, t.minLevel) })),
+    // Faz 1: the ranks with their names, what each may do (the lowest step allowed), the quotas (0: no limit) and the
+    // categories.
+    ranks: ((names) => FAMILY_RANKS.map((r, i) => ({ ...r, name: names?.[i] ?? r.name })))(rankNamesOf(s?.familyRankNames)),
+    perms: Object.fromEntries(Object.entries(FAMILY_PERMS).map(([k, d]) => [k, v(`familyPerm_${k}`, d)])),
+    quotas: { reis: 1, yardimci: v('familyQuotaDeputy', 2), yonetici: v('familyQuotaManager', 5), kidemli: v('familyQuotaSenior', 0), uye: 0 },
+    categories: categoriesOf(s?.familyCategories) ?? FAMILY_CATEGORIES,
   };
+}
+
+/** "Aile Reisi, …" → the five rank names, or null when it isn't five different names of 2–24 letters. */
+export function rankNamesOf(v) {
+  const xs = typeof v === 'string' ? v.split(',').map((x) => x.trim().replace(/\s+/g, ' ')) : null;
+  if (!xs || xs.length !== FAMILY_RANKS.length || xs.some((x) => x.length < 2 || x.length > 24 || CONTROL_ALL.test(x))) return null;
+  return new Set(xs.map((x) => x.toLocaleLowerCase('tr-TR'))).size === xs.length ? xs : null;
+}
+/** "Sohbet, Oyun, …" → the categories, or null when it isn't 1–16 different names of 2–30 letters. */
+export function categoriesOf(v) {
+  const xs = typeof v === 'string' ? v.split(',').map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean) : null;
+  if (!xs || !xs.length || xs.length > 16 || xs.some((x) => x.length < 2 || x.length > 30 || CONTROL_ALL.test(x))) return null;
+  return new Set(xs.map((x) => x.toLocaleLowerCase('tr-TR'))).size === xs.length ? xs : null;
 }
 
 /**
@@ -1398,6 +1460,37 @@ export const REGISTRY = {
     big: () => true,
     impact: (before, after) => `Lv2 ${fmt(bondLevelsOf(before)?.[1] ?? 0)} → ${fmt(bondLevelsOf(after)?.[1] ?? 0)}, Lv10 ${fmt(bondLevelsOf(before)?.[9] ?? 0)} → ${fmt(bondLevelsOf(after)?.[9] ?? 0)}, Lv20 ${fmt(bondLevelsOf(before)?.[19] ?? 0)} → ${fmt(bondLevelsOf(after)?.[19] ?? 0)} puan.`,
   },
+  // Aile (family-rules.mjs): the five ranks' names and the family categories, written as the panel shows them.
+  family_rank_names: {
+    field: 'familyRankNames',
+    group: 'Aile yetkileri',
+    label: 'Rütbe adları',
+    help: 'Beş rütbenin uygulamada görünen adı, virgülle ve üstten alta: Aile Reisi, Reis Yardımcısı, Aile Yöneticisi, Kıdemli Üye, Aile Üyesi. Her ad 2–24 harf.',
+    type: 'text',
+    bounds: { max: 200 },
+    parse(v) {
+      const xs = rankNamesOf(v);
+      if (!xs) bad('Rütbe adları: virgülle ayrılmış 5 ad yaz, her biri 2–24 harf ve hepsi farklı');
+      return xs.join(', ');
+    },
+    big: () => false,
+    impact: (before, after) => `Rütbe adları: ${(rankNamesOf(before) ?? []).join(', ')} → ${(rankNamesOf(after) ?? []).join(', ')}.`,
+  },
+  family_categories: {
+    field: 'familyCategories',
+    group: 'Aile',
+    label: 'Aile kategorileri',
+    help: 'Aile kurarken seçilen kategoriler, virgülle: en çok 16, her biri 2–30 harf. Listeden çıkarılan kategoriyi seçmiş aileler onu göstermeye devam eder; yeniden seçilemez.',
+    type: 'text',
+    bounds: { max: 600 },
+    parse(v) {
+      const xs = categoriesOf(v);
+      if (!xs) bad('Aile kategorileri: virgülle ayrılmış 1–16 kategori yaz, her biri 2–30 harf ve hepsi farklı');
+      return xs.join(', ');
+    },
+    big: () => false,
+    impact: (before, after) => `Aile kategorileri: ${(categoriesOf(before) ?? []).join(', ')} → ${(categoriesOf(after) ?? []).join(', ')}.`,
+  },
   ...roomEntries(FAMILY_AMOUNTS),
   ...roomEntries(ROOM_LEVEL_AMOUNTS),
   ...roomEntries(RANK_AMOUNTS),
@@ -1570,6 +1663,8 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     // As written ("0, 10, 30"); bonds.mjs reads it with bond-rules.mjs levelsOf.
     bondLevels: val('bond_levels'),
     ...Object.fromEntries(Object.entries(FAMILY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    familyRankNames: val('family_rank_names'),
+    familyCategories: val('family_categories'),
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),

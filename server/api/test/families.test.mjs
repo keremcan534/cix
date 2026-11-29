@@ -1,5 +1,6 @@
 // Aile (families.mjs) against a real Postgres: founding fee once, one family per person, open and approved joins,
-// roles, kicking, handing over, the chat, power from gifts, profiles and account deletion.
+// roles, kicking, handing over, the chat, power from gifts, profiles and account deletion. Faz 1's ranks, conditions,
+// handover, disband, link and staff: family-core.test.mjs.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,8 +17,8 @@ const ok = async (p, what) => {
   return j;
 };
 const topUp = (s) => ok(call('POST', '/api/wallet/test-topup', { amount: 10000, ref: rnd(6) }, s), 'yükleme');
-/** Founding as a newer app does: with the fee it showed (Canlı ayarlar › Aile kurma ücreti, 4999 by default). */
-const PRICE = 4999;
+/** Founding as a newer app does: with the fee it showed (Canlı ayarlar › Aile kurma ücreti, 5000 by default). */
+const PRICE = 5000;
 const found = (s, name, ref = rnd(6), price = PRICE) => call('POST', '/api/families', { name, ref, ...(price !== null && { price }) }, s);
 
 describe('Aile', () => {
@@ -33,6 +34,8 @@ describe('Aile', () => {
   });
 
   test('kurma: ücret bir kez, tek aile, aynı isim yok', async () => {
+    // New test accounts are level 0 and a minute old: the founding conditions are family-core.test.mjs's.
+    await h.easyFamilies();
     const a = await signUp('Lider');
     assert.equal((await found(a.session, 'Kartallar'))[0], 409, 'jetonsuz kurulamaz');
     await topUp(a.session);
@@ -93,11 +96,18 @@ describe('Aile', () => {
     assert.equal(kicked.members.length, 2);
     assert.equal((await ok(call('GET', '/api/family', null, y.session), 'çıkan')).family, null);
 
-    // The leader leaves: the helper leads; the last one out closes the family.
-    await ok(call('POST', '/api/family/leave', {}, lead.session), 'lider ayrılır');
+    // The leader can't leave others behind; an older app's "Liderliği devret" becomes an offer the helper accepts.
+    const [lst, lj] = await call('POST', '/api/family/leave', {}, lead.session);
+    assert.deepEqual([lst, lj.code], [409, 'leader_must_hand_over']);
+    const [rst, rj] = await call('POST', '/api/family/role', { userId: x.user.id, role: 'owner' }, lead.session);
+    assert.deepEqual([rst, rj.code], [409, 'transfer_offered'], rj.error);
+    assert.equal((await ok(call('GET', '/api/family', null, x.session), 'teklif')).offer.from.id, lead.user.id);
+    await ok(call('POST', '/api/family/transfer/answer', { accept: true }, x.session), 'kabul');
     const after = await ok(call('GET', '/api/family', null, x.session), 'yeni lider');
     assert.equal(after.myRole, 'owner');
     assert.equal(after.family.leader.id, x.user.id);
+    assert.deepEqual(after.members.map((m) => [m.name, m.role, m.rank]), [['Üye1', 'owner', 'reis'], ['Başkan', 'helper', 'yardimci']]);
+    await ok(call('POST', '/api/family/leave', {}, lead.session), 'eski lider ayrılır');
     await ok(call('POST', '/api/family/leave', {}, x.session), 'son kişi');
     assert.equal((await call('GET', `/api/family?id=${family.id}`, null, x.session))[0], 404, 'aile kapandı');
     assert.equal((await call('POST', '/api/family/leave', {}, x.session))[0], 409);
@@ -116,15 +126,20 @@ describe('Aile', () => {
     assert.deepEqual(chat.messages.map((x) => x.text), ['Herkese selam']);
     assert.deepEqual((await ok(call('GET', `/api/family/chat?after=${m.message.id}`, null, a.session), 'yeni')).messages, []);
 
-    // A gift sent after joining counts towards the family's power.
+    // A gift sent after joining counts towards the family's power: the lists read the minute's count (every second here).
     await ok(call('POST', '/api/gifts/send', { to: out.user.id, giftId: 'g4', count: 1, ref: rnd(6) }, a.session), 'hediye');
-    const list = await ok(call('GET', '/api/families?q=Yıldız', null, out.session), 'liste');
-    const f = list.families.find((x) => x.id === family.id);
+    let list;
+    let f;
+    for (let i = 0; i < 50 && !(f?.power > 0); i++) {
+      if (i) await new Promise((r) => setTimeout(r, 200));
+      list = await ok(call('GET', '/api/families?q=Yıldız', null, out.session), 'liste');
+      f = list.families.find((x) => x.id === family.id);
+    }
     assert.ok(f.power > 0 && f.weekly === f.power, JSON.stringify(f));
     assert.equal(list.mine, null);
 
     const prof = await ok(call('GET', `/api/user?id=${a.user.id}`, null, out.session), 'profil');
-    assert.deepEqual(prof.family, { id: family.id, name: 'Yıldızlar', role: 'owner' });
+    assert.deepEqual(prof.family, { id: family.id, name: 'Yıldızlar', role: 'owner', rank: 'reis', tag: '', emblem: 'cadir', color: 'turkuaz' });
     assert.equal(prof.agency, null);
 
     await ok(call('DELETE', '/api/me', null, a.session), 'hesap silme');

@@ -201,6 +201,9 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM family_requests WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_invites WHERE user_id = $1', [id]);
     await c.query('DELETE FROM family_messages WHERE author = $1', [id]);
+    // Aile Faz 1: offers made to them end and the invite links they made stop working.
+    await c.query("UPDATE family_transfers SET outcome = 'cancelled', answered_at = now() WHERE outcome IS NULL AND (to_user = $1 OR from_user = $1)", [id]);
+    await c.query('UPDATE family_invite_links SET revoked_at = now() WHERE created_by = $1 AND revoked_at IS NULL', [id]);
     // Their lines in agency groups (agency-chat.mjs).
     await c.query('DELETE FROM agency_messages WHERE author = $1', [id]);
     // No longer an agency assistant (agency-assistants.mjs): no share from now on; the share records stay.

@@ -476,11 +476,25 @@ export async function exportOf(c, uid) {
   };
 
   const family = {
-    membership: await all('SELECT f.id, f.name, m.role, m.joined_at FROM family_members m JOIN families f ON f.id = m.family_id WHERE m.user_id = $1', (x) => ({
+    membership: await all('SELECT f.id, f.name, m.role, m.rank, m.joined_at FROM family_members m JOIN families f ON f.id = m.family_id WHERE m.user_id = $1', (x) => ({
       family: { id: num(x.id), name: x.name },
       role: x.role,
+      rank: x.rank,
       since: x.joined_at,
     })),
+    // Aile Faz 1: what the families' history says about me (joins, leaves, ranks), the leadership offers made to or by
+    // me, and the invite links I made. The managers' reasons for putting someone out are theirs, not in here.
+    history: await all(
+      "SELECT l.family_id, l.kind, l.created_at, l.detail - 'reason' AS detail FROM family_log l WHERE (l.target = $1 OR l.actor = $1) AND l.scope = 'social' ORDER BY l.id",
+      (x) => ({ family: num(x.family_id), kind: x.kind, at: x.created_at, detail: x.detail }),
+    ),
+    transfers: await all('SELECT family_id, from_user = $1 AS mine, created_at, outcome FROM family_transfers WHERE from_user = $1 OR to_user = $1 ORDER BY id', (x) => ({
+      family: num(x.family_id),
+      offeredByMe: x.mine,
+      at: x.created_at,
+      outcome: x.outcome ?? 'open',
+    })),
+    links: await all('SELECT family_id, created_at, expires_at, uses FROM family_invite_links WHERE created_by = $1 ORDER BY created_at', (x) => ({ family: num(x.family_id), at: x.created_at, until: x.expires_at, uses: x.uses })),
     led: await all('SELECT id, name, tag, announcement, created_at, closed_at FROM families WHERE leader = $1 ORDER BY id', (x) => ({
       id: num(x.id),
       name: x.name,
@@ -489,7 +503,7 @@ export async function exportOf(c, uid) {
       createdAt: x.created_at,
       closedAt: x.closed_at,
     })),
-    requests: await all('SELECT family_id, created_at FROM family_requests WHERE user_id = $1', (x) => ({ family: num(x.family_id), at: x.created_at })),
+    requests: await all('SELECT family_id, note, created_at FROM family_requests WHERE user_id = $1', (x) => ({ family: num(x.family_id), note: x.note ?? '', at: x.created_at })),
     invites: await all('SELECT i.family_id, i.invited_by, u.name, i.created_at FROM family_invites i LEFT JOIN users u ON u.id = i.invited_by WHERE i.user_id = $1', (x) => ({
       family: num(x.family_id),
       by: person(x.invited_by, x.name),
