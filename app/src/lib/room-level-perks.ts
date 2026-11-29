@@ -46,20 +46,7 @@ export const ROOM_XP_HOWTO =
   'Odada gönderilen her hediyenin jetonu oda sahibine XP olur (1 jeton = 1 XP). Çanta’dan gönderilen hediyeler sayılmaz. Seviye düşmez; oda kapanıp yeniden açılınca da korunur.';
 
 // --- Oda Seviyesi screen (app/oda-seviye) ---------------------------------------------------------------------------
-/** The level groups as the badges draw them (components/RoomArt ROOM_LEVEL_ART): a name and the card's colours. */
-export type RoomTier = { name: string; from: number; to: number; colors: [string, string]; accent: string };
-export const ROOM_TIERS: readonly RoomTier[] = [
-  { name: 'Bronz', from: 1, to: 2, colors: ['#6B3F22', '#2A160D'], accent: '#E6A86E' },
-  { name: 'Gümüş', from: 3, to: 4, colors: ['#4A5568', '#1A202C'], accent: '#DDE3EA' },
-  { name: 'Altın', from: 5, to: 6, colors: ['#7A5A12', '#2E2106'], accent: '#F5C878' },
-  { name: 'Madalya', from: 7, to: 8, colors: ['#7C2D12', '#2D0F05'], accent: '#FDBA74' },
-  { name: 'Nişan', from: 9, to: 9, colors: ['#1E3A8A', '#0D1530'], accent: '#A5C8FF' },
-  { name: 'Kalp', from: 10, to: 11, colors: ['#8A1650', '#33071F'], accent: '#F9A8D4' },
-  { name: 'Elmas', from: 12, to: 13, colors: ['#0E6378', '#062530'], accent: '#7EE8FA' },
-  { name: 'Taç', from: 14, to: 14, colors: ['#6B21A8', '#250A45'], accent: '#E9D5FF' },
-  { name: 'Efsane', from: 15, to: 15, colors: ['#A3123A', '#2A0814'], accent: '#FDE68A' },
-];
-export const roomTierOf = (level: number): RoomTier => ROOM_TIERS.find((t) => level >= t.from && level <= t.to) ?? ROOM_TIERS[0];
+// Each level's name, colour and badge: lib/room-level-theme.
 
 /** Where a room stands: its next level (null at the top), the XP still needed, and how far it is between the two (0–1). */
 export function roomLevelProgress(xp: number, level: number): { next: number | null; need: number; pct: number } {
@@ -75,4 +62,27 @@ export function roomLevelProgress(xp: number, level: number): { next: number | n
  */
 export function roomPerksUpTo(rows: readonly RoomLevelRow[], level: number): { text: string; level: number }[] {
   return rows.filter((r) => r.level <= level).flatMap((r) => r.opens.filter((o) => !/^\d+ mikrofon$/.test(o)).map((text) => ({ text, level: r.level })));
+}
+
+/**
+ * What the levels before `level` opened (the level screen's "Önceden açılanlar", so nothing shows twice beside "Lv.N
+ * ile açılanlar"), with the level each came at; the mic counts are left out (the card's numbers show them).
+ */
+export function roomPerksBefore(rows: readonly RoomLevelRow[], level: number): { text: string; level: number }[] {
+  return roomPerksUpTo(rows, level - 1);
+}
+
+/**
+ * Where a room of `myLevel` with `xp` stands against level `level` (the level screen's card): a level below it is
+ * done, its own level shows the way to the next, a level above shows how far the room is to it (0–1) and the XP left.
+ */
+export function roomLevelStanding(level: number, myLevel: number, xp: number): { kind: 'open' | 'here' | 'locked'; pct: number; line: string } {
+  const fmt = (n: number) => n.toLocaleString('tr-TR');
+  if (level < myLevel) return { kind: 'open', pct: 1, line: 'Bu seviye açık' };
+  if (level === myLevel) {
+    const p = roomLevelProgress(xp, myLevel);
+    return { kind: 'here', pct: p.pct, line: p.next === null ? 'Oda en yüksek seviyede' : `Sonraki seviye için: ${fmt(p.need)} XP` };
+  }
+  const need = ROOM_XP_THRESHOLDS[level - 1] ?? 0;
+  return { kind: 'locked', pct: need > 0 ? Math.min(1, Math.max(0, xp / need)) : 1, line: `Bu seviye için ${fmt(Math.max(0, need - xp))} XP daha` };
 }
