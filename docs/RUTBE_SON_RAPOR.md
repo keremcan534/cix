@@ -14,6 +14,7 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | 1 | Panel | similarclup-finance-control#37 | Rütbe ayrıcalıkları sayfası: matris, sürümler, kişinin rütbesi, askıya alma |
 | 2 | Panel | similarclup-finance-control#40 | Hediyeler: Rütbe rafı ve en düşük rütbe |
 | 3 | Panel | similarclup-finance-control#43 | Kişinin rütbesi: oda karşılama mesajını kaldırma |
+| 3b | Panel | similarclup-finance-control#45 | Kademe eşyaları sekmesi |
 | 4 | Uygulama | cix#244 | Faz 0: durum matrisi |
 | 5 | Uygulama | cix#246 | Faz 1: merkezi ayrıcalık motoru |
 | 6 | Uygulama | cix#251 | Faz 2: kimlik ve prestij (rozet, ad stili, Rütbeliler, kart, Rütbe Ayrıcalıklarım) |
@@ -21,7 +22,8 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | 8 | Uygulama | cix#256 | Faz 3 (ikinci kısım): Rütbe Hediyeleri |
 | 9 | Uygulama | cix#257 | Faz 4: mesaj balonu, sohbet teması, profil bandı ve ışığı, ziyaretçi geçmişi |
 | 10 | Uygulama | cix#258 | Faz 5: oda karşılama mesajı |
-| 11 | Uygulama | bu PR (Faz 6) | Faz 6: süre bildirimleri ve alım önizlemesi; bu rapor (Faz 7) |
+| 11 | Uygulama | cix#260 | Faz 6: süre bildirimleri ve alım önizlemesi; bu rapor (Faz 7) |
+| 12 | Uygulama | cix#{C8} | Faz 8: sahiplerin kararları (ziyaret 30 gün, kademe eşyaları, giriş müziği, çeviri) |
 
 ## 25 ayrıcalığın durumu
 
@@ -31,26 +33,26 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | # | Ayrıcalık | Kademe | Sunucu | Uygulama | Panel | Kontrol | Test | Durum |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Rütbe rozeti | R1+ | ✓ | ✓ profil, kart, koltuk, oda sohbeti, oda listesi, mesajlar, sıralama; gizlenebilir | ✓ | ✓ | ✓ | **Var** (aile listeleri Aile sistemiyle) |
-| 2 | Özel profil çerçevesi | R1+ | — | — | ✓ | — | — | **Yakında**: 5 çerçeve dosyası |
-| 3 | Rütbe giriş animasyonu | R1+ | ✓ | ✓ bant ve "⚔️ Kont Ada aramıza katıldı", dakikada bir, oda sahibi sınırı | ✓ | ✓ | ✓ | **Kısmen**: kademe animasyonları (medya) |
+| 2 | Özel profil çerçevesi | R1+ | ✓ | ✓ (Mağaza çerçevesi gibi görünür) | ✓ Kademe eşyaları | ✓ | ✓ | **Panelden çerçeve bağlanınca açılır**; o güne kadar Yakında |
+| 3 | Rütbe giriş animasyonu | R1+ | ✓ | ✓ bant ve "⚔️ Kont Ada aramıza katıldı", dakikada bir, oda sahibi sınırı | ✓ + Kademe eşyaları | ✓ | ✓ | **Var**; kademe giriş videosu panelden bağlanınca o da oynar |
 | 4 | Kullanıcı adı stili | R1+ | ✓ | ✓ 7 stil, kademeye göre | ✓ | ✓ | ✓ | **Var** |
 | 5 | Rütbeliler listesi | R1+ | ✓ | ✓ oda kullanıcı listesinde sekme | ✓ | ✓ | ✓ | **Var** |
 | 6 | Özel profil kartı | R1+ | ✓ | ✓ kademe tasarımı | ✓ | ✓ | ✓ | **Var** |
-| 7 | Mikrofon efekti | R1+ | — | — | ✓ | — | — | **Yakında**: 5 efekt dosyası |
+| 7 | Mikrofon efekti | R1+ | ✓ | ✓ (Mağaza efekti gibi) | ✓ Kademe eşyaları | ✓ | ✓ | **Panelden efekt bağlanınca açılır**; o güne kadar Yakında |
 | 8 | Hareketli emojiler | R1+ | — | — | ✓ | — | — | **Yakında**: 20 emoji dosyası; gönderim telefondan telefona, sunucu denetimi için tasarım kararı |
 | 9 | Rütbeye özel hediyeler | R1–R5 | ✓ | ✓ Rütbe rafı, kilit | ✓ hediye formu | ✓ | ✓ | **Altyapı var**: raf boşken Yakında; 10 hediyenin görseli ve fiyatı sizden |
 | 10 | Mesaj balonu | R2+ | ✓ | ✓ Mesajlar'da kademe balonu | ✓ | ✓ | ✓ | **Kısmen**: aile sohbeti Aile sistemiyle |
 | 11 | Hareketli profil fotoğrafı | R2+ | — | — | ✓ | — | — | **Yakında**: sunucuda dosya içi doğrulama ve moderasyon |
 | 12 | Sohbet teması | R2+ | ✓ | ✓ kendi Mesajlar ekranında ton | ✓ | ✓ | ✓ | **Var** |
 | 13 | Profil arka planı | R2+ | ✓ | ✓ kademe bandı (kodla çizilir) | ✓ | ✓ | ✓ | **Kısmen**: kademe görselleri gelirse onlarla |
-| 14 | Ziyaretçi geçmişi | R2+ (3/7/15/30 gün) | ✓ | ✓ adıyla + eskiler bulanık | ✓ | ✓ | ✓ | **Kısmen**: ziyaretler 7 gün saklanıyor (15/30 gün kararı) |
+| 14 | Ziyaretçi geçmişi | R2+ (3/7/15/30 gün) | ✓ | ✓ adıyla + eskiler bulanık | ✓ | ✓ | ✓ | **Var** (ziyaretler 30 gün saklanıyor) |
 | 15 | Profil animasyonu | R3+ | ✓ | ✓ kademe simgesi ışıltısı; "Animasyonları azalt"ta durur | ✓ | ✓ | ✓ | **Kısmen**: animasyon dosyaları gelirse onlarla |
 | 16 | Dinamik oda kapağı | R3+ (1/3/5 oda) | — | — | ✓ | — | — | **Yakında**: hareketli kapak yükleme, doğrulama, moderasyon |
 | 17 | Oda karşılama mesajı | R3+ | ✓ | ✓ yazma, önizleme, aç/kapa; girene sistem satırı | ✓ + moderasyon | ✓ | ✓ | **Var** |
-| 18 | Oda mesaj çevirisi | R3+ (50/150/500) | ◐ kota motoru hazır | — | ✓ | ✓ | ✓ kota | **Sağlayıcı bekliyor** |
+| 18 | Oda mesaj çevirisi | R3+ (50/150/500) | ✓ Google, günlük sınır | ✓ "Çevir" / "Orijinali göster" | ✓ kota ve günlük sınır | ✓ | ✓ | **Google anahtarı girilince açılır** (`GOOGLE_TRANSLATE_KEY`) |
 | 19 | Aile mesaj çevirisi | R3+ | ◐ | — | ✓ | — | — | **Sağlayıcı ve Aile sistemi bekliyor** |
 | 20 | Özel oda arka planı | R4 1, R5 3 oda | — | — | ✓ (ek ücret 0) | — | — | **Yakında**: kendi resmini koymak bugün ücretli ürün; rütbeye ücretsiz vermek sizin kararınız |
-| 21 | Oda giriş müziği | R4+ | — | — | ✓ | — | — | **Yakında**: lisanslı sesler |
+| 21 | Oda giriş müziği | R4+ | ✓ | ✓ 5 müzik, dinle ve seç; girişte kısık sesle | ✓ | ✓ | ✓ | **Var** (sesleri ekip üretti) |
 | 22 | Gelişmiş Aile arması | R4+ | — | — | ✓ | — | — | **Aile sistemi bekliyor** |
 | 23 | Kişiselleştirilmiş giriş efekti | R5 | — | — | ✓ | — | — | **Yakında**: şablonlar ve onay kuyruğu |
 | 24 | Özel Rütbe hediye kataloğu | R5 | ✓ | ✓ | ✓ | ✓ | ✓ | **Altyapı var**: Dük hediyeleri eklenince açılır |
@@ -101,10 +103,11 @@ hediyeleri listelemez; süre bildirimlerini Similar Ekibi kartı olarak görür;
 
 ## Sizden beklenen dosyalar
 
-- 5 kademe çerçevesi (PNG/WebP/SVGA), 5 mikrofon efekti, 20 hareketli emoji, kademe giriş animasyonları (SVGA/MP4).
+- 5 kademe çerçevesi, 5 mikrofon efekti ve kademe giriş videoları: Mağaza'ya yüklenip panelden kademeye bağlanır
+  (Kademe eşyaları). Rütbe emojileri "Yakında" kaldı.
 - 10 Rütbe hediyesinin görseli/videosu ve **jeton fiyatı**; Dük kataloğu.
 - İsteğe bağlı: kademe profil arka planı ve profil animasyonu dosyaları (şimdilik kodla çiziliyor).
-- Oda giriş müziği için lisanslı kısa sesler.
+- Oda giriş müziği: gerekmiyor, sesleri ekip üretti (`app/scripts/make-entry-music.mjs`).
 
 ## Gerçek telefonda denenmesi gerekenler
 
@@ -114,19 +117,18 @@ Mesajlar'da kademe balonu (açık ve koyu tema) ve kendi ekranındaki ton; profi
 ("Animasyonları azalt" açıkken durmalı); Rütbe rafı ve kilitli hediye; süre bildiriminin telefona gelmesi;
 ziyaretçi listesinde adlı ve bulanık satırlar; SVGA/MP4 giriş efektlerinin sesi.
 
-## Kararınız gereken konular (önerimle)
+## Sahiplerin kararları (29 Kasım 2026)
 
-[`RUTBE_FAZ_PLANI.md`](RUTBE_FAZ_PLANI.md) "Sahiplerin kararı gereken konular": ekranda kalan şartname dışı "Yakında"
-hakları (öneri: 4'ünü kaldıralım), "Profil çerçevesi"ni Yakında yapmak, yükseltme fiyatı (öneri: bugünkü gibi),
-yenileme fiyatı (öneri: aynı), rütbe hediyelerinin görsel ve fiyatı, çeviri sağlayıcısı ve bütçesi, oda arka planı ek
-ücreti (öneri: kapalı), ziyaretçi geçmişi 30 gün saklama (öneri: 30 güne çıkalım, gizlilik metnine yazalım), askıda
-sürenin işlemesi (öneri: böyle kalsın), medya, ziyaretçileri Rütbe'nin de görmesi (öneri: şartnamedeki gibi açık).
-Yeni ikisi:
+13 konunun cevabı [`RUTBE_FAZ_PLANI.md`](RUTBE_FAZ_PLANI.md)'de. Faz 8 bunları uyguladı: ziyaretler 30 gün (gizlilik
+metni §5), çerçeve / mikrofon efekti / giriş efekti panelden bağlanınca açılır, giriş müziği sesleri ekipten, çeviri
+Google ile günlük sınırla. Bugünkü gibi kalanlar: şartname dışı "Yakında" haklar, yükseltme ve yenileme fiyatı, askıda
+sürenin işlemesi, oda arka planı ek ücretinin kapalı olması, ziyaretçileri rütbenin de görmesi. "Yakında" kalanlar:
+rütbe emojileri; özel oda arka planı (rütbeye ücretsiz, ama yüklenen resimler denetlenmeye başlayınca).
 
-12. **Özel oda arka planı rütbeye ücretsiz mi?** Bugün odaya kendi resmini koymak süreli, ücretli bir ürün. Şartname
-    R4'e 1, R5'e 3 odada veriyor. Önerim: rütbeye ücretsiz verelim ama yükleme moderasyonu gelene kadar açmayalım.
-13. **Rütbe emojileri.** Emojiler telefondan telefona gidiyor, sunucu gönderimi göremiyor; şartname sunucu denetimi
-    istiyor. Önerim: rütbe emojileri sunucudan geçen oda mesajı olarak gönderilsin (ayrı bir iş).
+**Sizin yapacağınız:** Google Cloud'da Translation API anahtarı alıp GitHub › Settings › Secrets › Actions'a
+`GOOGLE_TRANSLATE_KEY` olarak eklemek; Mağaza'ya kademe çerçevelerini, mikrofon efektlerini ve giriş videolarını yükleyip
+panel › Rütbe ayrıcalıkları › Kademe eşyaları'ndan bağlamak; rütbe hediyelerinin görsel ve fiyatı; site sayfalarını
+(`docs/yasal/siteye-aktar.py`) gizlilik metni değiştiği için yeniden üretmek.
 
 ## Bulunan eski hatalar
 

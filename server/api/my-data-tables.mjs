@@ -38,6 +38,7 @@ export const NOT_EXPORTED = {
   staff_assignments: 'staff roles in agencies, set by staff',
   live_settings: 'platform settings, set by staff',
   level_settings: 'platform settings, set by staff (Seviye ayarları: which staff member saved them)',
+  rank_items: 'platform settings, set by staff (Kademe eşyaları: which staff member linked a Mağaza item to a Rütbe tier)',
   rank_room_welcome_seen: 'when a room’s Rütbe karşılama mesajı last showed to someone (its repeat limit), nothing they wrote or chose',
   rank_privilege_versions: 'platform settings, set by staff (Rütbe ayrıcalık matrisi: which staff member saved each version)',
   level_rewards: 'platform settings, set by staff (Seviye ödülleri: which staff member made or removed a reward)',
