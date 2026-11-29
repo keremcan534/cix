@@ -11,14 +11,14 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { KalpHeart } from '@/components/kalp-heart';
-import { EndSheet, RelHeart } from '@/components/relationship';
+import { AwardChip, EndSheet, RelHeart } from '@/components/relationship';
 import { Text } from '@/components/text';
 import { Avatar, Header, Screen } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { message } from '@/lib/live';
 import { liveRespondBond, liveWithdrawBond } from '@/lib/live/bonds';
 import { markVisit, useRelationshipMe } from '@/lib/live/relationships';
-import { heartProgressText, timeLeft, type Proposal, type RelToday } from '@/lib/relationship-view';
+import { heartProgressText, rankChangeText, rankScoreText, timeLeft, type Proposal, type RankMine, type RelToday } from '@/lib/relationship-view';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -103,6 +103,7 @@ export default function RelationshipCenter() {
                     </Pressable>
                   </View>
                   <Text style={styles.title}>{rel.heart.title}</Text>
+                  {rel.award && <AwardChip award={rel.award} />}
                   <Text style={styles.heroDim}>
                     {fmt(rel.days)}. gün{rel.since ? ` · ${dateTr(rel.since)} tarihinden beri` : ''}
                   </Text>
@@ -129,9 +130,12 @@ export default function RelationshipCenter() {
                 </LinearGradient>
 
                 <View style={styles.quick}>
-                  <QuickLink icon="podium-outline" label="Kalp Seviyeleri" onPress={() => router.push('/iliski/seviyeler')} />
+                  <QuickLink icon="heart-circle-outline" label="Kalp Seviyeleri" onPress={() => router.push('/iliski/seviyeler')} />
+                  <QuickLink icon="podium-outline" label="Sıralama" onPress={() => router.push('/iliski/siralama')} />
                   <QuickLink icon="shield-checkmark-outline" label="Ayarlar" onPress={() => router.push('/iliski/ayarlar')} />
                 </View>
+
+                {rel.weekRank && <WeekRankCard rank={rel.weekRank} />}
 
                 {rel.today && <TodayCard today={rel.today} partner={rel.partner.name} />}
 
@@ -214,6 +218,26 @@ export default function RelationshipCenter() {
         )}
       </SafeAreaView>
     </Screen>
+  );
+}
+
+/** This week's place in Çift Sıralaması (spec §17: Haftalık sıra). */
+function WeekRankCard({ rank }: { rank: RankMine }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const text = rank.hidden ? 'Sıralamada görünmüyorsunuz' : rank.rank === null ? 'Bu hafta henüz puanınız yok' : `Bu hafta ${rank.rank}. sıradasınız`;
+  return (
+    <Pressable onPress={() => router.push('/iliski/siralama')} style={({ pressed }) => [styles.card, styles.rankCard, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+      <Ionicons name="trophy-outline" size={22} color={colors.gold} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.cardTitle}>{text}</Text>
+        <Text style={styles.small}>{rank.hidden ? 'İlişki ayarlarından açabilirsiniz.' : `Haftalık puan: ${rankScoreText('week', rank.score)}`}</Text>
+      </View>
+      {!rank.hidden && rank.rank !== null && (
+        <Text style={[styles.rankChange, { color: rank.change === null || rank.change === 0 ? colors.textDim : rank.change > 0 ? colors.green : '#E5484D' }]}>{rankChangeText(rank.change)}</Text>
+      )}
+      <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+    </Pressable>
   );
 }
 
@@ -340,6 +364,8 @@ const useStyles = makeStyles(({ colors, ink }) => ({
   quick: { flexDirection: 'row', gap: 10 },
   quickItem: { flex: 1, alignItems: 'center', gap: 6, backgroundColor: colors.card, borderRadius: 16, paddingVertical: 14 },
   quickText: { color: colors.text, fontWeight: '700', fontSize: 13 },
+  rankCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rankChange: { color: colors.green, fontWeight: '800', fontSize: 13 },
   card: { backgroundColor: colors.card, borderRadius: 18, padding: 14, gap: 4 },
   cardTitle: { color: colors.text, fontWeight: '800', fontSize: 15.5 },
   section: { color: colors.text, fontWeight: '800', fontSize: 15, marginTop: 6 },

@@ -13,9 +13,12 @@
 //   POST  /api/relationships/visit              → { today }                (I opened İlişki Merkezi today: the visit's İDP)
 //   POST  /api/relationships/celebrated { id, level } → { seen }           (this phone played the level-up)
 //   GET   /api/relationships/xp?offset=         → { events, next }          (İDP history, the two of us only)
+//   GET   /api/relationships/rankings?board=&offset= → { board, period, rows, next, mine, weights, last }  (Faz 3)
 //   GET   /api/admin/relationships?q=&status=&offset= → { relationships, total, next }   (panel: Kayıt inceleme)
 //   GET   /api/admin/relationships/stats        → { stats }                                (panel: Özet)
 //   POST  /api/admin/relationships/xp { id, amount, reason } → { event }                (panel: a correction, audited)
+//   GET   /api/admin/relationships/rankings?board=&period= → { board, period, rows, closings }  (panel: Sıralama izleme)
+//   POST  /api/admin/relationships/rankings/close { board, period } → { closed }       (panel: close a period, audited)
 // Faz 2 (relationship-xp.mjs): my relationship carries its heart (Kalp Seviyesi, İDP, progress), today's İDP by
 // source, the latest points, the rights it has and the next level's, and a level-up this phone hasn't played.
 //
@@ -28,6 +31,7 @@ import { relRules, relationshipOf } from './relationship-core.mjs';
 import { FREE_PROPOSAL, FREE_PROPOSAL_NAME, PREF_FIELDS, PREF_KEYS, REL_PRIVILEGES, XP_SOURCES, heartView, prefsOf, relLevelTable, relPrivilegesAt, relPrivilegesOf, relRulesOf, relationshipDays, sharedPrefs } from './relationship-rules.mjs';
 import { queueXp, visitXp } from './relationship-xp.mjs';
 import { panelDetail } from './panel.mjs';
+import { RANK_BOARDS, RANK_PAGE, awardOf, board as rankBoard, closePeriod } from './relationship-ranks.mjs';
 import { catalogLooks } from './bond-looks.mjs';
 
 const person = (id, name, avatar, no) => ({ id, name, avatarUrl: avatar ?? null, ...(no !== undefined ? { publicNo: publicNoOf({ public_no: no }) } : {}) });
@@ -200,13 +204,84 @@ const ADMIN_PAGE = 50;
 /** A 12-digit number (or a part of a name) a staff member searches by; '' for all. */
 const searchOf = (v) => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
 
+// --- Çift Sıralaması (Faz 3; relationship-ranks.mjs) ---------------------------------------------------------------
+const WEIGHT_KEYS = { days: 'relRankWDays', room: 'relRankWRoom', chat: 'relRankWChat', task: 'relRankWTask', event: 'relRankWEvent', gift: 'relRankWGift' };
+const weightsNow = () => {
+  const r = relRulesOf(live());
+  return Object.fromEntries(Object.entries(WEIGHT_KEYS).map(([k, f]) => [k, r[f]]));
+};
+/** Places moved since today began (+ up); null: not ranked at the day's start. */
+const changeOf = (b, c) => (c.rank && b.marks?.has(c.id) ? b.marks.get(c.id) - c.rank : null);
+const rankRow = (b, c) => ({
+  rank: c.rank,
+  id: c.id,
+  a: person(c.a.id, c.a.name, c.a.avatarUrl),
+  b: person(c.b.id, c.b.name, c.b.avatarUrl),
+  level: c.showLevel ? c.level : null,
+  score: c.score,
+  change: changeOf(b, c),
+});
+/** A couple's own place on a board (shown to the two of them even when the ranking hides them). */
+async function myPlace(name, bondId) {
+  const b = await rankBoard(name);
+  const c = b.mine.get(bondId);
+  if (!c) return { id: bondId, rank: null, score: 0, change: null, hidden: false, parts: null };
+  return { id: bondId, rank: c.rank, score: c.score, change: changeOf(b, c), hidden: !c.visible, parts: c.parts ?? null };
+}
+/** The last closed week or month: its first three and their awards. */
+async function lastPeriod(name) {
+  if (name !== 'week' && name !== 'month') return null;
+  const cl = (await db.query(`SELECT period_start::text AS start FROM relationship_rank_closings WHERE board = $1 AND couples >= 0 ORDER BY period_start DESC LIMIT 1`, [name])).rows[0];
+  if (!cl) return null;
+  const r = await db.query(
+    `SELECT r.rank, r.bond_id, r.score, ua.id AS a, ua.name AS a_name, ua.avatar_url AS a_avatar, ub.id AS b, ub.name AS b_name, ub.avatar_url AS b_avatar, w.title
+       FROM relationship_rank_results r JOIN bonds x ON x.id = r.bond_id JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
+       LEFT JOIN relationship_awards w ON w.bond_id = r.bond_id AND w.board = r.board AND w.period_start = r.period_start
+      WHERE r.board = $1 AND r.period_start = $2::date AND r.rank <= 3 ORDER BY r.rank`,
+    [name, cl.start],
+  );
+  return {
+    start: cl.start,
+    rows: r.rows.map((x) => ({ rank: x.rank, id: Number(x.bond_id), a: person(x.a, x.a_name, x.a_avatar), b: person(x.b, x.b_name, x.b_avatar), level: null, score: Number(x.score), change: null, title: x.title ?? null })),
+  };
+}
+const boardOf = (v) => (RANK_BOARDS.includes(v) ? v : null);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 export const relationshipRoutes = {
+  async 'GET /api/relationships/rankings'(req, url) {
+    const me = await auth(req);
+    limit(`relrank:${me.id}`, 120);
+    const name = boardOf(url.searchParams.get('board') ?? 'week');
+    if (!name) throw new HttpError(400, 'Geçersiz sıralama');
+    const offset = int(Number(url.searchParams.get('offset') ?? 0), 0, 10_000) ?? 0;
+    const b = await rankBoard(name);
+    // Couples with someone I block or who blocks me are left out of my list (their places stay as they are).
+    const bl = await db.query('SELECT blocked AS id FROM blocks WHERE blocker = $1 UNION SELECT blocker FROM blocks WHERE blocked = $1', [me.id]);
+    const away = new Set(bl.rows.map((x) => x.id));
+    const rows = away.size ? b.rows.filter((c) => !away.has(c.a.id) && !away.has(c.b.id)) : b.rows;
+    const page = rows.slice(offset, offset + RANK_PAGE);
+    const mineId = await relationshipOf(db, me.id);
+    return {
+      board: name,
+      period: b.span,
+      updatedAt: b.at,
+      rows: page.map((c) => rankRow(b, c)),
+      next: offset + page.length < rows.length ? offset + page.length : null,
+      mine: mineId ? await myPlace(name, mineId) : null,
+      weights: name === 'week' || name === 'month' ? weightsNow() : null,
+      last: offset === 0 ? await lastPeriod(name) : null,
+    };
+  },
+
   async 'GET /api/relationships/me'(req) {
     const me = await auth(req);
     const bondId = await relationshipOf(db, me.id);
     const x = bondId ? await relationshipRow(db, bondId) : null;
     const prefs = prefsOf(await myPrefs(me.id));
-    const rel = x ? { ...mine(x, me.id), today: await todayOf(x, me.id), recent: (await recentOf(Number(x.id))).events } : null;
+    const rel = x
+      ? { ...mine(x, me.id), today: await todayOf(x, me.id), recent: (await recentOf(Number(x.id))).events, weekRank: await myPlace('week', Number(x.id)), award: await awardOf(Number(x.id)) }
+      : null;
     return { relationship: rel, ...(await proposals(me.id)), prefs, rules: relationshipCatalog() };
   },
 
@@ -254,12 +329,12 @@ export const relationshipRoutes = {
     const x = await relationshipRow(db, bondId);
     if (!x || x.status !== 'active') return { relationship: null };
     // One of the two: always theirs. Anyone else: only if both partners show it and neither blocks the viewer.
-    if (me.id === x.a || me.id === x.b) return { relationship: { ...seen(x), heart: heartView(x.xp, relLevelTable(live())), perks: cardPerks(x.xp), mine: true } };
+    if (me.id === x.a || me.id === x.b) return { relationship: { ...seen(x), heart: heartView(x.xp, relLevelTable(live())), perks: cardPerks(x.xp), award: await awardOf(Number(x.id)), mine: true } };
     if (!sharedPrefs(x.a_prefs, x.b_prefs).showProfile) return { relationship: null };
     const u = await db.query('SELECT bool_or(bonds_hidden) AS hidden, count(*) FILTER (WHERE deleted_at IS NULL) AS alive FROM users WHERE id = ANY($1::uuid[])', [[x.a, x.b]]);
     if (u.rows[0].hidden || Number(u.rows[0].alive) < 2) return { relationship: null };
     if ((await blockedBetween(me.id, x.a)) || (await blockedBetween(me.id, x.b))) return { relationship: null };
-    return { relationship: seen(x) };
+    return { relationship: { ...seen(x), award: sharedPrefs(x.a_prefs, x.b_prefs).showRanking ? await awardOf(Number(x.id)) : null } };
   },
 
   async 'GET /api/relationships/end-preview'(req, url) {
@@ -416,5 +491,68 @@ export const relationshipRoutes = {
       return { key, amount };
     });
     return { event };
+  },
+
+  async 'GET /api/admin/relationships/rankings'(req, url) {
+    await admin(req);
+    const name = boardOf(url.searchParams.get('board') ?? 'week');
+    if (!name) throw new HttpError(400, 'Geçersiz sıralama');
+    const period = url.searchParams.get('period');
+    const closings = (
+      await db.query(
+        `SELECT board, period_start::text AS start, closed_at, couples, awards, closed_by IS NOT NULL AS by_hand FROM relationship_rank_closings
+          WHERE couples >= 0 ORDER BY period_start DESC LIMIT 20`,
+      )
+    ).rows.map((x) => ({ board: x.board, start: x.start, closedAt: x.closed_at, couples: x.couples, awards: x.awards, byHand: x.by_hand }));
+    const who = (no, nm) => ({ publicNo: publicNoOf({ public_no: no }), name: nm });
+    if (period && (name === 'week' || name === 'month')) {
+      if (!DAY.test(period)) throw new HttpError(400, 'Geçersiz dönem');
+      const r = await db.query(
+        `SELECT r.rank, r.bond_id, r.score, r.parts, ua.name AS a_name, ua.public_no AS a_no, ub.name AS b_name, ub.public_no AS b_no, w.title
+           FROM relationship_rank_results r JOIN bonds x ON x.id = r.bond_id JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
+           LEFT JOIN relationship_awards w ON w.bond_id = r.bond_id AND w.board = r.board AND w.period_start = r.period_start
+          WHERE r.board = $1 AND r.period_start = $2::date ORDER BY r.rank`,
+        [name, period],
+      );
+      return {
+        board: name,
+        period: { start: period },
+        rows: r.rows.map((x) => ({ rank: x.rank, id: Number(x.bond_id), a: who(x.a_no, x.a_name), b: who(x.b_no, x.b_name), score: Number(x.score), parts: x.parts, award: x.title ?? null })),
+        closings,
+      };
+    }
+    const b = await rankBoard(name);
+    return {
+      board: name,
+      period: b.span,
+      updatedAt: b.at,
+      rows: b.rows.slice(0, 100).map((c) => ({ rank: c.rank, id: c.id, a: who(c.a.no, c.a.name), b: who(c.b.no, c.b.name), level: c.level, score: c.score, parts: c.parts ?? null, totals: c.totals ?? null, change: changeOf(b, c) })),
+      hidden: [...b.mine.values()].filter((c) => !c.visible).length,
+      closings,
+    };
+  },
+
+  async 'POST /api/admin/relationships/rankings/close'(req) {
+    const a = await admin(req);
+    limit(`reladmin:${a.id}`, 60);
+    const b = await readJson(req);
+    const name = b.board === 'week' || b.board === 'month' ? b.board : null;
+    const start = typeof b.period === 'string' && DAY.test(b.period) ? b.period : null;
+    if (!name || !start) throw new HttpError(400, 'Hafta ya da ay ve dönemin ilk günü gerekli');
+    const ok = await db.query(
+      `SELECT CASE WHEN $1 = 'week' THEN extract(isodow FROM $2::date) = 1 ELSE extract(day FROM $2::date) = 1 END AS first,
+              ($2::date + CASE WHEN $1 = 'week' THEN interval '7 days' ELSE interval '1 month' END) <= (now() AT TIME ZONE 'Europe/Istanbul')::date AS ended`,
+      [name, start],
+    );
+    if (!ok.rows[0].first) throw new HttpError(400, name === 'week' ? 'Hafta pazartesi başlar' : 'Ay 1’inde başlar');
+    if (!ok.rows[0].ended) throw new HttpError(409, 'Dönem henüz bitmedi');
+    const closed = await closePeriod(name, start, { by: a.id });
+    await db.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [
+      a.id,
+      'relationship.rank_close',
+      JSON.stringify({ board: name, period: start, closed: !!closed, couples: closed?.couples ?? null, awards: closed?.awards ?? null, ...panelDetail(a) }),
+      clientIp(req),
+    ]);
+    return { closed: closed ?? null };
   },
 };

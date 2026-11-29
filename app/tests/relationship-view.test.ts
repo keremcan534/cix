@@ -13,6 +13,8 @@ import {
   KEEP_TEXTS,
   PREF_DEFAULTS,
   PREF_ROWS,
+  RANK_PARTS,
+  RANK_TABS,
   RULES_DEFAULT,
   heartOf,
   heartProgressText,
@@ -23,11 +25,14 @@ import {
   parsePrefs,
   parsePreview,
   parseProposal,
+  parseRankPage,
   parseRules,
   parseSeen,
   parseSteps,
   parseXpPage,
   proposalConditions,
+  rankChangeText,
+  rankScoreText,
   timeLeft,
 } from '@/lib/relationship-view';
 // Plain JavaScript module of the server; TypeScript reads it through allowJs.
@@ -169,5 +174,54 @@ describe('Kalp Seviyesi (Faz 2)', () => {
     for (let lv = 1; lv <= 10; lv++) {
       for (const f of [`kalp-${lv}.png`, `kalp-${lv}-s.png`]) assert.ok(existsSync(join(import.meta.dirname, '..', 'assets', 'hearts', 'iliski', f)), f);
     }
+  });
+});
+
+describe('Çift Sıralaması (Faz 3)', () => {
+  test('beş sıralama ve haftalık puanın altı parçası; ağırlıklar sunucuyla aynı, toplam 100', () => {
+    assert.deepEqual(RANK_TABS.map((t) => t.key), ['week', 'month', 'all', 'rising', 'long']);
+    assert.deepEqual(RANK_PARTS.map((p) => p.key), ['days', 'room', 'chat', 'task', 'event', 'gift']);
+    const d = server.REL_DEFAULTS;
+    const w = [d.relRankWDays, d.relRankWRoom, d.relRankWChat, d.relRankWTask, d.relRankWEvent, d.relRankWGift];
+    assert.deepEqual(w, [20, 20, 15, 20, 10, 15]);
+    assert.equal(d.relRankGiftCoins, 30000, 'hediye tavanı haftada 30.000 jeton');
+  });
+
+  test('sayfa okunur; bozuk satır atlanır, bozuk cevap çökertmez', () => {
+    const p = parseRankPage(
+      {
+        board: 'week',
+        period: { start: '2026-11-23', end: '2026-11-30' },
+        rows: [
+          { rank: 1, id: 7, a: person('a'), b: person('b'), level: 5, score: 70, change: 2 },
+          { rank: 2, id: 8, a: person('c'), b: { name: 'kimliksiz' }, score: 10 },
+          { rank: 3, id: 9, a: person('d'), b: person('e'), level: null, score: 15, change: null },
+        ],
+        next: 50,
+        mine: { id: 7, rank: 1, score: 70, change: 2, hidden: false, parts: { days: 20, gift: 15, bilinmeyen: 3 } },
+        weights: { days: 20, room: 20, chat: 15, task: 20, event: 10, gift: 15 },
+        last: { start: '2026-11-16', rows: [{ rank: 1, id: 4, a: person('x'), b: person('y'), score: 80, title: 'Haftanın Zirve Çifti' }] },
+      },
+      'week',
+    );
+    assert.deepEqual(p.rows.map((r) => [r.rank, r.id, r.level, r.change]), [[1, 7, 5, 2], [3, 9, null, null]]);
+    assert.deepEqual(p.mine?.parts, { days: 20, gift: 15 });
+    assert.equal(p.next, 50);
+    assert.equal(p.last?.rows[0].title, 'Haftanın Zirve Çifti');
+    for (const bad of [null, 'x', [], { rows: 'x', mine: 3, last: [] }]) {
+      const e = parseRankPage(bad, 'month');
+      assert.deepEqual([e.board, e.rows, e.mine, e.last, e.next], ['month', [], null, null, null]);
+    }
+  });
+
+  test('ödül ve sıralama yazıları', () => {
+    const mine = parseMine({ id: 7, partner: person('b'), award: { board: 'week', rank: 1, kind: 'gold', title: 'Haftanın Zirve Çifti' }, weekRank: { id: 7, rank: 3, score: 41.5, change: -1 } });
+    assert.deepEqual([mine?.award?.kind, mine?.award?.title, mine?.weekRank?.rank], ['gold', 'Haftanın Zirve Çifti', 3]);
+    assert.equal(parseMine({ id: 7, partner: person('b'), award: { kind: 'gold' } })?.award, null, 'adsız ödül gösterilmez');
+    assert.equal(parseSeen({ id: 7, a: person('a'), b: person('b'), award: { title: 'X', kind: 'tuhaf' } })?.award?.kind, 'tag');
+    assert.equal(rankScoreText('week', 64.5), '64,5 puan');
+    assert.equal(rankScoreText('all', 12384), '12.384 İDP');
+    assert.equal(rankScoreText('long', 128), '128 gün');
+    assert.deepEqual([rankChangeText(3), rankChangeText(-2), rankChangeText(0), rankChangeText(null)], ['▲3', '▼2', '–', 'yeni']);
   });
 });

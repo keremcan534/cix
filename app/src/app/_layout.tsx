@@ -163,6 +163,7 @@ function RootStack() {
           <Stack.Screen name="iliski/index" />
           <Stack.Screen name="iliski/ayarlar" />
           <Stack.Screen name="iliski/seviyeler" />
+          <Stack.Screen name="iliski/siralama" />
           <Stack.Screen name="koruma/index" />
           <Stack.Screen name="koruma/kurallar" />
           <Stack.Screen name="kabile/index" />
