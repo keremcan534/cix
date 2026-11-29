@@ -1,0 +1,392 @@
+// Rütbe ayrıcalıkları, the engine (docs/RUTBE_MOTORU.md; the owners' "Rütbe Sistemi Şartnamesi v1.0", §3, §5, §35,
+// §36): the one place that says which Rütbe right someone has now. Every feature asks here (hasPrivilege,
+// validatePrivilegeAccess, consumePrivilegeQuota) instead of reading the tier itself; the app only shows what this
+// answers. The rules (which right, which tier, which quota) are rank-privilege-rules.mjs; staff change the matrix in
+// the finance panel (rank-privileges-admin.mjs), each save a new row of rank_privilege_versions.
+//
+// Membership is what it always was: entitlements rows of kind 'noble' (economy.mjs: bought, or given by staff),
+// live while they run, checked against now() on every read, so a right ends the moment the Rütbe does, with no job.
+// Staff may suspend someone's Rütbe rights (rank_suspensions): the membership keeps running, the rights don't.
+//
+//   GET   /api/ranks/privilege-matrix        → { rev, tiers, categories, privileges }   (what each tier gets)
+//   GET   /api/ranks/me                      → { currentRank, membershipStatus, expiresAt, source }
+//   GET   /api/ranks/me/privileges           → { currentRank, membershipStatus, expiresAt, source, day, privileges }
+//   GET   /api/ranks/me/usage                → { day, usage: [{ key, quotaType, quota, usedQuota, remainingQuota }] }
+//   GET   /api/ranks/me/preferences          → { prefs, toggles }
+//   PATCH /api/ranks/me/preferences { prefs } → { prefs }   (their own on/off; kept when the Rütbe ends)
+//
+// Nothing here moves money. A right with an extra coin fee (§22) has the fee at 0 and can't be saved otherwise until
+// the owners decide (rank-privilege-rules.mjs FEE_HELP).
+
+import { HttpError, auth, db, env, limit, readJson } from './core.mjs';
+import { LIVE, statusOf } from './economy.mjs';
+import { nobleTierOf, perkFrom } from './levels.mjs';
+import {
+  BUILT, CATEGORIES, CONSUMED, DEFAULT_DOC, NOT_SUSPENDED, OP_ID, PRIVILEGE, PRIVILEGES, TIERS, linkedRule, minTierOf, privilegeState, validateDoc,
+} from './rank-privilege-rules.mjs';
+
+const positive = (v, d) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : d;
+};
+export { NOT_SUSPENDED };
+const POLL_MS = positive(env.RANK_PRIVILEGES_POLL_MS, 5000);
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const iso = (t) => (t === null || t === undefined ? null : new Date(t).toISOString());
+const err = (status, message, code, extra = {}) => Object.assign(new HttpError(status, message), { extra: { code, ...extra } });
+/** Today in Europe/Istanbul (a daily quota's period; it turns at 00:00 there). */
+export const TODAY = "to_char(now() AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD')";
+
+// --- The matrix in effect, read again when another process saves --------------------------------------------------
+let snap = { rev: 0, doc: clone(DEFAULT_DOC), meta: null };
+
+/** Reads the latest saved version; none (or one this version can't read): the compiled matrix. */
+export async function refreshRankPrivileges(q = db) {
+  const r = await q.query(
+    `SELECT v.rev, v.doc, v.action, v.note, v.saved_at, u.name, u.public_no
+       FROM rank_privilege_versions v LEFT JOIN users u ON u.id = v.saved_by ORDER BY v.rev DESC LIMIT 1`,
+  );
+  const row = r.rows[0];
+  let doc = clone(DEFAULT_DOC);
+  if (row) {
+    try {
+      // A right a later version added (and this one doesn't know) is left out, not the whole matrix.
+      const given = row.doc?.privileges && typeof row.doc.privileges === 'object' ? row.doc.privileges : {};
+      doc = validateDoc({ privileges: Object.fromEntries(Object.entries(given).filter(([k]) => PRIVILEGE.has(k) && !PRIVILEGE.get(k).linked)) });
+    } catch (e) {
+      console.error('rank privileges unreadable', Number(row.rev), String(e?.message ?? e).slice(0, 200));
+    }
+  }
+  snap = {
+    rev: row ? Number(row.rev) : 0,
+    doc,
+    meta: row ? { action: row.action, note: row.note ?? null, savedAt: row.saved_at, by: row.name ? { name: row.name, publicNo: row.public_no === null ? null : String(row.public_no) } : null } : null,
+  };
+  return snap;
+}
+
+let timer = null;
+export function startRankPrivileges() {
+  if (timer) return;
+  let busy = false;
+  timer = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const r = await db.query('SELECT coalesce(max(rev), 0) AS rev FROM rank_privilege_versions');
+      if (Number(r.rows[0].rev) !== snap.rev) await refreshRankPrivileges();
+    } catch (e) {
+      console.error('rank privileges sync failed', String(e?.message ?? e).slice(0, 200));
+    } finally {
+      busy = false;
+    }
+  }, POLL_MS);
+  timer.unref();
+}
+export function stopRankPrivileges() {
+  clearInterval(timer);
+  timer = null;
+}
+/** The matrix in effect (a copy), its version and who saved it. */
+export const rankPrivilegeSettings = () => ({ rev: snap.rev, doc: clone(snap.doc), meta: snap.meta });
+
+/** A right's rule now: a linked one from Seviye ayarları, the others from the matrix. */
+export function ruleFor(p) {
+  if (p.linked) return linkedRule(p, perkFrom('noble', p.linked));
+  return snap.doc.privileges[p.key] ?? DEFAULT_DOC.privileges[p.key];
+}
+const defOf = (key) => {
+  const p = PRIVILEGE.get(key);
+  if (!p) throw new Error(`rank privilege: unknown key ${key}`);
+  return p;
+};
+/** A tier's name as Seviye ayarları give it. */
+export const tierName = (tier) => (tier ? (nobleTierOf(tier)?.name ?? `Rütbe ${tier}`) : null);
+
+/** What each tier gets of every right (getRankPrivileges for all tiers at once; the Rütbe page and the panel). */
+export function privilegeMatrix() {
+  return {
+    rev: snap.rev,
+    tiers: Array.from({ length: TIERS }, (_, i) => ({ level: i + 1, name: tierName(i + 1) })),
+    categories: CATEGORIES,
+    privileges: PRIVILEGES.map((p) => {
+      const rule = ruleFor(p);
+      const from = minTierOf(rule);
+      return {
+        key: p.key,
+        displayName: p.name,
+        description: p.description,
+        category: p.category,
+        quotaType: p.quotaType,
+        soon: !BUILT.includes(p.status),
+        enabled: rule.enabled,
+        requiredRank: from,
+        requiredRankName: tierName(from),
+        tiers: rule.tiers.map((t) => ({ on: rule.enabled && t.on, quota: t.quota })),
+        toggle: p.toggle,
+        routeKey: p.route,
+      };
+    }),
+  };
+}
+/** One tier's rights (getRankPrivileges): the keys it opens, with their quotas. */
+export const rankPrivileges = (tier) =>
+  privilegeMatrix()
+    .privileges.filter((p) => !p.soon && p.tiers[tier - 1]?.on)
+    .map((p) => ({ key: p.key, quota: p.tiers[tier - 1].quota }));
+
+// --- A person --------------------------------------------------------------------------------------------------
+/**
+ * Their Rütbe now (getEffectiveRank): the highest tier running, its end (the chain of terms back to back), where it
+ * came from (buy, admin: given by staff), and the status: active, suspended, expired (none now, one ended before),
+ * none. `tier` is the membership's even while suspended; `rankTierOf` is the one rights follow.
+ */
+export async function membershipOf(q, uid) {
+  const st = await statusOf(q, uid);
+  const x = (
+    await q.query(
+      `SELECT (SELECT json_build_object('reason', reason, 'at', created_at) FROM rank_suspensions WHERE user_id = $1 AND lifted_at IS NULL) AS suspension,
+              (SELECT max(ends_at) FROM entitlements WHERE user_id = $1 AND kind = 'noble' AND revoked_at IS NULL AND ends_at <= now()) AS ended`,
+      [uid],
+    )
+  ).rows[0];
+  const tier = st.noble?.tier ?? 0;
+  const item = tier ? st.items.get(`noble-${tier}`) : null;
+  return {
+    tier,
+    status: tier ? (x.suspension ? 'suspended' : 'active') : x.ended ? 'expired' : 'none',
+    until: tier ? st.noble.until : null,
+    source: item?.source ?? null,
+    suspension: x.suspension ?? null,
+    endedAt: tier ? null : (x.ended ?? null),
+  };
+}
+
+/**
+ * The tier someone's rights follow now: the highest running, 0 without one or while suspended. What every check of a
+ * Rütbe right reads (Seviye ayarları perks too: Gizlilik, oda şifresi, sessiz ziyaret, seviyeleri gizle).
+ */
+export async function rankTierOf(q, uid) {
+  const r = await q.query(
+    `SELECT (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = $1 AND e.kind = 'noble' AND ${LIVE}) AS tier, ${NOT_SUSPENDED('$1')} AS free`,
+    [uid],
+  );
+  return r.rows[0].free ? Number(r.rows[0].tier ?? 0) : 0;
+}
+
+/** Their own on/off choices (a right they never touched is on). */
+export async function prefsOf(q, uid) {
+  const r = await q.query('SELECT prefs FROM rank_user_preferences WHERE user_id = $1', [uid]);
+  const raw = r.rows[0]?.prefs ?? {};
+  return Object.fromEntries(PRIVILEGES.filter((p) => p.toggle && typeof raw[p.key] === 'boolean').map((p) => [p.key, raw[p.key]]));
+}
+
+/**
+ * How many rooms carry an assignment of a right now (dinamik kapak, oda arka planı): a feature that assigns one
+ * registers its counter here; until then nothing is assigned.
+ */
+const ASSIGNMENTS = new Map();
+export const registerAssignments = (key, count) => ASSIGNMENTS.set(defOf(key).key, count);
+
+/** What they used today of each daily quota, and how many assignments each assignment right carries. */
+async function usedOf(q, uid) {
+  const r = await q.query(`SELECT ${TODAY} AS day, (SELECT coalesce(json_object_agg(privilege, used), '{}') FROM rank_privilege_usage WHERE user_id = $1 AND period = ${TODAY}) AS used`, [uid]);
+  const used = new Map(Object.entries(r.rows[0].used ?? {}).map(([k, v]) => [k, Number(v)]));
+  for (const [key, count] of ASSIGNMENTS) used.set(key, Number(await count(q, uid)) || 0);
+  return { day: r.rows[0].day, used };
+}
+
+/**
+ * Tests only, called from a test's own process (no setting, variable or route reaches it): treat `keys` as built, so
+ * the engine's quota paths can be checked before the first feature that uses them ships.
+ */
+const builtForTest = new Set();
+export function buildForTest(keys) {
+  builtForTest.clear();
+  for (const k of keys) builtForTest.add(defOf(k).key);
+}
+const asBuilt = (p) => (builtForTest.has(p.key) ? { ...p, status: 'ready' } : p);
+
+const viewOf = (p, rule, member, prefs, used) => {
+  const s = privilegeState(asBuilt(p), rule, member, { pref: prefs[p.key], used: used.get(p.key) ?? 0 });
+  const from = minTierOf(rule);
+  return {
+    key: p.key,
+    displayName: p.name,
+    description: p.description,
+    category: p.category,
+    requiredRank: from,
+    requiredRankName: tierName(from),
+    ...s,
+    quotaType: p.quotaType,
+    toggle: p.toggle,
+    enabled: prefs[p.key] !== false,
+    routeKey: p.route,
+  };
+};
+
+/** Everything a person's Rütbe gives them now (getUserPrivileges; §36's answer). */
+export async function privilegesOf(q, uid) {
+  const [member, prefs, { day, used }] = await Promise.all([membershipOf(q, uid), prefsOf(q, uid), usedOf(q, uid)]);
+  return {
+    currentRank: member.tier ? { level: member.tier, name: tierName(member.tier) } : null,
+    membershipStatus: member.status,
+    expiresAt: iso(member.until),
+    source: member.source,
+    day,
+    privileges: PRIVILEGES.map((p) => viewOf(p, ruleFor(p), member, prefs, used)),
+  };
+}
+
+/** One right for one person now (getPrivilegeAvailability). */
+export async function privilegeOf(q, uid, key) {
+  const p = defOf(key);
+  const [member, prefs, { used }] = await Promise.all([membershipOf(q, uid), prefsOf(q, uid), usedOf(q, uid)]);
+  return viewOf(p, ruleFor(p), member, prefs, used);
+}
+/** Whether the right applies to them now (built, on, their tier, not used up, not turned off). */
+export const hasPrivilege = async (q, uid, key) => (await privilegeOf(q, uid, key)).active;
+/** Their quota of a right now (getPrivilegeQuota): null for an on/off one, or a catalog's "all". */
+export const privilegeQuota = async (q, uid, key) => (await privilegeOf(q, uid, key)).quota;
+/** What is left of it today (getRemainingQuota); null where nothing is used up. */
+export const remainingQuota = async (q, uid, key) => (await privilegeOf(q, uid, key)).remainingQuota;
+
+/** The refusal each state is, in words that say what to do. */
+const REFUSALS = {
+  soon: (v) => err(403, `${v.displayName} henüz açılmadı`, 'privilege_soon'),
+  disabled: (v) => err(403, `${v.displayName} geçici olarak kullanılamıyor`, 'privilege_disabled'),
+  suspended: () => err(403, 'Rütbe ayrıcalıkların geçici olarak durduruldu; destek ekibine yazabilirsin', 'rank_suspended'),
+  expired: (v) => err(403, `Rütbenin süresi bitti; ${v.displayName} için rütbeni yenile`, 'rank_expired', { requiredRank: v.requiredRank }),
+  rank_required: (v) =>
+    err(403, v.requiredRank ? `${v.displayName} ${v.requiredRankName} ve üzeri rütbelerde açılır` : `${v.displayName} şu an hiçbir rütbede açık değil`, 'rank_required', { requiredRank: v.requiredRank }),
+  quota_exhausted: (v) => err(409, `${v.displayName} için bugünkü hakkın doldu; 00:00'da yenilenir`, 'quota_exhausted', { quota: v.quota }),
+  off: (v) => err(409, `${v.displayName} kapalı; Rütbe Ayrıcalıklarım'dan açabilirsin`, 'privilege_off'),
+};
+/**
+ * The right for this person now, or the refusal (validatePrivilegeAccess). `owns`: for a right used on a resource
+ * (a room's cover), whether they may change that resource; a right never lets anyone change what isn't theirs.
+ */
+export async function validatePrivilegeAccess(q, uid, key, { owns } = {}) {
+  const v = await privilegeOf(q, uid, key);
+  if (!v.active) throw REFUSALS[v.status](v);
+  if (defOf(key).ownership && owns !== true) throw err(403, 'Bu işlem için bu odanın sahibi ya da yetkilisi olmalısın', 'not_owner');
+  return v;
+}
+
+/**
+ * Uses `amount` of a daily quota once per `opId` (consumePrivilegeQuota), in the caller's transaction `c` (never the
+ * pool): a retry of the same operation answers `replay` and uses nothing more. Two at once never pass the quota: the
+ * day's row is updated only while the sum stays within it (the second waits for the first's row). A refusal leaves
+ * nothing behind, even when the caller goes on with its transaction (a savepoint). A feature calls it after its own work
+ * succeeded, or calls refundPrivilegeQuota when it failed: a failed operation never costs a use.
+ */
+export async function consumePrivilegeQuota(c, uid, key, opId, amount = 1) {
+  const p = defOf(key);
+  if (!CONSUMED.includes(p.quotaType)) throw new Error(`rank privilege ${key}: nothing to use up`);
+  if (typeof opId !== 'string' || !OP_ID.test(opId)) throw new HttpError(400, 'Geçersiz işlem kimliği');
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000) throw new HttpError(400, 'Geçersiz kullanım miktarı');
+  await c.query('SAVEPOINT rank_quota');
+  try {
+    const out = await useQuota(c, uid, key, opId, amount);
+    await c.query('RELEASE SAVEPOINT rank_quota');
+    return out;
+  } catch (e) {
+    await c.query('ROLLBACK TO SAVEPOINT rank_quota');
+    throw e;
+  }
+}
+async function useQuota(c, uid, key, opId, amount) {
+  const claimed = await c.query(
+    `INSERT INTO rank_privilege_usage_events (user_id, privilege, period, op_id, amount) VALUES ($1, $2, ${TODAY}, $3, $4)
+     ON CONFLICT (user_id, op_id) DO NOTHING RETURNING period`,
+    [uid, key, opId, amount],
+  );
+  if (!claimed.rowCount) {
+    const was = (await c.query('SELECT privilege, period, refunded_at FROM rank_privilege_usage_events WHERE user_id = $1 AND op_id = $2', [uid, opId])).rows[0];
+    if (was.privilege !== key) throw err(409, 'Bu işlem kimliği başka bir işlemde kullanıldı', 'op_conflict');
+    const row = (await c.query('SELECT used FROM rank_privilege_usage WHERE user_id = $1 AND privilege = $2 AND period = $3', [uid, key, was.period])).rows[0];
+    return { replay: true, refunded: was.refunded_at !== null, used: Number(row?.used ?? 0) };
+  }
+  const period = claimed.rows[0].period;
+  const v = await privilegeOf(c, uid, key);
+  if (!v.available || v.status === 'off') throw REFUSALS[v.status](v);
+  const quota = v.quota ?? 0;
+  if (amount > quota) throw REFUSALS.quota_exhausted(v);
+  const r = await c.query(
+    `INSERT INTO rank_privilege_usage AS u (user_id, privilege, period, used) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (user_id, privilege, period) DO UPDATE SET used = u.used + EXCLUDED.used, updated_at = now() WHERE u.used + EXCLUDED.used <= $5
+     RETURNING used`,
+    [uid, key, period, amount, quota],
+  );
+  if (!r.rowCount) throw REFUSALS.quota_exhausted(v);
+  const used = Number(r.rows[0].used);
+  return { replay: false, used, remaining: Math.max(0, quota - used) };
+}
+
+/** Gives back a use of `opId` (refundPrivilegeQuota): once; true when it gave one back. */
+export async function refundPrivilegeQuota(c, uid, opId) {
+  const r = await c.query(
+    'UPDATE rank_privilege_usage_events SET refunded_at = now() WHERE user_id = $1 AND op_id = $2 AND refunded_at IS NULL RETURNING privilege, period, amount',
+    [uid, opId],
+  );
+  if (!r.rowCount) return false;
+  const x = r.rows[0];
+  await c.query('UPDATE rank_privilege_usage SET used = greatest(0, used - $4), updated_at = now() WHERE user_id = $1 AND privilege = $2 AND period = $3', [uid, x.privilege, x.period, x.amount]);
+  return true;
+}
+
+// --- Routes -----------------------------------------------------------------------------------------------------
+const rankView = (v) => ({ currentRank: v.currentRank, membershipStatus: v.membershipStatus, expiresAt: v.expiresAt, source: v.source });
+
+export const rankPrivilegeRoutes = {
+  async 'GET /api/ranks/privilege-matrix'(req) {
+    await auth(req);
+    return privilegeMatrix();
+  },
+
+  async 'GET /api/ranks/me'(req) {
+    const u = await auth(req);
+    const m = await membershipOf(db, u.id);
+    return rankView({ currentRank: m.tier ? { level: m.tier, name: tierName(m.tier) } : null, membershipStatus: m.status, expiresAt: iso(m.until), source: m.source });
+  },
+
+  async 'GET /api/ranks/me/privileges'(req) {
+    const u = await auth(req);
+    return privilegesOf(db, u.id);
+  },
+
+  async 'GET /api/ranks/me/usage'(req) {
+    const u = await auth(req);
+    const v = await privilegesOf(db, u.id);
+    return {
+      day: v.day,
+      usage: v.privileges
+        .filter((p) => p.usedQuota !== null)
+        .map(({ key, quotaType, quota, usedQuota, remainingQuota, status }) => ({ key, quotaType, quota, usedQuota, remainingQuota, status })),
+    };
+  },
+
+  async 'GET /api/ranks/me/preferences'(req) {
+    const u = await auth(req);
+    return { prefs: await prefsOf(db, u.id), toggles: PRIVILEGES.filter((p) => p.toggle).map((p) => p.key) };
+  },
+
+  async 'PATCH /api/ranks/me/preferences'(req) {
+    const u = await auth(req);
+    limit(`rank-prefs:${u.id}`, 30, 'Çok fazla değişiklik, biraz bekle');
+    const b = await readJson(req);
+    const given = b?.prefs && typeof b.prefs === 'object' && !Array.isArray(b.prefs) ? b.prefs : null;
+    if (!given || !Object.keys(given).length) throw new HttpError(400, 'Değiştirilecek ayar gerekli');
+    for (const [k, v] of Object.entries(given)) {
+      const p = PRIVILEGE.get(k);
+      if (!p?.toggle) throw new HttpError(400, `Bu ayrıcalık açılıp kapatılamaz: ${String(k).slice(0, 40)}`);
+      if (typeof v !== 'boolean') throw new HttpError(400, `${p.name}: açık / kapalı seçimi geçersiz`);
+    }
+    await db.query(
+      `INSERT INTO rank_user_preferences (user_id, prefs) VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET prefs = rank_user_preferences.prefs || EXCLUDED.prefs, updated_at = now()`,
+      [u.id, JSON.stringify(given)],
+    );
+    return { prefs: await prefsOf(db, u.id) };
+  },
+};

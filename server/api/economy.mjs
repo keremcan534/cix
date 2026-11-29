@@ -40,6 +40,7 @@ import { roomPacket, roomService, voiceRoomsOf } from './live.mjs';
 import { paidCoins, spendCoins } from './wallet.mjs';
 import { marksView } from './profile-marks.mjs';
 import { marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
+import { NOT_SUSPENDED } from './rank-privilege-rules.mjs';
 import { wealthPoints } from './wheel.mjs';
 
 const DAY = 86_400_000;
@@ -222,6 +223,10 @@ async function buyInTx(c, uid, item, ref, shown, source, { days, compiled } = {}
   const needVip = vipItemNeed('vip_store', item.minVip);
   if (needVip && vipLevelOf(me.svip_xp, st.noble?.tier) < needVip) throw err(403, `Bu ürün VIP ${needVip} ve üzeri için`, 'vip_required');
   startOf(item, st, 'buy');
+  // A Rütbe whose rights staff suspended gives nothing until they lift it: not sold meanwhile (rank-privileges.mjs).
+  if (item.kind === 'noble' && (await c.query(`SELECT NOT ${NOT_SUSPENDED('$1')} AS held`, [uid])).rows[0].held) {
+    throw err(409, 'Rütbe ayrıcalıkların şu an askıda; destek ekibine yazabilirsin', 'rank_suspended');
+  }
   if (Number(me.coins) < item.price) throw err(409, 'Yetersiz jeton', 'insufficient');
   const use = PAID_ONLY.includes(item.kind) ? 'paid' : 'items';
   if (use === 'paid' && (await paidCoins(c, uid)) < item.price) throw err(409, 'Özel numara sadece satın alınan jetonla alınır', 'reward_coins_only');
@@ -292,6 +297,8 @@ export async function economyOf(uid, q = db) {
     items: [...st.items.values()].map((x) => ({ sku: x.sku, kind: x.kind, until: iso(x.until), source: x.source, ...(x.origin ? { origin: x.origin } : {}) })),
     equipped: wornOf(u.equipped, (slot, sku) => st.items.get(sku)?.kind === slot),
     noble: st.noble && { tier: st.noble.tier, until: iso(st.noble.until) },
+    // Their Rütbe runs, but staff suspended its rights (rank-privileges.mjs); an older app doesn't read it.
+    rankSuspended: (await q.query(`SELECT NOT ${NOT_SUSPENDED('$1')} AS held`, [uid])).rows[0].held,
     vipLevel: vipLevelOf(u.svip_xp, st.noble?.tier),
     wealthXp: await wealthPoints(q, uid),
     rewardCoins: Number(u.reward),
@@ -310,7 +317,8 @@ export async function looksOf(ids, q = db, viewer = null) {
   if (!ids.length) return {};
   const r = await q.query(
     `SELECT u.id, u.name, u.equipped, u.svip_xp, u.gender, u.gender_hidden, u.avatar_url,
-            (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = u.id AND e.kind = 'noble' AND ${LIVE}) AS noble,
+            -- Rütbe as others see it: none while staff suspended their Rütbe rights (rank-privileges.mjs).
+            (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = u.id AND e.kind = 'noble' AND ${LIVE} AND ${NOT_SUSPENDED('u.id')}) AS noble,
             (SELECT coalesce(array_agg(e.kind || ':' || e.sku), '{}') FROM entitlements e WHERE e.user_id = u.id AND e.kind = ANY($2::text[]) AND ${LIVE}) AS owned,
             (SELECT json_agg(json_build_object('kind', m.kind, 'gift_id', m.gift_id, 'expires_at', m.expires_at) ORDER BY m.id) FROM profile_marks m
               WHERE m.user_id = u.id AND m.cleared_at IS NULL AND m.expires_at > now()) AS marks,

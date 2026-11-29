@@ -66,6 +66,14 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/levels/save',
   'POST /api/admin/levels/reset',
   'GET /api/admin/levels/drops',
+  // Rütbe ayrıcalıkları (rank-privileges-admin.mjs): the matrix, its versions, one person's Rütbe and a suspension.
+  'GET /api/admin/ranks/privileges',
+  'POST /api/admin/ranks/privileges/save',
+  'POST /api/admin/ranks/privileges/reset',
+  'GET /api/admin/ranks/privileges/versions',
+  'GET /api/admin/ranks/user',
+  'POST /api/admin/ranks/suspend',
+  'POST /api/admin/ranks/unsuspend',
   // Seviye ve görev ödülleri (level-rewards.mjs, task-rewards.mjs): an item for a level of VIP, Cömertlik or Yankı, or
   // for a task.
   'GET /api/admin/level-rewards',

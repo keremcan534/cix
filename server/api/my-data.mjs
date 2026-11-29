@@ -280,6 +280,18 @@ export async function exportOf(c, uid) {
       at: x.created_at,
     })),
     levelOffsets: await all('SELECT system, points FROM level_offsets WHERE user_id = $1 ORDER BY system', (x) => ({ system: x.system, points: num(x.points) })),
+    // Rütbe ayrıcalıkları (rank-privileges.mjs): their own on/off choices, what they used of a daily right, and a
+    // suspension of their Rütbe rights with its reason (not who on the staff did it).
+    rankPreferences: (await all('SELECT prefs, updated_at FROM rank_user_preferences WHERE user_id = $1', (x) => ({ prefs: x.prefs, at: x.updated_at })))[0] ?? null,
+    rankUsage: await all('SELECT privilege, period, used FROM rank_privilege_usage WHERE user_id = $1 ORDER BY period, privilege', (x) => ({ privilege: x.privilege, day: x.period, used: x.used })),
+    rankUsageEvents: await all('SELECT privilege, period, amount, created_at, refunded_at FROM rank_privilege_usage_events WHERE user_id = $1 ORDER BY id', (x) => ({
+      privilege: x.privilege,
+      day: x.period,
+      amount: x.amount,
+      at: x.created_at,
+      refundedAt: x.refunded_at,
+    })),
+    rankSuspensions: await all('SELECT reason, created_at, lifted_at, lift_reason FROM rank_suspensions WHERE user_id = $1 ORDER BY id', (x) => ({ reason: x.reason, at: x.created_at, liftedAt: x.lifted_at, liftReason: x.lift_reason })),
     paidOneOnOne: await all(
       `SELECT p.kind, p.coins, p.payer, p.earner, p.created_at, o.id AS other, o.name AS other_name
          FROM paid_events p LEFT JOIN users o ON o.id = CASE WHEN p.payer = $1 THEN p.earner ELSE p.payer END

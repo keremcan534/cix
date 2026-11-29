@@ -37,7 +37,7 @@ import { applySanction, audit, liftSanction, refreshVoice } from './sanctions.mj
 import { applyRules, memberCap, rulesOf } from './room-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, SEAT_DEFAULT } from './catalog.mjs';
 import { hasPerk } from './levels.mjs';
-import { statusOf } from './economy.mjs';
+import { rankTierOf } from './rank-privileges.mjs';
 // music.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { clearRoomMusic, roomMusic } from './music.mjs';
 // dj-live.mjs imports this file too; endDjLive is only used inside a handler.
@@ -79,7 +79,7 @@ const LAYOUT = /^[A-Za-z0-9_-]{1,40}$/;
 const LOCK_MIN_LEVEL = 4;
 async function mayLock(me) {
   if (roomLevel(me.room_xp ?? 0) >= LOCK_MIN_LEVEL) return;
-  if (hasPerk('room_password', { svipXp: me.svip_xp, nobleTier: (await statusOf(db, me.id)).noble?.tier })) return;
+  if (hasPerk('room_password', { svipXp: me.svip_xp, nobleTier: await rankTierOf(db, me.id) })) return;
   throw new HttpError(403, `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada veya VIP ile açılır`);
 }
 

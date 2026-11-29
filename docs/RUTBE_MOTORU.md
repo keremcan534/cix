@@ -1,0 +1,90 @@
+# Rütbe ayrıcalık motoru (Faz 1)
+
+Sahiplerin "SimilarClub — Master Rank & Privilege System v1.0" şartnamesinin (Rütbe Sistemi Şartnamesi) Faz 1'i:
+bütün Rütbe ayrıcalıklarının tek bir yerden yönetilmesi. Her ayrıcalık özelliği (çeviri, dinamik kapak, rütbe
+emojileri…) "bu kişi bunu şu an kullanabilir mi, kotası ne kadar kaldı" sorusunu buraya sorar; ekranlar yalnız buradan
+gelen durumu gösterir. Mevcut durum ve her ayrıcalığın eksikleri: [`RUTBE_DURUM_MATRISI.md`](RUTBE_DURUM_MATRISI.md);
+sonraki fazlar ve sahiplerin kararları: [`RUTBE_FAZ_PLANI.md`](RUTBE_FAZ_PLANI.md).
+
+Bu faz **hiçbir yeni ayrıcalığı açmaz**, fiyatları ve süreleri değiştirmez, para almaz. Uygulamadaki Rütbe ekranı aynı
+kalır; "Yakında" yazıları ancak ilgili özellik bitince kalkar (sonraki fazlar).
+
+## Ne değişti
+
+- **Merkezi ayrıcalık listesi** (`server/api/rank-privilege-rules.mjs`): şartnamenin 25 ayrıcalığı (`RANK_BADGE` …
+  `RANK_PRIVILEGE_SETTINGS`), her birinin adı, açıklaması, grubu (Kimlik ve Prestij, Profil, Sesli Oda, Sohbet,
+  Hediyeler ve Emojiler, Aile, Özel Koleksiyonlar), kota türü, kullanıcının kapatıp kapatamayacağı, oda sahipliği ve
+  moderasyon gerekip gerekmediği, VIP ile birleşme kuralı ve uygulamadaki sabit ekran anahtarı.
+- **Başlangıç matrisi**: şartnamenin §4 tablosu aynen (emoji 3/6/10/15/tümü; ziyaretçi geçmişi 3/7/15/30 gün; dinamik
+  kapak 1/3/5 oda; oda arka planı 1/3 oda; oda ve aile çevirisi günde 50/150/500). Adminden değişir.
+- **Ne kadar hazır olduğu** kodda yazılı, panelden değiştirilemez: yeni bir ayrıcalık adı eklemek o özelliği
+  çalıştırmaz (şartname §33). Bugün yalnız **Rütbe rozeti** ve **giriş animasyonu** kısmen var (giriş bandında rütbe
+  simgesi). Diğerleri "yapılıyor", "medya bekliyor", "harici servis bekliyor" ya da "Aile sistemi bekliyor".
+- **Seviye ayarlarıyla tek kaynak**: rozet, profil çerçevesi ve giriş ekranı bugün Seviyeler › Rütbe'deki haklardan
+  okunur (`badge`, `frame`, `entry_greeting`); yeni sayfada gösterilir, iki yerde ayarlanmaz.
+- **Üyelik**: rütbe yine `entitlements` satırlarıdır (satın alınan `buy`, yönetimin verdiği `admin`). Motor kişinin
+  aktif kademesini, bitişini, kaynağını ve durumunu söyler: aktif / askıda / süresi bitmiş / yok. Süre bitince haklar o
+  anda kapanır (her okumada `now()` ile bakılır, iş beklenmez). Kalıcı ürünler, envanter ve tercihler silinmez.
+- **Askıya alma**: yönetim bir kişinin rütbe ayrıcalıklarını gerekçeyle durdurabilir; üyelik süresi işlemeye devam
+  eder. Askıdayken rozeti başkalarına görünmez, Seviye ayarlarındaki rütbe hakları (gizlilik, oda şifresi, sessiz
+  ziyaret, seviyeleri gizle) de durur, yeni rütbe satılmaz (jeton alınmaz). Kaldırınca hepsi geri gelir.
+- **Kişinin tercihleri** (Rütbe Ayrıcalıklarım ekranı için): rozeti gizle, balonu kapat gibi aç/kapa ayarları sunucuda
+  saklanır, telefon değişince kalır, rütbe bitince de silinmez. Bir ayrıcalığı kapatmak üyeliği etkilemez.
+- **Günlük kota**: her kullanım bir işlem kimliğiyle bir kez sayılır (tekrar deneme hak yemez); aynı anda gelen
+  istekler kotayı aşamaz; başarısız işlem hak yemez (geri verilir). Gün 00:00'da (Türkiye saati) yenilenir.
+- **Sürümlü ayarlar**: matrisin her kaydı yeni bir sürümdür (silinmez, değiştirilmez); kim, ne zaman, hangi
+  ayrıcalıkları değiştirdi görünür. Her kayıt ve askı `audit_events`'e yazılır.
+- **Ek jeton ücreti** (özel oda arka planı, şartname §22): alanı var ama **0'dan başka değer kaydedilmez**; sahipler
+  karar verene kadar canlı tahsilat açılamaz.
+
+## Kurallar
+
+- Kontroller sunucuda: `hasPrivilege`, `validatePrivilegeAccess` (oda gibi bir kaynakta sahiplik de ister),
+  `privilegeQuota`, `remainingQuota`, `consumePrivilegeQuota(opId)`, `refundPrivilegeQuota`, `privilegesOf`,
+  `privilegeMatrix`, `rankPrivileges(kademe)`, `membershipOf`, `rankTierOf` (`server/api/rank-privileges.mjs`).
+- Durumlar (şartname §6): `available` (Kullan / Aktif), `off` (Etkinleştir), `rank_required` (Rütbeni Yükselt),
+  `expired` (Rütbeni Yenile), `quota_exhausted` (Kullanım Hakkın Doldu), `suspended` ve `disabled` (Geçici Olarak
+  Kullanılamıyor), `soon` (Yakında). Kilitli bir ayrıcalık "kapalı" diye açık görünmez.
+- Bir rütbe yönetim yetkisi vermez (şartname §38): başkasının odasını değiştirme, atılmaya karşı koruma, oda
+  sıralamasında puan, aile puanı yok. Sahiplik isteyen ayrıcalıkta oda sahibi ya da yetkilisi olmak şart.
+- VIP / Abonelik ile birleşme (şartname §37): her ayrıcalığın kuralı yazılı (`MAX`, `SUM`, `OVERRIDE`, `UNION`,
+  `EXCLUSIVE`; örn. çeviri `SUM`: VIP 10 + Kont 50 = 60). Özellik geldiğinde bu kuralla birleşir.
+- Oda sahipliğiyle atanan haklarda (dinamik kapak, oda arka planı) kaç atama yapıldığını özellik kendisi motora
+  bildirir (`registerAssignments`); bugün atanmış bir şey yok.
+
+## Uçlar
+
+| Uç | Ne yapar |
+| --- | --- |
+| `GET /api/ranks/privilege-matrix` | Her kademenin her ayrıcalıktan ne aldığı: açık mı, kota, en düşük rütbe, yapılmadıysa `soon`. |
+| `GET /api/ranks/me` | Kendi rütbem: kademe ve adı, `membershipStatus`, `expiresAt`, `source` (`buy` / `admin`). |
+| `GET /api/ranks/me/privileges` | Şartname §36'daki yanıt: her ayrıcalık için durum, `available`, `active`, kota, kullanılan, kalan, `routeKey`. |
+| `GET /api/ranks/me/usage` | Bugünkü kota kullanımım. |
+| `GET` / `PATCH /api/ranks/me/preferences` `{prefs}` | Kendi aç/kapa tercihlerim (yalnız kapatılabilen ayrıcalıklar). |
+| `GET /api/admin/ranks/privileges` | Yönetici: tanımlar, yürürlükteki matris, bugünkü değerler, kademe başına rütbesi süren kişi sayısı. |
+| `POST /api/admin/ranks/privileges/save` `{doc, rev, note?}` | Yönetici: matrisi yeni sürüm olarak kaydeder; arada başkası kaydettiyse `409 stale`. |
+| `POST /api/admin/ranks/privileges/reset` `{rev, note?}` | Yönetici: şartnamenin başlangıç matrisine döner (yeni sürüm). |
+| `GET /api/admin/ranks/privileges/versions` | Yönetici: son sürümler, kaydeden, değişen ayrıcalıklar. |
+| `GET /api/admin/ranks/user?id=` | Yönetici: kişinin rütbesi, dönemleri (satın alma / yönetim), askı geçmişi, kullanımı, tercihleri, ayrıcalıkları. |
+| `POST /api/admin/ranks/suspend` / `unsuspend` `{userId, reason}` | Yönetici: rütbe ayrıcalıklarını gerekçeyle durdurur / geri açar. |
+
+Tanıtım rütbesi vermek ve süreyi gerekçeyle uzatmak mevcut Ekonomi ucundan yapılır (`POST /api/admin/economy/grant`,
+`noble-1` … `noble-5`, gün), böylece satın almadaki zincir kuralları aynen geçer.
+
+## Eski uygulamalar
+
+Hiçbir eski yanıt değişmedi; yalnız yeni uçlar ve `GET /api/economy`'de yeni `rankSuspended` alanı eklendi. Askıdaki
+bir kişinin rozeti eski uygulamalarda da görünmez (`looks.noble` boş gelir).
+
+## Veritabanı
+
+`150_rank_privileges.sql`: `rank_privilege_versions`, `rank_user_preferences`, `rank_privilege_usage`,
+`rank_privilege_usage_events`, `rank_suspensions`. Geri alma: tablolar yeni ve başka hiçbir şey onları okumaz; silinip
+`schema_migrations` satırı kaldırılırsa eski hal döner. Kişiye ait olanlar veri kopyasında (`my-data.mjs`).
+
+## Testler
+
+`server/api/test/rank-privilege-rules.test.mjs` (matris, doğrulama, durumlar, birleşme) ve
+`server/api/test/rank-privileges.test.mjs` (yetki, satın alma, yönetimin verdiği ve süresi biten rütbe, tercihler,
+sürümler ve denetim kaydı, askıya alma ve bugünkü haklar, kişi sayfası, 60 eş zamanlı istekte 50'lik kotanın aşılmaması,
+tekrar deneme, başarısız işlemin hak yememesi, kademe ve yönetici ayarının uygulanması).

@@ -105,9 +105,10 @@ async function privacyPerksOf(q, uid) {
   // PRIVACY_PERKS=0 (the tests): every choice open, as before the rights.
   if (process.env.PRIVACY_PERKS === '0') return new Set(Object.values(PRIVACY_PERKS));
   // Imported here: tests and modules read this one's rules without the server's (economy and levels reach live.mjs).
-  const [{ statusOf }, { hasPerk }] = await Promise.all([import('./economy.mjs'), import('./levels.mjs')]);
+  const [{ rankTierOf }, { hasPerk }] = await Promise.all([import('./rank-privileges.mjs'), import('./levels.mjs')]);
   const u = (await q.query('SELECT svip_xp FROM users WHERE id = $1', [uid])).rows[0];
-  const noble = (await statusOf(q, uid)).noble?.tier ?? 0;
+  // The tier rights follow (0 while staff suspended their Rütbe rights; rank-privileges.mjs).
+  const noble = await rankTierOf(q, uid);
   return new Set([...new Set(Object.values(PRIVACY_PERKS))].filter((p) => hasPerk(p, { svipXp: u?.svip_xp ?? 0, nobleTier: noble })));
 }
 /** Where each privacy perk opens (VIP level, Rütbe tier; null where it isn't given), for the app's lock lines. */
