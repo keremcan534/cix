@@ -1,56 +1,72 @@
-// Aile in a live build (lib/live/family → server/api/families.mjs, family-more.mjs): the family list, founding one,
-// joining or asking to join, my family (members, requests, roles, announcement, join mode, the leader's tag and
-// theme, this week, the family room, highlights, level perks, rules) and the family chat (with gifts to members).
-// Görevler and Uyum Köşesi are in family-center-live. Everything shown is the server's answer; nothing is kept on
-// the phone. The demo build keeps app/aile's sample families.
+// Aile in a live build (lib/live/family → server/api/families.mjs, family-more.mjs, family-manage.mjs): Keşfet (the
+// families by tab, search by name, Aile ID or invite code, my invites, founding one), another family's page (its
+// profile, the way in and its conditions), Aile Merkezi (my family: emblem, level, this week, the quick tiles, the
+// announcement, who is online) and the family chat (with gifts to members). Üyeler, Aile ayarları and Aile geçmişi are
+// their own screens (family-members, family-settings); Görevler and Uyum Köşesi are in family-center-live; Aile kur
+// is family-found. Everything shown is the server's answer; nothing is kept on the phone. The demo build keeps
+// app/aile's sample families. The screens follow docs/aile-tasarim.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, Share, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FlatList, Image, Pressable, ScrollView, Share, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { MemberPicker, useFamilyGift } from '@/components/family-center-live';
+import { FoundFamily } from '@/components/family-found';
+import { FamilyCard, FamilyEmblem, FamilyTag, LevelChip, MiniStat, RankBadge, accessLine } from '@/components/family-ui';
 import { EmojiText } from '@/components/ReactionArt';
 import { RoomShareChip } from '@/components/room-share-chip';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
+import { Icon3D, type Icon3DName } from '@/components/Icon3D';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { useReport } from '@/components/report-sheet';
 import { Text, TextInput } from '@/components/text';
 import { Avatar, Card, GradientButton, Header } from '@/components/ui';
-import { CHAT_GIFT_IDS, KABILE_CREATE_COST, KABILE_ROUTES, KABILE_THEMES } from '@/data/kabile';
+import { colorOf } from '@/data/family-look';
+import { CHAT_GIFT_IDS, KABILE_CREATE_COST, KABILE_ROUTES } from '@/data/kabile';
 import { GIFTS } from '@/data/mock';
-import { FAMILY_PERKS } from '@/data/rules';
+import { FAMILY_XP } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
-import * as api from '@/lib/api';
-import { applyServerUser, message, myServerId, once, rememberUser } from '@/lib/live';
+import { message, myServerId, rememberUser } from '@/lib/live';
 import { followRoute } from '@/data/presence';
 import * as fam from '@/lib/live/family';
-import { liveCatalog } from '@/lib/live/catalog-live';
-import { SCRIM, makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
-const themeOf = (id: string) => KABILE_THEMES.find((t) => t.id === id) ?? KABILE_THEMES[0];
 const CHAT_GIFTS = GIFTS.filter((g) => CHAT_GIFT_IDS.includes(g.id));
-const RULES = [
-  'Bir kişi aynı anda yalnızca bir ailede olabilir.',
-  'Ailenin gücü üyelerin gönderdiği hediyelerden gelir; satın alınamaz.',
-  'Günlük görevler katkı puanı verir, jeton vermez.',
-  'Haftalık sandıklar ödül jetonu verir; her sandık kişi başı haftada bir açılır.',
-  'Aile sohbetinde telefon, adres ya da sosyal medya hesabı paylaşılmaz.',
-  'Hafta Pazartesi 00:00’da (Türkiye saati) yenilenir.',
-];
 const openProfile = (id: string) => (id === myServerId() ? router.push('/(tabs)/profil') : router.push(`/kullanici/${id}`));
+const timeText = (iso: string) =>
+  new Date(iso).toLocaleString('tr-TR', {
+    day: 'numeric',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+const TABS: [fam.FamilyTab, string][] = [
+  ['suggested', 'Sana önerilen'],
+  ['weekly', 'Haftanın'],
+  ['rising', 'Yükselen'],
+  ['new', 'Yeni kurulan'],
+  ['friends', 'Arkadaşların'],
+];
+const TAB_HINT: Record<fam.FamilyTab, string> = {
+  suggested: 'Dilin, ilgi alanların ve takip ettiklerin',
+  weekly: 'Bu hafta en çok üyesi aktif olanlar',
+  rising: 'Bu hafta en çok yeni üye alanlar',
+  new: 'Son 30 günde kurulanlar',
+  friends: 'Takip ettiklerinin aileleri',
+};
 
-/** Aileler: my family when I have one, else the list (with founding and a family's preview). */
+/** Aileler: my family when I have one, else Keşfet (with founding and a family's page). */
 export function LiveFamilies() {
   const [detail, setDetail] = useState<fam.FamilyDetail | null>(null);
   const [failed, setFailed] = useState(false);
-  // /aile?id=… (someone's family from their profile) opens that family's preview, unless it is mine.
+  // /aile?id=… (someone's family from their profile) opens that family's page, unless it is mine.
   const { id: asked } = useLocalSearchParams<{ id?: string }>();
   const [preview, setPreview] = useState<string | null>(asked ?? null);
+  const [founding, setFounding] = useState(false);
   const load = useCallback(
     () =>
       fam.family().then(
@@ -59,30 +75,84 @@ export function LiveFamilies() {
       ),
     [],
   );
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Read again whenever the screen comes back (a rank, a member or the family itself may have changed elsewhere).
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
   const back = useCallback(() => setPreview(null), []);
   const retry = () => (setFailed(false), void load());
   // From my family: the week's families (the ranking), then back.
   const [ranking, setRanking] = useState(false);
+  const price = KABILE_CREATE_COST;
 
+  if (founding) return <FoundFamily price={price} onBack={() => setFounding(false)} onDone={() => (setFounding(false), void load())} />;
   if (preview && preview !== detail?.family?.id) return <FamilyView id={preview} onBack={back} onJoined={() => (setPreview(null), void load())} />;
-  if (detail?.family && ranking) return <FamilyList loading={false} failed={false} onRetry={retry} onOpen={setPreview} onCreated={load} mine={detail.family.id} onBack={() => setRanking(false)} />;
-  if (detail?.family) return <MyFamily detail={detail} onChange={setDetail} reload={() => (setPreview(null), void load())} onRanking={() => setRanking(true)} />;
-  return <FamilyList loading={!detail && !failed} failed={failed} onRetry={retry} onOpen={setPreview} onCreated={load} />;
+  if (detail?.family && ranking) return <FamilyList loading={false} failed={false} onRetry={retry} onOpen={setPreview} onJoined={load} mine={detail.family.id} onBack={() => setRanking(false)} />;
+  if (detail?.family) return <MyFamily detail={detail} reload={() => (setPreview(null), void load())} onRanking={() => setRanking(true)} />;
+  return <FamilyList loading={!detail && !failed} failed={failed} onRetry={retry} onOpen={setPreview} onJoined={load} onFound={() => setFounding(true)} offer={detail?.offer ?? null} />;
+}
+
+/** An offer to me to lead a family: accept leads it, decline ends it. */
+function OfferCard({ offer, onDone }: { offer: fam.FamilyOffer; onDone: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const answer = async (accept: boolean) => {
+    try {
+      await fam.answerTransfer(accept);
+      if (accept) showAlert('Artık ailenin reisisin', `${offer.family.name} ailesinin reisi sensin.`);
+      onDone();
+    } catch (e) {
+      showAlert('Olmadı', message(e));
+    }
+  };
+  return (
+    <Card style={[{ gap: 10 }, styles.goldCard]}>
+      <View style={styles.row}>
+        <Icon3D name="crown" size={34} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>{offer.from.name} seni reis yapmak istiyor</Text>
+          <Text style={styles.dim}>
+            {offer.family.name} ailesi · {timeText(offer.expiresAt)}’e kadar cevap verebilirsin
+          </Text>
+        </View>
+      </View>
+      <View style={styles.pillRow}>
+        <Pressable style={[styles.pill, { backgroundColor: colors.cardAlt }]} onPress={() => void answer(false)} accessibilityLabel="Reislik teklifini reddet">
+          <Text style={styles.name}>Reddet</Text>
+        </Pressable>
+        <Pressable style={[styles.pill, { backgroundColor: colors.primary }]} onPress={() => void answer(true)} accessibilityLabel="Reislik teklifini kabul et">
+          <Text style={styles.pillText}>Kabul et</Text>
+        </Pressable>
+      </View>
+    </Card>
+  );
+}
+
+/** Joins a family by its way in (open: at once; approve: a request), saying what happened. */
+async function joinFamily(f: fam.LiveFamily, onJoined: () => void, note?: string) {
+  try {
+    const r = await fam.join(f.id, true, note);
+    if (r.joined) return onJoined();
+    if (r.requested) showAlert('Başvurun gönderildi', 'Ailenin yöneticileri kabul edince aileye katılırsın.');
+  } catch (e) {
+    showAlert('Katılamadın', message(e));
+  }
 }
 
 /**
- * Aileler: the week's families (the ranking), searching, founding one and my invites. `mine`: opened from my own
- * family (no founding, no invites; my family's row stands out and goes back).
+ * Aileler: Keşfet's tabs, search (name, Aile ID or an invite code), my invites and founding one. `mine`: opened from my
+ * own family as the week's ranking (no founding, no invites; my family's row stands out and goes back).
  */
 function FamilyList({
   loading,
   failed,
   onRetry,
   onOpen,
-  onCreated,
+  onJoined,
+  onFound,
+  offer,
   mine,
   onBack,
 }: {
@@ -90,13 +160,15 @@ function FamilyList({
   failed: boolean;
   onRetry: () => void;
   onOpen: (id: string) => void;
-  onCreated: () => void;
+  onJoined: () => void;
+  onFound?: () => void;
+  offer?: fam.FamilyOffer | null;
   mine?: string;
   onBack?: () => void;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  // Invites from families' leaders or helpers: accepting joins at once.
+  // Invites from a family's managers: accepting joins at once.
   const [invs, setInvs] = useState<fam.FamilyInvite[]>([]);
   useEffect(() => {
     if (mine) return;
@@ -109,47 +181,57 @@ function FamilyList({
     try {
       const r = await fam.answerInvite(i.family.id, accept);
       setInvs((l) => l.filter((x) => x.family.id !== i.family.id));
-      if (r.joined) onCreated();
+      if (r.joined) onJoined();
     } catch (e) {
       showAlert(accept ? 'Katılamadın' : 'Olmadı', message(e));
     }
   };
   const [q, setQ] = useState('');
+  const [tab, setTab] = useState<fam.FamilyTab>(mine ? 'weekly' : 'suggested');
   const [list, setList] = useState<fam.LiveFamily[] | null>(null);
+  // An invite code typed in the search: the family it opens.
+  const [byCode, setByCode] = useState<{
+    code: string;
+    family: fam.LiveFamily;
+  } | null>(null);
   // What founding a family costs now (the server's; the compiled one until it answers or on an older server).
   const [price, setPrice] = useState(KABILE_CREATE_COST);
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let on = true;
-    const t = setTimeout(() => fam.families(q).then((r) => {
-          if (!on) return;
-          setList(r.families);
-          if (typeof r.foundPrice === 'number' && Number.isSafeInteger(r.foundPrice) && r.foundPrice >= 0) setPrice(r.foundPrice);
-        }, () => on && setList([])), q ? 350 : 0);
+    const code = fam.isCode(q) ? q.trim() : null;
+    const t = setTimeout(
+      () => {
+        fam.families(code ? '' : q, q ? undefined : tab).then(
+          (r) => {
+            if (!on) return;
+            setList(r.families);
+            if (typeof r.foundPrice === 'number' && Number.isSafeInteger(r.foundPrice) && r.foundPrice >= 0) setPrice(r.foundPrice);
+          },
+          () => on && setList([]),
+        );
+        if (code)
+          fam.linkInfo(code).then(
+            (r) => on && setByCode({ code, family: r.family }),
+            () => on && setByCode(null),
+          );
+        else setByCode(null);
+      },
+      q ? 350 : 0,
+    );
     return () => {
       on = false;
       clearTimeout(t);
     };
-  }, [q]);
+  }, [q, tab]);
 
-  const found = async () => {
-    const n = name.trim();
-    if (n.length < 2) return showAlert('Aile adı en az 2 karakter olmalı');
-    setBusy(true);
+  const joinCode = async () => {
+    if (!byCode) return;
     try {
-      const r = await once(`family:create:${n}`, (ref) => fam.create(n, ref, price));
-      applyServerUser(r, `Aile kurma: ${n}`);
-      onCreated();
+      await fam.joinByLink(byCode.code);
+      onJoined();
     } catch (e) {
-      // The fee moved since the screen read it: show the new one (the message says it).
-      const now = (e as { data?: { code?: string; price?: unknown } })?.data;
-      if (now?.code === 'price_changed' && typeof now.price === 'number') setPrice(now.price);
-      showAlert('Aile kurulamadı', message(e));
-    } finally {
-      setBusy(false);
+      showAlert('Katılamadın', message(e));
     }
   };
 
@@ -158,92 +240,107 @@ function FamilyList({
       <Backdrop scene={SCENES.family} />
       <Header title={mine ? 'Aile sıralaması' : 'Aileler'} onBack={onBack} />
       <KeyboardAvoid style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-          {invs.length > 0 && (
-            <Card style={{ gap: 12 }}>
-              <Text style={styles.title}>Davetlerin · {invs.length}</Text>
-              {invs.map((i) => (
-                <View key={i.family.id} style={{ gap: 2 }}>
-                  <View style={styles.row}>
-                    <Avatar uri={i.family.leader.avatarUrl ?? undefined} name={i.family.name} size={40} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.name} numberOfLines={1}>
-                        {i.family.name}
-                      </Text>
-                      <Text style={styles.dim} numberOfLines={2}>
-                        Lv.{i.family.level} · {i.family.members}/{i.family.capacity} üye · {i.by.name} davet etti
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.pillRow}>
-                    <Pressable style={[styles.pill, { backgroundColor: colors.cardAlt }]} hitSlop={{ top: 6, bottom: 6 }} onPress={() => void answerInvite(i, false)} accessibilityLabel={`${i.family.name} davetini reddet`}>
-                      <Text style={styles.name}>Reddet</Text>
-                    </Pressable>
-                    <Pressable style={[styles.pill, { backgroundColor: colors.primary }]} hitSlop={{ top: 6, bottom: 6 }} onPress={() => void answerInvite(i, true)} accessibilityLabel={`${i.family.name} davetini kabul et`}>
-                      <Text style={styles.pillText}>Katıl</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ))}
+        <ScrollView
+          contentContainerStyle={{
+            padding: 16,
+            gap: 12,
+            paddingBottom: onFound ? 110 : 40,
+          }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.search}>
+            <Ionicons name="search" size={18} color={colors.textDim} />
+            <TextInput
+              value={q}
+              onChangeText={setQ}
+              placeholder="Aile adı, Aile ID ya da davet kodu"
+              placeholderTextColor={colors.textDim}
+              style={styles.searchInput}
+              maxLength={24}
+              autoCorrect={false}
+            />
+          </View>
+          {offer && <OfferCard offer={offer} onDone={onJoined} />}
+          {byCode && (
+            <Card style={[{ gap: 10 }, styles.pinkCard]}>
+              <Text style={styles.label}>Davet kodu · {byCode.code.toUpperCase()}</Text>
+              <FamilyCard f={byCode.family} onPress={() => onOpen(byCode.family.id)} />
+              <GradientButton title="Davet koduyla katıl" onPress={() => void joinCode()} />
             </Card>
           )}
-          {mine || loading || failed ? null : creating ? (
-            <Card style={{ gap: 10 }}>
-              <Text style={styles.title}>Aile kur · {price > 0 ? `${fmt(price)} jeton` : 'ücretsiz'}</Text>
-              <TextInput value={name} onChangeText={setName} placeholder="Aile adı" placeholderTextColor={colors.textDim} style={styles.input} maxLength={24} />
-              <Text style={styles.dim}>Kuran kişi aile lideri olur: yardımcı atar, istekleri onaylar ve duyuruyu yazar.</Text>
-              <GradientButton title={busy ? 'Kuruluyor…' : 'Kur'} onPress={busy ? undefined : found} />
+          {invs.map((i) => (
+            <Card key={i.family.id} style={[styles.row, styles.pinkCard]}>
+              <Icon3D name="envelope" size={34} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {i.family.name} seni çağırıyor
+                </Text>
+                <Text style={styles.dim} numberOfLines={1}>
+                  {i.by.name} davet etti · Lv.{i.family.level} · {i.family.members}/{i.family.capacity} üye
+                </Text>
+              </View>
+              <Pressable hitSlop={8} onPress={() => void answerInvite(i, false)} accessibilityLabel={`${i.family.name} davetini reddet`}>
+                <Ionicons name="close" size={20} color={colors.textDim} />
+              </Pressable>
+              <Pressable style={[styles.pill, { backgroundColor: colors.primary }]} onPress={() => void answerInvite(i, true)} accessibilityLabel={`${i.family.name} davetini kabul et`}>
+                <Text style={styles.pillText}>Katıl</Text>
+              </Pressable>
             </Card>
-          ) : (
-            <GradientButton title="Kendi aileni kur" icon="add" onPress={() => setCreating(true)} />
+          ))}
+          {!q && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {TABS.map(([id, label]) => (
+                <Pressable key={id} onPress={() => setTab(id)} style={[styles.seg, tab === id && styles.segOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === id }}>
+                  <Text style={[styles.segText, tab === id && styles.segTextOn]}>{label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
           )}
           {failed && (
             <Pressable onPress={onRetry} style={styles.notice}>
               <Text style={styles.dim}>Ailen yüklenemedi. Tekrar denemek için dokun.</Text>
             </Pressable>
           )}
-          <TextInput value={q} onChangeText={setQ} placeholder="Aile ara" placeholderTextColor={colors.textDim} style={styles.input} maxLength={24} />
-          <Text style={[styles.title, { marginTop: 4 }]}>Bu haftanın aileleri</Text>
+          <View style={styles.sectionHead}>
+            <Text style={styles.big}>{q ? 'Arama' : TABS.find((t) => t[0] === tab)?.[1]}</Text>
+            {!q && <Text style={styles.hint}>{TAB_HINT[tab]}</Text>}
+          </View>
           {loading || list === null ? (
             <Text style={styles.dim}>Yükleniyor…</Text>
           ) : list.length === 0 ? (
-            <Text style={styles.dim}>{q ? 'Bu isimde aile yok.' : 'Henüz aile yok. İlkini sen kur.'}</Text>
+            <Text style={styles.dim}>{q ? 'Bu adla ya da numarayla aile yok.' : tab === 'friends' ? 'Takip ettiklerin henüz bir ailede değil.' : 'Burada henüz aile yok. İlkini sen kur.'}</Text>
           ) : (
             list.map((f, i) => (
-              <Pressable key={f.id} onPress={() => (f.id === mine ? onBack?.() : onOpen(f.id))} accessibilityRole="button" accessibilityLabel={`${i + 1}. ${f.name} ailesi${f.id === mine ? ', senin ailen' : ''}`}>
-                <Card style={[styles.row, f.id === mine && { borderWidth: 1.5, borderColor: colors.primary }]}>
-                  <Text style={styles.rank}>{i + 1}</Text>
-                  <Avatar uri={f.leader.avatarUrl ?? undefined} name={f.name} size={44} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.title} numberOfLines={1}>
-                      {f.name}
-                    </Text>
-                    <Text style={styles.dim} numberOfLines={1}>
-                      Lv.{f.level} · {f.members}/{f.capacity} üye
-                    </Text>
-                    <Text style={styles.dim} numberOfLines={1}>
-                      Bu hafta {fmt(f.weekly)} güç
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
-                </Card>
-              </Pressable>
+              <FamilyCard
+                key={f.id}
+                f={f}
+                rank={mine ? i + 1 : undefined}
+                mine={f.id === mine}
+                onPress={() => (f.id === mine ? onBack?.() : onOpen(f.id))}
+                onJoin={mine ? undefined : () => void joinFamily(f, onJoined)}
+              />
             ))
           )}
-          <Text style={[styles.dim, { textAlign: 'center' }]}>Bir kişi aynı anda yalnızca bir ailede olabilir. Güç, üyelerin gönderdiği hediyelerden gelir.</Text>
+          <Text style={[styles.dim, { textAlign: 'center' }]}>Bir kişi aynı anda yalnızca bir ailede olabilir. Aile para kazandırmaz; birlikte vakit geçirmek içindir.</Text>
         </ScrollView>
+        {onFound && !loading && !failed && (
+          <LinearGradient colors={['rgba(22,14,18,0)', 'rgba(22,14,18,0.94)']} style={styles.dock} pointerEvents="box-none">
+            <GradientButton title={`Kendi aileni kur · ${price > 0 ? `${fmt(price)} jeton` : 'ücretsiz'}`} icon="add" onPress={onFound} />
+          </LinearGradient>
+        )}
       </KeyboardAvoid>
     </SafeAreaView>
   );
 }
 
-/** Another family: who is in it, and join (open) / ask to join (approve) / take my request back. */
+/** Another family's page: its profile, the way in and its conditions, who leads and who is in it. */
 function FamilyView({ id, onBack, onJoined }: { id: string; onBack: () => void; onJoined: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const report = useReport();
   const [d, setD] = useState<fam.FamilyDetail | null>(null);
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
   useEffect(() => {
     fam.family(id).then(setD, (e) => (showAlert('Aile açılamadı', message(e)), onBack()));
   }, [id, onBack]);
@@ -253,16 +350,22 @@ function FamilyView({ id, onBack, onJoined }: { id: string; onBack: () => void; 
     if (!f || !d) return;
     setBusy(true);
     try {
-      const r = await fam.join(f.id, !d.requested);
-      if (r.joined) return onJoined();
-      setD({ ...d, requested: !!r.requested });
-      if (r.requested) showAlert('İstek gönderildi', 'Aile lideri ya da yardımcısı onaylayınca aileye katılırsın.');
+      if (d.requested) {
+        await fam.join(f.id, false);
+        setD({ ...d, requested: false });
+      } else {
+        const r = await fam.join(f.id, true, note.trim() || undefined);
+        if (r.joined) return onJoined();
+        setD({ ...d, requested: !!r.requested });
+        if (r.requested) showAlert('Başvurun gönderildi', 'Ailenin yöneticileri kabul edince aileye katılırsın.');
+      }
     } catch (e) {
       showAlert('Olmadı', message(e));
     } finally {
       setBusy(false);
     }
   };
+  const canAct = !!f && (d?.requested || f.access === 'open' || f.access === 'approve') && f.status === 'active' && !f.disbandAt;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -279,93 +382,314 @@ function FamilyView({ id, onBack, onJoined }: { id: string; onBack: () => void; 
         }
       />
       {report.sheet}
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-        {!f || !d ? (
-          <Text style={styles.dim}>Yükleniyor…</Text>
-        ) : (
-          <>
-            <Summary f={f} />
-            {!!f.announcement && (
-              <Card>
-                <Text style={styles.label}>Duyuru</Text>
-                <Text style={styles.body}>{f.announcement}</Text>
+      <KeyboardAvoid style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+          {!f || !d ? (
+            <Text style={styles.dim}>Yükleniyor…</Text>
+          ) : (
+            <>
+              <Hero f={f} />
+              {!!f.description && (
+                <Card>
+                  <Text style={styles.body}>{f.description}</Text>
+                </Card>
+              )}
+              {!!f.announcement && (
+                <Card style={styles.goldCard}>
+                  <Text style={styles.label}>📌 Duyuru</Text>
+                  <Text style={styles.body}>{f.announcement}</Text>
+                </Card>
+              )}
+              <Card style={{ gap: 8 }}>
+                <Text style={styles.title}>Katılım</Text>
+                <Text style={styles.dim}>{accessLine(f)}</Text>
+                {f.access === 'approve' && !d.requested && (
+                  <TextInput
+                    value={note}
+                    onChangeText={setNote}
+                    maxLength={200}
+                    placeholder="Başvuru notu (isteğe bağlı): kendini kısaca anlat"
+                    placeholderTextColor={colors.textDim}
+                    style={styles.input}
+                  />
+                )}
+                {canAct ? (
+                  <GradientButton title={busy ? 'Bekle…' : d.requested ? 'Başvuruyu geri al' : f.access === 'open' ? 'Aileye katıl' : 'Başvur'} onPress={busy ? undefined : act} />
+                ) : (
+                  <Text style={[styles.dim, { color: colors.text }]}>
+                    {f.disbandAt
+                      ? 'Bu aile dağılıyor.'
+                      : f.status !== 'active'
+                        ? 'Bu aile şu an yeni üye alamıyor.'
+                        : f.access === 'invite'
+                          ? 'Bu aile yalnız davetle üye alıyor: bir yöneticisinden davet ya da davet kodu iste.'
+                          : 'Bu aile şu an yeni üye almıyor.'}
+                  </Text>
+                )}
               </Card>
-            )}
-            <GradientButton
-              title={busy ? 'Bekle…' : d.requested ? 'İsteği geri al' : f.joinMode === 'open' ? 'Aileye katıl' : 'Katılma isteği gönder'}
-              onPress={busy ? undefined : act}
-            />
-            <Members members={d.members} />
-          </>
-        )}
-      </ScrollView>
+              <Card style={{ gap: 4 }}>
+                <Text style={styles.title}>Üyeler · {d.members.length}</Text>
+                {d.members.slice(0, 30).map((m) => (
+                  <Pressable key={m.id} style={styles.row} onPress={() => openProfile(m.id)} accessibilityLabel={`${m.name}, ${d.ranks.find((r) => r.id === m.rank)?.name ?? fam.RANK_NAME[m.rank]}`}>
+                    <Avatar uri={m.avatarUrl ?? undefined} name={m.name} size={36} />
+                    <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
+                      {m.name}
+                    </Text>
+                    {m.rank !== 'uye' && <RankBadge rank={m.rank} name={d.ranks.find((r) => r.id === m.rank)?.name} />}
+                  </Pressable>
+                ))}
+              </Card>
+            </>
+          )}
+        </ScrollView>
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }
 
-function Summary({ f }: { f: fam.LiveFamily }) {
+/** The top of a family's page: cover, emblem, name, tag, Aile ID, category and slogan. */
+function Hero({ f }: { f: fam.LiveFamily }) {
   const styles = useStyles();
-  const { colors } = useTheme();
-  const full = f.members / Math.max(1, f.capacity);
   return (
-    <Card style={{ gap: 10, padding: 0, overflow: 'hidden' }}>
-      {/* The family's theme (the leader picks it, by family level): a dark band in both schemes, white text. */}
-      <LinearGradient colors={themeOf(f.theme).colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.banner}>
-        <Avatar uri={f.leader.avatarUrl ?? undefined} name={f.name} size={56} />
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.big, styles.onBand]} numberOfLines={1}>
-            {f.name}
-          </Text>
-          {/* The tag sits with the leader's line, so a long tag doesn't take the family name's width. It wraps: on a narrow phone a long tag would leave the leader's name no room. */}
-          <View style={[styles.row, { gap: 6, rowGap: 2, paddingVertical: 0, flexWrap: 'wrap' }]}>
-            {!!f.tag && <Text style={styles.tag}>{f.tag}</Text>}
-            <Text style={[styles.bandDim, { flexShrink: 1 }]} numberOfLines={1}>
-              Lider: {f.leader.name}
+    <View style={styles.hero}>
+      {/* No cover yet: the family's own color, dark, so every family's page has its look. */}
+      {f.coverUrl ? (
+        <Image source={{ uri: f.coverUrl }} style={styles.heroCover} />
+      ) : (
+        <LinearGradient colors={[colorOf(f.color).colors[1], '#160E12']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCover} />
+      )}
+      <LinearGradient colors={['rgba(22,14,18,0.05)', 'rgba(22,14,18,0.85)']} style={styles.heroShade} />
+      <View style={styles.heroBody}>
+        <FamilyEmblem emblem={f.emblem} color={f.color} size={78} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <View style={styles.rowTight}>
+            <Text style={styles.heroName} numberOfLines={1}>
+              {f.name}
             </Text>
+            <FamilyTag tag={f.tag} />
           </View>
+          <Text style={styles.heroMeta} numberOfLines={1}>
+            Aile ID {f.id}
+            {f.category ? ` · ${f.category}` : ''} · {f.language}
+          </Text>
+          {!!f.slogan && (
+            <Text style={styles.slogan} numberOfLines={2}>
+              “{f.slogan}”
+            </Text>
+          )}
         </View>
-        <Text style={[styles.lv, { color: colors.gold }]}>Lv.{f.level}</Text>
-      </LinearGradient>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 10 }}>
-      <View style={styles.stats}>
-        <Stat label="Üye" value={`${f.members}/${f.capacity}`} />
-        <Stat label="Bu hafta" value={fmt(f.weekly)} />
-        <Stat label="Toplam güç" value={fmt(f.power)} />
       </View>
-      <View style={styles.bar}>
-        <View style={[styles.barFill, { width: `${Math.round(Math.min(1, full) * 100)}%` }]} />
-      </View>
-      <Text style={styles.dim}>{f.joinMode === 'open' ? 'Herkes katılabilir' : 'Katılmak için onay gerekir'}</Text>
-      </View>
-    </Card>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  const styles = useStyles();
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
-        {value}
-      </Text>
-      <Text style={styles.dim}>{label}</Text>
     </View>
   );
 }
 
-function Tile({ icon, title, sub, onPress }: { icon: keyof typeof Ionicons.glyphMap; title: string; sub: string; onPress: () => void }) {
+/** A tile of Aile Merkezi's quick access. */
+function Quick({ icon, label, badge, onPress }: { icon: Icon3DName; label: string; badge?: number; onPress: () => void }) {
+  const styles = useStyles();
+  return (
+    <Pressable onPress={onPress} style={styles.quickTile} accessibilityRole="button" accessibilityLabel={badge ? `${label}, ${badge} yeni` : label}>
+      <Icon3D name={icon} size={42} />
+      <Text style={styles.quickLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      {!!badge && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+/** Aile Merkezi (docs/aile-tasarim/merkez.jpg): my family at a glance and the doors to everything else. */
+function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; reload: () => void; onRanking: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const f = detail.family!;
+  const may = detail.may;
+  // This week, the family room, highlights (family-more.mjs), read again whenever the screen comes back.
+  const [ov, setOv] = useState<fam.FamilyOverview | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      fam.overview().then(
+        (o) => setOv(o),
+        () => undefined,
+      );
+    }, []),
+  );
+  const next = FAMILY_XP[f.level] ?? null;
+  const from = FAMILY_XP[f.level - 1] ?? 0;
+  const progress = next ? Math.min(1, Math.max(0, (f.power - from) / (next - from))) : 1;
+  const openRoom = () =>
+    ov?.room
+      ? router.push(`/oda/${ov.room.id}`)
+      : showAlert(
+          'Aile odası kapalı',
+          detail.myRank === 'reis' ? 'Bir oda açtığında o oda aile odası olur; üyeler buradan girer.' : 'Aile odası, aile reisinin açık odasıdır. Reis odasını açınca buradan girebilirsin.',
+        );
+  const doneToday = ov ? ov.tasks.filter((t) => t.points > 0).length : 0;
+  const leave = () =>
+    detail.myRank === 'reis' && detail.members.length > 1
+      ? showAlert('Aile Reisi ayrılamaz', 'Ayrılmadan önce reisliği birine devret (Üyeler’de birine dokun) ya da Aile ayarları’ndan aileyi dağıt.', [
+          { text: 'Vazgeç', style: 'cancel' },
+          {
+            text: 'Üyeler',
+            onPress: () => router.push(KABILE_ROUTES.uyeler),
+          },
+        ])
+      : showAlert(
+          'Aileden ayrıl',
+          `${f.name} ailesinden ayrılmak istiyor musun?${detail.leaveHours ? `\n\nAyrılınca ${detail.leaveHours} saat hiçbir aileye katılamazsın.` : ''}${detail.leaveDays ? `\n\nYayıncı olduğun için ${detail.leaveDays} gün başka bir aileye katılamazsın.` : ''}`,
+          [
+            { text: 'Vazgeç', style: 'cancel' },
+            {
+              text: 'Ayrıl',
+              style: 'destructive',
+              onPress: () => void fam.leave().then(reload, (e) => showAlert('Ayrılamadın', message(e))),
+            },
+          ],
+        );
+  const share = () =>
+    void Share.share({
+      message: `${f.name} ailesine katıl! Similar Club'da Aileler’i aç ve "${f.name}" ya da Aile ID ${f.id} ara.`,
+    });
+
   return (
-    <Pressable onPress={onPress} style={styles.tile} accessibilityRole="button" accessibilityLabel={sub ? `${title}, ${sub}` : title}>
-      <Ionicons name={icon} size={22} color={colors.primary} />
-      <Text style={styles.name} numberOfLines={2}>
-        {title}
-      </Text>
-      <Text style={styles.dim} numberOfLines={2}>
-        {sub}
-      </Text>
-    </Pressable>
+    <SafeAreaView style={styles.safe}>
+      <Backdrop scene={SCENES.family} />
+      <Header
+        title="Ailem"
+        right={
+          <View style={styles.rowTight}>
+            <Pressable hitSlop={10} onPress={share} accessibilityLabel="Aileyi paylaş">
+              <Ionicons name="share-social-outline" size={22} color={colors.text} />
+            </Pressable>
+            <Pressable hitSlop={10} onPress={() => router.push(KABILE_ROUTES.ayarlar)} accessibilityLabel="Aile ayarları">
+              <Ionicons name="settings-outline" size={22} color={colors.text} />
+            </Pressable>
+          </View>
+        }
+      />
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
+        <Hero f={f} />
+        {detail.offer && <OfferCard offer={detail.offer} onDone={reload} />}
+        {f.status !== 'active' && (
+          <Card style={[styles.row, styles.goldCard]}>
+            <Ionicons name="alert-circle" size={20} color={colors.gold} />
+            <Text style={[styles.dim, { flex: 1, color: colors.text }]}>
+              {f.status === 'suspended'
+                ? 'Aile yönetim tarafından askıya alındı: sohbet ve değişiklikler şimdilik kapalı.'
+                : 'Aile yönetim tarafından kısıtlandı: listelerde görünmez ve yeni üye alamaz.'}
+            </Text>
+          </Card>
+        )}
+        {f.disbandAt && (
+          <Card style={[styles.row, styles.goldCard]}>
+            <Ionicons name="time-outline" size={20} color={colors.gold} />
+            <Text style={[styles.dim, { flex: 1, color: colors.text }]}>
+              Aile {timeText(f.disbandAt)} tarihinde dağılacak.
+              {detail.myRank === 'reis' ? ' Aile ayarları’ndan vazgeçebilirsin.' : ''}
+            </Text>
+          </Card>
+        )}
+        <Card style={{ gap: 10 }}>
+          <View style={styles.rowBetween}>
+            <View style={styles.rowTight}>
+              <LevelChip level={f.level} />
+              <Text style={styles.title}>Aile seviyesi</Text>
+            </View>
+            <Text style={styles.dim}>{next ? `Sonraki: Lv.${f.level + 1}` : 'En yüksek seviye'}</Text>
+          </View>
+          <View style={styles.bar}>
+            <LinearGradient colors={['#FF5FA2', '#F6BD60']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
+          </View>
+          <View style={styles.rowBetween}>
+            <Text style={styles.dim}>
+              <Text style={{ color: colors.gold, fontWeight: '800' }}>{fmt(f.power)}</Text>
+              {next ? ` / ${fmt(next)}` : ''} aile gücü
+            </Text>
+            <Text style={styles.dim}>Kapasite {f.capacity}</Text>
+          </View>
+          <View style={styles.sep} />
+          <View style={styles.rowBetween}>
+            <MiniStat value={`${f.members}/${f.capacity}`} label="üye" />
+            <MiniStat value={ov?.online ? String(ov.online.length + 1) : '–'} label="çevrim içi" tone={colors.green} />
+            <MiniStat value={ov ? `#${ov.rank}` : '–'} label="bu hafta" tone={colors.gold} />
+            <MiniStat value={ov ? String(ov.active) : '–'} label="aktif üye" />
+          </View>
+        </Card>
+        <View style={styles.quickGrid}>
+          <Quick icon="chat" label="Sohbet" onPress={() => router.push(KABILE_ROUTES.sohbet)} />
+          <Quick icon="mic" label="Aile odası" badge={ov?.room?.listeners} onPress={openRoom} />
+          <Quick icon="tasks" label="Görevler" badge={ov ? ov.tasks.length - doneToday : undefined} onPress={() => router.push(KABILE_ROUTES.merkez)} />
+          <Quick icon="group" label="Üyeler" badge={detail.requests.length} onPress={() => router.push(KABILE_ROUTES.uyeler)} />
+          <Quick icon="trophy" label="Sıralama" onPress={onRanking} />
+          <Quick icon="userAdd" label={may.members || may.link ? 'Davet et' : 'Paylaş'} onPress={may.members || may.link ? () => router.push(KABILE_ROUTES.uyeler) : share} />
+          <Quick icon="heart" label="Uyum Köşesi" onPress={() => router.push(KABILE_ROUTES.iliski)} />
+          <Quick icon="crown" label="Ayarlar" onPress={() => router.push(KABILE_ROUTES.ayarlar)} />
+        </View>
+        <Card style={[{ gap: 6 }, styles.goldCard]}>
+          <View style={styles.rowBetween}>
+            <Text style={[styles.title, { color: colors.gold }]}>📌 Duyuru</Text>
+            {may.announce && (
+              <Pressable hitSlop={10} onPress={() => router.push(KABILE_ROUTES.ayarlar)} accessibilityLabel="Duyuruyu düzenle">
+                <Ionicons name="create-outline" size={18} color={colors.textDim} />
+              </Pressable>
+            )}
+          </View>
+          <Text style={styles.body}>{f.announcement || (may.announce ? 'Henüz duyuru yok. Ailene bir not yaz.' : 'Henüz duyuru yok.')}</Text>
+        </Card>
+        {ov && (
+          <Card style={{ gap: 10 }}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.title}>Bu hafta</Text>
+              <Pressable onPress={onRanking} hitSlop={14} accessibilityRole="button" accessibilityLabel={`Bu hafta ${ov.rank}. sıradasınız. Aile sıralamasını gör`}>
+                <Text style={styles.rankChip}>Sıra #{ov.rank} ›</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.dim}>
+              Senin katkın bu hafta <Text style={{ color: colors.gold, fontWeight: '800' }}>{fmt(ov.me.gifts + ov.me.points)}</Text> · bugün {doneToday}/{ov.tasks.length} görev
+            </Text>
+            {ov.highlights.map((h, i) => (
+              <Pressable key={h.id} style={styles.row} onPress={() => openProfile(h.id)} accessibilityLabel={`${i + 1}. ${h.name}, ${fmt(h.contribution)} katkı`}>
+                <Text style={styles.pos}>{i + 1}</Text>
+                <Avatar uri={h.avatarUrl ?? undefined} name={h.name} size={32} />
+                <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
+                  {h.name}
+                </Text>
+                <Text style={styles.dim}>{fmt(h.contribution)} katkı</Text>
+              </Pressable>
+            ))}
+          </Card>
+        )}
+        {!!ov?.online?.length && (
+          <Card style={{ gap: 4 }}>
+            <Text style={styles.title}>Birlikte oynuyor · {ov.online.length}</Text>
+            {ov.online.map((m) => (
+              <OnlineRow key={m.id} m={m} />
+            ))}
+          </Card>
+        )}
+        <Card style={{ gap: 6 }}>
+          <Text style={styles.title}>Aile kuralları</Text>
+          {[
+            'Bir kişi aynı anda yalnızca bir ailede olabilir; aile ajansını ve kazancını değiştirmez.',
+            'Her rütbe yalnızca kendinden alttakiler için karar verir; Aile Reisi aileyi devretmeden ayrılamaz.',
+            ...(detail.leaveHours ? [`Aileden kendi isteğinle ayrılan ${detail.leaveHours} saat başka bir aileye katılamaz.`] : []),
+            'Günlük görevler katkı puanı verir, jeton vermez. Hafta Pazartesi 00:00’da (Türkiye saati) yenilenir.',
+            'Aile sohbetinde telefon, adres ya da sosyal medya hesabı paylaşılmaz.',
+          ].map((r) => (
+            <View key={r} style={[styles.row, { alignItems: 'flex-start', paddingVertical: 2, gap: 8 }]}>
+              <Ionicons name="checkmark-circle-outline" size={16} color={colors.textDim} style={{ marginTop: 1 }} />
+              <Text style={[styles.dim, { flex: 1 }]}>{r}</Text>
+            </View>
+          ))}
+        </Card>
+        <Pressable onPress={leave} style={styles.leave} accessibilityRole="button">
+          <Text style={styles.leaveText}>Aileden ayrıl</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -393,409 +717,12 @@ function OnlineRow({ m }: { m: NonNullable<fam.FamilyOverview['online']>[number]
           // Joining them: the room hears "…, <them>’i takip ederek geldi" while they are still there (lib/follow-room).
           onPress={() => (rememberUser({ id: m.id, name: m.name, avatarUrl: m.avatarUrl }), router.push(followRoute(room.id, m.id)))}
           accessibilityRole="button"
-          accessibilityLabel={`${m.name} odasına git`}>
+          accessibilityLabel={`${m.name} odasına git`}
+        >
           <Text style={styles.pillText}>Git</Text>
         </Pressable>
       )}
     </View>
-  );
-}
-
-/** Üye davet et: the people I follow and who follow me (not in my family yet); one tap sends an invite. */
-function InviteSheet({ members, onClose }: { members: fam.FamilyMember[]; onClose: () => void }) {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const [people, setPeople] = useState<api.UserCard[] | null>(null);
-  const [sent, setSent] = useState<Set<string>>(() => new Set());
-  useEffect(() => {
-    let on = true;
-    const inFamily = new Set(members.map((m) => m.id));
-    Promise.all([api.followList('following').catch(() => []), api.followList('followers').catch(() => [])]).then(([a, b]) => {
-      if (!on) return;
-      const seen = new Set<string>();
-      setPeople([...a, ...b].filter((u) => !inFamily.has(u.id) && !seen.has(u.id) && (seen.add(u.id), true)));
-    });
-    return () => {
-      on = false;
-    };
-  }, [members]);
-  const send = async (u: api.UserCard) => {
-    try {
-      await fam.invite(u.id);
-      setSent((s) => new Set(s).add(u.id));
-    } catch (e) {
-      showAlert('Davet gönderilemedi', message(e));
-    }
-  };
-  return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Kapat" />
-      {/* The modal draws under the navigation buttons; the cap keeps a long list's title clear of the status bar. */}
-      <View style={[styles.sheet, { maxHeight: '88%', paddingBottom: Math.max(28, insets.bottom + 8) }]}>
-        <View style={styles.row}>
-          <Text style={[styles.title, { flex: 1 }]}>Üye davet et</Text>
-          <Pressable hitSlop={10} onPress={onClose} accessibilityLabel="Kapat">
-            <Ionicons name="close" size={22} color={colors.text} />
-          </Pressable>
-        </View>
-        <Text style={styles.dim}>Takip ettiklerin ve seni takip edenler. Daveti kabul eden aileye katılır; başka bir ailedeyse davet gitmez.</Text>
-        <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 2, paddingVertical: 6 }}>
-          {people === null ? (
-            <Text style={styles.dim}>Yükleniyor…</Text>
-          ) : people.length === 0 ? (
-            <Text style={styles.dim}>Davet edebileceğin kimse yok. Önce birini takip et; takip ettiklerin burada görünür.</Text>
-          ) : (
-            people.map((u) => (
-              <View key={u.id} style={styles.row}>
-                <Avatar uri={u.avatarUrl ?? undefined} name={u.name} size={36} />
-                <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
-                  {u.name}
-                </Text>
-                <Pressable
-                  disabled={sent.has(u.id)}
-                  style={[styles.pill, { backgroundColor: sent.has(u.id) ? colors.cardAlt : colors.primary }]}
-                  onPress={() => void send(u)}
-                  accessibilityRole="button"
-                  accessibilityLabel={sent.has(u.id) ? `${u.name} davet edildi` : `${u.name} kişisini davet et`}
-                >
-                  <Text style={sent.has(u.id) ? styles.name : styles.pillText}>{sent.has(u.id) ? 'Davet edildi' : 'Davet et'}</Text>
-                </Pressable>
-              </View>
-            ))
-          )}
-        </ScrollView>
-      </View>
-    </Modal>
-  );
-}
-
-function Members({ members, myRole, onMenu }: { members: fam.FamilyMember[]; myRole?: fam.FamilyRole | null; onMenu?: (m: fam.FamilyMember) => void }) {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  const me = myServerId();
-  return (
-    <Card style={{ gap: 4 }}>
-      <Text style={styles.title}>Üyeler · {members.length}</Text>
-      {members.map((m) => {
-        const manage = !!onMenu && m.id !== me && (myRole === 'owner' || fam.mayKick(myRole ?? null, m.role));
-        return (
-          <Pressable key={m.id} style={styles.row} onPress={() => openProfile(m.id)} onLongPress={manage ? () => onMenu?.(m) : undefined} accessibilityLabel={`${m.name}, ${fam.ROLE_NAME[m.role]}`}>
-            <Avatar uri={m.avatarUrl ?? undefined} name={m.name} size={40} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.name} numberOfLines={1}>
-                {m.id === me ? `${m.name} (sen)` : m.name}
-              </Text>
-              <Text style={styles.dim}>Bu hafta {fmt(m.weekly)} güç</Text>
-            </View>
-            {m.role !== 'member' && <Text style={styles.role}>{fam.ROLE_NAME[m.role]}</Text>}
-            {manage && (
-              <Pressable hitSlop={14} onPress={() => onMenu?.(m)} accessibilityLabel={`${m.name} için seçenekler`}>
-                <Ionicons name="ellipsis-horizontal" size={18} color={colors.textDim} />
-              </Pressable>
-            )}
-          </Pressable>
-        );
-      })}
-    </Card>
-  );
-}
-
-function MyFamily({ detail, onChange, reload, onRanking }: { detail: fam.FamilyDetail; onChange: (d: fam.FamilyDetail) => void; reload: () => void; onRanking: () => void }) {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  const f = detail.family!;
-  const role = detail.myRole;
-  const manager = role === 'owner' || role === 'helper';
-  const [menu, setMenu] = useState<fam.FamilyMember | null>(null);
-  const [inviting, setInviting] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [note, setNote] = useState(f.announcement);
-  // An older server sends no tag: an empty one then.
-  const [tag, setTag] = useState(f.tag ?? '');
-  // This week, the family room, highlights (family-more.mjs), read again whenever the screen comes back.
-  const [ov, setOv] = useState<fam.FamilyOverview | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      fam.overview().then(
-        (o) => setOv(o),
-        () => undefined,
-      );
-    }, []),
-  );
-
-  const run = async (what: string, p: Promise<{ members: fam.FamilyMember[] }>) => {
-    try {
-      const r = await p;
-      onChange({ ...detail, members: r.members, family: { ...f, members: r.members.length } });
-      reload();
-    } catch (e) {
-      showAlert(what, message(e));
-    }
-  };
-  const answer = async (id: string, accept: boolean) => {
-    onChange({ ...detail, requests: detail.requests.filter((r) => r.id !== id) });
-    await run(accept ? 'Kabul edilemedi' : 'Reddedilemedi', fam.answer(id, accept));
-  };
-  const saveNote = async () => {
-    try {
-      const r = await fam.settings({ announcement: note });
-      onChange({ ...detail, family: r.family });
-      setEditing(false);
-    } catch (e) {
-      showAlert('Duyuru kaydedilemedi', message(e));
-    }
-  };
-  const toggleMode = async () => {
-    try {
-      const r = await fam.settings({ joinMode: f.joinMode === 'open' ? 'approve' : 'open' });
-      onChange({ ...detail, family: r.family });
-    } catch (e) {
-      showAlert('Değiştirilemedi', message(e));
-    }
-  };
-  const saveLook = async (s: { tag?: string; theme?: string }, what: string) => {
-    try {
-      const r = await fam.settings(s);
-      onChange({ ...detail, family: r.family });
-      setTag(r.family.tag ?? '');
-    } catch (e) {
-      showAlert(what, message(e));
-    }
-  };
-  // The level a theme opens at: the server's (Canlı ayarlar), else the app's own.
-  const themeLevel = (t: (typeof KABILE_THEMES)[number]) => liveCatalog()?.familyThemes?.[t.id] ?? t.minLevel;
-  const pickTheme = (t: (typeof KABILE_THEMES)[number]) =>
-    f.level < themeLevel(t) ? showAlert(t.name, `Bu tema Lv.${themeLevel(t)} ailede açılır.`) : void saveLook({ theme: t.id }, 'Tema değiştirilemedi');
-  const openRoom = () =>
-    ov?.room
-      ? router.push(`/oda/${ov.room.id}`)
-      : showAlert(
-          'Aile odası kapalı',
-          role === 'owner' ? 'Bir oda açtığında o oda aile odası olur; üyeler buradan girer.' : 'Aile odası, aile liderinin açık odasıdır. Lider odasını açınca buradan girebilirsin.',
-        );
-  const doneToday = ov ? ov.tasks.filter((t) => t.points > 0).length : 0;
-  const leave = () =>
-    showAlert('Aileden ayrıl', `${role === 'owner' ? 'Ayrılırsan liderlik bir yardımcıya (yoksa en eski üyeye) geçer.' : `${f.name} ailesinden ayrılmak istiyor musun?`}${detail.leaveDays ? `\n\nYayıncı olduğun için ${detail.leaveDays} gün başka bir aileye katılamazsın.` : ''}`, [
-      { text: 'Vazgeç', style: 'cancel' },
-      {
-        text: 'Ayrıl',
-        style: 'destructive',
-        onPress: () => void fam.leave().then(reload, (e) => showAlert('Ayrılamadın', message(e))),
-      },
-    ]);
-
-  const options: SheetOption[] = menu
-    ? [
-        { label: 'Profili gör', icon: 'person-outline', onPress: () => openProfile(menu.id) },
-        ...(role === 'owner' && menu.role === 'member' ? [{ label: 'Yardımcı yap', icon: 'shield-outline' as const, onPress: () => run('Olmadı', fam.setRole(menu.id, 'helper')) }] : []),
-        ...(role === 'owner' && menu.role === 'helper' ? [{ label: 'Üye yap', icon: 'person-remove-outline' as const, onPress: () => run('Olmadı', fam.setRole(menu.id, 'member')) }] : []),
-        ...(role === 'owner'
-          ? [
-              {
-                label: 'Liderliği devret',
-                icon: 'ribbon-outline' as const,
-                onPress: () =>
-                  showAlert('Liderliği devret', `${menu.name} aile lideri olur, sen yardımcı olursun.`, [
-                    { text: 'Vazgeç', style: 'cancel' },
-                    { text: 'Devret', onPress: () => void run('Devredilemedi', fam.setRole(menu.id, 'owner')) },
-                  ]),
-              },
-            ]
-          : []),
-        ...(fam.mayKick(role, menu.role) ? [{ label: 'Aileden çıkar', icon: 'close-circle-outline' as const, destructive: true, onPress: () => run('Çıkarılamadı', fam.kick(menu.id)) }] : []),
-      ]
-    : [];
-
-  return (
-    <SafeAreaView style={styles.safe}>
-      <Backdrop scene={SCENES.family} />
-      <Header
-        title="Ailem"
-        right={
-          <Pressable hitSlop={10} onPress={() => void Share.share({ message: `${f.name} ailesine katıl! Similar Club'da Aileler bölümünde "${f.name}" ara.` })} accessibilityLabel="Paylaş">
-            <Ionicons name="share-social-outline" size={22} color={colors.text} />
-          </Pressable>
-        }
-      />
-      <KeyboardAvoid style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-          <Summary f={f} />
-          <GradientButton title="Aile sohbeti" icon="chatbubbles" onPress={() => router.push(KABILE_ROUTES.sohbet)} />
-          <View style={styles.tiles}>
-            <Tile icon="checkbox-outline" title="Görevler" sub={ov ? `Bugün ${doneToday}/${ov.tasks.length}` : ''} onPress={() => router.push(KABILE_ROUTES.merkez)} />
-            <Tile icon="mic-outline" title="Aile odası" sub={ov ? (ov.room ? `${ov.room.listeners} kişi içeride` : 'Kapalı') : ''} onPress={openRoom} />
-            <Tile icon="heart-outline" title="Uyum Köşesi" sub={ov ? `${ov.pairs.length} ikili` : ''} onPress={() => router.push(KABILE_ROUTES.iliski)} />
-          </View>
-          {ov && (
-            <Card style={{ gap: 10 }}>
-              <View style={styles.row}>
-                <Text style={[styles.title, { flex: 1 }]}>Bu hafta</Text>
-                <Pressable onPress={onRanking} hitSlop={14} accessibilityRole="button" accessibilityLabel={`Bu hafta ${ov.rank}. sıradasınız. Aile sıralamasını gör`}>
-                  <Text style={styles.rankChip}>Sıra #{ov.rank} ›</Text>
-                </Pressable>
-              </View>
-              <View style={styles.stats}>
-                <Stat label="Haftalık güç" value={fmt(ov.week.power)} />
-                <Stat label="Aktif üye" value={`${ov.active}/${f.members}`} />
-                <Stat label="Katkım" value={fmt(ov.me.gifts + ov.me.points)} />
-              </View>
-              <Text style={styles.dim}>
-                Tahmini haftalık aile bonusu: {fmt(ov.bonus.pool)} elmas. Bu bir tahmindir; bonus ödemesi yönetim kararıyla yapılır.
-              </Text>
-              {ov.highlights.length > 0 && (
-                <>
-                  <Text style={styles.label}>Öne çıkanlar</Text>
-                  {ov.highlights.map((h, i) => (
-                    <Pressable key={h.id} style={styles.row} onPress={() => openProfile(h.id)} accessibilityLabel={`${i + 1}. ${h.name}, ${fmt(h.contribution)} katkı`}>
-                      <Text style={styles.rank}>{i + 1}</Text>
-                      <Avatar uri={h.avatarUrl ?? undefined} name={h.name} size={32} />
-                      <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
-                        {h.name}
-                      </Text>
-                      <Text style={styles.dim}>{fmt(h.contribution)} katkı</Text>
-                    </Pressable>
-                  ))}
-                </>
-              )}
-            </Card>
-          )}
-          <Card style={{ gap: 8 }}>
-            <View style={styles.row}>
-              <Text style={[styles.label, { flex: 1 }]}>Duyuru</Text>
-              {manager && !editing && (
-                <Pressable hitSlop={10} onPress={() => (setNote(f.announcement), setEditing(true))} accessibilityLabel="Duyuruyu düzenle">
-                  <Ionicons name="create-outline" size={18} color={colors.textDim} />
-                </Pressable>
-              )}
-            </View>
-            {editing ? (
-              <>
-                <TextInput value={note} onChangeText={setNote} multiline maxLength={200} style={[styles.input, { minHeight: 80 }]} placeholder="Ailene bir not yaz" placeholderTextColor={colors.textDim} />
-                <View style={styles.row}>
-                  <Pressable style={[styles.pill, { backgroundColor: colors.cardAlt }]} onPress={() => setEditing(false)}>
-                    <Text style={styles.name}>Vazgeç</Text>
-                  </Pressable>
-                  <Pressable style={[styles.pill, { backgroundColor: colors.primary }]} onPress={saveNote}>
-                    <Text style={styles.pillText}>Kaydet</Text>
-                  </Pressable>
-                </View>
-              </>
-            ) : (
-              <Text style={styles.body}>{f.announcement || (manager ? 'Henüz duyuru yok. Ailene bir not yaz.' : 'Henüz duyuru yok.')}</Text>
-            )}
-          </Card>
-          {role === 'owner' && (
-            <Pressable onPress={toggleMode} accessibilityRole="switch" accessibilityState={{ checked: f.joinMode === 'approve' }}>
-              <Card style={styles.row}>
-                <Ionicons name={f.joinMode === 'approve' ? 'lock-closed-outline' : 'lock-open-outline'} size={20} color={colors.text} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.name}>Katılım</Text>
-                  <Text style={styles.dim}>{f.joinMode === 'approve' ? 'Onayla katılım: istekleri sen onaylarsın' : 'Açık: herkes hemen katılır'}</Text>
-                </View>
-                <Text style={[styles.dim, { color: colors.primary }]}>Değiştir</Text>
-              </Card>
-            </Pressable>
-          )}
-          {role === 'owner' && (
-            <Card style={{ gap: 10 }}>
-              <Text style={styles.title}>Aile görünümü</Text>
-              <Text style={styles.label}>Etiket</Text>
-              <View style={styles.row}>
-                <TextInput value={tag} onChangeText={setTag} maxLength={8} autoCapitalize="characters" placeholder="Örn. YILDIZ" placeholderTextColor={colors.textDim} style={[styles.input, { flex: 1 }]} />
-                <Pressable style={[styles.pill, { backgroundColor: colors.primary }]} onPress={() => void saveLook({ tag: tag.trim() }, 'Etiket kaydedilemedi')} accessibilityLabel="Etiketi kaydet">
-                  <Text style={styles.pillText}>Kaydet</Text>
-                </Pressable>
-              </View>
-              <Text style={styles.dim}>Aile adının altında görünür. En fazla 8 harf ya da rakam.</Text>
-              <Text style={styles.label}>Tema</Text>
-              <View style={styles.themes}>
-                {KABILE_THEMES.map((t) => {
-                  const locked = f.level < themeLevel(t);
-                  return (
-                    <Pressable
-                      key={t.id}
-                      onPress={() => pickTheme(t)}
-                      style={[styles.theme, f.theme === t.id && { borderColor: colors.primary }]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: f.theme === t.id, disabled: locked }}
-                      accessibilityLabel={`${t.name}${locked ? `, Lv.${themeLevel(t)} ailede açılır` : ''}`}>
-                      <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.swatch}>
-                        {locked && <Ionicons name="lock-closed" size={14} color="#fff" />}
-                      </LinearGradient>
-                      <Text style={styles.themeName} numberOfLines={2}>
-                        {t.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </Card>
-          )}
-          {manager && detail.requests.length > 0 && (
-            <Card style={{ gap: 12 }}>
-              <Text style={styles.title}>Katılma istekleri · {detail.requests.length}</Text>
-              {detail.requests.map((r) => (
-                <View key={r.id} style={{ gap: 2 }}>
-                  <Pressable onPress={() => openProfile(r.id)} style={styles.row}>
-                    <Avatar uri={r.avatarUrl ?? undefined} name={r.name} size={36} />
-                    <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
-                      {r.name}
-                    </Text>
-                  </Pressable>
-                  <View style={styles.pillRow}>
-                    <Pressable style={[styles.pill, { backgroundColor: colors.cardAlt }]} hitSlop={{ top: 6, bottom: 6 }} onPress={() => answer(r.id, false)} accessibilityLabel={`${r.name} isteğini reddet`}>
-                      <Text style={styles.name}>Reddet</Text>
-                    </Pressable>
-                    <Pressable style={[styles.pill, { backgroundColor: colors.primary }]} hitSlop={{ top: 6, bottom: 6 }} onPress={() => answer(r.id, true)} accessibilityLabel={`${r.name} isteğini kabul et`}>
-                      <Text style={styles.pillText}>Kabul</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ))}
-            </Card>
-          )}
-          {!!ov?.online?.length && (
-            <Card style={{ gap: 4 }}>
-              <Text style={styles.title}>Birlikte oynuyor · {ov.online.length}</Text>
-              {ov.online.map((m) => (
-                <OnlineRow key={m.id} m={m} />
-              ))}
-            </Card>
-          )}
-          {manager && <GradientButton title="Üye davet et" icon="person-add" onPress={() => setInviting(true)} />}
-          <Members members={detail.members} myRole={role} onMenu={manager ? setMenu : undefined} />
-          <Card style={{ gap: 6 }}>
-            <Text style={styles.title}>Seviye ayrıcalıkları</Text>
-            {FAMILY_PERKS.map((p) => {
-              const here = f.level >= p.from && f.level <= p.to;
-              return (
-                <View key={p.from} style={[styles.perk, here && { borderColor: colors.primary }]}>
-                  <Text style={[styles.perkLv, here && { color: colors.primary }]} numberOfLines={1}>
-                    Lv.{p.from}–{p.to}
-                  </Text>
-                  <Text style={[styles.dim, { flex: 1 }, here && { color: colors.text }]}>{p.text}</Text>
-                </View>
-              );
-            })}
-          </Card>
-          <Card style={{ gap: 6 }}>
-            <Text style={styles.title}>Aile kuralları</Text>
-            {RULES.map((r) => (
-              <View key={r} style={[styles.row, { alignItems: 'flex-start', paddingVertical: 2, gap: 8 }]}>
-                <Ionicons name="checkmark-circle-outline" size={16} color={colors.textDim} style={{ marginTop: 1 }} />
-                <Text style={[styles.dim, { flex: 1 }]}>{r}</Text>
-              </View>
-            ))}
-          </Card>
-          <Pressable onPress={leave} style={styles.leave} accessibilityRole="button">
-            <Text style={styles.leaveText}>Aileden ayrıl</Text>
-          </Pressable>
-        </ScrollView>
-      </KeyboardAvoid>
-      <ActionSheet visible={!!menu} title={menu?.name} options={options} onClose={() => setMenu(null)} />
-      {inviting && <InviteSheet members={detail.members} onClose={() => setInviting(false)} />}
-    </SafeAreaView>
   );
 }
 
@@ -912,8 +839,26 @@ export function LiveFamilyChat() {
             <Pressable onPress={() => setPicking(true)} style={[styles.send, { backgroundColor: colors.cardAlt }]} accessibilityLabel="Aileden birine hediye gönder">
               <Ionicons name="gift-outline" size={20} color={colors.text} />
             </Pressable>
-            <TextInput value={draft} onChangeText={setDraft} placeholder="Ailene yaz" placeholderTextColor={colors.textDim} style={[styles.input, { flex: 1 }]} maxLength={500} onSubmitEditing={send} returnKeyType="send" />
-            <Pressable onPress={send} style={[styles.send, { backgroundColor: draft.trim() ? colors.primary : colors.cardAlt }]} accessibilityLabel="Gönder">
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="Ailene yaz"
+              placeholderTextColor={colors.textDim}
+              style={[styles.input, { flex: 1 }]}
+              maxLength={500}
+              onSubmitEditing={send}
+              returnKeyType="send"
+            />
+            <Pressable
+              onPress={send}
+              style={[
+                styles.send,
+                {
+                  backgroundColor: draft.trim() ? colors.primary : colors.cardAlt,
+                },
+              ]}
+              accessibilityLabel="Gönder"
+            >
               <Ionicons name="send" size={18} color="#fff" />
             </Pressable>
           </View>
@@ -925,51 +870,190 @@ export function LiveFamilyChat() {
   );
 }
 
-const useStyles = makeStyles(({ colors, semantic, edge }) => ({
+const useStyles = makeStyles(({ colors, semantic, surface }) => ({
   safe: { flex: 1, backgroundColor: colors.bg },
-  title: { color: colors.text, fontWeight: '700', fontSize: 16 },
-  big: { color: colors.text, fontWeight: '800', fontSize: 20 },
+  title: { color: colors.text, fontWeight: '800', fontSize: 15 },
+  big: { color: colors.text, fontWeight: '800', fontSize: 17 },
   name: { color: colors.text, fontWeight: '600', fontSize: 14 },
-  label: { color: colors.textDim, fontWeight: '700', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6 },
+  label: {
+    color: colors.textDim,
+    fontWeight: '700',
+    fontSize: 12,
+    letterSpacing: 0.4,
+  },
   body: { color: colors.text, fontSize: 14, lineHeight: 20 },
   dim: { color: colors.textDim, fontSize: 13, lineHeight: 18 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
-  rank: { color: colors.textDim, fontWeight: '800', width: 18 },
-  lv: { fontWeight: '900', fontSize: 16 },
-  role: { color: colors.gold, fontSize: 11, fontWeight: '800', backgroundColor: 'rgba(246,189,96,0.18)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
-  input: { backgroundColor: colors.cardAlt, borderRadius: 14, color: colors.text, fontSize: 16, paddingHorizontal: 16, paddingVertical: 12 },
+  hint: { color: semantic.actionText, fontSize: 12, fontWeight: '700' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 4,
+  },
+  rowTight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  pos: { color: colors.textDim, fontWeight: '800', width: 18 },
+  input: {
+    backgroundColor: colors.cardAlt,
+    borderRadius: 14,
+    color: colors.text,
+    fontSize: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.cardAlt,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: surface.rim,
+  },
+  searchInput: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 15,
+    paddingVertical: 12,
+  },
+  seg: {
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: colors.cardAlt,
+  },
+  segOn: { backgroundColor: semantic.action },
+  segText: { color: colors.textDim, fontWeight: '700', fontSize: 13 },
+  segTextOn: { color: semantic.actionInk },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 2,
+  },
   notice: { backgroundColor: colors.card, borderRadius: 14, padding: 12 },
-  stats: { flexDirection: 'row', gap: 8 },
-  stat: { flex: 1, backgroundColor: colors.cardAlt, borderRadius: 12, padding: 10, gap: 2 },
-  statValue: { color: colors.text, fontWeight: '800', fontSize: 16 },
-  bar: { width: '100%', height: 6, backgroundColor: colors.cardAlt, borderRadius: 3, overflow: 'hidden' },
-  barFill: { height: 6, backgroundColor: semantic.money },
+  goldCard: { borderWidth: 1, borderColor: 'rgba(246,189,96,0.3)' },
+  pinkCard: { borderWidth: 1, borderColor: 'rgba(255,95,162,0.35)' },
   pill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   pillText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   pillRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  dock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 18,
+  },
+  hero: {
+    borderRadius: 22,
+    overflow: 'hidden',
+    minHeight: 150,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    justifyContent: 'flex-end',
+  },
+  heroCover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+  heroShade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+  heroBody: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 14,
+    padding: 14,
+    paddingTop: 40,
+  },
+  heroName: { color: '#fff', fontWeight: '800', fontSize: 22, flexShrink: 1 },
+  heroMeta: { color: 'rgba(255,255,255,0.8)', fontSize: 12.5 },
+  // The hero is dark in both schemes: its texts are light in both.
+  slogan: { color: '#FFC2DC', fontSize: 13, fontStyle: 'italic' },
+  bar: {
+    width: '100%',
+    height: 8,
+    backgroundColor: colors.cardAlt,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  barFill: { height: 8, borderRadius: 4 },
+  sep: { height: 1, backgroundColor: surface.hairline },
+  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quickTile: {
+    width: '23.3%',
+    flexGrow: 1,
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: surface.rim,
+  },
+  quickLabel: { color: colors.text, fontWeight: '700', fontSize: 11.5 },
+  badge: {
+    position: 'absolute',
+    top: 6,
+    right: 8,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 5,
+    backgroundColor: semantic.socialFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: '#fff', fontWeight: '800', fontSize: 10.5 },
+  rankChip: { color: colors.gold, fontWeight: '800', fontSize: 13 },
   leave: { alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 20 },
   leaveText: { color: semantic.danger, fontWeight: '700' },
   msgRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  bubble: { maxWidth: '78%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
-  author: { color: colors.textDim, fontSize: 11, fontWeight: '700', marginBottom: 2 },
+  bubble: {
+    maxWidth: '78%',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  author: {
+    color: colors.textDim,
+    fontSize: 11,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
   msgText: { color: colors.text, fontSize: 15, lineHeight: 20 },
-  composer: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: colors.border },
-  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
-  scrim: { flex: 1, backgroundColor: SCRIM },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 28, gap: 8, ...edge.sheet },
-  quick: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6 },
-  quickChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.card },
-  onBand: { color: '#fff' },
-  bandDim: { color: 'rgba(255,255,255,0.78)', fontSize: 13, lineHeight: 18 },
-  tag: { color: '#fff', fontSize: 11, fontWeight: '800', letterSpacing: 0.6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
-  tiles: { flexDirection: 'row', gap: 8 },
-  tile: { flex: 1, backgroundColor: colors.card, borderRadius: 16, padding: 8, gap: 4 },
-  rankChip: { color: colors.gold, fontWeight: '800', fontSize: 13 },
-  themes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  theme: { width: '31%', borderRadius: 12, borderWidth: 2, borderColor: 'transparent', padding: 4, gap: 4 },
-  swatch: { height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  themeName: { color: colors.text, fontSize: 12, fontWeight: '600', textAlign: 'center' },
-  perk: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
-  perkLv: { color: colors.textDim, fontWeight: '800', fontSize: 12, width: 64 },
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  send: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quick: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 6,
+  },
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+  },
 }));

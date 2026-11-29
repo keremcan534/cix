@@ -439,9 +439,10 @@ export async function foundConditions(c, me) {
   const penalty = (await c.query(`SELECT 1 FROM user_sanctions s WHERE s.user_id = $1 AND s.sanction_type = ANY($2::text[]) AND ${LIVE_SANCTION} LIMIT 1`, [me.id, ['mute_global_text', 'mute_global_voice', 'mute_all', 'account_ban']])).rowCount > 0;
   const inFamily = !!(await myMembership(me.id, c));
   const wait = await rejoinAt(c, me.id, null);
+  // A condition staff set to 0 is not one: left out of the list.
   return [
-    { id: 'level', label: `Cömertlik ya da Yankı seviyesi en az ${s.familyFoundMinLevel}`, ok: s.familyFoundMinLevel === 0 || level >= s.familyFoundMinLevel, need: s.familyFoundMinLevel, have: level },
-    { id: 'age', label: `Hesap en az ${s.familyFoundMinDays} günlük`, ok: days >= s.familyFoundMinDays, need: s.familyFoundMinDays, have: days },
+    ...(s.familyFoundMinLevel > 0 ? [{ id: 'level', label: `Cömertlik ya da Yankı seviyesi en az ${s.familyFoundMinLevel}`, ok: level >= s.familyFoundMinLevel, need: s.familyFoundMinLevel, have: level }] : []),
+    ...(s.familyFoundMinDays > 0 ? [{ id: 'age', label: `Hesap en az ${s.familyFoundMinDays} günlük`, ok: days >= s.familyFoundMinDays, need: s.familyFoundMinDays, have: days }] : []),
     { id: 'penalty', label: 'Aktif cezan yok', ok: !penalty },
     { id: 'family', label: 'Başka bir ailede değilsin', ok: !inFamily },
     { id: 'wait', label: 'Aileden ayrıldıktan sonraki bekleme bitti', ok: !wait, until: wait ? iso(wait) : null },

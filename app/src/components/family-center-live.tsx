@@ -1,8 +1,8 @@
 // Aile in a live build, the rest (lib/live/family → server/api/family-more.mjs): Görevler (the daily tasks as the
 // server counted them, the check-in, the weekly chests) and Uyum Köşesi (the family's pairs, Çift gifts to a
 // member), plus the gift sheet the family chat uses. Everything shown is the server's answer: a task is done
-// when the server saw it happen, a chest pays reward coins once per person and week, and the weekly bonus is an
-// estimate (paying it is a management decision).
+// when the server saw it happen and a chest pays reward coins once per person and week. There is no weekly family
+// bonus (the owners, 29 Nov 2026: a family gives no money), so none is shown.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -304,14 +304,6 @@ export function LiveFamilyTasks() {
               </View>
             );
           })}
-        </Card>
-
-        <Card style={{ gap: 6 }}>
-          <Text style={styles.title}>Haftalık aile bonusu (tahmini)</Text>
-          <Text style={styles.big}>{fmt(ov.bonus.pool)} elmas</Text>
-          <Text style={styles.dim}>
-            Ailenin bu haftaki gücünün %{(ov.bonus.rate * 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 })}&apos;i (aile seviyesine göre). Bu bir tahmindir; bonus ödemesi yönetim kararıyla yapılır.
-          </Text>
         </Card>
       </ScrollView>
     </SafeAreaView>

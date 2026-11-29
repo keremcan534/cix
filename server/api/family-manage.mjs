@@ -1,7 +1,7 @@
 // Aile, Faz 1's running of a family (docs/AILE_SISTEMI_PLAN.md): ranks, handing the family over, disbanding it, the
 // invite link, the family's history and its cover. The family itself, joining and the chat are in families.mjs.
 //
-//   GET  /api/family/found-check                → { price, ok, conditions }   (what founding needs and whether I have it)
+//   GET  /api/family/found-check                → { price, ok, conditions, categories }   (what founding needs and whether I have it)
 //   POST /api/family/rank   { userId, rank }    → { members }        (ranks: below mine, within the rank's quota)
 //   POST /api/family/transfer { userId }        → { transfer }       (the leader offers the family to a member)
 //   POST /api/family/transfer/answer { accept } → { family }         (the one offered: accept leads it, decline ends it)
@@ -108,7 +108,8 @@ export const familyManageRoutes = {
   async 'GET /api/family/found-check'(req) {
     const me = await auth(req);
     const conditions = await foundConditions(db, me);
-    return { price: live().familyFoundPrice, ok: conditions.every((x) => x.ok), conditions };
+    // The categories the panel keeps (Canlı ayarlar family_categories), for Aile kur and Aile ayarları.
+    return { price: live().familyFoundPrice, ok: conditions.every((x) => x.ok), conditions, categories: rules().categories };
   },
 
   async 'POST /api/family/rank'(req) {

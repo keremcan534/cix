@@ -14,6 +14,10 @@ export const KABILE_ROUTES = {
   merkez: '/kabile/merkez' as Href,
   kasa: '/kabile/kasa' as Href,
   iliski: '/kabile/iliski' as Href,
+  // Aile Faz 1 (live builds; the demo goes back to /aile).
+  uyeler: '/kabile/uyeler' as Href,
+  ayarlar: '/kabile/ayarlar' as Href,
+  gecmis: '/kabile/gecmis' as Href,
   rooms: '/(tabs)' as Href,
 };
 

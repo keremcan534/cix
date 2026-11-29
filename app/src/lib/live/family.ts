@@ -1,12 +1,47 @@
-// Live mode (lib/live): Aile on the server (server/api/families.mjs, family-more.mjs). Families, members, requests,
-// the family chat, the daily tasks, the weekly chests and the pairs are the server's; the screens (app/aile,
-// app/kabile/*) show what it answers.
+// Live mode (lib/live): Aile on the server (server/api/families.mjs, family-more.mjs, family-manage.mjs). Families,
+// members, requests, the family chat, the daily tasks, the weekly chests and the pairs are the server's; the screens
+// (app/aile, app/kabile/*) show what it answers. Faz 1 (docs/AILE_SISTEMI_PLAN.md): the profile and look, four ways
+// in, five ranks, handing over, disbanding, the invite link and the history. An older server sends none of Faz 1's
+// fields: each is read with a fallback, so the screens still open.
 // Only lib/api and data/mock are used, so the unit tests can run this under Node.
 import * as api from '@/lib/api';
 import { putServerUser } from '@/data/mock';
 
 export type FamilyRole = 'owner' | 'helper' | 'member';
-export type FamilyPerson = { id: string; name: string; avatarUrl: string | null; gender: 'Kadın' | 'Erkek' | null };
+/** Five ranks, highest first (server family-rules.mjs FAMILY_RANKS). */
+export type FamilyRank = 'reis' | 'yardimci' | 'yonetici' | 'kidemli' | 'uye';
+export const RANKS: FamilyRank[] = ['reis', 'yardimci', 'yonetici', 'kidemli', 'uye'];
+export const RANK_NAME: Record<FamilyRank, string> = {
+  reis: 'Aile Reisi',
+  yardimci: 'Reis Yardımcısı',
+  yonetici: 'Aile Yöneticisi',
+  kidemli: 'Kıdemli Üye',
+  uye: 'Aile Üyesi',
+};
+export const rankStep = (r: FamilyRank) => RANKS.indexOf(r) + 1;
+/** The rank an older server's role means. */
+export const rankOfRole = (role: FamilyRole): FamilyRank => (role === 'owner' ? 'reis' : role === 'helper' ? 'yardimci' : 'uye');
+/** Who may come in: open (at once), approve (a manager accepts), invite (invites and the link only), closed (nobody now). */
+export type FamilyAccess = 'open' | 'approve' | 'invite' | 'closed';
+export const ACCESS_NAME: Record<FamilyAccess, string> = {
+  open: 'Herkese açık',
+  approve: 'Başvuruyla',
+  invite: 'Yalnız davetle',
+  closed: 'Geçici kapalı',
+};
+
+export type FamilyPerson = {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  gender: 'Kadın' | 'Erkek' | null;
+};
+export type FamilyConditions = {
+  minLevel: number;
+  minDays: number;
+  language: string | null;
+  country: string | null;
+};
 export type LiveFamily = {
   id: string;
   name: string;
@@ -22,46 +57,384 @@ export type LiveFamily = {
   /** The leader's short tag beside the name ('' none) and the family's theme (data/kabile KABILE_THEMES). */
   tag: string;
   theme: string;
+  // Faz 1 (an older server: the fallbacks in normalize).
+  access: FamilyAccess;
+  slogan: string;
+  description: string;
+  category: string;
+  language: string;
+  country: string;
+  interests: string[];
+  emblem: string;
+  color: string;
+  coverUrl: string | null;
+  conditions: FamilyConditions;
+  status: 'active' | 'restricted' | 'suspended';
+  disbandAt: string | null;
+  /** Members seen in the app this week (0 when not counted). */
+  active: number;
 };
-export type FamilyMember = FamilyPerson & { role: FamilyRole; joinedAt: string; weekly: number };
+export type FamilyMember = FamilyPerson & {
+  role: FamilyRole;
+  rank: FamilyRank;
+  joinedAt: string;
+  weekly: number;
+};
+export type FamilyRankInfo = { id: FamilyRank; name: string; quota: number };
+/** What my rank may do in my family (Canlı ayarlar › Aile yetkileri), plus the leader's own two. */
+export type FamilyMay = {
+  profile: boolean;
+  announce: boolean;
+  members: boolean;
+  link: boolean;
+  ranks: boolean;
+  kick: boolean;
+  log: boolean;
+  transfer: boolean;
+  disband: boolean;
+};
+export type FamilyOffer = {
+  id: string;
+  family: { id: string; name: string };
+  from: { id: string; name: string };
+  expiresAt: string;
+};
 /** `leaveDays`: how long I'd wait to join another family if I left this one (a streamer); an older server sends none. */
-export type FamilyDetail = { family: LiveFamily | null; members: FamilyMember[]; myRole: FamilyRole | null; requested: boolean; requests: (FamilyPerson & { at: string })[]; rejoinAt?: string | null; leaveDays?: number | null };
-export type FamilyMessage = { id: string; author: FamilyPerson; text: string; createdAt: string };
+export type FamilyDetail = {
+  family: LiveFamily | null;
+  members: FamilyMember[];
+  myRole: FamilyRole | null;
+  myRank: FamilyRank | null;
+  requested: boolean;
+  requests: (FamilyPerson & { at: string; note: string })[];
+  rejoinAt?: string | null;
+  leaveDays?: number | null;
+  /** Everyone's short wait after leaving, in hours (null: none). */
+  leaveHours: number | null;
+  ranks: FamilyRankInfo[];
+  may: FamilyMay;
+  quotas: Partial<Record<FamilyRank, { used: number; max: number }>>;
+  /** My open offer of the family to someone (the leader's). */
+  transfer: {
+    id: string;
+    to: { id: string; name: string };
+    expiresAt: string;
+  } | null;
+  /** An offer to me to lead a family. */
+  offer: FamilyOffer | null;
+};
+export type FamilyMessage = {
+  id: string;
+  author: FamilyPerson;
+  text: string;
+  createdAt: string;
+};
 
-export const ROLE_NAME: Record<FamilyRole, string> = { owner: 'Lider', helper: 'Yardımcı', member: 'Üye' };
+export const ROLE_NAME: Record<FamilyRole, string> = {
+  owner: 'Lider',
+  helper: 'Yardımcı',
+  member: 'Üye',
+};
+
+const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
+const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const oneOf = <T extends string>(v: unknown, xs: readonly T[], d: T): T => (typeof v === 'string' && (xs as readonly string[]).includes(v) ? (v as T) : d);
+const ACCESS: FamilyAccess[] = ['open', 'approve', 'invite', 'closed'];
+
+/** A family as the server sent it, with Faz 1's fields filled in when an older server left them out. */
+export function normalizeFamily(f: LiveFamily): LiveFamily {
+  const x = f as Partial<LiveFamily> & Record<string, unknown>;
+  const c = (x.conditions ?? {}) as Partial<FamilyConditions>;
+  return {
+    ...f,
+    tag: str(x.tag),
+    theme: str(x.theme, 'gece'),
+    access: oneOf(x.access, ACCESS, x.joinMode === 'open' ? 'open' : 'approve'),
+    slogan: str(x.slogan),
+    description: str(x.description),
+    category: str(x.category),
+    language: str(x.language, 'Türkçe'),
+    country: str(x.country, 'TR'),
+    interests: Array.isArray(x.interests) ? x.interests.filter((i): i is string => typeof i === 'string') : [],
+    emblem: str(x.emblem, 'cadir'),
+    color: str(x.color, 'turkuaz'),
+    coverUrl: typeof x.coverUrl === 'string' ? x.coverUrl : null,
+    conditions: {
+      minLevel: num(c.minLevel),
+      minDays: num(c.minDays),
+      language: typeof c.language === 'string' ? c.language : null,
+      country: typeof c.country === 'string' ? c.country : null,
+    },
+    status: oneOf(x.status, ['active', 'restricted', 'suspended'] as const, 'active'),
+    disbandAt: typeof x.disbandAt === 'string' ? x.disbandAt : null,
+    active: num(x.active),
+  };
+}
+const NO_MAY: FamilyMay = {
+  profile: false,
+  announce: false,
+  members: false,
+  link: false,
+  ranks: false,
+  kick: false,
+  log: false,
+  transfer: false,
+  disband: false,
+};
 
 /** What this phone knows about a person, so their profile opens with their name and photo. */
 function know(p: FamilyPerson) {
-  putServerUser({ id: p.id, name: p.name, ...(p.avatarUrl && { avatar: p.avatarUrl }), ...(p.gender && { gender: p.gender }) });
+  putServerUser({
+    id: p.id,
+    name: p.name,
+    ...(p.avatarUrl && { avatar: p.avatarUrl }),
+    ...(p.gender && { gender: p.gender }),
+  });
 }
 
-export const families = (q = '') =>
-  api.apiRequest<{ families: LiveFamily[]; mine: string | null; /** What founding one costs now (live familyFoundPrice; older servers: none). */ foundPrice?: number }>('GET', `/api/families${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`);
+/** Keşfet's tabs (no tab: the week's families by gifts, as older apps see them). */
+export type FamilyTab = 'suggested' | 'weekly' | 'rising' | 'new' | 'friends';
+export const families = async (q = '', tab?: FamilyTab) => {
+  const qs = [q.trim() && `q=${encodeURIComponent(q.trim())}`, tab && `tab=${tab}`].filter(Boolean).join('&');
+  const r = await api.apiRequest<{
+    families: LiveFamily[];
+    mine: string | null;
+    /** What founding one costs now (live familyFoundPrice; older servers: none). */ foundPrice?: number;
+    more?: boolean;
+  }>('GET', `/api/families${qs ? `?${qs}` : ''}`);
+  return {
+    ...r,
+    families: (Array.isArray(r.families) ? r.families : []).map(normalizeFamily),
+  };
+};
 
-/** A family (no id: mine; family null when I have none), its members, and the requests when I lead or help. */
+/** A family (no id: mine; family null when I have none), its members, and the requests when my rank may answer them. */
 export async function family(id?: string): Promise<FamilyDetail> {
   const r = await api.apiRequest<FamilyDetail>('GET', `/api/family${id ? `?id=${encodeURIComponent(id)}` : ''}`);
-  r.members.forEach(know);
-  r.requests.forEach(know);
-  return r;
+  const members = (Array.isArray(r.members) ? r.members : []).map((m) => ({
+    ...m,
+    rank: oneOf(m.rank, RANKS, rankOfRole(m.role)),
+  }));
+  const requests = (Array.isArray(r.requests) ? r.requests : []).map((q) => ({
+    ...q,
+    note: str(q.note),
+  }));
+  members.forEach(know);
+  requests.forEach(know);
+  const myRank = r.myRole ? oneOf(r.myRank, RANKS, rankOfRole(r.myRole)) : null;
+  // An older server sends no permissions: the old rules (the leader and helpers manage).
+  const old = myRank === 'reis' || myRank === 'yardimci';
+  const may =
+    r.may && typeof r.may === 'object'
+      ? { ...NO_MAY, ...r.may }
+      : {
+          ...NO_MAY,
+          profile: myRank === 'reis',
+          announce: old,
+          members: old,
+          ranks: myRank === 'reis',
+          kick: old,
+          transfer: myRank === 'reis',
+        };
+  return {
+    ...r,
+    family: r.family ? normalizeFamily(r.family) : null,
+    members,
+    requests,
+    myRank,
+    leaveHours: typeof r.leaveHours === 'number' ? r.leaveHours : null,
+    ranks: Array.isArray(r.ranks) && r.ranks.length === 5 ? r.ranks : RANKS.map((id) => ({ id, name: RANK_NAME[id], quota: 0 })),
+    may,
+    quotas: r.quotas && typeof r.quotas === 'object' ? r.quotas : {},
+    transfer: r.transfer ?? null,
+    offer: r.offer ?? null,
+  };
 }
 
+/** The profile a founding (or Aile ayarları) sends; every field is optional. */
+export type FamilyProfile = {
+  tag?: string;
+  slogan?: string;
+  description?: string;
+  category?: string;
+  language?: string;
+  country?: string;
+  interests?: string[];
+  emblem?: string;
+  color?: string;
+  access?: FamilyAccess;
+};
 /** Founding a family takes the fee once, even when the request is sent again (`ref`). */
 /** `price`: the fee the screen showed (the server refuses with price_changed if it moved). */
-export const create = (name: string, ref: string, price?: number) =>
-  api.apiRequest<{ family: LiveFamily | null; user: api.ServerUser }>('POST', '/api/families', { name, ref, ...(price !== undefined && { price }) });
-export const join = (id: string, on = true) => api.apiRequest<{ joined?: boolean; requested?: boolean }>('POST', '/api/family/join', { id, join: on });
-export const answer = (userId: string, accept: boolean) => api.apiRequest<{ members: FamilyMember[] }>('POST', '/api/family/request', { userId, accept });
+export const create = (name: string, ref: string, price?: number, profile: FamilyProfile = {}) =>
+  api.apiRequest<{ family: LiveFamily | null; user: api.ServerUser }>('POST', '/api/families', { name, ref, ...(price !== undefined && { price }), ...profile });
+export const join = (id: string, on = true, note?: string) => api.apiRequest<{ joined?: boolean; requested?: boolean }>('POST', '/api/family/join', { id, join: on, ...(note ? { note } : {}) });
+export const answer = (userId: string, accept: boolean) =>
+  api.apiRequest<{ members: FamilyMember[] }>('POST', '/api/family/request', {
+    userId,
+    accept,
+  });
 export const leave = () => api.apiRequest<{ left: true; rejoinAt?: string | null }>('POST', '/api/family/leave', {});
-export const kick = (userId: string) => api.apiRequest<{ members: FamilyMember[] }>('POST', '/api/family/kick', { userId });
-export const setRole = (userId: string, role: FamilyRole) => api.apiRequest<{ members: FamilyMember[] }>('POST', '/api/family/role', { userId, role });
-export const settings = (s: { announcement?: string; joinMode?: 'open' | 'approve'; tag?: string; theme?: string }) => api.apiRequest<{ family: LiveFamily }>('POST', '/api/family/settings', s);
+export const kick = (userId: string, reason?: string) =>
+  api.apiRequest<{ members: FamilyMember[] }>('POST', '/api/family/kick', {
+    userId,
+    ...(reason ? { reason } : {}),
+  });
+export const setRole = (userId: string, role: FamilyRole) =>
+  api.apiRequest<{ members: FamilyMember[] }>('POST', '/api/family/role', {
+    userId,
+    role,
+  });
+export type FamilySettings = FamilyProfile & {
+  announcement?: string;
+  joinMode?: 'open' | 'approve';
+  theme?: string;
+  name?: string;
+  minLevel?: number;
+  minDays?: number;
+  joinLanguage?: string | null;
+  joinCountry?: string | null;
+};
+export const settings = (s: FamilySettings) => api.apiRequest<{ family: LiveFamily }>('POST', '/api/family/settings', s).then((r) => ({ family: normalizeFamily(r.family) }));
+
+// --- Faz 1 (family-manage.mjs) ---
+export type FoundCondition = {
+  id: 'level' | 'age' | 'penalty' | 'family' | 'wait' | string;
+  label: string;
+  ok: boolean;
+  need?: number;
+  have?: number | null;
+  until?: string | null;
+};
+export type FoundCheck = {
+  price: number;
+  ok: boolean;
+  conditions: FoundCondition[];
+  categories: string[];
+};
+export const foundCheck = () =>
+  api.apiRequest<FoundCheck>('GET', '/api/family/found-check').then((r) => ({
+    price: num(r.price),
+    ok: !!r.ok,
+    conditions: Array.isArray(r.conditions) ? r.conditions.filter((c) => c && typeof c.label === 'string') : [],
+    categories: Array.isArray(r.categories) ? r.categories.filter((c): c is string => typeof c === 'string') : [],
+  }));
+export const setRank = (userId: string, rank: FamilyRank) =>
+  api.apiRequest<{ members: FamilyMember[] }>('POST', '/api/family/rank', {
+    userId,
+    rank,
+  });
+export const transfer = (userId: string) =>
+  api.apiRequest<{
+    transfer: {
+      id: string;
+      to: { id: string; name: string };
+      expiresAt: string;
+    };
+  }>('POST', '/api/family/transfer', { userId });
+export const answerTransfer = (accept: boolean) => api.apiRequest<{ family: LiveFamily | null }>('POST', '/api/family/transfer/answer', { accept });
+export const cancelTransfer = () => api.apiRequest<{ ok: true }>('POST', '/api/family/transfer/cancel', {});
+/** Disbanding: the leader types the family's name; it closes after the server's hours unless taken back. */
+export const disband = (name: string) =>
+  api.apiRequest<{ disbandAt: string }>('POST', '/api/family/disband', {
+    name,
+  });
+export const cancelDisband = () => api.apiRequest<{ ok: true }>('POST', '/api/family/disband/cancel', {});
+/** The family's invite code (renew: a new one, the old one stops working). */
+export const link = (renew = false) => api.apiRequest<{ code: string; expiresAt: string }>('POST', '/api/family/link', renew ? { renew: true } : {});
+/** An 8-letter invite code someone typed or opened. */
+export const isCode = (s: string) => /^[A-HJ-NP-Za-hj-np-z2-9]{8}$/.test(s.trim());
+export const linkInfo = (code: string) =>
+  api
+    .apiRequest<{ family: LiveFamily; code: string; expiresAt: string }>('GET', `/api/family/link?code=${encodeURIComponent(code.trim().toUpperCase())}`)
+    .then((r) => ({ ...r, family: normalizeFamily(r.family) }));
+export const joinByLink = (code: string) =>
+  api.apiRequest<{ joined: true }>('POST', '/api/family/link/join', {
+    code: code.trim().toUpperCase(),
+  });
+export type FamilyLogEntry = {
+  id: string;
+  kind: string;
+  at: string;
+  actor: { id: string; name: string } | null;
+  target: { id: string; name: string } | null;
+  detail: Record<string, unknown>;
+  family?: { id: string; name: string };
+};
+export const log = (manage = false, before?: string) =>
+  api
+    .apiRequest<{ entries: FamilyLogEntry[]; more: boolean }>('GET', `/api/family/log?${[manage && 'scope=manage', before && `before=${encodeURIComponent(before)}`].filter(Boolean).join('&')}`)
+    .then((r) => ({
+      entries: Array.isArray(r.entries) ? r.entries : [],
+      more: !!r.more,
+    }));
+export const history = () => api.apiRequest<{ entries: FamilyLogEntry[] }>('GET', '/api/family/history').then((r) => (Array.isArray(r.entries) ? r.entries : []));
+export const setCover = (url: string | null) => api.apiRequest<{ family: LiveFamily }>('POST', '/api/family/cover', { url }).then((r) => ({ family: normalizeFamily(r.family) }));
+
+/** One line of the family's history in plain words. */
+export function logText(e: FamilyLogEntry, rankName: (r: FamilyRank) => string = (r) => RANK_NAME[r]): string {
+  const a = e.actor?.name ?? 'Biri';
+  const t = e.target?.name ?? 'biri';
+  const d = e.detail ?? {};
+  switch (e.kind) {
+    case 'created':
+      return `${a} aileyi kurdu`;
+    case 'joined':
+      return d.via === 'invite' ? `${t} davetle katıldı` : d.via === 'link' ? `${t} davet bağlantısıyla katıldı` : d.via === 'request' ? `${t} başvurusu kabul edildi, katıldı` : `${t} aileye katıldı`;
+    case 'left':
+      return d.closed ? `${t} aile kapanınca ayrıldı` : `${t} aileden ayrıldı`;
+    case 'removed':
+      return `${t} aileden çıkarıldı`;
+    case 'kicked':
+      return `${a}, ${t} kişisini çıkardı${typeof d.reason === 'string' && d.reason ? `: ${d.reason}` : ''}`;
+    case 'rank':
+      return `${t} artık ${rankName(oneOf(d.to, RANKS, 'uye'))}`;
+    case 'leader':
+      return `${t} ailenin yeni reisi`;
+    case 'transfer_offered':
+      return `${a}, reisliği ${t} kişisine teklif etti`;
+    case 'transfer_declined':
+      return `${a} reislik teklifini kabul etmedi`;
+    case 'transfer_cancelled':
+      return `${a} reislik teklifini geri aldı`;
+    case 'disband_started':
+      return `${a} aileyi dağıtmaya karar verdi`;
+    case 'disband_cancelled':
+      return `${a} dağıtmaktan vazgeçti`;
+    case 'closed':
+      return 'Aile kapandı';
+    case 'profile':
+      return `${a} aileyi düzenledi`;
+    case 'link':
+      return `${a} yeni davet bağlantısı aldı`;
+    case 'request_declined':
+      return `${a}, ${t} başvurusunu kabul etmedi`;
+    default:
+      return 'Ailede bir değişiklik oldu';
+  }
+}
 
 /** A daily task as the server counted it today (Turkey's day) from what I really did. */
-export type FamilyTask = { id: string; progress: number; goal: number; per: number; kind: 'count' | 'rate'; done: boolean; points: number; doneBy: number; power?: number };
+export type FamilyTask = {
+  id: string;
+  progress: number;
+  goal: number;
+  per: number;
+  kind: 'count' | 'rate';
+  done: boolean;
+  points: number;
+  doneBy: number;
+  power?: number;
+};
 /** The points a task gives: the server's (Canlı ayarlar may change them), else the app's own; an older server says none. */
 export const taskPower = (t: Pick<FamilyTask, 'power'>, own = 1) => (typeof t.power === 'number' && Number.isSafeInteger(t.power) && t.power >= 0 ? t.power : own);
-export type FamilyChest = { id: string; need: number; coins: number; reached: boolean; claimed: boolean };
+export type FamilyChest = {
+  id: string;
+  need: number;
+  coins: number;
+  reached: boolean;
+  claimed: boolean;
+};
 type Short = { id: string; name: string; avatarUrl: string | null };
 /** GET /api/family/overview: my family's day and week. */
 export type FamilyOverview = {
@@ -69,7 +442,7 @@ export type FamilyOverview = {
   me: { gifts: number; points: number };
   chests: FamilyChest[];
   week: { power: number; start: string };
-  /** An estimate only (level rate × the week): paying it is a management decision. */
+  /** Always zero now (the owners, 29 Nov 2026: no weekly family bonus); kept for older apps. */
   bonus: { rate: number; pool: number };
   rank: number;
   room: { id: string; title: string; listeners: number } | null;
@@ -87,16 +460,20 @@ export async function overview(): Promise<FamilyOverview> {
 }
 export const checkIn = () => api.apiRequest<{ checkedIn: true }>('POST', '/api/family/checkin', {});
 
-/** An invite to a family (the leader or a helper sent it); accepting joins. */
+/** An invite to a family (a manager sent it); accepting joins. */
 export type FamilyInvite = { family: LiveFamily; by: Short; at: string };
-/** Invites someone with no family to mine (the leader or a helper). */
+/** Invites someone with no family to mine (a rank that may answer requests and invite). */
 export const invite = (userId: string) => api.apiRequest<{ invited: true }>('POST', '/api/family/invite', { userId });
 export async function invites(): Promise<FamilyInvite[]> {
   const r = await api.apiRequest<{ invites: FamilyInvite[] }>('GET', '/api/family/invites');
   r.invites.forEach((i) => know({ ...i.by, gender: null }));
-  return r.invites;
+  return r.invites.map((i) => ({ ...i, family: normalizeFamily(i.family) }));
 }
-export const answerInvite = (id: string, accept: boolean) => api.apiRequest<{ joined: boolean }>('POST', '/api/family/invite/answer', { id, accept });
+export const answerInvite = (id: string, accept: boolean) =>
+  api.apiRequest<{ joined: boolean }>('POST', '/api/family/invite/answer', {
+    id,
+    accept,
+  });
 /** Opens a weekly chest: reward coins (shop only), once per person and week; `ref` makes a retry safe. */
 export const openChest = (chest: string, ref: string) => api.apiRequest<{ user: api.ServerUser; replay: boolean; coins: number }>('POST', '/api/family/chest', { chest, ref });
 
@@ -105,7 +482,19 @@ export async function chat(after?: string): Promise<FamilyMessage[]> {
   r.messages.forEach((m) => know(m.author));
   return r.messages;
 }
-export const say = (text: string) => api.apiRequest<{ message: FamilyMessage }>('POST', '/api/family/chat', { text }).then((r) => r.message);
+export const say = (text: string) =>
+  api
+    .apiRequest<{ message: FamilyMessage }>('POST', '/api/family/chat', {
+      text,
+    })
+    .then((r) => r.message);
 
-/** May `me` (role `mine`) remove someone whose role is `theirs`? The leader removes anyone, a helper only members. */
-export const mayKick = (mine: FamilyRole | null, theirs: FamilyRole) => mine === 'owner' ? theirs !== 'owner' : mine === 'helper' && theirs === 'member';
+/** May I (rank `mine`) act on someone of rank `theirs` with `perm`? Only below my own rank. */
+export const mayActOn = (may: FamilyMay, perm: 'kick' | 'ranks', mine: FamilyRank | null, theirs: FamilyRank) => !!mine && may[perm] && rankStep(theirs) > rankStep(mine);
+/** May `me` (role `mine`) remove someone whose role is `theirs`? The leader removes anyone, a helper only members. (Older servers.) */
+export const mayKick = (mine: FamilyRole | null, theirs: FamilyRole) => (mine === 'owner' ? theirs !== 'owner' : mine === 'helper' && theirs === 'member');
+/** The ranks I may give someone below me: below my own, with room in the quota (the server checks again). */
+export function ranksToGive(d: Pick<FamilyDetail, 'myRank' | 'may' | 'quotas'>, theirs: FamilyRank): FamilyRank[] {
+  if (!d.myRank || !d.may.ranks || rankStep(theirs) <= rankStep(d.myRank)) return [];
+  return RANKS.filter((r) => r !== 'reis' && r !== theirs && rankStep(r) > rankStep(d.myRank!) && (!d.quotas[r]?.max || (d.quotas[r]?.used ?? 0) < d.quotas[r]!.max));
+}
