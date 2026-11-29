@@ -25,7 +25,7 @@
 // wherever a Jeton Noktası passed them, and the diamonds they became that are still locked. Diamonds already
 // unlocked are reported as unrecovered. The agency commission those gifts earned is reversed. Admin only:
 // moderators don't touch money. Google Play refunds also arrive on their own (refunds.mjs).
-import { HttpError, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, readJson, selfUser, text, tx, userId } from './core.mjs';
+import { HttpError, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { EXCHANGE, bankExchangeCoins, diamondValueTl, wholesaleTl } from './catalog.mjs';
 import { CHANNELS, creditCoins, diamondState, spendCoins, spendDiamonds } from './wallet.mjs';
@@ -324,20 +324,22 @@ export const jetonRoutes = {
 
   /**
    * A Jeton Noktası's buyers: the people who wrote to it lately (that is how they reach it), newest first; deleted
-   * accounts and blocks either way left out. Nothing is stored for this: it is read from the messages.
+   * accounts and blocks either way left out. Nothing is stored for this: it is read from the messages. Each comes with
+   * their 12-digit number and when they last wrote (owners, 29 Nov 2026: with many messages the bank must tell people
+   * apart and find them; anyone else is found by number, GET /api/lookup). An older app reads id, name and photo.
    */
   async 'GET /api/jeton/buyers'(req) {
     const u = await auth(req);
     if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları');
     const r = await db.query(
-      `SELECT p.id, p.name, p.avatar_url FROM (SELECT sender, max(id) AS last FROM messages WHERE recipient = $1 GROUP BY sender) m
+      `SELECT p.id, p.name, p.avatar_url, p.public_no, m.last_at FROM (SELECT sender, max(id) AS last, max(created_at) AS last_at FROM messages WHERE recipient = $1 GROUP BY sender) m
          JOIN users p ON p.id = m.sender
         WHERE p.deleted_at IS NULL AND p.id <> $1
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = p.id) OR (b.blocker = p.id AND b.blocked = $1))
-        ORDER BY m.last DESC LIMIT 30`,
+        ORDER BY m.last DESC LIMIT 100`,
       [u.id],
     );
-    return { buyers: r.rows.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null })) };
+    return { buyers: r.rows.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, publicNo: publicNoOf(x), lastAt: x.last_at?.toISOString() ?? null })) };
   },
 
   async 'GET /api/jeton/transfers'(req) {

@@ -18,8 +18,8 @@ import { Text, TextInput } from '@/components/text';
 import { Avatar, Button, Card, Header } from '@/components/ui';
 import { RULES, usd } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
-import type { JetonTransfer, UserCard } from '@/lib/api';
-import { bankSaleError, diamondSaleError, diamondValueTl, transferLine } from '@/lib/coins-bank';
+import { lookup as lookupNo, type JetonBuyer, type JetonTransfer, type UserCard } from '@/lib/api';
+import { bankSaleError, diamondSaleError, diamondValueTl, filterBuyers, spacedNo, transferLine, wroteAgo } from '@/lib/coins-bank';
 import { liveRules } from '@/lib/live/catalog-live';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { useLiveEarnings } from '@/lib/live/earnings';
@@ -107,8 +107,114 @@ function Balance({ coins, stock }: { coins: number; stock: JetonStock | null }) 
   );
 }
 
-/** A Coins Bank's sale: who (the people who wrote to it), how many coins, the receipt of their payment. */
-function BankSale({ stock, buyers }: { stock: number; buyers: UserCard[] }) {
+/**
+ * Whom the coins go to (owners, 29 Nov 2026: with many messages a row of names got confusing): anyone by their 12-digit
+ * number (GET /api/lookup), or one of the people who wrote, in a list with their photo, number and when they wrote,
+ * filtered by name or number. The one picked stays in a card of its own with their number until it is changed.
+ */
+function Recipient({ buyers, to, onPick }: { buyers: JetonBuyer[]; to: UserCard | null; onPick: (u: UserCard | null) => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const [q, setQ] = useState('');
+  const [all, setAll] = useState(false);
+  const [found, setFound] = useState<UserCard | null>(null);
+  const [looking, setLooking] = useState(false);
+  const digitsOnly = q.replace(/[\s-]/g, '');
+  const byNo = /^\d{12}$/.test(digitsOnly);
+  const list = filterBuyers(buyers, q);
+  const shown = all ? list : list.slice(0, 6);
+  const findByNo = () => {
+    if (looking) return;
+    setLooking(true);
+    setFound(null);
+    lookupNo(digitsOnly)
+      .then((r) => {
+        if (!r) return showAlert('Bulunamadı', 'Bu numarada kimse yok: numarayı kontrol et.');
+        if (r.user.id === myServerId()) return showAlert('Kendin', 'Kendine jeton gönderemezsin.');
+        setFound({ id: r.user.id, name: r.user.name, avatarUrl: r.user.avatarUrl, publicNo: r.user.publicNo });
+      })
+      .catch((e) => showAlert('Bulunamadı', message(e)))
+      .finally(() => setLooking(false));
+  };
+  const pick = (u: UserCard) => {
+    onPick(u);
+    setQ('');
+    setFound(null);
+    setAll(false);
+  };
+  if (to)
+    return (
+      <View style={styles.picked}>
+        <Avatar uri={to.avatarUrl ?? undefined} size={44} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.rowTitle} numberOfLines={1}>
+            {to.name}
+          </Text>
+          <Text style={styles.dim}>{to.publicNo ? `ID ${spacedNo(to.publicNo)}` : 'ID bilinmiyor'}</Text>
+        </View>
+        <Pressable onPress={() => onPick(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Alıcıyı değiştir">
+          <Text style={styles.link}>Değiştir</Text>
+        </Pressable>
+      </View>
+    );
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <TextInput
+          value={q}
+          onChangeText={(t) => (setQ(t), setFound(null))}
+          placeholder="Ad ya da 12 haneli ID"
+          placeholderTextColor={colors.textDim}
+          autoCorrect={false}
+          style={[styles.input, { flex: 1 }]}
+          accessibilityLabel="Alıcıyı ada ya da ID'ye göre ara"
+        />
+        {byNo && <Button title={looking ? 'Aranıyor…' : 'ID ile bul'} small onPress={findByNo} disabled={looking} />}
+      </View>
+      {found && (
+        <Pressable style={styles.buyer} onPress={() => pick(found)} accessibilityRole="button" accessibilityLabel={`${found.name} seç`}>
+          <Avatar uri={found.avatarUrl ?? undefined} size={36} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle} numberOfLines={1}>
+              {found.name}
+            </Text>
+            <Text style={styles.dim}>ID {spacedNo(found.publicNo)}</Text>
+          </View>
+          <Text style={styles.link}>Seç</Text>
+        </Pressable>
+      )}
+      {buyers.length === 0 ? (
+        <Text style={[styles.dim, { color: colors.gold }]}>Henüz sana yazan kimse yok. Alıcıyı ID’siyle bulabilirsin.</Text>
+      ) : (
+        <>
+          <Text style={styles.dim}>{q.trim() ? `${list.length} kişi bulundu` : 'Sana son yazanlar'}</Text>
+          {shown.map((b) => (
+            <Pressable key={b.id} style={styles.buyer} onPress={() => pick(b)} accessibilityRole="button" accessibilityLabel={`${b.name} seç`}>
+              <Avatar uri={b.avatarUrl ?? undefined} size={36} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {b.name}
+                </Text>
+                <Text style={styles.dim} numberOfLines={1}>
+                  {[b.publicNo ? `ID ${spacedNo(b.publicNo)}` : null, wroteAgo(b.lastAt)].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
+            </Pressable>
+          ))}
+          {list.length > shown.length && (
+            <Pressable onPress={() => setAll(true)} accessibilityRole="button">
+              <Text style={styles.link}>Tümünü göster ({list.length})</Text>
+            </Pressable>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+/** A Coins Bank's sale: whom (by ID, or someone who wrote to it), how many coins, the receipt of their payment. */
+function BankSale({ stock, buyers }: { stock: number; buyers: JetonBuyer[] }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [to, setTo] = useState<UserCard | null>(null);
@@ -122,7 +228,7 @@ function BankSale({ stock, buyers }: { stock: number; buyers: UserCard[] }) {
     if (busy || blockedFeature('jeton')) return;
     if (error) return showAlert('Gönderilemez', error);
     if (!to) return;
-    showAlert('Jeton gönderilsin mi?', `${fmt(n)} jeton stoğundan ${to.name} hesabına geçer. Dekont: ${receipt.trim()}. Bu işlem geri alınamaz.`, [
+    showAlert('Jeton gönderilsin mi?', `${fmt(n)} jeton stoğundan ${to.name}${to.publicNo ? ` (ID ${spacedNo(to.publicNo)})` : ''} hesabına geçer. Dekont: ${receipt.trim()}. Bu işlem geri alınamaz.`, [
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Gönder',
@@ -134,6 +240,8 @@ function BankSale({ stock, buyers }: { stock: number; buyers: UserCard[] }) {
               setAmount('');
               setReceipt('');
               setNote('');
+              // The next sale picks its person again: never the last one's by mistake.
+              setTo(null);
             })
             .catch((e) => showAlert('Gönderilemedi', message(e)))
             .finally(() => setBusy(false));
@@ -144,16 +252,8 @@ function BankSale({ stock, buyers }: { stock: number; buyers: UserCard[] }) {
   return (
     <Card style={{ gap: 8 }}>
       <SectionTitle icon="swap-horizontal" title="Jeton sat" />
-      <Text style={styles.dim}>Ödemeyi uygulama dışında aldıktan sonra jetonu buradan gönder. Alıcı sana mesaj atmış olmalı; son yazışanlar aşağıda.</Text>
-      {buyers.length === 0 ? (
-        <Text style={[styles.dim, { color: colors.gold }]}>Henüz sana yazan kimse yok.</Text>
-      ) : (
-        <View style={styles.chips}>
-          {buyers.map((b) => (
-            <Chip key={b.id} label={b.name} on={to?.id === b.id} onPress={() => setTo(to?.id === b.id ? null : b)} />
-          ))}
-        </View>
-      )}
+      <Text style={styles.dim}>Ödemeyi uygulama dışında aldıktan sonra jetonu buradan gönder. Alıcıyı 12 haneli ID’siyle bul ya da sana yazanlardan seç.</Text>
+      <Recipient buyers={buyers} to={to} onPick={setTo} />
       <View style={styles.chips}>
         {COIN_PRESETS.filter((p) => p <= stock).map((p) => (
           <Chip key={p} label={fmt(p)} on={n === p} onPress={() => setAmount(String(p))} />
@@ -351,6 +451,8 @@ const useStyles = makeStyles(({ colors, semantic, ink, dark }) => ({
   amount: { color: colors.text, fontWeight: '800', fontSize: 14 },
   dim: { color: colors.textDim, fontSize: 12, lineHeight: 17 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  buyer: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.cardAlt },
+  picked: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.cardAlt },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.cardAlt, borderWidth: 1, borderColor: colors.border, maxWidth: 180 },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.textDim, fontWeight: '700', fontSize: 12 },

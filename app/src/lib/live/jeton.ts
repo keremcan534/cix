@@ -9,7 +9,7 @@ import { focusStore } from '@/lib/live/focus-store';
 import { sellToBank } from '@/lib/live/withdraw';
 
 export type JetonStock = { coins: number; channels: { channel: string; label: string; remaining: number }[] };
-export type JetonView = { banks: api.UserCard[]; mine: boolean; transfers: api.JetonTransfer[]; stock: JetonStock | null; buyers: api.UserCard[] };
+export type JetonView = { banks: api.UserCard[]; mine: boolean; transfers: api.JetonTransfer[]; stock: JetonStock | null; buyers: api.JetonBuyer[] };
 
 const store = focusStore(async (): Promise<JetonView> => {
   const [b, transfers] = await Promise.all([api.jetonBanks(), api.jetonTransfers()]);

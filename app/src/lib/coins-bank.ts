@@ -64,6 +64,33 @@ const tr = (n: number) => n.toLocaleString('tr-TR');
  * A Coins Bank selling coins from its stock: whole coins, at most its stock, and the receipt of the payment it
  * took outside the app (the server keeps it with the transfer). Null when the server would take it.
  */
+/** A 12-digit number as people read it: 1005 7925 9012. */
+export const spacedNo = (no: string | null | undefined) => (no && /^\d{12}$/.test(no) ? no.replace(/(\d{4})(?=\d)/g, '$1 ') : '');
+
+/**
+ * The bank's buyers filtered by what it typed: digits match a person's number (spaces ignored), anything else their
+ * name (Turkish case). Empty: everyone, newest first as the server sends them.
+ */
+export function filterBuyers<T extends { name: string; publicNo?: string | null }>(list: readonly T[], query: string): T[] {
+  const q = query.trim();
+  if (!q) return [...list];
+  const digits = q.replace(/[\s-]/g, '');
+  if (/^\d+$/.test(digits)) return list.filter((b) => (b.publicNo ?? '').includes(digits));
+  const n = q.toLocaleLowerCase('tr');
+  return list.filter((b) => b.name.toLocaleLowerCase('tr').includes(n));
+}
+
+/** When someone last wrote, short: az önce, 5 dk önce, 3 sa önce, 2 gün önce; nothing when not known. */
+export function wroteAgo(iso: string | null | undefined, now = Date.now()): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return '';
+  const m = Math.max(0, Math.floor((now - t) / 60_000));
+  if (m < 1) return 'az önce yazdı';
+  if (m < 60) return `${m} dk önce yazdı`;
+  if (m < 24 * 60) return `${Math.floor(m / 60)} sa önce yazdı`;
+  return `${Math.floor(m / (24 * 60))} gün önce yazdı`;
+}
+
 export function bankSaleError({ to, coins, stock, paymentRef }: { to: string | null; coins: number; stock: number; paymentRef: string }): string | null {
   if (!to) return 'Jeton göndereceğin kişiyi seç.';
   if (!Number.isSafeInteger(coins) || coins <= 0) return 'Geçerli bir jeton miktarı gir.';

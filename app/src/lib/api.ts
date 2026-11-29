@@ -1263,7 +1263,9 @@ export type JetonTransfer = {
 export const jetonBanks = () => call<{ banks: UserCard[]; mine?: boolean }>('GET', '/api/jeton/banks');
 export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers').then((r) => r.rows);
 /** A Coins Bank's buyers: who wrote to it lately (blocks either way left out). */
-export const jetonBuyers = () => call<{ buyers: UserCard[] }>('GET', '/api/jeton/buyers').then((r) => r.buyers);
+/** `lastAt`: when they last wrote (an older server: none). */
+export type JetonBuyer = UserCard & { lastAt?: string | null };
+export const jetonBuyers = () => call<{ buyers: JetonBuyer[] }>('GET', '/api/jeton/buyers').then((r) => r.buyers);
 /** A Coins Bank sends coins from its stock to someone who paid it outside the app (paymentRef: the receipt). */
 export const jetonTransfer = (to: string, coins: number, paymentRef: string, note: string, ref = newRef()) =>
   call<{ user: ServerUser; replay: boolean; transfer: JetonTransfer }>('POST', '/api/jeton/transfer', { to, coins, paymentRef, note, ref });
