@@ -29,6 +29,8 @@ export function RelationshipCelebration() {
   const played = useRef(new Set<string>());
   const busy = useRef(false);
   const lastCheck = useRef(0);
+  // Coming back to the app reads again only for someone in a relationship (a level-up needs one; a new one starts at Lv1).
+  const inRelationship = useRef(true);
 
   const check = useCallback(async () => {
     if (busy.current) return;
@@ -37,6 +39,7 @@ export function RelationshipCelebration() {
     try {
       const d = await loadRelationshipMe();
       const r = d.relationship;
+      inRelationship.current = !!r;
       if (r?.celebrate && !played.current.has(`${r.id}:${r.celebrate.to}`)) setShow((s) => s ?? { ...r.celebrate!, id: r.id, partner: r.partner });
     } catch {
       // A failed read waits for the next event or start.
@@ -56,7 +59,7 @@ export function RelationshipCelebration() {
       timer = setTimeout(() => void check(), 600);
     });
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active' && Date.now() - lastCheck.current > 60_000) void check();
+      if (s === 'active' && inRelationship.current && Date.now() - lastCheck.current > 60_000) void check();
     });
     return () => {
       clearTimeout(first);
