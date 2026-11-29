@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS family_suspicions (
 CREATE INDEX IF NOT EXISTS family_suspicions_status ON family_suspicions (status, last_at DESC);
 CREATE INDEX IF NOT EXISTS family_suspicions_held ON family_suspicions (user_id, family_id) WHERE status = 'held';
 
+-- Points earned while held (family-score.mjs award): written but not yet in the totals; staff letting the person go
+-- (or closing the flag) adds them, taking their points back cancels them.
+ALTER TABLE family_score_events ADD COLUMN IF NOT EXISTS held_at timestamptz;
+CREATE INDEX IF NOT EXISTS family_suspicions_held ON family_suspicions (user_id, family_id) WHERE status = 'held';
+CREATE INDEX IF NOT EXISTS family_score_events_held ON family_score_events (user_id, family_id) WHERE held_at IS NOT NULL;
+
 -- Birlik Anıtı: the points of the season's days before base_day, counted once a day, so the minute's count reads only
 -- today's rows (family-eco.mjs monumentCount).
 ALTER TABLE family_monuments ADD COLUMN IF NOT EXISTS base bigint NOT NULL DEFAULT 0;

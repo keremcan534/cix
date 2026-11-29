@@ -129,10 +129,11 @@ export async function ecoSweep() {
 
 // A day's Anıt points per family, between `from` (inclusive) and `to` (exclusive), both SQL dates (the same rules as
 // family-rules.mjs monumentPointsOf: room minutes ≤ 60, chat lines ≤ 25 × 2, people ≤ 10 × 3, a visit 5 a member a
-// day; a task reward 10; each member active on a day 10).
+// day; a task reward 10; each member active on a day 10). A member whose points are held there (Faz 6) is left out.
 const pointsOf = (from, to) => `
   d AS (SELECT c.family_id, c.user_id, c.day, c.metric, c.n FROM family_day_counts c JOIN families f ON f.id = c.family_id AND f.closed_at IS NULL
-         WHERE c.day >= ${from} AND c.day < ${to} AND c.metric IN ('room_min', 'chat', 'peers', 'visit') AND c.n > 0),
+         WHERE c.day >= ${from} AND c.day < ${to} AND c.metric IN ('room_min', 'chat', 'peers', 'visit') AND c.n > 0
+           AND NOT EXISTS (SELECT 1 FROM family_suspicions s WHERE s.status = 'held' AND s.user_id = c.user_id AND s.family_id = c.family_id)),
   pts AS (SELECT family_id, sum(CASE metric WHEN 'room_min' THEN LEAST(n, 60) WHEN 'chat' THEN LEAST(n, 25) * 2 WHEN 'peers' THEN LEAST(n, 10) * 3 ELSE 5 END)::bigint AS p,
                  count(DISTINCT (user_id, day))::bigint AS a FROM d GROUP BY 1),
   tk AS (SELECT family_id, count(*)::bigint AS n FROM family_task_claims
@@ -443,7 +444,7 @@ export const familyEcoRoutes = {
     const owned = await db.query('SELECT item, since, until, revoked_at, source_key FROM family_owned WHERE family_id = $1 ORDER BY id DESC', [fid]);
     const members = await db.query(
       `SELECT o.item, o.since, o.until, o.revoked_at, o.source_key, o.family_id, u.name, u.public_no, fm.equipped FROM family_members fm JOIN users u ON u.id = fm.user_id
-         JOIN family_member_owned o ON o.user_id = fm.user_id WHERE fm.family_id = $1 ORDER BY o.id DESC LIMIT 300`,
+         JOIN family_member_owned o ON o.user_id = fm.user_id WHERE fm.family_id = $1 ORDER BY o.id DESC LIMIT 301`,
       [fid],
     );
     await items();
@@ -451,7 +452,7 @@ export const familyEcoRoutes = {
       seasons: r.rows.map((x) => ({ season: dayKey(x.season), points: Number(x.points), stage: x.stage, reached: x.reached })),
       owned: owned.rows.map((x) => ({ item: itemView(catalog.get(x.item) ?? null) ?? { id: x.item }, since: x.since, until: x.until, revoked: x.revoked_at, source: x.source_key })),
       // Pieces its members hold (their own here, or one kept from another family: here false).
-      memberOwned: members.rows.map((x) => ({
+      memberOwned: members.rows.slice(0, 300).map((x) => ({
         item: itemView(catalog.get(x.item) ?? null) ?? { id: x.item },
         person: { name: x.name, id: x.public_no === null ? null : String(x.public_no) },
         here: String(x.family_id) === String(fid),
@@ -461,6 +462,7 @@ export const familyEcoRoutes = {
         source: x.source_key,
         equipped: Object.values(x.equipped ?? {}).includes(x.item),
       })),
+      memberOwnedMore: members.rowCount > 300,
     };
   },
 };

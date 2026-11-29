@@ -59,13 +59,19 @@ export async function countDay(c, uid, fid, metric, n = 1, { set = false } = {})
   return Number(r.rows[0].n);
 }
 
-/** Writes one score event and moves the totals with it. Returns whether it was new. */
-export async function write(c, { fid, uid = null, metric, source, akp = 0, axp = 0, abp = 0, actor = null, reason = null }) {
+/**
+ * Writes one score event and moves the totals with it. Returns whether it was new. `held` (Faz 6): the person's points
+ * in this family wait for staff, so the event is written (it counts toward the day's caps) but the totals move only
+ * when they let it go (releaseHeld).
+ */
+export async function write(c, { fid, uid = null, metric, source, akp = 0, axp = 0, abp = 0, actor = null, reason = null, held = false }) {
   const r = await c.query(
-    'INSERT INTO family_score_events (family_id, user_id, metric, source, akp, axp, abp, actor, reason) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING RETURNING id',
+    `INSERT INTO family_score_events (family_id, user_id, metric, source, akp, axp, abp, actor, reason, held_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, ${held ? 'now()' : 'NULL'})
+     ON CONFLICT DO NOTHING RETURNING id`,
     [fid, uid, metric, source, akp, axp, abp, actor, reason],
   );
   if (!r.rowCount) return null;
+  if (held) return Number(r.rows[0].id);
   if (axp || abp) await c.query('UPDATE families SET xp = GREATEST(0, xp + $2), abp = GREATEST(0, abp + $3) WHERE id = $1', [fid, axp, abp]);
   if (uid && akp)
     await c.query(
@@ -91,13 +97,14 @@ export async function award(c, { uid, fid, metric, source, points = null, abp = 
   await c.query('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [fid]);
   const m = (await c.query('SELECT akp, joined_at FROM family_members WHERE user_id = $1 AND family_id = $2 FOR UPDATE', [uid, fid])).rows[0];
   if (!m) return 0;
-  // Aile Faz 6: while staff look at a flag on them in this family, their points wait.
-  if (await isHeld(c, uid, fid)) return 0;
+  // Aile Faz 6: while staff look at a flag on them in this family, their points wait (written, not yet counted).
+  const held = await isHeld(c, uid, fid);
   const earned = Number((await c.query(`SELECT COALESCE(sum(akp), 0) AS n FROM family_score_events WHERE user_id = $1 AND day = ${TODAY} AND metric = $2 AND reversed_at IS NULL`, [uid, metric])).rows[0].n);
   const akp = src ? Math.max(0, Math.min(want, src.cap - earned)) : want;
   if (akp <= 0 && !abp) return 0;
-  const id = await write(c, { fid, uid, metric, source, akp, axp: Math.floor((akp * g.axpPct) / 100), abp });
+  const id = await write(c, { fid, uid, metric, source, akp, axp: Math.floor((akp * g.axpPct) / 100), abp, held });
   if (!id) return 0;
+  if (held) return akp;
   // An invited newcomer who reached the line gives the one who brought them the "aktif yeni üye" points, once.
   const before = Number(m.akp);
   if (metric !== 'newbie' && before < g.newbieAkp && before + akp >= g.newbieAkp && Date.now() - new Date(m.joined_at).getTime() <= 14 * 86_400_000) {
@@ -295,7 +302,7 @@ export async function growthOf(uid) {
   const fid = Number(m.family_id);
   const week = dayKey((await db.query(`SELECT ${WEEK_DAY} AS w`)).rows[0].w);
   const earned = (await db.query(`SELECT metric, sum(akp)::int AS n FROM family_score_events WHERE user_id = $1 AND day = ${TODAY} AND reversed_at IS NULL GROUP BY 1`, [uid])).rows;
-  const recent = (await db.query("SELECT metric, akp, axp, abp, created_at, reversed_at FROM family_score_events WHERE user_id = $1 AND family_id = $2 AND metric <> 'seed' ORDER BY id DESC LIMIT 20", [uid, fid])).rows;
+  const recent = (await db.query("SELECT metric, akp, axp, abp, created_at, reversed_at, held_at FROM family_score_events WHERE user_id = $1 AND family_id = $2 AND metric <> 'seed' ORDER BY id DESC LIMIT 20", [uid, fid])).rows;
   const activity = m.activity ?? 'sakin';
   // Faz 6: my points here are held while staff look (the app offers an appeal); my own tasks' rewards wait too
   // (`waiting`: claimed now they'd give nothing and the day's task would be gone).
@@ -308,7 +315,7 @@ export async function growthOf(uid) {
     sources: Object.entries(g.sources).map(([id, x]) => ({ id, label: x.label, points: x.points, cap: x.cap, earned: earned.find((e) => e.metric === id)?.n ?? 0 })),
     tasks: held ? tasks.map((t) => (t.scope === 'family' ? t : { ...t, claimable: false, waiting: t.claimable })) : tasks,
     held,
-    recent: recent.map((x) => ({ metric: x.metric, label: g.sources[x.metric]?.label ?? (x.metric === 'staff' ? 'Yönetim düzeltmesi' : x.metric), akp: x.akp, at: x.created_at, reversed: !!x.reversed_at })),
+    recent: recent.map((x) => ({ metric: x.metric, label: g.sources[x.metric]?.label ?? (x.metric === 'staff' ? 'Yönetim düzeltmesi' : x.metric), akp: x.akp, at: x.created_at, reversed: !!x.reversed_at, held: !!x.held_at && !x.reversed_at })),
   };
 }
 
@@ -381,6 +388,8 @@ export const familyScoreRoutes = {
         actor: person(x.actor_name, x.actor_no),
         reason: x.reason,
         reversed: x.reversed_at ? { at: x.reversed_at, reason: x.reverse_reason } : null,
+        // Faz 6: earned while held, not yet in the totals.
+        held: !!x.held_at && !x.reversed_at,
       })),
       more: r.rowCount > 100,
     };
@@ -422,8 +431,9 @@ export const familyScoreRoutes = {
       if (e.reversed_at) throw new HttpError(409, 'Bu puan hareketi zaten geri alınmış');
       await c.query('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [e.family_id]);
       await c.query('UPDATE family_score_events SET reversed_at = now(), reversed_by = $2, reverse_reason = $3 WHERE id = $1', [ev, a.id, reason]);
-      await c.query('UPDATE families SET xp = GREATEST(0, xp - $2), abp = GREATEST(0, abp - $3) WHERE id = $1', [e.family_id, e.axp, e.abp]);
-      if (e.user_id && e.akp) await c.query('UPDATE family_members SET akp = GREATEST(0, akp - $3), akp_week = GREATEST(0, akp_week - $3) WHERE user_id = $1 AND family_id = $2', [e.user_id, e.family_id, e.akp]);
+      // A held event never reached the totals (Faz 6): cancelled, nothing to take off.
+      if (!e.held_at) await c.query('UPDATE families SET xp = GREATEST(0, xp - $2), abp = GREATEST(0, abp - $3) WHERE id = $1', [e.family_id, e.axp, e.abp]);
+      if (!e.held_at && e.user_id && e.akp) await c.query('UPDATE family_members SET akp = GREATEST(0, akp - $3), akp_week = GREATEST(0, akp_week - $3) WHERE user_id = $1 AND family_id = $2', [e.user_id, e.family_id, e.akp]);
       await audit(c, a, 'family.score_reverse', e.user_id, { family: String(e.family_id), event: String(ev), metric: e.metric, akp: e.akp, axp: e.axp, abp: e.abp, reason }, req);
     });
     return { ok: true };

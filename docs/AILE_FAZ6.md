@@ -17,11 +17,19 @@
 | Birçok ailede görev ödülü | Son 30 günde 2+ farklı ailede görev ödülü aldı |
 
 **Tarama hiçbir şeyi kendisi almaz** (şartnamenin "orantılı işlem" kuralı). Yönetim her kayda bakar ve gerekçeyle karar
-verir: **Beklet** (o kişinin o ailedeki yeni puanları bekler; kişi Görev Merkezi'nde bunu görür ve itiraz yazar; kendi görev
-ödülleri de "Al" yerine kum saatiyle bekler, serbest kalınca alınır, boşa gitmez),
-**Serbest bırak**, **Puanları geri al** (son 1–30 günün puan hareketleri; aile deneyimi ve kişinin katkısı düşer),
-**Temizle** (sorun yok). Her karar denetim kaydına yazılır; kişinin itirazı kaydın yanında görünür. Aynı evden aile
-üyeleri tek telefon kullanabilir: bu yüzden karar insana bırakıldı.
+verir:
+
+- **Beklet:** o kişinin o ailedeki yeni puanları yazılır ama aileye ve kişiye eklenmez, bekler; o sürede etkinliği
+  ailenin haftalık prestijine ve Birlik Anıtı'na da sayılmaz. Kişi Görev Merkezi'nde bunu görür ve itiraz yazar; kendi
+  görev ödülleri "Al" yerine kum saatiyle bekler (boşa gitmez).
+- **Serbest bırak** ya da **Temizle:** bekleyen puanlar o an eklenir (kişinin başka bekletilen kaydı yoksa).
+- **Puanları geri al:** son 1–30 günün puan hareketleri geri alınır (aile deneyimi ve kişinin katkısı düşer); bekleyen
+  puanlar iptal olur.
+
+Her karar denetim kaydına yazılır; kişinin itirazı kaydın yanında görünür. Aynı evden aile üyeleri tek telefon
+kullanabilir: bu yüzden karar insana bırakıldı. Temizlenen ya da geri alınan bir kayıt 30 gün geçerlidir; tarama aynı
+durumu 30 gün sonra hâlâ görürse kayıt yeniden "bakılacak" olur. Bekletilen kayıt taramada güncellenmeye devam eder.
+"Şimdi tara" yeni bulunanları ayrıca söyler.
 
 **Uyarı.** Bakılmamış şüpheli kayıt 20'ye ulaşınca sunucunun sağlık uyarısı `family_suspicious` verir (15 dakikada
 bir çalışan uptime kontrolü GitHub'dan e-posta atar). Aileler › Genel bakış'ta bekleyen ve bekletilen kayıt sayısı görünür.

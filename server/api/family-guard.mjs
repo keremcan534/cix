@@ -24,15 +24,33 @@ const guard = () => familyRulesOf(live()).guard;
 
 let scannedAt = 0;
 /** The hour's scan (from the minute's count, family-admin.mjs): new flags, and open ones kept up to date. */
+/** Days a decision (cleared, points taken back) stands before the same finding opens the flag again. */
+export const REOPEN_DAYS = 30;
 export async function guardScan({ force = false } = {}) {
   const g = guard();
-  if (!g.on) return 0;
-  if (!force && Date.now() - scannedAt < g.everyMin * 60_000) return 0;
+  if (!g.on) return { found: 0, fresh: 0, off: true };
+  if (!force && Date.now() - scannedAt < g.everyMin * 60_000) return { found: 0, fresh: 0 };
   scannedAt = Date.now();
-  const upsert = `ON CONFLICT (kind, user_id, family_id) DO UPDATE SET detail = EXCLUDED.detail, last_at = now() WHERE family_suspicions.status = 'open'`;
-  let n = 0;
-  n += (
-    await db.query(
+  // Seen again: an open or held flag gets the new detail; a closed one (cleared, or points taken back) opens again
+  // once its decision is REOPEN_DAYS old (a shared home phone isn't asked about every hour, a repeat is seen).
+  const upsert = `ON CONFLICT (kind, user_id, family_id) DO UPDATE SET detail = EXCLUDED.detail, last_at = now(),
+         status = CASE WHEN family_suspicions.status IN ('cleared', 'reversed') THEN 'open' ELSE family_suspicions.status END,
+         first_at = CASE WHEN family_suspicions.status IN ('cleared', 'reversed') THEN now() ELSE family_suspicions.first_at END,
+         decided_by = CASE WHEN family_suspicions.status IN ('cleared', 'reversed') THEN NULL ELSE family_suspicions.decided_by END,
+         decided_at = CASE WHEN family_suspicions.status IN ('cleared', 'reversed') THEN NULL ELSE family_suspicions.decided_at END,
+         reason = CASE WHEN family_suspicions.status IN ('cleared', 'reversed') THEN NULL ELSE family_suspicions.reason END,
+         appeal = CASE WHEN family_suspicions.status IN ('cleared', 'reversed') THEN NULL ELSE family_suspicions.appeal END
+       WHERE family_suspicions.status IN ('open', 'held') OR family_suspicions.decided_at < now() - interval '${REOPEN_DAYS} days'
+       RETURNING first_at = now() AS fresh`;
+  // found: flags seen this time; fresh: new ones (or opened again).
+  let found = 0;
+  let fresh = 0;
+  const run = async (sql, args) => {
+    const r = await db.query(sql, args);
+    found += r.rowCount;
+    fresh += r.rows.filter((x) => x.fresh).length;
+  };
+  await run(
       `INSERT INTO family_suspicions (family_id, user_id, kind, detail)
        SELECT DISTINCT ON (fm.family_id, fm.user_id) fm.family_id, fm.user_id, 'shared_device', jsonb_build_object('accounts', x.n)
          FROM family_members fm JOIN device_accounts da ON da.user_id = fm.user_id AND da.last_seen_at > now() - interval '30 days'
@@ -41,19 +59,15 @@ export async function guardScan({ force = false } = {}) {
         ORDER BY fm.family_id, fm.user_id, x.n DESC
        ${upsert}`,
       [g.deviceAccounts],
-    )
-  ).rowCount;
-  n += (
-    await db.query(
+  );
+  await run(
       `INSERT INTO family_suspicions (family_id, user_id, kind, detail)
        SELECT fm.family_id, fm.user_id, 'join_hop', jsonb_build_object('joins', j.n) FROM family_members fm
          JOIN (SELECT target, count(*)::int AS n FROM family_log WHERE kind = 'joined' AND target IS NOT NULL AND created_at > now() - interval '7 days' GROUP BY 1 HAVING count(*) >= $1) j ON j.target = fm.user_id
        ${upsert}`,
       [g.hops],
-    )
-  ).rowCount;
-  n += (
-    await db.query(
+  );
+  await run(
       `WITH g AS (SELECT sender, recipient, sum(total)::bigint AS t FROM gift_events WHERE created_at > now() - interval '7 days' AND sender <> recipient GROUP BY 1, 2),
             ring AS (SELECT a.sender AS u, a.recipient AS v, a.t AS sent, b.t AS got FROM g a JOIN g b ON b.sender = a.recipient AND b.recipient = a.sender WHERE a.t >= $1 AND b.t >= $1)
        INSERT INTO family_suspicions (family_id, user_id, kind, detail)
@@ -62,18 +76,15 @@ export async function guardScan({ force = false } = {}) {
         ORDER BY fm.family_id, r.u, r.sent DESC
        ${upsert}`,
       [g.ringCoins],
-    )
-  ).rowCount;
-  n += (
-    await db.query(
+  );
+  await run(
       `INSERT INTO family_suspicions (family_id, user_id, kind, detail)
        SELECT fm.family_id, fm.user_id, 'reward_hop', jsonb_build_object('families', x.n) FROM family_members fm
          JOIN (SELECT user_id, count(DISTINCT family_id)::int AS n FROM family_task_claims WHERE user_id IS NOT NULL AND claimed_at > now() - interval '30 days' GROUP BY 1 HAVING count(DISTINCT family_id) >= $1) x ON x.user_id = fm.user_id
        ${upsert}`,
       [g.rewardFamilies],
-    )
-  ).rowCount;
-  return n;
+  );
+  return { found, fresh };
 }
 
 /** Whether `uid`'s points in family `fid` are held while staff look (family-score.mjs award skips them). */
@@ -96,23 +107,49 @@ async function admin(req) {
 }
 const ACTIONS = { hold: 'held', release: 'open', clear: 'cleared', reverse: 'reversed' };
 
+// Monday of this week, Turkey's time (as family-score.mjs counts a member's week).
+const WEEK_DAY = `(date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul'))::date`;
+
+/**
+ * The points `uid` earned in family `fid` while held, into the totals now (staff let them go or closed the flag). `c`
+ * is in a transaction holding the family row. Returns how many events came in.
+ */
+export async function releaseHeld(c, uid, fid) {
+  const s = (
+    await c.query(
+      `WITH e AS (UPDATE family_score_events SET held_at = NULL WHERE user_id = $1 AND family_id = $2 AND held_at IS NOT NULL AND reversed_at IS NULL RETURNING akp, axp, abp, day)
+       SELECT count(*)::int AS n, COALESCE(sum(akp), 0)::int AS akp, COALESCE(sum(axp), 0)::int AS axp, COALESCE(sum(abp), 0)::int AS abp,
+              COALESCE(sum(akp) FILTER (WHERE day >= ${WEEK_DAY}), 0)::int AS week FROM e`,
+      [uid, fid],
+    )
+  ).rows[0];
+  if (!s.n) return 0;
+  await c.query('UPDATE families SET xp = xp + $2, abp = abp + $3 WHERE id = $1', [fid, s.axp, s.abp]);
+  await c.query(
+    `UPDATE family_members SET akp = akp + $3, akp_week = CASE WHEN akp_week_of = ${WEEK_DAY} THEN akp_week + $4 ELSE $4 END, akp_week_of = ${WEEK_DAY}
+      WHERE user_id = $1 AND family_id = $2`,
+    [uid, fid, s.akp, s.week],
+  );
+  return s.n;
+}
+
 export const familyGuardRoutes = {
   async 'GET /api/admin/families/suspicions'(req, url) {
     await admin(req);
     const status = url.searchParams.get('status');
     const kind = url.searchParams.get('kind');
     const r = await db.query(
-      `SELECT s.*, f.name AS family_name, u.name, u.public_no, d.name AS by_name, d.public_no AS by_no FROM family_suspicions s
+      `SELECT s.*, f.name AS family_name, f.tag AS family_tag, u.name, u.public_no, d.name AS by_name, d.public_no AS by_no FROM family_suspicions s
          JOIN families f ON f.id = s.family_id JOIN users u ON u.id = s.user_id LEFT JOIN users d ON d.id = s.decided_by
         WHERE ($1::text IS NULL OR s.status = $1) AND ($2::text IS NULL OR s.kind = $2)
-        ORDER BY (s.status = 'held' AND s.appeal IS NOT NULL) DESC, s.last_at DESC LIMIT 200`,
+        ORDER BY (s.status = 'held' AND s.appeal IS NOT NULL) DESC, s.last_at DESC LIMIT 201`,
       [Object.values(ACTIONS).includes(status) ? status : null, Object.hasOwn(KIND_NAME, kind ?? '') ? kind : null],
     );
     const no = (v) => (v === null || v === undefined ? null : String(v));
     return {
-      suspicions: r.rows.map((x) => ({
+      suspicions: r.rows.slice(0, 200).map((x) => ({
         id: String(x.id),
-        family: { id: String(x.family_id), name: x.family_name },
+        family: { id: String(x.family_id), name: x.family_name, tag: x.family_tag || null },
         person: { name: x.name, no: no(x.public_no) },
         kind: x.kind,
         kindName: KIND_NAME[x.kind],
@@ -124,6 +161,8 @@ export const familyGuardRoutes = {
         decided: x.decided_at ? { at: x.decided_at, by: x.by_name ? { name: x.by_name, no: no(x.by_no) } : null } : null,
         appeal: x.appeal ? { text: x.appeal, at: x.appeal_at } : null,
       })),
+      // More than the 200 shown (filter by status or kind to see the rest).
+      more: r.rowCount > 200,
       counts: await suspicionCounts(),
       kinds: KIND_NAME,
     };
@@ -141,35 +180,43 @@ export const familyGuardRoutes = {
     const days = b.action === 'reverse' ? (int(Number(b.days ?? 7), 1, 30) ?? null) : null;
     if (b.action === 'reverse' && !days) throw new HttpError(400, 'Geri alınacak gün sayısı 1–30 olmalı');
     let reversed = 0;
+    let released = 0;
     await tx(async (c) => {
       const s = (await c.query('SELECT * FROM family_suspicions WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!s) throw new HttpError(404, 'Bu kayıt yok');
       if (b.action === 'release' && s.status !== 'held') throw new HttpError(409, 'Yalnız bekletilen puanlar serbest bırakılır');
       if (s.status === 'reversed' && b.action !== 'clear') throw new HttpError(409, 'Bu kişinin puanları zaten geri alındı');
+      // The family row before anything (award takes it before it asks whether someone is held), so no point lands
+      // between the decision and its effect.
+      await c.query('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [s.family_id]);
       if (b.action === 'reverse') {
-        await c.query('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [s.family_id]);
+        // The last `days` days' points, and every point that waited while held (never in the totals: cancelled).
         const ev = (
           await c.query(
             `UPDATE family_score_events SET reversed_at = now(), reversed_by = $3, reverse_reason = $4
-              WHERE user_id = $1 AND family_id = $2 AND reversed_at IS NULL AND created_at > now() - make_interval(days => $5) RETURNING akp, axp, abp`,
+              WHERE user_id = $1 AND family_id = $2 AND reversed_at IS NULL AND (created_at > now() - make_interval(days => $5) OR held_at IS NOT NULL)
+              RETURNING akp, axp, abp, held_at`,
             [s.user_id, s.family_id, a.id, reason, days],
           )
         ).rows;
         reversed = ev.length;
-        const sum = (k) => ev.reduce((t, e) => t + e[k], 0);
+        const sum = (k) => ev.filter((e) => !e.held_at).reduce((t, e) => t + e[k], 0);
         await c.query('UPDATE families SET xp = GREATEST(0, xp - $2), abp = GREATEST(0, abp - $3) WHERE id = $1', [s.family_id, sum('axp'), sum('abp')]);
         await c.query('UPDATE family_members SET akp = GREATEST(0, akp - $3), akp_week = GREATEST(0, akp_week - $3) WHERE user_id = $1 AND family_id = $2', [s.user_id, s.family_id, sum('akp')]);
       }
       await c.query('UPDATE family_suspicions SET status = $2, decided_by = $3, decided_at = now(), reason = $4 WHERE id = $1', [id, ACTIONS[b.action], a.id, reason]);
-      await audit(c, a, `family.suspicion_${b.action}`, s.user_id, { suspicion: String(id), family: String(s.family_id), kind: s.kind, reason, days, reversed, before: { status: s.status } }, req);
+      // Let go or closed, and nothing else holds them here: what waited comes in.
+      if ((b.action === 'release' || b.action === 'clear') && !(await isHeld(c, s.user_id, s.family_id))) released = await releaseHeld(c, s.user_id, s.family_id);
+      await audit(c, a, `family.suspicion_${b.action}`, s.user_id, { suspicion: String(id), family: String(s.family_id), kind: s.kind, reason, days, reversed, released, before: { status: s.status } }, req);
     });
-    return { ok: true, reversed };
+    return { ok: true, reversed, released };
   },
 
   async 'POST /api/admin/families/suspicions/scan'(req) {
     await admin(req);
-    const found = await guardScan({ force: true });
-    return { found, counts: await suspicionCounts() };
+    // found: flags seen now (new and already open); fresh: new ones; off: the scan is switched off (nothing ran).
+    const r = await guardScan({ force: true });
+    return { found: r.found, fresh: r.fresh, off: r.off === true, counts: await suspicionCounts() };
   },
 
   /** Someone whose points are held writes why it was all right; staff read it beside the flag. */

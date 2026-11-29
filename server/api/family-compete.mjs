@@ -95,11 +95,13 @@ async function countWeek(week, r) {
     await db.query(
       // One pass over the last two weeks' day counts, per person and then per family (Faz 6: written as joins of
       // grouped CTEs the planner guessed 200 rows each and compared every family with every other, 10 s at 10.000).
+      // A member whose points are held there (Faz 6) counts again once staff let them go.
       `WITH u AS (SELECT family_id, user_id, bool_or(n > 0 AND day >= $1::date) AS cur, bool_or(n > 0 AND day < $1::date) AS prev,
                          COALESCE(sum(n) FILTER (WHERE day >= $1::date AND metric IN ('chat', 'peers')), 0)::bigint AS social,
                          COALESCE(sum(n) FILTER (WHERE day >= $1::date AND metric = 'room_min'), 0)::bigint AS room,
                          COALESCE(sum(n) FILTER (WHERE day >= $1::date AND metric = 'gift_coins'), 0)::bigint AS gifts
-                    FROM family_day_counts WHERE day >= $1::date - 7 AND day < $1::date + 7 GROUP BY 1, 2),
+                    FROM family_day_counts d WHERE day >= $1::date - 7 AND day < $1::date + 7
+                     AND NOT EXISTS (SELECT 1 FROM family_suspicions s WHERE s.status = 'held' AND s.user_id = d.user_id AND s.family_id = d.family_id) GROUP BY 1, 2),
             fam AS (SELECT family_id, count(*) FILTER (WHERE cur)::int AS active, sum(social)::bigint AS social, sum(room)::bigint AS room, sum(gifts)::bigint AS gifts,
                            count(*) FILTER (WHERE prev)::int AS prev, count(*) FILTER (WHERE prev AND cur)::int AS back FROM u GROUP BY 1),
             tk AS (SELECT family_id, count(*)::int AS n FROM family_task_claims WHERE user_id IS NOT NULL AND claimed_at >= ($1::date::timestamp AT TIME ZONE '${TZ}')

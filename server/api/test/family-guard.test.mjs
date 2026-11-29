@@ -38,6 +38,15 @@ async function familyWith(name, n = 0) {
 let staff = null;
 const admin = async () => (staff ??= await h.account('Güvenlik Yönetimi', 'admin'));
 const scan = async () => ok(call('POST', '/api/admin/families/suspicions/scan', {}, (await admin()).session), 'tara');
+// Staff's recount; while the server's own minute count holds the lock it counts nothing (counted 0): again.
+async function recount(body = {}) {
+  for (let i = 0; i < 40; i++) {
+    const r = await ok(call('POST', '/api/admin/families/recount', body, (await admin()).session), 'say');
+    if (r.counted > 0) return r;
+    await new Promise((res) => setTimeout(res, 250));
+  }
+  throw new Error('sayım yapılamadı');
+}
 const flags = async (uid) => (await q('SELECT kind, status FROM family_suspicions WHERE user_id = $1 ORDER BY kind', [uid])).rows;
 
 describe('Aile Faz 6', () => {
@@ -62,12 +71,12 @@ describe('Aile Faz 6', () => {
     await ok(call('POST', '/api/family/join', { id: A.f.id }, hopper.session), 'son aile');
     await q("INSERT INTO family_task_claims (task_id, family_id, user_id, period) VALUES ('gunluk-ziyaret', $1, $3, 'd:x'), ('gunluk-ziyaret', $2, $3, 'd:y')", [others[0].f.id, A.f.id, hopper.user.id]);
     const r = await scan();
-    assert.ok(r.found >= 5, JSON.stringify(r));
+    assert.ok(r.found >= 5 && r.fresh >= 5 && r.off === false, JSON.stringify(r));
     assert.deepEqual(await flags(a.user.id), [{ kind: 'gift_ring', status: 'open' }, { kind: 'shared_device', status: 'open' }]);
     assert.deepEqual((await flags(hopper.user.id)).map((x) => x.kind), ['join_hop', 'reward_hop']);
     assert.deepEqual((await flags(A.lead.user.id)).length, 0, 'temiz üye');
-    // Scanning again doesn't duplicate.
-    await scan();
+    // Scanning again doesn't duplicate, and nothing is new.
+    assert.equal((await scan()).fresh, 0);
     assert.equal((await q('SELECT count(*)::int AS n FROM family_suspicions WHERE user_id = $1', [a.user.id])).rows[0].n, 2);
     // A flag alone changes nothing: points still come.
     await ok(call('POST', '/api/family/chat', { text: 'Puanım hâlâ geliyor mu' }, a.session), 'yaz');
@@ -79,6 +88,8 @@ describe('Aile Faz 6', () => {
     const list = await ok(call('GET', '/api/admin/families/suspicions?status=open', null, a0.session), 'liste');
     const ring = list.suspicions.find((x) => x.kind === 'gift_ring' && x.person.name === a.user.name);
     assert.equal(ring.kindName, 'Karşılıklı büyük hediye');
+    assert.equal(ring.family.tag, null);
+    assert.equal(list.more, false);
     assert.ok(!JSON.stringify(list).includes(a.user.id), 'hesap kimliği yok');
   });
 
@@ -94,8 +105,13 @@ describe('Aile Faz 6', () => {
     await refused(call('POST', '/api/admin/families/suspicions/decide', { id, action: 'release', reason: 'Henüz bekletilmedi' }, a0.session), 409);
     await ok(call('POST', '/api/admin/families/suspicions/decide', { id, action: 'hold', reason: 'Aynı cihaz, inceleniyor' }, a0.session), 'beklet');
     // Held: no points, the app says so, an appeal is written.
+    const xp0 = Number((await q('SELECT xp FROM families WHERE id = $1', [A.f.id])).rows[0].xp);
     for (const x of ['Bekletilirken yazıyorum', 'Bir mesaj daha yazdım', 'Üçüncü mesajım da bu']) await ok(call('POST', '/api/family/chat', { text: x }, a.session), 'yaz');
-    assert.equal((await q("SELECT count(*)::int AS n FROM family_score_events WHERE user_id = $1 AND metric = 'chat'", [a.user.id])).rows[0].n, 0);
+    // Written, waiting: not in the family's experience or the person's contribution yet.
+    const waiting = (await q("SELECT count(*) FILTER (WHERE held_at IS NOT NULL)::int AS held, count(*) FILTER (WHERE held_at IS NULL)::int AS counted FROM family_score_events WHERE user_id = $1 AND metric = 'chat'", [a.user.id])).rows[0];
+    assert.deepEqual([waiting.held > 0, waiting.counted], [true, 0]);
+    assert.equal(Number((await q('SELECT xp FROM families WHERE id = $1', [A.f.id])).rows[0].xp), xp0, 'aile deneyimi beklemede');
+    assert.equal(Number((await q('SELECT akp FROM family_members WHERE user_id = $1', [a.user.id])).rows[0].akp), 0, 'katkı beklemede');
     const g = await ok(call('GET', '/api/family/growth', null, a.session), 'gelişim');
     assert.equal(g.held, true);
     // My own task's reward waits (not taken and lost); it's there after the release.
@@ -107,11 +123,15 @@ describe('Aile Faz 6', () => {
     await refused(call('POST', '/api/family/appeal', { text: 'Benim bekletilen puanım yok aslında' }, A.lead.session), 409);
     const listed = (await ok(call('GET', '/api/admin/families/suspicions?status=held', null, a0.session), 'liste')).suspicions.find((x) => x.id === String(id));
     assert.match(listed.appeal.text, /kardeşimle/);
-    // Let go: points come again.
-    await ok(call('POST', '/api/admin/families/suspicions/decide', { id, action: 'release', reason: 'İtiraz yerinde' }, a0.session), 'serbest');
+    // Let go: what waited comes in, and new points count again.
+    const rel = await ok(call('POST', '/api/admin/families/suspicions/decide', { id, action: 'release', reason: 'İtiraz yerinde' }, a0.session), 'serbest');
+    assert.ok(rel.released >= waiting.held, `serbest: ${rel.released}`);
+    assert.ok(Number((await q('SELECT akp FROM family_members WHERE user_id = $1', [a.user.id])).rows[0].akp) > 0, 'bekleyen katkı geldi');
+    assert.ok(Number((await q('SELECT xp FROM families WHERE id = $1', [A.f.id])).rows[0].xp) > xp0, 'bekleyen deneyim geldi');
     assert.equal((await ok(call('POST', '/api/family/tasks/claim', { task: 'gunluk-sohbet' }, a.session), 'ödül')).akp, 20);
     await ok(call('POST', '/api/family/chat', { text: 'Serbest kaldıktan sonra' }, a.session), 'yaz');
-    assert.equal((await q("SELECT count(*)::int AS n FROM family_score_events WHERE user_id = $1 AND metric = 'chat'", [a.user.id])).rows[0].n, 1);
+    const after = (await q("SELECT count(*) FILTER (WHERE held_at IS NOT NULL)::int AS held, count(*)::int AS n FROM family_score_events WHERE user_id = $1 AND metric = 'chat'", [a.user.id])).rows[0];
+    assert.deepEqual([after.held, after.n], [0, waiting.held + 1]);
     // b: their recent points taken back.
     await ok(call('POST', '/api/family/chat', { text: 'Benim de puanım var' }, b.session), 'yaz');
     const idB = (await q("SELECT id FROM family_suspicions WHERE user_id = $1 AND kind = 'shared_device'", [b.user.id])).rows[0].id;
@@ -136,16 +156,60 @@ describe('Aile Faz 6', () => {
     // 30 room minutes on the month's first day: 30 + 10 for an active member's day.
     await q("INSERT INTO family_day_counts (user_id, family_id, day, metric, n) VALUES ($1, $2, $3, 'room_min', 30)", [a.user.id, A.f.id, day.m]);
     const a0 = await admin();
-    await ok(call('POST', '/api/admin/families/recount', { full: true }, a0.session), 'say');
+    await recount({ full: true });
     const past = await points();
     assert.ok(past >= 40, `geçmiş gün: ${past}`);
     assert.equal(Number((await q('SELECT base FROM family_monuments WHERE family_id = $1', [A.f.id])).rows[0].base), 40, 'geçmiş günler bir kez');
     // Today's line adds to it; the past isn't counted twice.
     await ok(call('POST', '/api/family/chat', { text: 'Anıta bugün de katkı' }, a.session), 'yaz');
-    await ok(call('POST', '/api/admin/families/recount', {}, a0.session), 'say');
-    await ok(call('POST', '/api/admin/families/recount', {}, a0.session), 'say');
+    await recount({});
+    await recount({});
     const now = await points();
     assert.ok(now > past && now < past + 40, `bugün eklendi: ${past} → ${now}`);
+  });
+
+  test('bekletilen puan geri alınınca iptal olur; bekletilen kişi anıta sayılmaz; kapanan kayıt 30 gün sonra yeniden açılır', async () => {
+    await h.setLive({ family_eco_on: 1 }).catch(() => undefined); // already on from the Anıt test (400 "Değişiklik yok")
+    const A = await familyWith('İptal', 2);
+    const [a, b] = A.members;
+    const dev = (await q("INSERT INTO device_registry (platform, install_hash) VALUES ('android', $1) RETURNING id", [rnd(12)])).rows[0].id;
+    await q('INSERT INTO device_accounts (device_id, user_id) VALUES ($1, $2), ($1, $3)', [dev, a.user.id, b.user.id]);
+    await scan();
+    const a0 = await admin();
+    const idA = (await q("SELECT id FROM family_suspicions WHERE user_id = $1 AND kind = 'shared_device'", [a.user.id])).rows[0].id;
+    const say = (u, t) => ok(call('POST', '/api/family/chat', { text: t }, u.session), 'yaz');
+    const monument = async () => Number((await q('SELECT points FROM family_monuments WHERE family_id = $1', [A.f.id])).rows[0]?.points ?? 0);
+    // Held: their talk doesn't raise the Anıt; let go, it does.
+    await ok(call('POST', '/api/admin/families/suspicions/decide', { id: idA, action: 'hold', reason: 'Aynı cihaz, inceleniyor' }, a0.session), 'beklet');
+    await recount();
+    const before = await monument();
+    await say(a, 'Bekletilirken anıta yazıyorum');
+    await recount();
+    assert.equal(await monument(), before, 'bekletilen kişi anıta sayılmaz');
+    // Taken back while held: what waited is cancelled, the totals don't drop for points they never had.
+    const xp = Number((await q('SELECT xp FROM families WHERE id = $1', [A.f.id])).rows[0].xp);
+    const r = await ok(call('POST', '/api/admin/families/suspicions/decide', { id: idA, action: 'reverse', reason: 'İkinci hesap', days: 1 }, a0.session), 'geri al');
+    assert.ok(r.reversed >= 1);
+    assert.equal(Number((await q('SELECT xp FROM families WHERE id = $1', [A.f.id])).rows[0].xp), xp, 'bekleyen puan toplamdan düşülmez');
+    assert.equal((await q('SELECT count(*)::int AS n FROM family_score_events WHERE user_id = $1 AND held_at IS NOT NULL AND reversed_at IS NULL', [a.user.id])).rows[0].n, 0);
+    // No longer held: their talk counts for the Anıt again.
+    await say(a, 'Artık bekletilmiyorum, yazıyorum');
+    await recount();
+    assert.ok((await monument()) > before, 'yeniden sayılır');
+    // A closed flag stays closed while its decision is fresh, opens again once it's 30 days old.
+    await scan();
+    assert.equal((await q('SELECT status FROM family_suspicions WHERE id = $1', [idA])).rows[0].status, 'reversed');
+    await q("UPDATE family_suspicions SET decided_at = now() - interval '31 days' WHERE id = $1", [idA]);
+    assert.ok((await scan()).fresh >= 1);
+    const again = (await q('SELECT status, decided_at, reason FROM family_suspicions WHERE id = $1', [idA])).rows[0];
+    assert.deepEqual([again.status, again.decided_at, again.reason], ['open', null, null]);
+    // A held flag still gets what the scan sees.
+    const idB = (await q("SELECT id FROM family_suspicions WHERE user_id = $1 AND kind = 'shared_device'", [b.user.id])).rows[0].id;
+    await ok(call('POST', '/api/admin/families/suspicions/decide', { id: idB, action: 'hold', reason: 'Aynı cihaz, inceleniyor' }, a0.session), 'beklet');
+    await q("UPDATE family_suspicions SET last_at = now() - interval '2 hours' WHERE id = $1", [idB]);
+    await scan();
+    const held = (await q('SELECT status, last_at FROM family_suspicions WHERE id = $1', [idB])).rows[0];
+    assert.ok(held.status === 'held' && new Date(held.last_at).getTime() > Date.now() - 60_000, 'bekletilen kayıt güncellenir');
   });
 
   test('günlük sayımlar 70 gün saklanır', async () => {
@@ -155,7 +219,7 @@ describe('Aile Faz 6', () => {
     const kept = "(now() AT TIME ZONE 'Europe/Istanbul')::date - 69";
     await q(`INSERT INTO family_day_counts (user_id, family_id, day, metric, n) VALUES ($1, $2, ${old}, 'chat', 3), ($1, $2, ${kept}, 'chat', 4)`, [a.user.id, A.f.id]);
     await q(`INSERT INTO family_day_peers (user_id, peer, day) VALUES ($1, $2, ${old}), ($1, $2, ${kept})`, [a.user.id, A.lead.user.id]);
-    await ok(call('POST', '/api/admin/families/recount', {}, (await admin()).session), 'say');
+    await recount();
     assert.deepEqual((await q('SELECT n FROM family_day_counts WHERE user_id = $1 ORDER BY day', [a.user.id])).rows.map((x) => Number(x.n)).slice(0, 1), [4]);
     assert.equal((await q('SELECT count(*)::int AS n FROM family_day_peers WHERE user_id = $1', [a.user.id])).rows[0].n, 1);
   });
