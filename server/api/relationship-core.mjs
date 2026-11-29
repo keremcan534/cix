@@ -87,6 +87,20 @@ export async function checkAccept(c, bond) {
  * Inside an accept's transaction, before the bond becomes active: a Kardeş/Kanka… bond the two still have closes
  * quietly (owners' decision 9: its points don't carry over), then both become the relationship's members.
  */
+/**
+ * İlişki Hediyesi (Faz 5, spec §23): a gift staff marked with a Kalp Seviyesi goes only to the sender's partner, from
+ * that level. Inside the gift's transaction, after its ref is claimed (a retry of a sent one gets its replay).
+ */
+export async function checkRelationshipGift(c, from, to, level) {
+  const r = await c.query(
+    `SELECT x.heart_level FROM relationship_members m1 JOIN relationship_members m2 ON m2.bond_id = m1.bond_id AND m2.user_id = $2
+       JOIN bonds x ON x.id = m1.bond_id AND x.status = 'active' WHERE m1.user_id = $1`,
+    [from, to],
+  );
+  if (!r.rowCount) throw Object.assign(new HttpError(409, 'Bu İlişki Hediyesi yalnız partnerine gönderilir'), { extra: { code: 'partner_needed' } });
+  if (r.rows[0].heart_level < level) throw Object.assign(new HttpError(409, `Bu İlişki Hediyesi Kalp Seviyesi ${level}’te açılır`), { extra: { code: 'heart_level_needed', level } });
+}
+
 export async function startRelationship(c, bond) {
   await c.query(
     `UPDATE bonds SET status = 'ended', ended_at = now(), end_reason = 'upgrade', told_status = 'ended'

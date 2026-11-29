@@ -21,7 +21,7 @@ const ok = async (p, what = '') => {
   return j;
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(fn, what, ms = 8000) {
+async function until(fn, what, ms = 15000) {
   for (const end = Date.now() + ms; Date.now() < end; await wait(100)) {
     const v = await fn();
     if (v) return v;

@@ -53,13 +53,15 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
   // the link between the photos.
   const special = rel.perks.includes('REL_CARD');
   // A ranking award on show (Faz 3): the week's first has a golden heart, the second and third a silver or bronze frame.
-  const frame = rel.award && (rel.award.kind === 'silver' || rel.award.kind === 'bronze' || rel.award.kind === 'gold') ? AWARD_LOOK[rel.award.kind].frame : null;
+  // The level's own frame (Faz 5): Lv6 kristal, Lv8 elmas, Lv10 efsanevi; an award's frame comes first while it is on.
+  const levelFrame = rel.perks.includes('REL_LEGEND_PROFILE') ? LEVEL_FRAME.legend : rel.perks.includes('REL_DIAMOND_PROFILE') ? LEVEL_FRAME.diamond : rel.perks.includes('REL_CRYSTAL_FRAME') ? LEVEL_FRAME.crystal : null;
+  const frame = rel.award && (rel.award.kind === 'silver' || rel.award.kind === 'bronze' || rel.award.kind === 'gold') ? { color: AWARD_LOOK[rel.award.kind].frame, width: 2.5 } : levelFrame;
   return (
     <LinearGradient
       colors={rel.cover ? coverColors(rel.cover) : special ? SPECIAL_CARD : PROFILE_GRADIENT.relation}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={[styles.card, special && styles.cardSpecial, frame && { borderWidth: 2.5, borderColor: frame }, compact && { paddingVertical: 12 }]}
+      style={[styles.card, special && styles.cardSpecial, frame && { borderWidth: frame.width, borderColor: frame.color }, compact && { paddingVertical: 12 }]}
     >
       <View style={styles.cardTop} accessible accessibilityLabel={label}>
         <Ionicons name="heart" size={16} color="#FF8CC6" />
@@ -78,7 +80,7 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
         <View style={styles.middle}>
           <View style={[styles.tie, { top: avatar / 2 - 1.5 }]}>
             <LinearGradient colors={['#FF8FC0', '#FF4F8B', '#93D8FF']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex: 1 }} />
-            {rel.perks.includes('REL_LINK_MOTION') && <LinkLight />}
+            {rel.perks.includes('REL_LINK_MOTION') && <LinkLight endless={rel.perks.includes('REL_INFINITY_LINK')} />}
           </View>
           {rel.award?.kind === 'gold' && <View style={[styles.goldGlow, { width: compact ? 70 : 92, height: compact ? 70 : 92, borderRadius: compact ? 35 : 46 }]} />}
           {rel.heart ? <KalpHeart level={rel.heart.level} size={compact ? 70 : 92} /> : <RelHeart size={compact ? 46 : 60} />}
@@ -129,6 +131,12 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
 }
 
 const SPECIAL_CARD = ['#B0106E', '#7A0F57', '#3E0B33'] as const;
+/** The card's frame by the level's rights: Lv6 crystal blue, Lv8 diamond white, Lv10 legendary gold. */
+const LEVEL_FRAME = {
+  crystal: { color: '#BDE8FF', width: 2 },
+  diamond: { color: '#F2FAFF', width: 2.5 },
+  legend: { color: '#FFD36B', width: 3 },
+};
 
 const AWARD_LOOK: Record<RelAward['kind'], { frame: string; bg: string; ink: string; icon: keyof typeof Ionicons.glyphMap }> = {
   gold: { frame: '#FFD36B', bg: '#FFE08A', ink: '#4A2C00', icon: 'trophy' },
@@ -151,16 +159,19 @@ export function AwardChip({ award }: { award: RelAward }) {
 }
 
 /** Animasyonlu profil bağlantısı: a light running along the link, again and again; still with reduced motion or effects off. */
-function LinkLight() {
+function LinkLight({ endless = false }: { endless?: boolean }) {
   const settings = useSettings();
   const calm = settings.reduceMotion || settings.effectsOff;
   const [run] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (calm) return;
-    const loop = Animated.loop(Animated.sequence([Animated.timing(run, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }), Animated.delay(900)]));
+    // Lv9 Sonsuzluk bağlantısı: the light never rests (no pause between runs, a little faster).
+    const loop = Animated.loop(
+      Animated.sequence([Animated.timing(run, { toValue: 1, duration: endless ? 1100 : 1600, easing: endless ? Easing.linear : Easing.inOut(Easing.quad), useNativeDriver: true }), Animated.delay(endless ? 0 : 900)]),
+    );
     loop.start();
     return () => loop.stop();
-  }, [calm, run]);
+  }, [calm, run, endless]);
   if (calm) return null;
   return (
     <Animated.View pointerEvents="none" style={{ position: 'absolute', top: -2, bottom: -2, width: 36, transform: [{ translateX: run.interpolate({ inputRange: [0, 1], outputRange: [-36, 160] }) }] }}>

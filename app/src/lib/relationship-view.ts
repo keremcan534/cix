@@ -99,6 +99,8 @@ export type MyRelationship = {
   tasks: RelTasks | null;
   anniversary: Anniversaries | null;
   profile: RelProfile | null;
+  /** Faz 5: Bizim Hikâyemiz's chapters (null: an older server). */
+  story: RelStory | null;
 };
 export type Proposal = { id: number; from: RelPerson; to: RelPerson; gift: { id: string; name: string }; price: number; note: string | null; expiresAt: string | null };
 /** Someone's relationship as a profile shows it; `mine`: the viewer is one of the two. */
@@ -262,6 +264,7 @@ export function parseMine(v: unknown): MyRelationship | null {
     tasks: parseTasks(o.tasks),
     anniversary: parseAnniversaries(o.anniversary),
     profile: parseProfile(o.profile),
+    story: parseStory(o.story),
   };
 }
 /** GET /api/relationships/xp: the history, and the next page's offset. */
@@ -448,9 +451,20 @@ export type RelTask = {
 export type RelTasks = { today: string; week: string; reward: number; on: boolean; tasks: RelTask[] };
 export type Anniversaries = { days: number[]; reached: number[]; next: { days: number; left: number } | null; recent: number | null };
 export type RelProfile = { cover: string | null; motto: string | null; pending: { cover: string | null; motto: string | null; mine: boolean } | null };
-export type Memory = { id: number; kind: 'text' | 'start' | 'level' | 'anniversary' | 'award'; by: 'me' | 'partner' | null; body: string | null; cover: string; data: Record<string, unknown>; approved: boolean; at: string | null };
+export type Memory = { id: number; kind: 'text' | 'start' | 'level' | 'anniversary' | 'award' | 'story'; by: 'me' | 'partner' | null; body: string | null; cover: string; data: Record<string, unknown>; approved: boolean; at: string | null };
 export type RingEvent = { gift: string; count: number; price: number; from: 'me' | 'partner'; at: string | null };
-export type Collection = { rings: RingEvent[]; awards: RelAward[]; anniversaries: { days: number; at: string | null }[] };
+export type Collection = { rings: RingEvent[]; awards: RelAward[]; anniversaries: { days: number; at: string | null }[]; story: { chapter: number; title: string }[] };
+/** Bizim Hikâyemiz (spec §19): five chapters opened by shared tasks. */
+export type RelStory = { done: number; chapters: { chapter: number; title: string; need: number; open: boolean }[] };
+export function parseStory(v: unknown): RelStory | null {
+  const o = obj(v);
+  if (!o || !Array.isArray(o.chapters)) return null;
+  const chapters = o.chapters
+    .map((x) => obj(x))
+    .filter((c): c is Obj => !!c && whole(c.chapter) > 0 && typeof c.title === 'string')
+    .map((c) => ({ chapter: whole(c.chapter), title: c.title as string, need: whole(c.need, 1), open: c.open === true }));
+  return { done: whole(o.done), chapters };
+}
 
 /** The covers a couple can pick (server REL_COVERS), named. */
 export const COVERS: { key: string; label: string }[] = [
@@ -504,7 +518,7 @@ export function parseProfile(v: unknown): RelProfile | null {
 }
 export function parseMemory(v: unknown): Memory | null {
   const o = obj(v);
-  const kinds = ['text', 'start', 'level', 'anniversary', 'award'];
+  const kinds = ['text', 'start', 'level', 'anniversary', 'award', 'story'];
   if (!o || !whole(o.id) || !kinds.includes(o.kind as string)) return null;
   return {
     id: whole(o.id),
@@ -533,6 +547,10 @@ export function parseCollection(v: unknown): Collection {
       .map((x) => obj(x))
       .filter((a): a is Obj => !!a && whole(a.days) > 0)
       .map((a) => ({ days: whole(a.days), at: strOrNull(a.at) })),
+    story: (Array.isArray(o.story) ? o.story : [])
+      .map((x) => obj(x))
+      .filter((c): c is Obj => !!c && whole(c.chapter) > 0 && typeof c.title === 'string')
+      .map((c) => ({ chapter: whole(c.chapter), title: c.title as string })),
   };
 }
 /** What a card says: "İlişkiniz başladı", "Kalp Seviyesi 5: Derin Bağ", "100. gününüz", "Haftanın Zirve Çifti". */
@@ -542,6 +560,7 @@ export function memoryTitle(m: Memory) {
   if (m.kind === 'level') return `Kalp Seviyesi ${typeof d.level === 'number' ? d.level : ''}${typeof d.title === 'string' ? `: ${d.title}` : ''}`;
   if (m.kind === 'anniversary') return `${typeof d.days === 'number' ? d.days : ''}. gününüz`;
   if (m.kind === 'award') return typeof d.title === 'string' ? d.title : 'Sıralama ödülü';
+  if (m.kind === 'story') return `Bizim Hikâyemiz ${typeof d.chapter === 'number' ? `${d.chapter}. bölüm` : ''}${typeof d.title === 'string' ? `: ${d.title}` : ''}`;
   return m.body ?? '';
 }
 /** "2/3" for a task, "✓" when done. */

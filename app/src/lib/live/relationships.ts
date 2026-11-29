@@ -59,14 +59,37 @@ const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 export const useHeartLooks = () => useSyncExternalStore(subscribe, () => looks);
 export const useHeartSteps = () => useSyncExternalStore(subscribe, () => steps);
 
+/** My partner as the last answer had it (Faz 5: the chat's bubble and theme): who, the level's rights, our cover. */
+export type CoupleLook = { partnerId: string; level: number; rights: string[]; cover: string | null };
+let couple: CoupleLook | null = null;
+let coupleRead = false;
+/**
+ * My partner's look when `userId` is my partner (null otherwise). Reads my relationship once a session if no screen
+ * has yet; İlişki Merkezi and the others keep it fresh.
+ */
+export function useCouple(userId: string) {
+  const v = useSyncExternalStore(subscribe, () => couple);
+  useEffect(() => {
+    if (!coupleRead && liveRelationshipFor('me')) {
+      coupleRead = true;
+      void loadRelationshipMe().catch(() => (coupleRead = false));
+    }
+  }, []);
+  return v && v.partnerId === userId ? v : null;
+}
+
 export async function loadRelationshipMe(): Promise<RelationshipMe> {
   const r = await api.relationshipMe();
   const mine = parseMine(r.relationship);
   const rules = parseRules(r.rules);
   remember(rules);
   const props = (v: unknown) => (Array.isArray(v) ? v.map(parseProposal).filter((p): p is Proposal => !!p).map((p) => ({ ...p, from: local(p.from), to: local(p.to) })) : []);
+  const partner = mine ? local(mine.partner) : null;
+  couple = mine && partner ? { partnerId: partner.id, level: mine.heart.level, rights: mine.privileges.filter((p) => p.ready).map((p) => p.key), cover: mine.profile?.cover ?? null } : null;
+  coupleRead = true;
+  subs.forEach((f) => f());
   return {
-    relationship: mine ? { ...mine, partner: local(mine.partner) } : null,
+    relationship: mine && partner ? { ...mine, partner } : null,
     incoming: props(r.incoming),
     outgoing: props(r.outgoing),
     prefs: parsePrefs(r.prefs),
@@ -95,6 +118,15 @@ export const deleteMemory = (id: number) => api.deleteRelationshipMemory(id);
 export const askProfile = async (change: { cover?: string; motto?: string }) => parseProfile((await api.askRelationshipProfile(change)).profile);
 export const answerProfile = async (yes: boolean) => parseProfile((await api.answerRelationshipProfile(yes)).profile);
 export const loadCollection = async () => parseCollection(await api.relationshipCollection());
+
+/** Çift mikrofon bağlantısı: the couples among these server ids (both show the link, Lv4+). Bad rows are dropped. */
+export async function loadRoomCouples(users: string[]): Promise<{ a: string; b: string; level: number }[]> {
+  const r = await api.relationshipPairs(users.slice(0, 30));
+  return (Array.isArray(r.pairs) ? r.pairs : [])
+    .map((x) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : null))
+    .filter((p): p is Record<string, unknown> => !!p && typeof p.a === 'string' && typeof p.b === 'string' && typeof p.level === 'number' && Number.isInteger(p.level))
+    .map((p) => ({ a: p.a as string, b: p.b as string, level: p.level as number }));
+}
 
 /** Çift Sıralaması: a board's page (50 a page from `offset`), my place, last period's first three. */
 export async function loadRankings(board: RankBoard, offset = 0): Promise<RankPage> {

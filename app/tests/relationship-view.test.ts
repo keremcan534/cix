@@ -33,6 +33,7 @@ import {
   parseRules,
   parseSeen,
   parseSteps,
+  parseStory,
   parseXpPage,
   proposalConditions,
   taskProgressText,
@@ -278,6 +279,25 @@ describe('İlişki Merkezi içerikleri (Faz 4)', () => {
     assert.equal(parseMemory({ id: 6, kind: 'text', cover: 'bilinmeyen' })?.cover, 'gul');
     const c = parseCollection({ rings: [{ gift: 'bag-cift', count: 2, price: 4999, from: 'me' }, { count: 1 }], awards: [{ title: 'Gümüş İlişki', kind: 'silver' }], anniversaries: [{ days: 7 }, { days: 0 }] });
     assert.deepEqual([c.rings.length, c.rings[0].from, c.awards[0].kind, c.anniversaries.map((a) => a.days)], [1, 'me', 'silver', [7]]);
-    assert.deepEqual(parseCollection(null), { rings: [], awards: [], anniversaries: [] });
+    assert.deepEqual(parseCollection(null), { rings: [], awards: [], anniversaries: [], story: [] });
+  });
+});
+
+describe('Oda, sohbet ve Bizim Hikâyemiz (Faz 5)', () => {
+  test('uygulamanın kullandığı haklar sunucuda var ve hazır', () => {
+    const ready = new Map(server.REL_PRIVILEGES.map((p: { key: string; level: number; ready: boolean }) => [p.key, p]));
+    for (const [key, level] of [['REL_BUBBLE', 2], ['REL_CHAT_THEME', 4], ['REL_MIC_LINK', 4], ['REL_ENTRY', 5], ['REL_GIFTS', 5], ['REL_CRYSTAL_FRAME', 6], ['REL_DIAMOND_PROFILE', 8], ['REL_INFINITY_LINK', 9], ['REL_LEGEND_PROFILE', 10]] as const) {
+      assert.equal(ready.get(key)?.level, level, key);
+      assert.equal(ready.get(key)?.ready, true, key);
+    }
+  });
+
+  test('Bizim Hikâyemiz okunur; bölüm adları sunucununkiyle aynı', () => {
+    const st = parseStory({ done: 8, chapters: server.REL_STORY.map((title: string, i: number) => ({ chapter: i + 1, title, need: server.REL_STORY_STEPS[i], open: i < 2 })) });
+    assert.deepEqual([st?.done, st?.chapters.filter((c) => c.open).length, st?.chapters[4].title], [8, 2, 'Sonsuz Hikâye']);
+    assert.equal(parseStory({ chapters: [{ chapter: 0, title: 'x' }, { title: 'y' }] })?.chapters.length, 0);
+    assert.equal(parseStory(null), null);
+    assert.equal(parseMine({ id: 7, partner: person('b') })?.story, null, 'eski sunucu');
+    assert.equal(memoryTitle(parseMemory({ id: 9, kind: 'story', data: { chapter: 2, title: 'Birlikte İlk Adımlar' } })!), 'Bizim Hikâyemiz 2. bölüm: Birlikte İlk Adımlar');
   });
 });

@@ -13,7 +13,7 @@
 import { HttpError, assertClean, db, text } from './core.mjs';
 import { line } from './live-line.mjs';
 import { live } from './live-settings.mjs';
-import { REL_COVERS, REL_TASKS, relAnniversariesOf, relHasPrivilege, relRulesOf } from './relationship-rules.mjs';
+import { REL_COVERS, REL_STORY, REL_STORY_STEPS, REL_TASKS, relAnniversariesOf, relHasPrivilege, relRulesOf, relStoryStepsOf } from './relationship-rules.mjs';
 import { queueXp } from './relationship-xp.mjs';
 import { systemNotice } from './system-notices.mjs';
 
@@ -22,7 +22,7 @@ const WEEK = "date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul')::date";
 const LINK = '/iliski';
 
 export { REL_COVERS, REL_TASKS };
-export const MEMORY_KINDS = ['text', 'start', 'level', 'anniversary', 'award'];
+export const MEMORY_KINDS = ['text', 'start', 'level', 'anniversary', 'award', 'story'];
 
 const rules = () => relRulesOf(live());
 const n = (v) => Number(v ?? 0);
@@ -140,8 +140,51 @@ export async function checkTasks(bondId) {
     );
     if (t.reward > 0) await queueXp(db, { bondId, source: 'task', key: `task:${k.key}:${period}`, amount: t.reward, note: k.title });
   }
-  if (fresh.length) line([x.a, x.b], 'relationship', { event: 'task', id: Number(x.id), tasks: fresh.join(',') });
+  if (fresh.length) {
+    line([x.a, x.b], 'relationship', { event: 'task', id: Number(x.id), tasks: fresh.join(',') });
+    await checkStory(x);
+  }
   return fresh;
+}
+
+// --- Bizim Hikâyemiz (spec §19) -----------------------------------------------------------------------------------
+/** The five chapters with the tasks each needs, the tasks done so far and the chapters opened. */
+export async function storyOf(x, q = db) {
+  const steps = relStoryStepsOf(live().relStorySteps) ?? REL_STORY_STEPS;
+  const done = (await q.query('SELECT count(*)::int AS n FROM relationship_task_done WHERE bond_id = $1', [x.id])).rows[0].n;
+  const open = new Set(
+    (await q.query("SELECT (data->>'chapter')::int AS c FROM relationship_memories WHERE bond_id = $1 AND kind = 'story'", [x.id])).rows.map((r) => r.c),
+  );
+  return { done, chapters: REL_STORY.map((title, i) => ({ chapter: i + 1, title, need: steps[i], open: open.has(i + 1) })) };
+}
+
+/**
+ * Opens the chapters the couple's tasks have reached (once each): a card in Anılarımız (the chapter's badge in the
+ * collection) and a notice to both. No money, no penalty, nothing that ends (spec §19).
+ */
+export async function checkStory(x) {
+  const s = await storyOf(x);
+  for (const c of s.chapters) {
+    if (c.open || s.done < c.need) continue;
+    const r = await db.query(
+      `INSERT INTO relationship_memories (bond_id, kind, data, approved_at, ref) VALUES ($1, 'story', $2, now(), $3) ON CONFLICT (bond_id, ref) DO NOTHING RETURNING id`,
+      [x.id, JSON.stringify({ chapter: c.chapter, title: c.title }), `sys:story:${c.chapter}`],
+    );
+    if (!r.rowCount) continue;
+    for (const target of [x.a, x.b]) {
+      await systemNotice({
+        target,
+        category: 'bond',
+        ref: `rel-story:${x.id}:${c.chapter}`,
+        push: false,
+        title: `📖 Bizim Hikâyemiz: ${c.title}`,
+        body: `Ortak görevlerinizle hikâyenizin ${c.chapter}. bölümü açıldı. Anılarınıza bir kart eklendi.`,
+        data: { relationship: true, event: 'story', chapter: c.chapter },
+        link: LINK,
+      });
+    }
+    line([x.a, x.b], 'relationship', { event: 'story', id: Number(x.id), chapter: c.chapter });
+  }
 }
 
 // --- Anniversaries ----------------------------------------------------------------------------------------------
@@ -343,7 +386,9 @@ export async function collectionOf(x, mineA, ringIds) {
   );
   const aw = await db.query(`SELECT board, rank, kind, title, period_start::text AS period, ends_at FROM relationship_awards WHERE bond_id = $1 ORDER BY period_start DESC LIMIT 50`, [x.id]);
   const an = await db.query('SELECT days, reached_at FROM relationship_anniversaries WHERE bond_id = $1 ORDER BY days', [x.id]);
+  const st = await db.query("SELECT (data->>'chapter')::int AS chapter, data->>'title' AS title, created_at FROM relationship_memories WHERE bond_id = $1 AND kind = 'story' ORDER BY 1", [x.id]);
   return {
+    story: st.rows.map((c) => ({ chapter: c.chapter, title: c.title, at: c.created_at })),
     rings: g.rows.map((e) => ({ gift: e.gift_id, count: e.count, price: Number(e.unit_price), from: (e.sender === x.a) === mineA ? 'me' : 'partner', at: e.created_at })),
     awards: aw.rows.map((a) => ({ board: a.board, rank: a.rank, kind: a.kind, title: a.title, period: a.period, endsAt: a.ends_at })),
     anniversaries: an.rows.map((a) => ({ days: a.days, at: a.reached_at })),

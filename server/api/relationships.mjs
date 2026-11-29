@@ -41,7 +41,8 @@ import { FREE_PROPOSAL, FREE_PROPOSAL_NAME, PREF_FIELDS, PREF_KEYS, REL_PRIVILEG
 import { queueXp, visitXp } from './relationship-xp.mjs';
 import { panelDetail } from './panel.mjs';
 import { RANK_BOARDS, RANK_PAGE, awardOf, board as rankBoard, closePeriod } from './relationship-ranks.mjs';
-import { anniversaryView, answerProfile, approveMemory, askProfile, checkTasks, collectionOf, deleteMemory, memoriesOf, profileOf, sharedMemoriesOf, tasksOf, writeMemory } from './relationship-life.mjs';
+import { micCouples } from './relationship-room.mjs';
+import { anniversaryView, answerProfile, approveMemory, askProfile, checkTasks, collectionOf, deleteMemory, memoriesOf, profileOf, sharedMemoriesOf, storyOf, tasksOf, writeMemory } from './relationship-life.mjs';
 import { catalogLooks } from './bond-looks.mjs';
 
 const person = (id, name, avatar, no) => ({ id, name, avatarUrl: avatar ?? null, ...(no !== undefined ? { publicNo: publicNoOf({ public_no: no }) } : {}) });
@@ -135,7 +136,7 @@ async function recentOf(id, offset = 0, limit = 15) {
 }
 
 /** The rights the profile's relationship card draws (spec §16, Lv3): its special card and the moving link. */
-const CARD_PERKS = ['REL_CARD', 'REL_LINK_MOTION'];
+const CARD_PERKS = ['REL_CARD', 'REL_LINK_MOTION', 'REL_CRYSTAL_FRAME', 'REL_DIAMOND_PROFILE', 'REL_INFINITY_LINK', 'REL_LEGEND_PROFILE'];
 const cardPerks = (xp) => relPrivilegesOf(heartView(xp, relLevelTable(live())).level).filter((p) => p.ready && CARD_PERKS.includes(p.key)).map((p) => p.key);
 
 /** A relationship as someone else sees it on a profile (shared.showProfile already checked). */
@@ -279,6 +280,14 @@ const ringIds = () => ['bag-cift', ...proposalGifts().map((g) => g.id)];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const relationshipRoutes = {
+  // Çift mikrofon bağlantısı (Faz 5): which of these seated people are couples showing the link (server ids).
+  async 'GET /api/relationships/pairs'(req, url) {
+    const me = await auth(req);
+    limit(`relpairs:${me.id}`, 240);
+    const ids = (url.searchParams.get('users') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    return { pairs: await micCouples(ids) };
+  },
+
   async 'GET /api/relationships/memories'(req, url) {
     const me = await auth(req);
     limit(`relmem:${me.id}`, 120);
@@ -436,6 +445,7 @@ export const relationshipRoutes = {
           tasks: await tasksOf(x, x.a === me.id),
           anniversary: await anniversaryOf(x),
           profile: profileOf(x, x.a === me.id),
+          story: await storyOf(x),
         }
       : null;
     return { relationship: rel, ...(await proposals(me.id)), prefs, rules: relationshipCatalog() };

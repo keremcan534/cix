@@ -1065,6 +1065,8 @@ export const deleteRelationshipMemory = (id: number) => call<{ deleted?: boolean
 export const askRelationshipProfile = (change: { cover?: string; motto?: string }) => call<{ profile?: unknown }>('POST', '/api/relationships/profile', change);
 export const answerRelationshipProfile = (yes: boolean) => call<{ profile?: unknown }>('POST', '/api/relationships/profile/answer', { yes });
 export const relationshipCollection = () => call<Record<string, unknown>>('GET', '/api/relationships/collection');
+/** Faz 5: which of these (seated) people are couples showing the mic link (server ids). */
+export const relationshipPairs = (users: string[]) => call<{ pairs?: unknown }>('GET', `/api/relationships/pairs?users=${users.map(encodeURIComponent).join(',')}`);
 
 export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean } = {}) =>
   call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', { to, text, ref, ...(image && { image }), ...(event && { event }), ...(opts.replyTo && { replyTo: opts.replyTo }), ...(opts.paid && { paid: true }) }).then((r) => r.message);

@@ -106,7 +106,7 @@ import { useLiveRoomSync } from '@/lib/live/room';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
 import { useApiGames } from '@/lib/live/api-games';
-import { onServerChatClear, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal } from '@/lib/live/room-bus';
+import { onServerChatClear, onServerCouple, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { clearChatForAll, resetCilve, setCilve, useRoomCilve } from '@/lib/live/cilve';
 import { QuickControlsSheet, type QuickControl } from '@/components/room/quick-controls';
@@ -121,6 +121,7 @@ import { LiveMusicSheet, useRoomMusicPlayer } from '@/components/room/room-music
 import { DjLiveBar, DjLiveSheet } from '@/components/room/dj-live';
 import { liveDjsOf, useDjState } from '@/lib/live/dj-live';
 import { SeatColorSheet } from '@/components/room/seat-color-sheet';
+import { CoupleLinks } from '@/components/room/couple-links';
 import { roomSeatColorShown, seatColorName } from '@/data/seat-colors';
 import { roomUnmute } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
@@ -1022,6 +1023,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Someone here puts on or takes off a frame, buys an item or changes their photo: the server tells the room at once,
   // and their mic and Balkon face are drawn with it (lib/live/looks), with no leaving and coming back.
   useEffect(() => (real ? onServerLook(id, putLook) : undefined), [real, id]);
+  // İlişki Lv5 Çift giriş animasyonu (Faz 5): the server saw two partners come in within its window and both want it
+  // played; once, in the entries' own lane, under this phone's entry-effect setting.
+  const coupleIn = useRef<(c: ServerCouple) => void>(() => {});
+  useEffect(() => (real ? onServerCouple(id, (c) => coupleIn.current(c)) : undefined), [real, id]);
 
   // A server room: the owner, its admins and its DJs play (the server checks it); the demo keeps the functions rule.
   const canControlMusic = real ? myRole !== 'member' || djIds.includes('me') : canFunctions;
@@ -1070,6 +1075,23 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (!isOnline()) offlineFeed.current.push(m);
     else setMessages((list) => mergeFeed(list, [m]));
   };
+  // The couple's entrance (onServerCouple above) with this render's names, chat and entry lane.
+  useEffect(() => {
+    coupleIn.current = (c) => {
+      if (invisible || !entryOn) return;
+      const [x, y] = [toLocal(c.a), toLocal(c.b)];
+      if (blocked.has(x) || blocked.has(y)) return;
+      const [p, q] = y === 'me' ? [y, x] : [x, y];
+      const face = (uid: string) => (uid === 'me' ? app.me.avatar : userById(uid).avatar);
+      const nameOf = (uid: string) => (uid === 'me' ? app.me.name : userById(uid).name);
+      addMsg({ system: true, text: `💗 Birlikte gelen iki kalp aramızda! ${nameOf(p)} & ${nameOf(q)}` });
+      queueEntry({
+        id: `couple:${c.a}:${c.b}:${nowMs()}`,
+        who: [p, q],
+        show: { name: nameOf(p), avatar: face(p), partner: { name: nameOf(q), avatar: face(q) }, fx: 'bond', colors: ['#9E0A62', '#FF5FA2'], badge: `💗 Kalp Lv${c.level}` },
+      });
+    };
+  });
   // Profil izleri: a mark left or cleaned here (lib/live/marks-live), one line per gift.
   useMarkLines(id, (text, key) => addMsg({ id: key, system: true, text }));
   // A room note after a server call went through (so online), straight into the feed.
@@ -4306,6 +4328,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           <Text style={styles.moveText}>{userById(moving).name} için boş bir koltuğa dokun · iptal için buraya dokun</Text>
         </Pressable>
       )}
+      {/* İlişki (Faz 5): the link between two partners' mics (components/room/couple-links). */}
+      <CoupleLinks seats={allSeats} views={seatViews} real={real} />
       {bursts.length > 0 && <GiftBursts bursts={bursts} onDone={(k) => setBursts((b) => b.filter((x) => x.key !== k))} />}
       {flights.length > 0 && <GiftFlights flights={flights} onDone={(k) => setFlights((f) => f.filter((x) => x.key !== k))} />}
       {/* Oda roketi shortcut: one tap from the room while the room's rocket is on. */}

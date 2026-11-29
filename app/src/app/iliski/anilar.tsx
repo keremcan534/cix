@@ -19,7 +19,7 @@ import { approveMemory, deleteMemory, loadMemories, useRelationshipMe, writeMemo
 import { COVERS, memoryTitle, type Memory } from '@/lib/relationship-view';
 import { makeStyles, useTheme } from '@/theme';
 
-const KIND_ICON: Record<Memory['kind'], keyof typeof Ionicons.glyphMap> = { text: 'chatbox-ellipses-outline', start: 'heart', level: 'heart-circle', anniversary: 'calendar', award: 'trophy' };
+const KIND_ICON: Record<Memory['kind'], keyof typeof Ionicons.glyphMap> = { text: 'chatbox-ellipses-outline', start: 'heart', level: 'heart-circle', anniversary: 'calendar', award: 'trophy', story: 'book' };
 const dateTr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 
 export default function Memories() {

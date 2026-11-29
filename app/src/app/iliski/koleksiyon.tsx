@@ -109,6 +109,22 @@ export default function RelationshipCollection() {
               )}
             </View>
 
+            <Text style={styles.section}>Bizim Hikâyemiz</Text>
+            <View style={styles.card}>
+              {c.story.length === 0 ? (
+                <Text style={styles.small}>Ortak görevlerle açılan beş bölüm: İlk Karşılaşma, Birlikte İlk Adımlar, Güzel Anılar, Kalpten Kalbe, Sonsuz Hikâye.</Text>
+              ) : (
+                c.story.map((s) => (
+                  <View key={s.chapter} style={styles.row}>
+                    <Ionicons name="book" size={18} color="#FF5FA2" />
+                    <Text style={styles.title}>
+                      {s.chapter}. {s.title}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </View>
+
             <Text style={styles.section}>Yıldönümlerimiz</Text>
             <View style={[styles.card, styles.grid]}>
               {marks.map((d) => (
