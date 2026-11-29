@@ -513,9 +513,12 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
       );
     }, []),
   );
-  const next = FAMILY_XP[f.level] ?? null;
-  const from = FAMILY_XP[f.level - 1] ?? 0;
-  const progress = next ? Math.min(1, Math.max(0, (f.power - from) / (next - from))) : 1;
+  // Aile Faz 3 on (levelName set): the experience between its level's steps; otherwise the gift power's.
+  const grown = !!f.levelName;
+  const next = grown ? f.xpNext : (FAMILY_XP[f.level] ?? null);
+  const from = grown ? (f.xpFrom ?? 0) : (FAMILY_XP[f.level - 1] ?? 0);
+  const value = grown ? f.xp : f.power;
+  const progress = next ? Math.min(1, Math.max(0, (value - from) / (next - from))) : 1;
   const openRoom = () =>
     ov?.room
       ? router.push(`/oda/${ov.room.id}`)
@@ -592,7 +595,8 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
           <View style={styles.rowBetween}>
             <View style={styles.rowTight}>
               <LevelChip level={f.level} />
-              <Text style={styles.title}>Aile seviyesi</Text>
+              <Text style={styles.title}>{f.levelName ?? 'Aile seviyesi'}</Text>
+              {f.activity && <Text style={styles.activityChip}>{fam.ACTIVITY_NAME[f.activity]}</Text>}
             </View>
             <Text style={styles.dim}>{next ? `Sonraki: Lv.${f.level + 1}` : 'En yüksek seviye'}</Text>
           </View>
@@ -601,8 +605,8 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
           </View>
           <View style={styles.rowBetween}>
             <Text style={styles.dim}>
-              <Text style={{ color: colors.gold, fontWeight: '800' }}>{fmt(f.power)}</Text>
-              {next ? ` / ${fmt(next)}` : ''} aile gücü
+              <Text style={{ color: colors.gold, fontWeight: '800' }}>{fmt(value)}</Text>
+              {next ? ` / ${fmt(next)}` : ''} {grown ? 'aile deneyimi' : 'aile gücü'}
             </Text>
             <Text style={styles.dim}>Kapasite {f.capacity}</Text>
           </View>
@@ -865,6 +869,7 @@ const useStyles = makeStyles(({ colors, semantic, surface }) => ({
   },
   badgeText: { color: '#fff', fontWeight: '800', fontSize: 10.5 },
   rankChip: { color: colors.gold, fontWeight: '800', fontSize: 13 },
+  activityChip: { color: colors.green, fontWeight: '800', fontSize: 11.5, borderWidth: 1, borderColor: colors.green, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1, overflow: 'hidden' },
   leave: { alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 20 },
   leaveText: { color: semantic.danger, fontWeight: '700' },
   msgRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },

@@ -83,6 +83,16 @@ Ayrıntı: [`AILE_FAZ2.md`](AILE_FAZ2.md).
 - **Tercihler:** sohbet bildirimi (her mesaj, etiketlenince, kapalı), duyurular, asistan, "Profilimde ailemi göster".
 - **Panel:** aile penceresinde Sohbet sekmesi; silinenleri görür, gerekçeyle siler.
 
+## Aile Faz 3
+
+Ayrıntı: [`AILE_FAZ3.md`](AILE_FAZ3.md). Canlı ayarlar'dan açılana kadar kapalı.
+
+- **Puanlar:** katkı (kişinin), aile deneyimi (seviye), birlik puanı (ortak görev); jetona ya da paraya dönmez.
+- **Katkı kaynakları:** ziyaret, geçerli mesaj, aile odasında süre, aile üyeleriyle konuşma, görev, aktif yeni üye, farklı üyelerle konuşma, hediye; her biri günlük sınırlı, sunucu sayar.
+- **On aile seviyesi** (Yeni Yuva → Similar Hanedanı, kapasite 30 → 250) ve **on kişisel seviye**; açıldığı gün her aileye üyelerini alacak başlangıç deneyimi.
+- **Görev Merkezi:** günlük, haftalık, ortak ve özel dönem görevleri; ödül bir kez. Aile durumu: Çok Aktif, Aktif, Sakin, Hareketsiz.
+- **Panel:** puan hareketleri, gerekçeli düzeltme ve geri alma, görev yönetimi.
+
 ## Paket 4'te gelenler (bildirimler)
 
 - **Aramalar çalacak:** Uygulama kapalıyken de çalacak, kendi zil sesiyle.

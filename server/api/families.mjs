@@ -36,6 +36,7 @@
 // family put out doesn't wait. The leader can't leave while others are in it: they hand it over (the new leader
 // accepts) or disband it. Founding needs the higher of Cömertlik and Yankı at family_found_min_level, an account
 // family_found_min_days old and no live mute or ban.
+import { growthLevel, memberLevelView } from './family-score.mjs';
 import { HttpError, LIVE_SANCTION, auth, blockedBetween, db, int, limit, once, publicText, readJson, tx, userId } from './core.mjs';
 import { notify } from './push.mjs';
 import { spendCoins } from './wallet.mjs';
@@ -102,7 +103,9 @@ export async function statsOf(ids, q = db) {
 
 /** A family as phones read it. Older apps read the first fields; the rest are Faz 1's (a newer app reads them). */
 export function view(f, s) {
-  const level = familyLevel(s.power);
+  // Aile Faz 3 (family-score.mjs): with the new levels on, the level and capacity come from the family's experience.
+  const g = growthLevel(f.xp);
+  const level = g ? g.level : familyLevel(s.power);
   return {
     id: String(f.id),
     name: f.name,
@@ -114,7 +117,7 @@ export function view(f, s) {
     power: s.power,
     weekly: s.weekly,
     level,
-    capacity: familyCapacity(level),
+    capacity: g ? g.capacity : familyCapacity(level),
     createdAt: f.created_at,
     // What the leader picked (family-more.mjs): a short tag beside the name and a theme (by family level).
     tag: f.tag ?? '',
@@ -135,6 +138,13 @@ export function view(f, s) {
     disbandAt: iso(f.disband_at),
     // Members seen in the app this week (the lists' count; 0 when not counted yet).
     active: s.active ?? 0,
+    // Faz 3: the experience, its level's name and steps, the union points and the activity status (null: still off).
+    xp: Number(f.xp ?? 0),
+    abp: Number(f.abp ?? 0),
+    levelName: g?.name ?? null,
+    xpFrom: g?.from ?? null,
+    xpNext: g?.next ?? null,
+    activity: g ? (s.activity ?? f.st_activity ?? null) : null,
   };
 }
 
@@ -144,8 +154,8 @@ export async function familyView(id, q = db) {
   const r = await q.query(`${FAMILY} AND f.id = $1`, [id]);
   if (!r.rowCount) throw new HttpError(404, 'Bu aile artık yok');
   const st = await statsOf([id], q);
-  const a = (await q.query('SELECT active7 FROM family_stats WHERE family_id = $1', [id])).rows[0];
-  return view(r.rows[0], { ...st[id], active: a?.active7 ?? 0 });
+  const a = (await q.query('SELECT active7, activity FROM family_stats WHERE family_id = $1', [id])).rows[0];
+  return view(r.rows[0], { ...st[id], active: a?.active7 ?? 0, activity: a?.activity ?? null });
 }
 
 const person = (x) => ({ id: x.user_id, name: x.name, avatarUrl: x.avatar_url ?? null, gender: x.gender ?? null });
@@ -214,7 +224,8 @@ export function assertTakesMembers(f) {
 
 export async function assertRoom(c, id) {
   const s = (await statsOf([id], c))[id];
-  if (s.members >= familyCapacity(familyLevel(s.power))) throw new HttpError(409, 'Aile dolu');
+  const g = growthLevel((await c.query('SELECT xp FROM families WHERE id = $1', [id])).rows[0]?.xp);
+  if (s.members >= (g ? g.capacity : familyCapacity(familyLevel(s.power)))) throw new HttpError(409, 'Aile dolu');
 }
 
 /** The higher of `uid`'s Cömertlik and Yankı levels (the "kullanıcı seviyesi" of the family rules). */
@@ -301,14 +312,14 @@ export async function leaveFamily(c, uid) {
  */
 export async function familyOf(uid, q = db, { viewer = null } = {}) {
   const r = await q.query(
-    `SELECT f.id, f.name, f.tag, f.emblem, f.color, fm.role, fm.rank, fm.joined_at, COALESCE(st.power, 0)::bigint AS power, COALESCE(p.show_on_profile, true) AS shown
+    `SELECT f.id, f.name, f.tag, f.emblem, f.color, f.xp, fm.role, fm.rank, fm.joined_at, fm.akp, COALESCE(st.power, 0)::bigint AS power, COALESCE(p.show_on_profile, true) AS shown
        FROM family_members fm JOIN families f ON f.id = fm.family_id LEFT JOIN family_stats st ON st.family_id = f.id LEFT JOIN family_prefs p ON p.user_id = fm.user_id
       WHERE fm.user_id = $1 AND f.closed_at IS NULL`,
     [uid],
   );
   const x = r.rows[0];
   if (!x || (viewer && viewer !== uid && !x.shown)) return null;
-  return { id: String(x.id), name: x.name, role: x.role, rank: x.rank, tag: x.tag ?? '', emblem: x.emblem, color: x.color, level: familyLevel(Number(x.power)), since: iso(x.joined_at) };
+  return { id: String(x.id), name: x.name, role: x.role, rank: x.rank, tag: x.tag ?? '', emblem: x.emblem, color: x.color, level: growthLevel(x.xp)?.level ?? familyLevel(Number(x.power)), since: iso(x.joined_at), ...memberLevelView(x.akp) };
 }
 
 /**
@@ -477,7 +488,7 @@ const FOUND_REFUSED = {
 /** The Keşfet tabs a newer app asks for. */
 const TABS = ['suggested', 'weekly', 'rising', 'new', 'friends'];
 const LIST_FROM = `SELECT f.*, u.name AS leader_name, u.avatar_url AS leader_avatar, COALESCE(st.power, 0)::bigint AS st_power, COALESCE(st.weekly, 0)::bigint AS st_weekly,
-         COALESCE(st.active7, 0) AS st_active, COALESCE(st.joined7, 0) AS st_joined
+         COALESCE(st.active7, 0) AS st_active, COALESCE(st.joined7, 0) AS st_joined, st.activity AS st_activity
     FROM families f JOIN users u ON u.id = f.leader LEFT JOIN family_stats st ON st.family_id = f.id`;
 const LISTED = `f.closed_at IS NULL AND f.status = 'active'`;
 

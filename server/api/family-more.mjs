@@ -20,6 +20,7 @@ import { live } from './live-settings.mjs';
 import { WEEK, familyView, membersOf, myMembership } from './families.mjs';
 import { privacyMap } from './privacy.mjs';
 import { creditCoins } from './wallet.mjs';
+import { visited } from './family-score.mjs';
 
 const TZ = 'Europe/Istanbul';
 const DAY = (col) => `(${col} AT TIME ZONE '${TZ}')::date`;
@@ -175,6 +176,8 @@ async function overviewOf(uid) {
 export const familyMoreRoutes = {
   async 'GET /api/family/overview'(req) {
     const me = await auth(req);
+    // Aile Faz 3: opening Aile Merkezi is the day's visit (once a day, while the new levels are on).
+    await visited(me.id).catch((e) => console.error('family visit', e.message));
     return overviewOf(me.id);
   },
 

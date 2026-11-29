@@ -256,6 +256,16 @@ async function panelView() {
   };
 }
 
+/**
+ * The talk the phones reported after `since` (ms), room by room (Aile Faz 3: talking with family in a family room,
+ * family-score.mjs). Who was really in the room the caller checks against presence.
+ */
+export function talkReports(since) {
+  const out = [];
+  for (const [room, m] of reports) for (const [user, x] of m) for (const t of x.talk) if (t.at > since) out.push({ room, user, sec: t.sec });
+  return out;
+}
+
 export const roomRankRoutes = {
   /** A phone in a room says what it did in about the last minute; counted at the next count, never trusted alone. */
   async 'POST /api/rooms/activity'(req) {
