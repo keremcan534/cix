@@ -90,6 +90,19 @@ kalır; "Yakında" yazıları ancak ilgili özellik bitince kalkar (sonraki fazl
 - **Eksik:** kademeye özel giriş animasyonları (medya). O gelene kadar ayrıcalık "kısmen var" sayılır. SVGA/MP4 sesi
   gerçek Android ve iOS telefonlarda denenmeli.
 
+## Faz 3, ikinci kısım: Rütbe Hediyeleri altyapısı (29 Kasım)
+
+- Hediyelerde yeni raf **Rütbe** ve **en düşük rütbe** (panel › Hediyeler; [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md)).
+- Gönderimde sunucu kademeyi denetler (ödeme kimliğinden sonra; rütbesi biten birinin gerçekleşmiş hediyesinin tekrarı
+  yine "tekrar" yanıtı alır). Hediye jetonla gönderilir; alıcıya rütbe şartı yok.
+- Dük (5) hediyeleri "Özel Rütbe hediye kataloğu"dur (`RANK_EXCLUSIVE_GIFT_CATALOG`).
+- Raf boşken bu ayrıcalıklar "Yakında" kalır; ilk hediye eklenince kendiliğinden açılır (görsel ve fiyatı olmayan bir
+  hak satılmaz).
+- Uygulamanın hediye panelinde **Rütbe** rafı (boşken görünmez), kilitli hediyede "Kont ve üzeri rütbelere özel" ve
+  "Rütbeni Yükselt".
+- **Bekleyen:** 10 hediyenin görseli, videosu ve fiyatı (sahipler). Rütbe emojileri: telefondan telefona gittikleri
+  için sunucu gönderimi denetleyemiyor; şartname sunucu denetimi istiyor, bu yüzden ayrı bir tasarım kararı gerekiyor.
+
 ## Uçlar
 
 | Uç | Ne yapar |

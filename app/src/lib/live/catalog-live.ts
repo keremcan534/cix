@@ -164,7 +164,7 @@ function campaignOf(raw: unknown): LiveCampaign | null {
   return { percent, startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(), label };
 }
 
-const CATS: readonly GiftCat[] = ['hot', 'couple', 'family', 'gameplay', 'privilege'];
+const CATS: readonly GiftCat[] = ['hot', 'couple', 'family', 'gameplay', 'privilege', 'rank'];
 const COMPILED_IDS = new Set(GIFTS.map((g) => g.id));
 /** Nothing the server lists is near these; anything past them is a mistake, not a gift to show. */
 const REMOTE_MAX = 200;
@@ -188,9 +188,12 @@ export function parseRemoteGifts(list: unknown): RemoteGift[] {
     if (!name || !cat || typeof price !== 'number' || !Number.isSafeInteger(price) || price < 1 || price > PRICE_MAX) continue;
     if (typeof g.icon !== 'string' || !ICON_URL.test(g.icon)) continue;
     const svip = typeof g.minSvip === 'number' && Number.isInteger(g.minSvip) && g.minSvip > 0 && g.minSvip <= 15 ? g.minSvip : 0;
+    // Rütbe shelf: its lowest tier (1–5); one without a readable tier isn't offered (the server would refuse it).
+    const rank = typeof g.minRank === 'number' && Number.isInteger(g.minRank) && g.minRank >= 1 && g.minRank <= 5 ? g.minRank : 0;
+    if (cat === 'rank' && !rank) continue;
     const emoji = typeof g.emoji === 'string' && g.emoji.trim() && g.emoji.length <= 16 ? g.emoji.trim() : '🎁';
     seen.add(g.id);
-    out.push({ id: g.id, name, emoji, price, cat, ...(svip ? { minSvip: svip } : {}), icon: g.icon, custom: true });
+    out.push({ id: g.id, name, emoji, price, cat, ...(svip ? { minSvip: svip } : {}), ...(cat === 'rank' ? { minRank: rank } : {}), icon: g.icon, custom: true });
     if (out.length >= REMOTE_MAX) break;
   }
   return out;

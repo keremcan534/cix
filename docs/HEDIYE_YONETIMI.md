@@ -269,6 +269,15 @@ vardır: dosyayı kendi sitenize (ör. GoDaddy hostingde `/hediyeler/` klasörü
 - Uygulamadaki Yönetim › Hediyeler formunda bağlantı alanı yok (yeni APK gerektirir); sunucu ucu (`/api/admin/gifts/fetch`)
   hazır.
 
+## Rütbe rafı (29 Kasım 2026, Rütbe şartnamesi §15)
+
+Panelde hediye formunda raf **Rütbe** seçilince **En düşük rütbe** sorulur (Şövalye … Dük). O hediyeyi yalnız bu kademe
+ve üstündeki rütbeler gönderir; hediye yine jetonla gönderilir (rütbe ücretsiz yapmaz), elmas dönüşümü her hediyedeki
+gibi, alıcıya rütbe şartı yoktur, kendine hediye yasağı aynen. Dük (5) hediyeleri Dük'e özel katalogdur. Uygulamanın
+kendi hediyeleri bu rafa konmaz. Rafta hediye yokken uygulamadaki Rütbe sayfası "Özel hediyeler" hakkını "Yakında"
+gösterir; ilk hediye eklenince kendiliğinden açılır. Eski APK'lar bu rafı bilmez ve hediyeyi göstermez. Şartnamedeki
+10 hediyenin (Altın Gül … Similar Hanedanı) görseli, videosu ve fiyatı sahiplerden gelecek; panelden eklenir.
+
 ## Yakında (22 Kasım 2026)
 
 Sahiplerin isteği: Aile ve Dost rafında Koruma Kartı açık kalsın; Kanka Kilidi, Kardeşlik Bağı, Can Bacım, Can Ağabey, Ablamın Işığı, Yenge Bizden Biri ve Enişte Makamı pasif görünsün, üstünde "Yakında" yazsın; Kalbim Seninle (Çift bağının hediyesi) Çift rafına geçsin; panelden açılıp kapatılabilsin.

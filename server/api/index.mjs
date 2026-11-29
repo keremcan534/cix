@@ -62,12 +62,13 @@ import { FILE_PATH, HttpError, RawText, allow, auth, claimRef, clientIp, db, env
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
-import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts } from './custom-gifts.mjs';
+import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
 import { refreshLevels, startLevels, stopLevels, topPoints } from './levels.mjs';
 import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs';
 import { rankPrivilegeRoutes, refreshRankPrivileges, startRankPrivileges, stopRankPrivileges } from './rank-privileges.mjs';
 import { rankPrivilegeAdminRoutes } from './rank-privileges-admin.mjs';
+import { registerReadiness } from './rank-privileges.mjs';
 import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
 import { addVipSet } from './vip-set.mjs';
 import { guardRoutes, startGuardSweep, stopGuardSweep } from './guards.mjs';
@@ -653,6 +654,9 @@ startEmoji();
 startLevels();
 // Rütbe ayrıcalıkları: the matrix the panel saved, read again when another process saves (rank-privileges.mjs).
 startRankPrivileges();
+// Rütbe Hediyeleri count as built only while the team has a gift on the Rütbe shelf (custom-gifts.mjs).
+registerReadiness('RANK_EXCLUSIVE_GIFT', () => hasRankGifts());
+registerReadiness('RANK_EXCLUSIVE_GIFT_CATALOG', () => hasRankGifts(true));
 // Gizlilik as a VIP / Rütbe right: a lapsed right puts its setting back (privacy.mjs).
 startPrivacyPerks();
 startLevelDecay();

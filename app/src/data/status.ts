@@ -81,7 +81,8 @@ export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: 
   { name: 'Seviyeleri gizle', emoji: '🙈', art: 'ayricalik-gizemli-kisi-kimligi', perk: 'hide_levels' },
   { name: 'Odada rütbe koltuğu', emoji: '🛋️', art: 'ayricalik-asil-koltugu', soon: true },
   { name: 'Özel arka plan', emoji: '🏞️', art: 'ayricalik-ozel-arka-plan', soon: true },
-  { name: 'Özel hediyeler', emoji: '🎁', art: 'ayricalik-ozel-hediyeler', soon: true },
+  // Rütbe Hediyeleri: lit by the server once the team has put a gift on the Rütbe shelf (until then "Yakında").
+  { name: 'Özel hediyeler', emoji: '🎁', art: 'ayricalik-ozel-hediyeler', soon: true, engine: 'RANK_EXCLUSIVE_GIFT', from: 1 },
   { name: 'Sohbet balonu', emoji: '💬', art: 'ayricalik-sohbet-balonu', soon: true },
   { name: 'Özel profil kartı', emoji: '🪪', art: 'ayricalik-profil-kart-cercevesi', engine: 'RANK_PROFILE_CARD', from: 1 },
   { name: 'Oda kartı', emoji: '🖼️', art: 'ayricalik-bilgi-karti-cercevesi', soon: true },

@@ -119,7 +119,7 @@ export function privilegeMatrix() {
         description: p.description,
         category: p.category,
         quotaType: p.quotaType,
-        soon: !BUILT.includes(p.status),
+        soon: !BUILT.includes(asBuilt(p).status),
         enabled: rule.enabled,
         requiredRank: from,
         requiredRankName: tierName(from),
@@ -214,7 +214,14 @@ export function buildForTest(keys) {
   builtForTest.clear();
   for (const k of keys) builtForTest.add(defOf(k).key);
 }
-const asBuilt = (p) => (builtForTest.has(p.key) ? { ...p, status: 'ready' } : p);
+/**
+ * A right whose code is there but which needs the team's content to mean anything (the Rütbe gift shelf): built only
+ * while `ready()` says the content is there (custom-gifts.mjs hasRankGifts, registered in index.mjs), so the Rütbe page
+ * never offers an empty shelf.
+ */
+const READY_WHEN = new Map();
+export const registerReadiness = (key, ready) => READY_WHEN.set(defOf(key).key, ready);
+const asBuilt = (p) => (builtForTest.has(p.key) || READY_WHEN.get(p.key)?.() === true ? { ...p, status: 'ready' } : p);
 
 /**
  * What others see of a person's Rütbe (economy.mjs looksOf `rank`), from their running unsuspended `tier` and their
@@ -345,6 +352,22 @@ async function useQuota(c, uid, key, opId, amount) {
   if (!r.rowCount) throw REFUSALS.quota_exhausted(v);
   const used = Number(r.rows[0].used);
   return { replay: false, used, remaining: Math.max(0, quota - used) };
+}
+
+/**
+ * Rütbe Hediyeleri (§15): a gift of the Rütbe shelf goes only from a Rütbe of its tier and above whose gift right is
+ * on; a tier-5 gift is the top tier's own catalog. In the gift's money transaction, after its ref claim (a retry of a
+ * gift that went through gets its replay). The Rütbe never makes the gift free; the receiver needs none.
+ */
+export async function checkRankGift(c, uid, gift) {
+  const need = Number(gift.minRank) || 0;
+  if (!need) return;
+  const v = await privilegeOf(c, uid, need >= 5 ? 'RANK_EXCLUSIVE_GIFT_CATALOG' : 'RANK_EXCLUSIVE_GIFT');
+  // No Rütbe, an ended one or a lower tier: the gift's own tier is what they need to hear.
+  if (['rank_required', 'expired'].includes(v.status) || (v.active && (await rankTierOf(c, uid)) < need)) {
+    throw err(403, `${gift.name} ${tierName(need)} ve üzeri rütbelere özel`, 'rank_required', { requiredRank: need });
+  }
+  if (!v.active) throw REFUSALS[v.status](v);
 }
 
 /** Gives back a use of `opId` (refundPrivilegeQuota): once; true when it gave one back. */

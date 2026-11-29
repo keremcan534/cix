@@ -38,10 +38,12 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
     const engine = NOBLE_SHOWN.filter((r) => r.engine);
     assert.deepEqual(engine.map((r) => [r.engine, r.level, !!r.soon]), [
       ['RANK_MEMBER_LIST', 1, false],
+      ['RANK_EXCLUSIVE_GIFT', 1, true],
       ['RANK_PROFILE_CARD', 1, false],
       ['RANK_USERNAME_STYLE', 1, false],
     ]);
-    for (const r of engine) assert.ok(RANK_PRIVILEGES.find((p) => p.key === r.engine)?.built, r.engine ?? "");
+    // Lit without a server only when built (Rütbe Hediyeleri: the server lights it once the shelf has a gift).
+    for (const r of engine.filter((x) => !x.soon)) assert.ok(RANK_PRIVILEGES.find((p) => p.key === r.engine)?.built, r.engine ?? '');
     // GATES read these by name (data/status hasNobleRight).
     assert.ok(NOBLE_RIGHTS.some((r) => r.name === 'Gizli oda girişi') && NOBLE_RIGHTS.some((r) => r.name === 'Oda kilitleme'));
   });
@@ -164,5 +166,14 @@ describe('Rütbe giriş animasyonu (§9)', () => {
     assert.deepEqual(['light', 'off', 'all', 'çok', undefined].map(roomEntryFxOf), ['light', 'off', 'all', 'all', 'all']);
     assert.equal(rankArrivalLine(3, 'Ada'), '⚔️ Kont Ada aramıza katıldı');
     assert.equal(rankArrivalLine(5, 'Ece', 'Paşa'), '🦁 Paşa Ece aramıza katıldı', 'panelin verdiği kademe adı');
+  });
+});
+
+describe('Rütbe Hediyeleri (§15)', () => {
+  test('katalog: Rütbe rafındaki hediye kademesiyle gelir; kademesi okunamayan atlanır', async () => {
+    const { parseRemoteGifts } = await import('@/lib/live/catalog-live');
+    const gift = (id: string, minRank: unknown) => ({ id, name: `Hediye ${id}`, emoji: '👑', price: 500, cat: 'rank', minRank, icon: 'https://pub-test.r2.dev/media/rank.png', custom: true });
+    const list = parseRemoteGifts([gift('a901', 3), gift('a902', 0), gift('a903', 9), gift('a904', '3')]);
+    assert.deepEqual(list.map((g) => [g.id, g.cat, g.minRank]), [['a901', 'rank', 3]]);
   });
 });
