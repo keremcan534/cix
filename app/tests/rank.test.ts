@@ -49,7 +49,9 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
 
 describe('Rütbe: sunucunun yanıtları güvenle okunur', () => {
   test('görünümdeki rank: bozuk ya da eski yanıtta yok', () => {
-    assert.deepEqual(rankLookOf({ tier: 3, badge: true, style: 'gold', listed: true, card: false }), { tier: 3, badge: true, style: 'gold', listed: true, card: false });
+    assert.deepEqual(rankLookOf({ tier: 3, badge: true, style: 'gold', listed: true, card: false, entry: false, entryWait: 90 }), { tier: 3, badge: true, style: 'gold', listed: true, card: false, entry: false, entryWait: 90 });
+    assert.deepEqual([rankLookOf({ tier: 2 })?.entry, rankLookOf({ tier: 2 })?.entryWait], [true, 60], 'giriş kuralı göndermeyen sunucu: kademe girişte görünür, 60 sn');
+    assert.equal(rankLookOf({ tier: 2, entryWait: 99999 })?.entryWait, 60);
     assert.equal(rankLookOf({ tier: 3, style: 'neon' })?.style, null, 'bilinmeyen stil düz ad');
     assert.equal(rankLookOf({ tier: 3 })?.badge, false);
     for (const bad of [null, undefined, 'x', [], {}, { tier: 0 }, { tier: 1.5 }, { tier: '3' }, { tier: 99 }]) assert.equal(rankLookOf(bad), null, JSON.stringify(bad));
@@ -122,7 +124,7 @@ describe('Rütbe: sunucusuz görünüm, durum yazıları, kalan gün', () => {
 
 describe('Rütbe: odadaki Rütbeliler listesi (§11)', () => {
   test('yalnız listelenmek isteyen rütbeliler; kademe, geliş, kimlik sırasıyla', () => {
-    const look = (tier: number, listed = true) => ({ tier, badge: true, style: null, listed, card: true });
+    const look = (tier: number, listed = true) => ({ tier, badge: true, style: null, listed, card: true, entry: true, entryWait: 60 });
     const people = [
       { id: 'b', rank: look(3), joinedAt: 200 },
       { id: 'a', rank: look(3), joinedAt: 200 },
@@ -133,5 +135,34 @@ describe('Rütbe: odadaki Rütbeliler listesi (§11)', () => {
       { id: 'g', rank: look(3), joinedAt: null },
     ];
     assert.deepEqual(rankedPeople(people).map((p) => p.id), ['c', 'd', 'a', 'b', 'g']);
+  });
+});
+
+describe('Rütbe giriş animasyonu (§9)', () => {
+  test('giriş planı: sunucu izin verirse kademe adı ve simgesi; kapattıysa yalnız VIP; gizliyse hiç', async () => {
+    const { entryPlanOf, rankEntryOf } = await import('@/lib/room-entrance');
+    const rank = (entry: boolean) => ({ tier: 3, badge: true, style: null, listed: true, card: true, entry, entryWait: 60 });
+    const on = entryPlanOf({ noble: 3, vipLevel: 0, rank: rank(true) });
+    assert.deepEqual([on?.rank, on?.badge], [3, '⚔️ Kont']);
+    const off = entryPlanOf({ noble: 3, vipLevel: 2, rank: rank(false) });
+    assert.deepEqual([off?.rank, off?.badge], [undefined, 'VIP 2'], 'kişi rütbe girişini kapattı: VIP bandı kalır');
+    assert.equal(entryPlanOf({ noble: 3, vipLevel: 0, rank: rank(false) }), null);
+    assert.equal(entryPlanOf({ noble: null, vipLevel: 0, rank: null }), null, 'rozetini gizleyen');
+    assert.equal(entryPlanOf({ noble: 2, vipLevel: 0 })?.rank, 2, 'eski sunucu: noble ile bant');
+    assert.equal(rankEntryOf({ noble: 2 }), 0, 'eski sunucuda karşılama satırı yok');
+    assert.equal(rankEntryOf({ noble: 2 }, true), 2);
+    assert.equal(rankEntryOf({ rank: rank(true) }), 3);
+    assert.equal(rankEntryOf(undefined), 0);
+  });
+
+  test('aynı kişinin girişi dakikada bir; oda ayarı; karşılama satırı', async () => {
+    const { ENTRY_GAP_MS, entryEffectDue, rankArrivalLine, roomEntryFxOf } = await import('@/lib/room-entrance');
+    assert.equal(ENTRY_GAP_MS, 60_000);
+    assert.equal(entryEffectDue(undefined, 1_000), true);
+    assert.equal(entryEffectDue(10_000, 69_999), false);
+    assert.equal(entryEffectDue(10_000, 70_000), true);
+    assert.deepEqual(['light', 'off', 'all', 'çok', undefined].map(roomEntryFxOf), ['light', 'off', 'all', 'all', 'all']);
+    assert.equal(rankArrivalLine(3, 'Ada'), '⚔️ Kont Ada aramıza katıldı');
+    assert.equal(rankArrivalLine(5, 'Ece', 'Paşa'), '🦁 Paşa Ece aramıza katıldı', 'panelin verdiği kademe adı');
   });
 });

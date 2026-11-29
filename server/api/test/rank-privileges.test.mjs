@@ -379,7 +379,7 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     const v = await signUp('Bakan Kişi');
     const l = await lookOf(v, u);
     assert.equal(l.noble, 3);
-    assert.deepEqual(l.rank, { tier: 3, badge: true, style: null, listed: true, card: true });
+    assert.deepEqual(l.rank, { tier: 3, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60 });
     const none = await lookOf(v, await member('Rütbesiz Görünüm', 0));
     assert.deepEqual([none.noble, none.rank], [null, null]);
   });
@@ -412,7 +412,7 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     const u = await member('Gizlenen Kont', 3);
     const v = await signUp('Gizli Bakan');
     await ok(prefs(u, { prefs: { RANK_MEMBER_LIST: false, RANK_PROFILE_CARD: false } }), 'tercih');
-    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: false });
+    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: false, entry: true, entryWait: 60 });
     await ok(prefs(u, { prefs: { RANK_BADGE: false } }), 'rozeti gizle');
     const hidden = await lookOf(v, u);
     assert.deepEqual([hidden.noble, hidden.rank], [null, null], 'eski uygulamalarda da görünmez');
@@ -431,7 +431,7 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     d.privileges.RANK_USERNAME_STYLE.enabled = false;
     d.privileges.RANK_MEMBER_LIST.tiers[2].on = false;
     await ok(save(d, rev), 'kapat');
-    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: true });
+    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: true, entry: true, entryWait: 60 });
     await ok(call('POST', '/api/admin/ranks/privileges/reset', { rev: rev + 1 }, admin.session), 'sıfırla');
     assert.equal((await lookOf(v, u)).rank.style, 'sunset', 'seçim saklanır, açılınca geri gelir');
 
@@ -442,5 +442,48 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
       [old.user.id, `admin:${rnd(8)}`, admin.user.id],
     );
     assert.deepEqual([(await lookOf(v, old)).noble, (await lookOf(v, old)).rank], [null, null]);
+  });
+});
+
+describe('Rütbe giriş animasyonu (Faz 3): kural sunucuda, oda sahibi sınırlar', () => {
+  const lookOf = async (viewer, u) => (await ok(call('GET', `/api/looks?ids=${u.user.id}`, null, viewer.session), 'görünüm')).looks[u.user.id];
+
+  test('görünüm giriş hakkını ve bekleme süresini söyler; kişi kapatınca kalkar', async () => {
+    const u = await member('Girişli Kont', 3);
+    const v = await signUp('Giriş Bakan');
+    assert.deepEqual([(await lookOf(v, u)).rank.entry, (await lookOf(v, u)).rank.entryWait], [true, 60]);
+    await ok(call('PATCH', '/api/ranks/me/preferences', { prefs: { RANK_ENTRY_EFFECT: false } }, u.session), 'kapat');
+    const l = await lookOf(v, u);
+    assert.deepEqual([l.rank.entry, l.rank.badge, l.noble], [false, true, 3], 'giriş kapalı, rozet ve rütbe görünür');
+  });
+
+  test('Seviye ayarlarındaki "Giriş karşılaması" kademesi artık uygulanıyor', async () => {
+    await freshAdmin();
+    const low = await member('Girişsiz Şövalye', 1);
+    const high = await member('Girişli Vikont', 2);
+    const v = await signUp('Kademe Bakan');
+    const view = (await ok(call('GET', '/api/admin/levels', null, admin.session), 'seviyeler')).systems.find((x) => x.system === 'noble');
+    const doc = structuredClone(view.doc);
+    doc.perks.find((p) => p.key === 'entry_greeting').from = 2;
+    await ok(call('POST', '/api/admin/levels/save', { system: 'noble', doc, rev: view.rev, confirm: true }, admin.session), 'kaydet');
+    assert.equal((await lookOf(v, low)).rank.entry, false);
+    assert.equal((await lookOf(v, high)).rank.entry, true);
+    const again = (await ok(call('GET', '/api/admin/levels', null, admin.session), 'seviyeler')).systems.find((x) => x.system === 'noble');
+    await ok(call('POST', '/api/admin/levels/reset', { system: 'noble', rev: again.rev, confirm: true }, admin.session), 'sıfırla');
+    assert.equal((await lookOf(v, low)).rank.entry, true);
+  });
+
+  test('oda sahibi giriş efektlerini sınırlar: hepsi, hafif, kapalı; yönetici değiştiremez', async () => {
+    const owner = await signUp('Efekt Sahibi');
+    const staff = await signUp('Efekt Yöneticisi');
+    const room = (await ok(call('POST', '/api/rooms', { title: `Efekt ${rnd(2)}` }, owner.session), 'oda')).room;
+    assert.equal(room.rules.entryEffects, 'all', 'varsayılan: hepsi');
+    await ok(call('POST', '/api/rooms/admin', { room: room.id, user: staff.user.id }, owner.session), 'yönetici');
+    const update = (s, v) => call('POST', '/api/rooms/update', { id: room.id, rules: { entryEffects: v } }, s);
+    assert.equal((await ok(update(owner.session, 'light'), 'hafif')).room.rules.entryEffects, 'light');
+    assert.equal((await ok(update(owner.session, 'off'), 'kapalı')).room.rules.entryEffects, 'off');
+    assert.equal((await update(staff.session, 'all'))[0], 403);
+    assert.equal((await update(owner.session, 'çok'))[0], 400);
+    assert.equal((await ok(update(owner.session, 'all'), 'hepsi')).room.rules.entryEffects, 'all');
   });
 });

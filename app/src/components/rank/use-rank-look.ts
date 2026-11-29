@@ -15,8 +15,8 @@ export function useMyRankLook(): RankLook | null {
   const { nobleTier } = useApp();
   const me = liveMode() ? myServerId() : null;
   useLooks(me ? [me] : [], !!me);
-  const now = me ? rankLookOf(lookOf(me)?.rank) : nobleTier > 0 ? { tier: nobleTier, badge: true, style: null, listed: true, card: true } : null;
-  const key = now ? `${now.tier}:${now.badge}:${now.style}:${now.listed}:${now.card}` : '';
+  const now = me ? rankLookOf(lookOf(me)?.rank) : nobleTier > 0 ? { tier: nobleTier, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60 } : null;
+  const key = now ? `${now.tier}:${now.badge}:${now.style}:${now.listed}:${now.card}:${now.entry}:${now.entryWait}` : '';
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => now, [key]);
 }

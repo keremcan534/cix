@@ -49,6 +49,8 @@ export type RoomRulesLike = {
   bot: boolean;
   slowMode: boolean;
   words: string[];
+  /** Giriş efektleri in the room (Rütbe şartnamesi §9); an older server sends none (all). */
+  entryEffects?: 'all' | 'light' | 'off';
 };
 export type Room = {
   id: string;

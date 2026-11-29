@@ -74,6 +74,22 @@ kalır; "Yakında" yazıları ancak ilgili özellik bitince kalkar (sonraki fazl
 - Denenmeyen: oda içindeki görünümler (kişi kartı, koltuk, Rütbeliler sekmesi) yerelde ses sunucusu olmadığı için
   ekranda görülmedi; tip denetimi, lint ve testler geçti. Gerçek telefonda bakılmalı.
 
+## Faz 3, ilk kısım: giriş animasyonu kuralları (29 Kasım)
+
+- **Kural sunucuda:** kişinin görünümü (`rank.entry`) girişinin rütbesini gösterip göstermeyeceğini söyler: kademesi
+  açıyor mu (Seviyeler › Rütbe › "Giriş karşılaması" artık gerçekten uygulanıyor), kişi kapatmadı mı, askıda ya da
+  gizli değil mi. Kişi Rütbe Ayrıcalıklarım'dan kapatabilir; VIP ya da mağaza girişi varsa o yine görünür.
+- **Ad ve rütbe:** giriş bandında "⚔️ Kont"; odanın sohbetinde "⚔️ Kont Ada aramıza katıldı" (panelin verdiği kademe
+  adıyla). Bir hediye ya da para işlemi değildir.
+- **Dakikada bir:** aynı kişinin giriş efekti bir telefonda en fazla dakikada bir görünür (gir-çık ile tekrar oynamaz).
+  Bu kural VIP ve mağaza giriş efektleri için de geçerli.
+- **Oda sahibi sınırlar:** Efekt ayarları › Oda geneli › "Odada giriş efektleri": Hepsi / Hafif (yalnız bant, tam ekran
+  video yok) / Kapalı. Oda kuralıdır (`rules.entryEffects`), yalnız oda sahibi değiştirir; eski APK'lar bilmez,
+  efektleri göstermeye devam eder.
+- Telefonun kendi ayarları aynen geçerli: Giriş efektleri kapalı, Animasyonları azalt, Hafif efektler, ses tercihleri.
+- **Eksik:** kademeye özel giriş animasyonları (medya). O gelene kadar ayrıcalık "kısmen var" sayılır. SVGA/MP4 sesi
+  gerçek Android ve iOS telefonlarda denenmeli.
+
 ## Uçlar
 
 | Uç | Ne yapar |

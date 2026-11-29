@@ -9,15 +9,28 @@ const tierOf = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && 
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/** What others see of someone's Rütbe (a look's `rank`): their tier, whether their badge shows, their name style… */
-export type RankLook = { tier: number; badge: boolean; style: string | null; listed: boolean; card: boolean };
+/**
+ * What others see of someone's Rütbe (a look's `rank`): their tier, whether their badge shows, their name style, the
+ * Rütbeliler list, their card, and their entrance (`entry`; shown at most once every `entryWait` seconds).
+ */
+export type RankLook = { tier: number; badge: boolean; style: string | null; listed: boolean; card: boolean; entry: boolean; entryWait: number };
 /** A look's `rank`, or null (none, an older server, or a malformed answer). */
 export function rankLookOf(x: unknown): RankLook | null {
   const o = obj(x);
   const tier = tierOf(o?.tier);
   if (!o || !tier) return null;
   const style = str(o.style);
-  return { tier, badge: o.badge === true, style: style && NAME_STYLES.some((s) => s.key === style) ? style : null, listed: o.listed === true, card: o.card === true };
+  const wait = num(o.entryWait);
+  return {
+    tier,
+    badge: o.badge === true,
+    style: style && NAME_STYLES.some((s) => s.key === style) ? style : null,
+    listed: o.listed === true,
+    card: o.card === true,
+    // A server before the entry rules says nothing: the tier's entrance shows, as it did.
+    entry: o.entry === undefined ? true : o.entry === true,
+    entryWait: wait !== null && wait >= 10 && wait <= 3600 ? Math.round(wait) : 60,
+  };
 }
 
 export type RankStatus = 'available' | 'off' | 'rank_required' | 'expired' | 'quota_exhausted' | 'suspended' | 'disabled' | 'soon';

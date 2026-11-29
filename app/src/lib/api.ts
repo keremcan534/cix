@@ -688,6 +688,8 @@ export type RoomRules = {
   bot: boolean;
   slowMode: boolean;
   words: string[];
+  /** Giriş efektleri in the room (Rütbe şartnamesi §9): all, the banner only, none; an older server sends none (all). */
+  entryEffects?: 'all' | 'light' | 'off';
 };
 /** `since`: when they joined (null for the owner and the staff, who are members without joining). */
 export type RoomMember = UserCard & { since: string | null };

@@ -218,12 +218,16 @@ export function rankLook(tier, prefs, choices, ruleOf, defOf = (p) => p) {
     return privilegeState(defOf(p), ruleOf(p), member, { pref: prefs?.[key] }).active;
   };
   const style = NAME_STYLE.get(choices?.nameStyle);
+  const entry = on('RANK_ENTRY_EFFECT');
   return {
     tier,
     badge: on('RANK_BADGE'),
     style: style && style.minTier <= tier && on('RANK_USERNAME_STYLE') ? style.key : null,
     listed: on('RANK_MEMBER_LIST'),
     card: on('RANK_PROFILE_CARD'),
+    // Rütbe giriş animasyonu (§9): their entrance shows their tier, at most once every `entryWait` seconds per room.
+    entry,
+    entryWait: ruleOf(PRIVILEGE.get('RANK_ENTRY_EFFECT')).params?.cooldownSec ?? 60,
   };
 }
 
