@@ -96,6 +96,8 @@ describe('İlişki Deneyimi ve Kalp Seviyesi', () => {
   });
 
   test('sohbet (ikisi de 3 mesaj), karşılıklı ziyaret ve geçerli gün: her biri günde bir kez', async () => {
+    // The sources alone: the shared tasks these finish (Faz 4, their own İDP) are relationship-life.test.mjs's.
+    await setLive({ rel_tasks_on: 0 });
     const { a, b, id } = await couple();
     const send = (s, to) => ok(call('POST', '/api/messages', { to: to.user.id, text: `merhaba ${rnd(4)}`, ref: rnd(6) }, s), 'mesaj');
     for (let i = 0; i < 3; i++) await send(a.session, b);
@@ -117,6 +119,7 @@ describe('İlişki Deneyimi ve Kalp Seviyesi', () => {
     assert.deepEqual([by.chat, by.visit, by.day, me.relationship.today.xp], [20, 10, 5, 35]);
     assert.deepEqual(me.relationship.today.messages, { me: 6, partner: 4, need: 3 });
     assert.equal(me.relationship.recent[0].xp > 0, true);
+    await setLive({ rel_tasks_on: 1 });
   });
 
   test('aynı sesli odada her 10 dakika: odanın dakikalık sayımı (LiveKit yoksa odadakiler listesi)', async () => {

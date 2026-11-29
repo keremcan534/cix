@@ -18,6 +18,10 @@ import {
   parsePreview,
   parseProposal,
   parseRankPage,
+  parseCollection,
+  parseMemory,
+  parseMemoryPage,
+  parseProfile,
   parseRules,
   parseSeen,
   type EndPreview,
@@ -81,6 +85,16 @@ export const markVisit = () => api.relationshipVisit().catch(() => null);
 /** This phone played the level-up to `level`: it never plays again. */
 export const markCelebrated = (id: number, level: number) => api.relationshipCelebrated(id, level).catch(() => null);
 export const loadXpHistory = async (offset = 0) => parseXpPage(await api.relationshipXp(offset));
+
+/** Anılarımız: ours (with the waiting ones), or someone's shared ones (`user`). */
+export const loadMemories = async (offset = 0, user?: string) => parseMemoryPage(await api.relationshipMemories(offset, user && user !== 'me' ? (toServer(user) ?? user) : undefined));
+export const writeMemory = async (text: string, cover: string) => parseMemory((await api.writeRelationshipMemory(text, cover)).memory);
+export const approveMemory = async (id: number) => parseMemory((await api.approveRelationshipMemory(id)).memory);
+export const deleteMemory = (id: number) => api.deleteRelationshipMemory(id);
+/** The couple's cover and motto: I ask, the partner says yes or no (my own "no" withdraws it). */
+export const askProfile = async (change: { cover?: string; motto?: string }) => parseProfile((await api.askRelationshipProfile(change)).profile);
+export const answerProfile = async (yes: boolean) => parseProfile((await api.answerRelationshipProfile(yes)).profile);
+export const loadCollection = async () => parseCollection(await api.relationshipCollection());
 
 /** Çift Sıralaması: a board's page (50 a page from `offset`), my place, last period's first three. */
 export async function loadRankings(board: RankBoard, offset = 0): Promise<RankPage> {
@@ -153,9 +167,29 @@ export function useRelationshipOf(userId: string) {
   return { rel: state?.key === userId ? state.rel : null, loaded: state?.key === userId, reload };
 }
 
+/**
+ * True once my account is known on this phone: a screen opened straight from a link or a cold start may draw before the
+ * session has loaded, and nothing else would draw it again.
+ */
+function useSignedIn() {
+  const now = liveRelationshipFor('me');
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (now || !liveMode()) return;
+    const t = setInterval(() => {
+      if (liveRelationshipFor('me')) {
+        clearInterval(t);
+        redraw((n) => n + 1);
+      }
+    }, 300);
+    return () => clearInterval(t);
+  }, [now]);
+  return now;
+}
+
 /** My relationship, proposals and settings; `rules` before the first answer are the defaults. */
 export function useRelationshipMe() {
-  const on = liveRelationshipFor('me');
+  const on = useSignedIn();
   const [data, setData] = useState<RelationshipMe | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);

@@ -2,7 +2,9 @@
 // the level's title, the days, the İlişki Deneyimi (İDP) with the way to the next level and the rights it opens; today's
 // İDP by source with each cap (and what each of us did), the latest points, the rights we have (the coming ones marked
 // "yakında", never as done), the proposals waiting, the settings and ending it. Opening it counts as today's visit (both
-// of us: the visit's İDP). A relationship notice and its push open here. Live mode only.
+// of us: the visit's İDP). A relationship notice and its push open here. Live mode only. Faz 3: this week's place and
+// the award on show. Faz 4: our cover and motto (a change waits for the partner's yes), today's shared tasks, the next
+// anniversary (and the one just reached), and the way to Görevler, Anılarımız and Koleksiyonumuz.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -11,22 +13,44 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { KalpHeart } from '@/components/kalp-heart';
-import { AwardChip, EndSheet, RelHeart } from '@/components/relationship';
-import { Text } from '@/components/text';
+import { AwardChip, EndSheet, RelHeart, Sheet } from '@/components/relationship';
+import { coverColors } from '@/components/relationship-covers';
+import { Text, TextInput } from '@/components/text';
 import { Avatar, Header, Screen } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { message } from '@/lib/live';
 import { liveRespondBond, liveWithdrawBond } from '@/lib/live/bonds';
-import { markVisit, useRelationshipMe } from '@/lib/live/relationships';
-import { heartProgressText, rankChangeText, rankScoreText, timeLeft, type Proposal, type RankMine, type RelToday } from '@/lib/relationship-view';
+import { answerProfile, askProfile, markVisit, useRelationshipMe } from '@/lib/live/relationships';
+import {
+  COVERS,
+  heartProgressText,
+  rankChangeText,
+  rankScoreText,
+  timeLeft,
+  type Anniversaries,
+  type Proposal,
+  type RankMine,
+  type RelProfile,
+  type RelTasks,
+  type RelToday,
+} from '@/lib/relationship-view';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const dateTr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
-/** The sources the Merkez lists today: those that work now (tasks, games, memories and events come later). */
-const LIVE_SOURCES = ['visit', 'chat', 'room', 'voice', 'gift', 'day'];
-const SOURCE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = { visit: 'home-outline', chat: 'chatbubbles-outline', room: 'headset-outline', voice: 'mic-outline', gift: 'gift-outline', day: 'calendar-outline' };
+/** The sources the Merkez lists today: those that work now (games and events come later). */
+const LIVE_SOURCES = ['visit', 'chat', 'room', 'voice', 'task', 'memory', 'gift', 'day'];
+const SOURCE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
+  visit: 'home-outline',
+  chat: 'chatbubbles-outline',
+  room: 'headset-outline',
+  voice: 'mic-outline',
+  task: 'checkbox-outline',
+  memory: 'images-outline',
+  gift: 'gift-outline',
+  day: 'calendar-outline',
+};
 
 export default function RelationshipCenter() {
   const styles = useStyles();
@@ -34,6 +58,7 @@ export default function RelationshipCenter() {
   const { me } = useApp();
   const { data, error, reload, on } = useRelationshipMe();
   const [ending, setEnding] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const rel = data?.relationship ?? null;
   // Today's visit: once a screen open, when there is a relationship (the server counts each partner once a day).
@@ -80,7 +105,10 @@ export default function RelationshipCenter() {
           <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={colors.textDim} />}>
             {rel ? (
               <>
-                <LinearGradient colors={['#9E0A62', '#5E1146', '#3A0F2C']} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={styles.hero}>
+                <LinearGradient colors={coverColors(rel.profile?.cover)} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={styles.hero}>
+                  <Pressable onPress={() => setEditing(true)} hitSlop={10} style={styles.editCover} accessibilityRole="button" accessibilityLabel="Kapak ve ortak söz">
+                    <Ionicons name="color-palette-outline" size={18} color="#FFD3E8" />
+                  </Pressable>
                   <View style={styles.couple}>
                     <View style={styles.person}>
                       <Avatar uri={me.avatar ?? undefined} size={78} name={me.name} />
@@ -103,6 +131,7 @@ export default function RelationshipCenter() {
                     </Pressable>
                   </View>
                   <Text style={styles.title}>{rel.heart.title}</Text>
+                  {rel.profile?.motto ? <Text style={styles.motto}>“{rel.profile.motto}”</Text> : null}
                   {rel.award && <AwardChip award={rel.award} />}
                   <Text style={styles.heroDim}>
                     {fmt(rel.days)}. gün{rel.since ? ` · ${dateTr(rel.since)} tarihinden beri` : ''}
@@ -129,12 +158,19 @@ export default function RelationshipCenter() {
                   </View>
                 </LinearGradient>
 
+                {rel.profile?.pending && <PendingProfile p={rel.profile} partner={rel.partner.name} onDone={reload} />}
+
                 <View style={styles.quick}>
+                  <QuickLink icon="checkbox-outline" label="Görevler" onPress={() => router.push('/iliski/gorevler')} />
+                  <QuickLink icon="images-outline" label="Anılarımız" onPress={() => router.push('/iliski/anilar')} />
+                  <QuickLink icon="diamond-outline" label="Koleksiyon" onPress={() => router.push('/iliski/koleksiyon')} />
                   <QuickLink icon="heart-circle-outline" label="Kalp Seviyeleri" onPress={() => router.push('/iliski/seviyeler')} />
                   <QuickLink icon="podium-outline" label="Sıralama" onPress={() => router.push('/iliski/siralama')} />
                   <QuickLink icon="shield-checkmark-outline" label="Ayarlar" onPress={() => router.push('/iliski/ayarlar')} />
                 </View>
 
+                {rel.anniversary && <AnniversaryCard a={rel.anniversary} />}
+                {rel.tasks && <TasksCard t={rel.tasks} />}
                 {rel.weekRank && <WeekRankCard rank={rel.weekRank} />}
 
                 {rel.today && <TodayCard today={rel.today} partner={rel.partner.name} />}
@@ -204,6 +240,7 @@ export default function RelationshipCenter() {
             )}
           </ScrollView>
         )}
+        {rel && <ProfileSheet visible={editing} p={rel.profile} partner={rel.partner.name} onClose={() => setEditing(false)} onDone={() => (setEditing(false), reload())} />}
         {rel && (
           <EndSheet
             id={rel.id}
@@ -218,6 +255,130 @@ export default function RelationshipCenter() {
         )}
       </SafeAreaView>
     </Screen>
+  );
+}
+
+/** Today's shared tasks at a glance (spec §17: Günlük ortak görevler). */
+function TasksCard({ t }: { t: RelTasks }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const day = t.tasks.filter((x) => x.period === 'day' && x.ready);
+  const done = day.filter((x) => x.done).length;
+  return (
+    <Pressable onPress={() => router.push('/iliski/gorevler')} style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+      <View style={styles.rowBetween}>
+        <Text style={styles.cardTitle}>Bugünün görevleri</Text>
+        <Text style={styles.small}>
+          {done}/{day.length}
+          {t.reward > 0 ? ` · her biri +${t.reward} İDP` : ''}
+        </Text>
+      </View>
+      {day.map((x) => (
+        <View key={x.key} style={styles.taskRow}>
+          <Ionicons name={x.done ? 'checkmark-circle' : x.locked ? 'lock-closed-outline' : 'ellipse-outline'} size={18} color={x.done ? colors.green : colors.textDim} />
+          <Text style={[styles.taskText, x.locked && { color: colors.textDim }]} numberOfLines={1}>
+            {x.title}
+          </Text>
+          <Text style={styles.small}>{x.done ? 'tamam' : x.locked ? 'Lv3' : `${x.progress}/${x.target}`}</Text>
+        </View>
+      ))}
+    </Pressable>
+  );
+}
+
+/** The next anniversary, and the one just reached (spec §25: kutlama in the Merkez). */
+function AnniversaryCard({ a }: { a: Anniversaries }) {
+  const styles = useStyles();
+  if (!a.recent && !a.next) return null;
+  return (
+    <View style={[styles.card, styles.rankCard, a.recent ? styles.anniOn : null]}>
+      <Ionicons name={a.recent ? 'sparkles' : 'calendar-outline'} size={22} color={a.recent ? '#FF5FA2' : '#B9A2AE'} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.cardTitle}>{a.recent ? `${a.recent.toLocaleString('tr-TR')}. gününüz kutlu olsun 💗` : `Sonraki yıldönümü: ${a.next!.days.toLocaleString('tr-TR')}. gün`}</Text>
+        <Text style={styles.small}>{a.recent ? 'Anılarınıza bir kart eklendi.' : `${a.next!.left.toLocaleString('tr-TR')} gün kaldı`}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** The partner asked for a new cover or motto (or I did and it waits). */
+function PendingProfile({ p, partner, onDone }: { p: RelProfile; partner: string; onDone: () => void }) {
+  const styles = useStyles();
+  const w = p.pending!;
+  const what = [w.cover ? `kapak: ${COVERS.find((c) => c.key === w.cover)?.label ?? w.cover}` : null, w.motto !== null ? (w.motto ? `söz: “${w.motto}”` : 'sözü kaldırmak') : null].filter(Boolean).join(', ');
+  const answer = async (yes: boolean) => {
+    try {
+      await answerProfile(yes);
+    } catch (e) {
+      showAlert('Olmadı', message(e));
+    }
+    onDone();
+  };
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>{w.mine ? 'Önerin onay bekliyor' : `${partner} bir değişiklik önerdi`}</Text>
+      <Text style={styles.small}>{what}</Text>
+      <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end', marginTop: 6 }}>
+        {w.mine ? (
+          <SmallBtn title="Geri çek" onPress={() => void answer(false)} />
+        ) : (
+          <>
+            <SmallBtn title="Reddet" onPress={() => void answer(false)} />
+            <SmallBtn title="Onayla" primary onPress={() => void answer(true)} />
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** Kapak ve ortak söz: I pick, the partner approves (spec §17). */
+function ProfileSheet({ visible, p, partner, onClose, onDone }: { visible: boolean; p: RelProfile | null; partner: string; onClose: () => void; onDone: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const [cover, setCover] = useState<string | null>(null);
+  const [motto, setMotto] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pickedCover = cover ?? p?.cover ?? 'gul';
+  const pickedMotto = motto ?? p?.motto ?? '';
+  const send = async () => {
+    const change: { cover?: string; motto?: string } = {};
+    if (pickedCover !== (p?.cover ?? 'gul') || (!p?.cover && cover)) change.cover = pickedCover;
+    if (pickedMotto.trim() !== (p?.motto ?? '')) change.motto = pickedMotto.trim();
+    if (!Object.keys(change).length) return onClose();
+    setBusy(true);
+    try {
+      await askProfile(change);
+      showAlert('Öneri gönderildi', `${partner} onaylayınca değişir.`);
+      setCover(null);
+      setMotto(null);
+      onDone();
+    } catch (e) {
+      showAlert('Olmadı', message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <View style={{ gap: 10, paddingBottom: 12 }}>
+        <Text style={styles.cardTitle}>Kapak ve ortak söz</Text>
+        <Text style={styles.small}>İkinizin Merkezi ve profildeki ilişki kartı bu kapakla görünür. Değişiklik {partner} onaylayınca olur.</Text>
+        <View style={styles.coverRow}>
+          {COVERS.map((c) => (
+            <Pressable key={c.key} onPress={() => setCover(c.key)} style={styles.coverItem} accessibilityRole="button" accessibilityState={{ selected: pickedCover === c.key }}>
+              <LinearGradient colors={coverColors(c.key)} style={[styles.coverSwatch, pickedCover === c.key && styles.coverOn]} />
+              <Text style={styles.small}>{c.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <TextInput value={pickedMotto} onChangeText={setMotto} placeholder="Ortak sözünüz (isteğe bağlı)" placeholderTextColor={colors.textDim} maxLength={60} style={styles.input} />
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+          <SmallBtn title="Vazgeç" onPress={onClose} />
+          <SmallBtn title="Öner" primary onPress={() => void send()} disabled={busy} />
+        </View>
+      </View>
+    </Sheet>
   );
 }
 
@@ -262,6 +423,8 @@ function TodayCard({ today, partner }: { today: RelToday; partner: string }) {
     room: `${fmt(today.roomMinutes)} dk birlikte · her ${today.unitMinutes} dk`,
     voice: `${fmt(today.voiceMinutes)} dk birlikte konuştunuz`,
     gift: 'Birbirinize gönderdiğiniz hediyeler',
+    task: 'İkinizin bitirdiği ortak görevler',
+    memory: 'Partnerinin onayladığı ortak anı',
     day: 'İkiniz de bugün bir şey yaptıysanız',
   };
   const sources = today.sources.filter((s) => LIVE_SOURCES.includes(s.key) && s.cap > 0);
@@ -361,8 +524,18 @@ const useStyles = makeStyles(({ colors, ink }) => ({
   fill: { height: 8, borderRadius: 4 },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   nextTitle: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
-  quick: { flexDirection: 'row', gap: 10 },
-  quickItem: { flex: 1, alignItems: 'center', gap: 6, backgroundColor: colors.card, borderRadius: 16, paddingVertical: 14 },
+  quick: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  quickItem: { flexBasis: '30%', flexGrow: 1, alignItems: 'center', gap: 6, backgroundColor: colors.card, borderRadius: 16, paddingVertical: 14 },
+  editCover: { position: 'absolute', right: 12, top: 12, zIndex: 2, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 999, padding: 6 },
+  motto: { color: '#FFE3F0', fontSize: 14, fontStyle: 'italic', textAlign: 'center' },
+  taskRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 },
+  taskText: { flex: 1, color: colors.text, fontSize: 13.5, fontWeight: '600' },
+  anniOn: { borderWidth: 1.5, borderColor: '#FF5FA2' },
+  coverRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  coverItem: { alignItems: 'center', gap: 4, width: 70 },
+  coverSwatch: { width: 56, height: 40, borderRadius: 12 },
+  coverOn: { borderWidth: 3, borderColor: '#FF5FA2' },
+  input: { color: colors.text, fontSize: 14.5, backgroundColor: ink(0.06), borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   quickText: { color: colors.text, fontWeight: '700', fontSize: 13 },
   rankCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rankChange: { color: colors.green, fontWeight: '800', fontSize: 13 },

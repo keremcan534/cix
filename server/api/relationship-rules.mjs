@@ -55,7 +55,42 @@ export const REL_AMOUNTS = {
   rel_rank_rewards: onOff('relRankRewards', 'Sıralama ödülleri', 'Haftalık ilk 10 ve aylık ilk 3 çift rozet, çerçeve ya da özel kalp kazanır (yalnız görünüş).'),
   rel_rank_award_days_week: n('relRankAwardDaysWeek', 'Haftalık ödülün süresi', 7, 0, 60, ' gün', 'Haftanın ödülü profilde bu kadar gün görünür (0: ödül verilmez).'),
   rel_rank_award_days_month: n('relRankAwardDaysMonth', 'Aylık ödülün süresi', 30, 0, 120, ' gün', 'Ayın ödülü profilde bu kadar gün görünür (0: ödül verilmez).'),
+  // İlişki Merkezi's contents (spec §17–§25, Faz 4; relationship-life.mjs): shared tasks, memories, the motto.
+  rel_tasks_on: onOff('relTasksOn', 'Ortak görevler', 'Günlük ve haftalık ortak görevler tamamlanır, İDP verir ve sıralamada sayılır.'),
+  rel_task_room_min: n('relTaskRoomMin', 'Görev: günlük ortak oda', 20, 1, 600, ' dk', '"Birlikte Vakit Geçir" görevi için aynı sesli odada birlikte geçen süre.'),
+  rel_task_week_room_min: n('relTaskWeekRoomMin', 'Görev: haftalık ortak oda', 120, 1, 10080, ' dk', '"Sohbet Yolculuğu" görevi için haftada birlikte sesli odada geçen süre.'),
+  rel_task_week_memories: n('relTaskWeekMemories', 'Görev: haftalık ortak anı', 3, 1, 50, ' anı', '"Bizim Hikâyemiz" görevi için haftada onaylanan ortak anı.'),
+  rel_task_week_xp: n('relTaskWeekXp', 'Görev: haftalık İDP', 1000, 1, 100000, ' İDP', '"Kalbimizi Büyütelim" görevi için haftada kazanılan İDP.'),
+  rel_memory_max: n('relMemoryMax', 'Anı: en uzun', 280, 0, 1000, ' karakter', 'Yazılı bir anının en çok uzunluğu (0: anı yazılamaz).'),
+  rel_memory_day_max: n('relMemoryDayMax', 'Anı: kişi başına günde', 5, 1, 100, ' anı', 'Bir partnerin bir günde yazabileceği en çok anı.'),
+  rel_motto_max: n('relMottoMax', 'Ortak söz: en uzun', 60, 1, 200, ' karakter', 'Çiftin Merkez ve profil kartındaki ortak sözünün en çok uzunluğu.'),
 };
+
+/** The shared tasks (spec §18; relationship-life.mjs). `ready` false: listed as coming, never done (no source yet). */
+export const REL_TASKS = [
+  { key: 'visit', period: 'day', title: 'Birlikte Güne Başla' },
+  { key: 'chat', period: 'day', title: 'Güzel Bir Sohbet' },
+  { key: 'room', period: 'day', title: 'Birlikte Vakit Geçir' },
+  { key: 'memory', period: 'day', title: 'Ortak Bir Anı' },
+  { key: 'week_days', period: 'week', title: 'Yedi Gün Birlikte' },
+  { key: 'week_room', period: 'week', title: 'Sohbet Yolculuğu' },
+  { key: 'week_fun', period: 'week', title: 'Birlikte Eğlen', ready: false },
+  { key: 'week_story', period: 'week', title: 'Bizim Hikâyemiz' },
+  { key: 'week_xp', period: 'week', title: 'Kalbimizi Büyütelim' },
+];
+/** The covers a couple can pick for their Merkez and card (the app draws each). */
+export const REL_COVERS = ['gul', 'gece', 'deniz', 'gunbatimi', 'altin', 'kar'];
+
+/** Anniversaries (spec §25): the days a relationship is celebrated, once each (Canlı ayarlar rel_anniversaries). */
+export const REL_ANNIVERSARIES = [7, 30, 100, 180, 365, 500, 1000];
+/** "7, 30, 100": 1–20 whole days, each higher. Null when not that (the default stands). */
+export function relAnniversaryListOf(v) {
+  const parts = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',').map((x) => x.trim().replaceAll('.', '')).filter(Boolean).map(Number) : null;
+  if (!parts || parts.length < 1 || parts.length > 20) return null;
+  if (!parts.every((x, i) => Number.isSafeInteger(x) && x >= 1 && x <= 100000 && (i === 0 || x > parts[i - 1]))) return null;
+  return parts;
+}
+export const relAnniversariesOf = (v) => relAnniversaryListOf(v) ?? REL_ANNIVERSARIES;
 
 /** Kalp Seviyeleri (spec §7): the İDP each level needs, and its title (Canlı ayarlar rel_levels, rel_level_titles). */
 export const REL_LEVELS = [0, 500, 1500, 4000, 10000, 25000, 60000, 150000, 350000, 750000];
@@ -126,13 +161,13 @@ export const REL_PRIVILEGES = [
   { level: 1, key: 'REL_PROFILE_LINK', label: 'Profilde partner bağlantısı', ready: true },
   { level: 1, key: 'REL_HEART', label: 'Temel kalp', ready: true },
   { level: 1, key: 'REL_DAYS', label: 'Gün sayacı', ready: true },
-  { level: 1, key: 'REL_TASKS', label: 'İlişki görevleri', ready: false },
+  { level: 1, key: 'REL_TASKS', label: 'İlişki görevleri', ready: true },
   { level: 1, key: 'REL_RANKING', label: 'Sıralamaya katılım', ready: true },
   { level: 2, key: 'REL_BUBBLE', label: 'Özel partner mesaj balonu', ready: false },
   { level: 2, key: 'REL_EMOJI', label: 'İlk çift emojileri', ready: false },
   { level: 3, key: 'REL_CARD', label: 'Özel ilişki kartı', ready: true },
   { level: 3, key: 'REL_LINK_MOTION', label: 'Animasyonlu profil bağlantısı', ready: true },
-  { level: 3, key: 'REL_MEMORIES', label: 'Anı defteri', ready: false },
+  { level: 3, key: 'REL_MEMORIES', label: 'Anı defteri', ready: true },
   { level: 4, key: 'REL_MIC_LINK', label: 'Çift mikrofon bağlantı efekti', ready: false },
   { level: 4, key: 'REL_CHAT_THEME', label: 'İlişkiye özel sohbet temaları', ready: false },
   { level: 5, key: 'REL_ENTRY', label: 'Çift giriş animasyonu', ready: false },
