@@ -26,6 +26,7 @@
 // (global-gifts.mjs) is also told, once paid, to every room of the sender's country; the catalog marks it `global`.
 import { recordIncome } from './agency-lib.mjs';
 import { addBondCoins, bondCatalog, bondGiftOf, checkBondGift } from './bonds.mjs';
+import { relationshipCatalog } from './relationships.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
@@ -188,6 +189,8 @@ export const giftRoutes = {
       rooms: (({ micMinLevel, bossMinLevel, caps }) => ({ micMinLevel, bossMinLevel, caps }))(roomNumbersOf(s)),
       family: { themes: Object.fromEntries(familyRulesOf(s).themes.map((t) => [t.id, t.minLevel])) },
       bonds: bondCatalog(s),
+      // İlişki (relationships.mjs): the proposal's numbers and gifts (a newer app reads it; an older one ignores it).
+      relationship: relationshipCatalog(),
       // Bağ işaretleri as staff designed them level by level (bond-looks.mjs): only for an app that draws them (bondlooks=1).
       ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
       // Grows with every live settings save, every change in Yönetim › Hediyeler (its İz türleri too) and Emojiler,

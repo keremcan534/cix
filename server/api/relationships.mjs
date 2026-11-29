@@ -1,0 +1,274 @@
+// İlişki (the owners' "SimilarClub — Master Relationship System v1.0", docs/ILISKI_SISTEMI_PLAN.md), Faz 1: the
+// relationship as the app and the panel read it. A relationship is an active Çift bond (bonds.mjs) with its two
+// relationship_members rows (151); proposals, answers and ends go through POST /api/bonds/request|respond|withdraw|end,
+// which every APK already calls (a newer one sends `gift` and `note` with a Çift request).
+//
+//   GET   /api/relationships/me                 → { relationship, incoming, outgoing, prefs, rules, proposalGifts }
+//   GET   /api/relationships/of?user=           → { relationship }        (someone's, as others may see it; null: none
+//                                                                             or hidden by either partner)
+//   GET   /api/relationships/end-preview?id=    → { preview }              (what ending it ends and what stays)
+//   GET   /api/relationships/prefs              → { prefs, shared }
+//   PATCH /api/relationships/prefs  { showProfile?, … } → { prefs, shared }
+//   GET   /api/admin/relationships?q=&status=&offset= → { relationships, total, next }   (panel: Kayıt inceleme)
+//   GET   /api/admin/relationships/stats        → { stats }                                (panel: Özet)
+//
+// People leave the server by their 12-digit number (publicNo) in the panel's lists; the app gets the ids it uses.
+import { HttpError, auth, blockedBetween, db, int, limit, publicNoOf, readJson, userId } from './core.mjs';
+import { line } from './live-line.mjs';
+import { giftNameOf, proposalGifts } from './custom-gifts.mjs';
+import { live } from './live-settings.mjs';
+import { relRules, relationshipOf } from './relationship-core.mjs';
+import { FREE_PROPOSAL, FREE_PROPOSAL_NAME, PREF_FIELDS, PREF_KEYS, prefsOf, relationshipDays, sharedPrefs } from './relationship-rules.mjs';
+
+const person = (id, name, avatar, no) => ({ id, name, avatarUrl: avatar ?? null, ...(no !== undefined ? { publicNo: publicNoOf({ public_no: no }) } : {}) });
+const giftView = (stored) => (stored === FREE_PROPOSAL ? { id: FREE_PROPOSAL, name: FREE_PROPOSAL_NAME } : { id: stored ?? 'bag-cift', name: giftNameOf(stored ?? 'bag-cift') ?? 'Teklif hediyesi' });
+
+/** The relationship's row with both people and both partners' preferences, or null. */
+async function relationshipRow(q, bondId) {
+  const r = await q.query(
+    `SELECT x.*, ua.name AS a_name, ua.avatar_url AS a_avatar, ua.public_no AS a_no, ub.name AS b_name, ub.avatar_url AS b_avatar, ub.public_no AS b_no,
+            row_to_json(pa) AS a_prefs, row_to_json(pb) AS b_prefs
+       FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
+       LEFT JOIN relationship_prefs pa ON pa.user_id = x.a LEFT JOIN relationship_prefs pb ON pb.user_id = x.b
+      WHERE x.id = $1`,
+    [bondId],
+  );
+  return r.rows[0] ?? null;
+}
+
+/** A relationship as one of its two partners sees it. */
+function mine(x, me) {
+  const iAmA = x.a === me;
+  const shared = sharedPrefs(x.a_prefs, x.b_prefs);
+  return {
+    id: Number(x.id),
+    since: x.accepted_at,
+    days: relationshipDays(x.accepted_at),
+    partner: iAmA ? person(x.b, x.b_name, x.b_avatar) : person(x.a, x.a_name, x.a_avatar),
+    // Who proposed, with which gift (İlk Bağ: free).
+    proposedByMe: iAmA,
+    proposalGift: giftView(x.proposal_gift),
+    note: x.proposal_note ?? null,
+    // Faz 1 has the old bond points (coins / 100 + talk); Faz 2 adds the İlişki Deneyimi and the Kalp Seviyesi.
+    score: Math.max(0, Math.floor(Number(x.gift_coins) / 100) + Number(x.talk_points) - Number(x.points_lost ?? 0)),
+    shared,
+  };
+}
+
+/** A relationship as someone else sees it on a profile (shared.showProfile already checked). */
+function seen(x) {
+  const shared = sharedPrefs(x.a_prefs, x.b_prefs);
+  return {
+    id: Number(x.id),
+    a: person(x.a, x.a_name, x.a_avatar),
+    b: person(x.b, x.b_name, x.b_avatar),
+    // "Gün sayısını göster": the stricter partner's choice (spec §27).
+    since: shared.showDays ? x.accepted_at : null,
+    days: shared.showDays ? relationshipDays(x.accepted_at) : null,
+    shared: { showLevel: shared.showLevel, showDays: shared.showDays, showRanking: shared.showRanking },
+  };
+}
+
+/** My pending proposals both ways (a relationship's only; Bağlar has the rest). */
+async function proposals(me) {
+  const r = await db.query(
+    `SELECT x.id, x.a, x.b, x.held_coins, x.proposal_gift, x.proposal_note, x.created_at, x.expires_at,
+            ua.name AS a_name, ua.avatar_url AS a_avatar, ub.name AS b_name, ub.avatar_url AS b_avatar
+       FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
+      WHERE x.kind = 'cift' AND x.status = 'pending' AND x.expires_at > now() AND (x.a = $1 OR x.b = $1)
+        AND ua.deleted_at IS NULL AND ub.deleted_at IS NULL
+      ORDER BY x.id DESC LIMIT 50`,
+    [me],
+  );
+  const view = (x) => ({
+    id: Number(x.id),
+    from: person(x.a, x.a_name, x.a_avatar),
+    to: person(x.b, x.b_name, x.b_avatar),
+    gift: giftView(x.proposal_gift),
+    price: Number(x.held_coins),
+    note: x.proposal_note ?? null,
+    createdAt: x.created_at,
+    expiresAt: x.expires_at,
+  });
+  return { incoming: r.rows.filter((x) => x.b === me).map(view), outgoing: r.rows.filter((x) => x.a === me).map(view) };
+}
+
+async function myPrefs(me) {
+  const r = await db.query('SELECT * FROM relationship_prefs WHERE user_id = $1', [me]);
+  return r.rows[0] ?? null;
+}
+
+/** What the app shows before a proposal: the numbers (Canlı ayarlar › İlişki) and the proposal gifts. */
+export function relationshipCatalog() {
+  const r = relRules();
+  return {
+    answerHours: r.relAnswerHours,
+    refuseCooldownDays: r.relRefuseCooldownDays,
+    minAge: r.relMinAge,
+    minAccountDays: r.relMinAccountDays,
+    noteMax: r.relNoteMax,
+    free: r.relFreeProposal === 1,
+    freeName: FREE_PROPOSAL_NAME,
+    proposalGifts: proposalGifts().map((g) => ({ id: g.id, name: g.name, price: g.price, emoji: g.emoji, ...(g.icon ? { icon: g.icon } : {}) })),
+  };
+}
+
+async function admin(req) {
+  const u = await auth(req);
+  if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
+  return u;
+}
+
+const ADMIN_PAGE = 50;
+/** A 12-digit number (or a part of a name) a staff member searches by; '' for all. */
+const searchOf = (v) => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
+
+export const relationshipRoutes = {
+  async 'GET /api/relationships/me'(req) {
+    const me = await auth(req);
+    const bondId = await relationshipOf(db, me.id);
+    const x = bondId ? await relationshipRow(db, bondId) : null;
+    const prefs = prefsOf(await myPrefs(me.id));
+    return { relationship: x ? mine(x, me.id) : null, ...(await proposals(me.id)), prefs, rules: relationshipCatalog() };
+  },
+
+  async 'GET /api/relationships/of'(req, url) {
+    const me = await auth(req);
+    const who = userId(url.searchParams.get('user'));
+    const bondId = await relationshipOf(db, who);
+    if (!bondId) return { relationship: null };
+    const x = await relationshipRow(db, bondId);
+    if (!x || x.status !== 'active') return { relationship: null };
+    // One of the two: always theirs. Anyone else: only if both partners show it and neither blocks the viewer.
+    if (me.id === x.a || me.id === x.b) return { relationship: { ...seen(x), mine: true } };
+    if (!sharedPrefs(x.a_prefs, x.b_prefs).showProfile) return { relationship: null };
+    const u = await db.query('SELECT bool_or(bonds_hidden) AS hidden, count(*) FILTER (WHERE deleted_at IS NULL) AS alive FROM users WHERE id = ANY($1::uuid[])', [[x.a, x.b]]);
+    if (u.rows[0].hidden || Number(u.rows[0].alive) < 2) return { relationship: null };
+    if ((await blockedBetween(me.id, x.a)) || (await blockedBetween(me.id, x.b))) return { relationship: null };
+    return { relationship: seen(x) };
+  },
+
+  async 'GET /api/relationships/end-preview'(req, url) {
+    const me = await auth(req);
+    const id = int(Number(url.searchParams.get('id')), 1, Number.MAX_SAFE_INTEGER);
+    if (id === null) throw new HttpError(400, 'Geçersiz ilişki');
+    const x = await relationshipRow(db, id);
+    if (!x || x.kind !== 'cift' || (x.a !== me.id && x.b !== me.id)) throw new HttpError(404, 'İlişki bulunamadı');
+    if (x.status !== 'active') throw new HttpError(409, 'Bu ilişki zaten bitmiş');
+    const m = mine(x, me.id);
+    return {
+      preview: {
+        id: m.id,
+        partner: m.partner,
+        days: m.days,
+        score: m.score,
+        cooldownDays: live().bondCooldownDays,
+        // What ends (spec §26), in the order the app lists them; what stays.
+        ends: ['level', 'card', 'privileges', 'days', 'effects', 'ranking'],
+        keeps: ['purchases', 'history', 'block_report'],
+        free: true,
+      },
+    };
+  },
+
+  async 'GET /api/relationships/prefs'(req) {
+    const me = await auth(req);
+    const bondId = await relationshipOf(db, me.id);
+    const x = bondId ? await relationshipRow(db, bondId) : null;
+    const prefs = prefsOf(await myPrefs(me.id));
+    return { prefs, shared: x ? sharedPrefs(x.a_prefs, x.b_prefs) : prefs };
+  },
+
+  async 'PATCH /api/relationships/prefs'(req) {
+    const me = await auth(req);
+    limit(`relprefs:${me.id}`, 30);
+    const b = await readJson(req);
+    const cols = [];
+    const vals = [me.id];
+    for (const k of PREF_KEYS) {
+      const v = b[PREF_FIELDS[k]];
+      if (v === undefined) continue;
+      if (typeof v !== 'boolean') throw new HttpError(400, 'Geçersiz ayar');
+      vals.push(v);
+      cols.push([k, `$${vals.length}`]);
+    }
+    if (!cols.length) throw new HttpError(400, 'Değişiklik yok');
+    await db.query(
+      `INSERT INTO relationship_prefs (user_id, ${cols.map(([k]) => k).join(', ')}) VALUES ($1, ${cols.map(([, p]) => p).join(', ')})
+       ON CONFLICT (user_id) DO UPDATE SET ${cols.map(([k, p]) => `${k} = ${p}`).join(', ')}, updated_at = now()`,
+      vals,
+    );
+    const bondId = await relationshipOf(db, me.id);
+    const x = bondId ? await relationshipRow(db, bondId) : null;
+    const prefs = prefsOf(await myPrefs(me.id));
+    // The partner's open screens show the stricter choice at once.
+    if (x) line([x.a === me.id ? x.b : x.a], 'relationship', { event: 'prefs', id: Number(x.id) });
+    return { prefs, shared: x ? sharedPrefs(x.a_prefs, x.b_prefs) : prefs };
+  },
+
+  async 'GET /api/admin/relationships'(req, url) {
+    await admin(req);
+    const q = searchOf(url.searchParams.get('q'));
+    const status = ['active', 'pending', 'ended', 'all'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : 'active';
+    const offset = int(Number(url.searchParams.get('offset') ?? 0), 0, 1_000_000) ?? 0;
+    const where = [`x.kind = 'cift'`];
+    const vals = [];
+    if (status === 'active') where.push(`x.status = 'active' AND EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id)`);
+    else if (status === 'pending') where.push(`x.status = 'pending'`);
+    else if (status === 'ended') where.push(`x.status = 'ended'`);
+    if (q) {
+      vals.push(q);
+      where.push(/^\d{4,12}$/.test(q) ? `($1 IN (ua.public_no::text, ub.public_no::text))` : `(ua.name ILIKE '%' || $1 || '%' OR ub.name ILIKE '%' || $1 || '%')`);
+    }
+    vals.push(offset);
+    const r = await db.query(
+      `SELECT x.id, x.status, x.created_at, x.accepted_at, x.ended_at, x.end_reason, x.ended_by, x.held_coins, x.proposal_gift,
+              x.gift_coins, x.talk_points, x.points_lost, x.a, x.b,
+              ua.name AS a_name, ua.public_no AS a_no, ub.name AS b_name, ub.public_no AS b_no,
+              EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) AS rel, count(*) OVER () AS total
+         FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
+        WHERE ${where.join(' AND ')}
+        ORDER BY coalesce(x.accepted_at, x.created_at) DESC, x.id DESC LIMIT ${ADMIN_PAGE} OFFSET $${vals.length}`,
+      vals,
+    );
+    const total = Number(r.rows[0]?.total ?? 0);
+    return {
+      relationships: r.rows.map((x) => ({
+        id: Number(x.id),
+        status: x.status,
+        relationship: x.rel,
+        a: { publicNo: publicNoOf({ public_no: x.a_no }), name: x.a_name },
+        b: { publicNo: publicNoOf({ public_no: x.b_no }), name: x.b_name },
+        proposedAt: x.created_at,
+        since: x.accepted_at,
+        days: x.status === 'active' ? relationshipDays(x.accepted_at) : null,
+        endedAt: x.ended_at,
+        endReason: x.end_reason ?? (x.ended_by ? 'person' : null),
+        endedBy: x.ended_by ? (x.ended_by === x.a ? 'a' : 'b') : null,
+        proposalGift: giftView(x.proposal_gift),
+        price: Number(x.held_coins),
+        score: Math.max(0, Math.floor(Number(x.gift_coins) / 100) + Number(x.talk_points) - Number(x.points_lost ?? 0)),
+      })),
+      total,
+      next: offset + r.rowCount < total ? offset + r.rowCount : null,
+    };
+  },
+
+  async 'GET /api/admin/relationships/stats'(req) {
+    await admin(req);
+    const r = await db.query(
+      `SELECT (SELECT count(*) FROM relationship_members) / 2 AS active,
+              (SELECT count(*) FROM bonds WHERE kind = 'cift' AND status = 'active' AND accepted_at > now() - interval '7 days') AS new_week,
+              (SELECT count(*) FROM bonds WHERE kind = 'cift' AND status = 'ended' AND ended_at > now() - interval '7 days') AS ended_week,
+              (SELECT count(*) FROM bonds WHERE kind = 'cift' AND status = 'pending' AND expires_at > now()) AS pending,
+              (SELECT count(*) FROM bonds x WHERE kind = 'cift' AND status = 'active' AND NOT EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id)) AS legacy,
+              (SELECT round(avg(extract(epoch FROM now() - accepted_at) / 86400)) FROM bonds x
+                WHERE kind = 'cift' AND status = 'active' AND EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id)) AS avg_days,
+              (SELECT round(avg(extract(epoch FROM ended_at - accepted_at) / 86400)) FROM bonds WHERE kind = 'cift' AND status = 'ended' AND accepted_at IS NOT NULL
+                  AND ended_at > now() - interval '90 days') AS avg_ended_days`,
+    );
+    const x = r.rows[0];
+    const n = (v) => (v === null || v === undefined ? null : Number(v));
+    return { stats: { active: n(x.active), newWeek: n(x.new_week), endedWeek: n(x.ended_week), pending: n(x.pending), legacy: n(x.legacy), avgDays: n(x.avg_days), avgEndedDays: n(x.avg_ended_days) } };
+  },
+};

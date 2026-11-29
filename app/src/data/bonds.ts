@@ -119,6 +119,10 @@ export type Bond = {
   /** When it was accepted (active bonds). */
   since: string | null;
   expiresAt: string | null;
+  /** İlişki (a Çift bond): it is the two's relationship; the proposal's gift ('free': İlk Bağ) and note. */
+  relationship?: boolean;
+  proposalGift?: { id: string; name: string } | null;
+  note?: string | null;
 };
 
 /** Whole days since `since` (at least 1 on the first day). */

@@ -240,6 +240,8 @@ describe('Aile ve Dost rafı', () => {
       assert.deepEqual([info.gift, info.price], ['Sevgili Yüzüğü', 6000]);
       // The shelf and the profile's "Bağ kur" are the same request: 6000 held, at the price the phone showed.
       const [a, b] = [await person('Yüzük Veren', 'Erkek'), await person('Yüzük Alan', 'Kadın')];
+      // A Çift request is a relationship proposal (İlişki, 151): both adults with accounts old enough.
+      await q("UPDATE users SET birth_date = '1995-05-05', created_at = now() - interval '10 days' WHERE id = ANY($1::uuid[])", [[a.user.id, b.user.id]]);
       await h.credit(a.user.id, 7000, { channel: 'google' });
       assert.equal((await refused(call('POST', '/api/gifts/send', { to: b.user.id, giftId: 'bag-cift', count: 1, price: 6000, ref: ref() }, a.session), 409)).code, 'bond_needed');
       const r = await ok(call('POST', '/api/bonds/request', { to: b.user.id, kind: 'cift', price: 6000, ref: ref(), room: 'oda-00000000-0000-4000-8000-000000000000' }, a.session));

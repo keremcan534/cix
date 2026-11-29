@@ -59,6 +59,7 @@ import { BOND_GIFTS, GIFTS, GIFTS_PAUSED, GIFTS_SOON } from './catalog.mjs';
 import { HttpError, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { FX_PATH, giftClip, mp4Duration } from './fx.mjs';
 import { globalMinPrice, globalNow, globalSave } from './global-gifts.mjs';
+import { DEFAULT_PROPOSAL_GIFT } from './relationship-rules.mjs';
 import { GUARD_CARD } from './guard-rules.mjs';
 import { panelDetail } from './panel.mjs';
 import { appMarkOf, markInput, markPriceProblem, storedMark } from './profile-mark-rules.mjs';
@@ -138,6 +139,8 @@ const viewOf = (r) =>
     global: r.global === true,
     // Yakında (115): null on an app's gift is "as in the app" (catalog.mjs GIFTS_SOON).
     soon: r.soon ?? null,
+    // İlişki teklifinde kullanılır (151): null on an app's gift is "as in the app" (only bag-cift).
+    proposal: r.proposal ?? null,
     job: r.job_status ?? null,
     // Profil izleri (profile-mark-rules.mjs): undefined as in the app (or a plain admin's gift), null none, else the rule.
     mark: storedMark(r),
@@ -206,6 +209,7 @@ function appGiftOf(base, o) {
     mark: appMarkOf(base.id, o?.mark),
     global: o?.global === true,
     soon: o?.soon ?? GIFTS_SOON.has(base.id),
+    proposal: o?.proposal ?? base.id === DEFAULT_PROPOSAL_GIFT,
   };
 }
 /** One of the app's gifts as it is now (appGiftOf); undefined for an id that isn't one of them. */
@@ -214,7 +218,7 @@ export function builtinGift(id) {
   return base ? appGiftOf(base, snap.rows.get(id) ?? null) : undefined;
 }
 /** An admin's gift as the rest of this module reads it. */
-const customGift = (r) => ({ ...r, builtin: false, videoOff: false, mark: r.mark ?? null });
+const customGift = (r) => ({ ...r, builtin: false, videoOff: false, mark: r.mark ?? null, proposal: r.proposal === true });
 
 const CAT_ORDER = (cat) => CATS.indexOf(cat);
 /** The shelves' order: shelf, place on it, an admin's before the app's at the same place, then the older first. */
@@ -251,6 +255,16 @@ export function giftOf(id) {
 }
 /** Yakında (owners, 22 Nov 2026): one of the app's gifts shown greyed on its shelf that can't be sent now. */
 export const giftSoon = (id) => builtinGift(id)?.soon === true;
+/**
+ * İlişki teklif hediyeleri (relationships.mjs, owners 29 Nov 2026): the Çift shelf's gifts the panel marked "İlişki
+ * teklifinde kullanılır" (bag-cift, Kalbim Seninle, unless unmarked), on the shelf and not Yakında, in the shelf's order.
+ */
+export const proposalGifts = () => listed().filter((g) => g.proposal === true && g.cat === 'couple' && !g.soon);
+/** One of proposalGifts as a proposal holds it ({ id, name, price, emoji, icon }), or undefined. */
+export function proposalGiftOf(id) {
+  const g = typeof id === 'string' ? proposalGifts().find((x) => x.id === id) : undefined;
+  return g ? { id: g.id, name: g.name, price: g.price, emoji: g.emoji, icon: g.icon ?? null } : undefined;
+}
 /** A gift's name now, a taken-down or deleted one's too (history lines, Şanslı çanta); null when nothing has this id. */
 export const giftNameOf = (id) => builtinGift(id)?.name ?? snap.rows.get(id)?.name ?? null;
 /** A gift's emoji now, a taken-down or deleted one's too (Profil izleri's badge); null when nothing has this id. */
@@ -1117,6 +1131,7 @@ const auditOf = (r) =>
     ...(r.video_off ? { videoOff: true } : {}),
     ...(r.global ? { global: true } : {}),
     ...(r.soon !== null && r.soon !== undefined ? { soon: r.soon } : {}),
+    ...(r.proposal !== null && r.proposal !== undefined ? { proposal: r.proposal } : {}),
     job: r.job_status ?? null,
     iconLink: r.icon_link ?? null,
     videoLink: r.video_link ?? null,
@@ -1158,6 +1173,7 @@ function originalOf(id) {
     minSvip: base.minSvip,
     enabled: !GIFTS_PAUSED.has(id),
     soon: GIFTS_SOON.has(id),
+    proposal: id === DEFAULT_PROPOSAL_GIFT,
     mark: appMarkOf(id, undefined),
     icon: artUrl('gifts', id),
     video: clip ? { url: clip.url, bytes: clip.bytes, ms: clip.ms } : null,
@@ -1181,6 +1197,7 @@ const changedOf = (r) =>
         ...(r.video_url !== null || r.video_off || r.job_status !== null ? ['video'] : []),
         ...(r.global ? ['global'] : []),
         ...(r.soon !== null && r.soon !== undefined ? ['soon'] : []),
+        ...(r.proposal !== null && r.proposal !== undefined ? ['proposal'] : []),
       ];
 
 /** An admin's gift as the panel shows it. */
@@ -1197,6 +1214,7 @@ const customView = (x, sent) => ({
   // Profil izleri: { role, kind, hours } or null (a plain gift).
   mark: storedMark(x) ?? null,
   global: x.global === true,
+  proposal: x.proposal === true,
   icon: x.icon_url,
   // Where the icon and the video were fetched from (null: uploaded), for fetching them again.
   iconLink: x.icon_link ?? null,
@@ -1230,6 +1248,7 @@ function appView(id, x, sent) {
     mark: g.mark,
     global: g.global,
     soon: g.soon,
+    proposal: g.proposal,
     icon: g.icon ?? original.icon,
     iconLink: x?.icon_link ?? null,
     videoLink: x?.video_link ?? null,
@@ -1332,7 +1351,18 @@ const writeLimit = (a) => limit(`gifts-admin:${a.id}`, 60, 'Çok fazla deneme, b
  * What POST /api/admin/gifts/reset can give back to one of the app's gifts; without `fields`, all but its place (an
  * ordered shelf keeps its order). Its place goes back with its shelf when it was moved to another one.
  */
-const RESET = ['name', 'emoji', 'price', 'cat', 'enabled', 'sort', 'icon', 'video', 'mark', 'global', 'soon'];
+const RESET = ['name', 'emoji', 'price', 'cat', 'enabled', 'sort', 'icon', 'video', 'mark', 'global', 'soon', 'proposal'];
+
+/**
+ * İlişki teklifinde kullanılır (relationships.mjs): `b.proposal` checked for a gift that will be on shelf `cat`;
+ * undefined when the body doesn't say. Only a Çift shelf gift may be a proposal's.
+ */
+function proposalOf(b, cat) {
+  if (b.proposal === undefined) return undefined;
+  if (typeof b.proposal !== 'boolean') throw new HttpError(400, 'İlişki teklifi seçimi geçersiz');
+  if (b.proposal && cat !== 'couple') throw new HttpError(400, 'İlişki teklifinde yalnız Çift rafındaki hediyeler kullanılır');
+  return b.proposal;
+}
 const RESET_ALL = RESET.filter((f) => f !== 'sort');
 
 /**
@@ -1379,6 +1409,9 @@ async function updateApp(req, a, id, b) {
     if (typeof b.soon !== 'boolean') throw new HttpError(400, 'Yakında seçimi geçersiz');
     next.soon = b.soon === GIFTS_SOON.has(id) ? null : b.soon;
   }
+  // İlişki teklifinde kullanılır: the app's own value again (only bag-cift's is on) is kept as "as in the app".
+  const proposal = proposalOf(b, cat);
+  if (proposal !== undefined) next.proposal = proposal === (id === DEFAULT_PROPOSAL_GIFT) ? null : proposal;
   // Profil izleri: the app's own rule again is kept as "as in the app" (null columns).
   const mark = markCols(b.mark);
   if (mark !== undefined) next.mark = JSON.stringify(storedMark(mark) ?? null) === JSON.stringify(appMarkOf(id, undefined)) ? { mark_role: null, mark_kind: null, mark_hours: null, mark_minutes: null } : mark;
@@ -1422,6 +1455,7 @@ async function updateApp(req, a, id, b) {
       if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);
       if (next.global !== undefined) set('global', next.global);
       if (next.soon !== undefined) set('soon', next.soon);
+      if (next.proposal !== undefined) set('proposal', next.proposal);
       // Moved to another shelf: first there, as an admin's gift is.
       if (next.cat !== undefined) {
         set('cat', next.cat);
@@ -1482,6 +1516,7 @@ export const customGiftRoutes = {
     if (b.enabled !== undefined && typeof b.enabled !== 'boolean') throw new HttpError(400, 'Açık/kapalı geçersiz');
     const mark = markCols(b.mark ?? null);
     const global = globalSave(b, { price }) ?? null;
+    const proposal = proposalOf(b, cat) ?? null;
     nameFree(name, null);
     if (typeof b.icon !== 'string' || !b.icon) throw new HttpError(400, 'İkonu önce yükle');
     const icon = await checkIcon(b.icon);
@@ -1495,11 +1530,11 @@ export const customGiftRoutes = {
         const first = await firstSort(c, cat);
         const r = await c.query(
           `INSERT INTO custom_gifts (id, name, emoji, price, cat, min_svip, sort, enabled, icon_url, video_url, video_bytes, video_ms, video_v, job_status, job_source, job_fill,
-                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25) RETURNING *`,
+                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, proposal)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26) RETURNING *`,
           [id, name, emoji, price, cat, minSvip, first, b.enabled !== false, icon.url, stacked?.url ?? null, stacked?.bytes ?? null, stacked?.ms ?? null, stacked?.v ?? null,
             video?.kind === 'source' ? 'processing' : null, video?.kind === 'source' ? video.url : null, video?.kind === 'source' ? video.fill : null, a.id, iconLink, videoLink,
-            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global],
+            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, proposal],
         );
         await checkMarkPrices(c, r.rows[0]);
         await audited(c, a.id, 'gift.create', { gift: id, before: null, after: auditOf(r.rows[0]), ...panelDetail(a) }, clientIp(req));
@@ -1547,6 +1582,8 @@ export const customGiftRoutes = {
     if (mark !== undefined) next.mark = { ...mark, mark_role: mark.mark_role === 'none' ? null : mark.mark_role };
     const global = globalSave(b, { id, price: next.price ?? cur.price, was: cur.global });
     if (global !== undefined) next.global = global;
+    const proposal = proposalOf(b, cat);
+    if (proposal !== undefined) next.proposal = proposal;
     let iconUpload = null;
     if (b.icon !== undefined && b.icon !== cur.icon) {
       if (typeof b.icon !== 'string' || !b.icon) throw new HttpError(400, 'İkonu önce yükle');
@@ -1579,6 +1616,7 @@ export const customGiftRoutes = {
         if (next.enabled !== undefined) set('enabled', next.enabled);
         if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);
         if (next.global !== undefined) set('global', next.global);
+        if (next.proposal !== undefined) set('proposal', next.proposal);
         // A gift moved to another shelf goes first there.
         if (next.cat !== undefined && next.cat !== r.cat) {
           set('cat', next.cat);
@@ -1696,6 +1734,7 @@ export const customGiftRoutes = {
         if (fields.includes('mark')) sets.push('mark_role = NULL', 'mark_kind = NULL', 'mark_hours = NULL', 'mark_minutes = NULL');
         if (fields.includes('global')) sets.push('global = NULL');
         if (fields.includes('soon')) sets.push('soon = NULL');
+        if (fields.includes('proposal')) sets.push('proposal = NULL');
         // Moved to another shelf: its place there means nothing on its own one.
         if (fields.includes('sort') || (fields.includes('cat') && r.cat !== null)) sets.push('sort = NULL');
         if (fields.includes('icon')) {

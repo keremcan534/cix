@@ -188,6 +188,52 @@ Hepsi panelden değişir.
 10. **Anılar.** Faz 4'te metin ve sistem kartları; kapak hazır arka planlardan seçilir; fotoğraf, moderasyon hizmeti seçilince açılır.
 11. **Sıralama ödülleri.** Haftalık ödüller şartnamedeki gibi. Aylık sıralamada ilk 3'e 30 günlük çift çerçevesi ve rozet. Ülke ve Aile içi sıralama, Aile yenilendikten sonra.
 
+## Faz 1: yapılanlar (29 Kasım 2026)
+
+**Kullanıcı ne görür (yeni APK):**
+- Birinin profilinde Bağlar › Bağ kur › **Çift**, İlişki Teklifi penceresini açar. Pencerede:
+  - teklif hediyesi seçilir: ücretsiz İlk Bağ ya da panelin işaretlediği Çift rafı hediyeleri;
+  - isteğe bağlı mesaj yazılır;
+  - koşullar ve maliyet görünür.
+- Teklif 24 saat geçerli. Karşı taraf Bağlar sekmesinde ya da yeni **İlişkimiz** ekranında kabul eder veya reddeder.
+- Kabulde ilişki tek işlemde kurulur; ikisinin profilinde **İlişki kartı** görünür (iki fotoğraf, ortada kalp, gün sayısı).
+- **İlişkimiz** ekranı (`/iliski`): ikimiz, kaçıncı gün, teklifin hediyesi ve mesajı, gelen ve giden teklifler, İlişki ayarları ve bitirme.
+- **İlişkiyi bitir:** önce neyin kalkacağı ve neyin kalacağı gösterilir; ücretsiz, karşı tarafın onayı gerekmez.
+- **İlişki Ayarları:** 8 anahtar. Herkese görünen yerlerde ikinizden kısıtlayıcı olanı geçerli.
+- İlişkide puan düşmez, ilişki kendiliğinden bitmez.
+
+**Sunucu:**
+- Herkesin tek ilişkisi veritabanında güvenceye alındı. Aynı anda iki kabulden yalnız biri geçer.
+- Uygunluk kuralları: 18+ doğum tarihi, hesap en az 3 günlük, aralarında engel yok, karşı tarafta ban yok.
+- Kabulden sonra ikisinin diğer teklifleri jeton iadesiyle kapanır.
+- Aradaki Kanka/Kardeş bağı kabulde sessizce kapanır.
+- Mevcut Çiftler taşınır: en yüksek puanlısı ilişki olur, gece düşüşünün aldığı geri verilir, ikisine bir kez SimilarClub Sistem'den anlatılır.
+
+**Panel:**
+- Uygulama › Kullanıcılar ve güvenlik › **İlişkiler**: sayılar ve 12 haneli ID ile kayıt inceleme.
+- Canlı ayarlar › **İlişki**: süre, ret sonrası bekleme, yaş, hesap yaşı, mesaj uzunluğu, ücretsiz teklif.
+- Hediyeler'de **İlişki teklifinde kullanılır** kutusu (yalnız Çift rafında).
+
+**Eski APK'lar:**
+- Çift satırını eskisi gibi görür.
+- Kalbim Seninle ile teklif gönderebilir, kabul eder ve bitirir. Panelde fiyat uygulamanınkinden farklıysa bugünkü gibi "güncelle" der.
+- Puan artık düşmez; bitiş uyarısı da gitmez.
+
+**Uygulamadan gerçek görüntüler** (yerel sunucu, örnek kişiler; açık tema):
+
+| | | |
+|---|---|---|
+| ![Profilde İlişki kartı](iliski-tasarim/faz1-profil.jpg) | ![Teklif](iliski-tasarim/faz1-teklif.jpg) | ![Gelen teklif](iliski-tasarim/faz1-gelen.jpg) |
+| Profilde İlişki kartı | Teklif penceresi | Gelen teklif |
+| ![İlişkimiz](iliski-tasarim/faz1-iliskimiz.jpg) | ![Bitirme](iliski-tasarim/faz1-bitir.jpg) | ![Ayarlar](iliski-tasarim/faz1-ayarlar.jpg) |
+| İlişkimiz | Bitirme önizlemesi | İlişki Ayarları |
+
+**Bilinen eksikler (sonraki fazlar):**
+- Kalp Seviyesi, İDP, kutlama ve İlişki Merkezi: Faz 2.
+- Sıralamalar: Faz 3.
+
+Kalp görselleri gelene kadar kart, kodla çizilen tek bir pembe kalp gösterir.
+
 ## Teknik taslak (uygulayan için)
 
 - **Kayıt.** `bonds` tablosu (`kind = 'cift'`) ilişki kaydı olarak kalır; tablo tekrarı yok. Durumlar birebir eşleşir. Eski `/api/bonds/*` uçları ve eski APK akışı aynen çalışır. Teklif hediyesi `bonds` üstünde ayrı bir sütunda tutulur (`proposal_gift`; boş: Kalbim Seninle, ücretsiz: `free`).

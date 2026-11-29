@@ -719,6 +719,11 @@ export async function exportOf(c, uid) {
     rooms,
     family,
     bonds,
+    // İlişki (relationships.mjs, 151): which bond is my relationship, and my İlişki ayarları.
+    relationship: {
+      bond: num((await c.query('SELECT bond_id FROM relationship_members WHERE user_id = $1', [uid])).rows[0]?.bond_id ?? null),
+      prefs: (await c.query('SELECT show_profile, show_ranking, show_level, show_days, share_memories, mic_effect, entry_effect, notify, updated_at FROM relationship_prefs WHERE user_id = $1', [uid])).rows[0] ?? null,
+    },
     guard,
     // Profil izleri (profile-marks.mjs): the marks left on my photo (who, when, how it came off) and the ones I left.
     profileMarks: await marksDataOf(c, uid),

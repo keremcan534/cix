@@ -26,6 +26,7 @@ import { bondLevelsNow, isSoonGift, liveCatalog, useLiveCatalog } from '@/lib/li
 import { bondKindNow, bondRefusal, liveBondGift, liveBondsFor, liveEndBond, liveRequestBond, liveRespondBond, liveSetBondsHidden, liveWithdrawBond, loadBondRequests, loadBonds } from '@/lib/live/bonds';
 import { useApp } from '@/store';
 import { PROFILE_GRADIENT } from '@/components/profile-design';
+import { EndSheet, ProposalSheet } from '@/components/relationship';
 import { glass, makeStyles } from '@/theme';
 
 /** How many of a bond gift go at once from a row (the server's gift counts). */
@@ -171,6 +172,9 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
   const { live, bonds, hidden, requests, reload, left, more } = state;
   // The bond gift again: which row's, and to whom (the count is picked in a sheet).
   const [giftFor, setGiftFor] = useState<{ bond: Bond; to: User } | null>(null);
+  // İlişki (live): a Çift request goes through the proposal sheet; ending one through the end sheet.
+  const [proposing, setProposing] = useState(false);
+  const [endFor, setEndFor] = useState<Bond | null>(null);
 
   const shown = isMe || !hidden;
   const list = sortBonds(bonds).filter((b) => (seg === 'cift' ? b.kind === 'cift' : b.kind !== 'cift'));
@@ -206,6 +210,7 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
     const k = bondKindNow(kind);
     if (soonKind(kind)) return showAlert('Yakında', `${k.label} bağı yakında açılacak.`);
     if (isBlocked) return showAlert('Engelli kullanıcı', 'Engellediğin biriyle bağ kuramazsın.');
+    if (live && kind === 'cift') return void setProposing(true);
     if (live) return act(() => liveRequestBond(user.id, kind, undefined, k.price), `${k.label} isteği gönderildi. ${user.name} kabul edince ${k.gift} ona geçer; ${liveCatalog()?.bonds?.answerDays ?? 3} gün içinde yanıt gelmezse jetonların geri gelir.`);
     // Demo: the same limits the server checks, coins from this phone.
     if (ours || myRequest) return showAlert('Zaten var', `${user.name} ile zaten bir bağın ya da bekleyen isteğin var.`);
@@ -223,9 +228,15 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
     showAlert('İstek geri çekildi', 'Jetonların iade edildi.');
   };
 
-  const respond = (b: Bond, accept: boolean) => act(() => liveRespondBond(b.id, accept), accept ? `${BOND_KINDS[b.kind].label} bağınız kuruldu.` : 'İstek reddedildi, jetonlar gönderene döndü.');
+  const respond = (b: Bond, accept: boolean) =>
+    act(
+      () => liveRespondBond(b.id, accept),
+      b.kind === 'cift' ? (accept ? 'İlişkiniz başladı 💗' : `Teklif reddedildi${b.price > 0 ? ', jetonlar gönderene döndü' : ''}.`) : accept ? `${BOND_KINDS[b.kind].label} bağınız kuruldu.` : 'İstek reddedildi, jetonlar gönderene döndü.',
+    );
 
   const end = (b: Bond) => {
+    // İlişki: what ending ends and what stays first (spec §26).
+    if (live && b.kind === 'cift') return void setEndFor(b);
     const partner = b.partnerId === 'me' ? me : userById(b.partnerId);
     // Whose bond it is on someone else's profile: ours, so the other one is the profile's owner.
     const other = isMe ? partner : user;
@@ -393,12 +404,38 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
             : []
         }
       />
+      {live && !isMe && (
+        <ProposalSheet
+          visible={proposing}
+          to={{ id: user.id, name: user.name, avatarUrl: user.avatar ?? null }}
+          me={{ id: 'me', name: me.name, avatarUrl: me.avatar ?? null }}
+          onClose={() => setProposing(false)}
+          onSent={() => {
+            setProposing(false);
+            reload();
+          }}
+        />
+      )}
+      {endFor && (
+        <EndSheet
+          id={Number(endFor.id)}
+          visible
+          onClose={() => setEndFor(null)}
+          onEnded={() => {
+            setEndFor(null);
+            reload();
+            showAlert('İlişki bitti');
+          }}
+        />
+      )}
       <ActionSheet
         visible={kindSheet}
         title={`${user.name} ile bağ kur`}
         onClose={() => setKindSheet(false)}
         options={BOND_ORDER.map((kind) => {
           const k = bondKindNow(kind);
+          // İlişki (live): Çift is a relationship proposal, its gift picked in the sheet (İlk Bağ is free).
+          if (live && kind === 'cift') return { label: 'İlişki teklifi · hediyeni seç', icon: k.icon, onPress: () => void request(kind) };
           return { label: soonKind(kind) ? `${k.label} · Yakında` : `${k.label} · ${k.gift} · ${k.price.toLocaleString('tr-TR')} jeton`, icon: k.icon, onPress: () => void request(kind) };
         })}
       />
@@ -483,6 +520,10 @@ function RequestRow({ bond, now, mine, children }: { bond: Bond; now: number; mi
   const partner = userById(bond.partnerId);
   const k = BOND_KINDS[bond.kind];
   const left = bond.expiresAt ? Math.max(0, Math.ceil((Date.parse(bond.expiresAt) - now) / 3_600_000)) : 0;
+  // İlişki: a Çift request is a proposal with its own gift (İlk Bağ: free) and maybe a note.
+  const rel = bond.kind === 'cift';
+  const gift = rel && bond.proposalGift ? bond.proposalGift.name : k.gift;
+  const cost = bond.price > 0 ? `${bond.price.toLocaleString('tr-TR')} jeton` : 'ücretsiz';
   return (
     <View style={styles.request}>
       <Pressable onPress={() => router.push(`/kullanici/${partner.id}`)}>
@@ -490,11 +531,16 @@ function RequestRow({ bond, now, mine, children }: { bond: Bond; now: number; mi
       </Pressable>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.requestText} numberOfLines={2}>
-          {mine ? `${partner.name} · ${k.label} isteğin` : `${partner.name} seninle ${k.label} bağı kurmak istiyor`}
+          {rel ? (mine ? `${partner.name} · ilişki teklifin` : `${partner.name} sana ilişki teklif etti`) : mine ? `${partner.name} · ${k.label} isteğin` : `${partner.name} seninle ${k.label} bağı kurmak istiyor`}
         </Text>
         <Text style={[styles.meta, { fontSize: 12 }]} numberOfLines={2}>
-          {k.gift} · {bond.price.toLocaleString('tr-TR')} jeton · {left > 24 ? `${Math.ceil(left / 24)} gün` : `${left} saat`} içinde {mine ? 'yanıt bekleniyor' : 'yanıtla'}
+          {gift} · {cost} · {left > 24 ? `${Math.ceil(left / 24)} gün` : `${left} saat`} içinde {mine ? 'yanıt bekleniyor' : 'yanıtla'}
         </Text>
+        {rel && bond.note ? (
+          <Text style={[styles.meta, { fontSize: 12, fontStyle: 'italic' }]} numberOfLines={3}>
+            “{bond.note}”
+          </Text>
+        ) : null}
         <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'flex-end', marginTop: 6 }}>{children}</View>
       </View>
     </View>

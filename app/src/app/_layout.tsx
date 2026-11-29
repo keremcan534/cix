@@ -158,6 +158,9 @@ function RootStack() {
           <Stack.Screen name="davet" />
           <Stack.Screen name="seviye" />
           <Stack.Screen name="oda-seviye" />
+          {/* İlişki (docs/ILISKI_SISTEMI_PLAN.md): my relationship, its proposals and its settings. */}
+          <Stack.Screen name="iliski/index" />
+          <Stack.Screen name="iliski/ayarlar" />
           <Stack.Screen name="koruma/index" />
           <Stack.Screen name="koruma/kurallar" />
           <Stack.Screen name="kabile/index" />
