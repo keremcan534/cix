@@ -92,8 +92,8 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
 - **Koltuk renkleri:** odadaki boş ve kilitli mikrofonların rengi. Oda sahibi rengi odası için alır, odadaki herkes görür.
   - Her rengin adı, rengi, fiyatı ve süresi (gün; 0 = süresiz) değişir; uygulamanın altı renginin rengi de. **Yeni koltuk rengi** ile renk eklenir.
   - **Renk:** renk seçici ve hazır yumuşak tonlar. Önizleme telefondaki gibidir: boş ve kilitli koltuk, minder seçilen renge boyanır, altın kenarı, ayakları ve kilidi aynı kalır.
-  - **Gümüş** her odanın ücretsiz, varsayılan rengidir: adı ve rengi değişir; fiyatı ve süresi olmaz, satıştan kalkmaz.
-  - Süreli bir rengin süresi bitince oda bir dakika içinde Gümüş'e döner. Süre içinde oda o renge ücretsiz geri döner.
+  - **Lila** her odanın ücretsiz, varsayılan rengidir (29 Kasım 2026, sahiplerin isteği; önce Gümüş'tü): adı ve rengi değişir; fiyatı ve süresi olmaz, satıştan kalkmaz. Gümüş dahil diğer bütün renkler ücretlidir (Gümüş 2.000 jeton, panelden değişir). Hiç renk almamış odalar kendiliğinden lila görünür; renk almış odalar kendi rengini korur. Eski APK lilayı tanımaz, o odayı kendi varsayılanıyla çizer.
+  - Süreli bir rengin süresi bitince oda bir dakika içinde Lila'ya döner. Süre içinde oda o renge ücretsiz geri döner.
   - Fiyatı ya da süreyi değiştirmek önceden alanları etkilemez. Süre gelmeden önce alınmış renkler süresizdir.
   - Kartta rengin kaç odada olduğu yazar. Bir odada olan renk silinmez; satıştan kaldırılır (alan odalar süresi bitene kadar kullanır).
   - Renkte VIP seviyesi yoktur.

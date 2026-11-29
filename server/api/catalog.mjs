@@ -367,13 +367,15 @@ export function labelOf(item) {
 }
 
 // --- Koltuk rengi (room-seat-color.mjs): the color of a room's empty mics, bought for the room by its owner; silver
-// is the free default (the owner's request, 17 Nov: soft colors, light pink, khaki, silver for every room). The app
+// was the free default (the owner's request, 17 Nov: soft colors, light pink, khaki, silver for every room); since 29 Nov
+// lilac is every room's free color and all the others are paid (silver too). The app
 // draws a seat in any color (its cushion tinted, its gold kept), so Yönetim › Mağaza › Koltuk renkleri changes these
 // (name, price, days, color) and adds more (shop-items.mjs kind seat). In step with the app (app/src/data/
 // seat-colors.ts SEAT_COLORS); the catalog test fails when they drift.
 /** [id, name, price in coins, color] */
 const SEAT_COLOR_ROWS = [
-  ['gumus', 'Gümüş', 0, '#D5DAE1'],
+  ['lila', 'Lila', 0, '#C8A8E9'],
+  ['gumus', 'Gümüş', 2_000, '#D5DAE1'],
   ['pembe', 'Açık Pembe', 2_000, '#F4B6C8'],
   ['kirmizi', 'Kırmızı', 2_000, '#D2453F'],
   ['turuncu', 'Turuncu', 2_000, '#EE9447'],
@@ -382,10 +384,11 @@ const SEAT_COLOR_ROWS = [
 ];
 export const SEAT_COLORS = new Map(SEAT_COLOR_ROWS.map(([id, name, price, color]) => [id, Object.freeze({ id, name, price, color })]));
 /** Every room's color until its owner picks another (stored as none). */
-export const SEAT_DEFAULT = 'gumus';
+export const SEAT_DEFAULT = 'lila';
 /**
  * What an older app shows for each color (its compiled list, before the panel): it sends no price, so it may buy a
- * color only while the server's price is this one and the color is kept for good; else it is told to update.
+ * color only while the server's price is this one and the color is kept for good; else it is told to update. Lilac
+ * isn't in an older app's list: it draws a room's lilac as its own default (silver).
  */
 export const SEAT_PRICES_OLD_APP = Object.freeze({ turkuaz: 0, pembe: 2_000, kirmizi: 2_000, turuncu: 2_000, yesil: 2_000, gumus: 3_000 });
 
