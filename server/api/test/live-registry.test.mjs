@@ -19,9 +19,11 @@ import {
   checkChange,
   compareVersion,
   configOf,
+  dayOf,
   defaultsOf,
   effectiveOf,
   exchangeOk,
+  firstEndDay,
   impactOf,
   isBig,
   snapshotOf,
@@ -154,6 +156,7 @@ describe('defaults are today', () => {
       guard_threshold_per_level: 50_000,
       guard_threshold_days: 7,
       mark_hours: 24,
+      family_owner_streamer_ends: null,
       bond_levels: '0, 10, 30, 60, 100, 200, 400, 700, 1200, 2000, 3000, 4500, 6500, 9000, 12000, 16000, 21000, 27000, 35000, 45000',
       family_rank_names: 'Aile Reisi, Reis Yardımcısı, Aile Yöneticisi, Kıdemli Üye, Aile Üyesi',
       family_categories: 'Sohbet ve arkadaşlık, Eğlence, Oyun, Müzik, Kültür ve sanat, Rekabet, Sosyal dayanışma, Karma',
@@ -482,6 +485,7 @@ describe('defaults are today', () => {
       'guard_threshold_per_level',
       'guard_threshold_days',
       'mark_hours',
+      'family_owner_streamer_ends',
       'bond_levels',
       'family_rank_names',
       'family_categories',
@@ -945,6 +949,54 @@ describe('Kazanç duyurusu', () => {
     assert.equal(impactOf('lucky_announce_min_coins', 500, 0), 'Şanslı hediyede her kazanç bütün odalarda duyurulur.');
     assert.equal(snapshotOf([]).luckyAnnounceMinCoins, 0);
     assert.equal(snapshotOf([{ key: 'lucky_announce_min_coins', value: 2_000 }]).luckyAnnounceMinCoins, 2_000);
+  });
+});
+
+describe('Aile liderliğinin yayıncılık hakkı: bitiş günü', () => {
+  const KEY = 'family_owner_streamer_ends';
+  // 5 Nov 2026, 15:00 in Istanbul.
+  test('gün iki yazılışla, takvimde olan bir gün; boş: bitiş yok', () => {
+    assert.equal(validate(KEY, '2027-01-15'), '2027-01-15');
+    assert.equal(validate(KEY, ' 15.01.2027 '), '2027-01-15');
+    assert.equal(validate(KEY, '5/1/2027'), '2027-01-05');
+    assert.equal(validate(KEY, '15,01,2027'), '2027-01-15');
+    assert.equal(validate(KEY, '15-01-2027'), '2027-01-15');
+    assert.equal(validate(KEY, ''), '');
+    assert.equal(validate(KEY, null), null);
+    for (const v of ['2027-02-29', '31.04.2027', '15 Ocak 2027', '2027-1-15T00:00', 'yarın']) refused(() => validate(KEY, v), /geçerli bir tarih/);
+    for (const v of [20270115, true, ['2027-01-15']]) refused(() => validate(KEY, v), /tarih olmalı/);
+    refused(() => validate(KEY, '2101-01-01'), /2026 ile 2100/);
+    assert.equal(dayOf('2028-02-29'), '2028-02-29');
+    assert.equal(snapshotOf([{ key: KEY, value: '2027-01-15' }]).familyOwnerStreamerEnds, '2027-01-15');
+    assert.equal(snapshotOf([{ key: KEY, value: '' }]).familyOwnerStreamerEnds, null);
+    assert.equal(snapshotOf([]).familyOwnerStreamerEnds, null);
+  });
+
+  test('en erken 30 tam gün sonrası (İstanbul günü); kaldırmak her zaman olur; her değişiklik iki kez sorulur', () => {
+    // NOW + 30 days is 5 Dec 2026, 15:00 in Istanbul: that day has begun, so the first day is 6 Dec.
+    assert.equal(firstEndDay(NOW), '2026-12-06');
+    assert.equal(firstEndDay(Date.parse('2026-11-05T00:00:00+03:00')), '2026-12-05');
+    refused(() => checkChange(KEY, null, '2026-12-05', { now: NOW }), /en erken 6 Aralık 2026 olabilir: etkilenen kişilere en az 30 gün önceden haber verilir/);
+    checkChange(KEY, null, '2026-12-06', { now: NOW });
+    // Moving a day later or earlier keeps the 30 days; a day that came already can't be brought back (also by a rollback).
+    checkChange(KEY, '2026-12-20', '2026-12-10', { now: NOW });
+    refused(() => checkChange(KEY, '2026-12-20', '2026-11-20', { now: NOW }), /en erken/);
+    checkChange(KEY, '2026-11-01', null, { now: NOW });
+    checkChange(KEY, '2026-12-20', null, { now: NOW });
+    for (const [a, b] of [[null, '2026-12-20'], ['2026-12-20', null], ['2026-12-20', '2026-12-21']]) assert.equal(isBig(KEY, a, b), true);
+  });
+
+  test('önizleme kime ne olduğunu söyler', () => {
+    const set = impactOf(KEY, null, '2026-12-20', { now: NOW });
+    assert.match(set, /^20 Aralık 2026 \(İstanbul saatiyle 00\.00\) itibaren aile liderliği kimseyi yayıncı yapmaz/);
+    assert.match(set, /erkek liderler ayrıca Para Çek ve Jeton Noktası’na elmas bozdurma hakkını kaybeder/);
+    assert.match(set, /Kazanılmış elmaslar ve o güne kadar açılmış çekim talepleri olduğu gibi kalır/);
+    assert.match(set, /Ajans sahipleri, ajanstaki ve yönetimdeki kadın yayıncılar etkilenmez/);
+    assert.match(set, /SimilarClub Sistem’den bildirim gider/);
+    assert.match(impactOf(KEY, '2026-12-20', '2026-12-27', { now: NOW }), /Önceki gün \(20 Aralık 2026\) geçersiz olur/);
+    assert.match(impactOf(KEY, '2026-12-20', null, { now: NOW }), /20 Aralık 2026 için duyurulan değişiklik iptal olur/);
+    assert.match(impactOf(KEY, '2026-11-01', null, { now: NOW, next: { family_cashout_members: 25 } }), /yeniden yayıncı sayılır: en az 25 üyeli/);
+    assert.equal(impactOf(KEY, null, null, { now: NOW }), 'Görünür bir etkisi yok.');
   });
 });
 
