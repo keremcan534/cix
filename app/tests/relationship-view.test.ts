@@ -4,7 +4,32 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { END_TEXTS, KEEP_TEXTS, PREF_DEFAULTS, PREF_ROWS, RULES_DEFAULT, parseMine, parsePrefs, parsePreview, parseProposal, parseRules, parseSeen, proposalConditions, timeLeft } from '@/lib/relationship-view';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+import {
+  END_TEXTS,
+  HEART_STEPS,
+  KEEP_TEXTS,
+  PREF_DEFAULTS,
+  PREF_ROWS,
+  RULES_DEFAULT,
+  heartOf,
+  heartProgressText,
+  lookAt,
+  parseHeart,
+  parseLooks,
+  parseMine,
+  parsePrefs,
+  parsePreview,
+  parseProposal,
+  parseRules,
+  parseSeen,
+  parseSteps,
+  parseXpPage,
+  proposalConditions,
+  timeLeft,
+} from '@/lib/relationship-view';
 // Plain JavaScript module of the server; TypeScript reads it through allowJs.
 import * as server from '../../server/api/relationship-rules.mjs';
 
@@ -61,5 +86,88 @@ describe('İlişki: sunucunun cevabı', () => {
     assert.match(c[1], /Can 24 saat içinde/);
     assert.match(c[2], /jeton harcanmaz/);
     assert.match(proposalConditions(RULES_DEFAULT, 'Can', true)[2], /bekletilir/);
+  });
+});
+
+describe('Kalp Seviyesi (Faz 2)', () => {
+  test('on seviye, puanlar ve unvanlar sunucununkiyle aynı', () => {
+    assert.deepEqual(HEART_STEPS.map((x) => x.xp), server.REL_LEVELS);
+    assert.deepEqual(HEART_STEPS.map((x) => x.title), server.REL_TITLES);
+    assert.deepEqual(HEART_STEPS, server.relLevelTable(null));
+    assert.deepEqual(RULES_DEFAULT.levels, HEART_STEPS);
+  });
+
+  test('uygulamanın kalbi sunucunun hesabıyla aynı (her seviye sınırında)', () => {
+    const table = server.relLevelTable(null);
+    for (const xp of [0, 1, 499, 500, 501, 1499, 1500, 3999, 4000, 9999, 10000, 24999, 25000, 59999, 60000, 149999, 150000, 349999, 350000, 749999, 750000, 9_000_000]) {
+      const s = server.heartView(xp, table);
+      assert.deepEqual(heartOf(xp), s, `${xp} İDP`);
+      assert.deepEqual(parseHeart(s), s, `${xp} İDP cevabı aynen okunur`);
+    }
+    assert.equal(heartOf(-50).level, 1);
+  });
+
+  test('bozuk seviye listesi ve kalp çökertmez', () => {
+    for (const bad of [null, 'x', [], [{ xp: 0 }], [{ xp: 5 }, { xp: 10 }], [{ xp: 0 }, { xp: 0 }], [{ xp: 0 }, { xp: -1 }], Array.from({ length: 30 }, (_, i) => ({ xp: i }))]) {
+      assert.deepEqual(parseSteps(bad), HEART_STEPS);
+    }
+    const two = parseSteps([{ xp: 0, title: 'A' }, { xp: 100 }]);
+    assert.deepEqual(two, [{ level: 1, title: 'A', xp: 0 }, { level: 2, title: 'Lv.2', xp: 100 }]);
+    for (const bad of [null, {}, { level: 0 }, { level: 1.5 }, { level: '3' }]) assert.equal(parseHeart(bad), null);
+    const h = parseHeart({ level: 4, xp: 'çok', progress: 400, next: { level: 5 } });
+    assert.deepEqual([h?.title, h?.xp, h?.progress, h?.next], ['Uyum', 0, 100, null]);
+  });
+
+  test('panelin kalp görünüşleri: geçersiz adres atlanır, eksik seviye alttakini kullanır', () => {
+    const looks = parseLooks({
+      2: { art: { url: '/media/kalp2.png', v: 'abc' }, size: 1.4 },
+      5: { motion: { url: 'https://cdn.example/k5.webp' }, size: 9 },
+      7: { art: { url: 'javascript:alert(1)' } },
+      x: { art: { url: '/a.png' } },
+      40: { art: { url: '/a.png' } },
+    });
+    assert.deepEqual(Object.keys(looks), ['2', '5']);
+    assert.equal(looks[2].art, '/media/kalp2.png?v=abc');
+    assert.equal(looks[2].size, 1.4);
+    assert.equal(looks[5].size, 1, 'boyut 1–3 dışında: 1');
+    assert.equal(lookAt(looks, 1), null, 'altında tasarım yok: uygulamanın kalbi');
+    assert.equal(lookAt(looks, 4), looks[2]);
+    assert.equal(lookAt(looks, 7), looks[5]);
+    assert.deepEqual(parseRules({ looks: 'bozuk' }).looks, {});
+  });
+
+  test('ilişkim: kalp, haklar, bugünkü deneyim, son puanlar ve kutlama', () => {
+    const old = parseMine({ id: 7, partner: person('b') });
+    assert.deepEqual([old?.heart.level, old?.heart.xp, old?.celebrate, old?.today, old?.recent], [1, 0, null, null, []], 'eski sunucu: Lv1');
+    const mine = parseMine({
+      id: 7,
+      partner: person('b'),
+      heart: server.heartView(1600, server.relLevelTable(null)),
+      privileges: [{ key: 'REL_CENTER', label: 'İlişki Merkezi', level: 1, ready: true }, { key: 'X', level: 2 }],
+      nextPrivileges: [{ key: 'REL_CARD', label: 'Kart', level: 4, ready: false }],
+      celebrate: { from: 1, to: 3, title: 'Gönül Bağı', opened: [{ key: 'REL_DAYS', label: 'Gün sayacı', level: 2, ready: true }] },
+      today: { xp: 40, cap: 300, sources: [{ key: 'visit', label: 'Ziyaret', xp: 10, cap: 10 }, { label: 'anahtarsız' }], visit: { me: true }, messages: { me: 2 } },
+      recent: [{ id: 1, source: 'gift', label: 'Hediye', xp: 50, coins: 5000, day: '2026-11-29', at: null }, { id: 'x', xp: 3 }],
+    });
+    assert.deepEqual([mine?.heart.level, mine?.heart.title], [3, 'Gönül Bağı']);
+    assert.equal(mine?.privileges.length, 1, 'etiketsiz hak atlanır');
+    assert.equal(mine?.nextPrivileges[0].ready, false);
+    assert.deepEqual([mine?.celebrate?.from, mine?.celebrate?.to, mine?.celebrate?.opened.length], [1, 3, 1]);
+    assert.deepEqual(mine?.today?.sources.map((x) => x.key), ['visit']);
+    assert.deepEqual([mine?.today?.visit, mine?.today?.messages], [{ me: true, partner: false }, { me: 2, partner: 0, need: 3 }]);
+    assert.deepEqual(mine?.recent.map((e) => e.id), [1]);
+    assert.equal(parseMine({ id: 7, partner: person('b'), celebrate: { from: 3, to: 3 } })?.celebrate, null, 'aynı seviye kutlanmaz');
+    assert.equal(parseSeen({ id: 7, a: person('a'), b: person('b'), heart: { level: 2, xp: 600 } })?.heart?.level, 2);
+    assert.deepEqual(parseSeen({ id: 7, a: person('a'), b: person('b'), perks: ['REL_CARD', 3, null] })?.perks, ['REL_CARD']);
+    assert.deepEqual(parseSeen({ id: 7, a: person('a'), b: person('b') })?.perks, [], 'eski sunucu: düz kart');
+    assert.deepEqual(parseXpPage({ events: 'x', next: 'y' }), { events: [], next: null });
+  });
+
+  test('ilerleme yazısı ve uygulamanın kalp resimleri', () => {
+    assert.equal(heartProgressText(heartOf(12480)), '12.480 / 25.000 İDP');
+    assert.equal(heartProgressText(heartOf(800000)), '800.000 İDP · en yüksek seviye');
+    for (let lv = 1; lv <= 10; lv++) {
+      for (const f of [`kalp-${lv}.png`, `kalp-${lv}-s.png`]) assert.ok(existsSync(join(import.meta.dirname, '..', 'assets', 'hearts', 'iliski', f)), f);
+    }
   });
 });

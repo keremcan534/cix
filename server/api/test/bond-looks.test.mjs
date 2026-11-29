@@ -72,11 +72,13 @@ const same = (a, b) => assert.equal(keyIn(a), keyIn(b));
 describe('Bağ işaretleri', () => {
   test('panel her türü ve 20 seviyeyi gösterir; yalnız yönetici', async () => {
     const p = await panel();
+    // The bond kinds' 20 levels, and İlişki's Kalp Seviyesi hearts (10 levels by default, relationship-rules.mjs).
     assert.deepEqual(
-      p.kinds.map((k) => k.kind),
-      ['cift', 'kardes', 'baci', 'agabey', 'abla', 'yenge', 'enishte', 'kanka'],
+      p.kinds.map((k) => [k.kind, k.levels]),
+      [['cift', 20], ['kardes', 20], ['baci', 20], ['agabey', 20], ['abla', 20], ['yenge', 20], ['enishte', 20], ['kanka', 20], ['kalp', 10]],
     );
     assert.equal(p.kinds[0].label, 'Çift');
+    assert.equal(p.kinds.at(-1).label, 'Kalp Seviyesi');
     assert.equal(p.levels, 20);
     assert.equal(p.storage, true);
     assert.equal(p.limits.sizeMax, 3);
@@ -140,6 +142,7 @@ describe('Bağ işaretleri', () => {
     await refused(save({ kind: 'dost', level: 1, art: await still() }), 400, /Bağ türü/);
     await refused(save({ kind: 'cift', level: 21, art: await still() }), 400, /Seviye 1–20/);
     await refused(save({ kind: 'cift', level: 0, art: await still() }), 400, /Seviye 1–20/);
+    await refused(save({ kind: 'kalp', level: 11, art: await still() }), 400, /Seviye 1–10/);
     await refused(save({ kind: 'cift', level: 1 }), 400, /Değişecek bir şey yok/);
     await refused(save({ kind: 'cift', level: 1, art: await still(), size: 4 }), 400, /Boyut 1–3/);
     await refused(save({ kind: 'cift', level: 1, art: await upload('shopframe', png(256, 200), 'image/png') }), 400, /kare/);

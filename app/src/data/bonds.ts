@@ -121,6 +121,8 @@ export type Bond = {
   expiresAt: string | null;
   /** İlişki (a Çift bond): it is the two's relationship; the proposal's gift ('free': İlk Bağ) and note. */
   relationship?: boolean;
+  /** Its Kalp Seviyesi (Faz 2), to its two people only; null: not a relationship, or an older server. */
+  heartLevel?: number | null;
   proposalGift?: { id: string; name: string } | null;
   note?: string | null;
 };

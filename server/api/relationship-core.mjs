@@ -4,6 +4,7 @@ import { HttpError, ageOf, liveBan, text, assertClean } from './core.mjs';
 import { builtinGift, checkShownPrice, giftSoon, proposalGiftOf } from './custom-gifts.mjs';
 import { live } from './live-settings.mjs';
 import { DEFAULT_PROPOSAL_GIFT, FREE_PROPOSAL, FREE_PROPOSAL_NAME, eligibility, relRulesOf } from './relationship-rules.mjs';
+import { queueXp } from './relationship-xp.mjs';
 
 /** İlişki's numbers now (Canlı ayarlar › İlişki). */
 export const relRules = (s = live()) => relRulesOf(s);
@@ -93,4 +94,6 @@ export async function startRelationship(c, bond) {
     [bond.pair_lo, bond.pair_hi],
   );
   await c.query('INSERT INTO relationship_members (user_id, bond_id) VALUES ($1, $3), ($2, $3)', [bond.a, bond.b, bond.id]);
+  // The proposal's gift was a gift to the partner: its coins count for the first day's İDP (relationship-xp.mjs).
+  if (Number(bond.held_coins) > 0) await queueXp(c, { bondId: Number(bond.id), source: 'gift', key: `gift:proposal:${bond.id}`, amount: Number(bond.held_coins), byA: true });
 }

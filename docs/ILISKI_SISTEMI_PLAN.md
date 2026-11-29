@@ -234,6 +234,87 @@ Hepsi panelden değişir.
 
 Kalp görselleri gelene kadar kart, kodla çizilen tek bir pembe kalp gösterir.
 
+## Faz 2: yapılanlar (29 Kasım 2026)
+
+**Kullanıcı ne görür (yeni APK):**
+- **Kalp Seviyesi:** ilişkinin 10 seviyesi var, İlk Kıvılcım'dan Efsanevi Aşk'a. Her seviyenin kendi kalbi var, profildeki İlişki kartında, İlişki Merkezi'nde ve Bağlar'da görünür.
+- **İlişki Deneyimi (İDP)** kendiliğinden birikir:
+
+  | Ne yapınca | İDP | Günde en çok |
+  |---|---|---|
+  | İkiniz de aynı gün İlişki Merkezi'ni açınca | 10 | 10 |
+  | İkiniz de birbirinize en az 3 mesaj yazınca | 20 | 20 |
+  | Aynı sesli odada her 10 dakika | 10 | 60 |
+  | İkiniz mikrofonda konuşurken her 10 dakika | 20 | 40 |
+  | Partnere hediye: her 100 jeton | 1 | 100 |
+  | İkiniz de o gün bir şey yaptıysanız (geçerli gün) | 5 | 5 |
+  | **Bir günde toplam** | | **500** |
+
+  Hazır ve otomatik mesajlar sayılmaz. Hediyede kombo çarpanı yok. Puan hareketsizlikten düşmez. Para harcamadan da büyür.
+- **Canlı değişim:** puan gelince kalp, çubuk ve seviye iki telefonda da hemen değişir (canlı hat).
+- **Seviye atlama kutlaması:** her telefonda bir kez, hangi ekran açıksa orada çıkar.
+  - Eski kalp yenisine dönüşür. "Tebrikler! … ile birlikte … seviyesine ulaştınız." yazar ve açılan ayrıcalıklar listelenir.
+  - Aynı anda birkaç seviye atlanırsa tek kutlama olur.
+  - Telefon kapalıyken atlanan seviye, uygulama açılınca kutlanır.
+  - Arama sırasında beklenir. "Animasyonları azalt" açıkken kalpler durur.
+  - İkisine SimilarClub Sistem bildirimi ve (açık olana) bildirim gider.
+- **İlişki Merkezi** (`/iliski`, ilk hali):
+  - ikiniz ve aranızda seviyenin kalbi, unvan, kaçıncı gün;
+  - İDP çubuğu, sonraki seviye için kalan puan ve o seviyenin açacağı haklar;
+  - **Bugünkü deneyim:** kaynak kaynak bugün kazanılan ve sınır, kim ne yaptı (ziyaret ✓, mesaj 2/3…);
+  - son kazanılan puanlar;
+  - ayrıcalıklarınız (hazır olanlar ✓, gelecekler "yakında").
+- **Kalp Seviyeleri** ekranı: on seviye, her birinin kalbi, unvanı, puanı ve hakları. Siz neredeyseniz işaretli.
+- **Lv3 ayrıcalıkları gerçekten açılır:** profildeki İlişki kartı daha koyu ve parlak kenarlı olur (Özel ilişki kartı), iki fotoğraf arasındaki bağda ışık akar (Animasyonlu profil bağlantısı). "Seviyeyi göster" kapalıysa kart düz kalır, seviyeyi ele vermez.
+- Bağlar'da ilişki satırında "Kalp Lv.N · İlişki Merkezi" rozeti (yalnız ikinize).
+
+**Henüz gelmeyen ayrıcalıklar** (listede "yakında" yazar, hiçbir yerde açılmış gibi gösterilmez):
+- Lv1: İlişki görevleri, Sıralamaya katılım
+- Lv2: Partner mesaj balonu, İlk çift emojileri
+- Lv3: Anı defteri
+- Lv4: Mikrofon bağlantı efekti, Sohbet temaları
+- Lv5: Çift giriş animasyonu, İlişki hediye kategorisi
+- Lv6–10: Kristal çerçeve, gelişmiş emojiler, Altın koleksiyon, gelişmiş mikrofon bağlantısı, Elmas profil, Merkez teması, Sonsuzluk animasyonu, gelişmiş ortak profil, Efsanevi giriş, Efsanevi koleksiyon, üst seviye profil
+
+Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kaynakları gelince açılır. Sayıları Canlı ayarlar'da duruyor.
+
+**Panel:**
+- Canlı ayarlar › **İlişki:** her kaynağın İDP'si ve günlük sınırı, günlük toplam, 10 seviyenin eşiği ve unvanı.
+- Hediyeler › Bağ işaretleri › **Kalp Seviyesi:** her seviyeye kendi kalbiniz yüklenir (PNG, WebP, hareketli WebP, SVGA). Yüklenmeyen seviye bir alttakini, hiç yoksa uygulamanın kendi kalbini gösterir.
+- Kullanıcılar ve güvenlik › **İlişkiler:**
+  - özet: seviye dağılımı, bugün kazanılan İDP;
+  - listede her çiftin kalbi ve puanı;
+  - **İDP düzelt:** gerekçe zorunlu, denetim kaydına yazılır.
+
+**Mevcut ilişkiler:**
+- Eski Çift puanlarıyla başlar: jeton / 100 + sohbet puanı (karar 5).
+- Ulaştıkları seviye kutlanmış sayılır: kimseye eski bir seviye için kutlama çıkmaz.
+
+**Eski APK'lar:**
+- Hiçbir şey bozulmaz. Bağ satırını eskisi gibi görür.
+- Puan onlar için de birikir: hediye, mesaj ve oda sayılır.
+- Kalbi, Merkez'i ve kutlamayı görmez. Ziyaret puanı için yeni APK gerekir.
+
+**Kalp görselleri:**
+- Uygulamanın kendi 10 kalbi, tasarım taslağındaki kalplerden çizildi (`app/assets/hearts/iliski`).
+- Kendi tasarımlarınızı panelden seviye seviye yükleyebilirsiniz.
+- Sizden istenen: her seviye için saydam kare kalp. Durağan PNG ya da WebP, ayrıca hareketli WebP ya da SVGA. Seviye numarası resmin içinde olmasın, uygulama yanına yazar.
+
+**Uygulamadan gerçek görüntüler** (yerel sunucu, örnek çift Elif ve Can: 12.384 İDP, Lv5 Derin Bağ; açık tema, kutlamanın bir de koyusu):
+
+| | | |
+|---|---|---|
+| ![Kutlama](iliski-tasarim/faz2-kutlama.jpg) | ![İlişki Merkezi](iliski-tasarim/faz2-merkez.jpg) | ![Bugünkü deneyim](iliski-tasarim/faz2-bugun.jpg) |
+| Seviye atlama kutlaması | İlişki Merkezi | Bugünkü deneyim |
+| ![Kalp Seviyeleri](iliski-tasarim/faz2-seviyeler.jpg) | ![Profil](iliski-tasarim/faz2-profil.jpg) | ![Bağlar](iliski-tasarim/faz2-baglar.jpg) |
+| Kalp Seviyeleri | Profilde Lv3+ özel kart | Bağlar'da kalp rozeti |
+| ![Kutlama koyu](iliski-tasarim/faz2-kutlama-koyu.jpg) | | |
+| Kutlama, koyu tema | | |
+
+**Bilinen eksikler:**
+- Sıralamalar ve ödüller: Faz 3.
+- Bir çiftin profilini açık tutan üçüncü kişi yeni seviyeyi sayfayı yeniden açınca görür. Canlı değişim yalnız çiftin iki telefonunda olur.
+
 ## Teknik taslak (uygulayan için)
 
 - **Kayıt.** `bonds` tablosu (`kind = 'cift'`) ilişki kaydı olarak kalır; tablo tekrarı yok. Durumlar birebir eşleşir. Eski `/api/bonds/*` uçları ve eski APK akışı aynen çalışır. Teklif hediyesi `bonds` üstünde ayrı bir sütunda tutulur (`proposal_gift`; boş: Kalbim Seninle, ücretsiz: `free`).

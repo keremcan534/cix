@@ -40,6 +40,7 @@ import { live } from './live-settings.mjs';
 import { HOLD_COLUMNS, answerHolds, holdMessage, holdView, replySeconds } from './message-holds.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { bondTalk } from './bonds.mjs';
+import { messageXp } from './relationship-xp.mjs';
 import { checkSequence, getRules, isNumberOnly } from './contact-filter.mjs';
 import { DUP_LIMIT, DUP_MESSAGE, QUALITY_MESSAGE, checkQuality, dupKey } from './message-quality.mjs';
 import { verifyUpload } from './media.mjs';
@@ -303,6 +304,8 @@ export const messageRoutes = {
       .catch((e) => console.error('message push', e.message));
     // Talking back and forth raises a bond; never fails the message.
     bondTalk(me.id, to, Number(row.id)).catch((e) => console.error('bond talk', e.message));
+    // Partners writing to each other count for their İlişki Deneyimi (relationship-xp.mjs); never fails the message.
+    messageXp(me.id, to, source).catch((e) => console.error('relationship chat', e.message));
     // An answer to an automatic message counts for the matching; never fails the message.
     noteAutoReply(me.id, to).catch((e) => console.error('auto reply', e.message));
     // My answer settles the paid messages of theirs waiting for it (message-holds.mjs). A failure here is settled by

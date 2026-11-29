@@ -3,7 +3,7 @@
 // (lib/live/bonds: liveRequestBond with a proposal, liveRespondBond, liveEndBond). Open screens read again when the
 // live line says a bond or a relationship changed ('bond' with every proposal, answer and end; 'relationship' when the
 // partner changes a setting), so both partners see the same at once.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
 import { liveMode, rememberUser, toLocal, toServer } from '@/lib/live';
@@ -11,12 +11,17 @@ import { onLine } from '@/lib/live/live-line';
 import {
   RULES_DEFAULT,
   parseMine,
+  parsePrivileges,
+  parseSteps,
+  parseXpPage,
   parsePrefs,
   parsePreview,
   parseProposal,
   parseRules,
   parseSeen,
   type EndPreview,
+  type HeartLook,
+  type HeartStep,
   type MyRelationship,
   type Proposal,
   type RelPerson,
@@ -34,18 +39,45 @@ const local = (p: RelPerson): RelPerson => {
 
 export type RelationshipMe = { relationship: MyRelationship | null; incoming: Proposal[]; outgoing: Proposal[]; prefs: RelPrefs; rules: RelRules };
 
+// The hearts staff designed and the level steps, as the last answer had them (every KalpHeart reads them).
+let looks: Record<number, HeartLook> = {};
+let steps: HeartStep[] = RULES_DEFAULT.levels;
+const subs = new Set<() => void>();
+function remember(r: RelRules) {
+  looks = r.looks;
+  steps = r.levels;
+  subs.forEach((f) => f());
+}
+const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
+export const useHeartLooks = () => useSyncExternalStore(subscribe, () => looks);
+export const useHeartSteps = () => useSyncExternalStore(subscribe, () => steps);
+
 export async function loadRelationshipMe(): Promise<RelationshipMe> {
   const r = await api.relationshipMe();
   const mine = parseMine(r.relationship);
+  const rules = parseRules(r.rules);
+  remember(rules);
   const props = (v: unknown) => (Array.isArray(v) ? v.map(parseProposal).filter((p): p is Proposal => !!p).map((p) => ({ ...p, from: local(p.from), to: local(p.to) })) : []);
   return {
     relationship: mine ? { ...mine, partner: local(mine.partner) } : null,
     incoming: props(r.incoming),
     outgoing: props(r.outgoing),
     prefs: parsePrefs(r.prefs),
-    rules: parseRules(r.rules),
+    rules,
   };
 }
+
+/** Kalp Seviyeleri: each level's İDP, title and the rights it opens. */
+export async function loadHeartLevels() {
+  const r = await api.relationshipLevels();
+  const list = Array.isArray(r.levels) ? r.levels : [];
+  return { steps: parseSteps(list), privileges: list.map((x) => parsePrivileges(x && typeof x === 'object' ? (x as { privileges?: unknown }).privileges : null)) };
+}
+/** I opened İlişki Merkezi today (both did: the visit's İDP). Never fails a screen. */
+export const markVisit = () => api.relationshipVisit().catch(() => null);
+/** This phone played the level-up to `level`: it never plays again. */
+export const markCelebrated = (id: number, level: number) => api.relationshipCelebrated(id, level).catch(() => null);
+export const loadXpHistory = async (offset = 0) => parseXpPage(await api.relationshipXp(offset));
 
 /** Someone's relationship as their profile shows it (null: none, or either partner hides it). */
 export async function loadRelationshipOf(userId: string): Promise<SeenRelationship | null> {
@@ -53,7 +85,7 @@ export async function loadRelationshipOf(userId: string): Promise<SeenRelationsh
   if (!id) return null;
   const r = await api.relationshipOf(id);
   const seen = parseSeen(r.relationship);
-  return seen ? { ...seen, a: local(seen.a), b: local(seen.b) } : null;
+  return seen ? { ...seen, a: local(seen.a), b: local(seen.b), heart: seen.heart ?? null } : null;
 }
 
 export async function loadEndPreview(id: number): Promise<EndPreview | null> {

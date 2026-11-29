@@ -9,16 +9,26 @@
 //   GET   /api/relationships/end-preview?id=    → { preview }              (what ending it ends and what stays)
 //   GET   /api/relationships/prefs              → { prefs, shared }
 //   PATCH /api/relationships/prefs  { showProfile?, … } → { prefs, shared }
+//   GET   /api/relationships/levels             → { levels }               (Kalp Seviyeleri: İDP, unvan, açtığı haklar)
+//   POST  /api/relationships/visit              → { today }                (I opened İlişki Merkezi today: the visit's İDP)
+//   POST  /api/relationships/celebrated { id, level } → { seen }           (this phone played the level-up)
+//   GET   /api/relationships/xp?offset=         → { events, next }          (İDP history, the two of us only)
 //   GET   /api/admin/relationships?q=&status=&offset= → { relationships, total, next }   (panel: Kayıt inceleme)
 //   GET   /api/admin/relationships/stats        → { stats }                                (panel: Özet)
+//   POST  /api/admin/relationships/xp { id, amount, reason } → { event }                (panel: a correction, audited)
+// Faz 2 (relationship-xp.mjs): my relationship carries its heart (Kalp Seviyesi, İDP, progress), today's İDP by
+// source, the latest points, the rights it has and the next level's, and a level-up this phone hasn't played.
 //
 // People leave the server by their 12-digit number (publicNo) in the panel's lists; the app gets the ids it uses.
-import { HttpError, auth, blockedBetween, db, int, limit, publicNoOf, readJson, userId } from './core.mjs';
+import { HttpError, auth, blockedBetween, clientIp, db, int, limit, publicNoOf, readJson, text, tx, userId } from './core.mjs';
 import { line } from './live-line.mjs';
 import { giftNameOf, proposalGifts } from './custom-gifts.mjs';
 import { live } from './live-settings.mjs';
 import { relRules, relationshipOf } from './relationship-core.mjs';
-import { FREE_PROPOSAL, FREE_PROPOSAL_NAME, PREF_FIELDS, PREF_KEYS, prefsOf, relationshipDays, sharedPrefs } from './relationship-rules.mjs';
+import { FREE_PROPOSAL, FREE_PROPOSAL_NAME, PREF_FIELDS, PREF_KEYS, REL_PRIVILEGES, XP_SOURCES, heartView, prefsOf, relLevelTable, relPrivilegesAt, relPrivilegesOf, relRulesOf, relationshipDays, sharedPrefs } from './relationship-rules.mjs';
+import { queueXp, visitXp } from './relationship-xp.mjs';
+import { panelDetail } from './panel.mjs';
+import { catalogLooks } from './bond-looks.mjs';
 
 const person = (id, name, avatar, no) => ({ id, name, avatarUrl: avatar ?? null, ...(no !== undefined ? { publicNo: publicNoOf({ public_no: no }) } : {}) });
 const giftView = (stored) => (stored === FREE_PROPOSAL ? { id: FREE_PROPOSAL, name: FREE_PROPOSAL_NAME } : { id: stored ?? 'bag-cift', name: giftNameOf(stored ?? 'bag-cift') ?? 'Teklif hediyesi' });
@@ -49,11 +59,70 @@ function mine(x, me) {
     proposedByMe: iAmA,
     proposalGift: giftView(x.proposal_gift),
     note: x.proposal_note ?? null,
-    // Faz 1 has the old bond points (coins / 100 + talk); Faz 2 adds the İlişki Deneyimi and the Kalp Seviyesi.
     score: Math.max(0, Math.floor(Number(x.gift_coins) / 100) + Number(x.talk_points) - Number(x.points_lost ?? 0)),
     shared,
+    ...heartParts(x, iAmA),
   };
 }
+
+const priv = (p) => ({ key: p.key, label: p.label, level: p.level, ready: p.ready });
+/** The heart (relationship-rules.mjs heartView), its rights, and the level-up `iAmA`'s phone hasn't played yet. */
+function heartParts(x, iAmA) {
+  const table = relLevelTable(live());
+  const heart = heartView(x.xp, table);
+  const seen = Math.min(iAmA ? x.heart_seen_a : x.heart_seen_b, heart.level);
+  return {
+    heart,
+    privileges: relPrivilegesOf(heart.level).map(priv),
+    nextPrivileges: heart.next ? relPrivilegesAt(heart.next.level).map(priv) : [],
+    // Several levels at once: one celebration, the last level and every right they opened (spec §10).
+    celebrate:
+      heart.level > seen
+        ? { from: seen, to: heart.level, title: heart.title, opened: REL_PRIVILEGES.filter((p) => p.level > seen && p.level <= heart.level).map(priv) }
+        : null,
+  };
+}
+
+/** Today's İDP of a relationship, by source with its cap, and what each of the two did. */
+async function todayOf(x, me) {
+  const rules = relRulesOf(live());
+  const d = (await db.query(`SELECT * FROM relationship_days WHERE bond_id = $1 AND day = (now() AT TIME ZONE 'Europe/Istanbul')::date`, [x.id])).rows[0] ?? {};
+  const mineA = x.a === me;
+  const n = (v) => Number(v ?? 0);
+  return {
+    xp: n(d.xp),
+    cap: rules.relXpDailyMax,
+    sources: Object.entries(XP_SOURCES).map(([key, s]) => ({ key, label: s.label, xp: n(d[`xp_${key}`]), cap: rules[s.cap] })),
+    visit: { me: !!(mineA ? d.visit_a : d.visit_b), partner: !!(mineA ? d.visit_b : d.visit_a) },
+    messages: { me: n(mineA ? d.msg_a : d.msg_b), partner: n(mineA ? d.msg_b : d.msg_a), need: rules.relChatMin },
+    roomMinutes: Math.floor(n(d.room_sec) / 60),
+    voiceMinutes: Math.floor(n(d.voice_sec) / 60),
+    unitMinutes: rules.relRoomUnitMin,
+  };
+}
+/** The latest points of a relationship (granted ones), newest first. */
+async function recentOf(id, offset = 0, limit = 15) {
+  const r = await db.query(
+    `SELECT id, source, granted, amount, day::text AS day, note, applied_at FROM relationship_xp_events
+      WHERE bond_id = $1 AND granted IS NOT NULL AND granted <> 0 ORDER BY id DESC LIMIT $2 OFFSET $3`,
+    [id, limit + 1, offset],
+  );
+  const LABEL = { ...Object.fromEntries(Object.entries(XP_SOURCES).map(([k, s]) => [k, s.label])), admin: 'Yönetim düzeltmesi', migration: 'Çift bağından taşınan puan' };
+  const rows = r.rows.slice(0, limit).map((e) => ({
+    id: Number(e.id),
+    source: e.source,
+    label: e.source === 'gift' && Number(e.amount) < 0 ? 'Hediye iadesi' : (LABEL[e.source] ?? e.source),
+    xp: e.granted,
+    ...(e.source === 'gift' ? { coins: Number(e.amount) } : {}),
+    day: e.day,
+    at: e.applied_at,
+  }));
+  return { events: rows, next: r.rows.length > limit ? offset + limit : null };
+}
+
+/** The rights the profile's relationship card draws (spec §16, Lv3): its special card and the moving link. */
+const CARD_PERKS = ['REL_CARD', 'REL_LINK_MOTION'];
+const cardPerks = (xp) => relPrivilegesOf(heartView(xp, relLevelTable(live())).level).filter((p) => p.ready && CARD_PERKS.includes(p.key)).map((p) => p.key);
 
 /** A relationship as someone else sees it on a profile (shared.showProfile already checked). */
 function seen(x) {
@@ -66,6 +135,10 @@ function seen(x) {
     since: shared.showDays ? x.accepted_at : null,
     days: shared.showDays ? relationshipDays(x.accepted_at) : null,
     shared: { showLevel: shared.showLevel, showDays: shared.showDays, showRanking: shared.showRanking },
+    // "Kalp seviyemi göster": the stricter partner's choice (the two of them always see it).
+    heart: shared.showLevel ? heartView(x.xp, relLevelTable(live())) : null,
+    // The card's level rights (a newer app draws them): hidden with the level, so the card never tells it.
+    perks: shared.showLevel ? cardPerks(x.xp) : [],
   };
 }
 
@@ -109,6 +182,10 @@ export function relationshipCatalog() {
     noteMax: r.relNoteMax,
     free: r.relFreeProposal === 1,
     freeName: FREE_PROPOSAL_NAME,
+    // Kalp Seviyeleri (Canlı ayarlar rel_levels, rel_level_titles): the app draws its ladder from these, and the
+    // hearts staff designed (bond-looks.mjs kind 'kalp': level → { art?, motion?, size }); others the app draws.
+    levels: relLevelTable(live()),
+    looks: catalogLooks().kalp ?? {},
     proposalGifts: proposalGifts().map((g) => ({ id: g.id, name: g.name, price: g.price, emoji: g.emoji, ...(g.icon ? { icon: g.icon } : {}) })),
   };
 }
@@ -129,7 +206,44 @@ export const relationshipRoutes = {
     const bondId = await relationshipOf(db, me.id);
     const x = bondId ? await relationshipRow(db, bondId) : null;
     const prefs = prefsOf(await myPrefs(me.id));
-    return { relationship: x ? mine(x, me.id) : null, ...(await proposals(me.id)), prefs, rules: relationshipCatalog() };
+    const rel = x ? { ...mine(x, me.id), today: await todayOf(x, me.id), recent: (await recentOf(Number(x.id))).events } : null;
+    return { relationship: rel, ...(await proposals(me.id)), prefs, rules: relationshipCatalog() };
+  },
+
+  async 'GET /api/relationships/levels'(req) {
+    await auth(req);
+    return { levels: relLevelTable(live()).map((t) => ({ ...t, privileges: relPrivilegesAt(t.level).map(priv) })) };
+  },
+
+  async 'POST /api/relationships/visit'(req) {
+    const me = await auth(req);
+    limit(`relvisit:${me.id}`, 30);
+    const d = await visitXp(me.id);
+    return { visited: !!d };
+  },
+
+  async 'POST /api/relationships/celebrated'(req) {
+    const me = await auth(req);
+    const b = await readJson(req);
+    const id = int(b.id, 1, Number.MAX_SAFE_INTEGER);
+    const level = int(b.level, 1, 100);
+    if (id === null || level === null) throw new HttpError(400, 'Geçersiz seviye');
+    const r = await db.query(
+      `UPDATE bonds SET heart_seen_a = CASE WHEN a = $2 THEN greatest(heart_seen_a, least($3, heart_level)) ELSE heart_seen_a END,
+                        heart_seen_b = CASE WHEN b = $2 THEN greatest(heart_seen_b, least($3, heart_level)) ELSE heart_seen_b END
+        WHERE id = $1 AND $2 IN (a, b) RETURNING CASE WHEN a = $2 THEN heart_seen_a ELSE heart_seen_b END AS seen`,
+      [id, me.id, level],
+    );
+    if (!r.rowCount) throw new HttpError(404, 'İlişki bulunamadı');
+    return { seen: r.rows[0].seen };
+  },
+
+  async 'GET /api/relationships/xp'(req, url) {
+    const me = await auth(req);
+    const bondId = await relationshipOf(db, me.id);
+    if (!bondId) return { events: [], next: null };
+    const offset = int(Number(url.searchParams.get('offset') ?? 0), 0, 100_000) ?? 0;
+    return recentOf(bondId, offset, 30);
   },
 
   async 'GET /api/relationships/of'(req, url) {
@@ -140,7 +254,7 @@ export const relationshipRoutes = {
     const x = await relationshipRow(db, bondId);
     if (!x || x.status !== 'active') return { relationship: null };
     // One of the two: always theirs. Anyone else: only if both partners show it and neither blocks the viewer.
-    if (me.id === x.a || me.id === x.b) return { relationship: { ...seen(x), mine: true } };
+    if (me.id === x.a || me.id === x.b) return { relationship: { ...seen(x), heart: heartView(x.xp, relLevelTable(live())), perks: cardPerks(x.xp), mine: true } };
     if (!sharedPrefs(x.a_prefs, x.b_prefs).showProfile) return { relationship: null };
     const u = await db.query('SELECT bool_or(bonds_hidden) AS hidden, count(*) FILTER (WHERE deleted_at IS NULL) AS alive FROM users WHERE id = ANY($1::uuid[])', [[x.a, x.b]]);
     if (u.rows[0].hidden || Number(u.rows[0].alive) < 2) return { relationship: null };
@@ -223,7 +337,7 @@ export const relationshipRoutes = {
     vals.push(offset);
     const r = await db.query(
       `SELECT x.id, x.status, x.created_at, x.accepted_at, x.ended_at, x.end_reason, x.ended_by, x.held_coins, x.proposal_gift,
-              x.gift_coins, x.talk_points, x.points_lost, x.a, x.b,
+              x.gift_coins, x.talk_points, x.points_lost, x.a, x.b, x.xp, x.heart_level,
               ua.name AS a_name, ua.public_no AS a_no, ub.name AS b_name, ub.public_no AS b_no,
               EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) AS rel, count(*) OVER () AS total
          FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
@@ -248,6 +362,7 @@ export const relationshipRoutes = {
         proposalGift: giftView(x.proposal_gift),
         price: Number(x.held_coins),
         score: Math.max(0, Math.floor(Number(x.gift_coins) / 100) + Number(x.talk_points) - Number(x.points_lost ?? 0)),
+        ...(x.rel ? { xp: Number(x.xp), level: x.heart_level } : {}),
       })),
       total,
       next: offset + r.rowCount < total ? offset + r.rowCount : null,
@@ -269,6 +384,37 @@ export const relationshipRoutes = {
     );
     const x = r.rows[0];
     const n = (v) => (v === null || v === undefined ? null : Number(v));
-    return { stats: { active: n(x.active), newWeek: n(x.new_week), endedWeek: n(x.ended_week), pending: n(x.pending), legacy: n(x.legacy), avgDays: n(x.avg_days), avgEndedDays: n(x.avg_ended_days) } };
+    // Seviye dağılımı (spec §28) and today's İDP.
+    const dist = await db.query(`SELECT x.heart_level AS level, count(*)::int AS n FROM bonds x WHERE x.status = 'active' AND EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) GROUP BY 1 ORDER BY 1`);
+    const today = (await db.query(`SELECT coalesce(sum(xp), 0)::int AS xp, count(*)::int AS couples FROM relationship_days WHERE day = (now() AT TIME ZONE 'Europe/Istanbul')::date AND xp > 0`)).rows[0];
+    const table = relLevelTable(live());
+    return {
+      stats: { active: n(x.active), newWeek: n(x.new_week), endedWeek: n(x.ended_week), pending: n(x.pending), legacy: n(x.legacy), avgDays: n(x.avg_days), avgEndedDays: n(x.avg_ended_days), todayXp: today.xp, todayCouples: today.couples },
+      levels: table.map((t) => ({ level: t.level, title: t.title, xp: t.xp, count: dist.rows.find((d) => d.level === t.level)?.n ?? 0 })),
+    };
+  },
+
+  async 'POST /api/admin/relationships/xp'(req) {
+    const a = await admin(req);
+    limit(`reladmin:${a.id}`, 60);
+    const b = await readJson(req);
+    const id = int(b.id, 1, Number.MAX_SAFE_INTEGER);
+    const amount = int(b.amount, -10_000_000, 10_000_000);
+    if (id === null || amount === null || amount === 0) throw new HttpError(400, 'Geçersiz düzeltme: ilişki ve sıfırdan farklı bir İDP gerekli');
+    const reason = text(b.reason, 5, 300, 'Gerekçe');
+    const event = await tx(async (c) => {
+      const x = (await c.query(`SELECT x.id, x.xp, x.heart_level FROM bonds x WHERE x.id = $1 AND x.status = 'active' AND EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id)`, [id])).rows[0];
+      if (!x) throw new HttpError(404, 'Aktif ilişki bulunamadı');
+      const key = `admin:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+      await queueXp(c, { bondId: id, source: 'admin', key, amount, note: reason });
+      await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [
+        a.id,
+        'relationship.xp',
+        JSON.stringify({ relationship: id, before: { xp: Number(x.xp), level: x.heart_level }, amount, reason, ...panelDetail(a) }),
+        clientIp(req),
+      ]);
+      return { key, amount };
+    });
+    return { event };
   },
 };

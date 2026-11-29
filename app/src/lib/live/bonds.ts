@@ -26,6 +26,7 @@ const toBond = (b: api.ServerBond): Bond => {
     quietDays: typeof b.quietDays === 'number' && Number.isSafeInteger(b.quietDays) && b.quietDays >= 0 ? b.quietDays : null,
     endsInDays: typeof b.endsInDays === 'number' && Number.isSafeInteger(b.endsInDays) && b.endsInDays >= 0 ? b.endsInDays : null,
     relationship: b.relationship === true,
+    heartLevel: b.relationship === true && typeof b.heartLevel === 'number' && Number.isInteger(b.heartLevel) && b.heartLevel >= 1 ? b.heartLevel : null,
     proposalGift: b.proposalGift && typeof b.proposalGift.id === 'string' && typeof b.proposalGift.name === 'string' ? { id: b.proposalGift.id, name: b.proposalGift.name } : null,
     note: typeof b.note === 'string' ? b.note : null,
   };

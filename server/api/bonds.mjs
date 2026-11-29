@@ -50,6 +50,7 @@ import { notify } from './push.mjs';
 import { giftDiamonds, spendCoins } from './wallet.mjs';
 import { builtinGift, checkShownPrice, giftNameOf, giftSoon } from './custom-gifts.mjs';
 import { checkAccept, checkProposal, proposalNote, proposalPick, relRules, startRelationship } from './relationship-core.mjs';
+import { giftXp } from './relationship-xp.mjs';
 import { KINDS, LEVELS, REWARDS, levelOf, oldAppPoints, rewardLevel, scoreOf } from './bond-rules.mjs';
 import { bondNumbers, levelSql, levelsSoon, runBondDecay, scoreSql, tellLevels, tellRelIntros, tellStatus, warnQuietBonds } from './bond-life.mjs';
 
@@ -177,6 +178,9 @@ function out(b, me, { n = bondNumbers(), viewer = me, real = false } = {}) {
     ...(b.kind === 'cift'
       ? {
           relationship: b.rel === true,
+          // Faz 2: the relationship's Kalp Seviyesi and İDP (relationship-xp.mjs), to its two people only: others see the
+          // level on the relationship card, where the partners' "Seviyeyi göster" applies (relationships.mjs).
+          ...(b.rel === true && (viewer === b.a || viewer === b.b) ? { heartLevel: b.heart_level ?? 1, xp: Number(b.xp ?? 0) } : {}),
           proposalGift: b.proposal_gift === 'free' ? { id: 'free', name: 'İlk Bağ' } : { id: b.proposal_gift ?? 'bag-cift', name: giftNameOf(b.proposal_gift ?? 'bag-cift') ?? 'Bağ hediyesi' },
           ...(viewer === b.a || viewer === b.b ? { note: b.proposal_note ?? null } : {}),
         }
@@ -267,16 +271,18 @@ async function lockPair(c, bondId) {
 /**
  * Inside a gift's transaction: coins spent on a bonded partner raise the bond, and today is a gift day (no drop
  * tonight). The bond's row is written once. A level it reaches is told a moment later, after the commit (bond-life.mjs).
+ * Between two partners (İlişki) the gift also queues its İDP (relationship-xp.mjs; `giftEvent`: the gift_events row).
  */
-export async function addBondCoins(c, sender, recipient, total) {
+export async function addBondCoins(c, sender, recipient, total, giftEvent = null) {
   const r = await c.query(
     `UPDATE bonds SET gift_coins = gift_coins + $3, gift_day = ${TODAY},
             level = ${levelSql('greatest(0, (gift_coins + $3) / 100 + talk_points - points_lost)', '$4')}
       WHERE pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid) AND status = 'active'
-      RETURNING id, level <> level_said AS news`,
+      RETURNING id, level <> level_said AS news, kind`,
     [sender, recipient, total, bondNumbers().levels],
   );
   if (r.rows[0]?.news) levelsSoon(Number(r.rows[0].id));
+  if (r.rows[0]?.kind === 'cift') await giftXp(c, sender, recipient, total, giftEvent);
 }
 
 /** After a direct message: an answer to the other's last message is 1 point (10 a day, Turkey's calendar). */
