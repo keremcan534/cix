@@ -14,11 +14,20 @@
 //   POST  /api/relationships/celebrated { id, level } → { seen }           (this phone played the level-up)
 //   GET   /api/relationships/xp?offset=         → { events, next }          (İDP history, the two of us only)
 //   GET   /api/relationships/rankings?board=&offset= → { board, period, rows, next, mine, weights, last }  (Faz 3)
+//   GET   /api/relationships/memories?offset=&user= → { memories, next }   (Faz 4: ours, or someone's shared ones)
+//   POST  /api/relationships/memories { text, cover, ref } → { memory }       (Lv3: waits for the partner's yes)
+//   POST  /api/relationships/memories/approve { id } → { memory }
+//   POST  /api/relationships/memories/delete { id } → { deleted }
+//   POST  /api/relationships/profile { cover?, motto? } → { profile }       (asks the partner)
+//   POST  /api/relationships/profile/answer { yes } → { profile }
+//   GET   /api/relationships/collection          → { rings, awards, anniversaries }
 //   GET   /api/admin/relationships?q=&status=&offset= → { relationships, total, next }   (panel: Kayıt inceleme)
 //   GET   /api/admin/relationships/stats        → { stats }                                (panel: Özet)
 //   POST  /api/admin/relationships/xp { id, amount, reason } → { event }                (panel: a correction, audited)
 //   GET   /api/admin/relationships/rankings?board=&period= → { board, period, rows, closings }  (panel: Sıralama izleme)
 //   POST  /api/admin/relationships/rankings/close { board, period } → { closed }       (panel: close a period, audited)
+//   GET   /api/admin/relationships/memories?offset= → { memories, next }                 (panel: written memories)
+//   POST  /api/admin/relationships/memories/delete { id, reason } → { deleted }         (panel: audited)
 // Faz 2 (relationship-xp.mjs): my relationship carries its heart (Kalp Seviyesi, İDP, progress), today's İDP by
 // source, the latest points, the rights it has and the next level's, and a level-up this phone hasn't played.
 //
@@ -32,6 +41,7 @@ import { FREE_PROPOSAL, FREE_PROPOSAL_NAME, PREF_FIELDS, PREF_KEYS, REL_PRIVILEG
 import { queueXp, visitXp } from './relationship-xp.mjs';
 import { panelDetail } from './panel.mjs';
 import { RANK_BOARDS, RANK_PAGE, awardOf, board as rankBoard, closePeriod } from './relationship-ranks.mjs';
+import { anniversaryView, answerProfile, approveMemory, askProfile, checkTasks, collectionOf, deleteMemory, memoriesOf, profileOf, sharedMemoriesOf, tasksOf, writeMemory } from './relationship-life.mjs';
 import { catalogLooks } from './bond-looks.mjs';
 
 const person = (id, name, avatar, no) => ({ id, name, avatarUrl: avatar ?? null, ...(no !== undefined ? { publicNo: publicNoOf({ public_no: no }) } : {}) });
@@ -143,6 +153,10 @@ function seen(x) {
     heart: shared.showLevel ? heartView(x.xp, relLevelTable(live())) : null,
     // The card's level rights (a newer app draws them): hidden with the level, so the card never tells it.
     perks: shared.showLevel ? cardPerks(x.xp) : [],
+    // The couple's cover and motto (both agreed to them), and whether they share their memories (Faz 4).
+    cover: x.rel_cover ?? null,
+    motto: x.rel_motto ?? null,
+    memories: shared.shareMemories,
   };
 }
 
@@ -246,9 +260,141 @@ async function lastPeriod(name) {
   };
 }
 const boardOf = (v) => (RANK_BOARDS.includes(v) ? v : null);
+
+// --- İlişki Merkezi's contents (Faz 4; relationship-life.mjs) -----------------------------------------------------
+/** The anniversaries reached, the next one and one reached in the last 3 days (the Merkez celebrates it). */
+async function anniversaryOf(x) {
+  const r = await db.query("SELECT days, reached_at > now() - interval '3 days' AS fresh FROM relationship_anniversaries WHERE bond_id = $1 ORDER BY days", [x.id]);
+  const view = anniversaryView(relationshipDays(x.accepted_at), r.rows.map((a) => a.days));
+  return { ...view, recent: r.rows.filter((a) => a.fresh).at(-1)?.days ?? null };
+}
+/** My active relationship's row (or a 404 in the user's words). */
+async function myRel(me) {
+  const bondId = await relationshipOf(db, me.id);
+  const x = bondId ? await relationshipRow(db, bondId) : null;
+  if (!x || x.status !== 'active') throw new HttpError(404, 'Aktif bir ilişkin yok');
+  return x;
+}
+const ringIds = () => ['bag-cift', ...proposalGifts().map((g) => g.id)];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const relationshipRoutes = {
+  async 'GET /api/relationships/memories'(req, url) {
+    const me = await auth(req);
+    limit(`relmem:${me.id}`, 120);
+    const offset = int(Number(url.searchParams.get('offset') ?? 0), 0, 100_000) ?? 0;
+    const user = url.searchParams.get('user');
+    if (user) {
+      // Someone's shared memories: both partners share them and show the relationship, and neither blocks me.
+      const who = userId(user);
+      const bondId = await relationshipOf(db, who);
+      const x = bondId ? await relationshipRow(db, bondId) : null;
+      if (!x || x.status !== 'active') throw new HttpError(404, 'İlişki bulunamadı');
+      if (me.id === x.a || me.id === x.b) return memoriesOf(Number(x.id), x.a === me.id, offset);
+      const shared = sharedPrefs(x.a_prefs, x.b_prefs);
+      if (!shared.showProfile || !shared.shareMemories) throw new HttpError(403, 'Bu çift anılarını paylaşmıyor');
+      if ((await blockedBetween(me.id, x.a)) || (await blockedBetween(me.id, x.b))) throw new HttpError(403, 'Bu çift anılarını paylaşmıyor');
+      return sharedMemoriesOf(Number(x.id), offset);
+    }
+    const x = await myRel(me);
+    return memoriesOf(Number(x.id), x.a === me.id, offset);
+  },
+
+  async 'POST /api/relationships/memories'(req) {
+    const me = await auth(req);
+    limit(`relmemw:${me.id}`, 20);
+    const b = await readJson(req);
+    const x = await myRel(me);
+    return { memory: await writeMemory(me, x, b) };
+  },
+
+  async 'POST /api/relationships/memories/approve'(req) {
+    const me = await auth(req);
+    limit(`relmemw:${me.id}`, 20);
+    const id = int((await readJson(req)).id, 1, Number.MAX_SAFE_INTEGER);
+    if (id === null) throw new HttpError(400, 'Geçersiz anı');
+    const x = await myRel(me).catch(() => {
+      throw new HttpError(404, 'Anı bulunamadı');
+    });
+    return { memory: await approveMemory(me, x, id) };
+  },
+
+  async 'POST /api/relationships/memories/delete'(req) {
+    const me = await auth(req);
+    limit(`relmemw:${me.id}`, 20);
+    const id = int((await readJson(req)).id, 1, Number.MAX_SAFE_INTEGER);
+    if (id === null) throw new HttpError(400, 'Geçersiz anı');
+    const x = await myRel(me).catch(() => {
+      throw new HttpError(404, 'Anı bulunamadı');
+    });
+    return deleteMemory(me, x, id);
+  },
+
+  async 'POST /api/relationships/profile'(req) {
+    const me = await auth(req);
+    limit(`relprof:${me.id}`, 20);
+    const x = await myRel(me);
+    return { profile: await askProfile(me, x, await readJson(req)) };
+  },
+
+  async 'POST /api/relationships/profile/answer'(req) {
+    const me = await auth(req);
+    limit(`relprof:${me.id}`, 20);
+    const x = await myRel(me);
+    return { profile: await answerProfile(me, x, (await readJson(req)).yes === true) };
+  },
+
+  async 'GET /api/relationships/collection'(req) {
+    const me = await auth(req);
+    const x = await myRel(me);
+    return collectionOf(x, x.a === me.id, ringIds());
+  },
+
+  async 'GET /api/admin/relationships/memories'(req, url) {
+    await admin(req);
+    const offset = int(Number(url.searchParams.get('offset') ?? 0), 0, 1_000_000) ?? 0;
+    const r = await db.query(
+      `SELECT m.id, m.bond_id, m.body, m.approved_at, m.created_at, m.deleted_at, m.deleted_by,
+              CASE WHEN m.by_a THEN ua.name ELSE ub.name END AS by_name, CASE WHEN m.by_a THEN ua.public_no ELSE ub.public_no END AS by_no,
+              CASE WHEN m.by_a THEN ub.name ELSE ua.name END AS partner_name, CASE WHEN m.by_a THEN ub.public_no ELSE ua.public_no END AS partner_no
+         FROM relationship_memories m JOIN bonds x ON x.id = m.bond_id JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
+        WHERE m.kind = 'text' ORDER BY m.created_at DESC, m.id DESC LIMIT 51 OFFSET $1`,
+      [offset],
+    );
+    const who = (no, nm) => ({ publicNo: publicNoOf({ public_no: no }), name: nm });
+    return {
+      memories: r.rows.slice(0, 50).map((m) => ({
+        id: Number(m.id),
+        relationship: Number(m.bond_id),
+        body: m.body,
+        by: who(m.by_no, m.by_name),
+        partner: who(m.partner_no, m.partner_name),
+        approved: !!m.approved_at,
+        at: m.created_at,
+        deleted: m.deleted_at ? { at: m.deleted_at, by: m.deleted_by } : null,
+      })),
+      next: r.rows.length > 50 ? offset + 50 : null,
+    };
+  },
+
+  async 'POST /api/admin/relationships/memories/delete'(req) {
+    const a = await admin(req);
+    limit(`reladmin:${a.id}`, 60);
+    const b = await readJson(req);
+    const id = int(b.id, 1, Number.MAX_SAFE_INTEGER);
+    if (id === null) throw new HttpError(400, 'Geçersiz anı');
+    const reason = text(b.reason, 5, 300, 'Gerekçe');
+    const r = await db.query(`UPDATE relationship_memories SET deleted_at = now(), deleted_by = 'staff' WHERE id = $1 AND deleted_at IS NULL RETURNING bond_id, body`, [id]);
+    if (!r.rowCount) throw new HttpError(404, 'Anı bulunamadı');
+    await db.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [
+      a.id,
+      'relationship.memory_delete',
+      JSON.stringify({ memory: id, relationship: Number(r.rows[0].bond_id), before: { body: r.rows[0].body }, reason, ...panelDetail(a) }),
+      clientIp(req),
+    ]);
+    return { deleted: true };
+  },
+
   async 'GET /api/relationships/rankings'(req, url) {
     const me = await auth(req);
     limit(`relrank:${me.id}`, 120);
@@ -279,8 +425,18 @@ export const relationshipRoutes = {
     const bondId = await relationshipOf(db, me.id);
     const x = bondId ? await relationshipRow(db, bondId) : null;
     const prefs = prefsOf(await myPrefs(me.id));
+    if (x) await checkTasks(Number(x.id)).catch(() => null);
     const rel = x
-      ? { ...mine(x, me.id), today: await todayOf(x, me.id), recent: (await recentOf(Number(x.id))).events, weekRank: await myPlace('week', Number(x.id)), award: await awardOf(Number(x.id)) }
+      ? {
+          ...mine(x, me.id),
+          today: await todayOf(x, me.id),
+          recent: (await recentOf(Number(x.id))).events,
+          weekRank: await myPlace('week', Number(x.id)),
+          award: await awardOf(Number(x.id)),
+          tasks: await tasksOf(x, x.a === me.id),
+          anniversary: await anniversaryOf(x),
+          profile: profileOf(x, x.a === me.id),
+        }
       : null;
     return { relationship: rel, ...(await proposals(me.id)), prefs, rules: relationshipCatalog() };
   },
@@ -462,9 +618,18 @@ export const relationshipRoutes = {
     // Seviye dağılımı (spec §28) and today's İDP.
     const dist = await db.query(`SELECT x.heart_level AS level, count(*)::int AS n FROM bonds x WHERE x.status = 'active' AND EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) GROUP BY 1 ORDER BY 1`);
     const today = (await db.query(`SELECT coalesce(sum(xp), 0)::int AS xp, count(*)::int AS couples FROM relationship_days WHERE day = (now() AT TIME ZONE 'Europe/Istanbul')::date AND xp > 0`)).rows[0];
+    // Faz 4: the shared tasks done today (and by how many couples) and this week (spec §28: görev tamamlama).
+    const tasks = (
+      await db.query(
+        `SELECT count(*) FILTER (WHERE done_at >= (now() AT TIME ZONE 'Europe/Istanbul')::date::timestamp AT TIME ZONE 'Europe/Istanbul')::int AS today,
+                count(DISTINCT bond_id) FILTER (WHERE done_at >= (now() AT TIME ZONE 'Europe/Istanbul')::date::timestamp AT TIME ZONE 'Europe/Istanbul')::int AS couples,
+                count(*)::int AS week
+           FROM relationship_task_done WHERE done_at >= date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul')::timestamp AT TIME ZONE 'Europe/Istanbul'`,
+      )
+    ).rows[0];
     const table = relLevelTable(live());
     return {
-      stats: { active: n(x.active), newWeek: n(x.new_week), endedWeek: n(x.ended_week), pending: n(x.pending), legacy: n(x.legacy), avgDays: n(x.avg_days), avgEndedDays: n(x.avg_ended_days), todayXp: today.xp, todayCouples: today.couples },
+      stats: { active: n(x.active), newWeek: n(x.new_week), endedWeek: n(x.ended_week), pending: n(x.pending), legacy: n(x.legacy), avgDays: n(x.avg_days), avgEndedDays: n(x.avg_ended_days), todayXp: today.xp, todayCouples: today.couples, tasksToday: tasks.today, taskCouples: tasks.couples, tasksWeek: tasks.week },
       levels: table.map((t) => ({ level: t.level, title: t.title, xp: t.xp, count: dist.rows.find((d) => d.level === t.level)?.n ?? 0 })),
     };
   },

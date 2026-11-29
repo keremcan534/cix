@@ -13,6 +13,7 @@ import {
   KEEP_TEXTS,
   PREF_DEFAULTS,
   PREF_ROWS,
+  COVERS,
   RANK_PARTS,
   RANK_TABS,
   RULES_DEFAULT,
@@ -25,18 +26,24 @@ import {
   parsePrefs,
   parsePreview,
   parseProposal,
+  parseCollection,
+  parseMemory,
+  parseMemoryPage,
   parseRankPage,
   parseRules,
   parseSeen,
   parseSteps,
   parseXpPage,
   proposalConditions,
+  taskProgressText,
+  memoryTitle,
   rankChangeText,
   rankScoreText,
   timeLeft,
 } from '@/lib/relationship-view';
 // Plain JavaScript module of the server; TypeScript reads it through allowJs.
 import * as server from '../../server/api/relationship-rules.mjs';
+// The tasks and covers are the rules module's (pure: the app's CI has no server packages).
 
 const person = (id: string) => ({ id, name: `Kişi ${id}`, avatarUrl: null });
 
@@ -223,5 +230,54 @@ describe('Çift Sıralaması (Faz 3)', () => {
     assert.equal(rankScoreText('all', 12384), '12.384 İDP');
     assert.equal(rankScoreText('long', 128), '128 gün');
     assert.deepEqual([rankChangeText(3), rankChangeText(-2), rankChangeText(0), rankChangeText(null)], ['▲3', '▼2', '–', 'yeni']);
+  });
+});
+
+describe('İlişki Merkezi içerikleri (Faz 4)', () => {
+  test('kapaklar ve görevler sunucunun listesiyle aynı', () => {
+    assert.deepEqual(COVERS.map((c) => c.key), server.REL_COVERS);
+    const mine = parseMine({ id: 7, partner: person('b'), tasks: { today: '2026-11-29', week: '2026-11-23', reward: 30, on: true, tasks: server.REL_TASKS.map((t) => ({ ...t, text: 'x', target: 3, progress: 1, me: 1, partner: 0 })) } });
+    assert.deepEqual(mine?.tasks?.tasks.map((t) => t.key), server.REL_TASKS.map((t) => t.key));
+    assert.equal(mine?.tasks?.tasks.find((t) => t.key === 'week_fun')?.ready, false, 'kaynağı olmayan görev yakında');
+    assert.equal(taskProgressText(mine!.tasks!.tasks[0]), '1/3');
+    assert.equal(taskProgressText({ ...mine!.tasks!.tasks[0], done: true }), '✓');
+  });
+
+  test('ilişkim: görevler, yıldönümü ve ortak profil; eski sunucu ve bozuk alanlar çökertmez', () => {
+    const old = parseMine({ id: 7, partner: person('b') });
+    assert.deepEqual([old?.tasks, old?.anniversary, old?.profile], [null, null, null]);
+    const m = parseMine({
+      id: 7,
+      partner: person('b'),
+      tasks: { tasks: [{ key: 'visit', title: 'Birlikte Güne Başla', target: 0, progress: 'x', me: null }, { title: 'anahtarsız' }] },
+      anniversary: { days: [7, 30, 'x', -1], reached: [7], next: { days: 100, left: 12 }, recent: 7 },
+      profile: { cover: 'mor', motto: 'Hep birlikte', pending: { cover: 'deniz', motto: '', mine: true } },
+    });
+    assert.deepEqual(m?.tasks?.tasks.map((t) => [t.key, t.target, t.progress, t.me]), [['visit', 1, 0, null]]);
+    assert.deepEqual(m?.anniversary, { days: [7, 30], reached: [7], next: { days: 100, left: 12 }, recent: 7 });
+    assert.deepEqual(m?.profile, { cover: null, motto: 'Hep birlikte', pending: { cover: 'deniz', motto: '', mine: true } }, 'bilinmeyen kapak yok sayılır');
+    const seen = parseSeen({ id: 7, a: person('a'), b: person('b'), cover: 'gece', motto: 'Söz', memories: true });
+    assert.deepEqual([seen?.cover, seen?.motto, seen?.memories], ['gece', 'Söz', true]);
+  });
+
+  test('anılar ve koleksiyon okunur; sistem kartlarının başlığı', () => {
+    const page = parseMemoryPage({
+      memories: [
+        { id: 1, kind: 'text', by: 'me', body: 'İlk akşam', cover: 'deniz', approved: false, at: '2026-11-29T10:00:00Z' },
+        { id: 2, kind: 'level', data: { level: 5, title: 'Derin Bağ' }, approved: true },
+        { id: 3, kind: 'tuhaf' },
+        { id: 'x', kind: 'text' },
+      ],
+      next: 30,
+    });
+    assert.deepEqual(page.memories.map((x) => x.id), [1, 2]);
+    assert.equal(page.next, 30);
+    assert.equal(memoryTitle(page.memories[1]), 'Kalp Seviyesi 5: Derin Bağ');
+    assert.equal(memoryTitle(parseMemory({ id: 4, kind: 'anniversary', data: { days: 100 } })!), '100. gününüz');
+    assert.equal(memoryTitle(parseMemory({ id: 5, kind: 'start' })!), 'İlişkiniz başladı');
+    assert.equal(parseMemory({ id: 6, kind: 'text', cover: 'bilinmeyen' })?.cover, 'gul');
+    const c = parseCollection({ rings: [{ gift: 'bag-cift', count: 2, price: 4999, from: 'me' }, { count: 1 }], awards: [{ title: 'Gümüş İlişki', kind: 'silver' }], anniversaries: [{ days: 7 }, { days: 0 }] });
+    assert.deepEqual([c.rings.length, c.rings[0].from, c.awards[0].kind, c.anniversaries.map((a) => a.days)], [1, 'me', 'silver', [7]]);
+    assert.deepEqual(parseCollection(null), { rings: [], awards: [], anniversaries: [] });
   });
 });

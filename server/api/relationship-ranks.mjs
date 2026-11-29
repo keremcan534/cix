@@ -20,6 +20,7 @@ import { LIVE_SANCTION, db, env, tx } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { relRulesOf, sharedPrefs } from './relationship-rules.mjs';
 import { systemNotice } from './system-notices.mjs';
+import { anniversaryTick, systemCard } from './relationship-life.mjs';
 
 export const RANK_BOARDS = ['week', 'month', 'all', 'rising', 'long'];
 const PAGE = 50;
@@ -261,6 +262,7 @@ export async function closePeriod(kind, start, { by = null } = {}) {
         );
         if (ins.rowCount) {
           awards++;
+          await systemCard(r.id, 'award', { board: kind, rank: a.rank, title: a.title, period: start }, `award:${kind}:${start}`, c);
           told.push({ r, a, days: daysOn });
         }
       }
@@ -297,6 +299,8 @@ export async function rankTick() {
     closedHere.add(`${kind}:${start}`);
   }
   for (const name of RANK_BOARDS) await refresh(name);
+  // Yıldönümleri (relationship-life.mjs) in the same minute.
+  await anniversaryTick();
 }
 
 /** The couple's award on show now (the month's before the week's, the higher place first), or null. */

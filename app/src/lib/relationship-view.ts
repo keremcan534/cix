@@ -95,11 +95,15 @@ export type MyRelationship = {
   /** Faz 3: this week's place (null: an older server), and the award on show. */
   weekRank: RankMine | null;
   award: RelAward | null;
+  /** Faz 4: the shared tasks, the anniversaries, the couple's cover and motto (null: an older server). */
+  tasks: RelTasks | null;
+  anniversary: Anniversaries | null;
+  profile: RelProfile | null;
 };
 export type Proposal = { id: number; from: RelPerson; to: RelPerson; gift: { id: string; name: string }; price: number; note: string | null; expiresAt: string | null };
 /** Someone's relationship as a profile shows it; `mine`: the viewer is one of the two. */
 /** `perks`: the card's level rights (REL_CARD: the special card, REL_LINK_MOTION: the moving link; Lv3, Faz 2). */
-export type SeenRelationship = { id: number; a: RelPerson; b: RelPerson; since: string | null; days: number | null; showLevel: boolean; mine: boolean; heart: Heart | null; perks: string[]; award: RelAward | null };
+export type SeenRelationship = { id: number; a: RelPerson; b: RelPerson; since: string | null; days: number | null; showLevel: boolean; mine: boolean; heart: Heart | null; perks: string[]; award: RelAward | null; cover: string | null; motto: string | null; memories: boolean };
 export type EndPreview = { id: number; partner: RelPerson; days: number; cooldownDays: number; ends: string[]; keeps: string[] };
 
 type Obj = Record<string, unknown>;
@@ -255,6 +259,9 @@ export function parseMine(v: unknown): MyRelationship | null {
     recent: parseEvents(o.recent),
     weekRank: parseRankMine(o.weekRank),
     award: parseAward(o.award),
+    tasks: parseTasks(o.tasks),
+    anniversary: parseAnniversaries(o.anniversary),
+    profile: parseProfile(o.profile),
   };
 }
 /** GET /api/relationships/xp: the history, and the next page's offset. */
@@ -276,7 +283,7 @@ export function parseSeen(v: unknown): SeenRelationship | null {
   if (!o || !a || !b || !whole(o.id)) return null;
   const shared = obj(o.shared) ?? {};
   const days = typeof o.days === 'number' && Number.isSafeInteger(o.days) && o.days > 0 ? o.days : null;
-  return { id: whole(o.id), a, b, since: strOrNull(o.since), days, showLevel: flag(shared.showLevel, true), mine: o.mine === true, heart: parseHeart(o.heart), perks: Array.isArray(o.perks) ? o.perks.filter((k): k is string => typeof k === 'string') : [], award: parseAward(o.award) };
+  return { id: whole(o.id), a, b, since: strOrNull(o.since), days, showLevel: flag(shared.showLevel, true), mine: o.mine === true, heart: parseHeart(o.heart), perks: Array.isArray(o.perks) ? o.perks.filter((k): k is string => typeof k === 'string') : [], award: parseAward(o.award), cover: coverOf(o.cover), motto: strOrNull(o.motto), memories: o.memories === true };
 }
 export function parsePreview(v: unknown): EndPreview | null {
   const o = obj(v);
@@ -420,3 +427,122 @@ export function rankScoreText(board: RankBoard, score: number) {
 }
 /** "▲3", "▼1", "–" or "yeni". */
 export const rankChangeText = (change: number | null) => (change === null ? 'yeni' : change > 0 ? `▲${change}` : change < 0 ? `▼${-change}` : '–');
+
+// --- İlişki Merkezi's contents (Faz 4; server/api/relationship-life.mjs) -----------------------------------------
+/** A shared task (spec §18): its target, our progress, each partner's part (null: shared only), done once. */
+export type RelTask = {
+  key: string;
+  period: 'day' | 'week';
+  title: string;
+  text: string;
+  target: number;
+  progress: number;
+  me: number | null;
+  partner: number | null;
+  done: boolean;
+  /** false: listed as coming (its source isn't built). */
+  ready: boolean;
+  /** Needs Lv3's Anı defteri. */
+  locked: boolean;
+};
+export type RelTasks = { today: string; week: string; reward: number; on: boolean; tasks: RelTask[] };
+export type Anniversaries = { days: number[]; reached: number[]; next: { days: number; left: number } | null; recent: number | null };
+export type RelProfile = { cover: string | null; motto: string | null; pending: { cover: string | null; motto: string | null; mine: boolean } | null };
+export type Memory = { id: number; kind: 'text' | 'start' | 'level' | 'anniversary' | 'award'; by: 'me' | 'partner' | null; body: string | null; cover: string; data: Record<string, unknown>; approved: boolean; at: string | null };
+export type RingEvent = { gift: string; count: number; price: number; from: 'me' | 'partner'; at: string | null };
+export type Collection = { rings: RingEvent[]; awards: RelAward[]; anniversaries: { days: number; at: string | null }[] };
+
+/** The covers a couple can pick (server REL_COVERS), named. */
+export const COVERS: { key: string; label: string }[] = [
+  { key: 'gul', label: 'Gül' },
+  { key: 'gece', label: 'Gece' },
+  { key: 'deniz', label: 'Deniz' },
+  { key: 'gunbatimi', label: 'Gün Batımı' },
+  { key: 'altin', label: 'Altın' },
+  { key: 'kar', label: 'Kar' },
+];
+const coverOf = (v: unknown) => (typeof v === 'string' && COVERS.some((c) => c.key === v) ? v : null);
+
+export function parseTasks(v: unknown): RelTasks | null {
+  const o = obj(v);
+  if (!o || !Array.isArray(o.tasks)) return null;
+  const tasks = o.tasks
+    .map((x) => obj(x))
+    .filter((t): t is Obj => !!t && typeof t.key === 'string' && typeof t.title === 'string')
+    .map((t) => ({
+      key: t.key as string,
+      period: (t.period === 'week' ? 'week' : 'day') as RelTask['period'],
+      title: t.title as string,
+      text: str(t.text),
+      target: Math.max(1, whole(t.target, 1)),
+      progress: whole(t.progress),
+      me: typeof t.me === 'number' ? whole(t.me) : null,
+      partner: typeof t.partner === 'number' ? whole(t.partner) : null,
+      done: t.done === true,
+      ready: t.ready !== false,
+      locked: t.locked === true,
+    }));
+  return { today: str(o.today), week: str(o.week), reward: whole(o.reward), on: o.on !== false, tasks };
+}
+export function parseAnniversaries(v: unknown): Anniversaries | null {
+  const o = obj(v);
+  if (!o) return null;
+  const list = (x: unknown) => (Array.isArray(x) ? x.filter((d): d is number => typeof d === 'number' && Number.isInteger(d) && d > 0) : []);
+  const next = obj(o.next);
+  return {
+    days: list(o.days),
+    reached: list(o.reached),
+    next: next && whole(next.days) ? { days: whole(next.days), left: whole(next.left) } : null,
+    recent: typeof o.recent === 'number' && Number.isInteger(o.recent) && o.recent > 0 ? o.recent : null,
+  };
+}
+export function parseProfile(v: unknown): RelProfile | null {
+  const o = obj(v);
+  if (!o) return null;
+  const p = obj(o.pending);
+  return { cover: coverOf(o.cover), motto: strOrNull(o.motto), pending: p ? { cover: coverOf(p.cover), motto: typeof p.motto === 'string' ? p.motto : null, mine: p.mine === true } : null };
+}
+export function parseMemory(v: unknown): Memory | null {
+  const o = obj(v);
+  const kinds = ['text', 'start', 'level', 'anniversary', 'award'];
+  if (!o || !whole(o.id) || !kinds.includes(o.kind as string)) return null;
+  return {
+    id: whole(o.id),
+    kind: o.kind as Memory['kind'],
+    by: o.by === 'me' || o.by === 'partner' ? o.by : null,
+    body: strOrNull(o.body),
+    cover: coverOf(o.cover) ?? 'gul',
+    data: obj(o.data) ?? {},
+    approved: o.approved === true,
+    at: strOrNull(o.at),
+  };
+}
+export const parseMemoryPage = (v: unknown) => {
+  const o = obj(v);
+  return { memories: (Array.isArray(o?.memories) ? o.memories : []).map(parseMemory).filter((m): m is Memory => !!m), next: typeof o?.next === 'number' ? o.next : null };
+};
+export function parseCollection(v: unknown): Collection {
+  const o = obj(v) ?? {};
+  return {
+    rings: (Array.isArray(o.rings) ? o.rings : [])
+      .map((x) => obj(x))
+      .filter((r): r is Obj => !!r && typeof r.gift === 'string')
+      .map((r) => ({ gift: r.gift as string, count: Math.max(1, whole(r.count, 1)), price: whole(r.price), from: (r.from === 'me' ? 'me' : 'partner') as RingEvent['from'], at: strOrNull(r.at) })),
+    awards: (Array.isArray(o.awards) ? o.awards : []).map(parseAward).filter((a): a is RelAward => !!a),
+    anniversaries: (Array.isArray(o.anniversaries) ? o.anniversaries : [])
+      .map((x) => obj(x))
+      .filter((a): a is Obj => !!a && whole(a.days) > 0)
+      .map((a) => ({ days: whole(a.days), at: strOrNull(a.at) })),
+  };
+}
+/** What a card says: "İlişkiniz başladı", "Kalp Seviyesi 5: Derin Bağ", "100. gününüz", "Haftanın Zirve Çifti". */
+export function memoryTitle(m: Memory) {
+  const d = m.data;
+  if (m.kind === 'start') return 'İlişkiniz başladı';
+  if (m.kind === 'level') return `Kalp Seviyesi ${typeof d.level === 'number' ? d.level : ''}${typeof d.title === 'string' ? `: ${d.title}` : ''}`;
+  if (m.kind === 'anniversary') return `${typeof d.days === 'number' ? d.days : ''}. gününüz`;
+  if (m.kind === 'award') return typeof d.title === 'string' ? d.title : 'Sıralama ödülü';
+  return m.body ?? '';
+}
+/** "2/3" for a task, "✓" when done. */
+export const taskProgressText = (t: RelTask) => (t.done ? '✓' : `${t.progress.toLocaleString('tr-TR')}/${t.target.toLocaleString('tr-TR')}`);

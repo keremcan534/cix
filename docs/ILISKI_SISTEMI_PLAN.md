@@ -372,6 +372,67 @@ Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kay
 | ![Merkez](iliski-tasarim/faz3-merkez-2.jpg) | ![Profil](iliski-tasarim/faz3-profil.jpg) | ![Sıralama](iliski-tasarim/faz3-ana-siralama.jpg) |
 | Merkez'de haftalık sıra ve ödül | Profilde Haftanın Zirve Çifti | Sıralama'da Çiftler sekmesi |
 
+## Faz 4: yapılanlar (29 Kasım 2026)
+
+**Kullanıcı ne görür (yeni APK):**
+- **İlişki Merkezi** dolu: Görevler, Anılarımız, Koleksiyon, Kalp Seviyeleri, Sıralama, Ayarlar. Ayrıca bugünün görevleri, sonraki yıldönümü ve haftalık sıra.
+- **Ortak görevler** (`/iliski/gorevler`). Her görev ikinizle tamamlanır, tek taraf yetmez.
+
+  | Görev | Ne zaman biter |
+  |---|---|
+  | Birlikte Güne Başla | ikiniz de Merkez'i açınca |
+  | Güzel Bir Sohbet | ikiniz de birbirinize en az 3 mesaj yazınca |
+  | Birlikte Vakit Geçir | aynı sesli odada 20 dakika |
+  | Ortak Bir Anı | biriniz yazıp öteki onaylayınca |
+  | Yedi Gün Birlikte (hafta) | 7 gün ikiniz de aktif |
+  | Sohbet Yolculuğu (hafta) | 120 dakika birlikte oda |
+  | Bizim Hikâyemiz (hafta) | 3 ortak anı |
+  | Kalbimizi Büyütelim (hafta) | 1.000 İDP |
+  | Birlikte Eğlen (hafta) | yakında: ortak etkinlik kaynağı yok |
+
+  - Her görev bir kez 30 İDP verir (günlük görev İDP sınırı 90) ve sıralamada sayılır.
+  - Ekranda hedef, ilerleme, sizin ve partnerinizin payı görünür.
+- **Anılarımız** (`/iliski/anilar`):
+  - Biriniz kısa bir anı yazar ve kapak seçer; öteki onaylayınca ikinizin olur.
+  - Sistem kendi kartlarını ekler: ilişkinin başlangıcı, her Kalp Seviyesi, her yıldönümü, her sıralama ödülü.
+  - Yazmak Lv3'ün **Anı defteri** hakkıdır. Altındaki çiftler yalnız kartları görür.
+  - Anılar yalnız ikinize görünür. İkiniz de "Ortak anıları paylaş" derseniz profilden onaylılar görünür. İkiniz de kaldırabilirsiniz.
+  - Fotoğraflı anı, moderasyon hizmeti seçilince gelecek (karar 10).
+- **Yıldönümleri:** 7, 30, 100, 180, 365, 500 ve 1.000. gün. Her biri bir kez kutlanır: kart, ikinize bildirim, 3 gün Merkez'de kutlama. Merkez'de sonraki yıldönümü yazar.
+- **Kapak ve ortak söz:** 6 kapak (Gül, Gece, Deniz, Gün Batımı, Altın, Kar) ve kısa bir söz.
+  - Biriniz önerir, öteki onaylayınca Merkez'de ve profildeki ilişki kartında görünür.
+- **Koleksiyonumuz** (`/iliski/koleksiyon`):
+  - **Yüzüklerimiz:** teklif hediyesi ve birlikteyken birbirinize gönderdiğiniz yüzük hediyeleri.
+  - Ulaşılan kalpler, sıralama ödülleri, yıldönümleri.
+- Açılan haklar: İlişki görevleri ve Sıralamaya katılım (Lv1), Anı defteri (Lv3).
+
+**Panel:**
+- İlişkiler'de **Yazılı anılar**: kim yazdı (12 haneli ID), onay durumu. Kurallara aykırı anı gerekçeyle kaldırılır ve denetim kaydına yazılır.
+- Özette bugünkü ve haftalık biten görev sayısı.
+- Canlı ayarlar › İlişki: görev hedefleri, görevleri kapatma, anı uzunluğu ve günlük sayısı, ortak söz uzunluğu, yıldönümü günleri.
+
+**Mevcut ilişkiler:**
+- Başlangıç kartı eklenir.
+- Geçtikleri yıldönümleri, geçtikleri günle işaretlenir: kimseye eski bir yıldönümü bildirilmez.
+
+**Eski APK'lar:** değişen bir şey yok. Görev puanı onlar için de birikir (ziyaret görevi hariç; ziyaret yeni APK ister).
+
+**Bilinen eksikler:**
+- Fotoğraflı anı yok (karar 10).
+- "Birlikte Eğlen" görevi ve ilişki etkinlikleri (sıralamada 10 puan) etkinlik kaynağı gelince açılır.
+- Altın ve efsanevi koleksiyon gibi kozmetik setler (Lv7, Lv10) görsel gerektirir; listede "yakında".
+
+**Uygulamadan gerçek görüntüler** (yerel sunucu; Elif ve Can, Lv5):
+
+| | | |
+|---|---|---|
+| ![Merkez](iliski-tasarim/faz4-merkez.jpg) | ![Merkez alt](iliski-tasarim/faz4-merkez-2.jpg) | ![Görevler](iliski-tasarim/faz4-gorevler.jpg) |
+| Kapak ve ortak sözle Merkez | Kısayollar, yıldönümü, bugünün görevleri | Ortak görevler |
+| ![Anılar](iliski-tasarim/faz4-anilar.jpg) | ![Koleksiyon](iliski-tasarim/faz4-koleksiyon.jpg) | ![Kapak](iliski-tasarim/faz4-kapak.jpg) |
+| Anılarımız (Can'ın anısı onay bekliyor) | Koleksiyonumuz | Kapak ve ortak söz |
+| ![Profil](iliski-tasarim/faz4-profil.jpg) | | |
+| Profilde kapak ve söz | | |
+
 ## Teknik taslak (uygulayan için)
 
 - **Kayıt.** `bonds` tablosu (`kind = 'cift'`) ilişki kaydı olarak kalır; tablo tekrarı yok. Durumlar birebir eşleşir. Eski `/api/bonds/*` uçları ve eski APK akışı aynen çalışır. Teklif hediyesi `bonds` üstünde ayrı bir sütunda tutulur (`proposal_gift`; boş: Kalbim Seninle, ücretsiz: `free`).

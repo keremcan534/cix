@@ -26,7 +26,7 @@ import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTI
 import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
 import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
-import { REL_AMOUNTS, REL_LEVELS, REL_TITLES, relLevelsOf, relTitlesOf } from './relationship-rules.mjs';
+import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relTitlesOf } from './relationship-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). `games` stops every game the server plays (game-switch.mjs). */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop'];
@@ -181,6 +181,7 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(REL_AMOUNTS).map(([k, x]) => [k, x.default])),
     rel_levels: REL_LEVELS.join(', '),
     rel_level_titles: REL_TITLES.join(', '),
+    rel_anniversaries: REL_ANNIVERSARIES.join(', '),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Etkinlik Merkezi (events.mjs): every room owner may apply; 30 minutes ahead at least, 3 hours, 500 places.
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [k, x.default])),
@@ -1439,6 +1440,22 @@ export const REGISTRY = {
     big: () => false,
     impact: (before, after) => `Unvanlar: ${before} → ${after}`,
   },
+  // Yıldönümleri (relationship-life.mjs): the days a relationship is celebrated, once each.
+  rel_anniversaries: {
+    field: 'relAnniversaries',
+    group: 'İlişki',
+    label: 'Yıldönümü günleri',
+    help: 'İlişkinin kutlandığı günler, virgülle ve küçükten büyüğe (1–20 gün). Her biri bir ilişkiye bir kez: anı kartı, bildirim, Merkezde kutlama. Geçmiş günler sonradan eklenirse o güne gelmiş ilişkiler bir kez kutlanır.',
+    type: 'text',
+    bounds: { max: 200 },
+    parse(v) {
+      const xs = relAnniversaryListOf(v);
+      if (!xs) bad('Yıldönümü günleri: 1–20 tam sayı yaz, virgülle; her biri öncekinden büyük olmalı');
+      return xs.join(', ');
+    },
+    big: () => false,
+    impact: (before, after) => `Yıldönümleri: ${before} → ${after}`,
+  },
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...winEntries(),
@@ -1614,6 +1631,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     // As written ("0, 500, …"); relationship-rules.mjs relLevelTable reads them.
     relLevels: val('rel_levels'),
     relLevelTitles: val('rel_level_titles'),
+    relAnniversaries: val('rel_anniversaries'),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [x.field, val(k)])),
     eventRemindersOff: readOnlySet(val('event_reminders_off')),

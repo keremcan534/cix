@@ -1056,6 +1056,15 @@ export const relationshipVisit = () => call<{ visited?: boolean }>('POST', '/api
 export const relationshipCelebrated = (id: number, level: number) => call<{ seen?: number }>('POST', '/api/relationships/celebrated', { id, level });
 export const relationshipXp = (offset = 0) => call<{ events?: unknown; next?: unknown }>('GET', `/api/relationships/xp?offset=${offset}`);
 export const relationshipRankings = (board: string, offset = 0) => call<Record<string, unknown>>('GET', `/api/relationships/rankings?board=${encodeURIComponent(board)}&offset=${offset}`);
+// İlişki Merkezi's contents (Faz 4): Anılarımız, the couple's cover and motto, Koleksiyonumuz.
+export const relationshipMemories = (offset = 0, user?: string) =>
+  call<{ memories?: unknown; next?: unknown }>('GET', `/api/relationships/memories?offset=${offset}${user ? `&user=${encodeURIComponent(user)}` : ''}`);
+export const writeRelationshipMemory = (text: string, cover: string, ref = newRef()) => call<{ memory?: unknown }>('POST', '/api/relationships/memories', { text, cover, ref });
+export const approveRelationshipMemory = (id: number) => call<{ memory?: unknown }>('POST', '/api/relationships/memories/approve', { id });
+export const deleteRelationshipMemory = (id: number) => call<{ deleted?: boolean }>('POST', '/api/relationships/memories/delete', { id });
+export const askRelationshipProfile = (change: { cover?: string; motto?: string }) => call<{ profile?: unknown }>('POST', '/api/relationships/profile', change);
+export const answerRelationshipProfile = (yes: boolean) => call<{ profile?: unknown }>('POST', '/api/relationships/profile/answer', { yes });
+export const relationshipCollection = () => call<Record<string, unknown>>('GET', '/api/relationships/collection');
 
 export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean } = {}) =>
   call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', { to, text, ref, ...(image && { image }), ...(event && { event }), ...(opts.replyTo && { replyTo: opts.replyTo }), ...(opts.paid && { paid: true }) }).then((r) => r.message);

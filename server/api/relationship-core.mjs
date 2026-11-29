@@ -96,4 +96,9 @@ export async function startRelationship(c, bond) {
   await c.query('INSERT INTO relationship_members (user_id, bond_id) VALUES ($1, $3), ($2, $3)', [bond.a, bond.b, bond.id]);
   // The proposal's gift was a gift to the partner: its coins count for the first day's İDP (relationship-xp.mjs).
   if (Number(bond.held_coins) > 0) await queueXp(c, { bondId: Number(bond.id), source: 'gift', key: `gift:proposal:${bond.id}`, amount: Number(bond.held_coins), byA: true });
+  // Anılarımız begins with its first card (Faz 4).
+  await c.query(
+    `INSERT INTO relationship_memories (bond_id, kind, data, approved_at, ref) VALUES ($1, 'start', $2, now(), 'sys:start') ON CONFLICT (bond_id, ref) DO NOTHING`,
+    [bond.id, JSON.stringify({ gift: bond.proposal_gift ?? null })],
+  );
 }

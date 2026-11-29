@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KalpHeart } from '@/components/kalp-heart';
 import { PROFILE_GRADIENT } from '@/components/profile-design';
+import { coverColors } from '@/components/relationship-covers';
 import { Text, TextInput } from '@/components/text';
 import { Avatar } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -55,7 +56,7 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
   const frame = rel.award && (rel.award.kind === 'silver' || rel.award.kind === 'bronze' || rel.award.kind === 'gold') ? AWARD_LOOK[rel.award.kind].frame : null;
   return (
     <LinearGradient
-      colors={special ? SPECIAL_CARD : PROFILE_GRADIENT.relation}
+      colors={rel.cover ? coverColors(rel.cover) : special ? SPECIAL_CARD : PROFILE_GRADIENT.relation}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[styles.card, special && styles.cardSpecial, frame && { borderWidth: 2.5, borderColor: frame }, compact && { paddingVertical: 12 }]}
@@ -94,6 +95,7 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
           </Text>
         </Pressable>
       </View>
+      {rel.motto ? <Text style={styles.motto}>“{rel.motto}”</Text> : null}
       {rel.heart && (
         <View style={{ gap: 6 }}>
           <Text style={styles.heartTitle}>{rel.heart.title}</Text>
@@ -109,6 +111,12 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
             </>
           )}
         </View>
+      )}
+      {!rel.mine && rel.memories && (
+        <Pressable onPress={() => router.push(`/iliski/anilar?user=${encodeURIComponent(ownerId)}&name=${encodeURIComponent(`${left.name} & ${right.name}`)}`)} hitSlop={8} style={styles.memLink} accessibilityRole="button">
+          <Ionicons name="images-outline" size={15} color="#FFD3E8" />
+          <Text style={styles.memLinkText}>Anılarını gör</Text>
+        </Pressable>
       )}
       {rel.mine && (
         <Pressable onPress={() => router.push('/iliski')} style={({ pressed }) => [styles.cardBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
@@ -397,6 +405,9 @@ const useStyles = makeStyles(({ colors, edge, ink }) => ({
   middle: { width: 96, alignItems: 'center', justifyContent: 'center' },
   tie: { position: 'absolute', left: -28, right: -28, height: 3, borderRadius: 2, overflow: 'hidden' },
   cardSpecial: { borderWidth: 2, borderColor: '#FFC4E1' },
+  motto: { color: '#FFE3F0', fontSize: 13.5, fontStyle: 'italic', textAlign: 'center' },
+  memLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', paddingVertical: 4 },
+  memLinkText: { color: '#FFD3E8', fontWeight: '800', fontSize: 13 },
   award: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'center', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   awardText: { fontWeight: '800', fontSize: 12 },
   goldGlow: { position: 'absolute', backgroundColor: 'rgba(255,211,107,0.35)', boxShadow: '0 0 22px rgba(255,200,80,0.9)' },

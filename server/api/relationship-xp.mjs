@@ -26,6 +26,7 @@ import { line } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { notify } from './push.mjs';
 import { systemNotice } from './system-notices.mjs';
+import { checkTasks, systemCard } from './relationship-life.mjs';
 import { XP_SOURCES, heartLevelOf, relLevelTable, relPrivilegesAt, relRulesOf } from './relationship-rules.mjs';
 
 const TODAY = "(now() AT TIME ZONE 'Europe/Istanbul')::date";
@@ -239,13 +240,19 @@ export async function applyXp() {
     const rules = rulesNow();
     for (;;) {
       const changed = new Set();
+      const touched = new Set();
       const n = await tx(async (c) => {
         const r = await c.query('SELECT *, day::text AS day_s FROM relationship_xp_events WHERE granted IS NULL ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED');
-        for (const e of r.rows) await applyOne(c, e, rules, changed);
+        for (const e of r.rows) {
+          await applyOne(c, e, rules, changed);
+          if (e.source !== 'task') touched.add(Number(e.bond_id));
+        }
         return r.rowCount;
       });
       total += n;
       if (changed.size) await tellHearts([...changed], rules);
+      // The shared tasks these points may have finished (relationship-life.mjs; a task's own points finish none).
+      for (const id of touched) await checkTasks(id).catch((e) => console.error('relationship tasks', e.message));
       if (n < 100) break;
     }
     return total;
@@ -271,6 +278,8 @@ export async function tellHearts(ids, rules = rulesNow()) {
     const id = Number(x.id);
     if (x.heart_level > x.heart_said) {
       const t = rules.table[x.heart_level - 1] ?? { title: `Lv.${x.heart_level}` };
+      // Anılarımız keeps a card of each level reached (once each).
+      for (let lv = x.heart_said + 1; lv <= x.heart_level; lv++) await systemCard(id, 'level', { level: lv, title: rules.table[lv - 1]?.title ?? `Lv.${lv}` }, `level:${lv}`);
       const opened = relPrivilegesAt(x.heart_level).map((p) => p.label);
       for (const [target, partner] of [[x.a, { id: x.b, name: x.b_name }], [x.b, { id: x.a, name: x.a_name }]]) {
         await systemNotice({
