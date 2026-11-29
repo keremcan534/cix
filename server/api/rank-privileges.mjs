@@ -19,7 +19,7 @@
 // the owners decide (rank-privilege-rules.mjs FEE_HELP).
 
 import { HttpError, auth, db, env, limit, readJson } from './core.mjs';
-import { LIVE, announceLook, statusOf } from './economy.mjs';
+import { LIVE, announceLook, rankItemOk, statusOf } from './economy.mjs';
 import { nobleTierOf, perkFrom } from './levels.mjs';
 import {
   BUILT, CATEGORIES, CONSUMED, DEFAULT_DOC, NAME_STYLE, NAME_STYLES, NOT_SUSPENDED, OP_ID, PRIVILEGE, PRIVILEGES, TIERS, linkedRule, minTierOf, privilegeState, rankLook,
@@ -58,6 +58,8 @@ export async function refreshRankPrivileges(q = db) {
       console.error('rank privileges unreadable', Number(row.rev), String(e?.message ?? e).slice(0, 200));
     }
   }
+  // The tiers' Mağaza items (Kademe eşyaları) come with the matrix.
+  await refreshRankItems(q);
   snap = {
     rev: row ? Number(row.rev) : 0,
     doc,
@@ -74,8 +76,11 @@ export function startRankPrivileges() {
     if (busy) return;
     busy = true;
     try {
-      const r = await db.query('SELECT coalesce(max(rev), 0) AS rev FROM rank_privilege_versions');
+      const r = await db.query(
+        'SELECT coalesce(max(rev), 0) AS rev, (SELECT count(*) || \':\' || coalesce(max(updated_at)::text, \'\') FROM rank_items) AS items FROM rank_privilege_versions',
+      );
       if (Number(r.rows[0].rev) !== snap.rev) await refreshRankPrivileges();
+      if (r.rows[0].items !== items.mark) await refreshRankItems();
     } catch (e) {
       console.error('rank privileges sync failed', String(e?.message ?? e).slice(0, 200));
     } finally {
@@ -454,3 +459,49 @@ export const rankPrivilegeRoutes = {
     return { prefs: await prefsOf(db, u.id), choices: await choicesOf(db, u.id) };
   },
 };
+
+// --- Kademe eşyaları (the owners' decisions 2 and 10, 29 Nov 2026) ---------------------------------------------------
+/** The rights a tier wears a Mağaza item for, and the slot it goes in (economy.mjs looksOf). */
+export const ITEM_RIGHTS = Object.freeze({ RANK_AVATAR_FRAME: 'frame', RANK_MIC_EFFECT: 'micfx', RANK_ENTRY_EFFECT: 'entry' });
+let items = { mark: null, byKey: new Map() };
+/** Reads the tiers' linked items (rank_items; panel › Rütbe ayrıcalıkları › Kademe eşyaları). */
+export async function refreshRankItems(q = db) {
+  const r = await q.query("SELECT privilege, tier, sku, (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM rank_items) AS mark FROM rank_items");
+  const byKey = new Map();
+  for (const x of r.rows) {
+    if (!ITEM_RIGHTS[x.privilege]) continue;
+    const row = byKey.get(x.privilege) ?? Array(TIERS).fill(null);
+    row[x.tier - 1] = x.sku;
+    byKey.set(x.privilege, row);
+  }
+  items = { mark: r.rows[0]?.mark ?? '0:', byKey };
+  return items;
+}
+/** What staff linked to each tier of `key` (null where nothing). */
+export const rankItemLinks = (key) => [...(items.byKey.get(key) ?? Array(TIERS).fill(null))];
+/** The item `tier` wears for `key`: its own tier's link, else the nearest lower tier's; null for none (or a removed item). */
+export function rankItemOf(key, tier) {
+  const row = items.byKey.get(key);
+  if (!row) return null;
+  for (let t = Math.min(TIERS, Number(tier) || 0); t >= 1; t--) if (row[t - 1] && rankItemOk(row[t - 1], ITEM_RIGHTS[key])) return row[t - 1];
+  return null;
+}
+// Built (no longer "Yakında") once staff linked an item to any tier.
+for (const key of Object.keys(ITEM_RIGHTS)) READY_WHEN.set(key, () => rankItemOf(key, TIERS) !== null);
+/**
+ * The Mağaza items someone's Rütbe puts on them now, by slot (economy.mjs looksOf wears each where they wear nothing of
+ * their own): for each item right that is on at their tier and not turned off by them. `tier` their running one.
+ */
+export function rankItemsOf(tier, prefs) {
+  const out = {};
+  if (!tier) return out;
+  const member = { tier: Number(tier), status: 'active' };
+  const mine = prefsFrom(prefs);
+  for (const [key, slot] of Object.entries(ITEM_RIGHTS)) {
+    const p = PRIVILEGE.get(key);
+    if (!privilegeState(asBuilt(p), ruleFor(p), member, { pref: mine[key] }).active) continue;
+    const sku = rankItemOf(key, member.tier);
+    if (sku) out[slot] = sku;
+  }
+  return out;
+}

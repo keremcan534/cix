@@ -75,6 +75,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/ranks/suspend',
   'POST /api/admin/ranks/unsuspend',
   'POST /api/admin/ranks/welcome/remove',
+  'GET /api/admin/ranks/items',
+  'POST /api/admin/ranks/items/save',
   // Seviye ve görev ödülleri (level-rewards.mjs, task-rewards.mjs): an item for a level of VIP, Cömertlik or Yankı, or
   // for a task.
   'GET /api/admin/level-rewards',

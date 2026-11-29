@@ -38,6 +38,7 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
     const engine = NOBLE_SHOWN.filter((r) => r.engine);
     assert.deepEqual(engine.map((r) => [r.engine, r.level, !!r.soon]), [
       ['RANK_MEMBER_LIST', 1, false],
+      ['RANK_AVATAR_FRAME', 1, true],
       ['RANK_EXCLUSIVE_GIFT', 1, true],
       ['RANK_CHAT_BUBBLE', 2, false],
       ['RANK_PROFILE_CARD', 1, false],

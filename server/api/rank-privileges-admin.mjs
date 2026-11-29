@@ -17,10 +17,23 @@
 import { HttpError, auth, clientIp, db, int, limit, readJson, text, tx, userId } from './core.mjs';
 import { panelDetail } from './panel.mjs';
 import {
-  CATEGORIES, DEFAULT_DOC, MERGES, PRIVILEGES, QUOTA_TYPES, STATUSES, TIERS, validateDoc,
+  CATEGORIES, DEFAULT_DOC, MERGES, PRIVILEGE, PRIVILEGES, QUOTA_TYPES, STATUSES, TIERS, validateDoc,
 } from './rank-privilege-rules.mjs';
-import { LIVE } from './economy.mjs';
-import { NOT_SUSPENDED, membershipOf, prefsOf, privilegesOf, rankPrivilegeSettings, refreshRankPrivileges, ruleFor, tierName } from './rank-privileges.mjs';
+import { LIVE, rankItemChoices, rankItemOk } from './economy.mjs';
+import {
+  ITEM_RIGHTS,
+  NOT_SUSPENDED,
+  membershipOf,
+  prefsOf,
+  privilegesOf,
+  rankItemLinks,
+  rankItemOf,
+  rankPrivilegeSettings,
+  refreshRankItems,
+  refreshRankPrivileges,
+  ruleFor,
+  tierName,
+} from './rank-privileges.mjs';
 
 async function admin(req) {
   const u = await auth(req);
@@ -30,6 +43,27 @@ async function admin(req) {
 const audited = (c, a, action, target, detail, req) =>
   c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $3, $4, $5)', [a.id, action, target, JSON.stringify({ ...detail, ...panelDetail(a) }), clientIp(req)]);
 const conflict = (message, extra) => Object.assign(new HttpError(409, message), { extra });
+/** Kademe eşyaları as the panel shows them. */
+function itemsView() {
+  const choices = rankItemChoices();
+  const nameOf = (sku) => choices.find((x) => x.sku === sku)?.name ?? null;
+  return {
+    rights: Object.entries(ITEM_RIGHTS).map(([key, kind]) => {
+      const links = rankItemLinks(key);
+      return {
+        key,
+        name: PRIVILEGE.get(key).name,
+        kind,
+        tiers: links.map((sku, i) => {
+          const worn = rankItemOf(key, i + 1);
+          return { tier: i + 1, tierName: tierName(i + 1), sku, name: sku ? nameOf(sku) : null, worn, wornName: worn ? nameOf(worn) : null };
+        }),
+        ready: rankItemOf(key, 5) !== null,
+      };
+    }),
+    choices,
+  };
+}
 const iso = (t) => (t === null || t === undefined ? null : new Date(t).toISOString());
 const noteOf = (v) => (v === undefined || v === null || v === '' ? null : text(v, 1, 200, 'Not'));
 /** Equal as data, whatever the key order (jsonb keeps its own). */
@@ -222,6 +256,42 @@ export const rankPrivilegeAdminRoutes = {
       await audited(c, a, 'ranks.welcome_remove', owner, { reason, before: { author: w.author_id, text: w.text, enabled: w.enabled } }, req);
     });
     return { ok: true };
+  },
+
+  /**
+   * Kademe eşyaları: which Mağaza item each tier wears for its frame, mic effect and entry animation rights (a right is
+   * "Yakında" until one tier has an item), with the shop's items to pick from. `worn`: what each tier gets (its own or
+   * the nearest lower tier's).
+   */
+  async 'GET /api/admin/ranks/items'(req) {
+    await admin(req);
+    return itemsView();
+  },
+
+  /** Links `sku` (null: none) to `tier` of `key`'s right. Audited with what it was. */
+  async 'POST /api/admin/ranks/items/save'(req) {
+    const a = await admin(req);
+    limit(`ranks-admin:${a.id}`, 30, 'Çok fazla deneme, biraz bekle');
+    const b = await readJson(req);
+    const kind = ITEM_RIGHTS[b.key];
+    if (!kind) throw new HttpError(400, 'Bu ayrıcalığa eşya bağlanmaz');
+    const tier = int(b.tier, 1, 5);
+    if (!tier) throw new HttpError(400, 'Kademe 1–5 olmalı');
+    const sku = b.sku === null || b.sku === '' ? null : String(b.sku ?? '');
+    if (sku !== null && !rankItemOk(sku, kind)) throw new HttpError(400, `${PRIVILEGE.get(b.key).name} için Mağaza'dan bir ${kind === 'frame' ? 'çerçeve' : kind === 'micfx' ? 'mikrofon efekti' : 'giriş efekti'} seç`);
+    await tx(async (c) => {
+      const before = (await c.query('SELECT sku FROM rank_items WHERE privilege = $1 AND tier = $2 FOR UPDATE', [b.key, tier])).rows[0]?.sku ?? null;
+      if (sku === null) await c.query('DELETE FROM rank_items WHERE privilege = $1 AND tier = $2', [b.key, tier]);
+      else
+        await c.query(
+          `INSERT INTO rank_items (privilege, tier, sku, actor) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (privilege, tier) DO UPDATE SET sku = $3, actor = $4, updated_at = now()`,
+          [b.key, tier, sku, a.id],
+        );
+      await audited(c, a, 'ranks.item', null, { key: b.key, tier, before, after: sku }, req);
+    });
+    await refreshRankItems();
+    return itemsView();
   },
 
   async 'POST /api/admin/ranks/suspend'(req) {

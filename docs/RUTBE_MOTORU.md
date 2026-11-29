@@ -170,6 +170,19 @@ Faz 5'in geri kalanı neden yapılmadı:
   rütbenin kalan günü aynı anda işler; mahsup edilmez". Fiyatı yine sunucu belirler; politika değişmedi.
 - Uygulama açıkken rütbe bitince haklar en geç bir dakika içinde kalkar (telefon rütbesini dakikada bir okur).
 
+## Faz 8: sahiplerin kararları (29 Kasım)
+
+- **Ziyaretler 30 gün saklanır** (önce 7): rütbe kendi günlerini görür (Vikont 3, Kont 7, Markiz 15, Dük 30), Abonelik
+  haftayı; ikisinden büyüğü geçer. Gizlilik metni §5'e yazıldı (`docs/yasal`; site sayfaları `siteye-aktar.py` ile
+  yeniden üretilmeli).
+- **Kademe eşyaları** (panel › Rütbe ayrıcalıkları › Kademe eşyaları): her kademeye Mağaza'dan bir **çerçeve**, **mikrofon
+  efekti** ve **giriş efekti** bağlanır. Bağlanana kadar ayrıcalık uygulamada "Yakında"; bir kademeye bağlanınca açılır.
+  Kendi eşyası bağlanmamış kademe bir alttakinin eşyasını giyer. Kişi kendi eşyasını taktıysa o görünür; çıkarınca
+  rütbeninki gelir; Rütbe Ayrıcalıklarım'dan kapatabilir; askıda ya da süresi bitince giyilmez. Eşyalar önce
+  Mağaza'ya yüklenir (SVGA, video). Her bağlama denetim kaydına yazılır. Eski APK'lar Mağaza eşyasını tanıdıkları kadar
+  gösterir.
+- Rütbe sayfasındaki "Profil çerçevesi" çerçeve bağlanana kadar "Yakında".
+
 ## Uçlar
 
 | Uç | Ne yapar |
@@ -190,6 +203,7 @@ Faz 5'in geri kalanı neden yapılmadı:
 | `POST /api/rooms/welcome` `{room, text?, enabled?}` | Yazar ya da açar (rütbe hakkı gerekir), kapatır (gerekmez). |
 | `POST /api/rooms/welcome/remove` `{room}` | Kaldırır (rütbe gerekmez; sahibinkini yalnız sahip). |
 | `POST /api/rooms/welcome/take` `{room}` | Giren telefon bir kez sorar: gösterilecek metin (adıyla) ya da `null`; gösterim sayılır. |
+| `GET /api/admin/ranks/items` · `POST /api/admin/ranks/items/save` `{key, tier, sku}` | Yönetici: kademe eşyaları (çerçeve, mikrofon efekti, giriş efekti) ve Mağaza'daki seçenekler; `sku: null` bağı kaldırır (Faz 8). |
 | `POST /api/admin/ranks/welcome/remove` `{owner, reason}` | Yönetici: bir odanın karşılama mesajını gerekçeyle kaldırır (denetim kaydı). |
 
 Tanıtım rütbesi vermek ve süreyi gerekçeyle uzatmak mevcut Ekonomi ucundan yapılır (`POST /api/admin/economy/grant`,
