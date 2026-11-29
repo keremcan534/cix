@@ -196,6 +196,10 @@ export function FamilyGrowth({ g, onChange }: { g: fam.Growth; onChange: (next: 
                         <Pressable onPress={() => void claim(t)} style={[styles.btn, { backgroundColor: colors.gold }]} accessibilityRole="button" accessibilityLabel={`${t.name}: ödülü al`}>
                           {busy === t.id ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Al</Text>}
                         </Pressable>
+                      ) : t.waiting ? (
+                        <View style={[styles.btn, { backgroundColor: colors.cardAlt }]} accessibilityLabel={`${t.name}: ödül inceleme bitince`}>
+                          <Ionicons name="hourglass-outline" size={16} color={colors.gold} />
+                        </View>
                       ) : t.blocked ? (
                         <View style={[styles.btn, { backgroundColor: colors.cardAlt }]}>
                           <Ionicons name="lock-closed" size={14} color={colors.textDim} />

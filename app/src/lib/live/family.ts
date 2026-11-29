@@ -683,6 +683,8 @@ export type GrowthTask = {
   done: boolean;
   claimed: boolean;
   claimable: boolean;
+  /** Done, but my points in this family are held (Faz 6): the reward waits for staff. */
+  waiting: boolean;
   blocked: boolean;
   minMembers: number;
   endsAt: string | null;
@@ -740,6 +742,7 @@ export function growthOf(v: unknown): Growth | null {
         done: x.done === true,
         claimed: x.claimed === true,
         claimable: x.claimable === true,
+        waiting: x.waiting === true,
         blocked: x.blocked === true,
         minMembers: num(x.minMembers),
         endsAt: typeof x.endsAt === 'string' ? x.endsAt : null,

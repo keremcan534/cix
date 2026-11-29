@@ -297,14 +297,17 @@ export async function growthOf(uid) {
   const earned = (await db.query(`SELECT metric, sum(akp)::int AS n FROM family_score_events WHERE user_id = $1 AND day = ${TODAY} AND reversed_at IS NULL GROUP BY 1`, [uid])).rows;
   const recent = (await db.query("SELECT metric, akp, axp, abp, created_at, reversed_at FROM family_score_events WHERE user_id = $1 AND family_id = $2 AND metric <> 'seed' ORDER BY id DESC LIMIT 20", [uid, fid])).rows;
   const activity = m.activity ?? 'sakin';
+  // Faz 6: my points here are held while staff look (the app offers an appeal); my own tasks' rewards wait too
+  // (`waiting`: claimed now they'd give nothing and the day's task would be gone).
+  const held = await isHeld(db, uid, fid);
+  const tasks = g.on ? await tasksOf(uid, fid) : [];
   return {
     on: g.on,
     family: { ...levelOfXp(g.levels, Number(m.xp)), abp: Number(m.abp), activity, activityName: ACTIVITY[activity] ?? 'Sakin', levels: g.levels },
     me: { ...memberLevelOf(g.memberLevels, Number(m.akp)), week: m.akp_week_of && dayKey(m.akp_week_of) === week ? m.akp_week : 0 },
     sources: Object.entries(g.sources).map(([id, x]) => ({ id, label: x.label, points: x.points, cap: x.cap, earned: earned.find((e) => e.metric === id)?.n ?? 0 })),
-    tasks: g.on ? await tasksOf(uid, fid) : [],
-    // Faz 6: my points here are held while staff look (the app offers an appeal).
-    held: await isHeld(db, uid, fid),
+    tasks: held ? tasks.map((t) => (t.scope === 'family' ? t : { ...t, claimable: false, waiting: t.claimable })) : tasks,
+    held,
     recent: recent.map((x) => ({ metric: x.metric, label: g.sources[x.metric]?.label ?? (x.metric === 'staff' ? 'Yönetim düzeltmesi' : x.metric), akp: x.akp, at: x.created_at, reversed: !!x.reversed_at })),
   };
 }
@@ -330,6 +333,7 @@ export const familyScoreRoutes = {
     if (t.claimed) throw new HttpError(409, t.scope === 'family' ? 'Bu ortak görevin ödülü alındı' : 'Bu görevin ödülünü aldın');
     if (t.blocked) throw new HttpError(409, `Bu ortak görev için ailede en az ${t.minMembers} üye olmalı`);
     if (!t.done) throw new HttpError(409, 'Görev henüz tamamlanmadı');
+    if (t.scope !== 'family' && (await isHeld(db, me.id, fid))) throw new HttpError(409, 'Katkı puanların inceleniyor: bu görevin ödülünü inceleme bitince alabilirsin');
     const out = await tx(async (c) => {
       await c.query('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [fid]);
       const family = t.scope === 'family';

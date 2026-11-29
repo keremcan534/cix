@@ -1,7 +1,8 @@
 # Aile — Faz 6 (optimizasyon ve güvenlik)
 
 Şartnamenin 30 ve 31. bölümleri: 10.000+ aile için ölçek ve hile önlemleri. Önceki fazlar:
-[`AILE_FAZ1.md`](AILE_FAZ1.md) … [`AILE_FAZ5.md`](AILE_FAZ5.md).
+[`AILE_FAZ1.md`](AILE_FAZ1.md) … [`AILE_FAZ5.md`](AILE_FAZ5.md). Ekran görüntüsü: [`aile-faz6/bekletme.jpg`](aile-faz6/bekletme.jpg)
+(puanları bekletilen kişinin Görev Merkezi'ndeki kartı ve itirazı).
 
 ## Ne değişti
 
@@ -16,7 +17,8 @@
 | Birçok ailede görev ödülü | Son 30 günde 2+ farklı ailede görev ödülü aldı |
 
 **Tarama hiçbir şeyi kendisi almaz** (şartnamenin "orantılı işlem" kuralı). Yönetim her kayda bakar ve gerekçeyle karar
-verir: **Beklet** (o kişinin o ailedeki yeni puanları bekler; kişi Görev Merkezi'nde bunu görür ve itiraz yazar),
+verir: **Beklet** (o kişinin o ailedeki yeni puanları bekler; kişi Görev Merkezi'nde bunu görür ve itiraz yazar; kendi görev
+ödülleri de "Al" yerine kum saatiyle bekler, serbest kalınca alınır, boşa gitmez),
 **Serbest bırak**, **Puanları geri al** (son 1–30 günün puan hareketleri; aile deneyimi ve kişinin katkısı düşer),
 **Temizle** (sorun yok). Her karar denetim kaydına yazılır; kişinin itirazı kaydın yanında görünür. Aynı evden aile
 üyeleri tek telefon kullanabilir: bu yüzden karar insana bırakıldı.

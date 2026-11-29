@@ -94,9 +94,14 @@ describe('Aile Faz 6', () => {
     await refused(call('POST', '/api/admin/families/suspicions/decide', { id, action: 'release', reason: 'Henüz bekletilmedi' }, a0.session), 409);
     await ok(call('POST', '/api/admin/families/suspicions/decide', { id, action: 'hold', reason: 'Aynı cihaz, inceleniyor' }, a0.session), 'beklet');
     // Held: no points, the app says so, an appeal is written.
-    await ok(call('POST', '/api/family/chat', { text: 'Bekletilirken yazıyorum' }, a.session), 'yaz');
+    for (const x of ['Bekletilirken yazıyorum', 'Bir mesaj daha yazdım', 'Üçüncü mesajım da bu']) await ok(call('POST', '/api/family/chat', { text: x }, a.session), 'yaz');
     assert.equal((await q("SELECT count(*)::int AS n FROM family_score_events WHERE user_id = $1 AND metric = 'chat'", [a.user.id])).rows[0].n, 0);
-    assert.equal((await ok(call('GET', '/api/family/growth', null, a.session), 'gelişim')).held, true);
+    const g = await ok(call('GET', '/api/family/growth', null, a.session), 'gelişim');
+    assert.equal(g.held, true);
+    // My own task's reward waits (not taken and lost); it's there after the release.
+    const task = g.tasks.find((x) => x.id === 'gunluk-sohbet');
+    assert.deepEqual([task.done, task.claimable, task.waiting], [true, false, true]);
+    await refused(call('POST', '/api/family/tasks/claim', { task: 'gunluk-sohbet' }, a.session), 409, /inceleniyor/);
     await refused(call('POST', '/api/family/appeal', { text: 'kısa' }, a.session), 400);
     await ok(call('POST', '/api/family/appeal', { text: 'Bu telefon kardeşimle ortak, ikimiz de gerçek üyeyiz' }, a.session), 'itiraz');
     await refused(call('POST', '/api/family/appeal', { text: 'Benim bekletilen puanım yok aslında' }, A.lead.session), 409);
@@ -104,6 +109,7 @@ describe('Aile Faz 6', () => {
     assert.match(listed.appeal.text, /kardeşimle/);
     // Let go: points come again.
     await ok(call('POST', '/api/admin/families/suspicions/decide', { id, action: 'release', reason: 'İtiraz yerinde' }, a0.session), 'serbest');
+    assert.equal((await ok(call('POST', '/api/family/tasks/claim', { task: 'gunluk-sohbet' }, a.session), 'ödül')).akp, 20);
     await ok(call('POST', '/api/family/chat', { text: 'Serbest kaldıktan sonra' }, a.session), 'yaz');
     assert.equal((await q("SELECT count(*)::int AS n FROM family_score_events WHERE user_id = $1 AND metric = 'chat'", [a.user.id])).rows[0].n, 1);
     // b: their recent points taken back.
