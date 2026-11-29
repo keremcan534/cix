@@ -26,6 +26,7 @@ import { bondLevelsNow, isSoonGift, liveCatalog, useLiveCatalog } from '@/lib/li
 import { bondKindNow, bondRefusal, liveBondGift, liveBondsFor, liveEndBond, liveRequestBond, liveRespondBond, liveSetBondsHidden, liveWithdrawBond, loadBondRequests, loadBonds } from '@/lib/live/bonds';
 import { useApp } from '@/store';
 import { PROFILE_GRADIENT } from '@/components/profile-design';
+import { KalpHeart } from '@/components/kalp-heart';
 import { EndSheet, ProposalSheet } from '@/components/relationship';
 import { glass, makeStyles } from '@/theme';
 
@@ -498,6 +499,14 @@ function BondRow({ owner, bond, now, mine, onEnd, onGift }: { owner: User; bond:
       <Text style={[styles.meta, { fontSize: 11, textAlign: 'center', marginTop: 4 }]}>
         {bond.nextLevelAt ? `${bond.score.toLocaleString('tr-TR')} / ${bond.nextLevelAt.toLocaleString('tr-TR')} puan · Lv.${bond.level + 1} için ${(bond.nextLevelAt - bond.score).toLocaleString('tr-TR')} puan` : `${bond.score.toLocaleString('tr-TR')} puan · en yüksek seviye`}
       </Text>
+      {/* Our relationship: its Kalp Seviyesi, the way into İlişki Merkezi. */}
+      {mine && bond.relationship && bond.heartLevel ? (
+        <Pressable onPress={() => router.push('/iliski')} style={({ pressed }) => [styles.heartChip, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={`Kalp Seviyesi ${bond.heartLevel}, İlişki Merkezi`}>
+          <KalpHeart level={bond.heartLevel} size={22} small />
+          <Text style={styles.heartChipText}>Kalp Lv.{bond.heartLevel} · İlişki Merkezi</Text>
+          <Ionicons name="chevron-forward" size={14} color={glass.pink} />
+        </Pressable>
+      ) : null}
       {quiet !== null && (
         <Text style={[styles.meta, { fontSize: 11, textAlign: 'center', marginTop: 2 }, ending !== null && styles.warn]}>
           {ending !== null ? `${quiet} gündür hediye yok: bağ ${ending} gün içinde biter` : `${quiet} gündür hediye yok: puan her gece düşüyor`}
@@ -607,6 +616,8 @@ const useStyles = makeStyles(() => ({
   pair: { flexDirection: 'row', alignItems: 'center' },
   middle: { alignItems: 'center', width: 96 },
   tie: { position: 'absolute', top: 24, left: -18, right: -18, height: 4, borderRadius: 2 },
+  heartChip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', marginTop: 8, borderRadius: 999, paddingLeft: 6, paddingRight: 10, paddingVertical: 3, backgroundColor: 'rgba(224,40,125,0.08)', borderWidth: 1, borderColor: 'rgba(224,40,125,0.28)' },
+  heartChipText: { color: glass.pink, fontWeight: '800', fontSize: 12 },
   giftBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', marginTop: 10, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: glass.deep },
   giftText: { color: '#fff', fontWeight: '800', fontSize: 13 },
   more: { alignSelf: 'center', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: glass.well },

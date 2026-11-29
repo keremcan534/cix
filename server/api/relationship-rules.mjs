@@ -15,7 +15,132 @@ export const REL_AMOUNTS = {
   rel_min_account_days: n('relMinAccountDays', 'Hesabın en az yaşı', 3, 0, 365, ' gün', 'İki hesap da en az bu kadar gün önce açılmış olmalı (sahte partner hesaplarına karşı).'),
   rel_note_max: n('relNoteMax', 'Teklif mesajı: en uzun', 120, 0, 300, ' karakter', 'Teklifle gönderilebilecek isteğe bağlı mesajın en çok uzunluğu (0: mesaj yok).'),
   rel_free_proposal: onOff('relFreeProposal', 'Ücretsiz teklif (İlk Bağ)', 'Teklif hediye seçmeden, jetonsuz gönderilebilir.'),
+  // İlişki Deneyim Puanı (İDP, spec §6, Faz 2; relationship-xp.mjs): each activity's points and the couple's cap a day.
+  rel_xp_visit: n('relXpVisit', 'İDP: karşılıklı günlük ziyaret', 10, 0, 1000, ' İDP', "İki partner de aynı gün İlişki Merkezi'ni açınca."),
+  rel_cap_visit: n('relCapVisit', 'İDP: ziyaret günlük sınırı', 10, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_xp_chat: n('relXpChat', 'İDP: karşılıklı yazılı sohbet', 20, 0, 1000, ' İDP', 'İki partner aynı gün birbirine en az "sohbet için mesaj" kadar mesaj gönderince.'),
+  rel_cap_chat: n('relCapChat', 'İDP: sohbet günlük sınırı', 20, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_chat_min: n('relChatMin', 'Sohbet için mesaj (her biri)', 3, 1, 100, ' mesaj', 'Sohbet puanı için iki partnerin de aynı gün en az bu kadar mesaj göndermesi gerekir (otomatik ve hazır cevaplar sayılmaz).'),
+  rel_xp_room: n('relXpRoom', 'İDP: aynı sesli odada', 10, 0, 1000, ' İDP', 'İki partner aynı sesli odada "ortak oda süresi" kadar birlikte kalınca (mikrofonda olmak gerekmez).'),
+  rel_cap_room: n('relCapRoom', 'İDP: ortak oda günlük sınırı', 60, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_room_unit_min: n('relRoomUnitMin', 'Ortak oda süresi', 10, 1, 120, ' dk', 'Bu kadar dakika birlikte kalmak bir kez oda puanı getirir.'),
+  rel_xp_voice: n('relXpVoice', 'İDP: aktif sesli sohbet', 20, 0, 1000, ' İDP', 'İkisi aynı odada, mikrofonda ve mikrofonları açıkken ikisi de konuşursa (telefonların bildirdiği konuşma süresi), her "ortak oda süresi" için.'),
+  rel_cap_voice: n('relCapVoice', 'İDP: sesli sohbet günlük sınırı', 40, 0, 10000, ' İDP', 'Çift başına günde en çok. 0: sesli sohbet puan getirmez.'),
+  rel_voice_min_sec: n('relVoiceMinSec', 'Sesli sohbet için konuşma (her biri)', 60, 5, 3600, ' sn', 'Bir partnerin son "ortak oda süresi" içinde en az bu kadar saniye konuşması gerekir.'),
+  rel_xp_task: n('relXpTask', 'İDP: ortak ilişki görevi', 30, 0, 1000, ' İDP', 'Ortak görevler Faz 4 ile gelir.'),
+  rel_cap_task: n('relCapTask', 'İDP: görev günlük sınırı', 90, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_xp_game: n('relXpGame', 'İDP: ortak ücretsiz oyun', 20, 0, 1000, ' İDP', 'Doğrulanabilir ücretsiz oyun kaynağı bağlanınca açılır; bugün kaynak yok.'),
+  rel_cap_game: n('relCapGame', 'İDP: oyun günlük sınırı', 40, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_xp_memory: n('relXpMemory', 'İDP: ortak anı', 10, 0, 1000, ' İDP', 'Anılar Faz 4 ile gelir.'),
+  rel_cap_memory: n('relCapMemory', 'İDP: anı günlük sınırı', 10, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_xp_event: n('relXpEvent', 'İDP: karşılıklı ilişki etkinliği', 50, 0, 1000, ' İDP', 'İlişki etkinlikleri sonraki fazlarda gelir.'),
+  rel_cap_event: n('relCapEvent', 'İDP: etkinlik günlük sınırı', 100, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_gift_coins: n('relGiftCoins', 'Hediye: 1 İDP için jeton', 100, 1, 1_000_000, ' jeton', 'Partnerler arasında doğrudan gönderilen her bu kadar jetonluk hediye 1 İDP (günün toplamından; kombo çarpan yok).'),
+  rel_cap_gift: n('relCapGift', 'İDP: hediye günlük sınırı', 100, 0, 10000, ' İDP', 'Çift başına günde en çok; üstündeki hediyeler puan getirmez.'),
+  rel_xp_day: n('relXpDay', 'İDP: geçerli ilişki günü', 5, 0, 1000, ' İDP', 'İki partner de o gün en az bir uygun etkinlik yaparsa (ziyaret, mesaj, ortak oda, hediye).'),
+  rel_cap_day: n('relCapDay', 'İDP: geçerli gün günlük sınırı', 5, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_xp_daily_max: n('relXpDailyMax', 'İDP: günlük toplam sınır', 500, 0, 100000, ' İDP', 'Bir çiftin bir günde kazanabileceği en çok İDP (bütün etkinlikler birlikte).'),
 };
+
+/** Kalp Seviyeleri (spec §7): the İDP each level needs, and its title (Canlı ayarlar rel_levels, rel_level_titles). */
+export const REL_LEVELS = [0, 500, 1500, 4000, 10000, 25000, 60000, 150000, 350000, 750000];
+export const REL_TITLES = ['İlk Kıvılcım', 'Yakınlaşma', 'Gönül Bağı', 'Uyum', 'Derin Bağ', 'Kristal Kalp', 'Altın Kalp', 'Elmas Kalp', 'Sonsuz Bağ', 'Efsanevi Aşk'];
+/** A level list setting ("0, 500, …"): 2–20 whole numbers from 0, each higher. Null otherwise. */
+export function relLevelsOf(v) {
+  const parts = Array.isArray(v)
+    ? v
+    : typeof v === 'string'
+      ? v
+          .split(',')
+          .map((x) => x.trim().replaceAll('.', ''))
+          .filter(Boolean)
+          .map((x) => (/^\d{1,10}$/.test(x) ? Number(x) : NaN))
+      : null;
+  if (!parts || parts.length < 2 || parts.length > 20 || parts[0] !== 0) return null;
+  for (let i = 0; i < parts.length; i++) if (!Number.isSafeInteger(parts[i]) || parts[i] > 1_000_000_000 || (i > 0 && parts[i] <= parts[i - 1])) return null;
+  return parts;
+}
+/** A title list setting ("İlk Kıvılcım, …"): 2–20 names of 2–30 characters. Null otherwise. */
+export function relTitlesOf(v) {
+  const parts = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',').map((x) => x.trim()) : null;
+  if (!parts || parts.length < 2 || parts.length > 20 || parts.some((x) => typeof x !== 'string' || x.length < 2 || x.length > 30)) return null;
+  return parts;
+}
+/** The levels now: [{ level, title, xp }], a step without a title is called "Lv.N". */
+export function relLevelTable(s) {
+  const steps = relLevelsOf(s?.relLevels) ?? REL_LEVELS;
+  const titles = relTitlesOf(s?.relLevelTitles) ?? REL_TITLES;
+  return steps.map((xp, i) => ({ level: i + 1, title: titles[i] ?? `Lv.${i + 1}`, xp }));
+}
+/** The level of `xp` İDP (Lv1 at 0) with `steps`. */
+export const heartLevelOf = (xp, steps = REL_LEVELS) => steps.reduce((lv, need, i) => (xp >= need ? i + 1 : lv), 1);
+/**
+ * The heart as the app draws it: level, title, xp, this level's floor and the next one (null at the top), and the
+ * progress in percent (spec §7: (İDP − floor) / (next − floor) × 100; 100 at the top).
+ */
+export function heartView(xp, table) {
+  const x = Math.max(0, Math.floor(Number(xp) || 0));
+  const level = heartLevelOf(x, table.map((t) => t.xp));
+  const cur = table[level - 1];
+  const next = table[level] ?? null;
+  const progress = next ? Math.max(0, Math.min(100, Math.floor(((x - cur.xp) * 100) / (next.xp - cur.xp)))) : 100;
+  return { level, title: cur.title, xp: x, floor: cur.xp, next: next ? { level: next.level, title: next.title, xp: next.xp } : null, progress, max: !next };
+}
+
+/** İDP sources (relationship-xp.mjs) with the fields of their amount and daily cap. */
+export const XP_SOURCES = {
+  visit: { label: 'Karşılıklı günlük ziyaret', amount: 'relXpVisit', cap: 'relCapVisit' },
+  chat: { label: 'Karşılıklı sohbet', amount: 'relXpChat', cap: 'relCapChat' },
+  room: { label: 'Aynı sesli odada', amount: 'relXpRoom', cap: 'relCapRoom' },
+  voice: { label: 'Aktif sesli sohbet', amount: 'relXpVoice', cap: 'relCapVoice' },
+  task: { label: 'Ortak görev', amount: 'relXpTask', cap: 'relCapTask' },
+  game: { label: 'Ortak oyun', amount: 'relXpGame', cap: 'relCapGame' },
+  memory: { label: 'Ortak anı', amount: 'relXpMemory', cap: 'relCapMemory' },
+  event: { label: 'İlişki etkinliği', amount: 'relXpEvent', cap: 'relCapEvent' },
+  gift: { label: 'Partnere hediye', amount: null, cap: 'relCapGift' },
+  day: { label: 'Geçerli ilişki günü', amount: 'relXpDay', cap: 'relCapDay' },
+};
+
+/**
+ * Ayrıcalıklar by Kalp Seviyesi (spec §16): a higher level has every right of the lower ones. `ready`: built and
+ * working now; the others are listed as coming ("yakında") and never shown as done (spec §36). Their keys are REL_*,
+ * apart from the Rütbe (RANK_*) and VIP rights: none replaces or cancels another, nor a bought item.
+ */
+export const REL_PRIVILEGES = [
+  { level: 1, key: 'REL_CENTER', label: 'İlişki Merkezi', ready: true },
+  { level: 1, key: 'REL_PROFILE_LINK', label: 'Profilde partner bağlantısı', ready: true },
+  { level: 1, key: 'REL_HEART', label: 'Temel kalp', ready: true },
+  { level: 1, key: 'REL_DAYS', label: 'Gün sayacı', ready: true },
+  { level: 1, key: 'REL_TASKS', label: 'İlişki görevleri', ready: false },
+  { level: 1, key: 'REL_RANKING', label: 'Sıralamaya katılım', ready: false },
+  { level: 2, key: 'REL_BUBBLE', label: 'Özel partner mesaj balonu', ready: false },
+  { level: 2, key: 'REL_EMOJI', label: 'İlk çift emojileri', ready: false },
+  { level: 3, key: 'REL_CARD', label: 'Özel ilişki kartı', ready: true },
+  { level: 3, key: 'REL_LINK_MOTION', label: 'Animasyonlu profil bağlantısı', ready: true },
+  { level: 3, key: 'REL_MEMORIES', label: 'Anı defteri', ready: false },
+  { level: 4, key: 'REL_MIC_LINK', label: 'Çift mikrofon bağlantı efekti', ready: false },
+  { level: 4, key: 'REL_CHAT_THEME', label: 'İlişkiye özel sohbet temaları', ready: false },
+  { level: 5, key: 'REL_ENTRY', label: 'Çift giriş animasyonu', ready: false },
+  { level: 5, key: 'REL_GIFTS', label: 'Özel ilişki hediye kategorisi', ready: false },
+  { level: 6, key: 'REL_CRYSTAL_FRAME', label: 'Kristal çift çerçevesi', ready: false },
+  { level: 6, key: 'REL_EMOJI_PLUS', label: 'Gelişmiş çift emojileri', ready: false },
+  { level: 7, key: 'REL_GOLD_COLLECTION', label: 'Altın çift koleksiyonu', ready: false },
+  { level: 7, key: 'REL_MIC_LINK_PLUS', label: 'Gelişmiş mikrofon bağlantısı', ready: false },
+  { level: 8, key: 'REL_DIAMOND_PROFILE', label: 'Elmas çift profili', ready: false },
+  { level: 8, key: 'REL_CENTER_THEME', label: 'Özel İlişki Merkezi teması', ready: false },
+  { level: 9, key: 'REL_INFINITY_LINK', label: 'Sonsuzluk bağlantı animasyonu', ready: false },
+  { level: 9, key: 'REL_PROFILE_PLUS', label: 'Gelişmiş ortak profil özelleştirme', ready: false },
+  { level: 10, key: 'REL_LEGEND_ENTRY', label: 'Efsanevi çift giriş animasyonu', ready: false },
+  { level: 10, key: 'REL_LEGEND_COLLECTION', label: 'Efsanevi koleksiyon', ready: false },
+  { level: 10, key: 'REL_LEGEND_PROFILE', label: 'Özel üst seviye çift profili', ready: false },
+];
+/** The rights a relationship at `level` has (every lower level's too). */
+export const relPrivilegesOf = (level) => REL_PRIVILEGES.filter((p) => p.level <= level);
+/** The rights a level opens on its own (the level-up shows them). */
+export const relPrivilegesAt = (level) => REL_PRIVILEGES.filter((p) => p.level === level);
+/** Whether a relationship at `level` has right `key` and it works now. */
+export const relHasPrivilege = (level, key) => REL_PRIVILEGES.some((p) => p.key === key && p.level <= level && p.ready);
+
 
 /** The rules from a Canlı ayarlar snapshot (its fields), the defaults where one is missing. */
 export function relRulesOf(s) {

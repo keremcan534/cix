@@ -21,6 +21,15 @@
 import crypto from 'node:crypto';
 
 import { KINDS, MAX_LEVEL } from './bond-rules.mjs';
+import { live } from './live-settings.mjs';
+import { relLevelTable } from './relationship-rules.mjs';
+
+/**
+ * The kinds a design is made for: the bond kinds, and 'kalp', the İlişki's Kalp Seviyesi hearts (relationship-xp.mjs;
+ * as many levels as Canlı ayarlar' rel_levels, 10 by default). The app draws its own heart where there is none.
+ */
+const LOOK_KINDS = { ...Object.fromEntries(Object.entries(KINDS).map(([k, x]) => [k, x.label])), kalp: 'Kalp Seviyesi' };
+const levelsOfKind = (kind) => (kind === 'kalp' ? Math.min(MAX_LEVEL, relLevelTable(live()).length) : MAX_LEVEL);
 import { HttpError, auth, clientIp, db, env, limit, readJson, tx } from './core.mjs';
 import { canSvga, fitPicture, imageInfo, svgaFrame } from './custom-gifts.mjs';
 import { keyOf, readStored, removeFiles, storageOn, verifyUpload, writeStored } from './media.mjs';
@@ -168,11 +177,12 @@ const audited = (c, actor, action, detail, ip = '') =>
   c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [actor, action, JSON.stringify(detail), ip]);
 
 function kindIn(v) {
-  if (typeof v !== 'string' || !Object.hasOwn(KINDS, v)) throw bad(`Bağ türü şunlardan biri olmalı: ${Object.keys(KINDS).join(', ')}`);
+  if (typeof v !== 'string' || !Object.hasOwn(LOOK_KINDS, v)) throw bad(`Bağ türü şunlardan biri olmalı: ${Object.keys(LOOK_KINDS).join(', ')}`);
   return v;
 }
-function levelIn(v) {
-  if (!Number.isInteger(v) || v < 1 || v > MAX_LEVEL) throw bad(`Seviye 1–${MAX_LEVEL} arasında bir tam sayı olmalı`);
+function levelIn(v, kind) {
+  const max = levelsOfKind(kind);
+  if (!Number.isInteger(v) || v < 1 || v > max) throw bad(`Seviye 1–${max} arasında bir tam sayı olmalı`);
   return v;
 }
 function sizeIn(v) {
@@ -203,7 +213,8 @@ export const bondLookRoutes = {
     await admin(req);
     await refreshBondLooks();
     return {
-      kinds: Object.entries(KINDS).map(([kind, k]) => ({ kind, label: k.label })),
+      // Each kind's levels (`levels`: the bond kinds' 20; Kalp Seviyesi's as many as İlişki has).
+      kinds: Object.entries(LOOK_KINDS).map(([kind, label]) => ({ kind, label, levels: levelsOfKind(kind) })),
       levels: MAX_LEVEL,
       looks: [...snap.rows.values()].filter(filled).map(staffLook),
       limits: { ...L, types: ['image/png', 'image/webp'] },
@@ -221,7 +232,7 @@ export const bondLookRoutes = {
     writeLimit(a);
     const b = await readJson(req, 4096);
     const kind = kindIn(b.kind);
-    const level = levelIn(b.level);
+    const level = levelIn(b.level, kind);
     const size = b.size === undefined ? undefined : sizeIn(b.size);
     if (b.art === undefined && b.motion === undefined && size === undefined) throw bad('Değişecek bir şey yok');
     const art = b.art === undefined || b.art === null ? b.art : await artAt(b.art);
@@ -267,7 +278,7 @@ export const bondLookRoutes = {
     writeLimit(a);
     const b = await readJson(req, 1024);
     const kind = kindIn(b.kind);
-    const level = levelIn(b.level);
+    const level = levelIn(b.level, kind);
     let old = null;
     await tx(async (c) => {
       const had = (await c.query('SELECT * FROM bond_looks WHERE kind = $1 AND level = $2 FOR UPDATE', [kind, level])).rows[0];

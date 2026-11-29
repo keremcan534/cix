@@ -278,7 +278,7 @@ export const giftRoutes = {
       }
       // The diamonds stay locked by where the coins came from (wallet.mjs): store 7 days, Jeton Noktası 1 day.
       await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
-      await addBondCoins(c, u.id, to, total);
+      await addBondCoins(c, u.id, to, total, Number(g.rows[0].id));
       // Oda içi PK (pk.mjs): scores for the recipient while a PK runs in this room; never fails the gift.
       if (room) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
       // Room level (rooms.mjs roomLevel): the coins count as XP for the owner of the open server room, held here and

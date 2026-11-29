@@ -26,7 +26,7 @@ import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTI
 import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
 import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
-import { REL_AMOUNTS } from './relationship-rules.mjs';
+import { REL_AMOUNTS, REL_LEVELS, REL_TITLES, relLevelsOf, relTitlesOf } from './relationship-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). `games` stops every game the server plays (game-switch.mjs). */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop'];
@@ -176,8 +176,11 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dinamik oda sıralaması (room-rank-rules.mjs RANK_AMOUNTS): the owners' document's numbers.
     ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [k, x.default])),
-    // İlişki (relationship-rules.mjs REL_AMOUNTS): the owners' decisions of 29 Nov 2026.
+    // İlişki (relationship-rules.mjs REL_AMOUNTS): the owners' decisions of 29 Nov 2026; the Kalp Seviyeleri' steps and
+    // titles as the panel writes them.
     ...Object.fromEntries(Object.entries(REL_AMOUNTS).map(([k, x]) => [k, x.default])),
+    rel_levels: REL_LEVELS.join(', '),
+    rel_level_titles: REL_TITLES.join(', '),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Etkinlik Merkezi (events.mjs): every room owner may apply; 30 minutes ahead at least, 3 hours, 500 places.
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [k, x.default])),
@@ -1405,6 +1408,37 @@ export const REGISTRY = {
   ...roomEntries(ROOM_LEVEL_AMOUNTS),
   ...roomEntries(RANK_AMOUNTS),
   ...roomEntries(REL_AMOUNTS),
+  // Kalp Seviyeleri (relationship-rules.mjs): the İDP each level needs and its title, written as the panel shows them.
+  rel_levels: {
+    field: 'relLevels',
+    group: 'İlişki',
+    label: 'Kalp Seviyesi eşikleri (İDP)',
+    help: 'Lv1, Lv2, … için gereken toplam İlişki Deneyimi, virgülle ve küçükten büyüğe: 2–20 sayı, ilki 0. Değişince seviyeler yeni eşiklerle hesaplanır; eşik yükselirse kimse kazandığı İDP\'yi kaybetmez, yalnız seviye numarası değişebilir.',
+    type: 'text',
+    bounds: { max: 300 },
+    parse(v) {
+      const xs = relLevelsOf(v);
+      if (!xs) bad('Kalp Seviyesi eşikleri: 2–20 tam sayı yaz, virgülle; ilki 0 ve her biri öncekinden büyük olmalı');
+      return xs.join(', ');
+    },
+    big: () => true,
+    impact: (before, after) => `Lv2 ${fmt(relLevelsOf(before)?.[1] ?? 0)} → ${fmt(relLevelsOf(after)?.[1] ?? 0)}, son seviye ${fmt(relLevelsOf(before)?.at(-1) ?? 0)} → ${fmt(relLevelsOf(after)?.at(-1) ?? 0)} İDP.`,
+  },
+  rel_level_titles: {
+    field: 'relLevelTitles',
+    group: 'İlişki',
+    label: 'Kalp Seviyesi unvanları',
+    help: 'Her seviyenin adı, virgülle ve sırayla (Lv1 ilk). Eşik sayısı kadar yazın; eksik kalanlar "Lv.N" diye görünür.',
+    type: 'text',
+    bounds: { max: 600 },
+    parse(v) {
+      const xs = relTitlesOf(v);
+      if (!xs) bad('Kalp Seviyesi unvanları: 2–20 ad yaz, virgülle; her biri 2–30 karakter');
+      return xs.join(', ');
+    },
+    big: () => false,
+    impact: (before, after) => `Unvanlar: ${before} → ${after}`,
+  },
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...winEntries(),
@@ -1577,6 +1611,9 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(ROOM_LEVEL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(RANK_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(REL_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    // As written ("0, 500, …"); relationship-rules.mjs relLevelTable reads them.
+    relLevels: val('rel_levels'),
+    relLevelTitles: val('rel_level_titles'),
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [x.field, val(k)])),
     eventRemindersOff: readOnlySet(val('event_reminders_off')),

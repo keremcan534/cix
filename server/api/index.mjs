@@ -51,6 +51,7 @@ import { authRoutes, startOtpSweep, stopOtpSweep, withSignIn } from './auth.mjs'
 import { backpackRoutes } from './backpack.mjs';
 import { bondRoutes, startBondSweep, stopBondSweep } from './bonds.mjs';
 import { relationshipRoutes } from './relationships.mjs';
+import { startRelationshipXp } from './relationship-xp.mjs';
 import { paidGamesShown, wealthPoints, wheelRoutes } from './wheel.mjs';
 import { casinoRoutes } from './casino.mjs';
 import { recoverRocket, rocketRoutes, stopRocket } from './rocket-live.mjs';
@@ -629,6 +630,7 @@ startFinanceSync();
 startRefundSync();
 startVipRecheck();
 startBondSweep();
+startRelationshipXp();
 startSanctionSweep();
 startLiveSync();
 startOtpSweep();

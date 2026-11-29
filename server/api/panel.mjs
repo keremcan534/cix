@@ -195,6 +195,7 @@ export const PANEL_ROUTES = new Set([
   // İlişki (relationships.mjs): the relationships to look into (by the 12-digit number) and the numbers.
   'GET /api/admin/relationships',
   'GET /api/admin/relationships/stats',
+  'POST /api/admin/relationships/xp',
   // Dinamik oda sıralaması (room-rank.mjs): the scores, recompute, pins.
   'GET /api/admin/room-rank',
   'POST /api/admin/room-rank/recompute',

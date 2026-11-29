@@ -1020,6 +1020,8 @@ export type ServerBond = {
   quietDays?: number | null; endsInDays?: number | null;
   /** İlişki (a Çift bond, server/api/relationships.mjs; an older server sends none): whether it is the two's relationship, the proposal's gift and note. */
   relationship?: boolean; proposalGift?: { id: string; name: string } | null; note?: string | null;
+  /** Faz 2: the relationship's Kalp Seviyesi and İDP, to its two people only. */
+  heartLevel?: number; xp?: number;
 };
 /**
  * `lv=20` on every bond route: the server sends a bond's real points and next step (the bar is drawn from the
@@ -1049,6 +1051,10 @@ export const relationshipOf = (user: string) => call<{ relationship?: unknown }>
 export const relationshipEndPreview = (id: number) => call<{ preview?: unknown }>('GET', `/api/relationships/end-preview?id=${id}`);
 export const relationshipPrefs = () => call<{ prefs?: unknown; shared?: unknown }>('GET', '/api/relationships/prefs');
 export const setRelationshipPrefs = (patch: Record<string, boolean>) => call<{ prefs?: unknown; shared?: unknown }>('PATCH', '/api/relationships/prefs', patch);
+export const relationshipLevels = () => call<{ levels?: unknown[] }>('GET', '/api/relationships/levels');
+export const relationshipVisit = () => call<{ visited?: boolean }>('POST', '/api/relationships/visit', {});
+export const relationshipCelebrated = (id: number, level: number) => call<{ seen?: number }>('POST', '/api/relationships/celebrated', { id, level });
+export const relationshipXp = (offset = 0) => call<{ events?: unknown; next?: unknown }>('GET', `/api/relationships/xp?offset=${offset}`);
 
 export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean } = {}) =>
   call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', { to, text, ref, ...(image && { image }), ...(event && { event }), ...(opts.replyTo && { replyTo: opts.replyTo }), ...(opts.paid && { paid: true }) }).then((r) => r.message);
