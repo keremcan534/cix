@@ -18,7 +18,7 @@ import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { Art } from '@/components/Art';
 import { HOST_FRAME_SCALE, SEAT_ART } from '@/components/RoomArt';
-import { seatColorOf, type SeatColorId } from '@/data/seat-colors';
+import { isPlainSeat, seatColorOf, type SeatColorId } from '@/data/seat-colors';
 import { SeatPouf } from '@/components/room/seat-pouf';
 import { Gloss, Shine, useSpringPress } from '@/components/fx/surface';
 import { Photo } from '@/components/photo';
@@ -210,7 +210,8 @@ export function Seat({
   };
   // An empty or locked seat is the pouf in the room's seat color (a pending invite keeps the gold bubble); the host's
   // own photo sits in the gold host frame unless they wear a VIP or shop frame.
-  const pouf = !user && (locked || !invitee);
+  // Standart is the plain glass seat (no cushion), as before the colors.
+  const pouf = !user && (locked || !invitee) && !isPlainSeat(seatColor);
   const hostFrame = host && !mini ? SEAT_ART.hostFrame : undefined;
   const frameSize = Math.round(size * HOST_FRAME_SCALE);
   const muteText = modMuted ? ', yönetim tarafından susturuldu' : muted ? ', mikrofonu kapalı' : '';

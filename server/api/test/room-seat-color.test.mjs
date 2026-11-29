@@ -67,7 +67,7 @@ describe('Koltuk rengi', () => {
     const ledger = (await q("SELECT amount, reason FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [owner.user.id, ref])).rows;
     assert.deepEqual(ledger.map((x) => [Number(x.amount), x.reason]), [[-PINK, 'Koltuk rengi: Açık Pembe']]);
 
-    const back = await ok(set(SEAT_DEFAULT), 'lila ücretsiz');
+    const back = await ok(set(SEAT_DEFAULT), 'Standart ücretsiz');
     assert.equal(back.price, 0);
     assert.equal(lastMeta(room).seatColor, SEAT_DEFAULT, 'varsayılan adıyla: eski uygulama bilmediği lilayı kendi varsayılanıyla çizer');
     const again = await ok(set('pembe'), 'sahip olunan pembe');
@@ -123,22 +123,22 @@ describe('Koltuk rengi', () => {
     const room = await roomOf(owner, 'Süreli');
     const buy = (color, shown, ref = rnd(6)) => call('POST', '/api/rooms/seat-color', { room, color, ref, ...shown }, owner.session);
 
-    // The list the phones read: lilac free and first, the others (silver too) paid, each with its color.
+    // The list the phones read: Standart free and first (30 Nov 2026), the others (lilac and silver too) paid.
     const list = await seats();
-    assert.deepEqual(list[0], { sku: 'lila', kind: 'seat', name: 'Lila', price: 0, days: null, minVip: 0, builtin: true, look: { color: SEAT_COLORS.get('lila').color }, default: true });
-    assert.deepEqual(list.map((x) => [x.sku, x.price > 0]), [['lila', false], ['gumus', true], ['pembe', true], ['kirmizi', true], ['turuncu', true], ['yesil', true], ['turkuaz', true]]);
+    assert.deepEqual(list[0], { sku: 'standart', kind: 'seat', name: 'Standart', price: 0, days: null, minVip: 0, builtin: true, look: { color: SEAT_COLORS.get('standart').color }, default: true });
+    assert.deepEqual(list.map((x) => [x.sku, x.price > 0]), [['standart', false], ['lila', true], ['gumus', true], ['pembe', true], ['kirmizi', true], ['turuncu', true], ['yesil', true], ['turkuaz', true]]);
     // Silver was free, then 3.000 in the oldest app: an older app is told to update instead of paying another price.
     assert.equal((await refused(buy('gumus', {}), 409, /güncelle/)).code, 'update_required');
     // Turquoise was the free default: an older app still shows it free, so it is told to update instead of paying.
     assert.equal((await refused(buy('turkuaz', {}), 409, /güncelle/)).code, 'update_required');
 
     // The default stays free and for sale; its name and color change.
-    await refused(shop('/update', { id: 'lila', price: 500 }), 400, /ücretsiz/);
-    await refused(shop('/update', { id: 'lila', enabled: false }), 400, /satıştan kalkmaz/);
+    await refused(shop('/update', { id: 'standart', price: 500 }), 400, /ücretsiz/);
+    await refused(shop('/update', { id: 'standart', enabled: false }), 400, /satıştan kalkmaz/);
     await refused(shop('/update', { id: 'pembe', minVip: 3 }), 400, /VIP/);
-    const lilac = (await ok(shop('/update', { id: 'lila', name: 'Açık Lila', price: 0, days: 0, look: { color: '#d9c6f0' } }), 'lila rengi')).item;
-    assert.deepEqual([lilac.name, lilac.price, lilac.days, lilac.enabled, lilac.look, lilac.changed.sort()], ['Açık Lila', 0, null, true, { color: '#D9C6F0' }, ['look', 'name']]);
-    assert.equal((await seats())[0].name, 'Açık Lila', 'telefonlar yeni adı görür');
+    const plain = (await ok(shop('/update', { id: 'standart', name: 'Sade', price: 0, days: 0, look: { color: '#d9c6f0' } }), 'standart')).item;
+    assert.deepEqual([plain.name, plain.price, plain.days, plain.enabled, plain.look, plain.changed.sort()], ['Sade', 0, null, true, { color: '#D9C6F0' }, ['look', 'name']]);
+    assert.equal((await seats())[0].name, 'Sade', 'telefonlar yeni adı görür');
 
     // Light pink for 30 days at 1.500: a newer app buys with what it showed; the price it showed before is refused.
     const pink = (await ok(shop('/update', { id: 'pembe', price: 1500, days: 30, look: { color: '#f7c5d5' } }), 'pembe')).item;

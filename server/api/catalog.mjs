@@ -374,7 +374,10 @@ export function labelOf(item) {
 // seat-colors.ts SEAT_COLORS); the catalog test fails when they drift.
 /** [id, name, price in coins, color] */
 const SEAT_COLOR_ROWS = [
-  ['lila', 'Lila', 0, '#C8A8E9'],
+  // Standart (owners, 30 Nov 2026: "standart mikrofon default seçili gelsin diğer hepsi ücretli olsun"): the plain glass
+  // seat, no cushion; new apps draw it so (app/src/data/seat-colors PLAIN_SEAT), its color is only the panel's swatch.
+  ['standart', 'Standart', 0, '#A7B0C0'],
+  ['lila', 'Lila', 2_000, '#C8A8E9'],
   ['gumus', 'Gümüş', 2_000, '#D5DAE1'],
   ['pembe', 'Açık Pembe', 2_000, '#F4B6C8'],
   ['kirmizi', 'Kırmızı', 2_000, '#D2453F'],
@@ -383,12 +386,12 @@ const SEAT_COLOR_ROWS = [
   ['turkuaz', 'Turkuaz', 2_000, '#46B3B0'],
 ];
 export const SEAT_COLORS = new Map(SEAT_COLOR_ROWS.map(([id, name, price, color]) => [id, Object.freeze({ id, name, price, color })]));
-/** Every room's color until its owner picks another (stored as none). */
-export const SEAT_DEFAULT = 'lila';
+/** Every room's color until its owner picks another (stored as none): Standart since 30 Nov 2026 (lilac before). */
+export const SEAT_DEFAULT = 'standart';
 /**
  * What an older app shows for each color (its compiled list, before the panel): it sends no price, so it may buy a
  * color only while the server's price is this one and the color is kept for good; else it is told to update. Lilac
- * isn't in an older app's list: it draws a room's lilac as its own default (silver).
+ * and Standart aren't in an older app's list: it draws them as its own default (silver; lilac in the 29 Nov APK).
  */
 export const SEAT_PRICES_OLD_APP = Object.freeze({ turkuaz: 0, pembe: 2_000, kirmizi: 2_000, turuncu: 2_000, yesil: 2_000, gumus: 3_000 });
 
