@@ -83,7 +83,8 @@ export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: 
   { name: 'Özel arka plan', emoji: '🏞️', art: 'ayricalik-ozel-arka-plan', soon: true },
   // Rütbe Hediyeleri: lit by the server once the team has put a gift on the Rütbe shelf (until then "Yakında").
   { name: 'Özel hediyeler', emoji: '🎁', art: 'ayricalik-ozel-hediyeler', soon: true, engine: 'RANK_EXCLUSIVE_GIFT', from: 1 },
-  { name: 'Sohbet balonu', emoji: '💬', art: 'ayricalik-sohbet-balonu', soon: true },
+  // Faz 4: the tier's bubble in Mesajlar (components/chat-thread; lib/rank-theme), from the server's matrix.
+  { name: 'Sohbet balonu', emoji: '💬', art: 'ayricalik-sohbet-balonu', engine: 'RANK_CHAT_BUBBLE', from: 2 },
   { name: 'Özel profil kartı', emoji: '🪪', art: 'ayricalik-profil-kart-cercevesi', engine: 'RANK_PROFILE_CARD', from: 1 },
   { name: 'Oda kartı', emoji: '🖼️', art: 'ayricalik-bilgi-karti-cercevesi', soon: true },
   { name: 'Oda kenarlığı', emoji: '🔲', art: 'ayricalik-oda-profil-arka-plani', soon: true },

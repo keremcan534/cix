@@ -103,6 +103,29 @@ kalır; "Yakında" yazıları ancak ilgili özellik bitince kalkar (sonraki fazl
 - **Bekleyen:** 10 hediyenin görseli, videosu ve fiyatı (sahipler). Rütbe emojileri: telefondan telefona gittikleri
   için sunucu gönderimi denetleyemiyor; şartname sunucu denetimi istiyor, bu yüzden ayrı bir tasarım kararı gerekiyor.
 
+## Faz 4: sohbet ve profil (29 Kasım)
+
+- **Mesaj balonu (Vikont+):** Mesajlar'da rütbelinin mesajları kademe renginde balonda (beyaz yazı, açık ve koyu temada
+  okunur); hem kendi ekranında hem karşı tarafta. Aile sohbetindeki balon Aile sistemiyle gelecek, bu yüzden "kısmen
+  var". Kişi kapatabilir.
+- **Sohbet teması (Vikont+):** kişinin kendi Mesajlar ekranının üstünde kademe renginde hafif bir ton; yalnız kendisi
+  görür. Kapatılabilir.
+- **Profil arka planı (Vikont+):** profilin kapak alanında kademe renginde bir bant ve çerçeve; kodla çiziliyor, görsel
+  gerekmiyor. Kademe görselleri gelirse onlarla değiştirilir ("kısmen var").
+- **Profil animasyonu (Kont+):** kapağın köşesinde kademe simgesi, yavaşça ışıldar. Telefonda "Animasyonları azalt"
+  ya da "Hafif efektler" açıksa durur; kişinin bilgilerinin üstüne binmez, dokunmayı engellemez ("kısmen var";
+  animasyon dosyaları gelirse onlarla).
+- **Ziyaretçi geçmişi (Vikont 3 gün, Kont 7, Markiz 15, Dük 30; panelden değişir):** rütbeli kişi kendi günlerindeki
+  ziyaretçilerini adıyla görür, daha eskileri bulanık kalır; ziyaret bildiriminde de ad gelir. Abonelik yine bütün
+  haftayı açar (ikisinden büyüğü geçer). Gizli (sessiz) ziyaretler hiç yazılmadığı için görünmez. Ziyaretler bugün
+  **7 gün** saklanıyor: Markiz ve Dük de şimdilik 7 gün görür; 15 ve 30 gün saklama kararı sizde (karar listesi 8).
+  Askıdaki ya da süresi biten rütbe açmaz. Şövalye'de bu hak yok.
+- Görünüm (`GET /api/looks` › `rank`) dört alan daha söyler: `bubble`, `chatTheme`, `profileBg`, `profileAnim`.
+  `GET /api/me/visitors` yeni `days` alanı ekler (rütbenin gün sayısı; 0: yok). Eski uygulamalar bunları okumaz;
+  eski uygulamada rütbeli kişi kendi günlerindeki ziyaretçileri görür, sayı bütün haftanınkidir.
+- **Bekleyen:** hareketli profil fotoğrafı (sunucuda güvenli dosya çözümleme ve moderasyon gerekiyor; bugün yükleme
+  dosyanın içini doğrulamıyor, Faz 0 bulgusu).
+
 ## Uçlar
 
 | Uç | Ne yapar |
@@ -118,6 +141,7 @@ kalır; "Yakında" yazıları ancak ilgili özellik bitince kalkar (sonraki fazl
 | `GET /api/admin/ranks/privileges/versions` | Yönetici: son sürümler, kaydeden, değişen ayrıcalıklar. |
 | `GET /api/admin/ranks/user?id=` | Yönetici: kişinin rütbesi, dönemleri (satın alma / yönetim), askı geçmişi, kullanımı, tercihleri, ayrıcalıkları. |
 | `POST /api/admin/ranks/suspend` / `unsuspend` `{userId, reason}` | Yönetici: rütbe ayrıcalıklarını gerekçeyle durdurur / geri açar. |
+| `GET /api/me/visitors` | Profil ziyaretçileri; rütbenin ziyaretçi geçmişi günleri `days` (Faz 4). |
 
 Tanıtım rütbesi vermek ve süreyi gerekçeyle uzatmak mevcut Ekonomi ucundan yapılır (`POST /api/admin/economy/grant`,
 `noble-1` … `noble-5`, gün), böylece satın almadaki zincir kuralları aynen geçer.

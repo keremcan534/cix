@@ -59,7 +59,19 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
 
   test('bağımlılığı eksik olanlar bitmiş sayılmaz; Faz 2 kimlik ayrıcalıkları hazır, giriş kısmen var', () => {
     const builtNow = PRIVILEGES.filter((p) => BUILT.includes(p.status)).map((p) => p.key);
-    assert.deepEqual(builtNow.sort(), ['RANK_BADGE', 'RANK_ENTRY_EFFECT', 'RANK_MEMBER_LIST', 'RANK_PRIVILEGE_SETTINGS', 'RANK_PROFILE_CARD', 'RANK_USERNAME_STYLE']);
+    assert.deepEqual(builtNow.sort(), [
+      'RANK_BADGE',
+      'RANK_CHAT_BUBBLE',
+      'RANK_CHAT_THEME',
+      'RANK_ENTRY_EFFECT',
+      'RANK_MEMBER_LIST',
+      'RANK_PRIVILEGE_SETTINGS',
+      'RANK_PROFILE_ANIMATION',
+      'RANK_PROFILE_BACKGROUND',
+      'RANK_PROFILE_CARD',
+      'RANK_USERNAME_STYLE',
+      'RANK_VISITOR_HISTORY',
+    ]);
     assert.equal(PRIVILEGE.get('RANK_ENTRY_EFFECT').status, 'partial');
     assert.equal(PRIVILEGE.get('RANK_ROOM_TRANSLATION').status, 'needs_provider');
     assert.equal(PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC').status, 'needs_media');

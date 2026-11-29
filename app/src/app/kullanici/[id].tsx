@@ -72,6 +72,8 @@ import { addAlbumPhoto, followOnServer, loadMe, loadPublicProfile, loadShowcase,
 import { lookOf, useLooks } from '@/lib/live/looks';
 import { RankBadge } from '@/components/rank/rank-badge';
 import { RankName } from '@/components/rank/rank-name';
+import { RankGlow } from '@/components/rank/rank-glow';
+import { rankBandOf } from '@/lib/rank-theme';
 import { useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
@@ -260,6 +262,7 @@ export default function UserProfile() {
   // Their Rütbe badge and name style as the server says others see them (mine the same way).
   const myRank = useMyRankLook();
   const rank = isMe ? myRank : rankLookOf(look?.rank);
+  const band = rank?.profileBg ? rankBandOf(rank.tier) : null;
   const special = live ? cosmeticById(isMe ? equipped.specialId : look?.specialId) : undefined;
   const publicId = !live ? displayId(user.id) : special?.kind === 'specialId' ? special.name.replace('ID ', '') : publicIdOf(user, serverId);
   const can = (a: Action) => checkInteraction(a, user, { blocked, following, myAge: me.age });
@@ -687,15 +690,22 @@ export default function UserProfile() {
             framed avatar over its edge with the name, handle and status beside it, and the badges (the interests are in Hakkımda). The
             tabs follow at once and stay at the top once scrolled; nothing of this is repeated inside a tab. */}
         <View style={[styles.hero, { paddingTop: insets.top + BAR_H + 4 }]}>
-          <View style={styles.cover}>
+          {/* Özel profil arka planı (Rütbe şartnamesi §19): the cover in their tier's band (its edge, and its fill where
+              there is no photo); Özel profil animasyonu: the tier's emblem faint in the corner, still on request. */}
+          <View style={[styles.cover, band && { borderColor: band.edge, boxShadow: `0 0 14px ${band.edge}66` }]}>
             {/* No photo yet: a light portrait silhouette (the face fallback's dark disc would break the glass). */}
             {(isMe && pendingAvatar) || user.avatar ? (
               <CoverPhoto uri={(isMe && pendingAvatar) || user.avatar} />
+            ) : band ? (
+              <LinearGradient colors={band.fill} style={styles.coverEmpty} accessibilityLabel="Fotoğraf yok">
+                <Ionicons name="person" size={84} color={band.edge} style={{ marginBottom: -12, opacity: 0.7 }} />
+              </LinearGradient>
             ) : (
               <View style={styles.coverEmpty} accessibilityLabel="Fotoğraf yok">
                 <Ionicons name="person" size={84} color="#F2B5D0" style={{ marginBottom: -12 }} />
               </View>
             )}
+            {rank?.profileAnim && <RankGlow tier={rank.tier} still={settings.reduceMotion || settings.lowData} />}
           </View>
           {/* A purchased frame reaches past the photo: kept on screen and painted over the cover. */}
           <View style={[styles.idRow, framed && { zIndex: 2 }]}>

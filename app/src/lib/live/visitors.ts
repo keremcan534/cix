@@ -10,7 +10,7 @@ import * as api from '@/lib/api';
 import { liveMode, myServerId, rememberUser, toLocal } from '@/lib/live';
 import { visitNotice, type VisitNotice } from '@/lib/visitor-rows';
 
-export type Visitors = { count: number; visitors: api.ServerVisitor[] | null; hidden?: api.HiddenVisitor[] };
+export type Visitors = { count: number; visitors: api.ServerVisitor[] | null; hidden?: api.HiddenVisitor[]; days?: number };
 type Snap = { owner: string | null; data: Visitors | null };
 
 const EMPTY: Snap = { owner: null, data: null };

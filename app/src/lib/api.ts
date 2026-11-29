@@ -753,10 +753,11 @@ export type ServerVisitor = { id: string; name: string; avatarUrl: string | null
 /** A visit without who made it (no VIP): how many times and when, to the minute. */
 export type HiddenVisitor = { visits: number; lastAt: string };
 /**
- * Profil ziyaretçileri: how many came, and who (`visitors`, VIP only: null without it). Without VIP, `hidden` has the
- * same visits without anyone's id, name or photo (an older server leaves it out).
+ * Profil ziyaretçileri: how many came, and who (`visitors`, with the Abonelik or a Rütbe's "Profil ziyaretçi geçmişi":
+ * null without them). Without them, `hidden` has the same visits without anyone's id, name or photo (an older server
+ * leaves it out); with a Rütbe alone, `visitors` holds its own last `days` and `hidden` the older ones.
  */
-export const myVisitors = () => call<{ count: number; visitors: ServerVisitor[] | null; hidden?: HiddenVisitor[] }>('GET', '/api/me/visitors');
+export const myVisitors = () => call<{ count: number; visitors: ServerVisitor[] | null; hidden?: HiddenVisitor[]; days?: number }>('GET', '/api/me/visitors');
 export const follow = (to: string, on: boolean) => call<{ following: boolean }>('POST', '/api/follow', { to, follow: on }).then((r) => r.following);
 /** Keşfet: real people, most recently active first, with how far each is from me by city (no location). */
 export type DiscoverUser = { id: string; name: string } & ServerProfile & { online: boolean; levels?: Levels; country?: string | null; distance?: CityDistance | null };

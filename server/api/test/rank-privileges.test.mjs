@@ -92,7 +92,19 @@ describe('Rütbe ayrıcalıkları: okuma ve yetki', () => {
     assert.deepEqual([tr.requiredRank, tr.requiredRankName, tr.soon, tr.routeKey], [3, 'Kont', true, 'rank.translation']);
     const badge = m.privileges.find((p) => p.key === 'RANK_BADGE');
     assert.deepEqual([badge.requiredRank, badge.soon], [1, false]);
-    assert.deepEqual(m.privileges.filter((p) => !p.soon).map((p) => p.key).sort(), ['RANK_BADGE', 'RANK_ENTRY_EFFECT', 'RANK_MEMBER_LIST', 'RANK_PRIVILEGE_SETTINGS', 'RANK_PROFILE_CARD', 'RANK_USERNAME_STYLE']);
+    assert.deepEqual(m.privileges.filter((p) => !p.soon).map((p) => p.key).sort(), [
+      'RANK_BADGE',
+      'RANK_CHAT_BUBBLE',
+      'RANK_CHAT_THEME',
+      'RANK_ENTRY_EFFECT',
+      'RANK_MEMBER_LIST',
+      'RANK_PRIVILEGE_SETTINGS',
+      'RANK_PROFILE_ANIMATION',
+      'RANK_PROFILE_BACKGROUND',
+      'RANK_PROFILE_CARD',
+      'RANK_USERNAME_STYLE',
+      'RANK_VISITOR_HISTORY',
+    ]);
   });
 });
 
@@ -379,7 +391,7 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     const v = await signUp('Bakan Kişi');
     const l = await lookOf(v, u);
     assert.equal(l.noble, 3);
-    assert.deepEqual(l.rank, { tier: 3, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60 });
+    assert.deepEqual(l.rank, { tier: 3, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60, bubble: true, chatTheme: true, profileBg: true, profileAnim: true });
     const none = await lookOf(v, await member('Rütbesiz Görünüm', 0));
     assert.deepEqual([none.noble, none.rank], [null, null]);
   });
@@ -412,7 +424,7 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     const u = await member('Gizlenen Kont', 3);
     const v = await signUp('Gizli Bakan');
     await ok(prefs(u, { prefs: { RANK_MEMBER_LIST: false, RANK_PROFILE_CARD: false } }), 'tercih');
-    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: false, entry: true, entryWait: 60 });
+    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: false, entry: true, entryWait: 60, bubble: true, chatTheme: true, profileBg: true, profileAnim: true });
     await ok(prefs(u, { prefs: { RANK_BADGE: false } }), 'rozeti gizle');
     const hidden = await lookOf(v, u);
     assert.deepEqual([hidden.noble, hidden.rank], [null, null], 'eski uygulamalarda da görünmez');
@@ -431,7 +443,7 @@ describe('Rütbe görünümü (Faz 2): rozet, kullanıcı adı stili, Rütbelile
     d.privileges.RANK_USERNAME_STYLE.enabled = false;
     d.privileges.RANK_MEMBER_LIST.tiers[2].on = false;
     await ok(save(d, rev), 'kapat');
-    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: true, entry: true, entryWait: 60 });
+    assert.deepEqual((await lookOf(v, u)).rank, { tier: 3, badge: true, style: null, listed: false, card: true, entry: true, entryWait: 60, bubble: true, chatTheme: true, profileBg: true, profileAnim: true });
     await ok(call('POST', '/api/admin/ranks/privileges/reset', { rev: rev + 1 }, admin.session), 'sıfırla');
     assert.equal((await lookOf(v, u)).rank.style, 'sunset', 'seçim saklanır, açılınca geri gelir');
 
@@ -485,5 +497,45 @@ describe('Rütbe giriş animasyonu (Faz 3): kural sunucuda, oda sahibi sınırla
     assert.equal((await update(staff.session, 'all'))[0], 403);
     assert.equal((await update(owner.session, 'çok'))[0], 400);
     assert.equal((await ok(update(owner.session, 'all'), 'hepsi')).room.rules.entryEffects, 'all');
+  });
+});
+
+describe('Rütbe sohbet ve profil görünümü (Faz 4): balon, tema, profil bandı ve ışığı, ziyaretçi geçmişi', () => {
+  const lookOf = async (viewer, u) => (await ok(call('GET', `/api/looks?ids=${u.user.id}`, null, viewer.session), 'görünüm')).looks[u.user.id];
+  const flags = (l) => [l.rank.bubble, l.rank.chatTheme, l.rank.profileBg, l.rank.profileAnim];
+
+  test('görünüm kademeye göre balonu, temayı, profil bandını ve ışığını söyler; kişi kapatınca kalkar', async () => {
+    const v = await signUp('Balon Bakan');
+    assert.deepEqual(flags(await lookOf(v, await member('Balonsuz Şövalye', 1))), [false, false, false, false]);
+    assert.deepEqual(flags(await lookOf(v, await member('Balonlu Vikont', 2))), [true, true, true, false]);
+    const kont = await member('Işıklı Kont', 3);
+    assert.deepEqual(flags(await lookOf(v, kont)), [true, true, true, true]);
+    await ok(call('PATCH', '/api/ranks/me/preferences', { prefs: { RANK_CHAT_BUBBLE: false, RANK_PROFILE_ANIMATION: false } }, kont.session), 'kapat');
+    assert.deepEqual(flags(await lookOf(v, kont)), [false, true, true, false]);
+  });
+
+  test('ziyaretçi geçmişi: Vikont son 3 günü, Kont ve üstü haftayı görür, eskisi bulanık; Şövalye görmez; askıda kapanır', async () => {
+    await freshAdmin();
+    const fresh = await signUp('Yeni Ziyaretçi');
+    const older = await signUp('Eski Ziyaretçi');
+    const visit = (who, owner) => ok(call('GET', `/api/user?id=${owner.user.id}&visit=1`, null, who.session), 'profil');
+    const seen = (u) => ok(call('GET', '/api/me/visitors', null, u.session), 'ziyaretçiler');
+    const [s, v, k, d] = [await member('Ziyaretli Şövalye', 1), await member('Ziyaretli Vikont', 2), await member('Ziyaretli Kont', 3), await member('Ziyaretli Dük', 5)];
+    for (const o of [s, v, k, d]) {
+      await visit(fresh, o);
+      await visit(older, o);
+      await h.sql.query("UPDATE profile_visits SET last_at = now() - interval '5 days' WHERE owner_id = $1 AND visitor_id = $2", [o.user.id, older.user.id]);
+    }
+    const ids = (x) => x.visitors?.map((y) => y.id) ?? null;
+    const sv = await seen(s);
+    assert.deepEqual([sv.count, ids(sv), sv.hidden.length, sv.days], [2, null, 2, 0], 'Şövalye: kim olduğu yok');
+    const vv = await seen(v);
+    assert.deepEqual([vv.count, ids(vv), vv.hidden.length, vv.days], [2, [fresh.user.id], 1, 3], 'Vikont: son 3 gün, eskisi bulanık');
+    assert.deepEqual(Object.keys(vv.hidden[0]).sort(), ['lastAt', 'visits'], 'bulanık satırda kimlik yok');
+    const kv = await seen(k);
+    assert.deepEqual([ids(kv), kv.hidden.length, kv.days], [[fresh.user.id, older.user.id], 0, 7], 'Kont: hafta');
+    assert.equal((await seen(d)).days, 7, 'Dük 30 gün alır; ziyaretler 7 gün saklanıyor');
+    await ok(call('POST', '/api/admin/ranks/suspend', { userId: k.user.id, reason: 'Şikâyet inceleniyor' }, admin.session), 'askıya al');
+    assert.deepEqual([ids(await seen(k)), (await seen(k)).days], [null, 0], 'askıda bulanık');
   });
 });

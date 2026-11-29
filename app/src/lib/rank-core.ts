@@ -13,7 +13,20 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : n
  * What others see of someone's Rütbe (a look's `rank`): their tier, whether their badge shows, their name style, the
  * Rütbeliler list, their card, and their entrance (`entry`; shown at most once every `entryWait` seconds).
  */
-export type RankLook = { tier: number; badge: boolean; style: string | null; listed: boolean; card: boolean; entry: boolean; entryWait: number };
+export type RankLook = {
+  tier: number;
+  badge: boolean;
+  style: string | null;
+  listed: boolean;
+  card: boolean;
+  entry: boolean;
+  entryWait: number;
+  /** Faz 4: their messages in their tier's bubble, my chat screen in my tier's tint, their profile's band and light. */
+  bubble: boolean;
+  chatTheme: boolean;
+  profileBg: boolean;
+  profileAnim: boolean;
+};
 /** A look's `rank`, or null (none, an older server, or a malformed answer). */
 export function rankLookOf(x: unknown): RankLook | null {
   const o = obj(x);
@@ -30,6 +43,10 @@ export function rankLookOf(x: unknown): RankLook | null {
     // A server before the entry rules says nothing: the tier's entrance shows, as it did.
     entry: o.entry === undefined ? true : o.entry === true,
     entryWait: wait !== null && wait >= 10 && wait <= 3600 ? Math.round(wait) : 60,
+    bubble: o.bubble === true,
+    chatTheme: o.chatTheme === true,
+    profileBg: o.profileBg === true,
+    profileAnim: o.profileAnim === true,
   };
 }
 

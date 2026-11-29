@@ -39,6 +39,7 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
     assert.deepEqual(engine.map((r) => [r.engine, r.level, !!r.soon]), [
       ['RANK_MEMBER_LIST', 1, false],
       ['RANK_EXCLUSIVE_GIFT', 1, true],
+      ['RANK_CHAT_BUBBLE', 2, false],
       ['RANK_PROFILE_CARD', 1, false],
       ['RANK_USERNAME_STYLE', 1, false],
     ]);
@@ -51,7 +52,19 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
 
 describe('Rütbe: sunucunun yanıtları güvenle okunur', () => {
   test('görünümdeki rank: bozuk ya da eski yanıtta yok', () => {
-    assert.deepEqual(rankLookOf({ tier: 3, badge: true, style: 'gold', listed: true, card: false, entry: false, entryWait: 90 }), { tier: 3, badge: true, style: 'gold', listed: true, card: false, entry: false, entryWait: 90 });
+    assert.deepEqual(rankLookOf({ tier: 3, badge: true, style: 'gold', listed: true, card: false, entry: false, entryWait: 90, bubble: true, profileAnim: 'yes' }), {
+      tier: 3,
+      badge: true,
+      style: 'gold',
+      listed: true,
+      card: false,
+      entry: false,
+      entryWait: 90,
+      bubble: true,
+      chatTheme: false,
+      profileBg: false,
+      profileAnim: false,
+    });
     assert.deepEqual([rankLookOf({ tier: 2 })?.entry, rankLookOf({ tier: 2 })?.entryWait], [true, 60], 'giriş kuralı göndermeyen sunucu: kademe girişte görünür, 60 sn');
     assert.equal(rankLookOf({ tier: 2, entryWait: 99999 })?.entryWait, 60);
     assert.equal(rankLookOf({ tier: 3, style: 'neon' })?.style, null, 'bilinmeyen stil düz ad');
@@ -126,7 +139,7 @@ describe('Rütbe: sunucusuz görünüm, durum yazıları, kalan gün', () => {
 
 describe('Rütbe: odadaki Rütbeliler listesi (§11)', () => {
   test('yalnız listelenmek isteyen rütbeliler; kademe, geliş, kimlik sırasıyla', () => {
-    const look = (tier: number, listed = true) => ({ tier, badge: true, style: null, listed, card: true, entry: true, entryWait: 60 });
+    const look = (tier: number, listed = true) => ({ tier, badge: true, style: null, listed, card: true, entry: true, entryWait: 60, bubble: false, chatTheme: false, profileBg: false, profileAnim: false });
     const people = [
       { id: 'b', rank: look(3), joinedAt: 200 },
       { id: 'a', rank: look(3), joinedAt: 200 },

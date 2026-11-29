@@ -228,6 +228,12 @@ export function rankLook(tier, prefs, choices, ruleOf, defOf = (p) => p) {
     // Rütbe giriş animasyonu (§9): their entrance shows their tier, at most once every `entryWait` seconds per room.
     entry,
     entryWait: ruleOf(PRIVILEGE.get('RANK_ENTRY_EFFECT')).params?.cooldownSec ?? 60,
+    // Faz 4 (§16, §18, §19): their messages in their tier's bubble, their own chat screen in its tint (the app uses
+    // it on its own look only), their profile's tier band and its light. Drawn by the app, nothing to load.
+    bubble: on('RANK_CHAT_BUBBLE'),
+    chatTheme: on('RANK_CHAT_THEME'),
+    profileBg: on('RANK_PROFILE_BACKGROUND'),
+    profileAnim: on('RANK_PROFILE_ANIMATION'),
   };
 }
 

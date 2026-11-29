@@ -50,7 +50,8 @@ import { HeartBar, heartOf, paidPair, useChatGift, usePair } from '@/components/
 import { liveMode, message as errorText, refreshWallet, serverRoomByCode, toServer, useServerRoomList } from '@/lib/live';
 import { useLooks } from '@/lib/live/looks';
 import { RankBadge } from '@/components/rank/rank-badge';
-import { rankOfServer } from '@/components/rank/use-rank-look';
+import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
+import { rankBubbleOf, rankChatTintOf } from '@/lib/rank-theme';
 import { sharedRoomInvite } from '@/lib/room-social';
 import type { Pair } from '@/lib/live/one-on-one';
 import { MESSAGE_REPORT_REASONS, isLiveUser, liveDm, reportDm, syncThread, useLiveThread, type SendResult } from '@/lib/live/messages';
@@ -171,6 +172,13 @@ export function ChatThread({
   // Their Rütbe rozeti at the top of our messages (their look).
   useLooks(peer ? [peer] : [], !!peer);
   const peerRank = rankOfServer(peer);
+  // Özel mesaj balonu (Rütbe şartnamesi §16): each side's messages in their own tier's bubble when their Rütbe gives it
+  // (new messages and old alike: only the look changes, never the message). Özel sohbet teması (§18): my own screen
+  // only, in my tier's tint.
+  const myRankLook = useMyRankLook();
+  const myBubble = myRankLook?.bubble ? rankBubbleOf(myRankLook.tier) : null;
+  const theirBubble = peerRank?.bubble ? rankBubbleOf(peerRank.tier) : null;
+  const myTint = myRankLook?.chatTheme ? rankChatTintOf(myRankLook.tier) : null;
   useEffect(() => {
     if (!peer || !messages.length) return;
     let alive = true;
@@ -435,6 +443,7 @@ export function ChatThread({
       {header(typing, pair)}
       {heart && (paidPair(pair) || heart.level > 0) && <HeartBar heart={heart} pair={pair} />}
       <Body style={{ flex: 1 }}>
+        {myTint && <LinearGradient colors={myTint} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.6 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} pointerEvents="none" />}
         <FlatList
           data={[...(last && messages.length > last ? messages.slice(-last) : messages)].reverse()}
           inverted
@@ -471,7 +480,7 @@ export function ChatThread({
             ) : item.fromMe ? (
               <Pressable onLongPress={() => setPicked(item)} delayLongPress={350} style={styles.mine} accessibilityHint="Seçenekler için basılı tut">
                 {!!sourceLabel(item.source ?? extras(item.sid)?.source, true) && <Text style={[styles.autoLabel, { alignSelf: 'flex-end' }]}>{sourceLabel(item.source ?? extras(item.sid)?.source, true)}</Text>}
-                <LinearGradient colors={gradientDeep} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.bubble, styles.mineBubble, item.retracted && styles.retractedBubble]}>
+                <LinearGradient colors={myBubble ?? gradientDeep} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.bubble, styles.mineBubble, item.retracted && styles.retractedBubble]}>
                   {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : user.name} />}
                   {!!item.image && (
                     <Pressable onPress={() => setViewing(item.image!)} onLongPress={() => setPicked(item)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğraf. Büyütmek için dokun">
@@ -512,7 +521,7 @@ export function ChatThread({
             ) : (
               <View style={{ gap: 6 }}>
                 {!!sourceLabel(item.source ?? extras(item.sid)?.source, false) && <Text style={styles.autoLabel}>{sourceLabel(item.source ?? extras(item.sid)?.source, false)}</Text>}
-                <Pressable onLongPress={() => setPicked(item)} delayLongPress={350} style={[styles.bubble, styles.theirs, item.retracted && styles.retractedBubble]} accessibilityHint="Seçenekler için basılı tut">
+                <Pressable onLongPress={() => setPicked(item)} delayLongPress={350} style={[styles.bubble, styles.theirs, theirBubble && { backgroundColor: theirBubble[0] }, item.retracted && styles.retractedBubble]} accessibilityHint="Seçenekler için basılı tut">
                   {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : user.name} theirs />}
                   {item.paidPhoto?.state === 'locked' && <LockedPhoto p={item.paidPhoto} busy={opening === item.sid} onOpen={() => openPaid(item)} />}
                   {!!item.image && (
@@ -523,11 +532,11 @@ export function ChatThread({
                   {item.gift ? (
                     <GiftLine gift={item.gift} text={item.text} theirs onPlay={() => replayGift(item, item.gift!)} onLongPress={() => setPicked(item)} />
                   ) : (
-                    !(item.image && item.text === 'Fotoğraf') && item.paidPhoto?.state !== 'locked' && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, styles.theirsText, item.retracted && styles.retractedText]} />
+                    !(item.image && item.text === 'Fotoğraf') && item.paidPhoto?.state !== 'locked' && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, styles.theirsText, theirBubble && { color: '#fff' }, item.retracted && styles.retractedText]} />
                   )}
                   {item.room ? <RoomCard room={item.room} theirs /> : inviteOf(item) && <SharedRoomCard invite={inviteOf(item)!} theirs />}
                   {item.event && <EventCard event={item.event} theirs />}
-                  <Text style={[styles.time, styles.theirsTime]}>{messageTime(item)}</Text>
+                  <Text style={[styles.time, styles.theirsTime, theirBubble && { color: 'rgba(255,255,255,0.7)' }]}>{messageTime(item)}</Text>
                 </Pressable>
                 {!!extras(item.sid)?.reward && <RewardNote line={rewardLine(extras(item.sid)!.reward!, serverNowMs())} />}
                 <SafetyNote

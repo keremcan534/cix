@@ -8,8 +8,9 @@
 //                                                                       marks: Profil izleri on their photo, profile-marks.mjs;
 //                                                                       &medals=1 adds user.medals, &card=1 leaves out giftsReceived:
 //                                                                       the room's person card)
-//   GET    /api/me/visitors                               → { count, visitors, hidden }  (last 7 days; who only with the
-//                                                                       Abonelik, without it `hidden`: when, never who)
+//   GET    /api/me/visitors                               → { count, visitors, hidden, days }  (last 7 days; who with
+//                                                                       the Abonelik or a Rütbe's days, the rest `hidden`:
+//                                                                       when, never who)
 //   POST   /api/follow  { to, follow }                    → { following }
 //   GET    /api/following · GET /api/followers            → { users }  (mine only; ?user= naming anyone else: 403)
 //   POST   /api/block   { to, block }                     → { blocked }
@@ -24,7 +25,7 @@ import { line } from './live-line.mjs';
 import { autoFromReports } from './sanctions.mjs';
 import { announceLook, looksOf, revokeAllForDelete } from './economy.mjs';
 import { hasPerk } from './levels.mjs';
-import { rankTierOf } from './rank-privileges.mjs';
+import { privilegeOf, rankTierOf } from './rank-privileges.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
 import { removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
@@ -87,6 +88,19 @@ let visitsPrunedAt = 0;
  * see that someone came and when, never who.
  */
 export const seesVisitors = (user) => hasPerk('visitors', { svipXp: user.svip_xp, sub: subActive(user) });
+/** How long visits are kept and listed (recordVisit prunes a day after). */
+const VISIT_DAYS = 7;
+/**
+ * For how many of the last days `user` (a users row) may see who came: the whole week with "Profiline bakanları gör";
+ * else their Rütbe's "Profil ziyaretçi geçmişi" (the owners' Rütbe şartnamesi: Vikont 3, Kont 7, Markiz 15, Dük 30
+ * days, panel-set), never past the week visits are kept (15 and 30 wait for the owners' call on keeping them longer).
+ * 0: they see that someone came and when, never who. The larger of the two (§37 MAX).
+ */
+async function visitorDays(user) {
+  if (seesVisitors(user)) return VISIT_DAYS;
+  const v = await privilegeOf(db, user.id, 'RANK_VISITOR_HISTORY');
+  return v.active ? Math.min(VISIT_DAYS, Math.max(0, Math.floor(Number(v.quota) || 0))) : 0;
+}
 
 /**
  * `me` opened `owner`'s profile. A visit within 10 minutes of the last one counts once; after a week without one
@@ -121,14 +135,14 @@ async function recordVisit(owner, me) {
 
 /**
  * Tells `owner` that `visitor` opened their profile: a push and the open app's live line. Who it was goes only to
- * someone who may see their visitors (seesVisitors); anyone else hears that someone came, and nothing in the notice
- * (its text or its data) names the visitor.
+ * someone who may see their visitors (visitorDays: a visit now is within any of their days); anyone else hears that
+ * someone came, and nothing in the notice (its text or its data) names the visitor.
  */
 async function tellVisit(owner, visitor) {
   if (!allow(`visit-notice:${owner}`, VISIT_NOTICE_BURST)) return;
-  const u = (await db.query('SELECT id, vip_sub_until FROM users WHERE id = $1 AND deleted_at IS NULL', [owner])).rows[0];
+  const u = (await db.query('SELECT id, svip_xp, vip_sub_until FROM users WHERE id = $1 AND deleted_at IS NULL', [owner])).rows[0];
   if (!u) return;
-  if (seesVisitors(u)) notify([owner], { title: 'Profil ziyareti', body: `${visitor.name} profiline baktı`, data: { type: 'visit', from: visitor.id } });
+  if ((await visitorDays(u)) > 0) notify([owner], { title: 'Profil ziyareti', body: `${visitor.name} profiline baktı`, data: { type: 'visit', from: visitor.id } });
   else notify([owner], { title: 'Profil ziyareti', body: 'Biri profiline baktı. Kim olduğunu abonelikle görebilirsin.', data: { type: 'visit' } });
 }
 
@@ -429,10 +443,11 @@ export const socialRoutes = {
 
   /**
    * Profil ziyaretçileri: who opened my profile in the last 7 days, newest first, at most 100. The list is open to
-   * everyone; who they are is the Abonelik's right (seesVisitors). With it, `visitors` names them; without it `visitors` is
-   * null (older apps show the count alone) and `hidden` has the same visits with only how many times and when (to
-   * the minute): no id, name or photo, so the app's blurred rows can't be turned back into people. Blocked people
-   * either way and deleted accounts are left out.
+   * everyone; who they are is the Abonelik's right (seesVisitors), and a Rütbe's for its own last `days` (visitorDays).
+   * With it, `visitors` names the visits of those days and `hidden` has the older ones; without it `visitors` is null
+   * (older apps show the count alone) and `hidden` has every visit. A hidden visit has only how many times and when
+   * (to the minute): no id, name or photo, so the app's blurred rows can't be turned back into people. Blocked people
+   * either way and deleted accounts are left out. `days`: the window (0 without one; an added field).
    */
   async 'GET /api/me/visitors'(req) {
     const me = await auth(req);
@@ -444,11 +459,15 @@ export const socialRoutes = {
         ORDER BY v.last_at DESC LIMIT 100`,
       [me.id],
     );
-    const vip = seesVisitors(me);
+    const days = await visitorDays(me);
+    const since = Date.now() - days * 86_400_000;
+    const named = days ? r.rows.filter((x) => x.last_at.getTime() > since) : [];
+    const older = days ? r.rows.filter((x) => x.last_at.getTime() <= since) : r.rows;
     return {
       count: Number(r.rows[0]?.total ?? 0),
-      visitors: vip ? r.rows.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, visits: x.visits, lastAt: x.last_at })) : null,
-      hidden: vip ? [] : r.rows.map((x) => ({ visits: x.visits, lastAt: new Date(Math.floor(x.last_at.getTime() / 60_000) * 60_000) })),
+      visitors: days ? named.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, visits: x.visits, lastAt: x.last_at })) : null,
+      hidden: older.map((x) => ({ visits: x.visits, lastAt: new Date(Math.floor(x.last_at.getTime() / 60_000) * 60_000) })),
+      days,
     };
   },
 
