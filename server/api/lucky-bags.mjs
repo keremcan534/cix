@@ -19,10 +19,9 @@
 // Putting coins in a bag never counts
 // for Cömertlik (wheel.mjs wealthPoints: "çantası"); reward coins ('odul') can't go in a bag (spendCoins 'paid').
 import { recordIncome } from './agency-lib.mjs';
-import { svipLevel, vipItemNeed } from './levels.mjs';
 import { checkShownPrice, giftNameOf, giftOf } from './custom-gifts.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, limit, once, readJson, tx } from './core.mjs';
-import { announceGift, liveKitRoom, ROOM } from './gifts.mjs';
+import { announceGift, checkVipGift, liveKitRoom, ROOM } from './gifts.mjs';
 import { live } from './live-settings.mjs';
 import { BAG_RULES as BAG_DEFAULTS, deal, split, takeParts } from './lucky-bag-rules.mjs';
 import { bagList } from './live-registry.mjs';
@@ -259,9 +258,6 @@ export const luckyBagRoutes = {
       // server's price; checkShownPrice below, once the ref is claimed.
       gift = giftOf(b.giftId);
       if (!gift || live().giftsHidden.has(gift.id)) throw new HttpError(400, 'Bu hediye artık yok');
-      // Its own VIP level and at least the one Seviye ayarları open `vip_gifts` at (as POST /api/gifts/send).
-      const needVip = vipItemNeed('vip_gifts', gift.minSvip);
-      if (needVip && svipLevel(u.svip_xp) < needVip) throw new HttpError(403, `${gift.name} VIP ${needVip} ve üstü için`);
       units = int(b.count, 1, 10_000);
       if (!units || !BAG_RULES.giftCounts.includes(units)) throw new HttpError(400, `Hediye adedi ${BAG_RULES.giftCounts.join(', ')} olabilir`);
       if (!packets || !BAG_RULES.giftPackets.includes(packets)) throw new HttpError(400, `Pay sayısı ${BAG_RULES.giftPackets.join(', ')} olabilir`);
@@ -280,6 +276,9 @@ export const luckyBagRoutes = {
       await claimRef(c, u.id, 'coin', b.ref);
       // After the ref claim, so a retry of a drop that went through still gets its answer: switched off, nothing moves.
       if (!bagsOpen()) throw new HttpError(409, BAGS_OFF);
+      // A members-only gift (as POST /api/gifts/send, gifts.mjs checkVipGift): 403 vip_required below its VIP level; after
+      // the ref claim, so a retry of a drop that went through before the level fell gets its answer.
+      if (gift) checkVipGift(u, gift);
       // The unit price the phone showed (none from an older app): a gift whose price moved is refused, nothing moves.
       if (gift) checkShownPrice(gift, b.price);
       // "çantası" keeps it out of Cömertlik (wheel.mjs wealthPoints).
