@@ -150,7 +150,8 @@ describe('İlişki Deneyimi ve Kalp Seviyesi', () => {
       assert.match(n.title, /Kalp Seviyesi 2: Yakınlaşma/);
       assert.match(n.body, /Tebrikler!/);
     }
-    assert.equal((await bond(id)).heart_said, 2);
+    // Told after both notices are written: wait for it, not for the first notice only.
+    await until(async () => (await bond(id)).heart_said === 2, 'iki tarafa söylendi');
     const [, mine] = await call('GET', '/api/relationships/me', null, b.session);
     assert.deepEqual([mine.relationship.heart.level, mine.relationship.heart.title, mine.relationship.heart.xp], [2, 'Yakınlaşma', 500]);
     assert.equal(mine.relationship.heart.next.xp, 1500);

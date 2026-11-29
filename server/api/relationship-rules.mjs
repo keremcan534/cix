@@ -127,7 +127,7 @@ export const REL_PRIVILEGES = [
   { level: 1, key: 'REL_HEART', label: 'Temel kalp', ready: true },
   { level: 1, key: 'REL_DAYS', label: 'Gün sayacı', ready: true },
   { level: 1, key: 'REL_TASKS', label: 'İlişki görevleri', ready: false },
-  { level: 1, key: 'REL_RANKING', label: 'Sıralamaya katılım', ready: false },
+  { level: 1, key: 'REL_RANKING', label: 'Sıralamaya katılım', ready: true },
   { level: 2, key: 'REL_BUBBLE', label: 'Özel partner mesaj balonu', ready: false },
   { level: 2, key: 'REL_EMOJI', label: 'İlk çift emojileri', ready: false },
   { level: 3, key: 'REL_CARD', label: 'Özel ilişki kartı', ready: true },
