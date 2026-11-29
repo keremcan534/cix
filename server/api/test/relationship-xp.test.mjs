@@ -79,8 +79,18 @@ describe('İlişki Deneyimi ve Kalp Seviyesi', () => {
     const before = (await q('SELECT count(*)::int AS n FROM relationship_xp_events WHERE bond_id = $1', [id]))[0].n;
     const [, list] = await call('GET', '/api/bonds', null, a.session);
     assert.deepEqual([list.bonds[0].heartLevel, list.bonds[0].xp], [1, 100]);
-    const [, seen] = await call('GET', `/api/bonds?user=${a.user.id}`, null, (await adult('Bakan')).session);
-    assert.deepEqual([seen.bonds[0].relationship, seen.bonds[0].heartLevel, seen.bonds[0].xp], [true, undefined, undefined], 'başkası kalbi Bağlar listesinde görmez');
+    // Others see the Kalp Seviyesi (a relationship shows only it), never the İDP; none when a partner hides the level.
+    const looker = await adult('Bakan');
+    const [, seen] = await call('GET', `/api/bonds?user=${a.user.id}`, null, looker.session);
+    assert.deepEqual([seen.bonds[0].relationship, seen.bonds[0].heartLevel, seen.bonds[0].xp], [true, 1, undefined], 'başkası yalnız Kalp seviyesini görür');
+    const [, room] = await call('POST', '/api/bonds/among', { ids: [a.user.id, b.user.id] }, looker.session);
+    assert.deepEqual([room.bonds[0].relationship, room.bonds[0].heartLevel], [true, 1], 'odada da Kalp seviyesi');
+    await ok(call('PATCH', '/api/relationships/prefs', { showLevel: false }, b.session), 'seviyeyi gizle');
+    const [, hid] = await call('GET', `/api/bonds?user=${a.user.id}`, null, looker.session);
+    const [, hidRoom] = await call('POST', '/api/bonds/among', { ids: [a.user.id, b.user.id] }, looker.session);
+    assert.deepEqual([hid.bonds[0].heartLevel, hidRoom.bonds[0].heartLevel], [null, null], 'partner gizleyince seviye görünmez');
+    const [, own] = await call('GET', '/api/bonds', null, a.session);
+    assert.equal(own.bonds[0].heartLevel, 1, 'ikisi kendi seviyesini görür');
     assert.equal((await q('SELECT count(*)::int AS n FROM relationship_xp_events WHERE bond_id = $1', [id]))[0].n, before);
     // The day's total cap holds over every source.
     const other = await couple();

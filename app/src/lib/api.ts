@@ -1040,7 +1040,8 @@ export const requestBond = (to: string, kind: string, ref = newRef(), room?: str
 export const respondBond = (id: number, accept: boolean) => call<{ bond: ServerBond }>('POST', `/api/bonds/respond?${BOND_LV}`, { id, accept }).then((r) => r.bond);
 export const withdrawBond = (id: number) => call<{ bond: ServerBond }>('POST', `/api/bonds/withdraw?${BOND_LV}`, { id }).then((r) => r.bond);
 export const endBond = (id: number) => call<{ bond: ServerBond }>('POST', `/api/bonds/end?${BOND_LV}`, { id }).then((r) => r.bond);
-export const bondsAmong = (ids: string[]) => call<{ bonds: { a: string; b: string; kind: string; level: number }[] }>('POST', '/api/bonds/among', { ids }).then((r) => r.bonds);
+export const bondsAmong = (ids: string[]) =>
+  call<{ bonds: { a: string; b: string; kind: string; level: number; relationship?: boolean; heartLevel?: number | null }[] }>('POST', '/api/bonds/among', { ids }).then((r) => r.bonds);
 export const setBondsHidden =(hidden: boolean) => call<{ hidden: boolean }>('POST', '/api/bonds/privacy', { hidden }).then((r) => r.hidden);
 
 // --- İlişki (server/api/relationships.mjs) -------------------------------------------------------------------

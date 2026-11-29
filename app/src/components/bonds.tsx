@@ -29,6 +29,8 @@ import { PROFILE_GRADIENT } from '@/components/profile-design';
 import { KalpHeart } from '@/components/kalp-heart';
 import { EndSheet, ProposalSheet } from '@/components/relationship';
 import { glass, makeStyles } from '@/theme';
+import { useHeartSteps } from '@/lib/live/relationships';
+import { heartOf, heartProgressText } from '@/lib/relationship-view';
 
 /** How many of a bond gift go at once from a row (the server's gift counts). */
 const BOND_GIFT_COUNTS = [1, 5, 10, 25, 50, 100];
@@ -127,6 +129,18 @@ export const shownTopBond = (s: BondsState, isMe: boolean) => (isMe || !s.hidden
 /** Lv2+: a small chip next to the name. */
 export function BondBadge({ bond, onPress }: { bond: Bond | null; onPress: () => void }) {
   const styles = useStyles();
+  // İlişki: the Kalp Seviyesi only (none shown when its partners hide the level); never the bond's own level.
+  if (bond?.relationship) {
+    if (!bond.heartLevel) return null;
+    return (
+      <Pressable onPress={onPress} hitSlop={{ top: 8, bottom: 13, left: 6, right: 6 }} accessibilityLabel={`İlişki, Kalp Seviyesi ${bond.heartLevel}`}>
+        <LinearGradient colors={['#FF6F91', '#C2185B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.badge}>
+          <KalpHeart level={bond.heartLevel} size={16} small still />
+          <Text style={styles.badgeText}>Kalp Lv.{bond.heartLevel}</Text>
+        </LinearGradient>
+      </Pressable>
+    );
+  }
   if (!bond || !hasReward(bond.level, 'rozet')) return null;
   const k = BOND_KINDS[bond.kind];
   return (
@@ -143,7 +157,9 @@ export function BondBadge({ bond, onPress }: { bond: Bond | null; onPress: () =>
 
 /** Lv6+: a ring around the profile photo. Without one, the photo as it is. */
 export function BondFrame({ bond, size, children }: { bond: Bond | null; size: number; children: ReactNode }) {
-  if (!bond || !hasReward(bond.level, 'cerceve')) return <>{children}</>;
+  // İlişki: the frame its points had opened stays; from Kalp Lv3 (Özel ilişki kartı) it comes with the relationship.
+  const framed = !!bond && (hasReward(bond.level, 'cerceve') || (!!bond.relationship && (bond.heartLevel ?? 0) >= 3));
+  if (!bond || !framed) return <>{children}</>;
   const pad = 4;
   return (
     <LinearGradient
@@ -444,7 +460,78 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
   );
 }
 
-function BondRow({ owner, bond, now, mine, onEnd, onGift }: { owner: User; bond: Bond; now: number; mine: boolean; onEnd: () => void; onGift: () => void }) {
+function BondRow(props: { owner: User; bond: Bond; now: number; mine: boolean; onEnd: () => void; onGift: () => void }) {
+  // İlişki: the row is the relationship's (its Kalp Seviyesi), never the Çift bond's own level and points.
+  return props.bond.relationship ? <RelationshipRow {...props} /> : <PlainBondRow {...props} />;
+}
+
+/** A relationship in Bağlar: the two, the Kalp Seviyesi's heart, its title and İDP, the way into İlişki Merkezi. */
+function RelationshipRow({ owner, bond, now, mine, onEnd }: { owner: User; bond: Bond; now: number; mine: boolean; onEnd: () => void; onGift: () => void }) {
+  const styles = useStyles();
+  const { me } = useApp();
+  const steps = useHeartSteps();
+  const partner = bond.partnerId === 'me' ? me : userById(bond.partnerId);
+  const open = (id: string) => router.push(`/kullanici/${id}`);
+  const heart = bond.heartLevel ? (bond.heartXp !== null && bond.heartXp !== undefined ? heartOf(bond.heartXp, steps) : null) : null;
+  const title = bond.heartLevel ? (heart?.title ?? steps[bond.heartLevel - 1]?.title ?? '') : '';
+  return (
+    <View style={styles.bondRow}>
+      <View style={styles.rowTop}>
+        <View style={[styles.lv, { backgroundColor: '#C2185B' }]}>
+          <Text style={styles.lvText}>{bond.heartLevel ? `Kalp Lv.${bond.heartLevel}` : 'İlişki'}</Text>
+        </View>
+        {mine && (
+          <Pressable style={styles.endBtn} onPress={onEnd} hitSlop={8} accessibilityRole="button" accessibilityLabel="İlişkiyi bitir">
+            <Text style={styles.endText}>İlişkiyi bitir</Text>
+          </Pressable>
+        )}
+      </View>
+      <View style={styles.pair}>
+        <Pressable style={styles.person} onPress={() => open(owner.id)}>
+          <Avatar uri={owner.avatar} size={56} name={owner.name} />
+          <Text style={styles.name} numberOfLines={1}>
+            {owner.name}
+          </Text>
+        </Pressable>
+        <View style={styles.middle}>
+          <LinearGradient colors={['#FF8FC0', '#FF4F8B', '#FF8FC0']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.tie} />
+          <KalpHeart level={bond.heartLevel ?? 1} size={56} small still />
+          <Text style={[styles.kindLabel, { marginTop: 6 }]} numberOfLines={1}>
+            {title || 'İlişki'}
+          </Text>
+          <Text style={[styles.meta, { fontSize: 11 }]}>{bondDays(bond.since, now)} gün</Text>
+        </View>
+        <Pressable style={styles.person} onPress={() => open(partner.id)}>
+          <Avatar uri={partner.avatar} size={56} name={partner.name} />
+          <Text style={styles.name} numberOfLines={1}>
+            {partner.name}
+          </Text>
+        </Pressable>
+      </View>
+      {heart && (
+        <>
+          <View style={styles.track}>
+            <View style={[styles.fill, { width: `${heart.progress}%`, backgroundColor: '#FF5FA2' }]} />
+          </View>
+          <Text style={[styles.meta, { fontSize: 11, textAlign: 'center', marginTop: 4 }]}>
+            {heartProgressText(heart)}
+            {heart.next ? ` · Lv.${heart.next.level} ${heart.next.title}` : ''}
+          </Text>
+        </>
+      )}
+      {mine && (
+        <Pressable onPress={() => router.push('/iliski')} style={({ pressed }) => [styles.giftBtn, { backgroundColor: '#C2185B' }, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+          <Ionicons name="heart" size={15} color="#fff" />
+          <Text style={styles.giftText} numberOfLines={1}>
+            İlişki Merkezi
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function PlainBondRow({ owner, bond, now, mine, onEnd, onGift }: { owner: User; bond: Bond; now: number; mine: boolean; onEnd: () => void; onGift: () => void }) {
   const styles = useStyles();
   const { me } = useApp();
   const partner = bond.partnerId === 'me' ? me : userById(bond.partnerId);
@@ -499,14 +586,6 @@ function BondRow({ owner, bond, now, mine, onEnd, onGift }: { owner: User; bond:
       <Text style={[styles.meta, { fontSize: 11, textAlign: 'center', marginTop: 4 }]}>
         {bond.nextLevelAt ? `${bond.score.toLocaleString('tr-TR')} / ${bond.nextLevelAt.toLocaleString('tr-TR')} puan · Lv.${bond.level + 1} için ${(bond.nextLevelAt - bond.score).toLocaleString('tr-TR')} puan` : `${bond.score.toLocaleString('tr-TR')} puan · en yüksek seviye`}
       </Text>
-      {/* Our relationship: its Kalp Seviyesi, the way into İlişki Merkezi. */}
-      {mine && bond.relationship && bond.heartLevel ? (
-        <Pressable onPress={() => router.push('/iliski')} style={({ pressed }) => [styles.heartChip, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={`Kalp Seviyesi ${bond.heartLevel}, İlişki Merkezi`}>
-          <KalpHeart level={bond.heartLevel} size={22} small />
-          <Text style={styles.heartChipText}>Kalp Lv.{bond.heartLevel} · İlişki Merkezi</Text>
-          <Ionicons name="chevron-forward" size={14} color={glass.pink} />
-        </Pressable>
-      ) : null}
       {quiet !== null && (
         <Text style={[styles.meta, { fontSize: 11, textAlign: 'center', marginTop: 2 }, ending !== null && styles.warn]}>
           {ending !== null ? `${quiet} gündür hediye yok: bağ ${ending} gün içinde biter` : `${quiet} gündür hediye yok: puan her gece düşüyor`}

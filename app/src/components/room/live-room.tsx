@@ -279,7 +279,8 @@ function jointShowOf(b: RoomBond, myAvatar: string): EntryShow {
     partner: { name: userById(y).name, avatar: face(y) },
     fx: 'bond',
     colors: b.kind === 'cift' ? undefined : ['#0E1F4D', c2],
-    badge: `${BOND_KINDS[b.kind].label} Lv${b.level}`,
+    // İlişki: its Kalp Seviyesi only (nothing when the partners hide it), never the bond's own level.
+    badge: b.rel ? (b.heart ? `Kalp Lv${b.heart}` : 'İlişki') : `${BOND_KINDS[b.kind].label} Lv${b.level}`,
   };
 }
 const BOT_RIDES = COSMETICS.filter((c) => c.kind === 'ride');
@@ -1246,7 +1247,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   if (roomBondsNow && joint.list !== roomBondsNow && since > 0) {
     // Derived transition: a new answer about the room's bonds; announce pairs that just came in together (after
     // each one's own entrance banner, lib/entry-queue).
-    const r = jointEntries(roomBondsNow, new Set(live.members), new Map([...arrivals, ['me', since]]), since, joint.state);
+    // From Kalp Lv5 a relationship's joint entrance is the server's Çift girişi; below it the bond's own (Lv8) stays.
+    const r = jointEntries(
+      roomBondsNow.filter((b) => !(b.rel && (b.heart ?? 0) >= 5)),
+      new Set(live.members),
+      new Map([...arrivals, ['me', since]]),
+      since,
+      joint.state,
+    );
     setJoint({ list: roomBondsNow, state: r.state });
     if (!invisible && entryOn) {
       for (const b of r.show) if (!blocked.has(b.a) && !blocked.has(b.b)) queueEntry({ id: `bond:${roomBondKey(b)}`, who: [b.a, b.b], show: jointShowOf(b, app.me.avatar) });

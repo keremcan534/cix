@@ -266,7 +266,7 @@ Kalp görselleri gelene kadar kart, kodla çizilen tek bir pembe kalp gösterir.
   - ayrıcalıklarınız (hazır olanlar ✓, gelecekler "yakında").
 - **Kalp Seviyeleri** ekranı: on seviye, her birinin kalbi, unvanı, puanı ve hakları. Siz neredeyseniz işaretli.
 - **Lv3 ayrıcalıkları gerçekten açılır:** profildeki İlişki kartı daha koyu ve parlak kenarlı olur (Özel ilişki kartı), iki fotoğraf arasındaki bağda ışık akar (Animasyonlu profil bağlantısı). "Seviyeyi göster" kapalıysa kart düz kalır, seviyeyi ele vermez.
-- Bağlar'da ilişki satırında "Kalp Lv.N · İlişki Merkezi" rozeti (yalnız ikinize).
+- Bağlar'da ilişki satırında "Kalp Lv.N · İlişki Merkezi" rozeti (yalnız ikinize). Faz 6'da bu satır ilişkinin kendi satırı oldu (aşağıda: yalnız Kalp seviyesi).
 
 **Henüz gelmeyen ayrıcalıklar** (listede "yakında" yazar, hiçbir yerde açılmış gibi gösterilmez):
 - Lv1: İlişki görevleri, Sıralamaya katılım
@@ -518,6 +518,13 @@ Sunucu kendiliğinden puan silmez. Gerekirse "İDP düzelt" ile gerekçe yazarak
 - her dosyanın sonunda para kontrolleri çalışır.
 
 **Yük:** `server/infra/loadtest/rel-load.mjs` (YUK_TESTI.md › İlişki).
+
+**İlişkide yalnız Kalp seviyesi görünür** (yeni APK):
+- Eski bağın "Çift LvN" yazısı ilişkide hiçbir yerde gösterilmez: profil rozeti, Bağlar satırı, odada mikrofonlar arasındaki işaret, sohbet balonunun etiketi, birlikte giriş.
+- Yerine "Kalp Lv.N" ve o seviyenin kalbi görünür. Bağlar'daki satırda unvan, İDP ve sonraki seviyeye kalan da var (ikinize).
+- Başkaları da Kalp seviyesini görür; partnerlerden biri "Seviyeyi göster"i kapatırsa seviye yazılmaz.
+- Puanın daha önce açtığı ödüller kalır (Lv6 çerçeve, Lv8 birlikte giriş, Lv10 balon). Kalp Lv5'ten sonra birlikte girişi sunucunun Çift girişi yapar; ikisi birden oynamaz.
+- Eski APK'lar eskisi gibi "Çift LvN" görür; sunucu onlara aynı alanları gönderir.
 
 **Hâlâ insan gözü isteyenler (yayın öncesi):**
 - İki gerçek telefonla oda içi mikrofon bağlantısı ve çift girişi.

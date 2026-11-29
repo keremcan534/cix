@@ -27,6 +27,7 @@ const toBond = (b: api.ServerBond): Bond => {
     endsInDays: typeof b.endsInDays === 'number' && Number.isSafeInteger(b.endsInDays) && b.endsInDays >= 0 ? b.endsInDays : null,
     relationship: b.relationship === true,
     heartLevel: b.relationship === true && typeof b.heartLevel === 'number' && Number.isInteger(b.heartLevel) && b.heartLevel >= 1 ? b.heartLevel : null,
+    heartXp: b.relationship === true && typeof b.xp === 'number' && Number.isSafeInteger(b.xp) && b.xp >= 0 ? b.xp : null,
     proposalGift: b.proposalGift && typeof b.proposalGift.id === 'string' && typeof b.proposalGift.name === 'string' ? { id: b.proposalGift.id, name: b.proposalGift.name } : null,
     note: typeof b.note === 'string' ? b.note : null,
   };
@@ -100,7 +101,10 @@ export async function loadRoomBonds(ids: readonly string[]): Promise<RoomBond[]>
   const server = ids.map(toServer).filter((x): x is string => !!x);
   if (!server.length) return [];
   const list = await api.bondsAmong(server);
-  return list.filter((r) => isBondKind(r.kind)).map((r) => ({ a: toLocal(r.a), b: toLocal(r.b), kind: r.kind as BondKind, level: r.level }));
+  const heart = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 20 ? v : null);
+  return list
+    .filter((r) => isBondKind(r.kind))
+    .map((r) => ({ a: toLocal(r.a), b: toLocal(r.b), kind: r.kind as BondKind, level: r.level, ...(r.relationship === true ? { rel: true, heart: heart(r.heartLevel) } : {}) }));
 }
 
 /**
