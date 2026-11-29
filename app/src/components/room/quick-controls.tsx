@@ -104,7 +104,7 @@ export function QuickControlsSheet({ visible, onClose, controls, title = 'HÄ±zlÄ
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: SCRIM },
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: SCRIM },
   wrap: { position: 'absolute', top: 0, left: 0, right: 0 },
   panel: {
     borderBottomLeftRadius: 26,
