@@ -351,6 +351,31 @@ function build(F: number) {
   };
 }
 
+// ---- The opening is over (played, cut short or never played): what waits for it may come (components/intro-screen) ----
+
+let over = false;
+let overAt: number | null = null;
+const overListeners = new Set<() => void>();
+function openingOver() {
+  if (over) return;
+  over = true;
+  overAt = Date.now();
+  overListeners.forEach((listener) => listener());
+}
+/** When the opening ended in this run (Date.now()), or null while it plays. */
+export const openingEndedAt = () => overAt;
+/** Runs `go` once the opening is over (at once if it already is). Returns a cancel. */
+export function whenOpeningOver(go: () => void) {
+  if (over) {
+    go();
+    return () => {};
+  }
+  overListeners.add(go);
+  return () => {
+    overListeners.delete(go);
+  };
+}
+
 export function Intro() {
   const { reduceMotion } = useSettings();
   // Decided once, at mount: already played (a store reset remounts the app), or "Animasyonları azalt" is on. Then the
@@ -361,10 +386,12 @@ export function Intro() {
     if (!off) return;
     played = true;
     readyNow();
+    openingOver();
   }, [off]);
   const finish = useCallback(() => {
     played = true;
     setDone(true);
+    openingOver();
   }, []);
   if (off || done) return null;
   return <Opening reduceMotion={reduceMotion} onDone={finish} />;
