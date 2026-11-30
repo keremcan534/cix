@@ -67,9 +67,10 @@ describe('Bağ çizgisi iki çerçevenin arkasından, düğümü önde', () => {
 
   test('iki düzen de düğüm için önceki koltuğu verir (ızgara ve sahne düzeni)', () => {
     const room = readFileSync(resolve(SRC, 'components/room/live-room.tsx'), 'utf8');
-    assert.match(room, /prev: i > 0 && i % f\.cols !== 0 \? \{ index: i - 1, gap: 0 \} : undefined/);
+    // The grid's neighbours and a layout row's come from lib/bond-link (tests/couple-link.test.ts walks them).
+    assert.match(room, /\.\.\.gridBeside\(i, allSeats\.length, f\.cols\)/);
     assert.match(room, /renderSeat=\{\(i, slot, next, prev\) => renderSeat\(i, \{ slot, next, prev \}\)\}/);
     const layout = readFileSync(resolve(SRC, 'components/room/stage-layout.tsx'), 'utf8');
-    assert.match(layout, /const behind = x\.kind === 'mic' && prev\?\.kind === 'mic' && !x\.host && !prev\.host/);
+    assert.match(layout, /const \{ next: beside, prev: behind \} = rowBeside\(xs, k, micGap\)/);
   });
 });

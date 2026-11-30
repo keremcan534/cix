@@ -15,6 +15,7 @@ import { Text } from '@/components/text';
 import type { LayoutSlot, RoomLayout } from '@/data/room-layouts';
 import { Art } from '@/components/Art';
 import type { ArenaSlot } from '@/components/room/pk';
+import { rowBeside } from '@/lib/bond-link';
 import type { TrackRef } from '@/lib/call-media';
 import { ROW_GAP, SEAT_TOP, STAGE_PAD_TOP, layoutPlan, layoutSizes, seatHeight, videoTile as videoSize } from '@/lib/seat-fit';
 import { SIDE_GAP, TILE_BORDER, TILE_INSET, layoutRows, sidePlace, tileCornerSeat, tileSeat } from '@/lib/stage-rows';
@@ -124,9 +125,8 @@ export function StageLayout({
         {xs.map((x, k) => {
           const next = xs[k + 1];
           const linked = paired.has(x.index) && next && s.pairs.some(([a, b]) => a === x.index && b === next.index);
-          const beside = x.kind === 'mic' && next?.kind === 'mic' && !x.host && !next.host ? { index: next.index, gap: micGap } : undefined;
-          const prev = xs[k - 1];
-          const behind = x.kind === 'mic' && prev?.kind === 'mic' && !x.host && !prev.host ? { index: prev.index, gap: micGap } : undefined;
+          // Side by side on this row (lib/bond-link rowBeside): where bond lines and a couple's mic link may be drawn.
+          const { next: beside, prev: behind } = rowBeside(xs, k, micGap);
           return [
             <View key={x.index}>{x.kind === 'main' ? mainSeat(x, above) : renderSeat(x.index, { ...(x.host && xs.length === 1 ? sizes.host : micSlot), top: above }, beside, behind)}</View>,
             linked ? heart(x.index, next.index) : null,

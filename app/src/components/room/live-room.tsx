@@ -66,7 +66,7 @@ import { giftShowOf, type GiftShow } from '@/data/gift-shows';
 import type { Animation } from '@/data/animations';
 import { ROOM, addCue, cueCount, cueTo, emptyStage, endCue, resumeCue, type Cue, type Stage } from '@/lib/fx-queue';
 import { stageRocket, type RocketPlay } from '@/lib/rocket-stage';
-import { bondParts, type Beside } from '@/lib/bond-link';
+import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-link';
 import { BAR_BTN, ChatLine, GiftAnimation, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
 import { micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
@@ -122,7 +122,7 @@ import { LiveMusicSheet, useRoomMusicPlayer } from '@/components/room/room-music
 import { DjLiveBar, DjLiveSheet } from '@/components/room/dj-live';
 import { liveDjsOf, useDjState } from '@/lib/live/dj-live';
 import { SeatColorSheet } from '@/components/room/seat-color-sheet';
-import { CoupleLinks } from '@/components/room/couple-links';
+import { useSeatCouples } from '@/components/room/couple-links';
 import { roomSeatColorShown, seatColorName } from '@/data/seat-colors';
 import { roomUnmute } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
@@ -265,6 +265,7 @@ const BOT_REACTIONS = ['duygu-kahkaha', 'duygu-asik', 'duygu-alkis', 'duygu-alev
 const MY_ENTRY_DELAY_MS = 1000;
 const BOT_ENTRY_FX: EntryFx[] = ['dragon', 'vip'];
 const NO_BONDS: RoomBond[] = [];
+const NO_COUPLES: SeatCouple[] = [];
 /** Someone's entry show in a server room, from their own shop look (lib/room-entrance entryPlanOf); null: none. */
 const entryShowOf = (look: Look | undefined, name: string, avatar: string): EntryShow | null => entryShowOfPlan(entryPlanOf(look), name, avatar);
 // What another phone may put over its seat: a sticker of a known pack, or a standard emoji an older app's panel had
@@ -1303,6 +1304,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Bağlar in the room: the mic mark from Lv1, Lv8 joint entrance, Lv10 chat bubble (components/room/room-bonds).
   const roomBondsNow = useRoomBonds(live.members, real);
   const roomBonds = roomBondsNow ?? NO_BONDS;
+  // İlişki (Faz 5): the partners who get the Çift mikrofon bağlantısı, drawn only when they sit side by side on a row
+  // (lib/bond-link). "Efektleri kapat" leaves their plain bond line.
+  const seatCouples = useSeatCouples(allSeats, real);
+  const linkCouples = settings.effectsOff ? NO_COUPLES : seatCouples;
   const [joint, setJoint] = useState<{ list: RoomBond[] | null; state: JointState | null }>({ list: null, state: null });
   // When I came in: a server room's by the voice server's clock (0 until connected), the demo's by this phone's.
   const since = real ? roomMeta.meJoinedAt : openedAt;
@@ -3537,7 +3542,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const uid = allSeats[i];
     // Lv4 bond line: this seat draws the line to the next one behind both frames, the knot of the one from the seat
     // before over them (lib/bond-link).
-    const link = bondParts(roomBonds, allSeats, i, extra?.next, extra?.prev);
+    const link = bondParts(roomBonds, allSeats, i, extra?.next, extra?.prev, linkCouples);
     const host = extra?.slot ? false : (extra?.host ?? i === 0);
     return (
       <Seat
@@ -3645,8 +3650,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             return renderSeat(i, {
               grid: { width: f.slot, size: f.face, top: at.top },
               layer: at.layer,
-              next: i + 1 < allSeats.length && i % f.cols !== f.cols - 1 ? { index: i + 1, gap: 0 } : undefined,
-              prev: i > 0 && i % f.cols !== 0 ? { index: i - 1, gap: 0 } : undefined,
+              ...gridBeside(i, allSeats.length, f.cols),
             });
           })}
         </View>
@@ -4440,8 +4444,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           <Text style={styles.moveText}>{userById(moving).name} için boş bir koltuğa dokun · iptal için buraya dokun</Text>
         </Pressable>
       )}
-      {/* İlişki (Faz 5): the link between two partners' mics (components/room/couple-links). */}
-      <CoupleLinks seats={allSeats} views={seatViews} real={real} />
       {bursts.length > 0 && <GiftBursts bursts={bursts} onDone={(k) => setBursts((b) => b.filter((x) => x.key !== k))} />}
       {flights.length > 0 && <GiftFlights flights={flights} onDone={(k) => setFlights((f) => f.filter((x) => x.key !== k))} />}
       {/* Oda roketi shortcut: one tap from the room while the room's rocket is on. */}

@@ -17,6 +17,8 @@ import { liveMode } from '@/lib/live';
 import { knotBox, lineBox, markSize } from '@/lib/bond-link';
 import { bondRefusal, loadRoomBonds } from '@/lib/live/bonds';
 import { KalpHeart } from '@/components/kalp-heart';
+import { CoupleLine } from '@/components/room/couple-links';
+import { useSettings } from '@/store';
 
 /** Wait after the last join or leave before asking the server again (people come in waves). */
 const SETTLE_MS = 1200;
@@ -82,12 +84,14 @@ export function useRoomBonds(members: readonly string[], real: boolean): RoomBon
  * The line from this seat's avatar to the next seat's avatar in the row. Drawn inside the seat (absolute, past its
  * right edge by half a seat plus the row gap), so the mic layout never moves or wraps because of it. The seat draws it
  * before its own face, so it passes behind both frames (lib/bond-link); the mark is the next seat's (BondKnot).
+ * `couple`: a relationship's Çift mikrofon bağlantısı level, drawn in that level's look (components/room/couple-links).
  */
-export function BondLine({ bond, size, gap }: { bond: RoomBond; size: number; gap: number }) {
+export function BondLine({ bond, size, gap, couple }: { bond: RoomBond; size: number; gap: number; couple?: number }) {
   const [c1, c2] = bondTint(bond.kind);
+  const still = useSettings().reduceMotion;
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[st.link, lineBox(size, gap)]}>
-      <LinearGradient colors={[c1, c2, c1]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={st.line} />
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[st.link, lineBox(size, gap), couple ? st.coupleBox : null]}>
+      {couple ? <CoupleLine level={couple} still={still} /> : <LinearGradient colors={[c1, c2, c1]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={st.line} />}
     </View>
   );
 }
@@ -148,6 +152,8 @@ export function BondChip({ bond }: { bond: RoomBond }) {
 const st = StyleSheet.create({
   heartLv: { position: 'absolute', bottom: -9, color: '#fff', fontSize: 8, fontWeight: '900', backgroundColor: '#C2185B', borderRadius: 6, paddingHorizontal: 3, overflow: 'hidden' },
   link: { position: 'absolute' },
+  // A couple's line (2–4 px) on the bond line's middle.
+  coupleBox: { justifyContent: 'center', overflow: 'visible' },
   line: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 2, boxShadow: '0 0 6px rgba(255,140,170,0.8)' },
   knot: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   bubble: { borderRadius: 14, borderTopLeftRadius: 4, paddingHorizontal: 10, paddingVertical: 6, alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' },

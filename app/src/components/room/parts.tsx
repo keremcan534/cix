@@ -143,7 +143,8 @@ export function Seat({
    * Lv4 bond with the person on the next seat of the row: a line to their avatar (`gap`: the row's gap), drawn behind
    * this seat's face and frame (lib/bond-link).
    */
-  bondLink?: { bond: RoomBond; gap: number } | null;
+  /** `couple`: a relationship's mic link (lib/bond-link), drawn in its Kalp Seviyesi's look. */
+  bondLink?: { bond: RoomBond; gap: number; couple?: number } | null;
   /** Lv4 bond with the person on the seat before this one: the line's knot, drawn over both faces' frames. */
   bondKnot?: { bond: RoomBond; gap: number } | null;
   /** Küçült: a small avatar (no frame) over the mic's number, in the room's mic strip; nothing else under it. */
@@ -229,7 +230,7 @@ export function Seat({
       style={[styles.seat, slotWidth ? { width: slotWidth } : host ? (compact ? { width: 96 } : styles.hostSeat) : { width: '20%' }, layer !== undefined && { zIndex: layer }]}
     >
       {/* First, so this face's frame and the next seat (drawn after this one) cover its two ends (lib/bond-link). */}
-      {user && bondLink && !mini && <BondLine bond={bondLink.bond} size={size} gap={bondLink.gap} />}
+      {user && bondLink && !mini && <BondLine bond={bondLink.bond} size={size} gap={bondLink.gap} couple={bondLink.couple} />}
       <Animated.View
         style={[
           styles.seatBody,
