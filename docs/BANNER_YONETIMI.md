@@ -2,6 +2,8 @@
 
 Sahiplerin isteği ve tasarımı (25 Kasım 2026): Odalar ekranının üstündeki kaydırmalı alan panelden yönetilir. Önce yönetimin bannerları, sonra (varsa) banner olarak gösterilen duyurular, en sonda üç sıralama (Zirvedeki ajanslar, En çok hediye alanlar, En çok hediye gönderenler).
 
+Uygulama açılınca gösterilen tam ekran etkinlik afişi ayrı sayfadadır: [`ACILIS_EKRANI.md`](ACILIS_EKRANI.md).
+
 ## Panelde
 
 **Duyuru ve etkinlik › Banner Yönetimi** (yetki: `app.notices`, Duyurular'la aynı ekip).

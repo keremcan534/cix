@@ -16,6 +16,7 @@ import { ThemeFade } from '@/components/fx/theme-fade';
 import { ScreenEnter } from '@/components/fx/screen-enter';
 import { MatchLayer } from '@/components/match-layer';
 import { IncomingCall } from '@/components/incoming-call';
+import { IntroScreenHost } from '@/components/intro-screen';
 import { EventCenterHost } from '@/components/events/event-center';
 import { FeatureGate, RemoteControl } from '@/components/remote-control';
 import { RelationshipCelebration } from '@/components/relationship-celebration';
@@ -214,6 +215,8 @@ function RootStack() {
       {loggedIn && <EventCenterHost />}
       {/* Kalp Seviyesi kutlaması: our relationship reached a new level (live mode). */}
       {loggedIn && <RelationshipCelebration />}
+      {/* Açılış ekranı: the management's event poster once the opening is over (components/intro-screen). */}
+      {loggedIn && <IntroScreenHost />}
       {/* Over everything, signed in or not: a ban refusal can come from the sign-in screen itself. */}
       <SanctionLayer signedIn={loggedIn} />
       {/* The server's notice and required update, signed in or not. */}

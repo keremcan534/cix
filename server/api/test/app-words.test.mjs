@@ -21,6 +21,7 @@ describe('Yeni APK’nın okuduğu cevaplarda oyun sözü yok', () => {
       ['/api/me', u.session],
       ['/api/wallet/income?period=all', u.session],
       ['/api/games', u.session],
+      ['/api/intro', u.session],
     ]) {
       const [st, j] = await call('GET', path, null, session);
       assert.equal(st, 200, `${path}: ${j.error ?? ''}`);

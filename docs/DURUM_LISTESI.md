@@ -458,6 +458,13 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 - Telefon odadayken dakikada bir kısa etkinlik raporu gönderir (konuşma, yazma, AFK). Eski APK rapor göndermez ve listeyi
   kendi içinde kişi sayısına göre dizer.
 
+## Açılış ekranı (yeni APK; 30 Kasım 2026, taslak)
+
+- Uygulama açılıp logo animasyonu bitince yönetimin etkinlik afişi tam ekran çıkar. Sağ üstte "5 Atla" her saniye
+  azalır; sıfırda ya da Atla'ya basınca ana sayfa açılır. Afişe dokunmak bağlantısını açar. Varsayılan: her açılışta.
+- Panelde Duyuru ve etkinlik › Açılış Ekranı. Test için "Çok Yakında" afişi yayında gelir (31 Aralık 2026'ya kadar).
+- Görsel inmediyse afiş o açılışta çıkmaz; açılış hiç beklemez. Eski APK afiş görmez. Ayrıntı: [ACILIS_EKRANI.md](ACILIS_EKRANI.md).
+
 ## Toplu güncelleme (29 Kasım 2026)
 
 1. **Odaya giriş:** "Bağlanılıyor…" yazısı kalktı (internet yoksa ya da bağlanılamazsa yine söylenir). Telefon giriş
