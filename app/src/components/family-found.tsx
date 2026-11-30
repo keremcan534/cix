@@ -103,7 +103,7 @@ export function FoundFamily({ price: shownPrice, onBack, onDone }: { price: numb
           <Field label="Aile adı" count={`${name.length}/24`}>
             <TextInput value={name} onChangeText={setName} placeholder="Örn. Gece Kuşları" placeholderTextColor={colors.textDim} style={styles.input} maxLength={24} />
           </Field>
-          <Field label="Kısa etiket" count={`${tag.length}/8`}>
+          <Field label="Kısa etiket · en fazla 8 harf" count={`${tag.length}/8`}>
             <TextInput
               value={tag}
               onChangeText={(t) => setTag(t.toLocaleUpperCase('tr-TR'))}
