@@ -20,7 +20,7 @@ import type { Cosmetic } from '@/data/catalog';
 import { makeStyles, useTheme } from '@/theme';
 
 /** A store item: a card lit in the item's color, its preview standing on a pool of that light. */
-// Like the game cards (fx/float BreakoutCard): the item's light over the scheme's card color.
+// Like fx/float's BreakoutCard: the item's light over the scheme's card color.
 export function Shelf({ hue, on, children }: { hue: string; on?: boolean; children: ReactNode }) {
   const { colors, dark } = useTheme();
   const styles = useItemStyles();

@@ -281,7 +281,6 @@ export function EventsSheet({
             items={[
               { v: 'Sohbet', label: 'Sohbet' },
               { v: 'Müzik', label: 'Müzik' },
-              { v: 'Oyun', label: 'Oyun' },
               { v: 'Soru-cevap', label: 'Soru-cevap' },
             ]}
             value={type}

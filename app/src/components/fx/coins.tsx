@@ -2,7 +2,7 @@
 // for a big one's first moment a burst: thrown from the middle every way round, growing as they come at the viewer.
 // One timing drives every coin (native driver), each with its own stretch of it, so sixty coins cost one animation.
 // The coin itself is a real 3D gold coin turning in the air (assets/fx/coin-spin: rendered in Blender, sixteen frames
-// of one turn; a half turn looks the same, so eight are used), stepped frame by frame by the same timing. A game that
+// of one turn; a half turn looks the same, so eight are used), stepped frame by frame by the same timing. A caller that
 // brings its own coin picture gets the old flat flip. Purely decoration: never takes a touch, and nothing waits for it.
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
@@ -53,7 +53,7 @@ export const Coins = memo(function Coins({
   ms: number;
   /** A fountain's or a burst's starting height, as a part of the layer's (0 top … 1 bottom). */
   from?: number;
-  /** The coin's picture (the 3D icon set's coin unless a game brings its own). */
+  /** The coin's picture (the 3D icon set's coin unless the caller brings its own). */
   source?: number;
 }) {
   const paths = useMemo(() => coinPaths(count, kind), [count, kind]);

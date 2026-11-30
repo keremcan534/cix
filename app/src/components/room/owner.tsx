@@ -1086,7 +1086,7 @@ export function RoomSettingsScreen({
       <ChoiceSheet
         visible={picker === 'manageFunctions'}
         title="Oda işlevlerini kim yönetir?"
-        desc="Müzik, anket, hedef, etkinlik ve oyun başlatma"
+        desc="Müzik, anket, hedef ve etkinlik başlatma"
         options={[
           { value: 'owner', label: who.owner },
           { value: 'admins', label: who.admins },

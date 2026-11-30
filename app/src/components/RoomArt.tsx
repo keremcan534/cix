@@ -21,7 +21,6 @@ export const ROOM_THEME_ART: Record<RoomTheme, number> = {
   chat: require('../../assets/room/oda-tema-sohbet.png'),
   pk: require('../../assets/room/oda-tema-pk.png'),
   music: require('../../assets/room/oda-tema-muzik.png'),
-  game: require('../../assets/room/oda-tema-oyun.png'),
   party: require('../../assets/room/oda-tema-parti.png'),
   friends: require('../../assets/room/oda-tema-arkadaslik.png'),
 };

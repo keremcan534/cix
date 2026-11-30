@@ -741,7 +741,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [poll, setPoll] = useState<Poll | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [events, setEvents] = useState<RoomEvent[]>(() =>
-    roomType === 'event' ? [{ id: 'ev0', title: 'Doğruluk mu Cesaret mi', desc: 'Haftalık oyun gecesi', when: 'Bugün 22:00', type: 'Oyun', by: hostId, going: false, reminder: false, attendees: 37, cancelled: false }] : [],
+    roomType === 'event' ? [{ id: 'ev0', title: 'Karaoke Gecesi', desc: 'Haftalık karaoke buluşması', when: 'Bugün 22:00', type: 'Müzik', by: hostId, going: false, reminder: false, attendees: 37, cancelled: false }] : [],
   );
   const [questions, setQuestions] = useState<Question[]>([]);
   const loadEvents = () => {
@@ -771,7 +771,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const pk = pkStore.sessions.find((x) => ['invite', 'prep', 'active'].includes(x.status) && (x.roomId === id || x.opponentRoomId === id)) ?? null;
   const lastPk = pkStore.sessions.find((x) => x.roomId === id || x.opponentRoomId === id);
   const [pkSetup, setPkSetup] = useState(false);
-  // Something opened from the room menu (a panel, a game, a list) goes back to the menu when it is closed
+  // Something opened from the room menu (a panel, a list) goes back to the menu when it is closed
   // (back, X or a tap outside), not straight to the room. The same for a sheet opened from the room settings or
   // the room card, at any depth: card → settings → Moderasyon goes back to the settings, then to the card. A stack:
   // each opener pushes where to return, each close pops one; cleared once nothing is open.
@@ -3411,7 +3411,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // @bahset chip (lib/mention-chip): only the unseen lines still in the feed (a line buffered offline joins it later).
   const chipMentions = useMemo(() => (unseenMentions.length ? mentionsIn(unseenMentions, new Set(messages.map((m) => m.id))) : unseenMentions), [unseenMentions, messages]);
   const mentionsSeen = useCallback((ids: string[]) => setUnseenMentions((l) => seenMentions(l, ids)), []);
-  // A line on screen counts as seen only while the chat can be read: the room in front, no sheet or game over it.
+  // A line on screen counts as seen only while the chat can be read: the room in front, no sheet over it.
   const chatAttended = full && !panel && !giftOpen && !peopleOpen && !inboxOpen && !person && !sheet && !seatMenu;
 
   const peopleActions: ParticipantActions = {
@@ -3458,8 +3458,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (pkEnded.status !== 'done') markPkSeen(`${pkEnded.id}:crowns`);
   };
 
-  // Minimized: nothing of the room may stay open over other screens (sheets are Modals); a game keeps
-  // running minimized. Derived from `full`, so it happens in the same render.
+  // Minimized: nothing of the room may stay open over other screens (sheets are Modals). Derived from `full`, so it happens in the same render.
   const [wasFull, setWasFull] = useState(full);
   if (full !== wasFull) {
     setWasFull(full);

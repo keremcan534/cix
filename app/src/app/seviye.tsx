@@ -50,8 +50,7 @@ type System = {
 };
 /**
  * The perks a page lists: the app's own (only what it gives today, güncelleme 6) at the level Seviye ve VIP ayarları
- * open them (one turned off there is left out); without settings, the app's levels. No game is listed: a game played
- * with bought coins is not advertised as a reward (an API game's gate is on its own screen).
+ * open them (one turned off there is left out); without settings, the app's levels.
  */
 function perksOf(l: LiveLevels | null, kind: Kind): LevelPerk[] {
   return shownPerks(kind === 'wealth' ? WEALTH_PERKS : CHARM_PERKS).flatMap((p) => {

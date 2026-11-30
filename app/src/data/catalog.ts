@@ -567,7 +567,6 @@ export const ROOM_THEMES = [
   { id: 'chat', name: 'Sohbet', emoji: '💬' },
   { id: 'pk', name: 'PK', emoji: '🥊' },
   { id: 'music', name: 'Müzik', emoji: '🎵' },
-  { id: 'game', name: 'Oyun', emoji: '🎮' },
   { id: 'party', name: 'Parti', emoji: '🎉' },
   { id: 'friends', name: 'Arkadaşlık', emoji: '💜' },
 ] as const;

@@ -3,7 +3,7 @@
 //   foreground, shows the notice banner (APP_NOTICE), the blocking "Güncelleme gerekli" window (APP_MIN_VERSION)
 //   and quietly downloads an over-the-air update (expo-updates) for the next start.
 // - FeatureGate (every pushed screen, inside ScreenEnter): a screen whose feature is switched off is replaced by a
-//   calm notice (rooms, games, Coins Bank) or keeps its content with a notice card (messages, wallet, income).
+//   calm notice (rooms, Coins Bank) or keeps its content with a notice card (messages, wallet, income).
 // - FeatureNotice: the same card inline, for a screen that wants it in its own layout.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
