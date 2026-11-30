@@ -82,3 +82,23 @@ Her sabitleme ve kaldırma denetim kaydına yazılır.
   sınırlıdır: yalnızca o anda odada ve mikrofonu açık biri için, raporu başına en çok 1 dakika ve kişi başı en çok
   2 puan (ayardan değişir).
 - Raporlar sunucunun belleğinde tutulur; sunucu yeniden başlayınca son birkaç dakikanın konuşma ve yazma puanı sıfırlanır.
+
+## Mikrofonda AFK (30 Kasım 2026)
+
+- Mikrofonu açık olan AFK sayılmaz. Mikrofonu kapalı ve 60 dakikadır ekrana dokunmayan kişi Balkon'a alınır.
+- 55. dakikada "Hâlâ burada mısın?" uyarısı çıkar; ekrana dokunmak yeter.
+- Odaya "X uzun süre hareketsiz kaldığı için Balkon'a alındı" yazılır.
+- Balkon'a alınan kişi 15 dakika mikrofona çıkamaz. Denerse "Uygulamada olmadığın için sistem tarafından mikrofondan indirildin. N dakika sonra mikrofona çıkabilirsin" yazar.
+- Süre dolmadan bir mikrofona oturursa (ör. eski uygulamayla) yeniden indirilir.
+- Bekleme kaydı sunucunun belleğinde tutulur, veritabanına yazılmaz; sunucu yeniden başlarsa bekleme erken biter.
+- Oda sahibi ve Patron koltuğundaki kişi alınmaz.
+- Eski APK'lar dokunma bilgisi göndermediği için onlara hiç dokunulmaz.
+- Uygulama arka plana geçince telefon bunu hemen bildirir. Son bildirim "arka planda" diyorsa hareketsizlik süresi işlemeye devam eder.
+- Ayarlar: Canlı ayarlar › Oda sıralaması › Mikrofonda AFK: süre 60 dk, bekleme 15 dk; 0 yazılırsa kapanır.
+- Teknik: `server/api/afk-seat-rules.mjs`, `room-rank.mjs`; test `test/afk-seat.test.mjs`.
+
+## Panel düzeni (30 Kasım 2026)
+
+- Ayarlar Canlı ayarlar'da kendi sayfasında (Oda sıralaması), kriter kriter ayrı kartlarda: Genel, 1–6 puan kriterleri ve Mikrofonda AFK.
+- Her kartta önce "açık mı", sonra "en çok puan", sonra nasıl sayıldığı gelir.
+- Oda sıralaması sayfasının üstünde "Puan nasıl hesaplanır" tablosu var: her kriterin durumu, bugünkü sayılarla nasıl puan aldığı, en çok puanı ve toplam.

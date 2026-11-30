@@ -106,7 +106,7 @@ import { useLiveRoomSync } from '@/lib/live/room';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
 import { useApiGames } from '@/lib/live/api-games';
-import { onServerChatClear, onServerCouple, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
+import { onServerAfk, onServerChatClear, onServerCouple, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { clearChatForAll, resetCilve, setCilve, useRoomCilve } from '@/lib/live/cilve';
 import { cilveLeaders } from '@/lib/cilve';
@@ -1143,6 +1143,29 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (!real) return;
     return onServerChatClear(id, (by) => wipeChat(by ? userById(toLocal(by)).name : null));
   }, [id, real]);
+  // Mikrofonda AFK: until when I may not take a mic after the server moved me (the server checks it too).
+  const afkHoldUntil = useRef(0);
+  const afkHoldMin = () => Math.max(0, Math.ceil((afkHoldUntil.current - Date.now()) / 60_000));
+  const showAfkHold = () =>
+    showAlert('Şu an mikrofona çıkamazsın', `Uygulamada olmadığın için sistem tarafından mikrofondan indirildin. ${Math.max(1, afkHoldMin())} dakika sonra mikrofona çıkabilirsin.`);
+  // Mikrofonda AFK (server/api/afk-seat-rules.mjs): my warning before the move (a touch keeps me on the mic), and the
+  // room's line when someone was moved to the Balkon.
+  useEffect(() => {
+    if (!real) return;
+    return onServerAfk(id, (n) => {
+      const who = toLocal(n.user);
+      if (n.kind === 'warn') {
+        if (who === 'me') showAlert('Hâlâ burada mısın?', `Mikrofonun kapalı ve uzun süredir ekrana dokunmadın. ${n.left} dakika içinde Balkon'a alınacaksın; kalmak için ekrana dokunman yeterli.`, [{ text: 'Buradayım' }]);
+        return;
+      }
+      if (who === 'me' && n.until) afkHoldUntil.current = n.until;
+      // Taken off again during the wait (an older build took a mic): no second line in the room.
+      if (n.again) return who === 'me' ? showAfkHold() : undefined;
+      addMsg({ system: true, text: who === 'me' ? "Uzun süre hareketsiz kaldığın için Balkon'a alındın" : `${userById(who).name} uzun süre hareketsiz kaldığı için Balkon'a alındı` });
+    });
+    // The room's add-line and the alert read the latest state each time (as the effects above).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, real]);
   // Global hediye (lib/live/global-gift): a global gift sent in another room of my country gets a line here.
   useGlobalGiftLines(id, blocked, addMsg);
   // Room staff's timed mutes (server room only); the note shows on my screen.
@@ -2102,6 +2125,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const removeFromSeat = (userId: string) => leaveSeat(id, userId);
   const sitMe = (index: number) => {
     if (devicesBusy() || offlineBlocked()) return;
+    if (afkHoldMin() > 0) return showAfkHold();
     // From one mic to another (the Patron seat included) the mic stays as it was: off stays off, on stays on.
     const wasOnMic = amSeated;
     const r = takeSeat(id, 'me', index);
