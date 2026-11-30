@@ -741,7 +741,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [poll, setPoll] = useState<Poll | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [events, setEvents] = useState<RoomEvent[]>(() =>
-    roomType === 'event' ? [{ id: 'ev0', title: 'Karaoke Gecesi', desc: 'Haftalık karaoke buluşması', when: 'Bugün 22:00', type: 'Müzik', by: hostId, going: false, reminder: false, attendees: 37, cancelled: false }] : [],
+    roomType === 'event' ? [{ id: 'ev0', title: 'Doğruluk mu Cesaret mi', desc: 'Haftalık oyun gecesi', when: 'Bugün 22:00', type: 'Oyun', by: hostId, going: false, reminder: false, attendees: 37, cancelled: false }] : [],
   );
   const [questions, setQuestions] = useState<Question[]>([]);
   const loadEvents = () => {
