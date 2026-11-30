@@ -20,7 +20,7 @@ export type QuickReply = { no: number; text: string };
 export type AutoMe = {
   /** A woman streamer: the templates, the automatic messages, quick replies and the 5-minute reward are hers. */
   tools: boolean;
-  auto: (Right & { sending: boolean; done: string | null }) | null;
+  auto: (Right & { sending: boolean; done: string | null; why: string | null }) | null;
   quick: (Right & { replies: QuickReply[]; done: string | null }) | null;
   /** A man: the free conversation starts the system may send in his name. */
   opener: (Right & { sending: boolean; seen: boolean }) | null;
@@ -39,7 +39,15 @@ export function autoMeOf(raw: unknown): AutoMe {
   const q = obj(m.quick);
   return {
     tools: bool(m.tools),
-    auto: auto ? { ...auto, sending: bool(obj(m.auto).sending, true), done: typeof obj(m.auto).done === 'string' ? str(obj(m.auto).done) : null } : null,
+    auto: auto
+      ? {
+          ...auto,
+          sending: bool(obj(m.auto).sending, true),
+          done: typeof obj(m.auto).done === 'string' ? str(obj(m.auto).done) : null,
+          // What holds her automatic messages now, in the server's words (an older server sends none).
+          why: typeof obj(m.auto).why === 'string' && str(obj(m.auto).why) ? str(obj(m.auto).why).slice(0, 300) : null,
+        }
+      : null,
     quick: quick
       ? {
           ...quick,

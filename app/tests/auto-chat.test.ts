@@ -83,6 +83,10 @@ describe('Otomatik mesaj sunucu cevapları (lib/live/auto-chat)', () => {
     assert.equal(star.tools, true);
     assert.deepEqual([star.auto?.left, star.quick?.left, star.quick?.replies.length, star.replyMinutes], [7, 0, 1, 5]);
     assert.match(star.quick?.done ?? '', /hazır cevap hakkını kullandın/);
+    assert.equal(star.auto?.why, null, 'eski sunucu sebep göndermez');
+    const waiting = autoMeOf({ tools: true, auto: { total: 10, used: 1, left: 9, on: true, sending: true, done: null, why: 'Sıradasın.' } });
+    assert.equal(waiting.auto?.why, 'Sıradasın.');
+    assert.equal(autoMeOf({ tools: true, auto: { total: 10, used: 1, left: 9, on: true, why: 42 } }).auto?.why, null);
     const man = autoMeOf({ tools: false, auto: null, quick: null, opener: { total: 2, used: 0, left: 2, on: true, sending: true, seen: false }, receive: false });
     assert.deepEqual([man.tools, man.opener?.seen, man.opener?.sending, man.receive], [false, false, true, false]);
     assert.deepEqual(autoMeOf(undefined), NO_AUTO);

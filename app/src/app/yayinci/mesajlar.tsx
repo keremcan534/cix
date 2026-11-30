@@ -93,6 +93,12 @@ export default function AutoMessages() {
               </View>
               <Text style={s.dim}>Haklar Türkiye saatiyle her gece 00.00’da yenilenir, kullanılmayan hak ertesi güne geçmez. İki hak birbirinden ayrıdır.</Text>
               {auto && auto.left === 0 && <Text style={[s.dim, { color: colors.gold }]}>Otomatik mesaj hakkın kalmadı. Elmas kazanmak için gelen mesajları yanıtla.</Text>}
+              {auto && auto.left > 0 && !!me?.auto?.why && (
+                <View style={s.why} accessibilityRole="text">
+                  <Ionicons name="information-circle-outline" size={16} color={colors.gold} />
+                  <Text style={[s.dim, { flex: 1, color: colors.text }]}>{me.auto.why}</Text>
+                </View>
+              )}
               <View style={[s.row, { marginTop: 4 }]}>
                 <Text style={[s.label, { flex: 1 }]}>Otomatik mesajlarım gönderilsin</Text>
                 <Switch
@@ -156,6 +162,7 @@ const useStyles = makeStyles(({ colors }) => ({
   title: { color: colors.text, fontSize: 15, fontWeight: '800' },
   dim: { color: colors.textDim, fontSize: 12, lineHeight: 17 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  why: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, padding: 10, borderRadius: 12, backgroundColor: 'rgba(246,189,96,0.10)' },
   label: { color: colors.text, fontSize: 14 },
   value: { color: colors.text, fontSize: 14, fontWeight: '800' },
   badge: { color: colors.textDim, fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.cardAlt, overflow: 'hidden' },

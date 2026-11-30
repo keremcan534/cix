@@ -148,6 +148,43 @@ describe('Eşleştirme', () => {
   });
 });
 
+describe('Neden gitmiyor', () => {
+  test('yayıncı ekranındaki sebep: sırada, ara, uygun kişi yok, kapattın; yönetimin durum raporu yalnız sayı', async () => {
+    const star = await streamer('Derya');
+    const why = async () => (await ok(call('GET', '/api/auto-chat/me', null, star.session), 'haklarım')).auto.why;
+    assert.match(await why(), /Sıradasın/);
+    // Nobody to write to yet: a round finds nobody for her.
+    assert.equal((await round()).streamer, 0);
+    assert.match(await why(), /uygun kişi yok/);
+    let st = await ok(call('GET', '/api/admin/auto-chat/status', null, admin.session), 'durum');
+    assert.equal(st.streamers.ready, 1);
+    assert.equal(st.men.men, 0);
+    assert.equal(st.men.candidates, 0);
+    assert.equal(st.sweep.on, false, 'testte tarama kapalı');
+    assert.equal(st.sweep.last.ready, 1);
+    // A man comes: it goes, then the gap.
+    const man = await person('Barış', 'Erkek');
+    st = await ok(call('GET', '/api/admin/auto-chat/status', null, admin.session), 'durum');
+    assert.deepEqual([st.men.men, st.men.receiving, st.men.day, st.men.plain, st.men.gap, st.men.quiet, st.men.candidates], [1, 1, 1, 1, 1, 1, 1]);
+    assert.equal((await round()).streamer, 1);
+    assert.match(await why(), /Sıradaki otomatik mesajın en erken \d\d[.:]\d\d'de gider/);
+    st = await ok(call('GET', '/api/admin/auto-chat/status', null, admin.session), 'durum');
+    assert.equal(st.streamers.gap, 0, 'ara bekleniyor');
+    assert.equal(st.men.gap, 0, 'erkeğe yeni gitti');
+    assert.ok(st.last24h.streamer >= 1);
+    // No names or ids anywhere in it (the workflow's log is public).
+    const text = JSON.stringify(st);
+    assert.doesNotMatch(text, /Derya|Barış|[0-9a-f]{8}-[0-9a-f]{4}-/);
+    assert.ok(!text.includes(man.user.id));
+    await ok(call('PATCH', '/api/me/privacy', { autoSend: false }, star.session), 'gönderme');
+    assert.match(await why(), /kapattın/);
+    await ok(call('PATCH', '/api/me/privacy', { autoSend: true }, star.session), 'gönder');
+    // Not for everyone.
+    const [code] = await call('GET', '/api/admin/auto-chat/status', null, man.session);
+    assert.equal(code, 403);
+  });
+});
+
 describe('Puanlama kuralları', () => {
   const s = { autoNewWeight: 40, autoReplyWeight: 30, autoOnlineWeight: 20, autoStreamerCoef: 50, autoManDaily: 3, autoQuietCut: 50 };
   const none = () => 0;

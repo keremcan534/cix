@@ -194,11 +194,43 @@ Kurallar:
 
 - `GET /api/admin/auto-chat/report`: platform ve yayıncı başına sayılar, ajans başına sayılar, otomatik mesaj ve başlangıçların cevap oranı, hazır cevap kullanımı, en çok kazanan ödeyen–yayıncı ikilileri (şüpheli döngü incelemesi).
 - `GET /api/admin/system-notices`: tür başına gönderilen ve başarısız sayıları, son hatalar.
+- `GET /api/admin/auto-chat/status`: otomatik mesajların neden gidip gitmediği, yalnız sayılar ("Mesajlar gitmiyorsa").
 
 **Kontrollü canlıya alma:**
 
 - `AUTO_CHAT_SWEEP_MS=0` ile otomatik tur kapatılır.
 - Yönetim `POST /api/admin/auto-chat/round` ile tek tur çalıştırıp sonucu izler.
+
+## Mesajlar gitmiyorsa (30 Kasım 2026)
+
+Sahipler "otomatik mesajlar gitmiyor" dedi. Sunucunun testleri geçiyor; mesaj ancak aşağıdaki şartların hepsi tutunca
+gider. Az hesapla denerken en çok bunlara takılır:
+
+- **Yayıncı onaylı kadın yayıncı olmalı.** Ajansta onaylı sözleşmesi var ya da merkez onu tutuyor. Ajansa katılmayan yeni
+  kadın hesap ilk 3 gün (ajans seçme süresi) yayıncı sayılmaz. Aynı telefonda açılan ikinci kadın hesap da yayıncı olmaz
+  (telefon başına bir yayıncı).
+- **Yayıncı çevrimiçi olmalı:** uygulamayı son 15 dakikada kullanmış.
+- **Erkek, yayıncı olmayan bir erkek olmalı.** Ajans sahibi ya da 10+ üyeli aile lideri olan erkek yayıncı sayılır,
+  otomatik mesaj almaz. Cinsiyetini seçmemiş hesap hiç almaz.
+- **Her yayıncı her erkeğe yalnız bir kez yazar.** Daha önce birbirine yazmış ikiliye hiç gitmez. Üç test hesabıyla
+  denenince birkaç mesajdan sonra durur; bu hata değil, kural.
+- Bir erkeğe iki otomatik mesaj arası 2 saat, günde en çok 3. Yayıncının iki mesajı arası 20 dakika.
+- **Erkeğin ücretsiz başlangıcı** yalnız yeni APK'da Mesajlar'daki kart "Anladım, açık kalsın" ile kapatıldıktan sonra
+  gider.
+- **Telefona bildirim düşmez:** Firebase kurulmadıkça kimse otomatik mesajın geldiğini fark etmez; mesaj Mesajlar'da
+  durur. Firebase kurulsa da "Yalnızca samimi kişilerden bildirim al" (varsayılan açık) tanımadığı yayıncının mesajını
+  telefona düşürmez.
+
+**Nereden bakılır:**
+
+- **Yayıncı kendisi (yeni APK):** Yayıncı Merkezi › Otomatik Mesajlarım, haklarının altında neden gitmediğini yazar.
+  Örnekler: "Sıradasın", "Sıradaki otomatik mesajın en erken 14.20'de gider", "Şu an mesaj gidecek uygun kişi yok",
+  "Cevap bekleyen 3 ücretli mesajın var", "Otomatik mesaj göndermeyi kapattın".
+- **Ekip:** GitHub › Actions › **Otomatik mesaj durumu** › Run workflow. Canlı sunucudan okur, hiçbir şeyi değiştirmez.
+  Sonuç sayfasında adım adım sayılar var: kaç kadın yayıncı var, kaçı çevrimiçi, kaçının hakkı ve sırası gelmiş; kaç
+  erkek aday var. Hangi satırda sayı 0'a düşüyorsa sorun oradadır. Son turun hatası varsa o da yazar. Kayıt herkese
+  açık olduğu için yalnız sayılar var, isim yok.
+- Sunucu ucu: `GET /api/admin/auto-chat/status` (yönetici ya da finans paneli).
 
 ## Eski APK'lar
 
