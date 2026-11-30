@@ -24,8 +24,13 @@ const FRAME_BADGE_ART: Record<string, number> = {
 
 export const frameBadgeArtOf = (id?: string | null): number | undefined => (id ? FRAME_BADGE_ART[id] : undefined);
 
-/** The special-ID medallion, drawn above the number. */
-export const SPECIAL_ID_ART = artSource('ozel-id-ozel-id');
+/**
+ * The special ID's picture, drawn above the number: the Özel ID tab's own "#88" (owners, 30 Nov 2026: the old
+ * medallion is gone; the owners didn't want its look in the app).
+ */
+export const SPECIAL_ID_ART = artSource('magaza-sekme-ozel-id');
+/** Takma isim oluştur's picture: a name tag. */
+export const NICKNAME_ART = artSource('ayricalik-asil-etiketi');
 
 const ART: Record<string, number> = {
   'en-sparkle': require('../../assets/store/giris-efekti-isilti.png'),

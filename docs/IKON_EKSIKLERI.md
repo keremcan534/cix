@@ -328,7 +328,7 @@ Not: Elmas → jeton Çevir (`components/exchange-sheet.tsx:101,135,145`) 3D `di
 ### Yönetim ekranları
 Uygulamada bu bölüme ait yönetim ekranı yok (Mağaza, Seviye ve VIP ayarları, Seviye ödülleri finans panelinde: `server/api/shop-items.mjs`, `levels-admin.mjs`, `level-rewards.mjs` yalnız API). Toplam: 0
 
-Kapsam dışı bırakılanlar: çıkartma paketi resimleri (Çarşı › Çıkartma paketleri sekmesi `StickerArt` ile çiziliyor, çıkartma bölümüne ait), mikrofon efektleri / oda animasyonları (`data/animations.ts`), cüzdan menü satırları ve `coins-bank.tsx` metinleri. Özel ID'lerin üçü de aynı madalyonu (`ozel-id-ozel-id`) ve altında numarayı gösteriyor; tasarım gereği sayıldı, listelenmedi.
+Kapsam dışı bırakılanlar: çıkartma paketi resimleri (Çarşı › Çıkartma paketleri sekmesi `StickerArt` ile çiziliyor, çıkartma bölümüne ait), mikrofon efektleri / oda animasyonları (`data/animations.ts`), cüzdan menü satırları ve `coins-bank.tsx` metinleri. Özel ID'lerin üçü de Özel ID sekmesinin "#88" resmini (`magaza-sekme-ozel-id`) ve altında numarayı gösteriyor, Takma isim oluştur isim etiketini (`ayricalik-asil-etiketi`); eski "777" madalyonu kumar makinesini andırdığı için 30 Kasım 2026'da kaldırıldı (sahiplerin isteği).
 
 Kapsam: profil izleri/rozet/madalya/unvan, yetkili ve yayıncı rozetleri, profil ek bilgileri, bağlar, aile/kabile, ajans, bildirimler, mesajlar/sohbet, sosyal/keşfet. Tekrarlar bir kez sayıldı: "Bildirimler" menü satırı Profil bölümünde, aile/ajans grup sohbeti hızlı eylemleri Aile/Ajans bölümlerinde.
 
