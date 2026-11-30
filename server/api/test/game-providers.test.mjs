@@ -169,7 +169,7 @@ describe('API oyunları sunucuda', () => {
     const list = await ok(call('GET', '/api/games', null, a.session));
     assert.deepEqual(list, { games: [], gameCoins: 0, coins: 5_000 });
     const c = await ok(call('GET', '/api/config'));
-    assert.deepEqual(Object.keys(c), ['minVersion', 'updateUrl', 'notice', 'adminSite', 'featuresOff', 'gamesOff', 'gamesStaff', 'v', 'signIn', 'verify']);
+    assert.deepEqual(Object.keys(c), ['minVersion', 'updateUrl', 'notice', 'roomRules', 'adminSite', 'featuresOff', 'gamesOff', 'gamesStaff', 'v', 'signIn', 'verify']);
     assert.deepEqual([c.gamesOff, c.gamesStaff], [[], []]);
     assert.equal((await me(a.session)).paidGames, true, 'Oyun Salonu bu testte açık (BUILTIN_GAMES=1)');
   });
