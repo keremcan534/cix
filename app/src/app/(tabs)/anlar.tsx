@@ -34,6 +34,7 @@ import { contactRefusal } from '@/lib/contact-filter';
 import { liveGift, liveMode, message, toLocal } from '@/lib/live';
 import { giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import * as live from '@/lib/live/moments';
+import { useNoticeState } from '@/lib/live/notices';
 import { cityDistanceText } from '@/lib/live/distances';
 import type { PickedImage } from '@/lib/live/profile';
 import { useGreet } from '@/components/use-greet';
@@ -550,7 +551,9 @@ function FeedHeader({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   const { notifications } = useApp();
   const { colors } = useTheme();
   const styles = useStyles();
-  const unread = notifications.filter((n) => !n.read).length;
+  // A live build's Bildirimler are kept on the server (lib/live/notices): its count, with this phone's own notices.
+  const serverNotices = useNoticeState().unread;
+  const unread = notifications.filter((n) => !n.read).length + (liveMode() ? serverNotices : 0);
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
   return (
     <View style={styles.header}>

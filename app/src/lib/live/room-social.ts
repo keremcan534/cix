@@ -5,9 +5,7 @@
 //    "davet bekliyor" marks and the chat lines are the demo's own (lib/room-presence setServerInvites);
 //  - the room poll: read the same way, counted down on this phone from what the server said was left;
 //  - the Odalar calendar (upcoming events across rooms) and Odalarım › Katıl (rooms I'm a member of), re-read each
-//    time the screen comes to the front, like lib/live/visitors;
-//  - room invites from accounts I follow, turned into Bildirimler notices by LiveSync (like new followers).
-import AsyncStorage from '@react-native-async-storage/async-storage';
+//    time the screen comes to the front, like lib/live/visitors.
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -15,9 +13,8 @@ import type { Room } from '@/data/mock';
 import * as api from '@/lib/api';
 import { liveMode, myServerId, rememberUser, roomOf, toLocal } from '@/lib/live';
 import { onServerInvite, onServerPoll } from '@/lib/live/room-bus';
-import { livePoll, localInvite, roomInviteNotices, type LivePoll } from '@/lib/room-social';
+import { livePoll, localInvite, type LivePoll } from '@/lib/room-social';
 import { setServerInvites } from '@/lib/room-presence';
-import type { Notice } from '@/store';
 
 // --- Mic invites -----------------------------------------------------------------------------------------------
 /**
@@ -162,21 +159,3 @@ const joined = focusStore(() => api.joinedRooms().then((rooms) => rooms.filter((
 export const useUpcomingEvents = upcoming.useList;
 /** Odalarım › Katıl: the open rooms I'm a member or an admin of (null until read). */
 export const useJoinedRooms: () => Room[] | null = joined.useList;
-
-// --- Room invites from accounts I follow ----------------------------------------------------------------------
-const seenKey = (me: string) => `canli:oda-davet-son:${me}`;
-
-/** Reads the room invites for me and tells me about the new ones (lib/room-social roomInviteNotices). */
-export async function checkRoomInvites(notify: (n: Omit<Notice, 'id' | 'time' | 'read'>) => void) {
-  const me = myServerId();
-  if (!me) return;
-  const invites = await api.myRoomInvites();
-  if (myServerId() !== me) return;
-  invites.forEach((i) => rememberUser(i.host));
-  const saved = await AsyncStorage.getItem(seenKey(me)).catch(() => null);
-  const n = saved === null ? NaN : Number(saved);
-  const { notices, mark } = roomInviteNotices(invites, Number.isFinite(n) ? n : null, Date.now());
-  notices.forEach(notify);
-  const next = String(mark || 0);
-  if (next !== saved) await AsyncStorage.setItem(seenKey(me), next).catch(() => {});
-}

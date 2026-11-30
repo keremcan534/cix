@@ -43,6 +43,7 @@ import { similarity } from '@/lib/similarity';
 import { useApp } from '@/store';
 import { isLockedRoom, liveMode, message as errorText, oneOnOneOpen, reloadServerRooms, rememberUser, toLocal, useServerRooms, useServerRoomsState } from '@/lib/live';
 import { useApiGames } from '@/lib/live/api-games';
+import { useNoticeState } from '@/lib/live/notices';
 import { setRoomFollow, useFollowedRooms } from '@/lib/live/room-follow';
 import { useJoinedRooms } from '@/lib/live/room-social';
 import { openEvents } from '@/components/events/open';
@@ -118,7 +119,9 @@ export default function RoomsScreen() {
     .map((u) => ({ u, score: similarity(me, u).score }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 10);
-  const unreadNotices = notifications.filter((n) => !n.read).length;
+  // A live build's Bildirimler are kept on the server (lib/live/notices): its count, with this phone's own notices.
+  const serverNotices = useNoticeState().unread;
+  const unreadNotices = notifications.filter((n) => !n.read).length + (live ? serverNotices : 0);
 
   const emptyText =
     main === 'rec'

@@ -205,6 +205,10 @@ export async function eraseAccount(c, id, phone) {
     // Anlar: their posts (with the likes and comments on them), their likes and comments elsewhere.
     await c.query('DELETE FROM moment_likes WHERE user_id = $1', [id]);
     await c.query('DELETE FROM moment_comment_likes WHERE user_id = $1', [id]);
+    // Bildirimler (notices.mjs): their own list, and the notices in other people's lists that came from them (a follow,
+    // a gift, a visit: their name is in the text), as their messages go.
+    await c.query('DELETE FROM notices WHERE user_id = $1', [id]);
+    await c.query("DELETE FROM notices WHERE data ? 'from' AND data->>'from' = $1", [id]);
     // Similar Ekibi: what was written to them alone, and what they had read.
     await c.query('DELETE FROM team_notices WHERE target = $1', [id]);
     await c.query('DELETE FROM team_notice_seen WHERE user_id = $1', [id]);

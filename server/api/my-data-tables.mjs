@@ -19,6 +19,8 @@ export const EXPORTED = [
   'message_holds', 'auto_templates', 'auto_quota', 'auto_sends', 'profile_marks', 'private_album_photos', 'private_album_unlocks',
   'host_bonuses', 'vip_points', 'vip_evaluations', 'vip_extensions', 'identity_checks', 'game_sessions', 'game_wallet_tx',
   'rank_user_preferences', 'rank_privilege_usage', 'rank_privilege_usage_events', 'rank_suspensions', 'rank_room_welcomes',
+  // No foreign key (migration 181 says why), listed all the same: my Bildirimler.
+  'notices',
 ];
 
 /** Tables that point at an account but are not that person's to receive, with the reason. */

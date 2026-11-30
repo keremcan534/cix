@@ -33,16 +33,6 @@ export const hiddenVisitorRows = (list: HiddenVisitor[], now = new Date()): Visi
 /** The demo without VIP: its sample visits with who made them taken out, as the server sends them. */
 export const hideVisitorRows = (rows: VisitorRow[]): VisitorRow[] => rows.map((r, i) => ({ id: `gizli-${i}`, name: '', visits: r.visits, when: r.when, hidden: true }));
 
-export type VisitNotice = { kind: 'social'; icon: 'eye'; title: string; body: string; href: string };
-/**
- * The Bildirimler line for a visit (the server tells at most once a day per visitor): `who` by name with the
- * Abonelik, or null, "biri", which opens my blurred visitors.
- */
-export const visitNotice = (who: { id: string; name: string } | null): VisitNotice =>
-  who
-    ? { kind: 'social', icon: 'eye', title: 'Profil ziyareti', body: `${who.name} profiline baktı`, href: `/kullanici/${who.id}` }
-    : { kind: 'social', icon: 'eye', title: 'Profil ziyareti', body: 'Biri profiline baktı. Kim olduğunu abonelikle görebilirsin.', href: '/(tabs)/profil?ziyaretciler=1' };
-
 /** The demo's sample visitors, without people I blocked. */
 export const demoVisitorRows = (list: ProfileVisitor[], blocked: ReadonlySet<string>, person: (id: string) => User): VisitorRow[] =>
   list

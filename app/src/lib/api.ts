@@ -1227,9 +1227,6 @@ export const joinedRooms = () => call<{ rooms: ServerRoom[] }>('GET', '/api/room
 export type FollowerInviteInfo = { count: number; lastAt: string | null; waitMs: number };
 export const followerInviteInfo = (room: string) => call<FollowerInviteInfo>('GET', `/api/rooms/invite-followers?room=${encodeURIComponent(room)}`);
 export const inviteFollowers = (room: string) => call<FollowerInviteInfo & { sent: number }>('POST', '/api/rooms/invite-followers', { room });
-/** `kind: 'open'`: not an invite, a room I follow that opened (server/api/room-follow.mjs). */
-export type FollowerRoomInvite = { id: number; kind?: 'open'; room: { id: string; title: string }; host: { id: string; name: string }; at: string };
-export const myRoomInvites = () => call<{ invites: FollowerRoomInvite[] }>('GET', '/api/me/room-invites').then((r) => r.invites);
 // Other people's profiles (server/api/profiles.mjs): levels, personal extras, the album and the Vitrin.
 /** Cömertlik and Yankı levels as the server counts them (it never sends someone else's points); null: a level its
  *  owner hides ("Seviyeyi Gizle", a VIP right). */

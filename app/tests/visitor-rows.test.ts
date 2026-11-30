@@ -1,13 +1,13 @@
 // "Profilimi Kimler Ziyaret Etti" rows (lib/visitor-rows): the server's visitors and the demo's sample ones come out
 // in the same shape; blocked people stay out of the demo list; without the Abonelik the visits come blurred, with
-// nothing that names the visitor; the notice of a visit names them only with it.
+// nothing that names the visitor. (The notice of a visit is the server's, in Bildirimler.)
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import type { User } from '@/data/mock';
-import { demoVisitorRows, hiddenVisitorRows, hideVisitorRows, liveVisitorRows, newestVisitMark, visitNotice, visitorsUnseen } from '@/lib/visitor-rows';
+import { demoVisitorRows, hiddenVisitorRows, hideVisitorRows, liveVisitorRows, newestVisitMark, visitorsUnseen } from '@/lib/visitor-rows';
 
 describe('Profil ziyaretçileri', () => {
   test('sunucudan gelenler: ad, kaç kez, ne zaman', () => {
@@ -57,13 +57,6 @@ describe('Profil ziyaretçileri', () => {
     // The demo drops who made its sample visits the same way.
     const demo = hideVisitorRows([{ id: 'u1', name: 'Ece, 24', avatar: 'e.jpg', online: true, visits: 2, when: '1 sa önce', place: 'İzmir' }]);
     assert.deepEqual(demo, [{ id: 'gizli-0', name: '', visits: 2, when: '1 sa önce', hidden: true }]);
-  });
-
-  test('ziyaret bildirimi: abonelikle adıyla ve o kişiye, yoksa "biri" ve bulanık listeye', () => {
-    assert.deepEqual(visitNotice({ id: 'abc', name: 'Ayşe' }), { kind: 'social', icon: 'eye', title: 'Profil ziyareti', body: 'Ayşe profiline baktı', href: '/kullanici/abc' });
-    const blind = visitNotice(null);
-    assert.equal(blind.href, '/(tabs)/profil?ziyaretciler=1');
-    assert.match(blind.body, /^Biri profiline baktı/);
   });
 });
 

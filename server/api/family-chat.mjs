@@ -309,7 +309,8 @@ export const familyChatRoutes = {
       await logFamily(c, id, 'muted', { actor: me.id, target: who, detail: { hours, reason }, scope: 'manage' });
       return { until: r.rows[0].until, name: f.name };
     });
-    notify([who], { title: out.name, body: `Aile sohbetinde ${timeText(out.until)}’e kadar susturuldun${reason ? `. Gerekçe: ${reason}` : ''}`, data: { type: 'family_chat', family: String(id) } });
+    // About the person, not a chat line: kept in their Bildirimler although family_chat lines aren't (notices.mjs).
+    notify([who], { title: out.name, body: `Aile sohbetinde ${timeText(out.until)}’e kadar susturuldun${reason ? `. Gerekçe: ${reason}` : ''}`, data: { type: 'family_chat', family: String(id) }, keep: true });
     return { until: iso(out.until) };
   },
 
