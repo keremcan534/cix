@@ -169,6 +169,8 @@ Profil › Düzenle’den fotoğrafını yeniden ekleyebilirsin.`);
                 <Chip key={g} label={g} art={GENDER_ART[g]} active={gender === g} onPress={() => setGender(g)} grow />
               ))}
             </View>
+            {/* Kadın yüz doğrulaması (owners, 30 Nov 2026): said before the choice is made for good. */}
+            {gender === 'Kadın' && <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 6 }}>Kadın hesaplar yüz doğrulaması yapar; profil fotoğrafınla eşleşen kısa bir selfie.</Text>}
           </Field>
 
           <View style={{ flexDirection: 'row', gap: 12 }}>

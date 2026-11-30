@@ -585,7 +585,7 @@ export const liveRooms = () => call<{ rooms: { room: string; listeners: number }
 /** `verified`: the blue badge, their face matched this very photo (server/api/verify.mjs); an older server sends none. */
 export type ServerProfile = { username: string | null; gender: 'Kadın' | 'Erkek' | null; age: number | null; city: string | null; bio: string; interests: string[]; avatarUrl: string | null; publicNo?: string | null; verified?: boolean };
 /** `genderHidden`: I chose "Gizli" (others don't get my gender; I still do). */
-export type ServerMe = ServerUser & ServerProfile & { role?: string; genderHidden?: boolean };
+export type ServerMe = ServerUser & ServerProfile & { role?: string; genderHidden?: boolean; womanVerified?: boolean; womanVerifyFrom?: string | null };
 /** How far someone is from me by our two profile cities (server/api/city-coords.mjs), rounded: never a location.
  *  Null when either city is unknown or their profile is private to me; an older server sends none. */
 export type CityDistance = { km: number; sameCity: boolean };

@@ -20,6 +20,7 @@ import { cardLookOf, medalIds, type CardLook } from '@/lib/person-card';
 import { putMarks } from '@/lib/mark-store';
 import { parseMarks } from '@/lib/profile-marks';
 import { parseVoice, type VoiceIntro } from '@/lib/voice-intro-core';
+import { dayOf } from '@/lib/verify-core';
 
 // Someone's agency and family as their profile last answered, by server id (the profile pills and sections).
 const ties = new Map<string, api.ProfileTies>();
@@ -62,6 +63,9 @@ export function meFromServer(u: api.ServerMe): Partial<User> {
     gender: u.gender ?? undefined,
     // "Gizli": I still see my gender, marked as hidden from others.
     showGender: u.genderHidden !== true,
+    // Kadın yüz doğrulaması (server woman-rule.mjs): an older server sends neither.
+    womanVerified: u.womanVerified === true,
+    womanVerifyFrom: dayOf(u.womanVerifyFrom),
     ...(typeof u.age === 'number' && { age: u.age }),
     // No birth date on the server (age null): a date this phone remembers is not mine (owners, 22 Nov 2026).
     ...(u.age === null && { birthDate: '' }),

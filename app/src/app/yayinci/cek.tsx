@@ -180,6 +180,8 @@ export default function Withdraw() {
             <Text style={styles.dim}>{server.cashOut.why ?? 'Bu hesap para çekemez.'}</Text>
             {/* Canlı ayarlar require the ID check (server/api/streamer-rule.mjs id_required): it is one tap away. */}
             {server.cashOut.code === 'id_required' && <Button small title="Kimliğimi doğrula" icon="shield-checkmark" onPress={() => router.push('/kimlik-dogrulama')} style={{ marginTop: 6 }} />}
+            {/* Kadın yüz doğrulaması (woman_verify_needed): the face check opens it. */}
+            {server.cashOut.code === 'woman_verify_needed' && <Button small title="Yüzümü doğrula" icon="shield-checkmark" onPress={() => router.push('/kimlik-dogrulama')} style={{ marginTop: 6 }} />}
           </Card>
         </View>
       </SafeAreaView>

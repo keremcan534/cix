@@ -18,6 +18,14 @@ export type VerifyState = {
   /** Canlı ayarlar require the ID check for money out now. */
   payoutNeedsId: boolean;
   consent: Record<VerifyKind, VerifyConsent | null>;
+  /** The checks to show (an older server sends none: both). */
+  kinds: VerifyKind[];
+  /** Kadın yüz doğrulaması: my face check showed a woman. */
+  womanVerified: boolean;
+  /** A "Kadın" account whose face check hasn't shown a woman yet (it may verify again even with a badge). */
+  womanNeeded: boolean;
+  /** The day the woman check becomes needed ('YYYY-MM-DD'), or null. */
+  womanVerifyFrom: string | null;
 };
 
 export const VERIFY_KINDS: VerifyKind[] = ['id', 'face'];
@@ -73,8 +81,20 @@ export function parseVerifyState(v: unknown): VerifyState | null {
     idVerified: o.idVerified === true,
     payoutNeedsId: o.payoutNeedsId === true,
     consent: { id: parseConsent(consent?.id), face: parseConsent(consent?.face) },
+    kinds: kindsOf(o.kinds),
+    womanVerified: o.womanVerified === true,
+    womanNeeded: o.womanNeeded === true,
+    womanVerifyFrom: dayOf(o.womanVerifyFrom),
   };
 }
+
+/** The kinds to show, in the server's order; anything else (or nothing) is both, as before. */
+function kindsOf(v: unknown): VerifyKind[] {
+  const xs = Array.isArray(v) ? VERIFY_KINDS.filter((k) => v.includes(k)) : [];
+  return xs.length ? xs : [...VERIFY_KINDS];
+}
+/** A 'YYYY-MM-DD' day, or null. */
+export const dayOf = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 /** The card's title and what it is for. */
 export const KIND_TEXT: Record<VerifyKind, { title: string; why: string; done: string }> = {
@@ -84,8 +104,8 @@ export const KIND_TEXT: Record<VerifyKind, { title: string; why: string; done: s
     done: 'Kimliğin doğrulandı. Para çekebilirsin.',
   },
   face: {
-    title: 'Gerçek kişi rozeti',
-    why: 'İsteğe bağlı. Kısa bir canlı selfie çekersin; yüzün profil fotoğrafınla eşleşirse profilinde mavi rozet görünür.',
+    title: 'Yüz doğrulaması',
+    why: 'Kısa bir canlı selfie çekersin; yüzün profil fotoğrafınla eşleşirse profilinde mavi rozet görünür.',
     done: 'Profil fotoğrafın doğrulandı; mavi rozetin açık. Fotoğrafını değiştirirsen rozet düşer.',
   },
 };
@@ -98,6 +118,8 @@ export function statusText(kind: VerifyKind, c: VerifyCheck | null, verifiedNow:
     case 'pending':
       return 'Doğrulama yarım kaldı. Devam etmek için tekrar aç; bitirdiysen sonuç birkaç dakika içinde burada görünür.';
     case 'review':
+      // Kadın yüz doğrulaması: the AI couldn't say, the same face may be elsewhere, or the team decides this account.
+      if (c.reasons.some((r) => r === 'gender_unsure' || r === 'staff_only' || r === 'possible_duplicate_face')) return 'Ekibimiz inceliyor; sonuç burada yazacak.';
       if (c.reasons.includes('provider_review')) return 'Doğrulaman inceleniyor. Sonuç genelde bir gün içinde burada görünür.';
       return 'Doğrulaman ekibimizde inceleniyor (bazı bilgiler hesabınla uyuşmadı ya da okunamadı). Sonuç burada görünür; sorun olursa Destek’e yaz.';
     case 'declined':
@@ -113,6 +135,20 @@ export function statusText(kind: VerifyKind, c: VerifyCheck | null, verifiedNow:
 
 /** Whether the card offers to (re)start: not while it waits for staff, not once it is done. */
 export const canStart = (kind: VerifyKind, s: VerifyState) =>
-  s.on[kind] && !(kind === 'id' ? s.idVerified : s.verified) && s[kind]?.status !== 'review';
+  s.on[kind] && !(kind === 'id' ? s.idVerified : s.verified && !s.womanNeeded) && s[kind]?.status !== 'review';
+/** Why the face check matters to a woman's account (Kadın yüz doğrulaması). */
+export const WOMAN_WHY_TEXT = 'Kadın hesaplarda profilinde kadın görünmen ve yayıncılık, para çekme, Hemen Tanış için gerekir.';
 /** Whether there is anything to withdraw consent for (a check of that kind exists). */
 export const canWithdraw = (kind: VerifyKind, s: VerifyState) => !!s[kind];
+
+/**
+ * The Ben tab's strip for a woman's account that hasn't verified (null: none): before the day, until when; after it,
+ * that "Kadın" doesn't show. `now` for the tests.
+ */
+export function womanStrip(gender: string | undefined, verified: boolean | undefined, day: string | null | undefined, now = Date.now()): string | null {
+  if (gender !== 'Kadın' || verified || !day) return null;
+  const start = Date.parse(`${day}T00:00:00+03:00`);
+  if (!Number.isFinite(start)) return null;
+  const words = new Date(start).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric' });
+  return now < start ? `${words} tarihine kadar yüzünü doğrula, yoksa profilinde kadın görünmez.` : 'Profilinde kadın görünmüyor: yüzünü doğrula.';
+}

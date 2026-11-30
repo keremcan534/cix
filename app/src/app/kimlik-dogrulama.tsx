@@ -9,7 +9,7 @@ import { Button, Card, Header, VerifiedBadge } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
 import { loadVerify, refreshVerify, startVerify, withdrawVerify } from '@/lib/live/verify';
-import { KIND_TEXT, VERIFY_KINDS, canStart, canWithdraw, statusText, type VerifyKind, type VerifyState } from '@/lib/verify-core';
+import { KIND_TEXT, WOMAN_WHY_TEXT, canStart, canWithdraw, statusText, type VerifyKind, type VerifyState } from '@/lib/verify-core';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -75,7 +75,7 @@ export default function VerifyScreen() {
         setError(null);
         // Back through the provider's link (?verificationSessionId=…&status=…), or a check left open (the webhook may
         // be late): ask the provider now.
-        for (const k of VERIFY_KINDS) if (params.status || s?.[k]?.status === 'pending') back(k);
+        for (const k of s?.kinds ?? []) if (params.status || s?.[k]?.status === 'pending') back(k);
       })
       .catch((e) => alive && setError(message(e)))
       .finally(() => alive && setLoaded(true));
@@ -175,8 +175,8 @@ export default function VerifyScreen() {
           </Card>
         )}
         {state &&
-          VERIFY_KINDS.map((kind) => {
-            const done = kind === 'id' ? state.idVerified : state.verified;
+          state.kinds.map((kind) => {
+            const done = kind === 'id' ? state.idVerified : state.verified && !state.womanNeeded;
             const consent = state.consent[kind];
             const text = statusText(kind, state[kind], done);
             return (
@@ -190,6 +190,9 @@ export default function VerifyScreen() {
                   <Text style={styles.title}>{KIND_TEXT[kind].title}</Text>
                 </View>
                 <Text style={styles.dim}>{KIND_TEXT[kind].why}</Text>
+                {kind === 'face' && (state.womanNeeded || state.womanVerified) && (
+                  <Text style={state.womanVerified ? styles.dim : styles.note}>{state.womanVerified ? 'Kadın hesabın doğrulandı.' : WOMAN_WHY_TEXT}</Text>
+                )}
                 {kind === 'id' && state.payoutNeedsId && !done && <Text style={styles.note}>Para çekmek için bu doğrulama şart.</Text>}
                 {!!text && <Text style={styles.body}>{text}</Text>}
                 {!state.on[kind] && !done && <Text style={styles.dim}>Doğrulama şu an kapalı; açılınca buradan yapabilirsin.</Text>}
