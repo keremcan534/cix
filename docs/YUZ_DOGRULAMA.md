@@ -157,16 +157,33 @@ uçları çağırarak yapar. Çekim talebindeki ad uyuşması (`holderMatchesId`
   - Google Play Veri güvenliği formunda kimlik belgesi bilgisi, fotoğraf/selfie ve Didit'le paylaşım beyan edilir.
   - Toplamadan önce uygulama içinde belirgin açıklama gerekir: rıza ekranı bu işi görür.
 
+## Karar: Didit, ücretli (30 Kasım 2026, sahipler)
+
+27 Kasım'daki "ücretsiz olsun" sorusu kapandı: **Didit ücretli** kullanılacak. Kimden istendiği değişmedi: **para
+çekenlerden zorunlu** (kadın yayıncılar, ajans sahipleri, aile liderleri), herkese isteğe bağlı mavi rozet.
+
+- Ücret: kimlik 0,33 USD, rozet 0,15 USD (liste fiyatı). Aylık bütçe Canlı ayarlar › Kimlik doğrulama › "Aylık
+  doğrulama bütçesi", şu an **100 USD** (ayda yaklaşık 300 kimlik ya da 660 rozet). Dolunca o ay yeni doğrulama açılmaz,
+  onaylanmışlar geçerli kalır. Kişi başına günde tür başına 3 deneme.
+- Kod hazır ve testleri geçiyor. Bekleyen tek şey sizin Didit hesabınız ve anahtarlar.
+
+**Açılış sırası (siz):**
+
+1. Didit hesabı, DPA, iki iş akışı, webhook, anahtarlar: yukarıdaki **Kurulum** 1-4. Didit'te faturalandırmayı (ödeme yöntemi
+   ya da kredi) ayarlayın; aylık ücretsiz kredinin üstü ücretli.
+2. GitHub sırları: `DIDIT_API_KEY`, `DIDIT_WEBHOOK_SECRET`, `VERIFY_HASH_KEY`. Değişkenler: `DIDIT_KYC_WORKFLOW`,
+   `DIDIT_FACE_WORKFLOW`.
+3. Actions › Server › Run workflow.
+4. Önce sandbox anahtarlarıyla bir telefonda deneyin: Ben › Kimlik Doğrulamam › Doğrula. Kamera açılmalı, bitince
+   uygulamaya dönmeli, sonuç kartta yazmalı. Sonra canlı anahtarlar.
+5. Yeni APK herkese dağıtılınca: Canlı ayarlar › **Zorunlu sürüm** yükseltilir, sonra Kimlik doğrulama › **"Para
+   çekmede kimlik şartı" 1**. Sıra önemli: şart eski APK'lar varken açılırsa o yayıncılar para çekemez.
+6. Avukat: rıza metni, DPA, DPIA, KVKK standart sözleşmesi ve gizlilik politikası (aşağıda "Hukuk"). Gerçek kullanıcının
+   yüzü taranmadan önce bitmeli.
+
 ## Kalanlar
 
-- **Sahiplerin kararı bekleniyor (27 Kasım 2026, "bu pahalı, ücretsiz lazım"):**
-  - **1. yol (öneri):** Didit yalnız aylık ücretsiz krediyle (10 USD, iş e-postasıyla açılan hesapta). Ayda yaklaşık 30
-    kimlik ya da 65 rozet eder. Canlı ayarlar › Kimlik doğrulama › Aylık bütçe 10 yapılır; kredi bitince o ay yeni
-    doğrulama açılmaz.
-  - **2. yol:** tamamen ücretsiz, ekibin baktığı doğrulama. Kişi kimlik fotoğrafı ve kimlikle selfie (rozet için pozlu
-    selfie) yükler, yönetici bakar. Uygulamada yöneticilere bir inceleme ekranı gerekir. Kimlik fotoğraflarını biz
-    saklarız (30 gün).
-  - Didit anahtarları GitHub'a henüz girilmedi; doğrulama kapalı.
+- Didit anahtarları GitHub'a henüz girilmedi; doğrulama kapalı.
 - e-Devlet yaş belirteci: kılavuz çıkınca.
 - Hemen Tanış (yabancıyla görüntülü) için rozet şartı ya da öne çıkarma: sahiplerin kararı.
 - Telefonda denenmeli: Didit sayfasının Android tarayıcıda kamerayı açması ve uygulamaya dönüş.

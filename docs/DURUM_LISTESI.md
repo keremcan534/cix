@@ -415,12 +415,12 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 - Gezinme sadeleştirme planı: sana gösterilecek.
 
 **Kurulum bekleyenler (senin):**
-- **Bildirimler (Firebase):** Arama çalması, mesaj, hediye ve duyuru bildirimleri için. GitHub Secrets'a iki dosya:
+- **Bildirimler (Firebase):** Arama çalması, mesaj, hediye ve duyuru bildirimleri için; adım adım: [`BILDIRIMLER.md`](BILDIRIMLER.md). GitHub Secrets'a iki dosya:
   - `GOOGLE_SERVICES_JSON`: Firebase'in Android dosyası (paket adı com.similarclub.app).
   - `FCM_SERVICE_ACCOUNT`: Firebase hizmet hesabı anahtarı.
 - **Haftalık aile bonusu:** Şu an sadece tahmin gösteriliyor. Ödenecekse kuralını sen belirle.
 - **Resim denetimi:** Anlar'daki resimleri otomatik denetlemek için bir hizmet seçilmeli.
-- **Kimlik ve yüz doğrulaması (Didit, 26 Kasım 2026):** Kod hazır: Ben › Kimlik Doğrulamam, para çekmede kimlik şartı
+- **Kimlik ve yüz doğrulaması (Didit, 26 Kasım 2026; 30 Kasım kararı: Didit ücretli, para çekenlere zorunlu):** Kod hazır: Ben › Kimlik Doğrulamam, para çekmede kimlik şartı
   (Canlı ayarlar, varsayılan kapalı), mavi rozet. Didit hesabı, iki iş akışı, webhook ve GitHub sırları girilince
   çalışır ([`YUZ_DOGRULAMA.md`](YUZ_DOGRULAMA.md) › Kurulum). Yeni APK gerekir; eski APK'da Kimlik Doğrulamam hâlâ eski
   uyarıyı gösterir. **Telefonda denenmeli:** Didit sayfasının tarayıcıda kamerayı açması ve uygulamaya dönüş.
