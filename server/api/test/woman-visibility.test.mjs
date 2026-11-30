@@ -118,6 +118,17 @@ describe('kadın doğrulaması: görünüm ve kadın kuralları', () => {
     assert.equal((await q("SELECT count(*)::int AS n FROM team_notices WHERE target = $1 AND ref LIKE 'woman-verify:%'", [man.user.id]))[0].n, 0);
   });
 
+  test('gün geldi: Anlar akışında da doğrulamamış kadın cinsiyetsiz', async () => {
+    // Written as the route writes them (posting needs Yankı Lv.5, which new test accounts don't have).
+    const post = async (s, body) => (await q('INSERT INTO moments (author, body, ref) VALUES ($1, $2, $3) RETURNING id', [s.user.id, body, rnd(10)]))[0].id;
+    const mine = await post(plain, 'Merhaba');
+    const theirs = await post(verified, 'Selam');
+    const feed = await ok(call('GET', '/api/moments?tab=recent', null, viewer.session), 'anlar');
+    const of = (id) => feed.moments.find((m) => String(m.id) === String(id));
+    assert.equal(of(mine).author.gender ?? null, null);
+    assert.equal(of(theirs).author.gender, 'Kadın');
+  });
+
   test('gün kaldırılınca her şey eskisi gibi', async () => {
     await setDay('');
     assert.equal(await profileGender(viewer, plain), 'Kadın');

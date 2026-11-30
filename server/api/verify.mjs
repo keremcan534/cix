@@ -154,7 +154,8 @@ async function syncWoman(c, uid) {
        woman_verified_at = (SELECT max(coalesce(i.decided_at, i.created_at)) FROM identity_checks i
                              WHERE i.user_id = u.id AND i.status = 'approved' AND NOT 'withdrawn' = ANY(i.reasons)
                                AND ((i.kind = 'face' AND (i.gender_estimate = 'female' OR i.decided_by IS NOT NULL)) OR (i.kind = 'id' AND i.doc_sex = 'F'))),
-       woman_check_open = EXISTS (SELECT 1 FROM identity_checks i WHERE i.user_id = u.id AND i.kind = 'face' AND i.status = 'review' AND NOT 'withdrawn' = ANY(i.reasons))
+       woman_check_open = NOT u.woman_staff_only AND EXISTS (SELECT 1 FROM identity_checks i WHERE i.user_id = u.id AND i.kind = 'face' AND i.status = 'review'
+                                                            AND NOT 'withdrawn' = ANY(i.reasons) AND i.gender_estimate IS DISTINCT FROM 'male')
      WHERE u.id = $1`,
     [uid],
   );
@@ -225,7 +226,12 @@ async function refresh(row) {
   // Kadın yüz doğrulaması: a face check Didit approved, of a "Kadın" account, with no same face: the AI's reading of the
   // photo, asked once (outside the transaction: it's a call to Didit).
   let estimate = null;
-  if (row.kind === 'face' && stateOf(r.status) === 'approved' && !r.faceDuplicate && !row.gender_estimate && !row.decided_by) {
+  // Whose earlier session has the same face: her own (a new photo, an older badge) is no duplicate.
+  const dupOwner = row.kind === 'face' && r.faceDuplicate && r.duplicateSessionId
+    ? ((await db.query('SELECT user_id FROM identity_checks WHERE session_id = $1 LIMIT 1', [r.duplicateSessionId])).rows[0]?.user_id ?? null)
+    : null;
+  const ownFace = !!dupOwner && dupOwner === row.user_id;
+  if (row.kind === 'face' && stateOf(r.status) === 'approved' && (!r.faceDuplicate || ownFace) && !r.facePossibleDuplicate && !row.gender_estimate && !row.decided_by) {
     const g = (await db.query('SELECT gender, woman_staff_only FROM users WHERE id = $1', [row.user_id])).rows[0];
     if (g?.gender === 'Kadın' && !g.woman_staff_only && row.avatar_url) estimate = await estimateGender(row.avatar_url, row.user_id);
   }
@@ -260,12 +266,13 @@ async function refresh(row) {
     let gender = x.gender_estimate;
     let dupUser = x.dup_user_id;
     if (x.kind === 'face' && status === 'approved') {
-      if (r.faceDuplicate) {
+      if (r.faceDuplicate && dupOwner && !ownFace) {
         // One face, one account (owners, 30 Nov 2026): refused; staff see whose face it is and may still approve.
         status = 'declined';
         reasons = ['duplicate_face'];
-        if (r.duplicateSessionId) dupUser = (await c.query('SELECT user_id FROM identity_checks WHERE session_id = $1 AND user_id <> $2 LIMIT 1', [r.duplicateSessionId, x.user_id])).rows[0]?.user_id ?? null;
-      } else if (r.facePossibleDuplicate) {
+        dupUser = dupOwner;
+      } else if ((r.faceDuplicate && !ownFace) || r.facePossibleDuplicate) {
+        // The same face maybe, or on a session we don't know (swept, another app's): staff look.
         status = 'review';
         reasons = ['possible_duplicate_face'];
       } else if (u.gender === 'Kadın') {
@@ -735,6 +742,7 @@ export const verifyRoutes = {
           [uid, docName, b.docSex, a.id, note],
         )
       ).rows[0];
+      await syncWoman(c, uid);
       await staffAudit(c, a, 'verify.manual', uid, { check: Number(y.id), note, before: null, after: { status: 'approved', docSex: b.docSex } }, req);
       return y;
     });

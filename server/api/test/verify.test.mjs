@@ -547,7 +547,8 @@ describe('Kadın yüz doğrulaması', () => {
       const sid = await faceCheck(s);
       assert.deepEqual(await checkRow(sid), { status: 'review', reasons: ['gender_unsure'], gender_estimate: estimate, dup_user_id: null }, gender);
       const u = await userRow(s);
-      assert.deepEqual([u.woman_verified_at, u.woman_check_open, u.verified_avatar], [null, true, null], gender);
+      // Only a review the AI didn't call male keeps her counted as a woman while staff look.
+      assert.deepEqual([u.woman_verified_at, u.woman_check_open, u.verified_avatar], [null, estimate !== 'male', null], gender);
       // The person sees only that the team looks at it.
       const v = await ok(call('GET', '/api/verify', null, s.session), 'durum');
       assert.deepEqual([v.face.status, v.face.reasons], ['review', ['gender_unsure']]);
@@ -571,6 +572,18 @@ describe('Kadın yüz doğrulaması', () => {
     assert.equal((await checkRow(sid3)).status, 'review');
   });
 
+  test('kendi önceki oturumu aynı yüz sayılmaz; tanınmayan oturum incelemeye düşer', async () => {
+    didit.gender = 'female';
+    const s = await person('Yeniden Doğrulayan');
+    const firstSid = await faceCheck(s);
+    // A new photo, a new check: Didit names her own earlier session.
+    const sid = await faceCheck(s, { liveness_checks: [{ status: 'Approved', warnings: [{ risk: 'DUPLICATED_FACE', additional_data: { duplicated_session_id: firstSid } }] }] });
+    assert.deepEqual([(await checkRow(sid)).status, (await checkRow(sid)).reasons], ['approved', []]);
+    const t = await person('Bilinmeyen Eş');
+    const sid2 = await faceCheck(t, { liveness_checks: [{ status: 'Approved', warnings: [{ risk: 'DUPLICATED_FACE', additional_data: { duplicated_session_id: 'baska-uygulama' } }] }] });
+    assert.deepEqual([(await checkRow(sid2)).status, (await checkRow(sid2)).reasons], ['review', ['possible_duplicate_face']]);
+  });
+
   test('ekibin reddettiği hesap: yapay zekâ kadın dese de incelemeye düşer', async () => {
     didit.gender = 'female';
     const s = await person('Ekip Kararı');
@@ -578,6 +591,8 @@ describe('Kadın yüz doğrulaması', () => {
     const sid = await faceCheck(s);
     assert.deepEqual([(await checkRow(sid)).status, (await checkRow(sid)).reasons], ['review', ['staff_only']]);
     assert.equal((await userRow(s)).woman_verified_at, null);
+    // Waiting for staff doesn't make her count as a woman meanwhile: the team refused this account before.
+    assert.equal((await userRow(s)).woman_check_open, false);
   });
 
   test('erkek hesap: cinsiyet tahmini istenmez, rozet olur, kadın doğrulaması olmaz', async () => {
@@ -642,6 +657,13 @@ describe('Kadın yüz doğrulaması', () => {
     await refused(decide({ id: await idOf(idSid), approve: false, setGender: 'Erkek' }), 400, null, 'kimlikte olmaz');
     assert.ok(idw);
     didit.gender = 'female';
+  });
+
+  test('yönetimin elle kimlik doğrulaması (belgede K) kadın doğrulaması sayılır', async () => {
+    const a = await staff();
+    const s = await person('Elle Doğrulanan');
+    await ok(call('POST', '/api/admin/verify/manual', { user: s.user.id, docName: 'AYLA DEMİR', docSex: 'F', adult: true, note: 'Ofiste kimliğine bakıldı' }, a.session), 'elle');
+    assert.ok((await userRow(s)).woman_verified_at);
   });
 
   test('aynı yüzün sahibi silinmişse yönetim "silinmiş hesap" görür', async () => {
