@@ -1,11 +1,10 @@
 /// <reference types="node" />
 // Following a room, the membership button and the member list (lib/room-follow): what the phone knows about a
-// follow, Odalarım › Katıl as one list, the button's words per join mode, the list's order, filters and labels, and
-// the "room opened" notice (lib/room-social).
+// follow, Odalarım › Katıl as one list, the button's words per join mode, the list's order, filters and labels. (The
+// "room opened" notice is the server's, in Bildirimler.)
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import type { FollowerRoomInvite } from '@/lib/api';
 import type { Room } from '@/data/mock';
 import {
   addMemberPage,
@@ -30,7 +29,6 @@ import {
   toggledFollow,
   type MemberRow,
 } from '@/lib/room-follow';
-import { roomInviteNotices } from '@/lib/room-social';
 
 const NOW = Date.parse('2026-11-10T20:00:00Z');
 const MIN = 60_000;
@@ -169,22 +167,5 @@ describe('Üye listesi', () => {
     assert.equal(daysAway({ inRoom: false, lastSeen: null }, NOW), null);
     assert.equal(demoLastSeen('u7', NOW), demoLastSeen('u7', NOW), 'örnek tarih her bakışta aynı');
     assert.ok(demoLastSeen('u7', NOW) <= NOW && demoLastSeen('u7', NOW) > NOW - 41 * DAY);
-  });
-});
-
-describe('Takip edilen oda açıldı bildirimi', () => {
-  test('davetle aynı yoldan gelir, kendi sözleriyle; odaya götürür', () => {
-    const at = (min: number) => new Date(NOW - min * MIN).toISOString();
-    const invites: FollowerRoomInvite[] = [
-      { id: 4, kind: 'open', room: { id: 'room-2', title: 'Gece Sohbeti' }, host: { id: 'srv-b', name: 'Bora' }, at: at(2) },
-      { id: 9, room: { id: 'room-1', title: 'Karaoke' }, host: { id: 'srv-a', name: 'Ada' }, at: at(10) },
-    ];
-    const { notices, mark } = roomInviteNotices(invites, null, NOW);
-    assert.deepEqual(notices, [
-      { kind: 'social', icon: 'mic', title: 'Oda daveti', body: 'Ada seni "Karaoke" odasına davet ediyor', href: '/oda/room-1' },
-      { kind: 'social', icon: 'mic', title: 'Takip ettiğin oda açıldı', body: '"Gece Sohbeti" odası şimdi açık', href: '/oda/room-2' },
-    ]);
-    assert.equal(mark, Date.parse(at(2)));
-    assert.deepEqual(roomInviteNotices(invites, mark, NOW).notices, [], 'bir kez söylenir');
   });
 });

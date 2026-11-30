@@ -54,8 +54,11 @@ export type EarningGift = { id: string; name: string; emoji: string; count: numb
 export type Earning = { id: string; amount: number; source: EarningSource; fromId?: string; time: string; day?: string; gift?: EarningGift };
 export type Withdrawal = { id: string; diamonds: number; iban: string; status: 'Beklemede' | 'Onaylandı'; time: string };
 export type LedgerRow = { id: string; ref: string; currency: 'coin' | 'diamond' | 'game'; amount: number; reason: string; time: string; day?: string; status: 'Başarılı' | 'Beklemede' | 'İade' };
-/** `icon` is an Ionicons glyph; notices saved before that held an emoji, and the list falls back to the kind's icon for them. */
-export type Notice = { id: string; kind: 'social' | 'finance' | 'security' | 'system'; icon: keyof typeof Ionicons.glyphMap; title: string; body: string; time: string; read: boolean; href?: string };
+/**
+ * A notice this phone made. `icon` is an Ionicons glyph; notices saved before that held an emoji, and the list falls
+ * back to the kind's icon for them. `at` (epoch ms) places it among a live build's server-kept ones (lib/notices-core).
+ */
+export type Notice = { id: string; kind: 'social' | 'finance' | 'security' | 'system'; icon: keyof typeof Ionicons.glyphMap; title: string; body: string; time: string; read: boolean; href?: string; at?: number };
 export type Ticket = { id: string; number: string; category: TicketCategory; text: string; status: 'Açık' | 'Yanıtlandı' | 'Çözüldü' | 'Yeniden açıldı'; time: string; replies: { from: 'me' | 'support'; text: string; time: string }[] };
 export type NotifyType = 'live' | 'invite' | 'event' | 'agency' | 'fanclub' | 'game' | 'payment' | 'system';
 export type Settings = {
@@ -753,7 +756,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     const snoozed = cur.snoozeUntil > Date.now() && n.kind !== 'security' && n.kind !== 'finance';
     const muted = snoozed || (n.kind === 'social' && !cur.notifySocial) || (n.kind === 'finance' && !cur.notifyFinance);
     if (muted) return;
-    setNotifications((l) => [{ ...n, id: uid(), time: now(), read: false }, ...l].slice(0, 100));
+    setNotifications((l) => [{ ...n, id: uid(), time: now(), read: false, at: Date.now() }, ...l].slice(0, 100));
   };
 
   // Opens the locks when their time comes: drops them and tells the host the diamonds can now leave. Runs at once

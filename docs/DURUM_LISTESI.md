@@ -465,6 +465,25 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 - Panelde Duyuru ve etkinlik › Açılış Ekranı. Test için "Çok Yakında" afişi yayında gelir (31 Aralık 2026'ya kadar).
 - Görsel inmediyse afiş o açılışta çıkmaz; açılış hiç beklemez. Eski APK afiş görmez. Ayrıntı: [ACILIS_EKRANI.md](ACILIS_EKRANI.md).
 
+## Bildirimler sunucuda (yeni APK; 30 Kasım 2026)
+
+- Bildirimler ekranı artık sunucudaki listeyi gösterir: aynı hesap her telefonda aynı bildirimleri görür; uygulamayı
+  silip kurunca ve uygulama kapalıyken gelenler de listede.
+- Aşağı çekince yenilenir, sona inince eskiler gelir; okunmamışlar renkli. "Tümünü okundu say" sunucuya da yazılır.
+  Bildirime dokununca telefona düşen bildirimdeki yere gider (kişi, oda, aile, cüzdan…). SimilarClub Sistem
+  bildirimine dokununca Mesajlar'da o sohbet açılır.
+- Mesajlar bu listeye düşmez (Mesajlar'da zaten var). Çalan arama düşmez, cevapsız arama düşer. Aile sohbeti
+  satırları düşmez, aile sohbetinde susturulma düşer.
+- Ana Sayfa ve Anlar'daki zil sayısı sunucudan gelir.
+- Telefonun kendi bildirimleri (seviye atladın, odada gelen hediyenin elması, kilidi açılan elmas…) yine o telefonda
+  kalır ve listede zamanına göre görünür.
+- Kişi başı son 200 bildirim, en çok 90 gün saklanır. Hesap silinince listesi ve başkalarına bıraktığı takip, hediye,
+  ziyaret bildirimleri de silinir. Veri kopyasında `notifications` olarak gelir.
+- Bildirim tercihlerinde Sosyal kapalıysa kişilerden gelenler, davetler kapalıysa oda ve PK davetleri listede ve
+  sayıda görünmez.
+- Eski APK'da değişen bir şey yok (yalnız yeni uçlar eklendi); eski APK'da liste eskisi gibi telefonda kalır.
+- Gizlilik politikasına eklenmeli: bildirimlerin içeriği (gönderenin adı dahil) sunucuda 90 güne kadar tutulur.
+
 ## Toplu güncelleme (29 Kasım 2026)
 
 1. **Odaya giriş:** "Bağlanılıyor…" yazısı kalktı (internet yoksa ya da bağlanılamazsa yine söylenir). Telefon giriş

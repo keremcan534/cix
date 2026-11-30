@@ -691,6 +691,13 @@ export async function exportOf(c, uid) {
     removedAt: x.removed_at,
   }));
   const seenUpTo = (await c.query('SELECT last_id FROM team_notice_seen WHERE user_id = $1', [uid])).rows[0]?.last_id ?? null;
+  // Bildirimler (notices.mjs): the notifications kept for me, read or not; none from someone either side blocked.
+  const notifications = await all(
+    `SELECT n.type, n.title, n.body, n.data, n.created_at, n.read_at FROM notices n
+      WHERE n.user_id = $1 AND coalesce(n.data->>'from', '') NOT IN (SELECT (CASE WHEN b.blocker = $1 THEN b.blocked ELSE b.blocker END)::text FROM blocks b WHERE b.blocker = $1 OR b.blocked = $1)
+      ORDER BY n.id`,
+    (x) => ({ type: x.type, title: x.title, text: x.body, data: x.data ?? {}, at: x.created_at, readAt: x.read_at }),
+  );
   const lastExport = (await c.query('SELECT last_at FROM data_exports WHERE user_id = $1', [uid])).rows[0]?.last_at ?? null;
 
   // Profile extras and the album (profiles.mjs), the Gizlilik choices and the call-history mark (privacy.mjs,
@@ -820,6 +827,7 @@ export async function exportOf(c, uid) {
     referrals: await referralDataOf(c, uid),
     notices,
     noticesSeenUpTo: num(seenUpTo),
+    notifications,
     previousExport: lastExport,
   };
 }

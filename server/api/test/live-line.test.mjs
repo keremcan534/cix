@@ -81,7 +81,8 @@ describe('Anlık hat', () => {
     const lb = await open(b.session);
 
     await ok(call('POST', '/api/follow', { to: a.user.id }, b.session), 'takip');
-    assert.deepEqual(await la.next('follow'), { type: 'follow', from: b.user.id });
+    // notice: Bildirimler kept it (notices.mjs); a newer app reads its list again.
+    assert.deepEqual(await la.next('follow'), { type: 'follow', from: b.user.id, notice: true });
     await ok(call('POST', '/api/follow', { to: b.user.id }, a.session), 'geri takip');
     await lb.next('follow');
 
@@ -90,6 +91,7 @@ describe('Anlık hat', () => {
     assert.equal(m.from, b.user.id);
     assert.ok(!JSON.stringify(m).includes('gizli'), 'mesajın yazısı hatta gitmez');
     assert.ok(!JSON.stringify(m).includes('Bora'), 'ad da gitmez');
+    assert.equal(m.notice, undefined, 'mesaj Bildirimler’e yazılmaz');
 
     await ok(call('POST', '/api/messages/read', { with: b.user.id }, a.session), 'okundu');
     assert.deepEqual(await lb.next('message_read'), { type: 'message_read', from: a.user.id });

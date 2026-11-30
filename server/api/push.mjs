@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 
 import { HttpError, auth, db, env, readJson } from './core.mjs';
 import { line } from './live-line.mjs';
+import { keepNotices, noticeKept } from './notices.mjs';
 
 const URL = env.PUSH_URL ?? 'https://exp.host/--/api/v2/push/send';
 const ENABLED = env.PUSH_ENABLED !== '0';
@@ -124,11 +125,16 @@ async function sendExpo(tokens, { title, body, data }) {
 
 /**
  * Sends one notification to every phone of `userIds`. `data` reaches the app (e.g. { type: 'message', from })
- * so a tap can open the right screen.
+ * so a tap can open the right screen. It is also kept in each one's Bildirimler (notices.mjs), unless its kind is one
+ * that isn't (noticeKept); `keep` decides for this one notification.
  */
-export function notify(userIds, { title, body, data = {} }) {
-  // The open app hears of it at once on its live line (only the type and ids), whether or not pushes are on.
-  line(userIds, data.type ?? 'note', data);
+export function notify(userIds, { title, body, data = {}, keep }) {
+  const kept = noticeKept(data, keep);
+  // The open app hears of it at once on its live line (only the type and ids), whether or not pushes are on;
+  // `notice: true` tells a newer app that Bildirimler has a new one (an older app reads the type only).
+  line(userIds, data.type ?? 'note', kept ? { ...data, notice: true } : data);
+  // Kept whether or not pushes are on: the list is the app's, not the phone's push tray.
+  if (kept) keepNotices(userIds, { title, body, data });
   if (!ENABLED || !userIds.length) return;
   (async () => {
     const r = await db.query('SELECT token, kind FROM push_tokens WHERE user_id = ANY($1::uuid[])', [userIds]);

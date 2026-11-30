@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -68,7 +68,7 @@ export default function MessagesScreen() {
   // Ajansım only for someone in an agency: joining one is Ben › Yayıncı ol (owners, 29 Nov 2026).
   const inAgency = liveMode() ? !!myAgency : !!agencyId;
   // Profil › Arkadaşlar opens this tab on Arkadaşlarım (the tab stays mounted, so follow later visits too).
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; ekip?: string }>();
   const asked = params.tab === 'friends' || (params.tab === 'calls' && oneOnOneOpen()) ? params.tab : null;
   const [tab, setTab] = useState<Tab>(asked ?? 'messages');
   const [lastAsked, setLastAsked] = useState(asked);
@@ -82,7 +82,17 @@ export default function MessagesScreen() {
   const [visitorsSeen, setVisitorsSeen] = useState(false);
   const [clearedCalls, setClearedCalls] = useState(false);
   // Similar Ekibi: what is new since I last opened it (the demo starts with two of its sample notices new).
-  const [teamOpen, setTeamOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(params.ekip === '1');
+  // A SimilarClub Sistem notice (lib/push-target 'team', Bildirimler) opens its chat here; the mark is taken off so
+  // the next one does too.
+  const [askedTeam, setAskedTeam] = useState(params.ekip);
+  if (params.ekip !== askedTeam) {
+    setAskedTeam(params.ekip);
+    if (params.ekip === '1') setTeamOpen(true);
+  }
+  useEffect(() => {
+    if (params.ekip) router.setParams({ ekip: undefined });
+  }, [params.ekip]);
   const [teamNew, setTeamNew] = useState(liveMode() ? 0 : 2);
   useFocusEffect(
     useCallback(() => {

@@ -116,6 +116,7 @@ import { profileRoutes } from './profiles.mjs';
 import { voiceIntroRoutes } from './voice-intro.mjs';
 import { privateAlbumRoutes } from './private-album.mjs';
 import { pushRoutes } from './push.mjs';
+import { noticeRoutes, startNoticeSweep, stopNoticeSweep } from './notices.mjs';
 import { ROOM_XP_THRESHOLDS, roomRoutes } from './rooms.mjs';
 import { sanctionRoutes, startSanctionSweep, stopSanctionSweep } from './sanctions.mjs';
 import { socialRoutes } from './social.mjs';
@@ -378,6 +379,7 @@ const routes = {
   ...authRoutes,
   ...whatsappRoutes,
   ...pushRoutes,
+  ...noticeRoutes,
   ...giftRoutes,
   ...customGiftRoutes,
   ...emojiRoutes,
@@ -613,6 +615,7 @@ function shutdown(signal) {
   stopHoldSweep();
   stopAutoChat();
   stopCallNoticeSweep();
+  stopNoticeSweep();
   stopFamilyStreamerSweep();
   stopBagSweep();
   stopRocketSweep();
@@ -676,6 +679,8 @@ startCallSweep();
 startHoldSweep();
 startAutoChat();
 startCallNoticeSweep();
+// Bildirimler: at most 200 per person, none older than 90 days (notices.mjs).
+startNoticeSweep();
 startFamilyStreamerSweep();
 startBagSweep();
 startRocketSweep();

@@ -15,6 +15,8 @@ const APP_CATALOG = '/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&marks
 describe('Yeni APK’nın okuduğu cevaplarda oyun sözü yok', () => {
   test('ayar, katalog, hesap, gelir kaynakları, oyun listesi', async () => {
     const u = await signUp('Okuyan');
+    // Something in Bildirimler (notices.mjs) to read.
+    await call('POST', '/api/follow', { to: u.user.id }, (await signUp('Takip Eden')).session);
     for (const [path, session] of [
       ['/api/config?games=0', null],
       [APP_CATALOG, null],
@@ -22,6 +24,7 @@ describe('Yeni APK’nın okuduğu cevaplarda oyun sözü yok', () => {
       ['/api/wallet/income?period=all', u.session],
       ['/api/games', u.session],
       ['/api/intro', u.session],
+      ['/api/notices', u.session],
     ]) {
       const [st, j] = await call('GET', path, null, session);
       assert.equal(st, 200, `${path}: ${j.error ?? ''}`);
