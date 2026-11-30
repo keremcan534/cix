@@ -165,7 +165,6 @@ const ART = {
   'onur-odalar-arasi-pk-savasi': require('../../assets/art/onur-odalar-arasi-pk-savasi.png'),
   'onur-romantik-randevu': require('../../assets/art/onur-romantik-randevu.png'),
   'onur-yildizli-gece': require('../../assets/art/onur-yildizli-gece.png'),
-  'ozel-id-ozel-id': require('../../assets/art/ozel-id-ozel-id.png'),
   'pk-beraberlik': require('../../assets/art/pk-beraberlik.png'),
   'pk-kirmizi-takim': require('../../assets/art/pk-kirmizi-takim.png'),
   'pk-manuel-dagit': require('../../assets/art/pk-manuel-dagit.png'),

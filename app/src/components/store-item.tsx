@@ -13,7 +13,7 @@ import { ArtFrame, frameArtOf } from '@/components/fx/frame-art';
 import { ShopBubble } from '@/components/fx/shop-bubble';
 import { AnimatedFrame, type FrameFx } from '@/components/fx/frames';
 import { EdgeLight } from '@/components/fx/surface';
-import { SPECIAL_ID_ART, frameBadgeArtOf, storeArtOf } from '@/components/StoreArt';
+import { NICKNAME_ART, SPECIAL_ID_ART, frameBadgeArtOf, storeArtOf } from '@/components/StoreArt';
 import { Photo } from '@/components/photo';
 import { WavePreview } from '@/components/room/voice-wave';
 import type { Cosmetic } from '@/data/catalog';
@@ -140,7 +140,7 @@ function PreviewBody({ item, avatar, voice, still }: { item: Cosmetic; avatar: s
   if (item.kind === 'specialId') {
     return (
       <View style={styles.artStack}>
-        <Image source={SPECIAL_ID_ART} style={styles.idArt} accessibilityLabel={item.name} />
+        <Image source={item.id === 'nick-name' ? NICKNAME_ART : SPECIAL_ID_ART} style={styles.idArt} accessibilityLabel={item.name} />
         <Text style={[styles.idPreview, styles.idPreviewSmall]}>{item.name.replace('ID ', '')}</Text>
       </View>
     );
