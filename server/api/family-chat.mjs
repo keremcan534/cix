@@ -27,6 +27,7 @@ import { iso, lockFamily, logFamily, memberIn, myMembership, rules } from './fam
 import { rankStep, stripMentions } from './family-rules.mjs';
 import { keyOf, readStored, removeFiles, storageOn, verifyUpload } from './media.mjs';
 import { voiceCheck } from './voice-intro.mjs';
+import { shownGender, shownGenderSql } from './woman-rule.mjs';
 
 const PLACEHOLDER = { image: '📷 Fotoğraf', voice: '🎤 Sesli mesaj' };
 
@@ -45,7 +46,7 @@ function ownUpload(url, kind, me) {
   return url;
 }
 
-const SELECT = `SELECT m.*, u.name, u.avatar_url, CASE WHEN u.gender_hidden THEN NULL ELSE u.gender END AS gender,
+const SELECT = `SELECT m.*, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender,
                        rp.body AS rp_body, rp.kind AS rp_kind, rp.deleted_at AS rp_deleted, ru.name AS rp_name,
                        r.title AS room_title, r.closed_at AS room_closed
                   FROM family_messages m LEFT JOIN users u ON u.id = m.author
@@ -124,7 +125,7 @@ export const familyChatRoutes = {
     if (!v2) {
       // An older app: lines with an author, not deleted, as it always read them.
       const r = await db.query(
-        `SELECT * FROM (SELECT m.id, m.author, m.body, m.created_at, u.name, u.avatar_url, CASE WHEN u.gender_hidden THEN NULL ELSE u.gender END AS gender
+        `SELECT * FROM (SELECT m.id, m.author, m.body, m.created_at, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender
            FROM family_messages m JOIN users u ON u.id = m.author
           WHERE m.family_id = $1 AND m.id > $2 AND m.deleted_at IS NULL AND u.deleted_at IS NULL ORDER BY m.id DESC LIMIT 100) x ORDER BY id`,
         [id, Number.isSafeInteger(after) && after > 0 ? after : 0],

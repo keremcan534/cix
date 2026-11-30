@@ -17,6 +17,7 @@ import { HttpError, env } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { dayStartMs, dayWords } from './live-registry.mjs';
 import { providerReady } from './verify-rules.mjs';
+import { WOMAN_CODE, WOMAN_WHY, womanOk, womanSql } from './woman-rule.mjs';
 
 /** Whether money out needs an approved ID check now: the switch is on and the provider has its keys. */
 export const idRequired = () => live().verifyPayout === 1 && providerReady(env, 'id');
@@ -39,7 +40,7 @@ export const deviceTakenSql = (x) =>
             WHERE d1.user_id = ${x}
               AND (EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = o.id AND s.ended_at IS NULL)
                    OR EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = o.id AND a.status = 'approved')
-                   OR (o.gender = 'Kadın' AND o.created_at < (SELECT x.created_at FROM users x WHERE x.id = ${x}))))`;
+                   OR (${womanSql('o')} AND o.created_at < (SELECT x.created_at FROM users x WHERE x.id = ${x}))))`;
 
 /** Whether account `x` (an SQL expression) owns an approved agency. */
 export const agencyOwnerSql = (x) => `EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = ${x} AND a.status = 'approved')`;
@@ -70,7 +71,7 @@ export const familyOwnerSql = (x, members = live().familyCashoutMembers, now = D
  * and her days to pick one again from her return passed without joining one (owners, 24 Nov 2026).
  */
 export const heldWomanAtSql = (x, at) =>
-  `EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND w.gender = 'Kadın' AND w.deleted_at IS NULL AND NOT ${deviceTakenSql('w.id')}
+  `EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND ${womanSql('w')} AND w.deleted_at IS NULL AND NOT ${deviceTakenSql('w.id')}
               AND NOT EXISTS (SELECT 1 FROM agency_streamers l WHERE l.streamer_id = w.id AND l.joined_at < ${at} AND (l.ended_at IS NULL OR l.ended_at >= ${at}))
               AND CASE WHEN EXISTS (SELECT 1 FROM agency_streamers l WHERE l.streamer_id = w.id AND l.joined_at < ${at})
                        THEN (SELECT l.end_reason IS DISTINCT FROM 'inactive' OR (l.returned_at IS NOT NULL AND l.returned_at <= ${at} - make_interval(days => ${PICK_DAYS}))
@@ -113,15 +114,15 @@ export async function cashOutOf(q, uid, { id = true } = {}) {
   const members = live().familyCashoutMembers;
   const ends = familyStreamerEnds();
   const ended = familyStreamerEnded();
-  const r = (await q.query(`SELECT u.gender, u.role, ${agencyOwnerSql('u.id')} AS agency, ${leadsFamilySql('u.id', members)} AS leads, ${ID_OK} AS id_ok FROM users u WHERE u.id = $1`, [uid])).rows[0];
+  const r = (await q.query(`SELECT u.gender, ${womanSql('u')} AS woman, u.role, ${agencyOwnerSql('u.id')} AS agency, ${leadsFamilySql('u.id', members)} AS leads, ${ID_OK} AS id_ok FROM users u WHERE u.id = $1`, [uid])).rows[0];
   if (!r) throw new HttpError(404, 'Kullanıcı bulunamadı');
   // A Coins Bank's diamonds are the ones hosts sold it (jeton.mjs sell-diamonds): it turns them into coins with Çevir,
   // never takes them out as money or sells them to another bank (owners, 29 Nov 2026).
   if (r.role === 'coins_bank') return { allowed: false, code: 'coins_bank', why: 'Coins Bank hesabındaki elmaslar çekilmez ve bozdurulmaz; Gelir › Çevir ile jetona çevrilir.', endsOn: null };
   const family = r.leads && !ended;
-  if (r.agency || family || r.gender === 'Kadın') {
+  if (r.agency || family || r.woman) {
     if (id && !r.id_ok && idRequired()) return { allowed: false, code: 'id_required', why: ID_WHY, endsOn: null };
-    return { allowed: true, code: null, why: null, endsOn: !r.agency && r.gender !== 'Kadın' && ends ? ends : null };
+    return { allowed: true, code: null, why: null, endsOn: !r.agency && !r.woman && ends ? ends : null };
   }
   if (r.gender === 'Erkek') {
     return {
@@ -135,6 +136,8 @@ export async function cashOutOf(q, uid, { id = true } = {}) {
       endsOn: null,
     };
   }
+  // A "Kadın" account before its face check (Kadın yüz doğrulaması, woman-rule.mjs).
+  if (r.gender === 'Kadın') return { allowed: false, code: WOMAN_CODE, why: WOMAN_WHY, endsOn: null };
   return { allowed: false, code: 'gender_needed', why: 'Para çekmek için önce profilinden cinsiyetini seç.', endsOn: null };
 }
 
@@ -149,4 +152,9 @@ export async function assertOwnerId(q, ownerId) {
   if (!idRequired()) return;
   const ok = (await q.query(`SELECT ${ID_OK} AS ok FROM users u WHERE u.id = $1`, [ownerId])).rows[0]?.ok;
   if (!ok) throw Object.assign(new HttpError(403, 'Ajans ödemesi için önce ajans sahibinin kimliği doğrulanmalı: Ben › Kimlik Doğrulamam. Bu bölümü göremiyorsan uygulamanı güncelle.'), { extra: { code: 'id_required' } });
+}
+
+/** Refuses (403 woman_verify_needed) a "Kadın" account that doesn't count as a woman yet (woman-rule.mjs): `u` is its row. */
+export function assertWoman(u) {
+  if (u?.gender === 'Kadın' && !womanOk(u)) throw Object.assign(new HttpError(403, WOMAN_WHY), { extra: { code: WOMAN_CODE } });
 }

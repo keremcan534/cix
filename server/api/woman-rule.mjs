@@ -4,35 +4,46 @@
 // others see no gender and the women-only rules (streamer-rule.mjs, agencies, Hemen Tanış, auto messages, …) treat it
 // as an account that hasn't said its gender. Before the day, or with no day, everything is as it was: the SQL is the
 // very expression it replaced.
-// Pure: no database, no core.mjs; callers pass the day (live().womanVerifyFrom), so the tests call it directly.
-import { dayStartMs } from './live-registry.mjs';
+// No imports: core.mjs uses it for every profile. live-settings.mjs tells it the day (setWomanDay) whenever Canlı
+// ayarlar change; every function takes the day as an argument too, so the tests call them directly.
+
+/** 00:00 in Istanbul (UTC+3, no summer time) of 'YYYY-MM-DD', as live-registry.mjs dayStartMs. */
+const dayStartMs = (d) => Date.parse(`${d}T00:00:00+03:00`);
+
+let currentDay = null;
+/** The day as Canlı ayarlar have it now (live-settings.mjs calls this on every change). */
+export function setWomanDay(day) {
+  currentDay = typeof day === 'string' && day ? day : null;
+}
+/** woman_verify_from now ('YYYY-MM-DD') or null. */
+export const womanDay = () => currentDay;
 
 /** Whether the rule is on at `now`: a day is set and has begun in Istanbul. */
-export function womanRuleOn(day, now = Date.now()) {
+export function womanRuleOn(day = currentDay, now = Date.now()) {
   return typeof day === 'string' && day !== '' && now >= dayStartMs(day);
 }
 
 /** Whether account row `u` (gender, woman_verified_at, woman_check_open) counts as a woman at `now`. */
-export function womanOk(u, day, now = Date.now()) {
+export function womanOk(u, day = currentDay, now = Date.now()) {
   if (u?.gender !== 'Kadın') return false;
   return !womanRuleOn(day, now) || !!u.woman_verified_at || !!u.woman_check_open;
 }
 
 /** The same as SQL over table alias `a` (a users row). */
-export function womanSql(a, day, now = Date.now()) {
+export function womanSql(a, day = currentDay, now = Date.now()) {
   if (!womanRuleOn(day, now)) return `(${a}.gender = 'Kadın')`;
   return `(${a}.gender = 'Kadın' AND (${a}.woman_verified_at IS NOT NULL OR ${a}.woman_check_open))`;
 }
 
 /** The gender others see on row `u`: none when hidden, Erkek, Kadın only when womanOk, else none. */
-export function shownGender(u, day, now = Date.now()) {
+export function shownGender(u, day = currentDay, now = Date.now()) {
   if (!u || u.gender_hidden) return null;
   if (u.gender === 'Erkek') return 'Erkek';
   return womanOk(u, day, now) ? 'Kadın' : null;
 }
 
 /** shownGender as SQL over alias `a`; with the rule off, the CASE every view used before. */
-export function shownGenderSql(a, day, now = Date.now()) {
+export function shownGenderSql(a, day = currentDay, now = Date.now()) {
   if (!womanRuleOn(day, now)) return `CASE WHEN ${a}.gender_hidden THEN NULL ELSE ${a}.gender END`;
   return `CASE WHEN ${a}.gender_hidden THEN NULL WHEN ${a}.gender = 'Erkek' THEN 'Erkek' WHEN ${womanSql(a, day, now)} THEN 'Kadın' END`;
 }

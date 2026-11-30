@@ -7,6 +7,7 @@ import { audit, d4, e4, fmt4, notice, periodOf, rateAt, settingsAt } from './age
 import { applyTier } from './agency-perf.mjs';
 import { deviceTakenSql } from './streamer-rule.mjs';
 import { spendDiamonds } from './wallet.mjs';
+import { WOMAN_CODE, WOMAN_WHY, womanSql } from './woman-rule.mjs';
 
 export async function setStatus(c, a, to, actor, note = '') {
   await c.query('UPDATE agencies SET status = $2, closed_at = CASE WHEN $2 = \'closed\' THEN now() ELSE closed_at END WHERE id = $1', [a.id, to]);
@@ -72,7 +73,7 @@ export const LEAVE_MSG = 'Ajanstan transfer talebi olmadan ayrılamazsın; başk
 export async function streamerState(c, userId, s, at = new Date()) {
   const p = s.streamer_policy;
   const r = await c.query(
-    `SELECT u.gender, u.created_at,
+    `SELECT u.gender, ${womanSql('u')} AS woman, u.created_at,
         (SELECT agency_id FROM agency_streamers WHERE streamer_id = u.id AND ended_at IS NULL) AS open,
         EXISTS (SELECT 1 FROM agency_streamers WHERE streamer_id = u.id) AS before,
         (SELECT l.end_reason FROM agency_streamers l WHERE l.streamer_id = u.id ORDER BY l.joined_at DESC LIMIT 1) AS last_reason,
@@ -94,7 +95,10 @@ export async function streamerState(c, userId, s, at = new Date()) {
   const taken = !u.open && u.taken;
   return {
     gender: u.gender,
-    eligible: (!p.women_only || u.gender === 'Kadın') && !taken,
+    eligible: (!p.women_only || u.woman) && !taken,
+    // A "Kadın" account before its face check (Kadın yüz doğrulaması): no new agency until she verifies; a contract
+    // she has stays.
+    womanNeeded: !!p.women_only && u.gender === 'Kadın' && !u.woman,
     taken,
     open: u.open,
     held,
@@ -104,6 +108,7 @@ export async function streamerState(c, userId, s, at = new Date()) {
 
 export function assertEligible(st) {
   if (st.eligible) return;
+  if (st.womanNeeded) throw Object.assign(new HttpError(403, WOMAN_WHY), { extra: { code: WOMAN_CODE } });
   if (st.taken) throw new HttpError(403, 'Bu telefonda zaten bir yayıncı hesabı var; aynı telefondaki başka bir hesap yayıncı olamaz');
   throw new HttpError(403, st.gender ? 'Ajanslarda yalnız kadın hesaplar yayıncı olabilir; erkek hesaplar katkısını Aile üyesi olarak verir' : 'Önce profilinde cinsiyetini seç');
 }

@@ -23,6 +23,7 @@ import crypto from 'node:crypto';
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { LiveError, REGISTRY, checkChange, configOf, effectiveOf, impactOf, isBig, snapshotOf, validate } from './live-registry.mjs';
 import { notify } from './push.mjs';
+import { setWomanDay } from './woman-rule.mjs';
 
 const positive = (v, d) => {
   const n = Number(v ?? d);
@@ -69,6 +70,7 @@ export async function refreshLive() {
     const next = snapshotOf(st.rows, env, { v: st.v });
     if (next.invalid.length && st.v !== current.v) console.warn(`live settings: stored value no longer valid, default used: ${next.invalid.join(', ')}`);
     current = next;
+    setWomanDay(next.womanVerifyFrom);
   }
   return current;
 }

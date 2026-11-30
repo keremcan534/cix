@@ -39,6 +39,7 @@ import { clearMarks, eraseMarks, profileMarksOf } from './profile-marks.mjs';
 import { endBondOnBlock } from './bonds.mjs';
 import { live } from './live-settings.mjs';
 import { eraseChecks, sweepSoon } from './verify.mjs';
+import { womanOk } from './woman-rule.mjs';
 
 /** The interests the app offers (app/src/data/mock.ts INTERESTS). */
 export const INTERESTS = ['🎤 Karaoke', '🎮 Oyun', '💬 Sohbet', '⚽ Spor', '✈️ Seyahat', '🎬 Film', '💃 Dans', '📚 Kitap', '🎧 Müzik', '☕ Kahve'];
@@ -539,7 +540,7 @@ export const socialRoutes = {
     const featured = list === 'featured';
     const streamerOnly = `EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = u.id AND s.ended_at IS NULL AND s.contract = 'approved')`;
     // A woman sees the men with a score; anyone else the agency streamers.
-    const only = !featured ? '' : me.gender === 'Kadın' ? "AND u.gender = 'Erkek' AND coalesce(f.score, 0) > 0" : `AND ${streamerOnly}`;
+    const only = !featured ? '' : womanOk(me) ? "AND u.gender = 'Erkek' AND coalesce(f.score, 0) > 0" : `AND ${streamerOnly}`;
     const order = list === 'new' ? 'u.created_at DESC' : featured ? 'score DESC, a.seen DESC NULLS LAST' : 'a.seen DESC NULLS LAST, u.created_at DESC';
     const s = live();
     const r = await db.query(

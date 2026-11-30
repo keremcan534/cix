@@ -42,7 +42,7 @@ import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
 import { giftDiamonds, paidCoins, spendCoins } from './wallet.mjs';
 import { assertUnderLimit, limitRefusal } from './spend-limit.mjs';
-import { streamerSql } from './streamer-rule.mjs';
+import { assertWoman, streamerSql } from './streamer-rule.mjs';
 
 /** Heart points (heartPoints: what the two spent on each other and their messages, cooling when quiet) for each level. */
 export const HEART_LEVELS = [0, 300, 1500, 5000, 15_000, 40_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000];
@@ -625,6 +625,7 @@ export const oneOnOneRoutes = {
     limit(`match:${me.id}`, 30, 'Çok sık deniyorsun, biraz bekle');
     const mode = modeOf((await readJson(req)).mode);
     if (!me.gender) throw Object.assign(new HttpError(400, 'Eşleşme için profilinde cinsiyetini seç'), { extra: { code: 'gender' } });
+    assertWoman(me);
     const open = await openCallOf(db, me.id);
     if (open?.kind === 'match') return matchState(db, me);
     if (open) throw new HttpError(409, 'Zaten bir görüşmedesin');

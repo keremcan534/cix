@@ -49,6 +49,7 @@ import { dmRefusal } from './privacy.mjs';
 import { line } from './live-line.mjs';
 import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
+import { womanOk } from './woman-rule.mjs';
 
 const PAGE = 50;
 /**
@@ -284,7 +285,7 @@ export const messageRoutes = {
     } else {
       // Selam (owners, 25 Nov 2026): a woman's greeting ("Selam! 👋", the Selam button's message, older apps' too)
       // takes one of the day's greet_daily_women rights with the message; past them nothing is stored.
-      const greetMax = me.gender === 'Kadın' && body === GREETING ? live().greetDaily : 0;
+      const greetMax = womanOk(me) && body === GREETING ? live().greetDaily : 0;
       row = await tx(async (c) => {
         await keyLock(c, me.id, to);
         const r = await insert(c);

@@ -46,6 +46,7 @@ import { notify } from './push.mjs';
 import { muteFor } from './sanctions.mjs';
 import { streamerSql } from './streamer-rule.mjs';
 import { systemNotice } from './system-notices.mjs';
+import { womanSql } from './woman-rule.mjs';
 
 export const TODAY = "(now() AT TIME ZONE 'Europe/Istanbul')::date";
 /** When Turkey's today began, as a timestamptz. */
@@ -56,7 +57,7 @@ const off = (part) => live().autoChatOff.has(part);
 const istanbulDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
 
 /** SQL: whether account `x` is a woman streamer (the tools are hers). */
-export const womanStreamerSql = (x) => `(EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND w.gender = 'Kadın' AND w.deleted_at IS NULL) AND ${streamerSql(x)})`;
+export const womanStreamerSql = (x) => `(EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND ${womanSql('w')} AND w.deleted_at IS NULL) AND ${streamerSql(x)})`;
 export const isWomanStreamer = async (q, uid) => (await q.query(`SELECT ${womanStreamerSql('$1::uuid')} AS yes`, [uid])).rows[0].yes;
 const toolsOnly = async (me) => {
   if (!(await isWomanStreamer(db, me.id))) throw Object.assign(new HttpError(403, 'Bu bölüm onaylı kadın yayıncılar içindir'), { extra: { code: 'not_streamer' } });
@@ -203,7 +204,7 @@ async function readyStreamers(s) {
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status <> 'pending' AND h.delivered_at > now() - interval '7 days') AS total,
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status = 'won' AND h.delivered_at > now() - interval '7 days') AS in_time
        FROM users u
-      WHERE u.gender = 'Kadın' AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_send')}
+      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_send')}
         AND ${onlineSql('u.id', '$1')}
         AND coalesce((SELECT q.used FROM auto_quota q WHERE q.user_id = u.id AND q.day = ${TODAY} AND q.kind = 'auto'), 0) < $2
         AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.sender = u.id AND a.kind = 'streamer' AND a.created_at > now() - make_interval(mins => $3))
@@ -308,7 +309,7 @@ async function openerRound(batch) {
   if (!men.rowCount) return 0;
   const women = await db.query(
     `SELECT u.id, ${streamerSql('u.id')} AS streamer, ${onlineSql('u.id', '$1')} AS online FROM users u
-      WHERE u.gender = 'Kadın' AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')}
+      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')}
         AND ${onlineSql('u.id', '1440')}
         AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'opener' AND a.created_at > now() - make_interval(mins => $2))
         AND (SELECT count(*) FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'opener' AND a.created_at >= ${DAY_START}) < $3

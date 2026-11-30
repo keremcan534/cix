@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { CONTACT_MESSAGE, checkText } from './contact-filter.mjs';
+import { shownGender, womanDay } from './woman-rule.mjs';
 
 export const env = process.env;
 
@@ -94,6 +95,9 @@ export const selfUser = (u) => ({
   // My own gender even when I hide it from others ("Gizli", profiles.mjs).
   gender: u.gender ?? null,
   genderHidden: !!u.gender_hidden,
+  // Kadın yüz doğrulaması (woman-rule.mjs): whether my face check showed a woman, and the day it becomes needed.
+  womanVerified: !!u.woman_verified_at,
+  womanVerifyFrom: womanDay(),
   role: u.role,
   phone: u.phone ?? null,
   svipXp: Number(u.svip_xp ?? 0),
@@ -116,7 +120,7 @@ export const publicNoOf = (u) => (u?.public_no === null || u?.public_no === unde
 export const profileOf = (u) => ({
   publicNo: publicNoOf(u),
   username: u.username ?? null,
-  gender: u.gender_hidden ? null : (u.gender ?? null),
+  gender: shownGender(u),
   age: u.birth_date ? ageOf(u.birth_date) : null,
   city: u.city ?? null,
   bio: u.bio ?? '',

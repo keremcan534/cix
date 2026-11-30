@@ -49,6 +49,7 @@ import { COUNTRIES, LANGUAGES } from './profile-rules.mjs';
 import { INTERESTS } from './social.mjs';
 import { levelsOf } from './profiles.mjs';
 import { assistantSay } from './family-assistant.mjs';
+import { shownGender, shownGenderSql } from './woman-rule.mjs';
 
 /** The founding fee older apps show (compiled); the price now is live familyFoundPrice (Canlı ayarlar › Aile). */
 export const FAMILY_COST = 500;
@@ -166,7 +167,7 @@ const person = (x) => ({ id: x.user_id, name: x.name, avatarUrl: x.avatar_url ??
 
 export async function membersOf(id, q = db) {
   const r = await q.query(
-    `SELECT fm.user_id, fm.role, fm.rank, fm.joined_at, u.name, u.avatar_url, CASE WHEN u.gender_hidden THEN NULL ELSE u.gender END AS gender,
+    `SELECT fm.user_id, fm.role, fm.rank, fm.joined_at, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender,
             (SELECT COALESCE(sum(g.total), 0) FROM gift_events g WHERE g.sender = fm.user_id AND g.created_at >= GREATEST(fm.joined_at, ${WEEK}))::bigint AS weekly
        FROM family_members fm JOIN users u ON u.id = fm.user_id
       WHERE fm.family_id = $1 AND u.deleted_at IS NULL
@@ -178,7 +179,7 @@ export async function membersOf(id, q = db) {
 
 async function requestsOf(id, q = db) {
   const r = await q.query(
-    `SELECT fr.user_id, fr.created_at, fr.note, u.name, u.avatar_url, CASE WHEN u.gender_hidden THEN NULL ELSE u.gender END AS gender FROM family_requests fr JOIN users u ON u.id = fr.user_id
+    `SELECT fr.user_id, fr.created_at, fr.note, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender FROM family_requests fr JOIN users u ON u.id = fr.user_id
       WHERE fr.family_id = $1 AND u.deleted_at IS NULL ORDER BY fr.created_at LIMIT 100`,
     [id],
   );
