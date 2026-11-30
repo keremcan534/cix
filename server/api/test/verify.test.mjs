@@ -594,8 +594,10 @@ describe('Kadın yüz doğrulaması', () => {
     const s = await person('Eski Rozet');
     const photo = await withPhoto(s);
     await q('UPDATE users SET verified_avatar = $2 WHERE id = $1', [s.user.id, photo]);
+    assert.equal((await ok(call('GET', '/api/verify', null, s.session), 'durum')).womanNeeded, true);
     const j = await ok(start(s, 'face'), 'başlat');
     assert.ok(j.url);
+    assert.equal((await ok(call('GET', '/api/verify', null, (await person('Erkek Durum', 'Erkek')).session), 'durum')).womanNeeded, false);
   });
 
   test('ekip kararı: kadın olarak onay; ret; reddet ve cinsiyeti Erkek yap; denetim kaydı', async () => {

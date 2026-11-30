@@ -194,7 +194,7 @@ export async function idName(uid, q = db) {
 
 async function state(u) {
   const l = await latest(u.id);
-  const fresh = (await db.query('SELECT avatar_url, verified_avatar, woman_verified_at FROM users WHERE id = $1', [u.id])).rows[0] ?? u;
+  const fresh = (await db.query('SELECT avatar_url, verified_avatar, woman_verified_at, gender FROM users WHERE id = $1', [u.id])).rows[0] ?? u;
   return {
     on: { id: providerReady(env, 'id') && live().verifyMonthlyUsd > 0, face: providerReady(env, 'face') && live().verifyMonthlyUsd > 0 },
     id: checkView(l.id),
@@ -208,6 +208,8 @@ async function state(u) {
     // 2026: no ID or passport otherwise).
     kinds: idRequired() ? ['id', 'face'] : ['face'],
     womanVerified: !!fresh.woman_verified_at,
+    // A "Kadın" account whose face check hasn't shown a woman: it may verify again even with a badge.
+    womanNeeded: fresh.gender === 'Kadın' && !fresh.woman_verified_at,
     womanVerifyFrom: womanDay(),
   };
 }
