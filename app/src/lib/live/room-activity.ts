@@ -7,7 +7,7 @@ import { AppState } from 'react-native';
 import * as api from '@/lib/api';
 import { isServerId } from '@/data/mock';
 import { liveMode } from '@/lib/live';
-import { takeActivity } from '@/lib/room-activity-core';
+import { noteTouch, takeActivity } from '@/lib/room-activity-core';
 import { getSession } from '@/lib/room-session';
 
 const EVERY_MS = 60_000;
@@ -20,12 +20,23 @@ function tick() {
   void api.roomActivity(s.roomId, { ...a, background: AppState.currentState !== 'active' }).catch(() => {});
 }
 
-/** Starts the reports (once; signed in, live mode). */
+let appState: { remove: () => void } | null = null;
+/**
+ * Starts the reports (once; signed in, live mode). The app going to the background or coming back is reported at
+ * once (Mikrofonda AFK, server/api/afk-seat-rules.mjs: a phone in the background may stop reporting, its last word
+ * holds); coming back counts as a touch.
+ */
 export function startRoomActivity() {
   if (timer) return;
   timer = setInterval(tick, EVERY_MS);
+  appState = AppState.addEventListener('change', (st) => {
+    if (st === 'active') noteTouch();
+    tick();
+  });
 }
 export function stopRoomActivity() {
   if (timer) clearInterval(timer);
   timer = null;
+  appState?.remove();
+  appState = null;
 }

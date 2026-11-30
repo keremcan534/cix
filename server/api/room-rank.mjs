@@ -22,7 +22,8 @@
 // The scores live in memory for the list and in room_rank for the panel; pins in room_rank_pins.
 import { HttpError, UUID, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
 import { live } from './live-settings.mjs';
-import { presenceTracked, voiceParticipantsDetail } from './live.mjs';
+import { presenceTracked, roomPacket, roomService, voiceParticipantsDetail } from './live.mjs';
+import { afkSeatAction } from './afk-seat-rules.mjs';
 import { whoIs } from './public-no.mjs';
 import { RANK_PARTS, rankRulesOf, scoreRoom } from './room-rank-rules.mjs';
 import { roomTick } from './relationship-xp.mjs';
@@ -91,7 +92,7 @@ async function peopleOf(roomIds) {
 /** Counts every open room now: the scores, room_rank, and everyone's "last seen" for the returning count. */
 export async function computeRanks(now = Date.now()) {
   const rules = rankRulesOf(live());
-  const rooms = (await db.query('SELECT r.id, r.owner FROM rooms r JOIN users u ON u.id = r.owner WHERE r.closed_at IS NULL AND r.paused_at IS NULL AND u.deleted_at IS NULL')).rows;
+  const rooms = (await db.query('SELECT r.id, r.owner, r.boss_id, r.boss_until FROM rooms r JOIN users u ON u.id = r.owner WHERE r.closed_at IS NULL AND r.paused_at IS NULL AND u.deleted_at IS NULL')).rows;
   const ids = rooms.map((r) => r.id);
   const people = ids.length ? await peopleOf(ids) : new Map();
   // Only real accounts: a uuid identity that isn't deleted (no bots, no agents, no test identities).
@@ -140,6 +141,8 @@ export async function computeRanks(now = Date.now()) {
     next.set(id, scoreRoom({ people: list, talk, chatters, giftCoins: gifts.get(id) ?? 0, returners: returns.get(owners.get(id)) ?? new Set() }, rules, now));
     relRooms.push({ people: here.map((p) => ({ identity: p.identity, seat: p.seat ?? null, micOn: p.micOn ?? null, talkSec: talk.get(p.identity) ?? 0 })) });
   }
+  // Mikrofonda AFK (afk-seat-rules.mjs): warned once, then taken off the mic (never fails the ranking).
+  await afkSeats(rooms, people, real, rules.rankAfkSeatMin, rules.rankAfkSeatHoldMin, now).catch((e) => console.error('afk seat', String(e?.message ?? e).slice(0, 200)));
   // Partners together in a room: their time counts (never fails the ranking).
   await roomTick(relRooms, rules.rankEverySec, now).catch((e) => console.error('relationship room', e.message));
   scores = next;
@@ -168,6 +171,60 @@ export async function computeRanks(now = Date.now()) {
     await c.query("DELETE FROM room_returns WHERE last_seen < now() - interval '2 days'");
   });
   return next;
+}
+
+/** room:user → when the warning went (one warning per idle stretch; forgotten once they act or leave the mic). */
+const afkWarned = new Map();
+/**
+ * room:user → until when someone moved to the Balkon may not take a mic (rank_afk_seat_hold_min). In memory: a few
+ * entries at a time, gone with a restart (the wait then ends early, nothing worse).
+ */
+const afkHolds = new Map();
+/** Minutes left of `uid`'s wait in room `roomId` (0: none). */
+export const afkHoldLeft = (roomId, uid, now = Date.now()) => Math.max(0, Math.ceil(((afkHolds.get(`${roomId}:${uid}`) ?? 0) - now) / 60_000));
+/**
+ * Mikrofonda AFK: each person on a mic with their microphone off and no touch for `minutes` is taken off it (their
+ * `seat` attribute emptied, as staff do, rooms.mjs POST /api/rooms/seat), after one warning; the room gets a line.
+ */
+async function afkSeats(rooms, people, real, minutes, holdMin, now) {
+  for (const [k, until] of afkHolds) if (until <= now) afkHolds.delete(k);
+  if (!(minutes > 0)) return afkWarned.clear();
+  const keep = new Set();
+  for (const r of rooms) {
+    const name = `oda-${r.id}`;
+    const rep = reports.get(r.id) ?? new Map();
+    const boss = r.boss_id && (r.boss_until === null || new Date(r.boss_until).getTime() > now) ? r.boss_id : null;
+    for (const p of people.get(r.id) ?? []) {
+      if (!real.has(p.identity)) continue;
+      const x = rep.get(p.identity);
+      const key = `${r.id}:${p.identity}`;
+      // Still waiting after a move and back on a mic (an older app doesn't know the wait): off again.
+      const held = afkHolds.get(key);
+      if (held && held > now && p.seat !== null && p.seat !== undefined && p.identity !== r.owner && p.identity !== boss) {
+        const done = await roomService('UpdateParticipant', { room: name, identity: p.identity, attributes: { seat: '' } }, { roomAdmin: true, room: name }).catch(() => false);
+        if (done) await roomPacket(name, { type: 'afkSeat', user: p.identity, minutes, until: held, again: true });
+        continue;
+      }
+      const act = afkSeatAction({ seat: p.seat, micOn: p.micOn, report: x ? { idleSec: x.idleSec, at: x.at, background: x.background } : null, exempt: p.identity === r.owner || p.identity === boss, minutes, now });
+      if (act === 'warn') {
+        keep.add(key);
+        if (!afkWarned.has(key)) {
+          afkWarned.set(key, now);
+          await roomPacket(name, { type: 'afkWarn', user: p.identity, left: Math.max(1, Math.ceil(minutes - (x.idleSec * 1000 + (now - x.at)) / 60_000)) });
+        }
+      } else if (act === 'remove') {
+        afkWarned.delete(key);
+        const done = await roomService('UpdateParticipant', { room: name, identity: p.identity, attributes: { seat: '' } }, { roomAdmin: true, room: name }).catch((e) => (console.error('afk seat move', String(e).slice(0, 200)), false));
+        if (done) {
+          const until = holdMin > 0 ? now + holdMin * 60_000 : 0;
+          if (until) afkHolds.set(key, until);
+          await roomPacket(name, { type: 'afkSeat', user: p.identity, minutes, ...(until ? { until } : {}) });
+          console.log('afk seat: off the mic', r.id);
+        }
+      }
+    }
+  }
+  for (const k of afkWarned.keys()) if (!keep.has(k)) afkWarned.delete(k);
 }
 
 /** The score of a room as last counted (null before the first count, or a room opened since). */
