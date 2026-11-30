@@ -55,8 +55,11 @@ const KIND_LOOK: Record<TeamKind, { tint: readonly [string, string]; art: number
   rule: { tint: ['#0F766E', '#1E40AF'], art: icon3dSource('tasks'), hue: '#99F6E4' },
 };
 const EVERY_MS = 5500;
-/** Every slide's height: the podium card's crowns, laurels and pedestals need the room. */
-const CARD_H = 212;
+/**
+ * Every slide's height: a little taller than a room's row (owners, 30 Nov 2026: "bannerların odadan biraz daha kalın
+ * olmasını söylemiştim yer kazanmak için"); 212 before. Every kind of slide is laid out for it.
+ */
+const CARD_H = 124;
 /** The app's own banner pictures (Banner Yönetimi `art`): the owners' examples. */
 const BANNER_ART: Record<string, number> = {
   'ornek-hediye-alanlar': require('../../assets/banners/ornek-hediye-alanlar.webp'),
@@ -227,12 +230,12 @@ function BannerCard({ s, live }: { s: BannerSlide; live: boolean }) {
         <Gloss radius={18} strength={0.12} />
         <View style={styles.bannerBody}>
           {b.showText && (
-            <View style={{ maxWidth: '62%', gap: 4 }}>
-              <Text style={styles.bannerTitle} numberOfLines={2}>
+            <View style={{ maxWidth: '62%', gap: 2 }}>
+              <Text style={styles.bannerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {b.title}
               </Text>
               {!!b.subtitle && (
-                <Text style={styles.bannerSub} numberOfLines={2}>
+                <Text style={styles.bannerSub} numberOfLines={1}>
                   {b.subtitle}
                 </Text>
               )}
@@ -275,15 +278,15 @@ function EventCard({ s, live }: { s: EventSlide; live: boolean }) {
         <Gloss radius={18} strength={0.16} />
         {/* With a picture the words sit on its dark foot; without one, in the middle beside the kind's picture. */}
         <View style={[styles.eventBody, !s.image && styles.eventBodyPlain]}>
-          <View style={{ flex: 1, gap: 6, justifyContent: s.image ? 'flex-end' : 'center' }}>
+          <View style={{ flex: 1, gap: 3, justifyContent: s.image ? 'flex-end' : 'center' }}>
             <View style={styles.tag}>
               <Text style={styles.tagText}>{label}</Text>
             </View>
-            <Text style={[styles.eventTitle, !s.image && styles.eventTitlePlain]} numberOfLines={2}>
+            <Text style={[styles.eventTitle, !s.image && styles.eventTitlePlain]} numberOfLines={1}>
               {s.title}
             </Text>
             {!!s.body && (
-              <Text style={styles.eventSub} numberOfLines={2}>
+              <Text style={styles.eventSub} numberOfLines={1}>
                 {s.body}
               </Text>
             )}
@@ -291,7 +294,7 @@ function EventCard({ s, live }: { s: EventSlide; live: boolean }) {
           {s.image ? (
             href && <Ionicons name="chevron-forward-circle" size={28} color="rgba(255,255,255,0.9)" />
           ) : (
-            <FloatIcon source={look.art} size={88} hue={look.hue} bob />
+            <FloatIcon source={look.art} size={60} hue={look.hue} bob />
           )}
         </View>
       </View>
@@ -342,9 +345,6 @@ function BoardCard({ s }: { s: BoardSlide }) {
               <Text style={styles.boardTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {b.title}
               </Text>
-              <Text style={styles.boardSub} numberOfLines={2}>
-                {b.sub}
-              </Text>
             </View>
           </View>
           <View style={styles.periods} accessibilityRole="tablist">
@@ -360,11 +360,11 @@ function BoardCard({ s }: { s: BoardSlide }) {
               const rank = (i === 1 ? 1 : i === 0 ? 2 : 3) as 1 | 2 | 3;
               const first = rank === 1;
               const p = PLACE[rank];
-              const face = first ? 58 : 48;
-              const crownW = first ? 50 : 36;
+              const face = first ? 38 : 32;
+              const crownW = first ? 30 : 22;
               return (
                 <View key={r?.id ?? `empty${rank}`} style={[styles.place, first && styles.placeFirst]} accessible accessibilityLabel={r ? `${rank}. ${r.name}, ${compact(r.score)}` : `${rank}. sıra boş`}>
-                  <Image source={PODIUM.crown[rank - 1]} style={{ width: crownW, height: crownW / PODIUM.crownRatio[rank - 1], marginBottom: -4, zIndex: 2 }} resizeMode="contain" />
+                  <Image source={PODIUM.crown[rank - 1]} style={{ width: crownW, height: crownW / PODIUM.crownRatio[rank - 1], marginBottom: -3, zIndex: 2 }} resizeMode="contain" />
                   <View style={{ zIndex: 2 }}>
                     {first && (
                       <>
@@ -385,17 +385,14 @@ function BoardCard({ s }: { s: BoardSlide }) {
                       <Text style={[styles.rankText, { color: p.badgeInk }]}>{rank}</Text>
                     </LinearGradient>
                   </View>
-                  {/* The pedestal: a tilted glowing block behind the name and the score. */}
-                  <View style={[styles.pedestal, first && styles.pedestalFirst]}>
-                    <View style={[styles.pedShape, { boxShadow: `0 0 14px ${p.glow}` }]} pointerEvents="none">
-                      <LinearGradient colors={p.ped} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 10, borderTopWidth: 2, borderColor: p.pedRim }]} />
-                    </View>
+                  {/* Name and score on one line under the face, in the place's colour (no pedestal: the card is short). */}
+                  <View style={styles.pedestal}>
                     <Text style={[styles.name, first && styles.nameFirst, !r && styles.emptyText]} numberOfLines={1}>
                       {r ? r.name : 'Sıra boş'}
                     </Text>
                     {r ? (
                       <View style={styles.score}>
-                        <Icon3D name={b.unit} size={14} />
+                        <Icon3D name={b.unit} size={11} />
                         <Text style={styles.scoreText}>{compact(r.score)}</Text>
                       </View>
                     ) : (
@@ -413,8 +410,8 @@ function BoardCard({ s }: { s: BoardSlide }) {
 }
 
 const useStyles = makeStyles(({ colors }) => ({
-  card: { height: CARD_H, borderRadius: 20, overflow: 'hidden' },
-  fill: { height: CARD_H, borderRadius: 20, overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 12 },
+  card: { height: CARD_H, borderRadius: 18, overflow: 'hidden' },
+  fill: { height: CARD_H, borderRadius: 18, overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 10 },
   cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
@@ -422,51 +419,51 @@ const useStyles = makeStyles(({ colors }) => ({
 
   eventBody: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   eventBodyPlain: { alignItems: 'center' },
-  ghost: { position: 'absolute', right: -26, bottom: -30, width: 190, height: 190, opacity: 0.14, transform: [{ rotate: '-12deg' }] },
+  ghost: { position: 'absolute', right: -16, bottom: -24, width: 130, height: 130, opacity: 0.14, transform: [{ rotate: '-12deg' }] },
   tag: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.2)' },
   tagText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-  eventTitle: { color: '#fff', fontSize: 19, lineHeight: 24, fontFamily: fonts.display },
-  eventTitlePlain: { fontSize: 22, lineHeight: 27 },
-  eventSub: { color: 'rgba(255,255,255,0.86)', fontSize: 13, lineHeight: 18 },
+  eventTitle: { color: '#fff', fontSize: 16, lineHeight: 20, fontFamily: fonts.display },
+  eventTitlePlain: { fontSize: 18, lineHeight: 22 },
+  eventSub: { color: 'rgba(255,255,255,0.86)', fontSize: 12, lineHeight: 16 },
 
-  bannerCard: { height: CARD_H, borderRadius: 20, overflow: 'hidden', borderWidth: 1.5, backgroundColor: '#140A30' },
-  bannerBody: { flex: 1, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
-  bannerTitle: { color: '#fff', fontSize: 23, lineHeight: 27, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6 },
-  bannerSub: { color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 17 },
-  bannerCta: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, boxShadow: '0 4px 12px rgba(0,0,0,0.35)' },
-  bannerCtaAlone: { position: 'absolute', left: 16, bottom: 14 },
+  bannerCard: { height: CARD_H, borderRadius: 18, overflow: 'hidden', borderWidth: 1.5, backgroundColor: '#140A30' },
+  bannerBody: { flex: 1, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, gap: 6 },
+  bannerTitle: { color: '#fff', fontSize: 18, lineHeight: 22, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6 },
+  bannerSub: { color: 'rgba(255,255,255,0.9)', fontSize: 12, lineHeight: 15 },
+  bannerCta: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, boxShadow: '0 4px 12px rgba(0,0,0,0.35)' },
+  bannerCtaAlone: { position: 'absolute', left: 14, bottom: 10 },
   bannerCtaText: { fontSize: 13, fontWeight: '800' },
 
-  rim: { height: CARD_H, borderRadius: 20, padding: 1.5 },
-  boardFill: { flex: 1, borderRadius: 18.5, overflow: 'hidden', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 },
+  rim: { height: CARD_H, borderRadius: 18, padding: 1.5 },
+  boardFill: { flex: 1, borderRadius: 16.5, overflow: 'hidden', paddingHorizontal: 12, paddingTop: 6, paddingBottom: 5 },
   boardHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 4 },
-  boardArt: { width: 40, height: 40 },
-  boardTitle: { color: '#fff', fontSize: 17, fontFamily: fonts.display },
+  boardArt: { width: 24, height: 24 },
+  boardTitle: { color: '#fff', fontSize: 14, fontFamily: fonts.display, marginRight: 150 },
   // Room on its right for the period switch below the title.
   boardSub: { color: 'rgba(255,255,255,0.72)', fontSize: 11.5, lineHeight: 14, marginTop: 1, marginRight: 112 },
-  periods: { position: 'absolute', right: 10, top: 32, flexDirection: 'row', padding: 2, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', backgroundColor: 'rgba(255,255,255,0.06)' },
+  periods: { position: 'absolute', right: 10, top: 6, flexDirection: 'row', padding: 2, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', backgroundColor: 'rgba(255,255,255,0.06)' },
   period: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: 1.5, borderColor: 'transparent' },
   periodOn: { borderColor: '#FF4FD8', backgroundColor: 'rgba(255,60,200,0.16)', boxShadow: '0 0 8px rgba(255,60,210,0.7)' },
   periodText: { color: 'rgba(255,255,255,0.82)', fontSize: 11.5, fontWeight: '700' },
   periodTextOn: { color: '#fff' },
-  boardRule: { height: 1, backgroundColor: 'rgba(255,255,255,0.12)', marginTop: 8, marginBottom: 2 },
+  boardRule: { height: 1, backgroundColor: 'rgba(255,255,255,0.12)', marginTop: 5, marginBottom: 1 },
 
   podium: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 6 },
   place: { flex: 1, alignItems: 'center' },
   placeFirst: { flex: 1.15 },
   faceRing: { padding: 2, borderWidth: 2.5, backgroundColor: 'rgba(20,10,48,0.9)' },
-  laurel: { position: 'absolute', top: -2, width: 25, height: 25 / (50 / 138) },
-  rank: { position: 'absolute', right: -5, bottom: -3, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
-  rankFirst: { width: 22, height: 22, borderRadius: 11, boxShadow: '0 0 6px rgba(255,200,60,0.9)' },
-  rankText: { fontSize: 12, fontWeight: '900' },
-  pedestal: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', marginTop: -6, paddingTop: 9, paddingBottom: 5, minHeight: 44 },
+  laurel: { position: 'absolute', top: -1, width: 17, height: 17 / (50 / 138) },
+  rank: { position: 'absolute', right: -5, bottom: -3, width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
+  rankFirst: { width: 17, height: 17, borderRadius: 9, boxShadow: '0 0 6px rgba(255,200,60,0.9)' },
+  rankText: { fontSize: 10, fontWeight: '900' },
+  pedestal: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 2 },
   pedestalFirst: { minHeight: 50 },
   // A block narrower at the top, as if seen from above (the design's stage).
   pedShape: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 10, transform: [{ perspective: 220 }, { rotateX: '24deg' }] },
-  name: { color: '#fff', fontSize: 13.5, fontWeight: '800', maxWidth: '92%' },
-  nameFirst: { fontSize: 14.5 },
+  name: { color: '#fff', fontSize: 11.5, fontWeight: '800', flexShrink: 1 },
+  nameFirst: { fontSize: 12 },
   score: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  scoreText: { color: '#fff', fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  scoreText: { color: '#FFE08A', fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
   emptyFace: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
   emptyText: { color: 'rgba(255,255,255,0.72)' },
   none: { flex: 1, color: 'rgba(255,255,255,0.75)', fontSize: 13, textAlign: 'center', textAlignVertical: 'center', paddingTop: 30 },
