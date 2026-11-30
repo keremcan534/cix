@@ -174,7 +174,7 @@ import {
   type Result,
 } from '@/lib/room-presence';
 import { kindOf, mergeFeed, type FeedMsg } from '@/lib/chat-feed';
-import { blockedFeature } from '@/lib/remote-control';
+import { blockedFeature, remoteConfig } from '@/lib/remote-control';
 import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutById, modeById, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
@@ -244,7 +244,8 @@ type ComboSpec = { giftId: string; to: string[]; each: number };
 const sameCombo = (a: ComboSpec, b: ComboSpec) => a.giftId === b.giftId && a.each === b.each && a.to.join() === b.to.join();
 /** Taps on the wheel while its send is on the way wait for it; past this many more, a tap is not kept. */
 const COMBO_MORE = 10;
-/** SimilarClub's own community rules, the first line of the chat on every entry (my screen only): short and plain. */
+/** SimilarClub's own community rules, the first line of the chat on every entry (my screen only): short and plain.
+ *  The server's text wins (Canlı ayarlar › Odalar › Odaya girişte SimilarClub uyarısı); this one without an answer. */
 const ROOM_RULES_NOTICE = 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.';
 /** Arrival time of a room event (called from handlers and effects, never while rendering). */
 const stamp = () => Date.now();
@@ -594,7 +595,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [openedAt] = useState(() => Date.now());
   const [messages, setMessages] = useState<ChatMsg[]>(() => [
     // Every entry, on my own screen only: the community rules first.
-    { id: 'w', system: true, notice: true, text: ROOM_RULES_NOTICE },
+    { id: 'w', system: true, notice: true, text: remoteConfig().roomRules ?? ROOM_RULES_NOTICE },
     ...(announcement ? [{ id: 'ann', system: true, text: `📢 ${announcement}` }] : []),
     ...(botOn ? [{ id: 'bot0', bot: true, text: `Merhaba ${ME.name}! ${BOT_TIPS[0]}` }] : []),
     ...(entryInfo && !invisible ? [{ id: 'vip', system: true, text: entryInfo.text }] : []),

@@ -40,6 +40,7 @@ describe('defaults are today', () => {
   test('an empty table changes nothing', () => {
     assert.deepEqual(defaultsOf({}), {
       features_off: [],
+      room_rules_notice: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
       notice: null,
       min_version: null,
       admin_site: '',
@@ -439,6 +440,7 @@ describe('defaults are today', () => {
   test('only the agreed keys; never the ones that need a deploy', () => {
     assert.deepEqual(Object.keys(REGISTRY), [
       'features_off',
+      'room_rules_notice',
       'notice',
       'campaign',
       'gifts_hidden',
@@ -880,6 +882,17 @@ describe('validate', () => {
     assert.equal(validate('notice', 'ş'.repeat(300)).length, 300);
     refused(() => validate('notice', 'x'.repeat(301)), /300/);
     refused(() => validate('notice', 'a\u0007b'), /özel karakter/);
+  });
+
+  test('odaya giriş uyarısı: varsayılan kısa metin, boş olamaz, en çok 400, şans oyunu sözü yok', () => {
+    assert.equal(DEFAULTS.room_rules_notice, 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.');
+    assert.equal(snapshotOf([]).roomRulesNotice, DEFAULTS.room_rules_notice);
+    assert.equal(validate('room_rules_notice', '  Kurallara uy.  '), 'Kurallara uy.');
+    assert.equal(validate('room_rules_notice', 'ş'.repeat(400)).length, 400);
+    refused(() => validate('room_rules_notice', '   '), /boş/);
+    refused(() => validate('room_rules_notice', 'x'.repeat(401)), /400/);
+    refused(() => validate('room_rules_notice', 'Kumar yasak.'), /şans oyunu/);
+    refused(() => validate('room_rules_notice', 'Şanslı ol'), /şans oyunu/);
   });
 
   test('campaign: 5–50 in steps of 5, starts within 30 days, lasts 1 h – 14 days', () => {
