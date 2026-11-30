@@ -146,9 +146,17 @@ Sahipler A'yı seçti (30 Kasım 2026).
 
 ### Benim kararlarım (sahipler düzeltebilir)
 
+- **Açma tek bir tarihle:** iki ayar (anahtar + geçiş günü) yerine tek ayar `woman_verify_from` (gün, boş = kapalı),
+  `family_owner_streamer_ends` gibi. O güne kadar her şey bugünkü gibi; uygulama doğrulamamış kadına tarihi
+  gösterir. O günden (İstanbul 00.00) sonra yalnız doğrulanmış kadın etkin kadındır. En erken 30 gün sonrası
+  seçilebilir (geçiş süresi böylece korunur).
+- **Cinsiyet tahmini profil fotoğrafından:** selfie Didit'te kalır; tahmine, selfie'yle eşleştiği doğrulanmış profil
+  fotoğrafı gönderilir (bizde zaten var, Didit'in imzalı görüntü adresine bağımlılık yok).
+- **Bütçe kadınları durdurmaz:** tarih ayarlıyken "Kadın" hesabın yüz doğrulaması aylık bütçeye takılmaz (bütçe
+  rozet doğrulamalarını sınırlar); harcanan yine sayılır ve gösterilir.
+
 - **Kontrol elinde olmayan kadın süre bitince düşmez:** açık ya da incelemedeki bir yüz doğrulaması olan kadın,
-  sonuç çıkana kadar etkin kadın sayılır. Bütçe dolduğu için doğrulama açamayan kadının süresi, bütçe tekrar
-  açılana kadar uzar. Günlük 3 deneme sınırı süreyi uzatmaz.
+  sonuç çıkana kadar etkin kadın sayılır. Günlük 3 deneme sınırı süreyi uzatmaz.
 - **Bütçe uyarısı:** kural açılmadan önce sahiplere "aylık bütçeyi kadın sayısı × 0,25 USD kadar yükseltin" uyarısı
   (Canlı ayarlar yardım metni ve bu belge). Bugün 100 USD ≈ 400 kadın.
 - **Önceden doğrulanmış olanlar:** kimlik doğrulaması onaylı ve belgedeki cinsiyeti K olan kadın hesaplar
