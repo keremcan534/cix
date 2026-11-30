@@ -227,6 +227,12 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/banners/order',
   'POST /api/admin/banners/remove',
   'GET /api/admin/banners/stats',
+  // Açılış ekranı (intro-screens.mjs): the full-screen event poster at the app's start, the same team.
+  'GET /api/admin/intro-screens',
+  'POST /api/admin/intro-screens',
+  'POST /api/admin/intro-screens/toggle',
+  'POST /api/admin/intro-screens/remove',
+  'GET /api/admin/intro-screens/stats',
   // İlişki (relationships.mjs): the relationships to look into (by the 12-digit number) and the numbers.
   'GET /api/admin/relationships',
   'GET /api/admin/relationships/stats',

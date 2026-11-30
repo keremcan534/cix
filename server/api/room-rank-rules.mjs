@@ -12,45 +12,53 @@
 //   returning each person here now who was here in the last `returnWindowH` hours, away `returnGapMin`+  10
 // A seat, VIP, the agency, the owner's level and how long the room has been open give nothing.
 
+// Each criterion is its own card in the panel (owners, 30 Nov 2026: the one long list was hard to read): Genel, the six
+// parts in the score's order (each: on or off first, then its most points, then how it counts), and Mikrofonda AFK.
 const GROUP = 'Oda sıralaması';
-const onOff = (field, label, help) => ({ group: GROUP, field, label, default: 1, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: `${help} 1: açık, 0: kapalı (bu kriter puan vermez).`, text: (a, b) => `${label}: ${a === '1' ? 'açık' : 'kapalı'} → ${b === '1' ? 'açık' : 'kapalı'}.` });
-const n = (field, label, def, min, max, unit, help) => ({ group: GROUP, field, label, default: def, bounds: { min, max, step: 1 }, unit, help, text: (a, b) => `${label}: ${a} → ${b}${unit}.` });
+const onOff = (group, field, label, help) => ({ group, field, label, default: 1, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: `${help} 1: açık, 0: kapalı (bu kriter puan vermez).`, text: (a, b) => `${label}: ${a === '1' ? 'açık' : 'kapalı'} → ${b === '1' ? 'açık' : 'kapalı'}.` });
+const n = (group, field, label, def, min, max, unit, help) => ({ group, field, label, default: def, bounds: { min, max, step: 1 }, unit, help, text: (a, b) => `${label}: ${a} → ${b}${unit}.` });
+/** The panel's cards (web/pages/app-finance.js SETTING_SECTIONS lists them). */
+export const RANK_GROUPS = [`${GROUP} · Genel`, `${GROUP} · 1. Kullanıcı sayısı`, `${GROUP} · 2. Sesli sohbet`, `${GROUP} · 3. Odada kalma`, `${GROUP} · 4. Hediyeler`, `${GROUP} · 5. Yazılı sohbet`, `${GROUP} · 6. Tekrar gelenler`, 'Mikrofonda AFK'];
+const [GEN, USERS, VOICE, STAY, GIFT, CHAT, RET, AFK] = RANK_GROUPS;
 
-/** Canlı ayarlar entries (live-registry.mjs roomEntries): key → { field, label, default, bounds, unit, help, text }. */
+/** Canlı ayarlar entries (live-registry.mjs roomEntries): key → { group, field, label, default, bounds, unit, help, text }. */
 export const RANK_AMOUNTS = {
-  rank_every_sec: n('rankEverySec', 'Sıralama güncelleme sıklığı', 60, 15, 600, ' sn', 'Oda puanları bu kadar saniyede bir yeniden hesaplanır.'),
-  rank_afk_min: n('rankAfkMin', 'AFK: hareketsizlik süresi', 10, 1, 120, ' dk', 'Uygulama arka plandaysa ya da kişi bu kadar dakikadır ekrana dokunmadıysa AFK sayılır; AFK kişi puan oluşturmaz.'),
-  rank_min_stay_sec: n('rankMinStaySec', 'Sayılmak için en az kalma', 60, 0, 3600, ' sn', 'Odaya giren bu kadar saniye kalmadan sayılmaz (gir-çık ile puan toplanmasın).'),
+  rank_every_sec: n(GEN, 'rankEverySec', 'Sıralama güncelleme sıklığı', 60, 15, 600, ' sn', 'Oda puanları bu kadar saniyede bir yeniden hesaplanır.'),
+  rank_min_stay_sec: n(GEN, 'rankMinStaySec', 'Sayılmak için en az kalma', 60, 0, 3600, ' sn', 'Odaya giren bu kadar saniye kalmadan sayılmaz (gir-çık ile puan toplanmasın).'),
+  rank_afk_min: n(GEN, 'rankAfkMin', 'AFK: hareketsizlik süresi', 10, 1, 120, ' dk', 'Uygulama arka plandaysa ya da kişi bu kadar dakikadır ekrana dokunmadıysa AFK sayılır; AFK kişi puan oluşturmaz.'),
 
-  rank_users_on: onOff('rankUsersOn', 'Benzersiz kullanıcı', 'Odadaki her farklı kişi (dinleyiciler dahil) puan verir.'),
-  rank_users_per: n('rankUsersPer', 'Benzersiz kullanıcı: kişi başı puan', 1, 0, 20, '', 'Odadaki her farklı kişi bu kadar puan verir.'),
-  rank_users_max: n('rankUsersMax', 'Benzersiz kullanıcı: en çok puan', 25, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
+  rank_users_on: onOff(USERS, 'rankUsersOn', 'Benzersiz kullanıcı', 'Odadaki her farklı kişi (dinleyiciler dahil) puan verir.'),
+  rank_users_max: n(USERS, 'rankUsersMax', 'Benzersiz kullanıcı: en çok puan', 25, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
+  rank_users_per: n(USERS, 'rankUsersPer', 'Benzersiz kullanıcı: kişi başı puan', 1, 0, 20, '', 'Odadaki her farklı kişi bu kadar puan verir.'),
 
-  rank_voice_on: onOff('rankVoiceOn', 'Aktif sesli sohbet', 'Gerçekten konuşan her farklı kişi puan verir (mikrofonun açık olması yetmez).'),
-  rank_voice_per: n('rankVoicePer', 'Sesli sohbet: kişi başı puan', 2, 0, 20, '', 'Yeterince konuşan her farklı kişi bu kadar puan verir.'),
-  rank_voice_max: n('rankVoiceMax', 'Sesli sohbet: en çok puan', 20, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
-  rank_voice_min_sec: n('rankVoiceMinSec', 'Sesli sohbet: en az konuşma', 30, 5, 600, ' sn', 'Bir kişinin sayılması için pencere içinde toplam bu kadar saniye konuşması gerekir.'),
-  rank_voice_window_min: n('rankVoiceWindowMin', 'Sesli sohbet: değerlendirme aralığı', 10, 1, 120, ' dk', 'Konuşma bu kadar dakikalık son pencerede sayılır.'),
+  rank_voice_on: onOff(VOICE, 'rankVoiceOn', 'Aktif sesli sohbet', 'Gerçekten konuşan her farklı kişi puan verir (mikrofonun açık olması yetmez).'),
+  rank_voice_max: n(VOICE, 'rankVoiceMax', 'Sesli sohbet: en çok puan', 20, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
+  rank_voice_per: n(VOICE, 'rankVoicePer', 'Sesli sohbet: kişi başı puan', 2, 0, 20, '', 'Yeterince konuşan her farklı kişi bu kadar puan verir.'),
+  rank_voice_min_sec: n(VOICE, 'rankVoiceMinSec', 'Sesli sohbet: en az konuşma', 30, 5, 600, ' sn', 'Bir kişinin sayılması için pencere içinde toplam bu kadar saniye konuşması gerekir.'),
+  rank_voice_window_min: n(VOICE, 'rankVoiceWindowMin', 'Sesli sohbet: değerlendirme aralığı', 10, 1, 120, ' dk', 'Konuşma bu kadar dakikalık son pencerede sayılır.'),
 
-  rank_stay_on: onOff('rankStayOn', 'Odada kalma süresi', 'Odadakilerin ortalama kalma süresi puan verir.'),
-  rank_stay_per_min: n('rankStayPerMin', 'Kalma süresi: dakika başı puan', 1, 0, 20, '', 'Ortalama kalma süresinin her dakikası bu kadar puan verir (katsayı).'),
-  rank_stay_max: n('rankStayMax', 'Kalma süresi: en çok puan', 20, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
+  rank_stay_on: onOff(STAY, 'rankStayOn', 'Odada kalma süresi', 'Odadakilerin ortalama kalma süresi puan verir.'),
+  rank_stay_max: n(STAY, 'rankStayMax', 'Kalma süresi: en çok puan', 20, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
+  rank_stay_per_min: n(STAY, 'rankStayPerMin', 'Kalma süresi: dakika başı puan', 1, 0, 20, '', 'Ortalama kalma süresinin her dakikası bu kadar puan verir (katsayı).'),
 
-  rank_gift_on: onOff('rankGiftOn', 'Gönderilen hediyeler', 'Odada gönderilen hediyelerin jetonu puan verir.'),
-  rank_gift_coins: n('rankGiftCoins', 'Hediye: bir puan için jeton', 1000, 10, 1_000_000, ' jeton', 'Pencere içinde gönderilen hediyelerin her bu kadar jetonu 1 puandır.'),
-  rank_gift_max: n('rankGiftMax', 'Hediye: en çok puan', 15, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan; üstündeki hediyeler ek puan vermez.'),
-  rank_gift_window_min: n('rankGiftWindowMin', 'Hediye: değerlendirme aralığı', 30, 1, 1440, ' dk', 'Hediyeler bu kadar dakikalık son pencerede sayılır.'),
+  rank_gift_on: onOff(GIFT, 'rankGiftOn', 'Gönderilen hediyeler', 'Odada gönderilen hediyelerin jetonu puan verir.'),
+  rank_gift_max: n(GIFT, 'rankGiftMax', 'Hediye: en çok puan', 15, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan; üstündeki hediyeler ek puan vermez.'),
+  rank_gift_coins: n(GIFT, 'rankGiftCoins', 'Hediye: bir puan için jeton', 1000, 10, 1_000_000, ' jeton', 'Pencere içinde gönderilen hediyelerin her bu kadar jetonu 1 puandır.'),
+  rank_gift_window_min: n(GIFT, 'rankGiftWindowMin', 'Hediye: değerlendirme aralığı', 30, 1, 1440, ' dk', 'Hediyeler bu kadar dakikalık son pencerede sayılır.'),
 
-  rank_chat_on: onOff('rankChatOn', 'Aktif yazılı sohbet', 'Odanın sohbetine yazan her farklı kişi puan verir.'),
-  rank_chat_per: n('rankChatPer', 'Yazılı sohbet: kişi başı puan', 1, 0, 20, '', 'Yazan her farklı kişi bu kadar puan verir; aynı kişinin birden çok mesajı ek puan vermez.'),
-  rank_chat_max: n('rankChatMax', 'Yazılı sohbet: en çok puan', 10, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
-  rank_chat_window_min: n('rankChatWindowMin', 'Yazılı sohbet: değerlendirme aralığı', 10, 1, 120, ' dk', 'Mesajlar bu kadar dakikalık son pencerede sayılır.'),
+  rank_chat_on: onOff(CHAT, 'rankChatOn', 'Aktif yazılı sohbet', 'Odanın sohbetine yazan her farklı kişi puan verir.'),
+  rank_chat_max: n(CHAT, 'rankChatMax', 'Yazılı sohbet: en çok puan', 10, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
+  rank_chat_per: n(CHAT, 'rankChatPer', 'Yazılı sohbet: kişi başı puan', 1, 0, 20, '', 'Yazan her farklı kişi bu kadar puan verir; aynı kişinin birden çok mesajı ek puan vermez.'),
+  rank_chat_window_min: n(CHAT, 'rankChatWindowMin', 'Yazılı sohbet: değerlendirme aralığı', 10, 1, 120, ' dk', 'Mesajlar bu kadar dakikalık son pencerede sayılır.'),
 
-  rank_return_on: onOff('rankReturnOn', 'Tekrar gelen kullanıcılar', 'Odaya daha önce gelmiş ve yeniden gelen her farklı kişi puan verir.'),
-  rank_return_per: n('rankReturnPer', 'Tekrar gelen: kişi başı puan', 1, 0, 20, '', 'Tekrar gelen her farklı kişi bu kadar puan verir.'),
-  rank_return_max: n('rankReturnMax', 'Tekrar gelen: en çok puan', 10, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
-  rank_return_window_h: n('rankReturnWindowH', 'Tekrar gelen: geriye bakılan süre', 24, 1, 168, ' sa', 'Kişi odaya bu kadar saat içinde gelmiş olmalı.'),
-  rank_return_gap_min: n('rankReturnGapMin', 'Tekrar gelen: en az ayrı kalma', 30, 1, 1440, ' dk', 'Sürekli gir-çık ile puan toplanmasın: kişi odadan en az bu kadar dakika ayrı kalıp dönmeli.'),
+  rank_return_on: onOff(RET, 'rankReturnOn', 'Tekrar gelen kullanıcılar', 'Odaya daha önce gelmiş ve yeniden gelen her farklı kişi puan verir.'),
+  rank_return_max: n(RET, 'rankReturnMax', 'Tekrar gelen: en çok puan', 10, 0, 100, '', 'Bu kriterden alınabilecek en yüksek puan.'),
+  rank_return_per: n(RET, 'rankReturnPer', 'Tekrar gelen: kişi başı puan', 1, 0, 20, '', 'Tekrar gelen her farklı kişi bu kadar puan verir.'),
+  rank_return_window_h: n(RET, 'rankReturnWindowH', 'Tekrar gelen: geriye bakılan süre', 24, 1, 168, ' sa', 'Kişi odaya bu kadar saat içinde gelmiş olmalı.'),
+  rank_return_gap_min: n(RET, 'rankReturnGapMin', 'Tekrar gelen: en az ayrı kalma', 30, 1, 1440, ' dk', 'Sürekli gir-çık ile puan toplanmasın: kişi odadan en az bu kadar dakika ayrı kalıp dönmeli.'),
+
+  rank_afk_seat_min: n(AFK, 'rankAfkSeatMin', 'Mikrofonda AFK: Balkon’a alma süresi', 60, 0, 600, ' dk', 'Mikrofonda oturup mikrofonu kapalı olan ve bu kadar dakikadır ekrana dokunmayan kişi Balkon’a alınır; 5 dakika önce uyarılır. Mikrofonu açık olan AFK sayılmaz. Oda sahibi, Patron koltuğundaki kişi ve eski uygulamalar alınmaz. 0: kapalı.'),
+  rank_afk_seat_hold_min: n(AFK, 'rankAfkSeatHoldMin', 'Mikrofonda AFK: Balkon’dan sonra bekleme', 15, 0, 240, ' dk', 'Hareketsiz kaldığı için Balkon’a alınan kişi bu kadar dakika mikrofona çıkamaz; denerse “uygulamada olmadığın için sistem tarafından mikrofondan indirildin, N dakika sonra çıkabilirsin” yazar. Süre dolmadan bir mikrofona oturursa yeniden indirilir. 0: bekleme yok.'),
 };
 
 /** The rules from a Canlı ayarlar snapshot (its fields), the document's defaults where one is missing. */

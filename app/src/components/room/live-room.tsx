@@ -66,7 +66,7 @@ import { giftShowOf, type GiftShow } from '@/data/gift-shows';
 import type { Animation } from '@/data/animations';
 import { ROOM, addCue, cueCount, cueTo, emptyStage, endCue, resumeCue, type Cue, type Stage } from '@/lib/fx-queue';
 import { stageRocket, type RocketPlay } from '@/lib/rocket-stage';
-import { bondParts, type Beside } from '@/lib/bond-link';
+import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-link';
 import { BAR_BTN, ChatLine, GiftAnimation, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
 import { micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
@@ -106,7 +106,7 @@ import { useLiveRoomSync } from '@/lib/live/room';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
 import { useApiGames } from '@/lib/live/api-games';
-import { onServerChatClear, onServerCouple, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
+import { onServerAfk, onServerChatClear, onServerCouple, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { clearChatForAll, resetCilve, setCilve, useRoomCilve } from '@/lib/live/cilve';
 import { cilveLeaders } from '@/lib/cilve';
@@ -122,7 +122,7 @@ import { LiveMusicSheet, useRoomMusicPlayer } from '@/components/room/room-music
 import { DjLiveBar, DjLiveSheet } from '@/components/room/dj-live';
 import { liveDjsOf, useDjState } from '@/lib/live/dj-live';
 import { SeatColorSheet } from '@/components/room/seat-color-sheet';
-import { CoupleLinks } from '@/components/room/couple-links';
+import { useSeatCouples } from '@/components/room/couple-links';
 import { roomSeatColorShown, seatColorName } from '@/data/seat-colors';
 import { roomUnmute } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
@@ -174,7 +174,7 @@ import {
   type Result,
 } from '@/lib/room-presence';
 import { kindOf, mergeFeed, type FeedMsg } from '@/lib/chat-feed';
-import { blockedFeature } from '@/lib/remote-control';
+import { blockedFeature, remoteConfig } from '@/lib/remote-control';
 import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutById, modeById, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
@@ -244,7 +244,8 @@ type ComboSpec = { giftId: string; to: string[]; each: number };
 const sameCombo = (a: ComboSpec, b: ComboSpec) => a.giftId === b.giftId && a.each === b.each && a.to.join() === b.to.join();
 /** Taps on the wheel while its send is on the way wait for it; past this many more, a tap is not kept. */
 const COMBO_MORE = 10;
-/** SimilarClub's own community rules, the first line of the chat on every entry (my screen only): short and plain. */
+/** SimilarClub's own community rules, the first line of the chat on every entry (my screen only): short and plain.
+ *  The server's text wins (Canlı ayarlar › Odalar › Odaya girişte SimilarClub uyarısı); this one without an answer. */
 const ROOM_RULES_NOTICE = 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.';
 /** Arrival time of a room event (called from handlers and effects, never while rendering). */
 const stamp = () => Date.now();
@@ -265,6 +266,7 @@ const BOT_REACTIONS = ['duygu-kahkaha', 'duygu-asik', 'duygu-alkis', 'duygu-alev
 const MY_ENTRY_DELAY_MS = 1000;
 const BOT_ENTRY_FX: EntryFx[] = ['dragon', 'vip'];
 const NO_BONDS: RoomBond[] = [];
+const NO_COUPLES: SeatCouple[] = [];
 /** Someone's entry show in a server room, from their own shop look (lib/room-entrance entryPlanOf); null: none. */
 const entryShowOf = (look: Look | undefined, name: string, avatar: string): EntryShow | null => entryShowOfPlan(entryPlanOf(look), name, avatar);
 // What another phone may put over its seat: a sticker of a known pack, or a standard emoji an older app's panel had
@@ -593,7 +595,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [openedAt] = useState(() => Date.now());
   const [messages, setMessages] = useState<ChatMsg[]>(() => [
     // Every entry, on my own screen only: the community rules first.
-    { id: 'w', system: true, notice: true, text: ROOM_RULES_NOTICE },
+    { id: 'w', system: true, notice: true, text: remoteConfig().roomRules ?? ROOM_RULES_NOTICE },
     ...(announcement ? [{ id: 'ann', system: true, text: `📢 ${announcement}` }] : []),
     ...(botOn ? [{ id: 'bot0', bot: true, text: `Merhaba ${ME.name}! ${BOT_TIPS[0]}` }] : []),
     ...(entryInfo && !invisible ? [{ id: 'vip', system: true, text: entryInfo.text }] : []),
@@ -1142,6 +1144,29 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (!real) return;
     return onServerChatClear(id, (by) => wipeChat(by ? userById(toLocal(by)).name : null));
   }, [id, real]);
+  // Mikrofonda AFK: until when I may not take a mic after the server moved me (the server checks it too).
+  const afkHoldUntil = useRef(0);
+  const afkHoldMin = () => Math.max(0, Math.ceil((afkHoldUntil.current - Date.now()) / 60_000));
+  const showAfkHold = () =>
+    showAlert('Şu an mikrofona çıkamazsın', `Uygulamada olmadığın için sistem tarafından mikrofondan indirildin. ${Math.max(1, afkHoldMin())} dakika sonra mikrofona çıkabilirsin.`);
+  // Mikrofonda AFK (server/api/afk-seat-rules.mjs): my warning before the move (a touch keeps me on the mic), and the
+  // room's line when someone was moved to the Balkon.
+  useEffect(() => {
+    if (!real) return;
+    return onServerAfk(id, (n) => {
+      const who = toLocal(n.user);
+      if (n.kind === 'warn') {
+        if (who === 'me') showAlert('Hâlâ burada mısın?', `Mikrofonun kapalı ve uzun süredir ekrana dokunmadın. ${n.left} dakika içinde Balkon'a alınacaksın; kalmak için ekrana dokunman yeterli.`, [{ text: 'Buradayım' }]);
+        return;
+      }
+      if (who === 'me' && n.until) afkHoldUntil.current = n.until;
+      // Taken off again during the wait (an older build took a mic): no second line in the room.
+      if (n.again) return who === 'me' ? showAfkHold() : undefined;
+      addMsg({ system: true, text: who === 'me' ? "Uzun süre hareketsiz kaldığın için Balkon'a alındın" : `${userById(who).name} uzun süre hareketsiz kaldığı için Balkon'a alındı` });
+    });
+    // The room's add-line and the alert read the latest state each time (as the effects above).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, real]);
   // Global hediye (lib/live/global-gift): a global gift sent in another room of my country gets a line here.
   useGlobalGiftLines(id, blocked, addMsg);
   // Room staff's timed mutes (server room only); the note shows on my screen.
@@ -1303,6 +1328,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Bağlar in the room: the mic mark from Lv1, Lv8 joint entrance, Lv10 chat bubble (components/room/room-bonds).
   const roomBondsNow = useRoomBonds(live.members, real);
   const roomBonds = roomBondsNow ?? NO_BONDS;
+  // İlişki (Faz 5): the partners who get the Çift mikrofon bağlantısı, drawn only when they sit side by side on a row
+  // (lib/bond-link). "Efektleri kapat" leaves their plain bond line.
+  const seatCouples = useSeatCouples(allSeats, real);
+  const linkCouples = settings.effectsOff ? NO_COUPLES : seatCouples;
   const [joint, setJoint] = useState<{ list: RoomBond[] | null; state: JointState | null }>({ list: null, state: null });
   // When I came in: a server room's by the voice server's clock (0 until connected), the demo's by this phone's.
   const since = real ? roomMeta.meJoinedAt : openedAt;
@@ -2097,6 +2126,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const removeFromSeat = (userId: string) => leaveSeat(id, userId);
   const sitMe = (index: number) => {
     if (devicesBusy() || offlineBlocked()) return;
+    if (afkHoldMin() > 0) return showAfkHold();
     // From one mic to another (the Patron seat included) the mic stays as it was: off stays off, on stays on.
     const wasOnMic = amSeated;
     const r = takeSeat(id, 'me', index);
@@ -3537,7 +3567,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const uid = allSeats[i];
     // Lv4 bond line: this seat draws the line to the next one behind both frames, the knot of the one from the seat
     // before over them (lib/bond-link).
-    const link = bondParts(roomBonds, allSeats, i, extra?.next, extra?.prev);
+    const link = bondParts(roomBonds, allSeats, i, extra?.next, extra?.prev, linkCouples);
     const host = extra?.slot ? false : (extra?.host ?? i === 0);
     return (
       <Seat
@@ -3645,8 +3675,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             return renderSeat(i, {
               grid: { width: f.slot, size: f.face, top: at.top },
               layer: at.layer,
-              next: i + 1 < allSeats.length && i % f.cols !== f.cols - 1 ? { index: i + 1, gap: 0 } : undefined,
-              prev: i > 0 && i % f.cols !== 0 ? { index: i - 1, gap: 0 } : undefined,
+              ...gridBeside(i, allSeats.length, f.cols),
             });
           })}
         </View>
@@ -4440,8 +4469,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           <Text style={styles.moveText}>{userById(moving).name} için boş bir koltuğa dokun · iptal için buraya dokun</Text>
         </Pressable>
       )}
-      {/* İlişki (Faz 5): the link between two partners' mics (components/room/couple-links). */}
-      <CoupleLinks seats={allSeats} views={seatViews} real={real} />
       {bursts.length > 0 && <GiftBursts bursts={bursts} onDone={(k) => setBursts((b) => b.filter((x) => x.key !== k))} />}
       {flights.length > 0 && <GiftFlights flights={flights} onDone={(k) => setFlights((f) => f.filter((x) => x.key !== k))} />}
       {/* Oda roketi shortcut: one tap from the room while the room's rocket is on. */}

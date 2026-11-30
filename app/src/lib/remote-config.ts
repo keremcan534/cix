@@ -15,6 +15,8 @@ export type RemoteConfig = {
   minVersion: string | null;
   updateUrl: string | null;
   notice: string | null;
+  /** The SimilarClub notice on entering a room (Canlı ayarlar › Odalar); null: the app's own (an older server). */
+  roomRules: string | null;
   /** Yönetim's website (Canlı ayarlar › Yönetim sitesi): set, Ayarlar › Yönetim opens it instead of the in-app
    *  screen; null keeps the screen (an older server sends none). */
   adminSite: string | null;
@@ -33,7 +35,7 @@ export type RemoteConfig = {
 
 const VERIFY_OFF: VerifyFlags = { sms: false, whatsapp: false };
 /** Nothing set: what the app uses before the first answer, and without a server. */
-export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, notice: null, adminSite: null, featuresOff: [], gamesOff: [], gamesStaff: [], v: 0, signIn: null, verify: VERIFY_OFF };
+export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, notice: null, roomRules: null, adminSite: null, featuresOff: [], gamesOff: [], gamesStaff: [], v: 0, signIn: null, verify: VERIFY_OFF };
 
 const GAME_ID = /^[a-z0-9_]{1,30}$/;
 /** A list of game ids as the server sends it; anything else is left out. */
@@ -64,6 +66,7 @@ export function parseConfig(raw: unknown): RemoteConfig {
     minVersion: min && parseVersion(min) ? min : null,
     updateUrl: url && /^https:\/\/\S+$/.test(url) ? url : null,
     notice: str(r.notice, 300),
+    roomRules: str(r.roomRules, 400),
     adminSite: site && /^https:\/\/[^\s/]+\.\S{2,}$/.test(site) ? site : null,
     featuresOff: Array.isArray(r.featuresOff) ? [...new Set(r.featuresOff.filter(isFeature))] : [],
     gamesOff: gameIdsOf(r.gamesOff),

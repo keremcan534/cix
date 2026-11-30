@@ -124,11 +124,17 @@ const siteOf = (v) => {
   return s.length <= 200 && SITE_RE.test(s) ? s : '';
 };
 
+/** The room entry notice as the app had it compiled (app/src/components/room/live-room.tsx, 28 Nov 2026). */
+export const ROOM_RULES_NOTICE = 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.';
+/** Words of chance play the new app must never get from the server (test/app-words.test.mjs has the full list). */
+const STORE_WORDS = /casino|kasino|jackpot|lucky|kumar|bahis|rulet|poker|piyango|gambl|wager|lottery|şanslı|oyun salonu|rüzgâr gülü|pachinko|bilye/iu;
+
 /** What each key means when it is null (or has no row): today's constants and the .env values of `e`. */
 export function defaultsOf(e = process.env) {
   const cfg = configOf(e);
   return {
     features_off: [],
+    room_rules_notice: ROOM_RULES_NOTICE,
     notice: cfg.notice,
     min_version: cfg.minVersion,
     // The deploy writes ADMIN_SITE (server.yml) once the finance panel it put up has all of Yönetim's pages.
@@ -1280,6 +1286,28 @@ export const REGISTRY = {
       return out.join(' ') || 'Görünür bir etkisi yok.';
     },
   },
+  // The SimilarClub notice that opens the chat on every room entry (owners, 30 Nov 2026: editable here; the short text
+  // stays). An app since then shows this text (GET /api/config roomRules); an older one its own compiled copy. A group of its own: the app's
+  // Yönetim shows Odalar as numbers (live-settings-format ROOM_NUMBER_KEYS).
+  room_rules_notice: {
+    field: 'roomRulesNotice',
+    group: 'Odaya giriş uyarısı',
+    label: 'Odaya girişte SimilarClub uyarısı',
+    help: 'Odaya her girişte sohbetin ilk satırında "SimilarClub" başlığıyla görünen kural uyarısı, en çok 400 karakter. Boş bırakılamaz. Mağaza incelemesine takılmasın diye şans oyunu sözleri (kumar, bahis, şanslı…) yazılamaz. Eski uygulamalar kendi kısa metnini gösterir.',
+    type: 'text',
+    bounds: { max: 400 },
+    parse(v) {
+      if (typeof v !== 'string') bad('Uyarı metin olmalı');
+      const s = v.trim();
+      if (!s) bad('Uyarı boş olamaz');
+      if (s.length > 400) bad('Uyarı en çok 400 karakter olabilir');
+      if (CONTROL.test(s)) bad('Uyarıda satır sonu dışında özel karakter olamaz');
+      if (STORE_WORDS.test(s)) bad('Uyarıda şans oyunu sözü olamaz (mağaza incelemesi)');
+      return s;
+    },
+    big: () => false,
+    impact: (before, after) => `Odaya girişte şu uyarı görünür: "${after}"`,
+  },
   notice: {
     field: 'notice',
     group: 'Acil durum',
@@ -2042,6 +2070,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     v,
     featuresOff: readOnlySet([...envOff, ...val('features_off').filter((f) => !envOff.includes(f))]),
     notice: notice === '' ? null : notice,
+    roomRulesNotice: val('room_rules_notice'),
     minVersion: val('min_version'),
     adminSite: val('admin_site') || null,
     giftsHidden: readOnlySet(val('gifts_hidden')),

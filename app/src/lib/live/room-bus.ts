@@ -108,6 +108,9 @@ const roomListeners = new Set<(roomId: string) => void>();
 /** Cilveli Mod changed (server/api/cilve.mjs): read it again. Sohbeti temizle: empty the room's chat. */
 const cilveListeners = new Set<(roomId: string) => void>();
 const chatClearListeners = new Set<(roomId: string, by: string | null) => void>();
+/** Mikrofonda AFK (server/api/afk-seat-rules.mjs): 'warn' (minutes left) or 'moved', about `user` (a server id). */
+export type AfkNews = { kind: 'warn' | 'moved'; user: string; left: number; until: number | null; again: boolean };
+const afkListeners = new Set<(roomId: string, news: AfkNews) => void>();
 /** A bag packet: which bag, and whether it is the draw's (the bag was just drawn) rather than a new bag. */
 /**
  * The room's rocket (server/api/room-rocket.mjs): a level launched, then who won what (a few words per prize, as the
@@ -269,6 +272,9 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
     if (isServerRoom(raw)) return roomListeners.forEach((l) => l(roomId));
     // Cilveli Mod and Sohbeti temizle (server/api/cilve.mjs): only the server sends these, so no phone can fake them.
     if (isServerCilve(raw)) return cilveListeners.forEach((l) => l(roomId));
+    // Mikrofonda AFK: only the server sends these (server/api/room-rank.mjs).
+    const afk = parseAfk(raw);
+    if (afk) return afkListeners.forEach((l) => l(roomId, afk));
     if (isServerChatClear(raw)) {
       const by = (raw as Record<string, unknown>).by;
       return chatClearListeners.forEach((l) => l(roomId, typeof by === 'string' && by.length <= 64 ? by : null));
@@ -368,6 +374,21 @@ export const isServerRoom = (raw: unknown) => !!raw && typeof raw === 'object' &
 export const isServerCilve = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'cilve';
 /** The server's Sohbeti temizle packet: the room's staff cleared the chat for everyone. */
 export const isServerChatClear = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'chatClear';
+/** The server's Mikrofonda AFK packets ({ type: 'afkWarn', user, left } / { type: 'afkSeat', user }); null for anything else. */
+export function parseAfk(raw: unknown): AfkNews | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Record<string, unknown>;
+  if ((p.type !== 'afkWarn' && p.type !== 'afkSeat') || typeof p.user !== 'string' || !p.user || p.user.length > 64) return null;
+  const left = typeof p.left === 'number' && Number.isFinite(p.left) ? Math.min(60, Math.max(1, Math.round(p.left))) : 5;
+  const until = typeof p.until === 'number' && Number.isFinite(p.until) && p.until > 0 ? p.until : null;
+  return { kind: p.type === 'afkWarn' ? 'warn' : 'moved', user: p.user, left, until, again: p.again === true };
+}
+/** Mikrofonda AFK news in this room; returns the unsubscribe. */
+export function onServerAfk(roomId: string, fn: (news: AfkNews) => void) {
+  const l = (r: string, n: AfkNews) => r === roomId && fn(n);
+  afkListeners.add(l);
+  return () => void afkListeners.delete(l);
+}
 /** An older server's room bag packet, dropped here: the room bag is not in the app. */
 export const isServerBag = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'bag';
 

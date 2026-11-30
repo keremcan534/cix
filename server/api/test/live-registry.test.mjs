@@ -40,6 +40,7 @@ describe('defaults are today', () => {
   test('an empty table changes nothing', () => {
     assert.deepEqual(defaultsOf({}), {
       features_off: [],
+      room_rules_notice: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
       notice: null,
       min_version: null,
       admin_site: '',
@@ -205,6 +206,8 @@ describe('defaults are today', () => {
       room_cap_lv14: 3000,
       room_cap_lv15: 5000,
       rank_every_sec: 60,
+      rank_afk_seat_min: 60,
+      rank_afk_seat_hold_min: 15,
       rank_afk_min: 10,
       rank_min_stay_sec: 60,
       rank_users_on: 1,
@@ -437,6 +440,7 @@ describe('defaults are today', () => {
   test('only the agreed keys; never the ones that need a deploy', () => {
     assert.deepEqual(Object.keys(REGISTRY), [
       'features_off',
+      'room_rules_notice',
       'notice',
       'campaign',
       'gifts_hidden',
@@ -600,32 +604,34 @@ describe('defaults are today', () => {
       'room_cap_lv14',
       'room_cap_lv15',
       'rank_every_sec',
-      'rank_afk_min',
       'rank_min_stay_sec',
+      'rank_afk_min',
       'rank_users_on',
-      'rank_users_per',
       'rank_users_max',
+      'rank_users_per',
       'rank_voice_on',
-      'rank_voice_per',
       'rank_voice_max',
+      'rank_voice_per',
       'rank_voice_min_sec',
       'rank_voice_window_min',
       'rank_stay_on',
-      'rank_stay_per_min',
       'rank_stay_max',
+      'rank_stay_per_min',
       'rank_gift_on',
-      'rank_gift_coins',
       'rank_gift_max',
+      'rank_gift_coins',
       'rank_gift_window_min',
       'rank_chat_on',
-      'rank_chat_per',
       'rank_chat_max',
+      'rank_chat_per',
       'rank_chat_window_min',
       'rank_return_on',
-      'rank_return_per',
       'rank_return_max',
+      'rank_return_per',
       'rank_return_window_h',
       'rank_return_gap_min',
+      'rank_afk_seat_min',
+      'rank_afk_seat_hold_min',
       'rel_answer_hours',
       'rel_refuse_cooldown_days',
       'rel_min_age',
@@ -876,6 +882,17 @@ describe('validate', () => {
     assert.equal(validate('notice', 'ş'.repeat(300)).length, 300);
     refused(() => validate('notice', 'x'.repeat(301)), /300/);
     refused(() => validate('notice', 'a\u0007b'), /özel karakter/);
+  });
+
+  test('odaya giriş uyarısı: varsayılan kısa metin, boş olamaz, en çok 400, şans oyunu sözü yok', () => {
+    assert.equal(DEFAULTS.room_rules_notice, 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.');
+    assert.equal(snapshotOf([]).roomRulesNotice, DEFAULTS.room_rules_notice);
+    assert.equal(validate('room_rules_notice', '  Kurallara uy.  '), 'Kurallara uy.');
+    assert.equal(validate('room_rules_notice', 'ş'.repeat(400)).length, 400);
+    refused(() => validate('room_rules_notice', '   '), /boş/);
+    refused(() => validate('room_rules_notice', 'x'.repeat(401)), /400/);
+    refused(() => validate('room_rules_notice', 'Kumar yasak.'), /şans oyunu/);
+    refused(() => validate('room_rules_notice', 'Şanslı ol'), /şans oyunu/);
   });
 
   test('campaign: 5–50 in steps of 5, starts within 30 days, lasts 1 h – 14 days', () => {

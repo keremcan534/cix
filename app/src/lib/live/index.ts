@@ -424,7 +424,7 @@ export function roomOf(r: api.ServerRoom): Room {
   const chips: Room['serverChips'] =
     r.pk === undefined
       ? roomChips.get(r.id)
-      : { pk: !!r.pk, ...(r.agency && { agency: r.agency.name }), ...(r.family && { family: r.family.name }), ...(typeof r.family?.tag === 'string' && r.family.tag && { familyTag: r.family.tag.slice(0, 6) }), ...(r.family?.membersOnly === true && { familyLocked: true }), ...(r.weekRank && { weekRank: r.weekRank }) };
+      : { pk: !!r.pk, ...(r.agency && { agency: r.agency.name }), ...(r.family && { family: r.family.name }), ...(typeof r.family?.tag === 'string' && r.family.tag && { familyTag: r.family.tag.slice(0, 8) }), ...(r.family?.membersOnly === true && { familyLocked: true }), ...(r.weekRank && { weekRank: r.weekRank }) };
   if (chips) {
     room.serverChips = chips;
     roomChips.set(r.id, chips);

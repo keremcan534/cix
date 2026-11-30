@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: J; src: url(PlusJakartaSans_800ExtraBold.ttf); font-weight: 800; }
+@font-face { font-family: J; src: url(PlusJakartaSans_700Bold.ttf); font-weight: 700; }
+@font-face { font-family: J; src: url(PlusJakartaSans_600SemiBold.ttf); font-weight: 600; }
+html, body { margin: 0; padding: 0; }
+body { width: 1080px; height: 1920px; overflow: hidden; position: relative; font-family: J; background: #12061a; }
+.abs { position: absolute; }
+/* Night sky: plum to deep violet, a warm rose glow behind the stage. */
+.sky { inset: 0; background:
+  radial-gradient(ellipse 900px 700px at 50% 1180px, rgba(255, 95, 162, .55), transparent 70%),
+  radial-gradient(ellipse 700px 500px at 50% 420px, rgba(120, 70, 255, .35), transparent 70%),
+  linear-gradient(180deg, #0b0420 0%, #1d0a33 35%, #3a0f3f 62%, #1a0716 100%); }
+/* Spotlight beams from the top corners and the middle. */
+.beam { top: -200px; width: 260px; height: 2000px; transform-origin: 50% 0; filter: blur(14px); mix-blend-mode: screen;
+  background: linear-gradient(180deg, rgba(255, 236, 200, .55), rgba(255, 190, 120, .18) 45%, transparent 80%); }
+.b1 { left: 40px; transform: rotate(-24deg); }
+.b2 { left: 780px; transform: rotate(24deg); }
+.b3 { left: 140px; transform: rotate(-9deg); opacity: .55; background: linear-gradient(180deg, rgba(255,120,200,.55), rgba(255,120,200,.12) 50%, transparent 80%); }
+.b4 { left: 680px; transform: rotate(9deg); opacity: .55; background: linear-gradient(180deg, rgba(110,220,255,.55), rgba(110,220,255,.12) 50%, transparent 80%); }
+/* Velvet curtains at the sides, draped back. */
+.curtain { top: 0; width: 230px; height: 1920px; background:
+  repeating-linear-gradient(90deg, rgba(0,0,0,.42) 0 10px, rgba(255,255,255,.05) 22px, rgba(0,0,0,.35) 38px, rgba(0,0,0,.5) 46px),
+  linear-gradient(180deg, #8d1150, #5a0730 55%, #2b0418); box-shadow: 0 0 60px rgba(0,0,0,.7); }
+.cl { left: 0; clip-path: polygon(0 0, 100% 0, 78% 22%, 55% 48%, 40% 62%, 52% 80%, 70% 100%, 0 100%); }
+.cr { right: 0; transform: scaleX(-1); clip-path: polygon(0 0, 100% 0, 78% 22%, 55% 48%, 40% 62%, 52% 80%, 70% 100%, 0 100%); }
+.valance { top: 0; left: 0; right: 0; height: 150px;
+  background: radial-gradient(ellipse 140px 110px at 50% 0, #a0124f 0, #7d0b3c 55%, #f6bd60 57%, #f6bd60 60%, transparent 62%) -10px 0 / 270px 150px repeat-x,
+    linear-gradient(180deg, #4d0627, #7d0b3c) 0 0 / 100% 46px no-repeat;
+  filter: drop-shadow(0 14px 20px rgba(0,0,0,.65)); }
+.tassel { top: 46px; height: 6px; width: 100%; background: linear-gradient(90deg, #a8731f, #ffe7a8 50%, #a8731f); box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+/* Stage floor: a glowing gold-rimmed ellipse. */
+.stage { left: 170px; width: 740px; top: 1395px; height: 200px; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 35%, #ffd6ec 0%, #ff7fbd 18%, #8e2a7a 52%, #2b0b33 75%);
+  box-shadow: 0 0 0 10px #f6bd60, 0 0 0 16px #7a4a14, 0 0 90px 30px rgba(255, 120, 190, .55), inset 0 -40px 80px rgba(0,0,0,.6); }
+.stage2 { left: 60px; width: 960px; top: 1470px; height: 270px; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 30%, #6a1f5e, #2a0a2a 60%, #12040f); box-shadow: 0 0 0 8px #b7832e, 0 0 0 13px #4a2a0a, 0 -10px 70px rgba(255,140,200,.45); }
+.steps { left: 60px; width: 960px; top: 1605px; height: 150px; background: repeating-linear-gradient(180deg, rgba(255,231,168,.0) 0 26px, rgba(255,231,168,.35) 27px 29px);
+  -webkit-mask: radial-gradient(ellipse 480px 150px at 50% 0, #000 98%, transparent 100%); opacity: .7; }
+.floorglow { left: 0; right: 0; top: 1700px; height: 220px; background: linear-gradient(180deg, transparent, #0d0310 70%); }
+/* The mark, glowing over the stage. */
+.halo { left: 190px; top: 840px; width: 700px; height: 700px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,.55), rgba(255,140,210,.35) 30%, rgba(120,140,255,.18) 55%, transparent 70%); filter: blur(8px); }
+.ring { left: 215px; top: 865px; width: 650px; height: 650px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 8%, rgba(255,231,168,.95) 14%, transparent 22% 48%, rgba(120,230,255,.9) 58%, transparent 66% 80%, rgba(255,110,180,.95) 88%, transparent 96%);
+  -webkit-mask: radial-gradient(circle, transparent 61%, #000 62%, #000 64%, transparent 65%); filter: blur(1.5px) drop-shadow(0 0 12px #fff); }
+.logo { left: 260px; top: 905px; width: 560px; height: 560px; background: url(logo.png) center / 100% no-repeat;
+  -webkit-mask: radial-gradient(circle at 50% 46%, #000 52%, transparent 66%); filter: drop-shadow(0 0 40px rgba(255,120,200,.8)); }
+/* Words. */
+.brand { top: 225px; left: 0; right: 0; text-align: center; font-weight: 700; font-size: 40px; letter-spacing: 14px; color: #ffe7b0;
+  text-shadow: 0 0 18px rgba(246,189,96,.7); }
+.brand i { display: inline-block; width: 150px; height: 3px; vertical-align: middle; margin: 0 26px 8px; background: linear-gradient(90deg, transparent, #f6bd60); }
+.brand i:last-child { background: linear-gradient(90deg, #f6bd60, transparent); }
+.big { left: 0; right: 0; text-align: center; font-weight: 800; line-height: .9; letter-spacing: 4px;
+  background: linear-gradient(180deg, #fff8dc 0%, #ffe39a 22%, #f6bd60 48%, #c47d1c 62%, #ffe7a8 78%, #f6bd60 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 6px 0 #6b3a06) drop-shadow(0 0 28px rgba(255, 190, 90, .75)); }
+.cok { top: 315px; font-size: 220px; }
+.yak { top: 520px; font-size: 168px; letter-spacing: 2px; }
+.pill { top: 745px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 20px 52px; border-radius: 999px; font-weight: 700; font-size: 42px; color: #fff;
+  background: linear-gradient(90deg, rgba(255,95,162,.35), rgba(140,90,255,.35)); border: 2px solid rgba(255, 231, 168, .75);
+  box-shadow: 0 0 40px rgba(255,95,162,.45), inset 0 0 24px rgba(255,255,255,.15); text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+.foot { top: 1790px; left: 0; right: 0; text-align: center; font-weight: 600; font-size: 40px; color: #ffd9ec; letter-spacing: 1px; text-shadow: 0 0 16px rgba(255,95,162,.8); }
+.foot b { color: #ffe39a; font-weight: 800; }
+.dot { border-radius: 50%; mix-blend-mode: screen; }
+.spark { width: 6px; height: 6px; background: #fff; border-radius: 50%; box-shadow: 0 0 10px 3px rgba(255,231,168,.9); }
+.star { width: 46px; height: 46px; background: radial-gradient(circle, #fff 0 8%, transparent 9%),
+  linear-gradient(90deg, transparent 47%, rgba(255,255,255,.95) 50%, transparent 53%), linear-gradient(0deg, transparent 47%, rgba(255,255,255,.95) 50%, transparent 53%);
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 70%); filter: drop-shadow(0 0 6px #ffe7a8); }
+.conf { width: 14px; height: 30px; border-radius: 3px; opacity: .9; }
+</style></head>
+<body>
+<div class="abs sky"></div>
+<div class="abs beam b1"></div><div class="abs beam b2"></div><div class="abs beam b3"></div><div class="abs beam b4"></div>
+<div id="fx"></div>
+<div class="abs stage2"></div>
+<div class="abs steps"></div>
+<div class="abs stage"></div>
+<div class="abs floorglow"></div>
+<div class="abs halo mark"></div>
+<div class="abs ring mark"></div>
+<div class="abs logo mark"></div>
+<div class="abs curtain cl"></div><div class="abs curtain cr"></div>
+<div class="abs valance"></div><div class="abs tassel"></div>
+<div class="words">
+  <div class="abs brand"><i></i>SIMILAR CLUB<i></i></div>
+  <div class="abs big cok">ÇOK</div>
+  <div class="abs big yak">YAKINDA</div>
+  <div class="abs pill">✦ Büyük bir etkinlik geliyor ✦</div>
+  <div class="abs foot">Takipte kal, <b>ilk sen</b> haberdar ol!</div>
+</div>
+<script>
+const sahne = location.search.includes('sahne');
+if (sahne) { document.querySelector('.words').remove(); document.querySelectorAll('.mark').forEach((e) => e.remove()); }
+// Seeded random so both versions share one sky.
+let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+const fx = document.getElementById('fx');
+const add = (cls, css) => { const d = document.createElement('div'); d.className = 'abs ' + cls; Object.assign(d.style, css); fx.appendChild(d); };
+// Bokeh.
+for (let i = 0; i < 46; i++) { const z = 14 + r() * 70; const c = ['255,95,162', '255,231,168', '120,220,255', '180,130,255'][i % 4];
+  add('dot', { left: r() * 1080 + 'px', top: 120 + r() * 1500 + 'px', width: z + 'px', height: z + 'px', background: `radial-gradient(circle, rgba(${c},.55), rgba(${c},0) 70%)`, filter: `blur(${r() * 3}px)` }); }
+// Sparks and stars.
+const free = (y) => sahne || !((y > 200 && y < 300) || (y > 740 && y < 880) || y > 1760);
+for (let i = 0; i < 70; i++) { const y = 100 + r() * 1650; if (free(y)) add('spark', { left: r() * 1080 + 'px', top: y + 'px', opacity: .4 + r() * .6, transform: `scale(${.5 + r()})` }); }
+for (let i = 0; i < 12; i++) add('star', { left: 60 + r() * 960 + 'px', top: 140 + r() * 1300 + 'px', transform: `scale(${.6 + r() * 1.1}) rotate(${r() * 40}deg)` });
+// Gold and pink confetti falling.
+for (let i = 0; i < 40; i++) add('conf', { left: r() * 1080 + 'px', top: 120 + r() * 1350 + 'px', transform: `rotate(${r() * 360}deg) scale(${.6 + r() * .6})`,
+  background: ['linear-gradient(#ffe7a8,#c98a24)', 'linear-gradient(#ff9ccb,#d02e78)', 'linear-gradient(#bfefff,#38b6d8)'][i % 3] });
+</script>
+</body></html>

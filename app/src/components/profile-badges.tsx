@@ -56,6 +56,9 @@ export function GenderChip({ user, owner, size = 'sm' }: { user: User; owner?: b
 }
 
 /** tag and level: a live family's (Aile Faz 2), drawn on its pill. */
+/** A family's short tag: at most 8 letters (server families.mjs, Kur and Ayarlar forms). */
+export const FAMILY_TAG_MAX = 8;
+
 export type Affiliation = { emoji?: string; name: string; sub: string; href?: Href; tag?: string; level?: number };
 
 /**
@@ -86,7 +89,7 @@ export function useAffiliations(user: User): { agency: Affiliation | null; kabil
     // /aile shows my own family; someone else's opens as a preview there (with join), unless it is mine too.
     const rank = typeof f?.rank === 'string' && (RANKS as string[]).includes(f.rank) ? (f.rank as FamilyRank) : null;
     const level = typeof f?.level === 'number' && Number.isSafeInteger(f.level) && f.level > 0 ? f.level : undefined;
-    const tag = typeof f?.tag === 'string' && f.tag ? f.tag.slice(0, 6) : undefined;
+    const tag = typeof f?.tag === 'string' && f.tag ? f.tag.slice(0, FAMILY_TAG_MAX) : undefined;
     const kabile: Affiliation | null = f
       ? { name: f.name, sub: [rank ? RANK_NAME[rank] : ROLE_NAME[f.role], level && `Lv.${level}`].filter(Boolean).join(' · '), tag, level, href: isMe || mineTies?.family?.id === f.id ? '/aile' : `/aile?id=${f.id}` }
       : null;
@@ -150,7 +153,7 @@ export function AffiliationPills({ user, glassy }: { user: User; glassy?: boolea
       ) : null
       /* No "Ajans yok · Katıl" (owners, 29 Nov 2026): joining an agency is only Ben › Yayıncı ol, for women. */}
       {kabile ? (
-        <Pill icon="people" label={kabile.name} emoji={kabile.emoji} tag={kabile.tag} level={kabile.level} a11y={`Aile: ${kabile.name}, ${kabile.sub}`} href={kabile.href} glassy={glassy} />
+        <Pill icon="people" label={kabile.tag || kabile.name} emoji={kabile.tag ? undefined : kabile.emoji} a11y={`Aile: ${kabile.name}, ${kabile.sub}`} href={kabile.href} glassy={glassy} />
       ) : (
         isMe && known && <Pill icon="people" label="Aile yok · Katıl" empty a11y="Aile: yok. Bir aileye katıl" href={KABILE_ROUTES.profile} glassy={glassy} />
       )}
