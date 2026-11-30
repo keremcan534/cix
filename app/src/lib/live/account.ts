@@ -7,6 +7,7 @@ import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
 import { googleAvailable, googleIdToken, googleSignOut } from '@/lib/google-sign-in';
 import { applyServerUser, liveMode, liveSignIn, message, toServer } from '@/lib/live';
+import { resetNotices } from '@/lib/live/notices';
 import { stopPush } from '@/lib/push';
 import { retrySeconds, reusableCode, type SentCode } from '@/lib/verify-code';
 import { isServerId } from '@/data/mock';
@@ -104,12 +105,15 @@ export async function liveSignOut() {
   // This phone stops getting the account's notifications (while the session can still say so).
   await stopPush();
   await api.logout();
+  // The bell's Bildirimler count was this account's (lib/live/notices).
+  resetNotices();
   if (google) await googleSignOut();
 }
 
 /** Deletes the account on the server; the caller then clears this phone (store resetAll). */
 export async function deleteLiveAccount() {
   await api.deleteAccount();
+  resetNotices();
   await googleSignOut();
 }
 

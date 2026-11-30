@@ -38,6 +38,13 @@ async function panel(method, path, body, headers = {}, who = WHO) {
 const lastPanelRows = async (n = 5) => (await q("SELECT detail FROM audit_events WHERE action = 'panel.request' ORDER BY id DESC LIMIT $1", [n])).rows.map((x) => x.detail);
 
 describe('Finans paneli API’de', () => {
+  test('GitHub iş akışı "Otomatik mesaj durumu" panel anahtarıyla durum raporunu okur', async () => {
+    const [st, j] = await panel('GET', '/api/admin/auto-chat/status', undefined, {}, { id: 999999999999, email: 'github-actions', name: 'GitHub Actions' });
+    assert.equal(st, 200, j.error);
+    assert.equal(typeof j.streamers.ready, 'number');
+    assert.equal(typeof j.men.candidates, 'number');
+  });
+
   test('anahtar, sunucunun içinden ve listedeki uçlarda; panel kullanıcısı zorunlu', async () => {
     const [ok, list] = await panel('GET', '/api/admin/gifts');
     assert.equal(ok, 200, list.error);

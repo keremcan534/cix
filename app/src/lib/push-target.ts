@@ -26,6 +26,10 @@ export function pushTarget(data: Record<string, unknown> | undefined): Href | nu
       return '/kabile/sohbet';
     case 'withdrawal':
       return '/cuzdan';
+    // SimilarClub Sistem or Similar Ekibi wrote to me (server/api/system-notices.mjs, team.mjs): Mesajlar opens their
+    // chat, where the whole notice is. It opened the notifications before, which never listed it.
+    case 'team':
+      return '/(tabs)/mesajlar?ekip=1' as Href;
     // An invite reward paid (server/api/referrals.mjs): Arkadaşını Getir.
     case 'invite':
       return '/davet';

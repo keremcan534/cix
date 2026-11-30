@@ -1,24 +1,21 @@
 /// <reference types="node" />
 // Room social features of a live build (lib/room-social, server/api/room-social.mjs): a server mic invite as the
-// presence model's, the server poll counted down on the phone, follower invites as notices, the room share's text,
-// the room packets, the push target and the Odalar row chips from the server.
+// presence model's, the server poll counted down on the phone, the room share's text, the room packets, the push
+// target and the Odalar row chips from the server. (Follower invites are Bildirimler notices on the server.)
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import type { FollowerRoomInvite, ServerMicInvite, ServerPoll } from '@/lib/api';
+import type { ServerMicInvite, ServerPoll } from '@/lib/api';
 import { checkText } from '@/lib/contact-filter';
 import { onServerInvite, onServerPoll, reportSignal } from '@/lib/live/room-bus';
 import { pushTarget } from '@/lib/push-target';
 import { FOLLOWER_INVITE_COOLDOWN_MS } from '@/lib/room-invites';
 import {
-  FRESH_INVITE_MS,
-  MAX_INVITE_NOTICES,
   followerInviteAt,
   inviteKey,
   inviteSeat,
   livePoll,
   localInvite,
-  roomInviteNotices,
   roomShareText,
   serverInviteId,
 } from '@/lib/room-social';
@@ -113,26 +110,6 @@ describe('Takipçilere davet ve paylaşım (sunucu)', () => {
     assert.equal(followerInviteAt(0, NOW), undefined);
     assert.equal(followerInviteAt(FOLLOWER_INVITE_COOLDOWN_MS - 60_000, NOW), NOW - 60_000);
     assert.equal(followerInviteAt(FOLLOWER_INVITE_COOLDOWN_MS * 2, NOW), NOW, 'uzun bekleme de en fazla 24 saat');
-  });
-
-  const inv = (id: number, minAgo: number): FollowerRoomInvite => ({ id, room: { id: `room-${id}`, title: `Oda ${id}` }, host: { id: `h${id}`, name: `Sahip ${id}` }, at: new Date(NOW - minAgo * 60_000).toISOString() });
-
-  test('ilk okumada yalnızca son bir saatin davetleri; sonra işaretten yeniler, en yenisi üstte', () => {
-    const first = roomInviteNotices([inv(1, 10), inv(2, FRESH_INVITE_MS / 60_000 + 5)], null, NOW);
-    assert.deepEqual(first.notices.map((n) => n.href), ['/oda/room-1']);
-    assert.equal(first.notices[0].body, 'Sahip 1 seni "Oda 1" odasına davet ediyor');
-    assert.equal(first.mark, NOW - 10 * 60_000);
-    const next = roomInviteNotices([inv(3, 1), inv(4, 2), inv(1, 10)], first.mark, NOW);
-    assert.deepEqual(next.notices.map((n) => n.href), ['/oda/room-4', '/oda/room-3'], 'eskiden yeniye: en yenisi listenin üstüne');
-    assert.equal(next.mark, NOW - 60_000);
-    assert.deepEqual(roomInviteNotices([], next.mark, NOW), { notices: [], mark: next.mark });
-  });
-
-  test('bir seferde en fazla üç davet bildirimi (en yeniler)', () => {
-    const many = [1, 2, 3, 4, 5].map((i) => inv(i, i));
-    const r = roomInviteNotices(many, NOW - 60 * 60_000, NOW);
-    assert.equal(r.notices.length, MAX_INVITE_NOTICES);
-    assert.deepEqual(r.notices.map((n) => n.href), ['/oda/room-3', '/oda/room-2', '/oda/room-1']);
   });
 
   test('paylaşım mesajı iletişim filtresinden geçer ve oda numarasını taşır', () => {

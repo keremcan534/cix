@@ -18,6 +18,7 @@ describe('Bildirime dokununca açılan ekran', () => {
     assert.equal(pushTarget({ type: 'call', from: 'u2', call: '7' }), null, 'çalan arama: uygulama açılır, kart cevaplar');
     assert.equal(pushTarget({ type: 'call', call: '7', missed: 'true' }), '/bildirimler');
     assert.equal(pushTarget({ type: 'moment', id: '3' }), '/bildirimler');
+    assert.equal(pushTarget({ type: 'team', category: 'voice_call' }), '/(tabs)/mesajlar?ekip=1', 'SimilarClub Sistem: Mesajlar’da sohbeti açılır');
     assert.equal(pushTarget(undefined), '/bildirimler');
   });
 

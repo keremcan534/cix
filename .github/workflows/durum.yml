@@ -1,0 +1,76 @@
+name: Otomatik mesaj durumu
+
+# Why automatic messages go or don't, read from the live server (server/api/auto-chat.mjs, GET
+# /api/admin/auto-chat/status): the settings, the sweep's last round and, step by step, how many women streamers may
+# send and how many men may get one. Read only: nothing changes on the server. Run by hand: Actions › "Otomatik mesaj
+# durumu" › Run workflow. The answer is counts only (no names, no ids), because this log is public; nothing from .env
+# is printed. docs/OTOMATIK_MESAJ.md › "Mesajlar gitmiyorsa".
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    env:
+      HOST: ${{ vars.DEPLOY_HOST || '130.61.230.94' }}
+      SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+    steps:
+      - name: Read the status on the server
+        run: |
+          if [ -z "$SSH_KEY" ]; then echo "::error::DEPLOY_SSH_KEY secret is not set (docs/SUNUCU.md)."; exit 1; fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          # Inside the API container, straight to the API with the panel key it already has (server/api/panel.mjs): a
+          # fixed panel user for this workflow, far above the panel's own user numbers.
+          JS='const who = Buffer.from(JSON.stringify({ id: 999999999999, email: "github-actions", name: "GitHub Actions" })).toString("base64url");
+          const r = await fetch(`http://127.0.0.1:${process.env.API_PORT || 7890}/api/admin/auto-chat/status`, { headers: { "X-Panel-Key": process.env.PANEL_API_KEY ?? "", "X-Panel-User": who } });
+          const t = await r.text();
+          if (!r.ok) { console.error(`status ${r.status}: ${t.slice(0, 300)}`); process.exit(1); }
+          process.stdout.write(t);'
+          printf '%s' "$JS" | ssh -i ~/.ssh/deploy "ubuntu@$HOST" "cd /opt/similar && sudo docker compose exec -T api node --input-type=module -" > status.json
+          jq . status.json
+
+      - name: Write the summary
+        run: |
+          jq -r '
+            def n: if . == null then "—" else tostring end;
+            "## Otomatik mesaj durumu",
+            "",
+            "**Ayarlar:** günlük hak \(.settings.autoDaily), iki mesaj arası \(.settings.autoGapMinutes) dk, çevrimiçi sayılma \(.settings.autoOnlineMinutes) dk, bir erkeğe günde en çok \(.settings.autoManDaily), bir erkeğe iki mesaj arası \(.settings.autoManGapMinutes) dk, erkeğin ücretsiz başlangıcı günde \(.settings.openerDaily)."
+              + (if (.settings.off | length) > 0 then " **Kapalı bölümler:** \(.settings.off | join(", "))." else "" end),
+            "",
+            "**Tarama:** " + (if .sweep.on then "açık, \(.sweep.everySeconds) saniyede bir" else "**kapalı**" end)
+              + ". Son tur: \(.sweep.last.at | n), hazır yayıncı \(.sweep.last.ready), uygun erkek \(.sweep.last.men), giden \(.sweep.last.streamer) + \(.sweep.last.opener) başlangıç"
+              + (if .sweep.last.error then ". **Hata:** \(.sweep.last.error)" else "" end) + ".",
+            "",
+            "| Kadın yayıncılar (her adım öncekilerle birlikte) | Sayı |",
+            "| --- | --- |",
+            "| Kadın yayıncı | \(.streamers.streamers) |",
+            "| Otomatik mesajı açık | \(.streamers.sending) |",
+            "| Şu an çevrimiçi | \(.streamers.online) |",
+            "| Bugün hakkı kalmış | \(.streamers.rights) |",
+            "| Son mesajından beri ara dolmuş | \(.streamers.gap) |",
+            "| Cevap bekleyen ücretli mesajı az (hazır) | \(.streamers.ready) |",
+            "",
+            "| Erkekler (her adım öncekilerle birlikte) | Sayı |",
+            "| --- | --- |",
+            "| Erkek hesap | \(.men.men) |",
+            "| Otomatik mesaj almayı açık | \(.men.receiving) |",
+            "| Son 24 saatte uygulamayı açmış | \(.men.day) |",
+            "| Yayıncı değil (ajans sahibi, aile lideri değil) | \(.men.plain) |",
+            "| Yakın zamanda otomatik mesaj almamış | \(.men.gap) |",
+            "| Şu an kendisi yazışmıyor | \(.men.quiet) |",
+            "| Günlük sınırı dolmamış (adaylar) | \(.men.candidates) |",
+            "",
+            "**Erkeğin ücretsiz başlangıcı:** açık \(.openers.turned_on), uygulamada açıklamayı görmüş \(.openers.seen), şu an çevrimiçi \(.openers.online).",
+            "",
+            "**Son 24 saat:** \(.last24h.streamer) otomatik mesaj, \(.last24h.opener) ücretsiz başlangıç, \(.last24h.replied) cevap. Son gönderim: \(.last24h.last | n).",
+            "",
+            "Cinsiyeti seçilmemiş hesap: \(.noGender) (otomatik mesaj ne gönderir ne alır).",
+            "",
+            "Bir kadın yayıncı aynı erkeğe yalnız bir kez yazar; daha önce yazışmış ya da engellemiş ikililere hiç gitmez. Ayrıntı: docs/OTOMATIK_MESAJ.md › Mesajlar gitmiyorsa."
+          ' status.json >> "$GITHUB_STEP_SUMMARY"

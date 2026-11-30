@@ -1,14 +1,14 @@
 // Live mode (lib/live): Profil ziyaretçileri from the server (GET /api/me/visitors, server/api/social.mjs). The visits
 // of the last 7 days are for everyone; who made them comes only with the Abonelik (`visitors` null without it, and
 // `hidden` has the visits without anyone's identity). The Ben tab and Mesajlar read it again each time they come to the
-// front, and so does a visit notice on the live line (lib/live/sync) and a subscription that starts or ends. Another account signed in on this phone starts from
-// nothing. Without a server address nothing here runs.
+// front, and so does a visit on the live line (lib/live/sync; its notice is the server's, in Bildirimler) and a
+// subscription that starts or ends. Another account signed in on this phone starts from nothing. Without a server
+// address nothing here runs.
 import { useIsFocused } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
-import { liveMode, myServerId, rememberUser, toLocal } from '@/lib/live';
-import { visitNotice, type VisitNotice } from '@/lib/visitor-rows';
+import { liveMode, myServerId } from '@/lib/live';
 
 export type Visitors = { count: number; visitors: api.ServerVisitor[] | null; hidden?: api.HiddenVisitor[]; days?: number };
 type Snap = { owner: string | null; data: Visitors | null };
@@ -44,20 +44,6 @@ const mine = (s: Snap) => {
   const me = myServerId();
   return me && s.owner && s.owner !== me ? null : s.data;
 };
-/** What the last read gave (null before one, or when it was another account's). */
-export const lastVisitors = (): Visitors | null => mine(snap);
-
-/**
- * A visit on the live line (`from` only when I may see who: the server leaves it out otherwise): my visitors are
- * read again, then the Bildirimler line, by the name the server's list gives, or "biri".
- */
-export async function visitLineNotice(from: string | null): Promise<VisitNotice> {
-  await refreshVisitors(true);
-  const who = from ? lastVisitors()?.visitors?.find((v) => v.id === from) : undefined;
-  if (who) rememberUser(who);
-  return visitNotice(who ? { id: toLocal(who.id), name: who.name } : null);
-}
-
 /** My visitors on the server: null until read (and always without a server); read again when the screen is in front. */
 export function useVisitors(): Visitors | null {
   const s = useSyncExternalStore(subscribe, () => snap, () => snap);

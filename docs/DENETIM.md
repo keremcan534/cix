@@ -406,7 +406,7 @@ Para çekenlere kimlik + canlı selfie, herkese isteğe bağlı mavi rozet; sağ
   Hesap kapatılmalı; otomatik kapatma yok, yönetim karar verir.
 - **Para:** şart üç yerde: Para Çek, Jeton Noktası'na bozdurma, ajans ödemesi. Hesap sahibinin adı kimlikteki adla
   karşılaştırılır, sonuç finans personeline gösterilir; reddetmez.
-- **Maliyet:** liste fiyatı kimlik 0,33 USD, rozet 0,15 USD. Aylık bütçe Canlı ayarlardan (varsayılan 100 USD); dolunca o
+- **Maliyet (30 Kasım 2026: sahipler Didit'i ücretli kullanacak):** liste fiyatı kimlik 0,33 USD, rozet 0,15 USD. Aylık bütçe Canlı ayarlardan (varsayılan 100 USD); dolunca o
   ay yeni doğrulama açılmaz. Kişi başına günde tür başına 3 deneme.
 - **Panel sayfası yok (sizin kararınız):** görüntülere Didit Business Console'dan bakılır. Bizim kurallarımızın
   incelemeye düşürdüğü kayıtlar (18 yaş altı, cinsiyet uyuşmazlığı, aynı kimlik) ve yüz taramasız elle doğrulama

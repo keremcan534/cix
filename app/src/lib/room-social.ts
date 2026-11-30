@@ -1,7 +1,7 @@
 // Room social features of a live build (server/api/room-social.mjs) in the shapes the room screen and the Odalar tab
 // already draw for the demo: a server mic invite as the presence model's invite, the server poll as the poll card's,
-// follower invites as notices, the room share's message. Pure, so the node tests check it.
-import type { FollowerRoomInvite, ServerMicInvite, ServerPoll } from '@/lib/api';
+// the room share's message. Pure, so the node tests check it. (Follower invites are Bildirimler notices on the server.)
+import type { ServerMicInvite, ServerPoll } from '@/lib/api';
 import { FOLLOWER_INVITE_COOLDOWN_MS, roomInviteText } from '@/lib/room-invites';
 import type { MicInvite } from '@/lib/room-presence';
 
@@ -63,37 +63,6 @@ export function livePoll(p: ServerPoll, endsAt: number, now: number): LivePoll {
 // --- Follower invites ----------------------------------------------------------------------------------------
 /** When the room's account last invited its followers, on this phone's clock, from the server's wait (none: free). */
 export const followerInviteAt = (waitMs: number, now: number) => (waitMs > 0 ? now - (FOLLOWER_INVITE_COOLDOWN_MS - Math.min(waitMs, FOLLOWER_INVITE_COOLDOWN_MS)) : undefined);
-
-export type RoomInviteNotice = { kind: 'social'; icon: 'mic'; title: string; body: string; href: string };
-/** At most this many room invites become notices at once (the newest). */
-export const MAX_INVITE_NOTICES = 3;
-/** On a phone's first read, invites this recent are still told; older ones only set the mark. */
-export const FRESH_INVITE_MS = 60 * 60_000;
-
-/**
- * Room invites from accounts I follow (GET /api/me/room-invites) as Bildirimler notices. `seen` is the newest invite
- * time already told (server ms), or null on this phone's first read: then only the last hour's are told.
- */
-export function roomInviteNotices(invites: readonly FollowerRoomInvite[], seen: number | null, now: number): { notices: RoomInviteNotice[]; mark: number } {
-  const at = (i: FollowerRoomInvite) => Date.parse(i.at) || 0;
-  const mark = invites.reduce((t, i) => Math.max(t, at(i)), seen ?? 0);
-  const after = seen ?? now - FRESH_INVITE_MS;
-  const fresh = invites
-    .filter((i) => at(i) > after)
-    .sort((a, b) => at(b) - at(a))
-    .slice(0, MAX_INVITE_NOTICES)
-    // Oldest first, so the newest ends up on top of the list.
-    .reverse();
-  return {
-    notices: fresh.map((i) =>
-      // A room I follow opened (server/api/room-follow.mjs): told the same way, with its own words.
-      i.kind === 'open'
-        ? { kind: 'social', icon: 'mic', title: 'Takip ettiğin oda açıldı', body: `"${i.room.title}" odası şimdi açık`, href: `/oda/${i.room.id}` }
-        : { kind: 'social', icon: 'mic', title: 'Oda daveti', body: `${i.host.name} seni "${i.room.title}" odasına davet ediyor`, href: `/oda/${i.room.id}` },
-    ),
-    mark,
-  };
-}
 
 // --- Share -----------------------------------------------------------------------------------------------------
 /**

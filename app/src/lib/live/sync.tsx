@@ -1,8 +1,10 @@
 // Live mode background sync (lib/live): while signed in, keeps the balance and the Gelir locks in step with the
-// server (a gift someone sends from another phone shows up here within seconds), polls direct messages and
-// passes on the contact filter's refusals made on this phone, and tells me about new followers. On signing in it also takes the server's follow
-// and block lists (a reinstall or a new sign-in starts from them). An open chat reads its own thread more often
-// (lib/live/messages useLiveThread).
+// server (a gift someone sends from another phone shows up here within seconds), polls direct messages,
+// passes on the contact filter's refusals made on this phone, and keeps the bell's Bildirimler count (lib/live/notices).
+// On signing in it also takes the server's follow and block lists (a reinstall or a new sign-in starts from them). An
+// open chat reads its own thread more often (lib/live/messages useLiveThread). New followers, profile visits and room
+// invites are no longer turned into notices on this phone: the server keeps them in Bildirimler (server/api/notices.mjs),
+// the same on every phone and while the app is closed.
 // Mounted once above the stack (app/_layout); renders nothing and does nothing without a server address.
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
@@ -14,10 +16,9 @@ import { liveMode, liveSignIn, message, refreshEarnings, refreshWallet } from '@
 import { resumePurchases } from '@/lib/live/billing';
 import { resumeVip } from '@/lib/live/vip';
 import { loadBlocks, loadFollowing } from '@/lib/live/blocks';
-import { checkNewFollowers } from '@/lib/live/follows';
-import { checkRoomInvites } from '@/lib/live/room-social';
 import { lineOpen, onLine, startLiveLine } from '@/lib/live/live-line';
-import { refreshVisitors, visitLineNotice } from '@/lib/live/visitors';
+import { noticeHeard, refreshNoticeCount, resetNotices, setMutedTypes } from '@/lib/live/notices';
+import { refreshVisitors } from '@/lib/live/visitors';
 import { takeGlobalGiftEvent } from '@/lib/live/global-gift';
 import { pollMessages } from '@/lib/live/messages';
 import { loadPrivacy } from '@/lib/live/privacy';
@@ -27,6 +28,7 @@ import { onRank, refreshRank } from '@/lib/live/rank';
 import { daysLeftOf } from '@/lib/rank-core';
 import { settleWithdrawals } from '@/lib/live/withdraw';
 import { startRoomActivity, stopRoomActivity } from '@/lib/live/room-activity';
+import { mutedTypes } from '@/lib/notices-core';
 import { startPush } from '@/lib/push';
 import { useApp } from '@/store';
 
@@ -42,6 +44,12 @@ export function LiveSync() {
     appRef.current = app;
   });
   const name = app.me.name;
+
+  // The types my Bildirim tercihleri mute go with every Bildirimler read, so the bell's count and the list agree.
+  const muted = mutedTypes(app.settings).join(',');
+  useEffect(() => {
+    if (liveMode()) setMutedTypes(muted ? muted.split(',') : []);
+  }, [muted]);
 
   // Room and group chats, moments, room polls … are refused on this phone and never reach the server, so the
   // refusal is reported for the moderators' count: its kind and place only, never the text. Best effort.
@@ -80,7 +88,6 @@ export function LiveSync() {
     let running = false;
     let again = false;
     let resumed = false;
-    let invitesDue = false;
     const run = async () => {
       // A nudge from the live line while a run is going: one more run right after it, so nothing waits a tick.
       if (running) {
@@ -113,6 +120,8 @@ export function LiveSync() {
           void refreshBag();
           // My Rütbe (lib/live/rank; the store takes the tier and days).
           void refreshRank();
+          // The bell's Bildirimler count (lib/live/notices).
+          void refreshNoticeCount();
         } else {
           // A rejected withdrawal gives diamonds back: known before the balance is read, so it isn't a gift.
           await settleWithdrawals().catch(() => {});
@@ -121,20 +130,17 @@ export function LiveSync() {
           if (tick % 4 === 0) void refreshRank();
         }
         if (alive) await pollMessages(appRef.current);
-        // New followers are noticed here as well, every minute and on returning to the app (push may be off).
-        if (alive && (tick % 4 === 0 || resumed)) {
+        // The Bildirimler count: the live line says when a notice comes (noticeHeard below); while it is down, every
+        // minute; and on returning to the app or to the line, whatever came meanwhile.
+        if (alive && ((tick % 4 === 0 && !lineOpen()) || resumed)) {
           resumed = false;
-          void checkNewFollowers((n) => alive && appRef.current.notify(n)).catch(() => {});
-        }
-        // Room invites from accounts I follow (server/api/room-social.mjs), unless I turned invite notices off.
-        if (alive && (tick % 4 === 0 || invitesDue)) {
-          invitesDue = false;
-          void checkRoomInvites((n) => alive && appRef.current.settings.notifyTypes.invite && appRef.current.notify(n)).catch(() => {});
+          void refreshNoticeCount();
         }
       } catch (e) {
         if (e instanceof SignInAgain) {
           // A Google, e-mail or phone account's session ended (signed out on the server, or expired): back to the welcome screen.
           signedIn = false;
+          resetNotices();
           if (alive && appRef.current.loggedIn) {
             appRef.current.logout();
             showAlert('Oturumun sona erdi', 'Devam etmek için yeniden giriş yap.');
@@ -166,6 +172,9 @@ export function LiveSync() {
     // Calls and an open chat listen for their own events (lib/live/one-on-one, useLiveThread).
     const stopLine = startLiveLine();
     const offLine = onLine((e) => {
+      // The server kept a notice for me in Bildirimler (notices.mjs): the count and an open list read it soon. First,
+      // since a missed call ('call') and a family chat mute ('family_chat') stop below.
+      if (e.notice === true) noticeHeard();
       // A global gift of my country (lib/live/global-gift): a banner and a chat line, nothing to read again.
       if (takeGlobalGiftEvent(e)) return;
       // An older server's game news: the games left the app (Kasım 2026); nothing to read.
@@ -177,15 +186,13 @@ export function LiveSync() {
         void refreshVisitors(true);
         return;
       }
-      // Someone opened my profile (the server tells at most once a day per visitor): the counts and a notice.
+      // Someone opened my profile (the server tells at most once a day per visitor): the counts; its notice is the
+      // server's (Bildirimler, above).
       if (e.type === 'visit') {
-        void visitLineNotice(typeof e.from === 'string' ? e.from : null)
-          .then((n) => alive && appRef.current.notify(n))
-          .catch(() => {});
+        void refreshVisitors(true);
         return;
       }
-      if (e.type === 'follow' || e.type === 'reconnected') resumed = true;
-      if (e.type === 'room_invite' || e.type === 'reconnected') invitesDue = true;
+      if (e.type === 'reconnected') resumed = true;
       void run();
     });
     const sub = AppState.addEventListener('change', (s) => {

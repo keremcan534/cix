@@ -9,6 +9,8 @@
 //   POST /api/auto-chat/templates/reset { no }   → { template, templates }             back to the default
 //   GET  /api/auto-chat/performance?period=&from=&to= → { period, stats, days, today } (streamers)
 //   GET  /api/admin/auto-chat/report?period=&from=&to= (admin) → { stats, streamers, agencies, quick, auto, pairs }
+//   GET  /api/admin/auto-chat/status             (admin) → { settings, sweep, streamers, men, openers, last24h, noGender }
+//        why automatic messages go or don't: counts only (the workflow "Otomatik mesaj durumu" prints it)
 //   POST /api/admin/auto-chat/daily { day }      (admin) → { day, summaries, warnings }  a day's summaries and warnings
 //        again (once per person and day: what went out already stays as it is)
 //   POST /api/admin/auto-chat/round              (admin) → { streamer, opener }   one matching round now (a controlled
@@ -217,6 +219,15 @@ async function readyStreamers(s) {
 /** Muted for direct messages (sanctions.mjs): no automatic message in their name either. */
 const muted = async (uid) => !!(await muteFor(uid, 'dm').catch(() => null));
 
+/**
+ * What the sweep did last (GET /api/admin/auto-chat/status): when it ran, how many streamers were ready and how many
+ * men could get one, what went, and the error when a round failed. One API process, so memory is enough.
+ */
+const lastRound = { at: null, ready: 0, men: 0, streamer: 0, opener: 0, error: null };
+/** Ready streamers a recent round found nobody for (id → when): her screen says so instead of "in the queue". */
+const noMan = new Map();
+const NO_MAN_MS = 10 * 60_000;
+
 /** The template a streamer used longest ago (never used first), so the same words don't repeat. */
 async function nextTemplate(c, uid) {
   const r = await c.query("SELECT template_no AS no, max(created_at) AS at FROM auto_sends WHERE sender = $1 AND kind = 'streamer' AND created_at > now() - interval '30 days' GROUP BY 1", [uid]);
@@ -271,8 +282,12 @@ async function streamerRound(batch) {
   const s = live();
   if (off('streamer') || !(s.autoDaily > 0)) return 0;
   const streamers = (await readyStreamers(s)).slice(0, batch);
+  lastRound.ready = streamers.length;
+  lastRound.men = 0;
   if (!streamers.length) return 0;
   const men = await candidateMen(s);
+  lastRound.men = men.length;
+  for (const [id, at] of noMan) if (Date.now() - at > NO_MAN_MS) noMan.delete(id);
   const closed = await closedPairs(
     streamers.map((x) => x.id),
     men.map((m) => m.id),
@@ -282,7 +297,11 @@ async function streamerRound(batch) {
   for (const st of streamers) {
     if (await muted(st.id)) continue;
     const man = men.find((m) => !taken.has(m.id) && !closed.has(`${st.id}:${m.id}`));
-    if (!man) continue;
+    if (!man) {
+      noMan.set(st.id, Date.now());
+      continue;
+    }
+    noMan.delete(st.id);
     taken.add(man.id);
     if (await sendAuto('streamer', st, man.id).catch((e) => console.error('auto send', e.message))) sent++;
   }
@@ -497,8 +516,17 @@ export async function runAutoChat() {
   running = true;
   try {
     const batch = Math.max(1, Number(env.AUTO_CHAT_BATCH) || 100);
-    const streamer = await streamerRound(batch);
-    const opener = await openerRound(batch);
+    lastRound.at = new Date().toISOString();
+    let streamer;
+    let opener;
+    try {
+      streamer = await streamerRound(batch);
+      opener = await openerRound(batch);
+      Object.assign(lastRound, { streamer, opener, error: null });
+    } catch (e) {
+      lastRound.error = String(e?.message ?? e).slice(0, 200);
+      throw e;
+    }
     let summaries = 0;
     let warnings = 0;
     const day = await claimDay('daily');
@@ -527,6 +555,33 @@ export function stopAutoChat() {
 }
 
 // --- Routes ------------------------------------------------------------------------------------------------------
+/** Istanbul's clock time of `ms` ("14.05"). */
+const clock = (ms) => new Date(ms).toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Why no automatic message goes in a woman streamer's name right now, as she reads it (null when her rights for
+ * today are used up: `done` says that). The same conditions as readyStreamers and streamerRound, in that order.
+ */
+async function autoWhy(me, s, used, p) {
+  if (off('streamer') || !(s.autoDaily > 0)) return 'Otomatik mesajlar şu an yönetim tarafından kapalı.';
+  if (!p.autoSend) return 'Otomatik mesaj göndermeyi kapattın. Mesaj tercihlerinden açabilirsin.';
+  if (used.auto >= s.autoDaily) return null;
+  if (await muted(me.id)) return 'Mesaj kısıtlaman bitene kadar senin adına otomatik mesaj gitmez.';
+  const r = (
+    await db.query(
+      `SELECT (SELECT count(*)::int FROM message_holds h WHERE h.earner = $1 AND h.status = 'pending') AS busy,
+              (SELECT max(a.created_at) FROM auto_sends a WHERE a.sender = $1 AND a.kind = 'streamer') AS last`,
+      [me.id],
+    )
+  ).rows[0];
+  if (r.busy >= s.autoBusyPending) return `Cevap bekleyen ${r.busy} ücretli mesajın var. Onlara cevap verince otomatik mesajların devam eder.`;
+  const next = r.last ? Date.parse(r.last) + s.autoGapMinutes * 60_000 : 0;
+  if (next > Date.now()) return `Sıradaki otomatik mesajın en erken ${clock(next)}'de gider. İki mesaj arası ${s.autoGapMinutes} dakika.`;
+  if (Date.now() - (noMan.get(me.id) ?? 0) < NO_MAN_MS)
+    return 'Şu an mesaj gidecek uygun kişi yok. Her kişiye yalnız bir kez gider; seninle yazışmış ya da seni engellemiş kişiye gitmez. Yeni kişiler geldikçe devam eder.';
+  return 'Sıradasın. Uygulama açıkken birkaç dakika içinde gider.';
+}
+
 async function meState(me) {
   const s = live();
   const tools = await isWomanStreamer(db, me.id);
@@ -535,8 +590,9 @@ async function meState(me) {
   const man = me.gender === 'Erkek';
   return {
     tools,
-    // Mine to see: a man's start, the rights of a woman streamer.
-    auto: tools ? { ...right(s.autoDaily, used.auto, !off('streamer')), sending: p.autoSend, done: used.auto >= s.autoDaily ? AUTO_DONE : null } : null,
+    // Mine to see: a man's start, the rights of a woman streamer. `why`: what holds her automatic messages now (newer
+    // apps show it under the rights; older ones ignore it).
+    auto: tools ? { ...right(s.autoDaily, used.auto, !off('streamer')), sending: p.autoSend, done: used.auto >= s.autoDaily ? AUTO_DONE : null, why: await autoWhy(me, s, used, p) } : null,
     quick: tools ? { ...right(s.quickDaily, used.quick, !off('quick')), replies: quickPool().map((text, i) => ({ no: i + 1, text })), done: used.quick >= s.quickDaily ? quickDoneText() : null } : null,
     opener: man ? { ...right(s.openerDaily, used.opener, !off('opener') && s.openerDaily > 0), sending: p.autoOpener, seen: p.autoOpenerSeen } : null,
     receive: p.autoReceive,
@@ -623,6 +679,91 @@ export const autoChatRoutes = {
     const warnings = await lateWarnings(b.day);
     await db.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [me.id, 'auto_chat.daily', JSON.stringify({ day: b.day, summaries, warnings, ...panelDetail(me) }), clientIp(req)]);
     return { day: b.day, summaries, warnings };
+  },
+
+  /**
+   * Why automatic messages go or don't (staff; the GitHub workflow "Otomatik mesaj durumu" prints it): the settings,
+   * the sweep's last round, and two funnels, each step counting the accounts that pass it and every step before it
+   * (the women streamers who may send, the men who may get one), plus the men's free starts and the last day's sends.
+   * Counts only: no names or ids (the workflow's log is public).
+   */
+  async 'GET /api/admin/auto-chat/status'(req) {
+    const me = await auth(req);
+    if (me.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
+    const s = live();
+    const w = (
+      await db.query(
+        `WITH x AS (
+           SELECT ${prefSql('u.id', 'auto_send')} AS sending, ${onlineSql('u.id', '$1')} AS online,
+                  coalesce((SELECT q.used FROM auto_quota q WHERE q.user_id = u.id AND q.day = ${TODAY} AND q.kind = 'auto'), 0) < $2 AS rights,
+                  NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.sender = u.id AND a.kind = 'streamer' AND a.created_at > now() - make_interval(mins => $3)) AS gap,
+                  (SELECT count(*) FROM message_holds h WHERE h.earner = u.id AND h.status = 'pending') < $4 AS free
+             FROM users u WHERE u.gender = 'Kadın' AND u.deleted_at IS NULL AND ${streamerSql('u.id')})
+         SELECT count(*)::int AS streamers,
+                count(*) FILTER (WHERE sending)::int AS sending,
+                count(*) FILTER (WHERE sending AND online)::int AS online,
+                count(*) FILTER (WHERE sending AND online AND rights)::int AS rights,
+                count(*) FILTER (WHERE sending AND online AND rights AND gap)::int AS gap,
+                count(*) FILTER (WHERE sending AND online AND rights AND gap AND free)::int AS ready
+           FROM x`,
+        [s.autoOnlineMinutes, s.autoDaily, s.autoGapMinutes, s.autoBusyPending],
+      )
+    ).rows[0];
+    const m = (
+      await db.query(
+        `WITH x AS (
+           SELECT ${prefSql('u.id', 'auto_receive')} AS receiving, ${onlineSql('u.id', '1440')} AS day,
+                  NOT ${streamerSql('u.id')} AS plain,
+                  NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.recipient = u.id AND a.created_at > now() - make_interval(mins => $1)) AS gap,
+                  ($2 = 0 OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = u.id AND m.created_at > now() - make_interval(mins => $2))) AS quiet
+             FROM users u WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL)
+         SELECT count(*)::int AS men,
+                count(*) FILTER (WHERE receiving)::int AS receiving,
+                count(*) FILTER (WHERE receiving AND day)::int AS day,
+                count(*) FILTER (WHERE receiving AND day AND plain)::int AS plain,
+                count(*) FILTER (WHERE receiving AND day AND plain AND gap)::int AS gap,
+                count(*) FILTER (WHERE receiving AND day AND plain AND gap AND quiet)::int AS quiet
+           FROM x`,
+        [s.autoManGapMinutes, s.autoActiveMinutes],
+      )
+    ).rows[0];
+    const o = (
+      await db.query(
+        `SELECT count(*) FILTER (WHERE p.auto_opener)::int AS turned_on, count(*) FILTER (WHERE p.auto_opener AND p.auto_opener_seen)::int AS seen,
+                count(*) FILTER (WHERE p.auto_opener AND p.auto_opener_seen AND ${onlineSql('u.id', '$1')})::int AS online
+           FROM users u JOIN privacy_settings p ON p.user_id = u.id WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL`,
+        [s.autoOnlineMinutes],
+      )
+    ).rows[0];
+    const sent = (
+      await db.query(
+        `SELECT count(*) FILTER (WHERE kind = 'streamer')::int AS streamer, count(*) FILTER (WHERE kind = 'opener')::int AS opener,
+                count(*) FILTER (WHERE replied_at IS NOT NULL)::int AS replied, max(created_at) AS last
+           FROM auto_sends WHERE created_at > now() - interval '24 hours'`,
+      )
+    ).rows[0];
+    const noGender = (await db.query('SELECT count(*)::int AS n FROM users WHERE gender IS NULL AND deleted_at IS NULL')).rows[0].n;
+    const every = Number(env.AUTO_CHAT_SWEEP_MS);
+    return {
+      settings: {
+        off: [...s.autoChatOff],
+        autoDaily: s.autoDaily,
+        autoGapMinutes: s.autoGapMinutes,
+        autoOnlineMinutes: s.autoOnlineMinutes,
+        autoBusyPending: s.autoBusyPending,
+        autoManDaily: s.autoManDaily,
+        autoManGapMinutes: s.autoManGapMinutes,
+        autoActiveMinutes: s.autoActiveMinutes,
+        openerDaily: s.openerDaily,
+      },
+      sweep: { on: timer !== null, everySeconds: timer ? (Number.isFinite(every) && every >= 100 ? every : 60_000) / 1000 : null, last: { ...lastRound } },
+      streamers: w,
+      // `candidates`: the men a round would offer now, after each man's daily cap (manCap).
+      men: { ...m, candidates: (await candidateMen(s)).length },
+      openers: o,
+      last24h: { ...sent, last: sent.last ? new Date(sent.last).toISOString() : null },
+      noGender,
+    };
   },
 
   /** The panel's report (§22): the platform's figures, the streamers, agencies, quick replies, automatic sends, pairs to look at. */
