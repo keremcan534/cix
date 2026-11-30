@@ -20,9 +20,10 @@ const GOLD_PILL = ['#fbecb6', '#f6d585', '#e9ad52', '#f8d983'] as const;
 
 /**
  * `night`: the VIP tab's design (dark glass, glossy gold, white icons). `light`: the Abonelik tab's design (a mauve
- * pill, a peach one for the open tab, dark plum icons), also used by Rütbe in the light scheme.
+ * pill, a peach one for the open tab, dark plum icons). `rank`: the Rütbe design (gorseller/rutbe): the same lilac
+ * pill with a gold one for the open tab, white icons over the tier's dark page.
  */
-export type TopBarVariant = 'night' | 'light';
+export type TopBarVariant = 'night' | 'light' | 'rank';
 
 export function PrivilegeTopBar({
   tab,
@@ -40,7 +41,7 @@ export function PrivilegeTopBar({
   // A narrow phone (320–359 dp) gets tighter tabs, so the three names stay whole. The names keep the design's size
   // whatever the phone's text size: a larger one would cut them on a 360 dp phone (the web can't shrink text).
   const narrow = useWindowDimensions().width < 360;
-  if (variant === 'light') return <LightTopBar tab={tab} onTab={onTab} onBack={onBack} onHelp={onHelp} narrow={narrow} />;
+  if (variant !== 'night') return <LightTopBar tab={tab} onTab={onTab} onBack={onBack} onHelp={onHelp} narrow={narrow} rank={variant === 'rank'} />;
   const icon = '#ffffff';
   return (
     <View style={s.bar}>
@@ -87,14 +88,16 @@ export function PrivilegeTopBar({
  * The Abonelik design's bar: a 237 × 33 dp mauve track, the open tab a peach pill 1.7 dp inside it and wider than a
  * third (93.7 dp), the three names in the same heavy 12.8 dp. The tabs reach 44 dp for the finger above and below.
  */
-function LightTopBar({ tab, onTab, onBack, onHelp, narrow }: { tab: PrivilegeTab; onTab: (t: PrivilegeTab) => void; onBack: () => void; onHelp: () => void; narrow: boolean }) {
+function LightTopBar({ tab, onTab, onBack, onHelp, narrow, rank = false }: { tab: PrivilegeTab; onTab: (t: PrivilegeTab) => void; onBack: () => void; onHelp: () => void; narrow: boolean; rank?: boolean }) {
+  const icon = rank ? '#FFFFFF' : '#200A1B';
   return (
     <View style={[s.bar, s.barLight]}>
       <Pressable onPress={onBack} style={[s.iconBtn, narrow && s.iconNarrow]} accessibilityRole="button" accessibilityLabel="Geri">
-        <Ionicons name="chevron-back" size={21} color="#200A1B" />
+        <Ionicons name="chevron-back" size={rank ? 26 : 21} color={icon} />
       </Pressable>
       <View style={s.middle}>
-        <View accessibilityRole="tablist" style={s.lTrack}>
+        <View accessibilityRole="tablist" style={[s.lTrack, rank && s.rTrack]}>
+          {rank && <LinearGradient colors={['#E6D1DB', '#DCC6CE', '#D3BBC3']} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} />}
           {TABS.map(([k, label]) => {
             const on = tab === k;
             return (
@@ -106,8 +109,13 @@ function LightTopBar({ tab, onTab, onBack, onHelp, narrow }: { tab: PrivilegeTab
                 aria-selected={on}
                 hitSlop={{ top: 6, bottom: 6 }}
                 style={[s.lTab, { flexGrow: on ? L_ON : L_OFF }]}>
-                {on && <LinearGradient colors={['#FEE0B5', '#FDDCAB', '#FDDBA8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[StyleSheet.absoluteFill, s.gold]} />}
-                <Text style={[s.lText, narrow && { fontSize: 12 }, { color: on ? '#2E1D05' : '#6B395D' }]} numberOfLines={1} maxFontSizeMultiplier={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                {on &&
+                  (rank ? (
+                    <LinearGradient colors={['#FDEFCA', '#F6D79F', '#F0C985', '#F7D99C']} locations={[0, 0.4, 0.75, 1]} style={[StyleSheet.absoluteFill, s.gold]} />
+                  ) : (
+                    <LinearGradient colors={['#FEE0B5', '#FDDCAB', '#FDDBA8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[StyleSheet.absoluteFill, s.gold]} />
+                  ))}
+                <Text style={[s.lText, narrow && { fontSize: 12 }, { color: on ? '#2E1D05' : rank ? '#4A3150' : '#6B395D' }]} numberOfLines={1} maxFontSizeMultiplier={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   {label}
                 </Text>
               </Pressable>
@@ -116,7 +124,7 @@ function LightTopBar({ tab, onTab, onBack, onHelp, narrow }: { tab: PrivilegeTab
         </View>
       </View>
       <Pressable onPress={onHelp} style={[s.iconBtn, narrow && s.iconNarrow]} accessibilityRole="button" accessibilityLabel="Yardım">
-        <Ionicons name="help-circle-outline" size={21} color="#23081E" />
+        <Ionicons name="help-circle-outline" size={rank ? 27 : 21} color={rank ? icon : '#23081E'} />
       </Pressable>
     </View>
   );
@@ -201,6 +209,7 @@ const s = StyleSheet.create({
   lTrack: { flexDirection: 'row', width: 237, maxWidth: '100%', height: 33.2, padding: 1.7, borderRadius: 999, backgroundColor: '#E9D8E2' },
   lTab: { flexBasis: 0, minWidth: 0, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   lText: { fontSize: 12.8, fontWeight: '800' },
+  rTrack: { width: 222, height: 30, backgroundColor: 'transparent', overflow: 'hidden' },
   subRow: { flexDirection: 'row', justifyContent: 'center', gap: 46 * PX, paddingHorizontal: 14, marginTop: 6 },
   sub: { flexShrink: 1, minWidth: 0, minHeight: 34, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 10 },
   subNarrow: { gap: 5, paddingHorizontal: 8 },

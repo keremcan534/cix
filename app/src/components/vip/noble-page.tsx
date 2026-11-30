@@ -1,4 +1,4 @@
-// VIP › Rütbe (21 Nov 2026, from the owners' sample screens): five tiers (Şövalye … Dük) bought with coins for 7, 30 or
+// VIP › Rütbe (the owners' design screens, gorseller/rutbe, 30 Nov 2026; pictures cut by scripts/cut-rutbe-art.py): five tiers (Şövalye … Dük) bought with coins for 7, 30 or
 // 90 days (Seviye ve VIP ayarları set the prices; the longer package costs less a day). A tab per tier, its emblem, its
 // rights in a grid ("Özel Haklar n/m": lit when the tier has it, faded when a higher tier opens it, "Yakında" for one not
 // built yet, which isn't counted), and at the bottom the tier's cheapest package with "Al", which opens the packages.
@@ -6,12 +6,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
 import { Text } from '@/components/text';
+import { NOBLE_CELL_ASPECT, NOBLE_COLOURS, NOBLE_HERO, NOBLE_HERO_ASPECT, NOBLE_HERO_TEXT, NOBLE_RIGHT_ART } from '@/components/vip/noble-art';
 import { showAlert } from '@/lib/alert';
 import { nobleRightsCount, nobleRightsOf, nobleTiersOf, type NoblePlan } from '@/lib/levels-live-core';
 import { useLevels } from '@/lib/live/levels-live';
@@ -23,8 +24,10 @@ import { useApp } from '@/store';
 import { SCRIM } from '@/theme';
 
 const GOLD = '#F5D7A1';
-const GOLD_DEEP = '#E8B86A';
-const NIGHT = ['#0E2A33', '#123844'] as const;
+/** The design's cream text, its gold lines and the coin in the price bar. */
+const CREAM = '#F1E2BC';
+const GOLD_LINE = '#E9C37E';
+const COIN = require('../../../assets/icons/coin.png');
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const daysText = (d: number) => `${d} gün`;
 
@@ -39,7 +42,19 @@ export const NOBLE_RULES = [
   'Rütbe VIP değildir: VIP seviyen yalnız yüklediğin jetonla artar.',
 ];
 
-export function NoblePage() {
+/** The card's line under the emblem when the shown tier isn't mine (the design's taglines). */
+const TAGLINE: Record<number, string> = {
+  1: 'Asil yolculuğun ilk adımı: Şövalye',
+  2: 'Zarafetin rütbesi: Vikont',
+  3: 'Asil ayrıcalıkların zirvesi: Kont rütbesi',
+  4: 'Gücün ve ihtişamın rütbesi: Markiz',
+  5: 'En yüksek ve en seçkin rütbe: Dük',
+};
+
+/**
+ * `onTier`: the tier shown, for the screen's ground (app/vip draws the tier's page colour behind the top bar too).
+ */
+export function NoblePage({ onTier }: { onTier?: (tier: number) => void } = {}) {
   const { nobleTier, nobleDays, buyNoble, coins } = useApp();
   const levels = useLevels();
   const tiers = nobleTiersOf(levels);
@@ -49,58 +64,91 @@ export function NoblePage() {
   const [sel, setSel] = useState(Math.max(1, nobleTier));
   const [buying, setBuying] = useState(false);
   const [rules, setRules] = useState(false);
+  const { width } = useWindowDimensions();
+  useEffect(() => onTier?.(sel), [sel, onTier]);
   const t = tiers[sel - 1];
   const count = nobleRightsCount(rights, t.tier);
   const cheapest = t.plans[0];
   const mine = nobleTier === t.tier;
   const lower = nobleTier > t.tier;
+  const colours = NOBLE_COLOURS[t.tier] ?? NOBLE_COLOURS[1];
+  const pageW = Math.min(width, 520);
+  const heroH = pageW / NOBLE_HERO_ASPECT;
+  const line =
+    myRank?.status === 'suspended'
+      ? 'Rütbe ayrıcalıkların geçici olarak durduruldu'
+      : mine
+        ? `${t.name} rütben · ${daysText(nobleDays)} kaldı`
+        : lower
+          ? 'Daha yüksek bir rütben var'
+          : (TAGLINE[t.tier] ?? t.name);
 
   return (
-    <LinearGradient colors={NIGHT} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 130 }}>
-        <View style={s.tabs}>
-          {tiers.map((x) => (
-            <Pressable key={x.tier} onPress={() => setSel(x.tier)} accessibilityRole="tab" accessibilityState={{ selected: sel === x.tier }} hitSlop={6}>
-              <Text style={[s.tab, sel === x.tier && s.tabOn]}>{x.name}</Text>
-              {sel === x.tier && <View style={s.tabLine} />}
-            </Pressable>
-          ))}
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 130, alignItems: 'center' }}>
+        <View style={[s.tabs, { width: pageW }]} accessibilityRole="tablist">
+          {tiers.map((x) => {
+            const on = sel === x.tier;
+            return (
+              <Pressable key={x.tier} onPress={() => setSel(x.tier)} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={6} style={s.tabBtn}>
+                <Text style={[s.tab, on && s.tabOn]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+                  {x.name}
+                </Text>
+                {on && <LinearGradient colors={['rgba(255,214,140,0)', '#FFE2A3', 'rgba(255,214,140,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.tabLine} />}
+              </Pressable>
+            );
+          })}
         </View>
 
-        <View style={s.hero}>
-          <View style={[s.glow, { backgroundColor: t.colors[0] }]} />
-          {t.art ? <Art name={t.art} size={150} /> : <Text style={{ fontSize: 110 }}>{t.emoji}</Text>}
-          {nobleTier === t.tier && <Text style={s.active}>✓ {t.name} · {daysText(nobleDays)} kaldı</Text>}
-          {lower && <Text style={s.activeDim}>Daha yüksek bir rütben var</Text>}
-          {myRank?.status === 'suspended' && <Text style={s.activeDim}>Rütbe ayrıcalıkların geçici olarak durduruldu</Text>}
-          <View style={{ flexDirection: 'row', gap: 18 }}>
-            <Pressable onPress={() => setRules(true)} accessibilityRole="button" hitSlop={8} style={s.rulesLink}>
-              <Ionicons name="help-circle-outline" size={16} color={GOLD} />
-              <Text style={s.rulesText}>Rütbe kuralları</Text>
-            </Pressable>
-            <Pressable onPress={() => router.push('/rutbe-ayricaliklarim')} accessibilityRole="button" hitSlop={8} style={s.rulesLink}>
-              <Ionicons name="options-outline" size={16} color={GOLD} />
-              <Text style={s.rulesText}>Ayrıcalıklarım</Text>
-            </Pressable>
+        {/* The tier's card, cut from the design (its scene, emblem, frame and ribbons); the line and links are ours. */}
+        <View style={{ width: pageW, height: heroH, marginTop: -8 }}>
+          <Image source={NOBLE_HERO[t.tier]} style={{ width: pageW, height: heroH }} resizeMode="stretch" accessibilityIgnoresInvertColors />
+          {/* Where the design writes them: the line at 77 % of the card's height, the links at 87 %. */}
+          <View style={[s.heroText, { left: pageW * NOBLE_HERO_TEXT.left, right: pageW * NOBLE_HERO_TEXT.right, top: heroH * 0.769 - 9 }]}>
+            <Text style={s.tagline} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              {line}
+            </Text>
+          </View>
+          <View style={[s.heroText, { left: pageW * NOBLE_HERO_TEXT.left, right: pageW * NOBLE_HERO_TEXT.right, top: heroH * 0.872 - 10 }]}>
+            <View style={s.links}>
+              <Pressable onPress={() => setRules(true)} accessibilityRole="button" hitSlop={8} style={s.link}>
+                <Ionicons name="help-circle-outline" size={17} color={CREAM} />
+                <Text style={s.linkText}>Rütbe kuralları</Text>
+              </Pressable>
+              <View style={s.linkBar} />
+              <Pressable onPress={() => router.push('/rutbe-ayricaliklarim')} accessibilityRole="button" hitSlop={8} style={s.link}>
+                <Ionicons name="options-outline" size={17} color={CREAM} />
+                <Text style={s.linkText}>Ayrıcalıklarım</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
 
-        <View style={s.ribbon}>
-          <View style={s.ribbonLine} />
-          <Text style={s.ribbonText}>
+        <View style={[s.ribbon, { width: pageW }]}>
+          <LinearGradient colors={['rgba(232,190,120,0)', '#E8C07C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.ribbonLine} />
+          <View style={s.diamond} />
+          <Text style={s.ribbonText} maxFontSizeMultiplier={1.15}>
             Özel Haklar {count.have}/{count.all}
           </Text>
-          <View style={s.ribbonLine} />
+          <View style={s.diamond} />
+          <LinearGradient colors={['#E8C07C', 'rgba(232,190,120,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.ribbonLine} />
         </View>
 
-        <View style={s.grid}>
+        <View style={[s.grid, { width: pageW }]}>
           {rights.map((r) => {
             const on = !r.soon && r.level <= t.tier;
             const need = tiers.find((x) => x.tier === r.level);
+            // The design's own picture for this tier; one cut with its "Yakında" label only while the right is still
+            // "Yakında" (once it opens: the plain picture on a tile).
+            const cut = NOBLE_RIGHT_ART[t.tier]?.[r.name];
+            const useCut = !!cut && (r.soon || !cut.soon);
+            const cellW = pageW / 3;
+            const artW = cellW * 0.74;
             return (
               <Pressable
                 key={r.name}
-                style={s.cell}
+                style={[s.cell, { width: cellW }]}
+                accessibilityRole="button"
                 accessibilityLabel={`${r.name}${r.soon ? ', yakında' : on ? '' : `, ${need?.name ?? ''} ile açılır`}`}
                 onPress={() =>
                   r.engine && !r.soon
@@ -110,15 +158,24 @@ export function NoblePage() {
                       ])
                     : showAlert(r.name, r.soon ? 'Bu hak yakında açılacak.' : on ? `${t.name} ile kullanabilirsin.` : `${need?.name ?? 'Üst kademe'} rütbesiyle açılır.`)
                 }>
-                <View style={[s.icon, !on && { opacity: r.soon ? 0.3 : 0.4 }]}>{r.art ? <Art name={r.art} size={46} /> : <Text style={{ fontSize: 36 }}>{r.emoji}</Text>}</View>
-                {r.soon && (
-                  <View style={s.soon}>
-                    <Text style={s.soonText} maxFontSizeMultiplier={1.2}>
-                      Yakında
-                    </Text>
-                  </View>
-                )}
-                <Text style={[s.name, !on && s.nameOff]} numberOfLines={2}>
+                <View style={{ width: artW, height: artW / NOBLE_CELL_ASPECT }}>
+                  {useCut ? (
+                    <Image source={cut.art} style={{ width: artW, height: artW / NOBLE_CELL_ASPECT }} resizeMode="contain" accessibilityIgnoresInvertColors />
+                  ) : (
+                    <View style={[s.tile, { width: artW * 0.48, height: artW * 0.35, marginTop: artW * 0.078 }]}>
+                      {r.art ? <Art name={r.art} size={artW * 0.36} /> : <Text style={{ fontSize: artW * 0.24 }}>{r.emoji}</Text>}
+                    </View>
+                  )}
+                  {/* "Yakında" drawn by us where the picture doesn't carry the design's own. */}
+                  {r.soon && !(useCut && cut.soon) && (
+                    <View style={[s.soon, { left: artW * 0.62, top: artW * 0.03 }]}>
+                      <Text style={s.soonText} maxFontSizeMultiplier={1.2}>
+                        Yakında
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={[s.name, on ? s.nameOn : s.nameOff]} numberOfLines={2} maxFontSizeMultiplier={1.2}>
                   {r.name}
                 </Text>
               </Pressable>
@@ -127,17 +184,22 @@ export function NoblePage() {
         </View>
       </ScrollView>
 
-      <View style={s.bar}>
+      <View style={[s.bar, { borderColor: GOLD_LINE }]}>
+        <LinearGradient colors={colours.bar as [string, string, ...string[]]} style={[StyleSheet.absoluteFill, s.barFill]} />
         <View style={{ flex: 1 }}>
-          <Text style={s.barPrice}>
-            🪙 {fmt(cheapest.price)}
-            <Text style={s.barDays}> / {daysText(cheapest.days)}</Text>
-          </Text>
+          <View style={s.barPriceRow}>
+            <Image source={COIN} style={s.coin} />
+            <Text style={s.barPrice} numberOfLines={1} adjustsFontSizeToFit>
+              {fmt(cheapest.price)}
+              <Text style={s.barDays}> / {daysText(cheapest.days)}</Text>
+            </Text>
+          </View>
           <Text style={s.barSub} numberOfLines={1}>
             {mine ? 'Yeniden alırsan süren uzar' : lower ? 'Yüksek rütben bitince alınabilir' : `${count.have} hak açılır`}
           </Text>
         </View>
-        <Pressable onPress={() => (lower ? showAlert('Daha yüksek bir rütben var', 'Yüksek rütben varken daha düşüğü alınmaz.') : setBuying(true))} style={[s.al, lower && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel={`${t.name} al`}>
+        <Pressable onPress={() => (lower ? showAlert('Daha yüksek bir rütben var', 'Yüksek rütben varken daha düşüğü alınmaz.') : setBuying(true))} style={s.al} accessibilityRole="button" accessibilityLabel={`${t.name} al`}>
+          <LinearGradient colors={['#FFF6D8', '#F7D99C', '#EDBE76', '#E4A95E']} locations={[0, 0.35, 0.75, 1]} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} />
           <Text style={s.alText}>Al</Text>
         </Pressable>
       </View>
@@ -181,8 +243,14 @@ export function NoblePage() {
         />
       )}
       {rules && <RulesSheet onClose={() => setRules(false)} />}
-    </LinearGradient>
+    </View>
   );
+}
+
+/** The screen's ground behind the top bar and the page: the shown tier's colours from its design (app/vip). */
+export function NobleBackdrop({ tier }: { tier: number }) {
+  const c = NOBLE_COLOURS[tier] ?? NOBLE_COLOURS[1];
+  return <LinearGradient colors={c.page as [string, string, ...string[]]} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} />;
 }
 
 /** The tier's packages: three cards (days, price, the saving and the week's-rate price struck through), then "Al". */
@@ -247,31 +315,37 @@ function RulesSheet({ onClose }: { onClose: () => void }) {
 }
 
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingTop: 12, paddingHorizontal: 8 },
-  tab: { color: 'rgba(245,215,161,0.45)', fontSize: 16, fontWeight: '700', paddingVertical: 6 },
-  tabOn: { color: '#FFF4DE', fontSize: 18, fontWeight: '900' },
-  tabLine: { alignSelf: 'center', width: 22, height: 3, borderRadius: 2, backgroundColor: GOLD },
-  rulesLink: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10 },
-  rulesText: { color: GOLD, fontSize: 13, textDecorationLine: 'underline' },
-  hero: { alignItems: 'center', paddingTop: 22, paddingBottom: 8 },
-  glow: { position: 'absolute', top: 40, width: 150, height: 150, borderRadius: 75, opacity: 0.25 },
-  active: { color: GOLD, fontWeight: '800', marginTop: 10, fontSize: 14 },
-  activeDim: { color: 'rgba(245,215,161,0.7)', marginTop: 10, fontSize: 13 },
-  ribbon: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 22, marginTop: 14, marginBottom: 18 },
-  ribbonLine: { flex: 1, height: 1, backgroundColor: 'rgba(245,215,161,0.35)' },
-  ribbonText: { color: GOLD, fontSize: 19, fontWeight: '900' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, rowGap: 18 },
-  cell: { width: '33.33%', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
-  icon: { height: 52, justifyContent: 'center' },
-  soon: { position: 'absolute', top: -6, right: '14%', backgroundColor: '#E5484D', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
-  soonText: { color: '#fff', fontSize: 9.5, fontWeight: '800' },
-  name: { color: GOLD, fontSize: 13, textAlign: 'center', lineHeight: 17 },
-  nameOff: { color: 'rgba(230,230,230,0.55)' },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 22, backgroundColor: '#1A2226', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 2, borderColor: '#B8955A' },
-  barPrice: { color: GOLD_DEEP, fontSize: 21, fontWeight: '900' },
-  barDays: { color: GOLD, fontSize: 15, fontWeight: '700' },
-  barSub: { color: 'rgba(245,215,161,0.75)', fontSize: 13, marginTop: 2 },
-  al: { backgroundColor: GOLD, borderRadius: 999, paddingHorizontal: 38, paddingVertical: 13 },
+  tabs: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingTop: 6, paddingHorizontal: 18, height: 40 },
+  tabBtn: { alignItems: 'center', minWidth: 52 },
+  tab: { color: 'rgba(232,226,214,0.62)', fontSize: 14.5, fontWeight: '600', paddingVertical: 2 },
+  tabOn: { color: '#FFF1D2', fontSize: 15.5, fontWeight: '900' },
+  tabLine: { width: 50, height: 2.5, borderRadius: 2, marginTop: 4 },
+  heroText: { position: 'absolute', alignItems: 'center' },
+  tagline: { color: '#F3DCA4', fontSize: 12.5, fontStyle: 'italic', fontWeight: '500', textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  links: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  linkText: { color: CREAM, fontSize: 12.5, fontWeight: '600', textDecorationLine: 'underline' },
+  linkBar: { width: 1, height: 14, backgroundColor: 'rgba(241,226,188,0.45)' },
+  ribbon: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 22, marginTop: 14, marginBottom: 14 },
+  ribbonLine: { flex: 1, height: 1.2 },
+  diamond: { width: 5, height: 5, backgroundColor: '#F0CB86', transform: [{ rotate: '45deg' }] },
+  ribbonText: { color: '#F9E2B4', fontSize: 18, fontWeight: '900', marginHorizontal: 6, textShadowColor: 'rgba(0,0,0,0.4)', textShadowRadius: 3 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 },
+  cell: { alignItems: 'center', gap: 3 },
+  tile: { alignSelf: 'center', borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.13)', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  soon: { position: 'absolute', backgroundColor: '#E5484D', borderRadius: 7, paddingHorizontal: 5, paddingVertical: 1 },
+  soonText: { color: '#fff', fontSize: 8.5, fontWeight: '800' },
+  name: { fontSize: 11.5, textAlign: 'center', lineHeight: 15, paddingHorizontal: 2 },
+  nameOn: { color: '#F6D58F', fontWeight: '700' },
+  nameOff: { color: 'rgba(214,218,222,0.78)', fontWeight: '500' },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 22, paddingRight: 18, paddingTop: 14, paddingBottom: 20, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 1.5, borderLeftWidth: 1, borderRightWidth: 1, overflow: 'hidden' },
+  barFill: { borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  barPriceRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  coin: { width: 22, height: 22 },
+  barPrice: { color: '#F8D7A0', fontSize: 21, fontWeight: '900', flexShrink: 1 },
+  barDays: { color: '#EEDCB8', fontSize: 14, fontWeight: '700' },
+  barSub: { color: 'rgba(241,226,188,0.82)', fontSize: 12.5, marginTop: 3 },
+  al: { borderRadius: 999, width: 96, paddingVertical: 12, alignItems: 'center', overflow: 'hidden' },
   alText: { color: '#3B2A12', fontWeight: '900', fontSize: 18, textAlign: 'center' },
   backdrop: { flex: 1, backgroundColor: SCRIM },
   sheet: { backgroundColor: '#123844', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 2, borderColor: '#B8955A', paddingHorizontal: 16, alignItems: 'center' },
