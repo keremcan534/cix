@@ -69,8 +69,9 @@ export function ClubPills({ user, onOpen }: { user: User; onOpen?: () => void })
       <SlicePill kind="kulup" h={30}>
         <View style={s.club}>
           <CardArt name={art} h={15} />
+          {/* A family by its short tag alone (owners, 30 Nov 2026); tapping it opens the family. */}
           <Text style={s.clubText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-            {a.name}
+            {(art === 'grup' && a.tag) || a.name}
           </Text>
           {!!a.href && <CardArt name="ok" h={10} />}
         </View>

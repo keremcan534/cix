@@ -159,7 +159,7 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
               <Labeled label="Aile adı">
                 <TextInput value={form.name ?? ''} onChangeText={(name) => set({ name })} maxLength={24} style={styles.input} placeholderTextColor={colors.textDim} />
               </Labeled>
-              <Labeled label="Kısa etiket">
+              <Labeled label={`Kısa etiket · en fazla 8 harf (${(form.tag ?? '').length}/8)`}>
                 <TextInput
                   value={form.tag ?? ''}
                   onChangeText={(tag) => set({ tag: tag.toLocaleUpperCase('tr-TR') })}
