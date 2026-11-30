@@ -598,6 +598,64 @@ describe('Kadın yüz doğrulaması', () => {
     assert.ok(j.url);
   });
 
+  test('ekip kararı: kadın olarak onay; ret; reddet ve cinsiyeti Erkek yap; denetim kaydı', async () => {
+    const a = await staff();
+    const decide = (body) => call('POST', '/api/admin/verify/decide', body, a.session);
+    const idOf = async (sid) => Number((await q('SELECT id FROM identity_checks WHERE session_id = $1', [sid])).rows[0].id);
+    const list = async (s) => (await ok(call('GET', `/api/admin/verify?user=${s.user.id}`, null, a.session), 'liste')).checks[0];
+
+    didit.gender = 'male';
+    const yes = await person('Ekip Onaylar');
+    const sid = await faceCheck(yes);
+    const row = await list(yes);
+    assert.deepEqual([row.genderEstimate, row.womanVerified, row.staffOnly, row.duplicateOf], ['male', false, false, null]);
+    await ok(decide({ id: await idOf(sid), approve: true, note: 'Fotoğraflar kadın' }), 'onay');
+    const u = await userRow(yes);
+    assert.ok(u.woman_verified_at);
+    assert.deepEqual([u.woman_check_open, u.woman_staff_only, !!u.verified_avatar], [false, false, true]);
+    assert.equal((await list(yes)).womanVerified, true);
+
+    const no = await person('Ekip Reddeder');
+    const sid2 = await faceCheck(no);
+    await ok(decide({ id: await idOf(sid2), approve: false, note: 'Emin değiliz' }), 'ret');
+    assert.deepEqual([(await userRow(no)).woman_staff_only, (await userRow(no)).woman_check_open], [true, false]);
+    assert.equal((await q('SELECT gender FROM users WHERE id = $1', [no.user.id])).rows[0].gender, 'Kadın');
+    assert.equal((await list(no)).staffOnly, true);
+
+    const man = await person('Aslında Erkek');
+    const sid3 = await faceCheck(man);
+    await refused(decide({ id: await idOf(sid3), approve: true, setGender: 'Erkek' }), 400, null, 'onayla birlikte olmaz');
+    await refused(decide({ id: await idOf(sid3), approve: false, setGender: 'Kadın' }), 400, null, 'yalnız Erkek');
+    await ok(decide({ id: await idOf(sid3), approve: false, setGender: 'Erkek', note: 'Selfie erkek' }), 'erkek yap');
+    assert.equal((await q('SELECT gender FROM users WHERE id = $1', [man.user.id])).rows[0].gender, 'Erkek');
+    assert.equal((await userRow(man)).woman_staff_only, true);
+    const audit = (await q("SELECT detail FROM audit_events WHERE action = 'verify.decide' AND target = $1 ORDER BY id DESC LIMIT 1", [man.user.id])).rows[0].detail;
+    assert.deepEqual([audit.before.gender, audit.after.gender], ['Kadın', 'Erkek']);
+    // Once a man, his profile says so to others.
+    const other = await signUp('Bakan Kişi');
+    assert.equal((await ok(call('GET', `/api/user?id=${man.user.id}`, null, other.session), 'profil')).user.gender, 'Erkek');
+
+    // An ID check can't change the gender.
+    const { s: idw, sid: idSid } = await verifiedWoman('Kimlikli Ret', { name: 'SEDA KAYA' });
+    await refused(decide({ id: await idOf(idSid), approve: false, setGender: 'Erkek' }), 400, null, 'kimlikte olmaz');
+    assert.ok(idw);
+    didit.gender = 'female';
+  });
+
+  test('aynı yüzün sahibi silinmişse yönetim "silinmiş hesap" görür', async () => {
+    const a = await staff();
+    didit.gender = 'female';
+    const first = await person('Silinecek İlk');
+    const firstSid = await faceCheck(first);
+    const second = await person('Sonraki Hesap');
+    await faceCheck(second, { liveness_checks: [{ status: 'Approved', warnings: [{ risk: 'DUPLICATED_FACE', additional_data: { duplicated_session_id: firstSid } }] }] });
+    const row = async () => (await ok(call('GET', `/api/admin/verify?user=${second.user.id}`, null, a.session), 'liste')).checks[0];
+    const publicNo = (await q('SELECT public_no FROM users WHERE id = $1', [first.user.id])).rows[0].public_no;
+    assert.equal((await row()).duplicateOf, String(publicNo));
+    await q('UPDATE users SET deleted_at = now() WHERE id = $1', [first.user.id]);
+    assert.equal((await row()).duplicateOf, 'silinmiş hesap');
+  });
+
   test('gün ayarlıyken kadınların doğrulaması aylık bütçeye takılmaz; diğerleri takılır; harcanana tahmin eklenir', async () => {
     await setDay(istanbulDay(Date.now() + 40 * DAY));
     await setLive({ verify_monthly_usd: 1 });

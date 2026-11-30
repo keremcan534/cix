@@ -123,7 +123,8 @@ async function estimateGender(avatarUrl, uid) {
   try {
     const photo = Buffer.from(await portraitOf(avatarUrl, uid), 'base64');
     const form = new FormData();
-    form.append('user_image', new Blob([photo], { type: 'image/jpeg' }), 'photo.jpg');
+    const type = photo[0] === 0x89 ? ['image/png', 'png'] : photo.subarray(8, 12).toString('latin1') === 'WEBP' ? ['image/webp', 'webp'] : ['image/jpeg', 'jpg'];
+    form.append('user_image', new Blob([photo], { type: type[0] }), `photo.${type[1]}`);
     form.append('save_api_request', 'false');
     const res = await fetch(`${API()}/v3/age-estimation/`, {
       method: 'POST',
@@ -419,8 +420,15 @@ const staffView = (r) => ({
   decidedBy: r.decided_by,
   note: r.note,
   providerDeletedAt: r.provider_deleted_at,
+  // Kadın yüz doğrulaması: the account's woman check, whether staff must decide its face checks, the AI's reading, and
+  // whose face it is when the same face is on another account (their 12-digit number; never their id).
+  womanVerified: !!r.woman_verified_at,
+  staffOnly: !!r.woman_staff_only,
+  genderEstimate: r.gender_estimate ?? null,
+  duplicateOf: r.dup_user_id ? (r.dup_deleted_at ? 'silinmiş hesap' : r.dup_public_no === null || r.dup_public_no === undefined ? null : String(r.dup_public_no)) : null,
 });
-const STAFF_SELECT = 'SELECT i.*, u.name AS user_name, u.public_no, u.gender FROM identity_checks i JOIN users u ON u.id = i.user_id';
+const STAFF_SELECT = `SELECT i.*, u.name AS user_name, u.public_no, u.gender, u.woman_verified_at, u.woman_staff_only, d.public_no AS dup_public_no, d.deleted_at AS dup_deleted_at
+  FROM identity_checks i JOIN users u ON u.id = i.user_id LEFT JOIN users d ON d.id = i.dup_user_id`;
 const noteOf = (v) => (typeof v === 'string' ? v.trim().slice(0, 300) || null : null);
 async function staffAudit(c, a, action, target, detail, req) {
   await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $3, $4, $5)', [a.id, action, target, JSON.stringify({ ...detail, ...panelDetail(a) }), clientIp(req)]);
@@ -637,22 +645,45 @@ export const verifyRoutes = {
     const id = int(b.id, 1, Number.MAX_SAFE_INTEGER);
     if (!id) throw new HttpError(400, 'Geçersiz doğrulama');
     if (typeof b.approve !== 'boolean') throw new HttpError(400, 'approve true ya da false olmalı');
+    // "Reddet ve cinsiyeti Erkek yap" (Kadın yüz doğrulaması): only with a refusal, only to Erkek, only on a face check.
+    if (b.setGender !== undefined && (b.setGender !== 'Erkek' || b.approve)) throw new HttpError(400, 'Cinsiyet yalnız ret ile birlikte Erkek yapılabilir');
     const note = noteOf(b.note);
+    let looks = false;
     const row = await tx(async (c) => {
       const owner = (await c.query('SELECT user_id FROM identity_checks WHERE id = $1', [id])).rows[0];
       if (!owner) throw new HttpError(404, 'Doğrulama bulunamadı');
-      const u = (await c.query('SELECT id, avatar_url FROM users WHERE id = $1 FOR NO KEY UPDATE', [owner.user_id])).rows[0];
+      const u = (await c.query('SELECT id, avatar_url, gender, woman_staff_only FROM users WHERE id = $1 FOR NO KEY UPDATE', [owner.user_id])).rows[0];
       const x = (await c.query('SELECT * FROM identity_checks WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!['review', 'declined', 'approved'].includes(x.status)) throw new HttpError(409, 'Bu doğrulama henüz tamamlanmadı');
+      if (b.setGender && x.kind !== 'face') throw new HttpError(400, 'Cinsiyet yalnız yüz doğrulamasında değiştirilebilir');
       const status = b.approve ? 'approved' : 'declined';
       const y = (
         await c.query('UPDATE identity_checks SET status = $2, decided_by = $3, decided_at = now(), note = $4 WHERE id = $1 RETURNING *', [id, status, a.id, note])
       ).rows[0];
       if (x.kind === 'face') await badge(c, u, y, status);
-      await staffAudit(c, a, 'verify.decide', x.user_id, { check: id, kind: x.kind, note, before: { status: x.status, reasons: x.reasons }, after: { status } }, req);
+      // Staff's word on a woman's face check (owners, 30 Nov 2026): an approval clears "ekip kararı gerekli", a refusal
+      // sets it, so the account's later checks never pass on the AI alone; "Erkek yap" changes the gender too.
+      let staffOnly = u.woman_staff_only;
+      let gender = u.gender;
+      if (x.kind === 'face' && u.gender === 'Kadın') staffOnly = !b.approve;
+      if (b.setGender === 'Erkek') gender = 'Erkek';
+      if (staffOnly !== u.woman_staff_only || gender !== u.gender) await c.query('UPDATE users SET woman_staff_only = $2, gender = $3 WHERE id = $1', [u.id, staffOnly, gender]);
+      await syncWoman(c, x.user_id);
+      looks = x.kind === 'face' && (gender !== u.gender || u.gender === 'Kadın');
+      await staffAudit(
+        c,
+        a,
+        'verify.decide',
+        x.user_id,
+        { check: id, kind: x.kind, note, before: { status: x.status, reasons: x.reasons, gender: u.gender, staffOnly: u.woman_staff_only }, after: { status, gender, staffOnly } },
+        req,
+      );
       return y;
     });
-    return { check: staffView({ ...row }) };
+    // The seat and Balkon show the gender others see now (economy.mjs).
+    if (looks) void import('./economy.mjs').then((m) => m.announceLook(row.user_id)).catch(() => {});
+    const full = (await db.query(`${STAFF_SELECT} WHERE i.id = $1`, [row.id])).rows[0];
+    return { check: staffView(full ?? row) };
   },
 
   /** The person must verify again (a stolen photo found later, a mistake): the check is declined; audited. */
