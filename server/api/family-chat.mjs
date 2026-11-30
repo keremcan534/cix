@@ -27,6 +27,7 @@ import { iso, lockFamily, logFamily, memberIn, myMembership, rules } from './fam
 import { rankStep, stripMentions } from './family-rules.mjs';
 import { keyOf, readStored, removeFiles, storageOn, verifyUpload } from './media.mjs';
 import { voiceCheck } from './voice-intro.mjs';
+import { shownGender, shownGenderSql } from './woman-rule.mjs';
 
 const PLACEHOLDER = { image: '📷 Fotoğraf', voice: '🎤 Sesli mesaj' };
 
@@ -45,7 +46,7 @@ function ownUpload(url, kind, me) {
   return url;
 }
 
-const SELECT = `SELECT m.*, u.name, u.avatar_url, CASE WHEN u.gender_hidden THEN NULL ELSE u.gender END AS gender,
+const SELECT = () => `SELECT m.*, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender,
                        rp.body AS rp_body, rp.kind AS rp_kind, rp.deleted_at AS rp_deleted, ru.name AS rp_name,
                        r.title AS room_title, r.closed_at AS room_closed
                   FROM family_messages m LEFT JOIN users u ON u.id = m.author
@@ -74,7 +75,7 @@ function view(x) {
 const oldView = (x) => ({ id: String(x.id), author: { id: x.author, name: x.name, avatarUrl: x.avatar_url ?? null, gender: x.gender ?? null }, text: x.body, createdAt: x.created_at });
 
 const pinsOf = async (id, q = db) =>
-  (await q.query(`${SELECT} WHERE m.family_id = $1 AND m.pinned_at IS NOT NULL AND m.deleted_at IS NULL ORDER BY m.pinned_at DESC LIMIT $2`, [id, rules().pinsMax])).rows.map(view);
+  (await q.query(`${SELECT()} WHERE m.family_id = $1 AND m.pinned_at IS NOT NULL AND m.deleted_at IS NULL ORDER BY m.pinned_at DESC LIMIT $2`, [id, rules().pinsMax])).rows.map(view);
 
 /** How many lines in my family I haven't read (not mine, not deleted; at most 99). */
 export async function unreadOf(uid, id, q = db) {
@@ -124,7 +125,7 @@ export const familyChatRoutes = {
     if (!v2) {
       // An older app: lines with an author, not deleted, as it always read them.
       const r = await db.query(
-        `SELECT * FROM (SELECT m.id, m.author, m.body, m.created_at, u.name, u.avatar_url, CASE WHEN u.gender_hidden THEN NULL ELSE u.gender END AS gender
+        `SELECT * FROM (SELECT m.id, m.author, m.body, m.created_at, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender
            FROM family_messages m JOIN users u ON u.id = m.author
           WHERE m.family_id = $1 AND m.id > $2 AND m.deleted_at IS NULL AND u.deleted_at IS NULL ORDER BY m.id DESC LIMIT 100) x ORDER BY id`,
         [id, Number.isSafeInteger(after) && after > 0 ? after : 0],
@@ -135,7 +136,7 @@ export const familyChatRoutes = {
     let where = 'm.family_id = $1 AND (u.id IS NULL OR u.deleted_at IS NULL)';
     if (Number.isSafeInteger(after) && after > 0) where += ` AND m.id > $${args.push(after)}`;
     if (Number.isSafeInteger(before) && before > 0) where += ` AND m.id < $${args.push(before)}`;
-    const r = await db.query(`SELECT * FROM (${SELECT} WHERE ${where} ORDER BY m.id DESC LIMIT 100) x ORDER BY id`, args);
+    const r = await db.query(`SELECT * FROM (${SELECT()} WHERE ${where} ORDER BY m.id DESC LIMIT 100) x ORDER BY id`, args);
     return { messages: r.rows.map(view), pins: await pinsOf(id), unread: await unreadOf(me.id, id), mutedUntil: iso(await muteOf(me.id, id)) };
   },
 
@@ -216,7 +217,7 @@ export const familyChatRoutes = {
       await c.query('INSERT INTO family_reads (user_id, family_id, last_read) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO UPDATE SET family_id = EXCLUDED.family_id, last_read = GREATEST(CASE WHEN family_reads.family_id = EXCLUDED.family_id THEN family_reads.last_read ELSE 0 END, EXCLUDED.last_read), updated_at = now()', [me.id, id, m.id]);
       return { id: m.id, named };
     });
-    const message = view((await db.query(`${SELECT} WHERE m.id = $1`, [row.id])).rows[0]);
+    const message = view((await db.query(`${SELECT()} WHERE m.id = $1`, [row.id])).rows[0]);
     // Aile Faz 3: a valid line gives chat points; an answer or a mention counts the people talked to today.
     const replyAuthor = replyTo ? (await db.query('SELECT author FROM family_messages WHERE id = $1', [replyTo])).rows[0]?.author : null;
     await chatScored(me.id, id, { id: row.id, text: body, kind, replyAuthor, mentions: row.named }).catch((e) => console.error('family chat points', e.message));

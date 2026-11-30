@@ -158,6 +158,7 @@ describe('defaults are today', () => {
       guard_threshold_days: 7,
       mark_hours: 24,
       family_owner_streamer_ends: null,
+      woman_verify_from: null,
       bond_levels: '0, 10, 30, 60, 100, 200, 400, 700, 1200, 2000, 3000, 4500, 6500, 9000, 12000, 16000, 21000, 27000, 35000, 45000',
       family_rank_names: 'Aile Reisi, Reis Yardımcısı, Aile Yöneticisi, Kıdemli Üye, Aile Üyesi',
       family_categories: 'Sohbet ve arkadaşlık, Eğlence, Oyun, Müzik, Kültür ve sanat, Rekabet, Sosyal dayanışma, Karma',
@@ -556,6 +557,7 @@ describe('defaults are today', () => {
       'guard_threshold_days',
       'mark_hours',
       'family_owner_streamer_ends',
+      'woman_verify_from',
       'bond_levels',
       'family_rank_names',
       'family_categories',
@@ -1098,6 +1100,25 @@ describe('Kazanç duyurusu', () => {
     assert.equal(impactOf('lucky_announce_min_coins', 500, 0), 'Şanslı hediyede her kazanç bütün odalarda duyurulur.');
     assert.equal(snapshotOf([]).luckyAnnounceMinCoins, 0);
     assert.equal(snapshotOf([{ key: 'lucky_announce_min_coins', value: 2_000 }]).luckyAnnounceMinCoins, 2_000);
+  });
+});
+
+describe('Kadın doğrulaması: başlangıç günü', () => {
+  const KEY = 'woman_verify_from';
+  test('gün, boş ya da varsayılan; en erken 30 tam gün sonrası; kaldırmak her zaman olur; her değişiklik iki kez sorulur', () => {
+    assert.equal(validate(KEY, '15.01.2027'), '2027-01-15');
+    assert.equal(validate(KEY, ''), '');
+    assert.equal(validate(KEY, null), null);
+    refused(() => validate(KEY, 'yarın'), /geçerli bir tarih/);
+    assert.equal(snapshotOf([{ key: KEY, value: '2027-01-15' }]).womanVerifyFrom, '2027-01-15');
+    assert.equal(snapshotOf([{ key: KEY, value: '' }]).womanVerifyFrom, null);
+    assert.equal(snapshotOf([]).womanVerifyFrom, null);
+    refused(() => checkChange(KEY, null, '2026-12-05', { now: NOW }), /en erken 6 Aralık 2026/);
+    checkChange(KEY, null, '2026-12-06', { now: NOW });
+    checkChange(KEY, '2026-11-01', null, { now: NOW });
+    for (const [a, b] of [[null, '2026-12-20'], ['2026-12-20', null]]) assert.equal(isBig(KEY, a, b), true);
+    assert.match(impactOf(KEY, null, '2026-12-20', { now: NOW }), /^20 Aralık 2026 \(İstanbul saatiyle 00\.00\) itibaren profilde kadın yalnız yüzünü doğrulamış hesaplarda görünür/);
+    assert.match(impactOf(KEY, '2026-12-20', null, { now: NOW }), /Kadın doğrulaması zorunluluğu kalkar/);
   });
 });
 

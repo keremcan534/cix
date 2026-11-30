@@ -179,6 +179,8 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(ROOM_AMOUNTS).map(([k, x]) => [k, x.default])),
     // No end day: leading a big enough family keeps making a streamer (streamer-rule.mjs familyOwnerSql).
     family_owner_streamer_ends: null,
+    // No day: "Kadın" shows on every account that chose it (woman-rule.mjs).
+    woman_verify_from: null,
     // Bağlar's level steps (bond-rules.mjs LEVELS), as the panel writes them.
     bond_levels: BOND_LEVELS.join(', '),
     // Aile's game (FAMILY_AMOUNTS): family-rules.mjs's numbers.
@@ -1813,6 +1815,33 @@ export const REGISTRY = {
       ].join(' ');
     },
   },
+  // Kadın yüz doğrulaması (owners, 30 Nov 2026; woman-rule.mjs): the day "Kadın" starts needing a face check.
+  woman_verify_from: {
+    field: 'womanVerifyFrom',
+    group: 'Kimlik doğrulama',
+    label: 'Kadın doğrulaması: başlangıç günü',
+    help: `Bu günden itibaren (İstanbul saatiyle 00.00) profilde “Kadın” yalnız yüz doğrulamasını geçmiş hesaplarda görünür: canlı selfie profil fotoğrafıyla eşleşir, aynı yüz başka hesapta yoktur ve yapay zekâ fotoğrafı kadın olarak okur (diyemezse ekip Doğrulamalar’da karar verir). Doğrulamamış kadın hesaplar başkalarına cinsiyetsiz görünür; yayıncılık, para çekme, Hemen Tanış ve kadın hesap özellikleri doğrulayana kadar kapanır; ajans sözleşmeleri bozulmaz, o güne kadar açılmış çekim talepleri olduğu gibi işlenir. Gün en erken ${FAMILY_STREAMER_NOTICE_DAYS} gün sonrası olabilir; kaydedilince doğrulamamış kadın hesaplara bildirim gider. Kadın başına doğrulama yaklaşık 0,25 USD; gün ayarlıyken kadınların doğrulaması aylık bütçeye takılmaz, bu yüzden Didit kredisini kadın sayısına göre yükleyin. Varsayılan (boş): şart yok.`,
+    type: 'date',
+    bounds: { noticeDays: FAMILY_STREAMER_NOTICE_DAYS, format: 'YYYY-MM-DD' },
+    parse(v) {
+      if (typeof v !== 'string') bad('Başlangıç günü bir tarih olmalı (2027-01-15 ya da 15.01.2027)');
+      if (!v.trim()) return '';
+      const d = dayOf(v);
+      if (!d) bad('Başlangıç günü geçerli bir tarih olmalı (2027-01-15 ya da 15.01.2027)');
+      if (d < '2026-01-01' || d > '2100-12-31') bad('Başlangıç günü 2026 ile 2100 arasında olmalı');
+      return d;
+    },
+    change(before, after, { now = Date.now() } = {}) {
+      if (!after || after === before) return;
+      const first = firstEndDay(now);
+      if (after < first) bad(`Başlangıç günü en erken ${dayWords(first)} olabilir: kadın hesaplara en az ${FAMILY_STREAMER_NOTICE_DAYS} gün önceden haber verilir.`);
+    },
+    big: () => true,
+    impact(before, after) {
+      if (!after) return before ? 'Kadın doğrulaması zorunluluğu kalkar: “Kadın” seçen her hesap yeniden kadın görünür. Doğrulamalar ve rozetler kalır.' : 'Görünür bir etkisi yok.';
+      return `${dayWords(after)} (İstanbul saatiyle 00.00) itibaren profilde kadın yalnız yüzünü doğrulamış hesaplarda görünür; doğrulamayanlar cinsiyetsiz görünür ve kadın hesap özellikleri kapanır. Doğrulamamış kadın hesaplara birkaç dakika içinde SimilarClub Sistem’den bildirim gider.`;
+    },
+  },
   // Bağlar's level steps (bond-rules.mjs LEVELS), written as the panel shows them: "0, 10, 30, …".
   bond_levels: {
     field: 'bondLevels',
@@ -2104,6 +2133,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(ROOM_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     // 'YYYY-MM-DD' or null ('' is saved for "no end day" too).
     familyOwnerStreamerEnds: val('family_owner_streamer_ends') || null,
+    womanVerifyFrom: val('woman_verify_from') || null,
     // As written ("0, 10, 30"); bonds.mjs reads it with bond-rules.mjs levelsOf.
     bondLevels: val('bond_levels'),
     ...Object.fromEntries(Object.entries(FAMILY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),

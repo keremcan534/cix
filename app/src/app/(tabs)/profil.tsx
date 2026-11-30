@@ -27,6 +27,7 @@ import { openEvents } from '@/components/events/open';
 import { IS_DEMO } from '@/lib/build';
 import { useApiGames } from '@/lib/live/api-games';
 import { liveMode, myServerId, useServerRooms } from '@/lib/live';
+import { womanStrip } from '@/lib/verify-core';
 import { useAutoMe } from '@/lib/live/auto-chat';
 import { liveSignOut } from '@/lib/live/account';
 import { loadMyList } from '@/lib/live/follows';
@@ -150,6 +151,18 @@ export default function ProfileScreen() {
       {!dark && <Image source={BEN_BG} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />}
     <SafeAreaView style={{ flex: 1 }} edges={['top']}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32, gap: 12 }}>
+        {/* Kadın yüz doğrulaması: a woman's account that hasn't verified, once the owners set the day. */}
+        {live && !!womanStrip(me.gender, me.womanVerified, me.womanVerifyFrom) && (
+          <Pressable
+            onPress={() => router.push('/kimlik-dogrulama')}
+            accessibilityRole="button"
+            style={{ marginHorizontal: 16, marginTop: 8, padding: 12, borderRadius: 14, backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+          >
+            <Ionicons name="shield-checkmark" size={20} color={colors.primaryText} />
+            <Text style={{ flex: 1, color: colors.text, fontWeight: '700' }}>{womanStrip(me.gender, me.womanVerified, me.womanVerifyFrom)}</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+          </Pressable>
+        )}
         <View style={styles.top}>
           <Pressable onPress={() => router.push('/kullanici/me')} accessibilityLabel="Profilim">
             <FramedAvatar uri={me.avatar} size={78} vipLevel={vipLevel} frameId={equipped.frame} artScale={1.4} markUid="me" />

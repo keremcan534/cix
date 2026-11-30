@@ -15,6 +15,10 @@ export type User = {
   bio: string;
   online: boolean;
   gender?: 'Kadın' | 'Erkek';
+  /** Live: my face check showed a woman (Kadın yüz doğrulaması). */
+  womanVerified?: boolean;
+  /** Live: the day the woman check becomes needed ('YYYY-MM-DD'), null when not set. */
+  womanVerifyFrom?: string | null;
   interests?: string[];
   /** Unique @handle (lowercase, changeable with limits); `id` never changes. */
   username?: string;

@@ -3,6 +3,35 @@
 Sahiplerin isteği (26 Kasım 2026): "yüz doğrulamaya ihtiyacımız var". Kod: `server/api/verify.mjs`,
 `server/api/verify-rules.mjs`, uygulamada `app/src/app/kimlik-dogrulama.tsx` (Ben › Kimlik Doğrulamam).
 
+## Kadın yüz doğrulaması (30 Kasım 2026)
+
+Sahiplerin üç amacı: **"Kadın" seçen gerçekten kadın olsun** (erkekler kadın gibi girip dolandırmasın), **1 yüz 1 hesap**,
+**profil fotoğrafı = selfie** (güven rozeti). Kimlik kartı ya da pasaport istenmiyor. Tasarım:
+[`superpowers/specs/2026-11-30-kadin-yuz-dogrulama-design.md`](superpowers/specs/2026-11-30-kadin-yuz-dogrulama-design.md).
+
+- **Tek selfie, üç kontrol** (Ben › Kimlik Doğrulamam › Yüz doğrulaması): Didit canlı selfie'yi profil fotoğrafıyla
+  karşılaştırır ve önceki doğrulanmış yüzlerde arar. Hesap "Kadın" ise sunucu, selfie'yle eşleşen profil fotoğrafını
+  Didit'in yaş tahmini aracına gönderir (cinsiyet de söyler, 0,10 USD).
+- **Sonuç:** aynı yüz başka hesapta → otomatik ret (yönetim öbür hesabın numarasını görür, ikizler için onaylayabilir);
+  "aynı yüz olabilir" → inceleme; yapay zekâ kadın demezse (erkek, yüz yok, hata) → inceleme; ekibin daha önce
+  reddettiği hesap → her zaman inceleme. Tahmin tek başına kimseyi reddetmez.
+- **Kadın doğrulaması kişiye bağlıdır:** fotoğraf değişince mavi rozet düşer, kadın doğrulaması kalır. Rıza geri alınınca,
+  yönetim sıfırlayınca ya da hesap silinince kalkar.
+- **Açılış:** Canlı ayarlar › Kimlik doğrulama › **Kadın doğrulaması: başlangıç günü** (boş = kapalı, en erken 30 gün
+  sonrası). O güne kadar hiçbir şey değişmez; ayarlanınca doğrulamamış kadınlara SimilarClub Sistem bildirimi gider ve
+  Ben sekmesinde şerit çıkar. O günden sonra doğrulamamış "Kadın" hesap başkalarına **cinsiyetsiz** görünür; yayıncılık,
+  yeni ajans, para çekme, Hemen Tanış ve kadınlara özel kurallar doğrulayana kadar kapalı (`woman_verify_needed`).
+  Ajans sözleşmesi bozulmaz; o güne kadar açılmış çekim talepleri olduğu gibi işlenir. İncelemede bekleyen kadın,
+  karar çıkana kadar kadın sayılır.
+- **Yönetim:** panel › Kullanıcılar ve güvenlik › **Doğrulamalar** (yetki `app.verify`, Operasyon yöneticisi): Onayla,
+  Reddet, **Reddet ve cinsiyeti Erkek yap**, Sıfırla. Ret, hesabın sonraki denemelerini hep ekibe düşürür.
+- **Bütçe:** gün ayarlıyken kadınların yüz doğrulaması aylık bütçeye takılmaz (yine sayılır). Kadın başına yaklaşık
+  0,25 USD; Didit kredisini kadın sayısına göre yükleyin.
+- **Önceden doğrulanmış:** kimlik doğrulaması onaylı ve belgesinde K yazan kadınlar doğrulanmış sayılır (migrasyon 182).
+- **Sizin işiniz:** Didit konsolu › Biometric iş akışı › Liveness › "Duplicated face" eylemini **Review** yapın (kesin
+  reddi sunucu verir); canlı Didit hesabı ve kredi; yeni rıza metnini (`face-2026-12-01`) avukata okutun; sonra günü
+  ayarlayın.
+
 ## Kısaca
 
 İki ayrı doğrulama var, ikisini de bizim adımıza **Didit** yapıyor:

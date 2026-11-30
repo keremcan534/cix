@@ -13,6 +13,7 @@
 import { HttpError, auth, db, limit, publicText, readJson } from './core.mjs';
 import { privacyMap } from './privacy.mjs';
 import { assertMay } from './sanctions.mjs';
+import { shownGender, shownGenderSql } from './woman-rule.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /** Seen in the last 5 minutes counts as online (the family's list says the same). */
@@ -53,7 +54,7 @@ export const agencyChatRoutes = {
     const g = await groupOf(me.id, url.searchParams.get('id'));
     const after = Number(url.searchParams.get('after') ?? 0);
     const r = await db.query(
-      `SELECT * FROM (SELECT m.id, m.author, m.body, m.created_at, u.name, u.avatar_url, CASE WHEN u.gender_hidden THEN NULL ELSE u.gender END AS gender
+      `SELECT * FROM (SELECT m.id, m.author, m.body, m.created_at, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender
          FROM agency_messages m JOIN users u ON u.id = m.author
         WHERE m.agency_id = $1 AND m.id > $2 AND u.deleted_at IS NULL ORDER BY m.id DESC LIMIT 100) x ORDER BY id`,
       [g.id, Number.isSafeInteger(after) && after > 0 ? after : 0],
@@ -72,7 +73,7 @@ export const agencyChatRoutes = {
     return {
       message: {
         id: String(r.rows[0].id),
-        author: { id: me.id, name: me.name, avatarUrl: me.avatar_url ?? null, gender: me.gender_hidden ? null : (me.gender ?? null) },
+        author: { id: me.id, name: me.name, avatarUrl: me.avatar_url ?? null, gender: shownGender(me) },
         text: body,
         createdAt: r.rows[0].created_at,
       },
@@ -89,7 +90,7 @@ export const agencyChatRoutes = {
          UNION ALL SELECT user_id, 'staff', 1 FROM staff_assignments WHERE agency_id = $1 AND revoked_at IS NULL
          UNION ALL SELECT streamer_id, 'streamer', 2 FROM agency_streamers WHERE agency_id = $1 AND ended_at IS NULL
        ), one AS (SELECT DISTINCT ON (id) id, role, ord FROM m ORDER BY id, ord)
-       SELECT one.id, one.role, one.ord, u.name, u.avatar_url, CASE WHEN u.gender_hidden THEN NULL ELSE u.gender END AS gender,
+       SELECT one.id, one.role, one.ord, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender,
               rm.id AS room_id, rm.title AS room_title,
               (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = one.id) AS seen
          FROM one JOIN users u ON u.id = one.id AND u.deleted_at IS NULL

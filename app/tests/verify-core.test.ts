@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { canStart, canWithdraw, parseCheck, parseConsent, parseVerifyState, statusText, verifyUrl, type VerifyState } from '@/lib/verify-core';
+import { canStart, canWithdraw, parseCheck, parseConsent, parseVerifyState, statusText, verifyUrl, womanStrip, type VerifyState } from '@/lib/verify-core';
 
 const consent = { version: 'id-2026-11-26', title: 'Kimlik', lines: ['Bir', 'İki'], accept: 'Onaylıyorum' };
 const base = {
@@ -61,4 +61,34 @@ test('ekranın söyledikleri ve sunduklarından', () => {
   assert.equal(canStart('face', { ...s, on: { id: true, face: false } }), false);
   assert.equal(canWithdraw('face', s), false);
   assert.equal(canWithdraw('id', { ...s, id: review }), true);
+});
+
+// Kadın yüz doğrulaması (owners, 30 Nov 2026): the server says which checks to show, whether my face check showed a
+// woman, from which day it is needed, and why a check waits for the team.
+test('kadın doğrulaması: gösterilecek türler, kadın durumu, gün; eksik ya da bozuk alanlar güvenli', () => {
+  const old = parseVerifyState(base)!;
+  assert.deepEqual(old.kinds, ['id', 'face']);
+  assert.deepEqual([old.womanVerified, old.womanNeeded, old.womanVerifyFrom], [false, false, null]);
+  const s = parseVerifyState({ ...base, kinds: ['face'], womanVerified: true, womanNeeded: false, womanVerifyFrom: '2027-01-15' })!;
+  assert.deepEqual([s.kinds, s.womanVerified, s.womanVerifyFrom], [['face'], true, '2027-01-15']);
+  assert.deepEqual(parseVerifyState({ ...base, kinds: ['pasaport', 3] })!.kinds, ['id', 'face']);
+  assert.equal(parseVerifyState({ ...base, womanVerifyFrom: '15 Ocak' })!.womanVerifyFrom, null);
+});
+
+test('kadın doğrulaması: ekip incelemesindeki sebepler tek cümle; rozeti olsa da kadın doğrulaması gereken başlatabilir', () => {
+  for (const r of ['gender_unsure', 'staff_only', 'possible_duplicate_face']) {
+    assert.equal(statusText('face', parseCheck({ id: 1, kind: 'face', status: 'review', reasons: [r] }), false), 'Ekibimiz inceliyor; sonuç burada yazacak.');
+  }
+  const badgeOnly: VerifyState = { ...parseVerifyState(base)!, verified: true, womanNeeded: true };
+  assert.equal(canStart('face', badgeOnly), true);
+  assert.equal(canStart('face', { ...badgeOnly, womanNeeded: false }), false);
+});
+
+test('Ben şeridi: yalnız doğrulamamış kadın ve gün ayarlıyken; günden önce tarih, sonra uyarı', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  assert.equal(womanStrip('Kadın', false, null, now), null);
+  assert.equal(womanStrip('Erkek', false, '2027-01-15', now), null);
+  assert.equal(womanStrip('Kadın', true, '2027-01-15', now), null);
+  assert.equal(womanStrip('Kadın', false, '2027-01-15', now), '15 Ocak 2027 tarihine kadar yüzünü doğrula, yoksa profilinde kadın görünmez.');
+  assert.equal(womanStrip('Kadın', false, '2026-11-15', now), 'Profilinde kadın görünmüyor: yüzünü doğrula.');
 });

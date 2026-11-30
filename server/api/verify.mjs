@@ -35,7 +35,8 @@ import { HttpError, auth, clientIp, db, env, int, limit, readJson, readRaw, tx, 
 import { live } from './live-settings.mjs';
 import { keyOf, readStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
-import { cashOutOf } from './streamer-rule.mjs';
+import { cashOutOf, idRequired } from './streamer-rule.mjs';
+import { womanDay } from './woman-rule.mjs';
 import {
   ABANDON_HOURS,
   CONSENT,
@@ -50,6 +51,7 @@ import {
   idReasons,
   providerReady,
   readDecision,
+  readGender,
   signatureOk,
   stateOf,
 } from './verify-rules.mjs';
@@ -112,6 +114,53 @@ async function deleteAtProvider(sessionId) {
   }
 }
 
+/**
+ * Kadın yüz doğrulaması: the AI's reading of the profile photo's gender (Didit's standalone age estimation, which
+ * also says male / female). The photo is the one the live selfie was just matched with; Didit is told not to keep the
+ * request. Any failure is 'none': the check then goes to staff, never passes or fails on it.
+ */
+async function estimateGender(avatarUrl, uid) {
+  try {
+    const photo = Buffer.from(await portraitOf(avatarUrl, uid), 'base64');
+    const form = new FormData();
+    const type = photo[0] === 0x89 ? ['image/png', 'png'] : photo.subarray(8, 12).toString('latin1') === 'WEBP' ? ['image/webp', 'webp'] : ['image/jpeg', 'jpg'];
+    form.append('user_image', new Blob([photo], { type: type[0] }), `photo.${type[1]}`);
+    form.append('save_api_request', 'false');
+    const res = await fetch(`${API()}/v3/age-estimation/`, {
+      method: 'POST',
+      headers: { 'x-api-key': env.DIDIT_API_KEY ?? '', accept: 'application/json' },
+      body: form,
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      console.error('didit age-estimation', res.status);
+      return 'none';
+    }
+    return readGender(await res.json().catch(() => null));
+  } catch (e) {
+    console.error('didit age-estimation unreachable', e?.cause?.code ?? e?.name ?? e?.message);
+    return 'none';
+  }
+}
+
+/**
+ * The account's woman marks from its checks (inside a transaction): woman_verified_at from the newest approved face
+ * check that showed a woman (the AI said female, or staff approved it) or an approved ID check whose document says F;
+ * woman_check_open while a face check waits for staff. Every place that changes a check calls this.
+ */
+async function syncWoman(c, uid) {
+  await c.query(
+    `UPDATE users u SET
+       woman_verified_at = (SELECT max(coalesce(i.decided_at, i.created_at)) FROM identity_checks i
+                             WHERE i.user_id = u.id AND i.status = 'approved' AND NOT 'withdrawn' = ANY(i.reasons)
+                               AND ((i.kind = 'face' AND (i.gender_estimate = 'female' OR i.decided_by IS NOT NULL)) OR (i.kind = 'id' AND i.doc_sex = 'F'))),
+       woman_check_open = NOT u.woman_staff_only AND EXISTS (SELECT 1 FROM identity_checks i WHERE i.user_id = u.id AND i.kind = 'face' AND i.status = 'review'
+                                                            AND NOT 'withdrawn' = ANY(i.reasons) AND i.gender_estimate IS DISTINCT FROM 'male')
+     WHERE u.id = $1`,
+    [uid],
+  );
+}
+
 // --- Reading --------------------------------------------------------------------------------------------
 /** A check as the person (and the app) see it. */
 const checkView = (r) =>
@@ -146,7 +195,7 @@ export async function idName(uid, q = db) {
 
 async function state(u) {
   const l = await latest(u.id);
-  const fresh = (await db.query('SELECT avatar_url, verified_avatar FROM users WHERE id = $1', [u.id])).rows[0] ?? u;
+  const fresh = (await db.query('SELECT avatar_url, verified_avatar, woman_verified_at, gender FROM users WHERE id = $1', [u.id])).rows[0] ?? u;
   return {
     on: { id: providerReady(env, 'id') && live().verifyMonthlyUsd > 0, face: providerReady(env, 'face') && live().verifyMonthlyUsd > 0 },
     id: checkView(l.id),
@@ -156,6 +205,13 @@ async function state(u) {
     // Whether money out needs the ID check now (Canlı ayarlar › Kimlik doğrulama).
     payoutNeedsId: live().verifyPayout === 1 && providerReady(env, 'id'),
     consent: CONSENT,
+    // The checks the new app shows: the ID check only while money out needs it (Kadın yüz doğrulaması, owners 30 Nov
+    // 2026: no ID or passport otherwise).
+    kinds: idRequired() ? ['id', 'face'] : ['face'],
+    womanVerified: !!fresh.woman_verified_at,
+    // A "Kadın" account whose face check hasn't shown a woman: it may verify again even with a badge.
+    womanNeeded: fresh.gender === 'Kadın' && !fresh.woman_verified_at,
+    womanVerifyFrom: womanDay(),
   };
 }
 
@@ -167,8 +223,20 @@ async function refresh(row) {
   if (!row?.session_id) return row;
   const d = await didit('GET', `/v3/session/${encodeURIComponent(row.session_id)}/decision/`);
   const r = readDecision(d);
+  // Kadın yüz doğrulaması: a face check Didit approved, of a "Kadın" account, with no same face: the AI's reading of the
+  // photo, asked once (outside the transaction: it's a call to Didit).
+  let estimate = null;
+  // Whose earlier session has the same face: her own (a new photo, an older badge) is no duplicate.
+  const dupOwner = row.kind === 'face' && r.faceDuplicate && r.duplicateSessionId
+    ? ((await db.query('SELECT user_id FROM identity_checks WHERE session_id = $1 LIMIT 1', [r.duplicateSessionId])).rows[0]?.user_id ?? null)
+    : null;
+  const ownFace = !!dupOwner && dupOwner === row.user_id;
+  if (row.kind === 'face' && stateOf(r.status) === 'approved' && (!r.faceDuplicate || ownFace) && !r.facePossibleDuplicate && !row.gender_estimate && !row.decided_by) {
+    const g = (await db.query('SELECT gender, woman_staff_only FROM users WHERE id = $1', [row.user_id])).rows[0];
+    if (g?.gender === 'Kadın' && !g.woman_staff_only && row.avatar_url) estimate = await estimateGender(row.avatar_url, row.user_id);
+  }
   return tx(async (c) => {
-    const u = (await c.query('SELECT id, gender, avatar_url, deleted_at FROM users WHERE id = $1 FOR NO KEY UPDATE', [row.user_id])).rows[0];
+    const u = (await c.query('SELECT id, gender, avatar_url, deleted_at, woman_staff_only FROM users WHERE id = $1 FOR NO KEY UPDATE', [row.user_id])).rows[0];
     const x = (await c.query('SELECT * FROM identity_checks WHERE id = $1 FOR UPDATE', [row.id])).rows[0];
     if (!u || !x) return x ?? row;
     // A withdrawn consent, a deleted account or a provider copy already deleted: nothing of the person comes back.
@@ -195,7 +263,32 @@ async function refresh(row) {
         reasons = [...reasons, ...idReasons(r, u.gender, dup).filter((y) => y !== 'no_age' && y !== 'no_name' && y !== 'no_sex')];
       }
     }
+    let gender = x.gender_estimate;
+    let dupUser = x.dup_user_id;
+    if (x.kind === 'face' && status === 'approved') {
+      if (r.faceDuplicate && dupOwner && !ownFace) {
+        // One face, one account (owners, 30 Nov 2026): refused; staff see whose face it is and may still approve.
+        status = 'declined';
+        reasons = ['duplicate_face'];
+        dupUser = dupOwner;
+      } else if ((r.faceDuplicate && !ownFace) || r.facePossibleDuplicate) {
+        // The same face maybe, or on a session we don't know (swept, another app's): staff look.
+        status = 'review';
+        reasons = ['possible_duplicate_face'];
+      } else if (u.gender === 'Kadın') {
+        gender = gender ?? estimate;
+        if (u.woman_staff_only) {
+          status = 'review';
+          reasons = ['staff_only'];
+        } else if (gender !== 'female') {
+          gender = gender ?? 'none';
+          status = 'review';
+          reasons = ['gender_unsure'];
+        }
+      }
+    }
     const done = status === 'approved' || status === 'declined' || status === 'expired';
+    await c.query('UPDATE identity_checks SET gender_estimate = $2, dup_user_id = $3 WHERE id = $1', [x.id, gender, dupUser]);
     await c.query(
       `UPDATE identity_checks SET status = $2, provider_status = $3, reasons = $4, doc_name = $5, doc_sex = $6, doc_adult = $7, doc_country = $8,
          doc_hash = $9, decided_at = CASE WHEN $10 THEN coalesce(decided_at, now()) ELSE NULL END, session_url = CASE WHEN $2 = 'pending' THEN session_url ELSE NULL END
@@ -203,6 +296,7 @@ async function refresh(row) {
       [x.id, status, provider, reasons, set.doc_name, set.doc_sex, set.doc_adult, set.doc_country, set.doc_hash, done],
     );
     if (x.kind === 'face') await badge(c, u, x, status);
+    await syncWoman(c, x.user_id);
     return (await c.query('SELECT * FROM identity_checks WHERE id = $1', [x.id])).rows[0];
   });
 }
@@ -215,8 +309,10 @@ async function badge(c, u, x, status) {
 
 /** Spent this month on opened sessions (USD, list prices): the Canlı ayarlar budget stops new ones past it. */
 async function spentThisMonth() {
-  const r = await db.query("SELECT kind, count(*)::int AS n FROM identity_checks WHERE provider = 'didit' AND created_at >= date_trunc('month', now()) GROUP BY kind");
-  return r.rows.reduce((s, x) => s + (PRICE_USD[x.kind] ?? 0) * x.n, 0);
+  const r = await db.query(
+    "SELECT kind, count(*)::int AS n, count(gender_estimate)::int AS g FROM identity_checks WHERE provider = 'didit' AND created_at >= date_trunc('month', now()) GROUP BY kind",
+  );
+  return r.rows.reduce((s, x) => s + (PRICE_USD[x.kind] ?? 0) * x.n + PRICE_USD.gender * x.g, 0);
 }
 
 /** The profile photo as the provider's reference portrait: base64 of a JPEG, PNG or WebP of at most 2 MB. */
@@ -304,7 +400,7 @@ export async function eraseChecks(c, uid) {
       WHERE user_id = $1`,
     [uid, KEEP_DAYS],
   );
-  await c.query('UPDATE users SET verified_avatar = NULL WHERE id = $1', [uid]);
+  await c.query('UPDATE users SET verified_avatar = NULL, woman_verified_at = NULL, woman_check_open = false WHERE id = $1', [uid]);
 }
 
 // --- Staff ------------------------------------------------------------------------------------------------
@@ -333,8 +429,15 @@ const staffView = (r) => ({
   decidedBy: r.decided_by,
   note: r.note,
   providerDeletedAt: r.provider_deleted_at,
+  // Kadın yüz doğrulaması: the account's woman check, whether staff must decide its face checks, the AI's reading, and
+  // whose face it is when the same face is on another account (their 12-digit number; never their id).
+  womanVerified: !!r.woman_verified_at,
+  staffOnly: !!r.woman_staff_only,
+  genderEstimate: r.gender_estimate ?? null,
+  duplicateOf: r.dup_user_id ? (r.dup_deleted_at ? 'silinmiş hesap' : r.dup_public_no === null || r.dup_public_no === undefined ? null : String(r.dup_public_no)) : null,
 });
-const STAFF_SELECT = 'SELECT i.*, u.name AS user_name, u.public_no, u.gender FROM identity_checks i JOIN users u ON u.id = i.user_id';
+const STAFF_SELECT = `SELECT i.*, u.name AS user_name, u.public_no, u.gender, u.woman_verified_at, u.woman_staff_only, d.public_no AS dup_public_no, d.deleted_at AS dup_deleted_at
+  FROM identity_checks i JOIN users u ON u.id = i.user_id LEFT JOIN users d ON d.id = i.dup_user_id`;
 const noteOf = (v) => (typeof v === 'string' ? v.trim().slice(0, 300) || null : null);
 async function staffAudit(c, a, action, target, detail, req) {
   await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $3, $4, $5)', [a.id, action, target, JSON.stringify({ ...detail, ...panelDetail(a) }), clientIp(req)]);
@@ -363,8 +466,10 @@ export const verifyRoutes = {
       if (!s.allowed) throw err(403, s.why, s.code);
       if (await idVerified(u.id)) throw err(409, 'Kimliğin zaten doğrulandı.', 'already');
     }
-    const me = (await db.query('SELECT avatar_url, verified_avatar FROM users WHERE id = $1', [u.id])).rows[0];
-    if (kind === 'face' && me.verified_avatar && me.verified_avatar === me.avatar_url) throw err(409, 'Profil fotoğrafın zaten doğrulandı.', 'already');
+    const me = (await db.query('SELECT avatar_url, verified_avatar, gender, woman_verified_at FROM users WHERE id = $1', [u.id])).rows[0];
+    // A "Kadın" account with a badge but no woman check (an older badge) may verify again.
+    const needsWoman = me.gender === 'Kadın' && !me.woman_verified_at;
+    if (kind === 'face' && me.verified_avatar && me.verified_avatar === me.avatar_url && !needsWoman) throw err(409, 'Profil fotoğrafın zaten doğrulandı.', 'already');
 
     // The open session, if it is recent: the same page again (a second tap, the app reopened).
     const open = (await db.query("SELECT * FROM identity_checks WHERE user_id = $1 AND kind = $2 AND status = 'pending'", [u.id, kind])).rows[0];
@@ -386,7 +491,10 @@ export const verifyRoutes = {
     }
     const tries = (await db.query("SELECT count(*)::int AS n FROM identity_checks WHERE user_id = $1 AND kind = $2 AND provider = 'didit' AND created_at > now() - interval '1 day'", [u.id, kind])).rows[0].n;
     if (tries >= DAILY_TRIES) throw err(429, `Bugün ${DAILY_TRIES} kez denedin; yarın tekrar dene.`, 'tries');
-    if ((await spentThisMonth()) + PRICE_USD[kind] > live().verifyMonthlyUsd) throw err(503, 'Doğrulama bu ay için doldu; birkaç gün sonra tekrar dene.', 'budget');
+    // While a woman_verify_from day is set, a "Kadın" account's face check is never stopped by the budget (owners'
+    // rule: women must be able to verify); it is still counted.
+    const womanFirst = kind === 'face' && me.gender === 'Kadın' && !!womanDay();
+    if (!womanFirst && (await spentThisMonth()) + PRICE_USD[kind] > live().verifyMonthlyUsd) throw err(503, 'Doğrulama bu ay için doldu; birkaç gün sonra tekrar dene.', 'budget');
 
     const portrait = kind === 'face' ? await portraitOf(me.avatar_url, u.id) : null;
     let row;
@@ -483,6 +591,7 @@ export const verifyRoutes = {
       }
       const r = await c.query('DELETE FROM identity_checks WHERE user_id = $1 AND kind = $2 AND NOT (id = ANY($3::bigint[])) RETURNING id', [u.id, kind, left]);
       if (kind === 'face') await c.query('UPDATE users SET verified_avatar = NULL WHERE id = $1', [u.id]);
+      await syncWoman(c, u.id);
       await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $3, $4, $5)', [
         u.id,
         'verify.withdraw',
@@ -545,22 +654,45 @@ export const verifyRoutes = {
     const id = int(b.id, 1, Number.MAX_SAFE_INTEGER);
     if (!id) throw new HttpError(400, 'Geçersiz doğrulama');
     if (typeof b.approve !== 'boolean') throw new HttpError(400, 'approve true ya da false olmalı');
+    // "Reddet ve cinsiyeti Erkek yap" (Kadın yüz doğrulaması): only with a refusal, only to Erkek, only on a face check.
+    if (b.setGender !== undefined && (b.setGender !== 'Erkek' || b.approve)) throw new HttpError(400, 'Cinsiyet yalnız ret ile birlikte Erkek yapılabilir');
     const note = noteOf(b.note);
+    let looks = false;
     const row = await tx(async (c) => {
       const owner = (await c.query('SELECT user_id FROM identity_checks WHERE id = $1', [id])).rows[0];
       if (!owner) throw new HttpError(404, 'Doğrulama bulunamadı');
-      const u = (await c.query('SELECT id, avatar_url FROM users WHERE id = $1 FOR NO KEY UPDATE', [owner.user_id])).rows[0];
+      const u = (await c.query('SELECT id, avatar_url, gender, woman_staff_only FROM users WHERE id = $1 FOR NO KEY UPDATE', [owner.user_id])).rows[0];
       const x = (await c.query('SELECT * FROM identity_checks WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!['review', 'declined', 'approved'].includes(x.status)) throw new HttpError(409, 'Bu doğrulama henüz tamamlanmadı');
+      if (b.setGender && x.kind !== 'face') throw new HttpError(400, 'Cinsiyet yalnız yüz doğrulamasında değiştirilebilir');
       const status = b.approve ? 'approved' : 'declined';
       const y = (
         await c.query('UPDATE identity_checks SET status = $2, decided_by = $3, decided_at = now(), note = $4 WHERE id = $1 RETURNING *', [id, status, a.id, note])
       ).rows[0];
       if (x.kind === 'face') await badge(c, u, y, status);
-      await staffAudit(c, a, 'verify.decide', x.user_id, { check: id, kind: x.kind, note, before: { status: x.status, reasons: x.reasons }, after: { status } }, req);
+      // Staff's word on a woman's face check (owners, 30 Nov 2026): an approval clears "ekip kararı gerekli", a refusal
+      // sets it, so the account's later checks never pass on the AI alone; "Erkek yap" changes the gender too.
+      let staffOnly = u.woman_staff_only;
+      let gender = u.gender;
+      if (x.kind === 'face' && u.gender === 'Kadın') staffOnly = !b.approve;
+      if (b.setGender === 'Erkek') gender = 'Erkek';
+      if (staffOnly !== u.woman_staff_only || gender !== u.gender) await c.query('UPDATE users SET woman_staff_only = $2, gender = $3 WHERE id = $1', [u.id, staffOnly, gender]);
+      await syncWoman(c, x.user_id);
+      looks = x.kind === 'face' && (gender !== u.gender || u.gender === 'Kadın');
+      await staffAudit(
+        c,
+        a,
+        'verify.decide',
+        x.user_id,
+        { check: id, kind: x.kind, note, before: { status: x.status, reasons: x.reasons, gender: u.gender, staffOnly: u.woman_staff_only }, after: { status, gender, staffOnly } },
+        req,
+      );
       return y;
     });
-    return { check: staffView({ ...row }) };
+    // The seat and Balkon show the gender others see now (economy.mjs).
+    if (looks) void import('./economy.mjs').then((m) => m.announceLook(row.user_id)).catch(() => {});
+    const full = (await db.query(`${STAFF_SELECT} WHERE i.id = $1`, [row.id])).rows[0];
+    return { check: staffView(full ?? row) };
   },
 
   /** The person must verify again (a stolen photo found later, a mistake): the check is declined; audited. */
@@ -578,6 +710,7 @@ export const verifyRoutes = {
         [uid, kind, a.id, note],
       );
       if (kind === 'face') await c.query('UPDATE users SET verified_avatar = NULL WHERE id = $1', [uid]);
+      await syncWoman(c, uid);
       await staffAudit(c, a, 'verify.reset', uid, { kind, note, checks: r.rows.map((x) => Number(x.id)), before: { open: r.rowCount }, after: { status: 'declined' } }, req);
       return r.rowCount;
     });
@@ -609,6 +742,7 @@ export const verifyRoutes = {
           [uid, docName, b.docSex, a.id, note],
         )
       ).rows[0];
+      await syncWoman(c, uid);
       await staffAudit(c, a, 'verify.manual', uid, { check: Number(y.id), note, before: null, after: { status: 'approved', docSex: b.docSex } }, req);
       return y;
     });

@@ -189,8 +189,8 @@ export default function IncomeScreen() {
             !!withdrawState.cashOut?.why && (
               // id_required (Canlı ayarlar › Kimlik doğrulama): the sentence opens the verification screen.
               <Text
-                style={[styles.exchangeSub, { marginTop: 8 }, withdrawState.cashOut.code === 'id_required' && { textDecorationLine: 'underline' }]}
-                onPress={withdrawState.cashOut.code === 'id_required' ? () => router.push('/kimlik-dogrulama') : undefined}
+                style={[styles.exchangeSub, { marginTop: 8 }, (withdrawState.cashOut.code === 'id_required' || withdrawState.cashOut.code === 'woman_verify_needed') && { textDecorationLine: 'underline' }]}
+                onPress={withdrawState.cashOut.code === 'id_required' || withdrawState.cashOut.code === 'woman_verify_needed' ? () => router.push('/kimlik-dogrulama') : undefined}
               >
                 {withdrawState.cashOut.why}
               </Text>

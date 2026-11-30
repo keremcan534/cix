@@ -86,6 +86,7 @@ async function triedCode(uid, find) {
   }
 }
 import { assertOwnerId } from './streamer-rule.mjs';
+import { womanSql } from './woman-rule.mjs';
 
 /**
  * Commission is never paid out on a server that holds or held play money (test top-ups, test or sandbox
@@ -270,7 +271,7 @@ export const agencyRoutes = {
     return {
       // The streamer rules as they apply to me, so the app shows what is possible (the server checks again).
       // deviceTaken: another account on this phone is its streamer (owners, 26 Nov 2026): the app shows no "Yayıncı ol".
-      streamer: { eligible: st.eligible, gender: st.gender, held: st.held, pickUntil: st.pickUntil, pickDays: p.pick_days, canLeave: p.can_leave, womenOnly: p.women_only, deviceTaken: !!st.taken },
+      streamer: { eligible: st.eligible, gender: st.gender, held: st.held, pickUntil: st.pickUntil, pickDays: p.pick_days, canLeave: p.can_leave, womenOnly: p.women_only, womanVerifyNeeded: !!st.womanNeeded, deviceTaken: !!st.taken },
       membership: m.rowCount
         ? // parentName: never (owners, 25 Nov 2026: a referral agency shows no parent); kept null for older apps.
           { agency: { id: m.rows[0].agency_id, name: m.rows[0].name, code: m.rows[0].code, level: m.rows[0].level, parentName: null }, joinedAt: m.rows[0].joined_at, method: m.rows[0].method }
@@ -747,7 +748,7 @@ export const agencyRoutes = {
          FROM users u
         WHERE u.deleted_at IS NULL AND u.id <> $1 AND (u.name ILIKE $2 OR u.username ILIKE $2)
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = u.id) OR (b.blocker = u.id AND b.blocked = $1))
-          AND ($5::boolean = false OR u.gender = 'Kadın')
+          AND ($5::boolean = false OR ${womanSql('u')})
         ORDER BY lower(u.username) = lower($3) IS TRUE DESC, lower(u.name) = lower($3) DESC, u.name ILIKE $4 DESC, u.name, u.id
         LIMIT 20`,
       [x.u.id, `%${esc}%`, q, `${esc}%`, x.s.streamer_policy.women_only],
@@ -772,6 +773,7 @@ export const agencyRoutes = {
       const open = await c.query('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [target.rows[0].id]);
       if (open.rowCount) throw new HttpError(409, open.rows[0].agency_id === a.id ? 'Bu yayıncı zaten ajansında' : 'Bu yayıncı başka bir ajansa bağlı; ancak kendi transfer talebiyle geçebilir');
       const st = await streamerState(c, target.rows[0].id, x.s);
+      if (st.womanNeeded) throw new HttpError(409, 'Bu kişi henüz yüzünü doğrulamadı; doğrulayınca davet edebilirsin');
       if (!st.eligible) throw new HttpError(409, st.gender ? 'Ajanslarda yalnız kadın hesaplar yayıncı olabilir' : 'Bu kişi profilinde cinsiyetini seçmemiş');
       if (st.held) throw new HttpError(409, 'Bu kişinin ajans seçme süresi doldu; ancak kendi transfer talebiyle katılabilir');
       try {

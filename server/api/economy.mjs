@@ -43,6 +43,7 @@ import { marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
 import { NOT_SUSPENDED } from './rank-privilege-rules.mjs';
 import { wealthPoints } from './wheel.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
+import { shownGender } from './woman-rule.mjs';
 
 const DAY = 86_400_000;
 const SPEND_MAX = 10_000_000;
@@ -330,7 +331,7 @@ export async function economyOf(uid, q = db) {
 export async function looksOf(ids, q = db, viewer = null) {
   if (!ids.length) return {};
   const r = await q.query(
-    `SELECT u.id, u.name, u.equipped, u.svip_xp, u.gender, u.gender_hidden, u.avatar_url,
+    `SELECT u.id, u.name, u.equipped, u.svip_xp, u.gender, u.gender_hidden, u.woman_verified_at, u.woman_check_open, u.avatar_url,
             -- Rütbe as others see it: none while staff suspended their Rütbe rights (rank-privileges.mjs).
             (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = u.id AND e.kind = 'noble' AND ${LIVE} AND ${NOT_SUSPENDED('u.id')}) AS noble,
             (SELECT coalesce(array_agg(e.kind || ':' || e.sku), '{}') FROM entitlements e WHERE e.user_id = u.id AND e.kind = ANY($2::text[]) AND ${LIVE}) AS owned,
@@ -361,7 +362,7 @@ export async function looksOf(ids, q = db, viewer = null) {
       // What new apps draw of it: { tier, badge, style, listed, card } or null (rank-privileges.mjs rankLookOf).
       rank,
       vipLevel: vipLevelOf(x.svip_xp, noble),
-      gender: x.gender_hidden ? null : (x.gender ?? null),
+      gender: shownGender(x),
       // Their name and photo: a room knows its people from the voice connection by id and name only, so someone no
       // screen has read yet (a new account) would sit on a mic without their photo.
       name: x.name,
