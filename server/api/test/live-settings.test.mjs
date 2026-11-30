@@ -68,7 +68,7 @@ describe('nothing saved', () => {
   test('/api/config is the .env config plus v: 0; the catalog is whole', async () => {
     A = await h.account('Ayşe Yönetici', 'admin');
     B = await h.account('Bora Yönetici', 'admin');
-    assert.deepEqual(await config(), { minVersion: null, updateUrl: null, notice: null, adminSite: null, featuresOff: ['dm'], gamesOff: [], gamesStaff: [], v: 0, ...SIGN_IN });
+    assert.deepEqual(await config(), { minVersion: null, updateUrl: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, featuresOff: ['dm'], gamesOff: [], gamesStaff: [], v: 0, ...SIGN_IN });
     const [st, cat] = await call('GET', '/api/catalog');
     assert.equal(st, 200);
     // 73 gifts: 41 off the shelf for now (catalog.mjs GIFTS_PAUSED), 7 bond gifts only for an app with their shelf.
@@ -102,7 +102,7 @@ describe('nothing saved', () => {
     assert.deepEqual(
       j.settings.map((x) => x.key),
       [
-        ...['features_off', 'notice', 'campaign', 'gifts_hidden', 'shop_hidden', 'packs_hidden', 'pack_setup', 'exchange_usd_try', 'coin_value_tl', 'jeton_wholesale_tl', 'host_weekly_bonus', 'diamonds_per_usd', 'payout_usd_try', 'withdraw_max_diamonds', 'withdraw_weekly_diamonds', 'otp_global_per_hour', 'min_version'],
+        ...['features_off', 'room_rules_notice', 'notice', 'campaign', 'gifts_hidden', 'shop_hidden', 'packs_hidden', 'pack_setup', 'exchange_usd_try', 'coin_value_tl', 'jeton_wholesale_tl', 'host_weekly_bonus', 'diamonds_per_usd', 'payout_usd_try', 'withdraw_max_diamonds', 'withdraw_weekly_diamonds', 'otp_global_per_hour', 'min_version'],
         ...['dm_price', 'dm_photo_price', 'call_voice_price', 'call_video_price', 'call_free', 'call_free_seconds', 'call_plain_voice_price', 'call_plain_video_price', 'match_voice_price', 'match_video_price', 'call_charge_after_seconds', 'call_earn_after_seconds', 'match_free', 'match_free_seconds', 'greet_daily_women', 'featured_msg_points', 'featured_voice_points', 'featured_video_points', 'featured_gift_coins', 'heart_voice_level', 'heart_video_level'],
         ...['heart_msg_points', 'heart_msg_daily', 'heart_grace_days', 'heart_half_days'],
         'backpack_call_task',
@@ -456,7 +456,7 @@ describe('LIVE_SAFE_MODE', () => {
       return [r.status, await r.json()];
     };
     try {
-      assert.deepEqual(await (await fetch(`${base}/api/config`)).json(), { minVersion: null, updateUrl: null, notice: null, adminSite: null, featuresOff: ['dm'], gamesOff: [], gamesStaff: [], v: 0, ...SIGN_IN });
+      assert.deepEqual(await (await fetch(`${base}/api/config`)).json(), { minVersion: null, updateUrl: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, featuresOff: ['dm'], gamesOff: [], gamesStaff: [], v: 0, ...SIGN_IN });
       const [st, p] = await sc('GET', SETTINGS, null, G.session);
       assert.equal(st, 200);
       assert.equal(p.safeMode, true);

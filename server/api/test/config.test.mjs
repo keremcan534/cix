@@ -33,6 +33,8 @@ describe('app config', () => {
       minVersion: '1.2.0',
       updateUrl: 'https://example.com/similar.apk',
       notice: 'Bu gece 02:00–02:15 bakım var.',
+      // Canlı ayarlar › Odalar › Odaya girişte SimilarClub uyarısı: the default.
+      roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
       // Canlı ayarlar › Yönetim sitesi not saved: the deploy's ADMIN_SITE, so the staff's Yönetim opens the site.
       adminSite: 'https://panel.ornek.com',
       featuresOff: ['gifts', 'topup', 'dm', 'rooms', 'exchange', 'jeton', 'purchases', 'withdraw'],

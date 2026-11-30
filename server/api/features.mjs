@@ -134,11 +134,12 @@ export const configRoutes = {
   async 'GET /api/config'(req, url) {
     const s = live();
     // .env's switched-off features first, in .env's order, then the live ones.
+    // roomRules: the SimilarClub notice on entering a room (Canlı ayarlar › Odalar); an older app ignores it.
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
     // gamesOff / gamesStaff: Canlı ayarlar › Kapalı oyunlar and Yalnız yöneticilere açık oyunlar (game-switch.mjs), so an
     // older app hides a shut game everywhere; the server refuses it either way. An app without the built-in games
     // (28 Nov 2026) asks with ?games=0 and gets neither list: it has no use for the old games' ids.
     const games = url?.searchParams.get('games') === '0' ? {} : { gamesOff: [...s.casinoOff], gamesStaff: [...s.gamesStaff] };
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...games, v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + luckyArtRev() + markKindsRev() + bondLooksRev(), ...signInOf(env, s.otpPerHour) };
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...games, v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + luckyArtRev() + markKindsRev() + bondLooksRev(), ...signInOf(env, s.otpPerHour) };
   },
 };
