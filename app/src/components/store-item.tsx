@@ -93,22 +93,14 @@ function PreviewBody({ item, avatar, voice, still }: { item: Cosmetic; avatar: s
   // The app's own picture, or the icon the team gave its own entry effect (Yönetim › Mağaza).
   const pic = storeArtOf(item.id) ?? (item.kind === 'entry' && item.remote?.icon ? { uri: item.remote.icon.url } : undefined);
   if (item.kind === 'entry') {
+    // Owners, 30 Nov 2026: no "Hoş geldin" banner on the card. Its picture alone, larger; without one, a round badge in
+    // the effect's colours with its creature or mark (Önizle plays the whole effect).
+    if (pic) return <Image source={pic} style={styles.entryArt} accessibilityLabel={item.name} />;
     const look = ENTRY_LOOKS[(item.fx as EntryFx | undefined) ?? 'vip'];
-    const banner = (
-      <LinearGradient colors={look.colors} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[styles.entryPreview, !!pic && styles.entryPreviewSmall]}>
-        {look.creature && <Text style={{ fontSize: 16 }}>{look.creature}</Text>}
-        <Text style={styles.entryPreviewText} numberOfLines={1}>
-          Hoş geldin
-        </Text>
-        {!!look.mark && <Text style={{ fontSize: 14 }}>{look.mark}</Text>}
-      </LinearGradient>
-    );
-    if (!pic) return banner;
     return (
-      <View style={styles.artStack}>
-        <Image source={pic} style={styles.artIcon} accessibilityLabel={item.name} />
-        {banner}
-      </View>
+      <LinearGradient colors={look.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.entryBadge} accessibilityLabel={item.name}>
+        <Text style={{ fontSize: 26 }}>{look.creature ?? look.mark ?? '✨'}</Text>
+      </LinearGradient>
     );
   }
   if (item.kind === 'ride' && pic) return <Image source={pic} style={styles.rideArt} accessibilityLabel={item.name} />;
@@ -163,6 +155,8 @@ const useItemStyles = makeStyles((t) => ({
   artStack: { alignItems: 'center', gap: 4 },
   artIcon: { width: 56, height: 56 },
   rideArt: { width: 72, height: 72 },
+  entryArt: { width: 74, height: 74 },
+  entryBadge: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
   item: { width: '48.5%', borderRadius: 18, paddingHorizontal: 7, paddingVertical: 7, alignItems: 'center', gap: 3, borderWidth: 1.5 },
   halo: { position: 'absolute', top: 14, alignSelf: 'center', width: 90, height: 90 },
   onTag: { position: 'absolute', top: 8, right: 8, color: t.semantic.actionInk, backgroundColor: t.semantic.action, fontSize: 10, fontWeight: '800', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden', zIndex: 1 },
