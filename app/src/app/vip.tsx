@@ -30,7 +30,7 @@ import { PlanCards, SubBuyButton, SubStatus } from '@/components/vip/sub-plans';
 import { SubHeading, SubPerks } from '@/components/vip/sub-rights';
 import { SubCompare } from '@/components/vip/sub-compare';
 import { SubHideLevels } from '@/components/vip/sub-hide-levels';
-import { NoblePage } from '@/components/vip/noble-page';
+import { NobleBackdrop, NoblePage } from '@/components/vip/noble-page';
 import { useVipSetPreview } from '@/components/vip/vip-set-preview';
 import { VipKeepTable, VipMonthCard } from '@/components/vip/vip-month';
 import { extendVipLive, useLiveVipMonth } from '@/lib/live/vip-month';
@@ -43,9 +43,9 @@ export default function PrivilegeCenter() {
   const [tab, setTab] = useState<Tab>(params.tab === 'vip' || params.tab === 'noble' ? params.tab : 'svip');
   const app = useTheme();
   const focused = useIsFocused();
-  // The VIP tab is the client's night-purple design and Abonelik its light-pink one, in both color schemes; Rütbe
-  // follows the app's.
-  const night = tab === 'svip';
+  // The VIP tab is the client's night-purple design, Abonelik its light-pink one and Rütbe its dark tier colours
+  // (gorseller/rutbe), in both color schemes.
+  const night = tab === 'svip' || tab === 'noble';
   const pink = tab === 'vip';
   return (
     <ThemeScope scheme={night ? 'dark' : pink ? 'light' : app.scheme}>
@@ -66,13 +66,16 @@ function Center({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   // The VIP level picked in the carousel: the page takes its colours (VIP seti).
   const [picked, setPicked] = useState(0);
   const tint = night ? tintOfLevel(picked) : null;
+  // The Rütbe tier shown: the page takes its design's colours, behind the top bar too.
+  const noble = tab === 'noble';
+  const [rankTier, setRankTier] = useState(1);
   return (
-    <SafeAreaView style={[styles.safe, night && { backgroundColor: tint?.page[1] ?? VIP_BG }, pink && { backgroundColor: SUB.ground }]}>
-      {night ? <VipBackdrop tint={tint} /> : pink ? <SubBackdrop /> : <Backdrop scene={SCENES.vip} />}
+    <SafeAreaView style={[styles.safe, night && { backgroundColor: tint?.page[1] ?? VIP_BG }, pink && { backgroundColor: SUB.ground }, noble && { backgroundColor: '#03161F' }]}>
+      {night ? <VipBackdrop tint={tint} /> : pink ? <SubBackdrop /> : noble ? <NobleBackdrop tier={rankTier} /> : <Backdrop scene={SCENES.vip} />}
       <PrivilegeTopBar
         tab={tab}
         onTab={setTab}
-        variant={dark ? 'night' : 'light'}
+        variant={noble ? 'rank' : dark ? 'night' : 'light'}
         onBack={() => goBack()}
         onHelp={() =>
           showAlert(
@@ -81,7 +84,7 @@ function Center({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
           )
         }
       />
-      {tab === 'svip' ? <Svip onLevel={setPicked} /> : tab === 'vip' ? <Vip /> : <Noble />}
+      {tab === 'svip' ? <Svip onLevel={setPicked} /> : tab === 'vip' ? <Vip /> : <NoblePage onTier={setRankTier} />}
     </SafeAreaView>
   );
 }
@@ -355,10 +358,6 @@ const sub = StyleSheet.create({
   manage: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginVertical: -6 },
 });
 
-/** Rütbe: components/vip/noble-page (the owners' sample screens, 21 Nov 2026). */
-function Noble() {
-  return <NoblePage />;
-}
 
 // The page's ground (the tabs draw their own designs: components/vip).
 const useStyles = makeStyles(({ colors, dark }) => ({
