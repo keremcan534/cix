@@ -1,7 +1,6 @@
 // Server account (docs/SUNUCU.md): the account, balances and ledger kept in our database, with test top-ups and
 // gifts that go through the real API. The rest of the app still runs on local prototype state; this screen is
 // where the server wallet can be seen and tried until the wallet screens move over.
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,7 +12,7 @@ import { apiEnabled, ensureSignedIn, gift, ledger, newRef, testTopup, type Serve
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
-const CURRENCY = { coin: 'jeton', diamond: 'elmas', game: 'oyun jetonu' } as const;
+const CURRENCY = { coin: 'jeton', diamond: 'elmas' } as const;
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 
 export default function ServerAccount() {
@@ -107,10 +106,6 @@ export default function ServerAccount() {
                 <View style={s.balanceItem} accessibilityLabel={`${fmt(user.diamonds)} elmas`}>
                   <Icon3D name="diamond" size={22} />
                   <Text style={s.balance}>{fmt(user.diamonds)}</Text>
-                </View>
-                <View style={s.balanceItem} accessibilityLabel={`${fmt(user.gameCoins)} oyun jetonu`}>
-                  <Ionicons name="game-controller" size={20} color={colors.primaryText} />
-                  <Text style={s.balance}>{fmt(user.gameCoins)}</Text>
                 </View>
               </View>
             </>

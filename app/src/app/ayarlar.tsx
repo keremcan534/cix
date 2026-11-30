@@ -51,7 +51,6 @@ const NOTIFY_ROWS: [NotifyType, string, IconName][] = [
   ['event', 'Etkinlik hatırlatmaları', 'calendar-outline'],
   ['agency', 'Ajans duyuruları', 'business-outline'],
   ['fanclub', 'Hayran kulübü', 'heart-outline'],
-  ['game', 'Oyun ve turnuva', 'game-controller-outline'],
   ['payment', 'Ödeme ve hak ediş', 'card-outline'],
   ['system', 'Sistem', 'settings-outline'],
 ];
@@ -343,7 +342,7 @@ export default function SettingsScreen() {
           <ListRow
             icon="scale-outline"
             title="Bir karara itiraz et"
-            subtitle="Moderasyon, kısıtlama, transfer veya oyun kararı"
+            subtitle="Moderasyon, kısıtlama veya transfer kararı"
             onPress={() => router.push({ pathname: '/destek', params: { kategori: 'Moderasyon kararı' } })}
           />
         </ListGroup>

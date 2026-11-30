@@ -172,25 +172,6 @@ test('sinyaller yalnızca kendi odasının dinleyicisine gider', () => {
   reportPeers(null, []);
 });
 
-test('eski sunucunun oyun paketi hediye sayılmaz: oyunlar uygulamadan çıktı, hiçbir şey çizilmez', () => {
-  // The retired gift game's packet type, as an older server sends it.
-  const old = { type: 'lucky', giftId: 'lk2', name: 'Uğur Böceği', emoji: '🐞', count: 5, from: 'u-a', to: ['u-b', 'u-c'], eventIds: [7, 8], best: 50, bigWin: 5000 };
-  const got: string[] = [];
-  const off = onSignal('oda-l', (from, msg) => got.push(`${from}:${msg.t}`));
-  reportSignal('oda-l', null, old);
-  off();
-  assert.deepEqual(got, []);
-});
-
-test('eski sunucunun çanta ve masa paketleri bir şey okutmaz: ikisi de uygulamadan çıktı', () => {
-  const got: string[] = [];
-  const off = onSignal('oda-c', (from, msg) => got.push(msg.t));
-  reportSignal('oda-c', null, { type: 'bag', id: 3, from: 'u-a' });
-  reportSignal('oda-c', null, { type: 'table' });
-  off();
-  assert.deepEqual(got, []);
-});
-
 test('Patron koltuğu: yalnızca sunucunun paketi o odada sohbet satırı olur', () => {
   const ok = { type: 'boss', event: 'took', user: 'u-a', name: 'Ayla' };
   assert.deepEqual(parseServerBoss(ok), { event: 'took', user: 'u-a', name: 'Ayla', mode: null });

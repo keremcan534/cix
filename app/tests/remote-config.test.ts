@@ -58,7 +58,7 @@ describe('Uzaktan ayar: sunucu yanıtı', () => {
   });
 
   test('eski sunucunun dört alanlı yanıtı aynen okunur (v 0)', () => {
-    const old = { minVersion: '1.1.0', updateUrl: null, notice: 'Duyuru', featuresOff: ['games'] };
+    const old = { minVersion: '1.1.0', updateUrl: null, notice: 'Duyuru', featuresOff: ['rooms'] };
     assert.deepEqual(parseConfig(old), { ...EMPTY_CONFIG, ...old });
     // A saved copy from an older app version (no v) also reads.
     assert.deepEqual(parseConfig(JSON.parse(JSON.stringify(old))), { ...EMPTY_CONFIG, ...old });
@@ -129,9 +129,8 @@ describe('Uzaktan ayar: kapalı özelliğin ekranları', () => {
     assert.equal(routeGate(off('rooms'), '(tabs)'), null);
   });
 
-  test('odalar, oyunlar ve Coins Bank kapanınca ekran yerine bildirim gelir', () => {
+  test('odalar ve Coins Bank kapanınca ekran yerine bildirim gelir', () => {
     assert.deepEqual(routeGate(off('rooms'), 'oda/[id]'), { feature: 'rooms', mode: 'block' });
-    assert.deepEqual(routeGate(off('games'), 'oyunlar'), { feature: 'games', mode: 'block' });
     assert.deepEqual(routeGate(off('jeton'), 'coins-bank'), { feature: 'jeton', mode: 'block' });
   });
 

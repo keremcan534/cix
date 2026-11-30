@@ -2,7 +2,7 @@
 // income, platform payouts or diamonds that left, and the gifts grouped by name with their senders. The rows are
 // the server's own (its refs, its times), so support can find any of them. Pure, for node --test.
 
-export type LedgerCurrency = 'coin' | 'diamond' | 'game';
+export type LedgerCurrency = 'coin' | 'diamond';
 /** One ledger row, as GET /api/ledger sends it (snake_case created_at) and the screens read it. */
 export type LedgerEntry = {
   id: number;

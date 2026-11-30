@@ -149,8 +149,6 @@ function RootStack() {
           <Stack.Screen name="bildirimler" />
           <Stack.Screen name="destek" />
           <Stack.Screen name="ayarlar" />
-          <Stack.Screen name="oyunlar" />
-          <Stack.Screen name="oyun" />
           <Stack.Screen name="gorevler" />
           <Stack.Screen name="siralama" />
           <Stack.Screen name="vip" />

@@ -27,14 +27,14 @@ import { parseLookup } from '@/lib/public-no';
  * missing from an older server).
  */
 export type ServerUser = {
-  id: string; name: string; coins: number; diamonds: number; gameCoins: number; createdAt: string; phone?: string | null; svipXp?: number; wealthXp?: number; charmXp?: number;
+  id: string; name: string; coins: number; diamonds: number; createdAt: string; phone?: string | null; svipXp?: number; wealthXp?: number; charmXp?: number;
   vipSubUntil?: string | null;
   /** The person's ID in the app (12 digits, server/api/public-no.mjs); the account's server id above is never shown. */
   publicNo?: string | null;
   // Only in GET/PATCH /api/me and the sign-in and add-address answers; wallet answers leave them out.
   email?: string | null; identities?: string[]; phoneVerified?: boolean;
 };
-export type ServerLedgerRow = { id: number; currency: 'coin' | 'diamond' | 'game'; amount: number; balance: number; reason: string; ref: string; counterparty: string | null; created_at: string };
+export type ServerLedgerRow = { id: number; currency: 'coin' | 'diamond'; amount: number; balance: number; reason: string; ref: string; counterparty: string | null; created_at: string };
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
 const DEVICE_KEY = 'similarclub:device-key';
@@ -239,8 +239,7 @@ export async function retrySignIn(): Promise<boolean> {
 export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: object) => call<T>(method, path, body);
 
 /** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift) and my
- *  family chat's changes (lineFamily; the chat screen reads it again). The old games' news is no longer asked for: the
- *  games left the app (Kasım 2026). */
+ *  family chat's changes (lineFamily; the chat screen reads it again). */
 const LIVE_LINE = '/api/live?global=1&family=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
@@ -1428,10 +1427,6 @@ export type ServerInvite = { code: string; on: boolean; coins: number; dailyCap:
 export const myInvite = () => call<ServerInvite>('GET', '/api/invite');
 /** 404 unknown code; 409 with data.code already | invite_off | too_late | newer | device. */
 export const redeemInvite = (code: string) => call<{ mine: MyInvite }>('POST', '/api/invite/redeem', { code }).then((r) => r.mine);
-// API oyunları (server/api/game-providers.mjs): the games providers play by API, read with lib/api-games-core.
-export const apiGames = () => call<unknown>('GET', '/api/games');
-/** A session for one game: the address its web view opens (POST /api/games/launch). 409 closed, 403 locked. */
-export const apiGameLaunch = (game: string) => call<unknown>('POST', '/api/games/launch', { game });
 /** Sıralama › Oda XP (server/api/room-xp.mjs): open rooms by the room XP their gifts earned in the period. */
 export type RoomXpRow = { rank: number; room: ServerRoom; score: number };
 export const roomXpRankings = (period: 'day' | 'week' | 'month') => call<{ rows: RoomXpRow[] }>('GET', `/api/rankings/room-xp?period=${period}`).then((r) => r.rows);

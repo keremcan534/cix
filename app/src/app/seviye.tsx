@@ -425,7 +425,7 @@ const GUIDE: Record<
     {
       title: 'Sayılmayanlar',
       icon: 'alert-circle-outline',
-      body: ['• Jetonla oynanan oyunlar.', '• Jeton dağıtma: oda zarfı, jeton transferi.', '• İade edilen işlemler ve kural dışı bulunan hareketler; şüpheli işlemlerde puan verilmez.'],
+      body: ['• Jeton dağıtma: oda zarfı, jeton transferi.', '• İade edilen işlemler ve kural dışı bulunan hareketler; şüpheli işlemlerde puan verilmez.'],
     },
   ],
   charm: [

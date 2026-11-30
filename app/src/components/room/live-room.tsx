@@ -105,7 +105,6 @@ import { liveSticker } from '@/lib/live/emoji-live';
 import { useLiveRoomSync } from '@/lib/live/room';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
-import { useApiGames } from '@/lib/live/api-games';
 import { onServerAfk, onServerChatClear, onServerCouple, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { clearChatForAll, resetCilve, setCilve, useRoomCilve } from '@/lib/live/cilve';
@@ -332,8 +331,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const roomMeta = useLivePeers(id);
   const liveState = roomMeta.state;
   const app = useApp();
-  // API oyunları (lib/live/api-games): the room menu lists them when the server has any.
-  const apiGames = useApiGames();
   // Live mode: reporting a real room or person goes to the moderators (components/report-sheet).
   const reporting = useReport();
   const { coins, spendCoins, spendBlock, addCoins, receiveDiamonds, bump, vipLevel, svipLevel, nobleTier, blocked, settings, setSetting, equipped, myRoom, updateMyRoom, addRoomXp, agencyId, createTicket, visitRoom, addFanPoints, following, notify, familyId, ownedAgency, conversations, sendMessage, followerInvites, markFollowerInvite } = app;
@@ -2711,7 +2708,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     joinQueue();
   };
 
-  // --- Chat, gifts, games ---------------------------------------------------------
+  // --- Chat and gifts ---------------------------------------------------------
   // `sticker` (a sticker token) goes out on its own and leaves the typed draft alone.
   const send = (sticker?: string) => {
     const text = sticker ?? draft.trim();
@@ -3170,8 +3167,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ]);
   };
 
-  // An API game opens on its own screen (app/oyun); the room keeps going behind it, mic and seat included.
-  const openApiGame = (gid: string) => router.push({ pathname: '/oyun', params: { id: gid } });
   // Hızlı kontroller (the settings button in the top bar, the room's staff): Cilveli Mod, Sohbeti temizle and shortcuts.
   const toggleCilve = () => {
     if (cilveBusy || offlineBlocked()) return;
@@ -3221,7 +3216,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   ];
   const menuSections: MenuSection[] = [
     {
-      title: 'Etkileşimli Oyunlar',
+      title: 'Etkileşim',
       variant: 'round',
       items: [
         // In live mode Oda içi PK runs on the server (lib/live/pk), so only in a server room.
@@ -3234,18 +3229,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         ...(mayDj ? [{ key: 'dj', label: 'DJ modu', emoji: '🎧', art: ROOM_ICON_ART.dj, colors: ['#7C3AED', '#DB2777'] as [string, string], onPress: () => setPanel('dj') }] : []),
       ],
     },
-    // Oyunlar: the games a provider plays by API (lib/live/api-games, server/api/game-providers.mjs), when the server
-    // lists any. One opens on its own screen over the room (app/oyun); the room keeps going, mic and seat included.
-    // The app's own games left the app in Kasım 2026.
-    ...(apiGames.games.length
-      ? [
-          {
-            title: 'Oyunlar',
-            variant: 'tile',
-            items: apiGames.games.slice(0, 8).map((g) => ({ key: `ag-${g.id}`, label: g.name, emoji: '🎮', uri: g.icon ?? undefined, hue: '#7C3AED', onPress: () => openApiGame(g.id) })),
-          } satisfies MenuSection,
-        ]
-      : []),
     // Oda kartı, Oda ayarları, Yayına Katılma Modu, Odadakiler and Katkı sıralaması open from the room's top bar
     // and its card, so the menu doesn't repeat them. Ses and Mikrofon denoise live in Efektler. Hemen Tanış has
     // its own way in, so it isn't here. Günlük görev comes last: the row ends on the right, by the right thumb.
@@ -3956,7 +3939,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               if (!typing) setControlsH(Math.round(e.nativeEvent.layout.height));
             }}
           >
-            {!typing && <RoundBtn label="Menü" icon="ellipsis-horizontal" onPress={() => (setPanel('menu'), void apiGames.refresh())} />}
+            {!typing && <RoundBtn label="Menü" icon="ellipsis-horizontal" onPress={() => setPanel('menu')} />}
             {/* The whole pill opens the keyboard, not only the words' narrow strip. */}
             <Pressable style={[styles.inputWrap, narrowBar && styles.inputWrapNarrow]} onPress={() => inputRef.current?.focus()} accessible={false}>
               <Pressable

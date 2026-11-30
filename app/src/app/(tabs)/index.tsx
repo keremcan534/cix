@@ -42,7 +42,6 @@ import { closestRooms, type RoomMatch } from '@/lib/closest';
 import { similarity } from '@/lib/similarity';
 import { useApp } from '@/store';
 import { isLockedRoom, liveMode, message as errorText, oneOnOneOpen, reloadServerRooms, rememberUser, toLocal, useServerRooms, useServerRoomsState } from '@/lib/live';
-import { useApiGames } from '@/lib/live/api-games';
 import { setRoomFollow, useFollowedRooms } from '@/lib/live/room-follow';
 import { useJoinedRooms } from '@/lib/live/room-social';
 import { openEvents } from '@/components/events/open';
@@ -61,8 +60,6 @@ const MINE_TABS: { key: MineTab; label: string }[] = [
 
 export default function RoomsScreen() {
   const { coins, checkedInToday, notifications, following, recentRooms, blocked, me, myRoom, agencyId, familyId } = useApp();
-  // API oyunları (lib/live/api-games): the shelf's Oyunlar tile only when the server lists any.
-  const apiGames = useApiGames();
   const [main, setMain] = useState<MainTab>('rec');
   const [mineTab, setMineTab] = useState<MineTab>('recent');
   const [cat, setCat] = useState<RoomTab>('Popüler');
@@ -187,7 +184,7 @@ export default function RoomsScreen() {
             <View style={{ gap: 14, paddingBottom: 4 }}>
               <RoomBanners />
               {closest && <ClosestRoomCard match={closest} />}
-              <QuickStrip coins={coins} checkedInToday={checkedInToday} games={apiGames.games.length > 0} />
+              <QuickStrip coins={coins} checkedInToday={checkedInToday} />
               {similarPeople.length > 0 && <SimilarPeople people={similarPeople} rooms={visible} />}
               <CategoryBar cat={cat} onCat={setCat} countryArt={country === 'ALL' ? null : countryArt(country)} onCountry={() => setSheet('country')} />
             </View>
@@ -325,28 +322,23 @@ function ClosestRoomCard({ match }: { match: RoomMatch }) {
 }
 
 // Shortcuts as pastel tiles that fill the row edge to edge (the owners' design, 25 Nov 2026): each its own soft colour,
-// the picture, the label and a short bar of the tile's colour under it. Four, not five: the game hub already lists
-// every game, so the shelf doesn't feature one.
+// the picture, the label and a short bar of the tile's colour under it.
 const SHELF_ART = {
   coins: require('../../../assets/home/kisayol/odalar-jeton.webp'),
   match: require('../../../assets/home/kisayol/odalar-tanis.webp'),
-  games: require('../../../assets/home/kisayol/odalar-oyun.webp'),
   tasks: require('../../../assets/home/kisayol/odalar-gorev.webp'),
 };
 /** Each tile's two background tones, edge and bar (the design's cream, pink, coral and lilac). */
 const SHELF_TONE: Record<keyof typeof SHELF_ART, { bg: [string, string]; edge: string; bar: string; ink: string }> = {
   coins: { bg: ['#FBF2E3', '#F4DDC2'], edge: '#EED3AC', bar: '#DDB57F', ink: '#4A2F10' },
   match: { bg: ['#FBD9E6', '#F3B6CE'], edge: '#EFB0C8', bar: '#E5517E', ink: '#33182A' },
-  games: { bg: ['#FCE0DE', '#F6C3C2'], edge: '#F1BDBB', bar: '#EE6A6A', ink: '#33182A' },
   tasks: { bg: ['#ECE6F9', '#DACFF3'], edge: '#CDBFEF', bar: '#9A7BDD', ink: '#1F2340' },
 };
-/** `games`: the server lists API games (lib/live/api-games); without any, the shelf has no Oyunlar tile. */
-function QuickStrip({ coins, checkedInToday, games }: { coins: number; checkedInToday: boolean; games: boolean }) {
+function QuickStrip({ coins, checkedInToday }: { coins: number; checkedInToday: boolean }) {
   const styles = useStyles();
   const items: { key: keyof typeof SHELF_ART; label: string; a11y?: string; onPress: () => void; dot?: boolean }[] = [
     { key: 'coins', label: coins.toLocaleString('tr-TR'), a11y: 'Cüzdan', onPress: () => router.push('/cuzdan') },
     ...(oneOnOneOpen() ? [{ key: 'match' as const, label: 'Hemen Tanış', onPress: () => router.push('/eslesme') }] : []),
-    ...(games ? [{ key: 'games' as const, label: 'Oyunlar', onPress: () => router.push('/oyunlar') }] : []),
     { key: 'tasks', label: 'Görevler', onPress: () => router.push('/gorevler'), dot: !checkedInToday },
   ];
   return (

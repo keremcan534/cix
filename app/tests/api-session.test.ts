@@ -15,7 +15,7 @@ type Seen = { method: string; path: string; auth: string | null; body: unknown }
 type Reply = { status?: number; body?: unknown } | Promise<{ status?: number; body?: unknown }>;
 
 const store = ((globalThis as { __asyncStore?: Map<string, string> }).__asyncStore ??= new Map<string, string>());
-const USER = { id: 'u-1', name: 'Ali', coins: 0, diamonds: 0, gameCoins: 0, createdAt: '2026-01-01' };
+const USER = { id: 'u-1', name: 'Ali', coins: 0, diamonds: 0, createdAt: '2026-01-01' };
 
 let seen: Seen[] = [];
 let route: (s: Seen) => Reply = () => ({ status: 404, body: { error: 'yok' } });

@@ -3,7 +3,7 @@
 // while, and the live settings version. Pure logic, no
 // React; the fetching and the hooks are in lib/remote-control, the screens in components/remote-control.
 
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'iliski'] as const;
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'iliski'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** The welcome screen's ways in. `dev` = this device's development account (test servers only). */
@@ -21,10 +21,6 @@ export type RemoteConfig = {
    *  screen; null keeps the screen (an older server sends none). */
   adminSite: string | null;
   featuresOff: Feature[];
-  /** Old games' switches (server/api/game-switch.mjs): this app asks the config without them (?games=0), so these stay
-   *  empty; kept so an answer that has them still reads. */
-  gamesOff: string[];
-  gamesStaff: string[];
   /** The server's live settings version (Canlı ayarlar); 0 from an older server. When it changes, the live
    *  catalog is read again (lib/remote-control, lib/live/catalog-live). */
   v: number;
@@ -35,11 +31,8 @@ export type RemoteConfig = {
 
 const VERIFY_OFF: VerifyFlags = { sms: false, whatsapp: false };
 /** Nothing set: what the app uses before the first answer, and without a server. */
-export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, notice: null, roomRules: null, adminSite: null, featuresOff: [], gamesOff: [], gamesStaff: [], v: 0, signIn: null, verify: VERIFY_OFF };
+export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, notice: null, roomRules: null, adminSite: null, featuresOff: [], v: 0, signIn: null, verify: VERIFY_OFF };
 
-const GAME_ID = /^[a-z0-9_]{1,30}$/;
-/** A list of game ids as the server sends it; anything else is left out. */
-const gameIdsOf = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && GAME_ID.test(x)))].slice(0, 100) : []);
 const isFeature = (v: unknown): v is Feature => typeof v === 'string' && (FEATURES as readonly string[]).includes(v);
 const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
@@ -69,8 +62,6 @@ export function parseConfig(raw: unknown): RemoteConfig {
     roomRules: str(r.roomRules, 400),
     adminSite: site && /^https:\/\/[^\s/]+\.\S{2,}$/.test(site) ? site : null,
     featuresOff: Array.isArray(r.featuresOff) ? [...new Set(r.featuresOff.filter(isFeature))] : [],
-    gamesOff: gameIdsOf(r.gamesOff),
-    gamesStaff: gameIdsOf(r.gamesStaff),
     v: typeof r.v === 'number' && Number.isSafeInteger(r.v) && r.v >= 0 ? r.v : 0,
     signIn: parseSignIn(r.signIn),
     verify: parseVerify(r.verify),
@@ -105,7 +96,6 @@ const LABEL: Record<Feature, string> = {
   topup: 'Jeton yükleme',
   exchange: 'Elmas çevirme',
   jeton: 'Coins Bank',
-  games: 'Oyunlar',
   dm: 'Özel mesajlar',
   rooms: 'Sesli odalar',
   withdraw: 'Para çekme',
@@ -122,8 +112,6 @@ export const offMessage = (f: Feature) => `${LABEL[f]} şu an geçici olarak kap
  */
 export const ROUTE_FEATURES: Record<string, { features: Feature[]; mode: 'block' | 'banner' }> = {
   'oda/[id]': { features: ['rooms'], mode: 'block' },
-  oyunlar: { features: ['games'], mode: 'block' },
-  oyun: { features: ['games'], mode: 'block' },
   'coins-bank': { features: ['jeton'], mode: 'block' },
   'sohbet/[id]': { features: ['dm'], mode: 'banner' },
   cuzdan: { features: ['topup', 'purchases'], mode: 'banner' },

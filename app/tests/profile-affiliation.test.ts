@@ -115,7 +115,6 @@ const serverMe = (p: Partial<ServerMeView> = {}): ServerMeView => ({
   name: 'Ayşe',
   coins: 0,
   diamonds: 0,
-  gameCoins: 0,
   createdAt: '2026-10-20T09:30:00.000Z',
   username: null,
   gender: null,

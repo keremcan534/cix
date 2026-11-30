@@ -25,7 +25,6 @@ import { makeStyles, useTheme } from '@/theme';
 import { Icon3D, type Icon3DName } from '@/components/Icon3D';
 import { openEvents } from '@/components/events/open';
 import { IS_DEMO } from '@/lib/build';
-import { useApiGames } from '@/lib/live/api-games';
 import { liveMode, myServerId, useServerRooms } from '@/lib/live';
 import { womanStrip } from '@/lib/verify-core';
 import { useAutoMe } from '@/lib/live/auto-chat';
@@ -70,7 +69,6 @@ export default function ProfileScreen() {
   const { coins, isHost, following, blocked, me, logout, vipLevel, equipped, wealthLevel, charmLevel, agencyId, agencyRole, myRoom, svipLevel, nobleTier, inventory, vipDays } = useApp();
   const { colors, semantic, dark } = useTheme();
   const styles = useStyles();
-  const apiGames = useApiGames();
   const specialId = cosmeticById(equipped.specialId);
   const noble = nobleInfo(nobleTier);
   const live = liveMode();
@@ -304,29 +302,6 @@ export default function ProfileScreen() {
           </Pressable>
         )}
 
-        {/* Oyunlar: the games providers play by API (lib/live/api-games), only when the server lists any. */}
-        {apiGames.games.length > 0 && (
-          <View style={styles.gameCard}>
-            <Pressable style={styles.gameHead} onPress={() => router.push('/oyunlar')} accessibilityLabel="Oyunlar">
-              <Ionicons name="game-controller" size={28} color={colors.primaryText} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>Oyunlar</Text>
-                <Text style={{ color: colors.textDim, fontSize: 12 }}>Odaya girmeden oyna</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
-            </Pressable>
-            <View style={styles.gameRow}>
-              {apiGames.games.slice(0, 4).map((g) => (
-                <Pressable key={g.id} style={styles.gameTile} onPress={() => router.push({ pathname: '/oyun', params: { id: g.id } })} accessibilityLabel={g.name}>
-                  {g.icon ? <Image source={{ uri: g.icon }} style={styles.gameIcon} resizeMethod="resize" /> : <Ionicons name="game-controller-outline" size={26} color={colors.textDim} />}
-                  <Text style={{ color: colors.text, fontSize: 11, fontWeight: '700', textAlign: 'center' }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
-                    {g.name}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        )}
 
         {/* A request to end my assistant role: answered here (she may not see the agency screen). */}
         {server.offer && <AssistantOfferCard a={server.offer} light onDone={() => void refreshMeStats().catch(() => {})} />}
@@ -486,11 +461,6 @@ const useStyles = makeStyles(({ colors, semantic, lift, dark }) => ({
   benBar: { width: 22, height: 3, borderRadius: 2, backgroundColor: '#DB7AA5' },
   benHeartRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 },
   benHeartLine: { width: 34, height: 1, backgroundColor: 'rgba(181,73,122,0.35)' },
-  gameCard: { marginHorizontal: 16, backgroundColor: colors.card, borderRadius: 16, padding: 12, gap: 10, borderWidth: 1, borderColor: 'rgba(246,189,96,0.35)', ...(dark ? {} : { boxShadow: lift.boxShadow }) },
-  gameHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  gameRow: { flexDirection: 'row', gap: 8 },
-  gameIcon: { width: 30, height: 30, borderRadius: 8 },
-  gameTile: { flex: 1, alignItems: 'center', gap: 2, backgroundColor: colors.cardAlt, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 2 },
   roomCta: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, backgroundColor: colors.card, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: 'rgba(56,189,248,0.4)', ...(dark ? {} : { boxShadow: lift.boxShadow }) },
   // Compact rows (owners, 25 Nov 2026: "daha derli toplu olsun"): about 46 high.
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },

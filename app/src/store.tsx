@@ -53,17 +53,15 @@ export type EarningGift = { id: string; name: string; emoji: string; count: numb
 /** `day` is the local calendar day (persist.today); rows saved before it existed have only `time`. */
 export type Earning = { id: string; amount: number; source: EarningSource; fromId?: string; time: string; day?: string; gift?: EarningGift };
 export type Withdrawal = { id: string; diamonds: number; iban: string; status: 'Beklemede' | 'Onaylandı'; time: string };
-export type LedgerRow = { id: string; ref: string; currency: 'coin' | 'diamond' | 'game'; amount: number; reason: string; time: string; day?: string; status: 'Başarılı' | 'Beklemede' | 'İade' };
+export type LedgerRow = { id: string; ref: string; currency: 'coin' | 'diamond'; amount: number; reason: string; time: string; day?: string; status: 'Başarılı' | 'Beklemede' | 'İade' };
 /** `icon` is an Ionicons glyph; notices saved before that held an emoji, and the list falls back to the kind's icon for them. */
 export type Notice = { id: string; kind: 'social' | 'finance' | 'security' | 'system'; icon: keyof typeof Ionicons.glyphMap; title: string; body: string; time: string; read: boolean; href?: string };
 export type Ticket = { id: string; number: string; category: TicketCategory; text: string; status: 'Açık' | 'Yanıtlandı' | 'Çözüldü' | 'Yeniden açıldı'; time: string; replies: { from: 'me' | 'support'; text: string; time: string }[] };
-export type NotifyType = 'live' | 'invite' | 'event' | 'agency' | 'fanclub' | 'game' | 'payment' | 'system';
+export type NotifyType = 'live' | 'invite' | 'event' | 'agency' | 'fanclub' | 'payment' | 'system';
 export type Settings = {
   /** Ayarlar › Görünüm: follow the phone, or always light / dark. */
   appearance: Appearance;
   effectsOff: boolean;
-  /** Oyunlarda güçlü efektler: the GPU light, embers and lightning over a game's big win (games/fx/divine-fx). */
-  gameFx: boolean;
   haptics: boolean;
   reduceMotion: boolean;
   lowData: boolean;
@@ -95,8 +93,6 @@ export type Settings = {
   roomBot: boolean;
   // personal room audio (affects only this user). "Oda sesi" on/off is not saved: it belongs to one visit (lib/room-session).
   musicVolume: number; // 0..1
-  /** Game sound effects, separate from voice chat; games never duck or mute voices. */
-  gameVolume: number;
   voiceVolume: number;
   giftSounds: boolean;
   bigGiftsOnly: boolean;
@@ -163,10 +159,6 @@ type AppState = {
   spendCoins: (n: number, reason?: string) => boolean;
   /** Why `n` coins can't be spent right now (balance or daily limit), or null when they can. */
   spendBlock: (n: number) => string | null;
-  /** Game balance (oyun bakiyesi): playable only in the games; never gifted, exchanged or withdrawn. */
-  gameCoins: number;
-  addGameCoins: (n: number, reason?: string) => void;
-  spendGameCoins: (n: number, reason?: string) => boolean;
   spentTotal: number;
   /** Cömertlik puanı (wealth): qualifying spending only (data/wealth). */
   wealthXp: number;
@@ -423,14 +415,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     setCoinsState(coinsRef.current);
   };
 
-  // Separate game balance, mirrored in a ref for the same synchronous reads.
-  const [gameCoins, setGameCoinsState] = useState(s.gameCoins ?? 0);
-  const gameCoinsRef = useRef(s.gameCoins ?? 0);
-  const setGameCoins = (fn: (c: number) => number) => {
-    gameCoinsRef.current = fn(gameCoinsRef.current);
-    setGameCoinsState(gameCoinsRef.current);
-  };
-
   const [isHost, setIsHost] = useState(s.isHost ?? false);
   const [diamonds, setDiamonds] = useState(s.diamonds ?? 0);
   // Read by Çevir so two quick taps can't spend the same diamonds twice before the state updates.
@@ -532,7 +516,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     const defaults: Settings = {
       appearance: 'system',
       effectsOff: false,
-      gameFx: true,
       haptics: true,
       invisibleEntry: false,
       cityDiscovery: false, // location-based discovery is opt-in (spec §31.7)
@@ -555,10 +538,9 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       roomBot: true,
       reduceMotion: false,
       lowData: false,
-      notifyTypes: { live: true, invite: true, event: true, agency: true, fanclub: true, game: true, payment: true, system: true },
+      notifyTypes: { live: true, invite: true, event: true, agency: true, fanclub: true, payment: true, system: true },
       snoozeUntil: 0,
       musicVolume: 0.7,
-      gameVolume: 0.4,
       voiceVolume: 1,
       giftSounds: true,
       bigGiftsOnly: false, micDenoise: true, micRaw: false,
@@ -709,7 +691,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   // Save after every change (debounced in lib/persist). Pending demo timers (withdrawal approval etc.)
   // are not resumed after a restart; their records keep the last saved status.
   const snapshot: Snapshot = {
-    loggedIn, me, coins, gameCoins, spentTotal, wealthXp, ledger: ledger.slice(0, 100), spentDay: { date: today(), amount: spentToday },
+    loggedIn, me, coins, spentTotal, wealthXp, ledger: ledger.slice(0, 100), spentDay: { date: today(), amount: spentToday },
     inventory: [...inventory], equipped, emojiPacks: [...emojiPacks], recentEmojis, settings, notifications: notifications.slice(0, 50),
     myRoom, isHost, diamonds, diamondLocks, totalDiamonds, charmXp, weekly, earnings: earnings.slice(0, 50), withdrawals, stats, giftWall,
     claimedTasks: [...claimedTasks], tasksDay, checkInDay, checkInDate, svipXp, firstBuys: [...firstBuys], nobleTier, nobleDays, vipDays, vipSubUntil,
@@ -814,7 +796,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   // Live mode (lib/live): the server's balances and Gelir locks. A new balance is applied as the change since the
   // last one, so purchases already taken here (and mirrored with api.spend, see `spend`) aren't taken twice. The
   // first balance after a start replaces the local one.
-  const serverBalRef = useRef<{ coins: number; diamonds: number; gameCoins: number } | null>(null);
+  const serverBalRef = useRef<{ coins: number; diamonds: number } | null>(null);
   const applyServer = (u: ServerUser, reason?: string, returned = 0) => {
     if (serverIdRef.current !== u.id) {
       const switched = serverIdRef.current !== null;
@@ -847,14 +829,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       setCharmXp(u.charmXp);
     }
     const prev = serverBalRef.current;
-    serverBalRef.current = { coins: u.coins, diamonds: u.diamonds, gameCoins: u.gameCoins ?? 0 };
-    // Game coins move on the server (API games' bets and wins), so the server's change is added to the local balance
-    // (the first balance after a start is only noted, not taken over).
-    const dg = prev ? (u.gameCoins ?? 0) - prev.gameCoins : 0;
-    if (dg) {
-      setGameCoins((c) => Math.max(0, c + dg));
-      log('game', dg, reason ?? (dg > 0 ? 'Oyun kazancı' : 'Oyun'));
-    }
+    serverBalRef.current = { coins: u.coins, diamonds: u.diamonds };
     if (!prev) {
       setCoins(() => u.coins);
       diamondsRef.current = u.diamonds;
@@ -944,17 +919,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     },
     spendCoins: spend,
     spendBlock,
-    gameCoins,
-    addGameCoins: (n, reason = 'Oyun kazancı') => {
-      setGameCoins((c) => c + n);
-      log('game', n, reason);
-    },
-    spendGameCoins: (n, reason = 'Oyun') => {
-      if (gameCoinsRef.current < n) return false;
-      setGameCoins((c) => c - n);
-      log('game', -n, reason);
-      return true;
-    },
     spentTotal,
     wealthXp,
     wealthLevel: wealthLevelFor(levels, wealthXp),

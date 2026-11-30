@@ -31,7 +31,6 @@ export type PermissionKey =
   | 'agencies.coinsbank'
   | 'agencies.payout'
   | 'agencies.performance'
-  | 'games.manage'
   | 'animations.manage'
   | 'pk.manage';
 
@@ -58,7 +57,6 @@ export const PERMISSIONS: { key: PermissionKey; label: string; group: string; cr
   { key: 'agencies.coinsbank', label: 'Ajans Coins Bank erişimini etkinleştirme', group: 'Ajans başvurusu', critical: true },
   { key: 'agencies.payout', label: 'Ajans ödeme yetkisi, finansal doğrulama ve ödeme onayı', group: 'Ajans başvurusu', critical: true, minScope: 'platform' },
   { key: 'agencies.performance', label: 'Atanmış ajansların performansını görüntüle', group: 'Ajans başvurusu' },
-  { key: 'games.manage', label: 'Oyun kataloğu, VIP şartı, limit ve sağlayıcı ayarları', group: 'Oyun', critical: true, minScope: 'platform' },
   { key: 'animations.manage', label: 'Animasyon kataloğu, fiyat, lisans ve sağlayıcı yönetimi', group: 'İçerik', critical: true, minScope: 'platform' },
   { key: 'pk.manage', label: 'PK ayarları (Normal, Takım, odalar arası), aktif PK izleme, iade ve iptal', group: 'Oda', critical: true, minScope: 'platform' },
 ];
