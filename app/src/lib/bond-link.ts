@@ -6,24 +6,79 @@
 //    seat, drawn later, covers its right end;
 //  - the RIGHT seat draws the mark last, after its own face: nothing drawn later reaches it, so it is over both frames.
 // The mark (components/bond-mark) is the bond kind's picture in a ring that grows with the level, with a "Lv" label.
+// A relationship's Çift mikrofon bağlantısı (Faz 5, from Kalp Lv4: the server says which seated people are such a
+// couple) is this same line in its level's look, so it too is drawn ONLY between two partners side by side on one row:
+// seats 3 and 4, never 1 and 30, nor across rows, nor from a row's end to the next row's start (the owners, 30 Nov
+// 2026: with six or seven couples in a room, lines across the stage were a tangle). The row is the one the seats are
+// really drawn in (the classic grid's columns, a layout's rows), which is where `next` / `prev` come from.
 // Pure, so the tests check which seat draws what.
-import { micLinkOf, type RoomBond } from '@/data/bonds';
+import { bondBetween, micLinkOf, type RoomBond } from '@/data/bonds';
 
 /** The mark's size (px) between two faces `size` px across: half a face, 24–34 px (the old knot was 16). */
 export const markSize = (size: number) => Math.max(24, Math.min(34, Math.round(size * 0.5)));
 
 /** The seat beside this one on the same mic row, and the gap between the two. */
 export type Beside = { index: number; gap: number };
-export type BondPart = { bond: RoomBond; gap: number };
+/**
+ * `couple`: the relationship's mic link level (4–10) when the two are a linked couple (the server's list): the line is
+ * drawn in that level's look; absent, the bond's own line.
+ */
+export type BondPart = { bond: RoomBond; gap: number; couple?: number };
+/** Two partners the server says get the mic link, with its level (lib/live/relationships loadRoomCouples). */
+export type SeatCouple = { a: string; b: string; level: number };
+
+/** The couple of these two people, if they are one. */
+export const coupleBetween = (couples: readonly SeatCouple[], x: string | null | undefined, y: string | null | undefined) =>
+  x && y && x !== y ? (couples.find((c) => (c.a === x && c.b === y) || (c.a === y && c.b === x)) ?? null) : null;
+
+/**
+ * The line between two neighbouring seats: a couple's mic link (their relationship's bond, or one standing in for it
+ * when the room's bond list leaves it out: the level then stays hidden), else the bond's own line (Lv1 on).
+ */
+function linkOf(list: readonly RoomBond[], couples: readonly SeatCouple[], x: string | null | undefined, y: string | null | undefined): { bond: RoomBond; couple?: number } | null {
+  const c = coupleBetween(couples, x, y);
+  if (c && x && y) return { bond: bondBetween([...list], x, y) ?? { a: x, b: y, kind: 'cift', level: 0, rel: true, heart: null }, couple: c.level };
+  const b = micLinkOf([...list], x, y);
+  return b ? { bond: b } : null;
+}
 
 /**
  * What seat `i` draws of its neighbours' bond lines: `line`, the line to the seat after it (`next`), and `knot`, the mark
- * of the line from the seat before it (`prev`). Both need a bond with the mic reward (Lv1 on) between the two seated people.
+ * of the line from the seat before it (`prev`). Both need a bond with the mic reward (Lv1 on), or a linked couple
+ * (`couples`), between the two seated people. With no `next` / `prev` (not side by side on a row) nothing is drawn.
  */
-export function bondParts(list: readonly RoomBond[], seats: readonly (string | null)[], i: number, next?: Beside, prev?: Beside): { line: BondPart | null; knot: BondPart | null } {
-  const line = next ? micLinkOf([...list], seats[i], seats[next.index]) : null;
-  const knot = prev ? micLinkOf([...list], seats[prev.index], seats[i]) : null;
-  return { line: line && next ? { bond: line, gap: next.gap } : null, knot: knot && prev ? { bond: knot, gap: prev.gap } : null };
+export function bondParts(
+  list: readonly RoomBond[],
+  seats: readonly (string | null)[],
+  i: number,
+  next?: Beside,
+  prev?: Beside,
+  couples: readonly SeatCouple[] = [],
+): { line: BondPart | null; knot: BondPart | null } {
+  const line = next ? linkOf(list, couples, seats[i], seats[next.index]) : null;
+  const knot = prev ? linkOf(list, couples, seats[prev.index], seats[i]) : null;
+  return { line: line && next ? { ...line, gap: next.gap } : null, knot: knot && prev ? { ...knot, gap: prev.gap } : null };
+}
+
+/** The classic grid's neighbours of seat `i` (`count` seats, `cols` to a row, the host's first): same row only. */
+export const gridBeside = (i: number, count: number, cols: number): { next?: Beside; prev?: Beside } => ({
+  next: cols > 1 && i + 1 < count && i % cols !== cols - 1 ? { index: i + 1, gap: 0 } : undefined,
+  prev: cols > 1 && i > 0 && i < count && i % cols !== 0 ? { index: i - 1, gap: 0 } : undefined,
+});
+
+/**
+ * A layout row's neighbours (the row's slots in drawing order, left to right): two mics side by side, neither the host's
+ * own seat (a main or video slot has none). `gap`: the row's gap between seats.
+ */
+export function rowBeside(row: readonly { index: number; kind: string; host?: boolean }[], k: number, gap: number): { next?: Beside; prev?: Beside } {
+  const x = row[k];
+  const mic = (y: (typeof row)[number] | undefined) => !!y && y.kind === 'mic' && !y.host;
+  const next = row[k + 1];
+  const prev = row[k - 1];
+  return {
+    next: mic(x) && mic(next) ? { index: next.index, gap } : undefined,
+    prev: mic(x) && mic(prev) ? { index: prev.index, gap } : undefined,
+  };
 }
 
 /**

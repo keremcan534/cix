@@ -58,7 +58,7 @@ Ekran taslakları `docs/iliski-tasarim/` klasöründe. Uygulamanın kendi renkle
 | Sıralamalar (haftalık, aylık, tüm zamanlar, yükselen) | Çiftler için yok | 🔴 |
 | Görevler, anılar, yıldönümleri, Bizim Hikâyemiz | Yok | 🔴 |
 | Yüzük koleksiyonu | Teklif hediyesi tek (Kalbim Seninle). Nişan Yüzüğü ve Evlilik Teklifi Çift rafında sıradan hediye. Mağaza ve envanterde yüzük türü yok. | 🔴 |
-| Çift mikrofon efekti | Bağ Lv1'den, yalnız aynı sırada yan yana iki koltukta | 🟡 Koltuklar nerede olursa olsun çizilecek; Lv4'ten |
+| Çift mikrofon efekti | Bağ Lv1'den, yalnız aynı sırada yan yana iki koltukta | ✅ Yine yalnız yan yana (sahipler, 30 Kasım); Lv4'ten seviyenin görünüşüyle |
 | Çift giriş animasyonu | Bağ Lv8'den, 20 saniye içinde birlikte girişte | 🟡 Lv5, 30 saniye, 5 dakika bekleme |
 | Partner mesaj balonu | Bağ Lv10'da | 🟡 Lv2'ye iner |
 | İlişki Hediyeleri kategorisi | Bağ hediyesi tekrar gönderilebiliyor; ayrı kategori yok | 🔴 |
@@ -439,10 +439,14 @@ Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kay
 - **Partner mesaj balonu** (Lv2): partnerinizle sohbette sizin mesajlarınız ilişkinin pembe balonuyla görünür.
 - **Sohbet teması** (Lv4): partnerinizle sohbetin arkasında çiftin seçtiği kapağın renkleri durur.
 - **Çift mikrofon bağlantısı** (Lv4):
-  - İki partner aynı odada mikrofondayken koltukları arasında seviyelerine göre bir bağ çizilir.
-  - Görünüşler: Lv4 ince pembe, Lv5 kırmızı kalp, Lv6 kristal, Lv7 altın, Lv8 elmas, Lv9 sonsuzluk, Lv10 efsanevi. Lv7'den sonra bağ nefes alır.
-  - Koltuk değişince yeniden çizilir, biri inince kalkar. Yüzleri kapatmaz, dokunmayı engellemez.
-  - "Efektleri kapat" gizler, "Animasyonları azalt" durdurur. İkinizin de "Mikrofon bağlantı efektini göster" ayarı açık olmalı.
+  - İki partner **aynı sırada yan yana** oturunca (ör. 3 ile 4 numara) koltukları arasında seviyelerine göre bir bağ çizilir. Ortada ilişkinin kalbi ve Kalp seviyesi durur.
+  - Yan yana değillerse hiçbir şey çizilmez: aynı sırada uzak, alt alta, çapraz ya da bir sıranın sonu ile alttaki sıranın başı. Ev sahibi koltuğu, video ve ana yuvalar, videonun yanındaki sütun da sayılmaz. (Sahipler, 30 Kasım 2026: önce koltuk fark etmeden çiziliyordu; 6–7 çiftli odada sahne karmakarışık oluyordu.)
+  - Yan yana olmak, koltukların ekranda gerçekten çizildiği sıradır: klasik ızgarada o anki sütun sayısı, oda düzenlerinde düzenin satırları.
+  - Görüntü (demo oda, telefon boyutu, örnek çiftlerle): `docs/iliski-tasarim/yanyana-mikrofon.jpg`. Yan yana Mert–Selin arasında kalp var. Çapraz oturan Elif–Defne ile arada boş koltuk olan Selin–Ayşe arasında hiçbir şey çizilmez.
+  - Görünüşler (çizginin rengi ve kalınlığı): Lv4 ince pembe, Lv5 kırmızı, Lv6 kristal, Lv7 altın, Lv8 elmas, Lv9 sonsuzluk, Lv10 efsanevi. Lv7'den sonra bağ nefes alır.
+  - Bağ çizgisinin yerine çizilir; ikisi üst üste binmez. Lv1–3'te ilişkinin yan yana düz bağ çizgisi ve kalbi kalır.
+  - Koltuk değişince yeniden çizilir, biri inince kalkar. İki çerçevenin arkasından geçer; yüzleri kapatmaz, dokunmayı engellemez.
+  - "Efektleri kapat" seviye görünüşünü kaldırır, düz bağ çizgisi kalır. "Animasyonları azalt" durdurur. İkinizin de "Mikrofon bağlantı efektini göster" ayarı açık olmalı.
 - **Çift giriş animasyonu** (Lv5):
   - İkinci partner 30 saniye içinde aynı odaya girerse odadaki herkese bir kez "Birlikte gelen iki kalp aramızda!" oynar.
   - Aynı oda için 5 dakika bekleme var. İkinizin de tercihi açık olmalı; giriş efekti kapalı telefonda oynamaz.

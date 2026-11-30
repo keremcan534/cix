@@ -5,7 +5,7 @@
 // a server packet `{ type: 'couple', a, b, level }` (live.mjs roomPacket, so no phone can fake it). The same couple in
 // the same room waits the cooldown (5 min) before another, so coming and going can't spam it.
 // Çift mikrofon bağlantısı (Lv4): which seated people are couples that show the link (both chose "Mikrofon bağlantı
-// efektini göster"); the app draws it between their seats (components/room/couple-links).
+// efektini göster"); the app draws it only when the two sit side by side on one mic row (lib/bond-link).
 import { db } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { relHasPrivilege, relRulesOf, sharedPrefs } from './relationship-rules.mjs';
