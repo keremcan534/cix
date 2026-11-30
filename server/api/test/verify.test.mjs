@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
 
-import { CONSENT, canonicalJson, holderMatches, idReasons, nameWords, readDecision, signatureOk, stateOf } from '../verify-rules.mjs';
+import { CONSENT, canonicalJson, holderMatches, idReasons, nameWords, readDecision, readGender, signatureOk, stateOf } from '../verify-rules.mjs';
+import { istanbulDay } from '../live-registry.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const SECRET = 'whsec-test-secret';
@@ -19,16 +20,24 @@ const KYC = '11111111-1111-4111-8111-111111111111';
 const FACE = '22222222-2222-4222-8222-222222222222';
 
 // --- The stand-in Didit: sessions made, decisions set by the test, deletions seen ----------------------------
-const didit = { sessions: new Map(), decisions: new Map(), deleted: [], created: [], down: false, keys: [] };
+const didit = { sessions: new Map(), decisions: new Map(), deleted: [], created: [], down: false, keys: [], gender: 'female', estimates: [] };
 const DIDIT_PORT = 33000 + (process.pid % 900);
 const provider = http.createServer(async (req, res) => {
   const chunks = [];
   for await (const ch of req) chunks.push(ch);
-  const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null;
   didit.keys.push(req.headers['x-api-key']);
   const send = (code, j) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(j));
   if (didit.down) return send(500, { detail: 'down' });
   const u = new URL(req.url, 'http://x');
+  // The gender estimate (standalone age estimation): a multipart form with the photo.
+  if (req.method === 'POST' && u.pathname === '/v3/age-estimation/') {
+    const raw = Buffer.concat(chunks);
+    didit.estimates.push({ type: req.headers['content-type'] ?? '', raw });
+    if (didit.gender === 'down') return send(503, { detail: 'down' });
+    const entities = didit.gender === 'none' ? [] : [{ age: 27, gender: didit.gender, confidence: 0.99 }];
+    return send(200, { request_id: crypto.randomUUID(), age_estimation: { status: 'Approved', method: 'PASSIVE', score: 97, age_estimation: entities.length ? 27 : null, user_image: { entities }, warnings: [] } });
+  }
+  const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null;
   if (req.method === 'POST' && u.pathname === '/v3/session/') {
     const id = crypto.randomUUID();
     didit.sessions.set(id, body);
@@ -84,6 +93,7 @@ const h = startApi({
   S3_SECRET: 'testsecret',
   S3_PUBLIC_URL: CDN,
   AGENCY_JOBS: '0',
+  LIVE_POLL_MS: '100',
 });
 const { call, signUp } = h;
 const q = (s, p) => h.sql.query(s, p);
@@ -163,7 +173,26 @@ describe('Doğrulama kuralları', () => {
     assert.deepEqual([r.name, r.sex, r.adult, r.country, r.docNo, r.duplicateFace], ['ŞEYMA NUR ÖZTÜRK', 'F', false, 'TUR', '12345678', false]);
     // An older single-object shape, and nothing at all, never throw.
     assert.equal(readDecision({ status: 'Approved', id_verification: { first_name: 'Ali', last_name: 'Kaya', gender: 'M', age: 30 } }).name, 'Ali Kaya');
-    assert.deepEqual(readDecision(null), { status: null, name: null, sex: null, adult: null, country: null, docNo: null, duplicateFace: false });
+    assert.deepEqual(readDecision(null), {
+      status: null,
+      name: null,
+      sex: null,
+      adult: null,
+      country: null,
+      docNo: null,
+      duplicateFace: false,
+      faceDuplicate: false,
+      facePossibleDuplicate: false,
+      duplicateSessionId: null,
+    });
+    // Kadın yüz doğrulaması: Didit's own duplicate codes, the session it matched, and the gender estimate's answer.
+    const dup = readDecision({ liveness_checks: [{ warnings: [{ risk: 'DUPLICATED_FACE', additional_data: { duplicated_session_id: 'abc-1' } }] }] });
+    assert.deepEqual([dup.faceDuplicate, dup.facePossibleDuplicate, dup.duplicateSessionId], [true, false, 'abc-1']);
+    const maybe = readDecision({ liveness_checks: [{ warnings: [{ risk: 'POSSIBLE_DUPLICATED_FACE' }] }] });
+    assert.deepEqual([maybe.faceDuplicate, maybe.facePossibleDuplicate], [false, true]);
+    assert.equal(readGender({ age_estimation: { user_image: { entities: [{ gender: 'female' }] } } }), 'female');
+    assert.equal(readGender({ age_estimation: { user_image: { entities: [{ gender: 'Male' }] } } }), 'male');
+    for (const x of [null, {}, { age_estimation: { user_image: { entities: [] } } }, { age_estimation: { user_image: { entities: [{ gender: 'x' }] } } }]) assert.equal(readGender(x), 'none');
     assert.equal(readDecision({ warnings: [{ risk: 'POSSIBLE_MATCH_FOUND' }] }).duplicateFace, true);
     assert.equal(readDecision({ linked_records: { same_face: [{ session_id: 'x' }] } }).duplicateFace, true);
     assert.deepEqual(idReasons({ adult: true, sex: 'M', name: 'X Y' }, 'Kadın', false), ['sex_mismatch']);
@@ -449,6 +478,141 @@ describe('Yüz doğrulaması ve mavi rozet', () => {
     assert.equal((await ok(call('GET', '/api/me', null, s.session), 'ben')).user.verified, true);
     await ok(call('POST', '/api/admin/verify/reset', { user: s.user.id, kind: 'face', note: 'Çalıntı fotoğraf şikâyeti' }, (await staff()).session), 'sıfırla');
     assert.equal((await ok(call('GET', '/api/me', null, s.session), 'ben')).user.verified, false);
+  });
+});
+
+describe('Kadın yüz doğrulaması', () => {
+  const DAY = 86_400_000;
+  /** woman_verify_from written by hand (the 30-day rule is the panel's); waits until the API has read it. */
+  async function setDay(day) {
+    const a = await staff();
+    await q("INSERT INTO live_settings (batch, key, value, reason, set_by) VALUES (gen_random_uuid(), 'woman_verify_from', $1, 'Test', $2)", [JSON.stringify(day ?? ''), a.user.id]);
+    await wait(async () => (await ok(call('GET', '/api/verify', null, a.session), 'durum')).womanVerifyFrom === (day || null), 'gün okundu');
+  }
+  const userRow = async (s) => (await q('SELECT woman_verified_at, woman_check_open, woman_staff_only, verified_avatar FROM users WHERE id = $1', [s.user.id])).rows[0];
+  const checkRow = async (sid) => (await q('SELECT status, reasons, gender_estimate, dup_user_id FROM identity_checks WHERE session_id = $1', [sid])).rows[0];
+  /** A face check opened and decided by Didit as `decision` (status Approved unless said). */
+  async function faceCheck(s, decision = {}) {
+    await withPhoto(s);
+    const j = await ok(start(s, 'face'), 'başlat');
+    const sid = j.url.split('/').pop();
+    didit.decisions.set(sid, { session_id: sid, status: 'Approved', liveness_checks: [{ status: 'Approved' }], face_matches: [{ status: 'Approved', score: 90 }], ...decision });
+    await ok(webhook(sid, decision.status ?? 'Approved'), 'webhook');
+    return sid;
+  }
+
+  test('rıza metni yeni sürümde: kadın hesaplar için cinsiyet tahmini ve aynı yüz araması yazar', async () => {
+    assert.equal(CONSENT.face.version, 'face-2026-12-01');
+    assert.match(CONSENT.face.lines.join(' '), /cinsiyet/);
+    assert.match(CONSENT.face.lines.join(' '), /başka bir hesapta/);
+    await refused(start(await person('Eski Metin'), 'face', 'face-2026-11-26'), 409, 'consent_changed', 'eski metin');
+  });
+
+  test('yapay zekâ kadın der: onay, kadın doğrulaması ve rozet; fotoğraf gönderilir, istek saklanmaz', async () => {
+    didit.gender = 'female';
+    const n = didit.estimates.length;
+    const s = await person('Kadın Onaylı');
+    const sid = await faceCheck(s);
+    assert.deepEqual(await checkRow(sid), { status: 'approved', reasons: [], gender_estimate: 'female', dup_user_id: null });
+    const u = await userRow(s);
+    assert.ok(u.woman_verified_at);
+    assert.equal(u.woman_check_open, false);
+    assert.ok(u.verified_avatar);
+    assert.equal(didit.estimates.length, n + 1);
+    const sent = didit.estimates.at(-1);
+    assert.match(sent.type, /^multipart\/form-data/);
+    assert.ok(sent.raw.includes(JPEG.subarray(0, 64)), 'profil fotoğrafı gider');
+    assert.match(sent.raw.toString('latin1'), /name="save_api_request"\r\n\r\nfalse/);
+    const v = await ok(call('GET', '/api/verify', null, s.session), 'durum');
+    assert.equal(v.womanVerified, true);
+    // A second webhook doesn't ask again.
+    await ok(webhook(sid, 'Approved'), 'tekrar');
+    assert.equal(didit.estimates.length, n + 1);
+
+    // photo change keeps woman: the badge goes, the woman check stays.
+    await withPhoto(s);
+    const after = await userRow(s);
+    assert.ok(after.woman_verified_at);
+    assert.equal((await ok(call('GET', '/api/me', null, s.session), 'ben')).user.verified, false);
+
+    // withdraw clears woman.
+    await ok(call('POST', '/api/verify/withdraw', { kind: 'face' }, s.session), 'geri al');
+    assert.equal((await userRow(s)).woman_verified_at, null);
+  });
+
+  test('yapay zekâ erkek der ya da yüz bulamaz ya da ulaşılamaz: incelemeye düşer, kadın sayılmaz ama süresi işlemez', async () => {
+    for (const [gender, estimate] of [['male', 'male'], ['none', 'none'], ['down', 'none']]) {
+      didit.gender = gender;
+      const s = await person(`Belirsiz ${gender}`);
+      const sid = await faceCheck(s);
+      assert.deepEqual(await checkRow(sid), { status: 'review', reasons: ['gender_unsure'], gender_estimate: estimate, dup_user_id: null }, gender);
+      const u = await userRow(s);
+      assert.deepEqual([u.woman_verified_at, u.woman_check_open, u.verified_avatar], [null, true, null], gender);
+      // The person sees only that the team looks at it.
+      const v = await ok(call('GET', '/api/verify', null, s.session), 'durum');
+      assert.deepEqual([v.face.status, v.face.reasons], ['review', ['gender_unsure']]);
+    }
+    didit.gender = 'female';
+  });
+
+  test('aynı yüz başka hesapta: reddedilir, öbür hesap kaydedilir; belki aynı: incelemeye', async () => {
+    didit.gender = 'female';
+    const first = await person('İlk Hesap');
+    const firstSid = await faceCheck(first);
+    const second = await person('İkinci Hesap');
+    const sid = await faceCheck(second, { liveness_checks: [{ status: 'Approved', warnings: [{ risk: 'DUPLICATED_FACE', additional_data: { duplicated_session_id: firstSid } }] }] });
+    assert.deepEqual(await checkRow(sid), { status: 'declined', reasons: ['duplicate_face'], gender_estimate: null, dup_user_id: first.user.id });
+    assert.equal((await userRow(second)).woman_verified_at, null);
+    // The person isn't told about the other account.
+    assert.deepEqual((await ok(call('GET', '/api/verify', null, second.session), 'durum')).face.reasons, []);
+    const third = await person('Belki Aynı');
+    const sid3 = await faceCheck(third, { liveness_checks: [{ status: 'Approved', warnings: [{ risk: 'POSSIBLE_DUPLICATED_FACE' }] }] });
+    assert.deepEqual((await checkRow(sid3)).reasons, ['possible_duplicate_face']);
+    assert.equal((await checkRow(sid3)).status, 'review');
+  });
+
+  test('ekibin reddettiği hesap: yapay zekâ kadın dese de incelemeye düşer', async () => {
+    didit.gender = 'female';
+    const s = await person('Ekip Kararı');
+    await q('UPDATE users SET woman_staff_only = true WHERE id = $1', [s.user.id]);
+    const sid = await faceCheck(s);
+    assert.deepEqual([(await checkRow(sid)).status, (await checkRow(sid)).reasons], ['review', ['staff_only']]);
+    assert.equal((await userRow(s)).woman_verified_at, null);
+  });
+
+  test('erkek hesap: cinsiyet tahmini istenmez, rozet olur, kadın doğrulaması olmaz', async () => {
+    const n = didit.estimates.length;
+    const s = await person('Erkek Rozet', 'Erkek');
+    const sid = await faceCheck(s);
+    assert.deepEqual(await checkRow(sid), { status: 'approved', reasons: [], gender_estimate: null, dup_user_id: null });
+    assert.equal(didit.estimates.length, n);
+    assert.equal((await userRow(s)).woman_verified_at, null);
+  });
+
+  test('rozeti olan ama kadın doğrulaması olmayan kadın yeniden doğrulayabilir', async () => {
+    didit.gender = 'female';
+    const s = await person('Eski Rozet');
+    const photo = await withPhoto(s);
+    await q('UPDATE users SET verified_avatar = $2 WHERE id = $1', [s.user.id, photo]);
+    const j = await ok(start(s, 'face'), 'başlat');
+    assert.ok(j.url);
+  });
+
+  test('gün ayarlıyken kadınların doğrulaması aylık bütçeye takılmaz; diğerleri takılır; harcanana tahmin eklenir', async () => {
+    await setDay(istanbulDay(Date.now() + 40 * DAY));
+    await setLive({ verify_monthly_usd: 1 });
+    try {
+      await withPhoto(await person('Bütçe Erkek', 'Erkek'));
+      const man = await person('Bütçe Erkek 2', 'Erkek');
+      await withPhoto(man);
+      await refused(start(man, 'face'), 503, 'budget', 'erkek bütçe');
+      const woman = await person('Bütçe Kadın');
+      await withPhoto(woman);
+      await ok(start(woman, 'face'), 'kadın bütçeye takılmaz');
+    } finally {
+      await setLive({ verify_monthly_usd: 100 });
+      await setDay('');
+    }
   });
 });
 

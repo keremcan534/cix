@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 /** The two checks: an ID document (for taking money out) and the face against the profile photo (the blue badge). */
 export const KINDS = ['id', 'face'];
 /** Didit's list price per check (USD, Nov 2026: didit.me/pricing), for the monthly budget (Canlı ayarlar). */
-export const PRICE_USD = { id: 0.33, face: 0.15 };
+export const PRICE_USD = { id: 0.33, face: 0.15, gender: 0.1 };
 /** Days the provider keeps a decided check's images and data before verify.mjs deletes them (an appeal's time). */
 export const KEEP_DAYS = 30;
 /** Sessions one person may open per kind in 24 hours (each one costs). */
@@ -36,16 +36,19 @@ export const CONSENT = {
     ],
     accept: 'Okudum. Kimlik ve yüz verilerimin bu amaçla işlenmesine ve yurt dışına aktarılmasına açık rıza veriyorum.',
   },
+  // Kadın yüz doğrulaması (owners, 30 Nov 2026): the same selfie also checks that the face is on no other account and,
+  // for a "Kadın" account, reads the profile photo's gender with AI; in doubt staff decide.
   face: {
-    version: 'face-2026-11-26',
-    title: 'Gerçek kişi rozeti: aydınlatma ve açık rıza',
+    version: 'face-2026-12-01',
+    title: 'Yüz doğrulaması: aydınlatma ve açık rıza',
     lines: [
-      'Ne yapılır: Kısa bir canlı selfie çekersin; yüzün profil fotoğrafınla karşılaştırılır.',
-      'Neden: Profil fotoğrafındaki kişinin gerçekten sen olduğunu göstermek (mavi rozet), sahte ve çalıntı profilleri önlemek.',
+      'Ne yapılır: Kısa bir canlı selfie çekersin; yüzün profil fotoğrafınla karşılaştırılır ve bu yüzün daha önce başka bir hesapta doğrulanıp doğrulanmadığına bakılır.',
+      'Kadın hesaplarda ayrıca profil fotoğrafının bir kadına ait olup olmadığı yapay zekâyla tahmin edilir (cinsiyet tahmini). Tahmin emin olamazsa ekibimiz fotoğraflara bakıp karar verir; tahmin tek başına seni reddetmez.',
+      'Neden: Profil fotoğrafındaki kişinin gerçekten sen olduğunu göstermek (mavi rozet), kadın hesapların gerçekten kadın olmasını ve bir kişinin tek hesabı olmasını sağlamak; sahte profilleri ve dolandırıcılığı önlemek.',
       'Kim işler: Veri sorumlusu SIMILARCLUB LTD (Birleşik Krallık). Doğrulamayı bizim adımıza Didit yapar; verin Avrupa Birliği’nde (İrlanda) işlenir, yani Türkiye dışına aktarılır.',
-      'Ne saklanır: Bizde yalnız sonuç ve eşleşen profil fotoğrafının adresi kalır. Selfie ve yüz verisi bizde tutulmaz; sağlayıcıdaki kopya karardan 30 gün sonra silinir.',
-      'Rozet profil fotoğrafını değiştirince düşer; istersen yeniden doğrularsın.',
-      'İsteğe bağlı: Rıza vermezsen hiçbir şey kısıtlanmaz, yalnız rozet olmaz. Rızanı istediğin an bu ekrandan geri alırsın; rozet ve sonuç silinir.',
+      'Ne saklanır: Bizde yalnız sonuç, cinsiyet tahmininin sonucu ve eşleşen profil fotoğrafının adresi kalır. Selfie ve yüz verisi bizde tutulmaz; sağlayıcıdaki kopya karardan 30 gün sonra silinir.',
+      'Rozet profil fotoğrafını değiştirince düşer; kadın doğrulaması kalır.',
+      'Kadın hesaplar için: Bu doğrulamayı yapmazsan profilinde kadın görünmez ve kadın hesap özellikleri (yayıncılık, para çekme, Hemen Tanış) kapalı kalır. Uygulamanın geri kalanını kullanmaya devam edersin. Rızanı istediğin an bu ekrandan geri alırsın; sonuç ve sağlayıcıdaki kopya silinir.',
     ],
     accept: 'Okudum. Yüz verimin bu amaçla işlenmesine ve yurt dışına aktarılmasına açık rıza veriyorum.',
   },
@@ -61,6 +64,9 @@ export const REASON_LABEL = {
   duplicate_document: 'Aynı kimlik başka bir hesapta kullanılmış',
   duplicate_face: 'Aynı yüz başka bir doğrulamada görülmüş',
   provider_review: 'Sağlayıcı inceliyor',
+  gender_unsure: 'Yapay zekâ kadın diyemedi',
+  staff_only: 'Ekip kararı gerekli',
+  possible_duplicate_face: 'Aynı yüz olabilir',
   staff_reset: 'Yönetim sıfırladı',
 };
 export const STATUS_LABEL = { pending: 'Bekliyor', approved: 'Onaylandı', review: 'İncelemede', declined: 'Reddedildi', expired: 'Yarım kaldı' };
@@ -125,7 +131,7 @@ export function readDecision(d, now = new Date()) {
   const idv = first(o.id_verifications, o.id_verification);
   const live = first(o.liveness_checks, o.liveness);
   const fm = first(o.face_matches, o.face_match);
-  const out = { status: str(o.status), name: null, sex: null, adult: null, country: null, docNo: null, duplicateFace: false };
+  const out = { status: str(o.status), name: null, sex: null, adult: null, country: null, docNo: null, duplicateFace: false, faceDuplicate: false, facePossibleDuplicate: false, duplicateSessionId: null };
   if (idv) {
     out.name = str(idv.full_name) ?? ([str(idv.first_name), str(idv.last_name)].filter(Boolean).join(' ') || null);
     const g = (str(idv.gender) ?? str(idv.sex) ?? '').toUpperCase();
@@ -139,7 +145,33 @@ export function readDecision(d, now = new Date()) {
   const linked = o.linked_records ?? o.duplicates;
   const anyLinked = linked && typeof linked === 'object' && Object.values(linked).some((v) => (Array.isArray(v) ? v.length > 0 : !!v));
   out.duplicateFace = anyLinked || codes.some((c) => /DUPLICAT|POSSIBLE_MATCH|SAME_FACE|FACE_SEARCH/.test(c));
+  // The face check's own reading (Kadın yüz doğrulaması): Didit's face search codes and the session it matched.
+  out.faceDuplicate = !!anyLinked || codes.includes('DUPLICATED_FACE');
+  out.facePossibleDuplicate = !out.faceDuplicate && codes.includes('POSSIBLE_DUPLICATED_FACE');
+  out.duplicateSessionId = duplicateSessionOf(o, live) ?? duplicateSessionOf(o, fm);
   return out;
+}
+
+/** The session id Didit names as the earlier one with the same face (a warning's additional_data or a match). */
+function duplicateSessionOf(o, ...features) {
+  for (const f of [o, ...features]) {
+    for (const w of Array.isArray(f?.warnings) ? f.warnings : []) {
+      const v = str(w?.additional_data?.duplicated_session_id);
+      if (v) return v.slice(0, 120);
+    }
+    for (const m of Array.isArray(f?.matches) ? f.matches : []) {
+      const v = str(m?.session_id);
+      if (v) return v.slice(0, 120);
+    }
+  }
+  return null;
+}
+
+/** The gender estimate's answer (Didit POST /v3/age-estimation/): 'female', 'male', or 'none' (no face, no answer). */
+export function readGender(resp) {
+  const e = resp?.age_estimation?.user_image?.entities;
+  const g = Array.isArray(e) ? String(e[0]?.gender ?? '').toLowerCase() : '';
+  return g === 'female' || g === 'male' ? g : 'none';
 }
 
 /** The account's gender as the document's sex letter (null when not said). */

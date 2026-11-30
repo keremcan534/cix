@@ -1,6 +1,6 @@
 // Kadın yüz doğrulaması (owners, 30 Nov 2026; docs/YUZ_DOGRULAMA.md): from Canlı ayarlar › Kimlik doğrulama ›
 // woman_verify_from (a day, 00:00 Istanbul; empty = off) a "Kadın" account counts as a woman only once its face check
-// passed (users.woman_verified_at, verify.mjs) or while one is open or with staff (users.woman_check_open). Until then
+// passed (users.woman_verified_at, verify.mjs) or while one waits for staff (users.woman_check_open). Until then
 // others see no gender and the women-only rules (streamer-rule.mjs, agencies, Hemen Tanış, auto messages, …) treat it
 // as an account that hasn't said its gender. Before the day, or with no day, everything is as it was: the SQL is the
 // very expression it replaced.
