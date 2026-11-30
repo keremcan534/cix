@@ -6,7 +6,7 @@ Sahiplerin şikâyeti (30 Kasım 2026): "uygulama içinde bildirimler problemli"
 | --- | --- | --- |
 | Telefona bildirim gelmiyor (uygulama kapalıyken arama çalmıyor, mesaj düşmüyor) | Firebase kurulmamış | Siz, aşağıdaki adımlarla (15 dakika) |
 | Uygulamanın üstünde herkese "abcccc" yazıyor | Canlı ayarlar › Acil durum › Duyuru alanında deneme yazısı kalmış | Siz, panelden (1 dakika) |
-| Bildirimler ekranı boş kalıyor, eskiler kayboluyor | Liste yalnız telefonda tutuluyordu | Claude (yeni APK) |
+| Bildirimler ekranı boş kalıyor, eskiler kayboluyor | Liste yalnız telefonda tutuluyordu | Yapıldı: liste artık sunucuda (yeni APK) |
 
 ## 1. Firebase kurulumu (telefona bildirim)
 
@@ -64,6 +64,19 @@ kaydedin. 30 saniye içinde telefonlardan kalkar, uygulamayı güncellemek gerek
 
 Duyuru gerçekten acil bir şey için var (bakım, kesinti). En çok 300 harf. Boş kutu duyuruyu kaldırır.
 
-## 3. Bildirimler ekranı
+## 3. Bildirimler ekranı (yeni APK)
 
-(yeni APK ile gelen sunucu listesinin ayrıntısı aşağıda)
+Önceden liste yalnız telefonda tutuluyordu ve yalnız uygulama açıkken doluyordu. Uygulama silinince boşalıyor, kapalıyken
+gelenler hiç görünmüyordu. Artık sunucuda tutuluyor (`server/api/notices.mjs`, tablo `notices`):
+
+- Aynı hesap her telefonda aynı listeyi görür. Uygulama kapalıyken gelenler de listede. Bunun için Firebase gerekmez.
+- Aşağı çekince yenilenir, sona inince eskiler gelir. "Tümünü okundu say" ve okunanlar sunucuya yazılır. Ana Sayfa ve
+  Anlar'daki zil sayısı da sunucudan gelir.
+- Dokununca, telefona düşen bildirimin götürdüğü yere gider: kişi, oda, aile, cüzdan. SimilarClub Sistem bildirimi
+  Mesajlar'da o sohbeti açar.
+- **Listeye düşmeyenler:** mesajlar (Mesajlar'da zaten var), çalan arama (cevapsız arama düşer), aile sohbeti satırları.
+- Kişi başı son 200 bildirim, en çok 90 gün. Hesap silinince listesi de silinir.
+- **Gizlilik politikasına eklenmeli:** bildirimlerin içeriği, gönderenin adı dahil, sunucuda 90 güne kadar tutulur.
+- Eski APK'larda değişen bir şey yok; onlarda liste eskisi gibi telefonda kalır.
+
+Ayrıntı: [`DURUM_LISTESI.md`](DURUM_LISTESI.md) › "Bildirimler sunucuda".
