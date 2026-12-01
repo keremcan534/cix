@@ -110,22 +110,27 @@ jobs:
           node -e 'const fs = require("fs"); const a = JSON.parse(fs.readFileSync("app.json", "utf8")); a.expo.android.versionCode = 1000 + Number(process.env.RUN); fs.writeFileSync("app.json", JSON.stringify(a, null, 2)); console.log(`versionCode ${a.expo.android.versionCode}, versionName ${a.expo.version}`);'
           echo "code=$((1000 + RUN))" >> "$GITHUB_OUTPUT"
       - run: npx expo prebuild --platform android --no-install
-      # A private repository's runner is small (2 cores, ~7 GB, little free disk): the native builds and R8 filled it
-      # and GitHub shut it down (1 Dec 2026, "No space left on device"). Room comes first (above); a little swap, and at
-      # most two Gradle workers so R8 and the compilers don't all run at once.
+      # A private repository's runner is small (2 cores, ~7 GB, little free disk). Room comes first (above) and a little
+      # swap here. 1 Dec 2026: bundleRelease started R8 (4 GB of Gradle heap) while the native compilers still ran,
+      # filled the machine and hung until GitHub shut it down, three times. The preview APK never hit it: there the
+      # native builds end first and R8 runs alone (about 4 minutes). So the native libraries are built first, on their
+      # own, and the bundle (R8 alone, the native parts up to date) after.
       - name: More memory
         working-directory: .
         run: |
           sudo fallocate -l 4G /mnt/play-swap && sudo chmod 600 /mnt/play-swap && sudo mkswap /mnt/play-swap > /dev/null && sudo swapon /mnt/play-swap
           free -h
           df -h / /mnt
+      - name: Native libraries
+        working-directory: app/android
+        run: ./gradlew :app:mergeReleaseNativeLibs --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
       # Android Gradle's injected signing (as Android Studio's "Generate Signed Bundle" passes it); GitHub hides the
       # password in the log. Phones' two architectures only, as the preview APK (x86 and x86_64 are for emulators and
       # some Chromebooks); arm64-v8a is Play's 64-bit requirement.
       - name: Build AAB
         working-directory: app/android
         run: |
-          ./gradlew bundleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+          ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
             "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/upload.jks" \
             "-Pandroid.injected.signing.store.password=$KEY_PASSWORD" \
             -Pandroid.injected.signing.key.alias=upload \
