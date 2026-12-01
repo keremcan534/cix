@@ -3,7 +3,7 @@
 // it crosses, and the draw of a launch's prizes among the people who filled the level.
 
 export const ROCKET_LEVELS = 5;
-/** Prize kinds: coins (normal ones, as Şanslı hediye pays), or a shop item for some days. */
+/** Prize kinds: coins (normal ones, channel 'ugurlu'), or a shop item for some days. */
 export const PRIZE_KINDS = Object.freeze(['coins', 'item']);
 /** The shop's kinds a prize may be: what someone wears for some days. */
 export const PRIZE_ITEM_KINDS = Object.freeze(['frame', 'entry', 'ride', 'bubble', 'wave']);

@@ -11,7 +11,7 @@ import { SHOP, SVIP_XP, VIP_SUBS } from '../catalog.mjs';
 import { CHARM_XP, WEALTH_XP } from '../profile-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
-const h = startApi({ LEVEL_DECAY_MS: '300', LEVEL_DAY_SECONDS: '1' });
+const h = startApi({ LEVEL_DECAY_MS: '300', LEVEL_DAY_SECONDS: '1', LEVELS_POLL_MS: '200' });
 const { call, signUp } = h;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = async (p, what) => {
@@ -64,10 +64,10 @@ describe('Seviye ayarları: okuma ve eski uygulamalar', () => {
     );
     assert.deepEqual(wealth.levels.map((l) => l.points), WEALTH_XP);
     assert.deepEqual(charm.levels.map((l) => l.points), CHARM_XP);
-    assert.deepEqual([perkOf(wealth, 'casino').from, perkOf(charm, 'moments_post').from], [2, 5]);
+    assert.deepEqual([wealth.perks.map((p) => p.key), perkOf(charm, 'moments_post').from], [['badge'], 5]);
     assert.deepEqual(sub.plans.map((p) => p.productId), VIP_SUBS.map((p) => p.productId));
     assert.deepEqual(
-      ['chat_bubble', 'silent_visit', 'casino'].map((k) => all.perks.find((p) => p.key === k)).map((p) => [p.ready, p.gate]),
+      ['chat_bubble', 'silent_visit', 'moments_post'].map((k) => all.perks.find((p) => p.key === k)).map((p) => [p.ready, p.gate]),
       [[false, false], [true, false], [true, true]],
     );
 
@@ -105,8 +105,9 @@ describe('Seviye ayarları: okuma ve eski uygulamalar', () => {
     await bad('vip', (d) => d.perks.push({ key: 'casino', from: 1, on: true }), /olmayan bir hak/);
     await bad('vip', (d) => d.perks.push({ ...perkOf(d, 'frame') }), /iki kez/);
     await bad('vip', (d) => (perkOf(d, 'silent_visit').from = 11), /seviye 1–10/);
-    await bad('wealth', (d) => (perkOf(d, 'casino').on = false), /kapatılamaz/);
-    await bad('wealth', (d) => (d.perks = d.perks.filter((p) => p.key !== 'casino')), /seviyesi gerekli/);
+    await bad('wealth', (d) => d.perks.push({ key: 'casino', from: 2, on: true }), /olmayan bir hak/);
+    await bad('charm', (d) => (perkOf(d, 'moments_post').on = false), /kapatılamaz/);
+    await bad('charm', (d) => (d.perks = d.perks.filter((p) => p.key !== 'moments_post')), /seviyesi gerekli/);
     await bad('wealth', (d) => (d.groups[1].from += 1), /boşluksuz/);
     await bad('charm', (d) => d.levels.pop(), /51 seviye/);
     await bad('charm', (d) => (d.decay = { on: true, idleDays: 0 }), /hareketsizlik/);
@@ -245,23 +246,31 @@ describe('Seviye ayarları: sunucunun denetimleri ayara uyar', () => {
     await reset('vip');
   });
 
-  test('Oyun Salonu ve Anlar kapısı ayardaki seviyeden açılır', async () => {
+  test('Anlar kapısı ayardaki seviyeden açılır', async () => {
     await freshAdmin();
-    const w = await signUp('Oyuncu');
-    await h.credit(w.user.id, 100);
-    await h.debit(w.user.id, WEALTH_XP[2]);
-    let wheel = await ok(call('GET', '/api/wheel', null, w.session), 'çark');
-    assert.deepEqual([wheel.needLevel, wheel.allowed], [2, true]);
+    const w = await signUp('Paylaşan');
     let feed = await ok(call('GET', '/api/moments?tab=recent', null, w.session), 'Anlar');
     assert.deepEqual([feed.posting.needLevel, feed.posting.need], [5, CHARM_XP[5]]);
-    await edit('wealth', (d) => (perkOf(d, 'casino').from = 3));
     await edit('charm', (d) => (perkOf(d, 'moments_post').from = 1));
-    wheel = await ok(call('GET', '/api/wheel', null, w.session), 'çark');
-    assert.deepEqual([wheel.needLevel, wheel.allowed], [3, false]);
     feed = await ok(call('GET', '/api/moments?tab=recent', null, w.session), 'Anlar');
     assert.deepEqual([feed.posting.needLevel, feed.posting.need, feed.posting.allowed], [1, CHARM_XP[1], false]);
-    await reset('wealth');
     await reset('charm');
+  });
+
+  test('kaldırılmış bir hakkı taşıyan kayıtlı belge yine okunur: hak düşer, personelin diğer ayarları kalır', async () => {
+    await freshAdmin();
+    await edit('wealth', (d) => (perkOf(d, 'badge').from = 3));
+    // As a save before 30 Nov 2026 left it: Cömertlik with the retired games perk (migration 183 strips it too).
+    await h.sql.query(`UPDATE level_settings SET doc = jsonb_set(doc, '{perks}', doc->'perks' || '[{"key": "casino", "from": 2, "on": true}]'::jsonb), rev = nextval('level_settings_rev') WHERE system = 'wealth'`);
+    const rev = Number((await h.sql.query("SELECT rev FROM level_settings WHERE system = 'wealth'")).rows[0].rev);
+    let w;
+    for (let i = 0; i < 50 && !(w && w.rev === rev); i++) {
+      await sleep(100);
+      w = await view('wealth');
+    }
+    assert.equal(w.rev, rev, 'yeni kayıt okundu');
+    assert.deepEqual(w.doc.perks.map((p) => [p.key, p.from]), [['badge', 3]]);
+    await reset('wealth');
   });
 });
 

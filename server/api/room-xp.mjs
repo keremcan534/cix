@@ -1,5 +1,5 @@
 // Sıralama › Oda XP: the open rooms that earned the most room XP this day, week or month (Turkey's calendar, as the
-// gift rankings: gifts.mjs). Room XP is the coins of gifts sent in a room (gifts.mjs, lucky.mjs add them to the
+// gift rankings: gifts.mjs). Room XP is the coins of gifts sent in a room (gifts.mjs adds them to the
 // owner's users.room_xp, which gives the room its level, rooms.mjs roomLevel), so a room's XP in a period is the sum
 // of its gift_events then. Rooms whose owner I block, or who blocks me, are left out.
 //

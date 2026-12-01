@@ -92,10 +92,12 @@ describe('Rütbe süresi bildirimleri', () => {
     await sleep(300);
     assert.deepEqual(await kinds(u), [], 'ilk alım kendi ekranında');
     await buy(u, 2);
+    await settle(u, 1);
     const renewed = (await notices(u)).at(-1);
     assert.deepEqual([renewed.kind, renewed.title], ['renewed', 'Rütben yenilendi']);
     assert.match(renewed.body, /^Vikont rütben 30 gün uzadı\. Yeni bitiş: /);
     await buy(u, 3);
+    await settle(u, 2);
     const up = (await notices(u)).at(-1);
     assert.deepEqual([up.kind, up.title], ['upgraded', 'Rütben yükseltildi']);
     assert.match(up.body, /^Yeni rütben: Kont! .*Vikont rütbenin süresi aynı anda işlemeye devam ediyor\.$/);

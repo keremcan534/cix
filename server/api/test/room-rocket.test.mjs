@@ -1,7 +1,7 @@
 // Oda roketi (room-rocket.mjs, room-rocket-rules.mjs) against a real Postgres and a fake LiveKit: gifts in an open
 // server room fill today's rocket, a gift past a level's goal fills the next with the rest, a full level launches,
-// its prizes are drawn among the people who filled it (at most one each) and paid once: coins (normal ones, Şanslı
-// ödülü's channel) and shop items for some days. The room hears 'launch' and 'paid' packets; the sweep pays a launch nobody paid. Only
+// its prizes are drawn among the people who filled it (at most one each) and paid once: coins (normal ones, channel
+// 'ugurlu') and shop items for some days. The room hears 'launch' and 'paid' packets; the sweep pays a launch nobody paid. Only
 // admins read and save the settings; a save on an older copy is refused; a rocket that is off fills nothing.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -157,7 +157,7 @@ describe('Oda roketi', () => {
     assert.deepEqual(w.map((x) => [x.prize.kind, x.prize.amount]), [['coins', 100], ['coins', 100]]);
     assert.ok(w.every((x) => x.outcome === 'paid' && x.ref.startsWith('rocket:')));
     const lot = (await h.sql.query("SELECT channel, amount FROM coin_lots WHERE user_id = $1 AND channel = 'ugurlu'", [w[1].user_id])).rows;
-    assert.deepEqual(lot.map((x) => Number(x.amount)), [100], 'normal jeton (Şanslı ödülü): her yerde harcanır, Cömertlik saymaz');
+    assert.deepEqual(lot.map((x) => Number(x.amount)), [100], 'normal jeton (Oda roketi ödülü): her yerde harcanır, Cömertlik saymaz');
     const led = (await h.sql.query("SELECT reason FROM ledger WHERE user_id = $1 AND ref = $2", [w[1].user_id, w[1].ref])).rows[0];
     assert.equal(led.reason, 'Oda roketi Lv.1 ödülü');
     // The room heard the launch, then who won.

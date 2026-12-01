@@ -1,5 +1,5 @@
 // Rules the owners change by hand in Canlı ayarlar (live-registry.mjs), against a real Postgres: Bağlar's limits and
-// days, Koruma's numbers and Şanslı çanta's choices. Each change acts on the next request; what was already sent or
+// days and Koruma's numbers. Each change acts on the next request; what was already sent or
 // set keeps its own; the catalog tells the phones.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { GIFTS } from '../catalog.mjs';
 import { GUARD_CARD } from '../guard-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
-const h = startApi({ GUARD_SWEEP_MS: '200', BAG_SWEEP_MS: '200' });
+const h = startApi({ GUARD_SWEEP_MS: '200' });
 const { call } = h;
 const ok = async (p, what = 'istek') => {
   const [st, j] = await p;
@@ -105,29 +105,6 @@ describe('Canlı ayarlar › Koruma', () => {
     const next = Date.parse(s.settings.thresholdNextAt);
     assert.ok(Math.abs(next - Date.now() - 2 * 86_400_000) < 120_000, 'iki gün sonra');
     await refused(set(500), 429, /2 günde bir/);
-  });
-});
-
-describe('Canlı ayarlar › Şanslı çanta', () => {
-  after(() => setLive({ lucky_bag_coins: null, lucky_bag_coin_packets: null, lucky_bag_seconds: null }));
-
-  test('seçenekler panelden; uygulama sunucunun listesini alır; açık kalma süresi', async () => {
-    const owner = await person('Çanta Odası');
-    const [, j] = await call('POST', '/api/rooms', { title: `Çanta ${rnd(2)}` }, owner.session);
-    const room = j.room.id;
-    const rich = await person('Çantacı', 20_000);
-    const drop = (body) => call('POST', '/api/lucky-bags', { room, kind: 'coins', followersOnly: false, delay: 0, ref: rnd(8), ...body }, rich.session);
-    await refused(call('POST', '/api/admin/live-settings', { changes: { lucky_bag_coins: '1000, 100000' }, reason: 'büyük', baseV: 0, confirm: true }, (admin ??= await h.account('Kural Yöneticisi', 'admin')).session), 400, /50\.000/);
-    await setLive({ lucky_bag_coins: '2.000, 500', lucky_bag_coin_packets: '4, 8', lucky_bag_seconds: 60 });
-    const view = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'ayarlar');
-    assert.equal(view.settings.find((x) => x.key === 'lucky_bag_coins').value, '500, 2000', 'sıralı ve noktasız saklanır');
-    const rules = (await ok(call('GET', `/api/lucky-bags?room=${room}`, null, rich.session), 'çantalar')).rules;
-    assert.deepEqual([rules.coins, rules.coinPackets, rules.giftCounts, rules.windowSeconds], [[500, 2000], [4, 8], [10, 30, 99], 60]);
-    await refused(drop({ amount: 1000, packets: 4 }), 400, /500, 2\.000 jeton/);
-    await refused(drop({ amount: 500, packets: 5 }), 400, /Pay sayısı 4, 8/);
-    const bag = (await ok(drop({ amount: 2000, packets: 8 }), 'çanta')).bag;
-    const [{ secs }] = await q('SELECT extract(epoch FROM closes_at - opens_at) AS secs FROM lucky_bags WHERE id = $1', [bag.id]);
-    assert.equal(Math.round(Number(secs)), 60);
   });
 });
 

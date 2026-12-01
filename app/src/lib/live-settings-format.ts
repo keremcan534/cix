@@ -189,7 +189,6 @@ export const FEATURE_LABEL: Record<string, string> = {
   topup: 'Jeton yükleme',
   exchange: 'Elmas çevirme',
   jeton: 'Coins Bank',
-  games: 'Oyunlar',
   dm: 'Mesajlar',
   rooms: 'Odalar',
   withdraw: 'Para çekme',
@@ -200,7 +199,7 @@ export const FEATURE_LABEL: Record<string, string> = {
  * 'Para işlemlerini durdur': every money flow but purchases (paid purchases would wait, and Google refunds after 3
  * days). The server also turns Mağaza off when an older admin build sends only the first six.
  */
-export const MONEY_STOP = ['gifts', 'topup', 'exchange', 'jeton', 'withdraw', 'games', 'shop'];
+export const MONEY_STOP = ['gifts', 'topup', 'exchange', 'jeton', 'withdraw', 'shop'];
 export const PURCHASE_WARNING = 'Ödemesi alınmış satın almalar açınca tekrar denenir; 3 günden uzun kapalı kalırsa Google parayı iade eder.';
 
 const some = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 4).join(', ')} ve ${xs.length - 4} tane daha` : xs.join(', '));

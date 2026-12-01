@@ -203,7 +203,7 @@ export const syncGoogleRefunds = () => post<{ checked: number; refunded: number;
 export type WalletAudit = {
   user: api.ServerUser & { withdrawable: number; locked: number; coinsInLots: number; role?: string };
   purchases: { id: number; platform: string; product_id: string; coins: number; bonus: number; status: string; created_at: string }[];
-  ledger: { id: number; currency: 'coin' | 'diamond' | 'game'; amount: number; balance: number; reason: string; created_at: string; detail?: { reward?: string; role?: string; revoked?: boolean } }[];
+  ledger: { id: number; currency: 'coin' | 'diamond'; amount: number; balance: number; reason: string; created_at: string; detail?: { reward?: string; role?: string; revoked?: boolean } }[];
 };
 export const walletAudit = (user: string) => get<WalletAudit>(`/api/admin/wallet/audit${q({ user })}`);
 /** True when this account was paid an invite reward as the invited friend (server/api/referrals.mjs), not taken back. */

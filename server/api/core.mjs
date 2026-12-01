@@ -89,7 +89,6 @@ export const selfUser = (u) => ({
   name: u.name,
   coins: Number(u.coins),
   diamonds: Number(u.diamonds),
-  gameCoins: Number(u.game_coins),
   createdAt: u.created_at,
   ...profileOf(u),
   // My own gender even when I hide it from others ("Gizli", profiles.mjs).

@@ -105,7 +105,7 @@ export default function RootLayout() {
 
 function RootStack() {
   const { loggedIn } = useApp();
-  // The live room, Hemen Tanış and the game platform live above the stack, so they keep running on every screen.
+  // The live room and Hemen Tanış live above the stack, so they keep running on every screen.
   return (
     <>
       <Stack
@@ -149,8 +149,6 @@ function RootStack() {
           <Stack.Screen name="bildirimler" />
           <Stack.Screen name="destek" />
           <Stack.Screen name="ayarlar" />
-          <Stack.Screen name="oyunlar" />
-          <Stack.Screen name="oyun" />
           <Stack.Screen name="gorevler" />
           <Stack.Screen name="siralama" />
           <Stack.Screen name="vip" />

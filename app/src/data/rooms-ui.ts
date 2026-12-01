@@ -88,7 +88,7 @@ export const roomAnnouncement = (room: Room) => {
   return agency ? `Ajans davet kodu ${agency.code}` : 'Odaya hoş geldin, keyifli sohbetler!';
 };
 
-const THEME_TAG: Record<string, string> = { chat: 'Sohbet', pk: 'PK', music: 'Şarkı söyle', party: 'Parti', friends: 'Arkadaşlık', game: 'Oyun' };
+const THEME_TAG: Record<string, string> = { chat: 'Sohbet', pk: 'PK', music: 'Şarkı söyle', party: 'Parti', friends: 'Arkadaşlık' };
 const CATEGORY_TAG: Record<string, string> = { Sohbet: 'Sohbet', Müzik: 'Şarkı söyle', Oyun: 'Oyun', Arkadaşlık: 'Parti' };
 export const roomTagLabel = (room: Room) => (room.theme ? THEME_TAG[room.theme] : undefined) ?? CATEGORY_TAG[room.category] ?? 'Parti';
 

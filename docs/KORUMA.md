@@ -13,7 +13,7 @@ kişi kartında Koruma alanı (`components/person-showcase.tsx`).
 | Kural | Değer |
 | --- | --- |
 | Koruma nasıl başlar | Koruma Kartı (`koruma`) hediyesi gidince. Kart sıradan bir hediyedir: jetonu düşer, alana elmas olur. Kartın jetonu ilk puandır. |
-| Puan | Koruyucunun o kişiye gönderdiği her hediye: 1 jeton = 1 puan. Oda, mesaj, profil, aile, çanta, bağ, şanslı hediye: hepsi sayılır (`gift_events` tetikleyicisi). Başkasının hediyesi saymaz. |
+| Puan | Koruyucunun o kişiye gönderdiği her hediye: 1 jeton = 1 puan. Oda, mesaj, profil, aile, bağ: hepsi sayılır (`gift_events` tetikleyicisi). Başkasının hediyesi saymaz. |
 | Gece düşüşü | Her gece 00:00 (Türkiye saati), bir önceki gün hiç hediye yoksa: 5.000 puan ve üstünde puanın %10'u, altında 1.000 puan düşer (en az 0). Kartın gönderildiği günün gecesi düşmez. Günde bir kez; sunucu bir geceyi kaçırırsa telafi etmez. |
 | Bitirme | Yalnız koruyucu bitirir (Benim Koruma › Koruduklarım › uzun bas). Puan sıfırlanır; yeniden kart sıfırdan başlar. Korunan bitiremez. |
 | Korumayı kapatmak | Kişi kendi korumasını kapatırsa kimse yeni koruyucusu olamaz (kart 403 döner, jeton düşmez). Olan koruyucular kalır. |

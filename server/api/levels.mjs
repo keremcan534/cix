@@ -5,7 +5,7 @@
 // so nothing changes until the panel saves.
 //
 // Everything that decides by a level reads it here: VIP level (gift and shop gates, looks, room password), the
-// Cömertlik and Yankı levels (badges, Oyun Salonu, Anlar), and the perks the server enforces (hide levels, room
+// Cömertlik and Yankı levels (badges, Anlar), and the perks the server enforces (hide levels, room
 // password, silent visit, profile visitors). The panel's routes, the change preview and the daily level drop are in
 // levels-admin.mjs (they need the point sums, which import this module).
 //
@@ -54,7 +54,6 @@ export const PERKS = Object.freeze(
     { key: 'visitors', name: 'Profiline bakanları gör', systems: ['vip', 'sub'], ready: true },
     { key: 'discover_boost', name: "Ana Sayfa'da öne çıkma", systems: ['charm'], ready: true },
     { key: 'moments_post', name: "Anlar'da paylaşım", systems: ['charm'], ready: true, gate: true },
-    { key: 'casino', name: 'Oyun Salonu', systems: ['wealth'], ready: true, gate: true },
     // Not built yet (Güncelleme 6 hid them in the app).
     { key: 'entry_announce', name: 'Özel giriş duyurusu', systems: ['vip', 'noble', 'wealth', 'charm'], ready: false },
     { key: 'chat_bubble', name: 'Renkli sohbet balonu', systems: ['vip', 'noble', 'wealth', 'charm'], ready: false },
@@ -122,7 +121,7 @@ export const DEFAULTS = Object.freeze({
   wealth: {
     levels: WEALTH_XP.map((points, level) => ({ level, points })),
     groups: groups([['Kuvars', 0, 4], ['Opal', 5, 9], ['Akik', 10, 14], ['Ametist', 15, 19], ['Topaz', 20, 24], ['Zümrüt', 25, 28], ['Yakut', 29, 32], ['Safir', 33, 36], ['Pırlanta', 37, 40], ['Hazine', 41, 45], ['Efsane', 46, 50]]),
-    perks: [perk('badge'), perk('casino', 2)],
+    perks: [perk('badge')],
     decay: OFF,
   },
   charm: {
@@ -202,7 +201,7 @@ function perksOf(system, v, top, bottom) {
     if (from === null) throw bad(`"${def.name}": seviye ${bottom}–${top} arasında olmalı`);
     out.push({ key: def.key, from, on });
   }
-  // A gate always exists where it is given today (Oyun Salonu, Anlar).
+  // A gate always exists where it is given today (Anlar).
   for (const def of PERKS) if (def.gate && def.systems.includes(system) && !seen.has(def.key)) throw bad(`"${def.name}" seviyesi gerekli`);
   return out;
 }
@@ -314,8 +313,9 @@ export async function refreshLevels(q = db) {
   for (const row of r.rows) {
     if (!SYSTEMS.includes(row.system)) continue;
     try {
-      // Checked again: a stored document a later version can't read keeps today's values instead of failing.
-      docs[row.system] = validate(row.system, row.doc);
+      // Checked again: a stored document a later version can't read keeps today's values instead of failing. A perk
+      // this version no longer has is dropped first, so the rest of what staff saved still holds.
+      docs[row.system] = validate(row.system, withoutRetiredPerks(row.doc));
       const have = new Set(docs[row.system].perks?.map((p) => p.key) ?? []);
       for (const p of DEFAULTS[row.system].perks ?? []) if (!have.has(p.key) && PERK.get(p.key)?.added) docs[row.system].perks.push({ ...p });
       meta[row.system] = { rev: Number(row.rev), updatedAt: row.updated_at, updatedBy: row.updated_by };
@@ -326,6 +326,12 @@ export async function refreshLevels(q = db) {
   }
   snap = { rev, docs, meta };
   return snap;
+}
+
+/** A stored document less the perks PERKS no longer lists. */
+function withoutRetiredPerks(doc) {
+  if (!doc || typeof doc !== 'object' || !Array.isArray(doc.perks)) return doc;
+  return { ...doc, perks: doc.perks.filter((p) => !(p && typeof p === 'object' && typeof p.key === 'string') || PERK.has(p.key)) };
 }
 
 let timer = null;
@@ -414,12 +420,11 @@ export function hasPerk(key, { svipXp = 0, nobleTier = 0, sub = false, wealth = 
   const c = perkFrom('charm', key, docs);
   return c !== null && charm !== null && charmLevel(charm, docs) >= c;
 }
-/** A gate's level and the points it starts at: Oyun Salonu (Cömertlik), Anlar posting (Yankı). */
+/** A gate's level and the points it starts at: Anlar posting (Yankı). */
 const gate = (system, key, fallback) => {
   const level = perkFrom(system, key) ?? fallback;
   return { level, points: pointsAt(system, level) };
 };
-export const casinoNeed = () => gate('wealth', 'casino', 2);
 export const momentsNeed = () => gate('charm', 'moments_post', 5);
 /**
  * The VIP level a members-only item needs: its own (a gift's minSvip, a shop item's minVip) and at least the level
@@ -441,17 +446,15 @@ export async function withOffsets(c, system, points) {
 
 /**
  * What a phone that asks (catalog levels=1) reads: each system's levels, group names, the perks that are on and
- * built, the level drop when it is on (the pages say it), and the shown subscription plans. `games: false`: an app
- * without the built-in games (catalog games=0, 28 Nov 2026) gets no word of their gate (the `casino` perk).
+ * built, the level drop when it is on (the pages say it), and the shown subscription plans.
  */
-export function levelsPayload({ games = true } = {}) {
+export function levelsPayload() {
   const d = snap.docs;
-  const keep = (key) => games || key !== 'casino';
-  const shown = (perks) => perks.filter((p) => p.on && PERK.get(p.key)?.ready && keep(p.key)).map(({ key, from }) => ({ key, from }));
+  const shown = (perks) => perks.filter((p) => p.on && PERK.get(p.key)?.ready).map(({ key, from }) => ({ key, from }));
   const decay = (x) => (x.on ? { idleDays: x.idleDays, drop: x.drop, everyDays: x.everyDays, floor: x.floor } : null);
   return {
     rev: snap.rev,
-    perks: PERKS.filter((p) => p.ready && keep(p.key)).map(({ key, name }) => ({ key, name })),
+    perks: PERKS.filter((p) => p.ready).map(({ key, name }) => ({ key, name })),
     // VIP's drop is the monthly keep rule (vip-month.mjs), not the inactivity one: none here.
     vip: { levels: d.vip.levels, perks: shown(d.vip.perks), decay: null },
     noble: { levels: d.noble.levels, perks: shown(d.noble.perks) },

@@ -23,7 +23,7 @@ Sahibin gönderdiği "güncelleme 5" belgesinin 19 maddesi, "hediyeler standart 
 | 6 | Bazı geniş çerçeveler ismi ve yanındakileri kapatıyor | Her çerçevenin taşma payı ölçüldü; koltukta çerçeve kendi hücresinde kalır, isim her zaman okunur. 13 mağaza çerçevesi denendi |
 | 7 | Giriş efekti: yöneticinin efekti herkese yansıyor, girene içeridekiler tekrar gösteriliyor, çift bildirim | Yalnız sen odadayken girenler "giriş" sayılır (ses sunucusunun giriş saatleri); içeride olanlar tekrar gösterilmez. Efekt girenin kendi görünüşüdür, oda yetkisi değiştirmez. Çift bildirimi yalnız ikisi aynı anda (20 sn içinde) girince, kendi girişlerinden sonra bir kez çıkar |
 | 8 | Katkı sıralamasında kürsü ekrana oturmuyor, kişiler yanlış yerde | Kürsü resmi ekrandan ~3 kat genişti. Artık telefona ve tablete sığar: 2. solda, 1. ortada ve yüksekte, 3. sağda, her kişi kendi basamağında |
-| 9 | Şanslı kazançları yalnız kazananda görünüyor | Kazanç bütün odalarda, uygulaması açık herkese üstteki bantla duyurulur. Adını gizleyen "Bir kullanıcı" görünür. Canlı ayarlar › Kazanç duyurusu ile en az kazanç seçilebilir (varsayılan: her kazanç) |
+| 9 | Şans hediyesi kazançları yalnız kazananda görünüyor | Yapılmıştı; şans hediyesi ve kazanç duyurusu 30 Kasım 2026'da kaldırıldı |
 | 10 | Yeni hesaplarda katkı sıralaması görünmüyor, avatarları başkalarına görünmüyor | Kupanın yanındaki ilk üç sunucudan (bugünün Cömertlik listesi) gelir. Yeni hesabın adı ve fotoğrafı görünüm yanıtıyla gelir; mikrofonda, balkonda ve giriş efektinde görünür |
 | 11 | Mikrofon sayısı artınca PK hediye toplamı görünmüyor | Puan rozeti koltuğun genişliğine göre boyutlanır; sığmazsa kısa yazılır (16,4B, 1,2Mn). 30 mikrofonda da okunur |
 | 12 | PK bildirimi ana ekranda sabit, büyük duruyor | Büyük çubuk yerine üst bilgi satırında küçük "PK 47:16" rozeti; dokununca sıralama açılır. Koltuklar çubuğun yerini geri alır |
@@ -31,7 +31,7 @@ Sahibin gönderdiği "güncelleme 5" belgesinin 19 maddesi, "hediyeler standart 
 | 14 | Oda üyeleri "0 / 5.000" görünüyor | Sayı listedeki herkesi sayar (sahip ve yöneticiler dahil). Kontenjan yalnız üyeleri sayar; listede "Üye kontenjanı n / sınır" satırı. Takipçiler ayrı sayılır |
 | 15 | Mikrofon denoise çalışmıyor | Sebep: eski bir ayar telefonun kendi gürültü engelleyicisini kapatıp yerine daha zayıfını koyuyordu; kaldırıldı. Temel gürültü engelleme, yankı giderme ve ses ayarı hep açık; "Mikrofon denoise" yapay zekâ temizliğini açar ve altında gerçekten çalışıp çalışmadığını yazar. **Yeni APK gerekir** |
 | 16 | Animasyonlu hediyeler birbirini kesiyor | Büyük hediyeler sıraya girer, her biri sonuna kadar oynar. Aynı kişinin aynı hediyesi ×N olarak birleşir; birkaç kişiye atılan tek gösterim olur; sıra en çok 6 hediye / 24 sn |
-| 17 | Her hediyede Şanslı'daki gibi tekrar çarkı | Her hediyeden sonra çark çıkar; dokundukça aynı hediye aynı kişilere tekrar gider. Fiyatı her seferinde sunucu belirler; jeton bitince çark kapanır |
+| 17 | Her hediyede tekrar çarkı | Her hediyeden sonra çark çıkar; dokundukça aynı hediye aynı kişilere tekrar gider. Fiyatı her seferinde sunucu belirler; jeton bitince çark kapanır |
 | 18 | Emoji paneli açılınca mikrofonlar küçülüp kayıyor | Panel sohbet alanının üstünde açılır; koltuklar ve oda düzeni hiç değişmez. Panel ile klavye aynı anda açık kalmaz |
 | 19 | Ziyaretçiler herkese açılsın, abone olmayana bulanık, bildirim gitsin | Liste herkese açık. Abone olmayan bakanın yüzünü ve adını bulanık görür, sunucu kimliği hiç göndermez. Profile bakılınca sahibine bildirim gider (aynı ziyaretçi için günde en çok bir kez; abone olmayana kimlik vermeden) |
 
@@ -78,21 +78,19 @@ Müşterinin videosunda klavye açılınca sohbet koltukların üstüne çıkıy
 - **Alttan açılan pencereler:** En fazla Balkon çizgisine kadar açılır (`app/src/lib/sheet-space.ts`). Oda bu çizgiyi ölçer, her alt pencere boyunu oradan alır ve içeriği kayar.
   - İki istisna var (19 Kasım 2026 arayüz çalışması, sahip onayı bekliyor): oda üstündeki hediye paneli en az 3 sıra hediye gösterecek kadar çizginin üstüne çıkar. Kısa telefonlarda ve kalabalık odalarda diğer pencereler de en az 400 dp açılır (`SHEET_LEAST`, `app/src/lib/room-split.ts`).
   - Emoji paneli de çizginin altında açılır.
-  - Hediye penceresi orada sıkışık düzendedir: tutamak ve seviye satırı yok, raf notu yalnız Şanslı'da, toplam tutar düğmede, uyarı yalnız sorun varsa. Adet listesi iki sütundur.
-  - Sınırlanan pencereler: hediye, kişi kartı, menü, Odadaki Kullanıcılar, üye listesi, Mesajlar (sohbet ve hediye dahil), katkı sıralaması, müzik, oda kartı, Patron koltuğu, düzen seçici, koltuk rengi, PK kurulumu, Şanslı çanta, anket/hedef/etkinlik/soru, paylaş, efektler, moderasyon ve seçenek pencereleri.
+  - Hediye penceresi orada sıkışık düzendedir: tutamak ve seviye satırı yok, raf notu yok, toplam tutar düğmede, uyarı yalnız sorun varsa. Adet listesi iki sütundur.
+  - Sınırlanan pencereler: hediye, kişi kartı, menü, Odadaki Kullanıcılar, üye listesi, Mesajlar (sohbet ve hediye dahil), katkı sıralaması, müzik, oda kartı, Patron koltuğu, düzen seçici, koltuk rengi, PK kurulumu, anket/hedef/etkinlik/soru, paylaş, efektler, moderasyon ve seçenek pencereleri.
   - Kısa pencerede başlık ve ana düğme sabit kalır, arası kayar.
   - Müzik penceresinde oynatıcı üç kısa satıra iner, böylece listeye yer kalır.
   - Mesajlar penceresinde emoji paneli açılınca panel küçülür, yazı alanı kesilmez.
   - Oda dışında pencereler eski boylarında kalır. Tam sayfa açılan Oda ayarları içindeki pencereler de eski boylarındadır, çünkü arkada oda görünmez.
 - **Değişmeyenler:**
-  - Oyun paneli (Oyun Salonu oyunları) oyun alanı istediği için eskisi gibi ekranın üçte ikisini kaplar.
   - Uygulama genelindeki yaptırım bildirimi de eski boyundadır.
 
 ## Telefonda denenecekler
 
 - **PK:** Tek kişiyle PK başlat, ikinci telefon mikrofona çıksın: birkaç saniyede her telefonda PK'ye girmeli (Takım PK'de az kişili takıma).
 - **Giriş efekti:** Yönetici içerideyken odaya gir: içeridekilerin girişi tekrar oynamamalı. Bir çift aynı anda ve ayrı ayrı girsin.
-- **Şanslı:** Kazanç başka bir odada da görünmeli.
 - **Görünüm:** Biri odadayken çerçeve takıp çıkarsın ve fotoğraf değiştirsin: öbür telefonda hemen değişmeli.
 - **Ses:**
   - Müzik çalarken oda sesini kapat: müzik de susmalı.

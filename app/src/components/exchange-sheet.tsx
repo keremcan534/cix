@@ -161,7 +161,7 @@ export function ExchangeSheet({ visible, onClose, split }: { visible: boolean; o
             </Text>
 
             <Button title={quote.ok ? `${fmt(quote.coins)} jetona çevir` : 'Çevir'} icon="swap-horizontal" variant="money" disabled={!quote.ok || busy} onPress={submit} />
-            <Text style={s.fine}>Çevrilen elmas nakde dönmez; jetonları hediye, oyun ve mağazada kullanabilirsin.</Text>
+            <Text style={s.fine}>Çevrilen elmas nakde dönmez; jetonları hediye ve mağazada kullanabilirsin.</Text>
           </ScrollView>
         </View>
       </KeyboardAvoid>

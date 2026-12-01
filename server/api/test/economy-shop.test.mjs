@@ -370,19 +370,13 @@ describe('Ödül jetonları sadece mağazada', () => {
     await credit(bank, 5000, 'odul');
     const [st, j] = await call('POST', '/api/jeton/transfer', { to: to.user.id, coins: 1000, paymentRef: 'HAVALE-1', ref: rnd(6) }, bank.session);
     assert.deepEqual([st, j.code], [409, 'reward_coins_only']);
-    // The wheel needs Cömertlik Lv.2 first: 150 bought coins spent in the shop, then only reward coins left.
-    const p = await person('Çarkçı', 150);
-    await ok(buy(p.session, 'fr-neon', 150));
-    await credit(p, 5000, 'odul');
-    const [ws, wj] = await call('POST', '/api/wheel/spin', { tier: 'kiyi', count: 1, ref: rnd(8) }, p.session);
-    assert.deepEqual([ws, wj.code], [409, 'reward_coins_only']);
-    assert.deepEqual([await coins(u), await coins(bank), await coins(p)], [5000, 5000, 5000]);
+    assert.deepEqual([await coins(u), await coins(bank)], [5000, 5000]);
     await ok(buy(u.session, 'fr-silver', 800));
     assert.equal(await rewardLeft(u), 4200);
     assert.equal((await economy(u.session)).rewardCoins, 4200);
   });
 
-  test('Cömertlik: ödül jetonu kısmı ve iade edilen alımın jetonları sayılmaz; çark 403', async () => {
+  test('Cömertlik: ödül jetonu kısmı ve iade edilen alımın jetonları sayılmaz', async () => {
     const r = await person('Ödülle Alan', 100, 'odul');
     await ok(buy(r.session, 'pack-fun', 50));
     assert.equal((await economy(r.session)).wealthXp, 0);
@@ -394,8 +388,6 @@ describe('Ödül jetonları sadece mağazada', () => {
     const p = (await q('SELECT id FROM purchases WHERE user_id = $1', [u.user.id]))[0];
     await ok(call('POST', '/api/admin/purchases/refund', { purchase: Number(p.id) }, admin.session));
     assert.equal((await economy(u.session)).wealthXp, 0);
-    await credit(u, 1000);
-    assert.equal((await call('POST', '/api/wheel/spin', { tier: 'kiyi', count: 1, ref: rnd(8) }, u.session))[0], 403);
   });
 });
 

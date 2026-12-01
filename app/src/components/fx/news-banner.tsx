@@ -1,6 +1,5 @@
 // The platform banner line in every room (lib/broadcast): today only global gifts (Global hediye), each with a banner
-// of its own that can be tapped (components/fx/global-gift-banner). One at a time, under the room's bar. The games'
-// win pills left with the games (Kasım 2026). Someone I blocked is skipped, never shown.
+// of its own that can be tapped (components/fx/global-gift-banner). One at a time, under the room's bar. Someone I blocked is skipped, never shown.
 import { useEffect } from 'react';
 
 import { GlobalGiftBanner } from '@/components/fx/global-gift-banner';

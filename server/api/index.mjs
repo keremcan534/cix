@@ -17,12 +17,9 @@
 // Gizlilik, who may reach me and Arkadaşlarım: privacy.mjs. Call history, heart levels and the call task: call-log.mjs.
 // Support tickets: support.mjs. The data copy (UK GDPR access): my-data.mjs. The daily spending limit: spend-limit.mjs.
 // Arkadaşını Getir, the welcome coins and which packs still carry the first-purchase gift: referrals.mjs.
-// Rüzgâr Gülü (the wheel game, played here): wheel.mjs.
 // Çantam (free gifts from rewards, sent without coins): backpack.mjs.
-// Rüzgâr Gülü (the wheel game, played here): wheel.mjs. The other Oyun Salonu games: casino.mjs; Yörünge played live by
-// everyone at once: rocket-live.mjs. Sıralama's Oda XP board: room-xp.mjs.
+// Sıralama's Oda XP board: room-xp.mjs.
 // A room's Katkı sıralaması (Cömertlik and Yankı by hour, day, week): room-contrib.mjs.
-// Oda oyunları at a table in a room (Ludo, Renk Kartları, XOX, Dört Taş): room-games.mjs.
 // API oyunları, third-party games paid from our wallet by the provider's server (seamless wallet): game-providers.mjs.
 // Patron koltuğu: boss-seat.mjs. A room left without its owner and admins rests: room-autoclose.mjs.
 // Agency network (top/sub agencies, commission, performance tiers, payouts, transfers): agency.mjs for
@@ -53,12 +50,9 @@ import { bondRoutes, startBondSweep, stopBondSweep } from './bonds.mjs';
 import { relationshipRoutes } from './relationships.mjs';
 import { startRelationshipXp } from './relationship-xp.mjs';
 import { startRelationshipRanks } from './relationship-ranks.mjs';
-import { paidGamesShown, wealthPoints, wheelRoutes } from './wheel.mjs';
-import { casinoRoutes } from './casino.mjs';
-import { recoverRocket, rocketRoutes, stopRocket } from './rocket-live.mjs';
+import { wealthPoints } from './wealth-points.mjs';
 import { GAME_WALLET_PATH, gameProviderRoutes, gameWallet } from './game-providers.mjs';
 import { roomXpRoutes } from './room-xp.mjs';
-import { roomGameRoutes } from './room-games.mjs';
 import { EXCHANGE, SHOP, exchangeCoins } from './catalog.mjs';
 import { financeSyncRoutes, startFinanceSync, stopFinanceSync } from './finance-sync.mjs';
 import { FILE_PATH, HttpError, RawText, allow, auth, claimRef, clientIp, db, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
@@ -81,8 +75,6 @@ import { guardRoutes, startGuardSweep, stopGuardSweep } from './guards.mjs';
 import { FX_PATH, sendFx } from './fx.mjs';
 import { jetonRoutes } from './jeton.mjs';
 import { liveRoutes } from './live.mjs';
-import { luckyRoutes } from './lucky.mjs';
-import { refreshLuckyArt, sendLuckyFx, startLuckyArt, stopLuckyArt } from './lucky-art.mjs';
 import { economyRoutes, grantInTx } from './economy.mjs';
 import { levelRewardRoutes } from './level-rewards.mjs';
 import { taskRewardRoutes } from './task-rewards.mjs';
@@ -99,7 +91,6 @@ import { familyAdminRoutes, startFamilySweep, stopFamilySweep } from './family-a
 import { exchangeOk } from './live-registry.mjs';
 import { live, liveSettingsRoutes, refreshLive, startLiveSync, stopLiveSync } from './live-settings.mjs';
 import { mediaRoutes, sendFile } from './media.mjs';
-import { luckyBagRoutes, startBagSweep, stopBagSweep } from './lucky-bags.mjs';
 import { messageRoutes } from './messages.mjs';
 import { autoChatRoutes, startAutoChat, stopAutoChat } from './auto-chat.mjs';
 import { startHoldSweep, stopHoldSweep } from './message-holds.mjs';
@@ -197,11 +188,10 @@ const LOG = env.LOG_REQUESTS !== '0';
 const UNLIMITED = new Set(['/api/livekit/webhook', '/api/health']);
 /**
  * Gift sends have their own, wider budget (owners, 21 Nov 2026: a fast combo in a busy room ran into "Çok fazla
- * istek" and stopped the wheel). They don't use up the session's budget for the room's reads, and the room's reads
- * don't stop a send. Each route still has its own per-person limit (lucky.mjs), and a newer app sends a burst of
- * combo taps as one request (lucky.mjs `times`).
+ * istek"). They don't use up the session's budget for the room's reads, and the room's reads don't stop a send. The
+ * route still has its own per-person limit (gifts.mjs).
  */
-const SEND_PATHS = new Set(['/api/gifts/send', '/api/lucky/send']);
+const SEND_PATHS = new Set(['/api/gifts/send']);
 const RATE_SEND = Number(env.RATE_SEND ?? 600);
 const RATE_SEND_IP = Number(env.RATE_SEND_IP ?? Math.max(RATE_SEND * 5, 3000));
 /**
@@ -257,23 +247,21 @@ const walletRoutes = {
   },
 
   /**
-   * wealthXp: the Cömertlik points the server counts (wheel.mjs wealthPoints), so the app gates games with the same
-   * value; charmXp: the Yankı points (wallet.mjs charmPoints), which open posting in Anlar. paidGames: whether the
-   * coin games are open to this account and not all switched off (wheel.mjs paidGamesShown); the app hides them when it
-   * says false. On the
-   * test server an admin account is topped up first (fillTestAdmin). vipSubUntil: the Abonelik's end (vip.mjs), after
+   * wealthXp: the Cömertlik points the server counts (wealth-points.mjs), so the app shows the same level; charmXp:
+   * the Yankı points (wallet.mjs charmPoints), which open posting in Anlar. On the test server an admin account is topped up first (fillTestAdmin). vipSubUntil: the Abonelik's end (vip.mjs), after
    * reading my own Google subscription again when it is about to end or has ended.
    */
   async 'GET /api/me'(req) {
     const u = await auth(req);
     const filled = await fillTestAdmin(u);
     if ((await refreshOwnSubscription(u)) || filled) Object.assign(u, (await db.query('SELECT * FROM users WHERE id = $1', [u.id])).rows[0]);
-    return { user: { ...(await withSignIn(u)), wealthXp: await wealthPoints(db, u.id), charmXp: await charmPoints(db, u.id), paidGames: paidGamesShown(u) } };
+    return { user: { ...(await withSignIn(u)), wealthXp: await wealthPoints(db, u.id), charmXp: await charmPoints(db, u.id) } };
   },
 
+  // Coins and diamonds only: game coins (API games, game-providers.mjs) are not shown in the app's history.
   async 'GET /api/ledger'(req) {
     const u = await auth(req);
-    const r = await db.query('SELECT id, currency, amount, balance, reason, ref, counterparty, channel, detail, created_at FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 50', [u.id]);
+    const r = await db.query("SELECT id, currency, amount, balance, reason, ref, counterparty, channel, detail, created_at FROM ledger WHERE user_id = $1 AND currency <> 'game' ORDER BY id DESC LIMIT 50", [u.id]);
     return { rows: r.rows.map((x) => ({ ...x, id: Number(x.id), amount: Number(x.amount), balance: Number(x.balance) })) };
   },
 
@@ -397,13 +385,8 @@ const routes = {
   ...crossPkRoutes,
   ...bondRoutes,
   ...relationshipRoutes,
-  ...wheelRoutes,
-  ...casinoRoutes,
-  ...rocketRoutes,
   ...gameProviderRoutes,
   ...roomXpRoutes,
-  ...roomGameRoutes,
-  ...luckyRoutes,
   ...familyRoutes,
   ...familyMoreRoutes,
   ...familyManageRoutes,
@@ -432,7 +415,6 @@ const routes = {
   ...oneOnOneRoutes,
   ...privacyRoutes,
   ...callLogRoutes,
-  ...luckyBagRoutes,
   ...eventRoutes,
   ...momentRoutes,
   ...teamRoutes,
@@ -539,7 +521,6 @@ const server = http.createServer(async (req, res) => {
       if (name.startsWith('g/')) await sendCustomFx(req, res, name.slice(2));
       else if (name.startsWith('s/')) await sendShopFx(req, res, name.slice(2));
       else if (name.startsWith('r/')) await sendRocketFx(req, res, name.slice(2));
-      else if (name.startsWith('l/')) await sendLuckyFx(req, res, name.slice(2));
       else if (name.startsWith('art/')) sendArt(req, res, name.slice(4));
       else sendFx(req, res, name);
     } catch (e) {
@@ -600,7 +581,6 @@ function shutdown(signal) {
   console.log(`${signal}: shutting down`);
   // Open live lines would hold the shutdown up; the phones reconnect to the next process.
   closeLines();
-  stopRocket();
   stopFinanceSync();
   stopRefundSync();
   stopVipRecheck();
@@ -616,7 +596,6 @@ function shutdown(signal) {
   stopCallNoticeSweep();
   stopFamilyStreamerSweep();
   stopWomanNoticeSweep();
-  stopBagSweep();
   stopRocketSweep();
   stopDecorSweep();
   stopEventSweep();
@@ -633,7 +612,6 @@ function shutdown(signal) {
   stopGuardSweep();
   stopServerLoad();
   stopShopItems();
-  stopLuckyArt();
   stopMarkKinds();
   stopBondLooks();
   stopHostBonus();
@@ -657,11 +635,8 @@ await refreshEmoji();
 await refreshLevels();
 await refreshRankPrivileges();
 await refreshShopItems();
-await refreshLuckyArt();
 await refreshMarkKinds();
 await refreshBondLooks();
-// A live Yörünge round the last process left in the air: its fuel goes back before anyone can play again.
-await recoverRocket();
 server.listen(PORT, '127.0.0.1', () => console.log(`api on 127.0.0.1:${PORT} version ${VERSION}${TEST_TOPUP ? ' (test top-up on)' : ''}`));
 startFinanceSync();
 startRefundSync();
@@ -680,7 +655,6 @@ startAutoChat();
 startCallNoticeSweep();
 startFamilyStreamerSweep();
 startWomanNoticeSweep();
-startBagSweep();
 startRocketSweep();
 startDecorSweep();
 startEventSweep();
@@ -712,7 +686,6 @@ ownerShopMoves().catch((e) => console.error('shop owner moves', String(e?.messag
 ownerShopWaves().catch((e) => console.error('shop owner waves', String(e?.message ?? e).slice(0, 200)));
 // VIP seti: the client's VIP 1–10 frames, bubbles and entry effects as bag rewards, added once (vip-set.mjs).
 addVipSet().catch((e) => console.error('vip set', String(e?.message ?? e).slice(0, 200)));
-startLuckyArt();
 startMarkKinds();
 startBondLooks();
 startSeatColorSweep();

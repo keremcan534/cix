@@ -1,7 +1,7 @@
 // Stickers: one PNG per sticker of the sticker packs (data/catalog STICKER_PACKS), custom-drawn at 192 px
 // (docs/GORSEL_URETIM_LISTESI.md §3 and §21, docs/CIKARTMA_URETIM_LISTESI.md), and the free Duygular, Müzik and Hamle
 // packs (the emoji panel's Emoji tab): Google's Animated Noto Emoji as Lottie animations (CC BY 4.0), played by
-// components/lottie-sticker. The dice's faces on a mic are the die pictures the games use (assets/art). Stickers are
+// components/lottie-sticker. The dice's faces on a mic are the die pictures in assets/art. Stickers are
 // what the packs sell; standard Unicode emoji are free and always drawn as text. A sticker travels as a token
 // (lib/stickers), so typing an emoji never shows a paid sticker. Two files are duplicates and not wired:
 // tepki-eglence-yerlere-yattim (= temel-kahkaha) and tepki-vip-kristal (= vip-elmas). Every other delivered sticker is

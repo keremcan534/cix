@@ -1,4 +1,4 @@
-// Güncelleme 7's gift features together (Bağlar, Profil izleri, Global hediye, Şanslı hediye): the rules where one
+// Güncelleme 7's gift features together (Bağlar, Profil izleri, Global hediye): the rules where one
 // feature meets another, as custom-gifts.mjs checkMarkPrices and global-gifts.mjs globalRefusal keep them.
 // - A gift that leaves or cleans a profile mark (Kaka, Su, an admin's) is never global: the save is refused both ways
 //   (ticking Global on a marked gift, giving a mark to a global one, both at once), and rows that say both anyway are

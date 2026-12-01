@@ -5,11 +5,11 @@
 // before): the most first takes the biggest coin prize, then the next, the items after the coins; at most one prize
 // each (room-rocket-rules.mjs rankWinners, prizeSlots). Paid in a transaction of its own after the gift's (settleLaunch), never
 // inside it: the winners are locked there in id order, as every money write locks people, and a missed one is paid by
-// the sweep. Coins are normal coins, the owners' choice: the Şanslı hediye rewards' channel (wallet.mjs `ugurlu`:
-// spent anywhere, gifts too, so a prize can become diamonds and cash; what they pay for never counts for Cömertlik or
-// the Rüzgâr Gülü, wheel.mjs; the finance panel gets them as campaign oda_roketi). An item is one of the shop's
-// frames, entry effects, rides, bubbles or waves for some days (economy.mjs grantInTx, source 'rocket'; not put on). What counts: a paid gift's or a Şanslı hediye's coins in an
-// open server room (gifts.mjs, lucky.mjs); a free gift from Çantam and a Şanslı çanta's shares don't.
+// the sweep. Coins are normal coins, the owners' choice (wallet.mjs channel `ugurlu`: spent anywhere, gifts too, so a
+// prize can become diamonds and cash; what they pay for never counts for Cömertlik; the finance panel gets them as
+// campaign oda_roketi). An item is one of the shop's frames, entry effects, rides, bubbles or waves for some days
+// (economy.mjs grantInTx, source 'rocket'; not put on). What counts: a paid gift's coins in an open server room
+// (gifts.mjs); a free gift from Çantam doesn't.
 //
 //   GET  /api/rooms/rocket?room=<id or oda-id>   the room's rocket today for the phones (see roomRocket)
 //   GET  /api/admin/rocket                       → { config, version, updatedAt, limits, items, recent }

@@ -2,46 +2,40 @@
 
 Uygulamada emoji kalmayacak; aşağıdaki her satır sizin üreteceğiniz **bir görsel**. Liste kodun taranmasıyla çıkarıldı (uygulamada 1.398 emoji kullanımı, 330 farklı emoji). Aynı görselin birden çok yerde kullanıldığı durumlarda tek satır ve tek dosya adı var.
 
-**Ad değişikliği notu:** Bu liste teslim edilen dosyaların kaydıdır; dosya adları ve görsel tarifleri teslim anındaki haliyle kalır. Ekrandaki adlar değişti: SVIP → VIP (VIP 1–10; ara ad İnci de kaldırıldı, süreli VIP aboneliği ekranda "Abonelik"), Asil → Rütbe (Çavuş, Yüzbaşı, Binbaşı, Albay, Paşa), Kabile/Aile → Aile, Patron koltuğu → Patron koltuğu, Lucky → Uğurlu, CP → İkili, Casino → Oyun Salonu, Servet → Cömertlik, Cazibe → Yankı. Yeni adlara uygun görseller ayrı bir sanat listesiyle üretilecek (`docs/SANAT_LISTESI_OZGUNLUK.md`). Deniz, denizcilik ve gemicilik temalı ad ve motif kullanılmaz (`docs/TASARIM_YONU.md` §3): ör. oda sahibi rozeti, Cömertlik amblemleri (Kuvars … Efsane) ve Aile güç rozetleri (Demir … Efsane) bu kurala göre çizilir.
+**Ad değişikliği notu:** Bu liste teslim edilen dosyaların kaydıdır; dosya adları ve görsel tarifleri teslim anındaki haliyle kalır. Ekrandaki adlar değişti: SVIP → VIP (VIP 1–10; ara ad İnci de kaldırıldı, süreli VIP aboneliği ekranda "Abonelik"), Asil → Rütbe (Çavuş, Yüzbaşı, Binbaşı, Albay, Paşa), Kabile/Aile → Aile, Patron koltuğu → Patron koltuğu, CP → İkili, Servet → Cömertlik, Cazibe → Yankı. Yeni adlara uygun görseller ayrı bir sanat listesiyle üretilecek (`docs/SANAT_LISTESI_OZGUNLUK.md`). Deniz, denizcilik ve gemicilik temalı ad ve motif kullanılmaz (`docs/TASARIM_YONU.md` §3): ör. oda sahibi rozeti, Cömertlik amblemleri (Kuvars … Efsane) ve Aile güç rozetleri (Demir … Efsane) bu kurala göre çizilir.
 
 **Teslim durumu:** 536 görselin hepsi 512 px PNG olarak teslim alındı (iki ZIP, klasör 01–12). Tablonun "Not" sütunu her satırın durumunu söyler.
 
-- **Bölüm 1–3 (145 görsel): ✅ uygulamaya bağlandı.** Hediyeler `app/assets/gifts/192` ve `/512` (`components/GiftArt.tsx`, Lucky paketleri dahil; yönetimden eklenen yeni Lucky paketi eski APK'larda `lucky-yeni-lucky.png` ile, Güncelleme 7'den beri yeni APK'da panelden ikon verilene kadar kendi emojisiyle görünür; müzikli hediye köşesinde müzik rozeti). Efekt hediyeleri ve animasyonlar `app/assets/anim/192` ve `/512` (`components/fx/anim-art.tsx`, katalogda görsel türü `art`; kategori simgeleri animasyon yönetiminde). Tepkiler `app/assets/reactions` (`components/ReactionArt.tsx`): emoji panelinde, koltuk tepkisinde ve yalnız tepki emojisinden oluşan mesajlarda (oda, birebir ve grup sohbeti) çıkartma olarak görünür; yazıyla karışık emoji metin kalır. Paketler Unicode emojiyi saklamaya devam eder.
+- **Bölüm 1–3 (140 görsel): ✅ uygulamaya bağlandı.** Hediyeler `app/assets/gifts/192` ve `/512` (`components/GiftArt.tsx`; müzikli hediye köşesinde müzik rozeti). Efekt hediyeleri ve animasyonlar `app/assets/anim/192` ve `/512` (`components/fx/anim-art.tsx`, katalogda görsel türü `art`; kategori simgeleri animasyon yönetiminde). Tepkiler `app/assets/reactions` (`components/ReactionArt.tsx`): emoji panelinde, koltuk tepkisinde ve yalnız tepki emojisinden oluşan mesajlarda (oda, birebir ve grup sohbeti) çıkartma olarak görünür; yazıyla karışık emoji metin kalır. Paketler Unicode emojiyi saklamaya devam eder.
 - **Bölüm 4 (29 görsel): 19'u kabul edildi, 11'i bağlandı** (iki 3D teslim: `SimilarClub_04_3D_20_DOGRULANMIS_TASLAK.zip` ve `SimilarClub_DUZELTME_04_TAM_05_ILK40_69_PNG_Claude.zip`). Mağaza sekmeleri, giriş efekti simgeleri, Spor Araba ve Özel Jet binekleri, Altın sohbet balonu `app/assets/store` içinde (`components/StoreArt.tsx`, 192 px, içeriğe göre kırpıldı): mağaza sekmelerinde, ürün kartlarında ve odaya girişte geçen binek olarak görünür. Kuyruklu Yıldız ve Özel Jet yakın eşleşme olarak onaylandı. 8 resimli çerçevenin küçük resmi gerekmedi (mağaza çerçevenin kendisini gösteriyor). İkinci teslimdeki 9 yakın eşleşme/prototip (Özel ID sekmesi ve rozeti, Ses Halkası, Yörünge, Aurora, Ateş, Scooter, Şeker, Galaksi) onaylanmadı; `cerceve-altin-tac.png` iki teslimde de Kraliyet Kanatları ile aynı dosya. Bu 10 görselde emoji kaldı.
 - **Bölüm 5, ilk 40 (`SimilarClub_DUZELTME_04_TAM_05_ILK40_69_PNG_Claude.zip`): 35'i bağlandı**, `app/assets/room` içinde (`components/RoomArt.tsx`, 192 px): oda tipi ve tema seçicileri, seviye rozetleri, oda menüsü, oda kartı, patron koltuğu ve oda pencerelerinin başlıkları. Ailem, Konuşmacı kuyruğu, Oda botu ve Gizli giriş onaylanmadı; Oda kamerası teslim edildi ama düğme açık/kapalı durumunu gösterdiği için bağlanmadı. 19 kaynak görselde kenar düz kesik (sayfadan kesilirken), "Not" sütununda yazılı. 41–55 (zar yüzleri, PK simgeleri) bu teslimde yok.
-- **Bölüm 5'in 41–55'i ve 6–12: taslak, bağlanmadı.** Teslim notuna göre bunlar bir ikon fontunun (Font Awesome 4, SIL OFL 1.1) siluetlerinden otomatik üretilmiş düz vektör taslaklar; istenen 3D cam stilinde değil. 211 dosya başka dosyalarla birebir aynı görsel (ör. 27 farklı öğe aynı yıldız, 19 öğe yıldız+rozet, 11 kabile öğesi aynı grup simgesi, 10 ödül/finans öğesi aynı banknot; Erkek ve Kadın simgesi de aynı yıldız). Ayrıca: zar yüzü 6'da 8 nokta var; slot kirazı ve üzümü, bilardo ve dört taş düz daire; giriş efekti Ejderha ve Ejder kartı alev simgesi; Kıbrıs bayrağı boş bayrak. Bunlarla emojiyi değiştirmek birçok yerde anlamı bozacağı için emoji (ve mevcut 3D ikonlar) yerinde kaldı. Yeniden üretilmesi gerekenler "Not" sütununda `⚠️ yeniden üretilmeli` ile işaretli.
+- **Bölüm 5'in 41–55'i ve 6–12: taslak, bağlanmadı.** Teslim notuna göre bunlar bir ikon fontunun (Font Awesome 4, SIL OFL 1.1) siluetlerinden otomatik üretilmiş düz vektör taslaklar; istenen 3D cam stilinde değil. 211 dosya başka dosyalarla birebir aynı görsel (ör. 27 farklı öğe aynı yıldız, 19 öğe yıldız+rozet, 11 kabile öğesi aynı grup simgesi, 10 ödül/finans öğesi aynı banknot; Erkek ve Kadın simgesi de aynı yıldız). Ayrıca: zar yüzü 6'da 8 nokta var; giriş efekti Ejderha ve Ejder kartı alev simgesi; Kıbrıs bayrağı boş bayrak. Bunlarla emojiyi değiştirmek birçok yerde anlamı bozacağı için emoji (ve mevcut 3D ikonlar) yerinde kaldı. Yeniden üretilmesi gerekenler "Not" sütununda `⚠️ yeniden üretilmeli` ile işaretli.
 - Bölüm 1–3'te zayıf kalanlar: `animasyon-ejderha.png` ve `animasyon-kategori-fantastik.png` düz siluet; `tepki-temel-kahkaha` = `tepki-eglence-yerlere-yattim` ve `tepki-vip-elmas` = `tepki-vip-kristal` aynı görsel. Kahkaha ve Elmas bağlı; Yerlere Yattım ve Kristal ücretli pakette kopya satılmasın diye çıkarıldı, yenileri gelince `components/ReactionArt.tsx` ve `data/catalog.ts` STICKER_PACKS'e geri eklenir.
 - **Emoji / çıkartma ayrımı:** standart Unicode emojiler herkese ücretsiz (`STANDARD_EMOJI`); bölüm 3'teki çizimler artık satılan çıkartmalardır (`STICKER_PACKS`). Temel ücretsizdi; Güncelleme 4'te emoji panelinden ve mağazadan kalktı, gönderilmiş Temel çıkartmaları yine çizilir. Çıkartma mesajda `⟦kimlik⟧` olarak gider, emoji yazmak çıkartma göstermez.
 
-**Toplam 679 görsel.** Öncelik (bölüm 1–15, 556 görsel): P1 143 (çok görünen, para kazandıran) · P2 192 · P3 160 · P4 61 (küçük arayüz simgeleri). Bölüm 16 ve sonrasının öncelikleri kendi tablolarında yazılı.
+**Toplam 552 görsel** (oda roketi §26 hariç). Öncelik (bölüm 1–14, 507 görsel): P1 137 (çok görünen, para kazandıran) · P2 179 · P3 130 · P4 61 (küçük arayüz simgeleri). Bölüm 20 ve sonrasının öncelikleri kendi tablolarında yazılı.
+
+**30 Kasım 2026:** eski oyunlar ve şans hediyesi silindiği için onların görselleri listeden çıktı: bölüm 6 (Oyunlar), 15–19 (oda masaları, Oyun Salonu), 24 (Kızıl Yedi deneme paketi), 25 (kazanç levhaları), §1'in şans hediyesi satırları (55–59), §5'in Oyun teması, oda çantası ve zar düellosu satırları (10, 22, 33) ve §9'un çark ödülleri (6–11). Bölüm ve satır numaraları başka belgeler onlara bağlandığı için değişmedi.
 
 | Bölüm | Adet |
 |---|---|
-| 1. Hediyeler | 60 |
+| 1. Hediyeler | 55 |
 | 2. Efekt hediyeleri ve animasyonlar | 30 |
 | 3. Tepkiler ve emoji paketleri (çıkartma) | 55 |
 | 4. Mağaza ürünleri | 29 |
-| 5. Oda | 55 |
-| 6. Oyunlar | 28 |
+| 5. Oda | 52 |
 | 7. VIP, SVIP, Asil, seviyeler | 101 |
 | 8. Aile, kabile, ilişki | 30 |
-| 9. Görevler, çark, davet ödülleri | 17 |
+| 9. Görevler ve davet ödülleri | 11 |
 | 10. Profil, keşfet, sosyal | 63 |
 | 11. Para ve finans | 11 |
 | 12. Arayüz durum ve işlem simgeleri | 57 |
 | 13. Güncelleme 2: Odalar bannerları ve Mesajlar | 7 |
 | 14. Güncelleme 3: Ücretli oda süslemeleri | 6 |
-| 15. Oda oyunları: Ludo | 7 |
-| 16. Oyun Salonu: çark ve tahta oyunları | 9 |
-| 17. Oyun Salonu: Yörünge, Balon Avı, Yıldız Avı | 24 |
-| 18. Oda oyunları: Renk Kartları, XOX, Dört Taş | 21 |
-| 19. Oyun Salonu: Pachinko | 8 |
 | 20. Etkinlik Merkezi: temalar ve türler | 26 |
 | 21. Emoji paneli: VIP emojileri | 8 |
 | 22. Oda katkı sıralaması | 4 |
 | 23. Kalp seviyesi (birebir) | 7 |
-| 24. Kızıl Yedi deneme paketi | 13 |
-| 25. Kazanç gösterisi levhaları | 3 |
 
 ## ChatGPT ile üretim
 
@@ -60,7 +54,7 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 ```
 
 **Üretmeyin / ayrı karar:**
-- Zaten üretilmiş 3D simgeler (`assets/icons`): jeton, elmas, hediye, taç, kalp, sohbet, zarf, şimşek, mikrofon, çark, kupa, kılıçlar, görevler, çadır, çanta, alışveriş çantası, grup, kişi ekle. "Not" sütununda eşleşenler yazıyor; isterseniz yenisiyle değiştirin.
+- Zaten üretilmiş 3D simgeler (`assets/icons`): jeton, elmas, hediye, taç, kalp, sohbet, zarf, şimşek, mikrofon, kupa, kılıçlar, görevler, çadır, çanta, alışveriş çantası, grup, kişi ekle. "Not" sütununda eşleşenler yazıyor; isterseniz yenisiyle değiştirin.
 - 8 avatar çerçevesinin büyük görseli var (`assets/frames`); listede yalnız mağaza küçük resimleri.
 - **Örnek (demo) içerik:** örnek kullanıcı biyografileri, gönderiler, örnek sohbet mesajları ve oda adlarındaki emojiler (ör. "Gece Sohbeti 🌙") görsel değil, metindir; gerçek veriyle değiştirilirken silinecek.
 - **Kullanıcıların telefon klavyesinden yazdığı emojiler** (sohbet, biyografi) uygulamanın elinde değil. Engellenip engellenmeyeceği ayrı bir ürün kararı.
@@ -70,7 +64,7 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 
 | Dosya | Emoji | Nerede |
 |---|---|---|
-| `coin.png` | 🪙 | jeton bakiyesi, fiyatlar, çark |
+| `coin.png` | 🪙 | jeton bakiyesi, fiyatlar |
 | `diamond.png` | 💎 | elmas, yayıncı kazancı |
 | `gift.png` | 🎁 | hediye düğmesi, hediye mesajları |
 | `crown.png` | 👑 | taç, kazanan, patron koltuğu, VIP |
@@ -79,7 +73,6 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | `envelope.png` | ✉️ 💌 | davetler, mektup |
 | `bolt.png` | ⚡ | Hemen Tanış |
 | `mic.png` | 🎤 🎙️ | mikrofon, Normal PK, yayıncı |
-| `wheel.png` | 🎡 🎰 | şans çarkı, oyunlar |
 | `trophy.png` | 🏆 | sıralama, kupa |
 | `swords.png` | ⚔️ | PK, kabile güç puanı |
 | `tasks.png` | 📋 | görevler |
@@ -89,7 +82,7 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | `group.png` | 👥 | odadaki kullanıcılar, üyeler |
 | `user-add.png` | — | mikrofon daveti, kişi ekle |
 
-## 1. Hediyeler (60)
+## 1. Hediyeler (55)
 
 | # | Dosya adı | Ad | Şu an | Ne çizilecek | Öncelik | Not |
 |---|---|---|---|---|---|---|
@@ -147,11 +140,6 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | 52 | `hediye-luks-yat.png` | Lüks Yat | 🛥️ | lüks yat | P1 | ✅ Teslim edildi · Raf: Özel (SVIP) |
 | 53 | `hediye-altin-tavus.png` | Altın Tavus | 🦚 | kuyruğu açık altın tavus kuşu | P1 | ✅ Teslim edildi · Raf: Özel (SVIP) |
 | 54 | `hediye-atlikarinca-gecesi.png` | Atlıkarınca Gecesi | 🎠 | ışıklı atlıkarınca | P1 | ✅ Teslim edildi · Raf: Özel (SVIP) |
-| 55 | `lucky-sans-yoncasi.png` | Şans Yoncası | 🍀 | dört yapraklı yonca | P1 | ✅ Teslim edildi · Lucky hediye |
-| 56 | `lucky-ugur-bocegi.png` | Uğur Böceği | 🐞 | uğur böceği | P1 | ✅ Teslim edildi · Lucky hediye |
-| 57 | `lucky-altin-nal.png` | Altın Nal | 🧲 | altın at nalı (şu an mıknatıs emojisi duruyor) | P1 | ✅ Teslim edildi · Lucky hediye |
-| 58 | `lucky-kayan-yildiz.png` | Kayan Yıldız | 🌠 | kuyruklu kayan yıldız | P1 | ✅ Teslim edildi · Lucky hediye |
-| 59 | `lucky-yeni-lucky.png` | Yeni Lucky | 🎁 | Lucky hediyeleri için varsayılan simge: üstünde yonca olan hediye kutusu | P1 | ✅ Teslim edildi · Lucky hediye |
 | 60 | `hediye-rozet-muzikli-hediye-rozeti.png` | Müzikli hediye rozeti | ♪ | hediye kutusunun köşesindeki küçük "müzikli" rozeti (nota) | P2 | ✅ Teslim edildi |
 
 ## 2. Efekt hediyeleri ve animasyonlar (30)
@@ -283,7 +271,7 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | 28 | `balon-altin.png` | Altın | 🏆 | "Altın" sohbet balonu simgesi | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/store`, `components/StoreArt.tsx`) |
 | 29 | `ozel-id-ozel-id.png` | Özel ID | 🔢 | parlak numara rozeti (özel kullanıcı numarası) | P2 | İkinci 3D teslimde yakın eşleşme geldi, onaylanmadı; emoji kaldı · ⚠️ yeniden üretilmeli: rozette numara yok; mağaza sekmesi görseliyle aynı dosya |
 
-## 5. Oda (55)
+## 5. Oda (52)
 
 > **Oda seviyesi rozetleri (29 Kasım 2026):** aşağıdaki 13–21 numaralı ortak rozetler (Bronz, Gümüş, Altın, Madalya,
 > Nişan, Kalp, Elmas, Taç, Üç dişli) kaldırıldı. Yerlerine sahiplerin her seviye için ayrı çizdiği 15 rozet geldi:
@@ -302,7 +290,6 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | 7 | `oda-tema-sohbet.png` | Sohbet | 💬 | oda teması: Sohbet | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · Serbest sohbet ile aynı görsel |
 | 8 | `oda-tema-pk.png` | PK | 🥊 | oda teması: PK | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi |
 | 9 | `oda-tema-muzik.png` | Müzik | 🎵 | oda teması: Müzik | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · Müzik ve Müzik odası ile aynı görsel · kaynak görselde sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli |
-| 10 | `oda-tema-oyun.png` | Oyun | 🎮 | oda teması: Oyun | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · kaynak görselde sol ve sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli |
 | 11 | `oda-tema-parti.png` | Parti | 🎉 | oda teması: Parti | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · Aktivite ile aynı görsel |
 | 12 | `oda-tema-arkadaslik.png` | Arkadaşlık | 💜 | oda teması: Arkadaşlık | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · Kalp seviyesi ile aynı görsel · kaynak görselde sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli · Mor kalp marka paletine uymuyor; mercan veya turkuaz önerilir |
 | 13 | `oda-seviye-bronz.png` | Bronz (Lv.1–2) | 🥉 | oda seviye rozeti Lv.1–2: Bronz | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda kartı seviye kutusu, seviye tablosu, ayarlardaki seviye satırı · kaynak görselde alt ve sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli |
@@ -314,7 +301,6 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | 19 | `oda-seviye-elmas.png` | Elmas (Lv.12–13) | 💎 | oda seviye rozeti Lv.12–13: Elmas | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda kartı seviye kutusu, seviye tablosu, ayarlardaki seviye satırı |
 | 20 | `oda-seviye-tac.png` | Taç (Lv.14) | 👑 | oda seviye rozeti Lv.14: Taç | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda kartı seviye kutusu, seviye tablosu, ayarlardaki seviye satırı |
 | 21 | `oda-seviye-uc-disli.png` | Üç Dişli (Lv.15) | 🔱 | oda seviye rozeti Lv.15: Üç Dişli | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda kartı seviye kutusu, seviye tablosu, ayarlardaki seviye satırı · yakın eşleşme (onaylandı): üç dişli yerine asa · kaynak görselde üst kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli |
-| 22 | `oda-sansli-canta-oda-zarfi.png` | Şanslı çanta / oda zarfı | 🧧 | oda simgesi: Şanslı çanta / oda zarfı | P1 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda menüsü, zarf dağıtma penceresi, odaya düşen zarf · yakın eşleşme (onaylandı): kırmızı zarf yerine zarf |
 | 23 | `oda-aktivite.png` | Aktivite | 🎉 | oda simgesi: Aktivite | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda menüsü, etkinlikler penceresi · Parti teması ile aynı görsel |
 | 24 | `oda-anket.png` | Anket | 📊 | oda simgesi: Anket | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda menüsü, anket penceresi · yakın eşleşme (onaylandı): grafik yerine görev listesi · kaynak görselde üst kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli |
 | 25 | `oda-topluluk-hedefi.png` | Topluluk hedefi | 🎯 | oda simgesi: Topluluk hedefi | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda menüsü, topluluk hedefi penceresi · kaynak görselde sol kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli |
@@ -326,7 +312,6 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | 30 | `oda-konusmaci-kuyrugu-el-kaldir.png` | Konuşmacı kuyruğu / el kaldır | 🙋 | oda simgesi: Konuşmacı kuyruğu / el kaldır | P2 | İkinci 3D teslimde yakın eşleşme geldi, onaylanmadı; emoji kaldı · ⚠️ yeniden üretilmeli: el kaldırma yerine kişi ekle simgesi, "Oda üyesi ol" ile aynı dosya |
 | 31 | `oda-oda-botu.png` | Oda botu | 🤖 | oda simgesi: Oda botu | P2 | İkinci 3D teslimde prototip geldi, onaylanmadı; emoji kaldı · ⚠️ yeniden üretilmeli |
 | 32 | `oda-patron-koltugu.png` | Patron koltuğu | 👑 | oda simgesi: Patron koltuğu | P1 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): boş patron koltuğu |
-| 33 | `oda-zar-duellosu.png` | Zar düellosu | 🎲 | oda simgesi: Zar düellosu | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Zar Düellosu penceresi · kaynak görselde alt kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli |
 | 34 | `oda-yavas-mod.png` | Yavaş mod | 🐢 | oda simgesi: Yavaş mod | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Moderasyon, yavaş mod satırı · yakın eşleşme (onaylandı): kaplumbağa yerine kum saati · kaynak görselde alt ve sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli |
 | 35 | `oda-moderasyon.png` | Moderasyon | 🛡️ | oda simgesi: Moderasyon | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Moderasyon penceresi |
 | 36 | `oda-ses-ve-efekt-ayarlari.png` | Ses ve efekt ayarları | 🔊 | oda simgesi: Ses ve efekt ayarları | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Ses ve efekt ayarları penceresi · yakın eşleşme (onaylandı): hoparlör yerine kulaklık · kaynak görselde sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli |
@@ -349,39 +334,6 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | 53 | `pk-beraberlik.png` | Beraberlik | 🤝 | PK simgesi: Beraberlik | P1 | İkinci 3D teslimde yok (paket 5. bölümün ilk 40 öğesini kapsıyor) · Taslak teslim (parti 04–12) |
 | 54 | `pk-pk-mvp-one-cikan.png` | PK MVP / öne çıkan | ⭐ | PK simgesi: PK MVP / öne çıkan | P1 | İkinci 3D teslimde yok (paket 5. bölümün ilk 40 öğesini kapsıyor) · Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 19 dosyada |
 | 55 | `pk-pk-bitti.png` | PK bitti | 🏁 | PK simgesi: PK bitti | P1 | İkinci 3D teslimde yok (paket 5. bölümün ilk 40 öğesini kapsıyor) · Taslak teslim (parti 04–12) |
-
-## 6. Oyunlar (28)
-
-| # | Dosya adı | Ad | Şu an | Ne çizilecek | Öncelik | Not |
-|---|---|---|---|---|---|---|
-| 1 | `oyun-ludo.png` | Ludo | 🎲 | oyun kapak simgesi: Ludo | P3 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 3 dosyada |
-| 2 | `oyun-cizim-tahmin.png` | Çizim Tahmin | 🎨 | oyun kapak simgesi: Çizim Tahmin | P3 | Taslak teslim (parti 04–12) |
-| 3 | `oyun-bilgi-turnuvasi.png` | Bilgi Turnuvası | 🏆 | oyun kapak simgesi: Bilgi Turnuvası | P3 | Taslak teslim (parti 04–12) |
-| 4 | `oyun-roket.png` | Roket | 🚀 | oyun kapak simgesi: Roket | P3 | Taslak teslim (parti 04–12) |
-| 5 | `oyun-meyve-partisi.png` | Meyve Partisi | 🍓 | oyun kapak simgesi: Meyve Partisi | P3 | Taslak teslim (parti 04–12) |
-| 6 | `oyun-hazine-sandigi.png` | Hazine Sandığı | 💰 | oyun kapak simgesi: Hazine Sandığı | P3 | Taslak teslim (parti 04–12) |
-| 7 | `oyun-penalti.png` | Penaltı | ⚽ | oyun kapak simgesi: Penaltı | P3 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 3 dosyada |
-| 8 | `oyun-balik-avi.png` | Balık Avı | 🦈 | oyun kapak simgesi: Balık Avı | P3 | Taslak teslim (parti 04–12) · ⚠️ artık kullanılmıyor: oyunun adı Balon Avı, kapak denizle ilgili (olta ve balık) olduğu için `components/GameArt.tsx`'ten çıkarıldı; yeni kapak §17'de (`oyun-balon-avi.png`) |
-| 9 | `oyun-kelime-avi.png` | Kelime Avı | 🔤 | oyun kapak simgesi: Kelime Avı | P3 | Taslak teslim (parti 04–12) |
-| 10 | `oyun-bilgi-yarismasi.png` | Bilgi Yarışması | 🧠 | oyun kapak simgesi: Bilgi Yarışması | P3 | ✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü |
-| 11 | `oyun-hizli-matematik.png` | Hızlı Matematik | ➗ | oyun kapak simgesi: Hızlı Matematik | P3 | Taslak teslim (parti 04–12) |
-| 12 | `oyun-8-top-bilardo.png` | 8 Top Bilardo | 🎱 | oyun kapak simgesi: 8 Top Bilardo | P3 | ✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü |
-| 13 | `oyun-jackaroo.png` | Jackaroo | ♠️ | oyun kapak simgesi: Jackaroo | P3 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 4 dosyada |
-| 14 | `oyun-xox.png` | XOX | ⭕ | oyun kapak simgesi: XOX | P3 | Taslak teslim (parti 04–12) |
-| 15 | `oyun-dort-tas.png` | Dört Taş | 🔴 | oyun kapak simgesi: Dört Taş | P3 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 2 dosyada |
-| 16 | `oyun-kelime-zinciri.png` | Kelime Zinciri | 🔤 | oyun kapak simgesi: Kelime Zinciri | P3 | ✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü · yakın eşleşme: ABC harf taşları ve ampul |
-| 17 | `oyun-dogru-yanlis.png` | Doğru / Yanlış | ✅ | oyun kapak simgesi: Doğru / Yanlış | P3 | Taslak teslim (parti 04–12) |
-| 18 | `oyun-hafiza-eslestirme.png` | Hafıza Eşleştirme | 🧩 | oyun kapak simgesi: Hafıza Eşleştirme | P3 | ✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü |
-| 19 | `oyun-sans-carki.png` | Şans Çarkı | 🎡 | oyun kapak simgesi: Şans Çarkı | P3 | ✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü |
-| 20 | `oyun-zar-casino.png` | Zar (casino) | 🎲 | oyun kapak simgesi: Zar (casino) | P3 | ✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü |
-| 21 | `oyun-lucky-77.png` | Gece Yarısı Çarkı | 🎰 | oyun kapak simgesi: Gece Yarısı Çarkı | P3 | ✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü |
-| 22 | `oyun-dragon-tiger.png` | Ejder ile Kaplan | 🐉 | oyun kapak simgesi: Ejder ile Kaplan | P3 | Taslak teslim (parti 04–12) |
-| 23 | `casino-kart-ejder.png` | Ejder | 🐉 | Ejder ile Kaplan masası: Ejder tarafı | P3 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: ejderha yerine alev simgesi, aynı görsel 2 dosyada |
-| 24 | `casino-kart-kaplan.png` | Kaplan | 🐯 | Ejder ile Kaplan masası: Kaplan tarafı | P3 | Taslak teslim (parti 04–12) |
-| 25 | `slot-kiraz.png` | Kiraz | 🍒 | slot makinesi sembolü: Kiraz | P3 | Taslak teslim (parti 04–12) · ✅ Kızıl Yedi deneme paketinde (§24) yeni sürümü teslim edildi, bağlandı (`app/assets/art`, 288 px; Hazine Kulesi ve Kızıl Yedi makaraları) |
-| 26 | `slot-limon.png` | Limon | 🍋 | slot makinesi sembolü: Limon | P3 | Taslak teslim (parti 04–12) · ✅ Kızıl Yedi deneme paketinde (§24) yeni sürümü teslim edildi, bağlandı (`app/assets/art`, 288 px; Kızıl Yedi makaraları) |
-| 27 | `slot-uzum.png` | Üzüm | 🍇 | slot makinesi sembolü: Üzüm | P3 | Taslak teslim (parti 04–12) · ✅ Kızıl Yedi deneme paketinde (§24) yeni sürümü teslim edildi, bağlandı (`app/assets/art`, 288 px; Kızıl Yedi makaraları) |
-| 28 | `slot-can.png` | Çan | 🔔 | slot makinesi sembolü: Çan | P3 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 2 dosyada |
 
 ## 7. VIP, SVIP, Asil, seviyeler (101)
 
@@ -524,7 +476,7 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | 29 | `aile-logo-oyun-kurtlari.png` | Oyun Kurtları | 🐺 | aile logosu: Oyun Kurtları | P4 | Taslak teslim (parti 04–12) · Örnek (demo) aileler. Aileler kendi logosunu yükleyecekse üretmeyin; seçilecek hazır logo seti olacaksa üretin. |
 | 30 | `aile-logo-istanbul-sohbet.png` | İstanbul Sohbet | 🌉 | aile logosu: İstanbul Sohbet | P4 | Taslak teslim (parti 04–12) · Örnek (demo) aileler. Aileler kendi logosunu yükleyecekse üretmeyin; seçilecek hazır logo seti olacaksa üretin. |
 
-## 9. Görevler, çark, davet ödülleri (17)
+## 9. Görevler ve davet ödülleri (11)
 
 | # | Dosya adı | Ad | Şu an | Ne çizilecek | Öncelik | Not |
 |---|---|---|---|---|---|---|
@@ -533,12 +485,6 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 | 3 | `gorev-5-kisiye-selam-ver.png` | 5 kişiye selam ver | 👋 | günlük görev: 5 kişiye selam ver | P2 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 6 dosyada |
 | 4 | `gorev-1-an-paylas.png` | 1 an paylaş | 📸 | günlük görev: 1 an paylaş | P2 | Taslak teslim (parti 04–12) |
 | 5 | `gorev-1-goruntulu-arama-yap.png` | 1 görüntülü arama yap | 📹 | günlük görev: 1 görüntülü arama yap | P2 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 2 dosyada |
-| 6 | `cark-kucuk-jeton.png` | Küçük jeton | 🪙 | birkaç jeton (5–20 jeton ödülü) | P2 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 10 dosyada |
-| 7 | `cark-jeton-kesesi.png` | Jeton kesesi | 💰 | dolu jeton kesesi (50 jeton) | P2 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 10 dosyada |
-| 8 | `cark-elmas-odul.png` | Elmas ödül | 💎 | elmas (100 jeton ödülü) | P2 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 10 dosyada |
-| 9 | `cark-roket-odul.png` | Roket ödül | 🚀 | roket (500 jeton ödülü) | P2 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 10 dosyada |
-| 10 | `cark-buyuk-odul.png` | Büyük ödül | 🏆 | altın kupa ve jeton yığını (büyük ödül) | P2 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 10 dosyada |
-| 11 | `cark-tekrar-dene.png` | Tekrar dene | 😅 | boş dilim: "tekrar dene" (üzgün maskot) | P2 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 2 dosyada |
 | 12 | `odul-pm-karti.png` | PM kartı | 💬 | ödül: PM kartı | P3 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 10 dosyada · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/chat.png |
 | 13 | `odul-merhaba-karti.png` | Merhaba kartı | ❤️ | ödül: Merhaba kartı | P3 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 10 dosyada · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/heart.png |
 | 14 | `odul-bonus-kredi-bileti.png` | Bonus kredi bileti | 🎟️ | ödül: Bonus kredi bileti | P3 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 10 dosyada |
@@ -729,105 +675,6 @@ Oda Ayarları › **Oda Süslemesi › Ücretli** rafındaki arka planlar. Kod, 
 Teslimden sonra (her görsel için): dosya `app/assets/room/` içine konur → `app/src/components/room/stage-backdrop.tsx` içindeki `ROOM_BG_ART`'a kimliğiyle eklenir → `server/api/catalog.mjs` `ROOM_BG_ROWS`'ta o satırın sonundaki `false` `true` yapılır (satışa açılır). Uygulama sürümü yayımlanmadan sunucuda satışa açılmamalı: görseli olmayan eski sürüm o süslemeyi çizemez (ücretsiz süslemeyi gösterir). Yeni bir süsleme eklemek aynı üç adım artı iki katalog satırıdır.
 
 
-## 15. Oda oyunları: Ludo (7)
-
-Ludo artık gerçek bir tahtada oynanıyor (`app/src/components/games/room/ludo-board.tsx`, `ludo.tsx`): 15 × 15 haç tahta, dört renkli yuva, yıldızlı güvenli kareler, ortada ev üçgenleri. **Şu an hiçbir görsel dosyası kullanmıyor**: tahta, taşlar ve kupa kodla (düz renk, degrade, Ionicons) çiziliyor; yalnız zar mevcut `zar-zar-yuzu-1..6.png` görsellerini kullanıyor (yeni zar gerekmiyor). Aşağıdakiler gelirse oyun çizilmiş bir masa oyunu gibi görünür; gelmezse bugünkü hali kalır, hiçbir şey bozulmaz.
-
-Ölçü ve stil (hepsi için aynı):
-
-- Mevcut 3D cam stil (`zar-zar-yuzu-*.png`, `oyun-ludo.png` ile aynı aile), **şeffaf zemin**, PNG.
-- Renkler uygulamanın paleti: turkuaz `#13D9DF`, kızıl `#FF6576`, altın `#F6BD60`, yeşil `#22C55E`; zemin gece laciverti. Mor yok.
-- Taşlar tahtada **yaklaşık 20 px** çizilir (yuvada 26 px): ayrıntı az, siluet net, üstten bakış. Dört taş aynı kalıptan, yalnız rengi farklı olmalı.
-- Yazı, logo, marka yok. Başka Ludo oyunlarının taşı ya da tahtası kopyalanmamalı (`docs/SANAT_LISTESI_OZGUNLUK.md`).
-
-| # | Dosya adı | Ad | Şu an | Ne çizilecek | Öncelik | Not |
-|---|---|---|---|---|---|---|
-| 1 | `ludo-tas-turkuaz.png` | Ludo taşı · Turkuaz | kodla çizilen parlak pul | Üstten görünen yuvarlak, parlak oyun taşı (piyon başı gibi kubbeli), turkuaz; beyaz ince kenar, üstte ışık yansıması; 192 px | P2 | Yeni (oyun yenileme) · şu an degrade daire; gelince `ludo-board.tsx` içindeki `Token` gövdesi görsele döner |
-| 2 | `ludo-tas-pembe.png` | Ludo taşı · Pembe | kodla çizilen parlak pul | 1 ile aynı kalıp, pembe | P2 | Yeni (oyun yenileme) · 1 ile aynı |
-| 3 | `ludo-tas-altin.png` | Ludo taşı · Altın | kodla çizilen parlak pul | 1 ile aynı kalıp, altın | P2 | Yeni (oyun yenileme) · 1 ile aynı |
-| 4 | `ludo-tas-yesil.png` | Ludo taşı · Yeşil | kodla çizilen parlak pul | 1 ile aynı kalıp, yeşil | P2 | Yeni (oyun yenileme) · 1 ile aynı |
-| 5 | `ludo-tahta-zemin.png` | Ludo tahta zemini | düz lacivert `#0A1426` | Kare, **1080 × 1080 px, şeffaf değil**: gece laciverti oyun masası dokusu (hafif keçe ya da cilalı ahşap), köşelere doğru çok hafif koyulaşan; üstüne kareler ve yuvalar kodla çizilecek, bu yüzden desen sade ve düşük kontrastlı | P2 | Yeni (oyun yenileme) · gelince `ludo-board.tsx` `felt` zeminine konur |
-| 6 | `ludo-yildiz.png` | Güvenli kare yıldızı | Ionicons `star` | Küçük, dolgun beş köşeli yıldız, açık gümüş-beyaz, hafif kabartma; 96 px, 14 px çizilecek | P3 | Yeni (oyun yenileme) · dört yıldızlı güvenli karede |
-| 7 | `ludo-kupa.png` | Ludo kupası | Ionicons `trophy` | Altın kupa, iki kulplu, kaidesinde küçük yıldız; 192 px | P3 | Yeni (oyun yenileme) · kazanan bandında ve tahtanın ortasında (küçük) |
-
-Teslimden sonra: dosyalar `app/assets/art/` içine konur ve `app/src/components/games/room/table-art.tsx` içinde dosyanın satırındaki `null` o dosyanın `require(…)`ı olur; başka bir şey değişmez (taşlar `ludo-board.tsx` `Token`, zemin `Bezel` yüzeyi, yıldız güvenli karede, kupa tahtanın ortasında ve kazanan kartında kendiliğinden görsele döner). Taşlar bir takımdır: dördü birden gelmeden hiçbiri kullanılmaz, yarısı görsel yarısı kodla çizilmiş taş aynı tahtada yan yana durmaz.
-
-## 16. Oyun Salonu: çark ve tahta oyunları (9)
-
-Gece Yarısı Çarkı, Lezzet Çarkı, Sihir Destesi (`app/src/components/games/board.tsx`) ve Rüzgâr Gülü (`components/games/wheel.tsx`) şu an düz görünümlerle, emojiyle ve Ionicons simgeleriyle çiziliyor; hareket, ses ve kazanç anı hazır. Aşağıdaki görseller gelince yalnız çizim değişir, oyun aynı kalır. Hepsi **şeffaf arka planlı PNG, üstünde yazı ve rakam yok** (çarpanları ve tutarları uygulama yazar); mor-pembe yalnız tahta oyunlarının kendi sahnesinde, Rüzgâr Gülü'nde yok.
-
-| # | Dosya adı | Ad | Şu an | Ne çizilecek | Öncelik | Not |
-|---|---|---|---|---|---|---|
-| 1 | `cark-ibre.png` | Çark ibresi | kodla çizilen üçgen ve pim | Aşağıyı gösteren, damla biçimli parlak ibre (kızıl gövde, altın pim üst ortada); tam karşıdan, 192 px. Pim görselin tam ortasında olmalı (ibre pimin etrafında sallanır) | P2 | Yeni (oyun yenileme) · iki çarkta da (`fx/wheel-stage.tsx` `WheelPointer`) |
-| 2 | `gece-carki-gobek.png` | Gece Yarısı Çarkı göbeği | Ionicons `moon` + yıldız noktaları | Yuvarlak gece göğü: lacivert-mor zemin, hilal ve birkaç yıldız, altın ince kenar; tam karşıdan, 512 px | P2 | Yeni (oyun yenileme) · çarkın dönmeyen ortası |
-| 3 | `meyve-karpuz.png` `meyve-elma.png` `meyve-limon.png` `meyve-uzum.png` `meyve-77.png` | Çark meyveleri (5) | emoji ve "77" yazısı | Aynı kalıpta beş parlak 3D simge: karpuz dilimi, kırmızı elma, limon, üzüm salkımı, altın "77" plakası; 192 px. Dilimde 20 px, seçenek kartında 28 px çizilir | P1 | Yeni (oyun yenileme) · `slot-limon`/`slot-uzum` taslaklarının yerine; beşi birden gelmeden bağlanmaz |
-| 4 | `lezzet-tabak.png` | Lezzet Çarkı tabağı | Ionicons `restaurant` | Üstten görünen beyaz porselen servis tabağı, altın ince kenar, yanında çatal-bıçak; boş (üstüne gelen yemeği uygulama koyar); 512 px | P2 | Yeni (oyun yenileme) · halkanın ortası |
-| 5 | `lezzet-doner.png`, `lezzet-hamburger.png`, `lezzet-tavuk.png`, `lezzet-et.png` … `lezzet-lahana.png`, `lezzet-salata.png`, `lezzet-pizza.png`, `lezzet-bos-tabak.png` | Lezzet Çarkı yemekleri (11) | emoji | Aynı kalıpta 3D yemek simgeleri: döner dürüm, hamburger, tavuk but, et (biftek), domates, balkabağı, mantar, lahana; ayrıca salata kasesi, pizza dilimi ve boş tabak; 192 px | P2 | Yeni (oyun yenileme) · sebzeler yeşil, et yemekleri kızıl çerçeveli kartta durur |
-| 6 | `sihir-kart-arkasi.png` | Sihir Destesi kart arkası | kodla çizilen mor kart + Ionicons `sparkles` | Dikey oyun kartı arkası (2:3): koyu mor zemin, altın ince çerçeve, ortada sekiz köşeli yıldız ve ince yıldız tozu deseni; 384 × 576 px, köşeler yuvarlak | P1 | Yeni (oyun yenileme) · destede ve kart çevrilirken |
-| 7 | `sihir-burc-kova.png` … (8) ve `sihir-joker.png` | Burç kartı simgeleri (9) | yazı karakteri (♒ …) ve 🃏 | Sekiz burcun altın çizgi simgesi (Kova, Başak, Boğa, Yengeç, Balık, Aslan, Yay, Akrep), aynı çizgi kalınlığında; ayrıca joker (şapkalı soytarı başı, altın-mor); 192 px | P2 | Yeni (oyun yenileme) · karakter her telefonda aynı görünmüyor |
-| 8 | `fis-250.png` … `fis-25000.png` | Bahis fişleri (6) | kodla çizilen fiş | Üstten görünen casino fişi, kenarında sekiz açık renk çentik, ortası boş (tutarı uygulama yazar): mavi, yeşil, kırmızı, mor, turuncu, siyah-altın; 192 px | P3 | Yeni (oyun yenileme) · `fx/chips.tsx` `ChipFace`; kodla çizilen hali yeterince iyi, acele yok |
-| 9 | `ruzgar-ozet-rozet.png` | Çoklu tur özeti rozeti | yok (düz başlık) | Küçük altın pusula gülü rozeti, altında kurdele (yazısız); 192 px | P3 | Yeni (oyun yenileme) · ×10 / ×50 özet kartının başlığında; `docs/RUZGAR_GULU.md` listesindeki `ruzgar-merkez.png` ve `ruzgar-ok.png` de hâlâ bekleniyor |
-
-Teslimden sonra: dosya tam bu adla `app/assets/art/` içine konur ve `app/src/components/games/fx/salon-art.tsx` içinde kendi satırının başındaki `// ` kaldırılır; çizildiği her yer (çark dilimleri, seçenek kartları, tabak, deste ve göbek `board.tsx`, ibre `fx/wheel-stage.tsx`, Rüzgâr Gülü göbeği `wheel.tsx`) kendiliğinden görsele geçer, o zamana kadar emoji ya da kodla çizilen hali durur. Dosya geldiği halde satırı kapalı kalırsa `tests/salon-art.test.ts` uyarır. Çarkın dilimleri, çerçevesi ve ampulleri kodla çizilmeye devam eder (dönerken net kalsın ve her ekran boyuna uysun diye).
-
-
-## 17. Oyun Salonu: Yörünge, Balon Avı, Yıldız Avı (24)
-
-Yörünge (`app/src/components/games/rocket-stage.tsx`), Balon Avı (`fish-stage.tsx`) ve Yıldız Avı (`fener-stage.tsx`) sahneleri şu an kodla çizilen biçimlerle, telefonun emojileriyle ve mevcut `oyun-roket` kapak görseliyle duruyor; iki oyunun da deniz temalı ilk hali (Mercan Avı, Fener Kayalığı) gökyüzüne taşındı, bu yüzden aşağıdaki satırların hiçbirinde deniz, balık, gemi ya da fener yok; hareket, ses ve kazanç anı hazır. Aşağıdaki görseller gelince yalnız çizim değişir, oyun aynı kalır. Hepsi **şeffaf arka planlı PNG, üstünde yazı ve rakam yok** (çarpanları ve tutarları uygulama yazar).
-
-| # | Dosya adı | Ad | Şu an | Ne çizilecek | Öncelik | Not |
-|---|---|---|---|---|---|---|
-| 1 | `yorunge-roket.png` | Yörünge roketi | `oyun-roket.png` (kapak simgesi) | Burnu tam yukarı bakan, tam karşıdan roket: kırmızı-gümüş gövde, turkuaz pencere, **alevsiz** (alevi uygulama çizer ve oynatır); roketin ekseni görselin tam ortasında; 384 px | P1 | Yeni (oyun yenileme) · sahnede 58 px çizilir ve yol boyunca döndürülür |
-| 2 | `yorunge-gezegen.png` | Kalkış gezegeni | kodla çizilen turuncu daire | Büyük bir gezegenin yalnız üst yayı: kehribar-turuncu yüzey, birkaç krater, ince atmosfer ışığı; alt kenar düz; 1024 × 256 px | P2 | Yeni (oyun yenileme) · sahnenin altında durur, üstüne son sonuçlar şeridi gelir |
-| 3 | `yorunge-rampa.png` | Fırlatma rampası | kodla çizilen ray ve iki ayak | Yandan görünen çelik kafes rampa, hafif yukarı eğimli (yaklaşık 15°), iki ayaklı; 384 × 192 px | P3 | Yeni (oyun yenileme) · kodla çizilen hali yeterli, acele yok |
-| 4 | `balonavi-kucuk.png`, `balonavi-kalp.png`, `balonavi-yildiz.png`, `balonavi-konfeti.png`, `balonavi-ay.png`, `balonavi-ucurtma.png`, `balonavi-disko.png`, `balonavi-ucan-daire.png`, `balonavi-dev.png`, `balonavi-ejderha.png` | Balon Avı hedefleri (10) | emoji (🎈 💖 🌟 🎊 🌙 🪁 🪩 🛸 🎈 🐉) | Aynı kalıpta on 3D uçan hedef, ödemesi arttıkça büyüyen ve gösterişlenen: Küçük Balon (tek renkli parlak balon, ipli), Kalp Balon (kalp biçimli folyo balon), Yıldız Balon (yıldız biçimli altın folyo balon), Konfeti Balonu (içi renkli konfetiyle dolu şeffaf balon), Ay Balon (hilal biçimli gümüş folyo balon), Uçurtma (rengârenk baklava uçurtma, kurdeleli kuyruk), Disko Balonu (ayna kaplı top biçimli balon), Uçan Daire (sevimli, ışıklı küçük uçan daire), Dev Balon (iri, çok renkli dev balon), Altın Ejderha (uçan altın ejderha). Hepsi tam karşıdan ya da hafif yandan, **sola bakar** (sağa gideni uygulama çevirir); gökyüzü mavisinde okunacak doygun renkler; 256 px | P1 | Yeni (oyun yenileme) · emoji her telefonda farklı görünüyor; onu birden gelmeden bağlanmaz. |
-| 5 | `balonavi-top-namlu.png`, `balonavi-top-kaide.png` | Top (2) | kodla çizilen namlu ve kubbe | Namlu: tam yukarı bakan metal namlu, altın bilezikli, dönme noktası alt ortada (192 × 384 px). Kaide: yarım kubbe, altın kenarlı, ortasında turkuaz göbek (384 × 192 px) | P2 | Yeni (oyun yenileme) · namlu dokunulan balona döner ve geri teper |
-| 6 | `balonavi-bulutlar.png` | Bulut şeridi | kodla çizilen yarı saydam beyaz ovaller | Yatay şerit: yumuşak, kabarık beyaz bulut kümeleri, alt kenarda yoğun, üst kenarı şeffafa açılır; 1080 × 360 px | P2 | Yeni (oyun yenileme) · güneş ışınları ve yükselen ışık zerreleri kodla oynamaya devam eder |
-| 7 | `yildizavi-kucuk.png`, `yildizavi-orta.png`, `yildizavi-buyuk.png`, `yildizavi-altin.png` | Yıldız Avı yıldızları (4) | emoji (✨ ⭐ 🌟) | Değeri büyüdükçe büyüyen ve parlayan dört yıldız: küçük yıldız (birkaç minik ışıltı), beş köşeli parlak yıldız, iri ve ışınlı parlak yıldız, altın yıldız (sıcak altın hale); tam karşıdan; gece göğünde okunacak açık renkler; 192 px | P1 | Yeni (oyun yenileme) · değer etiketini (×0,5 …) uygulama yıldızın altına yazar |
-| 8 | `yildizavi-kuyruklu.png` | Kuyruklu yıldız | emoji (☄️) | Parlak başlı, kuyruğu sağ üste doğru uzanan kuyruklu yıldız, sıcak turuncu-altın ışık halesi; 192 px | P1 | Yeni (oyun yenileme) · üç kuyruklu yıldız Yıldız Yağmuru'nu başlatır |
-| 9 | `yildizavi-kule.png` | Gözlem kulesi | kodla çizilen taş sütun ve ray | Dikey, ince gözlem kulesi gövdesi: koyu taş ve ince altın kuşaklar, önünde dikey bir ray, projektör yuvası **boş** (ışığı ve merceği uygulama çizer, sıralar arasında gezdirir); 128 × 1024 px | P2 | Yeni (oyun yenileme) · sıraların başında, tahtanın solunda durur |
-| 10 | `oyun-balon-avi.png` | Balon Avı kapağı | emoji (🎈) | Oyun kapak simgesi, diğer `oyun-*.png` kapaklarıyla aynı 3D üslupta: açık mavi gökyüzünde yükselen üç renkli parlak balon ve küçük bir uçurtma; 512 px | P1 | Yeni (oyun yenileme) · eski `oyun-balik-avi.png` (olta ve balık) yerine; gelince `components/GameArt.tsx` `COVER.fish` |
-| 11 | `oyun-yildiz-avi.png` | Yıldız Avı kapağı | emoji (🔭) | Oyun kapak simgesi, aynı 3D üslupta: gece göğünde yıldızları tarayan altın bir ışık huzmesi, önde küçük pirinç bir teleskop; 512 px | P1 | Yeni (oyun yenileme) · gelince `components/GameArt.tsx` `COVER.olympus` |
-
-Teslimden sonra: dosya tam bu adla `app/assets/art/` içine konur ve `app/src/components/games/fx/salon-art.tsx` içinde kendi satırının başındaki `// ` kaldırılır; roket (`rocket-stage.tsx` `RocketSprite`), on balon (`fish-stage.tsx` `FishSprite`), yıldızlar, kuyruklu yıldız ve kule (`fener-stage.tsx` `starLook`, `SkyCell`, `Tower`) kendiliğinden görsele geçer (gezegen, top ve bulutlar için çizim yeri ayrıca bağlanır). Dosya geldiği halde satırı kapalı kalırsa `tests/salon-art.test.ts` uyarır. Işık huzmesi, roketin izi ve alevi, patlama, ışık zerreleri, düşen meteorlar ve parlama kodla çizilmeye devam eder (hareket ettikleri ve her ekran boyuna uydukları için).
-
-
-## 18. Oda oyunları: Renk Kartları, XOX, Dört Taş (21)
-
-Renk Kartları (`app/src/components/games/room/cards.tsx`, kart yüzleri `card-face.tsx`), XOX (`room/xox.tsx`) ve Dört Taş (`room/four.tsx`) şu an düz görünümlerle, degradelerle ve Ionicons simgeleriyle çiziliyor; hareket, ses ve el sonu hazır. Aşağıdaki görseller gelince yalnız çizim değişir, oyun aynı kalır. Hepsi **şeffaf arka planlı PNG, üstünde yazı ve rakam yok** (rakamları, "+2"yi ve kart sayılarını uygulama yazar). Renk Kartları'nın destesi bize özgüdür: dört renk Turkuaz, Kızıl, Altın ve Yeşil'dir, her rengin kendi amblemi vardır (damla, alev, güneş, yaprak). Başka kart oyunlarının kart yüzü düzeni (ortada eğik beyaz oval gibi), yazı tipi ya da adı kullanılmamalı.
-
-| # | Dosya adı | Ad | Şu an | Ne çizilecek | Öncelik | Not |
-|---|---|---|---|---|---|---|
-| 1 | `renk-kart-turkuaz.png`, `renk-kart-kizil.png`, `renk-kart-altin.png`, `renk-kart-yesil.png` | Kart yüzü zeminleri (4) | kodla çizilen degrade ve soluk Ionicons amblemi | Dikey oyun kartı yüzü (yaklaşık 2:3, köşeler yuvarlak, ince beyaz kenar): rengin açıktan koyuya zemini, sağ altta büyük ve soluk amblem (damla, alev, güneş, yaprak); ortası ve sol üst köşe **boş** (rakamı ya da işareti uygulama koyar); 384 × 552 px | P1 | Yeni (oyun yenileme) · elde 54–58 px, ortada 62 px genişlikte çizilir; 360 dp ekranda sol üst köşe okunmalı |
-| 2 | `renk-amblem-damla.png`, `renk-amblem-alev.png`, `renk-amblem-gunes.png`, `renk-amblem-yaprak.png` | Renk amblemleri (4) | Ionicons `water`, `flame`, `sunny`, `leaf` | Aynı kalıpta dört küçük beyaz amblem (tek renk, dolu biçim); 192 px | P2 | Yeni (oyun yenileme) · kartın köşesinde 10 px, masadaki "Renk" rozetinde 13 px, renk seçiminde 24 px çizilir: çok sade olmalı |
-| 3 | `renk-isaret-atla.png`, `renk-isaret-yon.png`, `renk-isaret-arti2.png` | İşaret kartı simgeleri (3) | Ionicons `ban`, `swap-vertical` ve "+2" yazısı | Beyaz, kalın çizgili üç işaret: Atla (üstü çizili daire), Yön (ters yönlü iki ok), +2 (üst üste iki küçük kart; "+2" yazısını uygulama ekler); 192 px | P2 | Yeni (oyun yenileme) · kartın ortasında ve köşesinde |
-| 4 | `renk-joker.png`, `renk-joker-arti4.png` | Joker yüzleri (2) | kodla çizilen dört renkli disk | Dikey kart yüzü: gece laciverti zemin, ortada dört rengin (turkuaz, kızıl, altın, yeşil) döndüğü parlak fırıldak; ikincisinde fırıldağın üstünde boş koyu plaka ("+4"ü uygulama yazar); 384 × 552 px | P1 | Yeni (oyun yenileme) · renk seçtiren kartlar |
-| 5 | `renk-kart-arka.png` | Kart arkası | kodla çizilen lacivert kart, turkuaz eşkenar dörtgen ve kızıl nokta | Dikey kart arkası: gece laciverti zemin, turkuaz ince çerçeve, ortada turkuaz eşkenar dörtgen ve kızıl göbek, çok hafif ince çizgi deseni; 384 × 552 px | P1 | Yeni (oyun yenileme) · destede, rakiplerin kart sayısında ve uçan kartta |
-| 6 | `renk-masa.png` | Kart masası | kodla çizilen koyu degrade ve ince iç çizgi | Yatay, köşeleri çok yuvarlak masa yüzeyi: koyu petrol-lacivert keçe, çok hafif doku, kenarda ince açık şerit; ortası sade (desteler oraya gelir); 1024 × 480 px | P3 | Yeni (oyun yenileme) · kenar rengi oyunda ortadaki renge göre uygulamadan boyanır, görselde nötr kalmalı |
-| 7 | `oyun-renk-kartlari.png` | Renk Kartları kapağı | emoji (🃏) | Oyun kapak simgesi, diğer `oyun-*.png` kapaklarıyla aynı 3D üslupta: yelpaze açılmış dört renkli kart (turkuaz, kızıl, altın, yeşil), en üstte dört renkli fırıldaklı Joker; 512 px | P1 | Yeni (oyun yenileme) · Oyun Merkezi kartı, oda menüsü ve oyun başlığı (`components/GameArt.tsx` `COVER.cards`) |
-| 8 | `xox-x.png`, `xox-o.png` | XOX işaretleri (2) | kodla çizilen iki çubuk ve halka | Kalın, uçları yuvarlak, hafif parlayan iki işaret: turkuaz X ve kızıl O; tam karşıdan; 256 px | P3 | Yeni (oyun yenileme) · işaretler şu an kodla "çizilerek" geliyor; görsel gelirse büyüyerek gelir. Kodla çizilen hali yeterli, acele yok |
-| 9 | `dort-tas-pembe.png`, `dort-tas-altin.png` | Dört Taş taşları (2) | kodla çizilen degrade daire ve iç halka | Üstten görünen parlak, hafif bombeli iki pul: kızıl ve altın; kenarda ince çentikli halka; 192 px | P2 | Yeni (oyun yenileme) · tahtada yaklaşık 38 px, oyuncu rozetinde 18 px çizilir |
-| 10 | `dort-tas-hucre.png` | Tahta hücresi | kodla çizilen, ortası delik mavi kare | Dört Taş tahtasının tek hücresi: gece mavisi parlak plastik kare, ortasında **şeffaf** yuvarlak delik, deliğin kenarında ince iç gölge; kenarlar yan yana döşenince ek yeri görünmemeli; 192 px | P2 | Yeni (oyun yenileme) · uygulama 7 × 6 döşer; taş deliğin arkasından düşerken görünür, bu yüzden delik tam şeffaf olmalı |
-
-Teslimden sonra: dosyalar `app/assets/art/` içine konur ve `app/src/components/games/room/table-art.tsx` içinde dosyanın satırındaki `null` o dosyanın `require(…)`ı olur; başka bir şey değişmez: kart yüzleri, amblemler, işaretler, Jokerler ve arka `room/card-face.tsx` içinde, masa `room/cards.tsx` içinde, X ve O `room/xox.tsx` içinde, taş ve hücre `room/four.tsx` içinde kendiliğinden görsele döner. Takımlar (dört kart yüzü, dört amblem, iki taş, iki işaret) ancak hepsi gelince kullanılır. Kapak `components/GameArt.tsx` `COVER` listesine eklenir. Süre halkası, kazanan çizgi, uçan kartlar ve konfeti kodla çizilmeye devam eder (hareket ettikleri için).
-
-## 19. Oyun Salonu: Pachinko (8)
-
-Oyun şimdilik kodla çizilen şekillerle duruyor (altın noktalar çivi, renkli kaplar kupa, gri bilye). Stil: diğer oyun görselleriyle aynı 3D cam/jöle yüzey; tahta gece moru ve lacivert, altın detaylar. Şeffaf arka plan, 512 px PNG.
-
-| # | Görsel | Ne çizilecek | Dosya adı | Öncelik |
-|---|---|---|---|---|
-| 1 | Oyun kapağı | Mor-lacivert bir Pachinko tahtasında altın çivilerden seke seke inen parlak gümüş bilyeler, altta parlayan kupalar; üstte boş alan (yazı yok) | `oyun-pachinko.png` | P1 |
-| 2 | Bilye | Tek parlak gümüş bilye, beyaz ışık yansıması, hafif gölge (küçük boyda da okunur) | `bilye-top.png` | P1 |
-| 3 | Çivi | Küçük altın pirinç çivi başı, üstten bakış, parlak | `bilye-civi.png` | P2 |
-| 4 | Altın kupa | Ağzı yukarı küçük altın kupa, içi koyu, "20x" yazmadan | `bilye-kupa-altin.png` | P1 |
-| 5 | Yakut kupa | Aynı biçimde kırmızı yakut kupa | `bilye-kupa-yakut.png` | P2 |
-| 6 | Zümrüt kupa | Aynı biçimde yeşil zümrüt kupa | `bilye-kupa-zumrut.png` | P2 |
-| 7 | Tahta arka planı | Dikey 320×440 oranında, mor-lacivert derin bir gece göğü dokusu (çok hafif yıldız tozu), kenarlarda ince altın çerçeve; çivi ve kupa çizilmeden | `bilye-tahta.png` | P2 |
-| 8 | Fırlatma kanalı | Sağda dikey, cam bir boru; altta küçük bir yay/piston | `bilye-kanal.png` | P3 |
-
-Teslimden sonra: dosya tam bu adla `app/assets/art/` içine konur ve `app/src/components/games/fx/salon-art.tsx` içinde kendi satırının başındaki `// ` kaldırılır; bilye, üç kupa ve tahta arka planı (`bilye.tsx`) kendiliğinden görsele geçer. Tahta görselle de kodla çizilse de Oyun Salonu'nun mor içermeyen paletinde (lacivert, altın) kalmalı. Dosya geldiği halde satırı kapalı kalırsa `tests/salon-art.test.ts` uyarır.
-
 ## 20. Etkinlik Merkezi: temalar ve türler (26)
 
 Etkinlik kartları ve odadaki etkinlik teması şimdilik temanın iki rengiyle çizilen geçiş ve bir simgeyle duruyor (`app/src/lib/events.ts` THEME_LOOK). Görseller gelince kartta (kapak yüklenmemişse), tema seçicide ve etkinlik sürerken odanın arka planında kullanılacak. Adlar SimilarClub'ın kendi temaları; başka uygulamaların tema adı, deseni ya da karakteri kullanılmasın. Stil: uygulamanın 3D cam/jöle yüzeyi, yazı yok.
@@ -918,43 +765,6 @@ Teslimden sonra: dosyalar `app/assets/art/` içine konur ve `app/src/components/
 | 7 | Kalp çizgisi | İki fotoğrafı bağlayan ince, parlak yatay şerit; ortasında küçük bir nabız tepesi, uçlara doğru incelip soluyor; mercandan altına geçen ton; yaklaşık 6:1 oranında | `kalp-cizgisi.png` | P3 |
 
 Teslimden sonra: dosyalar `app/assets/art/` içine konur ve `app/src/components/Art.tsx` listesine eklenir → `components/heart-level.tsx` içinde `HeartGlyph` her görünümün kalbini (1–5) Ionicons kalbin yerine çizer; ışık, atma, yükselen kalpler ve altın halka kodla kalır. Kalp atışı (6) çizgide giden kalbin, kalp çizgisi (7) `HeartLink` içindeki düz çizginin yerine geçer. Rozetteki ("♥ Lv.7") beyaz kalp ve dolgu rengi olduğu gibi kalır.
-
-## 24. Kızıl Yedi deneme paketi (13)
-
-Bir oyunun baştan sona gerçek görsellerle giydirilmesi için deneme: Kızıl Yedi (`super777`). Sahibin ChatGPT'de ürettiği 16 dosya; üçü (kiraz, limon, üzüm) §6'daki satırların yeni sürümü olduğu için sayıya katılmadı, 13'ü yeni. Hepsi `app/assets/art/` içinde, ekrandaki boyutun en çok 3 katına küçültüldü, kenardaki soluk pikseller temizlendi (alfa 60’ın altı sıfır; parıltıda 10; ışık huzmelerinin kare biçimli soluk zemini kenara doğru yumuşakça söndürüldü), PNG olarak sıkıştırıldı (arka plan 256 renk); toplam 3,7 MB (eski kiraz, limon, üzüm çıktı; net ekleme 3,5 MB). Kayıt `app/src/components/games/fx/salon-art.tsx` (§24 satırları), giydirme `fx/slot-skin.tsx` (oyun başına "skin": arka plan, çerçeve ve penceresi, semboller, Çevir, kazanç plakası, gösteri eşikleri), gösteri `fx/jackpot-show.tsx`. Başka bir makine aynı yolla giydirilir: görselleri buraya yeni bir bölüm olarak eklenir ve `SLOT_SKINS`'e bir satır girer.
-
-| # | Dosya adı | Ad | Görsel | Nerede | Not |
-|---|---|---|---|---|---|
-| 1 | `kizil-yedi-arka-plan.png` | Arka plan | Kızıl salon: kırmızı kadife perdeler, avize, lacivert lounge; ortası sakin | oyun panelinin tamamının arkası, koyu örtüyle | ✅ teslim edildi, bağlandı · 608 × 1080, 256 renk |
-| 2 | `kizil-yedi-cerceve.png` | Makine çerçevesi | Altın-kırmızı slot kabini, kollu; makara penceresi şeffaf (1000 × 1250 içinde x 154–785, y 402–893) | makaraların üstünde, makaralar penceresinde | ✅ teslim edildi, bağlandı · 1000 × 1250 |
-| 3 | `kizil-yedi-kazanc.png` | Kazanç plakası | Geniş altın çerçeveli kırmızı pano, ortası boş | durum ve kazanç plakası (tutar kodla, altın yazı); JACKPOT gösterisinde tutar | ✅ teslim edildi, bağlandı · 900 × 299 |
-| 4 | `kizil-yedi-cevir.png` | Çevir düğmesi | Kırmızı-altın madalyon, ortada iki ok | Çevir düğmesi (basınca küçülür); geniş sarı halesi kırpıldı | ✅ teslim edildi, bağlandı · 296 × 320 |
-| 5 | `kizil-yedi-kapak.png` | Kapak | Kızıl 7, kiraz, limon, üzüm ve elmas altın çerçevede | Oyun Salonu listesi, oda menüsü, oyun panelinin başlığı (`components/GameArt.tsx`) | ✅ teslim edildi, bağlandı · 256 × 256 |
-| 6 | `slot-kiraz.png` | Kiraz | İki parlak kiraz | makara sembolü (§6 #25'in yeni sürümü, sayıya katılmadı) | ✅ teslim edildi, bağlandı · 288 × 288 |
-| 7 | `slot-limon.png` | Limon | Parlak limon | makara sembolü (§6 #26'nın yeni sürümü, sayıya katılmadı) | ✅ teslim edildi, bağlandı · 288 × 288 |
-| 8 | `slot-mango.png` | Mango | Kırmızı-sarı mango | makara sembolü | ✅ teslim edildi, bağlandı · 288 × 288 |
-| 9 | `slot-uzum.png` | Üzüm | Kırmızı üzüm salkımı | makara sembolü (§6 #27'nin yeni sürümü, sayıya katılmadı) | ✅ teslim edildi, bağlandı · 288 × 288 |
-| 10 | `slot-yedi.png` | Yedi | Kırmızı-altın 7 | makara sembolü | ✅ teslim edildi, bağlandı · 288 × 288 |
-| 11 | `slot-elmas.png` | Elmas | Elmas, kendi süslü çerçevesinde | makara sembolü (çerçevesiyle olduğu gibi) | ✅ teslim edildi, bağlandı · 288 × 288 |
-| 12 | `jackpot-levha.png` | JACKPOT levhası | "JACKPOT" yazılı altın-kırmızı levha | JACKPOT gösterisi: yaylanarak gelir, üstünden ışık geçer | ✅ teslim edildi, bağlandı · 900 × 301 |
-| 13 | `jackpot-isik.png` | Işık huzmeleri | Merkezden yayılan altın ışınlar (çoğu soluk) | JACKPOT ve Büyük Kazanç gösterisinde levhanın arkasında döner | ✅ teslim edildi, bağlandı · 768 × 768 |
-| 14 | `jeton-altin.png` | Altın jeton | Yıldızlı altın jeton | gösteride fışkıran ve yağan jetonlar (`fx/coins`) | ✅ teslim edildi, bağlandı · 160 × 155 |
-| 15 | `jeton-yigini.png` | Jeton yığını | Altın jeton ve yakut yığını | JACKPOT gösterisinde alttan yükselir | ✅ teslim edildi, bağlandı · 768 × 414 |
-| 16 | `parilti.png` | Parıltı | Dört köşeli altın parıltı | gösteride yanıp sönen parıltılar | ✅ teslim edildi, bağlandı · 128 × 128 |
-
-Gösteri eşikleri (bahsin katı olarak): tablo 100× yazsa da bu çizgi bahsidir; tur bahsi 5 çizgiye bölündüğü için üç 7 turun **20,6 katını** öder ve makinenin bir turda ödeyebileceği en yüksek tutar 25,3 kattır (50 kat hiç gelmez). Bu yüzden **JACKPOT ≥ 20 kat** (pratikte yalnız bir çizgide üç 7), **Büyük Kazanç ≥ 10 kat** (ör. iki elmas çizgisi); altı küçük kutlama (birkaç jeton ve tutar). Oranlar, ödemeler ve bahisler değişmedi.
-
-## 25. Kazanç gösterisi levhaları (3)
-
-Oyun Salonu'nun kazanç kutlaması yenilendi (`app/src/components/games/fx/win-fx.tsx`, `docs/OYUN_MERKEZI.md` › Sunum katmanı): büyük kazançta tutar sayılırken başlık BÜYÜK KAZANÇ → DEV KAZANÇ → EFSANE KAZANÇ diye yükselir; her yükselişte ekran parlar, bir halka yayılır, jetonlar ortadan saçılır ve ses çalar. Bugün başlık, kodla çizilen renkli bir şeridin üstünde düz yazı; gösterinin en sade kalan yeri bu. Aşağıdaki üç levha şeridin yerine geçer. Kızıl Yedi'nin `jackpot-levha.png` levhasıyla (§24 #12) aynı aile: kalın, parlak 3D harfler, altın kenar; harfler levhanın parçası (genel stil metnindeki "yazı yok" kuralı bu bölümde geçerli değil). **Türkçe harflere dikkat:** Ü'nün iki noktası ve Ç'nin çengeli eksiksiz olmalı; ChatGPT bunları sık bozar, teslimde bakılır. Mor ve mor-pembe gradyan yok; şeffaf arka plan; yaklaşık 3:1 yatay (ör. 1536 × 512 üretin, uygulamaya 900 × 300 olarak konur); telefonda 280–320 px genişlikte, koyu zeminde okunmalı. Bize özgü olsun: başka oyunların "BIG WIN" levhalarından kopya alınmasın.
-
-| # | Görsel | Ne çizilecek | Dosya adı | Öncelik |
-|---|---|---|---|---|
-| 1 | Büyük Kazanç levhası | "BÜYÜK KAZANÇ" yazılı levha: altın-turuncu parlak harfler, ince altın kenar, harflerin arkasında küçük bir ışık patlaması | `kazanc-levha-buyuk.png` | P1 |
-| 2 | Dev Kazanç levhası | "DEV KAZANÇ" yazılı levha: turuncudan yakut kırmızısına geçen harfler, alt kenarından yükselen alevler, kenarlarda birkaç altın jeton; birincisinden daha gösterişli | `kazanc-levha-dev.png` | P1 |
-| 3 | Efsane Kazanç levhası | "EFSANE KAZANÇ" yazılı levha: turkuaz (#13D9DF) ve altın harfler, kristal gibi parlayan yüzey, çevresinde küçük şimşekler ve parıltılar; üçünün en gösterişlisi | `kazanc-levha-efsane.png` | P1 |
-
-Teslimden sonra: dosyalar `app/assets/art/` içine konur ve `app/src/components/games/fx/salon-art.tsx` listesine eklenir → `fx/win-fx.tsx` içindeki şerit (`ribbon`) her kademede kendi levhasıyla değişir (başlık yükselince yeni levha yaylanarak gelir); `fx/jackpot-show.tsx` (Kızıl Yedi) aynı levhaları kullanır. JACKPOT levhası, ışık huzmeleri, jeton ve parıltı zaten var (§24 #12–16); tutar kodla yazılmaya devam eder.
 
 ## 26. Oda roketi (5)
 

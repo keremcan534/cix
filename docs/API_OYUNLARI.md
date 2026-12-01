@@ -10,7 +10,7 @@ oyunları API ile bağlanabilsin).
   kazançta bizim sunucumuza sorar ("seamless wallet", sektörün alışılmış yolu).
 - **Bugün hiçbir şey açık değil.** Sağlayıcı yok, liste boş. Yönetim bir sağlayıcı ve oyun ekleyip açmadan kimse bir şey
   görmez.
-- **Para kuralı güvenli tarafta:** bahis Oyun Salonu'ndaki gibi önce oyun jetonundan, sonra jetondan düşer. **Kazanç
+- **Para kuralı güvenli tarafta:** bahis önce oyun jetonundan, sonra jetondan düşer. **Kazanç
   yalnız oyun jetonu** olarak yazılır. Oyun jetonu yalnız oyunda harcanır; hediyeye, elmasa, para çekmeye dönmez. Yani
   bu oyunlardan nakde giden bir yol yok.
 - Her oyunun ve her sağlayıcının üç durumu var: **Kapalı**, **Yalnız yöneticiler** (denemek için), **Herkese açık**.
@@ -29,8 +29,8 @@ oyunları API ile bağlanabilsin).
   özel kimliği (bizim kimliğimiz değil; geri çözülemez), adının ilk harfleri (`Ayş**`) ve bakiyesi. Telefon, e-posta, gerçek
   ad, doğum tarihi gitmez. Sağlayıcıyla bir veri işleme sözleşmesi imzalanmalı (siz + avukat).
 - **18 yaş:** şans oyunu yalnız doğum tarihi 18 yaş ve üstü olan hesaba açılır; doğum tarihi olmayan hesaba "profilinden
-  doğum tarihini ekle" denir. Yaşı küçük görünen hesap listede şans oyununu görmez. Şans oyunu ayrıca Oyun Salonu'nun
-  Cömertlik seviyesini ister (Seviye ayarları, bugün Lv.2).
+  doğum tarihini ekle" denir. Yaşı küçük görünen hesap listede şans oyununu görmez. Seviye şartı yalnız oyunun kendi en düşük Cömertlik
+  seviyesidir (oyun eklenirken seçilir); eski Oyun Salonu seviyesi 30 Kasım 2026'dan beri aranmaz.
 
 ## Bir sağlayıcı nasıl eklenir (yönetim)
 
@@ -49,7 +49,8 @@ yönetim uçlarıyla:
 5. Sağlayıcıyı da **Yalnız yöneticiler** yapın; yönetici hesabıyla deneyin: açılış, bahis, kazanç, iade, rapor.
 6. Hazır olunca ve hukuk tamamsa: oyunu ve sağlayıcıyı **Herkese açık** yapın. Şans oyununda iki kez onay istenir.
 
-**Kapatmak:** oyunu ya da sağlayıcıyı **Kapalı** yapın; Acil durum › **Oyunlar** hepsini birden durdurur. Kapalıyken yeni
+**Kapatmak:** oyunu ya da sağlayıcıyı **Kapalı** yapın (Acil durumdaki eski **Oyunlar** anahtarı 30 Kasım 2026'da
+kaldırıldı; hepsini durdurmak için sağlayıcıları kapatın). Kapalıyken yeni
 bahis alınmaz, hiçbir şey düşmez; süren turların kazancı ve iadesi yine işler. **Anahtar sızdıysa:** Anahtarı yenile (eski
 anahtar o an çalışmaz; sağlayıcıya yenisini verin). Sızan anahtarla bile bir turun kazancı o turun bahsinin en çok 500
 katıdır ve yalnız oyun jetonu yazılır. Jetonla oynanan bir sağlayıcıyı ücretsize çevirmeden (`money` kapatmadan) önce
@@ -95,8 +96,8 @@ açılışları ve bütün bahis, kazanç ve iadeleri taşır (belirteç hariç)
 
 - **Finans paneli sayfası** (ayrı depo `similarclup-finance-control`): `APP_ROUTES`'a beş uç, bir yetki (`app.games`
   önerisi), rol migrasyonu ve sayfa. Uçlar bu tarafta `PANEL_ROUTES`'ta hazır.
-- **Finans paneline giden olaylar:** bahsin jetonla ödenen kısmı Oyun Salonu gibi `coin_spend` olarak gider
-  (`item_ref` `api:<oyun>`). İade edilen bahis (rollback) panele gitmez (Yörünge'nin yeniden başlatma iadesi gibi); panelde
+- **Finans paneline giden olaylar:** bahsin jetonla ödenen kısmı `coin_spend` olarak gider
+  (`item_ref` `api:<oyun>`). İade edilen bahis (rollback) panele gitmez; panelde
   bahis harcaması iadeden biraz fazla görünebilir.
 - Alarm (örneğin bir sağlayıcının sürekli hata alması) ve yük testi yok; bir sağlayıcı açılmadan önce yapılmalı.
 
@@ -184,7 +185,7 @@ Kurallar:
 | 403 | `age_restricted` | Şans oyunu ve oyuncu 18 yaşında değil |
 | 403 | `wallet_off` | Ücretsiz sağlayıcı jeton işlemi istedi |
 | 404 | `unknown_provider` | Adresteki sağlayıcı kimliği yok |
-| 409 | `game_closed` | Oyun, sağlayıcı ya da bütün oyunlar kapalı |
+| 409 | `game_closed` | Oyun ya da sağlayıcı kapalı |
 | 409 | `bet_limit` | Bahis en yüksek bahisten büyük |
 | 409 | `limit_reached` | Oyuncunun kendi günlük harcama sınırı doldu |
 | 409 | `win_limit` | Turun kazancı bahsin izin verilen katını geçiyor |

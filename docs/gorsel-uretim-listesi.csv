@@ -53,11 +53,6 @@
 1. Hediyeler,hediye-luks-yat.png,Lüks Yat,🛥️,lüks yat,P1,Teslim edildi · Raf: Özel (SVIP)
 1. Hediyeler,hediye-altin-tavus.png,Altın Tavus,🦚,kuyruğu açık altın tavus kuşu,P1,Teslim edildi · Raf: Özel (SVIP)
 1. Hediyeler,hediye-atlikarinca-gecesi.png,Atlıkarınca Gecesi,🎠,ışıklı atlıkarınca,P1,Teslim edildi · Raf: Özel (SVIP)
-1. Hediyeler,lucky-sans-yoncasi.png,Şans Yoncası,🍀,dört yapraklı yonca,P1,Teslim edildi · Lucky hediye
-1. Hediyeler,lucky-ugur-bocegi.png,Uğur Böceği,🐞,uğur böceği,P1,Teslim edildi · Lucky hediye
-1. Hediyeler,lucky-altin-nal.png,Altın Nal,🧲,altın at nalı (şu an mıknatıs emojisi duruyor),P1,Teslim edildi · Lucky hediye
-1. Hediyeler,lucky-kayan-yildiz.png,Kayan Yıldız,🌠,kuyruklu kayan yıldız,P1,Teslim edildi · Lucky hediye
-1. Hediyeler,lucky-yeni-lucky.png,Yeni Lucky,🎁,Lucky hediyeleri için varsayılan simge: üstünde yonca olan hediye kutusu,P1,Teslim edildi · Lucky hediye
 2. Efekt hediyeleri ve animasyonlar,animasyon-kategori-mikrofon-ve-ses.png,Mikrofon ve ses,🎙️,kategori simgesi: Mikrofon ve ses,P2,Teslim edildi · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/mic.png
 2. Efekt hediyeleri ve animasyonlar,animasyon-kategori-romantik.png,Romantik,💞,kategori simgesi: Romantik,P2,Teslim edildi
 2. Efekt hediyeleri ve animasyonlar,animasyon-kategori-araclar.png,Araçlar,🏎️,kategori simgesi: Araçlar,P2,Teslim edildi
@@ -181,7 +176,6 @@
 5. Oda,oda-tema-sohbet.png,Sohbet,💬,oda teması: Sohbet,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · Serbest sohbet ile aynı görsel"
 5. Oda,oda-tema-pk.png,PK,🥊,oda teması: PK,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi"
 5. Oda,oda-tema-muzik.png,Müzik,🎵,oda teması: Müzik,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · Müzik ve Müzik odası ile aynı görsel · kaynak görselde sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli"
-5. Oda,oda-tema-oyun.png,Oyun,🎮,oda teması: Oyun,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · kaynak görselde sol ve sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli"
 5. Oda,oda-tema-parti.png,Parti,🎉,oda teması: Parti,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · Aktivite ile aynı görsel"
 5. Oda,oda-tema-arkadaslik.png,Arkadaşlık,💜,oda teması: Arkadaşlık,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Oda ayarları, tema satırı ve seçicisi · Kalp seviyesi ile aynı görsel · kaynak görselde sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli · Mor kalp marka paletine uymuyor; mercan veya turkuaz önerilir"
 5. Oda,oda-seviye-bronz.png,Bronz (Lv.1–2),🥉,oda seviye rozeti Lv.1–2: Bronz,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda kartı seviye kutusu, seviye tablosu, ayarlardaki seviye satırı · kaynak görselde alt ve sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli"
@@ -193,7 +187,6 @@
 5. Oda,oda-seviye-elmas.png,Elmas (Lv.12–13),💎,oda seviye rozeti Lv.12–13: Elmas,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda kartı seviye kutusu, seviye tablosu, ayarlardaki seviye satırı"
 5. Oda,oda-seviye-tac.png,Taç (Lv.14),👑,oda seviye rozeti Lv.14: Taç,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda kartı seviye kutusu, seviye tablosu, ayarlardaki seviye satırı"
 5. Oda,oda-seviye-uc-disli.png,Üç Dişli (Lv.15),🔱,oda seviye rozeti Lv.15: Üç Dişli,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda kartı seviye kutusu, seviye tablosu, ayarlardaki seviye satırı · yakın eşleşme (onaylandı): üç dişli yerine asa · kaynak görselde üst kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli"
-5. Oda,oda-sansli-canta-oda-zarfi.png,Şanslı çanta / oda zarfı,🧧,oda simgesi: Şanslı çanta / oda zarfı,P1,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda menüsü, zarf dağıtma penceresi, odaya düşen zarf · yakın eşleşme (onaylandı): kırmızı zarf yerine zarf"
 5. Oda,oda-aktivite.png,Aktivite,🎉,oda simgesi: Aktivite,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda menüsü, etkinlikler penceresi · Parti teması ile aynı görsel"
 5. Oda,oda-anket.png,Anket,📊,oda simgesi: Anket,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda menüsü, anket penceresi · yakın eşleşme (onaylandı): grafik yerine görev listesi · kaynak görselde üst kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli"
 5. Oda,oda-topluluk-hedefi.png,Topluluk hedefi,🎯,oda simgesi: Topluluk hedefi,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): oda menüsü, topluluk hedefi penceresi · kaynak görselde sol kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli"
@@ -204,7 +197,6 @@
 5. Oda,oda-konusmaci-kuyrugu-el-kaldir.png,Konuşmacı kuyruğu / el kaldır,🙋,oda simgesi: Konuşmacı kuyruğu / el kaldır,P2,"İkinci 3D teslimde yakın eşleşme geldi, onaylanmadı; emoji kaldı · ⚠️ yeniden üretilmeli: el kaldırma yerine kişi ekle simgesi, ""Oda üyesi ol"" ile aynı dosya"
 5. Oda,oda-oda-botu.png,Oda botu,🤖,oda simgesi: Oda botu,P2,"İkinci 3D teslimde prototip geldi, onaylanmadı; emoji kaldı · ⚠️ yeniden üretilmeli"
 5. Oda,oda-patron-koltugu.png,Patron koltuğu,👑,oda simgesi: Patron koltuğu,P1,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): boş patron koltuğu"
-5. Oda,oda-zar-duellosu.png,Zar düellosu,🎲,oda simgesi: Zar düellosu,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Zar Düellosu penceresi · kaynak görselde alt kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli"
 5. Oda,oda-yavas-mod.png,Yavaş mod,🐢,oda simgesi: Yavaş mod,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Moderasyon, yavaş mod satırı · yakın eşleşme (onaylandı): kaplumbağa yerine kum saati · kaynak görselde alt ve sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli"
 5. Oda,oda-moderasyon.png,Moderasyon,🛡️,oda simgesi: Moderasyon,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Moderasyon penceresi"
 5. Oda,oda-ses-ve-efekt-ayarlari.png,Ses ve efekt ayarları,🔊,oda simgesi: Ses ve efekt ayarları,P2,"✅ 3D teslim edildi, bağlandı (`app/assets/room`, `components/RoomArt.tsx`): Ses ve efekt ayarları penceresi · yakın eşleşme (onaylandı): hoparlör yerine kulaklık · kaynak görselde sağ kenar düz kesik (sayfadan kesilirken), yeniden üretilirse düzelmeli"
@@ -227,34 +219,6 @@
 5. Oda,pk-beraberlik.png,Beraberlik,🤝,PK simgesi: Beraberlik,P1,İkinci 3D teslimde yok (paket 5. bölümün ilk 40 öğesini kapsıyor) · Taslak teslim (parti 04–12)
 5. Oda,pk-pk-mvp-one-cikan.png,PK MVP / öne çıkan,⭐,PK simgesi: PK MVP / öne çıkan,P1,İkinci 3D teslimde yok (paket 5. bölümün ilk 40 öğesini kapsıyor) · Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 19 dosyada
 5. Oda,pk-pk-bitti.png,PK bitti,🏁,PK simgesi: PK bitti,P1,İkinci 3D teslimde yok (paket 5. bölümün ilk 40 öğesini kapsıyor) · Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-ludo.png,Ludo,🎲,oyun kapak simgesi: Ludo,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 3 dosyada
-6. Oyunlar,oyun-cizim-tahmin.png,Çizim Tahmin,🎨,oyun kapak simgesi: Çizim Tahmin,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-bilgi-turnuvasi.png,Bilgi Turnuvası,🏆,oyun kapak simgesi: Bilgi Turnuvası,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-roket.png,Roket,🚀,oyun kapak simgesi: Roket,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-meyve-partisi.png,Meyve Partisi,🍓,oyun kapak simgesi: Meyve Partisi,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-hazine-sandigi.png,Hazine Sandığı,💰,oyun kapak simgesi: Hazine Sandığı,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-penalti.png,Penaltı,⚽,oyun kapak simgesi: Penaltı,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 3 dosyada
-6. Oyunlar,oyun-balik-avi.png,Balık Avı,🦈,oyun kapak simgesi: Balık Avı,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-kelime-avi.png,Kelime Avı,🔤,oyun kapak simgesi: Kelime Avı,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-bilgi-yarismasi.png,Bilgi Yarışması,🧠,oyun kapak simgesi: Bilgi Yarışması,P3,"✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü"
-6. Oyunlar,oyun-hizli-matematik.png,Hızlı Matematik,➗,oyun kapak simgesi: Hızlı Matematik,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-8-top-bilardo.png,8 Top Bilardo,🎱,oyun kapak simgesi: 8 Top Bilardo,P3,"✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü"
-6. Oyunlar,oyun-jackaroo.png,Jackaroo,♠️,oyun kapak simgesi: Jackaroo,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 4 dosyada
-6. Oyunlar,oyun-xox.png,XOX,⭕,oyun kapak simgesi: XOX,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-dort-tas.png,Dört Taş,🔴,oyun kapak simgesi: Dört Taş,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 2 dosyada
-6. Oyunlar,oyun-kelime-zinciri.png,Kelime Zinciri,🔤,oyun kapak simgesi: Kelime Zinciri,P3,"✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü · yakın eşleşme: ABC harf taşları ve ampul"
-6. Oyunlar,oyun-dogru-yanlis.png,Doğru / Yanlış,✅,oyun kapak simgesi: Doğru / Yanlış,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,oyun-hafiza-eslestirme.png,Hafıza Eşleştirme,🧩,oyun kapak simgesi: Hafıza Eşleştirme,P3,"✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü"
-6. Oyunlar,oyun-sans-carki.png,Şans Çarkı,🎡,oyun kapak simgesi: Şans Çarkı,P3,"✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü"
-6. Oyunlar,oyun-zar-casino.png,Zar (casino),🎲,oyun kapak simgesi: Zar (casino),P3,"✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü"
-6. Oyunlar,oyun-lucky-77.png,Gece Yarısı Çarkı,🎰,oyun kapak simgesi: Gece Yarısı Çarkı,P3,"✅ 3D teslim edildi (oyun ikonları sayfası), bağlandı (`app/assets/games`, `components/GameArt.tsx`): Oyun Merkezi ve oda menüsü"
-6. Oyunlar,oyun-dragon-tiger.png,Ejder ile Kaplan,🐉,oyun kapak simgesi: Ejder ile Kaplan,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,casino-kart-ejder.png,Ejder,🐉,Ejder ile Kaplan masası: Ejder tarafı,P3,"Taslak teslim (parti 04–12) · yeniden üretilmeli: ejderha yerine alev simgesi, aynı görsel 2 dosyada"
-6. Oyunlar,casino-kart-kaplan.png,Kaplan,🐯,Ejder ile Kaplan masası: Kaplan tarafı,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,slot-kiraz.png,Kiraz,🍒,slot makinesi sembolü: Kiraz,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 2 dosyada
-6. Oyunlar,slot-limon.png,Limon,🍋,slot makinesi sembolü: Limon,P3,Taslak teslim (parti 04–12)
-6. Oyunlar,slot-uzum.png,Üzüm,🍇,slot makinesi sembolü: Üzüm,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 2 dosyada
-6. Oyunlar,slot-can.png,Çan,🔔,slot makinesi sembolü: Çan,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 2 dosyada
 "7. VIP, SVIP, Asil, seviyeler",vip-01-uye.png,VIP 1 · Üye,🔰,VIP seviye 1 rozeti: Üye,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 5 dosyada
 "7. VIP, SVIP, Asil, seviyeler",vip-02-bronz.png,VIP 2 · Bronz,🥉,VIP seviye 2 rozeti: Bronz,P2,Taslak teslim (parti 04–12)
 "7. VIP, SVIP, Asil, seviyeler",vip-03-gumus.png,VIP 3 · Gümüş,🥈,VIP seviye 3 rozeti: Gümüş,P2,Taslak teslim (parti 04–12)
@@ -385,23 +349,17 @@
 "8. Aile, kabile, ilişki",aile-logo-karaoke-ailesi.png,Karaoke Ailesi,🎤,aile logosu: Karaoke Ailesi,P4,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 2 dosyada · Örnek (demo) aileler. Aileler kendi logosunu yükleyecekse üretmeyin; seçilecek hazır logo seti olacaksa üretin.
 "8. Aile, kabile, ilişki",aile-logo-oyun-kurtlari.png,Oyun Kurtları,🐺,aile logosu: Oyun Kurtları,P4,Taslak teslim (parti 04–12) · Örnek (demo) aileler. Aileler kendi logosunu yükleyecekse üretmeyin; seçilecek hazır logo seti olacaksa üretin.
 "8. Aile, kabile, ilişki",aile-logo-istanbul-sohbet.png,İstanbul Sohbet,🌉,aile logosu: İstanbul Sohbet,P4,Taslak teslim (parti 04–12) · Örnek (demo) aileler. Aileler kendi logosunu yükleyecekse üretmeyin; seçilecek hazır logo seti olacaksa üretin.
-"9. Görevler, çark, davet ödülleri",gorev-bir-odada-5-dakika-kal.png,Bir odada 5 dakika kal,🎙️,günlük görev: Bir odada 5 dakika kal,P2,Taslak teslim (parti 04–12) · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/mic.png
-"9. Görevler, çark, davet ödülleri",gorev-3-hediye-gonder.png,3 hediye gönder,🎁,günlük görev: 3 hediye gönder,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/gift.png
-"9. Görevler, çark, davet ödülleri",gorev-5-kisiye-selam-ver.png,5 kişiye selam ver,👋,günlük görev: 5 kişiye selam ver,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 6 dosyada
-"9. Görevler, çark, davet ödülleri",gorev-1-an-paylas.png,1 an paylaş,📸,günlük görev: 1 an paylaş,P2,Taslak teslim (parti 04–12)
-"9. Görevler, çark, davet ödülleri",gorev-1-goruntulu-arama-yap.png,1 görüntülü arama yap,📹,günlük görev: 1 görüntülü arama yap,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 2 dosyada
-"9. Görevler, çark, davet ödülleri",cark-kucuk-jeton.png,Küçük jeton,🪙,birkaç jeton (5–20 jeton ödülü),P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
-"9. Görevler, çark, davet ödülleri",cark-jeton-kesesi.png,Jeton kesesi,💰,dolu jeton kesesi (50 jeton),P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
-"9. Görevler, çark, davet ödülleri",cark-elmas-odul.png,Elmas ödül,💎,elmas (100 jeton ödülü),P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
-"9. Görevler, çark, davet ödülleri",cark-roket-odul.png,Roket ödül,🚀,roket (500 jeton ödülü),P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
-"9. Görevler, çark, davet ödülleri",cark-buyuk-odul.png,Büyük ödül,🏆,altın kupa ve jeton yığını (büyük ödül),P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
-"9. Görevler, çark, davet ödülleri",cark-tekrar-dene.png,Tekrar dene,😅,"boş dilim: ""tekrar dene"" (üzgün maskot)",P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 2 dosyada
-"9. Görevler, çark, davet ödülleri",odul-pm-karti.png,PM kartı,💬,ödül: PM kartı,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/chat.png
-"9. Görevler, çark, davet ödülleri",odul-merhaba-karti.png,Merhaba kartı,❤️,ödül: Merhaba kartı,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/heart.png
-"9. Görevler, çark, davet ödülleri",odul-bonus-kredi-bileti.png,Bonus kredi bileti,🎟️,ödül: Bonus kredi bileti,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
-"9. Görevler, çark, davet ödülleri",odul-sinirli-sureli-odul.png,Sınırlı süreli ödül,⏰,ödül: Sınırlı süreli ödül,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
-"9. Görevler, çark, davet ödülleri",odul-kilitli-odul.png,Kilitli ödül,🔒,ödül: Kilitli ödül,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
-"9. Görevler, çark, davet ödülleri",odul-tum-bonuslar-acildi.png,Tüm bonuslar açıldı,🎉,ödül: Tüm bonuslar açıldı,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
+9. Görevler ve davet ödülleri,gorev-bir-odada-5-dakika-kal.png,Bir odada 5 dakika kal,🎙️,günlük görev: Bir odada 5 dakika kal,P2,Taslak teslim (parti 04–12) · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/mic.png
+9. Görevler ve davet ödülleri,gorev-3-hediye-gonder.png,3 hediye gönder,🎁,günlük görev: 3 hediye gönder,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/gift.png
+9. Görevler ve davet ödülleri,gorev-5-kisiye-selam-ver.png,5 kişiye selam ver,👋,günlük görev: 5 kişiye selam ver,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 6 dosyada
+9. Görevler ve davet ödülleri,gorev-1-an-paylas.png,1 an paylaş,📸,günlük görev: 1 an paylaş,P2,Taslak teslim (parti 04–12)
+9. Görevler ve davet ödülleri,gorev-1-goruntulu-arama-yap.png,1 görüntülü arama yap,📹,günlük görev: 1 görüntülü arama yap,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 2 dosyada
+9. Görevler ve davet ödülleri,odul-pm-karti.png,PM kartı,💬,ödül: PM kartı,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/chat.png
+9. Görevler ve davet ödülleri,odul-merhaba-karti.png,Merhaba kartı,❤️,ödül: Merhaba kartı,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada · Mevcut 3D ikonla aynı anlam olabilir: assets/icons/heart.png
+9. Görevler ve davet ödülleri,odul-bonus-kredi-bileti.png,Bonus kredi bileti,🎟️,ödül: Bonus kredi bileti,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
+9. Görevler ve davet ödülleri,odul-sinirli-sureli-odul.png,Sınırlı süreli ödül,⏰,ödül: Sınırlı süreli ödül,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
+9. Görevler ve davet ödülleri,odul-kilitli-odul.png,Kilitli ödül,🔒,ödül: Kilitli ödül,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
+9. Görevler ve davet ödülleri,odul-tum-bonuslar-acildi.png,Tüm bonuslar açıldı,🎉,ödül: Tüm bonuslar açıldı,P3,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 10 dosyada
 "10. Profil, keşfet, sosyal",rozet-haftanin-yildizi.png,Haftanın Yıldızı,🏆,başarı rozeti: Haftanın Yıldızı,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 4 dosyada
 "10. Profil, keşfet, sosyal",rozet-karaoke-ustasi.png,Karaoke Ustası,🎤,başarı rozeti: Karaoke Ustası,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 2 dosyada
 "10. Profil, keşfet, sosyal",rozet-sohbet-krali.png,Sohbet Kralı,💬,başarı rozeti: Sohbet Kralı,P2,Taslak teslim (parti 04–12) · yeniden üretilmeli: aynı görsel 4 dosyada

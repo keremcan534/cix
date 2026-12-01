@@ -42,7 +42,7 @@
 // clips that were replaced or stopped, replacedClips). An app older than the admins' gifts shows only the gifts
 // compiled into it, and its fx filter refuses that address, so it never downloads a clip it can't use. The catalog's
 // and /api/config's `v` add customGiftsRev(), so a change here makes the phones read the catalog again. A gift is
-// sent at this server's price like any other (gifts.mjs, lucky-bags.mjs giftOf).
+// sent at this server's price like any other (gifts.mjs giftOf).
 //
 // The table is kept in memory (refreshCustomGifts after every change here, and every CUSTOM_GIFTS_POLL_MS for
 // another process's). FFMPEG / FFPROBE / PYTHON: the programs (default ffmpeg, ffprobe, python3 with numpy and
@@ -276,7 +276,7 @@ export function proposalGiftOf(id) {
   const g = typeof id === 'string' ? proposalGifts().find((x) => x.id === id) : undefined;
   return g ? { id: g.id, name: g.name, price: g.price, emoji: g.emoji, icon: g.icon ?? null } : undefined;
 }
-/** A gift's name now, a taken-down or deleted one's too (history lines, Şanslı çanta); null when nothing has this id. */
+/** A gift's name now, a taken-down or deleted one's too (history lines); null when nothing has this id. */
 export const giftNameOf = (id) => builtinGift(id)?.name ?? snap.rows.get(id)?.name ?? null;
 /** A gift's emoji now, a taken-down or deleted one's too (Profil izleri's badge); null when nothing has this id. */
 export const giftEmojiOf = (id) => builtinGift(id)?.emoji ?? snap.rows.get(id)?.emoji ?? null;

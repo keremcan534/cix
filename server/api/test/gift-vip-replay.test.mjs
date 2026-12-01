@@ -1,12 +1,11 @@
 // Members-only gifts (gifts.mjs checkVipGift) against a real Postgres: the VIP check runs after the ref claim, inside the
-// money transaction. A retry of a gift (or a gift bag, lucky-bags.mjs) that went through before the sender's VIP level
+// money transaction. A retry of a gift that went through before the sender's VIP level
 // fell gets its replay and is not charged again; a new send below the level is 403 `vip_required` with the Turkish
 // sentence in `error` (older apps read only that), and nothing moves.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { SVIP_XP } from '../catalog.mjs';
-import { BAG_RULES } from '../lucky-bag-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi({ AUTO_MUTE_REFUSALS: '0' });
@@ -70,38 +69,5 @@ describe('Üyelere özel hediye: VIP kontrolü istek kimliğinden sonra', () => 
     const later = await ok(send(fresh), 'seviye geri gelince');
     assert.deepEqual([later.replay, later.total], [false, gift.price]);
     assert.equal((await me(s)).coins, coins - gift.price);
-  });
-
-  test('hediye çantası: gitmiş çantanın tekrarı VIP düştükten sonra da aynı çanta; yeni çanta 403 vip_required, jeton düşmez', async () => {
-    const gift = await vipGift();
-    const owner = await signUp('Oda Sahibi');
-    const room = (await ok(call('POST', '/api/rooms', { title: `VIP çanta ${rnd(2)}` }, owner.session), 'oda')).room.id;
-    const s = await signUp('VIP Çantacı');
-    await setSvip(s, SVIP_XP[gift.minSvip - 1]);
-    const [count] = BAG_RULES.giftCounts;
-    const [packets] = BAG_RULES.giftPackets;
-    await h.credit(s.user.id, gift.price * count * 2);
-    const ref = rnd(8);
-    const drop = (key) =>
-      call('POST', '/api/lucky-bags', { room, kind: 'gift', giftId: gift.id, count, packets, price: gift.price, delay: 0, followersOnly: false, ref: key }, s.session);
-
-    const first = await ok(drop(ref), 'VIP hediye çantası');
-    assert.equal(first.replay, false);
-    const coins = (await me(s)).coins;
-
-    await setSvip(s, 0);
-    const again = await ok(drop(ref), 'tekrar');
-    assert.deepEqual([again.replay, again.bag.id], [true, first.bag.id], 'tekrar, aynı çanta');
-    assert.equal((await me(s)).coins, coins, 'tekrarda jeton düşmedi');
-    assert.equal((await q('SELECT count(*)::int AS n FROM lucky_bags WHERE sender = $1', [s.user.id])).rows[0].n, 1);
-
-    const fresh = rnd(8);
-    const [st, j] = await drop(fresh);
-    assert.equal(st, 403);
-    assert.equal(j.code, 'vip_required');
-    assert.equal(j.error, `${gift.name} VIP ${gift.minSvip} ve üstü için`);
-    assert.equal((await me(s)).coins, coins, 'reddedilende jeton düşmedi');
-    assert.equal((await q('SELECT count(*)::int AS n FROM lucky_bags WHERE sender = $1', [s.user.id])).rows[0].n, 1, 'yeni çanta yok');
-    assert.equal(await ledgerRows(s, fresh), 0);
   });
 });

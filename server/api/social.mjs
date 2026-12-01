@@ -276,13 +276,10 @@ export async function eraseAccount(c, id, phone) {
     // events' records (the account reads as deleted).
     await c.query('DELETE FROM event_reminders_sent WHERE user_id = $1', [id]);
     await c.query('DELETE FROM event_reminder_optout WHERE user_id = $1', [id]);
-    // Oyun Salonu rounds (casino.mjs); the ledger keeps the money trail. Room game tables they sit at or opened.
-    await c.query('DELETE FROM casino_rounds WHERE user_id = $1', [id]);
     // API oyunları (game-providers.mjs): the launches (a provider's later call finds no player) and the wallet rows; the
     // ledger keeps the money trail.
     await c.query('DELETE FROM game_sessions WHERE user_id = $1', [id]);
     await c.query('DELETE FROM game_wallet_tx WHERE user_id = $1', [id]);
-    await c.query('DELETE FROM room_tables WHERE $1 = ANY(seats) OR opened_by = $1', [id]);
 }
 
 /** Choosing or changing a username (PATCH /api/me): closed until it opens as a paid feature (owners, 22 Nov 2026). */

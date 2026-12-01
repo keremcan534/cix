@@ -94,7 +94,7 @@ describe('Gizlilik ayarları', () => {
     assert.equal(p.callsFrom, 'everyone', 'gönderilmeyen değişmez');
     assert.equal((await call('PATCH', '/api/me/privacy', { dmFrom: 'nobody' }, a.session))[0], 400, 'mesajda "kimse" yok');
     assert.equal((await call('PATCH', '/api/me/privacy', { showOnline: 'hayır' }, a.session))[0], 400);
-    assert.equal((await call('PATCH', '/api/me/privacy', { luckyAnnounce: false }, a.session))[0], 400, 'bilinmeyen ayar');
+    assert.equal((await call('PATCH', '/api/me/privacy', { eskiAyar: false }, a.session))[0], 400, 'bilinmeyen ayar');
     assert.equal((await call('PATCH', '/api/me/privacy', '{"toString": true, "__proto__": true}', a.session))[0], 400, 'nesnenin kendi alanı değil');
     assert.equal((await call('PATCH', '/api/me/privacy', {}, a.session))[0], 400);
     assert.equal((await getPrivacy(a.session)).dmFrom, 'mutual', 'reddedilen istek bir şey değiştirmez');

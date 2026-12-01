@@ -64,15 +64,16 @@ Hazır olanlar (bugünkü yerleriyle):
 | `hide_levels` | Seviyeleri gizle | VIP 1, Rütbe 1, Abonelik | evet (`profiles.mjs`) |
 | `room_password` | Oda şifresi / kilitleme | VIP 1, Rütbe 1 (ya da oda Lv.4) | evet (`rooms.mjs`) |
 | `vip_store` | VIP mağaza eşyaları (kapı) | VIP 1; her eşyanın kendi VIP seviyesi de geçerli, burada seçilen en düşük sınırdır | evet (`economy.mjs`) |
-| `vip_gifts` | Üyelere özel hediyeler (kapı) | VIP 1; her hediyenin kendi VIP seviyesi de geçerli (Hediyeler sayfası; uygulamanın kendi VIP hediyeleri VIP 2'den başlar), burada seçilen en düşük sınırdır | evet (`gifts.mjs`, `lucky-bags.mjs`) |
+| `vip_gifts` | Üyelere özel hediyeler (kapı) | VIP 1; her hediyenin kendi VIP seviyesi de geçerli (Hediyeler sayfası; uygulamanın kendi VIP hediyeleri VIP 2'den başlar), burada seçilen en düşük sınırdır | evet (`gifts.mjs`) |
 | `silent_visit` | Sessiz ziyaret | VIP 7 | evet (`social.mjs`) |
 | `entry_greeting` | Giriş karşılaması | Rütbe 1 | gösterim |
 | `visitors` | Profiline bakanları gör | Abonelik | evet (`social.mjs`) |
 | `discover_boost` | Ana Sayfa'da öne çıkma | Yankı 1 | telefonda sıralama |
 | `moments_post` | Anlar'da paylaşım (kapı) | Yankı 5 | evet (`moments.mjs`) |
-| `casino` | Oyun Salonu erişimi (kapı) | Cömertlik 2 | evet (`wheel`, `casino`, `lucky`) |
 
-**Kapı** olan haklar (Oyun Salonu, Anlar, VIP hediyeleri, VIP mağaza eşyaları) kapatılamaz; yalnız seviyesi değişir.
+**Kapı** olan haklar (Anlar, VIP hediyeleri, VIP mağaza eşyaları) kapatılamaz; yalnız seviyesi değişir.
+
+Eski `casino` hakkı (Oyun Salonu kapısı) 30 Kasım 2026'da kaldırıldı; kayıtlı seviye ayarlarından da silindi (`183_oyun_temizlik`). API oyunları yalnız her oyunun kendi en düşük seviyesine bakar ([`API_OYUNLARI.md`](API_OYUNLARI.md)).
 
 Henüz yapılmamış olanlar (#164'te gizlendi):
 - Özel giriş duyurusu.
@@ -127,7 +128,7 @@ Nasıl işler:
 ### Telefonlar ve eski APK'lar
 
 - **Yeni uygulama:** `GET /api/catalog?levels=1` ile bütün ayarları alır (`levels`). `/api/me` kişinin kendi seviyelerini sunucunun hesabıyla verir; telefon artık eşikleri kendi içinde hesaplamaz. Ayar değişince katalog sürümü (`v`) artar, telefonlar yeniden okur.
-- **Eski APK'lar** ayarları istemez ve kendi içindeki eşiklerle gösterir. Eşik değişirse kişinin kendi telefonunda gördüğü seviye bir süre sunucununkinden farklı olabilir. Sunucunun denetimleri (hediye kilidi, sessiz ziyaret, Oyun Salonu, Anlar) herkes için yeni ayara göre çalışır.
+- **Eski APK'lar** ayarları istemez ve kendi içindeki eşiklerle gösterir. Eşik değişirse kişinin kendi telefonunda gördüğü seviye bir süre sunucununkinden farklı olabilir. Sunucunun denetimleri (hediye kilidi, sessiz ziyaret, Anlar) herkes için yeni ayara göre çalışır.
   - Panel eşik değişirken bunu söyler.
   - Yeni APK yayıldıktan sonra Canlı ayarlar'daki "en düşük sürüm" yükseltilerek eski APK'lar güncellemeye yönlendirilir.
 - **Rütbe fiyatı ve günü (para kuralı):** Kimse gördüğünden farklı bir fiyat ya da gün için ödemez.
@@ -152,7 +153,7 @@ Nasıl işler:
    - Panelde **Seviyeler** sayfası: VIP, Rütbe, Cömertlik, Yankı, Abonelik sekmeleri.
 2. **Uygulama (yeni APK):** yapıldı (17 Kasım).
    - Telefon ayarları katalogla birlikte okur (`levels=1`), telefonda saklar; bozuk bir bölümde o bölüm için uygulamanın kendi tablosunu kullanır.
-   - Şunlar ayara uyar: VIP sayfası (seviye adları, puanları, hakları), Abonelik (görünen paketler, etiket, fiyat; üstü çizili fiyat 0 ise gösterilmez), Rütbe (ad, fiyat, gün, haklar), Seviye sayfası (puanlar, grup adları, haklar), seviye rozetleri, Oyun Salonu kilidi.
+   - Şunlar ayara uyar: VIP sayfası (seviye adları, puanları, hakları), Abonelik (görünen paketler, etiket, fiyat; üstü çizili fiyat 0 ise gösterilmez), Rütbe (ad, fiyat, gün, haklar), Seviye sayfası (puanlar, grup adları, haklar), seviye rozetleri.
    - Panelde değişmiş bir Rütbe kademesi gösterilen fiyat ve günle alınır (`POST /api/shop/buy`); ret gelirse rütbe geri alınır ve sebebi yazılır.
    - Seviye düşmesi açıksa VIP ve Seviye sayfaları kuralı kendi cümlesiyle yazar; VIP kartında "kalıcı" yazmaz.
    - Yerelde gerçek sunucuyla denendi: "Er" kademesi 20.000 jeton / 15 gün yapıldı; telefon 20.000 jetonla aldı, sunucu 15 gün verdi.

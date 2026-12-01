@@ -17,8 +17,7 @@ const GLOW = require('../../../assets/fx/glow.png');
 type Look = { photo: ImageSourcePropType; top: string; mid: string; light: string; second: string };
 const LOOKS: Record<RoomTheme, Look> = {
   chat: { photo: require('../../../assets/bg/sahne-mesajlar.jpg'), top: '#0C3445', mid: '#0A1C2E', light: semantic.action, second: semantic.social },
-  music: { photo: require('../../../assets/bg/sahne-oyun-merkezi.jpg'), top: '#0B2D52', mid: '#0A1830', light: semantic.social, second: semantic.action },
-  game: { photo: require('../../../assets/bg/sahne-kesfet.jpg'), top: '#073A3E', mid: '#081C26', light: semantic.action, second: semantic.money },
+  music: { photo: require('../../../assets/bg/sahne-deniz-feneri.jpg'), top: '#0B2D52', mid: '#0A1830', light: semantic.social, second: semantic.action },
   party: { photo: require('../../../assets/bg/sahne-vip.jpg'), top: '#3A1F2A', mid: '#160F1E', light: semantic.social, second: semantic.money },
   pk: { photo: require('../../../assets/bg/sahne-aile.jpg'), top: '#2E1A26', mid: '#0E1424', light: semantic.social, second: semantic.action },
   friends: { photo: require('../../../assets/bg/sahne-giris.jpg'), top: '#33202A', mid: '#111526', light: semantic.social, second: semantic.action },
@@ -29,7 +28,6 @@ const LOOKS: Record<RoomTheme, Look> = {
 const STAGE_ART: Partial<Record<RoomTheme, ImageSourcePropType>> = {
   chat: require('../../../assets/room/oda-arka-sohbet.jpg'),
   music: require('../../../assets/room/oda-arka-muzik.jpg'),
-  game: require('../../../assets/room/oda-arka-oyun.jpg'),
   party: require('../../../assets/room/oda-arka-parti.jpg'),
   pk: require('../../../assets/room/oda-arka-pk.jpg'),
   friends: require('../../../assets/room/oda-arka-arkadaslik.jpg'),

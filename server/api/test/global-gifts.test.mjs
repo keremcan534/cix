@@ -1,5 +1,5 @@
 // Global hediye (global-gifts.mjs, 102) against a real Postgres and a stand-in bucket: the admins mark a gift global
-// from Canlı ayarlar' minimum price on (never a bond gift, Koruma Kartı or a Şanslı package), every change audited;
+// from Canlı ayarlar' minimum price on (never a bond gift or Koruma Kartı), every change audited;
 // the catalog says global: true (an older app ignores it). A paid send of one in a server room goes, once, to every
 // live line opened with ?global=1 whose owner is of the sender's country and in no block with the sender or the
 // receiver; an older app's line never gets it, a send outside a room is never told, and a room anyone couldn't see the
@@ -93,16 +93,13 @@ describe('Global hediye', () => {
     admin = await h.account('Hediye Yöneticisi', 'admin');
   });
 
-  test('yönetici işaretler: en düşük fiyattan, bağ / Koruma / Şanslı değil; denetim kaydı; katalog global der', async () => {
+  test('yönetici işaretler: en düşük fiyattan, bağ / Koruma değil; denetim kaydı; katalog global der', async () => {
     assert.equal((await panel()).globalMinPrice, 300_000);
     // Roket (1.999 jeton) is under the minimum: refused, nothing changes.
     await refused(update({ id: 'g6', global: true }), 400, /en az 300\.000 jeton/);
     assert.equal((await panel()).gifts.find((g) => g.id === 'g6').global, false);
     await refused(update({ id: 'koruma', global: true }), 400, /Koruma Kartı global olamaz/);
     await refused(update({ id: 'bag-kardes', global: true }), 400, /Bağ hediyesi global olamaz/);
-    // A Şanslı package is no gift of Hediyeler at all.
-    const [lk] = await update({ id: 'lk1', global: true });
-    assert.ok(lk === 400 || lk === 404, `Şanslı paketi: ${lk}`);
     await refused(update({ id: 'c6', global: 'evet' }), 400, /Global seçimi geçersiz/);
 
     // Yıldız Faytonu (699.999): global, with its audit row.
@@ -312,24 +309,5 @@ describe('Global hediye', () => {
     assert.ok(three.at - two.at >= 1800, `aralık ${three.at - two.at} ms`);
     w.close();
     await setLive({ global_gift_gap_seconds: 0 });
-  });
-
-  test('Şanslı gönderim hiç duyurulmaz', async () => {
-    const p = await h.signUp('Şanslı Oyuncu');
-    await q("UPDATE users SET birth_date = '1990-01-01' WHERE id = $1", [p.user.id]);
-    await h.credit(p.user.id, 2_000_000);
-    // Cömertlik Lv.2: 1.000 coins spent in the shop.
-    for (const [sku, price] of [['fr-silver', 800], ['en-sparkle', 200]]) await ok(call('POST', '/api/shop/buy', { sku, price, ref: rnd() }, p.session), sku);
-    const to = await h.signUp('Şanslı Alan');
-    const w = await open((await h.signUp('Şanslı İzleyen')).session);
-    const room = (await ok(call('POST', '/api/rooms', { title: `Şanslı ${rnd().slice(0, 4)}` }, to.session), 'oda')).room.id;
-    await ok(call('POST', '/api/lucky/send', { giftId: 'lk4', to: [to.user.id], count: 1, room, ref: rnd() }, p.session), 'şanslı');
-    // A global send after it is the next event: the Şanslı one put nothing before it.
-    const ref = rnd();
-    await ok(call('POST', '/api/gifts/send', { to: to.user.id, giftId: 'c6', count: 1, price: 699_999, room, ref }, p.session), 'global');
-    const e = await w.next('global_gift');
-    assert.equal(e.id, await eventOf(p.user.id, ref));
-    assert.deepEqual(await w.globalsSoFar(), []);
-    w.close();
   });
 });

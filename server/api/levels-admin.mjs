@@ -25,7 +25,7 @@ import { panelDetail } from './panel.mjs';
 import { notify } from './push.mjs';
 import { TEST_ADMIN } from './test-admin.mjs';
 import { charmPointsOf } from './wallet.mjs';
-import { COUNTED_SPEND, wealthPointsOf } from './wheel.mjs';
+import { COUNTED_SPEND, wealthPointsOf } from './wealth-points.mjs';
 
 const positive = (v, d) => {
   const n = Number(v);

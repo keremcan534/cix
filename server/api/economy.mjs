@@ -41,7 +41,7 @@ import { paidCoins, spendCoins } from './wallet.mjs';
 import { marksView } from './profile-marks.mjs';
 import { marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
 import { NOT_SUSPENDED } from './rank-privilege-rules.mjs';
-import { wealthPoints } from './wheel.mjs';
+import { wealthPoints } from './wealth-points.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
 import { shownGender } from './woman-rule.mjs';
 

@@ -1,8 +1,7 @@
 // What things cost, decided by the server: gifts, the gift counts the panel offers, coin packs and the VIP
 // subscription plans (store products) and the SVIP thresholds. Kept in step with the app (app/src/data/mock.ts GIFTS,
 // app/src/components/room/gift-sheet.tsx COUNTS, app/src/data/status.ts PACK_LIST, VIP_PLANS and SVIP_LEVELS); the app
-// test tests/server-catalog.test.ts fails when they drift. Lucky gifts are not here: they wait for the legal
-// decision (docs/YAYIN_HAZIRLIGI.md, item 1).
+// test tests/server-catalog.test.ts fails when they drift.
 
 /** [id, name, emoji (chat lines, and where no picture fits), price in coins, panel tab, minimum SVIP level (privilege gifts)] */
 const GIFT_ROWS = [
@@ -431,7 +430,7 @@ export const ROOM_COVERS = [
   { id: 'bg3', minLevel: 4 },
   { id: 'bg4', minLevel: 7 },
 ];
-export const ROOM_THEMES = ['chat', 'pk', 'music', 'game', 'party', 'friends'];
+export const ROOM_THEMES = ['chat', 'pk', 'music', 'party', 'friends'];
 
 // --- Oda süslemesi › Ücretli (room-decor.mjs): the paid room backgrounds, in step with the app (app/src/data/catalog.ts
 // ROOM_BG_PAID); tests/server-catalog.test.ts fails when they drift. Owned like a shop item (entitlements, kind

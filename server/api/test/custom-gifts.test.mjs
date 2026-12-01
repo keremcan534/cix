@@ -340,7 +340,7 @@ describe('Yönetim › Hediyeler', () => {
     await refused(call('POST', '/api/admin/gifts', { name: 'ay ışığı', price: 10, cat: 'hot', icon }, admin.session), 409, /zaten var/);
     await refused(call('POST', '/api/admin/gifts', { name: 'Bedava', price: 0, cat: 'hot', icon }, admin.session), 400, /Fiyat/);
     await refused(call('POST', '/api/admin/gifts', { name: 'Pahalı', price: 1_000_001, cat: 'hot', icon }, admin.session), 400, /Fiyat/);
-    await refused(call('POST', '/api/admin/gifts', { name: 'Rafsız', price: 10, cat: 'lucky', icon }, admin.session), 400, /Raf/);
+    await refused(call('POST', '/api/admin/gifts', { name: 'Rafsız', price: 10, cat: 'yok', icon }, admin.session), 400, /Raf/);
     await refused(call('POST', '/api/admin/gifts', { name: 'Özel', price: 10, cat: 'privilege', minSvip: 11, icon }, admin.session), 400, /VIP/);
     await refused(call('POST', '/api/admin/gifts', { name: 'Harfli', price: 10, cat: 'hot', emoji: 'abc', icon }, admin.session), 400, /Emoji/);
     // An icon that isn't a gift icon (someone's avatar) is never taken.

@@ -39,7 +39,7 @@ import { makeStyles, useTheme } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const dateTr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
-/** The sources the Merkez lists today: those that work now (games and events come later). */
+/** The sources the Merkez lists today: those that work now (events come later). */
 const LIVE_SOURCES = ['visit', 'chat', 'room', 'voice', 'task', 'memory', 'gift', 'day'];
 const SOURCE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   visit: 'home-outline',

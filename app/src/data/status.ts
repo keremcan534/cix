@@ -177,8 +177,6 @@ export const VIP_GIFT_PACK: { name: string; emoji: string; art: ArtName; days: n
 
 // --- Gates used across the app (written here and on the server; not settable from a panel yet) -----------------
 export const GATES = {
-  /** Game center: VIP 2 (SVIP) or Yüzbaşı+ */
-  games: (svip: number, noble: number) => svip >= 2 || noble >= 2,
   /** Invisible room entry: Rütbe right "Gizli oda girişi" (Albay+) */
   invisibleEntry: (noble: number) => hasNobleRight(noble, 'Gizli oda girişi'),
   /** Entry banner: Rütbe "Giriş karşılaması" or VIP (SVIP) "Özel giriş duyurusu" */

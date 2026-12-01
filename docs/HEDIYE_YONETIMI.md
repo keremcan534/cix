@@ -20,15 +20,8 @@ uygulama: `app/src/components/admin/gifts-admin.tsx` (panel), `app/src/lib/live/
 **Akış:** yönetici ikon (ve isterse video ya da SVGA) yükler, ad, fiyat, raf, VIP sınırı yazar, önizler, kaydeder.
 Sunucu satırı yazar, kataloğun sürümünü (`v`) artırır; telefonlar `/api/config`'te sürümün değiştiğini görünce kataloğu
 yeniden okur (uygulama açıkken bir iki dakika içinde; açılışta hemen). Hediye rafın başında, paneldeki sırasıyla görünür.
-Fiyatı her zaman sunucu belirler; gönderim, Şanslı çanta, PK puanı, oda seviyesi, bağlar, kalp seviyesi, ajans geliri
+Fiyatı her zaman sunucu belirler; gönderim, PK puanı, oda seviyesi, bağlar, kalp seviyesi, ajans geliri
 derlenmiş hediyelerdeki gibi işler.
-
-**Şanslı paketleri (Güncelleme 7 madde 10):** Şanslı hediye paketlerinin ikonu ve videosu da aynı yükleme, kontrol ve
-çevirme yolundan geçer (`server/api/lucky-art.mjs`: `checkIcon`, `videoOf`, aynı çevirme sırası, bağlantıdan dosya), ama
-bu listede değildir: ayrı tabloda (`lucky_art`) durur, Hediyeler panelinde ve kataloğun hediyelerinde görünmez ve
-`/api/gifts/send` ile gönderilemez. Paketlerin fiyatı, olasılıkları ve yeni paket eklemek Şanslı hediye ayarı
-sayfasındadır ([`LUCKY_HEDIYE.md`](LUCKY_HEDIYE.md)). Bir dosya hem bir hediyede hem bir pakette kullanılıyorsa
-birinden kaldırılınca öbürü için kalır.
 
 **Eski APK'lar:** katalogda bilmedikleri hediyeyi göstermez (yalnız derlenmiş listeyi süzerler), odada gelen bilinmeyen
 hediyeyi sessizce atlar, videosunu indirmez (adresi `/api/fx/g/…`, onların süzgecinden geçmez). Yeni hediyeleri bu
@@ -305,10 +298,10 @@ Sunucu: `server/api/global-gifts.mjs` (kurallar `global-gift-rules.mjs`, tablo s
 | En düşük fiyat | Canlı ayarlar › Global hediye › "en düşük fiyat" (`global_gift_min_price`, **300.000 jeton**). Altında kutu işaretlenemez (400). Global bir hediyenin fiyatı bu sınırın altına indirilemez; önce kutu kaldırılır. Sınır sonradan yükseltilirse altında kalan hediyenin işareti durur ama duyurulmaz |
 | Nereden | Yalnız **odada** gönderilen (odanın hediye panelinde Global sekmesi ve rozeti var). Birebir sohbetten, profilden, aile sohbetinden ya da Anlar'dan gönderilen global hediye normal hediye gibi gider, **duyurulmaz**: oradaki hediye panelinde Global rozeti ve uyarı yok, iki kişi arasındaki bir hediye ülkeye duyurulmaz (Kasım 2026 incelemesi) |
 | Oda adı | Banttaki "· Gece Sohbeti odasında" yalnız herkesin girebileceği açık bir odada yazar. Oda **özel** (yalnız üyeler) ya da **şifreliyse**, dinlenmedeyse, gönderen ya da alıcı Gizlilik › **"Bulunduğum odayı göster"**i kapattıysa ya da adını gizlediyse duyuru oda adı olmadan gider ("Gizli Buluşma" adlı özel bir odada iki kişinin birlikte olduğu ülkeye duyurulmasın; "Kaan'ın odası" gibi bir oda adı gizlenen adı ele vermesin). Profildeki "Şu an odada" ile aynı kural |
-| Hiçbir zaman | Bağ hediyeleri (bağ isteği ya da bağı olana bağ puanı olarak gider), Koruma Kartı, Şanslı paketleri (şans oyunu tanıtılmaz; Şanslı gönderimi bu yoldan geçmez), profil izi bırakan ya da temizleyen hediyeler (Kaka, Su ve yöneticinin iz kurallı hediyeleri: alıcıyı bütün ülkenin önünde küçük düşürür; kutu ile iz kuralı birlikte kaydedilemez, [`PROFIL_IZLERI.md`](PROFIL_IZLERI.md)). Çantam'dan bedava gönderim de duyurulmaz |
+| Hiçbir zaman | Bağ hediyeleri (bağ isteği ya da bağı olana bağ puanı olarak gider), Koruma Kartı, profil izi bırakan ya da temizleyen hediyeler (Kaka, Su ve yöneticinin iz kurallı hediyeleri: alıcıyı bütün ülkenin önünde küçük düşürür; kutu ile iz kuralı birlikte kaydedilemez, [`PROFIL_IZLERI.md`](PROFIL_IZLERI.md)). Çantam'dan bedava gönderim de duyurulmaz |
 | Ülke | Gönderenin profilindeki ülke (`profile_extras.country`); ülkesi boş olan **TR** sayılır. Duyuruyu profil ülkesi aynı olanlar görür (bugün neredeyse herkes TR) |
 | Aralık | En çok **10 saniyede bir** duyuru (`global_gift_gap_seconds`, 0: beklemeden). Beklerken aynı kişinin aynı kişiye aynı hediyesi tek duyuruda toplanır (×3). En çok 20 duyuru bekler, 3 dakikadan eskisi atlanır |
-| Görünüm | Bant (odanın üstündeki kazanç bandı sırasında, ~4,5 saniye) + o odanın sohbetinde bir satır. Hediyenin tam ekran videosu **yalnız gönderildiği odada** oynar; başka odalardaki telefonlar videoyu indirmez |
+| Görünüm | Bant (odanın üstünde, ~4,5 saniye) + o odanın sohbetinde bir satır. Hediyenin tam ekran videosu **yalnız gönderildiği odada** oynar; başka odalardaki telefonlar videoyu indirmez |
 | İsim | Ayarlar › Gizlilik › "Adım genel duyurularda görünmesin" (`globalHideName`, ilk başta kapalı): açıksa o kişi (gönderen de alıcı da) "Bir kullanıcı" yazar, fotoğrafı, kimliği ve oda adı gitmez. Bu düğme yalnız yeni uygulamada var: **eski APK kullananlar adlarını gizleyemez** (alıcı da). Engelleşen kişiler birbirinin duyurusunu görmez (gönderenle ya da alıcıyla engeli olan) |
 | Ek | Türkçe yönelme eki: Artemis’e, Ayşe’ye, Ali’ye, Bora’ya, Umut’a, Kemal’e. Sonu okunamayan adda (rakam, emoji, yabancı yazım) ek tahmin edilmez: "Kaan34 kişisine" |
 | Banda dokunma | O odaya gider (oda ekranı mevcut odadan çıkmadan önce sorar; yasak, kara liste ve özel oda kuralları her zamanki gibi). Oda adı olmayan duyuruda dokununca bant yalnız kapanır. Sunucu artık özel ya da şifreli odayı hiç adlandırmadığı için `locked` hep `false` gider |
@@ -321,10 +314,10 @@ hediye yeni uygulamalara duyurulur. Katalogdaki `global: true` alanını eski AP
 **Sınır (sonra):** duyuru sırası ve canlı hatlar tek API sürecinin belleğinde. Birden fazla API sürecine geçilince
 ortak bir kanal (Postgres LISTEN/NOTIFY ya da Redis) ve tek bir sıra gerekir ([`DENETIM.md`](DENETIM.md)).
 
-**Testler:** `server/api/test/global-gifts.test.mjs` (en düşük fiyat, bağ / Koruma / Şanslı reddi, denetim, katalog,
+**Testler:** `server/api/test/global-gifts.test.mjs` (en düşük fiyat, bağ / Koruma reddi, denetim, katalog,
 sınır yükselince; yeni hat alır, eski hat almaz, başka ülke, engeller, tekrar gönderim, gizli ad, fotoğraf ve ikon
 adresi; oda dışı gönderim duyurulmaz; şifreli, özel ve dinlenen odada ve "Bulunduğum odayı göster" kapalıyken oda adı
-gitmez; aralık ve ×N toplama; Şanslı duyurulmaz), `app/tests/global-gift.test.ts` (yönelme eki, olayın
+gitmez; aralık ve ×N toplama), `app/tests/global-gift.test.ts` (yönelme eki, olayın
 okunması, bozuk olay, cümle, engel, katalog işaretleri, bant sırası).
 
 ## Telefona nasıl gider
@@ -349,10 +342,9 @@ okunması, bozuk olay, cümle, engel, katalog işaretleri, bant sırası).
   numpy, Pillow) ile çevrilir, denetlenir, depoya konur, hediye yeni videoya geçer, kaynak silinir. Depo ya da yeniden
   başlatma yüzünden yarıda kalan iş birkaç kez daha denenir; dosyanın kendisinden kaynaklanan hata bir kez söylenir.
   Docker imajı `ffmpeg python3 py3-numpy py3-pillow` kurar. Ayar: `FFMPEG`, `FFPROBE`, `PYTHON` (programların yolu),
-  `CUSTOM_GIFTS_POLL_MS` (başka bir sürecin değişikliğini okuma aralığı, varsayılan 5000), `LUCKY_ART_POLL_MS` (aynısı
-  Şanslı paketlerinin ikon ve videoları için; yoksa `CUSTOM_GIFTS_POLL_MS`).
-- Gönderim yolları sunucu fiyatıyla: `POST /api/gifts/send` (oda, profil, sohbet, aile, Anlar), Şanslı çanta
-  (`lucky-bags.mjs`). Çantam (ödül hediyeleri) yalnız derlenmiş hediyeleri tutar; mağaza (`economy.mjs`) hediye satmaz.
+  `CUSTOM_GIFTS_POLL_MS` (başka bir sürecin değişikliğini okuma aralığı, varsayılan 5000).
+- Gönderim yolları sunucu fiyatıyla: `POST /api/gifts/send` (oda, profil, sohbet, aile, Anlar).
+  Çantam (ödül hediyeleri) yalnız derlenmiş hediyeleri tutar; mağaza (`economy.mjs`) hediye satmaz.
 
 ### Tarayıcıdan yükleme için bir kez: depoda CORS izni
 
@@ -381,7 +373,7 @@ Kendi alan adınızda yönetim açılırsa o adres de `AllowedOrigins`'e eklenir
   bu sunucu, özel ağ, bulut üst verisi, yönlendirme ve ad üzerinden iç adres reddi).
 - Uygulamanın kendi hediyeleri: `server/api/test/builtin-gifts.test.mjs` (panel listesi ve uygulamadaki değerler, ad /
   emoji / fiyat, eski uygulamanın kataloğu ve 409'ları, gösterilen fiyatla gönderim ve tekrar, ad çakışması, raf ve VIP,
-  rafa koyma ve kaldırma, karışık sıra, ikon, video ve kapatma, orijinale dönme, silinmezlik, denetim, Şanslı çanta),
+  rafa koyma ve kaldırma, karışık sıra, ikon, video ve kapatma, orijinale dönme, silinmezlik, denetim),
   `app/tests/app-gift-edits.test.ts` (telefonda `gifts=2`: değerler, sıra, raftakiler, ikon, bozuk alanlar, eski sunucu, kopya).
 - Sunucu: `server/api/test/custom-gifts.test.mjs` (yetki, ikon kuralları, katalog ve sürüm, eski uygulamanın süzgeci,
   sunucu fiyatıyla gönderim, fiyat değişikliği, raftan kaldırma, sıra, hazır video, WebM çevirme, saydamlığı olmayan

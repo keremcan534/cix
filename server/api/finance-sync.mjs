@@ -34,12 +34,11 @@
 //   diamonds → coins (Çevir/bozdurma) → bonus_grant (campaign elmas_cevirme / elmas_bozdurma)
 //   test top-up / test purchase    → promotion (campaign test_yukleme / test_satin_alma); store sandbox the same
 //   reward coins ('odul')          → bonus_grant (hos_geldin, davet_odulu, gorev_odulu, aile_sandigi); taken back → coin_spend
-//   prize coins ('ugurlu')         → bonus_grant (ugurlu_odul: Şanslı hediye; oda_roketi: Oda roketi)
+//   prize coins ('ugurlu')         → bonus_grant (oda_roketi: Oda roketi)
 //   paid message (one-on-one.mjs)  → gift (gift_ref mesaj_ucreti) from the payer's row, which names the earner
 //   paid call or match minute      → call (minutes 1, voice/video); a minute nobody earns → coin_spend
 //   Aile kurma, oda animasyonu, koltuk rengi, oda özel görseli → coin_spend (the shop's own buys carry their sku)
-//   Şanslı çanta gift share        → gift from the bag's sender (its coins left when the bag was made)
-//   not sent: Jeton Noktası → user transfers and coin bags (coins change hands, none are created), bond requests
+//   not sent: Jeton Noktası → user transfers (coins change hands, none are created), bond requests
 //   and their refunds (held coins; an accepted bond is a gift), diamond debits other than refunds (withdrawals
 //   included: the panel has no payout event type and records payouts itself), game coins.
 import { HttpError, auth, db, env } from './core.mjs';
@@ -69,9 +68,6 @@ export function eventsOf(r) {
     if (amount < 0 && r.reason.startsWith('İade') && d.purchase && store) return [refundOf(d.purchase, at)];
     if (amount > 0 && r.counterparty && r.ref.endsWith('-in') && r.reason.startsWith('Hediye alındı'))
       return [{ ...base, type: 'gift', sender_ref: r.counterparty, publisher_ref: r.user_id, coins: amount, gift_ref: r.gift_id ?? 'aktarim', room_ref: r.gift_room ?? null }];
-    // A gift bag's share (lucky-bags.mjs drawBags): a gift from the bag's sender, whose coins left with the bag.
-    if (amount > 0 && r.counterparty && r.ref.startsWith('bag:') && r.ref.endsWith('-in'))
-      return [{ ...base, type: 'gift', sender_ref: r.counterparty, publisher_ref: r.user_id, coins: amount, gift_ref: r.gift_id ?? 'sansli_canta', room_ref: r.gift_room ?? null }];
     return [];
   }
   if (r.currency !== 'coin') return [];
@@ -94,8 +90,8 @@ export function eventsOf(r) {
     if (r.channel === 'test') return [{ ...base, type: 'promotion', user_ref: r.user_id, coins: amount, campaign_ref: 'test_yukleme' }];
     if (r.channel === 'cevir') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'elmas_cevirme' }];
     if (r.channel === 'bozdurma') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'elmas_bozdurma' }];
-    // Şanslı hediye's and Oda roketi's prizes share the channel; the rocket's reason says which (room-rocket.mjs).
-    if (r.channel === 'ugurlu') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: r.reason?.startsWith('Oda roketi') ? 'oda_roketi' : 'ugurlu_odul' }];
+    // Oda roketi's prizes (room-rocket.mjs).
+    if (r.channel === 'ugurlu') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'oda_roketi' }];
     if (r.channel === 'toptan' && d.priceTl !== undefined)
       return [{ ...base, type: 'purchase', user_ref: r.user_id, channel: 'jeton_noktasi', amount: money(d.priceTl), currency: 'TRY', coins: amount, product_ref: 'toptan' }];
     if (r.channel === 'odul') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: rewardOf(r.reason) }];
@@ -113,7 +109,7 @@ export function eventsOf(r) {
 
   // A shop buy (economy.mjs): the item is the catalog sku.
   if (typeof d.sku === 'string') return [{ ...base, type: 'coin_spend', user_ref: r.user_id, coins: -amount, item_ref: d.sku }];
-  // A coin game's round: the game's id (the panel's catalog counts a game's uses by it); older rows, the text.
+  // An API game's stake: the game's id (the panel's catalog counts a game's uses by it); older rows, the text.
   if (r.reason.startsWith('Uygulama içi:')) return [{ ...base, type: 'coin_spend', user_ref: r.user_id, coins: -amount, item_ref: typeof d.game === 'string' ? d.game.slice(0, 100) : r.reason.slice(13).trim().slice(0, 100) }];
   if (r.reason.startsWith('İade') && d.purchase && store) return [refundOf(d.purchase, at)];
   const sink = sinkOf(r.reason, d);

@@ -6,7 +6,6 @@ import { Image, type ImageStyle, type StyleProp } from 'react-native';
 const ART = {
   'ana-gorevler': require('../../assets/art/ana-gorevler.png'),
   'ana-ipucu': require('../../assets/art/ana-ipucu.png'),
-  'ana-oyun-merkezi': require('../../assets/art/ana-oyun-merkezi.png'),
   'ana-senin-icin': require('../../assets/art/ana-senin-icin.png'),
   'ana-yaklasan-etkinlikler': require('../../assets/art/ana-yaklasan-etkinlikler.png'),
   'asil-1-sovalye': require('../../assets/art/asil-1-sovalye.png'),

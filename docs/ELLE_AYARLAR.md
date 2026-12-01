@@ -8,11 +8,11 @@ Panel ayarları sunucudan okur: yeni bir ayar panel güncellemesi olmadan görü
 ## Zaten panelde olanlar
 
 Mesaj, arama ve eşleşme fiyatları; kalp seviyeleri; hediyeler (fiyat dahil, bağ hediyeleri de), mağaza, emojiler;
-Seviye ve VIP; Çevir kuru; para çekme sınırları; ödüller; Oyun Salonu; oda süslemesi; patron koltuğu; yetkilisiz oda;
+Seviye ve VIP; Çevir kuru; para çekme sınırları; ödüller; API oyunları; oda süslemesi; patron koltuğu; yetkilisiz oda;
 etkinlikler; otomatik mesaj; Oda roketi (hedefler ve ödüller, kendi sayfasında); aile çekim sınırı ve aileden ayrılma
 bekleme süresi.
 
-## 1. adım (19 Kasım): Bağlar, Koruma, Şanslı çanta
+## 1. adım (19 Kasım): Bağlar, Koruma
 
 | Grup | Ayar | Varsayılan |
 | --- | --- | --- |
@@ -34,21 +34,13 @@ bekleme süresi.
 | Koruma | Koruma listesi: en fazla kişi | 50 |
 | Koruma | Eşik: Yankı seviyesi başına en fazla | 50.000 |
 | Koruma | Eşik değiştirme aralığı | 7 gün |
-| Şanslı çanta | Jeton seçenekleri | 1000, 5000, 10000, 50000 |
-| Şanslı çanta | Jeton çantası pay seçenekleri | 5, 10, 20, 30 |
-| Şanslı çanta | Hediye adet seçenekleri | 10, 30, 99 |
-| Şanslı çanta | Hediye çantası pay seçenekleri | 5, 10, 15 |
-| Şanslı çanta | Açılma zamanı seçenekleri (saniye) | 0, 120, 300 |
-| Şanslı çanta | Çantanın açık kaldığı süre | 30 saniye |
 
-- **Şanslı çanta listeleri** virgülle yazılır (`1000, 5000`), en çok 6 seçenek. Jeton çantası en çok **50.000 jeton**:
-  çanta şansla dağıtılır, daha büyüğü sizin kararınız (`DENETIM.md`, şans özellikleri).
-- **Değişiklik sonrakinden başlar:** kurulmuş bağ, bekleyen istek (cevap süresi), konmuş eşik ve atılmış çanta kendi
+- Bu adımdaki oda çantası ayarları, çanta 30 Kasım 2026'da silinince Canlı ayarlar'dan kalktı.
+- **Değişiklik sonrakinden başlar:** kurulmuş bağ, bekleyen istek (cevap süresi) ve konmuş eşik kendi
   değeriyle sürer. Gece düşüşü ve bitiş sayıları bir sonraki geceden geçerlidir. Seviye basamakları değişince herkesin
   seviyesi yeni basamaklarla hesaplanır; seviyesi değişen bağın iki tarafına ilk hediyesinde ya da gece işinde
   SimilarClub Sistem bildirimi gider (Güncelleme 7, [`BAGLAR.md`](BAGLAR.md)).
-- **Eski APK'lar:** sunucu yeni kuralı uygular. Çanta seçeneklerini eski APK da sunucudan alır, doğru gösterir.
-  Bağlar ve Koruma yazılarındaki sayıları (3 gün, %10…) eski APK kendi içinden yazar; yeni APK katalogdan
+- **Eski APK'lar:** sunucu yeni kuralı uygular. Bağlar ve Koruma yazılarındaki sayıları (3 gün, %10…) eski APK kendi içinden yazar; yeni APK katalogdan
   (`/api/catalog` `guard`, `bonds`) okur.
 
 ## 2. adım (19 Kasım): Aile

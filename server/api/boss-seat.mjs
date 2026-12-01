@@ -9,8 +9,7 @@
 //      spent in this sitting takes the seat (a new sitting of N minutes starts).
 // Davet (rules.bossMode 'invite'): gifts don't move the seat. The owner seats someone (no end); the holder may get
 // up, the owner may take them off. Switching the mode or the seat off empties it.
-// A send counts with the coins it cost: a plain gift (gifts.mjs) and a Şanslı send (lucky.mjs, all its recipients
-// together). A gift from Çantam costs nothing and doesn't count. Someone banned from the room never sits, and a ban
+// A send counts with the coins it cost (gifts.mjs). A gift from Çantam costs nothing and doesn't count. Someone banned from the room never sits, and a ban
 // takes the holder off (rooms.mjs).
 // Every phone learns the holder from the server: the room read (rooms.mjs out: room.boss as old apps read it, and
 // room.bossSeat with the mode, the sitting and the numbers) after a 'room' packet; a 'boss' packet says what happened

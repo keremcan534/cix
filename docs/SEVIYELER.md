@@ -24,8 +24,8 @@ Rozetler profilde, Ben sekmesinde, Keşfet kartlarında ve seviye listelerinde g
 ## Cömertlik Seviyesi (`src/data/wealth.ts`)
 
 - **Puan:** Geçerli jeton harcamasında 1 jeton = 1 puan.
-  - **Sayılmaz:** Oyun Salonu oyunları, zar düellosu, oda zarfı ve jeton transferi.
-  - **Uğurlu hediye:** Yalnızca harcanan jeton sayılır, kazanılan ödül sayılmaz.
+  - **Sayılmaz:** API oyunlarının bahisleri, jeton transferi, ödül jetonuyla ya da Oda roketi ödülüyle ödenen kısım.
+  - **Eski harcamalar:** 30 Kasım 2026'da kaldırılan oyun ve hediyelere yapılan harcamalar sayılmaz (`183_oyun_temizlik` işaretler; puan sunucuda `wealth-points.mjs`).
 - **Eşikler:** Ortak eğriden gelir (aşağıda). Lv.1 = 10 puan, Lv.50 = 30 milyon puan.
 - **Gruplar (11):** Kuvars (Lv.0–4), Opal (5–9), Akik (10–14), Ametist (15–19), Topaz (20–24), Zümrüt (25–28), Yakut (29–32), Safir (33–36), Pırlanta (37–40), Hazine (41–45), Efsane (46–50).
 - **Seviye hediyesi:** Altın Fidan (Lv.3–9), Kristal Küre (10–24), Yakut Taç (25–40), Uzay Mekiği (41 ve üstü).
@@ -37,7 +37,6 @@ Rozetler profilde, Ben sekmesinde, Keşfet kartlarında ve seviye listelerinde g
   - **Lv.20:** Profil çerçevesi.
   - **Lv.33:** Platform duyurusu.
 - **Seviye atlama:** Kullanıcıya bildirim gelir.
-- **Oyun Salonu:** Erişim **Cömertlik Lv.2** ile açılır (önceden VIP2).
 - **Eski kayıtlar:** Puan, toplam harcamadan başlatılır.
 
 ## Yankı Seviyesi (`src/data/charm.ts`)
@@ -82,7 +81,7 @@ Her kullanıcıda bulunur.
 | Seviye | Cömertlik | Yankı | Neyle |
 | --- | ---: | ---: | --- |
 | Lv.1 | 10 | 10 | Bir Gül |
-| Lv.2 | 35 | 35 | Bir Kalp; Oyun Salonu açılır |
+| Lv.2 | 35 | 35 | Bir Kalp |
 | Lv.5 | 230 | 250 | Bir Taç'tan az |
 | Lv.6 | 370 | 400 | Yankı kazanç bonusu başlar |
 | Lv.10 | 1.700 | 1.900 | Bir Roket civarı |

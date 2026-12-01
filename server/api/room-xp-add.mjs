@@ -1,5 +1,5 @@
 // Room XP of a gift (rooms.mjs roomLevel: the owner's users.room_xp gives every room of theirs its level), for a gift
-// sent in an open server room (gifts.mjs, lucky.mjs; migration 103):
+// sent in an open server room (gifts.mjs; migration 103):
 //
 //   - inside the gift's transaction, holdRoomXp writes the coins to room_xp_pending for the room's owner and touches no
 //     account: the owner's users row is never locked by a gift (send-locks.mjs says why);

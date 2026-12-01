@@ -173,10 +173,10 @@ describe('Defter satırı → panel olayı', () => {
   });
 
   test('oyun turu oyunun kimliğiyle gider (panel kullanımını sayar); paketin ek jetonu ayrı hediye; yönetim yüklemesi gönderilmez', () => {
-    const [g] = eventsOf(row({ currency: 'coin', amount: -500, reason: 'Uygulama içi: Gece Yarısı Çarkı · tur (500)', detail: { game: 'slot' } }));
-    assert.deepEqual([g.type, g.item_ref, g.coins], ['coin_spend', 'slot', 500]);
-    const [old] = eventsOf(row({ currency: 'coin', amount: -500, reason: 'Uygulama içi: Gece Yarısı Çarkı · tur (500)' }));
-    assert.equal(old.item_ref, 'Gece Yarısı Çarkı · tur (500)');
+    const [g] = eventsOf(row({ currency: 'coin', amount: -500, reason: 'Uygulama içi: Bulmaca · tur (500)', detail: { game: 'api:bulmaca' } }));
+    assert.deepEqual([g.type, g.item_ref, g.coins], ['coin_spend', 'api:bulmaca', 500]);
+    const [old] = eventsOf(row({ currency: 'coin', amount: -500, reason: 'Uygulama içi: Bulmaca · tur (500)' }));
+    assert.equal(old.item_ref, 'Bulmaca · tur (500)');
     const buy = eventsOf(row({ currency: 'coin', amount: 5500, channel: 'mixed', detail: { purchase: 43 }, platform: 'android', product_id: 'coins_5000', p_coins: 5000, p_bonus: 0, p_extra: 500 }));
     assert.deepEqual(buy.map((e) => [e.type, e.idempotency_key, e.campaign_ref ?? e.channel, e.coins]), [
       ['purchase', 'purchase-43', 'google', 5000],
@@ -228,10 +228,7 @@ describe('Defter satırı → panel olayı', () => {
     assert.deepEqual(spend('Koltuk rengi: Pembe', { seatColor: 'pink' }), [['coin_spend', 500, 'koltuk_rengi:pink']]);
     assert.deepEqual(spend('Oda süslemesi: özel görsel (30 gün)'), [['coin_spend', 500, 'oda_ozel_gorsel']]);
     assert.deepEqual(spend('Davet ödülü geri alındı'), [['coin_spend', 500, 'davet_odulu_geri_alindi']]);
-    // Held coins: a bond request and a bag change hands later (the accepted bond and the bag's gifts are gifts).
+    // Held coins: a bond request changes hands later (the accepted bond is a gift).
     assert.deepEqual(spend('Bağ isteği: Kanka (Kanka)'), []);
-    assert.deepEqual(spend('Jeton çantası: 1.000 jeton'), []);
-    const [b] = eventsOf(row({ currency: 'diamond', amount: 1999, counterparty: 'giver', reason: 'Şanslı çanta: Roket ×1', ref: 'bag:3:0-in', gift_id: 'g6', gift_room: 'oda-x' }));
-    assert.deepEqual([b.type, b.sender_ref, b.publisher_ref, b.coins, b.gift_ref, b.room_ref], ['gift', 'giver', 'u1', 1999, 'g6', 'oda-x']);
   });
 });

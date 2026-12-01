@@ -15,7 +15,7 @@ type Seen = { method: string; url: string; path: string; headers: Record<string,
 type Reply = { status?: number; body?: unknown; blob?: Blob } | 'down';
 
 const store = ((globalThis as { __asyncStore?: Map<string, string> }).__asyncStore ??= new Map<string, string>());
-const SERVER_ME = { id: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Zeynep', coins: 0, diamonds: 0, gameCoins: 0, createdAt: '2026-10-02T09:00:00.000Z', username: null, gender: null, age: 32, city: null, bio: 'Yeni buradayım', interests: [], avatarUrl: null };
+const SERVER_ME = { id: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Zeynep', coins: 0, diamonds: 0, createdAt: '2026-10-02T09:00:00.000Z', username: null, gender: null, age: 32, city: null, bio: 'Yeni buradayım', interests: [], avatarUrl: null };
 
 let seen: Seen[] = [];
 let route: (s: Seen) => Reply = () => ({ status: 404, body: { error: 'yok' } });

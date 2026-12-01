@@ -35,6 +35,7 @@ sayfanın alt bilgisindeki "Yasal" sütununu bu sayfalara bağlar. Sonra site pa
 - **Hesap silme yolu:** metin "Ayarlar > Hesap > Hesabımı Sil" ve `https://similarclub.online/delete-account` diyor.
   Sitede `/delete-account` artık `/hesap-silme` sayfasına gidiyor; uygulamadaki gerçek yol avukata bildirilmeli.
 - **Oyunlar ve jeton:** Jeton ve Oyun metinleri "onaylanmamış şans mekanizması etkinleştirilmez" diyor; uygulamada
-  Şanslı hediye, Oyun Salonu, Rüzgâr Gülü ve oda roketi var (`YAYIN_HAZIRLIGI.md` §1). Metin ya da özellikler
+  Oda roketi ve (sağlayıcı bağlanırsa) jetonla oynanan API oyunları var (`YAYIN_HAZIRLIGI.md` §1; uygulamanın kendi
+  oyunları ve şans hediyeleri 30 Kasım 2026'da silindi). Metin ya da özellikler
   yayından önce birbirine uydurulmalı.
 - **Çerezler:** sitede çerez yok, ama yazı tipleri Google Fonts'tan geliyor (`WEB_SITESI.md` › Gizlilik notu).

@@ -8,11 +8,9 @@ Sahibin kararları:
 - Elmas ödülü yok.
 - Roket her gün 5 seviye dolar, gece 00:00'da sıfırlanır.
 
-Oyun Salonu'ndaki Yörünge ("patlamadan önce çık") ayrı bir oyundur; değişmedi.
-
 ## Nasıl çalışır
 
-- **Ne doldurur:** odada gönderilen her ücretli hediye roketi jetonu kadar doldurur. Uğurlu hediyede gönderimin bütün jetonu sayılır. Çantadan gönderilen bedava hediye ve Şanslı çanta payları saymaz.
+- **Ne doldurur:** odada gönderilen her ücretli hediye roketi jetonu kadar doldurur. Çantam'dan gönderilen bedava hediye saymaz.
 - **Seviyeler:** beş seviye sırayla dolar; her seviyenin hedefi panelden. Bir hediye seviyeyi aşarsa artanı sonraki seviyeye geçer. Büyük bir hediye birkaç seviyeyi birden kaldırabilir; her birinin ödülleri ayrı verilir.
 - **Kalkış:** seviye dolunca roket kalkar. Odadakiler kalkışı görür, ödüller hemen dağıtılır, kazananlar odada yazılır ve telefonlarına bildirim gider.
 - **Dağıtım (25 Kasım 2026, sahiplerin kararı; önceden çekilişti):** ödüller o gün odada katkı verenlere, kalkışa kadar kim ne kadar gönderdiyse o sırayla verilir. Şans yok.
@@ -24,9 +22,9 @@ Oyun Salonu'ndaki Yörünge ("patlamadan önce çık") ayrı bir oyundur; deği�
 
 ## Ödüller
 
-- **Jeton:** normal jeton. Cüzdanda "Şanslı ödülü" olarak görünür (Şanslı hediyenin kazancıyla aynı tür).
+- **Jeton:** normal jeton. Cüzdanda "Oda roketi ödülü" olarak görünür (jeton kanalı `ugurlu`; adı 30 Kasım 2026'da değişti).
   - Her yerde harcanır, hediye de gönderilir; hediye alıcıda elmasa, elmas da nakde dönebilir.
-  - Harcanınca Cömertlik puanına ve Rüzgâr Gülü'ne sayılmaz (Şanslı hediye kazancı gibi).
+  - Harcanınca Cömertlik puanına sayılmaz.
   - Finans paneline "oda_roketi" kampanyası olarak bonus gider.
 - **Mağaza eşyası:** çerçeve, giriş efekti, araç, sohbet balonu ya da ses dalgası; birkaç gün (en çok 30).
   - Kişinin eşyalarına eklenir; kendisi takar.
@@ -62,7 +60,7 @@ Oyun Salonu'ndaki Yörünge ("patlamadan önce çık") ayrı bir oyundur; deği�
   - Oda küçültülmüşken gelen kalkışın gösterisi oynamaz (hediyelerinki gibi).
   - Efektler kapalıysa gösteri olmaz.
   - "Hareketi azalt" açıksa yalnız yazı çıkar.
-- Roketin resmi şimdilik Roket hediyesinin resmi; her seviyenin rengi farklı. Beş seviyenin kendi resmi çizilecek ([`GORSEL_URETIM_LISTESI.md`](GORSEL_URETIM_LISTESI.md) §20).
+- Roketin resmi şimdilik Roket hediyesinin resmi; her seviyenin rengi farklı. Beş seviyenin kendi resmi çizilecek ([`GORSEL_URETIM_LISTESI.md`](GORSEL_URETIM_LISTESI.md) §26).
 
 ## Eski APK'lar
 
@@ -81,7 +79,7 @@ Oyun Salonu'ndaki Yörünge ("patlamadan önce çık") ayrı bir oyundur; deği�
 - **Tablolar:** `080_room_rocket` (ayar, odanın günü, kişinin seviye katkısı, kalkışlar, kazananlar; eşya ödülü için `entitlements.source = 'rocket'`).
 - **Sunucu:**
   - `room-rocket.mjs`: yakıt, kalkış, ödeme ve uçlar. `room-rocket-rules.mjs`: hedefler, bölme ve dağıtım sırası (`rankWinners`, `prizeSlots`).
-  - `gifts.mjs` ve `lucky.mjs`: roket hediyenin işlemi içinde dolar (hediyeyi hiç düşürmez).
+  - `gifts.mjs`: roket hediyenin işlemi içinde dolar (hediyeyi hiç düşürmez).
   - Ödeme hediyeden sonra kendi işleminde. Kazananlar kimlik sırasıyla kilitlenir; bir kalkış bir kez ödenir. Kaçan ödemeyi 30 saniyede bir çalışan süpürge öder.
   - Oda paketleri: `{type: 'rocket', event: 'launch' | 'paid'}`.
 - **Uygulama:** `lib/room-rocket-core.ts`, `lib/live/room-rocket.ts`, `components/room/room-rocket.tsx`.

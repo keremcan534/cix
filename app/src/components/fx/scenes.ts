@@ -19,7 +19,6 @@ export type Scene = {
 
 export const SCENES = {
   home: { photo: require('../../../assets/bg/sahne-ana-sayfa.jpg'), light: semantic.action, veilTop: 0.5, motion: 'sky' },
-  games: { photo: require('../../../assets/bg/sahne-oyun-merkezi.jpg'), light: semantic.action },
   store: { photo: require('../../../assets/bg/sahne-magaza.jpg'), light: semantic.money, veil: 0.5 },
   discover: { photo: require('../../../assets/bg/sahne-kesfet.jpg'), light: semantic.social },
   messages: { photo: require('../../../assets/bg/sahne-mesajlar.jpg'), light: semantic.action },

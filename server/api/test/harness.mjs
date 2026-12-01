@@ -70,16 +70,6 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       ALLOW_DEV_AUTH: '1',
       // The storage is a stand-in address in most tests: an uploaded file isn't looked up there (media.mjs).
       UPLOAD_VERIFY: '0',
-      // The coin games are for admin accounts only by default (live-registry casino_open); the tests' players are
-      // ordinary accounts, so the API runs with them open. test/paid-games.test.mjs runs the default.
-      CASINO_OPEN: 'everyone',
-      // Şanslı çanta is off by default (live-registry lucky_bags_open); the tests drop and join bags. test/lucky-bags-off.test.mjs
-      // runs the default.
-      LUCKY_BAGS_OPEN: '1',
-      // Our own built-in games (Oyun Salonu, Yörünge, Rüzgâr Gülü, Şanslı hediyeler, the room tables) are retired by
-      // default (live-registry.mjs builtinGamesOn): every one of them shut. The tests keep testing their code, so the API
-      // runs with them on. test/builtin-games.test.mjs runs the default.
-      BUILTIN_GAMES: '1',
       // The test server tops admins up (test-admin.mjs); the tests' admins keep their own balances and levels.
       // test/test-admin.test.mjs turns it on.
       TEST_ADMIN_MAX: '0',

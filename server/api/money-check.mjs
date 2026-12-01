@@ -11,8 +11,8 @@
 //   moved    every coin row of the ledger names the lots it used (detail.lots), adding up to its amount
 //   locks    the diamonds still locked (diamond_locks) are not more than the account's diamonds
 //   gifts    every gift event paid its recipient its total in diamonds (ledger ref `{ref}-in`) and, when the sender
-//            paid it in coins on the spot (Hediye, Şanslı hediye), took exactly that from the sender (ref `{ref}`);
-//            a bond, a Şanslı çanta and Çantam paid the coins before, or not in coins
+//            paid it in coins on the spot (Hediye), took exactly that from the sender (ref `{ref}`); a bond, Çantam
+//            and the room hand-outs before 30 Nov 2026 (ref `bag:…`) paid the coins before, or not in coins
 //   paid     every paid message or call minute (paid_events) took its coins from the payer and, when someone earns
 //            it, gave them the same in diamonds
 //   holds    every paid message that waited for an answer (message_holds) took its coins from the payer (`{ref}`);
