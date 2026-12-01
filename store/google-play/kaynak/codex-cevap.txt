@@ -1,0 +1,15 @@
+7 dosya hazır; Pillow ile boyutları, modları ve opaklıkları doğrulandı:
+
+| Dosya | Boyut | Mod |
+|---|---|---|
+| `ikon-512.png` | 512×512 | RGBA, tamamen opak |
+| `one-cikan-gorsel-1024x500.png` | 1024×500 | RGB |
+| `ekran-1-sesli-odalar.png` | 1080×1920 | RGB |
+| `ekran-2-profil.png` | 1080×1920 | RGB |
+| `ekran-3-hemen-tanis.png` | 1080×1920 | RGB |
+| `ekran-4-aileler.png` | 1080×1920 | RGB |
+| `ekran-6-karaoke.png` | 1080×1920 | RGB |
+
+Lacivert zeminler turkuaz, mercan ve pembe ışık geçişleriyle tamamlandı. Türkçe başlıklarda Plus Jakarta Sans kullanıldı. Gerçek ekranlar, içerikleri değiştirilmeden tutarlı yuvarlatılmış telefon çerçevelerine yerleştirildi.
+
+**5. görsel bekliyor:** Kaynak hediye ekranındaki altın sandığı ve jetonlar, istekteki yasakla çelişiyor; ekranı aynen kullanma istisnası için yanıtınız gerekiyor.
