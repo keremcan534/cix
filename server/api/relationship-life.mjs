@@ -62,8 +62,13 @@ export async function tasksOf(x, mineA, q = db) {
   const both = days.filter((d) => d.act_a && d.act_b).length;
   const roomToday = Math.floor(n(today.room_sec) / 60);
   const roomWeek = Math.floor(sum((d) => d.room_sec) / 60);
+  // A day task counts as done only for today and a week task only for this week: a day task done on Monday (the
+  // week's first day) must not show as done for the rest of the week.
+  const periodOf = Object.fromEntries(REL_TASKS.map((t) => [t.key, t.period === 'day' ? p.today : p.week]));
   const done = new Set(
-    (await q.query('SELECT task FROM relationship_task_done WHERE bond_id = $1 AND ((period = $2::date) OR (period = $3::date))', [x.id, p.today, p.week])).rows.map((t) => t.task),
+    (await q.query('SELECT task, period::text AS period FROM relationship_task_done WHERE bond_id = $1 AND ((period = $2::date) OR (period = $3::date))', [x.id, p.today, p.week])).rows
+      .filter((t) => periodOf[t.task] === t.period)
+      .map((t) => t.task),
   );
   const memoriesOn = relHasPrivilege(x.heart_level, 'REL_MEMORIES');
   // [target, A's part, B's part, shared progress, done now]
