@@ -15,7 +15,7 @@ name: Google Play AAB
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['.github/workflows/play.yml', 'app/plugins/with-app-self-update.js']
+    paths: ['.github/workflows/play.yml', 'app/plugins/with-app-self-update.js', 'app/plugins/with-no-media-read.js']
 
 defaults:
   run:
@@ -151,6 +151,7 @@ jobs:
           MANIFEST=$(unzip -p "$AAB" base/manifest/AndroidManifest.xml | tr -c '[:print:]' ' ')
           if ! echo "$MANIFEST" | grep -q "com.similarclub.app"; then echo "::error::AAB'nin manifesti okunamadı."; exit 1; fi
           if echo "$MANIFEST" | grep -q "REQUEST_INSTALL_PACKAGES"; then echo "::error::REQUEST_INSTALL_PACKAGES izni AAB'de: Play bunu reddeder."; exit 1; fi
+          if echo "$MANIFEST" | grep -qE "READ_MEDIA_(IMAGES|VIDEO)"; then echo "::error::READ_MEDIA_IMAGES/VIDEO izni AAB'de: Play fotoğraf/video izni beyanı ister; fotoğraf seçici yeterli."; exit 1; fi
           cp "$AAB" "similar-club-${{ steps.version.outputs.code }}.aab"
       - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
