@@ -2,7 +2,7 @@
 
 Oda ekranı şu an koddan çizilen bir sahne kullanıyor (`app/src/components/room/stage-backdrop.tsx`): tema renkleri, ev sahibi koltuğuna düşen iki spot, sohbetin altında koyulaşan zemin. Odaya kendi kimliğini verecek olan, ona ait çizimler. Bu liste o görsellerin üretimi içindir. Dosyalar geldiğinde `StageBackdrop` ilgili temanın görselini çizilmiş sahnenin altına koyar; spotlar ve zemin aynen kalır.
 
-**Toplam: 6 oda arka planı + 3 koltuk görseli = 9 görsel.**
+**Toplam: 5 oda arka planı + 3 koltuk görseli = 8 görsel.** (Oyun teması 30 Kasım 2026'da kalktı; o temadaki odalar Sohbet'e geçti.)
 
 ## ChatGPT ile üretim
 
@@ -19,13 +19,12 @@ Stil (her görsel için aynı):
 - Yumuşak, hafif bulanık (alan derinliği), ayrıntı az; küçük ekranda sade dursun.
 ```
 
-## Oda arka planları (6)
+## Oda arka planları (5)
 
 | Tema | Dosya adı | Ne çizilecek |
 |---|---|---|
 | Sohbet | `oda-arka-sohbet.png` | Gece şehir manzaralı, cam duvarlı sıcak bir lounge; uzakta bulanık şehir ışıkları, turkuaz ve mercan bokeh |
 | Müzik | `oda-arka-muzik.png` | Küçük konser sahnesi: üstten inen spotlar, sahne dumanı, bulanık mikrofon sehpası silueti, mercan ve turkuaz ışık |
-| Oyun | `oda-arka-oyun.png` | Neon çizgili oyun salonu, turkuaz ve altın ışık şeritleri, bulanık arcade ışıkları |
 | Parti | `oda-arka-parti.png` | Çatı katı partisi: asılı ampul zincirleri, konfeti, mercan ve altın ışıklar, gece gökyüzü |
 | PK | `oda-arka-pk.png` | İkiye bölünmüş arena: solda mercan, sağda turkuaz ışık; ortada ince parlak ayrım çizgisi |
 | Arkadaşlık | `oda-arka-arkadaslik.png` | Sahil kenarında akşam ateşi (kamp ateşi), yıldızlı gökyüzü, sıcak mercan ve altın tonlar |

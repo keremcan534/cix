@@ -155,8 +155,6 @@ a { color: var(--accent); }
       </div>
       <div class="group">
         <h3>Jetonlar nereye harcanıyor</h3>
-        <div class="ctl"><label for="casino">Oyun Salonu oyunları <output id="casinoOut"></output></label><input id="casino" type="range" min="0" max="60" step="1"></div>
-        <div class="ctl"><label for="lucky">Uğurlu hediye <output id="luckyOut"></output></label><input id="lucky" type="range" min="0" max="40" step="1"></div>
         <div class="ctl"><label for="vip">VIP, kozmetik, efekt <output id="vipOut"></output></label><input id="vip" type="range" min="0" max="40" step="1"></div>
         <p class="small" id="giftShare"></p>
       </div>
@@ -182,8 +180,6 @@ a { color: var(--accent); }
     <ul class="rules">
       <li>1 USD = 5.000 elmas; 1 jetonluk hediye yayıncıya 1 elmas. Jeton paketleri 29,99 TL (1.000 jeton) ile 23.599,99 TL (1.000.000 jeton) arası.</li>
       <li>Ajans komisyonu yayıncı kazancının %40'ı, oda sahibi bonusu %20, diğer bonuslar ~%5; yayıncıdan kesilmez, şirket öder.</li>
-      <li>Oyun Salonu: oynanan jetonun %60'ı kasaya, %40'ı kazananlara. Kazanç ayrı oyun bakiyesine yazılır, hediye edilemez.</li>
-      <li>Uğurlu hediye: gönderen ortalama fiyatın %65'ini geri kazanır; alıcıya fiyatın %20'si elmas yazılır.</li>
       <li>Jeton Noktası ortalama %2,5 alır ve parayı hemen öder. Mağaza (Apple, Google) KDV hariç tutarın %15'ini alır (yıllık 1 milyon USD'yi geçince %30) ve 15–45 gün sonra öder. KDV %20.</li>
       <li>Ses: her ay ucuz olan seçilir. LiveKit Cloud (5.000 dakikaya kadar ücretsiz, sonra 50 veya 500 USD + kullanım) ya da kendi LiveKit sunucumuz: yük azken 2 küçük Hetzner VPS (~7 USD, Oracle ücretsizse 0), sonra yedekli 16 çekirdekli sunucular (~75 USD, sunucu başına 20 TB trafik dahil, fazlası ~1,1 USD/TB) + bakım.</li>
       <li>Veritabanı Supabase Pro (25 USD'den başlar). Dosyalar Cloudflare R2 (10 GB ücretsiz, indirme ücretsiz), bildirimler Expo Push (ücretsiz), derleme EAS Starter (19 USD). SMS Netgsm OTP paketleri (0,40 → 0,18 TL), Google/Apple ile giriş ücretsiz. Kur 49,8 TL/USD.</li>
@@ -213,12 +209,12 @@ const BIG_AGENCIES = 200;
 const SMALL_AGENCIES = 2800;
 const ANDROID = 0.8;
 const CB_FEE = 0.025;
-/** The app's rules: 5.000 diamonds per USD, ≈41 coins per TL (weighted by pack), casino wins kept apart, Lucky host 20 %. */
-const RULES = { dpu: 5000, cpt: 41, giftable: 0, luckyHost: 0.2 };
+/** The app's rules: 5.000 diamonds per USD, ≈41 coins per TL (weighted by pack). */
+const RULES = { dpu: 5000, cpt: 41 };
 /** Your assumptions (the screenshot), plus the agency network inputs. */
 const DEFAULTS = {
   mau0: 500, mau24: 5000, pay: 4, seg1: 120, seg2: 900, seg3: 7500, seg4: 50000, churn: 10, cpi: 0.1, org: 10, team: 0, mins: 100,
-  casino: 25, lucky: 10, vip: 10, agy: 50, cb: 30, bigHosts: 30, smallHosts: 4, join: 30, payPerHost: 2, listenPerHost: 20, growth: 3,
+  vip: 10, agy: 50, cb: 30, bigHosts: 30, smallHosts: 4, join: 30, payPerHost: 2, listenPerHost: 20, growth: 3,
   maint: 400, smsShare: 50, oracle: 0,
 };
 const state = { mode: 'ads', month: 24 };
@@ -274,18 +270,10 @@ function infraUsd(mau, newUsers, p) {
 }
 
 // --- Where a purchased coin ends up --------------------------------------------------------------
-// Wallet coins are spent on gifts, Lucky gifts, casino and VIP/cosmetics. Coins that come back (Lucky rewards
-// 65 %, casino winnings 40 % when they can be gifted) are spent again with the same mix.
-function flow(p, rules) {
-  const c = p.casino / 100, l = p.lucky / 100, v = p.vip / 100, g = Math.max(0, 1 - c - l - v);
-  const back = l * 0.65 + (rules.giftable ? c * 0.4 : 0);
-  const S = 1 / (1 - back);
-  return {
-    S,
-    diamonds: S * (g + l * rules.luckyHost),
-    end: [g * S, c * S * (rules.giftable ? 0.6 : 1), v * S, l * S * 0.35],
-    luckyDiamonds: S * l * rules.luckyHost,
-  };
+// Wallet coins are spent on gifts and VIP/cosmetics; only gifts become creator diamonds.
+function flow(p) {
+  const g = Math.max(0, 1 - p.vip / 100);
+  return { diamonds: g };
 }
 
 // --- 24-month plan -----------------------------------------------------------------------------
@@ -295,7 +283,7 @@ function agencyTarget(p) {
   return { hosts, payers: hosts * p.payPerHost, mau: hosts * (1 + p.payPerHost + p.listenPerHost) };
 }
 function plan(p, rules, mode = state.mode) {
-  const fl = flow(p, rules);
+  const fl = flow(p);
   const dpu = rules.dpu;
   const rows = [];
   let prev = 0, cum = 0, year1Proceeds = 0;
@@ -316,7 +304,7 @@ function plan(p, rules, mode = state.mode) {
     const store = (gross - vat) * (storeRate * (1 - W) + CB_FEE * W);
     // Apple/Google's 1 mn USD threshold counts only what was sold through the stores.
     if (t <= 12) year1Proceeds += ((gross - vat) * (1 - W) * (1 - storeRate)) / FX;
-    // App rules: coins per TL from the pack list, 1 gifted coin = 1 diamond (Lucky: the host share), agency 40% on
+    // App rules: coins per TL from the pack list, 1 gifted coin = 1 diamond, agency 40% on
     // the gifts that go to agency hosts, room owner 20% on 30%, other bonuses 5% of creator diamonds.
     const creator = (gross * rules.cpt * fl.diamonds / dpu) * FX;
     const payouts = creator * (1 + (p.agy / 100) * 0.4 + 0.3 * 0.2 + 0.05);
@@ -457,12 +445,12 @@ function outputs(p) {
   set('mau0', users(p.mau0)); set('mau24', users(p.mau24)); set('churn', `%${p.churn}`); set('org', `%${p.org}`);
   set('cpi', `${nf2.format(p.cpi)} USD`); set('pay', `%${nf1.format(p.pay)}`);
   for (let i = 1; i <= 4; i++) set(`seg${i}`, tl(p[`seg${i}`]));
-  set('casino', `%${p.casino}`); set('lucky', `%${p.lucky}`); set('vip', `%${p.vip}`);
+  set('vip', `%${p.vip}`);
   set('cb', `%${p.cb}`); set('agy', `%${p.agy}`); set('mins', `${p.mins} dk`); set('team', tl(p.team));
   set('bigHosts', `${p.bigHosts} yayıncı`); set('smallHosts', `${p.smallHosts} yayıncı`); set('join', `%${p.join}`);
   set('payPerHost', nf1.format(p.payPerHost)); set('listenPerHost', nf0.format(p.listenPerHost)); set('growth', `%${p.growth}`);
   set('maint', `${nf0.format(p.maint)} USD`); set('smsShare', `%${p.smsShare}`); set('oracle', p.oracle ? 'evet' : 'hayır');
-  $('giftShare').textContent = `Kalan %${Math.max(0, 100 - p.casino - p.lucky - p.vip)} normal hediyelere gidiyor. Ödeyen başına ortalama aylık harcama: ${tl(arppu(p))}.`;
+  $('giftShare').textContent = `Kalan %${Math.max(0, 100 - p.vip)} normal hediyelere gidiyor. Ödeyen başına ortalama aylık harcama: ${tl(arppu(p))}.`;
 }
 
 function render() {

@@ -20,8 +20,8 @@ Sahibin gönderdiği "güncelleme 4" belgesinin maddeleri ve durumu. Sahibin kar
 | 12 | Odadan çıkış ekranı: şık bir görünüm ve o an kalabalık 4 popüler oda önerisi | 2 |
 | 13 | Patron koltuğu: boşken tek seferde belirlenen jetonu harcayan oturur, 10 dakika, hediyeyle uzar, daha büyük tek harcama koltuğu kapar; otomatik/davet modu | 2 |
 | 14 | Oda katkı sıralaması: Cömertlik ve Yankı listeleri, saatlik/günlük/haftalık, ilk üç kürsü | 2 |
-| 15 | Şanslı çantalara dokunulmuyor; her dokunulan çanta kaybolsun; düşüş %10 hızlansın | 1 |
+| 15 | Oda çantalarına dokunulmuyor; her dokunulan çanta kaybolsun; düşüş %10 hızlansın (çanta 30 Kasım 2026'da kaldırıldı) | 1 |
 | 16 | Müzik: çalma listesi, arama, oynatıcı, ses düzeyi, kütüphane ekranları toparlansın | 2 |
 | 17 | Ajans asistanı: getirdiği yayıncılar ve destekçiler için ajansın komisyonundan belirlenen yüzde kadar elmas | 3 |
-| 18 | "Uğurlu Hediye" adı "Şanslı" olsun | 1 |
+| 18 | Şans hediyesinin adı değişsin (hediye 30 Kasım 2026'da kaldırıldı) | 1 |
 | 19 | İlişki kalp seviyesi yükseldikçe görsel etkiler artsın (profilde atan kalpler) | 3 |

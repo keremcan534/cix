@@ -80,7 +80,7 @@ Koltuk menüsündeki "Mikrodan at", "Mikrofonu kilitle", "Odadan at" (artık ona
 | Sekme | Gösterir |
 |---|---|
 | **Tümü** (varsayılan) | Sohbet, hediye, sistem ve bot olayları tek akışta, zaman sırasıyla. Kişisel "Mesaj ayarları" yalnızca bu sekmeye uygulanır. |
-| **Hediyeler** | Yalnızca hediye olayları: gönderen → alan, hediye, adet, Uğurlu; ücretli efekt hediyeleri ve Uğurlu kazanç duyuruları. |
+| **Hediyeler** | Yalnızca hediye olayları: gönderen → alan, hediye, adet; ücretli efekt hediyeleri. |
 | **Sohbet** | Yalnızca kişilerin oda sohbet mesajları. |
 
 **Sınıflandırma kuralı** (`kindOf`): yazarı olan mesaj → sohbet; yapılandırılmış hediye verisi taşıyan veya hediye türünde işaretlenen olay → hediye; etiketli oda botu → bot; geri kalan her şey (katılma, mikrofon değişikliği, moderasyon, PK durumu, duyuru, zarf) → sistem ve yalnızca Tümü'de. Yazarı olmayan bir olay asla Sohbet'e düşmez.

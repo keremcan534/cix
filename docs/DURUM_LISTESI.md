@@ -243,9 +243,8 @@ Ayrıntı: [`OTOMATIK_MESAJ.md`](OTOMATIK_MESAJ.md).
 ## Güncelleme 7: fotoğraflar ve "Şu an odada" (yeni APK)
 
 - **Başkalarının fotoğrafı (madde 1):**
-  - Şanslı kazanç bandındaki fotoğraf artık sunucunun adresiyle gidiyor; bazı internet sağlayıcılarında yüz boş görünüyordu. Sunucu tarafı, eski APK'da da düzelir.
   - Oda ayarlarındaki yönetici, DJ, atılan ve susturulan listeleri, oda davetleri, Gelir ve jeton geçmişi, davet kodunu veren kişi artık fotoğrafla geliyor.
-  - Yeni APK: görünüm okuması başarısız olursa kendiliğinden yeniden deneniyor (5 ve 15 saniye), hâlâ yüzü gelmeyen kişi 30 saniyede bir yeniden soruluyor; açılamayan fotoğraf 3 ve 20 saniye sonra bir daha deneniyor. Oda oyunlarının oyuncu yüzleri de güncel.
+  - Yeni APK: görünüm okuması başarısız olursa kendiliğinden yeniden deneniyor (5 ve 15 saniye), hâlâ yüzü gelmeyen kişi 30 saniyede bir yeniden soruluyor; açılamayan fotoğraf 3 ve 20 saniye sonra bir daha deneniyor.
   - Hâlâ görünmeyen biri olursa: o kişinin ID'si ve hangi ekranda olduğu (mikrofon, Balkon, sohbet, Mesajlar). Fotoğrafını eski bir APK'da seçip hiç yeni APK açmamış biri, profilini bir kez açınca fotoğrafı sunucuya gider.
 - **"Şu an odada" (madde 15):** Birinin profilinde bulunduğu oda yine görünüyor: "Şu an odada: <oda> · Git". Şifreli odada "Şifreli oda · girişte şifre sorulur". Kişinin "Bulunduğum odayı göster" ayarına uyar (başta açık); engellenen kişiye, giremeyeceği odada ve bire bir görüşmede görünmez. "Git" ile (profil, ajans sohbeti, aile) gelen için odadaki herkes "Kaan, Artemis'i takip ederek geldi" görür, Artemis hâlâ odadaysa. Eski APK'lar profilde odayı göstermez ve girişte yine "X odaya girdi" yazar. **Telefonda denenmeli:** satır, ses sunucusunun (LiveKit 1.9.1) giriş anahtarındaki katılımcı özelliğine dayanıyor; bilgisayarda değil, gerçek iki telefonla denenmeli.
 
@@ -346,8 +345,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 24 | Mikrofon kuyruğu (el kaldırma) | Çalışıyor | Başta kapalı, Oda ayarlarından açılıyor |
 | 25 | Mikrofon değişikliği herkeste aynı | Telefonda denenmeli | |
 | 26 | Küçük mikrofon, büyüyen sohbet | Çalışıyor | |
-| 27 | Rüzgâr Gülü odada | Kaldırıldı | 28 Kasım 2026: uygulamanın kendi oyunları yeni APK'dan çıkarıldı, sunucuda kapalı ([`OYUN_MERKEZI.md`](OYUN_MERKEZI.md) › Oyunlar APK'dan çıktı). Eski APK'da dokununca "Rüzgâr Gülü şu an kapalı". |
-| 28 | Uğurlu hediyeler ve yönetimi | Kaldırıldı | 28 Kasım 2026: Şanslı hediye yeni APK'dan çıkarıldı (hediye panelinde Şanslı rafı yok), sunucuda kapalı; eski APK'larda raf boş kalır, gönderim reddedilir, jeton düşmez. Geçmişteki Şanslı satırları gelir geçmişinde görünmeye devam eder. |
+| 27–28 | Eski oyun ve hediye maddeleri | Kaldırıldı | 28 Kasım 2026'da APK'dan çıktı, 30 Kasım 2026'da sunucudan ve veritabanından silindi (aşağıda "Oyunlar APK'dan çıktı"). |
 
 ## Belge 2: Güncelleme 2
 
@@ -369,7 +367,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 20 | Ayarlar'da sürüm ve güncelleme | Çalışıyor | |
 | 21 | Oda sesi kapat düğmesi | Çalışıyor | |
 | 22–33 | ⋯ menüsü düzenlemesi | Çalışıyor | Çıkanlar odanın adına/resmine dokununca açılan oda kartında |
-| 34 | Şanslı çanta | Telefonda denenmeli | preview-96: atılınca üstte kart iner, ekran kararır, yukarıdan çanta yağar |
+| 34 | Oda çantası | Kaldırıldı | 28 Kasım 2026'da APK'dan çıktı, 30 Kasım 2026'da sunucudan silindi |
 | 35 | Emoji paneli geri tuşuyla kapansın | Çalışıyor | |
 | 36 | Küçült/Büyüt | Telefonda denenmeli | preview-96: Küçült'te mikrofonlar numaralı küçük bir şerit, sohbet kalan yeri alır |
 | 37 | Mesajda büyük emoji | Çalışıyor | |
@@ -399,10 +397,9 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 
 | Madde | Durum | Not |
 |---|---|---|
-| Oyun Salonu (bütün makineler, Yörünge, Pachinko), Rüzgâr Gülü, oda masaları (Ludo, Renk Kartları, XOX, Dört Taş, Okey), Zar Düellosu | Kaldırıldı | Kodu, görselleri ve sesleri yeni APK'da yok. Sunucuda da kapalı (`BUILTIN_GAMES`), eski APK'lar için de. Oyun bakiyesi silinmedi. |
-| Şanslı hediye | Kaldırıldı | Hediye panelinde raf yok, odada şerit ve tekrar çarkında Şanslı yok. Sunucuda kapalı. |
+| Uygulamanın kendi oyunları, oda masaları, zar düellosu ve şans hediyesi | Kaldırıldı | Kodu, görselleri ve sesleri yeni APK'da yok. **30 Kasım 2026:** sunucudan ve veritabanından da silindi (`183_oyun_temizlik`); eski APK'larda bu ekranlar boş kalır ya da reddedilir, jeton düşmez. Bekleyen paralar sahiplerine "Eski işlem: iade" olarak döndü, eski oyun bakiyesi sıfırlandı. Geçmişteki satırlar gelir geçmişinde "Eski işlem" adıyla görünür. |
 | Oyunlar (API oyunları) | Sunucu listelerse görünür | Profil › Oyunlar kartı, ana sayfadaki Oyunlar kısayolu ve oda menüsündeki Oyunlar bölümü yalnız sunucuda açık bir oyun varken görünür; bugün hiç yok. Oyun kendi ekranında, WebView içinde açılır; oda arkada devam eder. Telefonda denenmeli: ilk sağlayıcı bağlanınca. ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
-| Şanslı çanta ve oda zarfı | Kaldırıldı | Sahiplerin kararı: APK'dan çıktı (oda menüsü, düşen çanta, kart), sunucuda kodu duruyor ama **kapalı** (Canlı ayarlar › Şanslı çanta › Şanslı çanta açık; varsayılan kapalı). Eski APK'larda menüde "Yakında" kalır, çanta atılamaz. |
+| Oda çantası ve oda zarfı | Kaldırıldı | Sahiplerin kararı: APK'dan çıktı (oda menüsü, düşen çanta, kart). **30 Kasım 2026:** sunucudaki kodu, ayarları ve tabloları da silindi; açık çantaların jetonu sahiplerine iade edildi. Eski APK'larda menüde "Yakında" kalır, çanta atılamaz. |
 | Oda roketi | Değişmedi | Sahiplerin kararı: kalıyor. Kapalı gelir, panelden açılır. |
 | Filtre kelimeleri | Temizlendi | Yeni APK'nın kodunda, yorumlarında, ekran yazılarında, görsel adlarında ve sunucudan okuduğu cevaplarda kumar ya da eski oyunları çağrıştıran söz yok (`app/tests/store-words.test.ts`, `server/api/test/app-words.test.mjs` bunu her seferinde denetler). Oda kuralı yazısı: "Müstehcen, şiddet içeren ve yasa dışı içerik yasak." |
 | Uygulamadaki eski Yönetim ekranı | Kaldırıldı | Zaten hiçbir yerden açılmıyordu; kodu silindi. Yönetim yalnız panel sitesinde. |

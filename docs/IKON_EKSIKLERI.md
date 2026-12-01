@@ -1,8 +1,10 @@
 # İkon eksikleri: uygulamada resmi olmayan her şey
 
-Bu liste tasarımcıya verilmek için hazırlandı (21 Kasım 2026, ana dal `ccr-0c79d9d5-0hfb46`, commit `9f74bcd`). Uygulamanın bütün ekranları (`app/src`) ile sunucu katalogları (`server/api`) tarandı: hediyeler, Şanslı paketleri, çıkartmalar, mağaza, VIP, rütbe, seviyeler, profil, bağlar, aile, ajans, bildirimler, mesajlar, oyunlar, görevler, etkinlikler, oda, menüler ve ayarlar. Kodda hiçbir şey değiştirilmedi.
+Bu liste tasarımcıya verilmek için hazırlandı (21 Kasım 2026, ana dal `ccr-0c79d9d5-0hfb46`, commit `9f74bcd`). Uygulamanın bütün ekranları (`app/src`) ile sunucu katalogları (`server/api`) tarandı: hediyeler, çıkartmalar, mağaza, VIP, rütbe, seviyeler, profil, bağlar, aile, ajans, bildirimler, mesajlar, oyunlar, görevler, etkinlikler, oda, menüler ve ayarlar. Kodda hiçbir şey değiştirilmedi.
 
 Eski üretim listesi `docs/GORSEL_URETIM_LISTESI.md` teslim kaydıdır. Bu dosya ise bugünkü kodda neyin hâlâ resimsiz olduğunu gösterir.
+
+**30 Kasım 2026:** uygulamanın kendi oyunları, oda masaları, şans hediyesi ve oda çantası silindi; onlara ait alt gruplar ve satırlar bu listeden çıkarıldı. Aşağıdaki "Sayılar" bölümündeki bölüm toplamları 21 Kasım taramasınındır, bu çıkarmayı içermez.
 
 ## 21 Kasım güncellemesi: teslim edilen ilk set bağlandı
 
@@ -39,9 +41,6 @@ Bu satırlar için **çizim gerekmez**. Resim dosyası depoda duruyor, ekran ise
 
 | Öğe | Şu an | Hazır resim | Kaynak |
 |---|---|---|---|
-| Panelden eklenen yeni Şanslı paketi | emoji (varsayılan 🎁) | `assets/gifts/*/lucky-yeni-lucky.png` (hiçbir yerde kullanılmıyor) | `app/src/components/GiftArt.tsx` |
-| Yörünge oyun kapağı | emoji 🚀 | `assets/art/oyun-roket.png` (sahnede var, kapak eşlemesinde yok) | `app/src/components/GameArt.tsx:9` |
-| Rüzgâr Gülü JACKPOT dilimi | Ionicons kupa | `assets/games/ruzgar-jackpot.png` (yalnız üstteki JACKPOT kutusunda) | `app/src/components/games/wheel.tsx:347` |
 | Oda alt çubuğu "Oda sesi" açık/kapalı | Ionicons | `ROOM_ICON_ART.sound` ve `soundOff` (`soundOff` hiç kullanılmıyor) | `app/src/components/RoomArt.tsx:68`, `room/parts.tsx:725` |
 | Oda menüsü "Oda" bölümü | Ionicons, resmin önüne geçiyor | `ROOM_ICON_ART` | `app/src/components/room/menu.tsx:65` |
 | Oda kartı alt satırı (tema, tür, bayrak) | emoji | `ROOM_THEME_ART`, `ROOM_TYPE_ART`, `ulke-*` | `app/src/components/room/owner.tsx:345` |
@@ -61,7 +60,7 @@ Bu satırlar için **çizim gerekmez**. Resim dosyası depoda duruyor, ekran ise
 
 Tablolarda "Not: … var" yazan her satır bu türdendir.
 
-## 1. Hediyeler, Şanslı paketleri, çıkartmalar, animasyonlar
+## 1. Hediyeler, çıkartmalar, animasyonlar
 
 Kontrol özeti (bunların resmi VAR, listelenmedi):
 - `server/api/catalog.mjs` GIFT_ROWS (76 hediye) ile `app/src/data/mock.ts` GIFTS aynı kimlikleri taşıyor; fark yok. 76'sının hepsinin `app/src/components/GiftArt.tsx` ART haritasında 192/512 resmi var, dosyalar diskte duruyor. Müzikli hediye rozeti (`hediye-rozet-muzikli-hediye-rozeti.png`) de var.
@@ -73,7 +72,6 @@ Kontrol özeti (bunların resmi VAR, listelenmedi):
 | Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
 |---|---|---|---|
 | Global sekmesi | Hediye paneli raf şeridi | Ionicons "globe" | `app/src/components/room/gift-sheet.tsx:50` |
-| Şanslı sekmesi | Hediye paneli raf şeridi | Ionicons "leaf" | `app/src/components/room/gift-sheet.tsx:51` |
 | Favoriler sekmesi | Hediye paneli raf şeridi | Ionicons "star" | `app/src/components/room/gift-sheet.tsx:57` |
 | Popüler sekmesi | Hediye paneli raf şeridi | boş (yalnız yazı; Çantam'da 3D çanta, diğer üçünde simge var) | `app/src/components/room/gift-sheet.tsx:49` |
 | Çift sekmesi | Hediye paneli raf şeridi | boş (yalnız yazı) | `app/src/components/room/gift-sheet.tsx:52` |
@@ -111,26 +109,10 @@ Not: Gelir ekranı başka bir bölümün de konusu olabilir; buraya hediye resmi
 | Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
 |---|---|---|---|
 | Kataloğu bilinmeyen hediye (Çantam) | Çantam › Hediyeler kartı | yedek ikon: emoji 🎁 (GiftArt metin olarak çiziyor) | `app/src/app/canta.tsx:99` |
-| Şanslı çantada kazanılan bilinmeyen hediye | Şanslı çanta "Kazandın!" kartı | yedek ikon: emoji 🎁 | `app/src/components/room/lucky-bag.tsx:567` |
-| Hediye çantası (bilinmeyen hediye) | Şanslı çanta açılış kartı | yedek ikon: emoji 🎁 | `app/src/components/room/lucky-bag.tsx:573` |
 
 Toplam: 3
 
 Not: Bunlar yalnızca katalog hediyeyi tanımadığında (ör. silinmiş hediye) görünür. Gerekirse genel bir "hediye kutusu" resmi yeterli olur.
-
-### Şanslı (Lucky) paketleri
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Panelden eklenen yeni Şanslı paketi (lk… kimliği, lk1–lk4 dışında) | Hediye paneli › Şanslı rafı, Şanslı geçmişi, Şanslı duyuru şeridi | emoji (varsayılan 🎁), panelden ikon verilene kadar | `app/src/lib/lucky.ts:311`, `app/src/components/GiftArt.tsx:116` |
-| Emojisi bozuk gelen paket | Şanslı rafı | yedek ikon: emoji 🍀 | `app/src/lib/lucky-art.ts:56` |
-| Genel yedek resim `lucky-yeni-lucky.png` | — (hiçbir yerde kullanılmıyor) | dosya var (`app/assets/gifts/192/lucky-yeni-lucky.png`) ama kodda bağlı değil; yeni paket bunun yerine emojiyle görünüyor | `app/src/components/GiftArt.tsx:95-98` (ART'ta yok) |
-| "Olasılıklar" bilgi satırı | Şanslı rafı alt notu | Ionicons "information-circle" | `app/src/components/room/gift-sheet.tsx:567` |
-| "Geçmişim / Olasılıklar" düğmesi | Şanslı rafı | Ionicons "time-outline" / "stats-chart-outline" | `app/src/components/room/gift-sheet.tsx:707` |
-| Kazanan duyurusunda fotoğrafı olmayan kişi | Oda üstündeki kazanç şeridi (Şanslı ve oyun kazançları) | yedek ikon: emoji 🎉 | `app/src/components/fx/win-banner.tsx:64` |
-
-Toplam: 6
-
-Not: lk1–lk4 (Şans Yoncası, Uğur Böceği, Altın Nal, Kayan Yıldız) resimli, listelenmedi. Tasarımcıdan bir şey istemek gerekmez: mevcut `lucky-yeni-lucky.png` dosyası yeni paketlere bağlanabilir (kod işi).
 
 ### Büyük hediye gösterileri: parça resimleri eksik (`components/fx/gift-show-art.ts` SHOW_PARTS boş, `app/assets/gifts/show/` klasörü yok)
 Hepsi şu an kendi 512 px hediye resmiyle aynı gösteriyi oynuyor. Hiçbirinin sunucuda videosu yok (`server/api/fx.mjs:19`).
@@ -176,24 +158,11 @@ Toplam: 1
 
 Not: Kraliyet Tacı (an-crown), Altın Yağmuru (an-coin-rain) ve Elmas Yağmuru (an-diamond-rain) da genel 3D ikonları (crown, coin, diamond) kullanıyor. Konuyla örtüştükleri için listelenmedi. Yönetimden "emoji" türüyle eklenen animasyon emoji olarak görünür (`app/src/components/fx/anim-player.tsx:23`), bu bir yönetici seçimi.
 
-### Şanslı çanta (odada hediye/jeton çantası)
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| "En şanslı" rozeti | Çanta açıldıktan sonra kazananlar listesi | Ionicons "trophy" (Icon3D'de trophy var) | `app/src/components/room/lucky-bag.tsx:618` |
-| "Yalnızca beni takip edenler açabilir" satırı | Çanta bırakma sayfası | Ionicons "people-outline" | `app/src/components/room/lucky-bag.tsx:170` |
-
-Toplam: 2
-
-Not: Jeton/Hediye seçimi ve Çantam sekmeleri her yerde yalnız yazı (benzerlerinde de simge yok), listelenmedi.
-
 ### Yönetim ekranları
 | Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
 |---|---|---|---|
 | Koruma Kartı ve 8 bağ hediyesi (koruma, bag-kardes, bag-baci, bag-agabey, bag-abla, bag-yenge, bag-enishte, bag-kanka, bag-cift) | Finans paneli / Yönetim › Hediyeler, "uygulamadaki resmi" | dosya eksik: `server/api/art/gifts/<id>.webp` yok, `original.icon` null (panelde uygulama resmi gösterilemiyor) | `server/api/custom-gifts.mjs:1153`, `server/api/art.mjs:30` |
 | Animasyonlu Duygular (32), Müzik (12) ve Hamle (6) çıkartmaları (duygu-*, muzik-*, hamle-*) | Yönetim › Emojiler, çıkartmanın resmi | dosya eksik: `server/api/art/stickers/<id>.webp` yok, `picture` null (Lottie oldukları için panelde resim yok) | `server/api/emoji.mjs:397`, `:408` |
-| Şanslı paketleri listesi | Uygulama içi Şanslı hediye yönetimi | emoji (paket emojisi + adı) | `app/src/app/lucky-yonetimi.tsx:102` |
-| Şanslı geçmişi/kazananlar satırı | Uygulama içi Şanslı hediye yönetimi | emoji | `app/src/app/lucky-yonetimi.tsx:201` |
-| Şanslı paket kartı | `components/admin/lucky.tsx` paket listesi | emoji (başlıkta paket emojisi) | `app/src/components/admin/lucky.tsx:125` |
 | Hediye önizlemesi (ikon seçilmemişken) | Yönetim › Hediye ekle/düzenle | emoji (girilen emoji, boşsa 🎁) | `app/src/components/admin/gifts-admin.tsx:403` |
 | PK puan tablosu hediye satırları | PK yönetimi | emoji (hediye emojisi + adı) | `app/src/app/pk-yonetimi.tsx:155` |
 | Büyük hediye testi, bilinmeyen hediye | Animasyon yönetimi › Büyük hediyeler | yedek ikon: emoji 🎁 | `app/src/app/animasyon-yonetimi.tsx:148` |
@@ -476,7 +445,7 @@ Toplam: 7
 | "İşlem yapan" seçici | Yetki (demo) | Ionicons "person-circle-outline" | `app/src/app/yetki.tsx:62` |
 | İzin yasak işareti | Yetki › İzinleri seç | emoji ⛔ | `app/src/app/yetki.tsx:192` |
 | Korumalı rol kilidi | Yetki › Rol seç | Ionicons "lock-closed" | `app/src/app/yetki.tsx:161` |
-| Profil menüsü yönetim satırları: Oyun kataloğu, Animasyon kataloğu, PK, Şanslı hediye, Rol ve Yetki Merkezi, Ajans başvuru yönetimi (6, demo) | Profil sekmesi menüsü | Ionicons "game-controller-outline", "sparkles-outline", "flash-outline", "leaf-outline", "key-outline", "briefcase-outline" | `app/src/app/(tabs)/profil.tsx:51-56` |
+| Profil menüsü yönetim satırları: Animasyon kataloğu, PK, Rol ve Yetki Merkezi, Ajans başvuru yönetimi (4, demo) | Profil sekmesi menüsü | Ionicons "sparkles-outline", "flash-outline", "key-outline", "briefcase-outline" | `app/src/app/(tabs)/profil.tsx:51-56` |
 | İz önizleme | Yönetim › Hediyeler › İz türlerini önizle | yalnız gezinme glifleri; panel türü resimsizse yedek rozet 🎁 | `app/src/app/iz-onizleme.tsx:84` |
 
 Toplam: 6
@@ -953,147 +922,7 @@ Bu bölümde yönetimde kalan ikonsuz öğe bulunmadı. `GET /api/admin/system-n
 
 Toplam: 0
 
-## 8. Oyunlar, Oyun Salonu, oda oyunları, roket, görevler, etkinlikler, Koruma
-
-### Oyun kapakları (katalog: Oyun Merkezi, oda menüsü, oyun paneli)
-Kapak `components/GameArt.tsx` `COVER` / `SALON_COVER` içinde yoksa: Oyun Merkezi kartında (`fx/float` FloatIcon) ve oda menüsünde ham emoji, oyun paneli başlığında ve oyun değiştirme çiplerinde emoji + ad gösteriliyor (`app/src/app/oyunlar.tsx:151`, `:211`; `app/src/components/room/live-room.tsx:3315`, `:3332`; `app/src/components/games/game-panel.tsx:141-144`, `:190`).
-
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Okey (okey) | Oda oyunları kartı, oda menüsü Oyunlar, oyun paneli | emoji 🀄 | `app/src/data/games.ts:70` |
-| Renk Kartları (cards) | Oda oyunları kartı, oda menüsü, oyun paneli | emoji 🃏 | `app/src/data/games.ts:53` |
-| Domino (domino) | Oda oyunları kartı ("yakında") | emoji 🁫 | `app/src/data/games.ts:86` |
-| Yıldız Avı (olympus) | Oyun Salonu kartı, oda menüsü, oyun paneli, Profil › Oyun Merkezi kısayolu | dosya eksik (`oyun-yildiz-avi`) → emoji 🔭 | `app/src/components/games/fx/salon-art.tsx:271`, `app/src/data/games.ts:150`, `app/src/app/(tabs)/profil.tsx:282` |
-| Balon Avı (fish) | Oyun Salonu kartı, oda menüsü, oyun paneli, Profil kısayolu | dosya eksik (`oyun-balon-avi`) → emoji 🎈 (eski balık oltası kapağı bilerek kaldırılmış) | `app/src/components/games/fx/salon-art.tsx:270`, `app/src/data/games.ts:165`, `app/src/components/GameArt.tsx:23`, `app/src/app/(tabs)/profil.tsx:283` |
-| Yörünge (rocket) | Oyun Salonu kartı, oda menüsü, oyun paneli | emoji 🚀. Not: `assets/art/oyun-roket.png` (`Art.tsx:194`) var, oyun sahnesinde roket olarak kullanılıyor ama kapak eşlemesinde (`COVER`) yok | `app/src/data/games.ts:180`, `app/src/components/GameArt.tsx:9-24` |
-| Pachinko (bilye) | Oyun Salonu kartı, oda menüsü, oyun paneli | dosya eksik (`oyun-pachinko`) → emoji 🔮 (Sihir Destesi ile aynı emoji) | `app/src/components/games/fx/salon-art.tsx:273`, `app/src/data/games.ts:315` |
-| Altın Kasa (fortune) | Oyun Salonu (şu an kapalı, `active: false`) | emoji 🏦. Not: oyun kapalı | `app/src/data/games.ts:347` |
-
-Toplam: 8
-
-### Oyun Merkezi ekranı
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Oyun geçmişi yüzen düğmesi | Oyun Merkezi sağ alt | Ionicons "time". Not: gezinme düğmesine yakın, isteğe bağlı | `app/src/app/oyunlar.tsx:279` |
-
-Toplam: 1
-
-### Rüzgâr Gülü (çark)
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Tur özeti rozeti (`ruzgar-ozet-rozet`) | 10/50 çevirme sonrası özet kartı | dosya eksik → boş (kartta resim yok, yalnızca yazı) | `app/src/components/games/fx/salon-art.tsx:239`, `app/src/components/games/wheel.tsx:429-455` |
-| Çark oku (`ruzgar-ok`) | Çark ibresi | dosya eksik → ortak `cark-ibre.png` çiziliyor. Not: `ruzgar-ok` kodda hiç çağrılmıyor | `app/src/components/games/fx/salon-art.tsx:241`, `app/src/components/games/fx/wheel-stage.tsx:150` |
-| JACKPOT dilimi | Çarkın üstündeki JACKPOT dilimi | Ionicons "trophy" (`ruzgar-jackpot.png` var, yalnızca üst JACKPOT kutusunda kullanılıyor) | `app/src/components/games/wheel.tsx:347` |
-
-Toplam: 3
-
-### Yörünge (roket oyunu) ve Canlı Yörünge
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Roket (`yorunge-roket`) | Rampa ve uçuş | dosya eksik → yedek ikon (`oyun-roket.png`, eski genel kapak) | `app/src/components/games/fx/salon-art.tsx:248`, `app/src/components/games/rocket-stage.tsx:16` |
-| Gezegen (`yorunge-gezegen`) | Sahnenin altı | dosya eksik → kod çizimi (turuncu degrade daire) | `app/src/components/games/fx/salon-art.tsx:249`, `app/src/components/games/rocket-stage.tsx:122-138` |
-| Rampa (`yorunge-rampa`) | Roketin durduğu rampa | dosya eksik → kod çizimi | `app/src/components/games/fx/salon-art.tsx:250`, `app/src/components/games/rocket-stage.tsx:121-122` |
-| Fırlat düğmesi simgesi | Yörünge alt çubuğu | Ionicons "rocket". Not: diğer kontrollerde `dugme-*` resimleri var, Fırlat için yok | `app/src/components/games/rocket.tsx:400` |
-| Yakıt bidonları (+250 … düğmeleri) | Canlı Yörünge bahis sırası | Ionicons "flame" | `app/src/components/games/rocket-live.tsx:572` |
-| Uçan yakıt kapsülü | Canlı Yörünge, bidona dokununca | Ionicons "flame" | `app/src/components/games/rocket-live.tsx:474` |
-| KAÇ düğmesi simgesi | Canlı Yörünge | Ionicons "rocket" | `app/src/components/games/rocket-live.tsx:613` |
-| Turun en iyileri kürsüsü | Canlı Yörünge tur sonu | yedek ikon (Ionicons "person-circle", oyuncu fotoğrafı yok) | `app/src/components/games/rocket-live.tsx:526` |
-
-Toplam: 8
-
-### Balon Avı
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Kalp Balon (sardine, ×3) | Gökyüzünde uçan balon | dosya eksik (`balonavi-kalp`) → emoji 💖 | `app/src/components/games/fx/salon-art.tsx:252`, `app/src/lib/fish-hunt.ts:24`, `app/src/components/games/fish-stage.tsx:187` |
-| Ay Balon (octopus, ×10) | Balon | dosya eksik (`balonavi-ay`) → emoji 🌙 | `app/src/components/games/fx/salon-art.tsx:255`, `app/src/lib/fish-hunt.ts:27` |
-| Uçurtma (turtle, ×15) | Balon | dosya eksik (`balonavi-ucurtma`) → emoji 🪁 | `app/src/components/games/fx/salon-art.tsx:256`, `app/src/lib/fish-hunt.ts:28` |
-| Disko Balonu (dolphin, ×20) | Balon | dosya eksik (`balonavi-disko`) → emoji 🪩 | `app/src/components/games/fx/salon-art.tsx:257`, `app/src/lib/fish-hunt.ts:29` |
-| Uçan Daire (shark, ×30) | Balon | dosya eksik (`balonavi-ucan-daire`) → emoji 🛸 | `app/src/components/games/fx/salon-art.tsx:258`, `app/src/lib/fish-hunt.ts:30` |
-| Dev Balon (whale, ×50) | Balon | dosya eksik (`balonavi-dev`) → emoji 🎈 | `app/src/components/games/fx/salon-art.tsx:259`, `app/src/lib/fish-hunt.ts:31` |
-| Altın Ejderha (dragon, ×100) | Balon | dosya eksik (`balonavi-ejderha`) → emoji 🐉 | `app/src/components/games/fx/salon-art.tsx:260`, `app/src/lib/fish-hunt.ts:32` |
-| Top namlusu (`balonavi-top-namlu`) | Sahnenin altındaki top | dosya eksik → kod çizimi (gri degrade namlu) | `app/src/components/games/fx/salon-art.tsx:261`, `app/src/components/games/fish-stage.tsx:210-221` |
-| Top kaidesi (`balonavi-top-kaide`) | Topun gövdesi | dosya eksik → kod çizimi (degrade kaide) | `app/src/components/games/fx/salon-art.tsx:262`, `app/src/components/games/fish-stage.tsx:224` |
-| Bulutlar (`balonavi-bulutlar`) | Sahnenin alt kenarı | dosya eksik → beyaz yuvarlak kutular | `app/src/components/games/fx/salon-art.tsx:263`, `app/src/components/games/fish-stage.tsx:113-115` |
-| Kurallar tablosundaki balon simgeleri (10 balon) | "?" kurallar sayfası | emoji 🎈💖🌟🎊🌙🪁🪩🛸🎈🐉 (resmi olan Küçük/Yıldız/Konfeti balonları da emoji) | `app/src/components/games/fish.tsx:522` |
-| Kilit kartı | Sağdaki güç kartları | Ionicons "locate" | `app/src/components/games/fish.tsx:482` |
-| Dondur kartı | Sağdaki güç kartları | Ionicons "snow" | `app/src/components/games/fish.tsx:486` |
-| OTO kartı | Sağdaki güç kartları | Ionicons "play"/"pause". Not: Yörünge/Pachinko'daki OTO düğmesi `dugme-oto.png` kullanıyor | `app/src/components/games/fish.tsx:502` |
-
-Toplam: 14
-
-### Yıldız Avı
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Küçük yıldız (`yildizavi-kucuk`) | Gece göğü ızgarası, kurallar tablosu | dosya eksik → emoji ✨ | `app/src/components/games/fx/salon-art.tsx:264`, `app/src/components/games/fener-stage.tsx:38`, `app/src/components/games/fener.tsx:466` |
-| Orta yıldız (`yildizavi-orta`) | Izgara, kurallar | dosya eksik → emoji ⭐ | `app/src/components/games/fx/salon-art.tsx:265`, `app/src/components/games/fener-stage.tsx:37` |
-| Büyük yıldız (`yildizavi-buyuk`) | Izgara, kurallar | dosya eksik → emoji 🌟 | `app/src/components/games/fx/salon-art.tsx:266`, `app/src/components/games/fener-stage.tsx:35` |
-| Altın yıldız (`yildizavi-altin`) | Izgara, kurallar | dosya eksik → emoji 🌟 (büyükle aynı emoji) | `app/src/components/games/fx/salon-art.tsx:267`, `app/src/components/games/fener-stage.tsx:33` |
-| Kuyruklu yıldız (`yildizavi-kuyruklu`) | Izgara (Yıldız Yağmuru tetikleyicisi) | dosya eksik → emoji ☄️ | `app/src/components/games/fx/salon-art.tsx:268`, `app/src/components/games/fener-stage.tsx:143` |
-| Gözlem kulesi (`yildizavi-kule`) | Izgaranın yanındaki kule | dosya eksik → kod çizimi (gri degrade) | `app/src/components/games/fx/salon-art.tsx:269`, `app/src/components/games/fener-stage.tsx:51` |
-| Parlaklık göstergesi | Üst bilgi çubuğu | Ionicons "telescope" | `app/src/components/games/fener.tsx:420` |
-| YILDIZ YAĞMURU başlığı | Yağmur başlarken çıkan pano | Ionicons "sparkles" | `app/src/components/games/fener.tsx:434` |
-
-Toplam: 8
-
-### Pachinko
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Bilye (`bilye-top`) | Düşen top | dosya eksik → kod çizimi (gümüş degrade küre) | `app/src/components/games/fx/salon-art.tsx:274`, `app/src/components/games/bilye.tsx:39-44` |
-| Çivi (`bilye-civi`) | Tahtadaki çiviler | dosya eksik → pirinç renkli yuvarlak kutu | `app/src/components/games/fx/salon-art.tsx:275`, `app/src/components/games/bilye.tsx:70`, `:353` |
-| Altın kupa (`bilye-kupa-altin`) | Alt kupa | dosya eksik → degrade kupa | `app/src/components/games/fx/salon-art.tsx:276`, `app/src/components/games/bilye.tsx:74-77` |
-| Yakut kupa (`bilye-kupa-yakut`) | Alt kupa | dosya eksik → degrade kupa | `app/src/components/games/fx/salon-art.tsx:277`, `app/src/components/games/bilye.tsx:74-77` |
-| Zümrüt kupa (`bilye-kupa-zumrut`) | Alt kupa | dosya eksik → degrade kupa | `app/src/components/games/fx/salon-art.tsx:278`, `app/src/components/games/bilye.tsx:74-77` |
-| Tahta zemini (`bilye-tahta`) | Oyun tahtası | dosya eksik → boş (sahnenin düz degradesi) | `app/src/components/games/fx/salon-art.tsx:279`, `app/src/components/games/bilye.tsx:247` |
-| Fırlatma kanalı (`bilye-kanal`) | Sağdaki kanal ve üst ray | dosya eksik → düz renkli kutu | `app/src/components/games/fx/salon-art.tsx:280`, `app/src/components/games/bilye.tsx:56-57` |
-
-Toplam: 7
-
-### Diğer salon makineleri ve kazanç gösterisi
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Konfeti Kutusu kabini (çerçeve) | Makinenin makara çerçevesi | dosya eksik (adı listede bile yok) → kod çizimi mercan çerçeve | `app/src/components/games/fx/slot-skin.tsx:137-138` |
-| Altın Kasa sembolleri (10: Jeton, Banknot, Yüzük, Saat, Elmas, Taç, Spor Araba, Özel Jet, Kese, Kasa) | Makaralar ve kurallar tablosu | emoji 🪙💵💍⌚💎👑🏎️🛩️💰🏦 (metin olarak, 3D ikona çevrilmeden). Not: oyun kapalı | `app/src/lib/fortune-slot.ts:22-31`, `app/src/components/games/fortune.tsx:219`, `:345` |
-| BÜYÜK / DEV / EFSANE KAZANÇ / JACKPOT şeridi | Kendi kabin resmi olmayan oyunlarda (Yörünge, Balon Avı, Yıldız Avı, Pachinko, Gece Yarısı Çarkı, Lezzet Çarkı, Sihir Destesi, Rüzgâr Gülü) büyük kazanç gösterisi | yedek ikon (kod çizimi degrade şerit; `levha-buyuk-kazanc.png` burada kullanılmıyor) | `app/src/lib/win-tier.ts:24`, `app/src/components/games/fx/win-fx.tsx:46-51`, `:349-353` |
-| DEV KAZANÇ / EFSANE KAZANÇ levhası | Kabinli makinelerde kazanç gösterisi | yedek ikon (üçü de aynı `levha-buyuk-kazanc.png` üstüne yazı) | `app/src/components/games/fx/jackpot-show.tsx:30`, `:250-256` |
-
-Toplam: 4
-
-### Oda oyunları (masa parçaları, `table-art.tsx` içinde hepsi `null`)
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Ludo taşı turkuaz (`ludo-tas-turkuaz`) | Ludo tahtası | dosya eksik → kod çizimi (degrade piyon) | `app/src/components/games/room/table-art.tsx:10`, `app/src/components/games/room/ludo-board.tsx:339-343` |
-| Ludo taşı pembe (`ludo-tas-pembe`) | Ludo tahtası | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:11` |
-| Ludo taşı altın (`ludo-tas-altin`) | Ludo tahtası | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:12` |
-| Ludo taşı yeşil (`ludo-tas-yesil`) | Ludo tahtası | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:13` |
-| Ludo tahta zemini (`ludo-tahta-zemin`) | Ludo tahtası | dosya eksik → düz çerçeve zemini | `app/src/components/games/room/table-art.tsx:14`, `app/src/components/games/room/ludo-board.tsx:225-228` |
-| Ludo güvenli kare yıldızı (`ludo-yildiz`) | Yıldızlı kareler | dosya eksik → Ionicons "star" | `app/src/components/games/room/table-art.tsx:15`, `app/src/components/games/room/ludo-board.tsx:279` |
-| Ludo kupası (`ludo-kupa`) | Tahta ortası ve el sonu kartı | dosya eksik → Ionicons "trophy" | `app/src/components/games/room/table-art.tsx:16`, `app/src/components/games/room/ludo-board.tsx:331`, `app/src/components/games/room/ludo.tsx:300` |
-| Renk kartı turkuaz yüzü (`renk-kart-turkuaz`) | Renk Kartları | dosya eksik → kod çizimi (degrade kart) | `app/src/components/games/room/table-art.tsx:18`, `app/src/components/games/room/card-face.tsx:86` |
-| Renk kartı kızıl yüzü (`renk-kart-kizil`) | Renk Kartları | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:19` |
-| Renk kartı altın yüzü (`renk-kart-altin`) | Renk Kartları | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:20` |
-| Renk kartı yeşil yüzü (`renk-kart-yesil`) | Renk Kartları | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:21` |
-| Amblem damla (`renk-amblem-damla`) | Turkuaz kartlar, renk seçimi | dosya eksik → Ionicons "water" | `app/src/components/games/room/table-art.tsx:22`, `app/src/components/games/room/card-face.tsx:18`, `:33` |
-| Amblem alev (`renk-amblem-alev`) | Kızıl kartlar | dosya eksik → Ionicons "flame" | `app/src/components/games/room/table-art.tsx:23`, `app/src/components/games/room/card-face.tsx:19` |
-| Amblem güneş (`renk-amblem-gunes`) | Altın kartlar | dosya eksik → Ionicons "sunny" | `app/src/components/games/room/table-art.tsx:24`, `app/src/components/games/room/card-face.tsx:20` |
-| Amblem yaprak (`renk-amblem-yaprak`) | Yeşil kartlar | dosya eksik → Ionicons "leaf" | `app/src/components/games/room/table-art.tsx:25`, `app/src/components/games/room/card-face.tsx:21` |
-| İşaret Atla (`renk-isaret-atla`) | Atla kartı | dosya eksik → Ionicons "ban" | `app/src/components/games/room/table-art.tsx:26`, `app/src/components/games/room/card-face.tsx:23` |
-| İşaret Yön (`renk-isaret-yon`) | Yön kartı | dosya eksik → Ionicons "swap-vertical" | `app/src/components/games/room/table-art.tsx:27`, `app/src/components/games/room/card-face.tsx:23` |
-| İşaret +2 (`renk-isaret-arti2`) | +2 kartı | dosya eksik → yazı "+2" | `app/src/components/games/room/table-art.tsx:28`, `app/src/components/games/room/card-face.tsx:69` |
-| Joker (`renk-joker`) | Joker kartı | dosya eksik → kod çizimi (dört renkli disk) | `app/src/components/games/room/table-art.tsx:29`, `app/src/components/games/room/card-face.tsx:87`, `:115` |
-| Joker +4 (`renk-joker-arti4`) | +4 kartı | dosya eksik → kod çizimi (dört renkli disk) | `app/src/components/games/room/table-art.tsx:30`, `app/src/components/games/room/card-face.tsx:87` |
-| Kart arkası (`renk-kart-arka`) | Deste, rakip elleri | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:31`, `app/src/components/games/room/card-face.tsx:143-150` |
-| Renk Kartları masası (`renk-masa`) | Masa keçesi | dosya eksik → düz keçe zemini | `app/src/components/games/room/table-art.tsx:32`, `app/src/components/games/room/cards.tsx:289`, `:397` |
-| XOX X işareti (`xox-x`) | XOX tahtası | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:34`, `app/src/components/games/room/xox.tsx:72` |
-| XOX O işareti (`xox-o`) | XOX tahtası | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:35`, `app/src/components/games/room/xox.tsx:72` |
-| Dört Taş pembe taş (`dort-tas-pembe`) | Dört Taş tahtası | dosya eksik → degrade disk | `app/src/components/games/room/table-art.tsx:37`, `app/src/components/games/room/four.tsx:39` |
-| Dört Taş altın taş (`dort-tas-altin`) | Dört Taş tahtası | dosya eksik → degrade disk | `app/src/components/games/room/table-art.tsx:38`, `app/src/components/games/room/four.tsx:39` |
-| Dört Taş hücresi (`dort-tas-hucre`) | Tahta hücreleri | dosya eksik → kod çizimi | `app/src/components/games/room/table-art.tsx:39`, `app/src/components/games/room/four.tsx:131` |
-| Masa kazanan rozeti | Oyuncu çipinde kazananın köşesi (tüm masa oyunları) | Ionicons "trophy" | `app/src/components/games/room/table-kit.tsx:247` |
-| El sonu kupası (kazandın / berabere / kaybettin) | El sonu kartı (Renk Kartları, XOX, Dört Taş; Ludo kupa resmi gelene kadar) | Ionicons "trophy" / "hand-left" / "ribbon" | `app/src/components/games/room/table-kit.tsx:458` |
-| Okey bot avatarı | Okey koltuğundaki bot | emoji 🤖 | `app/src/components/games/okey.tsx:315` |
-| Sahte okey taşı | Okey taşı yüzü | yıldız karakteri ★ (metin). Not: emoji değil, yazı glifi | `app/src/components/games/okey.tsx:353` |
-
-Toplam: 31
+## 8. Roket, görevler, etkinlikler, Koruma
 
 ### Oda roketi
 | Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
@@ -1141,12 +970,6 @@ Koltuk, mini koltuk ve sayfa `oda-patron-koltugu.png` kullanıyor; eksik öğe b
 
 Toplam: 0
 
-### Şanslı torba
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-
-Toplam: 0 (1 satır başka bölümde sayıldı)
-
 ### Coins Bank ve Jeton Noktası
 | Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
 |---|---|---|---|
@@ -1158,28 +981,11 @@ Toplam: 0 (1 satır başka bölümde sayıldı)
 
 Toplam: 5 (4 satır başka bölümde sayıldı)
 
-### Yönetim ekranları
-| Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
-|---|---|---|---|
-| Renk Kartları | Oyun Yönetimi › Oda oyunları | emoji 🃏 | `app/src/app/oyun-yonetimi.tsx:118` |
-| Domino | Oyun Yönetimi › Oda oyunları | emoji 🁫 | `app/src/app/oyun-yonetimi.tsx:118` |
-| Yıldız Avı | Oyun Yönetimi › Oyun Salonu | emoji 🔭 | `app/src/app/oyun-yonetimi.tsx:145` |
-| Balon Avı | Oyun Yönetimi › Oyun Salonu | emoji 🎈 | `app/src/app/oyun-yonetimi.tsx:145` |
-| Yörünge | Oyun Yönetimi › Oyun Salonu | emoji 🚀 | `app/src/app/oyun-yonetimi.tsx:145` |
-| Pachinko | Oyun Yönetimi › Oyun Salonu | emoji 🔮 | `app/src/app/oyun-yonetimi.tsx:145` |
-| Altın Kasa | Oyun Yönetimi › Oyun Salonu | emoji 🏦 | `app/src/app/oyun-yonetimi.tsx:145` |
-
-Toplam: 7 (2 satır başka bölümde sayıldı)
-
 ### Metin içi emoji
 - `app/src/components/room/pk.tsx` – 4 (PK saat metni: `📨 0:45`, `⏳`, `⏱`)
 - `app/src/components/room/room-rocket.tsx` – 2 ("Kalktı 🚀", "Lv.3 roketi kalktı! 🚀")
 - `server/api/room-rocket.mjs` – 1 (🚀 duyuru)
 - `app/src/app/coins-bank.tsx` – ~12 (madde metinlerinde 🪙 💎 🎟️, tutarlarda `… 💎`)
-- `app/src/components/games/fortune.tsx` – 3 ("🏦 KASA AÇILDI!", "🏦 ALTIN KASA", "🎮 Kazançlar …"; oyun kapalı)
-- `app/src/components/games/okey.tsx` – 1 ("🏆 Elini bitirdin")
-- `app/src/lib/room-games/*.ts` (cards, four, ludo, seam, xox) – 7 (masa günlüğü "🏆 … kazandı!")
-- `server/api/room-games/*.mjs` (cards, four, ludo, xox) – 5 (aynı "🏆" günlük metinleri)
 
 ## 9. Oda, ana sayfa ve sekmeler, menüler, ayarlar, cüzdan, destek
 
@@ -1565,7 +1371,6 @@ Toplam: 7
 | Kilitli elmasın yok | Gelir (boş) | Ionicons "lock-open" | `app/src/app/gelir/index.tsx:222` |
 | Kilit satırı (kaynak) | Kilitli elmas listesi | boş (hediye adı ya da kaynak metni; resim yok) | `app/src/app/gelir/index.tsx:300-305` |
 | Oda hediyeleri | Gelir › kaynaklar (canlı) | Ionicons "mic-outline" | `app/src/components/income-sources.tsx:23`, `server/api/wallet.mjs:307` |
-| Şanslı hediyeler | Gelir › kaynaklar | Ionicons "sparkles-outline" | `app/src/components/income-sources.tsx:24`, `server/api/wallet.mjs:308` |
 | Mesajdan gelen hediyeler | Gelir › kaynaklar | Ionicons "chatbubble-outline" | `app/src/components/income-sources.tsx:25`, `server/api/wallet.mjs:309` |
 | Anlar hediyeleri | Gelir › kaynaklar | Ionicons "images-outline" | `app/src/components/income-sources.tsx:26`, `server/api/wallet.mjs:310` |
 | Profilden gelen hediyeler | Gelir › kaynaklar | Ionicons "person-outline" | `app/src/components/income-sources.tsx:27`, `server/api/wallet.mjs:311` |
@@ -1715,7 +1520,7 @@ Toplam: 17
 - `app/src/components/room/pk.tsx`: 4 tane, süre etiketleri (📨 ⏳ ⏱).
 - `app/src/components/room/owner.tsx`: 4 tane (oda seviyesi listesi "✅/🔒 LV…", "🪙 tutar", "🛡️ yönetici adı").
 - `app/src/components/room/gift-sheet.tsx`: 2 tane ("🎧" dinleyici etiketi, "💗 yakınlık").
-- `app/src/components/room/room-music.tsx`, `lucky-bag.tsx`, `gift-combo.tsx`, `balcony.tsx`, `layout-picker.tsx`, `lib/room-invites.ts`: 1-2'şer tane, uyarı ve bildirim metinlerinde.
+- `app/src/components/room/room-music.tsx`, `gift-combo.tsx`, `balcony.tsx`, `layout-picker.tsx`, `lib/room-invites.ts`: 1-2'şer tane, uyarı ve bildirim metinlerinde.
 - `app/src/app/coins-bank.tsx`: 13 tane (💎 🪙 🎟 🎮 🏢 tutar ve açıklama metinlerinde).
 - `app/src/app/gelir/index.tsx` ve `gelir/detay.tsx`: 8'er tane (💎 tutarlar, 🎁).
 - `app/src/components/call-stage.tsx`: 7 tane (💎 🎁 kazanç notları). `live-call.tsx`: 1 tane (💎).
@@ -1729,7 +1534,6 @@ Toplam: 17
 |---|---|---|---|
 | Animasyon kataloğu yönetimi (demo) | Ben › büyüme grubu | Ionicons "sparkles-outline" | `app/src/app/(tabs)/profil.tsx:52` |
 | PK yönetimi (demo) | Ben › büyüme grubu | Ionicons "flash-outline" | `app/src/app/(tabs)/profil.tsx:53` |
-| Şanslı hediye yönetimi (demo) | Ben › büyüme grubu | Ionicons "leaf-outline" | `app/src/app/(tabs)/profil.tsx:54` |
 | Rol ve Yetki Merkezi (demo) | Ben › büyüme grubu | Ionicons "key-outline" | `app/src/app/(tabs)/profil.tsx:55` |
 | Ajans başvuru yönetimi (demo) | Ben › büyüme grubu | Ionicons "briefcase-outline" | `app/src/app/(tabs)/profil.tsx:56` |
 | Bekleyen: Para çekme | Yönetim › Özet kutucukları | Ionicons "cash-outline" | `app/src/components/admin/overview.tsx:96` |
@@ -1739,7 +1543,6 @@ Toplam: 17
 | Yönetim sekmeleri (14 sekme: Özet … Yaptırımlar) | Yönetim paneli sekme çubuğu | boş (yalnız metin) | `app/src/components/admin/admin-panel.tsx:38-52` |
 | Oyun jetonu bakiyesi | Sunucu hesabı | Ionicons "game-controller" (jeton ve elmasta 3D var) | `app/src/app/sunucu-hesabi.tsx:112` |
 | Yönetim boş durumları | Şikâyet, ödeme, iade listeleri | Ionicons ("file-tray-outline", "checkmark-done-outline", "receipt-outline", "cloud-offline-outline") | `app/src/components/admin/reports.tsx:32`, `agency-payouts.tsx:39-40`, `refunds.tsx:99`, `parts.tsx:170` |
-| Oyun adı (kapak yoksa) | Oyun kataloğu yönetimi | emoji (oyun emojisi) | `app/src/app/oyun-yonetimi.tsx:78` |
 
 Toplam: 13 (3 satır başka bölümde sayıldı)
 
@@ -1749,14 +1552,14 @@ Toplam: 13 (3 satır başka bölümde sayıldı)
 
 | # | Bölüm | İkonu olmayan öğe | Yönetim ekranı |
 |---|---|---|---|
-| 1 | Hediyeler, Şanslı paketleri, çıkartmalar, animasyonlar | 54 | 8 |
+| 1 | Hediyeler, çıkartmalar, animasyonlar | 54 | 8 |
 | 2 | Mağaza (Çarşı), Çanta, VIP, Rütbe, seviyeler | 47 | 0 |
 | 3 | Profil: izler, rozetler, madalyalar, unvanlar, yetkili/yayıncı rozetleri, ek bilgiler | 66 | 6 |
 | 4 | Bağlar | 14 | 0 |
 | 5 | Aile / Kabile | 46 | 0 |
 | 6 | Ajans | 40 | 8 |
 | 7 | Bildirimler, mesajlar ve sosyal | 138 | 0 |
-| 8 | Oyunlar, Oyun Salonu, oda oyunları, roket, görevler, etkinlikler, Koruma | 101 | 7 |
+| 8 | Roket, görevler, etkinlikler, Koruma (eski oyunlar dahil, 21 Kasım) | 101 | 7 |
 | 9 | Oda, ana sayfa ve sekmeler, menüler, ayarlar, cüzdan, destek | 345 | 13 |
 | | **Toplam** | **851** | **42** |
 
@@ -1767,11 +1570,9 @@ Toplam: 13 (3 satır başka bölümde sayıldı)
 | 1 | Hediye paneli: sekmeler ve rozetler | 18 |
 | 1 | Hediyenin emojiyle yazıldığı listeler (GiftArt kullanılmıyor) | 6 |
 | 1 | Bilinmeyen hediye yedeği | 3 |
-| 1 | Şanslı (Lucky) paketleri | 6 |
 | 1 | Büyük hediye gösterileri: parça resimleri eksik | 13 |
 | 1 | Çıkartmalar ve emoji paneli | 5 |
 | 1 | Animasyonlar ve efekt hediyeleri | 1 |
-| 1 | Şanslı çanta (odada hediye/jeton çantası) | 2 |
 | 2 | Çarşı (mağaza) | 6 |
 | 2 | Çantam | 5 |
 | 2 | Oda süsleri ve koltuk rengi | 1 |
@@ -1811,22 +1612,12 @@ Toplam: 13 (3 satır başka bölümde sayıldı)
 | 7 | Ziyaretçiler ve takip listeleri | 2 |
 | 7 | Hemen Tanış ve birebir arama | 8 |
 | 7 | Arkadaşını Getir: davet ve davet ödülleri | 5 |
-| 8 | Oyun kapakları (katalog: Oyun Merkezi, oda menüsü, oyun paneli) | 8 |
-| 8 | Oyun Merkezi ekranı | 1 |
-| 8 | Rüzgâr Gülü (çark) | 3 |
-| 8 | Yörünge (roket oyunu) ve Canlı Yörünge | 8 |
-| 8 | Balon Avı | 14 |
-| 8 | Yıldız Avı | 8 |
-| 8 | Pachinko | 7 |
-| 8 | Diğer salon makineleri ve kazanç gösterisi | 4 |
-| 8 | Oda oyunları (masa parçaları, `table-art.tsx` içinde hepsi `null`) | 31 |
 | 8 | Oda roketi | 1 |
 | 8 | PK | 0 |
 | 8 | Görevler | 2 |
 | 8 | Etkinlik Merkezi | 6 |
 | 8 | Koruma | 3 |
 | 8 | Patron koltuğu | 0 |
-| 8 | Şanslı torba | 0 |
 | 8 | Coins Bank ve Jeton Noktası | 5 |
 | 9 | Oda menüsü – "Oda" araç bölümü | 5 |
 | 9 | Oda kartı (RoomInfoSheet) | 13 |
@@ -1859,14 +1650,12 @@ Toplam: 13 (3 satır başka bölümde sayıldı)
 Önce para getiren ve en çok görünen yerler gelir. Yukarıdaki "Önce kod işi" satırları bu sıraya girmez; onları yazılımcı kapatır.
 
 1. **Büyük hediye gösterileri (13 hediye, 36 parça dosyası).** En pahalı hediyelerin tam ekran gösterisi şu an tek 512 px resimle oynuyor. Önce videosu da olmayanlar: Yıldız Faytonu, Atlıkarınca Gecesi, Gökyüzü Turu, Düğün Günü. Dosya adları bölüm 1'de.
-2. **Oyun Salonu setleri (dosyası eksik 31 resim + kapaklar).** Balon Avı (7 balon, top, bulut), Yıldız Avı (5 yıldız, kule), Pachinko (top, çivi, 3 kupa, tahta, kanal), Yörünge (roket, gezegen, rampa); Balon Avı, Yıldız Avı ve Pachinko kapakları. Jeton harcatan oyunlar bugün emojiyle oynanıyor. Kodda yerleri hazır, dosya gelince doğrudan bağlanır (bölüm 8).
-3. **Oda içi simge seti.** Alt çubuk (mikrofonun durumları, mesaj, menü, emoji), oda menüsü, koltuk menüsü ve Balkon işlemleri (Profil, Hediye, Mesaj, Sustur, At, Kilitle, Yönetici, DJ, Kara liste). 40'tan fazla satır ama 15–16 farklı simge. Bunlara para kazandıran her yerde kullanılacak tek bir **hediye düğmesi simgesi** eklenmeli (sohbet, Anlar, profil, arama). Bölüm 9 ve 7.
-4. **Satış ekranları.** 9 jeton paketine büyüyen ayrı resimler (küçük yığından sandığa), hediye paneli rafları (Popüler, Çift, Aile ve Dost, Muzip, Özel, Global, Şanslı, Favoriler) ve "3D", "Global", VIP kilit rozetleri, emoji panelindeki çıkartma paketi sekmeleri, Çarşı'daki "Ses dalgası" sekmesi, Ejderha giriş efekti. Bölüm 1 ve 2.
-5. **Oda oyunları masa setleri.** Ludo, Renk Kartları, XOX ve Dört Taş parçaları (`table-art.tsx` içinde 27 boş yer) ile Okey, Renk Kartları ve Domino kapakları. Bu set ancak tamamı gelince devreye giriyor (bölüm 8).
-6. **Statü rozetleri ve bildirimler.** Unvanlar, yayıncı seviyeleri, aile rütbe, seviye ve güç kademeleri, ajans kademeleri, 4 resimsiz rütbe hakkı. Bildirimler için 10–12 simgelik ortak bir set; bugün 25 bildirim türü ve 18 sistem türünün hepsi Ionicons (bölüm 2, 3, 5, 6, 7).
-7. **En son.** Ayarlar ve mesaj ayarları için küçük çizgisel bir set (57 satır), Jeton Noktası bölüm başlıkları, giriş ve boş durum ekranları, yönetim ekranları.
+2. **Oda içi simge seti.** Alt çubuk (mikrofonun durumları, mesaj, menü, emoji), oda menüsü, koltuk menüsü ve Balkon işlemleri (Profil, Hediye, Mesaj, Sustur, At, Kilitle, Yönetici, DJ, Kara liste). 40'tan fazla satır ama 15–16 farklı simge. Bunlara para kazandıran her yerde kullanılacak tek bir **hediye düğmesi simgesi** eklenmeli (sohbet, Anlar, profil, arama). Bölüm 9 ve 7.
+3. **Satış ekranları.** 9 jeton paketine büyüyen ayrı resimler (küçük yığından sandığa), hediye paneli rafları (Popüler, Çift, Aile ve Dost, Muzip, Özel, Global, Favoriler) ve "3D", "Global", VIP kilit rozetleri, emoji panelindeki çıkartma paketi sekmeleri, Çarşı'daki "Ses dalgası" sekmesi, Ejderha giriş efekti. Bölüm 1 ve 2.
+4. **Statü rozetleri ve bildirimler.** Unvanlar, yayıncı seviyeleri, aile rütbe, seviye ve güç kademeleri, ajans kademeleri, 4 resimsiz rütbe hakkı. Bildirimler için 10–12 simgelik ortak bir set; bugün 25 bildirim türü ve 18 sistem türünün hepsi Ionicons (bölüm 2, 3, 5, 6, 7).
+5. **En son.** Ayarlar ve mesaj ayarları için küçük çizgisel bir set (57 satır), Jeton Noktası bölüm başlıkları, giriş ve boş durum ekranları, yönetim ekranları.
 
 **Sahiplerin kararı gerekenler:**
 - Aile amblemi ve ajans logosu için sunucuda alan yok. Bugün liderin fotoğrafı ya da baş harfi görünüyor. Tasarımdan önce, bunların yüklenebilir olup olmayacağına karar verilmeli.
 - Çıkartma paketlerinin kendi simgesi için de veri alanı yok. Çizimden önce kod işi gerekiyor.
-- 552 Ionicons satırı özel simgeye geçecek mi? Önerimiz: 3. ve 6. maddedeki yerler geçsin, ayarlar gibi küçük satırlar sonra gelsin.
+- 552 Ionicons satırı özel simgeye geçecek mi? Önerimiz: 2. ve 4. maddedeki yerler geçsin, ayarlar gibi küçük satırlar sonra gelsin.

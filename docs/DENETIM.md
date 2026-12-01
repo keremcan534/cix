@@ -14,68 +14,36 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
 ## 🔴 Kritik: reklam ve yayından önce mutlaka
 
 ### 1. Şans oyunları ve nakde dönüş (siz + avukat)
-- **Şanslı hediye** satın alınan jetonla oynanıyor ve kazancı **normal jeton** olarak ödüyor (`server/api/lucky.mjs`,
-  kanal `ugurlu`). Bu jeton hediyeye dönüşüyor, hediye alıcıda elmasa, elmas da **para çekmeyle nakde** dönüyor. Yani
-  şans oyunundan gerçek paraya giden bir yol var. Google Play bunu "gerçek paralı kumar" sayar (lisans ve onay ister);
-  Türkiye'de de lisans gerekir. Kodda varsayılan olarak **açık** (Cömertlik Lv.2 ve 18 yaş şartıyla). Panelin "Şanslı
-  hediye ayarı" sayfasından paket paket kapatılabiliyor.
-- **Şanslı hediyede ×777 (22 Kasım 2026, sahip kararı, "hukuki yanı bize ait"):** örnek videolardaki gibi Şanslı
-  hediyeye ×777 adedi eklendi (normal hediyelerde yok). Bir gönderim 20 kişiye kadar ×777 gidebilir (en çok 16.000
-  çekiliş; önce 5.000'di), yani tek dokunuşta harcanan jeton ve olası kazanç büyüdü. Satın alınan jetonla oynanan ve
-  nakde dönebilen şans özelliğini **genişletir**; sahipler hukuki sorumluluğu üstlendi. Aşağıdaki avukat sorusu yine
-  geçerli. Gerekirse paketler panelden kapatılır; adedi geri almak sunucu güncellemesi ister (`lucky.mjs` `LUCKY_COUNTS`).
-- **Şanslı hediye genişledi (19 Kasım 2026, sahip kararı, hukuk riski açık):** Sahipler avukat görüşünü beklemeden
-  panelden **yeni Şanslı paketi** eklenmesini (en çok 20 paket; her birinin adı, emojisi, fiyatı, olasılık tablosu,
-  açık/kapalı) ve her pakete **ikon ve video** verilmesini istedi; yapıldı (Güncelleme 7 madde 10,
-  [`LUCKY_HEDIYE.md`](LUCKY_HEDIYE.md)). Yeni oyun türü yok, kazanç yine normal jeton. Bu, satın alınan jetonla oynanan
-  ve nakde dönebilen şans özelliğini **genişletir**: daha çok paket, daha çekici gösterim. Aşağıdaki öneri ve avukat
-  sorusu aynen geçerli; karar ve risk sahiplerindir. Yayından önce avukat görüşü alınmalı, gerekirse paketler panelden
-  kapatılır. Oyun ekranlarında kasa payı ya da kazanç tutarı yazmaz (Güncelleme 7 madde 6); yalnız nasıl oynanır ve
-  olasılık tablosu.
-- **Oyun Salonu** kazancı ayrı oyun jetonuna gidiyor (`casino.mjs`, `game_coins`), bu daha güvenli. Ama bahis satın
-  alınan jetonla da yapılabiliyor. Varsayılan olarak yalnız yöneticilere açık. Kasım 2026'da Yörünge canlı ve çok
-  oyunculu oldu (`rocket-live.mjs`, herkes aynı roketi izler): aynı anahtarın arkasında, ama kasa payı canlı ayardan
-  düşürülebiliyor (varsayılan %60) ve oyunun çekiciliği arttı; hukuk sorusu onu da kapsar. Oyun başına günlük sınır (Oyun Salonu,
-  Rüzgâr Gülü, Zar Düellosu) Kasım 2026'da sahiplerin isteğiyle kaldırıldı: bir kişinin bir günde oynayabileceği
-  jetonun üst sınırı yok. Canlı ayarlar › Oyun Salonu › Günlük sınır (ve `WHEEL_DAILY`) ile yeniden konabilir.
-  **Kişinin kendi koyduğu günlük harcama limiti de 26 Kasım 2026'da sahiplerin isteğiyle kapatıldı** (`spend-limit.mjs`
-  `SPEND_LIMITS`, Ayarlar'daki seçenek kalktı): artık şans oyunlarına ve hediyelere harcanan jetonun hiçbir günlük sınırı yok.
-  Mağazalar ve sorumlu harcama kuralları açısından avukat görüşüne katın; `SPEND_LIMITS=1` ile geri açılır (eski limitler saklı).
-- **Oda roketi** (17 Kasım, `room-rocket.mjs`, [`ODA_ROKETI.md`](ODA_ROKETI.md)): odadaki hediyelerle dolan roketin ödülleri o seviyeye
-  katkı verenler arasında şansla dağılır. Jeton ödülü sahibin kararıyla **normal jeton** (Şanslı hediye kazancıyla aynı): hediyeyle
-  elmasa, elmas da nakde dönebilir. Yani Şanslı hediye ile aynı risk. **Kapalı gelir**, panelden açılır; açmadan önce aynı avukat
+- **Uygulamanın kendi oyunları ve şans hediyeleri silindi (30 Kasım 2026, sahiplerin kararı):** 28 Kasım 2026'da APK'dan
+  çıkan bütün yerleşik oyunlar, şans hediyesi, oda çantası ve oyun anahtarları sunucudan, uygulamadan ve veritabanından
+  da silindi ([`SUNUCU.md`](SUNUCU.md) › `183_oyun_temizlik`). Bekleyen paralar (açık çantalar, süren turların bahsi)
+  sahiplerine "Eski işlem: iade" olarak döndü, eski oyun bakiyesi sıfırlandı. Böylece şans hediyesinin kazancından nakde
+  giden yol ve eski oyunların kodu tamamen kalktı. Kalan şans özellikleri aşağıda: **Oda roketi** ve **jetonla oynanan
+  API oyunları**.
+- **Oda roketi** (17 Kasım, `room-rocket.mjs`, [`ODA_ROKETI.md`](ODA_ROKETI.md)): odadaki hediyelerle dolan roketin ödülleri
+  25 Kasım 2026'dan beri katkı sırasıyla verilir (çekiliş değil). Jeton ödülü sahibin kararıyla **normal jeton** (cüzdanda
+  "Oda roketi ödülü"): hediyeyle elmasa, elmas da nakde dönebilir. **Kapalı gelir**, panelden açılır; açmadan önce avukat
   görüşüne katın. Riski azaltmak için ödül yalnız süreli mağaza eşyası yapılabilir.
-- **Oyun anahtarları (26 Kasım 2026, sahiplerin isteği):** sunucunun oynattığı her oyun (Oyun Salonu, Yörünge, Rüzgâr
-  Gülü, Şanslı hediyeler, oda masaları) Canlı ayarlar › Oyun Salonu'ndan herkese kapatılır ya da yalnız yöneticilere
-  açılır; sunucu eski APK'larda da reddeder ([`OYUN_MERKEZI.md`](OYUN_MERKEZI.md) › Oyun anahtarları). Önceden Şanslı
-  hediye acil durum düğmesiyle durmuyordu, yalnız paket paket kapanıyordu; artık Acil durum › Hediye ve Oyunlar da durdurur.
-  **Mağaza riski:** sahipler "ayrı mağaza sürümü" yerine tek uygulama ve sunucu düğmesini seçti, yani şans oyunlarının kodu
-  mağaza sürümünün içinde. İncelemede bütün oyunlar beyan edilmeli; inceleme sırasında kapatıp sonradan açmak Apple'da
-  "gizli özellik" (2.3.1), Google Play'de aldatıcı davranış sayılır ve geliştirici hesabını kapattırabilir. Düğme, onaysız
-  akışı kapalı tutmak için kullanılır, incelemeden saklamak için değil. Oyunu sunucudan indirilen kodla (WebView/HTML5)
-  getirmek de bunu değiştirmez.
-- **Yerleşik oyunlar emekli, API oyunları hazır (28 Kasım 2026, sahiplerin kararı):** kendi oyunlarımızın hepsi (Oyun
-  Salonu, Yörünge, Rüzgâr Gülü, **Şanslı hediyeler**, oda oyunları) APK'dan çıkıyor; sunucu `BUILTIN_GAMES=1` olmadan
-  hepsini herkese kapalı tutar, Canlı ayarlar ne derse desin, eski APK'larda da ([`OYUN_MERKEZI.md`](OYUN_MERKEZI.md) ›
-  Oyun anahtarları). Bu, Şanslı hediyenin nakde giden yolunu kapatır. **Oda roketi kalır** (sahiplerin kararı, kapalı gelir); **Şanslı
-  çanta da APK'dan çıktı**, sunucuda kodu duruyor ama kapalı (Canlı ayarlar › Şanslı çanta). Yerine başka şirketlerin oyunları bağlanabilir ([`API_OYUNLARI.md`](API_OYUNLARI.md)); bugün hiçbiri yok. Kazanç
-  yalnız oyun jetonu (nakde dönmez), ama **satın alınan jetonla oynanan bir şans oyunu bu hukuki soruyu yine genişletir**;
-  mağaza beyanında yer almalı, incelemeden sonra eklemek "gizli özellik" riskidir. Avukat görüşünden önce şans oyunu
-  herkese açılmamalı.
-  **APK'da kod da yok:** yeni APK'da bu oyunların kodu, görselleri ve sesleri yok (düğmeyle gizlemek değil, çıkarmak), yani
-  mağaza incelemesinde "gizli oyun" riski bu oyunlar için kalkar. Eski APK'larda kod durur, sunucu reddeder; yeni APK
-  dağıtılınca Canlı ayarlar › Zorunlu sürüm yükseltilirse eski kod da kullanımdan çıkar.
+- **API oyunları** ([`API_OYUNLARI.md`](API_OYUNLARI.md)): başka şirketlerin oyunları bağlanabilir; bugün hiçbiri yok.
+  Kazanç yalnız oyun jetonu (nakde dönmez), ama **satın alınan jetonla oynanan bir şans oyunu hukuki soruyu yine
+  genişletir**; mağaza beyanında yer almalı. Avukat görüşünden önce şans oyunu herkese açılmamalı. Oyunlar yalnız kendi
+  sağlayıcı ve oyun durumlarıyla ve kendi en düşük seviyeleriyle açılır; Acil durumdaki eski **Oyunlar** anahtarı kalktı.
+- **Kişinin kendi koyduğu günlük harcama limiti 26 Kasım 2026'da sahiplerin isteğiyle kapatıldı** (`spend-limit.mjs`
+  `SPEND_LIMITS`, Ayarlar'daki seçenek kalktı): şans oyunlarına ve hediyelere harcanan jetonun hiçbir günlük sınırı yok.
+  Mağazalar ve sorumlu harcama kuralları açısından avukat görüşüne katın; `SPEND_LIMITS=1` ile geri açılır (eski limitler saklı).
+- **Mağaza riski:** incelemede Oda roketi ve API oyunları beyan edilmeli. İncelemeden sonra API ile yeni bir şans oyunu
+  açmak, inceleme sırasında kapatıp sonra açmakla aynı sayılır: Apple'da "gizli özellik" (2.3.1), Google Play'de aldatıcı
+  davranış, geliştirici hesabını kapattırabilir. Oyunun sağlayıcının sitesinden (WebView) gelmesi bunu değiştirmez.
   **Filtre kelimeleri (28 Kasım 2026, sahiplerin isteği):** yeni APK'nın kodunda, yorumlarında, ekran yazılarında, görsel
   adlarında ve sunucudan okuduğu cevaplarda kumar ya da eski oyunları çağrıştıran söz bırakılmadı; iki test bunu her
   seferinde denetler. Bu, beyanın yerini tutmaz: ileride jetonla oynanan bir oyun açılırsa mağazaya yine beyan edilmeli.
-  Sunucu kodu APK'ya girmez; orada eski oyunların kodu kapalı olarak duruyor. Depolar herkese açık olduğu sürece bu kod
-  ve belgeler herkesçe okunabilir: depoları gizli yapmak önerilir.
+  Depoların geçmişinde eski oyunların kodu ve belgeleri durur; depolar herkese açık olduğu sürece okunabilir: depoları
+  gizli yapmak önerilir.
   **Zorunlu sürüm (siz: bir karar):** uygulamadaki eski Yönetim ekranı kalktığı için Zorunlu sürüm ne uygulamadan ne
   panelden kaydedilebiliyor; yalnız sunucu ayarıyla (`APP_MIN_VERSION`). Eski APK'ları güncellemeye zorlamak için
   panelden kaydedilebilir yapılmalı (Claude yapar).
-- **Öneri:** İlk sürümde Şanslı hediye kapalı olsun, ya da kazancı nakde dönmeyen ayrı bir bakiyeye gitsin (Oyun
-  Salonu gibi). Kararı bir avukat görüşüyle siz verin; kapatma artık panelden tek tık (Kapalı oyunlar › Şanslı
-  hediyeler), ayrı bakiye işini Claude yapar.
+- **Öneri:** İlk sürümde Oda roketi kapalı kalsın ve jetonla oynanan şans oyunu bağlanmasın. Kararı bir avukat görüşüyle
+  siz verin.
 
 ### 2. Sunucu kapasitesi (siz: bir tık ve bir karar · Claude: yük testi yapıldı)
 - Canlı sunucu **1 çekirdek / 6 GB**. Ses odaları (LiveKit), veritabanı, API ve panel aynı makinede.
@@ -205,8 +173,8 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
 - Para denetimi ([`PARA_DENETIMI.md`](PARA_DENETIMI.md)):
   - Her testin sonunda ve canlıda saatte bir çalışıyor; tutarsızlıkta `money_mismatch` alarmı veriyor.
   - Aynı anda rastgele işlem testi eklendi.
-  - Kapatılan açıklar: ücretli aramanın bedavaya getirilmesi ve iade sonrası jetonun Bağ isteğinden ya da Şanslı
-    çantadan geri dönmesi.
+  - Kapatılan açıklar: ücretli aramanın bedavaya getirilmesi ve iade sonrası jetonun Bağ isteğinden ya da oda
+    çantasından geri dönmesi (çanta 30 Kasım 2026'da kaldırıldı).
   - Düzeltilen hatalar: iade ile hediyenin kilitlenmesi ve asistan payının kilidi.
   - Finans paneline giden olaylar tamamlandı.
 
@@ -229,16 +197,9 @@ Kod taraması yapıldı (telefonda ölçülmedi). Yapılanlar:
 - Odalar listesi 6 saniyede bir okunuyor; artık değişmeyen oda satırı yeniden çizilmiyor, hiç değişmeyen liste ekranı
   uyandırmıyor.
 - Odada müzik çalarken bütün oda her saniye yeniden çiziliyordu; saniyeyi artık yalnız müzik çubuğu sayıyor.
-- Oyunlar: makara, Yörünge ve kontroller ayrı (`docs/OYUN_MERKEZI.md`).
 
-26 Kasım 2026 (sahipler "oyunlar kasıyor" dedi, ikinci tur; yine telefonda ölçülmedi):
-- **Odada oyun:** oda ekranı konuşma ışıkları, sohbet ve saat için saniyede birkaç kez yeniden çiziliyordu ve açık oyunu
-  (Oyun Salonu oyunları, Rüzgâr Gülü) her seferinde baştan çiziyordu. Oyun artık yalnız kendisi ya da açıldığı yer
-  değişince çizilir (`game-panel` `memo`). Küçültülen oyunun döngüleri ve sayaçları durur (`GameShown`).
-- **Kazanç gösterileri:** sayan tutar her karede bütün gösteriyi (ışınlar, jetonlar, havai fişekler) yeniden kuruyordu;
-  artık yalnız tutar yazısı değişir (`fx/ticking`). Altın Kasa makaraları, Bilye'nin çivileri, Balon Avı'nın buz
-  sayacı, Okey'in saati ve uçan çipler de yalnız kendi parçalarını çiziyor.
-- **Yörünge:** ayrıntı `docs/OYUN_MERKEZI.md` (Canlı Yörünge).
+26 Kasım 2026'daki ikinci tur (oyun ekranları ve kazanç gösterileri) eski oyunlar içindi; oyunlar 28 Kasım 2026'da
+APK'dan çıktı, 30 Kasım 2026'da sunucudan silindi.
 
 Kalanlar (sonraki iş, daha büyük): ortak durumun (`store.tsx`, 144 kullanıcı) parçalara bölünmesi; oda ekranında
 koltukların ve sohbetin yalnız kendi değişikliğinde çizilmesi (4.800 satırlık tek bileşen, konuşma her değiştiğinde
@@ -253,26 +214,6 @@ Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye ol
 - **Para:** bağ hediyesinin tekrarı her hediye gibi `gifts/send`'den gider (fiyat ekrandaki, istek kimliği, kilit sırası aynı). Yazılırken, aynı anda bağ bitirme ve hediye testinde eski bir kilitlenme bulundu ve düzeltildi: bağı bitirme hesap kilitlerini almadan bağ satırını yazıyordu, hediye ise hesapları kilitleyip bağ satırını bekliyordu (Kasım dersiyle aynı: `ended_by` hesap satırını denetler). Artık bitirme de önce iki hesabı, sonra bağı kilitler. Para karıştırma testine bağ hediyesi ve bitirme eklendi.
 - **Bağ Yüzüğü (Çift) panelden gizlenemez:** rafta değil (katalogda `bag-cift` yok), tekrarı yalnız profildeki düğmeden ve uygulamanın fiyatıyla gider. Gizlemek ya da fiyatını değiştirmek gerekirse önce rafa eklenmeli (iki tarafta derlenmiş katalog değişikliği, yeni APK).
 - **Yük:** gece işi her etkin bağ satırına günde bir kez yazar (500'erli, hesap kilidi yok); oda listesi `among` artık kesilmeden, kişi başına endeksle okur; profil 50'şer sayfalanır. Bağ sayısı yüz binleri geçerse gece işinin süresi `bond drop:` kaydından izlenmeli. Yük testi bu sürümle tekrarlanmadı.
-
-## Şanslı hediye: yeni paket, ikon ve video (19 Kasım 2026, sahip kararı)
-
-Hukuk riski Kritik §1'de. Bu işte ayrıca:
-
-- **Gösterilen fiyat ve olasılık (kapandı, yeni APK):** Şanslı gönderimi önce ekranda görülen fiyatı ve ayar sürümünü
-  taşımıyordu: yönetici sayfa açıkken fiyatı ya da olasılıkları değiştirirse kişi görmediği fiyatla ödüyor, görmediği
-  oranlarla çekiliyordu (Google Play "önceden göster" şartı). Yeni APK ikisini de gönderir; değiştiyse 409 ve jeton
-  düşmez. **Eski APK'lar için açık kalıyor** (iki alanı göndermezler): yeni APK dağıtılınca Canlı ayarlar › Zorunlu sürüm
-  yükseltilmeli; o zamana kadar paketin fiyatını ve olasılıklarını yoğun saatlerde değiştirmemek iyi olur.
-- **Ayar kayıtları denetime (kapandı):** Şanslı ayarı kayıtları artık `audit_events`'te önceki ve sonraki haliyle ve
-  panel kullanıcısının adıyla.
-- **İki kilitlenme (kapandı, para testi buldu):** Şanslı gönderimi rastgele para testine eklenince iki gerçek hata çıktı:
-  odada gönderilen hediye ve Şanslı hediye oda sahibinin hesabını sıra dışı kilitliyordu; Şanslı gönderimi aynı jeton
-  partisine iki kez yazdığı için o partinin satın alımını ve Jeton Noktası'nı da bekliyordu. Kullanıcı "sunucu hatası"
-  görüyordu, para kaymıyordu (işlem geri alınıyordu). Artık bunlar baştan, sırayla kilitleniyor (`server/api/send-locks.mjs`).
-- **Panel sayfası (Claude, sonra):** "Yeni paket" formu, %100'e tamamlanan olasılık düzenleyici ve ikon/video yükleme
-  finans paneli deposunda yapılmadı; uçlar `PANEL_ROUTES`'ta hazır.
-- **Yük:** videolar öteki hediye videoları gibi API sunucusundan iner (CDN yok, "Medya dağıtımı"); yalnız satıştaki
-  paketlerin videosu ve yalnız yeni APK'ya listelenir.
 
 ## Özel albüm: onaysız ücretli fotoğraf, mağaza riski (24 Kasım 2026, sahiplerin kararı)
 
@@ -376,8 +317,6 @@ adlarıyla duyurulur ([`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Global hedi
   - Kasım 2026 incelemesinde düzeltildi: yalnız **odada** gönderilen global hediye duyurulur (birebir sohbet, profil,
     aile sohbeti ve Anlar'dan gönderilen duyurulmaz); özel ya da şifreli odanın, dinlenen odanın, "Bulunduğum odayı
     göster"i kapalı ya da adını gizlemiş birinin odası duyuruda adlandırılmaz.
-- **Hukuk:** Şanslı paketleri hiçbir zaman global olamaz (şans oyunu tanıtılmaz; Şanslı gönderimi bu yoldan geçmez).
-  Bu sınır gevşetilirse Kritik 1'deki soruya dahil edin.
 - **Yük:** her duyuru açık her hatta bir kısa yazı (ucuz); 10 saniyede en çok bir duyuru. Hediyenin videosu başka
   odalarda **oynamaz ve indirilmez** (1 çekirdekli sunucu, CDN yok: binlerce telefon aynı videoyu çekmesin).
 - **Tek süreç (sonra):** duyuru sırası ve canlı hatlar tek API sürecinin belleğinde. Birden fazla API sürecine

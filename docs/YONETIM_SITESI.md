@@ -16,8 +16,6 @@ gibi.
 | Kullanıcılar | Kullanıcılar ve güvenlik › Kullanıcılar | app.users |
 | Canlı ayarlar | Ayarlar › Canlı ayarlar | app.settings |
 | Hediyeler, Emojiler | Hediye ve mağaza › Hediyeler, Emojiler | app.gifts, app.emojis |
-| Şanslı hediyeler (paketler, olasılıklar, yeni paket; paketin ikonu ve videosu: `lucky/art`, `lucky/art/remove`, `lucky/fetch`, panel sayfası yapılacak) | Hediye ve mağaza › Şanslı hediye ayarı | app.lucky |
-| Oyun Salonu | Rapor ve maliyet › Oyun Salonu ve durum | app.reports |
 | Etkinlikler, Duyurular | Duyuru ve etkinlik › Etkinlikler, Duyurular | app.events, app.notices |
 | Para çekme | Para › Para çekme | app.withdrawals |
 | Ajans ödemeleri | Ajanslar › Ajans ödemeleri | app.payouts |
@@ -42,7 +40,7 @@ Sitede herkes kendi hesabıyla girer. Kim neyi yaparsa, işlem uygulamada o kiş
 | Rol | Gördüğü |
 | --- | --- |
 | Süper yönetici | Hepsi |
-| Finans yöneticisi | Para çekme, ajans ödemeleri, iadeler, Şanslı hediye, Canlı ayarlar, raporlar, Ajans merkezi, Jeton Noktası, hediyeler, emojiler |
+| Finans yöneticisi | Para çekme, ajans ödemeleri, iadeler, Canlı ayarlar, raporlar, Ajans merkezi, Jeton Noktası, hediyeler, emojiler |
 | Operasyon yöneticisi | Kullanıcılar, **Yaptırımlar (tam yetki)**, şikâyetler, destek, duyurular, etkinlikler, **Ajans personeli**, **Mağaza eşyaları**, hediyeler, emojiler, raporlar |
 | **Moderatör** (yeni) | Yaptırımlar (moderatör yetkisiyle), Destek |
 | Salt okunur | Ana panel ve raporlar |

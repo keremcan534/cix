@@ -12,9 +12,7 @@ Yeni adlarla uyumlu, rakip uygulamaların görünümünü taşımayan görseller
 8. Cömertlik seviye amblemleri, 11 adet, değerli taş ailesi: Kuvars, Opal, Akik, Ametist, Topaz, Zümrüt, Yakut, Safir, Pırlanta, Hazine, Efsane (her biri o taşın renginde kesme taş; Hazine bir hazine sandığı, Efsane taç olmadan ışık saçan büyük taş).
 9. Yankı seviye amblemleri, 10 adet: Kıvılcım, Işıltı, Parıltı, Şafak, Ay Işığı, Yıldız, Kutup Yıldızı, Gökkuşağı, Kutup Işığı, Efsane Yankı.
 10. Aile güç rozetleri, 6 metal kalkan ya da madalya: Demir, Bronz, Gümüş, Altın, Platin, Efsane (I/II/III rakamla gösterilir, ayrı çizim gerekmez); tekne ve gemi motifi olmasın.
-11. Yıldız Avı (gece göğünde ışık huzmesi oyunu): 3 boy yıldız (küçük yıldız: ×0,1–0,5 değer, parlak yıldız: ×1–5, altın yıldız: ×10–50), 'Kuyruklu yıldız' simgesi, solda duran gözlem kulesi (sıraya ışık veren projektör başlığıyla), yatay ışık huzmesi dokusu (şeffaf PNG, sağa doğru sönen), gece göğü zemini ve oyun kapağı; 3D cam stilinde. Şimdilik ekranda emoji yıldızlar (✨ ⭐ 🌟) ve kuyruklu yıldız (☄️) kullanılıyor.
-12. Lezzet Çarkı: 6 ürün ikonu (döner, hamburger, tavuk but, et, pizza dilimi, salata kasesi) ve kapak.
-13. Gece Yarısı Çarkı ve Sihir Destesi: '77', meyve ve burç motifleri olmadan yeni dilim ve kart görselleri (8 takımyıldız + 'Pusula' kartı).
+11–13. (Eski oyunların görselleri; oyunlar 28 Kasım 2026'da APK'dan çıktı, 30 Kasım 2026'da silindi. Çizilmeyecek.)
 14. 12 illüstre demo avatarı: gerçek yüz yok, karışık cinsiyet ve yaş, marka stilinde (pravatar yerine).
 15. 6 oda süsleme arka planı sahnesi (içerik önerisi docs/ODA_GORSEL_LISTESI.md'de). Oda Süslemesi › Ücretli rafı bunları bekliyor: adları, dosya adları ve ölçüsü (dikey 1080 × 1920) docs/GORSEL_URETIM_LISTESI.md §14'te. Ücretsiz dört süsleme artık mevcut deniz fotoğraflarını kullanıyor; picsum yalnızca eski sürümlerin seçtiği kapak resmi olarak kaldı.
 16. Uygulama logosunun vektör olarak yeniden çizimi: yalnızca bize ait bir öğe (iki eş konuşma balonu ya da iki figürü birleştiren bir ışık; dalga, fener ya da başka deniz motifi olmadan), turkuaz ve mercan renklerde. Sonrasında şekil markası taraması yapılmalı.

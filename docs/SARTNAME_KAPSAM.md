@@ -18,7 +18,7 @@ Bu bir **tıklanabilir prototip**: backend yok, veriler sahte. "Sunucu tarafınd
 | M06 Mesajlaşma, teslim/okundu, ücretli mesaj kuralı, emoji | ✅ | `sohbet/[id]` |
 | M07/M09 Sesli/görüntülü arama, dakika ücreti önceden gösterilir | 🟡 | `arama/[id]` (gerçek ses/görüntü yok) |
 | M08 Sesli odalar (6.2–6.3) | ✅ | `oda/[id]` — aşağıya bak |
-| M10 Mini oyun | ✅ | Odada 🎲 Zar Düellosu (18+; günlük limit sahiplerin isteğiyle kaldırıldı, Kasım 2026) |
+| M10 Mini oyun | ⛔ | Uygulamanın kendi oyunları kaldırıldı (28 Kasım 2026 APK, 30 Kasım 2026 sunucu); oyunlar yalnız API ile sağlayıcıdan gelir ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
 | M11 Hediyeler, fiyat onayı, adet | ✅ | Oda hediye paneli |
 | M12 Coin cüzdanı, hareket geçmişi, bekleyen satın alma | ✅ | `cuzdan` |
 | M13 Elmas, yayıncı kazancı, para çekme | ✅ | `yayinci/*` |
@@ -31,7 +31,6 @@ Bu bir **tıklanabilir prototip**: backend yok, veriler sahte. "Sunucu tarafınd
 | M22 Görevler, günlük giriş serisi, davet | ✅ | `gorevler` |
 | M23 Gizlilik, efektleri kapatma (VIP-01), hesap silme | ✅ | `ayarlar` |
 | 31.2 Hediye duvarı | ✅ | kullanıcı profili › Onur; oda, profil ve aramadan gönderilen ve alınan hediyeler kalıcı olarak duvara yazılır |
-| 31.2 Şans çarkı (açık olasılıklar) | ✅ | `cark` |
 | 31.9 Kozmetik mağaza: çerçeve, giriş efekti, binek, sohbet balonu, özel ID | ✅ | `magaza` |
 | Emoji marketi (ücretsiz temel, ücretli paket, VIP paketi, son kullanılanlar, kilitli önizleme) | ✅ | `magaza` › Emoji, oda & sohbet emoji paneli |
 
@@ -50,7 +49,7 @@ Bu bir **tıklanabilir prototip**: backend yok, veriler sahte. "Sunucu tarafınd
 | Etiketli sistem botu, sahibi kapatabilir (BOT-01) | ✅ |
 | PK: davet → kabul → geri sayım → tur → sonuç, MVP destekçi, kazanana oda XP | ✅ |
 | Oda katkı sıralaması (Lv.3 ile açılır) | ✅ |
-| Oda zarfı: dağıtma ve kapma, cüzdan defterine yazılır | ✅ |
+| Oda zarfı: dağıtma ve kapma | ⛔ kaldırıldı (30 Kasım 2026) |
 | Ortak müzik: lisanslı katalog, sıra, oynat/duraklat/sonraki, yetki; Spotify/YouTube yalnız kendi oynatıcısında açılır | ✅ |
 | Giriş efekti / binek, efekt kapatma | ✅ |
 
@@ -81,7 +80,7 @@ Bu bir **tıklanabilir prototip**: backend yok, veriler sahte. "Sunucu tarafınd
 | Arkadaş daveti; davet ödülü = davet edilenin her başarılı jeton alımında 1 birim | ✅ Görevler > Davet ödüllerim |
 | Kişisel oda önerileri ("Senin için", gerekçeli) | ✅ |
 | Hayran kulübü (seviye, puan geçmişi, ücretsiz kazanım yolları) | ✅ |
-| Oyun merkezi VIP2'de açılır; katalog önceden görünür; sonuç sağlayıcı doğrulamalı | ✅ (sağlayıcı simülasyon ⛔) |
+| Oyunlar: yalnız API ile bağlanan sağlayıcıların oyunları; her oyunun kendi en düşük seviyesi | ✅ sunucuda ([`API_OYUNLARI.md`](API_OYUNLARI.md)); bugün sağlayıcı yok |
 | Günlük / haftalık / aylık sıralamalar + ölçüt açıklaması, ajans ve oda XP sıralaması | ✅ |
 | Yayıncı analizi; 5.000 💎 = 1 USD; ajans %40 komisyonu ayrıca ödenir, yayıncıdan kesilmez | ✅ |
 | Oda sahibi bonusu %20 (kendi odasındaki uygun hediyeler) | ✅ |
@@ -97,7 +96,7 @@ Bu bir **tıklanabilir prototip**: backend yok, veriler sahte. "Sunucu tarafınd
 | Tam ekran "Oda Ayarları": oda tipi, tema, kilit (Lv4 veya VIP), oda günlüğü, yayına katılma modu (mikrofon sayısı), mikrofon kontrolü, mikrofon izni (Lv4, oda üyeleri), patron koltuğu (Lv3), üyelik başvurusu (gerekmiyor/başvuru/kapalı), üyeleri/işlevleri kim yönetir, otomatik eleme (7/14/30 gün, her gün 00:00 UTC+3), kara liste, profilde oda görünürlüğü, video gizlilik koruması | ✅ |
 | Oda Ayarları › Görünüm: **Oda Süslemesi** (odanın arka planı; Ücretsiz: tema görünümü + oda seviyesiyle açılan 4 sahne, Ücretli: süreli raf, Özel: 5.000 jeton karşılığı kendi görselin 30 gün, 1080 × 1920'ye kırpılır) ve ondan ayrı **Oda Kapağı** (listelerdeki resim, 800 × 800'e kırpılan ücretsiz yükleme). Canlıda jetonu sunucu alır, görseli saklar ve odadaki herkese gösterir; demoda aynı ekranlar yerel durumla çalışır | ✅ (Ücretli rafın görselleri bekleniyor: "Yakında"; docs/GORSEL_URETIM_LISTESI.md §14) |
 | Patron koltuğu (Güncelleme 4): Otomatik modda boş koltuğa tek seferde en az 25.000 jeton gönderen oturur, 10 dakika kalır, her hediyesi 10 dakika uzatır; 5 saniyeden sonra oturanın toplamından büyük tek gönderim koltuğu alır. Davet modunda koltuğa oda sahibi oturtur. Rakamlar Canlı ayarlar › Odalar'dan; kararı sunucu verir (`server/api/boss-seat.mjs`) | ✅ (`Yeni Arkadaşlar`, `Karaoke Akşamı` odalarında açık) |
-| Oda menüsü ızgara panel: Etkileşimli Oyunlar, Jetonlu Oyunlar (VIP2, sağlayıcı akışı), Oda Araçları, Oda Ayarları (Paylaş, Efektler, Süsler, Ses, mikrofon gürültü giderme, Mesaj ayarları) | ✅ |
+| Oda menüsü ızgara panel: Oyunlar (yalnız açık bir API oyunu varken), Oda Araçları, Oda Ayarları (Paylaş, Efektler, Süsler, Ses, mikrofon gürültü giderme, Mesaj ayarları) | ✅ |
 | "Ben" sayfası: profil tamamlama, takipçi/takip/arkadaş/ziyaretçi, Yükleme kartı + VIP/Abonelik/Rütbe kartları, Jeton Kazan / Aile / Davet, Gelir, Çarşı, Kimlik doğrulama, Çanta, Kullanıcı Seviyesi, Müşteri hizmetleri, Güvenlik, Ayarlar | ✅ |
 | VIP 1–10 (yüklenen 1 jeton = 1 deneyim puanı, 500k → 400M), 31 hak; VIP abonelik (1/3/6 ay) ve ayrıcalık karşılaştırması; Rütbe (Çavuş, Yüzbaşı, Binbaşı, Albay, Paşa · 30 gün) 27 hak | ✅ `src/data/status.ts` |
 | Yükleme ekranı: TRY paketleri, "Sadece İlk Defa" bonusu, VIP bandı | ✅ (ödeme simüle) |

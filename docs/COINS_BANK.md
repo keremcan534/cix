@@ -7,7 +7,7 @@ Finans yönetimi (kurallar, ödeme onayı/reddi, mutabakat) mobil uygulamada yer
 ## Para birimleri
 - **Coins**: satın alınır, hediyede harcanır.
 - **Diamonds**: yayıncı kazanç ölçüsü; Coins ile aynı bakiye değildir (`creatorDiamondsPerCoin`, `diamondsPerUsd` = 5.000 💎 = 1 USD).
-- **Oyun bakiyesi**: Oyun Salonu ve Zar Düellosu kazançları. Bahisler önce buradan düşer; hediye edilemez, elmasa veya paraya çevrilemez.
+- **Oyun bakiyesi**: API oyunlarının kazançları ([`API_OYUNLARI.md`](API_OYUNLARI.md)); eski oyunların bakiyesi 30 Kasım 2026'da sıfırlandı. Bahisler önce buradan düşer; hediye edilemez, elmasa veya paraya çevrilemez.
 - **Bonus Credits**: kampanya/davet bakiyesi; varsayılan olarak çekilemez (`bonusCashable = 0`).
 
 ## Akışlar

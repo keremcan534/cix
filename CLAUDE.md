@@ -79,15 +79,16 @@ panel's `UPLOADS`.
 **User content.** Validate on the server (type, size, magic bytes, dimensions), never trust the client. User text goes
 through the contact filter; Turkish error sentences that say what to do.
 
-**Store and legal.** 18+ app. Chance features with purchased coins (Şanslı hediye, Oyun Salonu, Rüzgâr Gülü, Oda roketi,
-API games that pay) and cash-outs (para çekme, Jeton Noktası, agency payouts) are a legal question the owners haven't
-closed (`docs/YAYIN_HAZIRLIGI.md` §1, `docs/DENETIM.md`): never widen them without saying so. Since 28 Nov 2026 the app's
-own games and Şanslı hediye are out of the APK (no code, art or sounds) and off on the server (`BUILTIN_GAMES`); games
-come only from providers by API (`docs/API_OYUNLARI.md`), off until staff add one. Don't bring the built-in games back
-into the app without the owners; a provider's chance game opened after store review is the "hidden feature" risk.
-Şanslı çanta is out of the APK too and off on the server (`lucky_bags_open`); Oda roketi stays. Nothing that ships in
-the APK (code, comments, strings, asset names) and nothing the new app reads from the server may carry a gambling or
-retired-game word: `app/tests/store-words.test.ts` and `server/api/test/app-words.test.mjs` enforce it.
+**Store and legal.** 18+ app. Chance features with purchased coins (Oda roketi, API games that pay) and cash-outs (para
+çekme, Jeton Noktası, agency payouts) are a legal question the owners haven't closed (`docs/YAYIN_HAZIRLIGI.md` §1,
+`docs/DENETIM.md`): never widen them without saying so. On 30 Nov 2026 the owners had the app's own games and the room
+hand-outs deleted everywhere (Oyun Salonu, Rüzgâr Gülü, Canlı Yörünge, the room table games, Şanslı hediye, Şanslı
+çanta): no code, routes, settings or tables (migration 183 settled their money and dropped them), and none in the APK.
+Only the API games structure stays (`game-providers.mjs`, `docs/API_OYUNLARI.md`), off until staff add a provider; Oda
+roketi, PK and hamle stay. Don't bring any of the deleted games back without the owners; a provider's chance game opened
+after store review is the "hidden feature" risk. Nothing that ships in the APK (code, comments, strings, asset names)
+and nothing the app reads from the server may carry a gambling or retired-game word: `app/tests/store-words.test.ts`
+and `server/api/test/app-words.test.mjs` enforce it.
 
 ## Checklist for any feature
 

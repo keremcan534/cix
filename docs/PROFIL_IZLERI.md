@@ -209,8 +209,8 @@ görünmez. Bir türü tek başına durdurmak için tür "kapalı" yapılır.
 
 ## Neler iz bırakmaz
 
-Yalnız jetonla gönderilen hediye (hediye paneli, profil, sohbet) iz bırakır ve temizler. **Çantam**'dan ve **Şanslı
-çanta**'dan gelen iz hediyesi düz hediyedir.
+Yalnız jetonla gönderilen hediye (hediye paneli, profil, sohbet) iz bırakır ve temizler. **Çantam**'dan gelen iz hediyesi
+düz hediyedir.
 
 ## Riskler (ayrıntı: [`DENETIM.md`](DENETIM.md))
 

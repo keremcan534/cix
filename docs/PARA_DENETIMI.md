@@ -106,18 +106,18 @@ Bunların hepsi otomatik testlerle denendi.
 
 ## Kalanlar
 
+**30 Kasım 2026:** yukarıdaki düzeltmelerde geçen oda çantası ve şans hediyesi sunucudan ve veritabanından
+silindi (`183_oyun_temizlik`); onlara ait açık maddeler (şans hediyesinin günlük ödeme sınırı, silinmiş hesabın çantadan
+pay alması) bu yüzden kapandı.
+
 **Sizden karar gerekenler:**
 - **Ekranda görülen fiyat kontrolü olmayan yerler:**
-  - Ücretli mesaj ve arama fiyatı (Canlı ayarlar), bağ, aile kurma, animasyon ve koltuk rengi. Şanslı hediye
-    Güncelleme 7 madde 10'da kapandı (yeni APK fiyatı ve ayar sürümünü gönderir; eski APK'lar için Zorunlu sürüm).
+  - Ücretli mesaj ve arama fiyatı (Canlı ayarlar), bağ, aile kurma, animasyon ve koltuk rengi.
   - Kuralımız şu: Fiyat değiştiyse işlem reddedilir, eski fiyattan para alınmaz. Bunun için uygulamanın gördüğü fiyatı
     göndermesi gerekiyor, yani yeni APK. Öneri: Hediyede yaptığımız gibi yapalım.
 - **Jeton Noktası'nda elmas bozdurma ile Çevir farklı kurla çalışıyor:**
   - Bozdurma derlenmiş kuru kullanıyor, Çevir ise panelden ayarlanan canlı kuru. Kur değişince ikisi ayrışır.
   - Öneri: İkisi de canlı kuru kullansın.
-- **Şanslı hediyenin günlük ödeme sınırı aşılabiliyor:**
-  - Sınır tek bir çekilişe bakıyor, ama bir gönderimde birden çok çekiliş oluyor.
-  - Şans özelliği hukuken açık bir konu ([`DENETIM.md`](DENETIM.md) Kritik 1).
 - **Ajans transfer ücreti:** Ücreti yayıncının ödediği ayar ile üst ajans değişikliği bir araya gelince işlem hata
   veriyor. Bu durumda ücreti kimin ödeyeceğine karar verilmeli.
 
@@ -136,7 +136,6 @@ Bunların hepsi otomatik testlerle denendi.
     atlayabilir. Mutabakat bunu da yakalar.
 - **Ajans komisyonu:** Tek bir bozuk gelir kaydı, bütün bekleyen komisyonların hesaplanmasını durdurabiliyor. Her
   kaydın kendi içinde hata verip geçmesi gerekiyor.
-- **Silinmiş hesaplar:** Silinmiş bir hesap Şanslı çantadan pay alabiliyor. Küçük bir düzeltme.
 
 ## Kendiniz denetlemek için
 
