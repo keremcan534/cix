@@ -24,7 +24,7 @@ Read `docs/DENETIM.md` (open risks, launch blockers) before any non-trivial task
 | `server/api/` | Node 22 API (no framework, `pg`), one module per feature, `index.mjs` routes, `migrations/*.sql` applied in order at start. Tests: `server/api/test/*.test.mjs` (a real Postgres, the API as a child process, `harness.mjs`). |
 | `server/infra/` | Production templates: `compose.yaml` (postgres, livekit, api, caddy, finance), `Caddyfile`, `livekit.yaml`, `backup.sh`, `setup.sh`. |
 | `docs/` | Feature docs in Turkish. `SUNUCU.md` (server, every endpoint), `YAYIN_HAZIRLIGI.md` (launch checklist), `DURUM_LISTESI.md` (what the APK really does), `DENETIM.md` (audit), `HEDIYE_YONETIMI.md`, `EMOJI_YONETIMI.md`, … |
-| `.github/workflows/` | `server.yml` (tests on PR; deploy on merge), `preview.yml` (web + APK on merge), `app-check.yml` (typecheck, lint, tests on PR), `uptime.yml` (15-minute probe). |
+| `.github/workflows/` | `server.yml` (tests on PR; deploy on merge), `preview.yml` (web + APK on merge), `app-check.yml` (typecheck, lint, tests on PR), `uptime.yml` (15-minute probe), `play.yml` (signed Google Play AAB, run by hand; a throwaway-key check on PR). |
 | Finance panel | Separate repo, by default `keremcan534/similarclup-finance-control` (Node 24, SQLite, Preact); the deploy takes it from the Actions variable `FINANCE_REPO` when set (`docs/PANEL_DEPOSU.md`). Runs the app's admin API through `server/api/panel.mjs` (`PANEL_ROUTES`, `X-Panel-Key`). |
 
 Default branch: `ccr-0c79d9d5-0hfb46`. Merging to it deploys the server (`server.yml`, after its tests) and builds the
