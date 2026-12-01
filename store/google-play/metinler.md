@@ -91,7 +91,8 @@ Play'in "yanıltıcı beyan", "kumar" ve "finansal hizmetler" kurallarına takı
   (Neon Diva) · 6 Görkemli girişler (taht, "THE KING HAS ARRIVED") · 7 Tanışalım (mesajlar).
 - **Play riski, 4 ve 5:** Liva İki Yüz ve Neon Diva açık giyimli kadın çizimleri. Play mağaza görsellerinde "cinsel
   çağrışımlı" görseli reddedebilir (uygulama 18+ olsa da mağaza sayfası herkese görünür). Red gelirse önce bu iki kare
-  çıkarılır; 6'daki İngilizce yazı da Türkçe sayfada yadırganabilir.
+  çıkarılır; 6'daki İngilizce yazı da Türkçe sayfada yadırganabilir. Sahip kararı (1 Aralık 2026): risk bilinerek
+  ikisi de kalıyor.
 - **Play riski (sahiplerin kararı):** Sohbet/tanışma uygulamalarında gerçek kullanıcı izlenimi veren kurgusal
   profiller Play'in "yanıltıcı beyan" kuralına takılabilir. "Görseller temsilidir" notu bunu azaltır ama kaldırmaz;
   inceleme itiraz ederse yüzsüz (baş harfli avatar) sürüme dönülür.
