@@ -102,14 +102,22 @@ jobs:
           node -e 'const fs = require("fs"); const a = JSON.parse(fs.readFileSync("app.json", "utf8")); a.expo.android.versionCode = 1000 + Number(process.env.RUN); fs.writeFileSync("app.json", JSON.stringify(a, null, 2)); console.log(`versionCode ${a.expo.android.versionCode}, versionName ${a.expo.version}`);'
           echo "code=$((1000 + RUN))" >> "$GITHUB_OUTPUT"
       - run: npx expo prebuild --platform android --no-install
+      # A private repository's runner is small (2 cores, ~7 GB): R8 (4 GB of Gradle heap) next to the native compilers
+      # filled it, it stopped answering and GitHub shut it down twice (1 Dec 2026). Swap on the runner's spare disk keeps
+      # it alive; at most two Gradle workers keep R8 and the compilers from all running at once.
+      - name: More memory
+        working-directory: .
+        run: |
+          sudo fallocate -l 8G /mnt/play-swap && sudo chmod 600 /mnt/play-swap && sudo mkswap /mnt/play-swap > /dev/null && sudo swapon /mnt/play-swap
+          free -h
+          nproc
       # Android Gradle's injected signing (as Android Studio's "Generate Signed Bundle" passes it); GitHub hides the
-      # password in the log. Phones' two architectures only, as the preview APK: with x86 and x86_64 too (emulators,
-      # some Chromebooks) the native builds ran the runner out of memory and it was shut down (1 Dec 2026). arm64-v8a
-      # is Play's 64-bit requirement.
+      # password in the log. Phones' two architectures only, as the preview APK (x86 and x86_64 are for emulators and
+      # some Chromebooks); arm64-v8a is Play's 64-bit requirement.
       - name: Build AAB
         working-directory: app/android
         run: |
-          ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+          ./gradlew bundleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
             "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/upload.jks" \
             "-Pandroid.injected.signing.store.password=$KEY_PASSWORD" \
             -Pandroid.injected.signing.key.alias=upload \
