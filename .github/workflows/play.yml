@@ -103,11 +103,13 @@ jobs:
           echo "code=$((1000 + RUN))" >> "$GITHUB_OUTPUT"
       - run: npx expo prebuild --platform android --no-install
       # Android Gradle's injected signing (as Android Studio's "Generate Signed Bundle" passes it); GitHub hides the
-      # password in the log.
+      # password in the log. Phones' two architectures only, as the preview APK: with x86 and x86_64 too (emulators,
+      # some Chromebooks) the native builds ran the runner out of memory and it was shut down (1 Dec 2026). arm64-v8a
+      # is Play's 64-bit requirement.
       - name: Build AAB
         working-directory: app/android
         run: |
-          ./gradlew bundleRelease --no-daemon \
+          ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
             "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/upload.jks" \
             "-Pandroid.injected.signing.store.password=$KEY_PASSWORD" \
             -Pandroid.injected.signing.key.alias=upload \
