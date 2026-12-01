@@ -62,3 +62,51 @@ describe('Geçmiş ve tekilleştirme', () => {
     assert.deepEqual(merged.map((m) => m.id), ['c1', 'g2', 's3', 'c4']);
   });
 });
+
+describe('Üst üste hediye (sahipler, 1 Ara 2026: tekrar çarkı)', () => {
+  const g = (id: string, count = 1, over: Partial<NonNullable<FeedMsg['gift']>> = {}, at = 0): FeedMsg => ({
+    id,
+    system: true,
+    text: `🎁 Ali, Ayşe kişisine 🌹 Gül x${count} gönderdi!`,
+    gift: { fromId: 'u1', toIds: ['u2'], emoji: '🌹', name: 'Gül', count, giftId: 'gul', ...over },
+    at,
+  });
+
+  test('aynı kişi aynı kişiye aynı hediyeyi art arda gönderince tek satır olur, adet toplanır', () => {
+    let list = mergeFeed([], [g('g1')]);
+    list = mergeFeed(list, [g('g2')]);
+    list = mergeFeed(list, [g('g3', 5)]);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].gift!.count, 7);
+    assert.equal(list[0].text, '🎁 Ali, Ayşe kişisine 🌹 Gül x7 gönderdi!');
+  });
+
+  test('aynı olay yeniden gelirse adet artmaz', () => {
+    let list = mergeFeed([], [g('g1'), g('g2')]);
+    list = mergeFeed(list, [g('g2'), g('g1')]);
+    assert.equal(list[0].gift!.count, 2);
+  });
+
+  test('araya başka satır, başka hediye, başka gönderen ya da alıcı girerse ayrı satır', () => {
+    const list = mergeFeed([], [
+      g('a'),
+      chat('c'),
+      g('b'),
+      g('d', 1, { giftId: 'kalp', name: 'Kalp', emoji: '❤️' }),
+      g('e', 1, { giftId: 'kalp', name: 'Kalp', emoji: '❤️', fromId: 'u9' }),
+      g('f', 1, { giftId: 'kalp', name: 'Kalp', emoji: '❤️', fromId: 'u9', toIds: ['u3'] }),
+    ]);
+    assert.deepEqual(list.map((m) => m.id), ['a', 'c', 'b', 'd', 'e', 'f']);
+  });
+
+  test('aynı kişilere (sırası farklı da olsa) giden çoklu gönderim de toplanır', () => {
+    const list = mergeFeed([], [g('a', 2, { toIds: ['u2', 'u3'] }), g('b', 3, { toIds: ['u3', 'u2'] })]);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].gift!.count, 5);
+  });
+
+  test('bir dakikadan uzun ara verilince yeni satır başlar', () => {
+    const list = mergeFeed([], [g('a', 1, {}, 1000), g('b', 1, {}, 1000 + 61_000)]);
+    assert.equal(list.length, 2);
+  });
+});
