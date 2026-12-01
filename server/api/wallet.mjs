@@ -40,11 +40,11 @@ export const CHANNELS = {
   cevir: { label: 'Elmastan çevrildi', lock: 'jeton' },
   // Daily check-in, tasks, İlk adımlar: spent only in the shop (spendCoins `use`), so never gifted.
   odul: { label: 'Ödül jetonu', lock: 'store' },
-  // Şanslı hediye rewards (lucky.mjs) and Oda roketi coin prizes (room-rocket.mjs): spent like any coin; what they pay
-  // for never counts for Cömertlik.
-  ugurlu: { label: 'Şanslı ödülü', lock: 'store' },
-  // Coins from someone's Şanslı çanta (lucky-bags.mjs); the store lock, whatever paid for them.
-  canta: { label: 'Şanslı çanta', lock: 'store' },
+  // Oda roketi coin prizes (room-rocket.mjs; the id is older than the rocket): spent like any coin; what they pay for
+  // never counts for Cömertlik.
+  ugurlu: { label: 'Oda roketi ödülü', lock: 'store' },
+  // Coins handed out in a room before 30 Nov 2026 (lots that still exist; nothing makes new ones): the store lock.
+  canta: { label: 'Odada dağıtılan jeton', lock: 'store' },
   // Not a coin lot: a gift sent free from Çantam (backpack.mjs). Its diamonds lock as free coins' do.
   cantam: { label: 'Çanta hediyesi', lock: 'store' },
   // Not a coin lot: an agency assistant's share of the agency's commission (agency-lib.mjs settleAssistant).
@@ -132,7 +132,7 @@ export async function paidCoins(c, userId) {
 /**
  * Spends coins from the account's open lots and writes the ledger row; returns the portions used ({ lot,
  * channel, amount, lockHours }). The account row must be locked. A short balance is a 409 and changes nothing.
- * `use`: 'paid' (the default: gifts, bonds, Jeton Noktası, the wheel) never touches reward coins; 'items' (the
+ * `use`: 'paid' (the default: gifts, bonds, Jeton Noktası) never touches reward coins; 'items' (the
  * shop only) spends them first. The check runs before the lot-less shortfall, so reward coins can never pass as
  * 'legacy' coins. `capped`: the person's daily spending limit holds (spend-limit.mjs, 409 code daily_limit); only a
  * Jeton Noktası sale passes false.

@@ -38,9 +38,6 @@ describe('app config', () => {
       // Canlı ayarlar › Yönetim sitesi not saved: the deploy's ADMIN_SITE, so the staff's Yönetim opens the site.
       adminSite: 'https://panel.ornek.com',
       featuresOff: ['gifts', 'topup', 'dm', 'rooms', 'exchange', 'jeton', 'purchases', 'withdraw'],
-      // Canlı ayarlar › Kapalı oyunlar and Yalnız yöneticilere açık oyunlar (game-switch.mjs): none saved.
-      gamesOff: [],
-      gamesStaff: [],
       v: 0,
       // The harness turns on development sign-in only; e-mail, Google, SMS and WhatsApp are unset.
       signIn: { dev: true, google: false, email: false, phone: false },
@@ -51,7 +48,7 @@ describe('app config', () => {
   test('configOf: bad values are dropped, empty means nothing set', () => {
     const none = { signIn: { dev: false, google: false, email: false, phone: false }, verify: { sms: false, whatsapp: false } };
     assert.deepEqual(configOf({}), { minVersion: null, updateUrl: null, notice: null, featuresOff: [], ...none });
-    assert.deepEqual(configOf({ APP_MIN_VERSION: 'v1', APP_UPDATE_URL: 'http://insecure', FEATURES_OFF: ' ,games,games' }), { minVersion: null, updateUrl: null, notice: null, featuresOff: ['games'], ...none });
+    assert.deepEqual(configOf({ APP_MIN_VERSION: 'v1', APP_UPDATE_URL: 'http://insecure', FEATURES_OFF: ' ,dm,dm,games' }), { minVersion: null, updateUrl: null, notice: null, featuresOff: ['dm'], ...none });
     assert.equal(configOf({ APP_NOTICE: 'x'.repeat(400) }).notice.length, 300);
     // Sign-in and phone-check methods: a mail provider needs its key and MAIL_FROM, WhatsApp its number and secret.
     const on = { ALLOW_DEV_AUTH: '1', GOOGLE_CLIENT_IDS: 'x.apps.googleusercontent.com', MAIL_PROVIDERS: 'brevo', BREVO_API_KEY: 'k', SMS_PROVIDER: 'netgsm', WHATSAPP_NUMBER: '+90 555 000 00 00', WHATSAPP_APP_SECRET: 's' };

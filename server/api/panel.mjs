@@ -114,17 +114,10 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/purchases/refund',
   'POST /api/admin/purchases/voided-sync',
   'GET /api/admin/wallet/audit',
-  // Şanslı hediyeler (lucky.mjs).
-  'GET /api/admin/lucky',
   // Oda roketi (room-rocket.mjs): the levels' goals and prizes.
   'GET /api/admin/rocket',
   'POST /api/admin/rocket/config',
   'POST /api/admin/rocket/video',
-  'POST /api/admin/lucky/config',
-  // A Şanslı package's icon and video (lucky-art.mjs), a link fetched for them; uploads as a gift's (gifticon, giftvideo, giftsource).
-  'POST /api/admin/lucky/art',
-  'POST /api/admin/lucky/art/remove',
-  'POST /api/admin/lucky/fetch',
   // Canlı ayarlar (live-settings.mjs).
   'GET /api/admin/live-settings',
   'POST /api/admin/live-settings',
@@ -136,8 +129,7 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/games/provider/secret',
   'POST /api/admin/games/game',
   'GET /api/admin/games/report',
-  // Reports and the server's state: Oyun Salonu (casino.mjs), the warnings (alerts.mjs), the sending to this panel.
-  'GET /api/admin/casino/report',
+  // The server's state: the warnings (alerts.mjs), the sending to this panel.
   'GET /api/admin/alerts',
   'GET /api/admin/money-check',
   // Sunucu kapasitesi (server-load.mjs): the machine's load measured on it, for the panel's capacity simulation.

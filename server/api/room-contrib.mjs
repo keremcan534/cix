@@ -1,7 +1,6 @@
 // Oda katkı sıralaması: who sent (Cömertlik) and who received (Yankı) the most gift coins in one server room this
 // hour, day or week. Turkey's calendar, as the other rankings (gifts.mjs): the hour and the day start on the clock
-// in Istanbul, the week on Monday 00:00. 1 coin of a gift = 1 point: the gift's coins as gift_events keeps them
-// (a Şanslı hediye counts its recipient's share, as Sıralama and the Patron koltuğu do).
+// in Istanbul, the week on Monday 00:00. 1 coin of a gift = 1 point: the gift's coins as gift_events keeps them.
 //
 //   GET /api/rooms/contrib?room=&side=sent|received&period=hour|day|week
 //     → { rows: [{ rank, user: { id, name, avatarUrl }, score }], me: { rank, score }, since }

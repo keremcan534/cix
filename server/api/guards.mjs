@@ -1,7 +1,7 @@
 // Koruma (docs/KORUMA.md, 090): someone sends a person the Koruma Kartı gift (GUARD_CARD, an ordinary gift of the
 // catalog: the same price, coins, diamonds and income as any) and becomes their guardian. From then on every gift the
 // guardian sends that person, from anywhere, adds its coins as Koruma points (1 coin = 1 point: the gift_events
-// trigger, so rooms, chats, profile, Aile, Bağlar, lucky gifts and the bag all count). At Türkiye's midnight a pair whose
+// trigger, so rooms, chats, profile, Aile and Bağlar all count). At Türkiye's midnight a pair whose
 // guardian sent nothing the day before loses points: a tenth at 5 000 or more, else 1 000 (not below 0); the day the
 // card was sent costs nothing the night after (the card is itself that day's gift). Only the guardian ends it, and
 // the points go with it. The guardian with the most points shows on the ward's profile (the Koruma area) once they

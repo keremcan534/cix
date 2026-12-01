@@ -5,8 +5,6 @@
 //
 //   GET /api/live   (Bearer)  → text/event-stream: "data: {"type":"message","from":"…"}" lines, a comment
 //                               every LIVE_BEAT_MS (20 s) so idle connections stay open and dead ones are found.
-//   GET /api/live?wins=1      the same, and the wins announced to everyone (lineWin): an app that shows them asks.
-//   GET /api/live?rocket=1    the same, and Canlı Yörünge's round while its screen is open (lineRocket, rocket-live.mjs).
 //   GET /api/live?global=1    the same, and the global gifts of my country (lineGlobal, global-gifts.mjs).
 //   GET /api/live?family=1    the same, and my family chat's changes (lineFamily, family-chat.mjs): a newer app asks;
 //                             an older one would take each line of a busy family for "read everything again".
@@ -14,19 +12,13 @@
 // Server-Sent Events: plain HTTP, no extra package, and Caddy passes the stream through as it is written. An event
 // says only what changed (its type and ids, never a message's text or a name): the phone reads the thing itself
 // through the usual routes, with their usual checks, so a line can't show anyone anything they couldn't read.
-// Three kinds are different: a win announced to everyone ('win', lineWin) carries what its banner shows, Canlı
-// Yörünge's round ('rocket', lineRocket) what its screen shows (the climb, the fuel on board with masked names), and a
-// global gift ('global_gift', lineGlobal) its banner's names, gift and room, since all three are public by design and a
-// read by every phone after every change would cost far more than the line itself.
+// One kind is different: a global gift ('global_gift', lineGlobal) carries its banner's names, gift and room, since it
+// is public by design and a read by every phone after every change would cost far more than the line itself.
 // The lines live in this process's memory (one API process). The polls stay: they cover a line that is down.
-import { auth, filesOut, limit } from './core.mjs';
+import { auth, limit } from './core.mjs';
 
 /** Open lines by user id. A phone that reconnects before its old line is noticed gone has two for a moment. */
 const lines = new Map();
-/** The lines that asked for the wins (an older app would take each one for "read everything again"). */
-const winLines = new WeakSet();
-/** The lines of an app that shows Canlı Yörünge (an older one would take its events for "read everything again"). */
-const rocketLines = new WeakSet();
 /** The lines of an app that shows the global gifts (global-gifts.mjs; an older one: "read everything again"). */
 const globalLines = new WeakSet();
 /** The lines of an app that reads the family chat's changes from the line (family-chat.mjs). */
@@ -39,8 +31,6 @@ export async function openLine(req, res) {
   const me = await auth(req);
   const id = String(me.id);
   const ask = new URL(req.url ?? '/', 'http://line').searchParams;
-  if (ask.get('wins') === '1') winLines.add(res);
-  if (ask.get('rocket') === '1') rocketLines.add(res);
   if (ask.get('global') === '1') globalLines.add(res);
   if (ask.get('family') === '1') familyLines.add(res);
   // no-transform: nothing on the way (Caddy's compression) may hold the events back to pack them.
@@ -98,62 +88,6 @@ export function lineFamily(userIds, data = {}) {
   for (const uid of new Set(userIds.map(String))) {
     for (const res of lines.get(uid) ?? []) {
       if (!familyLines.has(res)) continue;
-      try {
-        res.write(event);
-      } catch {
-        // A line that just broke: its 'close' removes it.
-      }
-    }
-  }
-}
-
-const clip = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
-const whole = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
-/**
- * A win told to everyone with the app open (a Şanslı send's reward, lucky.mjs): every line that asked for wins gets
- * the banner's words, but not the winner's own lines (their phone showed it already) nor anyone in a block either
- * way with them (`skip`). Without `uid` and `name` the winner hid their name ("Bir kullanıcı"). Never throws.
- */
-export function lineWin(win, skip = new Set()) {
-  if (!lines.size) return;
-  // The winner's photo as the phones load it (core.mjs filesOut), like every HTTP answer: the storage's own address
-  // can't be reached from some networks, so a banner with it showed a blank face there (Güncelleme 7, item 1).
-  const event = `data: ${filesOut(JSON.stringify({
-    type: 'win',
-    id: whole(win.id),
-    uid: clip(win.uid, 64),
-    name: clip(win.name, 60),
-    avatar: clip(win.avatar, 500),
-    gift: clip(win.gift, 30) ?? 'Şanslı hediye',
-    emoji: clip(win.emoji, 8),
-    mult: whole(win.mult),
-    coins: whole(win.coins),
-    wins: Math.max(1, whole(win.wins)),
-    room: clip(win.room, 80),
-  }))}\n\n`;
-  for (const [uid, mine] of lines) {
-    if (skip.has(uid)) continue;
-    for (const res of mine) {
-      if (!winLines.has(res)) continue;
-      try {
-        res.write(event);
-      } catch {
-        // A line that just broke: its 'close' removes it.
-      }
-    }
-  }
-}
-
-/**
- * Canlı Yörünge's round (rocket-live.mjs) to these people's lines that asked for it: `round` is the screen's public
- * view as JSON (the round, its fuel with masked names, the last crash points), written as it is. Never throws.
- */
-export function lineRocket(userIds, round) {
-  if (!lines.size || typeof round !== 'string') return;
-  const event = `data: ${JSON.stringify({ type: 'rocket', round })}\n\n`;
-  for (const uid of new Set([...userIds].map(String))) {
-    for (const res of lines.get(uid) ?? []) {
-      if (!rocketLines.has(res)) continue;
       try {
         res.write(event);
       } catch {

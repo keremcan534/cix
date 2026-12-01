@@ -50,7 +50,6 @@ import { announceRoom, roomService } from './live.mjs';
 import { announceBoss, bossGift } from './boss-seat.mjs';
 import { GUARD_CARD, guardRules, guardStarted, startGuard } from './guards.mjs';
 import { fuelRocket, launchRockets, rocketFx, rocketVideosRev } from './room-rocket.mjs';
-import { luckyArtRev, luckyFx } from './lucky-art.mjs';
 import { lockSendAccounts } from './send-locks.mjs';
 import { addHeldRoomXp, holdRoomXp } from './room-xp-add.mjs';
 import { announceMarks, markGift, markOfEvent, markPushBody, marksInfo, marksLevel, withMarks } from './profile-marks.mjs';
@@ -141,7 +140,6 @@ export const liveKitRoom = (room) => {
 
 /**
  * Tells everyone in the room's voice connection about a paid gift. Best effort: never slows or fails the gift.
- * A packet with its own type (lucky.mjs: 'lucky') keeps it.
  */
 export function announceGift(room, packet) {
   // Cilveli Mod (cilve.mjs): a value read just before this gift is not served again.
@@ -190,12 +188,11 @@ export const giftRoutes = {
       campaign: c && Date.parse(c.startsAt) <= now && now < Date.parse(c.endsAt) ? { percent: c.percent, startsAt: c.startsAt, endsAt: c.endsAt, label: c.label } : null,
       exchange: { usdTry: s.usdTry, coinValueTl: s.coinValueTl, payoutUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd, minDiamonds: EXCHANGE.minDiamonds },
       // The gift and entry videos the phones download and keep (fx.mjs, and the admins' gifts'); an older app ignores it.
-      // Şanslı packages' videos (lucky-art.mjs) only for an app that plays them (lucky=1).
-      fx: [...fxCatalog(s.giftsHidden, replacedClips()), ...giftFx(s.giftsHidden, family), ...shopFx(), ...rocketFx(), ...(url?.searchParams.get('lucky') === '1' ? luckyFx() : [])],
+      fx: [...fxCatalog(s.giftsHidden, replacedClips()), ...giftFx(s.giftsHidden, family), ...shopFx(), ...rocketFx()],
       // The emoji panel's packs and stickers as they are now (emoji.mjs): only for an app that asks (emoji=1).
       ...(url?.searchParams.get('emoji') === '1' ? { emoji: emojiCatalog() } : {}),
       // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
-      ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload({ games: url.searchParams.get('games') !== '0' }) } : {}),
+      ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload() } : {}),
       // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1).
       ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live()) } : {}),
       // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with
@@ -212,7 +209,7 @@ export const giftRoutes = {
       ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
       // Grows with every live settings save, every change in Yönetim › Hediyeler (its İz türleri too) and Emojiler,
       // and every Seviye ayarları save (as /api/config's).
-      v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + luckyArtRev() + markKindsRev() + bondLooksRev(),
+      v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev(),
     };
   },
 

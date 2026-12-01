@@ -88,12 +88,6 @@ describe('defaults are today', () => {
       welcome_coins: 100,
       invite_coins: 200,
       invite_daily_cap: 10,
-      casino_off: [],
-      casino_open: [],
-      games_staff: [],
-      casino_max_bet: 25_000,
-      casino_daily_rounds: 0,
-      rocket_house_pct: 60,
       provider_max_bet: 10_000,
       provider_max_win_x: 500,
       room_decor_off: [],
@@ -315,16 +309,8 @@ describe('defaults are today', () => {
       event_strike_limit: 3,
       event_block_days: 14,
       event_reminders_off: [],
-      lucky_announce_min_coins: 0,
       global_gift_min_price: 300_000,
       global_gift_gap_seconds: 10,
-      lucky_bag_coins: '1000, 5000, 10000, 50000',
-      lucky_bag_coin_packets: '5, 10, 20, 30',
-      lucky_bag_gift_counts: '10, 30, 99',
-      lucky_bag_gift_packets: '5, 10, 15',
-      lucky_bag_delays: '0, 120, 300',
-      lucky_bag_seconds: 30,
-      lucky_bags_open: [],
       // Otomatik mesaj and SimilarClub Sistem (auto-chat-rules.mjs): the spec's numbers (V2.0, 18 Nov 2026).
       auto_chat_off: [],
       auto_daily: 10,
@@ -488,12 +474,6 @@ describe('defaults are today', () => {
       'welcome_coins',
       'invite_coins',
       'invite_daily_cap',
-      'casino_off',
-      'casino_open',
-      'games_staff',
-      'casino_max_bet',
-      'casino_daily_rounds',
-      'rocket_house_pct',
       'provider_max_bet',
       'provider_max_win_x',
       'room_decor_off',
@@ -714,16 +694,8 @@ describe('defaults are today', () => {
       'event_strike_limit',
       'event_block_days',
       'event_reminders_off',
-      'lucky_announce_min_coins',
       'global_gift_min_price',
       'global_gift_gap_seconds',
-      'lucky_bag_coins',
-      'lucky_bag_coin_packets',
-      'lucky_bag_gift_counts',
-      'lucky_bag_gift_packets',
-      'lucky_bag_delays',
-      'lucky_bags_open',
-      'lucky_bag_seconds',
       'auto_chat_off',
       'auto_daily',
       'quick_daily',
@@ -853,6 +825,13 @@ describe('validate', () => {
     assert.deepEqual(validate('features_off', FEATURES), FEATURES);
     refused(() => validate('features_off', ['gifts', 'gifts']), /iki kez/);
     refused(() => validate('features_off', ['casino']), /bilinmeyen/);
+    for (const k of ['casino_off', 'lucky_bags_open', 'rocket_house_pct']) assert.equal(k in REGISTRY, false, k);
+    // A save names only today's features; a stored list may still name one dropped since (Oyunlar, 30 Nov 2026).
+    refused(() => validate('features_off', ['games', 'dm']), /bilinmeyen/);
+    assert.deepEqual(validate('features_off', ['games', 'dm'], { stored: true }), ['dm']);
+    assert.equal(validate('features_off', ['games'], { stored: true }), null);
+    assert.deepEqual([...snapshotOf([{ key: 'features_off', value: ['games', 'gifts'] }], {}).featuresOff], ['gifts']);
+    assert.equal(FEATURES.includes('games'), false);
     assert.deepEqual(validate('gifts_hidden', ['g3', 'g1']), ['g1', 'g3']);
     refused(() => validate('gifts_hidden', ['g999']), /bilinmeyen/);
     refused(() => validate('gifts_hidden', [1]), /bilinmeyen/);
@@ -866,11 +845,11 @@ describe('validate', () => {
     assert.equal(validate('shop_hidden', [...SHOP.keys()]).length, SHOP.size);
   });
 
-  test('the emergency stop of older admin apps (all six money features) switches Mağaza off too', () => {
-    assert.deepEqual(validate('features_off', MONEY_STOP), ['gifts', 'topup', 'exchange', 'jeton', 'games', 'withdraw', 'shop']);
-    assert.deepEqual(validate('features_off', [...MONEY_STOP, 'dm']), ['gifts', 'topup', 'exchange', 'jeton', 'games', 'dm', 'withdraw', 'shop']);
-    // Five of six: no stop, so the shop stays as chosen.
-    assert.deepEqual(validate('features_off', MONEY_STOP.slice(1)), ['topup', 'exchange', 'jeton', 'games', 'withdraw']);
+  test('the emergency stop of older admin apps (all five money features) switches Mağaza off too', () => {
+    assert.deepEqual(validate('features_off', MONEY_STOP), ['gifts', 'topup', 'exchange', 'jeton', 'withdraw', 'shop']);
+    assert.deepEqual(validate('features_off', [...MONEY_STOP, 'dm']), ['gifts', 'topup', 'exchange', 'jeton', 'dm', 'withdraw', 'shop']);
+    // Four of five: no stop, so the shop stays as chosen.
+    assert.deepEqual(validate('features_off', MONEY_STOP.slice(1)), ['topup', 'exchange', 'jeton', 'withdraw']);
     assert.deepEqual(validate('features_off', ['shop']), ['shop']);
     // Stored rows parse the same way, so an older stop already saved covers the shop as well.
     assert.ok(snapshotOf([{ key: 'features_off', value: MONEY_STOP, v: 1 }], {}).featuresOff.has('shop'));
@@ -1088,21 +1067,6 @@ describe('Odalar', () => {
   });
 });
 
-describe('Kazanç duyurusu', () => {
-  test('Şanslı kazancı: 0 her kazanç, onluk jeton, ikinci onay yok', () => {
-    assert.equal(REGISTRY.lucky_announce_min_coins.group, 'Kazanç duyurusu');
-    assert.equal(DEFAULTS.lucky_announce_min_coins, 0);
-    assert.equal(validate('lucky_announce_min_coins', 0), 0);
-    assert.equal(validate('lucky_announce_min_coins', 1_000), 1_000);
-    for (const v of [-10, 15, 10_000_010, 2.5, '100']) refused(() => validate('lucky_announce_min_coins', v), /Şanslı kazancı duyurusu 0–10\.000\.000 jeton arasında, 10'in katı/);
-    assert.equal(isBig('lucky_announce_min_coins', 0, 1_000_000), false);
-    assert.equal(impactOf('lucky_announce_min_coins', 0, 500), 'Şanslı hediyede 500 jeton ve üstü kazançlar bütün odalarda duyurulur (şu an: her kazanç).');
-    assert.equal(impactOf('lucky_announce_min_coins', 500, 0), 'Şanslı hediyede her kazanç bütün odalarda duyurulur.');
-    assert.equal(snapshotOf([]).luckyAnnounceMinCoins, 0);
-    assert.equal(snapshotOf([{ key: 'lucky_announce_min_coins', value: 2_000 }]).luckyAnnounceMinCoins, 2_000);
-  });
-});
-
 describe('Kadın doğrulaması: başlangıç günü', () => {
   const KEY = 'woman_verify_from';
   test('gün, boş ya da varsayılan; en erken 30 tam gün sonrası; kaldırmak her zaman olur; her değişiklik iki kez sorulur', () => {
@@ -1170,8 +1134,8 @@ describe('Aile liderliğinin yayıncılık hakkı: bitiş günü', () => {
   });
 });
 
-describe('Bağlar, Koruma, Şanslı çanta', () => {
-  test('sınırlar tam sayı ve aralıkta; çanta listeleri virgülle, sıralı, en çok 6, büyük çanta yok', () => {
+describe('Bağlar, Koruma', () => {
+  test('sınırlar tam sayı ve aralıkta', () => {
     assert.equal(validate('bond_max_kin', 5), 5);
     assert.equal(validate('bond_max_kanka', 1000), 1000, 'pratikte sınırsız');
     refused(() => validate('bond_max_kin', 1001), /Aile bağları/);
@@ -1187,11 +1151,6 @@ describe('Bağlar, Koruma, Şanslı çanta', () => {
     assert.match(impactOf('bond_levels', snapshotOf([]).bondLevels, steps.replace('1.200', '1200')), /Lv20 45\.000 → 50\.000 puan/);
     refused(() => validate('guard_drop_pct', 60), /Yüzde düşüş/);
     assert.equal(snapshotOf([{ key: 'guard_drop_pct', value: 20 }]).guardDropPct, 20);
-    assert.equal(validate('lucky_bag_coins', '5.000, 1000,1000 , 2000'), '1000, 2000, 5000');
-    assert.equal(validate('lucky_bag_delays', [300, 0]), '0, 300');
-    for (const v of ['', 'bin', '1000, 60000', '1000, 150', '1,2,3,4,5,6,7', 12]) refused(() => validate('lucky_bag_coins', v));
-    assert.equal(snapshotOf([{ key: 'lucky_bag_coins', value: '500, 2000' }]).luckyBagCoins, '500, 2000');
-    assert.equal(impactOf('lucky_bag_coins', '1000, 5000', '500'), 'Jeton çantası: jeton seçenekleri: 1.000, 5.000 → 500.');
   });
 });
 

@@ -6,7 +6,7 @@
 // Every table that holds my personal data is read here, in one read-only snapshot: profile and sign-in, sessions and
 // devices, follows and blocks, the direct messages I sent and received, Anlar, gifts sent and received, Çantam, the wallet
 // (ledger, coin lots, diamond locks, purchases, VIP subscriptions, Jeton Noktası transfers, withdrawals, shop items, level drops, paid 1v1 minutes),
-// games, rooms, Etkinlik Merkezi (my events, places and the reminders sent to me), family, bonds, profile marks, agency, visits, reports I made, sanctions on me and my appeals, support tickets, the
+// API games (only for someone who played one), rooms, Etkinlik Merkezi (my events, places and the reminders sent to me), family, bonds, profile marks, agency, visits, reports I made, sanctions on me and my appeals, support tickets, the
 // spending limit and Similar Ekibi notices written to me.
 // Other people appear only as I already see them in the app: their id and name where I deal with them (a message, a
 // gift, a follow). Never what is private to them or to the staff: who blocked or reported me, who visited my profile
@@ -43,7 +43,7 @@ export async function exportOf(c, uid) {
     phone: u.phone ?? null,
     role: u.role,
     createdAt: u.created_at,
-    balances: { coins: num(u.coins), diamonds: num(u.diamonds), gameCoins: num(u.game_coins) },
+    balances: { coins: num(u.coins), diamonds: num(u.diamonds), ...(num(u.game_coins) ? { gameCoins: num(u.game_coins) } : {}) },
     svipXp: num(u.svip_xp),
     roomXp: num(u.room_xp),
     bondsHidden: u.bonds_hidden ?? false,
@@ -331,58 +331,7 @@ export async function exportOf(c, uid) {
     }),
   );
 
-  const games = {
-    wheel: await all('SELECT tier, spins, cost, from_game, payout, jackpot, created_at FROM wheel_spins WHERE user_id = $1 ORDER BY id', (x) => ({
-      tier: x.tier,
-      spins: x.spins,
-      cost: num(x.cost),
-      fromGameCoins: num(x.from_game),
-      payout: num(x.payout),
-      jackpot: num(x.jackpot),
-      at: x.created_at,
-    })),
-    // Oyun Salonu rounds (casino.mjs): the game, the stake, what it paid and what came up.
-    casino: await all('SELECT game, bet, from_game, payout, jackpot, pick, bets, place, detail, created_at FROM casino_rounds WHERE user_id = $1 ORDER BY id', (x) => ({
-      game: x.game,
-      bet: num(x.bet),
-      fromGameCoins: num(x.from_game),
-      payout: num(x.payout),
-      jackpot: num(x.jackpot),
-      pick: x.pick ?? null,
-      bets: x.bets ?? null,
-      place: x.place,
-      detail: x.detail,
-      at: x.created_at,
-    })),
-    luckyGifts: await all('SELECT gift_id, room, count, recipients, cost, shared, payout, created_at FROM lucky_sends WHERE user_id = $1 ORDER BY id', (x) => ({
-      giftId: x.gift_id,
-      room: x.room ?? null,
-      count: x.count,
-      to: x.recipients,
-      cost: num(x.cost),
-      shared: num(x.shared),
-      payout: num(x.payout),
-      at: x.created_at,
-    })),
-    luckyBags: await all('SELECT id, room, kind, gift_id, unit_price, units, packets, status, returned, created_at FROM lucky_bags WHERE sender = $1 ORDER BY id', (x) => ({
-      id: num(x.id),
-      room: x.room,
-      kind: x.kind,
-      giftId: x.gift_id ?? null,
-      unitPrice: x.unit_price,
-      units: x.units,
-      packets: x.packets,
-      status: x.status,
-      returned: x.returned,
-      at: x.created_at,
-    })),
-    luckyBagGrabs: await all('SELECT bag_id, units, coins, created_at FROM lucky_bag_grabs WHERE user_id = $1 ORDER BY created_at', (x) => ({
-      bag: num(x.bag_id),
-      units: x.units,
-      coins: x.coins,
-      at: x.created_at,
-    })),
-    luckyBagEntries: await all('SELECT bag_id, created_at FROM lucky_bag_entries WHERE user_id = $1 ORDER BY created_at', (x) => ({ bag: num(x.bag_id), at: x.created_at })),
+  const apiGames = {
     // API oyunları (game-providers.mjs): the games I opened (never the token), and every bet, win and bet given back.
     apiLaunches: await all('SELECT provider, game, created_at, expires_at FROM game_sessions WHERE user_id = $1 ORDER BY created_at', (x) => ({
       provider: x.provider,
@@ -404,6 +353,8 @@ export async function exportOf(c, uid) {
       at: x.created_at,
     })),
   };
+  // Only for someone who played one: everyone else's copy says nothing of games.
+  const games = apiGames.apiLaunches.length || apiGames.apiGames.length ? apiGames : undefined;
 
   const rooms = {
     owned: await all('SELECT id, title, announcement, room_type, theme, bg_id, cover_url, created_at, closed_at FROM rooms WHERE owner = $1 ORDER BY created_at', (x) => ({
@@ -769,7 +720,7 @@ export async function exportOf(c, uid) {
     backpack,
     wallet,
     calls,
-    games,
+    ...(games ? { games } : {}),
     rooms,
     family,
     bonds,

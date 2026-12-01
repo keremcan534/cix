@@ -2,8 +2,7 @@
 //   - the room owner's room actions (a poll opened or closed: rows that point at the room and at them) never wait for
 //     a gift in their room, whoever sends it to whom (the owner's row was locked FOR UPDATE by every gift: deadlocks);
 //   - a gift's room XP reaches the owner right after it commits, through room_xp_pending (the owner's row isn't
-//     touched inside the gift); a row left behind by a crash is added by the sweep; Patron koltuğu counts it;
-//   - two buyers of one Jeton Noktası send Şanslı at the same moment without waiting for each other.
+//     touched inside the gift); a row left behind by a crash is added by the sweep; Patron koltuğu counts it.
 // A gift is stopped half way by holding the sender's coin lots from a connection of the test's own.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -163,35 +162,5 @@ describe('Oda XP', () => {
     await ok(gift(a, owner, room, 'g7', 10), 'hediye');
     const seen = (await ok(call('GET', `/api/room?id=${room}`, null, a.session), 'oda')).room;
     assert.equal(seen.bossSeat?.holder?.id, a.user.id);
-  });
-});
-
-describe('Şanslı ve Jeton Noktası', () => {
-  test('aynı Jeton Noktası\'ndan almış iki kişi aynı anda Şanslı gönderir: biri ötekini beklemez', async () => {
-    const admin = await h.account('Yönetici', 'admin');
-    const bank = await signUp('Jeton Noktası');
-    await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: true }, admin.session), 'banka');
-    await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 100_000, paymentRef: 'DEKONT-1', ref: rnd(6) }, admin.session), 'toptan');
-    const buyers = [await signUp('Alıcı Bir'), await signUp('Alıcı İki')];
-    const to = [await signUp('Şanslı Alan 1'), await signUp('Şanslı Alan 2')];
-    await q("UPDATE users SET birth_date = '1990-01-01' WHERE id = ANY($1::uuid[])", [buyers.map((x) => x.user.id)]);
-    for (const p of buyers) {
-      // Cömertlik Lv.2 from the shop first, so the coins left are only the Jeton Noktası's.
-      await topUp(p, 1000);
-      for (const [sku, price] of [['fr-silver', 800], ['en-sparkle', 200]]) await ok(call('POST', '/api/shop/buy', { sku, price, ref: rnd() }, p.session), sku);
-      await ok(call('POST', '/api/jeton/transfer', { to: p.user.id, coins: 5000, paymentRef: 'HAVALE-1', ref: rnd(6) }, bank.session), 'satış');
-    }
-    assert.deepEqual((await q('SELECT DISTINCT source_user FROM coin_lots WHERE user_id = ANY($1::uuid[]) AND remaining > 0', [buyers.map((x) => x.user.id)])).map((x) => x.source_user), [bank.user.id]);
-    const lucky = (p, r) => call('POST', '/api/lucky/send', { giftId: 'lk2', to: [r.user.id], count: 1, ref: rnd(8) }, p.session);
-    // (Wrapped: an async function returning the send's promise would wait for it, and so for the lots it holds.)
-    const { first } = await holdingLots(buyers[0].user.id, async () => {
-      const first = lucky(buyers[0], to[0]);
-      assert.ok(await waitingOn(/coin_lots/), 'ilk gönderim jeton adımında bekliyor');
-      const second = await within(lucky(buyers[1], to[1]));
-      assert.notEqual(second, 'still waiting', 'ikinci gönderim Jeton Noktası yüzünden beklememeli');
-      assert.equal(second[0], 200, second[1].error);
-      return { first };
-    });
-    await ok(first, 'ilk gönderim');
   });
 });

@@ -6,8 +6,7 @@
 // Which gift may be global: one of at least Canlı ayarlar › Global hediye › "en düşük fiyat" (global_gift_min_price,
 // 300.000 coins); never a bond gift (bonds.mjs: a request that may be refused, or bond points between two who have
 // the bond), Koruma Kartı (guards.mjs), a gift that leaves or cleans a profile mark (profile-marks.mjs: Kaka would
-// shame its receiver in every room) nor a Şanslı package (lucky.mjs: a game of chance is never promoted; its packages
-// aren't Hediyeler's gifts and its sends never come here). A save that would break this is refused (globalSave;
+// shame its receiver in every room). A save that would break this is refused (globalSave;
 // custom-gifts.mjs checkMarkPrices for the marks); a gift left under a minimum raised later stays marked but isn't
 // global (globalNow): no banner, no `global` in the catalog.
 //

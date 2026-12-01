@@ -14,8 +14,8 @@
 //                                            orientation?, minLevel?, confirm? } → { game, created }             (admins)
 //   GET  /api/admin/games/report           → { periods: { today, week, month, kept } }                            (admins)
 //
-// Money, the safer default while the owners haven't closed the legal question (docs/DENETIM.md §1): a bet is taken as an
-// Oyun Salonu stake is (game coins first, then coins through spendCoins: their lots, the daily spending limit, a
+// Money, the safer default while the owners haven't closed the legal question (docs/DENETIM.md §1): a bet is taken
+// from game coins first, then coins through spendCoins: their lots, the daily spending limit, a
 // coin_spend for the finance panel; it never counts for Cömertlik), and a win is paid in game coins only, which can only
 // be played: never gifted, exchanged or withdrawn. So nothing leads from a third-party game to diamonds or cash. A
 // round's wins are capped at its stakes × provider_max_win_x (Canlı ayarlar). The provider draws the outcome; the
@@ -55,15 +55,11 @@ import {
   signatureError,
   walletBodyOf,
 } from './game-provider-rules.mjs';
-import { assertLiveOn } from './game-switch.mjs';
-import { SWITCH_GAMES } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { wealthLevel } from './levels.mjs';
-import { MIN_AGE } from './lucky-rules.mjs';
 import { panelDetail } from './panel.mjs';
-import { maskName } from './rocket-live-rules.mjs';
 import { LOCK_HOURS, paidCoins, spendCoins } from './wallet.mjs';
-import { casinoNeed, wealthPoints } from './wheel.mjs';
+import { wealthPoints } from './wealth-points.mjs';
 
 /** Where a provider's server calls: this, then its id. */
 export const GAME_WALLET_PATH = '/api/games/wallet/';
@@ -71,8 +67,14 @@ export const GAME_WALLET_PATH = '/api/games/wallet/';
 const LOBBY = /^[a-z][a-z0-9+.-]*:\/\/\S{1,200}$/i.test(String(env.GAMES_LOBBY_URL ?? '')) ? env.GAMES_LOBBY_URL : 'similarclub://oyunlar';
 const TX_DAYS = 180;
 const SESSION_KEEP_DAYS = 30;
-/** Our own built-in games' ids: an API game may not take one (the app's switch lists hide those). */
-const BUILTIN_IDS = new Set(SWITCH_GAMES.map((g) => g.id));
+/** A game of chance is for adults only. */
+const MIN_AGE = 18;
+/** The name a provider may show: the first letters and stars ("Ays**"), never the whole name. */
+export function maskName(name) {
+  const chars = Array.from(String(name ?? '').trim());
+  if (!chars.length) return 'Oyuncu';
+  return `${chars.slice(0, chars.length > 3 ? 3 : 1).join('')}**`;
+}
 const DAY_START = `(date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')`;
 const fmt = (n) => Number(n).toLocaleString('tr-TR');
 const num = (x) => Number(x ?? 0);
@@ -82,8 +84,8 @@ const GAME_SELECT = `SELECT g.*, p.name AS provider_name, p.status AS provider_s
                        FROM provider_games g JOIN game_providers p ON p.id = g.provider`;
 /** The game and its provider are both open to `user`. */
 const playable = (g, user) => openFor(g.status, user) && openFor(g.provider_status, user);
-/** The Cömertlik level a game needs: a game of chance at least the coin games' (Seviye ayarları, levels.mjs). */
-const needOf = (g) => (g.chance ? Math.max(Number(g.min_level), casinoNeed().level) : Number(g.min_level));
+/** The Cömertlik level a game needs: its own (Yönetim › API oyunları), 0 for none. */
+const needOf = (g) => Number(g.min_level);
 /** Known to be under 18 (no birth date is not known: the launch asks for it). */
 const minor = (u) => !!u.birth_date && ageOf(u.birth_date) < MIN_AGE;
 
@@ -107,8 +109,8 @@ const header = (req, name) => {
 
 /** What a bet could take now: game coins and the coins that may pay outside the shop (not reward coins). */
 const balanceOf = async (c, u) => num(u.game_coins) + (await paidCoins(c, u.id));
-/** Open for a bet now: Acil durum › Oyunlar on, the provider and the game open to this account. */
-const gameOpen = (p, s, u) => !live().featuresOff.has('games') && openFor(p.status, u) && openFor(s.game_status, u);
+/** Open for a bet now: the provider and the game open to this account (each has its own status; off stops it). */
+const gameOpen = (p, s, u) => openFor(p.status, u) && openFor(s.game_status, u);
 const blocked = async (c, u) => !!u.deleted_at || !!(await liveBan(c, u.id));
 
 /** The stored answer of a txId seen before, or the refusal of a different call with it. */
@@ -145,7 +147,7 @@ async function settle(p, s, w, fn) {
   }
 }
 
-/** A bet: game coins first, then coins (their lots, the spending limit), as an Oyun Salonu stake. */
+/** A bet: game coins first, then coins (their lots, the spending limit). */
 function debit(p, s, w) {
   const ref = ledgerRef(p.id, w.txId);
   return settle(p, s, w, async (c, u) => {
@@ -158,7 +160,7 @@ function debit(p, s, w) {
     const gameLeg = Math.min(w.amount, num(u.game_coins));
     const coinLeg = w.amount - gameLeg;
     if (coinLeg > paid) throw fail(402, 'insufficient_funds', num(u.game_coins) + paid);
-    // "· tur": a game's stake never counts for Cömertlik (wheel.mjs COUNTED_SPEND).
+    // A stake never counts for Cömertlik: its ref is gp:… (wealth-points.mjs COUNTED_SPEND).
     const what = `${s.game_name} · tur (${fmt(w.amount)})`;
     if (gameLeg) await move(c, u.id, 'game', -gameLeg, what, ref);
     if (coinLeg) {
@@ -375,15 +377,12 @@ const PERIODS = [
 
 export const gameProviderRoutes = {
   /**
-   * The games section: every API game open to this account (on, or kept for staff and an admin), none while Acil durum ›
-   * Oyunlar is off. A game of chance is left out for an account known to be under 18. needLevel: the Cömertlik level
-   * it needs (a game of chance at least the coin games' level); locked: this account is below it.
+   * The games section: every API game open to this account (on, or kept for staff and an admin). A game of chance is left out for an account known to be under 18. needLevel: the Cömertlik level
+   * it needs (its own min_level); locked: this account is below it.
    */
   async 'GET /api/games'(req) {
     const me = await auth(req);
-    const rows = live().featuresOff.has('games')
-      ? []
-      : (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me) && !(g.chance && minor(me)));
+    const rows = (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me) && !(g.chance && minor(me)));
     const level = rows.some((g) => needOf(g) > 0) ? wealthLevel(await wealthPoints(db, me.id)) : 0;
     return {
       games: rows.map((g) => {
@@ -405,7 +404,6 @@ export const gameProviderRoutes = {
     const b = await readJson(req);
     const id = typeof b.game === 'string' && GAME_ID.test(b.game) ? b.game : null;
     if (!id) throw new HttpError(400, 'Geçersiz oyun');
-    assertLiveOn('games');
     const g = (await db.query(`${GAME_SELECT} WHERE g.id = $1`, [id])).rows[0];
     if (!g) throw new HttpError(404, 'Oyun bulunamadı');
     if (!playable(g, me)) throw new HttpError(409, `${g.name} şu an kapalı`);
@@ -445,7 +443,9 @@ export const gameProviderRoutes = {
       categories: Object.entries(CATEGORIES).map(([id, label]) => ({ id, label })),
       placeholders: PLACEHOLDERS.map((k) => `{${k}}`),
       settings: { maxBet: s.providerMaxBet, maxWinX: s.providerMaxWinX },
-      gamesOff: s.featuresOff.has('games'),
+      // There is no emergency switch for games any more (a provider or a game is stopped by its own status); false
+      // for a panel that still reads it.
+      gamesOff: false,
     };
   },
 
@@ -538,7 +538,6 @@ export const gameProviderRoutes = {
     const b = await readJson(req);
     const id = typeof b.id === 'string' ? b.id.trim() : '';
     if (!GAME_ID.test(id)) throw new HttpError(400, 'Oyun kimliği 2–40 karakter olmalı: küçük harf, rakam ve tire, başı harf ya da rakam');
-    if (BUILTIN_IDS.has(id)) throw new HttpError(400, 'Bu kimlik uygulamanın kendi oyunlarından birinin; başka bir kimlik seç');
     try {
       return await tx(async (c) => {
         const before = (await c.query('SELECT * FROM provider_games WHERE id = $1 FOR UPDATE', [id])).rows[0];

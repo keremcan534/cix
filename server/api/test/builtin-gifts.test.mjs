@@ -16,7 +16,7 @@ import { bucketEnv, png, standInBucket } from './stand-in-bucket.mjs';
 
 const PORT = 23000 + (process.pid % 900);
 const { stored } = standInBucket(PORT);
-const h = startApi({ ...bucketEnv(PORT), CUSTOM_GIFTS_POLL_MS: '200', BAG_SWEEP_MS: '200' });
+const h = startApi({ ...bucketEnv(PORT), CUSTOM_GIFTS_POLL_MS: '200' });
 const { call } = h;
 const q = (s, p) => h.sql.query(s, p);
 const ok = async (p, what = 'istek') => {
@@ -281,17 +281,5 @@ describe('Yönetim › Hediyeler: uygulamanın kendi hediyeleri', () => {
     assert.equal(rows[0].detail.after.price, 250);
     assert.equal(rows[1].detail.after.price, null);
     assert.deepEqual((await appGift('p3')).changed, []);
-  });
-
-  test('Şanslı çanta: telefonun gösterdiği birim fiyatla', async () => {
-    const room = (await ok(call('POST', '/api/rooms', { title: 'Hediye odası' }, alice.session), 'oda')).room.id;
-    await update({ id: 'p2', price: 120 });
-    const drop = (extra) => call('POST', '/api/lucky-bags', { room, kind: 'gift', giftId: 'p2', count: 10, packets: 5, followersOnly: false, delay: 0, ref: rnd(), ...extra }, alice.session);
-    assert.equal((await refused(drop({}), 409, /güncelle/)).code, 'update_required');
-    assert.equal((await refused(drop({ price: 99 }), 409, /fiyatı değişti/)).price, 120);
-    const bag = await ok(drop({ price: 120 }), 'çanta');
-    assert.equal(bag.bag.unitPrice, 120);
-    assert.equal(bag.bag.units, 10);
-    await reset('p2');
   });
 });

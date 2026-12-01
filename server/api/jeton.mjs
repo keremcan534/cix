@@ -35,7 +35,6 @@ import { recordIncome } from './agency-lib.mjs';
 import { voidRefundedBonds } from './bonds.mjs';
 import { reverseGiftXp } from './relationship-xp.mjs';
 import { refundItems } from './economy.mjs';
-import { voidRefundedBags } from './lucky-bags.mjs';
 import { HELD_EARNERS, voidRefundedHolds } from './message-holds.mjs';
 import { assertCashOut } from './streamer-rule.mjs';
 
@@ -132,13 +131,11 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
   // reveal more of the trail, so read again until the set of accounts stops growing.
   //
   // Everything is locked in the order the rest of the server uses, so a refund never deadlocks with a gift or a
-  // draw at the same moment (test/money-fuzz.test.mjs): the open Şanslı çantas first (drawBags locks a bag, then its
-  // people), then all the accounts in one id-ordered statement. When the trail grows past what is locked, the
+  // draw at the same moment (test/money-fuzz.test.mjs): all the accounts in one id-ordered statement. When the trail grows past what is locked, the
   // locks taken in this round go (ROLLBACK TO SAVEPOINT) and the next round takes the bigger set, in order again.
   let lots;
   let locks;
   const held = new Set();
-  const bags = new Set();
   const readTrail = async () => {
     lots = (
       await c.query(
@@ -153,10 +150,6 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
         lots.map((l) => l.id),
       ])
     ).rows;
-    const openBags = await c.query(
-      "SELECT id FROM lucky_bags WHERE status = 'open' AND EXISTS (SELECT 1 FROM jsonb_array_elements(parts) p WHERE (p->>'lot')::bigint = ANY($1::bigint[]))",
-      [lots.map((l) => l.id)],
-    );
     // A pending bond's other person too: voiding the bond writes its refund with them as the counterparty, and the
     // ledger's key check on their row must not wait behind a gift of theirs that waits for us.
     const bondPeople = await c.query(
@@ -167,26 +160,22 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
     const holdPeople = await c.query(HELD_EARNERS, [lots.map((l) => l.id)]);
     return {
       users: [...new Set([...lots.map((l) => l.user_id), ...locks.map((k) => k.user_id), ...bondPeople.rows.map((x) => x.b), ...holdPeople.rows.map((x) => x.earner)])],
-      bags: openBags.rows.map((b) => Number(b.id)),
     };
   };
   let want = await readTrail();
   for (let round = 0; ; round++) {
     if (round > 20) throw new HttpError(503, 'İade şu an yapılamadı, biraz sonra tekrar dene');
     await c.query('SAVEPOINT refund_locks');
-    await c.query('SELECT 1 FROM lucky_bags WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE', [want.bags]);
     await c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [want.users]);
     held.clear();
     want.users.forEach((u) => held.add(u));
-    bags.clear();
-    want.bags.forEach((b) => bags.add(b));
     const now = await readTrail();
-    if (now.users.every((u) => held.has(u)) && now.bags.every((b) => bags.has(b))) {
+    if (now.users.every((u) => held.has(u))) {
       await c.query('RELEASE SAVEPOINT refund_locks');
       break;
     }
     await c.query('ROLLBACK TO SAVEPOINT refund_locks');
-    want = { users: [...new Set([...want.users, ...now.users])], bags: [...new Set([...want.bags, ...now.bags])] };
+    want = { users: [...new Set([...want.users, ...now.users])] };
   }
   let coins = 0;
   let diamonds = 0;
@@ -208,11 +197,11 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
       });
     coins += take;
   }
-  // Coins the trail's owners hold for a pending bond, an open Şanslı çanta or a paid message waiting for its answer
+  // Coins the trail's owners hold for a pending bond or a paid message waiting for its answer
   // came from these lots too: they go with the purchase, so they can't come back later or turn into someone's
   // diamonds after this refund.
   const lotIds = lots.map((l) => Number(l.id));
-  const escrowCoins = (await voidRefundedBonds(c, lotIds)) + (await voidRefundedBags(c, lotIds)) + (await voidRefundedHolds(c, lotIds));
+  const escrowCoins = (await voidRefundedBonds(c, lotIds)) + (await voidRefundedHolds(c, lotIds));
   coins += escrowCoins;
   for (const k of locks) {
     const amount = Number(k.amount);

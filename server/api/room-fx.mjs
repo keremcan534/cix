@@ -7,7 +7,7 @@
 //   POST /api/rooms/animation { room, animationId, ref } → { user, replay, eventId, price }
 //
 // The coins go to the platform (no one earns diamonds from a room animation) and count for Cömertlik like any spend
-// (wheel.mjs wealthPoints). Reward coins ('odul') can't pay for one (spendCoins 'paid').
+// (wealth-points.mjs). Reward coins ('odul') can't pay for one (spendCoins 'paid').
 import { ROOM_ANIMS, animOnSale } from './catalog.mjs';
 import { HttpError, auth, claimRef, db, limit, once, readJson } from './core.mjs';
 import { ROOM, announceGift, liveKitRoom } from './gifts.mjs';

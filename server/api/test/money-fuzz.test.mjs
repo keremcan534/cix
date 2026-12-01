@@ -1,6 +1,6 @@
 // Many people moving money at once, in random order (docs/PARA_DENETIMI.md): top-ups, purchases, gifts, Çevir,
 // bonds (requests, answers, bond gifts again in and out of the room, ends, the nightly end, blocks), the room owner's
-// polls beside the room's gifts, Özel albüm unlocks, Şanslı çanta, Şanslı hediye (a stale sheet's price and version too), paid messages waiting for the streamer's answer (answers, quick replies, time running out), the shop, Oyun Salonu (Canlı Yörünge's fuel and escapes too), Jeton Noktası sales and diamond
+// polls beside the room's gifts, Özel albüm unlocks, paid messages waiting for the streamer's answer (answers, quick replies, time running out), the shop, Jeton Noktası sales and diamond
 // sales, store refunds, API oyunları (a provider's bets, wins and bets given back, a rollback before its bet), with some
 // requests sent twice at the same moment. Whatever the order, no request may fail with a server error, and the
 // harness's money checks after this file (money-check.mjs) must find every coin and diamond where the ledger says.
@@ -11,8 +11,7 @@ import { rnd, startApi } from './harness.mjs';
 import { signatureOf } from '../game-provider-rules.mjs';
 
 // Locks of 0 days: gifted diamonds can leave at once, so Çevir and diamond sales run on them too.
-// Canlı Yörünge's rounds run fast: a 0,4 s window and a climb of e^(3t).
-const h = startApi({ BOND_SWEEP_MS: '200', BAG_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', ROCKET_BET_MS: '400', ROCKET_IGNITE_MS: '0', ROCKET_PAUSE_MS: '100', ROCKET_RATE: '3', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com' });
+const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com' });
 const { call, signUp } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;
 const ok = async (p, what) => {
@@ -69,17 +68,13 @@ describe('Para: aynı anda rastgele işlemler', () => {
       await q("UPDATE users SET svip_xp = 200000, vip_period_start = now() - interval '20 days', vip_eval_at = now() + interval '2 days', vip_period_level = 4, vip_first = false WHERE id = $1", [p.user.id]);
       await q("INSERT INTO vip_points (user_id, amount, source, at) VALUES ($1, 80000, 'test', now() - interval '1 day')", [p.user.id]);
     }
-    // Şanslı hediye is for adults (lucky.mjs); Cömertlik Lv.2 comes with what they spend here. İlişki proposals need
-    // adults with accounts 3 days old (relationship-core.mjs).
+    // İlişki proposals need adults with accounts 3 days old (relationship-core.mjs).
     await h.sql.query("UPDATE users SET birth_date = '1990-01-01', created_at = now() - interval '10 days' WHERE id = ANY($1::uuid[])", [people.map((x) => x.user.id)]);
-    /** What Şanslı sheets showed (GET /api/lucky): its version and the packages' prices; an older one is a sheet left open. */
-    const luckySeen = [];
     const bondIds = async () => (await q("SELECT id FROM bonds WHERE status = 'pending'")).map((r) => Number(r.id));
     // Bond gifts again (bonds.mjs): an ordinary gift between two who have that bond, at the price the shelf shows.
     const bondPrice = Object.fromEntries((await ok(call('GET', '/api/catalog?gifts=2&family=1'), 'katalog')).gifts.filter((g) => g.id.startsWith('bag-')).map((g) => [g.id, g.price]));
     const activeBond = async () => (await q("SELECT id, a, b, kind FROM bonds WHERE status = 'active' ORDER BY random() LIMIT 1"))[0];
     const personOf = (id) => people.find((p) => p.user.id === id);
-    const bagIds = async () => (await q("SELECT id FROM lucky_bags WHERE status = 'open'")).map((r) => Number(r.id));
     // Özel albüm (private-album.mjs): three of them are approved agency streamers with a photo each; the others open
     // their albums at the price the sheet showed (sometimes an old one), each once, beside everything else.
     const [ag] = await q("INSERT INTO agencies (code, name, level, status) VALUES ($1, 'Fuzz Ajans', 1, 'approved') RETURNING id", [`F${rnd(3).toUpperCase()}`]);
@@ -165,11 +160,6 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const x = await activeBond();
         return x ? ['bağ bitirme', 'POST', '/api/bonds/end', { id: Number(x.id) }, personOf(random() < 0.5 ? x.a : x.b).session] : null;
       }],
-      [4, async (u) => ['çanta', 'POST', '/api/lucky-bags', { room, kind: 'coins', amount: 1000, packets: 5, followersOnly: false, delay: 0, ref: rnd(6) }, u.session]],
-      [6, async (u) => {
-        const id = pick(await bagIds());
-        return id ? ['çanta kapma', 'POST', '/api/lucky-bags/grab', { id }, u.session] : null;
-      }],
       // A message: paid (and held) from someone who isn't a streamer to one who is; from a streamer, an answer that
       // settles what waits for her. A quick reply (only a streamer's, only to someone who wrote: else refused).
       [8, async (u) => ['mesaj', 'POST', '/api/messages', { to: other(u).user.id, text: pick(['Selam', 'Merhaba, nasılsın?', '.']), ref: rnd(6) }, u.session]],
@@ -197,33 +187,6 @@ describe('Para: aynı anda rastgele işlemler', () => {
       [6, async (u) => {
         const [sku, price] = pick(shop);
         return ['mağaza', 'POST', '/api/shop/buy', { sku, price, ref: rnd(6) }, u.session];
-      }],
-      [6, async (u) => ['oyun', 'POST', '/api/casino/play', { game: 'jackpot', bet: 250, ref: rnd(8) }, u.session]],
-      // Şanslı hediye at what a sheet showed (price and settings' version), now and then a stale one while the admin
-      // re-prices a package: refused (409) with nothing moved, never a server error (Güncelleme 7 madde 10).
-      [5, async (u) => {
-        const [, cur] = await call('GET', '/api/lucky', null, u.session);
-        if (cur?.version) luckySeen.push({ version: cur.version, price: Object.fromEntries(cur.gifts.map((g) => [g.id, g.price])) });
-        const view = random() < 0.3 ? pick(luckySeen) : luckySeen[luckySeen.length - 1];
-        const giftId = pick(['lk1', 'lk2']);
-        return view ? ['şanslı', 'POST', '/api/lucky/send', { giftId, to: [other(u).user.id], count: pick([1, 10]), room, price: view.price[giftId], version: view.version, ref: rnd(8) }, u.session] : null;
-      }],
-      [1, async () => {
-        const [, cur] = await call('GET', '/api/admin/lucky', null, admin.session);
-        const config = structuredClone(cur.config);
-        const g = config.gifts.find((x) => x.id === 'lk2');
-        g.price = g.price === 100 ? 120 : 100;
-        return ['şanslı ayarı', 'POST', '/api/admin/lucky/config', { config, version: cur.version }, admin.session];
-      }],
-      // Canlı Yörünge: fuel into the open round, an escape from the one in the air (the screen's read finds the round).
-      [4, async (u) => {
-        const round = (await call('GET', '/api/casino/rocket', null, u.session))[1]?.round?.id;
-        return round ? ['roket yakıtı', 'POST', '/api/casino/rocket/bet', { round, bet: pick([250, 500]), ...(random() < 0.5 && { auto: pick([1.2, 1.5, 2]) }), ref: rnd(8) }, u.session] : null;
-      }],
-      [3, async () => {
-        const [f] = await q("SELECT c.user_id, c.live_round FROM casino_rounds c JOIN rocket_rounds r ON r.id = c.live_round WHERE r.state = 'fly' AND c.cashed IS NULL ORDER BY random() LIMIT 1");
-        const u = f && people.find((x) => x.user.id === f.user_id);
-        return u ? ['roket kaçışı', 'POST', '/api/casino/rocket/escape', { round: Number(f.live_round) }, u.session] : null;
       }],
       [4, async (u) => ['jeton noktası satışı', 'POST', '/api/jeton/transfer', { to: u.user.id, coins: pick([500, 1500]), paymentRef: 'HAVALE-1', ref: rnd(6) }, bank.session]],
       [4, async (u) => ['elmas bozdurma', 'POST', '/api/jeton/sell-diamonds', { bank: bank.user.id, diamonds: pick([500, 1000]), ref: rnd(6) }, u.session]],
@@ -292,28 +255,26 @@ describe('Para: aynı anda rastgele işlemler', () => {
     };
     await Promise.all(Array.from({ length: 8 }, worker));
 
-    // What is still waiting ends now: bags draw, bonds run out, and the sweeps settle them.
-    await q("UPDATE lucky_bags SET closes_at = now() - interval '1 second' WHERE status = 'open'");
+    // What is still waiting ends now: bonds run out, and the sweeps settle them.
     await q("UPDATE bonds SET expires_at = now() - interval '1 second' WHERE status = 'pending'");
     await q("UPDATE message_holds SET deadline_at = now() - interval '1 minute' WHERE status = 'pending'");
     for (let i = 0; i < 50; i++) {
       const [w] = await q(
-        "SELECT (SELECT count(*) FROM lucky_bags WHERE status = 'open') + (SELECT count(*) FROM bonds WHERE status = 'pending') + (SELECT count(*) FROM message_holds WHERE status = 'pending') + (SELECT count(*) FROM rocket_rounds WHERE state IN ('fly', 'settling')) AS n",
+        "SELECT (SELECT count(*) FROM bonds WHERE status = 'pending') + (SELECT count(*) FROM message_holds WHERE status = 'pending') AS n",
       );
       if (Number(w.n) === 0) break;
       await new Promise((r) => setTimeout(r, 100));
     }
     const summary = [...seen].sort().map(([k, n]) => `${k}: ${n}`).join(', ');
     assert.deepEqual(failures, [], `tohum ${startSeed}; ${summary}`);
-    const [open] = await q("SELECT (SELECT count(*) FROM lucky_bags WHERE status = 'open') AS bags, (SELECT count(*) FROM bonds WHERE status = 'pending') AS bonds");
-    assert.deepEqual([Number(open.bags), Number(open.bonds)], [0, 0], 'bekleyen çanta ve bağ kalmadı');
+    const [open] = await q("SELECT count(*) AS bonds FROM bonds WHERE status = 'pending'");
+    assert.equal(Number(open.bonds), 0, 'bekleyen bağ kalmadı');
     // Enough of each kind actually went through for the run to mean something.
-    for (const label of ['hediye', 'çevir', 'mağaza', 'oyun', 'satın alma', 'mesaj', 'api bahis']) assert.ok((seen.get(`${label} 200`) ?? 0) > 0, `${label} hiç geçmedi (${summary})`);
-    // Room XP: every coin of every gift and Şanslı share sent in the room reached its owner, once (room-xp-add.mjs).
-    // A Şanslı çanta's gifts (ref bag:…) were never room XP.
+    for (const label of ['hediye', 'çevir', 'mağaza', 'satın alma', 'mesaj', 'api bahis']) assert.ok((seen.get(`${label} 200`) ?? 0) > 0, `${label} hiç geçmedi (${summary})`);
+    // Room XP: every coin of every gift sent in the room reached its owner, once (room-xp-add.mjs).
     const [xp] = await q(
       `SELECT (SELECT room_xp FROM users WHERE id = $1) AS xp,
-              (SELECT coalesce(sum(total), 0) FROM gift_events WHERE room IN ($2, 'oda-' || $2) AND ref NOT LIKE 'bag:%') AS sent,
+              (SELECT coalesce(sum(total), 0) FROM gift_events WHERE room IN ($2, 'oda-' || $2)) AS sent,
               (SELECT count(*) FROM room_xp_pending) AS waiting`,
       [people[0].user.id, room],
     );

@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { rnd, startApi } from './harness.mjs';
 import { checkMoney } from '../money-check.mjs';
 import { PANEL_ROUTES } from '../panel.mjs';
-import { DEFAULTS, REGISTRY, SWITCH_GAMES, isBig, validate } from '../live-registry.mjs';
+import { DEFAULTS, REGISTRY, isBig, validate } from '../live-registry.mjs';
 import { launchUrlError, launchUrlOf, ledgerRef, playerOf, signatureError, signatureOf, walletBodyOf } from '../game-provider-rules.mjs';
 
 const PANEL_KEY = 'p'.repeat(64);
@@ -169,9 +169,8 @@ describe('API oyunları sunucuda', () => {
     const list = await ok(call('GET', '/api/games', null, a.session));
     assert.deepEqual(list, { games: [], gameCoins: 0, coins: 5_000 });
     const c = await ok(call('GET', '/api/config'));
-    assert.deepEqual(Object.keys(c), ['minVersion', 'updateUrl', 'notice', 'roomRules', 'adminSite', 'featuresOff', 'gamesOff', 'gamesStaff', 'v', 'signIn', 'verify']);
-    assert.deepEqual([c.gamesOff, c.gamesStaff], [[], []]);
-    assert.equal((await me(a.session)).paidGames, true, 'Oyun Salonu bu testte açık (BUILTIN_GAMES=1)');
+    assert.deepEqual(Object.keys(c), ['minVersion', 'updateUrl', 'notice', 'roomRules', 'adminSite', 'featuresOff', 'v', 'signIn', 'verify']);
+    assert.equal((await me(a.session)).paidGames, undefined);
   });
 
   test('yönetim uçları yalnız yöneticiye; hepsi finans panelinin listesinde', async () => {
@@ -223,9 +222,8 @@ describe('API oyunları sunucuda', () => {
     await wrefused(wallet(P, old, { action: 'balance', token: 'a'.repeat(43) }), 401, 'bad_signature');
   });
 
-  test('oyunlar: uygulamanın oyun kimlikleri alınamaz; şans oyununu herkese açmak iki kez onay ister', async () => {
+  test('oyunlar: geçersiz sağlayıcı ve kod reddedilir; şans oyununu herkese açmak iki kez onay ister', async () => {
     const s = (await adminOf()).session;
-    await refused(call('POST', '/api/admin/games/game', { id: SWITCH_GAMES[0].id, provider: P, code: 'x', name: 'X' }, s), 400, /kendi oyunlarından/);
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: 'yok', code: 'x', name: 'X' }, s), 400, /Sağlayıcı bulunamadı/);
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: P, code: 'bad code', name: 'X' }, s), 400, /Oyun kodu/);
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: P, code: 'star-1', name: 'Yıldız', icon: 'http://x.example.com/a.png' }, s), 400, /https/);
@@ -234,8 +232,8 @@ describe('API oyunları sunucuda', () => {
     assert.equal(j.code, 'confirm_needed');
     assert.match(j.preview, /şans oyunu/);
     assert.equal((await q('SELECT count(*)::int AS n FROM provider_games'))[0].n, 0, 'onaysız kayıt yok');
-    const made = await game({ id: 'yildiz', provider: P, code: 'star-1', name: 'Yıldız Slot', status: 'on', category: 'slot', icon: 'https://cdn.example.com/star.png', confirm: true });
-    assert.deepEqual([made.created, made.game.chance, made.game.status, made.game.orientation, made.game.minLevel], [true, true, 'on', 'portrait', 0]);
+    const made = await game({ id: 'yildiz', provider: P, code: 'star-1', name: 'Yıldız Slot', status: 'on', category: 'slot', icon: 'https://cdn.example.com/star.png', minLevel: 2, confirm: true });
+    assert.deepEqual([made.created, made.game.chance, made.game.status, made.game.orientation, made.game.minLevel], [true, true, 'on', 'portrait', 2]);
     // Already on for everyone: changing something else asks nothing.
     assert.equal((await game({ id: 'yildiz', sort: 5 })).game.sort, 5);
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: 'baska' }, s), 400, /sağlayıcısı değiştirilemez/);
@@ -259,11 +257,6 @@ describe('API oyunları sunucuda', () => {
     assert.deepEqual((await ok(call('GET', '/api/games', null, fresh.session))).games.map((g) => [g.id, g.locked]), [['bulmaca', false], ['yildiz', true]]);
     await q("UPDATE users SET birth_date = (now() - interval '16 years')::date WHERE id = $1", [fresh.user.id]);
     assert.deepEqual((await ok(call('GET', '/api/games', null, fresh.session))).games.map((g) => g.id), ['bulmaca']);
-    // Acil durum › Oyunlar: nothing listed, no launch.
-    await setLive({ features_off: ['games'] });
-    assert.deepEqual((await ok(call('GET', '/api/games', null, a.session))).games, []);
-    await refused(launch(a.session, 'yildiz'), 503, /geçici olarak kapalı/);
-    await setLive({ features_off: null });
   });
 
   test('açılış: kapalı, kilitli, yaşı tutmayan reddedilir; adres belirteci, kodu, dili, sağlayıcıya özel oyuncuyu ve dönüşü taşır', async () => {
@@ -388,14 +381,11 @@ describe('API oyunları sunucuda', () => {
     await wrefused(wallet(P, secret, { action: 'authenticate', token }), 403, 'token_expired');
     await wok(wallet(P, secret, { action: 'balance', token }), 'bakiye okunur');
     await wok(wallet(P, secret, { action: 'rollback', token, txId: 'b11', refTxId: 'd11' }), 'süresi dolmuşta geri ödeme');
-    // The provider switched off: no bet with a fresh token either; Acil durum › Oyunlar too.
+    // The provider switched off: no bet with a fresh token either.
     token = tokenOf((await ok(launch(a.session, 'yildiz'))).url);
     await provider({ id: P, status: 'off' });
     await wrefused(wallet(P, secret, { action: 'debit', token, txId: 'd14', roundId: 'r14', amount: 10 }), 409, 'game_closed');
     await provider({ id: P, status: 'on', confirm: true });
-    await setLive({ features_off: ['games'] });
-    await wrefused(wallet(P, secret, { action: 'debit', token, txId: 'd15', roundId: 'r15', amount: 10 }), 409, 'game_closed');
-    await setLive({ features_off: null });
     await wok(wallet(P, secret, { action: 'debit', token, txId: 'd16', roundId: 'r16', amount: 10 }));
   });
 

@@ -4,7 +4,7 @@
 // (live-settings.mjs): a feature is off when either switches it off, and the live notice and minimum version
 // replace .env's.
 //
-//   GET /api/config (public, cacheable 30 s) → { minVersion, updateUrl, notice, featuresOff, gamesOff, gamesStaff, v, signIn, verify }
+//   GET /api/config (public, cacheable 30 s) → { minVersion, updateUrl, notice, roomRules, adminSite, featuresOff, v, signIn, verify }
 //     v: the live settings' version plus the admins' gifts' (custom-gifts.mjs); the app reloads the catalog when it changes.
 //
 //   APP_MIN_VERSION  e.g. 1.0.3: older apps show a blocking "Güncelleme gerekli" screen
@@ -21,7 +21,6 @@ import { customGiftsRev } from './custom-gifts.mjs';
 import { emojiRev } from './emoji.mjs';
 import { levelsRev } from './levels.mjs';
 import { shopItemsRev } from './shop-items.mjs';
-import { luckyArtRev } from './lucky-art.mjs';
 import { markKindsRev } from './mark-kinds.mjs';
 import { bondLooksRev } from './bond-looks.mjs';
 import { FEATURES, OFF_MESSAGE, configOf, listOf } from './live-registry.mjs';
@@ -46,15 +45,6 @@ export const ROUTES = {
   'POST /api/admin/jeton/wholesale': ['jeton'],
   // New requests only: cancelling, the list and the owner's decision stay open, so held diamonds can come back.
   'POST /api/wallet/withdraw': ['withdraw'],
-  'POST /api/wheel/spin': ['games'],
-  'POST /api/casino/play': ['games'],
-  // Şanslı hediyeler (POST /api/lucky/send) and Canlı Yörünge's fuel check Hediye / Oyunlar in the handler, after the
-  // replay (game-switch.mjs): a send that went through keeps its answer. Yörünge's escape stays open, so a fuel on board
-  // can still be cashed.
-  'POST /api/rooms/table': ['games'],
-  // API oyunları (game-providers.mjs): a new launch. The provider's wallet calls are in none: a bet checks Oyunlar
-  // itself, and a win or a bet given back settles a round in flight whatever is switched off.
-  'POST /api/games/launch': ['games'],
   'POST /api/shop/buy': ['shop'],
   // İlişki (Faz 6): Merkez's writes. A Çift proposal checks it in bonds.mjs (the route carries every bond kind); ending
   // a relationship, its settings and every read stay open.
@@ -73,8 +63,6 @@ export const ROUTES = {
   'POST /api/events/edit': ['rooms'],
   'POST /api/events/start': ['rooms'],
   'POST /api/events/reserve': ['rooms'],
-  // New bags only: a bag already dropped can still be opened, and returns what is left.
-  'POST /api/lucky-bags': ['gifts'],
   // A paid room animation (room-fx.mjs) is a gift to the room.
   'POST /api/rooms/animation': ['gifts'],
   // The voice token: without it nobody joins a room.
@@ -131,15 +119,11 @@ export function gate(method, path) {
 export const CONFIG_CACHE = 'public, max-age=30';
 
 export const configRoutes = {
-  async 'GET /api/config'(req, url) {
+  async 'GET /api/config'() {
     const s = live();
     // .env's switched-off features first, in .env's order, then the live ones.
     // roomRules: the SimilarClub notice on entering a room (Canlı ayarlar › Odalar); an older app ignores it.
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
-    // gamesOff / gamesStaff: Canlı ayarlar › Kapalı oyunlar and Yalnız yöneticilere açık oyunlar (game-switch.mjs), so an
-    // older app hides a shut game everywhere; the server refuses it either way. An app without the built-in games
-    // (28 Nov 2026) asks with ?games=0 and gets neither list: it has no use for the old games' ids.
-    const games = url?.searchParams.get('games') === '0' ? {} : { gamesOff: [...s.casinoOff], gamesStaff: [...s.gamesStaff] };
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...games, v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + luckyArtRev() + markKindsRev() + bondLooksRev(), ...signInOf(env, s.otpPerHour) };
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + markKindsRev() + bondLooksRev(), ...signInOf(env, s.otpPerHour) };
   },
 };

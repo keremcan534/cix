@@ -89,10 +89,8 @@ describe('Finans paneli API’de', () => {
       '/api/admin/agency/payouts',
       '/api/admin/agency/settings',
       '/api/admin/purchases',
-      '/api/admin/lucky',
       '/api/admin/live-settings',
       '/api/admin/live-settings/history',
-      '/api/admin/casino/report',
       '/api/admin/alerts',
       '/api/admin/finance-sync',
     ]) {

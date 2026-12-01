@@ -9,7 +9,7 @@
 //   POST  /api/me/photos        { url }   → { photos }   (Albüm: a photo I put in the storage, kind 'album')
 //   POST  /api/me/photos/remove { id }    → { photos }
 //
-// Levels: Cömertlik from the coins a person spent (wheel.mjs wealthPoints), Yankı from the diamonds others gave them
+// Levels: Cömertlik from the coins a person spent (wealth-points.mjs), Yankı from the diamonds others gave them
 // (wallet.mjs charmPoints), as levels only: the points would tell others what someone spends or earns. A list reads
 // them for everyone in it in a few queries, and keeps them a minute (LEVELS_CACHE_MS) so Ana Sayfa's refresh stays
 // cheap. "Seviyeyi Gizle" (hideWealth, hideCharm; a VIP right: VIP 1 and up by SVIP level or Rütbe, or the Abonelik
@@ -38,7 +38,7 @@ import { ALBUM_MAX, COUNTRIES, EDUCATION, EXTRA_LIMITS as L, LANGUAGES, MEDAL_RU
 import { roomLevel } from './rooms.mjs';
 import { voiceView } from './voice-intro.mjs';
 import { charmPointsOf } from './wallet.mjs';
-import { wealthPointsOf } from './wheel.mjs';
+import { wealthPointsOf } from './wealth-points.mjs';
 
 /** The gifts a profile counts: the compiled ones and the admins' (Yönetim › Hediyeler) that aren't deleted. */
 const giftIds = () => [...GIFTS.keys(), ...customGiftIds()];

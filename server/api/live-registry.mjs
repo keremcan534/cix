@@ -4,8 +4,8 @@
 // they import catalog.mjs. The defaults are today's constants and .env values, so an empty live_settings table
 // changes nothing. The table, the in-memory snapshot and the admin routes are in live-settings.mjs.
 //
-// Never here, by design (they change only with a deploy or elsewhere): level thresholds, perks and the Cömertlik gate
-// of the coin games (Seviye ayarları, levels.mjs), casino visibility, the age limits and the 1:1 coin-to-diamond ratio, diamond lock
+// Never here, by design (they change only with a deploy or elsewhere): level thresholds and perks (Seviye ayarları,
+// levels.mjs), the age limits and the 1:1 coin-to-diamond ratio, diamond lock
 // hours, test and sandbox flags, TEST_DAILY, pack coins / product ids / TL prices (Play Console owns the price),
 // gift prices (installed apps show the compiled price), the SMS provider and every secret.
 //
@@ -13,14 +13,11 @@
 // its options' order, and an empty set is stored as null. Money rules: the exchange rate moves at most ±10 % per
 // save, withdrawal limits can only go down from today's values.
 import { COIN_VALUE_TL, EXCHANGE, GIFTS, PACKS, PAYOUT_USD_TRY, SHOP, WHOLESALE_TL, WITHDRAW, exchangeCoins, packsSetUp, payoutTl, tlOfCoins, wholesaleTl } from './catalog.mjs';
-import { DAILY_ROUNDS as CASINO_DAILY_ROUNDS, GAMES as CASINO_GAMES, STAKES as CASINO_STAKES } from './casino-rules.mjs';
 import { REMINDER_KINDS, REMINDER_LABEL } from './event-rules.mjs';
-import { TABLE_GAMES } from './room-games-rules.mjs';
 import { ASSISTANT_FIELDS, ASSISTANT_KINDS, ASSISTANT_TEXTS, CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES, FAMILY_LEVELS, MEMBER_LEVELS, AKP_SOURCES, stepsOf, capacitiesOf, levelNamesOf, CHEST_TIERS, MONUMENT_STAGES, risingOf, amountsOf } from './family-rules.mjs';
 import { MEDAL_RULES, TITLE_RULES } from './profile-rules.mjs';
 import { HOST_BONUS_DEFAULT } from './host-bonus-rules.mjs';
 import { MARK_HOURS } from './profile-mark-rules.mjs';
-import { HOUSE_PCT as ROCKET_HOUSE_PCT } from './rocket-live-rules.mjs';
 import { LEVELS as BOND_LEVELS, levelsOf as bondLevelsOf } from './bond-rules.mjs';
 import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTICE_CATEGORIES, NOTICE_LABEL, linesOf } from './auto-chat-rules.mjs';
 import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
@@ -29,15 +26,14 @@ import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
 import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
 
-/** Every feature that can be switched off (features.mjs ROUTES). `games` stops every game the server plays (game-switch.mjs). */
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'games', 'dm', 'rooms', 'withdraw', 'shop', 'iliski'];
+/** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski'];
 export const FEATURE_LABEL = {
   gifts: 'Hediye',
   purchases: 'Jeton satın alma',
   topup: 'Jeton yükleme',
   exchange: 'Elmas çevirme',
   jeton: 'Coins Bank',
-  games: 'Oyunlar',
   dm: 'Mesajlar',
   rooms: 'Odalar',
   withdraw: 'Para çekme',
@@ -47,41 +43,11 @@ export const FEATURE_LABEL = {
 };
 /**
  * The app's emergency stop (live-settings-format.ts MONEY_STOP) as admin builds before the shop moved to the
- * server save it: when all six are off, Mağaza is off too, so the stop covers it from the day it ships.
+ * server save it: when all five are off, Mağaza is off too, so the stop covers it from the day it ships.
  */
-export const MONEY_STOP = ['gifts', 'topup', 'exchange', 'jeton', 'withdraw', 'games'];
+export const MONEY_STOP = ['gifts', 'topup', 'exchange', 'jeton', 'withdraw'];
 /** What a switched-off feature's calls answer (503), old apps included. */
 export const OFF_MESSAGE = 'Bu özellik geçici olarak kapalı';
-
-/**
- * Every game a server switch reaches (Canlı ayarlar › Oyun Salonu: Kapalı oyunlar, Yalnız yöneticilere açık oyunlar;
- * game-switch.mjs): Oyun Salonu's games (Canlı Yörünge is `rocket`), Rüzgâr Gülü, Şanslı hediyeler, then the free room
- * tables. `chance`: played with coins for a prize drawn by chance. Oda roketi keeps its own switch (room-rocket.mjs).
- * Ids never change: stored settings and older apps hold them.
- */
-export const SWITCH_GAMES = Object.freeze([
-  ...CASINO_GAMES.map((g) => ({ id: g.id, name: g.name, label: g.name, chance: true })),
-  { id: 'wheel', name: 'Rüzgâr Gülü', label: 'Rüzgâr Gülü', chance: true },
-  { id: 'lucky', name: 'Şanslı hediyeler', label: 'Şanslı hediyeler', chance: true },
-  ...Object.entries(TABLE_GAMES).map(([id, m]) => ({ id, name: m.name, label: `${m.name} (ücretsiz oda oyunu)`, chance: false })),
-]);
-const GAME_LABELS = Object.fromEntries(SWITCH_GAMES.map((g) => [g.id, g.label]));
-/**
- * Our own built-in games are retired (the owners, 28 Nov 2026: every one of them, Şanslı hediye included, leaves the
- * APK): unless the API runs with BUILTIN_GAMES=1, every SWITCH_GAMES id is shut for everyone, admins included, whatever
- * Canlı ayarlar say. snapshotOf puts them all in casinoOff, so every read hides them and every write refuses them
- * (game-switch.mjs), older APKs included; what is already in the air settles as when a game is switched off. Oda roketi
- * and Şanslı çanta are not in the list. The tests run with BUILTIN_GAMES=1 (test/harness.mjs) to keep testing the code.
- */
-export const builtinGamesOn = (e = process.env) => e?.BUILTIN_GAMES === '1';
-/** Said in the help of the three game switches while the games are retired (read once, as the server starts). */
-const RETIRED_NOTE = builtinGamesOn()
-  ? ''
-  : ' Şu an etkisiz: yerleşik oyunlar sunucuda emekliye ayrıldı (BUILTIN_GAMES kapalı), bu ayar ne olursa olsun hepsi herkese kapalı. Kayıt saklanır, BUILTIN_GAMES=1 ile yeniden geçerli olur.';
-const RETIRED_IMPACT = 'Yerleşik oyunlar sunucuda emekliye ayrıldı (BUILTIN_GAMES kapalı): kayıt saklanır ama şu an hiçbir oyunu açmaz ya da kapatmaz.';
-const CHANCE_GAMES = new Set(SWITCH_GAMES.filter((g) => g.chance).map((g) => g.id));
-/** A switchable game's name as messages say it ("Ludo şu an kapalı"); the id when unknown. */
-export const gameName = (id) => SWITCH_GAMES.find((g) => g.id === id)?.name ?? id;
 
 /** A value the registry refuses, with the Turkish reason; live-settings.mjs answers it as a 400. */
 export class LiveError extends Error {}
@@ -158,17 +124,6 @@ export function defaultsOf(e = process.env) {
     backpack_call_task: 1,
     rewards_off: [],
     ...Object.fromEntries(Object.entries(REWARD_AMOUNTS).map(([k, x]) => [k, x.default])),
-    // Oyun Salonu (casino.mjs): the demo's values, every game on, stakes up to 25.000, 40 top-stake rounds a day.
-    casino_off: [],
-    casino_max_bet: CASINO_TOP,
-    casino_daily_rounds: CASINO_DAILY_ROUNDS,
-    // The coin games (Oyun Salonu, Rüzgâr Gülü) are for admin accounts only until they are opened to everyone
-    // (the owner's decision). CASINO_OPEN=everyone in .env opens them without a row (the tests' API runs so).
-    casino_open: e.CASINO_OPEN === 'everyone' ? ['everyone'] : [],
-    // No game is kept for admin accounts only beyond casino_open (game-switch.mjs).
-    games_staff: [],
-    // Canlı Yörünge (rocket-live.mjs) keeps the house rule of every coin game until the owner moves it.
-    rocket_house_pct: ROCKET_HOUSE_PCT,
     // API oyunları (game-providers.mjs): game-provider-rules.mjs's numbers.
     ...Object.fromEntries(Object.entries(GAME_API_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Oda süslemesi (room-decor.mjs): both paid parts on, Özel süsleme 5.000 jeton for 30 days.
@@ -225,15 +180,8 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [k, x.default])),
     // Every reminder on: 1 hour and 15 minutes before, and at the start.
     event_reminders_off: [],
-    // Every Şanslı win is announced in every room (the owner's wish, Güncelleme 5).
-    lucky_announce_min_coins: 0,
     // Global hediye (global-gifts.mjs): from 300.000 coins, one announcement every 10 seconds (the owners, Güncelleme 7).
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [k, x.default])),
-    // Şanslı çanta's choices as lucky-bag-rules.mjs had them (BAG_LISTS), the way the panel writes them.
-    ...Object.fromEntries(Object.entries(BAG_LISTS).map(([k, x]) => [k, x.default.join(', ')])),
-    lucky_bag_seconds: 30,
-    // Şanslı çanta is off (the owners, 28 Nov 2026: out of the APK, kept on the server switched off); the tests run it on.
-    lucky_bags_open: e.LUCKY_BAGS_OPEN === '1' ? ['everyone'] : [],
     // Otomatik mesaj (auto-chat-rules.mjs): the spec's numbers and texts, every part on, every SimilarClub Sistem notice on.
     auto_chat_off: [],
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [k, x.default])),
@@ -241,7 +189,6 @@ export function defaultsOf(e = process.env) {
     system_notices_off: [],
   };
 }
-const CASINO_TOP = CASINO_STAKES.wide[CASINO_STAKES.wide.length - 1];
 /**
  * 1v1 (one-on-one.mjs): the prices in coins (the earner gets as many diamonds), the free matches and the heart
  * levels that open calls. key → [field, label, default, bounds, unit, sentence]. The streamer prices are the owners'
@@ -897,72 +844,6 @@ const gameApiEntries = () =>
     ]),
   );
 
-/**
- * Kazanç duyurusu (lucky.mjs, live-line.mjs lineWin): from how many coins a Şanslı win is announced to everyone with
- * the app open (the banner on top of every room). 0: every win; a floor keeps a busy evening's small wins from
- * crowding the banner.
- */
-const WINS = 'Kazanç duyurusu';
-const winEntries = () => {
-  const bounds = { min: 0, max: 10_000_000, step: 10 };
-  return {
-    lucky_announce_min_coins: {
-      field: 'luckyAnnounceMinCoins',
-      group: WINS,
-      label: 'Şanslı kazancı: en az',
-      help: 'Şanslı hediyeden en az bu kadar jeton kazanılınca bütün odalarda üstte bir bantla herkese duyurulur (adını gizleyen "Bir kullanıcı" olarak görünür). 0: her kazanç duyurulur.',
-      type: 'int',
-      bounds,
-      parse: (v) => wholeOf(v, bounds, 'Şanslı kazancı duyurusu', ' jeton'),
-      big: () => false,
-      impact: (before, after) =>
-        after === 0 ? 'Şanslı hediyede her kazanç bütün odalarda duyurulur.' : `Şanslı hediyede ${fmt(after)} jeton ve üstü kazançlar bütün odalarda duyurulur (şu an: ${before === 0 ? 'her kazanç' : `${fmt(before)} jeton ve üstü`}).`,
-    },
-  };
-};
-
-/**
- * Şanslı çanta (lucky-bags.mjs, lucky-bag-rules.mjs BAG_RULES): the choices a bag offers, as a list the panel writes
- * as "1000, 5000, 10000". Every phone reads them from the server (GET /api/lucky-bags), older apps too. The coins stay
- * within today's largest (50.000): bags are given away by chance, a bigger one is the owners' decision.
- */
-const BAGS = 'Şanslı çanta';
-const BAG_LISTS = {
-  lucky_bag_coins: { field: 'luckyBagCoins', label: 'Jeton çantası: jeton seçenekleri', default: [1_000, 5_000, 10_000, 50_000], bounds: { min: 100, max: 50_000, step: 100, items: 6 }, unit: ' jeton', help: 'Jeton çantasına konabilecek miktarlar, virgülle: 1000, 5000, 10000, 50000. En çok 6 seçenek, her biri 100 ile 50.000 arasında ve 100’ün katı.' },
-  lucky_bag_coin_packets: { field: 'luckyBagCoinPackets', label: 'Jeton çantası: pay seçenekleri', default: [5, 10, 20, 30], bounds: { min: 1, max: 100, step: 1, items: 6 }, unit: ' pay', help: 'Jeton çantasının kaç paya bölüneceği, virgülle: 5, 10, 20, 30. En küçük jeton seçeneğinden fazla olamaz.' },
-  lucky_bag_gift_counts: { field: 'luckyBagGiftCounts', label: 'Hediye çantası: adet seçenekleri', default: [10, 30, 99], bounds: { min: 1, max: 999, step: 1, items: 6 }, unit: ' adet', help: 'Hediye çantasına konabilecek hediye adetleri, virgülle: 10, 30, 99.' },
-  lucky_bag_gift_packets: { field: 'luckyBagGiftPackets', label: 'Hediye çantası: pay seçenekleri', default: [5, 10, 15], bounds: { min: 1, max: 100, step: 1, items: 6 }, unit: ' pay', help: 'Hediye çantasının kaç paya bölüneceği, virgülle: 5, 10, 15. En küçük adet seçeneğinden fazla olamaz.' },
-  lucky_bag_delays: { field: 'luckyBagDelays', label: 'Açılma zamanı seçenekleri (saniye)', default: [0, 120, 300], bounds: { min: 0, max: 3_600, step: 1, items: 6 }, unit: ' saniye', help: 'Çantanın atıldıktan kaç saniye sonra açılacağı, virgülle: 0, 120, 300. 0: hemen.' },
-};
-/** "1000, 5.000 ,10000" (or a list of numbers) → [1000, 5000, 10000], sorted, each checked; refuses anything else. */
-function intListOf(v, { min, max, step, items }, what, unit) {
-  const parts = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean).map((x) => (/^\d{1,3}(\.\d{3})*$|^\d+$/.test(x) ? Number(x.replaceAll('.', '')) : NaN)) : null;
-  if (!parts || !parts.length) bad(`${what}: en az bir sayı yaz, virgülle ayır`);
-  if (parts.length > items) bad(`${what}: en çok ${items} seçenek olabilir`);
-  const out = [...new Set(parts.map((x) => wholeOf(x, { min, max, step }, what, unit)))].sort((a, b) => a - b);
-  return out;
-}
-const listText = (xs) => xs.map(fmt).join(', ');
-const bagEntries = () =>
-  Object.fromEntries(
-    Object.entries(BAG_LISTS).map(([k, x]) => [
-      k,
-      {
-        field: x.field,
-        group: BAGS,
-        label: x.label,
-        help: x.help,
-        type: 'text',
-        bounds: { max: 80 },
-        parse: (v) => listText(intListOf(v, x.bounds, x.label, x.unit)).replaceAll('.', ''),
-        big: () => false,
-        impact: (before, after) => `${x.label}: ${listText(bagList(before))} → ${listText(bagList(after))}.`,
-      },
-    ]),
-  );
-/** A stored list setting ("1000, 5000") as numbers; the default list for anything unreadable. */
-export const bagList = (v) => (Array.isArray(v) ? v : String(v ?? '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isSafeInteger(n)));
-
 const freezeDeep = (o) => (o && typeof o === 'object' ? Object.freeze(Object.values(o).forEach(freezeDeep) ?? o) : o);
 export const DEFAULTS = freezeDeep(defaultsOf());
 
@@ -1042,7 +923,6 @@ const OFF_EFFECT = {
   topup: 'Test jeton yüklemesi durur.',
   exchange: "Elmas çevirme ve Jeton Noktası'na bozdurma durur.",
   jeton: 'Jeton Noktası aktarımları ve toptan satış durur.',
-  games: 'Oyun Salonu, Yörünge, Rüzgâr Gülü, Şanslı hediyeler ve oda oyunları durur.',
   dm: 'Yeni özel mesaj gönderilemez.',
   rooms: 'Yeni oda açılamaz, odalara girilemez.',
   withdraw: 'Yeni para çekme talebi alınmaz; bekleyen talepler sürer.',
@@ -1270,8 +1150,9 @@ export const REGISTRY = {
     help: 'Kapatılan özellik sunucuda hemen durur; eski uygulamalar da etkilenir. Sunucu ayarında (.env) kapalı olan burada açılamaz.',
     type: 'set',
     bounds: { options: FEATURES, labels: FEATURE_LABEL, max: FEATURES.length },
-    parse(v) {
-      const off = setOf(v, REGISTRY.features_off.bounds, 'Kapalı özellikler');
+    parse(v, ctx = {}) {
+      // A stored list may name a feature a later version dropped: the rest still holds.
+      const off = setOf(ctx.stored && Array.isArray(v) ? v.filter((f) => FEATURES.includes(f)) : v, REGISTRY.features_off.bounds, 'Kapalı özellikler');
       return off && MONEY_STOP.every((f) => off.includes(f)) && !off.includes('shop') ? FEATURES.filter((f) => off.includes(f) || f === 'shop') : off;
     },
     big: () => false,
@@ -1665,108 +1546,6 @@ export const REGISTRY = {
       after === 0 ? 'Görev ödülüyle çantaya hediye verilmez. Çantada olanlar gönderilebilir.' : `Görev ödülüyle çantaya günde ${fmt(before)} → ${fmt(after)} ${giftName(BACKPACK_TASK_GIFT)} verilir.`,
   },
   ...rewardEntries(),
-  // Oyun Salonu (casino.mjs). The odds are not here: the installed app shows them (casino-rules.mjs).
-  // Kapalı oyunlar and Yalnız yöneticilere açık oyunlar reach every game the server plays (SWITCH_GAMES, game-switch.mjs).
-  casino_off: {
-    field: 'casinoOff',
-    group: 'Oyun Salonu',
-    label: 'Kapalı oyunlar',
-    help: `Kapatılan oyun herkesten (yöneticiler dahil) gizlenir; sunucu yeni turu, Şanslı hediye gönderimini ve yeni masayı reddeder, eski uygulamalarda da. Oyun bakiyesi ve geçmiş kalır; başlamış bir oda masası elini bitirebilir. Hepsini birden durdurmak için Acil durum’da Oyunlar’ı kapat. Oda roketinin düğmesi kendi sayfasında.${RETIRED_NOTE}`,
-    type: 'set',
-    bounds: { options: SWITCH_GAMES.map((g) => g.id), labels: GAME_LABELS, max: SWITCH_GAMES.length },
-    parse: (v) => setOf(v, REGISTRY.casino_off.bounds, 'Kapalı oyunlar'),
-    big: () => false,
-    impact(before, after) {
-      if (RETIRED_NOTE) return RETIRED_IMPACT;
-      const off = added(before, after);
-      const on = added(after, before);
-      const out = [];
-      if (off.length) out.push(`Kapanır: ${some(off.map(gameName))}. Yeni tur oynanamaz; oyun bakiyesi ve geçmiş kalır.`);
-      if (on.length) out.push(`Yeniden açılır: ${some(on.map(gameName))}.`);
-      return out.join(' ') || 'Görünür bir etkisi yok.';
-    },
-  },
-  casino_open: {
-    field: 'casinoOpen',
-    group: 'Oyun Salonu',
-    label: 'Jetonlu oyunlar herkese açık',
-    help: `Kapalıyken Oyun Salonu ve Rüzgâr Gülü yalnızca yönetici hesaplarına görünür ve yalnızca onlar oynayabilir; diğer herkeste gizlidir ve sunucu turu reddeder. Açınca Cömertlik Lv.2 ve üstü herkes görür.${RETIRED_NOTE}`,
-    type: 'set',
-    bounds: { options: ['everyone'], labels: { everyone: 'Herkese açık' }, max: 1 },
-    parse: (v) => setOf(v, REGISTRY.casino_open.bounds, 'Jetonlu oyunlar'),
-    // Opening the coin games to every member is confirmed twice.
-    big: (before, after) => (after ?? []).includes('everyone') && !before.includes('everyone'),
-    impact: (before, after) =>
-      RETIRED_NOTE
-        ? RETIRED_IMPACT
-        : after.includes('everyone') === before.includes('everyone')
-          ? 'Görünür bir etkisi yok.'
-          : after.includes('everyone')
-            ? 'Oyun Salonu ve Rüzgâr Gülü, Cömertlik Lv.2 ve üstü herkese açılır.'
-            : 'Oyun Salonu ve Rüzgâr Gülü yalnızca yönetici hesaplarına görünür; diğer herkeste gizlenir ve yeni tur reddedilir. Oyun bakiyeleri ve geçmiş kalır.',
-  },
-  games_staff: {
-    field: 'gamesStaff',
-    group: 'Oyun Salonu',
-    label: 'Yalnız yöneticilere açık oyunlar',
-    help: `Seçilen oyunu yalnız yönetici hesapları görür ve oynar; diğer herkese kapalı görünür ve sunucu reddeder. Yeni bir oyunu herkese açmadan önce denemek için. Oyun Salonu ve Rüzgâr Gülü ayrıca “Jetonlu oyunlar herkese açık” kapalıyken zaten yalnız yöneticilere açıktır.${RETIRED_NOTE}`,
-    type: 'set',
-    bounds: { options: SWITCH_GAMES.map((g) => g.id), labels: GAME_LABELS, max: SWITCH_GAMES.length },
-    parse: (v) => setOf(v, REGISTRY.games_staff.bounds, 'Yalnız yöneticilere açık oyunlar'),
-    // A game of chance leaving the list opens to every member: confirmed twice, as opening the coin games is.
-    big: (before, after) => before.some((id) => CHANCE_GAMES.has(id) && !(after ?? []).includes(id)),
-    impact(before, after) {
-      if (RETIRED_NOTE) return RETIRED_IMPACT;
-      const staff = added(before, after);
-      const open = added(after, before);
-      const out = [];
-      if (staff.length) out.push(`Yalnız yöneticilere açık: ${some(staff.map(gameName))}. Diğer herkese kapalı görünür, yeni tur reddedilir.`);
-      if (open.length) out.push(`Herkese açılır (Kapalı oyunlar’da değilse): ${some(open.map(gameName))}.`);
-      return out.join(' ') || 'Görünür bir etkisi yok.';
-    },
-  },
-  casino_max_bet: {
-    field: 'casinoMaxBet',
-    group: 'Oyun Salonu',
-    label: 'En yüksek bahis',
-    help: 'Bir turda en çok bu kadar jeton oynanır; her oyunun bahis basamakları bunun üstünde kesilir (en az 250). Bahis tahtasında bir seçeneğe konan en çok jeton da budur.',
-    type: 'int',
-    bounds: { min: 250, max: CASINO_TOP, step: 250 },
-    parse: (v) => wholeOf(v, REGISTRY.casino_max_bet.bounds, 'En yüksek bahis', ' jeton'),
-    big: () => false,
-    impact: (before, after) => `Bir turda en çok ${fmt(before)} → ${fmt(after)} jeton oynanır.`,
-  },
-  casino_daily_rounds: {
-    field: 'casinoDailyRounds',
-    group: 'Oyun Salonu',
-    label: 'Günlük sınır (en yüksek bahisle tur, 0 = sınırsız)',
-    help: 'Bir kişinin bir oyunda bir günde oynayabileceği jeton: oyunun en yüksek bahsiyle bu kadar tur. 0 (varsayılan): sınır yok. 40 ile Yörünge’de günde 1.000.000 jeton.',
-    type: 'int',
-    bounds: { min: 0, max: 200, step: 1, big: 80 },
-    parse: (v) => wholeOf(v, REGISTRY.casino_daily_rounds.bounds, 'Günlük sınır'),
-    big: (before, after) => after !== null && after > REGISTRY.casino_daily_rounds.bounds.big,
-    impact: (before, after) => {
-      const rounds = (n) => (n ? `en çok ${fmt(n)} tur (en yüksek bahisle; Yörünge’de ${fmt(n * CASINO_TOP)} jeton)` : 'sınırsız');
-      return `Bir oyunda günde ${rounds(before)} → ${rounds(after)}.`;
-    },
-  },
-  // Canlı Yörünge (rocket-live.mjs): unlike the other games' odds, its share can move, because the app shows no paytable
-  // for it: the crash points of a round are drawn with the share the round opened with, and the "?" page reads it.
-  rocket_house_pct: {
-    field: 'rocketHousePct',
-    group: 'Oyun Salonu',
-    label: 'Canlı Yörünge: kasa payı (%)',
-    help: 'Canlı Yörünge’de oynanan jetonun kasada kalan yüzdesi; gerisi kazananlara döner. 60 ile her 100 jetonun ortalama 40’ı geri döner ve roket turların yaklaşık %60’ında kalkmadan patlar. Düştükçe roket daha sık kalkar ve daha yükseğe çıkar. Yeni değer bir sonraki turdan başlar. Diğer oyunların payı %60’tır, bu ayar onları değiştirmez.',
-    type: 'int',
-    bounds: { min: 3, max: 90, step: 1 },
-    parse: (v) => wholeOf(v, REGISTRY.rocket_house_pct.bounds, 'Canlı Yörünge kasa payı', ' (%)'),
-    // Giving the players more back is confirmed twice.
-    big: (before, after) => after !== null && after < before,
-    impact: (before, after) =>
-      before === after
-        ? 'Görünür bir etkisi yok.'
-        : `Canlı Yörünge’de kasa payı %${before} → %${after}: oyunculara ortalama %${100 - before} → %${100 - after} döner; roket her 100 turun yaklaşık ${before} → ${after} turunda kalkmadan patlar. Bir sonraki turdan başlar.`,
-  },
   ...gameApiEntries(),
   ...decorEntries(),
   ...roomEntries(),
@@ -1959,37 +1738,7 @@ export const REGISTRY = {
   ...roomEntries(SHOP_PLAN_AMOUNTS),
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
-  ...winEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
-  ...bagEntries(),
-  lucky_bags_open: {
-    field: 'luckyBagsOpen',
-    group: BAGS,
-    label: 'Şanslı çanta açık',
-    help: 'Kapalıyken (varsayılan, 28 Kasım 2026) yeni çanta atılamaz, odada çanta görünmez ve dokunulamaz; jeton düşmez. Önceden atılmış çanta süresi dolunca kapanır: katılanlara payı ödenir, kimse katılmadıysa jeton atana döner. Yeni APK’da Şanslı çanta yok; açmak yalnız eski APK’ları etkiler.',
-    type: 'set',
-    bounds: { options: ['everyone'], labels: { everyone: 'Açık' }, max: 1 },
-    parse: (v) => setOf(v, REGISTRY.lucky_bags_open.bounds, 'Şanslı çanta'),
-    // A random share of coins: opening it is confirmed twice, as the coin games were.
-    big: (before, after) => (after ?? []).includes('everyone') && !before.includes('everyone'),
-    impact: (before, after) =>
-      after.includes('everyone') === before.includes('everyone')
-        ? 'Görünür bir etkisi yok.'
-        : after.includes('everyone')
-          ? 'Şanslı çanta eski APK’larda yeniden atılabilir ve açılabilir.'
-          : 'Yeni çanta atılamaz, odalarda çanta görünmez; atılmış çantalar süresi dolunca kapanır, jeton kaybolmaz.',
-  },
-  lucky_bag_seconds: {
-    field: 'luckyBagSeconds',
-    group: BAGS,
-    label: 'Çantanın açık kaldığı süre (saniye)',
-    help: 'Çanta açılınca bu kadar saniye düşer; o sırada dokunan herkes katılır ve çekiliş bitince yapılır. Atılmış çantalar kendi süresiyle biter.',
-    type: 'int',
-    bounds: { min: 10, max: 300, step: 5 },
-    parse: (v) => wholeOf(v, { min: 10, max: 300, step: 5 }, 'Çantanın açık kaldığı süre', ' saniye'),
-    big: () => false,
-    impact: (before, after) => `Yeni çantalar açılınca ${fmt(before)} → ${fmt(after)} saniye açık kalır.`,
-  },
   ...autoEntries(),
   ...assistantEntries(),
   ...roomEntries(GROWTH_AMOUNTS),
@@ -2072,10 +1821,10 @@ const readOnlySet = (xs) => {
  *   { v, featuresOff: Set, notice, minVersion, adminSite, giftsHidden: Set, shopHidden: Set, packsHidden: Set, campaign, usdTry, withdrawMax,
  *     withdrawWeekly, otpPerHour, dmPrice, callVoice, callVideo, callFree, callSeconds, callPlainVoice, callPlainVideo,
  *     matchVoice, matchVideo, callChargeAfter, callEarnAfter, matchFree, matchSeconds, greetDaily, featuredMsg, featuredVoice, featuredVideo, featuredGiftCoins, heartVoice,
- *     heartVideo, heartMsg, heartMsgDaily, heartGrace, heartHalf, backpackCallTask, rewardsOff: Set, welcomeCoins, inviteCoins, inviteDailyCap, casinoOff: Set, casinoOpen: Set, gamesStaff: Set, casinoMaxBet,
- *     casinoDailyRounds, rocketHousePct, providerMaxBet, providerMaxWinX, roomDecorOff: Set, roomBgCustomPrice, roomBgCustomDays, roomStaffAwayMinutes, bossSeatCoins,
+ *     heartVideo, heartMsg, heartMsgDaily, heartGrace, heartHalf, backpackCallTask, rewardsOff: Set, welcomeCoins, inviteCoins, inviteDailyCap,
+ *     providerMaxBet, providerMaxWinX, roomDecorOff: Set, roomBgCustomPrice, roomBgCustomDays, roomStaffAwayMinutes, bossSeatCoins,
  *     bossSeatMinutes, eventMinRoomLevel, eventMinLead, eventMaxMinutes, eventMaxCapacity, eventGrace, eventStrikeLimit,
- *     eventBlockDays, eventRemindersOff: Set, luckyAnnounceMinCoins, globalGiftMinPrice, globalGiftGapSeconds, invalid }
+ *     eventBlockDays, eventRemindersOff: Set, globalGiftMinPrice, globalGiftGapSeconds, invalid }
  */
 export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
   const d = defaultsOf(e);
@@ -2120,13 +1869,6 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     backpackCallTask: val('backpack_call_task'),
     rewardsOff: readOnlySet(val('rewards_off')),
     ...Object.fromEntries(Object.entries(REWARD_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
-    // Retired built-in games (builtinGamesOn): every one of them, whatever is stored.
-    casinoOff: readOnlySet(builtinGamesOn(e) ? val('casino_off') : SWITCH_GAMES.map((g) => g.id)),
-    casinoOpen: readOnlySet(val('casino_open')),
-    gamesStaff: readOnlySet(val('games_staff')),
-    casinoMaxBet: val('casino_max_bet'),
-    casinoDailyRounds: val('casino_daily_rounds'),
-    rocketHousePct: val('rocket_house_pct'),
     ...Object.fromEntries(Object.entries(GAME_API_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     roomDecorOff: readOnlySet(val('room_decor_off')),
     ...Object.fromEntries(Object.entries(DECOR_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
@@ -2165,12 +1907,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(BADGE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [x.field, val(k)])),
     eventRemindersOff: readOnlySet(val('event_reminders_off')),
-    luckyAnnounceMinCoins: val('lucky_announce_min_coins'),
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
-    // As written ("1000, 5000"), so the panel shows it so; lucky-bags.mjs reads it with bagList.
-    ...Object.fromEntries(Object.entries(BAG_LISTS).map(([k, x]) => [x.field, val(k)])),
-    luckyBagSeconds: val('lucky_bag_seconds'),
-    luckyBagsOpen: readOnlySet(val('lucky_bags_open')),
     autoChatOff: readOnlySet(val('auto_chat_off')),
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(AUTO_TEXTS).map(([k, x]) => [x.field, val(k)])),

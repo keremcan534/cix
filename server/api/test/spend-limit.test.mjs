@@ -1,6 +1,6 @@
 // Günlük harcama limiti (spend-limit.mjs, wallet.mjs spendCoins) against a real Postgres: lowering applies at once,
 // raising or lifting after 24 hours; every coin spend counts and stops at the limit (gifts, paid messages, call
-// minutes, the wheel), nothing moves on a refusal; a Jeton Noktası sale isn't capped; the day is Turkey's.
+// minutes, the shop), nothing moves on a refusal; a Jeton Noktası sale isn't capped; the day is Turkey's.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -146,18 +146,16 @@ describe('Günlük harcama limiti', () => {
     assert.equal(await coins(man.session), 20000 - 240 - 2000, 'ödenemeyen dakika alınmaz');
   });
 
-  test('çark ve Jeton Noktası: oyun limitte durur, banka satışı limite takılmaz', async () => {
-    const a = await signUp('Çarkçı');
+  test('mağaza ve Jeton Noktası: alım limitte durur, banka satışı limite takılmaz', async () => {
+    const a = await signUp('Alıcı');
     const b = await signUp('Hediye alan');
     await topUp(a.session);
-    // Cömertlik Lv.2 for the wheel: a 500-coin gift.
     await ok(gift(a.session, b.user.id), 'hediye');
     await ok(setLimit(a.session, 600), 'limit');
-    const [st, j] = await call('POST', '/api/wheel/spin', { tier: 'kiyi', count: 1, ref: rnd(6) }, a.session);
+    const [st, j] = await call('POST', '/api/shop/buy', { sku: 'fr-silver', price: 800, ref: rnd(6) }, a.session);
     assert.equal(st, 409, j.error);
     assert.equal(j.code, 'daily_limit');
-    assert.equal(await coins(a.session), 9500, 'çark jeton almadı');
-    assert.equal((await q('SELECT count(*)::int AS n FROM wheel_spins WHERE user_id = $1', [a.user.id])).rows[0].n, 0);
+    assert.equal(await coins(a.session), 9500, 'mağaza jeton almadı');
 
     const bank = await signUp('Banka');
     const buyer = await signUp('Müşteri');
