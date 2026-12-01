@@ -146,7 +146,13 @@ SHOTS = [
       ('c', '#Müzik', -6, 880)]),
     ('ekran-3-hediyeler', 'tel-3-hediye.png', 'Hediyeler', 'Sevdiğin sesi destekle',
      [('s', 'hediye-gul', 100, 760, 190), ('s', 'hediye-kalp', 985, 1050, 180), ('s', 'hediye-sevimli-panda', 95, 1500, 190)]),
-    ('ekran-4-mesajlar', 'tel-4-mesaj.png', 'Tanışalım', 'Sohbetle buzu kır',
+    ('ekran-4-buyuk-hediyeler', 'tel-5-liva.png', 'Büyük hediyeler', 'Tüm odayı saran animasyonlar',
+     [('b', 'kadin-05', 975, 700, 150), ('s', 'hediye-kalp', 100, 900, 170), ('s', 'tepki-ask-iki-kalp', 985, 1450, 150)]),
+    ('ekran-5-canli-efektler', 'tel-6-diva.png', 'Canlı efektler', 'Hediyen tüm odada parlasın',
+     [('s', 'tepki-oda-mikrofonda', 100, 1150, 170), ('b', 'kadin-10', 980, 1180, 140), ('c', '#Karaoke', -6, 1290)]),
+    ('ekran-6-gorkemli-girisler', 'tel-7-taht.png', 'Görkemli girişler', 'Odaya VIP gibi gir',
+     [('b', 'kadin-01', 105, 640, 150), ('s', 'tepki-kutlama-dans', 985, 1180, 160), ('b', 'erkek-01', 975, 660, 120)]),
+    ('ekran-7-mesajlar', 'tel-4-mesaj.png', 'Tanışalım', 'Sohbetle buzu kır',
      [('b', 'kadin-09', 980, 640, 150), ('b', 'erkek-04', 100, 1080, 130), ('s', 'tepki-temel-gulumseme', 985, 1500, 150),
       ('s', 'tepki-ask-kalp', 80, 1620, 130)]),
 ]
@@ -162,7 +168,7 @@ def main():
         im.save(p, optimize=True)
         outs.append(p)
         print(os.path.basename(p), im.size, im.mode)
-    sheet = Image.new('RGB', (340 + 4 * 300, 560), (238, 232, 244))
+    sheet = Image.new('RGB', (340 + len(outs) * 300, 560), (238, 232, 244))
     sheet.paste(Image.open(os.path.join(OUT, 'ikon-512.png')).convert('RGB').resize((300, 300)), (20, 20))
     sheet.paste(Image.open(os.path.join(OUT, 'one-cikan-gorsel-1024x500.png')).convert('RGB').resize((300, 146)), (20, 340))
     for i, p in enumerate(outs):

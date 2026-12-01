@@ -75,7 +75,7 @@ Play'in "yanıltıcı beyan", "kumar" ve "finansal hizmetler" kurallarına takı
 | --- | --- | --- |
 | `ikon-512.png` | 512×512, 32 bit, saydamlık yok | Uygulama simgesi |
 | `one-cikan-gorsel-1024x500.png` | 1024×500, saydamlık yok | Öne çıkan grafik |
-| `ekran-1-sesli-odalar.png` … `ekran-4-mesajlar.png` | 1080×1920 (9:16) | Telefon ekran görüntüleri (bu sırayla) |
+| `ekran-1-sesli-odalar.png` … `ekran-7-mesajlar.png` | 1080×1920 (9:16) | Telefon ekran görüntüleri (bu sırayla; Play en çok 8 kabul eder) |
 
 - İkon uygulamanın kendi ikonu (`app/assets/icon.png`, 1024'ten küçültüldü). Play köşeleri ve gölgeyi kendisi ekler.
 - Öne çıkan görsel ve açık zeminli çerçeve stili Codex (ChatGPT) ile tasarlandı, sahibin örnek gösterdiği tarzda.
@@ -87,6 +87,11 @@ Play'in "yanıltıcı beyan", "kumar" ve "finansal hizmetler" kurallarına takı
   "Kazanç, ödül, duyuru" → "Ödül ve duyurular", "Ajans ve kazanç" → "Ajans ve ekip". Uygulamada da aynı
   değişiklik istenirse ayrı iş. Ana sayfadaki "Jeton Kazan" kutusu olduğu gibi duruyor (uygulamanın gerçek düğmesi).
 - Çerçeveden taşan süsler uygulamanın kendi çizimleri (tepki çıkartmaları, hediye görselleri).
+- Sıra: 1 Sesli odalar · 2 Benzer insanlar · 3 Hediyeler (Şato) · 4 Büyük hediyeler (Liva İki Yüz) · 5 Canlı efektler
+  (Neon Diva) · 6 Görkemli girişler (taht, "THE KING HAS ARRIVED") · 7 Tanışalım (mesajlar).
+- **Play riski, 4 ve 5:** Liva İki Yüz ve Neon Diva açık giyimli kadın çizimleri. Play mağaza görsellerinde "cinsel
+  çağrışımlı" görseli reddedebilir (uygulama 18+ olsa da mağaza sayfası herkese görünür). Red gelirse önce bu iki kare
+  çıkarılır; 6'daki İngilizce yazı da Türkçe sayfada yadırganabilir.
 - **Play riski (sahiplerin kararı):** Sohbet/tanışma uygulamalarında gerçek kullanıcı izlenimi veren kurgusal
   profiller Play'in "yanıltıcı beyan" kuralına takılabilir. "Görseller temsilidir" notu bunu azaltır ama kaldırmaz;
   inceleme itiraz ederse yüzsüz (baş harfli avatar) sürüme dönülür.
