@@ -2816,8 +2816,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           mentionQ,
         );
 
-  /** How many of the recipients got the gift. `quiet`: a repeat the wheel counts, so no chat line of its own. */
-  const deliverGifts = (gift: Gift, toIds: string[], count: number, quiet = false): number => {
+  /** How many of the recipients got the gift. A repeat from the wheel stacks onto its line ("x N", lib/chat-feed). */
+  const deliverGifts = (gift: Gift, toIds: string[], count: number): number => {
     // Demo rooms only: a live build never pays the demo's people (spendCoins would take real server coins).
     if (liveMode()) return 0;
     const each = gift.price * count;
@@ -2856,13 +2856,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const sendId = msgId();
     delivered.forEach((r) => scorePk(`GT-${sendId}-${r.userId}`, 'me', r.userId, gift.id, each));
     const all = delivered.length === toIds.length;
-    if (!(quiet && all))
-      addMsg({
-        id: `gift:GT-${sendId}`,
-        system: true,
-        text: `🎁 ${ME.name}, ${delivered.length > 1 ? `${delivered.length} kişiye` : `${userById(delivered[0].userId).name} kişisine`} ${gift.emoji} ${gift.name} x${count} gönderdi!`,
-        gift: { fromId: 'me', toIds: delivered.map((r) => r.userId), emoji: gift.emoji, name: gift.name, count, giftId: gift.id },
-      });
+    addMsg({
+      id: `gift:GT-${sendId}`,
+      system: true,
+      text: `🎁 ${ME.name}, ${delivered.length > 1 ? `${delivered.length} kişiye` : `${userById(delivered[0].userId).name} kişisine`} ${gift.emoji} ${gift.name} x${count} gönderdi!`,
+      gift: { fromId: 'me', toIds: delivered.map((r) => r.userId), emoji: gift.emoji, name: gift.name, count, giftId: gift.id },
+    });
     // Only a partial delivery opens the results panel; a normal send shows no extra message.
     if (!all) {
       setGiftResults({ rows: results, reason });
@@ -2877,7 +2876,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const sendGift = (gift: Gift, toIds: string[], count: number, fromBag = false) => {
     setGiftOpen(false);
     const spec: ComboSpec = { giftId: gift.id, to: toIds, each: count };
-    const quiet = !fromBag && comboRepeat(spec);
     const after = (n: number) => {
       if (fromBag) return;
       if (n === toIds.length) countCombo(spec, false);
@@ -2885,7 +2883,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     };
     if (offlineBlocked() || blockedFeature('gifts')) return false;
     if (real) {
-      void deliverLiveGifts(gift, toIds, count, fromBag, quiet).then(after);
+      void deliverLiveGifts(gift, toIds, count, fromBag).then(after);
       return true;
     }
     // Live mode: a sample room's people are not real, and real coins never go to them (no spendCoins here).
@@ -2893,7 +2891,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       showAlert('Hediye gönderilemedi', 'Bu örnek odada hediye gönderilemez. Hediyeleri gerçek odalarda gönderebilirsin.');
       return false;
     }
-    const n = deliverGifts(gift, toIds, count, quiet);
+    const n = deliverGifts(gift, toIds, count);
     after(n);
     return n > 0;
   };
@@ -2929,7 +2927,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (gift && !toIds.length) showAlert('Hediye gönderilemedi', 'Seçtiğin kişiler artık odada değil.');
       return false;
     }
-    const n = real ? await deliverLiveGifts(gift, toIds, spec.each, false, true) : deliverGifts(gift, toIds, spec.each, true);
+    const n = real ? await deliverLiveGifts(gift, toIds, spec.each) : deliverGifts(gift, toIds, spec.each);
     if (n === toIds.length) countCombo(spec, true);
     else stopCombo(spec);
     return n === toIds.length;
@@ -2940,7 +2938,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // (server/api/gifts.mjs); this phone draws its own gift once the server said it was paid. From Çantam
   // (server/api/backpack.mjs) no coins move: the server takes the gifts out of the backpack, and the room draws it at
   // the catalog's price, as the other phones do.
-  const deliverLiveGifts = async (sheetGift: Gift, toIds: string[], count: number, fromBag = false, quiet = false): Promise<number> => {
+  const deliverLiveGifts = async (sheetGift: Gift, toIds: string[], count: number, fromBag = false): Promise<number> => {
     const gift = fromBag ? (giftById(sheetGift.id) ?? sheetGift) : sheetGift;
     const sent: string[] = [];
     let error: string | null = null;
@@ -2988,7 +2986,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       return 0;
     }
     successHaptic();
-    showGift('me', sent, gift, count, quiet && !error);
+    showGift('me', sent, gift, count);
     const keptLine = keptAfterLine(gift, kept);
     if (keptLine) addMsg({ system: true, text: `ℹ️ ${keptLine}` });
     sent.forEach((uid) => app.recordGift(uid, gift.id, count));
@@ -2996,15 +2994,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (error) showAlert('Bazı hediyeler gönderilemedi', `${sent.length} kişiye gitti. ${error}`);
     return sent.length;
   };
-  /** A gift line, the seat flight and the big effect (mine or one another phone announced). `quiet`: no chat line
-   *  (a repeat of mine the wheel counts). */
-  const showGift = (from: string, toIds: string[], gift: Gift, count: number, quiet = false) => {
+  /** A gift line, the seat flight and the big effect (mine or one another phone announced). The same gift again to
+   *  the same people (the repeat wheel) stacks onto the line above as "x N" (lib/chat-feed). */
+  const showGift = (from: string, toIds: string[], gift: Gift, count: number) => {
     const fromName = from === 'me' ? ME.name : userById(from).name;
     toIds.forEach((to) => logGift(from, to, gift, count));
     addContrib(from, gift.price * count * toIds.length);
     if (showFx(gift.price) && visibleRef.current) playGiftFx(gift, from, toIds, count);
     flyGift(gift.emoji, count, toIds, giftMiddle(), gift.id, GIFT_HOLD_MS);
-    if (quiet) return;
     const toText = toIds.length > 1 ? `${toIds.length} kişiye` : toIds[0] === 'me' ? 'sana' : `${userById(toIds[0]).name} kişisine`;
     addMsg({ system: true, text: `🎁 ${fromName}, ${toText} ${gift.emoji} ${gift.name} x${count} gönderdi!`, gift: { fromId: from, toIds, emoji: gift.emoji, name: gift.name, count, giftId: gift.id } });
   };
@@ -3016,8 +3013,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const here = new Set(getRoom(id)?.members ?? []);
     return ids.filter((u) => u !== 'me' && here.has(u) && !blocked.has(u));
   };
-  /** A send of `spec` while the wheel is up for it: the wheel counts it (no chat line of its own). */
-  const comboRepeat = (spec: ComboSpec) => !!comboRef.current && sameCombo(comboRef.current, spec);
   /** A send of `spec` reached everyone: the wheel counts it and its line starts again; one from the sheet opens it. */
   const countCombo = (spec: ComboSpec, viaWheel: boolean, taps = 1) => {
     const at = nowMs();

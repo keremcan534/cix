@@ -22,6 +22,8 @@ export type FeedMsg = {
   status?: 'failed';
   /** Arrival time (ms), used to keep order when buffered events are merged after a reconnect. */
   at?: number;
+  /** Ids of the repeats stacked onto this gift line (their events are already counted in `gift.count`). */
+  stacked?: string[];
 };
 
 /**
@@ -47,19 +49,47 @@ export const filterFeed = (list: FeedMsg[], tab: FeedTab) => (tab === 'all' ? li
 /** Newest events kept per kind. */
 export const FEED_CAPS: Record<FeedKind, number> = { chat: 300, gift: 200, system: 150, bot: 40 };
 
-/** Adds new events once by id, keeps arrival order, trims each kind to its cap. Returns `list` itself when nothing is new. */
+/** Repeats further apart than this start a line of their own. */
+export const GIFT_STACK_MS = 60_000;
+const people = (ids: string[]) => [...ids].sort().join(',');
+/** The same sender sending the same gift to the same people again right after (owners, 1 Dec 2026: the repeat wheel
+ *  showed one line per tap): it adds to the line above as "x N" instead of a line of its own. */
+export function stacksOnto(prev: FeedMsg | undefined, m: FeedMsg): boolean {
+  const a = prev?.gift;
+  const b = m.gift;
+  if (!prev || !a || !b || prev.status || m.kind || prev.kind) return false;
+  if (prev.at !== undefined && m.at !== undefined && (m.at < prev.at || m.at - prev.at > GIFT_STACK_MS)) return false;
+  return a.fromId === b.fromId && (a.giftId ?? a.name) === (b.giftId ?? b.name) && people(a.toIds) === people(b.toIds);
+}
+const COUNT_IN_TEXT = /x\d+ gönderdi/;
+function stack(prev: FeedMsg, m: FeedMsg): FeedMsg {
+  const count = prev.gift!.count + m.gift!.count;
+  const base = COUNT_IN_TEXT.test(m.text) ? m.text : prev.text;
+  return { ...prev, gift: { ...prev.gift!, count }, text: base.replace(COUNT_IN_TEXT, `x${count} gönderdi`), at: m.at ?? prev.at, stacked: [...(prev.stacked ?? []), m.id] };
+}
+
+/** Adds new events once by id, keeps arrival order, stacks a repeated gift onto its line, trims each kind to its cap.
+ *  Returns `list` itself when nothing is new. */
 export function mergeFeed(list: FeedMsg[], incoming: FeedMsg[]): FeedMsg[] {
-  const ids = new Set(list.map((m) => m.id));
+  const ids = new Set(list.flatMap((m) => [m.id, ...(m.stacked ?? [])]));
   const fresh = incoming.filter((m) => {
     if (ids.has(m.id)) return false;
     ids.add(m.id);
     return true;
   });
   if (!fresh.length) return list;
-  let all = [...list, ...fresh];
   // Events buffered while offline can be older than the newest shown one: put them back in time order (stable).
   const lastAt = list[list.length - 1]?.at ?? 0;
-  if (fresh.some((m) => (m.at ?? Infinity) < lastAt)) all = all.map((m, i) => [m, i] as const).sort(([a, i], [b, j]) => (a.at ?? 0) - (b.at ?? 0) || i - j).map(([m]) => m);
+  let all: FeedMsg[];
+  if (fresh.some((m) => (m.at ?? Infinity) < lastAt)) {
+    all = [...list, ...fresh].map((m, i) => [m, i] as const).sort(([a, i], [b, j]) => (a.at ?? 0) - (b.at ?? 0) || i - j).map(([m]) => m);
+  } else {
+    all = [...list];
+    for (const m of fresh) {
+      if (stacksOnto(all[all.length - 1], m)) all[all.length - 1] = stack(all[all.length - 1], m);
+      else all.push(m);
+    }
+  }
   const seen: Partial<Record<FeedKind, number>> = {};
   const kept: FeedMsg[] = [];
   for (let i = all.length - 1; i >= 0; i--) {
