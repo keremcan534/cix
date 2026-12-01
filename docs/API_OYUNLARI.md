@@ -34,8 +34,8 @@ oyunları API ile bağlanabilsin).
 
 ## Bir sağlayıcı nasıl eklenir (yönetim)
 
-Panelde (Finans paneli › Uygulama › API oyunları; panel tarafındaki sayfa henüz yapılmadı, aşağıda) ya da doğrudan
-yönetim uçlarıyla:
+Panelde (Finans paneli › Para › **API oyunları**, 1 Aralık 2026; yetki `app.games`, hiçbir rolde hazır gelmez: süper
+yönetici verir) ya da doğrudan yönetim uçlarıyla:
 
 1. **Sağlayıcıyı ekle:** kimlik (`acme` gibi, küçük harf), ad, **açılış adresi** (sağlayıcının verdiği, `https://` ile
    başlar, içinde `{token}` olmalı), **jetonla oynanır mı** (`money`), durum **Kapalı**.
@@ -94,8 +94,6 @@ açılışları ve bütün bahis, kazanç ve iadeleri taşır (belirteç hariç)
 - **Telefonda denenmedi:** ilk sağlayıcı bağlanınca bir Android telefonda oyunun açılması, sesi ve odanın sesinin
   birlikte çalışması denenmeli.
 
-- **Finans paneli sayfası** (ayrı depo `similarclup-finance-control`): `APP_ROUTES`'a beş uç, bir yetki (`app.games`
-  önerisi), rol migrasyonu ve sayfa. Uçlar bu tarafta `PANEL_ROUTES`'ta hazır.
 - **Finans paneline giden olaylar:** bahsin jetonla ödenen kısmı `coin_spend` olarak gider
   (`item_ref` `api:<oyun>`). İade edilen bahis (rollback) panele gitmez; panelde
   bahis harcaması iadeden biraz fazla görünebilir.
