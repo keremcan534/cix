@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 
@@ -14,8 +14,13 @@ test('Sahne: ücretsiz, yalnız odada; her animasyonun dosyası, süresi ve dura
   assert.deepEqual(pack.stickers.map((s) => s.id).sort(), Object.keys(STAGE_MS).sort());
   const art = readFileSync(at('src/components/ReactionArt.tsx'), 'utf8');
   for (const { id } of pack.stickers) {
-    assert.ok(art.includes(`'${id}': () => require('../../assets/reactions/sahne/${id}.json'),`), id);
     assert.ok(art.includes(`'${id}': require('../../assets/reactions/sahne/${id}.webp'),`), id);
+    if (art.includes(`'${id}': { sheet: require('../../assets/reactions/sahne/${id}-pozlar.webp') },`)) {
+      assert.equal(STAGE_MS[id], 8_000, id);
+      assert.ok(!existsSync(at(`assets/reactions/sahne/${id}.json`)), `${id}: eski dosyası kalmadı`);
+      continue;
+    }
+    assert.ok(art.includes(`'${id}': () => require('../../assets/reactions/sahne/${id}.json'),`), id);
     const a = JSON.parse(readFileSync(at(`assets/reactions/sahne/${id}.json`), 'utf8'));
     assert.equal(Math.round(((a.op - a.ip) / a.fr) * 1000), STAGE_MS[id], id);
     for (const x of a.assets) assert.match(x.p, /^data:image\/(png|webp);base64,/, id);
@@ -48,6 +53,7 @@ test('Sahne dueti: evrelerin dosyaları ve süreleri; bozuk sinyal alınmaz', ()
 
 test('Sahne: dönüş kareleri dizi (tek sayı bazı oynatıcılarda yan yatırıyor)', () => {
   for (const id of Object.keys(STAGE_MS)) {
+    if (!existsSync(at(`assets/reactions/sahne/${id}.json`))) continue;
     const a = JSON.parse(readFileSync(at(`assets/reactions/sahne/${id}.json`), 'utf8'));
     for (const l of a.layers) if (l.ks.r?.a) for (const k of l.ks.r.k) assert.ok(Array.isArray(k.s), id);
   }

@@ -26,6 +26,11 @@ beklenir. Eski APK bunu görmez.
   fiyatı yazılır, animasyonlar o pakete taşınır. Paket odadaki emoji panelinde kendi sekmesinden alınır (Çarşı'da durmaz);
   alan kalıcı kullanır. Sahne animasyonu yalnız başka bir Sahne paketine taşınır; pakete yalnız Lottie eklenir. VIP sınırı,
   açma/kapama, ad, sıra ve dosya değiştirme öbür paketler gibidir.
+- **Dans ve müzik:** dans edenlerin çoğu sekiz çizilmiş pozdur (`components/stage-dancer.tsx`), odadaki sesin vuruşunda poz
+  değiştirir; eklemli Lottie olanlar vuruşa göre hızlanır ya da yavaşlar. Ses yalnız dans sürerken telefonda ölçülür
+  (`lib/live/beat.ts`), kaydedilmez, gönderilmez. Müzik yoksa dakikada 120 vuruşla oynar. Çalma listesi için telefonda
+  mikrofon izni gerekir.
+- **Boyut:** fotoğrafın en çok 1,4 katı, kendi yerinden taşmaz (yan mikrofonun üstüne binmez).
 - **İki kişilikler** (Çak Beşlik, Ritim Düeti): başlatan bekler (8 sn), mikrofondakilerde "Karşılık ver" çıkar, ilk cevap veren
   eşleşir; kimse vermezse yalnız biter (`lib/stage-emoji.ts`, oda sinyali `duet`). Karşılık vermek ücretsizdir.
 - Bir animasyonun sahibi olmak telefonda denetlenir (öbür çıkartmalar gibi); satın alma ve fiyat sunucudadır.

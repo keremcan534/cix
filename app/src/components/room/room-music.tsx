@@ -19,6 +19,7 @@ import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { message } from '@/lib/live';
+import { addBeatSource, reportLoudness } from '@/lib/live/beat';
 import {
   LIBRARY_MAX,
   REPEAT_LABEL,
@@ -129,6 +130,28 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
     if (!p || !np || !key || np.paused || loaded.current !== np.track.key || !p.isLoaded || p.isBuffering) return;
     if (Math.abs(p.currentTime - np.position) > 2.5) void p.seekTo(np.position).catch(() => {});
   }, [np, key]);
+
+  // The Sahne dancers' beat (lib/live/beat): the playlist's loudness, read while someone dances. Android reads it only
+  // with the mic permission (else nothing comes and they keep their own time).
+  const sampled = useRef<AudioPlayer | null>(null);
+  useEffect(
+    () =>
+      addBeatSource(() => {
+        const p = player.current;
+        if (!p?.isAudioSamplingSupported || !p.playing) return () => {};
+        // Once per player: turning it off and on again rebuilds the phone's reader.
+        if (sampled.current !== p) {
+          p.setAudioSamplingEnabled(true);
+          sampled.current = p;
+        }
+        const sub = p.addListener('audioSampleUpdate', (d) => {
+          const f = d.channels[0]?.frames ?? [];
+          if (f.length) reportLoudness('music', Math.sqrt(f.reduce((a, x) => a + x * x, 0) / f.length));
+        });
+        return () => sub.remove();
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (player.current) player.current.volume = volume;

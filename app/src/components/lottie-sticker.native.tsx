@@ -6,10 +6,10 @@ import { View } from 'react-native';
 
 import type { LottieStickerProps } from './lottie-sticker';
 
-export function LottieSticker({ source, size, play, label, stillAt }: LottieStickerProps) {
+export function LottieSticker({ source, size, play, label, stillAt, speed = 1 }: LottieStickerProps) {
   return (
     <View accessible={!!label} accessibilityLabel={label} style={{ width: size, height: size }}>
-      <LottieView source={source as AnimationObject} autoPlay={play !== 'still'} loop={play === 'loop'} {...(play === 'still' && stillAt ? { progress: stillAt } : null)} style={{ width: size, height: size }} />
+      <LottieView source={source as AnimationObject} autoPlay={play !== 'still'} loop={play === 'loop'} speed={speed} {...(play === 'still' && stillAt ? { progress: stillAt } : null)} style={{ width: size, height: size }} />
     </View>
   );
 }

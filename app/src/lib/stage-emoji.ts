@@ -1,28 +1,32 @@
 // Sahne (data/catalog pack 'sahne'): the big animations only someone on a mic sends (owners, 2 Dec 2026). Each plays
 // once, to its end, over the sender's photo (components/room/parts SeatReaction), instead of a reaction's usual time.
 
-/** How long each animation is (its JSON's frames / frame rate), ms. */
+/** How long each is, ms: its JSON's frames / frame rate; a dancer (a sheet of poses) 8 s. */
 export const STAGE_MS: Readonly<Record<string, number>> = {
   'sahne-dj-panda': 8000,
   'sahne-zip-zip-tavsan': 8000,
-  'sahne-disco-kedi': 8000,
-  'sahne-civciv-shuffle': 8000,
-  'sahne-minik-ejderha': 8000,
-  'sahne-dansci-ayicik': 8000,
+  'sahne-disco-kedi': 6800,
+  'sahne-civciv-shuffle': 6400,
+  'sahne-minik-ejderha': 7200,
+  'sahne-dansci-ayicik': 7000,
   'sahne-yakutun-nabzi': 5400,
   'sahne-ates-dalgasi': 5800,
   'sahne-patron-aura': 6200,
   'sahne-dj-ahtapot': 7000,
-  'sahne-disco-penguen': 6000,
-  'sahne-uykucu-koala': 7000,
+  'sahne-disco-penguen': 8000,
+  'sahne-uykucu-koala': 8000,
   'sahne-sarkici-kurbaga': 8000,
-  'sahne-amigo-civciv': 6500,
-  'sahne-mini-aslan': 7000,
+  'sahne-amigo-civciv': 8000,
+  'sahne-mini-aslan': 8000,
   'sahne-uzay-diskosu': 8000,
-  'sahne-parti-baslasin': 9000,
+  'sahne-parti-baslasin': 8000,
   'sahne-cak-beslik': 3000,
   'sahne-ritim-dueti': 3500,
 };
+/** Jointed Lottie dancers: they repeat at the room's beat until their time is up. */
+export const STAGE_RIGS: ReadonlySet<string> = new Set(['sahne-disco-kedi', 'sahne-civciv-shuffle', 'sahne-minik-ejderha', 'sahne-dansci-ayicik']);
+/** Anything Sahne draws on a mic, a duet's other phases too. */
+export const isStageArt = (id: string | null | undefined) => !!id && id.startsWith('sahne-');
 /** The pop-in before it and the fade after it. */
 const AROUND_MS = 600;
 /** A person's next Sahne waits this long, so nobody floods the mics. */
