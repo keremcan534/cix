@@ -13,7 +13,6 @@ import { rnd, startApi, tokenOf } from './harness.mjs';
 const lkCalls = [];
 // LiveKit's rooms: name → Map(identity → { identity, attributes, permission }).
 const voice = new Map();
-const LK_PORT = 35000 + (process.pid % 900);
 const lk = http.createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
@@ -48,7 +47,9 @@ const lk = http.createServer((req, res) => {
     }
   });
 });
-await new Promise((r) => lk.listen(LK_PORT, '127.0.0.1', r));
+// A port the system gives: a fixed one above 32768 may be an outgoing connection's on Linux.
+await new Promise((r) => lk.listen(0, '127.0.0.1', r));
+const LK_PORT = lk.address().port;
 after(() => new Promise((r) => (lk.closeAllConnections?.(), lk.close(r))));
 
 const h = startApi({ LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, VOICE_SWEEP_MS: '200' });

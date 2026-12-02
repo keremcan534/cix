@@ -132,6 +132,8 @@ describe('Finans paneline ledger dışı olaylar ve gecikme', () => {
         admin2.user.id,
       ])
     )[0];
+    // The earnings it pays, claimed by it as a real request does (money-check.mjs `payouts`).
+    await q("INSERT INTO agency_ledger (agency_id, kind, amount, ref, period, payout_id) VALUES ($1, 'direct', 5000, $2, '2026-11', $3)", [ag, `t${rnd(8)}`, p.id]);
     await ok(call('POST', '/api/admin/agency/payouts/decide', { payoutId: Number(p.id), action: 'pay', paymentRef: `BANKA-${rnd(4)}` }, admin.session), 'ajans ödemesi');
     const paid = (await q('SELECT pay_tl, paid_at FROM agency_payouts WHERE id = $1', [p.id]))[0];
     assert.deepEqual(await sent(`agency-payout-${p.id}`), {

@@ -39,6 +39,8 @@ async function agencyWithPayout(owner, streamer) {
   const A = ok(await call('POST', '/api/admin/agency/create', { name: `Ajans ${rnd(4)}`, owner: owner.user.id }, admin.session), 'ajans').agency;
   if (streamer) await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [streamer.user.id, A.id]);
   const [p] = await q("INSERT INTO agency_payouts (agency_id, ref, amount, usd, currency, requested_by) VALUES ($1, $2, 5000, 5, 'USD', $3) RETURNING id", [A.id, `r${rnd(6)}`, owner.user.id]);
+  // The earnings it pays, claimed by it as a real request does (money-check.mjs `payouts`).
+  await q("INSERT INTO agency_ledger (agency_id, kind, amount, ref, period, payout_id) VALUES ($1, 'direct', 5000, $2, '2026-11', $3)", [A.id, `t${rnd(8)}`, p.id]);
   return { A, payoutId: Number(p.id) };
 }
 
