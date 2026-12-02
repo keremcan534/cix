@@ -93,7 +93,6 @@ const ART: Record<string, Art> = {
 };
 
 /** Corner badge on gift tiles whose effect plays music. */
-export const MUSIC_BADGE = require('../../assets/gifts/192/hediye-rozet-muzikli-hediye-rozeti.png');
 
 /** One source object per icon address, so an image isn't handed a new source on every render. */
 const remoteArt = new Map<string, Art>();
