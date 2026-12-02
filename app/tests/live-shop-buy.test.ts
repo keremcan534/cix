@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 
 register('./api-stub-hooks.mjs', import.meta.url);
 register('./live-stub-hooks.mjs', import.meta.url, {
-  data: ['expo-crypto', 'expo-router', '@/data/catalog', '@/data/mock', '@/lib/live/catalog-live', '@/lib/live/looks', '@/lib/mark-store', '@/lib/live/bag', '@/lib/live/rank'],
+  data: ['expo-crypto', 'expo-router', 'react-native', '@/data/catalog', '@/data/mock', '@/lib/live/catalog-live', '@/lib/live/looks', '@/lib/mark-store', '@/lib/live/bag', '@/lib/live/rank'],
 });
 process.env.EXPO_PUBLIC_API_URL = 'http://api.test';
 

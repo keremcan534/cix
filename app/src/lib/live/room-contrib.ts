@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import * as api from '@/lib/api';
 import { rememberUser, toLocal } from '@/lib/live';
+import { everyWhileActive } from '@/lib/live/while-active';
 import type { ContribPeriod, ContribRow, ContribSide, MyPlace } from '@/lib/room-contrib';
 
 export type LiveContrib = { rows: ContribRow[]; me: MyPlace };
@@ -49,10 +50,10 @@ export function useRoomContrib(roomId: string, side: ContribSide, period: Contri
         () => on && setFailedKey(key),
       );
     void load();
-    const t = setInterval(load, EVERY_MS);
+    const stop = everyWhileActive(() => void load(), EVERY_MS);
     return () => {
       on = false;
-      clearInterval(t);
+      stop();
     };
   }, [roomId, side, period, enabled, key, round]);
   // A gift landed while the list is open: read it again a moment later.
@@ -98,10 +99,10 @@ export function useRoomTop(roomId: string, enabled: boolean, bump?: unknown): st
       );
     };
     load();
-    const t = setInterval(() => load(), TOP_EVERY_MS);
+    const stop = everyWhileActive(() => load(), TOP_EVERY_MS);
     return () => {
       on = false;
-      clearInterval(t);
+      stop();
       clearTimeout(again);
     };
   }, [roomId, enabled, key, round]);

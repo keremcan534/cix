@@ -76,6 +76,8 @@ export const ROOM_ICON_ART = {
   music: require('../../assets/room/oda-muzik.png'),
   // DJ modu (components/room/dj-live): the owners' picture, 24 Nov 2026.
   dj: require('../../assets/room/oda-dj-modu.png'),
+  // Oyun masası (components/tables), drawn by scripts/make-table-art.py.
+  table: require('../../assets/images/tables/masa.png'),
   agency: require('../../assets/room/oda-ajans-odasi.png'),
   bossSeat: require('../../assets/room/oda-patron-koltugu.png'),
   slowMode: require('../../assets/room/oda-yavas-mod.png'),

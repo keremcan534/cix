@@ -251,6 +251,8 @@ export async function eraseAccount(c, id, phone) {
     await c.query('UPDATE room_polls SET closed_by = NULL WHERE closed_by = $1', [id]);
     await c.query('DELETE FROM room_polls WHERE creator = $1', [id]);
     await c.query('DELETE FROM room_follower_invites WHERE owner_id = $1 OR sent_by = $1', [id]);
+    // The game table they opened, sit at or held a seat of in this hand (tables.mjs): free, kept only while it is played.
+    await c.query("DELETE FROM game_tables WHERE opened_by = $1 OR players @> ARRAY[$1::uuid] OR state->'held' ? $1::text", [id]);
     // Following rooms (room-follow.mjs): the rooms they follow, who follows theirs, and their "room opened" notices.
     await c.query('DELETE FROM room_follows WHERE owner_id = $1 OR user_id = $1', [id]);
     await c.query('DELETE FROM room_open_notices WHERE owner_id = $1', [id]);

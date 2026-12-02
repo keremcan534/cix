@@ -232,6 +232,7 @@ jobs:
           # Rütbe oda mesaj çevirisi (server/api/rank-translate.mjs): the Google Cloud Translation API key; without it
           # the right stays "Yakında".
           GOOGLE_TRANSLATE_KEY: ${{ secrets.GOOGLE_TRANSLATE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # Kimlik ve yüz doğrulaması through Didit (server/api/verify.mjs, docs/YUZ_DOGRULAMA.md): the API key, the
           # webhook's signing secret and the duplicate-document key are secrets; the two workflow ids (Didit Console ›
           # Workflows) are variables.
@@ -386,7 +387,7 @@ jobs:
               echo "::add-mask::$FCM_SERVICE_ACCOUNT_B64"
             fi
           fi
-          lines=$(for k in MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW GOOGLE_TRANSLATE_KEY; do
+          lines=$(for k in MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW GOOGLE_TRANSLATE_KEY ANTHROPIC_API_KEY; do
               v=${!k}
               v=${v#"${v%%[![:space:]]*}"}
               v=${v%"${v##*[![:space:]]}"}

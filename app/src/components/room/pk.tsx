@@ -16,6 +16,7 @@ import { useSheetBottom } from '@/components/room/parts';
 import { CloseBtn, Crest, GlowButton, GoldRim, NamePlate, PK, PkBackdrop, RankBadge, Ribbon, RingFace, TeamBanner, TimerPill, VsBadge } from '@/components/room/pk-premium';
 import { roomIdText } from '@/data/catalog';
 import { roomById, userById } from '@/data/mock';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { IS_DEMO } from '@/lib/build';
 import { compact } from '@/lib/compact';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
@@ -165,6 +166,7 @@ export function PkSetupSheet({ visible, roomId, starterId, micUsers, offline, on
   const { top } = useSafeAreaInsets();
   const keyboardOpen = useKeyboardOpen();
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       {/* The modal does not shrink for the keyboard (edge to edge): the sheet rises above it as a whole, stops under the

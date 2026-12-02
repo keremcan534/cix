@@ -22,6 +22,7 @@ import { nobleInfo } from '@/data/status';
 import { Avatar, Button } from '@/components/ui';
 import { BOND_KINDS, bondGiftMode, bondPointsOf, type RoomBond } from '@/data/bonds';
 import { GIFTS, isBondGift, userById, type Gift, type GiftCat } from '@/data/mock';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { bagCounts, bagLabel, bagNeed as needOf, bagShort as shortOf } from '@/lib/backpack';
 import { pressHaptic, tapHaptic } from '@/lib/haptics';
 import { showAlert } from '@/lib/alert';
@@ -323,6 +324,7 @@ export function GiftSheet({
     onSend(gift, sendTo, count);
   };
 
+  if (sheetClosed(visible)) return null;
   // Footer state: exactly one message and one primary action at a time.
   const footer = !targets.length
     ? { tone: 'info' as const, text: roomIds.length ? 'Yukarıdan alıcı seç.' : 'Odada hediye gönderebileceğin kimse yok.', cta: 'Önce alıcı seç', disabled: true }

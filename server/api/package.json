@@ -4,6 +4,7 @@
   "type": "module",
   "main": "index.mjs",
   "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
     "pg": "8.16.3"
   },
   "scripts": {

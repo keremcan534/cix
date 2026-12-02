@@ -12,6 +12,7 @@ import { roomStyles, useSheetBottom } from '@/components/room/parts';
 import { Avatar, GradientButton, StateIcon } from '@/components/ui';
 import { MUSIC_CATALOG, type Track } from '@/data/catalog';
 import { userById } from '@/data/mock';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { goBack } from '@/lib/nav';
 import { showAlert } from '@/lib/alert';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
@@ -48,6 +49,13 @@ function Sheet({ visible, onClose, title, art, children, foot, tall }: { visible
     </Modal>
   );
 }
+
+/** A closed sheet on Android (lib/closed-sheet): the same frame with nothing in it, so it keeps following the keyboard. */
+const closedFrame = (onClose: () => void) => (
+  <Sheet visible={false} onClose={onClose} title="">
+    {null}
+  </Sheet>
+);
 
 // --- Password gate for private rooms (spec ROOM-01) ----------------------------
 export function PasswordGate({ title, password, onPass }: { title: string; password: string; onPass: () => void }) {
@@ -190,6 +198,7 @@ export function MusicSheet({
     // Third-party audio is never re-streamed by us; it opens in the provider's own player.
     Linking.openURL(url);
   };
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet visible={visible} onClose={onClose} title="Oda müziği" art={ROOM_ICON_ART.music} tall>
       <View style={{ gap: 10, paddingBottom: 10 }}>
@@ -267,6 +276,7 @@ export function MusicSheet({
 
 // --- Speak requests -----------------------------------------------------------------
 export function RequestsModal({ visible, onClose, requests, onAccept, onReject, freeSeats }: { visible: boolean; onClose: () => void; requests: string[]; onAccept: (id: string) => void; onReject: (id: string) => void; freeSeats: number }) {
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet visible={visible} onClose={onClose} title={`Konuşmacı kuyruğu (${requests.length})`} art={artSource('oda-konusmaci-kuyrugu-el-kaldir')}>
       <Text style={styles.dim}>Boş mikrofon: {freeSeats}</Text>

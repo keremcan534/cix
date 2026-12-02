@@ -12,6 +12,8 @@ COPY art ./art
 # VIP seti (vip-set.mjs): the VIP 1-10 frames, bubbles and entry effects added to the shop once.
 COPY vip-set ./vip-set
 COPY tools ./tools
+# Oyun masası (tables.mjs): the games' rules.
+COPY tables ./tables
 COPY migrations ./migrations
 COPY *.mjs ./
 COPY version.txt ./

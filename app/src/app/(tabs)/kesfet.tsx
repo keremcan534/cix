@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Image, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -64,6 +64,13 @@ export default function DiscoverScreen() {
   const [filterOpen, setFilterOpen] = useState(false);
   const { hasGreeted, greet } = useGreet();
   const { blocked, settings, setSetting, following, toggleFollow, me } = useApp();
+  // The cards' buttons keep one identity (the cards are memoised) and always run what the store has now.
+  const acts = useRef({ greet, toggleFollow });
+  useEffect(() => {
+    acts.current = { greet, toggleFollow };
+  });
+  const onGreet = useCallback((u: User) => acts.current.greet(u), []);
+  const onToggleFollow = useCallback((id: string) => acts.current.toggleFollow(id), []);
   // The hour when the screen opened: the greeting doesn't change under the reader's eyes.
   const [hour] = useState(() => new Date().getHours());
   // A live build lists real people from the server (no sample profiles; distances by city: lib/live/distances).
@@ -254,11 +261,15 @@ export default function DiscoverScreen() {
           ) : (
             <UserRow
               user={item.user}
-              showDistance={showDistance}
+              me={me}
+              charm={charmOf(item.user)}
+              // Live: the server's distance between our two cities ("Aynı şehir", "350 km"; none when a city is unknown or
+              // the profile is private); the demo's sample one.
+              distance={!showDistance ? null : live ? cityDistanceText(distanceOf(item.user.id)) : preciseKm(item.user)}
               greeted={hasGreeted(item.user.id)}
-              onGreet={() => greet(item.user)}
+              onGreet={onGreet}
               isFollowing={following.has(item.user.id)}
-              onToggleFollow={() => toggleFollow(item.user.id)}
+              onToggleFollow={onToggleFollow}
             />
           )
         }
@@ -352,31 +363,30 @@ function MatchChip({ score }: { score: number }) {
   );
 }
 
-function UserRow({
+/** A person's card. Memoised: the list is drawn with every change of the store, a card only with its own. */
+const UserRow = memo(function UserRow({
   user,
-  showDistance,
+  me,
+  charm,
+  distance,
   greeted,
   onGreet,
   isFollowing,
   onToggleFollow,
 }: {
   user: User;
-  showDistance: boolean;
+  me: User;
+  charm: number;
+  distance: string | null;
   greeted: boolean;
-  onGreet: () => void;
+  onGreet: (user: User) => void;
   isFollowing: boolean;
-  onToggleFollow: () => void;
+  onToggleFollow: (id: string) => void;
 }) {
   const female = user.gender === 'Kadın';
-  const { me } = useApp();
   const { colors } = useTheme();
   const styles = useStyles();
   const sim = similarity(me, user);
-  // A live build: the server's levels (none until sent); the demo's are made up from the id.
-  const levels = liveMode() ? levelsOf(user.id) : wealthCharmOf(user.id);
-  // Live: the server's distance between our two cities ("Aynı şehir", "350 km"; none when a city is unknown or the
-  // profile is private); the demo's sample one.
-  const distance = !showDistance ? null : liveMode() ? cityDistanceText(distanceOf(user.id)) : preciseKm(user);
   return (
     // A pink glass card (the owner's design): photo, name and level, age and match, then Selam or Sohbet and Takip.
     // No interests here (the client: they're on the profile; the cards stay short, so more people fit on the screen).
@@ -399,7 +409,7 @@ function UserRow({
           )}
           {user.vip && <VipBadge />}
           {/* Small, beside the name (the owners, 25 Nov 2026); level 0 has nothing to show. */}
-          {typeof levels?.charm === 'number' && levels.charm > 0 && <CharmBadge level={levels.charm} size="xs" />}
+          {charm > 0 && <CharmBadge level={charm} size="xs" />}
         </View>
         <View style={styles.chips}>
           {!!distance && (
@@ -419,7 +429,7 @@ function UserRow({
       </View>
       <View style={styles.cardSep} />
       <View style={styles.actions}>
-        <Pressable onPress={onGreet} hitSlop={6} accessibilityRole="button" accessibilityLabel={greeted ? `${user.name} ile sohbet` : `${user.name} kişisine selam ver`}>
+        <Pressable onPress={() => onGreet(user)} hitSlop={6} accessibilityRole="button" accessibilityLabel={greeted ? `${user.name} ile sohbet` : `${user.name} kişisine selam ver`}>
           {greeted ? (
             <View style={styles.chatBtn}>
               <Ionicons name="chatbubble-ellipses" size={15} color={HOME.pink} />
@@ -432,14 +442,14 @@ function UserRow({
             </LinearGradient>
           )}
         </Pressable>
-        <Pressable onPress={onToggleFollow} hitSlop={6} style={[styles.followBtn, isFollowing && styles.followOn]} accessibilityRole="button" accessibilityLabel={isFollowing ? `${user.name}, takiptesin. Takibi bırak` : `${user.name} kişisini takip et`}>
+        <Pressable onPress={() => onToggleFollow(user.id)} hitSlop={6} style={[styles.followBtn, isFollowing && styles.followOn]} accessibilityRole="button" accessibilityLabel={isFollowing ? `${user.name}, takiptesin. Takibi bırak` : `${user.name} kişisini takip et`}>
           <Ionicons name={isFollowing ? 'heart' : 'heart-outline'} size={15} color={isFollowing ? HOME.pink : HOME.ink} />
           <Text style={[styles.followText, isFollowing && { color: HOME.deep }]}>{isFollowing ? 'Takipte' : 'Takip et'}</Text>
         </Pressable>
       </View>
     </Pressable>
   );
-}
+});
 
 function PromoCard() {
   const room = roomById(DISCOVER_PROMO.roomId);

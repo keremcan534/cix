@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getRoom, join, leave, leaveSeat, takeSeat } from '@/lib/room-presence';
 import { rememberUser, refreshWallet, toLocal } from '@/lib/live';
 import { nameKnown, peerName } from '@/lib/live/peer-name';
-import { onServerSeat, onSignal, publishSeat, useLivePeers, type RoomSignal } from '@/lib/live/room-bus';
+import { getLivePeers, getTalking, onServerSeat, onSignal, onTalking, publishSeat, useLivePeers, type RoomSignal } from '@/lib/live/room-bus';
 import { WALLET_GIFT_GAP_MS, coalesce } from '@/lib/live/pace';
 import { reportMarkEvent } from '@/lib/mark-store';
 import { newPeerLog, peerBye, peerStep, type PeerJoin } from '@/lib/room-entrance';
@@ -29,6 +29,7 @@ type Hooks = {
   onLeave: (uid: string, name: string) => void;
   /** A chat line another phone sent here, or a gift the server announced. `from` is the sender's local id. */
   onSignal: (from: string, msg: RoomSignal) => void;
+  /** Who talks now (local ids); not a state of the screen (lib/live/talkers). */
   setSpeaking: (ids: Set<string>) => void;
   /** The owner or an admin put me on this mic (null = took me off); presence already follows. */
   onServerSeat?: (seat: number | null) => void;
@@ -41,7 +42,7 @@ type Hooks = {
 const walletAfterGift = coalesce(() => void refreshWallet().catch(() => {}), WALLET_GIFT_GAP_MS);
 
 export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number | null, hooks: Hooks) {
-  const { peers, meSpeaking, meJoinedAt } = useLivePeers(roomId);
+  const { peers, meJoinedAt } = useLivePeers(roomId);
   const hooksRef = useRef(hooks);
   useEffect(() => {
     hooksRef.current = hooks;
@@ -62,35 +63,42 @@ export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number
     [],
   );
 
-  // Presence and mics follow the connected phones.
+  // Presence and mics follow the connected phones. Also each time someone starts or stops talking, without a render:
+  // the rings move, and a mic presence could not give them the first time is tried again.
   useEffect(() => {
-    if (!enabled || !getRoom(roomId)) return;
-    // Their name as this phone knows it, not the one their connection says now (a modified app can change that at
-    // will: lib/live/peer-name); the connection's only stands in for someone not named yet.
-    for (const p of peers) if (!nameKnown(p.identity)) rememberUser({ id: p.identity, name: p.name });
-    const here = new Map(peers.map((p) => [toLocal(p.identity), { ...p, name: peerName(p.identity, p.name) }]));
-    here.delete('me'); // my own account on a second phone: not shown twice
-    const now = Date.now();
-    const step = peerStep(log.current, getRoom(roomId)!.members, here, meJoinedAt, now);
-    log.current = step.log;
-    for (const l of step.lines) hooksRef.current.onLeave(l.uid, l.name);
-    for (const uid of step.leaves) leave(roomId, uid);
-    for (const j of step.joins) if (join(roomId, j.uid).ok) hooksRef.current.onJoin(j.uid, j.name, j.join);
-    if (dueTimer.current) clearTimeout(dueTimer.current);
-    dueTimer.current = step.next === null ? null : setTimeout(() => setDue((n) => n + 1), Math.max(0, step.next - now) + 50);
-    // While I'm connecting the list is empty or old: the mics stay as they are.
-    if (meJoinedAt > 0) {
-      for (const [uid, p] of here) {
-        const r = getRoom(roomId)!;
-        if (!r.members.includes(uid)) continue;
-        if (p.seat !== null && r.seats[p.seat] !== uid) takeSeat(roomId, uid, p.seat);
-        else if (p.seat === null && r.seats.includes(uid)) leaveSeat(roomId, uid);
+    const sync = () => {
+      if (!enabled || !getRoom(roomId)) return;
+      const { peers, meJoinedAt } = getLivePeers(roomId);
+      // Their name as this phone knows it, not the one their connection says now (a modified app can change that at
+      // will: lib/live/peer-name); the connection's only stands in for someone not named yet.
+      for (const p of peers) if (!nameKnown(p.identity)) rememberUser({ id: p.identity, name: p.name });
+      const here = new Map(peers.map((p) => [toLocal(p.identity), { ...p, name: peerName(p.identity, p.name) }]));
+      here.delete('me'); // my own account on a second phone: not shown twice
+      const now = Date.now();
+      const step = peerStep(log.current, getRoom(roomId)!.members, here, meJoinedAt, now);
+      log.current = step.log;
+      for (const l of step.lines) hooksRef.current.onLeave(l.uid, l.name);
+      for (const uid of step.leaves) leave(roomId, uid);
+      for (const j of step.joins) if (join(roomId, j.uid).ok) hooksRef.current.onJoin(j.uid, j.name, j.join);
+      if (dueTimer.current) clearTimeout(dueTimer.current);
+      dueTimer.current = step.next === null ? null : setTimeout(() => setDue((n) => n + 1), Math.max(0, step.next - now) + 50);
+      // While I'm connecting the list is empty or old: the mics stay as they are.
+      if (meJoinedAt > 0) {
+        for (const [uid, p] of here) {
+          const r = getRoom(roomId)!;
+          if (!r.members.includes(uid)) continue;
+          if (p.seat !== null && r.seats[p.seat] !== uid) takeSeat(roomId, uid, p.seat);
+          else if (p.seat === null && r.seats.includes(uid)) leaveSeat(roomId, uid);
+        }
       }
-    }
-    const talking = new Set(peers.filter((p) => p.speaking).map((p) => toLocal(p.identity)));
-    if (meSpeaking) talking.add('me');
-    hooksRef.current.setSpeaking(talking);
-  }, [enabled, roomId, peers, meSpeaking, meJoinedAt, due]);
+      const { ids, me } = getTalking(roomId);
+      const talking = new Set(ids.map(toLocal));
+      if (me) talking.add('me');
+      hooksRef.current.setSpeaking(talking);
+    };
+    sync();
+    return onTalking(sync);
+  }, [enabled, roomId, peers, meJoinedAt, due]);
 
   // My mic, for the other phones.
   useEffect(() => {

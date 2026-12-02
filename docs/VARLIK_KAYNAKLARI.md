@@ -62,4 +62,6 @@ Plus Jakarta Sans, `@expo-google-fonts/plus-jakarta-sans` paketiyle gelir. Lisan
 
 ## 6. Oyun sesleri
 
-Eski oyunların sesleri (Kenney ses paketleri, CC0) 28 Kasım 2026'da oyunlarla birlikte APK'dan çıktı (`app/assets/sfx/` yok).
+`app/assets/sfx/` (2 Aralık 2026, oyun masası): `card`, `move`, `tap`, `tick`, `win` Kenney ses paketlerinden (CC0, kaynak göstermek gerekmez); `turn` kodla üretildi. Eski oyunların öbür sesleri 28 Kasım 2026'da APK'dan çıktı.
+
+`app/assets/images/tables/` (kart simgeleri, kart arkası, çuha dokusu, menü resmi): bizim, `app/scripts/make-table-art.py` çizer.

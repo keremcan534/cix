@@ -150,7 +150,6 @@ function PreviewBody() {
                   host={size === 112}
                   vipLevel={look.vip}
                   frameId={look.frame}
-                  speaking={false}
                   muted
                   still
                   avatarSize={size}

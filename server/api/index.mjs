@@ -15,10 +15,11 @@
 // and account deletion: social.mjs (levels, extras, album and Vitrin of a profile: profiles.mjs). Direct messages:
 // messages.mjs. Rooms: rooms.mjs (mic invites, polls, follower invites: room-social.mjs). Staff: admin.mjs.
 // Gizlilik, who may reach me and Arkadaşlarım: privacy.mjs. Call history, heart levels and the call task: call-log.mjs.
-// Support tickets: support.mjs. The data copy (UK GDPR access): my-data.mjs. The daily spending limit: spend-limit.mjs.
+// Support tickets: support.mjs, the AI's answers on them: support-ai.mjs. The data copy (UK GDPR access): my-data.mjs. The daily spending limit: spend-limit.mjs.
 // Arkadaşını Getir, the welcome coins and which packs still carry the first-purchase gift: referrals.mjs.
 // Çantam (free gifts from rewards, sent without coins): backpack.mjs.
 // Sıralama's Oda XP board: room-xp.mjs.
+// Oyun masası, a room's free game table (Okey, Pişti, Batak): tables.mjs.
 // A room's Katkı sıralaması (Cömertlik and Yankı by hour, day, week): room-contrib.mjs.
 // API oyunları, third-party games paid from our wallet by the provider's server (seamless wallet): game-providers.mjs.
 // Patron koltuğu: boss-seat.mjs. A room left without its owner and admins rests: room-autoclose.mjs.
@@ -111,6 +112,7 @@ import { pushRoutes } from './push.mjs';
 import { ROOM_XP_THRESHOLDS, roomRoutes } from './rooms.mjs';
 import { sanctionRoutes, startSanctionSweep, stopSanctionSweep } from './sanctions.mjs';
 import { socialRoutes } from './social.mjs';
+import { supportAiRoutes } from './support-ai.mjs';
 import { supportRoutes } from './support.mjs';
 import { myDataRoutes } from './my-data.mjs';
 import { spendLimitRoutes } from './spend-limit.mjs';
@@ -129,6 +131,7 @@ import { roomFxRoutes } from './room-fx.mjs';
 import { roomEventRoutes } from './room-events.mjs';
 import { eventRoutes, startEventSweep, stopEventSweep } from './events.mjs';
 import { roomSocialRoutes } from './room-social.mjs';
+import { startTables, stopTables, tableRoutes } from './tables.mjs';
 import { roomFollowRoutes } from './room-follow.mjs';
 import { roomMemberRoutes } from './room-members.mjs';
 import { roomOwnerRoutes } from './room-owner.mjs';
@@ -409,6 +412,7 @@ const routes = {
   ...voiceIntroRoutes,
   ...privateAlbumRoutes,
   ...supportRoutes,
+  ...supportAiRoutes,
   ...myDataRoutes,
   ...spendLimitRoutes,
   ...referralRoutes,
@@ -433,6 +437,7 @@ const routes = {
   ...roomFxRoutes,
   ...roomEventRoutes,
   ...roomSocialRoutes,
+  ...tableRoutes,
   ...roomFollowRoutes,
   ...roomMemberRoutes,
   ...roomOwnerRoutes,
@@ -608,6 +613,7 @@ function shutdown(signal) {
   stopWomanNoticeSweep();
   stopRocketSweep();
   stopDance();
+  stopTables();
   stopDecorSweep();
   stopEventSweep();
   stopBossSweep();
@@ -669,6 +675,7 @@ startFamilyStreamerSweep();
 startWomanNoticeSweep();
 startRocketSweep();
 startDance().catch((e) => console.error('dance start', e.message));
+startTables();
 startDecorSweep();
 startEventSweep();
 startBossSweep();

@@ -389,7 +389,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 56 | Yönetimin etkinlik bannerı | Çalışıyor | Resim yükleme açık (R2 kuruldu) |
 | 57–58 | Mesajlar üst bölümleri | Çalışıyor | |
 | 59 | Similar Ekibi duyuruları | Çalışıyor | Telefona bildirimi Firebase girilince gelir |
-| 60 | Çevrim içi hizmet | Çalışıyor | Sık sorulanlar ve e-posta var, canlı destek yok |
+| 60 | Çevrim içi hizmet | Çalışıyor | Sık sorulanlar, destek talebi ve e-posta var. Genel sorulara yapay zekâ yanıtı hazır ama **kapalı** ([`DESTEK_YAPAY_ZEKA.md`](DESTEK_YAPAY_ZEKA.md)) |
 
 ---
 
@@ -399,6 +399,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 |---|---|---|
 | Uygulamanın kendi oyunları, oda masaları, zar düellosu ve şans hediyesi | Kaldırıldı | Kodu, görselleri ve sesleri yeni APK'da yok. **30 Kasım 2026:** sunucudan ve veritabanından da silindi (`183_oyun_temizlik`); eski APK'larda bu ekranlar boş kalır ya da reddedilir, jeton düşmez. Bekleyen paralar sahiplerine "Eski işlem: iade" olarak döndü, eski oyun bakiyesi sıfırlandı. Geçmişteki satırlar gelir geçmişinde "Eski işlem" adıyla görünür. |
 | Oyunlar (API oyunları) | Sunucu listelerse görünür | Profil › Oyunlar kartı, ana sayfadaki Oyunlar kısayolu ve oda menüsündeki Oyunlar bölümü yalnız sunucuda açık bir oyun varken görünür; bugün hiç yok. Oyun kendi ekranında, WebView içinde açılır; oda arkada devam eder. Telefonda denenmeli: ilk sağlayıcı bağlanınca. ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
+| **Oyun masası** (Okey, Pişti, Batak; 2 Aralık 2026) | Telefonda denenmeli | Odada ücretsiz masa: jeton, elmas, ödül yok. Sunucu dağıtır, boş koltukta bot oynar, sesler sürer. Tarayıcıda telefon boyunda denendi; gerçek telefonda ve birkaç gerçek kişiyle denenmedi. Görseller bizim çizimimiz, yenisi gelince değişir. ([`MASA_OYUNLARI.md`](MASA_OYUNLARI.md)) |
 | Oda çantası ve oda zarfı | Kaldırıldı | Sahiplerin kararı: APK'dan çıktı (oda menüsü, düşen çanta, kart). **30 Kasım 2026:** sunucudaki kodu, ayarları ve tabloları da silindi; açık çantaların jetonu sahiplerine iade edildi. Eski APK'larda menüde "Yakında" kalır, çanta atılamaz. |
 | Oda roketi | Değişmedi | Sahiplerin kararı: kalıyor. Kapalı gelir, panelden açılır. |
 | Filtre kelimeleri | Temizlendi | Yeni APK'nın kodunda, yorumlarında, ekran yazılarında, görsel adlarında ve sunucudan okuduğu cevaplarda kumar ya da eski oyunları çağrıştıran söz yok (`app/tests/store-words.test.ts`, `server/api/test/app-words.test.mjs` bunu her seferinde denetler). Oda kuralı yazısı: "Müstehcen, şiddet içeren ve yasa dışı içerik yasak." |
@@ -435,7 +436,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 - Play Store için mağaza paketi (AAB).
 
 **Çalışıyor ama sınırlı:**
-- Çevrim içi hizmette canlı destek yok, sık sorulanlar ve e-posta var.
+- Çevrim içi hizmette anlık sohbet yok; sık sorulanlar, destek talebi ve e-posta var.
 - Odalar bannerları sadece "Sana yakın" sekmesinde.
 - Kulüp (PR #36) senin isteğinle bekletiliyor.
 

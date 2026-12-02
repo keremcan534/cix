@@ -182,8 +182,9 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/rooms/background',
   'POST /api/admin/rooms/background/remove',
   'POST /api/admin/rooms/cover/remove',
-  // Destek (support.mjs).
+  // Destek (support.mjs, support-ai.mjs).
   'GET /api/admin/support',
+  'GET /api/admin/support/ai',
   'GET /api/admin/support/ticket',
   'POST /api/admin/support/reply',
   'POST /api/admin/support/status',

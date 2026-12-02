@@ -483,7 +483,13 @@ float pnoise(float2 p, float period) {
 }
 `;
 
-const FIRE = Skia.RuntimeEffect.Make(`${HEAD}
+/** A shader compiled the first time it is drawn (and then kept), not when the app starts. */
+function onFirstUse(sksl: string) {
+  let effect: ReturnType<typeof Skia.RuntimeEffect.Make> = null;
+  return () => (effect ??= Skia.RuntimeEffect.Make(sksl))!;
+}
+
+const FIRE = onFirstUse(`${HEAD}
 uniform float3 core;
 uniform float3 tip;
 half4 main(float2 p) {
@@ -504,9 +510,9 @@ half4 main(float2 p) {
   float alpha = smoothstep(0.0, 0.3, f) * foot * edge;
   return half4(half3(col * alpha), half(alpha));
 }
-`)!;
+`);
 
-const AURORA = Skia.RuntimeEffect.Make(`${HEAD}
+const AURORA = onFirstUse(`${HEAD}
 uniform float3 c0;
 uniform float3 c1;
 uniform float3 c2;
@@ -529,7 +535,7 @@ half4 main(float2 p) {
   float alpha = clamp(body * rays * (0.55 + 0.45 * curtain), 0.0, 1.0) * 0.95;
   return half4(half3(col * alpha), half(alpha));
 }
-`)!;
+`);
 
 function shaderUniforms(b: Band, time: SharedValue<number>, amp: SharedValue<number>, extra: Record<string, number[]>) {
   'worklet';
@@ -543,7 +549,7 @@ function FlameS({ b, cols, amp, time }: P) {
   const uniforms = useDerivedValue(() => shaderUniforms(b, time, amp, { core, tip }));
   return (
     <Fill>
-      <Shader source={FIRE} uniforms={uniforms} />
+      <Shader source={FIRE()} uniforms={uniforms} />
     </Fill>
   );
 }
@@ -554,7 +560,7 @@ function AuroraS({ b, cols, amp, time }: P) {
   const uniforms = useDerivedValue(() => shaderUniforms(b, time, amp, { c0, c1, c2, c3 }));
   return (
     <Fill>
-      <Shader source={AURORA} uniforms={uniforms} />
+      <Shader source={AURORA()} uniforms={uniforms} />
     </Fill>
   );
 }

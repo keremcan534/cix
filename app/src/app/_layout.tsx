@@ -27,6 +27,7 @@ import { ME } from '@/data/mock';
 import { prepareAudioMode } from '@/lib/audio-mode';
 import { IS_DEMO } from '@/lib/build';
 import { installCrashGuard, markStarted } from '@/lib/crash-guard';
+import { preloadState } from '@/lib/persist';
 import { initReporting } from '@/lib/reporting';
 import { SPLASH_FADE, SPLASH_WAIT } from '@/lib/splash';
 import { setupVoice } from '@/lib/voice-setup';
@@ -54,8 +55,9 @@ installCrashGuard();
 // frame, which is the same picture and holds still meanwhile (components/fx/intro).
 SplashScreen.setOptions({ duration: SPLASH_FADE, fade: true });
 SplashScreen.preventAutoHideAsync().catch(() => {});
-// The opening's first frame starts loading now, while the fonts and the saved state do.
+// The opening's first frame and the saved state start loading now, while the fonts do.
 preloadIntro();
+preloadState();
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const hideSplash = () => {
   markStarted();

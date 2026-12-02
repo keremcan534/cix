@@ -15,6 +15,7 @@ import type { Room } from '@/data/mock';
 import * as api from '@/lib/api';
 import { liveMode, myServerId, rememberUser, roomOf, toLocal } from '@/lib/live';
 import { onServerInvite, onServerPoll } from '@/lib/live/room-bus';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { livePoll, localInvite, roomInviteNotices, type LivePoll } from '@/lib/room-social';
 import { setServerInvites } from '@/lib/room-presence';
 import type { Notice } from '@/store';
@@ -91,9 +92,9 @@ export function useServerPoll(roomId: string, enabled: boolean) {
     if (!enabled) return;
     reload();
     // A lost packet can't leave the card behind for long.
-    const every = setInterval(reload, 30_000);
+    const stop = everyWhileActive(reload, 60_000);
     const off = onServerPoll(roomId, reload);
-    return () => (clearInterval(every), off());
+    return () => (stop(), off());
   }, [roomId, enabled, reload]);
   const open = !!read && !read.p.closed;
   const endsAt = read?.endsAt ?? 0;

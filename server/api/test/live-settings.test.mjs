@@ -119,6 +119,7 @@ describe('nothing saved', () => {
         'global_gift_gap_seconds',
         'global_gift_fx_on',
         ...['dance_on', 'dance_level_2', 'dance_level_3', 'dance_level_4', 'dance_level_5', 'dance_drop_minutes'],
+        ...['support_ai_on', 'support_ai_total_usd', 'support_ai_daily_usd'],
         ...['auto_chat_off', 'auto_daily', 'quick_daily', 'opener_daily', 'auto_gap_minutes', 'auto_man_daily', 'auto_man_gap_minutes', 'auto_quiet_cut', 'auto_new_days', 'auto_new_weight', 'auto_reply_weight'],
         ...['auto_online_weight', 'auto_streamer_coef', 'auto_busy_pending', 'auto_active_minutes', 'auto_online_minutes', 'template_max_chars', 'template_min_chars', 'reply_minutes', 'reply_grace_seconds'],
         ...['message_notice_min', 'reply_min_chars', 'perf_warn_rate', 'perf_warn_min', 'perf_warn_days', 'perf_warn_gap_days', 'auto_templates_default', 'auto_opener_pool', 'auto_quick_pool', 'system_notices_off'],
@@ -247,7 +248,7 @@ describe('saving', () => {
 
     // Everything off: the owner can still look, save and undo.
     ok(await save(B.session, { features_off: FEATURES }));
-    assert.deepEqual((await config()).featuresOff, ['dm', 'gifts', 'purchases', 'topup', 'exchange', 'jeton', 'rooms', 'withdraw', 'shop', 'iliski']);
+    assert.deepEqual((await config()).featuresOff, ['dm', 'gifts', 'purchases', 'topup', 'exchange', 'jeton', 'rooms', 'withdraw', 'shop', 'iliski', 'tables']);
     assert.equal((await call('POST', '/api/rooms', { title: 'Oda' }, a.session))[0], 503);
     ok(await call('GET', HISTORY, null, B.session));
     ok(await save(B.session, { features_off: null }));
@@ -468,7 +469,8 @@ describe('LIVE_SAFE_MODE', () => {
         s.close(() => resolve(p));
       });
     });
-    const env = { ...process.env, PGHOST: process.env.PGHOST ?? '127.0.0.1', PGPORT: process.env.PGPORT ?? '5432', POSTGRES_USER: process.env.POSTGRES_USER ?? 'postgres', POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD ?? '', POSTGRES_DB: `similar_test_${process.pid}`, LIVEKIT_KEYS: 'testkey: testsecret', API_PORT: String(port), ALLOW_TEST_TOPUP: '1', RATE_AUTH: '100000', RATE_ALL: '100000', LOG_REQUESTS: '0', PUSH_ENABLED: '0', ALLOW_DEV_AUTH: '1', FEATURES_OFF: 'dm', LIVE_SAFE_MODE: '1' };
+    // The one-time shop moves, waves and VIP set are off as in harness.mjs: they run after start and raise the config's v.
+    const env = { ...process.env, PGHOST: process.env.PGHOST ?? '127.0.0.1', PGPORT: process.env.PGPORT ?? '5432', POSTGRES_USER: process.env.POSTGRES_USER ?? 'postgres', POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD ?? '', POSTGRES_DB: `similar_test_${process.pid}`, LIVEKIT_KEYS: 'testkey: testsecret', API_PORT: String(port), ALLOW_TEST_TOPUP: '1', RATE_AUTH: '100000', RATE_ALL: '100000', LOG_REQUESTS: '0', PUSH_ENABLED: '0', ALLOW_DEV_AUTH: '1', FEATURES_OFF: 'dm', SHOP_OWNER_MOVES: '0', SHOP_OWNER_WAVES: '0', VIP_SET: '0', LIVE_SAFE_MODE: '1' };
     safe = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'index.mjs')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
     safe.stdout.on('data', (d) => (out += d));

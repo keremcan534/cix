@@ -1,0 +1,159 @@
+// Pişti on this phone: the pile in the middle, what each side took, and my four cards. A card is lifted by the first
+// touch and played by the second.
+import { useState } from 'react';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+
+import { GOLD } from '@/components/tables/art';
+import { Burst, Fly, FROM, useMoment } from '@/components/tables/kit';
+import { Card, CardBack, cardHeight } from '@/components/tables/pieces';
+import { Gather, Glow, Stage } from '@/components/tables/stage';
+import { Text } from '@/components/text';
+import { pressHaptic, tapHaptic } from '@/lib/haptics';
+import { cardName, tiltOf } from '@/lib/tables/cards';
+import { isMyTurn, placeOf, type PistiTable, type Place } from '@/lib/tables/view';
+
+type Move = (move: Record<string, number | string>) => Promise<boolean>;
+const PILE_W = 76;
+
+export function PistiBoard({ t, onSit, onMove, width }: { t: PistiTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
+  const p = t.pub;
+  const n = t.seats.length;
+  const mine = isMyTurn(t);
+  const last = p?.last ?? null;
+  const key = last ? `${t.hand}-${last.card}` : null;
+  const show = useMoment(key, last?.pisti ? 1700 : 1150);
+  // The pile that was just taken: the server already shows an empty middle.
+  const [seen, setSeen] = useState<number[]>([]);
+  if (p && p.pile.length && p.pile.join() !== seen.join()) setSeen(p.pile);
+  const taking = !!last?.took && show;
+  const pile = taking ? [...seen.filter((c) => c !== last.card), last.card] : (p?.pile ?? []);
+  const hidden = taking ? 0 : (p?.hidden ?? 0);
+  const buried = taking ? 0 : Math.max(0, (p?.pileCount ?? 0) - pile.length - hidden);
+  return (
+    <View style={{ flex: 1 }}>
+      <Stage t={t} onSit={onSit} lit={mine} notes={t.status === 'playing' ? t.seats.map((_, i) => `${p?.counts[i] ?? 0} kart`) : undefined}>
+        {p && (
+          <>
+            <Gather to={taking ? placeOf(last.seat, t.mySeat, n) : null} after={last?.pisti ? 1050 : 550} style={q.center}>
+              <View style={{ width: PILE_W, height: cardHeight(PILE_W) }}>
+                {Array.from({ length: Math.min(3, hidden) }, (_, i) => (
+                  <View key={`h${i}`} style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${-16 + i * 11}deg` }, { translateX: -6 + i * 4 }] }]}>
+                    <CardBack w={PILE_W} />
+                  </View>
+                ))}
+                {pile.slice(-4).map((c) => (
+                  <View key={`${t.hand}-${c}`} style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${tiltOf(c)}deg` }, { translateX: tiltOf(c + 5) * 0.6 }] }]}>
+                    <Fly from={last?.card === c ? FROM[placeOf(last.seat, t.mySeat, n)] : { x: 0, y: -60 }}>
+                      <Card id={c} w={PILE_W} />
+                    </Fly>
+                  </View>
+                ))}
+              </View>
+            </Gather>
+            {!pile.length && !taking && t.status === 'playing' && (
+              <View style={q.center} pointerEvents="none">
+                <View style={q.empty}>
+                  <Text style={q.emptyText}>Yer boş</Text>
+                </View>
+              </View>
+            )}
+            <View style={q.deck} pointerEvents="none">
+              {p.deck > 0 && (
+                <View>
+                  <View style={{ transform: [{ rotate: '-6deg' }] }}>
+                    <CardBack w={34} />
+                  </View>
+                  <Text style={q.count}>{p.deck}</Text>
+                </View>
+              )}
+            </View>
+            {buried + hidden > 0 && (
+              <View style={q.buried} pointerEvents="none">
+                <Text style={q.buriedText}>{`Yerde ${p.pileCount} kart`}</Text>
+              </View>
+            )}
+            {[0, 1].map((side) => {
+              const place = placeOf(side, t.mySeat, n);
+              // Two sides: mine (or the bottom one) and theirs, each pile beside the hand it belongs to.
+              const at: Place = n === 4 ? (place === 'bottom' || place === 'top' ? 'bottom' : 'right') : place;
+              return (
+                <View key={side} style={[q.taken, TAKEN[at]]} pointerEvents="none">
+                  {p.taken[side] > 0 && (
+                    <View style={{ transform: [{ rotate: '82deg' }] }}>
+                      <CardBack w={26} />
+                    </View>
+                  )}
+                  <Text style={q.takenText}>{`${p.taken[side]} kart${p.pisti[side] ? ` · pişti ${p.pisti[side]}` : ''}`}</Text>
+                </View>
+              );
+            })}
+            {taking && last.pisti > 0 && <Burst text="PİŞTİ!" sub={`+${last.pisti}`} />}
+          </>
+        )}
+      </Stage>
+      {t.mine && t.status === 'playing' && <Hand t={t} width={width} onMove={onMove} />}
+    </View>
+  );
+}
+
+function Hand({ t, width, onMove }: { t: PistiTable; width: number; onMove: Move }) {
+  const mine = isMyTurn(t);
+  const hand = t.mine?.hand ?? [];
+  const [up, setUp] = useState<number | null>(null);
+  const [gone, setGone] = useState<number | null>(null);
+  const w = Math.min(82, Math.floor((width - 56) / 4));
+  const shown = hand.filter((c) => c !== gone);
+  const play = (c: number) => {
+    setUp(null);
+    setGone(c);
+    pressHaptic();
+    void onMove({ card: c }).finally(() => setGone(null));
+  };
+  return (
+    <View style={q.dock}>
+      <View style={[q.hand, { height: cardHeight(w) + 26 }]}>
+        {shown.map((c, i) => {
+          const off = i - (shown.length - 1) / 2;
+          const lifted = up === c;
+          return (
+            <Pressable
+              key={`${t.hand}-${c}`}
+              disabled={!mine}
+              onPress={() => (lifted ? play(c) : (tapHaptic(), setUp(c)))}
+              accessibilityRole="button"
+              accessibilityLabel={lifted ? `${cardName(c)}, oyna` : cardName(c)}
+              style={{ marginHorizontal: 4, transform: [{ rotate: `${off * 4}deg` }, { translateY: Math.abs(off) * 5 - (lifted ? 18 : 0) }, { scale: lifted ? 1.06 : 1 }] }}
+            >
+              <Fly from={{ x: -off * 60, y: -190 }} delay={i * 80} turn={-20}>
+                <Glow on={mine && lifted} radius={w * 0.12}>
+                  <Card id={c} w={w} />
+                </Glow>
+              </Fly>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={q.hint}>{mine ? (up !== null && hand.includes(up) ? 'Oynamak için karta bir daha dokun.' : 'Sıra sende: bir kart seç.') : 'Rakibin oynuyor…'}</Text>
+    </View>
+  );
+}
+
+const TAKEN: Partial<Record<Place, ViewStyle>> = {
+  bottom: { right: 30, bottom: 34, alignItems: 'flex-end' },
+  top: { right: 30, top: 36, alignItems: 'flex-end' },
+  right: { right: 30, top: 36, alignItems: 'flex-end' },
+};
+const q = StyleSheet.create({
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  empty: { width: PILE_W, height: cardHeight(PILE_W), borderRadius: 8, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,233,176,0.45)', alignItems: 'center', justifyContent: 'center' },
+  emptyText: { color: 'rgba(255,233,176,0.8)', fontSize: 11, lineHeight: 15, fontWeight: '700' },
+  deck: { position: 'absolute', left: 34, top: 40 },
+  count: { position: 'absolute', right: -10, bottom: -4, minWidth: 20, textAlign: 'center', overflow: 'hidden', borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.75)', color: GOLD.light, fontSize: 11, lineHeight: 18, fontWeight: '800' },
+  buried: { position: 'absolute', left: 34, bottom: 42 },
+  buriedText: { color: 'rgba(255,240,214,0.9)', fontSize: 12, lineHeight: 16, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 4 },
+  taken: { position: 'absolute', gap: 2 },
+  takenText: { color: GOLD.light, fontSize: 11, lineHeight: 15, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
+  dock: { marginTop: 12, gap: 16, alignItems: 'center' },
+  hand: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },
+  hint: { color: 'rgba(255,255,255,0.75)', fontSize: 12, lineHeight: 16, fontWeight: '600' },
+});

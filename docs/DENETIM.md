@@ -20,6 +20,9 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
   sahiplerine "Eski işlem: iade" olarak döndü, eski oyun bakiyesi sıfırlandı. Böylece şans hediyesinin kazancından nakde
   giden yol ve eski oyunların kodu tamamen kalktı. Kalan şans özellikleri aşağıda: **Oda roketi** ve **jetonla oynanan
   API oyunları**.
+- **Oyun masası (2 Aralık 2026):** Okey, Pişti ve Batak geri geldi, ama **ücretsiz**: jeton, elmas, ödül yok
+  ([`MASA_OYUNLARI.md`](MASA_OYUNLARI.md)). Şans ve para sorusuna girmez; ödül eklenirse girer. Kalan iş: mağaza beyanı,
+  telefonda deneme ve yük testi.
 - **Oda roketi** (17 Kasım, `room-rocket.mjs`, [`ODA_ROKETI.md`](ODA_ROKETI.md)): odadaki hediyelerle dolan roketin ödülleri
   25 Kasım 2026'dan beri katkı sırasıyla verilir (çekiliş değil). Jeton ödülü sahibin kararıyla **normal jeton** (cüzdanda
   "Oda roketi ödülü"): hediyeyle elmasa, elmas da nakde dönebilir. **Kapalı gelir**, panelden açılır; açmadan önce avukat

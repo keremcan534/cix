@@ -13,6 +13,7 @@ import { useSheetBottom } from '@/components/room/parts';
 import { SeatGlass, SeatPouf } from '@/components/room/seat-pouf';
 import { Text } from '@/components/text';
 import { PLAIN_SEAT, SEAT_DEFAULT, isSeatColorId, seatColorOf, seatColors, type SeatColor, type SeatColorId } from '@/data/seat-colors';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
 import { refusalTitle } from '@/lib/contact-filter';
@@ -107,6 +108,7 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
   // The colors on sale, and one taken off sale that the room still has or shows.
   const list = seatColors().filter((c) => !c.off || c.isDefault || c.id === shown || owned?.includes(c.id));
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Kapat" />
