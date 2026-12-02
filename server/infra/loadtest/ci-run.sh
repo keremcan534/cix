@@ -14,6 +14,12 @@ DB="load_${NAME//-/_}"
 export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres PGPASSWORD=ci
 ulimit -n "$(ulimit -Hn)" || true
 docker update --cpuset-cpus "$SERVER_CORES" "$PG_CONTAINER" > /dev/null
+# What an earlier run left (its database, dirty pages, autovacuum of its tables) must not slow this one.
+for old in $(psql -d postgres -Atqc "SELECT datname FROM pg_database WHERE datname LIKE 'load\_%'"); do psql -q -d postgres -c "DROP DATABASE $old WITH (FORCE)"; done
+psql -q -d postgres -c CHECKPOINT
+docker restart "$PG_CONTAINER" > /dev/null
+for _ in $(seq 1 150); do pg_isready -q && break; sleep 0.2; done
+sleep 5
 psql -q -d postgres -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "CREATE DATABASE $DB"
 env POSTGRES_USER=postgres POSTGRES_PASSWORD=ci POSTGRES_DB="$DB" API_PORT=7890 \
   LIVEKIT_KEYS="yuk: load-test-only-secret-0123456789abcdef" \
