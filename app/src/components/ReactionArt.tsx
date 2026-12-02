@@ -232,6 +232,12 @@ const ANIM: Record<string, () => object> = {
 /** Sahne's dancers: a sheet of eight poses each, danced on the room's beat (components/stage-dancer). */
 const DANCERS: Record<string, DancerArt> = {
   'sahne-dj-panda': { sheet: require('../../assets/reactions/sahne/sahne-dj-panda-pozlar.webp') },
+  'sahne-roman-havasi': { sheet: require('../../assets/reactions/sahne/sahne-roman-havasi-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-roman-havasi-pozlar2.webp') },
+  'sahne-halay': { sheet: require('../../assets/reactions/sahne/sahne-halay-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-halay-pozlar2.webp') },
+  'sahne-ankara-misket': { sheet: require('../../assets/reactions/sahne/sahne-ankara-misket-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-ankara-misket-pozlar2.webp') },
+  'sahne-zeybek': { sheet: require('../../assets/reactions/sahne/sahne-zeybek-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-zeybek-pozlar2.webp') },
+  'sahne-horon': { sheet: require('../../assets/reactions/sahne/sahne-horon-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-horon-pozlar2.webp') },
+  'sahne-kolbasti': { sheet: require('../../assets/reactions/sahne/sahne-kolbasti-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-kolbasti-pozlar2.webp') },
   'sahne-disco-kedi': { sheet: require('../../assets/reactions/sahne/sahne-disco-kedi-pozlar.webp') },
   'sahne-civciv-shuffle': { sheet: require('../../assets/reactions/sahne/sahne-civciv-shuffle-pozlar.webp') },
   'sahne-minik-ejderha': { sheet: require('../../assets/reactions/sahne/sahne-minik-ejderha-pozlar.webp') },
@@ -263,6 +269,12 @@ const STORIES: Record<string, DancerArt> = {
   ...duetStory('sahne-kahkaha', KAHKAHA),
   'sahne-surpriz-kutusu': { sheet: require('../../assets/reactions/sahne/sahne-surpriz-kutusu-pozlar.webp'), story: { poses: [0, 1, 2, 3, 4, 5, 6, 7], ms: 1_000 } },
 };
+/** The folk dances with a partner: the starter's dancer and the answerer's, each on their own mic, on the room's beat. */
+const danceTogether = (id: string, a: DancerArt, b: DancerArt): Record<string, DancerArt> => ({ [id]: a, [`${id}-cevap`]: b, [`${id}-basari`]: a, [`${id}-basari2`]: b, [`${id}-cevapsiz`]: a });
+const TOGETHER: Record<string, DancerArt> = {
+  ...danceTogether('sahne-halay-cek', DANCERS['sahne-halay'], { sheet: require('../../assets/reactions/sahne/sahne-halay-es-pozlar.webp') }),
+  ...danceTogether('sahne-horon-cek', DANCERS['sahne-horon'], { sheet: require('../../assets/reactions/sahne/sahne-horon-es-pozlar.webp') }),
+};
 /** Sahne's stills (the panel, reduced motion): some of the animations open empty, so their first frame says nothing. */
 const STAGE_STILL: Record<string, number> = {
   'sahne-dj-panda': require('../../assets/reactions/sahne/sahne-dj-panda.webp'),
@@ -284,6 +296,14 @@ const STAGE_STILL: Record<string, number> = {
   'sahne-bir-cay': require('../../assets/reactions/sahne/sahne-bir-cay.webp'),
   'sahne-barisalim-mi': require('../../assets/reactions/sahne/sahne-barisalim-mi.webp'),
   'sahne-kahkaha': require('../../assets/reactions/sahne/sahne-kahkaha.webp'),
+  'sahne-roman-havasi': require('../../assets/reactions/sahne/sahne-roman-havasi.webp'),
+  'sahne-halay': require('../../assets/reactions/sahne/sahne-halay.webp'),
+  'sahne-ankara-misket': require('../../assets/reactions/sahne/sahne-ankara-misket.webp'),
+  'sahne-zeybek': require('../../assets/reactions/sahne/sahne-zeybek.webp'),
+  'sahne-horon': require('../../assets/reactions/sahne/sahne-horon.webp'),
+  'sahne-kolbasti': require('../../assets/reactions/sahne/sahne-kolbasti.webp'),
+  'sahne-halay-cek': require('../../assets/reactions/sahne/sahne-halay-cek.webp'),
+  'sahne-horon-cek': require('../../assets/reactions/sahne/sahne-horon-cek.webp'),
   'sahne-surpriz-kutusu': require('../../assets/reactions/sahne/sahne-surpriz-kutusu.webp'),
 };
 /** The Penguen pack: a sheet of frames and a still per sticker (components/sprite-sticker). */
@@ -317,7 +337,7 @@ const SPRITES: Record<string, SpriteArt> = {
 /** Whether a sticker moves (an animation or a sheet of frames, not a picture); a picture from the server decides for it. */
 export const isAnimatedSticker = (id: string) => {
   const art = stickerArt(id);
-  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES || id in DANCERS || id in STORIES;
+  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES || id in DANCERS || id in STORIES || id in TOGETHER;
 };
 
 export const REACTION_TAB_ANIMATED = require('../../assets/reactions/tepki-sekme-hareketli.png');
@@ -326,7 +346,7 @@ export const EMOJI_PACKS_ICON = require('../../assets/reactions/magaza-emoji-pak
 export const stickerArtOf = (id: string): number | undefined => SRC[id] ?? SPRITES[id]?.still ?? STAGE_STILL[id];
 
 /** The stickers of a stickers-only message (at most 3), or null for anything else. */
-export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || id in DANCERS || id in STORIES || !!stickerArt(id));
+export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || id in DANCERS || id in STORIES || id in TOGETHER || !!stickerArt(id));
 
 /** Text for previews (inbox, notifications): sticker tokens become their names. */
 export const messagePreview = (text: string) => stickerText(text, (id) => liveSticker(id)?.name);
@@ -366,7 +386,7 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   // A duet's other phases have no picture of their own: its start's.
   const still = play === 'still' ? STAGE_STILL[id.replace(/-(cevap|basari2?|cevapsiz)$/, '')] : undefined;
   if (still) return <Image source={still} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
-  const dancer = DANCERS[id] ?? STORIES[id];
+  const dancer = DANCERS[id] ?? STORIES[id] ?? TOGETHER[id];
   if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;
   const anim = ANIM[id];
   if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;

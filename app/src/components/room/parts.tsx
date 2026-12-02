@@ -29,7 +29,7 @@ import { VOICE_RING, VoiceWave } from '@/components/room/voice-wave';
 import { frameArtOf } from '@/components/fx/frame-art';
 import { BondBubble, BondChip, BondKnot, BondLine } from '@/components/room/room-bonds';
 import type { RoomBond } from '@/data/bonds';
-import { PK_LINE, nameLine, nameSize } from '@/lib/seat-fit';
+import { PK_LINE, nameLine, nameRow, nameSize } from '@/lib/seat-fit';
 import { ringReach, seatRoom } from '@/lib/seat-cell';
 import { PILL_GAP, pkPillBox, pkPillFill, pkPointsText } from '@/lib/pk';
 import { compact } from '@/lib/compact';
@@ -193,7 +193,6 @@ export function Seat({
   // the seat's slot.
   const mark = nameSize(size) + 2;
   const tick = !!user?.verified && !small && (!slotWidth || slotWidth >= 84);
-  const marks = (host ? mark + 3 : 0) + (user && staff ? mark + 3 : 0) + (tick ? 14 : 0);
   // A shop frame's picture (its gems hang behind the name): the name line sits in a soft dark capsule, so the gems read
   // as behind a label, not on its letters. The line keeps its height (lib/seat-fit nameLine); its width the slot's.
   const capsule = !!user && !mini && !!frameArtOf(frameId);
@@ -205,11 +204,12 @@ export function Seat({
     () => (speaking && pictured ? (disc: number) => <VoiceWave wave={wave} size={disc} color={voice} level={level} still={still} inside /> : undefined),
     [speaking, pictured, wave, voice, level, still],
   );
+  // A capsule may use the slot's edge air (1 px each side instead of 3), so a framed name is cut only 2 px sooner than a plain one.
+  const line = nameRow({ slot: slotWidth, pad: capsule ? 2 + 2 * CAPSULE_PAD : 6, mark: mark + 3, host: !!host, staff: !!user && !!staff, rank: !!user && !!rank?.badge, tick });
   const name = {
     fontSize: nameSize(size),
     lineHeight: nameLine(size),
-    // A capsule may use the slot's edge air (1 px each side instead of 3), so a framed name is cut only 2 px sooner than a plain one.
-    maxWidth: Math.max(24, (slotWidth ? slotWidth - (capsule ? 2 + 2 * CAPSULE_PAD : 6) : 64) - marks),
+    maxWidth: line.width,
   };
   // An empty or locked seat is the pouf in the room's seat color (a pending invite keeps the gold bubble); the host's
   // own photo sits in the gold host frame unless they wear a VIP or shop frame.
@@ -305,12 +305,12 @@ export function Seat({
         ) : (
           <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3 }, capsule && styles.nameCapsule]}>
             {host && <Icon3D name="crown" size={mark} />}
-            {user && <RoleIcon mark={staff} size={mark} />}
+            {user && line.staff && <RoleIcon mark={staff} size={mark} />}
             {/* Not scaled with the phone's text size: the stage is fitted to this line's height (lib/seat-fit nameLine). */}
             <Text style={[styles.seatName, name, !user && { color: colors.textDim, fontWeight: '500' }]} numberOfLines={1} maxFontSizeMultiplier={1}>
               {user ? user.name : invitee && !locked ? 'Davet' : `${index + 1}`}
             </Text>
-            {user && rank?.badge && <RankBadge tier={rank.tier} size={mark} />}
+            {line.rank && rank && <RankBadge tier={rank.tier} size={mark} />}
             {tick && <VerifiedBadge size={11} />}
           </View>
         )}
