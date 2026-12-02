@@ -216,6 +216,27 @@ const ANIM: Record<string, () => object> = {
   'hamle-opucuk-sol': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-opucuk-sag': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-tkm': () => require('../../assets/reactions/duygu/hamle-tas.json'),
+  'sahne-dj-panda': () => require('../../assets/reactions/sahne/sahne-dj-panda.json'),
+  'sahne-zip-zip-tavsan': () => require('../../assets/reactions/sahne/sahne-zip-zip-tavsan.json'),
+  'sahne-disco-kedi': () => require('../../assets/reactions/sahne/sahne-disco-kedi.json'),
+  'sahne-civciv-shuffle': () => require('../../assets/reactions/sahne/sahne-civciv-shuffle.json'),
+  'sahne-minik-ejderha': () => require('../../assets/reactions/sahne/sahne-minik-ejderha.json'),
+  'sahne-dansci-ayicik': () => require('../../assets/reactions/sahne/sahne-dansci-ayicik.json'),
+  'sahne-yakutun-nabzi': () => require('../../assets/reactions/sahne/sahne-yakutun-nabzi.json'),
+  'sahne-ates-dalgasi': () => require('../../assets/reactions/sahne/sahne-ates-dalgasi.json'),
+  'sahne-patron-aura': () => require('../../assets/reactions/sahne/sahne-patron-aura.json'),
+};
+/** Sahne's stills (the panel, reduced motion): some of the animations open empty, so their first frame says nothing. */
+const STAGE_STILL: Record<string, number> = {
+  'sahne-dj-panda': require('../../assets/reactions/sahne/sahne-dj-panda.webp'),
+  'sahne-zip-zip-tavsan': require('../../assets/reactions/sahne/sahne-zip-zip-tavsan.webp'),
+  'sahne-disco-kedi': require('../../assets/reactions/sahne/sahne-disco-kedi.webp'),
+  'sahne-civciv-shuffle': require('../../assets/reactions/sahne/sahne-civciv-shuffle.webp'),
+  'sahne-minik-ejderha': require('../../assets/reactions/sahne/sahne-minik-ejderha.webp'),
+  'sahne-dansci-ayicik': require('../../assets/reactions/sahne/sahne-dansci-ayicik.webp'),
+  'sahne-yakutun-nabzi': require('../../assets/reactions/sahne/sahne-yakutun-nabzi.webp'),
+  'sahne-ates-dalgasi': require('../../assets/reactions/sahne/sahne-ates-dalgasi.webp'),
+  'sahne-patron-aura': require('../../assets/reactions/sahne/sahne-patron-aura.webp'),
 };
 /** The Penguen pack: a sheet of frames and a still per sticker (components/sprite-sticker). */
 const SPRITES: Record<string, SpriteArt> = {
@@ -254,7 +275,7 @@ export const isAnimatedSticker = (id: string) => {
 export const REACTION_TAB_ANIMATED = require('../../assets/reactions/tepki-sekme-hareketli.png');
 export const EMOJI_PACKS_ICON = require('../../assets/reactions/magaza-emoji-paketleri.png');
 
-export const stickerArtOf = (id: string): number | undefined => SRC[id] ?? SPRITES[id]?.still;
+export const stickerArtOf = (id: string): number | undefined => SRC[id] ?? SPRITES[id]?.still ?? STAGE_STILL[id];
 
 /** The stickers of a stickers-only message (at most 3), or null for anything else. */
 export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || !!stickerArt(id));
@@ -294,6 +315,8 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   if (remote) return <Image source={remoteSource(remote.url)} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const sprite = SPRITES[id];
   if (sprite) return <SpriteSticker art={sprite} size={size} play={play} label={sticker?.name} />;
+  const still = play === 'still' ? STAGE_STILL[id] : undefined;
+  if (still) return <Image source={still} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const anim = ANIM[id];
   if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
   if (!src) return <Text style={{ fontSize: Math.round(size * 0.82), lineHeight: Math.round(size * 1.05) }}>{sticker?.emoji ?? '❔'}</Text>;

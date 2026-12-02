@@ -12,6 +12,7 @@ import { EmojiText, ReactionArt, StickerArt, isAnimatedSticker, messagePreview, 
 import { cosmeticById } from '@/data/catalog';
 import { userById, type Gift } from '@/data/mock';
 import type { FeedMsg } from '@/lib/chat-feed';
+import { isStage } from '@/lib/stage-emoji';
 import { stickerIdOf } from '@/lib/stickers';
 import { micHaptic, pressHaptic, tapHaptic } from '@/lib/haptics';
 import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
@@ -400,7 +401,7 @@ const SHUFFLE_STEP_MS = 170;
 /**
  * An emoji over a seated person's avatar (seat reaction): it pops in, beats a few times, then fades. A sticker or a
  * Hareketli picture covers the photo and stays on it; an animated sticker (the Emoji tab) plays over and over instead
- * of beating. A plain emoji is smaller and rises as it goes.
+ * of beating; a Sahne one plays once. A plain emoji is smaller and rises as it goes.
  */
 export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0, ms = REACTION_MS }: { emoji: string; size: number; still?: boolean } & Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms'>) {
   // The shuffle before the result: one picture after another, then `emoji` (reduced motion shows the result at once).
@@ -469,7 +470,7 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
         <AssetView asset={art} size={size * 1.12} />
       ) : (
         // A new picture is a new player (each step of a shuffle, then the result), so the result always draws and plays.
-        <ReactionArt key={shown} emoji={shown} size={size * (cover ? 1.12 : 0.95)} play={still ? 'still' : 'loop'} />
+        <ReactionArt key={shown} emoji={shown} size={size * (cover ? 1.12 : 0.95)} play={still ? 'still' : isStage(id) ? 'once' : 'loop'} />
       )}
       {badge && badgeOn && (
         <View style={[styles.resultBadge, { bottom: -size * 0.06 }]} accessibilityLabel={`Sonuç: ${badge}`}>

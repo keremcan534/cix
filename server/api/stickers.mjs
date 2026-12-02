@@ -5,7 +5,7 @@
 // A pack sold in the shop is 'pack-<id>' (catalog.mjs SHOP keeps the sold ones' compiled prices for older apps).
 //
 // pack(id, name, price in coins (0: free), minimum VIP level (0: none), flags, stickers [id, name, emoji])
-// flags: animated (the shop says so), roomOnly (Hamle: only in a room's panel, never sold), retired (no longer
+// flags: animated (the shop says so), roomOnly (Hamle, Sahne: only in a room's panel, never sold), retired (no longer
 // offered; its stickers still draw in old messages).
 
 const pack = (id, name, price, minVip, flags, stickers) =>
@@ -240,6 +240,17 @@ export const STICKER_PACKS = Object.freeze([
     ['penguen-kutlama', 'Kutlama', '🎉'],
     ['penguen-sarilma', 'Sarılma', '🤗'],
     ['penguen-cosku', 'Coşku', '🤩'],
+  ]),
+  pack('sahne', 'Sahne', 0, 0, ['roomOnly'], [
+    ['sahne-dj-panda', 'DJ Panda', '🐼'],
+    ['sahne-zip-zip-tavsan', 'Zıp Zıp Tavşan', '🐰'],
+    ['sahne-disco-kedi', 'Disco Kedi', '🐱'],
+    ['sahne-civciv-shuffle', 'Civciv Shuffle', '🐤'],
+    ['sahne-minik-ejderha', 'Minik Ejderha', '🦖'],
+    ['sahne-dansci-ayicik', 'Dansçı Ayıcık', '🐻'],
+    ['sahne-yakutun-nabzi', 'Yakutun Nabzı', '❤️'],
+    ['sahne-ates-dalgasi', 'Ateş Dalgası', '🔥'],
+    ['sahne-patron-aura', 'Patron Aura', '👑'],
   ]),
 ]);
 
