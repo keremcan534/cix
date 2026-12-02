@@ -17,7 +17,7 @@ test('Sahne: ücretsiz, yalnız odada; her animasyonun dosyası, süresi ve dura
   for (const { id } of pack.stickers) {
     assert.ok(art.includes(`'${id}': require('../../assets/reactions/sahne/${id}.webp'),`), id);
     if (STORY_IDS.has(id)) continue;
-    if (art.includes(`'${id}': { sheet: require('../../assets/reactions/sahne/${id}-pozlar.webp') },`)) {
+    if (art.includes(`'${id}': { sheet: require('../../assets/reactions/sahne/${id}-pozlar.webp')`)) {
       assert.equal(STAGE_MS[id], 8_000, id);
       assert.ok(!existsSync(at(`assets/reactions/sahne/${id}.json`)), `${id}: eski dosyası kalmadı`);
       continue;
