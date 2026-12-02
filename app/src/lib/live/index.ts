@@ -16,13 +16,13 @@ import * as api from '@/lib/api';
 import { ROOM_THEMES, roomCoverUrl } from '@/data/catalog';
 import { isServerId, putServerRoom, putServerUser, type Room, type User } from '@/data/mock';
 import { serverNo } from '@/lib/public-no';
-import { putLevels } from '@/lib/live/levels';
-import { putDistance } from '@/lib/live/distances';
+import { levelsOf, putLevels } from '@/lib/live/levels';
+import { distanceOf, putDistance } from '@/lib/live/distances';
 import { giftById, liveRules, noteLiveRate, rateChangedMessage, refreshLiveCatalog } from '@/lib/live/catalog-live';
 import { forgetRoomPasswords } from '@/lib/live/room-password';
 import { forgetRoomFollows, putRoomFollow } from '@/lib/room-follow';
 import { mayHaveLanded, replyOrder, unsureRefs } from '@/lib/live/requests';
-import { keepRows, sameRoom } from '@/lib/live/same-rows';
+import { keepRows, sameRoom, sameRow } from '@/lib/live/same-rows';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { noteMarksRefused, setLooksSelf } from '@/lib/live/looks';
 import { applyMarkNews } from '@/lib/mark-store';
@@ -330,6 +330,7 @@ export type LoadState = 'loading' | 'ready' | 'failed';
 type DiscoverList = api.DiscoverList;
 const people: Record<DiscoverList, User[] | null> = { home: null, new: null, featured: null };
 const peopleState: Record<DiscoverList, LoadState> = { home: 'loading', new: 'loading', featured: 'loading' };
+const peopleBeside: Record<DiscoverList, string> = { home: '', new: '', featured: '' };
 const peopleListeners = new Set<() => void>();
 const subscribePeople = (l: () => void) => {
   peopleListeners.add(l);
@@ -340,7 +341,8 @@ const emitPeople = () => peopleListeners.forEach((l) => l());
 export async function reloadDiscoverPeople(list: DiscoverList = 'home') {
   try {
     const rows = await api.discover(list);
-    people[list] = rows.map((p) => {
+    const was = people[list] ?? [];
+    const next = rows.map((p) => {
       // The card's Yankı badge and the list's order (lib/live/levels).
       putLevels(p.id, p.levels);
       // The card's "Aynı şehir" or "350 km" (lib/live/distances).
@@ -360,6 +362,12 @@ export async function reloadDiscoverPeople(list: DiscoverList = 'home') {
         ...(p.country !== undefined && { country: p.country ?? undefined }),
       });
     });
+    // Someone who hasn't changed keeps their object, so their card isn't drawn again; levels and distances are kept
+    // beside the person, so when one moved the list is new with the same people in it.
+    const kept = keepRows(was, next, sameRow);
+    const beside = JSON.stringify(kept.map((u) => [levelsOf(u.id), distanceOf(u.id)]));
+    people[list] = kept === was && beside !== peopleBeside[list] ? [...kept] : kept;
+    peopleBeside[list] = beside;
     peopleState[list] = 'ready';
   } catch {
     peopleState[list] = 'failed';
@@ -374,8 +382,7 @@ export function useDiscoverPeople(list: DiscoverList = 'home'): User[] | null {
   useEffect(() => {
     if (!liveMode() || !focused) return;
     void reloadDiscoverPeople(list);
-    const t = setInterval(() => void reloadDiscoverPeople(list), 30_000);
-    return () => clearInterval(t);
+    return everyWhileActive(() => void reloadDiscoverPeople(list), 30_000);
   }, [focused, list]);
   return rows;
 }
