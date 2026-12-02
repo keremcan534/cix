@@ -69,6 +69,7 @@ Bunlar olmadan ilgili mühendislik işi bitemez. Sıra, yayına etkisine göre.
 | Test (staging) ortamı | ⏳ | |
 | Yasal metin sayfaları ve kayıtta onay kutusu | ⛔ | Madde 7 |
 | Uygulamanın kendi oyunları ve şans hediyeleri | ✅ | 28 Kasım 2026: APK'dan çıkarıldı; 30 Kasım 2026: sunucudan ve veritabanından silindi |
+| Oyun masası (Okey, Pişti, Batak; ücretsiz) | 🟡 | 2 Aralık 2026: yazıldı, testleri geçti. Mağaza formunda beyan edilir (aşağıda "Oyunların beyanı"); telefonda ve yük altında denenmeli ([`MASA_OYUNLARI.md`](MASA_OYUNLARI.md)) |
 | Jeton Noktası | ⛔ | Madde 1; karara göre kapatılır |
 | API oyunları (sağlayıcı) | 🟡 | Altyapı hazır, kapalı; sağlayıcı ve hukuk kararı bekliyor ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
 | Ajans ağı: üst ve alt ajans, performansa bağlı komisyon, transfer, ödeme onayı, merkez paneli | 🟡 | Sunucu ve ekranlar hazır, testli (`docs/AJANS_HIYERARSI.md`). Komisyonun nakde dönmesi madde 1'deki hukuk kararına bağlı. Canlı sunucuya madde 9'daki anahtarla kurulur; o zamana kadar ekranlar "Örnek veri" etiketiyle açılır |
@@ -84,7 +85,7 @@ Bunlar olmadan ilgili mühendislik işi bitemez. Sıra, yayına etkisine göre.
 | Uygulama içi hesap silme | ✅ sunucu · ⏳ uygulama bağlantısı |
 | Web'den hesap silme bağlantısı (Play şartı) | ⏳ alan adıyla |
 | İncelemeci hesabı, inceleme notları, ekran görüntüleri | ⏳ |
-| **Oyunların beyanı:** 28 Kasım 2026'dan beri mağaza sürümünde uygulamanın kendi oyunları ve şans hediyeleri yok (kodu da yok; 30 Kasım 2026'dan beri sunucuda da yok). Kalanlar inceleme notlarında yazılır: Oda roketi (kapalı gelir) ve **API oyunları** (Oyunlar bölümü; sağlayıcının oyunu WebView'de açılır). İncelemeden sonra API ile yeni bir şans oyunu açmak, inceleme sırasında kapatıp sonra açmakla aynı sayılır (Apple 2.3.1 gizli özellik, Google Play aldatıcı davranış), hesap kapatmaya kadar gider: jetonla oynanan bir oyun açılmadan önce mağaza beyanı ve yaş anketi güncellenir, gerekirse yeni sürümle incelemeye gönderilir. Ücretsiz (jetonsuz) oyunlar için de inceleme notunda "oyunlar sağlayıcıdan gelir" yazılması önerilir. | ⏳ |
+| **Oyunların beyanı:** 28 Kasım 2026'dan beri mağaza sürümünde uygulamanın kendi oyunları ve şans hediyeleri yok (kodu da yok; 30 Kasım 2026'dan beri sunucuda da yok). **2 Aralık 2026:** odada **ücretsiz masa oyunları** var (Okey, Pişti, Batak: jeton, elmas, ödül ve bahis yok); inceleme notuna ve yaş anketine "ücretsiz kart ve taş oyunları, ödül yok" diye yazılır. Ödül ya da jeton eklenirse beyan ve hukuk sorusu değişir. Kalanlar inceleme notlarında yazılır: Oda roketi (kapalı gelir) ve **API oyunları** (Oyunlar bölümü; sağlayıcının oyunu WebView'de açılır). İncelemeden sonra API ile yeni bir şans oyunu açmak, inceleme sırasında kapatıp sonra açmakla aynı sayılır (Apple 2.3.1 gizli özellik, Google Play aldatıcı davranış), hesap kapatmaya kadar gider: jetonla oynanan bir oyun açılmadan önce mağaza beyanı ve yaş anketi güncellenir, gerekirse yeni sürümle incelemeye gönderilir. Ücretsiz (jetonsuz) oyunlar için de inceleme notunda "oyunlar sağlayıcıdan gelir" yazılması önerilir. | ⏳ |
 | TestFlight ve Play kapalı test | ⏳ Play: aşağıdaki adımlar · Apple: madde 3 |
 
 ### Google Play kapalı test

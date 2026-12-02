@@ -129,6 +129,7 @@ const rocketListeners = new Set<(roomId: string, news: RocketNews) => void>();
 export type InviteNews = { to: string | null; from: string | null };
 const inviteListeners = new Set<(roomId: string, news: InviteNews) => void>();
 const pollListeners = new Set<(roomId: string) => void>();
+const tableListeners = new Set<(roomId: string, raw: unknown) => void>();
 const bossListeners = new Set<(roomId: string, news: BossNews) => void>();
 const lookListeners = new Set<(roomId: string, user: string, look: Look) => void>();
 const coupleListeners = new Set<(roomId: string, couple: ServerCouple) => void>();
@@ -295,6 +296,8 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
       return inviteListeners.forEach((l) => l(roomId, news));
     }
     if (isServerPoll(raw)) return pollListeners.forEach((l) => l(roomId));
+    // Oyun masası (server/api/tables.mjs): only the server sends these, so no phone can fake a card.
+    if (isServerTable(raw)) return tableListeners.forEach((l) => l(roomId, raw));
     // The Patron koltuğu changed hands (server/api/boss-seat.mjs): a chat line; the room read follows its 'room' packet.
     const boss = parseServerBoss(raw);
     if (boss) return bossListeners.forEach((l) => l(roomId, boss));
@@ -423,6 +426,9 @@ export const isServerInvite = (raw: unknown) => !!raw && typeof raw === 'object'
 /** The server's poll packet (server/api/room-social.mjs): the room's poll started, got votes or ended. */
 export const isServerPoll = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'poll';
 
+/** The server's game table packet (server/api/tables.mjs); lib/tables/view reads it. */
+export const isServerTable = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'gtable';
+
 const BOSS_EVENTS: readonly BossNews['event'][] = ['sat', 'took', 'expired', 'left', 'removed', 'mode'];
 /** The server's Patron koltuğu packet: `{ type: 'boss', event, user, name, mode? }` (server/api/boss-seat.mjs). */
 export function parseServerBoss(raw: unknown): BossNews | null {
@@ -544,6 +550,14 @@ export function onServerPoll(roomId: string, fn: () => void) {
   const l = (r: string) => r === roomId && fn();
   pollListeners.add(l);
   return () => void pollListeners.delete(l);
+}
+/** The server's packets of the room's game table; returns the unsubscribe. */
+export function onServerTable(roomId: string, fn: (raw: unknown) => void) {
+  const l = (r: string, raw: unknown) => {
+    if (r === roomId) fn(raw);
+  };
+  tableListeners.add(l);
+  return () => void tableListeners.delete(l);
 }
 /** The server says what happened to the room's Patron koltuğu; returns the unsubscribe. */
 export function onServerBoss(roomId: string, fn: (news: BossNews) => void) {

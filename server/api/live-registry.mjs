@@ -28,7 +28,7 @@ import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES
 import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski'];
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'];
 export const FEATURE_LABEL = {
   gifts: 'Hediye',
   purchases: 'Jeton satın alma',
@@ -41,6 +41,8 @@ export const FEATURE_LABEL = {
   shop: 'Mağaza',
   // İlişki (Faz 6): new proposals and İlişki Merkezi's writes stop; relationships, their points and history stay.
   iliski: 'İlişki',
+  // Oyun masası (tables.mjs): no new table, seat or hand; one being played ends.
+  tables: 'Oyun masası',
 };
 /**
  * The app's emergency stop (live-settings-format.ts MONEY_STOP) as admin builds before the shop moved to the
@@ -929,7 +931,7 @@ const OFF_EFFECT = {
   dm: 'Yeni özel mesaj gönderilemez.',
   rooms: 'Yeni oda açılamaz, odalara girilemez.',
   withdraw: 'Yeni para çekme talebi alınmaz; bekleyen talepler sürer.',
-  shop: 'Mağazadan alım durur (eski uygulamalar dahil); alınmış ürünler kalır ve giyilebilir.',
+  shop: 'Mağazadan alım durur (eski uygulamalar dahil); alınmış ürünler kalır ve giyilebilir.',  tables: 'Odalarda yeni oyun masası açılamaz, el dağıtılmaz; süren el biter.',
 };
 
 /**
