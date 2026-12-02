@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { STICKER_PACKS } from '@/data/catalog';
+import { parseLiveEmoji } from '@/lib/emoji-live-core';
 import { DUETS, isStage, parseDuet, STAGE_MS, stageStay } from '@/lib/stage-emoji';
 
 const at = (f: string) => resolve(import.meta.dirname, '..', f);
@@ -57,4 +58,11 @@ test('Sahne: dönüş kareleri dizi (tek sayı bazı oynatıcılarda yan yatır�
     const a = JSON.parse(readFileSync(at(`assets/reactions/sahne/${id}.json`), 'utf8'));
     for (const l of a.layers) if (l.ks.r?.a) for (const k of l.ks.r.k) assert.ok(Array.isArray(k.s), id);
   }
+});
+
+test('Sahne: kaldırılan animasyon yeni uygulamada yok, sunucu saysa da gösterilmez', () => {
+  const gone = { id: 'sahne-patron-aura', name: 'Patron Aura', emoji: '👑', off: true };
+  assert.ok(!pack.stickers.some((s) => s.id === gone.id) && !isStage(gone.id));
+  const read = parseLiveEmoji({ packs: [{ id: 'sahne', name: 'Sahne', price: 0, stickers: [...pack.stickers, gone] }], gone: [] });
+  assert.deepEqual(read!.packs.find((p) => p.id === 'sahne')!.stickers.map((s) => s.id), pack.stickers.map((s) => s.id));
 });

@@ -38,7 +38,7 @@ import { imageInfo } from './custom-gifts.mjs';
 import { download, linkOf } from './link-fetch.mjs';
 import { keyOf, kindMax, readStored, removeFiles, storageOn, storeFile, verifyUpload } from './media.mjs';
 import { panelDetail } from './panel.mjs';
-import { EMOJI_TAB_PACKS, PACKS_BY_ID, STICKERS_BY_ID, STICKER_PACKS } from './stickers.mjs';
+import { EMOJI_TAB_PACKS, GONE_STICKERS, PACKS_BY_ID, STICKERS_BY_ID, STICKER_PACKS } from './stickers.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -216,14 +216,14 @@ export function emojiCatalog() {
     // On Çarşı's shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
     ...(p.soon ? { soon: true } : {}),
     ...(p.builtin ? {} : { custom: true }),
-    stickers: p.stickers.map((s) => ({
+    stickers: [...p.stickers.map((s) => ({
       id: s.id,
       name: s.name,
       emoji: s.emoji,
       ...(s.art ? { art: { url: s.art.url, kind: s.art.kind, ...(s.art.ms ? { ms: s.art.ms } : {}) } } : {}),
       ...(s.enabled ? {} : { off: true }),
       ...(s.builtin ? {} : { custom: true }),
-    })),
+    })), ...(GONE_STICKERS[p.id] ?? []).map((s) => ({ ...s, off: true }))],
   }));
   const gone = [...snap.stickers.values()].filter((r) => !r.builtin && r.deleted).map((r) => ({ id: r.id, name: r.name, emoji: r.emoji }));
   return { packs, gone };

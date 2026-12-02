@@ -1,7 +1,7 @@
 # Emoji yönetimi (Yönetim › Emojiler)
 
 Emoji panelinin çıkartma paketleri ve çıkartmaları uygulama güncellemesi olmadan panelden yönetilir. Uygulamayla gelen 16
-paket ve 191 çıkartma değiştirilebilir ve orijinaline döner; yöneticiler kendi paketlerini ve çıkartmalarını da ekler.
+paket ve 188 çıkartma değiştirilebilir ve orijinaline döner; yöneticiler kendi paketlerini ve çıkartmalarını da ekler.
 Sunucu: `server/api/emoji.mjs` (tablolar `070_emoji_packs.sql`, uygulamanın listesi `server/api/stickers.mjs`), uygulama:
 `app/src/lib/emoji-live-core.ts` (katalogdan okuma), `app/src/lib/live/emoji-live.ts` (ekranlar için),
 `app/src/components/ReactionArt.tsx` (resimler).
@@ -18,7 +18,7 @@ Sunucu: `server/api/emoji.mjs` (tablolar `070_emoji_packs.sql`, uygulamanın lis
 | Rafta / Kapalı | Kapalı paket emoji panelinden ve mağazadan kalkar; gönderilmiş çıkartmaları mesajlarda çizilmeye devam eder |
 | Sıra | Paketlerin sırası (emoji panelinin sekmeleri ve mağaza) |
 
-**Sahne** (2 Aralık 2026): sahiplerin 19 animasyonu (2'si iki kişilik). Ücretsiz başlar, yalnız odada ayrı sekmededir ve yalnız mikrofonda oturan
+**Sahne** (2 Aralık 2026): sahiplerin 16 animasyonu (2'si iki kişilik). Ücretsiz başlar, yalnız odada ayrı sekmededir ve yalnız mikrofonda oturan
 gönderir; gönderenin fotoğrafının üstünde bir kez, sonuna kadar oynar (`app/src/lib/stage-emoji.ts`). Art arda en az 3 sn
 beklenir. Eski APK bunu görmez.
 
