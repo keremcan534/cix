@@ -1,7 +1,7 @@
 # Emoji yönetimi (Yönetim › Emojiler)
 
 Emoji panelinin çıkartma paketleri ve çıkartmaları uygulama güncellemesi olmadan panelden yönetilir. Uygulamayla gelen 16
-paket ve 181 çıkartma değiştirilebilir ve orijinaline döner; yöneticiler kendi paketlerini ve çıkartmalarını da ekler.
+paket ve 191 çıkartma değiştirilebilir ve orijinaline döner; yöneticiler kendi paketlerini ve çıkartmalarını da ekler.
 Sunucu: `server/api/emoji.mjs` (tablolar `070_emoji_packs.sql`, uygulamanın listesi `server/api/stickers.mjs`), uygulama:
 `app/src/lib/emoji-live-core.ts` (katalogdan okuma), `app/src/lib/live/emoji-live.ts` (ekranlar için),
 `app/src/components/ReactionArt.tsx` (resimler).
@@ -18,9 +18,17 @@ Sunucu: `server/api/emoji.mjs` (tablolar `070_emoji_packs.sql`, uygulamanın lis
 | Rafta / Kapalı | Kapalı paket emoji panelinden ve mağazadan kalkar; gönderilmiş çıkartmaları mesajlarda çizilmeye devam eder |
 | Sıra | Paketlerin sırası (emoji panelinin sekmeleri ve mağaza) |
 
-**Sahne** (2 Aralık 2026): sahiplerin 9 animasyonu. Ücretsizdir, yalnız odada ayrı sekmededir ve yalnız mikrofonda oturan
+**Sahne** (2 Aralık 2026): sahiplerin 19 animasyonu (2'si iki kişilik). Ücretsiz başlar, yalnız odada ayrı sekmededir ve yalnız mikrofonda oturan
 gönderir; gönderenin fotoğrafının üstünde bir kez, sonuna kadar oynar (`app/src/lib/stage-emoji.ts`). Art arda en az 3 sn
-beklenir. Eski APK bunu görmez. Hamle gibi satılmaz, ona çıkartma eklenmez; paketi ya da bir çıkartması kapatılabilir.
+beklenir. Eski APK bunu görmez.
+
+- **Ücretliye çevirmek:** paketi fiyatlamak hepsini satılık yapar. Bazılarını satmak için **Yeni paket › Sahne paketi** açılır,
+  fiyatı yazılır, animasyonlar o pakete taşınır. Paket odadaki emoji panelinde kendi sekmesinden alınır (Çarşı'da durmaz);
+  alan kalıcı kullanır. Sahne animasyonu yalnız başka bir Sahne paketine taşınır; pakete yalnız Lottie eklenir. VIP sınırı,
+  açma/kapama, ad, sıra ve dosya değiştirme öbür paketler gibidir.
+- **İki kişilikler** (Çak Beşlik, Ritim Düeti): başlatan bekler (8 sn), mikrofondakilerde "Karşılık ver" çıkar, ilk cevap veren
+  eşleşir; kimse vermezse yalnız biter (`lib/stage-emoji.ts`, oda sinyali `duet`). Karşılık vermek ücretsizdir.
+- Bir animasyonun sahibi olmak telefonda denetlenir (öbür çıkartmalar gibi); satın alma ve fiyat sunucudadır.
 
 Hamle odanın kendi paketidir (her çıkartması mikrofonlarda bir şey yapar): fiyat alamaz, ona çıkartma eklenmez.
 
@@ -28,7 +36,7 @@ Hamle odanın kendi paketidir (her çıkartması mikrofonlarda bir şey yapar): 
 taşınabilir), rafta / kapalı, paketteki sırası.
 
 **Resim:** saydam PNG ya da WebP (kare, 96–1024 px, önerilen 256 × 256) ya da **Lottie animasyonu** (JSON, en çok 10 sn,
-resimleri dosyanın içinde), en çok 512 KB. Lottie telefonda Duygular gibi oynar; web sürümü emojisini gösterir. Dosya
+resimleri dosyanın içinde), en çok 1 MB. Lottie telefonda Duygular gibi oynar; web sürümü emojisini gösterir. Dosya
 bilgisayardan seçilir ya da bağlantısı yapıştırılır (`POST /api/admin/emoji/fetch`, hediyelerdeki **Bağlantıdan dosya**
 kurallarıyla).
 

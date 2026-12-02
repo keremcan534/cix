@@ -29,6 +29,7 @@ import { isSeatColorId, type SeatColorId } from '@/data/seat-colors';
 import type { Look } from '@/lib/live/looks';
 import type { BossNews } from '@/lib/patron-seat';
 import { parseMove, type Move } from '@/lib/room-moves';
+import { parseDuet, type DuetSignal } from '@/lib/stage-emoji';
 import { parseMarkNews, type MarkNews } from '@/lib/profile-marks';
 import { noteChat, noteSpeaking } from '@/lib/room-activity-core';
 
@@ -45,6 +46,8 @@ export type PeerSignal =
   /** A Hamle (lib/room-moves): a kiss or a punch to the mic beside the sender's, the dice, Taş Kağıt Makas. */
   | ({ t: 'act' } & Move)
   | { t: 'anim'; animationId: string }
+  /** A Sahne duet (lib/stage-emoji): started, answered, or paired by its starter. Older apps ignore it. */
+  | ({ t: 'duet' } & DuetSignal)
   /** Soru-cevap: a listener's question, and the staff's pick (the room screen takes a pick only from its staff). */
   | { t: 'q'; id: string; text: string }
   | { t: 'qpick'; id: string }
@@ -332,6 +335,10 @@ export function parseSignal(raw: unknown): PeerSignal | null {
   if (m.t === 'act') {
     const move = parseMove(m);
     return move ? { t: 'act', ...move } : null;
+  }
+  if (m.t === 'duet') {
+    const d = parseDuet(m);
+    return d ? { t: 'duet', ...d } : null;
   }
   const qid = typeof m.id === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(m.id) ? m.id : null;
   if (m.t === 'q' && qid && typeof m.text === 'string' && m.text.trim()) return { t: 'q', id: qid, text: m.text.slice(0, 200) };

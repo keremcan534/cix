@@ -12,7 +12,7 @@ import { EmojiText, ReactionArt, StickerArt, isAnimatedSticker, messagePreview, 
 import { cosmeticById } from '@/data/catalog';
 import { userById, type Gift } from '@/data/mock';
 import type { FeedMsg } from '@/lib/chat-feed';
-import { isStage } from '@/lib/stage-emoji';
+import { isStageSticker } from '@/lib/live/emoji-live';
 import { stickerIdOf } from '@/lib/stickers';
 import { micHaptic, pressHaptic, tapHaptic } from '@/lib/haptics';
 import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
@@ -296,7 +296,7 @@ export function Seat({
               <Ionicons name={modMuted ? 'mic-off' : 'mic-off-outline'} size={10} color="#fff" />
             </View>
           )}
-          {reaction && user && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} size={size} still={still} />}
+          {reaction && user && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} loop={reaction.loop} size={size} still={still} />}
         </Animated.View>
         {mini ? (
           // Küçült: only the mic's number (the host's crown, a staff member's mark), so the strip stays one short line per row.
@@ -387,9 +387,9 @@ export function PkPoints({ value, still, width = 64, cilve }: { value: number; s
 /**
  * `pre`: pictures that flash by before `emoji` settles (the die tumbling, Taş Kağıt Makas shuffling its hands). `badge`:
  * a short result under the picture (the dice's number, the hand's name), shown `badgeAt` ms in. `ms`: how long it all
- * stays. `art`: a Hareketli item's picture (lib/animations), drawn instead of `emoji` (then its name).
+ * stays. `loop`: a Sahne one repeats meanwhile (a duet waiting for its answer). `art`: a Hareketli item's picture (lib/animations), drawn instead of `emoji` (then its name).
  */
-export type SeatReactionData = { emoji: string; key: number; art?: Asset; pre?: string[]; badge?: string; badgeAt?: number; ms?: number };
+export type SeatReactionData = { emoji: string; key: number; art?: Asset; pre?: string[]; badge?: string; badgeAt?: number; ms?: number; loop?: boolean };
 /** The pop-in and three beats of a seat reaction; anything longer is held on the avatar before it fades. */
 const BEAT_MS = 2600;
 /** How long a seat reaction stays: the beats plus two seconds held on the avatar (the owner asked for 2 s more). */
@@ -403,7 +403,7 @@ const SHUFFLE_STEP_MS = 170;
  * Hareketli picture covers the photo and stays on it; an animated sticker (the Emoji tab) plays over and over instead
  * of beating; a Sahne one plays once. A plain emoji is smaller and rises as it goes.
  */
-export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0, ms = REACTION_MS }: { emoji: string; size: number; still?: boolean } & Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms'>) {
+export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0, ms = REACTION_MS, loop }: { emoji: string; size: number; still?: boolean } & Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms' | 'loop'>) {
   // The shuffle before the result: one picture after another, then `emoji` (reduced motion shows the result at once).
   const shuffle = still ? 0 : (pre?.length ?? 0);
   const [step, setStep] = useState(0);
@@ -470,7 +470,7 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
         <AssetView asset={art} size={size * 1.12} />
       ) : (
         // A new picture is a new player (each step of a shuffle, then the result), so the result always draws and plays.
-        <ReactionArt key={shown} emoji={shown} size={size * (cover ? 1.12 : 0.95)} play={still ? 'still' : isStage(id) ? 'once' : 'loop'} />
+        <ReactionArt key={shown} emoji={shown} size={size * (cover ? 1.12 : 0.95)} play={still ? 'still' : loop ? 'loop' : isStageSticker(id) ? 'once' : 'loop'} />
       )}
       {badge && badgeOn && (
         <View style={[styles.resultBadge, { bottom: -size * 0.06 }]} accessibilityLabel={`Sonuç: ${badge}`}>
