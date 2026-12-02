@@ -18,12 +18,13 @@ import { BOND_ART, BondMark } from '@/components/bond-mark';
 import { Text } from '@/components/text';
 import { Avatar } from '@/components/ui';
 import { BOND_DECAY, BOND_KINDS, BOND_ORDER, BOND_REWARDS, bondDays, bondEndText, bondPointsOf, bondRulesText, bondTier, demoBondsOf, hasReward, levelFloor, sortBonds, tierLook, topBond, type Bond, type BondKind } from '@/data/bonds';
-import { userById, type User } from '@/data/mock';
+import { isServerId, userById, type User } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { ApiError } from '@/lib/api';
-import { message } from '@/lib/live';
+import { liveMode, message, toServer } from '@/lib/live';
+import { bondsSource } from '@/lib/demo-only';
 import { bondLevelsNow, isSoonGift, liveCatalog, useLiveCatalog } from '@/lib/live/catalog-live';
-import { bondKindNow, bondRefusal, liveBondGift, liveBondsFor, liveEndBond, liveRequestBond, liveRespondBond, liveSetBondsHidden, liveWithdrawBond, loadBondRequests, loadBonds } from '@/lib/live/bonds';
+import { bondKindNow, bondRefusal, liveBondGift, liveEndBond, liveRequestBond, liveRespondBond, liveSetBondsHidden, liveWithdrawBond, loadBondRequests, loadBonds } from '@/lib/live/bonds';
 import { useApp } from '@/store';
 import { PROFILE_GRADIENT } from '@/components/profile-design';
 import { KalpHeart } from '@/components/kalp-heart';
@@ -80,7 +81,9 @@ type Loaded = { key: string; hidden: boolean; bonds: Bond[]; requests: Requests;
 
 /** Bonds on `userId`'s profile, and my requests. */
 export function useBonds(userId: string): BondsState {
-  const live = liveBondsFor(userId);
+  // Live: the server's, for me once signed in and for real people; my own before sign-in is done: nothing yet.
+  const source = bondsSource(liveMode(), userId, toServer('me'), isServerId(userId));
+  const live = source === 'server';
   const d = useDemo();
   const [now] = useState(() => Date.now());
   const [server, setServer] = useState<Loaded | null>(null);
@@ -114,6 +117,10 @@ export function useBonds(userId: string): BondsState {
     const left = mine && mine.next !== null ? Math.max(0, mine.total - mine.bonds.length) : 0;
     return { live, bonds: mine?.bonds ?? [], hidden: mine?.hidden ?? false, requests: mine?.requests ?? { incoming: [], outgoing: [] }, loading: mine?.key !== key, reload, left, more };
   }
+
+  // Live build, my own profile before sign-in has given my server id (offline, the server down): none of the demo's
+  // sample bonds. Live, so any action goes to the server (which refuses until signed in), never the demo's coins.
+  if (source === 'waiting') return { live: true, bonds: [], hidden: false, requests: { incoming: [], outgoing: [] }, loading: true, reload, left: 0, more: () => {} };
 
   // Demo: the person's sample bonds, minus the ones I ended on this phone.
   const bonds = demoBondsOf(userId, now).filter((b) => !d.ended.has(b.id));

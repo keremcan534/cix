@@ -410,7 +410,8 @@ describe('Bağlar: yeniden bağ hediyesi, düşüş, bildirimler', () => {
     // A Kanka bond (a Çift bond is a relationship now and never drops, relationships.test.mjs), at 50 points as a
     // 5.000-coin gift would make it.
     const { a, b, id } = await bonded('kanka');
-    await h.sql.query('UPDATE bonds SET gift_coins = 5000, held_coins = 5000, level = 3, level_said = 3 WHERE id = $1', [id]);
+    // Points only: the coins the request held (and the gift they paid) stay what really moved (money-check.mjs bonds).
+    await h.sql.query('UPDATE bonds SET gift_coins = 5000, level = 3, level_said = 3 WHERE id = $1', [id]);
     const day = async (d) => (await h.sql.query(`SELECT ((now() AT TIME ZONE 'Europe/Istanbul')::date + $1::int)::text AS d`, [d])).rows[0].d;
     const today = await day(0);
     // The accept day is a gift day: the sweep works it out with no drop.
@@ -534,14 +535,19 @@ describe('Bağlar: yeniden bağ hediyesi, düşüş, bildirimler', () => {
 
   test('profilde bağlar sayfa sayfa; odada çok bağı olan birinin yanındaki bağ kaybolmaz', async () => {
     const [x, y] = await Promise.all(['X', 'Y'].map((n) => signUp(n)));
-    // 600 partners outside the room (rows of their own: no money moves, bonds aren't a wallet table).
+    // 600 partners outside the room, their bonds written straight into the table. Each stands for its money as an
+    // accepted request does (money-check.mjs bonds): X's 500 coins taken at the request (its ref) and the partner's
+    // 500 diamonds once accepted (bond:<id>-in), booked as the harness books a starting balance.
     const many = await h.sql.query("INSERT INTO users (name) SELECT 'P' || g FROM generate_series(1, 600) g RETURNING id");
-    await h.sql.query(
+    const seeded = await h.sql.query(
       `INSERT INTO bonds (a, b, pair_lo, pair_hi, kind, status, held_coins, gift_coins, ref, accepted_at, gift_day, told_status)
        SELECT $1::uuid, p, LEAST($1::uuid, p), GREATEST($1::uuid, p), 'kanka', 'active', 500, 500, 'seed-' || p, now(), (now() AT TIME ZONE 'Europe/Istanbul')::date, 'active'
-         FROM unnest($2::uuid[]) p`,
+         FROM unnest($2::uuid[]) p RETURNING id, b, ref`,
       [x.user.id, many.rows.map((r) => r.id)],
     );
+    await h.credit(x.user.id, 600 * 500);
+    for (const s of seeded.rows) await h.debit(x.user.id, 500, { ref: s.ref });
+    for (let i = 0; i < seeded.rows.length; i += 50) await Promise.all(seeded.rows.slice(i, i + 50).map((s) => h.credit(s.b, 500, { currency: 'diamond', ref: `bond:${s.id}-in` })));
     await topUp(x.session, 6000);
     const [, r] = await ask(x.session, y.user.id, 'cift');
     await call('POST', '/api/bonds/respond', { id: r.bond.id, accept: true }, y.session);

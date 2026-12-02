@@ -1,0 +1,217 @@
+/// <reference types="node" />
+// How often the live parts read the server (lib/live/pace): a phone in the background, a dropped live line, a busy
+// room's gifts and a host's incoming gifts must not turn into a read storm on the one shared server.
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  CALL_DOWN_MS,
+  SYNC_CHECK_MS,
+  callCheckMs,
+  callReadDue,
+  coalesce,
+  jitter,
+  levelChanges,
+  pkGiftDelay,
+  soonByKey,
+  syncPacer,
+  type Clock,
+  type SyncState,
+} from '@/lib/live/pace';
+
+const MIN = 60_000;
+
+/** A fake clock: timers run in order as time is moved forward. */
+function fakeClock() {
+  let now = 0;
+  let seq = 0;
+  const timers = new Map<number, { at: number; fn: () => void }>();
+  const clock: Clock = {
+    now: () => now,
+    set: (fn, ms) => {
+      timers.set(++seq, { at: now + ms, fn });
+      return seq;
+    },
+    clear: (t) => void timers.delete(t as number),
+  };
+  const advance = (to: number) => {
+    for (;;) {
+      const next = [...timers.entries()].sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+      if (!next || next[1].at > to) break;
+      timers.delete(next[0]);
+      now = next[1].at;
+      next[1].fn();
+    }
+    now = to;
+  };
+  return { clock, advance, at: () => now };
+}
+
+/** LiveSync's timer over `ms` of fake time: a look every SYNC_CHECK_MS, a run when due. */
+function syncRuns(state: (t: number) => SyncState, ms: number, rand = Math.random) {
+  const pace = syncPacer(rand);
+  const runs: number[] = [0];
+  pace.ran(0, state(0));
+  for (let t = SYNC_CHECK_MS; t <= ms; t += SYNC_CHECK_MS) {
+    if (pace.due(t, state(t))) {
+      pace.ran(t, state(t));
+      runs.push(t);
+    }
+  }
+  return runs;
+}
+
+/** Before: every 15 s with the line open, every 3 s without it, the app in the background or not. */
+function oldSyncRuns(state: (t: number) => SyncState, ms: number) {
+  let last = 0;
+  let n = 1;
+  for (let t = 3_000; t <= ms; t += 3_000) {
+    if (t - last < (state(t).lineOpen ? 15_000 : 3_000) - 500) continue;
+    last = t;
+    n++;
+  }
+  return n;
+}
+
+describe('LiveSync okuma sıklığı', () => {
+  test('arka planda (oda açık, hat kapalı) 10 dakikada en fazla ~15 okuma; önce 200', () => {
+    const bg = () => ({ active: false, lineOpen: false });
+    assert.equal(oldSyncRuns(bg, 10 * MIN), 201);
+    assert.ok(syncRuns(bg, 10 * MIN).length <= 15, `${syncRuns(bg, 10 * MIN).length}`);
+    assert.equal(syncRuns(bg, 10 * MIN, () => 0.5).length, 11);
+  });
+
+  test('hat açıkken dakikada bir civarı (önce 15 sn)', () => {
+    const open = () => ({ active: true, lineOpen: true });
+    assert.equal(oldSyncRuns(open, 10 * MIN), 41);
+    const n = syncRuns(open, 10 * MIN).length;
+    assert.ok(n >= 8 && n <= 15, `${n}`);
+  });
+
+  test('hat düşünce hemen okur, sonra 3→6→12→30 sn aralıkla yavaşlar; hat gelince sıfırlanır', () => {
+    // Open for a minute, down for 5 minutes, open again.
+    const s = (t: number) => ({ active: true, lineOpen: t < MIN || t >= 6 * MIN });
+    const runs = syncRuns(s, 7 * MIN, () => 0.5);
+    const down = runs.filter((t) => t >= MIN && t < 6 * MIN);
+    assert.equal(down[0], MIN, 'the first look after the drop reads');
+    const gaps = down.slice(1).map((t, i) => t - down[i]);
+    assert.deepEqual(gaps.slice(0, 4), [3_000, 6_000, 12_000, 30_000]);
+    assert.ok(gaps.every((g) => g <= 30_000));
+    // The line back: a minute apart again.
+    const after = runs.filter((t) => t >= down[down.length - 1]);
+    assert.ok(after.slice(1).every((t, i) => t - after[i] >= 42_000), `${after}`);
+    // Down in the app for 5 minutes: about 13 reads instead of 100.
+    assert.ok(down.length <= 16, `${down.length}`);
+    assert.equal(oldSyncRuns(() => ({ active: true, lineOpen: false }), 5 * MIN - 3_000), 100);
+  });
+
+  test('rastgele pay ±%30: hat düşen telefonlar aynı anda dönmez', () => {
+    assert.equal(jitter(10_000, 0), 7_000);
+    assert.equal(jitter(10_000, 0.5), 10_000);
+    assert.equal(jitter(10_000, 0.999999), 13_000);
+    assert.equal(jitter(10_000, 5), 13_000);
+  });
+});
+
+describe('Arama okuması (calls/current)', () => {
+  const reads = (s: { open: boolean; active: boolean; lineOpen: boolean }, ms: number, r = 0.5) => {
+    let last = -Infinity;
+    let n = 0;
+    for (let t = 0; t <= ms; t += callCheckMs(s.open)) {
+      if (callReadDue(s, t - last, r)) {
+        last = t;
+        n++;
+      }
+    }
+    return n;
+  };
+  test('hat açık, arama yok: dakikada bir (önce 6 sn: 10 dakikada 100)', () => {
+    assert.ok(reads({ open: false, active: true, lineOpen: true }, 10 * MIN) <= 11);
+    assert.ok(reads({ open: false, active: true, lineOpen: true }, 10 * MIN, 0) <= 15);
+  });
+  test('hat yokken 6 sn, arka planda hiç, açık aramada her 3 sn', () => {
+    assert.equal(reads({ open: false, active: true, lineOpen: false }, MIN), MIN / CALL_DOWN_MS + 1);
+    assert.equal(reads({ open: false, active: false, lineOpen: false }, 10 * MIN), 0);
+    assert.equal(reads({ open: true, active: false, lineOpen: false }, MIN), 21);
+  });
+});
+
+describe('Hediye sonrası okumalar', () => {
+  test('PK: saniyede 2,5 hediyede telefon başına en fazla ~4 sn de bir okuma (önce 400 ms)', () => {
+    const { clock, advance } = fakeClock();
+    let last = -Infinity;
+    let r = Math.random();
+    let n = 0;
+    const soon = soonByKey(() => {
+      last = clock.now();
+      r = Math.random();
+      n++;
+    }, clock);
+    for (let t = 0; t < MIN; t += 400) {
+      advance(t);
+      soon('r1', pkGiftDelay(clock.now(), last, r));
+    }
+    advance(MIN + 10_000);
+    assert.ok(n >= 10 && n <= 16, `${n}`);
+    // The first gift after a quiet spell is read within 1.4 s.
+    assert.ok(pkGiftDelay(100_000, 0, 1) <= 1_400);
+    assert.equal(pkGiftDelay(1_000, 0, 0), 3_000);
+  });
+
+  test('PK: sonraya kurulmuş okuma, sunucunun PK paketiyle öne alınır; tek okuma olur', () => {
+    const { clock, advance } = fakeClock();
+    const at: number[] = [];
+    const soon = soonByKey(() => at.push(clock.now()), clock);
+    soon('r1', 4_000);
+    advance(1_000);
+    soon('r1', 0);
+    soon('r1', 3_000);
+    advance(10_000);
+    assert.deepEqual(at, [1_000]);
+  });
+
+  test('cüzdan: 1 saniyede bana gelen 20 hediye 2 okuma yapar', () => {
+    const { clock, advance } = fakeClock();
+    const at: number[] = [];
+    const read = coalesce(() => at.push(clock.now()), 2_500, clock);
+    for (let i = 0; i < 20; i++) {
+      advance(i * 50);
+      read();
+    }
+    advance(10_000);
+    assert.deepEqual(at, [0, 2_500]);
+    // A gift long after: read at once again.
+    advance(20_000);
+    read();
+    assert.deepEqual(at, [0, 2_500, 20_000]);
+  });
+});
+
+describe('Konuşma halkası seviyeleri', () => {
+  test('200 kişilik odada 3 kişi konuşurken sadece 3 kişinin halkası oynar', () => {
+    const loud = new Map([
+      ['me', 0.4],
+      ['u7', 0.2],
+      ['u9', 0.6],
+    ]);
+    const last = new Map<string, number>();
+    const first = levelChanges(last, loud, true);
+    assert.equal(first.length, 3);
+    for (const [uid, l] of first) if (l > 0) last.set(uid, l);
+    // u7 went quiet: it goes back to 0 once, the others keep moving.
+    const next = levelChanges(last, new Map([['me', 0.3], ['u9', 0.5]]), true);
+    assert.deepEqual(next.sort(), [['me', 0.3], ['u7', 0], ['u9', 0.5]]);
+    // A listener in the speakers list at 0 who was never lit: nothing to move.
+    assert.deepEqual(levelChanges(new Map(), new Map([['u3', 0]]), true), []);
+  });
+
+  test('arka planda halkalar bir kez söner, sonra hiçbir şey oynamaz', () => {
+    const last = new Map([
+      ['me', 0.4],
+      ['u9', 0.6],
+    ]);
+    const loud = new Map([['u9', 0.7]]);
+    assert.deepEqual(levelChanges(last, loud, false).sort(), [['me', 0], ['u9', 0]]);
+    assert.deepEqual(levelChanges(new Map(), loud, false), []);
+  });
+});

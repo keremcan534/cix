@@ -21,7 +21,7 @@ import { putDistance } from '@/lib/live/distances';
 import { giftById, liveRules, noteLiveRate, rateChangedMessage, refreshLiveCatalog } from '@/lib/live/catalog-live';
 import { forgetRoomPasswords } from '@/lib/live/room-password';
 import { forgetRoomFollows, putRoomFollow } from '@/lib/room-follow';
-import { replyOrder, unsureRefs } from '@/lib/live/requests';
+import { mayHaveLanded, replyOrder, unsureRefs } from '@/lib/live/requests';
 import { noteMarksRefused, setLooksSelf } from '@/lib/live/looks';
 import { applyMarkNews } from '@/lib/mark-store';
 import { parseMarkNews } from '@/lib/profile-marks';
@@ -145,7 +145,7 @@ export async function once<T>(key: string, run: (ref: string) => Promise<T>): Pr
     return r;
   } catch (e) {
     // 0: no answer; 502–504: the proxy lost the API's answer. Both may hide a request that went through.
-    if (e instanceof api.ApiError && (e.status === 0 || (e.status >= 502 && e.status <= 504))) unsure.set(key, ref);
+    if (e instanceof api.ApiError && mayHaveLanded(e.status)) unsure.set(key, ref);
     else unsure.delete(key);
     throw e;
   }
@@ -255,14 +255,21 @@ export function liveEquip(slot: string, sku: string | null) {
   api.equipShop(slot, sku).catch(() => {});
 }
 
+/** A buy whose answer was lost: the store takes it back, and the server's wallet, Çantam and Rütbe put it right. */
+export const UNSURE_BUY =
+  'Bağlantı koptu; satın alma sunucuya ulaşmış olabilir. Jetonun ve eşyan birkaç saniye içinde sunucudaki hâliyle görünür. Görünmezse tekrar dene: iki kez ücret alınmaz.';
+
 /**
  * Mirrors a shop buy the store already took locally, at the price (and Rütbe days) the phone showed (api.shopBuy). A
  * refusal re-reads the real balance, and a moved price or tier the catalog too; `refused` hears the server's sentence.
+ * The same buy keeps its request id until the server answers (once): a retry after a lost answer (no network, a
+ * time-out while the server finished it) is answered "already done", never charged twice. Such a lost answer is
+ * `unsure`: the store takes the buy back as well, and Çantam and the Rütbe are read again, so one that went through
+ * comes back from the server.
  */
-export function liveShopBuy(sku: string, price: number, days: number | undefined, refused: (message: string) => void, done?: () => void) {
+export function liveShopBuy(sku: string, price: number, days: number | undefined, refused: (message: string, unsure: boolean) => void, done?: () => void) {
   if (!liveMode() || !myId) return;
-  api
-    .shopBuy(sku, price, days)
+  return once(`shop:${sku}:${days ?? 0}:${price}`, (ref) => api.shopBuy(sku, price, days, ref))
     .then((r) => {
       applied(r);
       done?.();
@@ -270,15 +277,20 @@ export function liveShopBuy(sku: string, price: number, days: number | undefined
     .catch((e: unknown) => {
       if (e instanceof api.ApiError && e.status === 409 && (e.data.code === 'price_changed' || e.data.code === 'update_required')) void refreshLiveCatalog();
       refreshWallet().catch(() => {});
-      refused(e instanceof Error && e.message ? e.message : 'Satın alma tamamlanamadı; jetonun yerinde.');
+      const unsure = e instanceof api.ApiError && mayHaveLanded(e.status);
+      refused(unsure ? UNSURE_BUY : e instanceof Error && e.message ? e.message : 'Satın alma tamamlanamadı; jetonun yerinde.', unsure);
+      // Imported here: both read lib/live themselves.
+      if (unsure) {
+        void import('@/lib/live/bag').then((m) => m.refreshBag()).catch(() => {});
+        void import('@/lib/live/rank').then((m) => m.refreshRank()).catch(() => {});
+      }
     });
 }
 
-/** Mirrors a purchase the store already took locally; a refusal re-reads the real balance. */
+/** Mirrors a purchase the store already took locally; a refusal re-reads the real balance. One request id per try (once). */
 export function liveSpend(n: number, reason: string) {
   if (!liveMode() || !myId) return;
-  api
-    .spend(n, reason)
+  once(`spend:${reason}:${n}`, (ref) => api.spend(n, reason, ref))
     .then((r) => applied(r))
     .catch(() => refreshWallet().catch(() => {}));
 }

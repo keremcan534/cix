@@ -8,13 +8,14 @@
 //     header is refused.
 //   - the list: a route not in PANEL_ROUTES is refused with the key, whatever it is.
 // Finance Control decides which of its users may use which page (its own roles); X-Panel-User names that person
-// (base64url JSON { id, email, name, role, perms? }: perms, their app.* permissions there, set what a page whose
+// (base64url JSON { id, email, name, role, perms?, appUsers? }: appUsers, their own app accounts, so nobody decides a
+// payout of their own (ownAccounts); perms, their app.* permissions there, set what a page whose
 // rules go finer than the page does (sanctions.mjs permsOf: a moderator's sanctions or an admin's)). On this side each panel user acts as an account of their own
 // (panelActorId: role admin, never a person in any list, push or ranking, can't sign in, made the first time they
 // act), so every route checks and records as for an admin, and the rules that need two different people (a
 // proposed sanction's approver, a payout's second person, nobody deciding their own) tell panel users apart. Every
 // panel request that changes something (and every refusal) is an audit_events row 'panel.request' naming them.
-import { HttpError, db, env, same } from './core.mjs';
+import { HttpError, UUID, db, env, same } from './core.mjs';
 
 /**
  * The Finance Control account (067_panel_actor.sql): role admin, never a person, can't sign in. Panel requests made
@@ -24,6 +25,8 @@ import { HttpError, db, env, same } from './core.mjs';
 export const PANEL_ACTOR = 'fc000000-0000-4000-8000-000000000001';
 /** The account panel user `id` acts as here: fixed by their id, beside PANEL_ACTOR's. */
 export const panelActorId = (id) => `fc000000-0000-4000-8001-${String(id).padStart(12, '0')}`;
+/** True for the panel's own account or a panel user's (their role here is always admin, whatever their panel role). */
+export const isPanelActor = (id) => typeof id === 'string' && (id === PANEL_ACTOR || id.startsWith('fc000000-0000-4000-8001-'));
 const KEY = String(env.PANEL_API_KEY ?? '').trim();
 /** A key shorter than this is treated as none (a typo must not open the admin routes). */
 const KEY_MIN = 32;
@@ -95,8 +98,9 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/shop/order',
   'POST /api/admin/shop/move',
   'POST /api/admin/shop/frame-svga',
-  // Para çekme (withdraw.mjs).
+  // Para çekme (withdraw.mjs): Ödemeye başla (the lock before the bank transfer), then Ödendi or Reddet.
   'GET /api/admin/withdrawals',
+  'POST /api/admin/withdrawals/start',
   'POST /api/admin/withdrawals/decide',
   // Yayıncı haftalık bonusu (host-bonus.mjs): the weeks, one week's bonuses, a skipped week paid, a bonus taken back.
   'GET /api/admin/host-bonus',
@@ -344,8 +348,24 @@ export function panelOf(req, method, path) {
   const id = Number(who?.id);
   if (!Number.isSafeInteger(id) || id < 1 || id > 999_999_999_999 || !clean(who?.email, 200)) throw new HttpError(400, 'Panel kullanıcısı eksik');
   const perms = Array.isArray(who.perms) ? [...new Set(who.perms.filter((p) => typeof p === 'string' && /^app\.[a-z_]{1,40}$/.test(p)))].slice(0, 64) : undefined;
-  return { id, email: clean(who.email, 200), name: clean(who.name, 80) || clean(who.email, 200), role: clean(who.role, 40), ...(perms && { perms }) };
+  const appUsers = appUsersOf(who.appUsers);
+  return { id, email: clean(who.email, 200), name: clean(who.name, 80) || clean(who.email, 200), role: clean(who.role, 40), ...(perms && { perms }), ...(appUsers.length && { appUsers }) };
 }
+
+/**
+ * The panel user's own app accounts (panel#7: Panel kullanıcıları › Uygulama hesapları), sent as appUsers: account ids,
+ * read defensively (missing, not a list or a malformed entry: left out), at most 20.
+ */
+function appUsersOf(v) {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.filter((x) => typeof x === 'string').map((x) => x.trim().toLowerCase()).filter((x) => UUID.test(x)))].slice(0, 20);
+}
+
+/**
+ * The accounts that are this person (nobody decides money of their own): their own and, for a panel user, the app
+ * accounts the panel says are theirs.
+ */
+export const ownAccounts = (u) => [u.id, ...(u.panel?.appUsers ?? [])];
 
 const actors = new Map();
 /**

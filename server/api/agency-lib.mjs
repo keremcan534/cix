@@ -451,19 +451,29 @@ export function viewerOf(acc, agency) {
   return null;
 }
 
-// Refusals are written outside the caller's transaction (which the refusal rolls back), so they stay.
+/**
+ * The 403 to throw for a refusal, put on record outside the caller's transaction (which the refusal rolls back), so
+ * it stays. `c` the caller's client: inside a transaction core.mjs tx() writes it right after the rollback on the
+ * same connection; a second pool connection taken here could wait forever once the pool is full (audit auth#1).
+ */
+export async function refusal(c, actor, action, targetType, targetId, message) {
+  const e = new HttpError(403, message);
+  const write = (q) => audit(q, actor, action, targetType, targetId, { result: 'denied' });
+  if (c && c !== db && typeof c.release === 'function') e.afterRollback = write;
+  else await write(db);
+  return e;
+}
+
 /** Refuses (403) unless the platform permission is held; the refusal is audited. */
-export async function needPlatform(_c, acc, perm, target = '') {
+export async function needPlatform(c, acc, perm, target = '') {
   if (acc.admin || acc.platform.has(perm)) return;
-  await audit(db, acc.user.id, perm, 'platform', target, { result: 'denied' });
-  throw new HttpError(403, 'Bu işlem için merkez yönetim yetkisi gerekli');
+  throw await refusal(c, acc.user.id, perm, 'platform', target, 'Bu işlem için merkez yönetim yetkisi gerekli');
 }
 
 /** Refuses (403) unless the agency permission is held on `agency`; the refusal is audited. */
-export async function needAgency(_c, acc, perm, agency, settings) {
+export async function needAgency(c, acc, perm, agency, settings) {
   if (permsOn(acc, agency, settings).has(perm)) return;
-  await audit(db, acc.user.id, perm, 'agency', agency.id, { result: 'denied' });
-  throw new HttpError(403, 'Bu ajans için yetkin yok');
+  throw await refusal(c, acc.user.id, perm, 'agency', agency.id, 'Bu ajans için yetkin yok');
 }
 
 export async function agencyRow(c, id, lock = false) {
@@ -549,7 +559,7 @@ export async function chainAt(c, agencyId, t) {
  * agency then, the parent then, each rate in force then, the pool cap then. Writes the commission record, one
  * ledger row per agency share and the BD's separate row; marks the event done. Returns the record or null.
  */
-export async function calcEvent(c, eventId) {
+export async function calcEvent(c, eventId, { nowait = false } = {}) {
   const er = await c.query("SELECT * FROM income_events WHERE id = $1 AND calc_status = 'pending' FOR UPDATE SKIP LOCKED", [eventId]);
   if (!er.rowCount) return null;
   const ev = er.rows[0];
@@ -665,7 +675,7 @@ export async function calcEvent(c, eventId) {
     if (sh.amount === 0) continue;
     await c.query('INSERT INTO agency_ledger (agency_id, kind, amount, rate, commission_id, period) VALUES ($1,$2,$3,$4,$5,$6)', [sh.agency, sh.kind, fmt4(sh.amount), fmt4(sh.rate), com.id, period]);
   }
-  if (split) await bookAssistantShare(c, { commissionId: com.id, agencyId: chain[0], streamerId: ev.streamer_id, period, a: split });
+  if (split) await bookAssistantShare(c, { commissionId: com.id, agencyId: chain[0], streamerId: ev.streamer_id, period, a: split, nowait });
   // BD: the agency's responsible BD then (the streamer's agency first, else the closest ancestor). A separate
   // item paid by the platform; the agency shares above are untouched.
   const bd = await c.query('SELECT bd_id, agency_id FROM bd_assignments WHERE agency_id = ANY($1) AND assigned_at <= $2 AND (ended_at IS NULL OR ended_at > $2)', [tree, t]);
@@ -703,10 +713,13 @@ export async function recordIncome(c, streamerId, type, sourceRef, diamonds, occ
     );
     await c.query('RELEASE SAVEPOINT agency_income');
     if (!r.rowCount) return null;
-    // The event is kept even when its commission fails; calcPending retries it.
+    // The event is kept even when its commission fails; calcPending retries it. The assistant's account is not waited
+    // for here (nowait): the caller's transaction already holds its own people, so waiting for a third account out of
+    // their order could deadlock with that account's own money action; a busy one leaves this commission to the job.
+    // A gift locks the assistant with its people (gifts.mjs), so its commission is never left.
     await c.query('SAVEPOINT agency_calc');
     try {
-      const com = await calcEvent(c, r.rows[0].id);
+      const com = await calcEvent(c, r.rows[0].id, { nowait: true });
       await c.query('RELEASE SAVEPOINT agency_calc');
       return com;
     } catch (e) {
@@ -747,18 +760,36 @@ export const ASSISTANT_REASON = 'Ajans asistanı payı';
 export const ASSISTANT_BACK_REASON = 'Ajans asistanı payı geri alındı';
 
 /**
+ * The assistant whose share a commission of `streamerId`'s income now pays (calcEvent: who brought her, an assistant
+ * of her agency), to lock with the other people of a money action in id order (gifts.mjs, send-locks.mjs): settleAssistant
+ * then finds the row already held. Null when there is none.
+ */
+export async function assistantToLock(c, streamerId) {
+  const r = await c.query(
+    `SELECT s.invited_by FROM agency_streamers s
+      WHERE s.streamer_id = $1 AND s.ended_at IS NULL AND s.invited_by IS NOT NULL AND s.invited_by <> s.streamer_id
+        AND EXISTS (SELECT 1 FROM agency_assistants a WHERE a.agency_id = s.agency_id AND a.user_id = s.invited_by AND a.accepted_at IS NOT NULL AND a.ended_at IS NULL)
+      ORDER BY s.joined_at DESC LIMIT 1`,
+    [streamerId],
+  );
+  return r.rows[0]?.invited_by ?? null;
+}
+
+/**
  * Moves `amount` (1/10,000 diamond, signed) into the assistant's account and settles the wallet: whole diamonds
  * go in (locked as store-coin gift diamonds are, wallet.mjs LOCK_HOURS.store) once the exact total reaches them; a
  * negative amount takes whole diamonds back, as far as the balance goes (the rest is owed and later shares pay it
  * first). Returns the whole diamonds that moved (+ in, − out). The account row is locked first, so two splits for
- * the same assistant at once can't both count the same fraction.
+ * the same assistant at once can't both count the same fraction: FOR NO KEY UPDATE, as a gift locks its people
+ * (send-locks.mjs), so a row the caller already holds that way needs nothing more. `nowait`: a row another
+ * transaction holds fails at once (55P03) instead of being waited for (recordIncome).
  *
  * Taking back: the assistant's own shares still locked go first, and their locks with them (newest first), then
  * diamonds that may leave. Diamonds locked by someone's gift stay where they are: they answer that gift's store
  * refund (jeton.mjs). So the locks never count more diamonds than the account has (money-check.mjs `locks`).
  */
-export async function settleAssistant(c, userId, amount, ref, detail) {
-  await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+export async function settleAssistant(c, userId, amount, ref, detail, { nowait = false } = {}) {
+  await c.query(`SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE${nowait ? ' NOWAIT' : ''}`, [userId]);
   const r = await c.query('SELECT coalesce(sum(amount), 0) AS exact, coalesce(sum(wallet), 0) AS wallet FROM agency_assistant_ledger WHERE user_id = $1', [userId]);
   const target = Math.floor((e4(r.rows[0].exact) + amount) / 1e4);
   const delta = target - Number(r.rows[0].wallet);
@@ -790,7 +821,7 @@ export async function settleAssistant(c, userId, amount, ref, detail) {
 }
 
 /** In calcEvent's transaction: the owner's 'assistant' row (the share out of the agency's commission) and the assistant's side. */
-async function bookAssistantShare(c, { commissionId, agencyId, streamerId, period, a }) {
+async function bookAssistantShare(c, { commissionId, agencyId, streamerId, period, a, nowait = false }) {
   const own = await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, rate, commission_id, period, note) VALUES ($1, 'assistant', $2, $3, $4, $5, $6) RETURNING id", [
     agencyId,
     fmt4(-a.amount),
@@ -799,7 +830,7 @@ async function bookAssistantShare(c, { commissionId, agencyId, streamerId, perio
     period,
     `Asistan payı %${a.pct} · ${a.name}`.slice(0, 200),
   ]);
-  const wallet = await settleAssistant(c, a.userId, a.amount, `asistan:k${commissionId}`, { commission: Number(commissionId), agency: agencyId });
+  const wallet = await settleAssistant(c, a.userId, a.amount, `asistan:k${commissionId}`, { commission: Number(commissionId), agency: agencyId }, { nowait });
   await c.query(
     `INSERT INTO agency_assistant_ledger (assistant_id, user_id, agency_id, commission_id, agency_ledger_id, streamer_id, basis, pct, amount, wallet, period)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
@@ -856,12 +887,24 @@ export async function balances(c, agencyId) {
   return out;
 }
 
-/** The week's numbers of agency `agencyId` in [from, to): its streamers' diamonds and how many earned `least`. */
+/**
+ * SQL: the ids of agency `$n`'s commissions the centre reversed (agency-admin.mjs commissions/reverse writes a
+ * 'reversal' row for each of their ledger rows): they count for no weekly level, and get no level difference.
+ */
+export const reversedCommissionsSql = (agencyParam) =>
+  `SELECT l.commission_id FROM agency_ledger r JOIN agency_ledger l ON l.id = r.reverses
+    WHERE r.agency_id = ${agencyParam} AND r.reverses IS NOT NULL AND l.commission_id IS NOT NULL`;
+
+/**
+ * The week's numbers of agency `agencyId` in [from, to): its streamers' diamonds and how many earned `least`. A
+ * commission the centre reversed counts for nothing.
+ */
 export async function weekNumbers(c, agencyId, from, to, least) {
   const r = await c.query(
     `SELECT coalesce(sum(n), 0) AS base, count(*) FILTER (WHERE n >= $4)::int AS active
        FROM (SELECT streamer_id, sum(base_diamonds) AS n FROM agency_commissions
-              WHERE agency_id = $1 AND occurred_at >= $2 AND occurred_at < $3 GROUP BY streamer_id) x`,
+              WHERE agency_id = $1 AND occurred_at >= $2 AND occurred_at < $3 AND id NOT IN (${reversedCommissionsSql('$1')})
+              GROUP BY streamer_id) x`,
     [agencyId, from, to, least],
   );
   return { base: Number(r.rows[0].base), active: r.rows[0].active };

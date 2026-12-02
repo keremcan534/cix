@@ -9,11 +9,20 @@ import http from 'node:http';
 import { rnd, startApi } from './harness.mjs';
 
 const lkCalls = [];
+// Who LiveKit itself says is in a room (`room|identity`), before its webhook reached the API; GetParticipant is a 404
+// for anyone else, as LiveKit answers.
+const lkHere = new Set();
 const lk = http.createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
   req.on('end', () => {
-    lkCalls.push({ method: req.url.split('/').pop(), body: JSON.parse(body || '{}') });
+    const method = req.url.split('/').pop();
+    const b = JSON.parse(body || '{}');
+    lkCalls.push({ method, body: b });
+    if (method === 'GetParticipant') {
+      if (!lkHere.has(`${b.room}|${b.identity}`)) return res.writeHead(404, { 'content-type': 'application/json' }).end('{"code":"not_found"}');
+      return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ identity: b.identity, attributes: {} }));
+    }
     res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
   });
 });
@@ -117,16 +126,43 @@ describe('İlişki Faz 5', () => {
     assert.equal(couplePackets().length, 1, 'tercih kapalı');
   });
 
-  test('mikrofon bağlantısı: Lv4 ve ikisinin tercihiyle; başka biriyle eşleşme yok', async () => {
+  test('mikrofon bağlantısı: Lv4 ve ikisinin tercihiyle; başka biriyle eşleşme yok; yalnız aynı odadakine, engel ve gizli bağlar göstermez', async () => {
     const c = await couple('Mik');
     const other = await adult('Yabancı');
-    const ask = async (ids) => (await ok(call('GET', `/api/relationships/pairs?users=${ids.join(',')}`, null, other.session))).pairs;
-    assert.deepEqual(await ask([c.a.user.id, c.b.user.id, other.user.id]), [], 'Lv4 altında yok');
+    const both = [c.a.user.id, c.b.user.id];
+    const ask = async (ids, who = other) => (await ok(call('GET', `/api/relationships/pairs?users=${ids.join(',')}`, null, who.session))).pairs;
+    const room = `oda-${(await ok(call('POST', '/api/rooms', { title: `Mik ${rnd(3)}` }, (await adult('Mik Odacı')).session))).room.id}`;
+    for (const u of [c.a, c.b, other]) await joined(room, u);
+    assert.deepEqual(await ask([...both, other.user.id]), [], 'Lv4 altında yok');
     await toLevel(c, 4);
     const pairs = await ask([c.a.user.id, 'uydurma', c.b.user.id, other.user.id]);
     assert.equal(pairs.length, 1);
-    assert.deepEqual([pairs[0].level, [pairs[0].a, pairs[0].b].sort()], [4, [c.a.user.id, c.b.user.id].sort()]);
+    assert.deepEqual([pairs[0].level, [pairs[0].a, pairs[0].b].sort()], [4, [...both].sort()]);
     assert.deepEqual(await ask([c.a.user.id, other.user.id]), [], 'partner mikrofonda değilse yok');
+    // Only someone in the couple's room: in no room, or in another one, they learn nothing.
+    const away = await adult('Uzaktaki');
+    assert.deepEqual(await ask(both, away), [], 'hiçbir odada olmayan');
+    const room2 = `oda-${(await ok(call('POST', '/api/rooms', { title: `Öbür ${rnd(3)}` }, away.session))).room.id}`;
+    await joined(room2, away);
+    assert.deepEqual(await ask(both, away), [], 'başka odadaki');
+    // Just come in, before LiveKit's webhook reached the API: LiveKit itself says they are there.
+    lkHere.add(`${room}|${away.user.id}`);
+    assert.equal((await ask(both, away)).length, 1, 'LiveKit odada diyor');
+    lkHere.clear();
+    // A block either way between the asker and one of them: nothing (as GET /api/relationships/of).
+    await ok(call('POST', '/api/block', { to: other.user.id }, c.a.session), 'partner engeller');
+    assert.deepEqual(await ask(both), [], 'engellenen görmez');
+    await ok(call('POST', '/api/block', { to: other.user.id, block: false }, c.a.session), 'engel kalkar');
+    await ok(call('POST', '/api/block', { to: c.b.user.id }, other.session), 'soran engeller');
+    assert.deepEqual(await ask(both), [], 'engelleyen görmez');
+    await ok(call('POST', '/api/block', { to: c.b.user.id, block: false }, other.session), 'engel kalkar');
+    assert.equal((await ask(both)).length, 1, 'engel kalkınca');
+    // One of them hides their bonds: nobody else sees it; the two themselves still do.
+    await ok(call('POST', '/api/bonds/privacy', { hidden: true }, c.b.session), 'bağlarını gizler');
+    assert.deepEqual(await ask(both), [], 'gizli bağlar');
+    assert.equal((await ask(both, c.a)).length, 1, 'çiftin kendisi görür');
+    await ok(call('POST', '/api/bonds/privacy', { hidden: false }, c.b.session), 'gizleme kalkar');
+    assert.equal((await ask(both)).length, 1);
     await ok(call('PATCH', '/api/relationships/prefs', { micEffect: false }, c.a.session));
     assert.deepEqual(await ask([c.a.user.id, c.b.user.id]), [], 'tercih kapalı');
     await ok(call('PATCH', '/api/relationships/prefs', { micEffect: true }, c.a.session));

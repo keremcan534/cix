@@ -26,12 +26,13 @@
 // (LiveKit SendData, so no phone can fake one); the phones draw only these, never a peer's own claim. A global gift
 // (global-gifts.mjs) is also told, once paid, to every room of the sender's country; the catalog marks it `global`.
 import { checkRankGift } from './rank-privileges.mjs';
-import { recordIncome } from './agency-lib.mjs';
+import { assistantToLock, recordIncome } from './agency-lib.mjs';
 import { addBondCoins, bondCatalog, bondGiftOf, checkBondGift } from './bonds.mjs';
 import { checkRelationshipGift } from './relationship-core.mjs';
 import { relationshipCatalog } from './relationships.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
+import { forgetRoomContrib } from './room-contrib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp } from './catalog.mjs';
 import { docsNow, levelsPayload, levelsRev, svipLevel, vipItemNeed } from './levels.mjs';
@@ -144,6 +145,8 @@ export const liveKitRoom = (room) => {
 export function announceGift(room, packet) {
   // Cilveli Mod (cilve.mjs): a value read just before this gift is not served again.
   forgetCilve(room);
+  // The room's Katkı board (room-contrib.mjs) is read again with this gift.
+  forgetRoomContrib(room);
   const data = Buffer.from(JSON.stringify({ type: 'gift', ...packet })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData', room, String(e).slice(0, 200)));
 }
@@ -243,8 +246,9 @@ export const giftRoutes = {
     let markNote = null;
     let xpOwner = null;
     const out = await once(u.id, 'coin', b.ref, async (c) => {
-      // Both rows in id order, so two gifts at once can't deadlock (send-locks.mjs).
-      if (!(await lockSendAccounts(c, [u.id, to]))) throw new HttpError(404, 'Alıcı bulunamadı');
+      // Both rows in id order, so two gifts at once can't deadlock (send-locks.mjs); with them the agency assistant whose
+      // share the gift's commission pays (recordIncome below).
+      if (!(await lockSendAccounts(c, [u.id, to], [await assistantToLock(c, to)]))) throw new HttpError(404, 'Alıcı bulunamadı');
       await claimRef(c, u.id, 'coin', b.ref);
       // A block either way, read under both people's locks: a block that commits after this read takes this gift's mark
       // off right after it (social.mjs: its clearMarks waits for these locks), one before it refuses the gift. After the

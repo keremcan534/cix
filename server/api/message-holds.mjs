@@ -8,8 +8,9 @@
 // the coins (jeton.mjs) ends a waiting hold as withdrawn: the refunded part goes with the purchase, the rest goes back.
 // The refs have a ':', which no request's ref may (core.mjs REF), so nobody can take one first.
 //
-// A valid answer: a message she wrote herself or a quick reply, at least reply_min_chars long (a photo counts), after
-// the paid message; her automatic messages never count. One answer settles every message of that person still waiting.
+// A valid answer: a message she wrote herself or a quick reply, at least reply_min_chars long (a photo counts, a paid
+// one doesn't: it stays locked for him), after the paid message; her automatic messages and the chat line of a gift
+// she sends never count. One answer settles every message of that person still waiting.
 // The answer's own route settles at once (answerHolds); the sweep (sweepHolds) settles the rest, and checks the
 // messages first, so an answer whose settling failed still wins. Locks: both accounts in id order, then the holds,
 // like every other money route.
@@ -71,14 +72,22 @@ async function giveBack(c, h, status, reason, lots = lotsOf(h)) {
   return coins;
 }
 
-/** SQL: whether message `m` (a row alias) is a valid answer of hold `h`'s streamer. $1: reply_min_chars. */
+/**
+ * SQL: whether message `m` (a row alias) is a valid answer of hold `h`'s streamer. $1: reply_min_chars. Not an answer
+ * though stored as hers: a gift's chat line (gifts.mjs, ref `gift:`) and a paid photo (locked for him until he pays).
+ */
 const VALID = (m, h) =>
   `${m}.sender = ${h}.earner AND ${m}.recipient = ${h}.payer AND ${m}.id > ${h}.message_id AND ${m}.source IN ('manual', 'quick_reply') AND ${m}.retracted_at IS NULL
+   AND ${m}.paid_price IS NULL AND left(${m}.ref, 5) <> 'gift:'
    AND (${m}.image_url IS NOT NULL OR ${m}.source = 'quick_reply' OR char_length(btrim(${m}.body)) >= $1)`;
 
 /** Whether `reply` (a stored message row) is a valid answer: what VALID says in SQL. */
 const validReply = (reply) =>
-  !reply.retracted_at && (reply.source === 'manual' || reply.source === 'quick_reply') && (reply.image_url || reply.source === 'quick_reply' || String(reply.body ?? '').trim().length >= live().replyMinChars);
+  !reply.retracted_at &&
+  (reply.source === 'manual' || reply.source === 'quick_reply') &&
+  reply.paid_price == null &&
+  !String(reply.ref ?? '').startsWith('gift:') &&
+  (reply.image_url || reply.source === 'quick_reply' || String(reply.body ?? '').trim().length >= live().replyMinChars);
 
 /**
  * The streamer `reply.sender` just answered `reply.recipient`: every hold of theirs still unanswered gets this

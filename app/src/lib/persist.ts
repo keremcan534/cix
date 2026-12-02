@@ -3,23 +3,29 @@
 // Prototype only: in production the server is the source of truth and this would be a cache.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { fitSave } from '@/lib/save-fit';
+
 const KEY = 'similarclub:state:v1';
 
 export async function loadState<T>(): Promise<T | null> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
+  } catch (e) {
+    console.warn('[kayıt] okunamadı', e);
     return null;
   }
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
-/** Debounced: many state changes in a burst (a gift combo) become one write. */
+/**
+ * Debounced: many state changes in a burst (a gift combo) become one write. Kept small enough to be read back
+ * (lib/save-fit: a too-big save cuts its chats down; Android can't read a value above about 2 MB).
+ */
 export function saveState(build: () => unknown, delayMs = 800) {
   clearTimeout(timer);
   timer = setTimeout(() => {
-    AsyncStorage.setItem(KEY, JSON.stringify(build())).catch(() => {});
+    AsyncStorage.setItem(KEY, fitSave(build())).catch((e) => console.warn('[kayıt] yazılamadı', e));
   }, delayMs);
 }
 

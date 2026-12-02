@@ -2,6 +2,9 @@ name: Server
 
 # server/api: tests on every change against a real Postgres; on the default branch, deploy to the server
 # (docs/SUNUCU.md) once the DEPLOY_SSH_KEY secret exists. Without the secret the deploy job only says so.
+# Only the default branch deploys (a push to it, or Run workflow on it), in the "production" environment: its secrets and
+# its rules (Settings › Environments › production) apply. The finance panel goes out only as a commit that passed its
+# own repository's CI (job panel). Every action is pinned to a full commit (the tag it was taken from is in the comment).
 on:
   push:
     branches: [ccr-0c79d9d5-0hfb46, main]
@@ -9,6 +12,9 @@ on:
   pull_request:
     paths: ['server/**', '.github/workflows/server.yml']
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 defaults:
   run:
@@ -26,8 +32,22 @@ jobs:
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # A new server or a restore builds the API image from git alone (setup.sh): a clean checkout must build. Built
+      # before npm ci, so node_modules is not part of what Docker reads.
+      - name: Build the API image
+        working-directory: .
+        run: docker build -q -t similar-api-check server/api
+      # A Caddyfile Caddy refuses would only show at Caddy's next restart, and then take the whole site down.
+      - name: Check the Caddyfile
+        working-directory: .
+        run: docker run --rm --network none -e DOMAIN=example.com -v "$PWD/server/infra/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Check compose.yaml
+        working-directory: server/infra
+        run: cp .env.example .env && mkdir -p api finance && docker compose config -q
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -43,23 +63,121 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ci
 
-  deploy:
-    needs: test
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+  # The finance panel lives in its own repository (FINANCE_REPO, a repository variable, owner/name; unset, the original
+  # repo; FINANCE_REPO_TOKEN when it is private or under another account: docs/PANEL_DEPOSU.md). Staff approve payouts
+  # in it, so it goes to the server only as one exact commit that passed that repository's own CI (its test.yml), and
+  # its tests and type check pass here again on exactly those files. This job holds no server key: the panel's npm
+  # packages and tests run here, and only the tested files go on to the deploy (artifact finance-panel). Anything else
+  # holds the panel back: this job goes red with the reason, the API is still deployed and the running panel stays.
+  panel:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: .
+    env:
+      REPO: ${{ vars.FINANCE_REPO || 'keremcan534/similarclup-finance-control' }}
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      # FINANCE_REF (a repository variable: a commit, tag or branch of the panel repo) pins what goes out; unset, the
+      # panel repo's default branch as it is now. Either way it becomes one commit, and the newest run of the panel's CI
+      # on that commit must have passed. A run still going is waited for (a panel merge just before this deploy); no
+      # run at all, a red one or one that can't be read holds the panel back.
+      - name: Pick the panel commit
+        id: commit
+        env:
+          REF: ${{ vars.FINANCE_REF }}
+          PANEL_CI: test.yml
+          GH_TOKEN: ${{ secrets.FINANCE_REPO_TOKEN || github.token }}
+        run: |
+          held() { echo "::error::Finans paneli güncellenmedi: $1 Sunucudaki panel olduğu gibi çalışıyor."; exit 1; }
+          [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || held "FINANCE_REPO geçersiz ($REPO)."
+          if [ -z "$REF" ]; then
+            REF=$(gh api "repos/$REPO" --jq .default_branch) || held "$REPO okunamadı (gizli ya da başka hesapta mı? FINANCE_REPO_TOKEN gerekir: docs/PANEL_DEPOSU.md)."
+          fi
+          sha=$(gh api "repos/$REPO/commits/$REF" --jq .sha) || held "$REPO içinde '$REF' bulunamadı (FINANCE_REF)."
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || held "'$REF' bir commit'e çözülemedi."
+          echo "Panel: $REPO @ $sha ($REF)"
+          status=none
+          for i in $(seq 1 60); do
+            json=$(gh api "repos/$REPO/actions/workflows/$PANEL_CI/runs?head_sha=$sha&per_page=20") \
+              || held "$REPO deposunun testleri ($PANEL_CI) okunamadı: o depoda .github/workflows/$PANEL_CI birleşmiş olmalı; depo gizliyse FINANCE_REPO_TOKEN'a Actions: Read-only yetkisi gerekir."
+            read -r status conclusion url < <(jq -r '(.workflow_runs // []) | max_by(.id) // {} | "\(.status // "none") \(.conclusion // "-") \(.html_url // "-")"' <<< "$json") \
+              || held "$REPO deposunun testlerinin cevabı okunamadı."
+            if [ "$status" = completed ]; then break; fi
+            if [ "$status" = none ] && [ "$i" -ge 4 ]; then break; fi
+            echo "panel CI on ${sha:0:7}: $status, waiting ($url)"
+            sleep 15
+          done
+          case "$status/$conclusion" in
+            completed/success) ;;
+            none/*) held "commit ${sha:0:7} üzerinde panel deposunun testleri ($PANEL_CI) hiç çalışmamış." ;;
+            completed/*) held "commit ${sha:0:7} panel deposunun testlerinden geçmedi ($conclusion): $url" ;;
+            *) held "commit ${sha:0:7} için panel testleri 15 dakikada bitmedi ($status): $url" ;;
+          esac
+          echo "The panel's CI passed on $sha: $url"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Get the panel
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ env.REPO }}
+          ref: ${{ steps.commit.outputs.sha }}
+          token: ${{ secrets.FINANCE_REPO_TOKEN || github.token }}
+          path: finance-src
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      # Again here, on exactly the files that go out: the panel repo's CI file can change, this check can't from there.
+      - name: Test the panel
+        working-directory: finance-src
+        run: npm ci --no-audit --no-fund && npm test && npx tsc --noEmit
+      # What the server builds (server/infra/finance/Dockerfile is added by the deploy), and which commit it is.
+      - name: Pack the panel
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          mkdir finance-pkg
+          cp -r finance-src/package.json finance-src/package-lock.json finance-src/server finance-src/web finance-pkg/
+          printf '%s %s\n' "$REPO" "$SHA" > finance-pkg/REVISION
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: finance-panel
+          path: finance-pkg
+          retention-days: 3
+          if-no-files-found: error
+
+  deploy:
+    needs: [test, panel]
+    # Only the default branch reaches the server: a merge (push) or Run workflow on that branch, after the server's
+    # tests. A panel held back (job panel red) does not stop the API.
+    if: ${{ !cancelled() && needs.test.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    # DEPLOY_SSH_KEY and the server's other secrets belong to this environment (Settings › Environments › production:
+    # "Deployment branches" limited to the default branch, and required reviewers if wanted). Repository secrets still
+    # reach it, so the deploy works the same before they are moved.
+    environment: production
     # One deploy at a time; a newer push waits for the running one instead of cutting it off mid-build.
     concurrency:
       group: server-deploy
       cancel-in-progress: false
     env:
+      # The panel's files from job panel, only when its commit and tests passed.
+      FINANCE_OK: ${{ needs.panel.result == 'success' }}
       HOST: ${{ vars.DEPLOY_HOST || '130.61.230.94' }}
-      # Test server switch (repository variable TEST_MODE, default 1): while 1, the deploy keeps device sign-in
-      # and free test coins on (ALLOW_DEV_AUTH=1, ALLOW_TEST_TOPUP=1) so the test APK works; set it to 0 for
-      # launch and both go to 0. Paid withdrawals stay impossible while test coins are on (docs/SUNUCU.md).
-      TEST_MODE: ${{ vars.TEST_MODE || '1' }}
+      # Test server switch (repository variable TEST_MODE): while 1, the deploy keeps device sign-in and free test
+      # coins on (ALLOW_DEV_AUTH=1, ALLOW_TEST_TOPUP=1) so the test APK works; set it to 0 for launch and both go to
+      # 0. Paid withdrawals stay impossible once a test coin exists (docs/SUNUCU.md). Fails closed: unset (deleted,
+      # renamed, a new repo) leaves the server's .env as it is, and 1 never switches test coins on over real store
+      # purchases.
+      TEST_MODE: ${{ vars.TEST_MODE }}
       SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Check the deploy key
         id: key
         run: |
@@ -69,25 +187,20 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      # The finance panel lives in its own repo; its source goes next to server/infra/finance/Dockerfile.
-      # FINANCE_REPO (a repository variable, owner/name) moves it to another account or repo without a code change
-      # (docs/PANEL_DEPOSU.md); unset, the original repo. FINANCE_REPO_TOKEN (read access to that
-      # repo) is needed when it is private or under another account.
-      - name: Get the finance panel
-        if: steps.key.outputs.ready == 'true'
-        id: finance
+      # The finance panel as job panel tested it (its source goes next to server/infra/finance/Dockerfile). A panel that
+      # is held back, or files that can't be fetched, leave the running panel in place, and the job fails at the end.
+      - name: Get the tested finance panel
+        if: steps.key.outputs.ready == 'true' && env.FINANCE_OK == 'true'
+        id: panelfiles
         continue-on-error: true
-        uses: actions/checkout@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          repository: ${{ vars.FINANCE_REPO || 'keremcan534/similarclup-finance-control' }}
-          ref: ${{ vars.FINANCE_REF || '' }}
-          token: ${{ secrets.FINANCE_REPO_TOKEN || github.token }}
-          path: finance-src
+          name: finance-panel
+          path: finance-pkg
       - name: Copy the server files and rebuild on the server
         if: steps.key.outputs.ready == 'true'
         working-directory: .
         env:
-          FINANCE_OK: ${{ steps.finance.outcome == 'success' }}
           # E-posta ile giriş and the WhatsApp phone check (docs/SUNUCU.md): written into the server's .env below
           # when set. The run log is public: GitHub shows a variable's value there (a secret's as ***), so only
           # what anyone may read is a variable (provider names, the sender, our WhatsApp number); everything
@@ -107,6 +220,15 @@ jobs:
           S3_KEY: ${{ secrets.S3_KEY }}
           S3_SECRET: ${{ secrets.S3_SECRET }}
           S3_PUBLIC_URL: ${{ secrets.S3_PUBLIC_URL }}
+          # The nightly backup's copy off the server (server/infra/backup.sh): its own private bucket on the same
+          # storage (S3_ENDPOINT), never the public photo bucket, with a key that may only write there; the public key
+          # (age1…) the copy is encrypted to; and the address pinged after each run, so a backup that stops is noticed.
+          # Unset: the backup stays on the server only, as before.
+          BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+          BACKUP_S3_KEY: ${{ secrets.BACKUP_S3_KEY }}
+          BACKUP_S3_SECRET: ${{ secrets.BACKUP_S3_SECRET }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          BACKUP_PING_URL: ${{ secrets.BACKUP_PING_URL }}
           # Rütbe oda mesaj çevirisi (server/api/rank-translate.mjs): the Google Cloud Translation API key; without it
           # the right stays "Yakında".
           GOOGLE_TRANSLATE_KEY: ${{ secrets.GOOGLE_TRANSLATE_KEY }}
@@ -132,33 +254,69 @@ jobs:
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
           SSH="ssh -i ~/.ssh/deploy ubuntu@$HOST"
 
-          # compose.yaml, Caddyfile and backup.sh follow git; the previous copy stays as <file>.bak.
-          # (cp writes into the existing file, so Caddy's mounted Caddyfile sees the change.)
-          tar -C server/infra -czf - compose.yaml Caddyfile backup.sh | $SSH 'set -e; mkdir -p /tmp/similar-infra && tar -C /tmp/similar-infra -xzf - &&
-            cd /opt/similar && for f in compose.yaml Caddyfile backup.sh; do
+          # A copy of the live database before anything on the server changes: the new API applies its migrations at
+          # start (core.mjs migrate, forward only, some delete rows), and the nightly backup can be almost a day old.
+          # The same pg_dump as backup.sh, next to the nightly copies as backups/before-deploy-<time>-<commit>.sql.gz
+          # (checked with gzip -t; kept 14 days, at most the newest 20). Without it nothing on the server is changed.
+          if ! $SSH "sudo bash -s -- ${GITHUB_SHA:0:12}" <<'SH'
+          set -euo pipefail
+          cd /opt/similar
+          mkdir -p backups
+          out="backups/before-deploy-$(date -u +%Y-%m-%dT%H%M%SZ)-$1.sql.gz"
+          trap 'rm -f "$out.tmp"' EXIT
+          docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}" --no-owner --no-privileges' | gzip -9 > "$out.tmp"
+          gzip -t "$out.tmp"
+          mv "$out.tmp" "$out"
+          echo "database backed up before the deploy: $out ($(du -h "$out" | cut -f1))"
+          find backups -name 'before-deploy-*.sql.gz' -mtime +14 -delete
+          ls -1t backups/before-deploy-*.sql.gz | tail -n +21 | xargs -r rm -f
+          SH
+          then
+            echo "::error::Kurulumdan önce canlı veritabanının yedeği alınamadı (disk dolu mu, postgres çalışıyor mu?): sunucuda hiçbir şey değiştirilmedi, kurulum durdu."
+            exit 1
+          fi
+
+          # compose.yaml, Caddyfile, backup.sh and restore.sh follow git; the previous copy stays as <file>.bak.
+          # (cp writes into the existing file, so Caddy's mounted Caddyfile sees the change.) A Caddyfile that Caddy
+          # refuses is never put in place: the deploy stops here and the site keeps running on the old one.
+          tar -C server/infra -czf - compose.yaml Caddyfile backup.sh restore.sh | $SSH 'set -e; rm -rf /tmp/similar-infra; mkdir -p /tmp/similar-infra && tar -C /tmp/similar-infra -xzf - &&
+            cd /opt/similar &&
+            if ! sudo docker run --rm --network none -e DOMAIN=example.com -v /tmp/similar-infra/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2.10 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null; then
+              echo "::error::Caddy refuses the new Caddyfile: nothing was changed on the server"; rm -rf /tmp/similar-infra; exit 1; fi
+            for f in compose.yaml Caddyfile backup.sh restore.sh; do
               if ! sudo cmp -s /tmp/similar-infra/$f $f; then sudo cp -p $f $f.bak 2>/dev/null || true; sudo cp /tmp/similar-infra/$f $f; echo "updated $f"; fi
-            done; sudo chmod 755 backup.sh; rm -rf /tmp/similar-infra'
+            done; sudo chmod 755 backup.sh restore.sh; rm -rf /tmp/similar-infra'
 
           # /api/health reports this commit, so the check below knows the new version is the one answering.
           echo "$GITHUB_SHA" > server/api/version.txt
-          tar -C server -czf - --exclude=node_modules --exclude=test api | $SSH 'tar -C /opt/similar -xzf -'
+          # The API's folder is replaced, not unpacked over: a file deleted in git leaves the server too, so the image
+          # is built from exactly what git has (a new server builds the same). The previous folder stays as api.prev.
+          $SSH 'sudo rm -rf /opt/similar/api.new && sudo install -d -o ubuntu /opt/similar/api.new'
+          tar -C server/api -czf - --exclude=node_modules --exclude=test . | $SSH 'tar -C /opt/similar/api.new -xzf - &&
+            sudo rm -rf /opt/similar/api.prev && sudo mv /opt/similar/api /opt/similar/api.prev && sudo mv /opt/similar/api.new /opt/similar/api'
 
-          if [ "$FINANCE_OK" = true ]; then
-            mkdir -p finance-pkg
+          # The panel commit that went out stays next to its source on the server (/opt/similar/finance/REVISION).
+          if [ "$FINANCE_OK" = true ] && [ -f finance-pkg/package.json ] && [ -f finance-pkg/REVISION ]; then
             cp server/infra/finance/Dockerfile finance-pkg/
-            cp -r finance-src/package.json finance-src/package-lock.json finance-src/server finance-src/web finance-pkg/
             $SSH 'sudo rm -rf /opt/similar/finance.new && sudo install -d -o ubuntu /opt/similar/finance.new'
             tar -C finance-pkg -czf - . | $SSH 'tar -C /opt/similar/finance.new -xzf - &&
               sudo rm -rf /opt/similar/finance && sudo mv /opt/similar/finance.new /opt/similar/finance &&
               (sudo grep -q "^COMPOSE_PROFILES=" /opt/similar/.env || echo "COMPOSE_PROFILES=finance" | sudo tee -a /opt/similar/.env >/dev/null)'
+            echo "Finance panel: $(cat finance-pkg/REVISION)"
+            echo "Finans paneli: $(cat finance-pkg/REVISION)" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::The finance panel repo (${{ vars.FINANCE_REPO || 'keremcan534/similarclup-finance-control' }}) could not be read (private or another account? add FINANCE_REPO_TOKEN): panel not updated."
+            echo "::error::Finans paneli bu kurulumda güncellenmedi (sebebi \"panel\" işinde): sunucudaki panel olduğu gibi çalışıyor."
           fi
 
           # The Caddyfile's site address is DOMAIN from .env; an empty or missing one makes Caddy crash-loop
           # (the whole site goes down), so a server without it gets the sslip.io name of its address.
           $SSH "cd /opt/similar && if ! sudo grep -qE '^DOMAIN=.+' .env; then
               sudo sed -i '/^DOMAIN=/d' .env && echo 'DOMAIN=${HOST//./-}.sslip.io' | sudo tee -a .env >/dev/null && echo 'set DOMAIN in .env'; fi"
+          # The checks after this step reach the site at that DOMAIN: once it is the real domain, Caddy serves nothing
+          # at the sslip.io name. A value that is not a host name falls back to the sslip.io name of the address.
+          live=$($SSH "sudo sed -n 's/^DOMAIN=//p' /opt/similar/.env" | tail -1 | tr -d "\"' \t\r")
+          [[ "$live" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || live="${HOST//./-}.sslip.io"
+          echo "SITE=$live" >> "$GITHUB_ENV"
 
           # The finance panel's key to the API's admin routes (server/api/panel.mjs, compose.yaml FC_APP_API_KEY): made
           # once on the server, kept in .env, never printed or sent anywhere.
@@ -169,10 +327,10 @@ jobs:
           # Yönetim's pages (Uygulama › Yaptırımlar came last): ADMIN_SITE, the default of Canlı ayarlar › Yönetim sitesi,
           # is then the panel's address (Caddyfile: panel.DOMAIN). A panel without those pages takes it away again; a
           # panel that could not be read changes nothing. A value saved in Canlı ayarlar wins over this one.
-          if [ "$FINANCE_OK" = true ]; then
+          if [ "$FINANCE_OK" = true ] && [ -f finance-pkg/package.json ]; then
             site=
             domain=$($SSH "sudo sed -n 's/^DOMAIN=//p' /opt/similar/.env" | tail -1 | tr -d "\"' \t\r")
-            if [ -f finance-src/web/pages/app-sanctions.js ] && [[ "$domain" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then site="https://panel.$domain"; fi
+            if [ -f finance-pkg/web/pages/app-sanctions.js ] && [[ "$domain" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then site="https://panel.$domain"; fi
             if [ -n "$site" ]; then
               $SSH "cd /opt/similar && if ! sudo grep -qx 'ADMIN_SITE=$site' .env; then sudo sed -i '/^ADMIN_SITE=/d' .env; echo 'ADMIN_SITE=$site' | sudo tee -a .env >/dev/null; echo 'set ADMIN_SITE=$site'; fi"
             else
@@ -180,12 +338,41 @@ jobs:
             fi
           fi
 
-          # Test server switch (TEST_MODE above). Changing .env recreates the services that read it.
-          if [ "$TEST_MODE" = 1 ]; then v=1; else v=0; fi
-          # No daily cap on test coins while testing (0 = unlimited, wallet.mjs TEST_DAILY).
-          $SSH "cd /opt/similar && if ! sudo grep -qx 'TEST_TOPUP_DAILY=0' .env; then sudo sed -i '/^TEST_TOPUP_DAILY=/d' .env; echo 'TEST_TOPUP_DAILY=0' | sudo tee -a .env >/dev/null; echo 'set TEST_TOPUP_DAILY=0'; fi"
-          $SSH "cd /opt/similar && for k in ALLOW_DEV_AUTH ALLOW_TEST_TOPUP; do
-              if ! sudo grep -qx \"\$k=$v\" .env; then sudo sed -i \"/^\$k=/d\" .env; echo \"\$k=$v\" | sudo tee -a .env >/dev/null; echo \"set \$k=$v\"; fi; done"
+          # Test server switch (TEST_MODE above). Changing .env recreates the API, the one service that reads all of it.
+          # Fails closed: anything but 0 or 1 (an unset variable) changes nothing on the server.
+          case "$TEST_MODE" in
+            0 | 1) v=$TEST_MODE ;;
+            *) v=; echo "::warning::The TEST_MODE repository variable is not 0 or 1 (unset?): ALLOW_DEV_AUTH and ALLOW_TEST_TOPUP on the server were left as they are." ;;
+          esac
+          # Test coins are never switched on over real store purchases: one test coin makes every cash-out on this
+          # database unpayable for good (withdraw.mjs everHadPlayMoney). Where they are already on, they stay, with a
+          # warning; when the purchases can't be read, nothing is switched on.
+          if [ "$v" = 1 ]; then
+            real=$($SSH 'bash -s' <<'SH'
+          cd /opt/similar
+          echo "SELECT EXISTS (SELECT 1 FROM purchases WHERE platform IN ('android', 'ios') AND NOT sandbox)" |
+            sudo docker compose exec -T postgres sh -c 'psql -XAt -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}"'
+          SH
+            ) || true
+            if [ "$real" = t ]; then
+              if $SSH "sudo grep -qx 'ALLOW_TEST_TOPUP=1' /opt/similar/.env"; then
+                echo "::warning::This server has real store purchases and test coins are on (ALLOW_TEST_TOPUP=1): set TEST_MODE to 0."
+              else
+                echo "::error::TEST_MODE is 1, but this server has real store purchases: test coins and device sign-in were not switched on (one test coin blocks every cash-out). Set TEST_MODE to 0."
+                echo "TEST_MODE_REFUSED=1" >> "$GITHUB_ENV"
+              fi
+              v=
+            elif [ "$real" != f ]; then
+              echo "::warning::Could not read the store purchases (${real:-no answer}): test mode was not switched on."
+              v=
+            fi
+          fi
+          if [ -n "$v" ]; then
+            # No daily cap on test coins while testing (0 = unlimited, wallet.mjs TEST_DAILY); written only in test mode.
+            if [ "$v" = 1 ]; then $SSH "cd /opt/similar && if ! sudo grep -qx 'TEST_TOPUP_DAILY=0' .env; then sudo sed -i '/^TEST_TOPUP_DAILY=/d' .env; echo 'TEST_TOPUP_DAILY=0' | sudo tee -a .env >/dev/null; echo 'set TEST_TOPUP_DAILY=0'; fi"; fi
+            $SSH "cd /opt/similar && for k in ALLOW_DEV_AUTH ALLOW_TEST_TOPUP; do
+                if ! sudo grep -qx \"\$k=$v\" .env; then sudo sed -i \"/^\$k=/d\" .env; echo \"\$k=$v\" | sudo tee -a .env >/dev/null; echo \"set \$k=$v\"; fi; done"
+          fi
 
           # Mail, WhatsApp, photo storage and Firebase push settings (env above). Only the set ones are written; an empty one leaves .env as it
           # is, and "-" empties it on the server (KEY=), which switches that setting off again. The values travel
@@ -199,7 +386,7 @@ jobs:
               echo "::add-mask::$FCM_SERVICE_ACCOUNT_B64"
             fi
           fi
-          lines=$(for k in MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL FCM_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW GOOGLE_TRANSLATE_KEY; do
+          lines=$(for k in MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW GOOGLE_TRANSLATE_KEY; do
               v=${!k}
               v=${v#"${v%%[![:space:]]*}"}
               v=${v%"${v##*[![:space:]]}"}
@@ -226,6 +413,10 @@ jobs:
           )
           if [ -n "$lines" ]; then printf '%s\n' "$lines" | $SSH "$merge"; fi
 
+          # The image the API runs now is kept as similar-api:prev: when the new one does not come up (a migration that
+          # fails on live data, a crash at start), "Roll the API back" below puts it back.
+          $SSH 'cd /opt/similar && c=$(sudo docker compose ps -q api) && [ -n "$c" ] && sudo docker tag "$(sudo docker inspect -f "{{.Image}}" "$c")" similar-api:prev && echo "kept the running API image as similar-api:prev" || echo "no running API image to keep"'
+
           # Only services whose image or settings changed are recreated (postgres and livekit normally stay up).
           # A recreated Caddy already read the new Caddyfile; one that stayed up is told to reload it. Caddy
           # can still be starting here, so the reload is retried, and the API check below has the last word.
@@ -234,15 +425,22 @@ jobs:
             echo "::warning::caddy reload did not go through"'
       - name: Check the live API
         if: steps.key.outputs.ready == 'true'
+        id: health
         working-directory: .
         run: |
-          url="https://${HOST//./-}.sslip.io/api/health"
+          url="https://$SITE/api/health"
           for i in $(seq 1 30); do
             body=$(curl -s --max-time 5 "$url" || true)
             if echo "$body" | grep -q "\"version\":\"$GITHUB_SHA\""; then echo "API is up: $body"; exit 0; fi
             sleep 3
           done
           echo "The new API did not answer (last answer: ${body:-none})"; exit 1
+      # Each deploy replaces the API image: once the new one answers, the replaced images and week-old build cache go
+      # (similar-api:prev, the image to roll back to, is tagged and stays), so the disk does not fill with them.
+      - name: Remove old images
+        if: steps.key.outputs.ready == 'true'
+        working-directory: .
+        run: ssh -i ~/.ssh/deploy ubuntu@$HOST 'sudo docker image prune -f >/dev/null && sudo docker builder prune -f --filter until=168h >/dev/null && sudo docker system df' || echo "::warning::old images could not be removed"
       # Photo storage, end to end (media.mjs storageCheck): a small file put the way the phone puts a photo, read
       # back through the storage's public address and through the API (the way phones open it, "uygulama adresi"),
       # then deleted. Only status and error codes are printed, never a setting.
@@ -260,11 +458,43 @@ jobs:
         run: |
           SSH="ssh -i ~/.ssh/deploy ubuntu@$HOST"
           $SSH 'cd /opt/similar && sudo docker compose ps -a; for s in caddy api livekit finance; do echo "--- $s"; sudo docker compose logs --no-color --tail=30 $s 2>&1; done' || true
-      - name: Check the finance panel
-        if: steps.key.outputs.ready == 'true' && steps.finance.outcome == 'success'
+      # The new API crashed at start (restarted at least once, e.g. a migration that fails on live data): the image it
+      # ran before (similar-api:prev) and its source folder go back, and the job stays red. Not when it answers on the
+      # server itself (the problem is in front of it) or is still starting without a crash (a long migration). The
+      # database is left as it is: the failed migration was rolled back by the API itself (core.mjs migrate); one that
+      # went through before it stays, and the previous code runs on top of it.
+      - name: Roll the API back
+        if: failure() && steps.health.outcome == 'failure'
         working-directory: .
         run: |
-          url="https://panel.${HOST//./-}.sslip.io/"
+          out=$(ssh -i ~/.ssh/deploy ubuntu@$HOST "bash -s -- $GITHUB_SHA" <<'SH'
+          cd /opt/similar
+          c=$(sudo docker compose ps -aq api)
+          [ -n "$c" ] || { echo "::error::the API container was not found"; exit 1; }
+          if curl -s --max-time 5 http://127.0.0.1:7890/api/health | grep -q "\"version\":\"$1\""; then
+            echo "::warning::the new API answers on the server itself: not rolled back (look at Caddy and the domain)"; exit 0; fi
+          read -r restarts status name <<< "$(sudo docker inspect -f '{{.RestartCount}} {{.State.Status}} {{.Config.Image}}' "$c")"
+          if [ "$status" = running ] && [ "$restarts" = 0 ]; then echo "::warning::the new API is still starting (a long migration?): not rolled back"; exit 0; fi
+          sudo docker image inspect similar-api:prev >/dev/null 2>&1 || { echo "::error::no previous API image to roll back to"; exit 1; }
+          sudo docker tag similar-api:prev "$name"
+          if [ -d api.prev ]; then sudo rm -rf api.failed && sudo mv api api.failed && sudo mv api.prev api; fi
+          sudo docker compose up -d --no-build --no-deps --force-recreate api >/dev/null
+          echo rolled-back
+          SH
+          ) || { echo "$out"; exit 1; }
+          echo "$out" | grep -v '^rolled-back$' || true
+          case "$out" in *rolled-back*) ;; *) exit 0 ;; esac
+          for i in $(seq 1 30); do
+            body=$(curl -s --max-time 5 "https://$SITE/api/health" || true)
+            if echo "$body" | grep -q '"version"'; then echo "::error::The new API did not come up; the previous one runs again: $body"; exit 0; fi
+            sleep 3
+          done
+          echo "::error::The new API did not come up, and the previous one does not answer either."; exit 1
+      - name: Check the finance panel
+        if: steps.key.outputs.ready == 'true' && env.FINANCE_OK == 'true'
+        working-directory: .
+        run: |
+          url="https://panel.$SITE/"
           for i in $(seq 1 40); do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$url" || true)
             if [ "$code" = 200 ]; then echo "Panel is up: $url"; exit 0; fi
@@ -277,7 +507,7 @@ jobs:
       # The panel's own login (FC_ADMIN_EMAIL above): whether that account is there, read from the panel's database
       # inside its container. Prints only present / missing, never the name or the password; signs nobody in.
       - name: Check the panel's login account
-        if: steps.key.outputs.ready == 'true' && steps.finance.outcome == 'success'
+        if: steps.key.outputs.ready == 'true' && env.FINANCE_OK == 'true'
         working-directory: .
         run: |
           cat > "$RUNNER_TEMP/login-check.mjs" <<'JS'
@@ -292,7 +522,7 @@ jobs:
           echo "panel $out"
           case "$out" in *"login account: present"* | *"login account: not set"*) ;; *) echo "::warning::panel ${out:-login check gave no answer}" ;; esac
       - name: Check the panel's link to the API
-        if: steps.key.outputs.ready == 'true' && steps.finance.outcome == 'success'
+        if: steps.key.outputs.ready == 'true' && env.FINANCE_OK == 'true'
         working-directory: .
         run: |
           cat > "$RUNNER_TEMP/link-check.mjs" <<'JS'
@@ -305,7 +535,20 @@ jobs:
           JS
           out=$(ssh -i ~/.ssh/deploy ubuntu@$HOST "cd /opt/similar && sudo docker compose exec -T finance node --input-type=module -" < "$RUNNER_TEMP/link-check.mjs" 2>&1 | tail -1) || true
           echo "panel → API $out"
-          outside=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'X-Panel-Key: x' "https://${HOST//./-}.sslip.io/api/admin/gifts" || true)
+          outside=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'X-Panel-Key: x' "https://$SITE/api/admin/gifts" || true)
           echo "outside with a panel header: $outside (401: needs a session, the header was ignored)"
           case "$out" in *"link: 200"*) ;; *) echo "::warning::panel → API link: ${out:-no answer}" ;; esac
           if [ "$outside" != 401 ]; then echo "::error::the API answered $outside to an outside request with a panel header"; exit 1; fi
+      # What the deploy held back on purpose turns the run red, so it is seen: a finance panel that was not put up (its
+      # commit or tests did not pass in job panel, or its files could not be fetched; the old panel keeps running) and
+      # test mode refused over real store purchases.
+      - name: Report what was held back
+        if: always() && steps.key.outputs.ready == 'true'
+        working-directory: .
+        env:
+          PANEL_FILES: ${{ steps.panelfiles.outcome }}
+        run: |
+          bad=
+          if [ "$FINANCE_OK" != true ] || [ "$PANEL_FILES" != success ]; then echo "::error::Finans paneli bu kurulumda güncellenmedi (sebebi \"panel\" işinde): sunucudaki panel olduğu gibi çalışıyor."; bad=1; fi
+          if [ "${TEST_MODE_REFUSED:-}" = 1 ]; then echo "::error::TEST_MODE=1 was refused: this server has real store purchases."; bad=1; fi
+          [ -z "$bad" ]

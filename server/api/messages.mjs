@@ -52,6 +52,8 @@ import { assertMay } from './sanctions.mjs';
 import { womanOk } from './woman-rule.mjs';
 
 const PAGE = 50;
+/** GET /api/conversations first looks for the 200 latest talks among this many of my newest lines. */
+const TALK_WINDOW = 3000;
 /**
  * Both people's rows, in id order, before a message names them. The message's keys are checked against both rows
  * (sender first): without this a message could hold one person's row and wait for the other's while a gift, a bond or
@@ -347,21 +349,43 @@ export const messageRoutes = {
 
   async 'GET /api/conversations'(req) {
     const me = await auth(req);
+    // The newest message with each person (from the sender and recipient indexes), the 200 latest talks. First among
+    // my newest TALK_WINDOW lines: with 200 people in them (or every line of mine), nobody outside has a newer one, so
+    // a long history isn't summed on every call (the app reads this on each sync; perf audit, Dec 2026). Otherwise
+    // the whole history.
+    let l = (
+      await db.query(
+        `WITH w AS (SELECT peer, id FROM (
+                      (SELECT recipient AS peer, id FROM messages WHERE sender = $1 AND source <> 'follow' ORDER BY id DESC LIMIT ${TALK_WINDOW})
+                      UNION ALL
+                      (SELECT sender AS peer, id FROM messages WHERE recipient = $1 ORDER BY id DESC LIMIT ${TALK_WINDOW})) t
+                    ORDER BY id DESC LIMIT ${TALK_WINDOW})
+         SELECT peer, max(id) AS id, (SELECT count(*) FROM w) AS lines FROM w GROUP BY peer ORDER BY max(id) DESC LIMIT 200`,
+        [me.id],
+      )
+    ).rows;
+    if (l.length < 200 && Number(l[0]?.lines ?? 0) >= TALK_WINDOW) {
+      l = (
+        await db.query(
+          `SELECT peer, max(id) AS id FROM (
+             SELECT recipient AS peer, id FROM messages WHERE sender = $1 AND source <> 'follow'
+             UNION ALL
+             SELECT sender AS peer, id FROM messages WHERE recipient = $1) t
+           GROUP BY peer ORDER BY max(id) DESC LIMIT 200`,
+          [me.id],
+        )
+      ).rows;
+    }
     const r = await db.query(
-      // The newest message with each person (from the sender and recipient indexes), the 200 latest talks.
       `SELECT l.peer, m.*, u.name AS peer_name, u.avatar_url AS peer_avatar, ev.title AS event_title, ev.starts_at AS event_starts_at, ge.gift_id, ge.count AS gift_count,
               (SELECT count(*) FROM messages x WHERE x.recipient = $1 AND x.sender = l.peer AND x.read_at IS NULL) AS unread
-         FROM (SELECT peer, max(id) AS id FROM (
-                 SELECT recipient AS peer, id FROM messages WHERE sender = $1 AND source <> 'follow'
-                 UNION ALL
-                 SELECT sender AS peer, id FROM messages WHERE recipient = $1) t
-               GROUP BY peer ORDER BY max(id) DESC LIMIT 200) l
+         FROM unnest($2::uuid[], $3::bigint[]) AS l(peer, id)
          JOIN messages m ON m.id = l.id
          JOIN users u ON u.id = l.peer
          LEFT JOIN events ev ON ev.id = m.event_id
          ${GIFT_LINE('m')}
         ORDER BY m.id DESC`,
-      [me.id],
+      [me.id, l.map((x) => x.peer), l.map((x) => x.id)],
     );
     const conversations = r.rows
       .map((x) => ({ user: { id: x.peer, name: x.peer_name, avatarUrl: x.peer_avatar }, last: out(x, me.id), unread: Number(x.unread) }))

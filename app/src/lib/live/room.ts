@@ -13,7 +13,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getRoom, join, leave, leaveSeat, takeSeat } from '@/lib/room-presence';
 import { rememberUser, refreshWallet, toLocal } from '@/lib/live';
+import { nameKnown, peerName } from '@/lib/live/peer-name';
 import { onServerSeat, onSignal, publishSeat, useLivePeers, type RoomSignal } from '@/lib/live/room-bus';
+import { WALLET_GIFT_GAP_MS, coalesce } from '@/lib/live/pace';
 import { reportMarkEvent } from '@/lib/mark-store';
 import { newPeerLog, peerBye, peerStep, type PeerJoin } from '@/lib/room-entrance';
 
@@ -31,6 +33,12 @@ type Hooks = {
   /** The owner or an admin put me on this mic (null = took me off); presence already follows. */
   onServerSeat?: (seat: number | null) => void;
 };
+
+/**
+ * A gift to me moved my balance: read it, but a burst of gifts (a PK, a combo) makes one read at once and one more
+ * when the burst's gap ends, not one per gift (the Gelir locks follow each read that saw the diamonds move).
+ */
+const walletAfterGift = coalesce(() => void refreshWallet().catch(() => {}), WALLET_GIFT_GAP_MS);
 
 export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number | null, hooks: Hooks) {
   const { peers, meSpeaking, meJoinedAt } = useLivePeers(roomId);
@@ -57,9 +65,11 @@ export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number
   // Presence and mics follow the connected phones.
   useEffect(() => {
     if (!enabled || !getRoom(roomId)) return;
-    const here = new Map(peers.map((p) => [toLocal(p.identity), p]));
+    // Their name as this phone knows it, not the one their connection says now (a modified app can change that at
+    // will: lib/live/peer-name); the connection's only stands in for someone not named yet.
+    for (const p of peers) if (!nameKnown(p.identity)) rememberUser({ id: p.identity, name: p.name });
+    const here = new Map(peers.map((p) => [toLocal(p.identity), { ...p, name: peerName(p.identity, p.name) }]));
     here.delete('me'); // my own account on a second phone: not shown twice
-    for (const p of peers) rememberUser({ id: p.identity, name: p.name });
     const now = Date.now();
     const step = peerStep(log.current, getRoom(roomId)!.members, here, meJoinedAt, now);
     log.current = step.log;
@@ -114,7 +124,7 @@ export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number
       if (msg.t === 'gift' && msg.mark) reportMarkEvent({ room: roomId, eventId: msg.eventId, from, to: msg.to[0], news: msg.mark });
       // My own gifts and paid Hareketli were drawn when the server said they were paid (no second time).
       if ((gift || msg.t === 'fx') && sender === 'me') return;
-      if (gift && msg.to.some((t) => toLocal(t) === 'me')) void refreshWallet().catch(() => {});
+      if (gift && msg.to.some((t) => toLocal(t) === 'me')) walletAfterGift();
       hooksRef.current.onSignal(sender, msg);
     });
   }, [enabled, roomId]);

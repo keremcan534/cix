@@ -113,6 +113,21 @@ describe('Ücretli fotoğraf', () => {
     assert.equal((await refused(call('POST', '/api/messages/unsend', { id: sent.id }, star.session), 409, 'açılmış geri alınmaz')).code, 'unsend_paid');
   });
 
+  test('kilitli ücretli fotoğraf bekleyen ücretli mesajın cevabı sayılmaz; yazılı cevap sayılır', async () => {
+    const fan = await signUp('Foto Soran');
+    const star = await streamer('Foto Cevap');
+    await h.credit(fan.user.id, 1000);
+    const asked = await ok(send(fan.session, star.user.id, { text: 'Bir fotoğraf atar mısın?' }), 'ücretli mesaj');
+    assert.ok(asked.hold, 'ücret cevabı bekler');
+    const pic = await ok(send(star.session, fan.user.id, { image: photo(star), paid: true }), 'ücretli fotoğraf');
+    assert.equal(pic.reward, undefined);
+    const hold = (await q('SELECT status, replied_at FROM message_holds WHERE message_id = $1', [asked.message.id])).rows[0];
+    assert.deepEqual([hold.status, hold.replied_at], ['pending', null]);
+    assert.equal(Number((await q('SELECT diamonds FROM users WHERE id = $1', [star.user.id])).rows[0].diamonds), 0);
+    const answer = await ok(send(star.session, fan.user.id, { text: 'Fotoğrafı açınca görürsün' }), 'cevap');
+    assert.equal(answer.reward?.count, 1);
+  });
+
   test('2 dakikada açılmazsa gider; yalnız yayıncı, ödeme yapana gönderir', async () => {
     const fan = await signUp('Geç Fan');
     const star = await streamer('Geç Yıldız');

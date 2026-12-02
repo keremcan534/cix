@@ -13,6 +13,7 @@ import { useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
 import { takeEvents, type LineEvent } from '@/lib/live/line-events';
+import { jitter } from '@/lib/live/pace';
 
 const listeners = new Set<(e: LineEvent) => void>();
 
@@ -150,7 +151,8 @@ async function connect() {
     if (!gotBytes) setState({ way: way === 'fetch' ? 'xhr' : 'fetch' });
     setState({ status: 'down', error: why });
     if (wanted) {
-      const wait = Math.min(30_000, 1000 * 2 ** failures++);
+      // ±30% at random: after a server restart every phone's line drops at once and must not all come back at once.
+      const wait = jitter(Math.min(30_000, 1000 * 2 ** failures++), Math.random());
       timer = setTimeout(() => void connect(), wait);
     }
   };

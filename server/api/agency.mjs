@@ -46,6 +46,7 @@ import {
   notice,
   permsOn,
   rateView,
+  refusal,
   rowStatus,
   settingsAt,
   subsHidden,
@@ -116,7 +117,7 @@ const dateParam = (v, dflt) => {
 const n = (v) => Number(v ?? 0);
 
 async function ctx(c, req) {
-  const u = await auth(req);
+  const u = await auth(req, { q: c });
   const acc = await accessOf(c, u);
   const { values: s } = await settingsAt(c);
   return { u, acc, s };
@@ -128,24 +129,21 @@ async function agencyFor(c, x, id, perm = null) {
   if (perm) await needAgency(c, x.acc, perm, a, x.s);
   // A parent agency doesn't look into its sub-agencies unless parent_sees_subs (agency-lib subsHidden).
   else if (!viewerOf(x.acc, a) || (viewerOf(x.acc, a) === 'parent' && !x.s.parent_sees_subs)) {
-    await audit(db, x.u.id, 'agency.view', 'agency', a.id, { result: 'denied' });
-    throw new HttpError(403, 'Bu ajans için yetkin yok');
+    throw await refusal(c, x.u.id, 'agency.view', 'agency', a.id, 'Bu ajans için yetkin yok');
   }
   return a;
 }
 
 /** Refuses (403) unless the centre is acting (agencies.manage): adding and approving agencies is the centre's. */
-async function byCentre(x, a) {
+async function byCentre(c, x, a) {
   if (x.acc.admin || x.acc.platform.has('agencies.manage')) return;
-  await audit(db, x.u.id, 'agencies.manage', 'agency', a.id, { result: 'denied' });
-  throw new HttpError(403, 'Alt ajansları yalnız yönetim ekler ve onaylar');
+  throw await refusal(c, x.u.id, 'agencies.manage', 'agency', a.id, 'Alt ajansları yalnız yönetim ekler ve onaylar');
 }
 
 /** Acting in an agency (never through the parent's view rights): own permissions only. */
 async function actIn(c, x, a, perm) {
   if (x.acc.agency.get(a.id)?.has(perm)) return;
-  await audit(db, x.u.id, perm, 'agency', a.id, { result: 'denied' });
-  throw new HttpError(403, 'Bu işlem için bu ajansta yetkin yok');
+  throw await refusal(c, x.u.id, perm, 'agency', a.id, 'Bu işlem için bu ajansta yetkin yok');
 }
 
 const card = (a, s) => ({
@@ -814,7 +812,7 @@ export const agencyRoutes = {
     return tx(async (c) => {
       const x = await ctx(c, req);
       const parent = await agencyRow(c, uuid(b.parentId, 'üst ajans'), true);
-      await byCentre(x, parent);
+      await byCentre(c, x, parent);
       await checkCanFoundSub(c, parent, x.s);
       const a = await insertAgency(c, b, { parent, owner: b.owner ? uuid(b.owner, 'yönetici') : null, actor: x.u.id, status: 'draft', pendingWith: null, screen: x.u });
       if (b.submit === true) await submitAgency(c, a, x.u.id);
@@ -829,7 +827,7 @@ export const agencyRoutes = {
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
       if (a.status !== 'draft' || !a.parent_id) throw new HttpError(409, 'Yalnızca taslak alt ajans başvurusu gönderilebilir');
       const parent = await agencyRow(c, a.parent_id, true);
-      await byCentre(x, parent);
+      await byCentre(c, x, parent);
       await checkCanFoundSub(c, parent, x.s);
       await submitAgency(c, a, x.u.id);
       return { agency: card(await agencyRow(c, a.id), x.s) };
@@ -863,7 +861,7 @@ export const agencyRoutes = {
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
       if (a.status !== 'pending' || a.pending_with !== 'parent') throw new HttpError(409, 'Bu başvuru üst ajans kararı beklemiyor');
       const parent = await agencyRow(c, a.parent_id, true);
-      await byCentre(x, parent);
+      await byCentre(c, x, parent);
       if (b.approve === true) await submitAgency(c, a, x.u.id);
       else {
         const note = await said(opt(b.note, 300, 'Not'), x, 'agency.sub_decide');
@@ -1088,10 +1086,7 @@ export const agencyRoutes = {
       const x = await ctx(c, req);
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
       if (!a.parent_id || !['approved', 'suspended'].includes(a.status)) throw new HttpError(409, 'Yalnızca açık bir alt ajans kapatılabilir');
-      if (!x.acc.agency.get(a.id)?.has('transfers.manage')) {
-        await audit(db, x.u.id, 'sub.close', 'agency', a.id, { result: 'denied' });
-        throw new HttpError(403, 'Bu işlem için yetkin yok');
-      }
+      if (!x.acc.agency.get(a.id)?.has('transfers.manage')) throw await refusal(c, x.u.id, 'sub.close', 'agency', a.id, 'Bu işlem için yetkin yok');
       const t = await openTransfer(c, { kind: 'sub_close', agencyId: a.id, fromId: a.id, toId: a.parent_id, needs: ['center'], mode: 'free', reason: await said(text(b.reason, 3, 500, 'Gerekçe'), x, 'agency.sub_close', 'reason'), ref: ref(b.ref), actor: x.u.id });
       return { transfer: transferView(t, await namesFor(c, [t])) };
     });

@@ -2,7 +2,13 @@ name: Preview builds
 
 # Every push builds a phone-testable preview:
 #  - web:     https://<owner>.github.io/<repo>/   (GitHub Pages)
-#  - android: APK attached to the latest GitHub Release
+#  - android: APK attached to a GitHub Release (preview-N)
+# Nothing is built or published until the app's typecheck, lint and tests pass (check). Only a build of the default
+# branch becomes the "latest" release, the one the phones' in-app updater offers (app/src/lib/app-update.ts reads
+# releases/latest); a build of canli-test, main or another branch is a pre-release, which the updater never sees.
+# The jobs that build run npm, Expo and Gradle code from about a thousand packages, with a read-only token. The release
+# is made by a small job (release) that runs none of that code and is the only one that may write to the repository.
+# Every action is pinned to a full commit (the tag it was taken from is in the comment).
 on:
   push:
     # canli-test only builds the APK (below), so testers get the live-mode app before a merge.
@@ -14,33 +20,50 @@ on:
     paths: ['app/modules/**', 'app/plugins/**', 'app/package.json', 'app/package-lock.json', 'app/app.json', '.github/workflows/preview.yml']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 defaults:
   run:
     working-directory: app
 
 jobs:
-  web:
-    if: github.ref_name != 'canli-test' && github.event_name != 'pull_request'
+  # The same checks as app-check.yml on pull requests, here on what is about to be published: a red one stops the web
+  # and the APK, so nothing that failed them reaches the phones (a red merge, a push to canli-test, a run by hand).
+  check:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    concurrency:
-      group: pages
-      cancel-in-progress: true
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
-      - run: npm test
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npx expo lint
+      - name: Tests
+        run: npm test
+
+  web:
+    needs: check
+    if: github.ref_name != 'canli-test' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
       - name: Configure base URL for Pages
         run: |
           node -e '
@@ -57,34 +80,50 @@ jobs:
           EXPO_PUBLIC_LIVEKIT_URL: wss://130-61-230-94.sslip.io
       # SPA fallback so deep links (e.g. /oda/r1) work on Pages.
       - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: app/dist
-      - id: deploy
-        uses: actions/deploy-pages@v4
 
-  android:
+  # Publishes the site built above. Only this job may write to Pages, and it runs no package code.
+  pages:
+    needs: web
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-    # Only the newest push publishes; parallel runs raced on creating the "latest" release. A pull request's check
-    # runs on its own (it never cancels a release build).
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('android-check-{0}', github.ref) || 'android-release' }}
+      group: pages
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+      - id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    # A newer push of the same branch replaces a build still running; another branch's build (canli-test next to the
+    # default branch) never cancels this one. A pull request's check runs on its own.
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('android-check-{0}', github.ref) || format('android-build-{0}', github.ref) }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - run: npm ci
       # Push notifications (app lib/push): the Firebase file from the GOOGLE_SERVICES_JSON secret, when it is set.
       # Without it the APK builds the same and push stays off. Its content is never printed (a broken one gets a
@@ -113,12 +152,50 @@ jobs:
           RUN: ${{ github.run_number }}
         run: node -e 'const fs = require("fs"); const a = JSON.parse(fs.readFileSync("app.json", "utf8")); a.expo.android.versionCode = Number(process.env.RUN); fs.writeFileSync("app.json", JSON.stringify(a, null, 2));'
       - run: npx expo prebuild --platform android --no-install
-      # Release build signed with the debug keystore (fine for side-loading a preview).
+      # The APK's own signing key: PREVIEW_KEYSTORE (a PKCS12 keystore, base64, with a key named "preview") and
+      # PREVIEW_KEYSTORE_PASSWORD (the store's and the key's). Without them the APK is signed with the Expo template's
+      # debug key, which ships inside every Expo project: anyone can sign an APK with it that installs over this one
+      # and reads its saved session. A warning says so. A pull request's check never reads the key (its own npm code
+      # ran just before): it builds with the debug key and publishes nothing.
+      - name: Signing key
+        id: sign
+        env:
+          KEYSTORE: ${{ github.event_name != 'pull_request' && secrets.PREVIEW_KEYSTORE || '' }}
+          PASSWORD: ${{ github.event_name != 'pull_request' && secrets.PREVIEW_KEYSTORE_PASSWORD || '' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "Pull request check: built with the debug key, nothing is published."
+            echo "private=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::warning::PREVIEW_KEYSTORE yok: APK herkese açık hata ayıklama anahtarıyla imzalanıyor."
+            echo "private=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::add-mask::$PASSWORD"
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/preview.jks" 2>/dev/null || { echo "::error::PREVIEW_KEYSTORE geçerli bir base64 değil."; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/preview.jks" -storepass "$PASSWORD" -alias preview > /dev/null \
+            || { echo "::error::Önizleme anahtarı açılamadı: şifre yanlış ya da içinde 'preview' adlı anahtar yok."; exit 1; }
+          echo "KEY_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          echo "private=true" >> "$GITHUB_OUTPUT"
+      # A release build, signed with the key above (Android Gradle's injected signing, as play.yml), or with the debug
+      # key without it.
       - name: Build APK
         working-directory: app/android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+        run: |
+          if [ "$PRIVATE_KEY" = true ]; then
+            ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon \
+              "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/preview.jks" \
+              "-Pandroid.injected.signing.store.password=$KEY_PASSWORD" \
+              -Pandroid.injected.signing.key.alias=preview \
+              "-Pandroid.injected.signing.key.password=$KEY_PASSWORD"
+          else
+            ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+          fi
         # Gradle bundles the JS here; these public addresses switch the APK to live mode (docs/SUNUCU.md).
         env:
+          PRIVATE_KEY: ${{ steps.sign.outputs.private }}
           EXPO_PUBLIC_API_URL: https://130-61-230-94.sslip.io
           EXPO_PUBLIC_LIVEKIT_URL: wss://130-61-230-94.sslip.io
           # Ayarlar › Uygulama sürümü: this APK's build number (the preview-N release), checked against the latest.
@@ -126,17 +203,72 @@ jobs:
           # "Google ile devam et": the web client id from Google Cloud, kept as a repository variable
           # (Settings → Secrets and variables → Actions → Variables). Empty → the APK keeps the device sign-in.
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      # With the private key set, the APK must carry it and never the debug key (as play.yml checks the bundle).
+      - name: Check the APK's signature
+        if: steps.sign.outputs.private == 'true'
+        run: |
+          SIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          CERT=$("$SIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk 2>&1) || { echo "::error::APK imzası doğrulanamadı: $CERT"; exit 1; }
+          echo "$CERT" | grep -E "certificate DN|SHA-256" | head -2
+          if echo "$CERT" | grep -q "CN=Android Debug"; then echo "::error::APK hata ayıklama anahtarıyla imzalı; PREVIEW_KEYSTORE kullanılmadı."; exit 1; fi
+      # Handed to the release job as this run's artifact (kept 3 days); the release itself is the copy phones download.
       - if: github.event_name != 'pull_request'
         run: cp android/app/build/outputs/apk/release/app-release.apk similar-club.apk
       - if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          tag_name: preview-${{ github.run_number }}
-          name: Android önizleme #${{ github.run_number }}
-          body: |
-            Telefona kurmak için aşağıdaki **similar-club.apk** dosyasını indir ve aç.
-            İlk kurulumda "Bilinmeyen kaynaklardan yüklemeye izin ver" demen gerekebilir.
-            Dal: ${{ github.ref_name }} · Commit: ${{ github.sha }}
-            Bu APK gerçek sunucuya bağlanır (canlı mod).
-          files: app/similar-club.apk
-          make_latest: true
+          name: similar-club-apk
+          path: app/similar-club.apk
+          retention-days: 3
+          if-no-files-found: error
+
+  # The release preview-N with the APK built above. The only job with write access: it runs no npm, Expo or Gradle code
+  # and no third-party action (the gh command line is GitHub's own, on the runner). Releases of one branch are made one
+  # at a time, so the newest build of the default branch is the one left as "latest".
+  release:
+    needs: android
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: android-release-${{ github.ref }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: similar-club-apk
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: preview-${{ github.run_number }}
+          RUN: ${{ github.run_number }}
+          BRANCH: ${{ github.ref_name }}
+          # Only the default branch's build is offered to phones as an update ("latest"); any other is a pre-release.
+          LATEST: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          test -s similar-club.apk || { echo "::error::APK bulunamadı: yayın yapılmadı."; exit 1; }
+          {
+            echo 'Telefona kurmak için aşağıdaki **similar-club.apk** dosyasını indir ve aç.'
+            echo 'İlk kurulumda "Bilinmeyen kaynaklardan yüklemeye izin ver" demen gerekebilir.'
+            printf 'Dal: %s · Commit: %s\n' "$BRANCH" "$GITHUB_SHA"
+            echo 'Bu APK gerçek sunucuya bağlanır (canlı mod).'
+            if [ "$LATEST" != true ]; then
+              echo
+              echo '**Ön sürüm:** varsayılan dal dışından derlendi; uygulamadaki "Güncelle" bunu telefonlara önermez.'
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          if [ "$LATEST" = true ]; then flags=(--latest); else flags=(--prerelease --latest=false); fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # A re-run of this job: the release is there already; its APK is replaced and it is published.
+            gh release upload "$TAG" similar-club.apk --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --draft=false "${flags[@]}" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" similar-club.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Android önizleme #$RUN" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+          fi
+          if [ "$LATEST" = true ]; then echo "Published $TAG as the latest release."; else echo "Published $TAG as a pre-release ($BRANCH): phones are not offered it."; fi

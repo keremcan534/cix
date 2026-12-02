@@ -103,6 +103,8 @@ import { levelUpText } from '@/lib/room-level-perks';
 import { liveRoomLevelRules } from '@/lib/room-level-live';
 import { liveSticker } from '@/lib/live/emoji-live';
 import { useLiveRoomSync } from '@/lib/live/room';
+import { newPeerBudget } from '@/lib/live/peer-budget';
+import { peerName } from '@/lib/live/peer-name';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
 import { onServerAfk, onServerChatClear, onServerCouple, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
@@ -1191,7 +1193,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         lined = true;
         const tier = followed ? 0 : rankEntryOf(sid ? lookOf(sid) : undefined);
         const tierName = tier ? nobleTiersOf(currentLevels()).find((t) => t.tier === tier)?.name : undefined;
-        addMsg({ system: true, text: followed ? `👣 ${followLine(name, userById(toLocal(followed)).name)}` : tier ? rankArrivalLine(tier, name, tierName) : `${name} odaya girdi` });
+        // Their name as known now: the look just read brings the server's (lib/live/peer-name), not their connection's.
+        const who = sid ? peerName(sid, name) : name;
+        addMsg({ system: true, text: followed ? `👣 ${followLine(who, userById(toLocal(followed)).name)}` : tier ? rankArrivalLine(tier, who, tierName) : `${who} odaya girdi` });
       };
       if (!sid) return writeLine();
       if (!v.line && !v.effect) return;
@@ -1223,11 +1227,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     },
     onLeave: (uid, name) => {
       arrivals.delete(uid);
-      addMsg({ system: true, text: `${name} odadan ayrıldı` });
+      const sid = toServer(uid);
+      addMsg({ system: true, text: `${sid ? peerName(sid, name) : name} odadan ayrıldı` });
     },
     setSpeaking: (ids) => setSpeaking((prev) => (prev.size === ids.size && [...ids].every((u) => prev.has(u)) ? prev : ids)),
     onSignal: (from, msg: RoomSignal) => {
       if (blocked.has(from)) return;
+      // A sender past their budget (a modified app flooding the room, lib/live/peer-budget): dropped before anything is drawn.
+      if (!peerBudget(from, msg.t, nowMs())) return;
       // Room chat goes phone to phone and the server never reads it, so a line with contact details from an older
       // or modified app is dropped here. Not counted: the refusal would be mine, and I only received it.
       if (msg.t === 'chat') {
@@ -1714,6 +1721,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Slow mode: when I last wrote, and when each other person's last line came (theirs too fast are dropped).
   const lastLineAt = useRef(0);
   const lastLineFrom = useRef(new Map<string, number>());
+  // What each other phone may send here (chat, seat emoji, questions, Hamle): one budget per room screen.
+  const [peerBudget] = useState(newPeerBudget);
   // Another phone's free Hareketli: at most one a second from each person, so nobody can flood the room.
   const freeAnimAt = useRef(new Map<string, number>());
   const freeAnimOk = (from: string) => {

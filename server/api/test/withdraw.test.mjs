@@ -138,7 +138,11 @@ describe('para çekme', () => {
     await ok(call('POST', '/api/wallet/withdrawals/cancel', { id: w.id }, host.session));
 
     // 9.980.000 paid this week already: a new 50.000 is past the 10.000.000 a week.
-    await h.sql.query("INSERT INTO withdrawals (user_id, diamonds, usd, method, holder, account, status, ref) VALUES ($1, 9980000, 1996, 'other', 'Ada Yılmaz', 'önceki ödeme', 'paid', $2)", [host.user.id, ref()]);
+    // Written straight into the table, with the diamonds it took as a request takes them (money-check.mjs withdrawals).
+    const paidRef = ref();
+    const [paid] = (await h.sql.query("INSERT INTO withdrawals (user_id, diamonds, usd, method, holder, account, status, ref) VALUES ($1, 9980000, 1996, 'other', 'Ada Yılmaz', 'önceki ödeme', 'paid', $2) RETURNING id", [host.user.id, paidRef])).rows;
+    await h.credit(host.user.id, 9_980_000, { currency: 'diamond' });
+    await h.debit(host.user.id, 9_980_000, { currency: 'diamond', ref: paidRef, detail: { withdrawal: Number(paid.id) } });
     const [st, e] = await withdraw(iban(50_000));
     assert.equal(st, 409);
     assert.match(e.error, /Bu hafta en çok 10\.000\.000 elmas çekilebilir; kalan 20\.000 elmas\. Sınır Pazartesi 00:00'da yenilenir/);

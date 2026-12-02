@@ -44,12 +44,13 @@ const buyGoogle = (s, productId, token) => call('POST', '/api/wallet/purchase', 
 const buyApple = (s, productId, transactionId) => call('POST', '/api/wallet/purchase', { platform: 'ios', productId, transactionId }, s);
 const me = async (s) => (await ok(call('GET', '/api/me', null, s))).user;
 
-let admin, buyer, host;
+let admin, buyer, host, bank;
 
 describe('yayın sunucusu', () => {
   test('geliştirme girişi kapalı; test jetonu, test satın alması ve serbest test hediyesi yok', async () => {
     [admin, buyer, host] = await Promise.all([h.account('Yönetici', 'admin'), h.account('Alıcı'), h.account('Yayıncı')]);
-    assert.equal((await call('POST', '/api/auth/dev', { deviceKey: rnd(24), name: 'Deneme' }))[0], 403);
+    const [devSt, dev] = await call('POST', '/api/auth/dev', { deviceKey: rnd(24), name: 'Deneme' });
+    assert.deepEqual([devSt, dev.code], [403, 'dev_auth_off'], 'cihaz oturumu biten telefon hesabıyla yeniden girişe yönlenir');
     assert.equal((await call('POST', '/api/wallet/test-topup', { amount: 1000, ref: ref() }, buyer.session))[0], 403);
     assert.equal((await call('POST', '/api/wallet/purchase', { platform: 'test', productId: 'coins_1000', transactionId: ref() }, buyer.session))[0], 403);
     assert.equal((await call('POST', '/api/wallet/gift', { to: host.user.id, amount: 10, ref: ref() }, buyer.session))[0], 403);
@@ -95,8 +96,12 @@ describe('yayın sunucusu', () => {
     assert.equal(w.usd, 50, '50.000 elmas = 50 USD (1.000 elmas = 1 USD)');
     const list = await ok(call('GET', '/api/admin/withdrawals', null, admin.session));
     assert.equal(list.playMoney, false);
-    const row = list.rows.find((x) => x.id === w.id);
-    assert.equal(row.payable, true);
+    let row = list.rows.find((x) => x.id === w.id);
+    assert.deepEqual([row.startable, row.payable], [true, false]);
+    // Ödemeye başla (audit Dec 2026): locked before the bank transfer, so the host can't cancel it meanwhile.
+    assert.equal((await ok(call('POST', '/api/admin/withdrawals/start', { id: w.id }, admin.session))).withdrawal.processing, true);
+    row = (await ok(call('GET', '/api/admin/withdrawals', null, admin.session))).rows.find((x) => x.id === w.id);
+    assert.deepEqual([row.startable, row.payable], [false, true]);
     // Ödeme kuru (24 Nov 2026): the panel shows the TL to send at 1 USD = 49 TL; a decision made on another rate is
     // refused with the new amount and nothing changes.
     assert.deepEqual([list.payUsdTry, row.tlNow, row.payUsdTry, row.payTl], [49, 2450, null, null]);
@@ -207,6 +212,95 @@ describe('yayın sunucusu', () => {
     assert.equal((await call('GET', '/token?room=oda-r1', null, owner.session))[0], 404);
   });
 
+  test('anında bozdur, gerçek parayla sunucuda: banka elmas olarak alır, Çevir ile jetona çevirir, çekemez; ev sahibine TL borçlanır', async () => {
+    bank = await h.account('Jeton Noktası');
+    await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: true }, admin.session));
+    // `host`, a woman's account, kept 49.999 diamonds of the paid withdrawal's gift: locked again first, as in production.
+    const sell = (to, diamonds, r = ref()) => call('POST', '/api/jeton/sell-diamonds', { bank: to.user.id, diamonds, ref: r }, host.session);
+    await q("UPDATE diamond_locks SET unlock_at = now() + interval '7 days' WHERE user_id = $1", [host.user.id]);
+    const [ls, lj] = await sell(bank, 1000);
+    assert.equal(ls, 409);
+    assert.match(lj.error, /kilidi/);
+    await q('UPDATE diamond_locks SET unlock_at = now() WHERE user_id = $1', [host.user.id]);
+    assert.equal((await sell(buyer, 1000))[0], 404, 'banka değil');
+    assert.equal((await sell(bank, 99))[0], 400);
+    const had = (await me(host.session)).diamonds;
+    const out = await ok(sell(bank, 1000));
+    assert.equal(out.user.diamonds, had - 1000);
+    const b = await me(bank.session);
+    assert.deepEqual([b.coins, b.diamonds], [0, 1000], 'bankaya elmas olarak geçer');
+    const t = out.transfer;
+    assert.deepEqual([t.kind, t.from.id, t.to.id, t.diamonds, t.coins, t.valueTl], ['diamond_sale', host.user.id, bank.user.id, 1000, 0, 49]);
+    // No gift: no Yankı points (no counterparty on the bank's row).
+    assert.deepEqual(await q("SELECT counterparty, channel, reason FROM ledger WHERE user_id = $1 AND currency = 'diamond'", [bank.user.id]), [
+      { counterparty: null, channel: 'bozdurma', reason: 'Elmas bozdurma: alınan elmas' },
+    ]);
+    // The bank can't take them out or sell them on to another bank; it turns them into coins with Çevir.
+    const other = await h.account('İkinci Banka');
+    await ok(call('POST', '/api/admin/jeton/bank', { user: other.user.id, enabled: true }, admin.session));
+    const [st, j] = await call('POST', '/api/jeton/sell-diamonds', { bank: other.user.id, diamonds: 1000, ref: ref() }, bank.session);
+    assert.deepEqual([st, j.code], [403, 'coins_bank']);
+    const [ws, wj] = await call('POST', '/api/wallet/withdraw', { diamonds: 50_000, method: 'other', details: { holder: 'Banka Sahibi', account: 'hesap 12345' }, ref: ref() }, bank.session);
+    assert.deepEqual([ws, wj.code], [403, 'coins_bank']);
+    const x = await ok(call('POST', '/api/wallet/exchange', { usdTry: 50.62, coinValueTl: 220, diamonds: 1000, ref: ref() }, bank.session));
+    assert.equal(x.coins, 230);
+  });
+
+  test('kilidi açıldıktan sonra gelen Google iadesi: geri alınamayan elmas alarm verir, ödeyeni ve kazananı gösterir', async () => {
+    const alerts = async () => (await ok(call('GET', '/api/admin/alerts', null, admin.session))).warnings;
+    assert.ok(!(await alerts()).some((w) => w.code === 'refund_unrecovered'), 'elmasları kilitliyken gelen iade (yukarıda) kayıp değil');
+    const [payer, earner] = await Promise.all([h.account('Kart Sahibi'), h.account('Kazanan')]);
+    const token = `late${rnd(12)}`;
+    await ok(buyGoogle(payer.session, 'coins_1000', token));
+    // The store lock is 0 days on this server: the gift's lock is already open, as on day 8 in production.
+    await ok(call('POST', '/api/gifts/send', { to: earner.user.id, giftId: 'g4', count: 1, ref: ref() }, payer.session));
+    const [p] = await q('SELECT id, transaction_id FROM purchases WHERE user_id = $1', [payer.user.id]);
+    stores.voided.push({ orderId: p.transaction_id, purchaseToken: token, voidedTimeMillis: String(Date.now()), voidedReason: 1 });
+    assert.ok(await until(async () => (await q('SELECT status FROM purchases WHERE id = $1', [p.id]))[0].status === 'refunded'), 'zamanlayıcı iadeyi işledi');
+    assert.equal((await me(earner.session)).diamonds, 200, 'kilidi açık elmas kazananda kaldı');
+    const w = (await alerts()).find((x) => x.code === 'refund_unrecovered');
+    assert.ok(w, 'alarm');
+    assert.equal(w.value, 200);
+    assert.deepEqual(w.details, [{ payer: payer.user.id, purchase: Number(p.id), diamonds: 200, earners: [{ user: earner.user.id, diamonds: 200 }], source: 'google_voided', at: w.details[0].at }]);
+  });
+
+  test('Google iade kontrolü hata verirse ya da durursa alarm verir; düzelince alarm biter', async () => {
+    const codes = async () => (await ok(call('GET', '/api/admin/alerts', null, admin.session))).warnings.map((w) => w.code);
+    const quiet = async () => {
+      const c = await codes();
+      return !c.includes('refund_sync_failed') && !c.includes('refund_sync_stale');
+    };
+    assert.ok(await until(quiet), 'çalışırken alarm yok');
+    stores.voidedStatus = 403;
+    try {
+      assert.ok(await until(async () => (await codes()).includes('refund_sync_failed')), 'hata');
+      const w = (await ok(call('GET', '/api/admin/alerts', null, admin.session))).warnings.find((x) => x.code === 'refund_sync_failed');
+      assert.match(w.message, /google voided 403/);
+      // Rounds every second here: three missed ones and the first round's wait (4 s) make it stale.
+      assert.ok(await until(async () => (await codes()).includes('refund_sync_stale'), 10_000), 'durdu');
+    } finally {
+      stores.voidedStatus = 0;
+    }
+    assert.ok(await until(quiet), 'düzelince alarm biter');
+  });
+
+  test("mağaza doğrulaması: bir hesap dakikada en çok 10 kez sorar (jeton paketi ve abonelik birlikte); fazlası 429 ve Google'a gitmez", async () => {
+    const spam = await h.account('Kota');
+    const reads = stores.productReads;
+    const answers = [];
+    for (let i = 0; i < 25; i++) answers.push((await buyGoogle(spam.session, 'coins_1000', `test-${rnd(12)}`))[0]);
+    const asked = answers.filter((st) => st !== 429);
+    // A minute's window may turn over during the loop: at most two windows' worth go through.
+    assert.ok(asked.length >= 10 && asked.length <= 20 && asked.every((st) => st === 402), String(answers));
+    assert.equal(stores.productReads - reads, asked.length, 'a refused look-up never reaches Google');
+    assert.equal(answers.at(-1), 429);
+    const [st, j] = await call('POST', '/api/vip/subscribe', { platform: 'android', productId: 'vip_7d', token: `sub${rnd(30)}` }, spam.session);
+    assert.equal(st, 429, 'abonelik de aynı sayaçta');
+    assert.match(j.error, /bir dakika bekleyip/);
+    // Someone else is not held up by it.
+    assert.equal((await buyGoogle(buyer.session, 'coins_1000', `test-${rnd(12)}`))[0], 402);
+  });
+
   test('veritabanında bir kez test jetonu olduysa hiçbir çekim ödenmez (yalnızca reddedilir)', async () => {
     await ok(buyGoogle(buyer.session, 'coins_100000', `paid${rnd(12)}`));
     await ok(call('POST', '/api/gifts/send', { to: host.user.id, giftId: 'c3', count: 1, ref: ref() }, buyer.session));
@@ -218,5 +312,12 @@ describe('yayın sunucusu', () => {
     const [st, j] = await call('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true }, admin.session);
     assert.equal(st, 409);
     assert.match(j.error, /test jetonu/);
+    // Nor is a diamond sold to a Jeton Noktası for TL (the test database on a server with TEST_MODE=0).
+    const had = (await me(host.session)).diamonds;
+    const [ss, sj] = await call('POST', '/api/jeton/sell-diamonds', { bank: bank.user.id, diamonds: 1000, ref: ref() }, host.session);
+    assert.equal(ss, 409);
+    assert.match(sj.error, /test jetonu var; elmas Jeton Noktası'na bozdurulamaz/);
+    assert.equal((await me(host.session)).diamonds, had);
+    assert.equal((await me(bank.session)).diamonds, 0);
   });
 });

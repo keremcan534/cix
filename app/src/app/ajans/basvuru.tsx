@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
@@ -52,7 +52,16 @@ async function pickDocument(kind: DocKind, count: number): Promise<AppDocument |
   return { id: `doc-${Date.now()}`, name: a.fileName ?? `belge-${count + 1}.jpg`, kind, at: stamp(Date.now()), size: kb > 1024 ? `${(kb / 1024).toFixed(1).replace('.', ',')} MB` : `${kb} KB`, uri: a.uri };
 }
 
-export default function AgencyApplicationScreen() {
+/**
+ * The phone-only application form is the demo's: a live build applies through the server's agency hub
+ * (/ajans?basvuru=1), so a banner or deep link to this screen goes there instead of a form the server never sees.
+ */
+export default function AgencyApplicationRoute() {
+  if (liveMode()) return <Redirect href="/ajans?basvuru=1" />;
+  return <AgencyApplicationScreen />;
+}
+
+function AgencyApplicationScreen() {
   useAgencyApps(); // re-render on store changes
   const mine = myApplications(ME);
   const active = mine.find((a) => a.status !== 'Taslak' && !CLOSED.includes(a.status));

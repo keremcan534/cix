@@ -10,6 +10,24 @@ import { shownGender, womanDay } from './woman-rule.mjs';
 
 export const env = process.env;
 
+/** Milliseconds from the environment: a whole number ≥ 0 (0 turns the limit off), else the default. */
+const msOf = (v, fallback) => (v !== undefined && v !== '' && Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fallback);
+/**
+ * The pool's limits, so a slow statement or a lock held too long fails its own request instead of holding a
+ * connection until all of them are taken and every route (/api/health too) waits forever:
+ *   PG_CONNECT_TIMEOUT_MS   waiting for a free connection (all PG_POOL in use) or for Postgres to answer (10 s)
+ *   PG_STATEMENT_TIMEOUT_MS one statement, lock waits included (60 s; far above any request's own statements)
+ *   PG_IDLE_TX_TIMEOUT_MS   a transaction left open with nothing running (60 s)
+ *   PG_LOCK_TIMEOUT_MS      one lock wait (off: the statement limit covers it)
+ * Jobs that may run longer raise them for their own transaction with SET LOCAL (longJob: migrations, the money
+ * check, the data copy). 0 turns a limit off.
+ */
+export const PG_LIMITS = {
+  connect: msOf(env.PG_CONNECT_TIMEOUT_MS ?? env.PG_ACQUIRE_MS, 10_000),
+  statement: msOf(env.PG_STATEMENT_TIMEOUT_MS, 60_000),
+  idleTx: msOf(env.PG_IDLE_TX_TIMEOUT_MS, 60_000),
+  lock: msOf(env.PG_LOCK_TIMEOUT_MS, 0),
+};
 export const db = new pg.Pool({
   host: env.PGHOST ?? '127.0.0.1',
   port: Number(env.PGPORT ?? 5432),
@@ -17,10 +35,41 @@ export const db = new pg.Pool({
   password: env.POSTGRES_PASSWORD,
   database: env.POSTGRES_DB,
   max: Number(env.PG_POOL ?? 10),
+  // Safety net: a request that waits this long for a connection fails instead of waiting forever. A code path that
+  // takes a second connection while its transaction holds one would otherwise freeze the whole API once the pool
+  // is full of such requests (audit auth#1).
+  connectionTimeoutMillis: PG_LIMITS.connect,
+  // Sent at connect; pg leaves a 0 out, which keeps Postgres's own default (no limit).
+  statement_timeout: PG_LIMITS.statement,
+  idle_in_transaction_session_timeout: PG_LIMITS.idleTx,
+  lock_timeout: PG_LIMITS.lock,
 });
 // An idle connection dropped by Postgres (restart, failover) is replaced on the next query; without this
 // listener the error would end the whole process.
 db.on('error', (e) => console.error('postgres idle connection lost', e.code ?? '', e.message));
+// The pool listens only while a connection is idle. One checked out (tx(), migrate(), the data copy, a sweep) and
+// dropped by Postgres (restart, an idle transaction ended, a terminated backend) emits 'error' too: its queries
+// fail and the pool throws it away when it comes back, but without a listener the process would end.
+db.on('connect', (c) => c.on('error', (e) => console.error('postgres connection lost', e.code ?? '', e.message)));
+
+/**
+ * Inside a transaction (client `c`): lifts the pool's statement, lock and idle limits for a job that may rightly
+ * run long (a migration, the money check, a data copy), until the transaction ends.
+ */
+export async function longJob(c) {
+  await c.query("SELECT set_config('statement_timeout', '0', true), set_config('lock_timeout', '0', true), set_config('idle_in_transaction_session_timeout', '0', true)");
+}
+
+/** A request that failed on the pool's limits or a lost connection, said as "busy, try again" (index.mjs: 503). */
+export function dbBusy(e) {
+  if (!e || e instanceof HttpError) return false;
+  // 57014 statement timeout (or a cancel), 55P03 lock timeout, 57P01 terminated, 08xxx connection lost.
+  if (['57014', '55P03', '57P01', '57P02', '57P03'].includes(e.code) || /^08/.test(e.code ?? '')) return true;
+  // Postgres not reachable at all (stopped, restarting): new connections are refused or reset (DR drill, Dec 2026:
+  // these answered 500 'Sunucu hatası' while the database was down).
+  if (['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'EAI_AGAIN'].includes(e.code)) return true;
+  return /timeout exceeded when trying to connect|Connection terminated|the database system is (starting up|shutting down)/i.test(e.message ?? '');
+}
 export const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 /** Constant-time equality of two strings, compared as UTF-8 bytes (a non-ASCII input is just unequal, never a throw). */
 export function same(a, b) {
@@ -39,6 +88,8 @@ export async function migrate() {
     const c = await db.connect();
     try {
       await c.query('BEGIN');
+      // An index on a big table may take minutes: no statement limit for a migration.
+      await longJob(c);
       await c.query(fs.readFileSync(path.join(dir, name), 'utf8'));
       await c.query('INSERT INTO schema_migrations (name) VALUES ($1)', [name]);
       await c.query('COMMIT');
@@ -69,16 +120,22 @@ export class RawText {
 
 export async function tx(fn) {
   const c = await db.connect();
+  // A connection whose ROLLBACK failed (lost, or left in a broken state) is thrown away, not given to the next request.
+  let broken;
   try {
     await c.query('BEGIN');
     const out = await fn(c);
     await c.query('COMMIT');
     return out;
   } catch (e) {
-    await c.query('ROLLBACK');
+    // The request's own error is what it answers, not a failed ROLLBACK's on a connection already lost.
+    await c.query('ROLLBACK').catch((r) => (broken = r));
+    // Work that must stay although the transaction is undone (a refusal on record, agency-lib refusal), done on
+    // this connection now that its locks are gone: never on a second pool connection taken inside the transaction.
+    if (!broken && typeof e?.afterRollback === 'function') await e.afterRollback(c).catch((err) => console.error('after rollback', err.message));
     throw e;
   } finally {
-    c.release();
+    c.release(broken);
   }
 }
 
@@ -141,15 +198,17 @@ export const ageOf = (birth, now = new Date()) => {
  * session was opened on, refuses every call (403 with the ban for the ban screen, sanctions.mjs). An appeal
  * session (scope 'appeal', given to a banned person at sign-in) only works where `appeal` is set: reading
  * their sanctions and sending an appeal; once the ban is over it is refused, so the app signs in again.
+ * Inside a transaction pass its client as `q`: a second pool connection taken there can wait forever once the pool
+ * is full of such requests, and then every request of the API waits (audit auth#1).
  */
-export async function auth(req, { appeal = false } = {}) {
+export async function auth(req, { appeal = false, q = db } = {}) {
   // Finance Control's server on a route it may call (panel.mjs; index.mjs checked the key, the way in and the route):
   // its account, as an admin, named for the panel user.
   if (req.panelActor) return req.panelActor;
   const m = /^Bearer ([A-Za-z0-9_-]{20,})$/.exec(req.headers.authorization ?? '');
   if (!m) throw new HttpError(401, 'Giriş gerekli');
   const hash = sha(m[1]);
-  const r = await db.query(
+  const r = await q.query(
     'SELECT u.*, s.created_at AS session_created, s.last_seen_at AS session_seen, s.device_id AS session_device, s.scope AS session_scope FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deleted_at IS NULL',
     [hash],
   );
@@ -158,7 +217,7 @@ export async function auth(req, { appeal = false } = {}) {
   u.session_hash = hash;
   // "Last used" for the device list; written at most every 5 minutes per session.
   if (Date.now() - new Date(u.session_seen).getTime() > 5 * 60_000) db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [hash]).catch(() => {});
-  const ban = await liveBan(db, u.id, u.session_device ? [u.session_device] : []);
+  const ban = await liveBan(q, u.id, u.session_device ? [u.session_device] : []);
   if (appeal) {
     u.ban = ban;
     if (u.session_scope === 'appeal' && !ban) throw new HttpError(401, 'Erişim yeniden açıldı, tekrar giriş yap');

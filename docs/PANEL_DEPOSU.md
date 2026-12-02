@@ -7,7 +7,9 @@ içi susturma) oda sahibinin ve yöneticilerinin aracı olarak uygulamada kalır
 istenirse diye duruyor; `FINANCE_REPO` boş kaldıkça kurulum bugünkü depodan alır.
 
 Finans paneli (Finance Control) bugün ayrı bir depoda: `keremcan534/similarclup-finance-control`. Sunucuya her kurulumda
-(`.github/workflows/server.yml`, "Get the finance panel") panelin son hali bu depodan alınıp kurulur. Artık hangi depodan
+(`.github/workflows/server.yml`, `panel` işi) panelin son hali bu depodan alınıp kurulur; ama yalnız panel deposunun kendi
+testleri (`.github/workflows/test.yml`) o commit'te geçtiyse. Testi olmayan ya da kırmızı bir commit'te panel güncellenmez,
+sunucudaki panel olduğu gibi çalışır ve `panel` işi sebebiyle kırmızı olur. Artık hangi depodan
 alınacağı bir GitHub ayarıdır: depoyu başka bir hesaba ya da kuruluşa taşıyınca kod değişmeden kurulum oradan devam eder.
 
 > **Önemli:** Panel deposu bugün **herkese açık** (public). Para çekme ve ajans ödemelerini onaylayan bir panelin kodu
@@ -24,10 +26,11 @@ Geçmiş, PR'lar ve ayarlar birlikte taşınır; eski adres bir süre yeni adres
    - **Variables** sekmesi › **New repository variable**: ad `FINANCE_REPO`, değer `yenihesap/depo-adi`.
    - **Secrets** sekmesi › **New repository secret**: ad `FINANCE_REPO_TOKEN`. Değer: yeni hesapta açılan bir
      "fine-grained" erişim anahtarı (GitHub › Settings › Developer settings › Personal access tokens › Fine-grained):
-     yalnız panel deposu, yetki **Contents: Read-only**, süresi en çok 1 yıl (bitince yenisini koyun).
-4. **Actions › Server › Run workflow** ile bir kurulum başlatın. Kurulum kaydında "Get the finance panel" adımı yeşil
-   olmalı; "could not be read" uyarısı çıkarsa anahtar ya da depo adı yanlıştır. Panel o zamana kadar eski haliyle çalışır,
-   kapanmaz.
+     yalnız panel deposu, yetkiler **Contents: Read-only** ve **Actions: Read-only** (kurulum panelin testlerinin geçtiğini
+     buradan okur), süresi en çok 1 yıl (bitince yenisini koyun).
+4. **Actions › Server › Run workflow** ile bir kurulum başlatın. Kurulum kaydında `panel` işi yeşil olmalı; kırmızıysa
+   ilk satırı sebebi söyler ("okunamadı": anahtar ya da depo adı yanlış; "hiç çalışmamış": taşınan depoda Actions
+   kapalı ya da `test.yml` yok). Panel o zamana kadar eski haliyle çalışır, kapanmaz.
 
 ## Yol 2: yeni boş depo
 
@@ -41,8 +44,8 @@ hesabına Claude GitHub uygulaması kurulduktan sonra.
 | Ayar | Nerede | Ne yapar |
 | --- | --- | --- |
 | `FINANCE_REPO` | cix › Actions › Variables | Panelin alındığı depo (`sahip/ad`). Boşsa eski depo. |
-| `FINANCE_REF` | cix › Actions › Variables | İsteğe bağlı: hangi dal ya da etiket. Boşsa deponun varsayılan dalı. |
-| `FINANCE_REPO_TOKEN` | cix › Actions › Secrets | Depo gizliyse ya da başka hesaptaysa okuma anahtarı. |
+| `FINANCE_REF` | cix › Actions › Variables | İsteğe bağlı: hangi commit, etiket ya da dal. Boşsa deponun varsayılan dalı. Hangisi olursa olsun panel yalnız o commit'te kendi testleri geçtiyse kurulur. |
+| `FINANCE_REPO_TOKEN` | cix › Actions › Secrets | Depo gizliyse ya da başka hesaptaysa okuma anahtarı (Contents ve Actions: Read-only). |
 
 ## Taşıdıktan sonra kontrol
 

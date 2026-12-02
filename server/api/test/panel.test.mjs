@@ -201,6 +201,40 @@ describe('Finans paneli API’de', () => {
     assert.equal((await panel('GET', '/api/admin/sanctions/meta', undefined, {}, NONE))[0], 403);
   });
 
+  // Audit authz#3: the panel's account is an admin here, but a panel Moderatör acts with an app moderator's rank.
+  test('panel moderatörü uygulama moderatörünün seviyesinde: yöneticinin yasağını kaldıramaz, moderatöre yaptırım veremez', async () => {
+    const MOD = { id: 14, email: 'mod3@panel.test', name: 'Mod Deniz', role: 'moderator', perms: ['app.sanctions', 'app.support'] };
+    const FULL = { id: 15, email: 'full2@panel.test', name: 'Tam Yetkili 2', role: 'moderation', perms: ['app.sanctions_full'] };
+    const evidence = [{ kind: 'screenshot', content: 'https://ornek.test/kanit.png' }];
+    const admin = await h.account('Uygulama Yöneticisi', 'admin');
+    const appMod = await h.account('Uygulama Moderatörü', 'moderator');
+    const target = await h.account('Yasaklı Kişi');
+    const reason = (await panel('GET', '/api/admin/sanctions/meta', undefined, {}, MOD))[1].reasons[0].code;
+    // A 30-day account ban an admin gave in the app: a panel moderator can't lift it, as an app moderator can't.
+    const [bs, bj] = await h.call('POST', '/api/admin/sanctions', { evidence, user: target.user.id, type: 'account_ban', minutes: 30 * 1440, reason, description: 'Dolandırıcılık' }, admin.session);
+    assert.equal(bs, 200, bj.error);
+    const banId = bj.sanctions[0].id;
+    assert.equal(bj.sanctions[0].status, 'active');
+    const [ls, lj] = await panel('POST', '/api/admin/sanctions/lift', { id: banId, reason: 'Kaldırıyorum' }, {}, MOD);
+    assert.equal(ls, 403);
+    assert.equal(lj.error, 'Bu yaptırımı senden üst yetkili biri verdi; yalnızca o seviyede biri kaldırabilir');
+    assert.equal((await q('SELECT status FROM user_sanctions WHERE id = $1', [banId])).rows[0].status, 'active');
+    // Nor sanction an app moderator.
+    const [ms, mj] = await panel('POST', '/api/admin/sanctions', { evidence, user: appMod.user.id, type: 'mute_global_text', minutes: 60, reason, description: 'Hakaret' }, {}, MOD);
+    assert.equal(ms, 403);
+    assert.equal(mj.error, 'Kendi yetki seviyende veya üstündeki birine yaptırım uygulayamazsın');
+    // What a panel moderator gives is a moderator's: an app moderator may lift it.
+    const [gs, gj] = await panel('POST', '/api/admin/sanctions', { evidence, user: target.user.id, type: 'mute_global_voice', minutes: 60, reason, description: 'Küfür' }, {}, MOD);
+    assert.equal(gs, 200, gj.error);
+    assert.equal((await q('SELECT created_role FROM user_sanctions WHERE id = $1', [gj.sanctions[0].id])).rows[0].created_role, 'moderator');
+    const [as, aj] = await h.call('POST', '/api/admin/sanctions/lift', { id: gj.sanctions[0].id, reason: 'Yanlışlıkla verildi' }, appMod.session);
+    assert.equal(as, 200, aj.error);
+    // The panel's full sanctions role still acts as an admin.
+    const [fs, fj] = await panel('POST', '/api/admin/sanctions/lift', { id: banId, reason: 'İnceledim, kaldırıyorum' }, {}, FULL);
+    assert.equal(fs, 200, fj.error);
+    assert.equal(fj.sanction.status, 'lifted');
+  });
+
   // Güncelleme 8, madde 9: a sanction needs evidence; without it only a Süper yönetici gives it at once, anyone else's
   // waits, and only a Süper yönetici approves or rejects it.
   test('kanıtsız yaptırım Süper yönetici onayına düşer; Süper yönetici kanıtsız da verir', async () => {

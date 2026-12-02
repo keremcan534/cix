@@ -171,6 +171,30 @@ describe('5 dakika kuralı', () => {
     assert.equal((await me(star.session)).diamonds, 240);
   });
 
+  test('sohbette gönderdiği hediyenin satırı ve kilitli ücretli fotoğraf cevap sayılmaz', async () => {
+    const man = await person('Can', 'Erkek');
+    const star = await streamer('Lale');
+    await topUp(man.session);
+    await h.credit(star.user.id, 1000);
+    const a = await ok(dm(man.session, star.user.id, 'Merhaba'), 'mesaj');
+    const b = await ok(dm(man.session, star.user.id, 'Orada mısın'), 'mesaj 2');
+    // A gift in the chat writes its line in her name; a paid photo waits locked for him. Both in time, neither written.
+    await ok(call('POST', '/api/gifts/send', { to: man.user.id, giftId: 'g1', count: 1, place: 'chat', ref: rnd(6) }, star.session), 'sohbette hediye');
+    await q("INSERT INTO messages (sender, recipient, body, image_url, ref, paid_price, paid_until) VALUES ($1, $2, 'Fotoğraf', $3, $4, 120, now() + interval '2 minutes')", [
+      star.user.id,
+      man.user.id,
+      `https://cdn.example.com/dm/${star.user.id}/${rnd(6)}.jpg`,
+      rnd(8),
+    ]);
+    assert.equal((await q('SELECT count(*)::int AS n FROM messages WHERE sender = $1 AND recipient = $2', [star.user.id, man.user.id])).rows[0].n, 2);
+    await q("UPDATE messages SET created_at = now() - interval '25 seconds' WHERE sender = $1 AND recipient = $2", [star.user.id, man.user.id]);
+    await q("UPDATE message_holds SET delivered_at = now() - interval '6 minutes', deadline_at = now() - interval '20 seconds' WHERE message_id = ANY($1::bigint[])", [[a.message.id, b.message.id]]);
+    await until(async () => (await holdOf(a.message.id)).status !== 'pending' && (await holdOf(b.message.id)).status !== 'pending');
+    assert.deepEqual([(await holdOf(a.message.id)).status, (await holdOf(b.message.id)).status], ['expired', 'expired']);
+    assert.equal((await me(star.session)).diamonds, 0);
+    assert.equal((await me(man.session)).coins, 1000, 'iki ücret de geri döner');
+  });
+
   test('mağaza iadesi bekleyen mesajın jetonunu satın almayla götürür; sonra gelen cevap elmas yaratmaz', async () => {
     const man = await person('Arda', 'Erkek');
     const star = await streamer('Yaren');

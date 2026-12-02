@@ -106,14 +106,25 @@ export const familyAdminRoutes = {
     await admin(req);
     const n = async (sql, args = []) => Number((await db.query(sql, args)).rows[0].n ?? 0);
     const open = 'SELECT id FROM families WHERE closed_at IS NULL';
-    const [total, newWeek, members, activeFamilies, seenDay, seenWeek, left7, restricted, suspended, disbanding, issues, rooms] = await Promise.all([
+    const [total, newWeek, members, activeFamilies, seenDay, seenWeek, leaving, restricted, suspended, disbanding, issues, rooms] = await Promise.all([
       n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL`),
       n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL AND created_at > now() - interval '7 days'`),
       n(`SELECT count(*) AS n FROM family_members`),
       n(`SELECT count(*) AS n FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL WHERE st.active7 > 0`),
       n(`SELECT count(DISTINCT fm.user_id) AS n FROM family_members fm JOIN sessions s ON s.user_id = fm.user_id WHERE s.last_seen_at > now() - interval '1 day'`),
       n(`SELECT count(DISTINCT fm.user_id) AS n FROM family_members fm JOIN sessions s ON s.user_id = fm.user_id WHERE s.last_seen_at > now() - interval '7 days'`),
-      n(`SELECT count(*) AS n FROM family_log WHERE kind IN ('left', 'removed') AND scope = 'social' AND created_at > now() - interval '7 days'`),
+      // The week's leaving, counted in people (someone who left twice is one): all who left or were put out, and of
+      // them those who were in a family a week ago (their membership began before: no join of theirs in that family
+      // since, before the leaving); with the members who have been in one since, that is last week's people.
+      db
+        .query(
+          `WITH w AS (SELECT now() - interval '7 days' AS since),
+                l AS (SELECT l.target, NOT EXISTS (SELECT 1 FROM family_log j, w WHERE j.family_id = l.family_id AND j.kind = 'joined' AND j.target = l.target AND j.id < l.id AND j.created_at > w.since) AS was_in
+                        FROM family_log l, w WHERE l.kind IN ('left', 'removed') AND l.scope = 'social' AND l.target IS NOT NULL AND l.created_at > w.since)
+           SELECT (SELECT count(DISTINCT target) FROM l)::int AS left_people, (SELECT count(DISTINCT target) FROM l WHERE was_in)::int AS left_of_base,
+                  (SELECT count(*) FROM family_members, w WHERE joined_at <= w.since)::int AS stayed`,
+        )
+        .then((r) => r.rows[0]),
       n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL AND status = 'restricted'`),
       n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL AND status = 'suspended'`),
       n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL AND disband_at IS NOT NULL`),
@@ -129,9 +140,13 @@ export const familyAdminRoutes = {
         averageSize: total ? Math.round((members / total) * 10) / 10 : 0,
         seenDay,
         seenWeek,
-        // Of the people in families a week ago, the share that left or were put out this week (‰ would hide it).
-        leftWeek: left7,
-        leaveRate: members + left7 ? Math.round((left7 / (members + left7)) * 1000) / 10 : 0,
+        // People who left or were put out this week (each once).
+        leftWeek: leaving.left_people,
+        // Of the people in families a week ago (leaveBase), the share that left or were put out this week (leftOfBase;
+        // one who joined this week is not of them). ‰ would hide it.
+        leaveRate: leaving.stayed + leaving.left_of_base ? Math.round((leaving.left_of_base / (leaving.stayed + leaving.left_of_base)) * 1000) / 10 : 0,
+        leaveBase: leaving.stayed + leaving.left_of_base,
+        leftOfBase: leaving.left_of_base,
         restricted,
         suspended,
         disbanding,

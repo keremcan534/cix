@@ -114,6 +114,27 @@ describe('Aile Faz 2', () => {
     await ok(say(b, 'Geri döndüm'), 'yazar');
   });
 
+  test('susturma kaldırma: kimse kendi susturmasını, üstünün verdiğini ya da üstündekinin susturmasını kaldıramaz', async () => {
+    const { lead, members: [a, b, c] } = await familyWith('Kaldır', 3);
+    await ok(call('POST', '/api/family/rank', { userId: a.user.id, rank: 'yonetici' }, lead.session), 'yönetici');
+    await ok(call('POST', '/api/family/rank', { userId: c.user.id, rank: 'yonetici' }, lead.session), 'ikinci yönetici');
+    // The Reis mutes a manager: the manager can't lift it on themself.
+    await ok(call('POST', '/api/family/mute', { userId: a.user.id, hours: 2 }, lead.session), 'reis susturur');
+    await refused(call('POST', '/api/family/unmute', { userId: a.user.id }, a.session), 403, /Kendi susturmanı/);
+    await refused(say(a, 'Hâlâ susturulmuşum'), 403, /susturuldun/);
+    // Nor can another manager (same rank as the muted one).
+    await refused(call('POST', '/api/family/unmute', { userId: a.user.id }, c.session), 403, /rütbesi seninkinden aşağıda değil/);
+    // The Reis mutes a plain member: a manager can't undo the Reis's mute.
+    await ok(call('POST', '/api/family/mute', { userId: b.user.id, hours: 2 }, lead.session), 'reis üyeyi susturur');
+    await refused(call('POST', '/api/family/unmute', { userId: b.user.id }, c.session), 403, /senden yetkili biri/);
+    // The Reis lifts anything; a manager lifts their own mute on a member.
+    await ok(call('POST', '/api/family/unmute', { userId: b.user.id }, lead.session), 'reis kaldırır');
+    await ok(call('POST', '/api/family/mute', { userId: b.user.id, hours: 2 }, c.session), 'yönetici susturur');
+    await ok(call('POST', '/api/family/unmute', { userId: b.user.id }, c.session), 'kendi verdiğini kaldırır');
+    await ok(call('POST', '/api/family/unmute', { userId: a.user.id }, lead.session), 'reis yöneticinin susturmasını kaldırır');
+    await ok(say(a, 'Geri döndüm'), 'yazar');
+  });
+
   test('asistan: rütbe ve reis mesajları, kapatılabilir; seviye ve dağıtma satırları', async () => {
     const { f, lead, members: [a, b] } = await familyWith('Asistan', 2);
     await ok(call('POST', '/api/family/rank', { userId: a.user.id, rank: 'yardimci' }, lead.session), 'yardımcı');
@@ -184,6 +205,61 @@ describe('Aile Faz 2', () => {
     assert.deepEqual([card.family.id, card.family.membersOnly], [f.id, true]);
     await ok(call('POST', '/api/family/rooms/unlink', { room: room.id }, lead.session), 'reis çözer');
     await ok(call('GET', `/token?room=oda-${room.id}`, null, outsider.session), 'artık herkes');
+  });
+
+  test('aile odası sahibinin üyeliğiyle biter: çıkarılınca, ayrılınca, aile kapanınca; sahibi kendi odasını her yerden çözer', async () => {
+    const A = await familyWith('Eski Ev', 1);
+    const [o] = A.members;
+    const guest = await signUp('Kapıdaki');
+    await ok(call('POST', '/api/family/rank', { userId: o.user.id, rank: 'yonetici' }, A.lead.session), 'yönetici');
+    const { room } = await ok(call('POST', '/api/rooms', { title: 'Taşınan Oda' }, o.session), 'oda');
+    const gate = (what) => refused(call('GET', `/token?room=oda-${room.id}`, null, guest.session), 403, /yalnız .* ailesinin üyelerine açık/, what);
+    const open = (what) => ok(call('GET', `/token?room=oda-${room.id}`, null, guest.session), what);
+    const links = async (id = room.id) => (await q('SELECT family_id FROM family_rooms WHERE room_id = $1', [id])).rows.map((x) => Number(x.family_id));
+    await ok(call('POST', '/api/family/rooms/link', { room: room.id, kind: 'uyeler' }, o.session), 'bağla');
+    await gate('bağlıyken');
+    // Put out of the family: the link and its gate go with them; the family no longer lists the room.
+    await ok(call('POST', '/api/family/kick', { userId: o.user.id }, A.lead.session), 'çıkar');
+    await open('çıkarılınca kapı açık');
+    assert.deepEqual(await links(), []);
+    assert.equal((await ok(call('GET', '/api/family/rooms', null, A.lead.session), 'liste')).rooms.some((r) => r.id === room.id), false);
+    // In a new family they link it there.
+    const B = await familyWith('Yeni Ev');
+    await ok(call('POST', '/api/family/join', { id: B.f.id }, o.session), 'katıl');
+    await ok(call('POST', '/api/family/rank', { userId: o.user.id, rank: 'yonetici' }, B.lead.session), 'yönetici');
+    await ok(call('POST', '/api/family/rooms/link', { room: room.id, kind: 'uyeler' }, o.session), 'yeni aileye bağla');
+    // A link left behind by an older server, to a family they are no longer in: theirs to take off from anywhere.
+    await q('UPDATE family_rooms SET family_id = $1 WHERE room_id = $2', [A.f.id, room.id]);
+    const un = await ok(call('POST', '/api/family/rooms/unlink', { room: room.id }, o.session), 'sahibi çözer');
+    assert.ok(Array.isArray(un.rooms), 'eski uygulamanın okuduğu liste');
+    assert.deepEqual(await links(), []);
+    await open('çözülünce');
+    // Leaving: the same.
+    await ok(call('POST', '/api/family/rooms/link', { room: room.id, kind: 'uyeler' }, o.session), 'yeniden bağla');
+    await gate('yeniden bağlı');
+    await ok(call('POST', '/api/family/leave', {}, o.session), 'ayrıl');
+    assert.deepEqual(await links(), []);
+    await open('ayrılınca');
+    // The family closes (disbanded): its members' rooms are free to be linked elsewhere.
+    const C = await familyWith('Kapanan Ev', 1);
+    const [m] = C.members;
+    await ok(call('POST', '/api/family/rank', { userId: m.user.id, rank: 'yonetici' }, C.lead.session), 'yönetici');
+    const { room: mRoom } = await ok(call('POST', '/api/rooms', { title: 'Kapanan Oda' }, m.session), 'oda');
+    await ok(call('POST', '/api/family/rooms/link', { room: mRoom.id }, m.session), 'bağla');
+    await ok(call('POST', '/api/family/disband', { name: C.f.name }, C.lead.session), 'dağıt');
+    await q("UPDATE families SET disband_at = now() - interval '1 second' WHERE id = $1", [C.f.id]);
+    const admin = await h.account('Dağıtım Yöneticisi', 'admin');
+    for (let i = 0; i < 50 && !(await q('SELECT closed_at FROM families WHERE id = $1', [C.f.id])).rows[0].closed_at; i++) {
+      await call('POST', '/api/admin/families/recount', {}, admin.session);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok((await q('SELECT closed_at FROM families WHERE id = $1', [C.f.id])).rows[0].closed_at, 'aile kapandı');
+    assert.deepEqual(await links(mRoom.id), [], 'kapanan ailenin bağı');
+    // With no family at all, the owner still takes off a link left to a closed family; anyone else is told they have none.
+    await q("INSERT INTO family_rooms (room_id, family_id, kind, linked_by) VALUES ($1, $2, 'uyeler', $3)", [room.id, C.f.id, o.user.id]);
+    await refused(call('POST', '/api/family/rooms/unlink', { room: room.id }, guest.session), 403, /Bir ailede değilsin/);
+    await ok(call('POST', '/api/family/rooms/unlink', { room: room.id }, o.session), 'ailesiz sahibi çözer');
+    assert.deepEqual(await links(), []);
   });
 
   test('yönetim: sohbeti okur (silinenler de), gerekçeyle siler, denetim', async () => {

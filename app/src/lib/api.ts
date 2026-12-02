@@ -102,6 +102,20 @@ const provider = () => AsyncStorage.getItem(PROVIDER_KEY);
 const viaGoogle = async () => (await provider()) === 'google';
 /** Signed in with an account of its own (Google, e-mail, phone), not this device's key. */
 const viaAccount = async () => ['google', 'email', 'phone'].includes((await provider()) ?? '');
+/**
+ * The server refused this device's sign-in (POST /api/auth/dev) because it is off there (a launch server without
+ * ALLOW_DEV_AUTH): 403 dev_auth_off, or a 403 without a ban code from an older server. Not a ban (that has its code).
+ */
+const devAuthOff = (e: unknown) => e instanceof ApiError && e.status === 403 && (e.data.code === 'dev_auth_off' || !e.data.code);
+/**
+ * A device account whose session ended where device sign-in is off can't get a new one: like an account's ended
+ * session, the person signs in again (SignInAgain), instead of the app retrying a refused sign-in for ever.
+ */
+async function signInAgainIfOff(e: unknown): Promise<never> {
+  if (!devAuthOff(e)) throw e;
+  await forgetSession();
+  throw new SignInAgain();
+}
 
 // expo-crypto, not the global `crypto`: Android's JavaScript engine (Hermes) has no crypto.getRandomValues,
 // so sign-up and every wallet request id would fail on the phone.
@@ -219,7 +233,7 @@ function reSignIn() {
     if (await viaAccount()) throw new SignInAgain();
     const key = await AsyncStorage.getItem(DEVICE_KEY);
     if (!key) throw new ApiError(401, 'Oturumun sona erdi. Uygulamayı yeniden açıp giriş yap.');
-    const r = await call<{ session: string }>('POST', '/api/auth/dev', { deviceKey: key, deviceInfo: await myDevice() });
+    const r = await call<{ session: string }>('POST', '/api/auth/dev', { deviceKey: key, deviceInfo: await myDevice() }).catch(signInAgainIfOff);
     await keepSession(r.session);
   })().finally(() => (reSigning = null));
   return reSigning;
@@ -326,18 +340,21 @@ export function ensureSignedIn(name: string): Promise<ServerUser> {
   lastName = name;
   signingIn ??= (async () => {
     await restoreSession();
+    const had = !!session;
     if (session) {
       try {
         const u = (await call<{ user: ServerUser }>('GET', '/api/me', undefined, false, true)).user;
         await registerDevice();
         return u;
       } catch (e) {
-        if (!(e instanceof ApiError && e.status === 401)) throw e;
+        // SignInAgain: the session ended and can't be renewed here (an account's, or device sign-in is off).
+        if (e instanceof SignInAgain || !(e instanceof ApiError && e.status === 401)) throw e;
         setSession(null);
       }
     }
     if (await viaAccount()) throw new SignInAgain();
-    return signIn(name);
+    // A first sign-in keeps the server's own refusal; one whose session just ended signs in again (signInAgainIfOff).
+    return had ? signIn(name).catch(signInAgainIfOff) : signIn(name);
   })()
     .then((u) => {
       signedInListeners.forEach((l) => l());
@@ -1102,7 +1119,8 @@ export const spend = (amount: number, reason: string, ref = newRef()) => call<{ 
  * price or tier is a 409 price_changed (nothing taken); the server charges its own price.
  */
 export const shopBuy = (sku: string, price: number, days?: number, ref = newRef()) =>
-  call<{ user: ServerUser; replay: boolean; economy: unknown }>('POST', '/api/shop/buy', { sku, price, ...(days ? { days } : {}), ref });
+  // `days` 0 (for good) is sent as well: a buy without days is one that showed the compiled row (server economy.mjs).
+  call<{ user: ServerUser; replay: boolean; economy: unknown }>('POST', '/api/shop/buy', { sku, price, ...(days !== undefined ? { days } : {}), ref });
 /**
  * What I own, until when and where each came from (Çantam, lib/bag-core parses it); reading it also gives me the
  * level rewards I've reached (server/api/level-rewards.mjs).

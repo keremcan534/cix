@@ -88,4 +88,41 @@ describe('Para denetimi', () => {
     assert.equal(r.length, 1);
     assert.equal(r[0].rows.some((x) => x.user_id === c.user.id && x.currency === 'diamond' && x.prev === 0 && x.balance === 50), true);
   });
+
+  test('saatlik denetim yalnız son temiz denetimden sonra yazılanı okur; yeni bozukluğu yine bulur, günde bir hepsine bakar', async () => {
+    const chainOf = (problems) => problems.find((p) => p.code === 'chain')?.rows.map((x) => x.user_id) ?? [];
+    const { t0 } = (await q('SELECT clock_timestamp() AS t0')).rows[0];
+    // The hand-written row of the test before is older than the window: the hourly form doesn't read it again...
+    assert.ok(chainOf(await checkMoney(h.sql, { only: ['chain'] })).length >= 1);
+    assert.deepEqual(await checkMoney(h.sql, { only: ['chain'], after: t0 }), []);
+    // ...but a new one after the window's start is found, with its row before it however old.
+    const d = await signUp('D');
+    await ok(call('POST', '/api/wallet/test-topup', { amount: 1000, ref: rnd(6) }, d.session));
+    await q("INSERT INTO ledger (user_id, currency, amount, balance, reason, ref, detail) VALUES ($1, 'coin', 5, 2000, 'el ile', $2, '{}')", [d.user.id, rnd(8)]);
+    assert.deepEqual(chainOf(await checkMoney(h.sql, { only: ['chain'], after: t0 })), [d.user.id]);
+
+    // The scheduled run: from the window (money_check_from.window_from) while the day's full run is not due...
+    await q("UPDATE money_check_from SET window_from = $1, full_at = now() WHERE id = 1", [t0]);
+    const hourly = await ok(call('GET', '/api/admin/money-check', null, admin.session));
+    assert.equal(hourly.full, false);
+    assert.equal(new Date(hourly.after).getTime(), new Date(t0).getTime());
+    assert.deepEqual(chainOf(hourly.problems), [d.user.id]);
+    // ...a run that found something keeps the window, so the problem shows again next time.
+    const [kept] = (await q('SELECT window_from FROM money_check_from WHERE id = 1')).rows;
+    assert.equal(new Date(kept.window_from).getTime(), new Date(t0).getTime());
+    // Once a day (MONEY_CHECK_FULL_H) the whole watched part, the older row too.
+    await q("UPDATE money_check_from SET full_at = now() - interval '25 hours' WHERE id = 1");
+    const daily = await ok(call('GET', '/api/admin/money-check', null, admin.session));
+    assert.equal(daily.full, true);
+    assert.equal(daily.after, null);
+    assert.ok(chainOf(daily.problems).includes(d.user.id) && chainOf(daily.problems).length >= 2);
+
+    // A clean run moves the window on to where it started (less a safety margin).
+    await q("UPDATE money_check_from SET ledger_id = (SELECT max(id) FROM ledger), window_from = now(), full_at = now() WHERE id = 1");
+    const clean = await ok(call('GET', '/api/admin/money-check', null, admin.session));
+    assert.deepEqual(clean.problems, []);
+    assert.equal(clean.full, false);
+    const [moved] = (await q("SELECT window_from < now() - interval '4 minutes' AS margin, window_from > now() - interval '6 minutes' AS recent FROM money_check_from WHERE id = 1")).rows;
+    assert.deepEqual(moved, { margin: true, recent: true });
+  });
 });

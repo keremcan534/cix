@@ -17,6 +17,7 @@ import {
   campaignBonus,
   campaignRef,
   checkChange,
+  checkCombination,
   compareVersion,
   configOf,
   dayOf,
@@ -1287,5 +1288,25 @@ describe('snapshot', () => {
       { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, FEATURES_OFF: '', PGHOST: '127.0.0.1' }, encoding: 'utf8' },
     );
     assert.deepEqual(JSON.parse(out.trim().split('\n').at(-1)), [true, true, true, true]);
+  });
+});
+
+describe('Çevir settings together', () => {
+  const eff = (rows) => effectiveOf(snapshotOf(rows, {}));
+  test('Çevir must pay under 0,9 coin per diamond, whichever of its three settings moves', () => {
+    const today = eff([]);
+    assert.equal(exchangeCoins(1000, today.exchange_usd_try, today.coin_value_tl, today.diamonds_per_usd), 230);
+    checkCombination(today, new Set(['coin_value_tl']));
+    // 1.000 jeton = 110 TL: 1.000 💎 = 460 jeton. 55 TL: 920, a loop that makes coins from nothing.
+    checkCombination(eff([{ key: 'coin_value_tl', value: 110 }]), new Set(['coin_value_tl']));
+    refused(() => checkCombination(eff([{ key: 'coin_value_tl', value: 55 }]), new Set(['coin_value_tl'])), /1\.000 elmasa 920 jeton verir; en çok 899/);
+    // The diamond's value raised (fewer diamonds per USD) or the rate up count the same.
+    refused(() => checkCombination(eff([{ key: 'diamonds_per_usd', value: 180 }]), new Set(['diamonds_per_usd'])), /Elmas değeri/);
+    refused(() => checkCombination(eff([{ key: 'coin_value_tl', value: 60 }, { key: 'exchange_usd_try', value: 55 }]), new Set(['exchange_usd_try'])), /Çevirme kuru/);
+    // Exactly at the line (900 coins) is refused, just under it is not.
+    refused(() => checkCombination(eff([{ key: 'coin_value_tl', value: 56.24 }]), new Set(['coin_value_tl'])));
+    checkCombination(eff([{ key: 'coin_value_tl', value: 56.25 }]), new Set(['coin_value_tl']));
+    // A save of another setting is not held up by them.
+    checkCombination(eff([{ key: 'coin_value_tl', value: 55 }]), new Set(['notice']));
   });
 });

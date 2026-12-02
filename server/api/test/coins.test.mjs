@@ -4,7 +4,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { diamondValueTl, exchangeCoins, wholesaleTl } from '../catalog.mjs';
+import { exchangeCoins, wholesaleTl } from '../catalog.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi({ TEST_TOPUP_DAILY: '50000' });
@@ -186,7 +186,7 @@ describe('Jeton Noktası', () => {
     assert.deepEqual(ledger.rows[0].detail.lots.map((l) => l.channel), ['test', 'bonus', 'jeton_noktasi']);
   });
 
-  test('anında bozdur: kilitli elmas satılamaz; banka elmas olarak alır, Çevir ile jetona çevirir, çekemez; ev sahibine TL borçlanır', async () => {
+  test('anında bozdur: test jetonlu sunucuda elmas bozdurulamaz, hiçbir şey kımıldamaz (gerçek parayla satış: hardening.test.mjs)', async () => {
     const admin = await staff('admin');
     const bank = await bankOf(admin);
     const fan = await signUp('Hayran');
@@ -194,35 +194,18 @@ describe('Jeton Noktası', () => {
     await buy(fan.session, 'coins_5000');
     assert.equal((await gift(fan.session, host, 5000))[0], 200);
     await h.sql.query("UPDATE users SET gender = 'Kadın' WHERE id = $1", [host.user.id]); // streamer-rule.mjs: who may take money out
-    const sell = (to, diamonds, ref = rnd(6)) => call('POST', '/api/jeton/sell-diamonds', { bank: to.user.id, diamonds, ref }, host.session);
-    assert.equal((await sell(bank, 1000))[0], 409, 'kilitli');
     await unlock(host);
-    assert.equal((await sell(fan, 1000))[0], 404, 'banka değil');
-    assert.equal((await sell(bank, 99))[0], 400);
-    const out = await ok(sell(bank, 1000));
-    assert.equal(out.user.diamonds, 4000);
-    // The diamonds reach the bank as diamonds (owners, 29 Nov 2026), not as coins.
+    const [st, j] = await call('POST', '/api/jeton/sell-diamonds', { bank: bank.user.id, diamonds: 1000, ref: rnd(6) }, host.session);
+    assert.equal(st, 409);
+    assert.match(j.error, /test jetonu var; elmas Jeton Noktası'na bozdurulamaz/);
+    assert.equal((await me(host.session)).diamonds, 5000);
     const b = await me(bank.session);
-    assert.deepEqual([b.coins, b.diamonds], [0, 1000], 'bankaya elmas olarak geçer');
-    const t = out.transfer;
-    assert.deepEqual([t.kind, t.from.id, t.to.id, t.diamonds, t.coins, t.valueTl], ['diamond_sale', host.user.id, bank.user.id, 1000, 0, diamondValueTl(1000)]);
-    assert.equal(t.valueTl, 49, '1.000 elmas = 1 USD × 49 (ödeme kuru)');
-    assert.deepEqual((await coinLots(bank.session)).lots, [], 'jeton partisi yok');
-    // No gift: no Yankı points (no counterparty on the bank's row).
-    const rows = (await h.sql.query("SELECT counterparty, channel, reason FROM ledger WHERE user_id = $1 AND currency = 'diamond'", [bank.user.id])).rows;
-    assert.deepEqual(rows, [{ counterparty: null, channel: 'bozdurma', reason: 'Elmas bozdurma: alınan elmas' }]);
-    // The bank can't take them out or sell them on to another bank...
+    assert.deepEqual([b.coins, b.diamonds], [0, 0]);
+    assert.equal(Number((await h.sql.query("SELECT count(*) FROM coin_transfers WHERE kind = 'diamond_sale'")).rows[0].count), 0);
+    // Who may not sell at all still hears why first: a bank can't sell on to another bank.
     const other = await bankOf(admin, 'İkinci Banka');
-    const [st, j] = await call('POST', '/api/jeton/sell-diamonds', { bank: other.user.id, diamonds: 1000, ref: rnd(6) }, bank.session);
-    assert.equal(st, 403, 'başka bankaya bozduramaz');
-    assert.equal(j.code, 'coins_bank');
-    const [ws, wj] = await call('POST', '/api/wallet/withdraw', { diamonds: 50_000, method: 'other', details: { holder: 'Banka Sahibi', account: 'hesap 12345' }, ref: rnd(6) }, bank.session);
-    assert.equal(ws, 403, 'para çekemez');
-    assert.equal(wj.code, 'coins_bank');
-    // ...it turns them into coins with Çevir.
-    const x = await ok(call('POST', '/api/wallet/exchange', { usdTry: 50.62, coinValueTl: 220, diamonds: 1000, ref: rnd(6) }, bank.session));
-    assert.equal(x.coins, exchangeCoins(1000));
-    assert.deepEqual([(await me(bank.session)).coins, (await me(bank.session)).diamonds], [exchangeCoins(1000), 0]);
+    const [bs, bj] = await call('POST', '/api/jeton/sell-diamonds', { bank: other.user.id, diamonds: 1000, ref: rnd(6) }, bank.session);
+    assert.deepEqual([bs, bj.code], [403, 'coins_bank']);
   });
 });
 
