@@ -85,11 +85,11 @@ export const plain = (s) =>
 
 // Word beginnings (plain letters): money that went wrong, punishments, safety, age, law, and asking for a person.
 const STAFF_STARTS = [
-  ...['iade', 'iadesi', 'geri ode', 'geri al', 'dolandir', 'sahte', 'calindi', 'calinm', 'caldi', 'hack', 'ele gecir', 'sifre'],
-  ...['gelmedi', 'gelmiyor', 'yansima', 'yuklenme', 'gecmedi', 'gorunmuyor', 'eksik', 'kaybol', 'kayip', 'silindi', 'silinmis', 'kesildi', 'cekildi', 'yanlislikla', 'fazla cek', 'iki kez', 'dekont', 'hesabimdan', 'alamadim', 'alamiyorum'],
-  ...['banlan', 'banla', 'banim', 'yasakla', 'kapatildi', 'askiya', 'kisitla', 'ceza', 'itiraz', 'sikayet', 'susturul'],
+  ...['iade', 'iadesi', 'geri ode', 'geri al', 'dolandir', 'sahte', 'calindi', 'calinm', 'caldi', 'hack', 'ele gecir', 'sifrem', 'sifresi'],
+  ...['gelmedi', '(?:jeton|elmas|para|odeme|hediye|odul|kod)[a-z]* gelmiyor', 'yansima', 'yuklenme', 'gecmedi', 'gorunmuyor', 'eksik', 'kaybol', 'kayip', 'silindi', 'silinmis', 'kesildi', 'cekildi', 'yanlislikla', 'fazla cek', 'iki kez', 'dekont', 'hesabimdan', 'alamadim', 'alamiyorum'],
+  ...['banlan', 'banla', 'banim', 'yasakla', 'kapatildi', 'askiya', 'kisitla', 'ceza', 'itiraz', 'sikayet', 'susturuld', 'susturulm'],
   ...['dava', 'avukat', 'savci', 'polis', 'mahkeme', 'hukuk', 'tuketici'],
-  ...['intihar', 'oldur', 'olecegim', 'tehdit', 'taciz', 'santaj', 'cocuk', 'resit', 'yasindayim', 'yasim', 'ciplak', 'mustehcen', 'tecavuz', 'zorbal'],
+  ...['intihar', 'oldur', 'olecegim', 'tehdit', 'taciz', 'santaj', 'cocuk', 'cocug', 'resit', 'yasindayim', 'yasim', 'ciplak', 'mustehcen', 'tecavuz', 'zorbal'],
   ...['yetkili', 'temsilci', 'gercek kisi', 'gercek insan', 'canli destek', 'insanla'],
 ];
 const STAFF_WORDS = ['ban', 'bani', 'kvkk', 'operator'];
@@ -120,7 +120,7 @@ export const redact = (s) =>
 // --- Which replies are thrown away --------------------------------------------------------------------------------
 // Nobody looked at the account and nothing was done on it, so a reply that says so, or promises it, is not shown.
 const PROMISE =
-  /(?:^| )(?:iade(?:n|niz)? (?:et|ed|yap|al|onay)|iadeniz|(?:yukle|ekle|tanimla|yatir)(?:dik|dim|yoruz|yecegiz|ndi|necek|diler)|gonder(?:dik|dim|iyoruz|ecegiz|ildi)|(?:ban|ceza|kisitlama|yasak)\p{L}* (?:kaldir|kalk|ac)|hesab\p{L}* (?:incele|bakt|actik|actim|onayla|kontrol et)|islem\p{L}* (?:ettik|yaptik|onaylandi|tamamlandi)|garanti|soz ver|telafi|hediye ed)/u;
+  /(?:^| )(?:iade(?:n|niz)? (?:et|ed|yap|al|onay)|iadeniz|(?:yukle|ekle|tanimla|yatir)(?:dik|dim|yoruz|yecegiz|ndi(?!yse|g)|necek|diler)|gonder(?:dik|dim|iyoruz|ecegiz|ildi(?!yse|g))|(?:ban|ceza|kisitlama|yasak)\p{L}* (?:kaldir|kalk|ac)|hesab\p{L}* (?:incele|bakt|actik|actim|onayla|kontrol et)|islem\p{L}* (?:ettik|yaptik|onaylandi|tamamlandi)|garanti|soz ver|telafi|hediye ed)/u;
 const digitsOf = (s) => (s.match(/\d[\d.,]*/g) ?? []).map((x) => x.replace(/\D/g, '')).filter((x) => x.length > 1);
 
 /**

@@ -26,6 +26,7 @@ const WAITING_MAX = 50;
 /** After the API refuses the key or the credit is used up, and after several failures in a row. */
 const PAUSE_KEY_MS = 60 * 60_000;
 const PAUSE_ERROR_MS = 10 * 60_000;
+const PAUSE_BUSY_MS = 60_000;
 const ERRORS_IN_A_ROW = 5;
 
 const keyOf = () => String(env.ANTHROPIC_API_KEY ?? '').trim();
@@ -34,19 +35,31 @@ export const supportAiOn = () => live().supportAiOn === 1 && !!keyOf();
 const limits = () => ({ total: Math.min(HARD_TOTAL_USD, live().supportAiTotalUsd) * NANO, day: live().supportAiDailyUsd * NANO });
 
 let pausedUntil = 0;
+/** The pause is a short one the API asked for (429, 529), not a problem someone has to look at. */
+let busy = false;
 let failures = 0;
 let lastProblem = null;
+
+/** The dearest one call can be: with less than this left, nothing is asked. */
+const CALL_MAX = worstNano(MAX_PROMPT_BYTES);
+/** What was spent, and whether one more call fits under the total and the day's limit. */
+async function spent(q = db) {
+  const { total, day } = limits();
+  const b = (await q.query(`SELECT spent_nano, CASE WHEN day = ${TODAY} THEN day_nano ELSE 0 END AS day_nano FROM support_ai_budget WHERE id = 1`)).rows[0];
+  const t = Number(b?.spent_nano ?? total);
+  const d = Number(b?.day_nano ?? day);
+  return { total: t, day: d, totalFull: t + CALL_MAX > total, dayFull: d + CALL_MAX > day };
+}
 
 /** Whether a ticket opened now may get an AI answer (what the app tells the person before they write). */
 export async function supportAiReady(q = db) {
   if (!supportAiOn() || Date.now() < pausedUntil) return false;
-  const { total, day } = limits();
-  const r = await q.query(`SELECT spent_nano < $1 AND (day IS DISTINCT FROM ${TODAY} OR day_nano < $2) AS ok FROM support_ai_budget WHERE id = 1`, [total, day]);
-  return r.rows[0]?.ok === true;
+  const s = await spent(q);
+  return !s.totalFull && !s.dayFull;
 }
 
 /** Holds `nano` in the budget for one call on `ticket`; the call's id, or null when a limit is reached. */
-async function budget(ticket, nano) {
+export async function budget(ticket, nano) {
   const { total, day } = limits();
   return tx(async (c) => {
     const r = await c.query(
@@ -62,9 +75,9 @@ async function budget(ticket, nano) {
 }
 
 /** The call's real price in place of what was held (null: not known, the hold stays). Once per call. */
-async function settle(call, nano, { outcome, detail = null, usage = null }) {
+export async function settle(call, nano, { outcome, detail = null, usage = null }) {
   await tx(async (c) => {
-    const row = (await c.query('SELECT reserved_nano, created_at::timestamptz AT TIME ZONE \'Europe/Istanbul\' AS at FROM support_ai_calls WHERE id = $1 AND outcome IS NULL FOR UPDATE', [call])).rows[0];
+    const row = (await c.query('SELECT reserved_nano FROM support_ai_calls WHERE id = $1 AND outcome IS NULL FOR UPDATE', [call])).rows[0];
     if (!row) return;
     await c.query('UPDATE support_ai_calls SET cost_nano = $2, outcome = $3, detail = $4, tokens_in = $5, tokens_out = $6 WHERE id = $1', [call, nano, outcome, detail && String(detail).slice(0, 120), usage?.input_tokens ?? null, usage?.output_tokens ?? null]);
     if (nano === null) return;
@@ -72,9 +85,11 @@ async function settle(call, nano, { outcome, detail = null, usage = null }) {
     // The day's count only moves while it is still the day the call was held on.
     await c.query(
       `UPDATE support_ai_budget b
-          SET spent_nano = greatest(0, b.spent_nano + $1), day_nano = CASE WHEN b.day = ($2::timestamp)::date THEN greatest(0, b.day_nano + $1) ELSE b.day_nano END
-        WHERE b.id = 1`,
-      [diff, row.at],
+          SET spent_nano = greatest(0, b.spent_nano + $1),
+              day_nano = CASE WHEN b.day = (a.created_at AT TIME ZONE 'Europe/Istanbul')::date THEN greatest(0, b.day_nano + $1) ELSE b.day_nano END
+         FROM support_ai_calls a
+        WHERE b.id = 1 AND a.id = $2`,
+      [diff, call],
     );
   });
 }
@@ -96,11 +111,11 @@ const RULES = `Sen Similar Club adlı sesli sohbet uygulamasının destek asista
 "personele" de:
 - Sorunun yanıtı BİLGİ bölümünde açıkça yoksa. Tahmin etme, BİLGİ dışındaki hiçbir şeyi söyleme.
 - Kişi kendi hesabıyla, bakiyesiyle, bir ödemesiyle, bir işlemiyle ya da başka bir kullanıcıyla ilgili bir sorun bildiriyorsa, bir şeyin düzeltilmesini ya da incelenmesini istiyorsa.
-- Konu para kaybı, iade, ceza, ban, şikâyet, itiraz, güvenlik, şifre, yaş, hukuk, sağlık, tehdit ya da üzgün veya öfkeli bir kişi ise.
+- Konu para kaybı, iade, ceza, ban, şikâyet, itiraz, hesap güvenliği, yaş, hukuk, sağlık, tehdit ya da üzgün veya öfkeli bir kişi ise.
 - Ne istediğini anlamadıysan ya da birkaç konu birden varsa ve biri bu listedeyse.
 
 "yanitla" dersen:
-- Türkçe, kibar, en çok 4 kısa cümle; "sen" diye hitap et. Ekran adlarını BİLGİ'deki gibi yaz (ör. Profil > Cüzdan).
+- Türkçe, kibar, en çok 4 kısa cümle; "sen" diye hitap et. Ekran adlarını BİLGİ'deki gibi yaz (ör. Ben > Yükleme).
 - Yalnız BİLGİ'deki sayıları kullan. Bağlantı, telefon, e-posta, kullanıcı adı yazma.
 - Hesaba baktığını, bir şey yaptığını ya da yapılacağını söyleme; söz verme.
 - İmza ve selamlama ekleme.
@@ -121,7 +136,7 @@ function failureOf(e, Anthropic) {
     const detail = `status ${e.status}`;
     // 401/402/403: the key or the credit. The credit message comes as a 400 too.
     if ([401, 402, 403].includes(e.status) || (e.status === 400 && /credit balance/i.test(e.message))) return { billed: false, detail, pause: PAUSE_KEY_MS };
-    if (e.status === 429 || e.status === 529) return { billed: false, detail, pause: 60_000 };
+    if (e.status === 429 || e.status === 529) return { billed: false, detail, pause: PAUSE_BUSY_MS };
     if (e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 499) return { billed: false, detail };
     return { billed: true, detail };
   }
@@ -171,10 +186,10 @@ async function answer(id, tell) {
   const content = JSON.stringify({ kategori: t.category, yazisma: thread });
   const bytes = Buffer.byteLength(system) + Buffer.byteLength(content) + Buffer.byteLength(JSON.stringify(SCHEMA)) + 2_000;
   if (bytes > MAX_PROMPT_BYTES) return void (await toStaff(db, id));
+  const { client: api, Anthropic } = await anthropic();
   const call = await budget(id, worstNano(bytes));
   if (!call) return;
 
-  const { client: api, Anthropic } = await anthropic();
   let r;
   try {
     r = await api.messages.create({
@@ -188,6 +203,7 @@ async function answer(id, tell) {
     const f = failureOf(e, Anthropic);
     failures += 1;
     lastProblem = { at: new Date().toISOString(), detail: f.detail };
+    busy = f.pause === PAUSE_BUSY_MS;
     if (f.pause) pausedUntil = Date.now() + f.pause;
     else if (failures >= ERRORS_IN_A_ROW) pausedUntil = Date.now() + PAUSE_ERROR_MS;
     console.error('support ai', f.detail);
@@ -198,19 +214,23 @@ async function answer(id, tell) {
   const a = readAnswer(r);
   const problem = a.problem ?? (a.reply === undefined ? null : replyProblem(a.reply, facts, asked.join('\n')));
   if (a.staff !== undefined || problem) {
-    await toStaff(db, id);
-    return settle(call, cost, { outcome: a.staff !== undefined ? 'staff' : 'refused', detail: a.staff ?? problem, usage: r.usage });
+    await settle(call, cost, { outcome: a.staff !== undefined ? 'staff' : 'refused', detail: a.staff ?? problem, usage: r.usage });
+    return void (await toStaff(db, id));
   }
   // Someone may have written, closed it or taken it over while the model was thinking.
-  const told = await tx(async (c) => {
-    const again = await ticketNow(c, id, true);
-    if (!again || again.last !== now.last) return null;
-    await c.query('INSERT INTO support_messages (ticket_id, author, staff, ai, body) VALUES ($1, NULL, true, true, $2)', [id, a.reply]);
-    await c.query("UPDATE support_tickets SET status = 'answered', updated_at = now() WHERE id = $1", [id]);
-    return tell(c, t);
-  });
+  let told = null;
+  try {
+    told = await tx(async (c) => {
+      const again = await ticketNow(c, id, true);
+      if (!again || again.last !== now.last) return null;
+      await c.query('INSERT INTO support_messages (ticket_id, author, staff, ai, body) VALUES ($1, NULL, true, true, $2)', [id, a.reply]);
+      await c.query("UPDATE support_tickets SET status = 'answered', updated_at = now() WHERE id = $1", [id]);
+      return tell(c, t);
+    });
+  } finally {
+    await settle(call, cost, { outcome: told ? 'answer' : 'late', usage: r.usage });
+  }
   told?.();
-  return settle(call, cost, { outcome: told ? 'answer' : 'late', usage: r.usage });
 }
 
 // --- The line of work ---------------------------------------------------------------------------------------------
@@ -228,6 +248,9 @@ function next() {
       });
   }
 }
+/** Calls older than a year go (the budget keeps the sums). */
+export const pruneAiCalls = (q = db) => q.query("DELETE FROM support_ai_calls WHERE created_at < now() - interval '365 days'");
+
 /**
  * Ticket `id` may get an AI answer (it was just opened or written to). Returns at once. `tell(c, ticket)`: told inside
  * the transaction that writes the answer, returns what to run after it (support.mjs tellAnswered).
@@ -241,7 +264,7 @@ export function offerToAi(id, tell) {
 const usd = (nano) => Math.round(Number(nano) / 1_000_000) / 1_000;
 /** What it spent and did, for the panel and the alarms. */
 export async function supportAiState(q = db) {
-  const b = (await q.query(`SELECT spent_nano, CASE WHEN day = ${TODAY} THEN day_nano ELSE 0 END AS day_nano FROM support_ai_budget WHERE id = 1`)).rows[0] ?? { spent_nano: 0, day_nano: 0 };
+  const s = await spent(q);
   const { total, day } = limits();
   const n = (await q.query("SELECT coalesce(outcome, 'running') AS outcome, count(*)::int AS n FROM support_ai_calls WHERE created_at > now() - interval '7 days' GROUP BY 1")).rows;
   return {
@@ -249,12 +272,15 @@ export async function supportAiState(q = db) {
     key: !!keyOf(),
     ready: await supportAiReady(q),
     model: MODEL,
-    spentUsd: usd(b.spent_nano),
+    spentUsd: usd(s.total),
     totalUsd: total / NANO,
-    todayUsd: usd(b.day_nano),
+    todayUsd: usd(s.day),
     dailyUsd: day / NANO,
+    totalFull: s.totalFull,
+    dayFull: s.dayFull,
     week: Object.fromEntries(n.map((x) => [x.outcome, x.n])),
     pausedUntil: Date.now() < pausedUntil ? new Date(pausedUntil).toISOString() : null,
+    busy: Date.now() < pausedUntil && busy,
     lastProblem,
   };
 }

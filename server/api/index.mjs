@@ -15,7 +15,7 @@
 // and account deletion: social.mjs (levels, extras, album and Vitrin of a profile: profiles.mjs). Direct messages:
 // messages.mjs. Rooms: rooms.mjs (mic invites, polls, follower invites: room-social.mjs). Staff: admin.mjs.
 // Gizlilik, who may reach me and Arkadaşlarım: privacy.mjs. Call history, heart levels and the call task: call-log.mjs.
-// Support tickets: support.mjs. The data copy (UK GDPR access): my-data.mjs. The daily spending limit: spend-limit.mjs.
+// Support tickets: support.mjs, the AI's answers on them: support-ai.mjs. The data copy (UK GDPR access): my-data.mjs. The daily spending limit: spend-limit.mjs.
 // Arkadaşını Getir, the welcome coins and which packs still carry the first-purchase gift: referrals.mjs.
 // Çantam (free gifts from rewards, sent without coins): backpack.mjs.
 // Sıralama's Oda XP board: room-xp.mjs.
@@ -111,6 +111,7 @@ import { pushRoutes } from './push.mjs';
 import { ROOM_XP_THRESHOLDS, roomRoutes } from './rooms.mjs';
 import { sanctionRoutes, startSanctionSweep, stopSanctionSweep } from './sanctions.mjs';
 import { socialRoutes } from './social.mjs';
+import { supportAiRoutes } from './support-ai.mjs';
 import { supportRoutes } from './support.mjs';
 import { myDataRoutes } from './my-data.mjs';
 import { spendLimitRoutes } from './spend-limit.mjs';
@@ -408,6 +409,7 @@ const routes = {
   ...voiceIntroRoutes,
   ...privateAlbumRoutes,
   ...supportRoutes,
+  ...supportAiRoutes,
   ...myDataRoutes,
   ...spendLimitRoutes,
   ...referralRoutes,
