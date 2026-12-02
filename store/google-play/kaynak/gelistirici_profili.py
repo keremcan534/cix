@@ -1,46 +1,45 @@
-"""Google Play developer profile art (NevaLabs): 512 icon and 4096x2304 header, both opaque and under 1 MB."""
+"""Google Play developer profile art (NevaLabs), from the owners' own logo files in marka/nevalabs.
+
+Icon: 512x512, the black corners outside the rounded square filled from the art itself (Play rounds it again).
+Header: 4096x2304, the owners' banner scaled up. Both opaque and under 1 MB.
+"""
 import os
-from PIL import Image, ImageDraw, ImageFont
+import numpy as np
+import cv2
+from PIL import Image
 K = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(K), 'gelistirici-profili')
-W, H = 4096, 2304
+SRC = os.path.join(K, 'marka', 'nevalabs')
 
-Image.open(os.path.join(K, 'marka', 'ikon-1024.png')).convert('RGB').resize((512, 512), Image.LANCZOS).save(
+a = np.array(Image.open(os.path.join(SRC, 'simge.jpg')).convert('RGB')).astype(np.float32)
+n, m = a.shape[:2]
+R, INSET = 262 * n / 1254, 10 * n / 1254           # corner radius of the art, and a margin past its soft edge
+yy, xx = np.mgrid[0:n, 0:m].astype(np.float32)
+cx = np.clip(xx, R, m - 1 - R)
+cy = np.clip(yy, R, n - 1 - R)
+dx, dy = xx - cx, yy - cy
+dist = np.hypot(dx, dy)
+scale = np.where(dist > R - INSET, (R - INSET) / np.maximum(dist, 1e-3), 1).astype(np.float32)
+# Corner pixels take the colour of the nearest point inside the rounded square.
+out = cv2.remap(a, (cx + dx * scale).astype(np.float32), (cy + dy * scale).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+soft = cv2.GaussianBlur(out, (0, 0), 9)
+t = np.clip((dist - (R - INSET)) / 6, 0, 1)[..., None]
+out = out * (1 - t) + soft * t
+Image.fromarray(out.clip(0, 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(
     os.path.join(OUT, 'simge-512.png'), optimize=True)
 
-# Background: painted small with numpy-free radial falloff, then enlarged (smooth, so it compresses well).
-w, h = 512, 288
-base = Image.new('RGB', (w, h))
-px = base.load()
-glows = [((70, 60), 300, (19, 160, 190)), ((450, 235), 300, (215, 60, 130)), ((256, 150), 240, (70, 50, 130))]
-for y in range(h):
-    for x in range(w):
-        r, g, b = 8, 15, 30
-        for (cx, cy), rad, (cr, cg, cb) in glows:
-            d = ((x - cx) ** 2 + (y - cy) ** 2) ** .5 / rad
-            a = max(0.0, 1 - d) ** 2 * .6
-            r, g, b = r + (cr - r) * a, g + (cg - g) * a, b + (cb - b) * a
-        px[x, y] = (int(r), int(g), int(b))
-im = base.resize((W, H), Image.BICUBIC).convert('RGBA')
-
-mark = Image.open(os.path.join(K, 'marka', 'ikon-on-plan.png')).convert('RGBA')
-mark = mark.crop(mark.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox())
-mark.thumbnail((860, 860), Image.LANCZOS)
-f1 = ImageFont.truetype(os.path.join(K, 'fontlar', 'PlusJakartaSans_800ExtraBold.ttf'), 330)
-f2 = ImageFont.truetype(os.path.join(K, 'fontlar', 'PlusJakartaSans_500Medium.ttf'), 118)
-d = ImageDraw.Draw(im)
-tw = max(d.textlength('NevaLabs', font=f1), d.textlength('SimilarClub uygulamasının geliştiricisi', font=f2))
-gap = 150
-x0 = int((W - (mark.width + gap + tw)) / 2)
-im.alpha_composite(mark, (x0, (H - mark.height) // 2))
-tx = x0 + mark.width + gap
-d.text((tx, H / 2 + 40), 'NevaLabs', font=f1, fill='white', anchor='ls')
-d.text((tx + 8, H / 2 + 230), 'SimilarClub uygulamasının geliştiricisi', font=f2, fill=(205, 220, 238), anchor='ls')
+im = Image.open(os.path.join(SRC, 'ust-gorsel.jpg')).convert('RGB')
+W, H = 4096, 2304
+s = max(W / im.width, H / im.height)
+im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
+x, y = (im.width - W) // 2, (im.height - H) // 2
+im = im.crop((x, y, x + W, y + H))
 p = os.path.join(OUT, 'ust-gorsel-4096x2304.jpg')
-for q in (92, 88, 84, 80):
-    im.convert('RGB').save(p, quality=q, optimize=True, progressive=True)
+for q in (94, 92, 90, 87, 84, 80):
+    im.save(p, quality=q, optimize=True, progressive=True)
     if os.path.getsize(p) < 1_000_000:
         break
-for n in os.listdir(OUT):
-    if not n.endswith('.md'):
-        i = Image.open(os.path.join(OUT, n)); print(n, i.size, i.mode, os.path.getsize(os.path.join(OUT, n)))
+for f in sorted(os.listdir(OUT)):
+    if not f.endswith('.md'):
+        i = Image.open(os.path.join(OUT, f))
+        print(f, i.size, i.mode, os.path.getsize(os.path.join(OUT, f)))
