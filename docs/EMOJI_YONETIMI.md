@@ -1,7 +1,7 @@
 # Emoji yönetimi (Yönetim › Emojiler)
 
-Emoji panelinin çıkartma paketleri ve çıkartmaları uygulama güncellemesi olmadan panelden yönetilir. Uygulamayla gelen 15
-paket ve 172 çıkartma değiştirilebilir ve orijinaline döner; yöneticiler kendi paketlerini ve çıkartmalarını da ekler.
+Emoji panelinin çıkartma paketleri ve çıkartmaları uygulama güncellemesi olmadan panelden yönetilir. Uygulamayla gelen 16
+paket ve 181 çıkartma değiştirilebilir ve orijinaline döner; yöneticiler kendi paketlerini ve çıkartmalarını da ekler.
 Sunucu: `server/api/emoji.mjs` (tablolar `070_emoji_packs.sql`, uygulamanın listesi `server/api/stickers.mjs`), uygulama:
 `app/src/lib/emoji-live-core.ts` (katalogdan okuma), `app/src/lib/live/emoji-live.ts` (ekranlar için),
 `app/src/components/ReactionArt.tsx` (resimler).
@@ -17,6 +17,10 @@ Sunucu: `server/api/emoji.mjs` (tablolar `070_emoji_packs.sql`, uygulamanın lis
 | VIP seviyesi | 0–15; fiyatı 0 olan paket yalnız VIP ile açılır (VIP paketi gibi), fiyatlı pakette mağaza VIP'i denetler |
 | Rafta / Kapalı | Kapalı paket emoji panelinden ve mağazadan kalkar; gönderilmiş çıkartmaları mesajlarda çizilmeye devam eder |
 | Sıra | Paketlerin sırası (emoji panelinin sekmeleri ve mağaza) |
+
+**Sahne** (2 Aralık 2026): sahiplerin 9 animasyonu. Ücretsizdir, yalnız odada ayrı sekmededir ve yalnız mikrofonda oturan
+gönderir; gönderenin fotoğrafının üstünde bir kez, sonuna kadar oynar (`app/src/lib/stage-emoji.ts`). Art arda en az 3 sn
+beklenir. Eski APK bunu görmez. Hamle gibi satılmaz, ona çıkartma eklenmez; paketi ya da bir çıkartması kapatılabilir.
 
 Hamle odanın kendi paketidir (her çıkartması mikrofonlarda bir şey yapar): fiyat alamaz, ona çıkartma eklenmez.
 

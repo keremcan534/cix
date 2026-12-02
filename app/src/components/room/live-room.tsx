@@ -185,6 +185,7 @@ import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, knownF
 import { demoJoinMode, membershipOf, roomPeopleCount, type Membership } from '@/lib/room-follow';
 import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/media';
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
+import { STAGE_GAP_MS, isStage, stageStay } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { useApp, type MyRoom } from '@/store';
 import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
@@ -1770,8 +1771,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Seat emoji: plays over the sender's avatar, then clears itself (unless replaced by a newer one).
   const react = (uid: string, emoji: string, more?: Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms'>) => {
     const key = reactionKey();
-    setReactions((r) => ({ ...r, [uid]: { emoji, key, ...more } }));
-    setTimeout(() => setReactions((r) => (r[uid]?.key === key ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== uid)) : r)), more?.ms ?? REACTION_MS);
+    // A Sahne animation stays until it has played (lib/stage-emoji).
+    const ms = more?.ms ?? (more?.art ? undefined : stageStay(stickerIdOf(emoji)));
+    setReactions((r) => ({ ...r, [uid]: { emoji, key, ...more, ms } }));
+    setTimeout(() => setReactions((r) => (r[uid]?.key === key ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== uid)) : r)), ms ?? REACTION_MS);
   };
   // Hareketli on the mic: whatever the panel's Hareketli tabs send (a reaction, an effect gift, a full-screen effect)
   // also covers the sender's photo on their mic, as an Emoji-tab sticker does, on every phone, from the moment its
@@ -1789,6 +1792,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     [id],
   );
   // --- Hamle (lib/room-moves): a kiss or a punch to the mic beside mine, the dice, Taş Kağıt Makas ---------------
+  /** When I last sent a Sahne animation. */
+  const lastStage = useRef(0);
   const lastMoveFrom = useRef(new Map<string, number>());
   const measured = (v: HostInstance) => new Promise<MicRect | null>((done) => v.measureInWindow((x, y, w, h) => done(w ? { x, y, w, h } : null)));
   /** A kiss or a punch leaves `uid`'s mic for the mic on that side and lands on whoever sits there. */
@@ -3923,6 +3928,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                       const move = moveOfPick(stickerIdOf(e));
                       if (move) doMove(move);
                       return setEmojiOpen(false);
+                    }
+                    // Sahne: only from a mic, and not one after another.
+                    if (isStage(stickerIdOf(e))) {
+                      if (!amSeated) return showAlert('Önce mikrofona otur', 'Sahne animasyonları oturduğun mikrofonda oynar.');
+                      if (nowMs() - lastStage.current < STAGE_GAP_MS) return showAlert('Biraz yavaş', 'Birkaç saniye sonra yeniden gönderebilirsin.');
+                      lastStage.current = nowMs();
                     }
                     if (amSeated) {
                       tapHaptic();

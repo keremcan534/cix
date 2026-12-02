@@ -520,7 +520,7 @@ export const emojiRoutes = {
     }
     if (b.price !== undefined) {
       const price = priceOf(b.price);
-      if (price > 0 && cur.roomOnly) throw new HttpError(400, 'Hamle odanın kendi paketi: satılmaz');
+      if (price > 0 && cur.roomOnly) throw new HttpError(400, `${base.name} odanın kendi paketi: satılmaz`);
       cols.price = as(price, base?.price);
     }
     if (b.minVip !== undefined) cols.min_vip = as(vipOf(b.minVip), base?.minVip);
@@ -621,7 +621,7 @@ export const emojiRoutes = {
     writeLimit(a);
     const b = await readJson(req, 4096);
     const pack = livePack(packId(b.pack));
-    if (pack.roomOnly) throw new HttpError(400, 'Hamle paketine çıkartma eklenmez: her çıkartması odada bir şey yapar');
+    if (pack.roomOnly) throw new HttpError(400, `${PACKS_BY_ID.get(pack.id).name} paketine çıkartma eklenmez: yalnız uygulamanın kendi çıkartmaları durur`);
     if (pack.stickers.length >= EMOJI_LIMITS.stickersMax) throw new HttpError(400, `Bir pakette en çok ${EMOJI_LIMITS.stickersMax} çıkartma olabilir`);
     const name = nameOf(b.name);
     const emoji = emojiOf(b.emoji, '🙂');
@@ -654,7 +654,7 @@ export const emojiRoutes = {
     const cols = {};
     if (b.pack !== undefined) {
       const to = livePack(packId(b.pack));
-      if (to.roomOnly || (base?.pack.roomOnly && to.id !== base.pack.id)) throw new HttpError(400, 'Hamle çıkartmaları yalnız kendi paketinde durur');
+      if (to.roomOnly || (base?.pack.roomOnly && to.id !== base.pack.id)) throw new HttpError(400, `${to.roomOnly ? PACKS_BY_ID.get(to.id).name : base.pack.name} çıkartmaları yalnız kendi paketinde durur`);
       if (to.id !== cur.pack) {
         if (to.stickers.length >= EMOJI_LIMITS.stickersMax) throw new HttpError(400, `Bir pakette en çok ${EMOJI_LIMITS.stickersMax} çıkartma olabilir`);
         cols.pack_id = base && to.id === base.pack.id ? null : to.id;

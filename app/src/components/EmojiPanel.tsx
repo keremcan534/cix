@@ -14,6 +14,7 @@ import { isLive, isSentAnim, useAnimations } from '@/lib/animations';
 import { VIP_SOON, animIdOf, animKey, emojiTabPacks, favourites, lastTab, notePick, openTab, panelTabs, pickCounts, setLastTab, type PanelKind, type PanelTab } from '@/lib/emoji-panel';
 import { useLiveCatalog } from '@/lib/live/catalog-live';
 import { livePackOf, livePacks, liveSticker } from '@/lib/live/emoji-live';
+import { isStage } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { showAlert } from '@/lib/alert';
 import { useApp } from '@/store';
@@ -140,9 +141,9 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const micFxList = catalog.filter((a) => a.display_type === 'mic_effect' && isLive(a) && a.is_free === !paidAnim);
 
   /** A sticker's picture; a Hamle pick to one side carries an arrow for that side. */
-  const art = (x: Sticker) => (
+  const art = (x: Sticker, size = 40) => (
     <View>
-      <StickerArt id={x.id} size={40} />
+      <StickerArt id={x.id} size={size} />
       {/-(sol|sag)$/.test(x.id) && (
         <View style={[styles.moveArrow, x.id.endsWith('-sol') ? { left: -8 } : { right: -8 }]}>
           <Ionicons name={x.id.endsWith('-sol') ? 'arrow-back' : 'arrow-forward'} size={11} color="#fff" />
@@ -153,7 +154,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   /** A Hamle pick does something, so it says what: its name under the picture. */
   const moveCell = (x: Sticker) => (
     <Pressable key={x.id} onPress={() => pick(stickerToken(x.id))} style={styles.moveCell} accessibilityRole="button" accessibilityLabel={x.name}>
-      {art(x)}
+      {art(x, isStage(x.id) ? 60 : 40)}
       <Text style={styles.moveName} numberOfLines={2}>
         {x.name}
       </Text>

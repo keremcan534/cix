@@ -508,6 +508,25 @@ export const STICKER_PACKS: StickerPack[] = [
       st('penguen-cosku', 'Coşku', '🤩'),
     ],
   },
+  {
+    // Sahne (owners, 2 Dec 2026): the owners' own animations, free, sent only by someone on a mic; each plays once over
+    // the sender's photo (lib/stage-emoji). Room only, in a tab of its own.
+    id: 'sahne',
+    name: 'Sahne',
+    price: 0,
+    roomOnly: true,
+    stickers: [
+      st('sahne-dj-panda', 'DJ Panda', '🐼'),
+      st('sahne-zip-zip-tavsan', 'Zıp Zıp Tavşan', '🐰'),
+      st('sahne-disco-kedi', 'Disco Kedi', '🐱'),
+      st('sahne-civciv-shuffle', 'Civciv Shuffle', '🐤'),
+      st('sahne-minik-ejderha', 'Minik Ejderha', '🦖'),
+      st('sahne-dansci-ayicik', 'Dansçı Ayıcık', '🐻'),
+      st('sahne-yakutun-nabzi', 'Yakutun Nabzı', '❤️'),
+      st('sahne-ates-dalgasi', 'Ateş Dalgası', '🔥'),
+      st('sahne-patron-aura', 'Patron Aura', '👑'),
+    ],
+  },
 ];
 export const ALL_STICKERS: Sticker[] = STICKER_PACKS.flatMap((p) => p.stickers);
 export const stickerById = (id: string) => ALL_STICKERS.find((s) => s.id === id);

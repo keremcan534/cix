@@ -44,7 +44,7 @@ describe('Emoji paneli: sekmeler', () => {
     const { panelTabs, VIP_SOON } = await pure();
     assert.deepEqual(
       panelTabs(true).map((t) => `${t.kind}:${t.id}`),
-      ['sabit:emoji', 'fav:fav', 'vip:fun', 'vip:love', 'vip:animals', 'vip:vip', 'vip:anim', 'vip:voice', 'vip:tea', 'vip:feels', 'vip:party', 'vip:costume', 'vip:penguen'],
+      ['sabit:emoji', 'sabit:sahne', 'fav:fav', 'vip:fun', 'vip:love', 'vip:animals', 'vip:vip', 'vip:anim', 'vip:voice', 'vip:tea', 'vip:feels', 'vip:party', 'vip:costume', 'vip:penguen'],
     );
     assert.equal(VIP_SOON, true);
   });
