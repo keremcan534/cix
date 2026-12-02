@@ -105,6 +105,7 @@ import { liveSticker } from '@/lib/live/emoji-live';
 import { useLiveRoomSync } from '@/lib/live/room';
 import { newPeerBudget } from '@/lib/live/peer-budget';
 import { peerName } from '@/lib/live/peer-name';
+import { newTalkers } from '@/lib/live/talkers';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
 import { onServerAfk, onServerChatClear, onServerCouple, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
@@ -573,7 +574,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [camOn, setCamOn] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const inboxUnread = useInboxUnread();
-  const [speaking, setSpeaking] = useState<Set<string>>(new Set());
+  // Who is talking: each seat follows its own person, so talking never draws the whole room again (lib/live/talkers).
+  const [talkers] = useState(newTalkers);
   // Entry banners on screen, one at a time (lib/entry-queue): mine when I come in, then the entrances I see while I'm
   // here, each with the entering person's own look (or a bonded pair's joint banner), never mine.
   const [entries, setEntries] = useState<EntryLine<EntryShow>>(() => emptyEntryLine());
@@ -1264,7 +1266,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const sid = toServer(uid);
       addMsg({ system: true, text: `${sid ? peerName(sid, name) : name} odadan ayrıldı` });
     },
-    setSpeaking: (ids) => setSpeaking((prev) => (prev.size === ids.size && [...ids].every((u) => prev.has(u)) ? prev : ids)),
+    setSpeaking: talkers.set,
     onSignal: (from, msg: RoomSignal) => {
       if (blocked.has(from)) return;
       // A sender past their budget (a modified app flooding the room, lib/live/peer-budget): dropped before anything is drawn.
@@ -1912,11 +1914,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const next = new Set<string>();
       seatedKey.split(',').forEach((uid) => uid && !mutedUsers.has(uid) && Math.random() < 0.35 && next.add(uid));
       if (amSeated && sending && Math.random() < 0.5) next.add('me');
-      // Same talkers as last tick (often nobody): keep the old Set so the whole room doesn't re-render.
-      setSpeaking((prev) => (prev.size === next.size && [...next].every((u) => prev.has(u)) ? prev : next));
+      talkers.set(next);
     }, 900);
     return () => clearInterval(t);
-  }, [seatedKey, amSeated, sending, mutedUsers, visible, real]);
+  }, [seatedKey, amSeated, sending, mutedUsers, visible, real, talkers]);
 
   // Fake chat, joins, leaves and (in other rooms) other people's gifts. Everyone involved is a real member of
   // the room's presence (read live from the server, not from this render).
@@ -3604,7 +3605,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         host={host}
         vipLevel={uid === 'me' ? vipLevel : (uid ? (lookFor(uid)?.vipLevel ?? 0) : 0)}
         frameId={uid === 'me' ? equipped.frame : uid ? (lookFor(uid)?.frame ?? undefined) : undefined}
-        speaking={!!uid && speaking.has(uid)}
+        talkers={talkers}
         muted={uid === 'me' ? !sending : !!uid && peersMicOff.has(uid)}
         modMuted={!!uid && mutedUsers.has(uid)}
         invitee={!uid && slots[i]?.state === 'invited' && slots[i].invitee ? userById(slots[i].invitee!).name : undefined}
@@ -3653,21 +3654,21 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <>
         {bossOn && (
           <View style={[styles.topRow, { marginTop: 6 }]}>
-            <BossSeat userId={bossId} speaking={!!bossId && speaking.has(bossId)} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} />
+            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} />
           </View>
         )}
         <TeamArena pk={teamPk} seats={allSeats} boss={bossId} width={win.width} canManage={canManage && !offline} renderSeat={(i, slot) => renderSeat(i, { slot })} />
       </>
     ) : strip || !f ? (
       <View style={styles.micStrip}>
-        {bossOn && <BossSeat userId={bossId} speaking={!!bossId && speaking.has(bossId)} onPress={onBossPress} mini={stripSlot} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} />}
+        {bossOn && <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} mini={stripSlot} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} />}
         {allSeats.map((_, i) => renderSeat(i, { host: i === 0 && hostSeat, grid: stripSlot, mini: true }))}
       </View>
     ) : layout ? (
       <>
         {bossOn && (
           <View style={[styles.topRow, { marginTop: 6 }]}>
-            <BossSeat userId={bossId} speaking={!!bossId && speaking.has(bossId)} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
+            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
           </View>
         )}
         <StageLayout
@@ -3687,7 +3688,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         {/* The Patron seat has the row above the mics to itself, in the middle. */}
         {bossOn && (
           <View style={styles.topRow}>
-            <BossSeat userId={bossId} speaking={!!bossId && speaking.has(bossId)} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
+            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
           </View>
         )}
         {/* Every mic, the host's first, `f.cols` to a row (equal widths, no gap): full rows, the same seats for every

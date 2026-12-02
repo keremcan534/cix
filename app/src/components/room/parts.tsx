@@ -32,6 +32,7 @@ import { PK_LINE, nameLine, nameSize } from '@/lib/seat-fit';
 import { ringReach, seatRoom } from '@/lib/seat-cell';
 import { PILL_GAP, pkPillBox, pkPillFill, pkPointsText } from '@/lib/pk';
 import { compact } from '@/lib/compact';
+import { useTalking, type Talkers } from '@/lib/live/talkers';
 import { levelsLive, voiceLevel } from '@/lib/live/voice-level';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { BounceBadge } from '@/components/fx/bounce-badge';
@@ -57,7 +58,7 @@ export function Seat({
   host,
   vipLevel,
   frameId,
-  speaking,
+  talkers,
   muted,
   staff,
   seatColor,
@@ -96,7 +97,8 @@ export function Seat({
   host: boolean;
   vipLevel: number;
   frameId?: string;
-  speaking: boolean;
+  /** Who talks in the room now (lib/live/talkers): the seat follows its own person; none: never talking. */
+  talkers?: Talkers;
   muted: boolean;
   /** The staff mark, before the name (components/room/role-mark RoleIcon), never on the photo. */
   staff?: StaffMark | null;
@@ -154,6 +156,7 @@ export function Seat({
   enterDelay?: number;
   onPress: () => void;
 }) {
+  const speaking = useTalking(talkers, userId);
   // The ring around a speaker grows and glows with their voice (lib/live/voice-level). The demo's rooms have no
   // voices: while someone "talks" there, the level flickers the way speech does.
   const level = userId ? voiceLevel(userId) : voiceLevel('');

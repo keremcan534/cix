@@ -38,6 +38,7 @@ import { CONTACT_TITLE, contactRefusal, refusalTitle } from '@/lib/contact-filte
 import * as api from '@/lib/api';
 import type { ServerOwnerStats } from '@/lib/api';
 import { message as errorText } from '@/lib/live';
+import { useTalking, type Talkers } from '@/lib/live/talkers';
 import { WELCOME_VAR, parseWelcomeEditor, previewWelcome, welcomeHelp, welcomeLock, type RoomWelcomeEditor } from '@/lib/room-welcome';
 import type { JoinMode, Membership } from '@/lib/room-follow';
 import { defaultMicQueue } from '@/lib/room-invites';
@@ -1259,7 +1260,7 @@ function LiveLock({ live, lockOpen, level }: { live: LiveRoomSettings; lockOpen:
 // --- Boss seat ("Patron Koltuğu") ---------------------------------------------------------
 export function BossSeat({
   userId,
-  speaking,
+  talkers,
   onPress,
   mini,
   reaction,
@@ -1268,7 +1269,8 @@ export function BossSeat({
   pkPoints,
 }: {
   userId: string | null;
-  speaking: boolean;
+  /** Who talks in the room now (lib/live/talkers). */
+  talkers: Talkers;
   onPress: () => void;
   /** Küçült: a small gold ring in the mic strip (`size` its avatar, `width` its slot). */
   mini?: { size: number; width: number };
@@ -1280,6 +1282,7 @@ export function BossSeat({
   /** A PK runs and the holder is in it (a speaking seat): their points under the name, like on any mic. */
   pkPoints?: number;
 }) {
+  const speaking = useTalking(talkers, userId);
   const u = userId ? userById(userId) : null;
   if (mini) {
     const ring = mini.size + 6;
