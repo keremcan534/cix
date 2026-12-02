@@ -42,7 +42,7 @@ export const Tile = memo(function Tile({ id, w, okey, lift }: { id: number; w: n
             </>
           )}
         </View>
-        <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.85)', 'rgba(255,255,255,0)']} style={p.tileLight} />
+        <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']} style={p.tileLight} />
       </View>
     </View>
   );
@@ -100,7 +100,7 @@ export const Card = memo(function Card({ id, w, dim }: { id: number; w: number; 
           <Image source={ART.suits[suit]} style={{ width: w * (rank === 0 ? 0.42 : 0.5), height: w * (rank === 0 ? 0.42 : 0.5), tintColor: ink }} />
         </View>
       )}
-      <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.7)', 'rgba(255,255,255,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: '30%', borderTopLeftRadius: r, borderTopRightRadius: r }} />
+      <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: '30%', borderTopLeftRadius: r, borderTopRightRadius: r }} />
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, borderWidth: 1, borderColor: 'rgba(150,110,40,0.45)' }]} />
       {dim && <View style={[StyleSheet.absoluteFill, { borderRadius: r, backgroundColor: 'rgba(20,8,14,0.5)' }]} />}
     </View>

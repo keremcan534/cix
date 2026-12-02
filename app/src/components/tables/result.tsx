@@ -20,7 +20,7 @@ function title(t: GameTable) {
   const mine = t.mySeat >= 0 && t.winners.includes(t.mySeat);
   const names = t.winners.map((w) => nameOf(t, w)).join(' ve ');
   if (mine) return t.winners.length > 1 ? 'Takımın kazandı!' : t.done ? 'Kazandın!' : 'El senin!';
-  return t.done ? `${names} kazandı` : `El: ${names}`;
+  return t.done ? `${names} kazandı` : `Eli ${names} aldı`;
 }
 /** What the hand gave each seat, where the game says so. */
 function handPoints(t: GameTable, seat: number): number | null {
@@ -33,12 +33,15 @@ function lines(t: GameTable): string[] {
   if (t.game === 'okey') {
     const f = t.pub?.finish;
     if (!f) return ['Ortadaki taşlar bitti; kimse puan almadı.'];
-    return [`${nameOf(t, f.seat)} ${f.kind === 'pairs' ? 'çiftle' : 'seriyle'} bitti${f.okey ? ', okey atarak' : ''}: +${f.points} puan`];
+    const how = `${f.kind === 'pairs' ? 'çiftle' : 'seriyle'}${f.okey ? ', okey atarak' : ''}`;
+    return [f.seat === t.mySeat ? `Eli ${how} bitirdin: +${f.points} puan` : `${nameOf(t, f.seat)} eli ${how} bitirdi: +${f.points} puan`];
   }
   if (t.game === 'batak') {
     const p = t.pub;
     if (!p?.result || p.bidder < 0) return [];
-    return [`${nameOf(t, p.bidder)} ${p.bid} dedi, ${p.tricks[p.bidder]} el aldı: ${p.result.made ? 'sözünü tuttu' : 'battı'}`];
+    const took = p.tricks[p.bidder];
+    if (p.bidder === t.mySeat) return [`${p.bid} dedin, ${took} el aldın: ${p.result.made ? 'sözünü tuttun' : 'battın'}`];
+    return [`${nameOf(t, p.bidder)} ${p.bid} dedi, ${took} el aldı: ${p.result.made ? 'sözünü tuttu' : 'battı'}`];
   }
   const r = t.pub?.result;
   if (!r) return [];

@@ -22,7 +22,7 @@ import { tableAct, useRoomTable, useTableOpen } from '@/lib/live/tables';
 import { playTable, setTableSound, useTableSound } from '@/lib/table-sound';
 import { GAME_NAME, isMyTurn, matchText, mayHost, type GameTable } from '@/lib/tables/view';
 import type * as api from '@/lib/api';
-import { fonts } from '@/theme';
+import { fonts, SCRIM } from '@/theme';
 
 type Props = { roomId: string; me: string | null; staff: boolean; visible: boolean; onClose: () => void };
 export function TableScreen(p: Props) {
@@ -275,8 +275,8 @@ const s = StyleSheet.create({
   waitText: { textAlign: 'center', color: 'rgba(255,255,255,0.82)', fontSize: 14, lineHeight: 19, fontWeight: '600' },
   say: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: 'rgba(20,6,13,0.95)', borderWidth: 1, borderColor: GOLD.mid, zIndex: 25 },
   sayText: { textAlign: 'center', color: '#FFFFFF', fontSize: 13, lineHeight: 18, fontWeight: '700' },
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  sheet: { borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  scrim: { flex: 1, backgroundColor: SCRIM },
+  sheet: { borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1.5, borderColor: GOLD.mid, boxShadow: '0 -14px 40px rgba(0,0,0,0.75)', padding: 18, position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', maxWidth: 560, alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, height: 52, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)' },
   rowText: { color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontWeight: '700' },
 });

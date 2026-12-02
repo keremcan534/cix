@@ -15,7 +15,7 @@ import { isMyTurn, placeOf, type BatakTable, type Place } from '@/lib/tables/vie
 import { fonts } from '@/theme';
 
 type Move = (move: Record<string, number | string>) => Promise<boolean>;
-const TRICK_W = 54;
+const TRICK_W = 62;
 
 export function BatakBoard({ t, onSit, onMove, width }: { t: BatakTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
   const p = t.pub;
@@ -181,20 +181,20 @@ function Hand({ t, width, onMove }: { t: BatakTable; width: number; onMove: Move
 }
 
 const SPOT: Record<Place, ViewStyle> = {
-  bottom: { left: 46, top: 74 },
-  right: { left: 92, top: 37 },
-  top: { left: 46, top: 0 },
-  left: { left: 0, top: 37 },
+  bottom: { left: 54, top: 92 },
+  right: { left: 108, top: 46 },
+  top: { left: 54, top: 0 },
+  left: { left: 0, top: 46 },
 };
 const b = StyleSheet.create({
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  trick: { width: 146, height: 74 + cardHeight(TRICK_W) },
+  trick: { width: 108 + TRICK_W, height: 92 + cardHeight(TRICK_W) },
   played: { position: 'absolute' },
   trump: { position: 'absolute', left: 34, top: 36, alignItems: 'center', gap: 2 },
   trumpText: { color: GOLD.light, fontSize: 11, lineHeight: 15, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
   suit: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF6E2', borderWidth: 1.5, borderColor: GOLD.mid, boxShadow: '0 2px 6px rgba(0,0,0,0.5)' },
   say: { color: GOLD.light, fontSize: 18, lineHeight: 24, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 6 },
-  ask: { alignItems: 'center', gap: 8, marginTop: 6 },
+  ask: { alignItems: 'center', gap: 8, marginTop: 10 },
   askText: { color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontFamily: fonts.display },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 8 },
   chip: { minWidth: 46, height: 46, paddingHorizontal: 10, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' },

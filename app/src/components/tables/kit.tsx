@@ -282,9 +282,40 @@ export function GoldRain({ height }: { height: number }) {
   );
 }
 
+const RAYS = Array.from({ length: 18 }, (_, i) => ({ turn: (i * 360) / 18 + ((i * 7) % 9), far: 120 + ((i * 37) % 70), size: i % 3 ? 5 : 9, color: ['#FFE9B0', '#FFFFFF', '#FF6FA8'][i % 3] }));
+/** Sparks thrown out from the word as it lands. */
+function Rays() {
+  const [v] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const a = Animated.timing(v, { toValue: 1, duration: 950, delay: 120, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [v]);
+  return (
+    <>
+      <Animated.View style={[k.shock, { opacity: v.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 0.9, 0] }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.3, 2.6] }) }] }]} />
+      {RAYS.map((r, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            position: 'absolute',
+            width: r.size * 3,
+            height: r.size,
+            borderRadius: r.size,
+            backgroundColor: r.color,
+            boxShadow: `0 0 10px 2px ${r.color}`,
+            opacity: v.interpolate({ inputRange: [0, 0.08, 0.7, 1], outputRange: [0, 1, 0.9, 0] }),
+            transform: [{ rotate: `${r.turn}deg` }, { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [20, r.far] }) }, { scaleX: v.interpolate({ inputRange: [0, 1], outputRange: [1.6, 0.4] }) }],
+          }}
+        />
+      ))}
+    </>
+  );
+}
+
 /** A big gold word over the table ("PİŞTİ!"): it bursts in, stands and goes. */
 export function Burst({ text, sub }: { text: string; sub?: string }) {
-  const { still } = useTableFx();
+  const { still, fx } = useTableFx();
   const [v] = useState(() => new Animated.Value(still ? 1 : 0));
   useEffect(() => {
     if (still) return;
@@ -292,6 +323,7 @@ export function Burst({ text, sub }: { text: string; sub?: string }) {
   }, [v, still]);
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, k.burstBox]}>
+      {fx && <Rays />}
       <Animated.View style={{ alignItems: 'center', opacity: v.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] }) }, { rotate: '-6deg' }] }}>
         <View style={k.burstGlow} />
         <Text style={k.burst}>{text}</Text>
@@ -304,7 +336,7 @@ export function Burst({ text, sub }: { text: string; sub?: string }) {
 const k = StyleSheet.create({
   table: { flex: 1, borderRadius: R, boxShadow: '0 18px 40px rgba(0,0,0,0.6)' },
   ring: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
-  woodLight: { position: 'absolute', left: 14, right: 14, top: 3, height: 10, borderTopLeftRadius: R, borderTopRightRadius: R },
+  woodLight: { position: 'absolute', left: R, right: R, top: 3, height: 10 },
   face: { position: 'absolute', left: 15, right: 15, top: 15, bottom: 15, borderRadius: R - 14, overflow: 'hidden' },
   emblemBox: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   emblem: { width: 190, height: 190, tintColor: '#FFE9B0', opacity: 0.06 },
@@ -330,6 +362,7 @@ const k = StyleSheet.create({
   glassOn: { borderColor: GOLD.base, backgroundColor: 'rgba(242,199,110,0.16)' },
   glassText: { color: '#FFFFFF', fontSize: 13, lineHeight: 17, fontWeight: '700' },
   burstBox: { alignItems: 'center', justifyContent: 'center', zIndex: 20 },
+  shock: { position: 'absolute', width: 130, height: 130, borderRadius: 65, borderWidth: 4, borderColor: '#FFE9B0', boxShadow: '0 0 30px 6px rgba(255,190,90,0.7)' },
   burstGlow: { position: 'absolute', width: 200, height: 90, borderRadius: 60, top: -8, backgroundColor: 'rgba(255,190,90,0.28)', boxShadow: '0 0 60px 30px rgba(255,190,90,0.35)' },
   burst: { color: GOLD.light, fontSize: 48, lineHeight: 58, fontFamily: fonts.display, letterSpacing: 2, textShadowColor: '#7A3B00', textShadowRadius: 8, textShadowOffset: { width: 0, height: 3 } },
   burstSub: { color: '#FFFFFF', fontSize: 18, lineHeight: 24, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 6 },

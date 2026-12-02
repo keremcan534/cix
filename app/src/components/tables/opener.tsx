@@ -113,15 +113,17 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
                 <Image source={ART.suits[TONE[g].emblem]} style={p.ghost} />
                 <EdgeLight strength={0.4} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={p.gameName}>{GAME_NAME[g]}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={p.gameName}>{GAME_NAME[g]}</Text>
+                    {on && (
+                      <View style={p.check}>
+                        <Ionicons name="checkmark" size={14} color={GOLD.ink} />
+                      </View>
+                    )}
+                  </View>
                   <Text style={p.gameAbout}>{ABOUT[g]}</Text>
                 </View>
                 <Sample game={g} />
-                {on && (
-                  <View style={p.check}>
-                    <Ionicons name="checkmark" size={14} color={GOLD.ink} />
-                  </View>
-                )}
               </View>
             </LinearGradient>
           </PressableScale>
@@ -134,9 +136,11 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
             {o.values.map(({ v, text }) => {
               const on = opts[game][o.key] === v;
               return (
-                <PressableScale key={v} onPress={() => (tapHaptic(), setOpts((x) => ({ ...x, [game]: { ...x[game], [o.key]: v } })))} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[p.opt, on && p.optOn]}>
-                  <Text style={[p.optText, on && { color: GOLD.ink }]}>{text}</Text>
-                </PressableScale>
+                <View key={v} style={{ flex: 1 }}>
+                  <PressableScale onPress={() => (tapHaptic(), setOpts((x) => ({ ...x, [game]: { ...x[game], [o.key]: v } })))} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[p.opt, on && p.optOn]}>
+                    <Text style={[p.optText, on && { color: GOLD.ink }]}>{text}</Text>
+                  </PressableScale>
+                </View>
               );
             })}
           </View>
@@ -158,10 +162,10 @@ const p = StyleSheet.create({
   gameName: { color: '#FFFFFF', fontSize: 22, lineHeight: 28, fontFamily: fonts.display },
   gameAbout: { color: 'rgba(255,255,255,0.8)', fontSize: 13, lineHeight: 18, fontWeight: '600' },
   sample: { flexDirection: 'row', alignItems: 'center' },
-  check: { position: 'absolute', right: 10, top: 10, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: GOLD.base },
+  check: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: GOLD.base },
   optLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 13, lineHeight: 18, fontWeight: '700' },
   opts: { flexDirection: 'row', gap: 8 },
-  opt: { flex: 1, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+  opt: { height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
   optOn: { backgroundColor: GOLD.base, borderColor: GOLD.light },
   optText: { color: '#FFFFFF', fontSize: 14, lineHeight: 18, fontWeight: '800' },
   free: { textAlign: 'center', color: 'rgba(255,255,255,0.6)', fontSize: 12, lineHeight: 17 },

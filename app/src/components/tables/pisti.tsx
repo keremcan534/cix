@@ -13,7 +13,7 @@ import { cardName, tiltOf } from '@/lib/tables/cards';
 import { isMyTurn, placeOf, type PistiTable, type Place } from '@/lib/tables/view';
 
 type Move = (move: Record<string, number | string>) => Promise<boolean>;
-const PILE_W = 62;
+const PILE_W = 76;
 
 export function PistiBoard({ t, onSit, onMove, width }: { t: PistiTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
   const p = t.pub;
@@ -153,7 +153,7 @@ const q = StyleSheet.create({
   buriedText: { color: 'rgba(255,240,214,0.9)', fontSize: 12, lineHeight: 16, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 4 },
   taken: { position: 'absolute', gap: 2 },
   takenText: { color: GOLD.light, fontSize: 11, lineHeight: 15, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
-  dock: { marginTop: 12, gap: 8, alignItems: 'center' },
+  dock: { marginTop: 12, gap: 16, alignItems: 'center' },
   hand: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },
   hint: { color: 'rgba(255,255,255,0.75)', fontSize: 12, lineHeight: 16, fontWeight: '600' },
 });
