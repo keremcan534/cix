@@ -1797,6 +1797,28 @@ export function checkChange(key, before, after, ctx = {}) {
   REGISTRY[key].change?.(before, after, { raw: after, ...ctx });
 }
 
+/**
+ * Most coins Çevir may pay per diamond. A gift turns one coin into one diamond, so at a coin or more per diamond,
+ * gifting between two accounts and converting back makes coins (and diamonds to cash out) from nothing; the margin
+ * leaves room for diamonds that come on top of a gift. Today: 1.000 💎 = 230 coins.
+ */
+export const CEVIR_MAX_PER_DIAMOND = 0.9;
+const CEVIR_KEYS = ['exchange_usd_try', 'coin_value_tl', 'diamonds_per_usd'];
+
+/**
+ * Save-time rules across settings, after each key's own (checkChange): the Çevir settings together must keep Çevir
+ * under CEVIR_MAX_PER_DIAMOND. `next` is effectiveOf() the settings as they will be; `keys` the keys being saved
+ * (a save that touches none of them is not held up by them).
+ */
+export function checkCombination(next, keys) {
+  if (!CEVIR_KEYS.some((k) => keys.has(k))) return;
+  const per1000 = exchangeCoins(1000, next.exchange_usd_try, next.coin_value_tl, next.diamonds_per_usd);
+  if (exchangeCoins(1_000_000, next.exchange_usd_try, next.coin_value_tl, next.diamonds_per_usd) < CEVIR_MAX_PER_DIAMOND * 1_000_000) return;
+  bad(
+    `Bu değerlerle Çevir 1.000 elmasa ${fmt(per1000)} jeton verir; en çok ${fmt(CEVIR_MAX_PER_DIAMOND * 1000 - 1)} olabilir, yoksa hediye ve Çevir arasında jeton kendiliğinden çoğalır. ${CEVIR_KEYS.map((k) => REGISTRY[k].label).join(', ')} ayarlarını birlikte buna göre seç.`,
+  );
+}
+
 /** True when changing `key` from `before` (in effect now) to `after` (null = default) needs a second confirmation. */
 export const isBig = (key, before, after) => REGISTRY[key].big(before, after);
 

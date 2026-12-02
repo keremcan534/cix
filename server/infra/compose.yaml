@@ -16,7 +16,11 @@ services:
   postgres:
     image: postgres:17
     restart: unless-stopped
-    env_file: .env
+    # Only its own settings (from .env), not every secret: a change to another .env key then leaves it running.
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-}
     ports: ['127.0.0.1:5432:5432']
     volumes: ['pgdata:/var/lib/postgresql/data']
     shm_size: 256mb
@@ -46,8 +50,10 @@ services:
     image: livekit/livekit-server:v1.9.1
     restart: unless-stopped
     network_mode: host
-    # LIVEKIT_KEYS ("key: secret") comes from .env, the same pair the API signs tokens with.
-    env_file: .env
+    # LIVEKIT_KEYS ("key: secret") comes from .env, the same pair the API signs tokens with. Only that key: LiveKit
+    # faces the internet and never needs the other secrets, and another key's change leaves the rooms up.
+    environment:
+      LIVEKIT_KEYS: ${LIVEKIT_KEYS}
     command: ['--config', '/etc/livekit.yaml']
     volumes: ['./livekit.yaml:/etc/livekit.yaml:ro']
     logging: *logging
@@ -82,8 +88,10 @@ services:
     image: caddy:2.10
     restart: unless-stopped
     network_mode: host
-    # DOMAIN for the Caddyfile.
-    env_file: .env
+    # DOMAIN for the Caddyfile, and nothing else from .env (Caddy faces the internet). Unset or empty → the same
+    # address the Caddyfile falls back to.
+    environment:
+      DOMAIN: ${DOMAIN:-130-61-230-94.sslip.io}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

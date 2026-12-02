@@ -131,7 +131,12 @@ export function notify(userIds, { title, body, data = {} }) {
   line(userIds, data.type ?? 'note', data);
   if (!ENABLED || !userIds.length) return;
   (async () => {
-    const r = await db.query('SELECT token, kind FROM push_tokens WHERE user_id = ANY($1::uuid[])', [userIds]);
+    // Only phones whose session still exists (a revoked or signed-out one gets nothing); older rows have none.
+    const r = await db.query(
+      `SELECT p.token, p.kind FROM push_tokens p
+        WHERE p.user_id = ANY($1::uuid[]) AND (p.session_hash IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = p.session_hash))`,
+      [userIds],
+    );
     const of = (kind) => r.rows.filter((x) => x.kind === kind).map((x) => x.token);
     const n = { title, body, data };
     await Promise.all([
@@ -148,11 +153,11 @@ export const pushRoutes = {
     if (!['expo', 'fcm'].includes(kind)) throw new HttpError(400, 'Geçersiz bildirim anahtarı');
     if (typeof token !== 'string' || !(kind === 'fcm' ? FCM_TOKEN : TOKEN).test(token)) throw new HttpError(400, 'Geçersiz bildirim anahtarı');
     if (!PLATFORMS.includes(platform)) throw new HttpError(400, 'Geçersiz platform');
-    // A phone that signs in to another account moves its token there.
+    // A phone that signs in to another account moves its token there, and to the session it signed in with.
     await db.query(
-      `INSERT INTO push_tokens (token, user_id, platform, kind) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, kind = EXCLUDED.kind, updated_at = now()`,
-      [token, u.id, platform, kind],
+      `INSERT INTO push_tokens (token, user_id, platform, kind, session_hash) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, kind = EXCLUDED.kind, session_hash = EXCLUDED.session_hash, updated_at = now()`,
+      [token, u.id, platform, kind, u.session_hash ?? null],
     );
     return { registered: true };
   },

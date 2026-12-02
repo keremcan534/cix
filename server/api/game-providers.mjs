@@ -222,8 +222,9 @@ async function coinsBack(c, uid, spentRef, why, ref) {
     }
   }
   const total = lots.reduce((a, x) => a + x.amount, 0);
-  // No channel: the coins come back, none are created.
-  if (total) await move(c, uid, 'coin', total, why, ref, null, { detail: { lots } });
+  // No channel: the coins come back, none are created. detail.stake: the bet's coin row, which the finance panel's
+  // rollback names (finance-sync.mjs), so the game's revenue there is net of it.
+  if (total) await move(c, uid, 'coin', total, why, ref, null, { detail: { lots, stake: spentRef } });
   return total;
 }
 

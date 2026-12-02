@@ -46,6 +46,7 @@ import { setRoomFollow, useFollowedRooms } from '@/lib/live/room-follow';
 import { useJoinedRooms } from '@/lib/live/room-social';
 import { openEvents } from '@/components/events/open';
 import { myRoomMark, myRoomRows, type MyRoomRow } from '@/lib/room-follow';
+import { tasksDot } from '@/lib/task-center';
 import { SCRIM, TAB_BAR_HEIGHT, ThemeScope, fonts, makeStyles, useTheme } from '@/theme';
 import { Photo } from '@/components/photo';
 import { RoomCardSkeleton, Skeletons } from '@/components/fx/skeleton';
@@ -339,7 +340,8 @@ function QuickStrip({ coins, checkedInToday }: { coins: number; checkedInToday: 
   const items: { key: keyof typeof SHELF_ART; label: string; a11y?: string; onPress: () => void; dot?: boolean }[] = [
     { key: 'coins', label: coins.toLocaleString('tr-TR'), a11y: 'Cüzdan', onPress: () => router.push('/cuzdan') },
     ...(oneOnOneOpen() ? [{ key: 'match' as const, label: 'Hemen Tanış', onPress: () => router.push('/eslesme') }] : []),
-    { key: 'tasks', label: 'Görevler', onPress: () => router.push('/gorevler'), dot: !checkedInToday },
+    // Live: no check-in to claim yet (no server reward), so no dot calling for one (lib/task-center).
+    { key: 'tasks', label: 'Görevler', onPress: () => router.push('/gorevler'), dot: tasksDot(liveMode(), checkedInToday) },
   ];
   return (
     <View style={styles.shelf}>

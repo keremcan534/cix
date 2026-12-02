@@ -4,9 +4,19 @@
 //   POST /api/wallet/withdraw            { diamonds, method, details: { holder, account }, ref } → { user, replay, withdrawal }
 //   GET  /api/wallet/withdrawals                                       → { withdrawals, withdrawable, locked, rules, cashOut }
 //   GET  /api/wallet/cash-out                                          → { allowed, code, why }   may I take money out (streamer-rule.mjs)
-//   POST /api/wallet/withdrawals/cancel  { id }                        → { user, withdrawal }   (pending only)
+//   POST /api/wallet/withdrawals/cancel  { id }                        → { user, withdrawal }   (pending, not processing)
 //   GET  /api/admin/withdrawals?status=pending|paid|rejected|cancelled|all   (admin) → { playMoney, rows }
-//   POST /api/admin/withdrawals/decide   { id, approve, note }         (admin) → { withdrawal }
+//   POST /api/admin/withdrawals/start    { id, force?, note? }         (admin) → { withdrawal }   Ödemeye başla
+//   POST /api/admin/withdrawals/decide   { id, approve, note, force? } (admin) → { withdrawal }
+//
+// Paying (audit Dec 2026): staff first lock the request (start: processing_at/by), then send the bank transfer, then
+// mark it paid. Once locked the host can't cancel it (the diamonds would come back while the money is on its way),
+// another staffer can't start it too, and only its starter rejects it without force. The status stays 'pending'
+// (an older APK knows four statuses); `processing` is added. Starting re-checks the person: a live account ban
+// (account_banned) or no right to cash out now (not_eligible, streamer-rule.mjs) is refused unless staff send
+// force with a note (a request opened before a rule changed stays payable, docs/YAYINCI_KURALLARI.md); audited.
+// Every new request is told to its owner (SimilarClub Sistem, category withdrawal), with the account's last digits
+// and whether it was ever paid to before, so a stolen session can't cash out unseen.
 //
 // Only unlocked diamonds can be asked for (wallet.mjs spendDiamonds), between WITHDRAW.minDiamonds and
 // maxDiamonds, at most weeklyDiamonds in 7 days, one open request per person. The largest request and the
@@ -24,11 +34,14 @@
 // Play money (wallet.mjs PLAY_MONEY, everHadPlayMoney): on a server with test top-ups or sandbox purchases, or
 // on a database that ever held play coins, requests can be made, cancelled and rejected but never paid.
 // Finance Control gets no event for this: its ingest has no payout type, and payouts are booked there.
-import { HttpError, auth, claimRef, clientIp, db, int, move, once, readJson, selfUser, text, tx } from './core.mjs';
+import { HttpError, auth, claimRef, clientIp, db, int, liveBan, move, once, readJson, selfUser, text, tx } from './core.mjs';
 import { WITHDRAW, diamondValueUsd, payoutTl } from './catalog.mjs';
+import { queueEvent, withdrawalPayout } from './finance-sync.mjs';
 import { live } from './live-settings.mjs';
 import { notify } from './push.mjs';
+import { ownAccounts, panelDetail } from './panel.mjs';
 import { assertCashOut, cashOutOf } from './streamer-rule.mjs';
+import { systemNotice } from './system-notices.mjs';
 import { idName } from './verify.mjs';
 import { holderMatches } from './verify-rules.mjs';
 import { PLAY_MONEY, diamondState, everHadPlayMoney, spendDiamonds } from './wallet.mjs';
@@ -86,6 +99,8 @@ const view = (w) => ({
   // The holder against the name on the verified ID document (verify-rules.mjs holderMatches): null without one.
   holderMatchesId: w.holder_matches_id ?? null,
   status: w.status,
+  // Staff locked it to pay it (start): it can't be cancelled any more. Still 'pending' for an older APK.
+  processing: w.status === 'pending' && !!w.processing_at,
   statusLabel: STATUS_LABEL[w.status],
   note: w.note,
   createdAt: w.created_at,
@@ -118,6 +133,31 @@ async function lockRequest(c, id, owner = null) {
   if (!pre || (owner && pre.user_id !== owner)) throw new HttpError(404, 'Talep bulunamadı');
   await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [pre.user_id]);
   return (await c.query('SELECT * FROM withdrawals WHERE id = $1 FOR UPDATE', [id])).rows[0];
+}
+
+/** Whether this person was ever paid to this account before (requests older than `beforeId`). */
+async function paidBefore(q, userId, method, account, beforeId) {
+  const r = await q.query(`SELECT 1 FROM withdrawals WHERE user_id = $1 AND status = 'paid' AND method = $2 AND ${IBAN_KEY} = $3 AND id < $4 LIMIT 1`, [userId, method, ibanKey(account), beforeId]);
+  return r.rowCount > 0;
+}
+/** The account's last 4 characters, for the owner's notice. */
+const lastFour = (account) => `…${ibanKey(account).slice(-4)}`;
+
+/** The ban that keeps this person out now, as staff see it, or null. */
+export const banOf = (b) => (b ? { type: b.sanction_type, reason: b.reason_title, until: b.is_permanent ? null : b.expires_at, permanent: !!b.is_permanent } : null);
+/** How long the ban lasts, as staff read it in a refusal. */
+export const banUntilText = (ban) => (ban.until ? `${new Date(ban.until).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })} tarihine kadar` : 'süresiz');
+
+/**
+ * Nobody decides their own payout (panel#7): a request of one of the app accounts the panel says are this staff
+ * member's own (X-Panel-User appUsers) is refused; another staff member decides it.
+ */
+function notOwnRequest(a, w) {
+  if (w.user_id === a.id) throw new HttpError(403, 'Kendi çekim talebine karar veremezsin');
+  if (ownAccounts(a).includes(w.user_id))
+    throw Object.assign(new HttpError(409, 'Bu çekim talebi panelde senin adına kayıtlı bir uygulama hesabının. Kendi talebine karar veremezsin; başka bir yetkili karar versin.'), {
+      extra: { code: 'own_account' },
+    });
 }
 
 /** The held diamonds go back to the account (cancel or rejection). */
@@ -159,6 +199,19 @@ export const withdrawRoutes = {
       await spendDiamonds(c, u.id, n, 'Para çekme talebi', b.ref, null, { channel: 'cekim', detail: { withdrawal: Number(w.rows[0].id), usd } });
     });
     const w = (await db.query('SELECT * FROM withdrawals WHERE user_id = $1 AND ref = $2', [u.id, b.ref])).rows[0];
+    if (w && !out.replay) {
+      // Told to the owner after the commit, once per request (ref): a stolen session can't cash out unseen.
+      const fresh = !(await paidBefore(db, u.id, w.method, w.account, w.id));
+      await systemNotice({
+        target: u.id,
+        category: 'withdrawal',
+        ref: `withdraw:${w.id}`,
+        title: 'Para çekme talebin alındı',
+        body: `${fmt(Number(w.diamonds))} elmas için çekim talebi açıldı. Ödeme hesabı: ${w.holder}, ${w.method === 'iban' ? 'IBAN ' : ''}${lastFour(w.account)}.${fresh ? ' Bu hesaba ilk kez ödeme isteniyor.' : ''} Bu talebi sen açmadıysan hemen Para Çek ekranından iptal et ve Destek'e yaz.`,
+        data: { withdrawal: Number(w.id) },
+        link: '/yayinci/cek',
+      });
+    }
     return { ...out, withdrawal: w ? view(w) : null };
   },
 
@@ -188,6 +241,8 @@ export const withdrawRoutes = {
     return tx(async (c) => {
       const w = await lockRequest(c, id, u.id);
       if (w.status !== 'pending') throw new HttpError(409, 'Bu talep artık iptal edilemez');
+      if (w.processing_at)
+        throw Object.assign(new HttpError(409, "Ödemen işleme alındı, para gönderiliyor; talep artık iptal edilemez. Bir sorun varsa Destek'e yaz."), { extra: { code: 'processing' } });
       const done = (await c.query("UPDATE withdrawals SET status = 'cancelled', decided_by = $2, decided_at = now() WHERE id = $1 RETURNING *", [id, u.id])).rows[0];
       await giveBack(c, w, 'Para çekme talebi iptal edildi', null);
       const me = (await c.query('SELECT * FROM users WHERE id = $1', [u.id])).rows[0];
@@ -200,15 +255,18 @@ export const withdrawRoutes = {
     const status = url.searchParams.get('status') || 'pending';
     if (status !== 'all' && !STATUSES.includes(status)) throw new HttpError(400, 'Geçersiz durum');
     const r = await db.query(
-      `SELECT w.*, u.name, u.phone, u.public_no,
-              (SELECT i.doc_name FROM identity_checks i WHERE i.user_id = w.user_id AND i.kind = 'id' AND i.status = 'approved' ORDER BY i.id DESC LIMIT 1) AS id_name
-         FROM withdrawals w JOIN users u ON u.id = w.user_id
+      `SELECT w.*, u.name, u.phone, u.public_no, pb.name AS processing_name,
+              (SELECT i.doc_name FROM identity_checks i WHERE i.user_id = w.user_id AND i.kind = 'id' AND i.status = 'approved' ORDER BY i.id DESC LIMIT 1) AS id_name,
+              NOT EXISTS (SELECT 1 FROM withdrawals o WHERE o.user_id = w.user_id AND o.id < w.id AND o.status = 'paid' AND o.method = w.method
+                            AND upper(regexp_replace(o.account, '\\s', '', 'g')) = upper(regexp_replace(w.account, '\\s', '', 'g'))) AS new_account
+         FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN users pb ON pb.id = w.processing_by
         WHERE ($1 = 'all' OR w.status = $1) ORDER BY w.id ${status === 'pending' ? 'ASC' : 'DESC'} LIMIT 200`,
       [status],
     );
     const playMoney = PLAY_MONEY || (await everHadPlayMoney(db));
     // Warnings for staff (owners, 26 Nov 2026): other accounts with this IBAN, and other accounts whose payout requests
-    // or sign-ins came from the same internet address (a home Wi-Fi; mobile lines share addresses, so only a hint).
+    // came from the same internet address (a home Wi-Fi; mobile lines share addresses, so only a hint). Sign-ins are
+    // not compared: sessions keep no address.
     const ids = r.rows.map((w) => Number(w.id));
     const same = ids.length
       ? (
@@ -224,6 +282,27 @@ export const withdrawRoutes = {
         ).rows
       : [];
     const flags = new Map(same.map((x) => [Number(x.id), { sameIban: x.iban.filter(Boolean), sameNetwork: x.ip.filter(Boolean) }]));
+    // For the open ones, what staff must see before paying (audit Dec 2026): a live ban, whether the person may cash
+    // out now (and why not), and gift diamonds from store purchases refunded later: all of them (refunded) and those
+    // the refund could not take back (unrecovered: already spent, sold or held in a request).
+    const open = [...new Set(r.rows.filter((w) => w.status === 'pending').map((w) => w.user_id))];
+    const checks = new Map();
+    if (open.length) {
+      const money = (
+        await db.query(
+          `SELECT x.id,
+                  coalesce((SELECT -sum(e.diamonds) FROM income_events e WHERE e.streamer_id = x.id AND e.source_type = 'refund'), 0) AS refunded,
+                  coalesce((SELECT -sum(l.amount) FROM ledger l WHERE l.user_id = x.id AND l.currency = 'diamond' AND l.ref LIKE 'refund:%:d%'), 0) AS recovered
+             FROM unnest($1::uuid[]) AS x(id)`,
+          [open],
+        )
+      ).rows;
+      for (const m of money) {
+        const refunded = Number(m.refunded);
+        checks.set(m.id, { refundedDiamonds: refunded, unrecoveredDiamonds: Math.max(0, refunded - Number(m.recovered)), banned: banOf(await liveBan(db, m.id)), cashOut: await cashOutOf(db, m.id) });
+      }
+    }
+    const check = (w) => (w.status === 'pending' ? (checks.get(w.user_id) ?? null) : null);
     // The TL to send now, at the payout rate in effect (Canlı ayarlar › payout_usd_try); the decision sends it back.
     const rate = live().payoutUsdTry;
     return {
@@ -237,7 +316,19 @@ export const withdrawRoutes = {
         play: w.play,
         // The name on the person's verified ID document (verify.mjs), null without one: compare it with the holder.
         idName: w.id_name ?? null,
-        payable: w.status === 'pending' && !w.play && !playMoney,
+        // Ödemeye başla first (startable), then the transfer, then Ödendi (payable). An older panel shows Ödendi only
+        // on payable, so it never asks for a transfer of a request that isn't locked.
+        startable: w.status === 'pending' && !w.processing_at && !w.play && !playMoney,
+        payable: w.status === 'pending' && !!w.processing_at && !w.play && !playMoney,
+        processingAt: w.processing_at ?? null,
+        processingBy: w.processing_by ? { id: w.processing_by, name: w.processing_name ?? null } : null,
+        // This account (IBAN or other) was never paid to for this person before.
+        newPayoutAccount: !!w.new_account,
+        // Open requests only (null otherwise): a live ban, the right to cash out now, refunded gift diamonds.
+        banned: check(w)?.banned ?? null,
+        cashOut: check(w)?.cashOut ?? null,
+        refundedDiamonds: check(w)?.refundedDiamonds ?? null,
+        unrecoveredDiamonds: check(w)?.unrecoveredDiamonds ?? null,
         decidedBy: w.decided_by,
         // Other accounts (12-digit IDs) with this IBAN, and from the same internet address.
         sameIban: flags.get(Number(w.id))?.sameIban ?? [],
@@ -246,7 +337,51 @@ export const withdrawRoutes = {
     };
   },
 
-  /** approve = the owner paid it outside the app; a rejection gives the diamonds back. Nobody decides their own. */
+  /**
+   * Ödemeye başla: staff lock the request before they send the bank transfer. Re-checks the person (live ban, the
+   * right to cash out now); a refusal is overridden only with force and a note. The same staffer again is a replay;
+   * another one gets 409 already_processing (nobody sends it twice).
+   */
+  async 'POST /api/admin/withdrawals/start'(req) {
+    const a = await admin(req);
+    const b = await readJson(req);
+    const id = int(b.id, 1, Number.MAX_SAFE_INTEGER);
+    if (!id) throw new HttpError(400, 'Geçersiz talep');
+    const force = b.force === true;
+    const note = b.note === undefined || b.note === null || b.note === '' ? '' : text(b.note, 1, 300, 'Not');
+    if (force && !note) throw new HttpError(400, 'Yine de ödemeye almak için nedenini yaz');
+    const ip = clientIp(req);
+    const w = await tx(async (c) => {
+      const w = await lockRequest(c, id);
+      notOwnRequest(a, w);
+      if (w.status !== 'pending') throw new HttpError(409, 'Bu talep zaten sonuçlandı');
+      if (w.processing_at) {
+        if (w.processing_by === a.id) return w;
+        const by = (await c.query('SELECT name FROM users WHERE id = $1', [w.processing_by])).rows[0]?.name ?? 'Başka bir yönetici';
+        throw Object.assign(new HttpError(409, `Bu talebi ${by} ödemeye aldı; para gönderilmiş olabilir. İkinci kez gönderme.`), { extra: { code: 'already_processing' } });
+      }
+      if (PLAY_MONEY || w.play || (await everHadPlayMoney(c))) throw new HttpError(409, 'Bu sunucuda test jetonu var; çekim ödenemez, yalnızca reddedilebilir');
+      const ban = banOf(await liveBan(c, w.user_id));
+      const cash = await cashOutOf(c, w.user_id);
+      if (ban && !force) {
+        throw Object.assign(new HttpError(409, `Bu hesap banlı (${ban.reason}, ${banUntilText(ban)}). Parayı gönderme; ödenecekse nedenini yazıp yine de ödemeye al.`), { extra: { code: 'account_banned', ban } });
+      }
+      if (!cash.allowed && !force)
+        throw Object.assign(new HttpError(409, `Bu kişi şu an para çekemez: ${cash.why} Parayı gönderme; ödenecekse (ör. kural değişmeden önce açılmış talep) nedenini yazıp yine de ödemeye al.`), {
+          extra: { code: 'not_eligible', why: cash.why, cashOut: cash.code },
+        });
+      const done = (await c.query('UPDATE withdrawals SET processing_at = now(), processing_by = $2 WHERE id = $1 RETURNING *', [id, a.id])).rows[0];
+      const detail = { withdrawal: id, diamonds: Number(w.diamonds), usd: Number(w.usd), before: { processing: false }, after: { processing: true } };
+      await audit(c, a.id, 'withdrawal.processing', w.user_id, { ...detail, forced: !!ban || !cash.allowed, banned: !!ban, cashOut: cash.code, note, ...panelDetail(a) }, ip);
+      return done;
+    });
+    return { withdrawal: view(w) };
+  },
+
+  /**
+   * approve = the owner paid it outside the app, after start (processing); a rejection gives the diamonds back.
+   * Nobody decides their own; a request another staffer started is rejected only with force (they may be paying it).
+   */
   async 'POST /api/admin/withdrawals/decide'(req) {
     const a = await admin(req);
     const b = await readJson(req);
@@ -258,11 +393,17 @@ export const withdrawRoutes = {
     const ip = clientIp(req);
     const w = await tx(async (c) => {
       const w = await lockRequest(c, id);
-      if (w.user_id === a.id) throw new HttpError(403, 'Kendi çekim talebine karar veremezsin');
+      notOwnRequest(a, w);
       if (w.status !== 'pending') throw new HttpError(409, 'Bu talep zaten sonuçlandı');
       if (b.approve && (PLAY_MONEY || w.play || (await everHadPlayMoney(c)))) {
         throw new HttpError(409, 'Bu sunucuda test jetonu var; çekim ödenemez, yalnızca reddedilebilir');
       }
+      if (b.approve && !w.processing_at)
+        throw Object.assign(new HttpError(409, 'Önce talebi Ödemeye başla ile kilitle, parayı ondan sonra gönder; kilitli talebi kişi iptal edemez.'), { extra: { code: 'not_started' } });
+      if (!b.approve && w.processing_at && w.processing_by !== a.id && b.force !== true)
+        throw Object.assign(new HttpError(409, 'Bu talebi başka bir yönetici ödemeye aldı; para gönderilmiş olabilir. Önce onunla konuş; yine de reddedeceksen onayla.'), {
+          extra: { code: 'processing_other' },
+        });
       const status = b.approve ? 'paid' : 'rejected';
       // Paid: at the payout rate in effect, which must be the one the panel showed (payUsdTry); else nothing changes.
       const rate = live().payoutUsdTry;
@@ -280,7 +421,25 @@ export const withdrawRoutes = {
         ])
       ).rows[0];
       if (!b.approve) await giveBack(c, w, 'Para çekme talebi reddedildi', a.id);
-      await audit(c, a.id, b.approve ? 'withdrawal.paid' : 'withdrawal.reject', w.user_id, { withdrawal: id, diamonds: Number(w.diamonds), usd: Number(w.usd), ...(b.approve && { payUsdTry: rate, payTl: Number(done.pay_tl) }), note }, ip);
+      // The finance panel books it as paid out (finance-sync.mjs), only once this decision commits.
+      else if (Number(done.pay_tl) > 0) await queueEvent(c, withdrawalPayout(done));
+      await audit(
+        c,
+        a.id,
+        b.approve ? 'withdrawal.paid' : 'withdrawal.reject',
+        w.user_id,
+        {
+          withdrawal: id,
+          diamonds: Number(w.diamonds),
+          usd: Number(w.usd),
+          ...(b.approve && { payUsdTry: rate, payTl: Number(done.pay_tl) }),
+          note,
+          before: { status: w.status, processing: !!w.processing_at, processingBy: w.processing_by ?? null },
+          after: { status },
+          ...panelDetail(a),
+        },
+        ip,
+      );
       return done;
     });
     notify([w.user_id], {

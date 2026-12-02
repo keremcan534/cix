@@ -34,9 +34,15 @@
 // checks); its expiresDate is the end and its originalTransactionId the row. A renewal is a new transaction of the
 // same subscription, sent by the app: it moves the end on, never back. No App Store notifications are read yet.
 // Test (ALLOW_TEST_TOPUP=1): the plan's days on top of the current end, no store; never read again.
+//
+// Finance panel (finance-sync.mjs): each store order paid for (the first one, every renewal) is queued as a sale,
+// once per order, in the transaction that learnt of it; a Google refund or chargeback of one, as that sale's refund.
+// Test and sandbox ones never go (nobody paid).
 import { HttpError, auth, db, env, readJson, selfUser, sha, subUntil, tx } from './core.mjs';
 import { VIP_SUBS, VIP_SUB_BY_PRODUCT } from './catalog.mjs';
-import { appleTransaction, googleAccessToken, googleAppUrl } from './purchases.mjs';
+import { queueEvent, subscriptionKey, subscriptionRefund, subscriptionSale, wasQueued } from './finance-sync.mjs';
+import { subPlans } from './levels.mjs';
+import { appleTransaction, googleAccessToken, googleAppUrl, limitStoreChecks, storeCheck, storePriceOf } from './purchases.mjs';
 
 const TEST = env.ALLOW_TEST_TOPUP === '1';
 const SANDBOX = env.ALLOW_SANDBOX_PURCHASES === '1';
@@ -47,6 +53,8 @@ const ROUND_MAX = 200;
 const DAY = 86_400_000;
 /** Google states in which the person holds the subscription now. CANCELED: renewal is off, but it was paid until expiryTime. */
 const PAID = new Set(['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED']);
+/** States in which the latest order is paid: not IN_GRACE_PERIOD, whose renewal Google is still collecting. */
+const ORDER_PAID = new Set(['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_CANCELED']);
 /** States after which Google doesn't renew it any more. */
 const NO_RENEWAL = new Set(['SUBSCRIPTION_STATE_CANCELED', 'SUBSCRIPTION_STATE_EXPIRED', 'SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED']);
 const PLANS = VIP_SUBS.map(({ productId, days }) => ({ productId, days }));
@@ -114,6 +122,8 @@ async function verifyGoogle(u, plan, token) {
     sandbox,
     storeRef: token,
     orderId: s.latestOrderId ?? null,
+    // Its latest order paid (not a renewal still being collected in the grace period).
+    orderPaid: ORDER_PAID.has(s.subscriptionState),
     expiresAt: new Date(end),
     autoRenewing: renewsOf(s, item),
     finish: s.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED' ? async () => {} : () => acknowledge(plan.productId, token),
@@ -130,6 +140,9 @@ async function verifyApple(u, plan, transactionId) {
     sandbox,
     storeRef: String(info.originalTransactionId ?? info.transactionId),
     orderId: String(info.transactionId),
+    orderPaid: true,
+    // What the App Store charged, when it says (finance panel).
+    charged: storePriceOf(info),
     expiresAt: new Date(end),
     // A transaction doesn't say whether it renews (that is the renewal info, not read here).
     autoRenewing: null,
@@ -153,7 +166,10 @@ async function record(u, platform, plan, proof) {
     const prev = (await c.query('SELECT * FROM vip_subscriptions WHERE platform = $1 AND store_ref = $2 FOR UPDATE', [platform, proof.storeRef])).rows[0];
     if (prev && prev.user_id !== u.id) throw new HttpError(409, 'Bu satın alma başka bir hesapta kullanıldı');
     let replay = !!prev;
+    // A store order this call learnt is paid: the new subscription's, or a renewal (Google's latest order, Apple's newer transaction).
+    let sold = false;
     if (!prev) {
+      sold = true;
       let expires = proof.expiresAt;
       if (platform === 'test') {
         // Test days stack on the end that runs now, whatever gave it.
@@ -169,14 +185,27 @@ async function record(u, platform, plan, proof) {
       // Apple: an older transaction of the same subscription never moves its end back.
       if (platform === 'ios') replay = !newer;
       if (platform === 'android' || newer) {
+        sold = true;
         await c.query(
           'UPDATE vip_subscriptions SET product_id = $2, order_id = coalesce($3, order_id), expires_at = $4, auto_renewing = $5, checked_at = now(), updated_at = now() WHERE id = $1',
           [prev.id, plan.productId, proof.orderId, proof.expiresAt, proof.autoRenewing],
         );
       }
     }
+    if (sold && platform !== 'test' && !proof.sandbox && proof.orderId && proof.orderPaid)
+      await queueSale(c, { platform, orderId: proof.orderId, userId: u.id, productId: plan.productId, charged: proof.charged ?? null });
     return { replay, until: await syncUntil(c, u.id) };
   }).catch(taken);
+}
+
+/** The plan's price in Seviye ayarları (levels.mjs, what the app shows), else the compiled one. */
+const listTlOf = (productId) => subPlans().find((p) => p.productId === productId)?.tl ?? VIP_SUB_BY_PRODUCT.get(productId)?.tl ?? 0;
+
+/** A paid store order as the finance panel's sale, queued in `c` once per order (an order seen again changes nothing). */
+async function queueSale(c, { platform, orderId, userId, productId, charged = null }) {
+  const listTl = listTlOf(productId);
+  if (!(listTl > 0) && !charged) return;
+  await queueEvent(c, subscriptionSale({ platform, orderId, userId, productId, at: new Date(), listTl, price: charged?.price ?? null, currency: charged?.currency ?? null }));
 }
 
 /** Reads one Google row again and stores what Google says now (inside its own transaction). */
@@ -192,10 +221,15 @@ async function recheck(row) {
     const r = await c.query(
       `UPDATE vip_subscriptions SET expires_at = CASE WHEN $2::timestamptz IS NULL THEN least(expires_at, now()) ELSE $2::timestamptz END,
          auto_renewing = $3, order_id = coalesce($4, order_id), product_id = coalesce($5, product_id), checked_at = now(), updated_at = now()
-        WHERE id = $1 AND state = 'active' RETURNING id`,
+        WHERE id = $1 AND state = 'active' RETURNING id, product_id, test`,
       [row.id, paid ? new Date(end) : null, !!s && renewsOf(s, item), s?.latestOrderId ?? null, product],
     );
-    if (r.rowCount) await syncUntil(c, row.user_id);
+    if (r.rowCount) {
+      await syncUntil(c, row.user_id);
+      // A renewal is a new order: once Google says it is paid, the finance panel's sale (once per order).
+      const x = r.rows[0];
+      if (paid && ORDER_PAID.has(s.subscriptionState) && s.latestOrderId && !x.test) await queueSale(c, { platform: 'android', orderId: s.latestOrderId, userId: row.user_id, productId: x.product_id });
+    }
   });
 }
 
@@ -228,17 +262,21 @@ export const recheckSubscriptionsOnce = () => recheckDue(`${DUE} ORDER BY expire
 
 /**
  * A voided purchase from Google (refunds.mjs) that is one of our subscriptions: it ends now, for good. Null when the
- * token isn't a subscription of ours, false when it had already ended this way.
+ * token isn't a subscription of ours, false when it had already ended this way. The voided order's sale (`orderId`,
+ * else the latest one), when the finance panel got it, goes back as a refund or a chargeback (`kind`).
  */
-export async function endVoidedSubscription(token) {
+export async function endVoidedSubscription(token, { orderId = null, kind = 'refund' } = {}) {
   if (typeof token !== 'string' || !token) return null;
   return tx(async (c) => {
-    const row = (await c.query("SELECT id, user_id, state FROM vip_subscriptions WHERE platform = 'android' AND store_ref = $1", [token])).rows[0];
+    const row = (await c.query("SELECT id, user_id, state, order_id FROM vip_subscriptions WHERE platform = 'android' AND store_ref = $1", [token])).rows[0];
     if (!row) return null;
     if (row.state === 'revoked') return false;
     await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [row.user_id]);
     await c.query("UPDATE vip_subscriptions SET state = 'revoked', expires_at = least(expires_at, now()), auto_renewing = false, updated_at = now() WHERE id = $1", [row.id]);
     await syncUntil(c, row.user_id);
+    const order = typeof orderId === 'string' && orderId ? orderId : row.order_id;
+    const sale = order ? subscriptionKey('android', order) : null;
+    if (sale && (await wasQueued(c, sale))) await queueEvent(c, subscriptionRefund({ saleKey: sale, at: new Date(), kind }));
     console.log(`google voided subscription ${row.id} ended`);
     return true;
   });
@@ -287,8 +325,9 @@ export const vipRoutes = {
     const plan = VIP_SUB_BY_PRODUCT.get(b.productId);
     if (!plan) throw new HttpError(400, 'Bilinmeyen abonelik');
     let proof;
-    if (b.platform === 'android') proof = await verifyGoogle(u, plan, b.token);
-    else if (b.platform === 'ios') proof = await verifyApple(u, plan, b.transactionId);
+    if (b.platform === 'android' || b.platform === 'ios') limitStoreChecks(u);
+    if (b.platform === 'android') proof = await storeCheck(() => verifyGoogle(u, plan, b.token));
+    else if (b.platform === 'ios') proof = await storeCheck(() => verifyApple(u, plan, b.transactionId));
     else if (b.platform === 'test') {
       if (!TEST) throw new HttpError(403, 'Test satın alması kapalı');
       if (typeof b.transactionId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.transactionId)) throw new HttpError(400, 'Geçersiz satın alma');

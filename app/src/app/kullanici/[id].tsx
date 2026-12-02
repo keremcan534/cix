@@ -13,7 +13,7 @@ import { FollowListSheet, MY_LISTS } from '@/components/follow-list-sheet';
 import { Avatar, Button, FramedAvatar, GradientButton, LevelChips, VerifiedBadge, VipBadge, VipTitle } from '@/components/ui';
 import { COSMETICS, FAN_LEVELS, cosmeticById, fanLevel, roomLevel } from '@/data/catalog';
 import { callPrice } from '@/data/economy';
-import { FOLLOWS_ME, INTERESTS, MOMENTS, ROOMS, userById, type Gift, type Moment, type Room, type User } from '@/data/mock';
+import { FOLLOWS_ME, INTERESTS, MOMENTS, ROOMS, isServerId, userById, type Gift, type Moment, type Room, type User } from '@/data/mock';
 import { giftById, giftMarkOf, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { EMPTY_AREA, loadGuardArea, sendGuardCard } from '@/lib/live/guard';
 import { GUARD_CARD, guardPoints, type GuardArea } from '@/lib/guard-core';
@@ -63,6 +63,7 @@ import {
 import { followRoute, presenceOf, type Presence } from '@/data/presence';
 import { showAlert } from '@/lib/alert';
 import { callsAvailable, liveCalls, liveGift, liveMode, loadRooms, message, toServer } from '@/lib/live';
+import { fanClubOn, profileMissing } from '@/lib/demo-only';
 import { callLabel, callPair, heartOf, usePair } from '@/components/one-on-one-bar';
 import { HeartCard, HeartPin } from '@/components/heart-level';
 import { loadMyList } from '@/lib/live/follows';
@@ -133,7 +134,32 @@ const NO_SHOWCASE = showcaseView({ gifts: [], rides: [], entries: [], medals: []
 const BAR_H = 52;
 const TAB_H = 48;
 
-export default function UserProfile() {
+/**
+ * Live mode: a link to someone who isn't on the server (a sample person's id from an old link or notice, a malformed
+ * id) says so (lib/demo-only profileMissing) instead of opening the sample person's made-up profile.
+ */
+export default function UserProfileRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  if (profileMissing(liveMode(), id, isServerId(id))) return <ProfileMissing />;
+  return <UserProfile />;
+}
+
+function ProfileMissing() {
+  const { colors } = useTheme();
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 12 }}>
+        <Ionicons name="person-outline" size={44} color={colors.textDim} />
+        <Text style={{ color: colors.text, fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Kullanıcı bulunamadı</Text>
+        <Text style={{ color: colors.textDim, fontSize: 14, lineHeight: 21, textAlign: 'center' }}>Bu profil artık yok ya da bağlantı hatalı. Yeni kişileri Keşfet’te bulabilirsin.</Text>
+        <Button title="Geri dön" icon="arrow-back" onPress={back} style={{ alignSelf: 'stretch' }} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function UserProfile() {
   // `tab`: the part a wall link opens (the room's person card: Bağlar, Vitrin).
   const { id, tab: tabParam } = useLocalSearchParams<{ id: string; tab?: string }>();
   const {
@@ -963,14 +989,16 @@ export default function UserProfile() {
                   vipUntil={vipUntil}
                   wealthXp={wealthXp}
                   charmXp={charmXp}
-                  giftsSent={stats.giftsSent}
+                  // Live: no lifetime count from the server (stats.giftsSent is today's task counter), so none is shown.
+                  giftsSent={live ? null : stats.giftsSent}
                   // Live mode: the catalog gifts I received, as the server counts them (null until read).
                   giftsReceived={giftCount}
                 />
               ) : (
                 <>
                   <SimilarityCard sim={similarity(me, user)} name={user.name} glassy />
-                  <FanClubCard name={user.name} club={club} />
+                  {/* Hayran kulübü is the demo's: a live build has no server fan club, and its rewards exist nowhere. */}
+                  {fanClubOn(live) && <FanClubCard name={user.name} club={club} />}
                 </>
               )}
               {isMe && <EditButton onPress={openEdit} busy={editLoading} />}
@@ -1762,7 +1790,7 @@ function ChipRow<T extends string | undefined>({ value, options, onChange }: { v
 
 /** Owner-only numbers: balances, VIP end date and XP never appear on profiles others open. */
 /** giftsReceived null: not known on this phone (live mode; Gelir lists them), so only the sent count shows. */
-function PrivateStats(p: { coins: number; diamonds: number; vipUntil: string | null; wealthXp: number; charmXp: number; giftsSent: number; giftsReceived: number | null }) {
+function PrivateStats(p: { coins: number; diamonds: number; vipUntil: string | null; wealthXp: number; charmXp: number; giftsSent: number | null; giftsReceived: number | null }) {
   const styles = useStyles();
   const n = (x: number) => x.toLocaleString('tr-TR');
   return (
@@ -1796,7 +1824,8 @@ function PrivateStats(p: { coins: number; diamonds: number; vipUntil: string | n
       </View>
       <Pressable onPress={() => router.push('/seviye')} accessibilityLabel="Seviye ve deneyim puanı">
         <Text style={styles.glassMeta}>
-          Cömertlik puanı {n(p.wealthXp)} · Yankı puanı {n(p.charmXp)} · Hediye: {n(p.giftsSent)} gönderdin{p.giftsReceived === null ? '' : `, ${n(p.giftsReceived)} aldın`} ›
+          Cömertlik puanı {n(p.wealthXp)} · Yankı puanı {n(p.charmXp)}
+          {p.giftsSent === null ? (p.giftsReceived === null ? '' : ` · Hediye: ${n(p.giftsReceived)} aldın`) : ` · Hediye: ${n(p.giftsSent)} gönderdin${p.giftsReceived === null ? '' : `, ${n(p.giftsReceived)} aldın`}`} ›
         </Text>
       </Pressable>
     </View>

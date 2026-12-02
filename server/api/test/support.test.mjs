@@ -145,8 +145,9 @@ describe('Destek talepleri', () => {
     const a = await signUp('Kanıt A');
     const photo = file('ticket', a.user.id);
     const t = (await ok(open(a.session, { photos: [photo.url] }), 'talep')).ticket;
-    // The ticket's photo set as the avatar and then replaced: the avatar's clean-up must not take the evidence.
-    await ok(call('PATCH', '/api/me', { avatarUrl: photo.url }, a.session), 'avatar');
+    // The ticket's photo as the avatar (kept from before: PATCH takes only a profile photo now) and then replaced:
+    // the avatar's clean-up must not take the evidence.
+    await q('UPDATE users SET avatar_url = $2 WHERE id = $1', [a.user.id, photo.url]);
     await ok(call('PATCH', '/api/me', { avatarUrl: null }, a.session), 'avatar kaldır');
     await settle();
     assert.equal(stored.has(photo.key), true, 'talep varken kanıt kalır');

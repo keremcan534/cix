@@ -63,22 +63,35 @@ describe('Oda mesaj çevirisi', () => {
     const b = await ok(tr(u, text), 'önbellek');
     assert.deepEqual([b.cached, await remaining(u)], [true, 49]);
     const calls = seen.length;
-    await ok(tr(u, `${text} again`, 'op-bbbbbbbb'), 'ikinci');
-    await ok(tr(u, `${text} again!`, 'op-bbbbbbbb'), 'aynı işlem');
+    const again = `${text} again`;
+    await ok(tr(u, again, 'op-bbbbbbbb'), 'ikinci');
+    // The same operation again: its own text comes from the cache; another text under it is refused, uses nothing and
+    // asks the provider nothing (one operation id is one translation, not a free pass).
+    assert.equal((await ok(tr(u, again, 'op-bbbbbbbb'), 'aynı işlem, aynı metin')).cached, true);
+    for (let i = 0; i < 3; i++) {
+      const [st, j] = await tr(u, `${text} again ${i}!`, 'op-bbbbbbbb');
+      assert.deepEqual([st, j.code], [409, 'op_conflict'], 'aynı işlem kimliğiyle başka metin');
+      assert.match(j.error, /yeniden dokun/);
+    }
     assert.equal(await remaining(u), 48, 'aynı işlem kimliği bir kez');
-    assert.equal(seen.length, calls + 2);
+    assert.equal(seen.length, calls + 1, 'sağlayıcıya yalnız bir kez gider');
   });
 
   test('sağlayıcı hata verirse hak gitmez; Vikont ve rütbesiz çeviremez; geçersiz istek; kota dolunca durur', async () => {
     const u = await member('Hatalı Kont', 3);
     down = true;
+    const failedOp = `tr-${rnd(8)}`;
     try {
-      const [st, j] = await tr(u, `Broken ${rnd(4)}`);
+      const [st, j] = await tr(u, `Broken ${rnd(4)}`, failedOp);
       assert.deepEqual([st, j.code], [502, 'translate_failed']);
       assert.equal(await remaining(u), 50, 'başarısız çeviri hak yemez');
     } finally {
       down = false;
     }
+    // The failed operation's id given back is not a free pass either: another text under it asks no one.
+    const before = seen.length;
+    const [st0, j0] = await tr(u, `Mended ${rnd(4)}`, failedOp);
+    assert.deepEqual([st0, j0.code, seen.length, await remaining(u)], [409, 'op_conflict', before, 50]);
     for (const [who, label] of [[await member('Çevirisiz Vikont', 2), 'Vikont'], [await member('Rütbesiz', 0), 'rütbesiz']]) {
       const [st, j] = await tr(who, 'Hi there');
       assert.deepEqual([st, j.code], [403, 'rank_required'], label);
@@ -96,6 +109,24 @@ describe('Oda mesaj çevirisi', () => {
       const [st, j] = await tr(k, `Three ${rnd(4)}`);
       assert.deepEqual([st, j.code], [409, 'quota_exhausted']);
       assert.match(j.error, /00:00/);
+    } finally {
+      await setRule((r) => (r.tiers[2].quota = 50));
+    }
+  });
+
+  test('aynı anda birçok istek: kota sağlayıcıya sorulmadan önce alınır, fazlası ne sağlayıcıya gider ne günün sınırından yer', async () => {
+    await setRule((r) => (r.tiers[2].quota = 1));
+    try {
+      const k = await member('Yarışan Kont', 3);
+      const charsOf = async () => (await h.sql.query('SELECT coalesce(sum(chars), 0)::int AS n FROM translation_daily')).rows[0].n;
+      const [calls, chars] = [seen.length, await charsOf()];
+      const texts = Array.from({ length: 5 }, (_, i) => `Race ${i} ${rnd(6)}`);
+      const out = await Promise.all(texts.map((t) => tr(k, t)));
+      assert.deepEqual(out.map(([st]) => st).sort(), [200, 409, 409, 409, 409], JSON.stringify(out.map(([, j]) => j.code)));
+      assert.ok(out.filter(([st]) => st === 409).every(([, j]) => j.code === 'quota_exhausted'));
+      assert.equal(seen.length, calls + 1, 'sağlayıcıya bir kez');
+      assert.equal(await charsOf(), chars + texts[0].length, 'günün sınırından yalnız biri');
+      assert.equal(await remaining(k), 0);
     } finally {
       await setRule((r) => (r.tiers[2].quota = 50));
     }

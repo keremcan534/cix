@@ -18,6 +18,7 @@ import { useRewards } from '@/lib/live/rewards';
 import { inviteBannerText } from '@/lib/invite-view';
 import { showAlert } from '@/lib/alert';
 import { taskItemNames } from '@/lib/bag-core';
+import { checkInOpen, taskListed } from '@/lib/task-center';
 import { useApp } from '@/store';
 import { fonts, makeStyles, useTheme } from '@/theme';
 import { Icon3D, type Icon3DName } from '@/components/Icon3D';
@@ -44,9 +45,10 @@ const secsToMidnight = () => {
   const d = new Date();
   return Math.max(0, Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - d.getTime()) / 1000));
 };
-// Only the rows a user can actually do are listed: the call task needs calls in this build (the demo's, or the
-// server's with LiveKit). In a live build the server counts that task and pays its reward (lib/live/call-log).
-const shownTask = (key: TaskKey) => (key === 'calls' ? oneOnOneOpen() : true);
+// Only the rows a user can actually do and be paid for are listed: the call task needs calls in this build (the
+// demo's, or the server's with LiveKit). In a live build the server counts that task and pays its reward
+// (lib/live/call-log); the other tasks have no server reward yet, so a live build doesn't list them (lib/task-center).
+const shownTask = (key: TaskKey) => taskListed(key, liveMode(), oneOnOneOpen());
 const pad = (n: number) => String(n).padStart(2, '0');
 const hms = (s: number) => `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 
@@ -64,6 +66,9 @@ export default function TaskCenter() {
   const bagGift = bagSource ? giftById(bagSource.giftId) : undefined;
   const rewards = useRewards();
   const inviteLine = inviteBannerText(liveMode(), rewards);
+  // Live: the daily check-in and the tasks other than the call have no server reward yet: "Yakında", nothing paid.
+  const checkInOn = checkInOpen(liveMode());
+  const tasks = TASKS.filter((t) => shownTask(t.key));
 
   useEffect(() => {
     const t = setInterval(() => setLeft(secsToMidnight()), 1000);
@@ -82,47 +87,62 @@ export default function TaskCenter() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <Header title="Görev Merkezi" right={<CoinPill coins={coins} />} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 40 }}>
-        <View style={styles.card}>
-          <View style={styles.rowBetween}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.checkTitle}>Günlük giriş</Text>
-              <Text style={styles.dim}>7 gün üst üste gel, büyük ödülü kap</Text>
-            </View>
-            <Pressable onPress={doCheckIn} disabled={checkedInToday} style={[styles.checkBtn, checkedInToday && styles.checkBtnDone]} accessibilityLabel="Günlük giriş ödülünü al">
-              {checkedInToday ? <Ionicons name="checkmark" size={16} color={colors.textDim} /> : <Icon3D name="coin" size={16} />}
-              <Text style={[styles.checkBtnText, checkedInToday && { color: colors.textDim }]}>{checkedInToday ? 'Alındı' : `+${CHECKIN_REWARDS[todayIndex]} al`}</Text>
-            </Pressable>
-          </View>
-          {/* Top padding leaves room for the BÜYÜK ribbon, which sits above its tile. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 8 }}>
-            {CHECKIN_REWARDS.map((r, i) => {
-              const done = i < todayIndex || (i === todayIndex && checkedInToday);
-              const big = r === BIGGEST_CHECKIN;
-              return (
-                <Pressable key={`d${i}`} onPress={() => setSelected(i)} style={[styles.day, done && styles.dayDone, selected === i && styles.daySel]} accessibilityLabel={`Gün ${i + 1}${done ? ', alındı' : ''}`}>
-                  {big && <Text style={styles.large}>BÜYÜK</Text>}
-                  <Icon3D name={big ? 'gift' : i === 3 ? 'coin' : 'envelope'} size={32} style={done ? { opacity: 0.5 } : undefined} />
-                  {done ? <Ionicons name="checkmark-circle" size={18} color={semantic.successText} /> : <Text style={[styles.dayLabel, selected === i && { color: colors.text }]}>Gün {i + 1}</Text>}
-                  <Text style={styles.dayCoins}>+{r}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          <View style={styles.tomorrow}>
-            <Text style={styles.tomorrowTitle}>{selected === (todayIndex + (checkedInToday ? 1 : 0)) % 7 ? (checkedInToday ? 'Yarının giriş ödülleri' : 'Bugünün giriş ödülleri') : `Gün ${selected + 1} giriş ödülleri`}</Text>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {TOMORROW(CHECKIN_REWARDS[selected]).map((x) => (
-                <View key={x.name} style={styles.rewardBox}>
-                  <Icon3D name={x.icon} size={34} />
-                  <Text style={[styles.dim, { textAlign: 'center' }]} numberOfLines={2}>
-                    {x.name}
-                  </Text>
-                  <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>{x.n}</Text>
-                </View>
-              ))}
+        {!checkInOn ? (
+          <View style={styles.card}>
+            <View style={styles.rowBetween}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.checkTitle}>Günlük giriş</Text>
+                <Text style={styles.dim}>Günlük giriş ödülleri yakında burada.</Text>
+              </View>
+              <View style={[styles.checkBtn, styles.checkBtnDone]} accessibilityLabel="Günlük giriş ödülü yakında">
+                <Ionicons name="time-outline" size={16} color={colors.textDim} />
+                <Text style={[styles.checkBtnText, { color: colors.textDim }]}>Yakında</Text>
+              </View>
             </View>
           </View>
-        </View>
+        ) : (
+          <View style={styles.card}>
+            <View style={styles.rowBetween}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.checkTitle}>Günlük giriş</Text>
+                <Text style={styles.dim}>7 gün üst üste gel, büyük ödülü kap</Text>
+              </View>
+              <Pressable onPress={doCheckIn} disabled={checkedInToday} style={[styles.checkBtn, checkedInToday && styles.checkBtnDone]} accessibilityLabel="Günlük giriş ödülünü al">
+                {checkedInToday ? <Ionicons name="checkmark" size={16} color={colors.textDim} /> : <Icon3D name="coin" size={16} />}
+                <Text style={[styles.checkBtnText, checkedInToday && { color: colors.textDim }]}>{checkedInToday ? 'Alındı' : `+${CHECKIN_REWARDS[todayIndex]} al`}</Text>
+              </Pressable>
+            </View>
+            {/* Top padding leaves room for the BÜYÜK ribbon, which sits above its tile. */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 8 }}>
+              {CHECKIN_REWARDS.map((r, i) => {
+                const done = i < todayIndex || (i === todayIndex && checkedInToday);
+                const big = r === BIGGEST_CHECKIN;
+                return (
+                  <Pressable key={`d${i}`} onPress={() => setSelected(i)} style={[styles.day, done && styles.dayDone, selected === i && styles.daySel]} accessibilityLabel={`Gün ${i + 1}${done ? ', alındı' : ''}`}>
+                    {big && <Text style={styles.large}>BÜYÜK</Text>}
+                    <Icon3D name={big ? 'gift' : i === 3 ? 'coin' : 'envelope'} size={32} style={done ? { opacity: 0.5 } : undefined} />
+                    {done ? <Ionicons name="checkmark-circle" size={18} color={semantic.successText} /> : <Text style={[styles.dayLabel, selected === i && { color: colors.text }]}>Gün {i + 1}</Text>}
+                    <Text style={styles.dayCoins}>+{r}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <View style={styles.tomorrow}>
+              <Text style={styles.tomorrowTitle}>{selected === (todayIndex + (checkedInToday ? 1 : 0)) % 7 ? (checkedInToday ? 'Yarının giriş ödülleri' : 'Bugünün giriş ödülleri') : `Gün ${selected + 1} giriş ödülleri`}</Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                {TOMORROW(CHECKIN_REWARDS[selected]).map((x) => (
+                  <View key={x.name} style={styles.rewardBox}>
+                    <Icon3D name={x.icon} size={34} />
+                    <Text style={[styles.dim, { textAlign: 'center' }]} numberOfLines={2}>
+                      {x.name}
+                    </Text>
+                    <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>{x.n}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </View>
+        )}
 
         <View style={styles.rowBetween}>
           <Text style={styles.h1}>Günlük görevler</Text>
@@ -132,7 +152,9 @@ export default function TaskCenter() {
           </View>
         </View>
         <View style={[styles.card, { paddingVertical: 4 }]}>
-          {TASKS.filter((t) => shownTask(t.key)).map((t, i) => {
+          {/* Live: the tasks the server doesn't pay yet are not listed; one line says they come. */}
+          {tasks.length === 0 && <Text style={[styles.dim, { paddingVertical: 10 }]}>Günlük görevler ve ödülleri yakında burada.</Text>}
+          {tasks.map((t, i) => {
             // Live: the call task as the server counts it (nothing done until it has answered).
             const server = liveMode() && t.key === 'calls';
             const goal = server ? (liveCallTask?.goal ?? t.goal) : t.goal;
@@ -226,7 +248,11 @@ export default function TaskCenter() {
             </LinearGradient>
           </Pressable>
         )}
-        <Text style={styles.dim}>Görevler her gün 00:00&apos;da sıfırlanır. Ödüller sunucuda doğrulanan etkinliklerden verilir; sahte etkileşim ödül üretmez.</Text>
+        {liveMode() ? (
+          tasks.length > 0 && <Text style={styles.dim}>Görevler her gün 00:00&apos;da sıfırlanır. Ödüller sunucuda doğrulanan etkinliklerden verilir; diğer görevler yakında eklenecek.</Text>
+        ) : (
+          <Text style={styles.dim}>Görevler her gün 00:00&apos;da sıfırlanır. Ödüller sunucuda doğrulanan etkinliklerden verilir; sahte etkileşim ödül üretmez.</Text>
+        )}
       </ScrollView>
       {reward && <RewardBurst reward={reward} still={settings.reduceMotion} onDone={() => setReward(null)} />}
     </SafeAreaView>

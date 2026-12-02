@@ -181,7 +181,7 @@ describe('Yayıncı haftalık bonusu', () => {
     assert.deepEqual([a.target, a.detail.taken, a.detail.reason], [s1.id, 10_000, 'Hileli hediye']);
   });
 
-  test('geri alma, hesapta çekilebilir elmas kadar: kilitli elmas yerinde kalır', async () => {
+  test('geri alma: bonusun kendi kilidi ve çekilebilir elmas kadar; hediye kilidi yerinde kalır', async () => {
     // A second streamer whose bonus is paid by a closed week, then their unlocked diamonds spent.
     const s3 = await account('Bonus Üç');
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [agencyId]))[0].code;
@@ -190,6 +190,10 @@ describe('Yayıncı haftalık bonusu', () => {
     const locker = await account('Kilitli Hediyeci');
     await h.credit(locker.id, 10_000, { channel: 'google', lockHours: 48 });
     for (let i = 0; i < 2; i++) ok(await locker.post('/api/gifts/send', { to: s3.id, giftId: 'g5', count: 10, ref: `t${rnd(8)}` }), 'kilitli hediye');
+    // 10.000 more from coins whose gift diamonds are free at once.
+    const free = await account('Kilitsiz Hediyeci');
+    await h.credit(free.id, 10_000);
+    for (let i = 0; i < 2; i++) ok(await free.post('/api/gifts/send', { to: s3.id, giftId: 'g5', count: 10, ref: `t${rnd(8)}` }), 'kilitsiz hediye');
     // Next week, closed with the bonus on: nobody earned in it, nobody is paid.
     ok(await close(14));
     assert.equal((await q('SELECT people FROM host_bonus_runs WHERE week_start = $1', [addDays(week, 7)]))[0].people, 0);
@@ -198,14 +202,17 @@ describe('Yayıncı haftalık bonusu', () => {
     const s1Before = await diamonds(s1);
     ok(await admin.post('/api/admin/host-bonus/pay', { week, reason: 'Üçüncü yayıncı' }));
     const [b] = await q('SELECT id, bonus FROM host_bonuses WHERE user_id = $1', [s3.id]);
-    assert.equal(Number(b.bonus), 5_000, '10.000 elmas → 5.000 bonus');
+    assert.equal(Number(b.bonus), 10_000, '20.000 elmas → 10.000 bonus');
     assert.equal(await diamonds(s1), s1Before, 'ödenmiş yayıncıya ikinci kez ödenmez');
-    // s3 sells the bonus's diamonds (unlocked) away: Çevir takes them.
+    // The 5.000 that the locked gifts add over the free ones' tier stays locked with them; the other 5.000 is free.
+    const e = ok(await s3.get('/api/wallet/earnings'));
+    assert.deepEqual([e.diamonds, e.locked, e.withdrawable], [30_000, 15_000, 15_000]);
+    // s3 sells free diamonds away: Çevir takes them.
     const live = ok(await s3.get('/api/catalog'));
     const ex = live.exchange;
-    ok(await s3.post('/api/wallet/exchange', { diamonds: 4_000, ref: `t${rnd(8)}`, usdTry: ex.usdTry, coinValueTl: ex.coinValueTl, diamondsPerUsd: ex.diamondsPerUsd }), 'çevir');
+    ok(await s3.post('/api/wallet/exchange', { diamonds: 14_000, ref: `t${rnd(8)}`, usdTry: ex.usdTry, coinValueTl: ex.coinValueTl, diamondsPerUsd: ex.diamondsPerUsd }), 'çevir');
     const r = ok(await admin.post('/api/admin/host-bonus/reverse', { id: Number(b.id), reason: 'Kısmi' }));
-    assert.equal(r.taken, 1_000, 'çekilebilir 1.000 elmas alınır; kilitli hediye elması kalır');
+    assert.equal(r.taken, 6_000, 'bonusun kilitli 5.000’i ve çekilebilir 1.000 elmas alınır; kilitli hediye elması kalır');
     assert.equal(await diamonds(s3), 10_000);
   });
 });

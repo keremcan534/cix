@@ -6,7 +6,7 @@
 // agency's week also pays its parent the referral share (payReferral).
 import { addDays, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
 import { HttpError, auth, db, env, readJson, tx } from './core.mjs';
-import { audit, accessOf, diamondsPerUsd, e4, fmt4, isClosed, needPlatform, notice, periodOf, settingsAt, settleAssistant, weekNumbers } from './agency-lib.mjs';
+import { audit, accessOf, diamondsPerUsd, e4, fmt4, isClosed, needPlatform, notice, periodOf, reversedCommissionsSql, settingsAt, settleAssistant, weekNumbers } from './agency-lib.mjs';
 import { isNewAgency, levelFor, nextLevelOf } from './agency-level-rules.mjs';
 import { weekText } from './host-bonus.mjs';
 
@@ -28,14 +28,15 @@ async function settleAgency(c, a, week, s) {
   if (!claim.rowCount) return null;
   const rate = e4(level.rate);
   // The incomes waiting on this week, by period and by the assistant who took a part of each: what they got now
-  // (base × the rate they were written at, before any transition share) against the level's rate.
+  // (base × the rate they were written at, before any transition share) against the level's rate. A commission the
+  // centre reversed gets no difference.
   const groups = (
     await c.query(
       `SELECT k.period, al.assistant_id, al.user_id, al.pct, sum(k.base_diamonds) AS base,
               sum(k.base_diamonds * round((k.agency_rate + k.transition_rate) * 10000)) AS paid
          FROM agency_commissions k
          LEFT JOIN agency_assistant_ledger al ON al.commission_id = k.id AND al.reverses IS NULL
-        WHERE k.agency_id = $1 AND k.level_week = $2
+        WHERE k.agency_id = $1 AND k.level_week = $2 AND k.id NOT IN (${reversedCommissionsSql('$1')})
         GROUP BY k.period, al.assistant_id, al.user_id, al.pct`,
       [a.id, week],
     )
@@ -81,7 +82,7 @@ async function settleAgency(c, a, week, s) {
       await c.query(
         `SELECT b.bd_id, b.agency_id, k.period, sum(k.base_diamonds) AS base, sum(k.base_diamonds * round((k.agency_rate + k.transition_rate) * 10000)) AS paid
            FROM agency_commissions k JOIN bd_ledger b ON b.commission_id = k.id
-          WHERE k.agency_id = $1 AND k.level_week = $2 GROUP BY b.bd_id, b.agency_id, k.period`,
+          WHERE k.agency_id = $1 AND k.level_week = $2 AND k.id NOT IN (${reversedCommissionsSql('$1')}) GROUP BY b.bd_id, b.agency_id, k.period`,
         [a.id, week],
       )
     ).rows;
@@ -137,7 +138,8 @@ async function payReferral(c, a, week, s, adjustment) {
   const paid = (
     await c.query(
       `SELECT coalesce(sum(k.base_diamonds * round((k.agency_rate + k.transition_rate) * 10000)), 0) AS paid FROM agency_commissions k
-        WHERE k.agency_id = $1 AND (k.level_week = $2 OR (k.level_week IS NULL AND k.occurred_at >= $3 AND k.occurred_at < $4))`,
+        WHERE k.agency_id = $1 AND (k.level_week = $2 OR (k.level_week IS NULL AND k.occurred_at >= $3 AND k.occurred_at < $4))
+          AND k.id NOT IN (${reversedCommissionsSql('$1')})`,
       [a.id, week, from, to],
     )
   ).rows[0].paid;

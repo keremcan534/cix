@@ -212,7 +212,8 @@ describe('Oda Süslemesi', () => {
     assert.equal(await coins(owner), 5_000);
 
     // A picture still in use is not deleted by another deletion (the same file set as the avatar, then replaced).
-    await ok(call('PATCH', '/api/me', { avatarUrl: third.url }, owner.session), 'aynı dosya profil fotoğrafı');
+    // (Kept from before: PATCH takes only a profile photo now.)
+    await q('UPDATE users SET avatar_url = $2 WHERE id = $1', [owner.user.id, third.url]);
     await ok(call('PATCH', '/api/me', { avatarUrl: null }, owner.session), 'profil fotoğrafını kaldır');
     await settle();
     assert.equal(stored.has(third.key), true, 'kullanılan görsel korunur');

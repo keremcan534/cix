@@ -189,6 +189,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
         return ['mağaza', 'POST', '/api/shop/buy', { sku, price, ref: rnd(6) }, u.session];
       }],
       [4, async (u) => ['jeton noktası satışı', 'POST', '/api/jeton/transfer', { to: u.user.id, coins: pick([500, 1500]), paymentRef: 'HAVALE-1', ref: rnd(6) }, bank.session]],
+      // Refused on this play-money server (jeton.mjs: test coins never become TL); sold for real in hardening.test.mjs.
       [4, async (u) => ['elmas bozdurma', 'POST', '/api/jeton/sell-diamonds', { bank: bank.user.id, diamonds: pick([500, 1000]), ref: rnd(6) }, u.session]],
       // Yönetim jeton yüklemesi: management's bank to a person, and a load taken back while they spend it.
       [3, async (u) => ['VIP koruma dönemi', 'POST', '/api/vip/extend', { price: random() < 0.15 ? 900 : 1000, ref: rnd(6) }, u.session]],

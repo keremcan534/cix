@@ -4,7 +4,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
-import { applyServerUser, expectReturn, liveMode, once } from '@/lib/live';
+import { applyServerUser, expectReturn, liveMode, myServerId, onAccountChange, once } from '@/lib/live';
 import { parseCashOut, type CashOut, type WithdrawMethod, type WithdrawStatus } from '@/lib/withdraw-rules';
 
 export type ServerWithdrawal = {
@@ -24,7 +24,8 @@ type Rules = { minDiamonds: number; maxDiamonds: number; weeklyDiamonds: number;
 type ListAnswer = { withdrawals: ServerWithdrawal[]; withdrawable: number; locked: number; rules: Rules; cashOut?: unknown };
 export type WithdrawState = { list: ServerWithdrawal[]; withdrawable: number; locked: number; rules: Rules | null; loaded: boolean; cashOut: CashOut | null };
 
-let state: WithdrawState = { list: [], withdrawable: 0, locked: 0, rules: null, loaded: false, cashOut: null };
+const EMPTY: WithdrawState = { list: [], withdrawable: 0, locked: 0, rules: null, loaded: false, cashOut: null };
+let state = EMPTY;
 const listeners = new Set<() => void>();
 const set = (patch: Partial<WithdrawState>) => {
   state = { ...state, ...patch };
@@ -42,7 +43,10 @@ const put = (w: ServerWithdrawal) => set({ list: [w, ...state.list.filter((x) =>
  * diamonds back: the wallet is told, so the next balance shows them as returned, not as a gift.
  */
 export async function loadWithdrawals() {
+  const owner = myServerId();
   const r = await api.apiRequest<ListAnswer>('GET', '/api/wallet/withdrawals');
+  // Signed in as someone else meanwhile: this list was theirs.
+  if (owner !== myServerId()) return r;
   const wasPending = new Set(state.list.filter((w) => w.status === 'pending').map((w) => w.id));
   const back = r.withdrawals.filter((w) => w.status === 'rejected' && wasPending.has(w.id)).reduce((s, w) => s + w.diamonds, 0);
   if (back) expectReturn(back);
@@ -51,6 +55,11 @@ export async function loadWithdrawals() {
 }
 
 let checked = false;
+// Another account on this phone (or none) starts from nothing: never the last one's balance, requests or bank details.
+onAccountChange(() => {
+  checked = false;
+  set(EMPTY);
+});
 /**
  * For the live sync, before it reads the balance: my requests once after the start, then only while one is
  * pending (the owner's decision is the only change the server makes on its own).

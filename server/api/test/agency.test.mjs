@@ -597,13 +597,25 @@ describe('Askı, personel, BD, ödemeler, raporlar', () => {
     assert.equal(rep.totals.events, db.n);
     const level = num((await q("SELECT coalesce(sum(amount), 0) AS s FROM agency_ledger WHERE kind = 'level'"))[0].s);
     assert.equal(rep.totals.level, level, 'haftalık seviye farkları');
-    assert.equal(rep.totals.commission, num(db.com) + level);
-    const led = (await q("SELECT sum(amount) AS s FROM agency_ledger WHERE kind IN ('direct', 'difference', 'transition', 'level')"))[0];
+    // The commission tA's gift gave T, reversed above ([Ş2-19]), counts for nothing.
+    assert.equal(rep.totals.reversal, -3500, 'ters kaydı yapılan komisyon');
+    assert.equal(rep.totals.commission, num(db.com) + level - 3500);
+    const led = (
+      await q(
+        `SELECT sum(l.amount) AS s FROM agency_ledger l LEFT JOIN agency_ledger o ON o.id = l.reverses
+          WHERE l.kind IN ('direct', 'difference', 'transition', 'level') OR (l.kind = 'reversal' AND o.kind <> 'assistant')`,
+      )
+    )[0];
     assert.equal(rep.totals.commission, num(led.s), 'rapor = defter');
-    assert.equal(rep.totals.platformKeeps, num(db.base) - num(db.com) - level);
+    // The streamers keep the whole matrah; commission and BD are paid on top (stats#37): no "left to the platform" here.
+    assert.equal(rep.totals.platformKeeps, null);
+    assert.equal(rep.totals.platformPays, num(db.base) + rep.totals.commission + rep.totals.bd);
     const sub = ok(await admin.get(`/api/admin/agency/report?sub=${S.id}`));
     const dbS = (await q('SELECT sum(agency_amount) AS own, sum(parent_amount) AS up FROM agency_commissions WHERE agency_id = $1', [S.id]))[0];
-    assert.equal(sub.bySub[0].own, num(dbS.own));
+    // Its own share with its weeks' level top-up (the 11.250 of its Bronz week above).
+    const lvS = num((await q("SELECT coalesce(sum(amount), 0) AS s FROM agency_ledger WHERE agency_id = $1 AND kind = 'level'", [S.id]))[0].s);
+    assert.ok(lvS > 0);
+    assert.equal(sub.bySub[0].own, num(dbS.own) + lvS);
     assert.equal(sub.bySub[0].toParent, num(dbS.up));
     const one = ok(await admin.get(`/api/admin/agency/report?streamer=${sC.id}`));
     assert.equal(one.totals.base, 20000 + 10000);

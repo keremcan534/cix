@@ -28,14 +28,18 @@ export const NOT_EXPORTED = {
   intro_screens: 'the management’s full-screen start posters; only which staff member made, changed or removed one',
   // No foreign key (so the test doesn't ask), listed all the same: it names an owner.
   room_xp_pending: 'room XP of a gift on its way to the owner (milliseconds; room-xp-add.mjs): the total is users.room_xp, in the copy',
+  // No foreign key either: its events name an account inside their JSON.
+  finance_outbox: 'events for the finance panel (finance-sync.mjs: payouts, store subscription sales): the withdrawals and subscriptions themselves are in the copy',
   family_cooldowns: 'the date a rule lets someone join another family again; the families they were in are in family_members',
   audit_events: 'staff action log (who on the staff did what)',
+  points_tally: 'running sums of the ledger rows that are in the copy (Cömertlik and Yankı points, wealth-points.mjs): nothing of its own',
   family_task_defs: 'platform settings, set by staff (Aile görevleri: which staff member saved a task)',
   family_items: 'platform settings, set by staff (Aile koleksiyonu: which staff member saved a piece)',
   family_owned: 'a family’s pieces; the person in it is only the staff member who took one back',
   event_log: 'an event’s change log (staff review decisions); the person’s own events are in events',
   sanction_audit_logs: 'staff action log of sanctions',
   moderation_evidence: 'staff evidence for a decision',
+  report_messages: 'staff evidence for a report: the copy of a direct message its recipient reported (the sender’s own messages are in messages)',
   device_bans: 'device recognition for bans',
   sanction_policies: 'platform rules, set by staff',
   staff_roles: 'platform roles, set by staff',

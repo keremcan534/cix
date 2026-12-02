@@ -1,6 +1,7 @@
 // A 1v1 voice or video call in a live build (/arama/[id]): the server rings, charges and ends it
 // (lib/live/one-on-one); this screen shows it. Opened by the caller from a chat or a profile (it starts the call),
 // or by the person called from the incoming call card (`call` is the call's id, `answer=1` answers it at once).
+// Opened by a link from outside the app (`dis=1`, lib/call-link): it shows the person first and calls on "Ara".
 // Leaving the screen hangs up.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,17 +15,23 @@ import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
 import { userById } from '@/data/mock';
+import { askFirstLine } from '@/lib/call-link';
 import { callGifts } from '@/lib/call-gifts';
 import { joinCallMedia, leaveCallMedia } from '@/lib/call-media';
 import { toServer } from '@/lib/live';
-import { answerCall, callToken, currentCall, dismissCall, endText, hangUp, isOpen, MODE_NAME, refreshCall, refusal, startCall, useCall, type CallMode, type CallView } from '@/lib/live/one-on-one';
+import { answerCall, callToken, currentCall, dismissCall, endText, hangUp, isOpen, loadPair, MODE_NAME, refreshCall, refusal, startCall, useCall, type CallMode, type CallView, type Pair } from '@/lib/live/one-on-one';
 import { goBack } from '@/lib/nav';
 import { colors } from '@/theme';
 
 export function LiveCall() {
-  const { id, mode, call: callParam, answer } = useLocalSearchParams<{ id: string; mode?: 'sesli' | 'goruntulu'; call?: string; answer?: string }>();
+  const { id, mode, call: callArg, answer, dis } = useLocalSearchParams<{ id: string; mode?: 'sesli' | 'goruntulu'; call?: string; answer?: string; dis?: string }>();
   const peer = userById(id);
-  const callMode: CallMode = mode === 'sesli' ? 'voice' : 'video';
+  // A link from outside the app never picks up or answers a call, and calls only once "Ara" is tapped (voice unless
+  // it says video).
+  const outside = dis === '1';
+  const callParam = outside ? undefined : callArg;
+  const callMode: CallMode = mode === 'sesli' ? 'voice' : mode === 'goruntulu' || !outside ? 'video' : 'voice';
+  const [asked, setAsked] = useState(!outside);
   const current = useCall();
   const [mine, setMine] = useState<number | null>(callParam ? Number(callParam) : null);
   const [refused, setRefused] = useState<{ text: string; coins: boolean } | null>(null);
@@ -35,6 +42,7 @@ export function LiveCall() {
 
   // Start the call, or pick up the one this screen was opened for.
   useEffect(() => {
+    if (!asked) return;
     let off = false;
     void (async () => {
       try {
@@ -55,7 +63,7 @@ export function LiveCall() {
     })();
     return () => void (off = true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [asked]);
 
   // Live: join the voice and video. Over: leave them.
   const joined = useRef<number | null>(null);
@@ -96,6 +104,8 @@ export function LiveCall() {
     if (mine) dismissCall(mine);
     goBack();
   };
+
+  if (!asked) return <AskFirst id={id} name={peer.name} avatar={peer.avatar} mode={callMode} onCall={() => setAsked(true)} />;
 
   if (refused) {
     return (
@@ -139,6 +149,37 @@ export function LiveCall() {
   }
 
   return <Ringing call={call} name={peer.name} avatar={peer.avatar} peer={peer.id} mode={call?.mode ?? callMode} onEnd={end} />;
+}
+
+/** A call a link from outside asked for: the person, what the call costs, and "Ara" (nothing rings before it). */
+function AskFirst({ id, name, avatar, mode, onCall }: { id: string; name: string; avatar: string; mode: CallMode; onCall: () => void }) {
+  const [pair, setPair] = useState<Pair | null>(null);
+  useEffect(() => {
+    const to = toServer(id);
+    if (!to) return;
+    let alive = true;
+    loadPair(to)
+      .then((p) => alive && setPair(p))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  const line = askFirstLine(pair, mode);
+  return (
+    <Shell avatar={avatar} seed={id}>
+      <View style={styles.center}>
+        <Photo uri={avatar} kind="face" seed={id} style={callStyles.bigAvatar} />
+        <Text style={callStyles.name}>{name}</Text>
+        <Text style={callStyles.sub}>{MODE_NAME[mode]} arama</Text>
+        <Text style={callStyles.note}>{line.text}</Text>
+        <View style={styles.row}>
+          {line.open && <Button title="Ara" onPress={onCall} />}
+          <Button title="Vazgeç" variant="tonal" onPress={() => goBack()} />
+        </View>
+      </View>
+    </Shell>
+  );
 }
 
 /** Calling, or being called. */

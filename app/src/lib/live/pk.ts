@@ -10,11 +10,13 @@
 // missed around a reconnect). On a mic while the room's PK runs and not in it yet (I came after the start), this
 // phone asks the server to let me join (useRoomPkJoin): the server checks my mic and picks my team.
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import type { Room } from '@/data/mock';
 import * as api from '@/lib/api';
 import { message, once, rememberUser, roomOf, toLocal, toServer } from '@/lib/live';
 import { onServerPk, onSignal } from '@/lib/live/room-bus';
+import { PK_GIFT_SPREAD_MS, pkGiftDelay, soonByKey } from '@/lib/live/pace';
 import { applyServerCrossPk, applyServerPk, inRoomPk, markPkSeen, pkOfRoom, serverCrossSession, serverPkSession, type PkSession, type StartResult } from '@/lib/pk';
 
 /** PKs this phone saw running: an ended one it never saw (I came in later) gets no result screen. */
@@ -40,7 +42,10 @@ function apply(roomId: string, r: api.ServerPkAnswer): PkSession | null {
 }
 
 /** Reads the room's PK from the server. Throws when it can't (offline): the store keeps what it last had. */
+/** When each room's PK was last read, and that read's random spread (a gift's read keeps its distance: lib/live/pace pkGiftDelay). */
+const lastRead = new Map<string, { at: number; r: number }>();
 export async function refreshRoomPk(roomId: string) {
+  lastRead.set(roomId, { at: Date.now(), r: Math.random() });
   const n = next(roomId);
   const r: api.ServerPkRead = await api.roomPk(roomId);
   if (seq.get(roomId) !== n) return;
@@ -170,17 +175,21 @@ export async function endLiveCrossPk(roomId: string): Promise<{ ok: true } | { o
   }
 }
 
-const pending = new Map<string, ReturnType<typeof setTimeout>>();
-/** A read soon; several asks within `ms` make one read (a burst of gifts). */
+const soon = soonByKey((roomId) => void refreshRoomPk(roomId).catch(() => {}));
+/** A read soon; several asks before it make one read (a burst of gifts), and an earlier ask moves it up. */
 export function refreshRoomPkSoon(roomId: string, ms = 400) {
-  if (pending.has(roomId)) return;
-  pending.set(
-    roomId,
-    setTimeout(() => {
-      pending.delete(roomId);
-      void refreshRoomPk(roomId).catch(() => {});
-    }, ms),
-  );
+  soon(roomId, ms);
+}
+/**
+ * Someone's gift was announced while the room's PK runs. Every phone in the room hears every gift, so the read
+ * keeps a few seconds from the last one and is spread at random (a 200-person room at a few gifts a second would
+ * otherwise read the PK hundreds of times a second). In the background nobody looks: the fallback poll and the
+ * return to the app read it.
+ */
+function refreshRoomPkAfterGift(roomId: string) {
+  if (AppState.currentState !== 'active') return;
+  const last = lastRead.get(roomId);
+  soon(roomId, pkGiftDelay(Date.now(), last?.at ?? -Infinity, last?.r ?? Math.random()));
 }
 
 /** Takım PK: `out` the people on a mic the starter leaves out of both teams (they don't join later). */
@@ -285,14 +294,18 @@ export function useRoomPkSync(roomId: string, enabled: boolean, pk: PkSession | 
   useEffect(() => {
     if (!enabled) return;
     void refreshRoomPk(roomId).catch(() => {});
-    const offPk = onServerPk(roomId, () => refreshRoomPkSoon(roomId, 0));
+    // Spread over a moment: every phone in the room hears the packet at once (lib/live/pace PK_GIFT_SPREAD_MS).
+    const offPk = onServerPk(roomId, () => refreshRoomPkSoon(roomId, Math.round(Math.random() * PK_GIFT_SPREAD_MS)));
     // The server scores a gift in its own transaction, before it announces it: read the new score.
     const offGift = onSignal(roomId, (_from, msg) => {
-      if (msg.t === 'gift' && pkOfRoom(roomId)) refreshRoomPkSoon(roomId);
+      if (msg.t === 'gift' && pkOfRoom(roomId)) refreshRoomPkAfterGift(roomId);
     });
+    // Back in the app: the score as it is now (the poll skips while in the background).
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && refreshRoomPkSoon(roomId, 0));
     return () => {
       offPk();
       offGift();
+      sub.remove();
     };
   }, [roomId, enabled]);
 
@@ -304,7 +317,7 @@ export function useRoomPkSync(roomId: string, enabled: boolean, pk: PkSession | 
   useEffect(() => {
     if (!enabled) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const poll = setInterval(() => void refreshRoomPk(roomId).catch(() => {}), open ? OPEN_POLL_MS : IDLE_POLL_MS);
+    const poll = setInterval(() => AppState.currentState === 'active' && void refreshRoomPk(roomId).catch(() => {}), open ? OPEN_POLL_MS : IDLE_POLL_MS);
     // A little after the moment, so the server's clock has passed it too.
     for (const at of [inviteAt, startAt, endAt]) {
       const ms = at - Date.now();

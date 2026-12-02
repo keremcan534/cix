@@ -22,7 +22,7 @@
 // The scores live in memory for the list and in room_rank for the panel; pins in room_rank_pins.
 import { HttpError, UUID, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
 import { live } from './live-settings.mjs';
-import { presenceTracked, roomPacket, roomService, voiceParticipantsDetail } from './live.mjs';
+import { presenceTracked, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
 import { afkSeatAction } from './afk-seat-rules.mjs';
 import { whoIs } from './public-no.mjs';
 import { RANK_PARTS, rankRulesOf, scoreRoom } from './room-rank-rules.mjs';
@@ -201,7 +201,7 @@ async function afkSeats(rooms, people, real, minutes, holdMin, now) {
       // Still waiting after a move and back on a mic (an older app doesn't know the wait): off again.
       const held = afkHolds.get(key);
       if (held && held > now && p.seat !== null && p.seat !== undefined && p.identity !== r.owner && p.identity !== boss) {
-        const done = await roomService('UpdateParticipant', { room: name, identity: p.identity, attributes: { seat: '' } }, { roomAdmin: true, room: name }).catch(() => false);
+        const done = await writeSeat(name, p.identity, null).catch(() => false);
         if (done) await roomPacket(name, { type: 'afkSeat', user: p.identity, minutes, until: held, again: true });
         continue;
       }
@@ -214,7 +214,8 @@ async function afkSeats(rooms, people, real, minutes, holdMin, now) {
         }
       } else if (act === 'remove') {
         afkWarned.delete(key);
-        const done = await roomService('UpdateParticipant', { room: name, identity: p.identity, attributes: { seat: '' } }, { roomAdmin: true, room: name }).catch((e) => (console.error('afk seat move', String(e).slice(0, 200)), false));
+        // Off the mic: a seat-bound connection loses the right to speak with it (live.mjs writeSeat).
+        const done = await writeSeat(name, p.identity, null).catch((e) => (console.error('afk seat move', String(e).slice(0, 200)), false));
         if (done) {
           const until = holdMin > 0 ? now + holdMin * 60_000 : 0;
           if (until) afkHolds.set(key, until);

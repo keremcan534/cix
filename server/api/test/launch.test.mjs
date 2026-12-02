@@ -328,8 +328,8 @@ describe('Fotoğraf yükleme', () => {
     assert.equal(st, 200, j.error);
     assert.ok(j.uploadUrl.startsWith(`https://acc.r2.cloudflarestorage.com/media/avatar/${a.user.id}/`));
     // The size is signed, the type isn't (phones send a file's own type, often empty); the type is checked on use.
-    assert.ok(j.uploadUrl.includes('X-Amz-SignedHeaders=content-length%3Bhost'));
-    assert.deepEqual(j.headers, { 'content-type': 'image/jpeg' });
+    assert.ok(j.uploadUrl.includes('X-Amz-SignedHeaders=content-length%3Bhost%3Bif-none-match'));
+    assert.deepEqual(j.headers, { 'content-type': 'image/jpeg', 'if-none-match': '*' });
     assert.ok(j.publicUrl.startsWith(`https://cdn.example.com/avatar/${a.user.id}/`) && j.publicUrl.endsWith('.jpg'));
     assert.equal((await call('PATCH', '/api/me', { avatarUrl: j.publicUrl }, a.session))[1].user.avatarUrl, j.publicUrl);
     assert.equal((await call('POST', '/api/media/upload-url', { kind: 'avatar', contentType: 'video/mp4', size: 1000 }, a.session))[0], 400);

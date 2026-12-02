@@ -11,6 +11,7 @@ import { showAlert } from '@/lib/alert';
 import { SignInAgain, countContactRefusal } from '@/lib/api';
 import { onContactRefusal } from '@/lib/contact-filter';
 import { liveMode, liveSignIn, message, refreshEarnings, refreshWallet } from '@/lib/live';
+import { signInRetryMs } from '@/lib/live/requests';
 import { resumePurchases } from '@/lib/live/billing';
 import { resumeVip } from '@/lib/live/vip';
 import { loadBlocks, loadFollowing } from '@/lib/live/blocks';
@@ -27,12 +28,9 @@ import { onRank, refreshRank } from '@/lib/live/rank';
 import { daysLeftOf } from '@/lib/rank-core';
 import { settleWithdrawals } from '@/lib/live/withdraw';
 import { startRoomActivity, stopRoomActivity } from '@/lib/live/room-activity';
+import { SYNC_CHECK_MS, syncPacer } from '@/lib/live/pace';
 import { startPush } from '@/lib/push';
 import { useApp } from '@/store';
-
-const TICK_MS = 15_000;
-/** While the live line is down nothing nudges the reads, so they run this often instead (lib/live/live-line). */
-const LINE_DOWN_TICK_MS = 3_000;
 
 export function LiveSync() {
   const app = useApp();
@@ -81,16 +79,33 @@ export function LiveSync() {
     let again = false;
     let resumed = false;
     let invitesDue = false;
+    // When the timer runs next (lib/live/pace): about a minute while the live line is open (it nudges a run the
+    // moment something happens) and in the background (the line is closed there, and a room's keep-alive keeps
+    // this timer going); while the line is down in the app, 3 s at first, then slower up to 30 s.
+    const pace = syncPacer();
+    const state = () => ({ active: AppState.currentState === 'active', lineOpen: lineOpen() });
+    // Failed sign-ins in a row, and when the next may be tried (signInRetryMs).
+    let signInFails = 0;
+    let signInAfter = 0;
     const run = async () => {
       // A nudge from the live line while a run is going: one more run right after it, so nothing waits a tick.
       if (running) {
         again = true;
         return;
       }
+      if (!signedIn && Date.now() < signInAfter) return;
       running = true;
+      pace.ran(Date.now(), state());
       try {
         if (!signedIn) {
-          await liveSignIn(name);
+          try {
+            await liveSignIn(name);
+          } catch (e) {
+            signInFails += 1;
+            signInAfter = Date.now() + signInRetryMs(signInFails);
+            throw e;
+          }
+          signInFails = 0;
           signedIn = true;
           // Calls ring and messages arrive while the app is closed (lib/push; off until the build has Firebase).
           void startPush();
@@ -133,7 +148,8 @@ export function LiveSync() {
         }
       } catch (e) {
         if (e instanceof SignInAgain) {
-          // A Google, e-mail or phone account's session ended (signed out on the server, or expired): back to the welcome screen.
+          // A Google, e-mail or phone account's session ended (signed out on the server, or expired), or a device
+          // account's where device sign-in is off: back to the welcome screen.
           signedIn = false;
           if (alive && appRef.current.loggedIn) {
             appRef.current.logout();
@@ -152,16 +168,11 @@ export function LiveSync() {
         void run();
       }
     };
-    let lastRun = 0;
     const timed = () => {
-      // Every 15 s while the line is open (it nudges a run the moment something happens), every 3 s while it isn't.
-      if (Date.now() - lastRun < (lineOpen() ? TICK_MS : LINE_DOWN_TICK_MS) - 500) return;
-      lastRun = Date.now();
-      void run();
+      if (pace.due(Date.now(), state())) void run();
     };
-    lastRun = Date.now();
     void run();
-    const t = setInterval(timed, LINE_DOWN_TICK_MS);
+    const t = setInterval(timed, SYNC_CHECK_MS);
     // The live line (lib/live/live-line): a message, follow, gift, bond, family or team note for me is read now.
     // Calls and an open chat listen for their own events (lib/live/one-on-one, useLiveThread).
     const stopLine = startLiveLine();

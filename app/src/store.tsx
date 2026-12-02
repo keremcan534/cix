@@ -34,6 +34,9 @@ import type { ServerEarnings, ServerUser } from '@/lib/api';
 import { block as serverBlock, follow } from '@/lib/api';
 import { bindWallet, forgetLiveAccount, liveEquip, liveMode, liveShopBuy, liveSpend, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
 import { refreshRank } from '@/lib/live/rank';
+import { seedsDemoHost } from '@/lib/host-center';
+import { paysOnPhone } from '@/lib/task-center';
+import { fanClubOn, purchaseWait } from '@/lib/demo-only';
 import { charmLevelFor, nobleChanged, nobleTiersOf, svipLevelFor, wealthLevelFor } from '@/lib/levels-live-core';
 import { currentLevels, useLevels } from '@/lib/live/levels-live';
 import { forgetSeen, hideDms, markLiveRead } from '@/lib/live/messages';
@@ -758,9 +761,14 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   // last known state is still checked here; the demo has none.
   const limitBlock = (n: number) => (liveMode() ? serverLimitBlock(n) : null);
   const spendBlock = (n: number) => (coinsRef.current < n ? 'Yetersiz bakiye.' : limitBlock(n));
+  /**
+   * Live, before sign-in has read the server's balance: why a purchase taken here first must wait (lib/demo-only), else
+   * null. Nothing could reach the server yet, so the item would open on this phone only.
+   */
+  const purchaseBlock = () => purchaseWait(liveMode(), !!(myServerId() && serverBalRef.current));
   /** Takes `n` coins here and mirrors it on the server: api.spend, or `mirror` (a shop buy at the shown price). */
   const spend = (n: number, reason = 'Harcama', mirror?: () => void) => {
-    if (coinsRef.current < n) return false;
+    if (coinsRef.current < n || purchaseBlock()) return false;
     const limited = limitBlock(n);
     if (limited) {
       showAlert('Günlük harcama limiti', limited);
@@ -937,6 +945,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       if (item.retired) return 'Bu ürün artık satışta değil';
       if (inventory.has(id)) return 'Zaten sahipsin';
       if (item.minVip && vipLevel < item.minVip) return `Bu ürün VIP ${item.minVip} ve üzeri için`;
+      const wait = purchaseBlock();
+      if (wait) return wait;
       const was = { equipped: equipped[item.kind] };
       // A frame, entry effect, bubble or wave of the server's shop: bought at the price and days shown (POST
       // /api/shop/buy); the older apps' spend would refuse one the panel changed or added. A refusal takes it back and
@@ -944,14 +954,15 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const mirror =
         liveCatalog()?.shop && (SHOP_LIST_KINDS as readonly string[]).includes(item.kind)
           ? () =>
-              liveShopBuy(id, item.price, item.days ?? 0, (message) => {
+              liveShopBuy(id, item.price, item.days ?? 0, (message, unsure) => {
                 setInventory((s) => {
                   const next = new Set(s);
                   next.delete(id);
                   return next;
                 });
                 setEquipped((e) => ({ ...e, [item.kind]: was.equipped }));
-                showAlert('Satın alınamadı', message);
+                // `unsure`: the answer was lost; Çantam read again brings it back if it went through.
+                showAlert(unsure ? 'Satın alma doğrulanıyor' : 'Satın alınamadı', message);
               })
           : undefined;
       if (!spend(item.price, `Mağaza: ${item.name}${item.days ? ` (${item.days} gün)` : ''}`, mirror)) return 'Yetersiz jeton';
@@ -982,6 +993,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       if (!pack) return 'Paket bulunamadı';
       if (emojiPacks.has(id)) return 'Zaten sahipsin';
       if (pack.minVip && vipLevel < pack.minVip) return `VIP ${pack.minVip} ile açılır`;
+      const wait = pack.price > 0 ? purchaseBlock() : null;
+      if (wait) return wait;
       if (!spend(pack.price, `Çıkartma paketi: ${pack.name}`)) return 'Yetersiz jeton';
       setEmojiPacks((s) => new Set(s).add(id));
       return null;
@@ -1025,6 +1038,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     isHost,
     becomeHost: () => {
       setIsHost(true);
+      // A live build's numbers are the server's: none of the demo's history below (lib/host-center).
+      if (!seedsDemoHost(liveMode())) return;
       // Seed a believable history so the host center isn't empty in demos.
       setWeekly([1_240, 3_310, 860, 4_920, 2_150, 5_480, 0]);
       setDiamonds(12_450);
@@ -1090,6 +1105,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     recordGift,
     claimedTasks,
     claimTask: (taskId) => {
+      // Live: coins come only from the server, which pays none of these tasks yet (lib/task-center).
+      if (!paysOnPhone(liveMode())) return;
       const task = TASKS.find((t) => t.id === taskId);
       if (!task || claimedTasks.has(taskId) || stats[task.key] < task.goal) return;
       setClaimedTasks((s) => new Set(s).add(taskId));
@@ -1098,7 +1115,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     checkInDay,
     checkedInToday,
     checkIn: () => {
-      if (checkedInToday) return 0;
+      // Live: the daily check-in has no server reward yet, so nothing is added on the phone (lib/task-center).
+      if (checkedInToday || !paysOnPhone(liveMode())) return 0;
       const reward = CHECKIN_REWARDS[checkInDay % CHECKIN_REWARDS.length];
       setCoins((c) => c + reward);
       setCheckedInToday(true);
@@ -1133,6 +1151,11 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const t = nobleTiersOf(lv).find((x) => x.tier === tier);
       const plan = t?.plans.find((p) => p.days === (days ?? t.days));
       if (!t || !plan) return false;
+      const wait = purchaseBlock();
+      if (wait) {
+        showAlert('Rütbe alınamadı', wait);
+        return false;
+      }
       const was = { tier: nobleTier, days: nobleDays };
       // Live: the server sells the package at the price and days this phone showed (POST /api/shop/buy); a refusal
       // puts the rank back and says why. A package other than the 30-day term, or a tier the panel changed, can't go
@@ -1144,10 +1167,11 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
                 `noble-${tier}`,
                 plan.price,
                 plan.days,
-                (message) => {
+                (message, unsure) => {
                   setNobleTier(was.tier);
                   setNobleDays(was.days);
-                  showAlert('Rütbe alınamadı', message);
+                  // `unsure`: the answer was lost; the Rütbe read again brings it back if it went through.
+                  showAlert(unsure ? 'Rütbe alımı doğrulanıyor' : 'Rütbe alınamadı', message);
                 },
                 () => void refreshRank(),
               )
@@ -1276,11 +1300,14 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     sessions,
     endSession: (id) => setSessions((l) => l.filter((x) => x.id !== id || x.current)),
     fanClubs,
-    addFanPoints: (hostId, pts, text) =>
+    // Hayran kulübü is the demo's (lib/demo-only): a live build has no server fan club, so no phone-only points.
+    addFanPoints: (hostId, pts, text) => {
+      if (!fanClubOn(liveMode())) return;
       setFanClubs((f) => {
         const club = f[hostId] ?? { points: 0, history: [] };
         return { ...f, [hostId]: { points: club.points + pts, history: [{ text, pts, time: now() }, ...club.history].slice(0, 50) } };
-      }),
+      });
+    },
     recentRooms,
     visitRoom: (id) => setRecentRooms((r) => [id, ...r.filter((x) => x !== id)].slice(0, 10)),
     familyRole,
@@ -1400,6 +1427,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const a = animById(animationId);
       if (!a || a.display_type !== 'mic_effect' || !isLive(a)) return 'Bu efekt şu an satışta değil.';
       if (!ownedAnims.has(animationId)) {
+        const wait = a.is_free ? null : purchaseBlock();
+        if (wait) return wait;
         if (!a.is_free && !spend(a.coin_price, `Mikrofon efekti: ${a.name}`)) return 'Yetersiz jeton.';
         setOwnedAnims((o) => new Set(o).add(animationId));
       }
@@ -1415,7 +1444,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     },
     starter,
     claimStarter: (reward) => {
-      if (starter.claimed) return;
+      if (starter.claimed || !paysOnPhone(liveMode())) return;
       setStarter((st) => ({ ...st, claimed: true }));
       setCoins((c) => c + reward);
       log('coin', reward, 'İlk adımlar ödülü');

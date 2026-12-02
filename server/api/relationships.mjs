@@ -282,12 +282,13 @@ const ringIds = () => ['bag-cift', ...proposalGifts().map((g) => g.id)];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const relationshipRoutes = {
-  // Çift mikrofon bağlantısı (Faz 5): which of these seated people are couples showing the link (server ids).
+  // Çift mikrofon bağlantısı (Faz 5): which of these seated people are couples showing the link (server ids), as the
+  // asker may see them (in the room with them; relationship-room.mjs micCouples).
   async 'GET /api/relationships/pairs'(req, url) {
     const me = await auth(req);
     limit(`relpairs:${me.id}`, 240);
     const ids = (url.searchParams.get('users') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-    return { pairs: await micCouples(ids) };
+    return { pairs: await micCouples(ids, me.id) };
   },
 
   async 'GET /api/relationships/memories'(req, url) {

@@ -33,7 +33,7 @@ import http from 'node:http';
 
 // First, so its console.error hook is in place before anything else runs.
 import { failed } from './reporting.mjs';
-import { adminRoutes } from './admin.mjs';
+import { adminRoutes, startReportEvidenceSweep, stopReportEvidenceSweep } from './admin.mjs';
 import { lookupRoutes } from './public-no.mjs';
 import { alertRoutes, warningCodes } from './alerts.mjs';
 import { serverLoadRoutes, startServerLoad, stopServerLoad } from './server-load.mjs';
@@ -50,12 +50,12 @@ import { bondRoutes, startBondSweep, stopBondSweep } from './bonds.mjs';
 import { relationshipRoutes } from './relationships.mjs';
 import { startRelationshipXp } from './relationship-xp.mjs';
 import { startRelationshipRanks } from './relationship-ranks.mjs';
-import { wealthPoints } from './wealth-points.mjs';
+import { myLevelPoints } from './wealth-points.mjs';
 import { GAME_WALLET_PATH, gameProviderRoutes, gameWallet } from './game-providers.mjs';
 import { roomXpRoutes } from './room-xp.mjs';
 import { EXCHANGE, SHOP, exchangeCoins } from './catalog.mjs';
 import { financeSyncRoutes, startFinanceSync, stopFinanceSync } from './finance-sync.mjs';
-import { FILE_PATH, HttpError, RawText, allow, auth, claimRef, clientIp, db, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
+import { FILE_PATH, HttpError, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
@@ -137,7 +137,7 @@ import { roomDecorRoutes, startDecorSweep, stopDecorSweep } from './room-decor.m
 import { bossSeatRoutes, startBossSweep, stopBossSweep } from './boss-seat.mjs';
 import { startRoomXpSweep, stopRoomXpSweep } from './room-xp-add.mjs';
 import { startStaffSweep, stopStaffSweep } from './room-autoclose.mjs';
-import { TEST_DAILY, charmPoints, creditCoins, giftCoins, playCoinsToday, spendDiamonds, walletRoutes as walletInfoRoutes } from './wallet.mjs';
+import { TEST_DAILY, creditCoins, giftCoins, playCoinsToday, spendDiamonds, walletRoutes as walletInfoRoutes } from './wallet.mjs';
 import { whatsappRoutes } from './whatsapp.mjs';
 import { closeLines, lineRoutes, openLine } from './live-line.mjs';
 import { withdrawRoutes } from './withdraw.mjs';
@@ -249,13 +249,15 @@ const walletRoutes = {
   /**
    * wealthXp: the Cömertlik points the server counts (wealth-points.mjs), so the app shows the same level; charmXp:
    * the Yankı points (wallet.mjs charmPoints), which open posting in Anlar. On the test server an admin account is topped up first (fillTestAdmin). vipSubUntil: the Abonelik's end (vip.mjs), after
-   * reading my own Google subscription again when it is about to end or has ended.
+   * reading my own Google subscription again when it is about to end or has ended. Phones ask this every few
+   * seconds and after each gift they receive: both points come from one read of the running totals
+   * (wealth-points.mjs myLevelPoints), which costs the ledger rows since the last kept total, not the whole history.
    */
   async 'GET /api/me'(req) {
     const u = await auth(req);
     const filled = await fillTestAdmin(u);
     if ((await refreshOwnSubscription(u)) || filled) Object.assign(u, (await db.query('SELECT * FROM users WHERE id = $1', [u.id])).rows[0]);
-    return { user: { ...(await withSignIn(u)), wealthXp: await wealthPoints(db, u.id), charmXp: await charmPoints(db, u.id) } };
+    return { user: { ...(await withSignIn(u)), ...(await myLevelPoints(db, u.id)) } };
   },
 
   // Coins and diamonds only: game coins (API games, game-providers.mjs) are not shown in the app's history.
@@ -558,7 +560,11 @@ const server = http.createServer(async (req, res) => {
     // isn't a uuid, a number or date out of range; text Postgres can't store, such as a NUL byte (22021). A
     // missing row (23503) stays a 5xx: each route checks its own ids, so one that gets that far is a server bug.
     const bad = err instanceof HttpError ? null : err?.code === '22021' ? 'Geçersiz metin' : ['22P02', '22003', '22007', '22008'].includes(err?.code) ? 'Geçersiz istek' : null;
-    const e = bad ? new HttpError(400, bad) : err;
+    // The database's limits (core.mjs PG_LIMITS) or a lost connection: the transaction rolled back (or, lost at
+    // COMMIT, a retry with the same ref gets its replay), so the phone may simply try again.
+    const busy = !bad && dbBusy(err);
+    if (busy) console.error('db limit or connection lost', req.method, url.pathname, err.code ?? '', err.message);
+    const e = bad ? new HttpError(400, bad) : busy ? new HttpError(503, 'Sunucu şu an çok yoğun. Birkaç saniye sonra tekrar dene.') : err;
     // 5xx: counted for the health warnings and reported (SENTRY_DSN).
     failed(e, req.method, url.pathname);
     await auditPanel(req.panel, req.method, url.pathname, e instanceof HttpError ? e.code : 500);
@@ -586,6 +592,7 @@ function shutdown(signal) {
   stopVipRecheck();
   stopBondSweep();
   stopSanctionSweep();
+  stopReportEvidenceSweep();
   stopFamilySweep();
   stopLiveSync();
   stopOtpSweep();
@@ -645,6 +652,7 @@ startBondSweep();
 startRelationshipXp();
 startRelationshipRanks();
 startSanctionSweep();
+startReportEvidenceSweep();
 startFamilySweep();
 startLiveSync();
 startOtpSweep();

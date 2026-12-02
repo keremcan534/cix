@@ -16,7 +16,7 @@
 // my-data-tables.mjs lists the tables read here and why the others that point at an account are not (the test holds
 // every such table to one of the two lists).
 // Kept for this: only when I last asked (data_exports, for the once-a-day limit); it goes with the account.
-import { HttpError, SANCTION_SELECT, auth, db, limit, profileOf, sanctionView, subActive } from './core.mjs';
+import { HttpError, SANCTION_SELECT, auth, db, limit, longJob, profileOf, sanctionView, subActive } from './core.mjs';
 import { spendLimitOf } from './spend-limit.mjs';
 import { ticketsOf } from './support.mjs';
 import { referralDataOf } from './referrals.mjs';
@@ -790,6 +790,8 @@ export const myDataRoutes = {
     let data;
     try {
       await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      // A long history's copy may take longer than a request's statement limit (core.mjs PG_LIMITS).
+      await longJob(c);
       data = await exportOf(c, me.id);
       await c.query('COMMIT');
     } catch (e) {

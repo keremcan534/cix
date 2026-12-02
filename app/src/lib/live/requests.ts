@@ -1,6 +1,15 @@
 // Bookkeeping for lib/live's requests, kept free of native modules so node --test can load it
 // (tests/live-requests.test.ts): request ids kept after a lost answer, and the order of wallet replies.
 
+/** No answer (0) or the proxy lost the API's answer (502–504): the request may have gone through on the server. */
+export const mayHaveLanded = (status: number) => status === 0 || (status >= 502 && status <= 504);
+
+/**
+ * How long the live sync waits before signing in again after `fails` failed tries in a row (no network, the server
+ * down): 3 s, doubling, at most a minute, so a phone that can't sign in doesn't ask every 3 seconds for ever.
+ */
+export const signInRetryMs = (fails: number) => Math.min(60_000, 3_000 * 2 ** Math.max(0, fails - 1));
+
 /** How long a request id whose answer never arrived is reused for the same action. */
 export const UNSURE_TTL_MS = 5 * 60_000;
 

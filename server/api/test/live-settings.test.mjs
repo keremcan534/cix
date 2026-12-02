@@ -381,6 +381,31 @@ describe('history and rollback', () => {
     ok(await save(E.session, { exchange_usd_try: null }));
     assert.equal((await effective(E.session)).exchange_usd_try, 50.62);
   });
+
+  test('Çevir settings together: 0,9 coin or more per diamond is refused on the preview and the save', async () => {
+    const K = await h.account('Kaan Yönetici', 'admin');
+    // 1.000 jeton 220 → 110 TL: Çevir 1.000 💎 = 460 jeton.
+    ok(await save(K.session, { coin_value_tl: 110 }, { confirm: true }));
+    const n = await rows();
+    // → 55 TL: 1.000 💎 = 920 jeton; gifting back and forth and converting would make coins from nothing.
+    for (const extra of [{ dryRun: true }, { confirm: true }]) {
+      const [st, j] = await save(K.session, { coin_value_tl: 55 }, extra);
+      assert.equal(st, 400);
+      assert.match(j.error, /^Bu değerlerle Çevir 1\.000 elmasa 920 jeton verir; en çok 899 olabilir/);
+      assert.match(j.error, /Çevirme kuru, 1\.000 jeton = \? TL, Elmas değeri: 1 USD = \? elmas/);
+    }
+    assert.equal(await rows(), n, 'nothing written');
+    // The diamond's value raised step by step at 110 TL: 750 (613 jeton) and 563 (817) pass, 423 (1.087) is refused.
+    ok(await save(K.session, { diamonds_per_usd: 750 }, { confirm: true }));
+    ok(await save(K.session, { diamonds_per_usd: 563 }, { confirm: true }));
+    const [st, j] = await save(K.session, { diamonds_per_usd: 423 }, { confirm: true });
+    assert.equal(st, 400);
+    assert.match(j.error, /1\.000 elmasa 1\.087 jeton verir/);
+    // Back to the defaults in allowed steps.
+    for (const [key, value] of [['diamonds_per_usd', 703], ['diamonds_per_usd', 878], ['diamonds_per_usd', null], ['coin_value_tl', 165], ['coin_value_tl', null]]) ok(await save(K.session, { [key]: value }, { confirm: true }));
+    const e = await effective(K.session);
+    assert.deepEqual([e.coin_value_tl, e.diamonds_per_usd], [220, 1000]);
+  });
 });
 
 describe('the table', () => {

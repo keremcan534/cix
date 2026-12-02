@@ -99,10 +99,11 @@ export async function verifyLinkCode(kind: CodeKind, target: string, code: strin
  * either way).
  */
 export async function liveSignOut() {
+  // This phone stops getting the account's notifications (while the session can still say so), a device account's
+  // too: signed out, nobody here should see its messages (signing in again registers the phone again).
+  await stopPush();
   if (!(await api.signedInWithAccount())) return;
   const google = await api.signedInWithGoogle();
-  // This phone stops getting the account's notifications (while the session can still say so).
-  await stopPush();
   await api.logout();
   if (google) await googleSignOut();
 }

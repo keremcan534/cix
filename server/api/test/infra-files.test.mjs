@@ -1,0 +1,152 @@
+// The deploy files (server/api/Dockerfile, server/infra/*, .github/workflows/*) read as text: what must hold for a
+// clean rebuild, a safe deploy and a restore. No Docker: the workflow's own steps build and validate. restore.sh's
+// id step runs its own SQL on a scratch database (no API, no wallet rows: nothing for the money checks).
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import pg from 'pg';
+
+const root = path.join(import.meta.dirname, '..', '..', '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const api = path.join(root, 'server', 'api');
+// Short failure messages: the pattern, not the whole file.
+const has = (text, re) => assert.ok(re.test(text), `missing: ${re}`);
+const hasNot = (text, re) => assert.ok(!re.test(text), `still there: ${re}`);
+
+/** The services of compose.yaml as { name: its text }, split on the two-space service keys. */
+function services(yaml) {
+  const body = yaml.split(/^services:\n/m)[1].split(/^\S/m)[0];
+  const out = {};
+  for (const part of body.split(/^(?= {2}[a-z][\w-]*:\s*$)/m)) {
+    const m = /^ {2}([a-z][\w-]*):/.exec(part);
+    if (m) out[m[1]] = part;
+  }
+  return out;
+}
+
+describe('API image', () => {
+  const docker = read('server/api/Dockerfile');
+  const copies = [...docker.matchAll(/^COPY\s+(.+)$/gm)].map((m) => m[1].trim().split(/\s+/).slice(0, -1));
+
+  it('copies only what git has, so a clean checkout (new server, restore) builds', () => {
+    for (const srcs of copies)
+      for (const src of srcs) {
+        if (src.includes('*')) {
+          const re = new RegExp(`^${src.replace(/\./g, '\\.').replace(/\*/g, '.*')}$`);
+          assert.ok(fs.readdirSync(api).some((f) => re.test(f)), `${src}: nothing matches in server/api`);
+        } else assert.ok(fs.existsSync(path.join(api, src)), `${src}: not in server/api`);
+      }
+  });
+
+  it('copies the large folders before the code and version.txt last, so a deploy rebuilds only small layers', () => {
+    const at = (src) => copies.findIndex((s) => s.includes(src));
+    for (const big of ['fx', 'art', 'vip-set', 'migrations', 'tools']) assert.ok(at(big) >= 0 && at(big) < at('*.mjs'), `${big} before *.mjs`);
+    assert.equal(at('version.txt'), copies.length - 1, 'version.txt is the last COPY');
+  });
+});
+
+describe('compose.yaml', () => {
+  const svc = services(read('server/infra/compose.yaml'));
+
+  it('gives the whole .env only to the API; the others get the few values they use', () => {
+    assert.deepEqual(Object.keys(svc).sort(), ['api', 'caddy', 'finance', 'livekit', 'postgres']);
+    for (const [name, text] of Object.entries(svc)) assert.equal(/env_file:/.test(text), name === 'api', `${name}: env_file`);
+    has(svc.postgres, /POSTGRES_PASSWORD: \$\{POSTGRES_PASSWORD\}/);
+    has(svc.livekit, /LIVEKIT_KEYS: \$\{LIVEKIT_KEYS\}/);
+    has(svc.caddy, /DOMAIN: \$\{DOMAIN/);
+  });
+});
+
+describe('Server workflow', () => {
+  const wf = read('.github/workflows/server.yml');
+  const test = wf.split(/^ {2}deploy:/m)[0];
+  const deploy = wf.split(/^ {2}deploy:/m)[1];
+
+  it('builds the API image and validates the Caddyfile on every change', () => {
+    has(test, /docker build [^\n]*server\/api/);
+    has(test, /caddy validate/);
+  });
+
+  it('fails closed on TEST_MODE: a missing variable never turns test coins or device sign-in back on', () => {
+    hasNot(wf, /vars\.TEST_MODE \|\| '1'/);
+    has(deploy, /TEST_MODE: \$\{\{ vars\.TEST_MODE \}\}/);
+    // The unlimited test-coin cap is written only while test mode is on.
+    const cap = deploy.split('\n').find((l) => l.includes("TEST_TOPUP_DAILY=0' | sudo tee"));
+    assert.ok(cap && /\[ "\$v" = 1 \]/.test(cap), 'TEST_TOPUP_DAILY=0 only when v=1');
+    // Test top-ups are not switched on over real store purchases.
+    has(deploy, /platform IN \('android', 'ios'\) AND NOT sandbox/);
+  });
+
+  it('replaces the API folder instead of unpacking over it, and keeps the previous image to roll back to', () => {
+    hasNot(deploy, /api \| \$SSH 'tar -C \/opt\/similar -xzf -'/);
+    has(deploy, /\/opt\/similar\/api\.new/);
+    has(deploy, /similar-api:prev/);
+    has(deploy, /Roll the API back/);
+  });
+
+  it('keeps restore.sh current and validates a new Caddyfile before it goes live', () => {
+    has(deploy, /compose\.yaml Caddyfile backup\.sh restore\.sh/);
+    has(deploy, /caddy validate/);
+  });
+
+  it('checks the live site at the DOMAIN of the server, not at a fixed sslip.io name', () => {
+    for (const line of deploy.split('\n').filter((l) => /curl|url=/.test(l))) assert.ok(!/sslip.io/.test(line), line.trim());
+  });
+
+  it('runs the finance panel tests before the panel is put on the server', () => {
+    const t = deploy.indexOf('npm test');
+    assert.ok(t > 0, 'panel npm test');
+    assert.ok(t < deploy.indexOf('finance.new'), 'tests before the copy');
+    has(deploy, /tsc --noEmit/);
+  });
+});
+
+describe('restore.sh', () => {
+  const text = read('server/infra/restore.sh');
+  const PG = { host: process.env.PGHOST ?? '127.0.0.1', port: Number(process.env.PGPORT ?? 5432), user: process.env.POSTGRES_USER ?? 'postgres', password: process.env.POSTGRES_PASSWORD ?? '' };
+
+  it('starts the restored ledger and purchase ids after every id the live database gave (the finance panel holds them)', async () => {
+    const seqSql = /seq_sql="([\s\S]*?)"\n/.exec(text)?.[1];
+    const sets = [...text.matchAll(/-c "(SELECT setval\([^\n]*\))"/g)].map((m) => m[1]);
+    assert.ok(seqSql && sets.length === 2, 'restore.sh reads the live ids and sets both sequences');
+    const name = `restore_ids_${process.pid}`;
+    const admin = new pg.Client({ ...PG, database: 'postgres' });
+    await admin.connect();
+    await admin.query(`CREATE DATABASE ${name}`);
+    const c = new pg.Client({ ...PG, database: name });
+    await c.connect();
+    try {
+      const schema = 'CREATE TABLE ledger (id bigserial PRIMARY KEY, v int); CREATE TABLE purchases (id bigserial PRIMARY KEY, v int)';
+      // The live database: ledger ids 1-6 and 7 (rolled back, but given), purchases 1-3.
+      await c.query(schema);
+      await c.query('INSERT INTO ledger (v) SELECT g FROM generate_series(1, 6) g; INSERT INTO purchases (v) SELECT g FROM generate_series(1, 3) g');
+      await c.query('BEGIN; INSERT INTO ledger (v) VALUES (0); ROLLBACK');
+      const [lh, ph] = Object.values((await c.query(seqSql)).rows[0])[0].split(' ');
+      const setAll = (l, p) => Promise.all(sets.map((s) => c.query(s.replace('${ledger_hi:-0}', l).replace('${purchases_hi:-0}', p))));
+      // The older dump: ledger 1-2, purchase 1, sequences where the dump left them.
+      await c.query('DROP TABLE ledger, purchases');
+      await c.query(schema);
+      await c.query('INSERT INTO ledger (v) VALUES (1), (2); INSERT INTO purchases (v) VALUES (1)');
+      await setAll(lh, ph);
+      assert.equal((await c.query('INSERT INTO ledger (v) VALUES (9) RETURNING id')).rows[0].id, '8');
+      assert.equal((await c.query('INSERT INTO purchases (v) VALUES (9) RETURNING id')).rows[0].id, '4');
+      // A new server's empty database: nothing read, nothing breaks.
+      await c.query('TRUNCATE ledger, purchases');
+      await setAll('0', '0');
+    } finally {
+      await c.end();
+      await admin.query(`DROP DATABASE ${name}`);
+      await admin.end();
+    }
+  });
+});
+
+describe('Preview APK', () => {
+  const wf = read('.github/workflows/preview.yml');
+  it('is signed with the private preview key when it is set, never with the public debug key then', () => {
+    has(wf, /PREVIEW_KEYSTORE/);
+    has(wf, /android\.injected\.signing\.store\.file/);
+    has(wf, /CN=Android Debug/);
+  });
+});

@@ -1,0 +1,106 @@
+/// <reference types="node" />
+// lib/api against a fake server: a shop buy of something kept for good says so (days 0), and a device account whose
+// session ended on a server where device sign-in is off is sent back to sign in (SignInAgain) instead of retrying a
+// refused sign-in for ever. The phone's storage, random bytes and device signals are stand-ins (tests/api-stub-hooks.mjs).
+import { register } from 'node:module';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+register('./api-stub-hooks.mjs', import.meta.url);
+process.env.EXPO_PUBLIC_API_URL = 'http://api.test';
+
+type Api = typeof import('../src/lib/api.ts');
+type Seen = { method: string; path: string; auth: string | null; body: Record<string, unknown> | undefined };
+type Reply = { status?: number; body?: unknown };
+
+const store = ((globalThis as { __asyncStore?: Map<string, string> }).__asyncStore ??= new Map<string, string>());
+const USER = { id: 'u-1', name: 'Ali', coins: 5000, diamonds: 0, createdAt: '2026-01-01' };
+
+let seen: Seen[] = [];
+let route: (s: Seen) => Reply = () => ({ status: 404, body: { error: 'yok' } });
+let fresh = 0;
+const startApp = async (): Promise<Api> => import(`../src/lib/api.ts?contract=${++fresh}`);
+
+const realFetch = globalThis.fetch;
+beforeEach(() => {
+  store.clear();
+  store.set('similarclub:device-key', 'device-key-1');
+  seen = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    const s: Seen = { method: init?.method ?? 'GET', path: url.pathname, auth: headers.Authorization ?? null, body: init?.body ? JSON.parse(String(init.body)) : undefined };
+    seen.push(s);
+    const r = route(s);
+    return new Response(JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
+  }) as typeof fetch;
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+describe('Mağaza alımı', () => {
+  test('süresiz eşya "days: 0" ile gider (gün göndermeyen alım derlenmiş satırı göstermiş sayılır)', async () => {
+    const api = await startApp();
+    route = () => ({ body: { user: USER, replay: false, economy: {} } });
+    await api.shopBuy('fr-gold', 3000, 0, 'ref-1');
+    await api.shopBuy('noble-2', 9000, 30, 'ref-2');
+    await api.shopBuy('fr-gold', 2500, undefined, 'ref-3');
+    const buys = seen.filter((s) => s.path === '/api/shop/buy').map((s) => s.body);
+    assert.deepEqual(buys, [
+      { sku: 'fr-gold', price: 3000, days: 0, ref: 'ref-1' },
+      { sku: 'noble-2', price: 9000, days: 30, ref: 'ref-2' },
+      { sku: 'fr-gold', price: 2500, ref: 'ref-3' },
+    ]);
+  });
+});
+
+describe('Cihaz girişi kapalı sunucu', () => {
+  /** A server where S-old no longer works and device sign-in answers `dev`. */
+  const server = (dev: Reply) => (s: Seen): Reply => {
+    if (s.path === '/api/auth/dev') return dev;
+    if (s.auth !== 'Bearer S-new') return { status: 401, body: { error: 'Oturum geçersiz veya süresi dolmuş' } };
+    if (s.path === '/api/me') return { body: { user: USER } };
+    return { body: {} };
+  };
+  const OFF: Reply = { status: 403, body: { error: 'Bu giriş yöntemi kapalı', code: 'dev_auth_off' } };
+  const devCalls = () => seen.filter((s) => s.path === '/api/auth/dev').length;
+
+  test('açılışta biten cihaz oturumu: yeniden giriş istenir, kayıtlı oturum unutulur, tek deneme', async () => {
+    store.set('similarclub:api-session', 'S-old');
+    const api = await startApp();
+    route = server(OFF);
+    await assert.rejects(api.ensureSignedIn('Ali'), (e) => e instanceof api.SignInAgain);
+    assert.equal(devCalls(), 1);
+    assert.equal(store.has('similarclub:api-session'), false, 'kayıtlı oturum silindi');
+  });
+
+  test('eski sunucu (kodsuz 403) aynı yoldan yeniden girişe yönlenir', async () => {
+    store.set('similarclub:api-session', 'S-old');
+    const api = await startApp();
+    route = server({ status: 403, body: { error: 'Bu giriş yöntemi kapalı' } });
+    await assert.rejects(api.ensureSignedIn('Ali'), (e) => e instanceof api.SignInAgain);
+  });
+
+  test('kullanım sırasında biten oturum: istek SignInAgain ile döner', async () => {
+    store.set('similarclub:api-session', 'S-old');
+    const api = await startApp();
+    route = server(OFF);
+    await assert.rejects(api.me(), (e) => e instanceof api.SignInAgain);
+    assert.equal(devCalls(), 1);
+  });
+
+  test('yasak (kodlu 403) yeniden giriş sayılmaz; ilk giriş sunucunun kendi cümlesini görür', async () => {
+    store.set('similarclub:api-session', 'S-old');
+    let api = await startApp();
+    const sanction = { id: 1, kind: 'ban', scope: 'account', reason: 'Kural', endsAt: null };
+    route = server({ status: 403, body: { error: 'Hesabın kapatıldı', code: 'account_banned', sanction, serverNow: '2026-12-01T00:00:00Z', appealSession: null } });
+    await assert.rejects(api.ensureSignedIn('Ali'), (e) => e instanceof api.ApiError && !(e instanceof api.SignInAgain) && e.status === 403);
+
+    store.clear();
+    store.set('similarclub:device-key', 'device-key-1');
+    api = await startApp();
+    route = server(OFF);
+    await assert.rejects(api.ensureSignedIn('Ali'), (e) => e instanceof api.ApiError && !(e instanceof api.SignInAgain) && e.message === 'Bu giriş yöntemi kapalı');
+  });
+});

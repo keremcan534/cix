@@ -396,11 +396,18 @@ describe('E-posta ile giriş', () => {
     await old(u.session);
     assert.equal((await linkVerify(e2, early))[1].code, 'reauth_required');
     assert.equal((await q("SELECT subject FROM auth_identities WHERE user_id = $1 AND provider = 'email'", [u.user.id]))[0].subject, e1);
-    // Adding a first address is not a replacement: an older session may do it.
+    // Adding a first address adds a way in that outlives "log out everywhere": a recent sign-in as well (audit auth#4).
     const first = await h.account('İlk Adres');
-    await old(first.session);
     const e3 = address('uc');
-    assert.equal((await ok(linkVerify(e3, await codeFor(e3, () => linkStart(e3, first.session)), first.session))).user.email, e3);
+    const early3 = await codeFor(e3, () => linkStart(e3, first.session));
+    await old(first.session);
+    const [fst, fj] = await linkStart(address('dort'), first.session);
+    assert.equal(fst, 403);
+    assert.equal(fj.code, 'reauth_required');
+    assert.equal((await linkVerify(e3, early3, first.session))[1].code, 'reauth_required');
+    assert.equal((await q("SELECT count(*)::int AS n FROM auth_identities WHERE user_id = $1", [first.user.id]))[0].n, 0);
+    await q("UPDATE sessions SET created_at = now() WHERE user_id = $1", [first.user.id]);
+    assert.equal((await ok(linkVerify(e3, early3, first.session))).user.email, e3);
 
     await q("UPDATE sessions SET created_at = now() WHERE user_id = $1", [u.user.id]);
     const notices = h.logs.length;
@@ -426,6 +433,14 @@ describe('E-posta ile giriş', () => {
     const a = await ok(emailSignIn(email));
     await codeFor(email);
     assert.equal((await q("SELECT count(*)::int AS n FROM otp_codes WHERE channel = 'email' AND target = $1", [email]))[0].n, 1);
+    // Erasing the account for good needs a recent sign-in too: an older (perhaps stolen) session is sent to sign in again.
+    await q("UPDATE sessions SET created_at = now() - interval '11 minutes' WHERE user_id = $1", [a.user.id]);
+    const [dst, dj] = await call('DELETE', '/api/me', null, a.session);
+    assert.equal(dst, 403);
+    assert.equal(dj.code, 'reauth_required');
+    assert.equal(dj.error, 'Güvenliğin için önce çıkış yapıp yeniden giriş yap, sonra tekrar dene');
+    assert.equal((await q('SELECT count(*)::int AS n FROM users WHERE id = $1 AND deleted_at IS NULL', [a.user.id]))[0].n, 1);
+    await q("UPDATE sessions SET created_at = now() WHERE user_id = $1", [a.user.id]);
     await ok(call('DELETE', '/api/me', null, a.session));
     assert.equal((await q("SELECT count(*)::int AS n FROM otp_codes WHERE channel = 'email' AND target = $1", [email]))[0].n, 0);
     assert.equal((await q('SELECT count(*)::int AS n FROM auth_identities WHERE user_id = $1', [a.user.id]))[0].n, 0);

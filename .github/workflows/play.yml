@@ -6,24 +6,48 @@ name: Google Play AAB
 # › "Google Play kapalı test"). Unlike the preview APK it is a store build: EXPO_PUBLIC_DEMO=0 (no demo shortcuts), no
 # self-update and no REQUEST_INSTALL_PACKAGES (Play updates it; plugins/with-app-self-update).
 #
-# Secrets (Settings → Secrets and variables → Actions), set by the owners, never printed:
+# Secrets (Settings → Secrets and variables → Actions, best in the "play" environment), set by the owners, never printed:
 #   PLAY_UPLOAD_KEYSTORE           the upload keystore (.jks, PKCS12, alias "upload"), base64
 #   PLAY_UPLOAD_KEYSTORE_PASSWORD  its password (the key's password is the same: PKCS12)
+# The signed build runs only from the default branch and in the "play" environment (Settings › Environments › play:
+# required reviewers and "Deployment branches: default branch" there make the key unreachable from anything else). A
+# run from another branch stops with a message before any key is read.
 #
 # A pull request that changes this build runs it as a check with a throwaway key: the whole build and its checks run,
-# nothing is kept or uploaded (a pull request gets no secrets anyway).
+# nothing is kept or uploaded, and the upload key is never read (a same-repository pull request would get repository
+# secrets, and its own npm code runs here).
 on:
   workflow_dispatch:
   pull_request:
     paths: ['.github/workflows/play.yml', 'app/plugins/with-app-self-update.js', 'app/plugins/with-no-media-read.js']
+
+permissions:
+  contents: read
 
 defaults:
   run:
     working-directory: app
 
 jobs:
-  aab:
+  # Run by hand from another branch (Run workflow › Use workflow from): stops here with a message, and the build below,
+  # the only job that can read the upload key, does not start.
+  branch:
+    if: github.event_name != 'pull_request' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Default branch only
+        env:
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: echo "::error::Google Play derlemesi yalnız varsayılan daldan çalışır. Run workflow › Use workflow from › $DEFAULT seçip yeniden başlatın."; exit 1
+
+  aab:
+    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    # The store build with the real key in the "play" environment; a pull request's check runs outside it.
+    environment: ${{ github.event_name != 'pull_request' && 'play' || '' }}
     permissions:
       contents: read
     concurrency:
@@ -47,22 +71,31 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
           sudo docker image prune -af > /dev/null 2>&1 || true
           df -h /
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - run: npm ci
+      # The same checks as app-check.yml: a store build is never made from code that fails them.
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npx expo lint
+      - name: Tests
+        run: npm test
       - name: Upload key
         env:
-          KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
-          PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          KEYSTORE: ${{ github.event_name != 'pull_request' && secrets.PLAY_UPLOAD_KEYSTORE || '' }}
+          PASSWORD: ${{ github.event_name != 'pull_request' && secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD || '' }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             PASSWORD=$(openssl rand -hex 16)
@@ -154,7 +187,7 @@ jobs:
           if echo "$MANIFEST" | grep -qE "READ_MEDIA_(IMAGES|VIDEO)"; then echo "::error::READ_MEDIA_IMAGES/VIDEO izni AAB'de: Play fotoğraf/video izni beyanı ister; fotoğraf seçici yeterli."; exit 1; fi
           cp "$AAB" "similar-club-${{ steps.version.outputs.code }}.aab"
       - if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: similar-club-play-${{ steps.version.outputs.code }}
           path: app/similar-club-${{ steps.version.outputs.code }}.aab

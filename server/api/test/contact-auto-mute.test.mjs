@@ -307,8 +307,9 @@ describe('iletişim filtresi: otomatik susturma', () => {
     const r = await appRefusal(u);
     assert.equal(r.muted, true, JSON.stringify(r));
     assert.equal(r.sanction.reasonCode, 'contact_sharing');
-    // The open connection still loses chat, once LiveKit answers.
-    assert.ok(await waitFor(() => lkCalls.some((c) => c.method === 'UpdateParticipant' && c.body.identity === u.user.id && c.body.permission.canPublishData === false)));
+    // The open connection still loses chat, once LiveKit answers (twice: it is asked first how the person is connected,
+    // sanctions.mjs applyVoice, each answer 3 s late here).
+    assert.ok(await waitFor(() => lkCalls.some((c) => c.method === 'UpdateParticipant' && c.body.identity === u.user.id && c.body.permission.canPublishData === false), 8000));
   });
 
   test('018 yeniden çalıştırılabilir', async () => {

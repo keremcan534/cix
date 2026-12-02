@@ -29,7 +29,7 @@
 import { HttpError, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { EXCHANGE, diamondValueTl, wholesaleTl } from './catalog.mjs';
-import { CHANNELS, creditCoins, diamondState, spendCoins, spendDiamonds } from './wallet.mjs';
+import { CHANNELS, PLAY_MONEY, creditCoins, diamondState, everHadPlayMoney, spendCoins, spendDiamonds } from './wallet.mjs';
 import { live } from './live-settings.mjs';
 import { recordIncome } from './agency-lib.mjs';
 import { voidRefundedBonds } from './bonds.mjs';
@@ -37,6 +37,7 @@ import { reverseGiftXp } from './relationship-xp.mjs';
 import { refundItems } from './economy.mjs';
 import { HELD_EARNERS, voidRefundedHolds } from './message-holds.mjs';
 import { assertCashOut } from './streamer-rule.mjs';
+import { refundHostBonuses } from './host-bonus.mjs';
 
 const TRANSFER_MAX = 100_000_000;
 const DIAMONDS_MAX = 1_000_000_000;
@@ -120,9 +121,9 @@ async function lockUsers(c, ids) {
  * the diamonds they became that are still locked, and the agency commission those gifts earned (a 'refund'
  * income event per gift portion, at the gift's time, so each agency gives back what it got). Returns the
  * totals, or null when the purchase was already refunded (a second call changes nothing). `actor` is the admin,
- * or null for the store's own refund list (refunds.mjs).
+ * or null for the store's own refund list (refunds.mjs); `kind` 'chargeback' when the store says it was one.
  */
-export async function refundPurchase(c, id, { actor = null, ip = '', source = 'admin' } = {}) {
+export async function refundPurchase(c, id, { actor = null, ip = '', source = 'admin', kind = 'refund' } = {}) {
   const p = (await c.query('SELECT * FROM purchases WHERE id = $1 FOR UPDATE', [id])).rows[0];
   if (!p) throw new HttpError(404, 'Satın alma bulunamadı');
   if (p.status === 'refunded') return null;
@@ -203,6 +204,10 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
   const lotIds = lots.map((l) => Number(l.id));
   const escrowCoins = (await voidRefundedBonds(c, lotIds)) + (await voidRefundedHolds(c, lotIds));
   coins += escrowCoins;
+  // Who keeps the diamonds that can't be taken back (their lock had opened, or they were spent): named in the audit
+  // row, so the refund_unrecovered alert (alerts.mjs) can point staff at them.
+  const lost = new Map();
+  const keep = (user, n) => n > 0 && lost.set(user, (lost.get(user) ?? 0) + n);
   for (const k of locks) {
     const amount = Number(k.amount);
     // The agency share of this gift goes back whether or not its diamonds can still be taken. Once per lock:
@@ -210,6 +215,7 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
     if (await recordIncome(c, k.user_id, 'refund', `refund:${id}:${k.id}`, -amount, k.created_at)) commissionDiamonds += amount;
     if (!k.locked) {
       unrecoveredDiamonds += amount;
+      keep(k.user_id, amount);
       continue;
     }
     const balance = Number((await c.query('SELECT diamonds FROM users WHERE id = $1', [k.user_id])).rows[0].diamonds);
@@ -218,14 +224,21 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
     if (take > 0) await move(c, k.user_id, 'diamond', -take, 'İade: hediye elması geri alındı', `refund:${id}:d${k.id}`, p.user_id, { channel: k.channel, actor, detail: { purchase: id, lock: Number(k.id) } });
     diamonds += take;
     unrecoveredDiamonds += amount - take;
+    keep(k.user_id, amount - take);
   }
+  // The weekly host bonus those gifts counted for, once paid: what their week no longer reaches comes back out of
+  // the bonus's own lock (host-bonus.mjs).
+  const bonusDiamonds = await refundHostBonuses(c, locks.filter((k) => k.locked), Number(id), actor);
   // İlişki: a refunded gift between partners gives back the İDP its coins made (relationship-xp.mjs).
   await reverseGiftXp(c, locks, id);
-  await c.query("UPDATE purchases SET status = 'refunded' WHERE id = $1", [id]);
+  // refunded_at: the finance feed sends the refund from here, also when nothing above wrote a ledger row (finance-sync.mjs);
+  // with what it took back (coins_recovered) and whether it was a chargeback (`kind`, refunds.mjs), the same from here
+  // as from any of its refund rows.
+  await c.query("UPDATE purchases SET status = 'refunded', refunded_at = now(), refund_coins = $2, refund_kind = $3 WHERE id = $1", [id, coins, kind === 'chargeback' ? 'chargeback' : 'refund']);
   await addVipPoints(c, p.user_id, -Number(p.coins), 'store_refund', `refund:${id}`);
   // Coins already spent on shop items can't come back as coins: the buyer's items go, others' go to staff review.
   const { revokedItems, reviewItems } = await refundItems(c, { purchase: Number(id), buyer: p.user_id, lots: lots.map((l) => l.id), held, actor, ip });
-  await audit(c, actor, 'purchase.refund', p.user_id, { purchase: id, platform: p.platform, transaction: p.transaction_id, coins, escrowCoins, diamonds, unrecoveredDiamonds, commissionDiamonds, revokedItems, reviewItems, source }, ip);
+  await audit(c, actor, 'purchase.refund', p.user_id, { purchase: id, platform: p.platform, transaction: p.transaction_id, coins, escrowCoins, diamonds, unrecoveredDiamonds, ...(lost.size && { unrecoveredBy: [...lost].map(([user, n]) => ({ user, diamonds: n })) }), commissionDiamonds, bonusDiamonds, revokedItems, reviewItems, source }, ip);
   return { coins, diamonds, unrecoveredDiamonds };
 }
 
@@ -303,6 +316,9 @@ export const jetonRoutes = {
       await claimRef(c, u.id, 'diamond', b.ref);
       // The bank pays the seller outside the app: taking money out, as Para Çek is (streamer-rule.mjs).
       await assertCashOut(c, u.id);
+      // Play money never turns into money (wallet.mjs everHadPlayMoney), as with Para Çek and agency payouts: on a
+      // server or database with test coins no diamond is provably paid for, so none is sold for TL either.
+      if (PLAY_MONEY || (await everHadPlayMoney(c))) throw new HttpError(409, "Bu sunucuda test jetonu var; elmas Jeton Noktası'na bozdurulamaz");
       const transfer = await insertTransfer(
         c,
         "INSERT INTO coin_transfers (kind, from_user, to_user, coins, diamonds, value_tl, actor, ip, ref) VALUES ('diamond_sale', $1, $2, 0, $3, $4, $1, $5, $6) RETURNING id",

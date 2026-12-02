@@ -51,6 +51,8 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       LOG_REQUESTS: '0',
       // Boards read fresh after each gift (gifts.mjs keeps them RANKINGS_CACHE_MS); test/rankings-cache.test.mjs keeps them.
       RANKINGS_CACHE_MS: '0',
+      // An Oda katkı board (room-contrib.mjs) too; test/rankings-cache.test.mjs keeps it.
+      ROOM_CONTRIB_CACHE_MS: '0',
       // Aile's minute count (family-admin.mjs) every second, so a list shows a new gift or member soon.
       FAMILY_SWEEP_MS: '1000',
       PUSH_ENABLED: '0',
@@ -127,6 +129,9 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       }
       const only = Object.keys(MONEY_CHECKS).filter((k) => !skip.has(k));
       if (only.length && h.sql) problems = await checkMoney(h.sql, { only });
+      // The hourly run's form of the history checks (money-check.mjs `after`) over all the same rows agrees too.
+      const recent = only.filter((k) => MONEY_CHECKS[k].recent);
+      if (!problems.length && recent.length && h.sql) problems = await checkMoney(h.sql, { only: recent, after: new Date(0) });
     } finally {
       await h.sql?.end();
       const root = new pg.Client({ ...PG, database: 'postgres' });

@@ -2,7 +2,8 @@
 // through a store (purchases.mjs, refunds.mjs) or close and kick in voice rooms (live.mjs). Call it with top
 // level await before startApi and pass `env` to it.
 //   Google: a token starting "test-" is a license tester's (purchaseType 0), "promo-" a promo code's (1); any
-//   other token is a paid purchase with orderId "GPA.<token>". `voided` is what the voided purchases list returns.
+//   other token is a paid purchase with orderId "GPA.<token>". `voided` is what the voided purchases list returns;
+//   with `voidedStatus` set, the list answers that HTTP status instead. `productReads` counts the purchase look-ups.
 //   `purchaseTimes` maps a token to its purchaseTimeMillis (ms); a token not in it was bought at the lookup.
 //   Google subscriptions (vip.mjs): `subs` maps a token to { productId, expiry (ms), state (default ACTIVE), autoRenew
 //   (default true), test, account (obfuscated id), orderId, acked }; an unknown token is 404 (`gone` tokens 410).
@@ -20,6 +21,8 @@ export async function fakeStores() {
     consumed: [],
     voided: [],
     voidedCalls: 0,
+    voidedStatus: 0,
+    productReads: 0,
     livekit: [],
     purchaseTimes: new Map(),
     subs: new Map(),
@@ -41,7 +44,7 @@ export async function fakeStores() {
     const g = new RegExp(`^/androidpublisher/v3/applications/${PKG.replace(/\./g, '\\.')}/purchases/(.+)$`).exec(url.pathname);
     if (g) {
       if (req.headers.authorization !== 'Bearer gtok') return send(401, {});
-      if (g[1] === 'voidedpurchases') return (s.voidedCalls++, send(200, { voidedPurchases: s.voided }));
+      if (g[1] === 'voidedpurchases') return (s.voidedCalls++, s.voidedStatus ? send(s.voidedStatus, {}) : send(200, { voidedPurchases: s.voided }));
       const sv2 = /^subscriptionsv2\/tokens\/([^/:]+)$/.exec(g[1]);
       if (sv2 && req.method === 'GET') {
         const token = decodeURIComponent(sv2[1]);
@@ -72,6 +75,7 @@ export async function fakeStores() {
       if (!m) return send(404, {});
       const token = decodeURIComponent(m[2]);
       if (m[3]) return (s.consumed.push(token), send(200, {}));
+      s.productReads++;
       const type = token.startsWith('test-') ? 0 : token.startsWith('promo-') ? 1 : undefined;
       const purchaseTimeMillis = String(s.purchaseTimes.get(token) ?? Date.now());
       return send(200, { purchaseState: 0, orderId: `GPA.${token.slice(0, 30)}`, purchaseTimeMillis, consumptionState: 0, ...(type !== undefined && { purchaseType: type }) });

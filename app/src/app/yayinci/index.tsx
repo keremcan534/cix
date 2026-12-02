@@ -16,10 +16,15 @@ import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { IS_DEMO } from '@/lib/build';
 import { liveMode, oneOnOneOpen } from '@/lib/live';
+import { useAutoMe } from '@/lib/live/auto-chat';
+import { dashboardAgency, dashboardWeek, hostDashboard, levelPoints, withdrawalCount } from '@/lib/host-center';
 import { useLiveCallStats, useLiveHostBonus, useLiveWeek } from '@/lib/live/call-log';
 import { demoHostBonus, type HostBonus } from '@/lib/host-bonus';
-import { WEEK_DAYS, weekFromTally, type WeekDays } from '@/lib/week';
-import { useLiveEarnings } from '@/lib/live/earnings';
+import { WEEK_DAYS, type WeekDays } from '@/lib/week';
+import { useLiveEarnings, useLiveLedger } from '@/lib/live/earnings';
+import { diamondIncome, giftOfReason, ledgerTime, type LedgerEntry } from '@/lib/ledger-view';
+import { useMyServerAgency } from '@/lib/live/me-stats';
+import { agencyScreensHidden } from '@/lib/me-view';
 import { useServerWithdrawals } from '@/lib/live/withdraw';
 import { offersCashOut } from '@/lib/withdraw-rules';
 import { RULES, pct, settlement, usd } from '@/data/rules';
@@ -30,12 +35,14 @@ import { MessageToolsCard } from '@/components/message-tools-card';
 
 /**
  * "Bu hafta": the app's week (owners, 24 Nov 2026), Monday 00:00 to Sunday 23:59:59, Türkiye time. Live: the
- * server's days (lib/live/call-log useLiveWeek); the demo lays its own tally on the week.
+ * server's days (lib/live/call-log useLiveWeek), null until read (never the phone's tally); the demo lays its own
+ * tally on the week.
  */
-function useWeek(tally: number[]): WeekDays {
+function useWeek(tally: number[]): WeekDays | null {
   const server = useLiveWeek(liveMode());
-  return liveMode() && server ? server : weekFromTally(tally);
+  return dashboardWeek(liveMode(), server, tally);
 }
+const NO_DAYS = [0, 0, 0, 0, 0, 0, 0];
 
 /** Yayıncı haftalık bonusu: live, the server's (null until read: no card); the demo counts its own week. */
 function useHostBonus(weekTotal: number, agency: boolean, held: boolean): HostBonus | null {
@@ -58,8 +65,10 @@ export default function HostCenter() {
   const { isHost, becomeHost, me } = useApp();
   const { colors, gradientDeep } = useTheme();
   const styles = useStyles();
+  // Live: a streamer the server already counts (as Ben shows this row) sees her dashboard, never the pitch.
+  const auto = useAutoMe();
 
-  if (!isHost) {
+  if (!hostDashboard(liveMode(), isHost, auto?.tools)) {
     return (
       <SafeAreaView style={styles.safe}>
         <Header title="Yayıncı Merkezi" />
@@ -114,7 +123,7 @@ export default function HostCenter() {
 
 function Dashboard() {
   const app = useApp();
-  const { totalDiamonds, weekly, earnings, agencyId, withdrawals, me } = app;
+  const { totalDiamonds, charmXp, weekly, earnings, agencyId, withdrawals, me } = app;
   // Live mode: the server's balance and its two parts (summed over every lock), the store's until it answers.
   const live = liveMode();
   const server = useLiveEarnings(app.diamonds);
@@ -123,17 +132,30 @@ function Dashboard() {
   const free = fromServer ? server.withdrawable : app.withdrawableDiamonds;
   const locked = fromServer ? server.locked : app.lockedDiamonds;
   // Men's accounts don't take money out (server streamer-rule.mjs).
-  const cashOut = offersCashOut(live, useServerWithdrawals());
+  const withdrawState = useServerWithdrawals();
+  const cashOut = offersCashOut(live, withdrawState);
+  // Live: the server's requests (null until read); the phone's demo list stays empty in a live build.
+  const requests = withdrawalCount(live, withdrawState, withdrawals.length);
   // The join window runs from sign-up; once it has passed the host is already on the management account.
   const [joinedDays] = useState(() => (me.joinedAt ? Math.floor((Date.now() - new Date(me.joinedAt).getTime()) / 86_400_000) : 0));
   const joinDaysLeft = Math.max(0, RULES.hostAgencyJoinDays - joinedDays);
-  const { current, next } = hostLevel(totalDiamonds);
-  const progress = next ? (totalDiamonds - current.min) / (next.min - current.min) : 1;
+  // Live: the diamonds received in gifts as the server counts them (the same on every phone), not this phone's tally.
+  const points = levelPoints(live, charmXp, totalDiamonds);
+  const { current, next } = hostLevel(points);
+  const progress = next ? (points - current.min) / (next.min - current.min) : 1;
   const week = useWeek(weekly);
-  const max = Math.max(...week.days, 1);
-  const weekTotal = week.days.reduce((a, b) => a + b, 0);
-  const agency = AGENCIES.find((a) => a.id === agencyId);
+  const days = week?.days ?? NO_DAYS;
+  const max = Math.max(...days, 1);
+  const weekTotal = days.reduce((a, b) => a + b, 0);
+  // Live: my agency as the server has it (as Ben's pill), undefined while it is read; the demo's sample agency otherwise.
+  const serverAgency = useMyServerAgency(live);
+  const agency = dashboardAgency(live, serverAgency, AGENCIES.find((a) => a.id === agencyId));
+  // A woman who streams for an agency sees none of its screens (/ajans takes her home): live, its card links nowhere.
+  const agencyOpens = !live || !agencyScreensHidden(me.gender, serverAgency?.role);
   const bonus = useHostBonus(weekTotal, !!agency, joinDaysLeft === 0);
+  // Son kazançlar, live: the server's wallet rows (as Gelir), not the phone's record of balance changes.
+  const history = useLiveLedger(live);
+  const income = live ? diamondIncome(history.rows).slice(0, 15) : [];
   const { colors, semantic, gradient } = useTheme();
   const styles = useStyles();
 
@@ -184,6 +206,8 @@ function Dashboard() {
 
         <MessageToolsCard />
 
+        {/* Live: shown once the server has said whether I'm in an agency. */}
+        {agency !== undefined && (
         <View style={[styles.affil, { borderColor: agency ? colors.green : colors.gold }]}>
           {agency ? (
             <Text style={{ color: colors.text, fontWeight: '800' }}>{`🏢 Ajans: ${agency.name}`}</Text>
@@ -201,27 +225,32 @@ function Dashboard() {
           {/* Joining is Ben › Yayıncı ol only (owners, 29 Nov 2026); a streamer past her days still asks for a transfer here. */}
           {!agency && joinDaysLeft <= 0 && <TextLink title="Transfer talebi oluştur" color={colors.gold} onPress={() => router.push('/ajans')} />}
         </View>
+        )}
 
         <Card style={{ gap: 10 }}>
           <View style={styles.rowBetween}>
             <Text style={[styles.cardTitle, { flex: 1, marginRight: 8 }]}>
               Yayıncı seviyesi: Lv.{current.level} {current.name}
             </Text>
-            <Text style={[styles.dim, { flexShrink: 0 }]}>{totalDiamonds.toLocaleString('tr-TR')} 💎</Text>
+            <Text style={[styles.dim, { flexShrink: 0 }]}>{points.toLocaleString('tr-TR')} 💎</Text>
           </View>
           <View style={styles.track}>
             <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${progress * 100}%` }]} />
           </View>
           <Text style={styles.dim}>
-            {next ? `Lv.${next.level} ${next.name} için ${(next.min - totalDiamonds).toLocaleString('tr-TR')} elmas kaldı` : 'En yüksek seviyedesin 🎉'}
+            {next ? `Lv.${next.level} ${next.name} için ${(next.min - points).toLocaleString('tr-TR')} elmas kaldı` : 'En yüksek seviyedesin 🎉'}
           </Text>
         </Card>
 
         <Card style={{ gap: 12 }}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardTitle}>Bu hafta</Text>
-            <Text style={{ color: semantic.diamondText, fontWeight: '700' }}>💎 {weekTotal.toLocaleString('tr-TR')}</Text>
+            <Text style={{ color: semantic.diamondText, fontWeight: '700' }}>💎 {week ? weekTotal.toLocaleString('tr-TR') : '—'}</Text>
           </View>
+          {/* Live: the server's days only; until they come, no chart (never the phone's own tally). */}
+          {!week ? (
+            <Text style={styles.dim}>Bu haftanın kazancı yükleniyor…</Text>
+          ) : (
           <View style={styles.chart}>
             {week.days.map((v, i) => (
               <View key={i} style={styles.barCol}>
@@ -235,33 +264,46 @@ function Dashboard() {
               </View>
             ))}
           </View>
+          )}
         </Card>
 
         {bonus?.on && <BonusCard b={bonus} joinDaysLeft={joinDaysLeft} />}
 
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <Stat label="Bugünkü kazanç" value={`💎 ${week.days[week.today].toLocaleString('tr-TR')}`} />
-          <Stat label="Para çekme" value={`${withdrawals.length} talep`} />
+          <Stat label="Bugünkü kazanç" value={week ? `💎 ${week.days[week.today].toLocaleString('tr-TR')}` : '—'} />
+          <Stat label="Para çekme" value={requests === null ? '—' : `${requests} talep`} />
         </View>
 
         {agency && (
-        <Pressable onPress={() => router.push('/ajans')}>
+        <Pressable onPress={() => router.push('/ajans')} disabled={!agencyOpens}>
           <Card style={styles.perk}>
-            <Text style={{ fontSize: 28 }}>{agency?.logo ?? '🏢'}</Text>
+            <Text style={{ fontSize: 28 }}>{agency.logo}</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.perkTitle}>{agency ? agency.name : 'Bir ajansa katıl'}</Text>
-              <Text style={styles.dim}>{agency ? `Ajansa ${pct(RULES.agencyCommission)} komisyon ayrıca ödenir — senden kesilmez` : 'Ajansın desteğiyle daha çok kazan'}</Text>
+              <Text style={styles.perkTitle}>{agency.name}</Text>
+              <Text style={styles.dim}>{`Ajansa ${pct(RULES.agencyCommission)} komisyon ayrıca ödenir — senden kesilmez`}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+            {agencyOpens && <Ionicons name="chevron-forward" size={18} color={colors.textDim} />}
           </Card>
         </Pressable>
         )}
 
-        <Analytics />
+        <Analytics week={week} hasAgency={live ? !!agency : !!agencyId} />
 
         <Card style={{ gap: 4 }}>
           <Text style={[styles.cardTitle, { marginBottom: 6 }]}>Son kazançlar</Text>
-          {earnings.length === 0 ? (
+          {live ? (
+            history.status === 'error' && history.rows.length === 0 ? (
+              <Text style={styles.dim} onPress={history.reload}>
+                Kazançların sunucudan okunamadı. Yeniden denemek için dokun.
+              </Text>
+            ) : history.status !== 'ready' && history.rows.length === 0 ? (
+              <Text style={styles.dim}>Yükleniyor…</Text>
+            ) : income.length === 0 ? (
+              <Text style={styles.dim}>{oneOnOneOpen() ? 'Henüz kazanç yok. Bir oda aç veya aramayı bekle — gelen hediyeler burada görünür.' : 'Henüz kazanç yok. Bir oda aç — gelen hediyeler burada görünür.'}</Text>
+            ) : (
+              income.map((e) => <ServerEarning key={e.id} e={e} />)
+            )
+          ) : earnings.length === 0 ? (
             <Text style={styles.dim}>{oneOnOneOpen() ? 'Henüz kazanç yok. Bir oda aç veya aramayı bekle — gelen hediyeler burada görünür.' : 'Henüz kazanç yok. Bir oda aç — gelen hediyeler burada görünür.'}</Text>
           ) : (
             earnings.slice(0, 15).map((e) => (
@@ -284,9 +326,29 @@ function Dashboard() {
   );
 }
 
-function Analytics() {
-  const { earnings, agencyId, weekly } = useApp();
-  const week = useWeek(weekly);
+/** One of the server's wallet rows that brought diamonds (Son kazançlar, live): the gift and who sent it, or the reason. */
+function ServerEarning({ e }: { e: LedgerEntry }) {
+  const { colors, semantic } = useTheme();
+  const styles = useStyles();
+  const gift = giftOfReason(e.reason);
+  return (
+    <View style={styles.earning}>
+      {gift ? <Art name="finans-hediyelerden-kazan" size={23} /> : <Text style={{ fontSize: 18 }}>⭐</Text>}
+      <Text style={{ color: colors.text, flex: 1 }} numberOfLines={1}>
+        {gift ? `Hediye · ${e.counterparty ? userById(e.counterparty).name : 'Similar Club'}` : e.reason}
+      </Text>
+      <Text style={styles.dim}>{ledgerTime(e.createdAt)}</Text>
+      <Text style={{ color: semantic.diamondText, fontWeight: '700', width: 70, textAlign: 'right' }}>+{e.amount.toLocaleString('tr-TR')}</Text>
+    </View>
+  );
+}
+
+/**
+ * Yayıncı analizi. Live: only what the server counts (its week, its paid calls); the phone's earning rows (balance
+ * changes it happened to see, with no sender) are left out. `week` null: the server's week is not read yet.
+ */
+function Analytics({ week, hasAgency }: { week: WeekDays | null; hasAgency: boolean }) {
+  const { earnings, weekly } = useApp();
   const { colors } = useTheme();
   const styles = useStyles();
   const sum = (src: string) => earnings.filter((e) => e.source === src).reduce((x, e) => x + e.amount, 0);
@@ -294,14 +356,25 @@ function Analytics() {
   // as diamonds like a gift's, so they come out of the gift figure instead of being counted twice.
   const live = liveMode();
   const server = useLiveCallStats(live && oneOnOneOpen());
+  if (!week)
+    return (
+      <Card style={{ gap: 8 }}>
+        <View style={styles.titleRow}>
+          <Art name="finans-yayinci-analizi" size={20} />
+          <Text style={styles.cardTitle}>Yayıncı analizi (bu hafta)</Text>
+        </View>
+        <Text style={styles.dim}>Bu haftanın rakamları yükleniyor…</Text>
+      </Card>
+    );
   const serverCalls = live ? (server?.diamonds ?? 0) : 0;
   // Live: the server's week holds every diamond of the week (gifts, paid minutes, assistant shares): less the calls.
   const gifts = live ? Math.max(0, week.days.reduce((a, b) => a + b, 0) - serverCalls) : Math.max(0, sum('Hediye') + weekly.slice(0, 6).reduce((a, b) => a + b, 0) - serverCalls);
-  const ownerBonus = sum('Oda sahibi bonusu');
-  const familyBonus = sum('Aile bonusu');
+  // Live: no such figures on the server for this card; the phone's rows are not shown as earnings.
+  const ownerBonus = live ? 0 : sum('Oda sahibi bonusu');
+  const familyBonus = live ? 0 : sum('Aile bonusu');
   const callBonus = live ? serverCalls : sum('Arama bonusu') + sum('Arama');
   const net = gifts + ownerBonus + familyBonus + callBonus;
-  const { commission } = settlement(gifts, !!agencyId);
+  const { commission } = settlement(gifts, hasAgency);
   // Only figures the app actually records: this week's daily diamonds and the earning rows. Stream time and
   // audience numbers need the server's room logs, so they are left out rather than estimated.
   const fmt = (n: number) => n.toLocaleString('tr-TR');
@@ -315,8 +388,8 @@ function Analytics() {
     ['Aktif gün', `${activeDays} / ${week.today + 1}`],
     ['En iyi gün', week.days[best] > 0 ? `${best === week.today ? 'Bugün' : WEEK_DAYS[best]} · ${fmt(week.days[best])}` : '—'],
     ['Günlük ortalama', `${fmt(Math.round(weekTotal / (week.today + 1)))} elmas`],
-    ['Hediye gönderen', fmt(senders)],
-    ['Gelen hediye', fmt(giftRows.reduce((n, e) => n + (e.gift?.count ?? 1), 0))],
+    // Live: the phone's rows carry no sender or gift, so these two are the demo's only.
+    ...(live ? [] : [['Hediye gönderen', fmt(senders)], ['Gelen hediye', fmt(giftRows.reduce((n, e) => n + (e.gift?.count ?? 1), 0))]]),
     ...(oneOnOneOpen() ? [['Ücretli arama', fmt(calls)]] : []),
   ];
   return (
@@ -325,7 +398,7 @@ function Analytics() {
         <Art name="finans-yayinci-analizi" size={20} />
         <Text style={styles.cardTitle}>Yayıncı analizi (bu hafta)</Text>
       </View>
-      {weekTotal === 0 && earnings.length === 0 && <Text style={styles.dim}>Bu hafta henüz kazanç yok. Oda açıp hediye aldığında rakamlar burada güncellenir.</Text>}
+      {weekTotal === 0 && (live || earnings.length === 0) && <Text style={styles.dim}>Bu hafta henüz kazanç yok. Oda açıp hediye aldığında rakamlar burada güncellenir.</Text>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {metrics.map(([l, v]) => (
           <View key={l} style={styles.metric}>
@@ -337,11 +410,11 @@ function Analytics() {
       <Text style={[styles.cardTitle, { fontSize: 14, marginTop: 4 }]}>Kazanç dökümü</Text>
       <Line label="Brüt hediye değeri" value={`💎 ${gifts.toLocaleString('tr-TR')}`} />
       {/* Oda sahibi bonusu: none now (owners, 25 Nov 2026); an older record of one still shows. */}
-      {(RULES.roomOwnerBonus > 0 || ownerBonus > 0) && <Line label={`Oda sahibi bonusu (${pct(RULES.roomOwnerBonus)})`} value={`+ ${ownerBonus.toLocaleString('tr-TR')}`} />}
-      <Line label="Aile bonusu" value={`+ ${familyBonus.toLocaleString('tr-TR')}`} />
+      {!live && (RULES.roomOwnerBonus > 0 || ownerBonus > 0) && <Line label={`Oda sahibi bonusu (${pct(RULES.roomOwnerBonus)})`} value={`+ ${ownerBonus.toLocaleString('tr-TR')}`} />}
+      {!live && <Line label="Aile bonusu" value={`+ ${familyBonus.toLocaleString('tr-TR')}`} />}
       {oneOnOneOpen() && <Line label="Arama kazancı / bonusu" value={`+ ${callBonus.toLocaleString('tr-TR')}`} />}
       <Line label="Net hak edişin" value={`💎 ${net.toLocaleString('tr-TR')} · ${usd(net)}`} bold />
-      {agencyId && <Line label={`Ajans komisyonu (${pct(RULES.agencyCommission)}, ayrıca ödenir)`} value={`${commission.toLocaleString('tr-TR')} · ${usd(commission)}`} dim />}
+      {hasAgency && <Line label={`Ajans komisyonu (${pct(RULES.agencyCommission)}, ayrıca ödenir)`} value={`${commission.toLocaleString('tr-TR')} · ${usd(commission)}`} dim />}
       <Text style={styles.dim}>
         {liveRules().diamondsPerUsd.toLocaleString('tr-TR')} elmas = 1 USD. Komisyon ve bonuslar senin kazancından kesilmez; iade edilen işlemler dökümden çıkarılır.
       </Text>
