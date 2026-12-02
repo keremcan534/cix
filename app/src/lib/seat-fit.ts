@@ -68,6 +68,24 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 /** A seat's name grows a little with its face; its line height is fixed, so a row's height is known here. */
 export const nameSize = (face: number) => (face >= 72 ? 14 : face >= 54 ? 13 : 12);
 export const nameLine = (face: number) => nameSize(face) + 5;
+/** The least room a name keeps beside its marks (about three letters). */
+export const NAME_MIN = 26;
+/**
+ * The name line of a seat (owners, 3 Dec 2026: with 30 mics two neighbours' names and badges ran into each other): how
+ * wide the name may be and which marks stay, so the whole line keeps to its slot. The crown of the host and the staff
+ * mark come first; the rank's badge shows where the name still has NAME_MIN. `mark`: a mark's width with its gap.
+ */
+export function nameRow(o: { slot?: number; pad: number; mark: number; host: boolean; staff: boolean; rank: boolean; tick: boolean }) {
+  const room = (o.slot ? o.slot - o.pad : 64) - (o.tick ? 14 : 0);
+  let left = room - (o.host ? o.mark : 0);
+  // Too narrow for both: the crown alone says who they are.
+  const staff = o.staff && (!o.host || left - o.mark >= NAME_MIN);
+  if (staff) left -= o.mark;
+  // Without a slot (a row of its own) there is room beside the name.
+  const rank = o.rank && (!o.slot || left - o.mark >= NAME_MIN);
+  if (rank && o.slot) left -= o.mark;
+  return { staff, rank, width: Math.max(o.slot ? 12 : 24, left) };
+}
 /** A seat: the face, the 4 px gap, the name and the points line under it (kept with or without a PK). */
 export const seatHeight = (face: number) => face + 4 + nameLine(face) + PK_LINE;
 export const hostFaceOf = (face: number) => Math.min(HOST_MAX, Math.round(face * 1.2));

@@ -19,6 +19,7 @@ import { Text, TextInput } from '@/components/text';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
+import { dropPlayer } from '@/lib/drop-player';
 import { roundOff } from '@/lib/dance-core';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { message } from '@/lib/live';
@@ -62,7 +63,7 @@ function probeSeconds(uri: string) {
       done = true;
       clearTimeout(timer);
       sub.remove();
-      p.remove();
+      dropPlayer(p);
       resolve(v);
     }
     timer = setTimeout(() => finish(p.duration > 0 ? p.duration : null), 8000);
@@ -186,7 +187,7 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
       player.current = null;
       loaded.current = null;
       hearing = null;
-      p?.remove();
+      dropPlayer(p);
     },
     [],
   );
