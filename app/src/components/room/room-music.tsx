@@ -4,7 +4,8 @@
 // and this phone's volume for everyone. "Müzik ekle" opens Kütüphanem: my tracks, several of them picked at once
 // and put on the list, more added from the phone, or deleted. The server keeps the list and its clock (every phone
 // plays the same thing); this only shows it, asks the server for changes and plays the file at the point the clock
-// gives. No music comes from us: only what people add from their own phone.
+// gives. What is on the list comes from people's own phones, or from Dans Pisti's ready-made songs (components/room/
+// dance-sheet, opened from here): one of those goes round and round and the room's floor dances to it.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
@@ -17,6 +18,7 @@ import { useSheetBottom } from '@/components/room/parts';
 import { Text, TextInput } from '@/components/text';
 import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
+import { roundOff } from '@/lib/dance-core';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { message } from '@/lib/live';
 import { addBeatSource, reportLoudness } from '@/lib/live/beat';
@@ -67,6 +69,19 @@ function probeSeconds(uri: string) {
   });
 }
 
+// The player heard on this phone now and the row it plays: Dans Pisti's dancers keep to what is heard.
+let hearing: { player: AudioPlayer; key: string } | null = null;
+/** How far into row `key` this phone's sound is (seconds); null when it plays something else or nothing. */
+export function heardAt(key: string): number | null {
+  try {
+    const p = hearing?.key === key ? hearing.player : null;
+    return p && p.isLoaded && p.playing && !p.isBuffering ? p.currentTime : null;
+  } catch {
+    // A player just let go.
+    return null;
+  }
+}
+
 /**
  * Plays the room's music on this phone at the point the room's clock gives (`enabled` off or volume 0: silent
  * here only, and no file is loaded). Answers what plays now. It is read again when the track ends and every 10 s
@@ -93,6 +108,10 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
   // A track that comes round again (repeat) starts again: its round is part of what the player follows.
   const round = key && np ? `${key}:${np.lap}` : null;
   const url = np?.track.url ?? null;
+  // A ready-made song (Dans Pisti) goes round inside the player, with no gap: it is off the room's point only the short
+  // way round.
+  const ready = np?.track.bpm !== undefined;
+  const length = ready ? (np?.track.seconds ?? 0) : 0;
   const paused = np?.paused ?? true;
   const startedAt = music?.startedAt ?? null;
   const at = useRef(np);
@@ -105,6 +124,7 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
     let p = player.current;
     if (!key || !url) {
       p?.pause();
+      hearing = null;
       return;
     }
     if (!p) {
@@ -117,18 +137,20 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
       p.replace({ uri: url });
       loaded.current = key;
     }
+    p.loop = ready;
+    hearing = { player: p, key };
     // To the room's point, unless the player is already there (a resume needs no jump).
     const pos = at.current?.position ?? 0;
-    if (fresh || !p.isLoaded || Math.abs(p.currentTime - pos) > 1) void p.seekTo(pos).catch(() => {});
+    if (fresh || !p.isLoaded || roundOff(p.currentTime, pos, length) > 1) void p.seekTo(pos).catch(() => {});
     if (paused) p.pause();
     else p.play();
-  }, [key, round, url, paused, startedAt]);
+  }, [key, round, url, paused, startedAt, ready, length]);
 
   // Each second: back on the room's clock when this phone drifted (a slow load, a stall).
   useEffect(() => {
     const p = player.current;
     if (!p || !np || !key || np.paused || loaded.current !== np.track.key || !p.isLoaded || p.isBuffering) return;
-    if (Math.abs(p.currentTime - np.position) > 2.5) void p.seekTo(np.position).catch(() => {});
+    if (roundOff(p.currentTime, np.position, np.track.bpm !== undefined ? np.track.seconds : 0) > 2.5) void p.seekTo(np.position).catch(() => {});
   }, [np, key]);
 
   // The Sahne dancers' beat (lib/live/beat): the playlist's loudness, read while someone dances. Android reads it only
@@ -162,6 +184,7 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
       const p = player.current;
       player.current = null;
       loaded.current = null;
+      hearing = null;
       p?.remove();
     },
     [],
@@ -187,12 +210,14 @@ type Props = {
   setVolume: (v: number) => void;
   /** Said in the room chat after an action of mine. */
   onDone?: (text: string) => void;
+  /** Opens Dans Pisti's songs; missing while it is off. */
+  onDance?: () => void;
 };
 
 /** What a row's second line says: its length and the performer when the file's name gave one. */
 const subOf = (t: { seconds: number; artist?: string }) => [mmss(t.seconds), t.artist].filter(Boolean).join(' · ');
 
-export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled, setEnabled, volume, setVolume, onDone }: Props) {
+export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled, setEnabled, volume, setVolume, onDone, onDance }: Props) {
   const s = useStyles();
   const t = useTheme();
   const sheetBottom = useSheetBottom();
@@ -301,6 +326,11 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
                 <Text style={s.title} accessibilityRole="header">
                   Çalma listesi <Text style={s.count}>({shown.list.length})</Text>
                 </Text>
+                {may && onDance && (
+                  <Pressable style={s.addBtn} onPress={onDance} accessibilityRole="button" hitSlop={6}>
+                    <Text style={s.addBtnText}>🕺 Dans Pisti</Text>
+                  </Pressable>
+                )}
                 {may && (
                   <Pressable style={s.addBtn} onPress={() => setView('library')} accessibilityRole="button" hitSlop={6}>
                     <Ionicons name="add-circle" size={20} color={t.semantic.actionText} />

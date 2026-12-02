@@ -40,6 +40,7 @@ import { shopCatalog, shopFx, shopItemsRev } from './shop-items.mjs';
 import { catalogGifts, checkShownPrice, customGiftsRev, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
 import { emojiCatalog, emojiRev } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
+import { danceFx, danceGrew, fuelDance } from './dance.mjs';
 import { live } from './live-settings.mjs';
 import { familyRulesOf, roomNumbersOf } from './live-registry.mjs';
 import { chatChanged } from './family-assistant.mjs';
@@ -191,7 +192,7 @@ export const giftRoutes = {
       campaign: c && Date.parse(c.startsAt) <= now && now < Date.parse(c.endsAt) ? { percent: c.percent, startsAt: c.startsAt, endsAt: c.endsAt, label: c.label } : null,
       exchange: { usdTry: s.usdTry, coinValueTl: s.coinValueTl, payoutUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd, minDiamonds: EXCHANGE.minDiamonds },
       // The gift and entry videos the phones download and keep (fx.mjs, and the admins' gifts'); an older app ignores it.
-      fx: [...fxCatalog(s.giftsHidden, replacedClips()), ...giftFx(s.giftsHidden, family), ...shopFx(), ...rocketFx()],
+      fx: [...fxCatalog(s.giftsHidden, replacedClips()), ...giftFx(s.giftsHidden, family), ...shopFx(), ...rocketFx(), ...danceFx()],
       // The emoji panel's packs and stickers as they are now (emoji.mjs): only for an app that asks (emoji=1).
       ...(url?.searchParams.get('emoji') === '1' ? { emoji: emojiCatalog() } : {}),
       // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
@@ -240,6 +241,7 @@ export const giftRoutes = {
     let boss = [];
     let guardNew = false;
     let rocket = null;
+    let dance = null;
     let mark = null;
     // The family whose chat this gift wrote a line in (place 'family'): its members' newer phones read it at once.
     let familyLine = null;
@@ -318,6 +320,8 @@ export const giftRoutes = {
         boss = await bossGift(c, { roomId, sender: u.id, coins: total });
         // Oda roketi (room-rocket.mjs): the coins fill today's rocket; a level it fills launches once this commits.
         rocket = await fuelRocket(c, { roomId, sender: u.id, coins: total });
+        // Dans Pisti (dance.mjs): while the room's floor is open its level grows with the coins.
+        dance = await fuelDance(c, { roomId, coins: total });
       }
       // Never fails the gift: runs in a savepoint, and the agency job backfills a missed one from gift_events.
       await recordIncome(c, to, 'gift', `gift:${g.rows[0].id}`, total);
@@ -329,13 +333,14 @@ export const giftRoutes = {
     if (!out.replay && xpOwner) levelUp = await addHeldRoomXp(xpOwner, [eventId]);
     // In a room the recipient sees it on stage; elsewhere (profile, chat) they get a notification.
     const lkRoom = liveKitRoom(room);
-    if (!out.replay && eventId !== null && lkRoom) announceGift(lkRoom, { giftId: gift.id, count, from: u.id, to, eventId, ...(mark && { mark }) });
+    if (!out.replay && eventId !== null && lkRoom) announceGift(lkRoom, { giftId: gift.id, count, from: u.id, to, eventId, ...(mark && { mark }), ...(dance && { dance: { ...dance.dance, up: dance.up } }) });
     // A mark left or cleaned from a profile or a chat: the rooms they sit in redraw their face.
     if (!out.replay && mark && !lkRoom) void announceMarks(to).catch(() => {});
     // A new room level: the room's phones read the room again (more mics from Lv.8 on).
     if (!out.replay && levelUp && lkRoom) announceRoom(lkRoom);
     // Patron koltuğu: the room hears who sat, took it or whose time ended.
     if (!out.replay && lkRoom) await announceBoss(lkRoom.slice(4), boss);
+    if (!out.replay && lkRoom && dance) danceGrew(lkRoom.slice(4), dance);
     // Oda roketi: a level this gift filled launches and is paid (not awaited: the gift is done).
     if (!out.replay && lkRoom && rocket) void launchRockets(lkRoom.slice(4), rocket);
     if (!out.replay && !room) notify([to], { title: 'Hediye geldi', body: markPushBody(mark, u.name) ?? `${u.name} sana ${label} gönderdi`, data: { type: 'gift', from: u.id } });

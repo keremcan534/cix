@@ -9,6 +9,7 @@ import {
   encodeSignal,
   getLivePeers,
   onServerBoss,
+  onServerDance,
   onServerLook,
   onServerSeat,
   onSignal,
@@ -123,16 +124,17 @@ test('oda durumu (düzen, mikrofon sayısı, kuyruk) oda bilgisinden gelir; bozu
     micQueue: true,
     queue: ['u1', 'u2'],
     music: null,
+    dance: null,
     video: null,
     seatColor: 'pembe',
   });
-  assert.deepEqual(parseRoomState('{"layoutId":5,"micCount":0,"micQueue":false,"queue":[1,"",null,"u3"],"seatColor":"Mor renk"}'), { layoutId: null, micCount: null, micQueue: false, queue: ['u3'], music: null, video: null, seatColor: null });
+  assert.deepEqual(parseRoomState('{"layoutId":5,"micCount":0,"micQueue":false,"queue":[1,"",null,"u3"],"seatColor":"Mor renk"}'), { layoutId: null, micCount: null, micQueue: false, queue: ['u3'], music: null, dance: null, video: null, seatColor: null });
   // A color the panel added ('sc…') is kept by its id: the shop's list (data/seat-colors) says how it looks.
   assert.equal(parseRoomState('{"micQueue":false,"seatColor":"sc12"}')!.seatColor, 'sc12');
-  assert.deepEqual(parseRoomState(`{"layoutId":"${'x'.repeat(41)}","micCount":2.5,"micQueue":false,"queue":"u1"}`), { layoutId: null, micCount: null, micQueue: false, queue: [], music: null, video: null, seatColor: null });
+  assert.deepEqual(parseRoomState(`{"layoutId":"${'x'.repeat(41)}","micCount":2.5,"micQueue":false,"queue":"u1"}`), { layoutId: null, micCount: null, micQueue: false, queue: [], music: null, dance: null, video: null, seatColor: null });
 
   reportRoomMeta('oda-d', '{"lockedSeats":[1],"layoutId":null,"micCount":8,"micQueue":true,"queue":["u9"]}');
-  assert.deepEqual(getLivePeers('oda-d').state, { layoutId: null, micCount: 8, micQueue: true, queue: ['u9'], music: null, video: null, seatColor: null });
+  assert.deepEqual(getLivePeers('oda-d').state, { layoutId: null, micCount: 8, micQueue: true, queue: ['u9'], music: null, dance: null, video: null, seatColor: null });
   assert.deepEqual(getLivePeers('oda-d').lockedSeats, [1]);
   reportRoomMeta('oda-d', '{"lockedSeats":[1],"layoutId":null,"micCount":8,"micQueue":false,"queue":[]}');
   assert.equal(getLivePeers('oda-d').state?.micQueue, false);
@@ -270,4 +272,33 @@ test('görünüm: sunucunun paketi o odada okunur; telefondan gelen, başka oda 
   off();
   reportSignal('oda-g', null, { type: 'look', user, look: { ...look, frame: null } }); // after leaving
   assert.deepEqual(got, [`${user}:fr-wing-sky`]);
+});
+
+test('Dans Pisti: oda bilgisinde pist, hazır parçanın temposu; hediye paketi pisti herkese duyurur', () => {
+  const dance = { level: 1, coins: 0, from: 0, next: 2_000, dropsAt: null, clip: '/api/fx/d/seviye-1.mp4?v=0123456789ab', scene: null };
+  const track = { key: '7', title: 'Gece Işıkları', artist: 'Similar Club', url: 'https://x/a.mp3', seconds: 120, by: 'u1', byName: 'Elif', bpm: 128, beatMs: 12 };
+  const meta = (d: unknown, t: object) => parseRoomState(JSON.stringify({ micQueue: false, dance: d, music: { tracks: [t], startedAt: 5, pausedAt: null, repeat: 'one', order: ['7'], others: [] } }))!;
+  assert.deepEqual(meta(dance, track).dance, dance);
+  assert.deepEqual(meta(dance, track).music!.tracks, [track]);
+  // Odd: no floor, and a song with no tempo, as every song is to an older app.
+  assert.equal(meta('evet', track).dance, null);
+  const { bpm: _b, beatMs: _m, ...plain } = track;
+  assert.deepEqual(meta(undefined, { ...track, bpm: 900 }).music!.tracks, [plain]);
+  assert.deepEqual(meta(undefined, { ...track, beatMs: 'x' }).music!.tracks, [{ ...track, beatMs: 0 }]);
+
+  const seen: unknown[] = [];
+  const gifts: unknown[] = [];
+  const off = [onServerDance('oda-dans', (from, news) => seen.push([from, news.dance.level, news.up])), onSignal('oda-dans', (from) => gifts.push(from))];
+  const gift = { type: 'gift', giftId: 'g4', count: 1, from: 'u-a', to: 'u-b', eventId: 990_001 };
+  reportSignal('oda-dans', null, { ...gift, dance: { ...dance, level: 2, coins: 2_500, from: 2_000, next: 10_000, up: true } });
+  // The same packet again (a reconnect): once.
+  reportSignal('oda-dans', null, { ...gift, dance: { ...dance, level: 2, coins: 2_500, up: true } });
+  // No floor in the packet, a broken one, and one a phone made up.
+  reportSignal('oda-dans', null, { ...gift, eventId: 990_002 });
+  reportSignal('oda-dans', null, { ...gift, eventId: 990_003, dance: { level: 9 } });
+  reportSignal('oda-dans', 'u-kotu', { ...gift, eventId: 990_004, dance: { ...dance, level: 5, up: true } });
+  reportSignal('baska-oda', null, { ...gift, eventId: 990_005, dance });
+  assert.deepEqual(seen, [['u-a', 2, true]]);
+  assert.equal(gifts.length, 3, 'hediyenin kendisi her durumda gelir');
+  off.forEach((f) => f());
 });
