@@ -31,12 +31,14 @@ odalarda birkaç saniye içinde kapatır; çalan müzik çalmaya devam eder.
 
 ## Neler hazır, neler eksik
 
-- **Hazır:** sunucu, uygulama, altı şarkı, bütün seviyelerin ışıkları ve renkleri, 1. seviyenin dansı (Muz) ve arka
-  resmi (Disko).
-- **Eksik:** 2–5. seviyelerin dansları ve arka resimleri. O seviyelere çıkılınca şimdilik 1. seviyenin dansı ve resmi
-  kalır, renkler ve ışıklar değişir. Sohbet satırı gelmeyen karakterin adını söylemez ("Mert pisti 2. seviyeye
-  çıkardı!"). **Bu yüzden danslar tamamlanmadan ayarı açmayın.**
-- **Eksik:** finans panelinde hazır müzik sayfası (panel ayrı depoda). Uçları burada hazır, aşağıda.
+- **Hazır:** sunucu, uygulama, altı şarkı, beş seviyenin dansı, arka resmi, ışıkları ve renkleri.
+- **Ayrı yapılıyor:** finans panelinde hazır müzik sayfası (panel ayrı depoda). Uçları burada hazır, aşağıda. O sayfa
+  olmadan da pist hazır altı şarkıyla çalışır.
+- Bir seviyenin dosyası eksik olursa bir alttaki seviyenin dansı ve resmi görünür, sohbet satırı gelmeyen karakterin
+  adını söylemez ("Mert pisti 2. seviyeye çıkardı!").
+- **İndirme:** telefon bir seviyenin dansını (1,4–3,2 MB) o seviye ilk görüldüğünde bir kez indirir ve saklar; inene kadar
+  alttaki seviyenin karakterleri dans etmeye devam eder. Kalabalık odada seviye atlayınca herkes aynı anda indirir:
+  200 kişide en çok yaklaşık 640 MB, bir kereliğine.
 - **Denenmedi:** gerçek telefonda (ritme oturma, ısınma, eski telefon). iPhone'da hiç denenmedi.
 - Ayı karakteri kullanılmıyor (Meshy AI'nin ücretli planı onaylanmadı).
 
@@ -88,13 +90,13 @@ Dosyaları `server/api/fx/pist/` içine koyup göndermek yeter, uygulama güncel
   main, sessiz, yarım saniyede bir anahtar kare. Son kareden ilk kareye geçiş görünmemeli.
 - `sahne-N.webp` (ya da `.jpg`): 720×1280, koyu ve sakin; üstünde isimler ve sohbet okunur.
 
-Dans, jöle karakterlerin projesinde (TikTok videolarının projesi) yeni üç dosyayla çizilir; oradaki eski dosyalar
-değişmedi:
+Dans, jöle karakterlerin projesinde (TikTok videolarının projesi) yeni dört dosyayla çizilir; oradaki eski dosyalar
+değişmedi (`floor_worlds.py` manzaraların ek parçalarıdır):
 
 ```
 blender -b -P blender/floor_scene.py -- banana <klasör>     # 192 kare; kadro virgülle: strawberry,banana
 python tools/make_floor.py <klasör> seviye-1.mp4            # gölgeler ve paketleme
-blender -b -P blender/floor_stage.py -- disco sahne.png     # arka resim
+blender -b -P blender/floor_stage.py -- disco sahne.png     # arka resim: disco, neon, candy, underwater, space
 ```
 
 Testler: `server/api/test/dance.test.mjs`, `app/tests/dance.test.ts`, `app/tests/live-room-bus.test.ts`,

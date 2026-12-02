@@ -563,7 +563,7 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 
 - Odada hazır müzik çalarken jöle karakterler sohbetin üstünde, vuruşa uyarak dans eder; odaya gelen hediyeler pistin
   seviyesini (1–5) yükseltir. Sahip, yönetici ya da DJ açar. Yalnız gösteri: kazanç, şans ya da dağıtım yok.
-- Bitti: sunucu, uygulama, altı kendi şarkımız, 1. seviyenin dansı (Muz) ve arka resmi. **Eksik:** 2–5. seviyelerin
-  dansları ve resimleri, panelde hazır müzik sayfası. Danslar tamamlanmadan `dance_on` açılmamalı.
+- Bitti: sunucu, uygulama, altı kendi şarkımız, beş seviyenin dansı ve arka resmi. Panelde hazır müzik sayfası ayrı
+  depoda yapılıyor. Telefonda denenmeden `dance_on` açılmamalı.
 - Eski APK'lar şarkıyı duyar, pisti görmez.
 - Telefonda ve iPhone'da denenmedi; sunucu ve uygulama testleri geçiyor. [`DANS_PISTI.md`](DANS_PISTI.md)
