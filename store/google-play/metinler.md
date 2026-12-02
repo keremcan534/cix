@@ -83,9 +83,9 @@ Play'in "yanıltıcı beyan", "kumar" ve "finansal hizmetler" kurallarına takı
   diye düzenlendi: gerçek kullanıcıların adları ve fotoğrafları kaldırıldı; koltuklar, sohbet, ana sayfa listesi ve
   mesajlar kurgusal kişilerle dolduruldu. Yüzler yapay zekâyla üretilmiş kurgusal kişilerdir (`kaynak/yuzler/`).
   Her karede "Görseller temsilidir" yazar.
-- Ekranlarda iki etiket değiştirildi (Play'in para kazandırma kuralına takılmasın diye): Mesajlar'daki
-  "Kazanç, ödül, duyuru" → "Ödül ve duyurular", "Ajans ve kazanç" → "Ajans ve ekip". Uygulamada da aynı
-  değişiklik istenirse ayrı iş. Ana sayfadaki "Jeton Kazan" kutusu olduğu gibi duruyor (uygulamanın gerçek düğmesi).
+- Mesajlar karesinde önce iki etiket değiştirilmişti ("Kazanç…" yazıları); görsel uygulamayla aynı olsun diye
+  2 Aralık 2026'da asıllarına döndürüldü ve Play'de değiştirildi (`ekran-7-mesajlar-v2.png` adıyla, yapay zekâ etiketli).
+  Ana sayfadaki "Jeton Kazan" kutusu da uygulamadaki hâliyle duruyor.
 - Çerçeveden taşan süsler uygulamanın kendi çizimleri (tepki çıkartmaları, hediye görselleri).
 - Sıra: 1 Sesli odalar · 2 Benzer insanlar · 3 Hediyeler (Şato) · 4 Büyük hediyeler (Liva İki Yüz) · 5 Canlı efektler
   (Neon Diva) · 6 Görkemli girişler (taht, "THE KING HAS ARRIVED") · 7 Tanışalım (mesajlar).
