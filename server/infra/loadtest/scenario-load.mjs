@@ -34,6 +34,10 @@ const STAGES = String(args.stages ?? '50,100').split(',').map(Number);
 const SECONDS = Number(args.seconds ?? 60);
 const THINK = Number(args.think ?? 15000);
 const MODE = String(args.mode ?? 'load');
+// Accounts with a past (weeks of use): that many ledger rows and messages each, written straight into the test
+// database before the first stage (needs --psql). Pairs of +5 and -5 diamonds, so the money checks still hold.
+const HISTORY = Math.floor(Number(args.history ?? 0) / 2) * 2;
+const MESSAGES = Number(args.messages ?? 0);
 // A stage with more errors than this (percent) ends the run: higher ones would only show the same collapse.
 const STOP_ERRORS = Number(args['stop-errors'] ?? 50);
 const ROOMS = Number(args.rooms ?? 30);
@@ -334,7 +338,32 @@ async function measure(name, active, seconds, warm = 5) {
 
 // --- Run --------------------------------------------------------------------------------------------------------------
 console.log(`Senaryo yük testi (${MODE}): ${BASE.origin}, ${MODE === 'load' ? `basamaklar ${STAGES.join(' → ')}` : `${STAGES[0]} kullanıcı`}, ortalama ${THINK} ms arayla istek`);
-const seed = await addUsers(Math.min(ROOMS, STAGES[0]));
+function sql(...statements) {
+  return new Promise((resolve, reject) => {
+    execFile(PSQL, ['-h', '127.0.0.1', '-p', String(args.pgport ?? 5432), '-U', 'postgres', '-d', String(args.pgdb ?? 'postgres'), '-v', 'ON_ERROR_STOP=1', '-q', ...statements.flatMap((s) => ['-c', s])], { timeout: 900_000, windowsHide: true }, (err, out, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve(out)));
+  });
+}
+async function addHistory() {
+  if (!PSQL) throw new Error('--history ve --messages için --psql gerekir');
+  await addUsers(Math.max(...STAGES));
+  const s = performance.now();
+  await sql(
+    `SET session_replication_role = replica;
+     INSERT INTO ledger (user_id, currency, amount, balance, reason, ref, created_at)
+     SELECT u.id, 'diamond', CASE WHEN n % 2 = 1 THEN 5 ELSE -5 END, CASE WHEN n % 2 = 1 THEN 5 ELSE 0 END, 'Yük geçmişi', 'yg-' || n, now() - interval '1 hour' * (${HISTORY} + 1 - n)
+       FROM users u CROSS JOIN generate_series(1, ${HISTORY}) n WHERE u.name LIKE 'Yük %' ORDER BY u.id, n;
+     WITH u AS (SELECT id, (row_number() OVER (ORDER BY id) - 1)::int AS rn, count(*) OVER ()::int AS total FROM users WHERE name LIKE 'Yük %')
+     INSERT INTO messages (sender, recipient, body, ref, created_at, read_at)
+     SELECT a.id, b.id, 'Geçmiş ' || n, 'yg-' || n, now() - interval '1 hour' * (${MESSAGES} + 1 - n), CASE WHEN n % 10 = 0 THEN NULL ELSE now() END
+       FROM u a CROSS JOIN generate_series(1, ${MESSAGES}) n JOIN u b ON b.rn = (a.rn + 1 + n % 40) % a.total WHERE a.id <> b.id ORDER BY n, a.rn`,
+    'VACUUM (ANALYZE) ledger',
+    'VACUUM (ANALYZE) messages',
+    'CHECKPOINT',
+  );
+  console.log(`geçmiş yazıldı: kişi başına ${HISTORY} defter satırı, ${MESSAGES} mesaj (${((performance.now() - s) / 1000).toFixed(0)} sn)`);
+}
+if (HISTORY || MESSAGES) await addHistory();
+const seed = users.length ? users : await addUsers(Math.min(ROOMS, STAGES[0]));
 for (const u of seed.slice(0, ROOMS)) {
   const r = await call('oda aç', 'POST', '/api/rooms', u.session, { title: `Yük odası ${rnd(4)}` });
   if (r.room?.id) rooms.push({ id: r.room.id, voice: `oda-${r.room.id}` });

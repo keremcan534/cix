@@ -1,28 +1,20 @@
 name: Load test
-
-# Load, spike and long tests of the API on a GitHub machine of its own (docs/LOAD_TEST_RESULTS.md). Never against the
-# live server: the API and Postgres run inside the job, with test sign-in and test coins. By hand (Actions › Load test ›
-# Run workflow), or on a push to a branch named yuk-testi/…. Each job runs the older code (BASE) and then this commit on
-# the same machine, so the two can be compared.
-on:
+'on':
   workflow_dispatch:
     inputs:
       base:
         description: 'Karşılaştırılacak eski commit (boş: yalnız bu sürüm)'
         required: false
   push:
-    branches: ['yuk-testi/**']
-
+    branches:
+      - yuk-testi/**
 permissions:
   contents: read
-
 concurrency:
   group: load-test-${{ github.ref }}
   cancel-in-progress: true
-
 env:
   BASE: ${{ inputs.base || (github.event_name == 'push' && '4b31bd0f' || '') }}
-
 jobs:
   run:
     name: ${{ matrix.name }}
@@ -32,48 +24,42 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Server on one core, as production is today (1 OCPU for everything).
-          - name: tek-cekirdek
+          - name: gecmis
             server: '0'
-            testers: '2,3'
+            testers: 2,3
             both: true
-            args: '--stages 50,100,250,500,1000,2500 --seconds 60 --think 15000 --rooms 30'
-          # Server on three cores (the machine has four; the fourth plays the users).
-          - name: uc-cekirdek
-            server: '0-2'
-            testers: '3'
+            args: '--stages 100,250,500 --seconds 60 --think 2500 --rooms 30 --history 1000 --messages 400'
+          - name: gecmis-ters
+            server: '0'
+            testers: 2,3
             both: true
-            args: '--stages 500,1000,2500,5000,10000 --seconds 60 --think 15000 --rooms 30'
-          # Everyone very active (a request every 2.5 s): where it breaks.
-          - name: zorlama
+            args: '--stages 100,250,500 --seconds 60 --think 2500 --rooms 30 --history 1000 --messages 400'
+            first: sonra
+          - name: gecmis-2
             server: '0'
-            testers: '2,3'
+            testers: 2,3
             both: true
-            args: '--stages 100,250,500,1000 --seconds 60 --think 2500 --rooms 30'
-          - name: ani-artis
+            args: '--stages 100,250,500 --seconds 60 --think 2500 --rooms 30 --history 1000 --messages 400'
+          - name: gecmis-ters-2
             server: '0'
-            testers: '2,3'
-            both: false
-            args: '--mode spike --spike-from 50 --stages 500 --seconds 60 --think 5000 --rooms 30'
-          - name: uzun-sure
-            server: '0'
-            testers: '2,3'
-            both: false
-            args: '--mode soak --minutes 60 --stages 250 --think 10000 --rooms 30'
+            testers: 2,3
+            both: true
+            args: '--stages 100,250,500 --seconds 60 --think 2500 --rooms 30 --history 1000 --messages 400'
+            first: sonra
     services:
       postgres:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: ci
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+        ports:
+          - '5432:5432'
+        options: '--health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10'
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
       - name: Prepare
@@ -87,6 +73,12 @@ jobs:
             git worktree add -q ../base "$BASE"
             (cd ../base/server/api && npm ci --no-audit --no-fund)
           fi
+      - name: This commit (first)
+        if: matrix.first == 'sonra'
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          OUT: load-results
+        run: bash server/infra/loadtest/ci-run.sh '${{ matrix.name }}-sonra' server/api '${{ matrix.server }}' '${{ matrix.testers }}' ${{ matrix.args }}
       - name: Older code
         if: matrix.both && env.BASE != ''
         env:
@@ -94,11 +86,12 @@ jobs:
           OUT: load-results
         run: bash server/infra/loadtest/ci-run.sh '${{ matrix.name }}-once' ../base/server/api '${{ matrix.server }}' '${{ matrix.testers }}' ${{ matrix.args }}
       - name: This commit
+        if: matrix.first != 'sonra'
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
           OUT: load-results
         run: bash server/infra/loadtest/ci-run.sh '${{ matrix.name }}-sonra' server/api '${{ matrix.server }}' '${{ matrix.testers }}' ${{ matrix.args }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: yuk-${{ matrix.name }}
