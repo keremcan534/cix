@@ -318,39 +318,44 @@ const dueOf = (k) => {
   return null;
 };
 
-/** Brings a live call up to date in its own transaction: charges due minutes or ends it. Returns the call after. */
+/**
+ * Brings a live call up to date: charges due minutes or ends it. Returns the call after. One minute a transaction
+ * (several are due after a stall or a restart): a payer's coin lot written twice in one transaction makes Postgres
+ * check the lot's keys again (coin_lots.source_lot, source_user), which waits for the Jeton Noktası it came from, and
+ * a sale of that bank at the same moment waits for the lot: a deadlock.
+ */
 async function settle(id) {
-  let ended = false;
-  const k = await tx(async (c) => {
-    const peek = await callById(c, id);
-    if (!peek || !dueOf(peek)) return peek;
-    await lockUsers(c, [peek.caller, peek.callee]);
-    const k = await callById(c, id, true);
-    const due = dueOf(k);
-    if (due === 'time' || due === 'lost') {
-      await endCall(c, k, due);
-      ended = true;
-    } else if (due === 'minute') {
-      const upTo = minutesDue(Number(k.elapsed), firstMinute().earnAfter);
-      for (let n = k.minutes + 1; n <= upTo; n++) {
+  for (;;) {
+    let ended = false;
+    let charged = false;
+    const k = await tx(async (c) => {
+      const peek = await callById(c, id);
+      if (!peek || !dueOf(peek)) return peek;
+      await lockUsers(c, [peek.caller, peek.callee]);
+      const k = await callById(c, id, true);
+      const due = dueOf(k);
+      if (due === 'time' || due === 'lost') {
+        await endCall(c, k, due);
+        ended = true;
+      } else if (due === 'minute') {
         try {
-          await chargeMinute(c, k, n);
+          await chargeMinute(c, k, Number(k.minutes) + 1);
+          charged = true;
         } catch (e) {
           const why = cutBy(e);
           if (!why) throw e;
           await endCall(c, k, why);
           ended = true;
-          break;
         }
       }
+      return callById(c, id);
+    });
+    if (ended) {
+      closeRoom(id);
+      line([k.caller, k.callee], 'call', { call: Number(id) });
     }
-    return callById(c, id);
-  });
-  if (ended) {
-    closeRoom(id);
-    line([k.caller, k.callee], 'call', { call: Number(id) });
+    if (!charged) return k;
   }
-  return k;
 }
 
 const closeRoom = (id) => void deleteVoiceRoom(callRoom(id)).catch((e) => console.error('call room delete', id, String(e).slice(0, 200)));

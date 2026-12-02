@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 
 import { rnd, startApi } from './harness.mjs';
 
-const h = startApi({});
+// The bonds check is off: this file writes 1.400 active bonds straight into the table (no request, no money) to test
+// the notices and the nightly drop at scale. Bond money is checked in bonds, relationships and money-fuzz tests.
+const h = startApi({}, { moneyCheck: { skip: ['bonds'], why: 'bağları para hareketi olmadan yüzlerce doğrudan yazar' } });
 const { call, signUp } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

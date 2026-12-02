@@ -1,17 +1,24 @@
 // Many people moving money at once, in random order (docs/PARA_DENETIMI.md): top-ups, purchases, gifts, Çevir,
 // bonds (requests, answers, bond gifts again in and out of the room, ends, the nightly end, blocks), the room owner's
-// polls beside the room's gifts, Özel albüm unlocks, paid messages waiting for the streamer's answer (answers, quick replies, time running out), the shop, Jeton Noktası sales and diamond
-// sales, store refunds, API oyunları (a provider's bets, wins and bets given back, a rollback before its bet), with some
-// requests sent twice at the same moment. Whatever the order, no request may fail with a server error, and the
-// harness's money checks after this file (money-check.mjs) must find every coin and diamond where the ledger says.
+// polls beside the room's gifts, Özel albüm unlocks, paid messages waiting for the streamer's answer (answers, quick
+// replies, time running out), paid calls (rings, answers, both phones' beats, ends and the sweep on the same minute),
+// the shop and the older apps' spends, room backgrounds and seat colours, items staff give and take back, Çantam, the
+// call task, invites, founding a family, Para Çek (asked, cancelled, refused), the weekly bonus (paid and taken back),
+// Jeton Noktası sales, store refunds, API oyunları (a provider's bets, wins and bets given back, a rollback before its
+// bet), with some requests sent twice at the same moment. Whatever the order: a request answers only as its label says
+// (LABELS), every label goes through at least once, and the harness's money checks after this file (money-check.mjs)
+// must find every coin and diamond where the ledger says. Paying out real money (Para Çek paid, agency payouts,
+// Anında bozdur) is in money-fuzz-prod.test.mjs: a server with test coins refuses it.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { assertFuzz, runFuzz, seeded } from './fuzz-run.mjs';
 import { rnd, startApi } from './harness.mjs';
 import { signatureOf } from '../game-provider-rules.mjs';
+import { weekStartOf } from '../host-bonus-rules.mjs';
 
 // Locks of 0 days: gifted diamonds can leave at once, so Çevir and diamond sales run on them too.
-const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com' });
+const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com' });
 const { call, signUp } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;
 const ok = async (p, what) => {
@@ -20,22 +27,81 @@ const ok = async (p, what) => {
   return j;
 };
 
-// A seeded random, so a failing run can be replayed with the same MONEY_FUZZ_SEED.
-let seed = Number(process.env.MONEY_FUZZ_SEED ?? Date.now() % 100000);
-const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
-const pick = (list) => list[Math.floor(random() * list.length)];
-const OPS = Number(process.env.MONEY_FUZZ_OPS ?? 500);
+const { start: startSeed, random, pick } = seeded();
+const OPS = Number(process.env.MONEY_FUZZ_OPS ?? 700);
+
+/** How each request may answer besides 200 (fuzz-run.mjs): anything else fails the run, and each must go through. */
+const LABELS = {
+  'yükleme': { refuse: [] },
+  'satın alma': { refuse: [] },
+  'hediye': { refuse: [403, 409] },
+  'iz tercihi': { refuse: [429] },
+  'takip': { refuse: [403] },
+  'özel albüm': { refuse: [403, 404, 409, 429] },
+  'test hediyesi': { refuse: [409] },
+  'çevir': { refuse: [409] },
+  'bağ isteği': { refuse: [403, 409, 429] },
+  'ilişki teklifi': { refuse: [403, 409, 429] },
+  'bağ cevabı': { refuse: [403, 409, 410] },
+  'bağ geri alma': { refuse: [403, 409] },
+  'bağ hediyesi': { refuse: [403, 409] },
+  'anket kapatma': { refuse: [409] },
+  'anket': { refuse: [409, 429] },
+  'engel': { refuse: [] },
+  'bağ bitirme': { refuse: [409] },
+  // 400: the same text a third time in a row.
+  'mesaj': { refuse: [400, 403, 409, 429] },
+  'hazır cevap': { refuse: [403, 429] },
+  'ücretli fotoğraf': { refuse: [403, 429] },
+  'fotoğraf açma': { refuse: [403, 409, 410] },
+  'geri alma': { refuse: [409, 429] },
+  'mağaza': { refuse: [409, 429] },
+  'jeton noktası satışı': { refuse: [] },
+  'elmas bozdurma': { refuse: [409], never: true },
+  'VIP koruma dönemi': { refuse: [409] },
+  'yönetim yüklemesi': { refuse: [] },
+  'yükleme geri alma': { refuse: [409] },
+  'iade': { refuse: [409] },
+  'api bahis': { refuse: [402, 409] },
+  'api kazanç': { refuse: [409] },
+  'api geri ödeme': { refuse: [409] },
+  'api geç bahis': { refuse: [409], never: true },
+  'arama': { refuse: [403, 409, 429] },
+  'arama açma': { refuse: [409] },
+  'arama dakikası': { refuse: [] },
+  'arama bitirme': { refuse: [] },
+  'arama görevi': { refuse: [409, 429] },
+  'Çantam': { refuse: [403, 409, 429] },
+  'eski uygulama harcaması': { refuse: [409] },
+  'davet kodu': { refuse: [409, 429] },
+  'davet geri alma': { refuse: [409] },
+  'aile kurma': { refuse: [409] },
+  'oda arka planı': { refuse: [409, 429] },
+  'koltuk rengi': { refuse: [409, 429] },
+  'ürün verme': { refuse: [409] },
+  'ürün geri alma': { refuse: [409] },
+  'çekim talebi': { refuse: [409] },
+  'çekim iptali': { refuse: [409] },
+  'çekim reddi': { refuse: [409] },
+  'çekim ödemesi (test parası)': { refuse: [409], never: true },
+  'bonus haftası': { refuse: [429] },
+  'bonus ödeme': { refuse: [409, 429] },
+  'bonus geri alma': { refuse: [409, 429] },
+};
 
 describe('Para: aynı anda rastgele işlemler', () => {
-  test(`${OPS} işlem, 8'er 8'er aynı anda: hiçbiri sunucu hatası vermez, para yerinde kalır`, async () => {
-    const startSeed = seed;
+  test(`${OPS} işlem, 8'er 8'er aynı anda: her cevap beklenen, her işlem türü geçer, para yerinde kalır`, async () => {
     const admin = await signUp('Yönetici');
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
     const people = await Promise.all(Array.from({ length: 10 }, (_, i) => signUp(`Kişi ${i}`)));
-    // Women's accounts: they may sell diamonds (streamer-rule.mjs). Half of them are older than the days to pick an
-    // agency, so streamers the centre holds: a message from the others to them is paid and waits for an answer.
-    await h.sql.query("UPDATE users SET gender = 'Kadın' WHERE id = ANY($1::uuid[])", [people.map((x) => x.user.id)]);
-    await h.sql.query("UPDATE users SET created_at = now() - interval '4 days' WHERE id = ANY($1::uuid[])", [people.slice(0, 5).map((x) => x.user.id)]);
+    // Half of them are women whose accounts are older than the days to pick an agency, so streamers the centre holds
+    // (streamer-rule.mjs), who may take money out; the others are men: a message or a call from a man to one of them is
+    // paid, and the message waits for an answer.
+    const women = people.slice(0, 5);
+    const men = people.slice(5);
+    await h.sql.query("UPDATE users SET gender = CASE WHEN id = ANY($1::uuid[]) THEN 'Kadın' ELSE 'Erkek' END WHERE id = ANY($2::uuid[])", [women.map((x) => x.user.id), people.map((x) => x.user.id)]);
+    // Diamonds to ask out (Para Çek takes at least 10.000).
+    for (const w of women) await h.credit(w.user.id, 40_000, { currency: 'diamond' });
     const bank = await signUp('Jeton Noktası');
     await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: true }, admin.session), 'banka');
     await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 500_000, paymentRef: 'DEKONT-1', ref: rnd(6) }, admin.session), 'toptan');
@@ -63,14 +129,14 @@ describe('Para: aynı anda rastgele işlemler', () => {
     // VIP yükseltme koruma dönemi (vip-month.mjs): on at 1.000 coins; half of them VIP 4 two days before their
     // evaluation with the month's keep loaded and not moved up, so it is offered to them (once each).
     const live0 = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'canlı ayarlar');
-    await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15 }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
+    await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15, heart_voice_level: 0, heart_video_level: 0, family_found_min_level: 0, family_found_min_days: 0, host_weekly_bonus: { on: true, tiers: [{ from: 100, bonus: 50 }, { from: 1000, bonus: 300 }, { from: 5000, bonus: 1500 }] } }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
     for (const p of people.slice(0, 5)) {
       await q("UPDATE users SET svip_xp = 200000, vip_period_start = now() - interval '20 days', vip_eval_at = now() + interval '2 days', vip_period_level = 4, vip_first = false WHERE id = $1", [p.user.id]);
       await q("INSERT INTO vip_points (user_id, amount, source, at) VALUES ($1, 80000, 'test', now() - interval '1 day')", [p.user.id]);
     }
-    // İlişki proposals need adults with accounts 3 days old (relationship-core.mjs).
+    // İlişki proposals need adults with accounts 3 days old (relationship-core.mjs); so are the women's streamer days.
     await h.sql.query("UPDATE users SET birth_date = '1990-01-01', created_at = now() - interval '10 days' WHERE id = ANY($1::uuid[])", [people.map((x) => x.user.id)]);
-    const bondIds = async () => (await q("SELECT id FROM bonds WHERE status = 'pending'")).map((r) => Number(r.id));
+    const pendingBond = async () => (await q("SELECT id, a, b FROM bonds WHERE status = 'pending' ORDER BY random() LIMIT 1"))[0];
     // Bond gifts again (bonds.mjs): an ordinary gift between two who have that bond, at the price the shelf shows.
     const bondPrice = Object.fromEntries((await ok(call('GET', '/api/catalog?gifts=2&family=1'), 'katalog')).gifts.filter((g) => g.id.startsWith('bag-')).map((g) => [g.id, g.price]));
     const activeBond = async () => (await q("SELECT id, a, b, kind FROM bonds WHERE status = 'active' ORDER BY random() LIMIT 1"))[0];
@@ -83,6 +149,30 @@ describe('Para: aynı anda rastgele işlemler', () => {
       await h.sql.query("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [o.user.id, ag.id]);
       await h.sql.query('INSERT INTO private_album_photos (user_id, url) VALUES ($1, $2)', [o.user.id, `https://cdn.example.com/private/${o.user.id}/a.jpg`]);
     }
+
+    // Paid calls open at once (heart level 0, above) and a family may be founded by anyone; a bonus is paid from 100
+    // diamonds on, so everyone's first gift reaches the first tier.
+    const week = weekStartOf();
+    const closeWeek = (days) => ['bonus haftası', 'POST', '/api/admin/host-bonus/run', { at: new Date(Date.now() + days * 86_400_000).toISOString() }, pick(bonusAdmins).session];
+    const bonusAdmins = await Promise.all(['Bonus Bir', 'Bonus İki', 'Bonus Üç'].map((n) => h.account(n, 'admin')));
+    const rooms = [[people[0], room]];
+    for (const p of [people[1], people[6]]) rooms.push([p, (await ok(call('POST', '/api/rooms', { title: `Para ${rnd(2)}` }, p.session), 'oda')).room.id]);
+    // The call task needs a video call of a minute today: one each (people of the mix in pairs), no money in it.
+    for (let i = 0; i < people.length; i += 2)
+      await q(
+        `INSERT INTO calls (kind, mode, caller, callee, price, status, ref, created_at, started_at, ended_at, minutes, coins)
+         VALUES ('call', 'video', $1, $2, 0, 'ended', $3, now() - interval '3 minutes', now() - interval '3 minutes', now() - interval '1 minute', 0, 0)`,
+        [people[i].user.id, people[i + 1].user.id, rnd(6)],
+      );
+    // New accounts for the invites, each has been in a room (the invite pays then); the codes are older people's.
+    const newcomers = await Promise.all(Array.from({ length: 8 }, (_, i) => signUp(`Yeni ${i}`)));
+    for (const n of newcomers) await q("INSERT INTO presence_log (user_id, room, joined_at, left_at, seconds) VALUES ($1, $2, now() - interval '5 minutes', now() - interval '1 minute', 240)", [n.user.id, `oda-${room}`]);
+    const codes = [];
+    for (const p of people.slice(0, 4)) codes.push((await ok(call('GET', '/api/invite', null, p.session), 'davet kodu')).code);
+    const WORDS = ['Yıldız', 'Deniz', 'Güneş', 'Rüzgar', 'Bahar', 'Kartal', 'Papatya', 'Orman', 'Dağlar', 'Nehir', 'Gökyüzü', 'Lale'];
+    const familyName = () => `${pick(WORDS)} ${pick(WORDS)}`;
+    const gift0 = gifts.find((g) => g.price >= 100 && !g.mark);
+    for (let i = 0; i < people.length; i++) await ok(call('POST', '/api/gifts/send', { to: people[(i + 1) % people.length].user.id, giftId: gift0.id, count: 1, price: gift0.price, place: 'profile', ref: rnd(6) }, people[i].session), 'ilk hediye');
 
     // API oyunları (game-providers.mjs): a provider and a game on (no chance game, so no Cömertlik level to wait for);
     // everyone opened it once, and its server bets, pays wins (game coins only) and gives bets back, signed as a
@@ -98,11 +188,10 @@ describe('Para: aynı anda rastgele işlemler', () => {
     };
     const gameRow = async (sql, args = []) => (await q(`SELECT user_id, tx_id, round_id FROM game_wallet_tx WHERE provider = 'fuzz' AND ${sql} ORDER BY random() LIMIT 1`, args))[0];
 
-    /** One random request: [label, method, path, body, session, headers?], built when it runs. */
     const MIX = [
-      [8, async (u) => ['yükleme', 'POST', '/api/wallet/test-topup', { amount: pick([1000, 5000]), ref: rnd(6) }, u.session]],
-      [6, async (u) => ['satın alma', 'POST', '/api/wallet/purchase', { platform: 'test', productId: pick(['coins_1000', 'coins_5000']), transactionId: rnd(8) }, u.session]],
-      [16, async (u) => {
+      [8, ['yükleme'], async (u) => ['yükleme', 'POST', '/api/wallet/test-topup', { amount: pick([1000, 5000]), ref: rnd(6) }, u.session]],
+      [6, ['satın alma'], async (u) => ['satın alma', 'POST', '/api/wallet/purchase', { platform: 'test', productId: pick(['coins_1000', 'coins_5000']), transactionId: rnd(8) }, u.session]],
+      [16, ['hediye'], async (u) => {
         const g = pick(gifts);
         // Half in the room: its coins are the owner's room XP, added after the gift commits (room-xp-add.mjs).
         const where = random() < 0.5 ? { room } : { place: pick(['profile', 'chat']) };
@@ -110,29 +199,33 @@ describe('Para: aynı anda rastgele işlemler', () => {
       }],
       // Profil izleri: who may mark me (everyone, the people I follow, nobody; the older switch too), and follows that
       // decide it, racing the marks.
-      [2, async (u) => ['iz tercihi', 'PATCH', '/api/me/privacy', random() < 0.3 ? { profileMarks: random() < 0.5 } : { marksFrom: pick(['everyone', 'following', 'nobody']) }, u.session]],
-      [2, async (u) => ['takip', 'POST', '/api/follow', { to: other(u).user.id, follow: random() < 0.7 }, u.session]],
-      [4, async (u) => ['özel albüm', 'POST', '/api/user/private-album/unlock', { user: pick(albumOwners).user.id, price: random() < 0.15 ? 450 : 1000, ref: rnd(6) }, u.session]],
-      [6, async (u) => ['test hediyesi', 'POST', '/api/wallet/gift', { to: other(u).user.id, amount: 1 + Math.floor(random() * 500), ref: rnd(6) }, u.session]],
-      [8, async (u) => ['çevir', 'POST', '/api/wallet/exchange', { usdTry: 50.62, coinValueTl: 220, diamonds: pick([100, 500, 1000]), ref: rnd(6) }, u.session]],
-      [5, async (u) => ['bağ isteği', 'POST', '/api/bonds/request', { to: other(u).user.id, kind: pick(['kardes', 'kanka']), ref: rnd(6) }, u.session]],
+      [2, ['iz tercihi'], async (u) => ['iz tercihi', 'PATCH', '/api/me/privacy', random() < 0.3 ? { profileMarks: random() < 0.5 } : { marksFrom: pick(['everyone', 'following', 'nobody']) }, u.session]],
+      [2, ['takip'], async (u) => ['takip', 'POST', '/api/follow', { to: other(u).user.id, follow: random() < 0.7 }, u.session]],
+      [4, ['özel albüm'], async () => {
+        const o = pick(albumOwners);
+        return ['özel albüm', 'POST', '/api/user/private-album/unlock', { user: o.user.id, price: random() < 0.15 ? 450 : 1000, ref: rnd(6) }, other(o).session];
+      }],
+      [6, ['test hediyesi'], async (u) => ['test hediyesi', 'POST', '/api/wallet/gift', { to: other(u).user.id, amount: 1 + Math.floor(random() * 500), ref: rnd(6) }, u.session]],
+      [8, ['çevir'], async (u) => ['çevir', 'POST', '/api/wallet/exchange', { usdTry: 50.62, coinValueTl: 220, diamonds: pick([100, 500, 1000]), ref: rnd(6) }, u.session]],
+      [5, ['bağ isteği'], async (u) => ['bağ isteği', 'POST', '/api/bonds/request', { to: other(u).user.id, kind: pick(['kardes', 'kanka']), ref: rnd(6) }, u.session]],
       // İlişki (relationships.mjs): a proposal, free (İlk Bağ) or with Kalbim Seninle held, answered by the same
       // routes as any bond; accepting one closes the two's other proposals (coins back) while gifts and ends race it.
-      [3, async (u) => {
+      [3, ['ilişki teklifi'], async (u) => {
         const free = random() < 0.4;
         return ['ilişki teklifi', 'POST', '/api/bonds/request', { to: other(u).user.id, kind: 'cift', gift: free ? 'free' : 'bag-cift', ...(free ? {} : { price: bondPrice['bag-cift'] }), ref: rnd(6) }, u.session];
       }],
-      [5, async (u) => {
-        const id = pick(await bondIds());
-        return id ? ['bağ cevabı', 'POST', '/api/bonds/respond', { id, accept: random() < 0.6 }, u.session] : null;
+      [5, ['bağ cevabı'], async (u) => {
+        // Nearly always the one asked answers; now and then someone else tries.
+        const x = await pendingBond();
+        return x ? ['bağ cevabı', 'POST', '/api/bonds/respond', { id: Number(x.id), accept: random() < 0.6 }, (random() < 0.9 ? personOf(x.b) : u).session] : null;
       }],
-      [3, async (u) => {
-        const id = pick(await bondIds());
-        return id ? ['bağ geri alma', 'POST', '/api/bonds/withdraw', { id }, u.session] : null;
+      [3, ['bağ geri alma'], async (u) => {
+        const x = await pendingBond();
+        return x ? ['bağ geri alma', 'POST', '/api/bonds/withdraw', { id: Number(x.id) }, (random() < 0.8 ? personOf(x.a) : u).session] : null;
       }],
       // Either side of an active bond sends its bond gift again (sometimes the wrong kind, refused), half of them in
       // the room (the bond's row held FOR SHARE beside the room's); now and then one ends it, racing the gifts.
-      [5, async () => {
+      [5, ['bağ hediyesi'], async () => {
         const x = await activeBond();
         if (!x) return null;
         const [from, to] = random() < 0.5 ? [x.a, x.b] : [x.b, x.a];
@@ -142,121 +235,206 @@ describe('Para: aynı anda rastgele işlemler', () => {
       }],
       // A bond nobody gifted for 40 days: the 200 ms sweep ends it (bond-life.mjs runBondDecay) while bond gifts and
       // ends race it. Not a wallet table: the bond's own days.
-      [2, async () => {
+      [2, [], async () => {
         await q("UPDATE bonds SET gift_day = gift_day - 40, decayed_on = NULL WHERE id = (SELECT id FROM bonds WHERE status = 'active' ORDER BY random() LIMIT 1)");
         return null;
       }],
       // The room's owner opens or closes a poll while the room's gifts go on: rows that point at the room and at the
       // owner, whose foreign-key checks must never wait for a gift (send-locks.mjs, boss-seat.mjs bossGift).
-      [3, async () => {
+      [3, ['anket kapatma', 'anket'], async () => {
         const [open] = await q('SELECT id FROM room_polls WHERE room_id = $1 AND closed_at IS NULL AND ends_at > now()', [room]);
         return open
           ? ['anket kapatma', 'POST', '/api/rooms/poll/close', { id: Number(open.id) }, people[0].session]
           : ['anket', 'POST', '/api/rooms/poll', { room, question: pick(['Bu akşam ne dinleyelim?', 'Kim kazanır?']), options: ['Bir', 'İki'], seconds: 300, live: true }, people[0].session];
       }],
       // A block between two people (a bond between them ends, told to nobody: bonds.mjs endBondOnBlock), then lifted.
-      [2, async (u) => ['engel', 'POST', '/api/block', { to: other(u).user.id, block: random() < 0.6 }, u.session]],
-      [1, async () => {
+      [2, ['engel'], async (u) => ['engel', 'POST', '/api/block', { to: other(u).user.id, block: random() < 0.6 }, u.session]],
+      [1, ['bağ bitirme'], async () => {
         const x = await activeBond();
         return x ? ['bağ bitirme', 'POST', '/api/bonds/end', { id: Number(x.id) }, personOf(random() < 0.5 ? x.a : x.b).session] : null;
       }],
       // A message: paid (and held) from someone who isn't a streamer to one who is; from a streamer, an answer that
       // settles what waits for her. A quick reply (only a streamer's, only to someone who wrote: else refused).
-      [8, async (u) => ['mesaj', 'POST', '/api/messages', { to: other(u).user.id, text: pick(['Selam', 'Merhaba, nasılsın?', '.']), ref: rnd(6) }, u.session]],
-      [2, async (u) => ['hazır cevap', 'POST', '/api/messages', { to: other(u).user.id, quick: 1, ref: rnd(6) }, u.session]],
+      [8, ['mesaj'], async (u) => ['mesaj', 'POST', '/api/messages', { to: other(u).user.id, text: pick(['Selam', 'Merhaba, nasılsın?', '.']), ref: rnd(6) }, u.session]],
+      [2, ['hazır cevap'], async () => ['hazır cevap', 'POST', '/api/messages', { to: pick(men).user.id, quick: 1, ref: rnd(6) }, pick(women).session]],
       // Ücretli fotoğraf (messages.mjs): an album owner (an approved streamer) sends one to anyone (to a non-payer: refused);
       // the recipient opens a locked one at its price (the mix often sends the same one twice at once); a message taken back (one that
       // carries money: refused) beside the answers that settle holds.
-      [3, async () => {
+      [3, ['ücretli fotoğraf'], async () => {
         const o = pick(albumOwners);
-        return ['ücretli fotoğraf', 'POST', '/api/messages', { to: other(o).user.id, image: `https://cdn.example.com/dm/${o.user.id}/${rnd(6)}.jpg`, paid: true, ref: rnd(6) }, o.session];
+        return ['ücretli fotoğraf', 'POST', '/api/messages', { to: random() < 0.8 ? pick(men).user.id : other(o).user.id, image: `https://cdn.example.com/dm/${o.user.id}/${rnd(6)}.jpg`, paid: true, ref: rnd(6) }, o.session];
       }],
-      [4, async () => {
-        const [m] = await q('SELECT id, recipient, paid_price FROM messages WHERE paid_price IS NOT NULL AND paid_opened_at IS NULL AND paid_until > now() ORDER BY random() LIMIT 1');
+      [4, ['fotoğraf açma'], async () => {
+        const [m] = await q('SELECT id, recipient, paid_price FROM messages WHERE paid_price IS NOT NULL AND paid_opened_at IS NULL AND retracted_at IS NULL AND paid_until > now() ORDER BY random() LIMIT 1');
         return m ? ['fotoğraf açma', 'POST', '/api/messages/open', { id: Number(m.id), price: Number(m.paid_price) }, personOf(m.recipient).session] : null;
       }],
-      [3, async () => {
+      [3, ['geri alma'], async () => {
         const [m] = await q("SELECT id, sender FROM messages WHERE created_at > now() - interval '2 minutes' AND retracted_at IS NULL ORDER BY random() LIMIT 1");
         return m && personOf(m.sender) ? ['geri alma', 'POST', '/api/messages/unsend', { id: Number(m.id) }, personOf(m.sender).session] : null;
       }],
+      // The streamer answers someone who waits, sometimes while the time of that very message runs out.
+      [5, ['mesaj'], async () => {
+        const [x] = await q("SELECT message_id, payer, earner FROM message_holds WHERE status = 'pending' ORDER BY random() LIMIT 1");
+        if (!x) return null;
+        if (random() < 0.2) await q("UPDATE message_holds SET deadline_at = now() + interval '50 milliseconds' WHERE message_id = $1 AND status = 'pending'", [x.message_id]);
+        return ['mesaj', 'POST', '/api/messages', { to: x.payer, text: `${pick(['Merhaba, nasılsın bugün?', 'Selam, ben de iyiyim', 'Teşekkürler, güzel geçti'])} ${pick(WORDS)}`, ref: rnd(6) }, personOf(x.earner).session];
+      }],
       // A held message's time runs out now: the sweep gives its coins back, or pays an answer that came in time.
-      [2, async () => {
+      [2, [], async () => {
         await q("UPDATE message_holds SET deadline_at = now() - interval '1 minute' WHERE message_id = (SELECT message_id FROM message_holds WHERE status = 'pending' ORDER BY random() LIMIT 1)");
         return null;
       }],
-      [6, async (u) => {
+      [6, ['mağaza'], async (u) => {
         const [sku, price] = pick(shop);
         return ['mağaza', 'POST', '/api/shop/buy', { sku, price, ref: rnd(6) }, u.session];
       }],
-      [4, async (u) => ['jeton noktası satışı', 'POST', '/api/jeton/transfer', { to: u.user.id, coins: pick([500, 1500]), paymentRef: 'HAVALE-1', ref: rnd(6) }, bank.session]],
-      // Refused on this play-money server (jeton.mjs: test coins never become TL); sold for real in hardening.test.mjs.
-      [4, async (u) => ['elmas bozdurma', 'POST', '/api/jeton/sell-diamonds', { bank: bank.user.id, diamonds: pick([500, 1000]), ref: rnd(6) }, u.session]],
+      [4, ['jeton noktası satışı'], async (u) => ['jeton noktası satışı', 'POST', '/api/jeton/transfer', { to: u.user.id, coins: pick([500, 1500]), paymentRef: 'HAVALE-1', ref: rnd(6) }, bank.session]],
+      // Refused on this play-money server (jeton.mjs: test coins never become TL); sold for real in money-fuzz-prod.test.mjs.
+      [4, ['elmas bozdurma'], async () => ['elmas bozdurma', 'POST', '/api/jeton/sell-diamonds', { bank: bank.user.id, diamonds: pick([500, 1000]), ref: rnd(6) }, pick(women).session]],
       // Yönetim jeton yüklemesi: management's bank to a person, and a load taken back while they spend it.
-      [3, async (u) => ['VIP koruma dönemi', 'POST', '/api/vip/extend', { price: random() < 0.15 ? 900 : 1000, ref: rnd(6) }, u.session]],
-      [3, async (u) => ['yönetim yüklemesi', 'POST', '/api/admin/jeton/load', { bank: bank.user.id, to: u.user.id, coins: pick([500, 1500]), valueTl: 25, ref: rnd(6) }, admin.session]],
-      [2, async () => {
+      [3, ['VIP koruma dönemi'], async (u) => ['VIP koruma dönemi', 'POST', '/api/vip/extend', { price: random() < 0.15 ? 900 : 1000, ref: rnd(6) }, u.session]],
+      [3, ['yönetim yüklemesi'], async (u) => ['yönetim yüklemesi', 'POST', '/api/admin/jeton/load', { bank: bank.user.id, to: u.user.id, coins: pick([500, 1500]), valueTl: 25, ref: rnd(6) }, admin.session]],
+      [2, ['yükleme geri alma'], async () => {
         const t = pick(await q("SELECT id FROM coin_transfers WHERE kind = 'admin_load'"));
         return t ? ['yükleme geri alma', 'POST', '/api/admin/jeton/reverse', { transfer: Number(t.id) }, admin.session] : null;
       }],
-      [3, async () => {
+      [3, ['iade'], async () => {
         const p = pick(await q("SELECT id FROM purchases WHERE status <> 'refunded'"));
         return p ? ['iade', 'POST', '/api/admin/purchases/refund', { purchase: Number(p.id) }, admin.session] : null;
       }],
       // API oyunları: a bet in a new round or one of the person's rounds; a win (0 too) of a round with a bet; a bet given
       // back (sometimes one never seen: a tombstone), now and then a late bet with such a txId (refused).
-      [5, async (u) => {
+      [5, ['api bahis'], async (u) => {
         const r = random() < 0.5 ? await gameRow("kind = 'debit' AND user_id = $1", [u.user.id]) : null;
         return signed('api bahis', { action: 'debit', token: gameToken.get(u.user.id), txId: rnd(6), roundId: r?.round_id ?? rnd(4), amount: pick([1, 50, 250]) });
       }],
-      [4, async () => {
+      [4, ['api kazanç'], async () => {
         const d = await gameRow("kind = 'debit' AND state = 'ok'");
         return d ? signed('api kazanç', { action: 'credit', token: gameToken.get(d.user_id), txId: rnd(6), roundId: d.round_id, amount: pick([0, 10, 100, 500]) }) : null;
       }],
-      [3, async (u) => {
+      [3, ['api geri ödeme'], async (u) => {
         const d = random() < 0.8 ? await gameRow("kind = 'debit'") : null;
         return signed('api geri ödeme', { action: 'rollback', token: gameToken.get(d?.user_id ?? u.user.id), txId: rnd(6), refTxId: d?.tx_id ?? rnd(6) });
       }],
-      [1, async () => {
+      [1, ['api geç bahis'], async (u) => {
         const t = await gameRow("state = 'tombstone'");
-        return t ? signed('api geç bahis', { action: 'debit', token: gameToken.get(t.user_id), txId: t.tx_id, roundId: rnd(4), amount: 50 }) : null;
+        // None yet: a bet never seen is given back first, which leaves one.
+        if (!t) return signed('api geri ödeme', { action: 'rollback', token: gameToken.get(u.user.id), txId: rnd(6), refTxId: rnd(6) });
+        return signed('api geç bahis', { action: 'debit', token: gameToken.get(t.user_id), txId: t.tx_id, roundId: rnd(4), amount: 50 });
       }],
-    ];
-    const WEIGHT = MIX.reduce((s, [w]) => s + w, 0);
-    const choose = () => {
-      let r = random() * WEIGHT;
-      for (const [w, fn] of MIX) if ((r -= w) <= 0) return fn;
-      return MIX[0][1];
-    };
+      // Paid calls (one-on-one.mjs): a man calls a streamer (he pays); she answers; a minute or more passes (the call's
+      // own clock, not a wallet table) and both phones say they are still there at the same moment, while either
+      // hangs up and the 200 ms sweep looks at the same call. Now and then a phone goes quiet: the sweep ends it.
+      [6, ['arama'], async () => ['arama', 'POST', '/api/calls', { to: pick(women).user.id, mode: pick(['voice', 'video']), ref: rnd(6) }, pick(men).session]],
+      [6, ['arama açma'], async () => {
+        const [k] = await q("SELECT id, callee FROM calls WHERE status = 'ringing' ORDER BY random() LIMIT 1");
+        return k ? ['arama açma', 'POST', '/api/calls/answer', { id: Number(k.id) }, personOf(k.callee).session] : null;
+      }],
+      [6, ['arama dakikası'], async () => {
+        const [k] = await q("SELECT id, caller, callee FROM calls WHERE status = 'live' ORDER BY random() LIMIT 1");
+        if (!k) return null;
+        await q("UPDATE calls SET started_at = started_at - make_interval(secs => $2), caller_seen = now(), callee_seen = now() WHERE id = $1 AND status = 'live'", [k.id, pick([12, 35, 61, 125])]);
+        return [k.caller, k.callee].map((id) => ['arama dakikası', 'POST', '/api/calls/beat', { id: Number(k.id) }, personOf(id).session]);
+      }],
+      [4, ['arama bitirme', 'arama dakikası'], async () => {
+        const [k] = await q("SELECT id, caller, callee FROM calls WHERE status IN ('ringing', 'live') ORDER BY random() LIMIT 1");
+        if (!k) return null;
+        const [a, b] = random() < 0.5 ? [k.caller, k.callee] : [k.callee, k.caller];
+        return [['arama bitirme', 'POST', '/api/calls/end', { id: Number(k.id) }, personOf(a).session], ['arama dakikası', 'POST', '/api/calls/beat', { id: Number(k.id) }, personOf(b).session]];
+      }],
+      [2, [], async () => {
+        await q("UPDATE calls SET caller_seen = now() - interval '40 seconds', started_at = started_at - interval '80 seconds' WHERE id = (SELECT id FROM calls WHERE status = 'live' ORDER BY random() LIMIT 1) AND status = 'live'");
+        return null;
+      }],
+      // The call task (call-log.mjs): reward coins and a gift into Çantam, once a day each; that gift sent from the bag.
+      [2, ['arama görevi'], async (u) => ['arama görevi', 'POST', '/api/me/call-task/claim', {}, u.session]],
+      [4, ['Çantam'], async () => {
+        const [x] = await q("SELECT user_id FROM backpack_items WHERE gift_id = 'g2' AND count > 0 ORDER BY random() LIMIT 1");
+        const from = x && personOf(x.user_id);
+        // Two sends of the same last gift at once: one goes, the other finds the bag empty.
+        const one = () => ['Çantam', 'POST', '/api/backpack/send', { to: other(from).user.id, giftId: 'g2', count: 1, room, ref: rnd(6) }, from.session];
+        return from ? (random() < 0.3 ? [one(), one()] : one()) : null;
+      }],
+      // What older apps send for an item: the server makes it a purchase at its own price.
+      [4, ['eski uygulama harcaması'], async (u) => {
+        const [reason, amount] = pick([['Mağaza: Ses Halkası', 150], ['Mağaza: Işıltı', 200], ['Mağaza: Gümüş Kristal', 800], ['Çıkartma paketi: Aşk', 80], ['Mikrofon efekti: Neon Halka', 500], ['Rütbe: Şövalye (30 gün)', 15_000]]);
+        return ['eski uygulama harcaması', 'POST', '/api/wallet/spend', { amount, reason, ref: rnd(6) }, u.session];
+      }],
+      // Arkadaşını Getir: new accounts that have been in a room enter someone's code (both get coins); staff take a
+      // fake one's coins back while they are being spent.
+      [3, ['davet kodu'], async () => ['davet kodu', 'POST', '/api/invite/redeem', { code: pick(codes) }, pick(newcomers).session]],
+      [2, ['davet geri alma'], async () => {
+        const [r] = await q("SELECT invitee_id FROM referrals WHERE status = 'paid' ORDER BY random() LIMIT 1");
+        return r ? ['davet geri alma', 'POST', '/api/admin/referrals/revoke', { invitee: r.invitee_id, reason: 'Sahte hesap' }, admin.session] : null;
+      }],
+      [2, ['aile kurma'], async (u) => ['aile kurma', 'POST', '/api/families', { name: familyName(), price: 5000, ref: rnd(6) }, u.session]],
+      // A room's owner buys a background (30 days) or a seat colour (for good) for it, sometimes at an old price.
+      [3, ['oda arka planı'], async () => {
+        const [owner, id] = pick(rooms);
+        const [sku, price] = pick([['rb-yildiz', 600], ['rb-neon', 900], ['rb-teras', 1200]]);
+        return ['oda arka planı', 'POST', '/api/rooms/decor/buy', { room: id, sku, price: random() < 0.1 ? price - 100 : price, ref: rnd(6) }, owner.session];
+      }],
+      [3, ['koltuk rengi'], async () => {
+        const [owner, id] = pick(rooms);
+        return ['koltuk rengi', 'POST', '/api/rooms/seat-color', { room: id, color: pick(['lila', 'gumus', 'pembe', 'kirmizi', 'yesil', 'turkuaz']), price: random() < 0.1 ? 1500 : 2000, days: 0, ref: rnd(6) }, owner.session];
+      }],
+      // Staff give an item (no coins) and take one back while its owner buys the same kind.
+      [2, ['ürün verme'], async (u) => ['ürün verme', 'POST', '/api/admin/economy/grant', { userId: u.user.id, sku: pick(['fr-neon', 'en-sparkle', 'fr-silver']), days: 7, reason: 'Destek telafisi', ref: rnd(6) }, admin.session]],
+      [2, ['ürün geri alma'], async () => {
+        const [e] = await q('SELECT id FROM entitlements WHERE revoked_at IS NULL ORDER BY random() LIMIT 1');
+        return e ? ['ürün geri alma', 'POST', '/api/admin/economy/revoke', { id: Number(e.id), reason: 'Yanlış verildi' }, admin.session] : null;
+      }],
+      // Para Çek: the diamonds leave with the request; cancelled by the person or refused by staff (often at the same
+      // moment) they come back once. Paying it is refused here, whatever the order: the server has test coins.
+      [4, ['çekim talebi'], async () => {
+        const w = pick(women);
+        return ['çekim talebi', 'POST', '/api/wallet/withdraw', { diamonds: pick([10_000, 15_000]), method: 'other', details: { holder: 'Ada Yılmaz', account: `hesap ${w.user.publicNo}` }, ref: rnd(6) }, w.session];
+      }],
+      [5, ['çekim iptali', 'çekim reddi'], async () => {
+        const [x] = await q("SELECT id, user_id FROM withdrawals WHERE status = 'pending' ORDER BY random() LIMIT 1");
+        if (!x) return null;
+        const cancel = ['çekim iptali', 'POST', '/api/wallet/withdrawals/cancel', { id: Number(x.id) }, personOf(x.user_id).session];
+        const reject = ['çekim reddi', 'POST', '/api/admin/withdrawals/decide', { id: Number(x.id), approve: false, note: 'Bilgiler eksik' }, admin.session];
+        return pick([[cancel, reject], [reject, cancel], [cancel], [reject]]);
+      }],
+      [1, ['çekim ödemesi (test parası)'], async () => {
+        const [x] = await q("SELECT id FROM withdrawals WHERE status = 'pending' ORDER BY random() LIMIT 1");
+        if (!x) return null;
+        return [['start', { id: Number(x.id) }], ['decide', { id: Number(x.id), approve: true, note: 'Havale' }]].map(([step, body]) => ['çekim ödemesi (test parası)', 'POST', `/api/admin/withdrawals/${step}`, body, admin.session]);
+      }],
+      // Yayıncı haftalık bonusu: the week that is on now closes by the test clock and pays who reached a tier; a week
+      // marked closed while the bonus was off is paid by staff (only who got none yet); staff take a bonus back.
+      [2, ['bonus haftası'], async () => closeWeek(pick([7, 7, 14]))],
+      [2, ['bonus ödeme'], async () => {
+        if (!(await q('UPDATE host_bonus_runs SET is_on = false WHERE week_start = $1 AND done_at IS NOT NULL RETURNING 1', [week])).length) return closeWeek(7);
+        return ['bonus ödeme', 'POST', '/api/admin/host-bonus/pay', { week, reason: 'Ayar kapalı kalmıştı' }, pick(bonusAdmins).session];
+      }],
+      [2, ['bonus geri alma'], async () => {
+        const [x] = await q('SELECT id FROM host_bonuses WHERE reversed_at IS NULL ORDER BY random() LIMIT 1');
+        return x ? ['bonus geri alma', 'POST', '/api/admin/host-bonus/reverse', { id: Number(x.id), reason: 'Hileli hediye' }, pick(bonusAdmins).session] : closeWeek(7);
+      }],
+    ].map(([w, labels, build]) => ({ w, labels, build }));
 
-    const seen = new Map();
-    const failures = [];
-    const note = (label, st, j) => {
-      const k = `${label} ${st}`;
-      seen.set(k, (seen.get(k) ?? 0) + 1);
-      if (st >= 500 || st === 0) failures.push(`${label}: ${st} ${j?.error ?? ''}`);
-    };
-    const send = async (req) => {
-      const [label, method, path, body, session, headers] = req;
-      try {
-        const [st, j] = await call(method, path, body, session, headers);
-        note(label, st, j);
-      } catch (e) {
-        note(label, 0, { error: e.message });
-      }
-    };
-    let left = OPS;
-    const worker = async () => {
-      while (left-- > 0) {
-        const req = await choose()(pick(people));
-        if (!req) continue;
-        // One in ten goes out twice at the same moment, as a double tap or a retry does.
-        if (random() < 0.1) await Promise.all([send(req), send(req)]);
-        else await send(req);
-      }
-    };
-    await Promise.all(Array.from({ length: 8 }, worker));
+    const result = await runFuzz({ call, people, mix: MIX, labels: LABELS, ops: OPS, random, pick });
+    const { summary } = result;
 
-    // What is still waiting ends now: bonds run out, and the sweeps settle them.
+    // What is still waiting ends now: bonds run out, and the sweeps settle them. Calls still on go quiet, and one more
+    // after them, so the sweep's end of a paid call is never left to luck.
+    const quiet = async () => {
+      await q("UPDATE calls SET caller_seen = now() - interval '40 seconds' WHERE status IN ('ringing', 'live')");
+      for (let i = 0; i < 50 && (await q("SELECT 1 FROM calls WHERE status IN ('ringing', 'live') LIMIT 1")).length; i++) await new Promise((r) => setTimeout(r, 100));
+    };
+    await quiet();
+    const payer = await signUp('Son Arayan');
+    await q("UPDATE users SET gender = 'Erkek' WHERE id = $1", [payer.user.id]);
+    await ok(call('POST', '/api/wallet/test-topup', { amount: 5000, ref: rnd(6) }, payer.session), 'yükleme');
+    // A paid message answered in time, and one nobody answers (its time is ended below).
+    for (const w of [women[1], women[2]]) await ok(call('POST', '/api/messages', { to: w.user.id, text: 'Merhaba, nasılsın bugün?', ref: rnd(6) }, payer.session), 'son mesaj');
+    await ok(call('POST', '/api/messages', { to: payer.user.id, text: 'Selam, ben de iyiyim teşekkürler', ref: rnd(6) }, women[1].session), 'son cevap');
+    const last = (await ok(call('POST', '/api/calls', { to: women[0].user.id, mode: 'voice', ref: rnd(6) }, payer.session), 'son arama')).call.id;
+    await ok(call('POST', '/api/calls/answer', { id: last }, women[0].session), 'son arama açma');
+    await q("UPDATE calls SET started_at = started_at - interval '90 seconds', caller_seen = caller_seen - interval '50 seconds' WHERE id = $1", [last]);
+    await quiet();
     await q("UPDATE bonds SET expires_at = now() - interval '1 second' WHERE status = 'pending'");
     await q("UPDATE message_holds SET deadline_at = now() - interval '1 minute' WHERE status = 'pending'");
     for (let i = 0; i < 50; i++) {
@@ -266,16 +444,27 @@ describe('Para: aynı anda rastgele işlemler', () => {
       if (Number(w.n) === 0) break;
       await new Promise((r) => setTimeout(r, 100));
     }
-    const summary = [...seen].sort().map(([k, n]) => `${k}: ${n}`).join(', ');
-    assert.deepEqual(failures, [], `tohum ${startSeed}; ${summary}`);
+    assertFuzz(result, startSeed);
     const [open] = await q("SELECT count(*) AS bonds FROM bonds WHERE status = 'pending'");
     assert.equal(Number(open.bonds), 0, 'bekleyen bağ kalmadı');
-    // Enough of each kind actually went through for the run to mean something.
-    for (const label of ['hediye', 'çevir', 'mağaza', 'satın alma', 'mesaj', 'api bahis']) assert.ok((seen.get(`${label} 200`) ?? 0) > 0, `${label} hiç geçmedi (${summary})`);
-    // Room XP: every coin of every gift sent in the room reached its owner, once (room-xp-add.mjs).
+    // The paths behind the requests ran too: messages waited and were settled both ways, calls were paid by the minute
+    // and some ended by the sweep. Each call's minutes are its paid_events rows, one row a minute, at the call's price.
+    const [ran] = await q(
+      `SELECT (SELECT count(*) FROM message_holds WHERE status = 'won')::int AS won, (SELECT count(*) FROM message_holds WHERE status = 'expired')::int AS expired,
+              (SELECT count(*) FROM paid_events WHERE call_id IS NOT NULL)::int AS minutes, (SELECT count(*) FROM calls WHERE end_reason = 'lost')::int AS lost,
+              (SELECT count(*) FROM host_bonuses)::int AS bonuses`,
+    );
+    for (const [k, n] of Object.entries(ran)) assert.ok(n > 0, `${k}: ${JSON.stringify(ran)}; ${summary}`);
+    const billed = await q(
+      `SELECT k.id, k.minutes, k.coins, k.price, count(p.id)::int AS events, coalesce(sum(p.coins), 0) AS paid FROM calls k LEFT JOIN paid_events p ON p.call_id = k.id
+        GROUP BY k.id HAVING k.minutes <> count(p.id) OR k.coins <> coalesce(sum(p.coins), 0) OR coalesce(sum(p.coins), 0) <> k.price * k.minutes`,
+    );
+    assert.deepEqual(billed, [], 'aramanın dakikaları ödenen dakikalarla aynı');
+    // Room XP: every coin of every gift sent in the room reached its owner, once (room-xp-add.mjs); a gift from Çantam
+    // cost no coins.
     const [xp] = await q(
       `SELECT (SELECT room_xp FROM users WHERE id = $1) AS xp,
-              (SELECT coalesce(sum(total), 0) FROM gift_events WHERE room IN ($2, 'oda-' || $2)) AS sent,
+              (SELECT coalesce(sum(total), 0) FROM gift_events g WHERE room IN ($2, 'oda-' || $2) AND NOT EXISTS (SELECT 1 FROM backpack_moves m WHERE m.gift_event = g.id)) AS sent,
               (SELECT count(*) FROM room_xp_pending) AS waiting`,
       [people[0].user.id, room],
     );

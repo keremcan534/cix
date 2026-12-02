@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { rnd, startApi, tokenOf } from './harness.mjs';
 
-const h = startApi({ AUTO_MUTE_REFUSALS: '0', CALL_SWEEP_MS: '300' }, { moneyCheck: { skip: ['gifts', 'paid'], why: 'hediye ve ücretli olay geçmişini puan için doğrudan yazar' } });
+const h = startApi({ AUTO_MUTE_REFUSALS: '0', CALL_SWEEP_MS: '300' }, { moneyCheck: { skip: ['gifts'], why: 'hediye geçmişini puan için doğrudan yazar' } });
 const { call, signUp } = h;
 const q = (s, p) => h.sql.query(s, p);
 const me = async (s) => (await call('GET', '/api/me', null, s))[1].user;
@@ -403,6 +403,37 @@ describe('Birebir arama', () => {
     await ok(call('POST', '/api/calls/answer', { id: k.id }, b.session), 'aç');
     await q("UPDATE calls SET callee_seen = now() - interval '31 seconds' WHERE id = $1", [k.id]);
     await until(async () => (await q('SELECT status, end_reason FROM calls WHERE id = $1', [k.id])).rows[0].end_reason === 'lost');
+  });
+
+  test('birikmiş dakikalar, jetonu satan Jeton Noktası o an satış yaparken de beklemeden ödenir', async () => {
+    const man = await person('Cem', 'Erkek');
+    const star = await streamer('Nil');
+    const bank = await signUp('Banka');
+    const staff = await h.account('Banka Yöneticisi', 'admin');
+    await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: true }, staff.session), 'banka');
+    await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 20_000, paymentRef: 'DEKONT-1', ref: rnd(6) }, staff.session), 'toptan');
+    await ok(call('POST', '/api/jeton/transfer', { to: man.user.id, coins: 10_000, paymentRef: 'HAVALE-1', ref: rnd(6) }, bank.session), 'satış');
+    await giftPoints(man.user.id, star.user.id, 1500);
+    const { call: k } = await ok(ring(man.session, star.user.id), 'ara');
+    await ok(call('POST', '/api/calls/answer', { id: k.id }, star.session), 'aç');
+    // The bank's account is held, as by its sale to someone else at this moment. Three minutes are due at once (the
+    // server was away): writing the payer's lot twice in one transaction would make Postgres check the lot's source
+    // again, which needs the bank's row (a deadlock with that sale, found by money-fuzz.test.mjs).
+    const c = await h.sql.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [bank.user.id]);
+      await backdate(k.id, 125);
+      const said = await Promise.race([beat(man.session, k.id), new Promise((r) => setTimeout(() => r(null), 4000))]);
+      assert.ok(said, 'dakikalar Jeton Noktası hesabını beklemez');
+      assert.equal(said.call.minutes, 3);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+    assert.equal((await me(man.session)).coins, 10_000 - 6000);
+    assert.equal((await me(star.session)).diamonds, 6000);
+    await ok(call('POST', '/api/calls/end', { id: k.id }, man.session), 'kapat');
   });
 
   test('dakika ücreti, kimliği önceden başka bir harcamada kullanılarak atlanamaz', async () => {

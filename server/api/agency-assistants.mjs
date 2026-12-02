@@ -466,11 +466,12 @@ export const agencyAssistantRoutes = {
 
   async 'POST /api/admin/agency/assistant-removals/resolve'(req) {
     const b = await readJson(req);
-    const outcome = ['remove', 'keep'].includes(b.outcome) ? b.outcome : bad('Geçersiz karar');
-    const note = text(b.note, 3, 500, 'Karar notu');
     const out = await tx(async (c) => {
       const x = await ctx(c, req);
       await needPlatform(c, x.acc, 'agencies.manage', req.url);
+      // The body is checked once the caller is known to be allowed (a caller without a session gets 401, not 400).
+      const outcome = ['remove', 'keep'].includes(b.outcome) ? b.outcome : bad('Geçersiz karar');
+      const note = text(b.note, 3, 500, 'Karar notu');
       const r = (await c.query(`${REMOVAL} WHERE r.id = $1 FOR UPDATE OF r`, [idOf(b.requestId)])).rows[0];
       if (!r) throw new HttpError(404, 'İstek bulunamadı');
       const done = { remove: 'removed', keep: 'kept' }[outcome];

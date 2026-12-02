@@ -105,6 +105,31 @@ describe('İlişki Deneyimi ve Kalp Seviyesi', () => {
     }
   });
 
+  test('bir arada işlenen birkaç olay, iki kişinin hesabını tutan bir işlemi (hediye, bağ bitirme) beklemez', async () => {
+    const { a, b, id } = await couple();
+    await settled(id);
+    const before = (await bond(id)).xp;
+    const c = await h.sql.connect();
+    try {
+      // A gift or an end between the two holds both accounts and then waits for the bond. The applier must not wait for
+      // the accounts while it holds the bond: writing a bond twice in one transaction makes Postgres check its people's
+      // rows again (a deadlock, found by money-fuzz.test.mjs).
+      await c.query('BEGIN');
+      await c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[a.user.id, b.user.id]]);
+      await q(
+        `INSERT INTO relationship_xp_events (bond_id, source, source_key, amount, day)
+         SELECT $1, 'admin', $2 || n, n, (now() AT TIME ZONE 'Europe/Istanbul')::date FROM unnest(ARRAY[5, 6, 7]) n`,
+        [id, `test:${rnd(6)}:`],
+      );
+      await until(async () => (await bond(id)).xp === before + 18, 'puanlar hesaplar tutulurken işlendi', 4000);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+    await settled(id);
+    assert.equal((await bond(id)).xp, before + 18, 'her olay bir kez');
+  });
+
   test('sohbet (ikisi de 3 mesaj), karşılıklı ziyaret ve geçerli gün: her biri günde bir kez', async () => {
     // The sources alone: the shared tasks these finish (Faz 4, their own İDP) are relationship-life.test.mjs's.
     await setLive({ rel_tasks_on: 0 });

@@ -937,6 +937,11 @@ export const sanctionRoutes = {
   async 'POST /api/admin/sanctions'(req) {
     const me = await auth(req);
     const perms = await permsOf(me);
+    // Someone with no sanction permission at all is refused (and the try recorded) before the body is checked.
+    if (!perms.size) {
+      await audit(db, { actor: me.id, role: me.role, action: 'apply', result: 'denied', detail: { why: 'no_permission' } });
+      throw new HttpError(403, 'Yetkili hesabı gerekli');
+    }
     const b = await readJson(req, 40_000);
     if (!TYPES.includes(b.type)) throw new HttpError(400, 'Geçersiz yaptırım türü');
     const target = await staffTarget(me, userId(b.user));

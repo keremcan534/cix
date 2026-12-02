@@ -629,3 +629,37 @@ describe('Askı, personel, BD, ödemeler, raporlar', () => {
     assert.deepEqual([few.level.key, few.reason, few.pool], ['gonul_bagi', 'active', 35000]);
   });
 });
+
+// Last: what it earns and reverses would move the reports above.
+describe('Aynı komisyon iki kez ters çevrilmez', () => {
+  test('iki yetkili aynı anda: biri yapar, diğeri 404 alır; toplam sıfıra iner', async () => {
+    const [owner, streamer] = await Promise.all([h.account('Ters Ajans Sahibi'), h.account('Ters Yayıncı')]);
+    const agency = ok(await admin.post('/api/admin/agency/create', { name: 'Ters Kayıt Ajansı', owner: owner.user.id })).agency;
+    await q("UPDATE agencies SET status = 'approved' WHERE id = $1", [agency.id]);
+    await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [streamer.user.id, agency.id]);
+    for (let i = 0; i < 5; i++) {
+      const k = ok(await admin.post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds: 100, ref: ref() }));
+      const both = await Promise.all([1, 2].map(() => admin.post('/api/admin/agency/commissions/reverse', { commissionId: k.commission.id, reason: 'Aynı anda' })));
+      assert.deepEqual(both.map(([st]) => st).sort(), [200, 404], JSON.stringify(both));
+    }
+    const [sum] = await q('SELECT coalesce(sum(amount), 0) AS s, count(*)::int AS n FROM agency_ledger WHERE agency_id = $1', [agency.id]);
+    assert.deepEqual([num(sum.s), sum.n], [0, 10], 'her ters kayıt bir kez');
+
+    // A payout request holds the agency's row and then its ledger rows; a reverse must not hold the ledger rows while it
+    // waits for the agency (a deadlock, found by money-fuzz-prod.test.mjs).
+    const k = ok(await admin.post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds: 100, ref: ref() }));
+    const c = await h.sql.connect();
+    let reverse;
+    try {
+      await c.query('BEGIN');
+      await c.query('SELECT 1 FROM agencies WHERE id = $1 FOR UPDATE', [agency.id]);
+      reverse = admin.post('/api/admin/agency/commissions/reverse', { commissionId: k.commission.id, reason: 'Ödeme talebiyle aynı anda' });
+      await new Promise((r) => setTimeout(r, 500));
+      await c.query('SELECT 1 FROM agency_ledger WHERE agency_id = $1 FOR UPDATE NOWAIT', [agency.id]);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+    ok(await reverse, 'talep bitince ters kayıt yapılır');
+  });
+});

@@ -738,7 +738,13 @@ export const agencyAdminRoutes = {
     return tx(async (c) => {
       const x = await center(c, req, 'agencies.ledger');
       const reason = reasonOf(b.reason);
-      const rows = await c.query('SELECT l.* FROM agency_ledger l WHERE l.commission_id = $1 AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) FOR UPDATE', [b.commissionId]);
+      // Locked first, then read which are not reversed yet: a second reverse of the same commission waits here and then
+      // sees the first one's rows (in one statement it would still see none, and fail on the unique key: a 500).
+      // The agencies before their rows: a payout request holds its agency and then claims the rows, and the new rows'
+      // key check needs the agency (the other way round the two deadlock).
+      await c.query('SELECT 1 FROM agencies WHERE id IN (SELECT agency_id FROM agency_ledger WHERE commission_id = $1) ORDER BY id FOR KEY SHARE', [b.commissionId]);
+      await c.query('SELECT 1 FROM agency_ledger WHERE commission_id = $1 ORDER BY id FOR UPDATE', [b.commissionId]);
+      const rows = await c.query('SELECT l.* FROM agency_ledger l WHERE l.commission_id = $1 AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id', [b.commissionId]);
       if (!rows.rowCount) throw new HttpError(404, 'Ters kaydı yapılacak komisyon yok');
       const period = periodOf(new Date(), x.s.commission_period);
       const reversals = new Map();
@@ -841,6 +847,8 @@ export const agencyAdminRoutes = {
     const ip = clientIp(req);
     return tx(async (c) => {
       const x = await center(c, req);
+      // The action's permission before the payout is looked up and locked: without it, nothing about it is learned.
+      await needPlatform(c, x.acc, b.action === 'pay' ? 'agencies.payouts.pay' : 'agencies.payouts.approve', String(b.payoutId ?? ''));
       const p = (await c.query('SELECT * FROM agency_payouts WHERE id = $1 FOR UPDATE', [b.payoutId])).rows[0];
       if (!p) throw new HttpError(404, 'Ödeme talebi bulunamadı');
       // Separation of duties: nobody decides a payout of an agency they belong to or that they requested.

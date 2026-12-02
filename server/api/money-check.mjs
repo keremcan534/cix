@@ -24,6 +24,17 @@
 //            a bet took its game coins and coins (adding up to the bet), a win paid game coins only, a bet given back
 //            returned what it says (never more than the bet); a bet marked given back has its rollback
 //
+// Escrow (money held, then paid on or given back): what a request took is what it holds, and it ends one way only.
+//   withdrawals  every Para çek request (withdraw.mjs) took its diamonds from the owner (ledger ref = its ref); a
+//            cancelled or rejected one gave them back once (`wd:<id>:return`), a pending or paid one never did; all the
+//            owner's rows of the request (detail.withdrawal) add up to what it still holds (0 once given back)
+//   bonds    every bond request that holds coins (bonds.mjs) took them from the requester (ref = its ref); once
+//            accepted they became the gift (`bond:<id>-in`, no return), once refused, expired or withdrawn they came
+//            back (`bond:<id>:iade`: all of it, or at most all when a store refund took part), and while it waits
+//            neither happened. Bonds before 15 Nov 2026 used `bond-<id>-in` / `bond-<id>-iade`
+//   payouts  every agency payout (agency.mjs) still pending, ready or paid has claimed agency_ledger rows of its own
+//            agency adding up to its amount; a cancelled or rejected one has released them all
+//
 // `since` (a ledger id): only the accounts with a ledger row after it, and only those rows for `chain` and `moved`.
 // 0 checks everything. The live server watches from migration 071 on (money_check_from); its earlier rows, the test
 // server's past, are checked on request. A check returns at most EXAMPLES rows and the full count.
@@ -143,6 +154,45 @@ export const MONEY_CHECKS = {
                        AND d.kind = 'debit' AND d.state = 'rolled_back' AND d.user_id = t.user_id AND t.game_leg = d.game_leg AND t.coin_leg <= d.coin_leg))
                   OR (t.kind = 'debit' AND t.state = 'rolled_back' AND NOT EXISTS (SELECT 1 FROM game_wallet_tx r WHERE r.provider = t.provider AND r.ref_tx = t.tx_id AND r.kind = 'rollback')))`,
   },
+  withdrawals: {
+    message: (n) => `${n} para çekme talebinde tutulan ya da geri verilen elmas talebin durumuyla tutmuyor`,
+    // net: every diamond row of the owner that names the request (the take, the return, and any other by mistake),
+    // read through the owner's own rows (index ledger_user_currency).
+    sql: (w = `($1::bigint = 0 OR w.user_id IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT w.id, w.user_id, w.diamonds, w.status, -t.amount AS taken, b.amount AS back, coalesce(x.net, 0) AS net
+            FROM withdrawals w
+            LEFT JOIN ledger t ON t.user_id = w.user_id AND t.currency = 'diamond' AND t.ref = w.ref
+            LEFT JOIN ledger b ON b.user_id = w.user_id AND b.currency = 'diamond' AND b.ref = 'wd:' || w.id || ':return'
+            LEFT JOIN LATERAL (SELECT sum(l.amount) AS net FROM ledger l WHERE l.user_id = w.user_id AND l.currency = 'diamond' AND l.detail->>'withdrawal' = w.id::text) x ON true
+           WHERE ${w}
+             AND (t.amount IS DISTINCT FROM -w.diamonds
+                  OR CASE WHEN w.status IN ('cancelled', 'rejected') THEN b.amount IS DISTINCT FROM w.diamonds OR coalesce(x.net, 0) <> 0
+                          ELSE b.amount IS NOT NULL OR coalesce(x.net, 0) <> -w.diamonds END)`,
+  },
+  bonds: {
+    message: (n) => `${n} bağ isteğinde tutulan jeton, hediyeye dönen ya da iade edilen tutar bağın durumuyla tutmuyor`,
+    sql: (w = `($1::bigint = 0 OR b.a IN (SELECT user_id FROM ledger WHERE id > $1) OR b.b IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT b.id, b.a, b.b, b.kind, b.status, b.end_reason, b.held_coins, -t.amount AS held, r.amount AS back, g.amount AS got
+            FROM bonds b
+            LEFT JOIN ledger t ON t.user_id = b.a AND t.currency = 'coin' AND t.ref = b.ref
+            LEFT JOIN LATERAL (SELECT sum(x.amount) AS amount FROM ledger x WHERE x.user_id = b.a AND x.currency = 'coin' AND x.ref IN ('bond:' || b.id || ':iade', 'bond-' || b.id || '-iade')) r ON true
+            LEFT JOIN LATERAL (SELECT sum(x.amount) AS amount FROM ledger x WHERE x.user_id = b.b AND x.currency = 'diamond' AND x.ref IN ('bond:' || b.id || '-in', 'bond-' || b.id || '-in')) g ON true
+           WHERE ${w}
+             AND ((b.held_coins > 0 AND t.amount IS DISTINCT FROM -b.held_coins)
+                  OR (b.held_coins = 0 AND t.amount IS NOT NULL)
+                  OR (b.status = 'pending' AND (r.amount IS NOT NULL OR g.amount IS NOT NULL))
+                  OR (b.status IN ('active', 'ended') AND (r.amount IS NOT NULL OR (b.held_coins > 0 AND g.amount IS DISTINCT FROM b.held_coins) OR (b.held_coins = 0 AND g.amount IS NOT NULL)))
+                  OR (b.status IN ('refused', 'expired', 'withdrawn') AND (g.amount IS NOT NULL
+                       OR CASE WHEN b.end_reason = 'refund' THEN coalesce(r.amount, 0) > b.held_coins ELSE coalesce(r.amount, 0) <> b.held_coins END)))`,
+  },
+  payouts: {
+    message: (n) => `${n} ajans ödemesinin tutarı ayırdığı kazanç satırlarıyla tutmuyor`,
+    // Not a wallet table: every payout is read (a handful a week), each with its rows (index agency_ledger_payout).
+    sql: `SELECT p.id, p.agency_id, p.status, p.amount, coalesce(l.claimed, 0) AS claimed, coalesce(l.n, 0) AS claimed_rows, coalesce(l.other, 0) AS other_agency
+            FROM agency_payouts p
+            LEFT JOIN LATERAL (SELECT sum(x.amount) AS claimed, count(*) AS n, count(*) FILTER (WHERE x.agency_id <> p.agency_id) AS other FROM agency_ledger x WHERE x.payout_id = p.id) l ON true
+           WHERE $1::bigint >= 0
+             AND (coalesce(l.other, 0) <> 0
+                  OR CASE WHEN p.status IN ('pending', 'ready', 'paid') THEN coalesce(l.claimed, 0) <> p.amount ELSE coalesce(l.n, 0) <> 0 END)`,
+  },
 };
 
 /**
@@ -159,6 +209,10 @@ const WINDOW = {
   album: '$1::bigint >= 0 AND a.created_at >= $2',
   // updated_at: written with the row and again when its bet is given back (game-providers.mjs).
   games: '$1::bigint >= 0 AND t.updated_at >= $2',
+  // A request changes once more, when it ends (decided_at: cancelled, rejected or paid); an open one is always read.
+  withdrawals: "$1::bigint >= 0 AND (w.status = 'pending' OR coalesce(w.decided_at, w.created_at) >= $2)",
+  // A bond's money moves when it is asked, accepted or ends; one still waiting is always read (they end in days).
+  bonds: "$1::bigint >= 0 AND (b.status = 'pending' OR greatest(b.created_at, b.accepted_at, b.ended_at) >= $2)",
 };
 for (const [code, w] of Object.entries(WINDOW)) {
   const c = MONEY_CHECKS[code];
