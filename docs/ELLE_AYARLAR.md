@@ -12,6 +12,12 @@ Seviye ve VIP; Çevir kuru; para çekme sınırları; ödüller; API oyunları; 
 etkinlikler; otomatik mesaj; Oda roketi (hedefler ve ödüller, kendi sayfasında); aile çekim sınırı ve aileden ayrılma
 bekleme süresi.
 
+## Destek yapay zekâsı (2 Aralık)
+
+Canlı ayarlar › Destek: `support_ai_on` (kapalı gelir), `support_ai_total_usd` (190, yalnız düşürülür) ve
+`support_ai_daily_usd` (5; 1–20). Açmak ya da yükseltmek ikinci onay ister. Ayrıntı:
+[`DESTEK_YAPAY_ZEKA.md`](DESTEK_YAPAY_ZEKA.md).
+
 ## 1. adım (19 Kasım): Bağlar, Koruma
 
 | Grup | Ayar | Varsayılan |

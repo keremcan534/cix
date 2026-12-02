@@ -21,6 +21,8 @@ export const MAX_THREAD_CHARS = 4_000;
 export const MAX_REPLIES = 3;
 export const MAX_PER_PERSON_DAY = 10;
 export const MAX_REPLY_CHARS = 1_000;
+/** Before an AI line's text for the person (app/src/lib/support-tickets.ts AI_PREFIX takes it off again). */
+export const AI_PREFIX = 'Yapay zekâ yanıtı: ';
 
 export const SUPPORT_AI_GROUP = 'Destek';
 const onOff = (v) => (v === '1' ? 'açık' : 'kapalı');

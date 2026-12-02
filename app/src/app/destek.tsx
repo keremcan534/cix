@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/text';
@@ -15,10 +15,10 @@ import { showAlert } from '@/lib/alert';
 import { ApiError } from '@/lib/api';
 import { liveMode, message, myServerId } from '@/lib/live';
 import { type PickedImage } from '@/lib/live/profile';
-import { answerTicket, closeMyTicket, refreshTickets, sendTicket, useLiveTickets } from '@/lib/live/support';
+import { answerTicket, closeMyTicket, giveToStaff, refreshTickets, sendTicket, useLiveTickets } from '@/lib/live/support';
 import { openSupportMail } from '@/lib/open-mail';
 import { SUPPORT_EMAIL, supportRequestMail } from '@/lib/support-mail';
-import { TICKET_MAX_PHOTOS, ticketProblem, ticketSummary, type TicketView } from '@/lib/support-tickets';
+import { TICKET_MAX_PHOTOS, aiNote, ticketProblem, ticketSummary, type TicketReply, type TicketView } from '@/lib/support-tickets';
 import { useApp, type Ticket } from '@/store';
 import { makeStyles, useTheme, type Theme } from '@/theme';
 
@@ -55,9 +55,12 @@ export default function SupportScreen() {
   // staff answer from Yönetim › Destek. The demo keeps its prototype tickets with a sample answer.
   const live = liveMode();
   const server = useLiveTickets();
-  const tickets: (Ticket & { photos?: string[] })[] = live ? (server.tickets ?? []) : demoTickets;
+  const tickets: CardTicket[] = live ? (server.tickets ?? []) : demoTickets;
   const [photos, setPhotos] = useState<PickedImage[]>([]);
   const [sending, setSending] = useState(false);
+  // Yapay zekâ (server/api/support-ai.mjs): what the form says, and the person's "only staff".
+  const [staffOnly, setStaffOnly] = useState(false);
+  const note = live ? aiNote(server.ai, category, feedback, photos.length) : null;
 
   const openNew = (c: TicketCategory, isFeedback = false) => {
     setCategory(c);
@@ -80,7 +83,7 @@ export default function SupportScreen() {
     if (problem) return showAlert(problem);
     setSending(true);
     try {
-      const t = await sendTicket({ category, text: text.trim(), feedback, photos });
+      const t = await sendTicket({ category, text: text.trim(), feedback, photos, ai: note !== null && !staffOnly });
       setText('');
       setFeedback(false);
       setPhotos([]);
@@ -221,6 +224,18 @@ export default function SupportScreen() {
                 <Ionicons name="attach" size={18} color={colors.textDim} />
                 <Text style={styles.dim}>{live ? `Kanıt ekle (ekran görüntüsü · ${photos.length}/${TICKET_MAX_PHOTOS})` : 'Kanıt ekle (ekran görüntüsü)'}</Text>
               </Pressable>
+              {note && (
+                <View style={styles.aiBox}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Ionicons name="sparkles" size={16} color={colors.primaryText} />
+                    <Text style={[styles.dim, { flex: 1 }]}>{note}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={[styles.chipText, { flex: 1 }]}>Yalnız yetkili yanıtlasın</Text>
+                    <Switch value={staffOnly} onValueChange={setStaffOnly} accessibilityLabel="Yalnız yetkili yanıtlasın" />
+                  </View>
+                </View>
+              )}
               {live ? <Button title={sending ? 'Gönderiliyor…' : 'Gönder'} icon="send" disabled={sending} onPress={() => void submit()} /> : <GradientButton title="Gönder" icon="send" onPress={() => void submit()} />}
               <Text style={[styles.dim, { textAlign: 'center' }]}>Canlı destek 9:00 - 19:00 arasında yanıt verir; diğer saatlerde talebin sıraya alınır.</Text>
             </Card>
@@ -266,8 +281,10 @@ function ServiceRow({ icon, tint, title, sub, onPress }: { icon: keyof typeof Io
   );
 }
 
+type CardTicket = Omit<Ticket, 'replies'> & { replies: TicketReply[] } & Partial<Pick<TicketView, 'photos' | 'toStaff' | 'waitsStaff'>>;
+
 /** One ticket and its thread. Live mode: a reply and the close go to the server (lib/live/support). */
-function TicketCard({ t, live }: { t: Ticket & Partial<Pick<TicketView, 'photos'>>; live: boolean }) {
+function TicketCard({ t, live }: { t: CardTicket; live: boolean }) {
   const { replyTicket, setTicketStatus } = useApp();
   const theme = useTheme();
   const { colors, dark } = theme;
@@ -318,12 +335,24 @@ function TicketCard({ t, live }: { t: Ticket & Partial<Pick<TicketView, 'photos'
           )}
           {t.replies.map((r, i) => (
             <View key={i} style={[styles.reply, r.from === 'me' && { alignSelf: 'flex-end', backgroundColor: colors.primary }]}>
+              {r.ai && (
+                <View style={styles.aiBadge}>
+                  <Ionicons name="sparkles" size={11} color={colors.primaryText} />
+                  <Text style={{ color: colors.primaryText, fontSize: 11, fontWeight: '800' }}>Yapay zekâ yanıtı · hata olabilir</Text>
+                </View>
+              )}
               <Text style={{ color: r.from === 'me' ? '#fff' : colors.text, fontSize: 13 }}>{r.text}</Text>
               <Text style={[styles.dim, { fontSize: 11 }, r.from === 'me' && !dark && { color: 'rgba(255,255,255,0.8)' }]}>
-                {r.from === 'support' ? 'Destek' : 'Sen'} · {r.time}
+                {r.ai ? 'Yapay zekâ' : r.from === 'support' ? 'Destek' : 'Sen'} · {r.time}
               </Text>
             </View>
           ))}
+          {live && t.toStaff && (
+            <Pressable style={[styles.secondary, { alignSelf: 'flex-start' }, busy && { opacity: 0.5 }]} disabled={busy} onPress={() => run(() => giveToStaff(t.id), 'Yetkiliye aktarılamadı')} accessibilityRole="button">
+              <Text style={{ color: colors.primaryText, fontWeight: '700' }}>Yetkiliye aktar</Text>
+            </Pressable>
+          )}
+          {live && t.waitsStaff && <Text style={styles.dim}>Bu talebi destek ekibimiz yanıtlayacak. Yanıt gelince haber veririz.</Text>}
           <TextInput value={reply} onChangeText={setReply} maxLength={live ? 2000 : undefined} placeholder="Ek bilgi yaz / itiraz et" placeholderTextColor={colors.textDim} style={styles.input} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {live ? <Button small title={busy ? 'Gönderiliyor…' : 'Gönder'} disabled={busy} onPress={send} /> : <GradientButton small title="Gönder" onPress={send} />}
@@ -370,5 +399,7 @@ const useStyles = makeStyles(({ colors, lift }) => ({
   photo: { width: 72, height: 72, borderRadius: 10, backgroundColor: colors.cardAlt },
   photoRemove: { position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   reply: { backgroundColor: colors.cardAlt, borderRadius: 12, padding: 10, maxWidth: '90%', gap: 2 },
+  aiBox: { gap: 8, backgroundColor: colors.cardAlt, borderRadius: 14, padding: 12 },
+  aiBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   secondary: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.cardAlt, justifyContent: 'center' },
 }));

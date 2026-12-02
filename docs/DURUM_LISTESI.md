@@ -389,7 +389,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 56 | Yönetimin etkinlik bannerı | Çalışıyor | Resim yükleme açık (R2 kuruldu) |
 | 57–58 | Mesajlar üst bölümleri | Çalışıyor | |
 | 59 | Similar Ekibi duyuruları | Çalışıyor | Telefona bildirimi Firebase girilince gelir |
-| 60 | Çevrim içi hizmet | Çalışıyor | Sık sorulanlar ve e-posta var, canlı destek yok |
+| 60 | Çevrim içi hizmet | Çalışıyor | Sık sorulanlar, destek talebi ve e-posta var. Genel sorulara yapay zekâ yanıtı hazır ama **kapalı** ([`DESTEK_YAPAY_ZEKA.md`](DESTEK_YAPAY_ZEKA.md)) |
 
 ---
 
@@ -435,7 +435,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 - Play Store için mağaza paketi (AAB).
 
 **Çalışıyor ama sınırlı:**
-- Çevrim içi hizmette canlı destek yok, sık sorulanlar ve e-posta var.
+- Çevrim içi hizmette anlık sohbet yok; sık sorulanlar, destek talebi ve e-posta var.
 - Odalar bannerları sadece "Sana yakın" sekmesinde.
 - Kulüp (PR #36) senin isteğinle bekletiliyor.
 

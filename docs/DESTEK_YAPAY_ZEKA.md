@@ -1,0 +1,54 @@
+# Destek'te yapay zekâ (2 Aralık 2026)
+
+Sahiplerin isteği: destek taleplerini Claude Haiku yanıtlasın, harcama 190 doları geçmesin. **Kapalı gelir.**
+
+## Ne yapar
+
+- Genel soruları yanıtlar ("jeton nasıl yüklenir", "odaya şifre nasıl konur").
+- Para, iade, ceza, şikâyet, güvenlik, yaş ve hesap sorunlarını yanıtlamaz; bunlar personelde kalır. Çoğu Claude'a hiç
+  gönderilmez.
+- Yanıtı bilmiyorsa ya da söz veriyor, uydurma sayı ya da bağlantı yazıyorsa yanıt gösterilmez, talep personelde kalır.
+- Hesaba bakamaz, jeton veremez, hiçbir işlem yapamaz. Yalnız yazı yazar.
+- Kişi önceden uyarılır, yanıt "Yapay zekâ" etiketiyle görünür, "Yetkiliye aktar" düğmesi vardır.
+- Bir talepte en çok 3, bir kişiye günde en çok 10 kez çalışır.
+- Eski uygulamalardan açılan talepler gönderilmez.
+
+## Para
+
+| Sınır | Nerede | Ne olur |
+| --- | --- | --- |
+| Toplam 190 dolar | Sunucu kodu (Canlı ayarlar'dan yalnız düşürülür) | Dolunca durur. **Kendiliğinden sıfırlanmaz.** |
+| Günde 5 dolar | Canlı ayarlar › Destek (1–20) | Dolunca ertesi güne kadar durur. |
+| Kart | Anthropic hesabı (aşağıda) | Sunucu karta ulaşamaz; kartı bu iki ayar korur. |
+
+Her çağrıdan önce en pahalı hali bütçeden düşülür, sonra gerçek fiyatla düzeltilir. Yanıtı gelmeyen çağrı en pahalı
+haliyle harcanmış sayılır. Başarısız çağrı tekrar denenmez. Tahmin (ölçülmedi): 1.000 yanıt yaklaşık 1,5 dolar.
+
+Para bir aylık kredi olarak veriliyorsa ve her ay yenileniyorsa sınır yine toplamda 190 dolardır.
+
+## Açmak için (yalnız sahipler yapabilir)
+
+1. **Anthropic hesabında** (Console › Billing): otomatik yüklemeyi (auto-reload) **kapat**.
+2. Aynı yerde bu iş için ayrı bir çalışma alanı (workspace) aç, harcama sınırını 190 dolar yap, anahtarı orada üret.
+   Anahtarı başka yerde kullanma: sunucu yalnız kendi harcamasını sayar.
+3. GitHub › Settings › Secrets › Actions: `ANTHROPIC_API_KEY` adıyla anahtarı ekle. **Anahtarı sohbete yazma.**
+4. Avukata sor: talep metni yurt dışına (Anthropic, ABD) gider; KVKK m.9 ve gizlilik metni.
+5. Sunucu yeniden yayınlanınca panel › Canlı ayarlar › Destek › "Destek: yapay zekâ yanıtı" = 1.
+
+Kapatmak: aynı ayarı 0 yap. Hemen durur, talepler personelde kalır.
+
+## Ne gönderilir
+
+Talebin kategorisi ve yazışması. E-posta, telefon, IBAN, kullanıcı adı, bağlantı ve uzun numaralar önce silinir. Ad, ID
+ve fotoğraf gitmez; fotoğraflı talep hiç gönderilmez. Anthropic'e göre giriş ve çıkışlar 30 gün içinde silinir
+(istisnaları vardır).
+
+## İzlemek
+
+Panel › Destek: çalışıp çalışmadığı, bugünkü ve toplam harcama, son 7 günün sayıları; "Yapay zekâ yanıtladı" sekmesi.
+Alarmlar: `support_ai_limit` (sınır doldu), `support_ai_failing` (anahtar, kredi ya da sağlayıcı sorunu).
+
+## Bilgi metnini güncellemek
+
+Claude yalnız `server/api/support-ai-knowledge.mjs` içindeki sorulardan yanıt verir. Bir ekranın adı ya da kural değişince
+orası da değişmeli. `support-ai-rules.test.mjs` sayıları sunucunun kurallarıyla karşılaştırır.

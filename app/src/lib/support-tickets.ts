@@ -17,8 +17,18 @@ export const TICKET_STATUS_LABEL: Record<ServerTicketStatus, Ticket['status']> =
   closed: 'Çözüldü',
 };
 
-/** A ticket on the Destek screen: the demo's shape, with its evidence photos and whether it is feedback. */
-export type TicketView = Ticket & { photos: string[]; feedback: boolean };
+/** The server puts this before an AI line's text (support.mjs AI_PREFIX), so an older app shows it too; here a badge does. */
+export const AI_PREFIX = 'Yapay zekâ yanıtı: ';
+
+/** The categories the AI may answer (support-ai-rules.mjs AI_CATEGORIES); the others always go to staff. */
+export const AI_CATEGORIES: readonly TicketCategory[] = ['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Ajans'];
+
+export type TicketReply = Ticket['replies'][number] & { ai?: boolean };
+/**
+ * A ticket on the Destek screen: the demo's shape, with its evidence photos and whether it is feedback. `toStaff`:
+ * "Yetkiliye aktar" is offered (the last answer is the AI's); `waitsStaff`: staff will answer it.
+ */
+export type TicketView = Omit<Ticket, 'replies'> & { replies: TicketReply[]; photos: string[]; feedback: boolean; toStaff: boolean; waitsStaff: boolean };
 
 const category = (c: string): TicketCategory => (TICKET_CATEGORIES.includes(c as TicketCategory) ? (c as TicketCategory) : 'Teknik');
 
@@ -31,10 +41,23 @@ export function ticketView(t: ServerTicket, now = new Date()): TicketView {
     text: t.text,
     status: TICKET_STATUS_LABEL[t.status] ?? 'Açık',
     time: fmtDate(t.createdAt, now),
-    replies: t.messages.map((m) => ({ from: m.from === 'support' ? 'support' : 'me', text: m.text, time: fmtDate(m.createdAt, now) })),
+    replies: t.messages.map((m) => ({
+      from: m.from === 'support' ? 'support' : 'me',
+      text: m.ai === true && m.text.startsWith(AI_PREFIX) ? m.text.slice(AI_PREFIX.length) : m.text,
+      time: fmtDate(m.createdAt, now),
+      ...(m.ai === true ? { ai: true } : {}),
+    })),
     photos: t.photos ?? [],
     feedback: !!t.feedback,
+    toStaff: t.human !== true && t.status !== 'closed' && t.messages.at(-1)?.ai === true,
+    waitsStaff: t.ai === true && t.human === true && (t.status === 'open' || t.status === 'reopened'),
   };
+}
+
+/** What the form says about the AI before sending, or null: the server has none now, or this request never goes to it. */
+export function aiNote(ready: boolean, category: string, feedback: boolean, photos: number): string | null {
+  if (!ready || feedback || photos > 0 || !(AI_CATEGORIES as readonly string[]).includes(category)) return null;
+  return 'Genel soruları önce yapay zekâ yanıtlar (Anthropic’in Claude’u). Yazdıkların yanıt için ona iletilir; adın, ID’n ve fotoğrafların iletilmez. Hata yapabilir; istediğinde yetkiliye aktarabilirsin.';
 }
 
 /** Why the form can't be sent yet, or null. */

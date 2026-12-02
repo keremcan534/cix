@@ -29,6 +29,7 @@ import { HttpError, REF, auth, db, env, int, limit, readJson, text, tx } from '.
 import { removeFiles, verifyUpload } from './media.mjs';
 import { notify } from './push.mjs';
 import { offerToAi, pruneAiCalls, supportAiReady } from './support-ai.mjs';
+import { AI_PREFIX } from './support-ai-rules.mjs';
 
 /** The app's categories (app/src/data/catalog.ts TICKET_CATEGORIES). */
 export const CATEGORIES = ['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Güvenlik', 'Ajans', 'Şikâyet', 'İtiraz', 'Moderasyon kararı', 'Hesap kısıtlaması', 'Ajans transferi', 'Oyun sonucu'];
@@ -38,9 +39,6 @@ export const MAX_PHOTOS = 3;
 const MAX_MESSAGES = 200;
 const RETAIN_DAYS = 365;
 const STAFF_STATUS = ['open', 'answered', 'closed'];
-
-/** Before an AI line's text for the person (app/src/lib/support-tickets.ts AI_PREFIX takes it off again). */
-export const AI_PREFIX = 'Yapay zekâ yanıtı: ';
 
 const numberOf = (id) => `TK-${10_000 + Number(id)}`;
 
