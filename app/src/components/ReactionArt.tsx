@@ -246,6 +246,23 @@ const DANCERS: Record<string, DancerArt> = {
   'sahne-uykucu-koala': { sheet: require('../../assets/reactions/sahne/sahne-uykucu-koala-pozlar.webp') },
   'sahne-sarkici-kurbaga': { sheet: require('../../assets/reactions/sahne/sahne-sarkici-kurbaga-pozlar.webp') },
 };
+const CAY: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-cay-ayi-pozlar.webp'), require('../../assets/reactions/sahne/sahne-cay-tavsan-pozlar.webp')];
+const BARIS: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-baris-tilki-pozlar.webp'), require('../../assets/reactions/sahne/sahne-baris-tavsan-pozlar.webp')];
+const KAHKAHA: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-kahkaha-panda-pozlar.webp'), require('../../assets/reactions/sahne/sahne-kahkaha-sari-pozlar.webp')];
+/** A duet's phases told with its two sheets (starter: 0–3 asking, 4–6 together, 7 alone; answerer: 0–3, then 4–7). */
+const duetStory = (id: string, [a, b]: readonly [number, number]): Record<string, DancerArt> => ({
+  [id]: { sheet: a, story: { poses: [0, 1, 2, 3], ms: 650, loop: true } },
+  [`${id}-cevap`]: { sheet: b, story: { poses: [0, 1, 2, 3], ms: 650 } },
+  [`${id}-basari`]: { sheet: a, story: { poses: [4, 5, 6, 4, 6], ms: 600, loop: true } },
+  [`${id}-basari2`]: { sheet: b, story: { poses: [4, 5, 6, 7], ms: 750, loop: true } },
+  [`${id}-cevapsiz`]: { sheet: a, story: { poses: [7], ms: 1_000 } },
+});
+const STORIES: Record<string, DancerArt> = {
+  ...duetStory('sahne-bir-cay', CAY),
+  ...duetStory('sahne-barisalim-mi', BARIS),
+  ...duetStory('sahne-kahkaha', KAHKAHA),
+  'sahne-surpriz-kutusu': { sheet: require('../../assets/reactions/sahne/sahne-surpriz-kutusu-pozlar.webp'), story: { poses: [0, 1, 2, 3, 4, 5, 6, 7], ms: 1_000 } },
+};
 /** Sahne's stills (the panel, reduced motion): some of the animations open empty, so their first frame says nothing. */
 const STAGE_STILL: Record<string, number> = {
   'sahne-dj-panda': require('../../assets/reactions/sahne/sahne-dj-panda.webp'),
@@ -264,6 +281,10 @@ const STAGE_STILL: Record<string, number> = {
   'sahne-parti-baslasin': require('../../assets/reactions/sahne/sahne-parti-baslasin.webp'),
   'sahne-cak-beslik': require('../../assets/reactions/sahne/sahne-cak-beslik.webp'),
   'sahne-ritim-dueti': require('../../assets/reactions/sahne/sahne-ritim-dueti.webp'),
+  'sahne-bir-cay': require('../../assets/reactions/sahne/sahne-bir-cay.webp'),
+  'sahne-barisalim-mi': require('../../assets/reactions/sahne/sahne-barisalim-mi.webp'),
+  'sahne-kahkaha': require('../../assets/reactions/sahne/sahne-kahkaha.webp'),
+  'sahne-surpriz-kutusu': require('../../assets/reactions/sahne/sahne-surpriz-kutusu.webp'),
 };
 /** The Penguen pack: a sheet of frames and a still per sticker (components/sprite-sticker). */
 const SPRITES: Record<string, SpriteArt> = {
@@ -296,7 +317,7 @@ const SPRITES: Record<string, SpriteArt> = {
 /** Whether a sticker moves (an animation or a sheet of frames, not a picture); a picture from the server decides for it. */
 export const isAnimatedSticker = (id: string) => {
   const art = stickerArt(id);
-  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES || id in DANCERS;
+  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES || id in DANCERS || id in STORIES;
 };
 
 export const REACTION_TAB_ANIMATED = require('../../assets/reactions/tepki-sekme-hareketli.png');
@@ -305,7 +326,7 @@ export const EMOJI_PACKS_ICON = require('../../assets/reactions/magaza-emoji-pak
 export const stickerArtOf = (id: string): number | undefined => SRC[id] ?? SPRITES[id]?.still ?? STAGE_STILL[id];
 
 /** The stickers of a stickers-only message (at most 3), or null for anything else. */
-export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || id in DANCERS || !!stickerArt(id));
+export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || id in DANCERS || id in STORIES || !!stickerArt(id));
 
 /** Text for previews (inbox, notifications): sticker tokens become their names. */
 export const messagePreview = (text: string) => stickerText(text, (id) => liveSticker(id)?.name);
@@ -345,7 +366,7 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   // A duet's other phases have no picture of their own: its start's.
   const still = play === 'still' ? STAGE_STILL[id.replace(/-(cevap|basari2?|cevapsiz)$/, '')] : undefined;
   if (still) return <Image source={still} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
-  const dancer = DANCERS[id];
+  const dancer = DANCERS[id] ?? STORIES[id];
   if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;
   const anim = ANIM[id];
   if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;

@@ -259,6 +259,10 @@ export const STICKER_PACKS = Object.freeze([
     ['sahne-parti-baslasin', 'Parti Başlasın', '🎉'],
     ['sahne-cak-beslik', 'Çak Beşlik', '🙌'],
     ['sahne-ritim-dueti', 'Ritim Düeti', '🎶'],
+    ['sahne-bir-cay', 'Bir Çayımı İç', '☕'],
+    ['sahne-barisalim-mi', 'Barışalım mı', '🌹'],
+    ['sahne-kahkaha', 'Kahkaha Bulaşıcıdır', '🤣'],
+    ['sahne-surpriz-kutusu', 'Sürpriz Kutusu', '🎁'],
   ]),
 ]);
 

@@ -535,6 +535,10 @@ export const STICKER_PACKS: StickerPack[] = [
       st('sahne-parti-baslasin', 'Parti Başlasın', '🎉'),
       st('sahne-cak-beslik', 'Çak Beşlik', '🙌'),
       st('sahne-ritim-dueti', 'Ritim Düeti', '🎶'),
+      st('sahne-bir-cay', 'Bir Çayımı İç', '☕'),
+      st('sahne-barisalim-mi', 'Barışalım mı', '🌹'),
+      st('sahne-kahkaha', 'Kahkaha Bulaşıcıdır', '🤣'),
+      st('sahne-surpriz-kutusu', 'Sürpriz Kutusu', '🎁'),
     ],
   },
 ];

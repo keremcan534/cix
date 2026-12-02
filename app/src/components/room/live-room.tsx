@@ -1872,7 +1872,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const duet = duetOf(msg.d);
       if (!duet || !seatedKey.split(',').includes(from)) return;
       openDuet(msg.n, duet, from);
-      if (amSeated) setDuetAsk({ n: msg.n, from, name: duet.id === 'sahne-cak-beslik' ? 'çak beşlik' : 'ritim düeti' });
+      if (amSeated) setDuetAsk({ n: msg.n, from, name: duet.ask });
       return;
     }
     const one = duets.current.get(msg.n);

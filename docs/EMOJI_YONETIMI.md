@@ -1,7 +1,7 @@
 # Emoji yönetimi (Yönetim › Emojiler)
 
 Emoji panelinin çıkartma paketleri ve çıkartmaları uygulama güncellemesi olmadan panelden yönetilir. Uygulamayla gelen 16
-paket ve 188 çıkartma değiştirilebilir ve orijinaline döner; yöneticiler kendi paketlerini ve çıkartmalarını da ekler.
+paket ve 192 çıkartma değiştirilebilir ve orijinaline döner; yöneticiler kendi paketlerini ve çıkartmalarını da ekler.
 Sunucu: `server/api/emoji.mjs` (tablolar `070_emoji_packs.sql`, uygulamanın listesi `server/api/stickers.mjs`), uygulama:
 `app/src/lib/emoji-live-core.ts` (katalogdan okuma), `app/src/lib/live/emoji-live.ts` (ekranlar için),
 `app/src/components/ReactionArt.tsx` (resimler).
@@ -18,7 +18,7 @@ Sunucu: `server/api/emoji.mjs` (tablolar `070_emoji_packs.sql`, uygulamanın lis
 | Rafta / Kapalı | Kapalı paket emoji panelinden ve mağazadan kalkar; gönderilmiş çıkartmaları mesajlarda çizilmeye devam eder |
 | Sıra | Paketlerin sırası (emoji panelinin sekmeleri ve mağaza) |
 
-**Sahne** (2 Aralık 2026): sahiplerin 16 animasyonu (2'si iki kişilik). Ücretsiz başlar, yalnız odada ayrı sekmededir ve yalnız mikrofonda oturan
+**Sahne** (2 Aralık 2026): sahiplerin 20 animasyonu (5'i iki kişilik). Ücretsiz başlar, yalnız odada ayrı sekmededir ve yalnız mikrofonda oturan
 gönderir; gönderenin fotoğrafının üstünde bir kez, sonuna kadar oynar (`app/src/lib/stage-emoji.ts`). Art arda en az 3 sn
 beklenir. Eski APK bunu görmez.
 
@@ -30,7 +30,7 @@ beklenir. Eski APK bunu görmez.
   (`lib/live/beat.ts`), kaydedilmez, gönderilmez. Müzik yoksa dakikada 120 vuruşla oynar. Çalma listesi için telefonda
   mikrofon izni gerekir.
 - **Boyut:** fotoğrafın en çok 1,4 katı, kendi yerinden taşmaz (yan mikrofonun üstüne binmez).
-- **İki kişilikler** (Çak Beşlik, Ritim Düeti): başlatan bekler (8 sn), mikrofondakilerde "Karşılık ver" çıkar, ilk cevap veren
+- **İki kişilikler** (Çak Beşlik, Ritim Düeti, Bir Çayımı İç, Barışalım mı, Kahkaha Bulaşıcıdır): başlatan bekler (8 sn), mikrofondakilerde "Karşılık ver" çıkar, ilk cevap veren
   eşleşir; kimse vermezse yalnız biter (`lib/stage-emoji.ts`, oda sinyali `duet`). Karşılık vermek ücretsizdir.
 - Bir animasyonun sahibi olmak telefonda denetlenir (öbür çıkartmalar gibi); satın alma ve fiyat sunucudadır.
 

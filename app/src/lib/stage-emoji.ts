@@ -19,6 +19,10 @@ export const STAGE_MS: Readonly<Record<string, number>> = {
   'sahne-parti-baslasin': 8000,
   'sahne-cak-beslik': 3000,
   'sahne-ritim-dueti': 3500,
+  'sahne-bir-cay': 2600,
+  'sahne-barisalim-mi': 2600,
+  'sahne-kahkaha': 2600,
+  'sahne-surpriz-kutusu': 8000,
 };
 /** Anything Sahne draws on a mic, a duet's other phases too. */
 export const isStageArt = (id: string | null | undefined) => !!id && id.startsWith('sahne-');
@@ -35,11 +39,19 @@ export const isStage = (id: string | null | undefined): id is string => !!id && 
 export const stageStay = (id: string, ms?: number) => (ms ?? (isStage(id) ? STAGE_MS[id] : UNKNOWN_MS)) + AROUND_MS;
 
 // --- Two-person ones: someone starts, another person on a mic answers -------------------------------------------
-/** Each phase's art (components/ReactionArt ANIM) and length: the answer, the end on the starter's mic and on the answerer's, nobody came. */
-export type Duet = { id: string; reply: string; replyMs: number; success: string; success2: string; successMs: number; alone: string; aloneMs: number };
-const duet = (id: string, ms: number): Duet => ({ id, reply: `${id}-cevap`, replyMs: ms, success: `${id}-basari`, success2: `${id}-basari2`, successMs: 1_000, alone: `${id}-cevapsiz`, aloneMs: ms });
-export const DUETS: readonly Duet[] = [duet('sahne-cak-beslik', 3_000), duet('sahne-ritim-dueti', 3_500)];
+/** `ask`: what the starter wants ("… istiyor"). Each phase's art (components/ReactionArt) and length: the answer, the end on the starter's mic and on the answerer's, nobody came. */
+export type Duet = { id: string; ask: string; reply: string; replyMs: number; success: string; success2: string; successMs: number; alone: string; aloneMs: number };
+const duet = (id: string, ask: string, ms: number, successMs = 1_000): Duet => ({ id, ask, reply: `${id}-cevap`, replyMs: ms, success: `${id}-basari`, success2: `${id}-basari2`, successMs, alone: `${id}-cevapsiz`, aloneMs: ms });
+export const DUETS: readonly Duet[] = [
+  duet('sahne-cak-beslik', 'çak beşlik yapmak', 3_000),
+  duet('sahne-ritim-dueti', 'ritim düeti yapmak', 3_500),
+  duet('sahne-bir-cay', 'çay ikram etmek', 2_600, 3_000),
+  duet('sahne-barisalim-mi', 'barışmak', 2_600, 3_000),
+  duet('sahne-kahkaha', 'birlikte gülmek', 2_600, 3_000),
+];
 export const duetOf = (id: string | null | undefined) => DUETS.find((d) => d.id === id);
+/** Those told with a sheet of poses, not a file per phase (components/ReactionArt STORIES). */
+export const STORY_IDS: ReadonlySet<string> = new Set(['sahne-bir-cay', 'sahne-barisalim-mi', 'sahne-kahkaha', 'sahne-surpriz-kutusu']);
 /** How long the others may answer; the starter's animation repeats meanwhile. */
 export const DUET_WAIT_MS = 8_000;
 /** The answer's news may come this late on another phone. */
