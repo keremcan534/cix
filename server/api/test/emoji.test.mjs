@@ -198,11 +198,14 @@ describe('Yönetim › Emojiler', () => {
   test('Sahne: panelden Sahne paketi açılır, animasyon oraya taşınır, paket satılır; yalnız Lottie', async () => {
     const own = packOf(await catalog(), 'sahne');
     assert.deepEqual([own.price, own.roomOnly, own.stage], [0, true, true], 'ücretsiz başlar');
+    // Taken out of the app: an APK that still has it hears it is off; the panel doesn't list it.
+    assert.equal(own.stickers.find((s) => s.id === 'sahne-patron-aura').off, true);
+    assert.ok(!(await packIn('sahne')).stickers.some((s) => s.id === 'sahne-patron-aura'));
     const pack = (await post('/packs', { name: 'Altın Sahne', price: 400, stage: true })).pack;
     assert.deepEqual([pack.stage, pack.roomOnly, pack.price], [true, true, 400]);
-    await post('/stickers/update', { id: 'sahne-patron-aura', pack: pack.id });
+    await post('/stickers/update', { id: 'sahne-dj-panda', pack: pack.id });
     const c = packOf(await catalog(), pack.id);
-    assert.deepEqual([c.stage, c.roomOnly, c.custom, c.stickers.map((s) => s.id)], [true, true, true, ['sahne-patron-aura']]);
+    assert.deepEqual([c.stage, c.roomOnly, c.custom, c.stickers.map((s) => s.id)], [true, true, true, ['sahne-dj-panda']]);
     const add = (p, art) => call('POST', '/api/admin/emoji/stickers', { pack: p, name: 'Deneme', art }, admin.session);
     await refused(add(pack.id, await image(256)), 400, /Lottie/);
     const s = (await ok(add(pack.id, await upload(admin, 'stickerart', lottie(2), 'application/json')), 'Sahneye Lottie')).sticker;
@@ -216,7 +219,7 @@ describe('Yönetim › Emojiler', () => {
     await post('/packs/update', { id: 'sahne', price: 250 });
     assert.equal((await shop()).find((x) => x.sku === 'pack-sahne')?.price, 250, 'uygulamanın Sahnesi de fiyatlanır');
     await post('/packs/reset', { id: 'sahne' });
-    assert.equal((await post('/stickers/reset', { id: 'sahne-patron-aura' })).sticker.pack, 'sahne');
+    assert.equal((await post('/stickers/reset', { id: 'sahne-dj-panda' })).sticker.pack, 'sahne');
   });
 
   test('uygulamanın çıkartması: ad, emoji, resim, paket ve kapatma; orijinaline döner, eski resim silinir', async () => {

@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { STICKER_PACKS } from '@/data/catalog';
-import { DUETS, isStage, parseDuet, STAGE_MS, stageStay } from '@/lib/stage-emoji';
+import { parseLiveEmoji } from '@/lib/emoji-live-core';
+import { DUETS, STORY_IDS, isStage, parseDuet, STAGE_MS, stageStay } from '@/lib/stage-emoji';
 
 const at = (f: string) => resolve(import.meta.dirname, '..', f);
 const pack = STICKER_PACKS.find((p) => p.id === 'sahne')!;
@@ -15,6 +16,7 @@ test('Sahne: ücretsiz, yalnız odada; her animasyonun dosyası, süresi ve dura
   const art = readFileSync(at('src/components/ReactionArt.tsx'), 'utf8');
   for (const { id } of pack.stickers) {
     assert.ok(art.includes(`'${id}': require('../../assets/reactions/sahne/${id}.webp'),`), id);
+    if (STORY_IDS.has(id)) continue;
     if (art.includes(`'${id}': { sheet: require('../../assets/reactions/sahne/${id}-pozlar.webp') },`)) {
       assert.equal(STAGE_MS[id], 8_000, id);
       assert.ok(!existsSync(at(`assets/reactions/sahne/${id}.json`)), `${id}: eski dosyası kalmadı`);
@@ -40,8 +42,9 @@ test('Sahne: odada yalnız mikrofondan gönderilir', () => {
 
 test('Sahne dueti: evrelerin dosyaları ve süreleri; bozuk sinyal alınmaz', () => {
   for (const d of DUETS) {
-    assert.ok(isStage(d.id));
-    for (const [id, ms] of [[d.reply, d.replyMs], [d.success, d.successMs], [d.alone, d.aloneMs]] as const) {
+    assert.ok(isStage(d.id) && d.ask);
+    if (STORY_IDS.has(d.id)) continue;
+    for (const [id, ms] of [[d.reply, d.replyMs], [d.success, d.successMs], [d.success2, d.successMs], [d.alone, d.aloneMs]] as const) {
       const a = JSON.parse(readFileSync(at(`assets/reactions/sahne/${id}.json`), 'utf8'));
       assert.equal(Math.round(((a.op - a.ip) / a.fr) * 1000), ms, id);
     }
@@ -57,4 +60,11 @@ test('Sahne: dönüş kareleri dizi (tek sayı bazı oynatıcılarda yan yatır�
     const a = JSON.parse(readFileSync(at(`assets/reactions/sahne/${id}.json`), 'utf8'));
     for (const l of a.layers) if (l.ks.r?.a) for (const k of l.ks.r.k) assert.ok(Array.isArray(k.s), id);
   }
+});
+
+test('Sahne: kaldırılan animasyon yeni uygulamada yok, sunucu saysa da gösterilmez', () => {
+  const gone = { id: 'sahne-patron-aura', name: 'Patron Aura', emoji: '👑', off: true };
+  assert.ok(!pack.stickers.some((s) => s.id === gone.id) && !isStage(gone.id));
+  const read = parseLiveEmoji({ packs: [{ id: 'sahne', name: 'Sahne', price: 0, stickers: [...pack.stickers, gone] }], gone: [] });
+  assert.deepEqual(read!.packs.find((p) => p.id === 'sahne')!.stickers.map((s) => s.id), pack.stickers.map((s) => s.id));
 });

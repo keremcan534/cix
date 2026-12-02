@@ -5,7 +5,8 @@ import { Animated, Easing, Image, View } from 'react-native';
 
 import { onBeat, REST_BEAT_MS } from '@/lib/live/beat';
 
-export type DancerArt = { sheet: number };
+/** `story`: these poses one after another, `ms` each, instead of a dance (over and over with `loop`, else it stays on the last). */
+export type DancerArt = { sheet: number; story?: { poses: readonly number[]; ms: number; loop?: true } };
 /** A pose's size and the clear gutter round it on the sheet (4 × 2). */
 const POSE = 320;
 const GUTTER = 2;
@@ -17,12 +18,16 @@ const STEPS: readonly (readonly [number, boolean])[] = [
 ];
 
 /** Counts half beats: on the room's beat, or its own when the room has none. */
-function useSteps(onStep: () => void) {
+function useSteps(onStep: () => void, storyMs?: number) {
   const now = useRef(onStep);
   useEffect(() => {
     now.current = onStep;
   });
   useEffect(() => {
+    if (storyMs) {
+      const t = setInterval(() => now.current(), storyMs);
+      return () => clearInterval(t);
+    }
     let half: ReturnType<typeof setTimeout> | undefined;
     let rest: ReturnType<typeof setTimeout> | undefined;
     const beat = (gap: number) => {
@@ -45,18 +50,21 @@ function useSteps(onStep: () => void) {
       clearTimeout(half);
       clearTimeout(rest);
     };
-  }, []);
+  }, [storyMs]);
 }
 
 export function StageDancer({ art, size, label }: { art: DancerArt; size: number; label?: string }) {
+  const { story } = art;
   const [step, setStep] = useState(0);
   const [hop] = useState(() => new Animated.Value(0));
   useSteps(() => {
+    // A told story's last pose stays.
+    if (story && !story.loop && step >= story.poses.length - 1) return;
     setStep((n) => n + 1);
     hop.setValue(0);
     Animated.timing(hop, { toValue: 1, duration: 170, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
-  });
-  const [pose, turned] = STEPS[step % STEPS.length];
+  }, story?.ms);
+  const [pose, turned] = story ? ([story.poses[step % story.poses.length], false] as const) : STEPS[step % STEPS.length];
   const k = size / POSE;
   return (
     <Animated.View
@@ -82,14 +90,4 @@ export function StageDancer({ art, size, label }: { art: DancerArt; size: number
       </View>
     </Animated.View>
   );
-}
-
-/** How fast an animation made for 120 beats a minute plays on the room's beat (1 without one). */
-export function useBeatSpeed(on: boolean) {
-  const [speed, setSpeed] = useState(1);
-  useEffect(() => {
-    if (!on) return;
-    return onBeat((gap) => setSpeed(Math.round(Math.min(1.6, Math.max(0.6, REST_BEAT_MS / gap)) * 5) / 5));
-  }, [on]);
-  return speed;
 }
