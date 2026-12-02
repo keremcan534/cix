@@ -19,6 +19,7 @@
 // Arkadaşını Getir, the welcome coins and which packs still carry the first-purchase gift: referrals.mjs.
 // Çantam (free gifts from rewards, sent without coins): backpack.mjs.
 // Sıralama's Oda XP board: room-xp.mjs.
+// Oyun masası, a room's free game table (Okey, Pişti, Batak): tables.mjs.
 // A room's Katkı sıralaması (Cömertlik and Yankı by hour, day, week): room-contrib.mjs.
 // API oyunları, third-party games paid from our wallet by the provider's server (seamless wallet): game-providers.mjs.
 // Patron koltuğu: boss-seat.mjs. A room left without its owner and admins rests: room-autoclose.mjs.
@@ -128,6 +129,7 @@ import { roomFxRoutes } from './room-fx.mjs';
 import { roomEventRoutes } from './room-events.mjs';
 import { eventRoutes, startEventSweep, stopEventSweep } from './events.mjs';
 import { roomSocialRoutes } from './room-social.mjs';
+import { startTables, stopTables, tableRoutes } from './tables.mjs';
 import { roomFollowRoutes } from './room-follow.mjs';
 import { roomMemberRoutes } from './room-members.mjs';
 import { roomOwnerRoutes } from './room-owner.mjs';
@@ -431,6 +433,7 @@ const routes = {
   ...roomFxRoutes,
   ...roomEventRoutes,
   ...roomSocialRoutes,
+  ...tableRoutes,
   ...roomFollowRoutes,
   ...roomMemberRoutes,
   ...roomOwnerRoutes,
@@ -604,6 +607,7 @@ function shutdown(signal) {
   stopFamilyStreamerSweep();
   stopWomanNoticeSweep();
   stopRocketSweep();
+  stopTables();
   stopDecorSweep();
   stopEventSweep();
   stopBossSweep();
@@ -664,6 +668,7 @@ startCallNoticeSweep();
 startFamilyStreamerSweep();
 startWomanNoticeSweep();
 startRocketSweep();
+startTables();
 startDecorSweep();
 startEventSweep();
 startBossSweep();

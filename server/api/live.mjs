@@ -370,6 +370,14 @@ export const roomPacket = (room, packet) =>
     (e) => (console.error('livekit SendData', packet?.type, room, String(e).slice(0, 200)), false),
   );
 
+/** The same to only these people of the room (their ids): what the others must not read (a hand of cards, tables.mjs). */
+export const roomPacketTo = (room, people, packet) =>
+  roomService(
+    'SendData',
+    { room, data: Buffer.from(filesOut(JSON.stringify(packet))).toString('base64'), kind: 'RELIABLE', destination_identities: people },
+    { roomAdmin: true, room },
+  ).catch((e) => (console.error('livekit SendData to', packet?.type, room, String(e).slice(0, 200)), false));
+
 /**
  * The server rooms (`oda-…`) a person's voice is in now: room_presence, and, because LiveKit's webhooks may not reach
  * us (then room_presence stays empty), every open room LiveKit says they are in (GetParticipant answers 404 for a room

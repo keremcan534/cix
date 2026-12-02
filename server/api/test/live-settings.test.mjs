@@ -246,7 +246,7 @@ describe('saving', () => {
 
     // Everything off: the owner can still look, save and undo.
     ok(await save(B.session, { features_off: FEATURES }));
-    assert.deepEqual((await config()).featuresOff, ['dm', 'gifts', 'purchases', 'topup', 'exchange', 'jeton', 'rooms', 'withdraw', 'shop', 'iliski']);
+    assert.deepEqual((await config()).featuresOff, ['dm', 'gifts', 'purchases', 'topup', 'exchange', 'jeton', 'rooms', 'withdraw', 'shop', 'iliski', 'tables']);
     assert.equal((await call('POST', '/api/rooms', { title: 'Oda' }, a.session))[0], 503);
     ok(await call('GET', HISTORY, null, B.session));
     ok(await save(B.session, { features_off: null }));
