@@ -51,7 +51,7 @@ GÜVENLİ BİR ORTAM
 • Uygulama yalnız 18 yaş ve üzeri içindir.
 • İstemediğin kişiyi tek dokunuşla engelle, uygunsuz davranışı şikâyet et; şikâyetler ekibimizce incelenir.
 • Oda sahipleri ve yöneticiler odayı düzenli tutmak için araçlara sahiptir.
-• Profilini gizleyebilir, bulunduğun odanın görünmesini kapatabilirsin; engellediğin kişi sana ulaşamaz.
+• Engellediğin kişiler sana ulaşamaz.
 
 Uygulama içi satın almalar isteğe bağlıdır. Uygulamayı kullanmak, odalara girmek ve sohbet etmek ücretsizdir.
 
