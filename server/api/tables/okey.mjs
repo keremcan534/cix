@@ -269,6 +269,14 @@ export function view(t, seat) {
       last: g.last,
       finish: g.finish && { ...g.finish, melds: meldsOf(g.hands[g.finish.seat], okey) },
     },
-    mine: seat < 0 ? null : { hand: g.hands[seat], drew: t.turn === seat && g.drew ? g.drew.tile : null },
+    // win: the tile whose discard finishes the hand, so nobody misses it (a friendly game).
+    mine:
+      seat < 0
+        ? null
+        : {
+            hand: g.hands[seat],
+            drew: t.turn === seat && g.drew ? g.drew.tile : null,
+            win: t.status === 'playing' && t.turn === seat && g.phase === 'discard' ? winningDiscard(g.hands[seat], okey) : null,
+          },
   };
 }

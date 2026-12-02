@@ -67,6 +67,8 @@ describe('Okey kuralları', () => {
     const t = { ...start(openTable('okey', tableOptions('okey', {}), 'a'), dice) };
     const g = { ...t.g, indicator: tile(0, 4), hands: [[...hand, tile(0, 5)], t.g.hands[1], t.g.hands[2], t.g.hands[3]] };
     const won = play({ ...t, g }, 'a', { discard: tile(0, 5) }, dice);
+    assert.equal(viewOf({ ...t, g }, 0).mine.win, tile(0, 5), 'bitiren taş kendisine söylenir');
+    assert.equal(viewOf({ ...t, g }, 1).mine.win, null);
     assert.deepEqual([won.status, won.scores, won.winners, won.done, won.g.finish.points], ['over', [4, 0, 0, 0], [0], false, 4]);
     assert.equal(new Set(viewOf(won, -1).pub.finish.melds.flat()).size, 14, 'biten el herkese açılır');
   });
@@ -279,7 +281,7 @@ const refused = async (p, code, re) => {
 const openRoom = async (owner) => (await ok(call('POST', '/api/rooms', { title: `Oda ${rnd(2)}` }, owner.session))).room.id;
 const post = (who, room, action, extra = {}) => call('POST', '/api/tables', { room, action, ...extra }, who.session);
 const act = async (...a) => (await ok(post(...a))).table;
-const read = async (who, room) => (await ok(call('GET', `/api/tables?room=${room}`, null, who.session))).table;
+const read = async (who, room) => (await ok(call('GET', `/api/tables?room=${room}&watch=1`, null, who.session))).table;
 /** The whole state, as only the server has it. */
 const peek = async (room) => (await h.sql.query('SELECT state FROM game_tables WHERE room_id = $1', [room])).rows[0]?.state;
 const packets = (from, room) =>
@@ -321,7 +323,9 @@ describe('Oyun masası', () => {
     await refused(post(owner, room, 'open', { game: 'batak' }), 409, /açık bir Okey masası/);
 
     await refused(post(away, room, 'join'), 403, /önce odaya gir/);
-    await refused(call('GET', `/api/tables?room=${room}`, null, away.session), 403, /önce odaya gir/);
+    await refused(call('GET', `/api/tables?room=${room}&watch=1`, null, away.session), 403, /önce odaya gir/);
+    const short = await ok(call('GET', `/api/tables?room=${room}`, null, guest.session));
+    assert.deepEqual([short.table, short.brief.game, short.brief.people], [null, 'okey', 1], 'ekranı açmayan yalnız özeti alır');
     await ok(call('POST', '/api/block', { to: guest.user.id }, owner.session));
     await refused(post(guest, room, 'join'), 403, /oturamazsın/);
     await ok(call('POST', '/api/block', { to: guest.user.id, block: false }, owner.session));

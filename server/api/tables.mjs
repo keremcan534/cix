@@ -3,8 +3,9 @@
 // secure random, checks every move (seat, turn, rules) and sends each person only what they may see: a hand goes to
 // its own seat alone.
 //
-//   GET  /api/tables?room=                                             → { table }   (null: none)
-//   POST /api/tables { room, action, game?, options?, seat?, move? }   → { table }
+//   GET  /api/tables?room=&watch=1                                     → { brief, table }   (null: none)
+//     brief: what the whole room knows of it; table: the view of someone seated, or of the open screen (watch=1)
+//   POST /api/tables { room, action, game?, options?, seat?, move? }   → { brief, table }
 //     open { game, options? }  room staff; options: Okey and Batak { hands }, Pişti { seats: 2 | 4, to }
 //     join { seat? }           anyone in the room; into a running hand too, in a bot's seat
 //     start                    whoever opened it, staff, or the first one seated once the opener left; bots fill up
@@ -227,6 +228,8 @@ async function tick(roomId) {
         return { row: await save(c, row, start(t, rnd)), brief: true };
       }
       const next = autoPlay(t, rnd);
+      // Someone whose seat a bot just took still has the table open: they hear it like a watcher.
+      people(t).forEach((uid) => next.seats.includes(uid) || watch(roomId, uid));
       return { row: await save(c, row, next, { turn: !sameTurn(t, next) }), brief: next.status !== t.status || people(next).length !== people(t).length };
     });
     if (out === undefined) return;
@@ -258,22 +261,20 @@ export function stopTables() {
 }
 
 // --- The routes ------------------------------------------------------------------------------------------------------
-const pathRoom = async (url, uid) => openRoom(url.searchParams.get('room'), uid);
-
 export const tableRoutes = {
   async 'GET /api/tables'(req, url) {
     const me = await auth(req);
     limit(`tables:${me.id}`, 90, 'Çok hızlı yeniliyorsun, biraz bekle');
-    const room = await pathRoom(url, me.id);
+    const room = await openRoom(url.searchParams.get('room'), me.id);
     const row = await tableRow(db, room.id);
-    if (!row) return { table: null };
-    const seat = row.state.seats.indexOf(me.id);
-    if (seat < 0) {
-      await mustBeHere(room.id, me.id);
-      watch(room.id, me.id);
-    }
+    if (!row) return { brief: null, table: null };
     if (!timers.has(room.id)) arm(row);
-    return { table: forSeat(await shared(db, row), row, seat) };
+    const seat = row.state.seats.indexOf(me.id);
+    if (url.searchParams.get('watch') === '1') {
+      if (seat < 0) await mustBeHere(room.id, me.id);
+      watch(room.id, me.id);
+    } else if (seat < 0) return { brief: briefOf(row), table: null };
+    return { brief: briefOf(row), table: forSeat(await shared(db, row), row, seat) };
   },
 
   async 'POST /api/tables'(req) {
@@ -294,7 +295,8 @@ export const tableRoutes = {
     }
     const out = await tx((c) => act(c, me.id, room.id, staff, b));
     if (!out.same) changed(room.id, out.row, out.brief);
-    return { table: out.row ? forSeat(await shared(db, out.row), out.row, out.row.state.seats.indexOf(me.id)) : null };
+    if (out.row && b.action !== 'leave') watch(room.id, me.id);
+    return { brief: briefOf(out.row ?? null), table: out.row ? forSeat(await shared(db, out.row), out.row, out.row.state.seats.indexOf(me.id)) : null };
   },
 };
 
