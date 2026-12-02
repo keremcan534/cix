@@ -95,10 +95,19 @@ describe('Server workflow', () => {
   });
 
   it('runs the finance panel tests before the panel is put on the server', () => {
-    const t = deploy.indexOf('npm test');
-    assert.ok(t > 0, 'panel npm test');
-    assert.ok(t < deploy.indexOf('finance.new'), 'tests before the copy');
-    has(deploy, /tsc --noEmit/);
+    // The panel job tests exactly the files it packs; the deploy takes that package, and only when the job passed.
+    const panel = wf.split(/^ {2}panel:/m)[1].split(/^ {2}deploy:/m)[0];
+    const at = (text) => panel.indexOf(text);
+    assert.ok(at('npm test') > 0 && at('npx tsc --noEmit') > 0, 'panel npm test and tsc');
+    assert.ok(at('npm test') < at('finance-pkg/REVISION') && at('finance-pkg/REVISION') < at('upload-artifact'), 'tests, then the package, then the hand-over');
+    hasNot(panel, /DEPLOY_SSH_KEY/);
+    has(deploy, /needs: \[test, panel\]/);
+    has(deploy, /FINANCE_OK: \$\{\{ needs\.panel\.result == 'success' \}\}/);
+    const copy = deploy.indexOf('/opt/similar/finance.new');
+    const guard = deploy.lastIndexOf('if [ "$FINANCE_OK" = true ]', copy);
+    assert.ok(copy > 0 && guard > 0 && copy - guard < 400, 'the copy is inside the FINANCE_OK guard');
+    // No panel code runs in the job that holds the server's key.
+    hasNot(deploy, /npm (ci|install|test)/);
   });
 });
 

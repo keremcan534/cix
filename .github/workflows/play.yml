@@ -90,8 +90,9 @@ jobs:
         run: npx tsc --noEmit
       - name: Lint
         run: npx expo lint
+      # Without the build's own settings: the tests start from an app with no server address, as in app-check.yml.
       - name: Tests
-        run: npm test
+        run: env -u EXPO_PUBLIC_DEMO -u EXPO_PUBLIC_APP_ENV -u EXPO_PUBLIC_API_URL -u EXPO_PUBLIC_LIVEKIT_URL -u EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID npm test
       - name: Upload key
         env:
           KEYSTORE: ${{ github.event_name != 'pull_request' && secrets.PLAY_UPLOAD_KEYSTORE || '' }}
