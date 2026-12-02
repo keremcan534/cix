@@ -12,3 +12,5 @@ Yeri: Play Console › Hesabı yönetme › Hesap ayrıntıları › Google Play
 | Tanıtım metni (tr-TR) | SimilarClub'ın geliştiricisi. Benzer ilgi alanlarına sahip yetişkinleri sesli odalarda buluşturuyoruz. 18+ |
 
 Yeniden üretmek: `python store/google-play/kaynak/gelistirici_profili.py` (Pillow, numpy, OpenCV; asıllar `kaynak/marka/nevalabs`).
+
+Durum: 2 Aralık 2026'da sahibin onayıyla Play Console'a kaydedildi (öne çıkan uygulama SimilarClub seçildi).
