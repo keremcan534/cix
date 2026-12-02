@@ -132,6 +132,7 @@ import { ContactNote } from '@/components/contact-note';
 import { animById, getAnimations, isLive, isSentAnim, newAnimRequestId, playRoomAnim, sendAnimation, simulateRemoteSend, subscribeRoom } from '@/lib/animations';
 import { loadLooks, lookOf, putLook, useLooks, type Look } from '@/lib/live/looks';
 import { useRoomCams } from '@/lib/live/room-cams';
+import type { GlobalGift } from '@/lib/global-gift-core';
 import { useGlobalGiftLines } from '@/lib/live/global-gift';
 import { emptyEntryLine, pushEntry, shiftEntry, type EntryItem, type EntryLine } from '@/lib/entry-queue';
 import { entranceView, entryEffectDue, entryPlanOf, rankArrivalLine, rankEntryOf, roomEntryFxOf, type RoomEntryFx } from '@/lib/room-entrance';
@@ -227,14 +228,16 @@ const HEAD_SLOP = { top: 12, bottom: 12, left: 4, right: 4 };
 /** The header's name line and the PK / rocket pill line under it (the rocket pill is 20 px tall). */
 const TITLE_LINE = 20;
 const PILL_LINE = 20;
+/** A global gift sent in another room: its people as announced (one may be hidden); it plays without sound. */
+type AwayNames = { from: string; to: string };
 /**
  * What a stage cue (lib/fx-queue) draws: a gift's video, a big gift's show, the other gifts' pop, a full-screen Hareketli,
  * the Oda roketi's launch and winners (lib/rocket-stage).
  */
 type StagePlay =
-  | { kind: 'video'; gift: Gift; media: NonNullable<ReturnType<typeof giftVideoOf>> }
-  | { kind: 'show'; gift: Gift; show: GiftShow }
-  | { kind: 'pop'; gift: Gift }
+  | { kind: 'video'; gift: Gift; media: NonNullable<ReturnType<typeof giftVideoOf>>; away?: AwayNames }
+  | { kind: 'show'; gift: Gift; show: GiftShow; away?: AwayNames }
+  | { kind: 'pop'; gift: Gift; away?: AwayNames }
   | { kind: 'anim'; anim: Animation; origin: Point | null }
   | RocketPlay;
 /** How long they play, for the stage's backlog bound: the gift clips are 5 s; the pop is parts' GiftAnimation. */
@@ -683,6 +686,36 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       payload: media ? { kind: 'video', gift, media } : show ? { kind: 'show', gift, show } : { kind: 'pop', gift },
     });
   };
+  /**
+   * A global gift sent in another room (lib/live/global-gift): the same effect here, without sound. It waits in the same
+   * line, never joins this room's own sends, and is the first dropped when the line is long (its value counts as 0).
+   */
+  const playAwayGift = (g: GlobalGift, again = true) => {
+    if (!visibleRef.current || g.from.id === myServerId()) return;
+    const gift = giftById(g.gift.id);
+    if (!gift) {
+      if (again && unknownGiftOnce(g.gift.id)) void refreshLiveCatalog().then(() => awayGift.current(g, false));
+      return;
+    }
+    if (!showFx(gift.price)) return;
+    const media = giftVideoOf(gift.id);
+    const show = giftShowOf(gift.id);
+    const away = { from: g.from.name, to: g.to.name };
+    pushFx({
+      from: g.from.id ?? 'global',
+      what: `global:${g.id}`,
+      to: { [g.to.id ?? 'global']: g.count },
+      each: g.count,
+      price: 0,
+      ms: media ? VIDEO_MS : (show?.durationMs ?? POP_MS),
+      payload: media ? { kind: 'video', gift, media, away } : show ? { kind: 'show', gift, show, away } : { kind: 'pop', gift, away },
+    });
+  };
+  // The latest one, for a catalog answer that comes after a few renders.
+  const awayGift = useRef(playAwayGift);
+  useEffect(() => {
+    awayGift.current = playAwayGift;
+  });
   /** A full-screen Hareketli (fx/anim-layer) waits in the same line as the gifts (not one due after the room went away). */
   const playAnimFx = ({ anim, origin, from }: FullscreenAnim) => {
     if (visibleRef.current) pushFx({ from, what: anim.animation_id, to: { [ROOM]: 1 }, each: 1, price: anim.coin_price, ms: anim.duration_ms, payload: { kind: 'anim', anim, origin } });
@@ -1166,8 +1199,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // The room's add-line and the alert read the latest state each time (as the effects above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, real]);
-  // Global hediye (lib/live/global-gift): a global gift sent in another room of my country gets a line here.
-  useGlobalGiftLines(id, blocked, addMsg);
+  // Global hediye (lib/live/global-gift): a global gift sent in another room of my country gets a line here, and its animation.
+  useGlobalGiftLines(id, blocked, addMsg, playAwayGift);
   // Room staff's timed mutes (server room only); the note shows on my screen.
   const roomMute = useRoomMute(id, myRole === 'owner', (text) => {
     addMsg({ system: true, text });
@@ -3680,11 +3713,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const play = {
       key: cueNow.key,
       gift: p.gift,
-      fromName: cueNow.from === 'me' ? ME.name : userById(cueNow.from).name,
-      toText: to.length > 1 ? `${to.length} kişi` : to[0] === 'me' ? ME.name : to[0] ? userById(to[0]).name : '',
+      fromName: p.away ? p.away.from : cueNow.from === 'me' ? ME.name : userById(cueNow.from).name,
+      toText: p.away ? p.away.to : to.length > 1 ? `${to.length} kişi` : to[0] === 'me' ? ME.name : to[0] ? userById(to[0]).name : '',
       count: cueCount(cueNow),
     };
-    if (p.kind === 'video') return <GiftVideoFx key={cueNow.key} media={p.media} fromName={play.fromName} toText={play.toText} giftName={p.gift.name} count={play.count} muted={fxMuted} onDone={done} />;
+    if (p.kind === 'video') return <GiftVideoFx key={cueNow.key} media={p.media} fromName={play.fromName} toText={play.toText} giftName={p.gift.name} count={play.count} muted={fxMuted || !!p.away} onDone={done} />;
     if (p.kind === 'show') return <GiftShowFx key={cueNow.key} show={p.show} play={play} lite={settings.lowData} onDone={done} />;
     return <GiftAnimation key={cueNow.key} gift={p.gift} onDone={done} />;
   })();

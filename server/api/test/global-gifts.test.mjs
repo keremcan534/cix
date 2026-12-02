@@ -181,6 +181,7 @@ describe('Global hediye', () => {
       gift: { id: 'c6', name: 'Yıldız Faytonu', emoji: '🐎', icon: null },
       count: 1,
       room: { id: room.id, title: room.title, locked: false },
+      fx: true,
     };
     assert.deepEqual(bare(await w.next('global_gift')), event);
     // The sender's own phone hears it too (its room shows the gift as before).
@@ -198,6 +199,18 @@ describe('Global hediye', () => {
     const five = await w.next('global_gift');
     assert.deepEqual([five.id, five.count], [await eventOf(kaan.user.id, ref2), 5]);
     assert.deepEqual(await w.globalsSoFar(), []);
+
+    // Someone in the room it was sent in sees the gift itself: no `fx` for them, the others play it. Off: nobody.
+    await q('INSERT INTO room_presence (room, identity) VALUES ($1, $2)', [`oda-${room.id}`, watcher.user.id]);
+    await ok(send(rnd()), 'aynı odada');
+    assert.equal((await w.next('global_gift')).fx, undefined, 'gönderildiği odadaki');
+    for (let i = 0; i < 2; i++) await own.next('global_gift');
+    assert.equal((await own.globalsSoFar()).length, 0);
+    await q('DELETE FROM room_presence WHERE identity = $1', [watcher.user.id]);
+    await setLive({ global_gift_fx_on: 0 });
+    await ok(send(rnd()), 'kapalı');
+    assert.equal((await w.next('global_gift')).fx, undefined, 'ayar kapalı');
+    await setLive({ global_gift_fx_on: null });
 
     // A gift that isn't global (Düğün Günü): nothing.
     await ok(call('POST', '/api/gifts/send', { to: artemis.user.id, giftId: 'c8', count: 1, price: 399_999, room: room.id, ref: rnd() }, kaan.session), 'global değil');

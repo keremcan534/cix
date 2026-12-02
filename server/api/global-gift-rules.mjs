@@ -25,4 +25,14 @@ export const GLOBAL_GIFT_AMOUNTS = {
     help: 'Bütün odalara en çok bu kadar saniyede bir global hediye duyurusu gider. Beklerken aynı kişinin aynı kişiye aynı hediyesi tek duyuruda toplanır (×3 gibi). 0: beklemeden.',
     text: (a, b) => `Global hediye duyuruları arası ${a} → ${b} saniye.`,
   },
+  global_gift_fx_on: {
+    group: GLOBAL_GIFT_GROUP,
+    field: 'globalGiftFxOn',
+    label: 'Global hediye: animasyon bütün odalarda',
+    default: 1,
+    bounds: { min: 0, max: 1, step: 1 },
+    unit: '',
+    help: 'Açıkken global hediyenin animasyonu duyuruyu alan diğer odalarda da (sessiz) oynar. Kapalıyken diğer odalarda yalnız bant ve sohbet satırı çıkar. 1: açık, 0: kapalı.',
+    text: (a, b) => `Global hediye animasyonu bütün odalarda: ${a === '1' ? 'açık' : 'kapalı'} → ${b === '1' ? 'açık' : 'kapalı'}.`,
+  },
 };
