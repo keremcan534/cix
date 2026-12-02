@@ -225,20 +225,22 @@ const ANIM: Record<string, () => object> = {
   'sahne-yakutun-nabzi': () => require('../../assets/reactions/sahne/sahne-yakutun-nabzi.json'),
   'sahne-ates-dalgasi': () => require('../../assets/reactions/sahne/sahne-ates-dalgasi.json'),
   'sahne-patron-aura': () => require('../../assets/reactions/sahne/sahne-patron-aura.json'),
-  'sahne-dj-ahtapot': () => require('../../assets/reactions/sahne/sahne-dj-ahtapot.json'),
   'sahne-cak-beslik': () => require('../../assets/reactions/sahne/sahne-cak-beslik.json'),
   'sahne-ritim-dueti': () => require('../../assets/reactions/sahne/sahne-ritim-dueti.json'),
   // The duets' other phases (lib/stage-emoji DUETS).
   'sahne-cak-beslik-cevap': () => require('../../assets/reactions/sahne/sahne-cak-beslik-cevap.json'),
   'sahne-cak-beslik-basari': () => require('../../assets/reactions/sahne/sahne-cak-beslik-basari.json'),
+  'sahne-cak-beslik-basari2': () => require('../../assets/reactions/sahne/sahne-cak-beslik-basari2.json'),
   'sahne-cak-beslik-cevapsiz': () => require('../../assets/reactions/sahne/sahne-cak-beslik-cevapsiz.json'),
   'sahne-ritim-dueti-cevap': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-cevap.json'),
   'sahne-ritim-dueti-basari': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-basari.json'),
+  'sahne-ritim-dueti-basari2': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-basari2.json'),
   'sahne-ritim-dueti-cevapsiz': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-cevapsiz.json'),
 };
 /** Sahne's dancers: a sheet of eight poses each, danced on the room's beat (components/stage-dancer). */
 const DANCERS: Record<string, DancerArt> = {
   'sahne-dj-panda': { sheet: require('../../assets/reactions/sahne/sahne-dj-panda-pozlar.webp') },
+  'sahne-dj-ahtapot': { sheet: require('../../assets/reactions/sahne/sahne-dj-ahtapot-pozlar.webp') },
   'sahne-zip-zip-tavsan': { sheet: require('../../assets/reactions/sahne/sahne-zip-zip-tavsan-pozlar.webp') },
   'sahne-disco-penguen': { sheet: require('../../assets/reactions/sahne/sahne-disco-penguen-pozlar.webp') },
   'sahne-mini-aslan': { sheet: require('../../assets/reactions/sahne/sahne-mini-aslan-pozlar.webp') },
@@ -348,7 +350,7 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   const sprite = SPRITES[id];
   if (sprite) return <SpriteSticker art={sprite} size={size} play={play} label={sticker?.name} />;
   // A duet's other phases have no picture of their own: its start's.
-  const still = play === 'still' ? STAGE_STILL[id.replace(/-(cevap|basari|cevapsiz)$/, '')] : undefined;
+  const still = play === 'still' ? STAGE_STILL[id.replace(/-(cevap|basari2?|cevapsiz)$/, '')] : undefined;
   if (still) return <Image source={still} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const dancer = DANCERS[id];
   if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;

@@ -53,7 +53,7 @@ describe('Görsel dosyaları', () => {
     // Art that isn't a pick: what a Hamle plays on the mics (the three hands, the bang, the flying kiss, the die's faces).
     assert.deepEqual(
       [...files.keys()].filter((k) => !ids.includes(k)).sort(),
-      ['hamle-carpma', 'hamle-kagit', 'hamle-makas', 'hamle-opucuk', 'hamle-tas', 'hamle-zar-1', 'hamle-zar-2', 'hamle-zar-3', 'hamle-zar-4', 'hamle-zar-5', 'hamle-zar-6', 'sahne-cak-beslik-basari', 'sahne-cak-beslik-cevap', 'sahne-cak-beslik-cevapsiz', 'sahne-ritim-dueti-basari', 'sahne-ritim-dueti-cevap', 'sahne-ritim-dueti-cevapsiz'],
+      ['hamle-carpma', 'hamle-kagit', 'hamle-makas', 'hamle-opucuk', 'hamle-tas', 'hamle-zar-1', 'hamle-zar-2', 'hamle-zar-3', 'hamle-zar-4', 'hamle-zar-5', 'hamle-zar-6', 'sahne-cak-beslik-basari', 'sahne-cak-beslik-basari2', 'sahne-cak-beslik-cevap', 'sahne-cak-beslik-cevapsiz', 'sahne-ritim-dueti-basari', 'sahne-ritim-dueti-basari2', 'sahne-ritim-dueti-cevap', 'sahne-ritim-dueti-cevapsiz'],
     );
     // Two names for one file only where a Hamle means it: a kiss to either side is the blowing kiss (the left one
     // turned round), and Taş Kağıt Makas's own tile.

@@ -1854,7 +1854,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     one.done = true;
     setDuetAsk((a) => (a?.n === n ? null : a));
     react(uid, stickerToken(one.duet.reply), { ms: one.duet.replyMs + 600 });
-    setTimeout(() => [one.from, uid].forEach((x) => react(x, stickerToken(one.duet.success), { ms: one.duet.successMs + 600 })), one.duet.replyMs);
+    setTimeout(() => ([[one.from, one.duet.success], [uid, one.duet.success2]] as const).forEach(([x, art]) => react(x, stickerToken(art), { ms: one.duet.successMs + 600 })), one.duet.replyMs);
   };
   const startDuet = (duet: Duet) => {
     const n = Math.random().toString(36).slice(2, 12).padEnd(4, '0');

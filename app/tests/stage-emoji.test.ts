@@ -41,7 +41,7 @@ test('Sahne: odada yalnız mikrofondan gönderilir', () => {
 test('Sahne dueti: evrelerin dosyaları ve süreleri; bozuk sinyal alınmaz', () => {
   for (const d of DUETS) {
     assert.ok(isStage(d.id));
-    for (const [id, ms] of [[d.reply, d.replyMs], [d.success, d.successMs], [d.alone, d.aloneMs]] as const) {
+    for (const [id, ms] of [[d.reply, d.replyMs], [d.success, d.successMs], [d.success2, d.successMs], [d.alone, d.aloneMs]] as const) {
       const a = JSON.parse(readFileSync(at(`assets/reactions/sahne/${id}.json`), 'utf8'));
       assert.equal(Math.round(((a.op - a.ip) / a.fr) * 1000), ms, id);
     }

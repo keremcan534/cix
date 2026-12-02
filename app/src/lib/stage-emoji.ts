@@ -12,7 +12,7 @@ export const STAGE_MS: Readonly<Record<string, number>> = {
   'sahne-yakutun-nabzi': 5400,
   'sahne-ates-dalgasi': 5800,
   'sahne-patron-aura': 6200,
-  'sahne-dj-ahtapot': 7000,
+  'sahne-dj-ahtapot': 8000,
   'sahne-disco-penguen': 8000,
   'sahne-uykucu-koala': 8000,
   'sahne-sarkici-kurbaga': 8000,
@@ -40,9 +40,9 @@ export const isStage = (id: string | null | undefined): id is string => !!id && 
 export const stageStay = (id: string, ms?: number) => (ms ?? (isStage(id) ? STAGE_MS[id] : UNKNOWN_MS)) + AROUND_MS;
 
 // --- Two-person ones: someone starts, another person on a mic answers -------------------------------------------
-/** Each phase's art (components/ReactionArt ANIM) and length: the answer, the two together, nobody came. */
-export type Duet = { id: string; reply: string; replyMs: number; success: string; successMs: number; alone: string; aloneMs: number };
-const duet = (id: string, ms: number): Duet => ({ id, reply: `${id}-cevap`, replyMs: ms, success: `${id}-basari`, successMs: 1_000, alone: `${id}-cevapsiz`, aloneMs: ms });
+/** Each phase's art (components/ReactionArt ANIM) and length: the answer, the end on the starter's mic and on the answerer's, nobody came. */
+export type Duet = { id: string; reply: string; replyMs: number; success: string; success2: string; successMs: number; alone: string; aloneMs: number };
+const duet = (id: string, ms: number): Duet => ({ id, reply: `${id}-cevap`, replyMs: ms, success: `${id}-basari`, success2: `${id}-basari2`, successMs: 1_000, alone: `${id}-cevapsiz`, aloneMs: ms });
 export const DUETS: readonly Duet[] = [duet('sahne-cak-beslik', 3_000), duet('sahne-ritim-dueti', 3_500)];
 export const duetOf = (id: string | null | undefined) => DUETS.find((d) => d.id === id);
 /** How long the others may answer; the starter's animation repeats meanwhile. */
