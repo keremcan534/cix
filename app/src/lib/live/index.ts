@@ -16,12 +16,14 @@ import * as api from '@/lib/api';
 import { ROOM_THEMES, roomCoverUrl } from '@/data/catalog';
 import { isServerId, putServerRoom, putServerUser, type Room, type User } from '@/data/mock';
 import { serverNo } from '@/lib/public-no';
-import { putLevels } from '@/lib/live/levels';
-import { putDistance } from '@/lib/live/distances';
+import { levelsOf, putLevels } from '@/lib/live/levels';
+import { distanceOf, putDistance } from '@/lib/live/distances';
 import { giftById, liveRules, noteLiveRate, rateChangedMessage, refreshLiveCatalog } from '@/lib/live/catalog-live';
 import { forgetRoomPasswords } from '@/lib/live/room-password';
 import { forgetRoomFollows, putRoomFollow } from '@/lib/room-follow';
 import { mayHaveLanded, replyOrder, unsureRefs } from '@/lib/live/requests';
+import { keepRows, sameRoom, sameRow } from '@/lib/live/same-rows';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { noteMarksRefused, setLooksSelf } from '@/lib/live/looks';
 import { applyMarkNews } from '@/lib/mark-store';
 import { parseMarkNews } from '@/lib/profile-marks';
@@ -328,6 +330,7 @@ export type LoadState = 'loading' | 'ready' | 'failed';
 type DiscoverList = api.DiscoverList;
 const people: Record<DiscoverList, User[] | null> = { home: null, new: null, featured: null };
 const peopleState: Record<DiscoverList, LoadState> = { home: 'loading', new: 'loading', featured: 'loading' };
+const peopleBeside: Record<DiscoverList, string> = { home: '', new: '', featured: '' };
 const peopleListeners = new Set<() => void>();
 const subscribePeople = (l: () => void) => {
   peopleListeners.add(l);
@@ -338,7 +341,8 @@ const emitPeople = () => peopleListeners.forEach((l) => l());
 export async function reloadDiscoverPeople(list: DiscoverList = 'home') {
   try {
     const rows = await api.discover(list);
-    people[list] = rows.map((p) => {
+    const was = people[list] ?? [];
+    const next = rows.map((p) => {
       // The card's Yankı badge and the list's order (lib/live/levels).
       putLevels(p.id, p.levels);
       // The card's "Aynı şehir" or "350 km" (lib/live/distances).
@@ -358,6 +362,12 @@ export async function reloadDiscoverPeople(list: DiscoverList = 'home') {
         ...(p.country !== undefined && { country: p.country ?? undefined }),
       });
     });
+    // Someone who hasn't changed keeps their object, so their card isn't drawn again; levels and distances are kept
+    // beside the person, so when one moved the list is new with the same people in it.
+    const kept = keepRows(was, next, sameRow);
+    const beside = JSON.stringify(kept.map((u) => [levelsOf(u.id), distanceOf(u.id)]));
+    people[list] = kept === was && beside !== peopleBeside[list] ? [...kept] : kept;
+    peopleBeside[list] = beside;
     peopleState[list] = 'ready';
   } catch {
     peopleState[list] = 'failed';
@@ -372,8 +382,7 @@ export function useDiscoverPeople(list: DiscoverList = 'home'): User[] | null {
   useEffect(() => {
     if (!liveMode() || !focused) return;
     void reloadDiscoverPeople(list);
-    const t = setInterval(() => void reloadDiscoverPeople(list), 30_000);
-    return () => clearInterval(t);
+    return everyWhileActive(() => void reloadDiscoverPeople(list), 30_000);
   }, [focused, list]);
   return rows;
 }
@@ -457,15 +466,8 @@ const emitRooms = () => roomListeners.forEach((l) => l());
  * hasn't changed at all wakes no screen. The list is read every 6 s and was redrawn in full each time.
  */
 const setRooms = (next: Room[]) => {
-  const was = new Map(rooms.map((r) => [r.id, { room: r, json: JSON.stringify(r) }]));
-  let same = next.length === rooms.length;
-  const merged = next.map((r, i) => {
-    const old = was.get(r.id);
-    const keep = old && old.json === JSON.stringify(r) ? old.room : r;
-    if (keep !== rooms[i]) same = false;
-    return keep;
-  });
-  if (same) return;
+  const merged = keepRows(rooms, next, sameRoom);
+  if (merged === rooms) return;
   rooms = merged;
   emitRooms();
 };
@@ -492,15 +494,14 @@ const subscribeRooms = (l: () => void) => {
   roomListeners.add(l);
   return () => roomListeners.delete(l);
 };
-/** The open server rooms, re-read every 6 seconds while the screen is in front (once more when it comes back). */
+/** The open server rooms, re-read every 6 seconds while the screen is in front (once more when it comes back; not in the background). */
 export function useServerRooms(): Room[] {
   const list = useSyncExternalStore(subscribeRooms, () => rooms, () => rooms);
   const focused = useIsFocused();
   useEffect(() => {
     if (!liveMode() || !focused) return;
     reloadServerRooms();
-    const t = setInterval(reloadServerRooms, 6_000);
-    return () => clearInterval(t);
+    return everyWhileActive(reloadServerRooms, 6_000);
   }, [focused]);
   return list;
 }
@@ -512,6 +513,13 @@ export async function serverRoomByCode(code: string): Promise<Room | null> {
 }
 /** The open server rooms as last read, without reading them again (a screen that only looks one up). */
 export const useServerRoomList = (): Room[] => useSyncExternalStore(subscribeRooms, () => rooms, () => rooms);
+/** The same list where nothing is drawn from it (the swipe to the next room). */
+export const serverRoomsNow = () => rooms;
+/** Draws again when this room's own row of the list changed; the other rooms' rows don't matter. */
+export function useServerRoomRow(id: string) {
+  const row = () => rooms.find((r) => r.id === id);
+  useSyncExternalStore(subscribeRooms, row, row);
+}
 /** Whether the last read of the room list worked ('failed': the list offers "Tekrar dene"). */
 export const useServerRoomsState = () => useSyncExternalStore(subscribeRooms, () => roomsState, () => roomsState);
 

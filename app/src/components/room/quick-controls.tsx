@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { sheetClosed } from '@/lib/closed-sheet';
 import { Text } from '@/components/text';
 import { EdgeLight, PressableScale } from '@/components/fx/surface';
 import { SCRIM, colors, fonts, semantic } from '@/theme';
@@ -41,6 +42,7 @@ export function QuickControlsSheet({ visible, onClose, controls, title = 'HÄ±zlÄ
     y.setValue(-DROP);
     Animated.timing(y, { toValue: 0, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [visible, y]);
+  if (sheetClosed(visible)) return null;
   return (
     // The veil fades in; the panel itself comes down from the top edge.
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>

@@ -9,6 +9,7 @@ import * as api from '@/lib/api';
 import { CILVE_OFF, parseCilve, type Cilve } from '@/lib/cilve';
 import { message, toLocal } from '@/lib/live';
 import { onServerCilve, onSignal } from '@/lib/live/room-bus';
+import { everyWhileActive } from '@/lib/live/while-active';
 
 const ON_POLL_MS = 15_000;
 const OFF_POLL_MS = 60_000;
@@ -77,8 +78,7 @@ export function useRoomCilve(roomId: string, enabled: boolean, pkKey: string): C
   const on = c.on;
   useEffect(() => {
     if (!enabled) return;
-    const t = setInterval(() => void refreshCilve(roomId).catch(() => {}), on ? ON_POLL_MS : OFF_POLL_MS);
-    return () => clearInterval(t);
+    return everyWhileActive(() => void refreshCilve(roomId).catch(() => {}), on ? ON_POLL_MS : OFF_POLL_MS);
   }, [roomId, enabled, on]);
   // A PK started or ended: the values count from another moment now.
   useEffect(() => {

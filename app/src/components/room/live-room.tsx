@@ -3,14 +3,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, type Href } from 'expo-router';
 import * as ScreenCapture from 'expo-screen-capture';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { sheetSpace, steadyBox, steadyNext } from '@/lib/room-split';
 import { RoomSheetSpace } from '@/lib/sheet-space';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MAX_FONT_SCALE, Text, TextInput } from '@/components/text';
+import { MAX_FONT_SCALE, Text, type TextInput } from '@/components/text';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { useReport } from '@/components/report-sheet';
 import { useRoomMute } from '@/components/room/room-mute';
@@ -51,7 +51,8 @@ import { GiftSheet } from '@/components/room/gift-sheet';
 import { GiftCombo } from '@/components/room/gift-combo';
 import { SeatMenu, type Rect, type SeatMenuItem } from '@/components/room/seat-menu';
 import { PersonCard } from '@/components/room/person-card';
-import { insertMention, mentionPicks, mentionQuery, mentions, stripMentions } from '@/lib/room-mention';
+import { newDraft } from '@/lib/room-draft';
+import { insertMention, mentions, stripMentions } from '@/lib/room-mention';
 import { addMention, mentionsIn, seenMentions, type MentionMark } from '@/lib/mention-chip';
 import { EntryEffect, type EntryFx, type EntryShow } from '@/components/fx/entry';
 import { entryShowOfPlan } from '@/components/fx/entry-show';
@@ -69,7 +70,7 @@ import type { Animation } from '@/data/animations';
 import { ROOM, addCue, cueCount, cueTo, emptyStage, endCue, resumeCue, type Cue, type Stage } from '@/lib/fx-queue';
 import { stageRocket, type RocketPlay } from '@/lib/rocket-stage';
 import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-link';
-import { BAR_BTN, ChatLine, GiftAnimation, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
+import { BAR_BTN, ChatLine, GiftAnimation, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, linePeople, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
 import { micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
 import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, type ArenaSlot } from '@/components/room/pk';
@@ -79,6 +80,7 @@ import { SessionBanner, SessionTestSheet, closeRoomScreen } from '@/components/r
 import { ChatFeed } from '@/components/room/chat-feed';
 import { danceUpLine, type Dance, type DanceNews } from '@/lib/dance-core';
 import { useDanceSmall } from '@/lib/dance-pref';
+import { DraftField, DraftMentions, DraftSend } from '@/components/room/chat-draft';
 import { getChatShare, isLargeChat } from '@/lib/room-chat-size';
 import { InboxSheet, useInboxUnread } from '@/components/room/inbox-sheet';
 import { LayoutPickerSheet } from '@/components/room/layout-picker';
@@ -102,7 +104,7 @@ import { BOT_LINES, GIFTS, ME, ROOMS, USERS, isServerId, roomById, serverRoomCod
 import { swipeRoom } from '@/lib/room-picks';
 import { roomPassword } from '@/lib/live/room-password';
 import * as api from '@/lib/api';
-import { isLiveRoom, isLockedRoom, isMarkRefusal, liveGift, liveMode, liveRoomAnimation, message as errorText, myServerId, putRoomAnswer, refreshServerRoom, rememberUser, toLocal, toServer, updateServerRoom, useServerRoomList } from '@/lib/live';
+import { isLiveRoom, isLockedRoom, isMarkRefusal, liveGift, liveMode, liveRoomAnimation, message as errorText, myServerId, putRoomAnswer, refreshServerRoom, rememberUser, serverRoomsNow, toLocal, toServer, updateServerRoom, useServerRoomRow } from '@/lib/live';
 import { liveBackpackGift } from '@/lib/live/backpack';
 import { giftById, liveBossMinLevel, liveMemberLimit, refreshLiveCatalog, useLiveCatalog } from '@/lib/live/catalog-live';
 import { levelUpText } from '@/lib/room-level-perks';
@@ -111,6 +113,7 @@ import { isStageSticker, liveSticker, stageStayOf } from '@/lib/live/emoji-live'
 import { useLiveRoomSync } from '@/lib/live/room';
 import { newPeerBudget } from '@/lib/live/peer-budget';
 import { peerName } from '@/lib/live/peer-name';
+import { newTalkers } from '@/lib/live/talkers';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
 import { onServerAfk, onServerChatClear, onServerCouple, onServerDance, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
@@ -122,6 +125,7 @@ import { useOwnerStats } from '@/lib/live/owner-stats';
 import { banLeft, roomBan, roomQueue, roomSeat, roomSetAdmin, roomSetDj, roomUnban, useRoomStaff, type QueueAction, type SeatAction } from '@/lib/live/room-staff';
 import { roomMusicAction, type MusicAction } from '@/lib/live/music';
 import { useFollowerInvite, useServerMicInvites, useServerPoll } from '@/lib/live/room-social';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { useShareTargets } from '@/lib/live/share-targets';
 import { followerInviteAt, inviteSeat as pickInviteSeat, roomShareText, serverInviteId } from '@/lib/room-social';
 import { liveDm } from '@/lib/live/messages';
@@ -510,9 +514,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     };
     sync();
     // A lost packet can't leave a phone behind for long: read again every minute too.
-    const every = setInterval(sync, 60_000);
+    const stop = everyWhileActive(sync, 60_000);
     const off = onServerRoom(id, sync);
-    return () => (clearInterval(every), off());
+    return () => (stop(), off());
   }, [id, real]);
   // The voice room's metadata (the server writes it on every change; it arrives the moment it changes and on
   // joining) also carries the layout and mic count: every phone switches at once, without reading the room.
@@ -579,7 +583,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [camOn, setCamOn] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const inboxUnread = useInboxUnread();
-  const [speaking, setSpeaking] = useState<Set<string>>(new Set());
+  // Who is talking: each seat follows its own person, so talking never draws the whole room again (lib/live/talkers).
+  const [talkers] = useState(newTalkers);
   // Entry banners on screen, one at a time (lib/entry-queue): mine when I come in, then the entrances I see while I'm
   // here, each with the entering person's own look (or a bonded pair's joint banner), never mine.
   const [entries, setEntries] = useState<EntryLine<EntryShow>>(() => emptyEntryLine());
@@ -629,11 +634,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       on = false;
     };
   }, [real, id]);
-  const [draft, setDraft] = useState('');
+  // Not a state of the room: a letter typed draws only the field and what follows it (components/room/chat-draft).
+  const [draft] = useState(newDraft);
   // Why the line in the input did not go out (contact details, lib/contact-filter); cleared when it is edited.
   const [chatRefused, setChatRefused] = useState<string | null>(null);
   const editDraft = (next: string | ((d: string) => string)) => {
-    setDraft(next);
+    draft.set(next);
     setChatRefused(null);
   };
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -1301,7 +1307,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const sid = toServer(uid);
       addMsg({ system: true, text: `${sid ? peerName(sid, name) : name} odadan ayrıldı` });
     },
-    setSpeaking: (ids) => setSpeaking((prev) => (prev.size === ids.size && [...ids].every((u) => prev.has(u)) ? prev : ids)),
+    setSpeaking: talkers.set,
     onSignal: (from, msg: RoomSignal) => {
       if (blocked.has(from)) return;
       // A sender past their budget (a modified app flooding the room, lib/live/peer-budget): dropped before anything is drawn.
@@ -2007,11 +2013,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const next = new Set<string>();
       seatedKey.split(',').forEach((uid) => uid && !mutedUsers.has(uid) && Math.random() < 0.35 && next.add(uid));
       if (amSeated && sending && Math.random() < 0.5) next.add('me');
-      // Same talkers as last tick (often nobody): keep the old Set so the whole room doesn't re-render.
-      setSpeaking((prev) => (prev.size === next.size && [...next].every((u) => prev.has(u)) ? prev : next));
+      talkers.set(next);
     }, 900);
     return () => clearInterval(t);
-  }, [seatedKey, amSeated, sending, mutedUsers, visible, real]);
+  }, [seatedKey, amSeated, sending, mutedUsers, visible, real, talkers]);
 
   // Fake chat, joins, leaves and (in other rooms) other people's gifts. Everyone involved is a real member of
   // the room's presence (read live from the server, not from this render).
@@ -2853,7 +2858,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // --- Chat and gifts ---------------------------------------------------------
   // `sticker` (a sticker token) goes out on its own and leaves the typed draft alone.
   const send = (sticker?: string) => {
-    const text = sticker ?? draft.trim();
+    const text = sticker ?? draft.get().trim();
     if (!text) return;
     if (chatBlocked) return chatMuted ? showSanction(chatMuted) : undefined;
     // No phone numbers, IBANs, e-mails, links or social media accounts (lib/contact-filter). The server never
@@ -2870,7 +2875,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       lastLineAt.current = nowMs();
     }
     if (!sticker) noteSent(thread, checked);
-    if (!sticker) setDraft('');
+    if (!sticker) draft.set('');
     // Server room: the line goes out over the voice connection, which may still be joining or have dropped.
     if (!isOnline() || (real && !sendSignal({ t: 'chat', text: mask(text) }))) {
       // Not sent: kept on my screen only, marked as failed with a retry.
@@ -2926,6 +2931,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const renderChat = useCallback(
     ({ item }: { item: ChatMsg }) => (
       <ChatLine
+        {...linePeople(item)}
         msg={item}
         bubbleId={equipped.bubble}
         bubbleOf={bubbleOf}
@@ -2942,21 +2948,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ),
     [equipped.bubble, bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate],
   );
-  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => <ChatLine msg={item} compact />, []);
+  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => <ChatLine {...linePeople(item)} msg={item} compact />, []);
   // @bahset: "@" in the line offers the people on the mics and the balcony; a pick (or the card's Bahset) writes "@Name ".
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const mention = (uid: string) => {
     editDraft((d) => insertMention(d, userById(uid).name));
     setTimeout(() => inputRef.current?.focus(), 300);
   };
-  const mentionQ = typing ? mentionQuery(draft) : null;
-  const mentionPeople =
-    mentionQ === null
-      ? []
-      : mentionPicks(
-          [...new Set([...view.micIds, ...view.balconyIds])].filter((u) => u !== 'me' && !blocked.has(u)).map(userById),
-          mentionQ,
-        );
+  const mentionPeople = () => [...new Set([...view.micIds, ...view.balconyIds])].filter((u) => u !== 'me' && !blocked.has(u)).map(userById);
 
   /** How many of the recipients got the gift. A repeat from the wheel stacks onto its line ("x N", lib/chat-feed). */
   const deliverGifts = (gift: Gift, toIds: string[], count: number): number => {
@@ -3657,10 +3656,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const fitOpts: FitOpts = { boss: bossOn };
   const plan = layout ? layoutPlan(layout.layoutSchema, win.width, theme === 'pk') : null;
   // --- Odalar arası kaydırma (owners, 21 Nov 2026): up on the stage, the next open room; down, the one before -----
-  const serverRooms = useServerRoomList();
+  useServerRoomRow(id);
   const switchRoom = (dir: 1 | -1) => {
     const live = liveMode();
-    const next = swipeRoom(live ? serverRooms : ROOMS, { current: id, blocked, needsPassword: (r) => (live ? isLockedRoom(r.id) && !roomPassword(r.id) : !!r.password) }, dir);
+    const next = swipeRoom(live ? serverRoomsNow() : ROOMS, { current: id, blocked, needsPassword: (r) => (live ? isLockedRoom(r.id) && !roomPassword(r.id) : !!r.password) }, dir);
     if (!next) {
       tapHaptic();
       return addMsg({ system: true, text: dir === 1 ? 'Sırada başka açık oda yok.' : 'Bundan önce açık oda yok.' });
@@ -3704,7 +3703,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         host={host}
         vipLevel={uid === 'me' ? vipLevel : (uid ? (lookFor(uid)?.vipLevel ?? 0) : 0)}
         frameId={uid === 'me' ? equipped.frame : uid ? (lookFor(uid)?.frame ?? undefined) : undefined}
-        speaking={!!uid && speaking.has(uid)}
+        talkers={talkers}
         muted={uid === 'me' ? !sending : !!uid && peersMicOff.has(uid)}
         modMuted={!!uid && mutedUsers.has(uid)}
         invitee={!uid && slots[i]?.state === 'invited' && slots[i].invitee ? userById(slots[i].invitee!).name : undefined}
@@ -3753,21 +3752,21 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <>
         {bossOn && (
           <View style={[styles.topRow, { marginTop: 6 }]}>
-            <BossSeat userId={bossId} speaking={!!bossId && speaking.has(bossId)} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} />
+            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} />
           </View>
         )}
         <TeamArena pk={teamPk} seats={allSeats} boss={bossId} width={win.width} canManage={canManage && !offline} renderSeat={(i, slot) => renderSeat(i, { slot })} />
       </>
     ) : strip || !f ? (
       <View style={styles.micStrip}>
-        {bossOn && <BossSeat userId={bossId} speaking={!!bossId && speaking.has(bossId)} onPress={onBossPress} mini={stripSlot} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} />}
+        {bossOn && <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} mini={stripSlot} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} />}
         {allSeats.map((_, i) => renderSeat(i, { host: i === 0 && hostSeat, grid: stripSlot, mini: true }))}
       </View>
     ) : layout ? (
       <>
         {bossOn && (
           <View style={[styles.topRow, { marginTop: 6 }]}>
-            <BossSeat userId={bossId} speaking={!!bossId && speaking.has(bossId)} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
+            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
           </View>
         )}
         <StageLayout
@@ -3787,7 +3786,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         {/* The Patron seat has the row above the mics to itself, in the middle. */}
         {bossOn && (
           <View style={styles.topRow}>
-            <BossSeat userId={bossId} speaking={!!bossId && speaking.has(bossId)} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
+            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} reaction={bossReaction} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
           </View>
         )}
         {/* Every mic, the host's first, `f.cols` to a row (equal widths, no gap): full rows, the same seats for every
@@ -4099,18 +4098,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               </View>
             ) : null}
             <ContactNote text={chatRefused} />
-            {mentionPeople.length > 0 && (
-              <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mentionRow}>
-                {mentionPeople.map((u) => (
-                  <Pressable key={u.id} style={styles.mentionChip} onPress={() => editDraft((d) => insertMention(d, u.name))} accessibilityRole="button" accessibilityLabel={`${u.name} kişisinden bahset`}>
-                    <Avatar uri={u.avatar} name={u.name} size={22} />
-                    <Text style={styles.mentionName} numberOfLines={1}>
-                      {u.name}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
+            <DraftMentions draft={draft} people={typing ? mentionPeople : null} onPick={(name) => editDraft((d) => insertMention(d, name))} />
           </View>
           {/* While typing only the field and a send button stay, so the field is wide; the `&&` slots keep the
               field in the same place in the tree, so it keeps its focus and the keyboard stays up. */}
@@ -4135,9 +4123,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               >
                 <GlyphIcon name={emojiOpen ? 'close-circle' : 'happy-outline'} size={narrowBar ? 22 : 24} color={colors.textDim} scale={1.15} />
               </Pressable>
-              <TextInput
+              <DraftField
                 ref={inputRef}
-                value={draft}
+                draft={draft}
                 onChangeText={editDraft}
                 onSubmitEditing={() => send()}
                 submitBehavior="submit"
@@ -4155,11 +4143,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                 returnKeyType="send"
               />
             </Pressable>
-            {typing && (
-              <Pressable onPress={() => send()} disabled={!draft.trim()} accessibilityRole="button" accessibilityLabel="Gönder" style={[styles.sendBtn, !draft.trim() && { opacity: 0.45 }]}>
-                <Ionicons name="send" size={18} color="#fff" />
-              </Pressable>
-            )}
+            {typing && <DraftSend draft={draft} onPress={() => send()} />}
             {/* Narrow phones reach the questions from the menu (with the same count), so the field keeps its width. */}
             {!typing && roomType === 'qa' && win.width >= 400 && <RoundBtn label="Sorular" icon="help" onPress={() => setPanel('qa')} badge={questions.filter((q) => !q.picked).length} />}
             {!typing && <RoundBtn label="Mesajlar" icon="chatbubble-ellipses" onPress={() => setInboxOpen(true)} badge={inboxUnread} />}
@@ -4736,9 +4720,6 @@ const styles = StyleSheet.create({
   micStrip: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', paddingHorizontal: 8, paddingTop: 6, paddingBottom: 2, rowGap: 6 },
   bottom: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6 },
   bottomNarrow: { gap: 4, paddingHorizontal: 8 },
-  mentionRow: { gap: 6, paddingHorizontal: 10, paddingTop: 4 },
-  mentionChip: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 160, paddingLeft: 3, paddingRight: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(15,23,42,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
-  mentionName: { color: colors.text, fontSize: 13, fontWeight: '700', flexShrink: 1 },
   micGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   queueChip: { color: '#fff', fontSize: 12, backgroundColor: 'rgba(255,95,162,0.35)', marginHorizontal: 12, marginTop: 6, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden' },
   queueChipRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 12, marginTop: 6, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
@@ -4747,5 +4728,4 @@ const styles = StyleSheet.create({
   inputWrap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderTopColor: 'rgba(255,255,255,0.24)', borderRadius: 999, paddingLeft: 10, height: BAR_BTN },
   inputWrapNarrow: { paddingLeft: 6, gap: 2 },
   input: { flex: 1, minWidth: 0, color: '#fff', paddingRight: 14, paddingVertical: 10, fontSize: 15 },
-  sendBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
 });

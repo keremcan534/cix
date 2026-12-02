@@ -17,6 +17,7 @@ import { Avatar, VerifiedBadge } from '@/components/ui';
 import { messageTime } from '@/data/messages-ui';
 import { userById } from '@/data/mock';
 import { CallButtons } from '@/components/one-on-one-bar';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { callsAvailable, liveCalls, loadProfile } from '@/lib/live';
 import { isLiveUser } from '@/lib/live/messages';
@@ -58,6 +59,7 @@ export function InboxSheet({ visible, onClose }: { visible: boolean; onClose: ()
     };
   }, [openId]);
 
+  if (sheetClosed(visible)) return null;
   // The whole sheet rises with the keyboard (the clear area above gives way first), so the reply box and the
   // newest messages stay in view; it stops below the status bar.
   return (

@@ -31,6 +31,7 @@ import {
 } from '@/data/catalog';
 import { serverRoomCode, userById } from '@/data/mock';
 import { RULES, pct } from '@/data/rules';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel } from '@/lib/live/catalog-live';
 import { roomLevelProgress } from '@/lib/room-level-perks';
@@ -38,6 +39,7 @@ import { CONTACT_TITLE, contactRefusal, refusalTitle } from '@/lib/contact-filte
 import * as api from '@/lib/api';
 import type { ServerOwnerStats } from '@/lib/api';
 import { message as errorText } from '@/lib/live';
+import { useTalking, type Talkers } from '@/lib/live/talkers';
 import { WELCOME_VAR, parseWelcomeEditor, previewWelcome, welcomeHelp, welcomeLock, type RoomWelcomeEditor } from '@/lib/room-welcome';
 import type { JoinMode, Membership } from '@/lib/room-follow';
 import { defaultMicQueue } from '@/lib/room-invites';
@@ -342,6 +344,7 @@ export function RoomInfoSheet({
     setSub(which);
   };
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
@@ -885,6 +888,7 @@ export function RoomSettingsScreen({
   // A server room: the owner's rows are locked for an admin (the server keeps them and checks who changes them).
   const ownerLock = live && !live.owner ? 'Bu ayarı yalnızca oda sahibi değiştirir.' : undefined;
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: '#1C1B22' }}>
@@ -1259,7 +1263,7 @@ function LiveLock({ live, lockOpen, level }: { live: LiveRoomSettings; lockOpen:
 // --- Boss seat ("Patron Koltuğu") ---------------------------------------------------------
 export function BossSeat({
   userId,
-  speaking,
+  talkers,
   onPress,
   mini,
   reaction,
@@ -1268,7 +1272,8 @@ export function BossSeat({
   pkPoints,
 }: {
   userId: string | null;
-  speaking: boolean;
+  /** Who talks in the room now (lib/live/talkers). */
+  talkers: Talkers;
   onPress: () => void;
   /** Küçült: a small gold ring in the mic strip (`size` its avatar, `width` its slot). */
   mini?: { size: number; width: number };
@@ -1280,6 +1285,7 @@ export function BossSeat({
   /** A PK runs and the holder is in it (a speaking seat): their points under the name, like on any mic. */
   pkPoints?: number;
 }) {
+  const speaking = useTalking(talkers, userId);
   const u = userId ? userById(userId) : null;
   if (mini) {
     const ring = mini.size + 6;
@@ -1389,6 +1395,7 @@ export function BossSeatSheet({
   const u = holder ? userById(holder) : null;
   const left = until === null ? null : Math.max(0, Math.round((until - now) / 1000));
   const head = bossHeadline({ mode, holder, name: u?.name ?? '', left, spent, cfg });
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />

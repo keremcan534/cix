@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Image, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -33,6 +33,8 @@ import { PK_LINE, nameLine, nameSize } from '@/lib/seat-fit';
 import { ringReach, seatRoom } from '@/lib/seat-cell';
 import { PILL_GAP, pkPillBox, pkPillFill, pkPointsText } from '@/lib/pk';
 import { compact } from '@/lib/compact';
+import { useLiveCatalog } from '@/lib/live/catalog-live';
+import { useTalking, type Talkers } from '@/lib/live/talkers';
 import { levelsLive, voiceLevel } from '@/lib/live/voice-level';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { BounceBadge } from '@/components/fx/bounce-badge';
@@ -58,7 +60,7 @@ export function Seat({
   host,
   vipLevel,
   frameId,
-  speaking,
+  talkers,
   muted,
   staff,
   seatColor,
@@ -97,7 +99,8 @@ export function Seat({
   host: boolean;
   vipLevel: number;
   frameId?: string;
-  speaking: boolean;
+  /** Who talks in the room now (lib/live/talkers): the seat follows its own person; none: never talking. */
+  talkers?: Talkers;
   muted: boolean;
   /** The staff mark, before the name (components/room/role-mark RoleIcon), never on the photo. */
   staff?: StaffMark | null;
@@ -155,6 +158,7 @@ export function Seat({
   enterDelay?: number;
   onPress: () => void;
 }) {
+  const speaking = useTalking(talkers, userId);
   // The ring around a speaker grows and glows with their voice (lib/live/voice-level). The demo's rooms have no
   // voices: while someone "talks" there, the level flickers the way speech does.
   const level = userId ? voiceLevel(userId) : voiceLevel('');
@@ -489,18 +493,34 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
 }
 
 /**
+ * Who a chat line shows, as this phone knows them now. They go to ChatLine as its own values, so a line is drawn again
+ * when a name or photo changes, and only then.
+ */
+type LinePeople = { name?: string; photo?: string; vip?: boolean; to?: string };
+export function linePeople(msg: ChatMsg): LinePeople {
+  const g = msg.gift;
+  if (g) {
+    const from = userById(g.fromId);
+    return { name: from.name, photo: from.avatar, to: g.toIds.length > 1 ? `${g.toIds.length} kişiye` : userById(g.toIds[0]).name };
+  }
+  if (msg.bot || msg.system || msg.kind === 'gift') return {};
+  const u = userById(msg.userId!);
+  return { name: u.name, photo: u.avatar, vip: u.vip };
+}
+
+/**
  * A chat line while typing in the room (components/room/chat-feed): the writer and the text on one short line, so a
  * few of the last ones fit between the Balkon bar and the field over the keyboard.
  */
-function CompactLine({ msg }: { msg: ChatMsg }) {
+function CompactLine({ msg, name, to }: { msg: ChatMsg } & LinePeople) {
   const g = msg.gift;
   const [who, text, tone] = msg.bot
     ? ['BOT', msg.text, colors.textDim]
     : g
-      ? [userById(g.fromId).name, `→ ${g.toIds.length > 1 ? `${g.toIds.length} kişiye` : userById(g.toIds[0]).name} ${g.name}${g.count > 1 ? ` ×${g.count}` : ''}`, colors.gold]
+      ? [name, `→ ${to} ${g.name}${g.count > 1 ? ` ×${g.count}` : ''}`, colors.gold]
       : msg.system
         ? [msg.notice ? 'SimilarClub' : null, msg.text, colors.gold]
-        : [userById(msg.userId!).name, messagePreview(msg.text), msg.userId === 'me' ? colors.gold : '#FFC2DC'];
+        : [name, messagePreview(msg.text), msg.userId === 'me' ? colors.gold : '#FFC2DC'];
   return (
     <Text style={[styles.compactLine, msg.system && !msg.notice && { color: '#B9C7DE' }]} numberOfLines={1}>
       {who ? <Text style={[styles.compactWho, { color: tone }]}>{who}: </Text> : null}
@@ -509,8 +529,13 @@ function CompactLine({ msg }: { msg: ChatMsg }) {
   );
 }
 
-export function ChatLine({
+/** One line of the chat. A new line shifts the others in the list: each is drawn again only when its own values change. */
+export const ChatLine = memo(function ChatLine({
   msg,
+  name = '',
+  photo,
+  vip,
+  to,
   bubbleId,
   bubbleOf,
   bond,
@@ -546,8 +571,10 @@ export function ChatLine({
   translation?: { text: string | null; original: boolean };
   /** "Çevir" under someone else's line (my Rütbe gives the right); a second tap switches original / translation. */
   onTranslate?: (msg: ChatMsg) => void;
-}) {
-  if (compact) return <CompactLine msg={msg} />;
+} & LinePeople) {
+  // Bubbles, stickers and gift pictures come from the live catalog.
+  useLiveCatalog();
+  if (compact) return <CompactLine msg={msg} name={name} to={to} />;
   if (msg.bot) {
     return (
       <View style={styles.botMsg}>
@@ -559,14 +586,13 @@ export function ChatLine({
   }
   if (msg.kind === 'gift' || msg.gift) {
     const g = msg.gift;
-    const to = g ? (g.toIds.length > 1 ? `${g.toIds.length} kişiye` : userById(g.toIds[0]).name) : '';
     return (
-      <View style={styles.giftMsg} accessibilityLabel={g ? `Hediye: ${userById(g.fromId).name}, ${to} ${g.name} ${g.count} adet` : msg.text}>
+      <View style={styles.giftMsg} accessibilityLabel={g ? `Hediye: ${name}, ${to} ${g.name} ${g.count} adet` : msg.text}>
         {g ? (
           <>
-            <Avatar uri={userById(g.fromId).avatar} size={22} />
+            <Avatar uri={photo} size={22} />
             <Text style={styles.giftText}>
-              <Text style={styles.giftName}>{userById(g.fromId).name}</Text>
+              <Text style={styles.giftName}>{name}</Text>
               <Text style={{ color: colors.textDim }}> → </Text>
               <Text style={styles.giftName}>{to}</Text>
               {giftArtOf(g.giftId) ? `  ${g.name}` : `  ${g.emoji} ${g.name}`}
@@ -600,7 +626,6 @@ export function ChatLine({
       </View>
     );
   }
-  const u = userById(msg.userId!);
   const bubble = msg.userId === 'me' ? cosmeticById(bubbleId) : msg.userId && !msg.system && !msg.bot && bubbleOf ? cosmeticById(bubbleOf(msg.userId)) : undefined;
   // One the team added (Yönetim › Mağaza): its colours or picture, and its text colour.
   const shopLook = bubble?.remote?.bubble;
@@ -642,22 +667,22 @@ export function ChatLine({
   );
   const who = msg.userId !== 'me' && onPerson ? () => onPerson(msg.userId!) : undefined;
   const line = (
-    <View style={styles.chatLine} accessibilityLabel={`${u.name}${mentionsMe ? ', senden bahsetti' : ''}: ${messagePreview(msg.text)}`}>
-      <Pressable onPress={who} disabled={!who} hitSlop={4} accessibilityRole={who ? 'button' : undefined} accessibilityLabel={who ? `${u.name} kişi kartı` : undefined}>
-        <Avatar uri={u.avatar} size={28} />
+    <View style={styles.chatLine} accessibilityLabel={`${name}${mentionsMe ? ', senden bahsetti' : ''}: ${messagePreview(msg.text)}`}>
+      <Pressable onPress={who} disabled={!who} hitSlop={4} accessibilityRole={who ? 'button' : undefined} accessibilityLabel={who ? `${name} kişi kartı` : undefined}>
+        <Avatar uri={photo} size={28} />
       </Pressable>
       <View style={{ flexShrink: 1, gap: 2 }}>
         <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} onPress={who} disabled={!who}>
           {rank?.style ? (
             <RankName style={[styles.chatName, { color: nameColor }]} styleKey={rank.style} tier={rank.tier}>
-              {u.name}
+              {name}
             </RankName>
           ) : (
             <Text style={[styles.chatName, { color: nameColor }]} numberOfLines={1}>
-              {u.name}
+              {name}
             </Text>
           )}
-          {u.vip && <Text style={styles.chatVip}>VIP</Text>}
+          {vip && <Text style={styles.chatVip}>VIP</Text>}
           {rank?.badge && <RankBadge tier={rank.tier} size={14} />}
           {bond && <BondChip bond={bond} />}
           {mentionsMe && <Text style={styles.chatMentionTag}>senden bahsetti</Text>}
@@ -684,7 +709,7 @@ export function ChatLine({
       </Pressable>
     </View>
   );
-}
+});
 
 /**
  * Every round button in the room's bottom bar (menu, messages, mic, room sound, gift) is this big; a little smaller on
