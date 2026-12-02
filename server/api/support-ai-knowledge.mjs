@@ -1,0 +1,68 @@
+// What Destek's AI (support-ai.mjs) may say: short questions and answers, each checked against the app's screens and the
+// server's rules on 2 Dec 2026 (docs/DESTEK_YAPAY_ZEKA.md). It answers only from this text; a question that isn't here
+// goes to staff. Numbers come from the code, or are constants named in the comment beside them. A number staff can change
+// (Canlı ayarlar) is never written: the answer says which screen shows it. When a screen's name or a rule here changes,
+// change it here too. test/support-ai-rules.test.mjs checks that every answer passes the reply rules.
+import { EXCHANGE, WITHDRAW } from './catalog.mjs';
+import { LOCK_HOURS } from './wallet.mjs';
+
+const n = (v) => Number(v).toLocaleString('tr-TR');
+const days = (hours) => (hours % 24 === 0 ? `${hours / 24} gün` : `${hours} saat`);
+
+/** [question, answer]. "Ben" is the last tab (the person's own page). */
+export const qa = () => [
+  // Jeton, elmas
+  ['Jeton nasıl yüklenir?', 'Ben > Yükleme ekranında bir paket seçip ödemeyi tamamla.'],
+  ['Jeton ve elmas hareketleri nerede?', 'Ben > Yükleme ekranının üstündeki belge simgesine dokun; Hareketler açılır, Jeton ve Elmas olarak süzülür.'],
+  ['Elmas jetona nasıl çevrilir?', `Ben > Gelir > Çevir. İşlem ücretsizdir, en az ${n(EXCHANGE.minDiamonds)} elmas gerekir, oran ekranda yazar. Çevrilen elmas geri nakde dönmez.`],
+  [
+    'Elmas neden kilitli, ne zaman açılır?',
+    `Hediyeden gelen elmas bir süre kilitli kalır: mağazadan alınan jetonla gönderildiyse ${days(LOCK_HOURS.store)}, Coins Bank jetonuyla gönderildiyse ${days(LOCK_HOURS.jeton)}. Kilitliyken çekilemez ve çevrilemez. Kalan süre Ben > Gelir ekranındaki Kilitli elmas listesinde yazar.`,
+  ],
+  ['Hediye nasıl gönderilir?', 'Odada alttaki Hediye düğmesine ya da birinin profilindeki Hediye düğmesine dokun.'],
+  // Para çekme
+  ['Para nasıl çekilir, en az kaç elmas gerekir?', `Ben > Gelir > Para Çek ekranında bilgilerini girip Çekim talebi oluştur'a dokun. En az ${n(WITHDRAW.minDiamonds)} elmas gerekir ve aynı anda tek bekleyen talebin olabilir. Üst sınırlar ekranda yazar.`],
+  ['Para çekme ne kadar sürer?', 'Belirli bir süre yazmıyoruz; ödeme yapılınca uygulamadan haber gelir.'],
+  ['Kimler para çekebilir?', 'Hesabının uygun olup olmadığı ve değilse nedeni Ben > Gelir > Para Çek ekranında yazar. Uygun değilsen elmasını Çevir ile jetona çevirebilirsin.'],
+  ['Para çekmek için kimlik ya da yüz doğrulaması gerekir mi?', 'Gerekiyorsa Para Çek ekranı bunu yazar ve doğrulama düğmesini gösterir. İkisi de Ben > Kimlik Doğrulamam ekranında yapılır.'],
+  ['Çekim talebi iptal edilir mi?', "Evet: Para Çek ekranındaki Geçmiş talepler'de Talebi iptal et'e dokun; elmasın geri gelir. İşleme alınan talep iptal edilemez."],
+  // Çarşı, seviyeler
+  ['VIP, Abonelik, Rütbe ve seviye nerede?', 'Ben ekranındaki VIP, Abonelik ve Rütbe kartlarına dokun. Seviyelerin Ben > Cömertlik ve Yankı ekranındadır.'],
+  ['Çerçeve ya da giriş efekti nereden alınır, nasıl takılır?', "Ben > Çarşı'dan satın al, sonra Kullan'a dokun. Aldıkların Ben > Çantam'dadır; oradan Kullan ya da Çıkar diyebilirsin. Kalan süre her ürünün yanında yazar."],
+  // Oda (Lv.4: rooms.mjs LOCK_MIN_LEVEL; 10 dakika: app room-presence.ts KICK_BAN_MIN)
+  ['Oda nasıl açılır?', "Odalar sekmesindeki Oda oluştur'a ya da Ben > Odanı aç'a dokun; oda adı, duyuru ve türü doldurup Odayı aç de."],
+  ['Odaya şifre nasıl konur?', "Odada üstteki oda adına dokun > Oda ayarları > Oda kilitli'yi aç, şifreyi yazıp Kaydet de. Oda en az Lv.4 olmalı ya da VIP ayrıcalığın olmalı. Şifreyi yalnız oda sahibi değiştirir."],
+  ['Mikrofona nasıl çıkılır, nasıl inilir?', "Boş bir koltuğa ya da alttaki mikrofon düğmesine dokun. Odada Mikrofon kuyruğu açıksa yetkilinin onayı gerekir. İnmek için kendi koltuğuna dokunup Koltuktan in de."],
+  ['Odada biri nasıl susturulur ya da çıkarılır?', "Koltuktaki kişiye dokun > Yönet; Mikrofonunu sustur, Süreli sustur, Mikrodan at ya da Odadan at'ı seç. Odadan atılan kişi 10 dakika giremez. Kendi rütbendekilere ve üstüne işlem yapamazsın."],
+  ['Oda yöneticisi nasıl atanır, giriş yasağı nasıl kaldırılır?', 'Oda sahibi, koltuktaki kişiye dokunup Yönet > Yönetici yap ile atar. Atamalar Oda ayarları > Oda yöneticileri, yasaklar Oda ayarları > Giriş yasakları bölümündedir.'],
+  ['Ses gelmiyor ya da bağlantı zayıf', "Odada alttaki Oda sesi düğmesini ve Menü > Efektler ve ses'teki Oda sesini kapat ayarını kontrol et. Zayıf bağlantıda aynı yerden Hafif efektler'i, Ben > Ayarlar'dan Düşük veri modu'nu aç. Düzelmezse buraya yaz, ekip bakar."],
+  // Kişiler
+  ['Biri nasıl engellenir, engel nasıl kaldırılır?', "Profilinde üstteki üç nokta > Engelle. Kaldırmak için aynı yerden Engeli kaldır'a ya da Ben > Ayarlar > Engellenenler'e git."],
+  ['Biri nasıl şikâyet edilir?', 'Profilinde üstteki üç nokta > Şikâyet et ve bir neden seç. Kimliğin karşı tarafla paylaşılmaz.'],
+  ['Arama ücreti nerede yazar?', "Kişinin profilindeki Ara'ya dokun; açılan menüde dakika ücreti ya da kalan ücretsiz hakkın yazar."],
+  ['Aile nasıl kurulur ya da aileye nasıl katılınır?', "Ben > Ailem. Aile adı, Aile ID ya da davet koduyla ara; Aileye katıl ya da Başvur'a dokun. Kurmak için alttaki Kendi aileni kur düğmesine bas; ücret ve koşullar ekranda yazar."],
+  ['Aileden nasıl ayrılınır?', 'Ben > Ailem > Aileden ayrıl. Ayrıldıktan sonra bir süre hiçbir aileye katılamazsın; süre onay penceresinde yazar. Aile Reisi önce reisliği devretmeli ya da aileyi dağıtmalı.'],
+  ['İlişki (Çift) nasıl kurulur?', 'Kişinin profilinde Bağlar > Bağ kur > İlişki teklifi. İki tarafın da doğum tarihi ekli olmalı ve hesaplar yeterince eski olmalı. Kabul edilmeyen teklifin jetonu geri gelir.'],
+  ['İlişki nasıl bitirilir?', 'Kendi profilinde Bağlar > İlişki Merkezi > İlişkiyi bitir. Ücretsizdir, karşı tarafın onayı gerekmez. Aynı kişiyle yeniden kurmak için bekleme süresi ekranda yazar.'],
+  // Hesap (20 karakter: app profile-rules.ts LIMITS.name; 60 saniye: auth.mjs RESEND_SECONDS; 10 dakika: REAUTH_MINUTES)
+  ['Fotoğraf ya da görünen ad nasıl değişir?', "Ben'de adına dokun > kalem simgesi. Fotoğrafı değiştir ve Görünen ad (en çok 20 karakter) oradadır. Kullanıcı adı değiştirme şimdilik kapalıdır."],
+  ['Kullanıcı ID nerede?', 'Ben ekranında adının altındaki ID satırında. Dokununca kopyalanır.'],
+  ['Nasıl giriş yapılır?', 'Giriş ekranındaki seçeneklerden birini seç. E-posta ve telefonda 6 haneli kod gelir; yeni kodu 60 saniye sonra isteyebilirsin.'],
+  ['Nasıl çıkış yapılır?', 'Ben > Ayarlar > Çıkış yap.'],
+  ['Hesap nasıl silinir, geri gelir mi?', "Ben > Ayarlar > Hesabı sil; iki kez onay istenir. Hesap hemen silinir, geri getirilemez; kalan jeton ve elmas kullanılamaz. Son 10 dakikada giriş yapmadıysan önce yeniden giriş istenir."],
+  ['Bildirimler nasıl ayarlanır?', "Ben > Ayarlar > Bildirimler'de türleri tek tek aç ya da kapat. Bildirimleri ertele ile 1, 8 ya da 24 saat susturabilirsin. Ödeme ve Sistem bildirimleri her zaman açıktır."],
+  ['Yüz doğrulaması ne işe yarar?', 'Ben > Kimlik Doğrulamam. Yüzün profil fotoğrafınla eşleşirse profilinde mavi rozet görünür; fotoğrafını değiştirirsen rozet düşer.'],
+  ['Yaş sınırı var mı?', 'Evet, uygulama 18 yaş ve üzeri içindir.'],
+  ['Uygulama nasıl güncellenir?', "Yeni sürüm varsa Ben > Ayarlar'daki Güncelleme mevcut satırına dokun."],
+  // Görev, davet (00:00: call-log.mjs; 7 gün: referrals.mjs ENTER_DAYS)
+  ['Günlük görevler nerede, ne zaman sıfırlanır?', "Ben > Jeton Kazan ile Görev Merkezi açılır; biten görevin ödülünü Al ile alırsın. Görevler her gün 00:00'da (Türkiye saati) sıfırlanır."],
+  ['Davet kodu nerede, arkadaşın kodu nereye yazılır?', "Ben > Arkadaşını Getir ekranında Davet kodun yazar. Arkadaşının kodunu aynı ekranda kayıttan sonraki 7 gün içinde yazabilirsin. Ödül jetonu yalnız Çarşı'da kullanılır."],
+  // Ajans
+  ['Ajansa nasıl katılınır?', "Ajansı olmayan kadın hesaplar Ben > Yayıncı ol'a dokunup Davet koduyla katıl bölümüne ajans kodunu yazar. Kodla katılma süresi ekranda yazar. Aynı anda tek ajansa bağlı olabilirsin."],
+  // Destek (support.mjs MAX_PHOTOS, MAX_OPEN, MAX_PER_DAY)
+  ['Kaç destek talebi açılabilir?', 'Aynı anda en çok 3 açık talebin olabilir, 24 saatte en çok 5 talep açabilirsin; her talebe en çok 3 fotoğraf eklenir. Yanıtlar Destek > Taleplerim bölümündedir.'],
+];
+
+let text = null;
+/** The whole text the model gets. */
+export const knowledge = () => (text ??= qa().map(([q, a]) => `S: ${q}\nC: ${a}`).join('\n'));

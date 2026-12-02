@@ -26,6 +26,7 @@ import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
 import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
+import { SUPPORT_AI_AMOUNTS } from './support-ai-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'];
@@ -187,6 +188,8 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dans Pisti (dance.mjs): off until every level's dance is there.
     ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // Destek'te yapay zekâ yanıtı (support-ai-rules.mjs SUPPORT_AI_AMOUNTS): off; its limits in dollars.
+    ...Object.fromEntries(Object.entries(SUPPORT_AI_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Otomatik mesaj (auto-chat-rules.mjs): the spec's numbers and texts, every part on, every SimilarClub Sistem notice on.
     auto_chat_off: [],
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [k, x.default])),
@@ -829,11 +832,12 @@ const roomEntries = (table = ROOM_AMOUNTS) =>
 
 /**
  * API oyunları (game-providers.mjs, game-provider-rules.mjs GAME_API_AMOUNTS): the biggest bet and a round's most win
- * as a multiple of its stakes. Raising either asks twice; lowering never does (it only refuses more).
+ * as a multiple of its stakes. Raising either asks twice; lowering never does (it only refuses more). The same for
+ * Destek's AI (SUPPORT_AI_AMOUNTS): switching it on or raising a limit asks twice.
  */
-const gameApiEntries = () =>
+const gameApiEntries = (table = GAME_API_AMOUNTS) =>
   Object.fromEntries(
-    Object.entries(GAME_API_AMOUNTS).map(([k, x]) => [
+    Object.entries(table).map(([k, x]) => [
       k,
       {
         field: x.field,
@@ -1745,6 +1749,7 @@ export const REGISTRY = {
   ...eventEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
   ...roomEntries(DANCE_AMOUNTS),
+  ...gameApiEntries(SUPPORT_AI_AMOUNTS),
   ...autoEntries(),
   ...assistantEntries(),
   ...roomEntries(GROWTH_AMOUNTS),
@@ -1937,6 +1942,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     eventRemindersOff: readOnlySet(val('event_reminders_off')),
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(SUPPORT_AI_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     autoChatOff: readOnlySet(val('auto_chat_off')),
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(AUTO_TEXTS).map(([k, x]) => [x.field, val(k)])),

@@ -319,6 +319,10 @@ describe('defaults are today', () => {
       dance_level_4: 40_000,
       dance_level_5: 100_000,
       dance_drop_minutes: 10,
+      // Destek'te yapay zekâ (support-ai-rules.mjs): off, 190 dollars in total at most.
+      support_ai_on: 0,
+      support_ai_total_usd: 190,
+      support_ai_daily_usd: 5,
       // Otomatik mesaj and SimilarClub Sistem (auto-chat-rules.mjs): the spec's numbers (V2.0, 18 Nov 2026).
       auto_chat_off: [],
       auto_daily: 10,
@@ -711,6 +715,9 @@ describe('defaults are today', () => {
       'dance_level_4',
       'dance_level_5',
       'dance_drop_minutes',
+      'support_ai_on',
+      'support_ai_total_usd',
+      'support_ai_daily_usd',
       'auto_chat_off',
       'auto_daily',
       'quick_daily',

@@ -668,11 +668,11 @@ export const MUSIC_CATALOG: Track[] = [
 export const TICKET_CATEGORIES = ['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Güvenlik', 'Ajans', 'Şikâyet', 'İtiraz', 'Moderasyon kararı', 'Hesap kısıtlaması', 'Ajans transferi', 'Oyun sonucu'] as const;
 export type TicketCategory = (typeof TICKET_CATEGORIES)[number];
 export const FAQ = [
-  { q: 'Jeton nasıl yüklenir?', a: 'Profil > Cüzdan ekranından bir paket seçip ödeme yapabilirsin. Başarısız ödemeler bakiyeye yansımaz.' },
-  { q: 'Elmasları nasıl çekerim?', a: 'Yayıncı Merkezi > Para çek. En az 50.000 elmas (10 USD) gerekir; talepler 3 iş günü içinde incelenir.' },
-  { q: 'Ajanstan nasıl ayrılırım?', a: 'Ajans ekranından "Ajans değiştir / ayrıl" talebi oluştur. Bekleme süresi ve gerekçe ekranda gösterilir; itiraz hakkın her zaman vardır.' },
-  { q: 'Bir kullanıcıyı nasıl şikâyet ederim?', a: 'Profilinde ••• > Şikâyet et. Her şikâyet bir talep numarası alır ve 24 saat içinde incelenir.' },
-  { q: 'Hesabımı nasıl silerim?', a: 'Ayarlar > Hesabı sil. Talep onaylandıktan sonra 30 gün içinde veriler silinir; yasal kayıtlar saklama süresi boyunca tutulur.' },
+  { q: 'Jeton nasıl yüklenir?', a: 'Ben > Yükleme ekranından bir paket seçip ödeme yapabilirsin. Başarısız ödemeler bakiyeye yansımaz.' },
+  { q: 'Elmasları nasıl çekerim?', a: 'Ben > Gelir > Para Çek. En az 10.000 elmas (10 USD) gerekir; ödeme yapılınca haber veririz.' },
+  { q: 'Ajanstan nasıl ayrılırım?', a: 'Ajans, transferle değişir. Ajans ekranını görmüyorsan "Ajans transferi" kategorisinde bir talep aç; itiraz hakkın her zaman vardır.' },
+  { q: 'Bir kullanıcıyı nasıl şikâyet ederim?', a: 'Profilinde ••• > Şikâyet et ve bir neden seç. Kimliğin karşı tarafla paylaşılmaz.' },
+  { q: 'Hesabımı nasıl silerim?', a: 'Ayarlar > Hesabı sil. İki kez onay istenir; hesap hemen silinir ve geri getirilemez. Yasal kayıtlar saklama süresi boyunca tutulur.' },
 ];
 
 // --- Fan clubs ------------------------------------------------------------------------

@@ -29,6 +29,9 @@
 //                       panel's report queue): an 18+ app, looked at before other reports
 //   family_suspicious   unlooked-at suspicious family activity reached Canlı ayarlar family_guard_alert (20;
 //                       family-guard.mjs; the panel's Aileler › Şüpheli)
+//   support_ai_limit    Destek's AI is on and its total or today's limit is spent: general questions wait for staff too
+//                       (support-ai.mjs; raise the limit or switch it off in Canlı ayarlar › Destek)
+//   support_ai_failing  Destek's AI is on but paused: the API refused the key, the credit is used up, or calls keep failing
 //   alerts_error        the checks themselves failed (see the API log)
 //
 // The checks read the last hour of the ledger, so the public answer is computed at most once a minute
@@ -43,6 +46,7 @@ import { checkMoney, moneyCheckState, moneyMark } from './money-check.mjs';
 import { lastFailures, recent5xx } from './reporting.mjs';
 import { VOIDED_ROUND_MS } from './refunds.mjs';
 import { feedLag } from './finance-sync.mjs';
+import { supportAiState } from './support-ai.mjs';
 
 const num = (v, d) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
 const T = {
@@ -276,6 +280,13 @@ export async function checkAll() {
   if (guard.on) {
     const open = Number((await db.query("SELECT count(*) AS n FROM family_suspicions WHERE status = 'open'")).rows[0].n);
     if (open >= guard.alert) add('family_suspicious', `Ailelerde bakılmamış ${open} şüpheli kayıt var`, open, guard.alert);
+  }
+  // Destek's AI stopped while it is switched on: people wait for staff, who may think it answers.
+  const ai = await supportAiState();
+  if (ai.on && ai.key) {
+    if (ai.totalFull) add('support_ai_limit', `Destek yapay zekâsı toplam ${ai.totalUsd} dolarlık sınırına geldi ve durdu; talepler personelde`, ai.spentUsd, ai.totalUsd);
+    else if (ai.dayFull) add('support_ai_limit', `Destek yapay zekâsı bugünkü ${ai.dailyUsd} dolarlık sınırına geldi; talepler yarına kadar personelde`, ai.todayUsd, ai.dailyUsd);
+    if (ai.pausedUntil && !ai.busy) add('support_ai_failing', 'Destek yapay zekâsı yanıt veremiyor (anahtar, kredi ya da sağlayıcı sorunu); talepler personelde', null, null, { pausedUntil: ai.pausedUntil, lastProblem: ai.lastProblem });
   }
   return out;
 }

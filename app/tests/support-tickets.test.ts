@@ -4,7 +4,9 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import type { ServerTicket } from '@/lib/api';
-import { TICKET_STATUS_LABEL, ticketProblem, ticketSummary, ticketView } from '@/lib/support-tickets';
+import { AI_CATEGORIES, AI_PREFIX, TICKET_STATUS_LABEL, aiNote, ticketProblem, ticketSummary, ticketView } from '@/lib/support-tickets';
+// Plain JavaScript module of the server; TypeScript reads it through allowJs.
+import * as server from '../../server/api/support-ai-rules.mjs';
 
 const at = (h: number, m = 0) => new Date(2026, 10, 10, h, m).toISOString();
 const ticket = (p: Partial<ServerTicket> = {}): ServerTicket => ({
@@ -43,6 +45,43 @@ describe('Destek talepleri', () => {
     assert.equal(ticketView(ticket({ status: 'closed' })).status, 'Çözüldü');
     assert.equal(ticketView(ticket({ status: 'reopened' })).status, 'Yeniden açıldı');
     assert.equal(ticketView(ticket({ category: 'Eski kategori' })).category, 'Teknik', 'listede olmayan Teknik görünür');
+  });
+
+  test('yapay zekâ yanıtı etiketle, önsözü olmadan görünür', () => {
+    const ai = { id: '3', from: 'support' as const, text: `${AI_PREFIX}Ben > Yükleme`, createdAt: at(10), ai: true };
+    const v = ticketView(ticket({ ai: true, human: false, messages: [ai] }), new Date(2026, 10, 10, 12));
+    assert.deepEqual(v.replies, [{ from: 'support', text: 'Ben > Yükleme', time: '10 Kas 10:00', ai: true }]);
+    assert.deepEqual([v.toStaff, v.waitsStaff], [true, false]);
+    // A person who writes the same words is never shown as the AI.
+    const fake = ticketView(ticket({ messages: [{ id: '4', from: 'user', text: `${AI_PREFIX}ben`, createdAt: at(10) }] }));
+    assert.equal(fake.replies[0].text, `${AI_PREFIX}ben`);
+    assert.equal(fake.replies[0].ai, undefined);
+  });
+
+  test('yetkiliye aktarma yalnız son yanıt yapay zekânınsa ve talep açıksa', () => {
+    const ai = { id: '3', from: 'support' as const, text: `${AI_PREFIX}x`, createdAt: at(10), ai: true };
+    const staff = { id: '4', from: 'support' as const, text: 'Buyurun', createdAt: at(11) };
+    const state = (p: Partial<ServerTicket>) => { const v = ticketView(ticket({ ai: true, human: false, ...p })); return [v.toStaff, v.waitsStaff]; };
+    assert.deepEqual(state({ messages: [ai] }), [true, false]);
+    assert.deepEqual(state({ messages: [ai, staff] }), [false, false]);
+    assert.deepEqual(state({ messages: [ai], status: 'closed' }), [false, false]);
+    assert.deepEqual(state({ messages: [ai], human: true, status: 'reopened' }), [false, true]);
+    assert.deepEqual(state({ messages: [], human: true, status: 'open' }), [false, true]);
+    assert.deepEqual(state({ messages: [], human: true, status: 'answered' }), [false, false]);
+    // A server without the AI: no buttons, no state.
+    const old = ticketView(ticket());
+    assert.deepEqual([old.toStaff, old.waitsStaff], [false, false]);
+  });
+
+  test('formdaki yapay zekâ notu yalnız ona gidebilecek talepte görünür', () => {
+    assert.match(aiNote(true, 'Teknik', false, 0) ?? '', /yapay zekâ/);
+    assert.equal(aiNote(false, 'Teknik', false, 0), null);
+    assert.equal(aiNote(true, 'Teknik', true, 0), null);
+    assert.equal(aiNote(true, 'Teknik', false, 1), null);
+    for (const c of ['Güvenlik', 'Şikâyet', 'Moderasyon kararı']) assert.equal(aiNote(true, c, false, 0), null, c);
+    // The same on both sides (server/api/support-ai-rules.mjs).
+    assert.deepEqual([...AI_CATEGORIES], server.AI_CATEGORIES);
+    assert.equal(AI_PREFIX, server.AI_PREFIX);
   });
 
   test('form kontrolleri ve özet', () => {

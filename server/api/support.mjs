@@ -4,11 +4,12 @@
 // "Destek", never a name. A staff reply reaches them as a personal Similar Ekibi notice (team.mjs) and a push; neither
 // carries the reply's text, which may hold an IBAN or a phone number.
 //
-//   GET  /api/support/tickets                                              → { tickets, open, maxOpen }  (mine, newest first)
-//   POST /api/support/tickets { category, text, photos?, feedback?, ref }  → { ticket, replay }
+//   GET  /api/support/tickets                                              → { tickets, open, maxOpen, ai }  (mine, newest first)
+//   POST /api/support/tickets { category, text, photos?, feedback?, ai?, ref }  → { ticket, replay }
 //   POST /api/support/reply   { id, text }                                 → { ticket }  (an answered or closed ticket opens again)
+//   POST /api/support/human   { id }                                       → { ticket }  (staff only from here on)
 //   POST /api/support/close   { id }                                       → { ticket }
-//   GET  /api/admin/support?status=waiting|answered|closed                 → { tickets, waiting }  (staff)
+//   GET  /api/admin/support?status=waiting|answered|ai|closed              → { tickets, waiting }  (staff)
 //   GET  /api/admin/support/ticket?id=                                     → { ticket }  (staff)
 //   POST /api/admin/support/reply  { id, text, close? }                    → { ticket }  (staff)
 //   POST /api/admin/support/status { id, status: open|answered|closed }    → { ticket }  (staff)
@@ -19,11 +20,16 @@
 // often needs exactly what the filter refuses (the account's phone number, a withdrawal's IBAN, an e-mail address, a
 // payment reference, a link to the problem). Refusing it, and counting it towards the automatic mute, would punish
 // people for asking for help. Blocks don't apply either: the person writes to the team, not to someone they can see.
+// Yapay zekâ (support-ai.mjs): a ticket opened with `ai: true` (only an app that told the person) may get an AI answer to
+// a general question. Its line has no author and `ai: true`, and for the person its text starts with AI_PREFIX, so an
+// older app and the data copy say it too. The queue's 'ai' lists the tickets the AI answered last.
 // Kept: a ticket, its photos and its thread while the account exists. A closed ticket and its photos are deleted
 // RETAIN_DAYS (365) after it was closed; every ticket goes with the account (social.mjs eraseAccount).
 import { HttpError, REF, auth, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { removeFiles, verifyUpload } from './media.mjs';
 import { notify } from './push.mjs';
+import { offerToAi, pruneAiCalls, supportAiReady } from './support-ai.mjs';
+import { AI_PREFIX } from './support-ai-rules.mjs';
 
 /** The app's categories (app/src/data/catalog.ts TICKET_CATEGORIES). */
 export const CATEGORIES = ['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Güvenlik', 'Ajans', 'Şikâyet', 'İtiraz', 'Moderasyon kararı', 'Hesap kısıtlaması', 'Ajans transferi', 'Oyun sonucu'];
@@ -79,10 +85,13 @@ function view(t, lines, staffView = false) {
     messages: lines.map((m) => ({
       id: String(m.id),
       from: m.staff ? 'support' : 'user',
-      text: m.body,
+      text: m.ai && !staffView ? AI_PREFIX + m.body : m.body,
       createdAt: m.created_at,
-      ...(staffView && m.staff ? { by: { id: m.author, name: m.author_name } } : {}),
+      ...(m.ai ? { ai: true } : {}),
+      ...(staffView && m.staff ? { by: { id: m.author, name: m.ai ? 'Yapay zekâ' : m.author_name } } : {}),
     })),
+    ai: t.ai,
+    human: t.human_at !== null,
     ...(staffView ? { user: { id: t.user_id, name: t.user_name, username: t.username ?? null, since: t.user_since }, closedBy: t.closed_by_name ?? null } : {}),
   };
 }
@@ -92,7 +101,7 @@ async function linesOf(q, ids) {
   const by = new Map(ids.map((id) => [String(id), []]));
   if (!ids.length) return by;
   const r = await q.query(
-    'SELECT m.*, u.name AS author_name FROM support_messages m JOIN users u ON u.id = m.author WHERE m.ticket_id = ANY($1::bigint[]) ORDER BY m.id',
+    'SELECT m.*, u.name AS author_name FROM support_messages m LEFT JOIN users u ON u.id = m.author WHERE m.ticket_id = ANY($1::bigint[]) ORDER BY m.id',
     [ids],
   );
   for (const m of r.rows) by.get(String(m.ticket_id))?.push(m);
@@ -138,22 +147,30 @@ async function prune() {
     const r = await db.query(`DELETE FROM support_tickets WHERE status = 'closed' AND closed_at < now() - interval '${RETAIN_DAYS} days' RETURNING photos`);
     const photos = r.rows.flatMap((x) => x.photos);
     if (photos.length) removeFiles(photos);
+    await pruneAiCalls();
   } catch (e) {
     console.error('support prune', e.message);
   }
 }
 
-/** Tells the person a staff member answered ticket `t`: a personal Similar Ekibi notice and a push, without the text. */
+/**
+ * Tells the person ticket `t` was answered: a personal Similar Ekibi notice and a push, without the text. `by`: the
+ * staff member, or null for the AI.
+ */
 async function tellAnswered(c, t, by) {
   const no = numberOf(t.id);
+  const who = by ? 'destek ekibinden' : 'yapay zekâdan';
   await c.query("INSERT INTO team_notices (kind, title, body, link, target, created_by) VALUES ('notice', $1, $2, '/destek?tab=talepler', $3, $4)", [
     `Destek yanıtı · #${no}`,
-    `#${no} numaralı talebine destek ekibinden yanıt geldi. Destek › Taleplerim’den okuyabilirsin.`,
+    `#${no} numaralı talebine ${who} yanıt geldi. Destek › Taleplerim’den okuyabilirsin.`,
     t.user_id,
     by,
   ]);
   return () => notify([t.user_id], { title: 'Destek yanıtı', body: `#${no} numaralı talebine yanıt geldi`, data: { type: 'support', ticket: String(t.id) } });
 }
+
+/** Ticket `id` was just opened or written to: the AI may look at it (support-ai.mjs decides). */
+const offer = (id) => offerToAi(id, (c, t) => tellAnswered(c, t, null));
 
 export const supportRoutes = {
   async 'GET /api/support/tickets'(req) {
@@ -165,6 +182,8 @@ export const supportRoutes = {
       tickets: r.rows.map((t) => view(t, lines.get(String(t.id)))),
       open: r.rows.filter((t) => t.status !== 'closed').length,
       maxOpen: MAX_OPEN,
+      // A ticket opened now may be answered by AI; the app says so before the person writes.
+      ai: await supportAiReady(),
     };
   },
 
@@ -191,16 +210,18 @@ export const supportRoutes = {
         if ((await openCount(c, me.id)) >= MAX_OPEN) throw tooMany();
         const today = (await c.query("SELECT count(*)::int AS n FROM support_tickets WHERE user_id = $1 AND created_at > now() - interval '24 hours'", [me.id])).rows[0].n;
         if (today >= MAX_PER_DAY) throw Object.assign(new HttpError(429, `Bir günde en fazla ${MAX_PER_DAY} talep açılabilir. Açık talebine yazmaya devam edebilirsin.`), { extra: { code: 'tickets_day' } });
-        const r = await c.query('INSERT INTO support_tickets (user_id, category, feedback, body, photos, ref) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [
+        const r = await c.query('INSERT INTO support_tickets (user_id, category, feedback, body, photos, ref, ai) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [
           me.id,
           b.category,
           b.feedback === true,
           body,
           photos,
           b.ref,
+          b.ai === true,
         ]);
         return r.rows[0].id;
       });
+      offer(id);
       return { ticket: await myTicket(db, id), replay: false };
     } catch (e) {
       // Two copies of the same request at once: the second hits (user_id, ref).
@@ -227,6 +248,27 @@ export const supportRoutes = {
         [id],
       );
     });
+    offer(id);
+    return { ticket: await myTicket(db, id) };
+  },
+
+  /** The person wants a member of staff: the AI never writes on this ticket again, and it goes back to the queue. */
+  async 'POST /api/support/human'(req) {
+    const me = await auth(req);
+    limit(`support-reply:${me.id}`, 20, 'Çok hızlı yazıyorsun, biraz bekle');
+    const id = idOf((await readJson(req)).id);
+    await tx(async (c) => {
+      const t = (await c.query('SELECT * FROM support_tickets WHERE id = $1 AND user_id = $2 FOR UPDATE', [id, me.id])).rows[0];
+      if (!t) throw new HttpError(404, 'Talep bulunamadı');
+      if (t.status === 'closed') throw new HttpError(409, 'Bu talep kapalı; yazarsan yeniden açılır');
+      // An answer staff wrote stays answered; one only the AI wrote goes back to the queue.
+      const last = (await c.query('SELECT ai FROM support_messages WHERE ticket_id = $1 ORDER BY id DESC LIMIT 1', [id])).rows[0];
+      await c.query(
+        `UPDATE support_tickets SET human_at = coalesce(human_at, now()), status = CASE WHEN status = 'answered' AND $2 THEN 'reopened' ELSE status END,
+                updated_at = CASE WHEN status = 'answered' AND $2 THEN now() ELSE updated_at END WHERE id = $1`,
+        [id, last?.ai === true],
+      );
+    });
     return { ticket: await myTicket(db, id) };
   },
 
@@ -243,19 +285,24 @@ export const supportRoutes = {
   },
 
   /**
-   * The queue: 'waiting' (open or written to again, the longest waiting first), 'answered' (waiting for the person)
-   * or 'closed' (newest first). Each with its person, how many lines and the last one. `waiting` counts the queue.
+   * The queue: 'waiting' (open or written to again, the longest waiting first), 'answered' (waiting for the person),
+   * 'ai' (the answered ones whose last answer is the AI's) or 'closed' (newest first). Each with its person, how many lines and the last one. `waiting` counts the queue.
    */
   async 'GET /api/admin/support'(req, url) {
     await staff(req);
     void prune();
     const status = url.searchParams.get('status') ?? 'waiting';
-    const where = { waiting: "t.status IN ('open', 'reopened')", answered: "t.status = 'answered'", closed: "t.status = 'closed'" }[status];
+    const where = {
+      waiting: "t.status IN ('open', 'reopened')",
+      answered: "t.status = 'answered'",
+      ai: "t.status = 'answered' AND (SELECT m.ai FROM support_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1)",
+      closed: "t.status = 'closed'",
+    }[status];
     if (!where) throw new HttpError(400, 'Geçersiz durum');
     const order = status === 'waiting' ? 't.updated_at ASC' : status === 'closed' ? 't.closed_at DESC' : 't.updated_at DESC';
     const r = await db.query(
       `${STAFF_SELECT.replace('SELECT t.*', `SELECT t.*, (SELECT count(*) FROM support_messages m WHERE m.ticket_id = t.id) AS lines,
-              (SELECT row_to_json(x) FROM (SELECT m.staff, left(m.body, 140) AS body, m.created_at FROM support_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1) x) AS last`)}
+              (SELECT row_to_json(x) FROM (SELECT m.staff, m.ai, left(m.body, 140) AS body, m.created_at FROM support_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1) x) AS last`)}
         WHERE ${where} ORDER BY ${order} LIMIT 200`,
     );
     const waiting = (await db.query("SELECT count(*)::int AS n FROM support_tickets WHERE status IN ('open', 'reopened')")).rows[0].n;
@@ -263,7 +310,7 @@ export const supportRoutes = {
       tickets: r.rows.map((t) => ({
         ...view(t, [], true),
         lines: Number(t.lines),
-        last: t.last ? { from: t.last.staff ? 'support' : 'user', text: t.last.body, createdAt: t.last.created_at } : null,
+        last: t.last ? { from: t.last.staff ? 'support' : 'user', text: t.last.body, createdAt: t.last.created_at, ...(t.last.ai ? { ai: true } : {}) } : null,
       })),
       waiting,
     };
