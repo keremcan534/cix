@@ -42,6 +42,8 @@ import { hasPerk } from './levels.mjs';
 import { rankTierOf } from './rank-privileges.mjs';
 // music.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { clearRoomMusic, roomMusic } from './music.mjs';
+// dance.mjs reaches this file too; its functions are only used inside handlers, after both have loaded.
+import { clearDance, danceState } from './dance.mjs';
 // dj-live.mjs imports this file too; endDjLive is only used inside a handler.
 import { endDjLive } from './dj-live.mjs';
 // room-social.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
@@ -203,6 +205,8 @@ export async function pushRoomMeta(roomId) {
       )
     ).rows[0];
     if (!r) return false;
+    const music = await roomMusic(roomId);
+    const dance = await danceState(roomId, music, r.video);
     // The music's files go out at this server's address, like every answer (core.mjs filesOut).
     const metadata = filesOut(
       JSON.stringify({
@@ -211,7 +215,9 @@ export async function pushRoomMeta(roomId) {
         micCount: r.mic_count ?? null,
         micQueue: !!r.mic_queue,
         queue: await queueOf(roomId),
-        music: await roomMusic(roomId),
+        music,
+        // The Dans Pisti floor while a ready-made track plays (dance.mjs); an older app ignores it. No floor: not written.
+        ...(dance && { dance }),
         // The shared YouTube screen (room-video.mjs): checked when it was written.
         video: r.video ?? null,
         // The empty mics' color (room-seat-color.mjs), the default by its id: an older app drew none as turquoise.
@@ -261,6 +267,7 @@ export async function voiceRoomStarted(name) {
   if (!m) return;
   await db.query('DELETE FROM room_mic_queue WHERE room_id = $1', [m[1]]);
   await clearRoomMusic(m[1]);
+  await clearDance(m[1]);
   await db.query('UPDATE rooms SET video = NULL WHERE id = $1 AND video IS NOT NULL', [m[1]]);
   await pushRoomMeta(m[1]);
 }

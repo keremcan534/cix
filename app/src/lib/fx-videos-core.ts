@@ -2,15 +2,17 @@
 // reading the list without trusting it, the name each clip is kept under on the phone, and what to fetch or
 // delete. lib/fx-videos does the downloading.
 
-export type FxKind = 'gift' | 'entry';
-/** One clip: which gift (data/mock GIFTS id) or entry effect (COSMETICS `fx`) plays it, where it is, its size and length. */
+/** dance: a Dans Pisti level's dancers (server/api/dance.mjs). */
+export type FxKind = 'gift' | 'entry' | 'dance';
+/** One clip: which gift (data/mock GIFTS id), entry effect (COSMETICS `fx`) or floor level plays it, where it is, its size and length. */
 export type FxVideo = { kind: FxKind; id: string; url: string; bytes: number; ms: number };
 
 const ID = /^[A-Za-z0-9_-]{1,32}$/;
 // /api/fx/<name>.mp4 (a clip in server/api/fx) or /api/fx/g/<id>.mp4 (an admin's gift's, server/api/custom-gifts.mjs;
 // an older app's filter refuses that one, so it never downloads a clip for a gift it doesn't know).
-// g/: an admin's gift (custom-gifts.mjs); s/: an admin's entry effect (shop-items.mjs); r/: a room rocket level's launch (room-rocket.mjs).
-const URL_OF = /^\/api\/fx\/(g\/|s\/|r\/)?([a-z0-9-]{1,64})\.mp4\?v=([0-9a-f]{6,64})$/;
+// g/: an admin's gift (custom-gifts.mjs); s/: an admin's entry effect (shop-items.mjs); r/: a room rocket level's launch (room-rocket.mjs);
+// d/: a Dans Pisti level's dancers (dance.mjs).
+const URL_OF = /^\/api\/fx\/(g\/|s\/|r\/|d\/)?([a-z0-9-]{1,64})\.mp4\?v=([0-9a-f]{6,64})$/;
 /** Nothing the server lists is near this; a bigger number is a mistake, not a clip to download. */
 const MAX_BYTES = 64 * 1024 * 1024;
 const MAX_MS = 60_000;
@@ -26,7 +28,7 @@ export function parseFxList(raw: unknown): FxVideo[] | null {
   const seen = new Set<string>();
   for (const x of raw.slice(0, MAX_CLIPS)) {
     const o = obj(x);
-    const kind = o.kind === 'gift' || o.kind === 'entry' ? o.kind : null;
+    const kind = o.kind === 'gift' || o.kind === 'entry' || o.kind === 'dance' ? o.kind : null;
     if (!kind || typeof o.id !== 'string' || !ID.test(o.id) || typeof o.url !== 'string' || !URL_OF.test(o.url)) continue;
     const bytes = whole(o.bytes, MAX_BYTES);
     if (!bytes || seen.has(`${kind}:${o.id}`)) continue;
@@ -37,8 +39,8 @@ export function parseFxList(raw: unknown): FxVideo[] | null {
 }
 
 /** The file a clip is kept under: its name and its version, so a changed clip is a new file and the old one goes.
- *  An admin's gift's clip starts with g-, an admin's entry effect's with s-, a room rocket's with r- (no name in
- *  server/api/fx does). */
+ *  An admin's gift's clip starts with g-, an admin's entry effect's with s-, a room rocket's with r-, a floor
+ *  level's with d- (no name in server/api/fx does). */
 export function fxFileName(v: FxVideo): string {
   const m = URL_OF.exec(v.url);
   return m ? `${m[1] ? `${m[1][0]}-` : ''}${m[2]}-${m[3]}.mp4` : '';
@@ -46,7 +48,8 @@ export function fxFileName(v: FxVideo): string {
 
 /**
  * What to do with the phone's clip folder: the listed clips not there yet (only when it may fetch ahead; otherwise
- * each one comes the first time it is needed) and the files nothing lists any more, half downloads included. Files
+ * each one comes the first time it is needed; a floor's dancers always do: most people never stand on one) and the
+ * files nothing lists any more, half downloads included. Files
  * being written now (`busy`) are left alone. A file two entries share is fetched once.
  */
 export function planFxSync(list: FxVideo[], have: string[], prefetch: boolean, busy: ReadonlySet<string> = new Set()): { fetch: FxVideo[]; drop: string[] } {
@@ -57,7 +60,7 @@ export function planFxSync(list: FxVideo[], have: string[], prefetch: boolean, b
   }
   const there = new Set(have);
   const drop = have.filter((n) => !want.has(n) && !busy.has(n.replace(/\.part$/, '')));
-  const fetch = prefetch ? [...want].filter(([n]) => !there.has(n) && !busy.has(n)).map(([, v]) => v) : [];
+  const fetch = prefetch ? [...want].filter(([n, v]) => v.kind !== 'dance' && !there.has(n) && !busy.has(n)).map(([, v]) => v) : [];
   return { fetch, drop };
 }
 

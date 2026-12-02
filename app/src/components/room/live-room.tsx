@@ -75,11 +75,15 @@ import { CrownScreen, PkResultScreen } from '@/components/room/pk-result';
 import { BalconyBar, MicInvitePrompt, ParticipantsSheet, type ParticipantActions } from '@/components/room/balcony';
 import { SessionBanner, SessionTestSheet, closeRoomScreen } from '@/components/room/session-ui';
 import { ChatFeed } from '@/components/room/chat-feed';
+import { danceUpLine, type Dance, type DanceNews } from '@/lib/dance-core';
+import { useDanceSmall } from '@/lib/dance-pref';
 import { getChatShare, isLargeChat } from '@/lib/room-chat-size';
 import { InboxSheet, useInboxUnread } from '@/components/room/inbox-sheet';
 import { LayoutPickerSheet } from '@/components/room/layout-picker';
 import { RoomScreen } from '@/components/room/room-screen';
 import { StageBackdrop } from '@/components/room/stage-backdrop';
+import { DanceBackdrop, DanceStage, type FloorNow } from '@/components/room/dance-floor';
+import { DanceSheet } from '@/components/room/dance-sheet';
 import { useRoomLook } from '@/components/room/decor';
 import { StageLayout } from '@/components/room/stage-layout';
 import { FitStage } from '@/components/room/fit-stage';
@@ -98,7 +102,7 @@ import { roomPassword } from '@/lib/live/room-password';
 import * as api from '@/lib/api';
 import { isLiveRoom, isLockedRoom, isMarkRefusal, liveGift, liveMode, liveRoomAnimation, message as errorText, myServerId, putRoomAnswer, refreshServerRoom, rememberUser, toLocal, toServer, updateServerRoom, useServerRoomList } from '@/lib/live';
 import { liveBackpackGift } from '@/lib/live/backpack';
-import { giftById, liveBossMinLevel, liveMemberLimit, refreshLiveCatalog } from '@/lib/live/catalog-live';
+import { giftById, liveBossMinLevel, liveMemberLimit, refreshLiveCatalog, useLiveCatalog } from '@/lib/live/catalog-live';
 import { levelUpText } from '@/lib/room-level-perks';
 import { liveRoomLevelRules } from '@/lib/room-level-live';
 import { liveSticker } from '@/lib/live/emoji-live';
@@ -107,7 +111,7 @@ import { newPeerBudget } from '@/lib/live/peer-budget';
 import { peerName } from '@/lib/live/peer-name';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
-import { onServerAfk, onServerChatClear, onServerCouple, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
+import { onServerAfk, onServerChatClear, onServerCouple, onServerDance, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { clearChatForAll, resetCilve, setCilve, useRoomCilve } from '@/lib/live/cilve';
 import { cilveLeaders } from '@/lib/cilve';
@@ -773,7 +777,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [inviteSeat, setInviteSeat] = useState<number | null>(null);
   const [sheet, setSheet] = useState<{ title: string; options: SheetOption[] } | null>(null);
   const [msgFilter, setMsgFilter] = useState({ joins: true, gifts: true, bot: true });
-  const [panel, setPanel] = useState<null | 'menu' | 'msgSettings' | 'info' | 'settings' | 'quick' | 'music' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj'>(null);
+  const [panel, setPanel] = useState<null | 'menu' | 'msgSettings' | 'info' | 'settings' | 'quick' | 'music' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj' | 'dance'>(null);
   const [poll, setPoll] = useState<Poll | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [events, setEvents] = useState<RoomEvent[]>(() =>
@@ -1104,6 +1108,15 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // A server room's music, as the room metadata has it, played on this phone at the room's clock.
   const liveMusic = real ? (liveState?.music ?? null) : null;
   const nowMusic = useRoomMusicPlayer(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume, panel === 'music');
+  // Dans Pisti (docs/DANS_PISTI.md): a gift's packet moves the floor at once; the room's metadata, when it changes, is newer.
+  const metaDance = liveState?.dance ?? null;
+  const [giftDance, setGiftDance] = useState<{ base: Dance; dance: Dance } | null>(null);
+  const dance = metaDance && giftDance?.base === metaDance ? giftDance.dance : metaDance;
+  const danceGift = useRef<(from: string, news: DanceNews) => void>(() => {});
+  useEffect(() => (real ? onServerDance(id, (from, news) => danceGift.current(from, news)) : undefined), [real, id]);
+  // The team has it on (its clips are in the catalog): who plays music sees its songs.
+  const danceOn = !!useLiveCatalog()?.fx?.some((v) => v.kind === 'dance');
+  const danceSmall = useDanceSmall();
   const shownMusic: MusicState = real
     ? {
         queue: nowMusic && liveMusic ? liveMusic.tracks.slice(nowMusic.index).map((t) => ({ id: t.key, title: t.title, artist: t.byName || 'Oda müziği', seconds: t.seconds })) : [],
@@ -1146,6 +1159,16 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (!isOnline()) offlineFeed.current.push(m);
     else setMessages((list) => mergeFeed(list, [m]));
   };
+  // The floor's gift (onServerDance above) with this render's floor, names and chat.
+  useEffect(() => {
+    danceGift.current = (from, news) => {
+      if (!metaDance) return;
+      setGiftDance({ base: metaDance, dance: news.dance });
+      if (!news.up) return;
+      const who = toLocal(from);
+      addMsg({ id: `dance:${id}:${news.dance.level}:${news.dance.coins}`, system: true, text: danceUpLine(who === 'me' ? ME.name : blocked.has(who) ? 'Bir hediye' : userById(who).name, dance?.level ?? 1, news.dance) });
+    };
+  });
   // The couple's entrance (onServerCouple above) with this render's names, chat and entry lane.
   useEffect(() => {
     coupleIn.current = (c) => {
@@ -3252,6 +3275,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ...(canManage && (micQueue || queue.length > 0) ? [{ key: 'requests', label: 'Mikrofon istekleri', icon: 'hand-left' as const, hue: '#A78BFA', hint: queue.length ? `${queue.length} istek` : undefined, onPress: () => setPanel('requests') }] : []),
     ...(canStage ? [{ key: 'layout', label: 'Yayın modu', icon: 'grid' as const, hue: '#F59E0B', onPress: () => setLayoutsOpen(true) }] : []),
     ...(canControlMusic ? [{ key: 'music', label: 'Müzik', icon: 'musical-notes' as const, hue: '#F472B6', onPress: () => setPanel('music') }] : []),
+    ...(real && canControlMusic && danceOn ? [{ key: 'dance', label: 'Dans Pisti', icon: 'disc' as const, hue: '#C084FC', hint: dance ? `${dance.level}. seviye` : undefined, on: dance ? true : undefined, onPress: () => setPanel('dance') }] : []),
     ...(bossOn ? [{ key: 'boss', label: 'Patron koltuğu', icon: 'ribbon' as const, hue: '#FBBF24', onPress: () => setBossSheet(true) }] : []),
     ...(canManage ? [{ key: 'mod', label: 'Moderasyon', icon: 'shield-checkmark' as const, hue: '#34D399', onPress: () => setPanel('mod') }] : []),
     { key: 'all', label: 'Tüm ayarlar', icon: 'settings' as const, hue: '#94A3B8', onPress: () => setPanel('settings') },
@@ -3267,6 +3291,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         ...(roomType === 'qa' ? [{ key: 'qa', label: 'Sorular', emoji: '❓', art: ROOM_ICON_ART.questions, colors: ['#F97316', '#DC2626'] as [string, string], onPress: () => setPanel('qa'), badge: questions.filter((q) => !q.picked).length }] : []),
         // Müzik is the room's staff's and its DJs' (they play it); everyone else just hears it.
         ...(canControlMusic ? [{ key: 'music', label: 'Müzik', emoji: '🎵', art: ROOM_ICON_ART.music, colors: ['#C93C4F', '#D02E78'] as [string, string], onPress: () => setPanel('music') }] : []),
+        // Dans Pisti: a ready-made song and the characters dancing to it (the team switches it on in Canlı ayarlar).
+        ...(real && canControlMusic && danceOn ? [{ key: 'dance', label: 'Dans Pisti', emoji: '🕺', colors: ['#A855F7', '#EC4899'] as [string, string], onPress: () => setPanel('dance') }] : []),
         // DJ modu: the owner's and the DJs' mixer live from the mic (not admins: they are not DJs).
         ...(mayDj ? [{ key: 'dj', label: 'DJ modu', emoji: '🎧', art: ROOM_ICON_ART.dj, colors: ['#7C3AED', '#DB2777'] as [string, string], onPress: () => setPanel('dj') }] : []),
       ],
@@ -3742,9 +3768,17 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const overBar = insets.bottom + controlsH + notesH + 8;
   // Narrow phones: the buttons close up, so the chat's field keeps room for its words.
   const narrowBar = win.width < 380;
+  // Dans Pisti over the chat, while its song plays and nothing else has that place: YouTube, a DJ live, the mic strip, a
+  // team PK or the field being typed in. A gift's or an entry's video, or the emoji panel over it, makes it wait.
+  const floorNow: FloorNow | null =
+    real && dance && liveMusic && nowMusic?.track.bpm && !offline && !metaVideo && !liveDjNames.length && !strip && !teamPk && !typing && !settings.effectsOff
+      ? { dance, track: nowMusic.track, music: liveMusic, paused: nowMusic.paused }
+      : null;
+  const floorHold = !visible || emojiOpen || !!entryMedia || (!!fxStage.now && fxStage.now.payload.kind !== 'pop');
   return (
     <RoomRoot sheetSpace={sheetRoom}>
       <StageBackdrop theme={theme} background={look.stage} freeId={look.freeId} />
+      {floorNow && !danceSmall && <DanceBackdrop floor={floorNow} still={settings.reduceMotion} hold={floorHold} plain={settings.lowData} />}
       {real && <EventThemeLayer event={centreEvents?.running ?? null} />}
 
       <SafeAreaView style={{ flex: 1 }}>
@@ -3913,7 +3947,18 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               />
             }
             chat={(onBasis) => (
-              <ChatFeed messages={messages} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? () => setEmojiOpen(false) : undefined} sideRoom={rocketShown ? WHEEL_ROOM : 0} mentions={chipMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
+              <DanceStage
+                floor={floorNow}
+                still={settings.reduceMotion}
+                hold={floorHold}
+                onSongs={canControlMusic ? () => setPanel('dance') : undefined}
+                onGift={() => {
+                  setGiftTo(null);
+                  setGiftOpen(true);
+                }}
+              >
+                <ChatFeed messages={messages} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? () => setEmojiOpen(false) : undefined} sideRoom={rocketShown ? WHEEL_ROOM : 0} mentions={chipMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
+              </DanceStage>
             )}
             overlay={
               emojiOpen && (
@@ -4243,6 +4288,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         <SeatColorSheet visible={panel === 'seatColor'} onClose={closePanel} room={id} current={seatColor} onDone={(text) => addMsg({ system: true, text })} />
       )}
       {mayDj && <DjLiveSheet visible={panel === 'dj'} onClose={closePanel} room={id} onMic={mySeat >= 0} onDone={(text) => addMsg({ system: true, text })} />}
+      {real && canControlMusic && (
+        <DanceSheet visible={panel === 'dance'} onClose={closePanel} room={id} dance={dance} playing={nowMusic?.track.bpm ? nowMusic.track.title : null} video={!!metaVideo} onDone={(text) => addMsg({ system: true, text })} />
+      )}
       {real ? (
         <LiveMusicSheet
           visible={panel === 'music'}
@@ -4256,6 +4304,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           volume={musicVolume}
           setVolume={setMusicVolume}
           onDone={(text) => addMsg({ system: true, text })}
+          onDance={danceOn ? () => setPanel('dance') : undefined}
         />
       ) : (
       <MusicSheet

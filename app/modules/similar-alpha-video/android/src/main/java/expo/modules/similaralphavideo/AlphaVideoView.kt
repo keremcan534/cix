@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
@@ -37,6 +38,13 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
   var paused = false
   var muted = true
   var restartKey = 0
+
+  /** A loop that follows music (the app's Dans Pisti): its speed (0: not set, plays as it is) and where it should be. */
+  var speed = 0.0
+  var syncPos = 0.0
+  var syncAt = 0.0
+  private var appliedSyncAt = 0.0
+  private var appliedRate = 0f
 
   private val main = Handler(Looper.getMainLooper())
   private val textureView = TextureView(context)
@@ -89,8 +97,60 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
     } else if (!mp.isPlaying && !ended) {
       // After the end (no loop) only a new restartKey plays it again.
       mp.start()
+      appliedRate = 0f
+    }
+    follow(mp)
+  }
+
+  /**
+   * Keeps the loop where the music is: it should be at `syncPos` seconds of itself at `syncAt` (epoch ms), running at
+   * `speed`. Far off it jumps there; a little off it runs a bit faster or slower for a moment, which nobody sees.
+   */
+  private fun follow(mp: MediaPlayer) {
+    if (speed <= 0.0 || paused || !prepared || mp !== player) return
+    val length = mp.duration.toDouble()
+    if (length <= 0) return
+    if (syncAt <= 0.0 || syncAt == appliedSyncAt) {
+      if (appliedRate == 0f) setRate(mp, speed)
+      return
+    }
+    appliedSyncAt = syncAt
+    main.removeCallbacks(steady)
+    val target = wrap(syncPos * 1000 + (System.currentTimeMillis() - syncAt) * speed, length)
+    var off = wrap(mp.currentPosition - target, length)
+    if (off > length / 2) off -= length
+    if (Math.abs(off) > JUMP_MS) {
+      setRate(mp, speed)
+      try {
+        // The seek itself takes a moment; it lands where the music will be by then.
+        val to = wrap(target + SEEK_MS * speed, length).toLong()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) mp.seekTo(to, MediaPlayer.SEEK_CLOSEST) else mp.seekTo(to.toInt())
+      } catch (e: IllegalStateException) {
+        // Not playing any more.
+      }
+    } else if (Math.abs(off) > STEADY_MS) {
+      setRate(mp, speed * (1 - (off / CATCH_UP_MS).coerceIn(-MOST_NUDGE, MOST_NUDGE)))
+      main.postDelayed(steady, CATCH_UP_MS.toLong())
+    } else {
+      setRate(mp, speed)
     }
   }
+
+  private val steady = Runnable { player?.let { if (prepared && !paused) setRate(it, speed) } }
+
+  private fun setRate(mp: MediaPlayer, rate: Double) {
+    val r = rate.toFloat()
+    // Setting a speed on a stopped player would start it.
+    if (r == appliedRate || !mp.isPlaying) return
+    appliedRate = r
+    try {
+      mp.playbackParams = mp.playbackParams.setSpeed(r)
+    } catch (e: Exception) {
+      // A phone whose player can't change its speed plays the loop as it is.
+    }
+  }
+
+  private fun wrap(ms: Double, length: Double) = ((ms % length) + length) % length
 
   /** Unmount: frees the player, the GL thread, its textures and EGL. Safe to call more than once. */
   fun release() {
@@ -188,6 +248,9 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
       )
     )
     if (paused) mp.seekTo(0) else mp.start()
+    appliedRate = 0f
+    appliedSyncAt = 0.0
+    follow(mp)
   }
 
   /**
@@ -220,6 +283,7 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
   }
 
   private fun releasePlayer() {
+    main.removeCallbacks(steady)
     val mp = player ?: return
     player = null
     prepared = false
@@ -241,5 +305,14 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
     val r = renderer ?: return
     renderer = null
     r.release()
+  }
+
+  private companion object {
+    /** Further off than this the loop jumps; nearer it drifts back over CATCH_UP_MS; under STEADY_MS it is there. */
+    const val JUMP_MS = 350.0
+    const val STEADY_MS = 45.0
+    const val CATCH_UP_MS = 1500.0
+    const val MOST_NUDGE = 0.2
+    const val SEEK_MS = 60.0
   }
 }
