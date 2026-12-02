@@ -7,10 +7,25 @@ import { fitSave } from '@/lib/save-fit';
 
 const KEY = 'similarclub:state:v1';
 
-export async function loadState<T>(): Promise<T | null> {
+/** The read started at launch (preloadState), until it is used. */
+let early: Promise<unknown> | null = null;
+
+/** Starts reading the save now, so it isn't waited for after the fonts. */
+export function preloadState() {
+  early ??= readState();
+}
+
+/** The saved state: the read started at launch the first time, a new read after that (or once a save was written). */
+export function loadState<T>(): Promise<T | null> {
+  const got = early ?? readState();
+  early = null;
+  return got as Promise<T | null>;
+}
+
+async function readState(): Promise<unknown> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as T) : null;
+    return raw ? JSON.parse(raw) : null;
   } catch (e) {
     console.warn('[kayıt] okunamadı', e);
     return null;
@@ -35,7 +50,9 @@ function drop() {
 export function flushState() {
   const build = waiting?.build;
   drop();
-  if (build) AsyncStorage.setItem(KEY, fitSave(build())).catch((e) => console.warn('[kayıt] yazılamadı', e));
+  if (!build) return;
+  early = null;
+  AsyncStorage.setItem(KEY, fitSave(build())).catch((e) => console.warn('[kayıt] yazılamadı', e));
 }
 
 /**
@@ -56,6 +73,7 @@ export function saveWhenLeaving(app: { addEventListener: (type: 'change', f: (st
 
 export async function clearState() {
   drop();
+  early = null;
   try {
     await AsyncStorage.removeItem(KEY);
   } catch {}

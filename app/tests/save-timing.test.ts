@@ -6,7 +6,7 @@ import { register } from 'node:module';
 import { mock, test } from 'node:test';
 
 register('./api-stub-hooks.mjs', import.meta.url);
-const { SAVE_DELAY_MS, SAVE_MAX_MS, clearState, flushState, loadState, saveState, saveWhenLeaving } = await import('@/lib/persist');
+const { SAVE_DELAY_MS, SAVE_MAX_MS, clearState, flushState, loadState, preloadState, saveState, saveWhenLeaving } = await import('@/lib/persist');
 
 const saved = () => loadState<{ n: number }>();
 async function run(f: () => Promise<void>) {
@@ -58,6 +58,26 @@ test('uygulama arka plana geçince bekleyen kayıt hemen yazılır, yazılmış 
     assert.equal(built, 1);
     stop();
     assert.equal(heard.size, 0);
+  }));
+
+test('açılışta başlayan okuma bir kez kullanılır; arada yazılan ya da silinen kayıt yeniden okunur', () =>
+  run(async () => {
+    const write = (n: number) => (saveState(() => ({ n })), flushState());
+    const under = (globalThis as unknown as { __asyncStore: Map<string, string> }).__asyncStore;
+    write(1);
+    await null;
+    const key = [...under.keys()].find((k) => k.startsWith('similarclub:state'))!;
+    preloadState();
+    await null;
+    under.set(key, JSON.stringify({ n: 2 }));
+    assert.deepEqual(await saved(), { n: 1 }, 'açılıştaki okuma');
+    assert.deepEqual(await saved(), { n: 2 }, 'sonraki okuma tazedir');
+    preloadState();
+    write(3);
+    assert.deepEqual(await saved(), { n: 3 });
+    preloadState();
+    await clearState();
+    assert.equal(await saved(), null);
   }));
 
 test('silinen hesabın bekleyen kaydı geri gelmez', () =>
