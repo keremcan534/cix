@@ -312,6 +312,7 @@ describe('defaults are today', () => {
       event_reminders_off: [],
       global_gift_min_price: 300_000,
       global_gift_gap_seconds: 10,
+      global_gift_fx_on: 1,
       // Otomatik mesaj and SimilarClub Sistem (auto-chat-rules.mjs): the spec's numbers (V2.0, 18 Nov 2026).
       auto_chat_off: [],
       auto_daily: 10,
@@ -697,6 +698,7 @@ describe('defaults are today', () => {
       'event_reminders_off',
       'global_gift_min_price',
       'global_gift_gap_seconds',
+      'global_gift_fx_on',
       'auto_chat_off',
       'auto_daily',
       'quick_daily',

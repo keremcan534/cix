@@ -71,7 +71,10 @@ describe('Global hediye olayı', () => {
       gift: { id: 'g6', name: 'Roket', emoji: '🚀' },
       count: 1,
       room: { id: ROOM, title: 'Gece Sohbeti', locked: false },
+      fx: false,
     });
+    assert.equal(globalGiftOfLine(event({ fx: true }))!.fx, true, 'animasyon burada da oynar');
+    assert.equal(globalGiftOfLine(event({ fx: 'evet' }))!.fx, false);
     assert.equal(globalGiftText(g!), 'Kaan → Artemis’e 🚀 Roket gönderdi');
     assert.equal(globalChatLine(g!), '🌍 Kaan → Artemis’e 🚀 Roket gönderdi · Gece Sohbeti odasında');
     const three = globalGiftOfLine(event({ count: 3, to: { id: ARTEMIS, name: 'Ayşe' }, room: null }))!;

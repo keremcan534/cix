@@ -110,6 +110,7 @@ yayıncı, şart tutmazsa 5 puan düşüş, 90 gün pasif yayıncı) Canlı ayar
 | --- | --- | --- |
 | Global hediye | Global hediye: en düşük fiyat | 300.000 jeton |
 | Global hediye | Global hediye: iki duyuru arası (saniye) | 10 |
+| Global hediye | Global hediye: animasyon bütün odalarda (1 açık, 0 kapalı) | 1 |
 
 - **En düşük fiyat:** Hediyeler'de "Global" kutusu yalnız bu fiyattan itibaren işaretlenir. Yükseltirseniz altında kalan
   global hediyeler duyurulmaz (işaretleri durur, fiyat sınıra çıkınca yine duyurulur). İki katından fazla artış ya da

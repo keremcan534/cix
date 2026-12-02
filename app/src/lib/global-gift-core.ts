@@ -16,6 +16,8 @@ export type GlobalGift = {
   count: number;
   /** The server room it was sent in; null outside one (a chat, a profile). Locked: a password or private room. */
   room: { id: string; title: string; locked: boolean } | null;
+  /** Its animation plays here too (an older server never says so; not for someone in the room it was sent in). */
+  fx: boolean;
 };
 
 export const HIDDEN_NAME = 'Bir kullanıcı';
@@ -58,6 +60,7 @@ export function globalGiftOfLine(e: unknown): GlobalGift | null {
     gift: { id: g.id, name: giftName, emoji: text(g.emoji, 16) ?? '🎁', ...(icon ? { icon } : {}) },
     count,
     room: roomId && title ? { id: roomId, title, locked: r.locked === true } : null,
+    fx: x.fx === true,
   };
 }
 
