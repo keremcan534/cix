@@ -366,6 +366,7 @@ describe('Dans Pisti: yönetim', () => {
     await bad({ bpm: '120' }, /Tempo/);
     await bad({ seconds: 5 }, /20 saniye/);
     await bad({ beatMs: -1 }, /İlk vuruş/);
+    await bad({ beatMs: 10_001 }, /İlk vuruş/); // a phone takes more than 10 s as 0
     await bad({ enabled: 'evet' });
 
     const t = await addSong('Yeni Parça', { bpm: 128.5 });

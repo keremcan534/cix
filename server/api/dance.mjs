@@ -339,8 +339,8 @@ export const danceRoutes = {
       if (size === null) throw new HttpError(400, 'Dosya en fazla 20 MB olabilir');
       const bpm = Math.round(Number(b.bpm) * 100) / 100;
       if (typeof b.bpm !== 'number' || !(bpm >= BPM_MIN && bpm <= BPM_MAX)) throw new HttpError(400, `Tempo (BPM) ${BPM_MIN} ile ${BPM_MAX} arası olmalı`);
-      const beatMs = int(b.beatMs ?? 0, 0, 60_000);
-      if (beatMs === null) throw new HttpError(400, 'İlk vuruş 0 ile 60.000 ms arası olmalı');
+      const beatMs = int(b.beatMs ?? 0, 0, 10_000);
+      if (beatMs === null) throw new HttpError(400, 'İlk vuruş 0 ile 10.000 ms arası olmalı');
       return { url, seconds, size, bpm, beatMs };
     };
     if (b.id === undefined || b.id === null) {
