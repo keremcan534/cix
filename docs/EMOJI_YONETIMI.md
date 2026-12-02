@@ -26,8 +26,7 @@ beklenir. Eski APK bunu görmez.
   fiyatı yazılır, animasyonlar o pakete taşınır. Paket odadaki emoji panelinde kendi sekmesinden alınır (Çarşı'da durmaz);
   alan kalıcı kullanır. Sahne animasyonu yalnız başka bir Sahne paketine taşınır; pakete yalnız Lottie eklenir. VIP sınırı,
   açma/kapama, ad, sıra ve dosya değiştirme öbür paketler gibidir.
-- **Dans ve müzik:** dans edenlerin çoğu sekiz çizilmiş pozdur (`components/stage-dancer.tsx`), odadaki sesin vuruşunda poz
-  değiştirir; eklemli Lottie olanlar vuruşa göre hızlanır ya da yavaşlar. Ses yalnız dans sürerken telefonda ölçülür
+- **Dans ve müzik:** dans edenler sekiz çizilmiş pozdur (`components/stage-dancer.tsx`), odadaki sesin vuruşunda poz değiştirir. Ses yalnız dans sürerken telefonda ölçülür
   (`lib/live/beat.ts`), kaydedilmez, gönderilmez. Müzik yoksa dakikada 120 vuruşla oynar. Çalma listesi için telefonda
   mikrofon izni gerekir.
 - **Boyut:** fotoğrafın en çok 1,4 katı, kendi yerinden taşmaz (yan mikrofonun üstüne binmez).

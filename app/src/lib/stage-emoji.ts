@@ -5,10 +5,10 @@
 export const STAGE_MS: Readonly<Record<string, number>> = {
   'sahne-dj-panda': 8000,
   'sahne-zip-zip-tavsan': 8000,
-  'sahne-disco-kedi': 6800,
-  'sahne-civciv-shuffle': 6400,
-  'sahne-minik-ejderha': 7200,
-  'sahne-dansci-ayicik': 7000,
+  'sahne-disco-kedi': 8000,
+  'sahne-civciv-shuffle': 8000,
+  'sahne-minik-ejderha': 8000,
+  'sahne-dansci-ayicik': 8000,
   'sahne-yakutun-nabzi': 5400,
   'sahne-ates-dalgasi': 5800,
   'sahne-patron-aura': 6200,
@@ -23,8 +23,6 @@ export const STAGE_MS: Readonly<Record<string, number>> = {
   'sahne-cak-beslik': 3000,
   'sahne-ritim-dueti': 3500,
 };
-/** Jointed Lottie dancers: they repeat at the room's beat until their time is up. */
-export const STAGE_RIGS: ReadonlySet<string> = new Set(['sahne-disco-kedi', 'sahne-civciv-shuffle', 'sahne-minik-ejderha', 'sahne-dansci-ayicik']);
 /** Anything Sahne draws on a mic, a duet's other phases too. */
 export const isStageArt = (id: string | null | undefined) => !!id && id.startsWith('sahne-');
 /** The pop-in before it and the fade after it. */

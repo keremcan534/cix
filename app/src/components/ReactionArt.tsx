@@ -16,14 +16,13 @@
 import { Image, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { Text } from '@/components/text';
-import { LottieSticker, type LottieStickerProps, type StickerPlay } from '@/components/lottie-sticker';
-import { StageDancer, useBeatSpeed, type DancerArt } from '@/components/stage-dancer';
+import { LottieSticker, type StickerPlay } from '@/components/lottie-sticker';
+import { StageDancer, type DancerArt } from '@/components/stage-dancer';
 import { SpriteSticker, type SpriteArt } from '@/components/sprite-sticker';
 import { isStageSticker, liveSticker, stickerArt } from '@/lib/live/emoji-live';
 import { bigEmojiSize, emojiOnlyCount, emojiRuns } from '@/lib/emoji-text';
 import { mentionRuns } from '@/lib/room-mention';
 import { MIRRORED_ART, MOVE_ART } from '@/lib/room-moves';
-import { STAGE_RIGS } from '@/lib/stage-emoji';
 import { stickerIdOf, stickersOf as matchStickers, stickerText } from '@/lib/stickers';
 import { colors, fonts } from '@/theme';
 
@@ -218,10 +217,6 @@ const ANIM: Record<string, () => object> = {
   'hamle-opucuk-sol': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-opucuk-sag': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-tkm': () => require('../../assets/reactions/duygu/hamle-tas.json'),
-  'sahne-disco-kedi': () => require('../../assets/reactions/sahne/sahne-disco-kedi.json'),
-  'sahne-civciv-shuffle': () => require('../../assets/reactions/sahne/sahne-civciv-shuffle.json'),
-  'sahne-minik-ejderha': () => require('../../assets/reactions/sahne/sahne-minik-ejderha.json'),
-  'sahne-dansci-ayicik': () => require('../../assets/reactions/sahne/sahne-dansci-ayicik.json'),
   'sahne-yakutun-nabzi': () => require('../../assets/reactions/sahne/sahne-yakutun-nabzi.json'),
   'sahne-ates-dalgasi': () => require('../../assets/reactions/sahne/sahne-ates-dalgasi.json'),
   'sahne-patron-aura': () => require('../../assets/reactions/sahne/sahne-patron-aura.json'),
@@ -240,6 +235,10 @@ const ANIM: Record<string, () => object> = {
 /** Sahne's dancers: a sheet of eight poses each, danced on the room's beat (components/stage-dancer). */
 const DANCERS: Record<string, DancerArt> = {
   'sahne-dj-panda': { sheet: require('../../assets/reactions/sahne/sahne-dj-panda-pozlar.webp') },
+  'sahne-disco-kedi': { sheet: require('../../assets/reactions/sahne/sahne-disco-kedi-pozlar.webp') },
+  'sahne-civciv-shuffle': { sheet: require('../../assets/reactions/sahne/sahne-civciv-shuffle-pozlar.webp') },
+  'sahne-minik-ejderha': { sheet: require('../../assets/reactions/sahne/sahne-minik-ejderha-pozlar.webp') },
+  'sahne-dansci-ayicik': { sheet: require('../../assets/reactions/sahne/sahne-dansci-ayicik-pozlar.webp') },
   'sahne-dj-ahtapot': { sheet: require('../../assets/reactions/sahne/sahne-dj-ahtapot-pozlar.webp') },
   'sahne-zip-zip-tavsan': { sheet: require('../../assets/reactions/sahne/sahne-zip-zip-tavsan-pozlar.webp') },
   'sahne-disco-penguen': { sheet: require('../../assets/reactions/sahne/sahne-disco-penguen-pozlar.webp') },
@@ -355,16 +354,9 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   const dancer = DANCERS[id];
   if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;
   const anim = ANIM[id];
-  if (anim && STAGE_RIGS.has(id)) return <StageRig source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
   if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
   if (!src) return <Text style={{ fontSize: Math.round(size * 0.82), lineHeight: Math.round(size * 1.05) }}>{sticker?.emoji ?? '❔'}</Text>;
   return <Image source={src} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
-}
-
-/** A jointed Sahne dancer, at the room's beat. */
-function StageRig(p: LottieStickerProps) {
-  const speed = useBeatSpeed(p.play !== 'still');
-  return <LottieSticker {...p} play={p.play === 'still' ? 'still' : 'loop'} speed={speed} />;
 }
 
 /** A reaction: a sticker token draws its sticker (an animated one plays as `play` says), a standard emoji is text. */

@@ -83,13 +83,3 @@ export function StageDancer({ art, size, label }: { art: DancerArt; size: number
     </Animated.View>
   );
 }
-
-/** How fast an animation made for 120 beats a minute plays on the room's beat (1 without one). */
-export function useBeatSpeed(on: boolean) {
-  const [speed, setSpeed] = useState(1);
-  useEffect(() => {
-    if (!on) return;
-    return onBeat((gap) => setSpeed(Math.round(Math.min(1.6, Math.max(0.6, REST_BEAT_MS / gap)) * 5) / 5));
-  }, [on]);
-  return speed;
-}
