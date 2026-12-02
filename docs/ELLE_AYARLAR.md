@@ -110,6 +110,16 @@ Aday ajans / aktif ajans kuralının sayıları (20 yayıncı, 10 × 10 USD kaza
 yayıncı, şart tutmazsa 5 puan düşüş, 90 gün pasif yayıncı) Canlı ayarlar › **Ajans statüsü**'nde. Ayrıntı:
 [`AJANS_STATUSU.md`](AJANS_STATUSU.md).
 
+## Dans Pisti (Aralık 2026)
+
+| Grup | Ayar | Varsayılan |
+| --- | --- | --- |
+| Dans Pisti | Dans Pisti açık (`dance_on`; 1 açık, 0 kapalı) | 0 |
+| Dans Pisti | 2. / 3. / 4. / 5. seviye (`dance_level_2` … `dance_level_5`) | 2.000 / 10.000 / 40.000 / 100.000 jeton |
+| Dans Pisti | Seviye düşme süresi (`dance_drop_minutes`) | 10 dakika |
+
+Kapatınca pist bütün odalardan birkaç saniyede kalkar, çalan müzik sürer. Ayrıntı: [`DANS_PISTI.md`](DANS_PISTI.md).
+
 ## Global hediye (19 Kasım, Güncelleme 7 madde 12)
 
 | Grup | Ayar | Varsayılan |

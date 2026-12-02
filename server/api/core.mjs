@@ -454,9 +454,11 @@ const storedFiles = () => {
   const base = noSlash(env.S3_PUBLIC_URL);
   return /^https?:\/\/[^/\s"\\]+/.test(base) ? `${base}/` : '';
 };
+/** This server's address as phones know it (no slash at the end), or '' when it isn't known. */
+export const ownUrl = () => noSlash(env.PUBLIC_URL) || (noSlash(env.DOMAIN) ? `https://${noSlash(env.DOMAIN)}` : '');
 /** Where phones open stored files (ends in "/"), or '' when this server's address isn't known. */
 export const servedFiles = () => {
-  const own = noSlash(env.PUBLIC_URL) || (noSlash(env.DOMAIN) ? `https://${noSlash(env.DOMAIN)}` : '');
+  const own = ownUrl();
   return own ? `${own}${FILE_PATH}` : '';
 };
 /** JSON text on its way to a phone: stored file addresses become this server's. */

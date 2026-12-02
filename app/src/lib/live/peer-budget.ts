@@ -14,6 +14,7 @@ export const PEER_RATES: Readonly<Record<string, Rate>> = {
   qpick: { perSec: 1, burst: 4 },
   act: { perSec: 2, burst: 4 },
   anim: { perSec: 2, burst: 4 },
+  duet: { perSec: 1, burst: 4 },
 };
 
 /** Senders remembered at most (a room has a few hundred people); past it the budgets start afresh. */

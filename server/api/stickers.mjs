@@ -5,7 +5,7 @@
 // A pack sold in the shop is 'pack-<id>' (catalog.mjs SHOP keeps the sold ones' compiled prices for older apps).
 //
 // pack(id, name, price in coins (0: free), minimum VIP level (0: none), flags, stickers [id, name, emoji])
-// flags: animated (the shop says so), roomOnly (Hamle, Sahne: only in a room's panel, never sold), retired (no longer
+// flags: animated (the shop says so), roomOnly (Hamle: only in a room's panel, never sold), stage (Sahne: sent only from a mic, may be sold), retired (no longer
 // offered; its stickers still draw in old messages).
 
 const pack = (id, name, price, minVip, flags, stickers) =>
@@ -16,6 +16,7 @@ const pack = (id, name, price, minVip, flags, stickers) =>
     minVip,
     animated: flags.includes('animated'),
     roomOnly: flags.includes('roomOnly'),
+    stage: flags.includes('stage'),
     retired: flags.includes('retired'),
     stickers: Object.freeze(stickers.map(([sid, sname, emoji]) => Object.freeze({ id: sid, name: sname, emoji }))),
   });
@@ -241,21 +242,51 @@ export const STICKER_PACKS = Object.freeze([
     ['penguen-sarilma', 'Sarılma', '🤗'],
     ['penguen-cosku', 'Coşku', '🤩'],
   ]),
-  pack('sahne', 'Sahne', 0, 0, ['roomOnly'], [
+  pack('sahne', 'Sahne', 0, 0, ['roomOnly', 'stage'], [
     ['sahne-dj-panda', 'DJ Panda', '🐼'],
     ['sahne-zip-zip-tavsan', 'Zıp Zıp Tavşan', '🐰'],
     ['sahne-disco-kedi', 'Disco Kedi', '🐱'],
     ['sahne-civciv-shuffle', 'Civciv Shuffle', '🐤'],
     ['sahne-minik-ejderha', 'Minik Ejderha', '🦖'],
     ['sahne-dansci-ayicik', 'Dansçı Ayıcık', '🐻'],
-    ['sahne-yakutun-nabzi', 'Yakutun Nabzı', '❤️'],
-    ['sahne-ates-dalgasi', 'Ateş Dalgası', '🔥'],
-    ['sahne-patron-aura', 'Patron Aura', '👑'],
+    ['sahne-dj-ahtapot', 'DJ Ahtapot', '🐙'],
+    ['sahne-disco-penguen', 'Disco Penguen', '🐧'],
+    ['sahne-uykucu-koala', 'Uykucu Koala', '🐨'],
+    ['sahne-sarkici-kurbaga', 'Şarkıcı Kurbağa', '🐸'],
+    ['sahne-amigo-civciv', 'Amigo Civciv', '🐤'],
+    ['sahne-mini-aslan', 'Mini Aslan', '🦁'],
+    ['sahne-uzay-diskosu', 'Uzay Diskosu', '🚀'],
+    ['sahne-parti-baslasin', 'Parti Başlasın', '🎉'],
+    ['sahne-cak-beslik', 'Çak Beşlik', '🙌'],
+    ['sahne-ritim-dueti', 'Ritim Düeti', '🎶'],
+    ['sahne-bir-cay', 'Bir Çayımı İç', '☕'],
+    ['sahne-barisalim-mi', 'Barışalım mı', '🌹'],
+    ['sahne-kahkaha', 'Kahkaha Bulaşıcıdır', '🤣'],
+    ['sahne-roman-havasi', 'Roman Havası', '🎻'],
+    ['sahne-halay', 'Halay', '💃'],
+    ['sahne-ankara-misket', 'Ankara Misketi', '🎉'],
+    ['sahne-zeybek', 'Zeybek', '🦅'],
+    ['sahne-horon', 'Horon', '🌊'],
+    ['sahne-kolbasti', 'Kolbastı', '🎉'],
+    ['sahne-halay-cek', 'Halay Çek (eşli)', '🤝'],
+    ['sahne-horon-cek', 'Horon Çek (eşli)', '🤝'],
+    ['sahne-surpriz-kutusu', 'Sürpriz Kutusu', '🎁'],
   ]),
 ]);
 
 /** id → pack, and sticker id → { sticker, pack }. */
 export const PACKS_BY_ID = new Map(STICKER_PACKS.map((p) => [p.id, p]));
 export const STICKERS_BY_ID = new Map(STICKER_PACKS.flatMap((p) => p.stickers.map((s) => [s.id, { sticker: s, pack: p }])));
+/**
+ * Stickers taken out of the app (owners, 3 Dec 2026), by pack: an APK that still carries them is told they are off; the
+ * newer app doesn't know them and skips them.
+ */
+export const GONE_STICKERS = Object.freeze({
+  sahne: [
+    { id: 'sahne-yakutun-nabzi', name: 'Yakutun Nabzı', emoji: '❤️' },
+    { id: 'sahne-ates-dalgasi', name: 'Ateş Dalgası', emoji: '🔥' },
+    { id: 'sahne-patron-aura', name: 'Patron Aura', emoji: '👑' },
+  ],
+});
 /** The packs drawn inside the emoji panel's Emoji tab (app lib/emoji-panel EMOJI_TAB_PACKS). */
 export const EMOJI_TAB_PACKS = ['duygu', 'muzik', 'hamle'];

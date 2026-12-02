@@ -255,7 +255,7 @@ describe('Koltuk çerçeveleri', () => {
     // The name's line keeps its height (lib/seat-fit nameLine); a capsule uses the slot's edge air, so a framed name
     // is cut only 2 px sooner than a plain one (6-to-a-row: "Zeynep" still fits).
     assert.match(parts, /lineHeight: nameLine\(size\),/);
-    assert.match(parts, /maxWidth: Math\.max\(24, \(slotWidth \? slotWidth - \(capsule \? 2 \+ 2 \* CAPSULE_PAD : 6\) : 64\) - marks\)/);
+    assert.match(parts, /nameRow\(\{ slot: slotWidth, pad: capsule \? 2 \+ 2 \* CAPSULE_PAD : 6,/);
     assert.match(parts, /const CAPSULE_PAD = 3;/);
   });
 });

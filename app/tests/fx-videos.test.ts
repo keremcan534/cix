@@ -58,6 +58,15 @@ describe('hediye videoları: sunucunun listesi', () => {
     assert.deepEqual(planFxSync([], ['roket-0123456789ab.mp4'], true), { fetch: [], drop: ['roket-0123456789ab.mp4'] });
   });
 
+  test('Dans Pisti klipleri: listede durur, önceden inmez, inmişse silinmez', () => {
+    const pist: FxVideo = { kind: 'dance', id: 'seviye-1', url: '/api/fx/d/seviye-1.mp4?v=aaaaaabbbbbb', bytes: 1_400_000, ms: 8000 };
+    assert.deepEqual(parseFxList([pist, { ...pist, kind: 'dans' }]), [pist]);
+    assert.equal(fxFileName(pist), 'd-seviye-1-aaaaaabbbbbb.mp4');
+    assert.deepEqual(planFxSync([roket, pist], [], true).fetch, [roket]);
+    const there = planFxSync([roket, pist], ['d-seviye-1-aaaaaabbbbbb.mp4', 'd-seviye-1-000000000000.mp4'], true);
+    assert.deepEqual(there.drop, ['d-seviye-1-000000000000.mp4']);
+  });
+
   test('güvenlik süresi klibin uzunluğuna göre', () => {
     assert.equal(fxSafetyMs(5000), 8000);
     assert.equal(fxSafetyMs(10_000), 13_000);

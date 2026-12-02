@@ -12,7 +12,8 @@ import { EmojiText, ReactionArt, StickerArt, isAnimatedSticker, messagePreview, 
 import { cosmeticById } from '@/data/catalog';
 import { userById, type Gift } from '@/data/mock';
 import type { FeedMsg } from '@/lib/chat-feed';
-import { isStage } from '@/lib/stage-emoji';
+import { isStageSticker } from '@/lib/live/emoji-live';
+import { isStageArt } from '@/lib/stage-emoji';
 import { stickerIdOf } from '@/lib/stickers';
 import { micHaptic, pressHaptic, tapHaptic } from '@/lib/haptics';
 import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
@@ -28,7 +29,7 @@ import { VOICE_RING, VoiceWave } from '@/components/room/voice-wave';
 import { frameArtOf } from '@/components/fx/frame-art';
 import { BondBubble, BondChip, BondKnot, BondLine } from '@/components/room/room-bonds';
 import type { RoomBond } from '@/data/bonds';
-import { PK_LINE, nameLine, nameSize } from '@/lib/seat-fit';
+import { PK_LINE, nameLine, nameRow, nameSize } from '@/lib/seat-fit';
 import { ringReach, seatRoom } from '@/lib/seat-cell';
 import { PILL_GAP, pkPillBox, pkPillFill, pkPointsText } from '@/lib/pk';
 import { compact } from '@/lib/compact';
@@ -192,7 +193,6 @@ export function Seat({
   // the seat's slot.
   const mark = nameSize(size) + 2;
   const tick = !!user?.verified && !small && (!slotWidth || slotWidth >= 84);
-  const marks = (host ? mark + 3 : 0) + (user && staff ? mark + 3 : 0) + (tick ? 14 : 0);
   // A shop frame's picture (its gems hang behind the name): the name line sits in a soft dark capsule, so the gems read
   // as behind a label, not on its letters. The line keeps its height (lib/seat-fit nameLine); its width the slot's.
   const capsule = !!user && !mini && !!frameArtOf(frameId);
@@ -204,11 +204,12 @@ export function Seat({
     () => (speaking && pictured ? (disc: number) => <VoiceWave wave={wave} size={disc} color={voice} level={level} still={still} inside /> : undefined),
     [speaking, pictured, wave, voice, level, still],
   );
+  // A capsule may use the slot's edge air (1 px each side instead of 3), so a framed name is cut only 2 px sooner than a plain one.
+  const line = nameRow({ slot: slotWidth, pad: capsule ? 2 + 2 * CAPSULE_PAD : 6, mark: mark + 3, host: !!host, staff: !!user && !!staff, rank: !!user && !!rank?.badge, tick });
   const name = {
     fontSize: nameSize(size),
     lineHeight: nameLine(size),
-    // A capsule may use the slot's edge air (1 px each side instead of 3), so a framed name is cut only 2 px sooner than a plain one.
-    maxWidth: Math.max(24, (slotWidth ? slotWidth - (capsule ? 2 + 2 * CAPSULE_PAD : 6) : 64) - marks),
+    maxWidth: line.width,
   };
   // An empty or locked seat is the pouf in the room's seat color (a pending invite keeps the gold bubble); the host's
   // own photo sits in the gold host frame unless they wear a VIP or shop frame.
@@ -296,7 +297,7 @@ export function Seat({
               <Ionicons name={modMuted ? 'mic-off' : 'mic-off-outline'} size={10} color="#fff" />
             </View>
           )}
-          {reaction && user && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} size={size} still={still} />}
+          {reaction && user && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} loop={reaction.loop} size={size} room={slotWidth} still={still} />}
         </Animated.View>
         {mini ? (
           // Küçült: only the mic's number (the host's crown, a staff member's mark), so the strip stays one short line per row.
@@ -304,12 +305,12 @@ export function Seat({
         ) : (
           <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3 }, capsule && styles.nameCapsule]}>
             {host && <Icon3D name="crown" size={mark} />}
-            {user && <RoleIcon mark={staff} size={mark} />}
+            {user && line.staff && <RoleIcon mark={staff} size={mark} />}
             {/* Not scaled with the phone's text size: the stage is fitted to this line's height (lib/seat-fit nameLine). */}
             <Text style={[styles.seatName, name, !user && { color: colors.textDim, fontWeight: '500' }]} numberOfLines={1} maxFontSizeMultiplier={1}>
               {user ? user.name : invitee && !locked ? 'Davet' : `${index + 1}`}
             </Text>
-            {user && rank?.badge && <RankBadge tier={rank.tier} size={mark} />}
+            {line.rank && rank && <RankBadge tier={rank.tier} size={mark} />}
             {tick && <VerifiedBadge size={11} />}
           </View>
         )}
@@ -387,9 +388,9 @@ export function PkPoints({ value, still, width = 64, cilve }: { value: number; s
 /**
  * `pre`: pictures that flash by before `emoji` settles (the die tumbling, Taş Kağıt Makas shuffling its hands). `badge`:
  * a short result under the picture (the dice's number, the hand's name), shown `badgeAt` ms in. `ms`: how long it all
- * stays. `art`: a Hareketli item's picture (lib/animations), drawn instead of `emoji` (then its name).
+ * stays. `loop`: a Sahne one repeats meanwhile (a duet waiting for its answer). `art`: a Hareketli item's picture (lib/animations), drawn instead of `emoji` (then its name).
  */
-export type SeatReactionData = { emoji: string; key: number; art?: Asset; pre?: string[]; badge?: string; badgeAt?: number; ms?: number };
+export type SeatReactionData = { emoji: string; key: number; art?: Asset; pre?: string[]; badge?: string; badgeAt?: number; ms?: number; loop?: boolean };
 /** The pop-in and three beats of a seat reaction; anything longer is held on the avatar before it fades. */
 const BEAT_MS = 2600;
 /** How long a seat reaction stays: the beats plus two seconds held on the avatar (the owner asked for 2 s more). */
@@ -403,7 +404,7 @@ const SHUFFLE_STEP_MS = 170;
  * Hareketli picture covers the photo and stays on it; an animated sticker (the Emoji tab) plays over and over instead
  * of beating; a Sahne one plays once. A plain emoji is smaller and rises as it goes.
  */
-export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0, ms = REACTION_MS }: { emoji: string; size: number; still?: boolean } & Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms'>) {
+export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0, ms = REACTION_MS, loop, room }: { emoji: string; size: number; still?: boolean; room?: number } & Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms' | 'loop'>) {
   // The shuffle before the result: one picture after another, then `emoji` (reduced motion shows the result at once).
   const shuffle = still ? 0 : (pre?.length ?? 0);
   const [step, setStep] = useState(0);
@@ -423,6 +424,9 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
   const id = art ? null : stickerIdOf(emoji);
   const cover = !!art || !!id;
   const moving = !!id && isAnimatedSticker(id);
+  // Sahne stands on the mic, larger than the photo, but inside its own slot: two neighbours never overlap (owners, 2 Dec 2026).
+  const stage = isStageArt(id);
+  const stageSize = Math.round(Math.min(size * 1.4, room ?? size * 1.3));
   const [v] = useState(() => new Animated.Value(still ? 1 : 0));
   useEffect(() => {
     if (still) {
@@ -454,14 +458,15 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
       accessibilityLabel={`Emoji: ${emoji}`}
       style={{
         position: 'absolute',
-        width: size * 1.2,
-        height: size * 1.2,
+        width: stage ? stageSize : size * 1.2,
+        height: stage ? stageSize : size * 1.2,
+        ...(stage ? { bottom: -2 } : null),
         alignItems: 'center',
         justifyContent: 'center',
         opacity: v.interpolate({ inputRange: [0, 0.2, 1, 1.15, 1.7, 2], outputRange: [0, 1, 1, 1, 1, 0] }),
         transform: [
           { scale: v.interpolate({ inputRange: [0, 1, 1.15, 2], outputRange: [0.2, 1, 1.12, cover ? 1.06 : 1.3] }) },
-          { rotate: v.interpolate({ inputRange: [0, 1, 1.15, 2], outputRange: ['-20deg', '0deg', '8deg', '0deg'] }) },
+          { rotate: v.interpolate({ inputRange: [0, 1, 1.15, 2], outputRange: [stage ? '0deg' : '-20deg', '0deg', '8deg', '0deg'] }) },
           { translateY: v.interpolate({ inputRange: [0, 1, 1.15, 2], outputRange: [size * 0.3, 0, -2, cover ? 0 : -size * 0.35] }) },
         ],
       }}
@@ -470,7 +475,7 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
         <AssetView asset={art} size={size * 1.12} />
       ) : (
         // A new picture is a new player (each step of a shuffle, then the result), so the result always draws and plays.
-        <ReactionArt key={shown} emoji={shown} size={size * (cover ? 1.12 : 0.95)} play={still ? 'still' : isStage(id) ? 'once' : 'loop'} />
+        <ReactionArt key={shown} emoji={shown} size={stage ? stageSize : size * (cover ? 1.12 : 0.95)} play={still ? 'still' : loop ? 'loop' : isStageSticker(id) ? 'once' : 'loop'} />
       )}
       {badge && badgeOn && (
         <View style={[styles.resultBadge, { bottom: -size * 0.06 }]} accessibilityLabel={`Sonuç: ${badge}`}>

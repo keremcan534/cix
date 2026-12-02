@@ -5,7 +5,7 @@
 // version changes; a clip nothing lists any more is deleted.
 //
 // Fetching ahead: one clip at a time in the background after the catalog is read, unless Düşük veri modu is on;
-// then a clip is fetched the first time it's needed. A clip that isn't on the phone yet plays the code-drawn effect
+// then (and always for a Dans Pisti level's dancers) a clip is fetched the first time it's needed. A clip that isn't on the phone yet plays the code-drawn effect
 // instead (components/fx/video-fx), so a gift is never held up by a download.
 import * as FileSystem from 'expo-file-system/legacy';
 import { useSyncExternalStore } from 'react';

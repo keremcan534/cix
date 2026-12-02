@@ -17,11 +17,12 @@ export type PickedAudio = { uri: string; name: string; size?: number | null; mim
 /**
  * What the owner, admins and DJs do to the room's music (server/api/music.mjs): add tracks of my library to the
  * list; play one now (older apps' "Çal"); a row now (jump), next (top) or off the list (remove); next, previous,
- * pause, resume; the repeat mode; stop (the music stops, the list stays: "Kapat"); clear (the list empties too).
+ * pause, resume; the repeat mode; stop (the music stops, the list stays: "Kapat"); clear (the list empties too);
+ * dance: a ready-made song (lib/live/dance) now, round and round, and the room's Dans Pisti with it.
  */
 export type MusicAction =
   | { action: 'add'; tracks: string[] }
-  | { action: 'play' | 'add'; track: string }
+  | { action: 'play' | 'add' | 'dance'; track: string }
   | { action: 'jump' | 'top' | 'remove'; key: string }
   | { action: 'skip' | 'prev' | 'pause' | 'resume' | 'stop' | 'clear' }
   | { action: 'repeat'; mode: MusicRepeat };

@@ -13,8 +13,7 @@ import { type Sticker } from '@/data/catalog';
 import { isLive, isSentAnim, useAnimations } from '@/lib/animations';
 import { VIP_SOON, animIdOf, animKey, emojiTabPacks, favourites, lastTab, notePick, openTab, panelTabs, pickCounts, setLastTab, type PanelKind, type PanelTab } from '@/lib/emoji-panel';
 import { useLiveCatalog } from '@/lib/live/catalog-live';
-import { livePackOf, livePacks, liveSticker } from '@/lib/live/emoji-live';
-import { isStage } from '@/lib/stage-emoji';
+import { isStageSticker, livePackOf, livePacks, liveSticker } from '@/lib/live/emoji-live';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { showAlert } from '@/lib/alert';
 import { useApp } from '@/store';
@@ -100,7 +99,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   useEffect(() => swipe.set(step));
 
   // VIP's packs are "Yakında" (lib/emoji-panel VIP_SOON): one I don't have yet is shown, never opened or bought.
-  const soon = VIP_SOON && kind === 'vip' && locked;
+  const soon = locked && (pack?.stage ? !!pack.soon : VIP_SOON && kind === 'vip');
   const pick = (e: string) => {
     if (locked) return;
     rememberEmoji(e);
@@ -154,7 +153,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   /** A Hamle pick does something, so it says what: its name under the picture. */
   const moveCell = (x: Sticker) => (
     <Pressable key={x.id} onPress={() => pick(stickerToken(x.id))} style={styles.moveCell} accessibilityRole="button" accessibilityLabel={x.name}>
-      {art(x, isStage(x.id) ? 60 : 40)}
+      {art(x, isStageSticker(x.id) ? 60 : 40)}
       <Text style={styles.moveName} numberOfLines={2}>
         {x.name}
       </Text>
@@ -324,7 +323,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
             if (err) showAlert('Açılamadı', err);
           }}
         >
-          <Text style={{ color: '#fff', fontWeight: '700' }}>{pack.minVip && !pack.price ? `VIP ${pack.minVip} ile açılır` : `Çıkartma paketini aç · 🪙 ${pack.price}`}</Text>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>{pack.minVip && !pack.price ? `VIP ${pack.minVip} ile açılır` : `${pack.stage ? 'Sahne' : 'Çıkartma'} paketini aç · 🪙 ${pack.price}`}</Text>
         </Pressable>
       )}
     </View>

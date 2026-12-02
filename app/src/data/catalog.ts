@@ -182,6 +182,8 @@ export type StickerPack = {
   animated?: boolean;
   /** Only in a room's emoji panel (Hamle: its picks act on the mics), never in a chat's panel or the shop. */
   roomOnly?: boolean;
+  /** Sahne: sent only by someone on a mic, plays once over their photo; may be sold (its tab in the room's panel). */
+  stage?: boolean;
   /** No longer offered (neither the emoji panel nor the shop shows it); kept so stickers already sent still draw. */
   retired?: boolean;
   /** "Yakında" (owners, 25 Nov 2026): on Çarşı's shelf with the tag, not sold; the server's Yönetim › Emojiler says. */
@@ -515,6 +517,7 @@ export const STICKER_PACKS: StickerPack[] = [
     name: 'Sahne',
     price: 0,
     roomOnly: true,
+    stage: true,
     stickers: [
       st('sahne-dj-panda', 'DJ Panda', '🐼'),
       st('sahne-zip-zip-tavsan', 'Zıp Zıp Tavşan', '🐰'),
@@ -522,9 +525,28 @@ export const STICKER_PACKS: StickerPack[] = [
       st('sahne-civciv-shuffle', 'Civciv Shuffle', '🐤'),
       st('sahne-minik-ejderha', 'Minik Ejderha', '🦖'),
       st('sahne-dansci-ayicik', 'Dansçı Ayıcık', '🐻'),
-      st('sahne-yakutun-nabzi', 'Yakutun Nabzı', '❤️'),
-      st('sahne-ates-dalgasi', 'Ateş Dalgası', '🔥'),
-      st('sahne-patron-aura', 'Patron Aura', '👑'),
+      st('sahne-dj-ahtapot', 'DJ Ahtapot', '🐙'),
+      st('sahne-disco-penguen', 'Disco Penguen', '🐧'),
+      st('sahne-uykucu-koala', 'Uykucu Koala', '🐨'),
+      st('sahne-sarkici-kurbaga', 'Şarkıcı Kurbağa', '🐸'),
+      st('sahne-amigo-civciv', 'Amigo Civciv', '🐤'),
+      st('sahne-mini-aslan', 'Mini Aslan', '🦁'),
+      st('sahne-uzay-diskosu', 'Uzay Diskosu', '🚀'),
+      st('sahne-parti-baslasin', 'Parti Başlasın', '🎉'),
+      st('sahne-cak-beslik', 'Çak Beşlik', '🙌'),
+      st('sahne-ritim-dueti', 'Ritim Düeti', '🎶'),
+      st('sahne-bir-cay', 'Bir Çayımı İç', '☕'),
+      st('sahne-barisalim-mi', 'Barışalım mı', '🌹'),
+      st('sahne-kahkaha', 'Kahkaha Bulaşıcıdır', '🤣'),
+      st('sahne-roman-havasi', 'Roman Havası', '🎻'),
+      st('sahne-halay', 'Halay', '💃'),
+      st('sahne-ankara-misket', 'Ankara Misketi', '🎉'),
+      st('sahne-zeybek', 'Zeybek', '🦅'),
+      st('sahne-horon', 'Horon', '🌊'),
+      st('sahne-kolbasti', 'Kolbastı', '🎉'),
+      st('sahne-halay-cek', 'Halay Çek (eşli)', '🤝'),
+      st('sahne-horon-cek', 'Horon Çek (eşli)', '🤝'),
+      st('sahne-surpriz-kutusu', 'Sürpriz Kutusu', '🎁'),
     ],
   },
 ];

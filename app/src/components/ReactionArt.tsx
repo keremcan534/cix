@@ -17,8 +17,9 @@ import { Image, StyleSheet, View, type StyleProp, type TextStyle } from 'react-n
 
 import { Text } from '@/components/text';
 import { LottieSticker, type StickerPlay } from '@/components/lottie-sticker';
+import { StageDancer, type DancerArt } from '@/components/stage-dancer';
 import { SpriteSticker, type SpriteArt } from '@/components/sprite-sticker';
-import { liveSticker, stickerArt } from '@/lib/live/emoji-live';
+import { isStageSticker, liveSticker, stickerArt } from '@/lib/live/emoji-live';
 import { bigEmojiSize, emojiOnlyCount, emojiRuns } from '@/lib/emoji-text';
 import { mentionRuns } from '@/lib/room-mention';
 import { MIRRORED_ART, MOVE_ART } from '@/lib/room-moves';
@@ -216,15 +217,63 @@ const ANIM: Record<string, () => object> = {
   'hamle-opucuk-sol': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-opucuk-sag': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-tkm': () => require('../../assets/reactions/duygu/hamle-tas.json'),
-  'sahne-dj-panda': () => require('../../assets/reactions/sahne/sahne-dj-panda.json'),
-  'sahne-zip-zip-tavsan': () => require('../../assets/reactions/sahne/sahne-zip-zip-tavsan.json'),
-  'sahne-disco-kedi': () => require('../../assets/reactions/sahne/sahne-disco-kedi.json'),
-  'sahne-civciv-shuffle': () => require('../../assets/reactions/sahne/sahne-civciv-shuffle.json'),
-  'sahne-minik-ejderha': () => require('../../assets/reactions/sahne/sahne-minik-ejderha.json'),
-  'sahne-dansci-ayicik': () => require('../../assets/reactions/sahne/sahne-dansci-ayicik.json'),
-  'sahne-yakutun-nabzi': () => require('../../assets/reactions/sahne/sahne-yakutun-nabzi.json'),
-  'sahne-ates-dalgasi': () => require('../../assets/reactions/sahne/sahne-ates-dalgasi.json'),
-  'sahne-patron-aura': () => require('../../assets/reactions/sahne/sahne-patron-aura.json'),
+  'sahne-cak-beslik': () => require('../../assets/reactions/sahne/sahne-cak-beslik.json'),
+  'sahne-ritim-dueti': () => require('../../assets/reactions/sahne/sahne-ritim-dueti.json'),
+  // The duets' other phases (lib/stage-emoji DUETS).
+  'sahne-cak-beslik-cevap': () => require('../../assets/reactions/sahne/sahne-cak-beslik-cevap.json'),
+  'sahne-cak-beslik-basari': () => require('../../assets/reactions/sahne/sahne-cak-beslik-basari.json'),
+  'sahne-cak-beslik-basari2': () => require('../../assets/reactions/sahne/sahne-cak-beslik-basari2.json'),
+  'sahne-cak-beslik-cevapsiz': () => require('../../assets/reactions/sahne/sahne-cak-beslik-cevapsiz.json'),
+  'sahne-ritim-dueti-cevap': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-cevap.json'),
+  'sahne-ritim-dueti-basari': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-basari.json'),
+  'sahne-ritim-dueti-basari2': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-basari2.json'),
+  'sahne-ritim-dueti-cevapsiz': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-cevapsiz.json'),
+};
+/** Sahne's dancers: a sheet of eight poses each, danced on the room's beat (components/stage-dancer). */
+const DANCERS: Record<string, DancerArt> = {
+  'sahne-dj-panda': { sheet: require('../../assets/reactions/sahne/sahne-dj-panda-pozlar.webp') },
+  'sahne-roman-havasi': { sheet: require('../../assets/reactions/sahne/sahne-roman-havasi-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-roman-havasi-pozlar2.webp') },
+  'sahne-halay': { sheet: require('../../assets/reactions/sahne/sahne-halay-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-halay-pozlar2.webp') },
+  'sahne-ankara-misket': { sheet: require('../../assets/reactions/sahne/sahne-ankara-misket-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-ankara-misket-pozlar2.webp') },
+  'sahne-zeybek': { sheet: require('../../assets/reactions/sahne/sahne-zeybek-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-zeybek-pozlar2.webp') },
+  'sahne-horon': { sheet: require('../../assets/reactions/sahne/sahne-horon-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-horon-pozlar2.webp') },
+  'sahne-kolbasti': { sheet: require('../../assets/reactions/sahne/sahne-kolbasti-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-kolbasti-pozlar2.webp') },
+  'sahne-disco-kedi': { sheet: require('../../assets/reactions/sahne/sahne-disco-kedi-pozlar.webp') },
+  'sahne-civciv-shuffle': { sheet: require('../../assets/reactions/sahne/sahne-civciv-shuffle-pozlar.webp') },
+  'sahne-minik-ejderha': { sheet: require('../../assets/reactions/sahne/sahne-minik-ejderha-pozlar.webp') },
+  'sahne-dansci-ayicik': { sheet: require('../../assets/reactions/sahne/sahne-dansci-ayicik-pozlar.webp') },
+  'sahne-dj-ahtapot': { sheet: require('../../assets/reactions/sahne/sahne-dj-ahtapot-pozlar.webp') },
+  'sahne-zip-zip-tavsan': { sheet: require('../../assets/reactions/sahne/sahne-zip-zip-tavsan-pozlar.webp') },
+  'sahne-disco-penguen': { sheet: require('../../assets/reactions/sahne/sahne-disco-penguen-pozlar.webp') },
+  'sahne-mini-aslan': { sheet: require('../../assets/reactions/sahne/sahne-mini-aslan-pozlar.webp') },
+  'sahne-uzay-diskosu': { sheet: require('../../assets/reactions/sahne/sahne-uzay-diskosu-pozlar.webp') },
+  'sahne-parti-baslasin': { sheet: require('../../assets/reactions/sahne/sahne-parti-baslasin-pozlar.webp') },
+  'sahne-amigo-civciv': { sheet: require('../../assets/reactions/sahne/sahne-amigo-civciv-pozlar.webp') },
+  'sahne-uykucu-koala': { sheet: require('../../assets/reactions/sahne/sahne-uykucu-koala-pozlar.webp') },
+  'sahne-sarkici-kurbaga': { sheet: require('../../assets/reactions/sahne/sahne-sarkici-kurbaga-pozlar.webp') },
+};
+const CAY: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-cay-ayi-pozlar.webp'), require('../../assets/reactions/sahne/sahne-cay-tavsan-pozlar.webp')];
+const BARIS: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-baris-tilki-pozlar.webp'), require('../../assets/reactions/sahne/sahne-baris-tavsan-pozlar.webp')];
+const KAHKAHA: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-kahkaha-panda-pozlar.webp'), require('../../assets/reactions/sahne/sahne-kahkaha-sari-pozlar.webp')];
+/** A duet's phases told with its two sheets (starter: 0–3 asking, 4–6 together, 7 alone; answerer: 0–3, then 4–7). */
+const duetStory = (id: string, [a, b]: readonly [number, number]): Record<string, DancerArt> => ({
+  [id]: { sheet: a, story: { poses: [0, 1, 2, 3], ms: 650, loop: true } },
+  [`${id}-cevap`]: { sheet: b, story: { poses: [0, 1, 2, 3], ms: 650 } },
+  [`${id}-basari`]: { sheet: a, story: { poses: [4, 5, 6, 4, 6], ms: 600, loop: true } },
+  [`${id}-basari2`]: { sheet: b, story: { poses: [4, 5, 6, 7], ms: 750, loop: true } },
+  [`${id}-cevapsiz`]: { sheet: a, story: { poses: [7], ms: 1_000 } },
+});
+const STORIES: Record<string, DancerArt> = {
+  ...duetStory('sahne-bir-cay', CAY),
+  ...duetStory('sahne-barisalim-mi', BARIS),
+  ...duetStory('sahne-kahkaha', KAHKAHA),
+  'sahne-surpriz-kutusu': { sheet: require('../../assets/reactions/sahne/sahne-surpriz-kutusu-pozlar.webp'), story: { poses: [0, 1, 2, 3, 4, 5, 6, 7], ms: 1_000 } },
+};
+/** The folk dances with a partner: the starter's dancer and the answerer's, each on their own mic, on the room's beat. */
+const danceTogether = (id: string, a: DancerArt, b: DancerArt): Record<string, DancerArt> => ({ [id]: a, [`${id}-cevap`]: b, [`${id}-basari`]: a, [`${id}-basari2`]: b, [`${id}-cevapsiz`]: a });
+const TOGETHER: Record<string, DancerArt> = {
+  ...danceTogether('sahne-halay-cek', DANCERS['sahne-halay'], { sheet: require('../../assets/reactions/sahne/sahne-halay-es-pozlar.webp') }),
+  ...danceTogether('sahne-horon-cek', DANCERS['sahne-horon'], { sheet: require('../../assets/reactions/sahne/sahne-horon-es-pozlar.webp') }),
 };
 /** Sahne's stills (the panel, reduced motion): some of the animations open empty, so their first frame says nothing. */
 const STAGE_STILL: Record<string, number> = {
@@ -234,9 +283,28 @@ const STAGE_STILL: Record<string, number> = {
   'sahne-civciv-shuffle': require('../../assets/reactions/sahne/sahne-civciv-shuffle.webp'),
   'sahne-minik-ejderha': require('../../assets/reactions/sahne/sahne-minik-ejderha.webp'),
   'sahne-dansci-ayicik': require('../../assets/reactions/sahne/sahne-dansci-ayicik.webp'),
-  'sahne-yakutun-nabzi': require('../../assets/reactions/sahne/sahne-yakutun-nabzi.webp'),
-  'sahne-ates-dalgasi': require('../../assets/reactions/sahne/sahne-ates-dalgasi.webp'),
-  'sahne-patron-aura': require('../../assets/reactions/sahne/sahne-patron-aura.webp'),
+  'sahne-dj-ahtapot': require('../../assets/reactions/sahne/sahne-dj-ahtapot.webp'),
+  'sahne-disco-penguen': require('../../assets/reactions/sahne/sahne-disco-penguen.webp'),
+  'sahne-uykucu-koala': require('../../assets/reactions/sahne/sahne-uykucu-koala.webp'),
+  'sahne-sarkici-kurbaga': require('../../assets/reactions/sahne/sahne-sarkici-kurbaga.webp'),
+  'sahne-amigo-civciv': require('../../assets/reactions/sahne/sahne-amigo-civciv.webp'),
+  'sahne-mini-aslan': require('../../assets/reactions/sahne/sahne-mini-aslan.webp'),
+  'sahne-uzay-diskosu': require('../../assets/reactions/sahne/sahne-uzay-diskosu.webp'),
+  'sahne-parti-baslasin': require('../../assets/reactions/sahne/sahne-parti-baslasin.webp'),
+  'sahne-cak-beslik': require('../../assets/reactions/sahne/sahne-cak-beslik.webp'),
+  'sahne-ritim-dueti': require('../../assets/reactions/sahne/sahne-ritim-dueti.webp'),
+  'sahne-bir-cay': require('../../assets/reactions/sahne/sahne-bir-cay.webp'),
+  'sahne-barisalim-mi': require('../../assets/reactions/sahne/sahne-barisalim-mi.webp'),
+  'sahne-kahkaha': require('../../assets/reactions/sahne/sahne-kahkaha.webp'),
+  'sahne-roman-havasi': require('../../assets/reactions/sahne/sahne-roman-havasi.webp'),
+  'sahne-halay': require('../../assets/reactions/sahne/sahne-halay.webp'),
+  'sahne-ankara-misket': require('../../assets/reactions/sahne/sahne-ankara-misket.webp'),
+  'sahne-zeybek': require('../../assets/reactions/sahne/sahne-zeybek.webp'),
+  'sahne-horon': require('../../assets/reactions/sahne/sahne-horon.webp'),
+  'sahne-kolbasti': require('../../assets/reactions/sahne/sahne-kolbasti.webp'),
+  'sahne-halay-cek': require('../../assets/reactions/sahne/sahne-halay-cek.webp'),
+  'sahne-horon-cek': require('../../assets/reactions/sahne/sahne-horon-cek.webp'),
+  'sahne-surpriz-kutusu': require('../../assets/reactions/sahne/sahne-surpriz-kutusu.webp'),
 };
 /** The Penguen pack: a sheet of frames and a still per sticker (components/sprite-sticker). */
 const SPRITES: Record<string, SpriteArt> = {
@@ -269,7 +337,7 @@ const SPRITES: Record<string, SpriteArt> = {
 /** Whether a sticker moves (an animation or a sheet of frames, not a picture); a picture from the server decides for it. */
 export const isAnimatedSticker = (id: string) => {
   const art = stickerArt(id);
-  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES;
+  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES || id in DANCERS || id in STORIES || id in TOGETHER;
 };
 
 export const REACTION_TAB_ANIMATED = require('../../assets/reactions/tepki-sekme-hareketli.png');
@@ -278,7 +346,7 @@ export const EMOJI_PACKS_ICON = require('../../assets/reactions/magaza-emoji-pak
 export const stickerArtOf = (id: string): number | undefined => SRC[id] ?? SPRITES[id]?.still ?? STAGE_STILL[id];
 
 /** The stickers of a stickers-only message (at most 3), or null for anything else. */
-export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || !!stickerArt(id));
+export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || id in DANCERS || id in STORIES || id in TOGETHER || !!stickerArt(id));
 
 /** Text for previews (inbox, notifications): sticker tokens become their names. */
 export const messagePreview = (text: string) => stickerText(text, (id) => liveSticker(id)?.name);
@@ -311,12 +379,15 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   const sticker = liveSticker(id) ?? MOVE_ART[id];
   // A picture from Yönetim › Emojiler: an admin's sticker, or one of the app's given another.
   const remote = stickerArt(id);
-  if (remote?.kind === 'lottie') return <LottieSticker source={remoteSource(remote.url)} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
+  if (remote?.kind === 'lottie') return <LottieSticker source={remoteSource(remote.url)} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} stillAt={isStageSticker(id) ? 0.4 : undefined} />;
   if (remote) return <Image source={remoteSource(remote.url)} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const sprite = SPRITES[id];
   if (sprite) return <SpriteSticker art={sprite} size={size} play={play} label={sticker?.name} />;
-  const still = play === 'still' ? STAGE_STILL[id] : undefined;
+  // A duet's other phases have no picture of their own: its start's.
+  const still = play === 'still' ? STAGE_STILL[id.replace(/-(cevap|basari2?|cevapsiz)$/, '')] : undefined;
   if (still) return <Image source={still} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
+  const dancer = DANCERS[id] ?? STORIES[id] ?? TOGETHER[id];
+  if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;
   const anim = ANIM[id];
   if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
   if (!src) return <Text style={{ fontSize: Math.round(size * 0.82), lineHeight: Math.round(size * 1.05) }}>{sticker?.emoji ?? '❔'}</Text>;

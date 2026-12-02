@@ -21,7 +21,7 @@
 //        as if uploaded (link-fetch.mjs), for create and update to take with artLink
 //
 // A sticker's picture is a stored file (media.mjs kind stickerart, uploaded first): a transparent PNG or WebP, square
-// or nearly, 96–1024 px, or a Lottie animation (its JSON, at most 10 s, its pictures inside it), at most 512 KB.
+// or nearly, 96–1024 px, or a Lottie animation (its JSON, at most 10 s, its pictures inside it), at most 1 MB.
 //
 // What the phones get: GET /api/catalog?emoji=1 → `emoji: { packs, gone }` (emojiCatalog): every pack in its order as
 // it is now, each with its stickers in their order; a sticker's `art` ({ url, kind }) only where the app has no picture
@@ -38,7 +38,7 @@ import { imageInfo } from './custom-gifts.mjs';
 import { download, linkOf } from './link-fetch.mjs';
 import { keyOf, kindMax, readStored, removeFiles, storageOn, storeFile, verifyUpload } from './media.mjs';
 import { panelDetail } from './panel.mjs';
-import { EMOJI_TAB_PACKS, PACKS_BY_ID, STICKERS_BY_ID, STICKER_PACKS } from './stickers.mjs';
+import { EMOJI_TAB_PACKS, GONE_STICKERS, PACKS_BY_ID, STICKERS_BY_ID, STICKER_PACKS } from './stickers.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -89,6 +89,7 @@ const packRow = (r) =>
     enabled: r.enabled,
     // Yakında (128): null "as the default" (an app's pack that is sold or opened by VIP: yes; any other: no).
     soon: r.soon ?? null,
+    stage: r.stage === true,
     sort: num(r.sort),
     deleted: !!r.deleted_at,
     updatedAt: r.updated_at,
@@ -103,7 +104,7 @@ const stickerRow = (r) =>
     emoji: r.emoji,
     enabled: r.enabled,
     sort: num(r.sort),
-    art: r.art_url ? Object.freeze({ url: r.art_url, kind: r.art_kind }) : null,
+    art: r.art_url ? Object.freeze({ url: r.art_url, kind: r.art_kind, ...(r.art_ms ? { ms: Number(r.art_ms) } : {}) }) : null,
     artLink: r.art_link ?? null,
     deleted: !!r.deleted_at,
     updatedAt: r.updated_at,
@@ -157,10 +158,11 @@ const appPackOf = (base, o) => ({
   soon: o?.soon ?? (PACKS_SOON && (base.price > 0 || !!base.minVip)),
   sort: o?.sort ?? PACK_SORT.get(base.id),
   roomOnly: base.roomOnly,
+  stage: base.stage,
   animated: base.animated,
   row: o ?? null,
 });
-const customPackOf = (r) => ({ id: r.id, builtin: false, name: r.name, price: r.price, minVip: r.minVip, enabled: r.enabled, soon: r.soon === true, sort: r.sort, roomOnly: false, animated: false, row: r });
+const customPackOf = (r) => ({ id: r.id, builtin: false, name: r.name, price: r.price, minVip: r.minVip, enabled: r.enabled, soon: r.soon === true, sort: r.sort, roomOnly: r.stage, stage: r.stage, animated: false, row: r });
 /** One of the app's stickers as it is now; `art` only when it was replaced. */
 const appStickerOf = (base, packId, o) => ({
   id: base.id,
@@ -208,32 +210,33 @@ export function emojiCatalog() {
     price: p.price,
     minVip: p.minVip,
     ...(p.roomOnly ? { roomOnly: true } : {}),
+    ...(p.stage ? { stage: true } : {}),
     ...(p.animated ? { animated: true } : {}),
     ...(p.enabled ? {} : { off: true }),
     // On Çarşı's shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
     ...(p.soon ? { soon: true } : {}),
     ...(p.builtin ? {} : { custom: true }),
-    stickers: p.stickers.map((s) => ({
+    stickers: [...p.stickers.map((s) => ({
       id: s.id,
       name: s.name,
       emoji: s.emoji,
-      ...(s.art ? { art: { url: s.art.url, kind: s.art.kind } } : {}),
+      ...(s.art ? { art: { url: s.art.url, kind: s.art.kind, ...(s.art.ms ? { ms: s.art.ms } : {}) } } : {}),
       ...(s.enabled ? {} : { off: true }),
       ...(s.builtin ? {} : { custom: true }),
-    })),
+    })), ...(GONE_STICKERS[p.id] ?? []).map((s) => ({ ...s, off: true }))],
   }));
   const gone = [...snap.stickers.values()].filter((r) => !r.builtin && r.deleted).map((r) => ({ id: r.id, name: r.name, emoji: r.emoji }));
   return { packs, gone };
 }
 
 /**
- * The shop's item for 'pack-<id>' as the pack is now: one with a price, on the shelves, not a room's own (Hamle). null
+ * The shop's item for 'pack-<id>' as the pack is now: one with a price, on the shelves, not Hamle (a Sahne pack may be sold: its tab in the room's panel sells it). null
  * for a pack that isn't for sale; undefined for a sku that isn't a pack's. `any`: the pack whatever it is (a grant).
  */
 export function packItem(sku, { any = false } = {}) {
   if (typeof sku !== 'string' || !sku.startsWith('pack-')) return undefined;
   const p = packOf(sku.slice(5));
-  if (!p || (!any && (!p.enabled || p.soon || p.roomOnly || p.price <= 0))) return null;
+  if (!p || (!any && (!p.enabled || p.soon || (p.roomOnly && !p.stage) || p.price <= 0))) return null;
   return Object.freeze({ sku, kind: 'sticker', name: p.name, price: p.price, days: null, minVip: p.minVip, tier: null, ...(p.soon ? { soon: true } : {}) });
 }
 /** Every pack's sku, in the packs' order (the shop lists those packItem sells). */
@@ -277,11 +280,10 @@ async function checkArt(url) {
   await verifyUpload(url, 'stickerart');
   const kind = key.endsWith('.json') ? 'lottie' : 'image';
   // A stand-in storage (most tests) has nothing to read.
-  if (env.UPLOAD_VERIFY === '0') return kind;
+  if (env.UPLOAD_VERIFY === '0') return { kind, ms: null };
   const buf = await readStored(key, EMOJI_LIMITS.artBytes);
   if (kind === 'lottie') {
-    lottieInfo(buf);
-    return kind;
+    return { kind, ms: Math.max(1, Math.round(lottieInfo(buf).ms)) };
   }
   const info = imageInfo(buf);
   if (!info) throw new HttpError(400, 'Resim PNG ya da WebP olmalı');
@@ -290,8 +292,13 @@ async function checkArt(url) {
   if (Math.min(w, h) < L.artMinPx || Math.max(w, h) > L.artMaxPx) throw new HttpError(400, `Resim ${L.artMinPx}–${L.artMaxPx} piksel olmalı (bu ${w} × ${h})`);
   if (Math.max(w, h) / Math.min(w, h) > 1.25) throw new HttpError(400, `Resim kare olmalı (bu ${w} × ${h})`);
   if (!info.alpha) throw new HttpError(400, 'Resim saydam olmalı: arka planı silinmiş PNG ya da WebP yükle');
-  return kind;
+  return { kind, ms: null };
 }
+
+/** A Sahne animation is a Lottie one: it plays once on the mic. */
+const stageArt = (pack, kind) => {
+  if (pack?.stage && kind !== 'lottie') throw new HttpError(400, 'Sahne animasyonu Lottie (JSON) olmalı');
+};
 
 // --- Admin -----------------------------------------------------------------------------------------------------
 async function admin(req) {
@@ -433,6 +440,7 @@ function packView(p, owned) {
     soon: p.soon,
     sort: p.sort,
     roomOnly: p.roomOnly,
+    stage: p.stage,
     animated: p.animated,
     // The free packs drawn inside the emoji panel's Emoji tab (Duygular, Müzik, Hamle) rather than a tab of their own.
     emojiTab: EMOJI_TAB_PACKS.includes(p.id),
@@ -486,14 +494,16 @@ export const emojiRoutes = {
     const price = priceOf(b.price);
     const minVip = vipOf(b.minVip);
     const enabled = b.enabled === undefined ? true : enabledOf(b.enabled);
+    // A Sahne pack: room only, sent from a mic; set when it is made and never changed.
+    if (b.stage !== undefined && typeof b.stage !== 'boolean') throw new HttpError(400, 'Sahne paketi: evet ya da hayır olmalı');
     packNameFree(name, null);
     if (allPacks().length >= EMOJI_LIMITS.packsMax) throw new HttpError(400, `En çok ${EMOJI_LIMITS.packsMax} paket olabilir`);
     const id = await saving(() =>
       tx(async (c) => {
         const id = `ep${(await c.query("SELECT nextval('emoji_ids') AS n")).rows[0].n}`;
         const r = await c.query(
-          'INSERT INTO emoji_packs (id, name, price, min_vip, enabled, sort, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING *',
-          [id, name, price, minVip, enabled, firstPackSort(), a.id],
+          'INSERT INTO emoji_packs (id, name, price, min_vip, enabled, sort, created_by, updated_by, stage) VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8) RETURNING *',
+          [id, name, price, minVip, enabled, firstPackSort(), a.id, b.stage === true ? true : null],
         );
         await audited(c, a, 'emoji.pack_create', { pack: id, after: auditOf(r.rows[0]) }, req);
         return id;
@@ -520,7 +530,7 @@ export const emojiRoutes = {
     }
     if (b.price !== undefined) {
       const price = priceOf(b.price);
-      if (price > 0 && cur.roomOnly) throw new HttpError(400, `${base.name} odanın kendi paketi: satılmaz`);
+      if (price > 0 && cur.roomOnly && !cur.stage) throw new HttpError(400, `${base.name} odanın kendi paketi: satılmaz`);
       cols.price = as(price, base?.price);
     }
     if (b.minVip !== undefined) cols.min_vip = as(vipOf(b.minVip), base?.minVip);
@@ -621,20 +631,21 @@ export const emojiRoutes = {
     writeLimit(a);
     const b = await readJson(req, 4096);
     const pack = livePack(packId(b.pack));
-    if (pack.roomOnly) throw new HttpError(400, `${PACKS_BY_ID.get(pack.id).name} paketine çıkartma eklenmez: yalnız uygulamanın kendi çıkartmaları durur`);
+    if (pack.roomOnly && !pack.stage) throw new HttpError(400, `${PACKS_BY_ID.get(pack.id).name} paketine çıkartma eklenmez: yalnız uygulamanın kendi çıkartmaları durur`);
     if (pack.stickers.length >= EMOJI_LIMITS.stickersMax) throw new HttpError(400, `Bir pakette en çok ${EMOJI_LIMITS.stickersMax} çıkartma olabilir`);
     const name = nameOf(b.name);
     const emoji = emojiOf(b.emoji, '🙂');
     const enabled = b.enabled === undefined ? true : enabledOf(b.enabled);
     if (typeof b.art !== 'string' || !b.art) throw new HttpError(400, 'Resmi önce yükle');
-    const kind = await checkArt(b.art);
+    const { kind, ms } = await checkArt(b.art);
+    stageArt(pack, kind);
     const link = linkField(b.artLink) ?? null;
     const id = await tx(async (c) => {
       const id = `es${(await c.query("SELECT nextval('emoji_ids') AS n")).rows[0].n}`;
       const r = await c.query(
-        `INSERT INTO emoji_stickers (id, pack_id, name, emoji, enabled, sort, art_url, art_kind, art_link, created_by, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) RETURNING *`,
-        [id, pack.id, name, emoji, enabled, lastSort(pack.id), b.art, kind, link, a.id],
+        `INSERT INTO emoji_stickers (id, pack_id, name, emoji, enabled, sort, art_url, art_kind, art_link, created_by, updated_by, art_ms)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11) RETURNING *`,
+        [id, pack.id, name, emoji, enabled, lastSort(pack.id), b.art, kind, link, a.id, ms],
       );
       await audited(c, a, 'emoji.sticker_create', { sticker: id, after: auditOf(r.rows[0]) }, req);
       return id;
@@ -654,7 +665,10 @@ export const emojiRoutes = {
     const cols = {};
     if (b.pack !== undefined) {
       const to = livePack(packId(b.pack));
-      if (to.roomOnly || (base?.pack.roomOnly && to.id !== base.pack.id)) throw new HttpError(400, `${to.roomOnly ? PACKS_BY_ID.get(to.id).name : base.pack.name} çıkartmaları yalnız kendi paketinde durur`);
+      const from = packOf(cur.pack);
+      // Hamle's stay in Hamle; a Sahne animation goes only to another Sahne pack, and nothing else into one.
+      if (to.id !== cur.pack && ((to.roomOnly && !to.stage) || (from?.roomOnly && !from.stage))) throw new HttpError(400, `${(to.stage || !to.roomOnly ? from : to).name} çıkartmaları yalnız kendi paketinde durur`);
+      if (to.id !== cur.pack && to.stage !== !!from?.stage) throw new HttpError(400, 'Sahne animasyonu yalnız başka bir Sahne paketine taşınır');
       if (to.id !== cur.pack) {
         if (to.stickers.length >= EMOJI_LIMITS.stickersMax) throw new HttpError(400, `Bir pakette en çok ${EMOJI_LIMITS.stickersMax} çıkartma olabilir`);
         cols.pack_id = base && to.id === base.pack.id ? null : to.id;
@@ -676,12 +690,13 @@ export const emojiRoutes = {
       if (b.art === null || (base && b.art === artUrl('stickers', id))) {
         if (!base) throw new HttpError(400, 'Çıkartmanın bir resmi olmalı');
         if (cur.art) {
-          Object.assign(cols, { art_url: null, art_kind: null, art_link: null });
+          Object.assign(cols, { art_url: null, art_kind: null, art_link: null, art_ms: null });
           drop.push(cur.art.url);
         }
       } else if (b.art !== cur.art?.url) {
-        const kind = await checkArt(b.art);
-        Object.assign(cols, { art_url: b.art, art_kind: kind, art_link: linkField(b.artLink) ?? null });
+        const { kind, ms } = await checkArt(b.art);
+        stageArt(packOf(cur.pack), kind);
+        Object.assign(cols, { art_url: b.art, art_kind: kind, art_ms: ms, art_link: linkField(b.artLink) ?? null });
         if (cur.art) drop.push(cur.art.url);
       }
     }
@@ -717,7 +732,7 @@ export const emojiRoutes = {
       if (fields.includes('enabled')) cols.enabled = null;
       if (fields.includes('sort')) cols.sort = null;
       if (fields.includes('art')) {
-        Object.assign(cols, { art_url: null, art_kind: null, art_link: null });
+        Object.assign(cols, { art_url: null, art_kind: null, art_link: null, art_ms: null });
         drop.push(r.art_url);
       }
       const next = await setRow(c, 'emoji_stickers', id, cols, a.id);

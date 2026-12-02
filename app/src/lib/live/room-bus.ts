@@ -19,16 +19,18 @@
 //    engine turns into the session's end with its reason); and someone's new look (server/api/economy.mjs
 //    announceLook: a frame worn or taken off, a new photo), with the look itself, which lib/live/looks keeps;
 //  - the room's state the server keeps on LiveKit: the room metadata (server/api/rooms.mjs pushRoomMeta: locked
-//    mics, the layout, the mic count, the mic queue and who waits in it, the room's music: server/api/music.mjs, the shared YouTube screen:
-//    server/api/room-video.mjs),
+//    mics, the layout, the mic count, the mic queue and who waits in it, the room's music: server/api/music.mjs, its
+//    Dans Pisti: server/api/dance.mjs, the shared YouTube screen: server/api/room-video.mjs),
 //    which LiveKit hands every phone on join and on each change, and a seat the owner or an admin set for me (my
 //    own `seat` attribute changed by the server).
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { isSeatColorId, type SeatColorId } from '@/data/seat-colors';
+import { beatMsOf, isBpm, parseDance, parseDanceNews, type Dance, type DanceNews } from '@/lib/dance-core';
 import type { Look } from '@/lib/live/looks';
 import type { BossNews } from '@/lib/patron-seat';
 import { parseMove, type Move } from '@/lib/room-moves';
+import { parseDuet, type DuetSignal } from '@/lib/stage-emoji';
 import { parseMarkNews, type MarkNews } from '@/lib/profile-marks';
 import { noteChat, noteSpeaking } from '@/lib/room-activity-core';
 
@@ -45,6 +47,8 @@ export type PeerSignal =
   /** A Hamle (lib/room-moves): a kiss or a punch to the mic beside the sender's, the dice, Taş Kağıt Makas. */
   | ({ t: 'act' } & Move)
   | { t: 'anim'; animationId: string }
+  /** A Sahne duet (lib/stage-emoji): started, answered, or paired by its starter. Older apps ignore it. */
+  | ({ t: 'duet' } & DuetSignal)
   /** Soru-cevap: a listener's question, and the staff's pick (the room screen takes a pick only from its staff). */
   | { t: 'q'; id: string; text: string }
   | { t: 'qpick'; id: string }
@@ -76,15 +80,18 @@ export type RoomState = {
   micQueue: boolean;
   queue: string[];
   music: RoomMusic | null;
+  /** The room's Dans Pisti while a ready-made song plays (server/api/dance.mjs); null: no floor (an older server too). */
+  dance: Dance | null;
   video: RoomVideo | null;
   /** The empty mics' color (server/api/room-seat-color.mjs, data/seat-colors); null: none written (an older server). */
   seatColor: SeatColorId | null;
 };
 /**
  * A row of the room's playlist: `key` the row (the same track can be on the list twice), `by` who added it (server
- * user id), `artist` '' when the file's name gave none.
+ * user id), `artist` '' when the file's name gave none. `bpm` (and `beatMs`, where the first beat is): a ready-made song
+ * of Dans Pisti, which goes round by itself.
  */
-export type QueueTrack = { key: string; title: string; artist: string; url: string; seconds: number; by: string; byName: string };
+export type QueueTrack = { key: string; title: string; artist: string; url: string; seconds: number; by: string; byName: string; bpm?: number; beatMs?: number };
 /** off: the list plays once; one: the playing track again and again; all: the list again from the top. */
 export type MusicRepeat = 'off' | 'one' | 'all';
 /**
@@ -125,6 +132,7 @@ const pollListeners = new Set<(roomId: string) => void>();
 const bossListeners = new Set<(roomId: string, news: BossNews) => void>();
 const lookListeners = new Set<(roomId: string, user: string, look: Look) => void>();
 const coupleListeners = new Set<(roomId: string, couple: ServerCouple) => void>();
+const danceListeners = new Set<(roomId: string, from: string, news: DanceNews) => void>();
 // Gift announcements already shown (a reliable packet can come twice around a reconnect).
 const seenGifts: number[] = [];
 // The same for paid Hareketli (their own ids: a room_animations row, not a gift_events one).
@@ -186,7 +194,7 @@ export function parseRoomState(metadata: string | undefined): RoomState | null {
     const layoutId = typeof m.layoutId === 'string' && m.layoutId.length <= 40 ? m.layoutId : null;
     const micCount = Number.isInteger(m.micCount) && (m.micCount as number) >= 1 && (m.micCount as number) <= 99 ? (m.micCount as number) : null;
     const queue = Array.isArray(m.queue) ? [...new Set(m.queue.filter((x): x is string => typeof x === 'string' && !!x && x.length <= 64))].slice(0, 50) : [];
-    return { layoutId, micCount, micQueue: m.micQueue, queue, music: parseMusic(m.music), video: parseRoomVideo(m.video), seatColor: isSeatColorId(m.seatColor) ? m.seatColor : null };
+    return { layoutId, micCount, micQueue: m.micQueue, queue, music: parseMusic(m.music), dance: parseDance(m.dance), video: parseRoomVideo(m.video), seatColor: isSeatColorId(m.seatColor) ? m.seatColor : null };
   } catch {
     return null;
   }
@@ -207,7 +215,7 @@ function parseTracks(raw: unknown): QueueTrack[] {
     const url = text(t.url, 500);
     const seconds = Number.isInteger(t.seconds) && (t.seconds as number) >= 5 && (t.seconds as number) <= 1200 ? (t.seconds as number) : null;
     if (!key || !/^\d+$/.test(key) || !title || !url || !url.startsWith('https://') || !seconds) continue;
-    out.push({ key, title, artist: text(t.artist, 80) ?? '', url, seconds, by: text(t.by, 64) ?? '', byName: text(t.byName, 80) ?? '' });
+    out.push({ key, title, artist: text(t.artist, 80) ?? '', url, seconds, by: text(t.by, 64) ?? '', byName: text(t.byName, 80) ?? '', ...(isBpm(t.bpm) && { bpm: t.bpm, beatMs: beatMsOf(t.beatMs) }) });
   }
   return out;
 }
@@ -311,6 +319,9 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
     if (!g || seenGifts.includes(g.msg.eventId)) return;
     seenGifts.push(g.msg.eventId);
     if (seenGifts.length > 200) seenGifts.shift();
+    // The floor it moved first (Dans Pisti): whoever sent it, on every phone alike.
+    const dance = parseDanceNews((raw as Record<string, unknown>).dance);
+    if (dance) danceListeners.forEach((l) => l(roomId, g.from, dance));
     signalListeners.forEach((l) => l(roomId, g.from, g.msg));
     return;
   }
@@ -332,6 +343,10 @@ export function parseSignal(raw: unknown): PeerSignal | null {
   if (m.t === 'act') {
     const move = parseMove(m);
     return move ? { t: 'act', ...move } : null;
+  }
+  if (m.t === 'duet') {
+    const d = parseDuet(m);
+    return d ? { t: 'duet', ...d } : null;
   }
   const qid = typeof m.id === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(m.id) ? m.id : null;
   if (m.t === 'q' && qid && typeof m.text === 'string' && m.text.trim()) return { t: 'q', id: qid, text: m.text.slice(0, 200) };
@@ -550,6 +565,12 @@ export function onServerCouple(roomId: string, fn: (couple: ServerCouple) => voi
   const l = (r: string, c: ServerCouple) => r === roomId && fn(c);
   coupleListeners.add(l);
   return () => void coupleListeners.delete(l);
+}
+/** A gift moved this room's Dans Pisti (`from`: the sender's server id); returns the unsubscribe. */
+export function onServerDance(roomId: string, fn: (from: string, news: DanceNews) => void) {
+  const l = (r: string, from: string, news: DanceNews) => r === roomId && fn(from, news);
+  danceListeners.add(l);
+  return () => void danceListeners.delete(l);
 }
 /** The server says someone in this room looks different now (`user`: their server id); returns the unsubscribe. */
 export function onServerLook(roomId: string, fn: (user: string, look: Look) => void) {

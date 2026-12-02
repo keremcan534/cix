@@ -122,6 +122,10 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/rocket',
   'POST /api/admin/rocket/config',
   'POST /api/admin/rocket/video',
+  // Dans Pisti (dance.mjs): the ready-made songs (upload kind dancemusic).
+  'GET /api/admin/dance',
+  'POST /api/admin/dance/track',
+  'POST /api/admin/dance/track/remove',
   // Canlı ayarlar (live-settings.mjs).
   'GET /api/admin/live-settings',
   'POST /api/admin/live-settings',

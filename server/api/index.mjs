@@ -121,6 +121,7 @@ import { introRoutes } from './intro-screens.mjs';
 import { TEST_ADMIN } from './test-admin.mjs';
 import { djLiveRoutes } from './dj-live.mjs';
 import { musicRoutes } from './music.mjs';
+import { danceRoutes, sendDanceFile, startDance, stopDance } from './dance.mjs';
 import { roomVideoRoutes } from './room-video.mjs';
 import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs';
 import { roomRankRoutes, startRoomRank } from './room-rank.mjs';
@@ -425,6 +426,7 @@ const routes = {
   ...bannerRoutes,
   ...introRoutes,
   ...musicRoutes,
+  ...danceRoutes,
   ...djLiveRoutes,
   ...roomVideoRoutes,
   ...roomSeatColorRoutes,
@@ -525,6 +527,7 @@ const server = http.createServer(async (req, res) => {
       if (name.startsWith('g/')) await sendCustomFx(req, res, name.slice(2));
       else if (name.startsWith('s/')) await sendShopFx(req, res, name.slice(2));
       else if (name.startsWith('r/')) await sendRocketFx(req, res, name.slice(2));
+      else if (name.startsWith('d/')) sendDanceFile(req, res, name.slice(2));
       else if (name.startsWith('art/')) sendArt(req, res, name.slice(4));
       else sendFx(req, res, name);
     } catch (e) {
@@ -606,6 +609,7 @@ function shutdown(signal) {
   stopFamilyStreamerSweep();
   stopWomanNoticeSweep();
   stopRocketSweep();
+  stopDance();
   stopDecorSweep();
   stopEventSweep();
   stopBossSweep();
@@ -666,6 +670,7 @@ startCallNoticeSweep();
 startFamilyStreamerSweep();
 startWomanNoticeSweep();
 startRocketSweep();
+startDance().catch((e) => console.error('dance start', e.message));
 startDecorSweep();
 startEventSweep();
 startBossSweep();

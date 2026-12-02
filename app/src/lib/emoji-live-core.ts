@@ -9,9 +9,9 @@
 // app's packs and stickers the answer leaves out stay as the app has them, so nothing is ever lost.
 import { STICKER_PACKS, type Sticker } from '@/data/catalog';
 
-export type StickerArtRef = { url: string; kind: 'image' | 'lottie' };
+export type StickerArtRef = { url: string; kind: 'image' | 'lottie'; /** How long an animation is, ms (Sahne). */ ms?: number };
 export type LiveSticker = { id: string; name: string; emoji: string; art?: StickerArtRef; off?: true; custom?: true };
-export type LivePack = { id: string; name: string; price: number; minVip?: number; animated?: true; roomOnly?: true; off?: true; soon?: true; custom?: true; stickers: LiveSticker[] };
+export type LivePack = { id: string; name: string; price: number; minVip?: number; animated?: true; roomOnly?: true; stage?: true; off?: true; soon?: true; custom?: true; stickers: LiveSticker[] };
 export type LiveEmoji = { packs: LivePack[]; gone: Sticker[] };
 
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -27,7 +27,7 @@ const whole = (v: unknown, min: number, max: number) => (typeof v === 'number' &
 const emojiOf = (v: unknown) => (typeof v === 'string' && v.trim() && v.length <= 16 ? v.trim() : undefined);
 export function artOf(v: unknown): StickerArtRef | undefined {
   const a = obj(v);
-  return typeof a.url === 'string' && ART_URL.test(a.url) && (a.kind === 'image' || a.kind === 'lottie') ? { url: a.url, kind: a.kind } : undefined;
+  return typeof a.url === 'string' && ART_URL.test(a.url) && (a.kind === 'image' || a.kind === 'lottie') ? { url: a.url, kind: a.kind, ...(whole(a.ms, 1, 60_000) ? { ms: a.ms as number } : {}) } : undefined;
 }
 
 const COMPILED_PACKS = new Map(STICKER_PACKS.map((p) => [p.id, p]));
@@ -40,6 +40,7 @@ const asLive = (p: (typeof STICKER_PACKS)[number], stickers = p.stickers): LiveP
   ...(p.minVip ? { minVip: p.minVip } : {}),
   ...(p.animated ? { animated: true as const } : {}),
   ...(p.roomOnly ? { roomOnly: true as const } : {}),
+  ...(p.stage ? { stage: true as const } : {}),
   ...(p.retired ? { off: true as const } : {}),
   ...(p.soon ? { soon: true as const } : {}),
   stickers: stickers.map((s) => ({ id: s.id, name: s.name, emoji: s.emoji })),
@@ -82,7 +83,9 @@ export function parseLiveEmoji(raw: unknown): LiveEmoji | null {
       price,
       ...(minVip ? { minVip } : {}),
       ...(p.animated === true || base?.animated ? { animated: true as const } : {}),
-      ...(base?.roomOnly ? { roomOnly: true as const } : {}),
+      // The admins' Sahne pack is the room's too.
+      ...(base?.roomOnly || (!base && p.stage === true) ? { roomOnly: true as const } : {}),
+      ...(base ? (base.stage ? { stage: true as const } : {}) : p.stage === true ? { stage: true as const } : {}),
       ...(p.off === true ? { off: true as const } : {}),
       // "Yakında" (Yönetim › Emojiler): on Çarşı's shelf with the tag, not sold.
       ...(p.soon === true ? { soon: true as const } : {}),
