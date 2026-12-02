@@ -51,14 +51,14 @@ GÜVENLİ BİR ORTAM
 • Uygulama yalnız 18 yaş ve üzeri içindir.
 • İstemediğin kişiyi tek dokunuşla engelle, uygunsuz davranışı şikâyet et; şikâyetler ekibimizce incelenir.
 • Oda sahipleri ve yöneticiler odayı düzenli tutmak için araçlara sahiptir.
-• Profil gizliliği, bulunduğun odayı gösterme ve kimlerin sana ulaşabileceği senin kontrolünde.
+• Profilini gizleyebilir, bulunduğun odanın görünmesini kapatabilirsin; engellediğin kişi sana ulaşamaz.
 
 Uygulama içi satın almalar isteğe bağlıdır. Uygulamayı kullanmak, odalara girmek ve sohbet etmek ücretsizdir.
 
 Görüş ve önerilerin için uygulamadaki Destek bölümünden bize yazabilirsin.
 ```
 
-(Yaklaşık 1.950 karakter; 4.000 sınırının altında. Play Console karakteri kendisi sayar, yapıştırınca kontrol edin.)
+(Yaklaşık 1.850 karakter; 4.000 sınırının altında. Play Console karakteri kendisi sayar, yapıştırınca kontrol edin.)
 
 ## Metinlerde bilerek olmayanlar
 
