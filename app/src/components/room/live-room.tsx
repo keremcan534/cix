@@ -119,6 +119,7 @@ import { useOwnerStats } from '@/lib/live/owner-stats';
 import { banLeft, roomBan, roomQueue, roomSeat, roomSetAdmin, roomSetDj, roomUnban, useRoomStaff, type QueueAction, type SeatAction } from '@/lib/live/room-staff';
 import { roomMusicAction, type MusicAction } from '@/lib/live/music';
 import { useFollowerInvite, useServerMicInvites, useServerPoll } from '@/lib/live/room-social';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { useShareTargets } from '@/lib/live/share-targets';
 import { followerInviteAt, inviteSeat as pickInviteSeat, roomShareText, serverInviteId } from '@/lib/room-social';
 import { liveDm } from '@/lib/live/messages';
@@ -507,9 +508,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     };
     sync();
     // A lost packet can't leave a phone behind for long: read again every minute too.
-    const every = setInterval(sync, 60_000);
+    const stop = everyWhileActive(sync, 60_000);
     const off = onServerRoom(id, sync);
-    return () => (clearInterval(every), off());
+    return () => (stop(), off());
   }, [id, real]);
   // The voice room's metadata (the server writes it on every change; it arrives the moment it changes and on
   // joining) also carries the layout and mic count: every phone switches at once, without reading the room.
