@@ -100,6 +100,7 @@ const LABEL: Record<Feature, string> = {
   rooms: 'Sesli odalar',
   withdraw: 'Para çekme',
   iliski: 'İlişki',
+  tables: 'Oyun masası',
 };
 export const featureLabel = (f: Feature) => LABEL[f];
 

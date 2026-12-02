@@ -41,6 +41,8 @@ import {
 } from '@/components/room/community';
 import { EventRoomBanner, EventThemeLayer, RoomEventsSheet, type RoomEvents } from '@/components/events/room-events';
 import { RoomMenuSheet, type MenuSection } from '@/components/room/menu';
+import { TableStrip, useTableOfRoom } from '@/components/tables/room-table';
+import { TableScreen } from '@/components/tables/screen';
 import { ContribBoard } from '@/components/room/contrib-board';
 import { RocketPill, RocketSheet, RocketShortcut, RocketShow } from '@/components/room/room-rocket';
 import { RoomFollowHeart } from '@/components/room/members';
@@ -176,7 +178,7 @@ import {
   type Result,
 } from '@/lib/room-presence';
 import { kindOf, mergeFeed, type FeedMsg } from '@/lib/chat-feed';
-import { blockedFeature, remoteConfig } from '@/lib/remote-control';
+import { blockedFeature, featureOff, remoteConfig } from '@/lib/remote-control';
 import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutById, modeById, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
@@ -956,6 +958,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     reportRoom({ roomId: id, title, seated: amSeated, micOn: amSeated && micOn, camOn: amSeated && camOn });
   }, [id, title, amSeated, micOn, camOn]);
   useEffect(() => () => leaveRoom(id), [id]);
+  // Oyun masası (components/tables): the room's free game table.
+  useTableOfRoom(id, real);
+  const [tableOpen, setTableOpen] = useState(false);
+  const openTable = useCallback(() => setTableOpen(true), []);
   // Enter the room (presence) once past the password, and leave it when the screen closes. Own room: the host takes mic 1.
   useEffect(() => {
     if (!unlocked) return;
@@ -3265,6 +3271,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         ...(myRole !== 'member' && !pk && (!liveMode() || real) ? [{ key: 'pk', label: 'PK', emoji: '⚔️', art: artSource('pk-takim-pk'), colors: ['#FF6576', '#B81F66'] as [string, string], onPress: () => (setPanel(null), setPkSetup(true)) }] : []),
         ...(canFunctions ? [{ key: 'poll', label: 'Anket', emoji: '📊', art: ROOM_ICON_ART.poll, colors: ['#0EA5E9', '#2563EB'] as [string, string], onPress: () => setPanel('poll') }] : []),
         ...(roomType === 'qa' ? [{ key: 'qa', label: 'Sorular', emoji: '❓', art: ROOM_ICON_ART.questions, colors: ['#F97316', '#DC2626'] as [string, string], onPress: () => setPanel('qa'), badge: questions.filter((q) => !q.picked).length }] : []),
+        // Oyun masası: free Okey, Pişti and Batak (docs/MASA_OYUNLARI.md); everyone may look, the staff open it.
+        ...(real && !featureOff('tables') ? [{ key: 'table', label: 'Oyun masası', art: ROOM_ICON_ART.table, colors: ['#F2C76E', '#B8860B'] as [string, string], onPress: () => (setPanel(null), setTableOpen(true)) }] : []),
         // Müzik is the room's staff's and its DJs' (they play it); everyone else just hears it.
         ...(canControlMusic ? [{ key: 'music', label: 'Müzik', emoji: '🎵', art: ROOM_ICON_ART.music, colors: ['#C93C4F', '#D02E78'] as [string, string], onPress: () => setPanel('music') }] : []),
         // DJ modu: the owner's and the DJs' mixer live from the mic (not admins: they are not DJs).
@@ -3871,6 +3879,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                   </Pressable>
                 )}
                 {questions.find((q) => q.picked) && <Text style={styles.queueChip}>🎤 Seçilen soru: {questions.filter((q) => q.picked).slice(-1)[0].text}</Text>}
+                {real && <TableStrip roomId={id} onOpen={openTable} />}
                 {shownPoll && (
                   <PollCard
                     poll={shownPoll}
@@ -4438,6 +4447,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               : { count: followerCount(hostId), lastAt: followerInvites[id], onSend: inviteFollowers }
         }
       />
+      {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} onClose={() => setTableOpen(false)} />}
       <RoomMenuSheet visible={panel === 'menu'} onClose={() => setPanel(null)} sections={menuSections.map((sec) => ({ ...sec, items: sec.items.map((it) => (MENU_TOGGLES.has(it.key) ? it : { ...it, onPress: () => (menuReturn.current.push('menu'), it.onPress()) })) }))} />
       <ActionSheet
         visible={panel === 'msgSettings'}

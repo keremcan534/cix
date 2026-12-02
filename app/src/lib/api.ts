@@ -1234,6 +1234,12 @@ export const answerMicInvite = (id: number, accept: boolean, seat?: number) =>
 /** `votes` / `total` are null while the poll hides its results from me (not live, I haven't voted, still open). */
 export type ServerPoll = { id: number; room: string; question: string; options: { text: string; votes: number | null }[]; total: number | null; myVote: number | null; live: boolean; endsIn: number; closed: boolean; by: { id: string; name: string } };
 export const roomPoll = (room: string) => call<{ poll: ServerPoll | null }>('GET', `/api/rooms/poll?room=${encodeURIComponent(room)}`).then((r) => r.poll);
+// Oyun masası, the room's free game table (server/api/tables.mjs); lib/tables/view reads the answer.
+export type TableAction = 'open' | 'join' | 'start' | 'move' | 'again' | 'leave' | 'close';
+export type TableExtra = { game?: string; options?: Record<string, number>; seat?: number; move?: Record<string, number | string> };
+export type TableAnswer = { brief?: unknown; table?: unknown };
+export const roomTable = (room: string, watch: boolean) => call<TableAnswer>('GET', `/api/tables?room=${encodeURIComponent(room)}${watch ? '&watch=1' : ''}`);
+export const roomTableAction = (room: string, action: TableAction, extra: TableExtra = {}) => call<TableAnswer>('POST', '/api/tables', { room, action, ...extra });
 export const startRoomPoll = (room: string, p: { question: string; options: string[]; seconds: number; live: boolean }) => call<{ poll: ServerPoll }>('POST', '/api/rooms/poll', { room, ...p }).then((r) => r.poll);
 export const voteRoomPoll = (id: number, option: number) => call<{ poll: ServerPoll }>('POST', '/api/rooms/poll/vote', { id, option }).then((r) => r.poll);
 export const closeRoomPoll = (id: number) => call<{ poll: ServerPoll }>('POST', '/api/rooms/poll/close', { id }).then((r) => r.poll);
