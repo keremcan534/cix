@@ -1,7 +1,7 @@
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import { StatusBar } from 'expo-status-bar';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Appearance as SystemAppearance, useColorScheme } from 'react-native';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Appearance as SystemAppearance, AppState as PhoneApp, useColorScheme } from 'react-native';
 
 import { agencyByCode, type AgencyRole } from '@/data/agency';
 import { COSMETIC_KINDS, FREE_PACK_IDS, cosmeticById, ROOM_THEMES, ROOM_TYPES, type CosmeticKind, type RoomTheme, type RoomType, type TicketCategory } from '@/data/catalog';
@@ -19,7 +19,7 @@ import { charmBonusPct } from '@/data/charm';
 import { showAlert } from '@/lib/alert';
 import { exchangeOwnDiamonds } from '@/lib/coins-bank';
 import { addLock, diamondSplit, fromServerLock, lockMs, lockedReason, locksFor, unlistedLocked, type DiamondLock } from '@/lib/diamond-locks';
-import { clearState, loadState, saveState, today, trDay } from '@/lib/persist';
+import { clearState, loadState, saveState, saveWhenLeaving, today, trDay } from '@/lib/persist';
 import { validAnyIban } from '@/lib/withdraw-rules';
 import { DEMO_DECOR, DEMO_ROOM_COVER, demoDecorOf, type DemoDecor } from '@/lib/room-decor';
 import { isFiniteNumber, oneOf, withDefaults } from '@/lib/saved-state';
@@ -691,21 +691,25 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     onReset(keep);
   };
 
-  // Save after every change (debounced in lib/persist). Pending demo timers (withdrawal approval etc.)
+  // Save after every change of a saved field (debounced in lib/persist). Pending demo timers (withdrawal approval etc.)
   // are not resumed after a restart; their records keep the last saved status.
-  const snapshot: Snapshot = {
-    loggedIn, me, coins, spentTotal, wealthXp, ledger: ledger.slice(0, 100), spentDay: { date: today(), amount: spentToday },
+  const saveDay = today();
+  const snapshot = useMemo((): Snapshot => ({
+    loggedIn, me, coins, spentTotal, wealthXp, ledger: ledger.slice(0, 100), spentDay: { date: saveDay, amount: spentToday },
     inventory: [...inventory], equipped, emojiPacks: [...emojiPacks], recentEmojis, settings, notifications: notifications.slice(0, 50),
     myRoom, isHost, diamonds, diamondLocks, totalDiamonds, charmXp, weekly, earnings: earnings.slice(0, 50), withdrawals, stats, giftWall,
     claimedTasks: [...claimedTasks], tasksDay, checkInDay, checkInDate, svipXp, firstBuys: [...firstBuys], nobleTier, nobleDays, vipDays, vipSubUntil,
     agencyId, agencyRole, ownedAgency, familyRole, familyId, fanClubs, recentRooms,
     serverId, following: [...following], blocked: [...blocked], conversations: conversations.map((c) => (c.messages.length > MAX_SAVED_MESSAGES ? { ...c, messages: c.messages.slice(-MAX_SAVED_MESSAGES) } : c)), followerInvites, starter, safetyLog, ownedAnims: [...ownedAnims], micFx,
     ...(parked && { parked }),
-  };
-  useEffect(() => {
-    // Each render reschedules the write with the newest snapshot.
-    saveState(() => snapshot);
-  });
+  }), [
+    loggedIn, me, coins, spentTotal, wealthXp, ledger, saveDay, spentToday, inventory, equipped, emojiPacks, recentEmojis, settings, notifications,
+    myRoom, isHost, diamonds, diamondLocks, totalDiamonds, charmXp, weekly, earnings, withdrawals, stats, giftWall, claimedTasks, tasksDay, checkInDay,
+    checkInDate, svipXp, firstBuys, nobleTier, nobleDays, vipDays, vipSubUntil, agencyId, agencyRole, ownedAgency, familyRole, familyId, fanClubs,
+    recentRooms, serverId, following, blocked, conversations, followerInvites, starter, safetyLog, ownedAnims, micFx, parked,
+  ]);
+  useEffect(() => saveState(() => snapshot), [snapshot]);
+  useEffect(() => saveWhenLeaving(PhoneApp), []);
 
   const creditDiamonds = (n: number, source: EarningSource, fromId?: string, gift?: EarningGift) => {
     setDiamonds((d) => d + n);

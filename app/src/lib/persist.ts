@@ -17,20 +17,45 @@ export async function loadState<T>(): Promise<T | null> {
   }
 }
 
+/** A change waits this long for the next one, */
+export const SAVE_DELAY_MS = 3_000;
+/** but a run of changes is written this often at least. */
+export const SAVE_MAX_MS = 10_000;
+
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** The newest state not written yet, and when the first change not written came. */
+let waiting: { build: () => unknown; since: number } | null = null;
+
+function drop() {
+  clearTimeout(timer);
+  waiting = null;
+}
+
+/** Writes what waits now; nothing when all of it is written. */
+export function flushState() {
+  const build = waiting?.build;
+  drop();
+  if (build) AsyncStorage.setItem(KEY, fitSave(build())).catch((e) => console.warn('[kayıt] yazılamadı', e));
+}
+
 /**
  * Debounced: many state changes in a burst (a gift combo) become one write. Kept small enough to be read back
  * (lib/save-fit: a too-big save cuts its chats down; Android can't read a value above about 2 MB).
  */
-export function saveState(build: () => unknown, delayMs = 800) {
+export function saveState(build: () => unknown) {
+  waiting = { build, since: waiting?.since ?? Date.now() };
   clearTimeout(timer);
-  timer = setTimeout(() => {
-    AsyncStorage.setItem(KEY, fitSave(build())).catch((e) => console.warn('[kayıt] yazılamadı', e));
-  }, delayMs);
+  timer = setTimeout(flushState, Math.max(0, Math.min(SAVE_DELAY_MS, waiting.since + SAVE_MAX_MS - Date.now())));
+}
+
+/** Writes at once when the app leaves the screen: there its timers stop, and it may be closed without a word. */
+export function saveWhenLeaving(app: { addEventListener: (type: 'change', f: (state: string) => void) => { remove: () => void } }) {
+  const sub = app.addEventListener('change', (state) => state !== 'active' && flushState());
+  return () => sub.remove();
 }
 
 export async function clearState() {
-  clearTimeout(timer);
+  drop();
   try {
     await AsyncStorage.removeItem(KEY);
   } catch {}
