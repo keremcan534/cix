@@ -469,7 +469,8 @@ describe('LIVE_SAFE_MODE', () => {
         s.close(() => resolve(p));
       });
     });
-    const env = { ...process.env, PGHOST: process.env.PGHOST ?? '127.0.0.1', PGPORT: process.env.PGPORT ?? '5432', POSTGRES_USER: process.env.POSTGRES_USER ?? 'postgres', POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD ?? '', POSTGRES_DB: `similar_test_${process.pid}`, LIVEKIT_KEYS: 'testkey: testsecret', API_PORT: String(port), ALLOW_TEST_TOPUP: '1', RATE_AUTH: '100000', RATE_ALL: '100000', LOG_REQUESTS: '0', PUSH_ENABLED: '0', ALLOW_DEV_AUTH: '1', FEATURES_OFF: 'dm', LIVE_SAFE_MODE: '1' };
+    // The one-time shop moves, waves and VIP set are off as in harness.mjs: they run after start and raise the config's v.
+    const env = { ...process.env, PGHOST: process.env.PGHOST ?? '127.0.0.1', PGPORT: process.env.PGPORT ?? '5432', POSTGRES_USER: process.env.POSTGRES_USER ?? 'postgres', POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD ?? '', POSTGRES_DB: `similar_test_${process.pid}`, LIVEKIT_KEYS: 'testkey: testsecret', API_PORT: String(port), ALLOW_TEST_TOPUP: '1', RATE_AUTH: '100000', RATE_ALL: '100000', LOG_REQUESTS: '0', PUSH_ENABLED: '0', ALLOW_DEV_AUTH: '1', FEATURES_OFF: 'dm', SHOP_OWNER_MOVES: '0', SHOP_OWNER_WAVES: '0', VIP_SET: '0', LIVE_SAFE_MODE: '1' };
     safe = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'index.mjs')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
     safe.stdout.on('data', (d) => (out += d));
