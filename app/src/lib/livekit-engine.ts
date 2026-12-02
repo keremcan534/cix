@@ -11,6 +11,7 @@ import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets
 import type { AudioEngine, DjMode, EngineStats } from '@/lib/audio-engine';
 import type { TrackRef } from '@/lib/call-media';
 import { bindLink, decodeSignal, encodeSignal, parseSeat, parseServerClosed, reportPeers, reportRoomMeta, reportServerSeat, reportSignal, type PeerSignal } from '@/lib/live/room-bus';
+import { listenToVoices, type BeatTrack } from '@/lib/live/beat-voice';
 import { reportCams } from '@/lib/live/room-cams';
 import { MAX_PEER_PACKET } from '@/lib/live/peer-budget';
 import { parseVia } from '@/lib/follow-room';
@@ -247,6 +248,14 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (room) snapshot(room);
     }, SNAPSHOT_MS);
   };
+  // The Sahne dancers' beat (lib/live/beat): whoever is heard now, the loudest first; read only when a dance starts.
+  listenToVoices(() => {
+    if (!room) return [];
+    return [...room.remoteParticipants.values(), room.localParticipant]
+      .flatMap((p) => [...p.audioTrackPublications.values()].filter((t) => t.track && !t.isMuted).map((t) => ({ p, track: t.track! })))
+      .sort((a, b) => b.p.audioLevel - a.p.audioLevel)
+      .map(({ track }): BeatTrack => ({ id: track.mediaStreamTrack.id, pc: (track.mediaStreamTrack as { _peerConnectionId?: number })._peerConnectionId ?? -1 }));
+  });
   bindLink({
     setSeat(next) {
       if (next === seat) return;

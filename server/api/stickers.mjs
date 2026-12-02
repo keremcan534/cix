@@ -5,7 +5,7 @@
 // A pack sold in the shop is 'pack-<id>' (catalog.mjs SHOP keeps the sold ones' compiled prices for older apps).
 //
 // pack(id, name, price in coins (0: free), minimum VIP level (0: none), flags, stickers [id, name, emoji])
-// flags: animated (the shop says so), roomOnly (Hamle, Sahne: only in a room's panel, never sold), retired (no longer
+// flags: animated (the shop says so), roomOnly (Hamle: only in a room's panel, never sold), stage (Sahne: sent only from a mic, may be sold), retired (no longer
 // offered; its stickers still draw in old messages).
 
 const pack = (id, name, price, minVip, flags, stickers) =>
@@ -16,6 +16,7 @@ const pack = (id, name, price, minVip, flags, stickers) =>
     minVip,
     animated: flags.includes('animated'),
     roomOnly: flags.includes('roomOnly'),
+    stage: flags.includes('stage'),
     retired: flags.includes('retired'),
     stickers: Object.freeze(stickers.map(([sid, sname, emoji]) => Object.freeze({ id: sid, name: sname, emoji }))),
   });
@@ -241,7 +242,7 @@ export const STICKER_PACKS = Object.freeze([
     ['penguen-sarilma', 'Sarılma', '🤗'],
     ['penguen-cosku', 'Coşku', '🤩'],
   ]),
-  pack('sahne', 'Sahne', 0, 0, ['roomOnly'], [
+  pack('sahne', 'Sahne', 0, 0, ['roomOnly', 'stage'], [
     ['sahne-dj-panda', 'DJ Panda', '🐼'],
     ['sahne-zip-zip-tavsan', 'Zıp Zıp Tavşan', '🐰'],
     ['sahne-disco-kedi', 'Disco Kedi', '🐱'],
@@ -251,6 +252,16 @@ export const STICKER_PACKS = Object.freeze([
     ['sahne-yakutun-nabzi', 'Yakutun Nabzı', '❤️'],
     ['sahne-ates-dalgasi', 'Ateş Dalgası', '🔥'],
     ['sahne-patron-aura', 'Patron Aura', '👑'],
+    ['sahne-dj-ahtapot', 'DJ Ahtapot', '🐙'],
+    ['sahne-disco-penguen', 'Disco Penguen', '🐧'],
+    ['sahne-uykucu-koala', 'Uykucu Koala', '🐨'],
+    ['sahne-sarkici-kurbaga', 'Şarkıcı Kurbağa', '🐸'],
+    ['sahne-amigo-civciv', 'Amigo Civciv', '🐤'],
+    ['sahne-mini-aslan', 'Mini Aslan', '🦁'],
+    ['sahne-uzay-diskosu', 'Uzay Diskosu', '🚀'],
+    ['sahne-parti-baslasin', 'Parti Başlasın', '🎉'],
+    ['sahne-cak-beslik', 'Çak Beşlik', '🙌'],
+    ['sahne-ritim-dueti', 'Ritim Düeti', '🎶'],
   ]),
 ]);
 

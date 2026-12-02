@@ -16,12 +16,14 @@
 import { Image, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { Text } from '@/components/text';
-import { LottieSticker, type StickerPlay } from '@/components/lottie-sticker';
+import { LottieSticker, type LottieStickerProps, type StickerPlay } from '@/components/lottie-sticker';
+import { StageDancer, useBeatSpeed, type DancerArt } from '@/components/stage-dancer';
 import { SpriteSticker, type SpriteArt } from '@/components/sprite-sticker';
-import { liveSticker, stickerArt } from '@/lib/live/emoji-live';
+import { isStageSticker, liveSticker, stickerArt } from '@/lib/live/emoji-live';
 import { bigEmojiSize, emojiOnlyCount, emojiRuns } from '@/lib/emoji-text';
 import { mentionRuns } from '@/lib/room-mention';
 import { MIRRORED_ART, MOVE_ART } from '@/lib/room-moves';
+import { STAGE_RIGS } from '@/lib/stage-emoji';
 import { stickerIdOf, stickersOf as matchStickers, stickerText } from '@/lib/stickers';
 import { colors, fonts } from '@/theme';
 
@@ -216,8 +218,6 @@ const ANIM: Record<string, () => object> = {
   'hamle-opucuk-sol': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-opucuk-sag': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-tkm': () => require('../../assets/reactions/duygu/hamle-tas.json'),
-  'sahne-dj-panda': () => require('../../assets/reactions/sahne/sahne-dj-panda.json'),
-  'sahne-zip-zip-tavsan': () => require('../../assets/reactions/sahne/sahne-zip-zip-tavsan.json'),
   'sahne-disco-kedi': () => require('../../assets/reactions/sahne/sahne-disco-kedi.json'),
   'sahne-civciv-shuffle': () => require('../../assets/reactions/sahne/sahne-civciv-shuffle.json'),
   'sahne-minik-ejderha': () => require('../../assets/reactions/sahne/sahne-minik-ejderha.json'),
@@ -225,6 +225,28 @@ const ANIM: Record<string, () => object> = {
   'sahne-yakutun-nabzi': () => require('../../assets/reactions/sahne/sahne-yakutun-nabzi.json'),
   'sahne-ates-dalgasi': () => require('../../assets/reactions/sahne/sahne-ates-dalgasi.json'),
   'sahne-patron-aura': () => require('../../assets/reactions/sahne/sahne-patron-aura.json'),
+  'sahne-dj-ahtapot': () => require('../../assets/reactions/sahne/sahne-dj-ahtapot.json'),
+  'sahne-cak-beslik': () => require('../../assets/reactions/sahne/sahne-cak-beslik.json'),
+  'sahne-ritim-dueti': () => require('../../assets/reactions/sahne/sahne-ritim-dueti.json'),
+  // The duets' other phases (lib/stage-emoji DUETS).
+  'sahne-cak-beslik-cevap': () => require('../../assets/reactions/sahne/sahne-cak-beslik-cevap.json'),
+  'sahne-cak-beslik-basari': () => require('../../assets/reactions/sahne/sahne-cak-beslik-basari.json'),
+  'sahne-cak-beslik-cevapsiz': () => require('../../assets/reactions/sahne/sahne-cak-beslik-cevapsiz.json'),
+  'sahne-ritim-dueti-cevap': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-cevap.json'),
+  'sahne-ritim-dueti-basari': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-basari.json'),
+  'sahne-ritim-dueti-cevapsiz': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-cevapsiz.json'),
+};
+/** Sahne's dancers: a sheet of eight poses each, danced on the room's beat (components/stage-dancer). */
+const DANCERS: Record<string, DancerArt> = {
+  'sahne-dj-panda': { sheet: require('../../assets/reactions/sahne/sahne-dj-panda-pozlar.webp') },
+  'sahne-zip-zip-tavsan': { sheet: require('../../assets/reactions/sahne/sahne-zip-zip-tavsan-pozlar.webp') },
+  'sahne-disco-penguen': { sheet: require('../../assets/reactions/sahne/sahne-disco-penguen-pozlar.webp') },
+  'sahne-mini-aslan': { sheet: require('../../assets/reactions/sahne/sahne-mini-aslan-pozlar.webp') },
+  'sahne-uzay-diskosu': { sheet: require('../../assets/reactions/sahne/sahne-uzay-diskosu-pozlar.webp') },
+  'sahne-parti-baslasin': { sheet: require('../../assets/reactions/sahne/sahne-parti-baslasin-pozlar.webp') },
+  'sahne-amigo-civciv': { sheet: require('../../assets/reactions/sahne/sahne-amigo-civciv-pozlar.webp') },
+  'sahne-uykucu-koala': { sheet: require('../../assets/reactions/sahne/sahne-uykucu-koala-pozlar.webp') },
+  'sahne-sarkici-kurbaga': { sheet: require('../../assets/reactions/sahne/sahne-sarkici-kurbaga-pozlar.webp') },
 };
 /** Sahne's stills (the panel, reduced motion): some of the animations open empty, so their first frame says nothing. */
 const STAGE_STILL: Record<string, number> = {
@@ -237,6 +259,16 @@ const STAGE_STILL: Record<string, number> = {
   'sahne-yakutun-nabzi': require('../../assets/reactions/sahne/sahne-yakutun-nabzi.webp'),
   'sahne-ates-dalgasi': require('../../assets/reactions/sahne/sahne-ates-dalgasi.webp'),
   'sahne-patron-aura': require('../../assets/reactions/sahne/sahne-patron-aura.webp'),
+  'sahne-dj-ahtapot': require('../../assets/reactions/sahne/sahne-dj-ahtapot.webp'),
+  'sahne-disco-penguen': require('../../assets/reactions/sahne/sahne-disco-penguen.webp'),
+  'sahne-uykucu-koala': require('../../assets/reactions/sahne/sahne-uykucu-koala.webp'),
+  'sahne-sarkici-kurbaga': require('../../assets/reactions/sahne/sahne-sarkici-kurbaga.webp'),
+  'sahne-amigo-civciv': require('../../assets/reactions/sahne/sahne-amigo-civciv.webp'),
+  'sahne-mini-aslan': require('../../assets/reactions/sahne/sahne-mini-aslan.webp'),
+  'sahne-uzay-diskosu': require('../../assets/reactions/sahne/sahne-uzay-diskosu.webp'),
+  'sahne-parti-baslasin': require('../../assets/reactions/sahne/sahne-parti-baslasin.webp'),
+  'sahne-cak-beslik': require('../../assets/reactions/sahne/sahne-cak-beslik.webp'),
+  'sahne-ritim-dueti': require('../../assets/reactions/sahne/sahne-ritim-dueti.webp'),
 };
 /** The Penguen pack: a sheet of frames and a still per sticker (components/sprite-sticker). */
 const SPRITES: Record<string, SpriteArt> = {
@@ -269,7 +301,7 @@ const SPRITES: Record<string, SpriteArt> = {
 /** Whether a sticker moves (an animation or a sheet of frames, not a picture); a picture from the server decides for it. */
 export const isAnimatedSticker = (id: string) => {
   const art = stickerArt(id);
-  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES;
+  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES || id in DANCERS;
 };
 
 export const REACTION_TAB_ANIMATED = require('../../assets/reactions/tepki-sekme-hareketli.png');
@@ -278,7 +310,7 @@ export const EMOJI_PACKS_ICON = require('../../assets/reactions/magaza-emoji-pak
 export const stickerArtOf = (id: string): number | undefined => SRC[id] ?? SPRITES[id]?.still ?? STAGE_STILL[id];
 
 /** The stickers of a stickers-only message (at most 3), or null for anything else. */
-export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || !!stickerArt(id));
+export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || id in DANCERS || !!stickerArt(id));
 
 /** Text for previews (inbox, notifications): sticker tokens become their names. */
 export const messagePreview = (text: string) => stickerText(text, (id) => liveSticker(id)?.name);
@@ -311,16 +343,26 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   const sticker = liveSticker(id) ?? MOVE_ART[id];
   // A picture from Yönetim › Emojiler: an admin's sticker, or one of the app's given another.
   const remote = stickerArt(id);
-  if (remote?.kind === 'lottie') return <LottieSticker source={remoteSource(remote.url)} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
+  if (remote?.kind === 'lottie') return <LottieSticker source={remoteSource(remote.url)} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} stillAt={isStageSticker(id) ? 0.4 : undefined} />;
   if (remote) return <Image source={remoteSource(remote.url)} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const sprite = SPRITES[id];
   if (sprite) return <SpriteSticker art={sprite} size={size} play={play} label={sticker?.name} />;
-  const still = play === 'still' ? STAGE_STILL[id] : undefined;
+  // A duet's other phases have no picture of their own: its start's.
+  const still = play === 'still' ? STAGE_STILL[id.replace(/-(cevap|basari|cevapsiz)$/, '')] : undefined;
   if (still) return <Image source={still} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
+  const dancer = DANCERS[id];
+  if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;
   const anim = ANIM[id];
+  if (anim && STAGE_RIGS.has(id)) return <StageRig source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
   if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
   if (!src) return <Text style={{ fontSize: Math.round(size * 0.82), lineHeight: Math.round(size * 1.05) }}>{sticker?.emoji ?? '❔'}</Text>;
   return <Image source={src} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
+}
+
+/** A jointed Sahne dancer, at the room's beat. */
+function StageRig(p: LottieStickerProps) {
+  const speed = useBeatSpeed(p.play !== 'still');
+  return <LottieSticker {...p} play={p.play === 'still' ? 'still' : 'loop'} speed={speed} />;
 }
 
 /** A reaction: a sticker token draws its sticker (an animated one plays as `play` says), a standard emoji is text. */

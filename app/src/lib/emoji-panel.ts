@@ -45,12 +45,14 @@ export const VIP_SOON = true;
 /** The panel's tabs: Sabit, Favoriler, VIP. `room`: a room's panel (Hamle); a chat's has none. */
 export function panelTabs(room: boolean, packs: readonly StickerPack[] = STICKER_PACKS): PanelTab[] {
   const shown = packs.filter((p) => !p.retired && p.stickers.length > 0 && (!p.roomOnly || room) && !inEmojiTab(p.id));
+  // A Sahne pack stays by the Emoji tab even when it is sold: it isn't one of VIP's "Yakında" packs.
+  const vip = (p: StickerPack) => isVipPack(p) && !p.stage;
   return [
     { id: 'emoji', kind: 'sabit' },
     // A free pack added later gets a tab of its own here.
-    ...shown.filter((p) => !isVipPack(p)).map((pack) => ({ id: pack.id, kind: 'sabit' as const, pack })),
+    ...shown.filter((p) => !vip(p)).map((pack) => ({ id: pack.id, kind: 'sabit' as const, pack })),
     { id: 'fav', kind: 'fav' },
-    ...shown.filter(isVipPack).map((pack) => ({ id: pack.id, kind: 'vip' as const, pack })),
+    ...shown.filter(vip).map((pack) => ({ id: pack.id, kind: 'vip' as const, pack })),
   ];
 }
 

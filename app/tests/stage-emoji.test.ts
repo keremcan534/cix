@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { STICKER_PACKS } from '@/data/catalog';
-import { isStage, STAGE_MS, stageStay } from '@/lib/stage-emoji';
+import { DUETS, isStage, parseDuet, STAGE_MS, stageStay } from '@/lib/stage-emoji';
 
 const at = (f: string) => resolve(import.meta.dirname, '..', f);
 const pack = STICKER_PACKS.find((p) => p.id === 'sahne')!;
@@ -14,8 +14,13 @@ test('Sahne: ücretsiz, yalnız odada; her animasyonun dosyası, süresi ve dura
   assert.deepEqual(pack.stickers.map((s) => s.id).sort(), Object.keys(STAGE_MS).sort());
   const art = readFileSync(at('src/components/ReactionArt.tsx'), 'utf8');
   for (const { id } of pack.stickers) {
-    assert.ok(art.includes(`'${id}': () => require('../../assets/reactions/sahne/${id}.json'),`), id);
     assert.ok(art.includes(`'${id}': require('../../assets/reactions/sahne/${id}.webp'),`), id);
+    if (art.includes(`'${id}': { sheet: require('../../assets/reactions/sahne/${id}-pozlar.webp') },`)) {
+      assert.equal(STAGE_MS[id], 8_000, id);
+      assert.ok(!existsSync(at(`assets/reactions/sahne/${id}.json`)), `${id}: eski dosyası kalmadı`);
+      continue;
+    }
+    assert.ok(art.includes(`'${id}': () => require('../../assets/reactions/sahne/${id}.json'),`), id);
     const a = JSON.parse(readFileSync(at(`assets/reactions/sahne/${id}.json`), 'utf8'));
     assert.equal(Math.round(((a.op - a.ip) / a.fr) * 1000), STAGE_MS[id], id);
     for (const x of a.assets) assert.match(x.p, /^data:image\/(png|webp);base64,/, id);
@@ -24,12 +29,32 @@ test('Sahne: ücretsiz, yalnız odada; her animasyonun dosyası, süresi ve dura
 
 test('Sahne: sonuna kadar kalır; başka çıkartmanın süresi değişmez', () => {
   for (const id of Object.keys(STAGE_MS)) assert.ok(stageStay(id)! > STAGE_MS[id]);
-  assert.equal(stageStay('duygu-kahkaha'), undefined);
-  assert.equal(stageStay(null), undefined);
+  assert.ok(stageStay('es7', 2_000) > 2_000 && stageStay('es7', 2_000) < 4_000, 'panelden eklenen kendi süresi kadar');
   assert.ok(!isStage('constructor'));
 });
 
 test('Sahne: odada yalnız mikrofondan gönderilir', () => {
   const room = readFileSync(at('src/components/room/live-room.tsx'), 'utf8');
-  assert.match(room, /if \(isStage\(stickerIdOf\(e\)\)\) \{\s+if \(!amSeated\) return showAlert\('Önce mikrofona otur'/);
+  assert.match(room, /if \(isStageSticker\(stickerIdOf\(e\)\)\) \{\s+if \(!amSeated\) return showAlert\('Önce mikrofona otur'/);
+});
+
+test('Sahne dueti: evrelerin dosyaları ve süreleri; bozuk sinyal alınmaz', () => {
+  for (const d of DUETS) {
+    assert.ok(isStage(d.id));
+    for (const [id, ms] of [[d.reply, d.replyMs], [d.success, d.successMs], [d.alone, d.aloneMs]] as const) {
+      const a = JSON.parse(readFileSync(at(`assets/reactions/sahne/${id}.json`), 'utf8'));
+      assert.equal(Math.round(((a.op - a.ip) / a.fr) * 1000), ms, id);
+    }
+  }
+  assert.deepEqual(parseDuet({ s: 'start', n: 'abcd1', d: 'sahne-cak-beslik' }), { s: 'start', n: 'abcd1', d: 'sahne-cak-beslik' });
+  assert.deepEqual(parseDuet({ s: 'done', n: 'abcd1', w: 'u-1' }), { s: 'done', n: 'abcd1', w: 'u-1' });
+  for (const bad of [{}, { s: 'start', n: 'abcd1', d: 'yok' }, { s: 'start', n: '', d: 'sahne-cak-beslik' }, { s: 'done', n: 'abcd1' }, { s: 'x', n: 'abcd1' }, { s: 'reply', n: 5 }]) assert.equal(parseDuet(bad), null);
+});
+
+test('Sahne: dönüş kareleri dizi (tek sayı bazı oynatıcılarda yan yatırıyor)', () => {
+  for (const id of Object.keys(STAGE_MS)) {
+    if (!existsSync(at(`assets/reactions/sahne/${id}.json`))) continue;
+    const a = JSON.parse(readFileSync(at(`assets/reactions/sahne/${id}.json`), 'utf8'));
+    for (const l of a.layers) if (l.ks.r?.a) for (const k of l.ks.r.k) assert.ok(Array.isArray(k.s), id);
+  }
 });

@@ -82,7 +82,7 @@ const KINDS = {
   giftsource: { types: ['video/webm', 'video/quicktime', 'application/x-svga'], max: 500 * 1024 * 1024, typeMax: { 'application/x-svga': 350 * 1024 * 1024 }, admin: true },
   // Yönetim › Emojiler (emoji.mjs), admins only: a sticker's picture, a transparent PNG or WebP or a Lottie animation
   // (its JSON, pictures inside it).
-  stickerart: { types: ['image/png', 'image/webp', 'application/json'], max: 512 * 1024, admin: true },
+  stickerart: { types: ['image/png', 'image/webp', 'application/json'], max: 1024 * 1024, admin: true },
   // Yönetim › Mağaza (shop-items.mjs), admins only: a profile frame's picture, a transparent PNG or WebP drawn around
   // the photo. An entry effect's video comes as a gift video does (giftvideo, giftsource).
   shopframe: { types: ['image/png', 'image/webp'], max: 10 * 1024 * 1024, admin: true },

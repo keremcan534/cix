@@ -73,7 +73,7 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
 
   test('emoji paketleri (Yönetim › Emojiler): her paketin adı, fiyatı, VIP sınırı, bayrakları ve çıkartmaları', () => {
     type ServerSticker = { id: string; name: string; emoji: string };
-    type ServerStickerPack = { id: string; name: string; price: number; minVip: number; animated: boolean; roomOnly: boolean; retired: boolean; stickers: ServerSticker[] };
+    type ServerStickerPack = { id: string; name: string; price: number; minVip: number; animated: boolean; roomOnly: boolean; stage: boolean; retired: boolean; stickers: ServerSticker[] };
     const app = STICKER_PACKS.map((p) => ({
       id: p.id,
       name: p.name,
@@ -81,6 +81,7 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
       minVip: p.minVip ?? 0,
       animated: !!p.animated,
       roomOnly: !!p.roomOnly,
+      stage: !!p.stage,
       retired: !!p.retired,
       stickers: p.stickers.map(({ id, name, emoji }) => ({ id, name, emoji })),
     }));

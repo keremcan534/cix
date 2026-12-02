@@ -101,7 +101,7 @@ import { liveBackpackGift } from '@/lib/live/backpack';
 import { giftById, liveBossMinLevel, liveMemberLimit, refreshLiveCatalog } from '@/lib/live/catalog-live';
 import { levelUpText } from '@/lib/room-level-perks';
 import { liveRoomLevelRules } from '@/lib/room-level-live';
-import { liveSticker } from '@/lib/live/emoji-live';
+import { isStageSticker, liveSticker, stageStayOf } from '@/lib/live/emoji-live';
 import { useLiveRoomSync } from '@/lib/live/room';
 import { newPeerBudget } from '@/lib/live/peer-budget';
 import { peerName } from '@/lib/live/peer-name';
@@ -185,7 +185,7 @@ import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, knownF
 import { demoJoinMode, membershipOf, roomPeopleCount, type Membership } from '@/lib/room-follow';
 import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/media';
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
-import { STAGE_GAP_MS, isStage, stageStay } from '@/lib/stage-emoji';
+import { DUET_LATE_MS, DUET_WAIT_MS, STAGE_GAP_MS, duetOf, type Duet, type DuetSignal } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { useApp, type MyRoom } from '@/store';
 import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
@@ -1289,6 +1289,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       // An emoji over their seat: only one from this phone's own emoji and sticker lists (never free text).
       if (msg.t === 'react') return seatEmojiOk(msg.emoji) ? react(from, msg.emoji) : undefined;
       // A Hamle (lib/room-moves): at most one a second from each person.
+      if (msg.t === 'duet') return onDuet(from, msg);
       if (msg.t === 'act') {
         if (nowMs() - (lastMoveFrom.current.get(from) ?? 0) < 1_000) return;
         lastMoveFrom.current.set(from, nowMs());
@@ -1769,10 +1770,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // the same size for everyone and inside the seat, not in a layer over the room.
 
   // Seat emoji: plays over the sender's avatar, then clears itself (unless replaced by a newer one).
-  const react = (uid: string, emoji: string, more?: Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms'>) => {
+  const react = (uid: string, emoji: string, more?: Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms' | 'loop'>) => {
     const key = reactionKey();
     // A Sahne animation stays until it has played (lib/stage-emoji).
-    const ms = more?.ms ?? (more?.art ? undefined : stageStay(stickerIdOf(emoji)));
+    const ms = more?.ms ?? (more?.art ? undefined : stageStayOf(stickerIdOf(emoji)));
     setReactions((r) => ({ ...r, [uid]: { emoji, key, ...more, ms } }));
     setTimeout(() => setReactions((r) => (r[uid]?.key === key ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== uid)) : r)), ms ?? REACTION_MS);
   };
@@ -1830,6 +1831,63 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (visibleRef.current && !settings.effectsOff && !settings.reduceMotion) void flyMove(uid, move);
   };
   /** My own pick in the Hamle tab: drawn here, and sent to the other phones of a server room. */
+  // --- Sahne duets (lib/stage-emoji): one starts, another person on a mic answers, both finish together ----------
+  const duets = useRef(new Map<string, { duet: Duet; from: string; until: number; done: boolean }>());
+  const [duetAsk, setDuetAsk] = useState<{ n: string; from: string; name: string } | null>(null);
+  const openDuet = (n: string, duet: Duet, from: string) => {
+    for (const [k, x] of duets.current) if (nowMs() > x.until + 30_000) duets.current.delete(k);
+    if (duets.current.has(n) || duets.current.size > 40) return;
+    const one = { duet, from, until: nowMs() + DUET_WAIT_MS, done: false };
+    duets.current.set(n, one);
+    react(from, stickerToken(duet.id), { ms: DUET_WAIT_MS + DUET_LATE_MS, loop: true });
+    // Nobody answered: the lonely end, on every phone by its own clock.
+    setTimeout(() => {
+      setDuetAsk((a) => (a?.n === n ? null : a));
+      if (one.done) return;
+      one.done = true;
+      react(from, stickerToken(duet.alone), { ms: duet.aloneMs + 600 });
+    }, DUET_WAIT_MS + DUET_LATE_MS);
+  };
+  const pairDuet = (n: string, uid: string) => {
+    const one = duets.current.get(n);
+    if (!one || one.done || uid === one.from) return;
+    one.done = true;
+    setDuetAsk((a) => (a?.n === n ? null : a));
+    react(uid, stickerToken(one.duet.reply), { ms: one.duet.replyMs + 600 });
+    setTimeout(() => [one.from, uid].forEach((x) => react(x, stickerToken(one.duet.success), { ms: one.duet.successMs + 600 })), one.duet.replyMs);
+  };
+  const startDuet = (duet: Duet) => {
+    const n = Math.random().toString(36).slice(2, 12).padEnd(4, '0');
+    openDuet(n, duet, 'me');
+    if (real) sendSignal({ t: 'duet', s: 'start', n, d: duet.id });
+  };
+  const answerDuet = () => {
+    if (!duetAsk) return;
+    tapHaptic();
+    sendSignal({ t: 'duet', s: 'reply', n: duetAsk.n });
+    setDuetAsk(null);
+  };
+  const onDuet = (from: string, msg: DuetSignal) => {
+    if (msg.s === 'start') {
+      const duet = duetOf(msg.d);
+      if (!duet || !seatedKey.split(',').includes(from)) return;
+      openDuet(msg.n, duet, from);
+      if (amSeated) setDuetAsk({ n: msg.n, from, name: duet.id === 'sahne-cak-beslik' ? 'çak beşlik' : 'ritim düeti' });
+      return;
+    }
+    const one = duets.current.get(msg.n);
+    if (!one || one.done) return;
+    if (msg.s === 'reply') {
+      // Only the starter's phone picks: the first answer from a mic, in time.
+      if (one.from !== 'me' || nowMs() > one.until || !seatedKey.split(',').includes(from)) return;
+      const w = toServer(from);
+      if (!w) return;
+      sendSignal({ t: 'duet', s: 'done', n: msg.n, w });
+      pairDuet(msg.n, from);
+      return;
+    }
+    if (from === one.from) pairDuet(msg.n, toLocal(msg.w));
+  };
   const doMove = (move: Move) => {
     if (needsMic(move) && !amSeated) return showAlert('Mikrofonda değilsin', 'Öpücük ve yumruk, oturduğun mikrofondan yanındakine gider. Önce bir mikrofona geç.');
     if (nowMs() - (lastMoveFrom.current.get('me') ?? 0) < 1_200) return;
@@ -3930,10 +3988,17 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                       return setEmojiOpen(false);
                     }
                     // Sahne: only from a mic, and not one after another.
-                    if (isStage(stickerIdOf(e))) {
+                    if (isStageSticker(stickerIdOf(e))) {
                       if (!amSeated) return showAlert('Önce mikrofona otur', 'Sahne animasyonları oturduğun mikrofonda oynar.');
                       if (nowMs() - lastStage.current < STAGE_GAP_MS) return showAlert('Biraz yavaş', 'Birkaç saniye sonra yeniden gönderebilirsin.');
+                      const duet = duetOf(stickerIdOf(e));
+                      if (duet && !seatedKey.split(',').some(Boolean)) return showAlert('Mikrofonda başka kimse yok', 'Bu animasyona mikrofondaki bir kişi karşılık verir.');
                       lastStage.current = nowMs();
+                      if (duet) {
+                        tapHaptic();
+                        startDuet(duet);
+                        return setEmojiOpen(false);
+                      }
                     }
                     if (amSeated) {
                       tapHaptic();
@@ -3948,6 +4013,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               )
             }
           />
+          {duetAsk && amSeated && (
+            <Pressable style={[styles.mentionNote, { bottom: controlsH + notesH + (mentionNote ? 52 : 8) }]} onPress={answerDuet} accessibilityRole="button" accessibilityLiveRegion="polite">
+              <Text style={styles.mentionNoteAt}>🙌</Text>
+              <Text style={styles.mentionNoteText} numberOfLines={1}>
+                {userById(duetAsk.from).name} {duetAsk.name} istiyor · Karşılık ver
+              </Text>
+            </Pressable>
+          )}
           {mentionNote && (
             <View key={mentionNote.n} style={[styles.mentionNote, { bottom: controlsH + notesH + 8 }]} pointerEvents="none" accessibilityLiveRegion="polite">
               <Text style={styles.mentionNoteAt}>@</Text>
