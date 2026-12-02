@@ -50,6 +50,19 @@ jobs:
             testers: '2,3'
             both: true
             args: '--stages 100,250,500,1000 --seconds 60 --think 2500 --rooms 30'
+          # The same, this commit first: shows whether the order of the two runs changes the result.
+          - name: zorlama-ters
+            server: '0'
+            testers: '2,3'
+            both: true
+            first: sonra
+            args: '--stages 100,250,500,1000 --seconds 60 --think 2500 --rooms 30'
+          # Accounts with weeks of use behind them: what a person's own history costs.
+          - name: gecmis
+            server: '0'
+            testers: '2,3'
+            both: true
+            args: '--stages 100,250,500 --seconds 60 --think 2500 --rooms 30 --history 1000 --messages 400'
           - name: ani-artis
             server: '0'
             testers: '2,3'
@@ -87,6 +100,12 @@ jobs:
             git worktree add -q ../base "$BASE"
             (cd ../base/server/api && npm ci --no-audit --no-fund)
           fi
+      - name: This commit (first)
+        if: matrix.first == 'sonra'
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          OUT: load-results
+        run: bash server/infra/loadtest/ci-run.sh '${{ matrix.name }}-sonra' server/api '${{ matrix.server }}' '${{ matrix.testers }}' ${{ matrix.args }}
       - name: Older code
         if: matrix.both && env.BASE != ''
         env:
@@ -94,6 +113,7 @@ jobs:
           OUT: load-results
         run: bash server/infra/loadtest/ci-run.sh '${{ matrix.name }}-once' ../base/server/api '${{ matrix.server }}' '${{ matrix.testers }}' ${{ matrix.args }}
       - name: This commit
+        if: matrix.first != 'sonra'
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
           OUT: load-results
