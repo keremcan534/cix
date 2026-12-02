@@ -11,6 +11,7 @@ import { ROOM_ICON_ART } from '@/components/RoomArt';
 import { roomStyles, useSheetBottom } from '@/components/room/parts';
 import { Avatar, GradientButton } from '@/components/ui';
 import { userById, type User } from '@/data/mock';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
@@ -58,6 +59,13 @@ export function Sheet({ visible, onClose, title, art, children, foot }: { visibl
     </Modal>
   );
 }
+
+/** A closed sheet on Android (lib/closed-sheet): the same frame with nothing in it, so it keeps following the keyboard. */
+export const closedFrame = (onClose: () => void) => (
+  <Sheet visible={false} onClose={onClose} title="">
+    {null}
+  </Sheet>
+);
 
 function Chips<T extends string | number>({ items, value, onChange }: { items: { v: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
@@ -116,6 +124,7 @@ export function PollCreate({ visible, onClose, onCreate }: { visible: boolean; o
     setQ('');
     setOpts(['', '']);
   };
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet visible={visible} onClose={onClose} title="Anket oluştur" art={ROOM_ICON_ART.poll} foot={<GradientButton title="Başlat" icon="stats-chart" onPress={create} />}>
       <TextInput value={q} onChangeText={setQ} placeholder="Soru" placeholderTextColor={colors.textDim} style={styles.input} />
@@ -170,6 +179,7 @@ export function GoalCreate({ visible, onClose, onCreate }: { visible: boolean; o
   const [kind, setKind] = useState<Goal['kind']>('join');
   const [target, setTarget] = useState(10);
   const titles: Record<Goal['kind'], string> = { join: 'Yeni katılımcı', like: 'Geçerli beğeni', event: 'Etkinliğe katılım' };
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet
       visible={visible}
@@ -233,6 +243,7 @@ export function EventsSheet({
     setTitle('');
     setDesc('');
   };
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet visible={visible} onClose={onClose} title="Oda etkinlikleri" art={ROOM_ICON_ART.activity} foot={canManage && <GradientButton title="Etkinlik oluştur" icon="calendar" onPress={create} />}>
       {events.length === 0 && <Text style={styles.dim}>Planlanmış etkinlik yok.</Text>}
@@ -303,6 +314,7 @@ export function QuestionsSheet({ visible, onClose, questions, canManage, onAsk, 
     onAsk(text.trim());
     setText('');
   };
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet
       visible={visible}
@@ -409,6 +421,7 @@ export function EffectsSheet({
   // cleaned frames only grows, so "working" is it growing since the last read (güncelleme 6: a one-off read kept
   // saying "working" from a mic that was on minutes ago).
   const denoiseNote = useDenoiseNote(visible && AI_DENOISE && engineInfo().capabilities.realAudio, settings.micDenoise);
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet visible={visible} onClose={onClose} title="Efektler ve ses" art={ROOM_ICON_ART.sound}>
       <Text style={styles.dim}>Yalnızca bu telefonda geçerlidir. Odadakilerin duyduğu, hediyeler ve kayıtlar aynı kalır.</Text>
@@ -506,6 +519,7 @@ export function ModerationSheet({
   sample: boolean;
 }) {
   const [word, setWord] = useState('');
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet visible={visible} onClose={onClose} title="Moderasyon" art={ROOM_ICON_ART.moderation}>
       <View style={styles.row}>
@@ -631,6 +645,7 @@ export function ShareRoomSheet({
   const q = query.trim().toLocaleLowerCase('tr-TR');
   const list = friends.filter((u) => !q || u.name.toLocaleLowerCase('tr-TR').includes(q));
   const left = followers ? followerInviteLeft(followers.lastAt, now) : 0;
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet visible={visible} onClose={onClose} title="📨 Odayı paylaş">
       {(followers || family || agency) && (
@@ -703,6 +718,7 @@ export function ShareRoomSheet({
 export function GiftResults({ visible, onClose, results, reason }: { visible: boolean; onClose: () => void; results: { userId: string; ok: boolean }[]; reason?: string | null }) {
   const ok = results.filter((r) => r.ok).length;
   const why = reason && reason !== 'Yetersiz bakiye.' ? reason : 'Bakiye yetmedi.';
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet visible={visible} onClose={onClose} title={`🎁 Gönderim sonucu (${ok}/${results.length})`}>
       {ok < results.length && <Text style={{ color: colors.gold }}>Bazı hediyeler gönderilmedi: {why} Sadece teslim edilenler ücretlendirildi.</Text>}

@@ -12,6 +12,7 @@ import { Icon3D } from '@/components/Icon3D';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { ROLE_RANK, useSheetBottom, type RoomRole } from '@/components/room/parts';
 import { userById } from '@/data/mock';
+import { sheetClosed } from '@/lib/closed-sheet';
 import type { MicInvite, RoomLive, RoomView } from '@/lib/room-presence';
 import { useSheetMax } from '@/lib/sheet-space';
 import { SCRIM, colors, edge, semantic } from '@/theme';
@@ -112,9 +113,16 @@ export function ParticipantsSheet({
   const roleOf = (uid: string): RoomRole => (uid === room.ownerId ? 'owner' : room.adminIds.includes(uid) ? 'admin' : 'member');
   const seatOf = (uid: string) => room.seats.indexOf(uid);
   const pending = useMemo(() => new Set(room.invites.filter((i) => i.status === 'pending').map((i) => i.toId)), [room.invites]);
+  const levels = useLevels();
+  // Android modals draw edge to edge: the last row stays above the navigation bar.
+  const paddingBottom = useSheetBottom(24);
+  // Over a room the sheet reaches the Balkon line at most (lib/sheet-space): the list takes what the head leaves.
+  const height = useSheetMax(0.78);
+  if (sheetClosed(visible)) return null;
+
+  const tierNames = nobleTiersOf(levels);
   // Rütbeliler (the owners' Rütbe şartnamesi §11): those here whose Rütbe runs and who chose to be listed, by tier, then
   // who came first, then a fixed id. The room's own order and its ranking points don't change for it.
-  const tierNames = nobleTiersOf(useLevels());
   const ranked = rankedPeople([...view.micIds, ...view.balconyIds].map((id) => ({ id, rank: rankOf?.(id) ?? null, joinedAt: joinedAt?.(id) ?? null }))).map((p) => p.id);
   const base = tab === 'balcony' ? view.balconyIds : tab === 'mic' ? view.micIds : tab === 'ranked' ? ranked : [...view.micIds, ...view.balconyIds];
   const q = query.trim().toLocaleLowerCase('tr-TR');
@@ -128,10 +136,6 @@ export function ParticipantsSheet({
     setOpen(null);
     onClose();
   };
-  // Android modals draw edge to edge: the last row stays above the navigation bar.
-  const paddingBottom = useSheetBottom(24);
-  // Over a room the sheet reaches the Balkon line at most (lib/sheet-space): the list takes what the head leaves.
-  const height = useSheetMax(0.78);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>

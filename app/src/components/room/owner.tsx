@@ -31,6 +31,7 @@ import {
 } from '@/data/catalog';
 import { serverRoomCode, userById } from '@/data/mock';
 import { RULES, pct } from '@/data/rules';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel } from '@/lib/live/catalog-live';
 import { roomLevelProgress } from '@/lib/room-level-perks';
@@ -343,6 +344,7 @@ export function RoomInfoSheet({
     setSub(which);
   };
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
@@ -886,6 +888,7 @@ export function RoomSettingsScreen({
   // A server room: the owner's rows are locked for an admin (the server keeps them and checks who changes them).
   const ownerLock = live && !live.owner ? 'Bu ayarı yalnızca oda sahibi değiştirir.' : undefined;
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: '#1C1B22' }}>
@@ -1392,6 +1395,7 @@ export function BossSeatSheet({
   const u = holder ? userById(holder) : null;
   const left = until === null ? null : Math.max(0, Math.round((until - now) / 1000));
   const head = bossHeadline({ mode, holder, name: u?.name ?? '', left, spent, cfg });
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />

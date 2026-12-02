@@ -6,8 +6,9 @@ import { Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { ROOM_ICON_ART } from '@/components/RoomArt';
-import { Sheet } from '@/components/room/community';
+import { Sheet, closedFrame } from '@/components/room/community';
 import { GradientButton } from '@/components/ui';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { message, myServerId } from '@/lib/live';
 import { DJ_STOP_TEXT, choicesOf, djLiveGet, djLiveSet, djState, useDjState, type DjChoice, type DjLiveInfo } from '@/lib/live/dj-live';
@@ -106,6 +107,7 @@ export function DjLiveSheet({ visible, onClose, room, onMic, onDone }: { visible
 
   const others = (info?.live ?? []).filter((p) => p.id !== myServerId());
   const full = !dj.on && !!info && others.length >= info.perRoom;
+  if (sheetClosed(visible)) return closedFrame(onClose);
   return (
     <Sheet
       visible={visible}

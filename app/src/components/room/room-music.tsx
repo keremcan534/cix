@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { useSheetBottom } from '@/components/room/parts';
 import { Text, TextInput } from '@/components/text';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
@@ -263,6 +264,7 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
   };
   const toggleMute = () => setLevel(level > 0 ? 0 : lastLevel.current || DEFAULT_VOLUME);
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
       {/* It rises above the keyboard as a whole, stops under the status bar and shrinks there (the list scrolls). */}

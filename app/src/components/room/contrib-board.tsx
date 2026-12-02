@@ -17,6 +17,7 @@ import { CONTRIB_PODIUM, CONTRIB_PODIUM_ART, CONTRIB_WREATH_ART, CONTRIB_WREATH_
 import { useSheetBottom } from '@/components/room/parts';
 import { FramedAvatar } from '@/components/ui';
 import { USERS, userById } from '@/data/mock';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { tapHaptic } from '@/lib/haptics';
 import { toServer } from '@/lib/live';
 import { lookOf, useLooks } from '@/lib/live/looks';
@@ -139,6 +140,7 @@ export function ContribBoard({
   const [podiumW, setPodiumW] = useState<number | null>(null);
   const layout = podiumLayout(podiumW ?? win.width, CONTRIB_PODIUM_ART !== undefined ? CONTRIB_PODIUM : null, space.md);
 
+  if (sheetClosed(visible)) return null;
   const head = (
     <>
       {loading ? (
