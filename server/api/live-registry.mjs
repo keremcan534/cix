@@ -935,7 +935,8 @@ const OFF_EFFECT = {
   dm: 'Yeni özel mesaj gönderilemez.',
   rooms: 'Yeni oda açılamaz, odalara girilemez.',
   withdraw: 'Yeni para çekme talebi alınmaz; bekleyen talepler sürer.',
-  shop: 'Mağazadan alım durur (eski uygulamalar dahil); alınmış ürünler kalır ve giyilebilir.',  tables: 'Odalarda yeni oyun masası açılamaz, el dağıtılmaz; süren el biter.',
+  shop: 'Mağazadan alım durur (eski uygulamalar dahil); alınmış ürünler kalır ve giyilebilir.',
+  tables: 'Odalarda yeni oyun masası açılamaz, el dağıtılmaz; süren el biter.',
 };
 
 /**
