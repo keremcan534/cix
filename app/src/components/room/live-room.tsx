@@ -68,7 +68,7 @@ import type { Animation } from '@/data/animations';
 import { ROOM, addCue, cueCount, cueTo, emptyStage, endCue, resumeCue, type Cue, type Stage } from '@/lib/fx-queue';
 import { stageRocket, type RocketPlay } from '@/lib/rocket-stage';
 import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-link';
-import { BAR_BTN, ChatLine, GiftAnimation, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
+import { BAR_BTN, ChatLine, GiftAnimation, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, linePeople, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
 import { micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
 import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, type ArenaSlot } from '@/components/room/pk';
@@ -2835,6 +2835,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const renderChat = useCallback(
     ({ item }: { item: ChatMsg }) => (
       <ChatLine
+        {...linePeople(item)}
         msg={item}
         bubbleId={equipped.bubble}
         bubbleOf={bubbleOf}
@@ -2851,7 +2852,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ),
     [equipped.bubble, bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate],
   );
-  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => <ChatLine msg={item} compact />, []);
+  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => <ChatLine {...linePeople(item)} msg={item} compact />, []);
   // @bahset: "@" in the line offers the people on the mics and the balcony; a pick (or the card's Bahset) writes "@Name ".
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const mention = (uid: string) => {
