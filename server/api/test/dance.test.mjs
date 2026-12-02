@@ -398,6 +398,20 @@ describe('Dans Pisti: yönetim', () => {
     assert.deepEqual([log[0].detail.before, log[1].detail.before.title, log[1].detail.after.title, log[1].detail.after.enabled], [null, 'Yeni Parça', 'Yeni Ad', false]);
   });
 
+  test('kapatılan parça aynı anda açılan odada da kalmaz; kimse kilitlenmez', async () => {
+    await floorsOn(1);
+    const owners = await Promise.all(Array.from({ length: 6 }, (_, i) => signUp(`Yarış ${i}`)));
+    const rooms = await Promise.all(owners.map((o) => newRoom(o)));
+    for (let round = 0; round < 4; round++) {
+      const t = await addSong(`Yarış Parçası ${round}`);
+      const switchOff = () => call('POST', '/api/admin/dance/track', { ...songBody('Yarış'), url: t.url, id: t.id, enabled: false }, admin.session);
+      const answers = await Promise.all([...rooms.slice(0, 3).map((r, i) => music(r, owners[i], { action: 'dance', track: t.id })), switchOff(), ...rooms.slice(3).map((r, i) => music(r, owners[i + 3], { action: 'dance', track: t.id }))]);
+      for (const [st, j] of answers) assert.ok(st === 200 || (st === 404 && /artık yok/.test(j.error)), `${st} ${j.error}`);
+      assert.equal(answers[3][0], 200);
+      assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM room_music_queue WHERE track_id = $1', [t.id])).rows[0].n, 0, 'kapalı parça hiçbir odada çalmaz');
+    }
+  });
+
   test('dosyalar: parça ve sahne bu sunucudan, kısmi istek, olmayan 404', async () => {
     await floorsOn(1);
     const { tracks } = await ok(call('GET', '/api/dance', null, (await signUp('Dosya')).session));

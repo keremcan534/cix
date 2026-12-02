@@ -1113,6 +1113,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [giftDance, setGiftDance] = useState<{ base: Dance; dance: Dance } | null>(null);
   const dance = metaDance && giftDance?.base === metaDance ? giftDance.dance : metaDance;
   const danceGift = useRef<(from: string, news: DanceNews) => void>(() => {});
+  /** The floor as of the last packet, before it is drawn (two gifts can come between two renders). */
+  const danceNow = useRef<Dance | null>(null);
   useEffect(() => (real ? onServerDance(id, (from, news) => danceGift.current(from, news)) : undefined), [real, id]);
   // The team has it on (its clips are in the catalog): who plays music sees its songs.
   const danceOn = !!useLiveCatalog()?.fx?.some((v) => v.kind === 'dance');
@@ -1161,12 +1163,18 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   };
   // The floor's gift (onServerDance above) with this render's floor, names and chat.
   useEffect(() => {
+    danceNow.current = dance;
     danceGift.current = (from, news) => {
-      if (!metaDance) return;
-      setGiftDance({ base: metaDance, dance: news.dance });
+      const before = danceNow.current;
+      if (!metaDance || !before) return;
+      // Packets of two gifts can come in the other order: the older one doesn't turn the floor back.
+      if (before.dropsAt === null || news.dance.dropsAt === null || news.dance.dropsAt >= before.dropsAt) {
+        danceNow.current = news.dance;
+        setGiftDance({ base: metaDance, dance: news.dance });
+      }
       if (!news.up) return;
       const who = toLocal(from);
-      addMsg({ id: `dance:${id}:${news.dance.level}:${news.dance.coins}`, system: true, text: danceUpLine(who === 'me' ? ME.name : blocked.has(who) ? 'Bir hediye' : userById(who).name, dance?.level ?? 1, news.dance) });
+      addMsg({ id: `dance:${id}:${news.dance.level}:${news.dance.coins}`, system: true, text: danceUpLine(who === 'me' ? ME.name : blocked.has(who) ? 'Bir hediye' : userById(who).name, Math.min(before.level, news.dance.level - 1), news.dance) });
     };
   });
   // The couple's entrance (onServerCouple above) with this render's names, chat and entry lane.

@@ -125,11 +125,11 @@ async function seedReady() {
 /** A song's address as a phone needs it: the server's own songs are kept without the server's name. */
 export const readyUrl = (url) => (url.startsWith('/') ? `${ownUrl()}${url}` : url);
 
-/** The ready-made track a room asks to dance to (in the caller's transaction). */
+/** The ready-made track a room asks to dance to, kept as it is until the caller's transaction ends (before the room's lock). */
 export async function readyTrack(c, id) {
   if (!danceRules(live()).on) throw new HttpError(403, 'Dans Pisti şu an kapalı');
   if (typeof id !== 'string' || !ID.test(id)) throw new HttpError(400, 'Geçersiz parça');
-  const r = await c.query('SELECT id FROM music_tracks WHERE id = $1 AND owner IS NULL AND enabled AND removed_at IS NULL', [id]);
+  const r = await c.query('SELECT id FROM music_tracks WHERE id = $1 AND owner IS NULL AND enabled AND removed_at IS NULL FOR SHARE', [id]);
   if (!r.rowCount) throw new HttpError(404, 'Bu parça artık yok, başka bir parça seç');
   return id;
 }
@@ -247,7 +247,6 @@ let sweep = null;
 let seen = '';
 /** At start: the songs, the timers of the floors that were open, and a look for settings that moved. */
 export async function startDance() {
-  await seedReady();
   seen = JSON.stringify(danceRules(live()));
   setTimeout(() => void pushFloors().catch((e) => console.error('dance timers', e.message)), 10_000).unref();
   sweep = setInterval(() => {
@@ -258,6 +257,8 @@ export async function startDance() {
     pushFloors().catch((e) => console.error('dance settings', e.message));
   }, SWEEP_MS);
   sweep.unref?.();
+  // Last: the switch works even when the songs couldn't be written.
+  await seedReady();
 }
 export function stopDance() {
   clearInterval(sweep);
@@ -277,6 +278,11 @@ const plain = (t) => (t ? { title: t.title, artist: t.artist, url: t.url, second
 const tracks = async (onlyEnabled) =>
   (await db.query(`SELECT * FROM music_tracks WHERE owner IS NULL AND removed_at IS NULL ${onlyEnabled ? 'AND enabled' : ''} ORDER BY id`)).rows;
 const TRACKS_MAX = 100;
+/** An uploaded song nothing uses any more: its file goes (never one of the server's own, nor one another row plays). */
+async function dropFile(url) {
+  if (url.startsWith('/') || (await db.query('SELECT 1 FROM music_tracks WHERE url = $1 AND removed_at IS NULL', [url])).rowCount) return;
+  removeFiles([url]);
+}
 
 /** A track the team uploaded (media.mjs kind dancemusic), else a 400. */
 function songUrl(v) {
@@ -367,7 +373,7 @@ export const danceRoutes = {
       const rooms = b.enabled ? (await c.query('SELECT DISTINCT room_id FROM room_music_queue WHERE track_id = $1', [b.id])).rows.map((x) => x.room_id) : await dropFromQueues(c, 'track_id = $1', [b.id]);
       return { row: r.rows[0], before, rooms };
     });
-    if (before.url !== row.url && !before.url.startsWith('/')) removeFiles([before.url]);
+    if (before.url !== row.url) await dropFile(before.url);
     for (const id of rooms) await pushRoomMeta(id);
     return { track: adminOut(row) };
   },
@@ -382,7 +388,7 @@ export const danceRoutes = {
       await audit(c, a, req, 'dance.track.remove', { track: b.id, before: plain(before), after: null });
       return { before, rooms: await dropFromQueues(c, 'track_id = $1', [b.id]) };
     });
-    removeFiles([before.url]);
+    await dropFile(before.url);
     for (const id of rooms) await pushRoomMeta(id);
     return { removed: true };
   },

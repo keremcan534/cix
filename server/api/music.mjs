@@ -337,8 +337,13 @@ export const musicRoutes = {
     limit(`roommusic:${me.id}`, 60, 'Çok sık değiştirdin, biraz bekle');
     const now = Date.now();
     await tx(async (c) => {
-      // A new row points at its adder: locked before the room, as a gift locks its people before the room.
-      if (b.action === 'dance') await c.query('SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE', [me.id]);
+      // A new row points at its adder: locked before the room, as a gift locks its people before the room. The song too,
+      // as staff lock it before the rooms playing it (dance.mjs): one they switch off meanwhile isn't started.
+      let ready = null;
+      if (b.action === 'dance') {
+        await c.query('SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE', [me.id]);
+        ready = await readyTrack(c, b.track);
+      }
       const s = await settle(c, room.id, now);
       const cur = s.index < 0 ? null : s.list[s.index];
       // Only from my own library, each one once, in the order given.
@@ -369,7 +374,6 @@ export const musicRoutes = {
         await reorder(c, [...list.slice(0, at), added, ...list.slice(at)]);
         await startRow(c, room.id, added, now, null);
       } else if (b.action === 'dance') {
-        const id = await readyTrack(c, b.track);
         if ((await c.query('SELECT video IS NOT NULL AS on FROM rooms WHERE id = $1', [room.id])).rows[0].on) throw new HttpError(409, 'Önce YouTube ekranını kapat');
         // The floor's song before this one leaves the list: it holds one ready-made row at a time.
         const old = s.list.filter((t) => t.ready).map((t) => String(t.id));
@@ -379,7 +383,7 @@ export const musicRoutes = {
         const played = cur ? rest.filter((t) => Number(t.pos) <= Number(cur.pos)).length : rest.length;
         const list = (await makeRoom(c, { list: rest, index: cur && !cur.ready ? rest.indexOf(cur) : -1 }, 1)).map((t) => String(t.id));
         const at = Math.max(0, played - (rest.length - list.length));
-        const [added] = await append(c, room.id, [id], me.id);
+        const [added] = await append(c, room.id, [ready], me.id);
         await reorder(c, [...list.slice(0, at), added, ...list.slice(at)]);
         await startRow(c, room.id, added, now, null);
       } else if (b.action === 'jump') {
