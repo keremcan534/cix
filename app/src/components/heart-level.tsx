@@ -35,12 +35,12 @@ import { makeStyles } from '@/theme';
 const GLOW = require('../../assets/fx/glow.png');
 /** Each look's flame (app/assets/sicaklik, 192 px); the light, the motion and the rising flames stay code. */
 const HEART_ART: Partial<Record<HeartTier['id'], number>> = {
-  none: require('../../assets/sicaklik/sicaklik-serin.png'),
-  soft: require('../../assets/sicaklik/sicaklik-ilik.png'),
-  glow: require('../../assets/sicaklik/sicaklik-sicak.png'),
-  pulse: require('../../assets/sicaklik/sicaklik-alevli.png'),
-  beat: require('../../assets/sicaklik/sicaklik-kor.png'),
-  crown: require('../../assets/sicaklik/sicaklik-sonmeyen.png'),
+  none: require('../../assets/sicaklik/sicaklik-serin.webp'),
+  soft: require('../../assets/sicaklik/sicaklik-ilik.webp'),
+  glow: require('../../assets/sicaklik/sicaklik-sicak.webp'),
+  pulse: require('../../assets/sicaklik/sicaklik-alevli.webp'),
+  beat: require('../../assets/sicaklik/sicaklik-kor.webp'),
+  crown: require('../../assets/sicaklik/sicaklik-sonmeyen.webp'),
 };
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 

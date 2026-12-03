@@ -5,9 +5,9 @@ import { Animated, Image, Pressable, type StyleProp, type ViewStyle } from 'reac
 import { tapHaptic } from '@/lib/haptics';
 import { useSettings } from '@/store';
 
-const TRACK_ON = require('../../assets/luxe/anahtar-acik.png');
-const TRACK_OFF = require('../../assets/luxe/anahtar-kapali.png');
-const KNOB_ART = require('../../assets/luxe/anahtar-topuz.png');
+const TRACK_ON = require('../../assets/luxe/anahtar-acik.webp');
+const TRACK_OFF = require('../../assets/luxe/anahtar-kapali.webp');
+const KNOB_ART = require('../../assets/luxe/anahtar-topuz.webp');
 
 /**
  * Track width and height and the knob, in dp. `sm` is the Abonelik design's 44 × 22 switch (the same art, smaller);

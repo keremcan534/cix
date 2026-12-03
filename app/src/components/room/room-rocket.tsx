@@ -22,15 +22,15 @@ import { LAUNCH_MS, PAID_MS } from '@/lib/rocket-stage';
 import { useSheetMax } from '@/lib/sheet-space';
 import { SCRIM, colors } from '@/theme';
 
-const ROCKET_ART = require('../../../assets/gifts/192/hediye-roket.png');
+const ROCKET_ART = require('../../../assets/gifts/192/hediye-roket.webp');
 
 /** Each level's own rocket (owners, 25 Nov 2026: their five pictures, in the order they sent them, Lv.1 to Lv.5). */
 const LEVEL_ART = [
-  require('../../../assets/rocket/oda-roketi-lv1.png'),
-  require('../../../assets/rocket/oda-roketi-lv2.png'),
-  require('../../../assets/rocket/oda-roketi-lv3.png'),
-  require('../../../assets/rocket/oda-roketi-lv4.png'),
-  require('../../../assets/rocket/oda-roketi-lv5.png'),
+  require('../../../assets/rocket/oda-roketi-lv1.webp'),
+  require('../../../assets/rocket/oda-roketi-lv2.webp'),
+  require('../../../assets/rocket/oda-roketi-lv3.webp'),
+  require('../../../assets/rocket/oda-roketi-lv4.webp'),
+  require('../../../assets/rocket/oda-roketi-lv5.webp'),
 ];
 export const rocketArtOf = (level: number) => LEVEL_ART[Math.min(Math.max(level, 1), LEVEL_ART.length) - 1] ?? ROCKET_ART;
 /** A level's rocket picture (the shortcut, the sheet, the pill); its launch video plays only when it launches. */

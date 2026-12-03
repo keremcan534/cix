@@ -9,40 +9,40 @@ import { Text } from '@/components/text';
 import type { RoomTheme, RoomType } from '@/data/catalog';
 
 export const ROOM_TYPE_ART: Record<RoomType, number> = {
-  free: require('../../assets/room/oda-turu-serbest-sohbet.png'),
-  stage: require('../../assets/room/oda-turu-sahne.png'),
-  qa: require('../../assets/room/oda-turu-soru-cevap.png'),
-  music: require('../../assets/room/oda-turu-muzik-odasi.png'),
-  event: require('../../assets/room/oda-turu-etkinlik-odasi.png'),
-  private: require('../../assets/room/oda-turu-ozel-oda.png'),
+  free: require('../../assets/room/oda-turu-serbest-sohbet.webp'),
+  stage: require('../../assets/room/oda-turu-sahne.webp'),
+  qa: require('../../assets/room/oda-turu-soru-cevap.webp'),
+  music: require('../../assets/room/oda-turu-muzik-odasi.webp'),
+  event: require('../../assets/room/oda-turu-etkinlik-odasi.webp'),
+  private: require('../../assets/room/oda-turu-ozel-oda.webp'),
 };
 
 export const ROOM_THEME_ART: Record<RoomTheme, number> = {
-  chat: require('../../assets/room/oda-tema-sohbet.png'),
-  pk: require('../../assets/room/oda-tema-pk.png'),
-  music: require('../../assets/room/oda-tema-muzik.png'),
-  party: require('../../assets/room/oda-tema-parti.png'),
-  friends: require('../../assets/room/oda-tema-arkadaslik.png'),
+  chat: require('../../assets/room/oda-tema-sohbet.webp'),
+  pk: require('../../assets/room/oda-tema-pk.webp'),
+  music: require('../../assets/room/oda-tema-muzik.webp'),
+  party: require('../../assets/room/oda-tema-parti.webp'),
+  friends: require('../../assets/room/oda-tema-arkadaslik.webp'),
 };
 
 // One badge per room level (the owners' 15, 29 Nov 2026), in level order; lib/room-level-theme names each level and
 // its badgeAsset (oda-seviye-N). Square, transparent, 288 px.
 const ROOM_LEVEL_ART: number[] = [
-  require('../../assets/room/levels/oda-seviye-1.png'),
-  require('../../assets/room/levels/oda-seviye-2.png'),
-  require('../../assets/room/levels/oda-seviye-3.png'),
-  require('../../assets/room/levels/oda-seviye-4.png'),
-  require('../../assets/room/levels/oda-seviye-5.png'),
-  require('../../assets/room/levels/oda-seviye-6.png'),
-  require('../../assets/room/levels/oda-seviye-7.png'),
-  require('../../assets/room/levels/oda-seviye-8.png'),
-  require('../../assets/room/levels/oda-seviye-9.png'),
-  require('../../assets/room/levels/oda-seviye-10.png'),
-  require('../../assets/room/levels/oda-seviye-11.png'),
-  require('../../assets/room/levels/oda-seviye-12.png'),
-  require('../../assets/room/levels/oda-seviye-13.png'),
-  require('../../assets/room/levels/oda-seviye-14.png'),
-  require('../../assets/room/levels/oda-seviye-15.png'),
+  require('../../assets/room/levels/oda-seviye-1.webp'),
+  require('../../assets/room/levels/oda-seviye-2.webp'),
+  require('../../assets/room/levels/oda-seviye-3.webp'),
+  require('../../assets/room/levels/oda-seviye-4.webp'),
+  require('../../assets/room/levels/oda-seviye-5.webp'),
+  require('../../assets/room/levels/oda-seviye-6.webp'),
+  require('../../assets/room/levels/oda-seviye-7.webp'),
+  require('../../assets/room/levels/oda-seviye-8.webp'),
+  require('../../assets/room/levels/oda-seviye-9.webp'),
+  require('../../assets/room/levels/oda-seviye-10.webp'),
+  require('../../assets/room/levels/oda-seviye-11.webp'),
+  require('../../assets/room/levels/oda-seviye-12.webp'),
+  require('../../assets/room/levels/oda-seviye-13.webp'),
+  require('../../assets/room/levels/oda-seviye-14.webp'),
+  require('../../assets/room/levels/oda-seviye-15.webp'),
 ];
 export const roomLevelArt = (level: number) => ROOM_LEVEL_ART[Math.min(Math.max(level, 1), ROOM_LEVEL_ART.length) - 1];
 /**
@@ -50,41 +50,41 @@ export const roomLevelArt = (level: number) => ROOM_LEVEL_ART[Math.min(Math.max(
  * large (app/oda-seviye). About 5.5:1, transparent around its rounded ends.
  */
 const ROOM_LEVEL_RIBBON: number[] = [
-  require('../../assets/room/levels/oda-seviye-1-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-2-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-3-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-4-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-5-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-6-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-7-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-8-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-9-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-10-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-11-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-12-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-13-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-14-tabela.png'),
-  require('../../assets/room/levels/oda-seviye-15-tabela.png'),
+  require('../../assets/room/levels/oda-seviye-1-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-2-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-3-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-4-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-5-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-6-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-7-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-8-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-9-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-10-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-11-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-12-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-13-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-14-tabela.webp'),
+  require('../../assets/room/levels/oda-seviye-15-tabela.webp'),
 ];
 export const roomLevelRibbon = (level: number) => ROOM_LEVEL_RIBBON[Math.min(Math.max(level, 1), ROOM_LEVEL_RIBBON.length) - 1];
 
 export const ROOM_ICON_ART = {
-  activity: require('../../assets/room/oda-aktivite.png'),
-  poll: require('../../assets/room/oda-anket.png'),
-  goal: require('../../assets/room/oda-topluluk-hedefi.png'),
-  questions: require('../../assets/room/oda-sorular.png'),
-  music: require('../../assets/room/oda-muzik.png'),
+  activity: require('../../assets/room/oda-aktivite.webp'),
+  poll: require('../../assets/room/oda-anket.webp'),
+  goal: require('../../assets/room/oda-topluluk-hedefi.webp'),
+  questions: require('../../assets/room/oda-sorular.webp'),
+  music: require('../../assets/room/oda-muzik.webp'),
   // DJ modu (components/room/dj-live): the owners' picture, 24 Nov 2026.
-  dj: require('../../assets/room/oda-dj-modu.png'),
+  dj: require('../../assets/room/oda-dj-modu.webp'),
   // Oyun masası (components/tables), drawn by scripts/make-table-art.py.
   table: require('../../assets/images/tables/masa.png'),
-  agency: require('../../assets/room/oda-ajans-odasi.png'),
-  bossSeat: require('../../assets/room/oda-patron-koltugu.png'),
-  slowMode: require('../../assets/room/oda-yavas-mod.png'),
-  moderation: require('../../assets/room/oda-moderasyon.png'),
-  sound: require('../../assets/room/oda-ses-ve-efekt-ayarlari.png'),
-  soundOff: require('../../assets/room/oda-oda-sesi-kapali.png'),
-  join: require('../../assets/room/oda-oda-uyesi-ol.png'),
+  agency: require('../../assets/room/oda-ajans-odasi.webp'),
+  bossSeat: require('../../assets/room/oda-patron-koltugu.webp'),
+  slowMode: require('../../assets/room/oda-yavas-mod.webp'),
+  moderation: require('../../assets/room/oda-moderasyon.webp'),
+  sound: require('../../assets/room/oda-ses-ve-efekt-ayarlari.webp'),
+  soundOff: require('../../assets/room/oda-oda-sesi-kapali.webp'),
+  join: require('../../assets/room/oda-oda-uyesi-ol.webp'),
 } as const;
 
 // Mic seats (docs/ODA_GORSEL_LISTESI.md "Koltuk görselleri"): the empty and the locked seat, each in three layers
