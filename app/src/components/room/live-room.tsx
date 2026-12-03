@@ -44,7 +44,8 @@ import { RoomMenuSheet, type MenuSection } from '@/components/room/menu';
 import { TableStrip, useTableOfRoom } from '@/components/tables/room-table';
 import { TableScreen } from '@/components/tables/screen';
 import { ContribBoard } from '@/components/room/contrib-board';
-import { RocketPill, RocketSheet, RocketShortcut, RocketShow } from '@/components/room/room-rocket';
+import { RoomShortcuts } from '@/components/room/room-shortcuts';
+import { RocketPill, RocketSheet, RocketShow } from '@/components/room/room-rocket';
 import { RoomFollowHeart } from '@/components/room/members';
 import { BossSeat, BossSeatSheet, RoomInfoSheet, RoomSettingsScreen, type BossPick, type GiftLogRow, type SettingsSection } from '@/components/room/owner';
 import { GiftSheet } from '@/components/room/gift-sheet';
@@ -198,7 +199,7 @@ import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics'
 import { DUET_LATE_MS, DUET_WAIT_MS, STAGE_GAP_MS, duetOf, type Duet, type DuetSignal } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { useApp, type MyRoom } from '@/store';
-import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
+import { rankOfServer, useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { playEntryMusic } from '@/components/rank/entry-music';
 import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { similarity } from '@/lib/similarity';
@@ -232,8 +233,8 @@ const nowMs = () => Date.now();
 const reactionKey = () => Date.now() + Math.random();
 /** A server room's slow mode: one chat line per 10 seconds for everyone but its staff (server/api/room-rules.mjs). */
 const SLOW_MS = 10_000;
-/** Room the chat leaves on its right for the Oda roketi shortcut (styles.wheelBtn: 46 wide, 10 from the edge). */
-const WHEEL_ROOM = 62;
+/** Room the chat leaves on its right for the sliding shortcut (room-shortcuts, styles.wheelBtn: 54 wide, 10 from the edge). */
+const WHEEL_ROOM = 68;
 /** The header's small buttons: 44 px tall to the finger, without reaching their neighbours across the 8 px gaps. */
 const HEAD_SLOP = { top: 12, bottom: 12, left: 4, right: 4 };
 /** The header's name line and the PK / rocket pill line under it (the rocket pill is 20 px tall). */
@@ -349,6 +350,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const app = useApp();
   // Live mode: reporting a real room or person goes to the moderators (components/report-sheet).
   const reporting = useReport();
+  const myFrame = useMyFrame();
   const { coins, spendCoins, spendBlock, addCoins, receiveDiamonds, bump, vipLevel, svipLevel, nobleTier, blocked, settings, setSetting, equipped, myRoom, updateMyRoom, addRoomXp, agencyId, createTicket, visitRoom, addFanPoints, following, notify, familyId, ownedAgency, conversations, sendMessage, followerInvites, markFollowerInvite } = app;
 
   const base = isOwn ? null : roomById(id);
@@ -3469,7 +3471,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const serverTop = useRoomTop(id, real && unlocked, giftLog[0]?.id);
   // Oda roketi (lib/live/room-rocket): a server room's rocket today; read again after gifts and when it launches.
   const roomRocket = useRoomRocket(real && unlocked ? id : null, { open: panel === 'rocket', bump: giftLog[0]?.id, onNews: playRocketFx });
-  const rocketShown = full && !combo && !moving && !emojiOpen && !typing && !chatRefused && !!roomRocket.rocket?.on;
+  // The sliding icon at the right: the rocket while it is on, then the Çiftler Sıralaması (a server room).
+  const shortcutsShown = full && !combo && !moving && !emojiOpen && !typing && !chatRefused && real && unlocked;
+  const rocketNow = roomRocket.rocket?.on ? roomRocket.rocket : null;
   const top3 = real ? serverTop : ranking.slice(0, 3).map(([uid]) => uid);
 
   // Mic invites I sent: announce each answer once (accepted, declined, no answer, no free mic left).
@@ -3702,7 +3706,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx)) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
         host={host}
         vipLevel={uid === 'me' ? vipLevel : (uid ? (lookFor(uid)?.vipLevel ?? 0) : 0)}
-        frameId={uid === 'me' ? equipped.frame : uid ? (lookFor(uid)?.frame ?? undefined) : undefined}
+        frameId={uid === 'me' ? myFrame : uid ? (lookFor(uid)?.frame ?? undefined) : undefined}
         talkers={talkers}
         muted={uid === 'me' ? !sending : !!uid && peersMicOff.has(uid)}
         modMuted={!!uid && mutedUsers.has(uid)}
@@ -4031,7 +4035,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                   setGiftOpen(true);
                 }}
               >
-                <ChatFeed messages={messages} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? () => setEmojiOpen(false) : undefined} sideRoom={rocketShown ? WHEEL_ROOM : 0} mentions={chipMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
+                <ChatFeed messages={messages} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? () => setEmojiOpen(false) : undefined} sideRoom={shortcutsShown ? WHEEL_ROOM : 0} mentions={chipMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
               </DanceStage>
             )}
             overlay={
@@ -4319,7 +4323,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             if (keys.length) logMod('Oda ayarını değiştirdi', keys.join(', '));
           }}
           level={level}
-          vipLevel={GATES.roomLock(nobleTier) ? 1 : 0}
+          vipLevel={Math.max(svipLevel, GATES.roomLock(nobleTier) ? 1 : 0)}
           maxMics={maxMics}
           modLog={modLog}
           bans={real ? (staff.bans ?? []).map((b) => ({ userId: b.uid, until: banLeft(b.until) })) : bans}
@@ -4625,10 +4629,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       )}
       {bursts.length > 0 && <GiftBursts bursts={bursts} onDone={(k) => setBursts((b) => b.filter((x) => x.key !== k))} />}
       {flights.length > 0 && <GiftFlights flights={flights} onDone={(k) => setFlights((f) => f.filter((x) => x.key !== k))} />}
-      {/* Oda roketi shortcut: one tap from the room while the room's rocket is on. */}
-      {rocketShown && roomRocket.rocket && (
-        <RocketShortcut rocket={roomRocket.rocket} onPress={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />
-      )}
+      {/* Oda roketi and Çiftler Sıralaması: one tap from the room. */}
+      {shortcutsShown && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
       {stageFx}
       {combo && comboGift && (
         <GiftCombo

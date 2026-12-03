@@ -180,7 +180,7 @@ describe('Kalp Seviyesi (Faz 2)', () => {
     assert.equal(heartProgressText(heartOf(12480)), '12.480 / 25.000 İDP');
     assert.equal(heartProgressText(heartOf(800000)), '800.000 İDP · en yüksek seviye');
     for (let lv = 1; lv <= 10; lv++) {
-      for (const f of [`kalp-${lv}.png`, `kalp-${lv}-s.png`]) assert.ok(existsSync(join(import.meta.dirname, '..', 'assets', 'hearts', 'iliski', f)), f);
+      for (const f of [`kalp-${lv}-hareket.webp`, `kalp-${lv}.webp`, `kalp-${lv}-s.webp`]) assert.ok(existsSync(join(import.meta.dirname, '..', 'assets', 'hearts', 'iliski', f)), f);
     }
   });
 });

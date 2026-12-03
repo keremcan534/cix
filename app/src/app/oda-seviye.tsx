@@ -17,7 +17,7 @@ import { roomLevelArt, roomLevelRibbon } from '@/components/RoomArt';
 import { Text } from '@/components/text';
 import { ROOM_XP_THRESHOLDS } from '@/data/catalog';
 import { goBack } from '@/lib/nav';
-import { ROOM_XP_HOWTO, roomLevelRows, roomLevelStanding, roomPerksBefore, type RoomLevelRow } from '@/lib/room-level-perks';
+import { ROOM_XP_HOWTO, roomLevelGrows, roomLevelRows, roomLevelStanding, roomPerksBefore, type RoomLevelRow } from '@/lib/room-level-perks';
 import { liveRoomLevelRules } from '@/lib/room-level-live';
 import { LEVEL_TEXT, levelPalette, roomLevelTheme, type RoomLevelTheme } from '@/lib/room-level-theme';
 import { useSettings } from '@/store';
@@ -37,8 +37,9 @@ export default function RoomLevelScreen() {
   const p = useLocalSearchParams<{ level?: string; xp?: string; title?: string; cover?: string; id?: string }>();
   const settings = useSettings();
   const level = Math.min(MAX, Math.max(1, num(p.level, 1)));
-  // Someone else's room may not send its XP: the start of its level then.
-  const xp = p.xp === undefined || p.xp === '' ? ROOM_XP_THRESHOLDS[level - 1] : num(p.xp, ROOM_XP_THRESHOLDS[level - 1]);
+  // Someone else's room may not send its XP (null): no amount and no progress is shown then.
+  const given = num(p.xp || undefined, -1);
+  const xp = given < 0 ? null : given;
   const rows = roomLevelRows(liveRoomLevelRules());
   const [index, setIndex] = useState(level - 1);
   const row = rows[index];
@@ -47,7 +48,8 @@ export default function RoomLevelScreen() {
   const { width: win } = useWindowDimensions();
   const width = Math.min(win, 560);
   const cardW = Math.round(width - 56);
-  const gap = 8;
+  // As wide as the side margin, so a neighbouring card's text never leaks into view (the arrows stand in the margin).
+  const gap = 28;
   const step = cardW + gap;
   const pad = (width - cardW) / 2;
   const pager = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -114,9 +116,15 @@ export default function RoomLevelScreen() {
             <Text style={s.title} accessibilityRole="header">
               Oda Seviyesi
             </Text>
-            <Text style={s.room} numberOfLines={1}>
-              {p.title ? `${p.title} · ` : 'Odan: '}Lv.{level} {mine.name} · {fmt(xp)} XP
-            </Text>
+            {/* A long room name is cut; the level and the XP always show. */}
+            <View style={s.roomRow}>
+              <Text style={[s.room, { flexShrink: 1 }]} numberOfLines={1}>
+                {p.title || 'Odan'}
+              </Text>
+              <Text style={[s.room, { flexShrink: 0 }]} numberOfLines={1}>
+                {` · Lv.${level} ${mine.name}${xp === null ? '' : ` · ${fmt(xp)} XP`}`}
+              </Text>
+            </View>
           </View>
           <Pressable onPress={() => page.current?.scrollTo({ y: howY.current, animated: !settings.reduceMotion })} hitSlop={8} style={[s.round, { borderColor: pal.line }]} accessibilityRole="button" accessibilityLabel="Oda nasıl yükselir?">
             <Ionicons name="help" size={20} color={LEVEL_TEXT.primary} />
@@ -191,11 +199,9 @@ export default function RoomLevelScreen() {
 
           <View style={s.cols}>
             <Panel title={`Lv.${row.level} ile açılanlar`} icon="gift" theme={th}>
-              {row.opens.length ? (
-                row.opens.map((o) => <Perk key={o} text={o} on={open} theme={th} />)
-              ) : (
-                <Text style={s.panelText}>Yeni özellik yok; oda {fmt(row.people)} kişiye çıkar.</Text>
-              )}
+              {[...row.opens, ...roomLevelGrows(rows, row.level)].map((o) => (
+                <Perk key={o} text={o} on={open} theme={th} />
+              ))}
             </Panel>
             <Panel title="Önceden açılanlar" icon="ribbon" theme={th}>
               {earlier.length ? (
@@ -226,11 +232,11 @@ export default function RoomLevelScreen() {
  * A level's card, in its own colour: its badge on its ribbon, its name, the XP it takes, and the room against it (the
  * bar: done, to the next level, or how far to this one).
  */
-function LevelCard({ row, width, myLevel, xp, selected, onPress }: { row: RoomLevelRow; width: number; myLevel: number; xp: number; selected: boolean; onPress: () => void }) {
+function LevelCard({ row, width, myLevel, xp, selected, onPress }: { row: RoomLevelRow; width: number; myLevel: number; xp: number | null; selected: boolean; onPress: () => void }) {
   const t = roomLevelTheme(row.level);
   const pal = levelPalette(t);
   const st = roomLevelStanding(row.level, myLevel, xp);
-  const pct = Math.round(st.pct * 100);
+  const pct = st.pct === null ? null : Math.round(st.pct * 100);
   const tag = st.kind === 'here' ? 'Odanın seviyesi' : st.kind === 'open' ? 'Açık' : 'Kilitli';
   const tone = st.kind === 'open' ? LEVEL_TEXT.unlocked : LEVEL_TEXT.primary;
   return (
@@ -257,12 +263,14 @@ function LevelCard({ row, width, myLevel, xp, selected, onPress }: { row: RoomLe
             {row.level === 1 ? 'Her oda bununla başlar' : 'Gereken XP: '}
             {row.level > 1 && <Text style={{ fontWeight: '900', color: LEVEL_TEXT.primary }}>{fmt(row.xp)}</Text>}
           </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={s.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }}>
-              <LinearGradient colors={pal.bar} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.fill, { width: `${pct}%` }]} />
+          {pct !== null && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={s.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }}>
+                <LinearGradient colors={pal.bar} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.fill, { width: `${pct}%` }]} />
+              </View>
+              <Text style={s.pct}>%{pct}</Text>
             </View>
-            <Text style={s.pct}>%{pct}</Text>
-          </View>
+          )}
           <Text style={s.cardDim} numberOfLines={2}>
             {st.line}
           </Text>
@@ -297,7 +305,7 @@ function Arrow({ side, disabled, color, line, onPress }: { side: 'left' | 'right
       accessibilityRole="button"
       accessibilityLabel={side === 'left' ? 'Önceki seviye' : 'Sonraki seviye'}
     >
-      <Ionicons name={side === 'left' ? 'chevron-back' : 'chevron-forward'} size={16} color={color} />
+      <Ionicons name={side === 'left' ? 'chevron-back' : 'chevron-forward'} size={22} color={color} />
     </Pressable>
   );
 }
@@ -306,7 +314,7 @@ function Arrow({ side, disabled, color, line, onPress }: { side: 'left' | 'right
 function Panel({ title, icon, theme, wide, children }: { title: string; icon: keyof typeof Ionicons.glyphMap; theme: RoomLevelTheme; wide?: boolean; children: ReactNode }) {
   const pal = levelPalette(theme);
   return (
-    <View style={[s.panel, wide ? { marginHorizontal: 14 } : { flex: 1 }, { borderColor: pal.line, backgroundColor: pal.panel }]}>
+    <View style={[s.panel, wide && { marginHorizontal: 14 }, { borderColor: pal.line, backgroundColor: pal.panel }]}>
       <View style={[s.ribbonHead, { borderColor: pal.line, backgroundColor: theme.heading }]} accessibilityRole="header">
         <Ionicons name={icon} size={13} color={LEVEL_TEXT.primary} />
         <Text style={s.ribbonText} numberOfLines={1}>
@@ -343,44 +351,45 @@ function Fact({ icon, text, theme }: { icon: keyof typeof Ionicons.glyphMap; tex
 const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8 },
   round: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 1, backgroundColor: 'rgba(0,0,0,0.18)' },
-  brand: { fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
+  roomRow: { flexDirection: 'row', maxWidth: '100%', marginTop: 1 },
+  brand: { fontSize: 12.5, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: LEVEL_TEXT.primary, fontSize: 21, fontWeight: '900' },
-  room: { color: LEVEL_TEXT.secondary, fontSize: 12, fontWeight: '700', marginTop: 1 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 22, borderWidth: 1.5, paddingVertical: 12, paddingHorizontal: 10, overflow: 'hidden' },
+  room: { color: LEVEL_TEXT.secondary, fontSize: 13.5, fontWeight: '700' },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 22, borderWidth: 1.5, paddingVertical: 12, paddingLeft: 14, paddingRight: 18, overflow: 'hidden' },
   badgeBox: { width: 112, height: 118, alignItems: 'center' },
   badge: { width: 106, height: 106 },
   ribbon: { position: 'absolute', bottom: 0, width: 112, height: 23 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, backgroundColor: 'rgba(0,0,0,0.22)' },
-  tagText: { color: LEVEL_TEXT.primary, fontSize: 11, fontWeight: '800' },
+  tagText: { color: LEVEL_TEXT.primary, fontSize: 13, fontWeight: '800' },
   lvBig: { color: LEVEL_TEXT.primary, fontSize: 21, fontWeight: '900' },
   namePill: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 },
-  namePillText: { fontSize: 12, fontWeight: '900' },
+  namePillText: { fontSize: 13, fontWeight: '900' },
   xpLine: { color: LEVEL_TEXT.secondary, fontSize: 13 },
   track: { flex: 1, height: 9, borderRadius: 5, backgroundColor: 'rgba(0,0,0,0.3)', overflow: 'hidden' },
   fill: { height: 9, borderRadius: 5 },
-  pct: { color: LEVEL_TEXT.primary, fontSize: 12, fontWeight: '900', minWidth: 34, textAlign: 'right' },
-  cardDim: { color: LEVEL_TEXT.secondary, fontSize: 12 },
-  arrow: { position: 'absolute', top: '50%', marginTop: -13, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  pct: { color: LEVEL_TEXT.primary, fontSize: 13, fontWeight: '900', minWidth: 34, textAlign: 'right' },
+  cardDim: { color: LEVEL_TEXT.secondary, fontSize: 13 },
+  arrow: { position: 'absolute', top: '50%', marginTop: -20, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   stats: { flexDirection: 'row', gap: 8, paddingHorizontal: 14 },
   stat: { flex: 1, alignItems: 'center', gap: 1, paddingVertical: 8, borderRadius: 14, borderWidth: 1 },
   statValue: { color: LEVEL_TEXT.primary, fontSize: 18, fontWeight: '900' },
-  statLabel: { color: LEVEL_TEXT.secondary, fontSize: 11, fontWeight: '700' },
+  statLabel: { color: LEVEL_TEXT.secondary, fontSize: 13, fontWeight: '700' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20 },
   headLine: { flex: 1, height: 1 },
   headText: { color: LEVEL_TEXT.primary, fontSize: 14, fontWeight: '900', letterSpacing: 0.5 },
   cell: { width: CELL, alignItems: 'center', paddingVertical: 4, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent' },
   cellArt: { width: 36, height: 36 },
-  cellNo: { color: LEVEL_TEXT.secondary, fontSize: 12, fontWeight: '700', marginTop: 1 },
+  cellNo: { color: LEVEL_TEXT.secondary, fontSize: 13, fontWeight: '700', marginTop: 1 },
   cellHere: { position: 'absolute', top: 1, right: 3, width: 13, height: 13, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  cols: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 14, marginTop: 8 },
+  cols: { gap: 20, paddingHorizontal: 14, marginTop: 8 },
   panel: { borderRadius: 18, borderWidth: 1, padding: 11, paddingTop: 20, marginTop: 6 },
   ribbonHead: { position: 'absolute', top: -12, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden', borderWidth: 1 },
-  ribbonText: { color: LEVEL_TEXT.primary, fontSize: 12.5, fontWeight: '900', flexShrink: 1 },
-  panelText: { color: LEVEL_TEXT.secondary, fontSize: 13, lineHeight: 18 },
+  ribbonText: { color: LEVEL_TEXT.primary, fontSize: 14, fontWeight: '900', flexShrink: 1 },
+  panelText: { color: LEVEL_TEXT.secondary, fontSize: 14, lineHeight: 20 },
   perk: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  perkText: { color: LEVEL_TEXT.primary, fontSize: 13, lineHeight: 18, flex: 1 },
-  perkAt: { fontSize: 11, fontWeight: '800' },
+  perkText: { color: LEVEL_TEXT.primary, fontSize: 14, lineHeight: 19, flex: 1 },
+  perkAt: { fontSize: 13, fontWeight: '800' },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1 },
-  factText: { color: LEVEL_TEXT.primary, fontSize: 12, fontWeight: '800' },
+  factText: { color: LEVEL_TEXT.primary, fontSize: 13, fontWeight: '800' },
 });

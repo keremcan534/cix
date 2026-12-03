@@ -38,8 +38,8 @@ export type Theme = {
   };
   /**
    * Each color carries one meaning, so the eye learns it once:
-   * action/live = pink (buttons, online, speaking, mic on), social = coral,
-   * money/status = gold (coins, gifts, VIP), success = green, danger = red.
+   * action/live = pink (buttons, speaking, mic on), social = coral,
+   * money/status = gold (coins, gifts, VIP), success and online = green, danger = red.
    * The plain names are fills (bright pink, coral and gold always take dark ink); the `…Text` names are
    * the same meaning as text or an icon on the screen's own surface. In the dark scheme both are the same color.
    */
@@ -105,6 +105,8 @@ export type Theme = {
    * sheet or menu (its top edge), `card` for a popup card (all round).
    */
   edge: { sheet: ViewStyle; card: ViewStyle };
+  /** The pink glass (Ana Sayfa, profile, bottom bar). */
+  glass: Glass;
   /** The hero fill: bright pink, reserved for the one primary button on a screen (dark text on it). */
   gradient: Pair;
   /** Deep pink for icon buttons, headers and bubbles that carry white content. */
@@ -116,7 +118,69 @@ export type Theme = {
   ink: (alpha: number) => string;
 };
 
+/**
+ * The pink glass of the owner's designs (Ana Sayfa, the profile, the bottom bar): deep ink on light glass in the light
+ * scheme, pale ink on plum glass in the dark one (owners, 3 Dec 2026: no white cards on a dark screen). Text contrast
+ * (WCAG AA): ink and deep pass everywhere here, plum on fill, white and well; pink is for icons, rings and large text.
+ */
+export type Glass = {
+  /** Text and numbers. */
+  ink: string;
+  /** Headings and the chosen item's name. */
+  deep: string;
+  /** Secondary text, labels and icons that are not chosen. */
+  plum: string;
+  /** Accent: underlines, rings, chosen icons. */
+  pink: string;
+  /** A button's fill under white words, in either scheme. */
+  solid: string;
+  /** Bars and outer cards. */
+  fill: string;
+  /** Inner cards, chips and pills. */
+  white: string;
+  /** The chosen pill; section headings. */
+  tint: string;
+  /** Icon wells and photo placeholders. */
+  well: string;
+  /** Hairlines between rows and chip borders. */
+  line: string;
+  /** The glass's rim. */
+  rim: string;
+  shadow: string;
+};
+
+const GLASS_LIGHT: Glass = {
+  ink: '#2B0A1C',
+  deep: '#8E1450',
+  plum: '#7A4A63',
+  pink: '#E0287D',
+  solid: '#8E1450',
+  fill: '#FFF0F7',
+  white: '#FFFFFF',
+  tint: '#F9D0E4',
+  well: '#FBE3EE',
+  line: 'rgba(226,150,192,0.55)',
+  rim: 'rgba(255,255,255,0.9)',
+  shadow: '0 4px 14px rgba(120,20,70,0.2)',
+};
+
+const GLASS_DARK: Glass = {
+  ink: '#FFFFFF',
+  deep: '#FF9CC9',
+  plum: '#D3B6C5',
+  pink: '#FF5FA2',
+  solid: '#B81F66',
+  fill: '#26161F',
+  white: '#2E1C26',
+  tint: '#55243F',
+  well: '#3D2432',
+  line: 'rgba(255,140,195,0.24)',
+  rim: 'rgba(255,150,200,0.22)',
+  shadow: '0 4px 14px rgba(0,0,0,0.35)',
+};
+
 const DARK: Theme = {
+  glass: GLASS_DARK,
   scheme: 'dark',
   dark: true,
   colors: {
@@ -184,6 +248,7 @@ const DARK: Theme = {
 // Light: soft pink paper background, white cards, warm dark ink. Every text color here is at least 4.5:1 on the background
 // and on cards; fills keep the dark scheme's colors so buttons, badges and the brand gradient look the same.
 const LIGHT: Theme = {
+  glass: GLASS_LIGHT,
   scheme: 'light',
   dark: false,
   colors: {
@@ -311,33 +376,4 @@ export const type = { caption: 12, body: 14, bodyL: 16, title: 18, h2: 22, amoun
 export const fonts = {
   display: 'JakartaExtraBold',
   displayBold: 'JakartaBold',
-} as const;
-
-/**
- * The pink glass of the owner's designs (Ana Sayfa, the profile, the bottom bar), the same in either scheme: deep
- * ink on light glass. Text contrast (WCAG AA): ink and deep pass everywhere here, plum passes on fill, white, tint
- * and well; pink is for icons, rings and large text only (3.2:1 on tint), never small text.
- */
-export const glass = {
-  /** Text and numbers. */
-  ink: '#2B0A1C',
-  /** Headings and the chosen item's name. */
-  deep: '#8E1450',
-  /** Secondary text, labels and icons that are not chosen. */
-  plum: '#7A4A63',
-  /** Accent: underlines, rings, chosen icons. */
-  pink: '#E0287D',
-  /** Bars and outer cards. */
-  fill: '#FFF0F7',
-  /** Inner cards, chips and pills. */
-  white: '#FFFFFF',
-  /** The chosen pill; section headings. */
-  tint: '#F9D0E4',
-  /** Icon wells and photo placeholders. */
-  well: '#FBE3EE',
-  /** Hairlines between rows and chip borders. */
-  line: 'rgba(226,150,192,0.55)',
-  /** The glass's white rim. */
-  rim: 'rgba(255,255,255,0.9)',
-  shadow: '0 4px 14px rgba(120,20,70,0.2)',
 } as const;

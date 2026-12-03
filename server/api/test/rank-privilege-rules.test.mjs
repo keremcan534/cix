@@ -60,6 +60,7 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
   test('bağımlılığı eksik olanlar bitmiş sayılmaz; Faz 2 kimlik ayrıcalıkları hazır, giriş kısmen var', () => {
     const builtNow = PRIVILEGES.filter((p) => BUILT.includes(p.status)).map((p) => p.key);
     assert.deepEqual(builtNow.sort(), [
+      'RANK_AVATAR_FRAME',
       'RANK_BADGE',
       'RANK_CHAT_BUBBLE',
       'RANK_CHAT_THEME',

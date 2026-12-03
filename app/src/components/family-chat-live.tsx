@@ -15,9 +15,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { MemberPicker, useFamilyGift } from '@/components/family-center-live';
 import { RankBadge } from '@/components/family-ui';
+import { rankOfServer } from '@/components/rank/use-rank-look';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { FadeImage } from '@/components/photo';
 import { PhotoViewer } from '@/components/photo-viewer';
+import { BubbleSkin, DRESSED, rankDressOf } from '@/components/fx/dressed-bubble';
+import type { BubbleDress } from '@/data/bubbles';
 import { EmojiText } from '@/components/ReactionArt';
 import { RoomShareChip } from '@/components/room-share-chip';
 import { Text, TextInput } from '@/components/text';
@@ -33,6 +36,7 @@ import { tapHaptic } from '@/lib/haptics';
 import { message, myServerId } from '@/lib/live';
 import * as fam from '@/lib/live/family';
 import { lineOpen, onLine } from '@/lib/live/live-line';
+import { useLooks } from '@/lib/live/looks';
 import { uploadPhoto } from '@/lib/live/profile';
 import { getSession } from '@/lib/room-session';
 import { makeStyles, useTheme } from '@/theme';
@@ -269,6 +273,11 @@ export function LiveFamilyChat() {
     );
   };
 
+  useLooks([...new Set((lines ?? []).flatMap((m) => (m.author ? [m.author.id] : [])))], !!lines);
+  const bubbleOf = (id: string | undefined) => {
+    const rank = rankOfServer(id);
+    return rank?.bubble ? rankDressOf(rank.tier) : null;
+  };
   const pin = pins.length ? pins[pinAt % pins.length] : null;
   const theme = detail?.family?.equipped.chat_theme ?? null;
   const goToPin = () => {
@@ -381,7 +390,7 @@ export function LiveFamilyChat() {
                       <Text style={styles.day}>{core.dayLabel(m.createdAt)}</Text>
                     </View>
                   )}
-                  <Line m={m} me={me} names={names} myName={myName} grouped={grouped} rankOf={rankOf} onLong={() => core.lineActions(m, { me, myRank: detail?.myRank ?? null, may, rankOf, muted }).length && setMenuFor(m)} onImage={setViewing} />
+                  <Line m={m} me={me} names={names} myName={myName} grouped={grouped} rankOf={rankOf} rankBubble={bubbleOf(m.author?.id)} onLong={() => core.lineActions(m, { me, myRank: detail?.myRank ?? null, may, rankOf, muted }).length && setMenuFor(m)} onImage={setViewing} />
                 </View>
               );
             }}
@@ -508,6 +517,7 @@ function Line({
   myName,
   grouped,
   rankOf,
+  rankBubble,
   onLong,
   onImage,
 }: {
@@ -517,6 +527,8 @@ function Line({
   myName?: string;
   grouped: boolean;
   rankOf: (id: string) => fam.FamilyRank | null;
+  /** The writer's Rütbe bubble (lib/rank-theme), null without one. */
+  rankBubble: BubbleDress | null;
   onLong: () => void;
   onImage: (uri: string) => void;
 }) {
@@ -579,6 +591,9 @@ function Line({
       </Pressable>
     );
   const forMe = core.namesMe(m, me) && !mine;
+  // Özel mesaj balonu (Rütbe): their lines in their tier's colour, as in Mesajlar; a line that names me keeps its mark.
+  const bubble = forMe ? null : rankBubble;
+  const onColour = mine || !!bubble;
   const caption = core.captionOf(m);
   return (
     <View style={[styles.msgRow, mine && { flexDirection: 'row-reverse' }, grouped && { marginTop: -2 }]}>
@@ -593,23 +608,24 @@ function Line({
       <Pressable
         onLongPress={onLong}
         delayLongPress={300}
-        style={[styles.bubble, mine ? styles.bubbleMine : { backgroundColor: colors.card }, forMe && styles.bubbleForMe, (m.kind === 'image' || m.kind === 'room') && !m.deleted && { padding: 4 }]}
+        style={[styles.bubble, mine ? styles.bubbleMine : { backgroundColor: colors.card }, bubble && DRESSED, forMe && styles.bubbleForMe, (m.kind === 'image' || m.kind === 'room') && !m.deleted && { padding: 4 }]}
         accessibilityHint="Seçenekler için basılı tut"
       >
+        {bubble && <BubbleSkin dress={bubble} style={[styles.bubble, mine && styles.bubbleMine]} />}
         {!mine && !grouped && m.author && (
           <View style={[styles.authorRow, (m.kind === 'image' || m.kind === 'room') && { paddingHorizontal: 8, paddingTop: 4 }]}>
-            <Text style={styles.author}>{m.author.name}</Text>
+            <Text style={[styles.author, onColour && { color: '#fff' }]}>{m.author.name}</Text>
             {rank && rank !== 'uye' && <RankBadge rank={rank} />}
           </View>
         )}
         {m.deleted ? (
-          <Text style={[styles.msgText, styles.deletedText, mine && { color: 'rgba(255,255,255,0.75)' }]}>🚫 Bu mesaj silindi</Text>
+          <Text style={[styles.msgText, styles.deletedText, onColour && { color: 'rgba(255,255,255,0.75)' }]}>🚫 Bu mesaj silindi</Text>
         ) : (
           <>
             {m.replyTo && (
-              <View style={[styles.quote, mine && styles.quoteMine, (m.kind === 'image' || m.kind === 'room') && { margin: 4 }]}>
-                <Text style={[styles.quoteName, mine && { color: '#fff' }]}>{m.replyTo.name}</Text>
-                <Text style={[styles.quoteText, mine && { color: 'rgba(255,255,255,0.8)' }]} numberOfLines={2}>
+              <View style={[styles.quote, onColour && styles.quoteMine, (m.kind === 'image' || m.kind === 'room') && { margin: 4 }]}>
+                <Text style={[styles.quoteName, onColour && { color: '#fff' }]}>{m.replyTo.name}</Text>
+                <Text style={[styles.quoteText, onColour && { color: 'rgba(255,255,255,0.8)' }]} numberOfLines={2}>
                   {m.replyTo.text}
                 </Text>
               </View>
@@ -619,19 +635,19 @@ function Line({
                 <FadeImage source={{ uri: m.media.url }} style={styles.photo} resizeMode="cover" />
               </Pressable>
             )}
-            {m.kind === 'voice' && m.media && <VoiceNote url={m.media.url} ms={m.media.ms} mine={mine} />}
+            {m.kind === 'voice' && m.media && <VoiceNote url={m.media.url} ms={m.media.ms} mine={onColour} />}
             {m.kind === 'room' && m.room && <RoomCard room={m.room} />}
             {!!caption && (
               <View style={(m.kind === 'image' || m.kind === 'room') && { paddingHorizontal: 8, paddingBottom: 2 }}>
-                <EmojiText text={caption} style={[styles.msgText, mine && { color: '#fff' }]} mentions={names} me={myName} />
-                {m.kind === 'text' && <RoomShareChip text={caption} mine={mine} />}
+                <EmojiText text={caption} style={[styles.msgText, onColour && { color: '#fff' }]} mentions={names} me={myName} />
+                {m.kind === 'text' && <RoomShareChip text={caption} mine={onColour} />}
               </View>
             )}
           </>
         )}
         <View style={[styles.meta, (m.kind === 'image' || m.kind === 'room') && { paddingHorizontal: 8, paddingBottom: 2 }]}>
-          {m.pinned && <Ionicons name="pin" size={10} color={mine ? 'rgba(255,255,255,0.8)' : colors.gold} />}
-          <Text style={[styles.time, mine && { color: 'rgba(255,255,255,0.75)' }]}>{hhmm(m.createdAt)}</Text>
+          {m.pinned && <Ionicons name="pin" size={10} color={onColour ? 'rgba(255,255,255,0.8)' : colors.gold} />}
+          <Text style={[styles.time, onColour && { color: 'rgba(255,255,255,0.75)' }]}>{hhmm(m.createdAt)}</Text>
         </View>
       </Pressable>
     </View>

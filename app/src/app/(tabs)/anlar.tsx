@@ -7,6 +7,7 @@ import { ActivityIndicator, FlatList, Image, Keyboard, Modal, Pressable, Refresh
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useMyFrame } from '@/components/rank/use-rank-look';
 import { Text, TextInput } from '@/components/text';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { Art } from '@/components/Art';
@@ -14,6 +15,7 @@ import { ContactNote } from '@/components/contact-note';
 import { useReport } from '@/components/report-sheet';
 import { FramedAvatar, GradientButton, StateIcon, VerifiedBadge } from '@/components/ui';
 import { ProfileGiftSheet } from '@/components/profile-gift-sheet';
+import { ShareFab, useFabCollapse } from '@/components/share-fab';
 import { useGiftStage } from '@/components/fx/gift-stage';
 import { MOMENTS, userById, type Gift, type Moment, type User } from '@/data/mock';
 import {
@@ -61,7 +63,8 @@ export default function MomentsScreen() {
 }
 
 function DemoMoments() {
-  const { bump, blocked, following, me, settings, vipLevel, equipped } = useApp();
+  const myFrame = useMyFrame();
+  const { bump, blocked, following, me, settings, vipLevel } = useApp();
   const [tab, setTab] = useState<Tab>('Önerilen');
   const [topic, setTopic] = useState<string | null>(null);
   const [moments, setMoments] = useState<FeedMoment[]>(INITIAL);
@@ -71,6 +74,7 @@ function DemoMoments() {
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const gift = useMomentGift();
+  const fab = useFabCollapse();
   const { colors } = useTheme();
   const styles = useStyles();
 
@@ -100,6 +104,8 @@ function DemoMoments() {
         data={feed}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ paddingBottom: 100 }}
+        onScroll={fab.onScroll}
+        scrollEventThrottle={32}
         ListHeaderComponent={
           <>
             <ComposeBar me={me} onPress={() => setComposing(true)} />
@@ -113,9 +119,7 @@ function DemoMoments() {
               {tab === 'Arkadaşlar' ? 'Takip ettiklerinin anları burada görünür.' : 'Bu konuda henüz an yok. İlk paylaşan sen ol!'}
             </Text>
             {tab === 'Arkadaşlar' && (
-              <Pressable style={styles.emptyBtn} onPress={() => router.push('/(tabs)/kesfet')}>
-                <Text style={{ color: '#fff', fontWeight: '800' }}>Yeni insanlar keşfet</Text>
-              </Pressable>
+              <GradientButton title="Yeni insanlar keşfet" onPress={() => router.push('/(tabs)/kesfet')} />
             )}
           </View>
         }
@@ -129,7 +133,7 @@ function DemoMoments() {
               author={author}
               isMe={isMe}
               svip={isMe ? vipLevel : (AUTHOR_SVIP[author.id] ?? 0)}
-              frameId={isMe ? equipped.frame : undefined}
+              frameId={isMe ? myFrame : undefined}
               showDistance={settings.cityDiscovery}
               liked={liked.has(item.id)}
               likeCount={item.likes + (liked.has(item.id) ? 1 : 0)}
@@ -153,10 +157,7 @@ function DemoMoments() {
         }}
       />
 
-      <Pressable style={styles.fab} onPress={() => setComposing(true)} accessibilityRole="button" accessibilityLabel="Yeni an paylaş">
-        <Ionicons name="add" size={22} color="#fff" />
-        <Text style={styles.fabText}>Paylaş</Text>
-      </Pressable>
+      <ShareFab collapsed={fab.collapsed} onPress={() => setComposing(true)} />
 
       <Composer visible={composing} onClose={() => setComposing(false)} onPost={post} />
       {gift.sheet}
@@ -212,6 +213,7 @@ function LiveMoments() {
   const { hasGreeted, greet } = useGreet();
   const report = useReport();
   const gift = useMomentGift();
+  const fab = useFabCollapse();
   const { colors } = useTheme();
   const styles = useStyles();
   // Only the newest load fills the list (a tab tapped while a slower one is still on its way).
@@ -450,6 +452,8 @@ function LiveMoments() {
         data={shown}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ paddingBottom: 100 }}
+        onScroll={fab.onScroll}
+        scrollEventThrottle={32}
         ListHeaderComponent={
           <>
             <ComposeBar me={me} onPress={startPost} lockedBelow={posting && !posting.allowed ? posting.needLevel : undefined} />
@@ -469,12 +473,7 @@ function LiveMoments() {
             <View style={styles.empty}>
               <StateIcon name="cloud-offline-outline" />
               <Text style={{ color: colors.textDim, textAlign: 'center' }}>Anlar yüklenemedi. {failed}</Text>
-              <Pressable
-                style={styles.emptyBtn}
-                onPress={retry}
-              >
-                <Text style={{ color: '#fff', fontWeight: '800' }}>Tekrar dene</Text>
-              </Pressable>
+              <GradientButton title="Tekrar dene" onPress={retry} />
             </View>
           ) : (
             <View style={styles.empty}>
@@ -483,9 +482,7 @@ function LiveMoments() {
                 {tab === 'Arkadaşlar' ? 'Takip ettiklerinin anları burada görünür.' : topic ? 'Bu konuda henüz an yok. İlk paylaşan sen ol!' : 'Henüz an yok. İlk paylaşan sen ol!'}
               </Text>
               {tab === 'Arkadaşlar' && (
-                <Pressable style={styles.emptyBtn} onPress={() => router.push('/(tabs)/kesfet')}>
-                  <Text style={{ color: '#fff', fontWeight: '800' }}>Yeni insanlar keşfet</Text>
-                </Pressable>
+                <GradientButton title="Yeni insanlar keşfet" onPress={() => router.push('/(tabs)/kesfet')} />
               )}
             </View>
           )
@@ -520,10 +517,7 @@ function LiveMoments() {
         }}
       />
 
-      <Pressable style={styles.fab} onPress={startPost} accessibilityRole="button" accessibilityLabel="Yeni an paylaş">
-        <Ionicons name={posting && !posting.allowed ? 'lock-closed' : 'add'} size={posting && !posting.allowed ? 18 : 22} color="#fff" />
-        <Text style={styles.fabText}>Paylaş</Text>
-      </Pressable>
+      <ShareFab collapsed={fab.collapsed} locked={!!posting && !posting.allowed} onPress={startPost} />
 
       <Composer visible={composing} onClose={() => setComposing(false)} onPost={post} />
       {gift.sheet}
@@ -1095,7 +1089,6 @@ const useStyles = makeStyles(({ colors, lift, dark, edge }) => ({
   topicEmoji: { fontSize: 34, lineHeight: 42 },
   topicFilter: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 4, backgroundColor: colors.card, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, ...lift },
   empty: { alignItems: 'center', gap: 10, padding: 32 },
-  emptyBtn: { backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
   card: { paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatarCol: { width: AVATAR_COL, alignItems: 'center' },
@@ -1117,25 +1110,6 @@ const useStyles = makeStyles(({ colors, lift, dark, edge }) => ({
   actions: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 2, marginLeft: -(AVATAR_COL + 10) },
   action: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   actionText: { color: colors.textDim, fontSize: 13, fontWeight: '700' },
-  fab: {
-    position: 'absolute',
-    right: 18,
-    bottom: 22,
-    height: 52,
-    paddingHorizontal: 20,
-    borderRadius: 26,
-    flexDirection: 'row',
-    gap: 6,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
-  },
-  fabText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   composeBar: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 10, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   composeHint: { flex: 1, color: colors.textDim, fontSize: 14 },
   sheetWrap: { flex: 1, backgroundColor: SCRIM },

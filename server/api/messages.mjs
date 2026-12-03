@@ -222,7 +222,7 @@ export const messageRoutes = {
     if (!quickNo && !(image && body === PHOTO_TEXT)) await assertNoSplitNumber(me, to, body, b.ref);
     if (replyTo) {
       const q = await db.query(
-        `SELECT 1 FROM messages WHERE id = $1 AND retracted_at IS NULL AND source <> 'follow'
+        `SELECT 1 FROM messages WHERE id = $1 AND retracted_at IS NULL AND source NOT IN ('follow', 'call')
             AND ((sender = $2 AND recipient = $3) OR (sender = $3 AND recipient = $2))`,
         [replyTo, me.id, to],
       );

@@ -183,7 +183,7 @@ describe('Seviye ayarları: sunucunun denetimleri ayara uyar', () => {
     await ok(save('vip', doc, v.rev, { confirm: true }), 'onaylı kayıt');
     const [no, why] = await call('PATCH', '/api/me/extras', { hideWealth: true }, p.session);
     assert.equal(no, 403, 'artık VIP 1 değil');
-    assert.match(why.error, /VIP ayrıcalığı/);
+    assert.match(why.error, /ayrıcalığıdır/);
     await reset('vip');
   });
 

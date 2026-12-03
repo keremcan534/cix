@@ -75,8 +75,8 @@ export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: 
   { name: 'Binekler', emoji: '🚘', art: 'ayricalik-araclar', soon: true },
   { name: 'Rütbe nişanı', emoji: '🏅', art: 'ayricalik-asil-madalyasi', perk: 'badge' },
   { name: 'Rütbe etiketi', emoji: '🔖', art: 'ayricalik-asil-etiketi', soon: true },
-  // Kademe çerçevesi (owners, 29 Nov 2026): "Yakında" until staff link a frame to a tier (server: RANK_AVATAR_FRAME).
-  { name: 'Profil çerçevesi', emoji: '🖼️', art: 'ayricalik-profil-cercevesi', perk: 'frame', soon: true, engine: 'RANK_AVATAR_FRAME' },
+  // Kademe çerçevesi: each tier's own (data/frame-art fr-rutbe-N), or the one staff link (server RANK_AVATAR_FRAME).
+  { name: 'Profil çerçevesi', emoji: '🖼️', art: 'ayricalik-profil-cercevesi', perk: 'frame', engine: 'RANK_AVATAR_FRAME', from: 1 },
   { name: 'Giriş ekranı', emoji: '🌟', art: 'ayricalik-giris-ekrani', perk: 'entry_greeting' },
   { name: 'Oda kilitleme', emoji: '🔒', art: 'ayricalik-oda-kilitleme', perk: 'room_password' },
   { name: 'Seviyeleri gizle', emoji: '🙈', art: 'ayricalik-gizemli-kisi-kimligi', perk: 'hide_levels' },

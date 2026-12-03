@@ -214,7 +214,7 @@ describe('Birebir arama', () => {
     let [st, j] = await ring(man.session, star.user.id);
     assert.equal(st, 403);
     assert.equal(j.code, 'locked');
-    assert.match(j.error, /kalp seviyesi 2/);
+    assert.match(j.error, /sıcaklık seviyesi 2/);
 
     await giftPoints(man.user.id, star.user.id, 1500);
     const p = await pair(man.session, star.user.id);
@@ -348,10 +348,15 @@ describe('Birebir arama', () => {
     assert.equal((await ok(call('POST', '/api/calls/end', { id: d.id }, b.session), 'reddet')).call.status, 'declined');
     const c = (await ok(ring(a.session, b.user.id), 'ara 3')).call;
     assert.equal((await ok(call('POST', '/api/calls/end', { id: c.id }, a.session), 'vazgeç')).call.status, 'cancelled');
+    // Cevapsız arama satırı (owners, 3 Dec 2026): both see it in their chat; it is no message anyone wrote.
+    const missedRow = (await q('SELECT sender, recipient, body, source, read_at FROM messages WHERE ref = $1', [`call:${c.id}`])).rows[0];
+    assert.deepEqual([missedRow.source, missedRow.sender, missedRow.read_at], ['call', a.user.id, null]);
+    assert.match(missedRow.body, /^📞 Cevapsız (sesli|görüntülü) arama$/);
     assert.equal((await call('POST', '/api/calls/answer', { id: c.id }, b.session))[0], 409, 'biten arama açılmaz');
     const m = (await ok(ring(a.session, b.user.id), 'ara 4')).call;
     await q("UPDATE calls SET created_at = now() - interval '41 seconds' WHERE id = $1", [m.id]);
     await until(async () => (await q('SELECT status FROM calls WHERE id = $1', [m.id])).rows[0].status === 'missed');
+    await until(async () => (await q('SELECT 1 FROM messages WHERE ref = $1', [`call:${m.id}`])).rowCount === 1);
     assert.equal((await rights()).free.left, 2, 'açılmayan aramalar hak harcamaz');
 
     // The day's two other free calls (one of them yesterday's: it no longer counts), then paid minutes.

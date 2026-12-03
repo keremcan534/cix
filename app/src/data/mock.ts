@@ -176,6 +176,8 @@ export type Conversation = {
     gift?: { id: string; count: number };
     /** Live mode: they followed me (the server's line, lib/dm-thread): drawn as a note in the middle, not a bubble. */
     follow?: true;
+    /** Live mode: a call nobody answered (lib/dm-thread): drawn as a note in the middle that calls (back). */
+    missed?: 'voice' | 'video';
     /** Live mode: the message it answers (Yanıtla), quoted over it. */
     replyTo?: { sid: number; fromMe: boolean; text: string; photo: boolean };
     /** Live mode: taken back by its writer, or a paid photo not opened in time. */

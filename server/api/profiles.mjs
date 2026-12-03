@@ -315,7 +315,7 @@ export const profileRoutes = {
       if (b[k] === undefined) continue;
       if (typeof b[k] !== 'boolean') throw new HttpError(400, 'Geçersiz seviye görünürlüğü');
       // Hiding is a VIP right (VIP 1 and up, or the Abonelik); showing again is always allowed.
-      if (b[k] && !mayHideLevels(u, await rankTierOf(db, u.id))) throw new HttpError(403, 'Seviyeleri gizlemek VIP ayrıcalığıdır');
+      if (b[k] && !mayHideLevels(u, await rankTierOf(db, u.id))) throw new HttpError(403, 'Seviyeleri gizlemek VIP, Rütbe ya da Abonelik ayrıcalığıdır');
       set[col] = b[k];
     }
     const keys = Object.keys(set);

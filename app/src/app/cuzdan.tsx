@@ -168,7 +168,7 @@ export default function WalletScreen() {
       )}
       <View style={styles.header}>
         <Pressable onPress={() => goBack()} hitSlop={10} accessibilityLabel="Geri">
-          <Ionicons name="arrow-back" size={26} color={lux ? LUX.text : colors.text} />
+          <Ionicons name="chevron-back" size={26} color={lux ? LUX.text : colors.text} />
         </Pressable>
         <Text style={[styles.title, { flex: 1, marginLeft: 12 }, lux && { color: LUX.text }]}>{tab === 'buy' ? 'Jeton Yükle' : 'Hareketler'}</Text>
         <Pressable onPress={() => setTab(tab === 'buy' ? 'history' : 'buy')} hitSlop={8} accessibilityLabel="Hareketler" style={{ marginRight: 16 }}>

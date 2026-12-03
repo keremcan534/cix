@@ -6,7 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
-import { CoinPill, Header } from '@/components/ui';
+import { Button, CoinPill, GradientButton, Header } from '@/components/ui';
 import { CHECKIN_REWARDS, TASKS, type TaskKey } from '@/data/economy';
 import { RewardBurst, type Reward } from '@/components/fx/reward';
 import { GiftArt } from '@/components/GiftArt';
@@ -30,7 +30,7 @@ const BIGGEST_CHECKIN = Math.max(...CHECKIN_REWARDS);
 const TASK_INFO: Record<TaskKey, { desc: string; go: () => void }> = {
   roomMinutes: { desc: 'Sohbet odasında belirtilen süre kadar kal', go: () => router.push('/(tabs)') },
   giftsSent: { desc: 'Ödül almak için sohbet odasında hediyeler gönderin', go: () => router.push('/(tabs)') },
-  greetings: { desc: 'Keşfet ekranında yeni kişilere selam ver', go: () => router.push('/(tabs)/kesfet') },
+  greetings: { desc: 'Ana sayfada yeni kişilere selam ver', go: () => router.push('/(tabs)/kesfet') },
   moments: { desc: 'Günlük an paylaş; incelemeyi geçince sayılır', go: () => router.push('/(tabs)/anlar') },
   // Live: the server counts a video call that stayed on at least a minute (server/api/call-log.mjs).
   calls: { desc: liveMode() ? 'Bir arkadaşınla en az bir dakika görüntülü sohbet et' : 'Bir arkadaşınla görüntülü sohbet et', go: () => router.push('/(tabs)/mesajlar') },
@@ -107,10 +107,14 @@ export default function TaskCenter() {
                 <Text style={styles.checkTitle}>Günlük giriş</Text>
                 <Text style={styles.dim}>7 gün üst üste gel, büyük ödülü kap</Text>
               </View>
-              <Pressable onPress={doCheckIn} disabled={checkedInToday} style={[styles.checkBtn, checkedInToday && styles.checkBtnDone]} accessibilityLabel="Günlük giriş ödülünü al">
-                {checkedInToday ? <Ionicons name="checkmark" size={16} color={colors.textDim} /> : <Icon3D name="coin" size={16} />}
-                <Text style={[styles.checkBtnText, checkedInToday && { color: colors.textDim }]}>{checkedInToday ? 'Alındı' : `+${CHECKIN_REWARDS[todayIndex]} al`}</Text>
-              </Pressable>
+              <Button
+                small
+                title={checkedInToday ? 'Alındı' : `+${CHECKIN_REWARDS[todayIndex]} al`}
+                icon={checkedInToday ? 'checkmark' : undefined}
+                onPress={doCheckIn}
+                disabled={checkedInToday}
+                accessibilityLabel={checkedInToday ? 'Günlük giriş ödülü alındı' : 'Günlük giriş ödülünü al'}
+              />
             </View>
             {/* Top padding leaves room for the BÜYÜK ribbon, which sits above its tile. */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 8 }}>
@@ -225,9 +229,7 @@ export default function TaskCenter() {
                       <Text style={styles.goText}>Al</Text>
                     </Pressable>
                   ) : (
-                    <Pressable style={styles.goBtn} onPress={TASK_INFO[t.key].go} accessibilityLabel={`${t.title} git`}>
-                      <Text style={styles.goText}>Git</Text>
-                    </Pressable>
+                    <GradientButton small title="Git" onPress={TASK_INFO[t.key].go} accessibilityLabel={`${t.title} git`} />
                   )}
                 </View>
               </View>
@@ -263,7 +265,7 @@ const useStyles = makeStyles(({ colors, semantic, lift, dark }) => ({
   card: { backgroundColor: colors.card, borderRadius: 20, padding: 14, gap: 10, ...lift },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   checkTitle: { color: colors.text, fontSize: 20, fontFamily: fonts.display, letterSpacing: -0.3 },
-  checkBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
+  checkBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
   checkBtnDone: { backgroundColor: colors.cardAlt },
   checkBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   day: { width: 64, alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 10, borderRadius: 14, backgroundColor: colors.cardAlt, borderWidth: 1.5, borderColor: 'transparent' },

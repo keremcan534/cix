@@ -42,7 +42,7 @@ function RoomMissing() {
       <StateIcon name="radio-outline" />
       <Text style={st.title}>Oda bulunamadı</Text>
       <Text style={st.lead}>Bu oda artık yok ya da bağlantı hatalı. Açık odaları ana sayfada bulabilirsin.</Text>
-      <Button title="Geri dön" icon="arrow-back" onPress={stepBack} style={st.wide} />
+      <Button title="Geri dön" icon="chevron-back" onPress={stepBack} style={st.wide} />
     </View>
   );
 }

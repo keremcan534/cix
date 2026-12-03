@@ -39,6 +39,7 @@ import { levelsLive, voiceLevel } from '@/lib/live/voice-level';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { BounceBadge } from '@/components/fx/bounce-badge';
 import { AssetView } from '@/components/fx/anim-player';
+import { DressedBubble, shopDressOf } from '@/components/fx/dressed-bubble';
 import { ShopBubble } from '@/components/fx/shop-bubble';
 import type { Asset } from '@/data/animations';
 import { GlyphIcon, MIC_RING, UiIcon } from '@/components/UiIcon';
@@ -326,7 +327,7 @@ export function Seat({
         )}
       </Animated.View>
       {/* Last, so the knot of the line from the seat before is over both frames (lib/bond-link). */}
-      {user && bondKnot && !mini && <BondKnot bond={bondKnot.bond} size={size} gap={bondKnot.gap} />}
+      {user && bondKnot && !mini && <BondKnot bond={bondKnot.bond} size={size} gap={bondKnot.gap} right={userId} talkers={talkers} />}
     </Pressable>
   );
 }
@@ -629,6 +630,7 @@ export const ChatLine = memo(function ChatLine({
   const bubble = msg.userId === 'me' ? cosmeticById(bubbleId) : msg.userId && !msg.system && !msg.bot && bubbleOf ? cosmeticById(bubbleOf(msg.userId)) : undefined;
   // One the team added (Yönetim › Mağaza): its colours or picture, and its text colour.
   const shopLook = bubble?.remote?.bubble;
+  const dress = shopDressOf(bubble?.id);
   const nameColor = msg.userId === 'me' ? colors.gold : '#FFC2DC';
   const rank = msg.userId && rankOf ? rankOf(msg.userId) : null;
   const stickers = stickersOf(msg.text);
@@ -656,6 +658,10 @@ export const ChatLine = memo(function ChatLine({
     <ShopBubble look={shopLook} style={styles.chatBubble}>
       {body}
     </ShopBubble>
+  ) : dress ? (
+    <DressedBubble dress={dress} style={styles.chatBubble}>
+      {body}
+    </DressedBubble>
   ) : bubble?.color ? (
     <LinearGradient colors={bubble.color} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.chatBubble}>
       {body}

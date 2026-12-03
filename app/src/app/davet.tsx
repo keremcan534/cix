@@ -8,7 +8,7 @@ import { InviteCodeCard, InviteStatsCard } from '@/components/invite-live';
 import { LoadError } from '@/components/load-error';
 import { RowSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { Text } from '@/components/text';
-import { Card, Header } from '@/components/ui';
+import { Card, GradientButton, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { copyText } from '@/lib/clipboard';
 import { inviteMessage, inviteSteps } from '@/lib/invite-view';
@@ -19,7 +19,7 @@ import { makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 
 // Inviting is social, so the page leads with coral; the coin reward stays gold (theme: color = meaning).
-// The coral hero and the share button are colored fills in both schemes; the step numbers use coral as text.
+// The coral hero is a colored fill in both schemes; the step numbers use coral as text.
 
 /** The demo's only invite reward: coins for both people once the friend enters their first room. */
 const INVITE_REWARD = { coins: 200 };
@@ -134,12 +134,7 @@ function InviteBody({ code, coins, steps, note, off = false, children }: { code:
       {!off && (
         // Absolute, so SafeAreaView's padding doesn't reach it: it keeps clear of the navigation bar itself.
         <View style={[styles.sticky, { paddingBottom: Math.max(24, insets.bottom + 12) }]}>
-          <Pressable onPress={shareInvite} style={({ pressed }) => [{ opacity: pressed ? 0.85 : 1 }]} accessibilityRole="button">
-            <LinearGradient colors={['#E2475B', semantic.socialFill]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.stickyBtn}>
-              <Ionicons name="share-social" size={18} color="#fff" />
-              <Text style={styles.stickyText}>Davet bağlantını paylaş</Text>
-            </LinearGradient>
-          </Pressable>
+          <GradientButton title="Davet bağlantını paylaş" icon="share-social" onPress={shareInvite} />
         </View>
       )}
     </SafeAreaView>
@@ -165,6 +160,4 @@ const useStyles = makeStyles(({ colors, semantic, dark }) => ({
   stepText: { color: colors.text, fontSize: 14, flex: 1, lineHeight: 20 },
   dim: { color: colors.textDim, fontSize: 12, lineHeight: 18 },
   sticky: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 24, backgroundColor: dark ? 'rgba(22,14,18,0.92)' : 'rgba(251,244,247,0.92)' },
-  stickyBtn: { flexDirection: 'row', justifyContent: 'center', gap: 8, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
-  stickyText: { color: '#fff', fontWeight: '700', fontSize: 17 },
 }));

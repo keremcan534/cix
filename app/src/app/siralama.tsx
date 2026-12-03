@@ -191,7 +191,7 @@ export default function Leaderboard() {
                   </View>
                 </View>
                 <View style={[styles.place, { top: cardH * 0.61 }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '70%' }}>
                     <Text style={[styles.firstName, { flexShrink: 1 }]} numberOfLines={1}>
                       {first.name}
                     </Text>
@@ -287,7 +287,7 @@ const useStyles = makeStyles(() => ({
   how: { color: '#C2B4F0', fontSize: 12.5, lineHeight: 17, textAlign: 'center', paddingHorizontal: 18, marginTop: 10, marginBottom: 12 },
   place: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   goldRing: { padding: 2, borderWidth: 3, borderColor: '#FFC24A', boxShadow: '0 0 16px rgba(255,180,50,0.9)' },
-  firstName: { color: '#fff', fontSize: 21, fontWeight: '800', maxWidth: '70%', textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
+  firstName: { color: '#fff', fontSize: 21, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   plateRow: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
   plateLaurel: { width: 15, height: 40 },
   plate: { paddingHorizontal: 22, paddingVertical: 5, borderRadius: 12, borderWidth: 1.5, borderColor: '#FFC24A', backgroundColor: 'rgba(60,20,60,0.55)', boxShadow: '0 0 10px rgba(255,190,60,0.6)' },

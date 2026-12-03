@@ -6,8 +6,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
@@ -20,7 +20,8 @@ import { liveMode } from '@/lib/live';
 import { useMyRank, useRankMatrix } from '@/lib/live/rank';
 import { withEngine } from '@/lib/rank-core';
 import { rankOffer, rightsOpened } from '@/lib/rank-offer';
-import { useApp } from '@/store';
+import { USE_BUTTON, rightUseOf } from '@/lib/noble-use';
+import { useApp, useSettings } from '@/store';
 import { SCRIM } from '@/theme';
 
 const GOLD = '#F5D7A1';
@@ -65,7 +66,44 @@ export function NoblePage({ onTier }: { onTier?: (tier: number) => void } = {}) 
   const [buying, setBuying] = useState(false);
   const [rules, setRules] = useState(false);
   const { width } = useWindowDimensions();
+  const { reduceMotion } = useSettings();
   useEffect(() => onTier?.(sel), [sel, onTier]);
+  // A page per tier, swiped sideways anywhere on it; a tab slides there. `target`: the page a tab is sliding to, so the
+  // ones it passes on the way aren't picked.
+  const pager = useRef<ComponentRef<typeof ScrollView>>(null);
+  const target = useRef<number | null>(null);
+  const placedFor = useRef(0);
+  const [start] = useState({ x: (sel - 1) * width, y: 0 });
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (settle.current) clearTimeout(settle.current);
+    },
+    [],
+  );
+  const pageAt = (x: number) => Math.min(tiers.length - 1, Math.max(0, Math.round(x / Math.max(1, width))));
+  const pick = (tier: number) => {
+    target.current = reduceMotion ? null : tier - 1;
+    setSel(tier);
+    pager.current?.scrollTo({ x: (tier - 1) * width, animated: !reduceMotion });
+  };
+  const onSwipe = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const x = e.nativeEvent.contentOffset.x;
+    const i = pageAt(x);
+    // The web has no drag or momentum events: a swipe that has been still for a moment has ended.
+    if (Platform.OS === 'web') {
+      if (settle.current) clearTimeout(settle.current);
+      settle.current = setTimeout(() => {
+        target.current = null;
+        setSel(pageAt(x) + 1);
+      }, 150);
+    }
+    if (target.current !== null) {
+      if (Math.abs(x - target.current * width) < 2) target.current = null;
+      return;
+    }
+    if (i + 1 !== sel) setSel(i + 1);
+  };
   const t = tiers[sel - 1];
   const count = nobleRightsCount(rights, t.tier);
   const cheapest = t.plans[0];
@@ -74,23 +112,35 @@ export function NoblePage({ onTier }: { onTier?: (tier: number) => void } = {}) 
   const colours = NOBLE_COLOURS[t.tier] ?? NOBLE_COLOURS[1];
   const pageW = Math.min(width, 520);
   const heroH = pageW / NOBLE_HERO_ASPECT;
-  const line =
-    myRank?.status === 'suspended'
+  const lineOf = (t: (typeof tiers)[number]) => {
+    const mine = nobleTier === t.tier;
+    const lower = nobleTier > t.tier;
+    return myRank?.status === 'suspended'
       ? 'Rütbe ayrıcalıkların geçici olarak durduruldu'
       : mine
         ? `${t.name} rütben · ${daysText(nobleDays)} kaldı`
         : lower
           ? 'Daha yüksek bir rütben var'
           : (TAGLINE[t.tier] ?? t.name);
+  };
+
+  /** A right's card: what it does, and the way to its switch for someone who has it now. */
+  const about = (r: (typeof rights)[number], on: boolean, tierName: string) => {
+    if (r.soon) return showAlert(r.name, 'Bu hak yakında açılacak.');
+    const use = rightUseOf(r);
+    const who = on ? `${tierName} ile kullanabilirsin.` : `${tiers.find((x) => x.tier === r.level)?.name ?? 'Üst kademe'} rütbesiyle açılır.`;
+    const to = nobleTier >= r.level ? use?.to : undefined;
+    const go = { privileges: '/rutbe-ayricaliklarim', settings: '/ayarlar', levels: { pathname: '/vip', params: { tab: 'vip' } } } as const;
+    showAlert(r.name, [who, use?.how].filter(Boolean).join('\n\n'), to && [{ text: 'Tamam', style: 'cancel' }, { text: USE_BUTTON[to], onPress: () => router.push(go[to]) }]);
+  };
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 130, alignItems: 'center' }}>
-        <View style={[s.tabs, { width: pageW }]} accessibilityRole="tablist">
+        <View style={[s.tabs, { width: pageW, alignSelf: 'center' }]} accessibilityRole="tablist">
           {tiers.map((x) => {
             const on = sel === x.tier;
             return (
-              <Pressable key={x.tier} onPress={() => setSel(x.tier)} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={6} style={s.tabBtn}>
+              <Pressable key={x.tier} onPress={() => pick(x.tier)} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={6} style={s.tabBtn}>
                 <Text style={[s.tab, on && s.tabOn]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
                   {x.name}
                 </Text>
@@ -100,88 +150,113 @@ export function NoblePage({ onTier }: { onTier?: (tier: number) => void } = {}) 
           })}
         </View>
 
-        {/* The tier's card, cut from the design (its scene, emblem, frame and ribbons); the line and links are ours. */}
-        <View style={{ width: pageW, height: heroH, marginTop: -8 }}>
-          <Image source={NOBLE_HERO[t.tier]} style={{ width: pageW, height: heroH }} resizeMode="stretch" accessibilityIgnoresInvertColors />
-          {/* Where the design writes them: the line at 77 % of the card's height, the links at 87 %. */}
-          <View style={[s.heroText, { left: pageW * NOBLE_HERO_TEXT.left, right: pageW * NOBLE_HERO_TEXT.right, top: heroH * 0.769 - 9 }]}>
-            <Text style={s.tagline} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {line}
-            </Text>
-          </View>
-          <View style={[s.heroText, { left: pageW * NOBLE_HERO_TEXT.left, right: pageW * NOBLE_HERO_TEXT.right, top: heroH * 0.872 - 10 }]}>
-            <View style={s.links}>
-              <Pressable onPress={() => setRules(true)} accessibilityRole="button" hitSlop={8} style={s.link}>
-                <Ionicons name="help-circle-outline" size={17} color={CREAM} />
-                <Text style={s.linkText}>Rütbe kuralları</Text>
-              </Pressable>
-              <View style={s.linkBar} />
-              <Pressable onPress={() => router.push('/rutbe-ayricaliklarim')} accessibilityRole="button" hitSlop={8} style={s.link}>
-                <Ionicons name="options-outline" size={17} color={CREAM} />
-                <Text style={s.linkText}>Ayrıcalıklarım</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-
-        <View style={[s.ribbon, { width: pageW }]}>
-          <LinearGradient colors={['rgba(232,190,120,0)', '#E8C07C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.ribbonLine} />
-          <View style={s.diamond} />
-          <Text style={s.ribbonText} maxFontSizeMultiplier={1.15}>
-            Özel Haklar {count.have}/{count.all}
-          </Text>
-          <View style={s.diamond} />
-          <LinearGradient colors={['#E8C07C', 'rgba(232,190,120,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.ribbonLine} />
-        </View>
-
-        <View style={[s.grid, { width: pageW }]}>
-          {rights.map((r) => {
-            const on = !r.soon && r.level <= t.tier;
-            const need = tiers.find((x) => x.tier === r.level);
-            // The design's own picture for this tier; one cut with its "Yakında" label only while the right is still
-            // "Yakında" (once it opens: the plain picture on a tile).
-            const cut = NOBLE_RIGHT_ART[t.tier]?.[r.name];
-            const useCut = !!cut && (r.soon || !cut.soon);
-            const cellW = pageW / 3;
-            const artW = cellW * 0.74;
-            return (
-              <Pressable
-                key={r.name}
-                style={[s.cell, { width: cellW }]}
-                accessibilityRole="button"
-                accessibilityLabel={`${r.name}${r.soon ? ', yakında' : on ? '' : `, ${need?.name ?? ''} ile açılır`}`}
-                onPress={() =>
-                  r.engine && !r.soon
-                    ? showAlert(r.name, on ? `${t.name} ile kullanabilirsin. Açıp kapatmak ve özelleştirmek için Rütbe Ayrıcalıklarım.` : `${need?.name ?? 'Üst kademe'} rütbesiyle açılır.`, [
-                        { text: 'Tamam', style: 'cancel' },
-                        { text: 'Ayrıcalıklarım', onPress: () => router.push('/rutbe-ayricaliklarim') },
-                      ])
-                    : showAlert(r.name, r.soon ? 'Bu hak yakında açılacak.' : on ? `${t.name} ile kullanabilirsin.` : `${need?.name ?? 'Üst kademe'} rütbesiyle açılır.`)
-                }>
-                <View style={{ width: artW, height: artW / NOBLE_CELL_ASPECT }}>
-                  {useCut ? (
-                    <Image source={cut.art} style={{ width: artW, height: artW / NOBLE_CELL_ASPECT }} resizeMode="contain" accessibilityIgnoresInvertColors />
-                  ) : (
-                    <View style={[s.tile, { width: artW * 0.48, height: artW * 0.35, marginTop: artW * 0.078 }]}>
-                      {r.art ? <Art name={r.art} size={artW * 0.36} /> : <Text style={{ fontSize: artW * 0.24 }}>{r.emoji}</Text>}
+      <ScrollView
+        ref={pager}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        contentOffset={start}
+        onContentSizeChange={(w) => {
+          if (w === placedFor.current) return;
+          placedFor.current = w;
+          pager.current?.scrollTo({ x: (sel - 1) * width, animated: false });
+        }}
+        onScrollBeginDrag={() => {
+          target.current = null;
+        }}
+        onMomentumScrollEnd={(e) => {
+          target.current = null;
+          setSel(pageAt(e.nativeEvent.contentOffset.x) + 1);
+        }}
+        onScroll={onSwipe}
+        scrollEventThrottle={32}
+        style={{ flex: 1 }}>
+        {tiers.map((t) => {
+          // Only the page in view and its neighbours are drawn; the others keep their place.
+          if (Math.abs(t.tier - sel) > 1) return <View key={t.tier} style={{ width }} />;
+          const count = nobleRightsCount(rights, t.tier);
+          return (
+            <View key={t.tier} style={{ width }} accessibilityElementsHidden={t.tier !== sel} importantForAccessibility={t.tier === sel ? 'auto' : 'no-hide-descendants'}>
+              <ScrollView contentContainerStyle={{ paddingBottom: 130, alignItems: 'center' }}>
+                {/* The tier's card, cut from the design (its scene, emblem, frame and ribbons); the line and links are ours. */}
+                <View style={{ width: pageW, height: heroH, marginTop: -8 }}>
+                  <Image source={NOBLE_HERO[t.tier]} style={{ width: pageW, height: heroH }} resizeMode="stretch" accessibilityIgnoresInvertColors />
+                  {/* Where the design writes them: the line at 77 % of the card's height, the links at 87 %. */}
+                  <View style={[s.heroText, { left: pageW * NOBLE_HERO_TEXT.left, right: pageW * NOBLE_HERO_TEXT.right, top: heroH * 0.769 - 9 }]}>
+                    <Text style={s.tagline} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      {lineOf(t)}
+                    </Text>
+                  </View>
+                  <View style={[s.heroText, { left: pageW * NOBLE_HERO_TEXT.left, right: pageW * NOBLE_HERO_TEXT.right, top: heroH * 0.872 - 10 }]}>
+                    <View style={s.links}>
+                      <Pressable onPress={() => setRules(true)} accessibilityRole="button" hitSlop={8} style={s.link}>
+                        <Ionicons name="help-circle-outline" size={17} color={CREAM} />
+                        <Text style={s.linkText}>Rütbe kuralları</Text>
+                      </Pressable>
+                      <View style={s.linkBar} />
+                      <Pressable onPress={() => router.push('/rutbe-ayricaliklarim')} accessibilityRole="button" hitSlop={8} style={s.link}>
+                        <Ionicons name="options-outline" size={17} color={CREAM} />
+                        <Text style={s.linkText}>Ayrıcalıklarım</Text>
+                      </Pressable>
                     </View>
-                  )}
-                  {/* "Yakında" drawn by us where the picture doesn't carry the design's own. */}
-                  {r.soon && !(useCut && cut.soon) && (
-                    <View style={[s.soon, { left: artW * 0.62, top: artW * 0.03 }]}>
-                      <Text style={s.soonText} maxFontSizeMultiplier={1.2}>
-                        Yakında
-                      </Text>
-                    </View>
-                  )}
+                  </View>
                 </View>
-                <Text style={[s.name, on ? s.nameOn : s.nameOff]} numberOfLines={2} maxFontSizeMultiplier={1.2}>
-                  {r.name}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+
+                <View style={[s.ribbon, { width: pageW }]}>
+                  <LinearGradient colors={['rgba(232,190,120,0)', '#E8C07C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.ribbonLine} />
+                  <View style={s.diamond} />
+                  <Text style={s.ribbonText} maxFontSizeMultiplier={1.15}>
+                    Özel Haklar {count.have}/{count.all}
+                  </Text>
+                  <View style={s.diamond} />
+                  <LinearGradient colors={['#E8C07C', 'rgba(232,190,120,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.ribbonLine} />
+                </View>
+
+                <View style={[s.grid, { width: pageW }]}>
+                  {rights.map((r) => {
+                    const on = !r.soon && r.level <= t.tier;
+                    const need = tiers.find((x) => x.tier === r.level);
+                    // The design's own picture for this tier; one cut with its "Yakında" label only while the right is still
+                    // "Yakında" (once it opens: the plain picture on a tile).
+                    const cut = NOBLE_RIGHT_ART[t.tier]?.[r.name];
+                    const useCut = !!cut && (r.soon || !cut.soon);
+                    const cellW = pageW / 3;
+                    const artW = cellW * 0.74;
+                    return (
+                      <Pressable
+                        key={r.name}
+                        style={[s.cell, { width: cellW }]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${r.name}${r.soon ? ', yakında' : on ? '' : `, ${need?.name ?? ''} ile açılır`}`}
+                        onPress={() => about(r, on, t.name)}>
+                        <View style={{ width: artW, height: artW / NOBLE_CELL_ASPECT }}>
+                          {useCut ? (
+                            <Image source={cut.art} style={{ width: artW, height: artW / NOBLE_CELL_ASPECT }} resizeMode="contain" accessibilityIgnoresInvertColors />
+                          ) : (
+                            <View style={[s.tile, { width: artW * 0.48, height: artW * 0.35, marginTop: artW * 0.078 }]}>
+                              {r.art ? <Art name={r.art} size={artW * 0.36} /> : <Text style={{ fontSize: artW * 0.24 }}>{r.emoji}</Text>}
+                            </View>
+                          )}
+                          {/* "Yakında" drawn by us where the picture doesn't carry the design's own. */}
+                          {r.soon && !(useCut && cut.soon) && (
+                            <View style={[s.soon, { left: artW * 0.62, top: artW * 0.03 }]}>
+                              <Text style={s.soonText} maxFontSizeMultiplier={1.2}>
+                                Yakında
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={[s.name, on ? s.nameOn : s.nameOff]} numberOfLines={2} maxFontSizeMultiplier={1.2}>
+                          {r.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            </View>
+          );
+        })}
       </ScrollView>
 
       <View style={[s.bar, { borderColor: GOLD_LINE }]}>

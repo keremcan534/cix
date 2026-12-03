@@ -3,17 +3,17 @@
 // labels, agency and Aile cards, the connection counts and the room card. Native views only: the package's pictures
 // were references, so every picture here is the app's own (assets/person-card, gift art, the person's photos), and
 // every name and number comes from the caller, never from the package. Colours are the app's light glass (theme
-// `glass`) plus the package's five gradients; the same in either scheme, as the profile header always was.
+// `glass`, plum in the dark scheme) plus the package's five gradients.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 
 import { GiftArt } from '@/components/GiftArt';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { guardPoints } from '@/lib/guard-core';
-import { fonts, glass, useTheme } from '@/theme';
+import { fonts, makeStyles, useTheme, type Theme } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -39,6 +39,7 @@ const ART = {
 
 /** A light card (radius 20); a button when it has `onPress`. */
 export function PCard({ children, onPress, label, style }: { children: ReactNode; onPress?: () => void; label?: string; style?: StyleProp<ViewStyle> }) {
+  const s = useS();
   if (!onPress) return <View style={[s.card, style]}>{children}</View>;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.card, style, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={label}>
@@ -48,17 +49,18 @@ export function PCard({ children, onPress, label, style }: { children: ReactNode
 }
 
 export type Tone = 'pink' | 'soft' | 'blue' | 'purple' | 'plum';
-const TONES: Record<Tone, { bg: readonly [string, string]; fg: string }> = {
+const tones = ({ glass, dark }: Theme): Record<Tone, { bg: readonly [string, string]; fg: string }> => ({
   pink: { bg: ['#FF5FA2', '#D8175E'], fg: '#fff' },
   soft: { bg: [glass.well, glass.tint], fg: glass.pink },
-  blue: { bg: ['#E8F4FF', '#D6EBFF'], fg: VERIFIED },
-  purple: { bg: ['#EFE6FF', '#E0D2FF'], fg: '#6D3AE0' },
+  blue: dark ? { bg: ['#12324A', '#0D2436'], fg: '#5BB8F0' } : { bg: ['#E8F4FF', '#D6EBFF'], fg: VERIFIED },
+  purple: dark ? { bg: ['#36225C', '#271844'], fg: '#B79BFF' } : { bg: ['#EFE6FF', '#E0D2FF'], fg: '#6D3AE0' },
   plum: { bg: ['#6B1251', '#3E0A30'], fg: GOLD },
-};
+});
 
 /** A rounded square with an icon (the package's card icons). */
 export function IconTile({ icon, tone = 'soft', size = 44 }: { icon: IconName; tone?: Tone; size?: number }) {
-  const t = TONES[tone];
+  const s = useS();
+  const t = tones(useTheme())[tone];
   return (
     <LinearGradient colors={t.bg} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.tile, { width: size, height: size, borderRadius: size * 0.3 }]}>
       <Ionicons name={icon} size={Math.round(size * 0.5)} color={t.fg} />
@@ -68,6 +70,8 @@ export function IconTile({ icon, tone = 'soft', size = 44 }: { icon: IconName; t
 
 /** A card's head: icon, title (and a line under it), what sits right, and a chevron only when it opens something. */
 export function CardHead({ icon, tone, title, sub, right, chevron, small }: { icon: IconName; tone?: Tone; title: string; sub?: ReactNode; right?: ReactNode; chevron?: boolean; small?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={s.head}>
       <IconTile icon={icon} tone={tone} size={small ? 34 : 44} />
@@ -91,7 +95,8 @@ export function CardHead({ icon, tone, title, sub, right, chevron, small }: { ic
 
 /** A heading between cards: icon, word and a thin line to the edge (Bağlar: Ajans, Aile, Bağlantılar). */
 export function SectionLabel({ icon, title }: { icon: IconName; title: string }) {
-  // On the page itself, so in the scheme's colours (the cards are glass in either).
+  const s = useS();
+  // On the page itself, so in the scheme's colours (the cards are glass).
   const { colors } = useTheme();
   return (
     <View style={s.label} accessibilityRole="header">
@@ -109,6 +114,7 @@ export type Stat = { n: number | null; label: string; onPress?: () => void };
 
 /** Takipçi · Takip · Arkadaş · Hediye, each opening its list only when it has one. */
 export function StatBar({ stats }: { stats: Stat[] }) {
+  const s = useS();
   return (
     <View style={s.stats}>
       {stats.map((st, i) => (
@@ -130,6 +136,8 @@ export function StatBar({ stats }: { stats: Stat[] }) {
 
 /** The one strong action on my own profile, with Paylaş beside it. */
 export function EditShareRow({ onEdit, onShare, busy }: { onEdit: () => void; onShare: () => void; busy?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={s.actions}>
       <EditButton onPress={onEdit} busy={busy} style={{ flex: 1.9 }} />
@@ -145,6 +153,7 @@ export function EditShareRow({ onEdit, onShare, busy }: { onEdit: () => void; on
 
 /** "Profili Düzenle" on the package's plum gradient. */
 export function EditButton({ onPress, busy, style }: { onPress: () => void; busy?: boolean; style?: StyleProp<ViewStyle> }) {
+  const s = useS();
   return (
     <Pressable onPress={onPress} disabled={busy} style={({ pressed }) => [style, (pressed || busy) && s.pressed]} accessibilityRole="button" accessibilityLabel="Profili düzenle" accessibilityState={{ busy }}>
       <LinearGradient colors={PROFILE_GRADIENT.cta} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.edit}>
@@ -159,6 +168,8 @@ export function EditButton({ onPress, busy, style }: { onPress: () => void; busy
 
 /** Profilini tamamla: how much is filled in; with `button` the edit button under it (Vitrin). */
 export function CompletionCard({ percent, onPress, button }: { percent: number; onPress: () => void; button?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   const pct = Math.max(0, Math.min(100, Math.round(percent)));
   const bar = (
     <View style={s.head}>
@@ -197,6 +208,7 @@ export function CompletionCard({ percent, onPress, button }: { percent: number; 
 
 /** The two faces of a bond with the heart between them. */
 function Pair({ owner, partner, size }: { owner: string | null | undefined; partner: string | null | undefined; size: number }) {
+  const s = useS();
   return (
     <View style={s.pair}>
       <Face uri={owner} size={size} ring={GOLD} />
@@ -209,6 +221,8 @@ function Pair({ owner, partner, size }: { owner: string | null | undefined; part
 }
 
 function Days({ days, small }: { days: number; small?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={[s.days, small && s.daysSmall]}>
       <Ionicons name="heart" size={small ? 12 : 14} color={glass.pink} />
@@ -220,6 +234,7 @@ function Days({ days, small }: { days: number; small?: boolean }) {
 }
 
 function Leaves({ children }: { children: ReactNode }) {
+  const s = useS();
   return (
     <View style={s.leaves}>
       <Ionicons name="leaf" size={15} color={GOLD} style={{ transform: [{ scaleX: -1 }] }} />
@@ -236,6 +251,8 @@ export type BondPartner = { uri: string | null | undefined; name: string } | nul
  * heads Bağlar. No bond: says so.
  */
 export function RelationWall({ owner, partner, days, onPress, compact }: { owner: string | null | undefined; partner: BondPartner; days: number | null; onPress?: () => void; compact?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   const label = partner ? `İlişki Duvarı: ${partner.name}${days !== null ? `, ${days} gün` : ''}` : 'İlişki Duvarı: henüz bağ yok';
   // A narrow phone keeps the words and the faces whole and leaves the hearts picture out.
   const { width } = useWindowDimensions();
@@ -292,6 +309,8 @@ export type GuardEntry = { person: GuardFace; label: string };
  * `hero`, the plum card heading Bağlar with the shield. `mine`: my own Koruma of them (someone else's profile).
  */
 export function GuardWall({ people, mine, off, onPress, onOpen, hero }: { people: GuardEntry[]; mine?: { days: number; points: number } | null; off?: boolean; onPress: () => void; onOpen?: (id: string) => void; hero?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   const [first, ...rest] = people;
   const empty = off ? 'Koruma kapalı' : 'Henüz koruyucusu yok';
   const ink = hero ? '#fff' : glass.ink;
@@ -377,6 +396,7 @@ export type WallGift = { giftId: string; emoji: string };
  * catalog they have (or, before the Vitrin is read, how many gifts).
  */
 export function GiftWall({ top, lit, total, received, onPress }: { top: WallGift[]; lit: number | null; total: number | null; received: number | null; onPress: () => void }) {
+  const s = useS();
   const kinds = lit !== null && !!total;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => pressed && s.pressed} accessibilityRole="button" accessibilityLabel={`Hediye Duvarı${kinds ? `: ${lit} / ${total} çeşit` : ''}`}>
@@ -407,6 +427,7 @@ export function GiftWall({ top, lit, total, received, onPress }: { top: WallGift
 
 /** Vitrin Öğeleri: the three gifts they received most, side by side on the purple strip (empty slots dim). */
 export function ShowcaseStrip({ top }: { top: WallGift[] }) {
+  const s = useS();
   return (
     <LinearGradient colors={PROFILE_GRADIENT.gift} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.strip}>
       {[0, 1, 2].map((i) => (
@@ -423,6 +444,7 @@ export function ShowcaseStrip({ top }: { top: WallGift[] }) {
 
 /** A card with an icon, a title and its text (Hakkımda, Arkadaşlık Sloganı, Doğrulama); `more` is a second line in the same small type (Hakkımda's interests). */
 export function InfoCard({ icon, tone, title, text, more, onPress, quiet, label }: { icon: IconName; tone: Tone; title: string; text?: string; more?: string; onPress?: () => void; quiet?: boolean; label?: string }) {
+  const s = useS();
   const sub = text || more ? (
     <View style={{ gap: 2 }}>
       {!!text && <Text style={[s.infoText, quiet && s.infoQuiet]}>{text}</Text>}
@@ -438,6 +460,7 @@ export function InfoCard({ icon, tone, title, text, more, onPress, quiet, label 
 
 /** Temel Bilgiler: a titled card of rows. */
 export function InfoTable({ children }: { children: ReactNode }) {
+  const s = useS();
   return (
     <PCard style={{ paddingBottom: 6 }}>
       <CardHead icon="person-outline" tone="soft" title="Temel Bilgiler" />
@@ -448,6 +471,8 @@ export function InfoTable({ children }: { children: ReactNode }) {
 
 /** One row: its icon in a small well, the label (and a hint under it), the value, and copy when it can be copied. */
 export function InfoLine({ icon, label, hint, children, onCopy, copyLabel }: { icon: IconName; label: string; hint?: string; children: ReactNode; onCopy?: () => void; copyLabel?: string }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={s.line}>
       <View style={s.lineIcon}>
@@ -470,6 +495,7 @@ export function InfoLine({ icon, label, hint, children, onCopy, copyLabel }: { i
 
 /** A value in a row. */
 export function LineValue({ children, accent }: { children: ReactNode; accent?: string }) {
+  const s = useS();
   return (
     <Text selectable style={[s.lineValue, accent ? { color: accent } : null]} numberOfLines={1} ellipsizeMode="middle">
       {children}
@@ -479,6 +505,8 @@ export function LineValue({ children, accent }: { children: ReactNode; accent?: 
 
 /** A pill for an interest or a personal detail. */
 export function PChip({ icon, emoji, art, label }: { icon?: IconName; emoji?: string; art?: ReactNode; label: string }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={s.chip}>
       {icon && <Ionicons name={icon} size={15} color={glass.plum} />}
@@ -494,6 +522,8 @@ export function PChip({ icon, emoji, art, label }: { icon?: IconName; emoji?: st
 
 /** Ajans or Aile: its emblem on a plum square, its name and the person's role there. */
 export function LinkCard({ emblem, icon, title, sub, onPress, empty, label }: { emblem?: string; icon: IconName; title: string; sub?: string; onPress?: () => void; empty?: boolean; label: string }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <PCard onPress={onPress} label={label} style={s.linkCard}>
       <LinearGradient colors={['#7A1A63', '#3E0A30']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.emblem}>
@@ -517,6 +547,8 @@ export function LinkCard({ emblem, icon, title, sub, onPress, empty, label }: { 
 
 /** Bağlantılar: Arkadaş, Takipçi, Takip as three pills (only mine open a list). */
 export function ConnectionCounts({ items }: { items: { icon: IconName; label: string; n: number | null; onPress?: () => void }[] }) {
+  const s = useS();
+  const { glass } = useTheme();
   // Three to a row: a wide phone puts icon, word and number on one line; a narrower one stacks the number over the
   // word, so no word is cut.
   const { width } = useWindowDimensions();
@@ -556,6 +588,7 @@ export function ConnectionCounts({ items }: { items: { icon: IconName; label: st
 
 /** Their room: its cover, its name with a crown, and how many are in it (or its announcement). */
 export function RoomBanner({ cover, title, line, people, level, onPress }: { cover: string | undefined; title: string; line: string | null; people: number | null; level: ReactNode; onPress: () => void }) {
+  const s = useS();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => pressed && s.pressed} accessibilityRole="button" accessibilityLabel={`Oda: ${title}${people !== null ? `, ${people} kişi içeride` : ''}`}>
       <LinearGradient colors={PROFILE_GRADIENT.relation} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.room}>
@@ -591,6 +624,7 @@ export function RoomBanner({ cover, title, line, people, level, onPress }: { cov
 // --- Faces ---------------------------------------------------------------------------------------------------
 
 export function Face({ uri, size, ring = GOLD, style }: { uri: string | null | undefined; size: number; ring?: string; style?: StyleProp<ViewStyle> }) {
+  const { glass } = useTheme();
   return (
     <View style={[{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: ring, overflow: 'hidden', backgroundColor: glass.well }, style]}>
       {uri ? <Photo uri={uri} kind="face" style={{ width: '100%', height: '100%' }} /> : <Ionicons name="person" size={size * 0.55} color={glass.plum} style={{ alignSelf: 'center', marginTop: size * 0.2 }} />}
@@ -600,9 +634,9 @@ export function Face({ uri, size, ring = GOLD, style }: { uri: string | null | u
 
 export const PROFILE_COLORS = { gold: GOLD, verified: VERIFIED, success: SUCCESS } as const;
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ glass, dark }) => ({
   card: { backgroundColor: glass.white, borderRadius: 20, padding: 14, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
-  blueCard: { backgroundColor: '#F7FBFF', borderColor: 'rgba(22,140,205,0.25)' },
+  blueCard: { backgroundColor: dark ? '#152430' : '#F7FBFF', borderColor: 'rgba(22,140,205,0.25)' },
   pressed: { opacity: 0.85 },
   tile: { alignItems: 'center', justifyContent: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -658,7 +692,7 @@ const s = StyleSheet.create({
   guardMoreText: { flex: 1, fontSize: 14, fontWeight: '800' },
   activePill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: '#FFF8FC', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   activeDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#22C55E' },
-  activeText: { color: glass.ink, fontSize: 13, fontWeight: '800', flexShrink: 1 },
+  activeText: { color: '#2B0A1C', fontSize: 13, fontWeight: '800', flexShrink: 1 },
   giftPill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(104,202,255,0.35)', paddingVertical: 6 },
   giftEmpty: { width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.08)' },
   giftCount: { alignItems: 'center', minWidth: 58, borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.2)', paddingLeft: 8 },
@@ -694,4 +728,4 @@ const s = StyleSheet.create({
   roomPill: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
   roomPillText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   roomLine: { color: '#F6C9E3', fontSize: 13 },
-});
+}));

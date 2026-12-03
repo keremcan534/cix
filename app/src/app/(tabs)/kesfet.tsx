@@ -17,7 +17,7 @@ import { charmRankBoost } from '@/data/charm';
 import { wealthCharmOf } from '@/data/profile';
 import { useGreet } from '@/components/use-greet';
 import { useApp } from '@/store';
-import { SCRIM, fonts, glass, makeStyles, useTheme } from '@/theme';
+import { fonts, makeStyles, SCRIM, useTheme } from '@/theme';
 import { firstName, greetingFor } from '@/lib/greeting';
 import { RowSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { EmojiIcon, Icon3D } from '@/components/Icon3D';
@@ -46,6 +46,7 @@ const charmOf = (u: User) => (liveMode() ? (levelsOf(u.id)?.charm ?? 0) : wealth
 const byOnlineThenCharm = (a: User, b: User) => Number(b.online) - Number(a.online) || charmRankBoost(charmOf(b)) - charmRankBoost(charmOf(a));
 
 export default function DiscoverScreen() {
+  const { glass } = useTheme();
   const [tab, setTab] = useState<Tab>('Ana Sayfa');
   // The tab strip scrolls: a picked tab slides fully into view instead of staying cut under the trophy.
   const tabStrip = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -79,7 +80,7 @@ export default function DiscoverScreen() {
   const serverPeople = useDiscoverPeople(list);
   const peopleState = useDiscoverState(list);
   const pool = live ? (serverPeople ?? []) : USERS;
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const styles = useStyles();
   // Nearby discovery only with the user's opt-in; blocked users never show up (spec §8.3, PRIV-01).
   const needsOptIn = tab === 'Yakındakiler' && !settings.cityDiscovery;
@@ -125,7 +126,7 @@ export default function DiscoverScreen() {
             {/* A word for the person, by the time of day ("İyi günler, Ayşe"), on a pink glass bar with a waving hand (the
                 owners' design, 25 Nov 2026): a pale pill with a white rim, a light sweep on its right and a soft pink
                 shadow under it; the hand in its own pink circle, the name in deep plum, two glossy hearts. */}
-            <LinearGradient colors={['#FDF1F6', '#FBE4EE', '#F7D3E3']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.greetBar}>
+            <LinearGradient colors={dark ? ['#3B1F2E', '#321A27', '#2A1520'] : ['#FDF1F6', '#FBE4EE', '#F7D3E3']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.greetBar}>
               <View style={styles.greetSweep} pointerEvents="none" />
               <View style={styles.greetHand}>
                 <EmojiIcon emoji="👋" size={22} />
@@ -174,15 +175,15 @@ export default function DiscoverScreen() {
                     </Pressable>
                   ))}
                 </ScrollView>
-                {moreRight && <LinearGradient colors={['rgba(255,240,247,0)', HOME.glass]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.tabFade} pointerEvents="none" />}
+                {moreRight && <LinearGradient colors={[`${glass.fill}00`, glass.fill]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.tabFade} pointerEvents="none" />}
               </View>
               <View style={styles.tabSep} />
               {/* Arama tercihleri (moved from Mesajlar, owners 26 Nov 2026), drawn as the bar's own line icon. Sıralama has
                   its own ways in on Ana Sayfa. */}
-              <MessagePrefsButton icon={<View style={styles.iconBtn}><Ionicons name="happy-outline" size={21} color={HOME.plum} /></View>} />
+              <MessagePrefsButton icon={<View style={styles.iconBtn}><Ionicons name="happy-outline" size={21} color={glass.plum} /></View>} />
               <View style={styles.tabSep} />
               <Pressable style={styles.iconBtn} onPress={() => setFilterOpen(true)} hitSlop={6} accessibilityLabel="Ülke seç">
-                <Ionicons name="globe-outline" size={20} color={HOME.plum} />
+                <Ionicons name="globe-outline" size={20} color={glass.plum} />
                 {!isDefault(filters) && <View style={styles.filterDot} />}
               </Pressable>
             </View>
@@ -218,9 +219,7 @@ export default function DiscoverScreen() {
               <Text style={{ color: colors.textDim, textAlign: 'center', fontSize: 13 }}>
                 Yalnız şehrin kullanılır; kesin konumun paylaşılmaz.
               </Text>
-              <Pressable style={styles.optInBtn} onPress={() => setSetting('cityDiscovery', true)}>
-                <Text style={{ color: '#fff', fontWeight: '800' }}>Şehir bazlı keşfi aç</Text>
-              </Pressable>
+              <Button title="Şehir bazlı keşfi aç" onPress={() => setSetting('cityDiscovery', true)} />
               <Pressable onPress={() => setTab('Ana Sayfa')}>
                 <Text style={{ color: colors.textDim }}>Şimdilik herkesi göster</Text>
               </Pressable>
@@ -279,9 +278,6 @@ export default function DiscoverScreen() {
     </SafeAreaView>
   );
 }
-
-/** The pink glass on this screen (theme glass): deep ink on light glass, in either scheme. */
-const HOME = { ink: glass.ink, plum: glass.plum, pink: glass.pink, deep: glass.deep, glass: glass.fill, line: glass.line } as const;
 
 /** A tile's picture: white glyphs for calls and rooms, the 3D tent and coin for Aile and Jeton Kazan. */
 function TileArt({ id, emoji, size }: { id: string; emoji: string; size: number }) {
@@ -352,11 +348,12 @@ function QuickTile({ id, title, subtitle, emoji, colors: fill, count, onPress }:
 
 /** "%75 benzer": a pink ring when it's a good match (its words deep pink: pink this small is too faint), plum below half. */
 function MatchChip({ score }: { score: number }) {
+  const { glass } = useTheme();
   const styles = useStyles();
   const good = score >= 50;
   return (
-    <View style={[styles.matchChip, { borderColor: good ? HOME.pink : HOME.plum }]} accessibilityLabel={`Yüzde ${score} benzer`}>
-      <Text style={[styles.matchText, { color: good ? HOME.deep : HOME.plum }]} numberOfLines={1}>
+    <View style={[styles.matchChip, { borderColor: good ? glass.pink : glass.plum }]} accessibilityLabel={`Yüzde ${score} benzer`}>
+      <Text style={[styles.matchText, { color: good ? glass.deep : glass.plum }]} numberOfLines={1}>
         %{score} benzer
       </Text>
     </View>
@@ -384,7 +381,7 @@ const UserRow = memo(function UserRow({
   onToggleFollow: (id: string) => void;
 }) {
   const female = user.gender === 'Kadın';
-  const { colors } = useTheme();
+  const { colors, glass } = useTheme();
   const styles = useStyles();
   const sim = similarity(me, user);
   return (
@@ -432,7 +429,7 @@ const UserRow = memo(function UserRow({
         <Pressable onPress={() => onGreet(user)} hitSlop={6} accessibilityRole="button" accessibilityLabel={greeted ? `${user.name} ile sohbet` : `${user.name} kişisine selam ver`}>
           {greeted ? (
             <View style={styles.chatBtn}>
-              <Ionicons name="chatbubble-ellipses" size={15} color={HOME.pink} />
+              <Ionicons name="chatbubble-ellipses" size={15} color={glass.pink} />
               <Text style={styles.chatText}>Sohbet</Text>
             </View>
           ) : (
@@ -443,8 +440,8 @@ const UserRow = memo(function UserRow({
           )}
         </Pressable>
         <Pressable onPress={() => onToggleFollow(user.id)} hitSlop={6} style={[styles.followBtn, isFollowing && styles.followOn]} accessibilityRole="button" accessibilityLabel={isFollowing ? `${user.name}, takiptesin. Takibi bırak` : `${user.name} kişisini takip et`}>
-          <Ionicons name={isFollowing ? 'heart' : 'heart-outline'} size={15} color={isFollowing ? HOME.pink : HOME.ink} />
-          <Text style={[styles.followText, isFollowing && { color: HOME.deep }]}>{isFollowing ? 'Takipte' : 'Takip et'}</Text>
+          <Ionicons name={isFollowing ? 'heart' : 'heart-outline'} size={15} color={isFollowing ? glass.pink : glass.ink} />
+          <Text style={[styles.followText, isFollowing && { color: glass.deep }]}>{isFollowing ? 'Takipte' : 'Takip et'}</Text>
         </Pressable>
       </View>
     </Pressable>
@@ -512,19 +509,15 @@ function FilterSheet({
         </View>
 
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-          <Pressable style={[styles.sheetBtn, { backgroundColor: colors.cardAlt }]} onPress={() => onChange(DEFAULT_FILTERS)}>
-            <Text style={{ color: colors.text, fontWeight: '700' }}>Sıfırla</Text>
-          </Pressable>
-          <Pressable style={[styles.sheetBtn, { backgroundColor: colors.primary }]} onPress={onClose}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>Tamam</Text>
-          </Pressable>
+          <Button variant="tonal" title="Sıfırla" onPress={() => onChange(DEFAULT_FILTERS)} style={{ flex: 1 }} />
+          <Button title="Tamam" onPress={onClose} style={{ flex: 1 }} />
         </View>
       </View>
     </Modal>
   );
 }
 
-const useStyles = makeStyles(({ colors, lift, dark, edge }) => ({
+const useStyles = makeStyles(({ glass, colors, lift, dark, edge }) => ({
   // The greeting on a pink glass bar: the waving hand in its own circle, the hearts on the right.
   greetBar: {
     flexDirection: 'row',
@@ -537,14 +530,14 @@ const useStyles = makeStyles(({ colors, lift, dark, edge }) => ({
     paddingLeft: 7,
     paddingRight: 14,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.95)',
+    borderColor: dark ? glass.rim : 'rgba(255,255,255,0.95)',
     overflow: 'hidden',
-    boxShadow: '0 6px 16px rgba(226,120,170,0.28)',
+    boxShadow: dark ? glass.shadow : '0 6px 16px rgba(226,120,170,0.28)',
   },
   // The glass's light: a wide pale sweep over the bar's right half.
-  greetSweep: { position: 'absolute', right: -40, top: -70, width: 260, height: 120, borderRadius: 130, backgroundColor: 'rgba(255,255,255,0.38)' },
-  greetHand: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F9D1E2', alignItems: 'center', justifyContent: 'center' },
-  greet: { flex: 1, color: '#8C1D57', fontSize: 18, fontFamily: fonts.displayBold, letterSpacing: -0.3 },
+  greetSweep: { position: 'absolute', right: -40, top: -70, width: 260, height: 120, borderRadius: 130, backgroundColor: dark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.38)' },
+  greetHand: { width: 40, height: 40, borderRadius: 20, backgroundColor: dark ? glass.tint : '#F9D1E2', alignItems: 'center', justifyContent: 'center' },
+  greet: { flex: 1, color: dark ? glass.ink : '#8C1D57', fontSize: 18, fontFamily: fonts.displayBold, letterSpacing: -0.3 },
   greetHearts: { flexDirection: 'row', alignItems: 'flex-start', width: 38, height: 34 },
   greetHeartBig: { position: 'absolute', left: 0, bottom: 0 },
   greetHeartSmall: { position: 'absolute', right: 0, top: 0 },
@@ -567,19 +560,19 @@ const useStyles = makeStyles(({ colors, lift, dark, edge }) => ({
     height: 46,
     borderRadius: 23,
     paddingHorizontal: 4,
-    backgroundColor: 'rgba(255,240,247,0.97)',
+    backgroundColor: dark ? glass.fill : 'rgba(255,240,247,0.97)',
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.9)',
-    boxShadow: '0 0 14px rgba(255,120,190,0.28)',
+    borderColor: glass.rim,
+    boxShadow: dark ? glass.shadow : '0 0 14px rgba(255,120,190,0.28)',
   },
   tabs: { gap: 2, alignItems: 'center' },
   tabItem: { alignItems: 'center', paddingHorizontal: 10, paddingTop: 5, paddingBottom: 4, borderRadius: 18 },
   tabItemOn: { backgroundColor: glass.tint },
-  tab: { color: HOME.plum, fontSize: 13, fontWeight: '600' },
-  tabActive: { color: HOME.deep, fontSize: 14, fontWeight: '800' },
-  underline: { height: 3, borderRadius: 2, backgroundColor: HOME.pink, marginTop: 2, width: 26 },
+  tab: { color: glass.plum, fontSize: 13, fontWeight: '600' },
+  tabActive: { color: glass.deep, fontSize: 14, fontWeight: '800' },
+  underline: { height: 3, borderRadius: 2, backgroundColor: glass.pink, marginTop: 2, width: 26 },
   tabFade: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 22 },
-  tabSep: { width: 1, height: 22, backgroundColor: HOME.line, marginHorizontal: 2 },
+  tabSep: { width: 1, height: 22, backgroundColor: glass.line, marginHorizontal: 2 },
   iconBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   filterDot: { position: 'absolute', top: 2, right: 0, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
   activeFilters: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 4, backgroundColor: colors.card, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, ...lift },
@@ -587,8 +580,7 @@ const useStyles = makeStyles(({ colors, lift, dark, edge }) => ({
   cityRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 16, marginTop: 4 },
   cityText: { flex: 1, color: colors.textDim, fontSize: 12 },
   optIn: { alignItems: 'center', gap: 10, padding: 24, marginTop: 20 },
-  optInBtn: { backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 12 },
-  // A person on a pink glass card (the same in either scheme: deep ink on light glass).
+  // A person on a pink glass card .
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -597,30 +589,30 @@ const useStyles = makeStyles(({ colors, lift, dark, edge }) => ({
     marginBottom: 8,
     padding: 8,
     borderRadius: 20,
-    backgroundColor: HOME.glass,
+    backgroundColor: glass.fill,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.9)',
-    boxShadow: '0 4px 14px rgba(120,20,70,0.2)',
+    borderColor: glass.rim,
+    boxShadow: glass.shadow,
   },
-  photo: { width: 64, height: 64, borderRadius: 16, backgroundColor: '#FBD3E5' },
+  photo: { width: 64, height: 64, borderRadius: 16, backgroundColor: glass.well },
   photoOnline: { borderWidth: 2, borderColor: '#F25FA8' },
-  onlineDot: { position: 'absolute', right: -2, bottom: -2, width: 16, height: 16, borderRadius: 8, backgroundColor: '#22C55E', borderWidth: 2.5, borderColor: '#fff' },
+  onlineDot: { position: 'absolute', right: -2, bottom: -2, width: 16, height: 16, borderRadius: 8, backgroundColor: '#22C55E', borderWidth: 2.5, borderColor: glass.fill },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
-  name: { color: HOME.ink, fontFamily: fonts.display, fontSize: 16, maxWidth: 130 },
+  name: { color: glass.ink, fontFamily: fonts.display, fontSize: 16, maxWidth: 130 },
   chips: { flexDirection: 'row', gap: 5, alignItems: 'center', flexWrap: 'wrap' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: HOME.line, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
-  chipText: { color: HOME.ink, fontSize: 12 },
-  matchChip: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: glass.white, borderWidth: 1, borderColor: glass.line, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
+  chipText: { color: glass.ink, fontSize: 12 },
+  matchChip: { backgroundColor: glass.white, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
   matchText: { fontSize: 12, fontWeight: '800' },
-  cardSep: { width: 1, alignSelf: 'stretch', marginVertical: 8, backgroundColor: HOME.line },
+  cardSep: { width: 1, alignSelf: 'stretch', marginVertical: 8, backgroundColor: glass.line },
   actions: { gap: 5, alignItems: 'stretch', width: 82 },
   hiBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 999, paddingVertical: 7, boxShadow: '0 3px 8px rgba(216,23,94,0.35)' },
   hiText: { color: '#fff', fontWeight: '800', fontSize: 14 },
-  chatBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 999, paddingVertical: 6, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: HOME.line },
-  chatText: { color: HOME.ink, fontWeight: '800', fontSize: 14 },
+  chatBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 999, paddingVertical: 6, backgroundColor: glass.white, borderWidth: 1, borderColor: glass.line },
+  chatText: { color: glass.ink, fontWeight: '800', fontSize: 14 },
   followBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 999, paddingVertical: 5 },
-  followOn: { backgroundColor: '#FBD3E5' },
-  followText: { color: HOME.ink, fontSize: 13, fontWeight: '700' },
+  followOn: { backgroundColor: glass.tint },
+  followText: { color: glass.ink, fontSize: 13, fontWeight: '700' },
   promoWrap: { marginHorizontal: 16, marginVertical: 10 },
   promo: { borderRadius: 20, padding: 14, gap: 12, borderWidth: 1, borderColor: colors.border },
   promoTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -640,5 +632,4 @@ const useStyles = makeStyles(({ colors, lift, dark, edge }) => ({
   optionActive: { borderColor: colors.primaryText, backgroundColor: dark ? 'rgba(255,95,162,0.18)' : 'rgba(208,46,120,0.11)' },
   optionRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   optionText: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
-  sheetBtn: { flex: 1, alignItems: 'center', borderRadius: 999, paddingVertical: 12 },
 }));

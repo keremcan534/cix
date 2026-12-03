@@ -238,6 +238,14 @@ describe('Bildirim bağlantıları (noticeHref)', () => {
   });
 });
 
+// Cevapsız arama (owners, 3 Dec 2026): the server's line (source 'call') is a note for both, not a message.
+test('cevapsız arama: not olarak gelir, kendi yazdığım mesajla eşleşmez', () => {
+  const { messages, incoming } = mergeThread([], [dm(7, PEER, '📞 Cevapsız görüntülü arama', { source: 'call' })], { peer: PEER, after: 0 });
+  assert.equal(incoming, 1);
+  assert.equal(messages[0].missed, 'video');
+  assert.equal(mergeThread([], [dm(8, PEER, '📞 Cevapsız sesli arama')], { peer: PEER, after: 0 }).messages[0].missed, undefined);
+});
+
 // Takip satırı (owners, 22 Nov 2026): they followed me; the server's line (source 'follow') is a note, not a message.
 describe('Takip satırı', () => {
   test('takip satırı not olarak gelir; benim gönderilmemiş mesajımla eşleşmez', () => {

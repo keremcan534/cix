@@ -1,0 +1,16 @@
+-- Cevapsız arama satırı (owners, 3 Dec 2026): a call nobody answered leaves a line in the two's private chat, from the
+-- caller (one-on-one.mjs missedLine). Its own source, so nothing that reads people's messages takes it for one someone
+-- wrote, and it doesn't raise the chat's warmth (chat_days).
+ALTER TABLE messages DROP CONSTRAINT IF EXISTS messages_source_check;
+ALTER TABLE messages ADD CONSTRAINT messages_source_check CHECK (source IN ('manual', 'auto_streamer', 'auto_opener', 'quick_reply', 'follow', 'call'));
+
+CREATE OR REPLACE FUNCTION chat_days_count() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.source IN ('follow', 'call') THEN
+    RETURN NULL;
+  END IF;
+  INSERT INTO chat_days (lo, hi, day, n)
+  VALUES (LEAST(NEW.sender, NEW.recipient), GREATEST(NEW.sender, NEW.recipient), (NEW.created_at AT TIME ZONE 'Europe/Istanbul')::date, 1)
+  ON CONFLICT (lo, hi, day) DO UPDATE SET n = chat_days.n + 1;
+  RETURN NULL;
+END $$;

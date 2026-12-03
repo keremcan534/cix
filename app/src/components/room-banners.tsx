@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { Text } from '@/components/text';
 import { FloatIcon } from '@/components/fx/float';
@@ -60,12 +60,16 @@ const EVERY_MS = 5500;
  * olmasını söylemiştim yer kazanmak için"); 212 before. Every kind of slide is laid out for it.
  */
 const CARD_H = 124;
-/** The app's own banner pictures (Banner Yönetimi `art`): the owners' examples. */
+/**
+ * The app's own banner pictures (Banner Yönetimi `art`), drawn as wide as the card (2.9:1) with every word and figure
+ * away from the edges, so nothing is cut on any phone.
+ */
 const BANNER_ART: Record<string, number> = {
   'ornek-hediye-alanlar': require('../../assets/banners/ornek-hediye-alanlar.webp'),
   'ornek-hediye-gonderenler': require('../../assets/banners/ornek-hediye-gonderenler.webp'),
   'ornek-zirvedeki-ajanslar': require('../../assets/banners/ornek-zirvedeki-ajanslar.webp'),
   'ajans-basvurusu': require('../../assets/banners/ajans-basvurusu.webp'),
+  'ciftler-siralamasi': require('../../assets/banners/ciftler-siralamasi.webp'),
 };
 /** A banner's button and rim colours (Banner Yönetimi `accent`). */
 const ACCENT: Record<BannerAccent, { button: readonly [string, string]; rim: string; ink: string }> = {
@@ -106,6 +110,7 @@ function demoSlides(): Slide[] {
   });
   return [
     { kind: 'banner', id: 'demo-ajans', b: { id: 'demo-ajans', title: 'Ajans Başvurusu', subtitle: '', cta: '', link: '/ajans?basvuru=1', imageUrl: null, art: 'ajans-basvurusu', showText: false, accent: 'mor' } },
+    { kind: 'banner', id: 'demo-ciftler', b: { id: 'demo-ciftler', title: 'Çiftler Sıralaması', subtitle: '', cta: '', link: '/iliski/siralama', imageUrl: null, art: 'ciftler-siralamasi', showText: false, accent: 'pembe' } },
     example('demo-alan', 'En Çok Hediye Alanlar', 'ornek-hediye-alanlar', 'turkuaz', '/siralama?board=yayinci&period=weekly'),
     example('demo-gonderen', 'En Çok Hediye Gönderenler', 'ornek-hediye-gonderenler', 'altin', '/siralama?board=zengin&period=weekly'),
     ...ROOM_EVENTS.slice(0, 1).map((e): Slide => ({ kind: 'event', id: e.id, tag: 'event', title: e.title, body: e.when, image: null, link: `/oda/${e.roomId}` })),
@@ -207,6 +212,22 @@ export function RoomBanners() {
 }
 
 /**
+ * A slide's picture, whole: an uploaded one of any shape is fitted inside the card over a blurred, darkened copy of
+ * itself that fills the sides (it used to be cut at the top and bottom). The app's own already have the card's shape.
+ */
+function WholePicture({ source, own = false }: { source: ImageSourcePropType; own?: boolean }) {
+  const styles = useStyles();
+  if (own) return <Image source={source} style={styles.cover} resizeMode="cover" accessibilityIgnoresInvertColors />;
+  return (
+    <>
+      <Image source={source} style={styles.cover} resizeMode="cover" blurRadius={18} accessibilityIgnoresInvertColors />
+      <View style={[styles.cover, { backgroundColor: 'rgba(8,4,20,0.35)' }]} />
+      <Image source={source} style={styles.cover} resizeMode="contain" accessibilityIgnoresInvertColors />
+    </>
+  );
+}
+
+/**
  * A Banner Yönetimi banner (the owners' design, 25 Nov 2026): its picture fills the card under a thin rim of its
  * colour; with "Yazıları göster" its title, line and button sit on a dark sweep on the left (a picture with its own
  * words shows only the button, if it has one). A tap opens its link and counts once a day.
@@ -225,7 +246,7 @@ function BannerCard({ s, live }: { s: BannerSlide; live: boolean }) {
   return (
     <PressableScale to={0.98} disabled={!href} onPress={open} accessibilityRole={href ? 'button' : 'image'} accessibilityLabel={[b.title, b.subtitle, b.cta].filter(Boolean).join(', ')}>
       <View style={[styles.bannerCard, { borderColor: a.rim, boxShadow: `0 0 12px ${a.rim}66` }]}>
-        <Image source={source} style={styles.cover} resizeMode="cover" accessibilityIgnoresInvertColors />
+        <WholePicture source={source} own={!b.imageUrl} />
         {b.showText && <LinearGradient colors={['rgba(14,6,34,0.86)', 'rgba(14,6,34,0.55)', 'rgba(14,6,34,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.75, y: 0 }} style={StyleSheet.absoluteFill} />}
         <Gloss radius={18} strength={0.12} />
         <View style={styles.bannerBody}>
@@ -265,7 +286,7 @@ function EventCard({ s, live }: { s: EventSlide; live: boolean }) {
       <View style={styles.fill}>
         {s.image ? (
           <>
-            <Image source={{ uri: s.image }} style={styles.cover} resizeMode="cover" />
+            <WholePicture source={{ uri: s.image }} />
             <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.72)']} start={{ x: 0, y: 0.2 }} end={{ x: 0, y: 1 }} style={styles.cover} />
           </>
         ) : (

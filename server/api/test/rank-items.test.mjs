@@ -31,24 +31,23 @@ const lookOf = async (viewer, u) => (await ok(call('GET', `/api/looks?ids=${u.us
 const soon = async (u, key) => (await ok(call('GET', '/api/ranks/privilege-matrix', null, u.session), 'matris')).privileges.find((p) => p.key === key).soon;
 
 describe('Kademe eşyaları', () => {
-  test('bağlanana kadar Yakında; bağlanınca kademe ve üstü giyer, alt kademe giymez; kendi taktığı önce gelir', async () => {
+  test('her kademe kendi çerçevesini giyer; bağlanınca o kademe bağlananı giyer; kendi taktığı önce gelir', async () => {
     const v = await signUp('Eşya Bakan');
     const { choices } = await view();
     const frame = choices.find((c) => c.kind === 'frame');
     const frame2 = choices.filter((c) => c.kind === 'frame')[1];
     assert.ok(frame && frame2, 'mağazada çerçeve var');
-    assert.equal(await soon(v, 'RANK_AVATAR_FRAME'), true);
+    assert.equal(await soon(v, 'RANK_AVATAR_FRAME'), false);
     const low = await member('Çerçevesiz Şövalye', 1);
     const kont = await member('Çerçeveli Kont', 3);
-    assert.equal((await lookOf(v, kont)).frame, null);
+    assert.deepEqual([(await lookOf(v, low)).frame, (await lookOf(v, kont)).frame], ['fr-rutbe-1', 'fr-rutbe-3']);
 
-    const after = await ok(link('RANK_AVATAR_FRAME', 2, frame.sku), 'bağla');
+    const after = await ok(link('RANK_AVATAR_FRAME', 3, frame.sku), 'bağla');
     const row = after.rights.find((r) => r.key === 'RANK_AVATAR_FRAME');
-    assert.deepEqual(row.tiers.map((t) => [t.sku, t.worn]), [[null, null], [frame.sku, frame.sku], [null, frame.sku], [null, frame.sku], [null, frame.sku]]);
+    assert.deepEqual(row.tiers.map((t) => [t.sku, t.worn]), [[null, 'fr-rutbe-1'], [null, 'fr-rutbe-2'], [frame.sku, frame.sku], [null, 'fr-rutbe-4'], [null, 'fr-rutbe-5']]);
     assert.equal(row.ready, true);
-    assert.equal(await soon(v, 'RANK_AVATAR_FRAME'), false, 'Yakında kalktı');
-    assert.equal((await lookOf(v, kont)).frame, frame.sku, 'Kont, Vikont çerçevesini giyer');
-    assert.equal((await lookOf(v, low)).frame, null, 'Şövalye giymez');
+    assert.equal((await lookOf(v, kont)).frame, frame.sku, 'Kont bağlananı giyer');
+    assert.equal((await lookOf(v, low)).frame, 'fr-rutbe-1', 'Şövalye kendininkini giyer');
 
     // Their own frame comes first.
     await ok(call('POST', '/api/admin/economy/grant', { userId: kont.user.id, sku: frame2.sku, days: 7, reason: 'Deneme', ref: rnd(8) }, admin.session), 'çerçeve ver');
@@ -65,9 +64,8 @@ describe('Kademe eşyaları', () => {
     assert.equal((await lookOf(v, kont)).frame, null, 'askıda');
     await ok(call('POST', '/api/admin/ranks/unsuspend', { userId: kont.user.id, reason: 'Bitti' }, admin.session), 'askı kalktı');
 
-    await ok(link('RANK_AVATAR_FRAME', 2, null), 'kaldır');
-    assert.equal(await soon(v, 'RANK_AVATAR_FRAME'), true, 'yine Yakında');
-    assert.equal((await lookOf(v, kont)).frame, null);
+    await ok(link('RANK_AVATAR_FRAME', 3, null), 'kaldır');
+    assert.equal((await lookOf(v, kont)).frame, 'fr-rutbe-3', 'yine kendi çerçevesi');
   });
 
   test('mikrofon efekti ve giriş efekti de bağlanır; yanlış tür, yetkisiz ve geçersiz istek reddedilir; denetime yazılır', async () => {

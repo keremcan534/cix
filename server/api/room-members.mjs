@@ -32,7 +32,7 @@ const ROLES = ['member', 'admin', 'super', 'owner'];
  */
 const PEOPLE = `WITH people AS (${ROOM_PEOPLE}), shown AS (
     SELECT p.user_id, p.rank, u.name, u.avatar_url, m.created_at AS since, m.seen_at,
-           coalesce(ps.show_last_seen, true) AS shows_seen,
+           (coalesce(ps.show_online, true) AND coalesce(ps.show_last_seen, true)) AS shows_seen,
            (p.user_id = ANY($2::uuid[]) AND ($4 OR p.user_id = $3 OR coalesce(ps.show_current_room, true))) AS here
       FROM people p JOIN users u ON u.id = p.user_id
       LEFT JOIN room_members m ON m.room_id = $1 AND m.user_id = p.user_id AND m.status = 'member'

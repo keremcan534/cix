@@ -20,9 +20,9 @@ export type RankPrivilegeDef = { key: string; name: string; description: string;
 /** The owners' matrix (§4), each right's lowest tier; `built` as the server marks it (ready or partial). */
 export const RANK_PRIVILEGES: RankPrivilegeDef[] = [
   { key: 'RANK_BADGE', name: 'Rütbe rozeti', description: 'Adının yanında rütbe rozetin: profil, oda, mesajlar, sıralamalar.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
-  { key: 'RANK_AVATAR_FRAME', name: 'Özel profil çerçevesi', description: 'Rütbene özel profil çerçevesi; önizle, tak, çıkar.', category: 'identity', quotaType: 'none', from: 1, built: false, toggle: true },
+  { key: 'RANK_AVATAR_FRAME', name: 'Özel profil çerçevesi', description: 'Rütbene özel profil çerçevesi; önizle, tak, çıkar.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_USERNAME_STYLE', name: 'Özel kullanıcı adı stili', description: 'Renkli, altın tonlu ya da gradyan kullanıcı adı.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
-  { key: 'RANK_PROFILE_CARD', name: 'Özel profil kartı', description: 'Odada ve mesajlarda açılan kartında rütbe tasarımı.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
+  { key: 'RANK_PROFILE_CARD', name: 'Özel profil kartı', description: 'Odada açılan kartında rütbe tasarımı.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_PRIVILEGE_SETTINGS', name: 'Rütbe ayrıcalık ayarları', description: 'Rütbe Ayrıcalıklarım ekranı: her ayrıcalığı aç, kapat, özelleştir.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: false },
   { key: 'RANK_ENTRY_EFFECT', name: 'Rütbe giriş animasyonu', description: 'Odaya girişinde adın ve rütbenle giriş animasyonu.', category: 'room', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_MEMBER_LIST', name: 'Rütbe kullanıcı listesi', description: 'Oda kullanıcı listesinde Rütbeliler sekmesinde görün.', category: 'room', quotaType: 'none', from: 1, built: true, toggle: true },

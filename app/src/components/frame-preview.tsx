@@ -24,7 +24,7 @@ import { isPlainSeat, seatColorOf } from '@/data/seat-colors';
 import { framePreviewSizes } from '@/lib/frame-preview';
 import { NAME_GAP, artFit } from '@/lib/seat-cell';
 import { useApp } from '@/store';
-import { SCRIM, fonts, glass, makeStyles, useTheme } from '@/theme';
+import { fonts, makeStyles, SCRIM, useTheme } from '@/theme';
 
 /** `footer`: Çarşı's button for this frame (price, Kullan / Çıkar, or the VIP lock). */
 export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | null; onClose: () => void; footer?: ReactNode }) {
@@ -112,7 +112,7 @@ export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | 
   );
 }
 
-const useStyles = makeStyles(({ colors, edge }) => ({
+const useStyles = makeStyles(({ glass, colors, edge }) => ({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, ...edge.sheet },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 6 },

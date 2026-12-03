@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useMyFrame } from '@/components/rank/use-rank-look';
 import { Text } from '@/components/text';
 import { AffiliationPills, GenderChip } from '@/components/profile-badges';
 import { FramedAvatar, LevelChips, VerifiedBadge } from '@/components/ui';
@@ -66,6 +67,7 @@ const SUPPORT: Item[] = [
 ];
 
 export default function ProfileScreen() {
+  const myFrame = useMyFrame();
   const { coins, isHost, following, blocked, me, logout, vipLevel, equipped, wealthLevel, charmLevel, agencyId, agencyRole, myRoom, svipLevel, nobleTier, inventory, vipDays } = useApp();
   const { colors, semantic, dark } = useTheme();
   const styles = useStyles();
@@ -163,7 +165,7 @@ export default function ProfileScreen() {
         )}
         <View style={styles.top}>
           <Pressable onPress={() => router.push('/kullanici/me')} accessibilityLabel="Profilim">
-            <FramedAvatar uri={me.avatar} size={78} vipLevel={vipLevel} frameId={equipped.frame} artScale={1.4} markUid="me" />
+            <FramedAvatar uri={me.avatar} size={78} vipLevel={vipLevel} frameId={myFrame} artScale={1.4} markUid="me" />
           </Pressable>
           <View style={{ flex: 1, gap: 5 }}>
             <View style={styles.nameRow}>

@@ -231,7 +231,7 @@ function Frame({ visible, onClose, onShow, title, ctl, children }: { visible: bo
       <SafeAreaView style={s.screen}>
         <View style={s.topBar}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Geri">
-            <Ionicons name="arrow-back" size={26} color="#fff" />
+            <Ionicons name="chevron-back" size={26} color="#fff" />
           </Pressable>
           <Text style={s.topTitle}>{title}</Text>
           {ctl.busy && <ActivityIndicator color="#fff" />}

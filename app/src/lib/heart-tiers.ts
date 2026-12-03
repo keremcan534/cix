@@ -1,7 +1,8 @@
-// How the heart level between two people looks (1v1, server/api/one-on-one.mjs): the higher the level, the more
-// the heart does. Six looks over the server's 0–10 levels: none yet, a soft spark, a glow, a pulse, a beat with
-// small hearts rising, and the top one with a gold rim. From the pulse up a heartbeat runs along the line between
-// the two photos; from the beat up the heart also beats on the profile photo. Pure, so it is unit tested; the
+// Sıcaklık: how warm the chat between two people is (1v1, server/api/one-on-one.mjs, where the points are still the
+// "heart" level; the owners renamed what people see on 3 Dec 2026, so it is never taken for the relationship's heart).
+// Six looks over the server's 0–10 levels, a flame that grows: cool, warm, hot, blazing, embers with small flames
+// rising, and the top one with a gold rim. From the blazing look a small flame runs along the line between the two
+// photos; from the embers up the flame also burns on the profile photo. Pure, so it is unit tested; the
 // drawing is components/heart-level.
 
 /**
@@ -71,12 +72,12 @@ export type HeartTier = {
 };
 
 export const HEART_TIERS: readonly HeartTier[] = [
-  { id: 'none', name: 'Başlangıç', from: 0, to: 0, fill: ['#A3B1CF', '#6E7C99'], tint: '#8C99B5', glow: null, rim: null, motion: 'still', periodMs: 0, particles: 0, line: 'none', pin: false, brings: null },
-  { id: 'soft', name: 'Kıvılcım', from: 1, to: 2, fill: ['#FF9DAA', '#E2586E'], tint: '#FF7F90', glow: null, rim: null, motion: 'still', periodMs: 0, particles: 0, line: 'still', pin: false, brings: 'kalbiniz kıvılcımlanır' },
-  { id: 'glow', name: 'Işıltı', from: 3, to: 4, fill: ['#FF8296', '#E0405D'], tint: '#FF6576', glow: '#FF6576', rim: null, motion: 'breathe', periodMs: 2600, particles: 0, line: 'still', pin: false, brings: 'kalbiniz ışıldar' },
-  { id: 'pulse', name: 'Nabız', from: 5, to: 6, fill: ['#FF6F91', '#D81B4A'], tint: '#FF4F7B', glow: '#FF4F7B', rim: null, motion: 'pulse', periodMs: 1800, particles: 0, line: 'one', pin: false, brings: 'kalpler atmaya başlar' },
-  { id: 'beat', name: 'Tutku', from: 7, to: 8, fill: ['#FF5470', '#B8123C'], tint: '#FF3B5C', glow: '#FF3B5C', rim: null, motion: 'beat', periodMs: 1400, particles: 3, line: 'both', pin: true, brings: 'kalp atışları aranızda gidip gelir' },
-  { id: 'crown', name: 'Sonsuz', from: 9, to: HEART_TOP, fill: ['#FF5A7A', '#B8123C'], tint: '#FF3B5C', glow: '#F6BD60', rim: '#F6BD60', motion: 'beat', periodMs: 1200, particles: 5, line: 'both', pin: true, brings: 'kalbiniz altınla parlar' },
+  { id: 'none', name: 'Serin', from: 0, to: 0, fill: ['#8FB4DE', '#4F78B0'], tint: '#7FA6D6', glow: null, rim: null, motion: 'still', periodMs: 0, particles: 0, line: 'none', pin: false, brings: null },
+  { id: 'soft', name: 'Ilık', from: 1, to: 2, fill: ['#F2A93B', '#B86A0B'], tint: '#F5B041', glow: null, rim: null, motion: 'still', periodMs: 0, particles: 0, line: 'still', pin: false, brings: 'sohbetiniz ısınır' },
+  { id: 'glow', name: 'Sıcak', from: 3, to: 4, fill: ['#F58A2B', '#B9500A'], tint: '#FB923C', glow: '#FB923C', rim: null, motion: 'breathe', periodMs: 2600, particles: 0, line: 'still', pin: false, brings: 'aleviniz parlar' },
+  { id: 'pulse', name: 'Alevli', from: 5, to: 6, fill: ['#F4661F', '#B23408'], tint: '#F97316', glow: '#F97316', rim: null, motion: 'pulse', periodMs: 1800, particles: 0, line: 'one', pin: false, brings: 'alev aranızda dolaşır' },
+  { id: 'beat', name: 'Kor', from: 7, to: 8, fill: ['#EE4323', '#9F1A0C'], tint: '#EF4423', glow: '#FF5A1F', rim: null, motion: 'beat', periodMs: 1400, particles: 3, line: 'both', pin: true, brings: 'alev profil fotoğrafında da yanar' },
+  { id: 'crown', name: 'Sönmeyen', from: 9, to: HEART_TOP, fill: ['#E2361C', '#8A1208'], tint: '#EF4423', glow: '#F6BD60', rim: '#F6BD60', motion: 'beat', periodMs: 1200, particles: 5, line: 'both', pin: true, brings: 'aleviniz altınla parlar' },
 ];
 
 const clampLevel = (level: number) => Math.max(0, Math.min(HEART_TOP, Math.floor(Number.isFinite(level) ? level : 0)));
@@ -96,10 +97,10 @@ export function nextLookText(level: number): string | null {
   return next?.brings ? `${lvAt(next.from)} ${next.brings}` : null;
 }
 
-/** "Sohbet Kalbi Lv.7 · Tutku" (level 0 has no look name): the chat's heart, named apart from the relationship's. */
+/** "Sıcaklık Lv.7 · Kor": the chat's warmth, named apart from the relationship's heart. */
 export const heartTitle = (level: number) => {
   const l = clampLevel(level);
-  return l === 0 ? 'Sohbet Kalbi Lv.0' : `Sohbet Kalbi Lv.${l} · ${heartTier(l).name}`;
+  return `Sıcaklık Lv.${l} · ${heartTier(l).name}`;
 };
 
 /** Whether the heart moves: its look moves, and neither "Animasyonları azalt" nor "Efektleri kapat" is on. */

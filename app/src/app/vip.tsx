@@ -191,7 +191,7 @@ function Svip({ onLevel }: { onLevel: (level: number) => void }) {
 const SUB_MARGIN = 17;
 
 function Vip() {
-  const { vipDays, buyVipPlan, me, wealthLevel, charmLevel, settings, setSetting } = useApp();
+  const { vipDays, nobleTier, svipLevel, buyVipPlan, me, wealthLevel, charmLevel, settings, setSetting } = useApp();
   // The plans and rights shown, as Seviye ve VIP ayarları have them (the price paid is the store's).
   const levels = useLevels();
   const plans = subPlansOf(levels);
@@ -261,6 +261,8 @@ function Vip() {
     // Read once when the screen opens; setSetting is a new function on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live]);
+  // Any of the three opens it, as on the server (levels.mjs hide_levels).
+  const mayHide = live || vipDays > 0 || nobleTier > 0 || svipLevel > 0;
   const toggleHide = (k: 'hideWealth' | 'hideCharm', v: boolean) => {
     if (live) {
       saveExtras({ [k]: v })
@@ -268,14 +270,13 @@ function Vip() {
         .catch((e) => showAlert('Kaydedilemedi', message(e)));
       return;
     }
-    if (vipDays <= 0)
-      return showAlert('Abonelik ayrıcalığı', 'Seviyeleri gizlemek abonelik ayrıcalığıdır.', [
+    if (!mayHide)
+      return showAlert('Abonelik ayrıcalığı', 'Seviyeleri gizlemek VIP, Rütbe ya da Abonelik ayrıcalığıdır.', [
         { text: 'Vazgeç', style: 'cancel' },
         { text: 'Abonelik Satın Al', onPress: buy },
       ]);
     setSetting(k, v);
   };
-  const mayHide = live || vipDays > 0;
   const status = subStatusText(vipDays);
   const hint = p ? `${p.label} planı seçili` : undefined;
   return (

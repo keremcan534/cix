@@ -76,7 +76,7 @@ export default function MyGuard() {
       <LinearGradient colors={['#8B5CF6', '#C26BF0', '#F49AD8']} style={[styles.top, { paddingTop: insets.top + 6 }]}>
         <View style={styles.bar}>
           <Pressable onPress={() => goBack('/(tabs)/profil')} hitSlop={8} style={styles.barBtn} accessibilityRole="button" accessibilityLabel="Geri">
-            <Ionicons name="arrow-back" size={24} color="#fff" />
+            <Ionicons name="chevron-back" size={24} color="#fff" />
           </Pressable>
           <Text style={styles.title}>Benim Koruma</Text>
           <View style={{ flexDirection: 'row' }}>

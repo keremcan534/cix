@@ -53,7 +53,7 @@ describe('Mesajda fotoğraf', () => {
     assert.deepEqual([p.photo.open, p.heart.photoAt], [false, 3]);
     const [st, j] = await send(fan.session, star.user.id, photo(fan), 'Merhaba');
     assert.equal(st, 403);
-    assert.match(j.error, /kalp seviyesi 3/);
+    assert.match(j.error, /sıcaklık seviyesi 3/);
     // Heart level 3: 5,000 coins spent on each other.
     await q("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, place, ref) VALUES ($1, $2, 'g1', 1, 5000, 5000, 'chat', $3)", [fan.user.id, star.user.id, rnd(6)]);
     assert.equal((await pair(fan.session, star.user.id)).photo.open, true);

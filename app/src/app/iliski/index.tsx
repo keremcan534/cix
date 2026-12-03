@@ -7,20 +7,21 @@
 // anniversary (and the one just reached), and the way to Görevler, Anılarımız and Koleksiyonumuz.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { router, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { KalpHeart } from '@/components/kalp-heart';
 import { AwardChip, EndSheet, RelHeart, Sheet } from '@/components/relationship';
 import { coverColors } from '@/components/relationship-covers';
 import { Text, TextInput } from '@/components/text';
-import { Avatar, Header, Screen } from '@/components/ui';
+import { Avatar, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { message } from '@/lib/live';
 import { liveRespondBond, liveWithdrawBond } from '@/lib/live/bonds';
-import { answerProfile, askProfile, markVisit, useRelationshipMe } from '@/lib/live/relationships';
+import { answerProfile, askProfile, markVisit, useHeartSteps, useRelationshipMe } from '@/lib/live/relationships';
 import {
   COVERS,
   heartProgressText,
@@ -35,7 +36,7 @@ import {
   type RelToday,
 } from '@/lib/relationship-view';
 import { useApp } from '@/store';
-import { makeStyles, useTheme } from '@/theme';
+import { ThemeScope, makeStyles, useTheme } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const dateTr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
@@ -52,7 +53,18 @@ const SOURCE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   day: 'calendar-outline',
 };
 
+/** The whole screen is the couple's cover, dark in both schemes (owners' redesign, 3 Dec 2026). */
 export default function RelationshipCenter() {
+  const focused = useIsFocused();
+  return (
+    <ThemeScope scheme="dark">
+      {focused && <StatusBar style="light" />}
+      <Center />
+    </ThemeScope>
+  );
+}
+
+function Center() {
   const styles = useStyles();
   const { colors } = useTheme();
   const { me } = useApp();
@@ -82,8 +94,10 @@ export default function RelationshipCenter() {
     }
   };
 
+  const cover = coverColors(rel?.profile?.cover);
   return (
-    <Screen>
+    <View style={[styles.screen, { backgroundColor: cover[2] }]}>
+      <LinearGradient colors={cover} locations={[0, 0.38, 0.85]} style={StyleSheet.absoluteFill} />
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <Header
           title={rel ? 'İlişki Merkezi' : 'İlişkim'}
@@ -100,31 +114,34 @@ export default function RelationshipCenter() {
             <Text style={styles.dim}>İlişki için hesabınla giriş yapmalısın.</Text>
           </View>
         ) : !data ? (
-          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color={colors.textDim} />}</View>
+          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color="#FFD3E8" />}</View>
         ) : (
-          <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={colors.textDim} />}>
+          <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor="#FFD3E8" />}>
             {rel ? (
               <>
-                <LinearGradient colors={coverColors(rel.profile?.cover)} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={styles.hero}>
-                  <Pressable onPress={() => setEditing(true)} hitSlop={10} style={styles.editCover} accessibilityRole="button" accessibilityLabel="Kapak ve ortak söz">
-                    <Ionicons name="color-palette-outline" size={18} color="#FFD3E8" />
-                  </Pressable>
+                {/* The stage: the two of us on one thread of light with the heart where it meets, on the cover itself. */}
+                <View style={styles.stage}>
                   <View style={styles.couple}>
                     <View style={styles.person}>
-                      <Avatar uri={me.avatar ?? undefined} size={78} name={me.name} />
+                      <View style={styles.faceRing}>
+                        <Avatar uri={me.avatar ?? undefined} size={84} name={me.name} />
+                      </View>
                       <Text style={styles.name} numberOfLines={1}>
                         {me.name}
                       </Text>
                     </View>
                     <View style={styles.middle}>
-                      <LinearGradient colors={['#FF8FC0', '#FF4F8B', '#93D8FF']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.tie} />
-                      <KalpHeart level={rel.heart.level} size={128} />
+                      <LinearGradient colors={['rgba(255,143,192,0)', '#FF8FC0', '#FFFFFF', '#93D8FF', 'rgba(147,216,255,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.tie} />
+                      <View style={styles.heartGlow} />
+                      <KalpHeart level={rel.heart.level} size={132} />
                       <View style={styles.lvPill}>
                         <Text style={styles.lvPillText}>Lv.{rel.heart.level}</Text>
                       </View>
                     </View>
                     <Pressable style={styles.person} onPress={() => router.push(`/kullanici/${rel.partner.id}`)} accessibilityRole="button" accessibilityLabel={`${rel.partner.name} profili`}>
-                      <Avatar uri={rel.partner.avatarUrl ?? undefined} size={78} name={rel.partner.name} />
+                      <View style={styles.faceRing}>
+                        <Avatar uri={rel.partner.avatarUrl ?? undefined} size={84} name={rel.partner.name} />
+                      </View>
                       <Text style={styles.name} numberOfLines={1}>
                         {rel.partner.name}
                       </Text>
@@ -133,53 +150,79 @@ export default function RelationshipCenter() {
                   <Text style={styles.title}>{rel.heart.title}</Text>
                   {rel.profile?.motto ? <Text style={styles.motto}>“{rel.profile.motto}”</Text> : null}
                   {rel.award && <AwardChip award={rel.award} />}
-                  <Text style={styles.heroDim}>
-                    {fmt(rel.days)}. gün{rel.since ? ` · ${dateTr(rel.since)} tarihinden beri` : ''}
-                  </Text>
-                  <View style={styles.progressBox}>
-                    <View style={styles.rowBetween}>
-                      <Text style={styles.xpText}>{heartProgressText(rel.heart)}</Text>
-                      {rel.today && rel.today.xp > 0 ? <Text style={styles.todayChip}>Bugün +{fmt(rel.today.xp)}</Text> : null}
-                    </View>
-                    <View style={styles.track}>
-                      <LinearGradient colors={['#7DD3FC', '#FF5FA2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${rel.heart.progress}%` }]} />
-                    </View>
-                    {rel.heart.next && (
-                      <View style={styles.nextRow}>
-                        <KalpHeart level={rel.heart.next.level} size={30} small />
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.nextTitle}>
-                            Lv.{rel.heart.next.level} {rel.heart.next.title}: {fmt(rel.heart.next.xp - rel.heart.xp)} İDP kaldı
-                          </Text>
-                          {rel.nextPrivileges.length > 0 && <Text style={[styles.heroDim, { textAlign: 'left' }]}>{rel.nextPrivileges.map((p) => p.label + (p.ready ? '' : ' (yakında)')).join(' · ')}</Text>}
-                        </View>
-                      </View>
-                    )}
+                  <Pressable onPress={() => setEditing(true)} hitSlop={8} style={({ pressed }) => [styles.editCover, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel="Kapak ve ortak söz">
+                    <Ionicons name="color-palette-outline" size={16} color="#FFD3E8" />
+                    <Text style={styles.heroDim}>Kapak ve söz</Text>
+                  </Pressable>
+                </View>
+
+                {/* Kalp yolu: the ten hearts on one thread, the ones we passed lit, ours in the light. */}
+                <HeartPath level={rel.heart.level} />
+                <View style={styles.progressBox}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.xpText}>{heartProgressText(rel.heart)}</Text>
+                    {rel.today && rel.today.xp > 0 ? <Text style={styles.todayChip}>Bugün +{fmt(rel.today.xp)}</Text> : null}
                   </View>
-                </LinearGradient>
+                  <View style={styles.track}>
+                    <LinearGradient colors={['#7DD3FC', '#FF5FA2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${rel.heart.progress}%` }]} />
+                  </View>
+                  {rel.heart.next && (
+                    <View style={styles.nextRow}>
+                      <KalpHeart level={rel.heart.next.level} size={30} small />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.nextTitle}>
+                          Lv.{rel.heart.next.level} {rel.heart.next.title}: {fmt(rel.heart.next.xp - rel.heart.xp)} İDP kaldı
+                        </Text>
+                        {rel.nextPrivileges.length > 0 && <Text style={[styles.heroDim, { textAlign: 'left' }]}>{rel.nextPrivileges.map((p) => p.label + (p.ready ? '' : ' (yakında)')).join(', ')}</Text>}
+                      </View>
+                    </View>
+                  )}
+                </View>
+
+                {/* The doors: one strip instead of six equal cards. */}
+                <View style={styles.quick}>
+                  <QuickLink icon="checkbox" tint="#FF7AB5" label="Görevler" onPress={() => router.push('/iliski/gorevler')} />
+                  <QuickLink icon="images" tint="#8FD3FF" label="Anılar" onPress={() => router.push('/iliski/anilar')} />
+                  <QuickLink icon="diamond" tint="#6FE0CF" label="Koleksiyon" onPress={() => router.push('/iliski/koleksiyon')} />
+                  <QuickLink icon="heart-circle" tint="#FF8A8F" label="Seviyeler" onPress={() => router.push('/iliski/seviyeler')} />
+                </View>
 
                 {rel.profile?.pending && <PendingProfile p={rel.profile} partner={rel.partner.name} onDone={reload} />}
 
-                <View style={styles.quick}>
-                  <QuickLink icon="checkbox-outline" label="Görevler" onPress={() => router.push('/iliski/gorevler')} />
-                  <QuickLink icon="images-outline" label="Anılarımız" onPress={() => router.push('/iliski/anilar')} />
-                  <QuickLink icon="diamond-outline" label="Koleksiyon" onPress={() => router.push('/iliski/koleksiyon')} />
-                  <QuickLink icon="heart-circle-outline" label="Kalp Seviyeleri" onPress={() => router.push('/iliski/seviyeler')} />
-                  <QuickLink icon="podium-outline" label="Sıralama" onPress={() => router.push('/iliski/siralama')} />
-                  <QuickLink icon="shield-checkmark-outline" label="Ayarlar" onPress={() => router.push('/iliski/ayarlar')} />
+                {/* Two facts side by side: how long, and where we stand this week. */}
+                <View style={styles.pair}>
+                  <View style={styles.fact}>
+                    <View style={styles.factHead}>
+                      <Ionicons name={rel.anniversary?.recent ? 'sparkles' : 'calendar'} size={18} color="#FF8FC0" />
+                      <Text style={styles.cardTitle}>{fmt(rel.days)}. gün</Text>
+                    </View>
+                    <Text style={styles.small}>{factText(rel.anniversary, rel.since)}</Text>
+                  </View>
+                  {rel.weekRank && <WeekRankCard rank={rel.weekRank} />}
                 </View>
 
-                {rel.anniversary && <AnniversaryCard a={rel.anniversary} />}
                 {rel.tasks && <TasksCard t={rel.tasks} />}
-                {rel.weekRank && <WeekRankCard rank={rel.weekRank} />}
-
                 {rel.today && <TodayCard today={rel.today} partner={rel.partner.name} />}
+
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Ayrıcalıklarınız</Text>
+                  <View style={styles.privWrap}>
+                    {rel.privileges.map((p) => (
+                      <View key={p.key} style={[styles.privChip, !p.ready && styles.privSoon]}>
+                        <Ionicons name={p.ready ? 'checkmark-circle' : 'time-outline'} size={18} color={p.ready ? colors.green : colors.textDim} />
+                        <Text style={[styles.privText, !p.ready && { color: colors.textDim }]}>{p.label}</Text>
+                        {!p.ready && <Text style={styles.soon}>yakında</Text>}
+                      </View>
+                    ))}
+                  </View>
+                </View>
 
                 {rel.recent.length > 0 && (
                   <View style={styles.card}>
                     <Text style={styles.cardTitle}>Son kazanılan deneyim</Text>
                     {rel.recent.slice(0, 8).map((e) => (
                       <View key={e.id} style={styles.xpRow}>
+                        <View style={[styles.xpDot, e.xp < 0 && { backgroundColor: '#FF7A82' }]} />
                         <Text style={styles.xpLabel} numberOfLines={1}>
                           {e.label}
                           {e.coins && e.coins > 0 ? ` (${fmt(e.coins)} jeton)` : ''}
@@ -193,20 +236,9 @@ export default function RelationshipCenter() {
                   </View>
                 )}
 
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Ayrıcalıklarınız</Text>
-                  {rel.privileges.map((p) => (
-                    <View key={p.key} style={styles.privRow}>
-                      <Ionicons name={p.ready ? 'checkmark-circle' : 'time-outline'} size={18} color={p.ready ? colors.green : colors.textDim} />
-                      <Text style={[styles.privText, !p.ready && { color: colors.textDim }]}>{p.label}</Text>
-                      {!p.ready && <Text style={styles.soon}>yakında</Text>}
-                    </View>
-                  ))}
-                </View>
-
-                <View style={styles.card}>
+                <View style={styles.foot}>
                   <Text style={styles.small}>
-                    {rel.proposedByMe ? 'Teklifi sen gönderdin' : `Teklifi ${rel.partner.name} gönderdi`} · {rel.proposalGift.name}
+                    {rel.proposedByMe ? 'Teklifi sen gönderdin' : `Teklifi ${rel.partner.name} gönderdi`} ({rel.proposalGift.name})
                   </Text>
                   {rel.note && <Text style={[styles.small, { fontStyle: 'italic', marginTop: 4 }]}>“{rel.note}”</Text>}
                   <Text style={[styles.small, { marginTop: 6 }]}>İlişkinizde puan hareketsizlikten düşmez; ilişki kendiliğinden bitmez. Para harcamadan da büyür: birlikte geçirdiğiniz zaman sayılır.</Text>
@@ -254,7 +286,7 @@ export default function RelationshipCenter() {
           />
         )}
       </SafeAreaView>
-    </Screen>
+    </View>
   );
 }
 
@@ -286,18 +318,41 @@ function TasksCard({ t }: { t: RelTasks }) {
   );
 }
 
-/** The next anniversary, and the one just reached (spec §25: kutlama in the Merkez). */
-function AnniversaryCard({ a }: { a: Anniversaries }) {
+/** Under the days: the anniversary just reached, the next one, else since when. */
+function factText(a: Anniversaries | null, since: string | null) {
+  if (a?.recent) return `${fmt(a.recent)}. gününüz kutlu olsun 💗 Anılarınıza bir kart eklendi.`;
+  if (a?.next) return `${fmt(a.next.days)}. güne ${fmt(a.next.left)} gün kaldı`;
+  return since ? `${dateTr(since)} tarihinden beri` : 'birlikte';
+}
+
+/** A bead of the path: its place on the strip. */
+const BEAD = 58;
+/** Kalp yolu: every Kalp Seviyesi's heart on one thread, opened at ours; a tap opens Kalp Seviyeleri. */
+function HeartPath({ level }: { level: number }) {
   const styles = useStyles();
-  if (!a.recent && !a.next) return null;
+  const steps = useHeartSteps();
+  const { width } = useWindowDimensions();
+  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const x = Math.max(0, (level - 1) * BEAD + BEAD / 2 - width / 2 + 16);
   return (
-    <View style={[styles.card, styles.rankCard, a.recent ? styles.anniOn : null]}>
-      <Ionicons name={a.recent ? 'sparkles' : 'calendar-outline'} size={22} color={a.recent ? '#FF5FA2' : '#B9A2AE'} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.cardTitle}>{a.recent ? `${a.recent.toLocaleString('tr-TR')}. gününüz kutlu olsun 💗` : `Sonraki yıldönümü: ${a.next!.days.toLocaleString('tr-TR')}. gün`}</Text>
-        <Text style={styles.small}>{a.recent ? 'Anılarınıza bir kart eklendi.' : `${a.next!.left.toLocaleString('tr-TR')} gün kaldı`}</Text>
-      </View>
-    </View>
+    <Pressable onPress={() => router.push('/iliski/seviyeler')} accessibilityRole="button" accessibilityLabel={`Kalp yolu: Lv.${level}. Kalp Seviyelerini aç`}>
+      <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} style={styles.path} contentContainerStyle={styles.pathIn} contentOffset={{ x, y: 0 }} onContentSizeChange={() => ref.current?.scrollTo({ x, animated: false })}>
+        {steps.map((st, i) => {
+          const passed = st.level <= level;
+          const mine = st.level === level;
+          return (
+            <Pressable key={st.level} onPress={() => router.push('/iliski/seviyeler')} style={styles.bead} accessible={false}>
+              {i > 0 && <View style={[styles.thread, styles.threadL, passed && styles.threadOn]} />}
+              {i < steps.length - 1 && <View style={[styles.thread, styles.threadR, st.level < level && styles.threadOn]} />}
+              <View style={[styles.beadHeart, mine && styles.beadMine, !passed && { opacity: 0.38 }]}>
+                <KalpHeart level={st.level} size={mine ? 42 : 32} small still />
+              </View>
+              <Text style={[styles.beadText, mine && { color: '#FFFFFF' }]}>{mine ? 'Buradasınız' : `Lv.${st.level}`}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </Pressable>
   );
 }
 
@@ -388,27 +443,32 @@ function WeekRankCard({ rank }: { rank: RankMine }) {
   const { colors } = useTheme();
   const text = rank.hidden ? 'Sıralamada görünmüyorsunuz' : rank.rank === null ? 'Bu hafta henüz puanınız yok' : `Bu hafta ${rank.rank}. sıradasınız`;
   return (
-    <Pressable onPress={() => router.push('/iliski/siralama')} style={({ pressed }) => [styles.card, styles.rankCard, pressed && { opacity: 0.85 }]} accessibilityRole="button">
-      <Ionicons name="trophy-outline" size={22} color={colors.gold} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.cardTitle}>{text}</Text>
-        <Text style={styles.small}>{rank.hidden ? 'İlişki ayarlarından açabilirsiniz.' : `Haftalık puan: ${rankScoreText('week', rank.score)}`}</Text>
+    <Pressable onPress={() => router.push('/iliski/siralama')} style={({ pressed }) => [styles.fact, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`Çiftler Sıralaması. ${text}`}>
+      <View style={styles.factHead}>
+        <Ionicons name="trophy" size={18} color={colors.gold} />
+        <Text style={[styles.cardTitle, { flex: 1 }]} numberOfLines={1}>
+          {!rank.hidden && rank.rank !== null ? `${rank.rank}. sıra` : 'Sıralama'}
+        </Text>
+        {!rank.hidden && rank.rank !== null && (
+          <Text style={[styles.rankChange, { color: rank.change === null || rank.change === 0 ? colors.textDim : rank.change > 0 ? colors.green : '#FF8A8F' }]}>{rankChangeText(rank.change)}</Text>
+        )}
+        <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
       </View>
-      {!rank.hidden && rank.rank !== null && (
-        <Text style={[styles.rankChange, { color: rank.change === null || rank.change === 0 ? colors.textDim : rank.change > 0 ? colors.green : '#E5484D' }]}>{rankChangeText(rank.change)}</Text>
-      )}
-      <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+      <Text style={styles.small}>{rank.hidden ? 'İlişki ayarlarından açabilirsiniz.' : rank.rank === null ? text : `Bu hafta ${rankScoreText('week', rank.score)}`}</Text>
     </Pressable>
   );
 }
 
-function QuickLink({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+function QuickLink({ icon, tint, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; tint: string; label: string; onPress: () => void }) {
   const styles = useStyles();
-  const { colors } = useTheme();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.quickItem, pressed && { opacity: 0.85 }]} accessibilityRole="button">
-      <Ionicons name={icon} size={22} color={colors.primaryText} />
-      <Text style={styles.quickText}>{label}</Text>
+      <View style={[styles.quickIcon, { backgroundColor: `${tint}2E`, borderColor: `${tint}66` }]}>
+        <Ionicons name={icon} size={22} color={tint} />
+      </View>
+      <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -436,12 +496,14 @@ function TodayCard({ today, partner }: { today: RelToday; partner: string }) {
           {fmt(today.xp)} / {fmt(today.cap)} İDP
         </Text>
       </View>
-      <View style={[styles.track, { marginTop: 8, backgroundColor: colors.border }]}>
-        <View style={[styles.fill, { width: `${today.cap ? Math.min(100, Math.round((today.xp * 100) / today.cap)) : 0}%`, backgroundColor: '#FF5FA2' }]} />
+      <View style={[styles.track, { marginTop: 8 }]}>
+        <LinearGradient colors={['#FF8FC0', '#FFD36B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${today.cap ? Math.min(100, Math.round((today.xp * 100) / today.cap)) : 0}%` }]} />
       </View>
       {sources.map((s) => (
         <View key={s.key} style={styles.srcRow}>
-          <Ionicons name={SOURCE_ICON[s.key] ?? 'sparkles-outline'} size={18} color={s.xp >= s.cap ? colors.green : colors.textDim} />
+          <View style={[styles.srcIcon, s.xp >= s.cap && { backgroundColor: 'rgba(74,222,128,0.18)' }]}>
+            <Ionicons name={s.xp >= s.cap ? 'checkmark' : (SOURCE_ICON[s.key] ?? 'sparkles-outline')} size={18} color={s.xp >= s.cap ? colors.green : '#FFD3E8'} />
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.srcLabel}>{s.label}</Text>
             <Text style={styles.small}>{hint[s.key]}</Text>
@@ -502,21 +564,35 @@ function SmallBtn({ title, onPress, primary, disabled }: { title: string; onPres
   );
 }
 
-// The hero is the relationship's deep pink in both schemes, its words light on it.
+// Everything lies on the couple's cover: light words, glass panels, one colour top to bottom.
+const PANEL = 'rgba(255,255,255,0.08)';
 const useStyles = makeStyles(({ colors, ink }) => ({
-  body: { padding: 16, gap: 12, paddingBottom: 40 },
+  screen: { flex: 1 },
+  body: { padding: 16, paddingTop: 4, gap: 14, paddingBottom: 40 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  hero: { borderRadius: 24, padding: 16, alignItems: 'center', gap: 4, borderWidth: 1, borderColor: 'rgba(255,143,192,0.25)' },
+  stage: { alignItems: 'center', gap: 6 },
   couple: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  person: { flex: 1, alignItems: 'center', gap: 6 },
-  middle: { width: 118, alignItems: 'center', justifyContent: 'center' },
-  tie: { position: 'absolute', left: -26, right: -26, top: 62, height: 4, borderRadius: 2 },
-  lvPill: { position: 'absolute', bottom: 2, backgroundColor: '#5A0E33', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' },
+  person: { flex: 1, alignItems: 'center', gap: 8 },
+  faceRing: { borderRadius: 48, padding: 3, borderWidth: 2, borderColor: 'rgba(255,255,255,0.75)', boxShadow: '0 0 20px rgba(255,143,192,0.45)' },
+  middle: { width: 122, alignItems: 'center', justifyContent: 'center' },
+  tie: { position: 'absolute', left: -40, right: -40, top: 64, height: 3, borderRadius: 2 },
+  heartGlow: { position: 'absolute', width: 88, height: 88, borderRadius: 44, backgroundColor: 'rgba(255,120,175,0.22)', boxShadow: '0 0 44px rgba(255,120,175,0.6)' },
+  lvPill: { position: 'absolute', bottom: 2, backgroundColor: 'rgba(40,5,25,0.88)', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' },
   lvPillText: { color: '#fff', fontWeight: '800', fontSize: 12 },
   name: { color: '#FFFFFF', fontWeight: '800', fontSize: 14, maxWidth: 120 },
   title: { color: '#FFFFFF', fontSize: 24, fontWeight: '800', marginTop: 4 },
-  heroDim: { color: '#F3C6DD', fontSize: 12.5, lineHeight: 17, textAlign: 'center' },
-  progressBox: { alignSelf: 'stretch', marginTop: 10, gap: 8, backgroundColor: 'rgba(0,0,0,0.18)', borderRadius: 16, padding: 12 },
+  heroDim: { color: '#FFDDEB', fontSize: 12.5, lineHeight: 17, textAlign: 'center' },
+  path: { marginHorizontal: -16 },
+  pathIn: { paddingHorizontal: 16 },
+  bead: { width: BEAD, alignItems: 'center', gap: 2 },
+  beadHeart: { width: BEAD, height: 54, alignItems: 'center', justifyContent: 'center' },
+  beadMine: { backgroundColor: 'rgba(255,255,255,0.14)', width: 54, borderRadius: 27, borderWidth: 1.5, borderColor: '#FFFFFF' },
+  beadText: { color: 'rgba(255,255,255,0.75)', fontWeight: '800', fontSize: 11 },
+  thread: { position: 'absolute', top: 26, height: 2, backgroundColor: 'rgba(255,255,255,0.18)' },
+  threadL: { left: 0, width: BEAD / 2 - 18 },
+  threadR: { right: 0, width: BEAD / 2 - 18 },
+  threadOn: { backgroundColor: '#FF8FC0' },
+  progressBox: { alignSelf: 'stretch', gap: 8, backgroundColor: 'rgba(0,0,0,0.24)', borderRadius: 20, padding: 14 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   xpText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13.5 },
   todayChip: { color: '#B9E8FF', fontWeight: '800', fontSize: 12, backgroundColor: 'rgba(125,211,252,0.16)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
@@ -524,40 +600,47 @@ const useStyles = makeStyles(({ colors, ink }) => ({
   fill: { height: 8, borderRadius: 4 },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   nextTitle: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
-  quick: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  quickItem: { flexBasis: '30%', flexGrow: 1, alignItems: 'center', gap: 6, backgroundColor: colors.card, borderRadius: 16, paddingVertical: 14 },
-  editCover: { position: 'absolute', right: 12, top: 12, zIndex: 2, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 999, padding: 6 },
+  quick: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
+  quickItem: { flex: 1, alignItems: 'center', gap: 6 },
+  quickIcon: { width: 54, height: 54, borderRadius: 27, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  editCover: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.22)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   motto: { color: '#FFE3F0', fontSize: 14, fontStyle: 'italic', textAlign: 'center' },
+  pair: { flexDirection: 'row', gap: 10 },
+  fact: { flex: 1, backgroundColor: PANEL, borderRadius: 20, padding: 14, gap: 4 },
+  factHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   taskRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 },
   taskText: { flex: 1, color: colors.text, fontSize: 13.5, fontWeight: '600' },
-  anniOn: { borderWidth: 1.5, borderColor: '#FF5FA2' },
   coverRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   coverItem: { alignItems: 'center', gap: 4, width: 70 },
   coverSwatch: { width: 56, height: 40, borderRadius: 12 },
   coverOn: { borderWidth: 3, borderColor: '#FF5FA2' },
   input: { color: colors.text, fontSize: 14.5, backgroundColor: ink(0.06), borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   quickText: { color: colors.text, fontWeight: '700', fontSize: 13 },
-  rankCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rankChange: { color: colors.green, fontWeight: '800', fontSize: 13 },
-  card: { backgroundColor: colors.card, borderRadius: 18, padding: 14, gap: 4 },
+  card: { backgroundColor: PANEL, borderRadius: 20, padding: 14, gap: 4 },
+  foot: { paddingHorizontal: 4, gap: 4 },
   cardTitle: { color: colors.text, fontWeight: '800', fontSize: 15.5 },
   section: { color: colors.text, fontWeight: '800', fontSize: 15, marginTop: 6 },
-  srcRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: ink(0.07) },
+  srcRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  srcIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: ink(0.08) },
   srcLabel: { color: colors.text, fontWeight: '700', fontSize: 13.5 },
   srcValue: { color: colors.gold, fontWeight: '800', fontSize: 13 },
-  xpRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 7, borderTopWidth: 1, borderTopColor: ink(0.07) },
+  xpRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 5 },
+  xpDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#FF8FC0' },
   xpLabel: { color: colors.text, fontSize: 13.5, flex: 1 },
   xpValue: { color: colors.gold, fontWeight: '800', fontSize: 13.5 },
-  privRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
-  privText: { color: colors.text, fontSize: 13.5, fontWeight: '600', flex: 1 },
+  privWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+  privChip: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: ink(0.09) },
+  privSoon: { backgroundColor: 'transparent', borderWidth: 1, borderColor: ink(0.14) },
+  privText: { color: colors.text, fontSize: 13.5, fontWeight: '600', flexShrink: 1 },
   soon: { color: colors.textDim, fontSize: 11, fontWeight: '800', backgroundColor: ink(0.07), borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
-  dim: { color: colors.textDim, fontSize: 13, lineHeight: 18, textAlign: 'center' },
-  small: { color: colors.textDim, fontSize: 12.5, lineHeight: 17 },
-  proposal: { flexDirection: 'row', gap: 12, backgroundColor: colors.card, borderRadius: 18, padding: 12 },
+  dim: { color: 'rgba(255,255,255,0.78)', fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  small: { color: 'rgba(255,255,255,0.78)', fontSize: 12.5, lineHeight: 17 },
+  proposal: { flexDirection: 'row', gap: 12, backgroundColor: PANEL, borderRadius: 20, padding: 12 },
   proposalTitle: { color: colors.text, fontWeight: '700', fontSize: 14 },
   smallBtn: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: ink(0.08) },
   smallBtnOn: { backgroundColor: '#FF5FA2' },
   smallBtnText: { color: colors.text, fontWeight: '800', fontSize: 13 },
-  rowBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 14 },
+  rowBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(0,0,0,0.22)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 14 },
   rowBtnText: { flex: 1, color: colors.text, fontWeight: '700', fontSize: 15 },
 }));

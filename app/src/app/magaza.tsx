@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { TabFadeScroll } from '@/components/tab-fade-scroll';
 import { Text } from '@/components/text';
 import { EntryEffect, type EntryFx, type EntryShow } from '@/components/fx/entry';
 import { PlateName, VideoFx, entryClipOf } from '@/components/fx/video-fx';
@@ -116,7 +117,7 @@ export default function StoreScreen() {
       <Backdrop scene={SCENES.store} />
       <Header title="Çarşı" right={<CoinPill coins={coins} onPress={() => router.push('/cuzdan')} />} />
       <View style={styles.tabTrack}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4, padding: 4 }}>
+        <TabFadeScroll>
           {[...COSMETIC_KINDS.filter((k) => k.kind !== 'ride'), { kind: 'emoji' as const, label: 'Çıkartma paketleri', emoji: '' }].map((k) => {
             const art = k.kind === 'emoji' ? EMOJI_PACKS_ICON : STORE_TAB_ART[k.kind];
             return (
@@ -126,7 +127,7 @@ export default function StoreScreen() {
               </Pressable>
             );
           })}
-        </ScrollView>
+        </TabFadeScroll>
       </View>
 
       {settings.effectsOff && (tab === 'entry' || tab === 'ride') && (
