@@ -36,6 +36,9 @@ const TIERS: readonly HeartTier[] = [
 ];
 export const heartTier = (level: number): HeartTier => TIERS[Math.min(10, Math.max(1, Math.floor(level) || 1)) - 1];
 
+/** A bond's stage, 1 to 10: a new emblem (bond-art) and a richer mic effect every two levels, Lv1–2 … Lv19–20. */
+export const bondStage = (level: number) => Math.min(10, Math.max(1, Math.ceil((Number.isFinite(level) ? level : 1) / 2)));
+
 /** The seat beside this one on the same mic row, and the gap between the two. */
 export type Beside = { index: number; gap: number };
 /**

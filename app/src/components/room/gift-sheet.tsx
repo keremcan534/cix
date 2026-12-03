@@ -46,8 +46,9 @@ type Shelf = GiftCat | 'fav' | 'bag' | 'global';
 type PriceSort = 'default' | 'asc' | 'desc';
 
 const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'hot', label: 'Popüler' },
+  // Global first, the sheet still opens on Popüler (owners, 3 Dec 2026).
   { key: 'global', label: 'Global', icon: 'globe' },
+  { key: 'hot', label: 'Popüler' },
   { key: 'couple', label: 'Çift' },
   { key: 'family', label: 'Aile ve Dost' },
   // Muzip (the owners' name, 20 Nov 2026; Kutlama before): the id stays, an older app keeps its own name.

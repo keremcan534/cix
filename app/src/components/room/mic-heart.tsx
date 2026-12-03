@@ -1,18 +1,22 @@
-// The heart between two partners side by side on the mics (docs/ILISKI_SISTEMI_PLAN.md; the owners, 3 Dec 2026: "seviyesine
+// The heart (a relationship) or the emblem (any other bond, MicBond) between two people side by side on the mics (docs/ILISKI_SISTEMI_PLAN.md; the owners, 3 Dec 2026: "seviyesine
 // göre etkileşimi ve çekiciliği yükselen"). Each Kalp Seviyesi adds to the one before it (TIERS): a glow, small hearts
 // rising, light running along the line, sparkles circling, rings, rays. It answers the two people's voices: the heart
 // swells with whoever speaks, small hearts fly from the speaker to the partner, and when both speak hearts burst out of it.
+// Another bond does the same in its kind's colours, with its own small emblem flying (its stage: bondStage).
 // The shared clock (lib/beat) drives everything and each layer is drawn once; the voice layers exist only while someone
 // speaks. Every light is a tinted picture: a blurred shadow is blurred again on each step it moves. "Animasyonları azalt"
 // and "Efektleri kapat" leave the heart alone, standing still. Nothing here takes a touch or moves the layout.
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useMemo } from 'react';
-import { Animated, Image, StyleSheet, View } from 'react-native';
+import { memo, useMemo, type ReactNode } from 'react';
+import { Animated, Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
+import { bondSkin } from '@/components/bond-art';
+import { BondMark } from '@/components/bond-mark';
 import { KalpHeart, kalpArt } from '@/components/kalp-heart';
 import { Text } from '@/components/text';
 import { spin, useCycle, type Cycle } from '@/lib/beat';
-import { heartTier } from '@/lib/bond-link';
+import type { BondKind } from '@/data/bonds';
+import { bondStage, heartTier } from '@/lib/bond-link';
 import { useTalking, type Talkers } from '@/lib/live/talkers';
 import { voiceLevel } from '@/lib/live/voice-level';
 import { useSettings } from '@/store';
@@ -32,6 +36,9 @@ const LIGHT: Record<number, readonly [string, string]> = {
   9: ['#FF7AB8', '#FFE08A'],
   10: ['#FF4F8B', '#FFD36B'],
 };
+/** What a mark sends around: its light and its small picture. The same object at each draw (the layers are memoed). */
+type Skin = { light: readonly [string, string]; mini: ImageSourcePropType };
+const HEARTS: readonly Skin[] = Array.from({ length: 10 }, (_, i) => ({ light: LIGHT[i + 1], mini: kalpArt(i + 1, true) }));
 
 /** The clock `by` ahead, still 0 to 1, `times` as fast. */
 const ahead = (t: Cycle, by: number, times = 1) => Animated.modulo(Animated.add(times === 1 ? t : Animated.multiply(t, times), by), 1) as unknown as Cycle;
@@ -57,7 +64,7 @@ function Bead({ at, from, to, span, size, color }: { at: Cycle; from: number; to
 }
 
 /** A small heart thrown from the speaker's face, in an arc over the gap, into the partner's (`from` -1: the left one). */
-function Sent({ at, from, reach, rise, mini, level }: { at: Cycle; from: -1 | 1; reach: number; rise: number; mini: number; level: number }) {
+function Sent({ at, from, reach, rise, mini, art }: { at: Cycle; from: -1 | 1; reach: number; rise: number; mini: number; art: ImageSourcePropType }) {
   return (
     <Animated.View
       style={[
@@ -73,15 +80,15 @@ function Sent({ at, from, reach, rise, mini, level }: { at: Cycle; from: -1 | 1;
         },
       ]}
     >
-      <Image source={kalpArt(level, true)} style={{ width: mini, height: mini }} resizeMode="contain" />
+      <Image source={art} style={{ width: mini, height: mini }} resizeMode="contain" />
     </Animated.View>
   );
 }
 
 /** Voices: the hearts each speaker sends, and the burst when both speak. */
-const VoiceLight = memo(function VoiceLight({ level, size, span, left, right }: { level: number; size: number; span: number; left: boolean; right: boolean }) {
+const VoiceLight = memo(function VoiceLight({ level, skin, size, span, left, right }: { level: number; skin: Skin; size: number; span: number; left: boolean; right: boolean }) {
   const tier = heartTier(level);
-  const [, spark] = LIGHT[level];
+  const [, spark] = skin.light;
   const t = useCycle(Math.max(1100, 1900 - level * 80), true);
   const both = left && right;
   // One to four hearts a side, bigger at higher levels, from just inside one face to just inside the other.
@@ -93,8 +100,8 @@ const VoiceLight = memo(function VoiceLight({ level, size, span, left, right }: 
     <View style={StyleSheet.absoluteFill}>
       {Array.from({ length: beads }, (_, i) => (
         <View key={i} style={StyleSheet.absoluteFill}>
-          {left && <Sent at={ahead(t, i / beads)} from={-1} reach={reach} rise={rise} mini={mini} level={level} />}
-          {right && <Sent at={ahead(t, (i + 0.5) / beads)} from={1} reach={reach} rise={both ? rise * 1.35 : rise} mini={mini} level={level} />}
+          {left && <Sent at={ahead(t, i / beads)} from={-1} reach={reach} rise={rise} mini={mini} art={skin.mini} />}
+          {right && <Sent at={ahead(t, (i + 0.5) / beads)} from={1} reach={reach} rise={both ? rise * 1.35 : rise} mini={mini} art={skin.mini} />}
         </View>
       ))}
       <Animated.View
@@ -127,7 +134,7 @@ const VoiceLight = memo(function VoiceLight({ level, size, span, left, right }: 
                 },
               ]}
             >
-              <Image source={kalpArt(level, true)} style={{ width: mini, height: mini }} resizeMode="contain" />
+              <Image source={skin.mini} style={{ width: mini, height: mini }} resizeMode="contain" />
             </Animated.View>
           );
         })}
@@ -135,20 +142,41 @@ const VoiceLight = memo(function VoiceLight({ level, size, span, left, right }: 
   );
 });
 
-/**
- * The heart of `level` (null: the partners hide it: a Lv1 heart, no number), `size` px, between the faces of `left` and
- * `right`; `span`: the px between the two faces' edges.
- */
-export function MicHeart({ level, size, span, left, right, talkers }: { level: number | null; size: number; span: number; left: string | null; right: string | null; talkers?: Talkers }) {
+/** Where a mark stands: between the faces of `left` and `right`; `span`: the px between the two faces' edges. */
+type Between = { size: number; span: number; left: string | null; right: string | null; talkers?: Talkers };
+
+/** The heart of `level` (null: the partners hide it: a Lv1 heart, no number), `size` px. */
+export function MicHeart({ level, ...at }: Between & { level: number | null }) {
+  const lv = Math.min(10, Math.max(1, Math.floor(level ?? 1) || 1));
+  const heart = Math.round(at.size * heartTier(lv).scale);
+  return (
+    <MicMark {...at} lv={lv} skin={HEARTS[lv - 1]} heart={heart} label={level === null ? null : <Text style={[st.lv, { bottom: -9 - (heart - at.size) / 2 }]}>Lv{level}</Text>}>
+      <KalpHeart level={lv} size={heart} />
+    </MicMark>
+  );
+}
+
+/** The emblem of another bond at its level, `size` px, with its kind's light. */
+export function MicBond({ kind, level, ...at }: Between & { kind: BondKind; level: number }) {
+  const lv = bondStage(level);
+  const skin = bondSkin(kind);
+  if (!skin) return <BondMark kind={kind} level={level} size={at.size} />;
+  const heart = Math.round(at.size * heartTier(lv).scale);
+  return (
+    <MicMark {...at} lv={lv} skin={skin} heart={heart} label={<Text style={[st.lv, { backgroundColor: '#1D0F24', bottom: -9 - (heart - at.size) / 2 }]}>Lv{level}</Text>}>
+      <BondMark kind={kind} level={level} size={heart} label={false} />
+    </MicMark>
+  );
+}
+
+/** The mark itself (`children`, `heart` px) with its stage's effects. */
+function MicMark({ lv, skin, heart, size, span, left, right, talkers, label, children }: Between & { lv: number; skin: Skin; heart: number; label: ReactNode; children: ReactNode }) {
   const settings = useSettings();
   const calm = settings.reduceMotion || settings.effectsOff;
-  const lv = Math.min(10, Math.max(1, Math.floor(level ?? 1) || 1));
-  const tier = heartTier(lv);
   const leftSpeaks = useTalking(talkers, left);
   const rightSpeaks = useTalking(talkers, right);
   const speaking = !calm && (leftSpeaks || rightSpeaks);
   const t = useCycle(6000, !calm);
-  const heart = Math.round(size * tier.scale);
   // The heart swells with the two voices (more at higher levels), on the native driver like the faces' rings.
   const swell = useMemo(
     () => [
@@ -164,25 +192,25 @@ export function MicHeart({ level, size, span, left, right, talkers }: { level: n
   );
   return (
     <View style={[st.box, { width: size, height: size }]}>
-      {!calm && <Behind t={t} lv={lv} heart={heart} span={span} />}
+      {!calm && <Behind t={t} lv={lv} skin={skin} heart={heart} span={span} />}
       <Animated.View style={calm ? null : { transform: swell }}>
-        <KalpHeart level={lv} size={heart} />
+        {children}
       </Animated.View>
-      {!calm && <Before t={t} lv={lv} heart={heart} />}
+      {!calm && <Before t={t} lv={lv} skin={skin} heart={heart} />}
       {speaking && span > 0 && (
         <View style={StyleSheet.absoluteFill}>
-          <VoiceLight level={lv} size={heart} span={span} left={leftSpeaks} right={rightSpeaks} />
+          <VoiceLight level={lv} skin={skin} size={heart} span={span} left={leftSpeaks} right={rightSpeaks} />
         </View>
       )}
-      {level !== null && <Text style={[st.lv, { bottom: -9 - (heart - size) / 2 }]}>Lv{level}</Text>}
+      {label}
     </View>
   );
 }
 
 /** Behind the heart: rays, the glow, rings, light running along the line. */
-const Behind = memo(function Behind({ t, lv, heart, span }: { t: Cycle; lv: number; heart: number; span: number }) {
+const Behind = memo(function Behind({ t, lv, skin, heart, span }: { t: Cycle; lv: number; skin: Skin; heart: number; span: number }) {
   const tier = heartTier(lv);
-  const [glow, spark] = LIGHT[lv];
+  const [glow, spark] = skin.light;
   return (
     <View style={StyleSheet.absoluteFill}>
       {tier.rays > 0 && (
@@ -226,9 +254,9 @@ const Behind = memo(function Behind({ t, lv, heart, span }: { t: Cycle; lv: numb
 });
 
 /** Before the heart: small hearts rising and sparkles circling. */
-const Before = memo(function Before({ t, lv, heart }: { t: Cycle; lv: number; heart: number }) {
+const Before = memo(function Before({ t, lv, skin, heart }: { t: Cycle; lv: number; skin: Skin; heart: number }) {
   const tier = heartTier(lv);
-  const [, spark] = LIGHT[lv];
+  const [, spark] = skin.light;
   return (
     <View style={StyleSheet.absoluteFill}>
       {Array.from({ length: tier.floats }, (_, i) => {
@@ -252,7 +280,7 @@ const Before = memo(function Before({ t, lv, heart }: { t: Cycle; lv: number; he
               },
             ]}
           >
-            <Image source={kalpArt(lv, true)} style={{ width: mini, height: mini }} resizeMode="contain" />
+            <Image source={skin.mini} style={{ width: mini, height: mini }} resizeMode="contain" />
           </Animated.View>
         );
       })}

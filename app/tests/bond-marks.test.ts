@@ -113,3 +113,13 @@ describe('Bağ bildirimleri', () => {
     assert.match(block, /bond: \{ icon: 'link', color: '#[0-9A-F]{6}', label: 'Bağlar' \}/);
   });
 });
+
+describe('seviye simgeleri', () => {
+  test('her iki seviyede bir yeni simge; hepsinin dosyası var', async () => {
+    const { bondStage } = await import('@/lib/bond-link');
+    const { existsSync } = await import('node:fs');
+    assert.deepEqual([0, 1, 2, 3, 10, 19, 20, 99, NaN].map(bondStage), [1, 1, 1, 2, 5, 10, 10, 10, 1]);
+    for (const kind of ['kardes', 'baci', 'agabey', 'abla', 'yenge', 'enishte', 'kanka'])
+      for (const n of [...Array.from({ length: 10 }, (_, i) => i + 1), 's']) assert.ok(existsSync(new URL(`../assets/bonds/bag-${kind}-${n}.webp`, import.meta.url)), `${kind} ${n}`);
+  });
+});

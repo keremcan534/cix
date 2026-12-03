@@ -146,8 +146,9 @@ describe('Penguen: kare kare oynayan çıkartmalar', () => {
     assert.deepEqual([...rows.keys()].sort(), pack.stickers.map((x) => x.id).sort());
     for (const [id, m] of rows) {
       const [frames, cols, frameMs] = [Number(m[4]), Number(m[5]), Number(m[6])];
-      // Frames of 192 px, each in a cell with a 2 px clear gutter all round (components/sprite-sticker).
-      assert.deepEqual(webpSize(resolve(SRC, 'components', m[2])), { w: cols * 196, h: Math.ceil(frames / cols) * 196 }, id);
+      // Frames of 224 px, as Sahne's, each in a cell with a 2 px clear gutter all round (components/sprite-sticker).
+      assert.deepEqual(webpSize(resolve(SRC, 'components', m[2])), { w: cols * 228, h: Math.ceil(frames / cols) * 228 }, id);
+      assert.equal(frames, 9, `${id}: dokuz çizilmiş poz`);
       assert.deepEqual(webpSize(resolve(SRC, 'components', m[3])), { w: 192, h: 192 }, id);
       assert.ok(frames >= 2 && frameMs >= 40 && frameMs <= 250, id);
       for (const h of (m[7] ?? '').split(',').filter(Boolean)) {

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,6 +10,7 @@ import { EntryEffect, type EntryFx, type EntryShow } from '@/components/fx/entry
 import { PlateName, VideoFx, entryClipOf } from '@/components/fx/video-fx';
 import { GlossButton, hueAt } from '@/components/fx/float';
 import { SCENES } from '@/components/fx/scenes';
+import { SwipeSteps } from '@/lib/swipe-steps';
 import { Backdrop, PressableScale, glassChipOf } from '@/components/fx/surface';
 import { CoinPill, Header } from '@/components/ui';
 import { COSMETIC_KINDS, shopCosmetics, type Cosmetic, type CosmeticKind } from '@/data/catalog';
@@ -27,12 +28,27 @@ import { STORE_TAB_ART, storeArtOf } from '@/components/StoreArt';
 import { voiceOf } from '@/components/room/voice-wave';
 
 type Tab = CosmeticKind | 'emoji';
+/** The shop's tabs, in order (rides are in Giriş efektleri). */
+const TABS: { kind: Tab; label: string; emoji: string }[] = [...COSMETIC_KINDS.filter((k) => k.kind !== 'ride'), { kind: 'emoji', label: 'Çıkartma paketleri', emoji: '' }];
 
 export default function StoreScreen() {
   const { coins, inventory, equipped, buyCosmetic, equip, packUnlocked, buyEmojiPack, vipLevel, settings, me } = useApp();
   // The sticker packs as Yönetim › Emojiler has them now (name, price, VIP level, order, the admins' own).
   const stickerPacks = livePacks(useLiveCatalog());
   const [tab, setTab] = useState<Tab>('frame');
+  // A sideways swipe on the shelves goes to the next or previous tab, which opens at its top.
+  const [swipe] = useState(() => new SwipeSteps());
+  const shelves = useRef<ComponentRef<typeof ScrollView>>(null);
+  const pick = (k: Tab) => {
+    setTab(k);
+    shelves.current?.scrollTo({ y: 0, animated: false });
+  };
+  useEffect(() =>
+    swipe.set((d) => {
+      const next = TABS[TABS.findIndex((k) => k.kind === tab) + d];
+      if (next) pick(next.kind);
+    }),
+  );
   const [preview, setPreview] = useState<EntryShow | null>(null);
   // Çerçeveler: the frame round my own photo, large, on a room seat and on my profile, before I buy it (components/frame-preview).
   const [frameShown, setFrameShown] = useState<string | null>(null);
@@ -117,11 +133,11 @@ export default function StoreScreen() {
       <Backdrop scene={SCENES.store} />
       <Header title="Çarşı" right={<CoinPill coins={coins} onPress={() => router.push('/cuzdan')} />} />
       <View style={styles.tabTrack}>
-        <TabFadeScroll>
-          {[...COSMETIC_KINDS.filter((k) => k.kind !== 'ride'), { kind: 'emoji' as const, label: 'Çıkartma paketleri', emoji: '' }].map((k) => {
+        <TabFadeScroll at={TABS.findIndex((k) => k.kind === tab) / (TABS.length - 1)}>
+          {TABS.map((k) => {
             const art = k.kind === 'emoji' ? EMOJI_PACKS_ICON : STORE_TAB_ART[k.kind];
             return (
-              <Pressable key={k.kind} onPress={() => setTab(k.kind)} hitSlop={{ top: 4, bottom: 4 }} style={[styles.tab, styles.tabRow, tab === k.kind && styles.tabActive]}>
+              <Pressable key={k.kind} onPress={() => pick(k.kind)} hitSlop={{ top: 4, bottom: 4 }} style={[styles.tab, styles.tabRow, tab === k.kind && styles.tabActive]}>
                 {art ? <Image source={art} style={{ width: 18, height: 18 }} /> : <Text style={styles.tabText}>{k.emoji}</Text>}
                 <Text style={[styles.tabText, tab === k.kind && { color: t.semantic.actionInk }]}>{k.label}</Text>
               </Pressable>
@@ -134,7 +150,8 @@ export default function StoreScreen() {
         <Text style={styles.warn}>Efektler ayarlardan kapalı: satın aldığın giriş efektleri sende gösterilmez, diğerleri görür.</Text>
       )}
 
-      <ScrollView contentContainerStyle={styles.grid}>
+      <View style={{ flex: 1 }} {...swipe.pan.panHandlers}>
+      <ScrollView ref={shelves} contentContainerStyle={styles.grid}>
         {tab === 'entry' && <Text style={styles.freeNote}>Binekler de burada: bir giriş efekti ve bir binek birlikte takılır.</Text>}
         {tab === 'emoji' && <Text style={styles.freeNote}>Standart emojiler herkese ücretsiz. Buradaki paketler özel çizim çıkartmalardır.</Text>}
         {tab === 'emoji'
@@ -235,6 +252,7 @@ export default function StoreScreen() {
               );
             })}
       </ScrollView>
+      </View>
       <Text style={styles.footer}>Kozmetik satın alımları komisyon programına dahil değildir.</Text>
       <FramePreviewSheet item={framePreview} onClose={() => setFrameShown(null)} footer={framePreview ? cta(framePreview, () => setFrameShown(null)) : undefined} />
       {preview &&

@@ -134,6 +134,23 @@ def text_start(a):
     return 452
 
 
+# The designs whose picture is far lighter than the others' are taken down (owners, 3 Dec 2026: "vikont çok göz alıyor"):
+# how much of its light the page colour keeps; a colour near white keeps more, so gold and gems still shine.
+DIM = {'vikont': 0.6}
+
+
+def dim(a, keep, emblem=False):
+    """Pixels (0–255) with less light, the same hue. `emblem`: the hero, where the scene goes down evenly and the crest in the middle stays clearer."""
+    top = a.max(axis=-1, keepdims=True) / 255
+    if not emblem:
+        return a * (keep + (1 - keep) * top ** 2)
+    h, w = a.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    d = np.hypot((xx - w / 2) / (w * 0.19), (yy - h * 0.36) / (h * 0.46))
+    near = np.clip((1.25 - d) / 0.5, 0, 1)[..., None]
+    return a * (keep * (1.08 - 0.2 * top) * (1 - near) + (keep + (0.97 - keep) * top) * near)
+
+
 def hexc(c):
     return '#%02X%02X%02X' % tuple(int(round(v)) for v in c)
 
@@ -152,10 +169,16 @@ for i, tier in enumerate(TIERS):
         'bar': [hexc(a[1548:1556, 300:640].reshape(-1, 3).mean(axis=0)), hexc(a[1650:1660, 300:640].reshape(-1, 3).mean(axis=0))],
         'barLine': hexc(a[1531:1534, 400:540].reshape(-1, 3).mean(axis=0)),
     }
+    keep = DIM.get(tier)
+    if keep:
+        shade = lambda h: hexc(dim(np.array([[int(h[k:k + 2], 16) for k in (1, 3, 5)]], float), keep)[0])
+        colours[tier] = {k: [shade(x) for x in v] if isinstance(v, list) else shade(v) for k, v in colours[tier].items()}
     # The hero: the tab underline and the card's text filled with what is around them.
     ux0, ux1 = UNDERLINE[i]
     fill_rows(a, 176, 200, ux0, ux1)
     fill_rows(a, text_start(a), TEXT_END, CARD_X[0] + 6, CARD_X[1] - 6)
+    if keep:
+        a[HERO[0]:HERO[1]] = dim(a[HERO[0]:HERO[1]], keep, emblem=True)
     hero = Image.fromarray(a[HERO[0]:HERO[1]].clip(0, 255).astype(np.uint8), 'RGB')
     fade(hero, 10).save(os.path.join(OUT, f'{tier}-hero.webp'), 'WEBP', quality=90)
     # The rights.
@@ -164,6 +187,9 @@ for i, tier in enumerate(TIERS):
         box = (cx - CELL[0] // 2, top - CELL_TOP, cx + CELL[0] // 2, bottom + 3)
         cell = Image.new('RGBA', CELL, (0, 0, 0, 0))
         cell.alpha_composite(keyed(im.crop(box), (cx - TILE_W // 2 - box[0], top - box[1], cx + TILE_W // 2 - box[0], bottom - box[1])), (0, 0))
+        if keep:
+            c = np.asarray(cell).astype(float)
+            cell = Image.fromarray(np.dstack([dim(c[..., :3], keep), c[..., 3]]).clip(0, 255).astype(np.uint8), 'RGBA')
         cell.save(os.path.join(OUT, f'{tier}-{slug}.webp'), 'WEBP', quality=88)
 
 # The map the page reads.

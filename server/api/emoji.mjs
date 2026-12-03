@@ -77,6 +77,8 @@ const STICKER_SORT = new Map(STICKER_PACKS.flatMap((p) => p.stickers.map((s, i) 
 /** rev: the largest emoji_rev in use (0: none yet); packs and stickers: id → the row as viewOf reads it. */
 /** The app's sold packs start "Yakında" (owners, 25 Nov 2026); PACKS_SOON=0 sells them as before (the tests' server). */
 const PACKS_SOON = env.PACKS_SOON !== '0';
+/** Whether one of the app's own packs waits as "Yakında" until staff open it. Penguen is on sale (3 Dec 2026, 203). */
+const packSoon = (p) => PACKS_SOON && p.id !== 'penguen' && (p.price > 0 || !!p.minVip);
 let snap = { rev: 0, packs: new Map(), stickers: new Map() };
 
 const packRow = (r) =>
@@ -155,7 +157,7 @@ const appPackOf = (base, o) => ({
   minVip: o?.minVip ?? base.minVip,
   enabled: o?.enabled ?? !base.retired,
   // Yakında (owners, 25 Nov 2026): every pack sold in Çarşı or opened by VIP starts so (PACKS_SOON=0: none, the tests).
-  soon: o?.soon ?? (PACKS_SOON && (base.price > 0 || !!base.minVip)),
+  soon: o?.soon ?? packSoon(base),
   sort: o?.sort ?? PACK_SORT.get(base.id),
   roomOnly: base.roomOnly,
   stage: base.stage,
@@ -445,7 +447,7 @@ function packView(p, owned) {
     // The free packs drawn inside the emoji panel's Emoji tab (Duygular, Müzik, Hamle) rather than a tab of their own.
     emojiTab: EMOJI_TAB_PACKS.includes(p.id),
     owners: owned.get(`pack-${p.id}`) ?? 0,
-    ...(base ? { original: { name: base.name, price: base.price, minVip: base.minVip, enabled: !base.retired, soon: PACKS_SOON && (base.price > 0 || !!base.minVip) }, changed: packChanged(p.row) } : {}),
+    ...(base ? { original: { name: base.name, price: base.price, minVip: base.minVip, enabled: !base.retired, soon: packSoon(base) }, changed: packChanged(p.row) } : {}),
     stickers: p.stickers.map(stickerView),
     updatedAt: p.row?.updatedAt ?? null,
   };
@@ -535,7 +537,7 @@ export const emojiRoutes = {
     }
     if (b.minVip !== undefined) cols.min_vip = as(vipOf(b.minVip), base?.minVip);
     if (b.enabled !== undefined) cols.enabled = as(enabledOf(b.enabled), base ? !base.retired : undefined);
-    if (b.soon !== undefined) cols.soon = as(enabledOf(b.soon), base ? PACKS_SOON && (base.price > 0 || !!base.minVip) : undefined);
+    if (b.soon !== undefined) cols.soon = as(enabledOf(b.soon), base ? packSoon(base) : undefined);
     if (!Object.keys(cols).length) throw new HttpError(400, 'Değişiklik yok');
     await saving(() =>
       tx(async (c) => {

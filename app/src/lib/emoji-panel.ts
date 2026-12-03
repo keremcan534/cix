@@ -42,6 +42,8 @@ export const emojiTabPacks = (room: boolean, packs: readonly StickerPack[] = STI
 
 /** VIP's packs are "Yakında" (owners, 25 Nov 2026): shown, not sold or opened; one someone already has stays theirs. */
 export const VIP_SOON = true;
+/** With a server its own word decides (Yönetim › Emojiler opens one pack); without one all of VIP's are. */
+export const packSoon = (p: StickerPack, kind: PanelKind, live: boolean) => (live || p.stage ? !!p.soon : VIP_SOON && kind === 'vip');
 /** The panel's tabs: Sabit, Favoriler, VIP. `room`: a room's panel (Hamle); a chat's has none. */
 export function panelTabs(room: boolean, packs: readonly StickerPack[] = STICKER_PACKS): PanelTab[] {
   const shown = packs.filter((p) => !p.retired && p.stickers.length > 0 && (!p.roomOnly || room) && !inEmojiTab(p.id));

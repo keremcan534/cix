@@ -406,12 +406,12 @@ export function LevelChips({ wealth, charm, hideWealth, hideCharm, size = 'sm' }
 /** The level badge's size in the name rows (profile, person card): the shield's "VIP n" still reads. */
 const VIP_BADGE_SIZE = 30;
 
-export function VipTitle({ level }: { level: number }) {
+export function VipTitle({ level, size = VIP_BADGE_SIZE }: { level: number; size?: number }) {
   const styles = useStyles();
   const tier = vipTier(level);
   // VIP seti: the level's own badge (components/vip/level-art), its "VIP n" drawn in it; the chip for any other level.
   const set = level <= LEVEL_ART_TOP ? levelArtFor(level) : null;
-  if (set) return <Image source={VIP_LEVEL_ART[set].badge.source} style={{ width: VIP_BADGE_SIZE, height: VIP_BADGE_SIZE }} resizeMode="contain" accessibilityLabel={`VIP ${set}`} />;
+  if (set) return <Image source={VIP_LEVEL_ART[set].badge.source} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={`VIP ${set}`} />;
   if (!tier) return null;
   return (
     <LinearGradient colors={tier.color} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.vip, { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 2 }]}>

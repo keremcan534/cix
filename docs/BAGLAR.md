@@ -6,6 +6,13 @@ Sekmede iki bölüm var: **Çift** ve **Aile ve Dost** (diğer yedi tür). Aile 
 
 Odadaki hediye panelinde **Aile ve Dost** rafı var: Koruma Kartı ve sekiz bağ hediyesi (20 Kasım 2026'dan beri Bağ Yüzüğü de; aşağıda **Bağ Yüzüğü rafta**). Bu raftan gönderilen bağ hediyesi, aranızda bağ yoksa bağ isteğidir: jeton bekletilir, kabul edilince bağ kurulur, reddedilirse geri döner; tek kişiye, birer birer gider. Aranızda **o türde bir bağ varsa** normal hediye olarak gider (aşağıda **Bağ hediyesi yeniden**). Panelde Hediyeler › Aile ve Dost rafından adı, ikonu, videosu ve fiyatı değişir (aşağıda **Fiyat panelden**). Eski APK'lar bu rafı görmez; Koruma Kartı onlarda İkili rafında kalır.
 
+## Seviye simgeleri ve panelden bağlar (3 Aralık 2026)
+
+- Çift dışındaki yedi bağın her birinin on simgesi var (`app/assets/bonds/bag-<tür>-1…10.webp`, Codex çizdi): her iki seviyede bir yenisi (Lv1–2 … Lv19–20), giderek süslenir. `bag-<tür>-s.webp`: mikrofonda uçuşan küçük hali. Kod: `components/bond-art.tsx`, `lib/bond-link bondStage`.
+- Odada yan yana oturan iki bağlının arasındaki simge, ilişkideki kalp gibi ışık, halka ve parıltı alır ve iki kişinin sesine tepki verir (`room/mic-heart.tsx MicBond`). Seviye yükseldikçe artar. "Animasyonları azalt" ve "Efektleri kapat" bunları durdurur.
+- Panelden yüklenen tasarım yine uygulamanın simgesinin yerine geçer. İlişki olmayan eski Çift bağı eski halkalı işaretini korur. Eski APK'lar eski halkalı işareti çizer.
+- Panel: Aile ve ilişki › Bağlar (`server/api/bond-admin.mjs`): türlerin ve seviyelerin sayıları, 12 haneli ID ya da adla arama, gerekçeyle puan düzeltme ve bağı bitirme (`audit_events` `bond.score`, `bond.end`). Yönetimin bitirdiği bağ (`end_reason` 'staff', 204) iki tarafa Sistem'de bildirilir, jeton iadesi yoktur, yeniden bağ kurmak için bekleme olmaz.
+
 ## Çift artık İlişki (29 Kasım 2026)
 
 Sahiplerin İlişki şartnamesiyle ([`ILISKI_SISTEMI_PLAN.md`](ILISKI_SISTEMI_PLAN.md)) Çift bağı **İlişki** oldu:

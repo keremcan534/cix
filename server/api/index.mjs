@@ -154,6 +154,7 @@ import { refreshOwnSubscription, startVipRecheck, stopVipRecheck, vipRoutes } fr
 import { referralRoutes } from './referrals.mjs';
 import { markRoutes } from './profile-marks.mjs';
 import { markKindRoutes, refreshMarkKinds, startMarkKinds, stopMarkKinds } from './mark-kinds.mjs';
+import { bondAdminRoutes } from './bond-admin.mjs';
 import { bondLookRoutes, refreshBondLooks, startBondLooks, stopBondLooks } from './bond-looks.mjs';
 
 const PORT = Number(env.API_PORT ?? 7890);
@@ -391,6 +392,7 @@ const routes = {
   ...pkRoutes,
   ...crossPkRoutes,
   ...bondRoutes,
+  ...bondAdminRoutes,
   ...relationshipRoutes,
   ...gameProviderRoutes,
   ...roomXpRoutes,
