@@ -233,7 +233,8 @@ export async function clearRoomMusic(roomId) {
  * off). Answers the rooms that changed, for their metadata.
  */
 export async function dropFromQueues(c, where, args) {
-  const rows = (await c.query(`SELECT id, room_id FROM room_music_queue WHERE ${where}`, args)).rows;
+  // Rooms in id order, as the staff sweep locks them (room-autoclose.mjs): two that lock several never wait for each other.
+  const rows = (await c.query(`SELECT id, room_id FROM room_music_queue WHERE ${where} ORDER BY room_id, id`, args)).rows;
   const rooms = [...new Set(rows.map((x) => x.room_id))];
   const now = Date.now();
   for (const roomId of rooms) {
