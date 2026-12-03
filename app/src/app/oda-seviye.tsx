@@ -14,6 +14,7 @@ import { Image, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDime
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { roomLevelArt, roomLevelRibbon } from '@/components/RoomArt';
+import { SwipeSteps } from '@/lib/swipe-steps';
 import { Text } from '@/components/text';
 import { ROOM_XP_THRESHOLDS } from '@/data/catalog';
 import { goBack } from '@/lib/nav';
@@ -56,6 +57,7 @@ export default function RoomLevelScreen() {
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const howY = useRef(0);
+  const underY = useRef(0);
   const placedFor = useRef(0);
   // An arrow, the strip or a card tap moves the cards itself: the web's settle (below) leaves that scroll alone, so
   // quick taps in a row don't fight it.
@@ -66,6 +68,8 @@ export default function RoomLevelScreen() {
     driving.current = clock();
     setIndex((i) => clamp(typeof to === 'function' ? to(i) : to));
   };
+  const [swipe] = useState(() => new SwipeSteps());
+  useEffect(() => swipe.set((d) => go((i) => i + d)));
   // The cards and the strip follow the level picked; a swipe that ended on a card lands where it already is.
   const scrolled = useRef(-1);
   useEffect(() => {
@@ -126,12 +130,12 @@ export default function RoomLevelScreen() {
               </Text>
             </View>
           </View>
-          <Pressable onPress={() => page.current?.scrollTo({ y: howY.current, animated: !settings.reduceMotion })} hitSlop={8} style={[s.round, { borderColor: pal.line }]} accessibilityRole="button" accessibilityLabel="Oda nasıl yükselir?">
+          <Pressable onPress={() => page.current?.scrollTo({ y: underY.current + howY.current, animated: !settings.reduceMotion })} hitSlop={8} style={[s.round, { borderColor: pal.line }]} accessibilityRole="button" accessibilityLabel="Oda nasıl yükselir?">
             <Ionicons name="help" size={20} color={LEVEL_TEXT.primary} />
           </Pressable>
         </View>
 
-        <ScrollView ref={page} contentContainerStyle={{ paddingBottom: 28, gap: 12 }}>
+        <ScrollView ref={page} contentContainerStyle={{ flexGrow: 1, paddingBottom: 28, gap: 12 }}>
           {/* One card per level, swiped left and right; the arrows and the strip move it too. */}
           <View>
             <ScrollView
@@ -160,7 +164,7 @@ export default function RoomLevelScreen() {
             <Arrow side="right" disabled={index === MAX - 1} color={th.accent} line={pal.line} onPress={() => go((i) => i + 1)} />
           </View>
 
-          <View style={s.stats}>
+          <View style={s.stats} {...swipe.pan.panHandlers}>
             <Stat icon="people" value={fmt(row.people)} label="Kişi" theme={th} />
             <Stat icon="shield-checkmark" value={String(row.admins)} label="Yönetici" theme={th} />
             <Stat icon="musical-notes" value={String(row.djs)} label="DJ" theme={th} />
@@ -197,6 +201,7 @@ export default function RoomLevelScreen() {
             })}
           </ScrollView>
 
+          <View style={s.under} onLayout={(e) => (underY.current = e.nativeEvent.layout.y)} {...swipe.pan.panHandlers}>
           <View style={s.cols}>
             <Panel title={`Lv.${row.level} ile açılanlar`} icon="gift" theme={th}>
               {[...row.opens, ...roomLevelGrows(rows, row.level)].map((o) => (
@@ -221,6 +226,7 @@ export default function RoomLevelScreen() {
                 <Fact icon="person" text="XP oda sahibinin" theme={th} />
               </View>
             </Panel>
+          </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -381,6 +387,7 @@ const s = StyleSheet.create({
   cellArt: { width: 36, height: 36 },
   cellNo: { color: LEVEL_TEXT.secondary, fontSize: 13, fontWeight: '700', marginTop: 1 },
   cellHere: { position: 'absolute', top: 1, right: 3, width: 13, height: 13, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  under: { gap: 12, flexGrow: 1 },
   cols: { gap: 20, paddingHorizontal: 14, marginTop: 8 },
   panel: { borderRadius: 18, borderWidth: 1, padding: 11, paddingTop: 20, marginTop: 6 },
   ribbonHead: { position: 'absolute', top: -12, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden', borderWidth: 1 },

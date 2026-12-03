@@ -229,6 +229,10 @@ function statusNotices(b) {
         if (!b.b_gone) out.push(one(b.b, A, 'end', 'Bağ bitti', [`${A.name} hesabını kapattığı için ${k} bağınız bitti.`]));
         return out;
       }
+      if (b.end_reason === 'staff') {
+        const lines = (p) => [`${p.name} ile ${k} bağınız SimilarClub yönetimi tarafından bitirildi.`, 'Jeton iadesi yok. Sorunuz varsa Destek’e yazabilirsiniz.'];
+        return [one(b.a, B, 'staff-end', 'Bağ bitti', lines(B)), one(b.b, A, 'staff-end', 'Bağ bitti', lines(A))];
+      }
       const by = b.ended_by === b.a ? A : B;
       const other = by === A ? B : A;
       return [one(other.id, by, 'end', 'Bağ bitti', [`${by.name} ${k} bağınızı bitirdi.`, 'Bağ seviyesi ve ödülleri sıfırlandı; jeton iadesi yok.'])];

@@ -41,12 +41,15 @@ describe('Emoji paneli: sekmeler', () => {
 
   // Owners, 25 Nov 2026: Hareketli is gone from the panel; Favoriler sits beside Sabit; VIP is "Yakında".
   test('odada da Hareketli yok; aynı sekmeler; VIP Yakında', async () => {
-    const { panelTabs, VIP_SOON } = await pure();
+    const { panelTabs, packSoon, VIP_SOON } = await pure();
     assert.deepEqual(
       panelTabs(true).map((t) => `${t.kind}:${t.id}`),
       ['sabit:emoji', 'sabit:sahne', 'fav:fav', 'vip:fun', 'vip:love', 'vip:animals', 'vip:vip', 'vip:anim', 'vip:voice', 'vip:tea', 'vip:feels', 'vip:party', 'vip:costume', 'vip:penguen'],
     );
     assert.equal(VIP_SOON, true);
+    // With a server its own word decides: Penguen opened there sells (3 Dec 2026), the rest stay "Yakında".
+    const pen = STICKER_PACKS.find((p) => p.id === 'penguen')!;
+    assert.deepEqual([packSoon(pen, 'vip', false), packSoon(pen, 'vip', true), packSoon({ ...pen, soon: true }, 'vip', true)], [true, false, true]);
   });
 
   test('telefon klavyesi emojileri, Temel, Duygular, Müzik ve Hamle ayrı sekme değil; Emoji sekmesinin içinde', async () => {

@@ -49,7 +49,7 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
   const [left, right] = rel.b.id === ownerId ? [rel.b, rel.a] : [rel.a, rel.b];
   const open = (p: RelPerson) => router.push(`/kullanici/${p.id}`);
   const label = `İlişki: ${left.name} ve ${right.name}${rel.days ? `, ${rel.days} gündür birlikte` : ''}`;
-  const avatar = compact ? 48 : 64;
+  const avatar = compact ? 44 : 48;
   // Lv3 rights (Özel ilişki kartı, Animasyonlu profil bağlantısı): a deeper card with a lit rim, a light running along
   // the link between the photos.
   const special = rel.perks.includes('REL_CARD');
@@ -62,15 +62,15 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
       colors={rel.cover ? coverColors(rel.cover) : special ? SPECIAL_CARD : PROFILE_GRADIENT.relation}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={[styles.card, special && styles.cardSpecial, frame && { borderWidth: frame.width, borderColor: frame.color }, compact && { paddingVertical: 12 }]}
+      style={[styles.card, special && styles.cardSpecial, frame && { borderWidth: frame.width, borderColor: frame.color }]}
     >
       <View style={styles.cardTop} accessible accessibilityLabel={label}>
         <Ionicons name="heart" size={16} color="#FF8CC6" />
         <Text style={styles.cardTitle}>İlişki</Text>
-        <View style={{ flex: 1 }} />
-        {rel.days ? <Text style={styles.cardDays}>{fmt(rel.days)} gündür birlikte</Text> : null}
+        {/* The award sits beside the title: no line of its own. */}
+        <View style={styles.cardAward}>{rel.award && <AwardChip award={rel.award} />}</View>
+        {rel.days ? <Text style={styles.cardDays}>{fmt(rel.days)} gün</Text> : null}
       </View>
-      {rel.award && <AwardChip award={rel.award} />}
       <View style={styles.couple}>
         <Pressable style={styles.person} onPress={() => open(left)} accessibilityRole="button" accessibilityLabel={`${left.name} profili`}>
           <Avatar uri={left.avatarUrl ?? undefined} size={avatar} name={left.name} />
@@ -83,8 +83,8 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
             <LinearGradient colors={['#FF8FC0', '#FF4F8B', '#93D8FF']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex: 1 }} />
             {rel.perks.includes('REL_LINK_MOTION') && <LinkLight endless={rel.perks.includes('REL_INFINITY_LINK')} />}
           </View>
-          {rel.award?.kind === 'gold' && <View style={[styles.goldGlow, { width: compact ? 70 : 92, height: compact ? 70 : 92, borderRadius: compact ? 35 : 46 }]} />}
-          {rel.heart ? <KalpHeart level={rel.heart.level} size={compact ? 70 : 92} /> : <RelHeart size={compact ? 46 : 60} />}
+          {rel.award?.kind === 'gold' && <View style={[styles.goldGlow, { width: 64, height: 64, borderRadius: 32 }]} />}
+          {rel.heart ? <KalpHeart level={rel.heart.level} size={64} /> : <RelHeart size={46} />}
           {rel.heart && (
             <View style={styles.lvPill}>
               <Text style={styles.lvPillText}>Lv.{rel.heart.level}</Text>
@@ -100,14 +100,15 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
       </View>
       {rel.motto ? <Text style={styles.motto}>“{rel.motto}”</Text> : null}
       {rel.heart && (
-        <View style={{ gap: 6 }}>
-          <Text style={styles.heartTitle}>{rel.heart.title}</Text>
+        <View style={{ gap: 4 }}>
+          {compact && <Text style={styles.heartTitle}>{rel.heart.title}</Text>}
           {!compact && (
             <>
               <View style={styles.track}>
                 <LinearGradient colors={['#FF8FC0', '#FFD3E8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${rel.heart.progress}%` }]} />
               </View>
-              <Text style={styles.cardDays}>
+              <Text style={styles.cardDays} numberOfLines={2}>
+                <Text style={styles.heartTitle}>{rel.heart.title} · </Text>
                 {heartProgressText(rel.heart)}
                 {rel.heart.next ? ` · Sonraki: Lv.${rel.heart.next.level} ${rel.heart.next.title}` : ''}
               </Text>
@@ -122,9 +123,9 @@ export function RelationshipCard({ rel, ownerId, compact }: { rel: SeenRelations
         </Pressable>
       )}
       {rel.mine && (
-        <Pressable onPress={() => router.push('/iliski')} style={({ pressed }) => [styles.cardBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+        <Pressable onPress={() => router.push('/iliski')} hitSlop={8} style={({ pressed }) => [styles.cardBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
           <Text style={styles.cardBtnText}>İlişki Merkezi</Text>
-          <Ionicons name="chevron-forward" size={16} color="#5A0E33" />
+          <Ionicons name="chevron-forward" size={14} color="#5A0E33" />
         </Pressable>
       )}
     </LinearGradient>
@@ -400,28 +401,29 @@ export function EndSheet({ id, visible, onClose, onEnded }: { id: number; visibl
 
 // Fills and edges from the scheme's ink (white on the dark scheme, plum on the light one), so both read.
 const useStyles = makeStyles(({ colors, edge, ink }) => ({
-  card: { borderRadius: 22, padding: 14, gap: 10, overflow: 'hidden' },
+  card: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, gap: 6, overflow: 'hidden' },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardTitle: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  cardTitle: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  cardAward: { flex: 1, minWidth: 0, alignItems: 'center' },
   cardDays: { color: '#FFD3E8', fontSize: 12, fontWeight: '700' },
   couple: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  person: { alignItems: 'center', gap: 4, flex: 1 },
-  personName: { color: '#fff', fontWeight: '700', fontSize: 13, maxWidth: 110 },
+  person: { alignItems: 'center', gap: 2, flex: 1 },
+  personName: { color: '#fff', fontWeight: '700', fontSize: 12, maxWidth: 110 },
   middle: { width: 96, alignItems: 'center', justifyContent: 'center' },
   tie: { position: 'absolute', left: -28, right: -28, height: 3, borderRadius: 2, overflow: 'hidden' },
   cardSpecial: { borderWidth: 2, borderColor: '#FFC4E1' },
   motto: { color: '#FFE3F0', fontSize: 13.5, fontStyle: 'italic', textAlign: 'center' },
-  memLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', paddingVertical: 4 },
+  memLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', paddingVertical: 0 },
   memLinkText: { color: '#FFD3E8', fontWeight: '800', fontSize: 13 },
-  award: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'center', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  awardText: { fontWeight: '800', fontSize: 12 },
+  award: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'center', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, maxWidth: '100%' },
+  awardText: { fontWeight: '800', fontSize: 11, flexShrink: 1 },
   goldGlow: { position: 'absolute', backgroundColor: 'rgba(255,211,107,0.35)', boxShadow: '0 0 22px rgba(255,200,80,0.9)' },
-  cardBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'center', backgroundColor: '#FFC2DC', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
-  cardBtnText: { color: '#5A0E33', fontWeight: '800', fontSize: 14 },
+  cardBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'center', backgroundColor: '#FFC2DC', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
+  cardBtnText: { color: '#5A0E33', fontWeight: '800', fontSize: 12 },
   lvPill: { position: 'absolute', bottom: -4, alignSelf: 'center', backgroundColor: '#5A0E33', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 1, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },
   lvPillText: { color: '#fff', fontWeight: '800', fontSize: 11 },
-  heartTitle: { color: '#fff', fontWeight: '800', fontSize: 17, textAlign: 'center', marginTop: 4 },
-  track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden', marginHorizontal: 6 },
+  heartTitle: { color: '#fff', fontWeight: '800', fontSize: 13, textAlign: 'center' },
+  track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 10, ...edge.sheet },
   grab: { width: 40, height: 5, borderRadius: 3, backgroundColor: ink(0.25), alignSelf: 'center', marginBottom: 10 },

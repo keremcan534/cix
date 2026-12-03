@@ -33,10 +33,10 @@ export function entryBoxShow(plan: EntryPlan | null, s: EntryBoxSettings): Entry
 }
 
 /**
- * The card's head (components/room/person-card): the card is the screen less 8 on each side and keeps 14 inside each
- * side; their framed photo takes 84 with 8 after it.
+ * The card's head (components/room/person-card): the card is the screen less 8 on each side and keeps 12 inside each
+ * side; their framed photo takes 72 with 8 after it (made smaller, owners 3 Dec 2026).
  */
-export const CARD_HEAD = { inset: 2 * 8 + 2 * 14, avatar: 84, gap: 8 } as const;
+export const CARD_HEAD = { inset: 2 * 8 + 2 * 12, avatar: 72, gap: 8 } as const;
 
 /**
  * The box beside the name: as tall as the photo (the 9 × 16 clips fit it best upright), 8 from the name, and clear of
@@ -44,7 +44,7 @@ export const CARD_HEAD = { inset: 2 * 8 + 2 * 14, avatar: 84, gap: 8 } as const;
  * what the name and the ID keep at the least (a 12-digit ID pill with its copy mark is about 136 wide, so it is never
  * cut; the country is a flag beside the name). Under the head: a strip as wide as the card.
  */
-export const ENTRY_BOX = { h: 84, minW: 52, maxW: 116, gap: 8, closeCol: 28, whoMin: 136, belowH: 64 } as const;
+export const ENTRY_BOX = { h: 72, minW: 52, maxW: 116, gap: 8, closeCol: 28, whoMin: 136, belowH: 64 } as const;
 
 export type EntryBoxPlace = { beside: boolean; w: number; h: number };
 

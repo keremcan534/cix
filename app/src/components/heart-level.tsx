@@ -224,7 +224,7 @@ export function HeartBadge({ level, size = 'sm', t: outer, still, style }: { lev
 // `beat`: the travelling flame's size; `thick`: the line's.
 const LINK = {
   sm: { face: 24, thick: 2, beat: 10, gap: -2, heart: 18 },
-  lg: { face: 46, thick: 3, beat: 14, gap: -4, heart: 0 },
+  lg: { face: 36, thick: 2, beat: 12, gap: -4, heart: 0 },
 } as const;
 
 /**
@@ -289,18 +289,19 @@ export function HeartCard({ heart, me, them }: { heart: HeartView; me: HeartFace
   const next = nextLookText(heart.level);
   return (
     <View style={[s.card, { borderColor: CHAT_HEART.line }]} accessible accessibilityLabel={`${heartTitle(heart.level)}. ${next ?? 'En yüksek görünüm.'}`}>
-      <Text style={s.cardHead}>Aranızdaki sıcaklık</Text>
       <HeartLink level={heart.level} me={me} them={them} />
       <View style={s.cardRow}>
-        <Text style={s.cardTitle}>{heartTitle(heart.level)}</Text>
-        <Text style={s.cardPoints}>{heart.next === null ? `${fmt(heart.points)} · en yüksek seviye` : `${fmt(heart.points)} / ${fmt(heart.next)}`}</Text>
+        <Text style={s.cardTitle} numberOfLines={1}>{heartTitle(heart.level)}</Text>
+        <Text style={s.cardPoints}>{heart.next === null ? `${fmt(heart.points)} · en yüksek` : `${fmt(heart.points)} / ${fmt(heart.next)}`}</Text>
       </View>
       <View style={s.track}>
         <LinearGradient colors={CHAT_HEART.scale} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.fill, { width: `${Math.round(heartShare(heart) * 100)}%` }]} />
       </View>
-      <Text style={s.hint} numberOfLines={2}>
-        {next ?? 'Sıcaklığınız en yüksekte'}
-      </Text>
+      {next && (
+        <Text style={s.hint} numberOfLines={1}>
+          {next}
+        </Text>
+      )}
     </View>
   );
 }
@@ -309,10 +310,9 @@ const useStyles = makeStyles(({ colors, dark, lift }) => ({
   badge: { flexDirection: 'row', alignItems: 'center' },
   badgeText: { color: '#fff', fontWeight: '800' },
   pin: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
-  card: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, gap: 8, marginTop: 4, ...lift },
-  cardHead: { color: colors.textDim, fontSize: 12, fontWeight: '700' },
+  card: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, gap: 4, ...lift },
   cardRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { color: dark ? CHAT_HEART.tint : CHAT_HEART.deep, fontSize: 15, fontWeight: '800', flexShrink: 1 },
+  cardTitle: { color: dark ? CHAT_HEART.tint : CHAT_HEART.deep, fontSize: 13, fontWeight: '800', flexShrink: 1 },
   cardPoints: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
   track: { height: 5, borderRadius: 3, backgroundColor: dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.07)', overflow: 'hidden' },
   fill: { height: 5, borderRadius: 3 },

@@ -1,5 +1,5 @@
 // Çarşı › Çıkartma paketleri "Yakında" (emoji.mjs, owners 25 Nov 2026): with the default (no PACKS_SOON=0) every pack
-// sold in Çarşı or opened by VIP is on the shelf with the tag and not sold ("… yakında satışa çıkacak"); Yönetim ›
+// sold in Çarşı or opened by VIP (Penguen aside, opened 3 Dec 2026) is on the shelf with the tag and not sold ("… yakında satışa çıkacak"); Yönetim ›
 // Emojiler turns it off for one pack (then it sells) and back on.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,6 +20,7 @@ describe('Çıkartma paketleri Yakında', () => {
     const cat = (await ok(call('GET', '/api/catalog?emoji=1', null, u.session), 'katalog')).emoji.packs;
     const fun = cat.find((p) => p.id === 'fun');
     assert.equal(fun.soon, true, 'Eğlence Yakında');
+    assert.equal(cat.find((p) => p.id === 'penguen').soon, undefined, 'Penguen satışta (203_penguen_open)');
     assert.equal(cat.find((p) => p.id === 'duygu').soon, undefined, 'ücretsiz paket Yakında değil');
     await h.credit(u.user.id, 10_000);
     const [st, j] = await call('POST', '/api/shop/buy', { sku: 'pack-fun', price: fun.price, ref: `p-${Date.now()}` }, u.session);

@@ -13,7 +13,7 @@ import { cosmeticById } from '@/data/catalog';
 import { userById, type Gift } from '@/data/mock';
 import type { FeedMsg } from '@/lib/chat-feed';
 import { isStageSticker } from '@/lib/live/emoji-live';
-import { isStageArt } from '@/lib/stage-emoji';
+import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf } from '@/lib/stickers';
 import { micHaptic, pressHaptic, tapHaptic } from '@/lib/haptics';
 import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
@@ -442,7 +442,7 @@ const SHUFFLE_STEP_MS = 170;
 /**
  * An emoji over a seated person's avatar (seat reaction): it pops in, beats a few times, then fades. A sticker or a
  * Hareketli picture covers the photo and stays on it; an animated sticker (the Emoji tab) plays over and over instead
- * of beating; a Sahne one plays once. A plain emoji is smaller and rises as it goes.
+ * of beating; a Sahne one plays once. Sahne and Penguen are the largest. A plain emoji is smaller and rises as it goes.
  */
 export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0, ms = REACTION_MS, loop, room }: { emoji: string; size: number; still?: boolean; room?: number } & Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms' | 'loop'>) {
   // The shuffle before the result: one picture after another, then `emoji` (reduced motion shows the result at once).
@@ -464,8 +464,8 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
   const id = art ? null : stickerIdOf(emoji);
   const cover = !!art || !!id;
   const moving = !!id && isAnimatedSticker(id);
-  // Sahne stands on the mic, larger than the photo, but inside its own slot: two neighbours never overlap (owners, 2 Dec 2026).
-  const stage = isStageArt(id);
+  // Sahne and Penguen stand on the mic, larger than the photo, but inside its own slot: two neighbours never overlap (owners, 2 Dec 2026).
+  const stage = isBigArt(id);
   const stageSize = Math.round(Math.min(size * 1.4, room ?? size * 1.3));
   const [v] = useState(() => new Animated.Value(still ? 1 : 0));
   useEffect(() => {

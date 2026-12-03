@@ -11,9 +11,11 @@ import { EMOJI_PACKS_ICON, REACTION_TAB_ANIMATED, StickerArt } from '@/component
 import { DISPLAY_LABEL, type Animation } from '@/data/animations';
 import { type Sticker } from '@/data/catalog';
 import { isLive, isSentAnim, useAnimations } from '@/lib/animations';
-import { VIP_SOON, animIdOf, animKey, emojiTabPacks, favourites, lastTab, notePick, openTab, panelTabs, pickCounts, setLastTab, type PanelKind, type PanelTab } from '@/lib/emoji-panel';
+import { animIdOf, animKey, emojiTabPacks, favourites, lastTab, notePick, openTab, packSoon, panelTabs, pickCounts, setLastTab, type PanelKind, type PanelTab } from '@/lib/emoji-panel';
+import { liveMode } from '@/lib/live';
 import { useLiveCatalog } from '@/lib/live/catalog-live';
 import { isStageSticker, livePackOf, livePacks, liveSticker } from '@/lib/live/emoji-live';
+import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { showAlert } from '@/lib/alert';
 import { useApp } from '@/store';
@@ -98,8 +100,8 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const [swipe] = useState(() => new TabSwipe());
   useEffect(() => swipe.set(step));
 
-  // VIP's packs are "Yakında" (lib/emoji-panel VIP_SOON): one I don't have yet is shown, never opened or bought.
-  const soon = locked && (pack?.stage ? !!pack.soon : VIP_SOON && kind === 'vip');
+  // Packs that are "Yakında" (lib/emoji-panel packSoon): one I don't have yet is shown, never opened or bought.
+  const soon = locked && !!pack && packSoon(pack, kind, liveMode());
   const pick = (e: string) => {
     if (locked) return;
     rememberEmoji(e);
@@ -153,7 +155,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   /** A Hamle pick does something, so it says what: its name under the picture. */
   const moveCell = (x: Sticker) => (
     <Pressable key={x.id} onPress={() => pick(stickerToken(x.id))} style={styles.moveCell} accessibilityRole="button" accessibilityLabel={x.name}>
-      {art(x, isStageSticker(x.id) ? 60 : 40)}
+      {art(x, isBigArt(x.id) || isStageSticker(x.id) ? 60 : 40)}
       <Text style={styles.moveName} numberOfLines={2}>
         {x.name}
       </Text>
@@ -305,7 +307,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
         </ScrollView>
       ) : pack ? (
         <ScrollView style={list} nestedScrollEnabled>
-          <View style={[styles.grid, locked && { opacity: 0.4 }]}>{pack.stickers.map((x) => (pack.roomOnly ? moveCell(x) : stickerCell(x)))}</View>
+          <View style={[styles.grid, locked && { opacity: 0.4 }]}>{pack.stickers.map((x) => (pack.roomOnly || isBigArt(x.id) ? moveCell(x) : stickerCell(x)))}</View>
         </ScrollView>
         ) : null}
       </View>

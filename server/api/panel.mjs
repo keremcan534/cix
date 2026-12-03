@@ -234,6 +234,11 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/intro-screens/toggle',
   'POST /api/admin/intro-screens/remove',
   'GET /api/admin/intro-screens/stats',
+  // Bağlar (bond-admin.mjs): the other bonds, their numbers, a points correction and ending one.
+  'GET /api/admin/bonds',
+  'GET /api/admin/bonds/stats',
+  'POST /api/admin/bonds/score',
+  'POST /api/admin/bonds/end',
   // İlişki (relationships.mjs): the relationships to look into (by the 12-digit number) and the numbers.
   'GET /api/admin/relationships',
   'GET /api/admin/relationships/stats',

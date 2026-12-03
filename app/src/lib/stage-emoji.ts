@@ -34,6 +34,8 @@ export const STAGE_MS: Readonly<Record<string, number>> = {
 };
 /** Anything Sahne draws on a mic, a duet's other phases too. */
 export const isStageArt = (id: string | null | undefined) => !!id && id.startsWith('sahne-');
+/** Drawn over a mic as large as Sahne: the Penguen pack too (owners, 3 Dec 2026). */
+export const isBigArt = (id: string | null | undefined) => isStageArt(id) || (!!id && id.startsWith('penguen-'));
 /** The pop-in before it and the fade after it. */
 const AROUND_MS = 600;
 /** A person's next Sahne waits this long, so nobody floods the mics. */
