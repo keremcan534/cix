@@ -26,7 +26,7 @@ import kotlin.math.min
  *
  * start() sets up EGL and hands the video Surface back through onVideoSurface (on the GL thread). release() tears
  * everything down on the GL thread (SurfaceTexture, Surface, texture, program, EGL surface and context) and ends
- * the thread; it waits up to 500 ms so the output surface is free before the TextureView releases it.
+ * the thread; it waits up to 3 s (off the main thread) so the output surface is free before the TextureView releases it.
  */
 internal class AlphaVideoRenderer(private val output: SurfaceTexture) : SurfaceTexture.OnFrameAvailableListener {
   private val thread = HandlerThread("AlphaVideoGL").apply { start() }
@@ -85,7 +85,7 @@ internal class AlphaVideoRenderer(private val output: SurfaceTexture) : SurfaceT
     }
     if (posted) {
       try {
-        done.await(500, TimeUnit.MILLISECONDS)
+        done.await(3000, TimeUnit.MILLISECONDS)
       } catch (e: InterruptedException) {
         Thread.currentThread().interrupt()
       }
