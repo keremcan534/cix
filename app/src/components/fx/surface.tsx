@@ -4,11 +4,12 @@
 // one image per glow, transform-only animations; the light sweep stops with Settings.reduceMotion.
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, View, type GestureResponderEvent, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { memo, useMemo, useState, type ReactNode } from 'react';
+import { Animated, Image, Pressable, StyleSheet, View, type GestureResponderEvent, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 
 import { introScreenDrawn } from '@/components/fx/intro';
 import { SkyMotion } from '@/components/fx/sky-motion';
+import { useCycle } from '@/lib/beat';
 import { tapHaptic } from '@/lib/haptics';
 import { useSettings } from '@/store';
 import type { Scene } from '@/components/fx/scenes';
@@ -115,22 +116,17 @@ export function DepthCard({ children, style, tint }: { children?: ReactNode; sty
 export const Shine = memo(ShineBase);
 function ShineBase({ radius = 16, every = 9000, delay = 0 }: { radius?: number; every?: number; delay?: number }) {
   const settings = useSettings();
-  const [t] = useState(() => new Animated.Value(0));
   const [w, setW] = useState(0);
-  useEffect(() => {
-    if (settings.reduceMotion || !w) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(t, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.delay(every),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [settings.reduceMotion, w, every, delay, t]);
+  const period = delay + SWEEP_MS + every;
+  const t = useCycle(period, w > 0 && !settings.reduceMotion);
+  const translateX = useMemo(() => {
+    const at = delay / period;
+    const len = SWEEP_MS / period;
+    const x = (k: number) => -SHINE_W * 2 + (w + SHINE_W * 3) * k;
+    // Out of the card, across it (slow at both ends), out of it again until the next one.
+    return t.interpolate({ inputRange: [0, at + 0.0001, at + len * 0.25, at + len * 0.5, at + len * 0.75, at + len, 1], outputRange: [x(0), x(0), x(0.125), x(0.5), x(0.875), x(1), x(1)] });
+  }, [t, w, delay, period]);
   if (settings.reduceMotion) return null;
-  const translateX = t.interpolate({ inputRange: [0, 1], outputRange: [-SHINE_W * 2, w + SHINE_W] });
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden', pointerEvents: 'none' }]}>
       <Animated.View style={[s.shine, { transform: [{ translateX }, { rotate: '18deg' }] }]}>
@@ -140,6 +136,8 @@ function ShineBase({ radius = 16, every = 9000, delay = 0 }: { radius?: number; 
   );
 }
 const SHINE_W = 56;
+/** One sweep (ms). */
+const SWEEP_MS = 1100;
 
 /**
  * A press that sinks under the finger and springs back when it lifts (native driver, no drawing per frame). Put

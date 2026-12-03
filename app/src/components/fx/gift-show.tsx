@@ -5,7 +5,7 @@
 // Transform/opacity only, native driver, never takes touches. Callers skip it when effects are off or
 // motion is reduced; `lite` (low data) halves the sparkles and drops the rays.
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { Text } from '@/components/text';
@@ -36,7 +36,15 @@ function wave(v: Animated.Value, amp: number, phase = 0, cycles = 1) {
 }
 const deg = (v: Animated.AnimatedInterpolation<number>) => v.interpolate({ inputRange: [-360, 360], outputRange: ['-360deg', '360deg'] });
 
-export function GiftShowFx({ show, play, lite, onDone }: { show: GiftShow; play: GiftShowPlay; lite?: boolean; onDone: () => void }) {
+/**
+ * Drawn again only when what it says changes: the room draws itself on every message and gift, and a new set of moving
+ * values for every part and sparkle each time cost the show its frames. `onDone` belongs to the show (its key).
+ */
+export const GiftShowFx = memo(
+  GiftShowView,
+  (a, b) => a.show === b.show && a.lite === b.lite && a.play.key === b.play.key && a.play.count === b.play.count && a.play.toText === b.play.toText && a.play.fromName === b.play.fromName,
+);
+function GiftShowView({ show, play, lite, onDone }: { show: GiftShow; play: GiftShowPlay; lite?: boolean; onDone: () => void }) {
   const screen = useWindowDimensions();
   const S = Math.round(Math.min(screen.width * 0.92, 440, screen.height * 0.56));
   const cx = screen.width / 2;
@@ -47,7 +55,7 @@ export function GiftShowFx({ show, play, lite, onDone }: { show: GiftShow; play:
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
-  });
+  }, [onDone]);
   useEffect(() => {
     const main = Animated.timing(t, { toValue: 1, duration: show.durationMs, easing: Easing.linear, useNativeDriver: true });
     const loops = [

@@ -76,33 +76,37 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
   const [game, setGame] = useState<GameId>('okey');
   const [opts, setOpts] = useState(DEFAULTS);
   return (
-    <ScrollView contentContainerStyle={p.body}>
+    // As wide as the screen: the page centres its children, which would leave it as wide as its longest line.
+    <ScrollView style={p.scroll} contentContainerStyle={p.body}>
       <Text style={p.title}>Bir masa kur</Text>
       <Text style={p.lead}>Odadakiler oturur, boş koltuklara bot geçer. Sohbet ve sesler sürer.</Text>
       {GAME_IDS.map((g) => {
         const on = g === game;
         return (
           <PressableScale key={g} onPress={() => (tapHaptic(), setGame(g))} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${GAME_NAME[g]}, ${ABOUT[g]}`}>
-            <LinearGradient colors={on ? RIM : ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.12)']} style={[p.rim, on && { boxShadow: `0 8px 26px ${TONE[g].light}55` }]}>
-              <View style={[p.game, { backgroundColor: TONE[g].felt[2] }]}>
-                <View style={p.cover}>
-                  <Image source={COVER[g]} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
-                  <LinearGradient colors={[TONE[g].felt[2], `${TONE[g].felt[2]}00`]} locations={[0, 0.45]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-                </View>
-                <EdgeLight strength={0.4} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={p.gameName}>{GAME_NAME[g]}</Text>
-                    {on && (
-                      <View style={p.check}>
-                        <Ionicons name="checkmark" size={14} color={GOLD.ink} />
-                      </View>
-                    )}
+            {/* The glow is on a plain box: on a gradient Android drew it with square corners. */}
+            <View style={[p.rimGlow, on && { boxShadow: `0 8px 26px ${TONE[g].light}55` }]}>
+              <LinearGradient colors={on ? RIM : ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.12)']} style={p.rim}>
+                <View style={[p.game, { backgroundColor: TONE[g].felt[2] }]}>
+                  <View style={p.cover}>
+                    <Image source={COVER[g]} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
+                    <LinearGradient colors={[TONE[g].felt[2], `${TONE[g].felt[2]}00`]} locations={[0, 0.45]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
                   </View>
-                  <Text style={p.gameAbout}>{ABOUT[g]}</Text>
+                  <EdgeLight strength={0.4} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={p.gameName}>{GAME_NAME[g]}</Text>
+                      {on && (
+                        <View style={p.check}>
+                          <Ionicons name="checkmark" size={14} color={GOLD.ink} />
+                        </View>
+                      )}
+                    </View>
+                    <Text style={p.gameAbout}>{ABOUT[g]}</Text>
+                  </View>
                 </View>
-              </View>
-            </LinearGradient>
+              </LinearGradient>
+            </View>
           </PressableScale>
         );
       })}
@@ -130,10 +134,12 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
 }
 
 const p = StyleSheet.create({
+  scroll: { flex: 1, alignSelf: 'stretch' },
   body: { padding: 16, gap: 14, width: '100%', maxWidth: 520, alignSelf: 'center' },
   title: { color: GOLD.light, fontSize: 24, lineHeight: 30, fontFamily: fonts.display },
   lead: { color: 'rgba(255,255,255,0.78)', fontSize: 14, lineHeight: 20, marginTop: -8 },
-  rim: { borderRadius: 22, padding: 1.5 },
+  rimGlow: { borderRadius: 22 },
+  rim: { borderRadius: 22, padding: 1.5, overflow: 'hidden' },
   game: { borderRadius: 20.5, overflow: 'hidden', minHeight: 116, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 12 },
   cover: { position: 'absolute', left: '34%', right: 0, top: 0, bottom: 0 },
   gameName: { color: '#FFFFFF', fontSize: 25, lineHeight: 32, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 },

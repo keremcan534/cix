@@ -2,11 +2,13 @@
 // pixels, never as a box past its edges), and as the light reaches the top corner a four-pointed star flashing there.
 // Drawn on the GPU (Skia) from one clock on the UI thread. "Hareketi azalt" or effects off: the picture alone. The web
 // build shows the picture alone too (fx/glint-icon.tsx).
-import { BlurMask, Canvas, Group, Image, LinearGradient, Path, Rect, Skia, useClock, useImage, vec } from '@shopify/react-native-skia';
+import { BlurMask, Canvas, Group, Image, LinearGradient, Path, Rect, Skia, useImage, vec } from '@shopify/react-native-skia';
 import { useMemo } from 'react';
 import { Image as RNImage } from 'react-native';
 import { useDerivedValue } from 'react-native-reanimated';
 
+import { useInSight } from '@/lib/motion-scope';
+import { useStepClock } from '@/lib/step-clock';
 import { useSettings } from '@/store';
 
 export type GlintIconProps = {
@@ -27,7 +29,7 @@ export function GlintIcon({ source, size, every = 3200, delay = 0 }: GlintIconPr
 }
 
 function Glint({ image, size: S, every, delay }: { image: NonNullable<ReturnType<typeof useImage>>; size: number; every: number; delay: number }) {
-  const clock = useClock();
+  const clock = useStepClock(useInSight());
   // Where the band is: -0.5 … 1.5 across the picture while it passes, far off between passes.
   const p = useDerivedValue(() => {
     const t = clock.value - delay;

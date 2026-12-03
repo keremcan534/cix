@@ -71,7 +71,7 @@ import type { Animation } from '@/data/animations';
 import { ROOM, addCue, cueCount, cueTo, emptyStage, endCue, resumeCue, type Cue, type Stage } from '@/lib/fx-queue';
 import { stageRocket, type RocketPlay } from '@/lib/rocket-stage';
 import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-link';
-import { BAR_BTN, ChatLine, GiftAnimation, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, linePeople, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
+import { BAR_BTN, ChatLine, GiftAnimation, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, linePeople, seatFace, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
 import { micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
 import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, type ArenaSlot } from '@/components/room/pk';
@@ -203,6 +203,7 @@ import { rankOfServer, useMyFrame, useMyRankLook } from '@/components/rank/use-r
 import { playEntryMusic } from '@/components/rank/entry-music';
 import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { similarity } from '@/lib/similarity';
+import { useSteady } from '@/lib/use-steady';
 import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, type Fitted } from '@/lib/seat-fit';
 import { gridPlace, stageTop } from '@/lib/stage-rows';
 import { BOSS_SEAT_DEFAULTS, bossLine, bossStep, patronOnSeat, type BossSitting } from '@/lib/patron-seat';
@@ -758,12 +759,20 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // A mutable map kept in state (never replaced), so ref callbacks can fill it during commit.
   const [seatViews] = useState(() => new Map<string, HostInstance>());
   const [seatSlots] = useState(() => new Map<number, HostInstance>());
-  const seatAnchor = (uid: string | null, index: number) => (v: HostInstance | null) => {
-    if (v) seatSlots.set(index, v);
-    else seatSlots.delete(index);
-    if (!uid) return;
-    if (v) seatViews.set(uid, v);
-    else seatViews.delete(uid);
+  // One function per seat and person, kept: a seat's props stay the same from draw to draw (parts Seat).
+  const [seatRefs] = useState(() => new Map<number, { uid: string | null; ref: (v: HostInstance | null) => void }>());
+  const seatAnchor = (uid: string | null, index: number) => {
+    const had = seatRefs.get(index);
+    if (had && had.uid === uid) return had.ref;
+    const ref = (v: HostInstance | null) => {
+      if (v) seatSlots.set(index, v);
+      else seatSlots.delete(index);
+      if (!uid) return;
+      if (v) seatViews.set(uid, v);
+      else seatViews.delete(uid);
+    };
+    seatRefs.set(index, { uid, ref });
+    return ref;
   };
   const [flights, setFlights] = useState<Flight[]>([]);
   // The show in the middle before a send's copies fly to the seats (components/fx/gift-flight GiftBursts).
@@ -3690,6 +3699,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const stripSlot: ArenaSlot = { width: stripW, size: Math.max(24, Math.min(34, stripW - 8)) };
   // Empty / locked / invite pending / mic on / mic off / muted by the room, per numbered mic.
   const slots = useMemo(() => slotStates(live, (uid) => uid === 'me' && !sending), [live, sending]);
+  const pressSeat = useSteady(onSeatPress);
+  // The effects over the room are drawn once, not with each of its draws: what they call stays the same function.
+  const closeCue = useSteady(endFx);
+  const pressCombo = useSteady(tapCombo);
+  const endCombo = useSteady(() => setCombo(null));
+  const entryDone = useSteady(nextEntry);
   const renderSeat = (i: number, extra?: { host?: boolean; compact?: boolean; slot?: ArenaSlot; grid?: ArenaSlot; next?: Beside; prev?: Beside; mini?: boolean; layer?: number }) => {
     const uid = allSeats[i];
     // Lv4 bond line: this seat draws the line to the next one behind both frames, the knot of the one from the seat
@@ -3733,7 +3748,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         mini={extra?.mini}
         seatColor={seatColor}
         enterDelay={Math.min(i, 24) * 22}
-        onPress={() => onSeatPress(i)}
+        face={seatFace(uid)}
+        onPress={pressSeat}
       />
     );
   };
@@ -3814,7 +3830,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const stageFx = (() => {
     if (!cueNow) return null;
     const p = cueNow.payload;
-    const done = () => endFx(cueNow.key);
+    const done = () => closeCue(cueNow.key);
     if (p.kind === 'anim') return <AnimPlay key={cueNow.key} anim={p.anim} origin={p.origin} screen={win} lite={settings.lowData} onDone={done} />;
     if (p.kind === 'rocket') return <RocketShow key={cueNow.key} news={p.news} then={p.paid} still={settings.reduceMotion} muted={fxMuted} onDone={done} />;
     const to = cueTo(cueNow);
@@ -4641,8 +4657,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           price={comboGift.price * combo.each * combo.to.length}
           count={combo.count}
           restartKey={combo.key}
-          onPress={tapCombo}
-          onExpire={() => setCombo(null)}
+          onPress={pressCombo}
+          onExpire={endCombo}
         />
       )}
       {/* Platform-wide win announcements (every room shows every win): a short pill at the very top, under the room's
@@ -4652,11 +4668,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         (entryMedia ? (
           // A video entry (Ejderha): the name banner over the full-screen clip, which ends the turn; the team's own
           // with a name plate (Yönetim › Mağaza) writes the name on the plate instead.
-          <VideoFx key={entries.now.id} media={entryMedia} muted={fxMuted} onDone={nextEntry}>
+          <VideoFx key={entries.now.id} media={entryMedia} muted={fxMuted} onDone={entryDone}>
             {entries.now.show.plate ? <PlateName name={entries.now.show.name} plate={entries.now.show.plate} /> : <EntryEffect show={entries.now.show} />}
           </VideoFx>
         ) : promptUp ? null : (
-          <EntryEffect key={entries.now.id} show={entries.now.show} still={settings.reduceMotion} top={noticeTop - 18} onDone={nextEntry} />
+          <EntryEffect key={entries.now.id} show={entries.now.show} still={settings.reduceMotion} top={noticeTop - 18} onDone={entryDone} />
         ))}
     </RoomRoot>
   );

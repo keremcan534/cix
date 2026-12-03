@@ -27,7 +27,8 @@ import { VIP_LEVEL_ART } from '@/components/vip/level-art';
 import { WealthPlate } from '@/components/wealth-art';
 import { LEVEL_ART_TOP, levelArtFor } from '@/lib/vip-screen';
 
-export function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; size?: number; online?: boolean; ring?: boolean; name?: string }) {
+/** Drawn again only when its own values change: a list, a room or a sheet holds dozens of them. */
+export const Avatar = memo(function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; size?: number; online?: boolean; ring?: boolean; name?: string }) {
   const { colors, semantic, gradient } = useTheme();
   // A photo that can't be loaded counts as none (no blank disc) while it waits to be tried again (components/photo
   // useImageRetry), and for good after the last try; a new address starts over.
@@ -71,7 +72,7 @@ export function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; s
       )}
     </View>
   );
-}
+});
 
 /** Icon for empty, locked and permission states: a line icon in a soft tinted disc, never a big emoji. */
 export function StateIcon({ name, size = 64, tone = 'action' }: { name: keyof typeof Ionicons.glyphMap; size?: number; tone?: 'action' | 'money' | 'social' }) {

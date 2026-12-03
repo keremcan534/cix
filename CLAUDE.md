@@ -117,3 +117,7 @@ and `server/api/test/app-words.test.mjs` enforce it.
   foreign key when a row this transaction already wrote is written again, so the second write waited for a share lock
   on each owner's `users` row, while an owner playing another game held that row and waited for the bank. Under a
   shared lock (bank, round), write a row once, or lock accounts before the shared row as every other route does.
+- Smoothness (Dec 2026, `docs/DENETIM.md` › Akıcılık): measured on an emulator instead of read. Expo Router (SDK 58) ignores
+  `freezeOnBlur`, so every screen behind the room redrew on each gift: screens left behind use `HoldApp`. Decorative loops go
+  on the shared clock (`lib/beat.ts`), never their own `Animated.loop`; Skia's `usePathValue` redraws every frame
+  (`fx/step-path.native.ts` instead); `toLocaleString('tr-TR')` costs about 1 ms on Hermes (`lib/fast-tr.ts`).

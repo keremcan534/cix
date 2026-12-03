@@ -6,8 +6,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { NavigationContext } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
-import { Animated, AppState, Easing, Image, Platform, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useCallback, useContext, useState, useSyncExternalStore } from 'react';
+import { Animated, AppState, Image, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Avatar } from '@/components/ui';
@@ -27,6 +27,8 @@ import {
   type HeartTier,
   type HeartView,
 } from '@/lib/heart-tiers';
+import { useCycle, type Cycle } from '@/lib/beat';
+import { useInSight } from '@/lib/motion-scope';
 import { useSettings } from '@/store';
 import { makeStyles } from '@/theme';
 
@@ -40,7 +42,6 @@ const HEART_ART: Partial<Record<HeartTier['id'], number>> = {
   beat: require('../../assets/sicaklik/sicaklik-kor.png'),
   crown: require('../../assets/sicaklik/sicaklik-sonmeyen.png'),
 };
-const NATIVE = Platform.OS !== 'web';
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 
 /** One of the two people on the line. */
@@ -84,30 +85,24 @@ function useOnScreen() {
 }
 
 /** The loop everything a heart draws moves on (0 to 1, over and over); null while the heart stands still. */
-function useHeartLoop(tier: HeartTier, still = false): Animated.Value | null {
+function useHeartLoop(tier: HeartTier, still = false): Cycle | null {
   const settings = useSettings();
   const onScreen = useOnScreen();
-  const moving = !still && onScreen && heartMoves(tier, settings);
-  const [t] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (!moving) return;
-    t.setValue(0);
-    const loop = Animated.loop(Animated.timing(t, { toValue: 1, duration: tier.periodMs, easing: Easing.linear, useNativeDriver: NATIVE }));
-    loop.start();
-    return () => loop.stop();
-  }, [moving, t, tier.periodMs]);
+  const inSight = useInSight();
+  const moving = !still && onScreen && inSight && heartMoves(tier, settings);
+  const t = useCycle(tier.periodMs, moving);
   return moving ? t : null;
 }
 
 /** A curve on the loop; its value at rest (the loop's start) while the heart stands still. */
-const on = (t: Animated.Value | null, c: Curve) => (t ? t.interpolate(c) : c.outputRange[0]);
+const on = (t: Cycle | null, c: Curve) => (t ? t.interpolate(c) : c.outputRange[0]);
 /** The heart's size curve, softened by `k` (a badge with text grows less than a bare heart). */
 const softened = (c: Curve, k: number): Curve => ({ inputRange: c.inputRange, outputRange: c.outputRange.map((v) => 1 + (v - 1) * k) });
 
 // --- The pieces around a heart -------------------------------------------------------------------------------
 
 /** The light around a `size` box, centered on it (place it first in that box). */
-function Glow({ tier, size, t, strength = 1 }: { tier: HeartTier; size: number; t: Animated.Value | null; strength?: number }) {
+function Glow({ tier, size, t, strength = 1 }: { tier: HeartTier; size: number; t: Cycle | null; strength?: number }) {
   if (!tier.glow) return null;
   const g = size * 2.2;
   const c = glowCurve(tier.motion);
@@ -116,7 +111,7 @@ function Glow({ tier, size, t, strength = 1 }: { tier: HeartTier; size: number; 
 }
 
 /** The top look: a gold ring leaves the heart at each beat. */
-function Ripple({ tier, size, t }: { tier: HeartTier; size: number; t: Animated.Value | null }) {
+function Ripple({ tier, size, t }: { tier: HeartTier; size: number; t: Cycle | null }) {
   if (!tier.rim || !t) return null;
   const r = rippleCurves();
   return (
@@ -127,7 +122,7 @@ function Ripple({ tier, size, t }: { tier: HeartTier; size: number; t: Animated.
 }
 
 /** Small flames rising from a `size` box (the beat and the top looks), only while it moves. */
-function Particles({ tier, size, t }: { tier: HeartTier; size: number; t: Animated.Value | null }) {
+function Particles({ tier, size, t }: { tier: HeartTier; size: number; t: Cycle | null }) {
   if (!t || tier.particles === 0) return null;
   const p = Math.max(7, Math.round(size * 0.42));
   const rise = size * 1.15;
@@ -153,7 +148,7 @@ function Particles({ tier, size, t }: { tier: HeartTier; size: number; t: Animat
  * The flame in its level's look: its picture, a light around it, and what it does (breathes, swells, beats, small
  * flames rising; a gold ring at the top). `t`: a loop to move on (the line's), else it runs its own.
  */
-export function HeartGlyph({ level, size = 22, t: outer, still }: { level: number; size?: number; t?: Animated.Value | null; still?: boolean }) {
+export function HeartGlyph({ level, size = 22, t: outer, still }: { level: number; size?: number; t?: Cycle | null; still?: boolean }) {
   const tier = heartTier(level);
   const own = useHeartLoop(tier, still || outer !== undefined);
   const t = outer !== undefined ? outer : own;
@@ -194,7 +189,7 @@ const BADGE = {
 } as const;
 
 /** Sıcaklık's "7": a pill in its look's colour with a flame. `still` for lists (one row after another needs no motion). */
-export function HeartBadge({ level, size = 'sm', t: outer, still, style }: { level: number; size?: keyof typeof BADGE; t?: Animated.Value | null; still?: boolean; style?: StyleProp<ViewStyle> }) {
+export function HeartBadge({ level, size = 'sm', t: outer, still, style }: { level: number; size?: keyof typeof BADGE; t?: Cycle | null; still?: boolean; style?: StyleProp<ViewStyle> }) {
   const s = useStyles();
   const tier = heartTier(level);
   const own = useHeartLoop(tier, still || outer !== undefined);

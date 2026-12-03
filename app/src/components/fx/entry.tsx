@@ -6,7 +6,7 @@
 // Everything animates transform/opacity on the native driver. With "reduce motion" the banner just
 // fades in and out, without travel, flashes or particles.
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { Text } from '@/components/text';
@@ -55,7 +55,9 @@ export const ENTRY_LOOKS: Record<EntryFx, Look> = {
 const TOTAL_MS = 3200;
 const BURST = 12;
 
-export function EntryEffect({ show, still, onDone, top = 104 }: { show: EntryShow; still?: boolean; onDone?: () => void; top?: number }) {
+/** Drawn again only when its own props change, not with every draw of the room. */
+export const EntryEffect = memo(EntryEffectView);
+function EntryEffectView({ show, still, onDone, top = 104 }: { show: EntryShow; still?: boolean; onDone?: () => void; top?: number }) {
   const { width } = useWindowDimensions();
   const look = ENTRY_LOOKS[show.fx];
   const colors = show.colors ? ([show.colors[0], show.colors[1], look.colors[2]] as const) : look.colors;

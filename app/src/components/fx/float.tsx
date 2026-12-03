@@ -2,12 +2,13 @@
 // small contact shadow, and on cards it is bigger than the card and breaks out over its top edge. Each item
 // gets its own hue, so a grid reads as a set of different things instead of one repeated tile.
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, Image, View, type StyleProp, type ViewStyle } from 'react-native';
+import { memo, useMemo, type ReactNode } from 'react';
+import { Animated, Image, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import { EdgeLight, PressableScale } from '@/components/fx/surface';
 import { LuxeFace, luxeMinWidth, type LuxeFaceName } from '@/components/luxe-face';
+import { swing, useCycle } from '@/lib/beat';
 import { useSettings } from '@/store';
 import { fonts, makeStyles, useTheme } from '@/theme';
 
@@ -20,31 +21,20 @@ export const hueAt = (i: number) => HUES[i % HUES.length];
 export type IconSource = { source?: number; emoji?: string };
 
 /** A 3D icon (or emoji) floating on its own light. `bob` lets it hover gently (off with reduceMotion). */
+/** One float up and back (ms). */
+const BOB_MS = 3400;
 // Memoized: plain-value props; settings come from their own context.
 export const FloatIcon = memo(FloatIconBase);
 function FloatIconBase({ source, emoji, size = 48, hue = HUES[3], bob = false, delay = 0 }: IconSource & { size?: number; hue?: string; bob?: boolean; delay?: number }) {
   const settings = useSettings();
   const s = useStyles();
-  const still = !bob || settings.reduceMotion;
-  const [t] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (still) return;
-    const ease = Easing.inOut(Easing.sin);
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(t, { toValue: 1, duration: 1700, easing: ease, useNativeDriver: true }),
-        Animated.timing(t, { toValue: 0, duration: 1700, easing: ease, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [still, t, delay]);
-  const translateY = t.interpolate({ inputRange: [0, 1], outputRange: [0, -size * 0.07] });
+  const t = useCycle(BOB_MS, bob && !settings.reduceMotion, (1 - (delay % BOB_MS) / BOB_MS) % 1);
+  const translateY = useMemo(() => swing(t, 0, -size * 0.07), [t, size]);
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Halo size={size} hue={hue} />
-      <View style={[s.contact, { width: size * 0.5, height: Math.max(3, size * 0.06), bottom: size * 0.03 }]} />
+      {/* The contact shadow is a picture: a blurred one under a bobbing icon was blurred again at every step. */}
+      <Image source={GLOW} resizeMode="stretch" style={[s.contact, { width: size * 0.5 + 26, height: Math.max(3, size * 0.06) + 20, bottom: size * 0.03 - 10 }]} />
       <Animated.View style={{ transform: [{ translateY }] }}>
         {source ? (
           <Image source={source} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
@@ -135,7 +125,7 @@ const TONES: Record<'money' | 'action' | 'locked', { face: LuxeFaceName; ink: st
 const useStyles = makeStyles(({ dark }) => ({
   glow: { position: 'absolute', pointerEvents: 'none' },
   // The contact shadow is softer and navy on paper, where a black blot would look muddy.
-  contact: { position: 'absolute', alignSelf: 'center', borderRadius: 999, backgroundColor: dark ? 'rgba(0,0,0,0.22)' : 'rgba(64,20,40,0.12)', boxShadow: dark ? '0 0 10px 5px rgba(0,0,0,0.28)' : '0 0 10px 5px rgba(64,20,40,0.10)' },
+  contact: { position: 'absolute', alignSelf: 'center', tintColor: dark ? '#000000' : '#401428', opacity: dark ? 0.5 : 0.22 },
   emoji: { textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 6 },
   card: { flexGrow: 1, borderRadius: 22, borderWidth: 1, padding: 14, gap: 6 },
   icon: { position: 'absolute', pointerEvents: 'none' },

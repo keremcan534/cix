@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, FlatList, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, FlatList, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LoadError } from '@/components/load-error';
@@ -10,6 +10,7 @@ import { Text } from '@/components/text';
 import { RECHARGE_PACKS, type RechargePack } from '@/data/status';
 import { goBack } from '@/lib/nav';
 import { showAlert } from '@/lib/alert';
+import { swing, useCycle } from '@/lib/beat';
 import { useApp, useSettings } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { SCENES } from '@/components/fx/scenes';
@@ -429,19 +430,8 @@ function PackTile({
   const plus = (bonus ?? 0) + (extra ?? 0) + (campaign?.extra ?? 0);
   const pct = bonusPct(coins, plus);
   const [press] = useState(() => new Animated.Value(1));
-  const [bob] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (calm) return;
-    const a = Animated.loop(
-      Animated.sequence([
-        Animated.delay((index % 3) * 220),
-        Animated.timing(bob, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(bob, { toValue: 0, duration: 1300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
-    );
-    a.start();
-    return () => a.stop();
-  }, [calm, bob, index]);
+  const t = useCycle(2700, !calm, (2 - (index % 3)) * 0.08);
+  const bob = useMemo(() => swing(t, 2, -4), [t]);
   const sink = (to: number) => Animated.spring(press, { toValue: to, friction: 5, tension: 260, useNativeDriver: true }).start();
   return (
     <Pressable
@@ -480,7 +470,7 @@ function PackTile({
             </View>
             <View style={styles.artBox}>
               <View style={[styles.halo, { backgroundColor: look.halo, boxShadow: `0 0 26px 10px ${look.halo}` }]} />
-              <Animated.View style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [2, -4] }) }] }}>
+              <Animated.View style={{ transform: [{ translateY: bob }] }}>
                 <GlintIcon source={coinPackArtOf(coins)} size={60} every={3400 + (index % 4) * 300} delay={index * 420} />
               </Animated.View>
             </View>

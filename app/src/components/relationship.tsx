@@ -6,8 +6,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Image, Modal, Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KalpHeart } from '@/components/kalp-heart';
@@ -17,6 +17,7 @@ import { Text, TextInput } from '@/components/text';
 import { Avatar } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { ApiError } from '@/lib/api';
+import { useCycle } from '@/lib/beat';
 import { message } from '@/lib/live';
 import { liveEndBond, liveRequestBond } from '@/lib/live/bonds';
 import { loadEndPreview, useRelationshipMe } from '@/lib/live/relationships';
@@ -162,19 +163,12 @@ export function AwardChip({ award }: { award: RelAward }) {
 function LinkLight({ endless = false }: { endless?: boolean }) {
   const settings = useSettings();
   const calm = settings.reduceMotion || settings.effectsOff;
-  const [run] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (calm) return;
-    // Lv9 Sonsuzluk bağlantısı: the light never rests (no pause between runs, a little faster).
-    const loop = Animated.loop(
-      Animated.sequence([Animated.timing(run, { toValue: 1, duration: endless ? 1100 : 1600, easing: endless ? Easing.linear : Easing.inOut(Easing.quad), useNativeDriver: true }), Animated.delay(endless ? 0 : 900)]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [calm, run, endless]);
+  // Lv9 Sonsuzluk bağlantısı: the light never rests (no pause between runs, a little faster).
+  const t = useCycle(endless ? 1100 : 2500, !calm);
+  const run = useMemo(() => t.interpolate(endless ? { inputRange: [0, 1], outputRange: [-36, 160] } : { inputRange: [0, 0.08, 0.16, 0.32, 0.48, 0.56, 0.64, 1], outputRange: [-36, -24, 13, 62, 111, 148, 160, 160] }), [t, endless]);
   if (calm) return null;
   return (
-    <Animated.View pointerEvents="none" style={{ position: 'absolute', top: -2, bottom: -2, width: 36, transform: [{ translateX: run.interpolate({ inputRange: [0, 1], outputRange: [-36, 160] }) }] }}>
+    <Animated.View pointerEvents="none" style={{ position: 'absolute', top: -2, bottom: -2, width: 36, transform: [{ translateX: run }] }}>
       <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.95)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex: 1, borderRadius: 3 }} />
     </Animated.View>
   );

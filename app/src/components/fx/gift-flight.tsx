@@ -3,7 +3,7 @@
 // Transform/opacity only, on the native driver; callers skip it when effects are off or motion is reduced.
 // `hold`: the gift first shows big where it starts (the screen's middle, Güncelleme 8) for that long, then every copy
 // of one send leaves at once.
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
@@ -28,6 +28,7 @@ export type Flight = {
   hold?: number;
 };
 
+const GLOW = require('../../../assets/fx/glow.png');
 const FLY_MS = 760;
 const LAND_MS = 520;
 const SIZE = 44;
@@ -42,7 +43,9 @@ export function GiftFlights({ flights, onDone }: { flights: Flight[]; onDone: (k
   );
 }
 
-function GiftFlight({ flight, onDone }: { flight: Flight; onDone: (key: string) => void }) {
+/** Drawn once: the room draws itself again on every gift, and a new set of moving values each time cost it frames. */
+const GiftFlight = memo(GiftFlightView, (a, b) => a.flight === b.flight);
+function GiftFlightView({ flight, onDone }: { flight: Flight; onDone: (key: string) => void }) {
   const [t] = useState(() => new Animated.Value(0));
   const [land] = useState(() => new Animated.Value(0));
   const hold = flight.hold ?? 0;
@@ -51,7 +54,7 @@ function GiftFlight({ flight, onDone }: { flight: Flight; onDone: (key: string) 
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
-  });
+  }, [onDone]);
   useEffect(() => {
     const a = Animated.sequence([
       Animated.delay(flight.delay),
@@ -117,9 +120,12 @@ function GiftFlight({ flight, onDone }: { flight: Flight; onDone: (key: string) 
   );
 }
 
+/** The burst's golden light: a picture, as a blurred shadow is blurred again on every frame it grows. */
+const GLOW_SIZE = 340;
+
 const s = StyleSheet.create({
   abs: { position: 'absolute' },
-  glow: { width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(255,210,90,0.55)', boxShadow: '0 0 60px rgba(255,200,80,0.9)' },
+  glow: { width: GLOW_SIZE, height: GLOW_SIZE, tintColor: '#FFD25A' },
   burstCount: { width: 120, textAlign: 'center', color: '#FFE27A', fontSize: 30, fontWeight: '900', fontStyle: 'italic', textShadowColor: 'rgba(120,40,0,0.9)', textShadowRadius: 6 },
   box: { position: 'absolute', left: 0, top: 0, width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
   emoji: { fontSize: 36, lineHeight: 44 },
@@ -152,16 +158,50 @@ function GiftPic({ giftId, emoji, size }: { giftId?: string; emoji: string; size
 }
 
 /**
+ * A ring of `n` copies round the middle. The ring itself moves (one view opening, turning and fading), its copies only
+ * stand on it: a burst used to move twenty views, five values each, and a run of sends hundreds.
+ */
+function CopyRing({ t, burst, n, radius, size, from, turn }: { t: Animated.Value; burst: Burst; n: number; radius: number; size: number; from: number; turn: number }) {
+  const out = t.interpolate({ inputRange: [0, from, 1], outputRange: [0, 0, 1], extrapolate: 'clamp' });
+  const box = 2 * radius + size;
+  return (
+    <Animated.View
+      style={[
+        s.abs,
+        {
+          left: burst.at.x - box / 2,
+          top: burst.at.y - box / 2,
+          width: box,
+          height: box,
+          opacity: t.interpolate({ inputRange: [0, from, from + 0.15, 0.85, 1], outputRange: [0, 0, 1, 1, 0], extrapolate: 'clamp' }),
+          transform: [{ rotate: t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${turn}deg`] }) }, { scale: out.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.12, 0.66, 1] }) }],
+        },
+      ]}
+    >
+      {Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * Math.PI * 2;
+        return (
+          <View key={i} style={[s.abs, { left: radius + Math.cos(a) * radius, top: radius + Math.sin(a) * radius, width: size, height: size }]}>
+            <GiftPic giftId={burst.giftId} emoji={burst.emoji} size={size} />
+          </View>
+        );
+      })}
+    </Animated.View>
+  );
+}
+
+/**
  * A golden glow opens behind the gift, which springs up big in the middle; two rings of copies swirl out around it
  * and fade; ×count under it when more than one each. Over by `ms`, when the copies leave for the seats.
  */
-function GiftBurst({ burst, onDone }: { burst: Burst; onDone: (key: string) => void }) {
+const GiftBurst = memo(GiftBurstView, (a, b) => a.burst === b.burst);
+function GiftBurstView({ burst, onDone }: { burst: Burst; onDone: (key: string) => void }) {
   const [t] = useState(() => new Animated.Value(0));
   const [big] = useState(() => new Animated.Value(0));
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
-  });
+  }, [onDone]);
   useEffect(() => {
     const a = Animated.parallel([
       Animated.timing(t, { toValue: 1, duration: burst.ms, easing: Easing.out(Easing.quad), useNativeDriver: true }),
@@ -171,51 +211,24 @@ function GiftBurst({ burst, onDone }: { burst: Burst; onDone: (key: string) => v
     return () => a.stop();
   }, [t, big, burst.ms, burst.key]);
   const { x, y } = burst.at;
-  const ring = (n: number, radius: number, size: number, from: number, turn: number) =>
-    Array.from({ length: n }, (_, i) => {
-      const a = (i / n) * Math.PI * 2;
-      const out = t.interpolate({ inputRange: [0, from, 1], outputRange: [0, 0, 1], extrapolate: 'clamp' });
-      return (
-        <Animated.View
-          key={`${radius}-${i}`}
-          style={[
-            s.abs,
-            {
-              left: x - size / 2,
-              top: y - size / 2,
-              width: size,
-              height: size,
-              opacity: t.interpolate({ inputRange: [0, from, from + 0.15, 0.85, 1], outputRange: [0, 0, 1, 1, 0], extrapolate: 'clamp' }),
-              transform: [
-                { rotate: t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${turn}deg`] }) },
-                { translateX: Animated.multiply(out, Math.cos(a) * radius) },
-                { translateY: Animated.multiply(out, Math.sin(a) * radius) },
-                { scale: out.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.3, 1.15, 0.9] }) },
-              ],
-            },
-          ]}
-        >
-          <GiftPic giftId={burst.giftId} emoji={burst.emoji} size={size} />
-        </Animated.View>
-      );
-    });
   return (
     <>
       {/* The glow: a soft golden disc that opens and fades. */}
-      <Animated.View
+      <Animated.Image
+        source={GLOW}
         style={[
           s.abs,
           s.glow,
           {
-            left: x - 110,
-            top: y - 110,
-            opacity: t.interpolate({ inputRange: [0, 0.2, 0.75, 1], outputRange: [0, 0.75, 0.55, 0] }),
+            left: x - GLOW_SIZE / 2,
+            top: y - GLOW_SIZE / 2,
+            opacity: t.interpolate({ inputRange: [0, 0.2, 0.75, 1], outputRange: [0, 1, 0.8, 0] }),
             transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1.5] }) }],
           },
         ]}
       />
-      {ring(RING, 104, 30, 0.12, 40)}
-      {ring(Math.max(6, Math.min(RING, burst.copies * 2)), 62, 36, 0.05, -30)}
+      <CopyRing t={t} burst={burst} n={RING} radius={104} size={30} from={0.12} turn={40} />
+      <CopyRing t={t} burst={burst} n={Math.max(6, Math.min(RING, burst.copies * 2))} radius={62} size={36} from={0.05} turn={-30} />
       <Animated.View
         style={[
           s.abs,

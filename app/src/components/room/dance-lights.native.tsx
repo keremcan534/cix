@@ -3,13 +3,16 @@
 // sparkles rising. Each level brings its colours, one more beam and more sparkles; a level gained bursts in a ring of
 // light with confetti. Decoration only, never catching a tap. A phone that drops frames first keeps the floor alone
 // (`lite`), then none of it (onSlow: the gradient under it stays). The web build draws nothing (dance-lights.tsx).
-import { BlurMask, Canvas, Fill, Path, Shader, Skia, useClock, usePathValue } from '@shopify/react-native-skia';
+import { Canvas, Fill, Path, Shader, Skia } from '@shopify/react-native-skia';
 import { useEffect, useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 import { Easing, runOnJS, useDerivedValue, useFrameCallback, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { makeRising, seeded } from '@/components/fx/rising';
+import { useStepPath } from '@/components/fx/step-path.native';
 import { danceLook, type DanceLightsProps } from '@/components/room/dance-look';
+import { useInSight } from '@/lib/motion-scope';
+import { useStepClock } from '@/lib/step-clock';
 
 const LIGHTS = Skia.RuntimeEffect.Make(`
 uniform float2 res;
@@ -76,7 +79,7 @@ const rgb = (hex: string) => {
 const BURST_MS = 1900;
 
 export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsProps) {
-  const clock = useClock();
+  const clock = useStepClock(useInSight());
   const look = danceLook(level);
   const colors = useMemo(() => look.lights.map(rgb), [look]);
   const sparks = SPARKS[Math.min(Math.max(level, 1), SPARKS.length) - 1];
@@ -107,7 +110,7 @@ export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsPro
   }, [burst, bang]);
 
   const uniforms = useDerivedValue(() => ({ res: [w, h], beat: beat.value, beams: lite.value > 0 ? 0 : beams, burst: bang.value, c1: colors[0], c2: colors[1], c3: colors[2] }));
-  const motes = usePathValue((b) => {
+  const motes = useStepPath(clock, (b) => {
     'worklet';
     const t = clock.value;
     const n = lite.value > 0 ? Math.min(12, sparks) : sparks;
@@ -129,17 +132,16 @@ export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsPro
       b.addCircle(w / 2 + Math.cos(c.a) * c.v * u * w * 0.62, h * 0.72 + Math.sin(c.a) * c.v * u * h * 1.1 + u * u * h * 0.75, c.size * Math.min(1, left * 2.4));
     }
   };
-  const p0 = usePathValue(flown(pieces[0].at));
-  const p1 = usePathValue(flown(pieces[1].at));
-  const p2 = usePathValue(flown(pieces[2].at));
+  const p0 = useStepPath(clock, flown(pieces[0].at));
+  const p1 = useStepPath(clock, flown(pieces[1].at));
+  const p2 = useStepPath(clock, flown(pieces[2].at));
   return (
     <Canvas style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
       <Fill>
         <Shader source={LIGHTS} uniforms={uniforms} />
       </Fill>
-      <Path path={motes} color={look.lights[2]} opacity={0.85}>
-        <BlurMask blur={3} style="solid" />
-      </Path>
+      <Path path={motes} style="stroke" strokeWidth={5} color={look.lights[2]} opacity={0.2} />
+      <Path path={motes} color={look.lights[2]} opacity={0.85} />
       <Path path={p0} color={look.lights[0]} />
       <Path path={p1} color={look.lights[1]} />
       <Path path={p2} color={look.lights[2]} />

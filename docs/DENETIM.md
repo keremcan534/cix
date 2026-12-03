@@ -193,8 +193,8 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
 ## Akıcılık (25 Kasım 2026, sahipler "çoğu yerde kasma var" dedi)
 
 Kod taraması yapıldı (telefonda ölçülmedi). Yapılanlar:
-- Arkada kalan ekranlar ve görünmeyen sekmeler donduruluyor (`freezeOnBlur`): uygulamanın ortak durumu sık değişiyor
-  (jeton, mesaj, odanın saniyeleri) ve yığındaki her ekran görünmeden yeniden çiziliyordu.
+- Arkada kalan ekranlar ve görünmeyen sekmeler dondurulmak istendi (`freezeOnBlur`). **Bu hiç çalışmadı:** Expo Router'ın
+  bu sürümü (SDK 58) ayarı yok sayıyor. 3 Aralık 2026'da kendi yöntemimizle yapıldı (aşağıda).
 - İnternetten gelen fotoğraflar çizildiği boyda açılıyor (`resizeMethod="resize"`): 800 piksellik oda kapağı 84 dp
   kutuda, 640 piksellik yüz 44 dp halkada tam boy açılıyordu.
 - Odalar listesi 6 saniyede bir okunuyor; artık değişmeyen oda satırı yeniden çizilmiyor, hiç değişmeyen liste ekranı
@@ -204,9 +204,37 @@ Kod taraması yapıldı (telefonda ölçülmedi). Yapılanlar:
 26 Kasım 2026'daki ikinci tur (oyun ekranları ve kazanç gösterileri) eski oyunlar içindi; oyunlar 28 Kasım 2026'da
 APK'dan çıktı, 30 Kasım 2026'da sunucudan silindi.
 
-Kalanlar (sonraki iş, daha büyük): ortak durumun (`store.tsx`, 144 kullanıcı) parçalara bölünmesi; oda ekranında
-koltukların ve sohbetin yalnız kendi değişikliğinde çizilmesi (4.800 satırlık tek bileşen, konuşma her değiştiğinde
-hepsi çiziliyor); fotoğraflar için `expo-image` ve sunucudan küçük boy; cüzdandaki sürekli çalışan Skia efekti.
+Kalanlar (sonraki iş, daha büyük): ortak durumun (`store.tsx`, 144 kullanıcı) parçalara bölünmesi; fotoğraflar için
+`expo-image` ve sunucudan küçük boy.
+
+### 3 Aralık 2026: ölçülerek yapılan tur (yeni APK)
+
+Bu kez Android'de (bilgisayardaki sanal telefonda) ölçüldü. Bulunanlar ve yapılanlar:
+
+- **Süsler ekranı hiç rahat bırakmıyordu.** Her çerçeve, hale, kalp ve parıltı kendi döngüsünü çalıştırıyordu; ekran boş
+  dururken bile saniyede 60 kez yeniden çiziliyordu. Artık hepsi tek saatte, saniyede 30 adım (`lib/beat.ts`).
+  Görünmeyen yerdekiler durur (`lib/motion-scope.tsx`): başka sekme, arkada kalan ekran, küçültülmüş oda, tam ekran pencere.
+- **Arkadaki ekranlar her hediyede çiziliyordu.** Odadayken arkada duran Odalar listesi, oda kadar yük getiriyordu. Arkada
+  kalan ekran artık uygulamanın son durumunu bekler, öne gelince yetişir (`store.tsx` `HoldApp`). Arama, Hemen Tanış ve oda
+  sayfası bundan ayrı: onlar arkada da çalışır.
+- **Sayı yazmak pahalıydı.** Telefonda bir fiyatı "1.999" diye yazdırmak yaklaşık 1 ms sürüyordu; bir hediye kutusunda
+  onlarcası var. Türkçe sayı ve harf yazımı artık uygulamanın içinde (`lib/fast-tr.ts`; sonuç birebir aynı, testi var).
+- **Ses dalgaları:** çizim kitaplığındaki bir hata yüzünden her dalga hiç durmadan çiziliyordu (`fx/step-path.native.ts`).
+  Beş klasik dalga artık hafif resimlerle; çok kişi konuşunca dalgaların adımı seyrekleşir.
+- **Koltuklar, hediye kutusu, hediye gösterileri, profil fotoğrafı:** yalnız kendi değeri değişince çizilir.
+- **Hareketli çerçeve:** aynı anda en çok 6 tanesi oynar, kalanlar yavaşça nefes alır. Biri koltuktan kalkınca sıradaki oynar.
+
+Ölçüm (aynı sanal telefon, ilk sürüm → son sürüm; işlemci yükü, %100 = bir çekirdek):
+
+| Durum | Önce | Sonra |
+| --- | --- | --- |
+| Hediye kombosuna hızlı basmak: uygulamanın beyni (JS) | 73 | 28 |
+| Aynı anda: toplam | 198 | 107 |
+| Çerçeveli, dalgalı, konuşan oda + hediye patlaması + giriş efekti | 210 | 103 |
+| Beş kişi dalgayla konuşuyor | 124 | 53 |
+| Odalar ekranı, hiç dokunmadan | 60 | 29 |
+
+Gerçek telefonda ve sahiplerin kendi hediye videolarıyla ölçülmedi.
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 

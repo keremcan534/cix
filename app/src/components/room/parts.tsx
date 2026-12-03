@@ -53,7 +53,7 @@ export const ROLE_RANK: Record<RoomRole, number> = { owner: 3, admin: 2, member:
 
 export { VOICE_RING } from '@/components/room/voice-wave';
 
-export function Seat({
+function SeatView({
   index,
   userId,
   gender,
@@ -91,6 +91,8 @@ export function Seat({
 }: {
   /** The seated person's Rütbe (badge after the name), as the server says others see it. */
   rank?: RankLook | null;
+  /** What the seat shows of its person (`seatFace`), so a new name or photo draws it again. */
+  face?: string;
   index: number;
   userId: string | null;
   /** The seated person's gender, for the speaking ring's color (VOICE_RING). */
@@ -157,8 +159,11 @@ export function Seat({
   mini?: boolean;
   /** Entering the room the mics come in one after another, like a wave: this seat's wait (ms). */
   enterDelay?: number;
-  onPress: () => void;
+  /** Told which seat, so the room passes the same function to every seat on every draw (Seat below). */
+  onPress: (index: number) => void;
 }) {
+  // The name's frame, badge and crown pictures may come from the team's catalog.
+  useLiveCatalog();
   const speaking = useTalking(talkers, userId);
   // The ring around a speaker grows and glows with their voice (lib/live/voice-level). The demo's rooms have no
   // voices: while someone "talks" there, the level flickers the way speech does.
@@ -229,7 +234,7 @@ export function Seat({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onPress(index)}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
       accessibilityRole="button"
@@ -331,6 +336,36 @@ export function Seat({
     </Pressable>
   );
 }
+
+/** The same values, small objects included (a bond's link, a Rütbe look): a new object with the same words is the same. */
+const same = (a: unknown, b: unknown, depth = 2): boolean => {
+  if (Object.is(a, b)) return true;
+  if (!depth || typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => same(x[k], y[k], depth - 1));
+};
+const SEAT_OBJECTS = new Set(['rank', 'staff', 'bondLink', 'bondKnot']);
+
+/**
+ * A mic of the room. The room draws itself again on every message, gift and opened sheet; a seat whose own values are
+ * the same isn't drawn again with it (25 framed faces each time was most of a busy room's work). What a seat shows of
+ * its person comes from the app's people list, not from its props: `seatFace` puts it in the props (`face`).
+ */
+export const Seat = memo(SeatView, (a, b) => {
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+  for (const k of keys) if (!(SEAT_OBJECTS.has(k) ? same(x[k], y[k], 3) : Object.is(x[k], y[k]))) return false;
+  return true;
+});
+/** What a seat shows of its person (name, photo, tick, ring colour) in one value: the seat is drawn again when it changes. */
+export const seatFace = (userId: string | null): string => {
+  if (!userId) return '';
+  const u = userById(userId);
+  return [u.name, u.avatar, u.verified, u.gender, u.showGender].join('|');
+};
 
 /** Big gifts get a stronger (still short) bump. */
 const BIG_PK_GIFT = 1_000;

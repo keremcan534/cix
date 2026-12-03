@@ -4,11 +4,13 @@
 // takes its place: the moving one when motion may play, else the still one. A panel heart with no moving
 // picture beats softly (faster and a little bigger at higher levels); every heart stands still with "Animasyonları azalt" or "Efektleri kapat"; the level's number
 // is never part of the picture (spec §9): callers write it beside.
-import { useEffect, useState } from 'react';
-import { Animated, Easing, Image, View } from 'react-native';
+import { useMemo } from 'react';
+import { Animated, Image, View } from 'react-native';
 
+import { useCycle } from '@/lib/beat';
 import { useHeartLooks } from '@/lib/live/relationships';
 import { lookAt } from '@/lib/relationship-view';
+import { useInSight } from '@/lib/motion-scope';
 import { useSettings } from '@/store';
 
 /** Each level's moving heart, the same heart standing still, and the small one for lists. */
@@ -35,26 +37,17 @@ export const kalpArt = (level: number, small = false) => artOf(level)[small ? 2 
 export function KalpHeart({ level, size, small = false, still = false }: { level: number; size: number; small?: boolean; still?: boolean }) {
   const settings = useSettings();
   const looks = useHeartLooks();
-  const calm = still || small || settings.reduceMotion || settings.effectsOff;
+  // Out of sight (another screen or a full-screen window over it) it rests, its moving picture too.
+  const inSight = useInSight();
+  const calm = still || small || settings.reduceMotion || settings.effectsOff || !inSight;
   const look = lookAt(looks, level);
   const panel = !!look;
-  const [beat] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (calm || !panel) {
-      beat.setValue(0);
-      return;
-    }
-    const period = Math.max(900, 2200 - level * 120);
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(beat, { toValue: 1, duration: period * 0.35, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-        Animated.timing(beat, { toValue: 0, duration: period * 0.65, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [calm, level, beat, panel]);
-  const scale = beat.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03 + Math.min(10, level) * 0.004] });
+  const t = useCycle(Math.max(900, 2200 - level * 120), !calm && panel);
+  // Quick out, slow back.
+  const scale = useMemo(() => {
+    const up = 0.03 + Math.min(10, level) * 0.004;
+    return t.interpolate({ inputRange: [0, 0.12, 0.35, 0.6, 0.85, 1], outputRange: [1, 1 + up * 0.6, 1 + up, 1 + up * 0.6, 1 + up * 0.12, 1] });
+  }, [t, level]);
   // The app's own heart plays its moving picture; the panel's beats here when it has none.
   const plays = !calm && !look;
   const uri = look ? (calm ? (look.art ?? look.motion) : (look.motion ?? look.art)) : null;
