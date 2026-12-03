@@ -69,14 +69,14 @@ export function Glow({ on, radius, color = GOLD.base, children }: { on: boolean;
 }
 
 const AT: Record<Place, ViewStyle> = {
-  bottom: { left: 0, right: 0, bottom: -4 },
-  top: { left: 0, right: 0, top: -8 },
-  left: { left: -4, top: '33%' },
-  right: { right: -4, top: '33%' },
+  bottom: { left: 0, right: 0, bottom: -8 },
+  top: { left: 0, right: 0, top: 0 },
+  left: { left: -12, top: '38%' },
+  right: { right: -12, top: '38%' },
 };
 const s = StyleSheet.create({
-  stage: { flex: 1, minHeight: 250, paddingHorizontal: 6, paddingTop: 16, paddingBottom: 26 },
-  over: { position: 'absolute', left: 6, right: 6, top: 16, bottom: 26 },
+  stage: { flex: 1, minHeight: 250, paddingHorizontal: 6, paddingTop: 36, paddingBottom: 30 },
+  over: { position: 'absolute', left: 6, right: 6, top: 36, bottom: 30 },
   seat: { position: 'absolute', alignItems: 'center' },
   glow: { position: 'absolute', left: -4, right: -4, top: -4, bottom: -4, borderWidth: 2 },
 });

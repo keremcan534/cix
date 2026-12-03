@@ -18,7 +18,7 @@ import { signatureOf } from '../game-provider-rules.mjs';
 import { weekStartOf } from '../host-bonus-rules.mjs';
 
 // Locks of 0 days: gifted diamonds can leave at once, so Çevir and diamond sales run on them too.
-const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com' });
+const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com' });
 const { call, signUp } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;
 const ok = async (p, what) => {

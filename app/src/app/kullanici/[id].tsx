@@ -41,6 +41,7 @@ import {
   type GuardEntry,
 } from '@/components/profile-design';
 import { CoverPhoto } from '@/components/cover-photo';
+import { CoverPills, RoomPill, VoicePill } from '@/components/cover-pills';
 import { bondDays } from '@/data/bonds';
 import { privacyOf } from '@/data/privacy';
 import { countryArt } from '@/data/rooms-ui';
@@ -60,6 +61,7 @@ import {
   vehiclesOf,
   wealthCharmOf,
 } from '@/data/profile';
+import { useRoomSession } from '@/lib/room-session';
 import { followRoute, presenceOf, type Presence } from '@/data/presence';
 import { showAlert } from '@/lib/alert';
 import { callsAvailable, liveCalls, liveGift, liveMode, loadRooms, message, toServer } from '@/lib/live';
@@ -107,7 +109,7 @@ import { MarkLayer, OwnMarkNote } from '@/components/profile-mark';
 import { keepingMarks, keptLine, parseMarkNote } from '@/lib/profile-marks';
 import { photoMarksOf } from '@/lib/live/marks-live';
 import { serverNow } from '@/lib/sanction-time';
-import { VoiceCard, VoiceRecorderSheet } from '@/components/voice-intro';
+import { VoiceRecorderSheet } from '@/components/voice-intro';
 import { PrivateAlbumCard } from '@/components/private-album';
 import { removeVoiceIntro, saveVoiceIntro } from '@/lib/live/voice-intro';
 import { dropDemoVoice, keepDemoVoice, useDemoVoice } from '@/lib/voice-intro-store';
@@ -706,6 +708,15 @@ function UserProfile() {
   // already applied; one-to-one calls never shown); the demo: its sample rooms and calls.
   const here = live ? counts?.room : null;
   const presence: Presence = live ? (here ? { kind: 'room', roomId: here.id, title: here.title, locked: here.locked } : null) : priv.showCurrentRoom ? presenceOf(user.id) : null;
+  const { session } = useRoomSession();
+  // Mine: the room I am in on this phone.
+  const roomPill = isMe
+    ? session && session.status !== 'ended'
+      ? { title: session.title, locked: false, go: () => router.push(`/oda/${session.roomId}`) }
+      : null
+    : presence?.kind === 'room'
+      ? { title: presence.title, locked: presence.locked, go: () => router.push(followRoute(presence.roomId, user.id)) }
+      : null;
   const openFriends = () => router.push({ pathname: '/(tabs)/mesajlar', params: { tab: 'friends' } });
   // My own Koruma of them, unless I am the guardian already shown.
   const myGuard = !isMe && guardArea.mine && guardArea.guardian?.id !== 'me' ? guardArea.mine : null;
@@ -739,6 +750,11 @@ function UserProfile() {
               </View>
             )}
             {rank?.profileAnim && <RankGlow tier={rank.tier} still={settings.reduceMotion || settings.lowData} />}
+            {/* Ses tanıtımı and the room they are in (owners, 3 Dec 2026), on the cover's right edge. */}
+            <CoverPills>
+              {voiceShown && !isBlocked && <VoicePill voice={voice} mine={isMe} onEdit={isMe ? () => setVoiceOpen(true) : undefined} />}
+              {roomPill && !isBlocked && <RoomPill avatar={(isMe && pendingAvatar) || user.avatar} title={roomPill.title} locked={roomPill.locked} onPress={roomPill.go} />}
+            </CoverPills>
           </View>
           {/* A purchased frame reaches past the photo: kept on screen and painted over the cover. */}
           <View style={[styles.idRow, framed && { zIndex: 2 }]}>
@@ -855,21 +871,17 @@ function UserProfile() {
           {!isMe && priv.status !== 'active' && (
             <Text style={styles.statusNote}>{priv.status === 'restricted' ? '⚠️ Bu hesap geçici olarak kısıtlı: arama, hediye ve oda daveti alamıyor.' : '⛔ Bu hesap askıya alındı.'}</Text>
           )}
-          {!isMe && !isBlocked && presence && (
-            <Pressable
-              style={[styles.presence, presence.kind === 'call' && { borderColor: colors.gold }]}
-              disabled={presence.kind !== 'room'}
-              onPress={() => presence.kind === 'room' && router.push(followRoute(presence.roomId, user.id))}
-              accessibilityLabel="Bulunduğu yere git">
-              {presence.kind === 'room' ? <Icon3D name="mic" size={26} /> : <Ionicons name="call" size={20} color={colors.gold} />}
+          {/* A one-to-one call (the demo): nothing to join. The room is on the cover. */}
+          {!isMe && !isBlocked && presence?.kind === 'call' && (
+            <View style={[styles.presence, { borderColor: colors.gold }]}>
+              <Ionicons name="call" size={20} color={colors.gold} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.presenceTitle} numberOfLines={1}>
-                  {presence.kind === 'room' ? `Şu an odada: ${presence.title}` : `Şu an ${presence.mode} görüşmede`}
+                  Şu an {presence.mode} görüşmede
                 </Text>
-                <Text style={styles.glassMeta}>{presence.kind === 'room' ? (presence.locked ? 'Şifreli oda · girişte şifre sorulur' : 'Dokun, yanına git') : 'Özel görüşmeye katılınamaz'}</Text>
+                <Text style={styles.glassMeta}>Özel görüşmeye katılınamaz</Text>
               </View>
-              {presence.kind === 'room' && <Text style={styles.presenceGo}>Git</Text>}
-            </Pressable>
+            </View>
           )}
         </View>
 
@@ -895,8 +907,6 @@ function UserProfile() {
               {heart && heart.level > 0 && <HeartCard heart={heart} me={{ uri: me.avatar, name: me.name }} them={{ uri: user.avatar, name: user.name }} />}
               {/* No reward is given for a full profile, so the card doesn't promise one. */}
               {isMe && <CompletionCard percent={completion} onPress={openEdit} />}
-              {/* Ses tanıtımı: their clip to play; mine to change, or an invitation to record one. */}
-              {voiceShown && <VoiceCard voice={voice} mine={isMe} onEdit={isMe ? () => setVoiceOpen(true) : undefined} />}
               {live && relOf.rel ? <RelationshipCard rel={relOf.rel} ownerId={user.id} /> : <RelationWall owner={user.avatar} partner={live ? null : partner} days={live ? null : bondDaysNow || null} onPress={() => pickTab('iliski')} />}
               <GuardWall people={guardPeople} mine={myGuard} off={guardArea.off} onPress={openGuard} onOpen={openPerson} />
               <GiftWall top={wallTop} lit={wallLit} total={wallAll?.length ?? null} received={giftCount} onPress={() => pickTab('onur')} />
@@ -1870,7 +1880,6 @@ const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => 
   statusNote: { color: colors.gold, fontSize: 13, textAlign: 'center' },
   presence: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: glass.white, borderRadius: 18, padding: 12, borderWidth: 1, borderColor: 'rgba(184,31,102,0.4)', boxShadow: glass.shadow },
   presenceTitle: { color: glass.ink, fontWeight: '800' },
-  presenceGo: { color: '#fff', fontWeight: '800', backgroundColor: glass.solid, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 6, overflow: 'hidden' },
   // The tabs: a white bar, the chosen tab raised on it.
   tabBar: { flexDirection: 'row', alignItems: 'center', height: TAB_H, marginHorizontal: 16, marginVertical: 6, padding: 4, borderRadius: TAB_H / 2, backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
   tabCell: { flex: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },

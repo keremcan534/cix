@@ -15,6 +15,15 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 3 Aralık 2026: masa, sıralama, profil, bonus
+
+- **Oyun masası, Okey, Pişti, Batak:** yeni görünüm. Telefonda denenmeli.
+- **Katkı sıralaması (odada ilk üç fotoğrafa dokununca):** yeni görünüm. Telefonda denenmeli.
+- **Profil:** sesli tanıtım ve "odada" kapağın sağında birer düğme; odadaki düğme o odaya götürür, eski kartlar kalktı.
+- **Haftalık bonus:** en az 10.000 elmas kuralı ve bonus tablosu Yayıncı Merkezi'ndeki kartta.
+
+---
+
 ## Paket 1'de düzelenler
 
 - **Odadaki hareketli animasyonlar:**

@@ -455,7 +455,9 @@ const n = (x: number) => x.toLocaleString('tr-TR');
 function BonusCard({ b, joinDaysLeft }: { b: HostBonus; joinDaysLeft: number }) {
   const { colors, semantic, gradient } = useTheme();
   const styles = useStyles();
+  const [open, setOpen] = useState(false);
   const base = b.tier?.from ?? 0;
+  const usd = (d: number) => (d / b.perUsd).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
   const progress = b.next ? Math.min(1, Math.max(0, (b.earned - base) / (b.next.from - base))) : 1;
   return (
     <Card style={{ gap: 10 }}>
@@ -486,6 +488,28 @@ function BonusCard({ b, joinDaysLeft }: { b: HostBonus; joinDaysLeft: number }) 
             ? `Haftalık bonus ajansa bağlı yayıncılara ve yönetim yayıncılarına verilir. Bir ajansa katıldığında ya da ${joinDaysLeft} gün sonra yönetim yayıncısı olduğunda bonus başlar; haftalık kazancına göre her Pazartesi elmas olarak hesabına yüklenir.`
             : 'Haftalık bonus ajansa bağlı yayıncılara ve yönetim yayıncılarına verilir; haftalık kazancına göre her Pazartesi elmas olarak hesabına yüklenir.'}
         </Text>
+      )}
+      <Text style={styles.dim}>
+        Bonus alabilmek için hafta içinde (Pazartesi 00:00 – Pazar 23:59, Türkiye saati) en az {n(b.min)} elmas ({usd(b.min)} $) kazanmalısın.
+      </Text>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} hitSlop={6} style={[styles.rowBetween, { minHeight: 44 }]}>
+        <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>Bonus tablosu</Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textDim} />
+      </Pressable>
+      {open && (
+        <View>
+          {[{ from: 0, bonus: 0 }, ...b.tiers].map((t, i) => {
+            const next = b.tiers[i];
+            const mine = b.eligible && b.earned >= t.from && (!next || b.earned < next.from);
+            return (
+              <View key={t.from} style={{ flexDirection: 'row', gap: 8, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 10, backgroundColor: mine ? colors.cardAlt : 'transparent' }}>
+                <Text style={{ flex: 1.6, color: colors.text, fontSize: 12.5, fontWeight: mine ? '800' : '500' }}>{next ? `${n(t.from)} – ${n(next.from - 1)}` : `${n(t.from)} ve üstü`}</Text>
+                <Text style={{ flex: 1, color: semantic.diamondText, fontSize: 12.5, fontWeight: '700', textAlign: 'right' }}>{n(t.bonus)}</Text>
+                <Text style={{ width: 62, color: colors.textDim, fontSize: 12.5, textAlign: 'right' }}>{usd(t.bonus)} $</Text>
+              </View>
+            );
+          })}
+        </View>
       )}
     </Card>
   );

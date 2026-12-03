@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { memo } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
-import { ART, BLACK, GOLD, RED } from '@/components/tables/art';
+import { ART, BLACK, COURT, GOLD, RED } from '@/components/tables/art';
 import { Text } from '@/components/text';
 import { cardName, isRedSuit, rankOf, rankText, suitOf } from '@/lib/tables/cards';
 import { isFake, isOkey, tileColor, tileName, tileNumber } from '@/lib/tables/tiles';
@@ -88,11 +88,9 @@ export const Card = memo(function Card({ id, w, dim }: { id: number; w: number; 
         <Image source={ART.suits[suit]} style={{ width: w * 0.2, height: w * 0.2, tintColor: ink, marginTop: -h * 0.005 }} />
       </View>
       {court ? (
-        <View style={{ position: 'absolute', right: w * 0.09, left: w * 0.36, top: h * 0.14, bottom: h * 0.09, borderRadius: r * 0.7, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-          <LinearGradient colors={red ? ['#FFE3EA', '#F7B3C4'] : ['#E6E4F2', '#B9B6D0']} style={StyleSheet.absoluteFill} />
+        <View style={{ position: 'absolute', right: w * 0.06, left: w * 0.34, top: h * 0.05, bottom: h * 0.05, borderRadius: r * 0.7, overflow: 'hidden' }}>
+          <Image source={COURT[red ? 'red' : 'black'][rank]} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
           <View style={[StyleSheet.absoluteFill, { borderRadius: r * 0.7, borderWidth: 1, borderColor: GOLD.mid }]} />
-          <Image source={ART.court[rank]} style={{ width: w * 0.42, height: w * 0.42, tintColor: rank === 10 ? (red ? '#B3163D' : '#3B3766') : '#B07A1E' }} />
-          <Image source={ART.suits[suit]} style={{ width: w * 0.26, height: w * 0.26, tintColor: ink, marginTop: h * 0.03 }} />
         </View>
       ) : (
         <View style={{ position: 'absolute', right: w * 0.08, bottom: h * 0.07, left: w * 0.24, top: h * 0.28, alignItems: 'center', justifyContent: 'center' }}>

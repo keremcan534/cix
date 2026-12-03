@@ -110,15 +110,17 @@ export const HOST_FRAME_SCALE = 1.64;
 // the first three photos and the three-step podium under them. Without a picture the board draws its metal ring and
 // gradient steps.
 export const CONTRIB_WREATH_ART: Partial<Record<1 | 2 | 3, number>> = {
-  1: require('../../assets/room/katki-celenk-altin.png'),
-  2: require('../../assets/room/katki-celenk-gumus.png'),
-  3: require('../../assets/room/katki-celenk-bronz.png'),
+  1: require('../../assets/room/katki-cerceve-1.webp'),
+  2: require('../../assets/room/katki-cerceve-2.webp'),
+  3: require('../../assets/room/katki-cerceve-3.webp'),
 };
-/** The laurel's square picture is this many times the photo (its leaves just overlap the photo's edge). */
-export const CONTRIB_WREATH_SCALE = 1.5;
-export const CONTRIB_PODIUM_ART: number | undefined = require('../../assets/room/katki-kursu.png');
+/** The frame's square picture is this many times the photo: its hole, in the middle, just covers the photo's edge. */
+export const CONTRIB_WREATH_SCALE = 1.66;
+/** What the sheet stands in front of: gold light for Cömertlik, rose for Yankı. */
+export const CONTRIB_STAGE_ART = { sent: require('../../assets/room/katki-sahne-altin.webp'), received: require('../../assets/room/katki-sahne-gul.webp') } as const;
+export const CONTRIB_PODIUM_ART: number | undefined = require('../../assets/room/katki-kursu.webp');
 /** The podium picture's width / height, and where each step's top surface is, from the picture's top (0–1). */
-export const CONTRIB_PODIUM = { aspect: 1080 / 362, top: { 1: 0.14, 2: 0.34, 3: 0.5 } } as const;
+export const CONTRIB_PODIUM = { aspect: 1080 / 362, top: { 1: 0.05, 2: 0.25, 3: 0.44 } } as const;
 
 /** A picture followed by text on one line, e.g. a level badge and "Lv.5". */
 export function ArtText({ art, size, children, style }: { art: number; size: number; children: React.ReactNode; style?: StyleProp<TextStyle> }) {

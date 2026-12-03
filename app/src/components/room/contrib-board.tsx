@@ -14,7 +14,7 @@ import { Art, type ArtName } from '@/components/Art';
 import { BrandLoader } from '@/components/fx/brand-loader';
 import { Icon3D } from '@/components/Icon3D';
 import { Photo } from '@/components/photo';
-import { CONTRIB_PODIUM, CONTRIB_PODIUM_ART, CONTRIB_WREATH_ART, CONTRIB_WREATH_SCALE } from '@/components/RoomArt';
+import { CONTRIB_PODIUM, CONTRIB_PODIUM_ART, CONTRIB_STAGE_ART, CONTRIB_WREATH_ART, CONTRIB_WREATH_SCALE } from '@/components/RoomArt';
 import { useSheetBottom } from '@/components/room/parts';
 import { FramedAvatar } from '@/components/ui';
 import { USERS, userById } from '@/data/mock';
@@ -44,7 +44,7 @@ import {
 import { useSheetMax } from '@/lib/sheet-space';
 import { youLabel } from '@/lib/tr';
 import { useApp } from '@/store';
-import { fonts, makeStyles, radius, space, type, useTheme } from '@/theme';
+import { ThemeScope, fonts, makeStyles, radius, space, type, useTheme } from '@/theme';
 
 /** Each list's own color, art and unit: Cömertlik is gold coins given, Yankı coral, counted in diamonds received. */
 const SIDE: Record<ContribSide, { accent: string; tint: string; art: ArtName; unit: 'coin' | 'diamond' }> = {
@@ -60,16 +60,7 @@ const PLACE = {
 
 type Person = { name: string; avatar: string; frame?: string; vip: number };
 
-export function ContribBoard({
-  visible,
-  onClose,
-  roomId,
-  real,
-  sent,
-  giftLog,
-  locked,
-  onPerson,
-}: {
+type Props = {
   visible: boolean;
   onClose: () => void;
   roomId: string;
@@ -83,7 +74,26 @@ export function ContribBoard({
   locked?: boolean;
   /** Someone's row or podium place: their person card. */
   onPerson?: (uid: string) => void;
-}) {
+};
+/** An award stage over the room: dark in both themes, like the room under it. */
+export function ContribBoard(p: Props) {
+  return (
+    <ThemeScope scheme="dark">
+      <Board {...p} />
+    </ThemeScope>
+  );
+}
+
+function Board({
+  visible,
+  onClose,
+  roomId,
+  real,
+  sent,
+  giftLog,
+  locked,
+  onPerson,
+}: Props) {
   const s = useStyles();
   const { colors } = useTheme();
   const myFrame = useMyFrame();
@@ -194,7 +204,10 @@ export function ContribBoard({
     <Modal visible={visible} transparent animationType={still ? 'fade' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Kapat" />
       <View style={[s.sheet, { height }]} accessibilityViewIsModal>
-        <LinearGradient colors={[tone.tint, 'rgba(22,37,60,0)']} style={s.glow} pointerEvents="none" />
+        <View style={s.stage} pointerEvents="none">
+          <Image source={CONTRIB_STAGE_ART[side]} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
+          <LinearGradient colors={['rgba(27,13,34,0)', NIGHT]} style={s.stageFade} />
+        </View>
         <View style={s.handle} />
         <View style={s.tabs} accessibilityRole="tablist">
           {CONTRIB_SIDES.map((t) => {
@@ -212,7 +225,7 @@ export function ContribBoard({
             );
           })}
           <Pressable onPress={onClose} style={s.close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Kapat">
-            <Ionicons name="close" size={22} color={colors.textDim} />
+            <Ionicons name="close" size={22} color="#FFFFFF" />
           </Pressable>
         </View>
 
@@ -330,7 +343,7 @@ function PodiumSpot({ place, row, who, unit, face, stand, onPress }: { place: Po
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={row && who ? `${place}. ${who.name}, ${contribAmount(row.score)} puan` : `${place}. sıra boş`}
     >
-      {place === 1 && <Icon3D name="crown" size={Math.round(face * 0.36)} style={[s.crown, who && wreath !== undefined && s.crownOnWreath]} />}
+      {place === 1 && (who?.frame || (who && who.vip > 0) || !who) && <Icon3D name="crown" size={Math.round(face * 0.36)} style={s.crown} />}
       <View style={{ width: face, height: face }}>
         {who ? (
           <Face who={who} size={face} ring={p.ring} wreath={wreath} />
@@ -339,14 +352,20 @@ function PodiumSpot({ place, row, who, unit, face, stand, onPress }: { place: Po
             <Ionicons name="person-outline" size={Math.round(face * 0.36)} color={colors.textDim} />
           </View>
         )}
-        <Art name={p.art} size={medal} style={[s.medal, { bottom: -medal / 2, left: (face - medal) / 2 }]} />
+        <Art name={p.art} size={medal} style={[s.medal, { bottom: -medal / 2 - 2, left: (face - medal) / 2 }]} />
       </View>
       <Text style={[s.spotName, { marginTop: medal / 2 + 4 }, !who && s.dim]} numberOfLines={1}>
         {who ? (row?.uid === 'me' ? youLabel(who.name) : who.name) : 'Boş'}
       </Text>
-      {row ? <Amount unit={unit} n={row.score} small /> : <View style={{ height: 18 }} />}
+      {stand === undefined && row && <Amount unit={unit} n={row.score} small />}
       {stand !== undefined ? (
-        <View style={{ height: stand }} />
+        <View style={[s.front, { height: stand }]}>
+          {row && (
+            <View style={s.frontAmount}>
+              <Amount unit={unit} n={row.score} small />
+            </View>
+          )}
+        </View>
       ) : (
         <LinearGradient colors={[p.light, 'rgba(255,255,255,0.015)']} style={[s.pedestal, { height: p.pedestal, borderTopColor: p.ring[1] }]}>
           <Text style={[s.pedestalNum, place === 1 && s.pedestalNumTop]}>{place}</Text>
@@ -370,46 +389,50 @@ function Row({ row, who, me, unit, onPress }: { row: ContribRow; who: Person; me
   );
 }
 
+/** The stage picture's own dark, which the list goes on in. */
+const NIGHT = '#1B0D22';
 const useStyles = makeStyles(({ colors, ink, edge, surface }) => ({
   scrim: { flex: 1 },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, overflow: 'hidden', ...edge.sheet },
-  glow: { position: 'absolute', left: 0, right: 0, top: 0, height: 220 },
+  sheet: { backgroundColor: NIGHT, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, overflow: 'hidden', ...edge.sheet },
+  stage: { position: 'absolute', left: 0, right: 0, top: 0, height: 400 },
+  stageFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 170 },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: ink(0.18), marginTop: space.sm },
   tabs: { flexDirection: 'row', justifyContent: 'center', gap: space.lg, paddingTop: space.md, paddingHorizontal: 48 },
   tab: { alignItems: 'center', gap: 6 },
   tabRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tabText: { color: colors.textDim, fontFamily: fonts.displayBold, fontSize: type.title },
+  tabText: { color: 'rgba(255,255,255,0.74)', fontFamily: fonts.displayBold, fontSize: type.title },
   tabTextOn: { color: colors.text, fontFamily: fonts.display },
   tabBar: { width: 22, height: 3, borderRadius: 2, backgroundColor: 'transparent' },
   faded: { opacity: 0.5 },
-  close: { position: 'absolute', right: space.lg, top: space.md + 2, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: ink(0.06) },
-  periods: { flexDirection: 'row', alignSelf: 'center', marginTop: space.md, padding: 3, borderRadius: radius.pill, backgroundColor: ink(0.06), borderWidth: 1, borderColor: surface.hairline },
+  close: { position: 'absolute', right: space.lg, top: space.md + 2, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(16,5,20,0.6)' },
+  periods: { flexDirection: 'row', alignSelf: 'center', marginTop: space.md, padding: 3, borderRadius: radius.pill, backgroundColor: 'rgba(16,5,20,0.72)', borderWidth: 1, borderColor: 'rgba(246,189,96,0.3)' },
   period: { minWidth: 82, alignItems: 'center', paddingVertical: 7, paddingHorizontal: space.md, borderRadius: radius.pill },
-  periodOn: { backgroundColor: ink(0.14) },
+  periodOn: { backgroundColor: '#F2C76E' },
   periodText: { color: colors.textDim, fontWeight: '700', fontSize: 13 },
-  periodTextOn: { color: colors.text },
+  periodTextOn: { color: '#2E1A04' },
   rule: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: space.md, paddingHorizontal: space.lg },
-  ruleText: { color: colors.textDim, fontSize: type.caption, flexShrink: 1, textAlign: 'center' },
-  podium: { alignItems: 'center', paddingTop: space.lg, marginBottom: space.sm },
+  ruleText: { color: 'rgba(255,255,255,0.8)', fontSize: type.caption, flexShrink: 1, textAlign: 'center' },
+  podium: { alignItems: 'center', paddingTop: 34, marginBottom: space.sm },
   places: { flexDirection: 'row', alignItems: 'flex-end' },
   spot: { flex: 1, alignItems: 'center', gap: 2 },
-  crown: { marginBottom: -6, zIndex: 1 },
-  crownOnWreath: { marginBottom: 2 },
+  crown: { marginBottom: -4, zIndex: 1 },
+  front: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingTop: 4 },
+  frontAmount: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(20,6,24,0.86)', borderWidth: 1, borderColor: 'rgba(246,189,96,0.6)' },
   steps: { position: 'absolute', left: 0, bottom: 0 },
   ringFace: { flex: 1, borderWidth: 2, borderColor: colors.card },
   emptyFace: { alignItems: 'center', justifyContent: 'center', backgroundColor: ink(0.05), borderWidth: 1.5, borderStyle: 'dashed', borderColor: ink(0.16) },
   medal: { position: 'absolute' },
-  spotName: { color: colors.text, fontWeight: '800', fontSize: 13, maxWidth: '92%', textAlign: 'center' },
+  spotName: { color: '#FFFFFF', fontWeight: '800', fontSize: 13, maxWidth: '92%', textAlign: 'center', marginBottom: 4, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
   pedestal: { alignSelf: 'stretch', alignItems: 'center', marginTop: space.sm, marginHorizontal: 4, paddingTop: 4, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, borderTopWidth: 2 },
   pedestalNum: { color: ink(0.3), fontFamily: fonts.display, fontSize: 18 },
   pedestalNumTop: { fontSize: 24, color: ink(0.38) },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: surface.hairline },
-  rowMe: { backgroundColor: 'rgba(255,95,162,0.08)' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginHorizontal: space.md, marginBottom: 6, paddingHorizontal: space.md, paddingVertical: 9, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.06)' },
+  rowMe: { backgroundColor: 'rgba(255,95,162,0.2)' },
   rowPressed: { backgroundColor: surface.pressed },
   rank: { width: 26, textAlign: 'center', color: colors.textDim, fontFamily: fonts.displayBold, fontSize: 15, fontVariant: ['tabular-nums'] },
   name: { flex: 1, color: colors.text, fontWeight: '700', fontSize: type.body },
   amount: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  amountText: { color: colors.text, fontWeight: '800', fontSize: type.body, fontVariant: ['tabular-nums'] },
+  amountText: { color: '#FFE2A0', fontWeight: '800', fontSize: type.body, fontVariant: ['tabular-nums'] },
   amountSmall: { fontSize: 12 },
   state: { alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingVertical: space.xxl, paddingHorizontal: space.xl },
   stateText: { color: colors.text, fontWeight: '700', fontSize: type.body, textAlign: 'center' },
@@ -417,6 +440,6 @@ const useStyles = makeStyles(({ colors, ink, edge, surface }) => ({
   retry: { marginTop: space.xs, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: ink(0.1) },
   retryText: { color: colors.text, fontWeight: '800', fontSize: 13 },
   reset: { color: colors.textDim, fontSize: 11, textAlign: 'center', marginTop: space.md },
-  mine: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: colors.cardAlt, borderTopWidth: 1, borderTopColor: ink(0.08) },
+  mine: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: '#3A1640', borderTopWidth: 1.5, borderTopColor: 'rgba(246,189,96,0.55)' },
   mineRank: { minWidth: 26, textAlign: 'center', color: colors.textDim, fontFamily: fonts.display, fontSize: type.bodyL, fontVariant: ['tabular-nums'] },
 }));
