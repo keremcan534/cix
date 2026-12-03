@@ -19,6 +19,7 @@ import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
 import { eventRewardText } from '@/lib/bag-core';
 import { END_TEXT, REMINDER_KINDS, elapsedText, lookOf, placesText, reminderLine, spanText, whenText } from '@/lib/events';
+import { MotionCover } from '@/lib/motion-scope';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 
 type Props = {
@@ -174,6 +175,7 @@ export function EventDetailView({ id, demo, onDemoReserve, onClose, onChanged, o
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <MotionCover>
       <View style={styles.screen}>
         {!e ? (
           <View style={[styles.center, { paddingTop: insets.top }]}>
@@ -319,6 +321,7 @@ export function EventDetailView({ id, demo, onDemoReserve, onClose, onChanged, o
       </View>
       {people && e && <PeopleSheet id={e.id} onClose={() => setPeople(false)} />}
       {share && e && <EventShareSheet e={e} onClose={() => setShare(false)} />}
+      </MotionCover>
     </Modal>
   );
 }

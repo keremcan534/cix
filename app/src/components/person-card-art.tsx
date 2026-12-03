@@ -1,10 +1,11 @@
 // The person card's pictures (app/assets/person-card, the designer's set): each drawn at its own shape. What changes
 // size is built from slices, so round corners and glowing ends keep their shape on every phone and with every name.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Animated, Image, StyleSheet, View, type ImageSourcePropType, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Art, type ArtName } from '@/components/Art';
+import { swing, useCycle } from '@/lib/beat';
 
 
 const ART = {
@@ -112,18 +113,8 @@ const RANK_CARDS: (RankCard | null)[] = [
 export const rankCardOf = (tier: number | null | undefined): RankCard | null => RANK_CARDS[Math.min(5, Math.max(0, Math.floor(Number(tier) || 0)))] ?? null;
 
 function RankSheen({ tier, still }: { tier: RankCard; still: boolean }) {
-  const [light] = useState(() => new Animated.Value(still ? 0.22 : 0.12));
-  useEffect(() => {
-    if (still) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(light, { toValue: 0.3, duration: 1800, useNativeDriver: true }),
-        Animated.timing(light, { toValue: 0.12, duration: 1800, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [light, still]);
+  const t = useCycle(3600, !still);
+  const light = useMemo(() => (still ? 0.22 : swing(t, 0.12, 0.3)), [t, still]);
   return (
     <Animated.View style={[s.sheen, { opacity: light }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Art name={tier.emblem} size={96} />

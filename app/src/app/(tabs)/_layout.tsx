@@ -1,15 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { DarkTheme, DefaultTheme, ThemeProvider, router, usePathname } from 'expo-router';
-import { useEffect } from 'react';
+import { DarkTheme, DefaultTheme, ThemeProvider, router, useIsFocused, usePathname } from 'expo-router';
+import { useEffect, type ReactNode } from 'react';
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, type ColorValue } from 'react-native';
 
 import { Text } from '@/components/text';
 import { BounceBadge } from '@/components/fx/bounce-badge';
+import { MotionScope } from '@/lib/motion-scope';
 import { unreadTotal } from '@/lib/unread';
-import { useApp } from '@/store';
+import { HoldApp, useApp } from '@/store';
 import { TAB_BAR_HEIGHT, makeStyles, themes, useTheme } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -62,6 +63,16 @@ function TabBarGlass() {
   return <View style={s.glass} />;
 }
 
+/** Only the tab in front has moving ornaments and follows the store; the others are still mounted. */
+function TabScope({ children }: { children: ReactNode }) {
+  const focused = useIsFocused();
+  return (
+    <MotionScope on={focused}>
+      <HoldApp on={!focused}>{children}</HoldApp>
+    </MotionScope>
+  );
+}
+
 export default function TabLayout() {
   // The app opens on Ana Sayfa (/kesfet), not Odalar (owners, 26 Nov 2026): "/" stays Odalar's address, so a launch
   // (or a sign-in) that lands there with no link of its own moves on to Ana Sayfa, once as the tabs mount.
@@ -86,6 +97,7 @@ export default function TabLayout() {
       <Tabs
         // Back from any tab returns to Ana Sayfa, the first tab in the bar and where the app opens (owners, 26 Nov 2026).
         backBehavior="firstRoute"
+        screenLayout={({ children }) => <TabScope>{children}</TabScope>}
         screenOptions={{
           headerShown: false,
           tabBarActiveTintColor: INK_ON,
@@ -99,8 +111,6 @@ export default function TabLayout() {
           tabBarIconStyle: { width: 74, height: 48, overflow: 'visible' },
           // Switching tabs slides the screens a little instead of cutting.
           animation: 'shift',
-          // A tab that isn't shown doesn't redraw (it catches up when it comes back): see the root stack.
-          freezeOnBlur: true,
         }}
       >
         {/* Güncelleme 2, madde 46: the bar's "Benzerler" is now "Ana Sayfa" (its own tabs start with Ana Sayfa as well). */}

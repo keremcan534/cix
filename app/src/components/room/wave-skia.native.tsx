@@ -4,12 +4,16 @@
 // shockwaves, orbits, fire, an aurora and crackling electricity, all following the speaker's voice. Every shape keeps to
 // its band (lib/wave-motion): past the face no further than the seat's reach, or inside a picture frame's hole on the
 // photo's rim. The web build has no Skia (components/room/wave-skia.tsx): it draws the plain styles of voice-wave.
-import { BlurMask, Canvas, Fill, Group, Path, Shader, Skia, SweepGradient, useClock, usePathValue, vec, type SkPath, type SkPathBuilder } from '@shopify/react-native-skia';
+import { Canvas, Fill, Group, Path, Shader, Skia, SweepGradient, vec, type SkPath, type SkPathBuilder } from '@shopify/react-native-skia';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { View, type Animated } from 'react-native';
-import { useDerivedValue, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { Easing, useAnimatedReaction, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
+import { useStepPath } from '@/components/fx/step-path.native';
+import { LEVEL_MS, levelsLive, watchLevel } from '@/lib/live/voice-level';
+import { useInSight } from '@/lib/motion-scope';
 import type { WaveLook, WaveStyle } from '@/lib/shop-live-core';
+import { useStepClock } from '@/lib/step-clock';
 import { along, bar, beat, flow, hash, jag, motes, talkLevel, thump, type Band } from '@/lib/wave-motion';
 
 export const SKIA_WAVES = true;
@@ -42,14 +46,37 @@ const rgb01 = (hex: string) => {
 const cycle = (cols: readonly string[], n: number) => Array.from({ length: n }, (_, i) => cols[i % cols.length]);
 const glowOf = (b: Band) => Math.max(1.5, Math.min(3.5, b.w * 0.9));
 
+/**
+ * The soft light round a shape: the line drawn twice more under it, wider and thinner each time. A blur (BlurMask) looks
+ * much the same at these sizes, but costs the phone two extra drawing passes a line, on every step of every speaker.
+ */
+function Halo({ path, color, width, blur, opacity = 1, shade }: { path: SharedValue<SkPath>; color: string; width: number; blur: number; opacity?: number; shade?: () => ReactNode }) {
+  return (
+    <>
+      <Path path={path} style="stroke" strokeWidth={width + blur * 2.6} strokeCap="round" strokeJoin="round" color={color} opacity={opacity * 0.16}>
+        {shade?.()}
+      </Path>
+      <Path path={path} style="stroke" strokeWidth={width + blur * 1.2} strokeCap="round" strokeJoin="round" color={color} opacity={opacity * 0.3}>
+        {shade?.()}
+      </Path>
+    </>
+  );
+}
+/** A filled shape with its light. */
+function Lit({ path, color, blur }: { path: SharedValue<SkPath>; color: string; blur: number }) {
+  return (
+    <>
+      <Halo path={path} color={color} width={0} blur={blur} />
+      <Path path={path} color={color} />
+    </>
+  );
+}
+
 /** A neon line: a soft glow under it, the colour, and a thin white-hot core. `shade`: a gradient for every layer. */
 function Neon({ path, color, width, blur, shade, core = 0.5 }: { path: SharedValue<SkPath>; color: string; width: number; blur: number; shade?: () => ReactNode; core?: number }) {
   return (
     <>
-      <Path path={path} style="stroke" strokeWidth={width * 1.4} strokeCap="round" strokeJoin="round" color={color} opacity={0.85}>
-        <BlurMask blur={blur} style="normal" />
-        {shade?.()}
-      </Path>
+      <Halo path={path} color={color} width={width} blur={blur} shade={shade} />
       <Path path={path} style="stroke" strokeWidth={width} strokeCap="round" strokeJoin="round" color={color}>
         {shade?.()}
       </Path>
@@ -75,20 +102,20 @@ function star(p: SkPathBuilder, x: number, y: number, s: number) {
 }
 
 // --- The five first styles, now in neon --------------------------------------------------------------------------
-function RingS({ b, cols, amp }: P) {
-  const path = usePathValue((p) => {
+function RingS({ b, cols, amp, time }: P) {
+  const path = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, amp.value * 0.55);
   });
   return <Neon path={path} color={cols[0]} width={b.w} blur={glowOf(b)} />;
 }
 
-function DoubleS({ b, cols, amp }: P) {
-  const inner = usePathValue((p) => {
+function DoubleS({ b, cols, amp, time }: P) {
+  const inner = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, amp.value * 0.25);
   });
-  const outer = usePathValue((p) => {
+  const outer = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, 0.35 + 0.65 * amp.value);
   });
@@ -104,7 +131,7 @@ function DoubleS({ b, cols, amp }: P) {
 }
 
 function SpinS({ b, cols, amp, time }: P) {
-  const path = usePathValue((p) => {
+  const path = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, amp.value * 0.5);
   });
@@ -118,7 +145,7 @@ function SpinS({ b, cols, amp, time }: P) {
 }
 
 function Ripple({ b, color, time, k, ms }: { b: Band; color: string; time: SharedValue<number>; k: number; ms: number }) {
-  const path = usePathValue((p) => {
+  const path = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, (time.value / ms + k) % 1);
   });
@@ -132,7 +159,7 @@ function Ripple({ b, color, time, k, ms }: { b: Band; color: string; time: Share
 
 function RippleS(props: P) {
   const { b, cols, amp, time } = props;
-  const base = usePathValue((p) => {
+  const base = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, amp.value * 0.2);
   });
@@ -146,11 +173,11 @@ function RippleS(props: P) {
 }
 
 function SparkleS({ b, cols, amp, time }: P) {
-  const ring = usePathValue((p) => {
+  const ring = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, amp.value * 0.3);
   });
-  const stars = usePathValue((p) => {
+  const stars = useStepPath(time, (p) => {
     'worklet';
     const t = time.value;
     const u = amp.value * 0.3;
@@ -166,9 +193,7 @@ function SparkleS({ b, cols, amp, time }: P) {
   return (
     <>
       <Neon path={ring} color={cols[0]} width={b.w * 0.8} blur={glowOf(b)} core={0.3} />
-      <Path path={stars} color={spark}>
-        <BlurMask blur={glowOf(b)} style="solid" />
-      </Path>
+      <Lit path={stars} color={spark} blur={glowOf(b)} />
     </>
   );
 }
@@ -188,8 +213,8 @@ function FlowS({ b, cols, amp, time }: P) {
     }
     p.close();
   };
-  const main = usePathValue(line(0, 1));
-  const echo = usePathValue(line(2.1, 0.75));
+  const main = useStepPath(time, line(0, 1));
+  const echo = useStepPath(time, line(2.1, 0.75));
   const turn = useDerivedValue(() => [{ rotate: (time.value / 5200) * TAU }]);
   const ring = [...cycle(cols, Math.max(cols.length, 2)), cols[0]];
   const back = [...ring].reverse();
@@ -207,7 +232,7 @@ function FlowS({ b, cols, amp, time }: P) {
 function BarsS({ b, cols, amp, time }: P) {
   const n = Math.max(18, Math.min(44, Math.round((TAU * b.rb) / 4.2)));
   const bw = Math.max(1.6, b.w * 0.55);
-  const bars = usePathValue((p) => {
+  const bars = useStepPath(time, (p) => {
     'worklet';
     const t = time.value;
     // From the band's edge by the face; at full height the bar's cap is at the band's far edge.
@@ -220,7 +245,7 @@ function BarsS({ b, cols, amp, time }: P) {
       p.lineTo(b.c + r1 * Math.cos(a), b.c + r1 * Math.sin(a));
     }
   });
-  const thread = usePathValue((p) => {
+  const thread = useStepPath(time, (p) => {
     'worklet';
     p.addCircle(b.c, b.c, b.rb - (b.dir * b.w) / 2 + b.dir * 0.5);
   });
@@ -257,32 +282,22 @@ function DotsS({ b, cols, amp, time }: P) {
       else p.addCircle(b.c + r * Math.cos(a), b.c + r * Math.sin(a), s * 0.8);
     }
   };
-  const even = usePathValue(dust(0, false));
-  const odd = usePathValue(dust(1, false));
-  const sparks = usePathValue(dust(0, true));
-  const sparks2 = usePathValue(dust(1, true));
-  const thread = usePathValue((p) => {
+  const even = useStepPath(time, dust(0, false));
+  const odd = useStepPath(time, dust(1, false));
+  const sparks = useStepPath(time, dust(0, true));
+  const sparks2 = useStepPath(time, dust(1, true));
+  const thread = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, 0);
   });
   const two = cols[1] ?? cols[0];
   return (
     <>
-      <Path path={thread} style="stroke" strokeWidth={b.w * 1.6} color={cols[0]} opacity={0.28}>
-        <BlurMask blur={glowOf(b) * 1.6} style="normal" />
-      </Path>
-      <Path path={even} color={cols[0]}>
-        <BlurMask blur={glowOf(b)} style="solid" />
-      </Path>
-      <Path path={odd} color={two}>
-        <BlurMask blur={glowOf(b)} style="solid" />
-      </Path>
-      <Path path={sparks} color="#FFFFFF">
-        <BlurMask blur={glowOf(b) * 0.7} style="solid" />
-      </Path>
-      <Path path={sparks2} color={two}>
-        <BlurMask blur={glowOf(b) * 0.7} style="solid" />
-      </Path>
+      <Halo path={thread} color={cols[0]} width={b.w * 1.4} blur={glowOf(b) * 1.6} opacity={0.5} />
+      <Lit path={even} color={cols[0]} blur={glowOf(b)} />
+      <Lit path={odd} color={two} blur={glowOf(b)} />
+      <Lit path={sparks} color="#FFFFFF" blur={glowOf(b) * 0.7} />
+      <Lit path={sparks2} color={two} blur={glowOf(b) * 0.7} />
     </>
   );
 }
@@ -290,12 +305,12 @@ function DotsS({ b, cols, amp, time }: P) {
 /** One comet: its tail fading behind it (a sweep gradient on an arc), its head glowing. `at`: where it starts (0..1). */
 function OneComet({ b, cols, amp, time, at, bright }: P & { at: number; bright: number }) {
   const SPAN = 150;
-  const tail = usePathValue((p) => {
+  const tail = useStepPath(time, (p) => {
     'worklet';
     const r = along(b, amp.value * 0.3);
     p.addArc({ x: b.c - r, y: b.c - r, width: 2 * r, height: 2 * r }, 0, SPAN);
   });
-  const head = usePathValue((p) => {
+  const head = useStepPath(time, (p) => {
     'worklet';
     const u = amp.value * 0.3;
     const r = along(b, u);
@@ -309,32 +324,25 @@ function OneComet({ b, cols, amp, time, at, bright }: P & { at: number; bright: 
   const stops = [0, 0.02, (SPAN / 360) * 0.85, SPAN / 360, Math.min(1, SPAN / 360 + 0.01)];
   return (
     <Group transform={turn} origin={vec(b.c, b.c)} opacity={bright}>
-      <Path path={tail} style="stroke" strokeWidth={b.w * 1.9} strokeCap="round" color={cols[0]} opacity={0.9}>
-        <BlurMask blur={glowOf(b) * 1.3} style="normal" />
-        <SweepGradient c={vec(b.c, b.c)} colors={fade} positions={stops} />
-      </Path>
+      <Halo path={tail} color={cols[0]} width={b.w * 1.2} blur={glowOf(b) * 1.3} shade={() => <SweepGradient c={vec(b.c, b.c)} colors={fade} positions={stops} />} />
       <Path path={tail} style="stroke" strokeWidth={b.w * 0.95} strokeCap="round" color={cols[0]}>
         <SweepGradient c={vec(b.c, b.c)} colors={fade} positions={stops} />
       </Path>
-      <Path path={head} color={tip}>
-        <BlurMask blur={glowOf(b)} style="solid" />
-      </Path>
+      <Lit path={head} color={tip} blur={glowOf(b)} />
     </Group>
   );
 }
 
 /** Kuyruklu yıldız: two comets racing round a faint ring, the second fainter, opposite. */
 function CometS(props: P) {
-  const { b, cols } = props;
-  const ring = usePathValue((p) => {
+  const { b, cols, time } = props;
+  const ring = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, 0);
   });
   return (
     <>
-      <Path path={ring} style="stroke" strokeWidth={Math.max(1, b.w * 0.45)} color={cols[0]} opacity={0.35}>
-        <BlurMask blur={1} style="normal" />
-      </Path>
+      <Path path={ring} style="stroke" strokeWidth={Math.max(1, b.w * 0.45) + 1} color={cols[0]} opacity={0.28} />
       <OneComet {...props} at={0} bright={1} />
       <OneComet {...props} at={0.5} bright={0.55} />
     </>
@@ -349,8 +357,8 @@ function PulseS({ b, cols, amp, time }: P) {
     const q = beat(time.value, PERIOD, k);
     if (q >= 0) circleAt(p, b, q);
   };
-  const a = usePathValue(wave(0));
-  const c = usePathValue(wave(1));
+  const a = useStepPath(time, wave(0));
+  const c = useStepPath(time, wave(1));
   const fadeA = useDerivedValue(() => {
     const q = beat(time.value, PERIOD, 0);
     return q < 0 ? 0 : (1 - q) * (0.55 + 0.45 * amp.value);
@@ -359,7 +367,7 @@ function PulseS({ b, cols, amp, time }: P) {
     const q = beat(time.value, PERIOD, 1);
     return q < 0 ? 0 : (1 - q) * (0.55 + 0.45 * amp.value);
   });
-  const base = usePathValue((p) => {
+  const base = useStepPath(time, (p) => {
     'worklet';
     circleAt(p, b, 0.3 * thump(time.value, PERIOD) + 0.2 * amp.value);
   });
@@ -379,14 +387,14 @@ function PulseS({ b, cols, amp, time }: P) {
 /** Two arcs of a colour turning one way (`back`: the other), bright at their leading ends, at `u` along the band. */
 function Arcs({ b, color, time, amp, ms, back, near, far, width }: { b: Band; color: string; time: SharedValue<number>; amp: SharedValue<number>; ms: number; back: boolean; near: number; far: number; width: number }) {
   const SPAN = 85;
-  const arcs = usePathValue((p) => {
+  const arcs = useStepPath(time, (p) => {
     'worklet';
     const r = along(b, near + (far - near) * amp.value);
     const box = { x: b.c - r, y: b.c - r, width: 2 * r, height: 2 * r };
     p.addArc(box, 0, SPAN);
     p.addArc(box, 180, SPAN);
   });
-  const ends = usePathValue((p) => {
+  const ends = useStepPath(time, (p) => {
     'worklet';
     const r = along(b, near + (far - near) * amp.value);
     for (const at of [SPAN, 180 + SPAN]) {
@@ -402,16 +410,11 @@ function Arcs({ b, color, time, amp, ms, back, near, far, width }: { b: Band; co
   return (
     <Group transform={turn} origin={vec(b.c, b.c)}>
       <Group transform={back ? [{ scaleX: -1 }] : []} origin={vec(b.c, b.c)}>
-        <Path path={arcs} style="stroke" strokeWidth={width * 1.5} strokeCap="round" color={color} opacity={0.8}>
-          <BlurMask blur={glowOf(b)} style="normal" />
-          <SweepGradient c={vec(b.c, b.c)} colors={fade} positions={stops} />
-        </Path>
+        <Halo path={arcs} color={color} width={width} blur={glowOf(b)} shade={() => <SweepGradient c={vec(b.c, b.c)} colors={fade} positions={stops} />} />
         <Path path={arcs} style="stroke" strokeWidth={width} strokeCap="round" color={color}>
           <SweepGradient c={vec(b.c, b.c)} colors={fade} positions={stops} />
         </Path>
-        <Path path={ends} color="#FFFFFF">
-          <BlurMask blur={glowOf(b) * 0.8} style="solid" />
-        </Path>
+        <Lit path={ends} color="#FFFFFF" blur={glowOf(b) * 0.8} />
       </Group>
     </Group>
   );
@@ -442,15 +445,13 @@ function ElectricS({ b, cols, amp, time }: P) {
     }
     p.close();
   };
-  const one = usePathValue(bolt(1));
-  const two = usePathValue(bolt(2));
+  const one = useStepPath(time, bolt(1));
+  const two = useStepPath(time, bolt(2));
   const flicker = useDerivedValue(() => 0.65 + 0.35 * hash(Math.floor(time.value / 70)));
   const halo = cols[1] ?? cols[0];
   return (
     <Group opacity={flicker}>
-      <Path path={one} style="stroke" strokeWidth={b.w * 1.2} strokeJoin="round" color={halo} opacity={0.7}>
-        <BlurMask blur={glowOf(b) * 1.2} style="normal" />
-      </Path>
+      <Halo path={one} color={halo} width={b.w} blur={glowOf(b) * 1.2} opacity={0.9} />
       <Path path={two} style="stroke" strokeWidth={Math.max(0.7, b.w * 0.3)} strokeJoin="round" color={halo} opacity={0.8} />
       <Path path={one} style="stroke" strokeWidth={Math.max(0.9, b.w * 0.4)} strokeJoin="round" color={cols[0]} />
       <Path path={one} style="stroke" strokeWidth={Math.max(0.5, b.w * 0.15)} strokeJoin="round" color="#FFFFFF" opacity={0.8} />
@@ -587,17 +588,28 @@ export function SkiaWave({ look, side, band, level, still }: SkiaWaveProps) {
   const voice = useSharedValue(0);
   useEffect(() => {
     if (!level || still) return;
+    // A server room: told where the voice is going, the wave goes there on the UI thread by itself.
+    if (levelsLive()) return watchLevel(level, (to) => (voice.value = withTiming(to, { duration: LEVEL_MS, easing: Easing.out(Easing.quad) })));
     const id = level.addListener(({ value }) => {
       voice.value = value;
     });
     return () => level.removeListener(id);
   }, [level, still, voice]);
-  const clock = useClock();
+  const inSight = useInSight();
+  const clock = useStepClock(!still && inSight);
   const frozen = useSharedValue(1500);
   const time = still ? frozen : clock;
   const talk = useDerivedValue(() => talkLevel(time.value));
+  // The voice as it is at each step of the clock: following it on every frame drew the canvas on every frame.
+  const heard = useSharedValue(0);
+  useAnimatedReaction(
+    () => time.value,
+    () => {
+      heard.value = voice.value;
+    },
+  );
   const calm = useSharedValue(0.4);
-  const amp = still ? calm : level ? voice : talk;
+  const amp = still ? calm : level ? heard : talk;
   const Style = STYLES[look.style] ?? RingS;
   return (
     <View pointerEvents="none" style={{ width: side, height: side }}>

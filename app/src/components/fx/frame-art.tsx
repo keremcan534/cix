@@ -2,12 +2,14 @@
 // `hole` is the radius of the empty centre as a share of the image width, measured when cutting, so any avatar size
 // sits exactly inside the ring; `reach` how far the picture goes from its centre. The art is drawn larger than the
 // avatar box and overflows it on purpose; on a seat it stays inside the seat's cell (lib/seat-cell).
-import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, View, type ImageSourcePropType } from 'react-native';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Animated, View, type ImageSourcePropType } from 'react-native';
 
 import { cosmeticById } from '@/data/catalog';
 import { FRAME_ART_SIZES, type FrameArtSize } from '@/data/frame-art';
 import { ART_BREATHE, artFit, seatArt, seatPhotoDisc, type SeatRoom } from '@/lib/seat-cell';
+import { swing, useCycle } from '@/lib/beat';
+import { useInSight } from '@/lib/motion-scope';
 import { useSettings } from '@/store';
 
 /**
@@ -18,6 +20,36 @@ import { useSettings } from '@/store';
 type Art = FrameArtSize & { src: ImageSourcePropType; glow: string; motion?: ImageSourcePropType; at?: { x: number; y: number } };
 /** The smallest photo a moving frame plays round: in a list's small rows the still one is drawn. */
 const MOVING_MIN = 48;
+/**
+ * How many moving frames play at once: every one of them is unpacked a dozen times a second on its own, and a full room of
+ * them kept the phone busy with nothing else going on. The others stand by breathing, and take the place of one that goes.
+ */
+const MOVING_MAX = 6;
+const players: object[] = [];
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach((w) => w());
+const watch = (w: () => void) => {
+  watchers.add(w);
+  return () => void watchers.delete(w);
+};
+/** Whether this frame, which wants to play, is among those that do. */
+function useMovingPlace(want: boolean) {
+  const [me] = useState(() => ({}));
+  useEffect(() => {
+    if (!want) return;
+    players.push(me);
+    changed();
+    return () => {
+      players.splice(players.indexOf(me), 1);
+      changed();
+    };
+  }, [want, me]);
+  const among = useCallback(() => {
+    const i = players.indexOf(me);
+    return i >= 0 && i < MOVING_MAX;
+  }, [me]);
+  return useSyncExternalStore(watch, among, among) && want;
+}
 const made = (id: string, src: ImageSourcePropType, glow: string, motion?: ImageSourcePropType): Art => ({ ...FRAME_ART_SIZES[id], src, glow, ...(motion ? { motion } : {}) });
 // The Rütbe tiers' frames move: light runs round the ring, the gems pulse, and each has its own motion (Şövalye's plume
 // and ribbons, Vikont's leaves, Kont's wings, Markiz's petals, Dük's wings and gold dust).
@@ -80,7 +112,6 @@ export const frameArtOf = (id?: string): Art | undefined => {
  * the speaking wave of a face wearing a picture frame, so the frame never covers it; components/room/voice-wave).
  */
 export function ArtFrame({ art, size, still, maxScale = 1.8, room, rim, children }: { art: Art; size: number; still?: boolean; maxScale?: number; room?: SeatRoom; rim?: (disc: number) => ReactNode; children: ReactNode }) {
-  const [t] = useState(() => new Animated.Value(0));
   // On a seat the picture keeps to the seat's cell (lib/seat-cell seatArt, its header has the rule): the photo fills
   // the face, or the picture is drawn smaller with its ring over the photo's edge, or the photo shrinks a little under
   // it (`avatar`, centred in the face's box); only as a last resort is the picture cut at the cell's edge. Elsewhere:
@@ -96,18 +127,11 @@ export function ArtFrame({ art, size, still, maxScale = 1.8, room, rim, children
   // A moving frame plays its own animation instead of breathing; "hareketi azalt", "Düşük veri modu" (its file isn't
   // fetched) and a small photo draw the still picture, as an older app does.
   const { lowData } = useSettings();
-  const moving = !!art.motion && !calm && !lowData && size >= MOVING_MIN;
-  useEffect(() => {
-    if (calm) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(t, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(t, { toValue: 0, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [t, calm]);
+  // Out of sight (another screen or a full-screen window over it) it rests: the still picture, no breathing.
+  const inSight = useInSight();
+  const moving = useMovingPlace(!!art.motion && !calm && !lowData && inSight && size >= MOVING_MIN);
+  const t = useCycle(3200, !calm);
+  const breath = useMemo(() => ({ glow: swing(t, 0.12, 0.4), scale: [{ scale: swing(t, 1, ART_BREATHE) }] }), [t]);
   const inset = (size - avatar) / 2;
   const picture = (
     <Animated.Image
@@ -121,7 +145,7 @@ export function ArtFrame({ art, size, still, maxScale = 1.8, room, rim, children
         // The hole's centre on the photo's centre (the picture's middle unless `at` says otherwise).
         left: size / 2 - (art.at?.x ?? 0.5) * frame - (seat?.clip ? seat.box.left : 0),
         top: size / 2 - (art.at?.y ?? 0.5) * frame - (seat?.clip ? seat.box.top : 0),
-        transform: [{ scale: calm || moving ? 1 : t.interpolate({ inputRange: [0, 1], outputRange: [1, ART_BREATHE] }) }],
+        transform: calm || moving ? [{ scale: 1 }] : breath.scale,
       }}
     />
   );
@@ -139,7 +163,7 @@ export function ArtFrame({ art, size, still, maxScale = 1.8, room, rim, children
           height: glow,
           borderRadius: size,
           backgroundColor: art.glow,
-          opacity: calm ? 0.25 : t.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.4] }),
+          opacity: calm ? 0.25 : breath.glow,
         }}
       />
       {seat ? (

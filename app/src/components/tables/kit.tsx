@@ -2,13 +2,14 @@
 // face, gold buttons, pieces flying in, the sparks of a win. Decoration and timing only.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, Easing, Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { EdgeLight, Gloss, PressableScale } from '@/components/fx/surface';
 import { Photo } from '@/components/photo';
 import { ART, GOLD, RIM, TONE, WOOD } from '@/components/tables/art';
 import { Text } from '@/components/text';
+import { swing, useCycle } from '@/lib/beat';
 import type { GameId, GameTable, Place } from '@/lib/tables/view';
 import { signed } from '@/lib/tables/view';
 import { useSettings } from '@/store';
@@ -49,15 +50,8 @@ export function useSecondsLeft(endsAt: number | null) {
 
 /** A value breathing between `low` and 1 while `on`. */
 export function useBreath(on: boolean, animate: boolean, ms = 750, low = 0.35) {
-  const [v] = useState(() => new Animated.Value(on ? 1 : 0));
-  useEffect(() => {
-    if (!on || !animate) return void v.setValue(on ? 1 : 0);
-    const go = (toValue: number) => Animated.timing(v, { toValue, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
-    const loop = Animated.loop(Animated.sequence([go(1), go(low)]));
-    loop.start();
-    return () => loop.stop();
-  }, [on, animate, ms, low, v]);
-  return v;
+  const t = useCycle(ms * 2, on && animate, 0, on ? 0.5 : 0);
+  return useMemo(() => swing(t, on ? low : 0, 1), [t, on, low]);
 }
 
 /** How far a piece comes from, for the seat it comes from. */

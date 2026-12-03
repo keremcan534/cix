@@ -48,6 +48,7 @@ import type { Result } from '@/lib/room-presence';
 import { useSheetMax } from '@/lib/sheet-space';
 import { PK_LINE } from '@/lib/seat-fit';
 import { compact } from '@/lib/compact';
+import { MotionCover } from '@/lib/motion-scope';
 import type { MyRoom } from '@/store';
 import { SCRIM, colors, edge } from '@/theme';
 import { Photo } from '@/components/photo';
@@ -891,6 +892,7 @@ export function RoomSettingsScreen({
   if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <MotionCover>
       <SafeAreaView style={{ flex: 1, backgroundColor: '#1C1B22' }}>
         <View style={styles.topBar}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Ayarlardan geri">
@@ -1171,6 +1173,7 @@ export function RoomSettingsScreen({
         ))}
       </BottomSheet>
 
+      </MotionCover>
     </Modal>
   );
 }
