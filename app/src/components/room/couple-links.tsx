@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated } from 'react-native';
 
+import { swing, useCycle } from '@/lib/beat';
 import type { SeatCouple } from '@/lib/bond-link';
 import { toLocal, toServer } from '@/lib/live';
 import { loadRoomCouples } from '@/lib/live/relationships';
@@ -61,20 +62,10 @@ export function useSeatCouples(seats: readonly (string | null)[], real: boolean)
 export function CoupleLine({ level, still }: { level: number; still: boolean }) {
   const look = coupleLook(level);
   const breathe = level >= 7 && !still;
-  const [pulse] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (!breathe) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 1100, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 1100, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [breathe, pulse]);
+  const t = useCycle(2200, breathe);
+  const light = useMemo(() => swing(t, 0.75, 1), [t]);
   return (
-    <Animated.View style={[{ width: '100%', height: look.h }, breathe && { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }) }]}>
+    <Animated.View style={[{ width: '100%', height: look.h }, breathe && { opacity: light }]}>
       <LinearGradient colors={look.colors} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ width: '100%', height: look.h, borderRadius: look.h }} />
     </Animated.View>
   );

@@ -19,6 +19,7 @@ import { Text } from '@/components/text';
 import { showAlert } from '@/lib/alert';
 import { errorHaptic, pressHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
 import { tableAct, useRoomTable, useTableOpen } from '@/lib/live/tables';
+import { MotionCover } from '@/lib/motion-scope';
 import { playTable, setTableSound, useTableSound } from '@/lib/table-sound';
 import { GAME_NAME, isMyTurn, matchText, mayHost, type GameTable } from '@/lib/tables/view';
 import type * as api from '@/lib/api';
@@ -28,7 +29,11 @@ type Props = { roomId: string; me: string | null; staff: boolean; visible: boole
 export function TableScreen(p: Props) {
   return (
     <Modal visible={p.visible} animationType="slide" onRequestClose={p.onClose} statusBarTranslucent navigationBarTranslucent>
-      {p.visible && <Body {...p} />}
+      {p.visible && (
+        <MotionCover>
+          <Body {...p} />
+        </MotionCover>
+      )}
     </Modal>
   );
 }

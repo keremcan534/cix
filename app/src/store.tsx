@@ -1488,6 +1488,19 @@ function AppTheme({ appearance, children }: { appearance: Appearance; children: 
   );
 }
 
+/**
+ * While `on`, the screen inside keeps the store as it last saw it. A screen left behind (a tab under an open room, a page
+ * under another) stays mounted, and drew itself again, unseen, with every coin spent and every message (the rooms list
+ * took more of a gift tap than the room did); Expo Router no longer freezes such screens (`freezeOnBlur` does nothing
+ * there). It catches up when it is in front again. Settings (`useSettings`) are never held.
+ */
+export function HoldApp({ on, children }: { on: boolean; children: ReactNode }) {
+  const live = useContext(Ctx);
+  const [kept, keep] = useState(live);
+  if (!on && kept !== live) keep(live);
+  return <Ctx.Provider value={on ? kept : live}>{children}</Ctx.Provider>;
+}
+
 export function useApp() {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error('useApp must be used inside AppProvider');

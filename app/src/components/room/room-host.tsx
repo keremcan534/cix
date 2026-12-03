@@ -11,6 +11,7 @@ import { FxVideoSync } from '@/components/fx/video-fx';
 import { LiveRoom } from '@/components/room/live-room';
 import { LeaveSheet } from '@/components/room/leave-sheet';
 import { EndedDialog, MiniRoom, RecoveryCard, SessionToast, SwitchDialog } from '@/components/room/session-ui';
+import { MotionScope } from '@/lib/motion-scope';
 import { useOnline } from '@/lib/room-presence';
 import { endRoom, getSession, onAppState, onNetwork, setPersist, setRecovery, useRoomSession } from '@/lib/room-session';
 import { loadSavedRoom, saveRoom } from '@/lib/room-session-persist';
@@ -56,7 +57,10 @@ export function RoomHost() {
     <ThemeScope scheme="dark">
       {live && (
         <View style={full ? StyleSheet.absoluteFill : styles.hidden} pointerEvents={full ? 'auto' : 'none'}>
-          <LiveRoom key={session.roomId} id={session.roomId} via={session.via} full={full} />
+          {/* Minimized, the room stays mounted: nothing in it moves until it is back. */}
+          <MotionScope on={full}>
+            <LiveRoom key={session.roomId} id={session.roomId} via={session.via} full={full} />
+          </MotionScope>
         </View>
       )}
       {session && !full && <MiniRoom session={session} />}

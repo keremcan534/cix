@@ -100,32 +100,36 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
   const [game, setGame] = useState<GameId>('okey');
   const [opts, setOpts] = useState(DEFAULTS);
   return (
-    <ScrollView contentContainerStyle={p.body}>
+    // As wide as the screen: the page centres its children, which would leave it as wide as its longest line.
+    <ScrollView style={p.scroll} contentContainerStyle={p.body}>
       <Text style={p.title}>Bir masa kur</Text>
       <Text style={p.lead}>Odadakiler oturur, boş koltuklara bot geçer. Sohbet ve sesler sürer.</Text>
       {GAME_IDS.map((g) => {
         const on = g === game;
         return (
           <PressableScale key={g} onPress={() => (tapHaptic(), setGame(g))} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${GAME_NAME[g]}, ${ABOUT[g]}`}>
-            <LinearGradient colors={on ? RIM : ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.12)']} style={[p.rim, on && { boxShadow: `0 8px 26px ${TONE[g].light}55` }]}>
-              <View style={p.game}>
-                <LinearGradient colors={TONE[g].felt} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                <Image source={ART.suits[TONE[g].emblem]} style={p.ghost} />
-                <EdgeLight strength={0.4} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={p.gameName}>{GAME_NAME[g]}</Text>
-                    {on && (
-                      <View style={p.check}>
-                        <Ionicons name="checkmark" size={14} color={GOLD.ink} />
-                      </View>
-                    )}
+            {/* The glow is on a plain box: on a gradient Android drew it with square corners. */}
+            <View style={[p.rimGlow, on && { boxShadow: `0 8px 26px ${TONE[g].light}55` }]}>
+              <LinearGradient colors={on ? RIM : ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.12)']} style={p.rim}>
+                <View style={p.game}>
+                  <LinearGradient colors={TONE[g].felt} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                  <Image source={ART.suits[TONE[g].emblem]} style={p.ghost} />
+                  <EdgeLight strength={0.4} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={p.gameName}>{GAME_NAME[g]}</Text>
+                      {on && (
+                        <View style={p.check}>
+                          <Ionicons name="checkmark" size={14} color={GOLD.ink} />
+                        </View>
+                      )}
+                    </View>
+                    <Text style={p.gameAbout}>{ABOUT[g]}</Text>
                   </View>
-                  <Text style={p.gameAbout}>{ABOUT[g]}</Text>
+                  <Sample game={g} />
                 </View>
-                <Sample game={g} />
-              </View>
-            </LinearGradient>
+              </LinearGradient>
+            </View>
           </PressableScale>
         );
       })}
@@ -153,10 +157,12 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
 }
 
 const p = StyleSheet.create({
+  scroll: { flex: 1, alignSelf: 'stretch' },
   body: { padding: 16, gap: 14, width: '100%', maxWidth: 520, alignSelf: 'center' },
   title: { color: GOLD.light, fontSize: 24, lineHeight: 30, fontFamily: fonts.display },
   lead: { color: 'rgba(255,255,255,0.78)', fontSize: 14, lineHeight: 20, marginTop: -8 },
-  rim: { borderRadius: 22, padding: 1.5 },
+  rimGlow: { borderRadius: 22 },
+  rim: { borderRadius: 22, padding: 1.5, overflow: 'hidden' },
   game: { borderRadius: 20.5, overflow: 'hidden', minHeight: 96, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 12 },
   ghost: { position: 'absolute', right: 80, top: -14, width: 120, height: 120, tintColor: '#FFE9B0', opacity: 0.07 },
   gameName: { color: '#FFFFFF', fontSize: 22, lineHeight: 28, fontFamily: fonts.display },

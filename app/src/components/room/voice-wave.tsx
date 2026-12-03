@@ -5,8 +5,10 @@
 // its own colours, the sparkle style's sparks maybe a picture). Each app's wave is one of those styles too (OWN_LOOKS).
 // The styles (lib/shop-live-core WAVE_STYLES): a ring, two rings, turning colours, a ripple, sparks; and since the 18 new
 // waves (owners, 28 Nov 2026) an equaliser's bars, star dust, comets, a heartbeat, two orbits, a sound wave's line, fire,
-// an aurora and electricity. On a phone they are drawn with Skia (components/room/wave-skia, "aşırı havalı": neon with a
-// glow, colours flowing, fire per pixel); the plain views below are the web build's and "Efektleri kapat"'s. A face
+// an aurora and electricity. On a phone those are drawn with Skia (components/room/wave-skia, "aşırı havalı": neon with a
+// glow, colours flowing, fire per pixel). Each Skia wave is a window of its own to the phone, drawn anew on the UI thread
+// at every step, so the first five (VIEW_STYLES) are drawn here with pictures and plain views, the same neon: the phone
+// only moves them. The plain views of the others are the web build's and "Efektleri kapat"'s. A face
 // wearing a picture frame has its wave inside the frame's hole (`inside`, components/fx/frame-art `rim`).
 // Every wave is drawn the same way and the same size (lib/seat-cell ringOf): behind the face and its frame for every
 // face, framed or not (components/room/parts Seat; the owners' call in güncelleme 5, "dalgalar çerçeveyi kesiyor": the
@@ -14,11 +16,12 @@
 // further out. So a speaker's ring looks the same on their own phone and on everyone else's whatever frame they wear,
 // and never runs over the next seat.
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, Image, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Animated, Image, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { Photo } from '@/components/photo';
 import { SKIA_WAVES, SkiaWave } from '@/components/room/wave-skia';
 import { cosmeticById } from '@/data/catalog';
+import { useCycle, type Cycle } from '@/lib/beat';
 import { RING_GAP, ringOf } from '@/lib/seat-cell';
 import type { WaveLook, WaveStyle } from '@/lib/shop-live-core';
 import { insideBand, outsideBand } from '@/lib/wave-motion';
@@ -63,7 +66,38 @@ export function waveLookOf(wave: string | null | undefined, voice: string): Wave
   return (wave ? cosmeticById(wave)?.remote?.wave : undefined) ?? null;
 }
 
-const glow = (c: string, r: number) => `0 0 ${r}px ${c}CC`;
+/**
+ * The web build's glow. A phone draws these plain rings for "Efektleri kapat" or with no wave worn, and there a blurred
+ * shadow is blurred again on every frame the voice moves the ring: none, or the soft ring picture (RingLight).
+ */
+const glow = (c: string, r: number) => (Platform.OS === 'web' ? `0 0 ${r}px ${c}CC` : undefined);
+/** A soft ring of light: its middle line is three quarters of the way out, the rest fades to nothing. */
+const RING_GLOW = require('../../../assets/fx/ring-glow.png');
+/** A quarter of a neon ring, fading into the next one: four of them, tinted and turned, are a ring of four colours. */
+const RING_WEDGE = require('../../../assets/fx/ring-wedge.png');
+const STAR = require('../../../assets/fx/yildiz-parilti.png');
+/** Those pictures' place in a ring's box `side` px wide with a ring of width `w` (their ring on its middle line). */
+const ringPic = (side: number, w: number) => {
+  const box = ((side - w) * 4) / 3;
+  return { position: 'absolute' as const, left: (side - box) / 2, top: (side - box) / 2, width: box, height: box };
+};
+function RingLight({ side, w, color, strength = 0.75 }: { side: number; w: number; color: string; strength?: number }) {
+  if (Platform.OS === 'web') return null;
+  return <Image source={RING_GLOW} style={[ringPic(side, w), { tintColor: color, opacity: strength }]} />;
+}
+/** A line of width `width` round a box, `d` px in from its edge. */
+const lineIn = (side: number, d: number, width: number, c: string): ViewStyle => ({ position: 'absolute', left: d, top: d, right: d, bottom: d, borderRadius: side, borderWidth: width, borderColor: c });
+/** A neon ring's layers in its box: the light, the colour, a thin white-hot core. */
+function NeonRing({ side, w, color, core = 0.5 }: { side: number; w: number; color: string; core?: number }) {
+  const thin = Math.max(0.6, w * 0.32);
+  return (
+    <>
+      <RingLight side={side} w={w} color={color} />
+      <View style={[lineIn(side, 0, w, color), { boxShadow: glow(color, w * 2) }]} />
+      <View style={lineIn(side, (w - thin) / 2, thin, `rgba(255,255,255,${core})`)} />
+    </>
+  );
+}
 /** The native driver where there is one (the web build has none: asked for it, its turning clocks stood still). */
 const NATIVE = Platform.OS !== 'web';
 
@@ -90,7 +124,7 @@ type Draw = {
   max: number;
   blur: number;
   level: Animated.Value;
-  clock: Animated.Value;
+  clock: Cycle;
   still?: boolean;
   /** The ring's scale and opacity with the voice; `at` any other range with it. */
   grow: Num;
@@ -285,7 +319,7 @@ export function VoiceWave(props: Props) {
   const { wave, size, color, level, still, reach = Math.round(size / 7), inside, sample } = props;
   const { effectsOff } = useSettings();
   const look = waveLookOf(wave, color);
-  if (!SKIA_WAVES || effectsOff || !look || look.art) return <PlainWave {...props} />;
+  if (!SKIA_WAVES || effectsOff || !look || look.art || VIEW_STYLES.has(look.style)) return <PlainWave {...props} />;
   const w = ringOf(size, reach).width;
   const { side, band } = inside ? insideBand(size, w) : outsideBand(size, reach, w, RING_GAP);
   return (
@@ -295,6 +329,8 @@ export function VoiceWave(props: Props) {
   );
 }
 
+/** The styles drawn with views on phones too (the header says why). */
+const VIEW_STYLES: ReadonlySet<WaveStyle> = new Set<WaveStyle>(['ring', 'double', 'spin', 'ripple', 'sparkle']);
 /** The styles a phone without Skia (the web build) draws for the new APK's, in plain views. */
 const PLAIN_AS: Partial<Record<WaveStyle, WaveStyle>> = { flow: 'spin', flame: 'double', aurora: 'spin', electric: 'ripple' };
 
@@ -303,30 +339,22 @@ function PlainWave({ wave, size, color, level, still, reach = Math.round(size / 
   const kind = look ? (PLAIN_AS[look.style] ?? look.style) : null;
   const c = look?.colors ?? [color];
   // One clock for the styles that move on their own (the sparks' orbit, the turning colours, the ripple).
-  const [clock] = useState(() => new Animated.Value(0));
   const ms = !still && kind ? CLOCK_MS[kind] : undefined;
-  useEffect(() => {
-    if (ms === undefined) return;
-    const loop = Animated.loop(Animated.timing(clock, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: NATIVE }));
-    loop.start();
-    return () => {
-      loop.stop();
-      clock.setValue(0);
-    };
-  }, [ms, clock]);
+  const clock = useCycle(ms ?? 1000, ms !== undefined);
 
   const ring0 = ringOf(size, reach);
   const w = ring0.width;
-  // Inside a frame's hole the ring lies on the photo's rim and doesn't grow (the frame is past it).
+  // Inside a frame's hole the ring lies on the photo's rim and the voice takes it a little further in (the frame is past
+  // it); the plain ring of no wave only brightens there.
   const side = inside ? size - 1 : ring0.side;
-  const max = inside ? 1 : ring0.max;
+  const inward = kind && VIEW_STYLES.has(kind) ? Math.max(1.5, size * 0.05) : 0;
+  const max = inside ? 1 - (2 * inward) / side : ring0.max;
   // The ring's box, centred on the face: at rest its inner edge is just outside the face.
   const box: ViewStyle = { position: 'absolute', left: (size - side) / 2, top: (size - side) / 2, width: side, height: side, borderRadius: side / 2 };
   const blur = Math.max(3, Math.round(reach * 0.8));
   const at = (lo: number, hi: number) => level.interpolate({ inputRange: [0, 1], outputRange: [lo, hi], extrapolate: 'clamp' });
   const grow = still ? 1 : at(1, max);
   const fade = still ? 0.9 : at(0.55, 1);
-  const ring = (c: string, width = w): ViewStyle => ({ ...box, borderWidth: width, borderColor: c, boxShadow: glow(c, blur) });
   const spin = clock.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
   if (isNewStyle(kind)) {
@@ -334,19 +362,36 @@ function PlainWave({ wave, size, color, level, still, reach = Math.round(size / 
     return <Style c={c} box={box} side={side} w={w} max={max} blur={blur} level={level} clock={clock} still={still} grow={grow} fade={fade} at={at} spin={spin} />;
   }
 
+  const neon = (c: string, opts: { width?: number; core?: number; opacity: Num; scale: Num }) => (
+    <Animated.View pointerEvents="none" style={[box, { opacity: opts.opacity, transform: [{ scale: opts.scale }] }]}>
+      <NeonRing side={side} w={opts.width ?? w} color={c} core={opts.core} />
+    </Animated.View>
+  );
+
   if (kind === 'spin') {
-    // A ring turning in its colours (Gökkuşağı: four), round its four sides: a ring, not a disc, so none of it shows on
-    // the photo or inside a frame.
-    const side = (i: number) => c[i % c.length];
+    // A ring turning in its colours (Gökkuşağı: four), each fading into the next: a ring, not a disc, so none of it shows
+    // on the photo or inside a frame. The web has its four sides.
+    const of = (i: number) => c[i % c.length];
+    if (Platform.OS === 'web')
+      return (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            box,
+            { borderWidth: w, borderTopColor: of(0), borderRightColor: of(1), borderBottomColor: of(2), borderLeftColor: of(3), boxShadow: glow(of(1), blur) },
+            { opacity: fade, transform: [{ scale: grow }, { rotate: spin }] },
+          ]}
+        />
+      );
+    const thin = Math.max(0.6, w * 0.3);
     return (
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          box,
-          { borderWidth: w, borderTopColor: side(0), borderRightColor: side(1), borderBottomColor: side(2), borderLeftColor: side(3), boxShadow: glow(side(1), blur) },
-          { opacity: fade, transform: [{ scale: grow }, { rotate: spin }] },
-        ]}
-      />
+      <Animated.View pointerEvents="none" style={[box, { opacity: fade, transform: [{ scale: grow }, { rotate: spin }] }]}>
+        <RingLight side={side} w={w} color={of(0)} strength={0.45} />
+        {[0, 1, 2, 3].map((i) => (
+          <Image key={i} source={RING_WEDGE} style={[ringPic(side, w), { tintColor: of(i), transform: [{ rotate: `${90 * i}deg` }] }]} />
+        ))}
+        <View style={lineIn(side, (w - thin) / 2, thin, 'rgba(255,255,255,0.4)')} />
+      </Animated.View>
     );
   }
 
@@ -354,53 +399,58 @@ function PlainWave({ wave, size, color, level, still, reach = Math.round(size / 
     // The first colour's ring on the face and the second's that the voice takes further out (Alev: orange and red); both
     // stay inside the reach.
     const half = 1 + (max - 1) / 2;
-    const inner = still ? 1 : at(1, half);
-    const outer = still ? half : at(1 + (max - 1) * 0.35, max);
-    const outerFade = still ? 0.6 : at(0.25, 0.9);
     return (
       <>
-        <Animated.View pointerEvents="none" style={[ring(c[1] ?? c[0], Math.max(1.5, w - 1)), { opacity: outerFade, transform: [{ scale: outer }] }]} />
-        <Animated.View pointerEvents="none" style={[ring(c[0]), { opacity: fade, transform: [{ scale: inner }] }]} />
+        {neon(c[1] ?? c[0], { width: Math.max(1.5, w - 1), core: 0.35, opacity: still ? 0.6 : at(0.25, 0.9), scale: still ? half : at(1 + (max - 1) * 0.35, max) })}
+        {neon(c[0], { opacity: fade, scale: still ? 1 : at(1, half) })}
       </>
     );
   }
 
-  if (kind === 'ripple')
+  if (kind === 'ripple') {
+    // Two ripples that leave the ring in turn and fade out by the edge of the reach (Altın Halka).
+    const later = Animated.modulo(Animated.add(clock, 0.5), 1) as unknown as Cycle;
+    const wave = (t: Cycle) =>
+      neon(c[0], { width: 1.5, core: 0.3, opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.85, 0] }), scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, max] }) });
     return (
       <>
-        {!still && (
-          // A ripple that leaves the ring and fades out by the edge of the reach, again and again (Altın Halka).
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              ring(c[0], 1.5),
-              { opacity: clock.interpolate({ inputRange: [0, 1], outputRange: [0.85, 0] }), transform: [{ scale: clock.interpolate({ inputRange: [0, 1], outputRange: [1, max] }) }] },
-            ]}
-          />
-        )}
-        <Animated.View pointerEvents="none" style={[ring(c[0], w + 1), { opacity: fade, transform: [{ scale: grow }] }]} />
+        {!still && wave(clock)}
+        {!still && wave(later)}
+        {neon(c[0], { width: w + 1, opacity: fade, scale: grow })}
       </>
     );
+  }
 
   // The plain ring: the speaker's colour with no wave, the wave's own colour for the ring style and the sparkle's ring.
-  const plain = <Animated.View pointerEvents="none" style={[ring(c[0]), { opacity: fade, transform: [{ scale: grow }] }]} />;
+  const plain = kind ? (
+    neon(c[0], { opacity: fade, scale: grow })
+  ) : (
+    <Animated.View pointerEvents="none" style={[box, { opacity: fade, transform: [{ scale: grow }] }]}>
+      <RingLight side={side} w={w} color={c[0]} />
+      <View style={[lineIn(side, 0, w, c[0]), { boxShadow: glow(c[0], blur) }]} />
+    </Animated.View>
+  );
   if (kind !== 'sparkle') return plain;
   // Parıltı: the ring with four sparks turning on it, in the second colour (the app's: white) or the team's picture.
-  const dot = Math.max(3, Math.round(size / 12));
   const tint = c[1] ?? '#FFFFFF';
   const pic = look?.art?.url;
-  const shape = Math.max(8, Math.round(size / 6));
+  const shape = pic ? Math.max(8, Math.round(size / 6)) : Math.max(10, Math.round(w * 4.2));
+  const onLine = inside ? 0 : (w - shape) / 2;
+  const twinkle = (i: number) => {
+    const t = Animated.modulo(Animated.add(Animated.multiply(clock, 3), i / 4), 1) as unknown as Cycle;
+    return t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.55, 1.1, 0.55] });
+  };
   return (
     <>
       {plain}
       <Animated.View pointerEvents="none" style={[box, { transform: [{ scale: grow }, { rotate: spin }] }]}>
-        {[0, 90, 180, 270].map((deg) => (
+        {[0, 90, 180, 270].map((deg, i) => (
           <View key={deg} style={[StyleSheet.absoluteFill, { alignItems: 'center', transform: [{ rotate: `${deg}deg` }] }]}>
+            {/* On the ring, centred on its line; inside a frame's hole, within the ring (the hole would cut it in half). */}
             {pic ? (
-              // The picture sits on the ring, centred on it as the dot is.
-              <Image source={{ uri: pic }} resizeMode="contain" style={{ width: shape, height: shape, marginTop: (dot - shape) / 2 }} />
+              <Image source={{ uri: pic }} resizeMode="contain" style={{ width: shape, height: shape, marginTop: onLine }} />
             ) : (
-              <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: tint, boxShadow: glow(tint, 6) }} />
+              <Animated.Image source={STAR} resizeMode="contain" style={{ width: shape, height: shape, marginTop: onLine, tintColor: tint, transform: [{ scale: still ? 1 : twinkle(i) }] }} />
             )}
           </View>
         ))}

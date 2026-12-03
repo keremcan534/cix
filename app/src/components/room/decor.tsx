@@ -35,6 +35,7 @@ import {
   type DemoChange,
 } from '@/lib/room-decor';
 import { pickRoomPicture } from '@/lib/room-picture';
+import { MotionCover } from '@/lib/motion-scope';
 import { useApp } from '@/store';
 import { colors } from '@/theme';
 
@@ -228,6 +229,7 @@ export function useRoomLook(o: {
 function Frame({ visible, onClose, onShow, title, ctl, children }: { visible: boolean; onClose: () => void; onShow: () => void; title: string; ctl: Ctl; children: (view: RoomDecor) => ReactNode }) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} onShow={onShow}>
+      <MotionCover>
       <SafeAreaView style={s.screen}>
         <View style={s.topBar}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Geri">
@@ -252,6 +254,7 @@ function Frame({ visible, onClose, onShow, title, ctl, children }: { visible: bo
           </View>
         )}
       </SafeAreaView>
+      </MotionCover>
     </Modal>
   );
 }
