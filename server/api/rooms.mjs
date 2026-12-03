@@ -338,6 +338,26 @@ async function ownSeat(room, me, b) {
     return seat;
   });
 }
+/** Someone beyond a smaller layout's `mics` put on its free mic `seat`; false when they aren't in the voice room. */
+function moveInside(room, target, seat, mics) {
+  if (!env.LIVEKIT_API_URL) throw new HttpError(503, 'Ses sunucusu şu an bağlı değil');
+  const name = liveKitName(room.id);
+  return inTurn(room.id, async () => {
+    let people;
+    try {
+      people = await voiceParticipants(name);
+    } catch (e) {
+      console.error('livekit ListParticipants', name, String(e).slice(0, 200));
+      throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
+    }
+    const them = people.find((p) => p.identity === target);
+    if (!them) return false;
+    if (them.seat === null || them.seat < mics) throw new HttpError(409, 'Bu kişi artık yeni düzenin dışında oturmuyor');
+    if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
+    if (people.some((p) => p.identity !== target && p.seat === seat)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
+    return seatWrite(name, target, seat, them);
+  });
+}
 /** Mic numbers as the app draws them: 0 is the owner's, 1–99 the others. */
 const seatNo = (v) => int(v, 1, 99);
 
@@ -972,11 +992,17 @@ export const roomRoutes = {
     const rank = await staffRank(room, me.id);
     if (b.action === 'remove' || b.action === 'move') {
       const target = userId(b.user);
-      if (target !== me.id) await mustOutrank(room, rank, target, 'koltuk işlemi yapamazsın');
-      const seat = b.action === 'move' ? seatNo(b.seat) : null;
+      // Making room for a smaller layout (`mics`: its mic count): anyone sitting beyond it, the owner too, may be moved
+      // inside it by whoever may change the layout (owners, 3 Dec 2026: an AFK owner kept the room from changing).
+      const mics = b.action === 'move' && b.mics !== undefined ? int(b.mics, 1, 99) : null;
+      if (b.action === 'move' && b.mics !== undefined && mics === null) throw new HttpError(400, 'Geçersiz mikrofon sayısı');
+      if (target !== me.id && mics === null) await mustOutrank(room, rank, target, 'koltuk işlemi yapamazsın');
+      // Mic 0 is the owner's: only they can be put on it.
+      const seat = b.action === 'move' ? (target === room.owner ? int(b.seat, 0, 99) : seatNo(b.seat)) : null;
       if (b.action === 'move' && seat === null) throw new HttpError(400, 'Geçersiz koltuk');
+      if (mics !== null && seat >= mics) throw new HttpError(400, 'Geçersiz koltuk');
       limit(`roomseat:${me.id}`, 60, 'Çok sık işlem yaptın, biraz bekle');
-      const done = await seatWrite(name, target, seat);
+      const done = mics === null ? await seatWrite(name, target, seat) : await moveInside(room, target, seat, mics);
       if (!done) throw new HttpError(409, 'Bu kişi şu an sesli odada değil');
       await audit(db, { actor: me.id, role: roleOfRank(rank), action: b.action === 'move' ? 'room_seat_move' : 'room_seat_remove', target, detail: { room: room.id, seat } });
       return { done: true };
