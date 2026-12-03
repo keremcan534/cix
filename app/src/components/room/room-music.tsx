@@ -157,22 +157,25 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
 
   // The Sahne dancers' beat (lib/live/beat): the playlist's loudness, read while someone dances. Android reads it only
   // with the mic permission (else nothing comes and they keep their own time).
-  const sampled = useRef<AudioPlayer | null>(null);
   useEffect(
     () =>
       addBeatSource(() => {
         const p = player.current;
         if (!p?.isAudioSamplingSupported || !p.playing) return () => {};
-        // Once per player: turning it off and on again rebuilds the phone's reader.
-        if (sampled.current !== p) {
-          p.setAudioSamplingEnabled(true);
-          sampled.current = p;
-        }
+        p.setAudioSamplingEnabled(true);
         const sub = p.addListener('audioSampleUpdate', (d) => {
           const f = d.channels[0]?.frames ?? [];
           if (f.length) reportLoudness('music', Math.sqrt(f.reduce((a, x) => a + x * x, 0) / f.length));
         });
-        return () => sub.remove();
+        // Off with the dance: left on, the phone went on sending a thousand numbers ten times a second.
+        return () => {
+          sub.remove();
+          try {
+            p.setAudioSamplingEnabled(false);
+          } catch {
+            // The player is gone.
+          }
+        };
       }),
     [],
   );
