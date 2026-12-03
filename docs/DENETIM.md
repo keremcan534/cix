@@ -222,7 +222,7 @@ Bu kez Android'de (bilgisayardaki sanal telefonda) ölçüldü. Bulunanlar ve ya
 - **Ses dalgaları:** çizim kitaplığındaki bir hata yüzünden her dalga hiç durmadan çiziliyordu (`fx/step-path.native.ts`).
   Beş klasik dalga artık hafif resimlerle; çok kişi konuşunca dalgaların adımı seyrekleşir.
 - **Koltuklar, hediye kutusu, hediye gösterileri, profil fotoğrafı:** yalnız kendi değeri değişince çizilir.
-- **Hareketli çerçeve:** aynı anda en çok 6 tanesi oynar, kalanlar yavaşça nefes alır. Biri susunca sıradaki oynar.
+- **Hareketli çerçeve:** aynı anda en çok 6 tanesi oynar, kalanlar yavaşça nefes alır. Biri koltuktan kalkınca sıradaki oynar.
 
 Ölçüm (aynı sanal telefon, ilk sürüm → son sürüm; işlemci yükü, %100 = bir çekirdek):
 
