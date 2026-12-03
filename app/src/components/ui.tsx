@@ -366,6 +366,23 @@ export function WealthBadge({ level, size = 'sm' }: { level: number; size?: Chip
   const levels = useLevels();
   return <TierBadge tier={levels?.wealth ? tierFor(tiersOf(levels, 'wealth'), level) : wealthTier(level)} level={level} size={size} label={`Cömertlik seviyesi ${level}`} />;
 }
+/**
+ * Cömertlik as a small plain bubble in its group's color, the level alone in it (owners, 3 Dec 2026: the jeweled plate
+ * was too big for the person card; the level screen still shows it).
+ */
+export function WealthBubble({ level }: { level: number }) {
+  const levels = useLevels();
+  const t = levels?.wealth ? tierFor(tiersOf(levels, 'wealth'), level) : wealthTier(level);
+  return (
+    <View
+      style={{ flexDirection: 'row', alignItems: 'center', height: 20, gap: 3, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: t.colors[0], backgroundColor: t.colors[1] }}
+      accessibilityLabel={`Cömertlik seviyesi ${level}, ${t.name}`}
+    >
+      <Ionicons name="diamond" size={11} color="#fff" />
+      <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800', includeFontPadding: false, textAlignVertical: 'center' }}>{level}</Text>
+    </View>
+  );
+}
 /** Yankı Seviyesi badge (same shape, its own colors and symbols). */
 export function CharmBadge({ level, size = 'sm' }: { level: number; size?: ChipSize }) {
   const levels = useLevels();

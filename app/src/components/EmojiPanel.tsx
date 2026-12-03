@@ -38,10 +38,9 @@ class TabSwipe {
 }
 
 /**
- * Inline emoji picker, in two parts (lib/emoji-panel). Sabit: Emoji (the animated faces, then Müzik and, in a room,
- * Hamle), Favoriler (what this phone picks most) and, in a room, the free Hareketli. VIP: in a room the paid Hareketli,
- * effect gifts and mic effects, then the sticker packs bought in the store or opened by VIP (locked packs show a
- * preview). It opens on the tab it was last on. Picking a sticker hands the caller its token (lib/stickers).
+ * Inline emoji picker (lib/emoji-panel). Favoriler (what this phone picks most); Sabit: Sahne, Penguen and Emoji (the
+ * animated faces, then Müzik and, in a room, Hamle); VIP: the sticker packs bought in the store or opened by VIP (locked
+ * packs show a preview). It opens on the tab it was last on. Picking a sticker hands the caller its token (lib/stickers).
  * In rooms (`onAnimate`) the Hareketli tabs come from the central animation catalog, so catalog changes show
  * up without an app update.
  * `onClose`: the phone's back button closes the panel (not the screen); hosts also close it on a touch above it.
@@ -212,7 +211,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const list = fill ? styles.fillScroll : styles.stickerScroll;
   const kindSwitch = (
     <View style={[styles.kinds, fill && styles.kindsInline]} accessibilityRole="tablist">
-      {(['sabit', 'fav', 'vip'] as const).filter((k) => tabs.some((x) => x.kind === k)).map((k) => (
+      {(['fav', 'sabit', 'vip'] as const).filter((k) => tabs.some((x) => x.kind === k)).map((k) => (
         <Pressable key={k} onPress={() => switchKind(k)} hitSlop={{ top: 8, bottom: 8 }} style={[styles.kind2, fill && styles.kind2Inline, kind === k && styles.kindOn]} accessibilityRole="tab" accessibilityState={{ selected: kind === k }}>
           <Text style={[styles.kindText, kind === k && styles.kindTextOn]}>{KIND_NAME[k]}</Text>
         </Pressable>
@@ -254,8 +253,8 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
       <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={[{ flexGrow: 0, flexShrink: 0 }, fill && styles.strip]} contentContainerStyle={[{ gap: 6, paddingHorizontal: 8 }, fill && styles.stripIn]}>
         {fill && kindSwitch}
         {tabs
-          // Favoriler is one list: its heading is enough, no tab of its own under it.
-          .filter((x) => x.kind === kind && x.kind !== 'fav')
+          // Favoriler is one list, no tab of its own: Sabit's tabs stay in sight beside it.
+          .filter((x) => x.kind === (kind === 'fav' ? 'sabit' : kind))
           .map((x) => {
             const l = tabLabel(x);
             return (
@@ -269,7 +268,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
                 accessibilityState={{ selected: tab.id === x.id }}
                 accessibilityLabel={x.pack ? `${l.name} çıkartmaları` : l.name}
               >
-                {l.icon && <Image source={l.icon} style={styles.tabIcon} />}
+                {l.icon && !fill && <Image source={l.icon} style={styles.tabIcon} />}
                 {l.star && <Ionicons name="star" size={15} color={t.colors.gold} />}
                 <Text style={styles.tabText}>
                   {l.name}

@@ -4,6 +4,7 @@
 // entryPlanOf). Their clip when it is on the phone and may play (the team's own with its name plate), else the drawn
 // banner; "Hareketi azalt" or effects off: the banner standing still; Düşük veri modu: never the clip; nothing worn: no
 // box. On a phone too narrow for it beside the name (or with large text) it is a strip under the head.
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -18,6 +19,13 @@ const PLAIN: EntryBoxSettings = { reduceMotion: false, lowData: false, effectsOf
 const PLATE = { x: 0.5, y: 0.7, w: 0.5, size: 0.04, color: '#FFD700', bold: true };
 
 describe('Kişi kartı giriş kutusu: ne gösterir', () => {
+  test('şerit mi kutu mu, yerleşim söyler: kutunun şeklinden tahmin edilmez (geniş telefonda 116 × 72 şerit sanılmıştı)', () => {
+    const box = readFileSync(new URL('../src/components/room/entry-box.tsx', import.meta.url), 'utf8');
+    const card = readFileSync(new URL('../src/components/room/person-card.tsx', import.meta.url), 'utf8');
+    assert.doesNotMatch(box, /h \* 1\.6/);
+    assert.match(card, /strip=\{!place\.beside\}/);
+  });
+
   test('hiçbir şey takmayan: kutu yok', () => {
     assert.equal(entryBoxShow(entryPlanOf(undefined), PLAIN), null, 'görünüşü okunmamış (demo kişileri de)');
     assert.equal(entryBoxShow(entryPlanOf({ entry: null, ride: null, noble: null, vipLevel: 0 }), { ...PLAIN, clipKept: true }), null);

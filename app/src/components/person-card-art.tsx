@@ -19,7 +19,7 @@ const ART = {
   ok: [require('../../assets/person-card/ok.png'), 0.583],
   kalp: [require('../../assets/person-card/kalp.png'), 1.2],
   'yas-rozet': [require('../../assets/person-card/yas-rozet.png'), 3],
-  'seviye-rozet': [require('../../assets/person-card/seviye-rozet.png'), 2.172],
+  'seviye-rozet': [require('../../assets/person-card/seviye-rozet.png'), 1.538],
 } satisfies Record<string, [ImageSourcePropType, number]>;
 
 export type CardArtName = keyof typeof ART;

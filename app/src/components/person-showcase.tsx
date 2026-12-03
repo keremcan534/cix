@@ -40,8 +40,8 @@ export function LevelPill({ level, h = LEVEL_H }: { level: number; h?: number })
       <CardArt name="seviye-rozet" h={h} />
       {/* The pink part of the picture, under its crown. */}
       <View style={s.level}>
-        <CardArt name="kalp" h={Math.round(h * 0.23)} />
-        <Text style={[s.levelText, { fontSize: Math.round(h * 0.27) }]} numberOfLines={1}>
+        <CardArt name="kalp" h={Math.round(h * 0.27)} />
+        <Text style={[s.levelText, { fontSize: Math.round(h * 0.34), lineHeight: Math.round(h * 0.42) }]} numberOfLines={1}>
           {level}
         </Text>
       </View>
@@ -183,8 +183,8 @@ const s = StyleSheet.create({
   level: { position: 'absolute', left: '13%', right: '13%', top: '49%', bottom: '11%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
   levelText: { color: '#fff', fontSize: 12, lineHeight: 15, fontWeight: '800' },
   // Two halves, as in the design (one alone keeps its half, on the left).
-  // Small chips as wide as their names, in the middle (the owners, 23 Nov 2026: the card symmetric), not two half-card pills.
-  clubs: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  // Small chips as wide as their names, from the left under the badges (owners, 3 Dec 2026), not two half-card pills.
+  clubs: { flexDirection: 'row', gap: 6 },
   clubAt: { maxWidth: '64%', flexShrink: 1 },
   club: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 10, paddingRight: 8, minHeight: CLUB_H },
   clubText: { flexShrink: 1, color: SHOW.text, fontSize: 12, fontWeight: '700' },

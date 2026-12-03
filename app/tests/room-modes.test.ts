@@ -18,6 +18,7 @@ import {
   layoutById,
   layoutsOf,
   pauseVideo,
+  planInside,
   playVideo,
   playerSync,
   reportPlayer,
@@ -38,6 +39,16 @@ import { parseYouTubeUrl } from '@/lib/youtube';
 const R = 'stage-test';
 const ID = 'dQw4w9WgXcQ';
 const info = (p: Partial<StageInfo> = {}): StageInfo => ({ level: 9, theme: 'pk', manageFunctions: 'admins', classicCapacity: 10, classicMax: 10, features: ALL_FEATURES, ...p });
+describe('Küçük düzene geçerken dışarıda kalanlar', () => {
+  test('oda sahibi de herkes gibi taşınır; 1. mikrofon yalnız onundur; yer yoksa plan yok', () => {
+    const n = null;
+    assert.deepEqual(planInside([n, 'a', n, n, n, n, n, 'host'], [], 6, 'host'), [{ uid: 'host', seat: 0 }]);
+    assert.deepEqual(planInside([n, 'a', n, n, n, n, 'b', 'host'], [2], 6, 'host'), [{ uid: 'b', seat: 3 }, { uid: 'host', seat: 0 }]);
+    assert.deepEqual(planInside([n, 'a', n, 'host'], [0], 3, 'host'), [{ uid: 'host', seat: 2 }], 'kilitliyse başka koltuk');
+    assert.equal(planInside([n, 'a', 'c', 'b'], [], 3, 'host'), null);
+    assert.deepEqual(planInside(['host', 'a'], [], 6, 'host'), []);
+  });
+});
 /** Owner "host", admin "admin", member "u1"; 10 classic mics, host and admin seated. */
 function room(p: Partial<StageInfo> = {}, seats: (string | null)[] = ['host', 'admin']) {
   seedRoom(R, { ownerId: 'host', adminIds: ['admin'], seats, capacity: 10, total: 6, regulars: ['admin', 'u1', 'u2', 'u3'] });
