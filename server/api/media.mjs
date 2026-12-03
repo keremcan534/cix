@@ -502,11 +502,11 @@ export function removeFiles(urls, owner) {
 }
 
 /** Deletes every file a deleted account uploaded (its avatars, moment, chat and album photos, voice clips, music, ticket
- *  evidence, room pictures). A notice's picture stays: it is the company's, whoever put it up. */
+ *  evidence, room pictures, family chat photos and voice notes). A notice's picture stays: it is the company's, whoever put it up. */
 export function removeUserFiles(uid) {
   if (!storageOn() || !/^[0-9a-f-]{36}$/.test(String(uid))) return;
   later('storage erase failed', async () => {
-    for (const kind of ['avatar', 'moment', 'dm', 'album', 'voice', 'private', 'music', 'ticket', 'roombg', 'roomcover', 'eventcover']) await deleteKeys(await listKeys(`${kind}/${uid}/`));
+    for (const kind of ['avatar', 'moment', 'dm', 'album', 'voice', 'private', 'music', 'ticket', 'roombg', 'roomcover', 'eventcover', 'familychat', 'familyvoice']) await deleteKeys(await listKeys(`${kind}/${uid}/`));
   });
 }
 

@@ -7,7 +7,6 @@ SIMILARCLUB LTD · Company No. 17598000 · 71-75 Shelton Street, Covent Garden, 
 ## 1. Scope and controller
 SIMILARCLUB LTD is the controller of the SimilarClub social communication and entertainment service. NevaLabs is a developer brand, not a separate controller. This policy covers the app, website, support and host/agency operations. The service is designed for adults aged 18 or over.
 ## 2. Data, sources and purposes
-The following inventory describes intended processing; actual fields and legal bases must be verified before publication.
 - Account, profile, contact and age eligibility data: registration, login, verification and service delivery, to the extent necessary for contract performance.
 - Messages, room participation, profile media and call connection data: communication, sharing and requested features; contract performance. Public profile and room content may be visible to others.
 - Device, IP, transaction and security logs: security, abuse detection and dispute investigation; legitimate interests subject to balancing or applicable legal obligations.
@@ -15,12 +14,41 @@ The following inventory describes intended processing; actual fields and legal b
 - Identity, tax and payout account data: only for necessary verification or payouts; relevant legal obligation or contract. Any special-category processing requires a separate condition and safeguards.
 - Optional marketing, advertising and non-essential tracking: separate withdrawable consent where required. Data may be obtained from users, service use or authorised payment/identity providers.
 ## 3. Microphone, camera and moderation
-Permissions are requested when the relevant feature is used. Device permission does not automatically constitute legal consent. Whether audio, video and messages are processed as content or connection data, recorded, reviewed by people or automated systems, and who has access and for how long, must be confirmed in [TECHNICAL INVENTORY]. No concealed recording or undisclosed secondary use should take place. Automated messages are distinguishable to users; charges are disclosed in advance.
+Microphone and camera permission is requested when you use the relevant feature.
+- Rooms, voice and video calls: audio and video are transmitted live and are not recorded on our server. Transmission uses LiveKit software on our own server. We record who was in a call, when and for how long, and when people join and leave rooms. We cannot fully prevent other participants from recording on their own devices.
+- Recordings you make: a profile voice introduction and a voice note in family chat are stored once you send them.
+- Room chat is transmitted live and not stored on our server. Private messages, family chat and agency chat are stored.
+- Review: a copy of a reported message is reviewed by authorised staff. An automatic filter may refuse text with prohibited contact details; repeated attempts may lead to a temporary message restriction. Decisions can be appealed in the app.
+- Automated messages are shown as such; charges are disclosed in advance.
+- Identity and face verification is optional, required for some features, and based on explicit consent. Images are processed by Didit. We keep the result, the consent record and IP; for identity checks also the name, sex, over-18 result, document country and an irreversible fingerprint of the document number; for face checks the matched photo's address and any gender estimate. We do not store the selfie or a face template.
 ## 4. Recipients and international transfers
-Hosting, RTC, notification, identity, payment, security, support and analytics providers, competent authorities and legal advisers may receive data only as necessary. Agency access is limited to what their role requires. Complete [PROVIDERS/RECIPIENTS, COUNTRIES, TRANSFER BASES AND SAFEGUARDS]. Transfers must not begin without satisfying applicable UK GDPR and Turkish KVKK requirements. Copies of safeguards can be requested through support.
+We do not sell data or share it for advertising. The app contains no ads or advertising tracking SDK. Providers working for us:
+- Oracle Cloud (Frankfurt, Germany): server, database and live audio/video transmission.
+- Cloudflare R2: photo, voice and music files.
+- Google Firebase Cloud Messaging and Expo: notifications; the device push token and notification text (including message text in message notifications).
+- Google Play and Apple: purchase and subscription verification. We do not receive your card details.
+- Google: sign-in verification if you use Google sign-in.
+- Didit (European Union, Ireland): identity and face verification, if you use it.
+- GoDaddy: website and support e-mail. The site loads fonts from Google Fonts, which sends your IP address to Google.
+- If the feature is enabled: Brevo, Resend or an SMS provider (Twilio, Netgsm) for sign-in codes; Meta for WhatsApp verification; Google Cloud Translation for translation; Anthropic for support AI; Sentry for error reports.
+- If you open a YouTube video or a provider's game in a room, that service may collect data under its own terms.
+
+Other users see your public profile and posts. Agencies see only what their role requires. Authorities and legal advisers may receive information where legally required. Some providers may process data outside Türkiye, the United Kingdom or the European Economic Area, including in the United States. Applicable UK GDPR and KVKK transfer requirements apply; contact support for information about safeguards.
 ## 5. Retention and security
-Separate [RETENTION PERIODS AND DISPOSAL CRITERIA] apply to account data, communication content, security logs, financial records and backups. Data is erased or irreversibly anonymised when no longer needed and no legal retention requirement applies. Verified controls for role-based access, secure transfer, incident response and access logging will be implemented. Absolute security is not promised. Profile visit records (who viewed your profile, when and how many times) are kept for 30 days and then deleted; a "silent visit" leaves no record. Who viewed a profile is shown only with the Subscription or the Rank "profile visitor history" right, for as many days as that right gives. When you tap "Translate" on a room message, only that message's text (no name, ID or account data) is sent to Google Cloud Translation; translations are kept for 30 days so the same text can be shown again. Where AI answers are enabled for support requests and you did not choose "staff only" in the form, your request's category and messages (no name, ID or photos; e-mail addresses, phone numbers, IBANs and links removed) are sent to Anthropic (Claude) to write an answer; Anthropic deletes these texts within 30 days as a rule. AI answers are labelled, make no decisions about your account, and you can hand the request to staff at any time.
+- Account, profile, private messages, media and chat records: until you delete them or your account (unless a feature has a shorter period).
+- Session: 30 days. Sign-in code and phone check records: short-lived, at most about 1 day.
+- Closed support requests: 365 days; immediately on account deletion.
+- Copy of a reported message: 180 days after the report closes; if it supports a sanction, kept with the sanction record.
+- Contact filter records: 180 days. Provider game transactions: 180 days.
+- Didit's verification copy: deleted 30 days after the decision; deletion starts immediately if consent is withdrawn or the account is deleted.
+- Purchase, gift, balance, withdrawal and agency financial records: for as long as legal duties and disputes require. They are separated from profile data on account deletion; a withdrawal record may keep the payee name, payment account and IP.
+- Sanction, device link, room entry/exit, paid call and staff audit records: as long as needed to prevent fraud, ban evasion and disputes; kept after account deletion under a random internal account number.
+- Database backups: 14 days on the server; erased data may remain in an older backup during that time.
+
+The connection between app and server is encrypted; staff access depends on permissions and staff actions are logged. Absolute security is not promised.
+
+Profile visit records (who viewed your profile, when and how many times) are kept for 30 days and then deleted; a "silent visit" leaves no record. Who viewed a profile is shown only with the Subscription or the Rank "profile visitor history" right, for as many days as that right gives. When you tap "Translate" on a room message, only that message's text (no name, ID or account data) is sent to Google Cloud Translation; translations are kept for 30 days so the same text can be shown again. Where AI answers are enabled for support requests and you did not choose "staff only" in the form, your request's category and messages (no name, ID or photos; e-mail addresses, phone numbers, IBANs and links removed) are sent to Anthropic (Claude) to write an answer; Anthropic deletes these texts within 30 days as a rule. AI answers are labelled, make no decisions about your account, and you can hand the request to staff at any time.
 ## 6. Rights and requests
-Subject to applicable law, you may access, rectify, erase, restrict, port or object to processing, withdraw consent and exercise rights concerning automated decisions. You may object to direct marketing at any time. Contact support@similarclub.online. You may complain to the ICO (ico.org.uk) under UK GDPR or the Turkish Board through applicable procedures under KVKK. Identity checks are proportionate and legal response periods apply. See the Account and Data Deletion Policy. Complete [DPO/representative if applicable; required fields and consequences of not supplying them; automated decision logic and effects if applicable].
+Subject to applicable law, you may access, rectify, erase, restrict, port or object to processing, withdraw consent and exercise rights concerning automated decisions. You may object to direct marketing at any time. Contact support@similarclub.online. You may complain to the ICO (ico.org.uk) under UK GDPR or the Turkish Board through applicable procedures under KVKK. Identity checks are proportionate and legal response periods apply. See the Account and Data Deletion Policy. Without the required fields an account cannot be created. Messages refused by the automatic filter are not sent and decisions can be appealed in the app.
 ## 7. Updates
 Material changes will be communicated appropriately before taking effect. Processing requiring fresh consent will not begin without it.

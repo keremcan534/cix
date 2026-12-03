@@ -122,7 +122,7 @@ describe('Kullanılmayan dosyalar depodan silinir', () => {
   test('hesap silinince kişinin bütün dosyaları gider; duyuru resmi ve kanıt dosyası kalır', async () => {
     const gone = await signUp('Silinen');
     const other = await signUp('Kalan');
-    const mine = ['avatar', 'moment', 'dm', 'music'].map((k) => file(k, gone.user.id));
+    const mine = ['avatar', 'moment', 'dm', 'music', 'familychat', 'familyvoice'].map((k) => file(k, gone.user.id));
     const notice = file('notice', gone.user.id);
     const shot = file('evidence', gone.user.id);
     const evidence = file('moment', gone.user.id);
