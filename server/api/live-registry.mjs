@@ -16,7 +16,7 @@ import { COIN_VALUE_TL, EXCHANGE, GIFTS, PACKS, PAYOUT_USD_TRY, SHOP, WHOLESALE_
 import { REMINDER_KINDS, REMINDER_LABEL } from './event-rules.mjs';
 import { ASSISTANT_FIELDS, ASSISTANT_KINDS, ASSISTANT_TEXTS, CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES, FAMILY_LEVELS, MEMBER_LEVELS, AKP_SOURCES, stepsOf, capacitiesOf, levelNamesOf, CHEST_TIERS, MONUMENT_STAGES, risingOf, amountsOf } from './family-rules.mjs';
 import { MEDAL_RULES, TITLE_RULES } from './profile-rules.mjs';
-import { HOST_BONUS_DEFAULT } from './host-bonus-rules.mjs';
+import { HOST_BONUS_DEFAULT, HOST_BONUS_MIN } from './host-bonus-rules.mjs';
 import { MARK_HOURS } from './profile-mark-rules.mjs';
 import { LEVELS as BOND_LEVELS, levelsOf as bondLevelsOf } from './bond-rules.mjs';
 import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTICE_CATEGORIES, NOTICE_LABEL, linesOf } from './auto-chat-rules.mjs';
@@ -1409,9 +1409,9 @@ export const REGISTRY = {
     field: 'hostBonus',
     group: 'Ödemeler',
     label: 'Yayıncı haftalık bonusu',
-    help: 'Ajansa bağlı yayıncı, haftada (Pazartesi 00:00 – Pazar 23:59:59, Türkiye saati) kazandığı elmasa göre ulaştığı baremin bonusunu alır; bir sonraki baremi tamamlayamayan bulunduğu baremin bonusunu alır. Her Pazartesi 00:00’da biten hafta için elmas olarak yüklenir, SimilarClub Sistem’den bildirilir; ajansa komisyon doğurmaz. Kapatılırsa o hafta ödenmez. Barem: "şu kadar elmastan itibaren, şu kadar bonus"; en üst baremin üstü en üst baremin bonusunu alır.',
+    help: 'Ajansa bağlı yayıncı, haftada (Pazartesi 00:00 – Pazar 23:59:59, Türkiye saati) kazandığı elmasa göre ulaştığı baremin bonusunu alır; bir sonraki baremi tamamlayamayan bulunduğu baremin bonusunu alır. Bonus için haftada en az 10.000 elmas (10 USD) kazanmak gerekir; bu alt sınır sabittir. Her Pazartesi 00:00’da biten hafta için elmas olarak yüklenir, SimilarClub Sistem’den bildirilir; ajansa komisyon doğurmaz. Kapatılırsa o hafta ödenmez. Barem: "şu kadar elmastan itibaren, şu kadar bonus"; en üst baremin üstü en üst baremin bonusunu alır.',
     type: 'tiers',
-    bounds: { maxTiers: 30, max: 1_000_000_000 },
+    bounds: { maxTiers: 30, min: HOST_BONUS_MIN, max: 1_000_000_000 },
     parse(v) {
       if (!v || typeof v !== 'object' || Array.isArray(v)) bad('Bonus ayarı eksik');
       if (typeof v.on !== 'boolean') bad('Bonus: açık / kapalı seçimi geçersiz');
@@ -1422,6 +1422,7 @@ export const REGISTRY = {
         const from = t && Number.isSafeInteger(t.from) && t.from >= 1 && t.from <= 1_000_000_000 ? t.from : null;
         const bonus = t && Number.isSafeInteger(t.bonus) && t.bonus >= 0 && t.bonus <= 1_000_000_000 ? t.bonus : null;
         if (from === null || bonus === null) bad(`Bonus ${i + 1}. barem: elmas ve bonus tam sayı olmalı (1 elmastan itibaren)`);
+        if (from < HOST_BONUS_MIN) bad(`Bonus ${i + 1}. barem: en az ${fmt(HOST_BONUS_MIN)} elmas olmalı (haftalık alt sınır)`);
         if (from <= last) bad(`Bonus baremleri küçükten büyüğe ve her biri bir öncekinden büyük olmalı (${i + 1}. barem)`);
         if (bonus < lastBonus) bad(`Bonus ${i + 1}. barem: bonus bir öncekinden az olamaz`);
         last = from;

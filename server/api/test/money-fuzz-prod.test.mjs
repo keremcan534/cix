@@ -25,7 +25,7 @@ const h = startApi({
   HOLD_SWEEP_MS: '200',
   AGENCY_JOBS: '0',
   HOST_BONUS_JOBS: '0',
-  HOST_BONUS_TEST_CLOCK: '1',
+  HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100',
 });
 const { call } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;

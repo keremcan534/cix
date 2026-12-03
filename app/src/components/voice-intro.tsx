@@ -1,5 +1,5 @@
-// Ses tanıtımı (owners, 24 Nov 2026): a voice clip of up to 15 seconds on the profile. VoiceCard plays someone's clip
-// (and on my own profile invites me to record one, or to change it); VoiceRecorderSheet records it: tap to start, tap
+// Ses tanıtımı (owners, 24 Nov 2026): a voice clip of up to 15 seconds on the profile. The profile's cover plays it
+// (components/cover-pills); VoiceRecorderSheet records it: tap to start, tap
 // to stop (it stops itself at 15 seconds), listen, then save or record again. The server reads the file and refuses a
 // wrong one (server/api/voice-intro.mjs); the demo keeps mine on this phone only (lib/voice-intro-store).
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -9,7 +9,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CardHead, PCard } from '@/components/profile-design';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -36,9 +35,8 @@ function Bars({ seed, played, n = 28 }: { seed: string; played: number; n?: numb
   );
 }
 
-/** A clip's play button, its bars as it plays and its clock. */
-function Player({ voice }: { voice: VoiceIntro }) {
-  const s = useS();
+/** Plays a clip: `left` is what is still to hear (ms), `played` 0–1. */
+export function useVoicePlayer(voice: VoiceIntro) {
   const player = useAudioPlayer({ uri: voice.url });
   const st = useAudioPlayerStatus(player);
   const total = st.duration > 0 ? st.duration * 1000 : voice.ms;
@@ -58,49 +56,23 @@ function Player({ voice }: { voice: VoiceIntro }) {
     if (total && at >= total - 50) void player.seekTo(0);
     player.play();
   };
-  const loading = !st.isLoaded && !st.playing;
-  return (
-    <View style={s.player}>
-      <Pressable onPress={toggle} style={s.play} hitSlop={6} accessibilityRole="button" accessibilityLabel={st.playing ? 'Ses tanıtımını durdur' : 'Ses tanıtımını dinle'}>
-        <LinearGradient colors={['#FF5FA2', '#D8175E']} style={StyleSheet.absoluteFill} />
-        {loading && st.isBuffering ? <ActivityIndicator color="#fff" /> : <Ionicons name={st.playing ? 'pause' : 'play'} size={22} color="#fff" style={!st.playing && { marginLeft: 3 }} />}
-      </Pressable>
-      <Bars seed={voice.url} played={played} />
-      <Text style={s.clock}>{voiceClock(st.playing || at > 0 ? Math.max(0, total - at) : voice.ms || total)}</Text>
-    </View>
-  );
+  const playing = st.playing;
+  return { playing, buffering: !st.isLoaded && !playing && st.isBuffering, played, left: playing || at > 0 ? Math.max(0, total - at) : voice.ms || total, toggle };
 }
 
-/**
- * The profile's Ses tanıtımı card: their clip to play; on my own profile also "Değiştir", or, with none, an invitation
- * to record one. Someone else without a clip: nothing.
- */
-export function VoiceCard({ voice, mine, onEdit }: { voice: VoiceIntro | null; mine: boolean; onEdit?: () => void }) {
+/** A clip's play button, its bars as it plays and its clock. */
+function Player({ voice }: { voice: VoiceIntro }) {
   const s = useS();
-  if (!voice && !mine) return null;
-  if (!voice)
-    return (
-      <PCard onPress={onEdit} label="Ses tanıtımı ekle">
-        <CardHead icon="mic-outline" tone="pink" title="Ses tanıtımı ekle" sub="15 saniyede kendini anlat; profiline bakan herkes dinleyebilir." chevron />
-      </PCard>
-    );
+  const { playing, buffering, played, left, toggle } = useVoicePlayer(voice);
   return (
-    <PCard label="Ses tanıtımı">
-      <CardHead
-        icon="mic"
-        tone="pink"
-        title="Ses tanıtımı"
-        small
-        right={
-          mine ? (
-            <Pressable onPress={onEdit} hitSlop={8} accessibilityRole="button" accessibilityLabel="Ses tanıtımını değiştir">
-              <Text style={s.change}>Değiştir</Text>
-            </Pressable>
-          ) : undefined
-        }
-      />
-      <Player key={voice.url} voice={voice} />
-    </PCard>
+    <View style={s.player}>
+      <Pressable onPress={toggle} style={s.play} hitSlop={6} accessibilityRole="button" accessibilityLabel={playing ? 'Ses tanıtımını durdur' : 'Ses tanıtımını dinle'}>
+        <LinearGradient colors={['#FF5FA2', '#D8175E']} style={StyleSheet.absoluteFill} />
+        {buffering ? <ActivityIndicator color="#fff" /> : <Ionicons name={playing ? 'pause' : 'play'} size={22} color="#fff" style={!playing && { marginLeft: 3 }} />}
+      </Pressable>
+      <Bars seed={voice.url} played={played} />
+      <Text style={s.clock}>{voiceClock(left)}</Text>
+    </View>
   );
 }
 
@@ -294,7 +266,6 @@ const useS = makeStyles(({ glass, semantic }) => ({
   bars: { flex: 1, height: 34, flexDirection: 'row', alignItems: 'center', gap: 3 },
   bar: { flex: 1, borderRadius: 2, minHeight: 4 },
   clock: { minWidth: 38, textAlign: 'right', color: glass.plum, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  change: { color: glass.pink, fontSize: 14, fontWeight: '800' },
   backdropWrap: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: SCRIM },
   sheet: { backgroundColor: glass.fill, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, gap: 14 },

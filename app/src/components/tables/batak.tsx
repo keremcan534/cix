@@ -5,7 +5,7 @@ import { Image, Pressable, StyleSheet, View, type ViewStyle } from 'react-native
 
 import { PressableScale } from '@/components/fx/surface';
 import { ART, GOLD, RED } from '@/components/tables/art';
-import { Fly, FROM, useMoment } from '@/components/tables/kit';
+import { Fly, FROM, useMoment, usePieceScale } from '@/components/tables/kit';
 import { Card, cardHeight } from '@/components/tables/pieces';
 import { Gather, Glow, Stage } from '@/components/tables/stage';
 import { Text } from '@/components/text';
@@ -15,10 +15,18 @@ import { isMyTurn, placeOf, type BatakTable, type Place } from '@/lib/tables/vie
 import { fonts } from '@/theme';
 
 type Move = (move: Record<string, number | string>) => Promise<boolean>;
-const TRICK_W = 62;
 
 export function BatakBoard({ t, onSit, onMove, width }: { t: BatakTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
   const p = t.pub;
+  const TRICK_W = Math.round(82 * usePieceScale());
+  const across = Math.round(TRICK_W * 1.74);
+  const down = Math.round(TRICK_W * 1.48);
+  const SPOT: Record<Place, ViewStyle> = {
+    bottom: { left: across / 2, top: down },
+    right: { left: across, top: down / 2 },
+    top: { left: across / 2, top: 0 },
+    left: { left: 0, top: down / 2 },
+  };
   const mine = isMyTurn(t);
   const lastKey = p?.last ? `${t.hand}-${p.last.no}` : null;
   const show = useMoment(lastKey, 1350);
@@ -35,7 +43,7 @@ export function BatakBoard({ t, onSit, onMove, width }: { t: BatakTable; onSit: 
         {p && (
           <>
             <Gather to={taken ? placeOf(taken.winner, t.mySeat, 4) : null} style={b.center}>
-              <View style={b.trick}>
+              <View style={{ width: across + TRICK_W, height: down + cardHeight(TRICK_W) }}>
                 {cards.map((x) => {
                   const place = placeOf(x.seat, t.mySeat, 4);
                   return (
@@ -52,7 +60,7 @@ export function BatakBoard({ t, onSit, onMove, width }: { t: BatakTable; onSit: 
             </Gather>
             {p.trump >= 0 && (
               <View style={b.trump} pointerEvents="none">
-                <Trump suit={p.trump} size={30} />
+                <Trump suit={p.trump} size={40} />
                 <Text style={b.trumpText}>Koz</Text>
               </View>
             )}
@@ -141,7 +149,7 @@ function Hand({ t, width, onMove }: { t: BatakTable; width: number; onMove: Move
   const [gone, setGone] = useState<number | null>(null);
   const shown = hand.filter((c) => c !== gone);
   const n = shown.length;
-  const w = Math.min(70, Math.round(width * 0.175));
+  const w = Math.min(84, Math.round(width * 0.205));
   const step = n > 1 ? Math.min(w * 0.72, (width - 20 - w) / (n - 1)) : 0;
   const total = w + step * Math.max(0, n - 1);
   const play = (c: number) => {
@@ -180,20 +188,13 @@ function Hand({ t, width, onMove }: { t: BatakTable; width: number; onMove: Move
   );
 }
 
-const SPOT: Record<Place, ViewStyle> = {
-  bottom: { left: 54, top: 92 },
-  right: { left: 108, top: 46 },
-  top: { left: 54, top: 0 },
-  left: { left: 0, top: 46 },
-};
 const b = StyleSheet.create({
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  trick: { width: 108 + TRICK_W, height: 92 + cardHeight(TRICK_W) },
   played: { position: 'absolute' },
-  trump: { position: 'absolute', left: 34, top: 36, alignItems: 'center', gap: 2 },
-  trumpText: { color: GOLD.light, fontSize: 11, lineHeight: 15, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
+  trump: { position: 'absolute', left: 40, top: 46, alignItems: 'center', gap: 2 },
+  trumpText: { color: GOLD.light, fontSize: 12, lineHeight: 16, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
   suit: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF6E2', borderWidth: 1.5, borderColor: GOLD.mid, boxShadow: '0 2px 6px rgba(0,0,0,0.5)' },
-  say: { color: GOLD.light, fontSize: 18, lineHeight: 24, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 6 },
+  say: { overflow: 'hidden', paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(5,12,30,0.66)', color: GOLD.light, fontSize: 18, lineHeight: 24, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 6 },
   ask: { alignItems: 'center', gap: 8, marginTop: 10 },
   askText: { color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontFamily: fonts.display },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 8 },

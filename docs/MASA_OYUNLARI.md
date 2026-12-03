@@ -37,7 +37,9 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
 
 - `app/src/lib/tables/*`: sunucu cevabının okunması (bozuk ya da tanınmayan cevap "masa yok" sayılır), Okey ıstakası, kartlar.
 - `app/src/lib/live/tables.ts`: masanın telefondaki hali. `app/src/components/tables/*`: ekranlar.
-- **Görseller** `app/scripts/make-table-art.py` ile çizilir (`app/assets/images/tables/`). Yeni bir görsel geldiğinde yalnız
+- **3 Aralık 2026 tasarımı:** salon arka planı, altın çerçeveli çuha, oyun kapakları, resimli kâğıtlar, ıstaka, kupa ve
+  bot yüzleri Codex ile çizildi (`tables/*.webp`); kart simgeleri (kupa, karo, sinek, maça) aynı kaldı.
+- **Görseller** (kart simgeleri) `app/scripts/make-table-art.py` ile çizilir (`app/assets/images/tables/`). Yeni bir görsel geldiğinde yalnız
   `app/src/components/tables/art.ts` değişir; istenecekler listesi: depo kökünde `codex-masa-oyunlari-promptu.md`.
 - **Sesler** `app/assets/sfx/` (Kenney, CC0; [`VARLIK_KAYNAKLARI.md`](VARLIK_KAYNAKLARI.md)).
 - "Animasyonları azalt" ve "Tüm efektleri kapat" ayarlarına uyar.

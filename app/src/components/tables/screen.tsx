@@ -3,11 +3,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeLight } from '@/components/fx/surface';
-import { GOLD, NIGHT, TONE } from '@/components/tables/art';
+import { ART, GOLD, TONE } from '@/components/tables/art';
 import { BatakBoard } from '@/components/tables/batak';
 import { GlassButton, GoldButton, useSecondsLeft, useTableFx } from '@/components/tables/kit';
 import { OkeyBoard } from '@/components/tables/okey';
@@ -96,7 +96,10 @@ function Body({ roomId, me, staff, onClose }: Props) {
 
   return (
     <View style={s.root}>
-      <LinearGradient colors={NIGHT} style={StyleSheet.absoluteFill} />
+      <View style={StyleSheet.absoluteFill}>
+        <Image source={ART.lounge} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
+      </View>
+      <LinearGradient colors={['rgba(12,3,8,0.88)', 'rgba(12,3,8,0)']} style={s.shade} />
       {t && <LinearGradient colors={[`${TONE[t.game].light}2E`, 'rgba(0,0,0,0)']} style={s.light} />}
       <View style={[s.page, { paddingTop: inset.top + 6, paddingBottom: Math.max(inset.bottom, 10) }]}>
         <View style={s.bar}>
@@ -105,7 +108,11 @@ function Body({ roomId, me, staff, onClose }: Props) {
             <Text style={s.name} numberOfLines={1}>
               {t ? GAME_NAME[t.game] : 'Oyun masası'}
             </Text>
-            {t && <Text style={s.match}>{t.status === 'waiting' ? `${matchText(t)} · oyuncu bekleniyor` : turn ? 'Sıra sende' : matchText(t)}</Text>}
+            {t && (
+              <View style={[s.pill, turn && { backgroundColor: GOLD.base }]}>
+                <Text style={[s.match, turn && { color: GOLD.ink }]}>{t.status === 'waiting' ? 'Oyuncu bekleniyor' : turn ? 'Sıra sende' : matchText(t)}</Text>
+              </View>
+            )}
           </View>
           {t ? <Round icon="ellipsis-horizontal" label="Masa menüsü" onPress={() => (tapHaptic(), setMenu('menu'))} /> : <View style={s.round0} />}
         </View>
@@ -175,8 +182,11 @@ function Waiting({ t, host, busy, onSit, onStart }: { t: GameTable; host: boolea
     <View style={{ flex: 1 }}>
       <Stage t={t} onSit={onSit} lit>
         <View style={s.waitBox} pointerEvents="none">
-          <Text style={s.waitName}>{GAME_NAME[t.game]}</Text>
-          <Text style={s.waitText}>{free ? `${free} koltuk boş` : 'Masa dolu'}</Text>
+          <Image source={ART.chair} fadeDuration={0} style={s.chair} />
+          <View style={s.waitTag}>
+            <Text style={s.waitName}>{free ? `${free} koltuk boş` : 'Masa dolu'}</Text>
+            <Text style={s.waitText}>{matchText(t)}</Text>
+          </View>
         </View>
       </Stage>
       <View style={s.waitDock}>
@@ -263,19 +273,23 @@ function useTableSounds(t: GameTable | null) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0407' },
+  shade: { position: 'absolute', left: 0, right: 0, top: 0, height: 170 },
   light: { position: 'absolute', left: 0, right: 0, top: 0, height: 320 },
   page: { flex: 1, alignItems: 'center' },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 50, width: '100%', maxWidth: 560 },
-  round: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(242,199,110,0.35)' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 58, width: '100%', maxWidth: 560 },
+  round: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderWidth: 1, borderColor: 'rgba(242,199,110,0.45)' },
   round0: { width: 42 },
   name: { color: GOLD.light, fontSize: 20, lineHeight: 26, fontFamily: fonts.display, letterSpacing: 0.4 },
-  match: { color: 'rgba(255,255,255,0.72)', fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  pill: { paddingHorizontal: 12, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.5)' },
+  match: { color: '#FFFFFF', fontSize: 12, lineHeight: 16, fontWeight: '700' },
   game: { flex: 1, paddingHorizontal: 8, paddingTop: 4 },
   mid: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 36 },
   none: { textAlign: 'center', color: 'rgba(255,255,255,0.85)', fontSize: 15, lineHeight: 22 },
   watch: { textAlign: 'center', color: 'rgba(255,255,255,0.75)', fontSize: 13, lineHeight: 18, paddingVertical: 14 },
   waitBox: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  waitName: { color: GOLD.light, fontSize: 38, lineHeight: 46, fontFamily: fonts.display, letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 8 },
+  chair: { width: 150, height: 150 },
+  waitTag: { alignItems: 'center', marginTop: -6, paddingHorizontal: 20, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(15,4,10,0.66)' },
+  waitName: { color: GOLD.light, fontSize: 22, lineHeight: 28, fontFamily: fonts.display },
   waitDock: { gap: 12, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 12 },
   waitText: { textAlign: 'center', color: 'rgba(255,255,255,0.82)', fontSize: 14, lineHeight: 19, fontWeight: '600' },
   say: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: 'rgba(20,6,13,0.95)', borderWidth: 1, borderColor: GOLD.mid, zIndex: 25 },

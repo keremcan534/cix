@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { rnd, startApi } from './harness.mjs';
-import { HOST_BONUS_TIERS, addDays, weekStartOf } from '../host-bonus-rules.mjs';
+import { HOST_BONUS_TIERS, addDays, tierOf, weekStartOf } from '../host-bonus-rules.mjs';
 
 const h = startApi({ AGENCY_JOBS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1' });
 const { call, signUp } = h;
@@ -90,6 +90,9 @@ describe('Yayıncı haftalık bonusu', () => {
   test('canlı ayar: barem sırası bozuk ya da boş tablo reddedilir', async () => {
     refused(await setLive({ host_weekly_bonus: { on: true, tiers: [{ from: 20_000, bonus: 10_000 }, { from: 10_000, bonus: 5_000 }] } }), 400, 'sıra');
     refused(await setLive({ host_weekly_bonus: { on: true, tiers: [] } }), 400, 'boş');
+    refused(await setLive({ host_weekly_bonus: { on: true, tiers: [{ from: 9_999, bonus: 100 }, ...HOST_BONUS_TIERS] } }), 400, 'haftalık alt sınır 10.000');
+    assert.equal(tierOf(9_999, [{ from: 1, bonus: 100 }, ...HOST_BONUS_TIERS]), null, 'önceden kaydedilmiş düşük barem de ödemez');
+    assert.equal(tierOf(10_000).bonus, 5_000);
     refused(await setLive({ host_weekly_bonus: { on: true, tiers: [{ from: 10_000, bonus: 9_000 }, { from: 20_000, bonus: 5_000 }] } }), 400, 'bonus azalamaz');
   });
 
