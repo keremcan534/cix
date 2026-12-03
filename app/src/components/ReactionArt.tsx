@@ -217,17 +217,6 @@ const ANIM: Record<string, () => object> = {
   'hamle-opucuk-sol': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-opucuk-sag': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-tkm': () => require('../../assets/reactions/duygu/hamle-tas.json'),
-  'sahne-cak-beslik': () => require('../../assets/reactions/sahne/sahne-cak-beslik.json'),
-  'sahne-ritim-dueti': () => require('../../assets/reactions/sahne/sahne-ritim-dueti.json'),
-  // The duets' other phases (lib/stage-emoji DUETS).
-  'sahne-cak-beslik-cevap': () => require('../../assets/reactions/sahne/sahne-cak-beslik-cevap.json'),
-  'sahne-cak-beslik-basari': () => require('../../assets/reactions/sahne/sahne-cak-beslik-basari.json'),
-  'sahne-cak-beslik-basari2': () => require('../../assets/reactions/sahne/sahne-cak-beslik-basari2.json'),
-  'sahne-cak-beslik-cevapsiz': () => require('../../assets/reactions/sahne/sahne-cak-beslik-cevapsiz.json'),
-  'sahne-ritim-dueti-cevap': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-cevap.json'),
-  'sahne-ritim-dueti-basari': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-basari.json'),
-  'sahne-ritim-dueti-basari2': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-basari2.json'),
-  'sahne-ritim-dueti-cevapsiz': () => require('../../assets/reactions/sahne/sahne-ritim-dueti-cevapsiz.json'),
 };
 /** Sahne's dancers: a sheet of eight poses each, danced on the room's beat (components/stage-dancer). */
 const DANCERS: Record<string, DancerArt> = {
@@ -252,6 +241,7 @@ const DANCERS: Record<string, DancerArt> = {
   'sahne-uykucu-koala': { sheet: require('../../assets/reactions/sahne/sahne-uykucu-koala-pozlar.webp') },
   'sahne-sarkici-kurbaga': { sheet: require('../../assets/reactions/sahne/sahne-sarkici-kurbaga-pozlar.webp') },
 };
+const CAK: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-cak-ayi-pozlar.webp'), require('../../assets/reactions/sahne/sahne-cak-ayi2-pozlar.webp')];
 const CAY: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-cay-ayi-pozlar.webp'), require('../../assets/reactions/sahne/sahne-cay-tavsan-pozlar.webp')];
 const BARIS: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-baris-tilki-pozlar.webp'), require('../../assets/reactions/sahne/sahne-baris-tavsan-pozlar.webp')];
 const KAHKAHA: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-kahkaha-panda-pozlar.webp'), require('../../assets/reactions/sahne/sahne-kahkaha-sari-pozlar.webp')];
@@ -264,6 +254,7 @@ const duetStory = (id: string, [a, b]: readonly [number, number]): Record<string
   [`${id}-cevapsiz`]: { sheet: a, story: { poses: [7], ms: 1_000 } },
 });
 const STORIES: Record<string, DancerArt> = {
+  ...duetStory('sahne-cak-beslik', CAK),
   ...duetStory('sahne-bir-cay', CAY),
   ...duetStory('sahne-barisalim-mi', BARIS),
   ...duetStory('sahne-kahkaha', KAHKAHA),
@@ -272,6 +263,7 @@ const STORIES: Record<string, DancerArt> = {
 /** The folk dances with a partner: the starter's dancer and the answerer's, each on their own mic, on the room's beat. */
 const danceTogether = (id: string, a: DancerArt, b: DancerArt): Record<string, DancerArt> => ({ [id]: a, [`${id}-cevap`]: b, [`${id}-basari`]: a, [`${id}-basari2`]: b, [`${id}-cevapsiz`]: a });
 const TOGETHER: Record<string, DancerArt> = {
+  ...danceTogether('sahne-ritim-dueti', { sheet: require('../../assets/reactions/sahne/sahne-ritim-ejder-pozlar.webp') }, { sheet: require('../../assets/reactions/sahne/sahne-ritim-ejder2-pozlar.webp') }),
   ...danceTogether('sahne-halay-cek', DANCERS['sahne-halay'], { sheet: require('../../assets/reactions/sahne/sahne-halay-es-pozlar.webp') }),
   ...danceTogether('sahne-horon-cek', DANCERS['sahne-horon'], { sheet: require('../../assets/reactions/sahne/sahne-horon-es-pozlar.webp') }),
 };

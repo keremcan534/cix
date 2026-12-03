@@ -8,7 +8,7 @@ import { onBeat, REST_BEAT_MS } from '@/lib/live/beat';
 /** `more`: a second sheet of eight (poses 8–15), for a dance of sixteen. `story`: these poses one after another, `ms` each, instead of a dance (over and over with `loop`, else it stays on the last). */
 export type DancerArt = { sheet: number; more?: number; story?: { poses: readonly number[]; ms: number; loop?: true } };
 /** A pose's size and the clear gutter round it on the sheet (4 × 2). */
-const POSE = 320;
+const POSE = 224;
 const GUTTER = 2;
 const CELL = POSE + 2 * GUTTER;
 /** The dance: a pose, and whether it is turned round. */

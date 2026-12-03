@@ -66,6 +66,7 @@ import { panelDetail } from './panel.mjs';
 import { appMarkOf, markInput, markPriceProblem, storedMark } from './profile-mark-rules.mjs';
 import { download, linkOf } from './link-fetch.mjs';
 import { downloadStored, keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, storeFile, storedUrl, verifyUpload, writeStored } from './media.mjs';
+import { thumbUrl } from './thumbs.mjs';
 
 const positive = (v, d) => {
   const n = Number(v ?? d);
@@ -331,8 +332,8 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
       if (hidden.has(g.id) || (!family && BOND_GIFTS.has(g.id)) || (!app2 && g.price !== GIFTS.get(g.id).price)) continue;
       // Yakında: a phone that draws it (?soon=1) gets it greyed; an older one, which would offer it, doesn't get it.
       if (g.soon && !soon) continue;
-      out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: g.icon } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...relOf });
-    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: g.icon, custom: true, ...(globalNow(g) ? { global: true } : {}), ...relOf });
+      out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: thumbUrl(g.icon) } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...relOf });
+    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: thumbUrl(g.icon), custom: true, ...(globalNow(g) ? { global: true } : {}), ...relOf });
   }
   return out;
 }

@@ -14,7 +14,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -32,7 +32,7 @@ import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
 import { useApp } from '@/store';
 import { SCRIM, colors, edge, radius, semantic, space, type } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
-import { GiftArt, MUSIC_BADGE } from '@/components/GiftArt';
+import { GiftArt } from '@/components/GiftArt';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { marksRefusalOf, marksShelfNote, photoMarksOf, refusesMarks } from '@/lib/live/marks-live';
@@ -656,7 +656,7 @@ function GiftTile({
   // At most one corner badge: Global (it says the whole country hears of it), else the effect type unless locked, so
   // the important fact is never crowded out.
   // A bond gift (Bağ hediyesi) carries a chain (owners, 26 Nov 2026), so it reads as one at a glance.
-  const badge = global ? 'global' : locked ? null : isBondGift(gift.id) ? 'bond' : gift.badge === '3D' || gift.badge === 'music' ? gift.badge : null;
+  const badge = global ? 'global' : locked ? null : isBondGift(gift.id) ? 'bond' : gift.badge === '3D' ? gift.badge : null;
   const a11y = `${gift.name}, ${stock !== undefined ? `ücretsiz, ${stock} adet` : `${fmt(gift.price)} jeton`}${global ? ', global hediye' : ''}${isBondGift(gift.id) ? ', bağ hediyesi' : ''}${locked ? `, VIP ${gift.minSvip} gerekli` : ''}${muted ? ', alıcı iz kabul etmiyor' : ''}${favorite ? ', favori' : ''}${soon ? ', yakında' : ''}`;
   const faded = locked || muted || soon;
   return (
@@ -699,11 +699,11 @@ function GiftTile({
         )}
         {badge === 'global' ? (
           <View style={g.globalBadge}>
-            <Ionicons name="globe" size={9} color="#1A1014" />
-            <Text style={g.globalBadgeText}>Global</Text>
+            <Ionicons name="earth" size={11} color="#0B4F9E" />
+            <Text style={g.globalBadgeText} maxFontSizeMultiplier={1}>
+              G
+            </Text>
           </View>
-        ) : badge === 'music' ? (
-          <Image source={MUSIC_BADGE} style={g.musicBadge} accessibilityIgnoresInvertColors />
         ) : badge === 'bond' ? (
           <View style={[g.badge, g.bondBadge]} accessibilityLabel="Bağ hediyesi">
             <Ionicons name="link" size={12} color="#fff" />
@@ -792,11 +792,12 @@ const g = StyleSheet.create({
   badge: { position: 'absolute', top: 2, right: 2, minWidth: 20, height: 16, borderRadius: 5, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   badgeText: { color: colors.text, fontSize: 10, fontWeight: '900' },
   bondBadge: { backgroundColor: '#E0457B' },
-  musicBadge: { position: 'absolute', top: 2, right: 2, width: 20, height: 20 },
   soonPill: { alignSelf: 'center', marginTop: 2, paddingHorizontal: 8, paddingVertical: 1, borderRadius: 999, backgroundColor: colors.cardAlt, borderWidth: 1, borderColor: colors.border },
   soonText: { color: colors.textDim, fontSize: 10.5, fontWeight: '800' },
-  globalBadge: { position: 'absolute', top: 2, right: 2, flexDirection: 'row', alignItems: 'center', gap: 1, height: 14, borderRadius: 5, paddingHorizontal: 3, backgroundColor: colors.gold },
-  globalBadgeText: { color: '#1A1014', fontSize: 9, fontWeight: '900' },
+  // A small mark in the very corner, off the gift's picture (owners, 3 Dec 2026): a globe and G; the shelf and the sheet's
+  // note say the word.
+  globalBadge: { position: 'absolute', top: 1, right: 1, flexDirection: 'row', alignItems: 'center', gap: 1, height: 14, borderRadius: 7, paddingHorizontal: 2, backgroundColor: colors.gold },
+  globalBadgeText: { color: '#1A1014', fontSize: 10, lineHeight: 13, fontWeight: '900' },
   // The left corner, clear of the name: the selection above, the favourite star under it.
   favMark: { position: 'absolute', top: 20, left: 4 },
   check: { position: 'absolute', top: 2, left: 2 },

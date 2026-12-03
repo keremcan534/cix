@@ -93,7 +93,6 @@ const ART: Record<string, Art> = {
 };
 
 /** Corner badge on gift tiles whose effect plays music. */
-export const MUSIC_BADGE = require('../../assets/gifts/192/hediye-rozet-muzikli-hediye-rozeti.png');
 
 /** One source object per icon address, so an image isn't handed a new source on every render. */
 const remoteArt = new Map<string, Art>();
@@ -120,6 +119,6 @@ export const giftSource = (art: Art, size: number) => (size > 64 ? art.lg : art.
 /** A gift's picture: the produced image when there is one, otherwise its emoji at the same size. */
 export function GiftArt({ giftId, emoji, size, style, textStyle }: { giftId?: string; emoji: string; size: number; style?: StyleProp<ImageStyle>; textStyle?: StyleProp<TextStyle> }) {
   const art = giftArtOf(giftId);
-  if (art) return <Image source={giftSource(art, size)} style={[{ width: size, height: size }, style]} resizeMode="contain" accessibilityIgnoresInvertColors />;
+  if (art) return <Image source={giftSource(art, size)} style={[{ width: size, height: size }, style]} resizeMode="contain" resizeMethod={remoteIconOf(giftId ?? '') ? 'resize' : 'auto'} accessibilityIgnoresInvertColors />;
   return <Text style={[{ fontSize: Math.round(size * 0.8), lineHeight: Math.round(size * 1.0) }, textStyle]}>{emoji}</Text>;
 }

@@ -279,8 +279,17 @@ describe('Yönetim › Hediyeler', () => {
     assert.equal((await ok(call('GET', '/api/config'))).v, c.v, '/api/config aynı sürümü söyler');
     assert.ok(c.v > config0.v);
     // First in the list, the compiled ones after it, unchanged.
-    assert.deepEqual(c.gifts[0], { id: g.id, name: 'Ay Işığı', price: 2500, cat: 'hot', minSvip: 0, emoji: '🌙', icon: g.icon, custom: true });
+    assert.deepEqual(c.gifts[0], { id: g.id, name: 'Ay Işığı', price: 2500, cat: 'hot', minSvip: 0, emoji: '🌙', icon: `${g.icon}?w=320`, custom: true });
     assert.deepEqual(c.gifts.slice(1), before.gifts);
+    // Phones load a small WebP of it; asked again it is the same one; any other width is the file itself.
+    const small = await fetch(c.gifts[0].icon);
+    assert.equal(small.status, 200);
+    assert.equal(small.headers.get('content-type'), 'image/webp');
+    const bytes = Buffer.from(await small.arrayBuffer());
+    const size = imageInfo(bytes);
+    assert.ok(Math.max(size.width, size.height) <= 320 && size.alpha, JSON.stringify(size));
+    assert.deepEqual(Buffer.from(await (await fetch(c.gifts[0].icon)).arrayBuffer()), bytes);
+    assert.equal((await fetch(`${g.icon}?w=99`)).headers.get('content-type'), 'image/png');
     // The icon opens at this server; the database keeps the storage's address.
     const icon = await fetch(g.icon);
     assert.equal(icon.status, 200);
