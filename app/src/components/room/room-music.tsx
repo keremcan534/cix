@@ -44,6 +44,7 @@ import {
   type RoomMusic,
 } from '@/lib/live/music';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
+import { useApp } from '@/store';
 import { SCRIM, makeStyles, radius, space, useTheme } from '@/theme';
 
 /** This phone's volume when it comes back from silent and had none before. */
@@ -181,7 +182,8 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
   );
 
   useEffect(() => {
-    if (player.current) player.current.volume = volume;
+    // The ear hears loudness, not amplitude: squared, half way on the slider sounds about half as loud.
+    if (player.current) player.current.volume = volume * volume;
   }, [volume, key]);
 
   useEffect(
@@ -505,6 +507,7 @@ function Player({
   compact?: boolean;
 }) {
   const s = useStyles();
+  const { settings, setSetting } = useApp();
   const t = useTheme();
   const track = np?.track ?? null;
   const pos = np?.position ?? 0;
@@ -562,6 +565,14 @@ function Player({
       <View style={[s.barFill, { width: track ? `${Math.min(100, (pos / track.seconds) * 100)}%` : '0%' }]} />
     </View>
   );
+  // Music someone's mic picks up comes with the voices, out of the music's own slider's reach (owners, 3 Dec 2026).
+  const voices = (
+    <View style={s.volume}>
+      <Ionicons name={settings.voiceVolume === 0 ? 'mic-off' : 'mic'} size={20} color={settings.voiceVolume === 0 ? t.colors.textDim : t.colors.text} />
+      <VolumeSlider value={settings.voiceVolume} onChange={(v) => setSetting('voiceVolume', v)} label="Bu telefonda mikrofonların sesi" />
+      <Text style={s.volumeNote}>Mikrofonlar</Text>
+    </View>
+  );
   const title = track ? track.title : has ? 'Şu an çalan yok' : 'Müzik yok';
 
   // Over the room the sheet stops at the Balkon line: the player keeps to three short rows (the title with who
@@ -593,6 +604,7 @@ function Player({
             {!may && <Text style={s.volumeNote}>Bu telefonda</Text>}
           </View>
         </View>
+        {voices}
       </View>
     );
   }
@@ -629,6 +641,7 @@ function Player({
         <VolumeSlider value={level} onChange={setLevel} />
         <Text style={s.volumeNote}>Bu telefonda</Text>
       </View>
+      {voices}
     </View>
   );
 }
@@ -636,7 +649,7 @@ function Player({
 const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
 
 /** A horizontal slider, 0–1: drag or tap along it; the value is set when the finger lifts. */
-function VolumeSlider({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function VolumeSlider({ value, onChange, label = 'Bu telefonda müziğin sesi' }: { value: number; onChange: (v: number) => void; label?: string }) {
   const s = useStyles();
   const [drag, setDrag] = useState<number | null>(null);
   const width = useRef(1);
@@ -668,7 +681,7 @@ function VolumeSlider({ value, onChange }: { value: number; onChange: (v: number
       onResponderTerminate={end}
       accessible
       accessibilityRole="adjustable"
-      accessibilityLabel="Bu telefonda müziğin sesi"
+      accessibilityLabel={label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(v * 100)}

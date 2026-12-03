@@ -92,6 +92,7 @@ import { familyAdminRoutes, startFamilySweep, stopFamilySweep } from './family-a
 import { exchangeOk } from './live-registry.mjs';
 import { live, liveSettingsRoutes, refreshLive, startLiveSync, stopLiveSync } from './live-settings.mjs';
 import { mediaRoutes, sendFile } from './media.mjs';
+import { sendThumb, wantsThumb } from './thumbs.mjs';
 import { messageRoutes } from './messages.mjs';
 import { autoChatRoutes, startAutoChat, stopAutoChat } from './auto-chat.mjs';
 import { startHoldSweep, stopHoldSweep } from './message-holds.mjs';
@@ -512,7 +513,8 @@ const server = http.createServer(async (req, res) => {
       // Not a key: answered 404 by sendFile.
     }
     try {
-      await sendFile(req, res, key);
+      if (wantsThumb(key, url.searchParams.get('w'))) await sendThumb(req, res, key);
+      else await sendFile(req, res, key);
     } catch (e) {
       console.error('file', e?.code ?? e?.name);
       if (res.headersSent) res.destroy();
