@@ -86,7 +86,8 @@ export function LiveMatch() {
   // Leaving the screen: out of the queue, the match ends.
   useEffect(
     () => () => {
-      leaveCallMedia();
+      // Only this screen's own match: a direct call made small goes on.
+      if (joined.current !== null) leaveCallMedia();
       const c = currentCall();
       if (c?.kind === 'match' && isOpen(c)) void hangUp(c.id).catch(() => {});
       else if (phaseRef.current === 'waiting') void leaveMatch().catch(() => {});

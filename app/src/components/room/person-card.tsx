@@ -42,7 +42,7 @@ import { useSheetMax } from '@/lib/sheet-space';
 import { useApp } from '@/store';
 import { RankBadge } from '@/components/rank/rank-badge';
 import { RankName } from '@/components/rank/rank-name';
-import { useMyRankLook } from '@/components/rank/use-rank-look';
+import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
 import { SCRIM } from '@/theme';
 
@@ -90,6 +90,7 @@ export type PersonCardProps = {
 };
 
 export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, onManage }: PersonCardProps) {
+  const myFrame = useMyFrame();
   const { following, toggleFollow, takeServerSocial, blocked, equipped, vipLevel, nobleTier, charmLevel, wealthLevel, settings } = useApp();
   const u = userById(uid);
   const isMe = uid === 'me';
@@ -134,7 +135,7 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   // Their own shop look: mine from the store; someone else's as the room read it (it hears changes at once), else as
   // their profile answer had it (none until read).
   const theirs: CardLook | undefined = isMe ? undefined : ((serverId ? lookOf(serverId) : undefined) ?? mine?.look ?? undefined);
-  const frameId = isMe ? equipped.frame : (theirs?.frame ?? undefined);
+  const frameId = isMe ? myFrame : (theirs?.frame ?? undefined);
   const vip = isMe ? vipLevel : (theirs?.vipLevel ?? 0);
   // Their Rütbe (badge, name style, the tier's card) as the server says others see it; mine the same way.
   const myRank = useMyRankLook();

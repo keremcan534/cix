@@ -10,6 +10,7 @@ import { Text } from '@/components/text';
 import { ENTRY_LOOKS, type EntryFx } from '@/components/fx/entry';
 import { Halo } from '@/components/fx/float';
 import { ArtFrame, frameArtOf } from '@/components/fx/frame-art';
+import { DressedBubble, shopDressOf } from '@/components/fx/dressed-bubble';
 import { ShopBubble } from '@/components/fx/shop-bubble';
 import { AnimatedFrame, type FrameFx } from '@/components/fx/frames';
 import { EdgeLight } from '@/components/fx/surface';
@@ -121,6 +122,15 @@ function PreviewBody({ item, avatar, voice, still }: { item: Cosmetic; avatar: s
         <ShopBubble look={shopBubble} style={styles.shopBubblePreview}>
           <Text style={{ color: shopBubble.text, fontSize: 13 }}>Merhaba! 👋</Text>
         </ShopBubble>
+      </View>
+    );
+  const dress = item.kind === 'bubble' ? shopDressOf(item.id) : null;
+  if (dress)
+    return (
+      <View style={{ height: PREVIEW_H, justifyContent: 'center', alignItems: 'center' }} accessibilityLabel={`${item.name} sohbet balonu`}>
+        <DressedBubble dress={dress} style={styles.shopBubblePreview}>
+          <Text style={{ color: '#fff', fontSize: 13 }}>Merhaba! 👋</Text>
+        </DressedBubble>
       </View>
     );
   if (item.kind === 'bubble' && item.color) {

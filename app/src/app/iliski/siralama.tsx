@@ -3,29 +3,42 @@
 // bronze: two photos, the heart and its level, the score), then each couple with its place, the heart, the score and
 // its move since today began; our own place stays at the bottom (or why it isn't shown). The weekly and monthly score
 // is explained with our own parts. The place is not the Kalp Seviyesi: the level stands beside the heart, the place in
-// its own number. Hearts stand still in the list (spec §14). Live mode only.
+// its own number. Hearts stand still in the list (spec §14). Live mode only. Design (owners, 3 Dec 2026): one dark rose
+// stage top to bottom in both schemes; each board has its own light (BOARD_LOOK), the first three stand on a lit podium.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { KalpHeart } from '@/components/kalp-heart';
 import { Sheet } from '@/components/relationship';
 import { Text } from '@/components/text';
-import { Avatar, Header, Screen } from '@/components/ui';
+import { Avatar, Header } from '@/components/ui';
 import { message } from '@/lib/live';
 import { liveRelationshipFor, loadRankings } from '@/lib/live/relationships';
 import { RANK_PARTS, RANK_TABS, rankChangeText, rankScoreText, type RankBoard, type RankPage, type RankRow } from '@/lib/relationship-view';
 import { useApp } from '@/store';
-import { makeStyles, useTheme } from '@/theme';
+import { ThemeScope, makeStyles, useTheme } from '@/theme';
 
-const MEDAL: Record<number, { colors: readonly [string, string]; ink: string; icon: keyof typeof Ionicons.glyphMap; label: string }> = {
-  1: { colors: ['#FFE08A', '#E7A93A'], ink: '#4A2C00', icon: 'trophy', label: 'Birinci' },
-  2: { colors: ['#F1F4F8', '#A9B4C2'], ink: '#26303C', icon: 'medal', label: 'İkinci' },
-  3: { colors: ['#F6C8A0', '#B86B3C'], ink: '#3D1E08', icon: 'medal', label: 'Üçüncü' },
+type Icon = keyof typeof Ionicons.glyphMap;
+/** Each board's light: the stage's glow, its accent and the sign beside its name. No purple (the palette's rule). */
+const BOARD_LOOK: Record<RankBoard, { accent: string; ink: string; stage: readonly [string, string, string]; icon: Icon }> = {
+  week: { accent: '#FF7AB5', ink: '#2A0A18', stage: ['#8A0F55', '#4A0D36', '#1C0A18'], icon: 'calendar' },
+  month: { accent: '#F6BD60', ink: '#2B1A00', stage: ['#8A4A12', '#4D1F2A', '#1C0A18'], icon: 'moon' },
+  all: { accent: '#8FD3FF', ink: '#06223A', stage: ['#1B4E7A', '#3A1740', '#1C0A18'], icon: 'infinite' },
+  rising: { accent: '#FF9A52', ink: '#2E1200', stage: ['#A6361C', '#581432', '#1C0A18'], icon: 'trending-up' },
+  long: { accent: '#6FE0CF', ink: '#04261F', stage: ['#12615E', '#3A1436', '#1C0A18'], icon: 'hourglass' },
 };
+/** The three places: ring, pedestal (lit top to dark foot), the crown over the couple. */
+const PLACE: Record<number, { ring: string; glow: string; ped: readonly [string, string, string]; label: string; crown: number; ratio: number }> = {
+  1: { ring: '#FFD36B', glow: 'rgba(255,200,90,0.55)', ped: ['#FFD97A', '#B9750C', '#3A2204'], label: 'Birinci', crown: require('../../../assets/banners/podyum/tac-altin.webp'), ratio: 100 / 44 },
+  2: { ring: '#D8DEE6', glow: 'rgba(200,215,235,0.35)', ped: ['#D5DDE8', '#6B7A90', '#222B38'], label: 'İkinci', crown: require('../../../assets/banners/podyum/tac-gumus.webp'), ratio: 77 / 32 },
+  3: { ring: '#E9A27A', glow: 'rgba(230,150,110,0.35)', ped: ['#E9A97F', '#8F4A22', '#33170A'], label: 'Üçüncü', crown: require('../../../assets/banners/podyum/tac-bronz.webp'), ratio: 67 / 31 },
+};
+const LAUREL = require('../../../assets/banners/podyum/defne-sol.webp');
 const monthTr = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
 const dayTr = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
 /** "23 Kasım – 29 Kasım" or "Kasım 2026". */
@@ -36,7 +49,26 @@ function periodText(p: RankPage) {
   return `${dayTr(p.period.start)} – ${dayTr(last)}`;
 }
 
+/** "3 gün 4 sa kaldı": until this week or month closes (its end is a Turkish day's start); null for the other boards. */
+function leftText(p: RankPage, now = Date.now()) {
+  if (!p.period) return null;
+  const ms = Date.parse(`${p.period.end}T00:00:00+03:00`) - now;
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const h = Math.floor(ms / 3_600_000);
+  return h >= 24 ? `${Math.floor(h / 24)} gün ${h % 24} sa kaldı` : h > 0 ? `${h} sa kaldı` : 'son 1 saat';
+}
+
 export default function CoupleRankings() {
+  const focused = useIsFocused();
+  return (
+    <ThemeScope scheme="dark">
+      {focused && <StatusBar style="light" />}
+      <Board />
+    </ThemeScope>
+  );
+}
+
+function Board() {
   const styles = useStyles();
   const { colors } = useTheme();
   // Read again once the account is known (a cold start opens here before the session has loaded).
@@ -79,11 +111,16 @@ export default function CoupleRankings() {
   const rest = shown?.rows.filter((r) => r.rank > 3) ?? [];
   const mine = shown?.mine ?? null;
 
+  const look = BOARD_LOOK[board];
+  const best = shown?.rows[0]?.score ?? 0;
+  const left = shown ? leftText(shown) : null;
+
   return (
-    <Screen>
+    <View style={styles.screen}>
+      <LinearGradient colors={look.stage} locations={[0, 0.42, 0.8]} style={StyleSheet.absoluteFill} />
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
         <Header
-          title="Çift Sıralaması"
+          title="Çiftler Sıralaması"
           right={
             <Pressable onPress={() => setHow(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Puan nasıl hesaplanır">
               <Ionicons name="information-circle-outline" size={24} color={colors.text} />
@@ -93,9 +130,11 @@ export default function CoupleRankings() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.tabs}>
           {RANK_TABS.map((t) => {
             const sel = t.key === board;
+            const l = BOARD_LOOK[t.key];
             return (
-              <Pressable key={t.key} onPress={() => setBoard(t.key)} style={[styles.tab, sel && styles.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: sel }}>
-                <Text style={[styles.tabText, sel && styles.tabTextOn]}>{t.label}</Text>
+              <Pressable key={t.key} onPress={() => setBoard(t.key)} hitSlop={{ top: 4, bottom: 4 }} style={[styles.tab, sel && { backgroundColor: l.accent, borderColor: l.accent }]} accessibilityRole="tab" accessibilityState={{ selected: sel }}>
+                <Ionicons name={l.icon} size={15} color={sel ? l.ink : l.accent} />
+                <Text style={[styles.tabText, sel && { color: l.ink }]}>{t.label}</Text>
               </Pressable>
             );
           })}
@@ -105,7 +144,7 @@ export default function CoupleRankings() {
             <Text style={styles.dim}>Sıralama için hesabınla giriş yapmalısın.</Text>
           </View>
         ) : !shown ? (
-          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color={colors.textDim} />}</View>
+          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color={look.accent} />}</View>
         ) : (
           <FlatList
             data={rest}
@@ -115,12 +154,20 @@ export default function CoupleRankings() {
             onEndReachedThreshold={0.4}
             refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={colors.textDim} />}
             ListHeaderComponent={
-              <View style={{ gap: 10 }}>
-                <Text style={styles.how}>
-                  {periodText(shown) ? `${periodText(shown)} · ` : ''}
-                  {tab.how}
-                </Text>
+              <View style={{ gap: 12 }}>
+                {(periodText(shown) || left) && (
+                  <View style={styles.periodRow}>
+                    {periodText(shown) && <Text style={styles.period}>{periodText(shown)}</Text>}
+                    {left && (
+                      <View style={[styles.left, { borderColor: `${look.accent}66` }]}>
+                        <Ionicons name="time-outline" size={14} color={look.accent} />
+                        <Text style={[styles.leftText, { color: look.accent }]}>{left}</Text>
+                      </View>
+                    )}
+                  </View>
+                )}
                 {top.length > 0 ? <Podium rows={top} board={board} mineId={mine?.id ?? null} /> : <EmptyBoard board={board} />}
+                <Text style={styles.how}>{tab.how}</Text>
                 {shown.last && shown.last.rows.length > 0 && (
                   <View style={styles.last}>
                     <Text style={styles.lastTitle}>
@@ -129,36 +176,42 @@ export default function CoupleRankings() {
                         : `Son kapanan ay · ${monthTr(shown.last.start)}`}
                     </Text>
                     {shown.last.rows.slice(0, 3).map((r) => (
-                      <Text key={r.id} style={styles.small} numberOfLines={1}>
-                        {r.rank}. {r.a.name} & {r.b.name}
-                        {r.title ? ` · ${r.title}` : ''}
-                      </Text>
+                      <View key={r.id} style={styles.lastRow}>
+                        <View style={[styles.lastDot, { backgroundColor: PLACE[r.rank]?.ring ?? look.accent }]} />
+                        <Text style={[styles.small, { flex: 1 }]} numberOfLines={1}>
+                          {r.a.name} & {r.b.name}
+                          {r.title ? ` · ${r.title}` : ''}
+                        </Text>
+                      </View>
                     ))}
                   </View>
                 )}
+                {rest.length > 0 && <View style={{ height: 2 }} />}
               </View>
             }
-            renderItem={({ item }) => <Row r={item} board={board} mine={item.id === mine?.id} />}
-            ListFooterComponent={more ? <ActivityIndicator color={colors.textDim} style={{ marginVertical: 12 }} /> : undefined}
+            renderItem={({ item }) => <Row r={item} board={board} best={best} mine={item.id === mine?.id} />}
+            ListFooterComponent={more ? <ActivityIndicator color={look.accent} style={{ marginVertical: 12 }} /> : undefined}
           />
         )}
         {shown && mine && <MineBar page={shown} onHow={() => setHow(true)} />}
         <HowSheet visible={how} onClose={() => setHow(false)} page={shown} />
       </SafeAreaView>
-    </Screen>
+    </View>
   );
 }
 
 const openCouple = (r: RankRow, mine: boolean) => (mine ? router.push('/iliski') : router.push(`/kullanici/${r.a.id}`));
 
-function Pair({ r, size }: { r: RankRow; size: number }) {
-  const styles = useStyles();
+function Pair({ r, size, ring }: { r: RankRow; size: number; ring: string }) {
+  const face = (p: RankRow['a'], over: boolean) => (
+    <View style={[styles0.face, { borderColor: ring, borderRadius: size, marginLeft: over ? -size * 0.26 : 0 }]}>
+      <Avatar uri={p.avatarUrl ?? undefined} size={size} name={p.name} />
+    </View>
+  );
   return (
-    <View style={[styles.pair, { width: size * 1.7 }]}>
-      <Avatar uri={r.a.avatarUrl ?? undefined} size={size} name={r.a.name} />
-      <View style={{ marginLeft: -size * 0.3 }}>
-        <Avatar uri={r.b.avatarUrl ?? undefined} size={size} name={r.b.name} />
-      </View>
+    <View style={styles0.pair}>
+      {face(r.a, false)}
+      {face(r.b, true)}
     </View>
   );
 }
@@ -173,34 +226,57 @@ function HeartLv({ level, size }: { level: number | null; size: number }) {
   );
 }
 
+/** Second, first, third: each couple over its pedestal, the first higher, under a golden light. An empty place stays open. */
 function Podium({ rows, board, mineId }: { rows: RankRow[]; board: RankBoard; mineId: number | null }) {
   const styles = useStyles();
-  const order = [2, 1, 3].map((n) => rows.find((r) => r.rank === n) ?? null);
   return (
     <View style={styles.podium}>
-      {order.map((r, i) => {
-        if (!r) return <View key={i} style={{ flex: 1 }} />;
-        const m = MEDAL[r.rank];
-        const first = r.rank === 1;
+      {[2, 1, 3].map((n) => {
+        const r = rows.find((x) => x.rank === n) ?? null;
+        const p = PLACE[n];
+        const first = n === 1;
+        const ped = first ? 92 : n === 2 ? 70 : 56;
+        const size = first ? 50 : 38;
+        const crownW = first ? 44 : 30;
         return (
           <Pressable
-            key={r.id}
-            onPress={() => openCouple(r, r.id === mineId)}
-            style={({ pressed }) => [{ flex: 1, marginTop: first ? 0 : 22 }, pressed && { opacity: 0.85 }]}
+            key={n}
+            disabled={!r}
+            onPress={() => r && openCouple(r, r.id === mineId)}
+            style={({ pressed }) => [styles.place, first && { flex: 1.25 }, pressed && { opacity: 0.85 }]}
             accessibilityRole="button"
-            accessibilityLabel={`${m.label}: ${r.a.name} ve ${r.b.name}, ${rankScoreText(board, r.score)}`}
+            accessibilityLabel={r ? `${p.label}: ${r.a.name} ve ${r.b.name}, ${rankScoreText(board, r.score)}` : `${p.label} sıra boş`}
           >
-            <LinearGradient colors={m.colors} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={[styles.step, first && styles.stepFirst]}>
-              <View style={styles.medal}>
-                <Ionicons name={m.icon} size={first ? 22 : 17} color={m.ink} />
-                <Text style={[styles.medalText, { color: m.ink }]}>{r.rank}</Text>
+            {r ? (
+              <>
+                <Image source={p.crown} style={{ width: crownW, height: crownW / p.ratio, marginBottom: -4, zIndex: 2 }} resizeMode="contain" />
+                <View style={styles.stand}>
+                  {first && <Image source={LAUREL} style={[styles.laurel, { left: -20 }]} resizeMode="contain" />}
+                  {first && <Image source={LAUREL} style={[styles.laurel, { right: -20, transform: [{ scaleX: -1 }] }]} resizeMode="contain" />}
+                  <View style={{ borderRadius: 99, boxShadow: `0 0 ${first ? 26 : 14}px ${p.glow}` }}>
+                    <Pair r={r} size={size} ring={p.ring} />
+                  </View>
+                  <View style={styles.standHeart}>
+                    <HeartLv level={r.level} size={first ? 30 : 24} />
+                  </View>
+                </View>
+                <Text style={[styles.podName, r.id === mineId && { color: p.ring }]} numberOfLines={2}>
+                  {r.a.name} & {r.b.name}
+                </Text>
+              </>
+            ) : (
+              <View style={[styles.open, { borderColor: `${p.ring}66` }]}>
+                <Ionicons name="heart-outline" size={20} color={p.ring} />
               </View>
-              <Pair r={r} size={first ? 44 : 36} />
-              <HeartLv level={r.level} size={first ? 30 : 24} />
-              <Text style={[styles.podName, { color: m.ink }]} numberOfLines={2}>
-                {r.a.name} & {r.b.name}
-              </Text>
-              <Text style={[styles.podScore, { color: m.ink }]}>{rankScoreText(board, r.score)}</Text>
+            )}
+            <LinearGradient colors={p.ped} locations={[0, 0.35, 1]} style={[styles.ped, { height: ped }]}>
+              <View style={[styles.pedLip, { backgroundColor: p.ring }]} />
+              <Text style={styles.pedRank}>{n}</Text>
+              {r && (
+                <Text style={styles.podScore} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                  {rankScoreText(board, r.score)}
+                </Text>
+              )}
             </LinearGradient>
           </Pressable>
         );
@@ -209,22 +285,31 @@ function Podium({ rows, board, mineId }: { rows: RankRow[]; board: RankBoard; mi
   );
 }
 
-function Row({ r, board, mine }: { r: RankRow; board: RankBoard; mine: boolean }) {
+/** A couple under the podium; the thin line is its score beside the first couple's. */
+function Row({ r, board, best, mine }: { r: RankRow; board: RankBoard; best: number; mine: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const look = BOARD_LOOK[board];
   const ch = rankChangeText(r.change);
+  const tone = r.change === null ? look.accent : r.change > 0 ? colors.green : r.change < 0 ? '#FF8A8F' : colors.textDim;
+  const share = best > 0 ? Math.max(3, Math.min(100, Math.round((r.score * 100) / best))) : 0;
   return (
-    <Pressable onPress={() => openCouple(r, mine)} style={({ pressed }) => [styles.row, mine && styles.rowMine, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`${r.rank}. ${r.a.name} ve ${r.b.name}, ${rankScoreText(board, r.score)}`}>
+    <Pressable onPress={() => openCouple(r, mine)} style={({ pressed }) => [styles.row, mine && { borderColor: look.accent }, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`${r.rank}. ${r.a.name} ve ${r.b.name}, ${rankScoreText(board, r.score)}`}>
       <Text style={styles.rank}>{r.rank}</Text>
-      <Pair r={r} size={34} />
+      <Pair r={r} size={34} ring="rgba(255,255,255,0.35)" />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.rowName} numberOfLines={1}>
           {r.a.name} & {r.b.name}
         </Text>
         <Text style={styles.small}>{rankScoreText(board, r.score)}</Text>
+        <View style={styles.bar}>
+          <View style={[styles.barFill, { width: `${share}%`, backgroundColor: look.accent }]} />
+        </View>
       </View>
       <HeartLv level={r.level} size={22} />
-      <Text style={[styles.change, { color: r.change === null ? colors.primaryText : r.change > 0 ? colors.green : r.change < 0 ? '#E5484D' : colors.textDim }]}>{ch}</Text>
+      <View style={[styles.change, { backgroundColor: `${tone}26` }]}>
+        <Text style={[styles.changeText, { color: tone }]}>{ch}</Text>
+      </View>
     </Pressable>
   );
 }
@@ -243,6 +328,7 @@ function EmptyBoard({ board }: { board: RankBoard }) {
 function MineBar({ page, onHow }: { page: RankPage; onHow: () => void }) {
   const styles = useStyles();
   const m = page.mine!;
+  const look = BOARD_LOOK[page.board];
   const text = m.hidden
     ? 'İlişkiniz sıralamada görünmüyor (İlişki ayarları › Sıralamada görün).'
     : m.rank === null
@@ -251,8 +337,8 @@ function MineBar({ page, onHow }: { page: RankPage; onHow: () => void }) {
         : 'Henüz sıralamada değilsiniz.'
       : `Sıranız: ${m.rank}. · ${rankScoreText(page.board, m.score)}`;
   return (
-    <Pressable onPress={m.hidden ? () => router.push('/iliski/ayarlar') : onHow} style={({ pressed }) => [styles.mineBar, pressed && { opacity: 0.9 }]} accessibilityRole="button">
-      <Ionicons name="heart" size={18} color="#FF8FC0" />
+    <Pressable onPress={m.hidden ? () => router.push('/iliski/ayarlar') : onHow} style={({ pressed }) => [styles.mineBar, { borderColor: look.accent }, pressed && { opacity: 0.9 }]} accessibilityRole="button">
+      <Ionicons name="heart" size={18} color={look.accent} />
       <Text style={styles.mineText} numberOfLines={2}>
         {text}
       </Text>
@@ -288,37 +374,52 @@ function HowSheet({ visible, onClose, page }: { visible: boolean; onClose: () =>
   );
 }
 
+const styles0 = StyleSheet.create({
+  pair: { flexDirection: 'row', justifyContent: 'center' },
+  face: { borderWidth: 2, backgroundColor: '#1C0A18' },
+});
+// The whole screen is the dark rose stage in both schemes (ThemeScope dark): light words, glass rows.
 const useStyles = makeStyles(({ colors, ink }) => ({
+  screen: { flex: 1, backgroundColor: '#1C0A18' },
   tabs: { gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
-  tab: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: ink(0.07) },
-  tabOn: { backgroundColor: '#FF5FA2' },
-  tabText: { color: colors.text, fontWeight: '700', fontSize: 13.5 },
-  tabTextOn: { color: '#2A0A18' },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', backgroundColor: 'rgba(0,0,0,0.25)' },
+  tabText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13.5 },
   body: { padding: 16, paddingTop: 4, gap: 8, paddingBottom: 90 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   dim: { color: colors.textDim, fontSize: 13, textAlign: 'center' },
-  how: { color: colors.textDim, fontSize: 12.5, lineHeight: 17 },
-  podium: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  step: { borderRadius: 20, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', gap: 6, minHeight: 186 },
-  stepFirst: { minHeight: 208, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
-  medal: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  medalText: { fontWeight: '900', fontSize: 16 },
-  pair: { flexDirection: 'row', justifyContent: 'center' },
+  periodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  period: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800', flexShrink: 1 },
+  left: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.25)' },
+  leftText: { fontSize: 12.5, fontWeight: '800' },
+  how: { color: 'rgba(255,255,255,0.72)', fontSize: 12.5, lineHeight: 17 },
+  podium: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 6 },
+  place: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
+  stand: { alignItems: 'center' },
+  standHeart: { marginTop: -8 },
+  laurel: { position: 'absolute', top: -2, width: 21, height: 21 / (50 / 138) },
+  open: { width: 46, height: 46, borderRadius: 23, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', marginBottom: 12, backgroundColor: 'rgba(0,0,0,0.2)' },
+  ped: { alignSelf: 'stretch', marginHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 12, borderTopRightRadius: 12, overflow: 'hidden', paddingHorizontal: 6 },
+  pedLip: { position: 'absolute', left: 0, right: 0, top: 0, height: 4, opacity: 0.95 },
+  pedRank: { color: '#FFFFFF', fontWeight: '900', fontSize: 22, textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   heartLv: { alignItems: 'center' },
-  lvText: { color: colors.primaryText, fontWeight: '800', fontSize: 11, marginTop: -2 },
-  podName: { fontWeight: '800', fontSize: 12.5, textAlign: 'center' },
-  podScore: { fontWeight: '900', fontSize: 13 },
-  last: { backgroundColor: colors.card, borderRadius: 16, padding: 12, gap: 2 },
-  lastTitle: { color: colors.text, fontWeight: '800', fontSize: 13.5, marginBottom: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12 },
-  rowMine: { borderWidth: 1.5, borderColor: '#FF5FA2' },
-  rank: { color: colors.text, fontWeight: '900', fontSize: 15, width: 26, textAlign: 'center' },
-  rowName: { color: colors.text, fontWeight: '700', fontSize: 14 },
-  change: { fontWeight: '800', fontSize: 12, width: 34, textAlign: 'right' },
-  small: { color: colors.textDim, fontSize: 12.5, lineHeight: 17 },
-  emptyCard: { backgroundColor: colors.card, borderRadius: 18, padding: 18, alignItems: 'center', gap: 6 },
+  lvText: { color: '#FFD3E8', fontWeight: '800', fontSize: 11, marginTop: -2 },
+  podName: { color: '#FFFFFF', fontWeight: '800', fontSize: 12.5, textAlign: 'center', marginVertical: 6, paddingHorizontal: 4 },
+  podScore: { color: '#FFFFFF', fontWeight: '900', fontSize: 13, textShadowColor: 'rgba(0,0,0,0.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
+  last: { backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 16, padding: 12, gap: 4 },
+  lastTitle: { color: '#FFFFFF', fontWeight: '800', fontSize: 13.5, marginBottom: 2 },
+  lastRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  lastDot: { width: 8, height: 8, borderRadius: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', paddingVertical: 10, paddingHorizontal: 12 },
+  rank: { color: '#FFFFFF', fontWeight: '900', fontSize: 15, width: 26, textAlign: 'center' },
+  rowName: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  bar: { height: 3, borderRadius: 2, marginTop: 3, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
+  barFill: { height: 3, borderRadius: 2 },
+  change: { minWidth: 38, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 3, alignItems: 'center' },
+  changeText: { fontWeight: '800', fontSize: 12 },
+  small: { color: 'rgba(255,255,255,0.74)', fontSize: 12.5, lineHeight: 17 },
+  emptyCard: { backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 18, padding: 18, alignItems: 'center', gap: 6 },
   cardTitle: { color: colors.text, fontWeight: '800', fontSize: 15.5 },
-  mineBar: { position: 'absolute', left: 12, right: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#5E1146', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: 'rgba(255,143,192,0.4)' },
+  mineBar: { position: 'absolute', left: 12, right: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#3A0F2C', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1 },
   mineText: { flex: 1, color: '#FFFFFF', fontWeight: '700', fontSize: 13.5 },
   mineChange: { color: '#B9E8FF', fontWeight: '800', fontSize: 12.5 },
   partRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: ink(0.07) },

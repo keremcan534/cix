@@ -75,7 +75,7 @@ import { RankBadge } from '@/components/rank/rank-badge';
 import { RankName } from '@/components/rank/rank-name';
 import { RankGlow } from '@/components/rank/rank-glow';
 import { rankBandOf } from '@/lib/rank-theme';
-import { useMyRankLook } from '@/components/rank/use-rank-look';
+import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
 import { MEDAL_HOWTO, TITLE_HOWTO, draftFromExtras, extrasFromServer, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
@@ -97,7 +97,7 @@ import { FEMALE_FILL, GenderChip, MALE_FILL, useAffiliations, useStaffBadge, typ
 import { Icon3D } from '@/components/Icon3D';
 import { roomLevelArt } from '@/components/RoomArt';
 import { useApp, type FanClub } from '@/store';
-import { SCRIM, fonts, glass, makeStyles, useTheme } from '@/theme';
+import { fonts, makeStyles, SCRIM, useTheme } from '@/theme';
 import { Art, type ArtName } from '@/components/Art';
 import { useReport } from '@/components/report-sheet';
 import { BondBadge, BondFrame, BondsTab, shownTopBond, useBonds } from '@/components/bonds';
@@ -153,18 +153,20 @@ function ProfileMissing() {
         <Ionicons name="person-outline" size={44} color={colors.textDim} />
         <Text style={{ color: colors.text, fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Kullanıcı bulunamadı</Text>
         <Text style={{ color: colors.textDim, fontSize: 14, lineHeight: 21, textAlign: 'center' }}>Bu profil artık yok ya da bağlantı hatalı. Yeni kişileri Keşfet’te bulabilirsin.</Text>
-        <Button title="Geri dön" icon="arrow-back" onPress={back} style={{ alignSelf: 'stretch' }} />
+        <Button title="Geri dön" icon="chevron-back" onPress={back} style={{ alignSelf: 'stretch' }} />
       </View>
     </SafeAreaView>
   );
 }
 
 function UserProfile() {
+  const { glass } = useTheme();
   // `tab`: the part a wall link opens (the room's person card: Bağlar, Vitrin).
   const { id, tab: tabParam } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const myFrame = useMyFrame();
   const {
     me, following, toggleFollow, takeServerSocial, blocked, toggleBlock, createTicket, fanClubs, addFanPoints, myRoom, notify, updateMe, spendCoins, spendBlock, bump, settings, vipLevel, svipLevel, equipped, inventory, giftWall: wallOf, recordGift,
-    coins, diamonds, wealthXp, charmXp, wealthLevel, charmLevel, vipDays, vipSubUntil, stats, logSafety, pendingAvatar, submitAvatar,
+    coins, diamonds, wealthXp, charmXp, wealthLevel, charmLevel, vipDays, nobleTier, vipSubUntil, stats, logSafety, pendingAvatar, submitAvatar,
   } = useApp();
   // Gifts the owner hid in Canlı ayarlar are not offered here (the wall below still counts every gift).
   const giftChoices = giftShelf(useLiveCatalog());
@@ -254,8 +256,9 @@ function UserProfile() {
   // Me: my real Cömertlik (wealth) and Yankı (charm) levels. Others: the server's (live; none until read, null for one
   // they hide) or the demo's.
   const levels: { wealth: number | null; charm: number | null } | null = user.id === 'me' ? { wealth: wealthLevel, charm: charmLevel } : live ? (counts?.levels ?? null) : wealthCharmOf(user.id);
+  const mayHideLevels = vipDays > 0 || nobleTier > 0 || svipLevel > 0;
   // "Seviyeyi Gizle" on my own profile: live, what the server hides from others now; the demo's local VIP choice.
-  const myHidden = live ? { wealth: !!counts?.levelsHidden?.wealth, charm: !!counts?.levelsHidden?.charm } : { wealth: vipDays > 0 && settings.hideWealth, charm: vipDays > 0 && settings.hideCharm };
+  const myHidden = live ? { wealth: !!counts?.levelsHidden?.wealth, charm: !!counts?.levelsHidden?.charm } : { wealth: mayHideLevels && settings.hideWealth, charm: mayHideLevels && settings.hideCharm };
   const guardian = guardianOf(user.id);
   const bondState = useBonds(user.id);
   const topBondShown = shownTopBond(bondState, isMe);
@@ -697,7 +700,7 @@ function UserProfile() {
   const interestWords = new Set((user.interests ?? []).map(splitInterest).flatMap((x) => x.label.toLocaleLowerCase('tr-TR').match(/[\p{L}\p{N}]+/gu) ?? []));
   const aboutBio = user.bio && aboutInterests.length > 0 && bioWords.length > 0 && bioWords.every((w) => interestWords.has(w)) ? '' : (user.bio ?? '');
   // A purchased frame (mine, or theirs in a live build) reaches past the photo.
-  const framed = isMe ? !!equipped.frame : !!look?.frame;
+  const framed = isMe ? !!myFrame : !!look?.frame;
 
   // Live mode: the room the server says they are in now (their "Bulunduğum odayı göster", blocks and the room's door
   // already applied; one-to-one calls never shown); the demo: its sample rooms and calls.
@@ -743,8 +746,8 @@ function UserProfile() {
               {isMe ? (
                 <Pressable onPress={() => pickPhoto(false)} accessibilityLabel="Profil fotoğrafını değiştir">
                   {/* A frame from the store wins over the bond frame. */}
-                  <BondFrame bond={equipped.frame ? null : topBondShown} size={96}>
-                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={equipped.frame} artScale={2.2} markUid="me" />
+                  <BondFrame bond={myFrame ? null : topBondShown} size={96}>
+                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={myFrame} artScale={2.2} markUid="me" />
                   </BondFrame>
                   <View style={styles.cameraBadge}>
                     <Ionicons name="camera" size={14} color="#fff" />
@@ -798,7 +801,7 @@ function UserProfile() {
               <View style={styles.status}>
                 {priv.showOnline ? (
                   <>
-                    <View style={[styles.dot, { backgroundColor: user.online ? semantic.live : colors.textDim }]} />
+                    <View style={[styles.dot, { backgroundColor: user.online ? semantic.success : colors.textDim }]} />
                     <Text style={[styles.statusText, user.online && styles.statusOn]}>{user.online ? 'Çevrimiçi' : lastSeen ? `Son görülme ${lastSeen}` : 'Çevrimdışı'}</Text>
                   </>
                 ) : (
@@ -1380,6 +1383,7 @@ function AffiliationBlock({ title, icon, item, empty, emptyHref }: { title: stri
 // --- Profil tab pieces -----------------------------------------------------------
 
 function FanClubCard({ name, club }: { name: string; club: FanClub | undefined }) {
+  const { glass } = useTheme();
   const { semantic } = useTheme();
   const styles = useStyles();
   const [showHistory, setShowHistory] = useState(false);
@@ -1421,6 +1425,7 @@ function FanClubCard({ name, club }: { name: string; club: FanClub | undefined }
 }
 
 function MomentItem({ moment, user }: { moment: Moment; user: User }) {
+  const { glass } = useTheme();
   const styles = useStyles();
   return (
     <PCard style={{ gap: 10 }}>
@@ -1483,7 +1488,7 @@ function OnurTab({
   myRides: { id: string; emoji: string; name: string }[] | null;
   server?: ShowcaseView;
 }) {
-  const { dark } = useTheme();
+  const { dark, glass } = useTheme();
   const styles = useStyles();
   const medals = server ? server.medals : medalsOf(userId);
   const titles = server ? server.titles : titlesOf(userId);
@@ -1791,6 +1796,7 @@ function ChipRow<T extends string | undefined>({ value, options, onChange }: { v
 /** Owner-only numbers: balances, VIP end date and XP never appear on profiles others open. */
 /** giftsReceived null: not known on this phone (live mode; Gelir lists them), so only the sent count shows. */
 function PrivateStats(p: { coins: number; diamonds: number; vipUntil: string | null; wealthXp: number; charmXp: number; giftsSent: number | null; giftsReceived: number | null }) {
+  const { glass } = useTheme();
   const styles = useStyles();
   const n = (x: number) => x.toLocaleString('tr-TR');
   return (
@@ -1834,15 +1840,15 @@ function PrivateStats(p: { coins: number; diamonds: number; vipUntil: string | n
 
 const AVATAR_UP = 52;
 
-const useStyles = makeStyles(({ colors, semantic, lift, dark, edge }) => ({
-  // The header (the client's profile package): light glass, the same in either scheme.
+const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => ({
+  // The header (the client's profile package): glass.
   hero: { paddingHorizontal: 16, paddingBottom: 4, gap: 10 },
   cover: { height: 150, borderRadius: 24, overflow: 'hidden', backgroundColor: glass.well, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
   coverEmpty: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: glass.well },
   // The avatar rises over the cover's lower edge; the name block starts just under the cover.
   idRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: -AVATAR_UP - 10, paddingLeft: 6 },
   avatarWrap: { alignSelf: 'flex-start', borderRadius: 52, boxShadow: glass.shadow },
-  cameraBadge: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: glass.pink, borderWidth: 2, borderColor: glass.white, alignItems: 'center', justifyContent: 'center' },
+  cameraBadge: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: '#E0287D', borderWidth: 2, borderColor: glass.white, alignItems: 'center', justifyContent: 'center' },
   heartPin: { position: 'absolute', right: -4, bottom: -2 },
   idText: { flex: 1, minWidth: 0, paddingTop: AVATAR_UP + 14, gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -1864,13 +1870,13 @@ const useStyles = makeStyles(({ colors, semantic, lift, dark, edge }) => ({
   statusNote: { color: colors.gold, fontSize: 13, textAlign: 'center' },
   presence: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: glass.white, borderRadius: 18, padding: 12, borderWidth: 1, borderColor: 'rgba(184,31,102,0.4)', boxShadow: glass.shadow },
   presenceTitle: { color: glass.ink, fontWeight: '800' },
-  presenceGo: { color: '#fff', fontWeight: '800', backgroundColor: glass.pink, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 6, overflow: 'hidden' },
+  presenceGo: { color: '#fff', fontWeight: '800', backgroundColor: glass.solid, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 6, overflow: 'hidden' },
   // The tabs: a white bar, the chosen tab raised on it.
   tabBar: { flexDirection: 'row', alignItems: 'center', height: TAB_H, marginHorizontal: 16, marginVertical: 6, padding: 4, borderRadius: TAB_H / 2, backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
   tabCell: { flex: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
   tabSep: { width: 1, height: 20, backgroundColor: glass.line },
   tabItem: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 4, gap: 3, borderRadius: (TAB_H - 8) / 2 },
-  tabItemOn: { backgroundColor: glass.white, boxShadow: '0 2px 6px rgba(120,20,70,0.14)' },
+  tabItemOn: { backgroundColor: dark ? glass.tint : glass.white, boxShadow: '0 2px 6px rgba(120,20,70,0.14)' },
   tabText: { color: glass.plum, fontSize: 15, fontWeight: '600' },
   tabTextActive: { color: glass.ink, fontSize: 16, fontFamily: fonts.display },
   tabIndicator: { width: 26, height: 3, borderRadius: 2, backgroundColor: glass.pink },
@@ -1878,7 +1884,7 @@ const useStyles = makeStyles(({ colors, semantic, lift, dark, edge }) => ({
   body: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   meta: { color: colors.textDim, fontSize: 13 },
-  /** Secondary text on the light glass (readable in either scheme). */
+  /** Secondary text on the light glass . */
   glassMeta: { color: glass.plum, fontSize: 13 },
   cardCount: { color: glass.deep, fontSize: 13, fontWeight: '800' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

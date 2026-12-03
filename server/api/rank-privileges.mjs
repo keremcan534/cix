@@ -493,12 +493,21 @@ export async function refreshRankItems(q = db) {
   items = { mark: r.rows[0]?.mark ?? '0:', byKey };
   return items;
 }
+/**
+ * The tiers' own frames, compiled in the app (app data/frame-art fr-rutbe-N): worn unless staff linked a Mağaza frame to
+ * that tier. Never in the Mağaza; an app without the picture draws no frame.
+ */
+export const RANK_FRAMES = Object.freeze(['Şövalye', 'Vikont', 'Kont', 'Markiz', 'Dük'].map((n, i) => ({ tier: i + 1, sku: `fr-rutbe-${i + 1}`, name: `${n} çerçevesi` })));
 /** What staff linked to each tier of `key` (null where nothing). */
 export const rankItemLinks = (key) => [...(items.byKey.get(key) ?? Array(TIERS).fill(null))];
-/** The item `tier` wears for `key`: its own tier's link, else the nearest lower tier's; null for none (or a removed item). */
+/** The item `tier` wears for `key`: a frame: its own tier's link, else its own frame; others: its own tier's link, else the nearest lower tier's; null for none (or a removed item). */
 export function rankItemOf(key, tier) {
-  const row = items.byKey.get(key);
-  if (!row) return null;
+  const row = items.byKey.get(key) ?? [];
+  const own = key === 'RANK_AVATAR_FRAME' ? RANK_FRAMES[Math.min(TIERS, Number(tier) || 0) - 1] : undefined;
+  if (own) {
+    const linked = row[own.tier - 1];
+    return linked && rankItemOk(linked, 'frame') ? linked : own.sku;
+  }
   for (let t = Math.min(TIERS, Number(tier) || 0); t >= 1; t--) if (row[t - 1] && rankItemOk(row[t - 1], ITEM_RIGHTS[key])) return row[t - 1];
   return null;
 }

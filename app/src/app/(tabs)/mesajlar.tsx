@@ -51,7 +51,7 @@ const TABS: { key: Tab; label: string }[] = [
 // each row shows the heart's level in its look (components/heart-level) and its points.
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'Hepsi' },
-  { key: 'intimacy', label: 'Yakınlık' },
+  { key: 'intimacy', label: 'Sıcaklık' },
   { key: 'online', label: 'Çevrimiçi' },
   { key: 'today', label: 'Bugün' },
 ];
@@ -510,7 +510,7 @@ function FriendRow({ friend }: { friend: Friend }) {
           {u.vip && <VipBadge />}
         </View>
         <Text style={styles.last} numberOfLines={1}>
-          <Text style={{ color: u.online ? semantic.actionText : colors.textDim }}>{u.online ? 'Çevrimiçi' : 'Çevrimdışı'}</Text>
+          <Text style={{ color: u.online ? semantic.successText : colors.textDim }}>{u.online ? 'Çevrimiçi' : 'Çevrimdışı'}</Text>
           {' · Karşılıklı takip'}
         </Text>
       </View>

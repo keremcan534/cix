@@ -798,7 +798,7 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
     <>
       <View style={s.head}>
         <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="Çalma listesine dön">
-          <Ionicons name="arrow-back" size={22} color={t.colors.text} />
+          <Ionicons name="chevron-back" size={22} color={t.colors.text} />
         </Pressable>
         <Text style={[s.title, { flex: 1 }]} accessibilityRole="header">
           Kütüphanem{' '}

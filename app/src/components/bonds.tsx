@@ -29,7 +29,7 @@ import { useApp } from '@/store';
 import { PROFILE_GRADIENT } from '@/components/profile-design';
 import { KalpHeart } from '@/components/kalp-heart';
 import { EndSheet, ProposalSheet } from '@/components/relationship';
-import { glass, makeStyles } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 import { useHeartSteps } from '@/lib/live/relationships';
 import { heartOf, heartProgressText } from '@/lib/relationship-view';
 
@@ -185,6 +185,7 @@ export function BondFrame({ bond, size, children }: { bond: Bond | null; size: n
 type Seg = 'cift' | 'diger';
 
 export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user: User; isMe: boolean; state: BondsState; isBlocked: boolean; onMeetInvite: () => void }) {
+  const { glass } = useTheme();
   // Bond prices may be changed in the panel: shown and sent as the catalog says now (bondKindNow).
   useLiveCatalog();
   const styles = useStyles();
@@ -502,7 +503,7 @@ function RelationshipRow({ owner, bond, now, mine, onEnd }: { owner: User; bond:
         </Pressable>
         <View style={styles.middle}>
           <LinearGradient colors={['#FF8FC0', '#FF4F8B', '#FF8FC0']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.tie} />
-          <KalpHeart level={bond.heartLevel ?? 1} size={56} small still />
+          <KalpHeart level={bond.heartLevel ?? 1} size={56} />
           <Text style={[styles.kindLabel, { marginTop: 6 }]} numberOfLines={1}>
             {title || 'İlişki'}
           </Text>
@@ -647,6 +648,7 @@ function RequestRow({ bond, now, mine, children }: { bond: Bond; now: number; mi
  * shows what can be formed; on someone else's profile a kind can be picked from here (`onPick`).
  */
 function KindShelf({ onPick }: { onPick?: (kind: BondKind) => void }) {
+  const { glass } = useTheme();
   useLiveCatalog();
   const styles = useStyles();
   return (
@@ -682,20 +684,20 @@ function SmallButton({ title, onPress, primary, disabled }: { title: string; onP
   );
 }
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeStyles(({ glass }) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   card: { backgroundColor: glass.white, borderRadius: 20, padding: 14, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
   iconBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: glass.well, alignItems: 'center', justifyContent: 'center' },
   segment: { flex: 1, flexDirection: 'row', backgroundColor: glass.fill, borderRadius: 999, padding: 3, borderWidth: 1, borderColor: glass.line },
   segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 999 },
-  segmentActive: { backgroundColor: glass.deep },
+  segmentActive: { backgroundColor: glass.solid },
   segmentText: { color: glass.plum, fontWeight: '800', fontSize: 14 },
   meta: { color: glass.plum, fontSize: 13 },
   warn: { color: '#B42318', fontWeight: '700' },
   emptyBox: { alignItems: 'center', gap: 6, paddingVertical: 18 },
   bondRow: { backgroundColor: glass.fill, borderRadius: 18, padding: 12, paddingTop: 10, borderWidth: 1, borderColor: glass.line },
   rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, minHeight: 24 },
-  lv: { backgroundColor: glass.pink, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
+  lv: { backgroundColor: '#E0287D', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
   lvText: { color: '#fff', fontSize: 12, fontWeight: '800' },
   endBtn: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: glass.line, backgroundColor: glass.white },
   endText: { color: glass.plum, fontSize: 12, fontWeight: '700' },
@@ -704,7 +706,7 @@ const useStyles = makeStyles(() => ({
   tie: { position: 'absolute', top: 24, left: -18, right: -18, height: 4, borderRadius: 2 },
   heartChip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', marginTop: 8, borderRadius: 999, paddingLeft: 6, paddingRight: 10, paddingVertical: 3, backgroundColor: 'rgba(224,40,125,0.08)', borderWidth: 1, borderColor: 'rgba(224,40,125,0.28)' },
   heartChipText: { color: glass.pink, fontWeight: '800', fontSize: 12 },
-  giftBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', marginTop: 10, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: glass.deep },
+  giftBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', marginTop: 10, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: glass.solid },
   giftText: { color: '#fff', fontWeight: '800', fontSize: 13 },
   more: { alignSelf: 'center', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: glass.well },
   moreText: { color: glass.deep, fontWeight: '800', fontSize: 13 },
@@ -720,7 +722,7 @@ const useStyles = makeStyles(() => ({
   request: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: glass.white, borderRadius: 18, padding: 12, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
   requestText: { color: glass.ink, fontWeight: '700' },
   small: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: glass.well },
-  smallPrimary: { backgroundColor: glass.deep },
+  smallPrimary: { backgroundColor: glass.solid },
   smallText: { color: glass.ink, fontWeight: '700', fontSize: 13 },
   cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 999, minHeight: 48, paddingVertical: 13 },
   ctaText: { color: '#fff', fontWeight: '800', fontSize: 15 },

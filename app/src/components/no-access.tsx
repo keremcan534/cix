@@ -16,7 +16,7 @@ export function NoAccess({ title = 'Bu ekran için yetkin yok', text }: { title?
       <Ionicons name="lock-closed-outline" size={30} color={colors.textDim} />
       <Text style={[ns.title, { textAlign: 'center' }]}>{title}</Text>
       {!!text && <Text style={[ns.dim, { textAlign: 'center' }]}>{text}</Text>}
-      <Button title="Geri dön" variant="tonal" small icon="arrow-back" onPress={goBack} />
+      <Button title="Geri dön" variant="tonal" small icon="chevron-back" onPress={goBack} />
     </Panel>
   );
 }

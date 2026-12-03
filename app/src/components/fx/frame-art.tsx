@@ -18,7 +18,9 @@ import { useSettings } from '@/store';
 type Art = FrameArtSize & { src: ImageSourcePropType; glow: string; motion?: ImageSourcePropType; at?: { x: number; y: number } };
 /** The smallest photo a moving frame plays round: in a list's small rows the still one is drawn. */
 const MOVING_MIN = 48;
-const made = (id: string, src: ImageSourcePropType, glow: string): Art => ({ ...FRAME_ART_SIZES[id], src, glow });
+const made = (id: string, src: ImageSourcePropType, glow: string, motion?: ImageSourcePropType): Art => ({ ...FRAME_ART_SIZES[id], src, glow, ...(motion ? { motion } : {}) });
+// The Rütbe tiers' frames move: light runs round the ring, the gems pulse, and each has its own motion (Şövalye's plume
+// and ribbons, Vikont's leaves, Kont's wings, Markiz's petals, Dük's wings and gold dust).
 const ART: Record<string, Art> = {
   'fr-silver': made('fr-silver', require('../../../assets/frames/fr-silver.png'), '#CBD5E1'),
   'fr-frost': made('fr-frost', require('../../../assets/frames/fr-frost.png'), '#7DD3FC'),
@@ -29,6 +31,11 @@ const ART: Record<string, Art> = {
   'fr-wing-rose': made('fr-wing-rose', require('../../../assets/frames/fr-wing-rose.png'), '#FF5FA2'),
   'fr-wing-coral': made('fr-wing-coral', require('../../../assets/frames/fr-wing-coral.png'), '#FF6576'),
   'fr-wing-sky': made('fr-wing-sky', require('../../../assets/frames/fr-wing-sky.png'), '#13D9DF'),
+  'fr-rutbe-1': made('fr-rutbe-1', require('../../../assets/frames/fr-rutbe-1.webp'), '#FF6576', require('../../../assets/frames/fr-rutbe-1-hareket.webp')),
+  'fr-rutbe-2': made('fr-rutbe-2', require('../../../assets/frames/fr-rutbe-2.webp'), '#E8A08C', require('../../../assets/frames/fr-rutbe-2-hareket.webp')),
+  'fr-rutbe-3': made('fr-rutbe-3', require('../../../assets/frames/fr-rutbe-3.webp'), '#3B82F6', require('../../../assets/frames/fr-rutbe-3-hareket.webp')),
+  'fr-rutbe-4': made('fr-rutbe-4', require('../../../assets/frames/fr-rutbe-4.webp'), '#FF5FA2', require('../../../assets/frames/fr-rutbe-4-hareket.webp')),
+  'fr-rutbe-5': made('fr-rutbe-5', require('../../../assets/frames/fr-rutbe-5.webp'), '#F6BD60', require('../../../assets/frames/fr-rutbe-5-hareket.webp')),
 };
 /**
  * The team's own frames (Yönetim › Mağaza, data/catalog `remote.art`), made once per picture: reach is the drawn part the

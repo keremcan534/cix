@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 
 import { CardHead, PCard } from '@/components/profile-design';
 import { PhotoViewer } from '@/components/photo-viewer';
@@ -19,13 +19,15 @@ import { errorHaptic, successHaptic } from '@/lib/haptics';
 import { liveUnlockPrivateAlbum, message } from '@/lib/live';
 import { addPrivatePhoto, loadPrivateAlbum, removePrivatePhoto } from '@/lib/live/private-album';
 import { albumShow, parseAlbum, unlockLabel, type PrivateAlbum } from '@/lib/private-album-core';
-import { glass } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 /** How many locked tiles stand for a locked album's photos. */
 const LOCKED_TILES = 4;
 
 export function PrivateAlbumCard({ serverId, ownerName }: { serverId: string; ownerName: string }) {
+  const s = useS();
+  const { glass } = useTheme();
   const [album, setAlbum] = useState<PrivateAlbum | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -152,7 +154,7 @@ export function PrivateAlbumCard({ serverId, ownerName }: { serverId: string; ow
   );
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ glass }) => ({
   photo: { width: 104, height: 104, borderRadius: 16 },
   add: { backgroundColor: glass.white, borderWidth: 1.5, borderStyle: 'dashed', borderColor: glass.line, alignItems: 'center', justifyContent: 'center', gap: 2 },
   addText: { color: glass.plum, fontSize: 13 },
@@ -160,4 +162,4 @@ const s = StyleSheet.create({
   more: { color: '#FFE3F2', fontSize: 14, fontWeight: '800' },
   remove: { position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(22,14,18,0.75)', alignItems: 'center', justifyContent: 'center' },
   meta: { color: glass.plum, fontSize: 13 },
-});
+}));

@@ -15,6 +15,7 @@ import { SCENES } from '@/components/fx/scenes';
 import { Backdrop, PressableScale, glassChipOf } from '@/components/fx/surface';
 import { voiceOf } from '@/components/room/voice-wave';
 import { ItemPreview, Shelf } from '@/components/store-item';
+import { TabFadeScroll } from '@/components/tab-fade-scroll';
 import { Text } from '@/components/text';
 import { Header } from '@/components/ui';
 import { cosmeticById, type Cosmetic } from '@/data/catalog';
@@ -61,7 +62,7 @@ export default function BagScreen() {
       <Backdrop scene={SCENES.store} />
       <Header title="Çantam" />
       <View style={styles.tabTrack}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4, padding: 4 }}>
+        <TabFadeScroll>
           {TABS.map((k) => (
             <Pressable
               key={k.key}
@@ -77,7 +78,7 @@ export default function BagScreen() {
               <Text style={[styles.tabText, tab === k.key && { color: t.semantic.actionInk }]}>{k.label}</Text>
             </Pressable>
           ))}
-        </ScrollView>
+        </TabFadeScroll>
       </View>
 
       <ScrollView contentContainerStyle={styles.grid}>

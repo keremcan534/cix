@@ -16,8 +16,9 @@ import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
 import { knotBox, lineBox, markSize } from '@/lib/bond-link';
 import { bondRefusal, loadRoomBonds } from '@/lib/live/bonds';
-import { KalpHeart } from '@/components/kalp-heart';
+import type { Talkers } from '@/lib/live/talkers';
 import { CoupleLine } from '@/components/room/couple-links';
+import { MicHeart } from '@/components/room/mic-heart';
 import { useSettings } from '@/store';
 
 /** Wait after the last join or leave before asking the server again (people come in waves). */
@@ -100,20 +101,21 @@ export function BondLine({ bond, size, gap, couple }: { bond: RoomBond; size: nu
  * The bond's mark (components/bond-mark: the kind's picture in its level's ring, "Lv" under it), drawn by the RIGHT
  * seat of the pair after its own face, in the middle of the gap: over both frames (lib/bond-link).
  */
-export function BondKnot({ bond, size, gap }: { bond: RoomBond; size: number; gap: number }) {
+export function BondKnot({ bond, size, gap, right, talkers }: { bond: RoomBond; size: number; gap: number; right: string | null; talkers?: Talkers }) {
+  // Laid out with the seat: the room between the two faces (the seats are equally wide), for the heart's light to cross.
+  const [seat, setSeat] = useState(0);
+  const span = seat ? Math.max(0, seat + gap - size) : 0;
+  if (bond.rel)
+    return (
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={st.over} onLayout={(e) => setSeat(e.nativeEvent.layout.width)}>
+        <View style={[st.knot, knotBox(size, gap)]}>
+          <MicHeart level={bond.heart ?? null} size={markSize(size)} span={span} left={bond.a === right ? bond.b : bond.a} right={right} talkers={talkers} />
+        </View>
+      </View>
+    );
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[st.knot, knotBox(size, gap)]}>
-      {bond.rel ? <HeartKnot level={bond.heart ?? null} size={markSize(size)} /> : <BondMark kind={bond.kind} level={bond.level} size={markSize(size)} />}
-    </View>
-  );
-}
-
-/** A relationship between two mics: its Kalp Seviyesi's heart and "Lv" (none when the partners hide the level). */
-function HeartKnot({ level, size }: { level: number | null; size: number }) {
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <KalpHeart level={level ?? 1} size={size} small still />
-      {level !== null && <Text style={st.heartLv}>Lv{level}</Text>}
+      <BondMark kind={bond.kind} level={bond.level} size={markSize(size)} />
     </View>
   );
 }
@@ -150,7 +152,7 @@ export function BondChip({ bond }: { bond: RoomBond }) {
 }
 
 const st = StyleSheet.create({
-  heartLv: { position: 'absolute', bottom: -9, color: '#fff', fontSize: 8, fontWeight: '900', backgroundColor: '#C2185B', borderRadius: 6, paddingHorizontal: 3, overflow: 'hidden' },
+  over: { position: 'absolute', left: 0, right: 0, top: 0, height: 0 },
   link: { position: 'absolute' },
   // A couple's line (2–4 px) on the bond line's middle.
   coupleBox: { justifyContent: 'center', overflow: 'visible' },

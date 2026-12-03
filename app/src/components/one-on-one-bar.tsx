@@ -3,6 +3,7 @@
 // heart's look, components/heart-level), the call buttons in the header, and a gift sent from the chat. The server
 // decides and charges; this only shows it.
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -64,20 +65,19 @@ export function nextUnlock(p: Pair): string | null {
 }
 
 /**
- * Under the chat's header: the chat heart in its turquoise speech bubble (the relationship's pink heart is another
- * thing: Çift, İlişki Duvarı), its level, and what it opens next (a paid pair) or what its next look brings. A tap says
+ * Under the chat's header: Sıcaklık, the chat's flame (the relationship's pink heart is another thing), its level, and what it opens next (a paid pair) or what its next look brings. A tap says
  * how it grows and that it cools when the two go quiet (server one-on-one.mjs heartPoints).
  */
 export function HeartBar({ heart, pair }: { heart: HeartView; pair: Pair | null }) {
   const styles = useStyles();
   const { points, level, next } = heart;
   const paid = paidPair(pair);
-  const hint = (paid && nextUnlock(pair)) || nextLookText(level) || 'Kalbiniz en parlak hâlinde';
-  const grows = 'Sohbet ve hediye kalbi büyütür';
+  const hint = (paid && nextUnlock(pair)) || nextLookText(level) || 'Sıcaklığınız en yüksekte';
+  const grows = 'Sohbet ve hediye ısıtır';
   const explain = () =>
     showAlert(heartTitle(level), `${hint}.
 
-Sohbet ettikçe ve hediyeleştikçe sohbet kalbiniz büyür. Bir süre konuşmazsanız yavaş yavaş soğur ve seviyesi düşebilir. İlişki Duvarı'ndaki Çift bağınızdan ayrıdır.`);
+Sohbet ettikçe ve hediyeleştikçe aranızdaki sıcaklık yükselir. Bir süre konuşmazsanız yavaş yavaş soğur ve seviyesi düşebilir. İlişkinin Kalp Seviyesi'nden ayrıdır.`);
   return (
     <Pressable
       onPress={explain}
@@ -94,7 +94,7 @@ Sohbet ettikçe ve hediyeleştikçe sohbet kalbiniz büyür. Bir süre konuşmaz
           <Text style={styles.heartPoints}>{next === null ? fmt(points) : `${fmt(points)} / ${fmt(next)}`}</Text>
         </View>
         <View style={styles.track}>
-          <View style={[styles.fill, { width: `${Math.round(heartShare(heart) * 100)}%` }]} />
+          <LinearGradient colors={CHAT_HEART.scale} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${Math.round(heartShare(heart) * 100)}%` }]} />
         </View>
         <Text style={styles.heartHint} numberOfLines={2}>
           {hint} · {grows}
@@ -212,9 +212,9 @@ const useStyles = makeStyles(({ colors, dark }) => ({
     borderColor: CHAT_HEART.line,
   },
   heartRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
-  heartLevel: { color: CHAT_HEART.tint, fontWeight: '800', fontSize: 13, flexShrink: 1 },
+  heartLevel: { color: dark ? CHAT_HEART.tint : CHAT_HEART.deep, fontWeight: '800', fontSize: 13, flexShrink: 1 },
   heartPoints: { color: colors.textDim, fontSize: 11, fontWeight: '600' },
   track: { height: 5, borderRadius: 3, backgroundColor: dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.07)', overflow: 'hidden' },
-  fill: { height: 5, borderRadius: 3, backgroundColor: CHAT_HEART.tint },
+  fill: { height: 5, borderRadius: 3 },
   heartHint: { color: colors.textDim, fontSize: 11 },
 }));

@@ -84,7 +84,7 @@ const LOCK_MIN_LEVEL = 4;
 async function mayLock(me) {
   if (roomLevel(me.room_xp ?? 0) >= LOCK_MIN_LEVEL) return;
   if (hasPerk('room_password', { svipXp: me.svip_xp, nobleTier: await rankTierOf(db, me.id) })) return;
-  throw new HttpError(403, `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada veya VIP ile açılır`);
+  throw new HttpError(403, `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada, VIP ya da Rütbe ile açılır`);
 }
 
 const out = (r) => ({

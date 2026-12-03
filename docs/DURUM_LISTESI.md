@@ -181,9 +181,19 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - Depo (R2) 9 Kasım'da kuruldu.
 - **Alt menü:** "Benzerler" artık "Ana Sayfa". Odalar'ın simgesi mikrofon oldu.
 
+## Tasarım yenilemesi (3 Aralık 2026, yeni APK)
+
+- **Sıcaklık:** sohbet ettikçe yükselen eski "sohbetteki kalp" artık alev simgesiyle Sıcaklık. İlişkinin Kalp Seviyesi'nden ayrı; puan kuralları değişmedi.
+- **İlişkide 10 hareketli kalp:** her Kalp Seviyesi'nin kendi kalbi var. Mikrofonda yan yana oturan çiftin arasında seviye yükseldikçe kalp büyür; ışık, yükselen minik kalpler, halka, yıldız ve ışınlar eklenir. Biri konuşunca kalp sesle büyür ve eşine kalp gönderir; ikisi birden konuşunca kalpler saçılır. "Animasyonları azalt" ve "Efektleri kapat" durdurur.
+- **İlişki Merkezi ve Çiftler Sıralaması** yeniden tasarlandı. Sıralama Odalar'daki banner'dan ve oda içinde sağda kayan simgeden (ilk sırada roket, ikinci sırada Çiftler) açılır.
+- **20 yeni sohbet balonu** mağazada (30 gün, 400–3.000 jeton; fiyat panelden değişir). **Rütbeye özel 5 balon** ayrı, satılmaz.
+- **Rütbe çerçevesi:** 5 kademenin ışıklı, hareketli çerçevesi. Kendi çerçevesini giymeyen Rütbe üyesi kademesininkini giyer.
+- **Görüşme:** geri tuşu görüşmeyi bitirmez, küçük pencereye alır. Bitince yeni ekran ve Kapat düğmesi var. Cevaplanmayan arama sohbete "Cevapsız arama" satırı düşürür.
+- **Odalar banner'ları** kutusuna sığar; görselleri yenilendi.
+
 ## Kalp, arama ve Bağlar (yeni APK)
 
-- **Sohbetteki kalp:** iki kişinin yakınlığı, Bağlar'dan ayrı.
+- **Sıcaklık (eski adı sohbetteki kalp):** iki kişinin yakınlığı, Bağlar'dan ayrı.
   - Hediyeler, ücretli mesaj ve dakikalar doldurur (jeton başına 1 puan). Sohbet de yavaş doldurur: mesaj başına 2 puan, günde en çok 60.
   - Konuşmayınca yavaş düşer: puan 7 gün tam sayılır, sonra her 14 günde yarıya iner.
   - 5.000 jetonluk bir hediye görüntülü aramayı hemen açar (kalp seviyesi 3). Sesli arama seviye 2'de.

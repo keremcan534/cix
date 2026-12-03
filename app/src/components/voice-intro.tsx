@@ -17,18 +17,20 @@ import { mixWithVoices } from '@/lib/audio-mode';
 import { tapHaptic } from '@/lib/haptics';
 import { getSession } from '@/lib/room-session';
 import { VOICE_MAX_MS, VOICE_MIN_MS, recordingLeft, voiceBars, voiceClock, type VoiceIntro } from '@/lib/voice-intro-core';
-import { SCRIM, glass } from '@/theme';
+import { makeStyles, SCRIM, useTheme } from '@/theme';
 
 /** A voice in mono at 64 kbit/s: 15 seconds are about 120 KB (the server takes up to 1 MB), in an AAC .m4a. */
 const PRESET: RecordingOptions = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000 };
 
 /** The bars of a clip, lit up to `played` (0–1). */
 function Bars({ seed, played, n = 28 }: { seed: string; played: number; n?: number }) {
+  const s = useS();
+  const { glass } = useTheme();
   const bars = voiceBars(seed, n);
   return (
     <View style={s.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {bars.map((h, i) => (
-        <View key={i} style={[s.bar, { height: `${Math.round(h * 100)}%`, backgroundColor: (i + 0.5) / n <= played ? glass.pink : '#F3B8D2' }]} />
+        <View key={i} style={[s.bar, { height: `${Math.round(h * 100)}%`, backgroundColor: (i + 0.5) / n <= played ? glass.pink : glass.tint }]} />
       ))}
     </View>
   );
@@ -36,6 +38,7 @@ function Bars({ seed, played, n = 28 }: { seed: string; played: number; n?: numb
 
 /** A clip's play button, its bars as it plays and its clock. */
 function Player({ voice }: { voice: VoiceIntro }) {
+  const s = useS();
   const player = useAudioPlayer({ uri: voice.url });
   const st = useAudioPlayerStatus(player);
   const total = st.duration > 0 ? st.duration * 1000 : voice.ms;
@@ -73,6 +76,7 @@ function Player({ voice }: { voice: VoiceIntro }) {
  * to record one. Someone else without a clip: nothing.
  */
 export function VoiceCard({ voice, mine, onEdit }: { voice: VoiceIntro | null; mine: boolean; onEdit?: () => void }) {
+  const s = useS();
   if (!voice && !mine) return null;
   if (!voice)
     return (
@@ -127,6 +131,7 @@ export function VoiceRecorderSheet({
 }
 
 function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro | null; onClose: () => void; save: (uri: string, ms: number) => Promise<void>; remove: () => Promise<void> }) {
+  const s = useS();
   const insets = useSafeAreaInsets();
   const recorder = useAudioRecorder(PRESET);
   const [phase, setPhase] = useState<Phase>({ at: 'idle' });
@@ -283,7 +288,7 @@ function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro 
   );
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ glass, semantic }) => ({
   player: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 },
   play: { width: 46, height: 46, borderRadius: 23, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   bars: { flex: 1, height: 34, flexDirection: 'row', alignItems: 'center', gap: 3 },
@@ -305,5 +310,5 @@ const s = StyleSheet.create({
   preview: { backgroundColor: glass.white, borderRadius: 18, paddingHorizontal: 14, paddingBottom: 12, paddingTop: 2 },
   row: { flexDirection: 'row', gap: 10 },
   remove: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8 },
-  removeText: { color: '#C0103F', fontSize: 14, fontWeight: '700' },
-});
+  removeText: { color: semantic.danger, fontSize: 14, fontWeight: '700' },
+}));

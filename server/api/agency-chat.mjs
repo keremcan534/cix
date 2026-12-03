@@ -100,10 +100,12 @@ export const agencyChatRoutes = {
       [g.id],
     );
     const shows = await privacyMap(db, r.rows.map((x) => x.id));
+    // "Son görülme bilgimi göster" off hides mine and, in turn, everyone's from me (privacy.mjs presenceOf).
+    const mine = shows.get(me.id) ?? { showLastSeen: true };
     const fresh = Date.now() - ONLINE_MS;
     const members = r.rows.map((x) => {
       // My own line is never hidden from me.
-      const p = x.id === me.id ? { showOnline: true, showCurrentRoom: true } : shows.get(x.id);
+      const p = x.id === me.id ? { showOnline: true, showLastSeen: true, showCurrentRoom: true } : shows.get(x.id);
       const seen = x.seen ? new Date(x.seen) : null;
       const room = p.showCurrentRoom && x.room_id ? { id: x.room_id, title: x.room_title } : null;
       return {
@@ -115,7 +117,7 @@ export const agencyChatRoutes = {
         // null: they chose not to show it.
         online: p.showOnline ? !!room || (!!seen && seen.getTime() > fresh) : room ? true : null,
         room,
-        lastSeenAt: p.showOnline && seen ? seen.toISOString() : null,
+        lastSeenAt: p.showOnline && (x.id === me.id || (p.showLastSeen && mine.showLastSeen)) && seen ? seen.toISOString() : null,
       };
     });
     return { members };

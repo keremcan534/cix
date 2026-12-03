@@ -125,7 +125,7 @@ describe('Kalp görünümleri seviyeyle büyür', () => {
     }
   });
 
-  test('renkler mor değil (palette: mercan, altın)', () => {
+  test('renkler mor değil (palette: alev, altın)', () => {
     const purple = (hex: string) => {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
       return b > g + 40 && r > g + 40 && b > r - 30;
@@ -145,11 +145,11 @@ describe('Kalp sözleri', () => {
   });
 
   test('sonraki görünüm ne getirir', () => {
-    assert.equal(nextLookText(0), 'Lv.1’de kalbiniz kıvılcımlanır');
-    assert.equal(nextLookText(2), 'Lv.3’te kalbiniz ışıldar');
-    assert.equal(nextLookText(4), 'Lv.5’te kalpler atmaya başlar');
-    assert.equal(nextLookText(5), 'Lv.7’de kalp atışları aranızda gidip gelir');
-    assert.equal(nextLookText(8), 'Lv.9’da kalbiniz altınla parlar');
+    assert.equal(nextLookText(0), 'Lv.1’de sohbetiniz ısınır');
+    assert.equal(nextLookText(2), 'Lv.3’te aleviniz parlar');
+    assert.equal(nextLookText(4), 'Lv.5’te alev aranızda dolaşır');
+    assert.equal(nextLookText(5), 'Lv.7’de alev profil fotoğrafında da yanar');
+    assert.equal(nextLookText(8), 'Lv.9’da aleviniz altınla parlar');
     assert.equal(nextLookText(9), null);
     assert.equal(nextLookText(10), null);
     assert.equal(nextHeartTier(10), null);
@@ -164,9 +164,9 @@ describe('Kalp sözleri', () => {
   });
 
   test('başlık seviye ve görünüm adıyla', () => {
-    assert.equal(heartTitle(0), 'Sohbet Kalbi Lv.0');
-    assert.equal(heartTitle(3), 'Sohbet Kalbi Lv.3 · Işıltı');
-    assert.equal(heartTitle(10), 'Sohbet Kalbi Lv.10 · Sonsuz');
+    assert.equal(heartTitle(0), 'Sıcaklık Lv.0 · Serin');
+    assert.equal(heartTitle(3), 'Sıcaklık Lv.3 · Sıcak');
+    assert.equal(heartTitle(10), 'Sıcaklık Lv.10 · Sönmeyen');
   });
 });
 

@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, FlatList, Image, Modal, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 
+import { useMyFrame } from '@/components/rank/use-rank-look';
 import { Text } from '@/components/text';
 import { Art, type ArtName } from '@/components/Art';
 import { BrandLoader } from '@/components/fx/brand-loader';
@@ -85,7 +86,8 @@ export function ContribBoard({
 }) {
   const s = useStyles();
   const { colors } = useTheme();
-  const { me, blocked, equipped, vipLevel, settings } = useApp();
+  const myFrame = useMyFrame();
+  const { me, blocked, vipLevel, settings } = useApp();
   const win = useWindowDimensions();
   const paddingBottom = useSheetBottom(16);
   // Over a room the sheet reaches the Balkon line at most (lib/sheet-space): the podium and the list scroll
@@ -113,7 +115,7 @@ export function ContribBoard({
   const shown = rows.slice(0, CONTRIB_TOP);
   useLooks(real ? shown.map((r) => toServer(r.uid) ?? '').filter(Boolean) : [], visible && real);
   const person = (uid: string): Person => {
-    if (uid === 'me') return { name: me.name, avatar: me.avatar, frame: equipped.frame ?? undefined, vip: vipLevel };
+    if (uid === 'me') return { name: me.name, avatar: me.avatar, frame: myFrame, vip: vipLevel };
     const u = userById(uid);
     const look = real ? lookOf(toServer(uid)) : undefined;
     return { name: u.name, avatar: u.avatar, frame: look?.frame ?? undefined, vip: look?.vipLevel ?? 0 };

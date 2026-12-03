@@ -16,7 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as ImagePicker from 'expo-image-picker';
-import { ActivityIndicator, FlatList, Image, Keyboard, Platform, Pressable, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Keyboard, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { onWebEnter } from '@/lib/enter-sends';
 
@@ -53,7 +53,9 @@ import { liveMode, message as errorText, refreshWallet, serverRoomByCode, toServ
 import { useLooks } from '@/lib/live/looks';
 import { RankBadge } from '@/components/rank/rank-badge';
 import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
-import { rankBubbleOf, rankChatTintOf } from '@/lib/rank-theme';
+import { rankChatTintOf } from '@/lib/rank-theme';
+import { BubbleSkin, DRESSED, DressedBubble, rankDressOf } from '@/components/fx/dressed-bubble';
+import type { BubbleDress } from '@/data/bubbles';
 import { sharedRoomInvite } from '@/lib/room-social';
 import type { Pair } from '@/lib/live/one-on-one';
 import { MESSAGE_REPORT_REASONS, isLiveUser, liveDm, reportDm, syncThread, useLiveThread, type SendResult } from '@/lib/live/messages';
@@ -183,8 +185,9 @@ export function ChatThread({
   // (new messages and old alike: only the look changes, never the message). Özel sohbet teması (§18): my own screen
   // only, in my tier's tint.
   const myRankLook = useMyRankLook();
-  const myBubble = myRankLook?.bubble ? rankBubbleOf(myRankLook.tier) : null;
-  const theirBubble = peerRank?.bubble ? rankBubbleOf(peerRank.tier) : null;
+  const myBubble = myRankLook?.bubble ? rankDressOf(myRankLook.tier) : null;
+  const theirBubble = peerRank?.bubble ? rankDressOf(peerRank.tier) : null;
+  const theirDress = (m: { retracted?: unknown }) => (m.retracted ? null : theirBubble);
   const myTint = myRankLook?.chatTheme ? rankChatTintOf(myRankLook.tier) : null;
   useEffect(() => {
     if (!peer || !messages.length) return;
@@ -301,7 +304,7 @@ export function ChatThread({
   // server checks; a paid message's fee says so here).
   const canUnsend = (m: ChatMessage) =>
     real && m.fromMe && m.sid !== undefined && !m.retracted && !m.gift && !extras(m.sid)?.fee && m.paidPhoto?.state !== 'open' && !!m.at && serverNowMs() - Date.parse(m.at) < UNSEND_MS;
-  const canReply = (m: ChatMessage) => real && m.sid !== undefined && !m.retracted && !m.follow && !(m.paidPhoto && m.paidPhoto.state !== 'open' && !m.fromMe);
+  const canReply = (m: ChatMessage) => real && m.sid !== undefined && !m.retracted && !m.follow && !m.missed && !(m.paidPhoto && m.paidPhoto.state !== 'open' && !m.fromMe);
   const unsend = async (m: ChatMessage) => {
     if (m.sid === undefined) return;
     try {
@@ -485,10 +488,30 @@ export function ChatThread({
                   {user.name} seni takip etti · {messageTime(item)}
                 </Text>
               </View>
+            ) : item.missed ? (
+              // A call nobody answered (the server's line): a note; a tap calls (back).
+              <Pressable
+                style={[styles.followNote, styles.missedNote]}
+                onPress={() => router.push({ pathname: '/arama/[id]', params: { id: user.id, mode: item.missed === 'video' ? 'goruntulu' : 'sesli' } })}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.fromMe ? 'Aramana cevap verilmedi' : `${user.name} aradı, cevaplamadın`}, ${messageTime(item)}. Aramak için dokun`}>
+                <View style={styles.missedIcon}>
+                  <Ionicons name={item.missed === 'video' ? 'videocam' : 'call'} size={14} color="#fff" />
+                </View>
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={[styles.followNoteText, styles.missedText]} numberOfLines={1}>
+                    Cevapsız {item.missed === 'video' ? 'görüntülü' : 'sesli'} arama
+                  </Text>
+                  <Text style={styles.followNoteText} numberOfLines={1}>
+                    {item.fromMe ? 'Cevap vermedi' : 'Seni aradı'} · {messageTime(item)}
+                  </Text>
+                </View>
+                <Text style={styles.missedGo}>{item.fromMe ? 'Tekrar ara' : 'Geri ara'}</Text>
+              </Pressable>
             ) : item.fromMe ? (
               <Pressable onLongPress={() => setPicked(item)} delayLongPress={350} style={styles.mine} accessibilityHint="Seçenekler için basılı tut">
                 {!!sourceLabel(item.source ?? extras(item.sid)?.source, true) && <Text style={[styles.autoLabel, { alignSelf: 'flex-end' }]}>{sourceLabel(item.source ?? extras(item.sid)?.source, true)}</Text>}
-                <LinearGradient colors={coupleBubble ? COUPLE_BUBBLE : (myBubble ?? gradientDeep)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.bubble, styles.mineBubble, item.retracted && styles.retractedBubble]}>
+                <MineBubble colors={coupleBubble ? COUPLE_BUBBLE : gradientDeep} dress={coupleBubble || item.retracted ? null : myBubble} style={[styles.bubble, styles.mineBubble, item.retracted && styles.retractedBubble]}>
                   {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : user.name} />}
                   {!!item.image && (
                     <Pressable onPress={() => setViewing(item.image!)} onLongPress={() => setPicked(item)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğraf. Büyütmek için dokun">
@@ -522,14 +545,15 @@ export function ChatThread({
                       <Text style={[styles.time, styles.failed, { textDecorationLine: 'underline' }]}>Tekrar dene</Text>
                     </Pressable>
                   )}
-                </LinearGradient>
+                </MineBubble>
                 {/* My paid message: its coins only (never what the other one earns). */}
                 {!!extras(item.sid)?.fee && <Text style={styles.feeLine}>{feeLine(extras(item.sid)!.fee!)}</Text>}
               </Pressable>
             ) : (
               <View style={{ gap: 6 }}>
                 {!!sourceLabel(item.source ?? extras(item.sid)?.source, false) && <Text style={styles.autoLabel}>{sourceLabel(item.source ?? extras(item.sid)?.source, false)}</Text>}
-                <Pressable onLongPress={() => setPicked(item)} delayLongPress={350} style={[styles.bubble, styles.theirs, theirBubble && { backgroundColor: theirBubble[0] }, item.retracted && styles.retractedBubble]} accessibilityHint="Seçenekler için basılı tut">
+                <Pressable onLongPress={() => setPicked(item)} delayLongPress={350} style={[styles.bubble, styles.theirs, theirDress(item) && [DRESSED, { boxShadow: 'none' }], item.retracted && styles.retractedBubble]} accessibilityHint="Seçenekler için basılı tut">
+                  {theirDress(item) && <BubbleSkin dress={theirDress(item)!} style={[styles.bubble, styles.theirs]} />}
                   {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : user.name} theirs />}
                   {item.paidPhoto?.state === 'locked' && <LockedPhoto p={item.paidPhoto} busy={opening === item.sid} onOpen={() => openPaid(item)} />}
                   {!!item.image && (
@@ -540,11 +564,11 @@ export function ChatThread({
                   {item.gift ? (
                     <GiftLine gift={item.gift} text={item.text} theirs onPlay={() => replayGift(item, item.gift!)} onLongPress={() => setPicked(item)} />
                   ) : (
-                    !(item.image && item.text === 'Fotoğraf') && item.paidPhoto?.state !== 'locked' && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, styles.theirsText, theirBubble && { color: '#fff' }, item.retracted && styles.retractedText]} />
+                    !(item.image && item.text === 'Fotoğraf') && item.paidPhoto?.state !== 'locked' && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, styles.theirsText, theirDress(item) && { color: '#fff' }, item.retracted && styles.retractedText]} />
                   )}
                   {item.room ? <RoomCard room={item.room} theirs /> : inviteOf(item) && <SharedRoomCard invite={inviteOf(item)!} theirs />}
                   {item.event && <EventCard event={item.event} theirs />}
-                  <Text style={[styles.time, styles.theirsTime, theirBubble && { color: 'rgba(255,255,255,0.7)' }]}>{messageTime(item)}</Text>
+                  <Text style={[styles.time, styles.theirsTime, theirDress(item) && { color: 'rgba(255,255,255,0.8)' }]}>{messageTime(item)}</Text>
                 </Pressable>
                 {!!extras(item.sid)?.reward && <RewardNote line={rewardLine(extras(item.sid)!.reward!, serverNowMs())} />}
                 <SafetyNote
@@ -909,6 +933,21 @@ function SafetyNote({ text, onReport }: { text: string; onReport: () => void }) 
   );
 }
 
+/** My bubble: my Rütbe tier's dress, else two colours left to right. */
+function MineBubble({ colors, dress, style, children }: { colors: readonly [string, string, ...string[]]; dress: BubbleDress | null; style: StyleProp<ViewStyle>; children: ReactNode }) {
+  if (dress)
+    return (
+      <DressedBubble dress={dress} style={style}>
+        {children}
+      </DressedBubble>
+    );
+  return (
+    <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={style}>
+      {children}
+    </LinearGradient>
+  );
+}
+
 /** My bubble to my partner (İlişki Lv2): the relationship's pink, white words on it. */
 const COUPLE_BUBBLE = ['#FF5FA2', '#B3186F'] as const;
 
@@ -943,6 +982,10 @@ const useStyles = makeStyles(({ colors, lift, ink, dark }) => ({
   theirsTime: { color: ink(0.6) },
   roomCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, padding: 8, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.25)', minWidth: 190 },
   followNote: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(127,127,127,0.12)' },
+  missedNote: { minHeight: 48, borderRadius: 18, paddingVertical: 8, gap: 10 },
+  missedIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5484D' },
+  missedText: { color: colors.text, fontWeight: '700' },
+  missedGo: { color: colors.text, fontSize: 12.5, fontWeight: '800', textDecorationLine: 'underline' },
   followNoteText: { color: colors.textDim, fontSize: 12.5, fontWeight: '600', flexShrink: 1 },
   giftLine: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2, minWidth: 150 },
   giftLineEmoji: { fontSize: 34, lineHeight: 44 },

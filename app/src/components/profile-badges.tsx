@@ -16,7 +16,7 @@ import { useMyServerAgency } from '@/lib/live/me-stats';
 import { useTies } from '@/lib/live/profile';
 import { AGENCY_ROLE_TEXT, agencyScreensHidden } from '@/lib/me-view';
 import { useApp } from '@/store';
-import { glass, makeStyles, themes, useTheme } from '@/theme';
+import { makeStyles, themes, useTheme } from '@/theme';
 
 // Gender fills carry white text and are the same in both schemes.
 export const FEMALE_FILL = themes.dark.semantic.socialFill;
@@ -162,6 +162,7 @@ export function AffiliationPills({ user, glassy }: { user: User; glassy?: boolea
 }
 
 function Pill({ icon, emoji, label, a11y, href, empty, glassy, tag, level }: { icon: keyof typeof Ionicons.glyphMap; emoji?: string; label: string; a11y: string; href?: Href; empty?: boolean; glassy?: boolean; tag?: string; level?: number }) {
+  const { glass } = useTheme();
   const { colors: themed } = useTheme();
   const styles = useStyles();
   // On glass: deep ink on the light pill, whatever the scheme.
@@ -187,7 +188,7 @@ function Pill({ icon, emoji, label, a11y, href, empty, glassy, tag, level }: { i
   );
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeStyles(({ glass, colors }) => ({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
   // The 'md' level chips' height (components/ui CHIP md: 25 px, round ends).
   chipMd: { height: 25, borderRadius: 13, paddingHorizontal: 9, paddingVertical: 0 },

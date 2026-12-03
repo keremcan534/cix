@@ -894,7 +894,7 @@ export function RoomSettingsScreen({
       <SafeAreaView style={{ flex: 1, backgroundColor: '#1C1B22' }}>
         <View style={styles.topBar}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Ayarlardan geri">
-            <Ionicons name="arrow-back" size={26} color="#fff" />
+            <Ionicons name="chevron-back" size={26} color="#fff" />
           </Pressable>
           <Text style={styles.topTitle}>Oda Ayarları</Text>
         </View>
@@ -912,9 +912,9 @@ export function RoomSettingsScreen({
           ) : (
             <Row
               label="Oda kilitli"
-              hint={lockOpen ? undefined : `Lv.${LOCK_MIN_LEVEL} ya da VIP ile açılır`}
+              hint={lockOpen ? undefined : `Lv.${LOCK_MIN_LEVEL}, VIP ya da Rütbe ile açılır`}
               toggle={{ value: room.locked, onChange: (v) => update({ locked: v }) }}
-              locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada veya VIP (soyluluk) ile açılır. Şu an Lv.${level}.`}
+              locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada, VIP ya da Rütbe ile açılır. Şu an Lv.${level}.`}
             />
           )}
           {!live && room.locked && (
@@ -1229,7 +1229,7 @@ function LiveLock({ live, lockOpen, level }: { live: LiveRoomSettings; lockOpen:
             else setOn(v);
           },
         }}
-        locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada veya VIP (soyluluk) ile açılır. Şu an Lv.${level}.`}
+        locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada, VIP ya da Rütbe ile açılır. Şu an Lv.${level}.`}
       />
       {on && (
         <View style={[styles.row, { paddingTop: 0, gap: 10 }]}>

@@ -63,7 +63,7 @@ export function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; s
             width: size * 0.28,
             height: size * 0.28,
             borderRadius: size,
-            backgroundColor: semantic.live,
+            backgroundColor: semantic.success,
             borderWidth: 2,
             borderColor: colors.bg,
           }}
@@ -121,6 +121,7 @@ export function Button({
   small,
   variant = 'hero',
   disabled,
+  accessibilityLabel,
 }: {
   title: string;
   onPress?: () => void;
@@ -129,6 +130,8 @@ export function Button({
   small?: boolean;
   variant?: ButtonVariant;
   disabled?: boolean;
+  /** Said instead of the title, for a short title ("Git") that needs its subject. */
+  accessibilityLabel?: string;
 }) {
   const { colors, semantic, dark } = useTheme();
   const styles = useStyles();
@@ -152,6 +155,7 @@ export function Button({
       // Up and down only: a small button is wide enough, and its neighbour in a row may be close (approve, reject).
       hitSlop={small ? { top: 5, bottom: 5 } : undefined}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
       style={({ pressed }) => [{ opacity: disabled && !face ? 0.5 : 1 }, pressed && { transform: [{ scale: 0.97 }] }, style]}
     >
@@ -167,7 +171,7 @@ export function Button({
 }
 
 /** The screen's primary action. Kept for existing call sites; same as `<Button variant="hero" />`. */
-export function GradientButton(props: { title: string; onPress?: () => void; icon?: keyof typeof Ionicons.glyphMap; style?: StyleProp<ViewStyle>; small?: boolean }) {
+export function GradientButton(props: { title: string; onPress?: () => void; icon?: keyof typeof Ionicons.glyphMap; style?: StyleProp<ViewStyle>; small?: boolean; accessibilityLabel?: string }) {
   return <Button {...props} variant="hero" />;
 }
 
@@ -298,7 +302,7 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
   const { colors } = useTheme();
   const tier = vipTier(vipLevel);
   const frame = cosmeticById(frameId);
-  const art = frameArtOf(frame?.id);
+  const art = frameArtOf(frameId);
   const mark = markUid ? <MarkLayer uid={markUid} size={size} /> : null;
   if (art) {
     return (

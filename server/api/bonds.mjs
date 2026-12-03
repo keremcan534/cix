@@ -297,7 +297,7 @@ export async function bondTalk(sender, recipient, messageId) {
   const bond = await db.query(`SELECT id FROM bonds WHERE pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid) AND status = 'active'`, [sender, recipient]);
   if (!bond.rowCount) return;
   const prev = await db.query(
-    `SELECT sender FROM messages WHERE LEAST(sender, recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(sender, recipient) = GREATEST($1::uuid, $2::uuid) AND id < $3 ORDER BY id DESC LIMIT 1`,
+    `SELECT sender FROM messages WHERE LEAST(sender, recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(sender, recipient) = GREATEST($1::uuid, $2::uuid) AND id < $3 AND source <> 'call' ORDER BY id DESC LIMIT 1`,
     [sender, recipient, messageId],
   );
   if (prev.rows[0]?.sender !== recipient) return;

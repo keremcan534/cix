@@ -15,6 +15,7 @@ import { Intro, introReady, preloadIntro, splashGone } from '@/components/fx/int
 import { ThemeFade } from '@/components/fx/theme-fade';
 import { ScreenEnter } from '@/components/fx/screen-enter';
 import { MatchLayer } from '@/components/match-layer';
+import { CallHost } from '@/components/call-mini';
 import { IncomingCall } from '@/components/incoming-call';
 import { IntroScreenHost } from '@/components/intro-screen';
 import { EventCenterHost } from '@/components/events/event-center';
@@ -211,6 +212,7 @@ function RootStack() {
       {loggedIn && <RoomHost />}
       {loggedIn && <MatchLayer />}
       {loggedIn && <IncomingCall />}
+      {loggedIn && <CallHost />}
       {/* Etkinlik Merkezi, opened from the Odalar calendar, a room or a notice (components/events/open). */}
       {loggedIn && <EventCenterHost />}
       {/* Kalp Seviyesi kutlaması: our relationship reached a new level (live mode). */}

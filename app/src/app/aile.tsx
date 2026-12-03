@@ -242,7 +242,7 @@ function FamilyHome({ family, role, onLeave }: { family: KabileFamily; role: Rol
           <LinearGradient colors={theme.colors} style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
             <View style={styles.topBar}>
               <Pressable onPress={() => goBack()} hitSlop={10} accessibilityLabel="Geri">
-                <Ionicons name="arrow-back" size={26} color="#fff" />
+                <Ionicons name="chevron-back" size={26} color="#fff" />
               </Pressable>
               <View style={{ flex: 1 }} />
               <Pressable style={styles.topBtn} onPress={() => setSheet('rules')} accessibilityLabel="Aile kuralları">

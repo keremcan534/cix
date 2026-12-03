@@ -556,3 +556,5 @@ Sunucu kendiliğinden puan silmez. Gerekirse "İDP düzelt" ile gerekçe yazarak
 - **Ayrıcalıklar.** `relationship-privileges.mjs`, `REL_*` anahtarları. Rütbe motoru (`rank-privileges.mjs`) birleşince ayrı bir kaynak olarak bağlanır; `RANK_*` haklarıyla ve VIP/SVIP ile çakışmaz. Satın alınmış ürünleri iptal etmez.
 - **Görseller.** `relationship_level_looks`, `bond_looks` gibi (satır silinmez, `rev`). Yuvalar: durağan kalp, hareketli kalp, profil bağlantısı, seviye atlama, liste simgesi, mikrofon bağlantısı, statik alternatif.
 - **Canlı ayarlar.** Yeni "İlişki" grubu, ayrı bir kural modülünde (`relationship-rules.mjs`, `room-rank-rules.mjs` gibi). `live-registry` ve `live-settings` testlerine eklenir.
+
+**Mikrofondaki kalp (3 Aralık 2026):** seviyelerin ne eklediği `app/src/lib/bond-link.ts` `heartTier`, çizimi `components/room/mic-heart.tsx`. Hiçbir seviye altındakinden az değildir (test var).

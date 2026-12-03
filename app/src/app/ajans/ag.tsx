@@ -69,10 +69,7 @@ function Tree() {
       <Card style={{ gap: 8 }}>
         <Text style={styles.title}>Davet kodun: {referralCode}</Text>
         <Text style={styles.dim}>Davet ettiğin kişiler senin alt ağına bağlanır; onların davet ettikleri bir alt seviyeye. Ağ derinliği sınırsızdır, alt seviyeler dokundukça yüklenir.</Text>
-        <Pressable onPress={() => Share.share({ message: `Similar Club'a katıl! Davet kodum: ${referralCode}` }).catch(() => {})} style={styles.shareBtn}>
-          <Ionicons name="share-social" size={16} color="#fff" />
-          <Text style={{ color: '#fff', fontWeight: '700' }}>Davet linkini paylaş</Text>
-        </Pressable>
+        <GradientButton small icon="share-social" title="Davet linkini paylaş" onPress={() => Share.share({ message: `Similar Club'a katıl! Davet kodum: ${referralCode}` }).catch(() => {})} style={{ alignSelf: 'flex-start' }} />
       </Card>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(
@@ -228,7 +225,6 @@ const styles = StyleSheet.create({
   kpi: { flexBasis: '47%', flexGrow: 1, backgroundColor: colors.card, borderRadius: 16, padding: 14, gap: 4 },
   chip: { backgroundColor: colors.card, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   chipText: { color: '#fff', fontWeight: '700', fontSize: 12 },
-  shareBtn: { flexDirection: 'row', gap: 6, alignItems: 'center', alignSelf: 'flex-start', backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   node: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingRight: 8 },
   statusChip: { backgroundColor: colors.cardAlt, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center' },
   rowCard: { flexDirection: 'row', alignItems: 'center', gap: 10 },
