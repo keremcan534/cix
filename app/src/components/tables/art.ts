@@ -16,7 +16,7 @@ export const ART = {
   /** The lounge behind the table, and the rack's wood. */
   lounge: require('../../../assets/images/tables/salon.webp') as ImageSourcePropType,
   rack: require('../../../assets/images/tables/istaka.webp') as ImageSourcePropType,
-  trophy: require('../../../assets/images/tables/kupa.webp') as ImageSourcePropType,
+  trophy: require('../../../assets/images/tables/odul-kupasi.webp') as ImageSourcePropType,
   rosette: require('../../../assets/images/tables/bayrak.webp') as ImageSourcePropType,
   chair: require('../../../assets/images/tables/koltuk.webp') as ImageSourcePropType,
   icon: require('../../../assets/images/tables/masa-ikon.webp') as ImageSourcePropType,
