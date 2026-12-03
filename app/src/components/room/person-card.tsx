@@ -4,7 +4,7 @@
 // flag and under it their profile ID (tap: copied); beside them, the box the owners drew (20 Nov 2026), their room
 // entrance playing round (components/room/entry-box, lib/entry-box), what everyone sees when they come in (nobody
 // wearing anything, or someone I blocked: no box; a narrow phone or large text: a strip under the head). Then their
-// badges in fixed rows in the middle (age, Yankı, Cömertlik; VIP, Rütbe, the heart between us; agency and Aile), the three walls (İlişki Duvarı, Hediye Duvarı, Koruma: each opens that part of their
+// badges in fixed rows from the left (age, Yankı, Cömertlik; VIP, Rütbe, the heart between us; agency and Aile), the three walls (İlişki Duvarı, Hediye Duvarı, Koruma: each opens that part of their
 // profile), and what I can do: mention them in the chat (@bahset), follow, message, send a gift, open the full profile,
 // report. Room staff get "Yönet" for their actions on them. The card no longer shows interests, followers or medals
 // (all on the profile). Live mode: the follow state, the levels (a level a VIP hides stays hidden), the country and the
@@ -20,12 +20,12 @@ import { Art } from '@/components/Art';
 import { HeartBadge } from '@/components/heart-level';
 import { heartOf, usePair } from '@/components/one-on-one-bar';
 import { GenderChip } from '@/components/profile-badges';
-import { CardArt, CardPanel } from '@/components/person-card-art';
+import { CardPanel, cardTopperOf } from '@/components/person-card-art';
 import { EntryBox } from '@/components/room/entry-box';
 import { ActionTiles, ClubPills, LevelPill, ManageRow, SHOW, WallLinks, type WallKey } from '@/components/person-showcase';
 import { useSheetBottom } from '@/components/room/parts';
-import { FramedAvatar, VipBadge, VipTitle, WealthBadge } from '@/components/ui';
-import { userById, type User } from '@/data/mock';
+import { FramedAvatar, VipBadge, VipTitle, WealthBubble } from '@/components/ui';
+import { userById } from '@/data/mock';
 import { wealthCharmOf } from '@/data/profile';
 import { countryArt } from '@/data/rooms-ui';
 import { COUNTRIES } from '@/data/social-ui';
@@ -61,20 +61,6 @@ type CardRead = {
   country: string | null;
   look: CardLook | null;
 };
-
-/** A woman's age on the set's pink pill; every other case is the app's usual chip. */
-function AgePill({ user }: { user: User }) {
-  if (user.gender !== 'Kadın' || user.showGender === false || !(user.age > 0)) return <GenderChip user={user} />;
-  return (
-    <View style={s.age} accessibilityLabel={`${user.gender}, ${user.age} yaş`}>
-      <View style={StyleSheet.absoluteFill}>
-        <CardArt name="yas-rozet" h={AGE_H} />
-      </View>
-      <Ionicons name="female" size={11} color="#fff" />
-      <Text style={s.ageText}>{user.age}</Text>
-    </View>
-  );
-}
 
 export type PersonCardProps = {
   uid: string;
@@ -153,7 +139,7 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   const entryPlan = isBlocked ? null : entryPlanOf(isMe ? { entry: equipped.entry, ride: equipped.ride, noble: nobleTier, vipLevel } : theirs);
   const place = entryBoxPlace(width, fontScale, MAX_FONT_SCALE);
   const boxed = !!entryPlan && place.beside;
-  const entryBox = entryPlan && <EntryBox plan={entryPlan} name={u.name} avatar={u.avatar} w={place.w} h={place.h} />;
+  const entryBox = entryPlan && <EntryBox plan={entryPlan} name={u.name} avatar={u.avatar} w={place.w} h={place.h} strip={!place.beside} />;
   const maxHeight = typeof sheet === 'number' ? Math.min(Math.round(height * 0.9) - paddingBottom, Math.max(sheet - paddingBottom, 380)) : sheet;
 
   const act = (fn: () => void) => () => {
@@ -192,9 +178,9 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   // then VIP, Rütbe and our heart; the club pills under them.
   const badgeRows = [
     [
-    <AgePill key="age" user={u} />,
+    <GenderChip key="age" user={u} />,
     charm !== null && <LevelPill key="charm" level={charm} h={BADGE_ART_H} />,
-    wealth !== null && <WealthBadge key="wealth" level={wealth} size="sm" />,
+    wealth !== null && <WealthBubble key="wealth" level={wealth} />,
     ],
     [
     vip > 0 ? <VipTitle key="vip" level={vip} size={BADGE_ROW} /> : u.vip ? <VipBadge key="vip" /> : null,
@@ -209,13 +195,13 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
       <View style={[s.float, { paddingBottom }]}>
-        <CardPanel style={[s.sheet, { maxHeight }]} vip={vip} rank={rank?.card ? rank.tier : 0}>
+        <CardPanel style={[s.sheet, cardTopperOf(vip) && s.underTopper, { maxHeight }]} vip={vip} rank={rank?.card ? rank.tier : 0}>
           {/* Their photo in its frame; their name and, under it, their ID and country; their entrance beside, as the
               design lays them (the owners' clear design, 22 Nov 2026). */}
           <View style={s.head}>
-            <View style={s.avatar}>
+            <Pressable style={s.avatar} onPress={act(() => router.push(`/kullanici/${uid}`))} accessibilityRole="button" accessibilityLabel={`${u.name}, profilini aç`}>
               <FramedAvatar uri={u.avatar} size={AVATAR} vipLevel={vip} frameId={frameId ?? undefined} artScale={FRAME_SPREAD} markUid={uid} />
-            </View>
+            </Pressable>
             <View style={[s.who, !boxed && { paddingRight: ENTRY_BOX.closeCol }]}>
               <View style={s.nameRow}>
                 <View style={s.nameAt}>
@@ -286,9 +272,8 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   );
 }
 
-// The badge row's pills are one height (owners, 24 Nov 2026): the gender chip's 20, the age art,
-// Cömertlik and the chat heart at their small size, and the Yankı art drawn so its pink pill (under its crown) is as tall.
-const AGE_H = 20;
+// The badge row's pills are one height (owners, 24 Nov 2026): the gender chip's 20,
+// Cömertlik's bubble, the chat heart at its small size, and the Yankı art drawn so its pink pill (under its crown) is as tall.
 const BADGE_ART_H = 35;
 /** A badge row's height, and VIP's and Rütbe's marks in it. */
 const BADGE_ROW = 24;
@@ -305,6 +290,8 @@ const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   float: { position: 'absolute', left: 8, right: 8, bottom: 0 },
   sheet: { flexShrink: 1, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 2, gap: 8 },
+  // A VIP ornament lies over the top edge: the head keeps clear of it.
+  underTopper: { paddingTop: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: CARD_HEAD.gap, minHeight: AVATAR_BOX },
   avatar: { width: AVATAR_BOX, height: AVATAR_BOX, alignItems: 'center', justifyContent: 'center' },
   // 8 from the name; the close button keeps its column to the right of the box, as in the design.
@@ -321,8 +308,6 @@ const s = StyleSheet.create({
   middle: { gap: 8 },
   // The Yankı crown rises above its pill, so the strip keeps a little more room on top.
   badges: { gap: 5, paddingHorizontal: 8, paddingTop: 9, paddingBottom: 6, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,120,215,0.22)' },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: BADGE_ROW },
-  age: { width: AGE_H * 3, height: AGE_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
-  ageText: { color: '#fff', fontSize: 12, lineHeight: 15, fontWeight: '800' },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: BADGE_ROW },
   close: { position: 'absolute', right: 2, top: 6, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
 });

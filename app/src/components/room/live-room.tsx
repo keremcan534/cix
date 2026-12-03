@@ -185,7 +185,7 @@ import {
 } from '@/lib/room-presence';
 import { kindOf, mergeFeed, type FeedMsg } from '@/lib/chat-feed';
 import { blockedFeature, featureOff, remoteConfig } from '@/lib/remote-control';
-import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutById, modeById, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
+import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutById, modeById, planInside, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
 import { shareLink } from '@/lib/links';
@@ -1366,9 +1366,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     onServerSeat: (seat) => {
       if (seat !== null && seat === acceptedSeat.current) {
         acceptedSeat.current = null;
-        return addMsg({ system: true, text: `${ME.name} davetle ${seat + 1}. mikrofona geçti` });
+        return;
       }
-      addMsg({ system: true, text: seat === null ? 'Oda yönetimi seni mikrofondan indirdi' : `Oda yönetimi seni ${seat + 1}. mikrofona taşıdı` });
+      // No chat line for a seat change (owners, 4 Dec 2026); being taken off the mics is still told.
+      if (seat === null) addMsg({ system: true, text: 'Oda yönetimi seni mikrofondan indirdi' });
     },
   });
   // Oda içi PK in a server room: the server's PK, read into lib/pk (start, cancel, score and result are its).
@@ -1479,7 +1480,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const r = changeLayout(id, 'me', layoutId);
     if (!r.ok) {
       // A smaller layout with people beyond it: when there are free mics inside it, move them there first.
-      const moved = retry ? null : shiftInside(layoutId);
+      const target = layoutId === null ? null : layoutById(layoutId);
+      const moved = retry || (layoutId !== null && !target) ? null : shiftInside(target ? target.microphoneCapacity : classicCapacity, () => pickLayout(layoutId, true));
       if (moved) return moved;
       errorHaptic();
       return r;
@@ -1502,41 +1504,29 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     return r;
   };
   /**
-   * The people sitting beyond a smaller layout's mics move to its free, unlocked mics (seat 1 only for the host),
-   * then the layout is asked again. Null when nobody sits beyond it or there aren't enough free mics; a server room
-   * moves them through the server (the owner or an admin may move anyone they outrank, and themselves).
+   * The people sitting beyond a smaller layout's mics move to its free, unlocked mics, the owner too (seat 1 only for
+   * them), then `retry` asks for it again. Null when nobody sits beyond it, there aren't enough free mics, or I may not
+   * change the layout.
    */
-  const shiftInside = (layoutId: string | null): Result | null => {
-    const target = layoutId === null ? null : layoutById(layoutId);
-    if (layoutId !== null && !target) return null;
-    const cap = target ? target.microphoneCapacity : classicCapacity;
-    const out = allSeats.map((uid, index) => ({ uid, index })).filter((s): s is { uid: string; index: number } => !!s.uid && s.index >= cap);
-    if (!out.length) return null;
-    const free = [...Array(cap).keys()].filter((i) => !allSeats[i] && !lockedSeats.includes(i));
-    const plan: { uid: string; seat: number }[] = [];
-    for (const s of out) {
-      const k = free.findIndex((i) => i !== 0 || s.uid === hostId);
-      if (k < 0) return null;
-      plan.push({ uid: s.uid, seat: free.splice(k, 1)[0] });
-    }
+  const shiftInside = (cap: number, retry: () => Result): Result | null => {
+    if (stagePermission(id, 'me')) return null;
+    const plan = planInside(allSeats, lockedSeats, cap, hostId);
+    if (!plan?.length) return null;
     if (offlineBlocked()) return null;
-    const line = (p: { uid: string; seat: number }) => addMsg({ system: true, text: `${userById(p.uid).name} ${p.seat + 1}. koltuğa taşındı` });
     if (!real) {
       for (const p of plan) {
-        const m = seatBy(id, 'me', p.uid, p.seat);
+        const m = takeSeat(id, p.uid, p.seat);
         if (!m.ok) return m;
-        line(p);
       }
-      return pickLayout(layoutId, true);
+      return retry();
     }
     if (plan.some((p) => !toServer(p.uid))) return null;
     (async () => {
       for (const p of plan) {
-        await roomSeat(id, { action: 'move', user: toServer(p.uid)!, seat: p.seat });
-        seatBy(id, 'me', p.uid, p.seat);
-        line(p);
+        await roomSeat(id, { action: 'move', user: toServer(p.uid)!, seat: p.seat, mics: cap });
+        takeSeat(id, p.uid, p.seat);
       }
-      const again = pickLayout(layoutId, true);
+      const again = retry();
       if (!again.ok) showAlert('Düzen değiştirilemedi', again.reason);
     })().catch((e) => {
       showAlert(refusalTitle(e, 'Taşınamadı'), errorText(e));
@@ -1555,9 +1545,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       onPick={pickLayout}
     />
   );
-  const setClassicMics = (n: number) => {
+  const setClassicMics = (n: number, retry = false): Result => {
     const r = setClassicCapacity(id, 'me', n);
-    if (!r.ok) return r;
+    if (!r.ok) return (retry ? null : n <= stageInfo.classicMax ? shiftInside(n, () => setClassicMics(n, true)) : null) ?? r;
     // A server room: the server keeps the count and tells the other phones; a refusal puts its count back.
     if (real)
       updateServerRoom(id, { micCount: n })
@@ -2118,7 +2108,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const spare = room.seats.filter((s, i) => i > 0 && !s && !room.locked.includes(i)).length;
       if (seat < 0 || spare < 2 || !pool.length || Math.random() > 0.4) return;
       const uid = pick(pool);
-      if (takeSeat(id, uid, seat).ok) addMsg({ system: true, text: `🎙️ ${userById(uid).name} ${seat + 1}. mikrofona çıktı` });
+      takeSeat(id, uid, seat);
     }, 12_000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2206,7 +2196,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (!r.ok) return;
       setMyQueuePos(null);
       setMicOn(true);
-      addMsg({ system: true, text: `✅ Oda yönetimi mikrofon isteğini onayladı: ${freeSeatIndex + 1}. mikrofona geçtin` });
+      addMsg({ system: true, text: `✅ Oda yönetimi mikrofon isteğini onayladı` });
     }, 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2260,7 +2250,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       showAlert('Mikrofona alınamadı', r.reason);
       return false;
     }
-    addMsg({ system: true, text: `${userById(userId).name} ${free + 1}. koltuğa oturdu` });
     return true;
   };
   const removeFromSeat = (userId: string) => leaveSeat(id, userId);
@@ -2272,13 +2261,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const r = takeSeat(id, 'me', index);
     if (!r.ok) return showAlert('Bu mikrofona geçilemedi', r.reason);
     if (!wasOnMic) setMicOn(true);
-    addMsg({ system: true, text: `${ME.name} ${index + 1}. koltuğa geçti` });
   };
   /** The holder goes back to the Patron seat: they leave their numbered mic, the mic stays as it was. */
   const sitOnPatron = () => {
     if (bossHolder !== 'me' || mySeat < 0 || devicesBusy() || offlineBlocked()) return;
     leaveSeat(id, 'me');
-    addMsg({ system: true, text: `${ME.name} patron koltuğuna oturdu` });
   };
 
   // Room membership: a server room asks the server (open: at once; apply: the owner or admins answer). A sample
@@ -2594,13 +2581,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         if (!whoServer) return;
         return seatCall('Taşınamadı', { action: 'move', user: whoServer, seat: index }, () => {
           seatBy(id, 'me', who, index);
-          addMsg({ system: true, text: `${userById(who).name} ${index + 1}. koltuğa taşındı` });
           logMod('Koltuk değiştirdi', userById(who).name, `${index + 1}. koltuk`);
         });
       }
       const moved = seatBy(id, 'me', who, index);
       if (!moved.ok) return showAlert('Taşınamadı', moved.reason);
-      addMsg({ system: true, text: `${userById(who).name} ${index + 1}. koltuğa taşındı` });
       logMod('Koltuk değiştirdi', userById(who).name, `${index + 1}. koltuk`);
       return;
     }
@@ -3539,7 +3524,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (!accept) return addMsg({ system: true, text: 'Mikrofon davetini reddettin' });
     setMyQueuePos(null);
     if (!wasOnMic) setMicOn(true);
-    addMsg({ system: true, text: `${ME.name} davetle ${(r.seat ?? 0) + 1}. mikrofona geçti` });
   };
 
   // Chat: message settings apply to the Tümü tab.

@@ -32,7 +32,9 @@ const ROUND_MS = 3200;
 const START_MS = 5000;
 const SPARKS = 8;
 
-export function EntryBox({ plan, name, avatar, w, h }: { plan: EntryPlan; name: string; avatar: string; w: number; h: number }) {
+// `strip`: under the head (entryBoxPlace), as the layout says it: guessed from the shape, a shorter box beside the name
+// once turned into a strip on wide phones (3 Dec 2026).
+export function EntryBox({ plan, name, avatar, w, h, strip }: { plan: EntryPlan; name: string; avatar: string; w: number; h: number; strip: boolean }) {
   const { reduceMotion, lowData, effectsOff, entryFx } = useSettings();
   // A clip that lands on the phone while the card is open plays from then on.
   useFxState();
@@ -46,9 +48,9 @@ export function EntryBox({ plan, name, avatar, w, h }: { plan: EntryPlan; name: 
     // clip had none, and a clip that starts with a thin streak then looked like a stray line beside the name).
     <View style={[s.box, what.kind === 'video' && media && s.clipBox, { width: w, height: h }]} pointerEvents="none" accessible accessibilityLabel={`Giriş efekti${show.badge ? `, ${show.badge}` : ''}`}>
       {what.kind === 'video' && media ? (
-        <LoopClip key={media.uri} media={media} plate={what.plate} show={show} w={w} h={h} onFail={() => setFailed(media.uri)} />
+        <LoopClip key={media.uri} media={media} plate={what.plate} show={show} w={w} h={h} wide={strip} onFail={() => setFailed(media.uri)} />
       ) : (
-        <MiniBanner show={show} w={w} h={h} still={what.kind === 'banner' && what.still} />
+        <MiniBanner show={show} w={w} h={h} wide={strip} still={what.kind === 'banner' && what.still} />
       )}
     </View>
   );
@@ -64,8 +66,7 @@ const colorsOf = (show: EntryShow) => {
  * The clip as large as it fits, started again each time it ends: in the middle of the box beside the name (their name
  * under it unless a plate writes it), at the left of a strip under the head with the room banner's line beside it.
  */
-function LoopClip({ media, plate, show, w, h, onFail }: { media: FxMedia; plate: Plate | null; show: EntryShow; w: number; h: number; onFail: () => void }) {
-  const wide = w >= h * 1.6;
+function LoopClip({ media, plate, show, w, h, wide, onFail }: { media: FxMedia; plate: Plate | null; show: EntryShow; w: number; h: number; wide: boolean; onFail: () => void }) {
   // The whole place: no box around a clip.
   const fit = clipStage(w, h);
   const stage = wide ? { ...fit, left: 12 } : fit;
@@ -121,10 +122,9 @@ function LoopClip({ media, plate, show, w, h, onFail }: { media: FxMedia; plate:
  * a strip under the head when the box is wide (photo, name and line in a row, as in the room). One looping value
  * drives every move; still: everything in place, the ride standing by the photo.
  */
-function MiniBanner({ show, w, h, still }: { show: EntryShow; w: number; h: number; still: boolean }) {
+function MiniBanner({ show, w, h, wide, still }: { show: EntryShow; w: number; h: number; wide: boolean; still: boolean }) {
   const look = ENTRY_LOOKS[show.fx] ?? ENTRY_LOOKS.vip;
   const traveller = show.ride ?? look.creature;
-  const wide = w >= h * 1.6;
   const face = wide ? Math.min(46, h - 22) : Math.max(28, Math.min(42, w - 22));
   const size = Math.round(face * 0.95);
   const [t] = useState(() => new Animated.Value(0));

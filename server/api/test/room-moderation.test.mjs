@@ -11,6 +11,8 @@ import { rnd, startApi, tokenOf } from './harness.mjs';
 const lkCalls = [];
 /** Per method: 'gone' answers 404 (LiveKit doesn't know the room or person), 'fail' 500, 'slow' after 3 s. */
 const lkMode = {};
+/** Who ListParticipants answers (null: nobody). */
+let inVoice = null;
 const LK_PORT = 20000 + (process.pid % 900);
 const lk = http.createServer((req, res) => {
   let body = '';
@@ -21,7 +23,8 @@ const lk = http.createServer((req, res) => {
     const answer = () => {
       if (lkMode[method] === 'gone') return res.writeHead(404, { 'content-type': 'application/json' }).end('{"code":"not_found"}');
       if (lkMode[method] === 'fail') return res.writeHead(500, { 'content-type': 'application/json' }).end('{"code":"internal"}');
-      res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+      const people = method === 'ListParticipants' && inVoice ? { participants: inVoice } : {};
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(people));
     };
     if (lkMode[method] === 'slow') setTimeout(answer, 3000);
     else answer();
@@ -111,6 +114,38 @@ describe('Oda yönetimi', () => {
     assert.equal((await call('GET', `/api/rooms/staff?room=${room}`, null, owner.session))[1].bans.length, 0);
     assert.equal((await call('GET', '/api/rooms/staff?room=nope', null, owner.session))[0], 400);
     assert.equal((await call('GET', `/api/rooms/staff?room=${room}`))[0], 401);
+  });
+
+  test('daha küçük düzene geçerken dışarıda kalan sahip de içeri taşınır (yönetici de yapar), başka türlü taşınmaz', async () => {
+    const owner = await signUp('Küçülen Oda');
+    const room = await openRoom(owner);
+    assert.equal((await call('POST', '/api/rooms/admin', { room, user: admin.user.id }, owner.session))[0], 200);
+    const move = (body, who = admin) => call('POST', '/api/rooms/seat', { room, action: 'move', user: owner.user.id, ...body }, who.session);
+    const sit = (seat, other) => {
+      inVoice = [{ identity: owner.user.id, attributes: { seat: String(seat) } }, ...(other === undefined ? [] : [{ identity: member.user.id, attributes: { seat: String(other) } }])];
+    };
+    try {
+      sit(7, 2);
+      const from = lkCalls.length;
+      assert.equal((await move({ seat: 0, mics: 6 }, member))[0], 403, 'üye yapamaz');
+      assert.equal((await move({ seat: 6, mics: 6 }))[0], 400, 'yeni düzenin dışına değil');
+      assert.equal((await move({ seat: 2, mics: 6 }))[0], 409, 'dolu mikrofon');
+      for (const mics of [0, 100, '6', null]) assert.equal((await move({ seat: 0, mics }))[0], 400, `mikrofon sayısı ${mics}`);
+      assert.equal(callsOf('UpdateParticipant', from).length, 0);
+      const [st, j] = await move({ seat: 0, mics: 6 });
+      assert.equal(st, 200, j.error);
+      assert.deepEqual(callsOf('UpdateParticipant', from)[0].body.attributes, { seat: '0' }, 'sahip kendi koltuğuna');
+      sit(3);
+      assert.equal((await move({ seat: 1, mics: 6 }))[0], 409, 'zaten içeride oturan sahibi yönetici oynatamaz');
+      sit(8);
+      assert.equal((await move({ seat: 0 }, owner))[0], 200, 'sahip kendini kendi koltuğuna alır');
+      inVoice = [{ identity: member.user.id, attributes: { seat: '8' } }];
+      assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'move', user: member.user.id, seat: 0, mics: 6 }, owner.session))[0], 400, 'sahibin koltuğu başkasına verilmez');
+      inVoice = [];
+      assert.equal((await move({ seat: 0, mics: 6 }))[0], 409, 'sesli odada değil');
+    } finally {
+      inVoice = null;
+    }
   });
 
   test('mikrofondan indirme ve koltuk değiştirme LiveKit’te kişinin koltuğunu değiştirir', async () => {
