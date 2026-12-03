@@ -127,16 +127,17 @@ async function thumbFile(key) {
   if (!job && photo && waiting.length >= QUEUE_MAX) return null;
   if (!job) {
     job = slot(() => make(key, file)).finally(() => making.delete(key));
+    void job.then((ok) => {
+      if (ok) return;
+      if (failed.size > 1000) failed.clear();
+      failed.set(key, Date.now());
+    });
     making.set(key, job);
   }
   // A photo a screen waits for goes out whole when its small copy isn't ready soon (after a deploy the folder is empty and
   // a list asks for dozens at once); the copy is there for the next one.
   const done = photo ? await Promise.race([job, sleep(WAIT_MS, LATE, { ref: false })]) : await job;
-  if (done === LATE) return null;
-  if (done) return file;
-  if (failed.size > 1000) failed.clear();
-  failed.set(key, Date.now());
-  return null;
+  return done === true ? file : null;
 }
 
 /** GET or HEAD /api/media/f/<key>?w=320. */

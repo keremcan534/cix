@@ -3,7 +3,7 @@
 // sits exactly inside the ring; `reach` how far the picture goes from its centre. The art is drawn larger than the
 // avatar box and overflows it on purpose; on a seat it stays inside the seat's cell (lib/seat-cell).
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Animated, View, type ImageSourcePropType } from 'react-native';
+import { Animated, Easing, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 
 import { cosmeticById } from '@/data/catalog';
 import { FRAME_ART_SIZES, type FrameArtSize } from '@/data/frame-art';
@@ -13,15 +13,16 @@ import { useInSight } from '@/lib/motion-scope';
 import { useSettings } from '@/store';
 
 /**
+ * `sheet`: the app's own moving frame, its frames in one picture (SheetFrame); any number of them play.
  * `motion`: the team's moving frame (an animated WebP, Yönetim › Mağaza) played instead of the still `src`; `at`: where
  * the hole's centre is in the picture when it isn't the middle (a ring under a crown is higher), so the picture is
  * moved to put the hole on the photo.
  */
-type Art = FrameArtSize & { src: ImageSourcePropType; glow: string; motion?: ImageSourcePropType; at?: { x: number; y: number } };
+type Art = FrameArtSize & { src: ImageSourcePropType; glow: string; motion?: ImageSourcePropType; sheet?: ImageSourcePropType; at?: { x: number; y: number } };
 /** The smallest photo a moving frame plays round: in a list's small rows the still one is drawn. */
 const MOVING_MIN = 48;
 /**
- * How many moving frames play at once: every one of them is unpacked a dozen times a second on its own, and a full room of
+ * How many of the team's moving frames (animated files) play at once: every one of them is unpacked a dozen times a second on its own, and a full room of
  * them kept the phone busy with nothing else going on. The others stand by breathing, and take the place of one that goes.
  */
 const MOVING_MAX = 6;
@@ -50,7 +51,55 @@ function useMovingPlace(want: boolean) {
   }, [me]);
   return useSyncExternalStore(watch, among, among) && want;
 }
-const made = (id: string, src: ImageSourcePropType, glow: string, motion?: ImageSourcePropType): Art => ({ ...FRAME_ART_SIZES[id], src, glow, ...(motion ? { motion } : {}) });
+/** A moving frame's sheet (the app's own): its frames in a grid, each 288 px with a clear 2 px round it, 85 ms each. */
+const SHEET = { px: 288, gutter: 2, cols: 6, frames: 26, ms: 85 } as const;
+const SHEET_CELL = SHEET.px + 2 * SHEET.gutter;
+/** One clock for every frame that plays from a sheet, on the native driver while any does: they all read the same steps. */
+const sheetClock = new Animated.Value(0);
+let sheetsOn = 0;
+let sheetRun: Animated.CompositeAnimation | null = null;
+function useSheetClock(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    if (++sheetsOn === 1) {
+      sheetClock.setValue(0);
+      sheetRun = Animated.loop(Animated.timing(sheetClock, { toValue: SHEET.frames, duration: SHEET.frames * SHEET.ms, easing: Easing.linear, useNativeDriver: true }));
+      sheetRun.start();
+    }
+    return () => {
+      if (--sheetsOn > 0) return;
+      sheetRun?.stop();
+      sheetRun = null;
+    };
+  }, [on]);
+}
+/** The sheet's steps at 1 px a frame side, scaled to the drawn size by the picture's own box. */
+const sheetShift = (frame: number) => {
+  const k = frame / SHEET.px;
+  const at = Array.from({ length: SHEET.frames }, (_, i) => i);
+  const inputRange = at.flatMap((i) => [i, i + 0.999]);
+  const out = (f: (i: number) => number) => at.flatMap((i) => [f(i), f(i)]);
+  return {
+    x: sheetClock.interpolate({ inputRange, outputRange: out((i) => -((i % SHEET.cols) * SHEET_CELL + SHEET.gutter) * k), extrapolate: 'clamp' }),
+    y: sheetClock.interpolate({ inputRange, outputRange: out((i) => -(Math.floor(i / SHEET.cols) * SHEET_CELL + SHEET.gutter) * k), extrapolate: 'clamp' }),
+    w: SHEET.cols * SHEET_CELL * k,
+    h: Math.ceil(SHEET.frames / SHEET.cols) * SHEET_CELL * k,
+  };
+};
+/**
+ * A frame played from its sheet: one picture unpacked once and moved under a window the size of the frame. An animated
+ * file is unpacked again for every step, the phone's busiest work in a room of them.
+ */
+function SheetFrame({ sheet, frame, style }: { sheet: ImageSourcePropType; frame: number; style: ViewStyle }) {
+  useSheetClock(true);
+  const shift = useMemo(() => sheetShift(frame), [frame]);
+  return (
+    <View pointerEvents="none" style={[style, { overflow: 'hidden' }]}>
+      <Animated.Image source={sheet} fadeDuration={0} style={{ position: 'absolute', left: 0, top: 0, width: shift.w, height: shift.h, transform: [{ translateX: shift.x }, { translateY: shift.y }] }} />
+    </View>
+  );
+}
+const made = (id: string, src: ImageSourcePropType, glow: string, sheet?: ImageSourcePropType): Art => ({ ...FRAME_ART_SIZES[id], src, glow, ...(sheet ? { sheet } : {}) });
 // The Rütbe tiers' frames move: light runs round the ring, the gems pulse, and each has its own motion (Şövalye's plume
 // and ribbons, Vikont's leaves, Kont's wings, Markiz's petals, Dük's wings and gold dust).
 const ART: Record<string, Art> = {
@@ -63,11 +112,11 @@ const ART: Record<string, Art> = {
   'fr-wing-rose': made('fr-wing-rose', require('../../../assets/frames/fr-wing-rose.png'), '#FF5FA2'),
   'fr-wing-coral': made('fr-wing-coral', require('../../../assets/frames/fr-wing-coral.png'), '#FF6576'),
   'fr-wing-sky': made('fr-wing-sky', require('../../../assets/frames/fr-wing-sky.png'), '#13D9DF'),
-  'fr-rutbe-1': made('fr-rutbe-1', require('../../../assets/frames/fr-rutbe-1.webp'), '#FF6576', require('../../../assets/frames/fr-rutbe-1-hareket.webp')),
-  'fr-rutbe-2': made('fr-rutbe-2', require('../../../assets/frames/fr-rutbe-2.webp'), '#E8A08C', require('../../../assets/frames/fr-rutbe-2-hareket.webp')),
-  'fr-rutbe-3': made('fr-rutbe-3', require('../../../assets/frames/fr-rutbe-3.webp'), '#3B82F6', require('../../../assets/frames/fr-rutbe-3-hareket.webp')),
-  'fr-rutbe-4': made('fr-rutbe-4', require('../../../assets/frames/fr-rutbe-4.webp'), '#FF5FA2', require('../../../assets/frames/fr-rutbe-4-hareket.webp')),
-  'fr-rutbe-5': made('fr-rutbe-5', require('../../../assets/frames/fr-rutbe-5.webp'), '#F6BD60', require('../../../assets/frames/fr-rutbe-5-hareket.webp')),
+  'fr-rutbe-1': made('fr-rutbe-1', require('../../../assets/frames/fr-rutbe-1.webp'), '#FF6576', require('../../../assets/frames/fr-rutbe-1-kareler.webp')),
+  'fr-rutbe-2': made('fr-rutbe-2', require('../../../assets/frames/fr-rutbe-2.webp'), '#E8A08C', require('../../../assets/frames/fr-rutbe-2-kareler.webp')),
+  'fr-rutbe-3': made('fr-rutbe-3', require('../../../assets/frames/fr-rutbe-3.webp'), '#3B82F6', require('../../../assets/frames/fr-rutbe-3-kareler.webp')),
+  'fr-rutbe-4': made('fr-rutbe-4', require('../../../assets/frames/fr-rutbe-4.webp'), '#FF5FA2', require('../../../assets/frames/fr-rutbe-4-kareler.webp')),
+  'fr-rutbe-5': made('fr-rutbe-5', require('../../../assets/frames/fr-rutbe-5.webp'), '#F6BD60', require('../../../assets/frames/fr-rutbe-5-kareler.webp')),
 };
 /**
  * The team's own frames (Yönetim › Mağaza, data/catalog `remote.art`), made once per picture: reach is the drawn part the
@@ -129,24 +178,28 @@ export function ArtFrame({ art, size, still, maxScale = 1.8, room, rim, children
   const { lowData } = useSettings();
   // Out of sight (another screen or a full-screen window over it) it rests: the still picture, no breathing.
   const inSight = useInSight();
-  const moving = useMovingPlace(!!art.motion && !calm && !lowData && inSight && size >= MOVING_MIN);
+  const plays = !calm && !lowData && inSight && size >= MOVING_MIN;
+  const among = useMovingPlace(!!art.motion && plays);
+  const moving = art.sheet ? plays : among;
   const t = useCycle(3200, !calm);
   const breath = useMemo(() => ({ glow: swing(t, 0.12, 0.4), scale: [{ scale: swing(t, 1, ART_BREATHE) }] }), [t]);
   const inset = (size - avatar) / 2;
-  const picture = (
+  const place = {
+    position: 'absolute' as const,
+    width: frame,
+    height: frame,
+    // The hole's centre on the photo's centre (the picture's middle unless `at` says otherwise).
+    left: size / 2 - (art.at?.x ?? 0.5) * frame - (seat?.clip ? seat.box.left : 0),
+    top: size / 2 - (art.at?.y ?? 0.5) * frame - (seat?.clip ? seat.box.top : 0),
+  };
+  const picture = moving && art.sheet ? (
+    <SheetFrame sheet={art.sheet} frame={frame} style={place} />
+  ) : (
     <Animated.Image
       source={moving ? art.motion! : art.src}
       resizeMode="contain"
       pointerEvents="none"
-      style={{
-        position: 'absolute',
-        width: frame,
-        height: frame,
-        // The hole's centre on the photo's centre (the picture's middle unless `at` says otherwise).
-        left: size / 2 - (art.at?.x ?? 0.5) * frame - (seat?.clip ? seat.box.left : 0),
-        top: size / 2 - (art.at?.y ?? 0.5) * frame - (seat?.clip ? seat.box.top : 0),
-        transform: calm || moving ? [{ scale: 1 }] : breath.scale,
-      }}
+      style={{ ...place, transform: calm || moving ? [{ scale: 1 }] : breath.scale }}
     />
   );
   const glow = disc * 1.16;
