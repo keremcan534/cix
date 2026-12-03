@@ -215,7 +215,7 @@ describe('Yönetim › Hediyeler: uygulamanın kendi hediyeleri', () => {
     const g = (await update({ id: 'c13', icon: url })).gift;
     assert.ok(g.icon.startsWith(`${h.base}/api/media/f/gifticon/`), g.icon);
     assert.deepEqual(g.changed, ['icon']);
-    assert.equal((await newApp()).gifts.find((x) => x.id === 'c13').icon, g.icon);
+    assert.equal((await newApp()).gifts.find((x) => x.id === 'c13').icon, `${g.icon}?w=320`);
     // An older app draws its own picture: nothing to leave out.
     assert.ok((await oldApp()).gifts.some((x) => x.id === 'c13'));
     const opaque = await upload(admin, 'gifticon', png(256, 256, { alpha: false }), 'image/png');
