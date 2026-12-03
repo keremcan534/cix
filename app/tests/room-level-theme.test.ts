@@ -42,7 +42,7 @@ test('15 seviye, sahiplerin görselindeki ad ve renklerle', () => {
 test('her seviyenin rozeti ve tabelası var; ekran hepsini RoomArt’tan okur', () => {
   const art = fs.readFileSync(path.join(app, 'src/components/RoomArt.tsx'), 'utf8');
   for (const t of ROOM_LEVEL_THEMES) {
-    for (const f of [`${t.badgeAsset}.png`, `${t.badgeAsset}-tabela.png`]) {
+    for (const f of [`${t.badgeAsset}.webp`, `${t.badgeAsset}-tabela.webp`]) {
       assert.ok(fs.existsSync(path.join(app, 'assets/room/levels', f)), f);
       assert.ok(art.includes(`assets/room/levels/${f}'`), `RoomArt ${f}`);
     }

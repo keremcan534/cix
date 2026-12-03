@@ -409,6 +409,9 @@ export async function sendFile(req, res, key) {
   }
 }
 
+/** `fn(keys)` after files are deleted from the storage (thumbs.mjs lets their small copies go). */
+export const onFilesRemoved = (fn) => void removedListeners.push(fn);
+const removedListeners = [];
 async function deleteKeys(keys) {
   for (const key of keys) {
     // A file a moderation decision points at stays: an appeal is decided on it.
@@ -430,6 +433,7 @@ async function deleteKeys(keys) {
     const res = await fetch(signed('DELETE', key), { method: 'DELETE', signal: AbortSignal.timeout(10_000) });
     // 404: already gone, which is what was wanted.
     if (!res.ok && res.status !== 404) console.error('storage delete', res.status);
+    else for (const fn of removedListeners) await fn([key]);
   }
 }
 

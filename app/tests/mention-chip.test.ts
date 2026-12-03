@@ -53,7 +53,7 @@ describe('Senden bahsedildi', () => {
     const room = readFileSync(resolve(SRC, 'components/room/live-room.tsx'), 'utf8');
     assert.match(room, /setUnseenMentions\(\(l\) => addMention\(l, \{ id: line, from \}\)\);/);
     assert.match(room, /return addMsg\(\{ id: line, userId: from, text: mask\(msg\.text\) \}\);/);
-    assert.match(room, /mentions=\{chipMentions\} onMentionsSeen=\{mentionsSeen\} attended=\{chatAttended\}/);
+    assert.match(room, /mentions=\{unseenMentions\} onMentionsSeen=\{mentionsSeen\} attended=\{chatAttended\}/);
     // A line under a sheet, or with the room minimized, is not seen.
     assert.match(room, /const chatAttended = full && !panel && !giftOpen/);
     const feed = readFileSync(resolve(SRC, 'components/room/chat-feed.tsx'), 'utf8');

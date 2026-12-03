@@ -18,8 +18,8 @@ const ART = {
   sikayet: [require('../../assets/person-card/sikayet.png'), 0.992],
   ok: [require('../../assets/person-card/ok.png'), 0.583],
   kalp: [require('../../assets/person-card/kalp.png'), 1.2],
-  'yas-rozet': [require('../../assets/person-card/yas-rozet.png'), 3],
-  'seviye-rozet': [require('../../assets/person-card/seviye-rozet.png'), 1.538],
+  'yas-rozet': [require('../../assets/person-card/yas-rozet.webp'), 3],
+  'seviye-rozet': [require('../../assets/person-card/seviye-rozet.webp'), 1.538],
 } satisfies Record<string, [ImageSourcePropType, number]>;
 
 export type CardArtName = keyof typeof ART;
@@ -31,8 +31,8 @@ export function CardArt({ name, h }: { name: CardArtName; h: number }) {
 }
 
 /** The tile behind an action; the lit one is the action that is on. */
-export const TILE_ART = { off: require('../../assets/person-card/aksiyon-dugme.png'), on: require('../../assets/person-card/aksiyon-aktif.png') } as const;
-export const DIVIDER_ART = require('../../assets/person-card/ayirici.png');
+export const TILE_ART = { off: require('../../assets/person-card/aksiyon-dugme.webp'), on: require('../../assets/person-card/aksiyon-aktif.webp') } as const;
+export const DIVIDER_ART = require('../../assets/person-card/ayirici.webp');
 
 /**
  * VIP 1–10 kişi kartı süsleri (the owners' package, 21 Nov 2026: "aynı düzen, farklı VIP üst süslemeleri"; 1 ice
@@ -131,8 +131,8 @@ const s = StyleSheet.create({
 });
 
 const PILLS = {
-  kulup: [require('../../assets/person-card/kulup-dugme-sol.png'), require('../../assets/person-card/kulup-dugme-orta.png'), require('../../assets/person-card/kulup-dugme-sag.png')],
-  duvar: [require('../../assets/person-card/duvar-dugme-sol.png'), require('../../assets/person-card/duvar-dugme-orta.png'), require('../../assets/person-card/duvar-dugme-sag.png')],
+  kulup: [require('../../assets/person-card/kulup-dugme-sol.webp'), require('../../assets/person-card/kulup-dugme-orta.png'), require('../../assets/person-card/kulup-dugme-sag.webp')],
+  duvar: [require('../../assets/person-card/duvar-dugme-sol.webp'), require('../../assets/person-card/duvar-dugme-orta.png'), require('../../assets/person-card/duvar-dugme-sag.webp')],
 } as const;
 /** A pill end's width over its height. */
 const PILL_END = 0.788;

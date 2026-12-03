@@ -9,7 +9,7 @@ import { Text } from '@/components/text';
 import { Art } from '@/components/Art';
 import { countryArt } from '@/data/rooms-ui';
 import { SCENES } from '@/components/fx/scenes';
-import { Backdrop } from '@/components/fx/surface';
+import { Backdrop, StillRow } from '@/components/fx/surface';
 import { Button, CharmBadge, StateIcon, VerifiedBadge, VipBadge } from '@/components/ui';
 import { roomById, USERS, userById, type User } from '@/data/mock';
 import { COUNTRIES, DISCOVER_PROMO, DISCOVER_SHORTCUTS, REAL_PERSON, countryOf, preciseKm } from '@/data/social-ui';
@@ -119,6 +119,7 @@ export default function DiscoverScreen() {
       <Backdrop scene={SCENES.discover} />
       <FlatList
         data={rows}
+        windowSize={7}
         keyExtractor={(r) => (r.kind === 'promo' ? 'promo' : r.user.id)}
         contentContainerStyle={{ paddingBottom: 16 }}
         ListHeaderComponent={
@@ -387,6 +388,7 @@ const UserRow = memo(function UserRow({
   return (
     // A pink glass card (the owner's design): photo, name and level, age and match, then Selam or Sohbet and Takip.
     // No interests here (the client: they're on the profile; the cards stay short, so more people fit on the screen).
+    <StillRow>
     <Pressable style={({ pressed }) => [styles.card, pressed && { opacity: 0.92 }]} onPress={() => router.push(`/kullanici/${user.id}`)}>
       <View>
         <Photo uri={user.avatar} kind="face" style={[styles.photo, user.online && styles.photoOnline]} />
@@ -445,6 +447,7 @@ const UserRow = memo(function UserRow({
         </Pressable>
       </View>
     </Pressable>
+    </StillRow>
   );
 });
 

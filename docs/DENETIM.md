@@ -236,6 +236,29 @@ Bu kez Android'de (bilgisayardaki sanal telefonda) ölçüldü. Bulunanlar ve ya
 
 Gerçek telefonda ve sahiplerin kendi hediye videolarıyla ölçülmedi.
 
+### 4 Aralık 2026: ikinci ölçülü tur (yeni APK)
+
+Aynı sanal telefonda, eski ve yeni sürüm art arda ölçüldü (8 saniye, tek koşu: yön gösterir, kesin sayı değildir):
+
+| Yer | Takılan kare, önce → sonra | İşlemci, önce → sonra |
+| --- | --- | --- |
+| Ana sayfa kayarken | 43 → 1 | %46 → %33 |
+| Oda listesi kayarken | 51 → 6 | %69 → %61 |
+| Oda dururken | 10 → 4 | %55 → %48 |
+
+- **Oda parçalara bölündü.** Hediye, efekt, kombo, sohbet ve koltuk emojisi yalnız kendi parçasını çizer (`lib/cell.ts`,
+  `components/room/room-air.tsx`). Kombo sırasında bütün oda 62 yerine 15 kez çizilir.
+- **Liste satırları tek resim olarak kayar** (`StillRow`). Yüz ve oda kapağı fotoğrafları küçük yerde 320 piksel iner
+  (`?w=320`, SUNUCU.md "Küçük fotoğraf").
+- **Hareketli Rütbe çerçeveleri tek resimden oynar:** altı çerçevede işlemci %41–64'ten %24–26'ya indi.
+- **Hediye videosu** en çok 720 piksel genişlikte boyanır (video zaten 540). Biterken kod çözücüyü kapatma işi ana iş
+  parçacığından çıktı.
+- **Uygulama 25 MB küçüldü:** 550 resim PNG'den WebP'ye çevrildi (kalite 90). Yeni resim eklerken de WebP kullanın.
+- **Açılış:** ilk kare 0,8 saniye, kod yükü 0,65 saniye; ekranları geç yüklemek denendi, kazandırmadı, konmadı.
+
+Kalan: gerçek ve ucuz bir telefonda deneme. Test APK'sı iki işlemci türünü birlikte taşır; Play yalnız telefona gerekeni
+indirir.
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.

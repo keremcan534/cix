@@ -14,7 +14,7 @@ import { ArtText, ROOM_ICON_ART, ROOM_THEME_ART, ROOM_TYPE_ART, roomLevelArt } f
 import type { ModLog } from '@/components/room/community';
 import type { RoomLook } from '@/components/room/decor';
 import { RoomMembersSection } from '@/components/room/members';
-import { PkPoints, SeatReaction, type SeatReactionData } from '@/components/room/parts';
+import { PkPoints, SeatReactionOf, type SeatReactions } from '@/components/room/parts';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Avatar } from '@/components/ui';
 import {
@@ -1269,7 +1269,7 @@ export function BossSeat({
   talkers,
   onPress,
   mini,
-  reaction,
+  reactions,
   still,
   anchor,
   pkPoints,
@@ -1281,7 +1281,7 @@ export function BossSeat({
   /** Küçült: a small gold ring in the mic strip (`size` its avatar, `width` its slot). */
   mini?: { size: number; width: number };
   /** The holder's emoji, played over their photo like on any mic. */
-  reaction?: SeatReactionData;
+  reactions?: SeatReactions;
   still?: boolean;
   /** The ring's view, for what flies to or from this seat (measured like the numbered mics). */
   anchor?: (v: HostInstance | null) => void;
@@ -1303,7 +1303,7 @@ export function BossSeat({
               <Image source={ROOM_ICON_ART.bossSeat} style={{ width: mini.size * 0.72, height: mini.size * 0.72 }} />
             </View>
           )}
-          {reaction && u && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} loop={reaction.loop} size={mini.size} room={mini.width} still={still} />}
+          {reactions && u && userId && <SeatReactionOf reactions={reactions} userId={userId} size={mini.size} room={mini.width} still={still} />}
         </LinearGradient>
         </View>
         <Text style={[styles.bossTag, { fontSize: 9, paddingHorizontal: 2 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
@@ -1323,7 +1323,7 @@ export function BossSeat({
             <Image source={ROOM_ICON_ART.bossSeat} style={{ width: 46, height: 46 }} />
           </View>
         )}
-        {reaction && u && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} loop={reaction.loop} size={62} room={96} still={still} />}
+        {reactions && u && userId && <SeatReactionOf reactions={reactions} userId={userId} size={62} room={96} still={still} />}
       </LinearGradient>
       </View>
       <Text style={styles.bossTag}>PATRON</Text>

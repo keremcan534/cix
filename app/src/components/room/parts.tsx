@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Image, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,6 +11,7 @@ import { GiftArt, giftArtOf, giftSource } from '@/components/GiftArt';
 import { EmojiText, ReactionArt, StickerArt, isAnimatedSticker, messagePreview, stickersOf } from '@/components/ReactionArt';
 import { cosmeticById } from '@/data/catalog';
 import { userById, type Gift } from '@/data/mock';
+import { useCell, type Cell } from '@/lib/cell';
 import type { FeedMsg } from '@/lib/chat-feed';
 import { isStageSticker } from '@/lib/live/emoji-live';
 import { isBigArt } from '@/lib/stage-emoji';
@@ -67,7 +68,7 @@ function SeatView({
   seatColor,
   locked,
   compact,
-  reaction,
+  reactions,
   still,
   anchorRef,
   camera,
@@ -112,8 +113,8 @@ function SeatView({
   locked?: boolean;
   /** Host seat sharing the top row (e.g. with the boss seat). */
   compact?: boolean;
-  /** Emoji reaction playing over the avatar; a new `key` restarts the animation. */
-  reaction?: SeatReactionData;
+  /** The room's seat emoji; this seat draws its own person's (undefined: none are shown). */
+  reactions?: SeatReactions;
   /** Reduce motion: show the reaction without bouncing. */
   still?: boolean;
   /** Receives the avatar view so the room can measure where gifts should land. */
@@ -307,7 +308,7 @@ function SeatView({
               <Ionicons name={modMuted ? 'mic-off' : 'mic-off-outline'} size={10} color="#fff" />
             </View>
           )}
-          {reaction && user && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} loop={reaction.loop} size={size} room={slotWidth} still={still} />}
+          {reactions && user && userId && <SeatReactionOf reactions={reactions} userId={userId} size={size} room={slotWidth} still={still} />}
         </Animated.View>
         {mini ? (
           // Küçült: only the mic's number (the host's crown, a staff member's mark), so the strip stays one short line per row.
@@ -431,6 +432,16 @@ export function PkPoints({ value, still, width = 64, cilve }: { value: number; s
  * stays. `loop`: a Sahne one repeats meanwhile (a duet waiting for its answer). `art`: a Hareketli item's picture (lib/animations), drawn instead of `emoji` (then its name).
  */
 export type SeatReactionData = { emoji: string; key: number; art?: Asset; pre?: string[]; badge?: string; badgeAt?: number; ms?: number; loop?: boolean };
+/** The emoji playing over the mics now, by user id; a new `key` restarts the animation. */
+export type SeatReactions = Cell<Record<string, SeatReactionData>>;
+/** One person's emoji, drawn alone as it comes and goes (not their whole mic). */
+export function SeatReactionOf({ reactions, userId, ...at }: { reactions: SeatReactions; userId: string; size: number; room?: number; still?: boolean }) {
+  const r = useCell(
+    reactions,
+    useCallback((all: Record<string, SeatReactionData>) => all[userId], [userId]),
+  );
+  return r ? <SeatReaction key={r.key} emoji={r.emoji} art={r.art} pre={r.pre} badge={r.badge} badgeAt={r.badgeAt} ms={r.ms} loop={r.loop} {...at} /> : null;
+}
 /** The pop-in and three beats of a seat reaction; anything longer is held on the avatar before it fades. */
 const BEAT_MS = 2600;
 /** How long a seat reaction stays: the beats plus two seconds held on the avatar (the owner asked for 2 s more). */

@@ -4,20 +4,20 @@ import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
 const FACES = {
-  hero: [require('../../assets/luxe/ana-sol.png'), require('../../assets/luxe/ana-orta.png'), require('../../assets/luxe/ana-sag.png')],
-  heroDown: [require('../../assets/luxe/ana-basili-sol.png'), require('../../assets/luxe/ana-basili-orta.png'), require('../../assets/luxe/ana-basili-sag.png')],
-  money: [require('../../assets/luxe/altin-sol.png'), require('../../assets/luxe/altin-orta.png'), require('../../assets/luxe/altin-sag.png')],
-  moneyDown: [require('../../assets/luxe/altin-basili-sol.png'), require('../../assets/luxe/altin-basili-orta.png'), require('../../assets/luxe/altin-basili-sag.png')],
-  coral: [require('../../assets/luxe/mercan-sol.png'), require('../../assets/luxe/mercan-orta.png'), require('../../assets/luxe/mercan-sag.png')],
-  glass: [require('../../assets/luxe/cam-sol.png'), require('../../assets/luxe/cam-orta.png'), require('../../assets/luxe/cam-sag.png')],
-  plum: [require('../../assets/luxe/koyu-sol.png'), require('../../assets/luxe/koyu-orta.png'), require('../../assets/luxe/koyu-sag.png')],
-  off: [require('../../assets/luxe/pasif-sol.png'), require('../../assets/luxe/pasif-orta.png'), require('../../assets/luxe/pasif-sag.png')],
+  hero: [require('../../assets/luxe/ana-sol.webp'), require('../../assets/luxe/ana-orta.png'), require('../../assets/luxe/ana-sag.webp')],
+  heroDown: [require('../../assets/luxe/ana-basili-sol.webp'), require('../../assets/luxe/ana-basili-orta.png'), require('../../assets/luxe/ana-basili-sag.webp')],
+  money: [require('../../assets/luxe/altin-sol.webp'), require('../../assets/luxe/altin-orta.png'), require('../../assets/luxe/altin-sag.webp')],
+  moneyDown: [require('../../assets/luxe/altin-basili-sol.webp'), require('../../assets/luxe/altin-basili-orta.png'), require('../../assets/luxe/altin-basili-sag.webp')],
+  coral: [require('../../assets/luxe/mercan-sol.webp'), require('../../assets/luxe/mercan-orta.png'), require('../../assets/luxe/mercan-sag.webp')],
+  glass: [require('../../assets/luxe/cam-sol.webp'), require('../../assets/luxe/cam-orta.png'), require('../../assets/luxe/cam-sag.webp')],
+  plum: [require('../../assets/luxe/koyu-sol.webp'), require('../../assets/luxe/koyu-orta.png'), require('../../assets/luxe/koyu-sag.webp')],
+  off: [require('../../assets/luxe/pasif-sol.webp'), require('../../assets/luxe/pasif-orta.png'), require('../../assets/luxe/pasif-sag.webp')],
 } as const;
 
 export type LuxeFaceName = keyof typeof FACES;
 
 /** The round pink face behind a single icon. */
-export const LUXE_ROUND: number = require('../../assets/luxe/yuvarlak-ana.png');
+export const LUXE_ROUND: number = require('../../assets/luxe/yuvarlak-ana.webp');
 
 /** The narrowest a face of this height can be: its two round ends side by side. */
 export const luxeMinWidth = (height: number) => height * 2;
