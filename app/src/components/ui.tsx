@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useState, type ReactNode } from 'react';
-import { Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, PixelRatio, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { LuxeFace, luxeMinWidth, type LuxeFaceName } from '@/components/luxe-face';
 import { Text } from '@/components/text';
@@ -16,6 +16,7 @@ import { goBack } from '@/lib/nav';
 import { pressHaptic, tapHaptic } from '@/lib/haptics';
 import { ArtFrame, frameArtOf } from '@/components/fx/frame-art';
 import type { SeatRoom } from '@/lib/seat-cell';
+import { smallPhoto } from '@/lib/small-photo';
 import { useSettings } from '@/store';
 import { fonts, makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
@@ -36,7 +37,7 @@ export const Avatar = memo(function Avatar({ uri, size = 44, online, ring, name 
   // No photo (sample people carry none): a tinted disc with the name's initial, or a person glyph.
   const face = (style: object) =>
     uri && img.show ? (
-      <FadeImage key={img.key} source={{ uri }} style={style} onError={img.onError} />
+      <FadeImage key={img.key} source={{ uri: smallPhoto(uri, size, PixelRatio.get()) }} style={style} onError={img.onError} />
     ) : (
       <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt }]}>
         {name?.trim() ? (
@@ -284,7 +285,7 @@ function FaceImage({ uri, size, style }: { uri?: string; size: number; style: ob
   const { colors, semantic } = useTheme();
   // A photo that can't be loaded counts as none while it waits to be tried again, as in Avatar.
   const img = useImageRetry(uri);
-  if (uri && img.show) return <FadeImage key={img.key} source={{ uri }} style={style} onError={img.onError} />;
+  if (uri && img.show) return <FadeImage key={img.key} source={{ uri: smallPhoto(uri, size, PixelRatio.get()) }} style={style} onError={img.onError} />;
   return (
     <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt }]}>
       <Ionicons name="person" size={Math.round(size * 0.5)} color={semantic.actionText} />

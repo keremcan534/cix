@@ -179,10 +179,27 @@ export function PressableScale({
   );
 }
 
+/**
+ * Keeps a list row that doesn't move (a card with shadows, gradients and chips) as one picture on the graphics chip, so
+ * scrolling moves that picture instead of painting the row again for every frame (Android; about a fifth of the drawing
+ * while the room list scrolls). Never around something that moves by itself: the picture would be made every frame. The
+ * room around the row keeps its shadow inside the picture and takes no touches.
+ */
+export function StillRow({ children }: { children: ReactNode }) {
+  return (
+    <View renderToHardwareTextureAndroid pointerEvents="box-none" style={s.still}>
+      {children}
+    </View>
+  );
+}
+/** The farthest a card's shadow reaches. */
+const STILL_ROOM = 28;
+
 /** Colored outer glow, e.g. under the primary button or around an active avatar. */
 export const glow = (color: string, size = 18, y = 6) => ({ boxShadow: `0 ${y}px ${size}px ${color}` });
 
 const s = StyleSheet.create({
+  still: { margin: -STILL_ROOM, padding: STILL_ROOM },
   glow: { position: 'absolute', width: 460, height: 460 },
   edge: { position: 'absolute', top: 0, height: 1 },
   gloss: { position: 'absolute', top: 0, left: 0, right: 0, height: '52%' },

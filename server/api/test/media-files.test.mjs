@@ -4,6 +4,7 @@
 // as the type of its ending.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import zlib from 'node:zlib';
 
@@ -144,6 +145,34 @@ describe('Dosyalar bu sunucudan açılır', () => {
     } finally {
       down = false;
     }
+  });
+
+  test('küçük çizilen fotoğraf: ?w=320 küçük WebP, başka ölçü ve okunmayan dosya olduğu gibi; silinince küçüğü de gider', async (t) => {
+    const py = process.env.PYTHON || 'python3';
+    const make = spawnSync(py, ['-I', '-c', "import sys,io\nfrom PIL import Image\nb=io.BytesIO()\nImage.effect_noise((640,800),60).convert('RGB').save(b,'JPEG',quality=85)\nsys.stdout.buffer.write(b.getvalue())"], { maxBuffer: 1 << 24 });
+    if (make.status !== 0) return t.skip('Pillow yok');
+    const a = await signUp('Dosya E');
+    const url = await upload(a, make.stdout);
+    // The first answer may be the whole photo, while its copy is made.
+    let small = await fetch(`${url}?w=320`);
+    assert.equal(small.status, 200);
+    for (let i = 0; i < 100 && small.headers.get('content-type') !== 'image/webp'; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      small = await fetch(`${url}?w=320`);
+    }
+    assert.equal(small.headers.get('content-type'), 'image/webp');
+    const bytes = Buffer.from(await small.arrayBuffer());
+    assert.ok(bytes.length < make.stdout.length / 2, `${bytes.length} / ${make.stdout.length}`);
+    assert.equal(bytes.subarray(8, 12).toString(), 'WEBP');
+    for (const w of ['100', '3200', '']) assert.equal((await fetch(`${url}?w=${w}`)).headers.get('content-type'), 'image/jpeg', w);
+    // Not a picture (made-up bytes named .jpg): as it is stored.
+    const broken = await fetch(`${await upload(a)}?w=320`);
+    assert.deepEqual(Buffer.from(await broken.arrayBuffer()), PHOTO);
+    // Replaced: the old photo and its small copy are gone (both addresses 404).
+    await ok(call('PATCH', '/api/me', { avatarUrl: url }, a.session), 'kaydet');
+    await ok(call('PATCH', '/api/me', { avatarUrl: await upload(a) }, a.session), 'değiştir');
+    for (let i = 0; i < 50 && (await fetch(`${url}?w=320`)).status === 200; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await fetch(`${url}?w=320`)).status, 404);
   });
 
   test('depo denetimi telefonların yolunu da dener', async () => {
