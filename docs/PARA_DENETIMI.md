@@ -104,6 +104,20 @@ Bunların hepsi otomatik testlerle denendi.
      jetonunun sahibin oda XP'sine bir kez ve eksiksiz geçtiği de denetleniyor (`test/gift-locks.test.mjs`,
      `test/money-fuzz.test.mjs`).
 
+8. **Açılış sıfırlaması finans panelini temizlemiyordu (eksik, 4 Aralık 2026):**
+   - Uygulamanın veritabanı yayına başlarken sıfırlanıyor, ama finans paneli test döneminde gelen her şeyi tutuyordu:
+     test yüklemeleri, hediyeler, yayıncı bonusları, kullanım dakikaları, silinmiş hesapların jeton ve elmasları.
+     Yayından sonra panelin ana sayfası, kazançlar, borçlar ve ajans komisyonları test dönemini de sayacaktı.
+   - Düzeltme: "Veritabanını sıfırla" işi, uygulamayı sıfırladıktan hemen sonra (API daha açılmadan) paneli de
+     sıfırlıyor (panel deposu `server/tools/reset-app-data.ts`). Önce panelin bütün veritabanı
+     `sifirlama-oncesi-<zaman>.db` dosyasına yedekleniyor ve doğrulanıyor; sonra tek işlemde jeton/elmas hareketleri,
+     uygulamanın satın alma ve ödeme kayıtları, komisyonlar, hakedişler ve uygulamanın açtığı ajans/BD/yayıncılar
+     siliniyor. Panel kullanıcıları (iki adımlı doğrulamalarıyla), roller, kurallar, kurlar, ayarlar, elle girilen
+     maliyet ve giderler kalıyor. Denetim kaydından hiçbir şey silinmiyor, sıfırlama oraya bir satır olarak ekleniyor.
+   - Silinen olayların anahtarları saklanıyor: uygulama eski bir olayı geç gönderirse panel "zaten var" diyor, ikinci
+     kez yazmıyor. Panel çalışmıyorsa iş uyarı verip yalnız uygulamayı sıfırlıyor; panelin sürümünde araç yoksa hiçbir
+     şey silinmeden duruyor.
+
 ## Kalanlar
 
 **30 Kasım 2026:** yukarıdaki düzeltmelerde geçen oda çantası ve şans hediyesi sunucudan ve veritabanından

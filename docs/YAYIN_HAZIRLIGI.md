@@ -138,6 +138,25 @@ Uygulama hazır (`app/src/lib/live/billing.ts`, expo-iap): cüzdan Play'deki pak
 
 ---
 
+## Açılış
+
+Yayına başlarken test döneminin hesapları ve para kayıtları silinir, yönetimin ayarları kalır (sahiplerin kararı, 4 Aralık
+2026). GitHub › Actions › **Veritabanını sıfırla** › Run workflow, kutuya `SIFIRLA` yazılır. Sırası:
+
+1. Sunucu test modundan çıkarılır (`TEST_MODE = 0`, sonra Server kurulumu); mağaza test satın alması kapalı olmalı.
+2. İş tam yedek alır ve yedeği boş bir veritabanına yükleyip sayar; alınamazsa hiçbir şey silinmez.
+3. **Uygulama:** hesaplar, odalar, jeton, elmas ve para kayıtları silinir (`server/api/reset-data.mjs`).
+4. **Finans paneli** (API daha kapalıyken): test döneminde uygulamadan gelen kayıtlar (jeton/elmas hareketleri, satın
+   almalar, komisyonlar, hakedişler, uygulamanın ajans/BD/yayıncıları) önce panelin kendi yedeğine alınır, sonra silinir.
+   Panel kullanıcıları, roller, kurallar, kurlar, ayarlar, elle girilen gider ve maliyetler ve denetim kaydı kalır.
+   Panel çalışmıyorsa bu adım uyarıyla atlanır.
+5. API açılır, para denetimi temiz olmalı. Sonra yönetici olmak için Google ile girip **Yetki ver** işi çalıştırılır.
+
+Panel adımı hata verirse uygulama sıfırlanmış, panel olduğu gibi kalmış olur; iş yeniden çalıştırılmaz (uygulamayı
+yeniden siler), sunucuda yalnız panel adımı çalıştırılır (komut iş kaydında yazar).
+
+---
+
 ## Yol haritası
 
 1. **Kararlar ve hesaplar** (siz): madde 1–13.

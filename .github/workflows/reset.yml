@@ -8,8 +8,10 @@ name: Veritabanını sıfırla
 # Sırası: test modu kapalı mı (TEST_MODE=0 ile kurulmuş olmalı; açıkken test jetonu hemen geri gelirdi) → tam yedek
 # (backups/sifirlama-oncesi-<zaman>.sql.gz, gece yedeklerinin silinmesinden ayrı, elle silinene kadar durur) → yedeğin
 # boş bir veritabanına yüklenip sayılması (restore.sh --check) → API durur → sıfırlama (tek işlem: ya hepsi ya hiçbiri)
-# → API açılır → sağlık ve para denetimi. Yedek alınamaz ya da doğrulanamazsa hiçbir şey silinmez.
-# Geri dönmek için: sunucuda ./restore.sh backups/sifirlama-oncesi-….sql.gz (docs/SUNUCU.md › Yedek).
+# → finans paneli de test döneminin uygulamadan gelen kayıtlarını bırakır (API hâlâ kapalıyken: arada yeni olay
+# gelmez) → API açılır → sağlık ve para denetimi. Yedek alınamaz ya da doğrulanamazsa hiçbir şey silinmez.
+# Geri dönmek için: sunucuda ./restore.sh backups/sifirlama-oncesi-….sql.gz (docs/SUNUCU.md › Yedek); panel için
+# financedata biriminde /data/backups/sifirlama-oncesi-….db (panelin npm run restore aracı).
 # Logs are public: nothing from .env or the server's secrets is printed.
 on:
   workflow_dispatch:
@@ -54,7 +56,8 @@ jobs:
 
       - name: Back up, check the backup, reset
         run: |
-          ssh -i ~/.ssh/deploy "ubuntu@$HOST" 'sudo bash -s' <<'SH'
+          set -o pipefail
+          ssh -i ~/.ssh/deploy "ubuntu@$HOST" 'sudo bash -s' <<'SH' | tee reset.log
           set -euo pipefail
           cd /opt/similar
           get() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d "'\"" || true; }
@@ -71,6 +74,20 @@ jobs:
           if ! docker compose exec -T api test -f reset-data.mjs; then
             echo "::error::Sunucudaki API sürümünde sıfırlama aracı yok: önce bu değişikliği içeren kurulum bitmeli. Hiçbir şey silinmedi."
             exit 1
+          fi
+          # The finance panel resets with the app (its tool: server/tools/reset-app-data.ts in the panel repo). Not
+          # running (never deployed, or turned off): skipped with a warning. Running without the tool: stop here, or the
+          # panel would keep counting the test period with nobody noticing.
+          panel=""
+          if docker compose ps --status running --services 2>/dev/null | grep -qx finance; then
+            if ! docker compose exec -T finance test -f server/tools/reset-app-data.ts; then
+              echo "::error::Sunucudaki finans paneli sürümünde sıfırlama aracı yok: önce panelin bu değişikliği içeren sürümü kurulmalı (Server işi). Hiçbir şey silinmedi."
+              exit 1
+            fi
+            panel=1
+          else
+            echo "::warning::Finans paneli çalışmıyor; panelde silinecek bir şey yok sayıldı, yalnız uygulama sıfırlanıyor."
+            echo "PANEL_SIFIRLAMA=atlandi"
           fi
 
           mkdir -p backups
@@ -89,6 +106,19 @@ jobs:
             echo "::error::Sıfırlama yapılamadı; işlem geri alındı, veritabanı olduğu gibi duruyor."
             exit 1
           fi
+          # The panel, while the API is still stopped (no new event reaches it in between). It archives its database
+          # first and works in one transaction; if it fails, the app reset stands and the panel is as it was.
+          panel_failed=""
+          if [ -n "$panel" ]; then
+            docker compose stop finance
+            if docker compose run --rm --no-deps -T finance node server/tools/reset-app-data.ts --confirm SIFIRLA; then
+              echo "PANEL_SIFIRLAMA=tamam"
+            else
+              panel_failed=1
+              echo "PANEL_SIFIRLAMA=hata"
+            fi
+            docker compose start finance
+          fi
           docker compose start api
           for i in $(seq 1 40); do
             if curl -fs --max-time 5 http://127.0.0.1:7890/api/health >/dev/null; then echo "API açıldı"; break; fi
@@ -103,10 +133,19 @@ jobs:
             console.log(bad.length ? "para denetimi: " + bad.map((x) => x.message).join(", ") : "para denetimi temiz");
             process.exit(bad.length ? 1 : 0);'
           echo "SIFIRLAMA_YEDEGI=$out"
+          if [ -n "$panel_failed" ]; then
+            echo "::error::Uygulama sıfırlandı ama finans paneli sıfırlanamadı (yukarıdaki hata); panel olduğu gibi duruyor. Bu işi yeniden çalıştırmayın (uygulamayı yeniden siler). Sunucuda: cd /opt/similar && sudo docker compose stop finance && sudo docker compose run --rm --no-deps -T finance node server/tools/reset-app-data.ts --confirm SIFIRLA; sudo docker compose start finance"
+            exit 1
+          fi
           SH
           {
             echo "Veritabanı sıfırlandı. Test dönemi hesapları ve para kayıtları silindi, ayarlar duruyor."
             echo ""
             echo "- Sunucudaki yedek: \`/opt/similar/backups/sifirlama-oncesi-…sql.gz\` (elle silinene kadar durur)."
+            if grep -q '^PANEL_SIFIRLAMA=tamam' reset.log; then
+              echo "- Finans paneli: test döneminin jeton, elmas, satın alma, komisyon ve hakediş kayıtları arşivlendi ve silindi; panel kullanıcıları, ayarlar, kurallar, giderler ve denetim kaydı duruyor. Arşiv: panelin \`/data/backups/sifirlama-oncesi-…db\` dosyası."
+            else
+              echo "- Finans paneli çalışmadığı için sıfırlanmadı."
+            fi
             echo "- Yönetici olmak için: uygulamaya Google ile girin, profilinizdeki ID ile **Yetki ver** işini çalıştırın."
           } >> "$GITHUB_STEP_SUMMARY"
