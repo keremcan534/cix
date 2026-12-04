@@ -28,6 +28,11 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 - **Elmasın dolar karşılığı (Gelir, Gelir detayı, Yayıncı Merkezi, Para çek, Coins Bank, ajans hesabı):** Canlı ayarlar › `diamonds_per_usd` değeriyle hesaplanıyor (eskiden hep 1.000 elmas = 1 $). Gelir detayındaki "Birikmiş çekilme" her talebin kendi yazılmış USD tutarını topluyor.
 - **Para çek:** dolu gelen tutar, sunucunun tek talep sınırını ve bu haftadan kalan hakkı aşmıyor; kalan en azın altındaysa boş geliyor. Coins Bank yolunda (satış) ödeme sınırları yok: tutar çekilebilir bakiyeyle dolu gelir. Gelir'deki bilgi kutusu en az çekim tutarını sunucudan yazıyor.
 
+## 4 Aralık 2026: çıkartma paketleri, mikrofon efektleri, ilişki geçmişi (yeni APK)
+
+- **Çıkartma paketleri ve mikrofon efektleri:** sahip olunanlar artık sunucudan gelir. Yetkilinin verdiği (ya da ödül olarak gelen) paket ve efekt emoji panelinde ve mağazada açılır; geri alınan ya da süresi biten kapanır. Panel açılınca liste en çok dakikada bir yenilenir. Eski APK'da yetkilinin verdiği paket ve efekt hâlâ kilitli görünür.
+- **İlişki Merkezi › Tüm geçmiş:** "Son kazanılan deneyim" kartında "Tüm geçmiş" bağlantısı; bütün İDP satırları 30'ar 30'ar, "Daha fazla" ile. Telefonda denenmeli.
+
 ---
 
 ## Paket 1'de düzelenler

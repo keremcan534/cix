@@ -60,7 +60,7 @@ export function LiveSync() {
   // Every read of Çantam (signing in, the screen coming to the front) adds what the server gave me to my items.
   useEffect(() => {
     if (!liveMode()) return;
-    return onBag((bag) => appRef.current.takeServerItems(bag.items));
+    return onBag((bag, started) => appRef.current.takeServerItems(bag.items, bag.at, started));
   }, []);
 
   // My Rütbe as the server has it (lib/live/rank): it ends here when it ends there, a staff grant or a purchase on

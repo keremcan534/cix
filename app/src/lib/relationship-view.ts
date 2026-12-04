@@ -272,6 +272,23 @@ export const parseXpPage = (v: unknown) => {
   const o = obj(v);
   return { events: parseEvents(o?.events), next: typeof o?.next === 'number' ? o.next : null };
 };
+/**
+ * İlişki Merkezi › Tüm geçmiş: a page joined to what is shown. The server pages by offset, so points earned meanwhile
+ * push rows down and a row may come again: it is shown once, in the newest-first order.
+ */
+export function appendXpPage(shown: readonly XpEvent[], page: readonly XpEvent[]): XpEvent[] {
+  const seen = new Set(shown.map((e) => e.id));
+  return [...shown, ...page.filter((e) => !seen.has(e.id) && (seen.add(e.id), true))];
+}
+/** A row's day in the history: "4 Aralık 2026" (the server's day, else its time in Türkiye, UTC+3), or "" without either. */
+export function xpDayText(e: Pick<XpEvent, 'day' | 'at'>): string {
+  const day = e.day && /^\d{4}-\d{2}-\d{2}$/.test(e.day) ? Date.parse(`${e.day}T00:00:00Z`) : NaN;
+  const t = Number.isFinite(day) ? day : e.at ? Date.parse(e.at) + 3 * 3_600_000 : NaN;
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 export function parseProposal(v: unknown): Proposal | null {
   const o = obj(v);
   const from = parsePerson(o?.from);
