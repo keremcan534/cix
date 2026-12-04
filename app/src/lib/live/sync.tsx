@@ -146,10 +146,11 @@ export function LiveSync() {
           resumed = false;
           void checkNewFollowers((n) => alive && appRef.current.notify(n)).catch(() => {});
         }
-        // Room invites from accounts I follow (server/api/room-social.mjs), unless I turned invite notices off.
+        // Room invites from accounts I follow (server/api/room-social.mjs) and followed rooms opening: each follows its
+        // own switch (Davetler, Takip ettiğin odalar açılınca), as the server's push does, not Sosyal.
         if (alive && (tick % 4 === 0 || invitesDue)) {
           invitesDue = false;
-          void checkRoomInvites((n) => alive && appRef.current.settings.notifyTypes.invite && appRef.current.notify(n)).catch(() => {});
+          void checkRoomInvites((n, type) => alive && appRef.current.notify(n, { type })).catch(() => {});
         }
         // My level drops (VIP, Cömertlik, Yankı) in the Bildirimler list: an account notice, never muted (lib/live/level-drops).
         if (alive && (tick % 16 === 0 || dropsDue)) {

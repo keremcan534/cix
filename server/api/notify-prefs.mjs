@@ -28,7 +28,7 @@ export const PUSH_CATEGORY = Object.freeze({
   guard: 'social',
   bond: 'social',
   relationship: 'social',
-  family_chat: 'social',
+  family_chat: 'social', // the chat's messages; a mute notice is sent as kind 'family_status' (family-chat.mjs)
   family_request: 'social',
   family_joined: 'social',
   // Takip ettiğin odalar açılınca (room-follow.mjs).
@@ -38,7 +38,7 @@ export const PUSH_CATEGORY = Object.freeze({
   pk_invite: 'invite',
   family_invite: 'invite',
   // Ajans: assistant offers and share changes.
-  agency_assistant: 'agency',
+  agency_assistant: 'agency', // the offer too (its data.type is 'assistant_removal' for older apps)
   // Etkinlikler: their own switch in events.mjs; snoozed here like the rest.
   event: 'event',
   // Never muted nor snoozed.

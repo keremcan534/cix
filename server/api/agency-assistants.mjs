@@ -296,7 +296,8 @@ export const agencyAssistantRoutes = {
       const v = (await c.query(`${ROW} WHERE x.id = $1`, [row.id])).rows[0];
       return { assistant: await viewOf(c, v), notify: { user, agency: a.name, pct } };
     });
-    notify([out.notify.user], { title: 'Asistanlık teklifi', body: `${out.notify.agency} seni asistan yapmak istiyor: getirdiğin yayıncıların kazancından ajans komisyonunun %${out.notify.pct}'i. Onayla ya da reddet.`, data: { type: 'assistant_removal' } });
+    // The offer follows Ayarlar › 'Ajans bildirimleri' (kind); data.type stays, so older apps open it as before.
+    notify([out.notify.user], { title: 'Asistanlık teklifi', body: `${out.notify.agency} seni asistan yapmak istiyor: getirdiğin yayıncıların kazancından ajans komisyonunun %${out.notify.pct}'i. Onayla ya da reddet.`, data: { type: 'assistant_removal' }, kind: 'agency_assistant' });
     return { assistant: out.assistant };
   },
 

@@ -4,8 +4,9 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseNotify } from '../src/lib/notify-prefs.ts';
-import { FIRST_LOOK_MS, dropNotice, dropNotices, parseDrops } from '../src/lib/level-drop-notices.ts';
+import { noticeMuted, parseNotify } from '@/lib/notify-prefs';
+import { roomInviteNotices } from '@/lib/room-social';
+import { FIRST_LOOK_MS, dropNotice, dropNotices, parseDrops } from '@/lib/level-drop-notices';
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 
@@ -28,6 +29,42 @@ describe('Bildirim tercihleri', () => {
     for (const raw of [undefined, null, 'x', 5, [], {}, { social: 'no' }, { foo: true }]) assert.equal(parseNotify(raw, NOW), null, JSON.stringify(raw));
     // A missing or wrong switch reads as on (never mutes by mistake).
     assert.deepEqual(parseNotify({ social: false, live: 'x', snoozeUntil: 'yarın' }, NOW), { social: false, live: true, invites: true, agency: true, snoozeUntil: 0 });
+  });
+});
+
+describe('Bildirimler listesi sunucunun anahtarlarını izler', () => {
+  const on = { snoozeUntil: 0, notifySocial: true, notifyFinance: true, notifyTypes: { live: true, invite: true, agency: true } };
+  const notices = roomInviteNotices(
+    [
+      { id: 1, kind: 'open', room: { id: 'r1', title: 'Açılan' }, host: { id: 'h1', name: 'Ada' }, at: new Date(NOW - 60_000).toISOString() },
+      { id: 2, room: { id: 'r2', title: 'Davet' }, host: { id: 'h2', name: 'Bora' }, at: new Date(NOW - 120_000).toISOString() },
+    ],
+    null,
+    NOW,
+  ).notices;
+  const open = notices.find((n) => n.href === '/oda/r1')!;
+  const invite = notices.find((n) => n.href === '/oda/r2')!;
+  const muted = (n: { kind: string; type: string }, s: Partial<typeof on>) => noticeMuted({ ...on, ...s }, n.kind, { type: n.type }, NOW);
+
+  test('oda açıldı "Takip ettiğin odalar", davet "Davetler" anahtarına bağlı; Sosyal onları gizlemez', () => {
+    assert.equal(open.type, 'live');
+    assert.equal(invite.type, 'invite');
+    assert.equal(muted(open, {}), false);
+    assert.equal(muted(open, { notifyTypes: { ...on.notifyTypes, live: false } }), true);
+    assert.equal(muted(open, { notifyTypes: { ...on.notifyTypes, invite: false } }), false, 'Davetler kapalı: oda açıldı yine gelir');
+    assert.equal(muted(invite, { notifyTypes: { ...on.notifyTypes, invite: false } }), true);
+    assert.equal(muted(invite, { notifyTypes: { ...on.notifyTypes, live: false } }), false);
+    assert.equal(muted(open, { notifySocial: false }), false, 'Sosyal kapalı: oda bildirimleri yine gelir');
+    assert.equal(muted(invite, { notifySocial: false }), false);
+    assert.equal(muted(invite, { snoozeUntil: NOW + 60_000 }), true, 'ertelemede susar');
+  });
+
+  test('türü olmayan bildirimler eskisi gibi', () => {
+    assert.equal(noticeMuted({ ...on, notifySocial: false }, 'social', undefined, NOW), true);
+    assert.equal(noticeMuted({ ...on, notifyFinance: false }, 'finance', undefined, NOW), true);
+    assert.equal(noticeMuted({ ...on, snoozeUntil: NOW + 1 }, 'security', undefined, NOW), false);
+    assert.equal(noticeMuted({ ...on, snoozeUntil: NOW + 1 }, 'system', undefined, NOW), true);
+    assert.equal(noticeMuted({ ...on, snoozeUntil: NOW + 1, notifySocial: false }, 'system', { always: true }, NOW), false);
   });
 });
 

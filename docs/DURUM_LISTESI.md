@@ -583,8 +583,14 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   canlı yayında" da gerçekte "takip ettiğin oda açıldı" bildirimini yönettiği için adı değişti.
 - **Seviye düşüşü** (VIP, Cömertlik, Yankı) artık uygulamadaki Bildirimler listesinde de görünüyor ("VIP 5 → VIP 4: 30
   gündür jeton yüklemedin…"); dokununca seviye sayfası açılır. İlk açılışta son 7 günün düşüşleri gelir.
-- Eski APK: ayarları eskisi gibi yalnız telefonda kalır; sunucu onlar için her şeyi açık sayar (bugünkü gibi
-  bildirim alırlar). Seviye düşüşü onlarda yine yalnız telefon bildirimi olarak gelir.
+- Uygulama içindeki Bildirimler listesi de aynı anahtarlara uyar: "Takip ettiğin oda açıldı" yalnız **Takip ettiğin
+  odalar açılınca**, oda davetleri yalnız **Davetler** kapanınca gizlenir (Sosyal'i kapatmak onları gizlemez).
+- Aile sohbetinde susturulma bildirimi bir yaptırım olduğu için hiç kapanmaz ve ertelenmez (aile sohbeti mesajları
+  Sosyal'e bağlı kalır).
+- Eski APK: kendi anahtarları eskisi gibi yalnız telefondaki listeyi süzer. Seçimler hesaba ait: kullanıcı yeni APK'da
+  bir türü kapatır ya da ertelerse, aynı hesaptaki eski APK'lı telefonlara da o bildirim gitmez ve eski uygulamada bunu
+  gösteren ya da geri açan bir anahtar yoktur (yeni APK'dan geri açılır). Hiç yeni APK kullanmamış hesap bugünkü gibi
+  her bildirimi alır. Seviye düşüşü eski APK'da yine yalnız telefon bildirimi olarak gelir.
 - Telefonda denenmedi; sunucu (`notify-prefs.test.mjs`) ve uygulama (`notify-prefs.test.ts`) testleri geçiyor.
 
 ## Ayarlar sadeleştirmesi (27 Kasım 2026)

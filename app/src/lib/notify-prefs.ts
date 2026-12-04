@@ -20,3 +20,16 @@ export function parseNotify(raw: unknown, now = Date.now()): ServerNotify | null
 
 /** Snooze hours the app offers (the server takes 0 to 168). */
 export const SNOOZE_HOURS = [1, 8, 24] as const;
+
+type NoticeSwitches = { snoozeUntil: number; notifySocial: boolean; notifyFinance: boolean; notifyTypes: Record<string, boolean> };
+/**
+ * Whether the store's notify hides a notice of `kind` from the Bildirimler list. The snooze holds all but security and
+ * finance; `type` makes the notice follow that switch (live, invite) instead of Sosyal or Ödeme, as the server's push
+ * does (a followed room opening, a room invite); `always` (an account notice such as a level drop) is never hidden.
+ */
+export function noticeMuted(s: NoticeSwitches, kind: string, opts: { always?: boolean; type?: string } | undefined, now: number): boolean {
+  if (opts?.always) return false;
+  if (s.snoozeUntil > now && kind !== 'security' && kind !== 'finance') return true;
+  if (opts?.type) return !(s.notifyTypes[opts.type] ?? true);
+  return (kind === 'social' && !s.notifySocial) || (kind === 'finance' && !s.notifyFinance);
+}

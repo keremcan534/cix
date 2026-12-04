@@ -147,4 +147,19 @@ describe('Bildirim tercihleri', () => {
     assert.ok(calls > 40, `bildirim çağrıları bulundu (${calls})`);
     assert.deepEqual(missing, []);
   });
+
+  test('asistanlık teklifi Ajans anahtarına, aile susturması zorunluya bağlı', async () => {
+    const { categoryOf } = await import('../notify-prefs.mjs');
+    const dir = path.join(import.meta.dirname, '..');
+    const line = (f, needle) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').find((l) => l.includes('notify(') && l.includes(needle));
+    const kindOf = (l) => (l.match(/\bkind: '([a-z_]+)'/) ?? l.match(/\btype: '([a-z_]+)'/))[1];
+    const offer = line('agency-assistants.mjs', 'seni asistan yapmak istiyor');
+    assert.ok(offer, 'teklif bildirimi bulundu');
+    assert.match(offer, /type: 'assistant_removal'/, 'eski uygulamalar için tür aynı');
+    assert.equal(categoryOf(kindOf(offer)), 'agency');
+    const mute = line('family-chat.mjs', 'susturuldun');
+    assert.ok(mute, 'susturma bildirimi bulundu');
+    assert.match(mute, /type: 'family_chat'/, 'eski uygulamalar için tür aynı');
+    assert.equal(categoryOf(kindOf(mute)), 'required');
+  });
 });

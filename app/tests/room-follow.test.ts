@@ -181,8 +181,8 @@ describe('Takip edilen oda açıldı bildirimi', () => {
     ];
     const { notices, mark } = roomInviteNotices(invites, null, NOW);
     assert.deepEqual(notices, [
-      { kind: 'social', icon: 'mic', title: 'Oda daveti', body: 'Ada seni "Karaoke" odasına davet ediyor', href: '/oda/room-1' },
-      { kind: 'social', icon: 'mic', title: 'Takip ettiğin oda açıldı', body: '"Gece Sohbeti" odası şimdi açık', href: '/oda/room-2' },
+      { kind: 'social', icon: 'mic', title: 'Oda daveti', body: 'Ada seni "Karaoke" odasına davet ediyor', href: '/oda/room-1', type: 'invite' },
+      { kind: 'social', icon: 'mic', title: 'Takip ettiğin oda açıldı', body: '"Gece Sohbeti" odası şimdi açık', href: '/oda/room-2', type: 'live' },
     ]);
     assert.equal(mark, Date.parse(at(2)));
     assert.deepEqual(roomInviteNotices(invites, mark, NOW).notices, [], 'bir kez söylenir');
