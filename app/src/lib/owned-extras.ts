@@ -1,0 +1,49 @@
+// Sticker packs and mic effects I own, as the server has them (server/api/economy.mjs GET /api/economy `items`:
+// { sku: 'pack-<id>', kind: 'sticker' } and { sku: '<animation id>', kind: 'micfx' }). In live mode these lists on the
+// phone follow the server on every read: a staff grant, an event reward or a purchase on another phone opens here, a
+// revoked or expired one closes. A purchase on this phone still waiting for its answer stays open until it settles.
+// Pure (no React, no storage), so the tests run it.
+
+/** The parts of a bag item this needs (lib/bag-core BagItem). */
+type Item = { sku: string; kind: string; until: number | null };
+
+export type OwnedExtras = { packs: string[]; micfx: string[] };
+
+const PACK_ID = /^[a-z0-9-]{1,35}$/;
+
+/**
+ * The sticker pack ids and mic effect ids among `items`, read at the server's time `at`: one already over (an older
+ * server may list it) and malformed rows are left out. Null for no list (a failed or malformed read): keep what there is.
+ */
+export function ownedExtrasOf(items: unknown, at: number): OwnedExtras | null {
+  if (!Array.isArray(items)) return null;
+  const packs = new Set<string>();
+  const micfx = new Set<string>();
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue;
+    const x = raw as Partial<Item>;
+    if (typeof x.sku !== 'string' || typeof x.kind !== 'string') continue;
+    if (typeof x.until === 'number' ? !(x.until > at) : x.until !== null) continue;
+    if (x.kind === 'sticker' && x.sku.startsWith('pack-') && PACK_ID.test(x.sku.slice(5))) packs.add(x.sku.slice(5));
+    else if (x.kind === 'micfx' && x.sku) micfx.add(x.sku);
+  }
+  return { packs: [...packs], micfx: [...micfx] };
+}
+
+/** How long a purchase on this phone stays open without the server listing it, if its answer never comes. */
+export const PENDING_MS = 5 * 60_000;
+
+/**
+ * What the phone holds after a read: the server's list, plus `keep` (always open without buying: the app's own free
+ * packs, free mic effects) that this phone has, plus purchases here whose answer hasn't come yet (`pending`: id → when,
+ * on the phone's clock). Everything else the phone had is gone.
+ */
+export function mergeOwned(had: ReadonlySet<string>, server: readonly string[], keep: (id: string) => boolean, pending: ReadonlyMap<string, number>, now: number): Set<string> {
+  const out = new Set(server);
+  for (const id of had) if (keep(id)) out.add(id);
+  for (const [id, at] of pending) if (now - at < PENDING_MS && now >= at) out.add(id);
+  return out;
+}
+
+/** The same set (no re-render) or a new one. */
+export const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));

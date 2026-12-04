@@ -35,6 +35,8 @@ import {
   parseSteps,
   parseStory,
   parseXpPage,
+  appendXpPage,
+  xpDayText,
   proposalConditions,
   taskProgressText,
   memoryTitle,
@@ -299,5 +301,22 @@ describe('Oda, sohbet ve Bizim Hikâyemiz (Faz 5)', () => {
     assert.equal(parseStory(null), null);
     assert.equal(parseMine({ id: 7, partner: person('b') })?.story, null, 'eski sunucu');
     assert.equal(memoryTitle(parseMemory({ id: 9, kind: 'story', data: { chapter: 2, title: 'Birlikte İlk Adımlar' } })!), 'Bizim Hikâyemiz 2. bölüm: Birlikte İlk Adımlar');
+  });
+
+  test('Tüm geçmiş: sayfalar birleşir, kayan satır bir kez görünür; günü Türkçe', () => {
+    const ev = (id: number) => ({ id, source: 'visit', label: 'Ziyaret', xp: 5, coins: null, day: '2026-12-04', at: null });
+    const first = parseXpPage({ events: [ev(9), ev(8), ev(7)], next: 30 });
+    assert.equal(first.next, 30);
+    // Points earned meanwhile pushed row 7 onto the next page too.
+    const second = parseXpPage({ events: [ev(7), ev(6), { id: 'x', xp: 1 }], next: null });
+    const all = appendXpPage(first.events, second.events);
+    assert.deepEqual(all.map((e) => e.id), [9, 8, 7, 6]);
+    assert.equal(second.next, null);
+    assert.deepEqual(appendXpPage([], [ev(1), ev(1)]).map((e) => e.id), [1]);
+    assert.equal(xpDayText({ day: '2026-12-04', at: null }), '4 Aralık 2026');
+    // No day: the time, in Türkiye (21:30 UTC is the next day there).
+    assert.equal(xpDayText({ day: null, at: '2026-01-31T21:30:00.000Z' }), '1 Şubat 2026');
+    assert.equal(xpDayText({ day: 'dün', at: null }), '');
+    assert.equal(xpDayText({ day: null, at: 'x' }), '');
   });
 });

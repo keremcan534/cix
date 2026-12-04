@@ -22,6 +22,11 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 - **Profil:** sesli tanıtım ve "odada" kapağın sağında birer düğme; odadaki düğme o odaya götürür, eski kartlar kalktı.
 - **Haftalık bonus:** en az 10.000 elmas kuralı ve bonus tablosu Yayıncı Merkezi'ndeki kartta.
 
+## 4 Aralık 2026: çıkartma paketleri, mikrofon efektleri, ilişki geçmişi (yeni APK)
+
+- **Çıkartma paketleri ve mikrofon efektleri:** sahip olunanlar artık sunucudan gelir. Yetkilinin verdiği (ya da ödül olarak gelen) paket ve efekt emoji panelinde ve mağazada açılır; geri alınan ya da süresi biten kapanır. Panel açılınca liste en çok dakikada bir yenilenir. Eski APK'da yetkilinin verdiği paket ve efekt hâlâ kilitli görünür.
+- **İlişki Merkezi › Tüm geçmiş:** "Son kazanılan deneyim" kartında "Tüm geçmiş" bağlantısı; bütün İDP satırları 30'ar 30'ar, "Daha fazla" ile. Telefonda denenmeli.
+
 ---
 
 ## Paket 1'de düzelenler
