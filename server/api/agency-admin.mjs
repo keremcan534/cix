@@ -47,7 +47,7 @@ import {
   validateSetting,
 } from './agency-lib.mjs';
 import { activityJobs } from './agency-activity.mjs';
-import { correctSettledWeek, levelName, settleLevels } from './agency-levels.mjs';
+import { correctSettledWeek, lateFixPrefix, levelName, settleLevels } from './agency-levels.mjs';
 import { levelFor } from './agency-level-rules.mjs';
 import { weekStartOf } from './host-bonus-rules.mjs';
 import {
@@ -761,9 +761,20 @@ export const agencyAdminRoutes = {
             OR id IN (SELECT agency_id FROM agency_ledger WHERE kind = 'difference' AND ref = 'referral:' || $3::text || ':' || $2::text) ORDER BY id FOR KEY SHARE`,
         [id, k?.agency_id ?? null, week],
       );
-      await c.query('SELECT 1 FROM agency_ledger WHERE commission_id = $1 ORDER BY id FOR UPDATE', [id]);
-      const rows = await c.query('SELECT l.* FROM agency_ledger l WHERE l.commission_id = $1 AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id', [id]);
-      if (!rows.rowCount) throw new HttpError(404, 'Ters kaydı yapılacak komisyon yok');
+      // Then its settled week, if any (as correctSettledWeek locks it): a reversal of another income of the week writing
+      // this one's late correction rows (lateFixPrefix) has committed them before they are read below.
+      if (k) await c.query('SELECT 1 FROM agency_level_weeks WHERE agency_id = $1 AND week_start = $2 FOR UPDATE', [k.agency_id, week]);
+      // Its own rows, and those of a late income's level correction (correctSettledWeek, written when another income
+      // of its week was reversed): they come back with it, or its level difference would be taken back twice.
+      const late = k ? lateFixPrefix(week, id) : null;
+      const own = 'l.commission_id = $1 OR (l.agency_id = $2::uuid AND starts_with(l.ref, $3))';
+      await c.query(`SELECT 1 FROM agency_ledger l WHERE ${own} ORDER BY id FOR UPDATE`, [id, k?.agency_id ?? null, late]);
+      const rows = await c.query(`SELECT l.* FROM agency_ledger l WHERE (${own}) AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id`, [
+        id,
+        k?.agency_id ?? null,
+        late,
+      ]);
+      if (!rows.rows.some((l) => Number(l.commission_id) === id)) throw new HttpError(404, 'Ters kaydı yapılacak komisyon yok');
       const period = periodOf(new Date(), x.s.commission_period);
       const reversals = new Map();
       for (const l of rows.rows) {
@@ -772,13 +783,16 @@ export const agencyAdminRoutes = {
         await notice(c, l.agency_id, 'ledger', 'Komisyon ters kaydı', `${d4(l.amount)} elmaslık kayıt düzeltildi: ${reason}`);
       }
       // The agency assistant's part of it goes back from their wallet, as the owner's 'assistant' row is reversed above.
-      const assistants = await reverseAssistantShares(c, id, period, reversals);
+      // With a late correction's 'assistant' row, its assistant ledger row (agency_ledger_id) comes back too.
+      const assistants = await reverseAssistantShares(c, id, period, reversals, [...reversals.keys()]);
       // The BD's row on it (a platform-paid item) comes off too: a negative row, once (its ref).
       const bdRows = await c.query(
         `INSERT INTO bd_ledger (bd_id, agency_id, commission_id, basis, rate, amount, period, ref)
-         SELECT bd_id, agency_id, NULL, -basis, rate, -amount, $2, 'reversal:' || commission_id || ':' || bd_id FROM bd_ledger WHERE commission_id = $1
+         SELECT bd_id, agency_id, NULL::bigint, -basis, rate, -amount, $2, 'reversal:' || commission_id || ':' || bd_id FROM bd_ledger WHERE commission_id = $1
+         UNION ALL
+         SELECT bd_id, agency_id, NULL::bigint, -basis, rate, -amount, $2, 'reversal:' || ref FROM bd_ledger WHERE starts_with(ref, $3)
          ON CONFLICT DO NOTHING RETURNING amount`,
-        [id, period],
+        [id, period, late],
       );
       const bd = d4(bdRows.rows.reduce((s, r) => s + Number(r.amount), 0));
       // Its week already settled: the level top-up it fed, with the assistant's, the BD's and the referral parent's parts.
@@ -912,8 +926,11 @@ export const agencyAdminRoutes = {
        */
       const closedDebt = async () => {
         if ((await c.query('SELECT status FROM agencies WHERE id = $1', [p.agency_id])).rows[0]?.status !== 'closed') return;
-        // Held against a reversal writing its rows meanwhile (their key check shares the agency's row).
-        await c.query('SELECT 1 FROM agencies WHERE id = $1 FOR NO KEY UPDATE', [p.agency_id]);
+        // FOR UPDATE, so a reversal can't write its rows between this check and the payout's step: commissions/reverse
+        // takes the agency FOR KEY SHARE first (and the rows' key checks KEY SHARE), which only FOR UPDATE conflicts
+        // with. Either it committed before (its negative rows are seen here) or it waits until this decision commits.
+        // Same order as the reversal (the agency, then rows and accounts); only a closed agency, which earns nothing.
+        await c.query('SELECT 1 FROM agencies WHERE id = $1 FOR UPDATE', [p.agency_id]);
         const r = await c.query('SELECT coalesce(sum(amount), 0) AS debt FROM agency_ledger WHERE agency_id = $1 AND payout_id IS NULL AND amount < 0', [p.agency_id]);
         const debt = d4(r.rows[0].debt);
         if (debt < 0)

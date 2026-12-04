@@ -2,7 +2,7 @@
 // agency-levels.mjs correctSettledWeek) against a real Postgres: the week's level is worked out again without it,
 // and the level top-up, the assistant's share of it, the BD's part and the referral parent's share all come back
 // in new rows (append-only), so every party ends where the week without the reversed income would have left it.
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { rnd, startApi } from './harness.mjs';
@@ -30,10 +30,20 @@ async function account(name, gender = 'Kadın') {
 const agencySum = async (id) => num((await q('SELECT coalesce(sum(amount), 0) AS n FROM agency_ledger WHERE agency_id = $1', [id]))[0].n);
 const assistantSum = async (userId) => num((await q('SELECT coalesce(sum(amount), 0) AS n FROM agency_assistant_ledger WHERE user_id = $1', [userId]))[0].n);
 const bdSum = async (bdId) => num((await q('SELECT coalesce(sum(amount), 0) AS n FROM bd_ledger WHERE bd_id = $1', [bdId]))[0].n);
+// correctSettledWeek itself, run again in a test (as the API runs it, against the test database).
+let core;
+const levels = async () => {
+  for (const k of ['PGHOST', 'PGPORT', 'POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB', 'LIVEKIT_KEYS']) if (h.env[k] !== undefined) process.env[k] = h.env[k];
+  core = await import('../core.mjs');
+  return import('../agency-levels.mjs');
+};
+after(async () => {
+  await core?.db.end().catch(() => {});
+});
 const diamondsOf = async (id) => num((await q('SELECT diamonds FROM users WHERE id = $1', [id]))[0].diamonds);
 
 describe('Kapanmış haftanın gelirine ters kayıt', () => {
-  let admin, stranger, P, A, B, helper, bd, s1, s2, b1, b2, legit, fake, bLegit, bFake, L, bdL, l1, lFake;
+  let admin, stranger, P, A, B, helper, bd, s1, s2, b1, b2, legit, fake, bLegit, bFake, L, bdL, l1, lFake, late, M, mHelper, m1, mFake;
 
   test('kurulum: seviyeler, referans ajans, BD, asistan; hafta kapanır', async () => {
     admin = await account('Merkez', null);
@@ -97,6 +107,21 @@ describe('Kapanmış haftanın gelirine ters kayıt', () => {
     for (const s of [l1, l2]) ok(await s.post('/api/agency/join', { code: code3, method: 'code' }));
     await income(l1, 20_000);
     lFake = await income(l2, 600_000);
+
+    // A fourth, for a late income brought by an agency assistant (50 %).
+    const owner4 = await account('Sahip Dört', null);
+    M = ok(await admin.post('/api/admin/agency/create', { name: `Asistanlı ${rnd(3)}`, owner: owner4.id })).agency;
+    const code4 = (await q('SELECT code FROM agencies WHERE id = $1', [M.id]))[0].code;
+    mHelper = await account('Asistan İki');
+    ok(await mHelper.post('/api/agency/join', { code: code4, method: 'code' }));
+    let H2 = ok(await owner4.post('/api/agency/assistants/add', { id: M.id, user: mHelper.id, pct: 50 })).assistant;
+    H2 = ok(await mHelper.post('/api/agency/assistants/offer/answer', { assistantId: H2.id, answer: 'accept' })).assistant;
+    const m2 = await account('Me İki');
+    m1 = await account('Me Bir');
+    ok(await m1.post('/api/agency/join', { code: H2.code, method: 'code' }), 'asistanın koduyla');
+    ok(await m2.post('/api/agency/join', { code: code4, method: 'code' }));
+    await income(m1, 20_000);
+    mFake = await income(m2, 600_000);
 
     ok(await admin.post('/api/admin/agency/levels/run', { at: new Date(Date.now() + 7 * 86400e3).toISOString() }));
     const [w] = await q('SELECT level_key, adjustment FROM agency_level_weeks WHERE agency_id = $1', [A.id]);
@@ -164,7 +189,7 @@ describe('Kapanmış haftanın gelirine ters kayıt', () => {
 
   test('hafta kapandıktan sonra hesaplanan gelir de yeni seviyeye iner (ajans ve BD)', async () => {
     // L's week settled at Zirve (60 %): 20.000 and 600.000. A late income of that week is written at 60 % at once.
-    const late = ok(await admin.post('/api/admin/agency/income', { streamer: l1.id, type: 'gift', diamonds: 3_000, ref: ref() }), 'geç gelir').commission;
+    late = ok(await admin.post('/api/admin/agency/income', { streamer: l1.id, type: 'gift', diamonds: 3_000, ref: ref() }), 'geç gelir').commission;
     assert.equal(late.totalRate, 0.6);
     assert.equal((await q('SELECT level_week FROM agency_commissions WHERE id = $1', [late.id]))[0].level_week, null);
     assert.equal(await agencySum(L.id), 620_000 * 0.6 + 1_800);
@@ -179,5 +204,52 @@ describe('Kapanmış haftanın gelirine ters kayıt', () => {
     // Once only.
     refused(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: lFake.id, reason: 'Tekrar' }), 404);
     assert.equal(await agencySum(L.id), 11_500);
+  });
+
+  test('geç gelirin kendisi de ters kaydedilirse seviye farkı ikinci kez alınmaz (ajans ve BD)', async () => {
+    // Its own rows come back at 60 % (−1.800), and its −300 correction with them (+300): 20.000 × 50 % is left.
+    ok(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: late.id, reason: 'O da hatalı' }), 'geç gelirin ters kaydı');
+    assert.equal(await agencySum(L.id), 10_000);
+    assert.equal(await bdSum(bdL.id), 500);
+    refused(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: late.id, reason: 'Tekrar' }), 404);
+    assert.deepEqual([await agencySum(L.id), await bdSum(bdL.id)], [10_000, 500]);
+  });
+
+  test('asistanın getirdiği geç gelir: düzeltme ve ters kaydı asistanın payını da bir kez düzeltir', async () => {
+    // M's week settled at Zirve: m1's 20.000 at 60 % = 12.000, half of it the assistant's.
+    assert.equal(await assistantSum(mHelper.id), 6_000);
+    const mLate = ok(await admin.post('/api/admin/agency/income', { streamer: m1.id, type: 'gift', diamonds: 3_000, ref: ref() }), 'geç gelir').commission;
+    assert.equal(mLate.totalRate, 0.6);
+    assert.equal(await assistantSum(mHelper.id), 6_900);
+    const r = ok(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: mFake.id, reason: 'Sahte gelir' }), 'ters kayıt');
+    // Üst (50 %): m1's 10.000 and the late 1.500, each half the assistant's.
+    assert.deepEqual([r.week.rateAfter, r.week.late, r.week.lateIncomes, r.week.assistant], [0.5, -300, 1, -1_150]);
+    assert.deepEqual([await agencySum(M.id), await assistantSum(mHelper.id), await diamondsOf(mHelper.id)], [5_750, 5_750, 5_750]);
+
+    // correctSettledWeek run again (twice) for the same reversal: nothing more moves.
+    const { correctSettledWeek } = await levels();
+    const [k] = await q('SELECT id, agency_id, occurred_at, level_week::text AS level_week FROM agency_commissions WHERE id = $1', [mFake.id]);
+    const [{ period }] = await q("SELECT period FROM agency_ledger WHERE agency_id = $1 AND kind = 'reversal' ORDER BY id DESC LIMIT 1", [M.id]);
+    const rows = async () => num((await q('SELECT (SELECT count(*) FROM agency_ledger) + (SELECT count(*) FROM agency_assistant_ledger) + (SELECT count(*) FROM bd_ledger) AS n'))[0].n);
+    const before = await rows();
+    for (let i = 0; i < 2; i++) {
+      const c = await h.sql.connect();
+      try {
+        await c.query('BEGIN');
+        const again = await correctSettledWeek(c, k, period, 'Tekrar', admin.id);
+        await c.query('COMMIT');
+        assert.deepEqual([again.level, again.late, again.assistant, again.bd, again.referral], [0, 0, 0, 0, 0], `${i + 1}. tekrar`);
+      } finally {
+        c.release();
+      }
+      assert.equal(await rows(), before, 'yeni satır yok');
+      assert.deepEqual([await agencySum(M.id), await assistantSum(mHelper.id), await diamondsOf(mHelper.id)], [5_750, 5_750, 5_750]);
+    }
+
+    // The late income reversed: its own rows (agency 900, assistant 900) and its correction (−150 each) come back.
+    ok(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: mLate.id, reason: 'O da hatalı' }), 'geç gelirin ters kaydı');
+    assert.deepEqual([await agencySum(M.id), await assistantSum(mHelper.id), await diamondsOf(mHelper.id)], [5_000, 5_000, 5_000]);
+    refused(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: mLate.id, reason: 'Tekrar' }), 404);
+    assert.deepEqual([await agencySum(M.id), await assistantSum(mHelper.id)], [5_000, 5_000]);
   });
 });

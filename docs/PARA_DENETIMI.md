@@ -115,7 +115,9 @@ Bunların hepsi otomatik testlerle denendi.
      sayılmadan yeniden hesaplanıyor; yani o haftanın gerçek gelirlerinin fazladan aldığı fark da geri alınıyor.
      Bunu istemezseniz söyleyin, yalnız sahte gelirin kendi farkını geri alacak şekilde daraltırız. Hafta kapandıktan
      sonra hesaplanan (geç) gelirler haftanın eski, yüksek oranıyla yazılmıştı; seviye düşünce onların farkı da
-     ajanstan, asistandan ve BD'den geri alınıyor.
+     ajanstan, asistandan ve BD'den geri alınıyor. Bu fark her geç gelir için ayrı yazılıyor: geç gelirin kendisi
+     de sonradan ters kaydedilirse farkı kendi satırlarıyla birlikte geri veriliyor, yani iki kez alınmıyor (ilk
+     sürümde ajans, asistan ve BD farkı iki kez kaybediyordu; test aynı dosyada).
    - **Bağımsız ajansın haftası kapanmıyordu (hata):** Referans payı hesaplanırken üst ajansı olmayan ajans için boş
      bir üst ajansa satır yazılmaya çalışılıyor, haftanın kapanışı hata verip duruyordu (komisyonsuz ilk hafta
      bittikten sonra her bağımsız ajansta). Düzeltildi.
