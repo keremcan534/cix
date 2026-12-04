@@ -103,6 +103,7 @@ import { momentRoutes } from './moments.mjs';
 import { oneOnOneRoutes, startCallSweep, stopCallSweep } from './one-on-one.mjs';
 import { callLogRoutes } from './call-log.mjs';
 import { privacyRoutes, startPrivacyPerks, stopPrivacyPerks } from './privacy.mjs';
+import { notifyPrefsRoutes } from './notify-prefs.mjs';
 import { purchaseRoutes } from './purchases.mjs';
 import { pkRoutes } from './pk.mjs';
 import { crossPkRoutes } from './pk-cross.mjs';
@@ -424,6 +425,7 @@ const routes = {
   ...systemNoticeRoutes,
   ...oneOnOneRoutes,
   ...privacyRoutes,
+  ...notifyPrefsRoutes,
   ...callLogRoutes,
   ...eventRoutes,
   ...momentRoutes,

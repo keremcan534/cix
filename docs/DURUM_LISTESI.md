@@ -577,6 +577,29 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   "PK öncesi + PK'da alınan" gösterilir. Mikrofonda cilvesi en yüksek olan kişinin yüzünün sol üstünde sürekli bir taç durur (eşitlikte ikisinde de; hediye yokken taç yok). Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
 - Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`) ve uygulama testleri geçiyor.
 
+## Bildirim ayarları sunucuda (Aralık 2026, yeni APK)
+
+- Ayarlar › Bildirimler'deki anahtarlar ve "Bildirimleri ertele" artık hesapta saklanıyor ve **telefona gelen
+  bildirimleri** de durduruyor (önceden yalnız uygulama içindeki listeyi süzüyordu, sunucu bildirimleri hepsini
+  gönderiyordu). Erteleme sunucunun saatiyle işler, hesabın bütün telefonlarına geçer.
+- Anahtarlar: **Sosyal** (mesaj, takip, ziyaret, hediye, Anlar yorumu, bağ, koruma, aile sohbeti), **Takip ettiğin
+  odalar açılınca**, **Davetler** (oda, PK, aile), **Etkinlik hatırlatmaları**, **Ajans bildirimleri** (asistanlık
+  teklifleri, pay değişiklikleri). Ödeme ve hak ediş, hesap, güvenlik, aramalar ve ekibin zorunlu duyuruları hiç
+  kapanmaz ve ertelenmez.
+- **Hayran kulübü** anahtarı kalktı: böyle bir bildirim yoktu, anahtar hiçbir şeyi değiştirmiyordu. "Takip ettiklerin
+  canlı yayında" da gerçekte "takip ettiğin oda açıldı" bildirimini yönettiği için adı değişti.
+- **Seviye düşüşü** (VIP, Cömertlik, Yankı) artık uygulamadaki Bildirimler listesinde de görünüyor ("VIP 5 → VIP 4: 30
+  gündür jeton yüklemedin…"); dokununca seviye sayfası açılır. İlk açılışta son 7 günün düşüşleri gelir.
+- Uygulama içindeki Bildirimler listesi de aynı anahtarlara uyar: "Takip ettiğin oda açıldı" yalnız **Takip ettiğin
+  odalar açılınca**, oda davetleri yalnız **Davetler** kapanınca gizlenir (Sosyal'i kapatmak onları gizlemez).
+- Aile sohbetinde susturulma bildirimi bir yaptırım olduğu için hiç kapanmaz ve ertelenmez (aile sohbeti mesajları
+  Sosyal'e bağlı kalır).
+- Eski APK: kendi anahtarları eskisi gibi yalnız telefondaki listeyi süzer. Seçimler hesaba ait: kullanıcı yeni APK'da
+  bir türü kapatır ya da ertelerse, aynı hesaptaki eski APK'lı telefonlara da o bildirim gitmez ve eski uygulamada bunu
+  gösteren ya da geri açan bir anahtar yoktur (yeni APK'dan geri açılır). Hiç yeni APK kullanmamış hesap bugünkü gibi
+  her bildirimi alır. Seviye düşüşü eski APK'da yine yalnız telefon bildirimi olarak gelir.
+- Telefonda denenmedi; sunucu (`notify-prefs.test.mjs`) ve uygulama (`notify-prefs.test.ts`) testleri geçiyor.
+
 ## Ayarlar sadeleştirmesi (27 Kasım 2026)
 
 Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:

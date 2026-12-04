@@ -16,6 +16,8 @@ import { resumePurchases } from '@/lib/live/billing';
 import { resumeVip } from '@/lib/live/vip';
 import { loadBlocks, loadFollowing } from '@/lib/live/blocks';
 import { checkNewFollowers } from '@/lib/live/follows';
+import { checkLevelDrops } from '@/lib/live/level-drops';
+import { loadNotifyPrefs } from '@/lib/live/notify-prefs';
 import { checkRoomInvites } from '@/lib/live/room-social';
 import { lineOpen, onLine, startLiveLine } from '@/lib/live/live-line';
 import { refreshVisitors, visitLineNotice } from '@/lib/live/visitors';
@@ -79,6 +81,7 @@ export function LiveSync() {
     let again = false;
     let resumed = false;
     let invitesDue = false;
+    let dropsDue = false;
     // When the timer runs next (lib/live/pace): about a minute while the live line is open (it nudges a run the
     // moment something happens) and in the background (the line is closed there, and a room's keep-alive keeps
     // this timer going); while the line is down in the app, 3 s at first, then slower up to 30 s.
@@ -121,6 +124,8 @@ export function LiveSync() {
             .catch(() => {});
           // So are the Gizlilik and "Kimler ulaşabilir" choices (lib/live/privacy).
           void loadPrivacy((k, v) => alive && appRef.current.setSetting(k, v)).catch(() => {});
+          // And Ayarlar › Bildirimler: the switches and the snooze the server applies to pushes (lib/live/notify-prefs).
+          void loadNotifyPrefs({ put: (k, v) => alive && appRef.current.setSetting(k, v), types: (p) => alive && appRef.current.patchNotifyTypes(p) }).catch(() => {});
           await refreshEarnings();
           // The daily spending limit, so the store's own check knows it before the first spend (lib/live/spend-limit).
           void refreshSpendLimit();
@@ -141,10 +146,16 @@ export function LiveSync() {
           resumed = false;
           void checkNewFollowers((n) => alive && appRef.current.notify(n)).catch(() => {});
         }
-        // Room invites from accounts I follow (server/api/room-social.mjs), unless I turned invite notices off.
+        // Room invites from accounts I follow (server/api/room-social.mjs) and followed rooms opening: each follows its
+        // own switch (Davetler, Takip ettiğin odalar açılınca), as the server's push does, not Sosyal.
         if (alive && (tick % 4 === 0 || invitesDue)) {
           invitesDue = false;
-          void checkRoomInvites((n) => alive && appRef.current.settings.notifyTypes.invite && appRef.current.notify(n)).catch(() => {});
+          void checkRoomInvites((n, type) => alive && appRef.current.notify(n, { type })).catch(() => {});
+        }
+        // My level drops (VIP, Cömertlik, Yankı) in the Bildirimler list: an account notice, never muted (lib/live/level-drops).
+        if (alive && (tick % 16 === 0 || dropsDue)) {
+          dropsDue = false;
+          void checkLevelDrops((n) => alive && appRef.current.notify(n, { always: true })).catch(() => {});
         }
       } catch (e) {
         if (e instanceof SignInAgain) {
@@ -197,6 +208,7 @@ export function LiveSync() {
       }
       if (e.type === 'follow' || e.type === 'reconnected') resumed = true;
       if (e.type === 'room_invite' || e.type === 'reconnected') invitesDue = true;
+      if (e.type === 'level_drop' || e.type === 'reconnected') dropsDue = true;
       void run();
     });
     const sub = AppState.addEventListener('change', (s) => {
