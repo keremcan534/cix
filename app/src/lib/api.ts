@@ -1193,6 +1193,13 @@ export const myPrivacy = () => call<{ privacy: ServerPrivacy }>('GET', '/api/me/
 export const myPrivacyAll = () => call<{ privacy: ServerPrivacy; perks?: unknown }>('GET', '/api/me/privacy');
 /** Changes some settings; the answer is all of them as the server has them now. */
 export const updatePrivacy = (patch: Partial<ServerPrivacy>) => call<{ privacy: ServerPrivacy }>('PATCH', '/api/me/privacy', patch).then((r) => r.privacy);
+// Ayarlar › Bildirimler on the account (server/api/notify-prefs.mjs); lib/notify-prefs parses the answers.
+export const notifyPrefs = () => call<{ notify?: unknown }>('GET', '/api/me/notify').then((r) => r.notify);
+/** Changes some switches or the snooze (snoozeHours 0 ends it); the answer is all of them as the server has them now. */
+export const setNotifyPrefs = (patch: { social?: boolean; live?: boolean; invites?: boolean; agency?: boolean; snoozeHours?: number }) =>
+  call<{ notify?: unknown }>('PATCH', '/api/me/notify', patch).then((r) => r.notify);
+/** My own level drops, newest first (server/api/levels-admin.mjs); lib/level-drop-notices parses them. */
+export const myLevelDrops = () => call<{ drops?: unknown }>('GET', '/api/levels/drops').then((r) => r.drops);
 /** Someone I follow or who follows me; `online` and `lastSeenAt` only as far as they (and I) show them. */
 export type ServerFriend = UserCard & { iFollow: boolean; followsMe: boolean; online: boolean; lastSeenAt: string | null };
 export const myFriends = () => call<{ friends: ServerFriend[] }>('GET', '/api/me/friends').then((r) => r.friends);

@@ -188,8 +188,11 @@ type AppState = {
   // settings, notifications, support
   settings: Settings;
   setSetting: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
+  /** Changes some of Bildirimler's switches, keeping the others as they are now (answers that arrive together). */
+  patchNotifyTypes: (p: Partial<Settings['notifyTypes']>) => void;
   notifications: Notice[];
-  notify: (n: Omit<Notice, 'id' | 'time' | 'read'>) => void;
+  /** `always`: an account notice the server never mutes (a level drop): no snooze or switch here hides it either. */
+  notify: (n: Omit<Notice, 'id' | 'time' | 'read'>, opts?: { always?: boolean }) => void;
   markNotificationsRead: () => void;
   /** One notice was opened. */
   markNoticeRead: (id: string) => void;
@@ -737,10 +740,10 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
 
   // Read the ref, not `settings`: timers and room intervals call a notify captured renders ago, and a snooze or
   // mute the user set since then must still hold.
-  const notify = (n: Omit<Notice, 'id' | 'time' | 'read'>) => {
+  const notify = (n: Omit<Notice, 'id' | 'time' | 'read'>, opts?: { always?: boolean }) => {
     const cur = settingsRef.current;
     const snoozed = cur.snoozeUntil > Date.now() && n.kind !== 'security' && n.kind !== 'finance';
-    const muted = snoozed || (n.kind === 'social' && !cur.notifySocial) || (n.kind === 'finance' && !cur.notifyFinance);
+    const muted = !opts?.always && (snoozed || (n.kind === 'social' && !cur.notifySocial) || (n.kind === 'finance' && !cur.notifyFinance));
     if (muted) return;
     setNotifications((l) => [{ ...n, id: uid(), time: now(), read: false }, ...l].slice(0, 100));
   };
@@ -1008,6 +1011,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
 
     settings,
     setSetting: (k, v) => setSettings((s) => ({ ...s, [k]: v })),
+    patchNotifyTypes: (p) => setSettings((s) => ({ ...s, notifyTypes: { ...s.notifyTypes, ...p } })),
     notifications,
     notify,
     markNotificationsRead: () => setNotifications((l) => l.map((n) => ({ ...n, read: true }))),
