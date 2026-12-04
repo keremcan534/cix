@@ -557,7 +557,8 @@ export async function liftSanction(actor, s, why) {
     why,
   ]);
   if (!r.rowCount) throw new HttpError(409, 'Bu yaptırım zaten kaldırılmış');
-  await audit(db, { actor: actor.id, role: actor.role, action: 'lift', sanction: s.id, target: s.user_id, device: s.device_registry_id, detail: { reason: why, wasLive: live(s) } });
+  // room: a room mute's room, so the room's Moderasyon geçmişi (room-modlog.mjs) lists its lifting too.
+  await audit(db, { actor: actor.id, role: actor.role, action: 'lift', sanction: s.id, target: s.user_id, device: s.device_registry_id, detail: { reason: why, wasLive: live(s), ...(s.room_id ? { room: s.room_id } : {}) } });
   if (MUTES.includes(s.sanction_type)) await refreshVoice(s.user_id);
   return sanctionRow(db, s.id);
 }

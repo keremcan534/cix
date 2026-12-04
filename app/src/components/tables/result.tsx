@@ -49,7 +49,8 @@ function lines(t: GameTable): string[] {
   return [0, 1].map((s) => `${side(s)}: kart ${r.cards[s]} · çok kart ${r.most[s]} · pişti ${r.pisti[s]} = ${r.total[s]}`);
 }
 
-export function Result({ t, onAgain, onLeave, busy }: { t: GameTable; onAgain: () => void; onLeave: () => void; busy: boolean }) {
+/** `top`: where it starts, under the table's bar, which stays usable (put the table away, its menu). */
+export function Result({ t, top = 0, onAgain, onLeave, busy }: { t: GameTable; top?: number; onAgain: () => void; onLeave: () => void; busy: boolean }) {
   const { height } = useWindowDimensions();
   const { fx, still } = useTableFx();
   const [v] = useState(() => new Animated.Value(still ? 1 : 0));
@@ -57,13 +58,15 @@ export function Result({ t, onAgain, onLeave, busy }: { t: GameTable; onAgain: (
     if (!still) Animated.spring(v, { toValue: 1, friction: 7, tension: 70, useNativeDriver: true }).start();
   }, [v, still]);
   const left = useSecondsLeft(t.done ? null : t.endsAt);
+  // A short phone (360 × 640): a smaller cup leaves the scores room.
+  const short = height - top < 640;
   const seated = t.mySeat >= 0;
   const won = seated && t.winners.includes(t.mySeat);
   const order = t.seats.map((_, i) => i).sort((a, b) => t.scores[b] - t.scores[a]);
   const finish = t.game === 'okey' ? t.pub?.finish : null;
   const okey = t.game === 'okey' && t.pub ? okeyFace(t.pub.indicator) : 0;
   return (
-    <View style={r.scrim}>
+    <View style={[r.scrim, { top }]}>
       {won && fx && <GoldRain height={height} />}
       <Animated.View style={[r.cardBox, { opacity: v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }]}>
         <LinearGradient colors={RIM} locations={[0, 0.3, 0.75, 1]} style={r.rim}>
@@ -71,10 +74,10 @@ export function Result({ t, onAgain, onLeave, busy }: { t: GameTable; onAgain: (
             <LinearGradient colors={['#4A1430', '#200A16', '#12060C']} style={StyleSheet.absoluteFill} />
             <LinearGradient colors={[`${TONE[t.game].light}55`, 'rgba(0,0,0,0)']} style={r.top} />
             <EdgeLight strength={0.5} />
-            <Image source={won || t.done ? ART.trophy : ART.rosette} fadeDuration={0} style={r.prize} />
+            <Image source={won || t.done ? ART.trophy : ART.rosette} fadeDuration={0} style={[r.prize, short && r.prizeShort]} />
             <Text style={r.title}>{title(t)}</Text>
             <Text style={r.sub}>{t.done ? 'Oyun bitti' : matchText(t)}</Text>
-            <ScrollView style={{ flexGrow: 0, maxHeight: Math.max(180, height * 0.46) }} contentContainerStyle={{ gap: 8 }}>
+            <ScrollView style={{ flexGrow: 0, maxHeight: Math.max(150, (height - top) * (short ? 0.5 : 0.42)) }} contentContainerStyle={{ gap: 8 }}>
               {finish && finish.melds.length > 0 && (
                 <View style={r.melds}>
                   {finish.melds.map((m, i) => (
@@ -150,6 +153,7 @@ const r = StyleSheet.create({
   place: { width: 18, color: GOLD.base, fontSize: 14, lineHeight: 18, fontFamily: fonts.display },
   face: { width: 36, height: 36, borderRadius: 18 },
   prize: { width: 92, height: 92, alignSelf: 'center' },
+  prizeShort: { width: 60, height: 60 },
   name: { flex: 1, color: '#FFFFFF', fontSize: 14, lineHeight: 18, fontWeight: '700' },
   got: { color: '#7DEBB4', fontSize: 13, lineHeight: 17, fontWeight: '800' },
   score: { minWidth: 34, textAlign: 'right', color: GOLD.light, fontSize: 18, lineHeight: 22, fontFamily: fonts.display },

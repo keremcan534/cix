@@ -109,6 +109,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/withdrawals',
   'POST /api/admin/withdrawals/start',
   'POST /api/admin/withdrawals/decide',
+  // The numbers (counts, diamonds, USD, TL by status; Turkey days), Para çekme's cards.
+  'GET /api/admin/withdrawals/summary',
   // Yayıncı haftalık bonusu (host-bonus.mjs): the weeks, one week's bonuses, a skipped week paid, a bonus taken back.
   'GET /api/admin/host-bonus',
   'POST /api/admin/host-bonus/pay',
@@ -339,6 +341,9 @@ export const PANEL_ROUTES = new Set([
   // Jeton Noktası (jeton.mjs): turning an account into a bank or back, selling a bank its stock.
   'POST /api/admin/jeton/bank',
   'POST /api/admin/jeton/wholesale',
+  // A wrong wholesale taken back (its unsold part), and the banks' figures for a period (read-only).
+  'POST /api/admin/jeton/wholesale/reverse',
+  'GET /api/admin/jeton/summary',
   // Yönetim jeton yüklemesi: management's loads to people and taking a wrong one back (the panel's Süper yönetici).
   'GET /api/admin/jeton/loads',
   'POST /api/admin/jeton/load',
@@ -406,6 +411,12 @@ export async function panelUser(panel) {
   }
   return { ...row, role: 'admin', name, session_scope: 'full', panel };
 }
+
+/**
+ * A super admin: a panel user whose panel role is Süper yönetici (X-Panel-User role 'super_admin'), or an admin acting
+ * in the app itself (not through the panel; the owners' own accounts). For the safeguards only they switch off.
+ */
+export const superAdmin = (u) => u?.role === 'admin' && (!u.panel || u.panel.role === 'super_admin');
 
 /** What an audit row says about a panel action (custom-gifts.mjs adds it to its own rows). */
 export const panelDetail = (u) => (u?.panel ? { panelUser: u.panel } : {});

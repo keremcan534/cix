@@ -11,7 +11,7 @@ export const EXPORTED = [
   'family_messages', 'family_checkins', 'family_chest_claims', 'family_log', 'family_transfers', 'family_invite_links', 'family_reads', 'family_prefs', 'family_mutes', 'family_rooms', 'family_score_events', 'family_day_counts', 'family_day_peers', 'family_task_claims', 'family_challenges', 'family_member_owned', 'family_chest_opens', 'family_monument_seen', 'family_suspicions', 'bonds', 'relationship_members', 'relationship_prefs', 'agencies', 'agency_streamers',
   'agency_requests', 'agency_transfers', 'agency_messages', 'profile_visits', 'reports', 'user_sanctions', 'sanction_appeals',
   'contact_refusals', 'team_notices', 'team_notice_seen', 'support_tickets', 'support_messages', 'data_exports',
-  'profile_extras', 'profile_photos', 'privacy_settings', 'call_history_cleared', 'room_mic_invites', 'room_polls',
+  'profile_extras', 'profile_photos', 'privacy_settings', 'notify_settings', 'call_history_cleared', 'room_mic_invites', 'room_polls',
   'room_poll_votes', 'room_follower_invites', 'room_follows', 'room_open_notices',
   'backpack_items', 'backpack_moves', 'referral_codes', 'referrals', 'room_decor',
   'events', 'event_reservations', 'event_participants', 'event_reminders_sent', 'event_reminder_optout',

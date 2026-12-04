@@ -104,6 +104,7 @@ import { momentRoutes } from './moments.mjs';
 import { oneOnOneRoutes, startCallSweep, stopCallSweep } from './one-on-one.mjs';
 import { callLogRoutes } from './call-log.mjs';
 import { privacyRoutes, startPrivacyPerks, stopPrivacyPerks } from './privacy.mjs';
+import { notifyPrefsRoutes } from './notify-prefs.mjs';
 import { purchaseRoutes } from './purchases.mjs';
 import { pkRoutes } from './pk.mjs';
 import { crossPkRoutes } from './pk-cross.mjs';
@@ -135,6 +136,7 @@ import { eventRoutes, startEventSweep, stopEventSweep } from './events.mjs';
 import { roomSocialRoutes } from './room-social.mjs';
 import { startTables, stopTables, tableRoutes } from './tables.mjs';
 import { roomFollowRoutes } from './room-follow.mjs';
+import { roomModlogRoutes } from './room-modlog.mjs';
 import { roomMemberRoutes } from './room-members.mjs';
 import { roomOwnerRoutes } from './room-owner.mjs';
 import { roomContribRoutes } from './room-contrib.mjs';
@@ -426,6 +428,7 @@ const routes = {
   ...systemNoticeRoutes,
   ...oneOnOneRoutes,
   ...privacyRoutes,
+  ...notifyPrefsRoutes,
   ...callLogRoutes,
   ...eventRoutes,
   ...momentRoutes,
@@ -444,6 +447,7 @@ const routes = {
   ...roomSocialRoutes,
   ...tableRoutes,
   ...roomFollowRoutes,
+  ...roomModlogRoutes,
   ...roomMemberRoutes,
   ...roomOwnerRoutes,
   ...roomContribRoutes,

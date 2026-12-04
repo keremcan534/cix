@@ -178,6 +178,7 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="iliski/gorevler" />
           <Stack.Screen name="iliski/anilar" />
           <Stack.Screen name="iliski/koleksiyon" />
+          <Stack.Screen name="iliski/gecmis" />
           <Stack.Screen name="koruma/index" />
           <Stack.Screen name="koruma/kurallar" />
           <Stack.Screen name="kabile/index" />

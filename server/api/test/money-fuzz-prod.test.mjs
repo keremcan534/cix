@@ -132,7 +132,8 @@ describe('Para: ödeme yapan sunucuda aynı anda rastgele işlemler', () => {
     const requestIn = async (processing) => (await q(`SELECT id, user_id, processing_by FROM withdrawals WHERE status = 'pending' AND (processing_at IS NOT NULL) = ANY($1::boolean[]) ORDER BY random() LIMIT 1`, [processing]))[0];
     const decide = (label, x, body, a = pick(admins)) => [label, 'POST', '/api/admin/withdrawals/decide', { id: Number(x.id), ...body }, a.session];
     const startPay = (x, a = pick(admins)) => ['çekim ödemeye alma', 'POST', '/api/admin/withdrawals/start', { id: Number(x.id) }, a.session];
-    const paid = (x) => decide('çekim ödendi', x, { approve: true, note: 'Havale yapıldı', ...(random() < 0.2 && { payUsdTry: 48 }) });
+    // Two people (withdraw_two_person): mostly someone other than the starter; now and then the starter (refused).
+    const paid = (x) => decide('çekim ödendi', x, { approve: true, note: 'Havale yapıldı', ...(random() < 0.2 && { payUsdTry: 48 }) }, random() < 0.15 ? pick(admins) : pick(admins.filter((a) => a.user.id !== x.processing_by)));
     const reject = (x) => decide('çekim reddi', x, { approve: false, note: 'Bilgiler eksik', force: random() < 0.5 });
     const cancel = (x) => ['çekim iptali', 'POST', '/api/wallet/withdrawals/cancel', { id: Number(x.id) }, personOf(x.user_id).session];
 

@@ -33,7 +33,8 @@ export const TableStrip = memo(function TableStrip({ roomId, onOpen }: { roomId:
       <LinearGradient colors={RIM} locations={[0, 0.3, 0.75, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={c.rim}>
         <View style={c.strip}>
           <View style={StyleSheet.absoluteFill}>
-            <Image source={COVER[brief.game]} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
+            {/* A 900-pixel picture in a 58-high strip that stays in the room: decoded at the strip's size (Android). */}
+            <Image source={COVER[brief.game]} resizeMode="cover" resizeMethod="resize" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
           </View>
           <LinearGradient colors={[TONE[brief.game].felt[2], `${TONE[brief.game].felt[2]}CC`, `${TONE[brief.game].felt[2]}33`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
           <EdgeLight strength={0.45} />

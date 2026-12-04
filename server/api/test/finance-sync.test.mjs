@@ -4,10 +4,11 @@
 import { describe, test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { readFile } from 'node:fs/promises';
 
 import { fakeStores } from './fake-stores.mjs';
 import { rnd, startApi } from './harness.mjs';
-import { eventsOf } from '../finance-sync.mjs';
+import { commissionReversalOf, eventsOf } from '../finance-sync.mjs';
 
 // The panel stand-in: keeps what it got, answers like the real one (created / duplicate / error per event).
 const panel = { events: [], keys: new Set(), down: false, refuse: null, apiKeys: new Set() };
@@ -143,6 +144,39 @@ describe('Finans paneline aktarım', () => {
     assert.equal((await call('GET', '/api/admin/finance-sync', null, b.session))[0], 403);
   });
 
+  test('0 TL üretim promosyon olarak, geri alınan üretim satışının iadesi olarak gider; takılı kalmış 0 TL satış yeniden kurulur', async () => {
+    const admin = await signUp('Finans Yöneticisi');
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
+    const bank = await signUp('Finans Bankası');
+    await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: true }, admin.session), 'banka');
+    await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 3000, paymentRef: 'BEDAVA-1', priceTl: 0, ref: rnd(6) }, admin.session), 'bedava üretim');
+    const paid = (await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 10_000, paymentRef: 'URETIM-F', priceTl: 1000, ref: rnd(6) }, admin.session), 'üretim')).transfer;
+    // The free lot was made first, so the 2.000 sold come out of it; all 10.000 of the paid one come back.
+    const buyer = await signUp('Finans Alıcısı');
+    await ok(call('POST', '/api/jeton/transfer', { to: buyer.user.id, coins: 2000, ref: rnd(8) }, bank.session), 'satış');
+    const back = await ok(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: paid.id, reason: 'Yanlış tutar' }, admin.session), 'geri al');
+    assert.deepEqual([back.coins, back.priceTl], [10_000, 1000]);
+    const got = await until(() => {
+      const e = of(bank.user.id);
+      return panel.events.some((x) => x.type === 'refund' && x.reason === 'Toptan üretim geri alındı' && e.some((p) => p.idempotency_key === x.original_key)) ? e : null;
+    });
+    assert.deepEqual(got.filter((e) => e.type === 'promotion').map((e) => [e.campaign_ref, e.coins]), [['toptan_ucretsiz', 3000]]);
+    const sale = got.find((e) => e.type === 'purchase');
+    assert.deepEqual([sale.channel, sale.amount, sale.coins], ['jeton_noktasi', '1000.00', 10_000]);
+    const refund = panel.events.find((x) => x.type === 'refund' && x.original_key === sale.idempotency_key);
+    assert.deepEqual([refund.amount, refund.coins_recovered], ['1000.00', 10_000]);
+
+    // A 0 TL wholesale refused before the fix sits in finance_sync_failed as a purchase of 0.00: migration 208 rebuilds
+    // it as the promotion the feed sends now, and it goes at once.
+    const key = `ledger-${900_000_000 + Math.floor(Math.random() * 1e6)}`;
+    const stuck = { idempotency_key: key, occurred_at: '2026-11-20T10:00:00.000Z', type: 'purchase', user_ref: bank.user.id, channel: 'jeton_noktasi', amount: '0.00', currency: 'TRY', coins: 777, product_ref: 'toptan' };
+    await h.sql.query("INSERT INTO finance_sync_failed (key, ledger_id, event, error, next_try) VALUES ($1, NULL, $2, 'amount pozitif olmalı', now() + interval '1 day')", [key, JSON.stringify(stuck)]);
+    await h.sql.query(await readFile(new URL('../migrations/208_jeton_toptan_ucretsiz.sql', import.meta.url), 'utf8'));
+    const sent = await until(() => panel.events.find((e) => e.idempotency_key === key));
+    assert.deepEqual(sent, { idempotency_key: key, occurred_at: '2026-11-20T10:00:00.000Z', type: 'promotion', user_ref: bank.user.id, coins: 777, campaign_ref: 'toptan_ucretsiz' });
+    await until(async () => (await h.sql.query('SELECT 1 FROM finance_sync_failed WHERE key = $1', [key])).rowCount === 0);
+  });
+
   test('uzun süren bir para işlemi, ondan sonra yazılan satırlar gönderilse de panelden kaçmaz', async () => {
     const a = await signUp('Uzun A');
     const b = await signUp('Uzun B');
@@ -270,6 +304,34 @@ describe('Finans paneline aktarım', () => {
     const back = (await h.sql.query("SELECT id, created_at FROM ledger WHERE user_id = $1 AND currency = 'diamond' AND reason = 'İade: hediye elması geri alındı'", [host.user.id])).rows[0];
     const reversal = panel.events.find((e) => e.type === 'gift_reversal' && e.original_key === gift.idempotency_key);
     assert.deepEqual(reversal, { idempotency_key: `ledger-${back.id}`, occurred_at: new Date(back.created_at).toISOString(), type: 'gift_reversal', original_key: gift.idempotency_key, coins: 300, reason: 'refund' });
+  });
+
+  test('kilidi açılmış hediye elması iadede geri alınamazsa ajans payı panelde de geri alınır; yayıncının kazancı kalır', async () => {
+    const buyer = await signUp('Geç İade Alıcı');
+    const star = await streamer('Geç İade Yıldız');
+    const solo = await signUp('Geç İade Ajanssız');
+    const boss = await admin('Geç İade Yönetici');
+    const p = await buy(buyer);
+    await ok(call('POST', '/api/wallet/gift', { to: star.user.id, amount: 300, ref: rnd(6) }, buyer.session), 'açılacak hediye');
+    await h.sql.query("UPDATE diamond_locks SET unlock_at = now() - interval '1 minute' WHERE user_id = $1", [star.user.id]);
+    await ok(call('POST', '/api/wallet/gift', { to: star.user.id, amount: 200, ref: rnd(6) }, buyer.session), 'kilitli hediye');
+    await ok(call('POST', '/api/wallet/gift', { to: solo.user.id, amount: 100, ref: rnd(6) }, buyer.session), 'ajanssız hediye');
+    await h.sql.query("UPDATE diamond_locks SET unlock_at = now() - interval '1 minute' WHERE user_id = $1", [solo.user.id]);
+    await caughtUp();
+    const gifts = panel.events.filter((e) => e.type === 'gift' && e.sender_ref === buyer.user.id);
+    const open = gifts.find((g) => g.publisher_ref === star.user.id && g.coins === 300);
+    const locked = gifts.find((g) => g.publisher_ref === star.user.id && g.coins === 200);
+    const r = await ok(call('POST', '/api/admin/purchases/refund', { purchase: Number(p.id) }, boss.session), 'iade');
+    assert.deepEqual([r.diamonds, r.unrecoveredDiamonds], [200, 400]);
+    await until(() => panel.keys.has(`refund-${p.id}`));
+    await caughtUp();
+    const back = panel.events.filter((e) => e.type === 'commission_reversal' && e.idempotency_key.startsWith(`refund-${p.id}-k`));
+    assert.equal(back.length, 1, 'yalnız ajanslı yayıncının açılmış hediyesi');
+    assert.deepEqual([back[0].original_key, back[0].coins, back[0].reason], [open.idempotency_key, 300, 'refund']);
+    assert.ok(panel.events.some((e) => e.type === 'gift_reversal' && e.original_key === locked.idempotency_key && e.coins === 200), 'kilitli olan hediyenin geri alınması');
+    // Sent once: a later round finds the refund sent.
+    await caughtUp();
+    assert.equal(panel.events.filter((e) => e.type === 'commission_reversal' && e.idempotency_key === back[0].idempotency_key).length, 1);
   });
 
   test("Google'ın ters ibrazı chargeback olarak gider", async () => {
@@ -417,6 +479,26 @@ describe('Defter satırı → panel olayı', () => {
     assert.deepEqual(eventsOf(row({ currency: 'game', amount: 50, reason: 'Oyun' })), []);
   });
 
+  test('0 TL toptan üretim satış değil promosyondur (panel 0 tutarlı satışı reddeder); hep aynı olay kurulur', () => {
+    const free = row({ currency: 'coin', amount: 50_000, channel: 'toptan', detail: { transfer: 3, priceTl: 0 } });
+    assert.deepEqual(eventsOf(free), [{ idempotency_key: 'ledger-7', occurred_at: '2026-11-01T10:00:00.000Z', type: 'promotion', user_ref: 'u1', coins: 50_000, campaign_ref: 'toptan_ucretsiz' }]);
+    assert.deepEqual(eventsOf(free), eventsOf(free));
+    // A price of 1 kuruş is a sale.
+    assert.equal(eventsOf(row({ currency: 'coin', amount: 10, channel: 'toptan', detail: { priceTl: 0.01 } }))[0].type, 'purchase');
+  });
+
+  test('geri alınan toptan üretim o satışın iadesidir (payı kadar); bedava üretiminki ve eski üretiminki ayrı', () => {
+    const back = (detail) => row({ id: 9, currency: 'coin', amount: -6000, channel: 'toptan', reason: 'Toptan üretim geri alındı', detail: { transfer: 5, reverses: 3, lots: [], ...detail } });
+    assert.deepEqual(eventsOf(back({ wholesaleLedger: 4, priceTl: 600, wholesalePriceTl: 1000 })), [
+      { idempotency_key: 'ledger-9', occurred_at: '2026-11-01T10:00:00.000Z', type: 'refund', original_key: 'ledger-4', amount: '600.00', coins_recovered: 6000, reason: 'Toptan üretim geri alındı' },
+    ]);
+    // Free stock (sent as a promotion) or a share under a kuruş: the coins leave as a spend.
+    for (const d of [{ wholesaleLedger: 4, priceTl: 0, wholesalePriceTl: 0 }, { wholesaleLedger: 4, priceTl: 0, wholesalePriceTl: 1000 }])
+      assert.deepEqual(eventsOf(back(d)).map((e) => [e.type, e.item_ref, e.coins]), [['coin_spend', 'toptan_geri_alindi', 6000]]);
+    // A wholesale made before its price went to finance sent nothing; neither does its take-back.
+    assert.deepEqual(eventsOf(back({})), []);
+  });
+
   test('ücretli mesaj hediye, arama dakikası arama olarak; kazananın elmas satırı ikinci kez gitmez', () => {
     const [m] = eventsOf(row({ currency: 'coin', amount: -240, counterparty: 'star', reason: 'Mesaj ücreti', ref: 'msg:5', detail: { oneOnOne: 'message', message: 5 } }));
     assert.deepEqual([m.type, m.sender_ref, m.publisher_ref, m.coins, m.gift_ref], ['gift', 'u1', 'star', 240, 'mesaj_ucreti']);
@@ -488,6 +570,19 @@ describe('Defter satırı → panel olayı', () => {
     assert.deepEqual(dia({ o_id: 31, o_reason: 'Hediye alındı: Gül', o_play: true }).map((e) => e.type), ['refund']);
   });
 
+  test('iadenin geri alamadığı hediye elması için yalnız ajans ve BD payı geri gider', () => {
+    const at = '2026-11-01T10:00:00.000Z';
+    const k = (x) => commissionReversalOf({ id: 9, amount: 500, taken: 0, o_id: 31, o_reason: 'Hediye alındı: Gül', o_play: false, ...x }, 42, at);
+    // Its lock had opened: nothing taken back, all of it.
+    assert.deepEqual(k(), { type: 'commission_reversal', idempotency_key: 'refund-42-k9', occurred_at: at, original_key: 'ledger-31', coins: 500, reason: 'refund' });
+    // Still locked but the streamer had spent part: the rest (the part taken back went as gift_reversal).
+    assert.equal(k({ taken: 350 }).coins, 150);
+    assert.equal(k({ taken: 500 }), null, 'hepsi geri alındı');
+    assert.equal(k({ o_play: true }), null, 'test jetonu: panel kazanç yazmadı');
+    assert.equal(k({ o_id: null, o_reason: null }), null, 'kazanç olarak gitmemiş');
+    assert.equal(k({ o_id: 33, o_reason: 'Görüntülü arama', op_id: 32, op_detail: { oneOnOne: 'video_call' } }).original_key, 'ledger-32');
+  });
+
   test('test satın almasının iadesi geri alınan jetonu harcama olarak gönderir; hediye elması için bir şey gitmez', () => {
     for (const x of [{ platform: 'test' }, { platform: 'android', p_sandbox: true }]) {
       const [t] = eventsOf(row({ currency: 'coin', amount: -1500, reason: 'İade: satın alınan jeton geri alındı', detail: { purchase: 44 }, ...x }));
@@ -501,8 +596,11 @@ describe('Defter satırı → panel olayı', () => {
     const bag = eventsOf(row({ id: 60, user_id: 'star', currency: 'diamond', amount: 300, counterparty: 'u1', reason: 'Çanta hediyesi alındı: Gül', ref: 'r1-in', gift_id: 'g1', gift_room: 'oda1', agency_ref: 'ag1', play: false }));
     assert.deepEqual(bag, [
       { type: 'bonus_grant', idempotency_key: 'ledger-60-canta', occurred_at: at, user_ref: 'u1', coins: 300, campaign_ref: 'canta_hediyesi' },
-      { idempotency_key: 'ledger-60', occurred_at: at, type: 'gift', sender_ref: 'u1', publisher_ref: 'star', coins: 300, gift_ref: 'g1', room_ref: 'oda1', agency_ref: 'ag1' },
+      // The app pays the agency nothing on a bag gift: the panel books her earning without agency or BD shares.
+      { idempotency_key: 'ledger-60', occurred_at: at, type: 'gift', sender_ref: 'u1', publisher_ref: 'star', coins: 300, gift_ref: 'g1', room_ref: 'oda1', agency_ref: 'ag1', commission: false },
     ]);
+    // A paid gift carries no such mark.
+    assert.equal(eventsOf(row({ id: 61, user_id: 'star', currency: 'diamond', amount: 300, counterparty: 'u1', reason: 'Hediye alındı: Gül', ref: 'r2-in', gift_id: 'g1', agency_ref: 'ag1' }))[0].commission, undefined);
     const [v] = eventsOf(row({ currency: 'coin', amount: -5000, reason: 'VIP yükseltme koruma dönemi', detail: { vipExtend: { days: 7 } } }));
     assert.deepEqual([v.type, v.coins, v.item_ref], ['coin_spend', 5000, 'vip_uzatma']);
     const [g] = eventsOf(row({ currency: 'coin', amount: 400, reason: 'Bulmaca: bahis iadesi', ref: 'gp:prov1:tx9', detail: { lots: [{ lot: 3, channel: 'google', amount: 400 }] } }));

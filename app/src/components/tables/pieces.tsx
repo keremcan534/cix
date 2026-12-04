@@ -89,7 +89,7 @@ export const Card = memo(function Card({ id, w, dim }: { id: number; w: number; 
       </View>
       {court ? (
         <View style={{ position: 'absolute', right: w * 0.06, left: w * 0.34, top: h * 0.05, bottom: h * 0.05, borderRadius: r * 0.7, overflow: 'hidden' }}>
-          <Image source={COURT[red ? 'red' : 'black'][rank]} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
+          <Image source={COURT[red ? 'red' : 'black'][rank]} resizeMode="cover" resizeMethod="resize" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
           <View style={[StyleSheet.absoluteFill, { borderRadius: r * 0.7, borderWidth: 1, borderColor: GOLD.mid }]} />
         </View>
       ) : (
@@ -108,7 +108,7 @@ export const Card = memo(function Card({ id, w, dim }: { id: number; w: number; 
 export const CardBack = memo(function CardBack({ w }: { w: number }) {
   return (
     <View style={[p.card, { width: w, height: cardHeight(w), borderRadius: w * 0.12 }]}>
-      <Image source={ART.back} style={{ width: w, height: cardHeight(w), borderRadius: w * 0.12 }} />
+      <Image source={ART.back} resizeMethod="resize" fadeDuration={0} style={{ width: w, height: cardHeight(w), borderRadius: w * 0.12 }} />
     </View>
   );
 });

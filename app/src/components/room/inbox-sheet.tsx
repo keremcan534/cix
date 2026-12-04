@@ -22,6 +22,7 @@ import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { callsAvailable, liveCalls, loadProfile } from '@/lib/live';
 import { isLiveUser } from '@/lib/live/messages';
 import { useSheetMax } from '@/lib/sheet-space';
+import { usePresenceVersion } from '@/lib/presence';
 import { useApp } from '@/store';
 import { SCRIM, colors, semantic } from '@/theme';
 
@@ -36,6 +37,8 @@ export function InboxSheet({ visible, onClose }: { visible: boolean; onClose: ()
   const [openId, setOpenId] = useState<string | null>(null);
   const stage = useGiftStage();
   const convs = conversations.filter((c) => !blocked.has(c.userId));
+  // Who is online (the dots, the header) as the server said it on the last sync (lib/presence).
+  const presence = usePresenceVersion();
   const close = () => {
     setOpenId(null);
     onClose();
@@ -138,6 +141,7 @@ export function InboxSheet({ visible, onClose }: { visible: boolean; onClose: ()
               <Text style={[s.dim, { paddingHorizontal: 16 }]}>Odadan çıkmadan cevap ver; oda arkada devam eder.</Text>
               <FlatList
                 data={convs}
+                extraData={presence}
                 keyExtractor={(c) => c.id}
                 contentContainerStyle={{ paddingVertical: 8 }}
                 ListEmptyComponent={<Text style={[s.dim, { textAlign: 'center', paddingTop: 40 }]}>Henüz mesajın yok.</Text>}
