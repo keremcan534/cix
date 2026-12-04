@@ -118,6 +118,7 @@ describe('nothing saved', () => {
         'global_gift_min_price',
         'global_gift_gap_seconds',
         'global_gift_fx_on',
+        'free_gift_daily',
         ...['dance_on', 'dance_level_2', 'dance_level_3', 'dance_level_4', 'dance_level_5', 'dance_drop_minutes'],
         ...['support_ai_on', 'support_ai_total_usd', 'support_ai_daily_usd'],
         ...['auto_chat_off', 'auto_daily', 'quick_daily', 'opener_daily', 'auto_gap_minutes', 'auto_man_daily', 'auto_man_gap_minutes', 'auto_quiet_cut', 'auto_new_days', 'auto_new_weight', 'auto_reply_weight'],

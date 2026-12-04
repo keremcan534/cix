@@ -67,7 +67,8 @@ describe('Çarşı: çerçeveyi Ses halkasına taşı', () => {
     assert.notEqual(await status(call('POST', '/api/shop/buy', { sku: 'fr-ocean', price: 300, ref: `al2-${Date.now()}` }, user.session)), 200);
     await ok(call('POST', '/api/shop/buy', { sku: j.item.id, price: 300, ref: `al3-${Date.now()}` }, user.session), 'halkayı al');
 
-    assert.equal(await status(call('POST', '/api/admin/shop/move', { id: 'fr-ocean', to: 'wave' }, adm.session)), 409, 'ikinci kez taşınmaz');
+    // Moved again (no limit since 4 Dec 2026): refused only while a wave of its name is there.
+    assert.equal(await status(call('POST', '/api/admin/shop/move', { id: 'fr-ocean', to: 'wave' }, adm.session)), 409, 'aynı adda halka varken taşınmaz');
     const a = (await h.sql.query("SELECT actor, detail FROM audit_events WHERE action = 'shop.move' AND detail->>'item' = $1", [j.item.id])).rows[0];
     assert.equal(a.actor, adm.user.id);
     assert.equal(a.detail.from, 'fr-ocean');

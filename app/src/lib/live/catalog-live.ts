@@ -187,7 +187,8 @@ export function parseRemoteGifts(list: unknown): RemoteGift[] {
     const name = typeof g.name === 'string' ? g.name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
     const price = g.price;
     const cat = CATS.find((c) => c === g.cat);
-    if (!name || !cat || typeof price !== 'number' || !Number.isSafeInteger(price) || price < 1 || price > PRICE_MAX) continue;
+    // 0: Ücretsiz hediye (the server lists it only for this app, free=1).
+    if (!name || !cat || typeof price !== 'number' || !Number.isSafeInteger(price) || price < 0 || price > PRICE_MAX) continue;
     if (typeof g.icon !== 'string' || !ICON_URL.test(g.icon)) continue;
     const svip = typeof g.minSvip === 'number' && Number.isInteger(g.minSvip) && g.minSvip > 0 && g.minSvip <= 15 ? g.minSvip : 0;
     // Rütbe shelf: its lowest tier (1–5); one without a readable tier isn't offered (the server would refuse it).
@@ -214,7 +215,7 @@ export function parseAppGifts(list: unknown): Record<string, AppGiftEdit> {
     const base = typeof g.id === 'string' ? COMPILED.get(g.id) : undefined;
     if (!base || g.custom === true || Object.hasOwn(out, base.id)) continue;
     const name = typeof g.name === 'string' ? g.name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
-    const price = typeof g.price === 'number' && Number.isSafeInteger(g.price) && g.price >= 1 && g.price <= PRICE_MAX ? g.price : base.price;
+    const price = typeof g.price === 'number' && Number.isSafeInteger(g.price) && g.price >= 0 && g.price <= PRICE_MAX ? g.price : base.price;
     const cat = CATS.find((c) => c === g.cat) ?? base.cat ?? 'hot';
     const svip = typeof g.minSvip === 'number' && Number.isInteger(g.minSvip) && g.minSvip >= 0 && g.minSvip <= 15 ? g.minSvip : (base.minSvip ?? 0);
     const emoji = typeof g.emoji === 'string' && g.emoji.trim() && g.emoji.length <= 16 ? g.emoji.trim() : base.emoji;
@@ -609,7 +610,7 @@ export function fetchLiveCatalog(): Promise<unknown> {
       // marks=1&marks=2: Profil izleri with the kinds and minutes (Muzip hediyeler); a server before kinds reads the
       // first and answers as for the G7 app (hours, no kinds: the app's own pictures and the gifts' badges).
       // bondlooks=1: Bağ işaretleri as staff designed them (server/api/bond-looks.mjs).
-      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1`, { signal: ctrl.signal });
+      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1`, { signal: ctrl.signal });
       if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
       const body: unknown = await res.json();
       fetchedAt = Date.now();

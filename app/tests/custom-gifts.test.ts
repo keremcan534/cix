@@ -40,7 +40,7 @@ describe('Yöneticinin hediyeleri: katalog', () => {
     const c = parseLiveCatalog(
       body([
         custom('a1'),
-        custom('a2', { price: 0 }),
+        custom('a2', { price: -1 }),
         custom('a3', { price: 1.5 }),
         custom('a4', { cat: 'yok' }),
         custom('a5', { icon: 'javascript:alert(1)' }),
