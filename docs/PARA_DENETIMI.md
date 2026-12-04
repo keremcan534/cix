@@ -142,6 +142,28 @@ Bunların hepsi otomatik testlerle denendi.
      Artık panelin Jeton Noktası sayfasında seçilen dönem için banka banka ve toplam görünüyor, bugünkü bakiyelerle
      birlikte (`GET /api/admin/jeton/summary`).
 
+10. **Odadan çıkarılan kişi o odaya hediye göndermeye devam edebiliyordu (açık, Aralık 2026):**
+   - Oda sahibi birini çıkarsa da o kişi dışarıdan hediye göndermeyi sürdürebiliyordu: hediye sahnede görünüyor,
+     Oda roketine yakıt oluyor (roket ödülünü bile kazanabiliyordu), PK'da puan sayılıyor, global hediye ülke
+     duyurusunda odanın adını geçiriyordu. Çantam'dan gönderim de aynıydı.
+   - Düzeltme: Çıkarılan (süreli ya da kara listede) kişinin o odaya hediyesi 403 ile reddediliyor, hiçbir şey düşmüyor.
+     Çıkarılmadan önce gitmiş bir gönderimin tekrarı yine tekrar olarak dönüyor. Odada bulunmak şart koşulmadı:
+     bağlantısı kopup gelen birinin hediyesi reddedilmesin diye. Ücretli oda animasyonu (Hareketli) da aynı biçimde
+     reddediliyor; böylece çıkarılan kişi sahneye dışarıdan hiçbir şey gönderemiyor.
+   - Çantam'da aynı isteğin iki kopyası arasında yasak gelirse, ikinci kopya hata değil ilk kopyanın tekrarını alıyor
+     (telefon giden bir hediyeyi gitmedi sanmasın diye).
+   - Test: `test/gift-room-ban.test.mjs`.
+11. **Çantam isteğinin kimliğiyle ücretli hediye "gönderildi" görünüyordu (hata):**
+   - Aynı istek kimliğiyle önce Çantam'dan, sonra ücretli hediye gönderilince sunucu "gitti (tekrar)" diyordu, oysa
+     jeton düşmemiş, alıcıya bir şey gitmemişti. Para kaymıyordu; telefon yanlış bilgi gösteriyordu.
+   - Düzeltme: Bu durumda 409 "Geçersiz istek kimliği"; tekrar yalnız gerçekten ücretli giden hediyeye sayılıyor.
+12. **Mağaza alımının defter kimliği istemcinin kullanabileceği biçimdeydi (açık):**
+   - Kimlik `buy_<özet>` biçimindeydi; kişi kendi sipariş numarasından bunu hesaplayıp önce küçük bir Çevir'de
+     kullanırsa, o satın alma hiç yüklenemiyor, her denemede "Sunucu hatası" alıyordu (Google 3 gün sonra parayı iade
+     ediyordu). Kimse para kazanmıyordu ama alım kayboluyordu.
+   - Düzeltme: Yeni alımlar `buy:<özet>` ile yazılıyor; `:` hiçbir istemci isteğinde kabul edilmiyor. Eski alımlar eski
+     kimlikleriyle kalıyor, tekrarları satın alma satırından bulunuyor.
+
 ## Kalanlar
 
 **30 Kasım 2026:** yukarıdaki düzeltmelerde geçen oda çantası ve şans hediyesi sunucudan ve veritabanından

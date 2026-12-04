@@ -140,6 +140,17 @@ export const liveKitRoom = (room) => {
   return m ? `oda-${m[1]}` : null;
 };
 
+/** Whether `userId` is banned from server room `roomId` now (rooms.mjs bans); false outside a server room. */
+export async function roomBanned(q, roomId, userId) {
+  if (!roomId) return false;
+  return (await q.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [roomId, userId])).rowCount > 0;
+}
+
+// The paid gift a sender's ref made: a Çantam send (backpack_moves 'send') has a gift event under the same unique
+// (sender, ref) but is no paid gift, so its ref never reads as a paid gift's replay.
+const PAID_GIFT_OF_REF = `SELECT g.id, g.total FROM gift_events g WHERE g.sender = $1 AND g.ref = $2
+  AND NOT EXISTS (SELECT 1 FROM backpack_moves m WHERE m.user_id = g.sender AND m.source = 'send' AND m.ref = g.ref)`;
+
 /**
  * Tells everyone in the room's voice connection about a paid gift. Best effort: never slows or fails the gift.
  */
@@ -256,6 +267,9 @@ export const giftRoutes = {
       // off right after it (social.mjs: its clearMarks waits for these locks), one before it refuses the gift. After the
       // ref check: a retry of a gift that went through before the block gets its replay.
       if (await blockedBetween(u.id, to, c)) throw new HttpError(403, 'Bu kişiye hediye gönderemezsin');
+      // Banned from this server room: no stage, rocket, PK or banner from outside it. After the ref check, so a retry
+      // of a gift that went through before the ban gets its replay. Presence isn't required (it lags joins).
+      if (await roomBanned(c, liveKitRoom(room)?.slice(4), u.id)) throw new HttpError(403, 'Bu odadan çıkarıldığın için buraya hediye gönderemezsin');
       // After the ref check: a retry of a gift that went through before the hide gets its replay, not a 400.
       if (s.giftsHidden.has(gift.id)) throw new HttpError(400, 'Bu hediye artık yok');
       // Yakında (custom-gifts.mjs giftSoon): shown greyed to a newer app; an older one, which offers it, is told.
@@ -328,7 +342,9 @@ export const giftRoutes = {
     });
     // once() keys on (sender, coin, ref), which spends, bonds and Jeton Noktası share: only a gift of this ref is
     // this gift's replay. Another feature's ref is refused, so a success always means the gift went.
-    if (out.replay && !(await db.query('SELECT 1 FROM gift_events WHERE sender = $1 AND ref = $2', [u.id, b.ref])).rowCount) throw new HttpError(409, 'Geçersiz istek kimliği');
+    // A Çantam send (backpack.mjs) shares gift_events' (sender, ref) but is no paid gift: refused, not a replay.
+    const sent = out.replay ? (await db.query(PAID_GIFT_OF_REF, [u.id, b.ref])).rows[0] : null;
+    if (out.replay && !sent) throw new HttpError(409, 'Geçersiz istek kimliği');
     // The room XP it held reaches the owner (before the answer, so a room read after it has the new level).
     if (!out.replay && xpOwner) levelUp = await addHeldRoomXp(xpOwner, [eventId]);
     // In a room the recipient sees it on stage; elsewhere (profile, chat) they get a notification.
@@ -358,7 +374,6 @@ export const giftRoutes = {
     if (!out.replay) return { ...out, total, ...(mark && { mark }), ...(markNote && { mark: null, markNote }) };
     // A replay reports what that ref sent, not this body's gift and count (0: the ref was no gift), and the mark it
     // left (while it shows) or cleaned, so a phone whose first answer was lost draws it.
-    const sent = (await db.query('SELECT id, total FROM gift_events WHERE sender = $1 AND ref = $2', [u.id, b.ref])).rows[0];
     const was = sent ? await markOfEvent(Number(sent.id), s) : null;
     return { ...out, total: Number(sent?.total ?? 0), ...(was && { mark: was }) };
   },
