@@ -248,6 +248,9 @@ export type Me = {
   streamer?: { eligible: boolean; gender: string | null; held: boolean; pickUntil: string | null; pickDays: number; canLeave: boolean; womenOnly: boolean; /** Another account on this phone is its streamer (owners, 26 Nov 2026). */ deviceTaken?: boolean };
   /** My agency assistant card (server agency-assistants.mjs); null when I never was one, absent on older servers. */
   assistant?: MyAssistant | null;
+  /** My closed agencies with money left to pay (server agency.mjs closedOwned); absent on older servers. Read with
+   *  lib/agency-payout-pick parseClosedAgencies. */
+  closedAgencies?: unknown;
 };
 
 // --- Agency assistants (server/api/agency-assistants.mjs, docs/AJANS_ASISTANI.md) -------------------------------

@@ -103,6 +103,31 @@ Bunların hepsi otomatik testlerle denendi.
      hediyeleri, engeller ve gecenin kendiliğinden bitirdiği bağlar eklendi; test sonunda odadaki her hediyenin
      jetonunun sahibin oda XP'sine bir kez ve eksiksiz geçtiği de denetleniyor (`test/gift-locks.test.mjs`,
      `test/money-fuzz.test.mjs`).
+8. **Ajans parası (Aralık 2026):**
+   - **Kapanmış haftanın gelirine ters kayıt (önemli):** Merkez sahte bir geliri, haftası kapandıktan sonra ters
+     kaydedince yalnız gelirin kendi payı geri alınıyordu. Sahte gelirin kazandırdığı haftalık seviye farkı, onun
+     yüzünden yükselen seviyenin diğer gelirlere verdiği fark, asistanın bu farktan payı, BD'nin payı ve üst ajansın
+     referans payı ajansta kalıyor, ödeme talebiyle nakde dönebiliyordu. Düzeltme: Ters kayıt artık haftayı o gelir
+     olmadan yeniden hesaplıyor; seviye düşerse aradaki fark ajanstan, asistanın cüzdanından, BD'den ve üst ajanstan
+     yeni satırlarla geri alınıyor. Eski satırlar silinmiyor, değişmiyor. BD'nin ters kaydı yapılan gelirdeki kendi payı
+     da artık geri alınıyor. Test: `test/agency-levels-settled-reversal.test.mjs` (aynı haftanın iki gelirine aynı anda
+     ters kayıt dahil). **Sizin kararınız:** Seviye, açık haftada olduğu gibi kapanmış haftada da sahte gelir
+     sayılmadan yeniden hesaplanıyor; yani o haftanın gerçek gelirlerinin fazladan aldığı fark da geri alınıyor.
+     Bunu istemezseniz söyleyin, yalnız sahte gelirin kendi farkını geri alacak şekilde daraltırız.
+   - **Bağımsız ajansın haftası kapanmıyordu (hata):** Referans payı hesaplanırken üst ajansı olmayan ajans için boş
+     bir üst ajansa satır yazılmaya çalışılıyor, haftanın kapanışı hata verip duruyordu (komisyonsuz ilk hafta
+     bittikten sonra her bağımsız ajansta). Düzeltildi.
+   - **Kapatılan ajansın kazancı ödenemiyordu:** Kapatılan ajansın son dönem kazancı hiçbir zaman ödenemiyordu.
+     Artık ajansın sahibi, Gelir'deki Ajans komisyonu kartından (yeni uygulama) kalan parasının son ödemesini
+     isteyebiliyor. Alt limit yok; kimlik şartı ve iki kişili onay aynen geçerli. Eski ekibi ve başkası isteyemez.
+     Eski uygulamada bu kart kapatılan ajans için görünmez.
+   - **İki kişili ödeme onayı tek kişiyle kapatılabiliyordu:** Hem onaylama hem ödeme yetkisi olan Finans yöneticisi,
+     kuralı kapatıp ödemeyi tek başına yapıp kuralı geri açabiliyordu. Artık kuralı yalnız Süper yönetici (ya da
+     uygulamanın yöneticisi) kapatabiliyor, kapanınca 24 saat uyarı çıkıyor ve kural açıkken onaylanmış bir ödemeyi
+     onaylayan kişi, kural sonradan kapansa da ödeyemiyor.
+   - **BD kendini atayabiliyordu:** Operasyon yöneticisi kendi uygulama hesabını büyük bir ajansa BD atayıp platformun
+     ödediği BD payını alabiliyordu. Artık kimse kendini ya da kendi ajansına BD atayamıyor, silinmiş hesap atanamıyor;
+     panelde BD atama komisyon defteri yetkisine (`app.agency_ledger`) taşındı.
 
 ## Kalanlar
 

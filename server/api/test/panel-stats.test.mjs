@@ -50,7 +50,8 @@ describe('panelin gösterdiği istatistikler', () => {
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [A.id]))[0].code;
     ok(await call('POST', '/api/agency/join', { code, method: 'code' }, streamer.session), 'katılım');
     const income = (diamonds) => post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds, ref: `g${rnd(8)}` });
-    // 100.000 diamonds at Gönül Bağı's 35%: 35.000 now (BD 1.750). 20.000 more (7.000, BD 350), then reversed.
+    // 100.000 diamonds at Gönül Bağı's 35%: 35.000 now (BD 1.750). 20.000 more (7.000, BD 350), then reversed (the BD's
+    // 350 with it).
     await income(100_000);
     const bad = (await income(20_000)).commission;
     await post('/api/admin/agency/commissions/reverse', { commissionId: bad.id, reason: 'Sahte gelir' });
@@ -81,20 +82,20 @@ describe('panelin gösterdiği istatistikler', () => {
     ov = await get('/api/admin/agency/overview');
     assert.equal(ov.commission30, 60_000, '35.000 + seviye farkı 25.000; ters kaydı yapılan 7.000 yok');
     assert.equal(ov.usd.commission30, 60);
-    assert.equal(ov.bd30, 1_750 + 350 + 1_250, 'BD: iki komisyonun satırı ve seviye farkından payı');
+    assert.equal(ov.bd30, 1_750 + 1_250, 'BD: komisyonun satırı ve seviye farkından payı; ters kaydı yapılanın 350 elması geri alındı');
     assert.equal(ov.levelPendingBase30, 0);
 
     rep = await get('/api/admin/agency/report');
     const t = rep.totals;
     assert.deepEqual(
       [t.base, t.direct, t.level, t.reversal, t.commission, t.bd, t.bdLevel, t.levelPendingBase],
-      [120_000, 42_000, 25_000, -7_000, 60_000, 3_350, 1_250, 0],
+      [120_000, 42_000, 25_000, -7_000, 60_000, 3_000, 1_250, 0],
     );
     assert.equal(t.direct + t.difference + t.transition + t.level + t.reversal, t.commission, 'parçalar toplamı verir');
     // The streamers keep the whole matrah; the commission and the BD are paid on top of it.
     assert.equal(t.platformKeeps, null);
-    assert.equal(t.platformPays, 120_000 + 60_000 + 3_350);
-    assert.equal(t.usd.platformPays, 183.35);
+    assert.equal(t.platformPays, 120_000 + 60_000 + 3_000);
+    assert.equal(t.usd.platformPays, 183);
     assert.equal(rep.byTop.find((r) => r.id === A.id).commission, 60_000);
     assert.equal(rep.topStreamers.find((r) => r.id === streamer.user.id).commission, 60_000);
     // One streamer's report has her own top-up too.

@@ -32,6 +32,8 @@
 //   support_ai_limit    Destek's AI is on and its total or today's limit is spent: general questions wait for staff too
 //                       (support-ai.mjs; raise the limit or switch it off in Canlı ayarlar › Destek)
 //   support_ai_failing  Destek's AI is on but paused: the API refused the key, the credit is used up, or calls keep failing
+//   payout_two_person_off  the agency payouts' two-person rule (agency settings payout_policy.two_person) was switched
+//                       off in the last 24 hours: whoever approves a payout may then mark it paid too
 //   alerts_error        the checks themselves failed (see the API log)
 //
 // The checks read the last hour of the ledger, so the public answer is computed at most once a minute
@@ -281,6 +283,10 @@ export async function checkAll() {
     const open = Number((await db.query("SELECT count(*) AS n FROM family_suspicions WHERE status = 'open'")).rows[0].n);
     if (open >= guard.alert) add('family_suspicious', `Ailelerde bakılmamış ${open} şüpheli kayıt var`, open, guard.alert);
   }
+  // Agency payouts: the two-person rule (payout_policy.two_person) switched off in the last 24 hours.
+  const pay = (await db.query("SELECT value, set_by, created_at FROM agency_settings WHERE key = 'payout_policy' ORDER BY created_at DESC, id DESC LIMIT 1")).rows[0];
+  if (pay && pay.value?.two_person === false && Date.now() - new Date(pay.created_at).getTime() < 24 * 3600e3)
+    add('payout_two_person_off', 'Ajans ödemelerinde iki kişili onay kapatıldı: onaylayan kişi ödemeyi de işaretleyebilir', null, null, { by: pay.set_by, at: pay.created_at });
   // Destek's AI stopped while it is switched on: people wait for staff, who may think it answers.
   const ai = await supportAiState();
   if (ai.on && ai.key) {
