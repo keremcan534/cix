@@ -104,6 +104,23 @@ Bunların hepsi otomatik testlerle denendi.
      jetonunun sahibin oda XP'sine bir kez ve eksiksiz geçtiği de denetleniyor (`test/gift-locks.test.mjs`,
      `test/money-fuzz.test.mjs`).
 
+8. **Para çekmede dört eksik (Aralık 2026):**
+   - **Kur, para gönderilirken değişebiliyordu (hata):** Personel "Ödemeye başla" deyip bankadan o anki kurla TL
+     gönderiyordu. "Ödendi"ye basmadan önce biri Canlı ayarlar'dan ödeme kurunu değiştirirse, talebe ve finans
+     paneline gönderilmeyen bir TL yazılıyordu. Düzeltme: kur, ödemeye başlarken talebe yazılıyor; panel o kurla
+     gönderilecek TL'yi gösteriyor, "Ödendi" de o TL'yi kaydediyor (`207_withdraw_lock_rate`). Eski paneller de
+     doğru TL'yi görür.
+   - **Aynı IBAN iki hesaptan aynı anda alınabiliyordu (açık):** "Her IBAN tek hesaba" kuralı, iki hesap aynı saniyede
+     talep açınca ikisini de geçiriyordu. Düzeltme: aynı IBAN'lı talepler sırayla işleniyor; ikincisi `iban_taken` alır.
+     Bunu deneyen bir test var.
+   - **Tek kişi hem başlatıp hem ödendi diyebiliyordu (kontrol eksikliği):** Ajans ödemelerinde olduğu gibi iki kişili
+     onay geldi: talebi ödemeye alan kişi "Ödendi"ye basamaz, başka bir yetkili basar (409 `same_actor`). Canlı ayarlar
+     › Para çekme sınırları › "Para çekmede iki kişili onay" (varsayılan açık). Yalnız Süper yönetici kapatabilir
+     (tek kişilik ekip için); kapatmak ikinci onay ister, bütün yöneticilere bildirim gider.
+   - **Para çekme istatistiği yoktu ve liste 200'de kesiliyordu:** Panelde Para çekme sayfasına kartlar geldi
+     (Bekleyen, Ödemede, Bu ay ödenen TL, Reddedilen; dönem seçilir; test parası ayrı sayılır,
+     `GET /api/admin/withdrawals/summary`). Liste artık sayfalanıyor ("Daha fazla") ve toplamı yazıyor.
+
 ## Kalanlar
 
 **30 Kasım 2026:** yukarıdaki düzeltmelerde geçen oda çantası ve şans hediyesi sunucudan ve veritabanından

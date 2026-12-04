@@ -502,6 +502,9 @@ const ROOM_AMOUNTS = {
   // Kimlik doğrulama (verify.mjs, owners 26 Nov 2026): whether money out needs the ID check, and the month's budget for
   // the provider's sessions. Both only work with the provider's keys in .env (docs/YUZ_DOGRULAMA.md).
   verify_payout_required: { group: 'Kimlik doğrulama', field: 'verifyPayout', label: 'Para çekmede kimlik şartı', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: Para Çek, Jeton Noktası’na elmas bozdurma ve ajans ödemesi için kimlik doğrulaması (kimlik kartı ve canlı selfie) şart. 0: şart yok. Eski uygulamalar doğrulama yapamaz: yeni uygulama dağıtılıp Zorunlu sürüm yükseltilmeden açma, yoksa eski uygulamadaki yayıncılar para çekemez. Didit anahtarları yoksa şart uygulanmaz.', text: (a, b) => (b === '1' ? 'Para çekmede kimlik doğrulaması şart oldu.' : 'Para çekmede kimlik şartı kaldırıldı.') },
+  // Para çekme (withdraw.mjs, money audit Dec 2026): two people per payout; whoever started it (Ödemeye başla) can't mark
+  // it paid. Only a super admin turns it off (superOff, live-settings.mjs), and turning it off asks twice.
+  withdraw_two_person: { group: 'Para çekme sınırları', field: 'withdrawTwoPerson', label: 'Para çekmede iki kişili onay', default: 1, bounds: { min: 0, max: 1, step: 1, big: 1 }, superOff: true, unit: '', help: '1: para çekme talebini Ödemeye başla ile alan yetkili, aynı talebi Ödendi olarak işaretleyemez; havaleyi başka bir yetkili onaylar. 0: tek kişi başlatıp ödendi işaretleyebilir (tek kişilik ekip için). Yalnız Süper yönetici kapatabilir.', text: (a, b) => (b === '1' ? 'Para çekmede iki kişili onay açıldı.' : 'Para çekmede iki kişili onay kapatıldı: tek yetkili ödeyebilir.') },
   verify_monthly_usd: { group: 'Kimlik doğrulama', field: 'verifyMonthlyUsd', label: 'Aylık doğrulama bütçesi', default: 100, bounds: { min: 0, max: 100_000, step: 1 }, unit: ' USD', help: 'Bir ayda açılan doğrulamaların liste fiyatıyla en çok tutarı (kimlik 0,33 USD, yüz 0,15 USD). Dolunca o ay yeni doğrulama açılmaz. 0: yeni doğrulama kapalı (onaylanmış olanlar geçerli kalır).', text: (a, b) => (b === '0' ? 'Yeni doğrulamalar kapatıldı.' : `Aylık doğrulama bütçesi ${a} → ${b} USD.`) },
   // VIP yükseltme koruma dönemi (vip-month.mjs, owners 24 Nov 2026): an account that kept its VIP level but didn't move
   // up may put the month's evaluation off by `vip_extend_days` for `vip_extend_price` coins, in the last
@@ -826,6 +829,8 @@ const roomEntries = (table = ROOM_AMOUNTS) =>
         parse: (v) => wholeOf(v, x.bounds, x.label, x.unit),
         big: (before, after) => after !== null && ((!!x.bounds.money && (after > before * 2 || after * 2 < before)) || (x.bounds.big !== undefined && after < x.bounds.big)),
         impact: (before, after) => x.text(fmt(before), fmt(after)),
+        // Only a super admin may turn it off (live-settings.mjs superOnly).
+        ...(x.superOff && { superOff: true }),
       },
     ]),
   );
