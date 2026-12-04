@@ -18,16 +18,14 @@ export const COUNTED_SPEND = `l.currency = 'coin' AND l.amount < 0 AND l.ref NOT
 const COUNTED_CHARM = `l.currency = 'diamond' AND l.counterparty IS NOT NULL AND l.counterparty <> l.user_id AND (l.amount > 0 OR l.reason ~ '^İade:')`;
 
 /**
- * Coin lot channels (wallet.mjs CHANNELS) that are purchased coins: only spends paid with these count for Cömertlik and
- * room XP (owners, 4 Dec 2026: "sadece satın alınmış jetonla atılan hediyeler sayılsın", the same for rooms). Store
+ * Coin lot channels (wallet.mjs CHANNELS) that are purchased coins: only spends paid with these count for Cömertlik
+ * (owners, 4 Dec 2026: "sadece satın alınmış jetonla atılan hediyeler sayılsın"; room XP counts every coin). Store
  * purchases, test purchases and top-ups (a test server's stand-in for a purchase), Coins Bank and wholesale stock, and
  * coins from before lots existed (`legacy`, kept as they always counted). Never counted: the first-purchase and campaign
  * gifts, reward coins, Oda roketi prizes, room hand-outs, coins turned from diamonds (Çevir, bozdurma).
  */
 export const PAID_CHANNELS = ['google', 'apple', 'test', 'jeton_noktasi', 'toptan', 'legacy'];
 const PAID_SQL = PAID_CHANNELS.map((x) => `'${x}'`).join(', ');
-/** The purchased-coin part of a spend's lots (spendCoins parts, or giftCoins locks: { channel, amount }). */
-export const paidPart = (parts) => (parts ?? []).reduce((n, p) => n + (PAID_CHANNELS.includes(p.channel) ? Number(p.amount) : 0), 0);
 
 /**
  * Spending that counts for Cömertlik (as the app's countsForWealth). The part of a spend paid with coins nobody bought

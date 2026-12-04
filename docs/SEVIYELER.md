@@ -24,7 +24,7 @@ Rozetler profilde, Ben sekmesinde, Keşfet kartlarında ve seviye listelerinde g
 ## Cömertlik Seviyesi (`src/data/wealth.ts`)
 
 - **Puan:** Geçerli jeton harcamasında 1 jeton = 1 puan.
-  - **Yalnız satın alınmış jeton sayılır** (sahiplerin kararı, 4 Aralık 2026): Google Play / App Store alımı, Coins Bank ve toptan alım jetonu (test sunucusunda test yüklemesi). Bir harcamanın bedava jetonla ödenen kısmı sayılmaz: ilk alım hediyesi, kampanya hediyesi, ödül jetonu, Oda roketi ödülü, odada dağıtılan jeton, elmastan çevrilen ya da bozdurulan jeton (`wealth-points.mjs` `PAID_CHANNELS`). Aynı kural oda XP'sine de uygulanır.
+  - **Yalnız satın alınmış jeton sayılır** (sahiplerin kararı, 4 Aralık 2026): Google Play / App Store alımı, Coins Bank ve toptan alım jetonu (test sunucusunda test yüklemesi). Bir harcamanın bedava jetonla ödenen kısmı sayılmaz: ilk alım hediyesi, kampanya hediyesi, ödül jetonu, Oda roketi ödülü, odada dağıtılan jeton, elmastan çevrilen ya da bozdurulan jeton (`wealth-points.mjs` `PAID_CHANNELS`). Oda XP'sinde ise her jeton sayılır (oda herkesin hediyesiyle büyür).
   - **Sayılmaz:** API oyunlarının bahisleri, jeton transferi, iade edilen alımın jetonları.
   - **Eski harcamalar:** 30 Kasım 2026'da kaldırılan oyun ve hediyelere yapılan harcamalar sayılmaz (`183_oyun_temizlik` işaretler; puan sunucuda `wealth-points.mjs`).
 - **Eşikler:** Ortak eğriden gelir (aşağıda). Lv.1 = 10 puan, Lv.50 = 30 milyon puan.
