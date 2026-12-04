@@ -104,6 +104,27 @@ Bunların hepsi otomatik testlerle denendi.
      jetonunun sahibin oda XP'sine bir kez ve eksiksiz geçtiği de denetleniyor (`test/gift-locks.test.mjs`,
      `test/money-fuzz.test.mjs`).
 
+8. **Jeton Noktası açıkları (ikinci para incelemesi, 4 Aralık 2026):**
+   - **Geri alınan yönetim yüklemesi mağaza jetonunu "temizliyordu" (açık):** Yönetimin Jeton Noktası hesabında Google
+     Play'den alınmış jeton varsa, yükleme önce onu veriyor. Yükleme geri alınınca jeton hesaba sıfırdan "toptan" jeton
+     olarak dönüyordu: 7 günlük mağaza kilidi 1 güne iniyor ve satın alma sonra iade edilse bile bu jetonlar
+     bulunamıyordu (iade edilmiş para hesapta kalıyordu). Düzeltme: geri dönen jeton geldiği partiyi gösteriyor ve
+     onun kilidini koruyor; iade artık bankadaki bu jetonu da geri alıyor. Testi var.
+   - **0 TL'lik jeton üretimi finansa hiç gitmiyordu (hata):** "Jeton üret" 0 TL ile yapılınca panel bunu 0 tutarlı
+     satış diye hep reddediyordu; jetonlar uygulamada vardı ama finansta yoktu ve hata uyarısı sürekli açık kalıyordu.
+     Düzeltme: 0 TL'lik üretim finansa satış değil, ücretsiz jeton (promosyon, `toptan_ucretsiz`) olarak gidiyor.
+     Daha önce takılıp kalmış olanlar da bu şekle çevrilip yeniden gönderiliyor (`205` geçişi). Panelin formu 0 TL
+     yazılınca "bu jetonlar ücretsiz verilmiş sayılır" diye uyarıyor.
+   - **Yanlış jeton üretimi geri alınamıyordu (eksik):** Fazladan sıfır yazılan ya da yanlış fiyatlı bir üretim için tek
+     yol veritabanına elle dokunmaktı. Artık panelde Yönetim jeton yükleme › Üretimler'de "Geri al" var (neden
+     zorunlu, üretim başına bir kez): bankada hâlâ duran kısım geri alınıyor, satılmış ya da yüklenmiş olan alıcıda
+     kalıyor. Finansa o satışın iadesi olarak, geri alınan payın fiyatıyla gidiyor (`206` geçişi). Testi ve rastgele
+     işlem testinde yeri var.
+   - **Jeton Noktası rakamları panelde yoktu:** Kullanıcıya satılan jeton, yönetim yüklemeleri (alınan TL ile),
+     yayıncılardan alınan elmas (ödenecek TL ile) ve alınan stok finans aktarımına girmiyor (yalnız el değiştiren jeton).
+     Artık panelin Jeton Noktası sayfasında seçilen dönem için banka banka ve toplam görünüyor, bugünkü bakiyelerle
+     birlikte (`GET /api/admin/jeton/summary`).
+
 ## Kalanlar
 
 **30 Kasım 2026:** yukarıdaki düzeltmelerde geçen oda çantası ve şans hediyesi sunucudan ve veritabanından

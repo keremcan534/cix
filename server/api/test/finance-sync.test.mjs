@@ -4,6 +4,7 @@
 import { describe, test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { readFile } from 'node:fs/promises';
 
 import { fakeStores } from './fake-stores.mjs';
 import { rnd, startApi } from './harness.mjs';
@@ -141,6 +142,39 @@ describe('Finans paneline aktarım', () => {
     await until(async () => (await h.sql.query('SELECT count(*)::int AS n FROM finance_sync_failed')).rows[0].n === 0);
     const b = await signUp('B');
     assert.equal((await call('GET', '/api/admin/finance-sync', null, b.session))[0], 403);
+  });
+
+  test('0 TL üretim promosyon olarak, geri alınan üretim satışının iadesi olarak gider; takılı kalmış 0 TL satış yeniden kurulur', async () => {
+    const admin = await signUp('Finans Yöneticisi');
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
+    const bank = await signUp('Finans Bankası');
+    await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: true }, admin.session), 'banka');
+    await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 3000, paymentRef: 'BEDAVA-1', priceTl: 0, ref: rnd(6) }, admin.session), 'bedava üretim');
+    const paid = (await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 10_000, paymentRef: 'URETIM-F', priceTl: 1000, ref: rnd(6) }, admin.session), 'üretim')).transfer;
+    // The free lot was made first, so the 2.000 sold come out of it; all 10.000 of the paid one come back.
+    const buyer = await signUp('Finans Alıcısı');
+    await ok(call('POST', '/api/jeton/transfer', { to: buyer.user.id, coins: 2000, ref: rnd(8) }, bank.session), 'satış');
+    const back = await ok(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: paid.id, reason: 'Yanlış tutar' }, admin.session), 'geri al');
+    assert.deepEqual([back.coins, back.priceTl], [10_000, 1000]);
+    const got = await until(() => {
+      const e = of(bank.user.id);
+      return panel.events.some((x) => x.type === 'refund' && x.reason === 'Toptan üretim geri alındı' && e.some((p) => p.idempotency_key === x.original_key)) ? e : null;
+    });
+    assert.deepEqual(got.filter((e) => e.type === 'promotion').map((e) => [e.campaign_ref, e.coins]), [['toptan_ucretsiz', 3000]]);
+    const sale = got.find((e) => e.type === 'purchase');
+    assert.deepEqual([sale.channel, sale.amount, sale.coins], ['jeton_noktasi', '1000.00', 10_000]);
+    const refund = panel.events.find((x) => x.type === 'refund' && x.original_key === sale.idempotency_key);
+    assert.deepEqual([refund.amount, refund.coins_recovered], ['1000.00', 10_000]);
+
+    // A 0 TL wholesale refused before the fix sits in finance_sync_failed as a purchase of 0.00: migration 205 rebuilds
+    // it as the promotion the feed sends now, and it goes at once.
+    const key = `ledger-${900_000_000 + Math.floor(Math.random() * 1e6)}`;
+    const stuck = { idempotency_key: key, occurred_at: '2026-11-20T10:00:00.000Z', type: 'purchase', user_ref: bank.user.id, channel: 'jeton_noktasi', amount: '0.00', currency: 'TRY', coins: 777, product_ref: 'toptan' };
+    await h.sql.query("INSERT INTO finance_sync_failed (key, ledger_id, event, error, next_try) VALUES ($1, NULL, $2, 'amount pozitif olmalı', now() + interval '1 day')", [key, JSON.stringify(stuck)]);
+    await h.sql.query(await readFile(new URL('../migrations/205_jeton_toptan_ucretsiz.sql', import.meta.url), 'utf8'));
+    const sent = await until(() => panel.events.find((e) => e.idempotency_key === key));
+    assert.deepEqual(sent, { idempotency_key: key, occurred_at: '2026-11-20T10:00:00.000Z', type: 'promotion', user_ref: bank.user.id, coins: 777, campaign_ref: 'toptan_ucretsiz' });
+    await until(async () => (await h.sql.query('SELECT 1 FROM finance_sync_failed WHERE key = $1', [key])).rowCount === 0);
   });
 
   test('uzun süren bir para işlemi, ondan sonra yazılan satırlar gönderilse de panelden kaçmaz', async () => {
@@ -415,6 +449,26 @@ describe('Defter satırı → panel olayı', () => {
     assert.deepEqual(eventsOf(row({ currency: 'coin', amount: -500, reason: 'Jeton Noktası satışı' })), []);
     assert.deepEqual(eventsOf(row({ currency: 'diamond', amount: -500, reason: 'Jetona çevrildi' })), []);
     assert.deepEqual(eventsOf(row({ currency: 'game', amount: 50, reason: 'Oyun' })), []);
+  });
+
+  test('0 TL toptan üretim satış değil promosyondur (panel 0 tutarlı satışı reddeder); hep aynı olay kurulur', () => {
+    const free = row({ currency: 'coin', amount: 50_000, channel: 'toptan', detail: { transfer: 3, priceTl: 0 } });
+    assert.deepEqual(eventsOf(free), [{ idempotency_key: 'ledger-7', occurred_at: '2026-11-01T10:00:00.000Z', type: 'promotion', user_ref: 'u1', coins: 50_000, campaign_ref: 'toptan_ucretsiz' }]);
+    assert.deepEqual(eventsOf(free), eventsOf(free));
+    // A price of 1 kuruş is a sale.
+    assert.equal(eventsOf(row({ currency: 'coin', amount: 10, channel: 'toptan', detail: { priceTl: 0.01 } }))[0].type, 'purchase');
+  });
+
+  test('geri alınan toptan üretim o satışın iadesidir (payı kadar); bedava üretiminki ve eski üretiminki ayrı', () => {
+    const back = (detail) => row({ id: 9, currency: 'coin', amount: -6000, channel: 'toptan', reason: 'Toptan üretim geri alındı', detail: { transfer: 5, reverses: 3, lots: [], ...detail } });
+    assert.deepEqual(eventsOf(back({ wholesaleLedger: 4, priceTl: 600, wholesalePriceTl: 1000 })), [
+      { idempotency_key: 'ledger-9', occurred_at: '2026-11-01T10:00:00.000Z', type: 'refund', original_key: 'ledger-4', amount: '600.00', coins_recovered: 6000, reason: 'Toptan üretim geri alındı' },
+    ]);
+    // Free stock (sent as a promotion) or a share under a kuruş: the coins leave as a spend.
+    for (const d of [{ wholesaleLedger: 4, priceTl: 0, wholesalePriceTl: 0 }, { wholesaleLedger: 4, priceTl: 0, wholesalePriceTl: 1000 }])
+      assert.deepEqual(eventsOf(back(d)).map((e) => [e.type, e.item_ref, e.coins]), [['coin_spend', 'toptan_geri_alindi', 6000]]);
+    // A wholesale made before its price went to finance sent nothing; neither does its take-back.
+    assert.deepEqual(eventsOf(back({})), []);
   });
 
   test('ücretli mesaj hediye, arama dakikası arama olarak; kazananın elmas satırı ikinci kez gitmez', () => {

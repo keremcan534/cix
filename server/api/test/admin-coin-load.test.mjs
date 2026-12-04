@@ -121,4 +121,139 @@ describe('Yönetim jeton yüklemesi', () => {
     await refused(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 10, paymentRef: 'X', priceTl: 'abc', ref: rnd(6) }, admin.session), 400, /Toptan fiyat/);
     assert.equal(await coinsOf(buyer), 0);
   });
+
+  test('geri alınan yükleme mağaza jetonunun izini ve kilidini korur: satın alma iade edilince jetonlar bankadan da gider', async () => {
+    const { admin, bank } = await setup();
+    // The bank's stock is a store purchase (Google Play's path; test platform here): its lots carry the store lock.
+    await ok(call('POST', '/api/wallet/purchase', { platform: 'test', productId: 'coins_1000', transactionId: rnd(8) }, bank.session), 'banka satın alması');
+    const stock = await coinsOf(bank);
+    assert.ok(stock >= 1000);
+    const person = await signUp('Yüklenen Kişi');
+    const load = (await ok(call('POST', '/api/admin/jeton/load', { bank: bank.user.id, to: person.user.id, coins: stock, valueTl: 100, ref: rnd(8) }, admin.session), 'yükleme')).transfer;
+    const theirs = (await q('SELECT id, lock_hours FROM coin_lots WHERE user_id = $1 AND transfer_id = $2 ORDER BY id', [person.user.id, load.id])).rows;
+    const back = await ok(call('POST', '/api/admin/jeton/reverse', { transfer: load.id, reason: 'Yanlış kişi' }, admin.session), 'geri al');
+    assert.equal(back.coins, stock);
+    assert.equal(await coinsOf(bank), stock);
+    // One lot back per lot taken, pointing at it and with its lock (the store's 7 days, not the Jeton Noktası's 1).
+    const returned = (await q('SELECT source_lot, source_user, lock_hours, channel FROM coin_lots WHERE user_id = $1 AND transfer_id = $2 ORDER BY id', [bank.user.id, back.transfer])).rows;
+    assert.deepEqual(
+      returned.map((l) => [Number(l.source_lot), l.source_user, l.lock_hours, l.channel]),
+      theirs.map((l) => [Number(l.id), person.user.id, l.lock_hours, 'toptan']),
+    );
+    assert.ok(returned.every((l) => l.lock_hours >= 24 * 7), 'mağaza kilidi');
+    // The store refunds the purchase: the trail runs purchase lot → the person's lot → the bank's returned lot.
+    const p = (await q('SELECT id FROM purchases WHERE user_id = $1', [bank.user.id])).rows[0];
+    const r = await ok(call('POST', '/api/admin/purchases/refund', { purchase: Number(p.id) }, admin.session), 'iade');
+    assert.equal(r.coins, stock);
+    assert.equal(await coinsOf(bank), 0, 'iade edilen jeton bankada kalmaz');
+  });
+});
+
+describe('Toptan üretimi geri alma', () => {
+  test('yalnız satılmamış kısım, fiyatın payıyla, bir kez geri alınır; liste ve denetim kaydı gösterir', async () => {
+    const { admin, bank } = await setup();
+    const made = (await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 10_000, paymentRef: 'URETIM-G', priceTl: 1000, ref: rnd(6) }, admin.session), 'üretim')).transfer;
+    const buyer = await signUp('Alıcı G');
+    await ok(call('POST', '/api/admin/jeton/load', { bank: bank.user.id, to: buyer.user.id, coins: 4000, valueTl: 200, ref: rnd(8) }, admin.session), 'yükleme');
+    const back = await ok(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: made.id, reason: 'Fazla yazıldı' }, admin.session), 'geri al');
+    assert.deepEqual([back.coins, back.sold, back.priceTl], [6000, 4000, 600]);
+    assert.equal(await coinsOf(bank), 0);
+    assert.equal(await coinsOf(buyer), 4000, 'satılmış jeton alıcıda kalır');
+    const [row] = (await q('SELECT kind, from_user, to_user, coins, value_tl, reverses FROM coin_transfers WHERE id = $1', [back.transfer])).rows;
+    assert.deepEqual([row.kind, row.from_user, row.to_user, Number(row.coins), Number(row.value_tl), Number(row.reverses)], ['wholesale_reverse', bank.user.id, bank.user.id, 6000, 600, made.id]);
+    const [led] = (await q("SELECT amount, detail FROM ledger WHERE user_id = $1 AND ref = $2", [bank.user.id, `jeton-toptan-geri:${made.id}`])).rows;
+    assert.equal(Number(led.amount), -6000);
+    assert.deepEqual([led.detail.priceTl, led.detail.wholesalePriceTl, typeof led.detail.wholesaleLedger], [600, 1000, 'number']);
+    const [audit] = (await q("SELECT actor, detail FROM audit_events WHERE action = 'jeton.wholesale_reverse' AND target = $1", [bank.user.id])).rows;
+    assert.deepEqual([audit.actor, audit.detail.coins, audit.detail.reason], [admin.user.id, 6000, 'Fazla yazıldı']);
+    await refused(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: made.id, reason: 'Tekrar' }, admin.session), 409, /zaten geri alındı/);
+    const list = await ok(call('GET', `/api/admin/jeton/loads?bank=${bank.user.id}`, null, admin.session), 'liste');
+    const shown = list.wholesales.find((x) => x.id === made.id);
+    assert.deepEqual([shown.coins, shown.priceTl, shown.unsold, shown.reversed.coins, shown.reversed.priceTl], [10_000, 1000, 0, 6000, 600]);
+    // The bank's own list (an older APK reads kind as it comes) shows the take-back once.
+    const [, mine] = await call('GET', '/api/jeton/transfers', null, bank.session);
+    assert.equal(mine.rows.filter((t) => t.kind === 'wholesale_reverse').length, 1);
+  });
+
+  test('neden zorunlu; yönetim yüklemesi ve olmayan kayıt reddedilir; hepsi satılmışsa geri alınacak yok; yalnız yönetici', async () => {
+    const { admin, bank } = await setup();
+    const user = await signUp('Sıradan G');
+    const made = (await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 2000, paymentRef: 'URETIM-H', priceTl: 100, ref: rnd(6) }, admin.session), 'üretim')).transfer;
+    await refused(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: made.id, reason: 'x' }, user.session), 403);
+    await refused(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: made.id }, admin.session), 400, /Neden/);
+    await refused(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: 0, reason: 'x' }, admin.session), 400);
+    const load = (await ok(call('POST', '/api/admin/jeton/load', { bank: bank.user.id, to: user.user.id, coins: 2000, valueTl: 100, ref: rnd(8) }, admin.session), 'yükleme')).transfer;
+    await refused(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: load.id, reason: 'x' }, admin.session), 404, /bulunamadı/);
+    await refused(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: made.id, reason: 'x' }, admin.session), 409, /hepsi satılmış/);
+    assert.equal(await coinsOf(user), 2000);
+    assert.equal((await q('SELECT count(*)::int AS n FROM coin_transfers WHERE reverses = $1', [made.id])).rows[0].n, 0);
+  });
+
+  test('aynı anda iki geri alma: biri olur, öteki 409; bankanın satışıyla yarışta jeton bir kez düşer', async () => {
+    const { admin, bank } = await setup();
+    const made = (await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 5000, paymentRef: 'URETIM-Y', priceTl: 0, ref: rnd(6) }, admin.session), 'üretim')).transfer;
+    const buyer = await signUp('Yarışan Alıcı');
+    const [a, b, sale] = await Promise.all([
+      call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: made.id, reason: 'Yarış 1' }, admin.session),
+      call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: made.id, reason: 'Yarış 2' }, admin.session),
+      call('POST', '/api/jeton/transfer', { to: buyer.user.id, coins: 1000, ref: rnd(8) }, bank.session),
+    ]);
+    assert.deepEqual([a[0], b[0]].sort(), [200, 409]);
+    const won = a[0] === 200 ? a[1] : b[1];
+    const sold = sale[0] === 200 ? 1000 : 0;
+    assert.equal(won.coins, 5000 - sold);
+    assert.equal(won.priceTl, 0);
+    assert.equal(await coinsOf(bank), 0);
+    assert.equal(await coinsOf(buyer), sold);
+  });
+});
+
+describe('Jeton Noktası özeti', () => {
+  test('dönemde banka başına satış, yükleme, geri alma, üretim ve bakiye; tarihler doğrulanır; yalnız yönetici', async () => {
+    const { admin, bank } = await setup();
+    await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 20_000, paymentRef: 'URETIM-O', priceTl: 2000, ref: rnd(6) }, admin.session), 'üretim');
+    const w2 = (await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 1000, paymentRef: 'URETIM-O2', priceTl: 0, ref: rnd(6) }, admin.session), 'bedava üretim')).transfer;
+    const p1 = await signUp('Özet Alıcı 1');
+    const p2 = await signUp('Özet Alıcı 2');
+    await ok(call('POST', '/api/jeton/transfer', { to: p1.user.id, coins: 1500, ref: rnd(8) }, bank.session), 'satış 1');
+    await ok(call('POST', '/api/jeton/transfer', { to: p2.user.id, coins: 500, ref: rnd(8) }, bank.session), 'satış 2');
+    const l = (await ok(call('POST', '/api/admin/jeton/load', { bank: bank.user.id, to: p1.user.id, coins: 3000, valueTl: 150.5, ref: rnd(8) }, admin.session), 'yükleme')).transfer;
+    await ok(call('POST', '/api/admin/jeton/load', { bank: bank.user.id, to: p2.user.id, coins: 2000, valueTl: 100, ref: rnd(8) }, admin.session), 'yükleme 2');
+    await ok(call('POST', '/api/admin/jeton/reverse', { transfer: l.id }, admin.session), 'yükleme geri');
+    await ok(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: w2.id, reason: 'Deneme' }, admin.session), 'üretim geri');
+
+    const s = await ok(call('GET', '/api/admin/jeton/summary', null, admin.session), 'özet');
+    assert.match(s.from, /^\d{4}-\d{2}-01$/);
+    const mine = s.banks.find((b) => b.id === bank.user.id);
+    assert.ok(mine.active);
+    assert.deepEqual(mine.sold, { count: 2, coins: 2000 });
+    assert.deepEqual(mine.loads, { count: 2, coins: 5000, tl: 250.5 });
+    assert.equal(mine.loadsBack.count, 1);
+    assert.equal(mine.loadsBack.coins, 3000);
+    assert.deepEqual(mine.diamondBuys, { count: 0, diamonds: 0, tl: 0 });
+    assert.deepEqual(mine.wholesale, { count: 2, coins: 21_000, tl: 2000 });
+    assert.equal(mine.wholesaleBack.count, 1);
+    assert.equal(mine.wholesaleBack.tl, 0);
+    assert.equal(mine.coins, await coinsOf(bank));
+    assert.equal(mine.coins, 21_000 - 2000 - 5000 + 3000 - mine.wholesaleBack.coins);
+    // The total adds every bank's figures, and the balances of the banks open now.
+    assert.ok(s.total.sold.coins >= 2000 && s.total.wholesale.coins >= 21_000);
+    assert.equal(s.total.coins, s.banks.filter((b) => b.active).reduce((t, b) => t + b.coins, 0));
+
+    // A period with nothing of theirs: zeros, the balance as it is now.
+    const old = await ok(call('GET', '/api/admin/jeton/summary?from=2020-01-01&to=2020-01-31', null, admin.session), 'eski dönem');
+    const then = old.banks.find((b) => b.id === bank.user.id);
+    assert.deepEqual([then.sold.count, then.loads.coins, then.wholesale.tl, then.coins], [0, 0, 0, mine.coins]);
+    // A bank turned back into a plain account still shows with its figures, as no longer open.
+    await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: false }, admin.session), 'kapat');
+    const after = await ok(call('GET', `/api/admin/jeton/summary?from=${s.from}&to=${s.to}`, null, admin.session), 'kapalı banka');
+    const closed = after.banks.find((b) => b.id === bank.user.id);
+    assert.deepEqual([closed.active, closed.sold.coins], [false, 2000]);
+
+    await refused(call('GET', '/api/admin/jeton/summary?from=2026-13-01', null, admin.session), 400, /Başlangıç/);
+    await refused(call('GET', '/api/admin/jeton/summary?from=2026-02-30&to=2026-03-01', null, admin.session), 400);
+    await refused(call('GET', '/api/admin/jeton/summary?from=2026-05-02&to=2026-05-01', null, admin.session), 400, /bitişten sonra/);
+    await refused(call('GET', '/api/admin/jeton/summary?from=2024-01-01&to=2026-01-01', null, admin.session), 400, /bir yıllık/);
+    await refused(call('GET', '/api/admin/jeton/summary', null, p1.session), 403);
+  });
 });

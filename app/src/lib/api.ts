@@ -1355,7 +1355,7 @@ export const backpackSend = (to: string, giftId: string, count: number, room: st
 /** Coins Bank (server/api/jeton.mjs). `mine`: this account is a Coins Bank. Blocks either way are left out. */
 export type JetonTransfer = {
   id: number;
-  kind: 'bank_sale' | 'diamond_sale' | 'wholesale';
+  kind: 'bank_sale' | 'diamond_sale' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
   from: { id: string; name: string | null } | null;
   to: { id: string; name: string | null };
   coins: number;

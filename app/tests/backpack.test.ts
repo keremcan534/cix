@@ -60,6 +60,9 @@ describe('Coins Bank', () => {
     assert.deepEqual(transferLine(bozdur, 'b'), { title: 'Elmas bozdurma', detail: 'Hande · 1.000 elmas · 9,96 TL', amount: '+434 jeton', incoming: true });
     const toptan: TransferLike = { kind: 'wholesale', from: null, to: bank, coins: 10_000, diamonds: null, valueTl: 230, paymentRef: 'DEKONT-1' };
     assert.equal(transferLine(toptan, 'b').title, 'Toptan jeton alımı');
+    // A wrong wholesale taken back: the bank is on both sides; it reads as coins leaving, not as a sale to itself.
+    const geri: TransferLike = { kind: 'wholesale_reverse', from: bank, to: bank, coins: 4000, diamonds: null, valueTl: 92, paymentRef: '' };
+    assert.deepEqual(transferLine(geri, 'b'), { title: 'Toptan alım geri alındı', detail: 'Yönetim', amount: '-4.000 jeton', incoming: false });
   });
 });
 
