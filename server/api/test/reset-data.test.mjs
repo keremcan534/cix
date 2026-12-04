@@ -2,6 +2,7 @@
 // on (the finance panel's keys), the guards are back on, and the server works on the emptied database.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { KEEP, KEPT_ACCOUNT, WIPE, resetData, unclassified } from '../reset-data.mjs';
 import { PANEL_ACTOR } from '../panel.mjs';
@@ -77,5 +78,32 @@ describe('yayın için sıfırlama', () => {
     assert.ok(Number((await one('SELECT min(id) AS m FROM ledger')).m) > before.ledger);
     const me = await ok(h.call('GET', '/api/me', null, fresh.session));
     assert.equal(me.user.coins, 1000);
+  });
+
+  // The workflow resets the finance panel with the app (the panel repo's server/tools/reset-app-data.ts), so its
+  // figures don't keep the test period: while the API is still stopped, with the panel stopped, and only when it runs.
+  test('sıfırlama işi finans panelini de API kapalıyken sıfırlar; panel çalışmıyorsa atlar', () => {
+    const wf = readFileSync(new URL('../../../.github/workflows/reset.yml', import.meta.url), 'utf8');
+    const at = (s) => {
+      const i = wf.indexOf(s);
+      assert.ok(i >= 0, s);
+      return i;
+    };
+    const check = at('test -f server/tools/reset-app-data.ts');
+    const backup = at('pg_dump');
+    const appReset = at('node reset-data.mjs --confirm SIFIRLA');
+    const panelReset = at('run --rm --no-deps -T finance node server/tools/reset-app-data.ts --confirm SIFIRLA');
+    const apiStart = at('docker compose start api || ');
+    const panelCheck = at('exec -T finance node server/tools/reset-app-data.ts --check');
+    assert.ok(check < backup, 'panelin aracı silmeden önce denetlenir');
+    assert.ok(check < panelCheck && panelCheck < backup, 'panelin kural denetimi yedekten ve silmeden önce');
+    // set -e must not leave the API down: the panel's stop/start and the money check report instead of exiting.
+    assert.match(wf, /if ! docker compose stop finance; then/);
+    assert.match(wf, /docker compose start finance \|\| echo/);
+    assert.ok(at('money_failed=1') < at('if [ -n "$panel_failed" ]'), 'para denetimi hatası panel mesajını yutmaz');
+    assert.ok(appReset < panelReset && panelReset < apiStart, 'panel, uygulamadan sonra ve API açılmadan önce');
+    assert.ok(at('docker compose stop finance') < panelReset && panelReset < at('docker compose start finance'));
+    assert.match(wf, /grep -qx finance/);
+    assert.match(wf, /::warning::Finans paneli çalışmıyor/);
   });
 });
