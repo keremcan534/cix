@@ -30,7 +30,9 @@ oyunları API ile bağlanabilsin).
   ad, doğum tarihi gitmez. Sağlayıcıyla bir veri işleme sözleşmesi imzalanmalı (siz + avukat).
 - **18 yaş:** şans oyunu yalnız doğum tarihi 18 yaş ve üstü olan hesaba açılır; doğum tarihi olmayan hesaba "profilinden
   doğum tarihini ekle" denir. Yaşı küçük görünen hesap listede şans oyununu görmez. Seviye şartı yalnız oyunun kendi en düşük Cömertlik
-  seviyesidir (oyun eklenirken seçilir); eski Oyun Salonu seviyesi 30 Kasım 2026'dan beri aranmaz.
+  seviyesidir (oyun eklenirken seçilir; Yankı seviyesi aranmaz); eski Oyun Salonu seviyesi 30 Kasım 2026'dan beri aranmaz.
+  **Ajans onaylı hesap** (onaylı bir ajansın yayıncısı ya da sahibi) Cömertlik seviyesine bakılmadan oynar; 18 yaş şartı
+  ona da uygulanır (sahiplerin kararı, 4 Aralık 2026).
 
 ## Bir sağlayıcı nasıl eklenir (yönetim)
 

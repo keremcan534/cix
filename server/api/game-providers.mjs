@@ -84,6 +84,21 @@ const GAME_SELECT = `SELECT g.*, p.name AS provider_name, p.status AS provider_s
                        FROM provider_games g JOIN game_providers p ON p.id = g.provider`;
 /** The game and its provider are both open to `user`. */
 const playable = (g, user) => openFor(g.status, user) && openFor(g.provider_status, user);
+/**
+ * Whether `uid` is an agency-approved account: a streamer of an approved agency, or the owner of one. Its games ask no
+ * Cömertlik level (owners, 4 Dec 2026: "ajans onayı almış hesaplarda cömertlik özelliği aranmasın"); age still counts.
+ */
+async function agencyApproved(uid) {
+  const r = await db.query(
+    `SELECT EXISTS (SELECT 1 FROM agency_streamers m JOIN agencies a ON a.id = m.agency_id WHERE m.streamer_id = $1 AND m.ended_at IS NULL AND a.status = 'approved')
+         OR EXISTS (SELECT 1 FROM agencies WHERE owner_id = $1 AND status = 'approved') AS ok`,
+    [uid],
+  );
+  return r.rows[0].ok;
+}
+/** The Cömertlik level `uid` has for the game gates: past every gate for an agency-approved account. */
+const gateLevel = async (uid) => ((await agencyApproved(uid)) ? Infinity : wealthLevel(await wealthPoints(db, uid)));
+
 /** The Cömertlik level a game needs: its own (Yönetim › API oyunları), 0 for none. */
 const needOf = (g) => Number(g.min_level);
 /** Known to be under 18 (no birth date is not known: the launch asks for it). */
@@ -384,7 +399,7 @@ export const gameProviderRoutes = {
   async 'GET /api/games'(req) {
     const me = await auth(req);
     const rows = (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me) && !(g.chance && minor(me)));
-    const level = rows.some((g) => needOf(g) > 0) ? wealthLevel(await wealthPoints(db, me.id)) : 0;
+    const level = rows.some((g) => needOf(g) > 0) ? await gateLevel(me.id) : 0;
     return {
       games: rows.map((g) => {
         const needLevel = needOf(g);
@@ -411,7 +426,7 @@ export const gameProviderRoutes = {
     if (g.chance && !me.birth_date) throw new HttpError(403, `${g.name} ${MIN_AGE} yaş ve üzeri içindir. Profilinden doğum tarihini ekleyip yeniden dene.`);
     if (g.chance && minor(me)) throw new HttpError(403, `${g.name} ${MIN_AGE} yaş ve üzeri içindir`);
     const need = needOf(g);
-    if (need > 0 && wealthLevel(await wealthPoints(db, me.id)) < need) {
+    if (need > 0 && (await gateLevel(me.id)) < need) {
       throw new HttpError(403, `${g.name} için Cömertlik Lv.${need} gerekli. Hediye göndererek ve mağazada jeton harcayarak seviyeni yükseltebilirsin.`);
     }
     const token = crypto.randomBytes(32).toString('base64url');
