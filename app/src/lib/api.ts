@@ -1366,7 +1366,7 @@ export const backpackSend = (to: string, giftId: string, count: number, room: st
 /** Coins Bank (server/api/jeton.mjs). `mine`: this account is a Coins Bank. Blocks either way are left out. */
 export type JetonTransfer = {
   id: number;
-  kind: 'bank_sale' | 'diamond_sale' | 'wholesale';
+  kind: 'bank_sale' | 'diamond_sale' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
   from: { id: string; name: string | null } | null;
   to: { id: string; name: string | null };
   coins: number;
@@ -1377,7 +1377,8 @@ export type JetonTransfer = {
   createdAt: string;
 };
 export const jetonBanks = () => call<{ banks: UserCard[]; mine?: boolean }>('GET', '/api/jeton/banks');
-export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers').then((r) => r.rows);
+/** `kinds=2`: wholesale take-backs too (an older APK doesn't get them: it has no line for them). */
+export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers?kinds=2').then((r) => r.rows);
 /** A Coins Bank's buyers: who wrote to it lately (blocks either way left out). */
 /** `lastAt`: when they last wrote (an older server: none). */
 export type JetonBuyer = UserCard & { lastAt?: string | null };

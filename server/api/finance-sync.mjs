@@ -60,7 +60,10 @@
 //                                    back by staff or by a store refund of the week's gifts → the same, reversal: true
 //   agency assistant's share (agency-lib.mjs settleAssistant) → publisher_bonus assistant_share (agency_ref: the
 //                                    agency whose commission it came out of); taken back → reversal: true
-//   wholesale to a Jeton Noktası   → purchase on channel "jeton_noktasi" (the price the bank paid)
+//   wholesale to a Jeton Noktası   → purchase on channel "jeton_noktasi" (the price the bank paid); made at 0 TL →
+//                                    promotion toptan_ucretsiz (free coins, no sale)
+//   wholesale taken back           → refund of that sale (its share of the price, coins_recovered); of a free one → coin_spend
+//                                    toptan_geri_alindi
 //   diamonds → coins (Çevir/bozdurma) → bonus_grant (campaign elmas_cevirme / elmas_bozdurma)
 //   test top-up / test purchase    → promotion (campaign test_yukleme / test_satin_alma); store sandbox the same
 //   reward coins ('odul')          → bonus_grant (hos_geldin, davet_odulu, gorev_odulu, aile_sandigi); taken back → coin_spend
@@ -169,8 +172,12 @@ export function eventsOf(r) {
     if (r.channel === 'bozdurma') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'elmas_bozdurma' }];
     // Oda roketi's prizes (room-rocket.mjs).
     if (r.channel === 'ugurlu') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'oda_roketi' }];
+    // Wholesale to a Jeton Noktası (jeton.mjs): a sale at the price booked. Made at 0 TL (management's own free coins, a
+    // promotion) it is no sale (the panel refuses a purchase of 0): the coins go as a promotion, toptan_ucretsiz.
     if (r.channel === 'toptan' && d.priceTl !== undefined)
-      return [{ ...base, type: 'purchase', user_ref: r.user_id, channel: 'jeton_noktasi', amount: money(d.priceTl), currency: 'TRY', coins: amount, product_ref: 'toptan' }];
+      return Number(d.priceTl) > 0
+        ? [{ ...base, type: 'purchase', user_ref: r.user_id, channel: 'jeton_noktasi', amount: money(d.priceTl), currency: 'TRY', coins: amount, product_ref: 'toptan' }]
+        : [{ ...base, type: 'promotion', user_ref: r.user_id, coins: amount, campaign_ref: FREE_WHOLESALE }];
     if (r.channel === 'odul') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: rewardOf(r.reason) }];
     // An API game's bet given back by its provider (game-providers.mjs rollback; a gp:… ref, and wins pay game coins
     // only, so no other coin credit has one): the coins come back. original_key: the stake's coin_spend (its row,
@@ -192,6 +199,13 @@ export function eventsOf(r) {
     return [{ ...base, type: 'call', user_ref: r.user_id, publisher_ref: r.counterparty, coins: -amount, minutes: '1', kind: d.oneOnOne.includes('video') ? 'video' : 'voice', ...earning }];
   }
 
+  // A wrong wholesale taken back (jeton.mjs, the part the bank still held): a refund of the sale sent for it, at its share
+  // of the price; a free one's (promotion) coins, or a share too small to be a kuruş, leave as a spend.
+  if (r.reason.startsWith('Toptan üretim geri alındı') && d.wholesaleLedger) {
+    if (Number(d.priceTl) > 0 && Number(d.wholesalePriceTl) > 0)
+      return [{ ...base, type: 'refund', original_key: `ledger-${d.wholesaleLedger}`, amount: money(d.priceTl), coins_recovered: -amount, reason: 'Toptan üretim geri alındı' }];
+    return [{ ...base, type: 'coin_spend', user_ref: r.user_id, coins: -amount, item_ref: 'toptan_geri_alindi' }];
+  }
   // A shop buy (economy.mjs): the item is the catalog sku.
   if (typeof d.sku === 'string') return [{ ...base, type: 'coin_spend', user_ref: r.user_id, coins: -amount, item_ref: d.sku }];
   // An API game's stake: the game's id (the panel's catalog counts a game's uses by it); older rows, the text.
@@ -206,6 +220,9 @@ export function eventsOf(r) {
   if (sink) return [{ ...base, type: 'coin_spend', user_ref: r.user_id, coins: -amount, item_ref: sink }];
   return [];
 }
+
+/** The panel campaign of coins made at 0 TL (a free wholesale); migration 208 rebuilds refused ones with it. */
+export const FREE_WHOLESALE = 'toptan_ucretsiz';
 
 /** The panel's publisher_bonus kind of a diamond row's channel: diamonds credited (or taken back) outside a gift. */
 const BONUS_KINDS = Object.freeze({ yayinci_bonus: 'host_bonus', asistan: 'assistant_share' });
