@@ -45,7 +45,8 @@ describe('Emanet para denetimleri', () => {
     const w3 = (await ask(p3)).withdrawal;
     await ok(call('POST', '/api/wallet/withdrawals/cancel', { id: w2.id }, p2.session), 'iptal');
     await ok(call('POST', '/api/admin/withdrawals/start', { id: w3.id }, admin.session), 'ödemeye başla');
-    await ok(call('POST', '/api/admin/withdrawals/decide', { id: w3.id, approve: true, note: 'Havale yapıldı' }, admin.session), 'ödendi');
+    // Two people (withdraw_two_person): another admin marks it paid.
+    await ok(call('POST', '/api/admin/withdrawals/decide', { id: w3.id, approve: true, note: 'Havale yapıldı' }, admin2.session), 'ödendi');
     assert.deepEqual(await flagged('withdrawals'), [], 'bekleyen, iptal ve ödenen talep temiz');
 
     // Rejected by hand without its diamonds back.

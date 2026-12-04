@@ -112,7 +112,7 @@ export function diamondSaleError(diamonds: number, withdrawable: number, r: Rule
 
 /** A transfer as the server lists it (GET /api/jeton/transfers). */
 export type TransferLike = {
-  kind: 'bank_sale' | 'diamond_sale' | 'wholesale';
+  kind: 'bank_sale' | 'diamond_sale' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
   from: { id: string; name: string | null } | null;
   to: { id: string; name: string | null };
   coins: number;
@@ -127,6 +127,8 @@ export function transferLine(t: TransferLike, me: string | null): { title: strin
   const tl = (v: number | null) => (v === null ? '' : ` · ${v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`);
   const ref = t.paymentRef ? ` · Dekont ${t.paymentRef}` : '';
   if (t.kind === 'wholesale') return { title: 'Toptan jeton alımı', detail: `Yönetimden${ref}`, amount: `+${tr(t.coins)} jeton`, incoming: true };
+  // A wrong wholesale taken back by management: its unsold part left the account (the bank is on both sides).
+  if (t.kind === 'wholesale_reverse') return { title: 'Toptan alım geri alındı', detail: 'Yönetim', amount: `-${tr(t.coins)} jeton`, incoming: false };
   if (t.kind === 'diamond_sale') {
     // The host sold diamonds; the bank owes the host their value outside the app. Since 29 Nov 2026 the bank gets the
     // diamonds themselves (coins 0) and turns them into coins with Çevir; before, coins.

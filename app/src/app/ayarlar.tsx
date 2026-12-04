@@ -20,6 +20,8 @@ import { confirmDeleteLiveAccount, liveSignOut } from '@/lib/live/account';
 import { useLivePrivacy, usePrivacyPerks, usePrivacySetter, type PrivacyKey } from '@/lib/live/privacy';
 import { privacyShown } from '@/lib/privacy-perks';
 import { useEventReminderSetting } from '@/lib/live/event-reminders';
+import { useNotifySetter } from '@/lib/live/notify-prefs';
+import { SNOOZE_HOURS, type NotifySwitch } from '@/lib/notify-prefs';
 import { type CodeKind } from '@/lib/live/account';
 import { useRemoteConfig } from '@/lib/remote-control';
 import { installUpdate, useInstallState } from '@/lib/app-install';
@@ -44,17 +46,21 @@ function PrivacyToggle({ k, invert, ...row }: { k: BoolKey & PrivacyKey; title: 
   return <ListSwitch {...row} value={invert ? !settings[k] : settings[k]} onChange={(v) => setPrivacy(k, invert ? !v : v)} />;
 }
 
-const NOTIFY_ROWS: [NotifyType, string, IconName][] = [
-  ['live', 'Takip ettiklerin canlı yayında', 'radio-outline'],
-  ['invite', 'Oda ve arkadaş davetleri', 'mail-outline'],
+// Each switch is a push category on the server in a live build (server/api/notify-prefs.mjs PUSH_CATEGORY; lib/live/
+// notify-prefs): live is a followed room opening, invite room, PK and family invites, agency the assistant notices.
+// Hayran kulübü is gone: no notice of that kind exists. An older phone's saved choice for it is simply not shown.
+const NOTIFY_ROWS: [NotifyType, string, IconName, string?][] = [
+  ['live', 'Takip ettiğin odalar açılınca', 'radio-outline'],
+  ['invite', 'Davetler', 'mail-outline', 'Oda, PK ve aile davetleri'],
   // Etkinlik Merkezi: 1 hour and 15 minutes before and at the start of events I have a place at (server-kept in a live build).
-  ['event', 'Etkinlik hatırlatmaları', 'calendar-outline'],
-  ['agency', 'Ajans duyuruları', 'business-outline'],
-  ['fanclub', 'Hayran kulübü', 'heart-outline'],
+  ['event', 'Etkinlik hatırlatmaları', 'calendar-outline', 'Yer ayırttığın etkinlikler başlamadan ve başlarken'],
+  ['agency', 'Ajans bildirimleri', 'business-outline', 'Ajans asistanlığı teklifleri ve pay değişiklikleri'],
   ['payment', 'Ödeme ve hak ediş', 'card-outline'],
-  ['system', 'Sistem', 'settings-outline'],
+  ['system', 'Hesap, güvenlik ve aramalar', 'settings-outline'],
 ];
 const LOCKED_NOTIFY: NotifyType[] = ['payment', 'system'];
+/** The server's switch of each row that has one (lib/notify-prefs). */
+const SWITCH_OF: Partial<Record<NotifyType, Exclude<NotifySwitch, 'social'>>> = { live: 'live', invite: 'invites', agency: 'agency' };
 
 // The privacy setting a live build does not offer, with the store's default: no live room has invisible entry, so the
 // switch would do nothing there. One changed on this phone before still acts on this phone, so a live build offers to
@@ -106,9 +112,11 @@ export default function SettingsScreen() {
   const { colors, semantic } = useTheme();
   const styles = useStyles();
   const snoozed = settings.snoozeUntil > nowMs();
+  // Bildirimler: live, kept on the account and applied to pushes by the server (lib/live/notify-prefs); the demo, here.
+  const notifySetter = useNotifySetter();
   const snooze = (h: number) => {
-    setSetting('snoozeUntil', h ? nowMs() + h * 3_600_000 : 0);
-    if (h) showAlert('Bildirimler ertelendi', `${h} saat boyunca bildirim gelmez. Güvenlik ve ödeme bildirimleri ertelenmez.`);
+    notifySetter.snooze(h);
+    if (h) showAlert('Bildirimler ertelendi', `${h} saat boyunca bildirim gelmez. Ödeme, güvenlik, hesap ve arama bildirimleri ertelenmez.`);
   };
   const snoozedUntil = new Date(settings.snoozeUntil).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   // A live build shows only what the server really does: its sessions, the privacy and contact choices it keeps
@@ -306,24 +314,33 @@ export default function SettingsScreen() {
           <Toggle k="lowData" icon="cellular-outline" title="Düşük veri modu" subtitle="Düşük çözünürlük, otomatik oynatma kapalı." />
         </ListGroup>
 
-        <ListGroup label="Bildirimler" footer="Güvenlik ve ödeme bildirimleri kapatılamaz ve ertelenmez.">
+        <ListGroup label="Bildirimler" footer="Ödeme, güvenlik, hesap ve arama bildirimleri ile ekibin zorunlu duyuruları kapatılamaz ve ertelenmez.">
           {/* The notices themselves: moved here from Ben (owners, 25 Nov 2026). */}
           <ListRow icon="notifications-outline" title="Bildirimlerim" subtitle="Gelen tüm bildirimler" onPress={() => router.push('/bildirimler')} />
-          <Toggle k="notifySocial" icon="chatbubbles-outline" title="Sosyal" subtitle="Mesajlar ve yeni takipçiler" />
-          {NOTIFY_ROWS.map(([k, title, icon]) => (
-            <ListSwitch
-              key={k}
-              icon={icon}
-              title={title}
-              subtitle={LOCKED_NOTIFY.includes(k) ? 'Her zaman açık' : k === 'event' ? 'Yer ayırttığın etkinlikler başlamadan ve başlarken' : undefined}
-              value={settings.notifyTypes[k]}
-              disabled={LOCKED_NOTIFY.includes(k)}
-              onChange={(v) => (k === 'event' ? setEventReminders(v) : setSetting('notifyTypes', { ...settings.notifyTypes, [k]: v }))}
-            />
-          ))}
+          <ListSwitch
+            icon="chatbubbles-outline"
+            title="Sosyal"
+            subtitle="Mesajlar, takipçiler, hediyeler, ziyaretler ve aile sohbeti"
+            value={settings.notifySocial}
+            onChange={(v) => notifySetter.setSwitch('social', v)}
+          />
+          {NOTIFY_ROWS.map(([k, title, icon, subtitle]) => {
+            const sw = SWITCH_OF[k];
+            return (
+              <ListSwitch
+                key={k}
+                icon={icon}
+                title={title}
+                subtitle={LOCKED_NOTIFY.includes(k) ? 'Her zaman açık' : subtitle}
+                value={LOCKED_NOTIFY.includes(k) || settings.notifyTypes[k]}
+                disabled={LOCKED_NOTIFY.includes(k)}
+                onChange={(v) => (k === 'event' ? setEventReminders(v) : sw ? notifySetter.setSwitch(sw, v) : undefined)}
+              />
+            );
+          })}
           <ListBlock title={snoozed ? `Ertelendi · ${snoozedUntil} saatine kadar` : 'Bildirimleri ertele'}>
             <View style={styles.snoozeRow}>
-              {[1, 8, 24].map((h) => (
+              {SNOOZE_HOURS.map((h) => (
                 <Pressable key={h} onPress={() => snooze(h)} style={styles.chip}>
                   <Text style={styles.chipText}>{h} saat</Text>
                 </Pressable>

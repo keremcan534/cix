@@ -840,12 +840,16 @@ async function bookAssistantShare(c, { commissionId, agencyId, streamerId, perio
 
 /**
  * The centre reverses a commission (agency-admin.mjs commissions/reverse): the assistant's share of it comes back
- * the same way. `reversals` maps each reversed agency_ledger row id to its reversal row id. Once per share.
+ * the same way. `reversals` maps each reversed agency_ledger row id to its reversal row id; `ledgerIds`, the agency
+ * rows reversed with it, brings back the assistant rows written on them too (a late income's level correction,
+ * agency-levels.mjs lateFixPrefix). Once per share.
  */
-export async function reverseAssistantShares(c, commissionId, period, reversals) {
+export async function reverseAssistantShares(c, commissionId, period, reversals, ledgerIds = []) {
   const r = await c.query(
-    `SELECT l.* FROM agency_assistant_ledger l WHERE l.commission_id = $1 AND NOT EXISTS (SELECT 1 FROM agency_assistant_ledger x WHERE x.reverses = l.id) FOR UPDATE`,
-    [commissionId],
+    `SELECT l.* FROM agency_assistant_ledger l
+      WHERE (l.commission_id = $1 OR (l.agency_ledger_id = ANY($2::bigint[]) AND l.reverses IS NULL))
+        AND NOT EXISTS (SELECT 1 FROM agency_assistant_ledger x WHERE x.reverses = l.id) ORDER BY l.id FOR UPDATE`,
+    [commissionId, ledgerIds],
   );
   for (const row of r.rows) {
     const amount = -e4(row.amount);
@@ -911,15 +915,24 @@ export async function weekNumbers(c, agencyId, from, to, least) {
 }
 
 /**
+ * The level agency `agency` stands at this week so far (a new agency's fixed one): the one source of the week's rate
+ * for the panels (rateView) and the streamer's own answer (agency-levels.mjs memberCommission).
+ */
+export async function weekLevel(c, agency, s) {
+  const lv = s.weekly_levels;
+  const { from, to } = weekBounds(weekStartOf());
+  const nums = await weekNumbers(c, agency.id, from, to, lv.active_usd * diamondsPerUsd());
+  return levelFor({ ...nums, isNew: isNewAgency(agency.approved_at ?? agency.created_at, new Date(), lv) }, lv).level;
+}
+
+/**
  * The agency's rate this week for panels (Ajans seviyeleri): the level it would get if the week ended now (a new
  * agency's fixed one). No parent share any more; the old fields stay for older apps (parentShare 0, the pool the
  * top level's rate, no announced change).
  */
 export async function rateView(c, agency, s) {
   const lv = s.weekly_levels;
-  const { from, to } = weekBounds(weekStartOf());
-  const nums = await weekNumbers(c, agency.id, from, to, lv.active_usd * diamondsPerUsd());
-  const { level } = levelFor({ ...nums, isNew: isNewAgency(agency.approved_at ?? agency.created_at, new Date(), lv) }, lv);
+  const level = await weekLevel(c, agency, s);
   return { rate: level.rate, parentShare: 0, total: level.rate, poolCap: lv.levels.at(-1).rate, upcoming: null };
 }
 

@@ -14,6 +14,7 @@ import { isLive, isSentAnim, useAnimations } from '@/lib/animations';
 import { animIdOf, animKey, emojiTabPacks, favourites, lastTab, notePick, openTab, packSoon, panelTabs, pickCounts, setLastTab, type PanelKind, type PanelTab } from '@/lib/emoji-panel';
 import { liveMode } from '@/lib/live';
 import { useLiveCatalog } from '@/lib/live/catalog-live';
+import { refreshBagIfOld } from '@/lib/live/bag';
 import { isStageSticker, livePackOf, livePacks, liveSticker } from '@/lib/live/emoji-live';
 import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
@@ -61,6 +62,11 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
     return () => sub.remove();
   }, []);
   const { packUnlocked, recentEmojis, rememberEmoji, buyEmojiPack, ownedAnims, micFx, buyMicFx, setMicFx } = useApp();
+  // Live mode: the packs and mic effects I own are the server's (store takeServerItems); opening reads them again if
+  // the last read is a minute old, so a staff grant opens here without a visit to Çantam.
+  useEffect(() => {
+    if (liveMode()) refreshBagIfOld();
+  }, []);
   const { catalog } = useAnimations();
   const styles = useStyles();
   const t = useTheme();

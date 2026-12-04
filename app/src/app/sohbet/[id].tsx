@@ -16,6 +16,7 @@ import { makeStyles, useTheme } from '@/theme';
 import { goBack } from '@/lib/nav';
 import { callsAvailable, liveCalls, liveMode, loadProfile } from '@/lib/live';
 import { isLiveUser } from '@/lib/live/messages';
+import { usePresenceVersion } from '@/lib/presence';
 import { useApp } from '@/store';
 
 export default function ChatScreen() {
@@ -31,6 +32,8 @@ export default function ChatScreen() {
   // A real person opened from a link or a notice is known only by id (or name) until the profile loads; the
   // screen draws again once it has (name, photo, age, city).
   const [, setLoaded] = useState(0);
+  // "Çevrimiçi" in the header: the open chat's poll brings it from the server every few seconds (lib/presence).
+  usePresenceVersion();
   useEffect(() => {
     if (!isLiveUser(id)) return;
     let alive = true;

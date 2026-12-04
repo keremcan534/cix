@@ -166,7 +166,9 @@ describe('Otomatik mod', () => {
       const seat = (await read(room, c)).bossSeat;
       assert.deepEqual([seat.minCoins, seat.minutes, seat.holdSeconds], [1_000, 2, 5]);
       await ok(call('POST', '/api/rooms/ban', { room, user: d.user.id, minutes: 30 }, owner.session), 'çıkar');
-      await gift(d, owner.user.id, room, 'h10', 1); // 1.299
+      // Someone banned from the room can't send a gift there at all (gifts.mjs), so they never sit.
+      const [st] = await call('POST', '/api/gifts/send', { to: owner.user.id, giftId: 'h10', count: 1, room, ref: rnd(6) }, d.session);
+      assert.equal(st, 403, 'odadan çıkarılan hediye gönderemez');
       assert.equal((await read(room, c)).boss, null, 'odadan çıkarılan oturmaz');
       await gift(c, owner.user.id, room, 'h10', 1);
       const seen = await read(room, c);

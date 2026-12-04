@@ -7,17 +7,18 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
-import { agencyNet, type AssistantRemoval } from '@/lib/agency-net';
+import { agencyNet, type AssistantRemoval, type Me } from '@/lib/agency-net';
 import { tieCounts } from '@/lib/follow-ties';
 import { liveMode, myServerId } from '@/lib/live';
 import { putTies } from '@/lib/live/profile';
+import { agencyCommissionOf, type AgencyCommission } from '@/lib/host-center';
 import { agencyLinkOf, type AgencyLink } from '@/lib/me-view';
 
 /** `friends` null: an older server that doesn't count them. */
 export type MeStats = { serverId: string; followers: number; following: number; friends: number | null };
 /** `agency` undefined: not read yet (or the read failed); null: I have no agency. `owner`: whose numbers these are. */
 /** `removal`: a request to end my assistant role that waits for me or sits with management (owners, 25 Nov 2026). */
-type Snap = { owner: string | null; stats: MeStats | null; agency: AgencyLink | null | undefined; removal?: AssistantRemoval | null; /** An agency assistant now (Asistan merkezi). */ assistant?: boolean; /** Another account on this phone is its streamer: no "Yayıncı ol" (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** An assistant offer waiting for my answer. */ offer?: { id: number; agency: { id: string; name: string }; share: { pct: number; since: string } } | null };
+type Snap = { owner: string | null; stats: MeStats | null; agency: AgencyLink | null | undefined; removal?: AssistantRemoval | null; /** An agency assistant now (Asistan merkezi). */ assistant?: boolean; /** Another account on this phone is its streamer: no "Yayıncı ol" (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** My agency's commission this week (null: none, or a server before it). */ commission?: AgencyCommission | null; /** An assistant offer waiting for my answer. */ offer?: { id: number; agency: { id: string; name: string }; share: { pct: number; since: string } } | null };
 
 const EMPTY: Snap = { owner: null, stats: null, agency: undefined };
 let snap: Snap = EMPTY;
@@ -44,10 +45,30 @@ export function refreshMeStats(): Promise<void> {
     if (profile.status === 'fulfilled') putTies(id, profile.value);
     put({
       ...(profile.status === 'fulfilled' && { stats: { serverId: id, ...tieCounts(profile.value) } }),
-      ...(agency.status === 'fulfilled' && { agency: agencyLinkOf(agency.value), removal: openRemoval(agency.value.assistant?.removal), assistant: agency.value.assistant?.active === true, deviceTaken: agency.value.streamer?.deviceTaken === true, offer: agency.value.assistant?.pending ? agency.value.assistant : null }),
+      ...(agency.status === 'fulfilled' && agencyPart(agency.value)),
     });
   })().finally(() => (reading = null));
   return reading;
+}
+
+/** My agency's part of the snapshot from a GET /api/agency/me answer (the commission is not in it: see below). */
+const agencyPart = (a: Me): Partial<Snap> => ({ agency: agencyLinkOf(a), removal: openRemoval(a.assistant?.removal), assistant: a.assistant?.active === true, deviceTaken: a.streamer?.deviceTaken === true, offer: a.assistant?.pending ? a.assistant : null });
+
+let readingRate: Promise<void> | null = null;
+/**
+ * Reads my agency again with its rate this week (?commission=1: only Yayıncı Merkezi asks, as the server sums the
+ * agency's week for it). The rate moves during the week and starts again on Monday, so it is read on each visit.
+ */
+export function refreshMyCommission(): Promise<void> {
+  if (!liveMode()) return Promise.resolve();
+  readingRate ??= (async () => {
+    const id = myServerId() ?? (await api.me()).id;
+    if (snap.owner !== id) put({ ...EMPTY, owner: id });
+    const a = await agencyNet.me({ commission: true });
+    if (snap.owner !== id) return;
+    put({ ...agencyPart(a), commission: agencyCommissionOf(a.membership) });
+  })().finally(() => (readingRate = null));
+  return readingRate;
 }
 
 /** Only a request I can act on or that is with management; anything malformed is none. */
@@ -77,4 +98,17 @@ export function useMyServerAgency(read: boolean): AgencyLink | null | undefined 
     if (wanted) void refreshMeStats().catch(() => {});
   }, [wanted]);
   return s.agency;
+}
+
+/**
+ * Yayıncı Merkezi: my agency's commission this week (null: none or not known; no compiled rate). `read`: read it
+ * again each time the screen comes to the front.
+ */
+export function useMyAgencyCommission(read: boolean): AgencyCommission | null {
+  const s = useSnap();
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (read && liveMode() && focused) void refreshMyCommission().catch(() => {});
+  }, [read, focused]);
+  return s.commission ?? null;
 }

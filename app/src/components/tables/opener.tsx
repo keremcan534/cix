@@ -89,7 +89,7 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
               <LinearGradient colors={on ? RIM : ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.12)']} style={p.rim}>
                 <View style={[p.game, { backgroundColor: TONE[g].felt[2] }]}>
                   <View style={p.cover}>
-                    <Image source={COVER[g]} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
+                    <Image source={COVER[g]} resizeMode="cover" resizeMethod="resize" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
                     <LinearGradient colors={[TONE[g].felt[2], `${TONE[g].felt[2]}00`]} locations={[0, 0.45]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
                   </View>
                   <EdgeLight strength={0.4} />

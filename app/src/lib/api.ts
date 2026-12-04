@@ -735,7 +735,8 @@ export type DirectMessage = {
 };
 /** An event sent in a message (Etkinlik Merkezi "Arkadaşına gönder"); older servers never send it. */
 export type SharedEvent = { id: number; title: string | null; startsAt: string | null };
-export type ServerConversation = { user: UserCard; last: DirectMessage; unread: number };
+/** user.online / user.lastSeenAt: newer servers (Dec 2026), unchecked (lib/presence parses them). */
+export type ServerConversation = { user: UserCard & { online?: unknown; lastSeenAt?: unknown }; last: DirectMessage; unread: number };
 export type ServerLock = { id: number; amount: number; channel: string; channelLabel: string; unlockAt: string; createdAt: string; from: { id: string; name: string } | null; gift: { id: string; count: number } | null };
 export type ServerEarnings = { diamonds: number; withdrawable: number; locked: number; lockDays: { store: number; jeton: number }; locks: ServerLock[] };
 
@@ -884,6 +885,9 @@ export type RoomMemberRow = UserCard & { role: 'owner' | 'super' | 'admin' | 'me
 export type RoomMemberPage = { rows: RoomMemberRow[]; counts: Record<RoomMemberFilter, number>; nextOffset: number | null; canManage: boolean };
 export const roomMemberList = (room: string, filter: RoomMemberFilter, offset = 0) =>
   call<RoomMemberPage>('GET', `/api/rooms/members/list?room=${encodeURIComponent(room)}&filter=${filter}&offset=${offset}`);
+/** A room's Moderasyon geçmişi (server/api/room-modlog.mjs): owner, admins and platform staff; read by lib/room-modlog. */
+export const roomModlog = (room: string, before: string | null = null) =>
+  call<unknown>('GET', `/api/room/modlog?room=${encodeURIComponent(room)}${before ? `&before=${encodeURIComponent(before)}` : ''}`);
 /** Following a room (server/api/room-follow.mjs): the follow is on the room's account, so it stays when the room
  *  closes and opens again. `followedRooms`: open ones first, then the closed ones (`closed`). */
 export type RoomFollowAnswer = { following: boolean; followers: number };
@@ -1193,6 +1197,13 @@ export const myPrivacy = () => call<{ privacy: ServerPrivacy }>('GET', '/api/me/
 export const myPrivacyAll = () => call<{ privacy: ServerPrivacy; perks?: unknown }>('GET', '/api/me/privacy');
 /** Changes some settings; the answer is all of them as the server has them now. */
 export const updatePrivacy = (patch: Partial<ServerPrivacy>) => call<{ privacy: ServerPrivacy }>('PATCH', '/api/me/privacy', patch).then((r) => r.privacy);
+// Ayarlar › Bildirimler on the account (server/api/notify-prefs.mjs); lib/notify-prefs parses the answers.
+export const notifyPrefs = () => call<{ notify?: unknown }>('GET', '/api/me/notify').then((r) => r.notify);
+/** Changes some switches or the snooze (snoozeHours 0 ends it); the answer is all of them as the server has them now. */
+export const setNotifyPrefs = (patch: { social?: boolean; live?: boolean; invites?: boolean; agency?: boolean; snoozeHours?: number }) =>
+  call<{ notify?: unknown }>('PATCH', '/api/me/notify', patch).then((r) => r.notify);
+/** My own level drops, newest first (server/api/levels-admin.mjs); lib/level-drop-notices parses them. */
+export const myLevelDrops = () => call<{ drops?: unknown }>('GET', '/api/levels/drops').then((r) => r.drops);
 /** Someone I follow or who follows me; `online` and `lastSeenAt` only as far as they (and I) show them. */
 export type ServerFriend = UserCard & { iFollow: boolean; followsMe: boolean; online: boolean; lastSeenAt: string | null };
 export const myFriends = () => call<{ friends: ServerFriend[] }>('GET', '/api/me/friends').then((r) => r.friends);
@@ -1355,7 +1366,7 @@ export const backpackSend = (to: string, giftId: string, count: number, room: st
 /** Coins Bank (server/api/jeton.mjs). `mine`: this account is a Coins Bank. Blocks either way are left out. */
 export type JetonTransfer = {
   id: number;
-  kind: 'bank_sale' | 'diamond_sale' | 'wholesale';
+  kind: 'bank_sale' | 'diamond_sale' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
   from: { id: string; name: string | null } | null;
   to: { id: string; name: string | null };
   coins: number;
@@ -1366,7 +1377,8 @@ export type JetonTransfer = {
   createdAt: string;
 };
 export const jetonBanks = () => call<{ banks: UserCard[]; mine?: boolean }>('GET', '/api/jeton/banks');
-export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers').then((r) => r.rows);
+/** `kinds=2`: wholesale take-backs too (an older APK doesn't get them: it has no line for them). */
+export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers?kinds=2').then((r) => r.rows);
 /** A Coins Bank's buyers: who wrote to it lately (blocks either way left out). */
 /** `lastAt`: when they last wrote (an older server: none). */
 export type JetonBuyer = UserCard & { lastAt?: string | null };

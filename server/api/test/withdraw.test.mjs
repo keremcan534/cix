@@ -188,4 +188,20 @@ describe('para çekme', () => {
     assert.deepEqual(mine.sameIban, []);
     assert.ok(mine.sameNetwork.length >= 1, 'aynı ağdan başka hesap');
   });
+  test('özet: test parası olan sunucuda ödenemeyen talep gerçek para sayılmaz', async () => {
+    // Stored play = false (as on a database that later got play coins), but this server pays nothing: it is play.
+    await h.credit(other.user.id, 10_000, { currency: 'diamond' });
+    const w = (await ok(withdraw({ ...iban(10_000), details: { holder: 'Ada Yılmaz', account: 'TR330006100519786457841326' } }, other.session))).withdrawal;
+    await h.sql.query('UPDATE withdrawals SET play = false WHERE id = $1', [w.id]);
+    try {
+      const s = await ok(call('GET', '/api/admin/withdrawals/summary', null, admin.session));
+      assert.equal(s.playMoney, true);
+      for (const k of ['pending', 'processing', 'requested', 'rejected', 'cancelled']) assert.equal(s.real[k].count, 0, k);
+      const [{ n }] = (await h.sql.query("SELECT count(*)::int AS n FROM withdrawals WHERE status = 'pending' AND processing_at IS NULL")).rows;
+      assert.equal(s.play.pending.count, n, 'hepsi test parası tarafında');
+      assert.ok(n >= 1);
+    } finally {
+      await ok(call('POST', '/api/wallet/withdrawals/cancel', { id: w.id }, other.session));
+    }
+  });
 });

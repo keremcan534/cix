@@ -267,4 +267,24 @@ describe('Görev ödülü', () => {
     const audit = (await h.sql.query("SELECT action FROM audit_events WHERE action LIKE 'task_reward.%' ORDER BY id")).rows.map((x) => x.action);
     assert.deepEqual(audit, ['task_reward.create', 'task_reward.delete']);
   });
+
+  test('yetkilinin verdiği çıkartma paketi ve mikrofon efekti okunur; geri alınınca listeden düşer', async () => {
+    // The phone opens sticker packs and mic effects from this list alone (app lib/owned-extras): { sku: 'pack-<id>',
+    // kind: 'sticker' } and { sku: '<animation id>', kind: 'micfx' }, gone once taken back.
+    admin ??= await h.account(`Ödül Yöneticisi ${rnd(2)}`, 'admin');
+    const u = await h.signUp('Paket Alan');
+    const grant = (sku) => ok(call('POST', '/api/admin/economy/grant', { userId: u.user.id, sku, reason: 'Destek telafisi', ref: `g-${rnd()}` }, admin.session), sku);
+    const pack = await grant('pack-fun');
+    const fx = await grant('an-mic-neon');
+    const e = await economy(u);
+    assert.deepEqual(
+      e.items.filter((x) => x.kind === 'sticker' || x.kind === 'micfx').map((x) => [x.sku, x.kind, x.until, x.source]).sort(),
+      [['an-mic-neon', 'micfx', null, 'admin'], ['pack-fun', 'sticker', null, 'admin']],
+    );
+    await ok(call('POST', '/api/admin/economy/revoke', { id: pack.item.id, reason: 'Yanlış kişiye verildi' }, admin.session), 'geri al');
+    const after = await economy(u);
+    assert.equal(after.items.find((x) => x.sku === 'pack-fun'), undefined, 'geri alınan paket listede yok');
+    assert.equal(after.items.find((x) => x.sku === 'an-mic-neon').kind, 'micfx');
+    assert.ok(fx.item.id > 0);
+  });
 });
