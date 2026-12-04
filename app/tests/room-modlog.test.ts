@@ -3,6 +3,7 @@
 // malformed row is dropped, a malformed answer is an empty last page), pages join without doubles, and each row
 // reads as one line: when (Türkiye's time), who with their ID, what, whom. Also the Sıralama › Odalar line
 // (lib/leaderboard-caption): a live build counts the people in the room now, with no period to pick.
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -100,6 +101,11 @@ describe('Sıralama › Odalar', () => {
     assert.equal(showsPeriods(true, 'oda'), false);
     assert.match(boardCaption(true, 'oda', 'Tekil katılımcı', 'weekly', NOW), /^Ölçüt: Şu an odada/);
     assert.doesNotMatch(boardCaption(true, 'oda', 'Tekil katılımcı', 'monthly', NOW), /Tekil katılımcı/);
+  });
+
+  test('dönem yokken boş dönem şeridi de çizilmez', () => {
+    const src = readFileSync(new URL('../src/app/siralama.tsx', import.meta.url), 'utf8');
+    assert.match(src, /\{showsPeriods\(live, board\) && \(\s*<View style=\{styles\.periods\}>/);
   });
 
   test('diğer panolar ve demo dönemli kalır', () => {

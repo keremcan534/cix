@@ -7,7 +7,8 @@
 // their lifting (apply / lift of a mute_room_* sanction), mic moves (room_seat_move / _remove), mic locks
 // (room_seat_lock / _unlock), the mic queue's refusals (room_queue_reject), members (room_member_accept / _refuse /
 // _remove), admins (room_admin_add / _rank / _remove), DJs (room_dj_add / _remove), the room's settings
-// (room_settings: which ones changed, never the password or the texts) and its closing (room_close), plus what
+// (room_settings: which ones changed, never the password or the texts), the Patron koltuğu in Davet mode
+// (room_boss_seat / _clear) and its closing (room_close), plus what
 // platform staff took off the room (room_background_remove, room_cover_remove). Refused attempts (result 'denied')
 // and sanctions only proposed are left out. Index sanction_audit_room (migration 205) reads a room's page alone.
 //
@@ -104,6 +105,10 @@ export function modlogText(x) {
       ].filter(Boolean);
       return names.length ? `Oda ayarlarını değiştirdi: ${[...new Set(names)].join(', ')}` : 'Oda ayarlarını değiştirdi';
     }
+    case 'room_boss_seat':
+      return 'Patron koltuğuna oturttu';
+    case 'room_boss_clear':
+      return 'Patron koltuğundan kaldırdı';
     case 'room_close':
       return 'Odayı kapattı';
     case 'room_background_remove':

@@ -158,17 +158,19 @@ export default function Leaderboard() {
         )}
       </ScrollView>
       {/* A live build's Odalar board is the people in each room now: no period to pick (lib/leaderboard-caption). */}
-      <View style={styles.periods}>
-        {(showsPeriods(live, board) ? PERIOD_KEYS : []).map((p) => {
-          const on = period === p;
-          return (
-            <Pressable key={p} onPress={() => setPeriod(p)} hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }} style={styles.periodItem} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <Text style={[styles.period, on && styles.periodActive]}>{p === 'daily' ? 'Günlük' : p === 'weekly' ? 'Haftalık' : 'Aylık'}</Text>
-              <View style={[styles.periodBar, on && styles.periodBarOn]} />
-            </Pressable>
-          );
-        })}
-      </View>
+      {showsPeriods(live, board) && (
+        <View style={styles.periods}>
+          {PERIOD_KEYS.map((p) => {
+            const on = period === p;
+            return (
+              <Pressable key={p} onPress={() => setPeriod(p)} hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }} style={styles.periodItem} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+                <Text style={[styles.period, on && styles.periodActive]}>{p === 'daily' ? 'Günlük' : p === 'weekly' ? 'Haftalık' : 'Aylık'}</Text>
+                <View style={[styles.periodBar, on && styles.periodBarOn]} />
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
       <Text style={styles.how}>
         {boardCaption(live, board, info.how, period)}
       </Text>

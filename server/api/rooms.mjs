@@ -731,18 +731,24 @@ export const roomRoutes = {
     }
     if (b.super !== undefined && typeof b.super !== 'boolean') throw new HttpError(400, 'Süper Yönetici açık ya da kapalı olmalı');
     await mustExist(target);
-    const was = (await db.query('SELECT super FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target])).rows[0] ?? null;
-    // super left out: an admin keeps the rank they have (a new one starts as Yönetici).
-    const r = await db.query(
+    // super left out: an admin keeps the rank they have (a new one starts as Yönetici). The upsert itself says what
+    // changed: a row only when it was inserted (xmax = 0) or its rank really moved (checked on the locked row), so a
+    // double tap logs one 'room_admin_add' and an unchanged rank logs nothing.
+    const up = await db.query(
       `INSERT INTO room_admins (room_id, user_id, super) VALUES ($1, $2, coalesce($3::boolean, false))
-       ON CONFLICT (room_id, user_id) DO UPDATE SET super = coalesce($3::boolean, room_admins.super) RETURNING super`,
+       ON CONFLICT (room_id, user_id) DO UPDATE SET super = coalesce($3::boolean, room_admins.super)
+        WHERE room_admins.super IS DISTINCT FROM coalesce($3::boolean, room_admins.super)
+       RETURNING super, (xmax = 0) AS inserted`,
       [room.id, target, b.super ?? null],
     );
+    const changed = up.rows[0] ?? null;
+    const r = changed ? up : await db.query('SELECT super FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
+    if (!r.rows[0]) throw new HttpError(409, 'Yönetici değişti, tekrar dene');
     // An admin plays music anyway: no DJ seat kept for them (and so out of DJ modu, dj-live.mjs, which is the DJs').
     const wasDj = (await db.query('DELETE FROM room_djs WHERE room_id = $1 AND user_id = $2', [room.id, target])).rowCount > 0;
     if (wasDj) endDjLive(room.id, target);
-    if (!was || was.super !== r.rows[0].super)
-      await audit(db, { actor: me.id, role: 'room_owner', action: was ? 'room_admin_rank' : 'room_admin_add', target, detail: { room: room.id, super: r.rows[0].super } });
+    if (changed)
+      await audit(db, { actor: me.id, role: 'room_owner', action: changed.inserted ? 'room_admin_add' : 'room_admin_rank', target, detail: { room: room.id, super: changed.super } });
     announceRoom(liveKitName(room.id));
     return { admin: true, super: r.rows[0].super };
   },

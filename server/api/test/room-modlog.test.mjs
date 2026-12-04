@@ -80,6 +80,29 @@ describe('Oda moderasyon geçmişi', () => {
     assert.deepEqual(raw.rows[0].detail.changed, ['title', 'micQueue']);
   });
 
+  test('aynı anda iki yönetici isteği tek satır yazar; patron koltuğu da kayıtta', async () => {
+    const own = await signUp('Patron Odası Sahibi');
+    const guest = await signUp('Patron Konuğu');
+    const helper = await signUp('Çift Dokunuş');
+    const r = (await ok(call('POST', '/api/rooms', { title: 'Patron Kayıt' }, own.session), 'oda')).room.id;
+    const both = await Promise.all([0, 1, 2].map(() => call('POST', '/api/rooms/admin', { room: r, user: helper.user.id }, own.session)));
+    assert.ok(both.every(([st]) => st === 200));
+    await Promise.all([0, 1].map(() => call('POST', '/api/rooms/admin', { room: r, user: helper.user.id, super: true }, own.session)));
+    await h.sql.query('UPDATE users SET room_xp = 300 WHERE id = $1', [own.user.id]); // a Lv.3 room
+    await ok(call('POST', '/api/rooms/update', { id: r, rules: { bossSeat: true, bossMode: 'invite' } }, own.session), 'davet modu');
+    await ok(call('POST', '/api/rooms/boss', { room: r, action: 'seat', user: guest.user.id }, own.session), 'oturt');
+    await ok(call('POST', '/api/rooms/boss', { room: r, action: 'seat', user: guest.user.id }, own.session), 'yine oturt (değişiklik yok)');
+    await ok(call('POST', '/api/rooms/boss', { room: r, action: 'clear' }, own.session), 'indir');
+    const lines = (await log(r, own.session)).rows.map((x) => `${x.text} · ${x.target?.name ?? '-'}`);
+    assert.deepEqual(lines, [
+      'Patron koltuğundan kaldırdı · Patron Konuğu',
+      'Patron koltuğuna oturttu · Patron Konuğu',
+      'Oda ayarlarını değiştirdi: patron koltuğu · -',
+      'Süper Yönetici yaptı · Çift Dokunuş',
+      'Yönetici yaptı · Çift Dokunuş',
+    ]);
+  });
+
   test('yalnızca oda sahibi, yöneticileri ve platform yetkilileri okur', async () => {
     assert.equal((await log(room, admin.session)).rows.length > 0, true, 'yönetici');
     assert.equal((await log(room, mod.session)).rows.length > 0, true, 'platform yetkilisi');
