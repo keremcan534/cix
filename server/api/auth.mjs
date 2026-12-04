@@ -78,11 +78,11 @@ import { live } from './live-settings.mjs';
 import { assertDeliverable, assertMailOn, isGmail, mailboxOf, normalizeEmail, sendMail, sendNotice } from './mail.mjs';
 import { welcomeNewAccount } from './referrals.mjs';
 import { audit, deviceSignals, linkDevice, registerDevice } from './sanctions.mjs';
-import { sendCode, smsProvider } from './sms.mjs';
+import { SMS_PROVIDERS, checkByProvider, codeByProvider, sendCode, smsProvider } from './sms.mjs';
 
 const DEV_AUTH = env.ALLOW_DEV_AUTH === '1';
 const PHONE_SIGN_IN = env.PHONE_SIGN_IN === '1';
-const SMS_PROVIDER_ON = ['netgsm', 'twilio', 'log'].includes(smsProvider);
+const SMS_PROVIDER_ON = SMS_PROVIDERS.includes(smsProvider);
 const COUNTRIES = (env.OTP_COUNTRIES ?? '+90').split(',').map((s) => s.trim()).filter(Boolean);
 const REVIEW_PHONE = env.OTP_REVIEW_PHONE ?? '';
 const REVIEW_CODE = env.OTP_REVIEW_CODE ?? '';
@@ -360,7 +360,9 @@ async function checkCode(channel, target, code, challenge, ip) {
     const row = (await c.query('SELECT * FROM otp_codes WHERE challenge_hash = $1 FOR UPDATE', [sha(`otp-challenge:${id}`)])).rows[0];
     if (!row || row.channel !== channel || row.target !== target || new Date(row.expires_at) < new Date()) throw new HttpError(400, 'Kodun süresi doldu, yeni kod iste');
     if (row.attempts >= MAX_TRIES) throw new HttpError(429, 'Çok fazla yanlış deneme, yeni kod iste');
-    const good = same(ch.hash(target, code), row.code_hash);
+    // Twilio Verify made the code: it says whether this one is right (our row still holds the challenge, the tries
+    // and the time limit).
+    const good = channel === 'sms' && codeByProvider ? await checkByProvider(target, code) : same(ch.hash(target, code), row.code_hash);
     if (good) {
       await c.query('DELETE FROM otp_codes WHERE challenge_hash = $1', [row.challenge_hash]);
       // One right code ends every other code still waiting for this address or number. Their rows stay until the
