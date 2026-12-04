@@ -22,8 +22,15 @@ export function levelCurve(first: number, last: number, max = 50): number[] {
   return Array.from({ length: max + 1 }, (_, l) => (l === 0 ? 0 : readablePoints(a * l ** 1.5 * g ** l)));
 }
 
-/** Lv.1 at 10 points (one Gül), Lv.50 at 30 million. */
-export const WEALTH_XP = levelCurve(10, 30_000_000);
+/** The owners' table (4 Dec 2026, server/api/profile-rules.mjs WEALTH_XP): Lv.1 at 110 points, Lv.50 at 50.553.273. */
+export const WEALTH_XP = [
+  0, 110, 220, 431, 830, 1_565, 2_899, 5_270, 9_411, 16_510,
+  28_466, 48_247, 80_412, 89_347, 100_390, 114_079, 131_126, 152_472, 179_379, 199_310,
+  223_943, 254_481, 292_507, 340_125, 400_147, 444_607, 499_559, 567_680, 652_506, 758_728,
+  892_621, 1_014_342, 1_165_911, 1_355_710, 1_594_953, 1_898_754, 2_287_655, 2_789_823, 3_444_226, 4_305_283,
+  5_065_039, 6_029_808, 7_264_829, 8_859_548, 10_937_713, 13_672_142, 17_306_508, 22_187_831, 28_815_365, 37_914_954,
+  50_553_273,
+];
 export const WEALTH_MAX = WEALTH_XP.length - 1;
 
 /** Highest level whose threshold is reached. */

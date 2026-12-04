@@ -18,9 +18,27 @@ export function levelCurve(first, last, max = 50) {
   return Array.from({ length: max + 1 }, (_, l) => (l === 0 ? 0 : readablePoints(a * l ** 1.5 * g ** l)));
 }
 
-/** Cömertlik: Lv.1 at 10 points, Lv.50 at 30 million. Yankı: Lv.1 at 10, Lv.50 at 60 million. */
-export const WEALTH_XP = levelCurve(10, 30_000_000);
-export const CHARM_XP = levelCurve(10, 60_000_000);
+/**
+ * Cömertlik and Yankı Lv.0–50: the owners' tables (4 Dec 2026, rounded to whole points; relief levels where a step is
+ * small on purpose: Cömertlik Lv.13/19/25, Yankı Lv.26 on). Seviye ayarları may set others. levelCurve is the earlier
+ * curve, kept for its tests and for drafting.
+ */
+export const WEALTH_XP = [
+  0, 110, 220, 431, 830, 1_565, 2_899, 5_270, 9_411, 16_510,
+  28_466, 48_247, 80_412, 89_347, 100_390, 114_079, 131_126, 152_472, 179_379, 199_310,
+  223_943, 254_481, 292_507, 340_125, 400_147, 444_607, 499_559, 567_680, 652_506, 758_728,
+  892_621, 1_014_342, 1_165_911, 1_355_710, 1_594_953, 1_898_754, 2_287_655, 2_789_823, 3_444_226, 4_305_283,
+  5_065_039, 6_029_808, 7_264_829, 8_859_548, 10_937_713, 13_672_142, 17_306_508, 22_187_831, 28_815_365, 37_914_954,
+  50_553_273,
+];
+export const CHARM_XP = [
+  0, 20, 57, 114, 224, 431, 798, 1_451, 2_591, 4_546,
+  7_837, 13_284, 22_140, 36_058, 57_667, 90_594, 139_845, 212_179, 316_513, 464_343,
+  670_136, 951_651, 1_330_135, 1_830_309, 2_480_093, 3_310_000, 3_343_435, 3_411_668, 3_517_184, 3_663_733,
+  3_856_561, 4_102_724, 4_411_532, 4_795_143, 5_269_388, 5_854_876, 6_578_512, 7_475_582, 8_592_623, 9_991_422,
+  11_754_614, 13_993_588, 16_859_744, 20_560_664, 25_383_536, 31_729_420, 40_163_822, 51_492_080, 66_872_831, 87_990_567,
+  117_320_756,
+];
 
 /** Highest level whose threshold is reached. */
 export const levelFrom = (table, xp) => {

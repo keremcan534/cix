@@ -87,9 +87,9 @@ describe('Anlar sunucudan', () => {
     assert.match(agoText('2026-10-01T12:00:00.000Z', now), /^01\.10\.2026$/);
   });
 
-  test('paylaşım Yankı Lv.5 ile açılır: telefonun eğrisi sunucunun 250 puanıyla aynı', async () => {
+  test('paylaşım Yankı Lv.5 ile açılır: telefonun tablosu sunucunun 431 puanıyla aynı', async () => {
     const { CHARM_XP } = await import('@/data/charm');
-    assert.equal(CHARM_XP[5], 250);
+    assert.equal(CHARM_XP[5], 431);
     // The server's default (Seviye ayarları, levels.mjs) until the panel moves it; a phone that reads the settings
     // follows the panel (catalog levels=1).
     const server = fs.readFileSync(path.join(import.meta.dirname, '../../server/api/levels.mjs'), 'utf8');
