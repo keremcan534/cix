@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ROOM_XP_THRESHOLDS, SHOP, SVIP_XP, VIP_SUBS } from '../catalog.mjs';
+import { ROOM_XP_THRESHOLDS, SHOP, SVIP_XP, VIP_KEEP, VIP_SUBS } from '../catalog.mjs';
 import { CHARM_XP, WEALTH_XP } from '../profile-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
@@ -58,6 +58,7 @@ describe('Seviye ayarları: okuma ve eski uygulamalar', () => {
     const [vip, noble, wealth, charm, sub, room] = all.systems.map((x) => x.doc);
     assert.deepEqual(room.levels.map((l) => l.points), ROOM_XP_THRESHOLDS);
     assert.deepEqual(vip.levels.map((l) => l.points), SVIP_XP);
+    assert.deepEqual(vip.levels.map((l) => l.keep), VIP_KEEP);
     assert.deepEqual([perkOf(vip, 'silent_visit').from, perkOf(vip, 'vip_gifts').from, vip.decay.on], [7, 1, false]);
     assert.deepEqual(
       noble.levels.map((l) => [l.name, l.price, l.days]),
@@ -80,7 +81,7 @@ describe('Seviye ayarları: okuma ve eski uygulamalar', () => {
     const [, cat] = await call('GET', '/api/catalog?levels=1');
     const L = cat.levels;
     assert.equal(L.rev, 0);
-    assert.deepEqual(L.vip.levels[0], { level: 1, points: SVIP_XP[0], name: 'VIP 1' });
+    assert.deepEqual(L.vip.levels[0], { level: 1, points: SVIP_XP[0], name: 'VIP 1', keep: VIP_KEEP[0] });
     assert.deepEqual([L.wealth.points, L.charm.points], [WEALTH_XP, CHARM_XP]);
     assert.deepEqual(L.charm.perks.find((p) => p.key === 'moments_post'), { key: 'moments_post', from: 5 });
     assert.deepEqual([L.vip.decay, L.wealth.decay, L.charm.decay], [null, null, null]);
@@ -103,6 +104,8 @@ describe('Seviye ayarları: okuma ve eski uygulamalar', () => {
     await bad('vip', (d) => (d.levels[2].points = d.levels[1].points), /bir öncekinden büyük/);
     await bad('vip', (d) => (d.levels = []), /1–15 seviye/);
     await bad('vip', (d) => (d.levels[0].name = ''), /adı/);
+    await bad('vip', (d) => (d.levels[0].keep = d.levels[0].points + 1), /aylık koruma/);
+    await bad('vip', (d) => (d.levels[0].keep = 0), /aylık koruma/);
     await bad('vip', (d) => d.perks.push({ key: 'chat_bubble', from: 1, on: true }), /henüz yapılmadı/);
     await bad('vip', (d) => d.perks.push({ key: 'casino', from: 1, on: true }), /olmayan bir hak/);
     await bad('vip', (d) => d.perks.push({ ...perkOf(d, 'frame') }), /iki kez/);

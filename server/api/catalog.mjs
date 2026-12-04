@@ -272,6 +272,11 @@ export const diamondValueUsd = (diamonds, perUsd = EXCHANGE.diamondsPerUsd) => M
  */
 export const SVIP_XP = [25_000, 62_500, 125_000, 200_000, 375_000, 750_000, 2_000_000, 5_000_000, 10_500_000, 20_000_000];
 export const svipLevel = (xp) => SVIP_XP.filter((t) => xp >= t).length;
+/**
+ * VIP aylık koruma: the points a level must load in a month to keep it (vip-month.mjs; owners' table, 4 Dec 2026; before
+ * it, each level's own step). Seviye ayarları › VIP may set others per level. App mirror: data/status SVIP_LEVELS keep.
+ */
+export const VIP_KEEP = [15_000, 37_500, 68_750, 100_000, 168_750, 300_000, 700_000, 1_500_000, 2_625_000, 4_000_000];
 
 // --- Mağaza (economy.mjs): what the shop sells, in step with the app (app/src/data/catalog.ts COSMETICS and
 // STICKER_PACKS, data/animations.ts mic effects, data/status.ts NOBLE_TIERS); tests/server-catalog.test.ts

@@ -13,7 +13,7 @@
 // ask and keeps its compiled tables (the server's checks follow the settings for everyone).
 
 import { HttpError, db, env, int, text } from './core.mjs';
-import { ROOM_XP_THRESHOLDS, SHOP, SVIP_XP, VIP_SUBS } from './catalog.mjs';
+import { ROOM_XP_THRESHOLDS, SHOP, SVIP_XP, VIP_KEEP, VIP_SUBS } from './catalog.mjs';
 import { CHARM_XP, WEALTH_XP } from './profile-rules.mjs';
 
 const positive = (v, d) => {
@@ -107,7 +107,8 @@ export function nobleDefaultPlans(price, days = 30) {
 
 export const DEFAULTS = Object.freeze({
   vip: {
-    levels: SVIP_XP.map((points, i) => ({ level: i + 1, points, name: `VIP ${i + 1}` })),
+    // keep: the month's keep amount (vip-month.mjs keepOf).
+    levels: SVIP_XP.map((points, i) => ({ level: i + 1, points, name: `VIP ${i + 1}`, keep: VIP_KEEP[i] })),
     // vip_gifts 1: a gift made in Yönetim › Hediyeler may open at VIP 1 (the app's own start at VIP 2).
     perks: [perk('badge'), perk('frame'), perk('hide_levels'), perk('room_password'), perk('vip_store'), perk('vip_gifts'), perk('silent_visit', 7),
       perk('privacy_room', 2), perk('privacy_global', 3), perk('privacy_online', 4), perk('privacy_marks', 5), perk('privacy_profile', 6)],
@@ -249,7 +250,13 @@ export function validate(system, input) {
     const pts = pointsList(levels, 'VIP', false);
     const top = levels.length;
     return {
-      levels: pts.map(({ x, points }, i) => ({ level: i + 1, points, name: nameOf(x.name ?? `VIP ${i + 1}`, `VIP ${i + 1} adı`) })),
+      levels: pts.map(({ x, points }, i) => {
+        // A document saved before keep amounts (4 Dec 2026): the level's own step, as the rule was then.
+        const step = points - (i ? pts[i - 1].points : 0);
+        const keep = x.keep === undefined || x.keep === null ? step : int(x.keep, 1, points);
+        if (keep === null) throw bad(`VIP ${i + 1}: aylık koruma 1 ile seviyenin puanı (${points.toLocaleString('tr-TR')}) arasında tam sayı olmalı`);
+        return { level: i + 1, points, name: nameOf(x.name ?? `VIP ${i + 1}`, `VIP ${i + 1} adı`), keep };
+      }),
       perks: perksOf('vip', doc.perks, top, 1),
       decay: decayOf(doc.decay, top),
     };

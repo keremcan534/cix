@@ -18,7 +18,8 @@ export type PerkAt = { key: string; from: number };
 export type LevelDecay = { idleDays: number; drop: number; everyDays: number; floor: number };
 export type LiveLevels = {
   rev: number;
-  vip: { levels: { level: number; points: number; name: string }[]; perks: PerkAt[]; decay: LevelDecay | null } | null;
+  /** keep: the month's keep amount (absent from a server before 4 Dec 2026: the level's own step). */
+  vip: { levels: { level: number; points: number; name: string; keep?: number }[]; perks: PerkAt[]; decay: LevelDecay | null } | null;
   noble: { levels: NobleLevel[]; perks: PerkAt[] } | null;
   wealth: { points: number[]; groups: { from: number; to: number; name: string }[]; perks: PerkAt[]; decay: LevelDecay | null } | null;
   charm: { points: number[]; groups: { from: number; to: number; name: string }[]; perks: PerkAt[]; decay: LevelDecay | null } | null;
@@ -61,11 +62,11 @@ function vipOf(x: unknown): LiveLevels['vip'] {
   if (!Array.isArray(r.levels) || r.levels.length < 1 || r.levels.length > 15) return null;
   const levels = r.levels.map((l, i) => {
     const e = obj(l);
-    return { level: i + 1, points: int(e.points, 1, POINTS_MAX), name: name(e.name, 24) };
+    return { level: i + 1, points: int(e.points, 1, POINTS_MAX), name: name(e.name, 24), keep: int(e.keep, 1, POINTS_MAX) };
   });
   if (levels.some((l) => l.points === null || l.name === null) || !growing(levels.map((l) => l.points as number), false)) return null;
   return {
-    levels: levels.map((l) => ({ level: l.level, points: l.points as number, name: l.name as string })),
+    levels: levels.map((l) => ({ level: l.level, points: l.points as number, name: l.name as string, ...(l.keep !== null && l.keep <= (l.points as number) && { keep: l.keep }) })),
     perks: perksOf(r.perks, levels.length),
     decay: decayOf(r.decay, levels.length),
   };
@@ -143,7 +144,8 @@ export function vipLevelsOf(l: LiveLevels | null) {
   if (!l?.vip) return SVIP_LEVELS.map((x) => ({ ...x, name: `VIP ${x.level}` }));
   return l.vip.levels.map((x, i) => {
     const look = SVIP_LEVELS[Math.min(i, SVIP_LEVELS.length - 1)];
-    return { ...look, level: x.level, xp: x.points, name: x.name };
+    // No keep from the server (an older one): the level's own step, as that server judges.
+    return { ...look, level: x.level, xp: x.points, name: x.name, keep: x.keep ?? x.points - (i ? l.vip!.levels[i - 1].points : 0) };
   });
 }
 /** The VIP (SVIP) level of these purchase points. */

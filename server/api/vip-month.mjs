@@ -1,8 +1,8 @@
 // VIP aylık değerlendirme (owners, 24 Nov 2026). A VIP account's period is the calendar month (Türkiye); on the 1st
 // at 00:00 the month that ended is judged:
 // - It reached a higher level in the month: that level is kept.
-// - It loaded at least its level's keep amount (the level's own step: the level's points minus the one below's;
-//   VIP 1 25.000 … VIP 10 9.500.000): the level is kept.
+// - It loaded at least its level's keep amount (Seviye ayarları › VIP, catalog.mjs VIP_KEEP: VIP 1 15.000 … VIP 10
+//   4.000.000, owners' table of 4 Dec 2026; before it, each level's own step): the level is kept.
 // - Otherwise (no loading, or not enough): one level down. A second such month in a row: VIP is gone, back to 0.
 // - The first VIP month is not judged: its points and level carry on and are judged with the next month's.
 // Each new month starts at the level's own points (users.svip_xp = the level's threshold): the month's points
@@ -30,9 +30,10 @@ export function nextMonthStart(t) {
 const monthName = (t) => new Date(new Date(t).getTime() + TR).toLocaleDateString('tr-TR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 const dayText = (t) => new Date(new Date(t).getTime() + TR).toLocaleDateString('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
 
-/** The points a level needs (0 for VIP 0), and its keep amount: its own step. */
+/** The points a level needs (0 for VIP 0), and its keep amount (Seviye ayarları › VIP; owners' table, 4 Dec 2026). */
 export const pointsAt = (level, docs = docsNow()) => (level <= 0 ? 0 : Number(docs.vip.levels.find((l) => l.level === level)?.points ?? docs.vip.levels.at(-1).points));
-export const keepOf = (level, docs = docsNow()) => (level <= 0 ? 0 : pointsAt(level, docs) - pointsAt(level - 1, docs));
+export const keepOf = (level, docs = docsNow()) =>
+  level <= 0 ? 0 : Number(docs.vip.levels.find((l) => l.level === level)?.keep ?? pointsAt(level, docs) - pointsAt(level - 1, docs));
 const topLevel = (docs = docsNow()) => docs.vip.levels.length;
 
 /**
