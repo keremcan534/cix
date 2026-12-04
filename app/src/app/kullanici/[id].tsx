@@ -42,6 +42,7 @@ import {
 } from '@/components/profile-design';
 import { CoverPhoto } from '@/components/cover-photo';
 import { CoverPills, RoomPill, VoicePill } from '@/components/cover-pills';
+import { BirthDatePicker, CityPicker } from '@/components/list-picker';
 import { PROFILE_FACE } from '@/lib/frame-preview';
 import { bondDays } from '@/data/bonds';
 import { privacyOf } from '@/data/privacy';
@@ -1742,7 +1743,7 @@ function EditSheet({
               </Field>
             ) : (
               <Field label="Doğum tarihi" error={errors.birth} hint="Bir kez girilir. Diğerleri yalnız yaşını görür.">
-                <TextInput value={birth} onChangeText={setBirth} keyboardType="numbers-and-punctuation" maxLength={10} style={styles.input} placeholder="GG.AA.YYYY" placeholderTextColor={colors.textDim} />
+                <BirthDatePicker value={birth} onChange={setBirth} style={styles.input} textStyle={styles.pickText} />
               </Field>
             )}
             <Field label="Cinsiyet (isteğe bağlı)" hint={withExtras && gender === 'hidden' && live ? 'Cinsiyetin eşleşme için kalır; diğerleri yalnızca yaşını görür.' : undefined}>
@@ -1759,7 +1760,8 @@ function EditSheet({
               </Field>
             )}
             <Field label="Şehir (isteğe bağlı)" error={errors.city} hint="Boş bırakırsan profilinde şehir görünmez.">
-              <TextInput value={city} onChangeText={setCity} maxLength={LIMITS.city} style={styles.input} placeholder="Şehir" placeholderTextColor={colors.textDim} />
+              {/* From the list, the chosen country's cities first (owners, 4 Dec 2026); "Belirtme" leaves it empty. */}
+              <CityPicker value={city} onChange={setCity} country={country || null} optional style={styles.input} textStyle={styles.pickText} />
             </Field>
             <Field label={`İlgi alanları · ${interests.length}/${LIMITS.interests}`}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -1966,6 +1968,7 @@ const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => 
   modalTitle: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center', marginBottom: 8 },
   inputLabel: { color: colors.textDim, fontSize: 13, fontWeight: '700', marginTop: 10, marginBottom: 6 },
   input: { backgroundColor: colors.cardAlt, color: colors.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  pickText: { color: colors.text, fontSize: 15 },
   fieldError: { color: semantic.danger, fontSize: 12, marginTop: 4, fontWeight: '600' },
   editChip: { backgroundColor: colors.cardAlt, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: 'transparent' },
   editChipOn: { borderColor: dark ? semantic.action : semantic.actionText, backgroundColor: dark ? 'rgba(255,95,162,0.18)' : 'rgba(208,46,120,0.11)' },
