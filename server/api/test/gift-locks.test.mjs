@@ -122,7 +122,7 @@ describe('Oda XP', () => {
     const room = (await ok(call('POST', '/api/rooms', { title: `XP ${rnd(2)}` }, owner.session), 'oda')).room.id;
     // The cheapest gift anyone may send takes the room from just under a level (rooms.mjs ROOM_XP_THRESHOLDS) to it.
     const rose = (await ok(call('GET', '/api/catalog?gifts=2'), 'katalog')).gifts.filter((g) => !g.minSvip && g.price <= 9000).sort((x, y) => x.price - y.price)[0];
-    const steps = [0, 100, 300, 600, 1_000, 1_600, 2_400, 3_400, 4_800, 6_500, 8_500, 11_000, 14_000, 18_000, 23_000];
+    const steps = [0, 5_000, 10_000, 25_000, 62_500, 187_500, 562_500, 1_687_500, 5_062_500, 17_718_750, 62_015_625, 217_054_688, 759_691_406, 2_658_919_922, 9_306_219_727];
     const step = steps.find((t, i) => i > 0 && t - rose.price >= steps[i - 1]);
     await q('UPDATE users SET room_xp = $2 WHERE id = $1', [owner.user.id, step - rose.price]);
     assert.equal((await ok(call('GET', `/api/room?id=${room}`, null, s.session), 'oda')).room.level, steps.indexOf(step), 'bir alt seviye');
@@ -171,10 +171,10 @@ describe('Oda XP', () => {
     const a = await signUp('Patron Aday');
     await topUp(a, 50_000);
     const room = (await ok(call('POST', '/api/rooms', { title: `Patron ${rnd(2)}` }, owner.session), 'oda')).room.id;
-    await q('UPDATE users SET room_xp = 300 WHERE id = $1', [owner.user.id]);
+    await q('UPDATE users SET room_xp = 10000 WHERE id = $1', [owner.user.id]);
     await ok(call('POST', '/api/rooms/update', { id: room, rules: { bossSeat: true, bossMode: 'auto' } }, owner.session), 'patron koltuğu');
-    // Lv.2 again: this gift (49.500 coins) takes the room to Lv.3, and so the seat to its sender.
-    await q('UPDATE users SET room_xp = 299 WHERE id = $1', [owner.user.id]);
+    // Lv.2 again: this gift (49.500 coins) takes the room past Lv.3, and so the seat to its sender.
+    await q('UPDATE users SET room_xp = 9999 WHERE id = $1', [owner.user.id]);
     await ok(gift(a, owner, room, 'g7', 10), 'hediye');
     const seen = (await ok(call('GET', `/api/room?id=${room}`, null, a.session), 'oda')).room;
     assert.equal(seen.bossSeat?.holder?.id, a.user.id);

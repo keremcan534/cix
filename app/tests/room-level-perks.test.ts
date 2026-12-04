@@ -47,8 +47,8 @@ test('seviye atlama satırı', () => {
 });
 
 test('Oda Seviyesi ekranı: ilerleme, birikmiş haklar', () => {
-  assert.deepEqual(roomLevelProgress(60, 1), { next: 2, need: 40, pct: 0.6 });
-  assert.deepEqual(roomLevelProgress(23_000, 15), { next: null, need: 0, pct: 1 });
+  assert.deepEqual(roomLevelProgress(3_000, 1), { next: 2, need: 2_000, pct: 0.6 });
+  assert.deepEqual(roomLevelProgress(9_306_219_727, 15), { next: null, need: 0, pct: 1 });
 
   const rows = roomLevelRows(RULES);
   const lv4 = roomPerksUpTo(rows, 4).map((x) => [x.level, x.text]);
@@ -65,17 +65,17 @@ test('Oda Seviyesi ekranı: ilerleme, birikmiş haklar', () => {
 });
 
 test('Oda Seviyesi kartı: odanın o seviyeye göre yeri', () => {
-  // A Lv.3 room with 492 XP (Lv.3 starts at 300, Lv.4 at 600).
-  assert.deepEqual(roomLevelStanding(2, 3, 492), { kind: 'open', pct: 1, line: 'Bu seviye açık' });
-  const here = roomLevelStanding(3, 3, 492);
+  // A Lv.3 room with 19.600 XP (Lv.3 starts at 10.000, Lv.4 at 25.000).
+  assert.deepEqual(roomLevelStanding(2, 3, 19_600), { kind: 'open', pct: 1, line: 'Bu seviye açık' });
+  const here = roomLevelStanding(3, 3, 19_600);
   assert.equal(here.kind, 'here');
   assert.equal(Math.round(here.pct! * 100), 64);
-  assert.equal(here.line, 'Sonraki seviye için: 108 XP');
-  const far = roomLevelStanding(14, 3, 492);
+  assert.equal(here.line, 'Sonraki seviye için: 5.400 XP');
+  const far = roomLevelStanding(14, 3, 19_600);
   assert.equal(far.kind, 'locked');
-  assert.equal(far.line, 'Bu seviye için 17.508 XP daha');
+  assert.equal(far.line, 'Bu seviye için 2.658.900.322 XP daha');
   assert.ok(far.pct! > 0 && far.pct! < 0.03);
-  assert.equal(roomLevelStanding(15, 15, 23_000).line, 'Oda en yüksek seviyede');
+  assert.equal(roomLevelStanding(15, 15, 9_306_219_727).line, 'Oda en yüksek seviyede');
 });
 
 test('a room that does not tell its XP shows no progress and no amount', () => {

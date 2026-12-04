@@ -290,7 +290,7 @@ describe('Başkasının profili', () => {
     await q("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, ref) VALUES ($1, $2, 'g8', 50, 19999, 999950, $3)", [people[0].user.id, star.user.id, rnd(6)]);
     for (const p of people.slice(0, 10)) await q("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, ref) VALUES ($1, $2, 'g1', 1, 10, 10, $3)", [star.user.id, p.user.id, rnd(6)]);
     for (const p of people) await q('INSERT INTO follows (follower, followee) VALUES ($1, $2), ($2, $1)', [star.user.id, p.user.id]);
-    await q('UPDATE users SET room_xp = 6500 WHERE id = $1', [star.user.id]);
+    await q('UPDATE users SET room_xp = 17718750 WHERE id = $1', [star.user.id]);
     await topup(viewer);
     await gift(viewer, star, 'g5');
     const v = await showcase(viewer, star);

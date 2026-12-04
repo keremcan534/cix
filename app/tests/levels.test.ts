@@ -9,7 +9,7 @@ import { WEALTH_MAX, WEALTH_XP, levelCurve, readablePoints, wealthLevelOf } from
 
 // The owners' tables (4 Dec 2026): Lv.0 at 0, every level above the last, the ends as they set them.
 for (const [name, table, first, last] of [
-  ['Cömertlik', WEALTH_XP, 110, 50_553_273],
+  ['Cömertlik', WEALTH_XP, 110, 152_605_367],
   ['Yankı', CHARM_XP, 20, 117_320_756],
 ] as const) {
   describe(`${name} eşikleri`, () => {
@@ -49,8 +49,8 @@ describe('levelCurve', () => {
     assert.equal(charmLevelOf(1e12), CHARM_MAX);
   });
   it('açılan ayrıcalıklar ulaşılabilir kalır', () => {
-    // Oyunlar Cömertlik Lv.6'da açılır: sahiplerin tablosunda ≈ 638 TL (1.000 jeton = 220 TL).
-    assert.equal(WEALTH_XP[6], 2_899);
+    // Oyunlar Cömertlik Lv.6'da açılır: sahiplerin tablosunda ≈ 580 TL (1.000 jeton = 220 TL).
+    assert.equal(WEALTH_XP[6], 2_635);
     // Yankı kazanç bonusu (Lv.6) bin elmasın altında başlar.
     assert.ok(CHARM_XP[6] <= 1_000);
   });

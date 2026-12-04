@@ -287,8 +287,8 @@ describe('Oda seviyesi eşikleri panelden (4 Aralık 2026)', () => {
   test('yeni tablo kaydedilir: düşecek oda için onay, telefonlar yeni eşikleri okur, yönetici seviye verince yeni eşik yazılır', async () => {
     await freshAdmin();
     const own = await signUp('Oda Sahibi Eşik');
-    await h.sql.query('UPDATE users SET room_xp = 600 WHERE id = $1', [own.user.id]); // Lv.4 today
-    const next = ROOM_XP_THRESHOLDS.map((_, i) => (i === 0 ? 0 : 5_000 * 2 ** (i - 1))); // owners' draft: Lv.2 5.000, ×2
+    await h.sql.query('UPDATE users SET room_xp = 25000 WHERE id = $1', [own.user.id]); // Lv.4 today
+    const next = ROOM_XP_THRESHOLDS.map((x) => x * 2); // every level twice as far: the Lv.4 room drops to Lv.3
     const v = await view('room');
     const doc = { levels: next.map((points, i) => ({ level: i + 1, points })) };
     const pre = await ok(call('POST', '/api/admin/levels/preview', { system: 'room', doc }, admin.session), 'önizleme');
@@ -305,7 +305,7 @@ describe('Oda seviyesi eşikleri panelden (4 Aralık 2026)', () => {
     await ok(call('POST', '/api/admin/users/room-level', { id: own.user.id, level: 3 }, admin.session), 'seviye ver');
     assert.equal(Number((await h.sql.query('SELECT room_xp FROM users WHERE id = $1', [own.user.id])).rows[0].room_xp), next[2]);
     const a = (await h.sql.query("SELECT detail FROM audit_events WHERE action = 'levels.save' ORDER BY id DESC LIMIT 1")).rows[0].detail;
-    assert.deepEqual([a.system, a.after.levels[1].points], ['room', 5_000]);
+    assert.deepEqual([a.system, a.after.levels[1].points], ['room', 10_000]);
     const back = await reset('room');
     assert.deepEqual(back.doc.levels.map((l) => l.points), ROOM_XP_THRESHOLDS);
   });

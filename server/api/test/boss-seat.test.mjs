@@ -57,7 +57,7 @@ async function setLive(changes) {
 /** A Lv.3 room with the Patron koltuğu on, in `mode`. */
 async function bossRoom(owner, mode = 'auto') {
   const room = (await ok(call('POST', '/api/rooms', { title: `Patron ${rnd(2)}` }, owner.session), 'oda')).room.id;
-  await h.sql.query('UPDATE users SET room_xp = 300 WHERE id = $1', [owner.user.id]);
+  await h.sql.query('UPDATE users SET room_xp = 10000 WHERE id = $1', [owner.user.id]);
   await ok(call('POST', '/api/rooms/update', { id: room, rules: { bossSeat: true, bossMode: mode } }, owner.session), 'patron koltuğu');
   return room;
 }

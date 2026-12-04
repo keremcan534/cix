@@ -580,7 +580,7 @@ export const FREE_PACK_IDS = STICKER_PACKS.filter((p) => !p.price && !p.minVip).
 // --- Rooms: levels 1–15 ------------------------------------------------------
 export const STANDARD_MICS = 10;
 export const AGENCY_MICS = 15;
-export const ROOM_XP_THRESHOLDS = [0, 100, 300, 600, 1_000, 1_600, 2_400, 3_400, 4_800, 6_500, 8_500, 11_000, 14_000, 18_000, 23_000];
+export const ROOM_XP_THRESHOLDS = [0, 5_000, 10_000, 25_000, 62_500, 187_500, 562_500, 1_687_500, 5_062_500, 17_718_750, 62_015_625, 217_054_688, 759_691_406, 2_658_919_922, 9_306_219_727];
 // Per-level limits and rewards (update doc §1.1–1.2). All values are admin-configurable defaults.
 export const ROOM_LIMITS: { rooms: number; members: number; admins: number; djs: number }[] = [
   { rooms: 50, members: 50, admins: 5, djs: 3 },
