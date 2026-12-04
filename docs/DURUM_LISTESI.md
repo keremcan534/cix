@@ -15,12 +15,30 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 4 Aralık 2026: oda kaydı, odalar sıralaması
+
+- **Moderasyon geçmişi ve Oda günlüğü (gerçek odada):** artık yalnız bu telefonun bu ziyaretteki işlemlerini değil, sunucunun tuttuğu kaydı gösteriyor: odadaki tüm yetkililerin işlemleri, en yeni önce, 50'şer satır, "Daha fazla" ile devamı. Her satırda saat, yapan (adı ve ID'si), ne yaptığı ve kime. Yalnız oda sahibi ve yöneticiler görür. Platform ekibinin işlemi "Similar Club ekibi" diye görünür. Yeni kayda giren işlemler: yönetici ve DJ atama/alma, mikrofon kilidi, kuyruk reddi, üyelik kabul/ret, ayar değişikliği, odayı kapatma (eskiden kayda girmiyordu; bu güncellemeden önceki bu işlemler listede yok). Eski APK'da değişiklik yok. Telefonda denenmeli.
+- **Sıralama › Odalar (gerçek sunucu):** Günlük/Haftalık/Aylık seçenekleri bu sekmede kalktı; ölçüt "Şu an odada" yazıyor. Sayı odada şu an olan kişi sayısıdır. Döneme göre tekil ziyaretçi sayısı sunucuda yok (eskiden yanlışlıkla "Tekil katılımcı" yazıyordu ve üç dönem aynı listeyi gösteriyordu).
+
+---
+
 ## 3 Aralık 2026: masa, sıralama, profil, bonus
 
 - **Oyun masası, Okey, Pişti, Batak:** yeni görünüm. Telefonda denenmeli.
 - **Katkı sıralaması (odada ilk üç fotoğrafa dokununca):** yeni görünüm. Telefonda denenmeli.
 - **Profil:** sesli tanıtım ve "odada" kapağın sağında birer düğme; odadaki düğme o odaya götürür, eski kartlar kalktı.
 - **Haftalık bonus:** en az 10.000 elmas kuralı ve bonus tablosu Yayıncı Merkezi'ndeki kartta.
+
+## 4 Aralık 2026: yayıncı ekranlarındaki para rakamları sunucudan (yeni APK)
+
+- **Ajans komisyonu (Yayıncı Merkezi):** artık hep %40 yazmıyor; ajansın bu haftaki seviyesinin oranını (%35–%100) ve görünen seviyenin adını (Bronz ve üstü) sunucudan gösteriyor. Sunucu oranı göndermezse oran ve komisyon satırı hiç gösterilmez. Eski APK hâlâ %40 yazar (yalnız bilgi; kimsenin parası değişmez).
+- **Elmasın dolar karşılığı (Gelir, Gelir detayı, Yayıncı Merkezi, Para çek, Coins Bank, ajans hesabı):** Canlı ayarlar › `diamonds_per_usd` değeriyle hesaplanıyor (eskiden hep 1.000 elmas = 1 $). Gelir detayındaki "Birikmiş çekilme" her talebin kendi yazılmış USD tutarını topluyor.
+- **Para çek:** dolu gelen tutar, sunucunun tek talep sınırını ve bu haftadan kalan hakkı aşmıyor; kalan en azın altındaysa boş geliyor. Coins Bank yolunda (satış) ödeme sınırları yok: tutar çekilebilir bakiyeyle dolu gelir. Gelir'deki bilgi kutusu en az çekim tutarını sunucudan yazıyor.
+
+## 4 Aralık 2026: çıkartma paketleri, mikrofon efektleri, ilişki geçmişi (yeni APK)
+
+- **Çıkartma paketleri ve mikrofon efektleri:** sahip olunanlar artık sunucudan gelir. Yetkilinin verdiği (ya da ödül olarak gelen) paket ve efekt emoji panelinde ve mağazada açılır; geri alınan ya da süresi biten kapanır. Panel açılınca liste en çok dakikada bir yenilenir. Eski APK'da yetkilinin verdiği paket ve efekt hâlâ kilitli görünür.
+- **İlişki Merkezi › Tüm geçmiş:** "Son kazanılan deneyim" kartında "Tüm geçmiş" bağlantısı; bütün İDP satırları 30'ar 30'ar, "Daha fazla" ile. Telefonda denenmeli.
 
 ---
 
@@ -211,6 +229,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
 - **Arama sırasında:** ödeyen taraf dakika ücretini ve harcadığını görmez; arama bitince yalnız süreyi görür (harcama cüzdan geçmişinde ve Aramalar listesinde). Kazanan taraf her dakika kazandığı elması ve büyüyen toplamı görür, 5 dakikada bir daha büyük bir teşvik notu çıkar; bitişte kazandığı elması görür.
 - **Aramada hediye:** arama ekranındaki hediye düğmesiyle gönderilir; alan "🎁 … gönderdi" notunu görür. Yeni APK'da iki tarafta da hediyenin animasyonu sessiz oynar. Telefonda denenmeli.
 - **Mesajda hediye animasyonu (Güncelleme 7, yeni APK):** Mesajlar'dan (odadaki Mesajlar penceresi dahil) gönderilen hediyenin animasyonu gönderenin ekranında hemen oynar; alanın ekranında sohbeti açınca bir kez oynar (açılışta en yeni oynatılmamış hediye, sohbet açıkken gelen her yeni hediye). Hediye satırı hediyenin resmi ve adıyla kart olarak görünür, karta dokununca animasyon yeniden oynar. Profilden, Anlar'dan, aramadan ve aile sohbetinden gönderilen hediyenin animasyonu da gönderenin ekranında oynar. Oda gibi Efekt ayarlarına uyar (efektler kapalıysa, "yalnız büyük hediyeler" ya da "hareketi azalt" açıksa oynamaz). Eski APK'lar hediye satırını yazı olarak görür, animasyon yok. Video bir pencere (Modal) içinde ilk kez burada oynuyor: telefonda denenmeli.
+- **Mesajlar'da çevrimiçi durumu (Aralık 2026, yeni APK):** yeşil nokta, "Çevrimiçi" süzgeci, sohbetin başlığındaki "Çevrimiçi" ve odadaki Mesajlar penceresi artık sunucunun sohbet listesinden gelir (15 saniyede bir; açık sohbette birkaç saniyede bir). Kişi "Çevrimiçi durumumu göster"i kapattıysa ya da aranızda engel varsa çevrimiçi görünmez. Eski APK'lar eskisi gibi Keşfet'in ya da takip listesinin son söylediğini gösterir (bazen yanlış ya da eski).
 - **Sahte hediye satırı (sunucu, eski APK dahil):** "Hediye gönderdi: …" diye başlayan yazılı mesaj reddedilir ("Hediye satırını yalnızca gerçek bir hediye yazar…"); bu satırı yalnız sunucu, gerçek hediyeyle yazar. Dolandırıcının sahte hediye göstermesini önler.
 - **Hediye paneli rafları (Güncelleme 7, yeni APK):** İkili rafının adı **Çift** (altındaki yanlış "%2 yakınlık" yazısı kalktı; aile görevindeki "Çift hediyesi" de bu adla); **Çantam** rafı yazı yerine 3B çanta simgesi, üstünde kaç çeşit hediye olduğunu gösteren rozet. Odalar listesindeki "İkili" sekmesi ve "En Uyumlu İkili" sıralaması aynı kaldı. Eski APK'lar eski adları gösterir.
 - **Global hediye (Güncelleme 7, yeni APK):** yönetici 300.000 jeton ve üstü bir hediyeyi Hediyeler'de "Global" işaretler (kutu finans panelinde sonra gelecek; sunucu hazır). Biri onu **bir odada** gönderince gönderenin ülkesindeki bütün odalarda bant ve sohbet satırı çıkar: "Kaan → Artemis’e 🚀 Roket gönderdi"; sohbetten, profilden, aile sohbetinden ve Anlar'dan gönderilen duyurulmaz. Banda dokununca o odaya gider; özel ya da şifreli odada, "Bulunduğum odayı göster" kapalıyken ya da ad gizliyken oda adı yazmaz, dokununca yalnız kapanır. Video yalnız gönderildiği odada oynar. Hediye panelinde Global sekmesi ve rozet; Gizlilik'te "Adım genel duyurularda görünmesin". Eski APK'lar duyuruyu görmez. Telefonda denenmeli: iki telefon, iki ayrı oda. Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Global hediye.
@@ -417,7 +436,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | Madde | Durum | Not |
 |---|---|---|
 | Uygulamanın kendi oyunları, oda masaları, zar düellosu ve şans hediyesi | Kaldırıldı | Kodu, görselleri ve sesleri yeni APK'da yok. **30 Kasım 2026:** sunucudan ve veritabanından da silindi (`183_oyun_temizlik`); eski APK'larda bu ekranlar boş kalır ya da reddedilir, jeton düşmez. Bekleyen paralar sahiplerine "Eski işlem: iade" olarak döndü, eski oyun bakiyesi sıfırlandı. Geçmişteki satırlar gelir geçmişinde "Eski işlem" adıyla görünür. |
-| Oyunlar (API oyunları) | Sunucu listelerse görünür | Profil › Oyunlar kartı, ana sayfadaki Oyunlar kısayolu ve oda menüsündeki Oyunlar bölümü yalnız sunucuda açık bir oyun varken görünür; bugün hiç yok. Oyun kendi ekranında, WebView içinde açılır; oda arkada devam eder. Telefonda denenmeli: ilk sağlayıcı bağlanınca. ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
+| Oyunlar (API oyunları) | **APK'da yok** | Uygulamadaki Oyunlar ekranları 30 Kasım 2026'daki temizlikte (`90e107f`) silindi: sağlayıcı eklense de bugünkü APK'da Oyunlar kartı, kısayolu ve oda menüsü görünmez. Sunucu tarafı (`game-providers.mjs`) duruyor. Geri koymak sahiplerin kararı (avukat görüşü, mağaza beyanı; [`DENETIM.md`](DENETIM.md) Kritik 1) ve yeni APK ister. ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
 | **Oyun masası** (Okey, Pişti, Batak; 2 Aralık 2026) | Telefonda denenmeli | Odada ücretsiz masa: jeton, elmas, ödül yok. Sunucu dağıtır, boş koltukta bot oynar, sesler sürer. Tarayıcıda telefon boyunda denendi; gerçek telefonda ve birkaç gerçek kişiyle denenmedi. Görseller bizim çizimimiz, yenisi gelince değişir. ([`MASA_OYUNLARI.md`](MASA_OYUNLARI.md)) |
 | Oda çantası ve oda zarfı | Kaldırıldı | Sahiplerin kararı: APK'dan çıktı (oda menüsü, düşen çanta, kart). **30 Kasım 2026:** sunucudaki kodu, ayarları ve tabloları da silindi; açık çantaların jetonu sahiplerine iade edildi. Eski APK'larda menüde "Yakında" kalır, çanta atılamaz. |
 | Oda roketi | Değişmedi | Sahiplerin kararı: kalıyor. Kapalı gelir, panelden açılır. |
@@ -569,6 +588,29 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   sıfırdan başlar. PK açılırsa PK süresince değerler 0'dan başlar (PK'daki kişide PK puanı görünür); PK bitince
   "PK öncesi + PK'da alınan" gösterilir. Mikrofonda cilvesi en yüksek olan kişinin yüzünün sol üstünde sürekli bir taç durur (eşitlikte ikisinde de; hediye yokken taç yok). Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
 - Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`) ve uygulama testleri geçiyor.
+
+## Bildirim ayarları sunucuda (Aralık 2026, yeni APK)
+
+- Ayarlar › Bildirimler'deki anahtarlar ve "Bildirimleri ertele" artık hesapta saklanıyor ve **telefona gelen
+  bildirimleri** de durduruyor (önceden yalnız uygulama içindeki listeyi süzüyordu, sunucu bildirimleri hepsini
+  gönderiyordu). Erteleme sunucunun saatiyle işler, hesabın bütün telefonlarına geçer.
+- Anahtarlar: **Sosyal** (mesaj, takip, ziyaret, hediye, Anlar yorumu, bağ, koruma, aile sohbeti), **Takip ettiğin
+  odalar açılınca**, **Davetler** (oda, PK, aile), **Etkinlik hatırlatmaları**, **Ajans bildirimleri** (asistanlık
+  teklifleri, pay değişiklikleri). Ödeme ve hak ediş, hesap, güvenlik, aramalar ve ekibin zorunlu duyuruları hiç
+  kapanmaz ve ertelenmez.
+- **Hayran kulübü** anahtarı kalktı: böyle bir bildirim yoktu, anahtar hiçbir şeyi değiştirmiyordu. "Takip ettiklerin
+  canlı yayında" da gerçekte "takip ettiğin oda açıldı" bildirimini yönettiği için adı değişti.
+- **Seviye düşüşü** (VIP, Cömertlik, Yankı) artık uygulamadaki Bildirimler listesinde de görünüyor ("VIP 5 → VIP 4: 30
+  gündür jeton yüklemedin…"); dokununca seviye sayfası açılır. İlk açılışta son 7 günün düşüşleri gelir.
+- Uygulama içindeki Bildirimler listesi de aynı anahtarlara uyar: "Takip ettiğin oda açıldı" yalnız **Takip ettiğin
+  odalar açılınca**, oda davetleri yalnız **Davetler** kapanınca gizlenir (Sosyal'i kapatmak onları gizlemez).
+- Aile sohbetinde susturulma bildirimi bir yaptırım olduğu için hiç kapanmaz ve ertelenmez (aile sohbeti mesajları
+  Sosyal'e bağlı kalır).
+- Eski APK: kendi anahtarları eskisi gibi yalnız telefondaki listeyi süzer. Seçimler hesaba ait: kullanıcı yeni APK'da
+  bir türü kapatır ya da ertelerse, aynı hesaptaki eski APK'lı telefonlara da o bildirim gitmez ve eski uygulamada bunu
+  gösteren ya da geri açan bir anahtar yoktur (yeni APK'dan geri açılır). Hiç yeni APK kullanmamış hesap bugünkü gibi
+  her bildirimi alır. Seviye düşüşü eski APK'da yine yalnız telefon bildirimi olarak gelir.
+- Telefonda denenmedi; sunucu (`notify-prefs.test.mjs`) ve uygulama (`notify-prefs.test.ts`) testleri geçiyor.
 
 ## Ayarlar sadeleştirmesi (27 Kasım 2026)
 

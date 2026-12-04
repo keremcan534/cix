@@ -1,6 +1,6 @@
 // Okey on this phone: the pile and the indicator in the middle, everyone's discards at their right hand, and my own rack
 // of two rows, where tiles are moved with a finger. The rack's order is only here; what I hold the server says.
-import { useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 
 import { PressableScale } from '@/components/fx/surface';
@@ -16,7 +16,8 @@ import { isMyTurn, placeOf, seatAt, type OkeyTable, type Place } from '@/lib/tab
 
 type Move = (move: Record<string, number | string>) => Promise<boolean>;
 
-export function OkeyBoard({ t, onSit, onMove, width }: { t: OkeyTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
+/** Drawn again only for a new table (its callers keep `onSit` and `onMove` the same). */
+export const OkeyBoard = memo(function OkeyBoard({ t, onSit, onMove, width }: { t: OkeyTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
   const p = t.pub;
   const big = usePieceScale();
   const PILE_W = Math.round(58 * big);
@@ -92,11 +93,14 @@ export function OkeyBoard({ t, onSit, onMove, width }: { t: OkeyTable; onSit: ((
       {p && t.mine && t.status === 'playing' && <RackView key={t.hand} t={t} okey={okey} width={width} onMove={onMove} />}
     </View>
   );
-}
+});
 
 /** Two rows on a walnut rack. A tile is dragged to a place, or touched and then its new place; dragged up, it is discarded. */
 function RackView({ t, okey, width, onMove }: { t: OkeyTable; okey: number; width: number; onMove: Move }) {
-  const hand = useMemo(() => t.mine?.hand ?? [], [t.mine]);
+  // Each packet brings a new array: the same tiles count as the same hand, so the rack isn't laid out again.
+  const handKey = (t.mine?.hand ?? []).join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const hand = useMemo(() => t.mine?.hand ?? [], [handKey]);
   const mine = isMyTurn(t);
   const may = mine && t.pub?.phase === 'discard';
   const drew = t.mine?.drew ?? null;
@@ -218,16 +222,19 @@ function RackView({ t, okey, width, onMove }: { t: OkeyTable; okey: number; widt
           {Array.from({ length: RACK_SLOTS }, (_, i) => {
             const id = rack[i] ?? null;
             if (id === null || id === gone) return null;
-            const box: ViewStyle = { position: 'absolute', left: (i % RACK_ROW) * slot + 1, top: Math.floor(i / RACK_ROW) * rowH + 1, zIndex: drag === id ? 5 : 1 };
-            const lift = drag === id || sel === id;
             return (
-              <Animated.View key={id} pointerEvents="none" style={[box, drag === id ? { transform: [...at.getTranslateTransform(), { scale: 1.16 }] } : sel === id ? { transform: [{ translateY: -8 }] } : null]}>
-                <Fly from={id === drew ? { x: 0, y: -120 } : null} turn={0}>
-                  <Glow on={may && (id === win || (win === null && id === drew))} radius={5} color={id === win ? GOLD.light : '#FF6FA8'}>
-                    <Tile id={id} w={w} okey={okey} lift={lift} />
-                  </Glow>
-                </Fly>
-              </Animated.View>
+              <RackTile
+                key={id}
+                id={id}
+                left={(i % RACK_ROW) * slot + 1}
+                top={Math.floor(i / RACK_ROW) * rowH + 1}
+                w={w}
+                okey={okey}
+                at={drag === id ? at : null}
+                up={sel === id}
+                drew={id === drew}
+                glow={!may ? null : id === win ? GOLD.light : win === null && id === drew ? '#FF6FA8' : null}
+              />
             );
           })}
         </View>
@@ -236,6 +243,20 @@ function RackView({ t, okey, width, onMove }: { t: OkeyTable; okey: number; widt
     </View>
   );
 }
+
+const DREW_FROM = { x: 0, y: -120 };
+/** One tile on the rack. Plain values, so moving one tile or a packet doesn't draw the other fourteen again. */
+const RackTile = memo(function RackTile({ id, left, top, w, okey, at, up, drew, glow }: { id: number; left: number; top: number; w: number; okey: number; at: Animated.ValueXY | null; up: boolean; drew: boolean; glow: string | null }) {
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left, top, zIndex: at ? 5 : 1 }, at ? { transform: [...at.getTranslateTransform(), { scale: 1.16 }] } : up ? { transform: [{ translateY: -8 }] } : null]}>
+      <Fly from={drew ? DREW_FROM : null} turn={0}>
+        <Glow on={glow !== null} radius={5} color={glow ?? undefined}>
+          <Tile id={id} w={w} okey={okey} lift={!!at || up} />
+        </Glow>
+      </Fly>
+    </Animated.View>
+  );
+});
 
 const CORNER: Record<Place, ViewStyle> = {
   bottom: { right: 44, bottom: 44 },

@@ -75,6 +75,10 @@ açılışları ve bütün bahis, kazanç ve iadeleri taşır (belirteç hariç)
 
 ## Uygulamada nerede görünür (yeni APK)
 
+> **4 Aralık 2026:** aşağıdaki ekranlar 30 Kasım 2026'daki oyun temizliğinde (`90e107f`) uygulamadan silindi; bugünkü
+> APK'da Oyunlar hiçbir yerde görünmez, sağlayıcı eklense de. Aşağısı geri konursa nasıl olacağını anlatır. Geri koymak
+> sahiplerin kararıdır (avukat görüşü ve mağaza beyanı) ve yeni APK ister.
+
 - **Oyunlar** üç yerde görünür: profildeki Oyunlar kartı, ana sayfadaki Oyunlar kısayolu ve oda menüsündeki Oyunlar bölümü.
   Üçü de **yalnız sunucu en az bir açık oyun listelediğinde** görünür; bugün hiçbiri görünmez.
 - Oyuna dokununca kendi ekranı açılır: üstte oyunun adı ve kapatma düğmesi, altta sağlayıcının sayfası (WebView). Kişi

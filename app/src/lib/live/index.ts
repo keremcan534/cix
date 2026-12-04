@@ -289,12 +289,16 @@ export function liveShopBuy(sku: string, price: number, days: number | undefined
     });
 }
 
-/** Mirrors a purchase the store already took locally; a refusal re-reads the real balance. One request id per try (once). */
-export function liveSpend(n: number, reason: string) {
+/**
+ * Mirrors a purchase the store already took locally; a refusal re-reads the real balance. One request id per try (once).
+ * `settled` hears the answer either way (a sticker pack or mic effect then reads Çantam, which says if it is mine).
+ */
+export function liveSpend(n: number, reason: string, settled?: () => void) {
   if (!liveMode() || !myId) return;
   once(`spend:${reason}:${n}`, (ref) => api.spend(n, reason, ref))
     .then((r) => applied(r))
-    .catch(() => refreshWallet().catch(() => {}));
+    .catch(() => refreshWallet().catch(() => {}))
+    .finally(() => settled?.());
 }
 
 // --- People ----------------------------------------------------------------------------------------------

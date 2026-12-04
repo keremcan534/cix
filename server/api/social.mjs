@@ -186,6 +186,8 @@ export async function eraseAccount(c, id, phone) {
     sweepSoon();
     // Gizlilik choices and the "Arama geçmişini temizle" mark (privacy.mjs, call-log.mjs).
     await c.query('DELETE FROM privacy_settings WHERE user_id = $1', [id]);
+    // Bildirimler choices (notify-prefs.mjs).
+    await c.query('DELETE FROM notify_settings WHERE user_id = $1', [id]);
     await c.query('DELETE FROM call_history_cleared WHERE user_id = $1', [id]);
     // Profile extras, the album rows (their files go with removeUserFiles) and the gender choice (profiles.mjs).
     await c.query('DELETE FROM profile_extras WHERE user_id = $1', [id]);

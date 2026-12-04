@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 
 import { HttpError, auth, db, env, readJson } from './core.mjs';
 import { line } from './live-line.mjs';
+import { pushMuteSql } from './notify-prefs.mjs';
 
 const URL = env.PUSH_URL ?? 'https://exp.host/--/api/v2/push/send';
 const ENABLED = env.PUSH_ENABLED !== '0';
@@ -124,17 +125,20 @@ async function sendExpo(tokens, { title, body, data }) {
 
 /**
  * Sends one notification to every phone of `userIds`. `data` reaches the app (e.g. { type: 'message', from })
- * so a tap can open the right screen.
+ * so a tap can open the right screen. `kind` (default data.type) picks the person's Bildirimler choice that applies
+ * (notify-prefs.mjs PUSH_CATEGORY): a muted or snoozed category sends no push, the live line still tells the app.
  */
-export function notify(userIds, { title, body, data = {} }) {
+export function notify(userIds, { title, body, data = {}, kind = data.type }) {
   // The open app hears of it at once on its live line (only the type and ids), whether or not pushes are on.
   line(userIds, data.type ?? 'note', data);
   if (!ENABLED || !userIds.length) return;
   (async () => {
     // Only phones whose session still exists (a revoked or signed-out one gets nothing); older rows have none.
+    const muted = pushMuteSql(kind, 'p.user_id');
     const r = await db.query(
       `SELECT p.token, p.kind FROM push_tokens p
-        WHERE p.user_id = ANY($1::uuid[]) AND (p.session_hash IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = p.session_hash))`,
+        WHERE p.user_id = ANY($1::uuid[]) AND (p.session_hash IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = p.session_hash))
+          ${muted ? `AND NOT ${muted}` : ''}`,
       [userIds],
     );
     const of = (kind) => r.rows.filter((x) => x.kind === kind).map((x) => x.token);

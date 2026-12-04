@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 
 import { rankText, sortHand, tiltOf } from '@/lib/tables/cards';
 import { arrangePairs, arrangeRuns, isOkey, moveOnRack, okeyFace, RACK_ROW, RACK_SLOTS, syncRack, tileName, type Rack } from '@/lib/tables/tiles';
-import { GAME_IDS, isMyTurn, matchText, mayHost, parseBrief, parsePacket, parseTable, placeOf, seatAt, signed, type GameTable } from '@/lib/tables/view';
+import { GAME_IDS, isMyTurn, isNews, matchText, mayHost, parseBrief, parsePacket, parseTable, placeOf, seatAt, signed, type GameTable } from '@/lib/tables/view';
 // The server's rules, pure functions: every view they make has to be readable here.
 import { autoPlay, openTable, start, tableOptions, viewOf } from '../../server/api/tables/rules.mjs';
 
@@ -142,6 +142,17 @@ describe('masa: koltuklar ve sıra', () => {
     assert.equal(mayHost({ ...base, seats: [null, { id: 'u2' }, null, null] } as unknown as GameTable, 'u2', false), true);
   });
 
+  test('aynı masa ikinci kez gelince masa yeniden çizilmez', () => {
+    const t = { version: 7, mySeat: 1, status: 'playing' } as unknown as GameTable;
+    // A move's answer after its packet, the 25 s read: the same.
+    assert.equal(isNews(t, 7, { ...t }), false);
+    assert.equal(isNews(t, 7, { ...t, version: 8 }), true);
+    assert.equal(isNews(t, 7, { ...t, version: 6 }), false);
+    // Only the brief was known, or I sat down: news.
+    assert.equal(isNews(null, 7, { ...t }), true);
+    assert.equal(isNews(t, 7, { ...t, mySeat: -1 }), true);
+  });
+
   test('yazılar', () => {
     assert.equal(matchText({ game: 'pisti', to: 0 } as GameTable), 'Tek el');
     assert.equal(matchText({ game: 'pisti', to: 51 } as GameTable), '51 puana');
@@ -188,6 +199,15 @@ describe('masa: okey ıstakası', () => {
     assert.equal(rack.filter((x) => x !== null).at(-1), 14);
     assert.match(tileName(14, okey), /okey/);
     assert.equal(tileName(104), 'Sahte okey');
+  });
+
+  test('bir seri ve 12 dağınık taş: seri yine ayrı durur', () => {
+    // Siyah 9-10-11 (tiles 34, 35, 36) and twelve tiles that make nothing; the okey is kırmızı 13 (indicator kırmızı 12).
+    const okey = okeyFace(50);
+    const loose = [2, 7, 7 + 52, 16, 21, 23, 24, 27, 30, 31, 42, 45];
+    const rack = arrangeRuns([...loose, 34, 35, 36], okey);
+    assert.deepEqual(rack.slice(0, 4), [34, 35, 36, null]);
+    assert.deepEqual(tiles(rack), [...loose, 34, 35, 36].sort((a, b) => a - b));
   });
 
   test('gösterge 13 ise okey 1’dir', () => assert.equal(okeyFace(12), 1));

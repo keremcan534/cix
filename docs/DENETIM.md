@@ -180,6 +180,10 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
     çantasından geri dönmesi (çanta 30 Kasım 2026'da kaldırıldı).
   - Düzeltilen hatalar: iade ile hediyenin kilitlenmesi ve asistan payının kilidi.
   - Finans paneline giden olaylar tamamlandı.
+  - Para çekme (Aralık 2026): kur ödemeye başlarken sabitleniyor, aynı IBAN iki hesaptan aynı anda alınamıyor, panelde
+    kartlar ve sayfalama var. **Personelin iş akışı değişti:** iki kişili onay açık (varsayılan); talebi ödemeye alan
+    kişi "Ödendi"ye basamaz, başka bir yetkili basar. Yetki genişlemedi. Tek kişilik ekipte Süper yönetici Canlı
+    ayarlar › Para çekme sınırları'ndan kapatabilir.
 
 ## Sıradaki iş (önerilen sıra)
 

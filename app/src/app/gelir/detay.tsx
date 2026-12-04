@@ -10,7 +10,9 @@ import { Art } from '@/components/Art';
 import { Card, Header } from '@/components/ui';
 import { Icon3D } from '@/components/Icon3D';
 import { userById } from '@/data/mock';
-import { usd } from '@/data/rules';
+import { usdText } from '@/data/rules';
+import { liveUsd as usd } from '@/lib/live/catalog-live';
+import { rowsUsd } from '@/lib/withdraw-form';
 import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
 import { LEDGER_PAGE, loadLedger, useLiveLedger } from '@/lib/live/earnings';
@@ -51,9 +53,11 @@ export default function EarningsDetail() {
   };
 
   // Paid and pending requests (live: the server's list; a rejected or cancelled one gave its diamonds back).
-  const withdrawn = live
-    ? server.list.filter((w) => w.status === 'paid' || w.status === 'pending').reduce((s, w) => s + w.diamonds, 0)
-    : withdrawals.reduce((s, w) => s + w.diamonds, 0);
+  const taken = server.list.filter((w) => w.status === 'paid' || w.status === 'pending');
+  const withdrawn = live ? taken.reduce((s, w) => s + w.diamonds, 0) : withdrawals.reduce((s, w) => s + w.diamonds, 0);
+  // Live: each request's own USD as the server wrote it (its rate then); the diamonds' value only without it.
+  const takenUsd = live ? rowsUsd(taken) : null;
+  const withdrawnUsd = takenUsd === null ? usd(withdrawn) : usdText(takenUsd);
   const pendingWithdraw = live
     ? server.list.filter((w) => w.status === 'pending').reduce((s, w) => s + w.diamonds, 0)
     : withdrawals.filter((w) => w.status === 'Beklemede').reduce((s, w) => s + w.diamonds, 0);
@@ -107,7 +111,7 @@ export default function EarningsDetail() {
                 (the server's own list) are summed; the two local counters would show a made-up 0. */}
             <View style={styles.summary}>
               {!live && <SummaryRow label="Birikmiş gelir" value={`+${fmt(totalDiamonds)}`} hint={usd(totalDiamonds)} />}
-              <SummaryRow label="Birikmiş çekilme" value={fmt(withdrawn)} hint={pendingWithdraw ? `${fmt(pendingWithdraw)} beklemede` : usd(withdrawn)} />
+              <SummaryRow label="Birikmiş çekilme" value={fmt(withdrawn)} hint={pendingWithdraw ? `${fmt(pendingWithdraw)} beklemede` : withdrawnUsd} />
               {!live && (
                 <SummaryRow
                   label="Toplanmamış Gelir"

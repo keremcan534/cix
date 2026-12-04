@@ -103,6 +103,151 @@ Bunların hepsi otomatik testlerle denendi.
      hediyeleri, engeller ve gecenin kendiliğinden bitirdiği bağlar eklendi; test sonunda odadaki her hediyenin
      jetonunun sahibin oda XP'sine bir kez ve eksiksiz geçtiği de denetleniyor (`test/gift-locks.test.mjs`,
      `test/money-fuzz.test.mjs`).
+8. **Ajans parası (Aralık 2026):**
+   - **Kapanmış haftanın gelirine ters kayıt (önemli):** Merkez sahte bir geliri, haftası kapandıktan sonra ters
+     kaydedince yalnız gelirin kendi payı geri alınıyordu. Sahte gelirin kazandırdığı haftalık seviye farkı, onun
+     yüzünden yükselen seviyenin diğer gelirlere verdiği fark, asistanın bu farktan payı, BD'nin payı ve üst ajansın
+     referans payı ajansta kalıyor, ödeme talebiyle nakde dönebiliyordu. Düzeltme: Ters kayıt artık haftayı o gelir
+     olmadan yeniden hesaplıyor; seviye düşerse aradaki fark ajanstan, asistanın cüzdanından, BD'den ve üst ajanstan
+     yeni satırlarla geri alınıyor. Eski satırlar silinmiyor, değişmiyor. BD'nin ters kaydı yapılan gelirdeki kendi payı
+     da artık geri alınıyor. Test: `test/agency-levels-settled-reversal.test.mjs` (aynı haftanın iki gelirine aynı anda
+     ters kayıt dahil). **Sizin kararınız:** Seviye, açık haftada olduğu gibi kapanmış haftada da sahte gelir
+     sayılmadan yeniden hesaplanıyor; yani o haftanın gerçek gelirlerinin fazladan aldığı fark da geri alınıyor.
+     Bunu istemezseniz söyleyin, yalnız sahte gelirin kendi farkını geri alacak şekilde daraltırız. Hafta kapandıktan
+     sonra hesaplanan (geç) gelirler haftanın eski, yüksek oranıyla yazılmıştı; seviye düşünce onların farkı da
+     ajanstan, asistandan ve BD'den geri alınıyor. Bu fark her geç gelir için ayrı yazılıyor: geç gelirin kendisi
+     de sonradan ters kaydedilirse farkı kendi satırlarıyla birlikte geri veriliyor, yani iki kez alınmıyor (ilk
+     sürümde ajans, asistan ve BD farkı iki kez kaybediyordu; test aynı dosyada).
+   - **Bağımsız ajansın haftası kapanmıyordu (hata):** Referans payı hesaplanırken üst ajansı olmayan ajans için boş
+     bir üst ajansa satır yazılmaya çalışılıyor, haftanın kapanışı hata verip duruyordu (komisyonsuz ilk hafta
+     bittikten sonra her bağımsız ajansta). Düzeltildi.
+   - **Kapatılan ajansın kazancı ödenemiyordu:** Kapatılan ajansın son dönem kazancı hiçbir zaman ödenemiyordu.
+     Artık ajansın sahibi, Gelir'deki Ajans komisyonu kartından (yeni uygulama) kalan parasının son ödemesini
+     isteyebiliyor. Alt limit yok; kimlik şartı ve iki kişili onay aynen geçerli. Eski ekibi ve başkası isteyemez.
+     Eski uygulamada bu kart kapatılan ajans için görünmez. Açık bir ajansı da olan sahip, kapatılan ajanslarının her
+     biri için ayrı kart görür. Kapatılan ajansın sonradan gelen ters kayıtları (eksi satırlar) son ödemeden düşülür;
+     talep bekliyorken yeni bir ters kayıt gelirse merkez onu onaylayamaz, reddedip yeniden istetmesi gerekir. Böylece
+     ajansın geri ödeyemeyeceği bir borç ödenip kaybolmaz.
+   - **BD istatistiği:** Bu düzeltmeden önce ters kaydı yapılmış gelirlerde BD'nin payı geri alınmamıştı ve hâlâ BD
+     defterinde duruyor. Panelin BD istatistiği bunları BD defteriyle aynı şekilde sayıyor. Geriye dönük düzeltme
+     yapılmıyor (sahiplerin kararı, 4 Aralık 2026): bunlar test döneminin kayıtları ve yayın öncesi sıfırlamayla
+     (`reset-data.mjs`, panelde açılış sıfırlaması) hepsi siliniyor.
+   - **İki kişili ödeme onayı tek kişiyle kapatılabiliyordu:** Hem onaylama hem ödeme yetkisi olan Finans yöneticisi,
+     kuralı kapatıp ödemeyi tek başına yapıp kuralı geri açabiliyordu. Artık kuralı yalnız Süper yönetici (ya da
+     uygulamanın yöneticisi) kapatabiliyor, kapandığı andan 24 saat uyarı çıkıyor (kapalıyken başka ayar değişince yeniden çıkmıyor) ve kural açıkken onaylanmış bir ödemeyi
+     onaylayan kişi, kural sonradan kapansa da ödeyemiyor.
+   - **BD kendini atayabiliyordu:** Operasyon yöneticisi kendi uygulama hesabını büyük bir ajansa BD atayıp platformun
+     ödediği BD payını alabiliyordu. Artık kimse kendini ya da kendi ajansına BD atayamıyor, silinmiş hesap atanamıyor;
+     panelde BD atama komisyon defteri yetkisine (`app.agency_ledger`) taşındı.
+
+9. **Para çekmede dört eksik (Aralık 2026):**
+   - **Kur, para gönderilirken değişebiliyordu (hata):** Personel "Ödemeye başla" deyip bankadan o anki kurla TL
+     gönderiyordu. "Ödendi"ye basmadan önce biri Canlı ayarlar'dan ödeme kurunu değiştirirse, talebe ve finans
+     paneline gönderilmeyen bir TL yazılıyordu. Düzeltme: kur, ödemeye başlarken talebe yazılıyor; panel o kurla
+     gönderilecek TL'yi gösteriyor, "Ödendi" de o TL'yi kaydediyor (`207_withdraw_lock_rate`). Eski paneller de
+     doğru TL'yi görür.
+   - **Aynı IBAN iki hesaptan aynı anda alınabiliyordu (açık):** "Her IBAN tek hesaba" kuralı, iki hesap aynı saniyede
+     talep açınca ikisini de geçiriyordu. Düzeltme: aynı IBAN'lı talepler sırayla işleniyor; ikincisi `iban_taken` alır.
+     Bunu deneyen bir test var.
+   - **Tek kişi hem başlatıp hem ödendi diyebiliyordu (kontrol eksikliği):** Ajans ödemelerinde olduğu gibi iki kişili
+     onay geldi: talebi ödemeye alan kişi "Ödendi"ye basamaz, başka bir yetkili basar (409 `same_actor`). Canlı ayarlar
+     › Para çekme sınırları › "Para çekmede iki kişili onay" (varsayılan açık). Yalnız Süper yönetici kapatabilir
+     (tek kişilik ekip için); kapatmak ikinci onay ister, bütün yöneticilere bildirim gider.
+   - **Para çekme istatistiği yoktu ve liste 200'de kesiliyordu:** Panelde Para çekme sayfasına kartlar geldi
+     (Bekleyen, Ödemede, Bu ay ödenen TL, Reddedilen; dönem seçilir; test parası ayrı sayılır,
+     `GET /api/admin/withdrawals/summary`). Liste artık sayfalanıyor ("Daha fazla") ve toplamı yazıyor.
+
+10. **Jeton Noktası açıkları (ikinci para incelemesi, 4 Aralık 2026):**
+   - **Geri alınan yönetim yüklemesi mağaza jetonunu "temizliyordu" (açık):** Yönetimin Jeton Noktası hesabında Google
+     Play'den alınmış jeton varsa, yükleme önce onu veriyor. Yükleme geri alınınca jeton hesaba sıfırdan "toptan" jeton
+     olarak dönüyordu: 7 günlük mağaza kilidi 1 güne iniyor ve satın alma sonra iade edilse bile bu jetonlar
+     bulunamıyordu (iade edilmiş para hesapta kalıyordu). Düzeltme: geri dönen jeton geldiği partiyi gösteriyor ve
+     onun kilidini koruyor; iade artık bankadaki bu jetonu da geri alıyor. Testi var.
+   - **0 TL'lik jeton üretimi finansa hiç gitmiyordu (hata):** "Jeton üret" 0 TL ile yapılınca panel bunu 0 tutarlı
+     satış diye hep reddediyordu; jetonlar uygulamada vardı ama finansta yoktu ve hata uyarısı sürekli açık kalıyordu.
+     Düzeltme: 0 TL'lik üretim finansa satış değil, ücretsiz jeton (promosyon, `toptan_ucretsiz`) olarak gidiyor.
+     Daha önce takılıp kalmış olanlar da bu şekle çevrilip yeniden gönderiliyor (`208` geçişi). Panelin formu 0 TL
+     yazılınca "bu jetonlar ücretsiz verilmiş sayılır" diye uyarıyor.
+   - **Yanlış jeton üretimi geri alınamıyordu (eksik):** Fazladan sıfır yazılan ya da yanlış fiyatlı bir üretim için tek
+     yol veritabanına elle dokunmaktı. Artık panelde Yönetim jeton yükleme › Üretimler'de "Geri al" var (neden
+     zorunlu, üretim başına bir kez): bankada hâlâ duran kısım geri alınıyor, satılmış ya da yüklenmiş olan alıcıda
+     kalıyor; o üretimden yüklenip yükleme geri alınınca bankaya dönen jeton da üretimle birlikte geri alınıyor. Eski APK'lar bu satırı geçmişte görmüyor (yeni uygulama `kinds=2` ile istiyor). Finansa o satışın iadesi olarak, geri alınan payın fiyatıyla gidiyor (`209` geçişi). Testi ve rastgele
+     işlem testinde yeri var.
+   - **Jeton Noktası rakamları panelde yoktu:** Kullanıcıya satılan jeton, yönetim yüklemeleri (alınan TL ile),
+     yayıncılardan alınan elmas (ödenecek TL ile) ve alınan stok finans aktarımına girmiyor (yalnız el değiştiren jeton).
+     Artık panelin Jeton Noktası sayfasında seçilen dönem için banka banka ve toplam görünüyor, bugünkü bakiyelerle
+     birlikte (`GET /api/admin/jeton/summary`).
+
+11. **Odadan çıkarılan kişi o odaya hediye göndermeye devam edebiliyordu (açık, Aralık 2026):**
+   - Oda sahibi birini çıkarsa da o kişi dışarıdan hediye göndermeyi sürdürebiliyordu: hediye sahnede görünüyor,
+     Oda roketine yakıt oluyor (roket ödülünü bile kazanabiliyordu), PK'da puan sayılıyor, global hediye ülke
+     duyurusunda odanın adını geçiriyordu. Çantam'dan gönderim de aynıydı.
+   - Düzeltme: Çıkarılan (süreli ya da kara listede) kişinin o odaya hediyesi 403 ile reddediliyor, hiçbir şey düşmüyor.
+     Çıkarılmadan önce gitmiş bir gönderimin tekrarı yine tekrar olarak dönüyor. Odada bulunmak şart koşulmadı:
+     bağlantısı kopup gelen birinin hediyesi reddedilmesin diye. Ücretli oda animasyonu (Hareketli) da aynı biçimde
+     reddediliyor; böylece çıkarılan kişi sahneye dışarıdan hiçbir şey gönderemiyor.
+   - Çantam'da aynı isteğin iki kopyası arasında yasak gelirse, ikinci kopya hata değil ilk kopyanın tekrarını alıyor
+     (telefon giden bir hediyeyi gitmedi sanmasın diye).
+   - Çıkarılmadan önce Oda roketine konmuş yakıt, roketin ödül sıralamasında sayılmaya devam ediyor; yalnız
+     çıkarıldıktan sonrası reddediliyor (sahiplerin kararı, 4 Aralık 2026).
+   - Test: `test/gift-room-ban.test.mjs`.
+12. **Çantam isteğinin kimliğiyle ücretli hediye "gönderildi" görünüyordu (hata):**
+   - Aynı istek kimliğiyle önce Çantam'dan, sonra ücretli hediye gönderilince sunucu "gitti (tekrar)" diyordu, oysa
+     jeton düşmemiş, alıcıya bir şey gitmemişti. Para kaymıyordu; telefon yanlış bilgi gösteriyordu.
+   - Düzeltme: Bu durumda 409 "Geçersiz istek kimliği"; tekrar yalnız gerçekten ücretli giden hediyeye sayılıyor.
+13. **Mağaza alımının defter kimliği istemcinin kullanabileceği biçimdeydi (açık):**
+   - Kimlik `buy_<özet>` biçimindeydi; kişi kendi sipariş numarasından bunu hesaplayıp önce küçük bir Çevir'de
+     kullanırsa, o satın alma hiç yüklenemiyor, her denemede "Sunucu hatası" alıyordu (Google 3 gün sonra parayı iade
+     ediyordu). Kimse para kazanmıyordu ama alım kayboluyordu.
+   - Düzeltme: Yeni alımlar `buy:<özet>` ile yazılıyor; `:` hiçbir istemci isteğinde kabul edilmiyor. Eski alımlar eski
+     kimlikleriyle kalıyor, tekrarları satın alma satırından bulunuyor.
+
+14. **Finans panelindeki hediye ve komisyon rakamları uygulamadan farklıydı (4 Aralık 2026):**
+   - **Çantam hediyesi:** Uygulama çantadan gönderilen hediyeden ajansa komisyon ödemiyor, panel ise her hediye gibi
+     ajans ve BD payı yazıyordu. Bekleyen ajans hakedişi olduğundan fazla görünüyordu. Artık çanta hediyesi panele
+     "komisyonsuz" işaretiyle gidiyor: yayıncının payı yazılıyor, ajans ve BD payı yazılmıyor. Dönemlik kurallar
+     (ajans hedef primi gibi "Uygun gelir" ya da hediye jetonu üzerinden hesaplananlar) da ajans ve BD için çanta
+     hediyesini saymıyor. **Bu değişiklikten önce panele gitmiş çanta hediyeleri düzeltilmedi:** onların ajans ve BD
+     payı panelde duruyor, yani eski dönemlerin ajans rakamları hâlâ biraz fazla. Geriye dönük düzeltme yapılmıyor
+     (sahiplerin kararı, 4 Aralık 2026): bunlar test döneminin kayıtları, yayın öncesi sıfırlamayla siliniyor.
+   - **Geç iade:** Mağaza iadesi, kilidi açılmış (ya da harcanmış) hediye elmasını alıcıdan geri alamıyor ama ajansın
+     komisyonunu uygulamada geri alıyor. Panel bu kısmın ajans payını hiç geri almıyordu. Artık iadeyle birlikte panele
+     "komisyon geri alma" olayı gidiyor: o hediyenin ajans ve BD payı geri alınıyor, yayıncının kazancı kalıyor. Bu
+     değişiklikten önceki iadeler için geriye dönük gönderilmiyor (sahiplerin kararı: test dönemi, sıfırlamayla
+     siliniyor). Geri alınan kısım dönemlik
+     kurallarda da ajans ve BD için "Uygun gelir"den ve hediye jetonundan düşüyor. Panelde bu satır elle ters
+     çevrilemiyor (geri alınan payları geri getirmezdi); gerekirse hakedişe düzeltme kaydı giriliyor.
+   - **Elle girilen anahtar:** Panelde elle ya da CSV ile olay giren biri uygulamanın tahmin edilebilir anahtarlarını
+     (`withdrawal-57`, `ledger-…` gibi) önceden kullanabiliyordu; uygulamanın gerçek olayı o zaman sonsuza dek
+     reddediliyordu (arama dakikasındaki açığın aynısı). Artık panel bu biçimdeki anahtarları elle girişte reddediyor;
+     API'de de yalnız uygulamanın bağlantısı (Entegrasyonlar › `similarclub`) gönderebiliyor, başka bir entegrasyonun
+     anahtarı (ör. ödeme sağlayıcı ya da deneme bağlantısı) reddediliyor.
+   - **Hediye istatistikleri:** Panelin ana sayfasında artık **Hediyeler** kartı var (dönemin hediye sayısı, harcanan
+     jeton, kazanılan elmas, jeton değeriyle tutar); test jetonuyla gönderilenler ayrı yazılıyor, toplama girmiyor.
+     Raporlar › **Hediye hacmi** günlere göre ve uygulamadaki hediye koduyla en çok gönderilen hediyeleri gösteriyor
+     (panelde elle kaydedilmemiş hediyeler dahil). Raporlar › Oyun ve hediye test jetonuyla gönderilenleri ayrı sayıyor.
+   - Testler: `test/finance-sync.test.mjs` (uygulama), panelde `tests/hediye-akisi.test.ts` ve
+     `tests/hediye-sayfalari.test.ts`.
+   - **Yayın sırası:** önce panel, sonra uygulama. Eski panel yeni "komisyon geri alma" olayını tanımaz, reddeder;
+     uygulama onu panel güncellenince yeniden gönderir.
+
+15. **Açılış sıfırlaması finans panelini temizlemiyordu (eksik, 4 Aralık 2026):**
+   - Uygulamanın veritabanı yayına başlarken sıfırlanıyor, ama finans paneli test döneminde gelen her şeyi tutuyordu:
+     test yüklemeleri, hediyeler, yayıncı bonusları, kullanım dakikaları, silinmiş hesapların jeton ve elmasları.
+     Yayından sonra panelin ana sayfası, kazançlar, borçlar ve ajans komisyonları test dönemini de sayacaktı.
+   - Düzeltme: "Veritabanını sıfırla" işi, uygulamayı sıfırladıktan hemen sonra (API daha açılmadan) paneli de
+     sıfırlıyor (panel deposu `server/tools/reset-app-data.ts`). Önce panelin bütün veritabanı
+     `sifirlama-oncesi-<zaman>.db` dosyasına yedekleniyor ve doğrulanıyor; sonra tek işlemde jeton/elmas hareketleri,
+     uygulamanın satın alma ve ödeme kayıtları, komisyonlar ve hakedişler siliniyor. Uygulamanın açtığı
+     ajans/BD/yayıncılar silinmiyor: aynı numarayla pasif kalıp uygulamadan ayrılıyor, boşaltılan tabloların numaraları
+     da kaldığı yerden devam ediyor. Böylece eski bir kuralın ya da denetim kaydının andığı numara yayından sonra açılan
+     yeni bir ajansa, yayıncıya ya da hakedişe gitmiyor (bağımsız incelemenin bulduğu açık: silinen numaralar yeniden
+     verilecek, eski kuralın komisyonu ilgisiz bir yeni ajansa yazılacaktı). Etkin bir komisyon kuralı arşivlenecek bir
+     tarafa ödeme yapıyorsa iş, daha yedek almadan, hiçbir şey silmeden duruyor. Panel kullanıcıları (iki adımlı doğrulamalarıyla), roller, kurallar, kurlar, ayarlar, elle girilen
+     maliyet ve giderler kalıyor. Denetim kaydından hiçbir şey silinmiyor, sıfırlama oraya bir satır olarak ekleniyor.
+   - Silinen olayların anahtarları saklanıyor: uygulama eski bir olayı geç gönderirse panel "zaten var" diyor, ikinci
+     kez yazmıyor. Panel çalışmıyorsa iş uyarı verip yalnız uygulamayı sıfırlıyor; panelin sürümünde araç yoksa hiçbir
+     şey silinmeden duruyor.
 
 ## Kalanlar
 
@@ -127,7 +272,6 @@ pay alması) bu yüzden kapandı.
   - Sunucuda sayfalama ve uygulamada "daha fazla" düğmesi gerekiyor (yeni APK).
 - **Finans paneline hâlâ gitmeyenler:**
   - Abonelik (VIP) satın alımları: gerçek para olduğu için önemli.
-  - Çantam'dan gönderilen ücretsiz hediyelerin elması.
   - Ajans asistanı payları.
   - Bunlar panelde yeni bir olay türü gerektiriyor, yani panel deposunda da değişiklik.
 - **Günlük mutabakat:**

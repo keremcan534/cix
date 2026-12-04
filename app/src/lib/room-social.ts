@@ -64,7 +64,11 @@ export function livePoll(p: ServerPoll, endsAt: number, now: number): LivePoll {
 /** When the room's account last invited its followers, on this phone's clock, from the server's wait (none: free). */
 export const followerInviteAt = (waitMs: number, now: number) => (waitMs > 0 ? now - (FOLLOWER_INVITE_COOLDOWN_MS - Math.min(waitMs, FOLLOWER_INVITE_COOLDOWN_MS)) : undefined);
 
-export type RoomInviteNotice = { kind: 'social'; icon: 'mic'; title: string; body: string; href: string };
+/**
+ * `type`: the Ayarlar › Bildirimler switch the notice follows, as the server's push does (notify-prefs.mjs): a followed
+ * room opening is 'live', an invite 'invite'. It stays in the Sosyal tab (kind) but the Sosyal switch doesn't hide it.
+ */
+export type RoomInviteNotice = { kind: 'social'; icon: 'mic'; title: string; body: string; href: string; type: 'live' | 'invite' };
 /** At most this many room invites become notices at once (the newest). */
 export const MAX_INVITE_NOTICES = 3;
 /** On a phone's first read, invites this recent are still told; older ones only set the mark. */
@@ -88,8 +92,8 @@ export function roomInviteNotices(invites: readonly FollowerRoomInvite[], seen: 
     notices: fresh.map((i) =>
       // A room I follow opened (server/api/room-follow.mjs): told the same way, with its own words.
       i.kind === 'open'
-        ? { kind: 'social', icon: 'mic', title: 'Takip ettiğin oda açıldı', body: `"${i.room.title}" odası şimdi açık`, href: `/oda/${i.room.id}` }
-        : { kind: 'social', icon: 'mic', title: 'Oda daveti', body: `${i.host.name} seni "${i.room.title}" odasına davet ediyor`, href: `/oda/${i.room.id}` },
+        ? { kind: 'social', icon: 'mic', title: 'Takip ettiğin oda açıldı', body: `"${i.room.title}" odası şimdi açık`, href: `/oda/${i.room.id}`, type: 'live' }
+        : { kind: 'social', icon: 'mic', title: 'Oda daveti', body: `${i.host.name} seni "${i.room.title}" odasına davet ediyor`, href: `/oda/${i.room.id}`, type: 'invite' },
     ),
     mark,
   };

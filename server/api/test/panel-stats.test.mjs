@@ -50,7 +50,8 @@ describe('panelin gösterdiği istatistikler', () => {
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [A.id]))[0].code;
     ok(await call('POST', '/api/agency/join', { code, method: 'code' }, streamer.session), 'katılım');
     const income = (diamonds) => post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds, ref: `g${rnd(8)}` });
-    // 100.000 diamonds at Gönül Bağı's 35%: 35.000 now (BD 1.750). 20.000 more (7.000, BD 350), then reversed.
+    // 100.000 diamonds at Gönül Bağı's 35%: 35.000 now (BD 1.750). 20.000 more (7.000, BD 350), then reversed (the BD's
+    // 350 with it).
     await income(100_000);
     const bad = (await income(20_000)).commission;
     await post('/api/admin/agency/commissions/reverse', { commissionId: bad.id, reason: 'Sahte gelir' });
@@ -81,20 +82,20 @@ describe('panelin gösterdiği istatistikler', () => {
     ov = await get('/api/admin/agency/overview');
     assert.equal(ov.commission30, 60_000, '35.000 + seviye farkı 25.000; ters kaydı yapılan 7.000 yok');
     assert.equal(ov.usd.commission30, 60);
-    assert.equal(ov.bd30, 1_750 + 350 + 1_250, 'BD: iki komisyonun satırı ve seviye farkından payı');
+    assert.equal(ov.bd30, 1_750 + 1_250, 'BD: komisyonun satırı ve seviye farkından payı; ters kaydı yapılanın 350 elması geri alındı');
     assert.equal(ov.levelPendingBase30, 0);
 
     rep = await get('/api/admin/agency/report');
     const t = rep.totals;
     assert.deepEqual(
       [t.base, t.direct, t.level, t.reversal, t.commission, t.bd, t.bdLevel, t.levelPendingBase],
-      [120_000, 42_000, 25_000, -7_000, 60_000, 3_350, 1_250, 0],
+      [120_000, 42_000, 25_000, -7_000, 60_000, 3_000, 1_250, 0],
     );
     assert.equal(t.direct + t.difference + t.transition + t.level + t.reversal, t.commission, 'parçalar toplamı verir');
     // The streamers keep the whole matrah; the commission and the BD are paid on top of it.
     assert.equal(t.platformKeeps, null);
-    assert.equal(t.platformPays, 120_000 + 60_000 + 3_350);
-    assert.equal(t.usd.platformPays, 183.35);
+    assert.equal(t.platformPays, 120_000 + 60_000 + 3_000);
+    assert.equal(t.usd.platformPays, 183);
     assert.equal(rep.byTop.find((r) => r.id === A.id).commission, 60_000);
     assert.equal(rep.topStreamers.find((r) => r.id === streamer.user.id).commission, 60_000);
     // One streamer's report has her own top-up too.
@@ -102,6 +103,31 @@ describe('panelin gösterdiği istatistikler', () => {
     // The week after the gifts, when the level row was written, has no gift: nothing of theirs is counted there.
     const next = await get(`/api/admin/agency/report?from=${encodeURIComponent(new Date(monday).toISOString())}&to=${encodeURIComponent(new Date(+new Date(monday) + 7 * 86400e3).toISOString())}`);
     assert.deepEqual([next.totals.base, next.totals.level, next.totals.commission, next.totals.bd], [0, 0, 0, 0]);
+  });
+
+  test('ajans: bu düzeltmeden önce ters kaydı yapılmış gelirin BD satırı hâlâ BD defterinde: istatistik onu sayar', async () => {
+    const [owner, bd, streamer] = await Promise.all([h.account('Eski Sahip'), h.account('Eski BD'), h.account('Eski Yayıncı')]);
+    await q("UPDATE users SET gender = 'Kadın' WHERE id = $1", [streamer.user.id]);
+    const B = (await post('/api/admin/agency/create', { name: `Eski ${rnd(3)}`, owner: owner.user.id })).agency;
+    await post('/api/admin/agency/bd', { agencyId: B.id, bd: bd.user.id });
+    const code = (await q('SELECT code FROM agencies WHERE id = $1', [B.id]))[0].code;
+    ok(await call('POST', '/api/agency/join', { code, method: 'code' }, streamer.session), 'katılım');
+    const k = (await post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds: 10_000, ref: `g${rnd(8)}` })).commission;
+    await post('/api/admin/agency/commissions/reverse', { commissionId: k.id, reason: 'Sahte gelir' });
+    const bdOf = async () => (await get(`/api/admin/agency/report?streamer=${streamer.user.id}`)).totals.bd;
+    const ledger = async () => (await get(`/api/admin/agency/bd-report?bd=${bd.user.id}`)).ledger.reduce((s, r) => s + r.amount, 0);
+    assert.deepEqual([await bdOf(), await ledger()], [0, 0], 'ters kayıt BD payını da geri aldı');
+    // A reversal made before this change wrote no BD row: take it out (guard off on this one connection).
+    const c = await h.sql.connect();
+    try {
+      await c.query('SET session_replication_role = replica');
+      await c.query('DELETE FROM bd_ledger WHERE ref = $1', [`reversal:${k.id}:${bd.user.id}`]);
+    } finally {
+      await c.query('RESET session_replication_role');
+      c.release();
+    }
+    // 10.000 × 35 % × 5 % = 175, still in the BD's ledger: the statistics say the same.
+    assert.deepEqual([await bdOf(), await ledger()], [175, 175]);
   });
 
   test('aile: haftalık ayrılma oranı bir hafta önceki üyelerden, her kişi bir kez', async () => {
