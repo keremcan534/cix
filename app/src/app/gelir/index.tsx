@@ -20,6 +20,7 @@ import { callsAvailable, liveMode } from '@/lib/live';
 import { liveRules, liveUsd as usd, useLiveCatalog } from '@/lib/live/catalog-live';
 import { useLiveEarnings, useLiveLedger } from '@/lib/live/earnings';
 import { useServerWithdrawals } from '@/lib/live/withdraw';
+import { withdrawLimits } from '@/lib/withdraw-form';
 import { offersCashOut } from '@/lib/withdraw-rules';
 import { diamondValueTl, selfExchangeRate } from '@/lib/coins-bank';
 import { activeLocks, lockLabel, lockLength, lockProgress, nextUnlock, timeLeft, type DiamondLock } from '@/lib/diamond-locks';
@@ -85,6 +86,8 @@ export default function IncomeScreen() {
   // Çevir's rate line: the server's rate in a live build (Canlı ayarlar), the compiled one otherwise.
   const liveCat = useLiveCatalog();
   const per10k = Math.floor(10_000 * selfExchangeRate(live ? liveRules(liveCat) : RULES));
+  // Para çek's minimum as the server has it (Canlı ayarlar, GET /api/withdrawals), the compiled one until then.
+  const minWithdraw = live && withdrawState.loaded && withdrawState.rules ? withdrawLimits(withdrawState.rules).minDiamonds : RULES.minWithdrawDiamonds;
   const pendingWithdraw = live ? withdrawState.list.find((w) => w.status === 'pending') : undefined;
   // Men's accounts don't take money out (server streamer-rule.mjs): Çevir stays, Para Çek and bozdurma go.
   const cashOut = offersCashOut(live, withdrawState);
@@ -115,7 +118,7 @@ export default function IncomeScreen() {
   const info = () =>
     showAlert(
       'Elmasların',
-      `${fmt(liveRules().diamondsPerUsd)} elmas = 1 USD. Toplam ${fmt(diamonds)} elmasın yaklaşık ${usd(diamonds)} değerindedir.\n\nÇekilebilir: hemen çekebileceğin, bozdurabileceğin ya da jetona çevirebileceğin elmaslar.\nKilitli: Google Play veya App Store'dan alınan jetonla gelen hediyeler ${RULES.pendingDays} gün, Coins Bank jetonuyla gelenler ${RULES.jetonPendingDays} gün kilitli kalır (iade süresi). Süre dolunca kendiliğinden çekilebilir kazanca geçer.\n\nPara çekmek için en az ${fmt(RULES.minWithdrawDiamonds)} elmas (${usd(RULES.minWithdrawDiamonds)}) gerekir.`,
+      `${fmt(liveRules().diamondsPerUsd)} elmas = 1 USD. Toplam ${fmt(diamonds)} elmasın yaklaşık ${usd(diamonds)} değerindedir.\n\nÇekilebilir: hemen çekebileceğin, bozdurabileceğin ya da jetona çevirebileceğin elmaslar.\nKilitli: Google Play veya App Store'dan alınan jetonla gelen hediyeler ${RULES.pendingDays} gün, Coins Bank jetonuyla gelenler ${RULES.jetonPendingDays} gün kilitli kalır (iade süresi). Süre dolunca kendiliğinden çekilebilir kazanca geçer.\n\nPara çekmek için en az ${fmt(minWithdraw)} elmas (${usd(minWithdraw)}) gerekir.`,
     );
 
   return (

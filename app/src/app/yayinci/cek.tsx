@@ -15,7 +15,7 @@ import { diamondValueTl } from '@/lib/coins-bank';
 import { liveMode, message } from '@/lib/live';
 import { cancelWithdraw, liveWithdraw, loadBanks, sellToBank, useServerWithdrawals, type JetonBank, type ServerWithdrawal } from '@/lib/live/withdraw';
 import { blockedFeature } from '@/lib/remote-control';
-import { suggestedWithdraw, withdrawLimits, withdrawPresets } from '@/lib/withdraw-form';
+import { suggestedSell, suggestedWithdraw, withdrawLimits, withdrawPresets } from '@/lib/withdraw-form';
 import { checkWithdraw, formatIban, maskAccount, withdrawUsd, type WithdrawMethod } from '@/lib/withdraw-rules';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -53,15 +53,17 @@ export default function Withdraw() {
   const weekLeft = limits?.weekLeft ?? Infinity;
   const formRules = { ...RULES, minWithdrawDiamonds: minD, maxWithdrawDiamonds: maxD };
   const enough = diamonds >= minD;
-  // Never more than one request's limit or what is left of this week's.
-  const suggested = suggestedWithdraw(diamonds, formRules, weekLeft);
-  const [typed, setTyped] = useState<string | null>(null);
-  const amount = typed ?? (suggested ? String(suggested) : '');
-  const setAmount = (t: string) => setTyped(t);
   // Gelir → Coins Bank opens this screen with the Coins Bank way chosen (?yol=jeton).
   const { yol } = useLocalSearchParams<{ yol?: string }>();
   const [way, setWay] = useState<Way>(live && yol === 'jeton' ? 'jeton' : 'iban');
   const jeton = way === 'jeton';
+  // Coins Bank: no payout limits (it is a sale), only the exchange minimum and the unlocked balance.
+  const jetonMin = RULES.exchangeMinDiamonds;
+  // A payout: never more than one request's limit or what is left of this week's. Coins Bank: the balance.
+  const suggested = jeton ? suggestedSell(diamonds, jetonMin) : suggestedWithdraw(diamonds, formRules, weekLeft);
+  const [typed, setTyped] = useState<string | null>(null);
+  const amount = typed ?? (suggested ? String(suggested) : '');
+  const setAmount = (t: string) => setTyped(t);
   const method: WithdrawMethod = jeton ? 'iban' : way;
   const [banks, setBanks] = useState<JetonBank[] | null>(null);
   const [bank, setBank] = useState<JetonBank | null>(null);
@@ -100,8 +102,6 @@ export default function Withdraw() {
   const styles = useStyles();
   // Live mode: one request at a time; a new one waits until the pending one is settled or cancelled.
   const pending = live ? server.list.find((w) => w.status === 'pending') : undefined;
-  // Coins Bank: no payout limits (it is a sale), only the exchange minimum and the unlocked balance.
-  const jetonMin = RULES.exchangeMinDiamonds;
   const jetonOk = n >= jetonMin && n <= diamonds;
   const jetonPresets = [1_000, 10_000, 100_000].filter((p) => p >= jetonMin && p <= diamonds);
 

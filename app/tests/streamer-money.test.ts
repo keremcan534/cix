@@ -5,11 +5,13 @@
 // Eski bir sunucu alanı göndermezse yanlış bir sabit (%40) gösterilmez; bozuk cevap çökertmez.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { DEFAULT_RULES, RULES, usd, usdText } from '@/data/rules';
 import { agencyCommissionOf, commissionLine } from '@/lib/host-center';
 import { liveRules, liveUsd, parseLiveCatalog } from '@/lib/live/catalog-live';
-import { rowsUsd, suggestedWithdraw, withdrawLimits } from '@/lib/withdraw-form';
+import { rowsUsd, suggestedSell, suggestedWithdraw, withdrawLimits } from '@/lib/withdraw-form';
 
 describe('Ajans komisyonu: sunucunun oranı', () => {
   test('sunucunun oranı ve gösterilen seviye adı okunur', () => {
@@ -77,5 +79,32 @@ describe('Para çek: dolu gelen tutar sunucunun sınırlarını aşmaz', () => {
     assert.equal(suggestedWithdraw(900_000, rules, 80_500), 80_000, 'haftadan kalan');
     assert.equal(suggestedWithdraw(900_000, rules, 30_000), 0, 'haftadan kalan en azın altında: boş');
     assert.equal(suggestedWithdraw(73_456, rules, Infinity), 73_000);
+  });
+
+  test('Coins Bank yolu: haftalık ödeme sınırı yok, bakiye ve aktarma en azı', () => {
+    assert.equal(suggestedSell(900_000, 100), 900_000, 'ödeme sınırları uygulanmaz');
+    assert.equal(suggestedSell(12_345, 100), 12_000);
+    assert.equal(suggestedSell(750, 100), 750, 'binin altında: hepsi');
+    assert.equal(suggestedSell(99, 100), 0, 'en azın altında: boş');
+    assert.equal(suggestedSell(Number.NaN, 100), 0);
+    const cek = readFileSync(resolve(import.meta.dirname, '../src/app/yayinci/cek.tsx'), 'utf8');
+    assert.match(cek, /jeton \? suggestedSell\(diamonds, jetonMin\) : suggestedWithdraw\(diamonds, formRules, weekLeft\)/, 'haftadan kalan yalnız ödeme yollarında');
+  });
+});
+
+describe('Kaynak: komisyon yalnız Yayıncı Merkezi ister, en az sunucunun', () => {
+  const src = (f: string) => readFileSync(resolve(import.meta.dirname, '../src', f), 'utf8');
+  test('Ben sekmesinin okuması oranı istemez; Yayıncı Merkezi her açılışta ister', () => {
+    const me = src('lib/live/me-stats.ts');
+    assert.match(me, /api\.userProfile\(id\), agencyNet\.me\(\)\]/, 'Ben sekmesi bayraksız okur');
+    assert.match(me, /agencyNet\.me\(\{ commission: true \}\)/);
+    assert.match(src('lib/agency-net.ts'), /'\/api\/agency\/me\?commission=1'/);
+    assert.match(src('app/yayinci/index.tsx'), /useMyAgencyCommission\(live\)/);
+  });
+
+  test('Gelir bilgi kutusu sunucunun en az çekim tutarını yazar', () => {
+    const gelir = src('app/gelir/index.tsx');
+    assert.doesNotMatch(gelir, /en az \$\{fmt\(RULES\.minWithdrawDiamonds\)\}/);
+    assert.match(gelir, /withdrawLimits\(withdrawState\.rules\)\.minDiamonds/);
   });
 });

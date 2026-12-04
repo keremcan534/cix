@@ -50,7 +50,8 @@ describe('Haftalık seviye farkı: asistan, BD, iade', () => {
     const roles = Object.fromEntries(ok(await admin.get('/api/agency/roles')).roles.map((r) => [r.name, r.id]));
     ok(await admin.post('/api/admin/agency/staff/set', { user: bd.id, roleId: roles['BD yöneticisi'] }));
     ok(await admin.post('/api/admin/agency/bd', { agencyId: A.id, bd: bd.id }));
-    assert.deepEqual(ok(await s1.get('/api/agency/me')).membership.commission, { rate: 0.3, name: null }, 'gelir yokken taban seviye; gizli seviyenin adı gelmez');
+    assert.deepEqual(ok(await s1.get('/api/agency/me?commission=1')).membership.commission, { rate: 0.3, name: null }, 'gelir yokken taban seviye; gizli seviyenin adı gelmez');
+    assert.equal('commission' in ok(await s1.get('/api/agency/me')).membership, false, 'bayraksız (Ben sekmesi, eski uygulama) cevap eskisi gibi, oran hesaplanmaz');
   });
 
   test('hafta içi: %30 yazılır; ajans paneli bu haftanın seviyesini gösterir', async () => {
@@ -63,7 +64,7 @@ describe('Haftalık seviye farkı: asistan, BD, iade', () => {
     assert.deepEqual([v.base, v.active, v.level.name, v.level.rate, v.next], [11_000, 2, 'Üst', 0.5, null]);
     assert.equal(ok(await owner.get(`/api/agency/overview?id=${A.id}`)).rate.rate, 0.5, 'eski uygulamaların oranı: bu haftanın seviyesi');
     // Yayıncı Merkezi: the streamer's own answer carries the agency's rate this week (not a compiled 40%).
-    const mine = ok(await s2.get('/api/agency/me')).membership;
+    const mine = ok(await s2.get('/api/agency/me?commission=1')).membership;
     assert.deepEqual(mine.commission, { rate: 0.5, name: 'Üst' }, 'yayıncı ajansının bu haftaki oranını görür');
     assert.equal(mine.agency.id, A.id, 'eski alanlar aynı');
     assert.equal(ok(await admin.get('/api/agency/me')).membership, null, 'ajansı olmayana üyelik yok');

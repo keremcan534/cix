@@ -249,7 +249,7 @@ export const INVITES_CLOSED = 'Ajanslar yayıncıya davet gönderemez. Yayıncı
 
 export const agencyRoutes = {
   // --- Streamer side ---
-  async 'GET /api/agency/me'(req) {
+  async 'GET /api/agency/me'(req, url) {
     const x = await ctx(db, req);
     const m = await db.query(
       `SELECT m.*, a.name, a.code, a.level, a.parent_id, a.status AS agency_status, a.approved_at, a.created_at AS agency_created_at, p.name AS parent_name FROM agency_streamers m JOIN agencies a ON a.id = m.agency_id
@@ -267,9 +267,11 @@ export const agencyRoutes = {
     const st = await streamerState(db, x.u.id, x.s);
     const p = x.s.streamer_policy;
     const mr = m.rows[0];
-    // My agency's commission this week (Yayıncı Merkezi shows it); none while the agency is not approved.
+    // My agency's commission this week, only for ?commission=1 (Yayıncı Merkezi; the Ben tab and older apps read
+    // this route often and don't use it). Kept per agency for a minute (memberCommission); none while not approved.
+    const wantRate = url?.searchParams.get('commission') === '1';
     const commission =
-      mr && (mr.agency_status === 'approved' || mr.agency_status === 'suspended')
+      wantRate && mr && (mr.agency_status === 'approved' || mr.agency_status === 'suspended')
         ? await memberCommission(db, { id: mr.agency_id, approved_at: mr.approved_at, created_at: mr.agency_created_at }, x.s)
         : null;
     return {
@@ -282,8 +284,8 @@ export const agencyRoutes = {
             agency: { id: m.rows[0].agency_id, name: m.rows[0].name, code: m.rows[0].code, level: m.rows[0].level, parentName: null },
             joinedAt: m.rows[0].joined_at,
             method: m.rows[0].method,
-            // Added Dec 2026, older apps ignore it: { rate 0–1, name of the level or null }, paid on top of my diamonds.
-            commission,
+            // Added Dec 2026, only with ?commission=1: { rate 0–1, name of the level or null } (null: none), paid on top of my diamonds.
+            ...(wantRate && { commission }),
           }
         : null,
       requests: reqs.rows.map((r) => ({ id: Number(r.id), kind: r.kind, method: r.method, agency: { id: r.agency_id, name: r.agency_name, code: r.code }, note: r.note, createdAt: r.created_at })),

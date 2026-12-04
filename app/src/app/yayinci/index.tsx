@@ -152,7 +152,7 @@ function Dashboard() {
   const serverAgency = useMyServerAgency(live);
   const agency = dashboardAgency(live, serverAgency, AGENCIES.find((a) => a.id === agencyId));
   // Live: my agency's rate this week as the server has it (its weekly level); none from an older server, never a compiled 40%.
-  const serverCommission = useMyAgencyCommission();
+  const serverCommission = useMyAgencyCommission(live);
   const rateNow = commissionLine(live, serverCommission, RULES.agencyCommission, 0);
   // A woman who streams for an agency sees none of its screens (/ajans takes her home): live, its card links nowhere.
   const agencyOpens = !live || !agencyScreensHidden(me.gender, serverAgency?.role);

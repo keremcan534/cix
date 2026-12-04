@@ -18,6 +18,16 @@ export function suggestedWithdraw(withdrawable: number, r: Rules = RULES, weekLe
 }
 
 /**
+ * The amount the field starts with on the Coins Bank way (a sale: no payout limits, no weekly limit): the unlocked
+ * balance in whole thousands (all of it below a thousand), or 0 below the exchange minimum.
+ */
+export function suggestedSell(withdrawable: number, min: number) {
+  if (!(withdrawable >= min)) return 0;
+  const thousands = Math.floor(withdrawable / 1000) * 1000;
+  return thousands >= min ? thousands : Math.floor(withdrawable);
+}
+
+/**
  * The USD of the server's withdrawal rows as each was written (its own rate, `usd`), not the diamonds at today's
  * rate; null when a row has none (an older server), so the caller falls back to the diamonds' value.
  */
