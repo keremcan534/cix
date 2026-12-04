@@ -10,7 +10,7 @@
 // (room_settings: which ones changed, never the password or the texts), the Patron koltuğu in Davet mode
 // (room_boss_seat / _clear) and its closing (room_close), plus what
 // platform staff took off the room (room_background_remove, room_cover_remove). Refused attempts (result 'denied')
-// and sanctions only proposed are left out. Index sanction_audit_room (migration 205) reads a room's page alone.
+// and sanctions only proposed are left out. Index sanction_audit_room (migration 206) reads a room's page alone.
 //
 // Each row: when (`at`), who (`by`: id, name, public number; platform staff and the automatic system show as
 // "Similar Club ekibi" / "Otomatik sistem" to room staff, with no id), what (`text`, a Turkish sentence, and the
