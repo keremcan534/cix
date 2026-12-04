@@ -1,38 +1,28 @@
 // Sign-up rules for giris/profil and the step counter of the sign-up screens. Pure, so the node tests load it.
 //
-// Only the birth year is asked. The server keeps it as the year's last day (lib/live saveProfile sends
-// YYYY-12-31), so the age is never overstated: someone who turns 18 this year counts as 18 only from 31 December
-// (giris-11).
-import { ageFrom } from '@/lib/profile-rules';
+// The birth date is picked whole, day, month and year (owners, 4 Dec 2026; before, only the year was asked and kept as
+// its 31 December): components/list-picker BirthDatePicker, lib/birth-date. The server keeps it once, 18+.
+import { MIN_AGE, birthDateError, birthParts } from '@/lib/birth-date';
+import { ageFrom, parseTrDate } from '@/lib/profile-rules';
 
-export const MIN_AGE = 18;
-const MAX_AGE = 99;
+export { MIN_AGE };
 
-/** The birth date kept for a year-only answer. */
-export const birthDateOf = (year: number) => `${year}-12-31`;
+/** The picked date ("GG.AA.YYYY") as the server keeps it, YYYY-AA-GG; null until all three parts are chosen. */
+export const birthIsoOf = (text: string) => parseTrDate(text);
 
-/** The age a birth year gives today, counted from the year's last day. */
-export const ageFromYear = (year: number, today = new Date()) => ageFrom(birthDateOf(year), today);
+/** The age a picked date gives today (0 while not chosen). */
+export const ageOfBirth = (text: string, today = new Date()) => {
+  const iso = parseTrDate(text);
+  return iso ? ageFrom(iso, today) : 0;
+};
 
-/** What is wrong with a 4-digit birth year, or null when it is fine (shorter input is not judged yet). */
-export function birthYearError(year: string, today = new Date()): string | null {
-  if (!/^\d{4}$/.test(year)) return null;
-  const y = Number(year);
-  if (y > today.getFullYear()) return 'Doğum yılı gelecekte olamaz.';
-  const age = ageFromYear(y, today);
-  if (age > MAX_AGE) return 'Geçerli bir doğum yılı yaz.';
-  if (age < MIN_AGE) {
-    return today.getFullYear() - y === MIN_AGE
-      ? 'Bu yıl 18 yaşına giriyorsun. Yalnızca doğum yılı sorulduğu için hesabını 31 Aralık’tan itibaren açabilirsin.'
-      : `Uygulamayı kullanmak için en az ${MIN_AGE} yaşında olmalısın.`;
-  }
-  return null;
-}
+/** What is wrong with the picked date, or null when it is fine or not complete yet. */
+export const birthError = (text: string, today = new Date()) => birthDateError(birthParts(text), today);
 
 /** Letters as a person sees them: an emoji counts once (a UTF-16 length counts it twice). */
 export const nameLength = (name: string) => [...name.trim()].length;
 
-export type SignupDraft = { name: string; gender: string | null; year: string };
+export type SignupDraft = { name: string; gender: string | null; birth: string };
 
 /** The first thing missing or wrong on the profile form, in screen order; null when Devam can go on. */
 export function firstSignupProblem(d: SignupDraft, today = new Date()): string | null {
@@ -40,8 +30,8 @@ export function firstSignupProblem(d: SignupDraft, today = new Date()): string |
   if (n === 0) return 'Adını yaz.';
   if (n < 2) return 'Adın en az 2 karakter olmalı.';
   if (!d.gender) return 'Cinsiyet seç.';
-  if (!/^\d{4}$/.test(d.year)) return 'Doğum yılını 4 haneli yaz.';
-  return birthYearError(d.year, today);
+  if (!parseTrDate(d.birth)) return 'Doğum tarihini gün, ay ve yıl olarak seç.';
+  return birthError(d.birth, today);
 }
 
 /**

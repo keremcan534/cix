@@ -31,9 +31,9 @@ const ART_FILES = [
 ];
 
 describe('Görsel dosyaları', () => {
-  test('bağlanan her PNG diskte var', () => {
+  test('bağlanan her görsel diskte var', () => {
     for (const file of ART_FILES) {
-      const paths = [...read(file).matchAll(/require\('([^']+\.(?:png|jpg))'\)/g)].map((m) => m[1]);
+      const paths = [...read(file).matchAll(/require\('([^']+\.(?:png|jpg|webp))'\)/g)].map((m) => m[1]);
       assert.ok(paths.length > 0, file);
       for (const p of paths) assert.ok(existsSync(resolve(SRC, dirname(file), p)), `${file}: ${p}`);
     }
@@ -146,8 +146,9 @@ describe('Penguen: kare kare oynayan çıkartmalar', () => {
     assert.deepEqual([...rows.keys()].sort(), pack.stickers.map((x) => x.id).sort());
     for (const [id, m] of rows) {
       const [frames, cols, frameMs] = [Number(m[4]), Number(m[5]), Number(m[6])];
-      // Frames of 192 px, each in a cell with a 2 px clear gutter all round (components/sprite-sticker).
-      assert.deepEqual(webpSize(resolve(SRC, 'components', m[2])), { w: cols * 196, h: Math.ceil(frames / cols) * 196 }, id);
+      // Frames of 224 px, as Sahne's, each in a cell with a 2 px clear gutter all round (components/sprite-sticker).
+      assert.deepEqual(webpSize(resolve(SRC, 'components', m[2])), { w: cols * 228, h: Math.ceil(frames / cols) * 228 }, id);
+      assert.equal(frames, 9, `${id}: dokuz çizilmiş poz`);
       assert.deepEqual(webpSize(resolve(SRC, 'components', m[3])), { w: 192, h: 192 }, id);
       assert.ok(frames >= 2 && frameMs >= 40 && frameMs <= 250, id);
       for (const h of (m[7] ?? '').split(',').filter(Boolean)) {
@@ -201,7 +202,7 @@ describe('Duygular (Animated Noto Emoji, CC BY 4.0)', () => {
     }
     // The die's six faces: the games' die pictures, each its own face (the web draws ⚀…⚅).
     for (let n = 1; n <= 6; n++) {
-      assert.ok(art.includes(`'hamle-zar-${n}': require('../../assets/art/zar-zar-yuzu-${n}.png'),`), `zar ${n}`);
+      assert.ok(art.includes(`'hamle-zar-${n}': require('../../assets/art/zar-zar-yuzu-${n}.webp'),`), `zar ${n}`);
       assert.equal(MOVE_ART[`hamle-zar-${n}`]?.emoji, String.fromCodePoint(0x267f + n), `zar ${n}: yedek`);
     }
     assert.deepEqual(Object.keys(MOVE_ART).sort(), ['hamle-carpma', 'hamle-kagit', 'hamle-makas', 'hamle-opucuk', 'hamle-tas', 'hamle-zar-1', 'hamle-zar-2', 'hamle-zar-3', 'hamle-zar-4', 'hamle-zar-5', 'hamle-zar-6']);

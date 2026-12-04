@@ -15,11 +15,12 @@
 //   yayıncılardan farkı yok" (owners). A streamer still in her first days with no agency gets none, and an agency's
 //   owner none (owners: no weekly bonus for agency owners or for family owners as such; a family owner who is an
 //   agency's streamer or a yönetim yayıncısı gets hers as that).
+// - The week's least earning for any bonus is fixed (HOST_BONUS_MIN, 10.000 diamonds).
 // - No agency commission: the bonus is not an income event (agency-lib.mjs counts those), only a ledger row.
 // - Off (the setting's `on`): the week is written skipped; staff may pay it later from the panel.
 // - Staff may take a bonus back: what of it is still under its own lock or may leave the account returns, the rest
 //   stays.
-import { HOST_BONUS_DEFAULT, addDays, nextTierOf, tierOf, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
+import { HOST_BONUS_DEFAULT, HOST_BONUS_MIN, addDays, nextTierOf, payingTiers, tierOf, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
 import { HttpError, auth, clientIp, db, env, limit, readJson, tx, move } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { panelDetail } from './panel.mjs';
@@ -47,7 +48,9 @@ export function weekText(week) {
 /** The setting in effect, or the default when it is missing or malformed. */
 const setting = () => {
   const s = live().hostBonus;
-  return s && Array.isArray(s.tiers) && s.tiers.length ? s : HOST_BONUS_DEFAULT;
+  if (!s || !Array.isArray(s.tiers) || !s.tiers.length) return HOST_BONUS_DEFAULT;
+  const tiers = payingTiers(s.tiers);
+  return tiers.length ? { on: s.on, tiers } : { on: s.on, tiers: HOST_BONUS_DEFAULT.tiers };
 };
 
 /**
@@ -98,7 +101,7 @@ export async function eligibleAt(c, ids, at) {
 /** Who reaches a tier in `week` and what they get: [{ userId, kind, agencyId, earned, tier }]. */
 export async function earnersOf(c, week, tiers) {
   const { from, to } = weekBounds(week);
-  const earned = await earnedOf(c, null, from, to, tiers[0].from);
+  const earned = await earnedOf(c, null, from, to, Math.max(HOST_BONUS_MIN, tiers[0].from));
   // A week still running: who counts now.
   const who = await eligibleAt(c, [...earned.keys()], new Date(Math.min(+to, Date.now())));
   const out = [];
@@ -280,6 +283,9 @@ export async function myBonus(c, userId) {
   return {
     on: !!s.on,
     week,
+    // The week's least earning for any bonus, and the diamonds in a dollar (the card's table).
+    min: HOST_BONUS_MIN,
+    perUsd: live().diamondsPerUsd,
     // An agency's streamer or a yönetim yayıncısı now: the week's bonus is theirs if it stays so till Sunday's end.
     eligible: !!who,
     kind: who?.kind ?? null,
@@ -362,7 +368,7 @@ export const hostBonusRoutes = {
       reversed: r.reversed,
       reversedDiamonds: Number(r.reversed_diamonds),
     }));
-    const base = { on: !!s.on, tiers: s.tiers, current, currentLabel: weekText(current), week, label: weekText(week), weeks };
+    const base = { on: !!s.on, min: HOST_BONUS_MIN, perUsd: live().diamondsPerUsd, tiers: s.tiers, current, currentLabel: weekText(current), week, label: weekText(week), weeks };
     if (week >= current) {
       const list = await earnersOf(db, current, s.tiers);
       const people = new Map((await db.query('SELECT id, name, public_no FROM users WHERE id = ANY($1::uuid[])', [list.map((e) => e.userId)])).rows.map((x) => [x.id, x]));

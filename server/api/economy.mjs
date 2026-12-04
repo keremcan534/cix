@@ -27,17 +27,17 @@
 // moved one is a 409 price_changed and nothing moves. One that shows the compiled rows (the old-app spend, a buy
 // without `days`) gets update_required once the item differs from its compiled row, so nobody pays for other days or
 // another price than shown.
-import { itemNotice } from './system-notices.mjs';
+import { itemNotice, systemNotice } from './system-notices.mjs';
 import { HttpError, REF, UUID, auth, claimRef, clientIp, db, env, int, limit, once, readJson, text, tx, userId } from './core.mjs';
 import { FREE_MICFX, MAX_AHEAD_DAYS, PAID_ONLY, SHOP, SHOP_PAUSED, SLOTS, labelOf } from './catalog.mjs';
 import { nobleItem, vipItemNeed, vipLevelOf } from './levels.mjs';
 import { allShopItems, ownShopSkus, shopItem } from './shop-items.mjs';
 import { claimLevelRewards } from './level-rewards.mjs';
-import { packByName, packItem, packSkus } from './emoji.mjs';
+import { allPacks, packByName, packItem, packSkus } from './emoji.mjs';
 import { live } from './live-settings.mjs';
 // live.mjs imports rooms.mjs, which imports this file; the functions are only used inside handlers.
 import { roomPacket, roomService, voiceRoomsOf } from './live.mjs';
-import { paidCoins, spendCoins } from './wallet.mjs';
+import { creditCoins, paidCoins, spendCoins } from './wallet.mjs';
 import { marksView } from './profile-marks.mjs';
 import { marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
 import { NOT_SUSPENDED } from './rank-privilege-rules.mjs';
@@ -164,7 +164,9 @@ export async function grantReward(c, uid, sku, { days, source, ref, origin = nul
   const item = rewardItem(sku);
   if (!item) return false;
   if ((await c.query('SELECT 1 FROM entitlements WHERE user_id = $1 AND ref = $2', [uid, ref])).rowCount) return false;
-  const term = item.days === null ? null : (days ?? item.days);
+  // A term the panel gave wins, an item sold for good too (owners, 4 Dec 2026); none: the shop's term. A sticker pack
+  // is for good.
+  const term = item.kind === 'sticker' ? null : (days ?? item.days);
   try {
     await grantInTx(c, uid, item, { ref, source, price: 0, mode: 'reward', days: term, origin: origin ? String(origin).trim().slice(0, 60) || null : null });
     return true;
@@ -175,13 +177,17 @@ export async function grantReward(c, uid, sku, { days, source, ref, origin = nul
 }
 
 /** What the panel may give as a reward (Seviye ödülleri, an event's reward), and how it names each kind. */
-const PICKABLE = ['frame', 'entry', 'ride', 'bubble', 'wave'];
+const PICKABLE = ['frame', 'entry', 'ride', 'bubble', 'wave', 'sticker'];
 export const REWARD_KIND_NAME = Object.freeze({ frame: 'Çerçeve', entry: 'Giriş efekti', ride: 'Binek', bubble: 'Sohbet balonu', wave: 'Ses dalgası', micfx: 'Mikrofon efekti', sticker: 'Çıkartma paketi' });
-/** The panel's choices for a reward: the shop's frames, entry effects, rides, bubbles and waves as they are now. */
+/**
+ * The panel's choices for a reward: the shop's frames, entry effects, rides, bubbles and waves and the emoji packs (not a
+ * room's own), as they are now, on sale or not.
+ */
 export function rewardChoices() {
   const out = new Map();
   for (const x of allShopItems()) out.set(x.sku, x);
   for (const x of SHOP.values()) if (!out.has(x.sku)) out.set(x.sku, x);
+  for (const p of allPacks()) if (!p.roomOnly || p.stage) out.set(`pack-${p.id}`, { sku: `pack-${p.id}` });
   return [...out.values()]
     .map((x) => rewardItem(x.sku))
     .filter((x) => x && PICKABLE.includes(x.kind))
@@ -203,9 +209,10 @@ export const rankItemOk = (sku, kind) => rewardItem(sku)?.kind === kind;
 /** The panel's reward of `sku` for `days` (empty: the shop's term): the item and the days to keep, or a 400 saying what to fix. */
 export function pickReward(sku, days) {
   const item = rewardItem(sku);
-  if (!item || !PICKABLE.includes(item.kind)) throw new HttpError(400, 'Ödül bir çerçeve, giriş efekti, binek, sohbet balonu ya da ses dalgası olmalı');
+  if (!item || !PICKABLE.includes(item.kind)) throw new HttpError(400, 'Ödül bir çerçeve, giriş efekti, binek, sohbet balonu, ses dalgası ya da emoji paketi olmalı');
   if (days === undefined || days === null || days === 0 || days === '') return { item, days: null };
-  if (item.days === null) throw new HttpError(400, `${item.name} süresiz satılıyor; ödülü de süresizdir, gün verilmez`);
+  // Days on an item sold for good: a reward for that long (owners, 4 Dec 2026). A sticker pack is always for good.
+  if (item.kind === 'sticker') throw new HttpError(400, `${item.name} emoji paketi süresiz verilir; gün boş bırakın`);
   const n = int(days, 1, MAX_AHEAD_DAYS);
   if (n === null) throw new HttpError(400, `Gün 1–${MAX_AHEAD_DAYS} arasında olmalı (boş: mağazadaki süresi)`);
   return { item, days: n };
@@ -246,7 +253,8 @@ async function buyInTx(c, uid, item, ref, shown, source, { days, compiled } = {}
   const use = PAID_ONLY.includes(item.kind) ? 'paid' : 'items';
   if (use === 'paid' && (await paidCoins(c, uid)) < item.price) throw err(409, 'Özel numara sadece satın alınan jetonla alınır', 'reward_coins_only');
   await grantInTx(c, uid, item, { ref, source, price: item.price });
-  await spendCoins(c, uid, item.price, labelOf(item), ref, null, { use, detail: { sku: item.sku, kind: item.kind, days: item.days } });
+  // A free item (price 0, the panel's choice) takes nothing: no ledger row of 0.
+  if (item.price > 0) await spendCoins(c, uid, item.price, labelOf(item), ref, null, { use, detail: { sku: item.sku, kind: item.kind, days: item.days } });
   // Worn at once, as the app always did.
   if (SLOTS.includes(item.kind)) await c.query('UPDATE users SET equipped = equipped || jsonb_build_object($2::text, $3::text) WHERE id = $1', [uid, item.kind, item.sku]);
 }
@@ -405,6 +413,79 @@ export async function announceLook(uid, name) {
  * Account deletion (social.mjs DELETE /api/me, same transaction): every row is revoked, which frees a special ID.
  * The rows stay with the pseudonymised account (accounting records); users.equipped is cleared there.
  */
+/**
+ * What a removed purchase gives back (owners, 4 Dec 2026: the panel may delete what people own): a term's unused part,
+ * by time left (one not begun yet: all of it); an item for good, all it cost. 0 for a grant (price 0).
+ */
+export function unusedPart(price, startsAt, endsAt, now = Date.now()) {
+  const p = Number(price);
+  if (!(p > 0)) return 0;
+  if (!endsAt) return p;
+  const s = new Date(startsAt).getTime();
+  const e = new Date(endsAt).getTime();
+  if (e <= now) return 0;
+  if (s >= now) return p;
+  return Math.floor((p * (e - now)) / (e - s));
+}
+
+/**
+ * Gives `coins` back to `uid` for the purchase whose spend was `spendRef` (their ledger row), into the channels that
+ * paid it and in their shares, each a lot that points to the lot it came from (coin_lots.source_lot), so a store
+ * refund still follows it and its diamonds keep their lock. In the caller's transaction, the account locked; once per
+ * `ref` (server-made, with ':'). The coins given.
+ */
+export async function refundSpend(c, { uid, spendRef, coins, reason, ref, actor = null, detail = {} }) {
+  if (!(coins > 0)) return 0;
+  if ((await c.query("SELECT 1 FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [uid, ref])).rowCount) return 0;
+  const spend = (await c.query("SELECT -amount AS amount, detail FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2 AND amount < 0 ORDER BY id LIMIT 1", [uid, spendRef])).rows[0];
+  const parts = Array.isArray(spend?.detail?.lots) && spend.detail.lots.length ? spend.detail.lots : [{ lot: null, channel: 'legacy', amount: coins }];
+  const paid = parts.reduce((s, x) => s + Number(x.amount), 0) || coins;
+  let left = coins;
+  const portions = parts.map((x, i) => {
+    const amount = i === parts.length - 1 ? left : Math.min(left, Math.floor((coins * Number(x.amount)) / paid));
+    left -= amount;
+    return { channel: x.channel, amount, ...(x.lockHours ? { lockHours: Number(x.lockHours) } : {}), ...(x.lot ? { sourceLot: Number(x.lot) } : {}) };
+  });
+  await creditCoins(c, uid, portions, reason, ref, null, { actor, detail: { ...detail, refundOf: spendRef } });
+  return coins;
+}
+
+/**
+ * Every live entitlement of `sku` taken back, each owner given back its unused part (unusedPart, refundSpend), for an
+ * item the panel deletes. The owners' rows locked in id order first (as a gift locks them). Returns { people, coins,
+ * paid: [{ uid, coins }] } for the notices sent after the commit.
+ */
+export async function refundOwners(c, sku, { name, actor }) {
+  const rows = (
+    await c.query("SELECT id, user_id, price, starts_at, ends_at, ref FROM entitlements WHERE sku = $1 AND revoked_at IS NULL AND (ends_at IS NULL OR ends_at > now()) ORDER BY id", [sku])
+  ).rows;
+  if (!rows.length) return { people: 0, coins: 0, paid: [] };
+  await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[...new Set(rows.map((r) => r.user_id))]]);
+  const per = new Map();
+  for (const e of rows) {
+    const coins = unusedPart(e.price, e.starts_at, e.ends_at);
+    await c.query("UPDATE entitlements SET revoked_at = now(), revoked_why = 'iade' WHERE id = $1", [e.id]);
+    const got = await refundSpend(c, { uid: e.user_id, spendRef: e.ref, coins, reason: `İade: ${name} kaldırıldı`, ref: `itemdel:${e.id}`, actor, detail: { sku, entitlement: Number(e.id) } });
+    per.set(e.user_id, (per.get(e.user_id) ?? 0) + got);
+  }
+  const paid = [...per].map(([uid, coins]) => ({ uid, coins }));
+  return { people: per.size, coins: paid.reduce((s, x) => s + x.coins, 0), paid };
+}
+
+/** After the commit: each owner of a deleted item hears it (SimilarClub Sistem), with the coins given back. */
+export async function refundNotices(paid, { name, key }) {
+  for (const { uid, coins } of paid) {
+    await systemNotice({
+      target: uid,
+      category: 'bonus',
+      ref: `itemdel:${key}`,
+      title: `${name} kaldırıldı`,
+      body: coins > 0 ? `${name} artık uygulamada yok. Kullanmadığın kısmın karşılığı ${coins.toLocaleString('tr-TR')} jeton cüzdanına iade edildi.` : `${name} artık uygulamada yok.`,
+      link: '/cuzdan',
+    });
+  }
+}
+
 export const revokeAllForDelete = (c, uid) =>
   c.query("UPDATE entitlements SET revoked_at = now(), revoked_why = 'hesap silindi' WHERE user_id = $1 AND revoked_at IS NULL", [uid]);
 

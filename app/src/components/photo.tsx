@@ -4,10 +4,11 @@
 // so the same room keeps the same picture.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { Animated, Image, Platform, StyleSheet, View, type ImageProps, type ImageStyle, type StyleProp } from 'react-native';
+import { Animated, Image, PixelRatio, Platform, StyleSheet, View, type ImageProps, type ImageStyle, type StyleProp } from 'react-native';
 
 import { SCENES } from '@/components/fx/scenes';
 import { failedTry, freshTry, retryAfter, showsImage, type ImageTry } from '@/lib/image-retry';
+import { smallPhoto } from '@/lib/small-photo';
 import { useSettings } from '@/store';
 import { useTheme } from '@/theme';
 
@@ -55,6 +56,8 @@ export function useImageRetry(uri: string | undefined) {
 const COVERS = Object.values(SCENES).map((s) => s.photo);
 const FILL = { width: '100%', height: '100%' } as const;
 
+/** The larger side of a box given in numbers; undefined where either side is the layout's to decide. */
+const boxOf = (f: ImageStyle) => (typeof f.width === 'number' && typeof f.height === 'number' ? Math.max(f.width, f.height) : undefined);
 const pick = (seed = '') => {
   let h = 0;
   for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -67,11 +70,12 @@ export function Photo({ uri, kind, seed, style, onError, ...rest }: Props) {
   const { colors, semantic } = useTheme();
   // An address that failed to load shows the fallback while it waits for its next try, and for good after the last.
   const img = useImageRetry(uri);
+  const flat = StyleSheet.flatten(style) ?? {};
   if (uri && img.show) {
     return (
       <FadeImage
         key={img.key}
-        source={{ uri }}
+        source={{ uri: smallPhoto(uri, boxOf(flat), PixelRatio.get()) }}
         style={style}
         {...rest}
         onError={(e) => {
@@ -84,7 +88,6 @@ export function Photo({ uri, kind, seed, style, onError, ...rest }: Props) {
   // A bundled picture brings its own size (a whole screen wide): it fills the box it is given instead, or a box sized
   // by flex alone (the mini room card's cover) would spill out of its frame.
   if (kind === 'cover') return <Image source={pick(seed)} style={[FILL, style]} resizeMode="cover" {...rest} />;
-  const flat = StyleSheet.flatten(style) ?? {};
   const side = typeof flat.width === 'number' ? flat.width : typeof flat.height === 'number' ? flat.height : 40;
   return (
     <View style={[style as object, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt, overflow: 'hidden' }]}>

@@ -3,10 +3,11 @@
 // Layers, back to front: glow halo → effect layer (ripples / embers) → spinning gradient ring →
 // avatar → foreground ornaments (orbit lights, sparkles, crown).
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, View } from 'react-native';
+import { memo, type ReactNode } from 'react';
+import { Animated, View } from 'react-native';
 
 import { Text } from '@/components/text';
+import { useCycle, type Cycle } from '@/lib/beat';
 import { colors } from '@/theme';
 
 export type FrameFx = 'pulse' | 'orbit' | 'aurora' | 'flame' | 'crown';
@@ -22,43 +23,54 @@ export const FRAME_LOOKS: Record<FrameFx, FrameLook> = {
   crown: { ring: ['#FDE68A', '#E89B2C', '#FFF7E0', '#B7832E', '#FDE68A'], glow: '#F6BD60', spinMs: 5200, label: 'Altın + taç' },
 };
 
-/** A 0→1 linear loop on the native driver; frozen at `rest` when motion is reduced. */
-function useLoop(ms: number, still?: boolean, rest = 0) {
-  const [v] = useState(() => new Animated.Value(rest));
-  useEffect(() => {
-    if (still) {
-      v.setValue(rest);
-      return;
-    }
-    const a = Animated.loop(Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true }));
-    a.start();
-    return () => a.stop();
-  }, [v, ms, still, rest]);
-  return v;
-}
 /** Same loop shifted by `phase` (0..1), so several particles share one clock. */
 const ID = { inputRange: [0, 1], outputRange: [0, 1] };
-const shifted = (v: Animated.Value, phase: number): Animated.AnimatedInterpolation<number> => Animated.modulo(Animated.add(v, phase), 1).interpolate(ID);
+const shifted = (v: Cycle, phase: number): Cycle => Animated.modulo(Animated.add(v, phase), 1).interpolate(ID);
 
 /** `headroom`: how far (px) the floating crown may rise above the box (a seat: the gap to the row above). */
 export function AnimatedFrame({ fx, size, still, headroom, children }: { fx: FrameFx; size: number; still?: boolean; headroom?: number; children: ReactNode }) {
   const look = FRAME_LOOKS[fx];
-  // The crown floats a little above the ring and bobs by a twentieth of the box: both within the headroom.
-  const crownLift = headroom === undefined ? size * 0.3 : Math.max(0, Math.min(size * 0.3, headroom - size * 0.05));
+  // Out of sight (another screen or a full-screen window over it) it rests.
+  const on = !still;
+  const turn = useCycle(look.spinMs, on);
+  const breathe = useCycle(2000, on, 0, 0.5);
+  const fast = useCycle(1400, on, 0, 0.3);
+  const ring = Math.max(3, Math.round(size * 0.075));
+  const inner = size - ring * 2;
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} pointerEvents="box-none">
+      <Back fx={fx} size={size} headroom={headroom} ring={ring} breathe={breathe} fast={fast} />
+      {/* Spinning gradient ring; the inner disc masks it to a ring */}
+      <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+        <Turning fx={fx} size={size} turn={turn} />
+        <View style={{ width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden', backgroundColor: colors.bg }}>{children}</View>
+      </View>
+      <Front fx={fx} size={size} headroom={headroom} ring={ring} turn={turn} breathe={breathe} fast={fast} />
+    </View>
+  );
+}
+
+// The moving layers are drawn once: the photo inside changes with the list or seat it is in, and a new set of moving
+// values on each of those draws was work the phone did for nothing.
+const wave = (v: Cycle) => v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 0] });
+type Layer = { fx: FrameFx; size: number; headroom?: number; ring: number; breathe: Cycle; fast: Cycle };
+
+const Turning = memo(function Turning({ fx, size, turn }: { fx: FrameFx; size: number; turn: Cycle }) {
+  const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  return (
+    <Animated.View style={{ position: 'absolute', width: size * 1.5, height: size * 1.5, transform: [{ rotate }] }}>
+      <LinearGradient colors={FRAME_LOOKS[fx].ring as unknown as readonly [string, string, ...string[]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }} />
+    </Animated.View>
+  );
+});
+
+const Back = memo(function Back({ fx, size, headroom, ring, breathe, fast }: Layer) {
+  const look = FRAME_LOOKS[fx];
   // On a seat the halos and ripples stay within the room round the face too (güncelleme 6: the pulse frame's ripples
   // went past the seat and onto the name): their biggest scale reaches `headroom` px past the face at most.
   const most = (x: number) => (headroom === undefined ? x : Math.min(x, 1 + (2 * Math.max(2, Math.min(headroom, size / 7))) / size));
-  const ring = Math.max(3, Math.round(size * 0.075));
-  const spin = useLoop(look.spinMs, still);
-  const breathe = useLoop(2000, still, 0.5);
-  const fast = useLoop(1400, still, 0.3);
-  const inner = size - ring * 2;
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-  const wave = (v: Animated.AnimatedInterpolation<number>) => v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 0] });
-  const breatheI = breathe.interpolate(ID);
-
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} pointerEvents="box-none">
+    <>
       {/* Glow halo: two soft layers breathing out of phase */}
       {[0, 1].map((i) => (
         <Animated.View
@@ -70,8 +82,8 @@ export function AnimatedFrame({ fx, size, still, headroom, children }: { fx: Fra
             height: size,
             borderRadius: size / 2,
             backgroundColor: look.glow,
-            opacity: wave(i ? shifted(breathe, 0.5) : breatheI).interpolate({ inputRange: [0, 1], outputRange: [0.1, i ? 0.16 : 0.26] }),
-            transform: [{ scale: wave(i ? shifted(breathe, 0.5) : breatheI).interpolate({ inputRange: [0, 1], outputRange: [1.04, most(i ? 1.3 : 1.16)] }) }],
+            opacity: wave(i ? shifted(breathe, 0.5) : breathe).interpolate({ inputRange: [0, 1], outputRange: [0.1, i ? 0.16 : 0.26] }),
+            transform: [{ scale: wave(i ? shifted(breathe, 0.5) : breathe).interpolate({ inputRange: [0, 1], outputRange: [1.04, most(i ? 1.3 : 1.16)] }) }],
           }}
         />
       ))}
@@ -126,14 +138,15 @@ export function AnimatedFrame({ fx, size, still, headroom, children }: { fx: Fra
           );
         })}
 
-      {/* Spinning gradient ring; the inner disc masks it to a ring */}
-      <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-        <Animated.View style={{ position: 'absolute', width: size * 1.5, height: size * 1.5, transform: [{ rotate }] }}>
-          <LinearGradient colors={look.ring as unknown as readonly [string, string, ...string[]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }} />
-        </Animated.View>
-        <View style={{ width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden', backgroundColor: colors.bg }}>{children}</View>
-      </View>
+    </>
+  );
+});
 
+const Front = memo(function Front({ fx, size, headroom, ring, turn, breathe, fast }: Layer & { turn: Cycle }) {
+  // The crown floats a little above the ring and bobs by a twentieth of the box: both within the headroom.
+  const crownLift = headroom === undefined ? size * 0.3 : Math.max(0, Math.min(size * 0.3, headroom - size * 0.05));
+  return (
+    <>
       {/* Orbiting lights */}
       {fx === 'orbit' &&
         [0, 0.33, 0.66].map((p, i) => (
@@ -144,7 +157,7 @@ export function AnimatedFrame({ fx, size, still, headroom, children }: { fx: Fra
               position: 'absolute',
               width: size,
               height: size,
-              transform: [{ rotate: shifted(spin, p).interpolate({ inputRange: [0, 1], outputRange: i === 2 ? ['360deg', '0deg'] : ['0deg', '360deg'] }) }],
+              transform: [{ rotate: shifted(turn, p).interpolate({ inputRange: [0, 1], outputRange: i === 2 ? ['360deg', '0deg'] : ['0deg', '360deg'] }) }],
             }}
           >
             <View
@@ -199,12 +212,12 @@ export function AnimatedFrame({ fx, size, still, headroom, children }: { fx: Fra
           style={{
             position: 'absolute',
             top: -crownLift,
-            transform: [{ translateY: wave(breatheI).interpolate({ inputRange: [0, 1], outputRange: [0, -size * 0.05] }) }, { rotate: wave(breatheI).interpolate({ inputRange: [0, 1], outputRange: ['-6deg', '6deg'] }) }],
+            transform: [{ translateY: wave(breathe).interpolate({ inputRange: [0, 1], outputRange: [0, -size * 0.05] }) }, { rotate: wave(breathe).interpolate({ inputRange: [0, 1], outputRange: ['-6deg', '6deg'] }) }],
           }}
         >
           <Text style={{ fontSize: size * 0.34 }}>👑</Text>
         </Animated.View>
       )}
-    </View>
+    </>
   );
-}
+});

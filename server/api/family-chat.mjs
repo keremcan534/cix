@@ -310,7 +310,8 @@ export const familyChatRoutes = {
       await logFamily(c, id, 'muted', { actor: me.id, target: who, detail: { hours, reason }, scope: 'manage' });
       return { until: r.rows[0].until, name: f.name };
     });
-    notify([who], { title: out.name, body: `Aile sohbetinde ${timeText(out.until)}’e kadar susturuldun${reason ? `. Gerekçe: ${reason}` : ''}`, data: { type: 'family_chat', family: String(id) } });
+    // A sanction is never muted like the chat itself (kind 'family_status' is required); data.type stays for older apps.
+    notify([who], { title: out.name, body: `Aile sohbetinde ${timeText(out.until)}’e kadar susturuldun${reason ? `. Gerekçe: ${reason}` : ''}`, data: { type: 'family_chat', family: String(id) }, kind: 'family_status' });
     return { until: iso(out.until) };
   },
 

@@ -84,6 +84,7 @@ export const PANEL_ROUTES = new Set([
   // for a task.
   'GET /api/admin/level-rewards',
   'POST /api/admin/level-rewards',
+  'POST /api/admin/level-rewards/update',
   'POST /api/admin/level-rewards/delete',
   'GET /api/admin/task-rewards',
   'POST /api/admin/task-rewards',
@@ -98,10 +99,19 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/shop/order',
   'POST /api/admin/shop/move',
   'POST /api/admin/shop/frame-svga',
+  // Mağaza › Oda arka planı (room-bgs.mjs): the rooms' backgrounds, the app's own and the admins' (upload roombgart).
+  'GET /api/admin/room-bgs',
+  'POST /api/admin/room-bgs',
+  'POST /api/admin/room-bgs/update',
+  'POST /api/admin/room-bgs/reset',
+  'POST /api/admin/room-bgs/delete',
+  'POST /api/admin/room-bgs/order',
   // Para çekme (withdraw.mjs): Ödemeye başla (the lock before the bank transfer), then Ödendi or Reddet.
   'GET /api/admin/withdrawals',
   'POST /api/admin/withdrawals/start',
   'POST /api/admin/withdrawals/decide',
+  // The numbers (counts, diamonds, USD, TL by status; Turkey days), Para çekme's cards.
+  'GET /api/admin/withdrawals/summary',
   // Yayıncı haftalık bonusu (host-bonus.mjs): the weeks, one week's bonuses, a skipped week paid, a bonus taken back.
   'GET /api/admin/host-bonus',
   'POST /api/admin/host-bonus/pay',
@@ -213,6 +223,7 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/families/challenges/cancel',
   'GET /api/admin/families/items',
   'POST /api/admin/families/items',
+  'POST /api/admin/families/items/delete',
   'POST /api/admin/families/items/grant',
   'POST /api/admin/families/items/revoke',
   'GET /api/admin/families/monument',
@@ -234,6 +245,11 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/intro-screens/toggle',
   'POST /api/admin/intro-screens/remove',
   'GET /api/admin/intro-screens/stats',
+  // Bağlar (bond-admin.mjs): the other bonds, their numbers, a points correction and ending one.
+  'GET /api/admin/bonds',
+  'GET /api/admin/bonds/stats',
+  'POST /api/admin/bonds/score',
+  'POST /api/admin/bonds/end',
   // İlişki (relationships.mjs): the relationships to look into (by the 12-digit number) and the numbers.
   'GET /api/admin/relationships',
   'GET /api/admin/relationships/stats',
@@ -327,6 +343,9 @@ export const PANEL_ROUTES = new Set([
   // Jeton Noktası (jeton.mjs): turning an account into a bank or back, selling a bank its stock.
   'POST /api/admin/jeton/bank',
   'POST /api/admin/jeton/wholesale',
+  // A wrong wholesale taken back (its unsold part), and the banks' figures for a period (read-only).
+  'POST /api/admin/jeton/wholesale/reverse',
+  'GET /api/admin/jeton/summary',
   // Yönetim jeton yüklemesi: management's loads to people and taking a wrong one back (the panel's Süper yönetici).
   'GET /api/admin/jeton/loads',
   'POST /api/admin/jeton/load',
@@ -394,6 +413,12 @@ export async function panelUser(panel) {
   }
   return { ...row, role: 'admin', name, session_scope: 'full', panel };
 }
+
+/**
+ * A super admin: a panel user whose panel role is Süper yönetici (X-Panel-User role 'super_admin'), or an admin acting
+ * in the app itself (not through the panel; the owners' own accounts). For the safeguards only they switch off.
+ */
+export const superAdmin = (u) => u?.role === 'admin' && (!u.panel || u.panel.role === 'super_admin');
 
 /** What an audit row says about a panel action (custom-gifts.mjs adds it to its own rows). */
 export const panelDetail = (u) => (u?.panel ? { panelUser: u.panel } : {});

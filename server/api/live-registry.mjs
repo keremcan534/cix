@@ -16,7 +16,7 @@ import { COIN_VALUE_TL, EXCHANGE, GIFTS, PACKS, PAYOUT_USD_TRY, SHOP, WHOLESALE_
 import { REMINDER_KINDS, REMINDER_LABEL } from './event-rules.mjs';
 import { ASSISTANT_FIELDS, ASSISTANT_KINDS, ASSISTANT_TEXTS, CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES, FAMILY_LEVELS, MEMBER_LEVELS, AKP_SOURCES, stepsOf, capacitiesOf, levelNamesOf, CHEST_TIERS, MONUMENT_STAGES, risingOf, amountsOf } from './family-rules.mjs';
 import { MEDAL_RULES, TITLE_RULES } from './profile-rules.mjs';
-import { HOST_BONUS_DEFAULT } from './host-bonus-rules.mjs';
+import { HOST_BONUS_DEFAULT, HOST_BONUS_MIN } from './host-bonus-rules.mjs';
 import { MARK_HOURS } from './profile-mark-rules.mjs';
 import { LEVELS as BOND_LEVELS, levelsOf as bondLevelsOf } from './bond-rules.mjs';
 import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTICE_CATEGORIES, NOTICE_LABEL, linesOf } from './auto-chat-rules.mjs';
@@ -502,6 +502,9 @@ const ROOM_AMOUNTS = {
   // Kimlik doğrulama (verify.mjs, owners 26 Nov 2026): whether money out needs the ID check, and the month's budget for
   // the provider's sessions. Both only work with the provider's keys in .env (docs/YUZ_DOGRULAMA.md).
   verify_payout_required: { group: 'Kimlik doğrulama', field: 'verifyPayout', label: 'Para çekmede kimlik şartı', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: Para Çek, Jeton Noktası’na elmas bozdurma ve ajans ödemesi için kimlik doğrulaması (kimlik kartı ve canlı selfie) şart. 0: şart yok. Eski uygulamalar doğrulama yapamaz: yeni uygulama dağıtılıp Zorunlu sürüm yükseltilmeden açma, yoksa eski uygulamadaki yayıncılar para çekemez. Didit anahtarları yoksa şart uygulanmaz.', text: (a, b) => (b === '1' ? 'Para çekmede kimlik doğrulaması şart oldu.' : 'Para çekmede kimlik şartı kaldırıldı.') },
+  // Para çekme (withdraw.mjs, money audit Dec 2026): two people per payout; whoever started it (Ödemeye başla) can't mark
+  // it paid. Only a super admin turns it off (superOff, live-settings.mjs), and turning it off asks twice.
+  withdraw_two_person: { group: 'Para çekme sınırları', field: 'withdrawTwoPerson', label: 'Para çekmede iki kişili onay', default: 1, bounds: { min: 0, max: 1, step: 1, big: 1 }, superOff: true, unit: '', help: '1: para çekme talebini Ödemeye başla ile alan yetkili, aynı talebi Ödendi olarak işaretleyemez; havaleyi başka bir yetkili onaylar. 0: tek kişi başlatıp ödendi işaretleyebilir (tek kişilik ekip için). Yalnız Süper yönetici kapatabilir.', text: (a, b) => (b === '1' ? 'Para çekmede iki kişili onay açıldı.' : 'Para çekmede iki kişili onay kapatıldı: tek yetkili ödeyebilir.') },
   verify_monthly_usd: { group: 'Kimlik doğrulama', field: 'verifyMonthlyUsd', label: 'Aylık doğrulama bütçesi', default: 100, bounds: { min: 0, max: 100_000, step: 1 }, unit: ' USD', help: 'Bir ayda açılan doğrulamaların liste fiyatıyla en çok tutarı (kimlik 0,33 USD, yüz 0,15 USD). Dolunca o ay yeni doğrulama açılmaz. 0: yeni doğrulama kapalı (onaylanmış olanlar geçerli kalır).', text: (a, b) => (b === '0' ? 'Yeni doğrulamalar kapatıldı.' : `Aylık doğrulama bütçesi ${a} → ${b} USD.`) },
   // VIP yükseltme koruma dönemi (vip-month.mjs, owners 24 Nov 2026): an account that kept its VIP level but didn't move
   // up may put the month's evaluation off by `vip_extend_days` for `vip_extend_price` coins, in the last
@@ -826,6 +829,8 @@ const roomEntries = (table = ROOM_AMOUNTS) =>
         parse: (v) => wholeOf(v, x.bounds, x.label, x.unit),
         big: (before, after) => after !== null && ((!!x.bounds.money && (after > before * 2 || after * 2 < before)) || (x.bounds.big !== undefined && after < x.bounds.big)),
         impact: (before, after) => x.text(fmt(before), fmt(after)),
+        // Only a super admin may turn it off (live-settings.mjs superOnly).
+        ...(x.superOff && { superOff: true }),
       },
     ]),
   );
@@ -1409,9 +1414,9 @@ export const REGISTRY = {
     field: 'hostBonus',
     group: 'Ödemeler',
     label: 'Yayıncı haftalık bonusu',
-    help: 'Ajansa bağlı yayıncı, haftada (Pazartesi 00:00 – Pazar 23:59:59, Türkiye saati) kazandığı elmasa göre ulaştığı baremin bonusunu alır; bir sonraki baremi tamamlayamayan bulunduğu baremin bonusunu alır. Her Pazartesi 00:00’da biten hafta için elmas olarak yüklenir, SimilarClub Sistem’den bildirilir; ajansa komisyon doğurmaz. Kapatılırsa o hafta ödenmez. Barem: "şu kadar elmastan itibaren, şu kadar bonus"; en üst baremin üstü en üst baremin bonusunu alır.',
+    help: 'Ajansa bağlı yayıncı, haftada (Pazartesi 00:00 – Pazar 23:59:59, Türkiye saati) kazandığı elmasa göre ulaştığı baremin bonusunu alır; bir sonraki baremi tamamlayamayan bulunduğu baremin bonusunu alır. Bonus için haftada en az 10.000 elmas (10 USD) kazanmak gerekir; bu alt sınır sabittir. Her Pazartesi 00:00’da biten hafta için elmas olarak yüklenir, SimilarClub Sistem’den bildirilir; ajansa komisyon doğurmaz. Kapatılırsa o hafta ödenmez. Barem: "şu kadar elmastan itibaren, şu kadar bonus"; en üst baremin üstü en üst baremin bonusunu alır.',
     type: 'tiers',
-    bounds: { maxTiers: 30, max: 1_000_000_000 },
+    bounds: { maxTiers: 30, min: HOST_BONUS_MIN, max: 1_000_000_000 },
     parse(v) {
       if (!v || typeof v !== 'object' || Array.isArray(v)) bad('Bonus ayarı eksik');
       if (typeof v.on !== 'boolean') bad('Bonus: açık / kapalı seçimi geçersiz');
@@ -1422,6 +1427,7 @@ export const REGISTRY = {
         const from = t && Number.isSafeInteger(t.from) && t.from >= 1 && t.from <= 1_000_000_000 ? t.from : null;
         const bonus = t && Number.isSafeInteger(t.bonus) && t.bonus >= 0 && t.bonus <= 1_000_000_000 ? t.bonus : null;
         if (from === null || bonus === null) bad(`Bonus ${i + 1}. barem: elmas ve bonus tam sayı olmalı (1 elmastan itibaren)`);
+        if (from < HOST_BONUS_MIN) bad(`Bonus ${i + 1}. barem: en az ${fmt(HOST_BONUS_MIN)} elmas olmalı (haftalık alt sınır)`);
         if (from <= last) bad(`Bonus baremleri küçükten büyüğe ve her biri bir öncekinden büyük olmalı (${i + 1}. barem)`);
         if (bonus < lastBonus) bad(`Bonus ${i + 1}. barem: bonus bir öncekinden az olamaz`);
         last = from;

@@ -18,7 +18,7 @@ import { signatureOf } from '../game-provider-rules.mjs';
 import { weekStartOf } from '../host-bonus-rules.mjs';
 
 // Locks of 0 days: gifted diamonds can leave at once, so Çevir and diamond sales run on them too.
-const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com' });
+const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com' });
 const { call, signUp } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;
 const ok = async (p, what) => {
@@ -61,6 +61,9 @@ const LABELS = {
   'VIP koruma dönemi': { refuse: [409] },
   'yönetim yüklemesi': { refuse: [] },
   'yükleme geri alma': { refuse: [409] },
+  'toptan üretim': { refuse: [] },
+  // 409: taken back already, or all of it sold on.
+  'toptan geri alma': { refuse: [409] },
   'iade': { refuse: [409] },
   'api bahis': { refuse: [402, 409] },
   'api kazanç': { refuse: [409] },
@@ -77,6 +80,8 @@ const LABELS = {
   'davet geri alma': { refuse: [409] },
   'aile kurma': { refuse: [409] },
   'oda arka planı': { refuse: [409, 429] },
+  'arka plan silme': { refuse: [404, 429] },
+  'arka plan geri': { refuse: [429] },
   'koltuk rengi': { refuse: [409, 429] },
   'ürün verme': { refuse: [409] },
   'ürün geri alma': { refuse: [409] },
@@ -298,6 +303,13 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const t = pick(await q("SELECT id FROM coin_transfers WHERE kind = 'admin_load'"));
         return t ? ['yükleme geri alma', 'POST', '/api/admin/jeton/reverse', { transfer: Number(t.id) }, admin.session] : null;
       }],
+      // Small wholesales (free ones too) and one of them taken back while the bank sells and loads: never the first, big
+      // stock, which the sales above count on.
+      [2, ['toptan üretim'], async () => ['toptan üretim', 'POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: pick([1000, 3000]), paymentRef: 'DEKONT-2', priceTl: pick([0, 45.5]), ref: rnd(6) }, admin.session]],
+      [2, ['toptan geri alma'], async () => {
+        const t = pick(await q("SELECT id FROM coin_transfers WHERE kind = 'wholesale' AND id > (SELECT min(id) FROM coin_transfers WHERE kind = 'wholesale')"));
+        return t ? ['toptan geri alma', 'POST', '/api/admin/jeton/wholesale/reverse', { transfer: Number(t.id), reason: 'Fuzz' }, admin.session] : null;
+      }],
       [3, ['iade'], async () => {
         const p = pick(await q("SELECT id FROM purchases WHERE status <> 'refunded'"));
         return p ? ['iade', 'POST', '/api/admin/purchases/refund', { purchase: Number(p.id) }, admin.session] : null;
@@ -374,6 +386,9 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const [sku, price] = pick([['rb-yildiz', 600], ['rb-neon', 900], ['rb-teras', 1200]]);
         return ['oda arka planı', 'POST', '/api/rooms/decor/buy', { room: id, sku, price: random() < 0.1 ? price - 100 : price, ref: rnd(6) }, owner.session];
       }],
+      // Staff delete a background people are buying (each holder's unused part refunded) and bring it back.
+      [1, ['arka plan silme', 'arka plan geri'], async () =>
+        random() < 0.5 ? ['arka plan silme', 'POST', '/api/admin/room-bgs/delete', { id: 'rb-teras' }, admin.session] : ['arka plan geri', 'POST', '/api/admin/room-bgs/reset', { id: 'rb-teras' }, admin.session]],
       [3, ['koltuk rengi'], async () => {
         const [owner, id] = pick(rooms);
         return ['koltuk rengi', 'POST', '/api/rooms/seat-color', { room: id, color: pick(['lila', 'gumus', 'pembe', 'kirmizi', 'yesil', 'turkuaz']), price: random() < 0.1 ? 1500 : 2000, days: 0, ref: rnd(6) }, owner.session];

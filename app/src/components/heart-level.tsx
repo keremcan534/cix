@@ -6,8 +6,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { NavigationContext } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
-import { Animated, AppState, Easing, Image, Platform, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useCallback, useContext, useState, useSyncExternalStore } from 'react';
+import { Animated, AppState, Image, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Avatar } from '@/components/ui';
@@ -27,20 +27,21 @@ import {
   type HeartTier,
   type HeartView,
 } from '@/lib/heart-tiers';
+import { useCycle, type Cycle } from '@/lib/beat';
+import { useInSight } from '@/lib/motion-scope';
 import { useSettings } from '@/store';
 import { makeStyles } from '@/theme';
 
 const GLOW = require('../../assets/fx/glow.png');
 /** Each look's flame (app/assets/sicaklik, 192 px); the light, the motion and the rising flames stay code. */
 const HEART_ART: Partial<Record<HeartTier['id'], number>> = {
-  none: require('../../assets/sicaklik/sicaklik-serin.png'),
-  soft: require('../../assets/sicaklik/sicaklik-ilik.png'),
-  glow: require('../../assets/sicaklik/sicaklik-sicak.png'),
-  pulse: require('../../assets/sicaklik/sicaklik-alevli.png'),
-  beat: require('../../assets/sicaklik/sicaklik-kor.png'),
-  crown: require('../../assets/sicaklik/sicaklik-sonmeyen.png'),
+  none: require('../../assets/sicaklik/sicaklik-serin.webp'),
+  soft: require('../../assets/sicaklik/sicaklik-ilik.webp'),
+  glow: require('../../assets/sicaklik/sicaklik-sicak.webp'),
+  pulse: require('../../assets/sicaklik/sicaklik-alevli.webp'),
+  beat: require('../../assets/sicaklik/sicaklik-kor.webp'),
+  crown: require('../../assets/sicaklik/sicaklik-sonmeyen.webp'),
 };
-const NATIVE = Platform.OS !== 'web';
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 
 /** One of the two people on the line. */
@@ -84,30 +85,24 @@ function useOnScreen() {
 }
 
 /** The loop everything a heart draws moves on (0 to 1, over and over); null while the heart stands still. */
-function useHeartLoop(tier: HeartTier, still = false): Animated.Value | null {
+function useHeartLoop(tier: HeartTier, still = false): Cycle | null {
   const settings = useSettings();
   const onScreen = useOnScreen();
-  const moving = !still && onScreen && heartMoves(tier, settings);
-  const [t] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (!moving) return;
-    t.setValue(0);
-    const loop = Animated.loop(Animated.timing(t, { toValue: 1, duration: tier.periodMs, easing: Easing.linear, useNativeDriver: NATIVE }));
-    loop.start();
-    return () => loop.stop();
-  }, [moving, t, tier.periodMs]);
+  const inSight = useInSight();
+  const moving = !still && onScreen && inSight && heartMoves(tier, settings);
+  const t = useCycle(tier.periodMs, moving);
   return moving ? t : null;
 }
 
 /** A curve on the loop; its value at rest (the loop's start) while the heart stands still. */
-const on = (t: Animated.Value | null, c: Curve) => (t ? t.interpolate(c) : c.outputRange[0]);
+const on = (t: Cycle | null, c: Curve) => (t ? t.interpolate(c) : c.outputRange[0]);
 /** The heart's size curve, softened by `k` (a badge with text grows less than a bare heart). */
 const softened = (c: Curve, k: number): Curve => ({ inputRange: c.inputRange, outputRange: c.outputRange.map((v) => 1 + (v - 1) * k) });
 
 // --- The pieces around a heart -------------------------------------------------------------------------------
 
 /** The light around a `size` box, centered on it (place it first in that box). */
-function Glow({ tier, size, t, strength = 1 }: { tier: HeartTier; size: number; t: Animated.Value | null; strength?: number }) {
+function Glow({ tier, size, t, strength = 1 }: { tier: HeartTier; size: number; t: Cycle | null; strength?: number }) {
   if (!tier.glow) return null;
   const g = size * 2.2;
   const c = glowCurve(tier.motion);
@@ -116,7 +111,7 @@ function Glow({ tier, size, t, strength = 1 }: { tier: HeartTier; size: number; 
 }
 
 /** The top look: a gold ring leaves the heart at each beat. */
-function Ripple({ tier, size, t }: { tier: HeartTier; size: number; t: Animated.Value | null }) {
+function Ripple({ tier, size, t }: { tier: HeartTier; size: number; t: Cycle | null }) {
   if (!tier.rim || !t) return null;
   const r = rippleCurves();
   return (
@@ -127,7 +122,7 @@ function Ripple({ tier, size, t }: { tier: HeartTier; size: number; t: Animated.
 }
 
 /** Small flames rising from a `size` box (the beat and the top looks), only while it moves. */
-function Particles({ tier, size, t }: { tier: HeartTier; size: number; t: Animated.Value | null }) {
+function Particles({ tier, size, t }: { tier: HeartTier; size: number; t: Cycle | null }) {
   if (!t || tier.particles === 0) return null;
   const p = Math.max(7, Math.round(size * 0.42));
   const rise = size * 1.15;
@@ -153,7 +148,7 @@ function Particles({ tier, size, t }: { tier: HeartTier; size: number; t: Animat
  * The flame in its level's look: its picture, a light around it, and what it does (breathes, swells, beats, small
  * flames rising; a gold ring at the top). `t`: a loop to move on (the line's), else it runs its own.
  */
-export function HeartGlyph({ level, size = 22, t: outer, still }: { level: number; size?: number; t?: Animated.Value | null; still?: boolean }) {
+export function HeartGlyph({ level, size = 22, t: outer, still }: { level: number; size?: number; t?: Cycle | null; still?: boolean }) {
   const tier = heartTier(level);
   const own = useHeartLoop(tier, still || outer !== undefined);
   const t = outer !== undefined ? outer : own;
@@ -194,7 +189,7 @@ const BADGE = {
 } as const;
 
 /** Sıcaklık's "7": a pill in its look's colour with a flame. `still` for lists (one row after another needs no motion). */
-export function HeartBadge({ level, size = 'sm', t: outer, still, style }: { level: number; size?: keyof typeof BADGE; t?: Animated.Value | null; still?: boolean; style?: StyleProp<ViewStyle> }) {
+export function HeartBadge({ level, size = 'sm', t: outer, still, style }: { level: number; size?: keyof typeof BADGE; t?: Cycle | null; still?: boolean; style?: StyleProp<ViewStyle> }) {
   const s = useStyles();
   const tier = heartTier(level);
   const own = useHeartLoop(tier, still || outer !== undefined);
@@ -229,7 +224,7 @@ export function HeartBadge({ level, size = 'sm', t: outer, still, style }: { lev
 // `beat`: the travelling flame's size; `thick`: the line's.
 const LINK = {
   sm: { face: 24, thick: 2, beat: 10, gap: -2, heart: 18 },
-  lg: { face: 46, thick: 3, beat: 14, gap: -4, heart: 0 },
+  lg: { face: 36, thick: 2, beat: 12, gap: -4, heart: 0 },
 } as const;
 
 /**
@@ -294,18 +289,19 @@ export function HeartCard({ heart, me, them }: { heart: HeartView; me: HeartFace
   const next = nextLookText(heart.level);
   return (
     <View style={[s.card, { borderColor: CHAT_HEART.line }]} accessible accessibilityLabel={`${heartTitle(heart.level)}. ${next ?? 'En yüksek görünüm.'}`}>
-      <Text style={s.cardHead}>Aranızdaki sıcaklık</Text>
       <HeartLink level={heart.level} me={me} them={them} />
       <View style={s.cardRow}>
-        <Text style={s.cardTitle}>{heartTitle(heart.level)}</Text>
-        <Text style={s.cardPoints}>{heart.next === null ? `${fmt(heart.points)} · en yüksek seviye` : `${fmt(heart.points)} / ${fmt(heart.next)}`}</Text>
+        <Text style={s.cardTitle} numberOfLines={1}>{heartTitle(heart.level)}</Text>
+        <Text style={s.cardPoints}>{heart.next === null ? `${fmt(heart.points)} · en yüksek` : `${fmt(heart.points)} / ${fmt(heart.next)}`}</Text>
       </View>
       <View style={s.track}>
         <LinearGradient colors={CHAT_HEART.scale} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.fill, { width: `${Math.round(heartShare(heart) * 100)}%` }]} />
       </View>
-      <Text style={s.hint} numberOfLines={2}>
-        {next ?? 'Sıcaklığınız en yüksekte'}
-      </Text>
+      {next && (
+        <Text style={s.hint} numberOfLines={1}>
+          {next}
+        </Text>
+      )}
     </View>
   );
 }
@@ -314,10 +310,9 @@ const useStyles = makeStyles(({ colors, dark, lift }) => ({
   badge: { flexDirection: 'row', alignItems: 'center' },
   badgeText: { color: '#fff', fontWeight: '800' },
   pin: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
-  card: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, gap: 8, marginTop: 4, ...lift },
-  cardHead: { color: colors.textDim, fontSize: 12, fontWeight: '700' },
+  card: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, gap: 4, ...lift },
   cardRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { color: dark ? CHAT_HEART.tint : CHAT_HEART.deep, fontSize: 15, fontWeight: '800', flexShrink: 1 },
+  cardTitle: { color: dark ? CHAT_HEART.tint : CHAT_HEART.deep, fontSize: 13, fontWeight: '800', flexShrink: 1 },
   cardPoints: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
   track: { height: 5, borderRadius: 3, backgroundColor: dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.07)', overflow: 'hidden' },
   fill: { height: 5, borderRadius: 3 },

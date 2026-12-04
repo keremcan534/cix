@@ -64,4 +64,5 @@ Plus Jakarta Sans, `@expo-google-fonts/plus-jakarta-sans` paketiyle gelir. Lisan
 
 `app/assets/sfx/` (2 Aralık 2026, oyun masası): `card`, `move`, `tap`, `tick`, `win` Kenney ses paketlerinden (CC0, kaynak göstermek gerekmez); `turn` kodla üretildi. Eski oyunların öbür sesleri 28 Kasım 2026'da APK'dan çıktı.
 
-`app/assets/images/tables/` (kart simgeleri, kart arkası, çuha dokusu, menü resmi): bizim, `app/scripts/make-table-art.py` çizer.
+`app/assets/images/tables/` kart simgeleri: bizim, `app/scripts/make-table-art.py` çizer. Aynı klasördeki `.webp` resimler,
+`katki-cerceve-*.webp` ve `katki-kursu.webp`: sahipler için Codex ile üretildi (3 Aralık 2026).

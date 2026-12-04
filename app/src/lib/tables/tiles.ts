@@ -21,20 +21,28 @@ const empty = (): Rack => Array<number | null>(RACK_SLOTS).fill(null);
 const order = (okey: number) => (a: number, b: number) =>
   Number(isOkey(a, okey)) - Number(isOkey(b, okey)) || faceOf(a, okey) - faceOf(b, okey) || a - b;
 
-/** Groups with a gap between them; one that doesn't fit in the first row starts the second. */
-function layout(groups: number[][]): Rack {
-  const full = groups.filter((g) => g.length);
+/** Lays the groups one after another with a gap between them; `wrap`: one that doesn't fit in the first row starts the second. Null when they don't fit. */
+function place(groups: number[][], wrap: boolean): Rack | null {
   const slots = empty();
   let i = 0;
-  for (const g of full) {
-    if (i < RACK_ROW && i > 0 && i + g.length > RACK_ROW) i = RACK_ROW;
+  for (const g of groups) {
+    if (wrap && i < RACK_ROW && i > 0 && i + g.length > RACK_ROW) i = RACK_ROW;
     for (const t of g) {
-      if (i >= RACK_SLOTS) return [...full.flat(), ...empty()].slice(0, RACK_SLOTS);
+      if (i >= RACK_SLOTS) return null;
       slots[i++] = t;
     }
     if (i % RACK_ROW !== 0) i++;
   }
   return slots;
+}
+/**
+ * Groups with a gap between them; one that doesn't fit in the first row starts the second. When that doesn't fit (a long
+ * group of loose tiles), the groups still keep their gaps and run on into the second row: the runs used to lose their
+ * gaps then, and "Seri diz" looked as if it had found nothing.
+ */
+function layout(groups: number[][]): Rack {
+  const full = groups.filter((g) => g.length);
+  return place(full, true) ?? place(full, false) ?? [...full.flat(), ...empty()].slice(0, RACK_SLOTS);
 }
 
 /** Runs first, then groups, then what is left by colour; the okeys last. */

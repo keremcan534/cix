@@ -2,13 +2,14 @@
 // face, gold buttons, pieces flying in, the sparks of a win. Decoration and timing only.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Animated, Easing, Image, Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { EdgeLight, Gloss, PressableScale } from '@/components/fx/surface';
 import { Photo } from '@/components/photo';
-import { ART, GOLD, RIM, TONE, WOOD } from '@/components/tables/art';
+import { BOT_FACES, FELT, GOLD, RIM, RIM_PIECES, TONE } from '@/components/tables/art';
 import { Text } from '@/components/text';
+import { swing, useCycle } from '@/lib/beat';
 import type { GameId, GameTable, Place } from '@/lib/tables/view';
 import { signed } from '@/lib/tables/view';
 import { useSettings } from '@/store';
@@ -31,33 +32,39 @@ export function useMoment(key: string | null, ms: number) {
   return key !== null && key !== gone;
 }
 
-/** Seconds left until `endsAt` (this phone's clock); null with no clock. */
+/**
+ * Seconds left until `endsAt` (this phone's clock); null with no clock. It wakes once a second, just as the number
+ * changes, and stops at 0: whoever uses it is drawn again only for a new number (it used to be twice a second, for the
+ * same number, and with it the whole table).
+ */
 export function useSecondsLeft(endsAt: number | null) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (endsAt === null) return;
-    const tick = () => setNow(Date.now());
-    const first = setTimeout(tick, 0);
-    const t = setInterval(tick, 500);
-    return () => {
-      clearTimeout(first);
-      clearInterval(t);
+    let t: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      const ms = endsAt - at;
+      // Just past the next whole second left.
+      if (ms > 0) t = setTimeout(tick, (ms % 1000 || 1000) + 8);
     };
+    t = setTimeout(tick, 0);
+    return () => clearTimeout(t);
   }, [endsAt]);
   return endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000));
 }
 
 /** A value breathing between `low` and 1 while `on`. */
 export function useBreath(on: boolean, animate: boolean, ms = 750, low = 0.35) {
-  const [v] = useState(() => new Animated.Value(on ? 1 : 0));
-  useEffect(() => {
-    if (!on || !animate) return void v.setValue(on ? 1 : 0);
-    const go = (toValue: number) => Animated.timing(v, { toValue, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
-    const loop = Animated.loop(Animated.sequence([go(1), go(low)]));
-    loop.start();
-    return () => loop.stop();
-  }, [on, animate, ms, low, v]);
-  return v;
+  const t = useCycle(ms * 2, on && animate, 0, on ? 0.5 : 0);
+  return useMemo(() => swing(t, on ? low : 0, 1), [t, on, low]);
+}
+
+/** The pieces on the cloth grow with the phone: about 0.72 on a short one, 1 on a usual one. */
+export function usePieceScale() {
+  const { height } = useWindowDimensions();
+  return Math.max(0.72, Math.min(1.12, (height - 300) / 544));
 }
 
 /** How far a piece comes from, for the seat it comes from. */
@@ -95,26 +102,36 @@ export function Fly({ from, children, style, ms = 300, delay = 0, turn = 14 }: {
 }
 
 // --- The table --------------------------------------------------------------------------------------------------------
-const R = 52;
-/** The felt in its gold and walnut frame, filling what it is given. Children lie on it. */
+const R = 30;
+/** The rim's corner piece, and how far the cloth lies inside the rim's edge. */
+const CORNER = 56;
+const EDGE = 22;
+type At = { left?: number; right?: number; top?: number; bottom?: number; width?: number; height?: number };
+const PIECE: readonly At[] = [
+  { left: 0, top: 0, width: CORNER, height: CORNER },
+  { left: CORNER, right: CORNER, top: 0, height: CORNER },
+  { right: 0, top: 0, width: CORNER, height: CORNER },
+  { left: 0, top: CORNER, bottom: CORNER, width: CORNER },
+  { right: 0, top: CORNER, bottom: CORNER, width: CORNER },
+  { left: 0, bottom: 0, width: CORNER, height: CORNER },
+  { left: CORNER, right: CORNER, bottom: 0, height: CORNER },
+  { right: 0, bottom: 0, width: CORNER, height: CORNER },
+];
+/** The game's embroidered cloth in its walnut and gold rim, filling what it is given. Children lie on it. */
 export const Felt = memo(function Felt({ game, children, lit }: { game: GameId; children?: ReactNode; lit?: boolean }) {
   const tone = TONE[game];
   return (
     <View style={[k.table, lit && { boxShadow: `0 18px 40px rgba(0,0,0,0.6), 0 0 34px ${tone.light}66` }]}>
-      <LinearGradient colors={RIM} locations={[0, 0.3, 0.75, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: R }]} />
-      <LinearGradient colors={WOOD} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={[k.ring, { margin: 2.5, borderRadius: R - 3 }]} />
-      <LinearGradient pointerEvents="none" colors={['rgba(255,220,180,0.35)', 'rgba(255,220,180,0)']} style={k.woodLight} />
-      <LinearGradient colors={[GOLD.mid, GOLD.light, GOLD.deep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[k.ring, { margin: 13, borderRadius: R - 12 }]} />
-      <View style={k.face}>
-        <LinearGradient colors={tone.felt} locations={[0, 0.5, 1]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
-        <Image source={ART.felt} resizeMode="repeat" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: 0.55 }]} />
-        <View style={k.emblemBox} pointerEvents="none">
-          <Image source={ART.suits[tone.emblem]} style={k.emblem} />
-        </View>
-        <View pointerEvents="none" style={k.hair} />
-        <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)']} style={k.feltLight} />
+      <View style={[k.face, { backgroundColor: tone.felt[1] }]}>
+        <Image source={FELT[game]} resizeMode="cover" fadeDuration={0} style={k.fill} />
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, k.sunk]} />
       </View>
+      {PIECE.map((at, i) => (
+        // A view of a set size, so a side's picture stretches instead of keeping its own measure.
+        <View key={i} pointerEvents="none" style={[k.piece, at]}>
+          <Image source={RIM_PIECES[i]} resizeMode="stretch" fadeDuration={0} style={k.fill} />
+        </View>
+      ))}
       {children}
     </View>
   );
@@ -151,68 +168,114 @@ function TurnRing({ size, color, endsAt, total }: { size: number; color: string;
   );
 }
 
-const FACE = 48;
-/** Seat `seat` of the table: the face with the turn's ring, the name, the points, and what the game adds (`note`). */
-export function Seat({ t, seat, note, badge, onSit, size = FACE }: { t: GameTable; seat: number; note?: string | null; badge?: ReactNode; onSit?: ((seat: number) => void) | null; size?: number }) {
-  const { fx } = useTableFx();
-  const who = t.seats[seat];
-  const mine = seat === t.mySeat;
-  const active = t.status === 'playing' && t.turn === seat;
-  const won = t.status === 'over' && t.winners.includes(seat);
-  const endsAt = active ? t.endsAt : null;
-  const left = useSecondsLeft(endsAt);
-  const breath = useBreath(active || won, fx);
-  const light = TONE[t.game].light;
-  const ring = left !== null && left <= 5 ? '#FF5A5F' : won ? GOLD.base : light;
-  if (!who) {
-    return (
-      <PressableScale style={k.seat} disabled={!onSit} onPress={() => onSit?.(seat)} accessibilityRole="button" accessibilityLabel={onSit ? `${seat + 1}. koltuğa otur` : `${seat + 1}. koltuk boş`}>
-        <View style={[k.empty, { width: size, height: size, borderRadius: size / 2 }]}>
-          <Ionicons name={onSit ? 'add' : 'person-outline'} size={size * 0.46} color={GOLD.base} />
-        </View>
-        <View style={k.plate}>
-          <Text style={k.name}>{onSit ? 'Otur' : 'Boş'}</Text>
-        </View>
-      </PressableScale>
-    );
-  }
-  const takeBot = who.bot && !!onSit;
-  return (
-    <Pressable style={k.seat} disabled={!takeBot} onPress={() => onSit?.(seat)} accessibilityLabel={`${mine ? 'Sen' : who.name}${active ? ', sıra onda' : ''}, ${t.scores[seat]} puan${takeBot ? ', yerine otur' : ''}`}>
-      <View style={{ width: size, height: size }}>
-        {(active || won) && <Animated.View pointerEvents="none" style={[k.halo, { borderRadius: size, boxShadow: `0 0 18px 3px ${ring}`, opacity: breath }]} />}
-        <LinearGradient colors={RIM} locations={[0, 0.3, 0.75, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ width: size, height: size, borderRadius: size / 2, padding: 3 }}>
-          {who.bot ? (
-            <LinearGradient colors={['#5B4A66', '#2A2033']} style={[k.bot, { borderRadius: size / 2 }]}>
-              <Ionicons name="hardware-chip" size={size * 0.42} color={GOLD.light} />
-            </LinearGradient>
-          ) : (
-            <Photo uri={who.avatarUrl ?? undefined} kind="face" style={{ flex: 1, borderRadius: size / 2, backgroundColor: colors.cardAlt }} />
-          )}
-        </LinearGradient>
-        {active && <TurnRing size={size} color={ring} endsAt={endsAt} total={t.turnMs} />}
-        {active && left !== null && left <= 10 && (
-          <View style={[k.secs, { backgroundColor: ring }]}>
-            <Text style={k.secsText}>{left}</Text>
-          </View>
-        )}
-        {won && (
-          <View style={k.cup}>
-            <Ionicons name="trophy" size={12} color={GOLD.ink} />
-          </View>
-        )}
-        {badge ? <View style={k.badge}>{badge}</View> : null}
-      </View>
-      <View style={[k.plate, active && { borderColor: ring }]}>
-        <Text style={k.name} numberOfLines={1}>
-          {mine ? 'Sen' : who.name}
-        </Text>
-        <Text style={k.score}>{signed(t.scores[seat])}</Text>
-      </View>
-      {takeBot ? <Text style={[k.note, { color: GOLD.light }]}>Yerine otur</Text> : note ? <Text style={k.note}>{note}</Text> : null}
-    </Pressable>
-  );
+/** A bot's own face; its name says it is a bot. */
+export function BotFace({ seat, size }: { seat: number; size: number }) {
+  return <Image source={BOT_FACES[seat % BOT_FACES.length]} fadeDuration={0} style={{ width: size, height: size, borderRadius: size / 2 }} />;
 }
+
+const FACE = 56;
+/** What a place at the table shows: plain values, so a place is drawn again only when its own changed. */
+export type SeatView = {
+  game: GameId;
+  seat: number;
+  /** null: nobody (before the first hand). */
+  who: { name: string; bot: boolean; avatarUrl: string | null } | null;
+  mine: boolean;
+  active: boolean;
+  won: boolean;
+  endsAt: number | null;
+  turnMs: number;
+  score: number;
+};
+/** Seat `seat` of table `t`, as a place shows it. */
+export function seatView(t: GameTable, seat: number): SeatView {
+  const s = t.seats[seat];
+  const active = t.status === 'playing' && t.turn === seat;
+  return {
+    game: t.game,
+    seat,
+    who: s ? { name: s.name, bot: s.bot, avatarUrl: s.avatarUrl } : null,
+    mine: seat === t.mySeat,
+    active,
+    won: t.status === 'over' && t.winners.includes(seat),
+    endsAt: active ? t.endsAt : null,
+    turnMs: t.turnMs,
+    score: t.scores[seat] ?? 0,
+  };
+}
+const sameWho = (a: SeatView['who'], b: SeatView['who']) => a === b || (!!a && !!b && a.name === b.name && a.bot === b.bot && a.avatarUrl === b.avatarUrl);
+
+/** A place at the table: the face with the turn's ring, the name, the points, and what the game adds (`note`). */
+export const Seat = memo(
+  function Seat({ v, note, badge, onSit, size = FACE }: { v: SeatView; note?: string | null; badge?: ReactNode; onSit?: ((seat: number) => void) | null; size?: number }) {
+    const { fx } = useTableFx();
+    const { seat, who, mine, active, won, endsAt } = v;
+    const left = useSecondsLeft(endsAt);
+    const breath = useBreath(active || won, fx);
+    const light = TONE[v.game].light;
+    const ring = left !== null && left <= 5 ? '#FF5A5F' : won ? GOLD.base : light;
+    if (!who) {
+      return (
+        <PressableScale style={k.seat} disabled={!onSit} onPress={() => onSit?.(seat)} accessibilityRole="button" accessibilityLabel={onSit ? `${seat + 1}. koltuğa otur` : `${seat + 1}. koltuk boş`}>
+          <View style={[k.empty, { width: size, height: size, borderRadius: size / 2 }]}>
+            <Ionicons name={onSit ? 'add' : 'person-outline'} size={size * 0.46} color={GOLD.base} />
+          </View>
+          <View style={k.plate}>
+            <Text style={k.name}>{onSit ? 'Otur' : 'Boş'}</Text>
+          </View>
+        </PressableScale>
+      );
+    }
+    const takeBot = who.bot && !!onSit;
+    return (
+      <Pressable style={k.seat} disabled={!takeBot} onPress={() => onSit?.(seat)} accessibilityLabel={`${mine ? 'Sen' : who.name}${active ? ', sıra onda' : ''}, ${v.score} puan${takeBot ? ', yerine otur' : ''}`}>
+        <View style={{ width: size, height: size }}>
+          {(active || won) && <Animated.View pointerEvents="none" style={[k.halo, { borderRadius: size, boxShadow: `0 0 18px 3px ${ring}`, opacity: breath }]} />}
+          <LinearGradient colors={RIM} locations={[0, 0.3, 0.75, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ width: size, height: size, borderRadius: size / 2, padding: 3 }}>
+            {who.bot ? (
+              <BotFace seat={seat} size={size - 6} />
+            ) : (
+              <Photo uri={who.avatarUrl ?? undefined} kind="face" style={{ flex: 1, borderRadius: size / 2, backgroundColor: colors.cardAlt }} />
+            )}
+          </LinearGradient>
+          {active && <TurnRing size={size} color={ring} endsAt={endsAt} total={v.turnMs} />}
+          {active && left !== null && left <= 10 && (
+            <View style={[k.secs, { backgroundColor: ring }]}>
+              <Text style={k.secsText}>{left}</Text>
+            </View>
+          )}
+          {won && (
+            <View style={k.cup}>
+              <Ionicons name="trophy" size={12} color={GOLD.ink} />
+            </View>
+          )}
+          {badge ? <View style={k.badge}>{badge}</View> : null}
+        </View>
+        <View style={[k.plate, active && { borderColor: ring }]}>
+          <Text style={k.name} numberOfLines={1}>
+            {mine ? 'Sen' : who.name}
+          </Text>
+          <Text style={k.score}>{signed(v.score)}</Text>
+        </View>
+        {takeBot ? <Text style={[k.note, { color: GOLD.light }]}>Yerine otur</Text> : note ? <Text style={k.note}>{note}</Text> : null}
+      </Pressable>
+    );
+  },
+  (a, b) =>
+    a.note === b.note &&
+    a.badge === b.badge &&
+    a.onSit === b.onSit &&
+    a.size === b.size &&
+    a.v.game === b.v.game &&
+    a.v.seat === b.v.seat &&
+    sameWho(a.v.who, b.v.who) &&
+    a.v.mine === b.v.mine &&
+    a.v.active === b.v.active &&
+    a.v.won === b.v.won &&
+    a.v.endsAt === b.v.endsAt &&
+    a.v.turnMs === b.v.turnMs &&
+    a.v.score === b.v.score,
+);
 
 // --- Buttons ------------------------------------------------------------------------------------------------------------
 export function GoldButton({ label, icon, onPress, disabled, style, small }: { label: string; icon?: keyof typeof Ionicons.glyphMap; onPress: () => void; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean }) {
@@ -335,19 +398,14 @@ export function Burst({ text, sub }: { text: string; sub?: string }) {
 
 const k = StyleSheet.create({
   table: { flex: 1, borderRadius: R, boxShadow: '0 18px 40px rgba(0,0,0,0.6)' },
-  ring: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
-  woodLight: { position: 'absolute', left: R, right: R, top: 3, height: 10 },
-  face: { position: 'absolute', left: 15, right: 15, top: 15, bottom: 15, borderRadius: R - 14, overflow: 'hidden' },
-  emblemBox: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  emblem: { width: 190, height: 190, tintColor: '#FFE9B0', opacity: 0.06 },
-  hair: { position: 'absolute', left: 9, right: 9, top: 9, bottom: 9, borderRadius: R - 22, borderWidth: 1, borderColor: 'rgba(255,226,160,0.28)' },
-  feltLight: { position: 'absolute', left: 0, right: 0, top: 0, height: '46%' },
-  sunk: { borderRadius: R - 14, boxShadow: 'inset 0 6px 22px rgba(0,0,0,0.75), inset 0 -3px 14px rgba(0,0,0,0.5)' },
-  seat: { alignItems: 'center', width: 92 },
+  face: { position: 'absolute', left: EDGE, right: EDGE, top: EDGE, bottom: EDGE, borderRadius: R - 8, overflow: 'hidden' },
+  fill: { width: '100%', height: '100%' },
+  piece: { position: 'absolute' },
+  sunk: { borderRadius: R - 8, boxShadow: 'inset 0 6px 22px rgba(0,0,0,0.75), inset 0 -3px 14px rgba(0,0,0,0.5)' },
+  seat: { alignItems: 'center', width: 100 },
   halo: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1 },
-  bot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: GOLD.base, backgroundColor: 'rgba(0,0,0,0.35)' },
-  plate: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -5, maxWidth: 92, paddingLeft: 8, paddingRight: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(12,4,8,0.86)', borderWidth: 1, borderColor: 'rgba(242,199,110,0.5)' },
+  plate: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -5, maxWidth: 100, paddingLeft: 9, paddingRight: 9, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(12,4,8,0.86)', borderWidth: 1, borderColor: 'rgba(242,199,110,0.5)' },
   name: { color: '#FFFFFF', fontSize: 11, lineHeight: 15, fontWeight: '700', flexShrink: 1 },
   score: { color: GOLD.base, fontSize: 12, lineHeight: 15, fontFamily: fonts.display },
   note: { color: 'rgba(255,255,255,0.86)', fontSize: 11, lineHeight: 15, fontWeight: '700', marginTop: 1, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 3 },

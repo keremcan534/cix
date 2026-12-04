@@ -4,8 +4,7 @@
 // flag and under it their profile ID (tap: copied); beside them, the box the owners drew (20 Nov 2026), their room
 // entrance playing round (components/room/entry-box, lib/entry-box), what everyone sees when they come in (nobody
 // wearing anything, or someone I blocked: no box; a narrow phone or large text: a strip under the head). Then their
-// badges on one strip in the middle (age, Yankı level on the crowned pill, Cömertlik level, VIP, Rütbe, the heart
-// between us), agency and Aile, the three walls (İlişki Duvarı, Hediye Duvarı, Koruma: each opens that part of their
+// badges in fixed rows from the left (age, Yankı, Cömertlik; VIP, Rütbe, the heart between us; agency and Aile), the three walls (İlişki Duvarı, Hediye Duvarı, Koruma: each opens that part of their
 // profile), and what I can do: mention them in the chat (@bahset), follow, message, send a gift, open the full profile,
 // report. Room staff get "Yönet" for their actions on them. The card no longer shows interests, followers or medals
 // (all on the profile). Live mode: the follow state, the levels (a level a VIP hides stays hidden), the country and the
@@ -21,12 +20,12 @@ import { Art } from '@/components/Art';
 import { HeartBadge } from '@/components/heart-level';
 import { heartOf, usePair } from '@/components/one-on-one-bar';
 import { GenderChip } from '@/components/profile-badges';
-import { CardArt, CardPanel } from '@/components/person-card-art';
+import { CardPanel, cardTopperOf } from '@/components/person-card-art';
 import { EntryBox } from '@/components/room/entry-box';
-import { ActionTiles, ClubPills, LevelPill, ManageRow, SHOW, WallLinks, type WallKey } from '@/components/person-showcase';
+import { ActionTiles, ClubPills, ManageRow, SHOW, WallLinks, type WallKey } from '@/components/person-showcase';
 import { useSheetBottom } from '@/components/room/parts';
-import { FramedAvatar, VipBadge, VipTitle, WealthBadge } from '@/components/ui';
-import { userById, type User } from '@/data/mock';
+import { FramedAvatar, VipBadge, VipTitle, WealthBubble } from '@/components/ui';
+import { userById } from '@/data/mock';
 import { wealthCharmOf } from '@/data/profile';
 import { countryArt } from '@/data/rooms-ui';
 import { COUNTRIES } from '@/data/social-ui';
@@ -63,20 +62,6 @@ type CardRead = {
   look: CardLook | null;
 };
 
-/** A woman's age on the set's pink pill; every other case is the app's usual chip. */
-function AgePill({ user }: { user: User }) {
-  if (user.gender !== 'Kadın' || user.showGender === false || !(user.age > 0)) return <GenderChip user={user} size="md" />;
-  return (
-    <View style={s.age} accessibilityLabel={`${user.gender}, ${user.age} yaş`}>
-      <View style={StyleSheet.absoluteFill}>
-        <CardArt name="yas-rozet" h={AGE_H} />
-      </View>
-      <Ionicons name="female" size={13} color="#fff" />
-      <Text style={s.ageText}>{user.age}</Text>
-    </View>
-  );
-}
-
 export type PersonCardProps = {
   uid: string;
   /** One line under the name: their mic, room role, how alike we are. */
@@ -91,7 +76,7 @@ export type PersonCardProps = {
 
 export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, onManage }: PersonCardProps) {
   const myFrame = useMyFrame();
-  const { following, toggleFollow, takeServerSocial, blocked, equipped, vipLevel, nobleTier, charmLevel, wealthLevel, settings } = useApp();
+  const { following, toggleFollow, takeServerSocial, blocked, equipped, vipLevel, nobleTier, charmLevel, wealthLevel } = useApp();
   const u = userById(uid);
   const isMe = uid === 'me';
   const live = liveMode();
@@ -154,7 +139,7 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   const entryPlan = isBlocked ? null : entryPlanOf(isMe ? { entry: equipped.entry, ride: equipped.ride, noble: nobleTier, vipLevel } : theirs);
   const place = entryBoxPlace(width, fontScale, MAX_FONT_SCALE);
   const boxed = !!entryPlan && place.beside;
-  const entryBox = entryPlan && <EntryBox plan={entryPlan} name={u.name} avatar={u.avatar} w={place.w} h={place.h} />;
+  const entryBox = entryPlan && <EntryBox plan={entryPlan} name={u.name} avatar={u.avatar} w={place.w} h={place.h} strip={!place.beside} />;
   const maxHeight = typeof sheet === 'number' ? Math.min(Math.round(height * 0.9) - paddingBottom, Math.max(sheet - paddingBottom, 380)) : sheet;
 
   const act = (fn: () => void) => () => {
@@ -189,28 +174,35 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
     if (shownId.id) void copyText(shownId.id, 'ID');
   };
 
-  // Their badges on the design's strip: age, then their levels, VIP, Rütbe and our heart.
-  const badgeList = [
-    <AgePill key="age" user={u} />,
-    charm !== null && <LevelPill key="charm" level={charm} h={BADGE_ART_H} />,
-    wealth !== null && <WealthBadge key="wealth" level={wealth} size="md" />,
-    vip > 0 ? <VipTitle key="vip" level={vip} /> : u.vip ? <VipBadge key="vip" /> : null,
-    rank?.badge ? <RankBadge key="rank" tier={rank.tier} size={30} /> : null,
-    heart && heart.level > 0 ? <HeartBadge key="heart" level={heart.level} size="md" /> : null,
-  ].filter(Boolean);
+  // Their badges in fixed rows of one height (owners, 3 Dec 2026: a wrapped row moved as it filled): age and levels,
+  // then VIP, Rütbe and our heart; the club pills under them.
+  const badgeRows = [
+    [
+    <GenderChip key="age" user={u} />,
+    charm !== null && <CharmChip key="charm" level={charm} />,
+    wealth !== null && <WealthBubble key="wealth" level={wealth} />,
+    ],
+    [
+    vip > 0 ? <VipTitle key="vip" level={vip} size={BADGE_ROW} /> : u.vip ? <VipBadge key="vip" /> : null,
+    rank?.badge ? <RankBadge key="rank" tier={rank.tier} size={BADGE_ROW} /> : null,
+    heart && heart.level > 0 ? <HeartBadge key="heart" level={heart.level} size="sm" style={{ alignSelf: 'center' }} /> : null,
+    ],
+  ]
+    .map((row) => row.filter(Boolean))
+    .filter((row) => row.length > 0);
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
       <View style={[s.float, { paddingBottom }]}>
-        <CardPanel style={[s.sheet, { maxHeight }]} vip={vip} rank={rank?.card ? rank.tier : 0} still={settings.reduceMotion || settings.lowData}>
+        <CardPanel style={[s.sheet, cardTopperOf(vip) && s.underTopper, { maxHeight }]} vip={vip} rank={rank?.card ? rank.tier : 0}>
           {/* Their photo in its frame; their name and, under it, their ID and country; their entrance beside, as the
               design lays them (the owners' clear design, 22 Nov 2026). */}
           <View style={s.head}>
-            <View style={s.avatar}>
+            <Pressable style={s.avatar} onPress={act(() => router.push(`/kullanici/${uid}`))} accessibilityRole="button" accessibilityLabel={`${u.name}, profilini aç`}>
               <FramedAvatar uri={u.avatar} size={AVATAR} vipLevel={vip} frameId={frameId ?? undefined} artScale={FRAME_SPREAD} markUid={uid} />
-            </View>
-            <View style={[s.who, !boxed && { paddingRight: ENTRY_BOX.closeCol }]}>
+            </Pressable>
+            <View style={s.who}>
               <View style={s.nameRow}>
                 <View style={s.nameAt}>
                   {rank?.style ? (
@@ -225,7 +217,7 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
                 </View>
                 {country && (
                   <View style={s.flag} accessibilityLabel={country.name}>
-                    <Art name={countryArt(country.code)} size={18} />
+                    <Art name={countryArt(country.code)} size={15} />
                   </View>
                 )}
               </View>
@@ -245,29 +237,36 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={s.middle} showsVerticalScrollIndicator={false}>
             {/* No room beside the name (a narrow phone, large text): their entrance as a strip under the head. */}
             {!place.beside && entryBox}
-            {/* No dots between them: a dot was left alone at the start of a wrapped second line. */}
-            {badgeList.length > 0 && <View style={s.badges}>{badgeList}</View>}
-            <ClubPills user={u} onOpen={onClose} />
+            <View style={s.badges}>
+              {badgeRows.map((row, i) => (
+                <View key={i} style={s.badgeRow}>
+                  {row}
+                </View>
+              ))}
+              <ClubPills user={u} onOpen={onClose} />
+            </View>
             <WallLinks onOpen={openWall} />
           </ScrollView>
 
           <ActionTiles
             tiles={[
               { art: 'bahset', label: 'Bahset', onPress: act(() => onMention(uid)) },
-              { art: 'takip', label: isFollowing ? 'Takiptesin' : 'Takip et', on: isFollowing, disabled: busy, onPress: () => void follow() },
+              { art: 'takip', label: isFollowing ? 'Takipte' : 'Takip', say: isFollowing ? 'Takiptesin, bırak' : 'Takip et', on: isFollowing, disabled: busy, onPress: () => void follow() },
               { art: 'sohbet', label: 'Mesaj', onPress: act(() => router.push(`/sohbet/${uid}`)) },
               { art: 'hediye', label: 'Hediye', onPress: act(() => onGift(uid)) },
             ]}
           />
           <ManageRow
             items={[
-              { art: 'kisi', label: 'Profili gör', onPress: act(() => router.push(`/kullanici/${uid}`)) },
+              { art: 'kisi', label: 'Profil', onPress: act(() => router.push(`/kullanici/${uid}`)) },
               ...(onManage ? [{ art: 'yonet' as const, label: 'Yönet', onPress: act(onManage) }] : []),
-              { art: 'sikayet', label: 'Şikâyet et', onPress: act(() => onReport(uid)) },
+              { art: 'sikayet', label: 'Şikâyet', onPress: act(() => onReport(uid)) },
             ]}
           />
           <Pressable onPress={onClose} hitSlop={6} style={s.close} accessibilityRole="button" accessibilityLabel="Kapat">
-            <Ionicons name="close" size={24} color={SHOW.text} />
+            <View style={s.closeDot}>
+              <Ionicons name="close" size={14} color={SHOW.text} />
+            </View>
           </Pressable>
         </CardPanel>
       </View>
@@ -275,41 +274,58 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   );
 }
 
-// The badge row's pills are one height (owners, 24 Nov 2026): the gender chip's 25 (profile-badges chipMd), the age art,
-// Cömertlik and the chat heart at their md size, and the Yankı art drawn so its pink pill (under its crown) is as tall.
-const AGE_H = 25;
-const BADGE_ART_H = 44;
+/**
+ * Yankı in the badge row: a pink bubble with the level alone (owners, 4 Dec 2026: no heart in it either), the same 20 tall as the gender chip and Cömertlik's
+ * bubble beside it (owners, 4 Dec 2026: "O taç kalksın hizayı bozuyor, burada göstermeye gerek yok": no crown here).
+ */
+function CharmChip({ level }: { level: number }) {
+  return (
+    <View style={s.charm} accessibilityLabel={`Yankı seviyesi ${level}`}>
+      <Text style={s.charmText} numberOfLines={1}>
+        {level}
+      </Text>
+    </View>
+  );
+}
+
+/** A badge row's height, and VIP's and Rütbe's marks in it. */
+const BADGE_ROW = 24;
 
 /** Their photo and the box it sits in (the entry box's math, lib/entry-box CARD_HEAD, uses the box). */
-const AVATAR = 64;
+const AVATAR = 56;
 const AVATAR_BOX = CARD_HEAD.avatar;
-/** A shop frame's picture may spread to 1.5 × the photo (96): a little past the box, into the card's margin. */
+/** A shop frame's picture may spread to 1.5 × the photo (84): a little past the box, into the card's margin. */
 const FRAME_SPREAD = 1.5;
 
-// Spacing on a 4/8 grid: 12 between the card's parts, 8 inside a part (the UX pass, 1 Dec 2026), so a busy room on a
+// Spacing on a 4/8 grid: 8 between the card's parts, 4 to 6 inside one (made tighter, owners 3 Dec 2026), so a busy room on a
 // 360-point phone still shows every row whole.
 const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   float: { position: 'absolute', left: 8, right: 8, bottom: 0 },
-  sheet: { flexShrink: 1, paddingHorizontal: 14, paddingTop: 16, paddingBottom: 4, gap: 12 },
+  sheet: { flexShrink: 1, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 2, gap: 8 },
+  // A VIP ornament lies over the top edge: the head keeps clear of it.
+  underTopper: { paddingTop: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: CARD_HEAD.gap, minHeight: AVATAR_BOX },
   avatar: { width: AVATAR_BOX, height: AVATAR_BOX, alignItems: 'center', justifyContent: 'center' },
-  // 8 from the name; the close button keeps its column to the right of the box, as in the design.
+  // 8 from the name, against the card's right side (owners, 4 Dec 2026: "sağa yasla").
   entryAt: { marginLeft: ENTRY_BOX.gap - CARD_HEAD.gap, marginRight: ENTRY_BOX.closeCol },
-  who: { flex: 1, minWidth: 0, gap: 8, alignItems: 'flex-start' },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'stretch' },
+  charm: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 20, minWidth: 28, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: '#F5C542', backgroundColor: '#E8178A' },
+  charmText: { color: '#fff', fontSize: 12, fontWeight: '800', includeFontPadding: false, textAlignVertical: 'center' },
+  who: { flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch' },
   nameAt: { flexShrink: 1, minWidth: 0 },
-  name: { color: SHOW.text, fontSize: 22, lineHeight: 28, fontWeight: '800' },
-  flag: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+  name: { color: SHOW.text, fontSize: 17, lineHeight: 22, fontWeight: '800' },
+  flag: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
   // One line: a long ID draws itself smaller (adjustsFontSizeToFit) rather than break.
-  idPill: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', minHeight: 24, paddingLeft: 8, paddingRight: 6, borderRadius: 12, backgroundColor: 'rgba(120, 18, 80, 0.45)', borderWidth: 1, borderColor: 'rgba(255, 79, 211, 0.75)' },
+  idPill: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', minHeight: 22, paddingLeft: 8, paddingRight: 6, borderRadius: 11, backgroundColor: 'rgba(120, 18, 80, 0.45)', borderWidth: 1, borderColor: 'rgba(255, 79, 211, 0.75)' },
   idText: { color: SHOW.text, fontSize: 12, lineHeight: 16, fontWeight: '700', flexShrink: 1 },
   idSpecial: { color: SHOW.gold },
-  middle: { gap: 12 },
-  // The badges on one strip in the middle of the card (owners, 23 Nov 2026); crowns and sparkles rise above them, so
-  // the strip keeps room on top. A second line, when they don't fit, is centred like the first.
-  badges: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 12, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,120,215,0.22)' },
-  age: { width: AGE_H * 3, height: AGE_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  ageText: { color: '#fff', fontSize: 13, lineHeight: 16, fontWeight: '800' },
-  close: { position: 'absolute', right: 2, top: 6, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  middle: { gap: 8 },
+  // The Yankı crown rises above its pill, so the strip keeps a little more room on top.
+  badges: { gap: 5, paddingHorizontal: 8, paddingTop: 9, paddingBottom: 6, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,120,215,0.22)' },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: BADGE_ROW },
+  // A small round X on the card's top right corner, over its edge (owners, 4 Dec 2026: "Çarpı küçük olsun", "Çarpının
+  // yeni yeri"); 40 to touch, as before.
+  close: { position: 'absolute', right: -14, top: -16, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  closeDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#2C0B2A', borderWidth: 1, borderColor: 'rgba(255, 79, 211, 0.75)' },
 });

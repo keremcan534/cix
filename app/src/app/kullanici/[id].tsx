@@ -41,6 +41,9 @@ import {
   type GuardEntry,
 } from '@/components/profile-design';
 import { CoverPhoto } from '@/components/cover-photo';
+import { CoverPills, RoomPill, VoicePill } from '@/components/cover-pills';
+import { BirthDatePicker, CityPicker } from '@/components/list-picker';
+import { PROFILE_FACE } from '@/lib/frame-preview';
 import { bondDays } from '@/data/bonds';
 import { privacyOf } from '@/data/privacy';
 import { countryArt } from '@/data/rooms-ui';
@@ -60,6 +63,7 @@ import {
   vehiclesOf,
   wealthCharmOf,
 } from '@/data/profile';
+import { useRoomSession } from '@/lib/room-session';
 import { followRoute, presenceOf, type Presence } from '@/data/presence';
 import { showAlert } from '@/lib/alert';
 import { callsAvailable, liveCalls, liveGift, liveMode, loadRooms, message, toServer } from '@/lib/live';
@@ -107,7 +111,7 @@ import { MarkLayer, OwnMarkNote } from '@/components/profile-mark';
 import { keepingMarks, keptLine, parseMarkNote } from '@/lib/profile-marks';
 import { photoMarksOf } from '@/lib/live/marks-live';
 import { serverNow } from '@/lib/sanction-time';
-import { VoiceCard, VoiceRecorderSheet } from '@/components/voice-intro';
+import { VoiceRecorderSheet } from '@/components/voice-intro';
 import { PrivateAlbumCard } from '@/components/private-album';
 import { removeVoiceIntro, saveVoiceIntro } from '@/lib/live/voice-intro';
 import { dropDemoVoice, keepDemoVoice, useDemoVoice } from '@/lib/voice-intro-store';
@@ -131,8 +135,8 @@ type OneWay = Exclude<TieSide, 'friends'>;
 // The clock read at render for day counts (react-hooks/purity allows a named helper).
 const nowMs = () => Date.now();
 const NO_SHOWCASE = showcaseView({ gifts: [], rides: [], entries: [], medals: [], titles: [] });
-const BAR_H = 52;
-const TAB_H = 48;
+const BAR_H = 48;
+const TAB_H = 40;
 
 /**
  * Live mode: a link to someone who isn't on the server (a sample person's id from an old link or notice, a malformed
@@ -655,7 +659,7 @@ function UserProfile() {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [bodyY, setBodyY] = useState(0);
   const [bondsY, setBondsY] = useState(0);
-  const toBonds = () => scroller.current?.scrollTo({ y: Math.max(0, bodyY + bondsY - barHeight - TAB_H - 16), animated: true });
+  const toBonds = () => scroller.current?.scrollTo({ y: Math.max(0, bodyY + bondsY - barHeight - TAB_H - 12), animated: true });
   // Scrolled past the header, another tab starts at its own top, just under the tabs (not deep in the page).
   const pickTab = (t: Tab) => {
     setTab(t);
@@ -706,6 +710,15 @@ function UserProfile() {
   // already applied; one-to-one calls never shown); the demo: its sample rooms and calls.
   const here = live ? counts?.room : null;
   const presence: Presence = live ? (here ? { kind: 'room', roomId: here.id, title: here.title, locked: here.locked } : null) : priv.showCurrentRoom ? presenceOf(user.id) : null;
+  const { session } = useRoomSession();
+  // Mine: the room I am in on this phone.
+  const roomPill = isMe
+    ? session && session.status !== 'ended'
+      ? { title: session.title, locked: false, go: () => router.push(`/oda/${session.roomId}`) }
+      : null
+    : presence?.kind === 'room'
+      ? { title: presence.title, locked: presence.locked, go: () => router.push(followRoute(presence.roomId, user.id)) }
+      : null;
   const openFriends = () => router.push({ pathname: '/(tabs)/mesajlar', params: { tab: 'friends' } });
   // My own Koruma of them, unless I am the guardian already shown.
   const myGuard = !isMe && guardArea.mine && guardArea.guardian?.id !== 'me' ? guardArea.mine : null;
@@ -715,7 +728,7 @@ function UserProfile() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
         ref={scroller}
-        contentContainerStyle={{ paddingBottom: (isMe ? 40 : 110) + insets.bottom }}
+        contentContainerStyle={{ paddingBottom: (isMe ? 24 : 80) + insets.bottom }}
         onScroll={(e) => onScroll(e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={16}
       >
@@ -739,15 +752,27 @@ function UserProfile() {
               </View>
             )}
             {rank?.profileAnim && <RankGlow tier={rank.tier} still={settings.reduceMotion || settings.lowData} />}
+            {/* Ses tanıtımı in the cover's top right corner, the room they are in in its bottom right (owners, 4 Dec 2026). */}
+            {voiceShown && !isBlocked && (
+              <CoverPills at="top">
+                <VoicePill voice={voice} mine={isMe} onEdit={isMe ? () => setVoiceOpen(true) : undefined} />
+              </CoverPills>
+            )}
+            {roomPill && !isBlocked && (
+              <CoverPills at="bottom">
+                <RoomPill title={roomPill.title} locked={roomPill.locked} onPress={roomPill.go} />
+              </CoverPills>
+            )}
           </View>
-          {/* A purchased frame reaches past the photo: kept on screen and painted over the cover. */}
+          {/* A purchased frame reaches a little past the photo, painted over the cover; the space it takes is kept free,
+              so it never runs over the name or the badges (owners, 4 Dec 2026: "Çerçeve … bu şekilde taşmamalı"). */}
           <View style={[styles.idRow, framed && { zIndex: 2 }]}>
-            <View style={[styles.avatarWrap, framed && { marginLeft: 12 }]}>
+            <View style={[styles.avatarWrap, framed && styles.framedWrap]}>
               {isMe ? (
                 <Pressable onPress={() => pickPhoto(false)} accessibilityLabel="Profil fotoğrafını değiştir">
                   {/* A frame from the store wins over the bond frame. */}
                   <BondFrame bond={myFrame ? null : topBondShown} size={96}>
-                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={myFrame} artScale={2.2} markUid="me" />
+                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={myFrame} artScale={FRAME_SPREAD} markUid="me" />
                   </BondFrame>
                   <View style={styles.cameraBadge}>
                     <Ionicons name="camera" size={14} color="#fff" />
@@ -758,7 +783,7 @@ function UserProfile() {
                   <BondFrame bond={look?.frame ? null : topBondShown} size={96}>
                     {live ? (
                       // Live: the frame and VIP level they wear (their look), with their Profil izleri under it.
-                      <FramedAvatar uri={user.avatar} size={96} vipLevel={look?.vipLevel ?? 0} frameId={look?.frame ?? undefined} artScale={2.2} markUid={id} />
+                      <FramedAvatar uri={user.avatar} size={96} vipLevel={look?.vipLevel ?? 0} frameId={look?.frame ?? undefined} artScale={FRAME_SPREAD} markUid={id} />
                     ) : (
                       <View>
                         <Avatar uri={user.avatar} size={96} ring={user.vip && !topBondShown} />
@@ -855,21 +880,17 @@ function UserProfile() {
           {!isMe && priv.status !== 'active' && (
             <Text style={styles.statusNote}>{priv.status === 'restricted' ? '⚠️ Bu hesap geçici olarak kısıtlı: arama, hediye ve oda daveti alamıyor.' : '⛔ Bu hesap askıya alındı.'}</Text>
           )}
-          {!isMe && !isBlocked && presence && (
-            <Pressable
-              style={[styles.presence, presence.kind === 'call' && { borderColor: colors.gold }]}
-              disabled={presence.kind !== 'room'}
-              onPress={() => presence.kind === 'room' && router.push(followRoute(presence.roomId, user.id))}
-              accessibilityLabel="Bulunduğu yere git">
-              {presence.kind === 'room' ? <Icon3D name="mic" size={26} /> : <Ionicons name="call" size={20} color={colors.gold} />}
+          {/* A one-to-one call (the demo): nothing to join. The room is on the cover. */}
+          {!isMe && !isBlocked && presence?.kind === 'call' && (
+            <View style={[styles.presence, { borderColor: colors.gold }]}>
+              <Ionicons name="call" size={20} color={colors.gold} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.presenceTitle} numberOfLines={1}>
-                  {presence.kind === 'room' ? `Şu an odada: ${presence.title}` : `Şu an ${presence.mode} görüşmede`}
+                  Şu an {presence.mode} görüşmede
                 </Text>
-                <Text style={styles.glassMeta}>{presence.kind === 'room' ? (presence.locked ? 'Şifreli oda · girişte şifre sorulur' : 'Dokun, yanına git') : 'Özel görüşmeye katılınamaz'}</Text>
+                <Text style={styles.glassMeta}>Özel görüşmeye katılınamaz</Text>
               </View>
-              {presence.kind === 'room' && <Text style={styles.presenceGo}>Git</Text>}
-            </Pressable>
+            </View>
           )}
         </View>
 
@@ -895,8 +916,6 @@ function UserProfile() {
               {heart && heart.level > 0 && <HeartCard heart={heart} me={{ uri: me.avatar, name: me.name }} them={{ uri: user.avatar, name: user.name }} />}
               {/* No reward is given for a full profile, so the card doesn't promise one. */}
               {isMe && <CompletionCard percent={completion} onPress={openEdit} />}
-              {/* Ses tanıtımı: their clip to play; mine to change, or an invitation to record one. */}
-              {voiceShown && <VoiceCard voice={voice} mine={isMe} onEdit={isMe ? () => setVoiceOpen(true) : undefined} />}
               {live && relOf.rel ? <RelationshipCard rel={relOf.rel} ownerId={user.id} /> : <RelationWall owner={user.avatar} partner={live ? null : partner} days={live ? null : bondDaysNow || null} onPress={() => pickTab('iliski')} />}
               <GuardWall people={guardPeople} mine={myGuard} off={guardArea.off} onPress={openGuard} onOpen={openPerson} />
               <GiftWall top={wallTop} lit={wallLit} total={wallAll?.length ?? null} received={giftCount} onPress={() => pickTab('onur')} />
@@ -1036,9 +1055,9 @@ function UserProfile() {
               {/* Live mode: the album is on the server (profiles.mjs). Only album photos, so the count and the photos
                   agree; moment photos are in Anlar. */}
               {(!live || counts?.photos !== undefined) && (album.length > 0 || isMe) && (
-                <PCard style={{ gap: 12 }}>
+                <PCard style={{ gap: 8 }}>
                   <CardHead icon="images-outline" tone="pink" small title={`Albüm${isMe ? ` · ${myAlbumCount}/${LIMITS.photos}` : ''}`} />
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -14 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 14 }}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -12 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 12 }}>
                     {isMe && myAlbumCount < LIMITS.photos && (
                       <Pressable
                         style={[styles.photo, styles.addPhoto]}
@@ -1163,7 +1182,7 @@ function UserProfile() {
                   { icon: 'person-outline', label: 'Takip', n: followingCount, onPress: isMe ? () => setList('following') : undefined },
                 ]}
               />
-              <View style={{ gap: 12 }} onLayout={(e) => setBondsY(e.nativeEvent.layout.y)}>
+              <View style={{ gap: 8 }} onLayout={(e) => setBondsY(e.nativeEvent.layout.y)}>
                 <SectionLabel icon="heart-circle-outline" title="Bağlar" />
                 <BondsTab user={user} isMe={isMe} state={bondState} isBlocked={isBlocked} onMeetInvite={() => router.push('/oda/yeni')} />
               </View>
@@ -1212,11 +1231,12 @@ function UserProfile() {
           {/* Blocked: stays tappable to say why (like Mesaj and Hediye), but looks off. */}
           <Pressable
             style={[styles.followBtn, isFollowing && styles.followingBtn, (isBlocked || followBusy) && { opacity: 0.4 }]}
+            hitSlop={{ top: 6, bottom: 12 }}
             onPress={follow}
             accessibilityLabel={isFollowing ? 'Takibi bırak' : 'Takip et'}
             accessibilityState={{ disabled: isBlocked, busy: followBusy }}
           >
-            <Ionicons name={isFollowing ? 'checkmark' : 'add'} size={20} color={isFollowing ? colors.text : '#fff'} />
+            <Ionicons name={isFollowing ? 'checkmark' : 'add'} size={18} color={isFollowing ? colors.text : '#fff'} />
             <Text style={[styles.followText, isFollowing && styles.followingText]}>{isFollowing ? 'Takipte' : 'Takip et'}</Text>
           </Pressable>
           <BarButton icon="chatbubble-ellipses" label="Mesaj" off={!can('message').ok} onPress={() => guard('message', () => router.push(`/sohbet/${user.id}`))} />
@@ -1322,7 +1342,7 @@ function TabBar({ tabs, tab, onChange }: { tabs: { id: Tab; label: string }[]; t
         return (
           <View key={t.id} style={styles.tabCell}>
             <View style={[styles.tabSep, !line && { backgroundColor: 'transparent' }]} />
-            <Pressable onPress={() => onChange(t.id)} style={[styles.tabItem, active && styles.tabItemOn]} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={t.label}>
+            <Pressable onPress={() => onChange(t.id)} hitSlop={{ top: 6, bottom: 6 }} style={[styles.tabItem, active && styles.tabItemOn]} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={t.label}>
               <Text style={[styles.tabText, active && styles.tabTextActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {t.label}
               </Text>
@@ -1340,7 +1360,7 @@ function BarButton({ icon, label, onPress, highlight, off }: { icon: keyof typeo
   const { colors, gradientDeep } = useTheme();
   const styles = useStyles();
   return (
-    <Pressable onPress={onPress} style={{ alignItems: 'center', gap: 2, opacity: off ? 0.4 : 1 }} accessibilityLabel={label} accessibilityState={{ disabled: off }}>
+    <Pressable onPress={onPress} style={{ alignItems: 'center', minWidth: 40, opacity: off ? 0.4 : 1 }} accessibilityLabel={label} accessibilityState={{ disabled: off }}>
       {highlight ? (
         <LinearGradient colors={gradientDeep} style={styles.roundBtn}>
           <Ionicons name={icon} size={21} color="#fff" />
@@ -1350,7 +1370,7 @@ function BarButton({ icon, label, onPress, highlight, off }: { icon: keyof typeo
           <Ionicons name={icon} size={21} color={colors.text} />
         </View>
       )}
-      <Text style={{ color: colors.textDim, fontSize: 11 }}>{label}</Text>
+      <Text style={{ color: colors.textDim, fontSize: 10 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -1723,7 +1743,7 @@ function EditSheet({
               </Field>
             ) : (
               <Field label="Doğum tarihi" error={errors.birth} hint="Bir kez girilir. Diğerleri yalnız yaşını görür.">
-                <TextInput value={birth} onChangeText={setBirth} keyboardType="numbers-and-punctuation" maxLength={10} style={styles.input} placeholder="GG.AA.YYYY" placeholderTextColor={colors.textDim} />
+                <BirthDatePicker value={birth} onChange={setBirth} style={styles.input} textStyle={styles.pickText} />
               </Field>
             )}
             <Field label="Cinsiyet (isteğe bağlı)" hint={withExtras && gender === 'hidden' && live ? 'Cinsiyetin eşleşme için kalır; diğerleri yalnızca yaşını görür.' : undefined}>
@@ -1740,7 +1760,8 @@ function EditSheet({
               </Field>
             )}
             <Field label="Şehir (isteğe bağlı)" error={errors.city} hint="Boş bırakırsan profilinde şehir görünmez.">
-              <TextInput value={city} onChangeText={setCity} maxLength={LIMITS.city} style={styles.input} placeholder="Şehir" placeholderTextColor={colors.textDim} />
+              {/* From the list, the chosen country's cities first (owners, 4 Dec 2026); "Belirtme" leaves it empty. */}
+              <CityPicker value={city} onChange={setCity} country={country || null} optional style={styles.input} textStyle={styles.pickText} />
             </Field>
             <Field label={`İlgi alanları · ${interests.length}/${LIMITS.interests}`}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -1839,57 +1860,61 @@ function PrivateStats(p: { coins: number; diamonds: number; vipUntil: string | n
 }
 
 const AVATAR_UP = 52;
+/** How far a shop frame may spread past the 96 photo (1.5 ×: 144, as the shop's preview shows it), the 24 on each side kept free around it. */
+const FRAME_SPREAD = PROFILE_FACE.artScale;
+const FRAME_PAD = Math.round((PROFILE_FACE.size * (FRAME_SPREAD - 1)) / 2);
 
 const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => ({
   // The header (the client's profile package): glass.
-  hero: { paddingHorizontal: 16, paddingBottom: 4, gap: 10 },
-  cover: { height: 150, borderRadius: 24, overflow: 'hidden', backgroundColor: glass.well, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
+  hero: { paddingHorizontal: 16, paddingBottom: 0, gap: 6 },
+  cover: { height: 136, borderRadius: 20, overflow: 'hidden', backgroundColor: glass.well, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
   coverEmpty: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: glass.well },
   // The avatar rises over the cover's lower edge; the name block starts just under the cover.
   idRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: -AVATAR_UP - 10, paddingLeft: 6 },
   avatarWrap: { alignSelf: 'flex-start', borderRadius: 52, boxShadow: glass.shadow },
+  // Left: the row's 6 and this keep the picture's 24 inside the cover's left edge; right: with the row's gap of 12.
+  framedWrap: { marginLeft: FRAME_PAD - 6, marginRight: FRAME_PAD - 12, marginBottom: FRAME_PAD },
   cameraBadge: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: '#E0287D', borderWidth: 2, borderColor: glass.white, alignItems: 'center', justifyContent: 'center' },
   heartPin: { position: 'absolute', right: -4, bottom: -2 },
-  idText: { flex: 1, minWidth: 0, paddingTop: AVATAR_UP + 14, gap: 2 },
+  idText: { flex: 1, minWidth: 0, paddingTop: AVATAR_UP + 12, gap: 0 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { color: colors.text, fontSize: 27, fontFamily: fonts.display, flexShrink: 1 },
+  name: { color: colors.text, fontSize: 21, fontFamily: fonts.display, flexShrink: 1 },
   flag: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   flagText: { color: colors.textDim, fontSize: 13, fontWeight: '700' },
-  handleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%', minHeight: 26 },
-  handle: { color: colors.textDim, fontSize: 16, fontWeight: '600', flexShrink: 1 },
+  handleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%', minHeight: 20 },
+  handle: { color: colors.textDim, fontSize: 14, fontWeight: '600', flexShrink: 1 },
   status: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, rowGap: 2 },
   statusPlace: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, maxWidth: '100%' },
-  statusText: { color: colors.textDim, fontSize: 14 },
+  statusText: { color: colors.textDim, fontSize: 12 },
   statusOn: { color: colors.text, fontWeight: '700' },
   dot: { width: 9, height: 9, borderRadius: 5 },
   reviewNote: { color: colors.gold, fontSize: 12, fontWeight: '700' },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, rowGap: 6 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 4, rowGap: 4 },
   staffChip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 25, borderRadius: 13, paddingHorizontal: 10, backgroundColor: '#B91C1C' },
   staffText: { color: '#fff', fontSize: 13, fontWeight: '800' },
   blockedNote: { color: colors.red, textAlign: 'center' },
   statusNote: { color: colors.gold, fontSize: 13, textAlign: 'center' },
-  presence: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: glass.white, borderRadius: 18, padding: 12, borderWidth: 1, borderColor: 'rgba(184,31,102,0.4)', boxShadow: glass.shadow },
+  presence: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: glass.white, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: 'rgba(184,31,102,0.4)', boxShadow: glass.shadow },
   presenceTitle: { color: glass.ink, fontWeight: '800' },
-  presenceGo: { color: '#fff', fontWeight: '800', backgroundColor: glass.solid, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 6, overflow: 'hidden' },
   // The tabs: a white bar, the chosen tab raised on it.
-  tabBar: { flexDirection: 'row', alignItems: 'center', height: TAB_H, marginHorizontal: 16, marginVertical: 6, padding: 4, borderRadius: TAB_H / 2, backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
+  tabBar: { flexDirection: 'row', alignItems: 'center', height: TAB_H, marginHorizontal: 12, marginVertical: 4, padding: 3, borderRadius: TAB_H / 2, backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
   tabCell: { flex: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
   tabSep: { width: 1, height: 20, backgroundColor: glass.line },
-  tabItem: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 4, gap: 3, borderRadius: (TAB_H - 8) / 2 },
+  tabItem: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 3, gap: 1, borderRadius: (TAB_H - 6) / 2 },
   tabItemOn: { backgroundColor: dark ? glass.tint : glass.white, boxShadow: '0 2px 6px rgba(120,20,70,0.14)' },
-  tabText: { color: glass.plum, fontSize: 15, fontWeight: '600' },
-  tabTextActive: { color: glass.ink, fontSize: 16, fontFamily: fonts.display },
+  tabText: { color: glass.plum, fontSize: 14, fontWeight: '600' },
+  tabTextActive: { color: glass.ink, fontSize: 15, fontFamily: fonts.display },
   tabIndicator: { width: 26, height: 3, borderRadius: 2, backgroundColor: glass.pink },
-  // A tab's cards: 16 from the edges, 12 apart.
-  body: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
+  // A tab's cards: 12 from the edges, 8 apart.
+  body: { paddingHorizontal: 12, paddingTop: 4, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   meta: { color: colors.textDim, fontSize: 13 },
   /** Secondary text on the light glass . */
   glassMeta: { color: glass.plum, fontSize: 13 },
   cardCount: { color: glass.deep, fontSize: 13, fontWeight: '800' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  empty: { alignItems: 'center', paddingVertical: 32, gap: 4 },
-  photo: { width: 104, height: 104, borderRadius: 16 },
+  empty: { alignItems: 'center', paddingVertical: 16, gap: 4 },
+  photo: { width: 88, height: 88, borderRadius: 14 },
   addPhoto: { backgroundColor: glass.white, borderWidth: 1.5, borderStyle: 'dashed', borderColor: glass.line, alignItems: 'center', justifyContent: 'center', gap: 2 },
   addPhotoText: { color: glass.plum, fontSize: 13 },
   removePhoto: { position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(22,14,18,0.75)', alignItems: 'center', justifyContent: 'center' },
@@ -1926,23 +1951,24 @@ const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => 
   iconBtn: { borderRadius: 999, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   iconBtnLift: { backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
   // Owner-only numbers.
-  privateCard: { backgroundColor: glass.white, borderRadius: 20, padding: 14, gap: 10, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
+  privateCard: { backgroundColor: glass.white, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, gap: 8, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
   privateRow: { flexDirection: 'row', gap: 8 },
-  privateCell: { flex: 1, alignItems: 'center', gap: 2, backgroundColor: glass.well, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 4 },
+  privateCell: { flex: 1, alignItems: 'center', gap: 2, backgroundColor: glass.well, borderRadius: 14, paddingVertical: 4, paddingHorizontal: 4 },
   privateValue: { color: glass.ink, fontFamily: fonts.display, fontSize: 15 },
   // Someone else's profile: Takip et, Mesaj, Ara, Hediye along the bottom.
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border },
-  followBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 44, borderRadius: 22, backgroundColor: semantic.socialFill },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border },
+  followBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 36, borderRadius: 18, backgroundColor: semantic.socialFill },
   followingBtn: { backgroundColor: colors.cardAlt, borderWidth: 1, borderColor: colors.border },
-  followText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  followText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   followingText: { color: colors.text },
-  roundBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', ...lift },
+  roundBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', ...lift },
   // The edit form.
   backdrop: { flex: 1, backgroundColor: SCRIM },
   modalSheet: { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, paddingBottom: 34, ...edge.sheet },
   modalTitle: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center', marginBottom: 8 },
   inputLabel: { color: colors.textDim, fontSize: 13, fontWeight: '700', marginTop: 10, marginBottom: 6 },
   input: { backgroundColor: colors.cardAlt, color: colors.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  pickText: { color: colors.text, fontSize: 15 },
   fieldError: { color: semantic.danger, fontSize: 12, marginTop: 4, fontWeight: '600' },
   editChip: { backgroundColor: colors.cardAlt, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: 'transparent' },
   editChipOn: { borderColor: dark ? semantic.action : semantic.actionText, backgroundColor: dark ? 'rgba(255,95,162,0.18)' : 'rgba(208,46,120,0.11)' },

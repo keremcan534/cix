@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Image, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,9 +11,10 @@ import { GiftArt, giftArtOf, giftSource } from '@/components/GiftArt';
 import { EmojiText, ReactionArt, StickerArt, isAnimatedSticker, messagePreview, stickersOf } from '@/components/ReactionArt';
 import { cosmeticById } from '@/data/catalog';
 import { userById, type Gift } from '@/data/mock';
+import { useCell, type Cell } from '@/lib/cell';
 import type { FeedMsg } from '@/lib/chat-feed';
 import { isStageSticker } from '@/lib/live/emoji-live';
-import { isStageArt } from '@/lib/stage-emoji';
+import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf } from '@/lib/stickers';
 import { micHaptic, pressHaptic, tapHaptic } from '@/lib/haptics';
 import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
@@ -53,7 +54,7 @@ export const ROLE_RANK: Record<RoomRole, number> = { owner: 3, admin: 2, member:
 
 export { VOICE_RING } from '@/components/room/voice-wave';
 
-export function Seat({
+function SeatView({
   index,
   userId,
   gender,
@@ -67,7 +68,7 @@ export function Seat({
   seatColor,
   locked,
   compact,
-  reaction,
+  reactions,
   still,
   anchorRef,
   camera,
@@ -91,6 +92,8 @@ export function Seat({
 }: {
   /** The seated person's Rütbe (badge after the name), as the server says others see it. */
   rank?: RankLook | null;
+  /** What the seat shows of its person (`seatFace`), so a new name or photo draws it again. */
+  face?: string;
   index: number;
   userId: string | null;
   /** The seated person's gender, for the speaking ring's color (VOICE_RING). */
@@ -110,8 +113,8 @@ export function Seat({
   locked?: boolean;
   /** Host seat sharing the top row (e.g. with the boss seat). */
   compact?: boolean;
-  /** Emoji reaction playing over the avatar; a new `key` restarts the animation. */
-  reaction?: SeatReactionData;
+  /** The room's seat emoji; this seat draws its own person's (undefined: none are shown). */
+  reactions?: SeatReactions;
   /** Reduce motion: show the reaction without bouncing. */
   still?: boolean;
   /** Receives the avatar view so the room can measure where gifts should land. */
@@ -157,8 +160,11 @@ export function Seat({
   mini?: boolean;
   /** Entering the room the mics come in one after another, like a wave: this seat's wait (ms). */
   enterDelay?: number;
-  onPress: () => void;
+  /** Told which seat, so the room passes the same function to every seat on every draw (Seat below). */
+  onPress: (index: number) => void;
 }) {
+  // The name's frame, badge and crown pictures may come from the team's catalog.
+  useLiveCatalog();
   const speaking = useTalking(talkers, userId);
   // The ring around a speaker grows and glows with their voice (lib/live/voice-level). The demo's rooms have no
   // voices: while someone "talks" there, the level flickers the way speech does.
@@ -229,7 +235,7 @@ export function Seat({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onPress(index)}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
       accessibilityRole="button"
@@ -302,7 +308,7 @@ export function Seat({
               <Ionicons name={modMuted ? 'mic-off' : 'mic-off-outline'} size={10} color="#fff" />
             </View>
           )}
-          {reaction && user && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} loop={reaction.loop} size={size} room={slotWidth} still={still} />}
+          {reactions && user && userId && <SeatReactionOf reactions={reactions} userId={userId} size={size} room={slotWidth} still={still} />}
         </Animated.View>
         {mini ? (
           // Küçült: only the mic's number (the host's crown, a staff member's mark), so the strip stays one short line per row.
@@ -331,6 +337,36 @@ export function Seat({
     </Pressable>
   );
 }
+
+/** The same values, small objects included (a bond's link, a Rütbe look): a new object with the same words is the same. */
+const same = (a: unknown, b: unknown, depth = 2): boolean => {
+  if (Object.is(a, b)) return true;
+  if (!depth || typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => same(x[k], y[k], depth - 1));
+};
+const SEAT_OBJECTS = new Set(['rank', 'staff', 'bondLink', 'bondKnot']);
+
+/**
+ * A mic of the room. The room draws itself again on every message, gift and opened sheet; a seat whose own values are
+ * the same isn't drawn again with it (25 framed faces each time was most of a busy room's work). What a seat shows of
+ * its person comes from the app's people list, not from its props: `seatFace` puts it in the props (`face`).
+ */
+export const Seat = memo(SeatView, (a, b) => {
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+  for (const k of keys) if (!(SEAT_OBJECTS.has(k) ? same(x[k], y[k], 3) : Object.is(x[k], y[k]))) return false;
+  return true;
+});
+/** What a seat shows of its person (name, photo, tick, ring colour) in one value: the seat is drawn again when it changes. */
+export const seatFace = (userId: string | null): string => {
+  if (!userId) return '';
+  const u = userById(userId);
+  return [u.name, u.avatar, u.verified, u.gender, u.showGender].join('|');
+};
 
 /** Big gifts get a stronger (still short) bump. */
 const BIG_PK_GIFT = 1_000;
@@ -396,6 +432,16 @@ export function PkPoints({ value, still, width = 64, cilve }: { value: number; s
  * stays. `loop`: a Sahne one repeats meanwhile (a duet waiting for its answer). `art`: a Hareketli item's picture (lib/animations), drawn instead of `emoji` (then its name).
  */
 export type SeatReactionData = { emoji: string; key: number; art?: Asset; pre?: string[]; badge?: string; badgeAt?: number; ms?: number; loop?: boolean };
+/** The emoji playing over the mics now, by user id; a new `key` restarts the animation. */
+export type SeatReactions = Cell<Record<string, SeatReactionData>>;
+/** One person's emoji, drawn alone as it comes and goes (not their whole mic). */
+export function SeatReactionOf({ reactions, userId, ...at }: { reactions: SeatReactions; userId: string; size: number; room?: number; still?: boolean }) {
+  const r = useCell(
+    reactions,
+    useCallback((all: Record<string, SeatReactionData>) => all[userId], [userId]),
+  );
+  return r ? <SeatReaction key={r.key} emoji={r.emoji} art={r.art} pre={r.pre} badge={r.badge} badgeAt={r.badgeAt} ms={r.ms} loop={r.loop} {...at} /> : null;
+}
 /** The pop-in and three beats of a seat reaction; anything longer is held on the avatar before it fades. */
 const BEAT_MS = 2600;
 /** How long a seat reaction stays: the beats plus two seconds held on the avatar (the owner asked for 2 s more). */
@@ -407,7 +453,7 @@ const SHUFFLE_STEP_MS = 170;
 /**
  * An emoji over a seated person's avatar (seat reaction): it pops in, beats a few times, then fades. A sticker or a
  * Hareketli picture covers the photo and stays on it; an animated sticker (the Emoji tab) plays over and over instead
- * of beating; a Sahne one plays once. A plain emoji is smaller and rises as it goes.
+ * of beating; a Sahne one plays once. Sahne and Penguen are the largest. A plain emoji is smaller and rises as it goes.
  */
 export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0, ms = REACTION_MS, loop, room }: { emoji: string; size: number; still?: boolean; room?: number } & Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms' | 'loop'>) {
   // The shuffle before the result: one picture after another, then `emoji` (reduced motion shows the result at once).
@@ -429,8 +475,8 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
   const id = art ? null : stickerIdOf(emoji);
   const cover = !!art || !!id;
   const moving = !!id && isAnimatedSticker(id);
-  // Sahne stands on the mic, larger than the photo, but inside its own slot: two neighbours never overlap (owners, 2 Dec 2026).
-  const stage = isStageArt(id);
+  // Sahne and Penguen stand on the mic, larger than the photo, but inside its own slot: two neighbours never overlap (owners, 2 Dec 2026).
+  const stage = isBigArt(id);
   const stageSize = Math.round(Math.min(size * 1.4, room ?? size * 1.3));
   const [v] = useState(() => new Animated.Value(still ? 1 : 0));
   useEffect(() => {

@@ -19,7 +19,7 @@ import expo.modules.kotlin.views.ExpoView
 /**
  * A transparent video: a TextureView (not opaque) the GL renderer draws the combined picture into, and a
  * MediaPlayer decoding the stacked MP4 into the renderer's SurfaceTexture. Everything here runs on the main
- * thread; the renderer has its own GL thread. The player never asks for audio focus, so a voice room's audio is
+ * thread, except the clean-up at the end (cleanUp); the renderer has its own GL thread. The player never asks for audio focus, so a voice room's audio is
  * not interrupted, and it is muted (volume 0) unless muted=false.
  *
  * Lifecycle: the TextureView's surface appears → renderer (EGL + OES texture + video Surface) → player. The
@@ -56,6 +56,7 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
   private var ended = false
   private var appliedRestartKey = 0
   private var released = false
+  private var cleaning: Thread? = null
 
   init {
     textureView.isOpaque = false
@@ -155,16 +156,40 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
   /** Unmount: frees the player, the GL thread, its textures and EGL. Safe to call more than once. */
   fun release() {
     released = true
-    releasePlayer()
-    releaseRenderer()
-    textureView.surfaceTextureListener = null
+    // The TextureView keeps its listener: its SurfaceTexture is freed after the clean-up, in onSurfaceTextureDestroyed.
+    cleanUp(null)
+  }
+
+  /**
+   * Frees the player, the renderer and (when given) the output's SurfaceTexture, in that order, off the main thread:
+   * stopping a decoder and waiting for GL takes tens of milliseconds, and a gift ends while the room is moving.
+   * After an earlier clean-up of the same view it waits for that one, so the output outlives everything drawing on it.
+   */
+  private fun cleanUp(output: SurfaceTexture?) {
+    val mp = detachPlayer()
+    val r = renderer
+    renderer = null
+    videoSurface = null
+    val before = cleaning
+    if (mp == null && r == null && output == null) return
+    cleaning = Thread({
+      try {
+        before?.join()
+        mp?.release()
+        r?.release()
+      } catch (e: Exception) {
+        // Already gone.
+      }
+      output?.release()
+    }, "AlphaVideoEnd").apply { start() }
   }
 
   // --- TextureView.SurfaceTextureListener -------------------------------------------------------------------
 
   override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
     if (released) return
-    releaseRenderer()
+    cleanUp(null)
+    capBuffer(surface, width, height)
     val created = AlphaVideoRenderer(surface)
     renderer = created
     created.start(
@@ -174,15 +199,27 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
   }
 
   override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+    // The TextureView has just set it back to its own size.
+    capBuffer(surface, width, height)
     renderer?.redraw()
   }
 
+  /**
+   * The video is 540 pixels wide: drawing it at a phone's 1080 or 1440 is four times the work for the same picture,
+   * and the TextureView stretches the smaller one with the same smoothing.
+   */
+  private fun capBuffer(surface: SurfaceTexture, width: Int, height: Int) {
+    val short = minOf(width, height)
+    if (short <= MOST_PIXELS) return
+    val k = MOST_PIXELS.toFloat() / short
+    surface.setDefaultBufferSize(Math.round(width * k), Math.round(height * k))
+  }
+
   override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-    // The output is going away (view detached): the player stops writing first, then GL lets go of it. Returning
-    // true lets the TextureView release its SurfaceTexture.
-    releasePlayer()
-    releaseRenderer()
-    return true
+    // The output is going away (view detached): the player stops writing first, then GL lets go of it, then we free
+    // the SurfaceTexture ourselves (false: the TextureView doesn't).
+    cleanUp(surface)
+    return false
   }
 
   override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
@@ -282,9 +319,15 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
     onError(mapOf("message" to message))
   }
 
+  /** Frees the player here and now: a new one is about to use the same video surface. */
   private fun releasePlayer() {
+    detachPlayer()?.release()
+  }
+
+  /** Lets go of the player: silent from here on, and still to be released. */
+  private fun detachPlayer(): MediaPlayer? {
     main.removeCallbacks(steady)
-    val mp = player ?: return
+    val mp = player ?: return null
     player = null
     prepared = false
     playerSource = null
@@ -293,21 +336,16 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
       mp.setOnCompletionListener(null)
       mp.setOnErrorListener(null)
       mp.setOnVideoSizeChangedListener(null)
-      mp.reset()
     } catch (e: Exception) {
-      // Already in an error state; release() below still frees it.
+      // Already in an error state; release() still frees it.
     }
-    mp.release()
-  }
-
-  private fun releaseRenderer() {
-    videoSurface = null
-    val r = renderer ?: return
-    renderer = null
-    r.release()
+    return mp
   }
 
   private companion object {
+    /** The drawing's shorter side, at most. */
+    const val MOST_PIXELS = 720
+
     /** Further off than this the loop jumps; nearer it drifts back over CATCH_UP_MS; under STEADY_MS it is there. */
     const val JUMP_MS = 350.0
     const val STEADY_MS = 45.0

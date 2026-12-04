@@ -1,5 +1,5 @@
 // A sticker drawn from a sheet of frames (the Penguen pack, components/ReactionArt SPRITES): the frames sit in a grid,
-// each 192 px with a clear 2 px gutter round it so scaling never bleeds a neighbour in. Playing steps through them on
+// each 224 px (as Sahne's poses) with a clear 2 px gutter round it so scaling never bleeds a neighbour in. Playing steps through them on
 // the native driver, so the JS thread does no work per frame, and it works the same on the web.
 // Still: the designer's preview picture alone (a page of the emoji panel loads no sheets); once: plays through and
 // stays on the last frame (a chat); loop: over and over (on a mic, a gift flight).
@@ -15,7 +15,7 @@ import type { StickerPlay } from '@/components/lottie-sticker';
 export type SpriteArt = { sheet: number; still: number; frames: number; cols: number; frameMs: number; holds?: Record<number, number> };
 
 /** A frame's size and the clear gutter around it, in the sheet's own pixels. */
-export const SPRITE_FRAME = 192;
+export const SPRITE_FRAME = 224;
 export const SPRITE_GUTTER = 2;
 const CELL = SPRITE_FRAME + 2 * SPRITE_GUTTER;
 

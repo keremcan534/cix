@@ -54,7 +54,9 @@ describe('Çerçeve önizlemesi: boyutlar', () => {
   });
 
   test('profil görünümü profil ekranının çerçeveli fotoğrafıyla aynı', () => {
-    assert.match(read('app/kullanici/[id].tsx'), new RegExp(`FramedAvatar uri=\\{pendingAvatar \\?\\? user\\.avatar\\} size=\\{${PROFILE_FACE.size}\\}[^>]*artScale=\\{${PROFILE_FACE.artScale}\\}`));
+    const profile = read('app/kullanici/[id].tsx');
+    assert.match(profile, new RegExp(`FramedAvatar uri=\\{pendingAvatar \\?\\? user\\.avatar\\} size=\\{${PROFILE_FACE.size}\\}[^>]*artScale=\\{FRAME_SPREAD\\}`));
+    assert.match(profile, /const FRAME_SPREAD = PROFILE_FACE\.artScale;/);
   });
 });
 

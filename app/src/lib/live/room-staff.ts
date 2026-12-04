@@ -22,7 +22,7 @@ type StaffAnswer = {
 };
 /** Someone kept out of the room: `until` in ms, null = the room's blacklist. */
 export type StaffBan = { uid: string; name: string; until: number | null };
-export type SeatAction = { action: 'remove'; user: string } | { action: 'move'; user: string; seat: number } | { action: 'lock' | 'unlock'; seat: number };
+export type SeatAction = { action: 'remove'; user: string } | { action: 'move'; user: string; seat: number; /** Making room for a layout of this many mics. */ mics?: number } | { action: 'lock' | 'unlock'; seat: number };
 
 /** `room` is the server room's id; `user` a server user id. */
 export const roomStaff = (room: string) => apiRequest<StaffAnswer>('GET', `/api/rooms/staff?room=${encodeURIComponent(room)}`);

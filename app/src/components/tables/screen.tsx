@@ -2,12 +2,12 @@
 // seat stays taken); "Masadan kalk" gets up.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeLight } from '@/components/fx/surface';
-import { GOLD, NIGHT, TONE } from '@/components/tables/art';
+import { ART, GOLD, TONE } from '@/components/tables/art';
 import { BatakBoard } from '@/components/tables/batak';
 import { GlassButton, GoldButton, useSecondsLeft, useTableFx } from '@/components/tables/kit';
 import { OkeyBoard } from '@/components/tables/okey';
@@ -19,59 +19,72 @@ import { Text } from '@/components/text';
 import { showAlert } from '@/lib/alert';
 import { errorHaptic, pressHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
 import { tableAct, useRoomTable, useTableOpen } from '@/lib/live/tables';
+import { MotionCover } from '@/lib/motion-scope';
 import { playTable, setTableSound, useTableSound } from '@/lib/table-sound';
 import { GAME_NAME, isMyTurn, matchText, mayHost, type GameTable } from '@/lib/tables/view';
 import type * as api from '@/lib/api';
 import { fonts, SCRIM } from '@/theme';
 
 type Props = { roomId: string; me: string | null; staff: boolean; visible: boolean; onClose: () => void };
-export function TableScreen(p: Props) {
-  return (
-    <Modal visible={p.visible} animationType="slide" onRequestClose={p.onClose} statusBarTranslucent navigationBarTranslucent>
-      {p.visible && <Body {...p} />}
-    </Modal>
-  );
-}
+/**
+ * The room draws this on each of its own changes (a gift, a voice, a chat line) and hands a new `onClose` each time:
+ * the table is drawn again only when what it shows changed.
+ */
+export const TableScreen = memo(
+  function TableScreen(p: Props) {
+    const close = useRef(p.onClose);
+    useEffect(() => {
+      close.current = p.onClose;
+    });
+    const onClose = useCallback(() => close.current(), []);
+    return (
+      <Modal visible={p.visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+        {p.visible && (
+          <MotionCover>
+            <Body roomId={p.roomId} me={p.me} staff={p.staff} visible onClose={onClose} />
+          </MotionCover>
+        )}
+      </Modal>
+    );
+  },
+  (a, b) => a.roomId === b.roomId && a.me === b.me && a.staff === b.staff && a.visible === b.visible,
+);
 
 function Body({ roomId, me, staff, onClose }: Props) {
   const inset = useSafeAreaInsets();
   const { width: full } = useWindowDimensions();
   const width = Math.min(full, 560);
   const { table: t, brief } = useRoomTable(roomId);
-  const { error, reload } = useTableOpen(roomId, true);
-  const [read, setRead] = useState(false);
+  const { error, reload, read } = useTableOpen(roomId, true);
   const [menu, setMenu] = useState<'menu' | 'rules' | null>(null);
   const [busy, setBusy] = useState(false);
   const [say, setSay] = useState<string | null>(null);
 
-  // "No table" is said only after the first answer.
-  useEffect(() => {
-    let alive = true;
-    void reload().finally(() => alive && setRead(true));
-    return () => {
-      alive = false;
-    };
-  }, [reload]);
   useEffect(() => {
     if (!say) return;
     const x = setTimeout(() => setSay(null), 3_200);
     return () => clearTimeout(x);
   }, [say]);
 
-  const act = async (action: api.TableAction, extra?: api.TableExtra) => {
-    setBusy(true);
-    const bad = await tableAct(roomId, action, extra);
-    setBusy(false);
-    if (bad) {
-      errorHaptic();
-      setSay(bad);
-    }
-    return !bad;
-  };
-  const move = (m: Record<string, number | string>) => act('move', { move: m });
-  const onSit = t && t.mySeat < 0 && t.status !== 'over' ? (seat: number) => (pressHaptic(), void act('join', { seat })) : null;
+  // Kept the same from draw to draw, so the board and its places are drawn again only for a new table.
+  const act = useCallback(
+    async (action: api.TableAction, extra?: api.TableExtra) => {
+      setBusy(true);
+      const bad = await tableAct(roomId, action, extra);
+      setBusy(false);
+      if (bad) {
+        errorHaptic();
+        setSay(bad);
+      }
+      return !bad;
+    },
+    [roomId],
+  );
+  const move = useCallback((m: Record<string, number | string>) => act('move', { move: m }), [act]);
+  const sit = useCallback((seat: number) => (pressHaptic(), void act('join', { seat })), [act]);
+  const onSit = t && t.mySeat < 0 && t.status !== 'over' ? sit : null;
   const host = !!t && mayHost(t, me, staff);
-  useTableSounds(t);
+  const ticking = useTableSounds(t);
 
   const up = () => {
     setMenu(null);
@@ -91,7 +104,10 @@ function Body({ roomId, me, staff, onClose }: Props) {
 
   return (
     <View style={s.root}>
-      <LinearGradient colors={NIGHT} style={StyleSheet.absoluteFill} />
+      <View style={StyleSheet.absoluteFill}>
+        <Image source={ART.lounge} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
+      </View>
+      <LinearGradient colors={['rgba(12,3,8,0.88)', 'rgba(12,3,8,0)']} style={s.shade} />
       {t && <LinearGradient colors={[`${TONE[t.game].light}2E`, 'rgba(0,0,0,0)']} style={s.light} />}
       <View style={[s.page, { paddingTop: inset.top + 6, paddingBottom: Math.max(inset.bottom, 10) }]}>
         <View style={s.bar}>
@@ -100,7 +116,11 @@ function Body({ roomId, me, staff, onClose }: Props) {
             <Text style={s.name} numberOfLines={1}>
               {t ? GAME_NAME[t.game] : 'Oyun masası'}
             </Text>
-            {t && <Text style={s.match}>{t.status === 'waiting' ? `${matchText(t)} · oyuncu bekleniyor` : turn ? 'Sıra sende' : matchText(t)}</Text>}
+            {t && (
+              <View style={[s.pill, turn && { backgroundColor: GOLD.base }]}>
+                <Text style={[s.match, turn && { color: GOLD.ink }]}>{t.status === 'waiting' ? 'Oyuncu bekleniyor' : turn ? 'Sıra sende' : matchText(t)}</Text>
+              </View>
+            )}
           </View>
           {t ? <Round icon="ellipsis-horizontal" label="Masa menüsü" onPress={() => (tapHaptic(), setMenu('menu'))} /> : <View style={s.round0} />}
         </View>
@@ -142,7 +162,8 @@ function Body({ roomId, me, staff, onClose }: Props) {
         )}
       </View>
 
-      {t && over && showResult && <Result t={t} busy={busy} onAgain={() => (pressHaptic(), void act('again'))} onLeave={() => (t.mySeat >= 0 ? up() : onClose())} />}
+      <Ticks endsAt={ticking} />
+      {t && over && showResult && <Result t={t} top={inset.top + 6 + BAR} busy={busy} onAgain={() => (pressHaptic(), void act('again'))} onLeave={() => (t.mySeat >= 0 ? up() : onClose())} />}
 
       {t && menu && (
         <View style={StyleSheet.absoluteFill}>
@@ -170,8 +191,11 @@ function Waiting({ t, host, busy, onSit, onStart }: { t: GameTable; host: boolea
     <View style={{ flex: 1 }}>
       <Stage t={t} onSit={onSit} lit>
         <View style={s.waitBox} pointerEvents="none">
-          <Text style={s.waitName}>{GAME_NAME[t.game]}</Text>
-          <Text style={s.waitText}>{free ? `${free} koltuk boş` : 'Masa dolu'}</Text>
+          <Image source={ART.chair} fadeDuration={0} style={s.chair} />
+          <View style={s.waitTag}>
+            <Text style={s.waitName}>{free ? `${free} koltuk boş` : 'Masa dolu'}</Text>
+            <Text style={s.waitText}>{matchText(t)}</Text>
+          </View>
         </View>
       </Stage>
       <View style={s.waitDock}>
@@ -250,27 +274,39 @@ function useTableSounds(t: GameTable | null) {
       successHaptic();
     }
   }, [here, laid, turn, won, tile]);
-  const left = useSecondsLeft(turn && t ? t.endsAt : null);
+  return turn && t ? t.endsAt : null;
+}
+
+/** The last seconds of my turn, heard. Its own piece: the seconds draw it and not the table. */
+function Ticks({ endsAt }: { endsAt: number | null }) {
+  const left = useSecondsLeft(endsAt);
   useEffect(() => {
     if (left !== null && left > 0 && left <= 5) playTable('tick');
   }, [left]);
+  return null;
 }
 
+/** The top bar's height: the result stays under it, so the table can still be put away, read or closed. */
+const BAR = 58;
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0407' },
+  shade: { position: 'absolute', left: 0, right: 0, top: 0, height: 170 },
   light: { position: 'absolute', left: 0, right: 0, top: 0, height: 320 },
   page: { flex: 1, alignItems: 'center' },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 50, width: '100%', maxWidth: 560 },
-  round: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(242,199,110,0.35)' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: BAR, width: '100%', maxWidth: 560 },
+  round: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderWidth: 1, borderColor: 'rgba(242,199,110,0.45)' },
   round0: { width: 42 },
   name: { color: GOLD.light, fontSize: 20, lineHeight: 26, fontFamily: fonts.display, letterSpacing: 0.4 },
-  match: { color: 'rgba(255,255,255,0.72)', fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  pill: { paddingHorizontal: 12, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.5)' },
+  match: { color: '#FFFFFF', fontSize: 12, lineHeight: 16, fontWeight: '700' },
   game: { flex: 1, paddingHorizontal: 8, paddingTop: 4 },
   mid: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 36 },
   none: { textAlign: 'center', color: 'rgba(255,255,255,0.85)', fontSize: 15, lineHeight: 22 },
   watch: { textAlign: 'center', color: 'rgba(255,255,255,0.75)', fontSize: 13, lineHeight: 18, paddingVertical: 14 },
   waitBox: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  waitName: { color: GOLD.light, fontSize: 38, lineHeight: 46, fontFamily: fonts.display, letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 8 },
+  chair: { width: 150, height: 150 },
+  waitTag: { alignItems: 'center', marginTop: -6, paddingHorizontal: 20, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(15,4,10,0.66)' },
+  waitName: { color: GOLD.light, fontSize: 22, lineHeight: 28, fontFamily: fonts.display },
   waitDock: { gap: 12, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 12 },
   waitText: { textAlign: 'center', color: 'rgba(255,255,255,0.82)', fontSize: 14, lineHeight: 19, fontWeight: '600' },
   say: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: 'rgba(20,6,13,0.95)', borderWidth: 1, borderColor: GOLD.mid, zIndex: 25 },

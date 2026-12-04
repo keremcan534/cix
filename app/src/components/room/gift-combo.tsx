@@ -4,7 +4,7 @@
 // every time. When the line closes, the wheel goes away. The room sends each repeat the usual way (the server
 // prices it); a send that fails takes the wheel away. Visual only: it never touches seats, the mic or the voice
 // connection.
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,7 +17,9 @@ const S = 76;
 const W = 4;
 const LINE = semantic.money;
 
-export function GiftCombo({
+/** Drawn again only when its own props change (a tap on it draws the whole room). */
+export const GiftCombo = memo(GiftComboView);
+function GiftComboView({
   giftId,
   emoji,
   name,

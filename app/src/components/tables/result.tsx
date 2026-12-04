@@ -2,12 +2,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { EdgeLight } from '@/components/fx/surface';
 import { Photo } from '@/components/photo';
-import { GOLD, RIM, TONE } from '@/components/tables/art';
-import { GlassButton, GoldButton, GoldRain, useSecondsLeft, useTableFx } from '@/components/tables/kit';
+import { ART, GOLD, RIM, TONE } from '@/components/tables/art';
+import { BotFace, GlassButton, GoldButton, GoldRain, useSecondsLeft, useTableFx } from '@/components/tables/kit';
 import { Tile } from '@/components/tables/pieces';
 import { Text } from '@/components/text';
 import { okeyFace } from '@/lib/tables/tiles';
@@ -49,7 +49,8 @@ function lines(t: GameTable): string[] {
   return [0, 1].map((s) => `${side(s)}: kart ${r.cards[s]} · çok kart ${r.most[s]} · pişti ${r.pisti[s]} = ${r.total[s]}`);
 }
 
-export function Result({ t, onAgain, onLeave, busy }: { t: GameTable; onAgain: () => void; onLeave: () => void; busy: boolean }) {
+/** `top`: where it starts, under the table's bar, which stays usable (put the table away, its menu). */
+export function Result({ t, top = 0, onAgain, onLeave, busy }: { t: GameTable; top?: number; onAgain: () => void; onLeave: () => void; busy: boolean }) {
   const { height } = useWindowDimensions();
   const { fx, still } = useTableFx();
   const [v] = useState(() => new Animated.Value(still ? 1 : 0));
@@ -57,13 +58,15 @@ export function Result({ t, onAgain, onLeave, busy }: { t: GameTable; onAgain: (
     if (!still) Animated.spring(v, { toValue: 1, friction: 7, tension: 70, useNativeDriver: true }).start();
   }, [v, still]);
   const left = useSecondsLeft(t.done ? null : t.endsAt);
+  // A short phone (360 × 640): a smaller cup leaves the scores room.
+  const short = height - top < 640;
   const seated = t.mySeat >= 0;
   const won = seated && t.winners.includes(t.mySeat);
   const order = t.seats.map((_, i) => i).sort((a, b) => t.scores[b] - t.scores[a]);
   const finish = t.game === 'okey' ? t.pub?.finish : null;
   const okey = t.game === 'okey' && t.pub ? okeyFace(t.pub.indicator) : 0;
   return (
-    <View style={r.scrim}>
+    <View style={[r.scrim, { top }]}>
       {won && fx && <GoldRain height={height} />}
       <Animated.View style={[r.cardBox, { opacity: v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }]}>
         <LinearGradient colors={RIM} locations={[0, 0.3, 0.75, 1]} style={r.rim}>
@@ -71,10 +74,10 @@ export function Result({ t, onAgain, onLeave, busy }: { t: GameTable; onAgain: (
             <LinearGradient colors={['#4A1430', '#200A16', '#12060C']} style={StyleSheet.absoluteFill} />
             <LinearGradient colors={[`${TONE[t.game].light}55`, 'rgba(0,0,0,0)']} style={r.top} />
             <EdgeLight strength={0.5} />
-            <Ionicons name={won ? 'trophy' : t.done ? 'ribbon' : 'flag'} size={38} color={GOLD.base} style={{ alignSelf: 'center' }} />
+            <Image source={won || t.done ? ART.trophy : ART.rosette} fadeDuration={0} style={[r.prize, short && r.prizeShort]} />
             <Text style={r.title}>{title(t)}</Text>
             <Text style={r.sub}>{t.done ? 'Oyun bitti' : matchText(t)}</Text>
-            <ScrollView style={{ flexGrow: 0, maxHeight: Math.max(180, height * 0.46) }} contentContainerStyle={{ gap: 8 }}>
+            <ScrollView style={{ flexGrow: 0, maxHeight: Math.max(150, (height - top) * (short ? 0.5 : 0.42)) }} contentContainerStyle={{ gap: 8 }}>
               {finish && finish.melds.length > 0 && (
                 <View style={r.melds}>
                   {finish.melds.map((m, i) => (
@@ -97,9 +100,11 @@ export function Result({ t, onAgain, onLeave, busy }: { t: GameTable; onAgain: (
                 return (
                   <View key={i} style={[r.row, t.winners.includes(i) && r.rowWon]}>
                     <Text style={r.place}>{at + 1}</Text>
-                    {who?.bot || !who ? (
+                    {who?.bot ? (
+                      <BotFace seat={i} size={36} />
+                    ) : !who ? (
                       <View style={[r.face, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#3B3042' }]}>
-                        <Ionicons name={who ? 'hardware-chip' : 'person-outline'} size={15} color={GOLD.light} />
+                        <Ionicons name="person-outline" size={15} color={GOLD.light} />
                       </View>
                     ) : (
                       <Photo uri={who.avatarUrl ?? undefined} kind="face" style={r.face} />
@@ -143,10 +148,12 @@ const r = StyleSheet.create({
   line: { textAlign: 'center', color: '#FFFFFF', fontSize: 13, lineHeight: 18, fontWeight: '600' },
   melds: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   meld: { flexDirection: 'row', gap: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 10, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 10, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
   rowWon: { borderColor: GOLD.base, backgroundColor: 'rgba(242,199,110,0.14)' },
   place: { width: 18, color: GOLD.base, fontSize: 14, lineHeight: 18, fontFamily: fonts.display },
-  face: { width: 30, height: 30, borderRadius: 15 },
+  face: { width: 36, height: 36, borderRadius: 18 },
+  prize: { width: 92, height: 92, alignSelf: 'center' },
+  prizeShort: { width: 60, height: 60 },
   name: { flex: 1, color: '#FFFFFF', fontSize: 14, lineHeight: 18, fontWeight: '700' },
   got: { color: '#7DEBB4', fontSize: 13, lineHeight: 17, fontWeight: '800' },
   score: { minWidth: 34, textAlign: 'right', color: GOLD.light, fontSize: 18, lineHeight: 22, fontFamily: fonts.display },

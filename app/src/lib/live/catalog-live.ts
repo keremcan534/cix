@@ -35,7 +35,7 @@ import { useSyncExternalStore } from 'react';
 import { BOND_KINDS, BOND_LEVELS, type BondKind, type BondKindInfo } from '@/data/bonds';
 import { GIFTS_PAUSED } from '@/data/gifts-paused';
 import { GIFTS, isBondGift, type Gift, type GiftCat } from '@/data/mock';
-import { RULES, type Rules } from '@/data/rules';
+import { RULES, usd, type Rules } from '@/data/rules';
 import { bondLookAt, parseBondLooks, type BondLook, type BondLooks } from '@/lib/bond-looks';
 import { selfExchangeRate } from '@/lib/coins-bank';
 import { parseLiveEmoji, type LiveEmoji } from '@/lib/emoji-live-core';
@@ -43,6 +43,7 @@ import { parseLiveLevels, type LiveLevels } from '@/lib/levels-live-core';
 import { mergeShop, parseLiveShop, type LiveShop } from '@/lib/shop-live-core';
 import { BOSS_SEAT_MIN_LEVEL, COSMETICS, MIC_PERMISSION_MIN_LEVEL, memberLimit, setLiveCosmetics } from '@/data/catalog';
 import { setLiveSeatColors } from '@/data/seat-colors';
+import { parseRoomBgs, setLiveRoomBgs, type LiveRoomBg } from '@/data/room-bgs';
 import { APP_MARKS, parseMarkRules, type GiftMark, type MarkKind, type MarkRules } from '@/lib/profile-marks';
 import { setServerNow } from '@/lib/sanction-time';
 import { parseFxList, type FxVideo } from '@/lib/fx-videos-core';
@@ -109,6 +110,9 @@ export type LiveCatalog = {
   marks: MarkRules | null;
   /** Bağ işaretleri as staff designed them level by level (bondlooks=1); absent from an older server or with none: the app's own marks. */
   bondLooks?: BondLooks;
+  /** Oda Süslemesi's backgrounds as Mağaza › Oda arka planı has them (roombg=1, data/room-bgs); null from an older
+   *  server: the app's own. (Absent only in a copy an older app kept.) */
+  roomBgs?: LiveRoomBg[] | null;
   /** The gifts the server marks global (Global hediye, lib/global-gift-core); absent when none. */
   global?: string[];
   /** The gifts the server marks "Yakında" (greyed on their shelf, not sent); absent when none. */
@@ -187,7 +191,8 @@ export function parseRemoteGifts(list: unknown): RemoteGift[] {
     const name = typeof g.name === 'string' ? g.name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
     const price = g.price;
     const cat = CATS.find((c) => c === g.cat);
-    if (!name || !cat || typeof price !== 'number' || !Number.isSafeInteger(price) || price < 1 || price > PRICE_MAX) continue;
+    // 0: Ücretsiz hediye (the server lists it only for this app, free=1).
+    if (!name || !cat || typeof price !== 'number' || !Number.isSafeInteger(price) || price < 0 || price > PRICE_MAX) continue;
     if (typeof g.icon !== 'string' || !ICON_URL.test(g.icon)) continue;
     const svip = typeof g.minSvip === 'number' && Number.isInteger(g.minSvip) && g.minSvip > 0 && g.minSvip <= 15 ? g.minSvip : 0;
     // Rütbe shelf: its lowest tier (1–5); one without a readable tier isn't offered (the server would refuse it).
@@ -214,7 +219,7 @@ export function parseAppGifts(list: unknown): Record<string, AppGiftEdit> {
     const base = typeof g.id === 'string' ? COMPILED.get(g.id) : undefined;
     if (!base || g.custom === true || Object.hasOwn(out, base.id)) continue;
     const name = typeof g.name === 'string' ? g.name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
-    const price = typeof g.price === 'number' && Number.isSafeInteger(g.price) && g.price >= 1 && g.price <= PRICE_MAX ? g.price : base.price;
+    const price = typeof g.price === 'number' && Number.isSafeInteger(g.price) && g.price >= 0 && g.price <= PRICE_MAX ? g.price : base.price;
     const cat = CATS.find((c) => c === g.cat) ?? base.cat ?? 'hot';
     const svip = typeof g.minSvip === 'number' && Number.isInteger(g.minSvip) && g.minSvip >= 0 && g.minSvip <= 15 ? g.minSvip : (base.minSvip ?? 0);
     const emoji = typeof g.emoji === 'string' && g.emoji.trim() && g.emoji.length <= 16 ? g.emoji.trim() : base.emoji;
@@ -315,6 +320,7 @@ export function parseLiveCatalog(raw: unknown): LiveCatalog {
     rooms: parseRoomNumbers(r.rooms),
     marks: parseMarkRules(r.marks, r.gifts),
     ...looksOf(r.bondLooks),
+    ...roomBgsOf(r.roomBgs),
     ...globalOf(parseGlobalIds(r.gifts)),
     ...soonOf(parseSoonIds(r.gifts)),
     ...relOf(parseRelGifts(r.gifts)),
@@ -337,6 +343,7 @@ const looksOf = (raw: unknown) => {
   const looks = parseBondLooks(raw);
   return looks ? { bondLooks: looks } : {};
 };
+const roomBgsOf = (raw: unknown) => ({ roomBgs: parseRoomBgs(raw) });
 
 type Saved = LiveCatalog & { fetchedAt: number };
 /** The copy kept on the phone ({v, giftIds, packs, campaign, usdTry, fetchedAt}); null when broken. */
@@ -376,6 +383,7 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
       rooms: parseRoomNumbers(r.rooms),
       marks: parseMarkRules(r.marks),
       ...looksOf(r.bondLooks),
+      ...roomBgsOf(r.roomBgs),
       ...globalOf(parseGlobalIds(Array.isArray(r.global) ? r.global.map((id) => ({ id, global: true })) : null)),
       ...soonOf(parseSoonIds(Array.isArray(r.soon) ? r.soon.map((id) => ({ id, soon: true })) : null)),
       ...relOf(parseRelGifts(r.relGifts)),
@@ -387,8 +395,9 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
     // And one whose shop came before the seat colors did (no seats): a room's color the panel added would be silver.
     // And one from before Profil izleri (no marks): Kaka and Su would stay off its shelf until it was old.
     // And one from before the mark kinds (marks without kinds): an uploaded overlay would wait until it was old.
+    // And one from before the rooms' backgrounds (no roomBgs): a background the panel added would wait until it was old.
     fetchedAt:
-      'fx' in r && 'shelf' in r && 'levels' in r && 'shop' in r && (r.shop === null || 'seats' in obj(r.shop)) && 'marks' in r && (r.marks === null || 'kinds' in obj(r.marks)) && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt)
+      'fx' in r && 'shelf' in r && 'levels' in r && 'shop' in r && (r.shop === null || 'seats' in obj(r.shop)) && 'marks' in r && (r.marks === null || 'kinds' in obj(r.marks)) && 'roomBgs' in r && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt)
         ? r.fetchedAt
         : 0,
   };
@@ -525,6 +534,9 @@ export function liveRules(c: LiveCatalog | null = current): Rules {
   return rulesMemo.rules;
 }
 
+/** Diamonds in USD ("$1.25") at the server's diamond value (Canlı ayarlar › diamonds_per_usd); the app's own in the demo. */
+export const liveUsd = (diamonds: number, c: LiveCatalog | null = current) => usd(diamonds, liveRules(c).diamondsPerUsd);
+
 /** The running campaign, or null. One that has ended by this phone's clock is not shown any more. */
 export function activeCampaign(now = Date.now(), c: LiveCatalog | null = current): LiveCampaign | null {
   const k = c?.campaign;
@@ -563,6 +575,8 @@ const publish = (next: LiveCatalog) => {
   // seat colors (data/seat-colors).
   setLiveCosmetics(next.shop ? mergeShop(COSMETICS, next.shop) : null);
   setLiveSeatColors(next.shop?.seats ?? null);
+  // The rooms' backgrounds' names and pictures (data/room-bgs).
+  setLiveRoomBgs(next.roomBgs ?? null);
   listeners.forEach((l) => l());
 };
 // Storage failures never matter here: the next answer replaces the copy.
@@ -609,7 +623,8 @@ export function fetchLiveCatalog(): Promise<unknown> {
       // marks=1&marks=2: Profil izleri with the kinds and minutes (Muzip hediyeler); a server before kinds reads the
       // first and answers as for the G7 app (hours, no kinds: the app's own pictures and the gifts' badges).
       // bondlooks=1: Bağ işaretleri as staff designed them (server/api/bond-looks.mjs).
-      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1`, { signal: ctrl.signal });
+      // roombg=1: the rooms' backgrounds as Mağaza › Oda arka planı has them (server/api/room-bgs.mjs).
+      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1&roombg=1`, { signal: ctrl.signal });
       if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
       const body: unknown = await res.json();
       fetchedAt = Date.now();

@@ -1,9 +1,9 @@
 // The emoji panel's tabs and its memory on this phone (components/EmojiPanel, in rooms and chats).
 //
-//  - Tabs, under three headings (owners, 25 Nov 2026): Sabit, what everyone has: Emoji (the Duygular faces, then Müzik
-//    and, in a room, Hamle); Favoriler, right beside it; VIP: every sticker pack sold in the shop or opened by VIP, all
-//    "Yakında" for now (a pack someone already has stays theirs). Hareketli is gone from the panel. Temel is retired
-//    (data/catalog).
+//  - Tabs, under three headings in this order (owners, 4 Dec 2026: Favoriler, Sabit, VIP, Sahne, Penguen, Emoji):
+//    Favoriler; Sabit, with Sahne (a room's), Penguen, any free pack added later, and Emoji (the Duygular faces, then
+//    Müzik and, in a room, Hamle); VIP: every other pack sold in the shop or opened by VIP, "Yakında" for now (a pack
+//    someone already has stays theirs). Hareketli is gone from the panel. Temel is retired (data/catalog).
 //  - The tab it was last on: the panel opens there again (one a panel doesn't have, a chat's Hareketli say, opens Emoji).
 //  - How often each item was picked: Favoriler shows the most used first (equal counts: the latest first).
 //
@@ -42,22 +42,26 @@ export const emojiTabPacks = (room: boolean, packs: readonly StickerPack[] = STI
 
 /** VIP's packs are "Yakında" (owners, 25 Nov 2026): shown, not sold or opened; one someone already has stays theirs. */
 export const VIP_SOON = true;
-/** The panel's tabs: Sabit, Favoriler, VIP. `room`: a room's panel (Hamle); a chat's has none. */
+/** With a server its own word decides (Yönetim › Emojiler opens one pack); without one all of VIP's are. */
+export const packSoon = (p: StickerPack, kind: PanelKind, live: boolean) => (live || p.stage ? !!p.soon : VIP_SOON && kind === 'vip');
+/** The panel's tabs: Favoriler, Sabit, VIP. `room`: a room's panel (Hamle); a chat's has none. */
 export function panelTabs(room: boolean, packs: readonly StickerPack[] = STICKER_PACKS): PanelTab[] {
   const shown = packs.filter((p) => !p.retired && p.stickers.length > 0 && (!p.roomOnly || room) && !inEmojiTab(p.id));
   // A Sahne pack stays by the Emoji tab even when it is sold: it isn't one of VIP's "Yakında" packs.
-  const vip = (p: StickerPack) => isVipPack(p) && !p.stage;
+  // Nor is Penguen, which is open.
+  const vip = (p: StickerPack) => isVipPack(p) && !p.stage && p.id !== 'penguen';
+  const order = (p: StickerPack) => (p.stage ? 0 : p.id === 'penguen' ? 1 : 2);
   return [
-    { id: 'emoji', kind: 'sabit' },
-    // A free pack added later gets a tab of its own here.
-    ...shown.filter((p) => !vip(p)).map((pack) => ({ id: pack.id, kind: 'sabit' as const, pack })),
     { id: 'fav', kind: 'fav' },
+    // A free pack added later gets a tab of its own here.
+    ...shown.filter((p) => !vip(p)).sort((a, b) => order(a) - order(b)).map((pack) => ({ id: pack.id, kind: 'sabit' as const, pack })),
+    { id: 'emoji', kind: 'sabit' },
     ...shown.filter(vip).map((pack) => ({ id: pack.id, kind: 'vip' as const, pack })),
   ];
 }
 
-/** The tab to open: the saved one when this panel has it, else the first (Emoji). */
-export const openTab = (saved: string | null | undefined, tabs: readonly PanelTab[]) => tabs.find((t) => t.id === saved) ?? tabs[0];
+/** The tab to open: the saved one when this panel has it, else Emoji. */
+export const openTab = (saved: string | null | undefined, tabs: readonly PanelTab[]) => tabs.find((t) => t.id === saved) ?? tabs.find((t) => t.id === 'emoji') ?? tabs[0];
 
 // --- Favoriler ------------------------------------------------------------------------------------------
 /** Picks by item: how many, and when the last one was (ms). A sticker is its token (lib/stickers), Hareketli animKey. */

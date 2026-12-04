@@ -77,6 +77,8 @@ const STICKER_SORT = new Map(STICKER_PACKS.flatMap((p) => p.stickers.map((s, i) 
 /** rev: the largest emoji_rev in use (0: none yet); packs and stickers: id → the row as viewOf reads it. */
 /** The app's sold packs start "Yakında" (owners, 25 Nov 2026); PACKS_SOON=0 sells them as before (the tests' server). */
 const PACKS_SOON = env.PACKS_SOON !== '0';
+/** Whether one of the app's own packs waits as "Yakında" until staff open it. Penguen is on sale (3 Dec 2026, 203). */
+const packSoon = (p) => PACKS_SOON && p.id !== 'penguen' && (p.price > 0 || !!p.minVip);
 let snap = { rev: 0, packs: new Map(), stickers: new Map() };
 
 const packRow = (r) =>
@@ -155,7 +157,7 @@ const appPackOf = (base, o) => ({
   minVip: o?.minVip ?? base.minVip,
   enabled: o?.enabled ?? !base.retired,
   // Yakında (owners, 25 Nov 2026): every pack sold in Çarşı or opened by VIP starts so (PACKS_SOON=0: none, the tests).
-  soon: o?.soon ?? (PACKS_SOON && (base.price > 0 || !!base.minVip)),
+  soon: o?.soon ?? packSoon(base),
   sort: o?.sort ?? PACK_SORT.get(base.id),
   roomOnly: base.roomOnly,
   stage: base.stage,
@@ -445,7 +447,7 @@ function packView(p, owned) {
     // The free packs drawn inside the emoji panel's Emoji tab (Duygular, Müzik, Hamle) rather than a tab of their own.
     emojiTab: EMOJI_TAB_PACKS.includes(p.id),
     owners: owned.get(`pack-${p.id}`) ?? 0,
-    ...(base ? { original: { name: base.name, price: base.price, minVip: base.minVip, enabled: !base.retired, soon: PACKS_SOON && (base.price > 0 || !!base.minVip) }, changed: packChanged(p.row) } : {}),
+    ...(base ? { original: { name: base.name, price: base.price, minVip: base.minVip, enabled: !base.retired, soon: packSoon(base) }, changed: packChanged(p.row) } : {}),
     stickers: p.stickers.map(stickerView),
     updatedAt: p.row?.updatedAt ?? null,
   };
@@ -494,7 +496,7 @@ export const emojiRoutes = {
     const price = priceOf(b.price);
     const minVip = vipOf(b.minVip);
     const enabled = b.enabled === undefined ? true : enabledOf(b.enabled);
-    // A Sahne pack: room only, sent from a mic; set when it is made and never changed.
+    // A Sahne pack: room only, sent from a mic; set when it is made (changeable later: packs/update).
     if (b.stage !== undefined && typeof b.stage !== 'boolean') throw new HttpError(400, 'Sahne paketi: evet ya da hayır olmalı');
     packNameFree(name, null);
     if (allPacks().length >= EMOJI_LIMITS.packsMax) throw new HttpError(400, `En çok ${EMOJI_LIMITS.packsMax} paket olabilir`);
@@ -535,13 +537,25 @@ export const emojiRoutes = {
     }
     if (b.minVip !== undefined) cols.min_vip = as(vipOf(b.minVip), base?.minVip);
     if (b.enabled !== undefined) cols.enabled = as(enabledOf(b.enabled), base ? !base.retired : undefined);
-    if (b.soon !== undefined) cols.soon = as(enabledOf(b.soon), base ? PACKS_SOON && (base.price > 0 || !!base.minVip) : undefined);
+    if (b.soon !== undefined) cols.soon = as(enabledOf(b.soon), base ? packSoon(base) : undefined);
+    // Sahne (owners, 4 Dec 2026: changeable after it is made): an admin's pack only (the app's own are compiled); made
+    // Sahne only while every sticker in it is a Lottie one (it plays once on the mic), checked under the pack's lock.
+    let stage;
+    if (b.stage !== undefined) {
+      if (typeof b.stage !== 'boolean') throw new HttpError(400, 'Sahne paketi: evet ya da hayır olmalı');
+      if (base) throw new HttpError(400, 'Uygulamanın kendi paketinin Sahne ayarı değişmez');
+      if (b.stage !== !!cur.stage) cols.stage = stage = b.stage ? true : null;
+    }
     if (!Object.keys(cols).length) throw new HttpError(400, 'Değişiklik yok');
     await saving(() =>
       tx(async (c) => {
         if (base) await appPackRows(c, [id], a.id);
         const r = (await c.query('SELECT * FROM emoji_packs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
         if (!r) throw new HttpError(404, 'Paket bulunamadı');
+        if (stage) {
+          const odd = await c.query("SELECT 1 FROM emoji_stickers WHERE pack_id = $1 AND deleted_at IS NULL AND art_kind IS DISTINCT FROM 'lottie' LIMIT 1", [id]);
+          if (odd.rowCount) throw new HttpError(400, 'Sahne paketinde yalnız Lottie (JSON) çıkartmalar olur: önce diğerlerini taşıyın ya da silin');
+        }
         const next = await setRow(c, 'emoji_packs', id, cols, a.id);
         await audited(c, a, 'emoji.pack_update', { pack: id, before: auditOf(r), after: auditOf(next) }, req);
       }),
@@ -572,7 +586,11 @@ export const emojiRoutes = {
     return { pack: await onePack(id) };
   },
 
-  /** An admin's pack nobody owns: gone with its stickers (their pictures too); the app's stickers in it go home. */
+  /**
+   * An admin's pack: gone with its stickers (their pictures too); the app's stickers in it go home. One people bought
+   * goes too since 4 Dec 2026 (owners: no limits in the panel): each buyer gets what they paid back (economy.mjs
+   * refundOwners) and hears it; the stickers they sent stay in the messages.
+   */
   async 'POST /api/admin/emoji/packs/delete'(req) {
     const a = await admin(req);
     writeLimit(a);
@@ -580,12 +598,15 @@ export const emojiRoutes = {
     if (typeof b.id === 'string' && PACKS_BY_ID.has(b.id)) throw new HttpError(400, 'Uygulamanın kendi paketi silinemez: kapatabilir ya da orijinaline döndürebilirsin');
     const id = packId(b.id);
     livePack(id);
-    const n = (await owners()).get(`pack-${id}`) ?? 0;
-    if (n) throw new HttpError(409, `Bu paketi ${fmt(n)} kişi aldı: silinemez, kapatabilirsin (aldıkları çıkartmalar mesajlarda görünmeye devam eder)`);
+    const { refundNotices, refundOwners } = await import('./economy.mjs');
     const drop = [];
+    let back = { people: 0, coins: 0, paid: [] };
+    let name = id;
     await tx(async (c) => {
       const r = (await c.query('SELECT * FROM emoji_packs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!r) throw new HttpError(404, 'Paket bulunamadı');
+      name = r.name;
+      back = await refundOwners(c, `pack-${id}`, { name: r.name, actor: a.id });
       await c.query("UPDATE emoji_packs SET deleted_at = now(), enabled = false, updated_by = $2, updated_at = now(), rev = nextval('emoji_rev') WHERE id = $1", [id, a.id]);
       const s = await c.query(
         "UPDATE emoji_stickers SET deleted_at = now(), enabled = false, art_url = NULL, art_kind = NULL, updated_by = $2, updated_at = now(), rev = nextval('emoji_rev') WHERE pack_id = $1 AND NOT builtin AND deleted_at IS NULL RETURNING id",
@@ -593,11 +614,12 @@ export const emojiRoutes = {
       );
       drop.push(...[...snap.stickers.values()].filter((x) => s.rows.some((y) => y.id === x.id)).map((x) => x.art?.url));
       await c.query("UPDATE emoji_stickers SET pack_id = NULL, sort = NULL, updated_by = $2, updated_at = now(), rev = nextval('emoji_rev') WHERE pack_id = $1 AND builtin", [id, a.id]);
-      await audited(c, a, 'emoji.pack_delete', { pack: id, before: auditOf(r), stickers: s.rows.map((x) => x.id) }, req);
+      await audited(c, a, 'emoji.pack_delete', { pack: id, before: auditOf(r), stickers: s.rows.map((x) => x.id), refunded: { people: back.people, coins: back.coins } }, req);
     });
     removeFiles(drop.filter(Boolean));
     await after();
-    return { deleted: true };
+    await refundNotices(back.paid, { name, key: `pack-${id}` });
+    return { deleted: true, refunded: { people: back.people, coins: back.coins } };
   },
 
   /** The packs' order: each id's place is its index in `ids` (lower first); the app's and the admins' together. */

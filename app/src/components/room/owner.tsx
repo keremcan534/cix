@@ -12,9 +12,10 @@ import { Art, type ArtName } from '@/components/Art';
 import { GiftArt } from '@/components/GiftArt';
 import { ArtText, ROOM_ICON_ART, ROOM_THEME_ART, ROOM_TYPE_ART, roomLevelArt } from '@/components/RoomArt';
 import type { ModLog } from '@/components/room/community';
+import { ServerModLog } from '@/components/room/server-modlog';
 import type { RoomLook } from '@/components/room/decor';
 import { RoomMembersSection } from '@/components/room/members';
-import { PkPoints, SeatReaction, type SeatReactionData } from '@/components/room/parts';
+import { PkPoints, SeatReactionOf, type SeatReactions } from '@/components/room/parts';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Avatar } from '@/components/ui';
 import {
@@ -48,6 +49,7 @@ import type { Result } from '@/lib/room-presence';
 import { useSheetMax } from '@/lib/sheet-space';
 import { PK_LINE } from '@/lib/seat-fit';
 import { compact } from '@/lib/compact';
+import { MotionCover } from '@/lib/motion-scope';
 import type { MyRoom } from '@/store';
 import { SCRIM, colors, edge } from '@/theme';
 import { Photo } from '@/components/photo';
@@ -840,6 +842,7 @@ export function RoomSettingsScreen({
   look,
   bossCfg = BOSS_SEAT_DEFAULTS,
   info,
+  serverLogRoom,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -872,6 +875,8 @@ export function RoomSettingsScreen({
   look?: RoomLook;
   /** The Patron koltuğu's numbers (a server room: as the server says; the demo: lib/patron-seat's defaults). */
   bossCfg?: BossCfg;
+  /** A server room: Oda günlüğü shows the server's log of every staff member (components/room/server-modlog). */
+  serverLogRoom?: string;
 }) {
   const [picker, setPicker] = useState<Picker>(null);
   const close = () => setPicker(null);
@@ -891,6 +896,7 @@ export function RoomSettingsScreen({
   if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <MotionCover>
       <SafeAreaView style={{ flex: 1, backgroundColor: '#1C1B22' }}>
         <View style={styles.topBar}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Ayarlardan geri">
@@ -1162,15 +1168,22 @@ export function RoomSettingsScreen({
       </BottomSheet>
 
       <BottomSheet visible={picker === 'log'} onClose={close} title="Oda günlüğü">
-        {modLog.length === 0 && <Text style={styles.dim}>Bu oturumda kayıt yok. Susturma, indirme, çıkarma, yönetici atama ve ayar değişiklikleri burada görünür.</Text>}
-        {modLog.map((l) => (
-          <Text key={l.id} style={styles.dim}>
-            {l.time} · {l.actor} · {l.action} → {l.target}
-            {l.reason ? ` (${l.reason})` : ''}
-          </Text>
-        ))}
+        {serverLogRoom ? (
+          visible && picker === 'log' && <ServerModLog key={serverLogRoom} roomId={serverLogRoom} />
+        ) : (
+          <>
+            {modLog.length === 0 && <Text style={styles.dim}>Bu oturumda kayıt yok. Susturma, indirme, çıkarma, yönetici atama ve ayar değişiklikleri burada görünür.</Text>}
+            {modLog.map((l) => (
+              <Text key={l.id} style={styles.dim}>
+                {l.time} · {l.actor} · {l.action} → {l.target}
+                {l.reason ? ` (${l.reason})` : ''}
+              </Text>
+            ))}
+          </>
+        )}
       </BottomSheet>
 
+      </MotionCover>
     </Modal>
   );
 }
@@ -1266,7 +1279,7 @@ export function BossSeat({
   talkers,
   onPress,
   mini,
-  reaction,
+  reactions,
   still,
   anchor,
   pkPoints,
@@ -1278,7 +1291,7 @@ export function BossSeat({
   /** Küçült: a small gold ring in the mic strip (`size` its avatar, `width` its slot). */
   mini?: { size: number; width: number };
   /** The holder's emoji, played over their photo like on any mic. */
-  reaction?: SeatReactionData;
+  reactions?: SeatReactions;
   still?: boolean;
   /** The ring's view, for what flies to or from this seat (measured like the numbered mics). */
   anchor?: (v: HostInstance | null) => void;
@@ -1300,7 +1313,7 @@ export function BossSeat({
               <Image source={ROOM_ICON_ART.bossSeat} style={{ width: mini.size * 0.72, height: mini.size * 0.72 }} />
             </View>
           )}
-          {reaction && u && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} loop={reaction.loop} size={mini.size} room={mini.width} still={still} />}
+          {reactions && u && userId && <SeatReactionOf reactions={reactions} userId={userId} size={mini.size} room={mini.width} still={still} />}
         </LinearGradient>
         </View>
         <Text style={[styles.bossTag, { fontSize: 9, paddingHorizontal: 2 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
@@ -1320,7 +1333,7 @@ export function BossSeat({
             <Image source={ROOM_ICON_ART.bossSeat} style={{ width: 46, height: 46 }} />
           </View>
         )}
-        {reaction && u && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} loop={reaction.loop} size={62} room={96} still={still} />}
+        {reactions && u && userId && <SeatReactionOf reactions={reactions} userId={userId} size={62} room={96} still={still} />}
       </LinearGradient>
       </View>
       <Text style={styles.bossTag}>PATRON</Text>

@@ -11,7 +11,7 @@ import { ActionSheet } from '@/components/ActionSheet';
 import { Art, type ArtName } from '@/components/Art';
 import { FloatIcon } from '@/components/fx/float';
 import { SCENES } from '@/components/fx/scenes';
-import { Backdrop, DepthCard, EdgeLight, Glass, Gloss, PressableScale, Shine, glow } from '@/components/fx/surface';
+import { Backdrop, DepthCard, EdgeLight, Glass, Gloss, PressableScale, Shine, StillRow, glow } from '@/components/fx/surface';
 import { LUXE_ROUND, LuxeFace, luxeMinWidth } from '@/components/luxe-face';
 import { icon3dSource } from '@/components/Icon3D';
 import { SimilarityChip } from '@/components/similarity';
@@ -177,6 +177,8 @@ export default function RoomsScreen() {
       <Backdrop scene={SCENES.home} />
       <FlatList
         data={main === 'rec' ? recRooms : mineRooms}
+        // Two screens ahead and behind are plenty; the default keeps ten each way drawn.
+        windowSize={7}
         keyExtractor={(r) => r.id}
         contentContainerStyle={{ gap: 8, paddingTop: headerH + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 96 }}
         scrollIndicatorInsets={{ top: headerH }}
@@ -538,7 +540,9 @@ const RoomRow = memo(function RoomRow({
           <Shine delay={900} every={6400} />
         </DepthCard>
       ) : (
-        <DepthCard style={styles.roomCard}>{content}</DepthCard>
+        <StillRow>
+          <DepthCard style={styles.roomCard}>{content}</DepthCard>
+        </StillRow>
       )}
     </PressableScale>
   );

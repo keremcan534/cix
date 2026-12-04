@@ -34,6 +34,11 @@ beklenir. Eski APK bunu görmez.
   eşleşir; kimse vermezse yalnız biter (`lib/stage-emoji.ts`, oda sinyali `duet`). Karşılık vermek ücretsizdir.
 - Bir animasyonun sahibi olmak telefonda denetlenir (öbür çıkartmalar gibi); satın alma ve fiyat sunucudadır.
 
+**Penguen** (3 Aralık 2026): satışta (fiyatı paneldeki; ilk hâli 150 jeton). 24 çıkartmanın hepsi dokuz çizilmiş pozdur
+(`components/sprite-sticker.tsx`); mikrofonda ve emoji panelinde Sahne boyunda çizilir (`lib/stage-emoji.ts isBigArt`), çalma
+süresi ve yeri (oda, sohbet) değişmedi. Yeniden "Yakında" yapmak ya da fiyatını değiştirmek Yönetim › Emojiler'dendir. Daha
+eski APK eski çizimi gösterir; emoji panelinde "Yakında" yazar, Çarşı'dan alınır.
+
 Hamle odanın kendi paketidir (her çıkartması mikrofonlarda bir şey yapar): fiyat alamaz, ona çıkartma eklenmez.
 
 **Çıkartma:** ad (1–24), emoji (yazı satırlarında ve resmin çizilemediği yerde görünür), resim, paketi (başka pakete
@@ -49,8 +54,9 @@ kurallarıyla).
 **Orijinaline dön:** uygulamanın paketi ya da çıkartması (ya da tek bir alanı) uygulamadaki haline döner; yüklenen resim
 depodan silinir. Sırası, istenmedikçe yerinde kalır.
 
-**Silme:** yalnız yöneticinin eklediği. Bir paketi alan biri varsa paket silinmez, kapatılır (alanlar çıkartmalarını
-mesajlarda görmeye devam eder). Silinen çıkartma, gönderildiği mesajlarda emojisi ve adıyla görünür.
+**Silme:** yalnız yöneticinin eklediği. Alınmış paket de silinir (4 Aralık 2026): alan herkese ödediği jeton iade edilir
+ve haber gelir; gönderilmiş çıkartmalar mesajlarda görünmeye devam eder. Sahne ayarı sonradan değiştirilebilir (yalnız
+kendi paketiniz; Sahne için paketteki bütün çıkartmalar Lottie olmalı). Silinen çıkartma, gönderildiği mesajlarda emojisi ve adıyla görünür.
 
 ## Telefona nasıl gider
 

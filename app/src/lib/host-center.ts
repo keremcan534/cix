@@ -40,3 +40,30 @@ export const withdrawalCount = (live: boolean, server: { loaded: boolean; list: 
  * the same on every phone); the demo: the phone's own total (a live phone only sees the gifts that reached it).
  */
 export const levelPoints = (live: boolean, charmXp: number, totalDiamonds: number) => Math.max(0, Math.floor((live ? charmXp : totalDiamonds) || 0));
+
+/** My agency's commission this week as the server has it: `rate` 0–1 (paid on top of my diamonds), the level's name if shown. */
+export type AgencyCommission = { rate: number; name: string | null };
+
+/**
+ * The commission in my own GET /api/agency/me answer (`membership.commission`, Dec 2026). null when the server gave
+ * none or a malformed one (an older server, no membership, an agency not approved): the screen then shows no rate
+ * rather than a compiled one that may be wrong.
+ */
+export function agencyCommissionOf(membership: unknown): AgencyCommission | null {
+  if (!membership || typeof membership !== 'object') return null;
+  const c = (membership as { commission?: unknown }).commission;
+  if (!c || typeof c !== 'object') return null;
+  const { rate, name } = c as { rate?: unknown; name?: unknown };
+  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 || rate > 1) return null;
+  return { rate, name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 30) : null };
+}
+
+/**
+ * The agency's commission on the dashboard: live, the server's rate (none without it); the demo, the app's own.
+ * `amount`: the commission on `gifts` diamonds at that rate.
+ */
+export function commissionLine(live: boolean, server: AgencyCommission | null | undefined, demoRate: number, gifts: number): (AgencyCommission & { amount: number }) | null {
+  const c = live ? (server ?? null) : { rate: demoRate, name: null };
+  if (!c) return null;
+  return { rate: c.rate, name: c.name, amount: Math.round(Math.max(0, gifts) * c.rate) };
+}

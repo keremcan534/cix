@@ -735,7 +735,8 @@ export type DirectMessage = {
 };
 /** An event sent in a message (Etkinlik Merkezi "Arkadaşına gönder"); older servers never send it. */
 export type SharedEvent = { id: number; title: string | null; startsAt: string | null };
-export type ServerConversation = { user: UserCard; last: DirectMessage; unread: number };
+/** user.online / user.lastSeenAt: newer servers (Dec 2026), unchecked (lib/presence parses them). */
+export type ServerConversation = { user: UserCard & { online?: unknown; lastSeenAt?: unknown }; last: DirectMessage; unread: number };
 export type ServerLock = { id: number; amount: number; channel: string; channelLabel: string; unlockAt: string; createdAt: string; from: { id: string; name: string } | null; gift: { id: string; count: number } | null };
 export type ServerEarnings = { diamonds: number; withdrawable: number; locked: number; lockDays: { store: number; jeton: number }; locks: ServerLock[] };
 
@@ -846,6 +847,10 @@ export const updateRoom = (id: string, patch: RoomPatch) => call<{ room: ServerR
  * Oda Süslemesi and Oda Kapağı as the room's settings show them (server/api/room-decor.mjs; the demo builds the same
  * from its own state, lib/room-decor). `pick`: what is chosen over the free background ('custom', a paid sku or
  * null); `showing`: what the room draws now. `paid.items[].until`: owned until then; `custom.until`: the paid term.
+ * This app asks with bgs=2 (Mağaza › Oda arka planı, server/api/room-bgs.mjs): every background with its `name` and
+ * picture (`url`, null: the app's own art); a paid one's `days` null is for good and `owned` says the owner has it now;
+ * a free one's `onSale` false is no longer offered (the room that shows it keeps it). lib/room-decor parseRoomDecor
+ * makes an answer safe.
  */
 export type RoomDecor = {
   level: number;
@@ -854,21 +859,24 @@ export type RoomDecor = {
   bgId: string | null;
   pick: string | null;
   showing: RoomBackground;
-  free: { id: string; minLevel: number; open: boolean }[];
-  paid: { on: boolean; items: { sku: string; name: string; price: number; days: number; onSale: boolean; until: string | null }[] };
+  free: RoomDecorFree[];
+  paid: { on: boolean; items: RoomDecorPaid[] };
   custom: { on: boolean; price: number; days: number; until: string | null; url: string | null; changesLeft: number; removed: boolean };
   cover: { url: string | null };
 };
+export type RoomDecorFree = { id: string; minLevel: number; open: boolean; name?: string; url?: string | null; onSale?: boolean };
+export type RoomDecorPaid = { sku: string; name: string; price: number; days: number | null; onSale: boolean; until: string | null; owned?: boolean; url?: string | null };
 type DecorAnswer = { room: ServerRoom; decor: RoomDecor };
-export const roomDecor = (room: string) => call<{ decor: RoomDecor }>('GET', `/api/rooms/decor?room=${encodeURIComponent(room)}`).then((r) => r.decor);
+export const roomDecor = (room: string) => call<{ decor: RoomDecor }>('GET', `/api/rooms/decor?room=${encodeURIComponent(room)}&bgs=2`).then((r) => r.decor);
 /** A free background (`bgId` null: the theme's stage), or one of what the owner has: 'custom' or a paid sku. */
-export const pickRoomBackground = (room: string, pick: { pick: 'free'; bgId: string | null } | { pick: string }) => call<DecorAnswer>('POST', '/api/rooms/decor/pick', { room, ...pick });
-export const buyRoomBackground = (room: string, sku: string, price: number, ref: string) =>
-  call<DecorAnswer & { user: ServerUser; replay: boolean }>('POST', '/api/rooms/decor/buy', { room, sku, price, ref });
+export const pickRoomBackground = (room: string, pick: { pick: 'free'; bgId: string | null } | { pick: string }) => call<DecorAnswer>('POST', '/api/rooms/decor/pick', { room, ...pick, bgs: 2 });
+/** A paid background at the price and days the shelf showed (`days` null: for good): either moved is 409 price_changed. */
+export const buyRoomBackground = (room: string, sku: string, price: number, days: number | null, ref: string) =>
+  call<DecorAnswer & { user: ServerUser; replay: boolean }>('POST', '/api/rooms/decor/buy', { room, sku, price, days, bgs: 2, ref });
 /** The owner's own picture (already uploaded, kind 'roombg'): a purchase outside a term (`charged`), a free change inside one. */
 export const setRoomCustomBackground = (room: string, url: string, price: number, ref: string) =>
-  call<DecorAnswer & { user?: ServerUser; replay?: boolean; charged: boolean }>('POST', '/api/rooms/decor/custom', { room, url, price, ref });
-export const removeRoomCustomBackground = (room: string) => call<DecorAnswer>('POST', '/api/rooms/decor/custom/remove', { room });
+  call<DecorAnswer & { user?: ServerUser; replay?: boolean; charged: boolean }>('POST', '/api/rooms/decor/custom', { room, url, price, ref, bgs: 2 });
+export const removeRoomCustomBackground = (room: string) => call<DecorAnswer>('POST', '/api/rooms/decor/custom/remove', { room, bgs: 2 });
 /** Oda Kapağı: an uploaded picture (kind 'roomcover') as the room's card picture; null takes it off. */
 export const setRoomCover = (room: string, url: string | null) => call<{ room: ServerRoom }>('POST', '/api/rooms/cover', { room, url }).then((r) => r.room);
 /** Oda üyeleri (server/api/rooms.mjs): the list, my membership and, for those who answer them, the requests. */
@@ -884,6 +892,9 @@ export type RoomMemberRow = UserCard & { role: 'owner' | 'super' | 'admin' | 'me
 export type RoomMemberPage = { rows: RoomMemberRow[]; counts: Record<RoomMemberFilter, number>; nextOffset: number | null; canManage: boolean };
 export const roomMemberList = (room: string, filter: RoomMemberFilter, offset = 0) =>
   call<RoomMemberPage>('GET', `/api/rooms/members/list?room=${encodeURIComponent(room)}&filter=${filter}&offset=${offset}`);
+/** A room's Moderasyon geçmişi (server/api/room-modlog.mjs): owner, admins and platform staff; read by lib/room-modlog. */
+export const roomModlog = (room: string, before: string | null = null) =>
+  call<unknown>('GET', `/api/room/modlog?room=${encodeURIComponent(room)}${before ? `&before=${encodeURIComponent(before)}` : ''}`);
 /** Following a room (server/api/room-follow.mjs): the follow is on the room's account, so it stays when the room
  *  closes and opens again. `followedRooms`: open ones first, then the closed ones (`closed`). */
 export type RoomFollowAnswer = { following: boolean; followers: number };
@@ -1193,6 +1204,13 @@ export const myPrivacy = () => call<{ privacy: ServerPrivacy }>('GET', '/api/me/
 export const myPrivacyAll = () => call<{ privacy: ServerPrivacy; perks?: unknown }>('GET', '/api/me/privacy');
 /** Changes some settings; the answer is all of them as the server has them now. */
 export const updatePrivacy = (patch: Partial<ServerPrivacy>) => call<{ privacy: ServerPrivacy }>('PATCH', '/api/me/privacy', patch).then((r) => r.privacy);
+// Ayarlar › Bildirimler on the account (server/api/notify-prefs.mjs); lib/notify-prefs parses the answers.
+export const notifyPrefs = () => call<{ notify?: unknown }>('GET', '/api/me/notify').then((r) => r.notify);
+/** Changes some switches or the snooze (snoozeHours 0 ends it); the answer is all of them as the server has them now. */
+export const setNotifyPrefs = (patch: { social?: boolean; live?: boolean; invites?: boolean; agency?: boolean; snoozeHours?: number }) =>
+  call<{ notify?: unknown }>('PATCH', '/api/me/notify', patch).then((r) => r.notify);
+/** My own level drops, newest first (server/api/levels-admin.mjs); lib/level-drop-notices parses them. */
+export const myLevelDrops = () => call<{ drops?: unknown }>('GET', '/api/levels/drops').then((r) => r.drops);
 /** Someone I follow or who follows me; `online` and `lastSeenAt` only as far as they (and I) show them. */
 export type ServerFriend = UserCard & { iFollow: boolean; followsMe: boolean; online: boolean; lastSeenAt: string | null };
 export const myFriends = () => call<{ friends: ServerFriend[] }>('GET', '/api/me/friends').then((r) => r.friends);
@@ -1355,7 +1373,7 @@ export const backpackSend = (to: string, giftId: string, count: number, room: st
 /** Coins Bank (server/api/jeton.mjs). `mine`: this account is a Coins Bank. Blocks either way are left out. */
 export type JetonTransfer = {
   id: number;
-  kind: 'bank_sale' | 'diamond_sale' | 'wholesale';
+  kind: 'bank_sale' | 'diamond_sale' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
   from: { id: string; name: string | null } | null;
   to: { id: string; name: string | null };
   coins: number;
@@ -1366,7 +1384,8 @@ export type JetonTransfer = {
   createdAt: string;
 };
 export const jetonBanks = () => call<{ banks: UserCard[]; mine?: boolean }>('GET', '/api/jeton/banks');
-export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers').then((r) => r.rows);
+/** `kinds=2`: wholesale take-backs too (an older APK doesn't get them: it has no line for them). */
+export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers?kinds=2').then((r) => r.rows);
 /** A Coins Bank's buyers: who wrote to it lately (blocks either way left out). */
 /** `lastAt`: when they last wrote (an older server: none). */
 export type JetonBuyer = UserCard & { lastAt?: string | null };

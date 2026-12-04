@@ -40,8 +40,8 @@ export function LevelPill({ level, h = LEVEL_H }: { level: number; h?: number })
       <CardArt name="seviye-rozet" h={h} />
       {/* The pink part of the picture, under its crown. */}
       <View style={s.level}>
-        <CardArt name="kalp" h={Math.round(h * 0.23)} />
-        <Text style={[s.levelText, { fontSize: Math.round(h * 0.27) }]} numberOfLines={1}>
+        <CardArt name="kalp" h={Math.round(h * 0.27)} />
+        <Text style={[s.levelText, { fontSize: Math.round(h * 0.34), lineHeight: Math.round(h * 0.42) }]} numberOfLines={1}>
           {level}
         </Text>
       </View>
@@ -66,9 +66,9 @@ export function ClubPills({ user, onOpen }: { user: User; onOpen?: () => void })
       accessibilityRole={a.href ? 'button' : undefined}
       accessibilityLabel={`${a.sub}: ${a.name}`}
     >
-      <SlicePill kind="kulup" h={30}>
+      <SlicePill kind="kulup" h={CLUB_H}>
         <View style={s.club}>
-          <CardArt name={art} h={15} />
+          <CardArt name={art} h={13} />
           {/* A family by its short tag alone (owners, 30 Nov 2026); tapping it opens the family. */}
           <Text style={s.clubText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {(art === 'grup' && a.tag) || a.name}
@@ -94,9 +94,9 @@ export const splitInterest = (i: string) => {
 
 // --- Actions --------------------------------------------------------------------------------------------------
 
-export type Tile = { art: CardArtName; label: string; onPress: () => void; on?: boolean; disabled?: boolean };
+export type Tile = { art: CardArtName; label: string; /** What a screen reader says, when the short label isn't enough. */ say?: string; onPress: () => void; on?: boolean; disabled?: boolean };
 
-/** Hediye · Bahset · Takip · Mesaj: four tiles, the "on" one (Takiptesin) lit. */
+/** Bahset · Takip · Mesaj · Hediye: four small tiles on one line each, the "on" one lit. */
 export function ActionTiles({ tiles }: { tiles: Tile[] }) {
   return (
     <View style={s.tiles}>
@@ -104,16 +104,17 @@ export function ActionTiles({ tiles }: { tiles: Tile[] }) {
         <Pressable
           key={t.label}
           style={[s.tile, t.disabled && { opacity: 0.5 }]}
+          hitSlop={{ top: 4, bottom: 4 }}
           onPress={t.onPress}
           disabled={t.disabled}
           accessibilityRole="button"
-          accessibilityLabel={t.label}
+          accessibilityLabel={t.say ?? t.label}
           accessibilityState={t.on !== undefined ? { selected: t.on } : undefined}
         >
           {/* A ground drawn the same on both sides (the stretched picture's light ran to one corner). */}
           <LinearGradient colors={t.on ? ['rgba(255,57,196,0.42)', 'rgba(150,20,105,0.38)'] : ['rgba(255,255,255,0.10)', 'rgba(120,24,92,0.20)']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={[StyleSheet.absoluteFill, s.tileGround, t.on && s.tileOn]} />
           <View style={s.tileArt}>
-            <CardArt name={t.art} h={24} />
+            <CardArt name={t.art} h={16} />
           </View>
           <Text style={s.tileText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             {t.label}
@@ -155,21 +156,14 @@ const WALLS = {
 };
 export type WallKey = keyof typeof WALLS;
 
-const WALL_ART: Record<WallKey, { art: CardArtName; h: number }> = { iliski: { art: 'iliski', h: 15 }, hediye: { art: 'hediye', h: 22 }, koruma: { art: 'koruma', h: 23 } };
-
-/** The card's three links, the same width, each its picture over its name inside its pill: each opens that wall. */
+/** The card's three links, the same width, its name alone (owners, 3 Dec 2026): each opens that wall. */
 export function WallLinks({ onOpen }: { onOpen: (w: WallKey) => void }) {
   return (
     <View style={s.links}>
       {(Object.keys(WALLS) as WallKey[]).map((k) => (
-        <Pressable key={k} style={s.linkAt} onPress={() => onOpen(k)} accessibilityRole="button" accessibilityLabel={WALLS[k].label}>
+        <Pressable key={k} style={s.linkAt} hitSlop={{ top: 4, bottom: 4 }} onPress={() => onOpen(k)} accessibilityRole="button" accessibilityLabel={WALLS[k].label}>
           <LinearGradient colors={WALLS[k].pill} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[StyleSheet.absoluteFill, s.linkGround, { borderColor: WALLS[k].colors[0] }]} />
           <View style={s.link}>
-            {/* Every picture in a slot of one height, so the three names sit on one line. */}
-            <View style={s.linkArt}>
-              <CardArt name={WALL_ART[k].art} h={WALL_ART[k].h} />
-            </View>
-            {/* The picture over its name, so a 360-point phone keeps "İlişki Duvarı" whole. */}
             <Text style={s.linkText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1}>
               {WALLS[k].label}
             </Text>
@@ -181,33 +175,34 @@ export function WallLinks({ onOpen }: { onOpen: (w: WallKey) => void }) {
 }
 
 const LEVEL_H = 44;
+/** A club pill's height: the card's badge rows are as tall. */
+const CLUB_H = 24;
 
 const s = StyleSheet.create({
   levelWrap: { flexShrink: 0 },
   level: { position: 'absolute', left: '13%', right: '13%', top: '49%', bottom: '11%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
   levelText: { color: '#fff', fontSize: 12, lineHeight: 15, fontWeight: '800' },
   // Two halves, as in the design (one alone keeps its half, on the left).
-  // Small chips as wide as their names, in the middle (the owners, 23 Nov 2026: the card symmetric), not two half-card pills.
-  clubs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-  clubAt: { maxWidth: '64%' },
-  club: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 12, paddingRight: 10, minHeight: 30 },
-  clubText: { flexShrink: 1, color: SHOW.text, fontSize: 13, fontWeight: '700' },
-  tiles: { flexDirection: 'row', gap: 8 },
-  tile: { flex: 1, minWidth: 0, minHeight: 60, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 4, paddingVertical: 6 },
-  tileArt: { height: 26, justifyContent: 'center', alignItems: 'center' },
-  tileGround: { borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,120,215,0.35)' },
+  // Small chips as wide as their names, from the left under the badges (owners, 3 Dec 2026), not two half-card pills.
+  clubs: { flexDirection: 'row', gap: 6 },
+  clubAt: { maxWidth: '64%', flexShrink: 1 },
+  club: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 10, paddingRight: 8, minHeight: CLUB_H },
+  clubText: { flexShrink: 1, color: SHOW.text, fontSize: 12, fontWeight: '700' },
+  tiles: { flexDirection: 'row', gap: 6 },
+  tile: { flex: 1, minWidth: 0, height: 38, borderRadius: 12, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4 },
+  tileArt: { height: 18, justifyContent: 'center', alignItems: 'center' },
+  tileGround: { borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,120,215,0.35)' },
   tileOn: { borderColor: '#FF6FD8', borderWidth: 1.5 },
-  tileText: { color: SHOW.text, fontSize: 13, lineHeight: 16, fontWeight: '700', textAlign: 'center' },
-  divider: { width: '100%', height: 3, marginTop: 2 },
-  manage: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  tileText: { color: SHOW.text, fontSize: 13, lineHeight: 16, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  divider: { width: '100%', height: 3 },
+  manage: { flexDirection: 'row', alignItems: 'center', minHeight: 36 },
   manageCell: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   manageSep: { width: 1, height: 20, backgroundColor: 'rgba(255, 140, 225, 0.25)' },
-  manageItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
-  manageText: { color: SHOW.dim, fontSize: 14, fontWeight: '700', flexShrink: 1 },
-  links: { flexDirection: 'row', gap: 8 },
-  linkAt: { flex: 1, minWidth: 0, minHeight: 52, justifyContent: 'center' },
-  linkGround: { borderRadius: 16, borderWidth: 1 },
-  link: { alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 52, paddingHorizontal: 4, paddingVertical: 4 },
-  linkArt: { height: 24, justifyContent: 'center', alignItems: 'center' },
+  manageItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 36 },
+  manageText: { color: SHOW.dim, fontSize: 13, fontWeight: '700', flexShrink: 1 },
+  links: { flexDirection: 'row', gap: 6 },
+  linkAt: { flex: 1, minWidth: 0, height: 32, justifyContent: 'center' },
+  linkGround: { borderRadius: 12, borderWidth: 1 },
+  link: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   linkText: { color: SHOW.text, fontSize: 12, lineHeight: 16, fontWeight: '700', textAlign: 'center' },
 });

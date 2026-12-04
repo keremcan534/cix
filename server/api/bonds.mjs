@@ -482,11 +482,11 @@ export const bondRoutes = {
         const again = have === kind && shown === null ? '. Bağ hediyesini yeniden göndermek için uygulamayı güncelle' : '';
         throw Object.assign(new HttpError(409, `Aranızda ${KINDS[have].label} bağı var${again}`), { extra: { code: 'bond_active', kind: have } });
       }
-      // A bond that ended by itself (no gift for days) or with a block (unblocked since) leaves no wait; one that a
+      // A bond that ended by itself (no gift for days), with a block (unblocked since) or by staff leaves no wait; one that a
       // person ended does.
       const recent = await c.query(
         `SELECT 1 FROM bonds WHERE pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid) AND status = 'ended'
-            AND coalesce(end_reason, '') NOT IN ('idle', 'block') AND ended_at > now() - make_interval(days => $3::int)`,
+            AND coalesce(end_reason, '') NOT IN ('idle', 'block', 'staff') AND ended_at > now() - make_interval(days => $3::int)`,
         [me.id, to, set.bondCooldownDays],
       );
       if (recent.rowCount) throw new HttpError(409, `Bu kişiyle bağın yakın zamanda bitti; ${set.bondCooldownDays} gün sonra yeniden kurabilirsin`);

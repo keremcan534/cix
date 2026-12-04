@@ -21,6 +21,10 @@ export const HOST_BONUS_TIERS: readonly BonusTier[] = [
   { from: 5_000_000, bonus: 2_500_000 },
 ];
 
+/** The week's least earning for any bonus (server HOST_BONUS_MIN), and the diamonds in a dollar. */
+export const HOST_BONUS_MIN = 10_000;
+const PER_USD = 1_000;
+
 /** What the card shows: this week so far, the tier reached, the next one, and last week's bonus. */
 export type HostBonus = {
   on: boolean;
@@ -28,6 +32,10 @@ export type HostBonus = {
   eligible: boolean;
   kind: 'agency' | 'management' | null;
   earned: number;
+  /** The week's least earning for any bonus, the diamonds in a dollar and the table (an older server sends only the table). */
+  min: number;
+  perUsd: number;
+  tiers: readonly BonusTier[];
   tier: BonusTier | null;
   next: (BonusTier & { left: number }) | null;
   last: { week: string; bonus: number; reversed: boolean } | null;
@@ -65,6 +73,7 @@ export function parseHostBonus(raw: unknown): HostBonus | null {
   const tier = r.tier === null || r.tier === undefined ? null : tierFrom(r.tier);
   const nextTier = r.next === null || r.next === undefined ? null : tierFrom(r.next);
   const left = r.next && typeof r.next === 'object' ? whole((r.next as Record<string, unknown>).left) : null;
+  const list = Array.isArray(r.tiers) ? r.tiers.map(tierFrom).filter((t): t is BonusTier => !!t) : [];
   const l = r.last && typeof r.last === 'object' ? (r.last as Record<string, unknown>) : null;
   const lastBonus = l ? whole(l.bonus) : null;
   return {
@@ -72,6 +81,9 @@ export function parseHostBonus(raw: unknown): HostBonus | null {
     eligible: r.eligible,
     kind,
     earned,
+    min: whole(r.min) || HOST_BONUS_MIN,
+    perUsd: whole(r.perUsd) || PER_USD,
+    tiers: list.length ? list : HOST_BONUS_TIERS,
     tier,
     next: nextTier && left !== null ? { ...nextTier, left } : null,
     last: l && typeof l.week === 'string' && lastBonus !== null ? { week: l.week, bonus: lastBonus, reversed: l.reversed === true } : null,
@@ -82,5 +94,5 @@ export function parseHostBonus(raw: unknown): HostBonus | null {
 export function demoHostBonus(earned: number, agency: boolean, held: boolean): HostBonus {
   const n = Math.max(0, Math.floor(earned));
   const kind = agency ? 'agency' : held ? 'management' : null;
-  return { on: true, eligible: kind !== null, kind, earned: n, tier: tierOf(n), next: nextTierOf(n), last: null };
+  return { on: true, eligible: kind !== null, kind, earned: n, min: HOST_BONUS_MIN, perUsd: PER_USD, tiers: HOST_BONUS_TIERS, tier: tierOf(n), next: nextTierOf(n), last: null };
 }

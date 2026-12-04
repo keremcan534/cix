@@ -10,24 +10,25 @@ import { Art, type ArtName } from '@/components/Art';
 import { Card, GradientButton, Header, TextLink } from '@/components/ui';
 import { AGENCIES } from '@/data/agency';
 import { hostLevel } from '@/data/economy';
-import { liveRules } from '@/lib/live/catalog-live';
+// usd: at the server's diamond value (Canlı ayarlar › diamonds_per_usd), not the compiled 1.000 💎 = $1.
+import { liveRules, liveUsd as usd } from '@/lib/live/catalog-live';
 import { diamondValueTl } from '@/lib/coins-bank';
 import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { IS_DEMO } from '@/lib/build';
 import { liveMode, oneOnOneOpen } from '@/lib/live';
 import { useAutoMe } from '@/lib/live/auto-chat';
-import { dashboardAgency, dashboardWeek, hostDashboard, levelPoints, withdrawalCount } from '@/lib/host-center';
+import { commissionLine, dashboardAgency, dashboardWeek, hostDashboard, levelPoints, withdrawalCount, type AgencyCommission } from '@/lib/host-center';
 import { useLiveCallStats, useLiveHostBonus, useLiveWeek } from '@/lib/live/call-log';
 import { demoHostBonus, type HostBonus } from '@/lib/host-bonus';
 import { WEEK_DAYS, type WeekDays } from '@/lib/week';
 import { useLiveEarnings, useLiveLedger } from '@/lib/live/earnings';
 import { diamondIncome, giftOfReason, ledgerTime, type LedgerEntry } from '@/lib/ledger-view';
-import { useMyServerAgency } from '@/lib/live/me-stats';
+import { useMyAgencyCommission, useMyServerAgency } from '@/lib/live/me-stats';
 import { agencyScreensHidden } from '@/lib/me-view';
 import { useServerWithdrawals } from '@/lib/live/withdraw';
 import { offersCashOut } from '@/lib/withdraw-rules';
-import { RULES, pct, settlement, usd } from '@/data/rules';
+import { RULES, pct } from '@/data/rules';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
@@ -150,6 +151,9 @@ function Dashboard() {
   // Live: my agency as the server has it (as Ben's pill), undefined while it is read; the demo's sample agency otherwise.
   const serverAgency = useMyServerAgency(live);
   const agency = dashboardAgency(live, serverAgency, AGENCIES.find((a) => a.id === agencyId));
+  // Live: my agency's rate this week as the server has it (its weekly level); none from an older server, never a compiled 40%.
+  const serverCommission = useMyAgencyCommission(live);
+  const rateNow = commissionLine(live, serverCommission, RULES.agencyCommission, 0);
   // A woman who streams for an agency sees none of its screens (/ajans takes her home): live, its card links nowhere.
   const agencyOpens = !live || !agencyScreensHidden(me.gender, serverAgency?.role);
   const bonus = useHostBonus(weekTotal, !!agency, joinDaysLeft === 0);
@@ -280,14 +284,18 @@ function Dashboard() {
             <Text style={{ fontSize: 28 }}>{agency.logo}</Text>
             <View style={{ flex: 1 }}>
               <Text style={styles.perkTitle}>{agency.name}</Text>
-              <Text style={styles.dim}>{`Ajansa ${pct(RULES.agencyCommission)} komisyon ayrıca ödenir — senden kesilmez`}</Text>
+              <Text style={styles.dim}>
+                {rateNow
+                  ? `Ajansa ${rateNow.name ? `${rateNow.name} seviyesiyle ` : ''}${pct(rateNow.rate)} komisyon ayrıca ödenir — senden kesilmez`
+                  : 'Ajans komisyonu ayrıca ödenir — senden kesilmez'}
+              </Text>
             </View>
             {agencyOpens && <Ionicons name="chevron-forward" size={18} color={colors.textDim} />}
           </Card>
         </Pressable>
         )}
 
-        <Analytics week={week} hasAgency={live ? !!agency : !!agencyId} />
+        <Analytics week={week} hasAgency={live ? !!agency : !!agencyId} commission={serverCommission} />
 
         <Card style={{ gap: 4 }}>
           <Text style={[styles.cardTitle, { marginBottom: 6 }]}>Son kazançlar</Text>
@@ -347,7 +355,7 @@ function ServerEarning({ e }: { e: LedgerEntry }) {
  * Yayıncı analizi. Live: only what the server counts (its week, its paid calls); the phone's earning rows (balance
  * changes it happened to see, with no sender) are left out. `week` null: the server's week is not read yet.
  */
-function Analytics({ week, hasAgency }: { week: WeekDays | null; hasAgency: boolean }) {
+function Analytics({ week, hasAgency, commission: serverCommission }: { week: WeekDays | null; hasAgency: boolean; commission: AgencyCommission | null }) {
   const { earnings, weekly } = useApp();
   const { colors } = useTheme();
   const styles = useStyles();
@@ -374,7 +382,8 @@ function Analytics({ week, hasAgency }: { week: WeekDays | null; hasAgency: bool
   const familyBonus = live ? 0 : sum('Aile bonusu');
   const callBonus = live ? serverCalls : sum('Arama bonusu') + sum('Arama');
   const net = gifts + ownerBonus + familyBonus + callBonus;
-  const { commission } = settlement(gifts, hasAgency);
+  // Live: at the server's rate for my agency this week (none without it); the demo: the app's own.
+  const commission = hasAgency ? commissionLine(live, serverCommission, RULES.agencyCommission, gifts) : null;
   // Only figures the app actually records: this week's daily diamonds and the earning rows. Stream time and
   // audience numbers need the server's room logs, so they are left out rather than estimated.
   const fmt = (n: number) => n.toLocaleString('tr-TR');
@@ -414,7 +423,7 @@ function Analytics({ week, hasAgency }: { week: WeekDays | null; hasAgency: bool
       {!live && <Line label="Aile bonusu" value={`+ ${familyBonus.toLocaleString('tr-TR')}`} />}
       {oneOnOneOpen() && <Line label="Arama kazancı / bonusu" value={`+ ${callBonus.toLocaleString('tr-TR')}`} />}
       <Line label="Net hak edişin" value={`💎 ${net.toLocaleString('tr-TR')} · ${usd(net)}`} bold />
-      {hasAgency && <Line label={`Ajans komisyonu (${pct(RULES.agencyCommission)}, ayrıca ödenir)`} value={`${commission.toLocaleString('tr-TR')} · ${usd(commission)}`} dim />}
+      {commission && <Line label={`Ajans komisyonu (${pct(commission.rate)}, ayrıca ödenir)`} value={`${commission.amount.toLocaleString('tr-TR')} · ${usd(commission.amount)}`} dim />}
       <Text style={styles.dim}>
         {liveRules().diamondsPerUsd.toLocaleString('tr-TR')} elmas = 1 USD. Komisyon ve bonuslar senin kazancından kesilmez; iade edilen işlemler dökümden çıkarılır.
       </Text>
@@ -455,7 +464,9 @@ const n = (x: number) => x.toLocaleString('tr-TR');
 function BonusCard({ b, joinDaysLeft }: { b: HostBonus; joinDaysLeft: number }) {
   const { colors, semantic, gradient } = useTheme();
   const styles = useStyles();
+  const [open, setOpen] = useState(false);
   const base = b.tier?.from ?? 0;
+  const usd = (d: number) => (d / b.perUsd).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
   const progress = b.next ? Math.min(1, Math.max(0, (b.earned - base) / (b.next.from - base))) : 1;
   return (
     <Card style={{ gap: 10 }}>
@@ -486,6 +497,28 @@ function BonusCard({ b, joinDaysLeft }: { b: HostBonus; joinDaysLeft: number }) 
             ? `Haftalık bonus ajansa bağlı yayıncılara ve yönetim yayıncılarına verilir. Bir ajansa katıldığında ya da ${joinDaysLeft} gün sonra yönetim yayıncısı olduğunda bonus başlar; haftalık kazancına göre her Pazartesi elmas olarak hesabına yüklenir.`
             : 'Haftalık bonus ajansa bağlı yayıncılara ve yönetim yayıncılarına verilir; haftalık kazancına göre her Pazartesi elmas olarak hesabına yüklenir.'}
         </Text>
+      )}
+      <Text style={styles.dim}>
+        Bonus alabilmek için hafta içinde (Pazartesi 00:00 – Pazar 23:59, Türkiye saati) en az {n(b.min)} elmas ({usd(b.min)}) kazanmalısın.
+      </Text>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} hitSlop={6} style={[styles.rowBetween, { minHeight: 44 }]}>
+        <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>Bonus tablosu</Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textDim} />
+      </Pressable>
+      {open && (
+        <View>
+          {[{ from: 0, bonus: 0 }, ...b.tiers].map((t, i) => {
+            const next = b.tiers[i];
+            const mine = b.eligible && b.earned >= t.from && (!next || b.earned < next.from);
+            return (
+              <View key={t.from} style={{ flexDirection: 'row', gap: 8, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 10, backgroundColor: mine ? colors.cardAlt : 'transparent' }}>
+                <Text style={{ flex: 1.6, color: colors.text, fontSize: 12.5, fontWeight: mine ? '800' : '500' }}>{next ? `${n(t.from)} – ${n(next.from - 1)}` : `${n(t.from)} ve üstü`}</Text>
+                <Text style={{ flex: 1, color: semantic.diamondText, fontSize: 12.5, fontWeight: '700', textAlign: 'right' }}>{n(t.bonus)}</Text>
+                <Text style={{ width: 62, color: colors.textDim, fontSize: 12.5, textAlign: 'right' }}>{usd(t.bonus)}</Text>
+              </View>
+            );
+          })}
+        </View>
       )}
     </Card>
   );

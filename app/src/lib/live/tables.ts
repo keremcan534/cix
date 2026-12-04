@@ -8,7 +8,7 @@ import { AppState } from 'react-native';
 import * as api from '@/lib/api';
 import { message, rememberUser } from '@/lib/live';
 import { onServerTable } from '@/lib/live/room-bus';
-import { parseBrief, parsePacket, parseTable, type GameTable, type TableBrief } from '@/lib/tables/view';
+import { isNews, parseBrief, parsePacket, parseTable, type GameTable, type TableBrief } from '@/lib/tables/view';
 
 export type RoomTable = { brief: TableBrief | null; table: GameTable | null; version: number };
 const NONE: RoomTable = { brief: null, table: null, version: 0 };
@@ -33,9 +33,10 @@ const briefOf = (t: GameTable): TableBrief => ({
   people: t.seats.filter((s) => s && !s.bot).length,
   openedBy: t.openedBy,
 });
-/** A newer table wins; an answer that left before a packet came doesn't put an older one back. */
+/** A newer table wins; an answer that left before a packet came doesn't put an older one back, nor the same one again. */
 function take(roomId: string, table: GameTable) {
-  if (table.version < get(roomId).version) return;
+  const cur = get(roomId);
+  if (!isNews(cur.table, cur.version, table)) return;
   table.seats.forEach((s) => s?.id && rememberUser({ id: s.id, name: s.name, avatarUrl: s.avatarUrl }));
   put(roomId, { brief: briefOf(table), table, version: table.version });
 }
@@ -79,15 +80,16 @@ export function useRoomTableNews(roomId: string, on: boolean) {
   }, [roomId, on]);
 }
 
-/** The open table: kept fresh while it is on the screen. `error`: the last read failed. */
+/** The open table: kept fresh while it is on the screen. `error`: the last read failed; `read`: an answer came. */
 export function useTableOpen(roomId: string, open: boolean) {
   const [error, setError] = useState<string | null>(null);
+  const [answered, setAnswered] = useState(false);
   const reload = useCallback(
     () =>
       read(roomId, true).then(
         () => setError(null),
         (e: unknown) => setError(message(e)),
-      ),
+      ).finally(() => setAnswered(true)),
     [roomId],
   );
   useEffect(() => {
@@ -102,7 +104,7 @@ export function useTableOpen(roomId: string, open: boolean) {
       s.remove();
     };
   }, [open, reload]);
-  return { error, reload };
+  return { error, reload, read: answered };
 }
 
 /** One action; the sentence to show when it was refused, else null. */

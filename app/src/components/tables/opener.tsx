@@ -2,22 +2,21 @@
 // of the three games, shown from the table's menu too.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 
 import { EdgeLight, PressableScale } from '@/components/fx/surface';
-import { ART, GOLD, RIM, TONE } from '@/components/tables/art';
+import { COVER, GOLD, RIM, TONE } from '@/components/tables/art';
 import { GoldButton } from '@/components/tables/kit';
-import { Card, Tile } from '@/components/tables/pieces';
 import { Text } from '@/components/text';
 import { tapHaptic } from '@/lib/haptics';
 import { GAME_IDS, GAME_NAME, type GameId } from '@/lib/tables/view';
 import { fonts } from '@/theme';
 
 const ABOUT: Record<GameId, string> = {
-  okey: '4 kişi · seri ve çift',
+  okey: '4 kişi, seri ve çift',
   pisti: '2 kişi ya da 2’ye 2',
-  batak: '4 kişi · koz ve söz',
+  batak: '4 kişi, koz ve söz',
 };
 type Opt = { key: string; label: string; values: { v: number; text: string }[] };
 const OPTIONS: Record<GameId, Opt[]> = {
@@ -72,60 +71,42 @@ export function Rules({ game }: { game: GameId }) {
   );
 }
 
-function Sample({ game }: { game: GameId }): ReactNode {
-  if (game === 'okey')
-    return (
-      <View style={p.sample}>
-        {[6, 7, 8].map((id, i) => (
-          <View key={id} style={{ marginLeft: i ? -6 : 0, transform: [{ rotate: `${(i - 1) * 7}deg` }] }}>
-            <Tile id={id + 39} w={30} />
-          </View>
-        ))}
-      </View>
-    );
-  const cards = game === 'pisti' ? [10, 23, 36] : [39, 51, 50];
-  return (
-    <View style={p.sample}>
-      {cards.map((c, i) => (
-        <View key={c} style={{ marginLeft: i ? -22 : 0, transform: [{ rotate: `${(i - 1) * 9}deg` }, { translateY: Math.abs(i - 1) * 3 }] }}>
-          <Card id={c} w={40} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
 /** Picks a game and opens the table. */
 export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId, options: Record<string, number>) => void }) {
   const [game, setGame] = useState<GameId>('okey');
   const [opts, setOpts] = useState(DEFAULTS);
   return (
-    <ScrollView contentContainerStyle={p.body}>
+    // As wide as the screen: the page centres its children, which would leave it as wide as its longest line.
+    <ScrollView style={p.scroll} contentContainerStyle={p.body}>
       <Text style={p.title}>Bir masa kur</Text>
       <Text style={p.lead}>Odadakiler oturur, boş koltuklara bot geçer. Sohbet ve sesler sürer.</Text>
       {GAME_IDS.map((g) => {
         const on = g === game;
         return (
           <PressableScale key={g} onPress={() => (tapHaptic(), setGame(g))} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${GAME_NAME[g]}, ${ABOUT[g]}`}>
-            <LinearGradient colors={on ? RIM : ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.12)']} style={[p.rim, on && { boxShadow: `0 8px 26px ${TONE[g].light}55` }]}>
-              <View style={p.game}>
-                <LinearGradient colors={TONE[g].felt} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                <Image source={ART.suits[TONE[g].emblem]} style={p.ghost} />
-                <EdgeLight strength={0.4} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={p.gameName}>{GAME_NAME[g]}</Text>
-                    {on && (
-                      <View style={p.check}>
-                        <Ionicons name="checkmark" size={14} color={GOLD.ink} />
-                      </View>
-                    )}
+            {/* The glow is on a plain box: on a gradient Android drew it with square corners. */}
+            <View style={[p.rimGlow, on && { boxShadow: `0 8px 26px ${TONE[g].light}55` }]}>
+              <LinearGradient colors={on ? RIM : ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.12)']} style={p.rim}>
+                <View style={[p.game, { backgroundColor: TONE[g].felt[2] }]}>
+                  <View style={p.cover}>
+                    <Image source={COVER[g]} resizeMode="cover" resizeMethod="resize" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
+                    <LinearGradient colors={[TONE[g].felt[2], `${TONE[g].felt[2]}00`]} locations={[0, 0.45]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
                   </View>
-                  <Text style={p.gameAbout}>{ABOUT[g]}</Text>
+                  <EdgeLight strength={0.4} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={p.gameName}>{GAME_NAME[g]}</Text>
+                      {on && (
+                        <View style={p.check}>
+                          <Ionicons name="checkmark" size={14} color={GOLD.ink} />
+                        </View>
+                      )}
+                    </View>
+                    <Text style={p.gameAbout}>{ABOUT[g]}</Text>
+                  </View>
                 </View>
-                <Sample game={g} />
-              </View>
-            </LinearGradient>
+              </LinearGradient>
+            </View>
           </PressableScale>
         );
       })}
@@ -153,15 +134,16 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
 }
 
 const p = StyleSheet.create({
+  scroll: { flex: 1, alignSelf: 'stretch' },
   body: { padding: 16, gap: 14, width: '100%', maxWidth: 520, alignSelf: 'center' },
   title: { color: GOLD.light, fontSize: 24, lineHeight: 30, fontFamily: fonts.display },
   lead: { color: 'rgba(255,255,255,0.78)', fontSize: 14, lineHeight: 20, marginTop: -8 },
-  rim: { borderRadius: 22, padding: 1.5 },
-  game: { borderRadius: 20.5, overflow: 'hidden', minHeight: 96, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 12 },
-  ghost: { position: 'absolute', right: 80, top: -14, width: 120, height: 120, tintColor: '#FFE9B0', opacity: 0.07 },
-  gameName: { color: '#FFFFFF', fontSize: 22, lineHeight: 28, fontFamily: fonts.display },
-  gameAbout: { color: 'rgba(255,255,255,0.8)', fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  sample: { flexDirection: 'row', alignItems: 'center' },
+  rimGlow: { borderRadius: 22 },
+  rim: { borderRadius: 22, padding: 1.5, overflow: 'hidden' },
+  game: { borderRadius: 20.5, overflow: 'hidden', minHeight: 116, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 12 },
+  cover: { position: 'absolute', left: '34%', right: 0, top: 0, bottom: 0 },
+  gameName: { color: '#FFFFFF', fontSize: 25, lineHeight: 32, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 },
+  gameAbout: { maxWidth: '50%', color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 18, fontWeight: '600' },
   check: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: GOLD.base },
   optLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 13, lineHeight: 18, fontWeight: '700' },
   opts: { flexDirection: 'row', gap: 8 },

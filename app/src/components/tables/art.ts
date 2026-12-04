@@ -12,14 +12,56 @@ export const ART = {
     require('../../../assets/images/tables/sinek.png'),
     require('../../../assets/images/tables/maca.png'),
   ] as ImageSourcePropType[],
-  /** Vale, Kız, Papaz by rank (10–12): white, tinted. */
-  court: {
-    10: require('../../../assets/images/tables/vale.png'),
-    11: require('../../../assets/images/tables/kiz.png'),
-    12: require('../../../assets/images/tables/papaz.png'),
-  } as Record<number, ImageSourcePropType>,
-  back: require('../../../assets/images/tables/kart-arka.png') as ImageSourcePropType,
-  felt: require('../../../assets/images/tables/kece.png') as ImageSourcePropType,
+  back: require('../../../assets/images/tables/kart-arka.webp') as ImageSourcePropType,
+  /** The lounge behind the table, and the rack's wood. */
+  lounge: require('../../../assets/images/tables/salon.webp') as ImageSourcePropType,
+  rack: require('../../../assets/images/tables/istaka.webp') as ImageSourcePropType,
+  trophy: require('../../../assets/images/tables/odul-kupasi.webp') as ImageSourcePropType,
+  rosette: require('../../../assets/images/tables/bayrak.webp') as ImageSourcePropType,
+  chair: require('../../../assets/images/tables/koltuk.webp') as ImageSourcePropType,
+  icon: require('../../../assets/images/tables/masa-ikon.webp') as ImageSourcePropType,
+};
+/** Each game's cloth, and its picture in the list. */
+export const FELT: Record<GameId, ImageSourcePropType> = {
+  okey: require('../../../assets/images/tables/kece-okey.webp'),
+  pisti: require('../../../assets/images/tables/kece-pisti.webp'),
+  batak: require('../../../assets/images/tables/kece-batak.webp'),
+};
+export const COVER: Record<GameId, ImageSourcePropType> = {
+  okey: require('../../../assets/images/tables/kart-okey.webp'),
+  pisti: require('../../../assets/images/tables/kart-pisti.webp'),
+  batak: require('../../../assets/images/tables/kart-batak.webp'),
+};
+/** The wooden rim in nine pieces (row by row): the corners keep their shape, the sides stretch with the table. */
+export const RIM_PIECES: readonly ImageSourcePropType[] = [
+  require('../../../assets/images/tables/cerceve-1.webp'),
+  require('../../../assets/images/tables/cerceve-2.webp'),
+  require('../../../assets/images/tables/cerceve-3.webp'),
+  require('../../../assets/images/tables/cerceve-4.webp'),
+  require('../../../assets/images/tables/cerceve-6.webp'),
+  require('../../../assets/images/tables/cerceve-7.webp'),
+  require('../../../assets/images/tables/cerceve-8.webp'),
+  require('../../../assets/images/tables/cerceve-9.webp'),
+];
+/** A bot's face, by its seat. */
+export const BOT_FACES: readonly ImageSourcePropType[] = [
+  require('../../../assets/images/tables/bot-1.webp'),
+  require('../../../assets/images/tables/bot-2.webp'),
+  require('../../../assets/images/tables/bot-3.webp'),
+  require('../../../assets/images/tables/bot-4.webp'),
+];
+/** Vale, Kız, Papaz: the red suits' and the black suits'. */
+export const COURT: Record<'red' | 'black', Record<number, ImageSourcePropType>> = {
+  red: {
+    10: require('../../../assets/images/tables/vale-kirmizi.webp'),
+    11: require('../../../assets/images/tables/kiz-kirmizi.webp'),
+    12: require('../../../assets/images/tables/papaz-kirmizi.webp'),
+  },
+  black: {
+    10: require('../../../assets/images/tables/vale-siyah.webp'),
+    11: require('../../../assets/images/tables/kiz-siyah.webp'),
+    12: require('../../../assets/images/tables/papaz-siyah.webp'),
+  },
 };
 
 export type Tone = {

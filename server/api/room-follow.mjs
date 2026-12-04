@@ -82,8 +82,9 @@ export async function roomOpened(roomId, owner) {
     });
     if (!sent) return 0;
     const push = (await db.query(`SELECT f.user_id ${OPEN_RECIPIENTS} ORDER BY f.created_at DESC LIMIT ${OPEN_PUSH_MAX}`, [owner, roomId])).rows.map((x) => x.user_id);
-    // The same push type as a room invite: the phone opens the room, and its open app reads its notices now.
-    notify(push, { title: 'Takip ettiğin oda açıldı', body: `"${room.title}" odası şimdi açık`, data: { type: 'room_invite', room: roomId } });
+    // The same push type as a room invite: the phone opens the room, and its open app reads its notices now. Its
+    // Bildirimler switch is "Takip ettiğin odalar açılınca" (notify-prefs.mjs room_open), not the invites'.
+    notify(push, { title: 'Takip ettiğin oda açıldı', body: `"${room.title}" odası şimdi açık`, data: { type: 'room_invite', room: roomId }, kind: 'room_open' });
     if (Date.now() - openNoticesPrunedAt > 3_600_000) {
       openNoticesPrunedAt = Date.now();
       await db.query("DELETE FROM room_open_notices WHERE created_at < now() - interval '8 days'");

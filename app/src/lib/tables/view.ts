@@ -246,6 +246,15 @@ export function parsePacket(raw: unknown, now: number): TablePacket | null {
   return 'brief' in p ? { version: p.version, brief: parseBrief(p.brief) } : null;
 }
 
+/**
+ * Whether `next` is news to a phone holding `cur`: an older one never is, nor the same version again for the same seat (a
+ * move's answer after its packet, the open screen's read every 25 s): that used to draw the whole table again.
+ */
+export function isNews(cur: GameTable | null, curVersion: number, next: GameTable): boolean {
+  if (next.version < curVersion) return false;
+  return !(cur && next.version === cur.version && next.mySeat === cur.mySeat && next.status === cur.status);
+}
+
 export const isMyTurn = (t: GameTable) => t.status === 'playing' && t.mySeat >= 0 && t.turn === t.mySeat;
 
 /** Whoever opened it, the room's staff, or the first one seated once the opener has left: may start and close. */

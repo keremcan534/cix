@@ -8,7 +8,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { BondMark } from '@/components/bond-mark';
 import { Text } from '@/components/text';
 import { BOND_KINDS, bondKindOfGift, bondTint, demoRoomBonds, type RoomBond } from '@/data/bonds';
 import type { Gift } from '@/data/mock';
@@ -18,7 +17,7 @@ import { knotBox, lineBox, markSize } from '@/lib/bond-link';
 import { bondRefusal, loadRoomBonds } from '@/lib/live/bonds';
 import type { Talkers } from '@/lib/live/talkers';
 import { CoupleLine } from '@/components/room/couple-links';
-import { MicHeart } from '@/components/room/mic-heart';
+import { MicBond, MicHeart } from '@/components/room/mic-heart';
 import { useSettings } from '@/store';
 
 /** Wait after the last join or leave before asking the server again (people come in waves). */
@@ -98,24 +97,17 @@ export function BondLine({ bond, size, gap, couple }: { bond: RoomBond; size: nu
 }
 
 /**
- * The bond's mark (components/bond-mark: the kind's picture in its level's ring, "Lv" under it), drawn by the RIGHT
+ * The bond's mark (the relationship's heart or the kind's emblem at its level, with its light; mic-heart), drawn by the RIGHT
  * seat of the pair after its own face, in the middle of the gap: over both frames (lib/bond-link).
  */
 export function BondKnot({ bond, size, gap, right, talkers }: { bond: RoomBond; size: number; gap: number; right: string | null; talkers?: Talkers }) {
   // Laid out with the seat: the room between the two faces (the seats are equally wide), for the heart's light to cross.
   const [seat, setSeat] = useState(0);
   const span = seat ? Math.max(0, seat + gap - size) : 0;
-  if (bond.rel)
-    return (
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={st.over} onLayout={(e) => setSeat(e.nativeEvent.layout.width)}>
-        <View style={[st.knot, knotBox(size, gap)]}>
-          <MicHeart level={bond.heart ?? null} size={markSize(size)} span={span} left={bond.a === right ? bond.b : bond.a} right={right} talkers={talkers} />
-        </View>
-      </View>
-    );
+  const at = { size: markSize(size), span, left: bond.a === right ? bond.b : bond.a, right, talkers };
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[st.knot, knotBox(size, gap)]}>
-      <BondMark kind={bond.kind} level={bond.level} size={markSize(size)} />
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={st.over} onLayout={(e) => setSeat(e.nativeEvent.layout.width)}>
+      <View style={[st.knot, knotBox(size, gap)]}>{bond.rel ? <MicHeart level={bond.heart ?? null} {...at} /> : <MicBond kind={bond.kind} level={bond.level} {...at} />}</View>
     </View>
   );
 }

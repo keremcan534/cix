@@ -22,6 +22,7 @@
 import crypto from 'node:crypto';
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { LiveError, REGISTRY, checkChange, checkCombination, configOf, effectiveOf, impactOf, isBig, snapshotOf, validate } from './live-registry.mjs';
+import { superAdmin } from './panel.mjs';
 import { notify } from './push.mjs';
 import { setWomanDay } from './woman-rule.mjs';
 
@@ -159,6 +160,10 @@ async function apply(req, a, b, changes, rollbackOf = null) {
   const keys = new Set(todo.map((c) => c.key));
   const next = effectiveOf(snapshotOf([...st.rows.filter((r) => !keys.has(r.key)), ...todo], env));
   for (const c of todo) checked(() => checkChange(c.key, before[c.key], next[c.key], { appVersion: b.appVersion, raw: c.value, now }));
+  // A safeguard only a super admin turns off (registry superOff: withdraw_two_person); a dry run is refused too.
+  for (const c of todo)
+    if (REGISTRY[c.key].superOff && before[c.key] && !next[c.key] && !superAdmin(a))
+      throw Object.assign(new HttpError(403, `${REGISTRY[c.key].label} ayarını yalnız Süper yönetici kapatabilir. Kapatılması gerekiyorsa Süper yöneticiden iste.`), { extra: { code: 'super_only', key: c.key } });
   checked(() => checkCombination(next, keys));
   const preview = todo.map((c) => {
     const impact = impactOf(c.key, before[c.key], next[c.key], { env: ENV, next, raw: c.value, now });

@@ -109,14 +109,13 @@ export async function liveSignIn(name: string) {
 }
 
 /** After the profile screen: the profile on the server, so other phones see the same name, age and city. */
-export async function saveProfile(me: User, birthYear?: number) {
+export async function saveProfile(me: User, birthDate?: string) {
   await liveSignIn(me.name);
   const user = await api.updateProfile({
     name: me.name,
     ...(me.gender && { gender: me.gender }),
-    // Only the year is asked; the server keeps a date (set once) for the 18+ check. The last day of the year,
-    // so the age is never overstated (someone born late in the year isn't counted a year older).
-    ...(birthYear && { birthDate: `${birthYear}-12-31` }),
+    // The date picked on sign-up (YYYY-AA-GG): the server keeps it once, for the 18+ check and the age shown.
+    ...(birthDate && { birthDate }),
     city: me.city,
     bio: me.bio.slice(0, 160),
     interests: (me.interests ?? []).slice(0, 5),
@@ -289,12 +288,16 @@ export function liveShopBuy(sku: string, price: number, days: number | undefined
     });
 }
 
-/** Mirrors a purchase the store already took locally; a refusal re-reads the real balance. One request id per try (once). */
-export function liveSpend(n: number, reason: string) {
+/**
+ * Mirrors a purchase the store already took locally; a refusal re-reads the real balance. One request id per try (once).
+ * `settled` hears the answer either way (a sticker pack or mic effect then reads Çantam, which says if it is mine).
+ */
+export function liveSpend(n: number, reason: string, settled?: () => void) {
   if (!liveMode() || !myId) return;
   once(`spend:${reason}:${n}`, (ref) => api.spend(n, reason, ref))
     .then((r) => applied(r))
-    .catch(() => refreshWallet().catch(() => {}));
+    .catch(() => refreshWallet().catch(() => {}))
+    .finally(() => settled?.());
 }
 
 // --- People ----------------------------------------------------------------------------------------------

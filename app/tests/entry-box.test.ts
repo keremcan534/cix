@@ -4,6 +4,7 @@
 // entryPlanOf). Their clip when it is on the phone and may play (the team's own with its name plate), else the drawn
 // banner; "Hareketi azalt" or effects off: the banner standing still; Düşük veri modu: never the clip; nothing worn: no
 // box. On a phone too narrow for it beside the name (or with large text) it is a strip under the head.
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -18,6 +19,13 @@ const PLAIN: EntryBoxSettings = { reduceMotion: false, lowData: false, effectsOf
 const PLATE = { x: 0.5, y: 0.7, w: 0.5, size: 0.04, color: '#FFD700', bold: true };
 
 describe('Kişi kartı giriş kutusu: ne gösterir', () => {
+  test('şerit mi kutu mu, yerleşim söyler: kutunun şeklinden tahmin edilmez (geniş telefonda 116 × 72 şerit sanılmıştı)', () => {
+    const box = readFileSync(new URL('../src/components/room/entry-box.tsx', import.meta.url), 'utf8');
+    const card = readFileSync(new URL('../src/components/room/person-card.tsx', import.meta.url), 'utf8');
+    assert.doesNotMatch(box, /h \* 1\.6/);
+    assert.match(card, /strip=\{!place\.beside\}/);
+  });
+
   test('hiçbir şey takmayan: kutu yok', () => {
     assert.equal(entryBoxShow(entryPlanOf(undefined), PLAIN), null, 'görünüşü okunmamış (demo kişileri de)');
     assert.equal(entryBoxShow(entryPlanOf({ entry: null, ride: null, noble: null, vipLevel: 0 }), { ...PLAIN, clipKept: true }), null);
@@ -82,22 +90,27 @@ describe('Kişi kartı giriş kutusu: ne gösterir', () => {
 });
 
 describe('Kişi kartı giriş kutusu: nerede durur', () => {
-  test('390 genişlikte adın yanında, fotoğraf boyunda; isim, ID ve ülkeye yer kalır', () => {
+  test('390 genişlikte adın yanında, fotoğraftan biraz uzun; isim, ID ve ülkeye yer kalır', () => {
     const p = entryBoxPlace(390, 1);
     assert.equal(p.beside, true);
-    assert.equal(p.h, CARD_HEAD.avatar);
+    assert.equal(p.h, ENTRY_BOX.h);
+    assert.ok(p.h >= CARD_HEAD.avatar);
+    // Sağa yaslı, büyüdü (owners, 4 Dec 2026): the close button no longer keeps a column beside it.
+    assert.equal(ENTRY_BOX.closeCol, 0);
+    assert.ok(p.w >= 120, `kutu ${p.w}`);
     const who = 390 - CARD_HEAD.inset - CARD_HEAD.avatar - CARD_HEAD.gap - ENTRY_BOX.gap - ENTRY_BOX.closeCol - p.w;
     assert.ok(who >= ENTRY_BOX.whoMin, `isim sütunu ${who}`);
     assert.ok(p.w >= 80, `kutu ${p.w}`);
   });
 
-  test('360 genişlikte de yanında, daha dar; büyük yazıda ya da daha dar telefonda başlığın altında şerit', () => {
+  test('360 genişlikte de yanında, büyük yazıda da; çok dar telefonda başlığın altında şerit', () => {
     const p = entryBoxPlace(360, 1);
     assert.equal(p.beside, true);
     assert.ok(p.w >= ENTRY_BOX.minW && p.w < entryBoxPlace(390, 1).w);
+    assert.equal(entryBoxPlace(360, 1.15).beside, true);
     for (const [w, scale] of [
-      [360, 1.15],
-      [340, 1],
+      [320, 1.15],
+      [300, 1],
     ] as const) {
       const below = entryBoxPlace(w, scale);
       assert.equal(below.beside, false, `${w} @${scale}`);

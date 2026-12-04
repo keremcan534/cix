@@ -23,6 +23,7 @@ import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
 import { SORT_OPTIONS, STATUS_OPTIONS, WHEN_OPTIONS, demoEvents, whenText } from '@/lib/events';
 import { liveMode } from '@/lib/live';
+import { MotionCover } from '@/lib/motion-scope';
 import { makeStyles, useTheme } from '@/theme';
 
 /** The host: mounted once for the signed-in app, shows the centre while something opened it. */
@@ -226,6 +227,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
 
   return (
     <Modal visible animationType="slide" onRequestClose={closeEvents} statusBarTranslucent>
+      <MotionCover>
       <View style={[styles.screen, { paddingTop: insets.top }]}>
         <View style={styles.top}>
           <Pressable onPress={closeEvents} hitSlop={10} accessibilityLabel="Geri" style={styles.back}>
@@ -336,6 +338,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
           }}
         />
       )}
+      </MotionCover>
     </Modal>
   );
 }

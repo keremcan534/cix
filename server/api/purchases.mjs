@@ -211,7 +211,9 @@ async function verifyApple(u, productId, transactionId) {
  * `purchaseTime`: when the store says it was bought (ms), which decides the campaign.
  */
 async function credit(u, platform, pack, transactionId, play, purchaseTime, charged = null) {
-  const ref = `buy_${sha(`${platform}:${transactionId}`).slice(0, 40)}`;
+  // A server ref (':'), which no client route accepts (core.mjs REF), so no one can take it first. Purchases credited
+  // before Dec 2026 keep their 'buy_' refs; a replay is found by the purchases row, never by the ref.
+  const ref = `buy:${sha(`${platform}:${transactionId}`).slice(0, 40)}`;
   // The same store transaction sent by two accounts at once: each locks only its own row, so the second one
   // trips the unique (platform, transaction_id). Same answer as when the first had already committed.
   const taken = (e) => {

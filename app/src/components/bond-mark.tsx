@@ -1,6 +1,6 @@
-// The mark between two bonded people (Güncelleme 7, docs/BAGLAR.md "İşaretler"): the bond kind's picture inside a ring
-// that grows with the level, every five levels (data/bonds tierLook: Lv1–5 thin, Lv6–10 the kind's colour with a glow,
-// Lv11–15 gold, Lv16–20 a bright diamond ring with a sparkle), and a small "Lv" label under it. The same mark is drawn
+// The mark between two bonded people (docs/BAGLAR.md "Seviye simgeleri"): the bond kind's emblem, richer every two levels
+// (bond-art), and a small "Lv" label under it. A Çift bond that is no relationship keeps its picture in the ring that
+// grows every five levels (data/bonds tierLook). The same mark is drawn
 // between the two faces on the profile's Bağlar row, between two seats on the mics, and (small, without the label) in
 // the badge by the name.
 //
@@ -10,6 +10,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image, StyleSheet, View } from 'react-native';
 
+import { bondEmblem } from '@/components/bond-art';
 import { Text } from '@/components/text';
 import { BOND_KINDS, bondTier, tierLook, type BondKind } from '@/data/bonds';
 import { bondLookOf, useLiveCatalog } from '@/lib/live/catalog-live';
@@ -30,7 +31,7 @@ export const BOND_ART: Partial<Record<BondKind, number>> = {
 export const markLabelSize = (size: number) => Math.max(9, Math.min(13, Math.round(size * 0.3)));
 
 /**
- * The kind's picture in its tier's ring, `size` px across. `label`: the "Lv N" pill under it (hanging below the mark's
+ * The kind's emblem at its level (Çift: its picture in its tier's ring), `size` px across. `label`: the "Lv N" pill under it (hanging below the mark's
  * box, so the box stays a circle to place). Not touchable and hidden from screen readers (its row or seat says it).
  */
 export function BondMark({ kind, level, size, label = true }: { kind: BondKind; level: number; size: number; label?: boolean }) {
@@ -41,11 +42,14 @@ export function BondMark({ kind, level, size, label = true }: { kind: BondKind; 
   const ring = Math.max(1.5, Math.round(size * look.width * 2) / 2);
   const inner = size - ring * 2;
   const art = BOND_ART[kind];
+  const emblem = bondEmblem(kind, level);
   const font = markLabelSize(size);
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size }}>
       {design && picture ? (
         <DesignedMark uri={picture.url} size={size} scale={design.size} />
+      ) : emblem !== null ? (
+        <Image source={emblem} style={{ width: size, height: size }} resizeMode="contain" accessibilityIgnoresInvertColors />
       ) : (
         <LinearGradient
           colors={look.ring}
@@ -62,7 +66,7 @@ export function BondMark({ kind, level, size, label = true }: { kind: BondKind; 
           </View>
         </LinearGradient>
       )}
-      {!design && look.sparkle && <Text style={[st.sparkle, { fontSize: Math.max(8, Math.round(size * 0.28)), top: -size * 0.08, right: -size * 0.06 }]} maxFontSizeMultiplier={1}>✦</Text>}
+      {!design && emblem === null && look.sparkle && <Text style={[st.sparkle, { fontSize: Math.max(8, Math.round(size * 0.28)), top: -size * 0.08, right: -size * 0.06 }]} maxFontSizeMultiplier={1}>✦</Text>}
       {label && (
         <View style={[st.label, { bottom: -Math.round(font * 0.9), borderColor: look.ring[1] }]}>
           <Text style={[st.labelText, { fontSize: font, lineHeight: font + 2 }]} numberOfLines={1} maxFontSizeMultiplier={1}>

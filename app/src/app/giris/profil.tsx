@@ -19,7 +19,8 @@ import { liveMode, message, saveProfile } from '@/lib/live';
 import { uploadAvatar } from '@/lib/live/profile';
 import { cleanInviteCode } from '@/lib/invite-view';
 import { enterInviteCode, useRewards } from '@/lib/live/rewards';
-import { ageFromYear, birthDateOf, birthYearError, firstSignupProblem, signupStep, welcomeText } from '@/lib/signup';
+import { ageOfBirth, birthError, birthIsoOf, firstSignupProblem, signupStep, welcomeText } from '@/lib/signup';
+import { BirthDatePicker, CityPicker } from '@/components/list-picker';
 import { GENDER_ART, interestParts } from '@/data/profile-art';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -36,7 +37,8 @@ export default function ProfileSetupScreen() {
   const { ad } = useLocalSearchParams<{ ad?: string }>();
   const [name, setName] = useState(typeof ad === 'string' ? ad.slice(0, 20) : '');
   const [gender, setGender] = useState<'Kadın' | 'Erkek' | null>(null);
-  const [year, setYear] = useState('');
+  // The birth date as "GG.AA.YYYY", '' until day, month and year are all picked.
+  const [birth, setBirth] = useState('');
   const [city, setCity] = useState('İstanbul');
   const [interests, setInterests] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -51,9 +53,9 @@ export default function ProfileSetupScreen() {
     setContactError(null);
   };
 
-  // Separate texts for a future or impossible year and for under 18; the age counts from 31 December (lib/signup).
-  const ageError = birthYearError(year);
-  const problem = firstSignupProblem({ name, gender, year });
+  // Under 18 or an impossible date, said under the fields (lib/signup).
+  const ageError = birthError(birth);
+  const problem = firstSignupProblem({ name, gender, birth });
   const valid = !problem;
   const live = liveMode();
   const { step, total } = signupStep('profil', live);
@@ -87,9 +89,9 @@ export default function ProfileSetupScreen() {
     updateMe({
       name: name.trim(),
       gender: gender!,
-      age: ageFromYear(Number(year)),
+      age: ageOfBirth(birth),
       // The same date the server keeps (set once), so the own profile shows the real birthday (sosyal-8).
-      birthDate: birthDateOf(Number(year)),
+      birthDate: birthIsoOf(birth) ?? undefined,
       city: city.trim() || 'İstanbul',
       interests,
       bio: interests.length ? interests.join(' ') : 'Yeni buradayım 👋',
@@ -112,7 +114,7 @@ export default function ProfileSetupScreen() {
         }
       }
       try {
-        await saveProfile({ ...ME }, Number(year));
+        await saveProfile({ ...ME }, birthIsoOf(birth) ?? undefined);
       } catch (e) {
         // The server's contact note is the whole answer: the connection is fine, the text has to change.
         if (isContactBlocked(e)) setContactError(message(e));
@@ -173,25 +175,13 @@ Profil › Düzenle’den fotoğrafını yeniden ekleyebilirsin.`);
             {gender === 'Kadın' && <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 6 }}>Kadın hesaplar yüz doğrulaması yapar; profil fotoğrafınla eşleşen kısa bir selfie.</Text>}
           </Field>
 
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <View style={{ flex: 1 }}>
-              <Field label="Doğum yılı">
-                <TextInput
-                  value={year}
-                  onChangeText={(t) => setYear(t.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="2000"
-                  placeholderTextColor={colors.textDim}
-                  keyboardType="number-pad"
-                  style={styles.input}
-                />
-              </Field>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Field label="Şehir">
-                <TextInput value={city} onChangeText={editCity} placeholderTextColor={colors.textDim} style={styles.input} />
-              </Field>
-            </View>
-          </View>
+          {/* Picked from lists, never typed (owners, 4 Dec 2026). */}
+          <Field label="Doğum tarihi">
+            <BirthDatePicker value={birth} onChange={setBirth} style={styles.input} textStyle={styles.pickText} />
+          </Field>
+          <Field label="Şehir">
+            <CityPicker value={city} onChange={editCity} style={styles.input} textStyle={styles.pickText} />
+          </Field>
           {ageError && <Text style={styles.error}>{ageError}</Text>}
           {contactError && (
             <Text style={styles.error} accessibilityRole="alert">
@@ -275,6 +265,7 @@ const useStyles = makeStyles(({ colors, dark, lift }) => ({
   photoPlus: { position: 'absolute', right: 4, bottom: 4, backgroundColor: colors.primary, borderRadius: 14, padding: 4, borderWidth: 2, borderColor: colors.bg },
   label: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
   input: { backgroundColor: colors.card, borderRadius: 14, color: colors.text, fontSize: 16, paddingHorizontal: 16, paddingVertical: 13, ...lift },
+  pickText: { color: colors.text, fontSize: 16 },
   error: { color: colors.red, fontSize: 13, marginTop: -12 },
   inviteError: { color: colors.red, fontSize: 13 },
   hint: { color: colors.textDim, fontSize: 12, lineHeight: 17 },

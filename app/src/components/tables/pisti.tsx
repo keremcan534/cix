@@ -1,10 +1,10 @@
 // Pişti on this phone: the pile in the middle, what each side took, and my four cards. A card is lifted by the first
 // touch and played by the second.
-import { useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { GOLD } from '@/components/tables/art';
-import { Burst, Fly, FROM, useMoment } from '@/components/tables/kit';
+import { Burst, Fly, FROM, useMoment, usePieceScale } from '@/components/tables/kit';
 import { Card, CardBack, cardHeight } from '@/components/tables/pieces';
 import { Gather, Glow, Stage } from '@/components/tables/stage';
 import { Text } from '@/components/text';
@@ -13,10 +13,11 @@ import { cardName, tiltOf } from '@/lib/tables/cards';
 import { isMyTurn, placeOf, type PistiTable, type Place } from '@/lib/tables/view';
 
 type Move = (move: Record<string, number | string>) => Promise<boolean>;
-const PILE_W = 76;
 
-export function PistiBoard({ t, onSit, onMove, width }: { t: PistiTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
+/** Drawn again only for a new table (its callers keep `onSit` and `onMove` the same). */
+export const PistiBoard = memo(function PistiBoard({ t, onSit, onMove, width }: { t: PistiTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
   const p = t.pub;
+  const PILE_W = Math.round(104 * usePieceScale());
   const n = t.seats.length;
   const mine = isMyTurn(t);
   const last = p?.last ?? null;
@@ -52,7 +53,7 @@ export function PistiBoard({ t, onSit, onMove, width }: { t: PistiTable; onSit: 
             </Gather>
             {!pile.length && !taking && t.status === 'playing' && (
               <View style={q.center} pointerEvents="none">
-                <View style={q.empty}>
+                <View style={[q.empty, { width: PILE_W, height: cardHeight(PILE_W) }]}>
                   <Text style={q.emptyText}>Yer boş</Text>
                 </View>
               </View>
@@ -61,7 +62,7 @@ export function PistiBoard({ t, onSit, onMove, width }: { t: PistiTable; onSit: 
               {p.deck > 0 && (
                 <View>
                   <View style={{ transform: [{ rotate: '-6deg' }] }}>
-                    <CardBack w={34} />
+                    <CardBack w={46} />
                   </View>
                   <Text style={q.count}>{p.deck}</Text>
                 </View>
@@ -80,7 +81,7 @@ export function PistiBoard({ t, onSit, onMove, width }: { t: PistiTable; onSit: 
                 <View key={side} style={[q.taken, TAKEN[at]]} pointerEvents="none">
                   {p.taken[side] > 0 && (
                     <View style={{ transform: [{ rotate: '82deg' }] }}>
-                      <CardBack w={26} />
+                      <CardBack w={32} />
                     </View>
                   )}
                   <Text style={q.takenText}>{`${p.taken[side]} kart${p.pisti[side] ? ` · pişti ${p.pisti[side]}` : ''}`}</Text>
@@ -94,43 +95,30 @@ export function PistiBoard({ t, onSit, onMove, width }: { t: PistiTable; onSit: 
       {t.mine && t.status === 'playing' && <Hand t={t} width={width} onMove={onMove} />}
     </View>
   );
-}
+});
 
 function Hand({ t, width, onMove }: { t: PistiTable; width: number; onMove: Move }) {
   const mine = isMyTurn(t);
   const hand = t.mine?.hand ?? [];
   const [up, setUp] = useState<number | null>(null);
   const [gone, setGone] = useState<number | null>(null);
-  const w = Math.min(82, Math.floor((width - 56) / 4));
+  const w = Math.min(92, Math.floor((width - 40) / 4));
   const shown = hand.filter((c) => c !== gone);
-  const play = (c: number) => {
-    setUp(null);
-    setGone(c);
-    pressHaptic();
-    void onMove({ card: c }).finally(() => setGone(null));
-  };
+  const play = useCallback(
+    (c: number) => {
+      setUp(null);
+      setGone(c);
+      pressHaptic();
+      void onMove({ card: c }).finally(() => setGone(null));
+    },
+    [onMove],
+  );
   return (
     <View style={q.dock}>
       <View style={[q.hand, { height: cardHeight(w) + 26 }]}>
         {shown.map((c, i) => {
           const off = i - (shown.length - 1) / 2;
-          const lifted = up === c;
-          return (
-            <Pressable
-              key={`${t.hand}-${c}`}
-              disabled={!mine}
-              onPress={() => (lifted ? play(c) : (tapHaptic(), setUp(c)))}
-              accessibilityRole="button"
-              accessibilityLabel={lifted ? `${cardName(c)}, oyna` : cardName(c)}
-              style={{ marginHorizontal: 4, transform: [{ rotate: `${off * 4}deg` }, { translateY: Math.abs(off) * 5 - (lifted ? 18 : 0) }, { scale: lifted ? 1.06 : 1 }] }}
-            >
-              <Fly from={{ x: -off * 60, y: -190 }} delay={i * 80} turn={-20}>
-                <Glow on={mine && lifted} radius={w * 0.12}>
-                  <Card id={c} w={w} />
-                </Glow>
-              </Fly>
-            </Pressable>
-          );
+          return <HandCard key={`${t.hand}-${c}`} c={c} i={i} off={off} w={w} mine={mine} lifted={up === c} onUp={setUp} onPlay={play} />;
         })}
       </View>
       <Text style={q.hint}>{mine ? (up !== null && hand.includes(up) ? 'Oynamak için karta bir daha dokun.' : 'Sıra sende: bir kart seç.') : 'Rakibin oynuyor…'}</Text>
@@ -138,21 +126,40 @@ function Hand({ t, width, onMove }: { t: PistiTable; width: number; onMove: Move
   );
 }
 
+/** One card of my hand: drawn again only when it moves or is lifted. */
+const HandCard = memo(function HandCard({ c, i, off, w, mine, lifted, onUp, onPlay }: { c: number; i: number; off: number; w: number; mine: boolean; lifted: boolean; onUp: (c: number) => void; onPlay: (c: number) => void }) {
+  return (
+    <Pressable
+      disabled={!mine}
+      onPress={() => (lifted ? onPlay(c) : (tapHaptic(), onUp(c)))}
+      accessibilityRole="button"
+      accessibilityLabel={lifted ? `${cardName(c)}, oyna` : cardName(c)}
+      style={{ marginHorizontal: 3, transform: [{ rotate: `${off * 4}deg` }, { translateY: Math.abs(off) * 5 - (lifted ? 18 : 0) }, { scale: lifted ? 1.06 : 1 }] }}
+    >
+      <Fly from={{ x: -off * 60, y: -190 }} delay={i * 80} turn={-20}>
+        <Glow on={mine && lifted} radius={w * 0.12}>
+          <Card id={c} w={w} />
+        </Glow>
+      </Fly>
+    </Pressable>
+  );
+});
+
 const TAKEN: Partial<Record<Place, ViewStyle>> = {
-  bottom: { right: 30, bottom: 34, alignItems: 'flex-end' },
-  top: { right: 30, top: 36, alignItems: 'flex-end' },
-  right: { right: 30, top: 36, alignItems: 'flex-end' },
+  bottom: { right: 38, bottom: 44, alignItems: 'flex-end' },
+  top: { right: 38, top: 46, alignItems: 'flex-end' },
+  right: { right: 38, top: 46, alignItems: 'flex-end' },
 };
 const q = StyleSheet.create({
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  empty: { width: PILE_W, height: cardHeight(PILE_W), borderRadius: 8, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,233,176,0.45)', alignItems: 'center', justifyContent: 'center' },
-  emptyText: { color: 'rgba(255,233,176,0.8)', fontSize: 11, lineHeight: 15, fontWeight: '700' },
-  deck: { position: 'absolute', left: 34, top: 40 },
+  empty: { borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.22)', borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,233,176,0.45)', alignItems: 'center', justifyContent: 'center' },
+  emptyText: { color: GOLD.light, fontSize: 13, lineHeight: 17, fontWeight: '700' },
+  deck: { position: 'absolute', left: 40, top: 46 },
   count: { position: 'absolute', right: -10, bottom: -4, minWidth: 20, textAlign: 'center', overflow: 'hidden', borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.75)', color: GOLD.light, fontSize: 11, lineHeight: 18, fontWeight: '800' },
-  buried: { position: 'absolute', left: 34, bottom: 42 },
+  buried: { position: 'absolute', left: 36, bottom: 44, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(4,20,14,0.62)' },
   buriedText: { color: 'rgba(255,240,214,0.9)', fontSize: 12, lineHeight: 16, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 4 },
   taken: { position: 'absolute', gap: 2 },
-  takenText: { color: GOLD.light, fontSize: 11, lineHeight: 15, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
+  takenText: { color: GOLD.light, fontSize: 12, lineHeight: 16, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
   dock: { marginTop: 12, gap: 16, alignItems: 'center' },
   hand: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },
   hint: { color: 'rgba(255,255,255,0.75)', fontSize: 12, lineHeight: 16, fontWeight: '600' },

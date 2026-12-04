@@ -1,11 +1,11 @@
 // Batak on this phone: the trick in the middle, everyone's bid and tricks under their name, my thirteen cards as a fan
 // (those I may not play stay dark), and the bid and the trump asked when they are mine to say.
-import { useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { PressableScale } from '@/components/fx/surface';
 import { ART, GOLD, RED } from '@/components/tables/art';
-import { Fly, FROM, useMoment } from '@/components/tables/kit';
+import { Fly, FROM, useMoment, usePieceScale } from '@/components/tables/kit';
 import { Card, cardHeight } from '@/components/tables/pieces';
 import { Gather, Glow, Stage } from '@/components/tables/stage';
 import { Text } from '@/components/text';
@@ -15,10 +15,19 @@ import { isMyTurn, placeOf, type BatakTable, type Place } from '@/lib/tables/vie
 import { fonts } from '@/theme';
 
 type Move = (move: Record<string, number | string>) => Promise<boolean>;
-const TRICK_W = 62;
 
-export function BatakBoard({ t, onSit, onMove, width }: { t: BatakTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
+/** Drawn again only for a new table (its callers keep `onSit` and `onMove` the same). */
+export const BatakBoard = memo(function BatakBoard({ t, onSit, onMove, width }: { t: BatakTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
   const p = t.pub;
+  const TRICK_W = Math.round(82 * usePieceScale());
+  const across = Math.round(TRICK_W * 1.74);
+  const down = Math.round(TRICK_W * 1.48);
+  const SPOT: Record<Place, ViewStyle> = {
+    bottom: { left: across / 2, top: down },
+    right: { left: across, top: down / 2 },
+    top: { left: across / 2, top: 0 },
+    left: { left: 0, top: down / 2 },
+  };
   const mine = isMyTurn(t);
   const lastKey = p?.last ? `${t.hand}-${p.last.no}` : null;
   const show = useMoment(lastKey, 1350);
@@ -29,13 +38,18 @@ export function BatakBoard({ t, onSit, onMove, width }: { t: BatakTable; onSit: 
     if (p.phase === 'bid') return p.bids[i] === null ? null : p.bids[i] ? `${p.bids[i]} dedi` : 'Pas';
     return i === p.bidder ? `${p.tricks[i]} / ${p.bid} el` : `${p.tricks[i]} el`;
   });
+  // The same picture from packet to packet, so the bidder's place isn't drawn again for it.
+  const bidder = p && p.phase !== 'bid' && p.trump >= 0 ? p.bidder : -1;
+  const trump = p?.trump ?? -1;
+  const n = t.seats.length;
+  const badges = useMemo(() => Array.from({ length: n }, (_, i) => (i === bidder ? <Trump key="k" suit={trump} size={22} /> : null)), [n, bidder, trump]);
   return (
     <View style={{ flex: 1 }}>
-      <Stage t={t} onSit={onSit} lit={mine} notes={notes} badges={t.seats.map((_, i) => (p && p.phase !== 'bid' && i === p.bidder && p.trump >= 0 ? <Trump key="k" suit={p.trump} size={22} /> : null))}>
+      <Stage t={t} onSit={onSit} lit={mine} notes={notes} badges={badges}>
         {p && (
           <>
             <Gather to={taken ? placeOf(taken.winner, t.mySeat, 4) : null} style={b.center}>
-              <View style={b.trick}>
+              <View style={{ width: across + TRICK_W, height: down + cardHeight(TRICK_W) }}>
                 {cards.map((x) => {
                   const place = placeOf(x.seat, t.mySeat, 4);
                   return (
@@ -52,7 +66,7 @@ export function BatakBoard({ t, onSit, onMove, width }: { t: BatakTable; onSit: 
             </Gather>
             {p.trump >= 0 && (
               <View style={b.trump} pointerEvents="none">
-                <Trump suit={p.trump} size={30} />
+                <Trump suit={p.trump} size={40} />
                 <Text style={b.trumpText}>Koz</Text>
               </View>
             )}
@@ -64,12 +78,22 @@ export function BatakBoard({ t, onSit, onMove, width }: { t: BatakTable; onSit: 
           </>
         )}
       </Stage>
-      {p && mine && p.phase === 'bid' && <Bids bid={p.bid} onMove={onMove} />}
-      {p && mine && p.phase === 'trump' && <Trumps onMove={onMove} />}
+      {/* While the bids go round the place for them stays, so the table doesn't grow and shrink at each turn. */}
+      {p && t.mine && t.status === 'playing' && (p.phase === 'bid' || p.phase === 'trump') && (
+        <View style={b.askBox}>
+          {mine && p.phase === 'bid' ? (
+            <Bids bid={p.bid} onMove={onMove} />
+          ) : mine && p.phase === 'trump' ? (
+            <Trumps onMove={onMove} />
+          ) : (
+            <Text style={b.wait}>{p.phase === 'bid' ? 'Söz sırası bekleniyor…' : 'Koz seçiliyor…'}</Text>
+          )}
+        </View>
+      )}
       {t.mine && t.status === 'playing' && <Hand t={t} width={width} onMove={onMove} />}
     </View>
   );
-}
+});
 
 function Trump({ suit, size }: { suit: number; size: number }) {
   return (
@@ -136,43 +160,32 @@ function Hand({ t, width, onMove }: { t: BatakTable; width: number; onMove: Move
   const p = t.pub!;
   const mine = isMyTurn(t) && p.phase === 'play';
   const legal = t.mine?.legal ?? [];
-  const hand = sortHand(t.mine?.hand ?? [], p.trump);
+  const handKey = (t.mine?.hand ?? []).join();
+  // Sorted once for a hand and a trump, not on every packet.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const hand = useMemo(() => sortHand(t.mine?.hand ?? [], p.trump), [handKey, p.trump]);
   const [up, setUp] = useState<number | null>(null);
   const [gone, setGone] = useState<number | null>(null);
   const shown = hand.filter((c) => c !== gone);
   const n = shown.length;
-  const w = Math.min(70, Math.round(width * 0.175));
+  const w = Math.min(84, Math.round(width * 0.205));
   const step = n > 1 ? Math.min(w * 0.72, (width - 20 - w) / (n - 1)) : 0;
   const total = w + step * Math.max(0, n - 1);
-  const play = (c: number) => {
-    setUp(null);
-    setGone(c);
-    pressHaptic();
-    void onMove({ card: c }).finally(() => setGone(null));
-  };
+  const play = useCallback(
+    (c: number) => {
+      setUp(null);
+      setGone(c);
+      pressHaptic();
+      void onMove({ card: c }).finally(() => setGone(null));
+    },
+    [onMove],
+  );
   return (
     <View style={b.dock}>
       <View style={{ width: total, height: cardHeight(w) + 34 }}>
         {shown.map((c, i) => {
-          const off = n > 1 ? i / (n - 1) - 0.5 : 0;
           const ok = mine && legal.includes(c);
-          const lifted = up === c && ok;
-          return (
-            <Pressable
-              key={`${t.hand}-${c}`}
-              disabled={!ok}
-              onPress={() => (lifted ? play(c) : (tapHaptic(), setUp(c)))}
-              accessibilityRole="button"
-              accessibilityLabel={lifted ? `${cardName(c)}, oyna` : cardName(c)}
-              style={{ position: 'absolute', left: i * step, top: 24 + off * off * 28 - (lifted ? 22 : ok ? 6 : 0), transform: [{ rotate: `${off * 10}deg` }] }}
-            >
-              <Fly from={{ x: -off * 200, y: -220 }} delay={i * 35} turn={-24}>
-                <Glow on={lifted} radius={w * 0.12}>
-                  <Card id={c} w={w} dim={mine && !ok} />
-                </Glow>
-              </Fly>
-            </Pressable>
-          );
+          return <HandCard key={`${t.hand}-${c}`} c={c} i={i} off={n > 1 ? i / (n - 1) - 0.5 : 0} step={step} w={w} ok={ok} dim={mine && !ok} lifted={up === c && ok} onUp={setUp} onPlay={play} />;
         })}
       </View>
       <Text style={b.hint}>{mine ? (up !== null && legal.includes(up) ? 'Oynamak için karta bir daha dokun.' : 'Sıra sende: parlak kartlardan birini seç.') : p.phase === 'play' ? 'Sıranı bekle…' : 'Kartlarına bak, sözünü düşün.'}</Text>
@@ -180,21 +193,37 @@ function Hand({ t, width, onMove }: { t: BatakTable; width: number; onMove: Move
   );
 }
 
-const SPOT: Record<Place, ViewStyle> = {
-  bottom: { left: 54, top: 92 },
-  right: { left: 108, top: 46 },
-  top: { left: 54, top: 0 },
-  left: { left: 0, top: 46 },
-};
+/** One card of my fan: drawn again only when it moves, is lifted or may be played. */
+const HandCard = memo(function HandCard({ c, i, off, step, w, ok, dim, lifted, onUp, onPlay }: { c: number; i: number; off: number; step: number; w: number; ok: boolean; dim: boolean; lifted: boolean; onUp: (c: number) => void; onPlay: (c: number) => void }) {
+  return (
+    <Pressable
+      disabled={!ok}
+      onPress={() => (lifted ? onPlay(c) : (tapHaptic(), onUp(c)))}
+      accessibilityRole="button"
+      accessibilityLabel={lifted ? `${cardName(c)}, oyna` : cardName(c)}
+      style={{ position: 'absolute', left: i * step, top: 24 + off * off * 28 - (lifted ? 22 : ok ? 6 : 0), transform: [{ rotate: `${off * 10}deg` }] }}
+    >
+      <Fly from={{ x: -off * 200, y: -220 }} delay={i * 35} turn={-24}>
+        <Glow on={lifted} radius={w * 0.12}>
+          <Card id={c} w={w} dim={dim} />
+        </Glow>
+      </Fly>
+    </Pressable>
+  );
+});
+
+/** The bids' place: two rows of chips and their question. */
+const ASK_H = 20 + 8 + 46 * 2 + 8 + 10;
 const b = StyleSheet.create({
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  trick: { width: 108 + TRICK_W, height: 92 + cardHeight(TRICK_W) },
   played: { position: 'absolute' },
-  trump: { position: 'absolute', left: 34, top: 36, alignItems: 'center', gap: 2 },
-  trumpText: { color: GOLD.light, fontSize: 11, lineHeight: 15, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
+  trump: { position: 'absolute', left: 40, top: 46, alignItems: 'center', gap: 2 },
+  trumpText: { color: GOLD.light, fontSize: 12, lineHeight: 16, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 4 },
   suit: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF6E2', borderWidth: 1.5, borderColor: GOLD.mid, boxShadow: '0 2px 6px rgba(0,0,0,0.5)' },
-  say: { color: GOLD.light, fontSize: 18, lineHeight: 24, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 6 },
+  say: { overflow: 'hidden', paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20, backgroundColor: 'rgba(5,12,30,0.66)', color: GOLD.light, fontSize: 18, lineHeight: 24, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 6 },
   ask: { alignItems: 'center', gap: 8, marginTop: 10 },
+  askBox: { minHeight: ASK_H, justifyContent: 'center' },
+  wait: { textAlign: 'center', color: 'rgba(255,255,255,0.75)', fontSize: 14, lineHeight: 20, fontWeight: '700' },
   askText: { color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontFamily: fonts.display },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 8 },
   chip: { minWidth: 46, height: 46, paddingHorizontal: 10, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' },

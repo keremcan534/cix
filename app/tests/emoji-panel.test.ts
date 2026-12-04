@@ -30,23 +30,26 @@ const saved = () => JSON.parse(store.get(KEY) ?? 'null');
 beforeEach(() => store.clear());
 
 describe('Emoji paneli: sekmeler', () => {
-  test('sohbette: Sabit\'te Emoji, yanında Favoriler, sonra VIP\'te satılan paketler (Yakında)', async () => {
+  test('sohbette: Favoriler, Sabit (Penguen, Emoji), sonra VIP\'te satılan paketler (Yakında)', async () => {
     const { panelTabs } = await pure();
     const tabs = panelTabs(false);
     assert.deepEqual(
       tabs.map((t) => `${t.kind}:${t.id}`),
-      ['sabit:emoji', 'fav:fav', 'vip:fun', 'vip:love', 'vip:animals', 'vip:vip', 'vip:anim', 'vip:voice', 'vip:tea', 'vip:feels', 'vip:party', 'vip:costume', 'vip:penguen'],
+      ['fav:fav', 'sabit:penguen', 'sabit:emoji', 'vip:fun', 'vip:love', 'vip:animals', 'vip:vip', 'vip:anim', 'vip:voice', 'vip:tea', 'vip:feels', 'vip:party', 'vip:costume'],
     );
   });
 
   // Owners, 25 Nov 2026: Hareketli is gone from the panel; Favoriler sits beside Sabit; VIP is "Yakında".
   test('odada da Hareketli yok; aynı sekmeler; VIP Yakında', async () => {
-    const { panelTabs, VIP_SOON } = await pure();
+    const { panelTabs, packSoon, VIP_SOON } = await pure();
     assert.deepEqual(
       panelTabs(true).map((t) => `${t.kind}:${t.id}`),
-      ['sabit:emoji', 'sabit:sahne', 'fav:fav', 'vip:fun', 'vip:love', 'vip:animals', 'vip:vip', 'vip:anim', 'vip:voice', 'vip:tea', 'vip:feels', 'vip:party', 'vip:costume', 'vip:penguen'],
+      ['fav:fav', 'sabit:sahne', 'sabit:penguen', 'sabit:emoji', 'vip:fun', 'vip:love', 'vip:animals', 'vip:vip', 'vip:anim', 'vip:voice', 'vip:tea', 'vip:feels', 'vip:party', 'vip:costume'],
     );
     assert.equal(VIP_SOON, true);
+    // With a server its own word decides: Penguen opened there sells (3 Dec 2026), the rest stay "Yakında".
+    const pen = STICKER_PACKS.find((p) => p.id === 'penguen')!;
+    assert.deepEqual([packSoon(pen, 'vip', false), packSoon(pen, 'vip', true), packSoon({ ...pen, soon: true }, 'vip', true)], [true, false, true]);
   });
 
   test('telefon klavyesi emojileri, Temel, Duygular, Müzik ve Hamle ayrı sekme değil; Emoji sekmesinin içinde', async () => {
@@ -64,7 +67,7 @@ describe('Emoji paneli: sekmeler', () => {
 
   test('satın alınan ya da VIP ile açılan her paket VIP başlığında kalır', async () => {
     const { panelTabs, isVipPack } = await pure();
-    const paid = STICKER_PACKS.filter(isVipPack);
+    const paid = STICKER_PACKS.filter((p) => isVipPack(p) && p.id !== 'penguen');
     assert.ok(paid.length >= 5);
     for (const room of [false, true]) {
       const vip = panelTabs(room).filter((t) => t.kind === 'vip');

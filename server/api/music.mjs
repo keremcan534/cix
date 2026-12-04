@@ -53,6 +53,7 @@ import { readyTrack, readyUrl } from './dance.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { endDjLive } from './dj-live.mjs';
 import { announceRoom } from './live.mjs';
+import { audit } from './sanctions.mjs';
 import { ROOM_MAX_LEVEL, liveKitName, pushRoomMeta, roomLevel } from './rooms.mjs';
 
 /** DJs a room may have at each level (app data/catalog ROOM_LIMITS djs): 3, rising at the admins' rate. */
@@ -440,7 +441,8 @@ export const musicRoutes = {
     if (target === me.id) throw new HttpError(400, 'Oda sahibi zaten müzik çalabilir');
     if (typeof b.dj !== 'boolean') throw new HttpError(400, 'DJ açık ya da kapalı olmalı');
     if (!b.dj) {
-      await db.query('DELETE FROM room_djs WHERE room_id = $1 AND user_id = $2', [room.id, target]);
+      const r = await db.query('DELETE FROM room_djs WHERE room_id = $1 AND user_id = $2', [room.id, target]);
+      if (r.rowCount) await audit(db, { actor: me.id, role: 'room_owner', action: 'room_dj_remove', target, detail: { room: room.id } });
       // Out of DJ modu at once too (dj-live.mjs): their phone follows its attribute.
       endDjLive(room.id, target);
       // The phones in the room read who plays music again at once (rooms.mjs does the same for admins).
@@ -456,6 +458,8 @@ export const musicRoutes = {
       const n = (await c.query('SELECT count(*)::int AS n FROM room_djs WHERE room_id = $1', [room.id])).rows[0].n;
       if (n >= max) return false;
       await c.query('INSERT INTO room_djs (room_id, user_id, by_user) VALUES ($1, $2, $3)', [room.id, target, me.id]);
+      // The room's Moderasyon geçmişi (room-modlog.mjs).
+      await audit(c, { actor: me.id, role: 'room_owner', action: 'room_dj_add', target, detail: { room: room.id } });
       return true;
     });
     if (!done) throw new HttpError(409, `Bu seviyedeki odada en fazla ${max} DJ olabilir`);

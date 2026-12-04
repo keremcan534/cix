@@ -1,12 +1,11 @@
 // Okey on this phone: the pile and the indicator in the middle, everyone's discards at their right hand, and my own rack
 // of two rows, where tiles are moved with a finger. The rack's order is only here; what I hold the server says.
-import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo, useRef, useState } from 'react';
-import { Animated, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
+import { memo, useMemo, useRef, useState } from 'react';
+import { Animated, Image, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 
 import { PressableScale } from '@/components/fx/surface';
-import { GOLD, WOOD } from '@/components/tables/art';
-import { Fly, FROM, GlassButton, GoldButton } from '@/components/tables/kit';
+import { ART, GOLD } from '@/components/tables/art';
+import { Fly, FROM, GlassButton, GoldButton, usePieceScale } from '@/components/tables/kit';
 import { Tile, TileBack, tileHeight } from '@/components/tables/pieces';
 import { Glow, Stage } from '@/components/tables/stage';
 import { Text } from '@/components/text';
@@ -16,10 +15,13 @@ import { arrangePairs, arrangeRuns, moveOnRack, okeyFace, RACK_ROW, RACK_SLOTS, 
 import { isMyTurn, placeOf, seatAt, type OkeyTable, type Place } from '@/lib/tables/view';
 
 type Move = (move: Record<string, number | string>) => Promise<boolean>;
-const CORNER_W = 34;
 
-export function OkeyBoard({ t, onSit, onMove, width }: { t: OkeyTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
+/** Drawn again only for a new table (its callers keep `onSit` and `onMove` the same). */
+export const OkeyBoard = memo(function OkeyBoard({ t, onSit, onMove, width }: { t: OkeyTable; onSit: ((seat: number) => void) | null; onMove: Move; width: number }) {
   const p = t.pub;
+  const big = usePieceScale();
+  const PILE_W = Math.round(58 * big);
+  const CORNER_W = Math.round(44 * big);
   const okey = p ? okeyFace(p.indicator) : 0;
   const mine = isMyTurn(t);
   const draw = mine && p?.phase === 'draw';
@@ -40,17 +42,19 @@ export function OkeyBoard({ t, onSit, onMove, width }: { t: OkeyTable; onSit: ((
                     accessibilityLabel={`Ortadan taş çek, ${p.pile} taş kaldı`}
                   >
                     <View>
-                      {p.pile > 2 && <View style={[o.under, { top: 5, left: 3 }]}><TileBack w={44} /></View>}
-                      {p.pile > 1 && <View style={[o.under, { top: 2.5, left: 1.5 }]}><TileBack w={44} /></View>}
-                      {p.pile > 0 ? <TileBack w={44} /> : <View style={{ width: 44, height: tileHeight(44) }} />}
+                      {p.pile > 2 && <View style={[o.under, { top: 5, left: 3 }]}><TileBack w={PILE_W} /></View>}
+                      {p.pile > 1 && <View style={[o.under, { top: 2.5, left: 1.5 }]}><TileBack w={PILE_W} /></View>}
+                      {p.pile > 0 ? <TileBack w={PILE_W} /> : <View style={{ width: PILE_W, height: tileHeight(PILE_W) }} />}
                     </View>
                   </PressableScale>
                 </Glow>
                 <View style={{ transform: [{ rotate: '5deg' }] }}>
-                  <Tile id={p.indicator} w={44} />
+                  <Tile id={p.indicator} w={PILE_W} />
                 </View>
               </View>
-              <Text style={o.small}>{draw ? 'Taş çek' : `${p.pile} taş · gösterge`}</Text>
+              <View style={o.tag}>
+                <Text style={o.small}>{draw ? 'Taş çek' : `${p.pile} taş kaldı`}</Text>
+              </View>
             </View>
             {p.discards.map((d, seat) => {
               const place = placeOf(seat, t.mySeat, 4);
@@ -89,11 +93,14 @@ export function OkeyBoard({ t, onSit, onMove, width }: { t: OkeyTable; onSit: ((
       {p && t.mine && t.status === 'playing' && <RackView key={t.hand} t={t} okey={okey} width={width} onMove={onMove} />}
     </View>
   );
-}
+});
 
 /** Two rows on a walnut rack. A tile is dragged to a place, or touched and then its new place; dragged up, it is discarded. */
 function RackView({ t, okey, width, onMove }: { t: OkeyTable; okey: number; width: number; onMove: Move }) {
-  const hand = useMemo(() => t.mine?.hand ?? [], [t.mine]);
+  // Each packet brings a new array: the same tiles count as the same hand, so the rack isn't laid out again.
+  const handKey = (t.mine?.hand ?? []).join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const hand = useMemo(() => t.mine?.hand ?? [], [handKey]);
   const mine = isMyTurn(t);
   const may = mine && t.pub?.phase === 'discard';
   const drew = t.mine?.drew ?? null;
@@ -195,9 +202,9 @@ function RackView({ t, okey, width, onMove }: { t: OkeyTable; okey: number; widt
         ) : null}
       </View>
       <View style={[o.rack, { paddingHorizontal: (width - 8 - slot * RACK_ROW) / 2 - 2 }]}>
-        <LinearGradient colors={WOOD} style={[StyleSheet.absoluteFill, { borderRadius: 18 }]} />
-        <View style={[StyleSheet.absoluteFill, o.rackRim]} pointerEvents="none" />
-        <LinearGradient pointerEvents="none" colors={['rgba(255,215,160,0.4)', 'rgba(255,215,160,0)']} style={o.rackLight} />
+        <View style={o.rackArt} pointerEvents="none">
+          <Image source={ART.rack} resizeMode="stretch" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
+        </View>
         {/* The tiles take no touches: one place (this view) hears the finger, so its coordinates are always its own. */}
         <View
           onStartShouldSetResponder={() => true}
@@ -210,23 +217,24 @@ function RackView({ t, okey, width, onMove }: { t: OkeyTable; okey: number; widt
           style={{ width: slot * RACK_ROW, height: rowH * 2 }}
         >
           {[0, 1].map((row) => (
-            <View key={row} pointerEvents="none" style={[o.ledge, { top: rowH * row + h + 1, width: slot * RACK_ROW }]}>
-              <LinearGradient colors={[GOLD.light, GOLD.mid, GOLD.deep]} style={StyleSheet.absoluteFill} />
-            </View>
+            <View key={row} pointerEvents="none" style={[o.ledge, { top: rowH * row + h + 1, width: slot * RACK_ROW }]} />
           ))}
           {Array.from({ length: RACK_SLOTS }, (_, i) => {
             const id = rack[i] ?? null;
             if (id === null || id === gone) return null;
-            const box: ViewStyle = { position: 'absolute', left: (i % RACK_ROW) * slot + 1, top: Math.floor(i / RACK_ROW) * rowH + 1, zIndex: drag === id ? 5 : 1 };
-            const lift = drag === id || sel === id;
             return (
-              <Animated.View key={id} pointerEvents="none" style={[box, drag === id ? { transform: [...at.getTranslateTransform(), { scale: 1.16 }] } : sel === id ? { transform: [{ translateY: -8 }] } : null]}>
-                <Fly from={id === drew ? { x: 0, y: -120 } : null} turn={0}>
-                  <Glow on={may && (id === win || (win === null && id === drew))} radius={5} color={id === win ? GOLD.light : '#FF6FA8'}>
-                    <Tile id={id} w={w} okey={okey} lift={lift} />
-                  </Glow>
-                </Fly>
-              </Animated.View>
+              <RackTile
+                key={id}
+                id={id}
+                left={(i % RACK_ROW) * slot + 1}
+                top={Math.floor(i / RACK_ROW) * rowH + 1}
+                w={w}
+                okey={okey}
+                at={drag === id ? at : null}
+                up={sel === id}
+                drew={id === drew}
+                glow={!may ? null : id === win ? GOLD.light : win === null && id === drew ? '#FF6FA8' : null}
+              />
             );
           })}
         </View>
@@ -236,24 +244,38 @@ function RackView({ t, okey, width, onMove }: { t: OkeyTable; okey: number; widt
   );
 }
 
+const DREW_FROM = { x: 0, y: -120 };
+/** One tile on the rack. Plain values, so moving one tile or a packet doesn't draw the other fourteen again. */
+const RackTile = memo(function RackTile({ id, left, top, w, okey, at, up, drew, glow }: { id: number; left: number; top: number; w: number; okey: number; at: Animated.ValueXY | null; up: boolean; drew: boolean; glow: string | null }) {
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left, top, zIndex: at ? 5 : 1 }, at ? { transform: [...at.getTranslateTransform(), { scale: 1.16 }] } : up ? { transform: [{ translateY: -8 }] } : null]}>
+      <Fly from={drew ? DREW_FROM : null} turn={0}>
+        <Glow on={glow !== null} radius={5} color={glow ?? undefined}>
+          <Tile id={id} w={w} okey={okey} lift={!!at || up} />
+        </Glow>
+      </Fly>
+    </Animated.View>
+  );
+});
+
 const CORNER: Record<Place, ViewStyle> = {
-  bottom: { right: 38, bottom: 34 },
-  right: { right: 38, top: 40 },
-  top: { left: 38, top: 40 },
-  left: { left: 38, bottom: 34 },
+  bottom: { right: 44, bottom: 44 },
+  right: { right: 44, top: 46 },
+  top: { left: 44, top: 46 },
+  left: { left: 44, bottom: 44 },
 };
 const o = StyleSheet.create({
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   middle: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   under: { position: 'absolute' },
-  small: { marginTop: 10, color: 'rgba(255,240,214,0.9)', fontSize: 12, lineHeight: 16, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 4 },
+  tag: { marginTop: 14, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(20,5,12,0.66)' },
+  small: { color: GOLD.light, fontSize: 13, lineHeight: 17, fontWeight: '800' },
   corner: { position: 'absolute' },
   dock: { paddingHorizontal: 4, gap: 8, marginTop: 10 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 38, paddingHorizontal: 6 },
   turn: { color: GOLD.light, fontSize: 14, lineHeight: 18, fontWeight: '800' },
   rack: { borderRadius: 18, paddingTop: 10, paddingBottom: 10, boxShadow: '0 10px 22px rgba(0,0,0,0.55)' },
-  rackRim: { borderRadius: 18, borderWidth: 1.5, borderColor: 'rgba(226,176,78,0.75)', boxShadow: 'inset 0 4px 12px rgba(0,0,0,0.55)' },
-  rackLight: { position: 'absolute', left: 10, right: 10, top: 2, height: 8, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  ledge: { position: 'absolute', left: 0, height: 3, borderRadius: 2, overflow: 'hidden', opacity: 0.9 },
-  hint: { textAlign: 'center', color: 'rgba(255,255,255,0.66)', fontSize: 11, lineHeight: 15 },
+  rackArt: { ...StyleSheet.absoluteFill, borderRadius: 18, overflow: 'hidden' },
+  ledge: { position: 'absolute', left: 0, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,226,160,0.55)' },
+  hint: { textAlign: 'center', color: 'rgba(255,255,255,0.8)', fontSize: 12, lineHeight: 16 },
 });
