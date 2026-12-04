@@ -139,7 +139,7 @@ Bunların hepsi otomatik testlerle denendi.
      ödediği BD payını alabiliyordu. Artık kimse kendini ya da kendi ajansına BD atayamıyor, silinmiş hesap atanamıyor;
      panelde BD atama komisyon defteri yetkisine (`app.agency_ledger`) taşındı.
 
-8. **Para çekmede dört eksik (Aralık 2026):**
+9. **Para çekmede dört eksik (Aralık 2026):**
    - **Kur, para gönderilirken değişebiliyordu (hata):** Personel "Ödemeye başla" deyip bankadan o anki kurla TL
      gönderiyordu. "Ödendi"ye basmadan önce biri Canlı ayarlar'dan ödeme kurunu değiştirirse, talebe ve finans
      paneline gönderilmeyen bir TL yazılıyordu. Düzeltme: kur, ödemeye başlarken talebe yazılıyor; panel o kurla
@@ -156,7 +156,7 @@ Bunların hepsi otomatik testlerle denendi.
      (Bekleyen, Ödemede, Bu ay ödenen TL, Reddedilen; dönem seçilir; test parası ayrı sayılır,
      `GET /api/admin/withdrawals/summary`). Liste artık sayfalanıyor ("Daha fazla") ve toplamı yazıyor.
 
-9. **Jeton Noktası açıkları (ikinci para incelemesi, 4 Aralık 2026):**
+10. **Jeton Noktası açıkları (ikinci para incelemesi, 4 Aralık 2026):**
    - **Geri alınan yönetim yüklemesi mağaza jetonunu "temizliyordu" (açık):** Yönetimin Jeton Noktası hesabında Google
      Play'den alınmış jeton varsa, yükleme önce onu veriyor. Yükleme geri alınınca jeton hesaba sıfırdan "toptan" jeton
      olarak dönüyordu: 7 günlük mağaza kilidi 1 güne iniyor ve satın alma sonra iade edilse bile bu jetonlar
@@ -177,7 +177,7 @@ Bunların hepsi otomatik testlerle denendi.
      Artık panelin Jeton Noktası sayfasında seçilen dönem için banka banka ve toplam görünüyor, bugünkü bakiyelerle
      birlikte (`GET /api/admin/jeton/summary`).
 
-10. **Odadan çıkarılan kişi o odaya hediye göndermeye devam edebiliyordu (açık, Aralık 2026):**
+11. **Odadan çıkarılan kişi o odaya hediye göndermeye devam edebiliyordu (açık, Aralık 2026):**
    - Oda sahibi birini çıkarsa da o kişi dışarıdan hediye göndermeyi sürdürebiliyordu: hediye sahnede görünüyor,
      Oda roketine yakıt oluyor (roket ödülünü bile kazanabiliyordu), PK'da puan sayılıyor, global hediye ülke
      duyurusunda odanın adını geçiriyordu. Çantam'dan gönderim de aynıydı.
@@ -188,18 +188,18 @@ Bunların hepsi otomatik testlerle denendi.
    - Çantam'da aynı isteğin iki kopyası arasında yasak gelirse, ikinci kopya hata değil ilk kopyanın tekrarını alıyor
      (telefon giden bir hediyeyi gitmedi sanmasın diye).
    - Test: `test/gift-room-ban.test.mjs`.
-11. **Çantam isteğinin kimliğiyle ücretli hediye "gönderildi" görünüyordu (hata):**
+12. **Çantam isteğinin kimliğiyle ücretli hediye "gönderildi" görünüyordu (hata):**
    - Aynı istek kimliğiyle önce Çantam'dan, sonra ücretli hediye gönderilince sunucu "gitti (tekrar)" diyordu, oysa
      jeton düşmemiş, alıcıya bir şey gitmemişti. Para kaymıyordu; telefon yanlış bilgi gösteriyordu.
    - Düzeltme: Bu durumda 409 "Geçersiz istek kimliği"; tekrar yalnız gerçekten ücretli giden hediyeye sayılıyor.
-12. **Mağaza alımının defter kimliği istemcinin kullanabileceği biçimdeydi (açık):**
+13. **Mağaza alımının defter kimliği istemcinin kullanabileceği biçimdeydi (açık):**
    - Kimlik `buy_<özet>` biçimindeydi; kişi kendi sipariş numarasından bunu hesaplayıp önce küçük bir Çevir'de
      kullanırsa, o satın alma hiç yüklenemiyor, her denemede "Sunucu hatası" alıyordu (Google 3 gün sonra parayı iade
      ediyordu). Kimse para kazanmıyordu ama alım kayboluyordu.
    - Düzeltme: Yeni alımlar `buy:<özet>` ile yazılıyor; `:` hiçbir istemci isteğinde kabul edilmiyor. Eski alımlar eski
      kimlikleriyle kalıyor, tekrarları satın alma satırından bulunuyor.
 
-13. **Finans panelindeki hediye ve komisyon rakamları uygulamadan farklıydı (4 Aralık 2026):**
+14. **Finans panelindeki hediye ve komisyon rakamları uygulamadan farklıydı (4 Aralık 2026):**
    - **Çantam hediyesi:** Uygulama çantadan gönderilen hediyeden ajansa komisyon ödemiyor, panel ise her hediye gibi
      ajans ve BD payı yazıyordu. Bekleyen ajans hakedişi olduğundan fazla görünüyordu. Artık çanta hediyesi panele
      "komisyonsuz" işaretiyle gidiyor: yayıncının payı yazılıyor, ajans ve BD payı yazılmıyor. Dönemlik kurallar
@@ -227,7 +227,7 @@ Bunların hepsi otomatik testlerle denendi.
    - **Yayın sırası:** önce panel, sonra uygulama. Eski panel yeni "komisyon geri alma" olayını tanımaz, reddeder;
      uygulama onu panel güncellenince yeniden gönderir.
 
-14. **Açılış sıfırlaması finans panelini temizlemiyordu (eksik, 4 Aralık 2026):**
+15. **Açılış sıfırlaması finans panelini temizlemiyordu (eksik, 4 Aralık 2026):**
    - Uygulamanın veritabanı yayına başlarken sıfırlanıyor, ama finans paneli test döneminde gelen her şeyi tutuyordu:
      test yüklemeleri, hediyeler, yayıncı bonusları, kullanım dakikaları, silinmiş hesapların jeton ve elmasları.
      Yayından sonra panelin ana sayfası, kazançlar, borçlar ve ajans komisyonları test dönemini de sayacaktı.
