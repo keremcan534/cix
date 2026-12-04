@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
-import { GIFTS } from '../catalog.mjs';
+import { GIFTS, ROOM_ANIMS } from '../catalog.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi({ AGENCY_JOBS: '0', AUTO_MUTE_REFUSALS: '0' });
@@ -133,6 +133,87 @@ describe('Odadan çıkarılan hediye gönderemez', () => {
     await unban(owner, room, x);
     await ok(bag(x, host, room), 'yasak kalkınca');
     assert.equal(await kalpCount(x), 0);
+  });
+});
+
+describe('Odadan çıkarılan animasyon da gönderemez', () => {
+  const anim = (who, room, ref = rnd(8)) => call('POST', '/api/rooms/animation', { room, animationId: 'an-coin-rain', ref }, who.session);
+  const animRows = async (who) => (await q('SELECT count(*)::int AS n FROM room_animations WHERE sender = $1', [who.user.id]))[0].n;
+  test('yasaklıya 403, jeton düşmez; yasaktan önceki animasyonun tekrarı döner; yasak kalkınca açılır', async () => {
+    const owner = await signUp('Animasyon Oda Sahibi');
+    const x = await signUp('Animasyon Yasaklı');
+    const room = await roomOf(owner);
+    const price = ROOM_ANIMS.get('an-coin-rain').price;
+    await h.credit(x.user.id, price * 3);
+    const before = rnd(8);
+    const first = await ok(anim(x, room, before), 'yasaktan önce');
+    assert.equal(first.replay, false);
+    await ban(owner, room, x);
+    const coins = (await me(x)).coins;
+    const again = await ok(anim(x, room, before), 'tekrar');
+    assert.deepEqual([again.replay, again.eventId], [true, first.eventId]);
+    for (const where of [room, `oda-${room}`]) {
+      const ref = rnd(8);
+      const j = await refused(anim(x, where, ref), 403, 'yasaklı animasyon');
+      assert.match(j.error, /odadan çıkarıldığın için/);
+      assert.equal(await coinRows(x, ref), 0, 'harcama satırı yok');
+    }
+    assert.equal((await me(x)).coins, coins, 'jeton düşmedi');
+    assert.equal(await animRows(x), 1, 'yeni animasyon yok');
+    await unban(owner, room, x);
+    await ok(anim(x, room), 'yasak kalkınca');
+    assert.equal(await animRows(x), 2);
+  });
+});
+
+describe('Çantam: kilitleri beklerken biten kopyanın tekrarı', () => {
+  // Copy A of a send started before the ban and commits after it; retry B of the same ref arrived after the ban while A
+  // was in flight (past sentOf, waiting on the account locks). B gets A's replay, not a 403.
+  const waiting = async () => Number((await h.sql.query("SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).rows[0].n);
+  const until = async (n) => {
+    for (let i = 0; i < 400; i++) {
+      if ((await waiting()) >= n) return;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.fail(`${n} bekleyen kilit görülmedi`);
+  };
+  test('yasak, iki kopya arasında gelirse ikinci kopya tekrarını alır', async () => {
+    const owner = await signUp('Yarış Çanta Oda Sahibi');
+    const x = await signUp('Yarış Çanta Gönderen');
+    const host = await signUp('Yarış Çanta Yayıncı');
+    const room = await roomOf(owner);
+    await giveKalp(x, 2);
+    const ref = rnd(8);
+    // Hold the bag row: A passes its checks under the account locks, then waits here.
+    const hold = await h.sql.connect();
+    let a;
+    let b;
+    try {
+      await hold.query('BEGIN');
+      await hold.query("SELECT 1 FROM backpack_items WHERE user_id = $1 AND gift_id = 'g2' FOR UPDATE", [x.user.id]);
+      a = bag(x, host, room, ref);
+      await until(1);
+      // B waits on the account rows A holds.
+      b = bag(x, host, room, ref);
+      await until(2);
+      // The ban as the room's ban route writes it. The route, and the row's foreign key check, would wait on the account
+      // A holds, so it is written here without the key check (the user and room exist).
+      const w = await h.sql.connect();
+      try {
+        await w.query('SET session_replication_role = replica');
+        await w.query('INSERT INTO room_bans (room_id, user_id, until, by_user) VALUES ($1, $2, NULL, $3)', [room, x.user.id, owner.user.id]);
+        await w.query('RESET session_replication_role');
+      } finally {
+        w.release();
+      }
+      await hold.query('COMMIT');
+    } finally {
+      hold.release();
+    }
+    const [ja, jb] = [await ok(a, 'ilk kopya'), await ok(b, 'ikinci kopya')];
+    assert.deepEqual([ja.replay, jb.replay, jb.total], [false, true, KALP.price]);
+    assert.equal(await kalpCount(x), 1, 'bir kez düştü');
+    assert.equal(await events(x), 1);
   });
 });
 

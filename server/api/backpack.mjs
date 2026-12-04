@@ -132,6 +132,10 @@ export const backpackRoutes = {
         // Lock both rows in id order, as a paid gift does (gifts.mjs), so two sends at once can't deadlock.
         const locked = await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE', [[u.id, to]]);
         if (locked.rowCount < 2) throw new HttpError(404, 'Alıcı bulunamadı');
+        // A copy of this send that committed while this one waited on the locks (sentOf ran before them): its replay,
+        // ahead of the hide and ban checks below, as the 23505 path in the catch.
+        const sent = await c.query("SELECT 1 FROM backpack_moves WHERE user_id = $1 AND source = 'send' AND ref = $2", [u.id, b.ref]);
+        if (sent.rowCount) throw Object.assign(new Error('çanta gönderimi zaten yapıldı'), { code: '23505' });
         if (s.giftsHidden.has(gift.id)) throw new HttpError(400, 'Bu hediye artık yok');
         // Banned from this room: nothing on its stage (as a paid gift, gifts.mjs). A send that went through before the
         // ban got its replay above (sentOf).

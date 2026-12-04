@@ -110,7 +110,10 @@ Bunların hepsi otomatik testlerle denendi.
      duyurusunda odanın adını geçiriyordu. Çantam'dan gönderim de aynıydı.
    - Düzeltme: Çıkarılan (süreli ya da kara listede) kişinin o odaya hediyesi 403 ile reddediliyor, hiçbir şey düşmüyor.
      Çıkarılmadan önce gitmiş bir gönderimin tekrarı yine tekrar olarak dönüyor. Odada bulunmak şart koşulmadı:
-     bağlantısı kopup gelen birinin hediyesi reddedilmesin diye.
+     bağlantısı kopup gelen birinin hediyesi reddedilmesin diye. Ücretli oda animasyonu (Hareketli) da aynı biçimde
+     reddediliyor; böylece çıkarılan kişi sahneye dışarıdan hiçbir şey gönderemiyor.
+   - Çantam'da aynı isteğin iki kopyası arasında yasak gelirse, ikinci kopya hata değil ilk kopyanın tekrarını alıyor
+     (telefon giden bir hediyeyi gitmedi sanmasın diye).
    - Test: `test/gift-room-ban.test.mjs`.
 9. **Çantam isteğinin kimliğiyle ücretli hediye "gönderildi" görünüyordu (hata):**
    - Aynı istek kimliğiyle önce Çantam'dan, sonra ücretli hediye gönderilince sunucu "gitti (tekrar)" diyordu, oysa
