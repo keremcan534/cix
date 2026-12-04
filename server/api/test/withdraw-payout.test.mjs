@@ -234,7 +234,7 @@ describe('para çekme ödemesi', () => {
       const d2 = await ok(decide({ id: w2.id, approve: true, note: 'Havale', payUsdTry: 51 }, admin2));
       assert.deepEqual([d2.withdrawal.payUsdTry, d2.withdrawal.payTl], [50, tl(20, 50)]);
 
-      // One started before the rate was kept (migration 205): paid at the rate in effect, as before.
+      // One started before the rate was kept (migration 207): paid at the rate in effect, as before.
       const w3 = await request(zeynep, 10_000, iban());
       await ok(start(w3.id, admin));
       await q('UPDATE withdrawals SET processing_usd_try = NULL WHERE id = $1', [w3.id]);
@@ -255,7 +255,7 @@ describe('para çekme ödemesi', () => {
     const v = (await ok(call('GET', '/api/admin/live-settings', null, admin.session))).v;
     const [cs, cj] = await panel('POST', '/api/admin/live-settings', { changes: { withdraw_two_person: 0 }, reason: 'Tek kişi', baseV: v }, SUPER);
     assert.deepEqual([cs, cj.code], [409, 'confirm_needed']);
-    ok(await setLive({ withdraw_two_person: 0 }, null, { panelUser: SUPER }));
+    await ok(setLive({ withdraw_two_person: 0 }, null, { panelUser: SUPER }));
     try {
       const fatma = await host('Tek Kişi Fatma');
       const w = await request(fatma, 10_000, iban());
@@ -266,7 +266,7 @@ describe('para çekme ödemesi', () => {
       assert.equal((await ok(decide({ id: w.id, approve: true, note: 'Havale' }, admin))).withdrawal.status, 'paid');
     } finally {
       // Turning it back on needs nobody special.
-      ok(await setLive({ withdraw_two_person: null }, null, { panelUser: FINANCE }));
+      await ok(setLive({ withdraw_two_person: null }, null, { panelUser: FINANCE }));
     }
     assert.equal((await ok(call('GET', '/api/admin/withdrawals', null, admin.session))).twoPerson, true);
     const [log] = await q("SELECT detail FROM audit_events WHERE action = 'live_settings.set' AND detail::text LIKE '%withdraw_two_person%' ORDER BY id LIMIT 1");

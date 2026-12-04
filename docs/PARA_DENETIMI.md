@@ -108,7 +108,7 @@ Bunların hepsi otomatik testlerle denendi.
    - **Kur, para gönderilirken değişebiliyordu (hata):** Personel "Ödemeye başla" deyip bankadan o anki kurla TL
      gönderiyordu. "Ödendi"ye basmadan önce biri Canlı ayarlar'dan ödeme kurunu değiştirirse, talebe ve finans
      paneline gönderilmeyen bir TL yazılıyordu. Düzeltme: kur, ödemeye başlarken talebe yazılıyor; panel o kurla
-     gönderilecek TL'yi gösteriyor, "Ödendi" de o TL'yi kaydediyor (`205_withdraw_lock_rate`). Eski paneller de
+     gönderilecek TL'yi gösteriyor, "Ödendi" de o TL'yi kaydediyor (`207_withdraw_lock_rate`). Eski paneller de
      doğru TL'yi görür.
    - **Aynı IBAN iki hesaptan aynı anda alınabiliyordu (açık):** "Her IBAN tek hesaba" kuralı, iki hesap aynı saniyede
      talep açınca ikisini de geçiriyordu. Düzeltme: aynı IBAN'lı talepler sırayla işleniyor; ikincisi `iban_taken` alır.

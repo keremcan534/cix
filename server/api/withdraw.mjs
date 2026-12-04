@@ -17,7 +17,7 @@
 // (an older APK knows four statuses); `processing` is added. Starting re-checks the person: a live account ban
 // (account_banned) or no right to cash out now (not_eligible, streamer-rule.mjs) is refused unless staff send
 // force with a note (a request opened before a rule changed stays payable, docs/YAYINCI_KURALLARI.md); audited.
-// Starting also fixes the payout rate (processing_usd_try, migration 205): the TL shown to send and the TL written on
+// Starting also fixes the payout rate (processing_usd_try, migration 207): the TL shown to send and the TL written on
 // Ödendi are at that rate, whatever Canlı ayarlar › Ödeme kuru says by then (money audit Dec 2026).
 // Two people (Canlı ayarlar › withdraw_two_person, on by default; only a super admin turns it off, live-settings.mjs
 // superOff): whoever started a request can't mark it paid (409 same_actor); another staffer confirms the transfer.
@@ -171,7 +171,7 @@ function notOwnRequest(a, w) {
 /** The held diamonds go back to the account (cancel or rejection). */
 const giveBack = (c, w, reason, actor) => move(c, w.user_id, 'diamond', Number(w.diamonds), reason, `wd:${w.id}:return`, null, { channel: 'cekim', actor, detail: { withdrawal: Number(w.id) } });
 
-/** The rate a request is paid at: the one fixed when staff started it (migration 205), else the one in effect. */
+/** The rate a request is paid at: the one fixed when staff started it (migration 207), else the one in effect. */
 export const rateOf = (w, now = live().payoutUsdTry) => (w.processing_usd_try === null || w.processing_usd_try === undefined ? now : Number(w.processing_usd_try));
 
 /** Two people (Canlı ayarlar › withdraw_two_person): the one who started a request doesn't mark it paid. */
@@ -391,6 +391,8 @@ export const withdrawRoutes = {
    * open requests now (pending: not started; processing: started, the money is leaving), and those requested, paid,
    * rejected and cancelled from `from` to `to` (Turkey days, both included; this month by default). TL: paid at the
    * rate written on each, started at the rate fixed then, the others at the payout rate in effect.
+   * On a play-money server (playMoney) nothing can be paid (start and decide refuse it), so every request not already
+   * paid counts as play there, even one stored play = false: `real` never shows money the server won't let staff send.
    */
   async 'GET /api/admin/withdrawals/summary'(req, url) {
     await admin(req);
@@ -400,26 +402,27 @@ export const withdrawRoutes = {
     if (from > to) throw new HttpError(400, 'Başlangıç tarihi bitişten sonra olamaz');
     if ((Date.parse(to) - Date.parse(from)) / 86_400_000 >= SUMMARY_DAYS) throw new HttpError(400, `En çok ${SUMMARY_DAYS} günlük dönem seçilebilir`);
     const rate = live().payoutUsdTry;
+    const playMoney = PLAY_MONEY || (await everHadPlayMoney(db));
     const sums = (k, cond, tl) =>
       `count(*) FILTER (WHERE ${cond}) AS ${k}_n, coalesce(sum(diamonds) FILTER (WHERE ${cond}), 0) AS ${k}_d, coalesce(sum(usd) FILTER (WHERE ${cond}), 0) AS ${k}_usd, coalesce(sum(${tl}) FILTER (WHERE ${cond}), 0) AS ${k}_tl`;
     const tlNow = 'round(usd * $3::numeric, 2)';
     const inPeriod = (col) => `${col} >= (($1::date)::timestamp AT TIME ZONE 'Europe/Istanbul') AND ${col} < ((($2::date) + 1)::timestamp AT TIME ZONE 'Europe/Istanbul')`;
     const r = await db.query(
-      `SELECT play,
+      `SELECT (play OR ($4::boolean AND status <> 'paid')) AS play,
               ${sums('pending', "status = 'pending' AND processing_at IS NULL", tlNow)},
               ${sums('processing', "status = 'pending' AND processing_at IS NOT NULL", 'round(usd * coalesce(processing_usd_try, $3::numeric), 2)')},
               ${sums('requested', inPeriod('created_at'), tlNow)},
               ${sums('paid', `status = 'paid' AND ${inPeriod('decided_at')}`, 'coalesce(pay_tl, 0)')},
               ${sums('rejected', `status = 'rejected' AND ${inPeriod('decided_at')}`, tlNow)},
               ${sums('cancelled', `status = 'cancelled' AND ${inPeriod('decided_at')}`, tlNow)}
-         FROM withdrawals GROUP BY play`,
-      [from, to, rate],
+         FROM withdrawals GROUP BY 1`,
+      [from, to, rate, playMoney],
     );
     const of = (play) => {
       const row = r.rows.find((x) => x.play === play);
       return Object.fromEntries(['pending', 'processing', 'requested', 'paid', 'rejected', 'cancelled'].map((k) => [k, bucket(row, k)]));
     };
-    return { from, to, asOf: new Date().toISOString(), payUsdTry: rate, playMoney: PLAY_MONEY || (await everHadPlayMoney(db)), twoPerson: twoPersonOn(), real: of(false), play: of(true) };
+    return { from, to, asOf: new Date().toISOString(), payUsdTry: rate, playMoney, twoPerson: twoPersonOn(), real: of(false), play: of(true) };
   },
 
   /**
@@ -493,7 +496,7 @@ export const withdrawRoutes = {
         });
       if (b.approve && twoPersonOn() && w.processing_by === a.id) throw Object.assign(new HttpError(409, SAME_ACTOR), { extra: { code: 'same_actor' } });
       const status = b.approve ? 'paid' : 'rejected';
-      // Paid: at the rate fixed when it was started (rateOf; one started before migration 205: the rate in effect).
+      // Paid: at the rate fixed when it was started (rateOf; one started before migration 207: the rate in effect).
       // The panel sends the rate it showed (payUsdTry): the fixed one, or, from an older panel, the list's rate in
       // effect, whose row already showed the fixed TL; any other is refused and nothing changes.
       const now = live().payoutUsdTry;
