@@ -846,6 +846,10 @@ export const updateRoom = (id: string, patch: RoomPatch) => call<{ room: ServerR
  * Oda Süslemesi and Oda Kapağı as the room's settings show them (server/api/room-decor.mjs; the demo builds the same
  * from its own state, lib/room-decor). `pick`: what is chosen over the free background ('custom', a paid sku or
  * null); `showing`: what the room draws now. `paid.items[].until`: owned until then; `custom.until`: the paid term.
+ * This app asks with bgs=2 (Mağaza › Oda arka planı, server/api/room-bgs.mjs): every background with its `name` and
+ * picture (`url`, null: the app's own art); a paid one's `days` null is for good and `owned` says the owner has it now;
+ * a free one's `onSale` false is no longer offered (the room that shows it keeps it). lib/room-decor parseRoomDecor
+ * makes an answer safe.
  */
 export type RoomDecor = {
   level: number;
@@ -854,21 +858,24 @@ export type RoomDecor = {
   bgId: string | null;
   pick: string | null;
   showing: RoomBackground;
-  free: { id: string; minLevel: number; open: boolean }[];
-  paid: { on: boolean; items: { sku: string; name: string; price: number; days: number; onSale: boolean; until: string | null }[] };
+  free: RoomDecorFree[];
+  paid: { on: boolean; items: RoomDecorPaid[] };
   custom: { on: boolean; price: number; days: number; until: string | null; url: string | null; changesLeft: number; removed: boolean };
   cover: { url: string | null };
 };
+export type RoomDecorFree = { id: string; minLevel: number; open: boolean; name?: string; url?: string | null; onSale?: boolean };
+export type RoomDecorPaid = { sku: string; name: string; price: number; days: number | null; onSale: boolean; until: string | null; owned?: boolean; url?: string | null };
 type DecorAnswer = { room: ServerRoom; decor: RoomDecor };
-export const roomDecor = (room: string) => call<{ decor: RoomDecor }>('GET', `/api/rooms/decor?room=${encodeURIComponent(room)}`).then((r) => r.decor);
+export const roomDecor = (room: string) => call<{ decor: RoomDecor }>('GET', `/api/rooms/decor?room=${encodeURIComponent(room)}&bgs=2`).then((r) => r.decor);
 /** A free background (`bgId` null: the theme's stage), or one of what the owner has: 'custom' or a paid sku. */
-export const pickRoomBackground = (room: string, pick: { pick: 'free'; bgId: string | null } | { pick: string }) => call<DecorAnswer>('POST', '/api/rooms/decor/pick', { room, ...pick });
-export const buyRoomBackground = (room: string, sku: string, price: number, ref: string) =>
-  call<DecorAnswer & { user: ServerUser; replay: boolean }>('POST', '/api/rooms/decor/buy', { room, sku, price, ref });
+export const pickRoomBackground = (room: string, pick: { pick: 'free'; bgId: string | null } | { pick: string }) => call<DecorAnswer>('POST', '/api/rooms/decor/pick', { room, ...pick, bgs: 2 });
+/** A paid background at the price and days the shelf showed (`days` null: for good): either moved is 409 price_changed. */
+export const buyRoomBackground = (room: string, sku: string, price: number, days: number | null, ref: string) =>
+  call<DecorAnswer & { user: ServerUser; replay: boolean }>('POST', '/api/rooms/decor/buy', { room, sku, price, days, bgs: 2, ref });
 /** The owner's own picture (already uploaded, kind 'roombg'): a purchase outside a term (`charged`), a free change inside one. */
 export const setRoomCustomBackground = (room: string, url: string, price: number, ref: string) =>
-  call<DecorAnswer & { user?: ServerUser; replay?: boolean; charged: boolean }>('POST', '/api/rooms/decor/custom', { room, url, price, ref });
-export const removeRoomCustomBackground = (room: string) => call<DecorAnswer>('POST', '/api/rooms/decor/custom/remove', { room });
+  call<DecorAnswer & { user?: ServerUser; replay?: boolean; charged: boolean }>('POST', '/api/rooms/decor/custom', { room, url, price, ref, bgs: 2 });
+export const removeRoomCustomBackground = (room: string) => call<DecorAnswer>('POST', '/api/rooms/decor/custom/remove', { room, bgs: 2 });
 /** Oda Kapağı: an uploaded picture (kind 'roomcover') as the room's card picture; null takes it off. */
 export const setRoomCover = (room: string, url: string | null) => call<{ room: ServerRoom }>('POST', '/api/rooms/cover', { room, url }).then((r) => r.room);
 /** Oda üyeleri (server/api/rooms.mjs): the list, my membership and, for those who answer them, the requests. */

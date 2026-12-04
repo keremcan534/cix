@@ -1,6 +1,6 @@
 // Gifts at the server's price, and the rankings they feed.
 //
-//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&marks=1][&marks=2][&bondlooks=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
+//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
 //   POST /api/gifts/send  { to, giftId, count, price?, room?, place?, ref } → { user, replay, total, mark?, markNote? }  (place: chat|moment|profile|family)
 //   GET  /api/rankings?board=wealth|charm|agency&period=day|week|month → { rows }  (agency: rows carry agency, not user)
 //
@@ -20,6 +20,7 @@
 // shelf, order, icon) and trusts its list alone (giftsFormat: 2); without it the re-priced ones are left out.
 // levels=1: Seviye ve VIP ayarları as the finance panel set them (levels.mjs levelsPayload); `v` grows with them too.
 // shop=1: the shop's frames and entry effects as Yönetim › Mağaza has them (shop-items.mjs shopCatalog); `v` too.
+// roombg=1: the rooms' backgrounds as Mağaza › Oda arka planı has them (room-bgs.mjs roomBgCatalog); `v` too.
 // A members-only gift needs its own VIP level and at least the one the settings open `vip_gifts` at (checkVipGift:
 // 403 vip_required, after the ref claim).
 // A gift sent in a server room is announced to the room's voice connection from here, after it is paid
@@ -37,6 +38,7 @@ import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp } from './catalog.mjs';
 import { docsNow, levelsPayload, levelsRev, svipLevel, vipItemNeed } from './levels.mjs';
 import { shopCatalog, shopFx, shopItemsRev } from './shop-items.mjs';
+import { roomBgCatalog, roomBgsRev } from './room-bgs.mjs';
 import { catalogGifts, checkShownPrice, customGiftsRev, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
 import { emojiCatalog, emojiRev } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
@@ -199,6 +201,8 @@ export const giftRoutes = {
       ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload() } : {}),
       // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1).
       ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live()) } : {}),
+      // Mağaza › Oda arka planı (room-bgs.mjs): only for an app that draws them from the server (roombg=1).
+      ...(url?.searchParams.get('roombg') === '1' ? { roomBgs: roomBgCatalog() } : {}),
       // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with
       // marks=2 also the kinds (mark-kinds.mjs: name, overlay picture, minutes).
       ...(marks ? { marks: marksInfo(s, marks) } : {}),
@@ -213,7 +217,7 @@ export const giftRoutes = {
       ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
       // Grows with every live settings save, every change in Yönetim › Hediyeler (its İz türleri too) and Emojiler,
       // and every Seviye ayarları save (as /api/config's).
-      v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev(),
+      v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev() + roomBgsRev(),
     };
   },
 

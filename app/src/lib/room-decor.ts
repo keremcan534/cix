@@ -4,7 +4,8 @@
 // and charges the demo's coins. Both give the screens (components/room/decor) one shape, api.RoomDecor, so the
 // screens are the same. Pure: no React, no network (tests/room-decor.test.ts).
 import { ROOM_BACKGROUNDS, ROOM_BG_CUSTOM, ROOM_BG_PAID, type RoomBackground } from '@/data/catalog';
-import type { RoomDecor } from '@/lib/api';
+import { roomBgName, roomBgUrlOk } from '@/data/room-bgs';
+import type { RoomDecor, RoomDecorFree, RoomDecorPaid } from '@/lib/api';
 
 const DAY = 86_400_000;
 
@@ -141,11 +142,80 @@ export function daysLeft(until: string | null | undefined, now: number): number 
   return Number.isFinite(t) && t > now ? Math.max(1, Math.ceil((t - now) / DAY)) : 0;
 }
 
-/** The name of what a room shows ("Tema görünümü", a background's name, "Özel görsel"). */
+/** The name of what a room shows ("Tema görünümü", a background's name as the catalog has it, "Özel görsel"). */
 export function backgroundName(bg: RoomBackground | null | undefined): string {
   if (!bg || (bg.kind === 'free' && !bg.id)) return 'Tema görünümü';
   if (bg.kind === 'custom') return 'Özel görsel';
-  return (bg.kind === 'paid' ? ROOM_BG_PAID.find((b) => b.id === bg.id)?.name : ROOM_BACKGROUNDS.find((b) => b.id === bg.id)?.name) ?? 'Süsleme';
+  return roomBgName(bg.id) ?? 'Süsleme';
+}
+
+// --- A server's answer made safe ----------------------------------------------------------------------------------
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+const whole = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max ? v : null);
+const urlOf = (v: unknown) => (roomBgUrlOk(v) ? v : null);
+function backgroundOf(v: unknown): RoomBackground {
+  if (!isRecord(v)) return { kind: 'free', id: null, url: null, until: null };
+  const kind = v.kind === 'paid' || v.kind === 'custom' ? v.kind : 'free';
+  return { kind, id: str(v.id), url: urlOf(v.url), until: str(v.until) };
+}
+const freeOf = (v: unknown): RoomDecorFree | null => {
+  if (!isRecord(v) || typeof v.id !== 'string') return null;
+  const minLevel = whole(v.minLevel, 0, 99);
+  if (minLevel === null) return null;
+  return {
+    id: v.id,
+    minLevel,
+    open: v.open === true,
+    ...(typeof v.name === 'string' && v.name.trim() ? { name: v.name.trim().slice(0, 40) } : {}),
+    ...(roomBgUrlOk(v.url) ? { url: v.url } : {}),
+    ...(typeof v.onSale === 'boolean' ? { onSale: v.onSale } : {}),
+  };
+};
+const paidOf = (v: unknown): RoomDecorPaid | null => {
+  if (!isRecord(v) || typeof v.sku !== 'string' || typeof v.name !== 'string') return null;
+  const price = whole(v.price, 0, 10_000_000);
+  const days = v.days === null ? null : whole(v.days, 1, 365);
+  if (price === null || (days === null && v.days !== null)) return null;
+  return {
+    sku: v.sku,
+    name: v.name.trim().slice(0, 40) || v.sku,
+    price,
+    days,
+    onSale: v.onSale === true,
+    until: str(v.until),
+    ...(typeof v.owned === 'boolean' ? { owned: v.owned } : {}),
+    ...(roomBgUrlOk(v.url) ? { url: v.url } : {}),
+  };
+};
+/**
+ * A server's decoration answer (GET /api/rooms/decor?bgs=2 and the changes' answers) made safe for the screens: a
+ * malformed entry is left out, a missing section is empty or off. Throws only when it isn't a decoration at all.
+ */
+export function parseRoomDecor(raw: unknown): RoomDecor {
+  if (!isRecord(raw)) throw new Error('Süsleme bilgisi okunamadı');
+  const paid = isRecord(raw.paid) ? raw.paid : {};
+  const custom = isRecord(raw.custom) ? raw.custom : {};
+  const list = <T,>(v: unknown, of: (x: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(of).filter((x): x is T => x !== null) : []);
+  return {
+    level: whole(raw.level, 0, 99) ?? 1,
+    canEdit: raw.canEdit === true,
+    owner: raw.owner === true,
+    bgId: str(raw.bgId),
+    pick: str(raw.pick),
+    showing: backgroundOf(raw.showing),
+    free: list(raw.free, freeOf),
+    paid: { on: paid.on === true, items: list(paid.items, paidOf) },
+    custom: {
+      on: custom.on === true,
+      price: whole(custom.price, 0, 10_000_000) ?? ROOM_BG_CUSTOM.price,
+      days: whole(custom.days, 1, 3650) ?? ROOM_BG_CUSTOM.days,
+      until: str(custom.until),
+      url: urlOf(custom.url),
+      changesLeft: whole(custom.changesLeft, 0, 1000) ?? 0,
+      removed: custom.removed === true,
+    },
+    cover: { url: isRecord(raw.cover) ? urlOf(raw.cover.url) : null },
+  };
 }
 
 /**

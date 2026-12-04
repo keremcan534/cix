@@ -15,6 +15,13 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 4 Aralık 2026: oda arka planları panelden
+
+- **Telefonda denenmeli:** Oda süslemesinin arka planları panelde **Mağaza › Oda arka planı** sekmesinden değişir: ad,
+  fiyat, gün (süresiz olabilir), satış, sıra, resim; yeni arka plan eklenir, silinince alanlara kullanılmamış kısım iade
+  edilir. Yeni APK panelin adını ve resmini gösterir; eski APK eklenenleri görmez, fiyatı değişeni almak isterse
+  güncelleme ister ([`ODA_SUSLEMESI.md`](ODA_SUSLEMESI.md)).
+
 ## 3 Aralık 2026: masa, sıralama, profil, bonus
 
 - **Oyun masası, Okey, Pişti, Batak:** yeni görünüm. Telefonda denenmeli.
