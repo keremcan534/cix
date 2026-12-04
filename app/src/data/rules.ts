@@ -110,8 +110,11 @@ export const pctOf = (r: number) => {
   const end = Math.abs(r * 100 - n) > 1e-9 ? 'i' : n === 100 ? 'ü' : n === 0 ? 'ı' : n % 10 ? ONES[n % 10] : TENS[(n / 10) % 10];
   return `${pct(r)}’${end}`;
 };
-export const usdValue = (diamonds: number) => diamonds / RULES.diamondsPerUsd;
-export const usd = (diamonds: number) => `$${usdValue(diamonds).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** `perUsd`: 1 USD = ? 💎; live screens pass the server's (lib/live/catalog-live liveUsd), the demo the app's own. */
+export const usdValue = (diamonds: number, perUsd = RULES.diamondsPerUsd) => diamonds / (perUsd > 0 ? perUsd : RULES.diamondsPerUsd);
+/** A USD amount as written next to diamonds ("$10.01"). */
+export const usdText = (v: number) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const usd = (diamonds: number, perUsd = RULES.diamondsPerUsd) => usdText(usdValue(diamonds, perUsd));
 
 /** Streamer keeps 100% of earned diamonds; agency commission is a separate platform liability. */
 export const settlement = (streamerDiamonds: number, agency: boolean) => {

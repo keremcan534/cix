@@ -911,15 +911,24 @@ export async function weekNumbers(c, agencyId, from, to, least) {
 }
 
 /**
+ * The level agency `agency` stands at this week so far (a new agency's fixed one): the one source of the week's rate
+ * for the panels (rateView) and the streamer's own answer (agency-levels.mjs memberCommission).
+ */
+export async function weekLevel(c, agency, s) {
+  const lv = s.weekly_levels;
+  const { from, to } = weekBounds(weekStartOf());
+  const nums = await weekNumbers(c, agency.id, from, to, lv.active_usd * diamondsPerUsd());
+  return levelFor({ ...nums, isNew: isNewAgency(agency.approved_at ?? agency.created_at, new Date(), lv) }, lv).level;
+}
+
+/**
  * The agency's rate this week for panels (Ajans seviyeleri): the level it would get if the week ended now (a new
  * agency's fixed one). No parent share any more; the old fields stay for older apps (parentShare 0, the pool the
  * top level's rate, no announced change).
  */
 export async function rateView(c, agency, s) {
   const lv = s.weekly_levels;
-  const { from, to } = weekBounds(weekStartOf());
-  const nums = await weekNumbers(c, agency.id, from, to, lv.active_usd * diamondsPerUsd());
-  const { level } = levelFor({ ...nums, isNew: isNewAgency(agency.approved_at ?? agency.created_at, new Date(), lv) }, lv);
+  const level = await weekLevel(c, agency, s);
   return { rate: level.rate, parentShare: 0, total: level.rate, poolCap: lv.levels.at(-1).rate, upcoming: null };
 }
 

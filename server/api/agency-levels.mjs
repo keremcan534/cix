@@ -6,7 +6,7 @@
 // agency's week also pays its parent the referral share (payReferral).
 import { addDays, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
 import { HttpError, auth, db, env, readJson, tx } from './core.mjs';
-import { audit, accessOf, diamondsPerUsd, e4, fmt4, isClosed, needPlatform, notice, periodOf, reversedCommissionsSql, settingsAt, settleAssistant, weekNumbers } from './agency-lib.mjs';
+import { audit, accessOf, diamondsPerUsd, e4, fmt4, isClosed, needPlatform, notice, periodOf, reversedCommissionsSql, settingsAt, settleAssistant, weekLevel, weekNumbers } from './agency-lib.mjs';
 import { isNewAgency, levelFor, nextLevelOf } from './agency-level-rules.mjs';
 import { weekText } from './host-bonus.mjs';
 
@@ -198,6 +198,30 @@ export function settleLevels(now = Date.now()) {
     }
   })();
   return running;
+}
+
+/** How long one agency's rate is kept for its streamers (AGENCY_RATE_CACHE_MS, default 60 s; 0: every call reads it). */
+const RATE_MS = Math.max(0, Number(env.AGENCY_RATE_CACHE_MS ?? 60_000) || 0);
+const rateCache = new Map();
+
+/**
+ * A streamer's agency commission as it stands this week (GET /api/agency/me?commission=1 membership.commission): the
+ * rate the agency's week so far gives (a new agency's fixed one, weekLevel, the same as the panels' rateView), and the
+ * level's name when the app shows it. The agency is paid this on top of the streamer's diamonds; nothing is taken
+ * from the streamer. Every streamer of an agency asks the same sum over the week's commissions, so one answer per
+ * agency and week is kept RATE_MS.
+ */
+export async function memberCommission(c, a, s) {
+  const key = `${a.id}:${weekStartOf()}`;
+  const hit = rateCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.value;
+  const level = await weekLevel(c, a, s);
+  const value = { rate: level.rate, name: level.shown ? level.name : null };
+  if (RATE_MS) {
+    if (rateCache.size >= 5000) rateCache.clear();
+    rateCache.set(key, { until: Date.now() + RATE_MS, value });
+  }
+  return value;
 }
 
 /**

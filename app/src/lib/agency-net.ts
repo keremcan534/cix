@@ -239,7 +239,8 @@ export type Payout = {
 export type Payouts = { balances: Balances; policy: { min_diamonds: number; currencies: string[]; two_person: boolean }; payouts: Payout[] };
 
 export type Me = {
-  membership: { agency: { id: string; name: string; code: string; level: number; parentName: string | null }; joinedAt: string; method: string } | null;
+  /** `commission`: the agency's rate this week (Dec 2026, only with ?commission=1; absent from an older server: read with host-center agencyCommissionOf). */
+  membership: { agency: { id: string; name: string; code: string; level: number; parentName: string | null }; joinedAt: string; method: string; commission?: unknown } | null;
   requests: { id: number; kind: 'invite' | 'join'; method: string; agency: { id: string; name: string; code: string }; note: string | null; createdAt: string }[];
   transfer: Transfer | null;
   agencies: MyAgency[];
@@ -394,7 +395,8 @@ const post = <T = { ok: boolean }>(path: string, body: object) => apiRequest<T>(
 
 export const agencyNet = {
   // Streamer side
-  me: () => get<Me>('/api/agency/me'),
+  /** `commission`: also my agency's rate this week (Yayıncı Merkezi only: the server sums the agency's week for it). */
+  me: (o?: { commission?: boolean }) => get<Me>(o?.commission ? '/api/agency/me?commission=1' : '/api/agency/me'),
   /** An agency's code or an agency assistant's own code: `via` names the assistant; join with `joinCode`. */
   lookup: (code: string) =>
     get<{ agency: { id: string; name: string; code: string; level: number; parentName: string | null }; assistant?: { name: string } | null }>('/api/agency/lookup', { code }).then((r) => ({
