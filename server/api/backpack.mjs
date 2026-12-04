@@ -14,14 +14,15 @@
 // nothing that counts coins counts it: no Cömertlik, no spending limit, no bond, room level or PK points. No agency
 // commission: its income event is a 'bonus' (agency-lib.mjs income_types, off by default), which also keeps the
 // agency job's backfill from booking the gift as paid income. The receiver rules of a paid gift hold (not myself, no
-// deleted account, no block either way, no hidden gift); a send is only in a server room, where the shelf is.
+// deleted account, no block either way, no hidden gift); a send is only in a server room, where the shelf is, and not
+// by someone banned from that room (gifts.mjs roomBanned).
 // Kept while the account exists and deleted with it (social.mjs eraseAccount): what is in the backpack and each move
 // in and out. The gift events stay as accounting records like any gift.
 import { recordIncome } from './agency-lib.mjs';
 import { GIFTS, GIFT_COUNTS } from './catalog.mjs';
 import { HttpError, REF, auth, blockedBetween, db, int, limit, readJson, selfUser, tx, userId } from './core.mjs';
 import { giftNameOf } from './custom-gifts.mjs';
-import { ROOM, announceGift, liveKitRoom } from './gifts.mjs';
+import { ROOM, announceGift, liveKitRoom, roomBanned } from './gifts.mjs';
 import { BACKPACK_TASK_GIFT } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { LOCK_HOURS, giftDiamonds } from './wallet.mjs';
@@ -132,6 +133,9 @@ export const backpackRoutes = {
         const locked = await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE', [[u.id, to]]);
         if (locked.rowCount < 2) throw new HttpError(404, 'Alıcı bulunamadı');
         if (s.giftsHidden.has(gift.id)) throw new HttpError(400, 'Bu hediye artık yok');
+        // Banned from this room: nothing on its stage (as a paid gift, gifts.mjs). A send that went through before the
+        // ban got its replay above (sentOf).
+        if (await roomBanned(c, lkRoom.slice(4), u.id)) throw new HttpError(403, 'Bu odadan çıkarıldığın için buraya hediye gönderemezsin');
         // The gift event first: a second copy of this request waits on its (sender, ref) and then fails as a replay.
         const g = await c.query("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id", [
           u.id,
