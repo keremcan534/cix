@@ -136,6 +136,7 @@ export const EVENT_NUMBER_KEYS: { key: Exclude<EventKey, 'event_reminders_off'>;
 /** Odalar (server/api/live-registry.mjs): when a room without its staff closes, the Patron koltuğu's coins and
  *  minutes, in card order. */
 export const ROOM_NUMBER_KEYS: { key: RoomKey; unit: string }[] = [
+  { key: 'room_open_min_wealth', unit: '' },
   { key: 'room_staff_away_minutes', unit: ' dakika' },
   { key: 'boss_seat_coins', unit: ' jeton' },
   { key: 'room_owner_bonus_pct', unit: ' %' },
@@ -287,6 +288,8 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
       return typeof v === 'number' ? `${fmtNum(v)} jeton` : String(v);
     case 'room_bg_custom_days':
       return typeof v === 'number' ? `${fmtNum(v)} gün` : String(v);
+    case 'room_open_min_wealth':
+      return typeof v === 'number' ? (v === 0 ? 'Herkes açabilir' : `Cömertlik Lv.${v} ve üstü`) : String(v);
     case 'room_staff_away_minutes':
       return typeof v === 'number' ? `${fmtNum(v)} dakika sonra kapanır` : String(v);
     case 'boss_seat_coins':

@@ -94,6 +94,7 @@ describe('defaults are today', () => {
       room_decor_off: [],
       room_bg_custom_price: 5_000,
       room_bg_custom_days: 30,
+      room_open_min_wealth: 10,
       room_staff_away_minutes: 5,
       boss_seat_coins: 25_000,
       room_owner_bonus_pct: 0,
@@ -494,6 +495,7 @@ describe('defaults are today', () => {
       'room_decor_off',
       'room_bg_custom_price',
       'room_bg_custom_days',
+      'room_open_min_wealth',
       'room_staff_away_minutes',
       'boss_seat_coins',
       'room_owner_bonus_pct',
@@ -1065,7 +1067,7 @@ describe('Odalar', () => {
     // Oda sahibi bonusu: 0 now, nothing higher until the server pays one.
     assert.equal(validate('room_owner_bonus_pct', 0), 0);
     refused(() => validate('room_owner_bonus_pct', 10), /Oda sahibi bonusu/);
-    for (const k of ['room_staff_away_minutes', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'dj_live_per_room']) assert.equal(REGISTRY[k].group, 'Odalar', k);
+    for (const k of ['room_open_min_wealth', 'room_staff_away_minutes', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'dj_live_per_room']) assert.equal(REGISTRY[k].group, 'Odalar', k);
     // DJ modu: 0 turns it off; at most 192 kbps, at most 4 at once in a room.
     assert.equal(validate('dj_live_kbps', 0), 0);
     refused(() => validate('dj_live_kbps', 256), /DJ modu/);

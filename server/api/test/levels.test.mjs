@@ -292,7 +292,7 @@ describe('Oda seviyesi eşikleri panelden (4 Aralık 2026)', () => {
     const v = await view('room');
     const doc = { levels: next.map((points, i) => ({ level: i + 1, points })) };
     const pre = await ok(call('POST', '/api/admin/levels/preview', { system: 'room', doc }, admin.session), 'önizleme');
-    assert.ok(pre.impact.down >= 1 && pre.impact.levels[1] >= 1, JSON.stringify(pre.impact));
+    assert.ok(pre.impact.down >= 1 && pre.impact.levels[3] >= 1, JSON.stringify(pre.impact));
     const [st, j] = await save('room', doc, v.rev);
     assert.deepEqual([st, j.code], [409, 'confirm']);
     assert.match(j.error, /Oda seviyesi düşer/);

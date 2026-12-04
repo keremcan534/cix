@@ -38,7 +38,9 @@ import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './s
 import { notify } from './push.mjs';
 import { applyRules, memberCap, rulesOf } from './room-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
-import { hasPerk, roomLevelOf } from './levels.mjs';
+import { hasPerk, roomLevelOf, wealthLevel } from './levels.mjs';
+import { live } from './live-settings.mjs';
+import { wealthPoints } from './wealth-points.mjs';
 import { rankTierOf } from './rank-privileges.mjs';
 // music.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { clearRoomMusic, roomMusic } from './music.mjs';
@@ -552,6 +554,22 @@ export async function mayStay(name, identity) {
   return 'yes';
 }
 
+/**
+ * Who may open a room of their own (owners, 5 Dec 2026): Cömertlik Lv.10 and up (Canlı ayarlar › Odalar ›
+ * room_open_min_wealth; 0: everyone). Not asked of staff, nor of someone who has owned a room before (one staff made
+ * for them in the panel, POST /api/admin/rooms/create, or one opened before the rule): closing and reopening stays free.
+ * ROOM_OPEN_GATE=0 turns it off (the tests open rooms with new accounts; room-open-gate.test.mjs runs it on).
+ */
+const ROOM_OPEN_GATE = process.env.ROOM_OPEN_GATE !== '0';
+async function mayOpenRoom(me) {
+  const need = live().roomOpenMinWealth;
+  if (!ROOM_OPEN_GATE || !(need > 0) || me.role === 'admin') return;
+  if ((await db.query('SELECT 1 FROM rooms WHERE owner = $1 LIMIT 1', [me.id])).rowCount) return;
+  const have = wealthLevel(await wealthPoints(db, me.id));
+  if (have >= need) return;
+  throw Object.assign(new HttpError(403, `Oda açmak için Cömertlik seviyen en az ${need} olmalı (şu an ${have}).`), { extra: { code: 'room_wealth', need, have } });
+}
+
 export const roomRoutes = {
   async 'POST /api/rooms'(req) {
     const me = await auth(req);
@@ -563,6 +581,7 @@ export const roomRoutes = {
     if (!TYPES.includes(roomType)) throw new HttpError(400, 'Geçersiz oda türü');
     const password = b.password === undefined || b.password === '' ? null : text(b.password, 4, 32, 'Şifre');
     if (password) await mayLock(me);
+    await mayOpenRoom(me);
     try {
       const r = await db.query('INSERT INTO rooms (owner, title, announcement, room_type) VALUES ($1,$2,$3,$4) RETURNING id', [me.id, title, announcement, roomType]);
       const id = r.rows[0].id;

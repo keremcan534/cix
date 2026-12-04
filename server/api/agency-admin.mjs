@@ -500,6 +500,30 @@ export const agencyAdminRoutes = {
     });
   },
 
+  /**
+   * Oda oluştur (owners, 5 Dec 2026): staff open a room for an agency and link it at once, without the Cömertlik level
+   * a person needs to open one themselves (rooms.mjs mayOpenRoom). The room is the agency owner's, or the person whose
+   * ID staff write (`ownerNo`); its title the agency's name unless staff write one. A person with an open room already:
+   * 409 (Oda bağla links that one).
+   */
+  async 'POST /api/admin/agency/room/create'(req) {
+    const b = await readJson(req);
+    return tx(async (c) => {
+      const x = await center(c, req, 'agencies.manage');
+      const a = await agencyRow(c, uuid(b.agencyId, 'ajans'), true);
+      const who = b.ownerNo ? await whoIs(String(b.ownerNo).trim(), c) : a.owner_id ? { id: a.owner_id } : null;
+      if (!who) throw new HttpError(404, b.ownerNo ? 'Bu ID’de kullanıcı yok' : 'Ajansın yöneticisi yok: odanın kimin olacağını ID ile yazın');
+      const u = (await c.query('SELECT id, public_no FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [who.id])).rows[0];
+      if (!u) throw new HttpError(404, 'Kullanıcı bulunamadı');
+      if (await openRoomOf(u.id, c)) throw new HttpError(409, 'Bu kişinin zaten açık bir odası var: Oda bağla ile onu bağlayın');
+      const title = text(b.title === undefined || b.title === null || String(b.title).trim() === '' ? a.name.slice(0, 40) : b.title, 1, 40, 'Oda adı');
+      await c.query("INSERT INTO rooms (owner, title, announcement, room_type) VALUES ($1, $2, '', 'free')", [u.id, title]);
+      const room = await linkRoom(c, a.id, u.public_no);
+      await audit(c, x.u.id, 'agency.room', 'agency', a.id, { before: { room: a.room_id ?? null }, after: { room: room.id, created: true, owner: u.id } });
+      return { room };
+    });
+  },
+
   async 'POST /api/admin/agency/create'(req) {
     const b = await readJson(req);
     return tx(async (c) => {
