@@ -58,7 +58,8 @@ test('cevabı kaybolan Rütbe alımı: tekrar deneme aynı istek numarasıyla gi
   const first = await buy('noble-3', 90_000, 90);
   assert.equal(first.ok, false);
   assert.equal(first.ok === false && first.unsure, true, 'sonucu belirsiz: doğrulanıyor');
-  await settle();
+  // The rereads run in the background: wait for them (a loaded test machine can take longer than one tick).
+  for (let i = 0; i < 100 && (g.__rereads ?? []).length < 2; i++) await settle();
   assert.deepEqual([...(g.__rereads ?? [])].sort(), ['bag', 'rank'], 'Çantam ve Rütbe sunucudan yeniden okunur');
   assert.ok(seen.some((s) => s.path === '/api/me'), 'cüzdan yeniden okunur');
 

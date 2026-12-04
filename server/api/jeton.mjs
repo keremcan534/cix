@@ -3,13 +3,15 @@
 //   GET  /api/jeton/banks                                                   → { banks, mine }   (mine: I am one)
 //   POST /api/jeton/transfer       { to, coins, paymentRef?, note?, ref }   (Jeton Noktası) → { user, replay, transfer }
 //   POST /api/jeton/sell-diamonds  { bank, diamonds, ref }                  → { user, replay, transfer }
-//   GET  /api/jeton/transfers                                               → { rows }   (own, sent and received)
+//   GET  /api/jeton/transfers?kinds=2                                       → { rows }   (own, sent and received; kinds=2: wholesale take-backs too)
 //   GET  /api/jeton/buyers                                                  (Jeton Noktası) → { buyers }
 //   POST /api/admin/jeton/bank      { user, enabled }                       (admin) → { role }
 //   POST /api/admin/jeton/wholesale { bank, coins, paymentRef, note?, priceTl?, ref } (admin) → { user, replay, transfer }
 //   GET  /api/admin/jeton/loads?bank=                                       (admin) → { loads, banks, rateTl }
 //   POST /api/admin/jeton/load      { bank, to, coins, valueTl, paymentRef?, note?, ref } (admin) → { replay, transfer }
 //   POST /api/admin/jeton/reverse   { transfer, reason? }                          (admin) → { coins, spent, transfer }
+//   POST /api/admin/jeton/wholesale/reverse { transfer, reason }           (admin) → { coins, sold, priceTl, transfer }
+//   GET  /api/admin/jeton/summary?from=&to=                                 (admin) → { from, to, banks, total }
 //   POST /api/admin/purchases/refund { purchase }                           (admin) → { coins, diamonds, unrecoveredDiamonds }
 //   GET  /api/admin/wallet/audit?user=                                      (admin) → everything about one account's money
 //
@@ -68,6 +70,62 @@ const loadOf = (t) => ({
   unspent: t.back_id ? 0 : Number(t.unspent),
   reversed: t.back_id ? { id: Number(t.back_id), coins: Number(t.back_coins), at: t.back_at, actor: t.back_actor } : null,
 });
+
+/**
+ * The bank's lots that still hold coins of one wholesale ($1 = the wholesale's coin_transfers id, $2 = the bank): its
+ * own lot, and the lots its coins came back to the bank in along the source_lot trail (a load taken back: wholesale
+ * lot → the person's lot → the bank's returned lot). Rows: id, remaining (> 0), oldest first.
+ */
+const WHOLESALE_TRAIL = `WITH RECURSIVE w AS (SELECT id, user_id FROM coin_lots WHERE transfer_id = $1 AND user_id = $2 AND channel = 'toptan'
+                     UNION ALL SELECT l.id, l.user_id FROM coin_lots l JOIN w ON l.source_lot = w.id)
+SELECT l.id, l.remaining FROM coin_lots l JOIN w ON w.id = l.id WHERE w.user_id = $2 AND l.remaining > 0 ORDER BY l.id`;
+/** Wholesales (management's stock made for a bank, "üretim"), each with its take-back and what is still unsold of it. */
+const WHOLESALES_SELECT = `SELECT t.*, b.name AS bank_name, x.id AS back_id, x.coins AS back_coins, x.value_tl AS back_tl, x.created_at AS back_at, x.actor AS back_actor,
+       coalesce((WITH RECURSIVE w AS (SELECT id, user_id FROM coin_lots WHERE transfer_id = t.id AND user_id = t.to_user AND channel = 'toptan'
+                                      UNION ALL SELECT l.id, l.user_id FROM coin_lots l JOIN w ON l.source_lot = w.id)
+                 SELECT sum(l.remaining) FROM coin_lots l JOIN w ON w.id = l.id WHERE w.user_id = t.to_user), 0) AS unsold
+  FROM coin_transfers t LEFT JOIN users b ON b.id = t.to_user LEFT JOIN coin_transfers x ON x.reverses = t.id
+ WHERE t.kind = 'wholesale'`;
+const wholesaleOf = (t) => ({
+  id: Number(t.id),
+  bank: { id: t.to_user, name: t.bank_name ?? null },
+  coins: Number(t.coins),
+  priceTl: n(t.value_tl),
+  paymentRef: t.payment_ref,
+  note: t.note,
+  actor: t.actor,
+  createdAt: t.created_at,
+  // What the bank still holds of it, not sold or loaded on yet (nothing once taken back).
+  unsold: t.back_id ? 0 : Number(t.unsold),
+  reversed: t.back_id ? { id: Number(t.back_id), coins: Number(t.back_coins), priceTl: n(t.back_tl), at: t.back_at, actor: t.back_actor } : null,
+});
+
+/** A Turkey day (YYYY-MM-DD) from a query parameter, or `fallback` when none is given. */
+const dayOf = (v, fallback, field) => {
+  if (v === null || v === '') return fallback;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`)) || new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) !== v)
+    throw new HttpError(400, `${field} YYYY-AA-GG biçiminde bir tarih olmalı`);
+  return v;
+};
+/** The figures one bank (or all of them) adds up in GET /api/admin/jeton/summary. */
+const emptySums = () => ({
+  sold: { count: 0, coins: 0 },
+  loads: { count: 0, coins: 0, tl: 0 },
+  // tl (added Dec 2026): the share of the loads' TL that came back with the coins.
+  loadsBack: { count: 0, coins: 0, tl: 0 },
+  diamondBuys: { count: 0, diamonds: 0, tl: 0 },
+  wholesale: { count: 0, coins: 0, tl: 0 },
+  wholesaleBack: { count: 0, coins: 0, tl: 0 },
+});
+/** coin_transfers kind → the figure it adds to (the bank is from_user for bank_sale, admin_load, wholesale_reverse). */
+const SUMMARY_KINDS = Object.freeze({ bank_sale: 'sold', admin_load: 'loads', admin_reverse: 'loadsBack', diamond_sale: 'diamondBuys', wholesale: 'wholesale', wholesale_reverse: 'wholesaleBack' });
+const addTo = (sums, key, x) => {
+  const f = sums[key];
+  f.count += Number(x.n);
+  if ('coins' in f) f.coins += Number(x.coins);
+  if ('diamonds' in f) f.diamonds += Number(x.diamonds);
+  if ('tl' in f) f.tl = Math.round((f.tl + Number(x.tl)) * 100) / 100;
+};
 
 async function admin(req) {
   const u = await auth(req);
@@ -350,9 +408,15 @@ export const jetonRoutes = {
     return { buyers: r.rows.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, publicNo: publicNoOf(x), lastAt: x.last_at?.toISOString() ?? null })) };
   },
 
-  async 'GET /api/jeton/transfers'(req) {
+  async 'GET /api/jeton/transfers'(req, url) {
     const u = await auth(req);
-    const r = await db.query(`${TRANSFER_SELECT} WHERE t.from_user = $1 OR t.to_user = $1 ORDER BY t.id DESC LIMIT 100`, [u.id]);
+    // A wholesale take-back (wholesale_reverse, Dec 2026) has the bank on both sides: an older APK has no line for it
+    // and would show it as "Jeton satışı" to the bank itself, so only an app that sends ?kinds=2 gets those rows.
+    const all = url.searchParams.get('kinds') === '2';
+    const r = await db.query(
+      `${TRANSFER_SELECT} WHERE (t.from_user = $1 OR t.to_user = $1)${all ? '' : " AND t.kind <> 'wholesale_reverse'"} ORDER BY t.id DESC LIMIT 100`,
+      [u.id],
+    );
     return { rows: r.rows.map(transferOf) };
   },
 
@@ -406,12 +470,16 @@ export const jetonRoutes = {
   async 'GET /api/admin/jeton/loads'(req, url) {
     await admin(req);
     const bank = url.searchParams.get('bank');
-    const [loads, banks] = await Promise.all([
-      db.query(`${LOADS_SELECT}${bank && /^[0-9a-f-]{36}$/.test(bank) ? ' AND t.from_user = $1' : ''} ORDER BY t.id DESC LIMIT 200`, bank && /^[0-9a-f-]{36}$/.test(bank) ? [bank] : []),
+    const one = bank && /^[0-9a-f-]{36}$/.test(bank);
+    const [loads, banks, wholesales] = await Promise.all([
+      db.query(`${LOADS_SELECT}${one ? ' AND t.from_user = $1' : ''} ORDER BY t.id DESC LIMIT 200`, one ? [bank] : []),
       db.query("SELECT id, name, public_no, coins FROM users WHERE role = 'coins_bank' AND deleted_at IS NULL ORDER BY name"),
+      db.query(`${WHOLESALES_SELECT}${one ? ' AND t.to_user = $1' : ''} ORDER BY t.id DESC LIMIT 100`, one ? [bank] : []),
     ]);
     return {
       loads: loads.rows.map(loadOf),
+      // Added Dec 2026 (an older panel doesn't read it): the stock made (wholesale), each with its take-back if any.
+      wholesales: wholesales.rows.map(wholesaleOf),
       banks: banks.rows.map((x) => ({ id: x.id, name: x.name, publicNo: x.public_no === null ? null : String(x.public_no), coins: Number(x.coins) })),
       rateTl: wholesaleTl(1000, live().wholesaleTl),
     };
@@ -473,14 +541,14 @@ export const jetonRoutes = {
       if (!load) throw new HttpError(404, 'Yönetim yüklemesi bulunamadı');
       await lockUsers(c, [load.from_user, load.to_user]);
       if ((await c.query('SELECT 1 FROM coin_transfers WHERE reverses = $1', [id])).rowCount) throw new HttpError(409, 'Bu yükleme zaten geri alındı');
-      const lots = (await c.query('SELECT id, channel, remaining FROM coin_lots WHERE transfer_id = $1 AND user_id = $2 AND remaining > 0 ORDER BY id', [id, load.to_user])).rows;
+      const lots = (await c.query('SELECT id, channel, remaining, lock_hours FROM coin_lots WHERE transfer_id = $1 AND user_id = $2 AND remaining > 0 ORDER BY id', [id, load.to_user])).rows;
       let balance = Number((await c.query('SELECT coins FROM users WHERE id = $1', [load.to_user])).rows[0].coins);
       const taken = [];
       for (const l of lots) {
         const take = Math.min(Number(l.remaining), balance);
         if (take <= 0) break;
         await c.query('UPDATE coin_lots SET remaining = remaining - $2 WHERE id = $1', [l.id, take]);
-        taken.push({ lot: Number(l.id), channel: l.channel, amount: take });
+        taken.push({ lot: Number(l.id), channel: l.channel, amount: take, lockHours: Number(l.lock_hours) });
         balance -= take;
       }
       const coins = taken.reduce((s, x) => s + x.amount, 0);
@@ -492,13 +560,155 @@ export const jetonRoutes = {
       );
       const detail = { transfer: back, reverses: id };
       // Server refs (':'): no phone can take them first.
-      await move(c, load.to_user, 'coin', -coins, 'Yanlış jeton yüklemesi geri alındı', `jeton-geri:${id}`, load.from_user, { channel: 'jeton_noktasi', actor: a.id, detail: { ...detail, lots: taken } });
-      await creditCoins(c, load.from_user, [{ channel: 'toptan', amount: coins, transferId: back }], 'Geri alınan yönetim yüklemesi', `jeton-geri:${id}-in`, load.to_user, { actor: a.id, detail });
+      await move(c, load.to_user, 'coin', -coins, 'Yanlış jeton yüklemesi geri alındı', `jeton-geri:${id}`, load.from_user, {
+        channel: 'jeton_noktasi',
+        actor: a.id,
+        detail: { ...detail, lots: taken.map(({ lot, channel, amount }) => ({ lot, channel, amount })) },
+      });
+      // One portion back per lot taken, pointing at it and keeping its lock: coins that came from a store purchase keep
+      // the store lock in the bank and stay on the purchase's trail (purchase lot → load lot → this one), so a refund of
+      // that purchase still finds them. A plain fresh 'toptan' lot would wash them clean.
+      await creditCoins(
+        c,
+        load.from_user,
+        taken.map((t) => ({ channel: 'toptan', amount: t.amount, lockHours: t.lockHours, transferId: back, sourceLot: t.lot, sourceUser: load.to_user })),
+        'Geri alınan yönetim yüklemesi',
+        `jeton-geri:${id}-in`,
+        load.to_user,
+        { actor: a.id, detail },
+      );
       // A wrong load gives no VIP points: all of it comes off, spent coins too (never below 0).
       await addVipPoints(c, load.to_user, -Number(load.coins), 'admin_reverse', `geri:${id}`);
-      await audit(c, a.id, 'jeton.admin_reverse', load.to_user, { load: id, transfer: back, coins, spent: Number(load.coins) - coins, reason }, ip);
+      await audit(
+        c,
+        a.id,
+        'jeton.admin_reverse',
+        load.to_user,
+        { load: id, transfer: back, coins, spent: Number(load.coins) - coins, reason, before: { coins: balance + coins }, after: { coins: balance } },
+        ip,
+      );
       return { coins, spent: Number(load.coins) - coins, transfer: Number(back) };
     });
+  },
+
+  /**
+   * A wrong wholesale ("Jeton üret" with a wrong amount or price) taken back (management only, with a reason): the
+   * part of that stock the bank still holds leaves it; what it sold or loaded on already stays with those people. Once
+   * per wholesale. Booked at its share of the price (priceTl × taken / made), which finance-sync.mjs sends as a refund
+   * of the wholesale's sale (a free one's coins as a spend). Its coin_transfers row is a wholesale_reverse with the bank
+   * on both sides (to_user can't be empty; the coins go to nobody).
+   */
+  async 'POST /api/admin/jeton/wholesale/reverse'(req) {
+    const a = await admin(req);
+    const b = await readJson(req);
+    const id = int(b.transfer, 1, Number.MAX_SAFE_INTEGER);
+    if (!id) throw new HttpError(400, 'Geçersiz üretim');
+    const reason = text(b.reason, 1, 150, 'Neden');
+    const ip = clientIp(req);
+    return tx(async (c) => {
+      const w = (await c.query("SELECT * FROM coin_transfers WHERE id = $1 AND kind = 'wholesale'", [id])).rows[0];
+      if (!w) throw new HttpError(404, 'Toptan üretim bulunamadı');
+      const bank = w.to_user;
+      await lockUsers(c, [bank]);
+      if ((await c.query('SELECT 1 FROM coin_transfers WHERE reverses = $1', [id])).rowCount) throw new HttpError(409, 'Bu üretim zaten geri alındı');
+      // The wholesale's own lot (creditCoins: transferId = the wholesale) and the lots its coins came back to the bank
+      // in (a load taken back), read with the bank locked: only the bank's own spends change them.
+      const lots = (await c.query(WHOLESALE_TRAIL, [id, bank])).rows;
+      const before = Number((await c.query('SELECT coins FROM users WHERE id = $1', [bank])).rows[0].coins);
+      const unsold = lots.reduce((s, l) => s + Number(l.remaining), 0);
+      const taken = [];
+      let left = before;
+      for (const l of lots) {
+        const n = Math.min(Number(l.remaining), left);
+        if (n <= 0) break;
+        taken.push({ lot: Number(l.id), channel: 'toptan', amount: n });
+        left -= n;
+      }
+      const take = taken.reduce((s, x) => s + x.amount, 0);
+      if (!(take > 0)) throw new HttpError(409, 'Bu üretimin jetonlarının hepsi satılmış veya yüklenmiş; geri alınacak jeton yok');
+      const made = Number(w.coins);
+      const price = w.value_tl === null ? null : Number(w.value_tl);
+      // Its share of the price, to the kuruş; all of it when all comes back.
+      const priceTl = price === null ? null : take === made ? price : Math.round(price * 100 * (take / made)) / 100;
+      const back = await insertTransfer(
+        c,
+        "INSERT INTO coin_transfers (kind, from_user, to_user, coins, value_tl, note, actor, ip, ref, reverses) VALUES ('wholesale_reverse', $1, $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+        [bank, take, priceTl, `#${id} üretimi geri alındı: ${reason}`.slice(0, 200), a.id, ip, `toptan-geri:${id}`, id],
+      );
+      for (const t of taken) await c.query('UPDATE coin_lots SET remaining = remaining - $2 WHERE id = $1', [t.lot, t.amount]);
+      // The wholesale's ledger row: finance-sync.mjs sends the take-back against the event it sent for it.
+      const orig = (await c.query("SELECT id, detail FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2 AND amount > 0", [bank, w.ref])).rows[0];
+      const booked = orig?.detail?.priceTl !== undefined;
+      // Server ref (':'): no phone can take it first.
+      await move(c, bank, 'coin', -take, 'Toptan üretim geri alındı', `jeton-toptan-geri:${id}`, null, {
+        channel: 'toptan',
+        actor: a.id,
+        detail: {
+          transfer: back,
+          reverses: id,
+          // Only for a wholesale whose price went to finance (an older one without detail.priceTl sent nothing).
+          ...(orig && booked && { wholesaleLedger: Number(orig.id), priceTl: priceTl ?? 0, wholesalePriceTl: Number(orig.detail.priceTl) }),
+          lots: taken,
+        },
+      });
+      await audit(
+        c,
+        a.id,
+        'jeton.wholesale_reverse',
+        bank,
+        { wholesale: id, transfer: back, coins: take, sold: made - take, priceTl, reason, before: { coins: before, unsold }, after: { coins: before - take, unsold: unsold - take } },
+        ip,
+      );
+      return { coins: take, sold: made - take, priceTl, transfer: Number(back) };
+    });
+  },
+
+  /**
+   * Jeton Noktası figures for a period of Turkey days (from, to: YYYY-MM-DD, both included; default this month so far):
+   * per bank and in total, the coins sold to people, management's loads (with what the people paid) and their
+   * take-backs, the diamonds bought from hosts (with the TL the banks owe them), the stock made (wholesale) and its
+   * take-backs; and each bank's balance now. Read-only, from coin_transfers (finance-sync.mjs sends no transfer).
+   */
+  async 'GET /api/admin/jeton/summary'(req, url) {
+    await admin(req);
+    const today = (await db.query("SELECT to_char(now() AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD') AS d")).rows[0].d;
+    const to = dayOf(url.searchParams.get('to'), today, 'Bitiş');
+    const from = dayOf(url.searchParams.get('from'), `${to.slice(0, 8)}01`, 'Başlangıç');
+    const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+    if (days < 0) throw new HttpError(400, 'Başlangıç bitişten sonra olamaz');
+    if (days > 366) throw new HttpError(400, 'En çok bir yıllık dönem seçilebilir');
+    const r = await db.query(
+      // A load taken back (admin_reverse) has no TL of its own: it counts its load's TL in the share of coins that came
+      // back (all of it when all came back), so the panel can show what the banks really kept.
+      `SELECT CASE WHEN t.kind IN ('bank_sale', 'admin_load', 'wholesale_reverse') THEN t.from_user ELSE t.to_user END AS bank, t.kind,
+              count(*) AS n, coalesce(sum(t.coins), 0) AS coins, coalesce(sum(t.diamonds), 0) AS diamonds,
+              coalesce(sum(CASE WHEN t.kind = 'admin_reverse'
+                                THEN CASE WHEN t.coins = o.coins THEN o.value_tl ELSE round(o.value_tl * t.coins / nullif(o.coins, 0), 2) END
+                                ELSE t.value_tl END), 0) AS tl
+         FROM coin_transfers t LEFT JOIN coin_transfers o ON t.kind = 'admin_reverse' AND o.id = t.reverses
+        WHERE t.created_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Istanbul') AND t.created_at < (($2::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul')
+        GROUP BY 1, 2`,
+      [from, to],
+    );
+    const ids = [...new Set(r.rows.map((x) => x.bank).filter(Boolean))];
+    // Every bank now, and any account that was one in the period (turned back since: its figures still count).
+    const people = await db.query(
+      "SELECT id, name, public_no, coins, diamonds, (role = 'coins_bank' AND deleted_at IS NULL) AS active FROM users WHERE (role = 'coins_bank' AND deleted_at IS NULL) OR id = ANY($1::uuid[]) ORDER BY name",
+      [ids],
+    );
+    const banks = new Map(
+      people.rows.map((p) => [p.id, { id: p.id, name: p.name, publicNo: p.public_no === null ? null : String(p.public_no), active: p.active, coins: Number(p.coins), diamonds: Number(p.diamonds), ...emptySums() }]),
+    );
+    const total = { coins: 0, diamonds: 0, ...emptySums() };
+    for (const x of r.rows) {
+      const key = SUMMARY_KINDS[x.kind];
+      if (!key || !banks.has(x.bank)) continue;
+      addTo(banks.get(x.bank), key, x);
+      addTo(total, key, x);
+    }
+    // The balances now: of the banks open today.
+    for (const bk of banks.values()) if (bk.active) (total.coins += bk.coins), (total.diamonds += bk.diamonds);
+    return { from, to, banks: [...banks.values()], total };
   },
 
   /**

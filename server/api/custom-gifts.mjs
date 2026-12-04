@@ -266,7 +266,7 @@ export function giftOf(id) {
  */
 export const hasRankGifts = (top = false) => listed().some((g) => !g.builtin && g.cat === 'rank' && (top ? g.minRank >= 5 : g.minRank >= 1));
 /** Yakında (owners, 22 Nov 2026): one of the app's gifts shown greyed on its shelf that can't be sent now. */
-export const giftSoon = (id) => builtinGift(id)?.soon === true;
+export const giftSoon = (id) => (builtinGift(id) ?? snap.rows.get(id))?.soon === true;
 /**
  * İlişki teklif hediyeleri (relationships.mjs, owners 29 Nov 2026): the Çift shelf's gifts the panel marked "İlişki
  * teklifinde kullanılır" (bag-cift, Kalbim Seninle, unless unmarked), on the shelf and not Yakında, in the shelf's order.
@@ -302,7 +302,7 @@ export const customGiftIds = () => [...snap.rows.values()].filter((g) => !g.buil
 export function checkShownPrice(gift, shown) {
   if (shown !== undefined && shown !== null) {
     if (shown === gift.price) return;
-    throw Object.assign(new HttpError(409, `${gift.name} hediyesinin fiyatı değişti: artık ${fmt(gift.price)} jeton. Yeni fiyatı görüp yeniden gönder.`), {
+    throw Object.assign(new HttpError(409, `${gift.name} hediyesinin fiyatı değişti: artık ${gift.price ? `${fmt(gift.price)} jeton` : 'ücretsiz'}. Yeni fiyatı görüp yeniden gönder.`), {
       extra: { code: 'price_changed', giftId: gift.id, price: gift.price },
     });
   }
@@ -321,9 +321,11 @@ export function checkShownPrice(gift, shown) {
  * bond gifts and sees that shelf's other gifts on Çift (İkili before), where Koruma Kartı was. A global gift (global-gifts.mjs
  * globalNow) also says global: true, which an older app ignores (it shows it on its shelf as any gift).
  */
-export function catalogGifts({ app2 = false, hidden = new Set(), family = false, soon = false, rel = false } = {}) {
+export function catalogGifts({ app2 = false, hidden = new Set(), family = false, soon = false, rel = false, free = false } = {}) {
   const out = [];
   for (const g of listed()) {
+    // A free gift (price 0) only for a phone that shows it as free (?free=1).
+    if (g.price === 0 && !free) continue;
     // An İlişki Hediyesi only for a phone that locks it to the partner (?rel=1), with the level it needs.
     if (g.relLevel > 0 && !rel) continue;
     const relOf = g.relLevel > 0 ? { relLevel: g.relLevel } : {};
@@ -1056,9 +1058,12 @@ const idOf = (v, { app = false } = {}) => {
   throw new HttpError(400, 'Geçersiz hediye');
 };
 const nameOf = (v) => text(v, LIMITS.nameMin, LIMITS.nameMax, 'Ad').replace(/\s+/g, ' ');
-const priceOf = (v) => {
-  const n = int(v, 1, LIMITS.priceMax);
-  if (!n) throw new HttpError(400, `Fiyat 1–${fmt(LIMITS.priceMax)} jeton arasında bir tam sayı olmalı`);
+// 0: a free gift (owners, 4 Dec 2026), sent a few a day (gifts.mjs free_gift_daily); never a bond gift or the Koruma
+// Kartı, whose coins are what they hold.
+const priceOf = (v, id) => {
+  const n = int(v, 0, LIMITS.priceMax);
+  if (n === null) throw new HttpError(400, `Fiyat 0–${fmt(LIMITS.priceMax)} jeton arasında bir tam sayı olmalı (0: ücretsiz)`);
+  if (n === 0 && (BOND_GIFTS.has(id) || id === GUARD_CARD)) throw new HttpError(400, 'Bağ hediyesi ve Koruma Kartı ücretsiz olamaz');
   return n;
 };
 const catOf = (v) => {
@@ -1247,6 +1252,8 @@ const customView = (x, sent) => ({
   minRank: Number(x.min_rank ?? 0),
   sort: Number(x.sort),
   enabled: x.enabled,
+  // Yakında (4 Dec 2026: an admin's gift too).
+  soon: x.soon === true,
   // Profil izleri: { role, kind, hours } or null (a plain gift).
   mark: storedMark(x) ?? null,
   global: x.global === true,
@@ -1427,7 +1434,7 @@ async function updateApp(req, a, id, b) {
     next.name = name === base.name ? null : name;
   }
   if (b.price !== undefined) {
-    const price = priceOf(b.price);
+    const price = priceOf(b.price, id);
     next.price = price === base.price ? null : price;
   }
   let cat = cur.cat;
@@ -1621,8 +1628,9 @@ export const customGiftRoutes = {
     // A bond gift stays on its shelf. Its price may change: bonds.mjs charges it (an older app, which shows the app's
     // price, is asked to update while it differs); a pending request keeps the coins it holds.
     if (BOND_GIFTS.has(id) && b.cat !== undefined && b.cat !== 'family' && b.cat !== 'couple') throw new HttpError(400, 'Bağ hediyesi Aile ve Dost ya da Çift rafında kalır');
-    // Yakında is for the app's own gifts; an admin's gift goes off the shelf instead.
-    if (b.soon !== undefined && !GIFTS.has(id)) throw new HttpError(400, 'Yakında yalnız uygulamanın kendi hediyelerinde var; bu hediyeyi raftan kaldırabilirsin');
+    // Yakında: an admin's gift too (owners, 4 Dec 2026): greyed on its shelf for a newer app, left out for an older one,
+    // and not sent (giftOf) until it is taken off Yakında.
+    if (b.soon !== undefined && typeof b.soon !== 'boolean') throw new HttpError(400, 'Yakında seçimi geçersiz');
     if (GIFTS.has(id)) return updateApp(req, a, id, b);
     const cur = snap.rows.get(id);
     if (!cur || cur.deleted) throw new HttpError(404, 'Hediye bulunamadı');
@@ -1631,7 +1639,7 @@ export const customGiftRoutes = {
       next.name = nameOf(b.name);
       nameFree(next.name, id);
     }
-    if (b.price !== undefined) next.price = priceOf(b.price);
+    if (b.price !== undefined) next.price = priceOf(b.price, id);
     if (b.cat !== undefined) next.cat = catOf(b.cat);
     const cat = next.cat ?? cur.cat;
     if (b.minSvip !== undefined || b.cat !== undefined) next.minSvip = svipOf(b.minSvip ?? (cat === 'privilege' ? cur.minSvip || 1 : 0), cat);
@@ -1641,6 +1649,7 @@ export const customGiftRoutes = {
       if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'Açık/kapalı geçersiz');
       next.enabled = b.enabled;
     }
+    if (b.soon !== undefined) next.soon = b.soon;
     const mark = markCols(b.mark);
     if (mark !== undefined) next.mark = { ...mark, mark_role: mark.mark_role === 'none' ? null : mark.mark_role };
     const global = globalSave(b, { id, price: next.price ?? cur.price, was: cur.global });
@@ -1682,6 +1691,7 @@ export const customGiftRoutes = {
         if (next.enabled !== undefined) set('enabled', next.enabled);
         if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);
         if (next.global !== undefined) set('global', next.global);
+        if (next.soon !== undefined) set('soon', next.soon);
         if (next.proposal !== undefined) set('proposal', next.proposal);
         if (next.relLevel !== undefined) set('rel_level', next.relLevel);
         // A gift moved to another shelf goes first there.

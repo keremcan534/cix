@@ -174,9 +174,8 @@ describe('Koltuk rengi', () => {
     assert.equal(lastMeta(room).seatColor, lav.id);
     // Not a thing a person buys or is given in the shop.
     assert.equal(await status(call('POST', '/api/shop/buy', { sku: lav.id, price: 900, ref: rnd(6) }, owner.session)), 400);
-    // Taken off the shelf: not sold, the room that has it keeps it; with a room having it, it isn't deleted.
+    // Taken off the shelf: not sold, the room that has it keeps it.
     await ok(shop('/update', { id: lav.id, enabled: false }), 'kapat');
-    await refused(shop('/delete', { id: lav.id }), 409, /1 odada var/);
     const other = await signUp('İkinci Sahip');
     await credit(other, 5000);
     const room2 = await roomOf(other, 'İkinci');
@@ -188,6 +187,10 @@ describe('Koltuk rengi', () => {
     assert.equal(listed.owners, 1);
     const audit = (await q("SELECT action FROM audit_events WHERE action LIKE 'shop.%' AND actor = $1 ORDER BY id", [admin.user.id])).rows.map((x) => x.action);
     assert.ok(audit.includes('shop.create') && audit.includes('shop.update'));
+    // Since 4 Dec 2026 a color a room has is deleted too: the buyer gets the unused part back (for good: all of it)
+    // and the room goes back to the default.
+    assert.deepEqual((await ok(shop('/delete', { id: lav.id }), 'sil')).refunded, { people: 1, coins: 900, rooms: 1 });
+    assert.equal((await ok(call('GET', `/api/rooms/seat-color?room=${room}`, null, owner.session), 'oku')).color, SEAT_DEFAULT);
     await ok(shop('/reset', { id: 'pembe' }), 'orijinaline dön');
     assert.deepEqual((await seats()).find((x) => x.sku === 'pembe'), { sku: 'pembe', kind: 'seat', name: 'Açık Pembe', price: PINK, days: null, minVip: 0, builtin: true, look: { color: SEAT_COLORS.get('pembe').color } });
   });

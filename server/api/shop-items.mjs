@@ -272,7 +272,7 @@ const planList = (v) =>
   Object.freeze(
     (Array.isArray(v) ? v : [])
       .map((p) => ({ days: num(p?.days), price: num(p?.price) }))
-      .filter((p) => Number.isSafeInteger(p.days) && p.days > 0 && Number.isSafeInteger(p.price) && p.price > 0),
+      .filter((p) => Number.isSafeInteger(p.days) && p.days > 0 && Number.isSafeInteger(p.price) && p.price >= 0),
   );
 const rowOf = (r) =>
   Object.freeze({
@@ -499,8 +499,9 @@ function seatLookOf(v) {
 }
 const nameOf = (v) => text(v, SHOP_LIMITS.nameMin, SHOP_LIMITS.nameMax, 'Ad').replace(/\s+/g, ' ');
 const priceOf = (v) => {
-  const n = int(v, 1, SHOP_LIMITS.priceMax);
-  if (n === null) throw bad(`Fiyat 1 ile ${fmt(SHOP_LIMITS.priceMax)} jeton arasında tam sayı olmalı`);
+  // 0: free (owners, 4 Dec 2026: "ücretli veya ücretsiz her şeyi yapabilmeliyiz"); the buy then takes nothing.
+  const n = int(v, 0, SHOP_LIMITS.priceMax);
+  if (n === null) throw bad(`Fiyat 0 ile ${fmt(SHOP_LIMITS.priceMax)} jeton arasında tam sayı olmalı (0: ücretsiz)`);
   return n;
 };
 /**
@@ -518,8 +519,8 @@ function plansOf(v, days) {
       if (d === null) throw bad(`Paket süresi 1–${SHOP_LIMITS.daysMax} gün olmalı`);
       if (seen.has(d)) throw bad(`${d} günlük paket iki kez var (ana süre de sayılır)`);
       seen.add(d);
-      const pr = int(p?.price, 1, SHOP_LIMITS.priceMax);
-      if (pr === null) throw bad(`${d} günlük paketin fiyatı 1 ile ${fmt(SHOP_LIMITS.priceMax)} jeton arasında olmalı`);
+      const pr = int(p?.price, 0, SHOP_LIMITS.priceMax);
+      if (pr === null) throw bad(`${d} günlük paketin fiyatı 0 ile ${fmt(SHOP_LIMITS.priceMax)} jeton arasında olmalı`);
       return { days: d, price: pr };
     })
     .sort((a, b) => a.days - b.days);
@@ -941,7 +942,8 @@ const moveLookOf = (cur) => ({ style: 'ripple', colors: [cur.builtin ? (APP_BY_I
  */
 async function moveToWave(c, cur, look, actor) {
   if (cur.kind !== 'frame') throw bad('Yalnız çerçeve Ses halkası bölümüne taşınır');
-  if ((await c.query('SELECT to_id FROM shop_moves WHERE from_id = $1', [cur.sku])).rowCount) throw new HttpError(409, `${cur.name} zaten Ses halkası bölümüne taşındı`);
+  // Moved before (owners, 4 Dec 2026: no limits in the panel): it may be moved again, a new wave each time; the row
+  // keeps the last move.
   nameFree('wave', cur.name, null);
   const id = `${PREFIX.wave}${(await c.query("SELECT nextval('shop_item_no') AS n")).rows[0].n}`;
   const r = await c.query(
@@ -954,7 +956,10 @@ async function moveToWave(c, cur, look, actor) {
   const off = (
     await c.query("UPDATE shop_items SET enabled = false, updated_by = $2, updated_at = now(), rev = nextval('shop_item_rev') WHERE id = $1 RETURNING *", [cur.sku, actor])
   ).rows[0];
-  await c.query('INSERT INTO shop_moves (from_id, to_id, moved_by) VALUES ($1, $2, $3)', [cur.sku, id, actor]);
+  await c.query(
+    'INSERT INTO shop_moves (from_id, to_id, moved_by) VALUES ($1, $2, $3) ON CONFLICT (from_id) DO UPDATE SET to_id = EXCLUDED.to_id, moved_by = EXCLUDED.moved_by, moved_at = now()',
+    [cur.sku, id, actor],
+  );
   return { id, wave: r.rows[0], was, off };
 }
 
@@ -1068,8 +1073,6 @@ async function owners(skus = null) {
   );
   return new Map(r.rows.map((x) => [x.sku, x.n]));
 }
-/** Rooms that have a seat color now (bought, not run out). */
-const roomsWith = async (c, id) => (await c.query('SELECT count(*)::int AS n FROM room_seat_colors WHERE color = $1 AND (ends_at IS NULL OR ends_at > now())', [id])).rows[0].n;
 const CHANGED = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'look'];
 const changedOf = (r) => (r ? [...CHANGED.filter((k) => r[k] !== null && r[k] !== undefined), ...(r.plans?.length ? ['plans'] : [])] : []);
 /** An item as the panel shows it. */
@@ -1251,7 +1254,9 @@ export const shopRoutes = {
     const cols = {};
     if (b.name !== undefined) {
       cols.name = nameOf(b.name);
-      nameFree(cur.kind, cols.name, id);
+      // Only a new name is checked: the panel sends the name with every save, and an item that already shares its
+      // name with another (an app's own color and one the admins added, as Lila) must still save its price and days.
+      if (lower(cols.name) !== lower(cur.name)) nameFree(cur.kind, cols.name, id);
     }
     // Every room's free default seat color stays free, for good and on the shelf: its name and color change.
     const isDefault = cur.kind === 'seat' && id === SEAT_DEFAULT;
@@ -1393,7 +1398,11 @@ export const shopRoutes = {
     return { item: await oneItem(id) };
   },
 
-  /** An admin's own item that nobody has now; its files go too. One somebody has is taken off the shelf instead. */
+  /**
+   * An admin's own item; its files go too. Since 4 Dec 2026 (owners: no limits in the panel) one somebody has goes as
+   * well: each owner's is taken back with its unused part's coins (economy.mjs refundOwners), a seat color from each
+   * room that has it with its buyer's (the room goes back to the default), and they hear it.
+   */
   async 'POST /api/admin/shop/delete'(req) {
     const a = await admin(req);
     writeLimit(a);
@@ -1401,24 +1410,49 @@ export const shopRoutes = {
     const id = idOf(b.id);
     if (APP_BY_ID.has(id)) throw bad('Uygulamanın kendi eşyası silinmez; satıştan kaldırmak için kapat');
     liveItem(id);
+    // economy.mjs imports this file and needs the server's settings at load: read here, where it is used.
+    const { refundNotices, refundOwners, refundSpend, unusedPart } = await import('./economy.mjs');
+    let paid = [];
+    let name = id;
+    let rooms = [];
+    let back = { people: 0, coins: 0, rooms: 0 };
     const files = await tx(async (c) => {
       const cur = (await c.query('SELECT * FROM shop_items WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!cur) throw new HttpError(404, 'Eşya bulunamadı');
+      name = cur.name;
       if (cur.kind === 'seat') {
-        const rooms = await roomsWith(c, id);
-        if (rooms) throw new HttpError(409, `Bu renk ${fmt(rooms)} odada var; silinemez. Satıştan kaldırmak için kapat (odalar süresi bitene kadar kullanır).`);
+        const had = (await c.query('SELECT room_id, buyer, price, ref, created_at, ends_at FROM room_seat_colors WHERE color = $1 AND (ends_at IS NULL OR ends_at > now()) ORDER BY room_id', [id])).rows;
+        if (had.length) {
+          await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[...new Set(had.map((x) => x.buyer))]]);
+          const per = new Map();
+          for (const x of had) {
+            const coins = unusedPart(x.price, x.created_at, x.ends_at);
+            const got = await refundSpend(c, { uid: x.buyer, spendRef: x.ref, coins, reason: `İade: ${cur.name} kaldırıldı`, ref: `seatdel:${x.room_id}:${id}`, actor: a.id, detail: { room: x.room_id, seatColor: id } });
+            per.set(x.buyer, (per.get(x.buyer) ?? 0) + got);
+          }
+          // Ended now, so the row stays as the record of the purchase; the rooms go back to the default at once.
+          await c.query("UPDATE room_seat_colors SET ends_at = greatest(now(), created_at + interval '1 millisecond') WHERE color = $1 AND (ends_at IS NULL OR ends_at > now())", [id]);
+          rooms = (await c.query('UPDATE rooms SET seat_color = NULL WHERE seat_color = $1 RETURNING id', [id])).rows.map((x) => x.id);
+          paid = [...per].map(([uid, coins]) => ({ uid, coins }));
+          back = { people: per.size, coins: paid.reduce((s, x) => s + x.coins, 0), rooms: had.length };
+        }
+      } else {
+        const r = await refundOwners(c, id, { name: cur.name, actor: a.id });
+        paid = r.paid;
+        back = { people: r.people, coins: r.coins, rooms: 0 };
       }
-      const n = (
-        await c.query("SELECT count(DISTINCT user_id)::int AS n FROM entitlements WHERE sku = $1 AND revoked_at IS NULL AND (ends_at IS NULL OR ends_at > now())", [id])
-      ).rows[0].n;
-      if (n) throw new HttpError(409, `Bu eşya ${fmt(n)} kişide var; silinemez. Satıştan kaldırmak için kapat (sahipleri kullanmaya devam eder).`);
       await c.query("UPDATE shop_items SET deleted_at = now(), job_status = NULL, job_source = NULL, rev = nextval('shop_item_rev'), updated_by = $2, updated_at = now() WHERE id = $1", [id, a.id]);
-      await audited(c, a, 'shop.delete', { item: id, before: auditOf(cur), after: null }, req);
+      await audited(c, a, 'shop.delete', { item: id, before: auditOf(cur), after: null, refunded: back }, req);
       return [cur.art_url, cur.video_url, cur.job_source, cur.job_preview, cur.icon_url, cur.motion_url];
     });
     removeFiles(files.filter(Boolean));
     await refreshShopItems();
-    return { deleted: true };
+    if (rooms.length) {
+      const { pushRoomMeta } = await import('./rooms.mjs');
+      for (const r of rooms) await pushRoomMeta(r).catch(() => {});
+    }
+    await refundNotices(paid, { name, key: id });
+    return { deleted: true, refunded: back };
   },
 
   /** A frame to Ses halkası (Düzenle › Bölüm): a new voice wave like it, the frame off the shelf (moveToWave). */

@@ -44,10 +44,57 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
 - **Sesler** `app/assets/sfx/` (Kenney, CC0; [`VARLIK_KAYNAKLARI.md`](VARLIK_KAYNAKLARI.md)).
 - "Animasyonları azalt" ve "Tüm efektleri kapat" ayarlarına uyar.
 
+## 4 Aralık 2026: arayüz ve akıcılık turu
+
+Sahipler "Okey gibi oyunların arayüzü ve performansı patlak" dedi. Tarayıcıda telefon boyunda (360 × 640 ve 390 × 844)
+botlara karşı oynanarak bakıldı; her sunucu haberinde ekranın hangi parçasının kaç kez yeniden çizildiği sayıldı.
+
+Bulunan arayüz hataları ve yapılanlar:
+- **El sonu penceresi üst çubuğu kapatıyordu.** Sonuç açıkken masa küçültülemiyor, menü (masayı kapat, nasıl oynanır)
+  açılamıyordu; izleyen biri iPhone'da masadan çıkamıyordu. Pencere artık çubuğun altında başlar. Kısa telefonda kupa
+  küçülür, puan listesine yer kalır.
+- **"Seri diz" seriyi ayırmıyordu.** Bir seri ve çok sayıda dağınık taş olunca bütün taşlar boşluksuz yan yana diziliyor,
+  seri bulunmamış gibi görünüyordu. Artık seriler ve gruplar her zaman arada bir boşlukla durur (testi var).
+- **Batak'ta söz sırasında masa büyüyüp küçülüyordu.** Söz sırası sana gelince düğmeler açılıyor, masa kısalıyor; botların
+  sırasında yine uzuyordu. Söz ve koz bitene kadar düğmelerin yeri hep ayrılır; sıra sende değilken "Söz sırası
+  bekleniyor…" yazar.
+- Dar telefonda (360) sağ ve soldaki oyuncunun yeri ekranın 4 piksel dışına taşıyordu; artık içeride.
+
+Akıcılık (yapılanlar):
+- **Sıra sendeyken bütün masa saniyede iki kez yeniden çiziliyordu** (geri sayım yüzünden, hiçbir şey değişmese bile).
+  Artık geri sayım saniyede bir ve yalnız sırası olan kişinin yüzünü çizer; son saniyelerin sesi ayrı küçük bir parçada.
+- **Kendi hamlende masa iki kez çiziliyordu:** sunucunun haberi ve hamlenin cevabı aynı masayı getiriyordu. Aynı masa
+  ikinci kez gelince (25 saniyelik okuma da) hiçbir şey çizilmez. Masa açılırken sunucuya iki yerine bir kez sorulur.
+- Istakadaki her taş, eldeki her kart ve her oyuncu yeri ayrı parça oldu: biri değişince ötekiler çizilmez. Batak eli her
+  haberde yeniden sıralanmıyor. Odanın kendi değişiklikleri (hediye, konuşma) masayı artık yeniden çizmez.
+- Oda şeridindeki ve masa seçimindeki 900 piksellik oyun resimleri, kartlardaki resimli yüzler ve kart arkası küçük
+  yerlerinde küçük açılır (Android).
+- Sunucu: her hamlede oyuncuların adları veritabanından iki yerine bir kez okunur. Haberin büyüklüğü aynı (Okey'de bir
+  oyuncuya yaklaşık 800 bayt); oda genelinde yine yalnız özet gider. Eski ve yeni uygulama aynı paketi okur.
+
+Ölçüm (tarayıcı, geliştirme sürümü; sayılar parçanın kaç kez çizildiği; tek koşu, yön gösterir):
+
+| Durum | Parça | Önce | Sonra |
+| --- | --- | --- | --- |
+| Okey, sıra sende, 5 sn hiçbir şey olmadan | bütün masa | 10 | 0 |
+| | ıstakadaki taşların kutuları | 160 | 0 |
+| | oyuncu yerleri | 49 | 5 |
+| Okey, bir taş at + üç botun eli (2 haber) | bütün masa | 15 | 2 |
+| | ıstakadaki taşların kutuları | 249 | 7 |
+| | oyuncu yerleri | 68 | 7 |
+| Pişti, bir kart + botun kartı (2 haber) | bütün masa | 13 | 6 |
+| | kartların kutuları | 65 | 18 |
+| Batak, bir kart + üç bot (4 haber) | bütün masa | 10 | 5 |
+| | eldeki kartların kutuları | 150 | 33 |
+| | oyuncu yerleri | 42 | 8 |
+
+Gerçek telefonda ölçülmedi; LiveKit yerine sahte bir sunucuyla, haberler tarayıcıya elle aktarılarak denendi.
+
 ## Testler
 
 - Sunucu: `server/api/test/tables.test.mjs` (26 test): kurallar, izinler, aynı anda iki hamle, süre, gizli eller, kapatma anahtarı.
-- Uygulama: `app/tests/tables.test.ts` (15 test): sunucunun ürettiği her görünüm okunur, bozuk veriler, ıstaka taş kaybettirmez.
+- Uygulama: `app/tests/tables.test.ts` (17 test): sunucunun ürettiği her görünüm okunur, bozuk veriler, ıstaka taş kaybettirmez,
+  seri dağınık taşlardan ayrı durur, aynı masa ikinci kez çizilmez.
 - Ekranlar telefon boyunda (390 × 844 ve 360 × 640) tarayıcıda, gerçek kurallarla botlara karşı denendi.
 - **Denenmedi:** gerçek telefonda; birkaç gerçek kişiyle LiveKit üzerinden; yük altında (yayından önce `docs/YUK_TESTI.md`
   yöntemiyle 50 ve 150 masa denenmeli).

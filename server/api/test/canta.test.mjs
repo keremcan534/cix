@@ -41,7 +41,8 @@ describe('Çantam: nereden geldiği ve seviye ödülleri', () => {
     await refused(add({ system: 'vip', level: 99, sku: 'fr-neon' }), 400, /VIP seviyesi 1–/);
     await refused(add({ system: 'vip', level: 3, sku: 'noble-2' }), 400, /çerçeve, giriş efekti, binek/);
     await refused(add({ system: 'vip', level: 3, sku: 'yok-boyle' }), 400, /çerçeve, giriş efekti, binek/);
-    await refused(add({ system: 'vip', level: 3, sku: 'fr-gold', days: 7 }), 400, /süresiz/);
+    // Since 4 Dec 2026 days on an item sold for good are a reward for that long; an emoji pack is still for good only.
+    await refused(add({ system: 'vip', level: 3, sku: 'pack-fun', days: 7 }), 400, /süresiz/);
     await refused(add({ system: 'vip', level: 3, sku: 'fr-neon', days: 999 }), 400, /Gün 1–/);
     const d = await ok(call('GET', '/api/admin/level-rewards', null, admin.session), 'liste');
     assert.deepEqual(d.rules, []);
@@ -164,7 +165,8 @@ describe('Etkinlik ödülü', () => {
     const away = await h.signUp('Gelmeyen');
     await refused(reward(ev.id, { sku: 'fr-neon' }, fan), 403);
     await refused(reward(ev.id, { sku: 'noble-1' }), 400, /çerçeve, giriş efekti/);
-    await refused(reward(ev.id, { sku: 'fr-gold', days: 5 }), 400, /süresiz/);
+    // Since 4 Dec 2026 days on an item sold for good are allowed; an emoji pack is still for good only.
+    await refused(reward(ev.id, { sku: 'pack-fun', days: 5 }), 400, /süresiz/);
     const set = (await ok(reward(ev.id, { sku: 'fr-neon', days: 3 }), 'ödül')).event.reward;
     assert.deepEqual([set.sku, set.kind, set.days, typeof set.name, set.given], ['fr-neon', 'frame', 3, 'string', undefined]);
     // Everyone sees it on the event; the panel's list offers the items.
@@ -230,7 +232,8 @@ describe('Görev ödülü', () => {
     await refused(call('GET', '/api/admin/task-rewards', null, u.session), 403);
     await refused(add({ task: 'davet', sku: 'bb-candy' }), 400, /Görev bulunamadı/);
     await refused(add({ task: 'call', sku: 'noble-1' }), 400, /çerçeve, giriş efekti/);
-    await refused(add({ task: 'call', sku: 'fr-gold', days: 2 }), 400, /süresiz/);
+    // Since 4 Dec 2026 days on an item sold for good are allowed; an emoji pack is still for good only.
+    await refused(add({ task: 'call', sku: 'pack-fun', days: 2 }), 400, /süresiz/);
     const { rule } = await ok(add({ task: 'call', sku: 'bb-candy', days: 1 }), 'ekle');
     await refused(add({ task: 'call', sku: 'bb-candy' }), 409, /zaten var/);
     // The task says what it gives.
@@ -266,5 +269,25 @@ describe('Görev ödülü', () => {
     assert.equal((await itemIn(u, 'bb-candy')).source, 'task');
     const audit = (await h.sql.query("SELECT action FROM audit_events WHERE action LIKE 'task_reward.%' ORDER BY id")).rows.map((x) => x.action);
     assert.deepEqual(audit, ['task_reward.create', 'task_reward.delete']);
+  });
+
+  test('yetkilinin verdiği çıkartma paketi ve mikrofon efekti okunur; geri alınınca listeden düşer', async () => {
+    // The phone opens sticker packs and mic effects from this list alone (app lib/owned-extras): { sku: 'pack-<id>',
+    // kind: 'sticker' } and { sku: '<animation id>', kind: 'micfx' }, gone once taken back.
+    admin ??= await h.account(`Ödül Yöneticisi ${rnd(2)}`, 'admin');
+    const u = await h.signUp('Paket Alan');
+    const grant = (sku) => ok(call('POST', '/api/admin/economy/grant', { userId: u.user.id, sku, reason: 'Destek telafisi', ref: `g-${rnd()}` }, admin.session), sku);
+    const pack = await grant('pack-fun');
+    const fx = await grant('an-mic-neon');
+    const e = await economy(u);
+    assert.deepEqual(
+      e.items.filter((x) => x.kind === 'sticker' || x.kind === 'micfx').map((x) => [x.sku, x.kind, x.until, x.source]).sort(),
+      [['an-mic-neon', 'micfx', null, 'admin'], ['pack-fun', 'sticker', null, 'admin']],
+    );
+    await ok(call('POST', '/api/admin/economy/revoke', { id: pack.item.id, reason: 'Yanlış kişiye verildi' }, admin.session), 'geri al');
+    const after = await economy(u);
+    assert.equal(after.items.find((x) => x.sku === 'pack-fun'), undefined, 'geri alınan paket listede yok');
+    assert.equal(after.items.find((x) => x.sku === 'an-mic-neon').kind, 'micfx');
+    assert.ok(fx.item.id > 0);
   });
 });

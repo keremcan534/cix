@@ -128,9 +128,12 @@ describe('Oda roketi', () => {
     assert.equal((await state(room, a)).fuel, 0);
     const skus = view.items.map((x) => x.sku);
     assert.ok(skus.includes('fr-neon') && skus.includes('rd-sport'), 'çerçeve ve araç seçilebilir');
-    assert.ok(!skus.includes('id-777') && !skus.includes('en-sparkle'), 'özel numara ve satışta olmayan seçilemez');
+    assert.ok(!skus.includes('id-777'), 'özel numara seçilemez');
+    // Since 4 Dec 2026 an item off sale may be a prize (one only the rocket gives); the list says it is off sale.
+    assert.equal(view.items.find((x) => x.sku === 'en-sparkle')?.onSale, false, 'satışta olmayan da seçilir');
+    assert.equal(view.items.find((x) => x.sku === 'fr-neon')?.onSale, true);
     await refused(call('POST', '/api/admin/rocket/config', { config: { ...SMALL, levels: SMALL.levels.slice(0, 4) }, version: 1 }, admin.session), 400, /5 seviyesi/);
-    await refused(call('POST', '/api/admin/rocket/config', { config: { ...SMALL, levels: SMALL.levels.map((l) => ({ ...l, prizes: [{ kind: 'item', sku: 'id-777', days: 1, winners: 1 }] })) }, version: 1 }, admin.session), 400, /ödül olamaz|satışta olan/);
+    await refused(call('POST', '/api/admin/rocket/config', { config: { ...SMALL, levels: SMALL.levels.map((l) => ({ ...l, prizes: [{ kind: 'item', sku: 'id-777', days: 1, winners: 1 }] })) }, version: 1 }, admin.session), 400, /ödül olamaz|mağazadaki bir/);
     await refused(call('POST', '/api/admin/rocket/config', { config: SMALL, version: 7 }, admin.session), 409, /bu arada değişti/);
     const saved = await ok(call('POST', '/api/admin/rocket/config', { config: SMALL, version: 1 }, admin.session), 'kaydet');
     assert.equal(saved.version, 2);

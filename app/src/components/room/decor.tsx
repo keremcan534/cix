@@ -2,7 +2,9 @@
 // room's card in lists), opened from Oda Ayarları and from the room card. They are two things: choosing one never
 // changes the other. A server room's are kept, charged and shown to everyone by the server (lib/live/room-decor);
 // my room in the demo keeps the same in its own state and spends the demo's coins (lib/room-decor). Both give the
-// screens one shape (api.RoomDecor), so the two builds look the same.
+// screens one shape (api.RoomDecor), so the two builds look the same. The backgrounds' names, prices, days (for good
+// too) and pictures are the server's (Mağaza › Oda arka planı, server/api/room-bgs.mjs): a picture the panel gave one
+// is drawn from its address, else the app's own art (ROOM_BG_ART); one with neither isn't shown or sold here.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState, type ReactNode } from 'react';
@@ -13,7 +15,8 @@ import { Icon3D } from '@/components/Icon3D';
 import { Photo } from '@/components/photo';
 import { ROOM_BG_ART, roomBgSource, themeStagePhoto } from '@/components/room/stage-backdrop';
 import { Text } from '@/components/text';
-import { ROOM_BACKGROUNDS, ROOM_BG_CUSTOM, ROOM_BG_SIZE, ROOM_COVER_SIZE, type RoomBackground, type RoomTheme } from '@/data/catalog';
+import { ROOM_BG_CUSTOM, ROOM_BG_SIZE, ROOM_COVER_SIZE, type RoomBackground, type RoomTheme } from '@/data/catalog';
+import { roomBgName, roomBgTerm } from '@/data/room-bgs';
 import { showAlert } from '@/lib/alert';
 import type { RoomDecor } from '@/lib/api';
 import { errorHaptic, successHaptic } from '@/lib/haptics';
@@ -70,7 +73,8 @@ type Ctl = {
   reload: () => void;
   pickFree: (bgId: string | null) => void;
   pickOwned: (pick: string) => void;
-  buy: (sku: string, price: number) => void;
+  /** A paid background at the price and days the shelf showed (`days` null: for good). */
+  buy: (sku: string, price: number, days: number | null) => void;
   /** Lets the person choose a picture, cut to the stage's shape; null when they backed out or it failed. */
   choose: (size: { width: number; height: number }) => Promise<PickedImage | null>;
   useCustom: (img: PickedImage, price: number, done: () => void) => void;
@@ -175,9 +179,9 @@ export function useRoomLook(o: {
     },
     pickFree: (bgId) => (o.real ? act('Oda süslemesini değiştirdi', () => server.pickFreeBackground(id, bgId)) : demo('Oda süslemesini değiştirdi', '', demoPickFree(myRoom.decor, bgId, o.level))),
     pickOwned: (pick) => (o.real ? act('Oda süslemesini değiştirdi', () => server.pickOwnedBackground(id, pick)) : demo('Oda süslemesini değiştirdi', '', demoPick(myRoom.decor, pick, Date.now()))),
-    buy: (sku, price) =>
+    buy: (sku, price, days) =>
       o.real
-        ? !short(price) && act('Ücretli oda süslemesi aldı', () => server.buyBackground(id, sku, price))
+        ? !short(price) && act('Ücretli oda süslemesi aldı', () => server.buyBackground(id, sku, price, days))
         : demo('Ücretli oda süslemesi aldı', `Oda süslemesi: ${backgroundName({ kind: 'paid', id: sku, url: null })}`, demoBuy(myRoom.decor, sku, Date.now())),
     choose: async (size) => {
       try {
@@ -281,14 +285,16 @@ const Notice = ({ text, danger }: { text: string; danger?: boolean }) => (
   </View>
 );
 
-const Price = ({ price, days }: { price: number; days: number }) => (
+const Price = ({ price, days }: { price: number; days: number | null }) => (
   <View style={s.price}>
     <Icon3D name="coin" size={14} />
     <Text style={s.priceText}>
-      {fmt(price)} · {days} gün
+      {price > 0 ? fmt(price) : 'Ücretsiz'} · {roomBgTerm(days)}
     </Text>
   </View>
 );
+/** A background's picture: the server's address when the panel gave it one, else the app's own art (undefined: none). */
+const artOf = (id: string, url?: string | null): ImageSourcePropType | undefined => (url ? { uri: url } : ROOM_BG_ART[id]);
 
 /** A portrait tile, the stage's shape: a background's picture, or a clean placeholder until its art is in the app. */
 function Tile({
@@ -414,12 +420,12 @@ function FreeTab({ view, ctl }: { view: RoomDecor; ctl: Ctl }) {
       <View style={s.grid}>
         <Tile source={themeStagePhoto(ctl.theme)} name="Tema görünümü" selected={free && view.bgId === null} onPress={edit ? () => ctl.pickFree(null) : undefined} />
         {view.free
-          .filter((f) => ROOM_BG_ART[f.id])
+          .filter((f) => artOf(f.id, f.url))
           .map((f) => (
             <Tile
               key={f.id}
-              source={ROOM_BG_ART[f.id]}
-              name={ROOM_BACKGROUNDS.find((b) => b.id === f.id)?.name ?? f.id}
+              source={artOf(f.id, f.url)}
+              name={f.name ?? roomBgName(f.id) ?? f.id}
               selected={free && view.bgId === f.id}
               locked={f.open ? undefined : `Lv.${f.minLevel}`}
               onPress={edit ? () => (f.open ? ctl.pickFree(f.id) : showAlert('Kilitli', `Bu süsleme Lv.${f.minLevel} odada açılır. Odan şu an Lv.${view.level}.`)) : undefined}
@@ -435,27 +441,34 @@ function FreeTab({ view, ctl }: { view: RoomDecor; ctl: Ctl }) {
 }
 
 function PaidTab({ view, ctl, now }: { view: RoomDecor; ctl: Ctl; now: number }) {
-  // Sold here only with its picture in this app and the server selling it.
-  const buyable = (sku: string, onSale: boolean) => !!ROOM_BG_ART[sku] && onSale && view.paid.on;
-  const any = view.paid.items.some((it) => buyable(it.sku, it.onSale));
+  // Sold here only with a picture to draw (the server's or this app's) and the server selling it.
+  const buyable = (it: RoomDecor['paid']['items'][number]) => !!artOf(it.sku, it.url) && it.onSale && view.paid.on;
+  const any = view.paid.items.some(buyable);
   return (
     <>
       {!view.paid.on && <Notice text="Ücretli süslemeler şu an satışta değil. Aldıkların süresi bitene kadar kullanılır." />}
       <View style={s.grid}>
         {view.paid.items.map((it) => {
           const left = daysLeft(it.until, now);
+          // Owned now: a term that runs, or one for good (no end: `owned` from a server that says it).
+          const forGood = it.owned === true && !it.until;
+          const has = left > 0 || forGood;
           const showing = view.showing.kind === 'paid' && view.showing.id === it.sku;
-          const sale = buyable(it.sku, it.onSale);
+          const sale = buyable(it);
+          const source = artOf(it.sku, it.url);
+          // Neither the server's picture nor this app's: nothing to show (an older picture this app never had).
+          if (!source && !has) return null;
+          const cost = it.price > 0 ? `${fmt(it.price)} jeton karşılığında` : 'Ücretsiz olarak';
           const ask = () =>
-            showAlert(it.name, `${fmt(it.price)} jeton karşılığında ${it.days} gün boyunca senindir ve odada hemen görünür.`, [
+            showAlert(it.name, `${cost} ${it.days ? `${it.days} gün boyunca` : 'süresiz olarak'} senindir ve odada hemen görünür.`, [
               { text: 'Vazgeç', style: 'cancel' },
-              { text: 'Satın al', onPress: () => ctl.buy(it.sku, it.price) },
+              { text: it.price > 0 ? 'Satın al' : 'Al', onPress: () => ctl.buy(it.sku, it.price, it.days) },
             ]);
           return (
-            <Tile key={it.sku} source={ROOM_BG_ART[it.sku]} name={it.name} selected={showing} soon={!sale && left === 0}>
-              {left > 0 ? <Text style={s.tileSub}>{left} gün kaldı</Text> : <Price price={it.price} days={it.days} />}
-              {left > 0 && view.canEdit && <Btn title={showing ? 'Kullanılıyor' : 'Kullan'} disabled={showing || ctl.busy} onPress={() => ctl.pickOwned(it.sku)} />}
-              {left === 0 && sale && view.owner && <Btn title="Satın al" primary disabled={ctl.busy} onPress={ask} />}
+            <Tile key={it.sku} source={source} name={it.name} selected={showing} soon={!sale && !has}>
+              {has ? <Text style={s.tileSub}>{forGood ? 'Süresiz' : `${left} gün kaldı`}</Text> : <Price price={it.price} days={it.days} />}
+              {has && view.canEdit && <Btn title={showing ? 'Kullanılıyor' : 'Kullan'} disabled={showing || ctl.busy} onPress={() => ctl.pickOwned(it.sku)} />}
+              {!has && sale && view.owner && <Btn title={it.price > 0 ? 'Satın al' : 'Al'} primary disabled={ctl.busy} onPress={ask} />}
             </Tile>
           );
         })}

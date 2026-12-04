@@ -378,7 +378,10 @@ export async function familySweep({ force = false } = {}) {
     t0 = t;
   };
   try {
-    if (!(await c.query('SELECT pg_try_advisory_lock(746101) AS ok')).rows[0].ok) return 0;
+    // A forced count (staff's Yeniden say) waits for a minute's count in progress instead of skipping: it would
+    // answer "counted" having counted nothing.
+    if (force) await c.query('SELECT pg_advisory_lock(746101)');
+    else if (!(await c.query('SELECT pg_try_advisory_lock(746101) AS ok')).rows[0].ok) return 0;
     try {
       const today = (await c.query(`SELECT (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul'))::date AS w, (now() AT TIME ZONE 'Europe/Istanbul')::date AS d`)).rows[0];
       // Aile Asistanı's week: last week's summary in each family once, before this count starts the new week.

@@ -168,7 +168,7 @@ export const useJoinedRooms: () => Room[] | null = joined.useList;
 const seenKey = (me: string) => `canli:oda-davet-son:${me}`;
 
 /** Reads the room invites for me and tells me about the new ones (lib/room-social roomInviteNotices). */
-export async function checkRoomInvites(notify: (n: Omit<Notice, 'id' | 'time' | 'read'>) => void) {
+export async function checkRoomInvites(notify: (n: Omit<Notice, 'id' | 'time' | 'read'>, type: 'live' | 'invite') => void) {
   const me = myServerId();
   if (!me) return;
   const invites = await api.myRoomInvites();
@@ -177,7 +177,7 @@ export async function checkRoomInvites(notify: (n: Omit<Notice, 'id' | 'time' | 
   const saved = await AsyncStorage.getItem(seenKey(me)).catch(() => null);
   const n = saved === null ? NaN : Number(saved);
   const { notices, mark } = roomInviteNotices(invites, Number.isFinite(n) ? n : null, Date.now());
-  notices.forEach(notify);
+  notices.forEach(({ type, ...n }) => notify(n, type));
   const next = String(mark || 0);
   if (next !== saved) await AsyncStorage.setItem(seenKey(me), next).catch(() => {});
 }

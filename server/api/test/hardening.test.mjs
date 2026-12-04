@@ -100,21 +100,27 @@ describe('yayın sunucusu', () => {
     assert.deepEqual([row.startable, row.payable], [true, false]);
     // Ödemeye başla (audit Dec 2026): locked before the bank transfer, so the host can't cancel it meanwhile.
     assert.equal((await ok(call('POST', '/api/admin/withdrawals/start', { id: w.id }, admin.session))).withdrawal.processing, true);
-    row = (await ok(call('GET', '/api/admin/withdrawals', null, admin.session))).rows.find((x) => x.id === w.id);
-    assert.deepEqual([row.startable, row.payable], [false, true]);
+    // Two people (Dec 2026): the starter sees it not payable (otherStaff) and is refused; another admin marks it paid.
+    const mine = (await ok(call('GET', '/api/admin/withdrawals', null, admin.session))).rows.find((x) => x.id === w.id);
+    assert.deepEqual([mine.payable, mine.otherStaff], [false, true]);
+    const [same, sj] = await call('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı', payUsdTry: 49 }, admin.session);
+    assert.deepEqual([same, sj.code], [409, 'same_actor']);
+    const admin2 = await h.account('İkinci yönetici', 'admin');
+    row = (await ok(call('GET', '/api/admin/withdrawals', null, admin2.session))).rows.find((x) => x.id === w.id);
+    assert.deepEqual([row.startable, row.payable, row.otherStaff, row.lockedUsdTry], [false, true, false, 49]);
     // Ödeme kuru (24 Nov 2026): the panel shows the TL to send at 1 USD = 49 TL; a decision made on another rate is
     // refused with the new amount and nothing changes.
     assert.deepEqual([list.payUsdTry, row.tlNow, row.payUsdTry, row.payTl], [49, 2450, null, null]);
-    const [st, j] = await call('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı', payUsdTry: 48 }, admin.session);
+    const [st, j] = await call('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı', payUsdTry: 48 }, admin2.session);
     assert.deepEqual([st, j.code, j.payUsdTry, j.tl], [409, 'rate_changed', 49, 2450]);
-    const d = await ok(call('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı', payUsdTry: 49 }, admin.session));
+    const d = await ok(call('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı', payUsdTry: 49 }, admin2.session));
     assert.equal(d.withdrawal.status, 'paid');
     assert.deepEqual([d.withdrawal.payUsdTry, d.withdrawal.payTl], [49, 2450], 'ödenen kur ve TL talebe yazılır');
     assert.equal(d.withdrawal.statusLabel, 'Ödendi');
     assert.equal((await me(host.session)).diamonds, 49_999);
     assert.equal((await call('POST', '/api/wallet/withdrawals/cancel', { id: w.id }, host.session))[0], 409, 'ödenmiş talep iptal edilmez');
     const [a] = await q("SELECT actor, detail FROM audit_events WHERE action = 'withdrawal.paid'");
-    assert.equal(a.actor, admin.user.id);
+    assert.equal(a.actor, admin2.user.id);
     assert.equal(a.detail.withdrawal, w.id);
     assert.deepEqual([a.detail.payUsdTry, a.detail.payTl], [49, 2450]);
     assert.equal((await ok(call('GET', '/api/wallet/withdrawals', null, host.session))).withdrawals[0].status, 'paid');

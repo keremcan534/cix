@@ -107,7 +107,9 @@ describe('Finans paneline ledger dışı olaylar ve gecikme', () => {
       (await ok(call('POST', '/api/wallet/withdraw', { diamonds, method: 'iban', details: { holder: 'Ada Yılmaz', account: 'DE89 3704 0044 0532 0130 00' }, ref: `p${rnd(8)}` }, host.session), 'talep')).withdrawal;
     const w = await request(100_000);
     await ok(call('POST', '/api/admin/withdrawals/start', { id: w.id }, admin.session), 'ödemeye al');
-    await ok(call('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı' }, admin.session), 'ödendi');
+    // Two people (withdraw_two_person): another admin marks it paid.
+    const payer = await h.account('Ödeyen Yönetici', 'admin');
+    await ok(call('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı' }, payer.session), 'ödendi');
     const no = await request(50_000);
     await ok(call('POST', '/api/admin/withdrawals/decide', { id: no.id, approve: false, note: 'Eksik bilgi' }, admin.session), 'ret');
     const row = (await q('SELECT pay_tl, decided_at FROM withdrawals WHERE id = $1', [w.id]))[0];

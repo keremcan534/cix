@@ -9,6 +9,7 @@ import { Text, TextInput } from '@/components/text';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { ROOM_ICON_ART } from '@/components/RoomArt';
 import { roomStyles, useSheetBottom } from '@/components/room/parts';
+import { ServerModLog } from '@/components/room/server-modlog';
 import { Avatar, GradientButton } from '@/components/ui';
 import { userById, type User } from '@/data/mock';
 import { sheetClosed } from '@/lib/closed-sheet';
@@ -506,10 +507,13 @@ export function ModerationSheet({
   setWords,
   bans,
   sample,
+  serverLogRoom,
 }: {
   visible: boolean;
   onClose: () => void;
   log: ModLog[];
+  /** A server room: the history is the server's log of every staff member (components/room/server-modlog). */
+  serverLogRoom?: string;
   slowMode: boolean;
   setSlowMode: (v: boolean) => void;
   words: string[];
@@ -565,12 +569,18 @@ export function ModerationSheet({
         </>
       )}
       <Text style={styles.label}>Moderasyon geçmişi (denetim kaydı)</Text>
-      {log.length === 0 && <Text style={styles.dim}>Kayıt yok.</Text>}
-      {log.map((l) => (
-        <Text key={l.id} style={styles.dim}>
-          {l.time} · {l.actor} → {l.action} · {l.target} {l.reason ? `(${l.reason})` : ''}
-        </Text>
-      ))}
+      {serverLogRoom ? (
+        <ServerModLog key={serverLogRoom} roomId={serverLogRoom} />
+      ) : (
+        <>
+          {log.length === 0 && <Text style={styles.dim}>Kayıt yok.</Text>}
+          {log.map((l) => (
+            <Text key={l.id} style={styles.dim}>
+              {l.time} · {l.actor} → {l.action} · {l.target} {l.reason ? `(${l.reason})` : ''}
+            </Text>
+          ))}
+        </>
+      )}
     </Sheet>
   );
 }

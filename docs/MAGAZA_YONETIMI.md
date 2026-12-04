@@ -103,12 +103,12 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
   - **Lila** her odanın ücretsiz, varsayılan rengidir (29 Kasım 2026, sahiplerin isteği; önce Gümüş'tü): adı ve rengi değişir; fiyatı ve süresi olmaz, satıştan kalkmaz. Gümüş dahil diğer bütün renkler ücretlidir (Gümüş 2.000 jeton, panelden değişir). Hiç renk almamış odalar kendiliğinden lila görünür; renk almış odalar kendi rengini korur. Eski APK lilayı tanımaz, o odayı kendi varsayılanıyla çizer.
   - Süreli bir rengin süresi bitince oda bir dakika içinde Lila'ya döner. Süre içinde oda o renge ücretsiz geri döner.
   - Fiyatı ya da süreyi değiştirmek önceden alanları etkilemez. Süre gelmeden önce alınmış renkler süresizdir.
-  - Kartta rengin kaç odada olduğu yazar. Bir odada olan renk silinmez; satıştan kaldırılır (alan odalar süresi bitene kadar kullanır).
+  - Kartta rengin kaç odada olduğu yazar. Odada olan renk de silinebilir (4 Aralık 2026): alan odaya kullanılmayan günlerin jetonu iade edilir, oda varsayılan renge döner.
   - Renkte VIP seviyesi yoktur.
 - **Satıştan kaldırma ve silme:**
   - Satıştan kaldırılan eşya mağazada görünmez ve satılmaz. Sahibi kullanmaya devam eder; odada başkaları da görür.
-  - Kimsede olmayan kendi eşyanız silinebilir; resmi ve videosu da silinir.
-  - Sahibi olan eşya silinmez.
+  - Kendi eşyanız silinebilir; resmi ve videosu da silinir. Sahibi olan eşya da silinir (4 Aralık 2026): her sahibe kullanmadığı kısmın jetonu iade edilir (süreli eşyada kalan günler kadar, süresizde ödediğinin tamamı; ödül olarak verilen eşyada iade yok) ve SimilarClub Sistem'den haber gelir.
+  - Fiyat 0 olabilir (ücretsiz). Çerçeve Ses halkasına birden çok kez taşınabilir.
 - **Yetki:** `app.shop`. Süper yönetici, finans yöneticisi ve operasyon yöneticisinde var.
 - **Denetim kaydı:** her değişiklik kaydedilir (`audit_events` `shop.*`, önce/sonra).
 
