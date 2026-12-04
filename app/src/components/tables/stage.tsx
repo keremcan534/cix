@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { Felt, FROM, Seat, useBreath, useTableFx } from '@/components/tables/kit';
+import { Felt, FROM, Seat, seatView, useBreath, useTableFx } from '@/components/tables/kit';
 import { GOLD } from '@/components/tables/art';
 import { placeOf, type GameTable, type Place } from '@/lib/tables/view';
 
@@ -17,7 +17,7 @@ export function Stage({ t, onSit, notes, badges, lit, children }: { t: GameTable
       </View>
       {t.seats.map((_, i) => (
         <View key={i} pointerEvents="box-none" style={[s.seat, AT[placeOf(i, t.mySeat, n)]]}>
-          <Seat t={t} seat={i} note={notes?.[i]} badge={badges?.[i]} onSit={onSit} />
+          <Seat v={seatView(t, i)} note={notes?.[i]} badge={badges?.[i]} onSit={onSit} />
         </View>
       ))}
     </View>
@@ -71,8 +71,9 @@ export function Glow({ on, radius, color = GOLD.base, children }: { on: boolean;
 const AT: Record<Place, ViewStyle> = {
   bottom: { left: 0, right: 0, bottom: -8 },
   top: { left: 0, right: 0, top: 0 },
-  left: { left: -12, top: '38%' },
-  right: { right: -12, top: '38%' },
+  // −8: the stage's edge is 8 from the screen's, so a 100-wide place never leaves a 360-wide screen.
+  left: { left: -8, top: '38%' },
+  right: { right: -8, top: '38%' },
 };
 const s = StyleSheet.create({
   stage: { flex: 1, minHeight: 250, paddingHorizontal: 6, paddingTop: 36, paddingBottom: 30 },

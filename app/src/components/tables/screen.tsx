@@ -2,7 +2,7 @@
 // seat stays taken); "Masadan kalk" gets up.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,57 +26,65 @@ import type * as api from '@/lib/api';
 import { fonts, SCRIM } from '@/theme';
 
 type Props = { roomId: string; me: string | null; staff: boolean; visible: boolean; onClose: () => void };
-export function TableScreen(p: Props) {
-  return (
-    <Modal visible={p.visible} animationType="slide" onRequestClose={p.onClose} statusBarTranslucent navigationBarTranslucent>
-      {p.visible && (
-        <MotionCover>
-          <Body {...p} />
-        </MotionCover>
-      )}
-    </Modal>
-  );
-}
+/**
+ * The room draws this on each of its own changes (a gift, a voice, a chat line) and hands a new `onClose` each time:
+ * the table is drawn again only when what it shows changed.
+ */
+export const TableScreen = memo(
+  function TableScreen(p: Props) {
+    const close = useRef(p.onClose);
+    useEffect(() => {
+      close.current = p.onClose;
+    });
+    const onClose = useCallback(() => close.current(), []);
+    return (
+      <Modal visible={p.visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+        {p.visible && (
+          <MotionCover>
+            <Body roomId={p.roomId} me={p.me} staff={p.staff} visible onClose={onClose} />
+          </MotionCover>
+        )}
+      </Modal>
+    );
+  },
+  (a, b) => a.roomId === b.roomId && a.me === b.me && a.staff === b.staff && a.visible === b.visible,
+);
 
 function Body({ roomId, me, staff, onClose }: Props) {
   const inset = useSafeAreaInsets();
   const { width: full } = useWindowDimensions();
   const width = Math.min(full, 560);
   const { table: t, brief } = useRoomTable(roomId);
-  const { error, reload } = useTableOpen(roomId, true);
-  const [read, setRead] = useState(false);
+  const { error, reload, read } = useTableOpen(roomId, true);
   const [menu, setMenu] = useState<'menu' | 'rules' | null>(null);
   const [busy, setBusy] = useState(false);
   const [say, setSay] = useState<string | null>(null);
 
-  // "No table" is said only after the first answer.
-  useEffect(() => {
-    let alive = true;
-    void reload().finally(() => alive && setRead(true));
-    return () => {
-      alive = false;
-    };
-  }, [reload]);
   useEffect(() => {
     if (!say) return;
     const x = setTimeout(() => setSay(null), 3_200);
     return () => clearTimeout(x);
   }, [say]);
 
-  const act = async (action: api.TableAction, extra?: api.TableExtra) => {
-    setBusy(true);
-    const bad = await tableAct(roomId, action, extra);
-    setBusy(false);
-    if (bad) {
-      errorHaptic();
-      setSay(bad);
-    }
-    return !bad;
-  };
-  const move = (m: Record<string, number | string>) => act('move', { move: m });
-  const onSit = t && t.mySeat < 0 && t.status !== 'over' ? (seat: number) => (pressHaptic(), void act('join', { seat })) : null;
+  // Kept the same from draw to draw, so the board and its places are drawn again only for a new table.
+  const act = useCallback(
+    async (action: api.TableAction, extra?: api.TableExtra) => {
+      setBusy(true);
+      const bad = await tableAct(roomId, action, extra);
+      setBusy(false);
+      if (bad) {
+        errorHaptic();
+        setSay(bad);
+      }
+      return !bad;
+    },
+    [roomId],
+  );
+  const move = useCallback((m: Record<string, number | string>) => act('move', { move: m }), [act]);
+  const sit = useCallback((seat: number) => (pressHaptic(), void act('join', { seat })), [act]);
+  const onSit = t && t.mySeat < 0 && t.status !== 'over' ? sit : null;
   const host = !!t && mayHost(t, me, staff);
-  useTableSounds(t);
+  const ticking = useTableSounds(t);
 
   const up = () => {
     setMenu(null);
@@ -154,7 +162,8 @@ function Body({ roomId, me, staff, onClose }: Props) {
         )}
       </View>
 
-      {t && over && showResult && <Result t={t} busy={busy} onAgain={() => (pressHaptic(), void act('again'))} onLeave={() => (t.mySeat >= 0 ? up() : onClose())} />}
+      <Ticks endsAt={ticking} />
+      {t && over && showResult && <Result t={t} top={inset.top + 6 + BAR} busy={busy} onAgain={() => (pressHaptic(), void act('again'))} onLeave={() => (t.mySeat >= 0 ? up() : onClose())} />}
 
       {t && menu && (
         <View style={StyleSheet.absoluteFill}>
@@ -265,18 +274,26 @@ function useTableSounds(t: GameTable | null) {
       successHaptic();
     }
   }, [here, laid, turn, won, tile]);
-  const left = useSecondsLeft(turn && t ? t.endsAt : null);
+  return turn && t ? t.endsAt : null;
+}
+
+/** The last seconds of my turn, heard. Its own piece: the seconds draw it and not the table. */
+function Ticks({ endsAt }: { endsAt: number | null }) {
+  const left = useSecondsLeft(endsAt);
   useEffect(() => {
     if (left !== null && left > 0 && left <= 5) playTable('tick');
   }, [left]);
+  return null;
 }
 
+/** The top bar's height: the result stays under it, so the table can still be put away, read or closed. */
+const BAR = 58;
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0407' },
   shade: { position: 'absolute', left: 0, right: 0, top: 0, height: 170 },
   light: { position: 'absolute', left: 0, right: 0, top: 0, height: 320 },
   page: { flex: 1, alignItems: 'center' },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 58, width: '100%', maxWidth: 560 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: BAR, width: '100%', maxWidth: 560 },
   round: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderWidth: 1, borderColor: 'rgba(242,199,110,0.45)' },
   round0: { width: 42 },
   name: { color: GOLD.light, fontSize: 20, lineHeight: 26, fontFamily: fonts.display, letterSpacing: 0.4 },
