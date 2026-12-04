@@ -111,8 +111,12 @@ Bunların hepsi otomatik testlerle denendi.
    - Düzeltme: "Veritabanını sıfırla" işi, uygulamayı sıfırladıktan hemen sonra (API daha açılmadan) paneli de
      sıfırlıyor (panel deposu `server/tools/reset-app-data.ts`). Önce panelin bütün veritabanı
      `sifirlama-oncesi-<zaman>.db` dosyasına yedekleniyor ve doğrulanıyor; sonra tek işlemde jeton/elmas hareketleri,
-     uygulamanın satın alma ve ödeme kayıtları, komisyonlar, hakedişler ve uygulamanın açtığı ajans/BD/yayıncılar
-     siliniyor. Panel kullanıcıları (iki adımlı doğrulamalarıyla), roller, kurallar, kurlar, ayarlar, elle girilen
+     uygulamanın satın alma ve ödeme kayıtları, komisyonlar ve hakedişler siliniyor. Uygulamanın açtığı
+     ajans/BD/yayıncılar silinmiyor: aynı numarayla pasif kalıp uygulamadan ayrılıyor, boşaltılan tabloların numaraları
+     da kaldığı yerden devam ediyor. Böylece eski bir kuralın ya da denetim kaydının andığı numara yayından sonra açılan
+     yeni bir ajansa, yayıncıya ya da hakedişe gitmiyor (bağımsız incelemenin bulduğu açık: silinen numaralar yeniden
+     verilecek, eski kuralın komisyonu ilgisiz bir yeni ajansa yazılacaktı). Etkin bir komisyon kuralı arşivlenecek bir
+     tarafa ödeme yapıyorsa iş, daha yedek almadan, hiçbir şey silmeden duruyor. Panel kullanıcıları (iki adımlı doğrulamalarıyla), roller, kurallar, kurlar, ayarlar, elle girilen
      maliyet ve giderler kalıyor. Denetim kaydından hiçbir şey silinmiyor, sıfırlama oraya bir satır olarak ekleniyor.
    - Silinen olayların anahtarları saklanıyor: uygulama eski bir olayı geç gönderirse panel "zaten var" diyor, ikinci
      kez yazmıyor. Panel çalışmıyorsa iş uyarı verip yalnız uygulamayı sıfırlıyor; panelin sürümünde araç yoksa hiçbir

@@ -93,8 +93,14 @@ describe('yayın için sıfırlama', () => {
     const backup = at('pg_dump');
     const appReset = at('node reset-data.mjs --confirm SIFIRLA');
     const panelReset = at('run --rm --no-deps -T finance node server/tools/reset-app-data.ts --confirm SIFIRLA');
-    const apiStart = at('docker compose start api\n          for i in');
+    const apiStart = at('docker compose start api || ');
+    const panelCheck = at('exec -T finance node server/tools/reset-app-data.ts --check');
     assert.ok(check < backup, 'panelin aracı silmeden önce denetlenir');
+    assert.ok(check < panelCheck && panelCheck < backup, 'panelin kural denetimi yedekten ve silmeden önce');
+    // set -e must not leave the API down: the panel's stop/start and the money check report instead of exiting.
+    assert.match(wf, /if ! docker compose stop finance; then/);
+    assert.match(wf, /docker compose start finance \|\| echo/);
+    assert.ok(at('money_failed=1') < at('if [ -n "$panel_failed" ]'), 'para denetimi hatası panel mesajını yutmaz');
     assert.ok(appReset < panelReset && panelReset < apiStart, 'panel, uygulamadan sonra ve API açılmadan önce');
     assert.ok(at('docker compose stop finance') < panelReset && panelReset < at('docker compose start finance'));
     assert.match(wf, /grep -qx finance/);

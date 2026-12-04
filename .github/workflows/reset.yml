@@ -84,6 +84,12 @@ jobs:
               echo "::error::Sunucudaki finans paneli sürümünde sıfırlama aracı yok: önce panelin bu değişikliği içeren sürümü kurulmalı (Server işi). Hiçbir şey silinmedi."
               exit 1
             fi
+            # Read only, before the backup: refuses while a commission rule pays a party the panel would archive
+            # (staff retire the rule first), so the app is never reset with the panel left behind for that.
+            if ! docker compose exec -T finance node server/tools/reset-app-data.ts --check; then
+              echo "::error::Finans paneli sıfırlamaya hazır değil (yukarıdaki neden). Paneldeki sorunu giderip işi yeniden çalıştırın. Hiçbir şey silinmedi."
+              exit 1
+            fi
             panel=1
           else
             echo "::warning::Finans paneli çalışmıyor; panelde silinecek bir şey yok sayıldı, yalnız uygulama sıfırlanıyor."
@@ -109,34 +115,40 @@ jobs:
           # The panel, while the API is still stopped (no new event reaches it in between). It archives its database
           # first and works in one transaction; if it fails, the app reset stands and the panel is as it was.
           panel_failed=""
+          # Every step here reports instead of ending the script (set -e): the API must be started whatever happens.
           if [ -n "$panel" ]; then
-            docker compose stop finance
-            if docker compose run --rm --no-deps -T finance node server/tools/reset-app-data.ts --confirm SIFIRLA; then
+            if ! docker compose stop finance; then
+              panel_failed=1
+              echo "PANEL_SIFIRLAMA=hata"
+            elif docker compose run --rm --no-deps -T finance node server/tools/reset-app-data.ts --confirm SIFIRLA; then
               echo "PANEL_SIFIRLAMA=tamam"
             else
               panel_failed=1
               echo "PANEL_SIFIRLAMA=hata"
             fi
-            docker compose start finance
+            docker compose start finance || echo "::warning::Finans paneli yeniden açılamadı; sunucuda: cd /opt/similar && sudo docker compose start finance"
           fi
-          docker compose start api
+          docker compose start api || echo "::error::API yeniden açılamadı (aşağıdaki sağlık denetimi)."
           for i in $(seq 1 40); do
             if curl -fs --max-time 5 http://127.0.0.1:7890/api/health >/dev/null; then echo "API açıldı"; break; fi
             sleep 3
           done
-          curl -fs --max-time 5 http://127.0.0.1:7890/api/health >/dev/null || { echo "::error::API sıfırlamadan sonra açılmadı"; exit 1; }
-          # The money check on the emptied database: must find nothing.
-          docker compose exec -T api node --input-type=module -e '
+          api_failed=""
+          curl -fs --max-time 5 http://127.0.0.1:7890/api/health >/dev/null || { echo "::error::API sıfırlamadan sonra açılmadı"; api_failed=1; }
+          # The money check on the emptied database: must find nothing. Its failure is reported after the panel's.
+          money_failed=""
+          [ -n "$api_failed" ] || docker compose exec -T api node --input-type=module -e '
             const { db } = await import("./core.mjs");
             const { checkMoney } = await import("./money-check.mjs");
             const bad = await checkMoney(db);
             console.log(bad.length ? "para denetimi: " + bad.map((x) => x.message).join(", ") : "para denetimi temiz");
-            process.exit(bad.length ? 1 : 0);'
+            process.exit(bad.length ? 1 : 0);' || { echo "::error::Sıfırlamadan sonra para denetimi temiz değil (yukarıda)."; money_failed=1; }
           echo "SIFIRLAMA_YEDEGI=$out"
           if [ -n "$panel_failed" ]; then
             echo "::error::Uygulama sıfırlandı ama finans paneli sıfırlanamadı (yukarıdaki hata); panel olduğu gibi duruyor. Bu işi yeniden çalıştırmayın (uygulamayı yeniden siler). Sunucuda: cd /opt/similar && sudo docker compose stop finance && sudo docker compose run --rm --no-deps -T finance node server/tools/reset-app-data.ts --confirm SIFIRLA; sudo docker compose start finance"
             exit 1
           fi
+          if [ -n "$api_failed" ] || [ -n "$money_failed" ]; then exit 1; fi
           SH
           {
             echo "Veritabanı sıfırlandı. Test dönemi hesapları ve para kayıtları silindi, ayarlar duruyor."
