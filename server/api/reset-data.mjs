@@ -37,6 +37,7 @@ export const KEEP = {
   bond_looks: 'bond mark designs',
   mark_kinds: 'profile mark kinds',
   family_items: 'Aile koleksiyonu pieces',
+  room_bgs: 'Oda arka planı catalog (Mağaza › Oda arka planı)',
   family_task_defs: 'Aile görevleri',
   event_categories: 'event categories',
   level_rewards: 'level rewards',
