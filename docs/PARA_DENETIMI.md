@@ -107,14 +107,22 @@ Bunların hepsi otomatik testlerle denendi.
 8. **Finans panelindeki hediye ve komisyon rakamları uygulamadan farklıydı (4 Aralık 2026):**
    - **Çantam hediyesi:** Uygulama çantadan gönderilen hediyeden ajansa komisyon ödemiyor, panel ise her hediye gibi
      ajans ve BD payı yazıyordu. Bekleyen ajans hakedişi olduğundan fazla görünüyordu. Artık çanta hediyesi panele
-     "komisyonsuz" işaretiyle gidiyor: yayıncının payı yazılıyor, ajans ve BD payı yazılmıyor.
+     "komisyonsuz" işaretiyle gidiyor: yayıncının payı yazılıyor, ajans ve BD payı yazılmıyor. Dönemlik kurallar
+     (ajans hedef primi gibi "Uygun gelir" ya da hediye jetonu üzerinden hesaplananlar) da ajans ve BD için çanta
+     hediyesini saymıyor. **Bu değişiklikten önce panele gitmiş çanta hediyeleri düzeltilmedi:** onların ajans ve BD
+     payı panelde duruyor, yani eski dönemlerin ajans rakamları hâlâ biraz fazla. Geriye dönük düzeltme (eski çanta
+     hediyelerini bulup ajans payını geri almak) sahiplerin kararı.
    - **Geç iade:** Mağaza iadesi, kilidi açılmış (ya da harcanmış) hediye elmasını alıcıdan geri alamıyor ama ajansın
      komisyonunu uygulamada geri alıyor. Panel bu kısmın ajans payını hiç geri almıyordu. Artık iadeyle birlikte panele
      "komisyon geri alma" olayı gidiyor: o hediyenin ajans ve BD payı geri alınıyor, yayıncının kazancı kalıyor. Bu
-     değişiklikten önceki iadeler için geriye dönük gönderilmiyor.
+     değişiklikten önceki iadeler için geriye dönük gönderilmiyor (bu da sahiplerin kararı). Geri alınan kısım dönemlik
+     kurallarda da ajans ve BD için "Uygun gelir"den ve hediye jetonundan düşüyor. Panelde bu satır elle ters
+     çevrilemiyor (geri alınan payları geri getirmezdi); gerekirse hakedişe düzeltme kaydı giriliyor.
    - **Elle girilen anahtar:** Panelde elle ya da CSV ile olay giren biri uygulamanın tahmin edilebilir anahtarlarını
      (`withdrawal-57`, `ledger-…` gibi) önceden kullanabiliyordu; uygulamanın gerçek olayı o zaman sonsuza dek
-     reddediliyordu (arama dakikasındaki açığın aynısı). Artık panel bu biçimdeki anahtarları elle girişte reddediyor.
+     reddediliyordu (arama dakikasındaki açığın aynısı). Artık panel bu biçimdeki anahtarları elle girişte reddediyor;
+     API'de de yalnız uygulamanın bağlantısı (Entegrasyonlar › `similarclub`) gönderebiliyor, başka bir entegrasyonun
+     anahtarı (ör. ödeme sağlayıcı ya da deneme bağlantısı) reddediliyor.
    - **Hediye istatistikleri:** Panelin ana sayfasında artık **Hediyeler** kartı var (dönemin hediye sayısı, harcanan
      jeton, kazanılan elmas, jeton değeriyle tutar); test jetonuyla gönderilenler ayrı yazılıyor, toplama girmiyor.
      Raporlar › **Hediye hacmi** günlere göre ve uygulamadaki hediye koduyla en çok gönderilen hediyeleri gösteriyor
