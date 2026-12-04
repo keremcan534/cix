@@ -11,13 +11,14 @@ import { agencyNet, type AssistantRemoval } from '@/lib/agency-net';
 import { tieCounts } from '@/lib/follow-ties';
 import { liveMode, myServerId } from '@/lib/live';
 import { putTies } from '@/lib/live/profile';
+import { agencyCommissionOf, type AgencyCommission } from '@/lib/host-center';
 import { agencyLinkOf, type AgencyLink } from '@/lib/me-view';
 
 /** `friends` null: an older server that doesn't count them. */
 export type MeStats = { serverId: string; followers: number; following: number; friends: number | null };
 /** `agency` undefined: not read yet (or the read failed); null: I have no agency. `owner`: whose numbers these are. */
 /** `removal`: a request to end my assistant role that waits for me or sits with management (owners, 25 Nov 2026). */
-type Snap = { owner: string | null; stats: MeStats | null; agency: AgencyLink | null | undefined; removal?: AssistantRemoval | null; /** An agency assistant now (Asistan merkezi). */ assistant?: boolean; /** Another account on this phone is its streamer: no "Yayıncı ol" (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** An assistant offer waiting for my answer. */ offer?: { id: number; agency: { id: string; name: string }; share: { pct: number; since: string } } | null };
+type Snap = { owner: string | null; stats: MeStats | null; agency: AgencyLink | null | undefined; removal?: AssistantRemoval | null; /** An agency assistant now (Asistan merkezi). */ assistant?: boolean; /** Another account on this phone is its streamer: no "Yayıncı ol" (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** My agency's commission this week (null: none, or a server before it). */ commission?: AgencyCommission | null; /** An assistant offer waiting for my answer. */ offer?: { id: number; agency: { id: string; name: string }; share: { pct: number; since: string } } | null };
 
 const EMPTY: Snap = { owner: null, stats: null, agency: undefined };
 let snap: Snap = EMPTY;
@@ -44,7 +45,7 @@ export function refreshMeStats(): Promise<void> {
     if (profile.status === 'fulfilled') putTies(id, profile.value);
     put({
       ...(profile.status === 'fulfilled' && { stats: { serverId: id, ...tieCounts(profile.value) } }),
-      ...(agency.status === 'fulfilled' && { agency: agencyLinkOf(agency.value), removal: openRemoval(agency.value.assistant?.removal), assistant: agency.value.assistant?.active === true, deviceTaken: agency.value.streamer?.deviceTaken === true, offer: agency.value.assistant?.pending ? agency.value.assistant : null }),
+      ...(agency.status === 'fulfilled' && { agency: agencyLinkOf(agency.value), commission: agencyCommissionOf(agency.value.membership), removal: openRemoval(agency.value.assistant?.removal), assistant: agency.value.assistant?.active === true, deviceTaken: agency.value.streamer?.deviceTaken === true, offer: agency.value.assistant?.pending ? agency.value.assistant : null }),
     });
   })().finally(() => (reading = null));
   return reading;
@@ -77,4 +78,9 @@ export function useMyServerAgency(read: boolean): AgencyLink | null | undefined 
     if (wanted) void refreshMeStats().catch(() => {});
   }, [wanted]);
   return s.agency;
+}
+
+/** Yayıncı Merkezi: my agency's commission this week from the same read (null: none or not known; no compiled rate). */
+export function useMyAgencyCommission(): AgencyCommission | null {
+  return useSnap().commission ?? null;
 }

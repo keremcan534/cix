@@ -8,14 +8,14 @@ import { Art } from '@/components/Art';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
 import { Button, Card, Header } from '@/components/ui';
-import { RULES, usd } from '@/data/rules';
+import { RULES } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
-import { liveRules } from '@/lib/live/catalog-live';
+import { liveRules, liveUsd as usd } from '@/lib/live/catalog-live';
 import { diamondValueTl } from '@/lib/coins-bank';
 import { liveMode, message } from '@/lib/live';
 import { cancelWithdraw, liveWithdraw, loadBanks, sellToBank, useServerWithdrawals, type JetonBank, type ServerWithdrawal } from '@/lib/live/withdraw';
 import { blockedFeature } from '@/lib/remote-control';
-import { suggestedWithdraw, withdrawPresets } from '@/lib/withdraw-form';
+import { suggestedWithdraw, withdrawLimits, withdrawPresets } from '@/lib/withdraw-form';
 import { checkWithdraw, formatIban, maskAccount, withdrawUsd, type WithdrawMethod } from '@/lib/withdraw-rules';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -45,8 +45,16 @@ export default function Withdraw() {
   const locked = fromServer ? server.locked : app.lockedDiamonds;
   // Below the minimum nothing is offered: no pre-filled amount, no payout line, the button stays off. Above it the
   // field suggests the withdrawable balance (whole thousands, at most one request's limit) until the person types.
-  const enough = diamonds >= RULES.minWithdrawDiamonds;
-  const suggested = suggestedWithdraw(diamonds);
+  // Live mode: the limits the server sends with the list (Canlı ayarlar can change them); the compiled ones
+  // until it answers or when an older server sends none. The server checks every request again.
+  const limits = fromServer && server.rules ? withdrawLimits(server.rules) : null;
+  const minD = limits?.minDiamonds ?? RULES.minWithdrawDiamonds;
+  const maxD = limits?.maxDiamonds ?? RULES.maxWithdrawDiamonds;
+  const weekLeft = limits?.weekLeft ?? Infinity;
+  const formRules = { ...RULES, minWithdrawDiamonds: minD, maxWithdrawDiamonds: maxD };
+  const enough = diamonds >= minD;
+  // Never more than one request's limit or what is left of this week's.
+  const suggested = suggestedWithdraw(diamonds, formRules, weekLeft);
   const [typed, setTyped] = useState<string | null>(null);
   const amount = typed ?? (suggested ? String(suggested) : '');
   const setAmount = (t: string) => setTyped(t);
@@ -76,14 +84,8 @@ export default function Withdraw() {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const n = Number(amount) || 0;
-  // Live mode: the limits the server sends with the list (Canlı ayarlar can change them); the compiled ones
-  // until it answers or when an older server sends none. The server checks every request again.
-  const limits = fromServer ? server.rules : null;
-  const minD = limits?.minDiamonds ?? RULES.minWithdrawDiamonds;
-  const maxD = limits?.maxDiamonds ?? RULES.maxWithdrawDiamonds;
-  const weekLeft = limits ? Math.max(0, limits.weeklyDiamonds - limits.weekUsed) : Infinity;
   const cap = Math.min(diamonds, maxD, weekLeft);
-  const presets = withdrawPresets(cap, { ...RULES, minWithdrawDiamonds: minD, maxWithdrawDiamonds: maxD });
+  const presets = withdrawPresets(cap, formRules);
   const payable = n >= minD && n <= cap;
   /** The amount against the server's limits (null when they're not in: checkWithdraw uses the compiled ones). */
   const amountError = (d: number) => {
@@ -199,7 +201,7 @@ export default function Withdraw() {
           <Text style={styles.dim}>≈ {usd(diamonds)} · Minimum {minD.toLocaleString('tr-TR')} elmas</Text>
           {limits && (
             <Text style={[styles.dim, { textAlign: 'center' }]}>
-              Tek talepte en çok {fmt(limits.maxDiamonds)} elmas · Haftada (Pzt–Paz) en çok {fmt(limits.weeklyDiamonds)} elmas (kalan {fmt(weekLeft)})
+              Tek talepte en çok {fmt(limits.maxDiamonds)} elmas · Haftada (Pzt–Paz) en çok {fmt(limits.weeklyDiamonds)} elmas{Number.isFinite(weekLeft) ? ` (kalan ${fmt(weekLeft)})` : ''}
             </Text>
           )}
           {locked > 0 && (

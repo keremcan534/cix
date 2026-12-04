@@ -201,6 +201,19 @@ export function settleLevels(now = Date.now()) {
 }
 
 /**
+ * A streamer's agency commission as it stands this week (GET /api/agency/me membership.commission): the rate the
+ * agency's week so far gives (a new agency's fixed one), and the level's name when the app shows it. The agency is
+ * paid this on top of the streamer's diamonds; nothing is taken from the streamer.
+ */
+export async function memberCommission(c, a, s) {
+  const lv = s.weekly_levels;
+  const { from, to } = weekBounds(weekStartOf());
+  const nums = await weekNumbers(c, a.id, from, to, lv.active_usd * diamondsPerUsd());
+  const { level } = levelFor({ ...nums, isNew: isNewAgency(a.approved_at ?? a.created_at, new Date(), lv) }, lv);
+  return { rate: level.rate, name: level.shown ? level.name : null };
+}
+
+/**
  * Where agency `a` stands this week (the app's Ajans ofisi, the panel): its streamers' diamonds and active
  * streamers so far, the level that would be settled now, the next one, the new-agency days; and last week's
  * settled level. A level the owners keep out of the app (`shown` false) goes without its name.

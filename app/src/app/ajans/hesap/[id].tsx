@@ -10,6 +10,7 @@ import { Button, Header, StateIcon } from '@/components/ui';
 import { USERS } from '@/data/mock';
 import { resolve, type PermissionKey } from '@/data/rbac';
 import { RULES } from '@/data/rules';
+import { liveRules } from '@/lib/live/catalog-live';
 import { showAlert } from '@/lib/alert';
 import {
   COMMISSION_BASES,
@@ -43,7 +44,8 @@ import { colors, semantic } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const dia = (n: number) => `${fmt(n)} 💎`;
-const usd = (n: number) => `≈ ${(n / RULES.diamondsPerUsd).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} USD`;
+// At the server's diamond value (Canlı ayarlar › diamonds_per_usd); the app's own in the demo.
+const usd = (n: number) => `≈ ${(n / liveRules().diamondsPerUsd).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} USD`;
 
 export default function AgencyAccountScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

@@ -239,7 +239,8 @@ export type Payout = {
 export type Payouts = { balances: Balances; policy: { min_diamonds: number; currencies: string[]; two_person: boolean }; payouts: Payout[] };
 
 export type Me = {
-  membership: { agency: { id: string; name: string; code: string; level: number; parentName: string | null }; joinedAt: string; method: string } | null;
+  /** `commission`: the agency's rate this week (Dec 2026; absent from an older server: read with host-center agencyCommissionOf). */
+  membership: { agency: { id: string; name: string; code: string; level: number; parentName: string | null }; joinedAt: string; method: string; commission?: unknown } | null;
   requests: { id: number; kind: 'invite' | 'join'; method: string; agency: { id: string; name: string; code: string }; note: string | null; createdAt: string }[];
   transfer: Transfer | null;
   agencies: MyAgency[];

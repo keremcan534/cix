@@ -13,10 +13,11 @@ import { AgencyPayoutCard } from '@/components/agency-payout-card';
 import { LoadError } from '@/components/load-error';
 import { Card, Header } from '@/components/ui';
 import { userById } from '@/data/mock';
-import { RULES, pct, usd } from '@/data/rules';
+import { RULES, pct } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { callsAvailable, liveMode } from '@/lib/live';
-import { liveRules, useLiveCatalog } from '@/lib/live/catalog-live';
+// usd: at the server's diamond value (Canlı ayarlar › diamonds_per_usd), not the compiled 1.000 💎 = $1.
+import { liveRules, liveUsd as usd, useLiveCatalog } from '@/lib/live/catalog-live';
 import { useLiveEarnings, useLiveLedger } from '@/lib/live/earnings';
 import { useServerWithdrawals } from '@/lib/live/withdraw';
 import { offersCashOut } from '@/lib/withdraw-rules';

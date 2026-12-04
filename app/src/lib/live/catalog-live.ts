@@ -35,7 +35,7 @@ import { useSyncExternalStore } from 'react';
 import { BOND_KINDS, BOND_LEVELS, type BondKind, type BondKindInfo } from '@/data/bonds';
 import { GIFTS_PAUSED } from '@/data/gifts-paused';
 import { GIFTS, isBondGift, type Gift, type GiftCat } from '@/data/mock';
-import { RULES, type Rules } from '@/data/rules';
+import { RULES, usd, type Rules } from '@/data/rules';
 import { bondLookAt, parseBondLooks, type BondLook, type BondLooks } from '@/lib/bond-looks';
 import { selfExchangeRate } from '@/lib/coins-bank';
 import { parseLiveEmoji, type LiveEmoji } from '@/lib/emoji-live-core';
@@ -524,6 +524,9 @@ export function liveRules(c: LiveCatalog | null = current): Rules {
     rulesMemo = { rate, value, payout, perUsd, rules: { ...RULES, usdTry: rate, coinValueTl: value, coinsBankRetailCoinsPerTl: 1000 / value, payoutUsdTry: payout, diamondsPerUsd: perUsd } };
   return rulesMemo.rules;
 }
+
+/** Diamonds in USD ("$1.25") at the server's diamond value (Canlı ayarlar › diamonds_per_usd); the app's own in the demo. */
+export const liveUsd = (diamonds: number, c: LiveCatalog | null = current) => usd(diamonds, liveRules(c).diamondsPerUsd);
 
 /** The running campaign, or null. One that has ended by this phone's clock is not shown any more. */
 export function activeCampaign(now = Date.now(), c: LiveCatalog | null = current): LiveCampaign | null {

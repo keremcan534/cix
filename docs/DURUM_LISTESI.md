@@ -22,6 +22,12 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 - **Profil:** sesli tanıtım ve "odada" kapağın sağında birer düğme; odadaki düğme o odaya götürür, eski kartlar kalktı.
 - **Haftalık bonus:** en az 10.000 elmas kuralı ve bonus tablosu Yayıncı Merkezi'ndeki kartta.
 
+## 4 Aralık 2026: yayıncı ekranlarındaki para rakamları sunucudan (yeni APK)
+
+- **Ajans komisyonu (Yayıncı Merkezi):** artık hep %40 yazmıyor; ajansın bu haftaki seviyesinin oranını (%35–%100) ve görünen seviyenin adını (Bronz ve üstü) sunucudan gösteriyor. Sunucu oranı göndermezse oran ve komisyon satırı hiç gösterilmez. Eski APK hâlâ %40 yazar (yalnız bilgi; kimsenin parası değişmez).
+- **Elmasın dolar karşılığı (Gelir, Gelir detayı, Yayıncı Merkezi, Para çek, Coins Bank, ajans hesabı):** Canlı ayarlar › `diamonds_per_usd` değeriyle hesaplanıyor (eskiden hep 1.000 elmas = 1 $). Gelir detayındaki "Birikmiş çekilme" her talebin kendi yazılmış USD tutarını topluyor.
+- **Para çek:** dolu gelen tutar, sunucunun tek talep sınırını ve bu haftadan kalan hakkı aşmıyor; kalan en azın altındaysa boş geliyor.
+
 ---
 
 ## Paket 1'de düzelenler
