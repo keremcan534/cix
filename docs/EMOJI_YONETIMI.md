@@ -54,8 +54,9 @@ kurallarıyla).
 **Orijinaline dön:** uygulamanın paketi ya da çıkartması (ya da tek bir alanı) uygulamadaki haline döner; yüklenen resim
 depodan silinir. Sırası, istenmedikçe yerinde kalır.
 
-**Silme:** yalnız yöneticinin eklediği. Bir paketi alan biri varsa paket silinmez, kapatılır (alanlar çıkartmalarını
-mesajlarda görmeye devam eder). Silinen çıkartma, gönderildiği mesajlarda emojisi ve adıyla görünür.
+**Silme:** yalnız yöneticinin eklediği. Alınmış paket de silinir (4 Aralık 2026): alan herkese ödediği jeton iade edilir
+ve haber gelir; gönderilmiş çıkartmalar mesajlarda görünmeye devam eder. Sahne ayarı sonradan değiştirilebilir (yalnız
+kendi paketiniz; Sahne için paketteki bütün çıkartmalar Lottie olmalı). Silinen çıkartma, gönderildiği mesajlarda emojisi ve adıyla görünür.
 
 ## Telefona nasıl gider
 

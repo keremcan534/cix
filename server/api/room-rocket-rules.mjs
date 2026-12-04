@@ -69,7 +69,7 @@ export function checkRocket(v, itemOf) {
         return { kind: 'coins', amount, winners };
       }
       const item = typeof p.sku === 'string' ? itemOf(p.sku) : undefined;
-      if (!item) throw bad(`${at}: mağazada satışta olan bir çerçeve, giriş efekti, araç, balon ya da dalga seçin`);
+      if (!item) throw bad(`${at}: mağazadaki bir çerçeve, giriş efekti, araç, balon ya da dalga seçin`);
       if (!PRIZE_ITEM_KINDS.includes(item.kind)) throw bad(`${at}: ${item.name} ödül olamaz (çerçeve, giriş efekti, araç, balon ya da dalga olmalı)`);
       const days = whole(p.days, 1, L.daysMax);
       if (days === null) throw bad(`${at}: gün 1–${L.daysMax} olmalı`);

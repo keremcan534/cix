@@ -84,6 +84,7 @@ export const PANEL_ROUTES = new Set([
   // for a task.
   'GET /api/admin/level-rewards',
   'POST /api/admin/level-rewards',
+  'POST /api/admin/level-rewards/update',
   'POST /api/admin/level-rewards/delete',
   'GET /api/admin/task-rewards',
   'POST /api/admin/task-rewards',
@@ -222,6 +223,7 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/families/challenges/cancel',
   'GET /api/admin/families/items',
   'POST /api/admin/families/items',
+  'POST /api/admin/families/items/delete',
   'POST /api/admin/families/items/grant',
   'POST /api/admin/families/items/revoke',
   'GET /api/admin/families/monument',
