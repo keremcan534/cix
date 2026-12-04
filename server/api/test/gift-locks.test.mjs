@@ -137,6 +137,25 @@ describe('Oda XP', () => {
     assert.equal(Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp), step);
   });
 
+  test('yalnız satın alınmış jeton oda XP olur (ilk alım hediyesi, kampanya, çevrilen jeton olmaz)', async () => {
+    // Owners, 4 Dec 2026 (wealth-points.mjs PAID_CHANNELS): the bought part of a gift's coins is the room's XP.
+    const owner = await signUp('Bedava XP Sahibi');
+    const s = await signUp('Bedava Gönderen');
+    const b = await signUp('Bedava Alan');
+    const room = (await ok(call('POST', '/api/rooms', { title: `Bedava ${rnd(2)}` }, owner.session), 'oda')).room.id;
+    const rose = (await ok(call('GET', '/api/catalog?gifts=2'), 'katalog')).gifts.filter((g) => !g.minSvip && g.price <= 9000).sort((x, y) => x.price - y.price)[0];
+    const xp = async () => Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp);
+    for (const channel of ['bonus', 'kampanya', 'cevir']) {
+      await h.credit(s.user.id, rose.price, { channel });
+      await ok(gift(s, b, room, rose.id), channel);
+    }
+    assert.equal(await xp(), 0, 'bedava jetonun hediyesi oda XP vermez');
+    assert.equal((await q('SELECT count(*)::int AS n FROM room_xp_pending'))[0].n, 0);
+    await h.credit(s.user.id, rose.price, { channel: 'jeton_noktasi' });
+    await ok(gift(s, b, room, rose.id), 'Coins Bank jetonu');
+    assert.equal(await xp(), rose.price);
+  });
+
   test('bir çökmenin bıraktığı satırı süpürme ekler (bir kez)', async () => {
     const owner = await signUp('Çökme Sahibi');
     const room = (await ok(call('POST', '/api/rooms', { title: `Çökme ${rnd(2)}` }, owner.session), 'oda')).room.id;

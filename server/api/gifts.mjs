@@ -54,6 +54,7 @@ import { GUARD_CARD, guardRules, guardStarted, startGuard } from './guards.mjs';
 import { fuelRocket, launchRockets, rocketFx, rocketVideosRev } from './room-rocket.mjs';
 import { lockSendAccounts } from './send-locks.mjs';
 import { addHeldRoomXp, holdRoomXp } from './room-xp-add.mjs';
+import { paidPart } from './wealth-points.mjs';
 import { announceMarks, markGift, markOfEvent, markPushBody, marksInfo, marksLevel, withMarks } from './profile-marks.mjs';
 import { markKindsRev } from './mark-kinds.mjs';
 import { bondLooksRev, catalogLooks } from './bond-looks.mjs';
@@ -320,16 +321,17 @@ export const giftRoutes = {
         familyLine = Number(fam.rows[0].family_id);
       }
       // The diamonds stay locked by where the coins came from (wallet.mjs): store 7 days, Jeton Noktası 1 day.
-      await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
+      const locks = await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
       await addBondCoins(c, u.id, to, total, Number(g.rows[0].id));
       // Oda içi PK (pk.mjs): scores for the recipient while a PK runs in this room; never fails the gift.
       if (room) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
-      // Room level (rooms.mjs roomLevel): the coins count as XP for the owner of the open server room, held here and
-      // added once this commits (room-xp-add.mjs: the owner's row is never locked by a gift).
+      // Room level (rooms.mjs roomLevel): the purchased coins of the gift (wealth-points.mjs paidPart; owners, 4 Dec
+      // 2026) count as XP for the owner of the open server room, held here and added once this commits
+      // (room-xp-add.mjs: the owner's row is never locked by a gift).
       const roomId = liveKitRoom(room)?.slice(4);
       xpOwner = null;
       if (roomId) {
-        xpOwner = await holdRoomXp(c, roomId, eventId, total);
+        xpOwner = await holdRoomXp(c, roomId, eventId, paidPart(locks));
         // Patron koltuğu (boss-seat.mjs): this send may sit its sender down, extend their sitting or take the seat.
         boss = await bossGift(c, { roomId, sender: u.id, coins: total });
         // Oda roketi (room-rocket.mjs): the coins fill today's rocket; a level it fills launches once this commits.

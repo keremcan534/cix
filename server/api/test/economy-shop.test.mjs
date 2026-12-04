@@ -389,6 +389,30 @@ describe('Ödül jetonları sadece mağazada', () => {
     await ok(call('POST', '/api/admin/purchases/refund', { purchase: Number(p.id) }, admin.session));
     assert.equal((await economy(u.session)).wealthXp, 0);
   });
+
+  test('Cömertlik: yalnız satın alınmış jeton sayılır (hediye, kampanya, çevrilen jeton sayılmaz)', async () => {
+    // Owners, 4 Dec 2026: only coins someone bought count (wealth-points.mjs PAID_CHANNELS).
+    for (const channel of ['bonus', 'kampanya', 'cevir', 'bozdurma', 'canta', 'ugurlu']) {
+      const u = await person(`Bedava ${channel}`, 100, channel);
+      await ok(buy(u.session, 'pack-fun', 50));
+      assert.equal((await economy(u.session)).wealthXp, 0, channel);
+    }
+    for (const channel of ['test', 'jeton_noktasi', 'toptan']) {
+      const u = await person(`Alınmış ${channel}`, 100, channel);
+      await ok(buy(u.session, 'pack-fun', 50));
+      assert.equal((await economy(u.session)).wealthXp, 50, channel);
+    }
+    // A spend paid partly with each: only the bought part counts.
+    const m = await signUp('Karışık');
+    await credit(m, 30, 'bonus');
+    await credit(m, 40, 'google');
+    await ok(buy(m.session, 'pack-fun', 50));
+    const left = Number((await q('SELECT coalesce(sum(remaining), 0) AS n FROM coin_lots WHERE user_id = $1', [m.user.id]))[0].n);
+    assert.equal(left, 20);
+    const [row] = await q("SELECT detail FROM ledger WHERE user_id = $1 AND currency = 'coin' AND amount < 0", [m.user.id]);
+    const paid = row.detail.lots.filter((x) => x.channel === 'google').reduce((n, x) => n + x.amount, 0);
+    assert.equal((await economy(m.session)).wealthXp, paid);
+  });
 });
 
 describe('İade', () => {

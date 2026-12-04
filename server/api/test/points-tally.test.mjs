@@ -6,6 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { rnd, startApi } from './harness.mjs';
+import { PAID_CHANNELS, TALLY_RULE } from '../wealth-points.mjs';
 
 const h = startApi();
 const { call, signUp } = h;
@@ -23,10 +24,10 @@ async function fromScratch(id) {
     `SELECT coalesce(sum(-l.amount - coalesce(x.skip, 0)), 0)::bigint AS n FROM ledger l
        LEFT JOIN LATERAL (SELECT sum((p->>'amount')::bigint) AS skip FROM jsonb_array_elements(coalesce(l.detail->'lots', '[]'::jsonb)) p
                             LEFT JOIN coin_lots k ON k.id = (p->>'lot')::bigint
-                           WHERE p->>'channel' IN ('odul', 'ugurlu') OR k.refunded_by IS NOT NULL) x ON true
+                           WHERE NOT (p->>'channel' = ANY($2::text[])) OR k.refunded_by IS NOT NULL) x ON true
       WHERE l.user_id = $1 AND l.currency = 'coin' AND l.amount < 0 AND l.ref NOT LIKE 'gp:%' AND NOT coalesce(l.detail ? 'uncounted', false)
         AND l.reason !~* '(transfer|jeton gönder)' AND l.reason !~ '^(Jeton Noktası satışı|İade:)'`,
-    [id],
+    [id, PAID_CHANNELS],
   );
   const [c] = await q(
     `SELECT coalesce(sum(amount), 0)::bigint AS n FROM ledger
@@ -75,7 +76,7 @@ describe('Cömertlik ve Yankı: biriken toplam', () => {
     assert.deepEqual({ wealthXp: again.wealthXp, charmXp: again.charmXp }, await fromScratch(a.user.id));
     assert.equal(again.wealthXp, w + 7);
     assert.equal(Number((await tally(a.user.id)).wealth), w + 7);
-    assert.equal((await tally(a.user.id)).rule, 1);
+    assert.equal((await tally(a.user.id)).rule, TALLY_RULE);
   });
 
   test('az satırlı hesap: toplam saklanmadan doğru okunur (Yankı)', async () => {
