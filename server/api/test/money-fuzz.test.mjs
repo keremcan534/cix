@@ -80,6 +80,8 @@ const LABELS = {
   'davet geri alma': { refuse: [409] },
   'aile kurma': { refuse: [409] },
   'oda arka planı': { refuse: [409, 429] },
+  'arka plan silme': { refuse: [404, 429] },
+  'arka plan geri': { refuse: [429] },
   'koltuk rengi': { refuse: [409, 429] },
   'ürün verme': { refuse: [409] },
   'ürün geri alma': { refuse: [409] },
@@ -384,6 +386,9 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const [sku, price] = pick([['rb-yildiz', 600], ['rb-neon', 900], ['rb-teras', 1200]]);
         return ['oda arka planı', 'POST', '/api/rooms/decor/buy', { room: id, sku, price: random() < 0.1 ? price - 100 : price, ref: rnd(6) }, owner.session];
       }],
+      // Staff delete a background people are buying (each holder's unused part refunded) and bring it back.
+      [1, ['arka plan silme', 'arka plan geri'], async () =>
+        random() < 0.5 ? ['arka plan silme', 'POST', '/api/admin/room-bgs/delete', { id: 'rb-teras' }, admin.session] : ['arka plan geri', 'POST', '/api/admin/room-bgs/reset', { id: 'rb-teras' }, admin.session]],
       [3, ['koltuk rengi'], async () => {
         const [owner, id] = pick(rooms);
         return ['koltuk rengi', 'POST', '/api/rooms/seat-color', { room: id, color: pick(['lila', 'gumus', 'pembe', 'kirmizi', 'yesil', 'turkuaz']), price: random() < 0.1 ? 1500 : 2000, days: 0, ref: rnd(6) }, owner.session];

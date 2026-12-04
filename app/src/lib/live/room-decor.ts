@@ -5,21 +5,22 @@
 import * as api from '@/lib/api';
 import { applyServerUser, once, putRoomAnswer, refreshWallet } from '@/lib/live';
 import { putPhoto, type PickedImage } from '@/lib/live/profile';
+import { parseRoomDecor } from '@/lib/room-decor';
 
 const took = (r: { room: api.ServerRoom; decor: api.RoomDecor }) => {
   putRoomAnswer(r.room);
-  return r.decor;
+  return parseRoomDecor(r.decor);
 };
 
-export const loadRoomDecor = (room: string) => api.roomDecor(room);
+export const loadRoomDecor = async (room: string) => parseRoomDecor(await api.roomDecor(room));
 /** A free background (`bgId` null: the theme's stage). */
 export const pickFreeBackground = async (room: string, bgId: string | null) => took(await api.pickRoomBackground(room, { pick: 'free', bgId }));
 /** One of what the owner has: 'custom' (their picture) or a paid background. */
 export const pickOwnedBackground = async (room: string, pick: string) => took(await api.pickRoomBackground(room, { pick }));
 
-/** Buys a paid background at the price the shelf showed; the room shows it at once. */
-export async function buyBackground(room: string, sku: string, price: number) {
-  const r = await once(`roombg:${room}:${sku}`, (ref) => api.buyRoomBackground(room, sku, price, ref));
+/** Buys a paid background at the price and days the shelf showed (`days` null: for good); the room shows it at once. */
+export async function buyBackground(room: string, sku: string, price: number, days: number | null) {
+  const r = await once(`roombg:${room}:${sku}`, (ref) => api.buyRoomBackground(room, sku, price, days, ref));
   applyServerUser(r, 'Oda süslemesi');
   return took(r);
 }

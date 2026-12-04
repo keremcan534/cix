@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
 import type { RoomBackground, RoomTheme } from '@/data/catalog';
+import { roomBgUrl, roomBgUrlOk } from '@/data/room-bgs';
 import { colors, semantic } from '@/theme';
 
 const GLOW = require('../../../assets/fx/glow.png');
@@ -64,14 +65,22 @@ export const ROOM_BG_ART: Record<string, ImageSourcePropType> = {
 /** The theme's own stage picture (Oda Süslemesi's "Tema görünümü" tile), or its sea photo when it has none. */
 export const themeStagePhoto = (theme: RoomTheme): ImageSourcePropType => STAGE_ART[theme] ?? (LOOKS[theme] ?? LOOKS.chat).photo;
 
+/** A background's picture by id: the address the panel gave it (data/room-bgs, the catalog), else the app's own art. */
+const artById = (id: string | null | undefined): ImageSourcePropType | undefined => {
+  if (!id) return undefined;
+  const url = roomBgUrl(id);
+  return url ? { uri: url } : ROOM_BG_ART[id];
+};
 /**
- * The picture a room background draws, or null for the theme's stage: the owner's picture by its address, a paid
- * or free one from the app's own. A paid one this app has no picture for falls back to the room's free one.
+ * The picture a room background draws, or null for the theme's stage: the owner's picture by its address; a paid or
+ * free one by the address the server gave with it (Mağaza › Oda arka planı), else the catalog's, else the app's own.
+ * A paid one this app has no picture for falls back to the room's free one.
  */
 export function roomBgSource(bg: RoomBackground | null | undefined, freeId?: string | null): ImageSourcePropType | null {
   if (!bg) return null;
   if (bg.kind === 'custom') return bg.url ? { uri: bg.url } : null;
-  return (bg.id ? ROOM_BG_ART[bg.id] : undefined) ?? (bg.kind === 'paid' && freeId ? ROOM_BG_ART[freeId] : undefined) ?? null;
+  if (roomBgUrlOk(bg.url)) return { uri: bg.url };
+  return artById(bg.id) ?? (bg.kind === 'paid' ? artById(freeId) : undefined) ?? null;
 }
 
 export function StageBackdrop({ theme, background, freeId }: { theme: RoomTheme; background?: RoomBackground | null; freeId?: string | null }) {

@@ -42,6 +42,8 @@ import {
 } from '@/components/profile-design';
 import { CoverPhoto } from '@/components/cover-photo';
 import { CoverPills, RoomPill, VoicePill } from '@/components/cover-pills';
+import { BirthDatePicker, CityPicker } from '@/components/list-picker';
+import { PROFILE_FACE } from '@/lib/frame-preview';
 import { bondDays } from '@/data/bonds';
 import { privacyOf } from '@/data/privacy';
 import { countryArt } from '@/data/rooms-ui';
@@ -750,20 +752,27 @@ function UserProfile() {
               </View>
             )}
             {rank?.profileAnim && <RankGlow tier={rank.tier} still={settings.reduceMotion || settings.lowData} />}
-            {/* Ses tanıtımı and the room they are in (owners, 3 Dec 2026), on the cover's right edge. */}
-            <CoverPills>
-              {voiceShown && !isBlocked && <VoicePill voice={voice} mine={isMe} onEdit={isMe ? () => setVoiceOpen(true) : undefined} />}
-              {roomPill && !isBlocked && <RoomPill avatar={(isMe && pendingAvatar) || user.avatar} title={roomPill.title} locked={roomPill.locked} onPress={roomPill.go} />}
-            </CoverPills>
+            {/* Ses tanıtımı in the cover's top right corner, the room they are in in its bottom right (owners, 4 Dec 2026). */}
+            {voiceShown && !isBlocked && (
+              <CoverPills at="top">
+                <VoicePill voice={voice} mine={isMe} onEdit={isMe ? () => setVoiceOpen(true) : undefined} />
+              </CoverPills>
+            )}
+            {roomPill && !isBlocked && (
+              <CoverPills at="bottom">
+                <RoomPill title={roomPill.title} locked={roomPill.locked} onPress={roomPill.go} />
+              </CoverPills>
+            )}
           </View>
-          {/* A purchased frame reaches past the photo: kept on screen and painted over the cover. */}
+          {/* A purchased frame reaches a little past the photo, painted over the cover; the space it takes is kept free,
+              so it never runs over the name or the badges (owners, 4 Dec 2026: "Çerçeve … bu şekilde taşmamalı"). */}
           <View style={[styles.idRow, framed && { zIndex: 2 }]}>
-            <View style={[styles.avatarWrap, framed && { marginLeft: 12 }]}>
+            <View style={[styles.avatarWrap, framed && styles.framedWrap]}>
               {isMe ? (
                 <Pressable onPress={() => pickPhoto(false)} accessibilityLabel="Profil fotoğrafını değiştir">
                   {/* A frame from the store wins over the bond frame. */}
                   <BondFrame bond={myFrame ? null : topBondShown} size={96}>
-                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={myFrame} artScale={2.2} markUid="me" />
+                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={myFrame} artScale={FRAME_SPREAD} markUid="me" />
                   </BondFrame>
                   <View style={styles.cameraBadge}>
                     <Ionicons name="camera" size={14} color="#fff" />
@@ -774,7 +783,7 @@ function UserProfile() {
                   <BondFrame bond={look?.frame ? null : topBondShown} size={96}>
                     {live ? (
                       // Live: the frame and VIP level they wear (their look), with their Profil izleri under it.
-                      <FramedAvatar uri={user.avatar} size={96} vipLevel={look?.vipLevel ?? 0} frameId={look?.frame ?? undefined} artScale={2.2} markUid={id} />
+                      <FramedAvatar uri={user.avatar} size={96} vipLevel={look?.vipLevel ?? 0} frameId={look?.frame ?? undefined} artScale={FRAME_SPREAD} markUid={id} />
                     ) : (
                       <View>
                         <Avatar uri={user.avatar} size={96} ring={user.vip && !topBondShown} />
@@ -1734,7 +1743,7 @@ function EditSheet({
               </Field>
             ) : (
               <Field label="Doğum tarihi" error={errors.birth} hint="Bir kez girilir. Diğerleri yalnız yaşını görür.">
-                <TextInput value={birth} onChangeText={setBirth} keyboardType="numbers-and-punctuation" maxLength={10} style={styles.input} placeholder="GG.AA.YYYY" placeholderTextColor={colors.textDim} />
+                <BirthDatePicker value={birth} onChange={setBirth} style={styles.input} textStyle={styles.pickText} />
               </Field>
             )}
             <Field label="Cinsiyet (isteğe bağlı)" hint={withExtras && gender === 'hidden' && live ? 'Cinsiyetin eşleşme için kalır; diğerleri yalnızca yaşını görür.' : undefined}>
@@ -1751,7 +1760,8 @@ function EditSheet({
               </Field>
             )}
             <Field label="Şehir (isteğe bağlı)" error={errors.city} hint="Boş bırakırsan profilinde şehir görünmez.">
-              <TextInput value={city} onChangeText={setCity} maxLength={LIMITS.city} style={styles.input} placeholder="Şehir" placeholderTextColor={colors.textDim} />
+              {/* From the list, the chosen country's cities first (owners, 4 Dec 2026); "Belirtme" leaves it empty. */}
+              <CityPicker value={city} onChange={setCity} country={country || null} optional style={styles.input} textStyle={styles.pickText} />
             </Field>
             <Field label={`İlgi alanları · ${interests.length}/${LIMITS.interests}`}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -1850,6 +1860,9 @@ function PrivateStats(p: { coins: number; diamonds: number; vipUntil: string | n
 }
 
 const AVATAR_UP = 52;
+/** How far a shop frame may spread past the 96 photo (1.5 ×: 144, as the shop's preview shows it), the 24 on each side kept free around it. */
+const FRAME_SPREAD = PROFILE_FACE.artScale;
+const FRAME_PAD = Math.round((PROFILE_FACE.size * (FRAME_SPREAD - 1)) / 2);
 
 const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => ({
   // The header (the client's profile package): glass.
@@ -1859,6 +1872,8 @@ const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => 
   // The avatar rises over the cover's lower edge; the name block starts just under the cover.
   idRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: -AVATAR_UP - 10, paddingLeft: 6 },
   avatarWrap: { alignSelf: 'flex-start', borderRadius: 52, boxShadow: glass.shadow },
+  // Left: the row's 6 and this keep the picture's 24 inside the cover's left edge; right: with the row's gap of 12.
+  framedWrap: { marginLeft: FRAME_PAD - 6, marginRight: FRAME_PAD - 12, marginBottom: FRAME_PAD },
   cameraBadge: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: '#E0287D', borderWidth: 2, borderColor: glass.white, alignItems: 'center', justifyContent: 'center' },
   heartPin: { position: 'absolute', right: -4, bottom: -2 },
   idText: { flex: 1, minWidth: 0, paddingTop: AVATAR_UP + 12, gap: 0 },
@@ -1953,6 +1968,7 @@ const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => 
   modalTitle: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center', marginBottom: 8 },
   inputLabel: { color: colors.textDim, fontSize: 13, fontWeight: '700', marginTop: 10, marginBottom: 6 },
   input: { backgroundColor: colors.cardAlt, color: colors.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  pickText: { color: colors.text, fontSize: 15 },
   fieldError: { color: semantic.danger, fontSize: 12, marginTop: 4, fontWeight: '600' },
   editChip: { backgroundColor: colors.cardAlt, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: 'transparent' },
   editChipOn: { borderColor: dark ? semantic.action : semantic.actionText, backgroundColor: dark ? 'rgba(255,95,162,0.18)' : 'rgba(208,46,120,0.11)' },

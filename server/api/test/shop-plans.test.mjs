@@ -28,11 +28,11 @@ describe('Çarşı süre paketleri', () => {
     assert.deepEqual(item.plans, []);
     // Two durations that aren't its main term (its main term may be 7 or 30 days).
     const [A, B] = [3, 10, 20, 45].filter((d) => d !== item.days);
-    // Rules: at most 3, none twice (the main term counts), priced, within 365 days.
+    // Rules: at most 3, none twice (the main term counts), a price from 0 (free) up, within 365 days.
     for (const [plans, re] of [
       [[{ days: A, price: 10 }, { days: B, price: 10 }, { days: 60, price: 10 }, { days: 90, price: 10 }], /en fazla 3/],
       [[{ days: item.days, price: 10 }], /iki kez/],
-      [[{ days: A, price: 0 }], /fiyatı/],
+      [[{ days: A, price: -1 }], /fiyatı/],
       [[{ days: 400, price: 10 }], /1–365/],
     ]) {
       const [st, j] = await update({ id: SKU, plans });

@@ -68,7 +68,7 @@ describe('Uygulamanın hediyeleri: sunucunun dediği gibi (gifts=2)', () => {
   test('bozuk alan uygulamadaki değere döner; bilinmeyen kimlik atlanır; hiçbir şey kalmazsa raf boş açılmaz', () => {
     const c = parseLiveCatalog(
       format2([
-        { ...base('h15'), price: 0, name: '  ', cat: 'yok', emoji: 'x'.repeat(40) },
+        { ...base('h15'), price: -1, name: '  ', cat: 'yok', emoji: 'x'.repeat(40) },
         { ...base('v12'), minSvip: 99 },
         { id: 'zz9', name: 'Bilinmez', price: 5, cat: 'hot' },
         null,

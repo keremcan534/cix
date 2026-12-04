@@ -8,3 +8,5 @@ target_include_directories(similardenoise PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/rn
 target_compile_options(similardenoise PRIVATE -O3 -fvisibility=hidden -Wno-unused-parameter)
 target_compile_definitions(similardenoise PRIVATE RNNOISE_BUILD)
 target_link_libraries(similardenoise m)
+# Google Play needs 16 KB page alignment for apps targeting Android 15+ (older NDKs link at 4 KB).
+target_link_options(similardenoise PRIVATE "-Wl,-z,max-page-size=16384")

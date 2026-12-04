@@ -208,11 +208,11 @@ describe('Canlı katalog: telefondaki kopya', () => {
   test('bozuk kopya hiç kullanılmaz; bozuk alanlar derlenmiş değere döner', () => {
     for (const raw of [null, '', '{', '42', '[]', 'null']) assert.equal(parseSavedLiveCatalog(raw), null, String(raw));
     const back = parseSavedLiveCatalog(JSON.stringify({ v: -3, giftIds: 'g1', packs: [{ productId: 'kötü' }], campaign: { percent: 900 }, usdTry: 498, fetchedAt: 'dün' }));
-    assert.deepEqual(back, { catalog: { v: 0, giftIds: null, packs: [], campaign: null, usdTry: null, coinValueTl: null, fx: null, remote: [], shelf: null, app: {}, emoji: null, levels: null, shop: null, guard: null, bonds: null, familyThemes: null, rooms: null, marks: null }, fetchedAt: 0 });
+    assert.deepEqual(back, { catalog: { v: 0, giftIds: null, packs: [], campaign: null, usdTry: null, coinValueTl: null, fx: null, remote: [], shelf: null, app: {}, emoji: null, levels: null, shop: null, guard: null, bonds: null, familyThemes: null, rooms: null, marks: null, roomBgs: null }, fetchedAt: 0 });
   });
 
   test('eski sunucu: v, kampanya ve kur yok; paketler yine okunur', () => {
     const c = parseLiveCatalog({ gifts: [...(server.GIFTS as Map<string, ServerGift>).values()], packs: [{ id: 'p1', productId: 'coins_1000', coins: 1000, firstBonus: 1000 }] });
-    assert.deepEqual(c, { v: 0, giftIds: ids([...(server.GIFTS as Map<string, ServerGift>).values()]), packs: [{ productId: 'coins_1000', coins: 1000, firstBonus: 1000 }], campaign: null, usdTry: null, coinValueTl: null, fx: null, remote: [], shelf: null, app: {}, emoji: null, levels: null, shop: null, guard: null, bonds: null, familyThemes: null, rooms: null, marks: null });
+    assert.deepEqual(c, { v: 0, giftIds: ids([...(server.GIFTS as Map<string, ServerGift>).values()]), packs: [{ productId: 'coins_1000', coins: 1000, firstBonus: 1000 }], campaign: null, usdTry: null, coinValueTl: null, fx: null, remote: [], shelf: null, app: {}, emoji: null, levels: null, shop: null, guard: null, bonds: null, familyThemes: null, rooms: null, marks: null, roomBgs: null });
   });
 });

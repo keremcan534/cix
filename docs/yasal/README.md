@@ -32,8 +32,8 @@ sayfanın alt bilgisindeki "Yasal" sütununu bu sayfalara bağlar. Sonra site pa
 - **Destek adresi (27 Kasım 2026, kapandı):** sahipler `support@similarclub.online`'ı seçti; metinler, site ve
   uygulama (`app/src/lib/support-mail.ts`) bunu kullanıyor, posta kutusu GoDaddy'de açık. Eski APK'lar hâlâ
   `destek@similarclub.app` gösterir; o alan adı bizim değil, oraya giden posta kaybolur. Bu adresi biri okumalı.
-- **Hesap silme yolu:** metin "Ayarlar > Hesap > Hesabımı Sil" ve `https://similarclub.online/delete-account` diyor.
-  Sitede `/delete-account` artık `/hesap-silme` sayfasına gidiyor; uygulamadaki gerçek yol avukata bildirilmeli.
+- **Gizlilik ve hesap silme (3 Aralık 2026):** 01 ve 05 koda göre dolduruldu, uygulamadaki gerçek yol yazıldı; avukat
+  onayı ve yürürlük tarihi açık. Play formunun cevapları: [`VERI_GUVENLIGI.md`](../VERI_GUVENLIGI.md).
 - **Oyunlar ve jeton:** Jeton ve Oyun metinleri "onaylanmamış şans mekanizması etkinleştirilmez" diyor; uygulamada
   Oda roketi ve (sağlayıcı bağlanırsa) jetonla oynanan API oyunları var (`YAYIN_HAZIRLIGI.md` §1; uygulamanın kendi
   oyunları ve şans hediyeleri 30 Kasım 2026'da silindi). Metin ya da özellikler

@@ -1,6 +1,6 @@
 // Gifts at the server's price, and the rankings they feed.
 //
-//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&marks=1][&marks=2][&bondlooks=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
+//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
 //   POST /api/gifts/send  { to, giftId, count, price?, room?, place?, ref } → { user, replay, total, mark?, markNote? }  (place: chat|moment|profile|family)
 //   GET  /api/rankings?board=wealth|charm|agency&period=day|week|month → { rows }  (agency: rows carry agency, not user)
 //
@@ -20,6 +20,7 @@
 // shelf, order, icon) and trusts its list alone (giftsFormat: 2); without it the re-priced ones are left out.
 // levels=1: Seviye ve VIP ayarları as the finance panel set them (levels.mjs levelsPayload); `v` grows with them too.
 // shop=1: the shop's frames and entry effects as Yönetim › Mağaza has them (shop-items.mjs shopCatalog); `v` too.
+// roombg=1: the rooms' backgrounds as Mağaza › Oda arka planı has them (room-bgs.mjs roomBgCatalog); `v` too.
 // A members-only gift needs its own VIP level and at least the one the settings open `vip_gifts` at (checkVipGift:
 // 403 vip_required, after the ref claim).
 // A gift sent in a server room is announced to the room's voice connection from here, after it is paid
@@ -37,6 +38,7 @@ import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp } from './catalog.mjs';
 import { docsNow, levelsPayload, levelsRev, svipLevel, vipItemNeed } from './levels.mjs';
 import { shopCatalog, shopFx, shopItemsRev } from './shop-items.mjs';
+import { roomBgCatalog, roomBgsRev } from './room-bgs.mjs';
 import { catalogGifts, checkShownPrice, customGiftsRev, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
 import { emojiCatalog, emojiRev } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
@@ -177,6 +179,9 @@ export const giftRoutes = {
     // İlişki Hediyeleri (custom-gifts.mjs catalogGifts): only for a phone that locks them (rel=1); an older one, which
     // would offer them to anyone, doesn't get them.
     const rel = url?.searchParams.get('rel') === '1';
+    // Ücretsiz hediye (price 0): only for a phone that shows it as free (free=1); an older one would drop it or show
+    // the app's price, so it doesn't get it.
+    const free = url?.searchParams.get('free') === '1';
     // Profil izleri (profile-marks.mjs marksLevel): 0 an app without them, 1 G7's (hours), 2 kinds and minutes.
     const marks = marksLevel(url);
     return {
@@ -185,7 +190,7 @@ export const giftRoutes = {
       // catalog.mjs GIFTS_PAUSED) or hidden in Canlı ayarlar: left out, so older apps drop them too.
       // Profil izleri (profile-marks.mjs): the gifts that leave or clean a mark, and each one's `mark`, only for a phone
       // that has them (marks=1, marks=2).
-      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel }), marks, s),
+      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel, free }), marks, s),
       ...(app2 ? { giftsFormat: 2 } : {}),
       counts: GIFT_COUNTS,
       // In the panel's order, with its first-purchase gifts; `extra` (coins on every purchase) for a newer app, which an
@@ -210,6 +215,8 @@ export const giftRoutes = {
       ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload() } : {}),
       // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1).
       ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live()) } : {}),
+      // Mağaza › Oda arka planı (room-bgs.mjs): only for an app that draws them from the server (roombg=1).
+      ...(url?.searchParams.get('roombg') === '1' ? { roomBgs: roomBgCatalog() } : {}),
       // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with
       // marks=2 also the kinds (mark-kinds.mjs: name, overlay picture, minutes).
       ...(marks ? { marks: marksInfo(s, marks) } : {}),
@@ -224,7 +231,7 @@ export const giftRoutes = {
       ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
       // Grows with every live settings save, every change in Yönetim › Hediyeler (its İz türleri too) and Emojiler,
       // and every Seviye ayarları save (as /api/config's).
-      v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev(),
+      v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev() + roomBgsRev(),
     };
   },
 
@@ -287,6 +294,17 @@ export const giftRoutes = {
       if (gift.relLevel > 0) await checkRelationshipGift(c, u.id, to, gift.relLevel);
       // Koruma Kartı (guards.mjs): starts a Koruma before the gift's row, so its coins are the first points.
       if (gift.id === GUARD_CARD) guardNew = await startGuard(c, u.id, to);
+      // Ücretsiz hediye (price 0 in the panel): nothing moves, so a day's sends per person are capped (Canlı ayarlar
+      // free_gift_daily, Turkey's day); counted under the sender's lock, so two sends at once can't pass it together.
+      if (total === 0) {
+        const cap = s.freeGiftDaily ?? 0;
+        const used = await c.query(
+          `SELECT COALESCE(SUM(count), 0)::int AS n FROM gift_events
+            WHERE sender = $1 AND total = 0 AND created_at >= date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'`,
+          [u.id],
+        );
+        if (used.rows[0].n + count > cap) throw new HttpError(429, cap ? `Bugün en çok ${cap} ücretsiz hediye gönderebilirsin; yarın yine dene` : 'Ücretsiz hediye şu an gönderilemiyor');
+      }
       const g = await c.query('INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [
         u.id,
         to,
@@ -320,17 +338,20 @@ export const giftRoutes = {
         familyLine = Number(fam.rows[0].family_id);
       }
       // The diamonds stay locked by where the coins came from (wallet.mjs): store 7 days, Jeton Noktası 1 day.
-      await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
-      await addBondCoins(c, u.id, to, total, Number(g.rows[0].id));
+      // A free gift (total 0) moves no coins and counts for nothing: no diamonds, bond, PK, room XP, boss seat, rocket,
+      // dance or income.
+      const paid = total > 0;
+      if (paid) await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
+      if (paid) await addBondCoins(c, u.id, to, total, Number(g.rows[0].id));
       // Oda içi PK (pk.mjs): scores for the recipient while a PK runs in this room; never fails the gift.
-      if (room) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
+      if (paid && room) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
       // Room level (rooms.mjs roomLevel): the coins count as XP for the owner of the open server room, held here and
       // added once this commits (room-xp-add.mjs: the owner's row is never locked by a gift). Every coin counts, bought
       // or not (owners, 4 Dec 2026: a room grows with everyone's gifts; Çevir's loop keeps only ~23% each turn), unlike
       // Cömertlik (wealth-points.mjs PAID_CHANNELS).
       const roomId = liveKitRoom(room)?.slice(4);
       xpOwner = null;
-      if (roomId) {
+      if (paid && roomId) {
         xpOwner = await holdRoomXp(c, roomId, eventId, total);
         // Patron koltuğu (boss-seat.mjs): this send may sit its sender down, extend their sitting or take the seat.
         boss = await bossGift(c, { roomId, sender: u.id, coins: total });
@@ -340,7 +361,7 @@ export const giftRoutes = {
         dance = await fuelDance(c, { roomId, coins: total });
       }
       // Never fails the gift: runs in a savepoint, and the agency job backfills a missed one from gift_events.
-      await recordIncome(c, to, 'gift', `gift:${g.rows[0].id}`, total);
+      if (paid) await recordIncome(c, to, 'gift', `gift:${g.rows[0].id}`, total);
     });
     // once() keys on (sender, coin, ref), which spends, bonds and Jeton Noktası share: only a gift of this ref is
     // this gift's replay. Another feature's ref is refused, so a success always means the gift went.

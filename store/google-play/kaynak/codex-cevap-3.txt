@@ -1,0 +1,23 @@
+Tamamlandı. `kaynak/yuzler/` içine 10 kadın ve 4 erkek portresi kaydedildi; tamamı 1254×1254 PNG.
+
+Dosyalar:
+```text
+kadin-01.png
+kadin-02.png
+kadin-03.png
+kadin-04.png
+kadin-05.png
+kadin-06.png
+kadin-07.png
+kadin-08.png
+kadin-09.png
+kadin-10.png
+erkek-01.png
+erkek-02.png
+erkek-03.png
+erkek-04.png
+README.md
+onizleme.jpg
+```
+
+[Toplu önizleme](kaynak/yuzler/onizleme.jpg) · [Açıklamalar, tarih ve OpenAI üretim istemleri](kaynak/yuzler/README.md)

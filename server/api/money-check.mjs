@@ -102,9 +102,11 @@ export const MONEY_CHECKS = {
             LEFT JOIN ledger r ON r.user_id = g.recipient AND r.currency = 'diamond' AND r.ref = g.ref || '-in'
             LEFT JOIN ledger s ON s.user_id = g.sender AND s.currency = 'coin' AND s.ref = g.ref
            WHERE ${w}
-             AND (r.amount IS DISTINCT FROM g.total
+             -- A free gift (total 0, a panel price of 0) moves nothing: it must have no leg at all.
+             AND (g.total = 0 AND (r.id IS NOT NULL OR s.id IS NOT NULL)
+                  OR g.total > 0 AND (r.amount IS DISTINCT FROM g.total
                   OR (g.ref NOT LIKE 'bond%' AND g.ref NOT LIKE 'bag:%' AND NOT EXISTS (SELECT 1 FROM backpack_moves m WHERE m.gift_event = g.id)
-                      AND s.amount IS DISTINCT FROM -g.total))`,
+                      AND s.amount IS DISTINCT FROM -g.total)))`,
   },
   paid: {
     message: (n) => `${n} ücretli mesaj ya da arama dakikasında ödenen jeton ile kazanılan elmas tutmuyor`,

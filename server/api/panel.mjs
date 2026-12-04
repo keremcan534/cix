@@ -84,6 +84,7 @@ export const PANEL_ROUTES = new Set([
   // for a task.
   'GET /api/admin/level-rewards',
   'POST /api/admin/level-rewards',
+  'POST /api/admin/level-rewards/update',
   'POST /api/admin/level-rewards/delete',
   'GET /api/admin/task-rewards',
   'POST /api/admin/task-rewards',
@@ -98,6 +99,13 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/shop/order',
   'POST /api/admin/shop/move',
   'POST /api/admin/shop/frame-svga',
+  // Mağaza › Oda arka planı (room-bgs.mjs): the rooms' backgrounds, the app's own and the admins' (upload roombgart).
+  'GET /api/admin/room-bgs',
+  'POST /api/admin/room-bgs',
+  'POST /api/admin/room-bgs/update',
+  'POST /api/admin/room-bgs/reset',
+  'POST /api/admin/room-bgs/delete',
+  'POST /api/admin/room-bgs/order',
   // Para çekme (withdraw.mjs): Ödemeye başla (the lock before the bank transfer), then Ödendi or Reddet.
   'GET /api/admin/withdrawals',
   'POST /api/admin/withdrawals/start',
@@ -215,6 +223,7 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/families/challenges/cancel',
   'GET /api/admin/families/items',
   'POST /api/admin/families/items',
+  'POST /api/admin/families/items/delete',
   'POST /api/admin/families/items/grant',
   'POST /api/admin/families/items/revoke',
   'GET /api/admin/families/monument',

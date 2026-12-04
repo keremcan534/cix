@@ -22,7 +22,7 @@ const positive = (v, d) => {
 };
 const POLL_MS = positive(env.LEVELS_POLL_MS, 5000);
 
-/** 'room': the XP each room level starts at (owners, 4 Dec 2026: set in the panel, no deploy; migration 210). */
+/** 'room': the XP each room level starts at (owners, 4 Dec 2026: set in the panel, no deploy; migration 213). */
 export const SYSTEMS = Object.freeze(['vip', 'noble', 'wealth', 'charm', 'sub', 'room']);
 /** Where a level drop may apply (Rütbe and Abonelik end with their days). */
 export const DECAYING = Object.freeze(['vip', 'wealth', 'charm']);

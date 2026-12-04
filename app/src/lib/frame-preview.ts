@@ -11,7 +11,8 @@ import { fitGrid, nameLine, nameSize } from '@/lib/seat-fit';
 /** The room the seat view copies: a full room of ten mics (five to a row, the standard face). */
 export const PREVIEW_ROOM_MICS = 10;
 /** The profile header's framed photo (app/kullanici/[id] FramedAvatar): its size and how far a picture frame spreads. */
-export const PROFILE_FACE = { size: 96, artScale: 2.2 } as const;
+// 1.5 since 4 Dec 2026 (owners: the frame must not run over the cover, name or badges).
+export const PROFILE_FACE = { size: 96, artScale: 1.5 } as const;
 /** The large view's box at most (px): the frame's picture fills at most this square. */
 export const LARGE_BOX_MAX = 230;
 

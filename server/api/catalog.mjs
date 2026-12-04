@@ -453,12 +453,14 @@ export const animOnSale = (a, now = new Date()) => {
 export const ROOM_XP_THRESHOLDS = [0, 100, 300, 600, 1_000, 1_600, 2_400, 3_400, 4_800, 6_500, 8_500, 11_000, 14_000, 18_000, 23_000];
 
 // --- A server room's look (rooms.mjs POST /api/rooms/update), in step with app/src/data/catalog.ts ROOM_BACKGROUNDS
-// and ROOM_THEMES; tests/server-catalog.test.ts fails when they drift. A cover opens at its room level.
+// and ROOM_THEMES; tests/server-catalog.test.ts fails when they drift. A cover opens at its room level. These are the
+// app's own: Yönetim › Mağaza › Oda arka planı changes them (name, level, picture, offered or not, order) and adds
+// more (room-bgs.mjs); what a room may pick goes through room-bgs.mjs, never these values alone.
 export const ROOM_COVERS = [
-  { id: 'bg1', minLevel: 1 },
-  { id: 'bg2', minLevel: 2 },
-  { id: 'bg3', minLevel: 4 },
-  { id: 'bg4', minLevel: 7 },
+  { id: 'bg1', name: 'Gün Batımı', minLevel: 1 },
+  { id: 'bg2', name: 'Gece Işığı', minLevel: 2 },
+  { id: 'bg3', name: 'Derin Mavi', minLevel: 4 },
+  { id: 'bg4', name: 'Turkuaz', minLevel: 7 },
 ];
 export const ROOM_THEMES = ['chat', 'pk', 'music', 'party', 'friends'];
 
@@ -466,7 +468,9 @@ export const ROOM_THEMES = ['chat', 'pk', 'music', 'party', 'friends'];
 // ROOM_BG_PAID); tests/server-catalog.test.ts fails when they drift. Owned like a shop item (entitlements, kind
 // 'roombg'), at the shop's 30-day price levels. `sale`: the picture is in the released app, so it may be bought. None
 // is yet (docs/GORSEL_URETIM_LISTESI.md §14 asks for them): the shelf shows them as "yakında". A test or staging
-// server sells them all with ROOM_BG_PREVIEW=1. Prices and durations change only with a deploy.
+// server sells them all with ROOM_BG_PREVIEW=1. These are the app's own values (what an older app was built with):
+// Yönetim › Mağaza › Oda arka planı changes them (name, price, days, on sale, order, picture), adds more and deletes
+// one (room-bgs.mjs); what is sold goes through room-bgs.mjs paidBg, never these values alone.
 /** [sku, name, price in coins, days, on sale] */
 const ROOM_BG_ROWS = [
   ['rb-yildiz', 'Yıldızlı Gece', 600, 30, false],

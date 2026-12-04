@@ -314,6 +314,8 @@ describe('defaults are today', () => {
       global_gift_min_price: 300_000,
       global_gift_gap_seconds: 10,
       global_gift_fx_on: 1,
+      // Ücretsiz hediye (since 4 Dec 2026): a person's daily free gifts.
+      free_gift_daily: 20,
       dance_on: 0,
       dance_level_2: 2_000,
       dance_level_3: 10_000,
@@ -711,6 +713,7 @@ describe('defaults are today', () => {
       'global_gift_min_price',
       'global_gift_gap_seconds',
       'global_gift_fx_on',
+      'free_gift_daily',
       'dance_on',
       'dance_level_2',
       'dance_level_3',
