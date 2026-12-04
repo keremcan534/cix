@@ -8,6 +8,7 @@
 //
 //   GET  /api/admin/level-rewards                              → { rules, items, systems }
 //   POST /api/admin/level-rewards        { system, level, sku, days? }  → { rule }
+//   POST /api/admin/level-rewards/update { id, level?, sku?, days? } → { rule }  (who got it keeps it; the others get it as it is now)
 //   POST /api/admin/level-rewards/delete { id }                 → { deleted }
 import { itemNotice } from './system-notices.mjs';
 import { HttpError, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
@@ -134,6 +135,32 @@ export const levelRewardRoutes = {
       ).rows[0];
       await audited(c, a, 'level_reward.create', { rule: Number(r.id), system: b.system, level, sku: item.sku, days }, req);
       return r;
+    });
+    forget();
+    return { rule: ruleView(rule, new Map(rewardChoices().map((x) => [x.sku, x]))) };
+  },
+
+  // Changed in place (owners, 4 Dec 2026), not taken away and made again, which would give it twice: the claims stay
+  // with the rule, so whoever got it gets nothing more; anyone who reaches the level after gets it as it is now.
+  async 'POST /api/admin/level-rewards/update'(req) {
+    const a = await admin(req);
+    limit(`level-rewards:${a.id}`, 60, 'Çok fazla değişiklik, biraz bekle');
+    const b = await readJson(req);
+    const id = int(b.id, 1, Number.MAX_SAFE_INTEGER);
+    if (id === null) throw new HttpError(400, 'Geçersiz ödül');
+    const rule = await tx(async (c) => {
+      const cur = (await c.query('SELECT * FROM level_rewards WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+      if (!cur) throw new HttpError(404, 'Ödül bulunamadı');
+      const top = topOf(cur.system);
+      const level = b.level === undefined ? cur.level : int(b.level, 1, top);
+      if (level === null) throw new HttpError(400, `${SYSTEM_NAMES[cur.system]} seviyesi 1–${top} olmalı`);
+      const { item, days } = pickReward(b.sku === undefined ? cur.sku : b.sku, b.days === undefined ? cur.days : b.days);
+      if (level === cur.level && item.sku === cur.sku && days === cur.days) throw new HttpError(400, 'Değişiklik yok');
+      const same = await c.query('SELECT 1 FROM level_rewards WHERE system = $1 AND level = $2 AND sku = $3 AND deleted_at IS NULL AND id <> $4', [cur.system, level, item.sku, id]);
+      if (same.rowCount) throw new HttpError(409, `${SYSTEM_NAMES[cur.system]} ${level} için bu ödül zaten var`);
+      const r = (await c.query('UPDATE level_rewards SET level = $2, sku = $3, days = $4 WHERE id = $1 RETURNING *', [id, level, item.sku, days])).rows[0];
+      await audited(c, a, 'level_reward.update', { rule: id, system: cur.system, before: { level: cur.level, sku: cur.sku, days: cur.days }, after: { level, sku: item.sku, days } }, req);
+      return { ...r, given: (await c.query('SELECT count(*) AS n FROM level_reward_claims WHERE rule_id = $1 AND given', [id])).rows[0].n };
     });
     forget();
     return { rule: ruleView(rule, new Map(rewardChoices().map((x) => [x.sku, x]))) };
