@@ -222,7 +222,8 @@ async function takeBack(c, { a, k, week, rate, period, note, fix, actor, set, pr
       actor,
     ]);
     const wref = prefix === 'levelfix' ? 'lvfix' : 'lvlate';
-    const wallet = await settleAssistant(c, g.user_id, share, `asistan:${wref}${week}:${a.id}:${g.period}:${g.assistant_id}:${fix}`, { agency: a.id, week, commission: Number(k.id), levelFix: Number(own.rows[0].id) });
+    // Per income, the wallet ref names the income: two late incomes of one assistant in one period are two moves.
+    const wallet = await settleAssistant(c, g.user_id, share, `asistan:${wref}${week}:${a.id}:${perCommission ? `c${g.cid}` : g.period}:${g.assistant_id}:${fix}`, { agency: a.id, week, commission: Number(k.id), levelFix: Number(own.rows[0].id) });
     await c.query(
       `INSERT INTO agency_assistant_ledger (assistant_id, user_id, agency_id, commission_id, agency_ledger_id, streamer_id, basis, pct, amount, wallet, period)
        VALUES ($1, $2, $3, NULL, $4, NULL, $5, $6, $7, $8, $9)`,
