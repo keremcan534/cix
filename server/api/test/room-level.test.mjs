@@ -47,6 +47,7 @@ const packets = (from, type) =>
 // The app shows the same levels and room IDs (app/src/data/catalog.ts): the two copies must not drift apart.
 const catalog = fs.readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'app', 'src', 'data', 'catalog.ts'), 'utf8');
 const rooms = fs.readFileSync(path.join(import.meta.dirname, '..', 'rooms.mjs'), 'utf8');
+const serverCatalog = fs.readFileSync(path.join(import.meta.dirname, '..', 'catalog.mjs'), 'utf8');
 const listOf = (src) => /ROOM_XP_THRESHOLDS = (\[[^\]]+\])/.exec(src)[1].replace(/[_\s]/g, '');
 const appRoomCode = new Function('id', `return ${/export const roomCode = \(id: string\) => (.+);\n/.exec(catalog)[1]}`);
 
@@ -73,7 +74,7 @@ describe('Oda seviyesi, mikrofonlar ve düzen', () => {
   });
 
   test('uygulamadaki seviye eşikleri ve oda ID formülü sunucudakiyle aynı', () => {
-    assert.equal(listOf(rooms), listOf(catalog));
+    assert.equal(listOf(serverCatalog), listOf(catalog));
     const serverRoomCode = new Function('id', `return ${/export const roomCode = \(id\) => (.+);\n/.exec(rooms)[1]}`);
     for (const id of [room, '00000000-0000-4000-8000-000000000000', 'ffffffff-ffff-4fff-bfff-ffffffffffff']) assert.equal(serverRoomCode(id), appRoomCode(id));
   });

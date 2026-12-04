@@ -37,8 +37,8 @@ import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFr
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
 import { applyRules, memberCap, rulesOf } from './room-rules.mjs';
-import { ROOM_COVERS, ROOM_THEMES, SEAT_DEFAULT } from './catalog.mjs';
-import { hasPerk } from './levels.mjs';
+import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
+import { hasPerk, roomLevelOf } from './levels.mjs';
 import { rankTierOf } from './rank-privileges.mjs';
 // music.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { clearRoomMusic, roomMusic } from './music.mjs';
@@ -66,11 +66,12 @@ export const liveKitName = (id) => `oda-${id}`;
 /** The app's sample rooms (oda-r1 …) have no row: voice for them only on a development server. */
 const PROTOTYPE_ROOMS = env.ALLOW_PROTOTYPE_ROOMS === '1';
 
-// Room levels 1–15 (app data/catalog ROOM_XP_THRESHOLDS; test/room-level checks they match). The XP is the
-// owner's (users.room_xp): coins of gifts sent in their open rooms, so a reopened room keeps its level.
-export const ROOM_XP_THRESHOLDS = [0, 100, 300, 600, 1_000, 1_600, 2_400, 3_400, 4_800, 6_500, 8_500, 11_000, 14_000, 18_000, 23_000];
+// Room levels 1–15. The XP each starts at is Seviye ayarları › Oda (levels.mjs roomPoints; compiled default
+// catalog.mjs ROOM_XP_THRESHOLDS). The XP is the owner's (users.room_xp): purchased coins of gifts sent in their open
+// rooms, so a reopened room keeps its level.
+export { ROOM_XP_THRESHOLDS };
 export const ROOM_MAX_LEVEL = ROOM_XP_THRESHOLDS.length;
-export const roomLevel = (xp) => ROOM_XP_THRESHOLDS.filter((t) => Number(xp) >= t).length || 1;
+export const roomLevel = (xp) => roomLevelOf(xp);
 /**
  * The room number older apps show as "ID" (app data/catalog roomCode): a hash of this room's own id, so not unique and
  * new every time its owner opens it again. A room's ID now is its owner's own number (out `code`, public-no.mjs);

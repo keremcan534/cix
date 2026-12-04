@@ -28,7 +28,8 @@ import { applySanction, audit, liftSanction, mayLift, permsOf, sanctionRole } fr
 import { eraseAccount } from './social.mjs';
 import { removeFiles, removeUserFiles } from './media.mjs';
 import { announceRoom } from './live.mjs';
-import { ROOM_MAX_LEVEL, ROOM_XP_THRESHOLDS, liveKitName, roomCode, roomLevel } from './rooms.mjs';
+import { ROOM_MAX_LEVEL, liveKitName, roomCode, roomLevel } from './rooms.mjs';
+import { roomPoints } from './levels.mjs';
 
 async function owner(req) {
   const u = await auth(req);
@@ -215,7 +216,7 @@ export const adminRoutes = {
     const id = userId(b.id);
     const level = int(b.level, 1, ROOM_MAX_LEVEL);
     if (level === null) throw new HttpError(400, `Seviye 1 ile ${ROOM_MAX_LEVEL} arasında olmalı`);
-    const xp = ROOM_XP_THRESHOLDS[level - 1];
+    const xp = roomPoints()[level - 1];
     const before = await tx(async (c) => {
       const r = await c.query('SELECT room_xp FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
       if (!r.rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı');

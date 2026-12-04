@@ -442,6 +442,11 @@ export const animOnSale = (a, now = new Date()) => {
   return !(a.from && d < a.from) && !(a.until && d > a.until);
 };
 
+// --- Room levels 1–15: the XP each starts at (app data/catalog ROOM_XP_THRESHOLDS; test/room-level checks they match).
+// The compiled values: Seviye ayarları › Oda (levels.mjs, system 'room') may set others, which rooms.mjs roomLevel
+// reads. The XP is the owner's (users.room_xp): purchased coins of gifts sent in their open rooms.
+export const ROOM_XP_THRESHOLDS = [0, 100, 300, 600, 1_000, 1_600, 2_400, 3_400, 4_800, 6_500, 8_500, 11_000, 14_000, 18_000, 23_000];
+
 // --- A server room's look (rooms.mjs POST /api/rooms/update), in step with app/src/data/catalog.ts ROOM_BACKGROUNDS
 // and ROOM_THEMES; tests/server-catalog.test.ts fails when they drift. A cover opens at its room level.
 export const ROOM_COVERS = [

@@ -1,7 +1,7 @@
-// Seviye ve VIP ayarları (docs/SEVIYE_AYARLARI.md): VIP, Rütbe, Cömertlik, Yankı and Abonelik as the owners set them in
+// Seviye ve VIP ayarları (docs/SEVIYE_AYARLARI.md): VIP, Rütbe, Cömertlik, Yankı, Abonelik and Oda as the owners set them in
 // the finance panel: each level's points (or a Rütbe tier's price and days), names, which perk opens at which level,
 // the level drop for the inactive, and the subscription plans shown. One document per system in level_settings
-// (075); no row: the compiled values (catalog.mjs SVIP_XP, SHOP noble rows, VIP_SUBS; profile-rules.mjs curves),
+// (075); no row: the compiled values (catalog.mjs SVIP_XP, SHOP noble rows, VIP_SUBS, ROOM_XP_THRESHOLDS; profile-rules.mjs curves),
 // so nothing changes until the panel saves.
 //
 // Everything that decides by a level reads it here: VIP level (gift and shop gates, looks, room password), the
@@ -13,7 +13,7 @@
 // ask and keeps its compiled tables (the server's checks follow the settings for everyone).
 
 import { HttpError, db, env, int, text } from './core.mjs';
-import { SHOP, SVIP_XP, VIP_SUBS } from './catalog.mjs';
+import { ROOM_XP_THRESHOLDS, SHOP, SVIP_XP, VIP_SUBS } from './catalog.mjs';
 import { CHARM_XP, WEALTH_XP } from './profile-rules.mjs';
 
 const positive = (v, d) => {
@@ -22,10 +22,11 @@ const positive = (v, d) => {
 };
 const POLL_MS = positive(env.LEVELS_POLL_MS, 5000);
 
-export const SYSTEMS = Object.freeze(['vip', 'noble', 'wealth', 'charm', 'sub']);
+/** 'room': the XP each room level starts at (owners, 4 Dec 2026: set in the panel, no deploy; migration 210). */
+export const SYSTEMS = Object.freeze(['vip', 'noble', 'wealth', 'charm', 'sub', 'room']);
 /** Where a level drop may apply (Rütbe and Abonelik end with their days). */
 export const DECAYING = Object.freeze(['vip', 'wealth', 'charm']);
-export const SYSTEM_NAMES = Object.freeze({ vip: 'VIP', noble: 'Rütbe', wealth: 'Cömertlik', charm: 'Yankı', sub: 'Abonelik' });
+export const SYSTEM_NAMES = Object.freeze({ vip: 'VIP', noble: 'Rütbe', wealth: 'Cömertlik', charm: 'Yankı', sub: 'Abonelik', room: 'Oda' });
 
 /**
  * Every perk the app may show: `ready` ones the app and the server do (they may be put at any level, turned on or
@@ -137,6 +138,8 @@ export const DEFAULTS = Object.freeze({
     plans: VIP_SUBS.map((p) => ({ productId: p.productId, days: p.days, visible: true, label: LABEL[p.days] ?? `${p.days} Gün`, tl: p.tl, was: WAS[p.days] ?? 0 })),
     perks: [perk('visitors'), perk('hide_levels')],
   },
+  // Lv.1–15; Lv.1 starts at 0 (every room has a level). Only the points: what each level opens is the rooms' own rules.
+  room: { levels: ROOM_XP_THRESHOLDS.map((points, i) => ({ level: i + 1, points })) },
 });
 
 // --- Checking a document the panel sends -----------------------------------------------------------------------
@@ -297,6 +300,21 @@ export function validate(system, input) {
     if (!out.some((p) => p.visible)) throw bad('En az bir abonelik paketi görünür olmalı');
     return { plans: out, perks: perksOf('sub', doc.perks, 1, 1) };
   }
+  if (system === 'room') {
+    const levels = listOf(doc.levels, 'Seviye');
+    if (levels.length !== ROOM_XP_THRESHOLDS.length) throw bad(`Oda Lv.1–${ROOM_XP_THRESHOLDS.length} olmak üzere ${ROOM_XP_THRESHOLDS.length} seviyedir`);
+    let prev = -1;
+    return {
+      levels: levels.map((l, i) => {
+        const points = int(obj(l)?.points, 0, LIMITS.points);
+        if (points === null) throw bad(`Oda Lv.${i + 1}: XP 0 ile ${LIMITS.points.toLocaleString('tr-TR')} arasında tam sayı olmalı`);
+        if (i === 0 && points !== 0) throw bad("Oda Lv.1 0 XP'dir (her oda en az Lv.1)");
+        if (points <= prev) throw bad(`Oda Lv.${i + 1} XP'si bir öncekinden büyük olmalı`);
+        prev = points;
+        return { level: i + 1, points };
+      }),
+    };
+  }
   throw bad('Bilinmeyen seviye sistemi');
 }
 
@@ -380,6 +398,10 @@ export const svipLevel = (xp, docs = snap.docs) => highest(docs.vip.levels, Numb
 export const vipLevelOf = (svipXp, nobleTier, docs = snap.docs) => svipLevel(svipXp, docs);
 export const wealthLevel = (points, docs = snap.docs) => highest(docs.wealth.levels, Number(points) || 0);
 export const charmLevel = (points, docs = snap.docs) => highest(docs.charm.levels, Number(points) || 0);
+/** A room's level (1–15) by its owner's room XP (rooms.mjs roomLevel). */
+export const roomLevelOf = (xp, docs = snap.docs) => Math.max(1, highest(docs.room.levels, Number(xp) || 0));
+/** The XP each room level starts at, Lv.1 first (15 values). */
+export const roomPoints = (docs = snap.docs) => docs.room.levels.map((l) => l.points);
 /** The points `level` starts at in `system` (vip, wealth, charm); 0 below the first. */
 export const pointsAt = (system, level, docs = snap.docs) => docs[system].levels.find((l) => l.level === level)?.points ?? (level <= 0 ? 0 : docs[system].levels.at(-1).points);
 /** The top level's points (test servers put admins there, test-admin.mjs). */
@@ -461,5 +483,7 @@ export function levelsPayload() {
     wealth: { points: d.wealth.levels.map((l) => l.points), groups: d.wealth.groups, perks: shown(d.wealth.perks), decay: decay(d.wealth.decay) },
     charm: { points: d.charm.levels.map((l) => l.points), groups: d.charm.groups, perks: shown(d.charm.perks), decay: decay(d.charm.decay) },
     sub: { plans: d.sub.plans.filter((p) => p.visible).map(({ productId, days, label, tl, was }) => ({ productId, days, label, tl, was })), perks: shown(d.sub.perks) },
+    // Lv.1–15's XP (an app from 4 Dec 2026 draws its room level screens with them; older ones keep their table).
+    room: { points: roomPoints(d) },
   };
 }

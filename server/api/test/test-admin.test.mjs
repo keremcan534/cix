@@ -1,17 +1,14 @@
 // The test server (ALLOW_TEST_TOPUP=1) puts admin accounts at the top of everything (test-admin.mjs, index.mjs
 // fillTestAdmin): millions of coins, SVIP 10, the top rank and room level, the last Cömertlik and Yankı levels. An
 // ordinary account gets none of it.
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SVIP_XP, svipLevel } from '../catalog.mjs';
+import { ROOM_XP_THRESHOLDS, SVIP_XP, svipLevel } from '../catalog.mjs';
 import { CHARM_XP, WEALTH_XP } from '../profile-rules.mjs';
 import { startApi } from './harness.mjs';
 
-// rooms.mjs needs the voice server's keys at import, so its last room-level step is read from the source.
-const ROOM_TOP = Number(/ROOM_XP_THRESHOLDS = \[[^\]]*?([\d_]+)\]/.exec(fs.readFileSync(path.join(import.meta.dirname, '..', 'rooms.mjs'), 'utf8'))[1].replaceAll('_', ''));
+const ROOM_TOP = ROOM_XP_THRESHOLDS.at(-1);
 
 const h = startApi({ TEST_ADMIN_MAX: undefined, LEVELS_CACHE_MS: '0' });
 const { call } = h;
