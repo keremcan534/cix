@@ -12,6 +12,7 @@ import { Art, type ArtName } from '@/components/Art';
 import { GiftArt } from '@/components/GiftArt';
 import { ArtText, ROOM_ICON_ART, ROOM_THEME_ART, ROOM_TYPE_ART, roomLevelArt } from '@/components/RoomArt';
 import type { ModLog } from '@/components/room/community';
+import { ServerModLog } from '@/components/room/server-modlog';
 import type { RoomLook } from '@/components/room/decor';
 import { RoomMembersSection } from '@/components/room/members';
 import { PkPoints, SeatReactionOf, type SeatReactions } from '@/components/room/parts';
@@ -841,6 +842,7 @@ export function RoomSettingsScreen({
   look,
   bossCfg = BOSS_SEAT_DEFAULTS,
   info,
+  serverLogRoom,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -873,6 +875,8 @@ export function RoomSettingsScreen({
   look?: RoomLook;
   /** The Patron koltuğu's numbers (a server room: as the server says; the demo: lib/patron-seat's defaults). */
   bossCfg?: BossCfg;
+  /** A server room: Oda günlüğü shows the server's log of every staff member (components/room/server-modlog). */
+  serverLogRoom?: string;
 }) {
   const [picker, setPicker] = useState<Picker>(null);
   const close = () => setPicker(null);
@@ -1164,13 +1168,19 @@ export function RoomSettingsScreen({
       </BottomSheet>
 
       <BottomSheet visible={picker === 'log'} onClose={close} title="Oda günlüğü">
-        {modLog.length === 0 && <Text style={styles.dim}>Bu oturumda kayıt yok. Susturma, indirme, çıkarma, yönetici atama ve ayar değişiklikleri burada görünür.</Text>}
-        {modLog.map((l) => (
-          <Text key={l.id} style={styles.dim}>
-            {l.time} · {l.actor} · {l.action} → {l.target}
-            {l.reason ? ` (${l.reason})` : ''}
-          </Text>
-        ))}
+        {serverLogRoom ? (
+          visible && picker === 'log' && <ServerModLog key={serverLogRoom} roomId={serverLogRoom} />
+        ) : (
+          <>
+            {modLog.length === 0 && <Text style={styles.dim}>Bu oturumda kayıt yok. Susturma, indirme, çıkarma, yönetici atama ve ayar değişiklikleri burada görünür.</Text>}
+            {modLog.map((l) => (
+              <Text key={l.id} style={styles.dim}>
+                {l.time} · {l.actor} · {l.action} → {l.target}
+                {l.reason ? ` (${l.reason})` : ''}
+              </Text>
+            ))}
+          </>
+        )}
       </BottomSheet>
 
       </MotionCover>

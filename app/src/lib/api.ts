@@ -885,6 +885,9 @@ export type RoomMemberRow = UserCard & { role: 'owner' | 'super' | 'admin' | 'me
 export type RoomMemberPage = { rows: RoomMemberRow[]; counts: Record<RoomMemberFilter, number>; nextOffset: number | null; canManage: boolean };
 export const roomMemberList = (room: string, filter: RoomMemberFilter, offset = 0) =>
   call<RoomMemberPage>('GET', `/api/rooms/members/list?room=${encodeURIComponent(room)}&filter=${filter}&offset=${offset}`);
+/** A room's Moderasyon geçmişi (server/api/room-modlog.mjs): owner, admins and platform staff; read by lib/room-modlog. */
+export const roomModlog = (room: string, before: string | null = null) =>
+  call<unknown>('GET', `/api/room/modlog?room=${encodeURIComponent(room)}${before ? `&before=${encodeURIComponent(before)}` : ''}`);
 /** Following a room (server/api/room-follow.mjs): the follow is on the room's account, so it stays when the room
  *  closes and opens again. `followedRooms`: open ones first, then the closed ones (`closed`). */
 export type RoomFollowAnswer = { following: boolean; followers: number };

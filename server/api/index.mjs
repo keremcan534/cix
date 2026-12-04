@@ -135,6 +135,7 @@ import { eventRoutes, startEventSweep, stopEventSweep } from './events.mjs';
 import { roomSocialRoutes } from './room-social.mjs';
 import { startTables, stopTables, tableRoutes } from './tables.mjs';
 import { roomFollowRoutes } from './room-follow.mjs';
+import { roomModlogRoutes } from './room-modlog.mjs';
 import { roomMemberRoutes } from './room-members.mjs';
 import { roomOwnerRoutes } from './room-owner.mjs';
 import { roomContribRoutes } from './room-contrib.mjs';
@@ -444,6 +445,7 @@ const routes = {
   ...roomSocialRoutes,
   ...tableRoutes,
   ...roomFollowRoutes,
+  ...roomModlogRoutes,
   ...roomMemberRoutes,
   ...roomOwnerRoutes,
   ...roomContribRoutes,

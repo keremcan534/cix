@@ -15,6 +15,13 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 4 Aralık 2026: oda kaydı, odalar sıralaması
+
+- **Moderasyon geçmişi ve Oda günlüğü (gerçek odada):** artık yalnız bu telefonun bu ziyaretteki işlemlerini değil, sunucunun tuttuğu kaydı gösteriyor: odadaki tüm yetkililerin işlemleri, en yeni önce, 50'şer satır, "Daha fazla" ile devamı. Her satırda saat, yapan (adı ve ID'si), ne yaptığı ve kime. Yalnız oda sahibi ve yöneticiler görür. Platform ekibinin işlemi "Similar Club ekibi" diye görünür. Yeni kayda giren işlemler: yönetici ve DJ atama/alma, mikrofon kilidi, kuyruk reddi, üyelik kabul/ret, ayar değişikliği, odayı kapatma (eskiden kayda girmiyordu; bu güncellemeden önceki bu işlemler listede yok). Eski APK'da değişiklik yok. Telefonda denenmeli.
+- **Sıralama › Odalar (gerçek sunucu):** Günlük/Haftalık/Aylık seçenekleri bu sekmede kalktı; ölçüt "Şu an odada" yazıyor. Sayı odada şu an olan kişi sayısıdır. Döneme göre tekil ziyaretçi sayısı sunucuda yok (eskiden yanlışlıkla "Tekil katılımcı" yazıyordu ve üç dönem aynı listeyi gösteriyordu).
+
+---
+
 ## 3 Aralık 2026: masa, sıralama, profil, bonus
 
 - **Oyun masası, Okey, Pişti, Batak:** yeni görünüm. Telefonda denenmeli.

@@ -24,6 +24,7 @@ import { HttpError, auth, blockedBetween, db, env, limit, readJson, userId } fro
 import { live } from './live-settings.mjs';
 import { announceRoom, roomPacket } from './live.mjs';
 import { roomNumbers, rulesOf } from './room-rules.mjs';
+import { audit } from './sanctions.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { liveKitName, roomLevel, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
 
@@ -192,7 +193,10 @@ export const bossSeatRoutes = {
       if (room.owner !== me.id) throw new HttpError(403, 'Patron koltuğuna oturtmayı yalnızca oda sahibi yapar');
       if (rules.bossMode !== 'invite') throw new HttpError(409, 'Otomatik modda koltuğa hediyeyle oturulur');
       if (b.action === 'clear') {
-        if (!(await clearBoss(room.id, 'removed'))) throw new HttpError(409, 'Patron koltuğu zaten boş');
+        const was = await clearBoss(room.id, 'removed');
+        if (!was) throw new HttpError(409, 'Patron koltuğu zaten boş');
+        // The room's Moderasyon geçmişi (room-modlog.mjs).
+        await audit(db, { actor: me.id, role: 'room_owner', action: 'room_boss_clear', target: was, detail: { room: room.id } });
       } else {
         const target = userId(b.user);
         if (!(await db.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [target])).rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı');
@@ -208,6 +212,7 @@ export const bossSeatRoutes = {
         const events = was && was !== target ? [{ event: r.rows[0].sitting ? 'removed' : 'expired', user: was }] : [];
         if (was !== target) events.push({ event: 'sat', user: target });
         await announceBoss(room.id, events);
+        if (was !== target) await audit(db, { actor: me.id, role: 'room_owner', action: 'room_boss_seat', target, detail: { room: room.id } });
       }
     }
     const [fresh] = await withVoiceCounts([await roomRow(room.id)]);
