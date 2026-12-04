@@ -86,7 +86,7 @@ export function smsPerHourOf(e = env) {
   return Number.isSafeInteger(n) && n >= 0 ? n : 300;
 }
 /** SMS codes can go out: a provider is set (SMS_PROVIDER) and the hourly cap is not 0. */
-export const smsOnOf = (e = env, cap = smsPerHourOf(e)) => ['netgsm', 'twilio', 'log'].includes(e.SMS_PROVIDER ?? '') && cap > 0;
+export const smsOnOf = (e = env, cap = smsPerHourOf(e)) => ['netgsm', 'twilio', 'twilio-verify', 'log'].includes(e.SMS_PROVIDER ?? '') && cap > 0;
 /** Signing in with a phone number by SMS: only with PHONE_SIGN_IN=1 as well (a checked phone is otherwise just a badge). */
 export const phoneSignInOf = (e = env, cap = smsPerHourOf(e)) => e.PHONE_SIGN_IN === '1' && smsOnOf(e, cap);
 export function signInOf(e = env, cap = smsPerHourOf(e)) {
