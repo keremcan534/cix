@@ -47,12 +47,16 @@
 //                                    Every gift and call minute carries agency_ref (the streamer's agency at that
 //                                    moment, as agency-lib.mjs calcEvent finds it; null: none) and, when play money
 //                                    paid for it (test coins, a test or sandbox purchase's gifts), play_money: true
-//   Çantam gift (backpack.mjs)     → bonus_grant `ledger-<id>-canta` (canta_hediyesi) to the sender + gift: nobody
-//                                    paid coins for it, the bag gave them
+//   Çantam gift (backpack.mjs)     → bonus_grant `ledger-<id>-canta` (canta_hediyesi) to the sender + gift with
+//                                    commission: false: nobody paid coins for it, the bag gave them, and the app pays
+//                                    no agency commission on it
 //   in-app spend (VIP, store…)     → coin_spend (VIP yükseltme koruma dönemi: vip_uzatma)
 //   store refund                   → refund of that purchase (chargeback when Google said so), coins_recovered: what it
 //                                    took back; each gift diamond row it took back → gift_reversal of that gift or
-//                                    paid minute (not of play money: the panel booked no earning for it)
+//                                    paid minute (not of play money: the panel booked no earning for it); the part of
+//                                    a gift it could not take back (its diamonds had unlocked, or were spent) while the
+//                                    app took the agency's commission on it back → commission_reversal
+//                                    `refund-<purchase>-k<lock>` (only the agency and BD shares go back), from the purchase
 //   test or sandbox purchase taken back → coin_spend test_satin_alma_iadesi (it came as a promotion)
 //   API game bet given back (gp:…) → bonus_grant oyun_bahis_iadesi with original_key: the stake's coin_spend (its
 //                                    detail.stake), which the panel nets out of the game's revenue
@@ -127,8 +131,10 @@ export function eventsOf(r) {
       const gift = { ...base, type: 'gift', sender_ref: r.counterparty, publisher_ref: r.user_id, coins: amount, gift_ref: r.gift_id ?? 'aktarim', room_ref: r.gift_room ?? null, ...earning };
       if (r.reason.startsWith('Hediye alındı')) return [gift];
       // A gift from Çantam (backpack.mjs): no coins paid for it. To the panel the bag gave the sender its value first.
+      // The app pays no agency commission on it (agency-lib.mjs income type 'bonus', off by default): commission: false
+      // tells the panel to book the streamer's earning without agency or BD shares.
       if (r.reason.startsWith('Çanta hediyesi alındı'))
-        return [{ type: 'bonus_grant', idempotency_key: `ledger-${r.id}-canta`, occurred_at: at, user_ref: r.counterparty, coins: amount, campaign_ref: 'canta_hediyesi' }, gift];
+        return [{ type: 'bonus_grant', idempotency_key: `ledger-${r.id}-canta`, occurred_at: at, user_ref: r.counterparty, coins: amount, campaign_ref: 'canta_hediyesi' }, { ...gift, commission: false }];
     }
     return [];
   }
@@ -263,6 +269,40 @@ function originalOf(r) {
   return null;
 }
 
+/**
+ * The part of each refunded gift (lock k) a store refund could not take back, while the app still took the agency's
+ * commission on it back (jeton.mjs refundPurchase: a 'refund' income event `refund:<purchase>:<lock>` for every lock,
+ * diamonds taken back or not): the panel's agency and BD shares of that gift go back too, the streamer's earning stays
+ * (she keeps those diamonds). Null when nothing is left to send (all taken back: that went as gift_reversal; play money;
+ * a gift never sent as an earning).
+ */
+export function commissionReversalOf(k, purchase, at) {
+  const left = Number(k.amount) - Number(k.taken ?? 0);
+  const original = originalOf(k);
+  if (left <= 0 || !original || k.o_play === true) return null;
+  return { type: 'commission_reversal', idempotency_key: `refund-${purchase}-k${k.id}`, occurred_at: at, original_key: original, coins: left, reason: 'refund' };
+}
+
+/** The commission_reversal events of refunded purchase `purchase` (commissionReversalOf), read when its refund is sent. */
+async function commissionReversals(purchase, at) {
+  const r = await db.query(
+    `WITH RECURSIVE t AS (SELECT id FROM coin_lots WHERE purchase_id = $1::bigint
+                          UNION ALL SELECT l.id FROM coin_lots l JOIN t ON l.source_lot = t.id)
+     SELECT k.id, k.amount, coalesce(-tk.amount, 0) AS taken, o.id AS o_id, o.reason AS o_reason, op.id AS op_id, op.detail AS op_detail,
+            (o.id IS NOT NULL AND ${playOf('o.detail')}) OR (op.id IS NOT NULL AND ${playOf('op.detail')}) AS o_play
+       FROM diamond_locks k
+       -- Only where the app's agency side took something back (or will: pending); none for a streamer with no agency.
+       JOIN income_events ie ON ie.source_ref = 'refund:' || $1::text || ':' || k.id AND ie.source_type = 'refund' AND ie.calc_status IN ('pending', 'done')
+       LEFT JOIN ledger tk ON tk.user_id = k.user_id AND tk.currency = 'diamond' AND tk.ref = 'refund:' || $1::text || ':d' || k.id
+       LEFT JOIN ledger o ON o.user_id = k.user_id AND o.currency = 'diamond' AND o.ref = k.ref || '-in'
+       LEFT JOIN ledger op ON op.user_id = k.sender AND op.currency = 'coin' AND op.ref = k.ref
+      WHERE k.coin_lot IN (SELECT id FROM t)
+      ORDER BY k.id`,
+    [String(purchase)],
+  );
+  return r.rows.map((k) => commissionReversalOf(k, purchase, at)).filter(Boolean);
+}
+
 /** Posts events; returns the panel's per-event results. Throws when the panel can't be reached or says no. */
 async function post(events) {
   const r = await fetch(URL_, {
@@ -377,8 +417,9 @@ export async function syncOnce() {
     for (const e of eventsOf(r)) if (!seen.has(e.idempotency_key)) (seen.add(e.idempotency_key), batch.push({ e, ledgerId: r.id }));
   for (const p of refundsDue) {
     if (p.sandbox || !STORE[p.platform]) continue;
-    const e = refundOf(p.id, new Date(p.refunded_at).toISOString(), p.refund_kind, p.refund_coins);
-    if (!seen.has(e.idempotency_key)) (seen.add(e.idempotency_key), batch.push({ e, ledgerId: null }));
+    const at = new Date(p.refunded_at).toISOString();
+    for (const e of [refundOf(p.id, at, p.refund_kind, p.refund_coins), ...(await commissionReversals(p.id, at))])
+      if (!seen.has(e.idempotency_key)) (seen.add(e.idempotency_key), batch.push({ e, ledgerId: null }));
   }
   for (const q of queued) if (!seen.has(q.event.idempotency_key)) (seen.add(q.event.idempotency_key), batch.push({ e: q.event, ledgerId: null }));
   if (batch.length) {
