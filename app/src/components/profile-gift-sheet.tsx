@@ -78,7 +78,7 @@ export function ProfileGiftSheet({
         ? { title: `VIP ${gift.minSvip} gerekli`, disabled: true }
         : short
           ? { title: 'Jeton yükle', onPress: goWallet }
-          : { title: `Gönder · ${fmt(gift.price)}`, onPress: send };
+          : { title: gift.price ? `Gönder · ${fmt(gift.price)}` : 'Ücretsiz gönder', onPress: send };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
@@ -115,7 +115,7 @@ export function ProfileGiftSheet({
                 style={s.tileWrap}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
-                accessibilityLabel={`${g.name}, ${fmt(g.price)} jeton${lock ? `, VIP ${g.minSvip} gerekli` : ''}`}
+                accessibilityLabel={`${g.name}, ${g.price ? `${fmt(g.price)} jeton` : 'ücretsiz'}${lock ? `, VIP ${g.minSvip} gerekli` : ''}`}
               >
                 <View style={[s.tile, on && s.tileOn]}>
                   <View style={s.tileArtBox}>
@@ -131,6 +131,10 @@ export function ProfileGiftSheet({
                       <Ionicons name="lock-closed" size={10} color={colors.gold} />
                       <Text style={s.lockText}>VIP {g.minSvip}</Text>
                     </View>
+                  ) : !g.price ? (
+                    <Text style={s.tilePrice} numberOfLines={1}>
+                      Ücretsiz
+                    </Text>
                   ) : (
                     <View style={s.priceRow}>
                       <Icon3D name="coin" size={12} />

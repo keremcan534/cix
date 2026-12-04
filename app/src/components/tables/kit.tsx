@@ -32,18 +32,25 @@ export function useMoment(key: string | null, ms: number) {
   return key !== null && key !== gone;
 }
 
-/** Seconds left until `endsAt` (this phone's clock); null with no clock. */
+/**
+ * Seconds left until `endsAt` (this phone's clock); null with no clock. It wakes once a second, just as the number
+ * changes, and stops at 0: whoever uses it is drawn again only for a new number (it used to be twice a second, for the
+ * same number, and with it the whole table).
+ */
 export function useSecondsLeft(endsAt: number | null) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (endsAt === null) return;
-    const tick = () => setNow(Date.now());
-    const first = setTimeout(tick, 0);
-    const t = setInterval(tick, 500);
-    return () => {
-      clearTimeout(first);
-      clearInterval(t);
+    let t: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      const ms = endsAt - at;
+      // Just past the next whole second left.
+      if (ms > 0) t = setTimeout(tick, (ms % 1000 || 1000) + 8);
     };
+    t = setTimeout(tick, 0);
+    return () => clearTimeout(t);
   }, [endsAt]);
   return endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000));
 }
@@ -167,65 +174,108 @@ export function BotFace({ seat, size }: { seat: number; size: number }) {
 }
 
 const FACE = 56;
-/** Seat `seat` of the table: the face with the turn's ring, the name, the points, and what the game adds (`note`). */
-export function Seat({ t, seat, note, badge, onSit, size = FACE }: { t: GameTable; seat: number; note?: string | null; badge?: ReactNode; onSit?: ((seat: number) => void) | null; size?: number }) {
-  const { fx } = useTableFx();
-  const who = t.seats[seat];
-  const mine = seat === t.mySeat;
+/** What a place at the table shows: plain values, so a place is drawn again only when its own changed. */
+export type SeatView = {
+  game: GameId;
+  seat: number;
+  /** null: nobody (before the first hand). */
+  who: { name: string; bot: boolean; avatarUrl: string | null } | null;
+  mine: boolean;
+  active: boolean;
+  won: boolean;
+  endsAt: number | null;
+  turnMs: number;
+  score: number;
+};
+/** Seat `seat` of table `t`, as a place shows it. */
+export function seatView(t: GameTable, seat: number): SeatView {
+  const s = t.seats[seat];
   const active = t.status === 'playing' && t.turn === seat;
-  const won = t.status === 'over' && t.winners.includes(seat);
-  const endsAt = active ? t.endsAt : null;
-  const left = useSecondsLeft(endsAt);
-  const breath = useBreath(active || won, fx);
-  const light = TONE[t.game].light;
-  const ring = left !== null && left <= 5 ? '#FF5A5F' : won ? GOLD.base : light;
-  if (!who) {
-    return (
-      <PressableScale style={k.seat} disabled={!onSit} onPress={() => onSit?.(seat)} accessibilityRole="button" accessibilityLabel={onSit ? `${seat + 1}. koltuğa otur` : `${seat + 1}. koltuk boş`}>
-        <View style={[k.empty, { width: size, height: size, borderRadius: size / 2 }]}>
-          <Ionicons name={onSit ? 'add' : 'person-outline'} size={size * 0.46} color={GOLD.base} />
-        </View>
-        <View style={k.plate}>
-          <Text style={k.name}>{onSit ? 'Otur' : 'Boş'}</Text>
-        </View>
-      </PressableScale>
-    );
-  }
-  const takeBot = who.bot && !!onSit;
-  return (
-    <Pressable style={k.seat} disabled={!takeBot} onPress={() => onSit?.(seat)} accessibilityLabel={`${mine ? 'Sen' : who.name}${active ? ', sıra onda' : ''}, ${t.scores[seat]} puan${takeBot ? ', yerine otur' : ''}`}>
-      <View style={{ width: size, height: size }}>
-        {(active || won) && <Animated.View pointerEvents="none" style={[k.halo, { borderRadius: size, boxShadow: `0 0 18px 3px ${ring}`, opacity: breath }]} />}
-        <LinearGradient colors={RIM} locations={[0, 0.3, 0.75, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ width: size, height: size, borderRadius: size / 2, padding: 3 }}>
-          {who.bot ? (
-            <BotFace seat={seat} size={size - 6} />
-          ) : (
-            <Photo uri={who.avatarUrl ?? undefined} kind="face" style={{ flex: 1, borderRadius: size / 2, backgroundColor: colors.cardAlt }} />
-          )}
-        </LinearGradient>
-        {active && <TurnRing size={size} color={ring} endsAt={endsAt} total={t.turnMs} />}
-        {active && left !== null && left <= 10 && (
-          <View style={[k.secs, { backgroundColor: ring }]}>
-            <Text style={k.secsText}>{left}</Text>
-          </View>
-        )}
-        {won && (
-          <View style={k.cup}>
-            <Ionicons name="trophy" size={12} color={GOLD.ink} />
-          </View>
-        )}
-        {badge ? <View style={k.badge}>{badge}</View> : null}
-      </View>
-      <View style={[k.plate, active && { borderColor: ring }]}>
-        <Text style={k.name} numberOfLines={1}>
-          {mine ? 'Sen' : who.name}
-        </Text>
-        <Text style={k.score}>{signed(t.scores[seat])}</Text>
-      </View>
-      {takeBot ? <Text style={[k.note, { color: GOLD.light }]}>Yerine otur</Text> : note ? <Text style={k.note}>{note}</Text> : null}
-    </Pressable>
-  );
+  return {
+    game: t.game,
+    seat,
+    who: s ? { name: s.name, bot: s.bot, avatarUrl: s.avatarUrl } : null,
+    mine: seat === t.mySeat,
+    active,
+    won: t.status === 'over' && t.winners.includes(seat),
+    endsAt: active ? t.endsAt : null,
+    turnMs: t.turnMs,
+    score: t.scores[seat] ?? 0,
+  };
 }
+const sameWho = (a: SeatView['who'], b: SeatView['who']) => a === b || (!!a && !!b && a.name === b.name && a.bot === b.bot && a.avatarUrl === b.avatarUrl);
+
+/** A place at the table: the face with the turn's ring, the name, the points, and what the game adds (`note`). */
+export const Seat = memo(
+  function Seat({ v, note, badge, onSit, size = FACE }: { v: SeatView; note?: string | null; badge?: ReactNode; onSit?: ((seat: number) => void) | null; size?: number }) {
+    const { fx } = useTableFx();
+    const { seat, who, mine, active, won, endsAt } = v;
+    const left = useSecondsLeft(endsAt);
+    const breath = useBreath(active || won, fx);
+    const light = TONE[v.game].light;
+    const ring = left !== null && left <= 5 ? '#FF5A5F' : won ? GOLD.base : light;
+    if (!who) {
+      return (
+        <PressableScale style={k.seat} disabled={!onSit} onPress={() => onSit?.(seat)} accessibilityRole="button" accessibilityLabel={onSit ? `${seat + 1}. koltuğa otur` : `${seat + 1}. koltuk boş`}>
+          <View style={[k.empty, { width: size, height: size, borderRadius: size / 2 }]}>
+            <Ionicons name={onSit ? 'add' : 'person-outline'} size={size * 0.46} color={GOLD.base} />
+          </View>
+          <View style={k.plate}>
+            <Text style={k.name}>{onSit ? 'Otur' : 'Boş'}</Text>
+          </View>
+        </PressableScale>
+      );
+    }
+    const takeBot = who.bot && !!onSit;
+    return (
+      <Pressable style={k.seat} disabled={!takeBot} onPress={() => onSit?.(seat)} accessibilityLabel={`${mine ? 'Sen' : who.name}${active ? ', sıra onda' : ''}, ${v.score} puan${takeBot ? ', yerine otur' : ''}`}>
+        <View style={{ width: size, height: size }}>
+          {(active || won) && <Animated.View pointerEvents="none" style={[k.halo, { borderRadius: size, boxShadow: `0 0 18px 3px ${ring}`, opacity: breath }]} />}
+          <LinearGradient colors={RIM} locations={[0, 0.3, 0.75, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ width: size, height: size, borderRadius: size / 2, padding: 3 }}>
+            {who.bot ? (
+              <BotFace seat={seat} size={size - 6} />
+            ) : (
+              <Photo uri={who.avatarUrl ?? undefined} kind="face" style={{ flex: 1, borderRadius: size / 2, backgroundColor: colors.cardAlt }} />
+            )}
+          </LinearGradient>
+          {active && <TurnRing size={size} color={ring} endsAt={endsAt} total={v.turnMs} />}
+          {active && left !== null && left <= 10 && (
+            <View style={[k.secs, { backgroundColor: ring }]}>
+              <Text style={k.secsText}>{left}</Text>
+            </View>
+          )}
+          {won && (
+            <View style={k.cup}>
+              <Ionicons name="trophy" size={12} color={GOLD.ink} />
+            </View>
+          )}
+          {badge ? <View style={k.badge}>{badge}</View> : null}
+        </View>
+        <View style={[k.plate, active && { borderColor: ring }]}>
+          <Text style={k.name} numberOfLines={1}>
+            {mine ? 'Sen' : who.name}
+          </Text>
+          <Text style={k.score}>{signed(v.score)}</Text>
+        </View>
+        {takeBot ? <Text style={[k.note, { color: GOLD.light }]}>Yerine otur</Text> : note ? <Text style={k.note}>{note}</Text> : null}
+      </Pressable>
+    );
+  },
+  (a, b) =>
+    a.note === b.note &&
+    a.badge === b.badge &&
+    a.onSit === b.onSit &&
+    a.size === b.size &&
+    a.v.game === b.v.game &&
+    a.v.seat === b.v.seat &&
+    sameWho(a.v.who, b.v.who) &&
+    a.v.mine === b.v.mine &&
+    a.v.active === b.v.active &&
+    a.v.won === b.v.won &&
+    a.v.endsAt === b.v.endsAt &&
+    a.v.turnMs === b.v.turnMs &&
+    a.v.score === b.v.score,
+);
 
 // --- Buttons ------------------------------------------------------------------------------------------------------------
 export function GoldButton({ label, icon, onPress, disabled, style, small }: { label: string; icon?: keyof typeof Ionicons.glyphMap; onPress: () => void; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean }) {

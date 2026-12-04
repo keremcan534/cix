@@ -90,7 +90,7 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
   });
 
   test('oda kapakları (seviyeleriyle) ve temalar sunucudakiyle aynı', () => {
-    assert.deepEqual(server.ROOM_COVERS, ROOM_BACKGROUNDS.map((b) => ({ id: b.id, minLevel: b.minLevel })));
+    assert.deepEqual(server.ROOM_COVERS, ROOM_BACKGROUNDS.map((b) => ({ id: b.id, name: b.name, minLevel: b.minLevel })));
     assert.deepEqual(server.ROOM_THEMES, ROOM_THEMES.map((t) => t.id));
     assert.equal(roomCoverUrl('bg3'), 'https://picsum.photos/seed/sea/600/400');
     assert.equal(roomCoverUrl(null), '');

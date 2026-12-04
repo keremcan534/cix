@@ -21,6 +21,7 @@ import { customGiftsRev } from './custom-gifts.mjs';
 import { emojiRev } from './emoji.mjs';
 import { levelsRev } from './levels.mjs';
 import { shopItemsRev } from './shop-items.mjs';
+import { roomBgsRev } from './room-bgs.mjs';
 import { markKindsRev } from './mark-kinds.mjs';
 import { bondLooksRev } from './bond-looks.mjs';
 import { FEATURES, OFF_MESSAGE, configOf, listOf } from './live-registry.mjs';
@@ -124,6 +125,6 @@ export const configRoutes = {
     // .env's switched-off features first, in .env's order, then the live ones.
     // roomRules: the SimilarClub notice on entering a room (Canlı ayarlar › Odalar); an older app ignores it.
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + markKindsRev() + bondLooksRev(), ...signInOf(env, s.otpPerHour) };
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + markKindsRev() + bondLooksRev() + roomBgsRev(), ...signInOf(env, s.otpPerHour) };
   },
 };

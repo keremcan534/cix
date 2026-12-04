@@ -1,10 +1,10 @@
 // Oda Süslemesi (the picture behind a server room's stage) and Oda Kapağı (the picture on the room's card in lists).
 // They are two things: the background is free, paid or the owner's own picture; the cover is a free upload.
 //
-//   GET  /api/rooms/decor?room=                                → { decor }                       (owner or Süper Yönetici)
+//   GET  /api/rooms/decor?room=[&bgs=2]                        → { decor }                       (owner or Süper Yönetici)
 //   POST /api/rooms/decor/pick   { room, pick: 'free', bgId }  → { room, decor }   bgId: a free background, null = the theme's stage
 //   POST /api/rooms/decor/pick   { room, pick: 'custom' | sku } → { room, decor }  what the owner has: their picture, a paid one
-//   POST /api/rooms/decor/buy    { room, sku, price, ref }     → { user, replay, room, decor }   (owner; a paid background)
+//   POST /api/rooms/decor/buy    { room, sku, price, days?, bgs?, ref } → { user, replay, room, decor }   (owner; a paid background)
 //   POST /api/rooms/decor/custom { room, url, price?, ref? }   → { user?, replay?, charged, room, decor }   (owner)
 //   POST /api/rooms/decor/custom/remove { room }               → { room, decor }                 (owner)
 //   POST /api/rooms/cover        { room, url | null }          → { room }                        (owner or Süper Yönetici)
@@ -14,9 +14,17 @@
 //
 // Who: the owner or a Süper Yönetici picks what the room shows and changes the cover (the rule the room's name
 // and bulletin have); only the owner pays, and only the owner uploads, replaces or removes their own picture.
-// Ücretsiz: catalog.mjs ROOM_COVERS, each opened by the room's level, kept on the room (rooms.bg_id).
-// Ücretli: catalog.mjs ROOM_BGS, bought for a term and owned like a shop item (economy.mjs entitlements, kind
-//   'roombg'): a re-buy adds to the term, a store refund takes the item back, account deletion revokes it.
+// Ücretsiz: room-bgs.mjs (the app's catalog.mjs ROOM_COVERS as the panel has them, and the panel's own), each opened by
+//   the room's level, kept on the room (rooms.bg_id).
+// Ücretli: room-bgs.mjs (the app's catalog.mjs ROOM_BGS as the panel has them, and the panel's own), bought for a
+//   term (or for good) and owned like a shop item (economy.mjs entitlements, kind 'roombg'): a re-buy adds to the
+//   term, a store refund takes the item back, account deletion revokes it, the panel deleting it refunds the rest.
+// Older APKs (no bgs=2): their settings list only the app's own backgrounds they draw (the free ones as before, the
+//   paid ones with a term), with the server's names, prices and days, which they show and send back; a purchase
+//   that names no price, or a background they couldn't have shown (an admin's, one for good), is update_required.
+//   The new app (bgs=2) gets every background with its name, picture and days (null: for good) and sends the days it
+//   showed too: a moved price or term is price_changed. The room's `background` carries the picture's address when
+//   the background has one (an older app reads `url` only for the owner's own picture, so it draws its compiled art).
 // Özel: the owner pays the live price (5.000 jeton) and their own picture is the room's background for the live
 //   number of days (30). In that time they replace it without paying again (3 a minute, CUSTOM_CHANGES a day) and may
 //   remove it. A picture staff take down for breaking the rules ends the term with it, without a refund.
@@ -26,13 +34,13 @@
 // What was paid for belongs to the owner, not to one room (room_decor): it follows them into a room they open again.
 // There is no automatic check of what a picture shows: people report the room and staff remove the picture here.
 // Kept: room_decor while the account exists (the picture as above); deleted with the account (eraseDecor).
-import { ROOM_BGS, ROOM_COVERS } from './catalog.mjs';
 import { HttpError, UUID, auth, claimRef, db, env, limit, once, readJson, text } from './core.mjs';
 import { grantInTx, statusOf } from './economy.mjs';
 import { assertOn } from './features.mjs';
 import { announceRoom } from './live.mjs';
 import { live } from './live-settings.mjs';
 import { keyOf, removeFiles, verifyUpload } from './media.mjs';
+import { allRoomBgs, appRoomBg, buyLock, freeRoomBg, paidRoomBg, roomBgItem, roomBgUrl } from './room-bgs.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { liveKitName, rankOf, roomLevel, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
 import { audit } from './sanctions.mjs';
@@ -45,8 +53,7 @@ export const CUSTOM_CHANGES = 10;
 const fmt = (n) => n.toLocaleString('tr-TR');
 const err = (status, message, code, extra = {}) => Object.assign(new HttpError(status, message), { extra: { code, ...extra } });
 
-/** Whether a paid background may be bought now: its picture is in the released app, or this server sells them all. */
-const onSale = (item) => item.sale || env.ROOM_BG_PREVIEW === '1';
+const updateRequired = () => err(409, 'Bu süslemeyi almak için uygulamayı güncelle', 'update_required');
 
 /**
  * What every phone draws behind the stage of a room row read with rooms.mjs ROOM_SELECT: the owner's own picture
@@ -54,8 +61,11 @@ const onSale = (item) => item.sale || env.ROOM_BG_PREVIEW === '1';
  */
 export function backgroundOf(r) {
   if (r.bg_pick === 'custom' && r.bg_custom_url && r.bg_custom_live) return { kind: 'custom', id: null, url: r.bg_custom_url, until: r.bg_custom_until };
-  if (r.bg_pick && r.bg_pick !== 'custom' && r.bg_paid_until && ROOM_BGS.has(r.bg_pick)) return { kind: 'paid', id: r.bg_pick, url: null, until: r.bg_paid_until };
-  return { kind: 'free', id: r.bg_id ?? null, url: null, until: null };
+  // Owned now: a term that runs (bg_paid_until) or one for good (bg_paid). `url`: the background's picture when the
+  // panel gave it one (null: the app's own art).
+  if (r.bg_pick && r.bg_pick !== 'custom' && (r.bg_paid || r.bg_paid_until) && paidRoomBg(r.bg_pick)) return { kind: 'paid', id: r.bg_pick, url: roomBgUrl(r.bg_pick), until: r.bg_paid_until ?? null };
+  const id = r.bg_id ?? null;
+  return { kind: 'free', id, url: id ? roomBgUrl(id) : null, until: null };
 }
 /** The same as everyone reads it with the room: what to draw, without when the owner's term ends (that is the
  *  settings' business, for those who may change it). */
@@ -86,8 +96,12 @@ async function announceOwner(owner) {
   for (const r of (await db.query('SELECT id FROM rooms WHERE owner = $1 AND closed_at IS NULL', [owner])).rows) announceRoom(liveKitName(r.id));
 }
 
-/** Oda Süslemesi and Oda Kapağı as the room's settings show them: what is chosen, what may be chosen, the prices. */
-async function decorOf(room, rank) {
+/**
+ * Oda Süslemesi and Oda Kapağı as the room's settings show them: what is chosen, what may be chosen, the prices.
+ * `full` (bgs=2, the new app): every background with its name, picture and days (null: for good) and whether the
+ * owner has it; else (an older app) only the app's own it draws, as it always read them.
+ */
+async function decorOf(room, rank, full = false) {
   const s = live();
   const d = await decorRow(room.owner);
   const st = await statusOf(db, room.owner);
@@ -102,10 +116,18 @@ async function decorOf(room, rank) {
     bgId: room.bg_id ?? null,
     pick: d?.pick ?? null,
     showing: backgroundOf(room),
-    free: ROOM_COVERS.map((c) => ({ id: c.id, minLevel: c.minLevel, open: level >= c.minLevel })),
+    free: allRoomBgs()
+      .filter((x) => x.section === 'free' && (x.sale || x.id === room.bg_id) && (full || appRoomBg(x.id)))
+      .map((x) => ({ id: x.id, minLevel: x.minLevel, open: level >= x.minLevel, ...(full ? { name: x.name, url: x.art?.url ?? null, onSale: x.sale } : {}) })),
     paid: {
       on: !s.roomDecorOff.has('paid'),
-      items: [...ROOM_BGS.values()].map((x) => ({ sku: x.sku, name: x.name, price: x.price, days: x.days, onSale: onSale(x), until: iso(st.items.get(x.sku)?.until ?? null) })),
+      items: allRoomBgs()
+        .filter((x) => x.section === 'paid' && (full || (appRoomBg(x.id) && x.days !== null)))
+        .map((x) => {
+          const has = st.items.get(x.id);
+          const base = { sku: x.id, name: x.name, price: x.price, days: x.days, onSale: x.sale, until: iso(has?.until ?? null) };
+          return full ? { ...base, owned: !!has, url: x.art?.url ?? null } : base;
+        }),
     },
     custom: {
       on: !s.roomDecorOff.has('custom'),
@@ -193,7 +215,7 @@ export const roomDecorRoutes = {
     const room = await roomRow(url.searchParams.get('room'));
     const rank = await rankOf(room, me.id);
     if (rank < SUPER) throw new HttpError(403, EDITORS);
-    return { decor: await decorOf(room, rank) };
+    return { decor: await decorOf(room, rank, url.searchParams.get('bgs') === '2') };
   },
 
   /**
@@ -205,10 +227,13 @@ export const roomDecorRoutes = {
     const me = await auth(req);
     const b = await readJson(req);
     const { room, rank } = await roomFor(me, b.room, SUPER, EDITORS);
+    const full = b.bgs === 2;
     limit(`roomedit:${me.id}`, 30, 'Çok sık değiştirdin, biraz bekle');
     if (b.pick === 'free') {
-      const c = b.bgId === null ? null : ROOM_COVERS.find((x) => x.id === b.bgId);
+      const c = b.bgId === null ? null : freeRoomBg(b.bgId);
       if (c === undefined) throw new HttpError(400, 'Geçersiz süsleme');
+      // Taken off the list: the rooms that show it keep it, nobody picks it again.
+      if (c && !c.sale && room.bg_id !== c.id) throw new HttpError(409, 'Bu süsleme artık sunulmuyor');
       if (c && roomLevel(room.owner_room_xp ?? 0) < c.minLevel) throw new HttpError(403, `Bu süsleme Lv.${c.minLevel} odada açılır`);
       await db.query('UPDATE rooms SET bg_id = $2 WHERE id = $1', [room.id, c ? c.id : null]);
       await db.query('UPDATE room_decor SET pick = NULL, updated_at = now() WHERE owner = $1 AND pick IS NOT NULL', [room.owner]);
@@ -217,43 +242,65 @@ export const roomDecorRoutes = {
       if (!d?.custom_live || !d.custom_url) throw new HttpError(409, 'Özel süsleme yok ya da süresi doldu');
       await db.query("UPDATE room_decor SET pick = 'custom', updated_at = now() WHERE owner = $1", [room.owner]);
     } else {
-      const item = typeof b.pick === 'string' ? ROOM_BGS.get(b.pick) : undefined;
+      const item = paidRoomBg(b.pick);
       if (!item) throw new HttpError(400, 'Geçersiz süsleme');
-      if (!(await statusOf(db, room.owner)).items.has(item.sku)) throw new HttpError(403, 'Bu süsleme oda sahibinde yok ya da süresi doldu');
-      await db.query('INSERT INTO room_decor (owner, pick) VALUES ($1, $2) ON CONFLICT (owner) DO UPDATE SET pick = $2, updated_at = now()', [room.owner, item.sku]);
+      if (!(await statusOf(db, room.owner)).items.has(item.id)) throw new HttpError(403, 'Bu süsleme oda sahibinde yok ya da süresi doldu');
+      await db.query('INSERT INTO room_decor (owner, pick) VALUES ($1, $2) ON CONFLICT (owner) DO UPDATE SET pick = $2, updated_at = now()', [room.owner, item.id]);
     }
     const fresh = await changed(room.id);
-    return { room: roomOut(fresh), decor: await decorOf(fresh, rank) };
+    return { room: roomOut(fresh), decor: await decorOf(fresh, rank, full) };
   },
 
   /**
    * The owner buys a paid background for its term, at the server's price (`price` is what the app showed), and the
    * room shows it at once. One transaction: the item, the charge and the pick land together or not at all. Reward
-   * coins may pay, as in the shop. Stops with Mağaza (features.mjs 'shop') and with its own live switch.
+   * coins may pay, as in the shop. Stops with Mağaza (features.mjs 'shop') and with its own live switch. Price 0:
+   * taken for free (nothing charged). `bgs: 2` (the new app) sends the days it showed (null: for good) too; an older
+   * app is held to the app's own backgrounds with a term (see the top).
    */
   async 'POST /api/rooms/decor/buy'(req) {
     const me = await auth(req);
     limit(`buy:${me.id}`, 30);
     const b = await readJson(req);
     const { room, rank } = await roomFor(me, b.room, OWNER, 'Ücretli süslemeyi yalnızca oda sahibi satın alır');
-    const item = typeof b.sku === 'string' ? ROOM_BGS.get(b.sku) : undefined;
-    if (!item) throw new HttpError(400, 'Geçersiz süsleme');
+    const full = b.bgs === 2;
+    const sku = typeof b.sku === 'string' ? b.sku : '';
+    // A deleted one still goes in: a retry of a purchase that went through gets its replay.
+    if (!paidRoomBg(sku) && !appRoomBg(sku) && !/^rbg[0-9]{1,9}$/.test(sku)) throw new HttpError(400, 'Geçersiz süsleme');
     assertOn('shop');
     if (live().roomDecorOff.has('paid')) throw err(503, 'Ücretli süslemeler şu an satışta değil', 'decor_off');
-    if (!onSale(item)) throw err(409, 'Bu süsleme yakında satışa çıkacak', 'not_on_sale');
     const out = await once(me.id, 'coin', b.ref, async (c) => {
       const u = (await c.query('SELECT coins FROM users WHERE id = $1 FOR UPDATE', [me.id])).rows[0];
       await claimRef(c, me.id, 'coin', b.ref);
-      if (!(Number.isSafeInteger(b.price) && b.price >= item.price)) throw err(409, `Fiyat değişti: şimdi ${fmt(item.price)} jeton`, 'price_changed', { price: item.price });
-      if (Number(u.coins) < item.price) throw err(409, 'Yetersiz jeton', 'insufficient');
-      await grantInTx(c, me.id, item, { ref: b.ref, source: 'buy', price: item.price });
-      await spendCoins(c, me.id, item.price, `Oda süslemesi: ${item.name} (${item.days} gün)`, b.ref, null, { use: 'items', detail: { sku: item.sku, kind: item.kind, days: item.days, room: room.id } });
-      await c.query('INSERT INTO room_decor (owner, pick) VALUES ($1, $2) ON CONFLICT (owner) DO UPDATE SET pick = $2, updated_at = now()', [me.id, item.sku]);
+      // After the ref claim (a retry of a purchase that went through gets its replay), and holding the background's
+      // row, so the panel deleting it waits for this purchase and refunds it.
+      const held = await buyLock(c, sku);
+      const x = paidRoomBg(sku);
+      if (!x || !held) throw err(409, 'Bu süsleme artık satışta değil', 'gone');
+      if (!x.sale) throw err(409, 'Bu süsleme yakında satışa çıkacak', 'not_on_sale');
+      const moved = () => err(409, `Fiyat değişti: şimdi ${fmt(x.price)} jeton, ${x.days ? `${x.days} gün` : 'süresiz'}`, 'price_changed', { price: x.price, days: x.days });
+      if (full) {
+        if (!(Number.isSafeInteger(b.price) && b.price >= x.price)) throw moved();
+        if (!(b.days === x.days || (x.days === null && b.days === null))) throw moved();
+      } else {
+        // An older app: only the app's own it draws, with a term it can show; without a price, only as it was built.
+        const base = appRoomBg(sku);
+        if (!base || base.section !== 'paid' || x.days === null) throw updateRequired();
+        if (b.price === undefined || b.price === null) {
+          if (x.price !== base.price || x.days !== base.days) throw updateRequired();
+        } else if (!(Number.isSafeInteger(b.price) && b.price >= x.price)) throw moved();
+      }
+      if (Number(u.coins) < x.price) throw err(409, 'Yetersiz jeton', 'insufficient');
+      const item = roomBgItem(x);
+      await grantInTx(c, me.id, item, { ref: b.ref, source: 'buy', price: x.price });
+      if (x.price > 0)
+        await spendCoins(c, me.id, x.price, `Oda süslemesi: ${x.name} (${x.days ? `${x.days} gün` : 'süresiz'})`, b.ref, null, { use: 'items', detail: { sku: x.id, kind: 'roombg', days: x.days, room: room.id } });
+      await c.query('INSERT INTO room_decor (owner, pick) VALUES ($1, $2) ON CONFLICT (owner) DO UPDATE SET pick = $2, updated_at = now()', [me.id, x.id]);
     });
     // once() keys on (person, coin, ref), shared with gifts and the shop: only this background's buy is its replay.
-    if (out.replay && !(await db.query('SELECT 1 FROM entitlements WHERE user_id = $1 AND ref = $2 AND sku = $3', [me.id, b.ref, item.sku])).rowCount) throw new HttpError(409, 'Geçersiz istek kimliği');
+    if (out.replay && !(await db.query('SELECT 1 FROM entitlements WHERE user_id = $1 AND ref = $2 AND sku = $3', [me.id, b.ref, sku])).rowCount) throw new HttpError(409, 'Geçersiz istek kimliği');
     const fresh = await changed(room.id);
-    return { ...out, room: roomOut(fresh), decor: await decorOf(fresh, rank) };
+    return { ...out, room: roomOut(fresh), decor: await decorOf(fresh, rank, full) };
   },
 
   /**
@@ -322,7 +369,7 @@ export const roomDecorRoutes = {
     // The picture this one replaced (also one left from a term that ended before the sweep came by).
     if (before?.custom_url && before.custom_url !== url && !out.replay) removeFiles([before.custom_url], me.id);
     const fresh = await changed(room.id);
-    return { ...out, room: roomOut(fresh), decor: await decorOf(fresh, rank) };
+    return { ...out, room: roomOut(fresh), decor: await decorOf(fresh, rank, b.bgs === 2) };
   },
 
   /** The owner takes their picture off: the file is deleted, the room is back on its free background. The term
@@ -339,7 +386,7 @@ export const roomDecorRoutes = {
     );
     if (r.rows[0]?.url) removeFiles([r.rows[0].url], me.id);
     const fresh = await changed(room.id);
-    return { room: roomOut(fresh), decor: await decorOf(fresh, rank) };
+    return { room: roomOut(fresh), decor: await decorOf(fresh, rank, b.bgs === 2) };
   },
 
   /**

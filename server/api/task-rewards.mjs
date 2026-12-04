@@ -26,7 +26,7 @@ async function rules() {
   return cache.rules;
 }
 const forget = () => (cache = { at: 0, rules: [] });
-const termOf = (item, days) => (item.days === null ? null : (days ?? item.days));
+const termOf = (item, days) => (item.kind === 'sticker' ? null : (days ?? item.days));
 
 /** What `task` gives as items now, as the app shows them: { sku, kind, name, days } (days null: for good). */
 export async function taskItems(task) {

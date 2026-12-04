@@ -69,7 +69,10 @@ describe('panel#7: kimse kendi ödemesine karar veremez', () => {
     assert.equal((await panel('GET', '/api/admin/withdrawals?status=pending', undefined, { ...WHO, appUsers: 'bozuk' }))[0], 200);
     // Someone else decides it.
     ok(await panel('POST', '/api/admin/withdrawals/start', { id: w.id }), 'başkası ödemeye alır');
-    ok(await panel('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı' }), 'başkası öder');
+    // Two people (withdraw_two_person): the panel user who started it can't mark it paid; a second one does.
+    const [ss, sj] = await panel('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı' });
+    assert.deepEqual([ss, sj.code], [409, 'same_actor'], sj.error);
+    ok(await panel('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: true, note: 'Havale yapıldı' }, WHO), 'başkası öder');
   });
 
   test('ajans: sahibi, yayıncısı ya da çalışanı olduğu ajansın ödemesine, düzeltmesine, gelirine karar veremez', async () => {

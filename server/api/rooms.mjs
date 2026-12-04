@@ -129,7 +129,9 @@ const SELECT = `SELECT r.*, u.name AS owner_name, u.avatar_url AS owner_avatar, 
                        (SELECT count(*) FROM room_presence p WHERE p.room = 'oda-' || r.id::text) AS listeners,
                        d.pick AS bg_pick, d.custom_url AS bg_custom_url, d.custom_until AS bg_custom_until, d.custom_until > now() AS bg_custom_live,
                        (SELECT max(e.ends_at) FROM entitlements e WHERE e.user_id = r.owner AND e.kind = 'roombg' AND e.sku = d.pick
-                           AND e.revoked_at IS NULL AND e.starts_at <= now() AND e.ends_at > now()) AS bg_paid_until
+                           AND e.revoked_at IS NULL AND e.starts_at <= now() AND e.ends_at > now()) AS bg_paid_until,
+                       EXISTS (SELECT 1 FROM entitlements e WHERE e.user_id = r.owner AND e.kind = 'roombg' AND e.sku = d.pick
+                           AND e.revoked_at IS NULL AND e.starts_at <= now() AND e.ends_at IS NULL) AS bg_paid
                   FROM rooms r JOIN users u ON u.id = r.owner LEFT JOIN users b ON b.id = r.boss_id LEFT JOIN room_decor d ON d.owner = r.owner`;
 
 /**
@@ -618,7 +620,8 @@ export const roomRoutes = {
     const me = await auth(req);
     const room = await roomRow((await readJson(req)).id);
     if (room.owner !== me.id) throw new HttpError(403, 'Odayı yalnızca sahibi kapatabilir');
-    await db.query('UPDATE rooms SET closed_at = now() WHERE id = $1 AND closed_at IS NULL', [room.id]);
+    const r = await db.query('UPDATE rooms SET closed_at = now() WHERE id = $1 AND closed_at IS NULL', [room.id]);
+    if (r.rowCount) await audit(db, { actor: me.id, role: 'room_owner', action: 'room_close', detail: { room: room.id } });
     // An Odalar arası PK with this room ends, and the other room hears it (pk-cross.mjs).
     await endCrossPkOfRoom(room.id);
     // Its running event ends and the ones still to come are cancelled (events.mjs).
@@ -687,6 +690,22 @@ export const roomRoutes = {
     // The hash includes the room id, as when the room is opened with a password.
     if (password !== undefined) await db.query('UPDATE rooms SET password_hash = $2 WHERE id = $1', [room.id, password && sha(`room:${room.id}:${password}`)]);
     const queueChanged = micQueue !== !!room.mic_queue;
+    // The room's Moderasyon geçmişi (room-modlog.mjs): what changed, never the password or the texts themselves.
+    const changed = [
+      title !== room.title && 'title',
+      announcement !== room.announcement && 'announcement',
+      password !== undefined && 'password',
+      micCount !== room.mic_count && 'micCount',
+      layoutId !== room.layout_id && 'layoutId',
+      queueChanged && 'micQueue',
+      coverId !== (room.cover_id ?? null) && 'coverId',
+      theme !== (room.theme ?? 'chat') && 'theme',
+      giftEffects !== (room.gift_effects !== false) && 'giftEffects',
+      roomType !== room.room_type && 'roomType',
+    ].filter(Boolean);
+    const rulesChanged = Object.keys(rules).filter((k) => JSON.stringify(rules[k]) !== JSON.stringify(rulesBefore[k]));
+    if (changed.length || rulesChanged.length)
+      await audit(db, { actor: me.id, role: roleOfRank(rank), action: 'room_settings', detail: { room: room.id, changed, rules: rulesChanged, ...(password !== undefined ? { locked: !!password } : {}) } });
     if (stage || queueChanged) await pushRoomMeta(room.id);
     // The phones in the room read it again: new mics or layout, a new cover, theme, type, gift effects or rules.
     if (stage || look || b.rules !== undefined) announceRoom(liveKitName(room.id));
@@ -706,22 +725,32 @@ export const roomRoutes = {
     if (room.owner !== me.id) throw new HttpError(403, 'Yönetici yalnızca oda sahibince atanır');
     if (target === me.id) throw new HttpError(400, 'Oda sahibi zaten yetkili');
     if (b.admin === false) {
-      await db.query('DELETE FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
+      const r = await db.query('DELETE FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
+      if (r.rowCount) await audit(db, { actor: me.id, role: 'room_owner', action: 'room_admin_remove', target, detail: { room: room.id } });
       // Every phone in the room reads who runs it again, so the rank is gone at once (not at their next read).
       announceRoom(liveKitName(room.id));
       return { admin: false, super: false };
     }
     if (b.super !== undefined && typeof b.super !== 'boolean') throw new HttpError(400, 'Süper Yönetici açık ya da kapalı olmalı');
     await mustExist(target);
-    // super left out: an admin keeps the rank they have (a new one starts as Yönetici).
-    const r = await db.query(
+    // super left out: an admin keeps the rank they have (a new one starts as Yönetici). The upsert itself says what
+    // changed: a row only when it was inserted (xmax = 0) or its rank really moved (checked on the locked row), so a
+    // double tap logs one 'room_admin_add' and an unchanged rank logs nothing.
+    const up = await db.query(
       `INSERT INTO room_admins (room_id, user_id, super) VALUES ($1, $2, coalesce($3::boolean, false))
-       ON CONFLICT (room_id, user_id) DO UPDATE SET super = coalesce($3::boolean, room_admins.super) RETURNING super`,
+       ON CONFLICT (room_id, user_id) DO UPDATE SET super = coalesce($3::boolean, room_admins.super)
+        WHERE room_admins.super IS DISTINCT FROM coalesce($3::boolean, room_admins.super)
+       RETURNING super, (xmax = 0) AS inserted`,
       [room.id, target, b.super ?? null],
     );
+    const changed = up.rows[0] ?? null;
+    const r = changed ? up : await db.query('SELECT super FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
+    if (!r.rows[0]) throw new HttpError(409, 'Yönetici değişti, tekrar dene');
     // An admin plays music anyway: no DJ seat kept for them (and so out of DJ modu, dj-live.mjs, which is the DJs').
     const wasDj = (await db.query('DELETE FROM room_djs WHERE room_id = $1 AND user_id = $2', [room.id, target])).rowCount > 0;
     if (wasDj) endDjLive(room.id, target);
+    if (changed)
+      await audit(db, { actor: me.id, role: 'room_owner', action: changed.inserted ? 'room_admin_add' : 'room_admin_rank', target, detail: { room: room.id, super: changed.super } });
     announceRoom(liveKitName(room.id));
     return { admin: true, super: r.rows[0].super };
   },
@@ -949,13 +978,16 @@ export const roomRoutes = {
     if (!mayManageMembers(rulesOf(room.rules), await rankOf(room, me.id))) throw new HttpError(403, 'Üyeleri yönetme yetkin yok');
     const had = (await db.query('SELECT status FROM room_members WHERE room_id = $1 AND user_id = $2', [room.id, target])).rows[0]?.status;
     if (had !== 'pending') throw new HttpError(404, 'Bekleyen başvuru yok');
+    const role = roleOfRank(await rankOf(room, me.id));
     if (!b.accept) {
       await db.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [room.id, target]);
+      await audit(db, { actor: me.id, role, action: 'room_member_refuse', target, detail: { room: room.id } });
       return { status: null };
     }
     const cap = memberCap(roomLevel(room.owner_room_xp ?? 0));
     if ((await memberCount(room.id)) >= cap) throw new HttpError(403, `Üye kapasitesi dolu (${cap.toLocaleString('tr-TR')})`);
     await db.query("UPDATE room_members SET status = 'member', created_at = now(), seen_at = now() WHERE room_id = $1 AND user_id = $2", [room.id, target]);
+    await audit(db, { actor: me.id, role, action: 'room_member_accept', target, detail: { room: room.id } });
     refreshRoomVoices(room.id, target);
     return { status: 'member' };
   },
@@ -1020,6 +1052,9 @@ export const roomRoutes = {
         [room.id, seat],
       );
       await pushRoomMeta(room.id);
+      // Only a lock that changed goes into the Moderasyon geçmişi (room-modlog.mjs).
+      const was = (room.locked_seats ?? []).map(Number).includes(seat);
+      if (was !== (b.action === 'lock')) await audit(db, { actor: me.id, role: roleOfRank(rank), action: b.action === 'lock' ? 'room_seat_lock' : 'room_seat_unlock', detail: { room: room.id, seat } });
       return { lockedSeats: r.rows[0].locked_seats.map(Number) };
     }
     throw new HttpError(400, 'Geçersiz işlem');
@@ -1068,6 +1103,7 @@ export const roomRoutes = {
       } else {
         await drop(target);
         await pushRoomMeta(room.id);
+        await audit(db, { actor: me.id, role: roleOfRank(rank), action: 'room_queue_reject', target, detail: { room: room.id } });
       }
       return { queue: await queueOf(room.id) };
     }

@@ -73,7 +73,8 @@ describe('Finans paneli API’de', () => {
     const acct = (await q('SELECT name, role, deleted_at IS NOT NULL AS hidden FROM users WHERE id = $1', [ME])).rows[0];
     assert.deepEqual(acct, { name: 'Finance Control · Ayşe Finans', role: 'admin', hidden: true });
     // Every panel change is also a 'panel.request' row, and so is a refusal; a plain read is not.
-    const [bad] = await panel('POST', '/api/admin/gifts/update', { id: created.gift.id, price: 0 });
+    // Since 4 Dec 2026 price 0 is a free gift; a negative price is still a refusal.
+    const [bad] = await panel('POST', '/api/admin/gifts/update', { id: created.gift.id, price: -1 });
     assert.equal(bad, 400);
     const rows = await lastPanelRows(3);
     assert.deepEqual(rows[0], { method: 'POST', path: '/api/admin/gifts/update', status: 400, panelUser: WHO });

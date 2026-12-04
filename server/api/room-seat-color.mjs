@@ -77,7 +77,7 @@ export const roomSeatColorRoutes = {
         const now = seatItem(color.sku);
         if (!now?.enabled) throw new HttpError(400, `${color.name} artık satılmıyor; başka bir renk seç`);
         shownOk(b, now);
-        await spendCoins(c, me.id, now.price, `Koltuk rengi: ${now.name}`, b.ref, null, { detail: { room: room.id, seatColor: now.sku, ...(now.days ? { days: now.days } : {}) } });
+        if (now.price > 0) await spendCoins(c, me.id, now.price, `Koltuk rengi: ${now.name}`, b.ref, null, { detail: { room: room.id, seatColor: now.sku, ...(now.days ? { days: now.days } : {}) } });
         // A color bought before and run out is bought again; one the room still has (two buys at once) is refused.
         const r = await c.query(
           `INSERT INTO room_seat_colors (room_id, color, buyer, price, ref, ends_at) VALUES ($1, $2, $3, $4, $5, $6)

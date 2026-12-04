@@ -15,7 +15,7 @@ import { ROOMS, USERS, type User } from '@/data/mock';
 import { makeStyles } from '@/theme';
 import { goBack } from '@/lib/nav';
 import { Photo } from '@/components/photo';
-import { periodLabel } from '@/lib/tr';
+import { boardCaption, showsPeriods } from '@/lib/leaderboard-caption';
 import { agencyRankings, rankings, roomXpRankings, type AgencyRankingRow, type RankingRow, type RoomXpRow } from '@/lib/api';
 import { liveMode, rememberUser, roomOf, toLocal, toServer, useServerRooms } from '@/lib/live';
 import { useLooks } from '@/lib/live/looks';
@@ -157,19 +157,22 @@ export default function Leaderboard() {
           </Pressable>
         )}
       </ScrollView>
-      <View style={styles.periods}>
-        {PERIOD_KEYS.map((p) => {
-          const on = period === p;
-          return (
-            <Pressable key={p} onPress={() => setPeriod(p)} hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }} style={styles.periodItem} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <Text style={[styles.period, on && styles.periodActive]}>{p === 'daily' ? 'Günlük' : p === 'weekly' ? 'Haftalık' : 'Aylık'}</Text>
-              <View style={[styles.periodBar, on && styles.periodBarOn]} />
-            </Pressable>
-          );
-        })}
-      </View>
+      {/* A live build's Odalar board is the people in each room now: no period to pick (lib/leaderboard-caption). */}
+      {showsPeriods(live, board) && (
+        <View style={styles.periods}>
+          {PERIOD_KEYS.map((p) => {
+            const on = period === p;
+            return (
+              <Pressable key={p} onPress={() => setPeriod(p)} hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }} style={styles.periodItem} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+                <Text style={[styles.period, on && styles.periodActive]}>{p === 'daily' ? 'Günlük' : p === 'weekly' ? 'Haftalık' : 'Aylık'}</Text>
+                <View style={[styles.periodBar, on && styles.periodBarOn]} />
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
       <Text style={styles.how}>
-        {periodLabel(period)} · Ölçüt: {info.how} · İade edilen hediyeler ve sahte etkileşimler hariç
+        {boardCaption(live, board, info.how, period)}
       </Text>
 
       <FlatList

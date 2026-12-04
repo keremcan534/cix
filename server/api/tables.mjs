@@ -165,11 +165,11 @@ function watching(roomId) {
   return [...m.keys()];
 }
 
-/** Tells the phones, after the change is saved; best effort, never slows or fails the request. */
-async function tell(row, brief) {
+/** Tells the phones, after the change is saved; best effort, never slows or fails the request. `base`: shared(row), when the caller has it. */
+async function tell(row, brief, base) {
   const name = liveKitName(row.room_id);
   if (brief) roomPacket(name, { type: 'gtable', room: row.room_id, version: Number(row.version), brief: briefOf(row) });
-  const base = await shared(db, row);
+  base ??= await shared(db, row);
   const seated = row.state.seats;
   seated.forEach((uid, seat) => uid && roomPacketTo(name, [uid], { type: 'gtable', room: row.room_id, version: base.version, table: forSeat(base, row, seat) }));
   const others = watching(row.room_id).filter((uid) => !seated.includes(uid));
@@ -180,14 +180,14 @@ const tellGone = (roomId) => {
   roomPacket(liveKitName(roomId), { type: 'gtable', room: roomId, version: Date.now(), brief: null });
 };
 /** After a change: the packets and the next clock. `row` null: the table is gone. */
-function changed(roomId, row, brief) {
+function changed(roomId, row, brief, base) {
   if (!row) {
     disarm(roomId);
     tellGone(roomId);
     return;
   }
   arm(row);
-  tell(row, brief).catch((e) => console.error('table packets', roomId, String(e).slice(0, 200)));
+  tell(row, brief, base).catch((e) => console.error('table packets', roomId, String(e).slice(0, 200)));
 }
 
 // --- The clocks ------------------------------------------------------------------------------------------------------
@@ -294,9 +294,11 @@ export const tableRoutes = {
       if (!tableOptions(b.game, b.options)) no(400, 'Geçersiz oyun ayarı');
     }
     const out = await tx((c) => act(c, me.id, room.id, staff, b));
-    if (!out.same) changed(room.id, out.row, out.brief);
+    // One read of the seats' names for the packets and this answer (it used to be one each).
+    const base = out.row ? await shared(db, out.row) : null;
+    if (!out.same) changed(room.id, out.row, out.brief, base);
     if (out.row && b.action !== 'leave') watch(room.id, me.id);
-    return { brief: briefOf(out.row ?? null), table: out.row ? forSeat(await shared(db, out.row), out.row, out.row.state.seats.indexOf(me.id)) : null };
+    return { brief: briefOf(out.row ?? null), table: out.row ? forSeat(base, out.row, out.row.state.seats.indexOf(me.id)) : null };
   },
 };
 

@@ -69,12 +69,15 @@ async function settings(q = db) {
   return kept.cur;
 }
 
-/** A shop item a prize may name now: a frame, entry effect, bubble or wave on the shelf (shop-items.mjs), or a ride the app sells. */
+/**
+ * A shop item a prize may name now: a frame, entry effect, bubble or wave (shop-items.mjs), or one of the app's rides,
+ * on sale or not (owners, 4 Dec 2026: an item kept off the shelf may be a prize only the rocket gives).
+ */
 export function prizeItem(sku) {
   const x = shopItem(sku);
-  if (x) return x.enabled && PRIZE_ITEM_KINDS.includes(x.kind) ? x : undefined;
+  if (x) return PRIZE_ITEM_KINDS.includes(x.kind) ? x : undefined;
   const c = SHOP.get(sku);
-  return c && c.kind === 'ride' && !SHOP_PAUSED.has(sku) ? c : undefined;
+  return c && c.kind === 'ride' ? c : undefined;
 }
 /** The item a won prize gives, on the shelf or not (whoever has it still wears it); undefined once it is deleted. */
 const paidItem = (sku) => shopItem(sku) ?? (SHOP.get(sku)?.kind === 'ride' ? SHOP.get(sku) : undefined);
@@ -382,11 +385,11 @@ async function admin(req) {
   if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
   return u;
 }
-/** The shop items a prize may be, for the panel's list: on the shelf now. */
+/** The shop items a prize may be, for the panel's list; `onSale` false: off the shelf (a prize only the rocket gives). */
 const prizeItems = () => [
-  ...allShopItems().filter((x) => x.enabled && PRIZE_ITEM_KINDS.includes(x.kind)),
-  ...[...SHOP.values()].filter((x) => x.kind === 'ride' && !SHOP_PAUSED.has(x.sku)),
-].map((x) => ({ sku: x.sku, kind: x.kind, name: x.name }));
+  ...allShopItems().filter((x) => PRIZE_ITEM_KINDS.includes(x.kind)).map((x) => ({ ...x, onSale: !!x.enabled })),
+  ...[...SHOP.values()].filter((x) => x.kind === 'ride').map((x) => ({ ...x, onSale: !SHOP_PAUSED.has(x.sku) })),
+].map((x) => ({ sku: x.sku, kind: x.kind, name: x.name, onSale: x.onSale }));
 
 export const roomRocketRoutes = {
   /**

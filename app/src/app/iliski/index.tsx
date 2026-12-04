@@ -219,7 +219,13 @@ function Center() {
 
                 {rel.recent.length > 0 && (
                   <View style={styles.card}>
-                    <Text style={styles.cardTitle}>Son kazanılan deneyim</Text>
+                    <View style={styles.cardHead}>
+                      <Text style={[styles.cardTitle, { flex: 1 }]}>Son kazanılan deneyim</Text>
+                      {/* Every row, page by page (iliski/gecmis, GET /api/relationships/xp). */}
+                      <Pressable onPress={() => router.push('/iliski/gecmis')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Tüm deneyim geçmişi">
+                        <Text style={styles.allLink}>Tüm geçmiş ›</Text>
+                      </Pressable>
+                    </View>
                     {rel.recent.slice(0, 8).map((e) => (
                       <View key={e.id} style={styles.xpRow}>
                         <View style={[styles.xpDot, e.xp < 0 && { backgroundColor: '#FF7A82' }]} />
@@ -625,6 +631,8 @@ const useStyles = makeStyles(({ colors, ink }) => ({
   srcIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: ink(0.08) },
   srcLabel: { color: colors.text, fontWeight: '700', fontSize: 13.5 },
   srcValue: { color: colors.gold, fontWeight: '800', fontSize: 13 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  allLink: { color: '#FF8FC0', fontWeight: '800', fontSize: 13 },
   xpRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 5 },
   xpDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#FF8FC0' },
   xpLabel: { color: colors.text, fontSize: 13.5, flex: 1 },

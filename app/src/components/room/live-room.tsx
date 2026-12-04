@@ -4294,6 +4294,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           vipLevel={Math.max(svipLevel, GATES.roomLock(nobleTier) ? 1 : 0)}
           maxMics={maxMics}
           modLog={modLog}
+          serverLogRoom={real ? id : undefined}
           bans={real ? (staff.bans ?? []).map((b) => ({ userId: b.uid, until: banLeft(b.until) })) : bans}
           botOn={real ? botOn : settings.roomBot}
           setBot={(v) => (real ? saveLook({ rules: { bot: v } }, v ? 'Oda botunu açtı' : 'Oda botunu kapattı') : setSetting('roomBot', v))}
@@ -4514,7 +4515,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         entryFx={roomEntryFx}
         setEntryFx={(v) => (real ? saveLook({ rules: { entryEffects: v } }, `Odada giriş efektlerini ${v === 'all' ? 'açtı' : v === 'light' ? 'hafif yaptı' : 'kapattı'}`) : setDemoEntryFx(v))}
       />
-      <ModerationSheet visible={panel === 'mod'} onClose={closePanel} log={modLog} slowMode={real ? !!liveRules?.slowMode : slowMode} setSlowMode={(v) => (real ? saveLook({ rules: { slowMode: v } }, v ? 'Yavaş modu açtı' : 'Yavaş modu kapattı') : (setSlowMode(v), logMod(v ? 'Yavaş modu açtı' : 'Yavaş modu kapattı', 'Oda')))} words={real ? (liveRules?.words ?? []) : words} setWords={(w) => (real ? saveLook({ rules: { words: w } }, 'Kelime filtresini değiştirdi') : setWords(w))} bans={real ? (staff.bans ?? []).map((b) => ({ userId: b.uid, until: banLeft(b.until) })) : bans} sample={!liveMode()} />
+      <ModerationSheet visible={panel === 'mod'} onClose={closePanel} log={modLog} serverLogRoom={real ? id : undefined} slowMode={real ? !!liveRules?.slowMode : slowMode} setSlowMode={(v) => (real ? saveLook({ rules: { slowMode: v } }, v ? 'Yavaş modu açtı' : 'Yavaş modu kapattı') : (setSlowMode(v), logMod(v ? 'Yavaş modu açtı' : 'Yavaş modu kapattı', 'Oda')))} words={real ? (liveRules?.words ?? []) : words} setWords={(w) => (real ? saveLook({ rules: { words: w } }, 'Kelime filtresini değiştirdi') : setWords(w))} bans={real ? (staff.bans ?? []).map((b) => ({ userId: b.uid, until: banLeft(b.until) })) : bans} sample={!liveMode()} />
       <ShareRoomSheet
         visible={panel === 'invite'}
         onClose={closePanel}

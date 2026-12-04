@@ -542,7 +542,7 @@ export function GiftSheet({
                 {gift.name}
               </Text>
               <Text style={g.dim} numberOfLines={1}>
-                {`${fromBag ? 'Ücretsiz' : `${fmt(gift.price)} jeton`} × ${sendCount} adet × ${targets.length} kişi`}
+                {`${fromBag || !gift.price ? 'Ücretsiz' : `${fmt(gift.price)} jeton`} × ${sendCount} adet × ${targets.length} kişi`}
                 {gift.intimacy && !fromBag ? ` · 💗 +${fmt(gift.intimacy * count)} yakınlık` : ''}
               </Text>
             </View>
@@ -673,7 +673,7 @@ function GiftTileView({
   // the important fact is never crowded out.
   // A bond gift (Bağ hediyesi) carries a chain (owners, 26 Nov 2026), so it reads as one at a glance.
   const badge = global ? 'global' : locked ? null : isBondGift(gift.id) ? 'bond' : gift.badge === '3D' ? gift.badge : null;
-  const a11y = `${gift.name}, ${stock !== undefined ? `ücretsiz, ${stock} adet` : `${fmt(gift.price)} jeton`}${global ? ', global hediye' : ''}${isBondGift(gift.id) ? ', bağ hediyesi' : ''}${locked ? `, VIP ${gift.minSvip} gerekli` : ''}${muted ? ', alıcı iz kabul etmiyor' : ''}${favorite ? ', favori' : ''}${soon ? ', yakında' : ''}`;
+  const a11y = `${gift.name}, ${stock !== undefined ? `ücretsiz, ${stock} adet` : gift.price ? `${fmt(gift.price)} jeton` : 'ücretsiz'}${global ? ', global hediye' : ''}${isBondGift(gift.id) ? ', bağ hediyesi' : ''}${locked ? `, VIP ${gift.minSvip} gerekli` : ''}${muted ? ', alıcı iz kabul etmiyor' : ''}${favorite ? ', favori' : ''}${soon ? ', yakında' : ''}`;
   const faded = locked || muted || soon;
   return (
     <Pressable onPress={() => onPick(gift)} onLongPress={() => onFav(gift.id)} delayLongPress={350} style={g.tileWrap} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={a11y} accessibilityHint="Uzun bas: favorilere ekle veya çıkar">
@@ -704,6 +704,10 @@ function GiftTileView({
         ) : stock !== undefined ? (
           <Text style={[g.tilePrice, { color: semantic.success }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             Ücretsiz · {stock}
+          </Text>
+        ) : !gift.price ? (
+          <Text style={[g.tilePrice, { color: semantic.success }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            Ücretsiz
           </Text>
         ) : (
           <View style={g.tilePriceRow}>

@@ -173,8 +173,10 @@ describe('Yönetim › Emojiler', () => {
     await ok(buy(`pack-${pack.id}`, 120), 'yeni paketi al');
     const items = (await ok(call('GET', '/api/economy', null, alice.session))).items ?? [];
     assert.ok(JSON.stringify(items).includes(`pack-${pack.id}`) || (await q('SELECT 1 FROM entitlements WHERE sku = $1', [`pack-${pack.id}`])).rowCount);
-    // Bought: it can't be deleted any more, only closed.
-    await refused(call('POST', '/api/admin/emoji/packs/delete', { id: pack.id }, admin.session), 409, /1 kişi aldı/);
+    // Since 4 Dec 2026 a bought pack is deleted too: the buyer gets what they paid back (for good: all of it).
+    const del = await ok(call('POST', '/api/admin/emoji/packs/delete', { id: pack.id }, admin.session), 'alınmış paketi sil');
+    assert.deepEqual(del.refunded, { people: 1, coins: 120 });
+    assert.equal(await packIn(pack.id), undefined);
   });
 
   test('çıkartma resmi kuralları: saydam, kare, 96–1024 px; Lottie en çok 10 sn, resimleri içinde', async () => {
