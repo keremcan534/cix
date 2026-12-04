@@ -735,7 +735,8 @@ export type DirectMessage = {
 };
 /** An event sent in a message (Etkinlik Merkezi "Arkadaşına gönder"); older servers never send it. */
 export type SharedEvent = { id: number; title: string | null; startsAt: string | null };
-export type ServerConversation = { user: UserCard; last: DirectMessage; unread: number };
+/** user.online / user.lastSeenAt: newer servers (Dec 2026), unchecked (lib/presence parses them). */
+export type ServerConversation = { user: UserCard & { online?: unknown; lastSeenAt?: unknown }; last: DirectMessage; unread: number };
 export type ServerLock = { id: number; amount: number; channel: string; channelLabel: string; unlockAt: string; createdAt: string; from: { id: string; name: string } | null; gift: { id: string; count: number } | null };
 export type ServerEarnings = { diamonds: number; withdrawable: number; locked: number; lockDays: { store: number; jeton: number }; locks: ServerLock[] };
 

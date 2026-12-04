@@ -1,8 +1,11 @@
 // Direct messages, stored on the server so they survive reinstalls and reach the other phone.
 //
 //   POST /api/messages       { to, text, image?, event?, ref } → { message, replay, price?, coins? }
-//   GET  /api/messages?with=&before=                → { messages }       (newest first, 50 per page)
+//   GET  /api/messages?with=&before=                → { messages, peer? } (newest first, 50 per page)
 //   GET  /api/conversations                         → { conversations }  (last message and unread count)
+// Online status (Dec 2026): each conversation's `user` carries `online` and `lastSeenAt`, and the newest page of a
+// thread carries `peer: { online, lastSeenAt }` for the chat's header, as far as that person (and I) show it and
+// never across a block (privacy.mjs presenceOf, one query for the list). Older apps ignore both.
 //   POST /api/messages/read  { with }               → { read }
 // Messages to or from someone either side has blocked are refused, and so are messages the recipient's "Bana
 // kimler mesaj gönderebilir?" doesn't allow (privacy.mjs dmRefusal: 403, code privacy). A new message rings the
@@ -45,7 +48,7 @@ import { checkSequence, getRules, isNumberOnly } from './contact-filter.mjs';
 import { DUP_LIMIT, DUP_MESSAGE, QUALITY_MESSAGE, checkQuality, dupKey } from './message-quality.mjs';
 import { verifyUpload } from './media.mjs';
 import { pairOf, payOneOnOne, wantsMessagePush } from './one-on-one.mjs';
-import { dmRefusal } from './privacy.mjs';
+import { dmRefusal, presenceOf } from './privacy.mjs';
 import { line } from './live-line.mjs';
 import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
@@ -343,8 +346,10 @@ export const messageRoutes = {
         ORDER BY m.id DESC LIMIT ${PAGE}`,
       [me.id, peer, Number.isSafeInteger(before) && before > 0 ? before : 0],
     );
+    // The newest page (an open chat reads it every few seconds) also says whether they are online, for the header.
+    const peerSeen = before > 0 ? null : (await presenceOf(db, me.id, [peer])).get(peer);
     // The server's clock: a reward's countdown runs against it, not the phone's.
-    return { messages: r.rows.map((m) => out(m, me.id)), serverNow: new Date().toISOString() };
+    return { messages: r.rows.map((m) => out(m, me.id)), serverNow: new Date().toISOString(), ...(peerSeen && { peer: peerSeen }) };
   },
 
   async 'GET /api/conversations'(req) {
@@ -387,8 +392,14 @@ export const messageRoutes = {
         ORDER BY m.id DESC`,
       [me.id, l.map((x) => x.peer), l.map((x) => x.id)],
     );
+    // Whether each is online now: one query for the page (privacy.mjs presenceOf), never one per row.
+    const seen = await presenceOf(db, me.id, r.rows.map((x) => x.peer));
     const conversations = r.rows
-      .map((x) => ({ user: { id: x.peer, name: x.peer_name, avatarUrl: x.peer_avatar }, last: out(x, me.id), unread: Number(x.unread) }))
+      .map((x) => ({
+        user: { id: x.peer, name: x.peer_name, avatarUrl: x.peer_avatar, ...(seen.get(x.peer) ?? { online: false, lastSeenAt: null }) },
+        last: out(x, me.id),
+        unread: Number(x.unread),
+      }))
       .sort((a, b) => b.last.id - a.last.id);
     return { conversations };
   },
