@@ -1,7 +1,8 @@
 // Global hediye on this phone (server/api/global-gifts.mjs, lib/global-gift-core): another person's global gift comes
 // on the live line, once, and joins the banner line of the room I am in (lib/broadcast, components/fx/win-banner) and
 // that room's chat as a line of its own (useGlobalGiftLines, components/room/live-room). The room it was sent in shows
-// the gift itself as before (its video, its chat line), so it gets the banner only. No video is fetched for it here.
+// the gift itself as before (its video, its chat line), so it gets the banner only; another room plays
+// the animation too, without sound, when the server says so (`fx`).
 // The server already leaves out phones of another country and anyone in a block; this phone also skips the people
 // it blocked since.
 import { useEffect, useRef } from 'react';
@@ -36,16 +37,17 @@ type Line = { id: string; system: true; kind: 'gift'; text: string };
  * The room's chat while it is open: a line for each global gift sent elsewhere ("🌍 Kaan → Artemis’e 🚀 Roket gönderdi
  * · Gece Sohbeti odasında"), none from or to someone I `blocked`. `roomId`: this room (its own gifts have their line).
  */
-export function useGlobalGiftLines(roomId: string, blocked: { has: (id: string) => boolean }, add: (line: Line) => void) {
-  const now = useRef({ add, blocked });
+export function useGlobalGiftLines(roomId: string, blocked: { has: (id: string) => boolean }, add: (line: Line) => void, play: (g: GlobalGift) => void) {
+  const now = useRef({ add, blocked, play });
   useEffect(() => {
-    now.current = { add, blocked };
+    now.current = { add, blocked, play };
   });
   useEffect(
     () =>
       onGlobalGift((g) => {
         if (g.room?.id === roomId || globalGiftBlocked(g, now.current.blocked)) return;
         now.current.add({ id: `global:${g.id}`, system: true, kind: 'gift', text: globalChatLine(g) });
+        if (g.fx) now.current.play(g);
       }),
     [roomId],
   );

@@ -20,6 +20,9 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
   sahiplerine "Eski işlem: iade" olarak döndü, eski oyun bakiyesi sıfırlandı. Böylece şans hediyesinin kazancından nakde
   giden yol ve eski oyunların kodu tamamen kalktı. Kalan şans özellikleri aşağıda: **Oda roketi** ve **jetonla oynanan
   API oyunları**.
+- **Oyun masası (2 Aralık 2026):** Okey, Pişti ve Batak geri geldi, ama **ücretsiz**: jeton, elmas, ödül yok
+  ([`MASA_OYUNLARI.md`](MASA_OYUNLARI.md)). Şans ve para sorusuna girmez; ödül eklenirse girer. Kalan iş: mağaza beyanı,
+  telefonda deneme ve yük testi.
 - **Oda roketi** (17 Kasım, `room-rocket.mjs`, [`ODA_ROKETI.md`](ODA_ROKETI.md)): odadaki hediyelerle dolan roketin ödülleri
   25 Kasım 2026'dan beri katkı sırasıyla verilir (çekiliş değil). Jeton ödülü sahibin kararıyla **normal jeton** (cüzdanda
   "Oda roketi ödülü"): hediyeyle elmasa, elmas da nakde dönebilir. **Kapalı gelir**, panelden açılır; açmadan önce avukat
@@ -177,6 +180,10 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
     çantasından geri dönmesi (çanta 30 Kasım 2026'da kaldırıldı).
   - Düzeltilen hatalar: iade ile hediyenin kilitlenmesi ve asistan payının kilidi.
   - Finans paneline giden olaylar tamamlandı.
+  - Para çekme (Aralık 2026): kur ödemeye başlarken sabitleniyor, aynı IBAN iki hesaptan aynı anda alınamıyor, panelde
+    kartlar ve sayfalama var. **Personelin iş akışı değişti:** iki kişili onay açık (varsayılan); talebi ödemeye alan
+    kişi "Ödendi"ye basamaz, başka bir yetkili basar. Yetki genişlemedi. Tek kişilik ekipte Süper yönetici Canlı
+    ayarlar › Para çekme sınırları'ndan kapatabilir.
 
 ## Sıradaki iş (önerilen sıra)
 
@@ -190,8 +197,8 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
 ## Akıcılık (25 Kasım 2026, sahipler "çoğu yerde kasma var" dedi)
 
 Kod taraması yapıldı (telefonda ölçülmedi). Yapılanlar:
-- Arkada kalan ekranlar ve görünmeyen sekmeler donduruluyor (`freezeOnBlur`): uygulamanın ortak durumu sık değişiyor
-  (jeton, mesaj, odanın saniyeleri) ve yığındaki her ekran görünmeden yeniden çiziliyordu.
+- Arkada kalan ekranlar ve görünmeyen sekmeler dondurulmak istendi (`freezeOnBlur`). **Bu hiç çalışmadı:** Expo Router'ın
+  bu sürümü (SDK 58) ayarı yok sayıyor. 3 Aralık 2026'da kendi yöntemimizle yapıldı (aşağıda).
 - İnternetten gelen fotoğraflar çizildiği boyda açılıyor (`resizeMethod="resize"`): 800 piksellik oda kapağı 84 dp
   kutuda, 640 piksellik yüz 44 dp halkada tam boy açılıyordu.
 - Odalar listesi 6 saniyede bir okunuyor; artık değişmeyen oda satırı yeniden çizilmiyor, hiç değişmeyen liste ekranı
@@ -201,9 +208,60 @@ Kod taraması yapıldı (telefonda ölçülmedi). Yapılanlar:
 26 Kasım 2026'daki ikinci tur (oyun ekranları ve kazanç gösterileri) eski oyunlar içindi; oyunlar 28 Kasım 2026'da
 APK'dan çıktı, 30 Kasım 2026'da sunucudan silindi.
 
-Kalanlar (sonraki iş, daha büyük): ortak durumun (`store.tsx`, 144 kullanıcı) parçalara bölünmesi; oda ekranında
-koltukların ve sohbetin yalnız kendi değişikliğinde çizilmesi (4.800 satırlık tek bileşen, konuşma her değiştiğinde
-hepsi çiziliyor); fotoğraflar için `expo-image` ve sunucudan küçük boy; cüzdandaki sürekli çalışan Skia efekti.
+Kalanlar (sonraki iş, daha büyük): ortak durumun (`store.tsx`, 144 kullanıcı) parçalara bölünmesi; fotoğraflar için
+`expo-image` ve sunucudan küçük boy.
+
+### 3 Aralık 2026: ölçülerek yapılan tur (yeni APK)
+
+Bu kez Android'de (bilgisayardaki sanal telefonda) ölçüldü. Bulunanlar ve yapılanlar:
+
+- **Süsler ekranı hiç rahat bırakmıyordu.** Her çerçeve, hale, kalp ve parıltı kendi döngüsünü çalıştırıyordu; ekran boş
+  dururken bile saniyede 60 kez yeniden çiziliyordu. Artık hepsi tek saatte, saniyede 30 adım (`lib/beat.ts`).
+  Görünmeyen yerdekiler durur (`lib/motion-scope.tsx`): başka sekme, arkada kalan ekran, küçültülmüş oda, tam ekran pencere.
+- **Arkadaki ekranlar her hediyede çiziliyordu.** Odadayken arkada duran Odalar listesi, oda kadar yük getiriyordu. Arkada
+  kalan ekran artık uygulamanın son durumunu bekler, öne gelince yetişir (`store.tsx` `HoldApp`). Arama, Hemen Tanış ve oda
+  sayfası bundan ayrı: onlar arkada da çalışır.
+- **Sayı yazmak pahalıydı.** Telefonda bir fiyatı "1.999" diye yazdırmak yaklaşık 1 ms sürüyordu; bir hediye kutusunda
+  onlarcası var. Türkçe sayı ve harf yazımı artık uygulamanın içinde (`lib/fast-tr.ts`; sonuç birebir aynı, testi var).
+- **Ses dalgaları:** çizim kitaplığındaki bir hata yüzünden her dalga hiç durmadan çiziliyordu (`fx/step-path.native.ts`).
+  Beş klasik dalga artık hafif resimlerle; çok kişi konuşunca dalgaların adımı seyrekleşir.
+- **Koltuklar, hediye kutusu, hediye gösterileri, profil fotoğrafı:** yalnız kendi değeri değişince çizilir.
+- **Hareketli çerçeve:** aynı anda en çok 6 tanesi oynar, kalanlar yavaşça nefes alır. Biri koltuktan kalkınca sıradaki oynar.
+
+Ölçüm (aynı sanal telefon, ilk sürüm → son sürüm; işlemci yükü, %100 = bir çekirdek):
+
+| Durum | Önce | Sonra |
+| --- | --- | --- |
+| Hediye kombosuna hızlı basmak: uygulamanın beyni (JS) | 73 | 28 |
+| Aynı anda: toplam | 198 | 107 |
+| Çerçeveli, dalgalı, konuşan oda + hediye patlaması + giriş efekti | 210 | 103 |
+| Beş kişi dalgayla konuşuyor | 124 | 53 |
+| Odalar ekranı, hiç dokunmadan | 60 | 29 |
+
+Gerçek telefonda ve sahiplerin kendi hediye videolarıyla ölçülmedi.
+
+### 4 Aralık 2026: ikinci ölçülü tur (yeni APK)
+
+Aynı sanal telefonda, eski ve yeni sürüm art arda ölçüldü (8 saniye, tek koşu: yön gösterir, kesin sayı değildir):
+
+| Yer | Takılan kare, önce → sonra | İşlemci, önce → sonra |
+| --- | --- | --- |
+| Ana sayfa kayarken | 43 → 1 | %46 → %33 |
+| Oda listesi kayarken | 51 → 6 | %69 → %61 |
+| Oda dururken | 10 → 4 | %55 → %48 |
+
+- **Oda parçalara bölündü.** Hediye, efekt, kombo, sohbet ve koltuk emojisi yalnız kendi parçasını çizer (`lib/cell.ts`,
+  `components/room/room-air.tsx`). Kombo sırasında bütün oda 62 yerine 15 kez çizilir.
+- **Liste satırları tek resim olarak kayar** (`StillRow`). Yüz ve oda kapağı fotoğrafları küçük yerde 320 piksel iner
+  (`?w=320`, SUNUCU.md "Küçük fotoğraf").
+- **Hareketli Rütbe çerçeveleri tek resimden oynar:** altı çerçevede işlemci %41–64'ten %24–26'ya indi.
+- **Hediye videosu** en çok 720 piksel genişlikte boyanır (video zaten 540). Biterken kod çözücüyü kapatma işi ana iş
+  parçacığından çıktı.
+- **Uygulama 25 MB küçüldü:** 550 resim PNG'den WebP'ye çevrildi (kalite 90). Yeni resim eklerken de WebP kullanın.
+- **Açılış:** ilk kare 0,8 saniye, kod yükü 0,65 saniye; ekranları geç yüklemek denendi, kazandırmadı, konmadı.
+
+Kalan: gerçek ve ucuz bir telefonda deneme. Test APK'sı iki işlemci türünü birlikte taşır; Play yalnız telefona gerekeni
+indirir.
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 

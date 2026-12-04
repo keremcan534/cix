@@ -12,7 +12,8 @@ DIR=/opt/similar
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y ca-certificates curl openssl iptables-persistent unattended-upgrades rclone
+# rclone and age: the backup's encrypted copy off the server (backup.sh, BACKUP_S3_BUCKET / BACKUP_AGE_RECIPIENT).
+apt-get install -y ca-certificates curl openssl iptables-persistent unattended-upgrades rclone age
 command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh
 dpkg-reconfigure -f noninteractive unattended-upgrades
 

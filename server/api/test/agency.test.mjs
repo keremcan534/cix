@@ -597,13 +597,25 @@ describe('Askı, personel, BD, ödemeler, raporlar', () => {
     assert.equal(rep.totals.events, db.n);
     const level = num((await q("SELECT coalesce(sum(amount), 0) AS s FROM agency_ledger WHERE kind = 'level'"))[0].s);
     assert.equal(rep.totals.level, level, 'haftalık seviye farkları');
-    assert.equal(rep.totals.commission, num(db.com) + level);
-    const led = (await q("SELECT sum(amount) AS s FROM agency_ledger WHERE kind IN ('direct', 'difference', 'transition', 'level')"))[0];
+    // The commission tA's gift gave T, reversed above ([Ş2-19]), counts for nothing.
+    assert.equal(rep.totals.reversal, -3500, 'ters kaydı yapılan komisyon');
+    assert.equal(rep.totals.commission, num(db.com) + level - 3500);
+    const led = (
+      await q(
+        `SELECT sum(l.amount) AS s FROM agency_ledger l LEFT JOIN agency_ledger o ON o.id = l.reverses
+          WHERE l.kind IN ('direct', 'difference', 'transition', 'level') OR (l.kind = 'reversal' AND o.kind <> 'assistant')`,
+      )
+    )[0];
     assert.equal(rep.totals.commission, num(led.s), 'rapor = defter');
-    assert.equal(rep.totals.platformKeeps, num(db.base) - num(db.com) - level);
+    // The streamers keep the whole matrah; commission and BD are paid on top (stats#37): no "left to the platform" here.
+    assert.equal(rep.totals.platformKeeps, null);
+    assert.equal(rep.totals.platformPays, num(db.base) + rep.totals.commission + rep.totals.bd);
     const sub = ok(await admin.get(`/api/admin/agency/report?sub=${S.id}`));
     const dbS = (await q('SELECT sum(agency_amount) AS own, sum(parent_amount) AS up FROM agency_commissions WHERE agency_id = $1', [S.id]))[0];
-    assert.equal(sub.bySub[0].own, num(dbS.own));
+    // Its own share with its weeks' level top-up (the 11.250 of its Bronz week above).
+    const lvS = num((await q("SELECT coalesce(sum(amount), 0) AS s FROM agency_ledger WHERE agency_id = $1 AND kind = 'level'", [S.id]))[0].s);
+    assert.ok(lvS > 0);
+    assert.equal(sub.bySub[0].own, num(dbS.own) + lvS);
     assert.equal(sub.bySub[0].toParent, num(dbS.up));
     const one = ok(await admin.get(`/api/admin/agency/report?streamer=${sC.id}`));
     assert.equal(one.totals.base, 20000 + 10000);
@@ -615,5 +627,39 @@ describe('Askı, personel, BD, ödemeler, raporlar', () => {
     assert.deepEqual([sim.level.key, sim.shares.map((x) => x.amount), sim.platformKeeps], ['bronz', [60000], 40000]);
     const few = ok(await admin.post('/api/admin/agency/simulate', { base: 100000, active: 1 }));
     assert.deepEqual([few.level.key, few.reason, few.pool], ['gonul_bagi', 'active', 35000]);
+  });
+});
+
+// Last: what it earns and reverses would move the reports above.
+describe('Aynı komisyon iki kez ters çevrilmez', () => {
+  test('iki yetkili aynı anda: biri yapar, diğeri 404 alır; toplam sıfıra iner', async () => {
+    const [owner, streamer] = await Promise.all([h.account('Ters Ajans Sahibi'), h.account('Ters Yayıncı')]);
+    const agency = ok(await admin.post('/api/admin/agency/create', { name: 'Ters Kayıt Ajansı', owner: owner.user.id })).agency;
+    await q("UPDATE agencies SET status = 'approved' WHERE id = $1", [agency.id]);
+    await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [streamer.user.id, agency.id]);
+    for (let i = 0; i < 5; i++) {
+      const k = ok(await admin.post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds: 100, ref: ref() }));
+      const both = await Promise.all([1, 2].map(() => admin.post('/api/admin/agency/commissions/reverse', { commissionId: k.commission.id, reason: 'Aynı anda' })));
+      assert.deepEqual(both.map(([st]) => st).sort(), [200, 404], JSON.stringify(both));
+    }
+    const [sum] = await q('SELECT coalesce(sum(amount), 0) AS s, count(*)::int AS n FROM agency_ledger WHERE agency_id = $1', [agency.id]);
+    assert.deepEqual([num(sum.s), sum.n], [0, 10], 'her ters kayıt bir kez');
+
+    // A payout request holds the agency's row and then its ledger rows; a reverse must not hold the ledger rows while it
+    // waits for the agency (a deadlock, found by money-fuzz-prod.test.mjs).
+    const k = ok(await admin.post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds: 100, ref: ref() }));
+    const c = await h.sql.connect();
+    let reverse;
+    try {
+      await c.query('BEGIN');
+      await c.query('SELECT 1 FROM agencies WHERE id = $1 FOR UPDATE', [agency.id]);
+      reverse = admin.post('/api/admin/agency/commissions/reverse', { commissionId: k.commission.id, reason: 'Ödeme talebiyle aynı anda' });
+      await new Promise((r) => setTimeout(r, 500));
+      await c.query('SELECT 1 FROM agency_ledger WHERE agency_id = $1 FOR UPDATE NOWAIT', [agency.id]);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+    ok(await reverse, 'talep bitince ters kayıt yapılır');
   });
 });

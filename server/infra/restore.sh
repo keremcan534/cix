@@ -40,7 +40,22 @@ before="backups/before-restore-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
 docker compose exec -T postgres pg_dump -U "$DB_USER" -d "$DB_NAME" --no-owner --no-privileges | gzip > "$before"
 echo "şimdiki hali saklandı: $before"
 docker compose stop api
+# The finance panel keys its events by ledger and purchase ids (finance-sync.mjs: ledger-<id>, purchase-<id>,
+# refund-<id>). The restored database must never hand out an id the live one already gave, or a new movement takes
+# the key of a lost one the panel still holds (refused for good, or a refund reverses someone else's purchase). So
+# the highest ids given so far are read first and the restored sequences start after them.
+seq_sql="SELECT greatest(coalesce((SELECT max(id) FROM ledger), 0), coalesce(pg_sequence_last_value(pg_get_serial_sequence('ledger', 'id')::regclass), 0))
+  || ' ' || greatest(coalesce((SELECT max(id) FROM purchases), 0), coalesce(pg_sequence_last_value(pg_get_serial_sequence('purchases', 'id')::regclass), 0))"
+marks=$(psql -d "$DB_NAME" -At -c "$seq_sql" 2>/dev/null) || marks=""
+[[ "$marks" =~ ^[0-9]+\ [0-9]+$ ]] || { marks="0 0"; echo "uyarı: canlı veritabanındaki son kayıt numaraları okunamadı"; }
+read -r ledger_hi purchases_hi <<< "$marks"
 psql -d postgres -c "DROP DATABASE IF EXISTS \"$DB_NAME\" WITH (FORCE)" -c "CREATE DATABASE \"$DB_NAME\" OWNER \"$DB_USER\""
 gunzip -c "$file" | psql -d "$DB_NAME" >/dev/null
+psql -d "$DB_NAME" -At \
+  -c "SELECT setval(pg_get_serial_sequence('ledger', 'id'), greatest((SELECT coalesce(max(id), 0) FROM ledger), ${ledger_hi:-0}, 1))" \
+  -c "SELECT setval(pg_get_serial_sequence('purchases', 'id'), greatest((SELECT coalesce(max(id), 0) FROM purchases), ${purchases_hi:-0}, 1))" >/dev/null
+echo "yeni işlem ve satın alma numaraları $ledger_hi / $purchases_hi sonrasından başlar"
 docker compose start api
 echo "geri yüklendi: $file"
+echo "Finans paneli kendi veritabanını tutar: bu yedekten sonraki alımlar, hediyeler ve iadeler panelde hâlâ görünür."
+echo "Panelin aynı geceki yedeğini (backups/finance-…db.gz) geri yükleyin veya o saatlerin hareketlerini panelde elle düzeltin."

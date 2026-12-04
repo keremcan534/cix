@@ -19,6 +19,7 @@
 //     skip | prev            the next / previous row (prev after the first 3 s starts the track again)
 //     pause | resume         ("Durdur"); resume with nothing playing starts the list from the top
 //     repeat { mode }        off | one | all
+//     dance { track }        a ready-made track (dance.mjs) now, round and round: the room's Dans Pisti opens with it
 //     stop                   the music stops for everyone, the list stays (the bar's "Kapat")
 //     clear                  the list empties and the music stops ("Listeyi boşalt"; older apps' "Kapat")
 //   POST /api/rooms/dj { room, user, dj }    → { dj }                   (owner only; DJ_LIMITS by the room's level)
@@ -40,13 +41,19 @@
 //   (someone joins it empty), the list starts empty.
 //
 // A library is for people who can play somewhere: the owner of a room, or an admin or DJ of one (media.mjs asks
-// mayKeepMusic before it hands out an upload address). There is no ready-made list from us: only what people add
-// from their own phone. Playing music to a room is a public performance: see docs (PRS/PPL licence) before launch.
+// mayKeepMusic before it hands out an upload address). What people add comes from their own phone; the ready-made
+// tracks (Dans Pisti, dance.mjs) are the company's own songs: rows of music_tracks with no owner, in nobody's library.
+// A ready-made row goes round by itself, whatever the list's repeat says (older apps are told repeat one), and carries
+// its tempo (bpm, beatMs) so the dancers keep to it. Playing music to a room is a public performance: see docs (PRS/PPL
+// licence) before launch.
 import { HttpError, UUID, auth, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
 import { mayKeepMusic, removeFiles, verifyUpload } from './media.mjs';
+// dance.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
+import { readyTrack, readyUrl } from './dance.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { endDjLive } from './dj-live.mjs';
 import { announceRoom } from './live.mjs';
+import { audit } from './sanctions.mjs';
 import { ROOM_MAX_LEVEL, liveKitName, pushRoomMeta, roomLevel } from './rooms.mjs';
 
 /** DJs a room may have at each level (app data/catalog ROOM_LIMITS djs): 3, rising at the admins' rate. */
@@ -98,7 +105,7 @@ async function settle(c, roomId, now = Date.now()) {
   const r = (await c.query('SELECT music_started_at, music_paused_at, music_current, music_repeat FROM rooms WHERE id = $1 FOR UPDATE', [roomId])).rows[0];
   const list = (
     await c.query(
-      `SELECT q.id, q.pos, q.added_by, t.title, t.artist, t.url, t.seconds, u.name AS by_name
+      `SELECT q.id, q.pos, q.added_by, t.title, t.artist, t.url, t.seconds, t.bpm, t.beat_ms, t.owner IS NULL AS ready, u.name AS by_name
          FROM room_music_queue q JOIN music_tracks t ON t.id = q.track_id JOIN users u ON u.id = q.added_by
         WHERE q.room_id = $1 ORDER BY q.pos, q.id`,
       [roomId],
@@ -112,17 +119,19 @@ async function settle(c, roomId, now = Date.now()) {
   else {
     const at = paused ?? now;
     const len = (i) => list[i].seconds * 1000;
-    if (repeat === 'one') {
+    if (repeat === 'one' || list[index].ready) {
       if (at - started >= len(index)) started += Math.floor((at - started) / len(index)) * len(index);
     } else {
       // Whole rounds of the list at once (a room left playing for days), then row by row.
       const round = list.reduce((n, t) => n + t.seconds * 1000, 0);
-      if (repeat === 'all' && at - started >= round) started += Math.floor((at - started) / round) * round;
-      while (index >= 0 && at - started >= len(index)) {
+      if (repeat === 'all' && at - started >= round && !list.some((t) => t.ready)) started += Math.floor((at - started) / round) * round;
+      // A ready-made row the list comes to stays (Dans Pisti).
+      while (index >= 0 && at - started >= len(index) && !list[index].ready) {
         started += len(index);
         index += 1;
         if (index >= list.length) index = repeat === 'all' ? 0 : -1;
       }
+      if (index >= 0 && list[index].ready) started += Math.floor((at - started) / len(index)) * len(index);
     }
   }
   if (index < 0) [started, paused] = [null, null];
@@ -143,8 +152,18 @@ const startRow = (c, roomId, row, now, paused) => setClock(c, roomId, row === nu
 const reorder = (c, ids) =>
   c.query('UPDATE room_music_queue q SET pos = o.n FROM unnest($1::bigint[]) WITH ORDINALITY AS o(id, n) WHERE q.id = o.id', [ids.map(String)]);
 
-const trackOut = (t) => ({ key: String(t.id), title: t.title, artist: t.artist ?? '', url: t.url, seconds: t.seconds, by: t.added_by, byName: t.by_name });
-const view = ({ list, index, started, paused, repeat }) => {
+const trackOut = (t) => ({
+  key: String(t.id),
+  title: t.title,
+  artist: t.artist ?? '',
+  url: readyUrl(t.url),
+  seconds: t.seconds,
+  by: t.added_by,
+  byName: t.by_name,
+  ...(t.ready && { bpm: Number(t.bpm), beatMs: t.beat_ms }),
+});
+const view = ({ list, index, started, paused, repeat: set }) => {
+  const repeat = index >= 0 && list[index].ready ? 'one' : set;
   // The walk older apps make on the clock (they know no list and no repeat).
   const walk = index < 0 ? [] : repeat === 'one' ? [list[index]] : repeat === 'all' ? [...list.slice(index), ...list.slice(0, index)] : list.slice(index);
   const inWalk = new Set(walk.map((t) => String(t.id)));
@@ -215,7 +234,8 @@ export async function clearRoomMusic(roomId) {
  * off). Answers the rooms that changed, for their metadata.
  */
 export async function dropFromQueues(c, where, args) {
-  const rows = (await c.query(`SELECT id, room_id FROM room_music_queue WHERE ${where}`, args)).rows;
+  // Rooms in id order, as the staff sweep locks them (room-autoclose.mjs): two that lock several never wait for each other.
+  const rows = (await c.query(`SELECT id, room_id FROM room_music_queue WHERE ${where} ORDER BY room_id, id`, args)).rows;
   const rooms = [...new Set(rows.map((x) => x.room_id))];
   const now = Date.now();
   for (const roomId of rooms) {
@@ -319,6 +339,13 @@ export const musicRoutes = {
     limit(`roommusic:${me.id}`, 60, 'Çok sık değiştirdin, biraz bekle');
     const now = Date.now();
     await tx(async (c) => {
+      // A new row points at its adder: locked before the room, as a gift locks its people before the room. The song too,
+      // as staff lock it before the rooms playing it (dance.mjs): one they switch off meanwhile isn't started.
+      let ready = null;
+      if (b.action === 'dance') {
+        await c.query('SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE', [me.id]);
+        ready = await readyTrack(c, b.track);
+      }
       const s = await settle(c, room.id, now);
       const cur = s.index < 0 ? null : s.list[s.index];
       // Only from my own library, each one once, in the order given.
@@ -346,6 +373,19 @@ export const musicRoutes = {
         const list = (await makeRoom(c, s, 1)).map((t) => String(t.id));
         const [added] = await append(c, room.id, [id], me.id);
         const at = cur ? list.indexOf(String(cur.id)) + 1 : list.length;
+        await reorder(c, [...list.slice(0, at), added, ...list.slice(at)]);
+        await startRow(c, room.id, added, now, null);
+      } else if (b.action === 'dance') {
+        if ((await c.query('SELECT video IS NOT NULL AS on FROM rooms WHERE id = $1', [room.id])).rows[0].on) throw new HttpError(409, 'Önce YouTube ekranını kapat');
+        // The floor's song before this one leaves the list: it holds one ready-made row at a time.
+        const old = s.list.filter((t) => t.ready).map((t) => String(t.id));
+        if (old.length) await c.query('DELETE FROM room_music_queue WHERE id = ANY($1::bigint[])', [old]);
+        const rest = s.list.filter((t) => !t.ready);
+        // Where it goes: right after the row that played, or in the place of the floor's song before it.
+        const played = cur ? rest.filter((t) => Number(t.pos) <= Number(cur.pos)).length : rest.length;
+        const list = (await makeRoom(c, { list: rest, index: cur && !cur.ready ? rest.indexOf(cur) : -1 }, 1)).map((t) => String(t.id));
+        const at = Math.max(0, played - (rest.length - list.length));
+        const [added] = await append(c, room.id, [ready], me.id);
         await reorder(c, [...list.slice(0, at), added, ...list.slice(at)]);
         await startRow(c, room.id, added, now, null);
       } else if (b.action === 'jump') {
@@ -401,7 +441,8 @@ export const musicRoutes = {
     if (target === me.id) throw new HttpError(400, 'Oda sahibi zaten müzik çalabilir');
     if (typeof b.dj !== 'boolean') throw new HttpError(400, 'DJ açık ya da kapalı olmalı');
     if (!b.dj) {
-      await db.query('DELETE FROM room_djs WHERE room_id = $1 AND user_id = $2', [room.id, target]);
+      const r = await db.query('DELETE FROM room_djs WHERE room_id = $1 AND user_id = $2', [room.id, target]);
+      if (r.rowCount) await audit(db, { actor: me.id, role: 'room_owner', action: 'room_dj_remove', target, detail: { room: room.id } });
       // Out of DJ modu at once too (dj-live.mjs): their phone follows its attribute.
       endDjLive(room.id, target);
       // The phones in the room read who plays music again at once (rooms.mjs does the same for admins).
@@ -417,6 +458,8 @@ export const musicRoutes = {
       const n = (await c.query('SELECT count(*)::int AS n FROM room_djs WHERE room_id = $1', [room.id])).rows[0].n;
       if (n >= max) return false;
       await c.query('INSERT INTO room_djs (room_id, user_id, by_user) VALUES ($1, $2, $3)', [room.id, target, me.id]);
+      // The room's Moderasyon geçmişi (room-modlog.mjs).
+      await audit(c, { actor: me.id, role: 'room_owner', action: 'room_dj_add', target, detail: { room: room.id } });
       return true;
     });
     if (!done) throw new HttpError(409, `Bu seviyedeki odada en fazla ${max} DJ olabilir`);

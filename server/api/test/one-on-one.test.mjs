@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { rnd, startApi, tokenOf } from './harness.mjs';
 
-const h = startApi({ AUTO_MUTE_REFUSALS: '0', CALL_SWEEP_MS: '300' }, { moneyCheck: { skip: ['gifts', 'paid'], why: 'hediye ve ücretli olay geçmişini puan için doğrudan yazar' } });
+const h = startApi({ AUTO_MUTE_REFUSALS: '0', CALL_SWEEP_MS: '300' }, { moneyCheck: { skip: ['gifts'], why: 'hediye geçmişini puan için doğrudan yazar' } });
 const { call, signUp } = h;
 const q = (s, p) => h.sql.query(s, p);
 const me = async (s) => (await call('GET', '/api/me', null, s))[1].user;
@@ -214,7 +214,7 @@ describe('Birebir arama', () => {
     let [st, j] = await ring(man.session, star.user.id);
     assert.equal(st, 403);
     assert.equal(j.code, 'locked');
-    assert.match(j.error, /kalp seviyesi 2/);
+    assert.match(j.error, /sıcaklık seviyesi 2/);
 
     await giftPoints(man.user.id, star.user.id, 1500);
     const p = await pair(man.session, star.user.id);
@@ -348,10 +348,15 @@ describe('Birebir arama', () => {
     assert.equal((await ok(call('POST', '/api/calls/end', { id: d.id }, b.session), 'reddet')).call.status, 'declined');
     const c = (await ok(ring(a.session, b.user.id), 'ara 3')).call;
     assert.equal((await ok(call('POST', '/api/calls/end', { id: c.id }, a.session), 'vazgeç')).call.status, 'cancelled');
+    // Cevapsız arama satırı (owners, 3 Dec 2026): both see it in their chat; it is no message anyone wrote.
+    const missedRow = (await q('SELECT sender, recipient, body, source, read_at FROM messages WHERE ref = $1', [`call:${c.id}`])).rows[0];
+    assert.deepEqual([missedRow.source, missedRow.sender, missedRow.read_at], ['call', a.user.id, null]);
+    assert.match(missedRow.body, /^📞 Cevapsız (sesli|görüntülü) arama$/);
     assert.equal((await call('POST', '/api/calls/answer', { id: c.id }, b.session))[0], 409, 'biten arama açılmaz');
     const m = (await ok(ring(a.session, b.user.id), 'ara 4')).call;
     await q("UPDATE calls SET created_at = now() - interval '41 seconds' WHERE id = $1", [m.id]);
     await until(async () => (await q('SELECT status FROM calls WHERE id = $1', [m.id])).rows[0].status === 'missed');
+    await until(async () => (await q('SELECT 1 FROM messages WHERE ref = $1', [`call:${m.id}`])).rowCount === 1);
     assert.equal((await rights()).free.left, 2, 'açılmayan aramalar hak harcamaz');
 
     // The day's two other free calls (one of them yesterday's: it no longer counts), then paid minutes.
@@ -403,6 +408,37 @@ describe('Birebir arama', () => {
     await ok(call('POST', '/api/calls/answer', { id: k.id }, b.session), 'aç');
     await q("UPDATE calls SET callee_seen = now() - interval '31 seconds' WHERE id = $1", [k.id]);
     await until(async () => (await q('SELECT status, end_reason FROM calls WHERE id = $1', [k.id])).rows[0].end_reason === 'lost');
+  });
+
+  test('birikmiş dakikalar, jetonu satan Jeton Noktası o an satış yaparken de beklemeden ödenir', async () => {
+    const man = await person('Cem', 'Erkek');
+    const star = await streamer('Nil');
+    const bank = await signUp('Banka');
+    const staff = await h.account('Banka Yöneticisi', 'admin');
+    await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: true }, staff.session), 'banka');
+    await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 20_000, paymentRef: 'DEKONT-1', ref: rnd(6) }, staff.session), 'toptan');
+    await ok(call('POST', '/api/jeton/transfer', { to: man.user.id, coins: 10_000, paymentRef: 'HAVALE-1', ref: rnd(6) }, bank.session), 'satış');
+    await giftPoints(man.user.id, star.user.id, 1500);
+    const { call: k } = await ok(ring(man.session, star.user.id), 'ara');
+    await ok(call('POST', '/api/calls/answer', { id: k.id }, star.session), 'aç');
+    // The bank's account is held, as by its sale to someone else at this moment. Three minutes are due at once (the
+    // server was away): writing the payer's lot twice in one transaction would make Postgres check the lot's source
+    // again, which needs the bank's row (a deadlock with that sale, found by money-fuzz.test.mjs).
+    const c = await h.sql.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [bank.user.id]);
+      await backdate(k.id, 125);
+      const said = await Promise.race([beat(man.session, k.id), new Promise((r) => setTimeout(() => r(null), 4000))]);
+      assert.ok(said, 'dakikalar Jeton Noktası hesabını beklemez');
+      assert.equal(said.call.minutes, 3);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+    assert.equal((await me(man.session)).coins, 10_000 - 6000);
+    assert.equal((await me(star.session)).diamonds, 6000);
+    await ok(call('POST', '/api/calls/end', { id: k.id }, man.session), 'kapat');
   });
 
   test('dakika ücreti, kimliği önceden başka bir harcamada kullanılarak atlanamaz', async () => {

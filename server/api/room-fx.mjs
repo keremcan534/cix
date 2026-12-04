@@ -10,7 +10,7 @@
 // (wealth-points.mjs). Reward coins ('odul') can't pay for one (spendCoins 'paid').
 import { ROOM_ANIMS, animOnSale } from './catalog.mjs';
 import { HttpError, auth, claimRef, db, limit, once, readJson } from './core.mjs';
-import { ROOM, announceGift, liveKitRoom } from './gifts.mjs';
+import { ROOM, announceGift, liveKitRoom, roomBanned } from './gifts.mjs';
 import { spendCoins } from './wallet.mjs';
 
 export const roomFxRoutes = {
@@ -29,6 +29,9 @@ export const roomFxRoutes = {
     const out = await once(u.id, 'coin', b.ref, async (c) => {
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [u.id]);
       await claimRef(c, u.id, 'coin', b.ref);
+      // Banned from this room: nothing of theirs on its stage (as a gift, gifts.mjs). After claimRef, so a retry of an
+      // animation sent before the ban still gets its replay.
+      if (await roomBanned(c, room.slice(4), u.id)) throw new HttpError(403, 'Bu odadan çıkarıldığın için buraya animasyon gönderemezsin');
       await spendCoins(c, u.id, a.price, `Animasyon: ${a.name}`, b.ref, null, { detail: { room, animation: a.id } });
       const r = await c.query('INSERT INTO room_animations (room, sender, animation_id, price, ref) VALUES ($1,$2,$3,$4,$5) RETURNING id', [room, u.id, a.id, a.price, b.ref]);
       eventId = Number(r.rows[0].id);

@@ -173,8 +173,10 @@ describe('Yönetim › Emojiler', () => {
     await ok(buy(`pack-${pack.id}`, 120), 'yeni paketi al');
     const items = (await ok(call('GET', '/api/economy', null, alice.session))).items ?? [];
     assert.ok(JSON.stringify(items).includes(`pack-${pack.id}`) || (await q('SELECT 1 FROM entitlements WHERE sku = $1', [`pack-${pack.id}`])).rowCount);
-    // Bought: it can't be deleted any more, only closed.
-    await refused(call('POST', '/api/admin/emoji/packs/delete', { id: pack.id }, admin.session), 409, /1 kişi aldı/);
+    // Since 4 Dec 2026 a bought pack is deleted too: the buyer gets what they paid back (for good: all of it).
+    const del = await ok(call('POST', '/api/admin/emoji/packs/delete', { id: pack.id }, admin.session), 'alınmış paketi sil');
+    assert.deepEqual(del.refunded, { people: 1, coins: 120 });
+    assert.equal(await packIn(pack.id), undefined);
   });
 
   test('çıkartma resmi kuralları: saydam, kare, 96–1024 px; Lottie en çok 10 sn, resimleri içinde', async () => {
@@ -189,10 +191,37 @@ describe('Yönetim › Emojiler', () => {
     await refused(add(await upload(admin, 'gifticon', png(256, 256), 'image/png')), 400, /Resmi önce yükle/);
     await refused(call('POST', '/api/admin/emoji/stickers', { pack: 'hamle', name: 'Yeni hamle', art: await image() }, admin.session), 400, /Hamle/);
     await refused(call('POST', '/api/media/upload-url', { kind: 'stickerart', contentType: 'image/png', size: 100 }, alice.session), 403);
-    await refused(call('POST', '/api/media/upload-url', { kind: 'stickerart', contentType: 'image/png', size: 600 * 1024 }, admin.session), 400);
+    await refused(call('POST', '/api/media/upload-url', { kind: 'stickerart', contentType: 'image/png', size: 1100 * 1024 }, admin.session), 400);
     // Nothing went in, so the empty pack goes.
     await ok(call('POST', '/api/admin/emoji/packs/delete', { id: pack.id }, admin.session), 'boş paketi sil');
     assert.equal(await packIn(pack.id), undefined);
+  });
+
+  test('Sahne: panelden Sahne paketi açılır, animasyon oraya taşınır, paket satılır; yalnız Lottie', async () => {
+    const own = packOf(await catalog(), 'sahne');
+    assert.deepEqual([own.price, own.roomOnly, own.stage], [0, true, true], 'ücretsiz başlar');
+    // Taken out of the app: an APK that still has it hears it is off; the panel doesn't list it.
+    assert.equal(own.stickers.find((s) => s.id === 'sahne-patron-aura').off, true);
+    assert.ok(!(await packIn('sahne')).stickers.some((s) => s.id === 'sahne-patron-aura'));
+    const pack = (await post('/packs', { name: 'Altın Sahne', price: 400, stage: true })).pack;
+    assert.deepEqual([pack.stage, pack.roomOnly, pack.price], [true, true, 400]);
+    await post('/stickers/update', { id: 'sahne-dj-panda', pack: pack.id });
+    const c = packOf(await catalog(), pack.id);
+    assert.deepEqual([c.stage, c.roomOnly, c.custom, c.stickers.map((s) => s.id)], [true, true, true, ['sahne-dj-panda']]);
+    const add = (p, art) => call('POST', '/api/admin/emoji/stickers', { pack: p, name: 'Deneme', art }, admin.session);
+    await refused(add(pack.id, await image(256)), 400, /Lottie/);
+    const s = (await ok(add(pack.id, await upload(admin, 'stickerart', lottie(2), 'application/json')), 'Sahneye Lottie')).sticker;
+    assert.equal(stickerOf(await catalog(), s.id).art.ms, 2000, 'süresi telefona gider');
+    await refused(call('POST', '/api/admin/emoji/stickers/update', { id: 'sahne-disco-kedi', pack: 'love' }, admin.session), 400, /Sahne/);
+    await refused(call('POST', '/api/admin/emoji/stickers/update', { id: 'ask-gul', pack: 'sahne' }, admin.session), 400, /Sahne/);
+    await refused(call('POST', '/api/admin/emoji/stickers/update', { id: 'hamle-zar', pack: 'sahne' }, admin.session), 400, /Hamle/);
+    await refused(call('POST', '/api/admin/emoji/packs', { name: 'Bozuk', price: 0, minVip: 0, stage: 'evet' }, admin.session), 400);
+    await refused(buy(`pack-${pack.id}`, 300), 409, /Fiyat değişti/);
+    await ok(buy(`pack-${pack.id}`, 400), 'Sahne paketi alınır');
+    await post('/packs/update', { id: 'sahne', price: 250 });
+    assert.equal((await shop()).find((x) => x.sku === 'pack-sahne')?.price, 250, 'uygulamanın Sahnesi de fiyatlanır');
+    await post('/packs/reset', { id: 'sahne' });
+    assert.equal((await post('/stickers/reset', { id: 'sahne-dj-panda' })).sticker.pack, 'sahne');
   });
 
   test('uygulamanın çıkartması: ad, emoji, resim, paket ve kapatma; orijinaline döner, eski resim silinir', async () => {

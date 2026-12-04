@@ -41,7 +41,7 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
     const engine = NOBLE_SHOWN.filter((r) => r.engine);
     assert.deepEqual(engine.map((r) => [r.engine, r.level, !!r.soon]), [
       ['RANK_MEMBER_LIST', 1, false],
-      ['RANK_AVATAR_FRAME', 1, true],
+      ['RANK_AVATAR_FRAME', 1, false],
       ['RANK_EXCLUSIVE_GIFT', 1, true],
       ['RANK_CHAT_BUBBLE', 2, false],
       ['RANK_PROFILE_CARD', 1, false],
@@ -129,7 +129,7 @@ describe('Rütbe: sunucusuz görünüm, durum yazıları, kalan gün', () => {
   test('demo: hazır ve kademesi yeten hak açık, kapattığım kapalı, üstü kilitli, yapılmamış yakında', () => {
     const r = demoRank(1, { RANK_BADGE: false });
     const st = (k: string) => r.privileges.find((p) => p.key === k)?.status;
-    assert.deepEqual([st('RANK_BADGE'), st('RANK_USERNAME_STYLE'), st('RANK_ROOM_TRANSLATION'), st('RANK_AVATAR_FRAME')], ['off', 'available', 'soon', 'soon']);
+    assert.deepEqual([st('RANK_BADGE'), st('RANK_USERNAME_STYLE'), st('RANK_ROOM_TRANSLATION'), st('RANK_AVATAR_FRAME')], ['off', 'available', 'soon', 'available']);
     assert.equal(demoRank(0, {}).privileges.find((p) => p.key === 'RANK_BADGE')?.status, 'rank_required');
     assert.equal(demoRank(0, {}).status, 'none');
     assert.deepEqual(demoNameStyles(2).filter((s) => s.unlocked).map((s) => s.key), ['rose', 'sky', 'emblem', 'gold']);

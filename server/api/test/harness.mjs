@@ -12,6 +12,13 @@ import { MONEY_CHECKS, checkMoney, describeMoney } from '../money-check.mjs';
 
 const PG = { host: process.env.PGHOST ?? '127.0.0.1', port: Number(process.env.PGPORT ?? 5432), user: process.env.POSTGRES_USER ?? 'postgres', password: process.env.POSTGRES_PASSWORD ?? '' };
 
+// Node 26's fetch (v26.7.0, undici 8.9.0) sometimes leaves a request queued on an idle keep-alive connection unsent
+// until the event loop wakes for something else: 0.5 s to over 60 s on Windows with a request every 100 ms (Node 22
+// and 24 never do; a fetch loop against a bare http server shows it). A test process waits on little else, so the
+// next wake was often the pg pool's 10 s idle timer: money-check.test.mjs's 5 s wait for the health warning to clear
+// timed out. A no-op tick wakes the loop every 20 ms; unref'd, it keeps nothing open.
+setInterval(() => {}, 20).unref();
+
 /**
  * Registers before/after hooks that start the API with `extraEnv` on a fresh database. Returns helpers;
  * `sql` (a pool on the test database) and `logs` (the API's stdout lines) fill in once it is up. Development
@@ -28,6 +35,7 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
   const PORT = 17000 + (process.pid % 2000);
   const base = `http://127.0.0.1:${PORT}`;
   const h = { base, sql: null, logs: [], api: null };
+  let over = false;
 
   before(async () => {
     const root = new pg.Client({ ...PG, database: 'postgres' });
@@ -35,6 +43,13 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
     await root.query(`CREATE DATABASE ${DB}`);
     await root.end();
     h.sql = new pg.Pool({ ...PG, database: DB });
+    // Once the file's tests are over, the DROP DATABASE below may end a connection the pool has let go of but Postgres
+    // hasn't closed yet: that is no failure. Before that, a lost connection is (thrown, as with no listener).
+    h.sql.on('connect', (client) =>
+      client.on('error', (e) => {
+        if (!over) throw e;
+      }),
+    );
     const env = {
       ...process.env,
       PGHOST: PG.host,
@@ -51,6 +66,10 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       LOG_REQUESTS: '0',
       // Boards read fresh after each gift (gifts.mjs keeps them RANKINGS_CACHE_MS); test/rankings-cache.test.mjs keeps them.
       RANKINGS_CACHE_MS: '0',
+      // An Oda katkı board (room-contrib.mjs) too; test/rankings-cache.test.mjs keeps it.
+      ROOM_CONTRIB_CACHE_MS: '0',
+      // An agency's rate this week for its streamers (agency-levels.mjs memberCommission): tests read it fresh.
+      AGENCY_RATE_CACHE_MS: '0',
       // Aile's minute count (family-admin.mjs) every second, so a list shows a new gift or member soon.
       FAMILY_SWEEP_MS: '1000',
       PUSH_ENABLED: '0',
@@ -127,7 +146,11 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       }
       const only = Object.keys(MONEY_CHECKS).filter((k) => !skip.has(k));
       if (only.length && h.sql) problems = await checkMoney(h.sql, { only });
+      // The hourly run's form of the history checks (money-check.mjs `after`) over all the same rows agrees too.
+      const recent = only.filter((k) => MONEY_CHECKS[k].recent);
+      if (!problems.length && recent.length && h.sql) problems = await checkMoney(h.sql, { only: recent, after: new Date(0) });
     } finally {
+      over = true;
       await h.sql?.end();
       const root = new pg.Client({ ...PG, database: 'postgres' });
       await root.connect();
@@ -178,14 +201,15 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
   /**
    * A starting balance outside any flow, booked the way wallet.mjs books one so the money checks hold: the balance,
    * the ledger row and, for coins, a coin lot (`channel`, `lockHours`). h.debit takes coins (oldest lots first) or
-   * diamonds the same way. Both return the new balance.
+   * diamonds the same way. Both return the new balance. `ref` and `detail` (merged into the row's detail): for a row
+   * a test writes in place of a flow's own leg, e.g. the diamonds a withdrawal it inserts took (money-check.mjs
+   * withdrawals, bonds).
    */
-  h.credit = (userId, amount, { currency = 'coin', channel = 'test', lockHours = 0, reason = 'Test hazırlığı' } = {}) => book(userId, currency, amount, { channel, lockHours, reason });
-  h.debit = (userId, amount, { currency = 'coin', reason = 'Test hazırlığı' } = {}) => book(userId, currency, -amount, { reason });
-  async function book(userId, currency, amount, { channel = 'test', lockHours = 0, reason }) {
+  h.credit = (userId, amount, { currency = 'coin', channel = 'test', lockHours = 0, reason = 'Test hazırlığı', ref, detail } = {}) => book(userId, currency, amount, { channel, lockHours, reason, ref, detail });
+  h.debit = (userId, amount, { currency = 'coin', reason = 'Test hazırlığı', ref, detail } = {}) => book(userId, currency, -amount, { reason, ref, detail });
+  async function book(userId, currency, amount, { channel = 'test', lockHours = 0, reason, ref = `test-${rnd(8)}`, detail = {} }) {
     assert.ok(Number.isSafeInteger(amount) && amount !== 0, 'tutar');
     const col = { coin: 'coins', diamond: 'diamonds', game: 'game_coins' }[currency];
-    const ref = `test-${rnd(8)}`;
     const c = await h.sql.connect();
     try {
       await c.query('BEGIN');
@@ -215,7 +239,7 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
         reason,
         ref,
         channels.size ? (channels.size === 1 ? lots[0].channel : 'mixed') : null,
-        JSON.stringify(lots.length ? { lots } : {}),
+        JSON.stringify({ ...detail, ...(lots.length ? { lots } : {}) }),
       ]);
       await c.query('COMMIT');
       return Number(b);

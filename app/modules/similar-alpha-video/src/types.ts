@@ -13,6 +13,11 @@ export type AlphaVideoProps = {
   muted?: boolean;
   /** Play again from 0: change it to any new number (seekTo(0) + play unless paused). Unmounting releases everything. */
   restartKey?: number;
+  /** A loop that follows music: how fast it runs (1: as it was made; 0: not set). An older app build ignores these three. */
+  speed?: number;
+  /** Where in itself (seconds) the loop should be at `syncAt` (Date.now() ms); a new `syncAt` puts it right again. */
+  syncPos?: number;
+  syncAt?: number;
   onReady?: (e: AlphaVideoReady) => void;
   onEnd?: () => void;
   onError?: (e: AlphaVideoError) => void;

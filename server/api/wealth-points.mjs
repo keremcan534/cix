@@ -1,5 +1,7 @@
 // Cömertlik points: the coins a person spent, summed from the ledger (levels.mjs turns them into a level). Read by
 // /api/me (wealthXp), profiles, the shop and the level drops (levels-admin.mjs) and the API games' level gate.
+// Yankı's points (wallet.mjs charmPoints) come from the same read: levelPointsOf keeps both as running totals.
+import { db } from './core.mjs';
 import { topPoints, withOffsets } from './levels.mjs';
 import { TEST_ADMIN, withTopFor } from './test-admin.mjs';
 
@@ -12,6 +14,9 @@ import { TEST_ADMIN, withTopFor } from './test-admin.mjs';
 export const COUNTED_SPEND = `l.currency = 'coin' AND l.amount < 0 AND l.ref NOT LIKE 'gp:%' AND NOT coalesce(l.detail ? 'uncounted', false)
         AND l.reason !~* '(transfer|jeton gönder)' AND l.reason !~ '^(Jeton Noktası satışı|İade:)'`;
 
+/** Yankı's rows (ledger alias `l`): diamonds someone else gave in a gift, or a refund taking such diamonds back. */
+const COUNTED_CHARM = `l.currency = 'diamond' AND l.counterparty IS NOT NULL AND l.counterparty <> l.user_id AND (l.amount > 0 OR l.reason ~ '^İade:')`;
+
 /**
  * Spending that counts for Cömertlik (as the app's countsForWealth). The part of a spend paid with reward coins
  * ('odul'), Oda roketi prizes ('ugurlu') or coins of a refunded purchase (coin_lots.refunded_by, read now, so a refund
@@ -23,17 +28,91 @@ export async function wealthPoints(c, userId) {
 
 /** wealthPoints of many people in one query (other people's levels in lists, profiles.mjs): id → points. */
 export async function wealthPointsOf(c, ids) {
+  const raw = await levelPointsOf(c, ids);
+  return finish(c, ids, 'wealth', new Map([...raw].map(([id, p]) => [id, p.wealth])));
+}
+
+/** Yankı points of many people (wallet.mjs charmPointsOf): id → points, never below 0. */
+export async function charmPointsOf(c, ids) {
+  const raw = await levelPointsOf(c, ids);
+  return finish(c, ids, 'charm', new Map([...raw].map(([id, p]) => [id, Math.max(0, p.charm)])));
+}
+
+/** GET /api/me: my Cömertlik and Yankı points (wealthXp, charmXp) from one read of the ledger. */
+export async function myLevelPoints(c, id) {
+  const p = (await levelPointsOf(c, [id])).get(id) ?? { wealth: 0, charm: 0 };
+  const wealth = await finish(c, [id], 'wealth', new Map([[id, p.wealth]]));
+  const charm = await finish(c, [id], 'charm', new Map([[id, Math.max(0, p.charm)]]));
+  return { wealthXp: wealth.get(id) ?? 0, charmXp: charm.get(id) ?? 0 };
+}
+
+// Less what level drops took off (levels-admin.mjs); test server: admins at the top level (test-admin.mjs).
+async function finish(c, ids, system, points) {
+  const out = await withOffsets(c, system, points);
+  return TEST_ADMIN ? withTopFor(c, ids, out, topPoints(system)) : out;
+}
+
+/**
+ * Bump when COUNTED_SPEND, COUNTED_CHARM or the lot rule below changes, or when a migration rewrites ledger rows they
+ * read (as 183 did): every kept total is then counted again from the start on its next read.
+ */
+export const TALLY_RULE = 1;
+/** New ledger rows of an account a read adds without saving; from this many on, the read keeps its total. */
+const FOLD_MIN = 50;
+
+/**
+ * Raw Cömertlik and Yankı sums of each account (before level drops): what points_tally kept up to one ledger id of
+ * the account, plus the account's newer rows. A read costs the rows since the last kept total, not the whole history
+ * (migration 192). A kept total counted under another TALLY_RULE, or before one of the account's coin lots was marked
+ * refunded (which takes back points of spends counted long ago), is not used: the account is counted from the start.
+ *
+ * No newer row is ever missed: move() (core.mjs) locks the account's users row before it writes the ledger row, so
+ * one account's rows take their ids and commit one after another; a row this read can't see yet has a higher id than
+ * every row of that account it does see.
+ *
+ * On the pool (not inside a caller's transaction), a read that added FOLD_MIN or more rows, or counted from the start
+ * over a stale total, saves what it counted. Best effort: a failed save only means the next read adds more rows.
+ */
+export async function levelPointsOf(c, ids) {
+  const list = [...new Set(ids)].filter(Boolean).sort();
+  if (!list.length) return new Map();
   const r = await c.query(
-    `SELECT l.user_id, coalesce(sum(-l.amount - coalesce(x.skip, 0)), 0) AS n FROM ledger l
-       LEFT JOIN LATERAL (SELECT sum((p->>'amount')::bigint) AS skip
-                            FROM jsonb_array_elements(coalesce(l.detail->'lots', '[]'::jsonb)) p
-                            LEFT JOIN coin_lots k ON k.id = (p->>'lot')::bigint
-                           WHERE p->>'channel' IN ('odul', 'ugurlu') OR k.refunded_by IS NOT NULL) x ON true
-      WHERE l.user_id = ANY($1::uuid[]) AND ${COUNTED_SPEND}
-      GROUP BY l.user_id`,
-    [ids],
+    `WITH t AS (
+       SELECT i.id, p.upto, p.wealth, p.charm, p.refunded AS seen, p.rule,
+              (SELECT count(*) FROM coin_lots k WHERE k.user_id = i.id AND k.refunded_by IS NOT NULL)::int AS refunded
+         FROM unnest($1::uuid[]) i(id) LEFT JOIN points_tally p ON p.user_id = i.id),
+     b AS (
+       SELECT id, refunded, coalesce(seen = refunded AND rule = $2, false) AS kept, seen IS NOT NULL AS saved, upto, wealth, charm
+         FROM t)
+     SELECT b.id, b.refunded, b.saved AND NOT b.kept AS stale,
+            coalesce(d.upto, CASE WHEN b.kept THEN b.upto ELSE 0 END) AS upto, d.fresh,
+            CASE WHEN b.kept THEN b.wealth ELSE 0 END + coalesce(d.wealth, 0) AS wealth,
+            CASE WHEN b.kept THEN b.charm ELSE 0 END + coalesce(d.charm, 0) AS charm
+       FROM b
+       CROSS JOIN LATERAL (
+         -- The account's rows after the kept total (index ledger_user_time). The lots of a spend are read for
+         -- counted spends only (an aggregate's FILTER comes before its argument).
+         SELECT max(l.id) AS upto, count(*)::int AS fresh,
+                sum(-l.amount - coalesce((SELECT sum((p->>'amount')::bigint)
+                                            FROM jsonb_array_elements(coalesce(l.detail->'lots', '[]'::jsonb)) p
+                                            LEFT JOIN coin_lots k ON k.id = (p->>'lot')::bigint
+                                           WHERE p->>'channel' IN ('odul', 'ugurlu') OR k.refunded_by IS NOT NULL), 0)) FILTER (WHERE ${COUNTED_SPEND}) AS wealth,
+                sum(l.amount) FILTER (WHERE ${COUNTED_CHARM}) AS charm
+           FROM ledger l WHERE l.user_id = b.id AND l.id > CASE WHEN b.kept THEN b.upto ELSE 0 END) d`,
+    [list, TALLY_RULE],
   );
-  // Less what level drops took off (levels-admin.mjs); test server: admins at the top level (test-admin.mjs).
-  const points = await withOffsets(c, 'wealth', new Map(r.rows.map((x) => [x.user_id, Number(x.n)])));
-  return TEST_ADMIN ? withTopFor(c, ids, points, topPoints('wealth')) : points;
+  const out = new Map(r.rows.map((x) => [x.id, { wealth: Number(x.wealth), charm: Number(x.charm) }]));
+  const keep = r.rows.filter((x) => x.fresh >= FOLD_MIN || x.stale);
+  if (keep.length && c === db) {
+    await db
+      .query(
+        `INSERT INTO points_tally (user_id, upto, wealth, charm, refunded, rule)
+         SELECT * FROM unnest($1::uuid[], $2::bigint[], $3::bigint[], $4::bigint[], $5::int[], $6::int[]) ORDER BY 1
+         ON CONFLICT (user_id) DO UPDATE SET upto = excluded.upto, wealth = excluded.wealth, charm = excluded.charm, refunded = excluded.refunded, rule = excluded.rule
+          WHERE points_tally.upto < excluded.upto OR points_tally.refunded <> excluded.refunded OR points_tally.rule <> excluded.rule`,
+        [keep.map((x) => x.id), keep.map((x) => x.upto), keep.map((x) => x.wealth), keep.map((x) => x.charm), keep.map((x) => x.refunded), keep.map(() => TALLY_RULE)],
+      )
+      .catch((e) => console.error('points tally save', e.code ?? '', e.message));
+  }
+  return out;
 }

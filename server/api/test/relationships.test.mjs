@@ -275,16 +275,24 @@ describe('İlişki', () => {
 
   test('eski Çift bağları: en güçlüsü ilişki olur, diğerleri Çift olarak kalır; ikisine bir kez anlatılır', async () => {
     const [a, b, c, d, e] = await Promise.all(['A', 'B', 'C', 'D', 'E'].map((n) => adult(n)));
-    const seed = async (x, y, coins) =>
-      Number(
+    // Each old bond stands for its money as an accepted request does (money-check.mjs bonds): the requester's 5.000
+    // coins taken at the request (its ref) and the partner's diamonds once accepted (bond:<id>-in).
+    const seed = async (x, y, coins) => {
+      const ref = `tohum-${rnd(4)}`;
+      const id = Number(
         (
           await q(
             `INSERT INTO bonds (a, b, pair_lo, pair_hi, kind, status, held_coins, ref, accepted_at, gift_coins, gift_day, told_status, level, level_said)
              VALUES ($1, $2, LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid), 'cift', 'active', 5000, $3, now() - interval '20 days', $4, now()::date, 'active', 1, 1) RETURNING id`,
-            [x.user.id, y.user.id, `tohum-${rnd(4)}`, coins],
+            [x.user.id, y.user.id, ref, coins],
           )
         )[0].id,
       );
+      await h.credit(x.user.id, 5000);
+      await h.debit(x.user.id, 5000, { ref });
+      await h.credit(y.user.id, 5000, { currency: 'diamond', ref: `bond:${id}-in` });
+      return id;
+    };
     const ab = await seed(a, b, 10_000);
     const ac = await seed(a, c, 20_000);
     const de = await seed(d, e, 5_000);

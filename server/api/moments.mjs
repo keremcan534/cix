@@ -129,6 +129,7 @@ function photoOf(v, me) {
   return v;
 }
 
+/** A post's comments as `me` reads them. A writer whose profile isn't public to them doesn't show their age (privacy.mjs). */
 async function comments(me, id) {
   const r = await db.query(
     `SELECT c.*, wu.name, wu.avatar_url, ${shownGenderSql('wu')} AS gender, wu.birth_date,
@@ -139,8 +140,10 @@ async function comments(me, id) {
       ORDER BY c.id LIMIT 300`,
     [me.id, id],
   );
-  const looks = await looksOf([...new Set(r.rows.map((x) => x.author))]);
-  return r.rows.map((x) => ({ id: String(x.id), author: writer(x, looks[x.author]), text: x.body, likes: x.likes, liked: x.liked, createdAt: x.created_at }));
+  const authors = [...new Set(r.rows.map((x) => x.author))];
+  const looks = await looksOf(authors);
+  const hidden = await hiddenFrom(db, me.id, authors);
+  return r.rows.map((x) => ({ id: String(x.id), author: { ...writer(x, looks[x.author]), ...(hidden.has(x.author) && { age: null }) }, text: x.body, likes: x.likes, liked: x.liked, createdAt: x.created_at }));
 }
 
 export const momentRoutes = {

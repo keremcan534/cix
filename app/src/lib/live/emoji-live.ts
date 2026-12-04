@@ -8,6 +8,7 @@
 // gave (an admin's sticker, a replaced one), else undefined: the app's own picture.
 import { STICKER_PACKS, type Sticker, type StickerPack } from '@/data/catalog';
 import type { LiveSticker, StickerArtRef } from '@/lib/emoji-live-core';
+import { isStage, stageStay } from '@/lib/stage-emoji';
 import { liveCatalog, type LiveCatalog } from '@/lib/live/catalog-live';
 
 type Views = { emoji: LiveCatalog['emoji'] | undefined; packs: StickerPack[]; byId: Map<string, LiveSticker>; packOf: Map<string, StickerPack> };
@@ -36,6 +37,7 @@ function viewsOf(c: LiveCatalog | null): Views {
         ...(p.minVip ? { minVip: p.minVip } : {}),
         ...(p.animated ? { animated: true } : {}),
         ...(p.roomOnly ? { roomOnly: true } : {}),
+        ...(p.stage ? { stage: true } : {}),
         ...(p.off ? { retired: true } : {}),
         ...(p.soon ? { soon: true } : {}),
         stickers: p.stickers.filter((s) => !s.off).map(({ id, name, emoji: e }) => ({ id, name, emoji: e })),
@@ -62,3 +64,7 @@ export const liveSticker = (id: string, c: LiveCatalog | null = liveCatalog()): 
 export const livePackOf = (id: string, c: LiveCatalog | null = liveCatalog()): StickerPack | undefined => viewsOf(c).packOf.get(id);
 /** The picture the server gave a sticker (an admin's own, a replaced one); undefined: the app's own picture. */
 export const stickerArt = (id: string, c: LiveCatalog | null = liveCatalog()): StickerArtRef | undefined => viewsOf(c).byId.get(id)?.art;
+/** A Sahne animation (the app's own, or one in a Sahne pack of Yönetim › Emojiler): only from a mic, plays once. */
+export const isStageSticker = (id: string | null | undefined): id is string => !!id && (isStage(id) || !!livePackOf(id)?.stage);
+/** How long a Sahne animation stays on the mic (a replaced or added one: as long as its file says); undefined: not Sahne. */
+export const stageStayOf = (id: string | null | undefined) => (isStageSticker(id) ? stageStay(id, stickerArt(id)?.ms) : undefined);

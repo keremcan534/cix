@@ -1,0 +1,83 @@
+// What the game tables are made of (components/tables): each game's felt, the gold, and the drawn pieces
+// (scripts/make-table-art.py). Pictures delivered later replace a piece here and nowhere else.
+import type { ImageSourcePropType } from 'react-native';
+
+import type { GameId } from '@/lib/tables/view';
+
+export const ART = {
+  /** Kupa, karo, sinek, maça: white, tinted where they are drawn. */
+  suits: [
+    require('../../../assets/images/tables/kupa.png'),
+    require('../../../assets/images/tables/karo.png'),
+    require('../../../assets/images/tables/sinek.png'),
+    require('../../../assets/images/tables/maca.png'),
+  ] as ImageSourcePropType[],
+  back: require('../../../assets/images/tables/kart-arka.webp') as ImageSourcePropType,
+  /** The lounge behind the table, and the rack's wood. */
+  lounge: require('../../../assets/images/tables/salon.webp') as ImageSourcePropType,
+  rack: require('../../../assets/images/tables/istaka.webp') as ImageSourcePropType,
+  trophy: require('../../../assets/images/tables/odul-kupasi.webp') as ImageSourcePropType,
+  rosette: require('../../../assets/images/tables/bayrak.webp') as ImageSourcePropType,
+  chair: require('../../../assets/images/tables/koltuk.webp') as ImageSourcePropType,
+  icon: require('../../../assets/images/tables/masa-ikon.webp') as ImageSourcePropType,
+};
+/** Each game's cloth, and its picture in the list. */
+export const FELT: Record<GameId, ImageSourcePropType> = {
+  okey: require('../../../assets/images/tables/kece-okey.webp'),
+  pisti: require('../../../assets/images/tables/kece-pisti.webp'),
+  batak: require('../../../assets/images/tables/kece-batak.webp'),
+};
+export const COVER: Record<GameId, ImageSourcePropType> = {
+  okey: require('../../../assets/images/tables/kart-okey.webp'),
+  pisti: require('../../../assets/images/tables/kart-pisti.webp'),
+  batak: require('../../../assets/images/tables/kart-batak.webp'),
+};
+/** The wooden rim in nine pieces (row by row): the corners keep their shape, the sides stretch with the table. */
+export const RIM_PIECES: readonly ImageSourcePropType[] = [
+  require('../../../assets/images/tables/cerceve-1.webp'),
+  require('../../../assets/images/tables/cerceve-2.webp'),
+  require('../../../assets/images/tables/cerceve-3.webp'),
+  require('../../../assets/images/tables/cerceve-4.webp'),
+  require('../../../assets/images/tables/cerceve-6.webp'),
+  require('../../../assets/images/tables/cerceve-7.webp'),
+  require('../../../assets/images/tables/cerceve-8.webp'),
+  require('../../../assets/images/tables/cerceve-9.webp'),
+];
+/** A bot's face, by its seat. */
+export const BOT_FACES: readonly ImageSourcePropType[] = [
+  require('../../../assets/images/tables/bot-1.webp'),
+  require('../../../assets/images/tables/bot-2.webp'),
+  require('../../../assets/images/tables/bot-3.webp'),
+  require('../../../assets/images/tables/bot-4.webp'),
+];
+/** Vale, Kız, Papaz: the red suits' and the black suits'. */
+export const COURT: Record<'red' | 'black', Record<number, ImageSourcePropType>> = {
+  red: {
+    10: require('../../../assets/images/tables/vale-kirmizi.webp'),
+    11: require('../../../assets/images/tables/kiz-kirmizi.webp'),
+    12: require('../../../assets/images/tables/papaz-kirmizi.webp'),
+  },
+  black: {
+    10: require('../../../assets/images/tables/vale-siyah.webp'),
+    11: require('../../../assets/images/tables/kiz-siyah.webp'),
+    12: require('../../../assets/images/tables/papaz-siyah.webp'),
+  },
+};
+
+export type Tone = {
+  felt: readonly [string, string, string];
+  /** The game's light: turn glow, its card in the list. */
+  light: string;
+  emblem: number;
+};
+export const TONE: Record<GameId, Tone> = {
+  okey: { felt: ['#8A1848', '#560C2E', '#2B0517'], light: '#FF6FA8', emblem: 0 },
+  pisti: { felt: ['#12805C', '#0A5039', '#04291C'], light: '#4FE3AE', emblem: 2 },
+  batak: { felt: ['#27509B', '#15305F', '#091A38'], light: '#6FA8FF', emblem: 3 },
+};
+export const GOLD = { light: '#FFE9B0', base: '#F2C76E', mid: '#D9A441', deep: '#8A5A16', ink: '#2E1A04' } as const;
+export const RIM = ['#FFF0C4', '#E2B04E', '#7A4F12', '#E8BE62'] as const;
+export const WOOD = ['#5A2B1B', '#34150D', '#1B0A06'] as const;
+export const NIGHT = ['#3A1025', '#1B0912', '#0A0407'] as const;
+export const RED = '#D3123F';
+export const BLACK = '#1C1A24';

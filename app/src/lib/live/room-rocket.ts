@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import * as api from '@/lib/api';
 import { onServerRocket, type RocketNews } from '@/lib/live/room-bus';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { parseRocket, type RoomRocket } from '@/lib/room-rocket-core';
 import { ROCKET_GRACE_MS, newsGate } from '@/lib/rocket-stage';
 
@@ -68,8 +69,7 @@ export function useRoomRocket(roomId: string | null, { open, bump, onNews }: { o
   useEffect(() => {
     if (!roomId) return;
     if (open) load.current();
-    const t = setInterval(() => load.current(), open ? OPEN_EVERY_MS : EVERY_MS);
-    return () => clearInterval(t);
+    return everyWhileActive(() => load.current(), open ? OPEN_EVERY_MS : EVERY_MS);
   }, [roomId, open]);
   // A gift landed: read it again a moment later, unless it was read a short while ago (the sheet reads anyway).
   const lastBump = useRef(bump);

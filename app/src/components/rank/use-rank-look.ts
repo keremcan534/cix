@@ -27,5 +27,18 @@ export function useMyRankLook(): RankLook | null {
   return useMemo(() => now, [key]);
 }
 
+/**
+ * The frame on my own face: the one I wear, else my Rütbe tier's (data/frame-art fr-rutbe-N, or the one staff linked),
+ * as the server puts it on me for others.
+ */
+export function useMyFrame(): string | undefined {
+  const { equipped } = useApp();
+  const rank = useMyRankLook();
+  if (equipped.frame) return equipped.frame;
+  if (!rank) return undefined;
+  if (!liveMode()) return `fr-rutbe-${rank.tier}`;
+  return lookOf(myServerId())?.frame ?? undefined;
+}
+
 /** A server account's Rütbe from the looks already read (null: none, unread, or the demo). */
 export const rankOfServer = (serverId: string | null | undefined): RankLook | null => (serverId ? rankLookOf(lookOf(serverId)?.rank) : null);

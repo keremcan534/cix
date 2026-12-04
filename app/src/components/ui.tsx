@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useState, type ReactNode } from 'react';
-import { Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, PixelRatio, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { LuxeFace, luxeMinWidth, type LuxeFaceName } from '@/components/luxe-face';
 import { Text } from '@/components/text';
@@ -16,6 +16,7 @@ import { goBack } from '@/lib/nav';
 import { pressHaptic, tapHaptic } from '@/lib/haptics';
 import { ArtFrame, frameArtOf } from '@/components/fx/frame-art';
 import type { SeatRoom } from '@/lib/seat-cell';
+import { smallPhoto } from '@/lib/small-photo';
 import { useSettings } from '@/store';
 import { fonts, makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
@@ -27,7 +28,8 @@ import { VIP_LEVEL_ART } from '@/components/vip/level-art';
 import { WealthPlate } from '@/components/wealth-art';
 import { LEVEL_ART_TOP, levelArtFor } from '@/lib/vip-screen';
 
-export function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; size?: number; online?: boolean; ring?: boolean; name?: string }) {
+/** Drawn again only when its own values change: a list, a room or a sheet holds dozens of them. */
+export const Avatar = memo(function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; size?: number; online?: boolean; ring?: boolean; name?: string }) {
   const { colors, semantic, gradient } = useTheme();
   // A photo that can't be loaded counts as none (no blank disc) while it waits to be tried again (components/photo
   // useImageRetry), and for good after the last try; a new address starts over.
@@ -35,7 +37,7 @@ export function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; s
   // No photo (sample people carry none): a tinted disc with the name's initial, or a person glyph.
   const face = (style: object) =>
     uri && img.show ? (
-      <FadeImage key={img.key} source={{ uri }} style={style} onError={img.onError} />
+      <FadeImage key={img.key} source={{ uri: smallPhoto(uri, size, PixelRatio.get()) }} style={style} onError={img.onError} />
     ) : (
       <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt }]}>
         {name?.trim() ? (
@@ -63,7 +65,7 @@ export function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; s
             width: size * 0.28,
             height: size * 0.28,
             borderRadius: size,
-            backgroundColor: semantic.live,
+            backgroundColor: semantic.success,
             borderWidth: 2,
             borderColor: colors.bg,
           }}
@@ -71,7 +73,7 @@ export function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; s
       )}
     </View>
   );
-}
+});
 
 /** Icon for empty, locked and permission states: a line icon in a soft tinted disc, never a big emoji. */
 export function StateIcon({ name, size = 64, tone = 'action' }: { name: keyof typeof Ionicons.glyphMap; size?: number; tone?: 'action' | 'money' | 'social' }) {
@@ -121,6 +123,7 @@ export function Button({
   small,
   variant = 'hero',
   disabled,
+  accessibilityLabel,
 }: {
   title: string;
   onPress?: () => void;
@@ -129,6 +132,8 @@ export function Button({
   small?: boolean;
   variant?: ButtonVariant;
   disabled?: boolean;
+  /** Said instead of the title, for a short title ("Git") that needs its subject. */
+  accessibilityLabel?: string;
 }) {
   const { colors, semantic, dark } = useTheme();
   const styles = useStyles();
@@ -152,6 +157,7 @@ export function Button({
       // Up and down only: a small button is wide enough, and its neighbour in a row may be close (approve, reject).
       hitSlop={small ? { top: 5, bottom: 5 } : undefined}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
       style={({ pressed }) => [{ opacity: disabled && !face ? 0.5 : 1 }, pressed && { transform: [{ scale: 0.97 }] }, style]}
     >
@@ -167,7 +173,7 @@ export function Button({
 }
 
 /** The screen's primary action. Kept for existing call sites; same as `<Button variant="hero" />`. */
-export function GradientButton(props: { title: string; onPress?: () => void; icon?: keyof typeof Ionicons.glyphMap; style?: StyleProp<ViewStyle>; small?: boolean }) {
+export function GradientButton(props: { title: string; onPress?: () => void; icon?: keyof typeof Ionicons.glyphMap; style?: StyleProp<ViewStyle>; small?: boolean; accessibilityLabel?: string }) {
   return <Button {...props} variant="hero" />;
 }
 
@@ -279,7 +285,7 @@ function FaceImage({ uri, size, style }: { uri?: string; size: number; style: ob
   const { colors, semantic } = useTheme();
   // A photo that can't be loaded counts as none while it waits to be tried again, as in Avatar.
   const img = useImageRetry(uri);
-  if (uri && img.show) return <FadeImage key={img.key} source={{ uri }} style={style} onError={img.onError} />;
+  if (uri && img.show) return <FadeImage key={img.key} source={{ uri: smallPhoto(uri, size, PixelRatio.get()) }} style={style} onError={img.onError} />;
   return (
     <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt }]}>
       <Ionicons name="person" size={Math.round(size * 0.5)} color={semantic.actionText} />
@@ -298,7 +304,7 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
   const { colors } = useTheme();
   const tier = vipTier(vipLevel);
   const frame = cosmeticById(frameId);
-  const art = frameArtOf(frame?.id);
+  const art = frameArtOf(frameId);
   const mark = markUid ? <MarkLayer uid={markUid} size={size} /> : null;
   if (art) {
     return (
@@ -361,6 +367,23 @@ export function WealthBadge({ level, size = 'sm' }: { level: number; size?: Chip
   const levels = useLevels();
   return <TierBadge tier={levels?.wealth ? tierFor(tiersOf(levels, 'wealth'), level) : wealthTier(level)} level={level} size={size} label={`Cömertlik seviyesi ${level}`} />;
 }
+/**
+ * Cömertlik as a small plain bubble in its group's color, the level alone in it (owners, 3 Dec 2026: the jeweled plate
+ * was too big for the person card; the level screen still shows it).
+ */
+export function WealthBubble({ level }: { level: number }) {
+  const levels = useLevels();
+  const t = levels?.wealth ? tierFor(tiersOf(levels, 'wealth'), level) : wealthTier(level);
+  return (
+    <View
+      style={{ flexDirection: 'row', alignItems: 'center', height: 20, gap: 3, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: t.colors[0], backgroundColor: t.colors[1] }}
+      accessibilityLabel={`Cömertlik seviyesi ${level}, ${t.name}`}
+    >
+      <Ionicons name="diamond" size={11} color="#fff" />
+      <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800', includeFontPadding: false, textAlignVertical: 'center' }}>{level}</Text>
+    </View>
+  );
+}
 /** Yankı Seviyesi badge (same shape, its own colors and symbols). */
 export function CharmBadge({ level, size = 'sm' }: { level: number; size?: ChipSize }) {
   const levels = useLevels();
@@ -401,12 +424,12 @@ export function LevelChips({ wealth, charm, hideWealth, hideCharm, size = 'sm' }
 /** The level badge's size in the name rows (profile, person card): the shield's "VIP n" still reads. */
 const VIP_BADGE_SIZE = 30;
 
-export function VipTitle({ level }: { level: number }) {
+export function VipTitle({ level, size = VIP_BADGE_SIZE }: { level: number; size?: number }) {
   const styles = useStyles();
   const tier = vipTier(level);
   // VIP seti: the level's own badge (components/vip/level-art), its "VIP n" drawn in it; the chip for any other level.
   const set = level <= LEVEL_ART_TOP ? levelArtFor(level) : null;
-  if (set) return <Image source={VIP_LEVEL_ART[set].badge.source} style={{ width: VIP_BADGE_SIZE, height: VIP_BADGE_SIZE }} resizeMode="contain" accessibilityLabel={`VIP ${set}`} />;
+  if (set) return <Image source={VIP_LEVEL_ART[set].badge.source} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={`VIP ${set}`} />;
   if (!tier) return null;
   return (
     <LinearGradient colors={tier.color} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.vip, { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 2 }]}>

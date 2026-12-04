@@ -15,7 +15,7 @@ export const FAMILY_EMBLEMS: { id: string; name: string; image: ImageSourcePropT
   { id: 'elmas', name: 'Elmas', image: require('../../assets/icons/diamond.png') },
   { id: 'hediye', name: 'Hediye', image: require('../../assets/icons/gift.png') },
   { id: 'grup', name: 'Topluluk', image: require('../../assets/icons/group.png') },
-  { id: 'yildiz', name: 'Yıldız', image: require('../../assets/art/rozet-haftanin-yildizi.png') },
+  { id: 'yildiz', name: 'Yıldız', image: require('../../assets/art/rozet-haftanin-yildizi.webp') },
 ];
 /** The shield's fill, light to dark (a gold rim goes round every one). */
 export const FAMILY_COLORS: { id: string; name: string; colors: readonly [string, string] }[] = [

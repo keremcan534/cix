@@ -8,13 +8,14 @@
 //     header is refused.
 //   - the list: a route not in PANEL_ROUTES is refused with the key, whatever it is.
 // Finance Control decides which of its users may use which page (its own roles); X-Panel-User names that person
-// (base64url JSON { id, email, name, role, perms? }: perms, their app.* permissions there, set what a page whose
+// (base64url JSON { id, email, name, role, perms?, appUsers? }: appUsers, their own app accounts, so nobody decides a
+// payout of their own (ownAccounts); perms, their app.* permissions there, set what a page whose
 // rules go finer than the page does (sanctions.mjs permsOf: a moderator's sanctions or an admin's)). On this side each panel user acts as an account of their own
 // (panelActorId: role admin, never a person in any list, push or ranking, can't sign in, made the first time they
 // act), so every route checks and records as for an admin, and the rules that need two different people (a
 // proposed sanction's approver, a payout's second person, nobody deciding their own) tell panel users apart. Every
 // panel request that changes something (and every refusal) is an audit_events row 'panel.request' naming them.
-import { HttpError, db, env, same } from './core.mjs';
+import { HttpError, UUID, db, env, same } from './core.mjs';
 
 /**
  * The Finance Control account (067_panel_actor.sql): role admin, never a person, can't sign in. Panel requests made
@@ -24,6 +25,8 @@ import { HttpError, db, env, same } from './core.mjs';
 export const PANEL_ACTOR = 'fc000000-0000-4000-8000-000000000001';
 /** The account panel user `id` acts as here: fixed by their id, beside PANEL_ACTOR's. */
 export const panelActorId = (id) => `fc000000-0000-4000-8001-${String(id).padStart(12, '0')}`;
+/** True for the panel's own account or a panel user's (their role here is always admin, whatever their panel role). */
+export const isPanelActor = (id) => typeof id === 'string' && (id === PANEL_ACTOR || id.startsWith('fc000000-0000-4000-8001-'));
 const KEY = String(env.PANEL_API_KEY ?? '').trim();
 /** A key shorter than this is treated as none (a typo must not open the admin routes). */
 const KEY_MIN = 32;
@@ -81,6 +84,7 @@ export const PANEL_ROUTES = new Set([
   // for a task.
   'GET /api/admin/level-rewards',
   'POST /api/admin/level-rewards',
+  'POST /api/admin/level-rewards/update',
   'POST /api/admin/level-rewards/delete',
   'GET /api/admin/task-rewards',
   'POST /api/admin/task-rewards',
@@ -95,9 +99,19 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/shop/order',
   'POST /api/admin/shop/move',
   'POST /api/admin/shop/frame-svga',
-  // Para çekme (withdraw.mjs).
+  // Mağaza › Oda arka planı (room-bgs.mjs): the rooms' backgrounds, the app's own and the admins' (upload roombgart).
+  'GET /api/admin/room-bgs',
+  'POST /api/admin/room-bgs',
+  'POST /api/admin/room-bgs/update',
+  'POST /api/admin/room-bgs/reset',
+  'POST /api/admin/room-bgs/delete',
+  'POST /api/admin/room-bgs/order',
+  // Para çekme (withdraw.mjs): Ödemeye başla (the lock before the bank transfer), then Ödendi or Reddet.
   'GET /api/admin/withdrawals',
+  'POST /api/admin/withdrawals/start',
   'POST /api/admin/withdrawals/decide',
+  // The numbers (counts, diamonds, USD, TL by status; Turkey days), Para çekme's cards.
+  'GET /api/admin/withdrawals/summary',
   // Yayıncı haftalık bonusu (host-bonus.mjs): the weeks, one week's bonuses, a skipped week paid, a bonus taken back.
   'GET /api/admin/host-bonus',
   'POST /api/admin/host-bonus/pay',
@@ -118,6 +132,10 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/rocket',
   'POST /api/admin/rocket/config',
   'POST /api/admin/rocket/video',
+  // Dans Pisti (dance.mjs): the ready-made songs (upload kind dancemusic).
+  'GET /api/admin/dance',
+  'POST /api/admin/dance/track',
+  'POST /api/admin/dance/track/remove',
   // Canlı ayarlar (live-settings.mjs).
   'GET /api/admin/live-settings',
   'POST /api/admin/live-settings',
@@ -174,8 +192,9 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/rooms/background',
   'POST /api/admin/rooms/background/remove',
   'POST /api/admin/rooms/cover/remove',
-  // Destek (support.mjs).
+  // Destek (support.mjs, support-ai.mjs).
   'GET /api/admin/support',
+  'GET /api/admin/support/ai',
   'GET /api/admin/support/ticket',
   'POST /api/admin/support/reply',
   'POST /api/admin/support/status',
@@ -204,6 +223,7 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/families/challenges/cancel',
   'GET /api/admin/families/items',
   'POST /api/admin/families/items',
+  'POST /api/admin/families/items/delete',
   'POST /api/admin/families/items/grant',
   'POST /api/admin/families/items/revoke',
   'GET /api/admin/families/monument',
@@ -225,6 +245,11 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/intro-screens/toggle',
   'POST /api/admin/intro-screens/remove',
   'GET /api/admin/intro-screens/stats',
+  // Bağlar (bond-admin.mjs): the other bonds, their numbers, a points correction and ending one.
+  'GET /api/admin/bonds',
+  'GET /api/admin/bonds/stats',
+  'POST /api/admin/bonds/score',
+  'POST /api/admin/bonds/end',
   // İlişki (relationships.mjs): the relationships to look into (by the 12-digit number) and the numbers.
   'GET /api/admin/relationships',
   'GET /api/admin/relationships/stats',
@@ -318,6 +343,9 @@ export const PANEL_ROUTES = new Set([
   // Jeton Noktası (jeton.mjs): turning an account into a bank or back, selling a bank its stock.
   'POST /api/admin/jeton/bank',
   'POST /api/admin/jeton/wholesale',
+  // A wrong wholesale taken back (its unsold part), and the banks' figures for a period (read-only).
+  'POST /api/admin/jeton/wholesale/reverse',
+  'GET /api/admin/jeton/summary',
   // Yönetim jeton yüklemesi: management's loads to people and taking a wrong one back (the panel's Süper yönetici).
   'GET /api/admin/jeton/loads',
   'POST /api/admin/jeton/load',
@@ -344,8 +372,24 @@ export function panelOf(req, method, path) {
   const id = Number(who?.id);
   if (!Number.isSafeInteger(id) || id < 1 || id > 999_999_999_999 || !clean(who?.email, 200)) throw new HttpError(400, 'Panel kullanıcısı eksik');
   const perms = Array.isArray(who.perms) ? [...new Set(who.perms.filter((p) => typeof p === 'string' && /^app\.[a-z_]{1,40}$/.test(p)))].slice(0, 64) : undefined;
-  return { id, email: clean(who.email, 200), name: clean(who.name, 80) || clean(who.email, 200), role: clean(who.role, 40), ...(perms && { perms }) };
+  const appUsers = appUsersOf(who.appUsers);
+  return { id, email: clean(who.email, 200), name: clean(who.name, 80) || clean(who.email, 200), role: clean(who.role, 40), ...(perms && { perms }), ...(appUsers.length && { appUsers }) };
 }
+
+/**
+ * The panel user's own app accounts (panel#7: Panel kullanıcıları › Uygulama hesapları), sent as appUsers: account ids,
+ * read defensively (missing, not a list or a malformed entry: left out), at most 20.
+ */
+function appUsersOf(v) {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.filter((x) => typeof x === 'string').map((x) => x.trim().toLowerCase()).filter((x) => UUID.test(x)))].slice(0, 20);
+}
+
+/**
+ * The accounts that are this person (nobody decides money of their own): their own and, for a panel user, the app
+ * accounts the panel says are theirs.
+ */
+export const ownAccounts = (u) => [u.id, ...(u.panel?.appUsers ?? [])];
 
 const actors = new Map();
 /**
@@ -369,6 +413,12 @@ export async function panelUser(panel) {
   }
   return { ...row, role: 'admin', name, session_scope: 'full', panel };
 }
+
+/**
+ * A super admin: a panel user whose panel role is Süper yönetici (X-Panel-User role 'super_admin'), or an admin acting
+ * in the app itself (not through the panel; the owners' own accounts). For the safeguards only they switch off.
+ */
+export const superAdmin = (u) => u?.role === 'admin' && (!u.panel || u.panel.role === 'super_admin');
 
 /** What an audit row says about a panel action (custom-gifts.mjs adds it to its own rows). */
 export const panelDetail = (u) => (u?.panel ? { panelUser: u.panel } : {});

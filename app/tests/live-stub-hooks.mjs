@@ -1,0 +1,78 @@
+// Test-only stand-ins for the native and screen-side modules lib/live's modules import (tests/live-account.test.ts,
+// tests/live-shop-buy.test.ts), so their real logic runs under Node. A test registers this file with the list of
+// specifiers to stand in (`data`); everything else loads as it is. State the tests drive lives on globalThis.
+const mod = (code) => ({ shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(code)}` });
+
+const STUBS = {
+  // Different bytes on every call, so two request ids differ unless the code reuses one (api-stub-hooks' are fixed).
+  'expo-crypto': `
+    let n = 0;
+    export const getRandomBytes = (len) => (n++, Uint8Array.from({ length: len }, (_, i) => (i * 37 + n * 101) & 255));`,
+  'expo-router': `
+    export const useIsFocused = () => true;
+    export const useLocalSearchParams = () => ({});
+    export const router = { push: (to) => (globalThis.__routerPushes ??= []).push(to), replace: () => {}, back: () => {} };`,
+  'react-native': `
+    export const Platform = { OS: 'android', select: (o) => o.android ?? o.default };
+    export const AppState = { currentState: 'active', addEventListener: () => ({ remove() {} }) };`,
+  'expo-notifications': `
+    const n = (globalThis.__notifications ??= { token: 'fcm-token-1', listeners: 0 });
+    const sub = () => (n.listeners++, { remove: () => void n.listeners-- });
+    export const AndroidImportance = { MAX: 5, HIGH: 4 };
+    export const AndroidNotificationVisibility = { PUBLIC: 1 };
+    export const setNotificationChannelAsync = async () => null;
+    export const setNotificationHandler = () => {};
+    export const getPermissionsAsync = async () => ({ granted: true, canAskAgain: true });
+    export const requestPermissionsAsync = async () => ({ granted: true });
+    export const getDevicePushTokenAsync = async () => ({ type: 'android', data: n.token });
+    export const addPushTokenListener = () => sub();
+    export const addNotificationResponseReceivedListener = () => sub();
+    export const getLastNotificationResponse = () => null;
+    export const clearLastNotificationResponse = () => {};`,
+  // lib/live itself: the signed-in account, which the test switches (globalThis.__live.switchTo).
+  '@/lib/live': `
+    const L = (globalThis.__live ??= { id: 'A', listeners: new Set() });
+    L.switchTo = (id) => { L.id = id; L.listeners.forEach((l) => l()); };
+    export const myServerId = () => L.id;
+    export const onAccountChange = (l) => (L.listeners.add(l), () => void L.listeners.delete(l));
+    export const liveMode = () => true;
+    export const message = (e) => (e instanceof Error ? e.message : String(e));
+    export const rememberUser = () => {};
+    export const toLocal = (id) => (id === L.id ? 'me' : id);
+    export const loadProfile = async () => null;
+    export const applyServerUser = () => {};
+    export const expectReturn = () => {};
+    export const once = (key, run) => run('ref-' + key);`,
+  '@/data/catalog': `
+    export const ROOM_THEMES = [];
+    export const roomCoverUrl = () => null;`,
+  '@/data/mock': `
+    export const isServerId = (id) => /^[0-9a-f-]{36}$/.test(id);
+    export const putServerRoom = (r) => r;
+    export const putServerUser = (u) => u;
+    export const serverUserKnown = () => true;
+    export const setServerFace = () => {};`,
+  '@/lib/live/catalog-live': `
+    export const giftById = () => undefined;
+    export const liveRules = () => null;
+    export const noteLiveRate = () => {};
+    export const rateChangedMessage = () => '';
+    export const refreshLiveCatalog = async () => {};`,
+  '@/lib/live/looks': `
+    export const noteMarksRefused = () => {};
+    export const setLooksSelf = () => {};`,
+  '@/lib/mark-store': `export const applyMarkNews = () => {};`,
+  // Çantam and the Rütbe read again (lib/live/bag, lib/live/rank): the test counts the reads.
+  '@/lib/live/bag': `export const refreshBag = async () => void (globalThis.__rereads ??= []).push('bag');`,
+  '@/lib/live/rank': `export const refreshRank = async () => void (globalThis.__rereads ??= []).push('rank');`,
+};
+
+let use = new Set();
+export async function initialize(data) {
+  use = new Set(data ?? []);
+}
+
+export async function resolve(specifier, context, next) {
+  if (use.has(specifier) && specifier in STUBS) return mod(STUBS[specifier]);
+  return next(specifier, context);
+}

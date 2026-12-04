@@ -15,7 +15,7 @@ Bunlar olmadan ilgili mühendislik işi bitemez. Sıra, yayına etkisine göre.
 |---|---|---|---|
 | 1 | **Şans ve para kararları:** Oda roketi, jetonla oynanan API oyunları, Jeton Noktası, para çekme ve ajans/davet komisyonları ilk sürümde olacak mı? | Satın alınan jetonla şansa ya da sıralamaya bağlı ödül ve nakde dönen kazanç; mağazalar bunu gerçek paralı kumar sayabilir, Türkiye'de lisans gerekir. Önerimiz: ilk sürümde kapalı. Hukuk görüşü alınmalı. **30 Kasım 2026, sahiplerin kararı:** uygulamanın kendi oyunları ve şans hediyeleri sunucudan, uygulamadan ve veritabanından silindi (28 Kasım 2026'da APK'dan çıkmışlardı; [`SUNUCU.md`](SUNUCU.md) › `183_oyun_temizlik`). Kalan şans özellikleri: **Oda roketi** (kapalı gelir; ödül katkı sırasıyla, jeton ödülü hediyeyle elmasa dönebilir: [`ODA_ROKETI.md`](ODA_ROKETI.md)) ve sağlayıcıdan bağlanacak **jetonla oynanan API oyunları** (kazanç yalnız oyun jetonu; [`API_OYUNLARI.md`](API_OYUNLARI.md)). Satın alınan jetonla oynanan şans oyunu bağlanırsa aynı hukuk sorusu geçerli. | ⛔ |
 | 2 | **Alan adı** | Sunucu adresi, web sürümü, paylaşım bağlantıları, destek e-postası, gizlilik politikası adresi. Şu an geçici `sslip.io` adresi kullanılıyor. | ⛔ |
-| 3 | **Apple Developer** (şirket adına) ve **Google Play Console** (şirket adına) hesapları | Mağazaya yükleme, uygulama içi satın alma, Apple ile giriş. Bireysel Play hesaplarında üretime çıkmadan önce kapalı test şartı olabilir; şirket hesabı önerilir. | ⛔ |
+| 3 | **Apple Developer** (şirket adına) ve **Google Play Console** (şirket adına) hesapları | Mağazaya yükleme, uygulama içi satın alma, Apple ile giriş. Bireysel Play hesaplarında üretime çıkmadan önce kapalı test şartı olabilir; şirket hesabı önerilir. **1 Aralık 2026:** Google Play Console hesabı var; Apple bekliyor. | 🟡 |
 | 4 | **Expo hesabı** (EAS) | Mağaza derlemesi, gerçek imza, telefonda gerçek ses için development build, push bildirimleri, uzaktan güncelleme. Ücretsiz planla başlanabilir. | ⛔ |
 | 5 | **SMS sağlayıcısı** hesabı ve API anahtarı (Netgsm veya Twilio; sunucu ikisini de tanıyor) | Telefonla giriş. Sunucudaki kod gönderme ve doğrulama hazır; anahtar `.env`'e girince gerçek SMS gider. Uygulama hâlâ demo girişte her 6 haneli kodu kabul ediyor (bağlantı adımına kadar). | ⛔ |
 | 6 | **Dosya depolama** (Cloudflare R2 önerilir: ücretsiz 10 GB, çıkış trafiği ücretsiz) | Profil fotoğrafı, anlar, yedeklerin sunucu dışına kopyası. Sunucudaki yükleme adresi ve yedek kopyalama hazır; anahtar bekliyor. | ⛔ |
@@ -28,7 +28,7 @@ Bunlar olmadan ilgili mühendislik işi bitemez. Sıra, yayına etkisine göre.
 | 13 | **Görsel kaynakları:** arka plan fotoğraflarının kaynağı ve lisansı | Kaynağı bilinmeyen görsel yayına çıkmaz. Liste: [`docs/VARLIK_KAYNAKLARI.md`](VARLIK_KAYNAKLARI.md). | ⛔ |
 | 14 | **Sunucuyu büyütmek:** Oracle'da makineyi 4 OCPU / 24 GB yapmak | Yük testinde bugünkü tek çekirdek, bir dolu oda ve birkaç yüz aktif kullanıcıyla doldu ([`YUK_TESTI.md`](YUK_TESTI.md)). Ücretsiz sınırın içinde, birkaç dakika sürer. | ⛔ |
 | 15 | **Oda kişi üst sınırı kararı** | Odanın seviyesine göre kişi sınırı 5000'e kadar çıkıyor, tek makine bunu taşımaz. Önerimiz: ses sunucusu ayrılana kadar geçici olarak en çok 500 kişi. | ⛔ |
-| 16 | **Odada müzik telifi:** odanın çalma listesi ve DJ modu (mikserden canlı) kamuya açık yayındır | Türkiye'de MESAM/MSG (eser) ve MÜYAP/MÜYORBİR (kayıt) lisansı gerekir; mağazalar da telifli müzik yayınını sorar. Uygulama kullanıcıya "yalnızca yayın hakkın olan müziği çal" der, bu yetmez. Önerimiz: yayından önce lisans ya da avukat görüşü; olmazsa Canlı ayarlar `dj_live_kbps` 0 ile DJ modu kapatılır. [`DJ_MODU.md`](DJ_MODU.md) | ⛔ |
+| 16 | **Odada müzik telifi:** odanın çalma listesi ve DJ modu (mikserden canlı) kamuya açık yayındır | Türkiye'de MESAM/MSG (eser) ve MÜYAP/MÜYORBİR (kayıt) lisansı gerekir; mağazalar da telifli müzik yayınını sorar. Uygulama kullanıcıya "yalnızca yayın hakkın olan müziği çal" der, bu yetmez. Önerimiz: yayından önce lisans ya da avukat görüşü; olmazsa Canlı ayarlar `dj_live_kbps` 0 ile DJ modu kapatılır. [`DJ_MODU.md`](DJ_MODU.md). Dans Pisti'nin altı şarkısı bizim (sıfırdan üretildi), lisans istemez; panelden eklenecek her şarkının yayın hakkı şirkette olmalı, ünlü şarkılar konmaz. [`DANS_PISTI.md`](DANS_PISTI.md) | ⛔ |
 | 17 | **e-Devlet yaş doğrulaması (yeni yasa):** 7578 sayılı Kanun (5651 ek m.4) ve 10 Ekim 2026 tarihli Yönetmelik (RG 33396), yürürlük 1 Kasım 2026 | Türkiye'den erişilen sosyal ağlarda hesap açılışında e-Devlet "yaş doğrulama belirteci" zorunlu, yetişkinler dahil; var olan hesaplar için son gün 31 Mart 2027. Yapılmazsa ciro cezası, reklam yasağı, bant daraltma. Similar Club'ın kapsamda olup olmadığını avukat teyit etmeli; teknik kılavuz yayımlanınca Claude bağlar. Yüz doğrulaması bunun yerini tutmaz ([`YUZ_DOGRULAMA.md`](YUZ_DOGRULAMA.md) › Hukuk). | ⛔ |
 | 18 | **Didit hesabı (kimlik ve yüz doğrulaması):** şirket adına hesap, DPA, iki iş akışı, webhook, GitHub sır ve değişkenleri | Para çekmede kimlik şartı ve mavi rozet bunsuz kapalı. Adımlar [`YUZ_DOGRULAMA.md`](YUZ_DOGRULAMA.md) › Kurulum. Biyometrik veri: DPIA ve KVKK standart sözleşmesi avukatla. | ⛔ |
 
@@ -59,7 +59,7 @@ Bunlar olmadan ilgili mühendislik işi bitemez. Sıra, yayına etkisine göre.
 | İstek sınırları, istek kaydı, sağlık kontrolü, sorunsuz yeniden başlatma | ✅ | Mobil operatörlerde aynı IP'yi paylaşanlar için IP sınırı geniş tutuldu |
 | Kurulumdan sonra sürüm kontrolü | ✅ | Kurulum işi, yeni sürüm canlıda cevap verene kadar bekliyor |
 | Telefonda gerçek ses (LiveKit React Native, arka planda ses) | 🟡 | Kod hazır (APK'da LiveKit var); gerçek telefonda henüz denenmedi. Arka planda ses madde 4 |
-| Mağaza derlemesi (EAS, gerçek imza, AAB, otomatik sürüm) | ⛔ | Madde 3 ve 4 |
+| Mağaza derlemesi (EAS, gerçek imza, AAB, otomatik sürüm) | 🟡 | Android: imzalı AAB GitHub'da elle başlatılan derlemeyle (`.github/workflows/play.yml`, aşağıda "Google Play kapalı test"); yükleme anahtarı sahiplerden bekleniyor. iOS: madde 3 ve 4 |
 | Yetkili (moderatör) web paneli | ⏳ | Sunucu uçları hazır |
 | Gecelik yedeğin sunucu dışına kopyası (rclone, 60 gün) | 🟡 | Betik hazır; madde 6 bekliyor |
 | Yedekten geri yükleme ve aylık deneme (`restore.sh --check`) | ✅ | |
@@ -69,6 +69,7 @@ Bunlar olmadan ilgili mühendislik işi bitemez. Sıra, yayına etkisine göre.
 | Test (staging) ortamı | ⏳ | |
 | Yasal metin sayfaları ve kayıtta onay kutusu | ⛔ | Madde 7 |
 | Uygulamanın kendi oyunları ve şans hediyeleri | ✅ | 28 Kasım 2026: APK'dan çıkarıldı; 30 Kasım 2026: sunucudan ve veritabanından silindi |
+| Oyun masası (Okey, Pişti, Batak; ücretsiz) | 🟡 | 2 Aralık 2026: yazıldı, testleri geçti. Mağaza formunda beyan edilir (aşağıda "Oyunların beyanı"); telefonda ve yük altında denenmeli ([`MASA_OYUNLARI.md`](MASA_OYUNLARI.md)) |
 | Jeton Noktası | ⛔ | Madde 1; karara göre kapatılır |
 | API oyunları (sağlayıcı) | 🟡 | Altyapı hazır, kapalı; sağlayıcı ve hukuk kararı bekliyor ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
 | Ajans ağı: üst ve alt ajans, performansa bağlı komisyon, transfer, ödeme onayı, merkez paneli | 🟡 | Sunucu ve ekranlar hazır, testli (`docs/AJANS_HIYERARSI.md`). Komisyonun nakde dönmesi madde 1'deki hukuk kararına bağlı. Canlı sunucuya madde 9'daki anahtarla kurulur; o zamana kadar ekranlar "Örnek veri" etiketiyle açılır |
@@ -84,8 +85,45 @@ Bunlar olmadan ilgili mühendislik işi bitemez. Sıra, yayına etkisine göre.
 | Uygulama içi hesap silme | ✅ sunucu · ⏳ uygulama bağlantısı |
 | Web'den hesap silme bağlantısı (Play şartı) | ⏳ alan adıyla |
 | İncelemeci hesabı, inceleme notları, ekran görüntüleri | ⏳ |
-| **Oyunların beyanı:** 28 Kasım 2026'dan beri mağaza sürümünde uygulamanın kendi oyunları ve şans hediyeleri yok (kodu da yok; 30 Kasım 2026'dan beri sunucuda da yok). Kalanlar inceleme notlarında yazılır: Oda roketi (kapalı gelir) ve **API oyunları** (Oyunlar bölümü; sağlayıcının oyunu WebView'de açılır). İncelemeden sonra API ile yeni bir şans oyunu açmak, inceleme sırasında kapatıp sonra açmakla aynı sayılır (Apple 2.3.1 gizli özellik, Google Play aldatıcı davranış), hesap kapatmaya kadar gider: jetonla oynanan bir oyun açılmadan önce mağaza beyanı ve yaş anketi güncellenir, gerekirse yeni sürümle incelemeye gönderilir. Ücretsiz (jetonsuz) oyunlar için de inceleme notunda "oyunlar sağlayıcıdan gelir" yazılması önerilir. | ⏳ |
-| TestFlight ve Play kapalı test | ⏳ |
+| **Oyunların beyanı:** 28 Kasım 2026'dan beri mağaza sürümünde uygulamanın kendi oyunları ve şans hediyeleri yok (kodu da yok; 30 Kasım 2026'dan beri sunucuda da yok). **2 Aralık 2026:** odada **ücretsiz masa oyunları** var (Okey, Pişti, Batak: jeton, elmas, ödül ve bahis yok); inceleme notuna ve yaş anketine "ücretsiz kart ve taş oyunları, ödül yok" diye yazılır. Ödül ya da jeton eklenirse beyan ve hukuk sorusu değişir. Kalanlar inceleme notlarında yazılır: Oda roketi (kapalı gelir) ve **API oyunları** (Oyunlar bölümü; sağlayıcının oyunu WebView'de açılır). İncelemeden sonra API ile yeni bir şans oyunu açmak, inceleme sırasında kapatıp sonra açmakla aynı sayılır (Apple 2.3.1 gizli özellik, Google Play aldatıcı davranış), hesap kapatmaya kadar gider: jetonla oynanan bir oyun açılmadan önce mağaza beyanı ve yaş anketi güncellenir, gerekirse yeni sürümle incelemeye gönderilir. Ücretsiz (jetonsuz) oyunlar için de inceleme notunda "oyunlar sağlayıcıdan gelir" yazılması önerilir. | ⏳ |
+| TestFlight ve Play kapalı test | ⏳ Play: aşağıdaki adımlar · Apple: madde 3 |
+
+### Google Play kapalı test
+
+GitHub'daki önizleme APK'sı Play'e yüklenemez (hata ayıklama anahtarıyla imzalı, kendini GitHub'dan günceller). Play için
+ayrı bir derleme var: **Actions › Google Play AAB › Run workflow**. Bu derleme mağaza sürümüdür: demo kısayolları yok
+(`EXPO_PUBLIC_DEMO=0`), kendini güncelleme yok ve "başka uygulama kurma" izni (`REQUEST_INSTALL_PACKAGES`) yok; Play,
+kendini Play dışından güncelleyen uygulamayı reddeder. Derleme dosyayı kendi yükleme anahtarımızla imzalar, imzayı ve izni
+kontrol eder ve `.aab` dosyasını o çalıştırmanın **Artifacts** bölümüne koyar (30 gün; yalnız depoya giriş yapmış
+kişiler indirebilir, herkese açık sürüm olmaz). Sürüm kodu 1000 + çalıştırma numarası, her seferinde büyür.
+
+**Bir kez (sahipler):**
+
+1. **Yükleme anahtarını üretin** (Java'nın `keytool` aracıyla; Java ya da Android Studio kurulu bir bilgisayarda).
+   Komut şifreyi kendisi sorar; şifreyi kimseye yazmayın:
+   `keytool -genkeypair -v -storetype PKCS12 -keystore similar-club-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
+2. **Yedekleyin:** `similar-club-upload.jks` dosyasını ve şifresini parola yöneticisine koyun. Bu yalnız *yükleme*
+   anahtarıdır (uygulamanın asıl imzasını Play App Signing ile Google tutar); kaybolursa Play Console'dan yenisi
+   istenebilir ama günler sürer.
+3. **GitHub'a ekleyin:** Settings › Secrets and variables › Actions › New repository secret:
+   - `PLAY_UPLOAD_KEYSTORE`: dosyanın base64 hâli. Windows'ta panoya almak için PowerShell'de:
+     `[Convert]::ToBase64String([IO.File]::ReadAllBytes("similar-club-upload.jks")) | Set-Clipboard`, sonra yapıştırın.
+   - `PLAY_UPLOAD_KEYSTORE_PASSWORD`: şifre (anahtarın şifresi aynıdır).
+4. **Play Console'da uygulamayı oluşturun:** paket adı `com.similarclub.app` (ilk yüklemeden sonra değişmez), Play App
+   Signing'i kabul edin.
+
+**Her sürümde:** Actions › Google Play AAB › Run workflow → bitince çalıştırmanın Artifacts bölümünden zip'i indirin,
+içindeki `.aab`'yi Play Console › Test › Kapalı test › (parça) › Yeni sürüm oluştur'a yükleyin, sürüm notunu yazın,
+incelemeye gönderin.
+
+**İlk kapalı test sürümünden önce Play Console'un istedikleri** (bölüm 3'teki maddelerle aynı): mağaza sayfası (kısa ve
+uzun açıklama, 512×512 ikon, 1024×500 öne çıkan görsel, en az 2 telefon ekran görüntüsü), gizlilik politikası adresi,
+**Uygulama içeriği** formları (uygulamaya erişim: incelemeci için giriş talimatı; reklam; içerik derecelendirmesi: 18+;
+hedef kitle: yalnız yetişkin; veri güvenliği; finansal özellikler), testçilerin e-posta listesi. Kişisel (bireysel)
+geliştirici hesabında üretime çıkmak için en az 12 testçinin 14 gün kesintisiz kapalı testte olması gerekir.
+
+Kapalı test sürümü bugünkü test sunucusuna (`sslip.io`, `TEST_MODE`: bu telefondaki hesapla giriş ve ücretsiz test jetonu) bağlanır;
+üretimden önce alan adı ve gerçek giriş gerekir (bölüm 1, madde 2 ve 5).
 
 ### Google Play ile jeton satın alma
 
@@ -97,6 +135,28 @@ Uygulama hazır (`app/src/lib/live/billing.ts`, expo-iap): cüzdan Play'deki pak
 4. Sunucu `.env`: JSON'un tamamı tek satır olarak `GOOGLE_SERVICE_ACCOUNT=...`, paket adı farklıysa `GOOGLE_PLAY_PACKAGE`. Sonra `docker compose up -d api`. Bu olmadan uygulama paketleri göstermez ("çok yakında açılıyor").
 5. **Lisans testçileri** (Play Console › Ayarlar › Lisans testi): test edecek Google hesaplarını ekle; bu hesaplar ödeme alınmadan test kartıyla satın alır. Bekleyen ödemeyi de ("yavaş test kartı") buradan denersin.
 6. Yayında `.env`'de `ALLOW_TEST_TOPUP=0`: ücretsiz test paketleri cüzdandan kalkar, sunucu da reddeder.
+
+---
+
+## Açılış
+
+Yayına başlarken test döneminin hesapları ve para kayıtları silinir, yönetimin ayarları kalır (sahiplerin kararı, 4 Aralık
+2026). GitHub › Actions › **Veritabanını sıfırla** › Run workflow, kutuya `SIFIRLA` yazılır. Sırası:
+
+1. Sunucu test modundan çıkarılır (`TEST_MODE = 0`, sonra Server kurulumu); mağaza test satın alması kapalı olmalı.
+2. Panel çalışıyorsa önce denetlenir: etkin ya da onay bekleyen bir komisyon kuralı uygulamanın açtığı (sözleşmesiz) bir
+   ajansa, BD'ye ya da yayıncıya sabit ödeme yapıyorsa iş hiçbir şey silmeden durur; kural panelde emekliye ayrılır ya da
+   o tarafa sözleşme eklenir, iş yeniden çalıştırılır.
+3. İş tam yedek alır ve yedeği boş bir veritabanına yükleyip sayar; alınamazsa hiçbir şey silinmez.
+4. **Uygulama:** hesaplar, odalar, jeton, elmas ve para kayıtları silinir (`server/api/reset-data.mjs`).
+5. **Finans paneli** (API daha kapalıyken): test döneminde uygulamadan gelen kayıtlar (jeton/elmas hareketleri, satın
+   almalar, komisyonlar, hakedişler) önce panelin kendi yedeğine alınır, sonra silinir. Uygulamanın ajans/BD/yayıncıları
+   silinmez, aynı numarayla pasif kalır; numaralar yeniden verilmez. Panel kullanıcıları, roller, kurallar, kurlar,
+   ayarlar, elle girilen gider ve maliyetler ve denetim kaydı kalır. Panel çalışmıyorsa bu adım uyarıyla atlanır.
+6. API açılır, para denetimi temiz olmalı. Sonra yönetici olmak için Google ile girip **Yetki ver** işi çalıştırılır.
+
+Panel adımı hata verirse uygulama sıfırlanmış, panel olduğu gibi kalmış olur; iş yeniden çalıştırılmaz (uygulamayı
+yeniden siler), sunucuda yalnız panel adımı çalıştırılır (komut iş kaydında yazar).
 
 ---
 

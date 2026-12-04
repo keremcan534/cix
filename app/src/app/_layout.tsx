@@ -1,3 +1,4 @@
+import '@/lib/fast-tr';
 import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
@@ -9,12 +10,14 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
+import { memo } from 'react';
 
 import { RootCrashScreen, ScreenCrashScreen } from '@/components/crash-screen';
 import { Intro, introReady, preloadIntro, splashGone } from '@/components/fx/intro';
 import { ThemeFade } from '@/components/fx/theme-fade';
 import { ScreenEnter } from '@/components/fx/screen-enter';
 import { MatchLayer } from '@/components/match-layer';
+import { CallHost } from '@/components/call-mini';
 import { IncomingCall } from '@/components/incoming-call';
 import { IntroScreenHost } from '@/components/intro-screen';
 import { EventCenterHost } from '@/components/events/event-center';
@@ -27,6 +30,7 @@ import { ME } from '@/data/mock';
 import { prepareAudioMode } from '@/lib/audio-mode';
 import { IS_DEMO } from '@/lib/build';
 import { installCrashGuard, markStarted } from '@/lib/crash-guard';
+import { preloadState } from '@/lib/persist';
 import { initReporting } from '@/lib/reporting';
 import { SPLASH_FADE, SPLASH_WAIT } from '@/lib/splash';
 import { setupVoice } from '@/lib/voice-setup';
@@ -54,8 +58,9 @@ installCrashGuard();
 // frame, which is the same picture and holds still meanwhile (components/fx/intro).
 SplashScreen.setOptions({ duration: SPLASH_FADE, fade: true });
 SplashScreen.preventAutoHideAsync().catch(() => {});
-// The opening's first frame starts loading now, while the fonts and the saved state do.
+// The opening's first frame and the saved state start loading now, while the fonts do.
 preloadIntro();
+preloadState();
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const hideSplash = () => {
   markStarted();
@@ -103,16 +108,22 @@ export default function RootLayout() {
   );
 }
 
+/** The screens' list is built again only on a sign-in or sign-out, not with every change in the store. */
 function RootStack() {
   const { loggedIn } = useApp();
+  return <Screens loggedIn={loggedIn} />;
+}
+
+const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
   // The live room and Hemen Tanış live above the stack, so they keep running on every screen.
   return (
     <>
       <Stack
         // Pushed screens slide in from the right on both platforms; screens with their own animation keep it.
-        // A screen under the one in front is frozen (freezeOnBlur): the app's shared state changes all the time (coins,
-        // messages, a room's seconds) and every screen in the stack used to redraw with it, unseen, on the JS thread.
-        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'ios_from_right', freezeOnBlur: true }}
+        // A screen under the one in front isn't drawn again (ScreenEnter, store HoldApp): the app's shared state changes all
+        // the time (coins, messages, a room's seconds) and every screen in the stack used to redraw with it, unseen, on the
+        // JS thread. Expo Router's own `freezeOnBlur` does nothing (SDK 58).
+        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'ios_from_right' }}
         // A screen whose feature the server switched off shows a calm notice instead (components/remote-control).
         screenLayout={({ children }) => (
           <ScreenEnter>
@@ -167,6 +178,7 @@ function RootStack() {
           <Stack.Screen name="iliski/gorevler" />
           <Stack.Screen name="iliski/anilar" />
           <Stack.Screen name="iliski/koleksiyon" />
+          <Stack.Screen name="iliski/gecmis" />
           <Stack.Screen name="koruma/index" />
           <Stack.Screen name="koruma/kurallar" />
           <Stack.Screen name="kabile/index" />
@@ -209,6 +221,7 @@ function RootStack() {
       {loggedIn && <RoomHost />}
       {loggedIn && <MatchLayer />}
       {loggedIn && <IncomingCall />}
+      {loggedIn && <CallHost />}
       {/* Etkinlik Merkezi, opened from the Odalar calendar, a room or a notice (components/events/open). */}
       {loggedIn && <EventCenterHost />}
       {/* Kalp Seviyesi kutlaması: our relationship reached a new level (live mode). */}
@@ -223,4 +236,4 @@ function RootStack() {
       <UpdatePrompt />
     </>
   );
-}
+});

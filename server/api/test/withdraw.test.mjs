@@ -138,7 +138,11 @@ describe('para çekme', () => {
     await ok(call('POST', '/api/wallet/withdrawals/cancel', { id: w.id }, host.session));
 
     // 9.980.000 paid this week already: a new 50.000 is past the 10.000.000 a week.
-    await h.sql.query("INSERT INTO withdrawals (user_id, diamonds, usd, method, holder, account, status, ref) VALUES ($1, 9980000, 1996, 'other', 'Ada Yılmaz', 'önceki ödeme', 'paid', $2)", [host.user.id, ref()]);
+    // Written straight into the table, with the diamonds it took as a request takes them (money-check.mjs withdrawals).
+    const paidRef = ref();
+    const [paid] = (await h.sql.query("INSERT INTO withdrawals (user_id, diamonds, usd, method, holder, account, status, ref) VALUES ($1, 9980000, 1996, 'other', 'Ada Yılmaz', 'önceki ödeme', 'paid', $2) RETURNING id", [host.user.id, paidRef])).rows;
+    await h.credit(host.user.id, 9_980_000, { currency: 'diamond' });
+    await h.debit(host.user.id, 9_980_000, { currency: 'diamond', ref: paidRef, detail: { withdrawal: Number(paid.id) } });
     const [st, e] = await withdraw(iban(50_000));
     assert.equal(st, 409);
     assert.match(e.error, /Bu hafta en çok 10\.000\.000 elmas çekilebilir; kalan 20\.000 elmas\. Sınır Pazartesi 00:00'da yenilenir/);
@@ -183,5 +187,21 @@ describe('para çekme', () => {
     const mine = rows.find((w) => w.user.id === second.user.id);
     assert.deepEqual(mine.sameIban, []);
     assert.ok(mine.sameNetwork.length >= 1, 'aynı ağdan başka hesap');
+  });
+  test('özet: test parası olan sunucuda ödenemeyen talep gerçek para sayılmaz', async () => {
+    // Stored play = false (as on a database that later got play coins), but this server pays nothing: it is play.
+    await h.credit(other.user.id, 10_000, { currency: 'diamond' });
+    const w = (await ok(withdraw({ ...iban(10_000), details: { holder: 'Ada Yılmaz', account: 'TR330006100519786457841326' } }, other.session))).withdrawal;
+    await h.sql.query('UPDATE withdrawals SET play = false WHERE id = $1', [w.id]);
+    try {
+      const s = await ok(call('GET', '/api/admin/withdrawals/summary', null, admin.session));
+      assert.equal(s.playMoney, true);
+      for (const k of ['pending', 'processing', 'requested', 'rejected', 'cancelled']) assert.equal(s.real[k].count, 0, k);
+      const [{ n }] = (await h.sql.query("SELECT count(*)::int AS n FROM withdrawals WHERE status = 'pending' AND processing_at IS NULL")).rows;
+      assert.equal(s.play.pending.count, n, 'hepsi test parası tarafında');
+      assert.ok(n >= 1);
+    } finally {
+      await ok(call('POST', '/api/wallet/withdrawals/cancel', { id: w.id }, other.session));
+    }
   });
 });

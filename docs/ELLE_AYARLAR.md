@@ -12,6 +12,12 @@ Seviye ve VIP; Çevir kuru; para çekme sınırları; ödüller; API oyunları; 
 etkinlikler; otomatik mesaj; Oda roketi (hedefler ve ödüller, kendi sayfasında); aile çekim sınırı ve aileden ayrılma
 bekleme süresi.
 
+## Destek yapay zekâsı (2 Aralık)
+
+Canlı ayarlar › Destek: `support_ai_on` (kapalı gelir), `support_ai_total_usd` (190, yalnız düşürülür) ve
+`support_ai_daily_usd` (5; 1–20). Açmak ya da yükseltmek ikinci onay ister. Ayrıntı:
+[`DESTEK_YAPAY_ZEKA.md`](DESTEK_YAPAY_ZEKA.md).
+
 ## 1. adım (19 Kasım): Bağlar, Koruma
 
 | Grup | Ayar | Varsayılan |
@@ -104,12 +110,23 @@ Aday ajans / aktif ajans kuralının sayıları (20 yayıncı, 10 × 10 USD kaza
 yayıncı, şart tutmazsa 5 puan düşüş, 90 gün pasif yayıncı) Canlı ayarlar › **Ajans statüsü**'nde. Ayrıntı:
 [`AJANS_STATUSU.md`](AJANS_STATUSU.md).
 
+## Dans Pisti (Aralık 2026)
+
+| Grup | Ayar | Varsayılan |
+| --- | --- | --- |
+| Dans Pisti | Dans Pisti açık (`dance_on`; 1 açık, 0 kapalı) | 0 |
+| Dans Pisti | 2. / 3. / 4. / 5. seviye (`dance_level_2` … `dance_level_5`) | 2.000 / 10.000 / 40.000 / 100.000 jeton |
+| Dans Pisti | Seviye düşme süresi (`dance_drop_minutes`) | 10 dakika |
+
+Kapatınca pist bütün odalardan birkaç saniyede kalkar, çalan müzik sürer. Ayrıntı: [`DANS_PISTI.md`](DANS_PISTI.md).
+
 ## Global hediye (19 Kasım, Güncelleme 7 madde 12)
 
 | Grup | Ayar | Varsayılan |
 | --- | --- | --- |
 | Global hediye | Global hediye: en düşük fiyat | 300.000 jeton |
 | Global hediye | Global hediye: iki duyuru arası (saniye) | 10 |
+| Global hediye | Global hediye: animasyon bütün odalarda (1 açık, 0 kapalı) | 1 |
 
 - **En düşük fiyat:** Hediyeler'de "Global" kutusu yalnız bu fiyattan itibaren işaretlenir. Yükseltirseniz altında kalan
   global hediyeler duyurulmaz (işaretleri durur, fiyat sınıra çıkınca yine duyurulur). İki katından fazla artış ya da

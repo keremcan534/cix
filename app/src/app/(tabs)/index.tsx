@@ -11,7 +11,7 @@ import { ActionSheet } from '@/components/ActionSheet';
 import { Art, type ArtName } from '@/components/Art';
 import { FloatIcon } from '@/components/fx/float';
 import { SCENES } from '@/components/fx/scenes';
-import { Backdrop, DepthCard, EdgeLight, Glass, Gloss, PressableScale, Shine, glow } from '@/components/fx/surface';
+import { Backdrop, DepthCard, EdgeLight, Glass, Gloss, PressableScale, Shine, StillRow, glow } from '@/components/fx/surface';
 import { LUXE_ROUND, LuxeFace, luxeMinWidth } from '@/components/luxe-face';
 import { icon3dSource } from '@/components/Icon3D';
 import { SimilarityChip } from '@/components/similarity';
@@ -46,6 +46,7 @@ import { setRoomFollow, useFollowedRooms } from '@/lib/live/room-follow';
 import { useJoinedRooms } from '@/lib/live/room-social';
 import { openEvents } from '@/components/events/open';
 import { myRoomMark, myRoomRows, type MyRoomRow } from '@/lib/room-follow';
+import { tasksDot } from '@/lib/task-center';
 import { SCRIM, TAB_BAR_HEIGHT, ThemeScope, fonts, makeStyles, useTheme } from '@/theme';
 import { Photo } from '@/components/photo';
 import { RoomCardSkeleton, Skeletons } from '@/components/fx/skeleton';
@@ -176,6 +177,8 @@ export default function RoomsScreen() {
       <Backdrop scene={SCENES.home} />
       <FlatList
         data={main === 'rec' ? recRooms : mineRooms}
+        // Two screens ahead and behind are plenty; the default keeps ten each way drawn.
+        windowSize={7}
         keyExtractor={(r) => r.id}
         contentContainerStyle={{ gap: 8, paddingTop: headerH + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 96 }}
         scrollIndicatorInsets={{ top: headerH }}
@@ -339,7 +342,8 @@ function QuickStrip({ coins, checkedInToday }: { coins: number; checkedInToday: 
   const items: { key: keyof typeof SHELF_ART; label: string; a11y?: string; onPress: () => void; dot?: boolean }[] = [
     { key: 'coins', label: coins.toLocaleString('tr-TR'), a11y: 'Cüzdan', onPress: () => router.push('/cuzdan') },
     ...(oneOnOneOpen() ? [{ key: 'match' as const, label: 'Hemen Tanış', onPress: () => router.push('/eslesme') }] : []),
-    { key: 'tasks', label: 'Görevler', onPress: () => router.push('/gorevler'), dot: !checkedInToday },
+    // Live: no check-in to claim yet (no server reward), so no dot calling for one (lib/task-center).
+    { key: 'tasks', label: 'Görevler', onPress: () => router.push('/gorevler'), dot: tasksDot(liveMode(), checkedInToday) },
   ];
   return (
     <View style={styles.shelf}>
@@ -536,7 +540,9 @@ const RoomRow = memo(function RoomRow({
           <Shine delay={900} every={6400} />
         </DepthCard>
       ) : (
-        <DepthCard style={styles.roomCard}>{content}</DepthCard>
+        <StillRow>
+          <DepthCard style={styles.roomCard}>{content}</DepthCard>
+        </StillRow>
       )}
     </PressableScale>
   );

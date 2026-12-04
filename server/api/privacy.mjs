@@ -15,7 +15,7 @@
 // Where each one bites:
 //   - profilePublic off: someone I don't follow sees my name, photo and username, not my age, city, bio or interests
 //     (GET /api/user, Keşfet: shownToViewer).
-//   - showOnline off: nobody sees me online, nor when I was last on (presenceOf: Keşfet, Arkadaşlarım, Aile).
+//   - showOnline off: nobody sees me online, nor when I was last on (presenceOf: Keşfet, Arkadaşlarım, Aile, Mesajlar).
 //   - showLastSeen off: nobody sees when I was last on, and I don't see anyone's.
 //   - showCurrentRoom off: the room I'm in isn't shown (Aile's "Birlikte oynuyor").
 //   - dmFrom: POST /api/messages (messages.mjs, dmRefusal). Someone I wrote to may always answer me.
@@ -205,7 +205,7 @@ export async function dmRefusal(q, from, to) {
   if (rule === 'everyone' || (x.owner_follows && (rule === 'following' || x.follows_owner))) return null;
   // An answer: someone the owner wrote to may always write back.
   const wrote = await q.query(
-    "SELECT 1 FROM messages WHERE LEAST(sender, recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(sender, recipient) = GREATEST($1::uuid, $2::uuid) AND sender = $2 AND source <> 'follow' LIMIT 1",
+    "SELECT 1 FROM messages WHERE LEAST(sender, recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(sender, recipient) = GREATEST($1::uuid, $2::uuid) AND sender = $2 AND source NOT IN ('follow', 'call') LIMIT 1",
     [from, to],
   );
   if (wrote.rowCount) return null;
@@ -253,7 +253,8 @@ export const mayInvite = async (q, from, to) => !(await inviteRefusal(q, from, t
 
 /**
  * What `viewer` may see of each of `ids` being on: online (a session seen in the last 5 minutes, unless they hide it)
- * and, when they aren't, since when (lastSeenAt: only if they show it and so does the viewer).
+ * and, when they aren't, since when (lastSeenAt: only if they show it and so does the viewer). A block either way
+ * shows neither. One query for the whole list (Mesajlar reads it on each sync: no query per person).
  */
 export async function presenceOf(q, viewer, ids) {
   const list = [...new Set(ids)];
@@ -262,15 +263,17 @@ export async function presenceOf(q, viewer, ids) {
   const r = await q.query(
     `SELECT u.id, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS seen,
             coalesce(p.show_online, true) AS show_online, coalesce(p.show_last_seen, true) AS show_last_seen,
-            coalesce((SELECT v.show_last_seen FROM privacy_settings v WHERE v.user_id = $2), true) AS viewer_last_seen
+            coalesce((SELECT v.show_last_seen FROM privacy_settings v WHERE v.user_id = $2), true) AS viewer_last_seen,
+            EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $2 AND b.blocked = u.id) OR (b.blocker = u.id AND b.blocked = $2)) AS blocked
        FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id
       WHERE u.id = ANY($1::uuid[])`,
     [list, viewer],
   );
   const fresh = Date.now() - ONLINE_MS;
   for (const x of r.rows) {
-    const online = x.show_online && !!x.seen && new Date(x.seen).getTime() > fresh;
-    out.set(x.id, { online, lastSeenAt: !online && x.seen && x.show_online && x.show_last_seen && x.viewer_last_seen ? x.seen : null });
+    const shows = x.show_online && !x.blocked;
+    const online = shows && !!x.seen && new Date(x.seen).getTime() > fresh;
+    out.set(x.id, { online, lastSeenAt: !online && x.seen && shows && x.show_last_seen && x.viewer_last_seen ? x.seen : null });
   }
   return out;
 }

@@ -301,7 +301,6 @@ describe('Yönetim › Mağaza', () => {
     const bob = await h.signUp('Bakan');
     const looks = (await ok(call('GET', `/api/looks?ids=${alice.user.id}`, null, bob.session), 'görünüm')).looks;
     assert.equal(looks[alice.user.id].frame, f.id);
-    await refused(post('/delete', { id: f.id }), 409, /kişide var/);
     // Staff can give it too.
     await ok(call('POST', '/api/admin/economy/grant', { userId: bob.user.id, sku: f.id, reason: 'Yarışma ödülü', ref: `g-${rnd()}` }, admin.session), 'personel verir');
 
@@ -310,6 +309,12 @@ describe('Yönetim › Mağaza', () => {
     const changed = (await ok(post('/update', { id: f.id, art, hole: 0.28 }), 'yeni resim')).item;
     assert.deepEqual([changed.art.url, changed.art.hole], [art, 0.28]);
     await refused(post('/update', { id: f.id, plate: { x: 0.5 } }), 400, /olmaz/);
+    // Since 4 Dec 2026 an item people have is deleted too: each owner's is taken back, the buyer gets the unused part
+    // (a 30-day term just begun: about all of it), the staff's grant nothing.
+    const del = (await ok(post('/delete', { id: f.id }), 'sahipliyken sil')).refunded;
+    assert.deepEqual([del.people, del.rooms], [2, 0]);
+    assert.ok(del.coins >= 498 && del.coins <= 500, `iade ${del.coins}`);
+    assert.equal(await inCatalog(f.id), undefined);
   });
 
   test('hareketli çerçeve: durağan resmin yanında hareketli WebP; yeni telefon hareketliyi, eski telefon durağanı çizer', async () => {
@@ -506,7 +511,10 @@ describe('Yönetim › Mağaza', () => {
     assert.equal((await ok(call('GET', '/api/economy', null, alice.session), 'ekonomi')).equipped.bubble, plain.id);
     const bob = await h.signUp('Balona Bakan');
     assert.equal((await ok(call('GET', `/api/looks?ids=${alice.user.id}`, null, bob.session), 'görünüm')).looks[alice.user.id].bubble, plain.id);
-    await refused(post('/delete', { id: plain.id }), 409, /kişide var/);
+    // Since 4 Dec 2026 an item somebody has is deleted too, its unused part given back.
+    const del = (await ok(post('/delete', { id: plain.id }), 'sahipliyken sil')).refunded;
+    assert.deepEqual([del.people, del.rooms], [1, 0]);
+    assert.ok(del.coins >= 298 && del.coins <= 300, `iade ${del.coins}`);
     await ok(post('/delete', { id: dflt.id }), 'sil');
     assert.equal(await inCatalog(dflt.id), undefined);
     const audit = (await h.sql.query("SELECT detail FROM audit_events WHERE action = 'shop.create' ORDER BY id DESC LIMIT 1")).rows[0].detail;

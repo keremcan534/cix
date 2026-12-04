@@ -22,19 +22,30 @@ export const HOST_BONUS_TIERS = Object.freeze([
   { from: 5_000_000, bonus: 2_500_000 },
 ]);
 
+/**
+ * The least a streamer must earn in the week to get any bonus (owners, 3 Dec 2026: "min. 10K = 10$"). Fixed: a tier
+ * below it can't be saved, and one saved before pays nothing. Money tests with small amounts lower it (only with the
+ * test clock, HOST_BONUS_TEST_CLOCK=1).
+ */
+const testEnv = globalThis.process?.env ?? {};
+export const HOST_BONUS_MIN = (testEnv.HOST_BONUS_TEST_CLOCK === '1' && Number(testEnv.HOST_BONUS_TEST_MIN)) || 10_000;
+
+/** The tiers that may pay: none below the weekly minimum. */
+export const payingTiers = (tiers) => tiers.filter((t) => t.from >= HOST_BONUS_MIN);
+
 /** The setting's default: on, with the owners' table. */
 export const HOST_BONUS_DEFAULT = Object.freeze({ on: true, tiers: HOST_BONUS_TIERS });
 
 /** The tier `earned` diamonds reach (the highest whose `from` it meets), or null below the first. */
 export function tierOf(earned, tiers = HOST_BONUS_TIERS) {
   let hit = null;
-  for (const t of tiers) if (earned >= t.from) hit = t;
+  for (const t of payingTiers(tiers)) if (earned >= t.from) hit = t;
   return hit;
 }
 
 /** The next tier above `earned`, or null at the top. */
 export function nextTierOf(earned, tiers = HOST_BONUS_TIERS) {
-  return tiers.find((t) => t.from > earned) ?? null;
+  return payingTiers(tiers).find((t) => t.from > earned) ?? null;
 }
 
 /** 'YYYY-MM-DD' of the Monday that starts the app's week `at` falls in (Türkiye, UTC+3 all year since 2016). */

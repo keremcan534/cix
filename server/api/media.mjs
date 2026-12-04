@@ -1,7 +1,7 @@
 // Photo and video uploads go straight from the phone to S3-compatible storage (Cloudflare R2, Backblaze B2,
 // AWS S3…); the API only hands out a short-lived signed address, so big files never pass through it.
 //
-//   POST /api/media/upload-url { kind: 'avatar' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'evidence' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'gifticon' | 'giftvideo' | 'giftsource' | 'stickerart' | 'shopframe' | 'markart' | 'intro', contentType, size } → { uploadUrl, headers, publicUrl, expiresIn }
+//   POST /api/media/upload-url { kind: 'avatar' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'evidence' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'roombgart' | 'eventcover' | 'gifticon' | 'giftvideo' | 'giftsource' | 'stickerart' | 'shopframe' | 'markart' | 'intro' | 'dancemusic', contentType, size } → { uploadUrl, headers, publicUrl, expiresIn }
 //
 // The app PUTs the file to uploadUrl with exactly `headers` (type and size are signed, so a different file
 // is refused by the storage), then saves publicUrl (e.g. PATCH /api/me { avatarUrl }).
@@ -63,6 +63,9 @@ const KINDS = {
   // room's card picture (800 × 800).
   roombg: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 4 * 1024 * 1024, may: hasOpenRoom, refused: 'Özel süsleme açık bir odası olan oda sahipleri için' },
   roomcover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 2 * 1024 * 1024, may: mayChangeCover, refused: 'Oda kapağını oda sahibi veya Süper Yönetici değiştirebilir' },
+  // Yönetim › Mağaza › Oda arka planı (room-bgs.mjs), admins only: a room background's picture, tall like the stage
+  // (checked there from its bytes when it is saved). The company's file, like a notice's picture; phones load it.
+  roombgart: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 4 * 1024 * 1024, admin: true },
   // A family's cover (family-manage.mjs), cut to 1280 × 720 on the phone: for members whose rank may change the family.
   familycover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 2 * 1024 * 1024, may: mayEditFamily, refused: 'Aile kapağını ailenin yöneticileri değiştirebilir' },
   // The family chat's photos and voice notes (family-chat.mjs, Aile Faz 2): a member's; a voice note is read back and
@@ -82,7 +85,7 @@ const KINDS = {
   giftsource: { types: ['video/webm', 'video/quicktime', 'application/x-svga'], max: 500 * 1024 * 1024, typeMax: { 'application/x-svga': 350 * 1024 * 1024 }, admin: true },
   // Yönetim › Emojiler (emoji.mjs), admins only: a sticker's picture, a transparent PNG or WebP or a Lottie animation
   // (its JSON, pictures inside it).
-  stickerart: { types: ['image/png', 'image/webp', 'application/json'], max: 512 * 1024, admin: true },
+  stickerart: { types: ['image/png', 'image/webp', 'application/json'], max: 1024 * 1024, admin: true },
   // Yönetim › Mağaza (shop-items.mjs), admins only: a profile frame's picture, a transparent PNG or WebP drawn around
   // the photo. An entry effect's video comes as a gift video does (giftvideo, giftsource).
   shopframe: { types: ['image/png', 'image/webp'], max: 10 * 1024 * 1024, admin: true },
@@ -93,6 +96,8 @@ const KINDS = {
   // Duyuru ve etkinlik › Açılış Ekranı (intro-screens.mjs), admins only: a full-screen event poster, tall like a phone
   // screen (checked there from its bytes). The company's file, like a notice's picture; phones load it at start.
   intro: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 5 * 1024 * 1024, admin: true },
+  // Dans Pisti (dance.mjs), admins only: a ready-made track for the rooms' floors (music the company may play in public).
+  dancemusic: { types: Object.keys(AUDIO), max: 20 * 1024 * 1024, admin: true },
 };
 /** The largest file of a kind, in bytes; of one type of it when that type has its own (custom-gifts.mjs shows them). */
 export const kindMax = (kind, type) => KINDS[kind]?.typeMax?.[type] ?? KINDS[kind]?.max ?? 0;
@@ -194,7 +199,7 @@ const signed = (method, key, query = {}) =>
     expires: 60,
     query,
   });
-const FILE_KEY = /^(avatar|moment|dm|album|voice|private|notice|evidence|music|ticket|roombg|roomcover|eventcover|familycover|familychat|familyvoice|gifticon|giftvideo|giftsource|stickerart|shopframe|markart|intro)\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
+const FILE_KEY = /^(avatar|moment|dm|album|voice|private|notice|evidence|music|ticket|roombg|roomcover|roombgart|eventcover|familycover|familychat|familyvoice|gifticon|giftvideo|giftsource|stickerart|shopframe|markart|intro|dancemusic)\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
 
 /** The storage key of one of our files from its public address (kind/<uploader>/<name>), else null. With
  *  `owner`, only a file that person uploaded. */
@@ -209,6 +214,13 @@ export function keyOf(url, owner) {
 export const storedUrl = (key) => `${String(env.S3_PUBLIC_URL ?? '').replace(/\/+$/, '')}/${key}`;
 const megabytes = (n) => (n / 1024 / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 const unreachable = () => new HttpError(502, 'Depoya şu an ulaşılamıyor, biraz sonra tekrar dene');
+/**
+ * Whether the storage keeps a file with a Content-Encoding (gzip, br …). The upload address doesn't sign one, so a
+ * made-up client can name it; the app never does. fetch inflates such a file as it reads it, without a bound, so it
+ * is refused where it is used (verifyUpload), never read (readStored) and never sent (sendFile).
+ */
+const encoded = (res) => !['', 'identity'].includes((res.headers.get('content-encoding') ?? '').trim().toLowerCase());
+const PACKED = () => new HttpError(400, 'Sıkıştırılmış dosya yüklenemez; dosyayı uygulamadan yeniden yükleyip tekrar dene');
 
 /**
  * A stored file's bytes, read with a signed request (custom-gifts.mjs checks an icon or a video this way): a file
@@ -223,16 +235,25 @@ export async function readStored(key, max) {
     throw unreachable();
   }
   const length = Number(res.headers.get('content-length') ?? NaN);
-  if (!res.ok || length > max) await res.body?.cancel().catch(() => {});
+  const packed = encoded(res);
+  if (!res.ok || length > max || packed) await res.body?.cancel().catch(() => {});
   if (res.status === 404) throw new HttpError(400, 'Dosya yüklenmemiş, tekrar dene');
   if (!res.ok) {
     console.error('storage read', res.status);
     throw unreachable();
   }
+  // fetch would inflate it (1 MB of gzip or brotli can hold gigabytes): never read.
+  if (packed) throw PACKED();
   if (length > max) throw new HttpError(400, `Dosya en fazla ${megabytes(max)} MB olabilir`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > max) throw new HttpError(400, `Dosya en fazla ${megabytes(max)} MB olabilir`);
-  return buf;
+  // Counted as it comes: never more than `max` bytes held, whatever length the storage named.
+  const parts = [];
+  let n = 0;
+  for await (const chunk of res.body ?? []) {
+    n += chunk.length;
+    if (n > max) throw new HttpError(400, `Dosya en fazla ${megabytes(max)} MB olabilir`);
+    parts.push(chunk);
+  }
+  return Buffer.concat(parts);
 }
 
 /** A stored file written to `file` on this machine as it comes (a big video never sits in memory); throws past `max` bytes. */
@@ -361,6 +382,11 @@ export async function sendFile(req, res, key) {
     console.error('file read', up.status);
     return plain(502, 'Dosya şu an açılamıyor');
   }
+  // Read inflated here it would go out without a bound (a 5 MB avatar as gigabytes to every phone): not sent.
+  if (encoded(up)) {
+    await up.body?.cancel().catch(() => {});
+    return plain(404, 'Bulunamadı');
+  }
   const out = {
     'Content-Type': SENT_AS[key.split('.').pop()] ?? 'application/octet-stream',
     'Cache-Control': 'public, max-age=31536000, immutable',
@@ -369,9 +395,7 @@ export async function sendFile(req, res, key) {
     'Content-Security-Policy': "default-src 'none'; sandbox",
     'Cross-Origin-Resource-Policy': 'cross-origin',
   };
-  // A file stored with an encoding (its uploader may have named one) is read decoded here, so its stored length
-  // isn't the length that goes out: such a file goes out without one.
-  const length = up.headers.get('content-encoding') ? null : up.headers.get('content-length');
+  const length = up.headers.get('content-length');
   if (length !== null) out['content-length'] = length;
   for (const h of ['content-range', 'etag', 'last-modified']) {
     const v = up.headers.get(h);
@@ -388,10 +412,15 @@ export async function sendFile(req, res, key) {
   }
 }
 
+/** `fn(keys)` after files are deleted from the storage (thumbs.mjs lets their small copies go). */
+export const onFilesRemoved = (fn) => void removedListeners.push(fn);
+const removedListeners = [];
 async function deleteKeys(keys) {
   for (const key of keys) {
     // A file a moderation decision points at stays: an appeal is decided on it.
     if ((await db.query('SELECT 1 FROM moderation_evidence WHERE position($1 in content) > 0 LIMIT 1', [key])).rowCount) continue;
+    // A reported chat photo stays while its report keeps the copy (admin.mjs sweepReportEvidence lets it go).
+    if (key.startsWith('dm/') && (await db.query('SELECT 1 FROM report_messages WHERE position($1 in image_url) > 0 LIMIT 1', [key])).rowCount) continue;
     // A ticket's evidence stays while the ticket does (support.mjs deletes the ticket first when it goes).
     if (key.startsWith('ticket/') && (await db.query('SELECT 1 FROM support_tickets t WHERE EXISTS (SELECT 1 FROM unnest(t.photos) p WHERE position($1 in p) > 0) LIMIT 1', [key])).rowCount) continue;
     // An album photo stays while the album holds it (profiles.mjs removes the row first), even if it was also the avatar.
@@ -407,6 +436,7 @@ async function deleteKeys(keys) {
     const res = await fetch(signed('DELETE', key), { method: 'DELETE', signal: AbortSignal.timeout(10_000) });
     // 404: already gone, which is what was wanted.
     if (!res.ok && res.status !== 404) console.error('storage delete', res.status);
+    else for (const fn of removedListeners) await fn([key]);
   }
 }
 
@@ -432,6 +462,10 @@ export async function verifyUpload(url, kind) {
   if (!res.ok) {
     console.error('upload check', res.status);
     return;
+  }
+  if (encoded(res)) {
+    later('storage delete failed', () => deleteKeys([key]));
+    throw PACKED();
   }
   const size = Number(res.headers.get('content-length') ?? 0);
   const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
@@ -475,11 +509,11 @@ export function removeFiles(urls, owner) {
 }
 
 /** Deletes every file a deleted account uploaded (its avatars, moment, chat and album photos, voice clips, music, ticket
- *  evidence, room pictures). A notice's picture stays: it is the company's, whoever put it up. */
+ *  evidence, room pictures, family chat photos and voice notes). A notice's picture stays: it is the company's, whoever put it up. */
 export function removeUserFiles(uid) {
   if (!storageOn() || !/^[0-9a-f-]{36}$/.test(String(uid))) return;
   later('storage erase failed', async () => {
-    for (const kind of ['avatar', 'moment', 'dm', 'album', 'voice', 'private', 'music', 'ticket', 'roombg', 'roomcover', 'eventcover']) await deleteKeys(await listKeys(`${kind}/${uid}/`));
+    for (const kind of ['avatar', 'moment', 'dm', 'album', 'voice', 'private', 'music', 'ticket', 'roombg', 'roomcover', 'eventcover', 'familychat', 'familyvoice']) await deleteKeys(await listKeys(`${kind}/${uid}/`));
   });
 }
 
@@ -550,6 +584,14 @@ export async function storageCheck() {
         out.push(failed('uygulama adresi', e));
       }
     }
+    // An upload address writes once (the upload route): over a file that is there, the storage must answer 412.
+    try {
+      const once = { 'content-length': String(Buffer.byteLength(body)), 'if-none-match': '*' };
+      const url = presign({ method: 'PUT', url: `${endpointOf()}/${env.S3_BUCKET}/${key}`, region: env.S3_REGION ?? 'auto', accessKey: env.S3_KEY, secretKey: env.S3_SECRET, expires: 60, headers: once });
+      out.push(`tek yazım ${await codeOf(await fetch(url, { method: 'PUT', headers: { ...headers, 'if-none-match': '*' }, body, signal: signal() }))}`);
+    } catch (e) {
+      out.push(failed('tek yazım', e));
+    }
     try {
       out.push(`silme ${await codeOf(await fetch(signed('DELETE', key), { method: 'DELETE', signal: signal() }))}`);
     } catch (e) {
@@ -557,6 +599,22 @@ export async function storageCheck() {
     }
   }
   return [...out, ...notes].join(', ');
+}
+
+/**
+ * Bytes a person (not staff) may ask upload addresses for in a day (UTC): UPLOAD_DAILY_MB (200; 0 = no cap). An
+ * address binds its size, so this bounds what one account can put in the storage, used or not (an address nobody
+ * uses is never checked or deleted). In memory, like the per-minute limit.
+ */
+const DAILY_BYTES = Number(env.UPLOAD_DAILY_MB ?? 200) * 1024 * 1024;
+const daily = new Map();
+function spendDaily(uid, size) {
+  if (!(DAILY_BYTES > 0)) return;
+  const day = new Date().toISOString().slice(0, 10);
+  if (daily.size > 50_000) for (const [id, d] of daily) if (d.day !== day) daily.delete(id);
+  const used = daily.get(uid)?.day === day ? daily.get(uid).bytes : 0;
+  if (used + size > DAILY_BYTES) throw new HttpError(429, `Bugün en fazla ${mbOf(DAILY_BYTES)} MB dosya yükleyebilirsin; yarın tekrar dene`);
+  daily.set(uid, { day, bytes: used + size });
 }
 
 export const mediaRoutes = {
@@ -572,12 +630,19 @@ export const mediaRoutes = {
     if (k.may && !(await k.may(u.id))) throw new HttpError(403, k.refused);
     if (!k.types.includes(contentType)) throw new HttpError(400, 'Bu dosya türü yüklenemez');
     if (!Number.isSafeInteger(size) || size < 1 || size > kindMax(kind, contentType)) throw tooBig(kindMax(kind, contentType), Number.isSafeInteger(size) ? size : 0);
+    if (u.role !== 'admin') spendDaily(u.id, size);
     const key = newKey(kind, u.id, contentType);
+    // Write-once (If-None-Match: *, signed, so it must be sent): the address can't put other bytes over a file once
+    // the server has checked it (the face check's portrait, a voice clip, an album photo are read back, then used
+    // by their address). Every app sends `headers` as given; R2 evaluates it atomically. Not for staff's kinds:
+    // they upload from the app's web version too, where the bucket's CORS rule allows only content-type
+    // (docs/HEDIYE_YONETIMI.md), and a staff file isn't checked against the one who uploaded it.
+    const once = k.admin ? {} : { 'if-none-match': '*' };
     // The address and the size are signed, the type isn't: Expo's fetch on the phone sends a file with the
     // file's own type, which is empty for a file read from the phone, and the storage refused that against a
     // signed type (403). The type is checked where the file is used (verifyUpload). It still goes back for the
     // phone to send, as the storage keeps it with the file.
-    const headers = { 'content-type': contentType };
+    const headers = { 'content-type': contentType, ...once };
     const uploadUrl = presign({
       method: 'PUT',
       url: `${endpointOf()}/${env.S3_BUCKET}/${key}`,
@@ -585,7 +650,7 @@ export const mediaRoutes = {
       accessKey: env.S3_KEY,
       secretKey: env.S3_SECRET,
       expires: EXPIRES,
-      headers: { 'content-length': String(size) },
+      headers: { 'content-length': String(size), ...once },
     });
     return { uploadUrl, method: 'PUT', headers, publicUrl: `${env.S3_PUBLIC_URL.replace(/\/$/, '')}/${key}`, expiresIn: EXPIRES };
   },

@@ -20,6 +20,8 @@ import { endVoidedSubscription } from './vip.mjs';
 import { whoIs } from './public-no.mjs';
 
 const EVERY_MIN = Number(env.GOOGLE_VOIDED_POLL_MIN ?? 60);
+/** Milliseconds between rounds, 0 when they are off; the first round runs min(this, a minute) after the start. */
+export const VOIDED_ROUND_MS = EVERY_MIN > 0 ? Math.max(1_000, EVERY_MIN * 60_000) : 0;
 const DAYS_BACK = 30;
 const MAX_PAGES = 20;
 
@@ -42,6 +44,9 @@ async function voidedSince(startMs) {
 }
 
 let running = false;
+
+/** A refund, or a chargeback: Google's voidedReason 7 (the buyer's bank took the payment back). */
+const kindOf = (v) => (Number(v.voidedReason) === 7 ? 'chargeback' : 'refund');
 
 /** One round: refunds every voided Google Play purchase we credited and haven't refunded yet. */
 export async function syncVoidedOnce() {
@@ -68,13 +73,13 @@ export async function syncVoidedOnce() {
         const keys = [v.orderId, v.purchaseToken && `token-${sha(v.purchaseToken)}`].filter((k) => typeof k === 'string' && k);
         const p = keys.length ? (await db.query("SELECT id, status FROM purchases WHERE platform = 'android' AND transaction_id = ANY($1::text[]) ORDER BY id LIMIT 1", [keys])).rows[0] : null;
         if (!p) {
-          const ended = await endVoidedSubscription(v.purchaseToken);
+          const ended = await endVoidedSubscription(v.purchaseToken, { orderId: v.orderId, kind: kindOf(v) });
           if (ended === null) unknown++;
           else if (ended) subscriptionsEnded++;
           continue;
         }
         if (p.status === 'refunded') continue;
-        const r = await tx((c) => refundPurchase(c, Number(p.id), { source: 'google_voided' }));
+        const r = await tx((c) => refundPurchase(c, Number(p.id), { source: 'google_voided', kind: kindOf(v) }));
         if (r) {
           refunded++;
           console.log(`google voided purchase ${p.id} refunded (${r.coins} coins, ${r.diamonds} diamonds back, ${r.unrecoveredDiamonds} unrecovered)`);
@@ -103,8 +108,8 @@ const round = () => syncVoidedOnce().catch((e) => e.code !== 409 && console.erro
 
 /** Starts the rounds when Google Play is set up and the interval isn't 0. */
 export function startRefundSync() {
-  if (!env.GOOGLE_SERVICE_ACCOUNT || !(EVERY_MIN > 0) || timer) return;
-  const ms = Math.max(1_000, EVERY_MIN * 60_000);
+  if (!env.GOOGLE_SERVICE_ACCOUNT || !VOIDED_ROUND_MS || timer) return;
+  const ms = VOIDED_ROUND_MS;
   timer = setInterval(round, ms);
   timer.unref();
   setTimeout(round, Math.min(ms, 60_000)).unref();

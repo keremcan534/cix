@@ -312,6 +312,26 @@ const SHOP_ROWS = [
   ['bb-candy', 'bubble', 'Şeker', 120, 7, 0],
   ['bb-galaxy', 'bubble', 'Galaksi', 450, 30, 0],
   ['bb-gold', 'bubble', 'Altın', 1_500, null, 5],
+  ['bb-kiraz', 'bubble', 'Kiraz Çiçeği', 400, 30, 0],
+  ['bb-nota', 'bubble', 'Melodi', 400, 30, 0],
+  ['bb-okyanus', 'bubble', 'Okyanus', 400, 30, 0],
+  ['bb-kedi', 'bubble', 'Minik Kedi', 500, 30, 0],
+  ['bb-panda', 'bubble', 'Panda', 500, 30, 0],
+  ['bb-ayicik', 'bubble', 'Ayıcık', 500, 30, 0],
+  ['bb-gul', 'bubble', 'Gül Bahçesi', 700, 30, 0],
+  ['bb-kelebek', 'bubble', 'Kelebek', 700, 30, 0],
+  ['bb-ay', 'bubble', 'Ay Işığı', 700, 30, 0],
+  ['bb-buz', 'bubble', 'Kar Tanesi', 700, 30, 0],
+  ['bb-lotus', 'bubble', 'Lotus', 700, 30, 0],
+  ['bb-fiyonk', 'bubble', 'İnci Fiyonk', 700, 30, 0],
+  ['bb-alev', 'bubble', 'Kor Alev', 1_000, 30, 0],
+  ['bb-gezegen', 'bubble', 'Gezegen', 1_000, 30, 0],
+  ['bb-simsek', 'bubble', 'Neon Şimşek', 1_000, 30, 0],
+  ['bb-tavus', 'bubble', 'Tavus Kuşu', 1_500, 30, 0],
+  ['bb-melek', 'bubble', 'Melek Kanadı', 1_500, 30, 0],
+  ['bb-elmas', 'bubble', 'Elmas', 2_000, 30, 0],
+  ['bb-anka', 'bubble', 'Anka', 2_500, 30, 0],
+  ['bb-aslan', 'bubble', 'Aslan Yürekli', 3_000, 30, 0],
   ['id-777', 'specialId', 'ID 777', 8_000, null, 0],
   ['id-2026', 'specialId', 'ID 2026', 3_000, null, 0],
   ['id-1001', 'specialId', 'ID 1001', 2_000, null, 0],
@@ -423,12 +443,14 @@ export const animOnSale = (a, now = new Date()) => {
 };
 
 // --- A server room's look (rooms.mjs POST /api/rooms/update), in step with app/src/data/catalog.ts ROOM_BACKGROUNDS
-// and ROOM_THEMES; tests/server-catalog.test.ts fails when they drift. A cover opens at its room level.
+// and ROOM_THEMES; tests/server-catalog.test.ts fails when they drift. A cover opens at its room level. These are the
+// app's own: Yönetim › Mağaza › Oda arka planı changes them (name, level, picture, offered or not, order) and adds
+// more (room-bgs.mjs); what a room may pick goes through room-bgs.mjs, never these values alone.
 export const ROOM_COVERS = [
-  { id: 'bg1', minLevel: 1 },
-  { id: 'bg2', minLevel: 2 },
-  { id: 'bg3', minLevel: 4 },
-  { id: 'bg4', minLevel: 7 },
+  { id: 'bg1', name: 'Gün Batımı', minLevel: 1 },
+  { id: 'bg2', name: 'Gece Işığı', minLevel: 2 },
+  { id: 'bg3', name: 'Derin Mavi', minLevel: 4 },
+  { id: 'bg4', name: 'Turkuaz', minLevel: 7 },
 ];
 export const ROOM_THEMES = ['chat', 'pk', 'music', 'party', 'friends'];
 
@@ -436,7 +458,9 @@ export const ROOM_THEMES = ['chat', 'pk', 'music', 'party', 'friends'];
 // ROOM_BG_PAID); tests/server-catalog.test.ts fails when they drift. Owned like a shop item (entitlements, kind
 // 'roombg'), at the shop's 30-day price levels. `sale`: the picture is in the released app, so it may be bought. None
 // is yet (docs/GORSEL_URETIM_LISTESI.md §14 asks for them): the shelf shows them as "yakında". A test or staging
-// server sells them all with ROOM_BG_PREVIEW=1. Prices and durations change only with a deploy.
+// server sells them all with ROOM_BG_PREVIEW=1. These are the app's own values (what an older app was built with):
+// Yönetim › Mağaza › Oda arka planı changes them (name, price, days, on sale, order, picture), adds more and deletes
+// one (room-bgs.mjs); what is sold goes through room-bgs.mjs paidBg, never these values alone.
 /** [sku, name, price in coins, days, on sale] */
 const ROOM_BG_ROWS = [
   ['rb-yildiz', 'Yıldızlı Gece', 600, 30, false],

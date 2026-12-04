@@ -1,0 +1,291 @@
+// Oyun masası (server/api/tables.mjs): the room's free game table as this phone sees it. Everything the server sends is
+// read here defensively: a game or a shape this version doesn't know counts as no table, never as a crash. Pure, so the
+// tests read it without the app.
+
+export type GameId = 'okey' | 'pisti' | 'batak';
+export const GAME_IDS: readonly GameId[] = ['okey', 'pisti', 'batak'];
+export const GAME_NAME: Record<GameId, string> = { okey: 'Okey', pisti: 'Pişti', batak: 'Batak' };
+
+/** What the whole room knows of its table. */
+export type TableBrief = { game: GameId; status: 'waiting' | 'playing' | 'over'; seats: number; people: number; openedBy: string | null };
+export type TableSeat = { id: string | null; name: string; avatarUrl: string | null; bot: boolean };
+
+export type OkeyPub = {
+  indicator: number;
+  pile: number;
+  phase: 'draw' | 'discard' | 'over';
+  counts: number[];
+  discards: number[][];
+  last: { seat: number; draw?: 'pile' | 'side'; tile?: number; discard?: number } | null;
+  finish: { seat: number; kind: 'sets' | 'pairs'; okey: boolean; points: number; melds: number[][] } | null;
+};
+export type OkeyMine = { hand: number[]; drew: number | null; win: number | null };
+export type PistiPub = {
+  pile: number[];
+  pileCount: number;
+  hidden: number;
+  deck: number;
+  counts: number[];
+  taken: number[];
+  pisti: number[];
+  last: { seat: number; card: number; took: number; pisti: number } | null;
+  round: number;
+  result: { cards: number[]; most: number[]; pisti: number[]; count: number[]; total: number[] } | null;
+};
+export type PistiMine = { hand: number[] };
+export type TrickCard = { seat: number; card: number };
+export type BatakPub = {
+  phase: 'bid' | 'trump' | 'play' | 'over';
+  dealer: number;
+  bids: (number | null)[];
+  bid: number;
+  bidder: number;
+  trump: number;
+  trick: TrickCard[];
+  tricks: number[];
+  last: { no: number; trick: TrickCard[]; winner: number } | null;
+  counts: number[];
+  result: { points: number[]; made: boolean } | null;
+};
+export type BatakMine = { hand: number[]; legal: number[] };
+
+type Base = {
+  room: string;
+  version: number;
+  status: 'waiting' | 'playing' | 'over';
+  turn: number;
+  hand: number;
+  scores: number[];
+  /** The match is over, not only the hand. */
+  done: boolean;
+  winners: number[];
+  /** null: free (before the first hand). */
+  seats: (TableSeat | null)[];
+  openedBy: string | null;
+  mySeat: number;
+  turnMs: number;
+  /** When the turn of a person, or the wait for the next hand, ends on this phone's clock; null: no clock. */
+  endsAt: number | null;
+};
+export type OkeyTable = Base & { game: 'okey'; hands: number; pub: OkeyPub | null; mine: OkeyMine | null };
+export type PistiTable = Base & { game: 'pisti'; to: number; pub: PistiPub | null; mine: PistiMine | null };
+export type BatakTable = Base & { game: 'batak'; hands: number; pub: BatakPub | null; mine: BatakMine | null };
+export type GameTable = OkeyTable | PistiTable | BatakTable;
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
+const int = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+const ints = (v: unknown, lo: number, hi: number, max = 110): number[] | null =>
+  Array.isArray(v) && v.length <= max && v.every((x) => int(x, lo, hi)) ? (v as number[]) : null;
+const id = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : null);
+const STATUSES = ['waiting', 'playing', 'over'] as const;
+const statusOf = (v: unknown) => STATUSES.find((s) => s === v) ?? null;
+const gameOf = (v: unknown) => GAME_IDS.find((g) => g === v) ?? null;
+
+export function parseBrief(raw: unknown): TableBrief | null {
+  const b = obj(raw);
+  const game = gameOf(b?.game);
+  const status = statusOf(b?.status);
+  if (!b || !game || !status) return null;
+  return { game, status, seats: int(b.seats, 2, 8) ? b.seats : 4, people: int(b.people, 0, 8) ? b.people : 0, openedBy: id(b.openedBy) };
+}
+
+const TILE = 105;
+const CARD = 51;
+function okeyPub(p: Obj, n: number): OkeyPub | null {
+  const counts = ints(p.counts, 0, 15);
+  const phase = (['draw', 'discard', 'over'] as const).find((x) => x === p.phase);
+  if (!int(p.indicator, 0, TILE) || !int(p.pile, 0, 106) || !phase || counts?.length !== n) return null;
+  const discards = Array.isArray(p.discards) ? p.discards.map((d) => ints(d, 0, TILE)) : [];
+  if (discards.length !== n || discards.some((d) => !d)) return null;
+  const l = obj(p.last);
+  const last: OkeyPub['last'] = l && int(l.seat, 0, n - 1) ? { seat: l.seat } : null;
+  if (last && l) {
+    if (l.draw === 'pile' || l.draw === 'side') last.draw = l.draw;
+    if (int(l.tile, 0, TILE)) last.tile = l.tile;
+    if (int(l.discard, 0, TILE)) last.discard = l.discard;
+  }
+  const f = obj(p.finish);
+  const melds = f && Array.isArray(f.melds) ? f.melds.map((m) => ints(m, 0, TILE)) : null;
+  const finish: OkeyPub['finish'] =
+    f && int(f.seat, 0, n - 1) && (f.kind === 'sets' || f.kind === 'pairs')
+      ? { seat: f.seat, kind: f.kind, okey: f.okey === true, points: int(f.points, 0, 99) ? f.points : 2, melds: melds && melds.every((m) => m) ? (melds as number[][]) : [] }
+      : null;
+  return { indicator: p.indicator, pile: p.pile, phase, counts, discards: discards as number[][], last, finish };
+}
+
+function pistiPub(p: Obj, n: number): PistiPub | null {
+  const pile = ints(p.pile, 0, CARD);
+  const counts = ints(p.counts, 0, 4);
+  const taken = ints(p.taken, 0, 52);
+  const pisti = ints(p.pisti, 0, 9_999);
+  if (!pile || counts?.length !== n || taken?.length !== 2 || pisti?.length !== 2) return null;
+  const l = obj(p.last);
+  const last = l && int(l.seat, 0, n - 1) && int(l.card, 0, CARD) ? { seat: l.seat, card: l.card, took: int(l.took, 0, 52) ? l.took : 0, pisti: int(l.pisti, 0, 20) ? l.pisti : 0 } : null;
+  const r = obj(p.result);
+  const two = (v: unknown) => {
+    const x = ints(v, 0, 9_999);
+    return x?.length === 2 ? x : [0, 0];
+  };
+  return {
+    pile,
+    pileCount: int(p.pileCount, 0, 52) ? p.pileCount : pile.length,
+    hidden: int(p.hidden, 0, 3) ? p.hidden : 0,
+    deck: int(p.deck, 0, 52) ? p.deck : 0,
+    counts,
+    taken,
+    pisti,
+    last,
+    round: int(p.round, 1, 99) ? p.round : 1,
+    result: r ? { cards: two(r.cards), most: two(r.most), pisti: two(r.pisti), count: two(r.count), total: two(r.total) } : null,
+  };
+}
+
+function trickOf(v: unknown, n: number): TrickCard[] | null {
+  if (!Array.isArray(v) || v.length > 4) return null;
+  const out: TrickCard[] = [];
+  for (const raw of v) {
+    const x = obj(raw);
+    if (!x || !int(x.seat, 0, n - 1) || !int(x.card, 0, CARD)) return null;
+    out.push({ seat: x.seat, card: x.card });
+  }
+  return out;
+}
+function batakPub(p: Obj, n: number): BatakPub | null {
+  const phase = (['bid', 'trump', 'play', 'over'] as const).find((x) => x === p.phase);
+  const trick = trickOf(p.trick, n);
+  const tricks = ints(p.tricks, 0, 13);
+  const counts = ints(p.counts, 0, 13);
+  const bids = Array.isArray(p.bids) && p.bids.length === n && p.bids.every((x) => x === null || int(x, 0, 13)) ? (p.bids as (number | null)[]) : null;
+  if (!phase || !trick || tricks?.length !== n || counts?.length !== n || !bids) return null;
+  const l = obj(p.last);
+  const lastTrick = l ? trickOf(l.trick, n) : null;
+  const last = l && lastTrick?.length === n && int(l.no, 1, 13) && int(l.winner, 0, n - 1) ? { no: l.no, trick: lastTrick, winner: l.winner } : null;
+  const r = obj(p.result);
+  const points = r ? ints(r.points, -13, 13) : null;
+  return {
+    phase,
+    dealer: int(p.dealer, 0, n - 1) ? p.dealer : 0,
+    bids,
+    bid: int(p.bid, 0, 13) ? p.bid : 0,
+    bidder: int(p.bidder, 0, n - 1) ? p.bidder : -1,
+    trump: int(p.trump, 0, 3) ? p.trump : -1,
+    trick,
+    tricks,
+    last,
+    counts,
+    result: r && points?.length === n ? { points, made: r.made === true } : null,
+  };
+}
+
+/** The server's table, or null when this version can't draw it. `now`: this phone's clock. */
+export function parseTable(raw: unknown, now: number): GameTable | null {
+  const t = obj(raw);
+  const game = gameOf(t?.game);
+  const status = statusOf(t?.status);
+  if (!t || !game || !status || typeof t.room !== 'string' || !int(t.version, 0, Number.MAX_SAFE_INTEGER) || !Array.isArray(t.seats)) return null;
+  const n = t.seats.length;
+  if (n < 2 || n > 4 || (game !== 'pisti' && n !== 4)) return null;
+  const seats = t.seats.map((s, i): TableSeat | null => {
+    const o = obj(s);
+    if (!o) return null;
+    const name = typeof o.name === 'string' && o.name ? o.name.slice(0, 40) : null;
+    if (o.bot === true) return { id: null, name: name ?? `Bot ${i + 1}`, avatarUrl: null, bot: true };
+    const who = id(o.id);
+    if (!who) return null;
+    return { id: who, name: name ?? 'Üye', avatarUrl: typeof o.avatarUrl === 'string' && /^https?:\/\//.test(o.avatarUrl) ? o.avatarUrl : null, bot: false };
+  });
+  const scores = ints(t.scores, -9_999, 9_999);
+  const opts = obj(t.opts) ?? {};
+  const left = typeof t.leftMs === 'number' && Number.isFinite(t.leftMs) && t.leftMs >= 0 ? t.leftMs : null;
+  const base: Base = {
+    room: t.room,
+    version: t.version,
+    status,
+    turn: int(t.turn, 0, n - 1) ? t.turn : 0,
+    hand: int(t.hand, 0, 999) ? t.hand : 0,
+    scores: scores?.length === n ? scores : Array<number>(n).fill(0),
+    done: t.done === true,
+    winners: ints(t.winners, 0, n - 1, n) ?? [],
+    seats,
+    openedBy: id(t.openedBy),
+    mySeat: int(t.mySeat, 0, n - 1) ? t.mySeat : -1,
+    turnMs: int(t.turnMs, 500, 600_000) ? t.turnMs : 20_000,
+    endsAt: left === null ? null : now + Math.min(left, 600_000),
+  };
+  const p = obj(t.pub);
+  const m = obj(t.mine);
+  const hands = int(opts.hands, 1, 99) ? opts.hands : 5;
+  if (game === 'okey') {
+    const pub = p ? okeyPub(p, n) : null;
+    if (p && !pub) return null;
+    const hand = m && ints(m.hand, 0, TILE, 15);
+    return { ...base, game, hands, pub, mine: m && hand ? { hand, drew: int(m.drew, 0, TILE) ? m.drew : null, win: int(m.win, 0, TILE) ? m.win : null } : null };
+  }
+  if (game === 'pisti') {
+    const pub = p ? pistiPub(p, n) : null;
+    if (p && !pub) return null;
+    const hand = m && ints(m.hand, 0, CARD, 4);
+    return { ...base, game, to: int(opts.to, 0, 999) ? opts.to : 51, pub, mine: hand ? { hand } : null };
+  }
+  const pub = p ? batakPub(p, n) : null;
+  if (p && !pub) return null;
+  const hand = m && ints(m.hand, 0, CARD, 13);
+  return { ...base, game, hands, pub, mine: m && hand ? { hand, legal: ints(m.legal, 0, CARD, 13) ?? [] } : null };
+}
+
+/** The server's packet (type 'gtable'): the room's brief (null: the table is gone), or my own view. */
+export type TablePacket = { version: number; brief?: TableBrief | null; table?: GameTable };
+export function parsePacket(raw: unknown, now: number): TablePacket | null {
+  const p = obj(raw);
+  if (!p || p.type !== 'gtable' || !int(p.version, 0, Number.MAX_SAFE_INTEGER)) return null;
+  if ('table' in p) {
+    const table = parseTable(p.table, now);
+    return table ? { version: p.version, table } : null;
+  }
+  return 'brief' in p ? { version: p.version, brief: parseBrief(p.brief) } : null;
+}
+
+/**
+ * Whether `next` is news to a phone holding `cur`: an older one never is, nor the same version again for the same seat (a
+ * move's answer after its packet, the open screen's read every 25 s): that used to draw the whole table again.
+ */
+export function isNews(cur: GameTable | null, curVersion: number, next: GameTable): boolean {
+  if (next.version < curVersion) return false;
+  return !(cur && next.version === cur.version && next.mySeat === cur.mySeat && next.status === cur.status);
+}
+
+export const isMyTurn = (t: GameTable) => t.status === 'playing' && t.mySeat >= 0 && t.turn === t.mySeat;
+
+/** Whoever opened it, the room's staff, or the first one seated once the opener has left: may start and close. */
+export function mayHost(t: GameTable, me: string | null, staff: boolean): boolean {
+  if (staff) return true;
+  if (!me) return false;
+  if (t.openedBy === me) return true;
+  const seated = t.seats.flatMap((s) => (s?.id ? [s.id] : []));
+  return seated[0] === me && !seated.includes(t.openedBy ?? '');
+}
+
+/**
+ * Where seat `seat` sits on my screen of `n` seats: I am at the bottom (a watcher sees seat 0 there), the next one to
+ * play on my right, as at a real table.
+ */
+export type Place = 'bottom' | 'right' | 'top' | 'left';
+const AROUND: readonly Place[] = ['bottom', 'right', 'top', 'left'];
+export function placeOf(seat: number, mySeat: number, n: number): Place {
+  const off = (seat - Math.max(0, mySeat) + n) % n;
+  return n === 2 ? (off === 0 ? 'bottom' : 'top') : AROUND[off];
+}
+/** The seat at `place` on my screen, or −1. */
+export function seatAt(place: Place, mySeat: number, n: number): number {
+  for (let s = 0; s < n; s++) if (placeOf(s, mySeat, n) === place) return s;
+  return -1;
+}
+
+/** The match's rule under the game's name: "2. el / 5", "51 puana", "Tek el". */
+export function matchText(t: GameTable): string {
+  if (t.game === 'pisti') return t.to ? `${t.to} puana` : 'Tek el';
+  return t.hand ? `${t.hand}. el / ${t.hands}` : `${t.hands} el`;
+}
+/** "−5" with a real minus sign. */
+export const signed = (n: number) => (n < 0 ? `−${-n}` : `${n}`);

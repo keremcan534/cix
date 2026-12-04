@@ -12,9 +12,10 @@ import { Art, type ArtName } from '@/components/Art';
 import { GiftArt } from '@/components/GiftArt';
 import { ArtText, ROOM_ICON_ART, ROOM_THEME_ART, ROOM_TYPE_ART, roomLevelArt } from '@/components/RoomArt';
 import type { ModLog } from '@/components/room/community';
+import { ServerModLog } from '@/components/room/server-modlog';
 import type { RoomLook } from '@/components/room/decor';
 import { RoomMembersSection } from '@/components/room/members';
-import { PkPoints, SeatReaction, type SeatReactionData } from '@/components/room/parts';
+import { PkPoints, SeatReactionOf, type SeatReactions } from '@/components/room/parts';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Avatar } from '@/components/ui';
 import {
@@ -31,6 +32,7 @@ import {
 } from '@/data/catalog';
 import { serverRoomCode, userById } from '@/data/mock';
 import { RULES, pct } from '@/data/rules';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel } from '@/lib/live/catalog-live';
 import { roomLevelProgress } from '@/lib/room-level-perks';
@@ -38,6 +40,7 @@ import { CONTACT_TITLE, contactRefusal, refusalTitle } from '@/lib/contact-filte
 import * as api from '@/lib/api';
 import type { ServerOwnerStats } from '@/lib/api';
 import { message as errorText } from '@/lib/live';
+import { useTalking, type Talkers } from '@/lib/live/talkers';
 import { WELCOME_VAR, parseWelcomeEditor, previewWelcome, welcomeHelp, welcomeLock, type RoomWelcomeEditor } from '@/lib/room-welcome';
 import type { JoinMode, Membership } from '@/lib/room-follow';
 import { defaultMicQueue } from '@/lib/room-invites';
@@ -46,6 +49,7 @@ import type { Result } from '@/lib/room-presence';
 import { useSheetMax } from '@/lib/sheet-space';
 import { PK_LINE } from '@/lib/seat-fit';
 import { compact } from '@/lib/compact';
+import { MotionCover } from '@/lib/motion-scope';
 import type { MyRoom } from '@/store';
 import { SCRIM, colors, edge } from '@/theme';
 import { Photo } from '@/components/photo';
@@ -342,6 +346,7 @@ export function RoomInfoSheet({
     setSub(which);
   };
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
@@ -837,6 +842,7 @@ export function RoomSettingsScreen({
   look,
   bossCfg = BOSS_SEAT_DEFAULTS,
   info,
+  serverLogRoom,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -869,6 +875,8 @@ export function RoomSettingsScreen({
   look?: RoomLook;
   /** The Patron koltuğu's numbers (a server room: as the server says; the demo: lib/patron-seat's defaults). */
   bossCfg?: BossCfg;
+  /** A server room: Oda günlüğü shows the server's log of every staff member (components/room/server-modlog). */
+  serverLogRoom?: string;
 }) {
   const [picker, setPicker] = useState<Picker>(null);
   const close = () => setPicker(null);
@@ -885,12 +893,14 @@ export function RoomSettingsScreen({
   // A server room: the owner's rows are locked for an admin (the server keeps them and checks who changes them).
   const ownerLock = live && !live.owner ? 'Bu ayarı yalnızca oda sahibi değiştirir.' : undefined;
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <MotionCover>
       <SafeAreaView style={{ flex: 1, backgroundColor: '#1C1B22' }}>
         <View style={styles.topBar}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Ayarlardan geri">
-            <Ionicons name="arrow-back" size={26} color="#fff" />
+            <Ionicons name="chevron-back" size={26} color="#fff" />
           </Pressable>
           <Text style={styles.topTitle}>Oda Ayarları</Text>
         </View>
@@ -908,9 +918,9 @@ export function RoomSettingsScreen({
           ) : (
             <Row
               label="Oda kilitli"
-              hint={lockOpen ? undefined : `Lv.${LOCK_MIN_LEVEL} ya da VIP ile açılır`}
+              hint={lockOpen ? undefined : `Lv.${LOCK_MIN_LEVEL}, VIP ya da Rütbe ile açılır`}
               toggle={{ value: room.locked, onChange: (v) => update({ locked: v }) }}
-              locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada veya VIP (soyluluk) ile açılır. Şu an Lv.${level}.`}
+              locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada, VIP ya da Rütbe ile açılır. Şu an Lv.${level}.`}
             />
           )}
           {!live && room.locked && (
@@ -1158,15 +1168,22 @@ export function RoomSettingsScreen({
       </BottomSheet>
 
       <BottomSheet visible={picker === 'log'} onClose={close} title="Oda günlüğü">
-        {modLog.length === 0 && <Text style={styles.dim}>Bu oturumda kayıt yok. Susturma, indirme, çıkarma, yönetici atama ve ayar değişiklikleri burada görünür.</Text>}
-        {modLog.map((l) => (
-          <Text key={l.id} style={styles.dim}>
-            {l.time} · {l.actor} · {l.action} → {l.target}
-            {l.reason ? ` (${l.reason})` : ''}
-          </Text>
-        ))}
+        {serverLogRoom ? (
+          visible && picker === 'log' && <ServerModLog key={serverLogRoom} roomId={serverLogRoom} />
+        ) : (
+          <>
+            {modLog.length === 0 && <Text style={styles.dim}>Bu oturumda kayıt yok. Susturma, indirme, çıkarma, yönetici atama ve ayar değişiklikleri burada görünür.</Text>}
+            {modLog.map((l) => (
+              <Text key={l.id} style={styles.dim}>
+                {l.time} · {l.actor} · {l.action} → {l.target}
+                {l.reason ? ` (${l.reason})` : ''}
+              </Text>
+            ))}
+          </>
+        )}
       </BottomSheet>
 
+      </MotionCover>
     </Modal>
   );
 }
@@ -1225,7 +1242,7 @@ function LiveLock({ live, lockOpen, level }: { live: LiveRoomSettings; lockOpen:
             else setOn(v);
           },
         }}
-        locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada veya VIP (soyluluk) ile açılır. Şu an Lv.${level}.`}
+        locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada, VIP ya da Rütbe ile açılır. Şu an Lv.${level}.`}
       />
       {on && (
         <View style={[styles.row, { paddingTop: 0, gap: 10 }]}>
@@ -1259,27 +1276,29 @@ function LiveLock({ live, lockOpen, level }: { live: LiveRoomSettings; lockOpen:
 // --- Boss seat ("Patron Koltuğu") ---------------------------------------------------------
 export function BossSeat({
   userId,
-  speaking,
+  talkers,
   onPress,
   mini,
-  reaction,
+  reactions,
   still,
   anchor,
   pkPoints,
 }: {
   userId: string | null;
-  speaking: boolean;
+  /** Who talks in the room now (lib/live/talkers). */
+  talkers: Talkers;
   onPress: () => void;
   /** Küçült: a small gold ring in the mic strip (`size` its avatar, `width` its slot). */
   mini?: { size: number; width: number };
   /** The holder's emoji, played over their photo like on any mic. */
-  reaction?: SeatReactionData;
+  reactions?: SeatReactions;
   still?: boolean;
   /** The ring's view, for what flies to or from this seat (measured like the numbered mics). */
   anchor?: (v: HostInstance | null) => void;
   /** A PK runs and the holder is in it (a speaking seat): their points under the name, like on any mic. */
   pkPoints?: number;
 }) {
+  const speaking = useTalking(talkers, userId);
   const u = userId ? userById(userId) : null;
   if (mini) {
     const ring = mini.size + 6;
@@ -1294,7 +1313,7 @@ export function BossSeat({
               <Image source={ROOM_ICON_ART.bossSeat} style={{ width: mini.size * 0.72, height: mini.size * 0.72 }} />
             </View>
           )}
-          {reaction && u && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} size={mini.size} still={still} />}
+          {reactions && u && userId && <SeatReactionOf reactions={reactions} userId={userId} size={mini.size} room={mini.width} still={still} />}
         </LinearGradient>
         </View>
         <Text style={[styles.bossTag, { fontSize: 9, paddingHorizontal: 2 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
@@ -1314,7 +1333,7 @@ export function BossSeat({
             <Image source={ROOM_ICON_ART.bossSeat} style={{ width: 46, height: 46 }} />
           </View>
         )}
-        {reaction && u && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} size={62} still={still} />}
+        {reactions && u && userId && <SeatReactionOf reactions={reactions} userId={userId} size={62} room={96} still={still} />}
       </LinearGradient>
       </View>
       <Text style={styles.bossTag}>PATRON</Text>
@@ -1389,6 +1408,7 @@ export function BossSeatSheet({
   const u = holder ? userById(holder) : null;
   const left = until === null ? null : Math.max(0, Math.round((until - now) / 1000));
   const head = bossHeadline({ mode, holder, name: u?.name ?? '', left, spent, cfg });
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />

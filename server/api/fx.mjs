@@ -7,6 +7,7 @@
 // their own, no app update, as long as the gift itself is in the app.
 //
 //   GET|HEAD /api/fx/<name>.mp4   → the file (Range allowed); kept for good, the catalog's ?v= changes with it
+//   GET|HEAD /api/fx/d/<name>     → Dans Pisti's dances, scenes and music (dance.mjs, ./fx/pist)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -98,14 +99,22 @@ export const fxCatalog = (giftsHidden = new Set(), replaced = new Set()) => fx()
 /** A gift's own clip here ({ url, bytes, ms }), or null: the panel shows and plays it. */
 export const giftClip = (id) => fx().list.find((x) => x.kind === 'gift' && x.id === id) ?? null;
 
-/** GET or HEAD /api/fx/<name>: the clip as it is on disk, a `Range` as asked (bytes=a-b, a- or -n). */
+/** GET or HEAD /api/fx/<name>: the clip as it is on disk. */
 export function sendFx(req, res, name) {
-  const plain = (code, text, extra = {}) => void res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...extra }).end(text);
   const f = NAME.test(name) ? fx().files.get(name) : undefined;
+  sendDiskFile(req, res, f && { ...f, file: path.join(DIR, name), type: 'video/mp4' });
+}
+
+/**
+ * A file that came with the server ({ file, size, v, type }; undefined: 404), a `Range` as asked (bytes=a-b, a- or -n).
+ * Kept for good by whoever fetched it: its address carries `v`, taken from its content.
+ */
+export function sendDiskFile(req, res, f) {
+  const plain = (code, text, extra = {}) => void res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...extra }).end(text);
   if (!f) return plain(404, 'Bulunamadı');
   const tag = `"${f.v}"`;
   const head = {
-    'Content-Type': 'video/mp4',
+    'Content-Type': f.type,
     'Cache-Control': 'public, max-age=31536000, immutable',
     'Accept-Ranges': 'bytes',
     ETag: tag,
@@ -131,7 +140,7 @@ export function sendFx(req, res, name) {
   head['Content-Length'] = String(end - start + 1);
   res.writeHead(status, head);
   if (req.method === 'HEAD') return void res.end();
-  const stream = fs.createReadStream(path.join(DIR, name), { start, end });
+  const stream = fs.createReadStream(f.file, { start, end });
   stream.on('error', () => res.destroy());
   res.on('close', () => stream.destroy());
   stream.pipe(res);

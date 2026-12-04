@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { layoutSummary, type ModeId, type RoomLayout } from '@/data/room-layouts';
+import { sheetClosed } from '@/lib/closed-sheet';
 import type { Result } from '@/lib/room-presence';
 import { enabledModes, layoutAccess, layoutsOf, modeById, type StageInfo } from '@/lib/room-modes';
 import { useSheetMax } from '@/lib/sheet-space';
@@ -121,6 +122,7 @@ export function LayoutPickerSheet({
     setNote(r.ok ? { tone: 'ok', text: `✓ ${l ? `${modeById(l.modeId).name} · ${l.name}` : classicLabel} uygulandı.` } : { tone: 'err', text: r.reason });
   };
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={st.backdrop} onPress={onClose} accessibilityLabel="Pencereyi kapat" />

@@ -17,7 +17,8 @@ import { liveMode, message, myServerId, rememberUser, toLocal, toServer } from '
 import { onLine } from '@/lib/live/live-line';
 import { forgetAutoChat, noteThread } from '@/lib/live/auto-chat';
 import { forgetGiftFx } from '@/lib/live/gift-fx-seen';
-import { isServerId } from '@/data/mock';
+import { isServerId, putServerUser, serverUserKnown, userById } from '@/data/mock';
+import { forgetPresence, notePresence, parsePresence, presenceFields } from '@/lib/presence';
 
 const SEEN_KEY = 'similarclub:dm-seen';
 const HIDDEN_KEY = 'similarclub:dm-hidden';
@@ -64,6 +65,7 @@ export function forgetSeen() {
   readTimers.clear();
   forgetAutoChat();
   forgetGiftFx();
+  forgetPresence();
   void AsyncStorage.multiRemove([SEEN_KEY, HIDDEN_KEY]).catch(() => {});
 }
 
@@ -110,11 +112,29 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** A page of the thread; the newest one also tells the open chat its rewards, fees and the server's clock (lib/live/auto-chat). */
+/**
+ * Whether `peer` is online, as the server said it (lib/presence): onto the person the screens read (userById), and a
+ * redraw when it changed. Nothing said (an older server, a malformed answer) leaves what was known.
+ */
+function applyPresence(peer: string, raw: unknown, name?: string) {
+  const p = parsePresence(raw);
+  if (!p || peer === myServerId()) return;
+  // A known person keeps the name known; one not known yet takes the list's (a thread alone doesn't make them known).
+  const known = serverUserKnown(peer) ? userById(peer).name : undefined;
+  const shown = typeof name === 'string' && name ? name : known;
+  if (!shown) return;
+  putServerUser({ id: peer, name: shown, ...presenceFields(p) });
+  notePresence(peer, p);
+}
+
+/** A page of the thread; the newest one also tells the open chat its rewards, fees, the server's clock (lib/live/auto-chat) and whether they are online (the header). */
 const page = (peer: string, before?: number) =>
-  api.apiRequest<{ messages: api.DirectMessage[]; serverNow?: string }>('GET', `/api/messages?with=${encodeURIComponent(peer)}${before ? `&before=${before}` : ''}`).then((r) => {
+  api.apiRequest<{ messages: api.DirectMessage[]; serverNow?: string; peer?: unknown }>('GET', `/api/messages?with=${encodeURIComponent(peer)}${before ? `&before=${before}` : ''}`).then((r) => {
     const rows = Array.isArray(r?.messages) ? r.messages : [];
-    if (!before) noteThread(peer, rows, r?.serverNow);
+    if (!before) {
+      noteThread(peer, rows, r?.serverNow);
+      applyPresence(peer, r?.peer);
+    }
     return rows;
   });
 
@@ -152,6 +172,8 @@ export function pollMessages(app: Inbox) {
       if (g !== gen) return;
       rememberUser(c.user);
       const peer = c.user.id;
+      // Newer servers: the green dot and the "Çevrimiçi" filter (lib/presence).
+      applyPresence(peer, c.user, c.user.name);
       if (c.last.id > (s.seen[peer] ?? 0)) await syncPeer(peer, app, c.unread);
       else app.importDms(toLocal(peer), [], syncOf(s, peer), c.unread);
     }

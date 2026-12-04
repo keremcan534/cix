@@ -3,7 +3,7 @@
 // while, and the live settings version. Pure logic, no
 // React; the fetching and the hooks are in lib/remote-control, the screens in components/remote-control.
 
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'iliski'] as const;
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'iliski', 'tables'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** The welcome screen's ways in. `dev` = this device's development account (test servers only). */
@@ -100,6 +100,7 @@ const LABEL: Record<Feature, string> = {
   rooms: 'Sesli odalar',
   withdraw: 'Para çekme',
   iliski: 'İlişki',
+  tables: 'Oyun masası',
 };
 export const featureLabel = (f: Feature) => LABEL[f];
 

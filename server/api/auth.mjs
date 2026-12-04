@@ -18,9 +18,10 @@
 //   POST /api/me/phone/start     { phone }                                     → { sent, retryAfter, challenge }   (SMS_PROVIDER)
 //   POST /api/me/phone/verify    { phone, code, challenge }                    → { user }
 // (WhatsApp phone check: whatsapp.mjs.) `user` in these answers and in GET/PATCH /api/me is selfUser plus
-// { email, identities, phoneVerified } (withSignIn). Replacing an address or a number the account already has
-// needs a sign-in in the last REAUTH_MINUTES (10): an older session gets 403 { code: 'reauth_required' }, so a
-// stolen session can't move the account to the thief's address. The old address is told of the change.
+// { email, identities, phoneVerified } (withSignIn). Adding or replacing the e-mail sign-in, and replacing a number
+// the account already has, needs a sign-in in the last REAUTH_MINUTES (10): an older session gets 403 { code:
+// 'reauth_required' }, so a stolen session can't move the account to the thief's address nor add one that outlives
+// "log out everywhere" (audit auth#4). The old address is told of the change. DELETE /api/me needs it too.
 //
 // Codes (both channels): 6 digits, kept only as a hash, single use. Each start makes its own code with a random
 // `challenge` that verify must send back, so asking for a code at someone else's address neither replaces nor
@@ -70,6 +71,7 @@
 import crypto from 'node:crypto';
 
 import { checkText } from './contact-filter.mjs';
+import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { HttpError, auth, bannedError, clientIp, countRefusal, db, env, liveBan, newSession, readJson, same, selfUser, sha, tx } from './core.mjs';
 import { googleClientIds, verifyGoogleIdToken } from './google.mjs';
 import { live } from './live-settings.mjs';
@@ -167,7 +169,9 @@ export const phoneCountryOk = (phone) => COUNTRIES.some((p) => phone.startsWith(
  * refusal is counted once the account exists (`refused` is its category).
  */
 function cleanName(v) {
-  const name = typeof v === 'string' ? v.trim().slice(0, 40) : '';
+  const name = typeof v === 'string' ? cleanDisplayName(v).slice(0, 40) : '';
+  // The company's own senders' names (display-name.mjs) aren't taken here either: it starts as 'Yeni üye'.
+  if (name && reservedName(name)) return { name: 'Yeni üye', refused: null };
   const r = checkText(name);
   return r.ok ? { name, refused: null } : { name: '', refused: r.category };
 }
@@ -487,8 +491,9 @@ async function startEmail(email, ip, purpose) {
 }
 
 /**
- * Replacing an address or a number the account already has: only within REAUTH_MINUTES of signing in, so a
- * session taken from someone can't move their account to another address. 403 { code: 'reauth_required' }.
+ * Adding or replacing a way in, or erasing the account: only within REAUTH_MINUTES of signing in, so a session
+ * taken from someone can't move their account to another address, add one of the taker's, or erase it. 403
+ * { code: 'reauth_required' }.
  */
 export function assertRecentSignIn(u) {
   if (Date.now() - new Date(u.session_created).getTime() <= REAUTH_MINUTES * 60_000) return;
@@ -687,7 +692,8 @@ export const authRoutes = {
    * not held to the one-account-per-phone rule.
    */
   async 'POST /api/auth/dev'(req) {
-    if (!DEV_AUTH) throw new HttpError(403, 'Bu giriş yöntemi kapalı');
+    // dev_auth_off: a phone whose device session ended here signs in again with an account (app lib/api).
+    if (!DEV_AUTH) throw Object.assign(new HttpError(403, 'Bu giriş yöntemi kapalı'), { extra: { code: 'dev_auth_off' } });
     const b = await readJson(req);
     const { deviceKey, name } = b;
     if (!validKey(deviceKey)) throw new HttpError(400, 'Geçersiz cihaz anahtarı');
@@ -805,7 +811,7 @@ export const authRoutes = {
     assertMailOn();
     const old = (await db.query("SELECT subject FROM auth_identities WHERE provider = 'email' AND user_id = $1", [u.id])).rows[0];
     if (old?.subject === email) throw new HttpError(400, 'Bu adres zaten hesabına bağlı');
-    if (old) assertRecentSignIn(u);
+    assertRecentSignIn(u);
     return startEmail(email, clientIp(req), 'link');
   },
 
@@ -821,7 +827,7 @@ export const authRoutes = {
     if (!email || !code) throw new HttpError(400, 'E-posta adresi ve 6 haneli kod gerekli');
     assertMailOn();
     const had = (await db.query("SELECT subject FROM auth_identities WHERE provider = 'email' AND user_id = $1", [u.id])).rows[0];
-    if (had && had.subject !== email) assertRecentSignIn(u);
+    if (had?.subject !== email) assertRecentSignIn(u);
     const ip = clientIp(req);
     if (!(await checkCode('email', email, code, b.challenge, ip))) throw new HttpError(400, 'Kod yanlış');
     const taken = () => new HttpError(409, 'Bu e-posta başka bir hesaba bağlı');
@@ -838,7 +844,7 @@ export const authRoutes = {
         if (other.rowCount) throw taken();
         const old = (await c.query("SELECT subject FROM auth_identities WHERE provider = 'email' AND user_id = $1", [u.id])).rows[0];
         if (old?.subject === email) return me;
-        if (old) assertRecentSignIn(u);
+        assertRecentSignIn(u);
         if (old) await c.query("UPDATE auth_identities SET subject = $2, email = $2, created_at = now(), last_used_at = now() WHERE provider = 'email' AND user_id = $1", [u.id, email]);
         else await c.query("INSERT INTO auth_identities (provider, subject, user_id, email) VALUES ('email', $2, $1, $2)", [u.id, email]);
         await auditEvent(c, u.id, old ? 'email_changed' : 'email_linked', {}, ip);

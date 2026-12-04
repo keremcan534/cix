@@ -11,9 +11,12 @@ import { EMOJI_PACKS_ICON, REACTION_TAB_ANIMATED, StickerArt } from '@/component
 import { DISPLAY_LABEL, type Animation } from '@/data/animations';
 import { type Sticker } from '@/data/catalog';
 import { isLive, isSentAnim, useAnimations } from '@/lib/animations';
-import { VIP_SOON, animIdOf, animKey, emojiTabPacks, favourites, lastTab, notePick, openTab, panelTabs, pickCounts, setLastTab, type PanelKind, type PanelTab } from '@/lib/emoji-panel';
+import { animIdOf, animKey, emojiTabPacks, favourites, lastTab, notePick, openTab, packSoon, panelTabs, pickCounts, setLastTab, type PanelKind, type PanelTab } from '@/lib/emoji-panel';
+import { liveMode } from '@/lib/live';
 import { useLiveCatalog } from '@/lib/live/catalog-live';
-import { livePackOf, livePacks, liveSticker } from '@/lib/live/emoji-live';
+import { refreshBagIfOld } from '@/lib/live/bag';
+import { isStageSticker, livePackOf, livePacks, liveSticker } from '@/lib/live/emoji-live';
+import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { showAlert } from '@/lib/alert';
 import { useApp } from '@/store';
@@ -36,10 +39,9 @@ class TabSwipe {
 }
 
 /**
- * Inline emoji picker, in two parts (lib/emoji-panel). Sabit: Emoji (the animated faces, then Müzik and, in a room,
- * Hamle), Favoriler (what this phone picks most) and, in a room, the free Hareketli. VIP: in a room the paid Hareketli,
- * effect gifts and mic effects, then the sticker packs bought in the store or opened by VIP (locked packs show a
- * preview). It opens on the tab it was last on. Picking a sticker hands the caller its token (lib/stickers).
+ * Inline emoji picker (lib/emoji-panel). Favoriler (what this phone picks most); Sabit: Sahne, Penguen and Emoji (the
+ * animated faces, then Müzik and, in a room, Hamle); VIP: the sticker packs bought in the store or opened by VIP (locked
+ * packs show a preview). It opens on the tab it was last on. Picking a sticker hands the caller its token (lib/stickers).
  * In rooms (`onAnimate`) the Hareketli tabs come from the central animation catalog, so catalog changes show
  * up without an app update.
  * `onClose`: the phone's back button closes the panel (not the screen); hosts also close it on a touch above it.
@@ -60,6 +62,11 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
     return () => sub.remove();
   }, []);
   const { packUnlocked, recentEmojis, rememberEmoji, buyEmojiPack, ownedAnims, micFx, buyMicFx, setMicFx } = useApp();
+  // Live mode: the packs and mic effects I own are the server's (store takeServerItems); opening reads them again if
+  // the last read is a minute old, so a staff grant opens here without a visit to Çantam.
+  useEffect(() => {
+    if (liveMode()) refreshBagIfOld();
+  }, []);
   const { catalog } = useAnimations();
   const styles = useStyles();
   const t = useTheme();
@@ -98,8 +105,8 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const [swipe] = useState(() => new TabSwipe());
   useEffect(() => swipe.set(step));
 
-  // VIP's packs are "Yakında" (lib/emoji-panel VIP_SOON): one I don't have yet is shown, never opened or bought.
-  const soon = VIP_SOON && kind === 'vip' && locked;
+  // Packs that are "Yakında" (lib/emoji-panel packSoon): one I don't have yet is shown, never opened or bought.
+  const soon = locked && !!pack && packSoon(pack, kind, liveMode());
   const pick = (e: string) => {
     if (locked) return;
     rememberEmoji(e);
@@ -140,9 +147,9 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const micFxList = catalog.filter((a) => a.display_type === 'mic_effect' && isLive(a) && a.is_free === !paidAnim);
 
   /** A sticker's picture; a Hamle pick to one side carries an arrow for that side. */
-  const art = (x: Sticker) => (
+  const art = (x: Sticker, size = 40) => (
     <View>
-      <StickerArt id={x.id} size={40} />
+      <StickerArt id={x.id} size={size} />
       {/-(sol|sag)$/.test(x.id) && (
         <View style={[styles.moveArrow, x.id.endsWith('-sol') ? { left: -8 } : { right: -8 }]}>
           <Ionicons name={x.id.endsWith('-sol') ? 'arrow-back' : 'arrow-forward'} size={11} color="#fff" />
@@ -153,7 +160,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   /** A Hamle pick does something, so it says what: its name under the picture. */
   const moveCell = (x: Sticker) => (
     <Pressable key={x.id} onPress={() => pick(stickerToken(x.id))} style={styles.moveCell} accessibilityRole="button" accessibilityLabel={x.name}>
-      {art(x)}
+      {art(x, isBigArt(x.id) || isStageSticker(x.id) ? 60 : 40)}
       <Text style={styles.moveName} numberOfLines={2}>
         {x.name}
       </Text>
@@ -210,7 +217,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const list = fill ? styles.fillScroll : styles.stickerScroll;
   const kindSwitch = (
     <View style={[styles.kinds, fill && styles.kindsInline]} accessibilityRole="tablist">
-      {(['sabit', 'fav', 'vip'] as const).filter((k) => tabs.some((x) => x.kind === k)).map((k) => (
+      {(['fav', 'sabit', 'vip'] as const).filter((k) => tabs.some((x) => x.kind === k)).map((k) => (
         <Pressable key={k} onPress={() => switchKind(k)} hitSlop={{ top: 8, bottom: 8 }} style={[styles.kind2, fill && styles.kind2Inline, kind === k && styles.kindOn]} accessibilityRole="tab" accessibilityState={{ selected: kind === k }}>
           <Text style={[styles.kindText, kind === k && styles.kindTextOn]}>{KIND_NAME[k]}</Text>
         </Pressable>
@@ -252,8 +259,8 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
       <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={[{ flexGrow: 0, flexShrink: 0 }, fill && styles.strip]} contentContainerStyle={[{ gap: 6, paddingHorizontal: 8 }, fill && styles.stripIn]}>
         {fill && kindSwitch}
         {tabs
-          // Favoriler is one list: its heading is enough, no tab of its own under it.
-          .filter((x) => x.kind === kind && x.kind !== 'fav')
+          // Favoriler is one list, no tab of its own: Sabit's tabs stay in sight beside it.
+          .filter((x) => x.kind === (kind === 'fav' ? 'sabit' : kind))
           .map((x) => {
             const l = tabLabel(x);
             return (
@@ -267,7 +274,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
                 accessibilityState={{ selected: tab.id === x.id }}
                 accessibilityLabel={x.pack ? `${l.name} çıkartmaları` : l.name}
               >
-                {l.icon && <Image source={l.icon} style={styles.tabIcon} />}
+                {l.icon && !fill && <Image source={l.icon} style={styles.tabIcon} />}
                 {l.star && <Ionicons name="star" size={15} color={t.colors.gold} />}
                 <Text style={styles.tabText}>
                   {l.name}
@@ -305,7 +312,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
         </ScrollView>
       ) : pack ? (
         <ScrollView style={list} nestedScrollEnabled>
-          <View style={[styles.grid, locked && { opacity: 0.4 }]}>{pack.stickers.map((x) => (pack.roomOnly ? moveCell(x) : stickerCell(x)))}</View>
+          <View style={[styles.grid, locked && { opacity: 0.4 }]}>{pack.stickers.map((x) => (pack.roomOnly || isBigArt(x.id) ? moveCell(x) : stickerCell(x)))}</View>
         </ScrollView>
         ) : null}
       </View>
@@ -323,7 +330,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
             if (err) showAlert('Açılamadı', err);
           }}
         >
-          <Text style={{ color: '#fff', fontWeight: '700' }}>{pack.minVip && !pack.price ? `VIP ${pack.minVip} ile açılır` : `Çıkartma paketini aç · 🪙 ${pack.price}`}</Text>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>{pack.minVip && !pack.price ? `VIP ${pack.minVip} ile açılır` : `${pack.stage ? 'Sahne' : 'Çıkartma'} paketini aç · 🪙 ${pack.price}`}</Text>
         </Pressable>
       )}
     </View>

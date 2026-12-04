@@ -83,10 +83,10 @@ describe('Katkı sıralaması', () => {
   });
 
   test('kürsü ekrana sığar: telefonda tam genişlik, tablette ortada; herkes kendi basamağında', () => {
-    // The picture's numbers as components/RoomArt gives them (katki-kursu.png, 1080 × 362).
-    const art = { aspect: 1080 / 362, top: { 1: 0.14, 2: 0.34, 3: 0.5 } } as const;
+    // The picture's numbers as components/RoomArt gives them (katki-kursu.webp, 1080 × 362).
+    const art = { aspect: 1080 / 362, top: { 1: 0.05, 2: 0.25, 3: 0.44 } } as const;
     const phone = podiumLayout(390, art);
-    assert.deepEqual(phone, { stage: 358, steps: 120, face: { 1: 79, 2: 61, 3: 61 }, stand: { 1: 103, 2: 79, 3: 60 } });
+    assert.deepEqual(phone, { stage: 358, steps: 120, face: { 1: 79, 2: 61, 3: 61 }, stand: { 1: 114, 2: 90, 3: 67 } });
     // The winner stands highest, the 2nd above the 3rd: the picture's steps.
     assert.ok(phone.stand[1]! > phone.stand[2]! && phone.stand[2]! > phone.stand[3]!);
     assert.deepEqual([podiumLayout(800, art).stage, podiumLayout(800, art).steps], [PODIUM_MAX, 161], 'tablet: en çok 480, ortada');

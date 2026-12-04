@@ -37,7 +37,7 @@ import { bonusNotice } from './system-notices.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import crypto from 'node:crypto';
 
-import { HttpError, auth, db, env, readJson, selfUser, sha, tx } from './core.mjs';
+import { HttpError, auth, db, env, limit, readJson, selfUser, sha, tx } from './core.mjs';
 import { PACK_BY_PRODUCT, packsSetUp, tlOfCoins } from './catalog.mjs';
 import { campaignBonus, campaignRef } from './live-registry.mjs';
 import { campaignAt, live } from './live-settings.mjs';
@@ -53,6 +53,13 @@ const APPLE_API = local(env.APPLE_API_URL, 'https://api.storekit.itunes.apple.co
 const APPLE_SANDBOX_API = local(env.APPLE_SANDBOX_API_URL, 'https://api.storekit-sandbox.itunes.apple.com');
 /** The coin channel of each store (wallet.mjs CHANNELS): where the coins came from, in every record. */
 const STORE_CHANNEL = { android: 'google', ios: 'apple', test: 'test' };
+/**
+ * Store look-ups one account may ask for per minute (coin packs and the VIP subscription together). The Play
+ * Developer API's quota is the app's, shared with consuming, subscriptions and the refund check, so one account
+ * must not use it up. The app keeps a paid purchase on a 429 and asks again later (billing-core.ts keepForRetry).
+ */
+const STORE_CHECKS_PER_MIN = Number(env.STORE_CHECKS_PER_MIN) > 0 ? Number(env.STORE_CHECKS_PER_MIN) : 10;
+export const limitStoreChecks = (u) => limit(`store-check:${u.id}`, STORE_CHECKS_PER_MIN, 'Çok fazla ödeme doğrulama isteği; bir dakika bekleyip tekrar dene');
 /**
  * The price written on a purchase (migration 119): a pack on sale at the coin value in effect (Canlı ayarlar ›
  * coin_value_tl, the price the stores are set to); a retired pack at the price it had.
@@ -129,6 +136,21 @@ async function verifyGoogle(u, productId, token) {
   };
 }
 
+/**
+ * A store check that could not be made (Google or Apple unreachable, slow, or answering 5xx): 503 with a sentence the
+ * buyer understands, not 500. Nothing was credited and the purchase is not consumed, so the app's retry (or the next
+ * sign-in, billing resumePurchases) verifies it again. Refusals the store gave (HttpError) pass through unchanged.
+ */
+export async function storeCheck(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    console.error('store check unavailable', e?.name ?? '', e?.message ?? e);
+    throw Object.assign(new HttpError(503, 'Mağaza ödemeyi şu an doğrulayamıyor. Ödemen kaybolmadı; birazdan yeniden denenecek.'), { extra: { code: 'store_unavailable' } });
+  }
+}
+
 // --- App Store --------------------------------------------------------------------------------------------
 function appleJwt() {
   const now = Math.floor(Date.now() / 1000);
@@ -167,9 +189,20 @@ export async function appleTransaction(u, productId, transactionId) {
   return { info, sandbox };
 }
 
+/**
+ * What the store charged for a transaction, when its answer says: the App Store's `price` (milliunits, tax included)
+ * and `currency` (ISO 4217). Null otherwise; Google Play's purchase answer has no price.
+ */
+export function storePriceOf(info) {
+  const price = Number(info?.price);
+  const currency = info?.currency;
+  if (info?.price === undefined || info?.price === null || !Number.isFinite(price) || price < 0 || typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return null;
+  return { price: price / 1000, currency };
+}
+
 async function verifyApple(u, productId, transactionId) {
   const { info, sandbox } = await appleTransaction(u, productId, transactionId);
-  return { sandbox, transactionId: String(info.transactionId), purchaseTime: Number(info.purchaseDate), finish: () => {} };
+  return { sandbox, transactionId: String(info.transactionId), purchaseTime: Number(info.purchaseDate), charged: storePriceOf(info), finish: () => {} };
 }
 
 // --- Crediting --------------------------------------------------------------------------------------------
@@ -177,8 +210,10 @@ async function verifyApple(u, productId, transactionId) {
  * `play`: a test or sandbox purchase, credited as play money on the 'test' channel (wallet.mjs PLAY_MONEY).
  * `purchaseTime`: when the store says it was bought (ms), which decides the campaign.
  */
-async function credit(u, platform, pack, transactionId, play, purchaseTime) {
-  const ref = `buy_${sha(`${platform}:${transactionId}`).slice(0, 40)}`;
+async function credit(u, platform, pack, transactionId, play, purchaseTime, charged = null) {
+  // A server ref (':'), which no client route accepts (core.mjs REF), so no one can take it first. Purchases credited
+  // before Dec 2026 keep their 'buy_' refs; a replay is found by the purchases row, never by the ref.
+  const ref = `buy:${sha(`${platform}:${transactionId}`).slice(0, 40)}`;
   // The same store transaction sent by two accounts at once: each locks only its own row, so the second one
   // trips the unique (platform, transaction_id). Same answer as when the first had already committed.
   const taken = (e) => {
@@ -209,8 +244,9 @@ async function credit(u, platform, pack, transactionId, play, purchaseTime) {
     // Play coins share one daily cap with test top-ups (index.mjs), so test purchases can't mint more.
     if (play && (await playCoinsToday(c, u.id)) + pack.coins + bonus + extra + kampanya > TEST_DAILY) throw new HttpError(429, `Günlük test yükleme sınırı: ${TEST_DAILY.toLocaleString('tr-TR')} jeton`);
     const p = await c.query(
-      'INSERT INTO purchases (user_id, platform, product_id, transaction_id, coins, bonus, sandbox, campaign_bonus, campaign_ref, extra, price_tl) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id',
-      [u.id, platform, pack.productId, transactionId, pack.coins, bonus, sandbox, kampanya, kampanya ? campaignRef(campaign) : null, extra, priceOf(pack)],
+      'INSERT INTO purchases (user_id, platform, product_id, transaction_id, coins, bonus, sandbox, campaign_bonus, campaign_ref, extra, price_tl, store_price, store_currency) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id',
+      // What the store charged, when it says (the finance panel books that; price_tl is the app's list price).
+      [u.id, platform, pack.productId, transactionId, pack.coins, bonus, sandbox, kampanya, kampanya ? campaignRef(campaign) : null, extra, priceOf(pack), charged?.price ?? null, charged?.currency ?? null],
     );
     const purchaseId = Number(p.rows[0].id);
     const gifts = [bonus && `+${bonus} ilk alım hediyesi`, extra && `+${extra} ek jeton`, kampanya && `+${kampanya} kampanya`].filter(Boolean);
@@ -249,14 +285,15 @@ export const purchaseRoutes = {
     const pack = PACK_BY_PRODUCT.get(b.productId);
     if (!pack) throw new HttpError(400, 'Bilinmeyen paket');
     let proof;
-    if (b.platform === 'android') proof = await verifyGoogle(u, pack.productId, b.token);
-    else if (b.platform === 'ios') proof = await verifyApple(u, pack.productId, b.transactionId);
+    if (b.platform === 'android' || b.platform === 'ios') limitStoreChecks(u);
+    if (b.platform === 'android') proof = await storeCheck(() => verifyGoogle(u, pack.productId, b.token));
+    else if (b.platform === 'ios') proof = await storeCheck(() => verifyApple(u, pack.productId, b.transactionId));
     else if (b.platform === 'test') {
       if (!TEST) throw new HttpError(403, 'Test satın alması kapalı');
       if (typeof b.transactionId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.transactionId)) throw new HttpError(400, 'Geçersiz satın alma');
       proof = { sandbox: true, transactionId: b.transactionId, purchaseTime: Date.now(), finish: () => {} };
     } else throw new HttpError(400, 'Geçersiz platform');
-    const out = await credit(u, b.platform, pack, proof.transactionId, proof.sandbox, proof.purchaseTime);
+    const out = await credit(u, b.platform, pack, proof.transactionId, proof.sandbox, proof.purchaseTime, proof.charged ?? null);
     await proof.finish();
     // Paid coins raise the VIP level (its frame on the mic): the rooms they are in see it at once. Best effort.
     // Loaded when needed: economy.mjs pulls in the voice server's module, which wants LiveKit's keys at load (launch.test).

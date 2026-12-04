@@ -3,17 +3,17 @@
 // labels, agency and Aile cards, the connection counts and the room card. Native views only: the package's pictures
 // were references, so every picture here is the app's own (assets/person-card, gift art, the person's photos), and
 // every name and number comes from the caller, never from the package. Colours are the app's light glass (theme
-// `glass`) plus the package's five gradients; the same in either scheme, as the profile header always was.
+// `glass`, plum in the dark scheme) plus the package's five gradients.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 
 import { GiftArt } from '@/components/GiftArt';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { guardPoints } from '@/lib/guard-core';
-import { fonts, glass, useTheme } from '@/theme';
+import { fonts, makeStyles, useTheme, type Theme } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -30,15 +30,14 @@ const VERIFIED = '#168CCD';
 const SUCCESS = '#268B52';
 
 const ART = {
-  iliski: require('../../assets/person-card/iliski.png'),
   koruma: require('../../assets/person-card/koruma.png'),
-  hediye: require('../../assets/person-card/hediye.png'),
 };
 
 // --- Building blocks -----------------------------------------------------------------------------------------
 
-/** A light card (radius 20); a button when it has `onPress`. */
+/** A light card (radius 16); a button when it has `onPress`. */
 export function PCard({ children, onPress, label, style }: { children: ReactNode; onPress?: () => void; label?: string; style?: StyleProp<ViewStyle> }) {
+  const s = useS();
   if (!onPress) return <View style={[s.card, style]}>{children}</View>;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.card, style, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={label}>
@@ -48,17 +47,18 @@ export function PCard({ children, onPress, label, style }: { children: ReactNode
 }
 
 export type Tone = 'pink' | 'soft' | 'blue' | 'purple' | 'plum';
-const TONES: Record<Tone, { bg: readonly [string, string]; fg: string }> = {
+const tones = ({ glass, dark }: Theme): Record<Tone, { bg: readonly [string, string]; fg: string }> => ({
   pink: { bg: ['#FF5FA2', '#D8175E'], fg: '#fff' },
   soft: { bg: [glass.well, glass.tint], fg: glass.pink },
-  blue: { bg: ['#E8F4FF', '#D6EBFF'], fg: VERIFIED },
-  purple: { bg: ['#EFE6FF', '#E0D2FF'], fg: '#6D3AE0' },
+  blue: dark ? { bg: ['#12324A', '#0D2436'], fg: '#5BB8F0' } : { bg: ['#E8F4FF', '#D6EBFF'], fg: VERIFIED },
+  purple: dark ? { bg: ['#36225C', '#271844'], fg: '#B79BFF' } : { bg: ['#EFE6FF', '#E0D2FF'], fg: '#6D3AE0' },
   plum: { bg: ['#6B1251', '#3E0A30'], fg: GOLD },
-};
+});
 
 /** A rounded square with an icon (the package's card icons). */
-export function IconTile({ icon, tone = 'soft', size = 44 }: { icon: IconName; tone?: Tone; size?: number }) {
-  const t = TONES[tone];
+export function IconTile({ icon, tone = 'soft', size = 32 }: { icon: IconName; tone?: Tone; size?: number }) {
+  const s = useS();
+  const t = tones(useTheme())[tone];
   return (
     <LinearGradient colors={t.bg} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.tile, { width: size, height: size, borderRadius: size * 0.3 }]}>
       <Ionicons name={icon} size={Math.round(size * 0.5)} color={t.fg} />
@@ -68,11 +68,13 @@ export function IconTile({ icon, tone = 'soft', size = 44 }: { icon: IconName; t
 
 /** A card's head: icon, title (and a line under it), what sits right, and a chevron only when it opens something. */
 export function CardHead({ icon, tone, title, sub, right, chevron, small }: { icon: IconName; tone?: Tone; title: string; sub?: ReactNode; right?: ReactNode; chevron?: boolean; small?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={s.head}>
-      <IconTile icon={icon} tone={tone} size={small ? 34 : 44} />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text style={[s.title, small && { fontSize: 16 }]} numberOfLines={1}>
+      <IconTile icon={icon} tone={tone} size={small ? 28 : 32} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[s.title, small && { fontSize: 14 }]} numberOfLines={1}>
           {title}
         </Text>
         {typeof sub === 'string' ? (
@@ -91,11 +93,12 @@ export function CardHead({ icon, tone, title, sub, right, chevron, small }: { ic
 
 /** A heading between cards: icon, word and a thin line to the edge (Bağlar: Ajans, Aile, Bağlantılar). */
 export function SectionLabel({ icon, title }: { icon: IconName; title: string }) {
-  // On the page itself, so in the scheme's colours (the cards are glass in either).
+  const s = useS();
+  // On the page itself, so in the scheme's colours (the cards are glass).
   const { colors } = useTheme();
   return (
     <View style={s.label} accessibilityRole="header">
-      <Ionicons name={icon} size={20} color={colors.primaryText} />
+      <Ionicons name={icon} size={16} color={colors.primaryText} />
       <Text style={[s.labelText, { color: colors.primaryText }]}>{title}</Text>
       <View style={[s.labelLine, { backgroundColor: colors.border }]} />
     </View>
@@ -109,12 +112,13 @@ export type Stat = { n: number | null; label: string; onPress?: () => void };
 
 /** Takipçi · Takip · Arkadaş · Hediye, each opening its list only when it has one. */
 export function StatBar({ stats }: { stats: Stat[] }) {
+  const s = useS();
   return (
     <View style={s.stats}>
       {stats.map((st, i) => (
         <View key={st.label} style={s.statCell}>
           {i > 0 && <View style={s.statSep} />}
-          <Pressable style={s.stat} onPress={st.onPress} disabled={!st.onPress} accessibilityRole={st.onPress ? 'button' : 'text'} accessibilityLabel={st.n === null ? st.label : `${st.n.toLocaleString('tr-TR')} ${st.label}`}>
+          <Pressable style={s.stat} hitSlop={4} onPress={st.onPress} disabled={!st.onPress} accessibilityRole={st.onPress ? 'button' : 'text'} accessibilityLabel={st.n === null ? st.label : `${st.n.toLocaleString('tr-TR')} ${st.label}`}>
             <Text style={s.statN} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
               {st.n === null ? '—' : st.n.toLocaleString('tr-TR')}
             </Text>
@@ -130,6 +134,8 @@ export function StatBar({ stats }: { stats: Stat[] }) {
 
 /** The one strong action on my own profile, with Paylaş beside it. */
 export function EditShareRow({ onEdit, onShare, busy }: { onEdit: () => void; onShare: () => void; busy?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={s.actions}>
       <EditButton onPress={onEdit} busy={busy} style={{ flex: 1.9 }} />
@@ -145,6 +151,7 @@ export function EditShareRow({ onEdit, onShare, busy }: { onEdit: () => void; on
 
 /** "Profili Düzenle" on the package's plum gradient. */
 export function EditButton({ onPress, busy, style }: { onPress: () => void; busy?: boolean; style?: StyleProp<ViewStyle> }) {
+  const s = useS();
   return (
     <Pressable onPress={onPress} disabled={busy} style={({ pressed }) => [style, (pressed || busy) && s.pressed]} accessibilityRole="button" accessibilityLabel="Profili düzenle" accessibilityState={{ busy }}>
       <LinearGradient colors={PROFILE_GRADIENT.cta} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.edit}>
@@ -159,11 +166,13 @@ export function EditButton({ onPress, busy, style }: { onPress: () => void; busy
 
 /** Profilini tamamla: how much is filled in; with `button` the edit button under it (Vitrin). */
 export function CompletionCard({ percent, onPress, button }: { percent: number; onPress: () => void; button?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   const pct = Math.max(0, Math.min(100, Math.round(percent)));
   const bar = (
     <View style={s.head}>
       <IconTile icon="person-outline" tone="pink" />
-      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={s.title} numberOfLines={1}>
           Profilini tamamla
         </Text>
@@ -197,34 +206,27 @@ export function CompletionCard({ percent, onPress, button }: { percent: number; 
 
 /** The two faces of a bond with the heart between them. */
 function Pair({ owner, partner, size }: { owner: string | null | undefined; partner: string | null | undefined; size: number }) {
+  const s = useS();
   return (
     <View style={s.pair}>
       <Face uri={owner} size={size} ring={GOLD} />
       <Face uri={partner} size={size} ring={GOLD} style={{ marginLeft: -size * 0.22 }} />
-      <View style={[s.pairHeart, { left: size * 0.78 - 12 }]}>
-        <Ionicons name="heart" size={13} color="#fff" />
+      <View style={[s.pairHeart, { left: size * 0.89 - 8 }]}>
+        <Ionicons name="heart" size={9} color="#fff" />
       </View>
     </View>
   );
 }
 
 function Days({ days, small }: { days: number; small?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={[s.days, small && s.daysSmall]}>
       <Ionicons name="heart" size={small ? 12 : 14} color={glass.pink} />
       <Text style={[s.daysText, small && { fontSize: 13 }]} numberOfLines={1}>
         {days.toLocaleString('tr-TR')} gün
       </Text>
-    </View>
-  );
-}
-
-function Leaves({ children }: { children: ReactNode }) {
-  return (
-    <View style={s.leaves}>
-      <Ionicons name="leaf" size={15} color={GOLD} style={{ transform: [{ scaleX: -1 }] }} />
-      {children}
-      <Ionicons name="leaf" size={15} color={GOLD} />
     </View>
   );
 }
@@ -236,20 +238,19 @@ export type BondPartner = { uri: string | null | undefined; name: string } | nul
  * heads Bağlar. No bond: says so.
  */
 export function RelationWall({ owner, partner, days, onPress, compact }: { owner: string | null | undefined; partner: BondPartner; days: number | null; onPress?: () => void; compact?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   const label = partner ? `İlişki Duvarı: ${partner.name}${days !== null ? `, ${days} gün` : ''}` : 'İlişki Duvarı: henüz bağ yok';
-  // A narrow phone keeps the words and the faces whole and leaves the hearts picture out.
-  const { width } = useWindowDimensions();
   if (compact) {
     return (
       <PCard onPress={onPress} label={label} style={s.relRow}>
-        {width >= 370 && <Image source={ART.iliski} style={s.relArtSmall} resizeMode="contain" />}
         <Text style={s.relTitle} numberOfLines={2}>
           İlişki Duvarı
         </Text>
         <View style={{ flex: 1 }} />
         {partner ? (
           <>
-            <Pair owner={owner} partner={partner.uri} size={36} />
+            <Pair owner={owner} partner={partner.uri} size={32} />
             {days !== null && <Days days={days} small />}
           </>
         ) : (
@@ -262,21 +263,20 @@ export function RelationWall({ owner, partner, days, onPress, compact }: { owner
   return (
     <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => pressed && s.pressed} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label}>
       <LinearGradient colors={PROFILE_GRADIENT.relation} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.banner}>
-        <Leaves>
-          <Ionicons name="heart" size={17} color="#FF8CC6" />
-          <Text style={s.bannerTitle}>İlişki Duvarı</Text>
-        </Leaves>
         <View style={s.bannerBody}>
-          <Image source={ART.iliski} style={s.relArt} resizeMode="contain" />
+          <Text style={s.bannerTitle} numberOfLines={1}>
+            İlişki Duvarı
+          </Text>
+          <View style={{ flex: 1 }} />
           {partner ? (
-            <View style={s.bannerData}>
-              <Pair owner={owner} partner={partner.uri} size={52} />
-              {days !== null && <Days days={days} />}
-            </View>
+            <>
+              <Pair owner={owner} partner={partner.uri} size={32} />
+              {days !== null && <Days days={days} small />}
+            </>
           ) : (
-            <Text style={[s.bannerEmpty, { flex: 1 }]}>Henüz bağ yok</Text>
+            <Text style={s.bannerEmpty}>Henüz bağ yok</Text>
           )}
-          {onPress && <Ionicons name="chevron-forward" size={20} color="#fff" />}
+          {onPress && <Ionicons name="chevron-forward" size={16} color="#fff" />}
         </View>
       </LinearGradient>
     </Pressable>
@@ -292,6 +292,8 @@ export type GuardEntry = { person: GuardFace; label: string };
  * `hero`, the plum card heading Bağlar with the shield. `mine`: my own Koruma of them (someone else's profile).
  */
 export function GuardWall({ people, mine, off, onPress, onOpen, hero }: { people: GuardEntry[]; mine?: { days: number; points: number } | null; off?: boolean; onPress: () => void; onOpen?: (id: string) => void; hero?: boolean }) {
+  const s = useS();
+  const { glass } = useTheme();
   const [first, ...rest] = people;
   const empty = off ? 'Koruma kapalı' : 'Henüz koruyucusu yok';
   const ink = hero ? '#fff' : glass.ink;
@@ -306,17 +308,17 @@ export function GuardWall({ people, mine, off, onPress, onOpen, hero }: { people
       <View style={s.guardTop}>
         {first ? (
           <Pressable onPress={onOpen ? () => onOpen(first.person.id) : undefined} disabled={!onOpen} accessibilityRole={onOpen ? 'button' : undefined} accessibilityLabel={`${first.person.name} profilini aç`}>
-            <Face uri={first.person.avatarUrl} size={hero && roomy ? 76 : 60} ring={hero ? '#FF7AC8' : glass.pink} />
+            <Face uri={first.person.avatarUrl} size={hero ? (roomy ? 56 : 48) : 40} ring={hero ? '#FF7AC8' : glass.pink} />
           </Pressable>
         ) : (
           <View style={[s.guardEmptyFace, hero && { backgroundColor: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.35)' }]}>
-            <Ionicons name="shield-outline" size={28} color={hero ? GOLD : glass.plum} />
+            <Ionicons name="shield-outline" size={20} color={hero ? GOLD : glass.plum} />
           </View>
         )}
         <Pressable style={({ pressed }) => [s.guardMain, pressed && s.pressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: hero ? 2 : 0 }}>
             <View style={s.guardLabelRow}>
-              <Ionicons name="shield" size={16} color={GOLD} />
+              <Ionicons name="shield" size={13} color={GOLD} />
               <Text style={[s.guardLabel, { color: ink }]} numberOfLines={1}>
                 {first?.label ?? 'Koruma'}
                 {/* The hero has the shield beside it: its points are on Benim Koruma and the Profil card. */}
@@ -324,7 +326,7 @@ export function GuardWall({ people, mine, off, onPress, onOpen, hero }: { people
               </Text>
             </View>
             {first ? (
-              <Text style={[s.guardName, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              <Text style={[s.guardName, hero && { fontSize: 18 }, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                 {first.person.name.toLocaleUpperCase('tr-TR')}
               </Text>
             ) : (
@@ -347,7 +349,7 @@ export function GuardWall({ people, mine, off, onPress, onOpen, hero }: { people
       </View>
       {rest.map((g) => (
         <Pressable key={`${g.label}-${g.person.id}`} style={[s.guardMore, hero && s.guardMoreHero]} onPress={onOpen ? () => onOpen(g.person.id) : undefined} disabled={!onOpen} accessibilityRole={onOpen ? 'button' : undefined} accessibilityLabel={`${g.label}: ${g.person.name}`}>
-          <Face uri={g.person.avatarUrl} size={36} ring={GOLD} />
+          <Face uri={g.person.avatarUrl} size={28} ring={GOLD} />
           <Text style={[s.guardMoreText, { color: ink }]} numberOfLines={1}>
             <Text style={{ color: dim }}>{g.label} · </Text>
             {g.person.name}
@@ -356,7 +358,7 @@ export function GuardWall({ people, mine, off, onPress, onOpen, hero }: { people
         </Pressable>
       ))}
       {mine && (
-        <Text style={[s.sub, { color: dim, marginTop: 6 }]} numberOfLines={2}>
+        <Text style={[s.sub, { color: dim, marginTop: 4 }]} numberOfLines={2}>
           Sen de koruyorsun · {mine.days.toLocaleString('tr-TR')} gün · {guardPoints(mine.points)} puan
         </Text>
       )}
@@ -373,23 +375,22 @@ export function GuardWall({ people, mine, off, onPress, onOpen, hero }: { people
 export type WallGift = { giftId: string; emoji: string };
 
 /**
- * Hediye Duvarı on Profil: their most received gift large, the next three in a pill, and how many kinds of the
+ * Hediye Duvarı on Profil: one row: their four most received gifts in a pill, and how many kinds of the
  * catalog they have (or, before the Vitrin is read, how many gifts).
  */
 export function GiftWall({ top, lit, total, received, onPress }: { top: WallGift[]; lit: number | null; total: number | null; received: number | null; onPress: () => void }) {
+  const s = useS();
   const kinds = lit !== null && !!total;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => pressed && s.pressed} accessibilityRole="button" accessibilityLabel={`Hediye Duvarı${kinds ? `: ${lit} / ${total} çeşit` : ''}`}>
       <LinearGradient colors={PROFILE_GRADIENT.gift} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.banner}>
-        <Leaves>
-          <Ionicons name="gift" size={17} color="#C9B2FF" />
-          <Text style={s.bannerTitle}>Hediye Duvarı</Text>
-        </Leaves>
         <View style={s.bannerBody}>
-          {top[0] ? <GiftArt giftId={top[0].giftId} emoji={top[0].emoji} size={58} textStyle={{ fontSize: 44 }} /> : <Image source={ART.hediye} style={{ width: 58, height: 58 }} resizeMode="contain" />}
+          <Text style={s.bannerTitle} numberOfLines={1}>
+            Hediye Duvarı
+          </Text>
           <View style={s.giftPill}>
-            {[0, 1, 2].map((i) =>
-              top[i] ? <GiftArt key={top[i].giftId} giftId={top[i].giftId} emoji={top[i].emoji} size={30} textStyle={{ fontSize: 24 }} /> : <View key={`e${i}`} style={s.giftEmpty} />,
+            {[0, 1, 2, 3].map((i) =>
+              top[i] ? <GiftArt key={top[i].giftId} giftId={top[i].giftId} emoji={top[i].emoji} size={26} textStyle={{ fontSize: 20 }} /> : <View key={`e${i}`} style={s.giftEmpty} />,
             )}
           </View>
           <View style={s.giftCount}>
@@ -398,7 +399,7 @@ export function GiftWall({ top, lit, total, received, onPress }: { top: WallGift
             </Text>
             <Text style={s.giftCountSub}>{kinds ? 'çeşit' : 'hediye'}</Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#fff" />
+          <Ionicons name="chevron-forward" size={16} color="#fff" />
         </View>
       </LinearGradient>
     </Pressable>
@@ -407,12 +408,13 @@ export function GiftWall({ top, lit, total, received, onPress }: { top: WallGift
 
 /** Vitrin Öğeleri: the three gifts they received most, side by side on the purple strip (empty slots dim). */
 export function ShowcaseStrip({ top }: { top: WallGift[] }) {
+  const s = useS();
   return (
     <LinearGradient colors={PROFILE_GRADIENT.gift} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.strip}>
       {[0, 1, 2].map((i) => (
         <View key={top[i]?.giftId ?? `e${i}`} style={s.stripCell}>
           {i > 0 && <View style={s.stripSep} />}
-          <View style={s.stripItem}>{top[i] ? <GiftArt giftId={top[i].giftId} emoji={top[i].emoji} size={48} textStyle={{ fontSize: 36 }} /> : <View style={s.stripEmpty} />}</View>
+          <View style={s.stripItem}>{top[i] ? <GiftArt giftId={top[i].giftId} emoji={top[i].emoji} size={40} textStyle={{ fontSize: 30 }} /> : <View style={s.stripEmpty} />}</View>
         </View>
       ))}
     </LinearGradient>
@@ -423,8 +425,9 @@ export function ShowcaseStrip({ top }: { top: WallGift[] }) {
 
 /** A card with an icon, a title and its text (Hakkımda, Arkadaşlık Sloganı, Doğrulama); `more` is a second line in the same small type (Hakkımda's interests). */
 export function InfoCard({ icon, tone, title, text, more, onPress, quiet, label }: { icon: IconName; tone: Tone; title: string; text?: string; more?: string; onPress?: () => void; quiet?: boolean; label?: string }) {
+  const s = useS();
   const sub = text || more ? (
-    <View style={{ gap: 2 }}>
+    <View>
       {!!text && <Text style={[s.infoText, quiet && s.infoQuiet]}>{text}</Text>}
       {!!more && <Text style={s.infoText}>{more}</Text>}
     </View>
@@ -438,9 +441,10 @@ export function InfoCard({ icon, tone, title, text, more, onPress, quiet, label 
 
 /** Temel Bilgiler: a titled card of rows. */
 export function InfoTable({ children }: { children: ReactNode }) {
+  const s = useS();
   return (
-    <PCard style={{ paddingBottom: 6 }}>
-      <CardHead icon="person-outline" tone="soft" title="Temel Bilgiler" />
+    <PCard style={{ paddingBottom: 4 }}>
+      <CardHead icon="person-outline" tone="soft" small title="Temel Bilgiler" />
       <View style={s.rows}>{children}</View>
     </PCard>
   );
@@ -448,20 +452,22 @@ export function InfoTable({ children }: { children: ReactNode }) {
 
 /** One row: its icon in a small well, the label (and a hint under it), the value, and copy when it can be copied. */
 export function InfoLine({ icon, label, hint, children, onCopy, copyLabel }: { icon: IconName; label: string; hint?: string; children: ReactNode; onCopy?: () => void; copyLabel?: string }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={s.line}>
       <View style={s.lineIcon}>
-        <Ionicons name={icon} size={17} color={glass.deep} />
+        <Ionicons name={icon} size={14} color={glass.deep} />
       </View>
       {/* The label keeps its width; a long value gives way instead. */}
-      <View style={{ flex: 1, minWidth: 96, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 96 }}>
         <Text style={s.lineLabel}>{label}</Text>
         {hint && <Text style={s.lineHint}>{hint}</Text>}
       </View>
       <View style={{ flexShrink: 1, alignItems: 'flex-end' }}>{children}</View>
       {onCopy && (
         <Pressable onPress={onCopy} hitSlop={10} style={s.copy} accessibilityRole="button" accessibilityLabel={copyLabel ?? `${label} kopyala`}>
-          <Ionicons name="copy-outline" size={18} color={glass.plum} />
+          <Ionicons name="copy-outline" size={15} color={glass.plum} />
         </Pressable>
       )}
     </View>
@@ -470,6 +476,7 @@ export function InfoLine({ icon, label, hint, children, onCopy, copyLabel }: { i
 
 /** A value in a row. */
 export function LineValue({ children, accent }: { children: ReactNode; accent?: string }) {
+  const s = useS();
   return (
     <Text selectable style={[s.lineValue, accent ? { color: accent } : null]} numberOfLines={1} ellipsizeMode="middle">
       {children}
@@ -479,6 +486,8 @@ export function LineValue({ children, accent }: { children: ReactNode; accent?: 
 
 /** A pill for an interest or a personal detail. */
 export function PChip({ icon, emoji, art, label }: { icon?: IconName; emoji?: string; art?: ReactNode; label: string }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <View style={s.chip}>
       {icon && <Ionicons name={icon} size={15} color={glass.plum} />}
@@ -494,10 +503,12 @@ export function PChip({ icon, emoji, art, label }: { icon?: IconName; emoji?: st
 
 /** Ajans or Aile: its emblem on a plum square, its name and the person's role there. */
 export function LinkCard({ emblem, icon, title, sub, onPress, empty, label }: { emblem?: string; icon: IconName; title: string; sub?: string; onPress?: () => void; empty?: boolean; label: string }) {
+  const s = useS();
+  const { glass } = useTheme();
   return (
     <PCard onPress={onPress} label={label} style={s.linkCard}>
       <LinearGradient colors={['#7A1A63', '#3E0A30']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.emblem}>
-        {emblem ? <Text style={{ fontSize: 26 }}>{emblem}</Text> : <Ionicons name={icon} size={26} color={GOLD} />}
+        {emblem ? <Text style={{ fontSize: 20 }}>{emblem}</Text> : <Ionicons name={icon} size={20} color={GOLD} />}
       </LinearGradient>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={[s.title, empty && s.emptyTitle]} numberOfLines={empty ? 2 : 1}>
@@ -517,6 +528,8 @@ export function LinkCard({ emblem, icon, title, sub, onPress, empty, label }: { 
 
 /** Bağlantılar: Arkadaş, Takipçi, Takip as three pills (only mine open a list). */
 export function ConnectionCounts({ items }: { items: { icon: IconName; label: string; n: number | null; onPress?: () => void }[] }) {
+  const s = useS();
+  const { glass } = useTheme();
   // Three to a row: a wide phone puts icon, word and number on one line; a narrower one stacks the number over the
   // word, so no word is cut.
   const { width } = useWindowDimensions();
@@ -556,6 +569,7 @@ export function ConnectionCounts({ items }: { items: { icon: IconName; label: st
 
 /** Their room: its cover, its name with a crown, and how many are in it (or its announcement). */
 export function RoomBanner({ cover, title, line, people, level, onPress }: { cover: string | undefined; title: string; line: string | null; people: number | null; level: ReactNode; onPress: () => void }) {
+  const s = useS();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => pressed && s.pressed} accessibilityRole="button" accessibilityLabel={`Oda: ${title}${people !== null ? `, ${people} kişi içeride` : ''}`}>
       <LinearGradient colors={PROFILE_GRADIENT.relation} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.room}>
@@ -591,6 +605,7 @@ export function RoomBanner({ cover, title, line, people, level, onPress }: { cov
 // --- Faces ---------------------------------------------------------------------------------------------------
 
 export function Face({ uri, size, ring = GOLD, style }: { uri: string | null | undefined; size: number; ring?: string; style?: StyleProp<ViewStyle> }) {
+  const { glass } = useTheme();
   return (
     <View style={[{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: ring, overflow: 'hidden', backgroundColor: glass.well }, style]}>
       {uri ? <Photo uri={uri} kind="face" style={{ width: '100%', height: '100%' }} /> : <Ionicons name="person" size={size * 0.55} color={glass.plum} style={{ alignSelf: 'center', marginTop: size * 0.2 }} />}
@@ -600,98 +615,94 @@ export function Face({ uri, size, ring = GOLD, style }: { uri: string | null | u
 
 export const PROFILE_COLORS = { gold: GOLD, verified: VERIFIED, success: SUCCESS } as const;
 
-const s = StyleSheet.create({
-  card: { backgroundColor: glass.white, borderRadius: 20, padding: 14, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
-  blueCard: { backgroundColor: '#F7FBFF', borderColor: 'rgba(22,140,205,0.25)' },
+const useS = makeStyles(({ glass, dark }) => ({
+  card: { backgroundColor: glass.white, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
+  blueCard: { backgroundColor: dark ? '#152430' : '#F7FBFF', borderColor: 'rgba(22,140,205,0.25)' },
   pressed: { opacity: 0.85 },
   tile: { alignItems: 'center', justifyContent: 'center' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { color: glass.ink, fontSize: 17, fontFamily: fonts.displayBold },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { color: glass.ink, fontSize: 15, fontFamily: fonts.displayBold },
   emptyTitle: { color: glass.plum, fontFamily: undefined, fontWeight: '600', fontSize: 14 },
-  sub: { color: glass.plum, fontSize: 13 },
-  infoText: { color: glass.ink, fontSize: 14, lineHeight: 20 },
+  sub: { color: glass.plum, fontSize: 12 },
+  infoText: { color: glass.ink, fontSize: 13, lineHeight: 17 },
   infoQuiet: { color: glass.plum, fontStyle: 'italic' },
-  label: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, paddingHorizontal: 4 },
-  labelText: { color: glass.deep, fontSize: 18, fontFamily: fonts.displayBold },
+  label: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, paddingHorizontal: 4 },
+  labelText: { color: glass.deep, fontSize: 15, fontFamily: fonts.displayBold },
   labelLine: { flex: 1, height: 1, backgroundColor: glass.line, marginLeft: 6 },
-  stats: { flexDirection: 'row', alignItems: 'center', backgroundColor: glass.white, borderRadius: 20, paddingVertical: 12, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
+  stats: { flexDirection: 'row', alignItems: 'center', backgroundColor: glass.white, borderRadius: 16, paddingVertical: 4, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
   statCell: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  statSep: { width: 1, height: 28, backgroundColor: glass.line },
-  stat: { flex: 1, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
-  statN: { color: glass.ink, fontSize: 21, fontFamily: fonts.display },
-  statL: { color: glass.plum, fontSize: 13 },
-  actions: { flexDirection: 'row', gap: 10 },
-  edit: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, borderRadius: 24, paddingHorizontal: 16 },
-  editText: { color: '#fff', fontSize: 16, fontFamily: fonts.displayBold, flexShrink: 1 },
-  share: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, borderRadius: 24, paddingHorizontal: 12, backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.line },
-  shareText: { color: glass.deep, fontSize: 16, fontFamily: fonts.displayBold, flexShrink: 1 },
+  statSep: { width: 1, height: 24, backgroundColor: glass.line },
+  stat: { flex: 1, alignItems: 'center', minHeight: 40, justifyContent: 'center' },
+  statN: { color: glass.ink, fontSize: 17, fontFamily: fonts.display },
+  statL: { color: glass.plum, fontSize: 12 },
+  actions: { flexDirection: 'row', gap: 8 },
+  edit: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: 22, paddingHorizontal: 12 },
+  editText: { color: '#fff', fontSize: 15, fontFamily: fonts.displayBold, flexShrink: 1 },
+  share: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: 22, paddingHorizontal: 12, backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.line },
+  shareText: { color: glass.deep, fontSize: 15, fontFamily: fonts.displayBold, flexShrink: 1 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: glass.well, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4 },
-  pct: { color: glass.deep, fontSize: 14, fontWeight: '900', backgroundColor: glass.tint, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2, overflow: 'hidden' },
-  banner: { borderRadius: 22, padding: 12, gap: 6, borderWidth: 1, borderColor: 'rgba(242,198,110,0.45)', overflow: 'hidden', boxShadow: glass.shadow },
-  leaves: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  bannerTitle: { color: '#fff', fontSize: 18, fontFamily: fonts.displayBold },
-  bannerBody: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64 },
-  bannerData: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
-  bannerEmpty: { color: '#F6C9E3', fontSize: 14 },
-  relArt: { width: 80, height: 46 },
-  relArtSmall: { width: 40, height: 23 },
-  relRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10 },
-  relTitle: { color: glass.ink, fontSize: 16, fontFamily: fonts.displayBold, flexShrink: 1 },
-  pair: { flexDirection: 'row', alignItems: 'center', paddingBottom: 6 },
-  pairHeart: { position: 'absolute', bottom: -4, width: 24, height: 24, borderRadius: 12, backgroundColor: glass.pink, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
+  track: { flex: 1, height: 6, borderRadius: 3, backgroundColor: glass.well, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3 },
+  pct: { color: glass.deep, fontSize: 12, fontWeight: '900', backgroundColor: glass.tint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1, overflow: 'hidden' },
+  banner: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 4, borderWidth: 1, borderColor: 'rgba(242,198,110,0.45)', overflow: 'hidden', boxShadow: glass.shadow },
+  bannerTitle: { color: '#fff', fontSize: 15, fontFamily: fonts.displayBold },
+  bannerBody: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },
+  bannerEmpty: { color: '#F6C9E3', fontSize: 13 },
+  relRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
+  relTitle: { color: glass.ink, fontSize: 15, fontFamily: fonts.displayBold, flexShrink: 1 },
+  pair: { flexDirection: 'row', alignItems: 'center' },
+  pairHeart: { position: 'absolute', bottom: -4, width: 16, height: 16, borderRadius: 8, backgroundColor: glass.pink, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#fff' },
   days: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 1.5, borderColor: GOLD, backgroundColor: '#FFF8FC', paddingHorizontal: 12, paddingVertical: 5 },
   daysText: { color: '#7A1450', fontSize: 15, fontWeight: '900' },
   daysSmall: { gap: 3, paddingHorizontal: 8, paddingVertical: 3 },
-  guardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  guardMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56 },
-  guardEmptyFace: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: glass.well, borderWidth: 1.5, borderStyle: 'dashed', borderColor: glass.line },
-  guardLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  guardLabel: { fontSize: 16, fontFamily: fonts.displayBold, flexShrink: 1 },
-  guardPoints: { fontSize: 13, fontFamily: undefined, fontWeight: '600' },
-  guardName: { fontSize: 22, fontFamily: fonts.display },
-  guardArt: { width: 60, height: 68, opacity: 0.95 },
-  guardHero: { borderRadius: 22, padding: 14, borderWidth: 1, borderColor: 'rgba(242,198,110,0.45)', boxShadow: glass.shadow, overflow: 'hidden' },
-  guardMore: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: glass.line },
+  guardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  guardMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  guardEmptyFace: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: glass.well, borderWidth: 1.5, borderStyle: 'dashed', borderColor: glass.line },
+  guardLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  guardLabel: { fontSize: 13, fontFamily: fonts.displayBold, flexShrink: 1 },
+  guardPoints: { fontSize: 12, fontFamily: undefined, fontWeight: '600' },
+  guardName: { fontSize: 15, fontFamily: fonts.display },
+  guardArt: { width: 48, height: 54, opacity: 0.95 },
+  guardHero: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: 'rgba(242,198,110,0.45)', boxShadow: glass.shadow, overflow: 'hidden' },
+  guardMore: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: glass.line },
   guardMoreHero: { borderTopColor: 'rgba(255,255,255,0.2)' },
-  guardMoreText: { flex: 1, fontSize: 14, fontWeight: '800' },
-  activePill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: '#FFF8FC', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  activeDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#22C55E' },
-  activeText: { color: glass.ink, fontSize: 13, fontWeight: '800', flexShrink: 1 },
-  giftPill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(104,202,255,0.35)', paddingVertical: 6 },
-  giftEmpty: { width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.08)' },
-  giftCount: { alignItems: 'center', minWidth: 58, borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.2)', paddingLeft: 8 },
-  giftCountText: { color: GOLD, fontSize: 22, fontFamily: fonts.display },
-  giftCountSub: { color: '#E5D9FF', fontSize: 12 },
-  strip: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, paddingVertical: 10, overflow: 'hidden' },
+  guardMoreText: { flex: 1, fontSize: 13, fontWeight: '800' },
+  activePill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: '#FFF8FC', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
+  activeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#22C55E' },
+  activeText: { color: '#2B0A1C', fontSize: 11, fontWeight: '800', flexShrink: 1 },
+  giftPill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(104,202,255,0.35)', paddingVertical: 2 },
+  giftEmpty: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.08)' },
+  giftCount: { alignItems: 'center', minWidth: 44 },
+  giftCountText: { color: GOLD, fontSize: 15, fontFamily: fonts.display },
+  giftCountSub: { color: '#E5D9FF', fontSize: 11 },
+  strip: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, paddingVertical: 6, overflow: 'hidden' },
   stripCell: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   stripSep: { width: 1, height: 36, backgroundColor: 'rgba(255,255,255,0.22)' },
   stripItem: { flex: 1, alignItems: 'center' },
   stripEmpty: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
-  rows: { marginTop: 10 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: glass.line },
-  lineIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: glass.well, alignItems: 'center', justifyContent: 'center' },
-  lineLabel: { color: glass.ink, fontSize: 15 },
-  lineHint: { color: glass.plum, fontSize: 12 },
-  lineValue: { color: glass.ink, fontSize: 15, fontWeight: '800', flexShrink: 1 },
-  copy: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  chip: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: glass.white, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: glass.line },
-  chipText: { color: glass.ink, fontSize: 14, flexShrink: 1 },
-  linkCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
-  emblem: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  rows: { marginTop: 4 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34, paddingVertical: 4, borderTopWidth: 1, borderTopColor: glass.line },
+  lineIcon: { width: 24, height: 24, borderRadius: 8, backgroundColor: glass.well, alignItems: 'center', justifyContent: 'center' },
+  lineLabel: { color: glass.ink, fontSize: 13 },
+  lineHint: { color: glass.plum, fontSize: 11 },
+  lineValue: { color: glass.ink, fontSize: 13, fontWeight: '800', flexShrink: 1 },
+  copy: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  chip: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: glass.white, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: glass.line },
+  chipText: { color: glass.ink, fontSize: 13, flexShrink: 1 },
+  linkCard: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  emblem: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   join: { color: glass.deep, fontWeight: '800', fontSize: 13 },
   counts: { flexDirection: 'row', gap: 8 },
-  count: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, paddingHorizontal: 10, borderRadius: 16, backgroundColor: glass.white, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
-  countLabel: { flex: 1, color: glass.ink, fontSize: 14, minWidth: 0 },
-  countStack: { flexDirection: 'column', justifyContent: 'center', gap: 0, paddingVertical: 6 },
-  countUnder: { color: glass.plum, fontSize: 13 },
-  countN: { color: glass.ink, fontSize: 18, fontFamily: fonts.display },
-  room: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 10, overflow: 'hidden' },
-  roomCover: { width: 96, height: 72, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
+  count: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 8, borderRadius: 14, backgroundColor: glass.white, borderWidth: 1, borderColor: glass.line, boxShadow: glass.shadow },
+  countLabel: { flex: 1, color: glass.ink, fontSize: 13, minWidth: 0 },
+  countStack: { flexDirection: 'column', justifyContent: 'center', gap: 0, paddingVertical: 2 },
+  countUnder: { color: glass.plum, fontSize: 12 },
+  countN: { color: glass.ink, fontSize: 16, fontFamily: fonts.display },
+  room: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, padding: 8, overflow: 'hidden' },
+  roomCover: { width: 72, height: 56, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
   roomTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  roomTitle: { color: '#fff', fontSize: 17, fontFamily: fonts.displayBold, flexShrink: 1 },
+  roomTitle: { color: '#fff', fontSize: 15, fontFamily: fonts.displayBold, flexShrink: 1 },
   roomPill: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
   roomPillText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   roomLine: { color: '#F6C9E3', fontSize: 13 },
-});
+}));

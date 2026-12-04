@@ -2,12 +2,15 @@
 // from the top, a warm glow under them, and gold embers rising all the time, now and then one flaring. Behind the
 // Jeton Yükle screen's packs (app/cuzdan). Decoration only, never catching a tap; a phone that drops frames in the
 // first second draws fewer embers. The web build draws nothing (fx/ambient-gold.tsx).
-import { BlurMask, Canvas, Fill, Path, Shader, Skia, useClock, usePathValue } from '@shopify/react-native-skia';
+import { Canvas, Fill, Path, Shader, Skia } from '@shopify/react-native-skia';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
 import { makeRising } from '@/components/fx/rising';
+import { useStepPath } from '@/components/fx/step-path.native';
+import { useInSight } from '@/lib/motion-scope';
+import { useStepClock } from '@/lib/step-clock';
 
 const RAYS = Skia.RuntimeEffect.Make(`
 uniform float2 res;
@@ -43,7 +46,7 @@ export function AmbientGold() {
 }
 
 function Air({ w, h }: { w: number; h: number }) {
-  const clock = useClock();
+  const clock = useStepClock(useInSight());
   const count = useSharedValue(HIGH);
   const frames = useSharedValue(0);
   const slow = useSharedValue(0);
@@ -57,7 +60,7 @@ function Air({ w, h }: { w: number; h: number }) {
   const uniforms = useDerivedValue(() => ({ res: [w, h], time: clock.value / 1000 }));
   const embers = useMemo(() => EMBERS, []);
   // Small embers, and the few flaring at the top of their twinkle (bigger, whiter).
-  const small = usePathValue((b) => {
+  const small = useStepPath(clock, (b) => {
     'worklet';
     const t = clock.value;
     for (let i = 0; i < count.value; i += 1) {
@@ -67,7 +70,7 @@ function Air({ w, h }: { w: number; h: number }) {
       if (r > 0.2) b.addCircle(e.x * w + Math.sin(t / 900 + e.phase * 6.28) * e.sway, h * (1.03 - u * 1.08), r);
     }
   });
-  const flares = usePathValue((b) => {
+  const flares = useStepPath(clock, (b) => {
     'worklet';
     const t = clock.value;
     for (let i = 0; i < count.value; i += 7) {
@@ -83,12 +86,12 @@ function Air({ w, h }: { w: number; h: number }) {
       <Fill>
         <Shader source={RAYS} uniforms={uniforms} />
       </Fill>
-      <Path path={small} color="#FFC94A" opacity={0.85}>
-        <BlurMask blur={4} style="solid" />
-      </Path>
-      <Path path={flares} color="#FFF4D6">
-        <BlurMask blur={7} style="solid" />
-      </Path>
+      {/* Each ember's light is its outline drawn again, wider and fainter: a blur over this many was the screen's dearest part. */}
+      <Path path={small} style="stroke" strokeWidth={7} color="#FFC94A" opacity={0.16} />
+      <Path path={small} color="#FFC94A" opacity={0.85} />
+      <Path path={flares} style="stroke" strokeWidth={14} color="#FFF4D6" opacity={0.14} />
+      <Path path={flares} style="stroke" strokeWidth={6} color="#FFF4D6" opacity={0.3} />
+      <Path path={flares} color="#FFF4D6" />
     </Canvas>
   );
 }

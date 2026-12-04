@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/text';
 import { ActionSheet } from '@/components/ActionSheet';
 import { IncomingCard } from '@/components/match-layer';
-import { StateIcon, VerifiedBadge } from '@/components/ui';
+import { GradientButton, StateIcon, VerifiedBadge } from '@/components/ui';
 import { MATCH_GRACE_SECONDS } from '@/data/economy';
 import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
@@ -120,10 +120,7 @@ function MatchCall() {
                 </View>
               )}
               {media.room && <Text style={s.roomLine}>“{media.room.title}” odasındasın · dinleyici olarak devam ediyorsun. Mikrofon istemek veya kameranı açmak sana kalmış.</Text>}
-              <Pressable style={s.primary} onPress={() => (resetMatch(), startMatch(m.mode, m.filter))}>
-                <Ionicons name="flash" size={18} color={semantic.actionInk} />
-                <Text style={s.primaryText}>{m.phase === 'idle' ? 'Eşleşme başlat' : 'Sonraki eşleşme'}</Text>
-              </Pressable>
+              <GradientButton icon="flash" title={m.phase === 'idle' ? 'Eşleşme başlat' : 'Sonraki eşleşme'} onPress={() => (resetMatch(), startMatch(m.mode, m.filter))} style={{ alignSelf: 'stretch' }} />
               <Pressable style={s.secondary} onPress={leave}>
                 <Text style={s.secondaryText}>{media.room ? 'Odaya dön' : 'Kapat'}</Text>
               </Pressable>
@@ -269,8 +266,6 @@ const s = StyleSheet.create({
   summaryAvatar: { width: 72, height: 72, borderRadius: 36 },
   summaryName: { color: '#fff', fontWeight: '800', fontSize: 16 },
   roomLine: { color: colors.gold, fontSize: 13, textAlign: 'center', lineHeight: 18 },
-  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: semantic.action, borderRadius: 999, paddingVertical: 14, alignSelf: 'stretch' },
-  primaryText: { color: semantic.actionInk, fontWeight: '900', fontSize: 16 },
   secondary: { backgroundColor: colors.card, borderRadius: 999, paddingVertical: 13, paddingHorizontal: 24, alignItems: 'center', alignSelf: 'stretch' },
   secondaryText: { color: '#fff', fontWeight: '800' },
   roomBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 10, backgroundColor: 'rgba(22,14,18,0.7)', borderRadius: 12, padding: 10 },

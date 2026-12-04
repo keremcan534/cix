@@ -147,6 +147,21 @@ export const canManageStage = (roomId: string, actorId: string) => stagePermissi
 /** Speakers sitting on a mic that a smaller capacity would remove. */
 export const seatsOutside = (r: RoomLive, capacity: number) =>
   r.seats.map((uid, index) => ({ uid, index })).filter((s): s is { uid: string; index: number } => !!s.uid && s.index >= capacity);
+/**
+ * Where the people beyond a smaller capacity go: its free, unlocked mics in order, the owner like anyone else (mic 1 is
+ * kept for them). Null when there aren't enough. Empty: nobody sits beyond it.
+ */
+export function planInside(seats: (string | null)[], locked: number[], capacity: number, hostId: string): { uid: string; seat: number }[] | null {
+  const free = Array.from({ length: capacity }, (_, i) => i).filter((i) => !seats[i] && !locked.includes(i));
+  const plan: { uid: string; seat: number }[] = [];
+  for (const uid of seats.slice(capacity)) {
+    if (!uid) continue;
+    const k = free.findIndex((i) => i !== 0 || uid === hostId);
+    if (k < 0) return null;
+    plan.push({ uid, seat: free.splice(k, 1)[0] });
+  }
+  return plan;
+}
 /** A capacity change is refused while anyone sits beyond the new limit: nobody is moved off a mic silently. */
 export function checkCapacity(roomId: string, capacity: number): Result {
   const r = getRoom(roomId);

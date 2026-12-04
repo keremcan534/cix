@@ -51,7 +51,7 @@ export default function MarkPreview() {
     <View style={{ flex: 1, backgroundColor: '#160F28', paddingTop: insets.top + 8, paddingHorizontal: 12, gap: 14 }}>
       <View style={styles.bar}>
         <Pressable onPress={() => goBack('/')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Geri">
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+          <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
         </Pressable>
         <Text style={[styles.title, { color: '#FFFFFF' }]} accessibilityRole="header">
           İz önizleme
@@ -110,7 +110,7 @@ function PreviewBody() {
     <ScrollView style={{ flex: 1, backgroundColor: ground }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 32, paddingHorizontal: 12, gap: 14 }}>
       <View style={styles.bar}>
         <Pressable onPress={() => goBack('/')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Geri">
-          <Ionicons name="arrow-back" size={24} color={ink} />
+          <Ionicons name="chevron-back" size={24} color={ink} />
         </Pressable>
         <Text style={[styles.title, { color: ink }]} accessibilityRole="header">
           İz önizleme
@@ -150,7 +150,6 @@ function PreviewBody() {
                   host={size === 112}
                   vipLevel={look.vip}
                   frameId={look.frame}
-                  speaking={false}
                   muted
                   still
                   avatarSize={size}

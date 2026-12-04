@@ -4,6 +4,7 @@
 // as the type of its ending.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import zlib from 'node:zlib';
 
@@ -20,6 +21,8 @@ const bucket = http.createServer((req, res) => {
   if (!u.searchParams.get('X-Amz-Signature') || !u.pathname.startsWith('/media/')) return res.writeHead(403).end();
   const key = decodeURIComponent(u.pathname.slice('/media/'.length));
   if (req.method === 'PUT') {
+    // Like R2: a write-once upload over a key that is there is a 412.
+    if (req.headers['if-none-match'] === '*' && stored.has(key)) return void (req.resume(), res.writeHead(412).end());
     const chunks = [];
     req.on('data', (c) => chunks.push(c)).on('end', () => {
       stored.set(key, { body: Buffer.concat(chunks), type: req.headers['content-type'] ?? '', enc: req.headers['content-encoding'] });
@@ -108,19 +111,19 @@ describe('Dosyalar bu sunucudan açılır', () => {
     assert.equal((await head.arrayBuffer()).byteLength, 0);
   });
 
-  test('kodlanmış diye yüklenen dosya çözülmüş gelir, yanlış boy söylenmez; bozuğu bağlantıyı bozmaz', async () => {
+  test('kodlanmış diye yüklenen dosya hiç gönderilmez (şişirilip sınırsız gitmez); bağlantı bozulmaz', async () => {
     const a = await signUp('Dosya E');
     // The upload address signs only the length, so a made-up client can name an encoding; the storage keeps it.
+    // Read here it would be inflated without a bound (media-guard.test.mjs): it isn't sent at all.
     const packed = zlib.gzipSync(PHOTO);
     const url = await upload(a, packed, 'image/jpeg', { 'content-encoding': 'gzip' });
     const res = await fetch(url);
-    assert.equal(res.status, 200);
-    assert.equal(res.headers.get('content-length'), null, 'depodaki (sıkışık) boy söylenmez');
+    assert.equal(res.status, 404);
     assert.equal(res.headers.get('content-encoding'), null);
-    assert.deepEqual(Buffer.from(await res.arrayBuffer()), PHOTO);
-    // Named gzip but isn't: the answer is cut, never a wrong one, and the next request is answered as usual.
+    assert.equal((await fetch(url, { method: 'HEAD' })).status, 404);
+    // Named gzip but isn't: the same, and the next request is answered as usual.
     const bad = await upload(a, PHOTO, 'image/jpeg', { 'content-encoding': 'gzip' });
-    await assert.rejects(async () => void (await (await fetch(bad)).arrayBuffer()));
+    assert.equal((await fetch(bad)).status, 404);
     assert.deepEqual(Buffer.from(await (await fetch(await upload(a))).arrayBuffer()), PHOTO);
     assert.equal((await call('GET', '/api/health'))[0], 200);
   });
@@ -144,6 +147,34 @@ describe('Dosyalar bu sunucudan açılır', () => {
     }
   });
 
+  test('küçük çizilen fotoğraf: ?w=320 küçük WebP, başka ölçü ve okunmayan dosya olduğu gibi; silinince küçüğü de gider', async (t) => {
+    const py = process.env.PYTHON || 'python3';
+    const make = spawnSync(py, ['-I', '-c', "import sys,io\nfrom PIL import Image\nb=io.BytesIO()\nImage.effect_noise((640,800),60).convert('RGB').save(b,'JPEG',quality=85)\nsys.stdout.buffer.write(b.getvalue())"], { maxBuffer: 1 << 24 });
+    if (make.status !== 0) return t.skip('Pillow yok');
+    const a = await signUp('Dosya E');
+    const url = await upload(a, make.stdout);
+    // The first answer may be the whole photo, while its copy is made.
+    let small = await fetch(`${url}?w=320`);
+    assert.equal(small.status, 200);
+    for (let i = 0; i < 100 && small.headers.get('content-type') !== 'image/webp'; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      small = await fetch(`${url}?w=320`);
+    }
+    assert.equal(small.headers.get('content-type'), 'image/webp');
+    const bytes = Buffer.from(await small.arrayBuffer());
+    assert.ok(bytes.length < make.stdout.length / 2, `${bytes.length} / ${make.stdout.length}`);
+    assert.equal(bytes.subarray(8, 12).toString(), 'WEBP');
+    for (const w of ['100', '3200', '']) assert.equal((await fetch(`${url}?w=${w}`)).headers.get('content-type'), 'image/jpeg', w);
+    // Not a picture (made-up bytes named .jpg): as it is stored.
+    const broken = await fetch(`${await upload(a)}?w=320`);
+    assert.deepEqual(Buffer.from(await broken.arrayBuffer()), PHOTO);
+    // Replaced: the old photo and its small copy are gone (both addresses 404).
+    await ok(call('PATCH', '/api/me', { avatarUrl: url }, a.session), 'kaydet');
+    await ok(call('PATCH', '/api/me', { avatarUrl: await upload(a) }, a.session), 'değiştir');
+    for (let i = 0; i < 50 && (await fetch(`${url}?w=320`)).status === 200; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await fetch(`${url}?w=320`)).status, 404);
+  });
+
   test('depo denetimi telefonların yolunu da dener', async () => {
     const { storageCheck } = await import('../media.mjs');
     const saved = { ...process.env };
@@ -151,7 +182,7 @@ describe('Dosyalar bu sunucudan açılır', () => {
     await new Promise((r) => pub.listen(S3_PORT + 1, '127.0.0.1', r));
     Object.assign(process.env, { S3_ENDPOINT: `http://127.0.0.1:${S3_PORT}`, S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: `http://127.0.0.1:${S3_PORT + 1}`, PUBLIC_URL: h.base, API_PORT: new URL(h.base).port });
     try {
-      assert.match(await storageCheck(), /^yükleme 200, açık adres 200, uygulama adresi 200, silme 204/);
+      assert.match(await storageCheck(), /^yükleme 200, açık adres 200, uygulama adresi 200, tek yazım 412, silme 204/);
       assert.ok(![...stored.keys()].some((k) => k.includes('depo-denetimi')), 'deneme dosyası silindi');
     } finally {
       for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];

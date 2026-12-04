@@ -6,10 +6,10 @@ import { artSource } from '@/components/Art';
 import type { CosmeticKind } from '@/data/catalog';
 
 export const STORE_TAB_ART: Partial<Record<CosmeticKind, number>> = {
-  frame: require('../../assets/store/magaza-sekme-cerceve.png'),
-  entry: require('../../assets/store/magaza-sekme-giris-efekti.png'),
-  ride: require('../../assets/store/magaza-sekme-binek.png'),
-  bubble: require('../../assets/store/magaza-sekme-sohbet-balonu.png'),
+  frame: require('../../assets/store/magaza-sekme-cerceve.webp'),
+  entry: require('../../assets/store/magaza-sekme-giris-efekti.webp'),
+  ride: require('../../assets/store/magaza-sekme-binek.webp'),
+  bubble: require('../../assets/store/magaza-sekme-sohbet-balonu.webp'),
   specialId: artSource('magaza-sekme-ozel-id'),
 };
 
@@ -33,25 +33,25 @@ export const SPECIAL_ID_ART = artSource('magaza-sekme-ozel-id');
 export const NICKNAME_ART = artSource('ayricalik-asil-etiketi');
 
 const ART: Record<string, number> = {
-  'en-sparkle': require('../../assets/store/giris-efekti-isilti.png'),
-  'en-thunder': require('../../assets/store/giris-efekti-simsek.png'),
-  'en-comet': require('../../assets/store/giris-efekti-kuyruklu-yildiz.png'),
-  'en-dragon': require('../../assets/store/giris-efekti-ejderha.png'),
+  'en-sparkle': require('../../assets/store/giris-efekti-isilti.webp'),
+  'en-thunder': require('../../assets/store/giris-efekti-simsek.webp'),
+  'en-comet': require('../../assets/store/giris-efekti-kuyruklu-yildiz.webp'),
+  'en-dragon': require('../../assets/store/giris-efekti-ejderha.webp'),
   // The video entries show their gift's picture.
-  'en-roket': require('../../assets/gifts/192/hediye-roket.png'),
-  'en-ayicik': require('../../assets/gifts/192/hediye-tatli-ayicik.png'),
-  'en-panda': require('../../assets/gifts/192/hediye-sevimli-panda.png'),
-  'en-tac': require('../../assets/gifts/192/hediye-kraliyet-taci.png'),
-  'en-tekboynuz': require('../../assets/gifts/192/hediye-efsanevi-tek-boynuz.png'),
-  'en-anka': require('../../assets/gifts/192/hediye-anka-kusu.png'),
-  'en-gemi': require('../../assets/gifts/192/hediye-altin-gemi.png'),
-  'en-saray': require('../../assets/gifts/192/hediye-kristal-saray.png'),
-  'en-otomobil': require('../../assets/gifts/192/hediye-altin-super-otomobil.png'),
-  'en-aslan': require('../../assets/gifts/192/hediye-altin-aslan.png'),
-  'rd-sport': require('../../assets/store/binek-spor-araba.png'),
-  'rd-jet': require('../../assets/store/binek-ozel-jet.png'),
+  'en-roket': require('../../assets/gifts/192/hediye-roket.webp'),
+  'en-ayicik': require('../../assets/gifts/192/hediye-tatli-ayicik.webp'),
+  'en-panda': require('../../assets/gifts/192/hediye-sevimli-panda.webp'),
+  'en-tac': require('../../assets/gifts/192/hediye-kraliyet-taci.webp'),
+  'en-tekboynuz': require('../../assets/gifts/192/hediye-efsanevi-tek-boynuz.webp'),
+  'en-anka': require('../../assets/gifts/192/hediye-anka-kusu.webp'),
+  'en-gemi': require('../../assets/gifts/192/hediye-altin-gemi.webp'),
+  'en-saray': require('../../assets/gifts/192/hediye-kristal-saray.webp'),
+  'en-otomobil': require('../../assets/gifts/192/hediye-altin-super-otomobil.webp'),
+  'en-aslan': require('../../assets/gifts/192/hediye-altin-aslan.webp'),
+  'rd-sport': require('../../assets/store/binek-spor-araba.webp'),
+  'rd-jet': require('../../assets/store/binek-ozel-jet.webp'),
   'rd-scooter': artSource('binek-scooter'),
-  'bb-gold': require('../../assets/store/balon-altin.png'),
+  'bb-gold': require('../../assets/store/balon-altin.webp'),
   'bb-candy': artSource('balon-seker'),
   'bb-galaxy': artSource('balon-galaksi'),
 };
@@ -60,15 +60,15 @@ export const storeArtOf = (id?: string | null): number | undefined => (id ? ART[
 
 /** Coin packs grow with their size: a coin, stacks, a bag, a chest (assets/store/jeton-paketi-1…9). */
 const COIN_PACK_ART: { from: number; art: number }[] = [
-  { from: 0, art: require('../../assets/store/jeton-paketi-1.png') },
-  { from: 5_000, art: require('../../assets/store/jeton-paketi-2.png') },
-  { from: 10_000, art: require('../../assets/store/jeton-paketi-3.png') },
-  { from: 20_000, art: require('../../assets/store/jeton-paketi-4.png') },
-  { from: 50_000, art: require('../../assets/store/jeton-paketi-5.png') },
-  { from: 100_000, art: require('../../assets/store/jeton-paketi-6.png') },
-  { from: 200_000, art: require('../../assets/store/jeton-paketi-7.png') },
-  { from: 500_000, art: require('../../assets/store/jeton-paketi-8.png') },
-  { from: 1_000_000, art: require('../../assets/store/jeton-paketi-9.png') },
+  { from: 0, art: require('../../assets/store/jeton-paketi-1.webp') },
+  { from: 5_000, art: require('../../assets/store/jeton-paketi-2.webp') },
+  { from: 10_000, art: require('../../assets/store/jeton-paketi-3.webp') },
+  { from: 20_000, art: require('../../assets/store/jeton-paketi-4.webp') },
+  { from: 50_000, art: require('../../assets/store/jeton-paketi-5.webp') },
+  { from: 100_000, art: require('../../assets/store/jeton-paketi-6.webp') },
+  { from: 200_000, art: require('../../assets/store/jeton-paketi-7.webp') },
+  { from: 500_000, art: require('../../assets/store/jeton-paketi-8.webp') },
+  { from: 1_000_000, art: require('../../assets/store/jeton-paketi-9.webp') },
 ];
 
 /** The picture for a pack of `coins` (a live store pack of any size takes the largest step it reaches). */

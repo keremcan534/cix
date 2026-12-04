@@ -9,12 +9,17 @@
 // The room owner's row is not taken: room XP no longer writes it inside the gift (room-xp-add.mjs). Holding it from
 // the first statement made every gift of a room wait for the one before it from start to end (half a busy room's
 // gift throughput), and its FOR UPDATE stopped the owner's own room actions behind the gifts.
+//
+// `also`: other accounts the gift writes, locked with them in the same id order: the agency assistant who brought the
+// recipient (agency-lib.mjs assistantToLock), whose share the gift's commission pays into their wallet. Locked only
+// there, after the sender, the recipient and the room, it deadlocked with the assistant's own gift to one of them.
 /**
- * Locks `ids` (the sender first, then the recipients) in id order. True when every one of `ids` is there and not
- * deleted.
+ * Locks `ids` (the sender first, then the recipients) and `also` in id order. True when every one of `ids` is there and
+ * not deleted (`also` may be missing).
  */
-export async function lockSendAccounts(c, ids) {
+export async function lockSendAccounts(c, ids, also = []) {
   ids = ids.map((x) => String(x).toLowerCase());
-  const rows = (await c.query('SELECT id, deleted_at FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE', [[...new Set(ids)].sort()])).rows;
+  const all = [...new Set([...ids, ...also.filter(Boolean).map((x) => String(x).toLowerCase())])].sort();
+  const rows = (await c.query('SELECT id, deleted_at FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE', [all])).rows;
   return ids.every((id) => rows.some((r) => r.id === id && !r.deleted_at));
 }

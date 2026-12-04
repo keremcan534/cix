@@ -1,7 +1,9 @@
 // A 1v1 voice or video call in a live build (/arama/[id]): the server rings, charges and ends it
 // (lib/live/one-on-one); this screen shows it. Opened by the caller from a chat or a profile (it starts the call),
 // or by the person called from the incoming call card (`call` is the call's id, `answer=1` answers it at once).
-// Leaving the screen hangs up.
+// Opened by a link from outside the app (`dis=1`, lib/call-link): it shows the person first and calls on "Ara".
+// Going back makes the call small and it goes on (components/call-mini, lib/live/call-session, which also join and leave
+// its voice and video); only the red button ends it.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -9,22 +11,35 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CallEnd } from '@/components/call-end';
 import { CallStage, callStyles, mmss, priceLine, useSafetyMenu } from '@/components/call-stage';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
 import { userById } from '@/data/mock';
+import { askFirstLine } from '@/lib/call-link';
 import { callGifts } from '@/lib/call-gifts';
-import { joinCallMedia, leaveCallMedia } from '@/lib/call-media';
 import { toServer } from '@/lib/live';
-import { answerCall, callToken, currentCall, dismissCall, endText, hangUp, isOpen, MODE_NAME, refreshCall, refusal, startCall, useCall, type CallMode, type CallView } from '@/lib/live/one-on-one';
+import { answerCall, currentCall, dismissCall, endText, hangUp, isOpen, loadPair, MODE_NAME, otherId, refreshCall, refusal, startCall, useCall, type CallMode, type CallView, type Pair } from '@/lib/live/one-on-one';
+import { holdCall, releaseCall } from '@/lib/live/call-session';
 import { goBack } from '@/lib/nav';
 import { colors } from '@/theme';
 
+/** A new "Tekrar ara" is a new call: the screen starts over. */
 export function LiveCall() {
-  const { id, mode, call: callParam, answer } = useLocalSearchParams<{ id: string; mode?: 'sesli' | 'goruntulu'; call?: string; answer?: string }>();
+  const { again } = useLocalSearchParams<{ again?: string }>();
+  return <CallOf key={again ?? ''} />;
+}
+
+function CallOf() {
+  const { id, mode, call: callArg, answer, dis } = useLocalSearchParams<{ id: string; mode?: 'sesli' | 'goruntulu'; call?: string; answer?: string; dis?: string }>();
   const peer = userById(id);
-  const callMode: CallMode = mode === 'sesli' ? 'voice' : 'video';
+  // A link from outside the app never picks up or answers a call, and calls only once "Ara" is tapped (voice unless
+  // it says video).
+  const outside = dis === '1';
+  const callParam = outside ? undefined : callArg;
+  const callMode: CallMode = mode === 'sesli' ? 'voice' : mode === 'goruntulu' || !outside ? 'video' : 'voice';
+  const [asked, setAsked] = useState(!outside);
   const current = useCall();
   const [mine, setMine] = useState<number | null>(callParam ? Number(callParam) : null);
   const [refused, setRefused] = useState<{ text: string; coins: boolean } | null>(null);
@@ -35,6 +50,7 @@ export function LiveCall() {
 
   // Start the call, or pick up the one this screen was opened for.
   useEffect(() => {
+    if (!asked) return;
     let off = false;
     void (async () => {
       try {
@@ -42,12 +58,23 @@ export function LiveCall() {
           const want = Number(callParam);
           const c = currentCall()?.id === want ? currentCall() : await refreshCall();
           if (off || !c || c.id !== want) return;
-          if (answer === '1' && c.incoming && c.status === 'ringing') await answerCall(c.id);
+          if (c.status === 'live') holdCall({ id: c.id, peer: id });
+          if (answer === '1' && c.incoming && c.status === 'ringing') {
+            holdCall({ id: c.id, peer: id });
+            await answerCall(c.id);
+          }
           return;
+        }
+        // Already in a call with them (made small, or ringing here): back to it, not a second one.
+        const open = currentCall();
+        if (open && open.kind === 'call' && isOpen(open) && otherId(open) === id) {
+          if (open.status === 'live' || !open.incoming) holdCall({ id: open.id, peer: id });
+          return setMine(open.id);
         }
         const to = toServer(id);
         if (!to) throw new Error('Bu kişi aranamaz');
         const c = await startCall(to, callMode);
+        holdCall({ id: c.id, peer: id });
         if (!off) setMine(c.id);
       } catch (e) {
         if (!off) setRefused(refusal(e));
@@ -55,35 +82,20 @@ export function LiveCall() {
     })();
     return () => void (off = true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [asked]);
 
-  // Live: join the voice and video. Over: leave them.
-  const joined = useRef<number | null>(null);
-  const status = call?.status;
-  const callId = call?.id;
-  useEffect(() => {
-    if (!callId) return;
-    if (status === 'live' && joined.current !== callId) {
-      joined.current = callId;
-      void callToken(callId)
-        .then((token) => joinCallMedia(callId, token, callMode === 'video' || call?.mode === 'video', id))
-        .catch(() => (joined.current = null));
-    }
-    if (status && status !== 'live' && status !== 'ringing') leaveCallMedia();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, callId]);
-
-  // Leaving the screen hangs up and lets go of the voice and video.
+  // Leaving the screen: an open call goes on small; an ended one is done with.
   const mineRef = useRef(mine);
   useEffect(() => {
     mineRef.current = mine;
   }, [mine]);
   useEffect(
     () => () => {
-      leaveCallMedia();
+      const id = mineRef.current;
       const c = currentCall();
-      if (mineRef.current && c?.id === mineRef.current && isOpen(c)) void hangUp(c.id).catch(() => {});
-      if (mineRef.current) dismissCall(mineRef.current);
+      if (id === null || (c?.id === id && isOpen(c))) return;
+      dismissCall(id);
+      releaseCall(id);
     },
     [],
   );
@@ -93,27 +105,41 @@ export function LiveCall() {
     else close();
   };
   const close = () => {
-    if (mine) dismissCall(mine);
+    if (mine) {
+      dismissCall(mine);
+      releaseCall(mine);
+    }
     goBack();
   };
 
+  // "Tekrar ara": the same screen, a new call.
+  const again = () => {
+    if (mine) {
+      dismissCall(mine);
+      releaseCall(mine);
+    }
+    router.replace({ pathname: '/arama/[id]', params: { id, mode: (call?.mode ?? callMode) === 'voice' ? 'sesli' : 'goruntulu', again: String(Date.now()) } });
+  };
+
+  if (!asked) return <AskFirst id={id} name={peer.name} avatar={peer.avatar} mode={callMode} onCall={() => setAsked(true)} />;
+
   if (refused) {
     return (
-      <Shell avatar={peer.avatar} seed={peer.id}>
-        <View style={styles.center}>
-          <Photo uri={peer.avatar} kind="face" seed={peer.id} style={callStyles.bigAvatar} />
-          <Text style={callStyles.name}>{peer.name}</Text>
-          <Text style={callStyles.note}>{refused.text}</Text>
-          <View style={styles.row}>
-            {refused.coins && <Button title="Jeton yükle" onPress={() => router.replace('/cuzdan')} />}
-            <Button title="Kapat" variant="tonal" onPress={() => goBack()} />
-          </View>
-        </View>
-      </Shell>
+      <CallEnd
+        name={peer.name}
+        avatar={peer.avatar}
+        seed={peer.id}
+        reason={refused.text}
+        unanswered
+        video={callMode === 'video'}
+        onClose={() => goBack()}
+        onMessage={() => router.replace({ pathname: '/sohbet/[id]', params: { id } })}
+        action={refused.coins ? { label: 'Jeton yükle', onPress: () => router.replace('/cuzdan') } : undefined}
+      />
     );
   }
 
-  if (call?.status === 'live') return <CallStage call={call} onEnd={end} />;
+  if (call?.status === 'live') return <CallStage call={call} onEnd={end} onMinimize={() => goBack()} />;
 
   if (call && !isOpen(call)) {
     const seconds = call.startedAt && call.endedAt ? Math.max(0, Math.round((Date.parse(call.endedAt) - Date.parse(call.startedAt)) / 1000)) : 0;
@@ -121,24 +147,54 @@ export function LiveCall() {
     // the wallet's history).
     const earned = call.iEarn && call.coins > 0 ? call.coins + callGifts(call).received : 0;
     return (
-      <Shell avatar={call.other.avatarUrl ?? peer.avatar} seed={peer.id}>
-        <View style={styles.center}>
-          <Photo uri={call.other.avatarUrl ?? peer.avatar} kind="face" seed={peer.id} style={callStyles.bigAvatar} />
-          <Text style={callStyles.name}>{call.other.name}</Text>
-          <Text style={callStyles.note}>{endText(call)}</Text>
-          {call.startedAt && (
-            <Text style={styles.summary}>
-              Süre {mmss(seconds)}
-              {earned > 0 ? ` · Kazandığın ${earned.toLocaleString('tr-TR')} 💎` : ''}
-            </Text>
-          )}
-          <Button title="Kapat" variant="tonal" onPress={close} style={{ marginTop: 8 }} />
-        </View>
-      </Shell>
+      <CallEnd
+        name={call.other.name}
+        avatar={call.other.avatarUrl ?? peer.avatar}
+        seed={peer.id}
+        reason={endText(call)}
+        unanswered={!call.startedAt}
+        video={call.mode === 'video'}
+        duration={call.startedAt ? mmss(seconds) : null}
+        earned={earned}
+        onClose={close}
+        onAgain={call.kind === 'call' ? again : undefined}
+        onMessage={() => router.replace({ pathname: '/sohbet/[id]', params: { id } })}
+      />
     );
   }
 
   return <Ringing call={call} name={peer.name} avatar={peer.avatar} peer={peer.id} mode={call?.mode ?? callMode} onEnd={end} />;
+}
+
+/** A call a link from outside asked for: the person, what the call costs, and "Ara" (nothing rings before it). */
+function AskFirst({ id, name, avatar, mode, onCall }: { id: string; name: string; avatar: string; mode: CallMode; onCall: () => void }) {
+  const [pair, setPair] = useState<Pair | null>(null);
+  useEffect(() => {
+    const to = toServer(id);
+    if (!to) return;
+    let alive = true;
+    loadPair(to)
+      .then((p) => alive && setPair(p))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  const line = askFirstLine(pair, mode);
+  return (
+    <Shell avatar={avatar} seed={id}>
+      <View style={styles.center}>
+        <Photo uri={avatar} kind="face" seed={id} style={callStyles.bigAvatar} />
+        <Text style={callStyles.name}>{name}</Text>
+        <Text style={callStyles.sub}>{MODE_NAME[mode]} arama</Text>
+        <Text style={callStyles.note}>{line.text}</Text>
+        <View style={styles.row}>
+          {line.open && <Button title="Ara" onPress={onCall} />}
+          <Button title="Vazgeç" variant="tonal" onPress={() => goBack()} />
+        </View>
+      </View>
+    </Shell>
+  );
 }
 
 /** Calling, or being called. */
@@ -155,6 +211,7 @@ function Ringing({ call, name, avatar, peer, mode, onEnd }: { call: CallView | n
   const pickUp = () => {
     if (!call || answering) return;
     setAnswering(true);
+    holdCall({ id: call.id, peer });
     void answerCall(call.id)
       .catch(() => {})
       .finally(() => setAnswering(false));
@@ -163,6 +220,12 @@ function Ringing({ call, name, avatar, peer, mode, onEnd }: { call: CallView | n
   return (
     <Shell avatar={call?.other.avatarUrl ?? avatar} seed={peer}>
       <View style={styles.top}>
+        {/* A call I made rings on, small; one ringing for me goes back to its card. */}
+        {!!call && (
+          <Pressable onPress={() => goBack()} hitSlop={8} style={styles.small} accessibilityRole="button" accessibilityLabel="Aramayı küçült">
+            <Ionicons name="chevron-down" size={22} color="#fff" />
+          </Pressable>
+        )}
         <View style={{ flex: 1 }}>
           <Text style={callStyles.name}>{call?.other.name ?? name}</Text>
           <Text style={callStyles.sub}>
@@ -211,7 +274,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 10 },
   center: { alignItems: 'center', marginTop: 80, gap: 18 },
   row: { flexDirection: 'row', gap: 10, marginTop: 8 },
-  summary: { color: 'rgba(255,255,255,0.85)', fontSize: 13 },
+  small: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)' },
   actions: { flexDirection: 'row', justifyContent: 'space-evenly', paddingBottom: 40 },
   round: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
   roundLabel: { color: '#fff', fontSize: 13, fontWeight: '600' },

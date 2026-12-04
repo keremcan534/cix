@@ -31,7 +31,7 @@
 //    to both and settle it in the panel (remove or keep). The centre may still end one at once.
 //  - Supporters' top-ups give an agency no commission (only streamers' income does), so there is no supporter share.
 import { HttpError, UUID, auth, db, readJson, text, tx } from './core.mjs';
-import { JOIN_CODE, accessOf, agencyRow, audit, d4, freeJoinCode, needPlatform, nextWeekStart, notice, settingsAt, weekStart } from './agency-lib.mjs';
+import { JOIN_CODE, accessOf, agencyRow, audit, d4, freeJoinCode, needPlatform, nextWeekStart, notice, refusal, settingsAt, weekStart } from './agency-lib.mjs';
 import { notify } from './push.mjs';
 
 const bad = (m) => {
@@ -47,7 +47,7 @@ const MEMBER = `(EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = 
               OR EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = u.id AND s.agency_id = $1 AND s.revoked_at IS NULL))`;
 
 async function ctx(c, req) {
-  const u = await auth(req);
+  const u = await auth(req, { q: c });
   return { u, acc: await accessOf(c, u), s: (await settingsAt(c)).values };
 }
 
@@ -59,8 +59,7 @@ async function ownerOf(c, x, id, { lock = false, centre = null } = {}) {
     await needPlatform(c, x.acc, centre, a.id);
     return a;
   }
-  await audit(db, x.u.id, 'assistants.manage', 'agency', a.id, { result: 'denied' });
-  throw new HttpError(403, 'Asistanları yalnız ajans sahibi yönetir');
+  throw await refusal(c, x.u.id, 'assistants.manage', 'agency', a.id, 'Asistanları yalnız ajans sahibi yönetir');
 }
 
 /**
@@ -297,7 +296,8 @@ export const agencyAssistantRoutes = {
       const v = (await c.query(`${ROW} WHERE x.id = $1`, [row.id])).rows[0];
       return { assistant: await viewOf(c, v), notify: { user, agency: a.name, pct } };
     });
-    notify([out.notify.user], { title: 'Asistanlık teklifi', body: `${out.notify.agency} seni asistan yapmak istiyor: getirdiğin yayıncıların kazancından ajans komisyonunun %${out.notify.pct}'i. Onayla ya da reddet.`, data: { type: 'assistant_removal' } });
+    // The offer follows Ayarlar › 'Ajans bildirimleri' (kind); data.type stays, so older apps open it as before.
+    notify([out.notify.user], { title: 'Asistanlık teklifi', body: `${out.notify.agency} seni asistan yapmak istiyor: getirdiğin yayıncıların kazancından ajans komisyonunun %${out.notify.pct}'i. Onayla ya da reddet.`, data: { type: 'assistant_removal' }, kind: 'agency_assistant' });
     return { assistant: out.assistant };
   },
 
@@ -373,7 +373,7 @@ export const agencyAssistantRoutes = {
     const b = await readJson(req);
     const answer = ['accept', 'reject'].includes(b.answer) ? b.answer : bad('Geçersiz cevap');
     const out = await tx(async (c) => {
-      const u = await auth(req);
+      const u = await auth(req, { q: c });
       const row = (await c.query(`${ROW} WHERE x.id = $1 FOR UPDATE OF x`, [idOf(b.assistantId)])).rows[0];
       if (!row || row.user_id !== u.id) throw new HttpError(404, 'Teklif bulunamadı');
       if (row.accepted_at && answer === 'accept') return { assistant: await viewOf(c, row), replay: true };
@@ -402,7 +402,7 @@ export const agencyAssistantRoutes = {
     const answer = ['accept', 'reject', 'dispute'].includes(b.answer) ? b.answer : bad('Geçersiz cevap');
     const note = answer === 'dispute' ? text(b.note, 3, 500, 'İtiraz açıklaması') : null;
     const out = await tx(async (c) => {
-      const u = await auth(req);
+      const u = await auth(req, { q: c });
       const r = (await c.query(`${REMOVAL} WHERE r.id = $1 FOR UPDATE OF r`, [idOf(b.requestId)])).rows[0];
       if (!r || r.user_id !== u.id) throw new HttpError(404, 'İstek bulunamadı');
       const same = { accept: 'accepted', reject: 'rejected', dispute: 'disputed' }[answer];
@@ -442,7 +442,7 @@ export const agencyAssistantRoutes = {
     const b = await readJson(req);
     const note = text(b.note, 3, 500, 'İtiraz açıklaması');
     const out = await tx(async (c) => {
-      const u = await auth(req);
+      const u = await auth(req, { q: c });
       const r = (await c.query(`${REMOVAL} WHERE r.id = $1 FOR UPDATE OF r`, [idOf(b.requestId)])).rows[0];
       const own = r && (await ownerOfAgency(c, r.agency_id));
       if (!r || own?.owner_id !== u.id) throw new HttpError(404, 'İstek bulunamadı');
@@ -467,11 +467,12 @@ export const agencyAssistantRoutes = {
 
   async 'POST /api/admin/agency/assistant-removals/resolve'(req) {
     const b = await readJson(req);
-    const outcome = ['remove', 'keep'].includes(b.outcome) ? b.outcome : bad('Geçersiz karar');
-    const note = text(b.note, 3, 500, 'Karar notu');
     const out = await tx(async (c) => {
       const x = await ctx(c, req);
       await needPlatform(c, x.acc, 'agencies.manage', req.url);
+      // The body is checked once the caller is known to be allowed (a caller without a session gets 401, not 400).
+      const outcome = ['remove', 'keep'].includes(b.outcome) ? b.outcome : bad('Geçersiz karar');
+      const note = text(b.note, 3, 500, 'Karar notu');
       const r = (await c.query(`${REMOVAL} WHERE r.id = $1 FOR UPDATE OF r`, [idOf(b.requestId)])).rows[0];
       if (!r) throw new HttpError(404, 'İstek bulunamadı');
       const done = { remove: 'removed', keep: 'kept' }[outcome];

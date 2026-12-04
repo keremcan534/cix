@@ -24,13 +24,33 @@
 //            a bet took its game coins and coins (adding up to the bet), a win paid game coins only, a bet given back
 //            returned what it says (never more than the bet); a bet marked given back has its rollback
 //
+// Escrow (money held, then paid on or given back): what a request took is what it holds, and it ends one way only.
+//   withdrawals  every Para çek request (withdraw.mjs) took its diamonds from the owner (ledger ref = its ref); a
+//            cancelled or rejected one gave them back once (`wd:<id>:return`), a pending or paid one never did; all the
+//            owner's rows of the request (detail.withdrawal) add up to what it still holds (0 once given back)
+//   bonds    every bond request that holds coins (bonds.mjs) took them from the requester (ref = its ref); once
+//            accepted they became the gift (`bond:<id>-in`, no return), once refused, expired or withdrawn they came
+//            back (`bond:<id>:iade`: all of it, or at most all when a store refund took part), and while it waits
+//            neither happened. Bonds before 15 Nov 2026 used `bond-<id>-in` / `bond-<id>-iade`
+//   payouts  every agency payout (agency.mjs) still pending, ready or paid has claimed agency_ledger rows of its own
+//            agency adding up to its amount; a cancelled or rejected one has released them all
+//
 // `since` (a ledger id): only the accounts with a ledger row after it, and only those rows for `chain` and `moved`.
 // 0 checks everything. The live server watches from migration 071 on (money_check_from); its earlier rows, the test
 // server's past, are checked on request. A check returns at most EXAMPLES rows and the full count.
+//
+// `after` (a time, the hourly run; alerts.mjs): the checks that read history (`recent`: chain, moved and the event
+// checks) read only the rows written or changed from then on, each against whatever older rows it needs; balance,
+// lots and locks still read every watched account (one index lookup each, not its history). The ledger is
+// append-only and an event's legs are written with it, so a row checked clean stays clean: the hourly run starts
+// where the last clean run's moneyMark was. Without `after`, the whole watched part (once a day, ?all=1, the tests).
 const EXAMPLES = 20;
 const BALANCE = `CASE c.currency WHEN 'coin' THEN u.coins WHEN 'diamond' THEN u.diamonds ELSE u.game_coins END`;
-/** The accounts to check: all of them, or those with a ledger row after $1. */
-const ACCOUNTS = `($1::bigint = 0 OR u.id IN (SELECT user_id FROM ledger WHERE id > $1))`;
+/**
+ * The accounts to check: all of them, or those with a ledger row after $1. The account's newest row, one index
+ * lookup per account (not a pass over the whole ledger after $1).
+ */
+const ACCOUNTS = `($1::bigint = 0 OR (SELECT max(x.id) FROM ledger x WHERE x.user_id = u.id) > $1)`;
 
 export const MONEY_CHECKS = {
   balance: {
@@ -47,17 +67,23 @@ export const MONEY_CHECKS = {
                    coalesce(lag(balance) OVER (PARTITION BY user_id, currency ORDER BY id), 0) AS prev
               FROM ledger WHERE $1::bigint = 0 OR user_id IN (SELECT user_id FROM ledger WHERE id > $1)) x
            WHERE id > $1 AND balance - amount <> prev`,
+    // Each new row against the account's row before it in that currency (index ledger_user_currency).
+    recent: `SELECT l.user_id, l.currency, l.id, l.amount, l.balance, coalesce(p.balance, 0) AS prev, l.reason, l.ref
+               FROM ledger l
+               LEFT JOIN LATERAL (SELECT x.balance FROM ledger x WHERE x.user_id = l.user_id AND x.currency = l.currency AND x.id < l.id ORDER BY x.id DESC LIMIT 1) p ON true
+              WHERE l.id > $1 AND l.created_at >= $2 AND l.balance - l.amount <> coalesce(p.balance, 0)`,
   },
   lots: {
     message: (n) => `${n} hesapta jeton bakiyesi jeton partilerinin toplamıyla aynı değil`,
+    // Lots with nothing left add nothing: only the open ones are summed (index coin_lots_open).
     sql: `SELECT u.id AS user_id, u.coins, coalesce(l.s, 0) AS lots
-            FROM users u LEFT JOIN (SELECT user_id, sum(remaining) AS s FROM coin_lots GROUP BY 1) l ON l.user_id = u.id
+            FROM users u LEFT JOIN (SELECT user_id, sum(remaining) AS s FROM coin_lots WHERE remaining > 0 GROUP BY 1) l ON l.user_id = u.id
            WHERE ${ACCOUNTS} AND u.coins <> coalesce(l.s, 0)`,
   },
   moved: {
     message: (n) => `Kayıt defterinde ${n} jeton satırı hangi partiden geldiğini yazmıyor ya da tutarı tutmuyor`,
-    sql: `SELECT id, user_id, amount, reason, ref, detail->'lots' AS lots FROM ledger
-           WHERE currency = 'coin' AND id > $1
+    sql: (w = 'true') => `SELECT id, user_id, amount, reason, ref, detail->'lots' AS lots FROM ledger
+           WHERE currency = 'coin' AND id > $1 AND ${w}
              AND CASE WHEN jsonb_typeof(detail->'lots') = 'array'
                       THEN (SELECT coalesce(sum((p->>'amount')::bigint), 0) FROM jsonb_array_elements(detail->'lots') p) <> abs(amount)
                       ELSE true END`,
@@ -71,33 +97,35 @@ export const MONEY_CHECKS = {
   },
   gifts: {
     message: (n) => `${n} hediyede gönderenden düşen jeton ya da alıcıya geçen elmas hediyenin tutarı değil`,
-    sql: `SELECT g.id, g.sender, g.recipient, g.gift_id, g.total, g.ref, -s.amount AS paid, r.amount AS got
+    sql: (w = `($1::bigint = 0 OR g.recipient IN (SELECT user_id FROM ledger WHERE id > $1) OR g.sender IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT g.id, g.sender, g.recipient, g.gift_id, g.total, g.ref, -s.amount AS paid, r.amount AS got
             FROM gift_events g
             LEFT JOIN ledger r ON r.user_id = g.recipient AND r.currency = 'diamond' AND r.ref = g.ref || '-in'
             LEFT JOIN ledger s ON s.user_id = g.sender AND s.currency = 'coin' AND s.ref = g.ref
-           WHERE ($1::bigint = 0 OR g.recipient IN (SELECT user_id FROM ledger WHERE id > $1) OR g.sender IN (SELECT user_id FROM ledger WHERE id > $1))
-             AND (r.amount IS DISTINCT FROM g.total
+           WHERE ${w}
+             -- A free gift (total 0, a panel price of 0) moves nothing: it must have no leg at all.
+             AND (g.total = 0 AND (r.id IS NOT NULL OR s.id IS NOT NULL)
+                  OR g.total > 0 AND (r.amount IS DISTINCT FROM g.total
                   OR (g.ref NOT LIKE 'bond%' AND g.ref NOT LIKE 'bag:%' AND NOT EXISTS (SELECT 1 FROM backpack_moves m WHERE m.gift_event = g.id)
-                      AND s.amount IS DISTINCT FROM -g.total))`,
+                      AND s.amount IS DISTINCT FROM -g.total)))`,
   },
   paid: {
     message: (n) => `${n} ücretli mesaj ya da arama dakikasında ödenen jeton ile kazanılan elmas tutmuyor`,
-    sql: `SELECT p.id, p.kind, p.payer, p.earner, p.coins, p.ref, -s.amount AS paid, r.amount AS got
+    sql: (w = `($1::bigint = 0 OR p.payer IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT p.id, p.kind, p.payer, p.earner, p.coins, p.ref, -s.amount AS paid, r.amount AS got
             FROM paid_events p
             LEFT JOIN ledger s ON s.user_id = p.payer AND s.currency = 'coin' AND s.ref = p.ref
             LEFT JOIN ledger r ON r.user_id = p.earner AND r.currency = 'diamond' AND r.ref = p.ref || '-in'
-           WHERE ($1::bigint = 0 OR p.payer IN (SELECT user_id FROM ledger WHERE id > $1))
+           WHERE ${w}
              AND (s.amount IS DISTINCT FROM -p.coins OR (p.earner IS NOT NULL AND r.amount IS DISTINCT FROM p.coins))`,
   },
   holds: {
     message: (n) => `${n} cevap bekleyen ücretli mesajda alınan, yayıncıya geçen ya da iade edilen jeton tutmuyor`,
-    sql: `SELECT h.message_id, h.payer, h.earner, h.coins, h.status, h.returned, -s.amount AS paid, r.amount AS got, b.amount AS back, p.coins AS event
+    sql: (w = `($1::bigint = 0 OR h.payer IN (SELECT user_id FROM ledger WHERE id > $1) OR h.earner IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT h.message_id, h.payer, h.earner, h.coins, h.status, h.returned, -s.amount AS paid, r.amount AS got, b.amount AS back, p.coins AS event
             FROM message_holds h
             LEFT JOIN ledger s ON s.user_id = h.payer AND s.currency = 'coin' AND s.ref = h.ref
             LEFT JOIN ledger r ON r.user_id = h.earner AND r.currency = 'diamond' AND r.ref = h.ref || '-in'
             LEFT JOIN ledger b ON b.user_id = h.payer AND b.currency = 'coin' AND b.ref = h.ref || ':iade'
             LEFT JOIN paid_events p ON p.ref = h.ref
-           WHERE ($1::bigint = 0 OR h.payer IN (SELECT user_id FROM ledger WHERE id > $1) OR h.earner IN (SELECT user_id FROM ledger WHERE id > $1))
+           WHERE ${w}
              AND (s.amount IS DISTINCT FROM -h.coins
                   OR (h.status = 'won' AND (r.amount IS DISTINCT FROM h.coins OR p.coins IS DISTINCT FROM h.coins OR b.amount IS NOT NULL))
                   OR (h.status IN ('expired', 'withdrawn') AND (r.amount IS NOT NULL OR p.coins IS NOT NULL OR coalesce(b.amount, 0) <> h.returned))
@@ -106,20 +134,20 @@ export const MONEY_CHECKS = {
   },
   album: {
     message: (n) => `${n} özel albüm açışında ödenen jeton ile yayıncının aldığı elmas tutmuyor`,
-    sql: `SELECT a.id, a.viewer, a.owner, a.coins, a.ref, -s.amount AS paid, r.amount AS got
+    sql: (w = `($1::bigint = 0 OR a.viewer IN (SELECT user_id FROM ledger WHERE id > $1) OR a.owner IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT a.id, a.viewer, a.owner, a.coins, a.ref, -s.amount AS paid, r.amount AS got
             FROM private_album_unlocks a
             LEFT JOIN ledger s ON s.user_id = a.viewer AND s.currency = 'coin' AND s.ref = a.ref
             LEFT JOIN ledger r ON r.user_id = a.owner AND r.currency = 'diamond' AND r.ref = a.ref || '-in'
-           WHERE ($1::bigint = 0 OR a.viewer IN (SELECT user_id FROM ledger WHERE id > $1) OR a.owner IN (SELECT user_id FROM ledger WHERE id > $1))
+           WHERE ${w}
              AND (s.amount IS DISTINCT FROM -a.coins OR r.amount IS DISTINCT FROM a.coins)`,
   },
   games: {
     message: (n) => `${n} API oyunu işleminde düşülen ya da yazılan jeton kaydıyla tutmuyor`,
-    sql: `SELECT t.provider, t.tx_id, t.kind, t.state, t.amount, t.game_leg, t.coin_leg, g.amount AS game_row, c.amount AS coin_row
+    sql: (w = `($1::bigint = 0 OR t.user_id IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT t.provider, t.tx_id, t.kind, t.state, t.amount, t.game_leg, t.coin_leg, g.amount AS game_row, c.amount AS coin_row
             FROM game_wallet_tx t
             LEFT JOIN ledger g ON g.user_id = t.user_id AND g.currency = 'game' AND g.ref = 'gp:' || t.provider || ':' || t.tx_id
             LEFT JOIN ledger c ON c.user_id = t.user_id AND c.currency = 'coin' AND c.ref = 'gp:' || t.provider || ':' || t.tx_id
-           WHERE ($1::bigint = 0 OR t.user_id IN (SELECT user_id FROM ledger WHERE id > $1)) AND t.state <> 'tombstone'
+           WHERE ${w} AND t.state <> 'tombstone'
              AND ((CASE WHEN t.kind = 'debit' THEN -t.game_leg ELSE t.game_leg END) <> coalesce(g.amount, 0)
                   OR (CASE WHEN t.kind = 'debit' THEN -t.coin_leg ELSE t.coin_leg END) <> coalesce(c.amount, 0)
                   OR t.game_leg + t.coin_leg <> t.amount
@@ -128,25 +156,115 @@ export const MONEY_CHECKS = {
                        AND d.kind = 'debit' AND d.state = 'rolled_back' AND d.user_id = t.user_id AND t.game_leg = d.game_leg AND t.coin_leg <= d.coin_leg))
                   OR (t.kind = 'debit' AND t.state = 'rolled_back' AND NOT EXISTS (SELECT 1 FROM game_wallet_tx r WHERE r.provider = t.provider AND r.ref_tx = t.tx_id AND r.kind = 'rollback')))`,
   },
+  withdrawals: {
+    message: (n) => `${n} para çekme talebinde tutulan ya da geri verilen elmas talebin durumuyla tutmuyor`,
+    // net: every diamond row of the owner that names the request (the take, the return, and any other by mistake),
+    // read through the owner's own rows (index ledger_user_currency).
+    sql: (w = `($1::bigint = 0 OR w.user_id IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT w.id, w.user_id, w.diamonds, w.status, -t.amount AS taken, b.amount AS back, coalesce(x.net, 0) AS net
+            FROM withdrawals w
+            LEFT JOIN ledger t ON t.user_id = w.user_id AND t.currency = 'diamond' AND t.ref = w.ref
+            LEFT JOIN ledger b ON b.user_id = w.user_id AND b.currency = 'diamond' AND b.ref = 'wd:' || w.id || ':return'
+            LEFT JOIN LATERAL (SELECT sum(l.amount) AS net FROM ledger l WHERE l.user_id = w.user_id AND l.currency = 'diamond' AND l.detail->>'withdrawal' = w.id::text) x ON true
+           WHERE ${w}
+             AND (t.amount IS DISTINCT FROM -w.diamonds
+                  OR CASE WHEN w.status IN ('cancelled', 'rejected') THEN b.amount IS DISTINCT FROM w.diamonds OR coalesce(x.net, 0) <> 0
+                          ELSE b.amount IS NOT NULL OR coalesce(x.net, 0) <> -w.diamonds END)`,
+  },
+  bonds: {
+    message: (n) => `${n} bağ isteğinde tutulan jeton, hediyeye dönen ya da iade edilen tutar bağın durumuyla tutmuyor`,
+    sql: (w = `($1::bigint = 0 OR b.a IN (SELECT user_id FROM ledger WHERE id > $1) OR b.b IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT b.id, b.a, b.b, b.kind, b.status, b.end_reason, b.held_coins, -t.amount AS held, r.amount AS back, g.amount AS got
+            FROM bonds b
+            LEFT JOIN ledger t ON t.user_id = b.a AND t.currency = 'coin' AND t.ref = b.ref
+            LEFT JOIN LATERAL (SELECT sum(x.amount) AS amount FROM ledger x WHERE x.user_id = b.a AND x.currency = 'coin' AND x.ref IN ('bond:' || b.id || ':iade', 'bond-' || b.id || '-iade')) r ON true
+            LEFT JOIN LATERAL (SELECT sum(x.amount) AS amount FROM ledger x WHERE x.user_id = b.b AND x.currency = 'diamond' AND x.ref IN ('bond:' || b.id || '-in', 'bond-' || b.id || '-in')) g ON true
+           WHERE ${w}
+             AND ((b.held_coins > 0 AND t.amount IS DISTINCT FROM -b.held_coins)
+                  OR (b.held_coins = 0 AND t.amount IS NOT NULL)
+                  OR (b.status = 'pending' AND (r.amount IS NOT NULL OR g.amount IS NOT NULL))
+                  OR (b.status IN ('active', 'ended') AND (r.amount IS NOT NULL OR (b.held_coins > 0 AND g.amount IS DISTINCT FROM b.held_coins) OR (b.held_coins = 0 AND g.amount IS NOT NULL)))
+                  OR (b.status IN ('refused', 'expired', 'withdrawn') AND (g.amount IS NOT NULL
+                       OR CASE WHEN b.end_reason = 'refund' THEN coalesce(r.amount, 0) > b.held_coins ELSE coalesce(r.amount, 0) <> b.held_coins END)))`,
+  },
+  payouts: {
+    message: (n) => `${n} ajans ödemesinin tutarı ayırdığı kazanç satırlarıyla tutmuyor`,
+    // Not a wallet table: every payout is read (a handful a week), each with its rows (index agency_ledger_payout).
+    sql: `SELECT p.id, p.agency_id, p.status, p.amount, coalesce(l.claimed, 0) AS claimed, coalesce(l.n, 0) AS claimed_rows, coalesce(l.other, 0) AS other_agency
+            FROM agency_payouts p
+            LEFT JOIN LATERAL (SELECT sum(x.amount) AS claimed, count(*) AS n, count(*) FILTER (WHERE x.agency_id <> p.agency_id) AS other FROM agency_ledger x WHERE x.payout_id = p.id) l ON true
+           WHERE $1::bigint >= 0
+             AND (coalesce(l.other, 0) <> 0
+                  OR CASE WHEN p.status IN ('pending', 'ready', 'paid') THEN coalesce(l.claimed, 0) <> p.amount ELSE coalesce(l.n, 0) <> 0 END)`,
+  },
 };
+
+/**
+ * The hourly run's rows of the checks written as sql(w): those written or changed from $2 on (moneyMark), each with
+ * its legs whatever their age. `$1::bigint >= 0`: the run's parameters are (since, after); a row of the window is
+ * after `since` anyway.
+ */
+const WINDOW = {
+  moved: 'created_at >= $2',
+  gifts: '$1::bigint >= 0 AND g.created_at >= $2',
+  paid: '$1::bigint >= 0 AND p.created_at >= $2',
+  // A hold changes once more, when it is settled (settled_at); one still waiting is always read (they end in hours).
+  holds: "$1::bigint >= 0 AND (coalesce(h.settled_at, h.delivered_at) >= $2 OR h.status = 'pending')",
+  album: '$1::bigint >= 0 AND a.created_at >= $2',
+  // updated_at: written with the row and again when its bet is given back (game-providers.mjs).
+  games: '$1::bigint >= 0 AND t.updated_at >= $2',
+  // A request changes once more, when it ends (decided_at: cancelled, rejected or paid); an open one is always read.
+  withdrawals: "$1::bigint >= 0 AND (w.status = 'pending' OR coalesce(w.decided_at, w.created_at) >= $2)",
+  // A bond's money moves when it is asked, accepted or ends; one still waiting is always read (they end in days).
+  bonds: "$1::bigint >= 0 AND (b.status = 'pending' OR greatest(b.created_at, b.accepted_at, b.ended_at) >= $2)",
+};
+for (const [code, w] of Object.entries(WINDOW)) {
+  const c = MONEY_CHECKS[code];
+  c.recent = c.sql(w);
+  c.sql = c.sql();
+}
 
 const plain = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'total').map(([k, v]) => [k, typeof v === 'string' && /^-?\d+$/.test(v) ? Number(v) : v]));
 
 /** The ledger id the live server's checks start after (migration 071); 0 before it ran. */
 export async function moneyCheckFrom(q) {
-  const r = await q.query("SELECT ledger_id FROM money_check_from WHERE id = 1").catch(() => ({ rows: [] }));
-  return Number(r.rows[0]?.ledger_id ?? 0);
+  return (await moneyCheckState(q)).since;
+}
+
+/**
+ * The live server's watch (migration 071, 192): `since` (ledger id), `windowFrom` (where the next hourly run starts;
+ * null: never a clean run yet) and `fullAt` (the last clean run of the whole watched part).
+ */
+export async function moneyCheckState(q) {
+  const r = await q.query('SELECT * FROM money_check_from WHERE id = 1').catch(() => ({ rows: [] }));
+  const x = r.rows[0];
+  return { since: Number(x?.ledger_id ?? 0), windowFrom: x?.window_from ?? null, fullAt: x?.full_at ?? null };
+}
+
+/**
+ * Where a run starting now may hand over to the next one: every row it can't see yet belongs to a transaction still
+ * open, and a row's time (created_at, settled_at, updated_at: now()) is its transaction's start, so it is not older
+ * than the oldest transaction open in this database now. Less `marginMin` minutes for safety. Rows are written by
+ * the API's own database user, whose transactions pg_stat_activity always shows it.
+ */
+export async function moneyMark(q, marginMin = 5) {
+  const r = await q.query(
+    `SELECT least(clock_timestamp(), (SELECT min(xact_start) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()))
+            - make_interval(mins => $1) AS mark`,
+    [marginMin],
+  );
+  return r.rows[0].mark;
 }
 
 /**
  * Runs the checks (all, or the names in `only`) on the accounts touched after ledger id `since` (0: everything)
- * and returns the problems: [{ code, message, count, rows }], empty when the money adds up. Read-only.
+ * and returns the problems: [{ code, message, count, rows }], empty when the money adds up. Read-only. `after` (a
+ * time): the history checks read only what was written or changed from then on (see the top of this file).
  */
-export async function checkMoney(q, { since = 0, only = Object.keys(MONEY_CHECKS) } = {}) {
+export async function checkMoney(q, { since = 0, after = null, only = Object.keys(MONEY_CHECKS) } = {}) {
   const out = [];
   for (const code of only) {
     const c = MONEY_CHECKS[code];
-    const r = await q.query(`SELECT x.*, count(*) OVER () AS total FROM (${c.sql}) x LIMIT ${EXAMPLES}`, [since]);
+    const [sql, args] = after && c.recent ? [c.recent, [since, after]] : [c.sql, [since]];
+    const r = await q.query(`SELECT x.*, count(*) OVER () AS total FROM (${sql}) x LIMIT ${EXAMPLES}`, args);
     if (!r.rowCount) continue;
     const count = Number(r.rows[0].total);
     out.push({ code, message: c.message(count), count, rows: r.rows.map(plain) });

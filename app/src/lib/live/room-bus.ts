@@ -19,16 +19,18 @@
 //    engine turns into the session's end with its reason); and someone's new look (server/api/economy.mjs
 //    announceLook: a frame worn or taken off, a new photo), with the look itself, which lib/live/looks keeps;
 //  - the room's state the server keeps on LiveKit: the room metadata (server/api/rooms.mjs pushRoomMeta: locked
-//    mics, the layout, the mic count, the mic queue and who waits in it, the room's music: server/api/music.mjs, the shared YouTube screen:
-//    server/api/room-video.mjs),
+//    mics, the layout, the mic count, the mic queue and who waits in it, the room's music: server/api/music.mjs, its
+//    Dans Pisti: server/api/dance.mjs, the shared YouTube screen: server/api/room-video.mjs),
 //    which LiveKit hands every phone on join and on each change, and a seat the owner or an admin set for me (my
 //    own `seat` attribute changed by the server).
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { isSeatColorId, type SeatColorId } from '@/data/seat-colors';
+import { beatMsOf, isBpm, parseDance, parseDanceNews, type Dance, type DanceNews } from '@/lib/dance-core';
 import type { Look } from '@/lib/live/looks';
 import type { BossNews } from '@/lib/patron-seat';
 import { parseMove, type Move } from '@/lib/room-moves';
+import { parseDuet, type DuetSignal } from '@/lib/stage-emoji';
 import { parseMarkNews, type MarkNews } from '@/lib/profile-marks';
 import { noteChat, noteSpeaking } from '@/lib/room-activity-core';
 
@@ -36,7 +38,10 @@ import { noteChat, noteSpeaking } from '@/lib/room-activity-core';
  * `joinedAt`: when they came into the room, on the voice server's clock (ms; 0 or missing: not known). `via`: whom
  * they came following (their voice token's attribute, server-checked; lib/follow-room).
  */
-/** dj: in DJ modu (the `dj` attribute, server/api/dj-live.mjs); a phone can write its own, so the room checks who may. */
+/**
+ * dj: in DJ modu (the `dj` attribute, server/api/dj-live.mjs); a phone can write its own, so the room checks who may.
+ * speaking: as reported; a kept list may be older, who talks now is getTalking.
+ */
 export type LivePeer = { identity: string; name: string; seat: number | null; speaking: boolean; micOn: boolean; joinedAt?: number; via?: string; dj?: boolean };
 /** What one phone may send the others: a chat line, an emoji or sticker over its own seat, a free Hareketli. */
 export type PeerSignal =
@@ -45,6 +50,8 @@ export type PeerSignal =
   /** A Hamle (lib/room-moves): a kiss or a punch to the mic beside the sender's, the dice, Taş Kağıt Makas. */
   | ({ t: 'act' } & Move)
   | { t: 'anim'; animationId: string }
+  /** A Sahne duet (lib/stage-emoji): started, answered, or paired by its starter. Older apps ignore it. */
+  | ({ t: 'duet' } & DuetSignal)
   /** Soru-cevap: a listener's question, and the staff's pick (the room screen takes a pick only from its staff). */
   | { t: 'q'; id: string; text: string }
   | { t: 'qpick'; id: string }
@@ -76,15 +83,18 @@ export type RoomState = {
   micQueue: boolean;
   queue: string[];
   music: RoomMusic | null;
+  /** The room's Dans Pisti while a ready-made song plays (server/api/dance.mjs); null: no floor (an older server too). */
+  dance: Dance | null;
   video: RoomVideo | null;
   /** The empty mics' color (server/api/room-seat-color.mjs, data/seat-colors); null: none written (an older server). */
   seatColor: SeatColorId | null;
 };
 /**
  * A row of the room's playlist: `key` the row (the same track can be on the list twice), `by` who added it (server
- * user id), `artist` '' when the file's name gave none.
+ * user id), `artist` '' when the file's name gave none. `bpm` (and `beatMs`, where the first beat is): a ready-made song
+ * of Dans Pisti, which goes round by itself.
  */
-export type QueueTrack = { key: string; title: string; artist: string; url: string; seconds: number; by: string; byName: string };
+export type QueueTrack = { key: string; title: string; artist: string; url: string; seconds: number; by: string; byName: string; bpm?: number; beatMs?: number };
 /** off: the list plays once; one: the playing track again and again; all: the list again from the top. */
 export type MusicRepeat = 'off' | 'one' | 'all';
 /**
@@ -95,10 +105,18 @@ export type MusicRepeat = 'off' | 'one' | 'all';
  */
 export type RoomMusic = { tracks: QueueTrack[]; startedAt: number | null; pausedAt: number | null; repeat: MusicRepeat; list: QueueTrack[] };
 /** `meJoinedAt`: when this phone came into the room on this connection, on the voice server's clock (0: not yet). */
-type Snapshot = { roomId: string | null; peers: LivePeer[]; meSpeaking: boolean; meJoinedAt: number; lockedSeats: number[]; state: RoomState | null };
+type Snapshot = { roomId: string | null; peers: LivePeer[]; meJoinedAt: number; lockedSeats: number[]; state: RoomState | null };
 
-const EMPTY: Snapshot = { roomId: null, peers: [], meSpeaking: false, meJoinedAt: 0, lockedSeats: [], state: null };
+const EMPTY: Snapshot = { roomId: null, peers: [], meJoinedAt: 0, lockedSeats: [], state: null };
 let snap: Snapshot = EMPTY;
+/**
+ * Who talks in that room now (server user ids; `me`: my own voice). Apart from `snap`: it changes several times a second,
+ * and only the rings follow it (onTalking), not everything that reads the room's people.
+ */
+type Talking = { ids: string[]; me: boolean };
+const SILENT: Talking = { ids: [], me: false };
+let talk: Talking = SILENT;
+const talkListeners = new Set<() => void>();
 let link: Link | null = null;
 const listeners = new Set<() => void>();
 const signalListeners = new Set<(roomId: string, from: string, msg: RoomSignal) => void>();
@@ -122,9 +140,11 @@ const rocketListeners = new Set<(roomId: string, news: RocketNews) => void>();
 export type InviteNews = { to: string | null; from: string | null };
 const inviteListeners = new Set<(roomId: string, news: InviteNews) => void>();
 const pollListeners = new Set<(roomId: string) => void>();
+const tableListeners = new Set<(roomId: string, raw: unknown) => void>();
 const bossListeners = new Set<(roomId: string, news: BossNews) => void>();
 const lookListeners = new Set<(roomId: string, user: string, look: Look) => void>();
 const coupleListeners = new Set<(roomId: string, couple: ServerCouple) => void>();
+const danceListeners = new Set<(roomId: string, from: string, news: DanceNews) => void>();
 // Gift announcements already shown (a reliable packet can come twice around a reconnect).
 const seenGifts: number[] = [];
 // The same for paid Hareketli (their own ids: a room_animations row, not a gift_events one).
@@ -146,26 +166,31 @@ export const bindLink = (l: Link | null) => void (link = l);
 export function reportPeers(roomId: string | null, peers: LivePeer[], meSpeaking = false, meJoinedAt = 0) {
   // Dinamik oda sıralaması: my seconds of speaking (lib/room-activity-core).
   noteSpeaking(roomId, meSpeaking);
+  const ids = peers.filter((p) => p.speaking).map((p) => p.identity);
+  const sameTalk = talk.me === meSpeaking && talk.ids.length === ids.length && talk.ids.every((u, i) => u === ids[i]);
+  if (!sameTalk) talk = { ids, me: meSpeaking };
   const same =
     snap.roomId === roomId &&
-    snap.meSpeaking === meSpeaking &&
     snap.meJoinedAt === meJoinedAt &&
     snap.peers.length === peers.length &&
     snap.peers.every(
       (p, i) =>
         p.identity === peers[i].identity &&
         p.seat === peers[i].seat &&
-        p.speaking === peers[i].speaking &&
         p.micOn === peers[i].micOn &&
         p.name === peers[i].name &&
         p.joinedAt === peers[i].joinedAt &&
         p.via === peers[i].via &&
         !!p.dj === !!peers[i].dj,
     );
-  if (same) return;
+  // The same people: only the rings may have moved.
+  if (same) {
+    if (!sameTalk) talkListeners.forEach((l) => l());
+    return;
+  }
   // The locks belong to the room: a new list of people keeps them, another room starts without.
   const sameRoom = snap.roomId === roomId;
-  snap = roomId ? { roomId, peers, meSpeaking, meJoinedAt, lockedSeats: sameRoom ? snap.lockedSeats : [], state: sameRoom ? snap.state : null } : EMPTY;
+  snap = roomId ? { roomId, peers, meJoinedAt, lockedSeats: sameRoom ? snap.lockedSeats : [], state: sameRoom ? snap.state : null } : EMPTY;
   listeners.forEach((l) => l());
 }
 
@@ -174,6 +199,7 @@ export function reportRoomMeta(roomId: string, metadata: string | undefined) {
   const lockedSeats = parseRoomMeta(metadata);
   const state = parseRoomState(metadata);
   if (snap.roomId === roomId && snap.lockedSeats.join() === lockedSeats.join() && JSON.stringify(snap.state) === JSON.stringify(state)) return;
+  if (snap.roomId !== roomId) talk = SILENT;
   snap = { ...(snap.roomId === roomId ? snap : { ...EMPTY, roomId }), lockedSeats, state };
   listeners.forEach((l) => l());
 }
@@ -186,7 +212,7 @@ export function parseRoomState(metadata: string | undefined): RoomState | null {
     const layoutId = typeof m.layoutId === 'string' && m.layoutId.length <= 40 ? m.layoutId : null;
     const micCount = Number.isInteger(m.micCount) && (m.micCount as number) >= 1 && (m.micCount as number) <= 99 ? (m.micCount as number) : null;
     const queue = Array.isArray(m.queue) ? [...new Set(m.queue.filter((x): x is string => typeof x === 'string' && !!x && x.length <= 64))].slice(0, 50) : [];
-    return { layoutId, micCount, micQueue: m.micQueue, queue, music: parseMusic(m.music), video: parseRoomVideo(m.video), seatColor: isSeatColorId(m.seatColor) ? m.seatColor : null };
+    return { layoutId, micCount, micQueue: m.micQueue, queue, music: parseMusic(m.music), dance: parseDance(m.dance), video: parseRoomVideo(m.video), seatColor: isSeatColorId(m.seatColor) ? m.seatColor : null };
   } catch {
     return null;
   }
@@ -207,7 +233,7 @@ function parseTracks(raw: unknown): QueueTrack[] {
     const url = text(t.url, 500);
     const seconds = Number.isInteger(t.seconds) && (t.seconds as number) >= 5 && (t.seconds as number) <= 1200 ? (t.seconds as number) : null;
     if (!key || !/^\d+$/.test(key) || !title || !url || !url.startsWith('https://') || !seconds) continue;
-    out.push({ key, title, artist: text(t.artist, 80) ?? '', url, seconds, by: text(t.by, 64) ?? '', byName: text(t.byName, 80) ?? '' });
+    out.push({ key, title, artist: text(t.artist, 80) ?? '', url, seconds, by: text(t.by, 64) ?? '', byName: text(t.byName, 80) ?? '', ...(isBpm(t.bpm) && { bpm: t.bpm, beatMs: beatMsOf(t.beatMs) }) });
   }
   return out;
 }
@@ -287,6 +313,8 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
       return inviteListeners.forEach((l) => l(roomId, news));
     }
     if (isServerPoll(raw)) return pollListeners.forEach((l) => l(roomId));
+    // Oyun masası (server/api/tables.mjs): only the server sends these, so no phone can fake a card.
+    if (isServerTable(raw)) return tableListeners.forEach((l) => l(roomId, raw));
     // The Patron koltuğu changed hands (server/api/boss-seat.mjs): a chat line; the room read follows its 'room' packet.
     const boss = parseServerBoss(raw);
     if (boss) return bossListeners.forEach((l) => l(roomId, boss));
@@ -311,6 +339,9 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
     if (!g || seenGifts.includes(g.msg.eventId)) return;
     seenGifts.push(g.msg.eventId);
     if (seenGifts.length > 200) seenGifts.shift();
+    // The floor it moved first (Dans Pisti): whoever sent it, on every phone alike.
+    const dance = parseDanceNews((raw as Record<string, unknown>).dance);
+    if (dance) danceListeners.forEach((l) => l(roomId, g.from, dance));
     signalListeners.forEach((l) => l(roomId, g.from, g.msg));
     return;
   }
@@ -332,6 +363,10 @@ export function parseSignal(raw: unknown): PeerSignal | null {
   if (m.t === 'act') {
     const move = parseMove(m);
     return move ? { t: 'act', ...move } : null;
+  }
+  if (m.t === 'duet') {
+    const d = parseDuet(m);
+    return d ? { t: 'duet', ...d } : null;
   }
   const qid = typeof m.id === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(m.id) ? m.id : null;
   if (m.t === 'q' && qid && typeof m.text === 'string' && m.text.trim()) return { t: 'q', id: qid, text: m.text.slice(0, 200) };
@@ -408,6 +443,9 @@ export const isServerInvite = (raw: unknown) => !!raw && typeof raw === 'object'
 /** The server's poll packet (server/api/room-social.mjs): the room's poll started, got votes or ended. */
 export const isServerPoll = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'poll';
 
+/** The server's game table packet (server/api/tables.mjs); lib/tables/view reads it. */
+export const isServerTable = (raw: unknown) => !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).type === 'gtable';
+
 const BOSS_EVENTS: readonly BossNews['event'][] = ['sat', 'took', 'expired', 'left', 'removed', 'mode'];
 /** The server's Patron koltuğu packet: `{ type: 'boss', event, user, name, mode? }` (server/api/boss-seat.mjs). */
 export function parseServerBoss(raw: unknown): BossNews | null {
@@ -467,6 +505,13 @@ export const parseSeat = (v: string | undefined) => (v && /^\d{1,2}$/.test(v) ? 
 // --- Room screen side -------------------------------------------------------------------------------
 /** What the voice connection shows of this room right now (empty while connecting or in another room). */
 export const getLivePeers = (roomId: string): Snapshot => (snap.roomId === roomId ? snap : EMPTY);
+/** Who talks in this room now (server user ids; `me`: my own voice). */
+export const getTalking = (roomId: string): Talking => (snap.roomId === roomId ? talk : SILENT);
+/** Someone started or stopped talking while the people stayed the same (a new list of people tells useLivePeers). */
+export function onTalking(fn: () => void) {
+  talkListeners.add(fn);
+  return () => void talkListeners.delete(fn);
+}
 /** The other phones in this room's voice connection and its locked mics, as a hook. */
 export function useLivePeers(roomId: string): Snapshot {
   return useSyncExternalStore(
@@ -530,6 +575,14 @@ export function onServerPoll(roomId: string, fn: () => void) {
   pollListeners.add(l);
   return () => void pollListeners.delete(l);
 }
+/** The server's packets of the room's game table; returns the unsubscribe. */
+export function onServerTable(roomId: string, fn: (raw: unknown) => void) {
+  const l = (r: string, raw: unknown) => {
+    if (r === roomId) fn(raw);
+  };
+  tableListeners.add(l);
+  return () => void tableListeners.delete(l);
+}
 /** The server says what happened to the room's Patron koltuğu; returns the unsubscribe. */
 export function onServerBoss(roomId: string, fn: (news: BossNews) => void) {
   const l = (r: string, news: BossNews) => r === roomId && fn(news);
@@ -550,6 +603,12 @@ export function onServerCouple(roomId: string, fn: (couple: ServerCouple) => voi
   const l = (r: string, c: ServerCouple) => r === roomId && fn(c);
   coupleListeners.add(l);
   return () => void coupleListeners.delete(l);
+}
+/** A gift moved this room's Dans Pisti (`from`: the sender's server id); returns the unsubscribe. */
+export function onServerDance(roomId: string, fn: (from: string, news: DanceNews) => void) {
+  const l = (r: string, from: string, news: DanceNews) => r === roomId && fn(from, news);
+  danceListeners.add(l);
+  return () => void danceListeners.delete(l);
 }
 /** The server says someone in this room looks different now (`user`: their server id); returns the unsubscribe. */
 export function onServerLook(roomId: string, fn: (user: string, look: Look) => void) {

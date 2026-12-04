@@ -231,7 +231,7 @@ async function applyOne(c, e, rules, changed) {
   if (e.source === 'gift' && (sets.act_a ?? d.act_a) && (sets.act_b ?? d.act_b) && d.xp_day === 0) await dayEvent(c, Number(b.id), day, rules);
 }
 
-/** Applies every queued event, 100 a transaction; then tells the levels reached. → how many were applied. */
+/** Applies every queued event, up to 100 a transaction; then tells the levels reached. → how many were applied. */
 export async function applyXp() {
   if (applying) return 0;
   applying = true;
@@ -241,19 +241,25 @@ export async function applyXp() {
     for (;;) {
       const changed = new Set();
       const touched = new Set();
-      const n = await tx(async (c) => {
+      const [n, more] = await tx(async (c) => {
         const r = await c.query('SELECT *, day::text AS day_s FROM relationship_xp_events WHERE granted IS NULL ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED');
+        let applied = 0;
         for (const e of r.rows) {
+          // A bond is written once a transaction, its later events wait for the next one: Postgres checks a row's keys
+          // again when this transaction wrote it before, which waits for the two people's accounts, while a gift or an
+          // end between them holds those and waits for the bond (a deadlock).
+          if (changed.has(Number(e.bond_id))) continue;
           await applyOne(c, e, rules, changed);
+          applied++;
           if (e.source !== 'task') touched.add(Number(e.bond_id));
         }
-        return r.rowCount;
+        return [applied, r.rowCount === 100 || applied < r.rowCount];
       });
       total += n;
       if (changed.size) await tellHearts([...changed], rules);
       // The shared tasks these points may have finished (relationship-life.mjs; a task's own points finish none).
       for (const id of touched) await checkTasks(id).catch((e) => console.error('relationship tasks', e.message));
-      if (n < 100) break;
+      if (!more) break;
     }
     return total;
   } finally {

@@ -48,6 +48,8 @@ const CATEGORY: Record<string, { icon: keyof typeof Ionicons.glyphMap; color: st
   rank: { icon: 'ribbon', color: '#7C2D12', label: 'Rütbe' },
   // Aile liderliğinin yayıncılık hakkı (server/api/family-streamer.mjs).
   streamer_rights: { icon: 'shield-checkmark', color: '#0F766E', label: 'Yayıncılık hakkı' },
+  // Every new withdrawal request, to its owner (server/api/withdraw.mjs): a security notice.
+  withdrawal: { icon: 'cash', color: '#15803D', label: 'Para çekme' },
 };
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();

@@ -1,7 +1,7 @@
 name: App checks
 
 # The app on every pull request: typecheck, lint and the tests, so a broken change shows before it is merged (preview.yml
-# runs the tests again on the default branch before it builds the web and the APK, and only then). The app's tests read
+# runs the same three again before it builds the web and the APK, and publishes nothing when one fails). The app's tests read
 # server modules too (the catalogs and rules the two sides share: server/api/catalog.mjs, stickers.mjs, *-rules.mjs…),
 # so a server change that could break them runs this as well. GitHub › Settings › Branches: make "App checks / check"
 # and "Server / test" required for the default branch, and nothing merges red.
@@ -9,6 +9,9 @@ on:
   pull_request:
     paths: ['app/**', 'server/api/*.mjs', '.github/workflows/app-check.yml']
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: app-check-${{ github.ref }}
@@ -23,8 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm

@@ -270,10 +270,25 @@ export async function addMember(c, id, uid, rank = 'uye', { actor = null, via = 
   }
 }
 
+/**
+ * A member's own rooms linked to family `id` come off it as their membership ends (left, put out, the family closed):
+ * the room is theirs, and a members-only gate of a family they are no longer in would stay on it with no way to lift
+ * it (family-rooms.mjs). `uid` null: every member's (the family closes).
+ */
+async function unlinkRoomsOf(c, id, uid, actor) {
+  const r = await c.query(
+    `DELETE FROM family_rooms fr USING rooms r WHERE r.id = fr.room_id AND fr.family_id = $1 AND ($2::uuid IS NULL OR r.owner = $2::uuid)
+     RETURNING fr.room_id, r.title`,
+    [id, uid],
+  );
+  for (const x of r.rows) await logFamily(c, id, 'room_unlinked', { actor, detail: { room: x.room_id, title: x.title ?? '', membershipEnded: true } });
+}
+
 /** Closes family `id` (locked by the caller): everyone out, requests, invites, links and offers gone, the row archived. */
 export async function closeFamily(c, id, reason, actor = null) {
   const left = (await c.query('DELETE FROM family_members WHERE family_id = $1 RETURNING user_id', [id])).rows.map((x) => x.user_id);
   for (const uid of left) await logFamily(c, id, 'left', { actor, target: uid, detail: { closed: reason } });
+  await unlinkRoomsOf(c, id, null, actor);
   await c.query('DELETE FROM family_requests WHERE family_id = $1', [id]);
   await c.query('DELETE FROM family_invites WHERE family_id = $1', [id]);
   await c.query('UPDATE family_invite_links SET revoked_at = now() WHERE family_id = $1 AND revoked_at IS NULL', [id]);
@@ -299,6 +314,7 @@ export async function leaveFamily(c, uid) {
   await endOffersOf(c, m.family_id, uid);
   await c.query('DELETE FROM family_members WHERE user_id = $1', [uid]);
   await logFamily(c, m.family_id, 'left', { actor: uid, target: uid });
+  await unlinkRoomsOf(c, m.family_id, uid, uid);
   if (m.rank === 'reis') {
     const next = await c.query(`SELECT user_id FROM family_members fm WHERE fm.family_id = $1 ORDER BY ${RANK_ORDER}, fm.joined_at LIMIT 1`, [m.family_id]);
     if (next.rowCount) {
@@ -813,6 +829,7 @@ export const familyRoutes = {
       // Members see that they were put out; why is the managers' (moderation stays out of the social history).
       await logFamily(c, id, 'removed', { actor: me.id, target: who });
       await logFamily(c, id, 'kicked', { actor: me.id, target: who, detail: { reason, rank: them.rank }, scope: 'manage' });
+      await unlinkRoomsOf(c, id, who, me.id);
       return f.name;
     });
     notify([who], { title: name, body: reason ? `Aileden çıkarıldın. Gerekçe: ${reason}` : 'Aileden çıkarıldın', data: { type: 'family_removed', family: String(id) } });

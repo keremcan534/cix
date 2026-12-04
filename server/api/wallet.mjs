@@ -13,9 +13,8 @@
 // diamonds count in the balance but can't be exchanged, sold or withdrawn; a store refund inside the lock
 // takes them back (jeton.mjs).
 import { HttpError, auth, db, env, move } from './core.mjs';
-import { topPoints, withOffsets } from './levels.mjs';
 import { assertUnderLimit, countSpent } from './spend-limit.mjs';
-import { TEST_ADMIN, withTopFor } from './test-admin.mjs';
+import { charmPointsOf as countedCharmOf } from './wealth-points.mjs';
 
 const lockHoursFrom = (v, days) => {
   const n = Number(v ?? days);
@@ -49,6 +48,8 @@ export const CHANNELS = {
   cantam: { label: 'Çanta hediyesi', lock: 'store' },
   // Not a coin lot: an agency assistant's share of the agency's commission (agency-lib.mjs settleAssistant).
   asistan: { label: 'Ajans asistanı payı', lock: 'store' },
+  // Not a coin lot: the part of a weekly host bonus that gifts still refundable paid for (host-bonus.mjs).
+  yayinci_bonus: { label: 'Haftalık yayıncı bonusu', lock: 'store' },
 };
 const lockOf = (channel) => LOCK_HOURS[CHANNELS[channel].lock];
 /** One channel for a ledger row: the lots' channel, or "mixed" when it used several. */
@@ -204,18 +205,11 @@ export async function charmPoints(c, userId) {
   return (await charmPointsOf(c, [userId])).get(userId) ?? 0;
 }
 
-/** charmPoints of many people in one query (other people's levels in lists, profiles.mjs): id → points. */
-export async function charmPointsOf(c, ids) {
-  const r = await c.query(
-    `SELECT user_id, coalesce(sum(amount), 0) AS n FROM ledger
-      WHERE user_id = ANY($1::uuid[]) AND currency = 'diamond' AND counterparty IS NOT NULL AND counterparty <> user_id AND (amount > 0 OR reason ~ '^İade:')
-      GROUP BY user_id`,
-    [ids],
-  );
-  // Less what level drops took off (levels-admin.mjs); test server: admins at the top level (test-admin.mjs).
-  const points = await withOffsets(c, 'charm', new Map(r.rows.map((x) => [x.user_id, Math.max(0, Number(x.n))])));
-  return TEST_ADMIN ? withTopFor(c, ids, points, topPoints('charm')) : points;
-}
+/**
+ * charmPoints of many people in one query (other people's levels in lists, profiles.mjs): id → points. Counted with
+ * Cömertlik as running totals (wealth-points.mjs levelPointsOf, COUNTED_CHARM), less level drops.
+ */
+export const charmPointsOf = (c, ids) => countedCharmOf(c, ids);
 
 /** An account's diamonds: all of them, those still locked, and those that may leave. */
 export async function diamondState(c, userId) {

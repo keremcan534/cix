@@ -46,6 +46,7 @@ import {
   notice,
   permsOn,
   rateView,
+  refusal,
   rowStatus,
   settingsAt,
   subsHidden,
@@ -53,7 +54,7 @@ import {
   usdOf,
   viewerOf,
 } from './agency-lib.mjs';
-import { levelName, levelView } from './agency-levels.mjs';
+import { levelName, levelView, memberCommission } from './agency-levels.mjs';
 import {
   HELD_MSG,
   LEAVE_MSG,
@@ -116,7 +117,7 @@ const dateParam = (v, dflt) => {
 const n = (v) => Number(v ?? 0);
 
 async function ctx(c, req) {
-  const u = await auth(req);
+  const u = await auth(req, { q: c });
   const acc = await accessOf(c, u);
   const { values: s } = await settingsAt(c);
   return { u, acc, s };
@@ -128,24 +129,51 @@ async function agencyFor(c, x, id, perm = null) {
   if (perm) await needAgency(c, x.acc, perm, a, x.s);
   // A parent agency doesn't look into its sub-agencies unless parent_sees_subs (agency-lib subsHidden).
   else if (!viewerOf(x.acc, a) || (viewerOf(x.acc, a) === 'parent' && !x.s.parent_sees_subs)) {
-    await audit(db, x.u.id, 'agency.view', 'agency', a.id, { result: 'denied' });
-    throw new HttpError(403, 'Bu ajans için yetkin yok');
+    throw await refusal(c, x.u.id, 'agency.view', 'agency', a.id, 'Bu ajans için yetkin yok');
   }
   return a;
 }
 
 /** Refuses (403) unless the centre is acting (agencies.manage): adding and approving agencies is the centre's. */
-async function byCentre(x, a) {
+async function byCentre(c, x, a) {
   if (x.acc.admin || x.acc.platform.has('agencies.manage')) return;
-  await audit(db, x.u.id, 'agencies.manage', 'agency', a.id, { result: 'denied' });
-  throw new HttpError(403, 'Alt ajansları yalnız yönetim ekler ve onaylar');
+  throw await refusal(c, x.u.id, 'agencies.manage', 'agency', a.id, 'Alt ajansları yalnız yönetim ekler ve onaylar');
 }
 
 /** Acting in an agency (never through the parent's view rights): own permissions only. */
 async function actIn(c, x, a, perm) {
   if (x.acc.agency.get(a.id)?.has(perm)) return;
-  await audit(db, x.u.id, perm, 'agency', a.id, { result: 'denied' });
-  throw new HttpError(403, 'Bu işlem için bu ajansta yetkin yok');
+  throw await refusal(c, x.u.id, perm, 'agency', a.id, 'Bu işlem için bu ajansta yetkin yok');
+}
+
+/**
+ * The agency of a payout action (`a`: its row, or its id from the request). A closed agency is nobody's to act in
+ * any more (accessOf leaves it out), but what it earned is still its owner's: its owner alone sees its payouts and
+ * asks for (or cancels) the last ones; its former team may still look (`check`, as before). Any other: `check`.
+ */
+async function payoutAgency(c, x, a, check, { look = false } = {}) {
+  const row = typeof a === 'object' && a !== null ? a : await agencyRow(c, uuid(a, 'ajans'));
+  if (row.status === 'closed') {
+    if (row.owner_id === x.u.id) return row;
+    if (!look) throw await refusal(c, x.u.id, 'payouts.request', 'agency', row.id, 'Kapatılan ajansın kalan kazancını yalnız ajansın sahibi isteyebilir');
+  }
+  await check(row);
+  return row;
+}
+
+/** The closed agencies `userId` owns that still owe them something (or have a payout open), with their balances. */
+async function closedOwned(userId) {
+  const r = await db.query(
+    `SELECT a.id, a.name, a.code, a.closed_at, EXISTS (SELECT 1 FROM agency_payouts p WHERE p.agency_id = a.id AND p.status IN ('pending', 'ready')) AS open
+       FROM agencies a WHERE a.owner_id = $1 AND a.status = 'closed' ORDER BY a.closed_at DESC NULLS LAST LIMIT 5`,
+    [userId],
+  );
+  const out = [];
+  for (const a of r.rows) {
+    const b = await balances(db, a.id);
+    if (b.available !== 0 || b.calculating !== 0 || a.open) out.push({ id: a.id, name: a.name, code: a.code, status: 'closed', closedAt: a.closed_at, available: b.available, calculating: b.calculating, openPayout: a.open });
+  }
+  return out;
 }
 
 const card = (a, s) => ({
@@ -251,10 +279,10 @@ export const INVITES_CLOSED = 'Ajanslar yayıncıya davet gönderemez. Yayıncı
 
 export const agencyRoutes = {
   // --- Streamer side ---
-  async 'GET /api/agency/me'(req) {
+  async 'GET /api/agency/me'(req, url) {
     const x = await ctx(db, req);
     const m = await db.query(
-      `SELECT m.*, a.name, a.code, a.level, a.parent_id, p.name AS parent_name FROM agency_streamers m JOIN agencies a ON a.id = m.agency_id
+      `SELECT m.*, a.name, a.code, a.level, a.parent_id, a.status AS agency_status, a.approved_at, a.created_at AS agency_created_at, p.name AS parent_name FROM agency_streamers m JOIN agencies a ON a.id = m.agency_id
          LEFT JOIN agencies p ON p.id = a.parent_id WHERE m.streamer_id = $1 AND m.ended_at IS NULL`,
       [x.u.id],
     );
@@ -268,13 +296,27 @@ export const agencyRoutes = {
     const names = await namesFor(db, tr.rows);
     const st = await streamerState(db, x.u.id, x.s);
     const p = x.s.streamer_policy;
+    const mr = m.rows[0];
+    // My agency's commission this week, only for ?commission=1 (Yayıncı Merkezi; the Ben tab and older apps read
+    // this route often and don't use it). Kept per agency for a minute (memberCommission); none while not approved.
+    const wantRate = url?.searchParams.get('commission') === '1';
+    const commission =
+      wantRate && mr && (mr.agency_status === 'approved' || mr.agency_status === 'suspended')
+        ? await memberCommission(db, { id: mr.agency_id, approved_at: mr.approved_at, created_at: mr.agency_created_at }, x.s)
+        : null;
     return {
       // The streamer rules as they apply to me, so the app shows what is possible (the server checks again).
       // deviceTaken: another account on this phone is its streamer (owners, 26 Nov 2026): the app shows no "Yayıncı ol".
       streamer: { eligible: st.eligible, gender: st.gender, held: st.held, pickUntil: st.pickUntil, pickDays: p.pick_days, canLeave: p.can_leave, womenOnly: p.women_only, womanVerifyNeeded: !!st.womanNeeded, deviceTaken: !!st.taken },
       membership: m.rowCount
         ? // parentName: never (owners, 25 Nov 2026: a referral agency shows no parent); kept null for older apps.
-          { agency: { id: m.rows[0].agency_id, name: m.rows[0].name, code: m.rows[0].code, level: m.rows[0].level, parentName: null }, joinedAt: m.rows[0].joined_at, method: m.rows[0].method }
+          {
+            agency: { id: m.rows[0].agency_id, name: m.rows[0].name, code: m.rows[0].code, level: m.rows[0].level, parentName: null },
+            joinedAt: m.rows[0].joined_at,
+            method: m.rows[0].method,
+            // Added Dec 2026, only with ?commission=1: { rate 0–1, name of the level or null } (null: none), paid on top of my diamonds.
+            ...(wantRate && { commission }),
+          }
         : null,
       requests: reqs.rows.map((r) => ({ id: Number(r.id), kind: r.kind, method: r.method, agency: { id: r.agency_id, name: r.agency_name, code: r.code }, note: r.note, createdAt: r.created_at })),
       transfer: tr.rowCount ? transferView(tr.rows[0], names) : null,
@@ -282,6 +324,9 @@ export const agencyRoutes = {
       platform: [...x.acc.platform],
       // My agency assistant card (agency-assistants.mjs): my share, my code, what I earned; null if I never was one.
       assistant: await myAssistant(db, x.u.id),
+      // My closed agencies with money still to pay (or a payout open): their owner asks for the last payout (POST
+      // /api/agency/payouts/request). A new field: older apps never read it.
+      closedAgencies: await closedOwned(x.u.id),
     };
   },
 
@@ -814,7 +859,7 @@ export const agencyRoutes = {
     return tx(async (c) => {
       const x = await ctx(c, req);
       const parent = await agencyRow(c, uuid(b.parentId, 'üst ajans'), true);
-      await byCentre(x, parent);
+      await byCentre(c, x, parent);
       await checkCanFoundSub(c, parent, x.s);
       const a = await insertAgency(c, b, { parent, owner: b.owner ? uuid(b.owner, 'yönetici') : null, actor: x.u.id, status: 'draft', pendingWith: null, screen: x.u });
       if (b.submit === true) await submitAgency(c, a, x.u.id);
@@ -829,7 +874,7 @@ export const agencyRoutes = {
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
       if (a.status !== 'draft' || !a.parent_id) throw new HttpError(409, 'Yalnızca taslak alt ajans başvurusu gönderilebilir');
       const parent = await agencyRow(c, a.parent_id, true);
-      await byCentre(x, parent);
+      await byCentre(c, x, parent);
       await checkCanFoundSub(c, parent, x.s);
       await submitAgency(c, a, x.u.id);
       return { agency: card(await agencyRow(c, a.id), x.s) };
@@ -863,7 +908,7 @@ export const agencyRoutes = {
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
       if (a.status !== 'pending' || a.pending_with !== 'parent') throw new HttpError(409, 'Bu başvuru üst ajans kararı beklemiyor');
       const parent = await agencyRow(c, a.parent_id, true);
-      await byCentre(x, parent);
+      await byCentre(c, x, parent);
       if (b.approve === true) await submitAgency(c, a, x.u.id);
       else {
         const note = await said(opt(b.note, 300, 'Not'), x, 'agency.sub_decide');
@@ -947,7 +992,7 @@ export const agencyRoutes = {
   // --- Payouts ---
   async 'GET /api/agency/payouts'(req, url) {
     const x = await ctx(db, req);
-    const a = await agencyFor(db, x, url.searchParams.get('id'), 'reports.commission');
+    const a = await payoutAgency(db, x, url.searchParams.get('id'), (a) => agencyFor(db, x, a.id, 'reports.commission'), { look: true });
     const p = await db.query('SELECT * FROM agency_payouts WHERE agency_id = $1 ORDER BY id DESC LIMIT 50', [a.id]);
     const h = p.rowCount ? await db.query('SELECT * FROM agency_payout_history WHERE payout_id = ANY($1::bigint[]) ORDER BY id', [p.rows.map((r) => r.id)]) : { rows: [] };
     return {
@@ -975,26 +1020,36 @@ export const agencyRoutes = {
     return tx(async (c) => {
       const x = await ctx(c, req);
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
-      await actIn(c, x, a, 'payouts.request');
+      await payoutAgency(c, x, a, (a) => actIn(c, x, a, 'payouts.request'));
       const r0 = ref(b.ref);
       const same = await c.query('SELECT * FROM agency_payouts WHERE agency_id = $1 AND ref = $2', [a.id, r0]);
       if (same.rowCount) return { payout: { id: Number(same.rows[0].id), amount: d4(same.rows[0].amount), status: same.rows[0].status }, replay: true };
-      if (a.status !== 'approved') throw new HttpError(403, 'Askıdaki veya kapalı ajans ödeme talep edemez');
+      // A closed agency's owner may still ask for what it earned (its last payout): no minimum, the same approval and
+      // payment by two people. A suspended one waits.
+      const closed = a.status === 'closed';
+      if (a.status !== 'approved' && !closed) throw new HttpError(403, 'Askıdaki ajans ödeme talep edemez');
       // Canlı ayarlar › Kimlik doğrulama: the owner's ID check first (streamer-rule.mjs).
       await assertOwnerId(c, a.owner_id);
       if (!x.s.payout_policy.currencies.includes(b.currency)) bad(`Para birimi: ${x.s.payout_policy.currencies.join(', ')}`);
       if (await playMoneyOn(c)) throw new HttpError(409, PLAY_PAYOUT);
       const open = await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id]);
       if (open.rowCount) throw new HttpError(409, 'Sonuçlanmamış bir ödeme talebin var');
-      // Only earnings of closed periods that no payout has claimed; claimed in the same statement's lock.
-      const rows = await c.query('SELECT l.id, l.amount FROM agency_ledger l JOIN agency_periods ap ON ap.period = l.period WHERE l.agency_id = $1 AND l.payout_id IS NULL FOR UPDATE OF l', [a.id]);
+      // Only earnings of closed periods that no payout has claimed; claimed in the same statement's lock. A closed agency
+      // earns nothing more to pay back a debt from, so every unclaimed negative row (a reversal written into the open
+      // period, agency-admin.mjs commissions/reverse, agency-levels.mjs correctSettledWeek) is netted into its claim now.
+      const rows = await c.query(
+        `SELECT l.id, l.amount FROM agency_ledger l LEFT JOIN agency_periods ap ON ap.period = l.period
+          WHERE l.agency_id = $1 AND l.payout_id IS NULL AND (ap.period IS NOT NULL OR ($2 AND l.amount < 0)) FOR UPDATE OF l`,
+        [a.id, closed],
+      );
       const total = d4(rows.rows.reduce((s, l) => s + Number(l.amount), 0));
+      if (total <= 0 && closed) throw new HttpError(409, 'Ödenebilir kazanç yok: geri alınan kayıtlar düşülünce ödenecek bir şey kalmıyor');
       if (total <= 0) throw new HttpError(409, 'Ödenebilir kazanç yok (dönem kapanınca ödenebilir olur)');
-      if (total < x.s.payout_policy.min_diamonds) throw new HttpError(409, `Ödeme alt limiti ${x.s.payout_policy.min_diamonds.toLocaleString('tr-TR')} elmas`);
+      if (!closed && total < x.s.payout_policy.min_diamonds) throw new HttpError(409, `Ödeme alt limiti ${x.s.payout_policy.min_diamonds.toLocaleString('tr-TR')} elmas`);
       const p = await c.query('INSERT INTO agency_payouts (agency_id, ref, amount, usd, currency, requested_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [a.id, r0, total, usdOf(total), b.currency, x.u.id]);
       await c.query('UPDATE agency_ledger SET payout_id = $1 WHERE id = ANY($2::bigint[])', [p.rows[0].id, rows.rows.map((l) => l.id)]);
       await c.query("INSERT INTO agency_payout_history (payout_id, from_status, to_status, actor_id) VALUES ($1, NULL, 'pending', $2)", [p.rows[0].id, x.u.id]);
-      await audit(c, x.u.id, 'payout.request', 'payout', p.rows[0].id, { after: { amount: total, currency: b.currency } });
+      await audit(c, x.u.id, 'payout.request', 'payout', p.rows[0].id, { after: { amount: total, currency: b.currency, ...(closed && { closedAgency: true }) } });
       return { payout: { id: Number(p.rows[0].id), amount: total, usd: usdOf(total), status: 'pending' }, replay: false };
     });
   },
@@ -1004,7 +1059,7 @@ export const agencyRoutes = {
     return tx(async (c) => {
       const x = await ctx(c, req);
       const a = await agencyRow(c, uuid(b.id, 'ajans'));
-      await actIn(c, x, a, 'payouts.request');
+      await payoutAgency(c, x, a, (a) => actIn(c, x, a, 'payouts.request'));
       const p = await c.query("SELECT * FROM agency_payouts WHERE id = $1 AND agency_id = $2 AND status = 'pending' FOR UPDATE", [b.payoutId, a.id]);
       if (!p.rowCount) throw new HttpError(404, 'İptal edilebilir talep bulunamadı');
       await payoutStep(c, p.rows[0], 'cancelled', x.u.id, 'Ajans iptal etti');
@@ -1088,10 +1143,7 @@ export const agencyRoutes = {
       const x = await ctx(c, req);
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
       if (!a.parent_id || !['approved', 'suspended'].includes(a.status)) throw new HttpError(409, 'Yalnızca açık bir alt ajans kapatılabilir');
-      if (!x.acc.agency.get(a.id)?.has('transfers.manage')) {
-        await audit(db, x.u.id, 'sub.close', 'agency', a.id, { result: 'denied' });
-        throw new HttpError(403, 'Bu işlem için yetkin yok');
-      }
+      if (!x.acc.agency.get(a.id)?.has('transfers.manage')) throw await refusal(c, x.u.id, 'sub.close', 'agency', a.id, 'Bu işlem için yetkin yok');
       const t = await openTransfer(c, { kind: 'sub_close', agencyId: a.id, fromId: a.id, toId: a.parent_id, needs: ['center'], mode: 'free', reason: await said(text(b.reason, 3, 500, 'Gerekçe'), x, 'agency.sub_close', 'reason'), ref: ref(b.ref), actor: x.u.id });
       return { transfer: transferView(t, await namesFor(c, [t])) };
     });

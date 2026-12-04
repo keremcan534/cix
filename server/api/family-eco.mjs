@@ -13,6 +13,7 @@
 //   POST /api/family/monument/seen { stage }     → { ok }
 //   GET  /api/admin/families/items               → { items }            (admin, panel)
 //   POST /api/admin/families/items { id, … }     → { item }             (add or change a piece)
+//   POST /api/admin/families/items/delete { item }  → { deleted, families, members }  (taken back everywhere)
 //   POST /api/admin/families/items/grant  { id, item, reason } → { ok }
 //   POST /api/admin/families/items/revoke { id, item, reason } → { ok }
 //   GET  /api/admin/families/monument?id=        → { seasons }
@@ -42,7 +43,7 @@ export const KIND_NAME = { badge: 'Rozet', frame: 'Çerçeve', chat_theme: 'Sohb
 let catalog = new Map();
 let readAt = 0;
 async function loadCatalog() {
-  const r = await db.query('SELECT * FROM family_items ORDER BY sort, id');
+  const r = await db.query('SELECT * FROM family_items WHERE deleted_at IS NULL ORDER BY sort, id');
   catalog = new Map(r.rows.map((x) => [x.id, x]));
   readAt = Date.now();
 }
@@ -373,7 +374,7 @@ export const familyEcoRoutes = {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name, description = EXCLUDED.description, art = EXCLUDED.art, colors = EXCLUDED.colors,
            source = EXCLUDED.source, requirement = EXCLUDED.requirement, days = EXCLUDED.days, keeps = EXCLUDED.keeps, active = EXCLUDED.active, sort = EXCLUDED.sort,
-           updated_by = EXCLUDED.updated_by, updated_at = now() RETURNING *`,
+           updated_by = EXCLUDED.updated_by, updated_at = now(), deleted_at = NULL, deleted_by = NULL RETURNING *`,
         [t.id, t.kind, t.scope, t.name, t.description, t.art, t.colors, t.source, t.requirement, t.days, t.keeps, t.active, t.sort, a.id],
       );
       await audit(c, a, before ? 'family.item_edit' : 'family.item_add', null, { item: t.id, before: itemView(before), after: itemView(r.rows[0]) }, req);
@@ -381,6 +382,29 @@ export const familyEcoRoutes = {
     });
     await loadCatalog();
     return { item: itemView(row) };
+  },
+
+  // A piece deleted (owners, 4 Dec 2026): out of the catalog, taken back from every family and member and taken off
+  // wherever it was worn, in one transaction; its row stays (deleted_at) for the history that names it. Adding a piece
+  // of the same id later brings it back, owned by nobody.
+  async 'POST /api/admin/families/items/delete'(req) {
+    const a = await admin(req);
+    const b = await readJson(req);
+    if (typeof b.item !== 'string' || !b.item) throw new HttpError(400, 'Geçersiz parça');
+    const out = await tx(async (c) => {
+      const before = (await c.query('SELECT * FROM family_items WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [b.item])).rows[0];
+      if (!before) throw new HttpError(404, 'Bu parça yok');
+      const fams = await c.query('UPDATE family_owned SET revoked_at = now(), revoked_by = $2 WHERE item = $1 AND revoked_at IS NULL RETURNING family_id', [b.item, a.id]);
+      const mems = await c.query('UPDATE family_member_owned SET revoked_at = now() WHERE item = $1 AND revoked_at IS NULL RETURNING user_id', [b.item]);
+      const off = "(SELECT COALESCE(jsonb_object_agg(k, v), '{}') FROM jsonb_each_text(equipped) e(k, v) WHERE v <> $1)";
+      await c.query(`UPDATE families SET equipped = ${off} WHERE equipped IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_each_text(equipped) e(k, v) WHERE v = $1)`, [b.item]);
+      await c.query(`UPDATE family_members SET equipped = ${off} WHERE equipped IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_each_text(equipped) e(k, v) WHERE v = $1)`, [b.item]);
+      await c.query('UPDATE family_items SET deleted_at = now(), deleted_by = $2, active = false, updated_by = $2, updated_at = now() WHERE id = $1', [b.item, a.id]);
+      await audit(c, a, 'family.item_delete', null, { item: b.item, before: itemView(before), families: fams.rowCount, members: mems.rowCount }, req);
+      return { families: fams.rowCount, members: mems.rowCount };
+    });
+    await loadCatalog();
+    return { deleted: true, ...out };
   },
 
   async 'POST /api/admin/families/items/grant'(req) {

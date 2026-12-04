@@ -20,13 +20,13 @@
 // (RoomService over Twirp, LIVEKIT_API_URL), so nobody stays in with a token they already had.
 import crypto from 'node:crypto';
 
-import { HttpError, UUID, auth, blockedBetween, db, env, filesOut, readRaw } from './core.mjs';
+import { HttpError, LIVE_SANCTION, UUID, auth, blockedBetween, db, env, filesOut, readRaw } from './core.mjs';
 import { privacyOf } from './privacy.mjs';
 import { roomEntered } from './referrals.mjs';
 import { eventJoined, eventRoomFinished } from './events.mjs';
 import { connectionEnded, roomEnded, sessionsEnded, trackPublished, trackUnpublished } from './media-minutes.mjs';
 import { leftVoiceRoom, mayStay, refreshRoomMetaSoon, voiceAccess, voiceRoomStarted } from './rooms.mjs';
-import { voiceGrant } from './sanctions.mjs';
+import { applyVoice, voiceGrant, voicePermission } from './sanctions.mjs';
 import { noteRoomVisit } from './room-rank.mjs';
 import { coupleEntered } from './relationship-room.mjs';
 
@@ -111,6 +111,13 @@ async function onEvent(e) {
         await removeFromVoice(room, who);
         break;
       }
+      // The token they joined with may be from before a mute, a members-only mic or the room's layout change (a held
+      // token, or one LiveKit renewed): what they may do now goes on the connection. Never fails the webhook.
+      // The signed webhook says how they are connected when it carries their permission; else LiveKit is asked.
+      if (room.startsWith('oda-')) {
+        const p = e.participant?.permission ? peerOf(e.participant) : undefined;
+        await applyVoice(who, room, { onlyIfMore: true, p }).catch((err) => console.error('livekit join grant', room, String(err).slice(0, 200)));
+      }
       // A reconnect keeps the first join time, so the time in the room isn't cut short.
       await db.query('INSERT INTO room_presence (room, identity, sid) VALUES ($1, $2, $3) ON CONFLICT (room, identity) DO UPDATE SET sid = EXCLUDED.sid', [room, who, sid]);
       presenceChanged(room);
@@ -178,8 +185,21 @@ export async function roomService(method, body, grant) {
 }
 
 /**
- * Who is in a voice room now, with their mic (`seat` attribute: "0"–"99", missing or "" = not on a mic) and DJ modu. null
- * when LIVEKIT_API_URL isn't set; throws when LiveKit can't be reached.
+ * One person as LiveKit lists them: their mic (`seat` attribute: "0"–"99", missing or "" = not on a mic), DJ modu (dj:
+ * dj-live.mjs writes the attribute; a phone can write its own too, so callers check who may), whether they joined
+ * with a seat-bound token (seats: GET /token?seats=1, which can't write its own attributes, so its seat is the
+ * server's) and their permission now.
+ */
+const peerOf = (p) => ({
+  identity: String(p.identity ?? ''),
+  seat: /^\d{1,2}$/.test(p.attributes?.seat ?? '') ? Number(p.attributes.seat) : null,
+  dj: p.attributes?.dj === '1',
+  seats: p.attributes?.seats === '1',
+  permission: p.permission ?? null,
+});
+
+/**
+ * Who is in a voice room now (peerOf). null when LIVEKIT_API_URL isn't set; throws when LiveKit can't be reached.
  */
 export async function voiceParticipants(room) {
   if (!env.LIVEKIT_API_URL) return null;
@@ -192,8 +212,35 @@ export async function voiceParticipants(room) {
   if (r.status === 404) return [];
   if (!r.ok) throw new Error(`livekit ListParticipants ${r.status}`);
   const j = await r.json();
-  // dj: in DJ modu now (dj-live.mjs writes the attribute; a phone can write its own too, so callers check who may).
-  return (j.participants ?? []).map((p) => ({ identity: String(p.identity ?? ''), seat: /^\d{1,2}$/.test(p.attributes?.seat ?? '') ? Number(p.attributes.seat) : null, dj: p.attributes?.dj === '1' }));
+  return (j.participants ?? []).map(peerOf);
+}
+
+/** One person in a voice room now (peerOf); null when they aren't there or LIVEKIT_API_URL isn't set. Throws when LiveKit can't be reached. */
+export async function participantOf(room, identity) {
+  if (!env.LIVEKIT_API_URL) return null;
+  const r = await fetch(`${env.LIVEKIT_API_URL.replace(/\/$/, '')}/twirp/livekit.RoomService/GetParticipant`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${liveKitJwt({ video: { roomAdmin: true, room } }, 60)}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ room, identity }),
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`livekit GetParticipant ${r.status}`);
+  return peerOf(await r.json());
+}
+
+/**
+ * Puts someone on mic `seat` (null: off the mic), as their `seat` attribute, which their phone follows. Someone who
+ * joined with a seat-bound token (seats) gets the right to speak with it and loses it off the mic; an older app's
+ * connection keeps its permission (it writes its own seat, and would otherwise stay silent on its next mic). `p`:
+ * the person as LiveKit listed them, if known. False when they aren't in the room; throws when LiveKit can't be reached.
+ */
+export async function writeSeat(room, identity, seat, p = undefined) {
+  const peer = p ?? (await participantOf(room, identity));
+  if (!peer) return false;
+  const attributes = { seat: seat === null ? '' : String(seat) };
+  const permission = peer.seats ? await voicePermission(identity, room, { ...peer, seat }) : undefined;
+  return roomService('UpdateParticipant', { room, identity, attributes, ...(permission && { permission }) }, { roomAdmin: true, room });
 }
 
 /**
@@ -323,6 +370,14 @@ export const roomPacket = (room, packet) =>
     (e) => (console.error('livekit SendData', packet?.type, room, String(e).slice(0, 200)), false),
   );
 
+/** The same to only these people of the room (their ids): what the others must not read (a hand of cards, tables.mjs). */
+export const roomPacketTo = (room, people, packet) =>
+  roomService(
+    'SendData',
+    { room, data: Buffer.from(filesOut(JSON.stringify(packet))).toString('base64'), kind: 'RELIABLE', destination_identities: people },
+    { roomAdmin: true, room },
+  ).catch((e) => (console.error('livekit SendData to', packet?.type, room, String(e).slice(0, 200)), false));
+
 /**
  * The server rooms (`oda-…`) a person's voice is in now: room_presence, and, because LiveKit's webhooks may not reach
  * us (then room_presence stays empty), every open room LiveKit says they are in (GetParticipant answers 404 for a room
@@ -342,6 +397,35 @@ export function announceRoom(room) {
   const data = Buffer.from(JSON.stringify({ type: 'room' })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData room', room, String(e).slice(0, 200)));
 }
+/**
+ * What the participant_joined and room_started webhooks enforce, done without them (when they don't reach us, or were
+ * missed while the API restarted): LiveKit lets anyone in with a token they still hold (or one it renewed for them).
+ * A closed server room or a 1v1 call that isn't live any more, started again that way, ends (so an ended paid call
+ * can't go on unbilled); someone kicked or blacklisted from a room, or banned from the app, recently enough to still
+ * hold a token is taken out again.
+ */
+async function voiceSweep() {
+  const open = (await listVoiceRooms(5_000)).map((x) => x.name);
+  const oda = open.filter((n) => /^oda-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(n));
+  const calls = open.filter((n) => /^call-\d{1,18}$/.test(n));
+  const keep = new Set();
+  if (oda.length) for (const x of (await db.query('SELECT id::text FROM rooms WHERE id = ANY($1::uuid[]) AND closed_at IS NULL', [oda.map((n) => n.slice(4))])).rows) keep.add(`oda-${x.id}`);
+  if (calls.length) for (const x of (await db.query("SELECT id::text FROM calls WHERE id = ANY($1::bigint[]) AND status = 'live'", [calls.map((n) => n.slice(5))])).rows) keep.add(`call-${x.id}`);
+  for (const n of [...oda, ...calls]) if (!keep.has(n)) await deleteVoiceRoom(n);
+  // A token lives TOKEN_TTL seconds from when it was given or renewed: bans younger than that and a margin.
+  const recent = TOKEN_TTL + 15 * 60;
+  const live = oda.filter((n) => keep.has(n));
+  if (!live.length) return;
+  const banned = await db.query(
+    `SELECT 'oda-' || room_id::text AS room, user_id::text AS identity FROM room_bans
+      WHERE room_id = ANY($1::uuid[]) AND created_at > now() - make_interval(secs => $2) AND (until IS NULL OR until > now())`,
+    [live.map((n) => n.slice(4)), recent],
+  );
+  for (const x of banned.rows) await removeFromVoice(x.room, x.identity);
+  const gone = await db.query(`SELECT DISTINCT s.user_id::text AS identity FROM user_sanctions s WHERE s.sanction_type = 'account_ban' AND ${LIVE_SANCTION} AND s.start_at > now() - make_interval(secs => $1)`, [recent]);
+  for (const x of gone.rows) for (const n of [...live, ...calls.filter((c) => keep.has(c))]) await removeFromVoice(n, x.identity);
+}
+
 if (env.LIVEKIT_API_URL) {
   const run = () => cleanup().catch((e) => console.error('presence cleanup', String(e).slice(0, 200)));
   // PRESENCE_SWEEP_MS: tests run it often; otherwise 30 s after start, then every 10 minutes.
@@ -349,6 +433,9 @@ if (env.LIVEKIT_API_URL) {
   const ms = Number.isFinite(every) && every >= 100 ? every : 10 * 60_000;
   setTimeout(run, Math.min(ms, 30_000)).unref();
   setInterval(run, ms).unref();
+  // VOICE_SWEEP_MS: closed rooms, ended calls and recent bans every minute (tests run it often).
+  const sweepMs = Number(env.VOICE_SWEEP_MS);
+  setInterval(() => voiceSweep().catch((e) => console.error('voice sweep', String(e).slice(0, 200))), Number.isFinite(sweepMs) && sweepMs >= 100 ? sweepMs : 60_000).unref();
 }
 
 /**
@@ -384,19 +471,34 @@ export const liveRoutes = {
     // A family's members-only room (family-rooms.mjs, Aile Faz 2): only its members and the room's own staff.
     if (room.startsWith('oda-')) await (await import('./family-rooms.mjs')).familyRoomGate(room.slice(4), u);
     // The identity is the signed-in account, never a value from the request, so nobody can join as someone else.
-    // Microphone, and the camera for a Video layout's camera seats (görüntülü yuva; the app sends it only from one).
-    // No screen share.
-    // canUpdateOwnMetadata: each phone shows which mic it sits on as its own participant attribute (app lib/live).
-    // A mute (sanctions.mjs) takes the mic (voice) or room chat (text) away; seat and role stay as they are.
+    // Microphone, and the camera only in a Video layout (its görüntülü yuva; the app sends it only from one). No screen
+    // share. A mute (sanctions.mjs) takes the mic (voice) or room chat (text) away; seat and role stay as they are.
+    // Two kinds of token. An older app's (no `seats`): the mic whenever no mute stops it, and canUpdateOwnMetadata, as
+    // each such phone writes which mic it sits on as its own `seat` attribute (app lib/live). A seat-bound one (seats=1,
+    // sent by an app that takes its mic through POST /api/rooms/seat take): no mic and no attributes of its own; the
+    // server gives the mic with a seat (writeSeat) and takes it back with it. VOICE_SEATS=all makes every token
+    // seat-bound (once Zorunlu sürüm has taken the older apps off), VOICE_SEATS=0 none (the way back).
     const g = await voiceGrant(u.id, room);
-    const video = { room, roomJoin: true, canPublish: g.canPublish, canPublishSources: ['microphone', 'camera'], canSubscribe: true, canPublishData: g.canPublishData, canUpdateOwnMetadata: true };
+    const seats = room.startsWith('oda-') && env.VOICE_SEATS !== '0' && (env.VOICE_SEATS === 'all' || url.searchParams.get('seats') === '1');
+    const video = {
+      room,
+      roomJoin: true,
+      canPublish: seats ? false : g.canPublish,
+      canPublishSources: g.camera ? ['microphone', 'camera'] : ['microphone'],
+      canSubscribe: true,
+      canPublishData: g.canPublishData,
+      canUpdateOwnMetadata: !seats,
+    };
     const via = await followedVia(room, u, url.searchParams.get('via'));
     // Dinamik oda sıralaması: a visit to this owner's room (room-rank.mjs: "Tekrar gelen"). Best effort.
     if (room.startsWith('oda-')) await noteRoomVisit(room.slice(4), u.id);
-    const token = liveKitJwt({ sub: u.id, name: u.name, video, ...(via && { attributes: { via } }) }, TOKEN_TTL);
+    // `seats` as an attribute the connection can't change: the server knows which kind it is (live.mjs peerOf).
+    const attributes = { ...(via && { via }), ...(seats && { seats: '1' }) };
+    const token = liveKitJwt({ sub: u.id, name: u.name, video, ...(Object.keys(attributes).length && { attributes }) }, TOKEN_TTL);
     // The room's metadata (seat color, locked mics, layout, queue) written again for whoever joins (rooms.mjs).
     refreshRoomMetaSoon(room);
-    return { token, ttl: TOKEN_TTL, canPublish: g.canPublish, canChat: g.canPublishData, via };
+    // seats: true only when the token is seat-bound (an older server never says so; an older app reads no such field).
+    return { token, ttl: TOKEN_TTL, canPublish: g.canPublish, canChat: g.canPublishData, via, ...(seats && { seats: true }) };
   },
 
   async 'POST /api/livekit/webhook'(req) {

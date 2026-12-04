@@ -6,8 +6,10 @@
 //   GET  /api/family/rooms                  → { rooms, mine }   (my family's: linked rooms, then the leader's open room;
 //                                           mine: my own open room { id, title, linked: here|other|none } or null)
 //   POST /api/family/rooms/link   { room, kind } → { rooms }   (Aile yetkileri: rooms; only a room I own, open)
-//   POST /api/family/rooms/unlink { room }  → { rooms }   (the one who linked it, the room's owner, or a rank above them)
+//   POST /api/family/rooms/unlink { room }  → { rooms }   (the one who linked it, the room's owner, or a rank above them;
+//                                           the owner also from another family or none, for a link left behind)
 //
+// A member's links end with their membership (families.mjs unlinkRoomsOf: they leave, are put out, the family closes).
 // The members-only gate (familyRoomGate) runs where a voice token is given (live.mjs GET /token): someone outside the
 // family is refused with the family's name; the room's owner, its admins and staff always come in.
 import { HttpError, auth, db, readJson, tx } from './core.mjs';
@@ -111,9 +113,15 @@ export const familyRoomRoutes = {
     const me = await auth(req);
     const b = await readJson(req);
     if (typeof b.room !== 'string' || !UUIDISH.test(b.room)) throw new HttpError(400, 'Geçersiz oda');
-    const id = await myFamily(me.id);
+    // The room's owner takes their own room off whichever family holds it, theirs or not (a link left from a family
+    // they are no longer in, or one since closed); anyone else only within their own family.
+    const held = (await db.query('SELECT fr.family_id FROM family_rooms fr JOIN rooms r ON r.id = fr.room_id WHERE fr.room_id = $1 AND r.owner = $2', [b.room, me.id])).rows[0];
+    const mine = await myMembership(me.id);
+    if (!held && !mine) throw new HttpError(403, 'Bir ailede değilsin');
+    const id = Number(held ? held.family_id : mine.family_id);
     await tx(async (c) => {
-      await lockFamily(c, id);
+      // The family's row, closed or not (lockFamily refuses a closed one), so links of its rooms change one at a time.
+      if (!(await c.query('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [id])).rowCount) throw new HttpError(404, 'Bu aile artık yok');
       const link = (await c.query('SELECT fr.linked_by, r.owner, r.title, fm.rank AS linker_rank FROM family_rooms fr JOIN rooms r ON r.id = fr.room_id LEFT JOIN family_members fm ON fm.user_id = fr.linked_by AND fm.family_id = fr.family_id WHERE fr.room_id = $1 AND fr.family_id = $2', [b.room, id])).rows[0];
       if (!link) throw new HttpError(404, 'Bu oda ailene bağlı değil');
       if (link.linked_by !== me.id && link.owner !== me.id) {
@@ -123,6 +131,7 @@ export const familyRoomRoutes = {
       await c.query('DELETE FROM family_rooms WHERE room_id = $1', [b.room]);
       await logFamily(c, id, 'room_unlinked', { actor: me.id, detail: { room: b.room, title: link.title ?? '' } });
     });
-    return { rooms: await familyRooms(id) };
+    // My own family's rooms, as before (none when I have no family).
+    return { rooms: mine ? await familyRooms(Number(mine.family_id)) : [] };
   },
 };

@@ -1,0 +1,103 @@
+// What floats over the room, each in its own piece over a cell (lib/cell): the flying gifts, the effect on the stage, the
+// repeat wheel, and the chat's lines. A gift tap changes several of them a few times a second; each draws only itself,
+// not the room with its mics and sheets.
+import { memo, useMemo, type ComponentProps } from 'react';
+import { useWindowDimensions } from 'react-native';
+
+import { AnimPlay } from '@/components/fx/anim-player';
+import { GiftBursts, GiftFlights, type Burst, type Flight, type Point } from '@/components/fx/gift-flight';
+import { GiftShowFx } from '@/components/fx/gift-show';
+import { GiftVideoFx, type giftVideoOf } from '@/components/fx/video-fx';
+import { ChatFeed } from '@/components/room/chat-feed';
+import { GiftCombo } from '@/components/room/gift-combo';
+import { GiftAnimation, type ChatMsg } from '@/components/room/parts';
+import { RocketShow } from '@/components/room/room-rocket';
+import type { Animation } from '@/data/animations';
+import type { GiftShow } from '@/data/gift-shows';
+import { ME, userById, type Gift } from '@/data/mock';
+import { useCell, type Cell } from '@/lib/cell';
+import { cueCount, cueTo, type Stage } from '@/lib/fx-queue';
+import { giftById, useLiveCatalog } from '@/lib/live/catalog-live';
+import { mentionsIn, type MentionMark } from '@/lib/mention-chip';
+import type { RocketPlay } from '@/lib/rocket-stage';
+
+/** A global gift sent in another room: its people as announced (one may be hidden); it plays without sound. */
+type AwayNames = { from: string; to: string };
+/**
+ * What a stage cue (lib/fx-queue) draws: a gift's video, a big gift's show, the other gifts' pop, a full-screen Hareketli,
+ * the Oda roketi's launch and winners (lib/rocket-stage).
+ */
+export type StagePlay =
+  | { kind: 'video'; gift: Gift; media: NonNullable<ReturnType<typeof giftVideoOf>>; away?: AwayNames }
+  | { kind: 'show'; gift: Gift; show: GiftShow; away?: AwayNames }
+  | { kind: 'pop'; gift: Gift; away?: AwayNames }
+  | { kind: 'anim'; anim: Animation; origin: Point | null }
+  | RocketPlay;
+/** The repeat wheel's send (components/room/gift-combo): this gift, this count, to each of these people. */
+export type ComboSpec = { giftId: string; to: string[]; each: number };
+export type Combo = ComboSpec & { count: number; key: number };
+
+/** The show in the middle before a send's copies fly, and the copies on their way to the seats. */
+export const GiftAir = memo(function GiftAir({ bursts, flights }: { bursts: Cell<Burst[]>; flights: Cell<Flight[]> }) {
+  const b = useCell(bursts);
+  const f = useCell(flights);
+  return (
+    <>
+      {b.length > 0 && <GiftBursts bursts={b} onDone={(k) => bursts.set((l) => l.filter((x) => x.key !== k))} />}
+      {f.length > 0 && <GiftFlights flights={f} onDone={(k) => flights.set((l) => l.filter((x) => x.key !== k))} />}
+    </>
+  );
+});
+
+/** The effect on the stage (lib/fx-queue): one at a time, each to its end. */
+export const StageFx = memo(function StageFx({ stage, muted, still, lite, onDone }: { stage: Cell<Stage<StagePlay>>; muted: boolean; still: boolean; lite: boolean; onDone: (key: string) => void }) {
+  const cue = useCell(stage, nowOf);
+  const win = useWindowDimensions();
+  if (!cue) return null;
+  const p = cue.payload;
+  const done = () => onDone(cue.key);
+  if (p.kind === 'anim') return <AnimPlay key={cue.key} anim={p.anim} origin={p.origin} screen={win} lite={lite} onDone={done} />;
+  if (p.kind === 'rocket') return <RocketShow key={cue.key} news={p.news} then={p.paid} still={still} muted={muted} onDone={done} />;
+  const to = cueTo(cue);
+  const play = {
+    key: cue.key,
+    gift: p.gift,
+    fromName: p.away ? p.away.from : cue.from === 'me' ? ME.name : userById(cue.from).name,
+    toText: p.away ? p.away.to : to.length > 1 ? `${to.length} kişi` : to[0] === 'me' ? ME.name : to[0] ? userById(to[0]).name : '',
+    count: cueCount(cue),
+  };
+  if (p.kind === 'video') return <GiftVideoFx key={cue.key} media={p.media} fromName={play.fromName} toText={play.toText} giftName={p.gift.name} count={play.count} muted={muted || !!p.away} onDone={done} />;
+  if (p.kind === 'show') return <GiftShowFx key={cue.key} show={p.show} play={play} lite={lite} onDone={done} />;
+  return <GiftAnimation key={cue.key} gift={p.gift} onDone={done} />;
+});
+const nowOf = (s: Stage<StagePlay>) => s.now;
+/** Something big plays (not a standard gift's pop): Dans Pisti waits for it. */
+export const bigFxOn = (s: Stage<StagePlay>) => !!s.now && s.now.payload.kind !== 'pop';
+
+/** The repeat wheel after a send. Its price follows the live catalog. */
+export const ComboWheel = memo(function ComboWheel({ combo, onPress, onExpire }: { combo: Cell<Combo | null>; onPress: () => void; onExpire: () => void }) {
+  const c = useCell(combo);
+  useLiveCatalog();
+  const gift = c ? giftById(c.giftId) : undefined;
+  if (!c || !gift) return null;
+  return (
+    <GiftCombo
+      key={`gift-${c.giftId}-${c.to.join()}-${c.each}`}
+      giftId={c.giftId}
+      emoji={gift.emoji}
+      name={gift.name}
+      price={gift.price * c.each * c.to.length}
+      count={c.count}
+      restartKey={c.key}
+      onPress={onPress}
+      onExpire={onExpire}
+    />
+  );
+});
+
+/** The room's chat over its lines. `mentions`: only the unseen lines still in the feed (a line buffered offline joins it later). */
+export function RoomFeed({ feed, mentions, ...rest }: { feed: Cell<ChatMsg[]>; mentions: MentionMark[] } & Omit<ComponentProps<typeof ChatFeed>, 'messages' | 'mentions'>) {
+  const messages = useCell(feed);
+  const chips = useMemo(() => (mentions.length ? mentionsIn(mentions, new Set(messages.map((m) => m.id))) : mentions), [mentions, messages]);
+  return <ChatFeed {...rest} messages={messages} mentions={chips} />;
+}

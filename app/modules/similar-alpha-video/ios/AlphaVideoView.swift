@@ -17,6 +17,11 @@ public final class AlphaVideoView: ExpoView {
   var paused = false
   var muted = true
   var restartKey = 0
+  /** A loop that follows music (the app's Dans Pisti): its speed (0: not set) and where it should be (see Android). */
+  var speed = 0.0
+  var syncPos = 0.0
+  var syncAt = 0.0
+  private var appliedSyncAt = 0.0
 
   private let player = AVPlayer()
   private let playerLayer = AVPlayerLayer()
@@ -87,6 +92,24 @@ public final class AlphaVideoView: ExpoView {
       player.pause()
     } else {
       player.play()
+      follow()
+    }
+  }
+
+  /** Keeps the loop where the music is: `syncPos` seconds of itself at `syncAt` (epoch ms), at `speed`. */
+  private func follow() {
+    guard speed > 0, let item = player.currentItem else { return }
+    let length = CMTimeGetSeconds(item.duration)
+    guard length.isFinite, length > 0 else { return }
+    player.rate = Float(speed)
+    guard syncAt > 0, syncAt != appliedSyncAt else { return }
+    appliedSyncAt = syncAt
+    let wrap = { (s: Double) -> Double in (s.truncatingRemainder(dividingBy: length) + length).truncatingRemainder(dividingBy: length) }
+    let target = wrap(syncPos + (Date().timeIntervalSince1970 - syncAt / 1000) * speed)
+    var off = wrap(CMTimeGetSeconds(player.currentTime()) - target)
+    if off > length / 2 { off -= length }
+    if abs(off) > 0.09 {
+      player.seek(to: CMTime(seconds: wrap(target + 0.06 * speed), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
   }
 
@@ -165,6 +188,7 @@ public final class AlphaVideoView: ExpoView {
       if self.loop {
         self.player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
         self.player.play()
+        if self.speed > 0 { self.player.rate = Float(self.speed) }
       } else {
         self.ended = true
         self.onEnd(["at": Date().timeIntervalSince1970 * 1000])

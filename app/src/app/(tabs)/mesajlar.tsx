@@ -29,6 +29,7 @@ import { liveMode, message, oneOnOneOpen, toLocal, toServer, useServerRoomList }
 import { clearLiveCalls, moreLiveCalls, useLiveCallLog, useLiveHearts } from '@/lib/live/call-log';
 import { useLiveFollowers } from '@/lib/live/friends';
 import { useMyServerAgency } from '@/lib/live/me-stats';
+import { usePresenceVersion } from '@/lib/presence';
 import { agencyScreensHidden } from '@/lib/me-view';
 import { loadPair } from '@/lib/live/one-on-one';
 import { Photo } from '@/components/photo';
@@ -51,7 +52,7 @@ const TABS: { key: Tab; label: string }[] = [
 // each row shows the heart's level in its look (components/heart-level) and its points.
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'Hepsi' },
-  { key: 'intimacy', label: 'Yakınlık' },
+  { key: 'intimacy', label: 'Sıcaklık' },
   { key: 'online', label: 'Çevrimiçi' },
   { key: 'today', label: 'Bugün' },
 ];
@@ -100,7 +101,9 @@ export default function MessagesScreen() {
   const styles = useStyles();
   const tabStrip = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  // Conversations (blocked users hidden), then the active chip filter.
+  // Conversations (blocked users hidden), then the active chip filter. Who is online comes from the server's
+  // conversation list (lib/presence); a change there redraws the list.
+  const presence = usePresenceVersion();
   const live = liveMode();
   const visibleConvs = conversations.filter((c) => !blocked.has(c.userId));
   const lastOf = (c: Conversation) => c.messages[c.messages.length - 1];
@@ -267,6 +270,7 @@ export default function MessagesScreen() {
       {tab === 'messages' && (
         <FlatList
           data={convs}
+          extraData={presence}
           keyExtractor={(c) => c.id}
           ListHeaderComponent={messagesHeader}
           contentContainerStyle={{ paddingBottom: 24 }}
@@ -510,7 +514,7 @@ function FriendRow({ friend }: { friend: Friend }) {
           {u.vip && <VipBadge />}
         </View>
         <Text style={styles.last} numberOfLines={1}>
-          <Text style={{ color: u.online ? semantic.actionText : colors.textDim }}>{u.online ? 'Çevrimiçi' : 'Çevrimdışı'}</Text>
+          <Text style={{ color: u.online ? semantic.successText : colors.textDim }}>{u.online ? 'Çevrimiçi' : 'Çevrimdışı'}</Text>
           {' · Karşılıklı takip'}
         </Text>
       </View>

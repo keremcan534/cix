@@ -60,7 +60,8 @@ import {
   userId,
 } from './core.mjs';
 import { accessOf, permsOn, settingsAt } from './agency-lib.mjs';
-import { deleteVoiceRoom, openVoiceRooms, removeFromVoice, roomService } from './live.mjs';
+import { isPanelActor } from './panel.mjs';
+import { deleteVoiceRoom, openVoiceRooms, participantOf, removeFromVoice, roomService } from './live.mjs';
 import { whoIs } from './public-no.mjs';
 
 export const TYPES = Object.keys(SANCTION_LABEL);
@@ -119,6 +120,13 @@ const PANEL_SANCTION_PERMS = { 'app.sanctions_full': ROLE_PERMS.admin, 'app.sanc
  * the app's own Yönetim. Their sanctions need no evidence (Güncelleme 8); they alone approve one given without it.
  */
 export const isSuper = (u) => (u?.panel ? u.panel.role === 'super_admin' : u?.role === 'admin');
+
+/**
+ * The role `u` acts with in sanctions (rank, and the rank a sanction is given with). A finance panel user's account
+ * is an admin here, but one whose panel role gives only a moderator's sanctions (no 'app.sanctions_full') acts as a
+ * moderator, so the rank and issuer rules hold for them as for the app's moderators (audit authz#3).
+ */
+export const sanctionRole = (u) => (u?.panel && Array.isArray(u.panel.perms) && !u.panel.perms.includes('app.sanctions_full') ? 'moderator' : u.role);
 
 export async function permsOf(u) {
   if (u.panel && Array.isArray(u.panel.perms)) return new Set(u.panel.perms.flatMap((p) => PANEL_SANCTION_PERMS[p] ?? []));
@@ -345,39 +353,73 @@ const roomUuid = (name) => /^oda-([0-9a-f-]{36})$/.exec(name)?.[1] ?? null;
 export async function voiceGrant(uid, roomName) {
   const room = roomUuid(roomName);
   const mutes = await liveMutes(uid);
-  const mic = room && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(room) ? await micAllowed(room, uid) : true;
-  return { canPublish: mic && !mutes.some((s) => STOPS.room_voice(s, room)), canPublishData: !mutes.some((s) => STOPS.room_text(s, room)) };
+  const r = room && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(room) ? await roomRights(room, uid) : { mic: true, camera: true };
+  // camera: only a Video layout has camera seats (app data/room-layouts: every one of them is `video-…`; the app sends a
+  // camera only from one of their görüntülü yuva), so elsewhere no connection may send one.
+  return { canPublish: r.mic && !mutes.some((s) => STOPS.room_voice(s, room)), canPublishData: !mutes.some((s) => STOPS.room_text(s, room)), camera: r.camera };
 }
-async function micAllowed(roomId, uid) {
+async function roomRights(roomId, uid) {
   const r = await db.query(
-    `SELECT r.owner, r.rules->>'micPermission' AS perm,
+    `SELECT r.owner, r.rules->>'micPermission' AS perm, r.layout_id,
             EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id::text = $2) AS admin,
             EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = r.id AND m.user_id::text = $2 AND m.status = 'member') AS member
        FROM rooms r WHERE r.id = $1`,
     [roomId, uid],
   );
   const x = r.rows[0];
-  return !x || x.perm !== 'members' || x.owner === uid || x.admin || x.member;
+  return { mic: !x || x.perm !== 'members' || x.owner === uid || x.admin || x.member, camera: !x || videoLayout(x.layout_id) };
+}
+/** Whether a room layout has camera seats (app data/room-layouts: the Video mode's layouts, all `video-…`). */
+export const videoLayout = (id) => typeof id === 'string' && id.startsWith('video-');
+
+/**
+ * The permission a voice connection in `room` has now. `p`: the person as LiveKit has them (live.mjs peerOf: seat,
+ * seats). A connection made with a seat-bound token (seats, GET /token?seats=1) speaks only while the server has it
+ * on a mic and never writes its own name or attributes; any other (older apps) as before: the mic whenever no mute
+ * or members-only mic stops it, and its own `seat` attribute.
+ */
+export async function voicePermission(uid, room, p) {
+  const g = await voiceGrant(uid, room);
+  const speak = !p?.seats || (p.seat !== null && p.seat !== undefined);
+  return {
+    canSubscribe: true,
+    canPublish: g.canPublish && speak,
+    canPublishData: g.canPublishData,
+    canPublishSources: g.camera ? ['MICROPHONE', 'CAMERA'] : ['MICROPHONE'],
+    canUpdateMetadata: !p?.seats,
+  };
+}
+/** Whether LiveKit's `cur` permission lets the connection do anything `want` doesn't (unset sources: all of them). */
+function exceeds(cur, want) {
+  if (!cur) return false;
+  const sources = Array.isArray(cur.canPublishSources) ? cur.canPublishSources.map((x) => String(x).toUpperCase()) : [];
+  const camera = sources.length === 0 || sources.includes('CAMERA') || sources.includes('1');
+  return (!!cur.canPublish && !want.canPublish) || (!!cur.canPublishData && !want.canPublishData) || (!!cur.canUpdateMetadata && !want.canUpdateMetadata) || (!!cur.canPublish && camera && !want.canPublishSources.includes('CAMERA'));
+}
+/**
+ * Puts `uid`'s permission now on their connection in voice room `room` (LiveKit replaces the whole permission, so
+ * every field is sent; seat and other attributes stay). `onlyIfMore`: only when the connection has more than that (a
+ * reconnect with a token from before a mute). `p`: the person as LiveKit listed them (else asked). False when they
+ * aren't in the room; throws when LiveKit can't be reached.
+ */
+export async function applyVoice(uid, room, { onlyIfMore = false, p = undefined } = {}) {
+  const peer = p ?? (await participantOf(room, uid));
+  if (!peer) return false;
+  const want = await voicePermission(uid, room, peer);
+  if (onlyIfMore && !exceeds(peer.permission, want)) return true;
+  return roomService('UpdateParticipant', { room, identity: uid, permission: want }, { roomAdmin: true, room });
 }
 
 /**
  * Applies the person's current permissions to every voice room they are in now (a mute started, was lifted or
- * ran out). LiveKit replaces the whole permission, so every field is sent; the mic seat (an attribute) stays.
- * The rooms are the ones LiveKit has open now as well as room_presence: when LiveKit's webhooks don't reach
- * us, room_presence is empty and a mute would otherwise only bite at the next token. A room the person isn't
- * in answers 404, which changes nothing.
+ * ran out). The rooms are the ones LiveKit has open now as well as room_presence: when LiveKit's webhooks don't reach
+ * us, room_presence is empty and a mute would otherwise only bite at the next token. Rooms the person isn't in
+ * (LiveKit answers 404) are left alone.
  */
 export async function refreshVoice(uid) {
   const r = await db.query('SELECT room FROM room_presence WHERE identity = $1', [uid]);
   const rooms = new Set([...r.rows.map((x) => x.room), ...(await openVoiceRooms()).filter((n) => roomUuid(n))]);
-  for (const room of rooms) {
-    const g = await voiceGrant(uid, room);
-    await roomService(
-      'UpdateParticipant',
-      { room, identity: uid, permission: { canSubscribe: true, canPublish: g.canPublish, canPublishData: g.canPublishData, canPublishSources: ['MICROPHONE', 'CAMERA'], canUpdateMetadata: true } },
-      { roomAdmin: true, room },
-    ).catch((e) => console.error('livekit UpdateParticipant', room, String(e).slice(0, 200)));
-  }
+  for (const room of rooms) await applyVoice(uid, room).catch((e) => console.error('livekit UpdateParticipant', room, String(e).slice(0, 200)));
 }
 
 /** Every minute: voice permissions of people whose mute just ran out come back without anyone asking. */
@@ -398,6 +440,15 @@ export const startSanctionSweep = () => {
 };
 export const stopSanctionSweep = () => (clearInterval(sweepTimer), (sweepTimer = null));
 
+/**
+ * Takes a banned person out of every voice room they are in: room_presence and, because LiveKit's webhooks may not
+ * reach us (room_presence then stays empty), every room LiveKit has open (a room they aren't in answers 404).
+ */
+async function outOfVoice(uid) {
+  const r = await db.query('SELECT room FROM room_presence WHERE identity = $1', [uid]);
+  for (const room of new Set([...r.rows.map((x) => x.room), ...(await openVoiceRooms())])) await removeFromVoice(room, uid);
+}
+
 /** What starting a sanction does right away. */
 async function takeEffect(s) {
   if (s.sanction_type === 'account_ban') {
@@ -405,17 +456,13 @@ async function takeEffect(s) {
     await db.query('UPDATE account_bans SET sessions_ended = $2 WHERE sanction_id = $1', [s.id, n.rowCount]);
     const rooms = await db.query('UPDATE rooms SET closed_at = now() WHERE owner = $1 AND closed_at IS NULL RETURNING id', [s.user_id]);
     for (const x of rooms.rows) await deleteVoiceRoom(`oda-${x.id}`);
-    const calls = await db.query('SELECT room FROM room_presence WHERE identity = $1', [s.user_id]);
-    for (const x of calls.rows) await removeFromVoice(x.room, s.user_id);
+    await outOfVoice(s.user_id);
   } else if (s.sanction_type === 'device_ban') {
     // Sessions opened on that device (any account), and the account's own sessions from before devices were
     // recorded (they could be on it). Those people leave their voice rooms.
     const n = await db.query('DELETE FROM sessions WHERE device_id = $1 OR (user_id = $2 AND device_id IS NULL) RETURNING user_id', [s.device_registry_id, s.user_id]);
     await db.query('UPDATE device_bans SET sessions_ended = $2 WHERE sanction_id = $1', [s.id, n.rowCount]);
-    for (const uid of new Set(n.rows.map((x) => x.user_id))) {
-      const calls = await db.query('SELECT room FROM room_presence WHERE identity = $1', [uid]);
-      for (const x of calls.rows) await removeFromVoice(x.room, uid);
-    }
+    for (const uid of new Set(n.rows.map((x) => x.user_id))) await outOfVoice(uid);
   } else {
     await refreshVoice(s.user_id);
   }
@@ -510,7 +557,8 @@ export async function liftSanction(actor, s, why) {
     why,
   ]);
   if (!r.rowCount) throw new HttpError(409, 'Bu yaptırım zaten kaldırılmış');
-  await audit(db, { actor: actor.id, role: actor.role, action: 'lift', sanction: s.id, target: s.user_id, device: s.device_registry_id, detail: { reason: why, wasLive: live(s) } });
+  // room: a room mute's room, so the room's Moderasyon geçmişi (room-modlog.mjs) lists its lifting too.
+  await audit(db, { actor: actor.id, role: actor.role, action: 'lift', sanction: s.id, target: s.user_id, device: s.device_registry_id, detail: { reason: why, wasLive: live(s), ...(s.room_id ? { room: s.room_id } : {}) } });
   if (MUTES.includes(s.sanction_type)) await refreshVoice(s.user_id);
   return sanctionRow(db, s.id);
 }
@@ -533,15 +581,26 @@ export async function policyStep(uid, reason) {
 }
 
 /**
- * Reports: once SANCTION_AUTO_REPORTS different people (default 3) report the same account inside a day, the
- * category's policy step is applied by the system, at most once a day per account. A step marked auto that is a
- * mute starts at once; anything else (bans, steps that need approval) waits for a person. Never fails the report.
+ * Reports: once SANCTION_AUTO_REPORTS different people (default 3) report the same account (or a message it sent
+ * them) inside a day, the category's policy step is applied by the system, at most once a day per account. A step
+ * marked auto that is a mute starts at once; anything else (bans, steps that need approval) waits for a person.
+ * Never fails the report.
  */
 const REPORT_REASON = { 'Taciz / hakaret': 'harassment', 'Uygunsuz içerik': 'inappropriate', 'Uygunsuz görüntü': 'inappropriate', Dolandırıcılık: 'fraud', 'Sahte profil': 'fake_account' };
 export async function autoFromReports(target, reasonText) {
   if (!UUID.test(target) || !(AUTO_REPORTS > 0)) return null;
+  // A direct message its recipient reported counts against its sender (report_messages, social.mjs POST /api/report).
   const n = Number(
-    (await db.query("SELECT count(DISTINCT reporter) AS n FROM reports WHERE target_type = 'user' AND target_id = $1 AND created_at > now() - interval '1 day'", [target])).rows[0].n,
+    (
+      await db.query(
+        `SELECT count(DISTINCT reporter) AS n FROM (
+           SELECT reporter FROM reports WHERE target_type = 'user' AND target_id = $1 AND created_at > now() - interval '1 day'
+           UNION ALL
+           SELECT r.reporter FROM report_messages x JOIN reports r ON r.id = x.report_id WHERE x.sender = $1::uuid AND r.created_at > now() - interval '1 day'
+         ) t`,
+        [target],
+      )
+    ).rows[0].n,
   );
   if (n < AUTO_REPORTS) return null;
   // The contact filter's own automatic mutes (contactStrike) don't count here.
@@ -729,7 +788,7 @@ const appealView = (a) => ({
 async function staffTarget(me, uid) {
   const t = (await db.query('SELECT id, role FROM users WHERE id = $1 AND deleted_at IS NULL', [uid])).rows[0];
   if (!t) throw new HttpError(404, 'Kullanıcı bulunamadı');
-  if ((RANK[t.role] ?? 0) >= (RANK[me.role] ?? 0)) {
+  if ((RANK[t.role] ?? 0) >= (RANK[sanctionRole(me)] ?? 0)) {
     await audit(db, { actor: me.id, role: me.role, action: 'apply', target: uid, result: 'denied', detail: { why: 'rank' } });
     throw new HttpError(403, 'Kendi yetki seviyende veya üstündeki birine yaptırım uygulayamazsın');
   }
@@ -771,13 +830,16 @@ const LIFT_REFUSED = {
  * rank it was given with, or the giver's role now if higher). A refusal is audited and answers 403.
  */
 export async function mayLift(me, s) {
-  const mine = RANK[me.role] ?? 0;
+  const role = sanctionRole(me);
+  const mine = RANK[role] ?? 0;
   const roles = await db.query('SELECT id, role FROM users WHERE id = ANY($1::uuid[])', [[s.user_id, s.created_by].filter(Boolean)]);
   const roleOf = (id) => roles.rows.find((x) => x.id === id)?.role;
-  const issuer = Math.max(ISSUER_RANK[s.created_role] ?? 0, s.created_by ? (RANK[roleOf(s.created_by)] ?? 0) : 0);
+  // A panel user's account is an admin whatever their panel role: for them the rank given with counts.
+  const giver = s.created_by && !isPanelActor(s.created_by) ? (RANK[roleOf(s.created_by)] ?? 0) : 0;
+  const issuer = Math.max(ISSUER_RANK[s.created_role] ?? 0, giver);
   let why = null;
   if (s.user_id === me.id) why = 'self';
-  else if (me.role !== 'admin' && (RANK[roleOf(s.user_id)] ?? 0) >= mine) why = 'rank';
+  else if (role !== 'admin' && (RANK[roleOf(s.user_id)] ?? 0) >= mine) why = 'rank';
   else if (issuer > mine) why = 'issuer';
   if (!why) return;
   await audit(db, { actor: me.id, role: me.role, action: 'lift', sanction: s.id, target: s.user_id, result: 'denied', detail: { why } });
@@ -876,6 +938,11 @@ export const sanctionRoutes = {
   async 'POST /api/admin/sanctions'(req) {
     const me = await auth(req);
     const perms = await permsOf(me);
+    // Someone with no sanction permission at all is refused (and the try recorded) before the body is checked.
+    if (!perms.size) {
+      await audit(db, { actor: me.id, role: me.role, action: 'apply', result: 'denied', detail: { why: 'no_permission' } });
+      throw new HttpError(403, 'Yetkili hesabı gerekli');
+    }
     const b = await readJson(req, 40_000);
     if (!TYPES.includes(b.type)) throw new HttpError(400, 'Geçersiz yaptırım türü');
     const target = await staffTarget(me, userId(b.user));
@@ -912,7 +979,7 @@ export const sanctionRoutes = {
     if (!description && !note) throw new HttpError(400, 'Gerekçe zorunlu: kullanıcıya gösterilecek gerekçe veya iç not yaz');
     const deviceIds = type === 'device_ban' ? (Array.isArray(b.deviceIds) ? b.deviceIds.map((x) => idOf(x, 'cihaz')) : []) : [];
     const rows = await applySanction(
-      { id: me.id, role: me.role === 'admin' ? 'admin' : 'moderator' },
+      { id: me.id, role: sanctionRole(me) === 'admin' ? 'admin' : 'moderator' },
       {
         user: target.id,
         type,

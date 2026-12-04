@@ -8,22 +8,46 @@ import { Pressable, View } from 'react-native';
 import { Text } from '@/components/text';
 import { Button, Card } from '@/components/ui';
 import { agencyNet, fmtD, fmtDate, fmtUsd, runAction, usdOf, type Me } from '@/lib/agency-net';
+import { canAskPayout, pickPayoutAgency, pickPayoutAgencies, type PayoutPick } from '@/lib/agency-payout-pick';
 import { liveMode } from '@/lib/live';
 import { makeStyles, useTheme } from '@/theme';
 
 type Payouts = Awaited<ReturnType<typeof agencyNet.payouts>>;
 
-/** The agency whose payouts I may ask for: one I own, else one whose team gave me the right (approved or suspended). */
+/** The agency whose payouts I may ask for: one I own, else one whose team gave me the right (approved or suspended),
+ *  else a closed agency of mine with money left (its last payout). lib/agency-payout-pick. */
 export function payoutAgencyOf(me: Me | null) {
-  if (!me) return null;
-  const ok = (a: Me['agencies'][number]) => (a.status === 'approved' || a.status === 'suspended') && (a.viewer === 'owner' || (a.viewer === 'staff' && a.perms.includes('payouts.request')));
-  return me.agencies.find((a) => a.viewer === 'owner' && ok(a)) ?? me.agencies.find(ok) ?? null;
+  return pickPayoutAgency(me);
 }
 
+/** One card per agency: the open one, and each closed agency of mine with money left (its last payout). */
 export function AgencyPayoutCard() {
+  const [picks, setPicks] = useState<PayoutPick[]>([]);
+  useEffect(() => {
+    if (!liveMode()) return;
+    let alive = true;
+    agencyNet
+      .me()
+      .then((m) => {
+        if (alive) setPicks(pickPayoutAgencies(m));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return (
+    <>
+      {picks.map((p) => (
+        <OnePayoutCard key={p.id} agency={p} />
+      ))}
+    </>
+  );
+}
+
+function OnePayoutCard({ agency }: { agency: PayoutPick }) {
   const s = useStyles();
   const { colors } = useTheme();
-  const [agency, setAgency] = useState<{ id: string; name: string; status: string } | null>(null);
   const [d, setD] = useState<Payouts | null>(null);
   const [currency, setCurrency] = useState('');
   const load = (id: string) =>
@@ -32,24 +56,11 @@ export function AgencyPayoutCard() {
       .then(setD)
       .catch(() => {});
   useEffect(() => {
-    if (!liveMode()) return;
-    let alive = true;
-    agencyNet
-      .me()
-      .then((m) => {
-        const a = payoutAgencyOf(m);
-        if (!alive || !a) return;
-        setAgency({ id: a.id, name: a.name, status: a.status });
-        void load(a.id);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
-  if (!agency || !d) return null;
+    void load(agency.id);
+  }, [agency.id]);
+  if (!d) return null;
   const cur = currency || d.policy.currencies[0] || 'USD';
-  const enough = d.balances.available >= d.policy.min_diamonds;
+  const enough = canAskPayout(agency, d.balances.available, d.policy.min_diamonds);
   const open = d.payouts.filter((p) => p.status === 'pending' || p.status === 'approved').slice(0, 3);
   return (
     <Card style={{ gap: 10 }}>
@@ -76,10 +87,14 @@ export function AgencyPayoutCard() {
         title="Ödeme talep et"
         variant="money"
         icon="cash-outline"
-        disabled={!enough || agency.status !== 'approved'}
+        disabled={!enough}
         onPress={() => runAction(false, () => agencyNet.requestPayout(agency.id, cur), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.', () => void load(agency.id))}
       />
-      <Text style={s.dim}>En az {fmtD(d.policy.min_diamonds)} elmas ({fmtUsd(usdOf(d.policy.min_diamonds))}). Haftalık kazanılmış, henüz ödenmemiş komisyonun tamamı istenir.</Text>
+      {agency.closed ? (
+        <Text style={s.dim}>Ajansın kapatıldı. Kapanmadan önce kazandığın komisyonun son ödemesini isteyebilirsin; alt limit yok. Hesaplanan kısım dönem kapanınca eklenir.</Text>
+      ) : (
+        <Text style={s.dim}>En az {fmtD(d.policy.min_diamonds)} elmas ({fmtUsd(usdOf(d.policy.min_diamonds))}). Haftalık kazanılmış, henüz ödenmemiş komisyonun tamamı istenir.</Text>
+      )}
       {open.map((p) => (
         <Text key={p.id} style={s.dim}>
           {fmtDate(p.requestedAt)} · {fmtD(p.amount)} elmas · {p.statusLabel}

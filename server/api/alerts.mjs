@@ -4,9 +4,16 @@
 //
 //   disk_low            free space on / under ALERT_DISK_FREE_PCT % (15)
 //   errors_5xx          more than ALERT_5XX_15M server errors (5xx) in the last 15 minutes (20)
-//   finance_sync_stale  FINANCE_API_KEY is set but the last good round is older than 15 minutes (or never)
+//   finance_sync_stale  FINANCE_API_KEY is set but the last good round is older than 15 minutes (or never), or the
+//                       rounds run but something has waited unsent longer than ALERT_FINANCE_LAG_MIN minutes (the
+//                       stale minutes by default): the oldest ledger row not read or event queued (finance-sync.mjs)
 //   finance_sync_failed events the finance panel refused are waiting (finance_sync_failed)
 //   refunds_high        more than ALERT_REFUNDS_1H store refunds in the last hour (3)
+//   refund_unrecovered  a store refund in the last ALERT_REFUND_LOSS_H hours (24) left diamonds with the people the
+//                       coins were gifted to (their lock had opened): the details name the payer and those earners
+//   refund_sync_stale   GOOGLE_SERVICE_ACCOUNT is set but the Google Play refund check (refunds.mjs) is off
+//                       (GOOGLE_VOIDED_POLL_MIN=0) or hasn't finished a round in 3 intervals since the API started
+//   refund_sync_failed  the last Google Play refund round failed, or a refund in it did (store_refund_sync.last_error)
 //   diamonds_spike      one account received more than ALERT_DIAMONDS_1H diamonds in the last hour (500.000)
 //   test_topups_high    more than ALERT_TEST_TOPUP_1H coins of test top-ups in the last hour (500.000; not the
 //                       test server's own admin fill, index.mjs fillTestAdmin)
@@ -18,8 +25,16 @@
 //                       on the accounts touched since migration 071, and this uses the last finished run
 //   verify_minor        an ID check (verify.mjs) says the person is under 18 and staff haven't decided it yet: the
 //                       account should be closed (an 18+ app; docs/YUZ_DOGRULAMA.md)
+//   report_minor        someone reported an account as under 18 and staff haven't handled the report yet (the
+//                       panel's report queue): an 18+ app, looked at before other reports
 //   family_suspicious   unlooked-at suspicious family activity reached Canlı ayarlar family_guard_alert (20;
 //                       family-guard.mjs; the panel's Aileler › Şüpheli)
+//   support_ai_limit    Destek's AI is on and its total or today's limit is spent: general questions wait for staff too
+//                       (support-ai.mjs; raise the limit or switch it off in Canlı ayarlar › Destek)
+//   support_ai_failing  Destek's AI is on but paused: the API refused the key, the credit is used up, or calls keep failing
+//   payout_two_person_off  the agency payouts' two-person rule (agency settings payout_policy.two_person) was switched
+//                       off (from on) in the last 24 hours: whoever approves a payout may then mark it paid too; a
+//                       later save of the policy while it stays off raises nothing again
 //   alerts_error        the checks themselves failed (see the API log)
 //
 // The checks read the last hour of the ledger, so the public answer is computed at most once a minute
@@ -28,17 +43,22 @@ import { live } from './live-settings.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import fs from 'node:fs';
 
-import { HttpError, auth, db, env } from './core.mjs';
+import { HttpError, auth, db, env, longJob } from './core.mjs';
 import { MAIL_DAILY, mailFailing, mailProviders } from './mail.mjs';
-import { checkMoney, moneyCheckFrom } from './money-check.mjs';
+import { checkMoney, moneyCheckState, moneyMark } from './money-check.mjs';
 import { lastFailures, recent5xx } from './reporting.mjs';
+import { VOIDED_ROUND_MS } from './refunds.mjs';
+import { feedLag } from './finance-sync.mjs';
+import { supportAiState } from './support-ai.mjs';
 
 const num = (v, d) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
 const T = {
   diskFreePct: num(env.ALERT_DISK_FREE_PCT, 15),
   errors15m: num(env.ALERT_5XX_15M, 20),
   financeStaleMin: num(env.ALERT_FINANCE_STALE_MIN, 15),
+  financeLagMin: num(env.ALERT_FINANCE_LAG_MIN, num(env.ALERT_FINANCE_STALE_MIN, 15)),
   refunds1h: num(env.ALERT_REFUNDS_1H, 3),
+  refundLossH: num(env.ALERT_REFUND_LOSS_H, 24),
   diamonds1h: num(env.ALERT_DIAMONDS_1H, 500_000),
   testTopup1h: num(env.ALERT_TEST_TOPUP_1H, 500_000),
   mailQuotaPct: num(env.ALERT_MAIL_QUOTA_PCT, 80),
@@ -46,22 +66,51 @@ const T = {
 };
 const CACHE_MS = num(env.ALERT_CACHE_S, 60) * 1000;
 const FINANCE_ON = !!env.FINANCE_API_KEY;
+const STARTED = Date.now();
 
-// The money checks read every touched account's whole ledger: never in the health answer's path. A run starts when
-// the last one is MONEY_CHECK_MIN old; the alerts use the last finished run (none yet right after a start).
-let money = { at: null, ms: 0, since: 0, problems: [], error: null };
+// The money checks never run in the health answer's path. A run starts when the last one is MONEY_CHECK_MIN old; the
+// alerts use the last finished run (none yet right after a start). An hourly run reads what was written since the
+// last clean run (money-check.mjs `after`, money_check_from.window_from); once every MONEY_CHECK_FULL_H hours (and
+// until a first clean run) it reads the whole watched part, as every run did before. A run that finds a problem
+// doesn't move the window on, so the problem shows again on every run until it is fixed.
+const FULL_H = num(env.MONEY_CHECK_FULL_H, 24);
+let money = { at: null, ms: 0, since: 0, after: null, full: true, problems: [], error: null };
 let moneyRun = null;
-async function runMoney(since) {
+async function runMoney({ since, after = null, keep = false }) {
   const started = Date.now();
   let r;
-  try {
-    r = { problems: await checkMoney(db, { since }), error: null };
-  } catch (e) {
-    console.error('money check failed', e.message);
-    r = { problems: [], error: e.message };
+  let mark = null;
+  const c = await db.connect().catch((e) => ({ failed: e }));
+  if (c.failed) r = { problems: [], error: c.failed.message };
+  else {
+    try {
+      mark = await moneyMark(c);
+      // A read-only transaction without the pool's statement limit (core.mjs PG_LIMITS): the full run may take long.
+      await c.query('BEGIN READ ONLY');
+      await longJob(c);
+      r = { problems: await checkMoney(c, { since, after }), error: null };
+      await c.query('COMMIT');
+    } catch (e) {
+      await c.query('ROLLBACK').catch(() => {});
+      r = { problems: [], error: e.message };
+    } finally {
+      c.release();
+    }
   }
+  if (r.error) console.error('money check failed', r.error);
   if (r.problems.length) console.error(`money check: ${r.problems.map((p) => `${p.code} ${p.count}`).join(', ')}`);
-  return { at: new Date().toISOString(), ms: Date.now() - started, since, ...r };
+  if (keep && mark && !r.error && !r.problems.length) {
+    await db
+      .query('UPDATE money_check_from SET window_from = $1, full_at = CASE WHEN $2 THEN $1 ELSE full_at END WHERE id = 1', [mark, !after])
+      .catch((e) => console.error('money check window', e.message));
+  }
+  return { at: new Date().toISOString(), ms: Date.now() - started, since, after: after && new Date(after).toISOString(), full: !after, ...r };
+}
+/** The next scheduled run: the hourly window, or the whole watched part when its day has come. */
+async function nextRun() {
+  const s = await moneyCheckState(db);
+  const fullDue = !s.windowFrom || !s.fullAt || (FULL_H > 0 && Date.now() - new Date(s.fullAt).getTime() >= FULL_H * 3_600_000);
+  return { since: s.since, after: fullDue ? null : s.windowFrom, keep: true };
 }
 /**
  * The last finished money check of the watched accounts; starts a new one in the background when due (or
@@ -69,10 +118,10 @@ async function runMoney(since) {
  * request only; the alerts keep watching their part).
  */
 export async function moneyCheck({ force = false, wait = false, all = false } = {}) {
-  if (all) return runMoney(0);
+  if (all) return runMoney({ since: 0 });
   const due = T.moneyMin > 0 && (!money.at || Date.now() - new Date(money.at).getTime() >= T.moneyMin * 60_000);
   if ((due || force) && !moneyRun) {
-    moneyRun = moneyCheckFrom(db)
+    moneyRun = nextRun()
       .then(runMoney)
       .then((run) => (money = run))
       .finally(() => (moneyRun = null));
@@ -101,6 +150,19 @@ export async function checkAll() {
     const s = (await db.query('SELECT last_ok_at, last_error, now() - last_ok_at > make_interval(mins => $1) AS stale FROM finance_sync WHERE id = 1', [T.financeStaleMin])).rows[0];
     if (!s?.last_ok_at || s.stale)
       add('finance_sync_stale', 'Finans paneline aktarım durdu', s?.last_ok_at ?? null, T.financeStaleMin, { lastOkAt: s?.last_ok_at ?? null, lastError: s?.last_error ?? null });
+    else {
+      // The rounds run, but can they keep up? What waits unsent longest says (a backlog, a panel that keeps failing).
+      const lag = await feedLag();
+      const min = lag.behindSince ? (Date.now() - lag.behindSince.getTime()) / 60_000 : 0;
+      if (lag.behindSince && min > T.financeLagMin)
+        add('finance_sync_stale', `Finans paneli ${Math.floor(min)} dakikadır geride`, Math.floor(min), T.financeLagMin, {
+          behindSince: lag.behindSince,
+          behind: lag.behind,
+          queued: lag.queued,
+          lastOkAt: s.last_ok_at,
+          lastError: s.last_error ?? null,
+        });
+    }
   }
   const failed = Number((await db.query('SELECT count(*) AS n FROM finance_sync_failed')).rows[0].n);
   if (failed > 0) add('finance_sync_failed', `Finans panelinin reddettiği ${failed} olay bekliyor`, failed, 0);
@@ -114,6 +176,39 @@ export async function checkAll() {
       T.refunds1h,
       refunds.slice(0, 20).map((r) => ({ user: r.target, purchase: r.detail?.purchase ?? null, coins: r.detail?.coins ?? null, at: r.created_at })),
     );
+
+  // Chargebacks and refunds that come after the store lock: the platform pays for the diamonds that stayed.
+  const losses = (
+    await db.query(
+      `SELECT target, detail, created_at FROM audit_events
+        WHERE action = 'purchase.refund' AND created_at > now() - $1 * interval '1 hour' AND (detail->>'unrecoveredDiamonds')::bigint > 0
+        ORDER BY id DESC`,
+      [T.refundLossH],
+    )
+  ).rows;
+  if (losses.length) {
+    const lost = losses.reduce((a, r) => a + Number(r.detail.unrecoveredDiamonds), 0);
+    add(
+      'refund_unrecovered',
+      `Son ${T.refundLossH} saatte ${losses.length} mağaza iadesinde ${lost.toLocaleString('tr-TR')} elmas geri alınamadı (kilidi açılmıştı)`,
+      lost,
+      0,
+      losses.slice(0, 20).map((r) => ({ payer: r.target, purchase: r.detail.purchase ?? null, diamonds: Number(r.detail.unrecoveredDiamonds), earners: r.detail.unrecoveredBy ?? [], source: r.detail.source ?? null, at: r.created_at })),
+    );
+  }
+
+  // Google Play refunds and chargebacks are taken back only while the voided-purchases rounds run and succeed.
+  if (env.GOOGLE_SERVICE_ACCOUNT) {
+    const s = (await db.query("SELECT last_ok_at, last_error FROM store_refund_sync WHERE store = 'google'")).rows[0];
+    const details = { everyMin: VOIDED_ROUND_MS / 60_000, lastOkAt: s?.last_ok_at ?? null, lastError: s?.last_error ?? null };
+    // The first round runs at most a minute after the API starts: the start counts as a good round, so a restart
+    // isn't a warning, and three rounds missed after it are.
+    const since = Math.max(STARTED, s?.last_ok_at ? new Date(s.last_ok_at).getTime() : 0);
+    const late = 3 * VOIDED_ROUND_MS + Math.min(VOIDED_ROUND_MS, 60_000);
+    if (!VOIDED_ROUND_MS) add('refund_sync_stale', 'Google Play iade kontrolü kapalı (GOOGLE_VOIDED_POLL_MIN=0)', null, 0, details);
+    else if (Date.now() - since > late) add('refund_sync_stale', 'Google Play iade kontrolü durdu', details.lastOkAt, late / 60_000, details);
+    if (s?.last_error) add('refund_sync_failed', `Google Play iade kontrolü hata verdi: ${s.last_error.slice(0, 200)}`, null, null, details);
+  }
 
   const top = (
     await db.query(
@@ -166,6 +261,16 @@ export async function checkAll() {
   const minors = (await db.query("SELECT user_id, created_at FROM identity_checks WHERE status = 'review' AND decided_by IS NULL AND 'under_18' = ANY(reasons) ORDER BY id DESC LIMIT 20")).rows;
   if (minors.length)
     add('verify_minor', `Kimliğine göre 18 yaşından küçük ${minors.length} hesap incelemede bekliyor`, minors.length, 0, minors.map((r) => ({ user: r.user_id, at: r.created_at })));
+  // Reported as under 18 (the app's reasons 'Reşit değil', '18 yaşından küçük olabilir') and not handled yet.
+  const reported = (
+    await db.query(
+      `SELECT target_id AS user_id, count(DISTINCT reporter)::int AS n, max(created_at) AS at FROM reports
+        WHERE target_type = 'user' AND status = 'open' AND (reason ILIKE '%reşit%' OR reason ILIKE '%18 yaş%')
+        GROUP BY target_id ORDER BY max(created_at) DESC LIMIT 20`,
+    )
+  ).rows;
+  if (reported.length)
+    add('report_minor', `18 yaşından küçük diye şikâyet edilen ${reported.length} hesap bakılmayı bekliyor`, reported.length, 0, reported.map((r) => ({ user: r.user_id, reporters: r.n, at: r.at })));
 
   const m = await moneyCheck();
   if (m.problems.length) {
@@ -178,6 +283,31 @@ export async function checkAll() {
   if (guard.on) {
     const open = Number((await db.query("SELECT count(*) AS n FROM family_suspicions WHERE status = 'open'")).rows[0].n);
     if (open >= guard.alert) add('family_suspicious', `Ailelerde bakılmamış ${open} şüpheli kayıt var`, open, guard.alert);
+  }
+  // Agency payouts: the two-person rule (payout_policy.two_person) switched off in the last 24 hours. The moment it went
+  // from on to off counts, not the last save: another change to the policy while it is off raises nothing again.
+  // Read: the window's rows and the last one before it (on by default when there is none).
+  const pays = (
+    await db.query(
+      `(SELECT id, value, set_by, created_at FROM agency_settings WHERE key = 'payout_policy' AND created_at < now() - interval '24 hours' ORDER BY created_at DESC, id DESC LIMIT 1)
+       UNION ALL (SELECT id, value, set_by, created_at FROM agency_settings WHERE key = 'payout_policy' AND created_at >= now() - interval '24 hours')
+       ORDER BY created_at, id`,
+    )
+  ).rows;
+  const off = (r) => r.value?.two_person === false;
+  if (pays.length && off(pays.at(-1))) {
+    let j = pays.length - 1;
+    while (j > 0 && off(pays[j - 1])) j--;
+    // pays[j] switched it off, unless it is the row from before the window (switched off earlier).
+    if (Date.now() - new Date(pays[j].created_at).getTime() < 24 * 3600e3)
+      add('payout_two_person_off', 'Ajans ödemelerinde iki kişili onay kapatıldı: onaylayan kişi ödemeyi de işaretleyebilir', null, null, { by: pays[j].set_by, at: pays[j].created_at });
+  }
+  // Destek's AI stopped while it is switched on: people wait for staff, who may think it answers.
+  const ai = await supportAiState();
+  if (ai.on && ai.key) {
+    if (ai.totalFull) add('support_ai_limit', `Destek yapay zekâsı toplam ${ai.totalUsd} dolarlık sınırına geldi ve durdu; talepler personelde`, ai.spentUsd, ai.totalUsd);
+    else if (ai.dayFull) add('support_ai_limit', `Destek yapay zekâsı bugünkü ${ai.dailyUsd} dolarlık sınırına geldi; talepler yarına kadar personelde`, ai.todayUsd, ai.dailyUsd);
+    if (ai.pausedUntil && !ai.busy) add('support_ai_failing', 'Destek yapay zekâsı yanıt veremiyor (anahtar, kredi ya da sağlayıcı sorunu); talepler personelde', null, null, { pausedUntil: ai.pausedUntil, lastProblem: ai.lastProblem });
   }
   return out;
 }

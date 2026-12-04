@@ -3,7 +3,8 @@ name: Panel girişi
 # The finance panel's first login (docs/SUNUCU.md, "Finans paneli"). Run by hand from Actions › "Panel girişi".
 #   oku    : reads the generated login (/data/giris-bilgileri.txt) and hands it over encrypted.
 #   sifirla: gives the panel's super admin a new random password (also unlocks it, ends its sessions) and
-#            hands it over encrypted. Two-step verification, if turned on, stays on.
+#            hands it over encrypted. Two-step verification is cleared too (mfa_secret, mfa_pending, mfa_last_step,
+#            as the panel's own "reset_mfa" does), so an owner who lost the phone sets it up again at the next login.
 #   sil    : deletes /data/giris-bilgileri.txt once the password has been changed in the panel.
 #   bagla  : connects the app's server to the panel (docs/SUNUCU.md "Bağlantı"): adds the payment channels
 #            google, apple and jeton_noktasi when missing, gives the "similarclub" integration a new key, writes
@@ -28,9 +29,26 @@ on:
         description: 'Açık anahtar (base64, oku ve sifirla için)'
         required: false
 
+# This workflow uses no GitHub token; only the server key below.
+permissions: {}
+
 jobs:
-  panel:
+  # Run from another branch (Run workflow › Use workflow from): stops here with a message, and the job below, the only
+  # one that can read the server key, does not start.
+  branch:
+    if: github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    steps:
+      - name: Default branch only
+        env:
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: echo "::error::Panel girişi yalnız varsayılan daldan çalışır. Run workflow › Use workflow from › $DEFAULT seçip yeniden başlatın."; exit 1
+
+  panel:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    # The server key (DEPLOY_SSH_KEY) belongs to the "production" environment, as the deploy in server.yml.
+    environment: production
     concurrency:
       group: server-deploy
       cancel-in-progress: false
@@ -142,12 +160,17 @@ jobs:
           const pw = randomBytes(12).toString('base64url');
           const salt = randomBytes(16);
           const hash = `scrypt$16384$${salt.toString('base64')}$${scryptSync(pw, salt, 64, { N: 16384, r: 8, p: 1 }).toString('base64')}`;
-          db.prepare('UPDATE users SET password_hash = ?, failed_logins = 0, locked_until = NULL WHERE id = ?').run(hash, u.id);
+          // Two-step verification starts again (the panel asks for it at the next login); a panel from before
+          // mfa_pending / mfa_last_step (its migration 018) has mfa_secret only.
+          const cols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+          const mfa = ['mfa_secret', 'mfa_pending', 'mfa_last_step'].filter((c) => cols.has(c)).map((c) => `, ${c} = NULL`).join('');
+          db.prepare(`UPDATE users SET password_hash = ?, failed_logins = 0, locked_until = NULL${mfa} WHERE id = ?`).run(hash, u.id);
           db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
           console.log(`Süper yönetici  ${u.email}  ${pw}`);
           JS
             login=$($SSH "$EXEC node --no-warnings --input-type=module -" < "$RUNNER_TEMP/reset.mjs")
             if [ -z "$login" ]; then echo "::error::Parola sıfırlanamadı"; exit 1; fi
+            echo "Süper yöneticinin iki adımlı doğrulaması da sıfırlandı: ilk girişte telefonla yeniden kurulur." >> "$GITHUB_STEP_SUMMARY"
           fi
 
           K=$(openssl rand -hex 32)

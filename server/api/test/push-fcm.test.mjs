@@ -115,6 +115,34 @@ describe('Firebase bildirimleri', () => {
     assert.equal(kept.rowCount, 1, 'mesaj yine gelir');
   });
 
+  test('kapatılan oturumun telefonuna bildirim gitmez; açık oturum ve eski kayıt alır', async () => {
+    const a = await signUp('Kayıp Telefonlu');
+    // The same account on a second phone (its own session).
+    const [st, other] = await call('POST', '/api/auth/dev', { deviceKey: a.deviceKey, name: 'Kayıp Telefonlu' });
+    assert.equal(st, 200, other.error);
+    const lost = fcmToken();
+    const kept = fcmToken();
+    const older = fcmToken();
+    await call('POST', '/api/push/register', { token: lost, platform: 'android', kind: 'fcm' }, a.session);
+    await call('POST', '/api/push/register', { token: kept, platform: 'android', kind: 'fcm' }, other.session);
+    await call('POST', '/api/push/register', { token: older, platform: 'android', kind: 'fcm' }, other.session);
+    // A row written before tokens knew their session: it keeps getting notifications.
+    await h.sql.query('UPDATE push_tokens SET session_hash = NULL WHERE token = $1', [older]);
+
+    // "Tüm oturumları kapat" from the other phone: the lost phone's session ends.
+    const sessions = (await call('GET', '/api/sessions', null, other.session))[1].sessions;
+    const gone = sessions.find((s) => !s.current);
+    assert.ok(gone, 'kayıp telefonun oturumu listede');
+    assert.equal((await call('POST', '/api/sessions/revoke', { id: gone.id }, other.session))[1].revoked, true);
+
+    const b = await signUp('Takipçi');
+    await call('POST', '/api/follow', { to: a.user.id }, b.session);
+    const got = (t) => sent.some((m) => m.message.token === t && m.message.data.type === 'follow');
+    assert.ok(await until(() => got(kept) && got(older)), 'açık oturum ve eski kayıt bildirim alır');
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(got(lost), false, 'kapatılan oturumun telefonu bildirim almaz');
+  });
+
   test('arama "Aramalar" kanalında çalar, cevapsız arama normal kanalda', async () => {
     const { fcmMessage } = await import('../push.mjs');
     const ring = fcmMessage('t', { title: 'Ayşe', body: 'Sesli arıyor', data: { type: 'call', from: 'u1', call: 7, mode: 'voice' } });

@@ -17,6 +17,28 @@ import { bondBetween, micLinkOf, type RoomBond } from '@/data/bonds';
 /** The mark's size (px) between two faces `size` px across: half a face, 24–34 px (the old knot was 16). */
 export const markSize = (size: number) => Math.max(24, Math.min(34, Math.round(size * 0.5)));
 
+/**
+ * What each Kalp Seviyesi shows between two partners on the mics (components/room/mic-heart): never less than the level
+ * under it. `scale`: the heart's size (of markSize); `glow`: its light's reach; the rest, how many of each.
+ */
+export type HeartTier = { scale: number; glow: number; floats: number; beads: number; voiceBeads: number; rings: number; orbit: number; rays: number; burst: number };
+const TIERS: readonly HeartTier[] = [
+  { scale: 1, glow: 0.3, floats: 0, beads: 0, voiceBeads: 1, rings: 0, orbit: 0, rays: 0, burst: 4 },
+  { scale: 1.02, glow: 0.36, floats: 1, beads: 0, voiceBeads: 1, rings: 0, orbit: 0, rays: 0, burst: 4 },
+  { scale: 1.05, glow: 0.42, floats: 2, beads: 0, voiceBeads: 2, rings: 0, orbit: 0, rays: 0, burst: 5 },
+  { scale: 1.08, glow: 0.48, floats: 2, beads: 1, voiceBeads: 2, rings: 0, orbit: 0, rays: 0, burst: 5 },
+  { scale: 1.11, glow: 0.54, floats: 3, beads: 1, voiceBeads: 2, rings: 1, orbit: 0, rays: 0, burst: 6 },
+  { scale: 1.14, glow: 0.6, floats: 3, beads: 1, voiceBeads: 3, rings: 1, orbit: 2, rays: 0, burst: 6 },
+  { scale: 1.18, glow: 0.66, floats: 3, beads: 2, voiceBeads: 3, rings: 1, orbit: 3, rays: 0, burst: 7 },
+  { scale: 1.22, glow: 0.72, floats: 4, beads: 2, voiceBeads: 3, rings: 2, orbit: 4, rays: 0, burst: 8 },
+  { scale: 1.26, glow: 0.8, floats: 4, beads: 2, voiceBeads: 4, rings: 2, orbit: 5, rays: 3, burst: 9 },
+  { scale: 1.32, glow: 0.9, floats: 5, beads: 3, voiceBeads: 4, rings: 2, orbit: 6, rays: 4, burst: 10 },
+];
+export const heartTier = (level: number): HeartTier => TIERS[Math.min(10, Math.max(1, Math.floor(level) || 1)) - 1];
+
+/** A bond's stage, 1 to 10: a new emblem (bond-art) and a richer mic effect every two levels, Lv1–2 … Lv19–20. */
+export const bondStage = (level: number) => Math.min(10, Math.max(1, Math.ceil((Number.isFinite(level) ? level : 1) / 2)));
+
 /** The seat beside this one on the same mic row, and the gap between the two. */
 export type Beside = { index: number; gap: number };
 /**

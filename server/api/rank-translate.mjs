@@ -2,6 +2,8 @@
 // daily ceiling; docs/RUTBE_MOTORU.md "Faz 8"): a Kont and above taps "Çevir" under a room message and reads it in
 // Turkish; the original stays. Each translation uses one of the day's Rütbe quota (Kont 50, Markiz 150, Dük 500,
 // panel-set; it turns at 00:00 Istanbul), once per operation id; one that fails or comes from the cache uses none.
+// The use is taken before the provider is asked (so two at once never pass the quota) and given back when it fails;
+// an operation id is one translation: sent again with a text the cache doesn't have, it is refused (op_conflict).
 // All translations of a day together stop at the right's `dailyChars` (panel), so the provider's bill has a ceiling.
 // Room chat goes phone to phone, so the text comes from the phone that shows it; what is sent to the provider is
 // only that text (no name, no id), and the cache keeps it 30 days. Without GOOGLE_TRANSLATE_KEY the right stays
@@ -11,7 +13,7 @@ import crypto from 'node:crypto';
 
 import { HttpError, auth, db, env, limit, readJson, tx } from './core.mjs';
 import { OP_ID, PRIVILEGE } from './rank-privilege-rules.mjs';
-import { TODAY, consumePrivilegeQuota, registerReadiness, ruleFor, validatePrivilegeAccess } from './rank-privileges.mjs';
+import { TODAY, consumePrivilegeQuota, refundPrivilegeQuota, registerReadiness, ruleFor, validatePrivilegeAccess } from './rank-privileges.mjs';
 
 const KEY = 'RANK_ROOM_TRANSLATION';
 const MAX_CHARS = 500;
@@ -75,23 +77,32 @@ export const rankTranslateRoutes = {
     const hit = (await db.query('SELECT translated, source FROM translation_cache WHERE hash = $1', [hash])).rows[0];
     // A cached translation uses no quota (§24).
     if (hit) return { text: hit.translated, from: hit.source, cached: true, remaining: v.remainingQuota };
-    // The day's ceiling for everyone together, claimed before the provider is asked (given back if it fails).
-    const claimed = await db.query(
-      `INSERT INTO translation_daily (day, chars) VALUES (${TODAY}, $1)
-       ON CONFLICT (day) DO UPDATE SET chars = translation_daily.chars + $1 WHERE translation_daily.chars + $1 <= $2
-       RETURNING chars`,
-      [text.length, dailyChars()],
-    );
-    if (!claimed.rowCount || Number(claimed.rows[0].chars) > dailyChars()) throw err(503, 'Bugünkü çeviri sınırı doldu; yarın yeniden açılır', 'translate_daily_limit');
+    // The use first, before anything is paid for: requests at once can't all pass the quota they each saw. An id used
+    // before is one translation already made (its text would be in the cache) or given back: never a free provider call.
+    const used = await tx((c) => consumePrivilegeQuota(c, me.id, KEY, b.opId));
+    if (used.replay) throw err(409, "Bu çeviri isteği zaten kullanıldı; Çevir'e yeniden dokun", 'op_conflict');
+    // Only a translation that came back keeps its use.
+    const refund = () => tx((c) => refundPrivilegeQuota(c, me.id, b.opId)).catch((e) => console.error('translate refund', String(e?.message ?? e).slice(0, 200)));
     let out;
     try {
-      out = await provider(text);
+      // The day's ceiling for everyone together, claimed before the provider is asked (given back if it fails).
+      const claimed = await db.query(
+        `INSERT INTO translation_daily (day, chars) VALUES (${TODAY}, $1)
+         ON CONFLICT (day) DO UPDATE SET chars = translation_daily.chars + $1 WHERE translation_daily.chars + $1 <= $2
+         RETURNING chars`,
+        [text.length, dailyChars()],
+      );
+      if (!claimed.rowCount || Number(claimed.rows[0].chars) > dailyChars()) throw err(503, 'Bugünkü çeviri sınırı doldu; yarın yeniden açılır', 'translate_daily_limit');
+      try {
+        out = await provider(text);
+      } catch (e) {
+        await db.query(`UPDATE translation_daily SET chars = greatest(0, chars - $1) WHERE day = ${TODAY}`, [text.length]).catch(() => {});
+        throw e;
+      }
     } catch (e) {
-      await db.query(`UPDATE translation_daily SET chars = greatest(0, chars - $1) WHERE day = ${TODAY}`, [text.length]).catch(() => {});
+      await refund();
       throw e;
     }
-    // Only a translation that came back uses a quota, once per operation.
-    const used = await tx((c) => consumePrivilegeQuota(c, me.id, KEY, b.opId));
     await db.query('INSERT INTO translation_cache (hash, source, translated) VALUES ($1, $2, $3) ON CONFLICT (hash) DO NOTHING', [hash, out.from, out.text]);
     return { text: out.text, from: out.from, cached: false, remaining: used.remaining ?? null };
   },

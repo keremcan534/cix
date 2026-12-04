@@ -3,6 +3,7 @@ import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { useSheetMax } from '@/lib/sheet-space';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
@@ -20,6 +21,7 @@ export function ActionSheet({ visible, title, titleArt, options, onClose }: { vi
   const { bottom } = useSafeAreaInsets();
   // Over a room it stops at the Balkon line (lib/sheet-space): a long list scrolls, the title and 'Vazgeç' stay.
   const maxHeight = useSheetMax(0.9);
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />

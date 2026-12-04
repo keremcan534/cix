@@ -5,6 +5,7 @@
 import { createAudioPlayer } from 'expo-audio';
 
 import { mixWithVoices } from '@/lib/audio-mode';
+import { dropPlayer } from '@/lib/drop-player';
 
 const FILES: Record<string, number> = {
   zafer: require('../../../assets/sounds/rutbe-giris-zafer.wav'),
@@ -24,13 +25,7 @@ export function playEntryMusic(key: string, volume = 0.5) {
     p.volume = Math.min(1, Math.max(0, volume));
     p.play();
     // The tunes are under 4 seconds; the player goes after them.
-    setTimeout(() => {
-      try {
-        p.remove();
-      } catch {
-        // already gone
-      }
-    }, 6_000);
+    setTimeout(() => dropPlayer(p), 6_000);
   } catch {
     // no sound on this phone now
   }

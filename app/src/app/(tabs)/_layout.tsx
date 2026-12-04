@@ -1,16 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { DarkTheme, DefaultTheme, ThemeProvider, router, usePathname } from 'expo-router';
-import { useEffect } from 'react';
+import { DarkTheme, DefaultTheme, ThemeProvider, router, useIsFocused, usePathname } from 'expo-router';
+import { useEffect, type ReactNode } from 'react';
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, type ColorValue } from 'react-native';
 
 import { Text } from '@/components/text';
 import { BounceBadge } from '@/components/fx/bounce-badge';
+import { MotionScope } from '@/lib/motion-scope';
 import { unreadTotal } from '@/lib/unread';
-import { useApp } from '@/store';
-import { TAB_BAR_HEIGHT, glass, makeStyles, themes, useTheme } from '@/theme';
+import { HoldApp, useApp } from '@/store';
+import { TAB_BAR_HEIGHT, makeStyles, themes, useTheme } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -26,9 +27,9 @@ const NAV = {
 // Rooms stay the landing tab even though "Ana Sayfa" (people to meet, /kesfet) is first in the bar.
 export const unstable_settings = { anchor: 'index' };
 
-/** The bar's colours (the owners' design, 23 Nov 2026): plum line icons and names on pink glass; the chosen tab on a
+/** The bar's colours (the owners' design, 23 Nov 2026): plum line icons and names on the scheme's glass; the chosen tab on a
  *  glowing magenta pill with its icon and name in white. */
-const NAV_INK = { on: '#FFFFFF', off: glass.plum } as const;
+const INK_ON = '#FFFFFF';
 /** The chosen tab's neon pill, top to bottom. */
 const PILL_FILL = ['#FF5CC8', '#E5179A', '#B70C78'] as const;
 
@@ -36,7 +37,8 @@ const PILL_FILL = ['#FF5CC8', '#E5179A', '#B70C78'] as const;
 function icon(name: IconName, title: string, badge?: () => number) {
   return function TabIcon({ focused }: { color: ColorValue; focused: boolean }) {
     const s = useStyles();
-    const c = focused ? NAV_INK.on : NAV_INK.off;
+    const { glass } = useTheme();
+    const c = focused ? INK_ON : glass.plum;
     return (
       <View style={[s.pill, focused && s.pillOn]}>
         {focused && <LinearGradient colors={PILL_FILL} start={{ x: 0.3, y: 0 }} end={{ x: 0.7, y: 1 }} style={s.pillFill} />}
@@ -52,13 +54,23 @@ function icon(name: IconName, title: string, badge?: () => number) {
 }
 
 /**
- * The bar's pink glass, in either scheme. It sits on the bottom edge and runs under the system navigation bar: the
+ * The bar's pink glass (plum in the dark scheme). It sits on the bottom edge and runs under the system navigation bar: the
  * client found the floating bar "didn't sit" (a strip of the page showed round it, the chosen pill reached past its
  * rounded ends).
  */
 function TabBarGlass() {
   const s = useStyles();
   return <View style={s.glass} />;
+}
+
+/** Only the tab in front has moving ornaments and follows the store; the others are still mounted. */
+function TabScope({ children }: { children: ReactNode }) {
+  const focused = useIsFocused();
+  return (
+    <MotionScope on={focused}>
+      <HoldApp on={!focused}>{children}</HoldApp>
+    </MotionScope>
+  );
 }
 
 export default function TabLayout() {
@@ -71,7 +83,7 @@ export default function TabLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const { conversations, blocked } = useApp();
-  const { colors, scheme } = useTheme();
+  const { colors, glass, scheme } = useTheme();
   // Same chats as the Mesajlar list: a blocked person's unread messages are hidden there, so not counted here.
   const unread = unreadTotal(conversations, blocked);
   // The bar's height must include the home-indicator inset: React Navigation pads by it inside the height we
@@ -85,10 +97,11 @@ export default function TabLayout() {
       <Tabs
         // Back from any tab returns to Ana Sayfa, the first tab in the bar and where the app opens (owners, 26 Nov 2026).
         backBehavior="firstRoute"
+        screenLayout={({ children }) => <TabScope>{children}</TabScope>}
         screenOptions={{
           headerShown: false,
-          tabBarActiveTintColor: NAV_INK.on,
-          tabBarInactiveTintColor: NAV_INK.off,
+          tabBarActiveTintColor: INK_ON,
+          tabBarInactiveTintColor: glass.plum,
           tabBarStyle: bar,
           // The name is drawn with the icon, on the chosen tab's pill.
           tabBarShowLabel: false,
@@ -98,8 +111,6 @@ export default function TabLayout() {
           tabBarIconStyle: { width: 74, height: 48, overflow: 'visible' },
           // Switching tabs slides the screens a little instead of cutting.
           animation: 'shift',
-          // A tab that isn't shown doesn't redraw (it catches up when it comes back): see the root stack.
-          freezeOnBlur: true,
         }}
       >
         {/* Güncelleme 2, madde 46: the bar's "Benzerler" is now "Ana Sayfa" (its own tabs start with Ana Sayfa as well). */}
@@ -127,7 +138,7 @@ export default function TabLayout() {
   );
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeStyles(({ colors, glass, dark }) => ({
   pill: { width: 74, height: 48, paddingHorizontal: 4, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 1 },
   // The chosen tab: a magenta pill with a white rim and a pink glow, as in the design.
   pillOn: { borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.85)', boxShadow: '0 0 14px rgba(255,40,170,0.7)' },
@@ -147,8 +158,8 @@ const useStyles = makeStyles(({ colors }) => ({
     borderWidth: 1.5,
     borderBottomWidth: 0,
     borderColor: glass.rim,
-    boxShadow: '0 -3px 16px rgba(120,20,70,0.22)',
+    boxShadow: dark ? '0 -3px 16px rgba(0,0,0,0.4)' : '0 -3px 16px rgba(120,20,70,0.22)',
   },
-  badge: { position: 'absolute', top: -5, right: 2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.red, borderWidth: 2, borderColor: '#FFF0F7' },
+  badge: { position: 'absolute', top: -5, right: 2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.red, borderWidth: 2, borderColor: glass.fill },
   badgeText: { color: '#fff', fontSize: 10, fontWeight: '800', fontVariant: ['tabular-nums'] },
 }));

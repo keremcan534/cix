@@ -7,6 +7,21 @@ import { Animated, Easing, Platform } from 'react-native';
 const NATIVE = Platform.OS !== 'web';
 const values = new Map<string, Animated.Value>();
 let fed = false;
+/** How long a ring takes to reach a newly reported level (ms). */
+export const LEVEL_MS = 160;
+/** Where each value is going, and who wants to be told (a Skia wave moves its own copy: listening to the native value
+ *  itself brought every frame of every speaker's ring to the JS thread). */
+const going = new WeakMap<Animated.Value, number>();
+const watchers = new WeakMap<Animated.Value, Set<(to: number) => void>>();
+
+/** Calls `tell` with the level `v` is at and with each one it sets out for, until the returned function is called. */
+export function watchLevel(v: Animated.Value, tell: (to: number) => void) {
+  const all = watchers.get(v) ?? new Set();
+  watchers.set(v, all);
+  all.add(tell);
+  tell(going.get(v) ?? 0);
+  return () => void all.delete(tell);
+}
 
 /** One value per person (their local id: 'me' for me), shared by every seat that draws them. */
 export function voiceLevel(uid: string) {
@@ -25,5 +40,10 @@ export const levelsLive = () => fed;
 export function reportLevel(uid: string, level: number) {
   fed = true;
   const to = Math.min(1, Math.sqrt(Math.max(0, level)) * 1.3);
-  Animated.timing(voiceLevel(uid), { toValue: to, duration: 160, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
+  const v = voiceLevel(uid);
+  // A silent one stays silent: no animation to nowhere (several a second for everyone who has ever spoken).
+  if (to === 0 && going.get(v) === 0) return;
+  going.set(v, to);
+  Animated.timing(v, { toValue: to, duration: LEVEL_MS, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
+  watchers.get(v)?.forEach((tell) => tell(to));
 }

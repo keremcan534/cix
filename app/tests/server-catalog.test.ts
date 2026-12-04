@@ -73,7 +73,7 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
 
   test('emoji paketleri (Yönetim › Emojiler): her paketin adı, fiyatı, VIP sınırı, bayrakları ve çıkartmaları', () => {
     type ServerSticker = { id: string; name: string; emoji: string };
-    type ServerStickerPack = { id: string; name: string; price: number; minVip: number; animated: boolean; roomOnly: boolean; retired: boolean; stickers: ServerSticker[] };
+    type ServerStickerPack = { id: string; name: string; price: number; minVip: number; animated: boolean; roomOnly: boolean; stage: boolean; retired: boolean; stickers: ServerSticker[] };
     const app = STICKER_PACKS.map((p) => ({
       id: p.id,
       name: p.name,
@@ -81,6 +81,7 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
       minVip: p.minVip ?? 0,
       animated: !!p.animated,
       roomOnly: !!p.roomOnly,
+      stage: !!p.stage,
       retired: !!p.retired,
       stickers: p.stickers.map(({ id, name, emoji }) => ({ id, name, emoji })),
     }));
@@ -89,7 +90,7 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
   });
 
   test('oda kapakları (seviyeleriyle) ve temalar sunucudakiyle aynı', () => {
-    assert.deepEqual(server.ROOM_COVERS, ROOM_BACKGROUNDS.map((b) => ({ id: b.id, minLevel: b.minLevel })));
+    assert.deepEqual(server.ROOM_COVERS, ROOM_BACKGROUNDS.map((b) => ({ id: b.id, name: b.name, minLevel: b.minLevel })));
     assert.deepEqual(server.ROOM_THEMES, ROOM_THEMES.map((t) => t.id));
     assert.equal(roomCoverUrl('bg3'), 'https://picsum.photos/seed/sea/600/400');
     assert.equal(roomCoverUrl(null), '');

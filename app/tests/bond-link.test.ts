@@ -52,7 +52,7 @@ describe('Bağ çizgisi iki çerçevenin arkasından, düğümü önde', () => {
 
   test('koltukta çizim sırası: çizgi yüzden ve çerçeveden önce, düğüm her şeyden sonra', () => {
     const parts = readFileSync(resolve(SRC, 'components/room/parts.tsx'), 'utf8');
-    const seat = parts.slice(parts.indexOf('export function Seat('), parts.indexOf('export function PkPoints('));
+    const seat = parts.slice(parts.indexOf('function SeatView('), parts.indexOf('export function PkPoints('));
     const line = seat.indexOf('<BondLine ');
     const body = seat.indexOf('styles.seatBody');
     const frame = seat.indexOf('<FramedAvatar ');

@@ -15,10 +15,11 @@
 // and account deletion: social.mjs (levels, extras, album and Vitrin of a profile: profiles.mjs). Direct messages:
 // messages.mjs. Rooms: rooms.mjs (mic invites, polls, follower invites: room-social.mjs). Staff: admin.mjs.
 // Gizlilik, who may reach me and Arkadaşlarım: privacy.mjs. Call history, heart levels and the call task: call-log.mjs.
-// Support tickets: support.mjs. The data copy (UK GDPR access): my-data.mjs. The daily spending limit: spend-limit.mjs.
+// Support tickets: support.mjs, the AI's answers on them: support-ai.mjs. The data copy (UK GDPR access): my-data.mjs. The daily spending limit: spend-limit.mjs.
 // Arkadaşını Getir, the welcome coins and which packs still carry the first-purchase gift: referrals.mjs.
 // Çantam (free gifts from rewards, sent without coins): backpack.mjs.
 // Sıralama's Oda XP board: room-xp.mjs.
+// Oyun masası, a room's free game table (Okey, Pişti, Batak): tables.mjs.
 // A room's Katkı sıralaması (Cömertlik and Yankı by hour, day, week): room-contrib.mjs.
 // API oyunları, third-party games paid from our wallet by the provider's server (seamless wallet): game-providers.mjs.
 // Patron koltuğu: boss-seat.mjs. A room left without its owner and admins rests: room-autoclose.mjs.
@@ -33,7 +34,7 @@ import http from 'node:http';
 
 // First, so its console.error hook is in place before anything else runs.
 import { failed } from './reporting.mjs';
-import { adminRoutes } from './admin.mjs';
+import { adminRoutes, startReportEvidenceSweep, stopReportEvidenceSweep } from './admin.mjs';
 import { lookupRoutes } from './public-no.mjs';
 import { alertRoutes, warningCodes } from './alerts.mjs';
 import { serverLoadRoutes, startServerLoad, stopServerLoad } from './server-load.mjs';
@@ -50,12 +51,12 @@ import { bondRoutes, startBondSweep, stopBondSweep } from './bonds.mjs';
 import { relationshipRoutes } from './relationships.mjs';
 import { startRelationshipXp } from './relationship-xp.mjs';
 import { startRelationshipRanks } from './relationship-ranks.mjs';
-import { wealthPoints } from './wealth-points.mjs';
+import { myLevelPoints } from './wealth-points.mjs';
 import { GAME_WALLET_PATH, gameProviderRoutes, gameWallet } from './game-providers.mjs';
 import { roomXpRoutes } from './room-xp.mjs';
 import { EXCHANGE, SHOP, exchangeCoins } from './catalog.mjs';
 import { financeSyncRoutes, startFinanceSync, stopFinanceSync } from './finance-sync.mjs';
-import { FILE_PATH, HttpError, RawText, allow, auth, claimRef, clientIp, db, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
+import { FILE_PATH, HttpError, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
@@ -70,6 +71,7 @@ import { rankTranslateRoutes } from './rank-translate.mjs';
 import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
 import { registerReadiness } from './rank-privileges.mjs';
 import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
+import { refreshRoomBgs, roomBgRoutes, startRoomBgs, stopRoomBgs } from './room-bgs.mjs';
 import { addVipSet } from './vip-set.mjs';
 import { guardRoutes, startGuardSweep, stopGuardSweep } from './guards.mjs';
 import { FX_PATH, sendFx } from './fx.mjs';
@@ -91,6 +93,7 @@ import { familyAdminRoutes, startFamilySweep, stopFamilySweep } from './family-a
 import { exchangeOk } from './live-registry.mjs';
 import { live, liveSettingsRoutes, refreshLive, startLiveSync, stopLiveSync } from './live-settings.mjs';
 import { mediaRoutes, sendFile } from './media.mjs';
+import { sendThumb, wantsThumb } from './thumbs.mjs';
 import { messageRoutes } from './messages.mjs';
 import { autoChatRoutes, startAutoChat, stopAutoChat } from './auto-chat.mjs';
 import { startHoldSweep, stopHoldSweep } from './message-holds.mjs';
@@ -101,6 +104,7 @@ import { momentRoutes } from './moments.mjs';
 import { oneOnOneRoutes, startCallSweep, stopCallSweep } from './one-on-one.mjs';
 import { callLogRoutes } from './call-log.mjs';
 import { privacyRoutes, startPrivacyPerks, stopPrivacyPerks } from './privacy.mjs';
+import { notifyPrefsRoutes } from './notify-prefs.mjs';
 import { purchaseRoutes } from './purchases.mjs';
 import { pkRoutes } from './pk.mjs';
 import { crossPkRoutes } from './pk-cross.mjs';
@@ -111,6 +115,7 @@ import { pushRoutes } from './push.mjs';
 import { ROOM_XP_THRESHOLDS, roomRoutes } from './rooms.mjs';
 import { sanctionRoutes, startSanctionSweep, stopSanctionSweep } from './sanctions.mjs';
 import { socialRoutes } from './social.mjs';
+import { supportAiRoutes } from './support-ai.mjs';
 import { supportRoutes } from './support.mjs';
 import { myDataRoutes } from './my-data.mjs';
 import { spendLimitRoutes } from './spend-limit.mjs';
@@ -120,6 +125,7 @@ import { introRoutes } from './intro-screens.mjs';
 import { TEST_ADMIN } from './test-admin.mjs';
 import { djLiveRoutes } from './dj-live.mjs';
 import { musicRoutes } from './music.mjs';
+import { danceRoutes, sendDanceFile, startDance, stopDance } from './dance.mjs';
 import { roomVideoRoutes } from './room-video.mjs';
 import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs';
 import { roomRankRoutes, startRoomRank } from './room-rank.mjs';
@@ -128,7 +134,9 @@ import { roomFxRoutes } from './room-fx.mjs';
 import { roomEventRoutes } from './room-events.mjs';
 import { eventRoutes, startEventSweep, stopEventSweep } from './events.mjs';
 import { roomSocialRoutes } from './room-social.mjs';
+import { startTables, stopTables, tableRoutes } from './tables.mjs';
 import { roomFollowRoutes } from './room-follow.mjs';
+import { roomModlogRoutes } from './room-modlog.mjs';
 import { roomMemberRoutes } from './room-members.mjs';
 import { roomOwnerRoutes } from './room-owner.mjs';
 import { roomContribRoutes } from './room-contrib.mjs';
@@ -137,7 +145,7 @@ import { roomDecorRoutes, startDecorSweep, stopDecorSweep } from './room-decor.m
 import { bossSeatRoutes, startBossSweep, stopBossSweep } from './boss-seat.mjs';
 import { startRoomXpSweep, stopRoomXpSweep } from './room-xp-add.mjs';
 import { startStaffSweep, stopStaffSweep } from './room-autoclose.mjs';
-import { TEST_DAILY, charmPoints, creditCoins, giftCoins, playCoinsToday, spendDiamonds, walletRoutes as walletInfoRoutes } from './wallet.mjs';
+import { TEST_DAILY, creditCoins, giftCoins, playCoinsToday, spendDiamonds, walletRoutes as walletInfoRoutes } from './wallet.mjs';
 import { whatsappRoutes } from './whatsapp.mjs';
 import { closeLines, lineRoutes, openLine } from './live-line.mjs';
 import { withdrawRoutes } from './withdraw.mjs';
@@ -149,6 +157,7 @@ import { refreshOwnSubscription, startVipRecheck, stopVipRecheck, vipRoutes } fr
 import { referralRoutes } from './referrals.mjs';
 import { markRoutes } from './profile-marks.mjs';
 import { markKindRoutes, refreshMarkKinds, startMarkKinds, stopMarkKinds } from './mark-kinds.mjs';
+import { bondAdminRoutes } from './bond-admin.mjs';
 import { bondLookRoutes, refreshBondLooks, startBondLooks, stopBondLooks } from './bond-looks.mjs';
 
 const PORT = Number(env.API_PORT ?? 7890);
@@ -249,13 +258,15 @@ const walletRoutes = {
   /**
    * wealthXp: the Cömertlik points the server counts (wealth-points.mjs), so the app shows the same level; charmXp:
    * the Yankı points (wallet.mjs charmPoints), which open posting in Anlar. On the test server an admin account is topped up first (fillTestAdmin). vipSubUntil: the Abonelik's end (vip.mjs), after
-   * reading my own Google subscription again when it is about to end or has ended.
+   * reading my own Google subscription again when it is about to end or has ended. Phones ask this every few
+   * seconds and after each gift they receive: both points come from one read of the running totals
+   * (wealth-points.mjs myLevelPoints), which costs the ledger rows since the last kept total, not the whole history.
    */
   async 'GET /api/me'(req) {
     const u = await auth(req);
     const filled = await fillTestAdmin(u);
     if ((await refreshOwnSubscription(u)) || filled) Object.assign(u, (await db.query('SELECT * FROM users WHERE id = $1', [u.id])).rows[0]);
-    return { user: { ...(await withSignIn(u)), wealthXp: await wealthPoints(db, u.id), charmXp: await charmPoints(db, u.id) } };
+    return { user: { ...(await withSignIn(u)), ...(await myLevelPoints(db, u.id)) } };
   },
 
   // Coins and diamonds only: game coins (API games, game-providers.mjs) are not shown in the app's history.
@@ -376,6 +387,7 @@ const routes = {
   ...rankWelcomeRoutes,
   ...rankTranslateRoutes,
   ...shopRoutes,
+  ...roomBgRoutes,
   ...guardRoutes,
   ...markRoutes,
   ...markKindRoutes,
@@ -384,6 +396,7 @@ const routes = {
   ...pkRoutes,
   ...crossPkRoutes,
   ...bondRoutes,
+  ...bondAdminRoutes,
   ...relationshipRoutes,
   ...gameProviderRoutes,
   ...roomXpRoutes,
@@ -406,6 +419,7 @@ const routes = {
   ...voiceIntroRoutes,
   ...privateAlbumRoutes,
   ...supportRoutes,
+  ...supportAiRoutes,
   ...myDataRoutes,
   ...spendLimitRoutes,
   ...referralRoutes,
@@ -414,6 +428,7 @@ const routes = {
   ...systemNoticeRoutes,
   ...oneOnOneRoutes,
   ...privacyRoutes,
+  ...notifyPrefsRoutes,
   ...callLogRoutes,
   ...eventRoutes,
   ...momentRoutes,
@@ -421,6 +436,7 @@ const routes = {
   ...bannerRoutes,
   ...introRoutes,
   ...musicRoutes,
+  ...danceRoutes,
   ...djLiveRoutes,
   ...roomVideoRoutes,
   ...roomSeatColorRoutes,
@@ -429,7 +445,9 @@ const routes = {
   ...roomFxRoutes,
   ...roomEventRoutes,
   ...roomSocialRoutes,
+  ...tableRoutes,
   ...roomFollowRoutes,
+  ...roomModlogRoutes,
   ...roomMemberRoutes,
   ...roomOwnerRoutes,
   ...roomContribRoutes,
@@ -503,7 +521,8 @@ const server = http.createServer(async (req, res) => {
       // Not a key: answered 404 by sendFile.
     }
     try {
-      await sendFile(req, res, key);
+      if (wantsThumb(key, url.searchParams.get('w'))) await sendThumb(req, res, key);
+      else await sendFile(req, res, key);
     } catch (e) {
       console.error('file', e?.code ?? e?.name);
       if (res.headersSent) res.destroy();
@@ -521,6 +540,7 @@ const server = http.createServer(async (req, res) => {
       if (name.startsWith('g/')) await sendCustomFx(req, res, name.slice(2));
       else if (name.startsWith('s/')) await sendShopFx(req, res, name.slice(2));
       else if (name.startsWith('r/')) await sendRocketFx(req, res, name.slice(2));
+      else if (name.startsWith('d/')) sendDanceFile(req, res, name.slice(2));
       else if (name.startsWith('art/')) sendArt(req, res, name.slice(4));
       else sendFx(req, res, name);
     } catch (e) {
@@ -558,7 +578,11 @@ const server = http.createServer(async (req, res) => {
     // isn't a uuid, a number or date out of range; text Postgres can't store, such as a NUL byte (22021). A
     // missing row (23503) stays a 5xx: each route checks its own ids, so one that gets that far is a server bug.
     const bad = err instanceof HttpError ? null : err?.code === '22021' ? 'Geçersiz metin' : ['22P02', '22003', '22007', '22008'].includes(err?.code) ? 'Geçersiz istek' : null;
-    const e = bad ? new HttpError(400, bad) : err;
+    // The database's limits (core.mjs PG_LIMITS) or a lost connection: the transaction rolled back (or, lost at
+    // COMMIT, a retry with the same ref gets its replay), so the phone may simply try again.
+    const busy = !bad && dbBusy(err);
+    if (busy) console.error('db limit or connection lost', req.method, url.pathname, err.code ?? '', err.message);
+    const e = bad ? new HttpError(400, bad) : busy ? new HttpError(503, 'Sunucu şu an çok yoğun. Birkaç saniye sonra tekrar dene.') : err;
     // 5xx: counted for the health warnings and reported (SENTRY_DSN).
     failed(e, req.method, url.pathname);
     await auditPanel(req.panel, req.method, url.pathname, e instanceof HttpError ? e.code : 500);
@@ -586,6 +610,7 @@ function shutdown(signal) {
   stopVipRecheck();
   stopBondSweep();
   stopSanctionSweep();
+  stopReportEvidenceSweep();
   stopFamilySweep();
   stopLiveSync();
   stopOtpSweep();
@@ -597,6 +622,8 @@ function shutdown(signal) {
   stopFamilyStreamerSweep();
   stopWomanNoticeSweep();
   stopRocketSweep();
+  stopDance();
+  stopTables();
   stopDecorSweep();
   stopEventSweep();
   stopBossSweep();
@@ -612,6 +639,7 @@ function shutdown(signal) {
   stopGuardSweep();
   stopServerLoad();
   stopShopItems();
+  stopRoomBgs();
   stopMarkKinds();
   stopBondLooks();
   stopHostBonus();
@@ -635,6 +663,7 @@ await refreshEmoji();
 await refreshLevels();
 await refreshRankPrivileges();
 await refreshShopItems();
+await refreshRoomBgs();
 await refreshMarkKinds();
 await refreshBondLooks();
 server.listen(PORT, '127.0.0.1', () => console.log(`api on 127.0.0.1:${PORT} version ${VERSION}${TEST_TOPUP ? ' (test top-up on)' : ''}`));
@@ -645,6 +674,7 @@ startBondSweep();
 startRelationshipXp();
 startRelationshipRanks();
 startSanctionSweep();
+startReportEvidenceSweep();
 startFamilySweep();
 startLiveSync();
 startOtpSweep();
@@ -656,6 +686,8 @@ startCallNoticeSweep();
 startFamilyStreamerSweep();
 startWomanNoticeSweep();
 startRocketSweep();
+startDance().catch((e) => console.error('dance start', e.message));
+startTables();
 startDecorSweep();
 startEventSweep();
 startBossSweep();
@@ -681,6 +713,7 @@ startVipMonth();
 startGuardSweep();
 startServerLoad();
 startShopItems();
+startRoomBgs();
 // Çarşı: the owners' moves (Çerçeveler › Ses Halkası to Ses halkası), once (shop-items.mjs).
 ownerShopMoves().catch((e) => console.error('shop owner moves', String(e?.message ?? e).slice(0, 200)));
 ownerShopWaves().catch((e) => console.error('shop owner waves', String(e?.message ?? e).slice(0, 200)));

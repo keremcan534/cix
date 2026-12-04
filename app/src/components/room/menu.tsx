@@ -9,6 +9,7 @@ import { FloatIcon, hueAt } from '@/components/fx/float';
 import { EdgeLight, PressableScale } from '@/components/fx/surface';
 import { icon3dSourceFor } from '@/components/Icon3D';
 import { useSheetBottom } from '@/components/room/parts';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { useSheetMax } from '@/lib/sheet-space';
 import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
 
@@ -35,6 +36,7 @@ export function RoomMenuSheet({ visible, onClose, sections }: { visible: boolean
   // It stops at the room's Balkon line (lib/sheet-space): the sections scroll.
   const maxHeight = useSheetMax(0.78);
   const paddingBottom = useSheetBottom(24);
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Menüyü kapat" />

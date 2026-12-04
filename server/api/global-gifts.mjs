@@ -1,7 +1,7 @@
 // Global hediye (Güncelleme 7, item 12; docs/HEDIYE_YONETIMI.md "Global hediye"): a gift the admins marked global in
 // Yönetim › Hediyeler (custom_gifts.global, 102) is told, once its send is paid, to everyone with the app open in the
 // sender's country: a banner on top of the room they are in and a line in its chat ("Kaan → Artemis'e 🚀 Roket
-// gönderdi"). Its video plays only in the room it was sent in, as any gift's: no phone elsewhere fetches it.
+// gönderdi"). Its animation plays there too, without sound (`fx`, owners 2 Dec 2026; Canlı ayarlar global_gift_fx_on).
 //
 // Which gift may be global: one of at least Canlı ayarlar › Global hediye › "en düşük fiyat" (global_gift_min_price,
 // 300.000 coins); never a bond gift (bonds.mjs: a request that may be refused, or bond points between two who have
@@ -31,6 +31,8 @@
 //
 // The event: { type: 'global_gift', id (the first send's gift_events id), from { id, name, avatar }, to { id, name },
 //   gift { id, name, emoji, icon }, count, room { id, title, locked: false } | null (a room it may not name, above) }.
+//   `fx: true` (a newer app plays the animation, an older one ignores it) unless the setting is off or the phone's owner
+//   is in the room it was sent in, which plays the gift itself.
 //   `locked` stays for the phones that read it: a room that would be locked is never named any more.
 import { BOND_GIFTS } from './catalog.mjs';
 import { HttpError, db, filesOut } from './core.mjs';
@@ -116,6 +118,7 @@ export async function announceGlobalGift({ sender, to, gift, count, eventId, roo
       sender,
       to,
       country: a.country,
+      roomId: r.id,
       event: {
         type: 'global_gift',
         id: eventId,
@@ -170,14 +173,16 @@ async function deliver(item) {
   const ids = globalListeners();
   if (!ids.length) return;
   const r = await db.query(
-    `SELECT x.id FROM unnest($1::uuid[]) AS x(id) LEFT JOIN profile_extras p ON p.user_id = x.id
+    `SELECT x.id, EXISTS (SELECT 1 FROM room_presence rp WHERE rp.identity = x.id::text AND rp.room = $4) AS there
+       FROM unnest($1::uuid[]) AS x(id) LEFT JOIN profile_extras p ON p.user_id = x.id
       WHERE coalesce(p.country, 'TR') = $2
         AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = x.id AND b.blocked = ANY($3::uuid[])) OR (b.blocked = x.id AND b.blocker = ANY($3::uuid[])))`,
-    [ids, item.country, [item.sender, item.to]],
+    [ids, item.country, [item.sender, item.to], `oda-${item.roomId}`],
   );
   // The photo and the icon at the address phones load them (core.mjs filesOut), like every HTTP answer.
-  lineGlobal(
-    r.rows.map((x) => x.id),
-    filesOut(JSON.stringify(item.event)),
-  );
+  const fx = live().globalGiftFxOn === 1;
+  const plays = (x) => fx && !x.there;
+  const say = (people, event) => people.length && lineGlobal(people.map((x) => x.id), filesOut(JSON.stringify(event)));
+  say(r.rows.filter(plays), { ...item.event, fx: true });
+  say(r.rows.filter((x) => !plays(x)), item.event);
 }

@@ -11,7 +11,7 @@ import { serverUserKnown } from '@/data/mock';
 import { giftById } from '@/lib/live/catalog-live';
 import { fromServerLock, type DiamondLock } from '@/lib/diamond-locks';
 import { toLedgerEntry, type LedgerEntry, type RawLedgerRow } from '@/lib/ledger-view';
-import { liveMode, loadProfile, message, myServerId, rememberUser, toLocal } from '@/lib/live';
+import { liveMode, loadProfile, message, myServerId, onAccountChange, rememberUser, toLocal } from '@/lib/live';
 
 type Load = 'idle' | 'loading' | 'ready' | 'error';
 export type LiveEarnings = {
@@ -25,8 +25,10 @@ export type LiveEarnings = {
 };
 export type LiveLedger = { status: Load; error: string | null; rows: LedgerEntry[] };
 
-let earnings: LiveEarnings = { status: 'idle', error: null, diamonds: 0, withdrawable: 0, locked: 0, locks: [] };
-let ledger: LiveLedger = { status: 'idle', error: null, rows: [] };
+const NO_EARNINGS: LiveEarnings = { status: 'idle', error: null, diamonds: 0, withdrawable: 0, locked: 0, locks: [] };
+const NO_LEDGER: LiveLedger = { status: 'idle', error: null, rows: [] };
+let earnings = NO_EARNINGS;
+let ledger = NO_LEDGER;
 /** Bumped when a sender's name arrives, so rows that showed "Üye" re-render with it. */
 let names = 0;
 const listeners = new Set<() => void>();
@@ -35,15 +37,26 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
 };
+// Another account on this phone (or none) starts from nothing: never the last one's balance, locks or wallet rows,
+// not even while its own read is under way or after it failed.
+onAccountChange(() => {
+  earnings = NO_EARNINGS;
+  ledger = NO_LEDGER;
+  names += 1;
+  emit();
+});
 
 const giftOf = (id: string) => giftById(id);
 
 /** The server's totals and locks. A failed read keeps the last good numbers and says why. */
 export async function loadEarnings() {
+  const owner = myServerId();
   earnings = { ...earnings, status: earnings.status === 'ready' ? 'ready' : 'loading', error: null };
   emit();
   try {
     const r = await api.earnings();
+    // Signed in as someone else meanwhile: this answer was theirs.
+    if (owner !== myServerId()) return earnings;
     r.locks.forEach((l) => l.from && rememberUser(l.from));
     earnings = {
       status: 'ready',
@@ -58,6 +71,7 @@ export async function loadEarnings() {
         .sort((a, b) => a.unlockAt - b.unlockAt),
     };
   } catch (e) {
+    if (owner !== myServerId()) return earnings;
     earnings = { ...earnings, status: earnings.status === 'ready' ? 'ready' : 'error', error: message(e) };
   }
   emit();
@@ -76,13 +90,16 @@ async function learnNames(rows: LedgerEntry[]) {
 
 /** The latest wallet rows (the server sends the newest 50). */
 export async function loadLedger() {
+  const owner = myServerId();
   ledger = { ...ledger, status: ledger.status === 'ready' ? 'ready' : 'loading', error: null };
   emit();
   try {
     const r = await api.apiRequest<{ rows: RawLedgerRow[] }>('GET', '/api/ledger');
+    if (owner !== myServerId()) return ledger;
     ledger = { status: 'ready', error: null, rows: r.rows.map(toLedgerEntry) };
     void learnNames(ledger.rows);
   } catch (e) {
+    if (owner !== myServerId()) return ledger;
     ledger = { ...ledger, status: ledger.status === 'ready' ? 'ready' : 'error', error: message(e) };
   }
   emit();

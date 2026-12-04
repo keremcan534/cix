@@ -4,17 +4,23 @@
 //
 // - Earnings: every diamond someone else gave them in the week (gifts, paid messages and calls, albums; all go through
 //   wallet.mjs giftDiamonds with a counterparty), less what a store refund took back ("İade: …"), as Yankı counts them.
-//   The bonus itself goes in with no counterparty, so it never counts as next week's earnings.
+//   A refund counts in the week of the gift it took back, whenever it came. The bonus itself goes in with no
+//   counterparty, so it never counts as next week's earnings.
+// - Refunds: the part of the bonus that the week's gifts still under their refund lock paid for (wallet.mjs
+//   LOCK_HOURS) is locked with them, until the last of them opens; a store refund of one of them takes back what the
+//   week no longer reaches, out of that lock (refundHostBonuses), as it takes the gift's own diamonds back.
 // - Who: when the week ended, a streamer with an approved contract with an approved agency, or a yönetim yayıncısı
 //   (streamer-rule.mjs: a woman in no agency, past her days to pick one after signing up, or dropped from one: inactive
 //   too long, the agency closed; a streamer can't leave an agency of her own accord, only transfer), "diğer ajanslı
 //   yayıncılardan farkı yok" (owners). A streamer still in her first days with no agency gets none, and an agency's
 //   owner none (owners: no weekly bonus for agency owners or for family owners as such; a family owner who is an
 //   agency's streamer or a yönetim yayıncısı gets hers as that).
+// - The week's least earning for any bonus is fixed (HOST_BONUS_MIN, 10.000 diamonds).
 // - No agency commission: the bonus is not an income event (agency-lib.mjs counts those), only a ledger row.
 // - Off (the setting's `on`): the week is written skipped; staff may pay it later from the panel.
-// - Staff may take a bonus back: what of it may still leave the account (not locked) returns, the rest stays.
-import { HOST_BONUS_DEFAULT, addDays, nextTierOf, tierOf, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
+// - Staff may take a bonus back: what of it is still under its own lock or may leave the account returns, the rest
+//   stays.
+import { HOST_BONUS_DEFAULT, HOST_BONUS_MIN, addDays, nextTierOf, payingTiers, tierOf, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
 import { HttpError, auth, clientIp, db, env, limit, readJson, tx, move } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { panelDetail } from './panel.mjs';
@@ -25,6 +31,8 @@ import { diamondState } from './wallet.mjs';
 const fmt = (n) => Number(n).toLocaleString('tr-TR');
 const REASON = 'Haftalık yayıncı bonusu';
 const BACK_REASON = 'Haftalık yayıncı bonusu geri alındı';
+// Not "İade: …": the purchase's refund is already its own row (finance-sync.mjs), and earnedOf must not count it.
+const REFUND_REASON = 'Haftalık yayıncı bonusu geri alındı: hediye iade edildi';
 const CHANNEL = 'yayinci_bonus';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -40,7 +48,9 @@ export function weekText(week) {
 /** The setting in effect, or the default when it is missing or malformed. */
 const setting = () => {
   const s = live().hostBonus;
-  return s && Array.isArray(s.tiers) && s.tiers.length ? s : HOST_BONUS_DEFAULT;
+  if (!s || !Array.isArray(s.tiers) || !s.tiers.length) return HOST_BONUS_DEFAULT;
+  const tiers = payingTiers(s.tiers);
+  return tiers.length ? { on: s.on, tiers } : { on: s.on, tiers: HOST_BONUS_DEFAULT.tiers };
 };
 
 /**
@@ -49,11 +59,15 @@ const setting = () => {
  */
 export async function earnedOf(c, ids, from, to, least = 1) {
   if (ids && !ids.length) return new Map();
+  // A refund's row (jeton.mjs refundPurchase: detail.lock, the gift lock it reversed) counts at the gift's time, so a
+  // refund after the week closed lowers that week (its bonus: refundHostBonuses), not the week it came in.
   const r = await c.query(
-    `SELECT user_id, sum(amount) AS n FROM ledger
-      WHERE ($1::uuid[] IS NULL OR user_id = ANY($1::uuid[])) AND currency = 'diamond' AND counterparty IS NOT NULL AND counterparty <> user_id
-        AND (amount > 0 OR reason ~ '^İade:') AND created_at >= $2 AND created_at < $3
-      GROUP BY user_id HAVING sum(amount) >= $4`,
+    `SELECT l.user_id, sum(l.amount) AS n FROM ledger l
+       LEFT JOIN diamond_locks k ON l.amount < 0 AND k.id = CASE WHEN l.detail->>'lock' ~ '^[0-9]{1,18}$' THEN (l.detail->>'lock')::bigint END
+      WHERE ($1::uuid[] IS NULL OR l.user_id = ANY($1::uuid[])) AND l.currency = 'diamond' AND l.counterparty IS NOT NULL AND l.counterparty <> l.user_id
+        AND (l.amount > 0 OR l.reason ~ '^İade:') AND l.created_at >= $2
+        AND coalesce(k.created_at, l.created_at) >= $2 AND coalesce(k.created_at, l.created_at) < $3
+      GROUP BY l.user_id HAVING sum(l.amount) >= $4`,
     [ids, from, to, least],
   );
   return new Map(r.rows.map((x) => [x.user_id, Math.max(0, Number(x.n))]));
@@ -87,7 +101,7 @@ export async function eligibleAt(c, ids, at) {
 /** Who reaches a tier in `week` and what they get: [{ userId, kind, agencyId, earned, tier }]. */
 export async function earnersOf(c, week, tiers) {
   const { from, to } = weekBounds(week);
-  const earned = await earnedOf(c, null, from, to, tiers[0].from);
+  const earned = await earnedOf(c, null, from, to, Math.max(HOST_BONUS_MIN, tiers[0].from));
   // A week still running: who counts now.
   const who = await eligibleAt(c, [...earned.keys()], new Date(Math.min(+to, Date.now())));
   const out = [];
@@ -106,6 +120,7 @@ export async function earnersOf(c, week, tiers) {
  */
 async function payWeek(week, tiers, actor = null) {
   const list = await earnersOf(db, week, tiers);
+  const { from, to } = weekBounds(week);
   const paid = [];
   for (const e of list) {
     const ref = `hbonus:${week}:${e.userId}`;
@@ -117,7 +132,18 @@ async function payWeek(week, tiers, actor = null) {
         [e.userId, week, e.kind, e.agencyId, e.earned, e.tier.from, e.tier.bonus, ref],
       );
       if (!r.rowCount) return null;
-      await move(c, e.userId, 'diamond', e.tier.bonus, REASON, ref, null, { channel: CHANNEL, actor, detail: { week, earned: e.earned, tier: e.tier.from, hostBonus: Number(r.rows[0].id) } });
+      // The week's gifts a store refund may still take back (their lock still on): the bonus they add over what the
+      // rest reaches alone stays locked until the last of them opens, as their own diamonds do.
+      const g = (
+        await c.query(
+          `SELECT coalesce(sum(amount), 0) AS n, max(unlock_at) AS until FROM diamond_locks
+            WHERE user_id = $1 AND status = 'active' AND unlock_at > now() AND sender IS NOT NULL AND sender <> user_id AND created_at >= $2 AND created_at < $3`,
+          [e.userId, from, to],
+        )
+      ).rows[0];
+      const locked = e.tier.bonus - (tierOf(Math.max(0, e.earned - Number(g.n)), tiers)?.bonus ?? 0);
+      await move(c, e.userId, 'diamond', e.tier.bonus, REASON, ref, null, { channel: CHANNEL, actor, detail: { week, earned: e.earned, tier: e.tier.from, hostBonus: Number(r.rows[0].id), ...(locked > 0 && { locked, unlockAt: g.until }) } });
+      if (locked > 0) await c.query('INSERT INTO diamond_locks (user_id, amount, channel, unlock_at, ref) VALUES ($1, $2, $3, $4, $5)', [e.userId, locked, CHANNEL, g.until, ref]);
       return Number(r.rows[0].id);
     });
     if (row) paid.push({ ...e, id: row });
@@ -140,6 +166,65 @@ async function payWeek(week, tiers, actor = null) {
     [week],
   );
   return paid;
+}
+
+/**
+ * Up to `want` diamonds of bonus `row` that may come back: what its own lock still holds first (the lock goes; what of
+ * it is not taken stays locked until the same time), then, when `free`, diamonds that may leave the account. Diamonds
+ * locked by someone's gift stay: they answer that gift's refund. The account row must be locked; the caller writes the
+ * ledger row.
+ */
+async function takeBack(c, row, want, free) {
+  const own = (await c.query("SELECT id, amount, unlock_at FROM diamond_locks WHERE user_id = $1 AND ref = $2 AND channel = $3 AND status = 'active' AND unlock_at > now() ORDER BY id", [row.user_id, row.ref, CHANNEL])).rows;
+  const s = await diamondState(c, row.user_id);
+  const ownLocked = Math.min(s.locked, own.reduce((n, k) => n + Number(k.amount), 0));
+  const take = Math.max(0, Math.min(want, ownLocked + (free ? s.withdrawable : 0)));
+  let release = Math.min(take, ownLocked);
+  for (const k of own) {
+    if (release <= 0) break;
+    const amount = Number(k.amount);
+    await c.query("UPDATE diamond_locks SET status = 'reversed' WHERE id = $1", [k.id]);
+    if (amount > release) await c.query('INSERT INTO diamond_locks (user_id, amount, channel, unlock_at, ref) VALUES ($1, $2, $3, $4, $5)', [row.user_id, amount - release, CHANNEL, k.unlock_at, row.ref]);
+    release -= Math.min(amount, release);
+  }
+  return take;
+}
+
+/**
+ * A store refund took gift diamonds back (jeton.mjs refundPurchase, in its transaction, every account on it locked):
+ * each week those gifts counted in whose bonus is paid is worked out again on the week's earnings now (earnedOf
+ * counts the refund in the gift's week), and what the week no longer reaches comes back out of the bonus's own lock,
+ * as the gift's diamonds come out of theirs. A bonus already free to leave stays, as unlocked gift diamonds do.
+ * `locks`: the gift locks the refund reversed ({ user_id, created_at }). Once per purchase (the ledger ref). Returns the
+ * diamonds taken.
+ */
+export async function refundHostBonuses(c, locks, purchase, actor = null) {
+  const weeks = new Map();
+  for (const k of locks) {
+    const week = weekStartOf(new Date(k.created_at).getTime());
+    weeks.set(`${k.user_id}|${week}`, { userId: k.user_id, week });
+  }
+  let total = 0;
+  for (const { userId, week } of weeks.values()) {
+    const row = (
+      await c.query(
+        `SELECT b.*, r.tiers FROM host_bonuses b JOIN host_bonus_runs r ON r.week_start = b.week_start
+          WHERE b.user_id = $1 AND b.week_start = $2 AND b.reversed_at IS NULL FOR UPDATE OF b`,
+        [userId, week],
+      )
+    ).rows[0];
+    if (!row) continue;
+    const { from, to } = weekBounds(week);
+    const earned = (await earnedOf(c, [userId], from, to)).get(userId) ?? 0;
+    const owed = Number(row.bonus) - Number(row.refund_taken) - (tierOf(earned, row.tiers)?.bonus ?? 0);
+    if (owed <= 0) continue;
+    const take = await takeBack(c, row, owed, false);
+    if (take <= 0) continue;
+    await move(c, userId, 'diamond', -take, REFUND_REASON, `hbonus:${row.id}:refund:${purchase}`, null, { channel: CHANNEL, actor, detail: { week, hostBonus: Number(row.id), purchase: Number(purchase), earned } });
+    await c.query('UPDATE host_bonuses SET refund_taken = refund_taken + $2 WHERE id = $1', [row.id, take]);
+    total += take;
+  }
+  return total;
 }
 
 let running = null;
@@ -198,6 +283,9 @@ export async function myBonus(c, userId) {
   return {
     on: !!s.on,
     week,
+    // The week's least earning for any bonus, and the diamonds in a dollar (the card's table).
+    min: HOST_BONUS_MIN,
+    perUsd: live().diamondsPerUsd,
     // An agency's streamer or a yönetim yayıncısı now: the week's bonus is theirs if it stays so till Sunday's end.
     eligible: !!who,
     kind: who?.kind ?? null,
@@ -242,6 +330,8 @@ const rowView = (x) => ({
   bonus: Number(x.bonus),
   createdAt: x.created_at,
   reversed: x.reversed_at ? { at: x.reversed_at, by: x.reversed_by_name ?? null, amount: Number(x.reversed_amount), reason: x.reverse_reason } : null,
+  // What store refunds of the week's gifts took back of it (refundHostBonuses).
+  refundTaken: Number(x.refund_taken ?? 0),
 });
 
 export const hostBonusRoutes = {
@@ -278,7 +368,7 @@ export const hostBonusRoutes = {
       reversed: r.reversed,
       reversedDiamonds: Number(r.reversed_diamonds),
     }));
-    const base = { on: !!s.on, tiers: s.tiers, current, currentLabel: weekText(current), week, label: weekText(week), weeks };
+    const base = { on: !!s.on, min: HOST_BONUS_MIN, perUsd: live().diamondsPerUsd, tiers: s.tiers, current, currentLabel: weekText(current), week, label: weekText(week), weeks };
     if (week >= current) {
       const list = await earnersOf(db, current, s.tiers);
       const people = new Map((await db.query('SELECT id, name, public_no FROM users WHERE id = ANY($1::uuid[])', [list.map((e) => e.userId)])).rows.map((x) => [x.id, x]));
@@ -301,7 +391,7 @@ export const hostBonusRoutes = {
       )
     ).rows.map(rowView);
     const run = weeks.find((w) => w.week === week) ?? (await db.query('SELECT week_start::text AS week, is_on, done_at FROM host_bonus_runs WHERE week_start = $1', [week])).rows[0] ?? null;
-    return { ...base, preview: false, run: run && { on: run.on ?? run.is_on, doneAt: run.doneAt ?? run.done_at }, rows, total: rows.reduce((n, r) => n + r.bonus - (r.reversed?.amount ?? 0), 0) };
+    return { ...base, preview: false, run: run && { on: run.on ?? run.is_on, doneAt: run.doneAt ?? run.done_at }, rows, total: rows.reduce((n, r) => n + r.bonus - (r.reversed?.amount ?? 0) - r.refundTaken, 0) };
   },
 
   /**
@@ -340,8 +430,8 @@ export const hostBonusRoutes = {
   },
 
   /**
-   * Takes one bonus back: what of it may still leave the account (diamonds not locked); the rest stays with them.
-   * The streamer gets a notice.
+   * Takes one bonus back: what of it is still under its own lock or may leave the account (diamonds not locked); the
+   * rest stays with them. The streamer gets a notice.
    */
   async 'POST /api/admin/host-bonus/reverse'(req) {
     const a = await admin(req);
@@ -356,12 +446,11 @@ export const hostBonusRoutes = {
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [pre.user_id]);
       const row = (await c.query('SELECT * FROM host_bonuses WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (row.reversed_at) throw new HttpError(409, 'Bu bonus zaten geri alındı');
-      const state = await diamondState(c, row.user_id);
-      const take = Math.min(Number(row.bonus), state.withdrawable);
+      const take = await takeBack(c, row, Number(row.bonus) - Number(row.refund_taken), true);
       if (take > 0) await move(c, row.user_id, 'diamond', -take, BACK_REASON, `hbonus:${id}:back`, null, { channel: CHANNEL, actor: a.id, detail: { week: row.week_start, hostBonus: id, reason } });
       await c.query('UPDATE host_bonuses SET reversed_at = now(), reversed_by = $2, reversed_amount = $3, reverse_reason = $4 WHERE id = $1', [id, a.id, take, reason]);
       const week = (await c.query('SELECT $1::date::text AS w', [row.week_start])).rows[0].w;
-      await audit(c, a.id, 'host_bonus.reverse', row.user_id, { id, week, bonus: Number(row.bonus), taken: take, left: Number(row.bonus) - take, reason, ...panelDetail(a) }, clientIp(req));
+      await audit(c, a.id, 'host_bonus.reverse', row.user_id, { id, week, bonus: Number(row.bonus), refundTaken: Number(row.refund_taken), taken: take, left: Number(row.bonus) - Number(row.refund_taken) - take, reason, ...panelDetail(a) }, clientIp(req));
       return { userId: row.user_id, week, bonus: Number(row.bonus), taken: take };
     });
     await systemNotice({

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { BOSS_SEAT_MIN_LEVEL, MIC_PERMISSION_MIN_LEVEL, ROOM_LIMITS, ROOM_XP_THRESHOLDS } from '@/data/catalog';
-import { levelUpText, roomLevelProgress, roomLevelRows, roomLevelStanding, roomPerksBefore, roomPerksUpTo } from '@/lib/room-level-perks';
+import { levelUpText, roomLevelGrows, roomLevelProgress, roomLevelRows, roomLevelStanding, roomPerksBefore, roomPerksUpTo } from '@/lib/room-level-perks';
 
 const RULES = { caps: ROOM_LIMITS.map((x) => x.members), micMinLevel: MIC_PERMISSION_MIN_LEVEL, bossMinLevel: BOSS_SEAT_MIN_LEVEL, titleLevel: 10 };
 const opensAt = (rows: ReturnType<typeof roomLevelRows>, what: string) => rows.filter((r) => r.opens.some((o) => o.includes(what))).map((r) => r.level);
@@ -69,11 +69,27 @@ test('Oda Seviyesi kartı: odanın o seviyeye göre yeri', () => {
   assert.deepEqual(roomLevelStanding(2, 3, 492), { kind: 'open', pct: 1, line: 'Bu seviye açık' });
   const here = roomLevelStanding(3, 3, 492);
   assert.equal(here.kind, 'here');
-  assert.equal(Math.round(here.pct * 100), 64);
+  assert.equal(Math.round(here.pct! * 100), 64);
   assert.equal(here.line, 'Sonraki seviye için: 108 XP');
   const far = roomLevelStanding(14, 3, 492);
   assert.equal(far.kind, 'locked');
   assert.equal(far.line, 'Bu seviye için 17.508 XP daha');
-  assert.ok(far.pct > 0 && far.pct < 0.03);
+  assert.ok(far.pct! > 0 && far.pct! < 0.03);
   assert.equal(roomLevelStanding(15, 15, 23_000).line, 'Oda en yüksek seviyede');
+});
+
+test('a room that does not tell its XP shows no progress and no amount', () => {
+  for (const lv of [4, 9]) {
+    const st = roomLevelStanding(lv, 4, null);
+    assert.equal(st.pct, null);
+    assert.doesNotMatch(st.line, /\d/);
+  }
+  assert.equal(roomLevelStanding(2, 4, null).kind, 'open');
+  assert.equal(roomLevelStanding(15, 15, null).pct, 1);
+});
+
+test('every level above 1 says what grew', () => {
+  const rows = roomLevelRows(RULES);
+  for (const r of rows.slice(1)) assert.ok(roomLevelGrows(rows, r.level).length || r.opens.length, String(r.level));
+  assert.ok(roomLevelGrows(rows, 6).includes('7 yönetici (önce 5)'));
 });

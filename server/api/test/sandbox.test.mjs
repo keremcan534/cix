@@ -9,7 +9,7 @@ import { fakeStores } from './fake-stores.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const stores = await fakeStores();
-const h = startApi({ ...stores.env, ALLOW_SANDBOX_PURCHASES: '1', ALLOW_TEST_TOPUP: '0', TEST_TOPUP_DAILY: '10000', LOCK_DAYS_STORE: '0', AGENCY_JOBS: '0' });
+const h = startApi({ ...stores.env, ALLOW_SANDBOX_PURCHASES: '1', ALLOW_TEST_TOPUP: '0', TEST_TOPUP_DAILY: '10000', LOCK_DAYS_STORE: '0', AGENCY_JOBS: '0', GOOGLE_VOIDED_POLL_MIN: '0' });
 const { call } = h;
 const ok = async (p) => {
   const [st, j] = await p;
@@ -46,5 +46,11 @@ describe('mağaza test satın alması açık', () => {
     const list = await ok(call('GET', '/api/admin/withdrawals', null, admin.session));
     assert.equal(list.playMoney, true);
     assert.equal((await call('GET', '/api/admin/withdrawals', null, host.session))[0], 403);
+  });
+
+  test('Google Play bağlıyken iade kontrolü kapalıysa (GOOGLE_VOIDED_POLL_MIN=0) uyarı verir', async () => {
+    const w = (await ok(call('GET', '/api/admin/alerts', null, admin.session))).warnings.find((x) => x.code === 'refund_sync_stale');
+    assert.match(w?.message ?? '', /kapalı/);
+    assert.ok(!(await ok(call('GET', '/api/admin/alerts', null, admin.session))).warnings.some((x) => x.code === 'refund_sync_failed'));
   });
 });

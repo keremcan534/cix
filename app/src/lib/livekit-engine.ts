@@ -5,15 +5,19 @@
 // The AudioEngine calls are synchronous while joining is not: connect() updates the counters at once and joins
 // in the background (token from our API, then the room). Every async step checks that the room is
 // still the current one, so leaving or switching rooms mid-join never leaves a second connection open.
+import { AppState } from 'react-native';
 import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets, type LocalAudioTrack, type Participant } from 'livekit-client';
 
 import type { AudioEngine, DjMode, EngineStats } from '@/lib/audio-engine';
 import type { TrackRef } from '@/lib/call-media';
 import { bindLink, decodeSignal, encodeSignal, parseSeat, parseServerClosed, reportPeers, reportRoomMeta, reportServerSeat, reportSignal, type PeerSignal } from '@/lib/live/room-bus';
+import { listenToVoices, type BeatTrack } from '@/lib/live/beat-voice';
 import { reportCams } from '@/lib/live/room-cams';
+import { MAX_PEER_PACKET } from '@/lib/live/peer-budget';
 import { parseVia } from '@/lib/follow-room';
 import { djKbps, reportDj, type DjStop } from '@/lib/live/dj-live';
 import { reportLevel } from '@/lib/live/voice-level';
+import { levelChanges } from '@/lib/live/pace';
 import type { EngineEvent } from '@/lib/room-session';
 import { setAiDenoise, setPhoneNoiseSuppressor } from '../../modules/similar-denoise';
 import { preferDjInput } from '../../modules/similar-dj-input';
@@ -44,6 +48,8 @@ const DJ_SETTLE_MS = 3_000;
 
 /** How long a leaving phone waits for its "bye" to go out before it closes the voice connection (room-bus 'bye'). */
 const BYE_WAIT_MS = 400;
+/** The room screen's people at most this often (snapshotSoon). */
+const SNAPSHOT_MS = 100;
 /** LiveKit room names allow what the token service allows: letters, digits, _ and -. */
 const roomName = (roomId: string) => `oda-${roomId}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
 /** A participant's join time (LiveKit's, whole seconds of the voice server's clock) in ms; 0 when there is none. */
@@ -229,6 +235,27 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     // My own join time is the voice server's once connected; before that LiveKit would make one up from this phone's clock.
     reportPeers(s.roomId, peers, r.localParticipant.isSpeaking, r.state === ConnectionState.Connected ? joinedMs(r.localParticipant.joinedAt) : 0);
   };
+  /**
+   * The same, at most every SNAPSHOT_MS: a modified app rewriting its name or attributes in a loop would otherwise
+   * redraw the room on every phone for each change. Talking rings follow a tenth of a second later at most.
+   */
+  let snapTimer: ReturnType<typeof setTimeout> | null = null;
+  const snapshotSoon = () => {
+    if (snapTimer) return;
+    snapTimer = setTimeout(() => {
+      snapTimer = null;
+      // The room connected now (one left meanwhile has nothing left to show).
+      if (room) snapshot(room);
+    }, SNAPSHOT_MS);
+  };
+  // The Sahne dancers' beat (lib/live/beat): whoever is heard now, the loudest first; read only when a dance starts.
+  listenToVoices(() => {
+    if (!room) return [];
+    return [...room.remoteParticipants.values(), room.localParticipant]
+      .flatMap((p) => [...p.audioTrackPublications.values()].filter((t) => t.track && !t.isMuted).map((t) => ({ p, track: t.track! })))
+      .sort((a, b) => b.p.audioLevel - a.p.audioLevel)
+      .map(({ track }): BeatTrack => ({ id: track.mediaStreamTrack.id, pc: (track.mediaStreamTrack as { _peerConnectionId?: number })._peerConnectionId ?? -1 }));
+  });
   bindLink({
     setSeat(next) {
       if (next === seat) return;
@@ -245,7 +272,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
 
   function newRoom() {
     const r = new Room({ dynacast: true, audioCaptureDefaults: capture() });
-    const update = () => snapshot(r);
+    const update = () => snapshotSoon();
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.ParticipantAttributesChanged, RoomEvent.ParticipantNameChanged, RoomEvent.ActiveSpeakersChanged, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished, RoomEvent.Reconnected].forEach((ev) => r.on(ev, update));
     const cams = () => showCams(r);
     [RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished, RoomEvent.ParticipantDisconnected].forEach((ev) => r.on(ev, cams));
@@ -255,12 +282,18 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (seat !== null) pushSeat(r);
       tell(r, { type: 'connected' });
     });
-    // How loud each speaker is, for the ring around their seat (lib/live/voice-level); the others go quiet.
+    // How loud each speaker is, for the ring around their seat (lib/live/voice-level); the others go quiet. Only the
+    // talking and those just quieted move (lib/live/pace levelChanges): a busy room's silent listeners start no
+    // animation, and in the background (the room's keep-alive keeps JS running) nothing moves at all.
+    const lastLevel = new Map<string, number>();
     r.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
       if (room !== r) return;
       const loud = new Map(speakers.map((p) => [p === r.localParticipant ? 'me' : p.identity, p.audioLevel]));
-      reportLevel('me', loud.get('me') ?? 0);
-      for (const p of r.remoteParticipants.values()) reportLevel(p.identity, loud.get(p.identity) ?? 0);
+      for (const [uid, level] of levelChanges(lastLevel, loud, AppState.currentState === 'active')) {
+        reportLevel(uid, level);
+        if (level > 0) lastLevel.set(uid, level);
+        else lastLevel.delete(uid);
+      }
     });
     r.on(RoomEvent.Reconnecting, () => tell(r, { type: 'lost' }));
     r.on(RoomEvent.ParticipantAttributesChanged, (changed, participant) => {
@@ -290,6 +323,8 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     // No participant = the server sent it (a paid gift's announcement); room-bus decides what each may say.
     r.on(RoomEvent.DataReceived, (payload, participant) => {
       if (room !== r || !s.roomId) return;
+      // Another phone's packet bigger than any the app sends: a modified app's, never read (lib/live/peer-budget).
+      if (participant && payload.byteLength > MAX_PEER_PACKET) return;
       const raw = decodeSignal(payload);
       // The room closed for lack of staff (server/api/room-autoclose.mjs): the session ends with the server's reason,
       // just before the voice room ends under it.

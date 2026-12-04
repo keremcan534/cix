@@ -124,7 +124,7 @@ export function useSafetyMenu(peer: string, name: string, onBlocked: () => void)
   return { button, sheet };
 }
 
-export function CallStage({ call, onEnd, extra, banner }: { call: CallView; onEnd: () => void; /** More controls (Eşleşme: next). */ extra?: ReactNode; /** A line over the controls. */ banner?: ReactNode }) {
+export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: CallView; onEnd: () => void; /** Makes the call small (a direct call). */ onMinimize?: () => void; /** More controls (Eşleşme: next). */ extra?: ReactNode; /** A line over the controls. */ banner?: ReactNode }) {
   const media = useCallMedia();
   const seconds = useCallSeconds(call);
   const peer = otherId(call);
@@ -207,6 +207,11 @@ export function CallStage({ call, onEnd, extra, banner }: { call: CallView; onEn
 
       <SafeAreaView style={{ flex: 1 }}>
         <View style={styles.top}>
+          {onMinimize && (
+            <Pressable onPress={onMinimize} hitSlop={10} style={styles.menuBtn} accessibilityRole="button" accessibilityLabel="Görüşmeyi küçült">
+              <Ionicons name="chevron-down" size={22} color="#fff" />
+            </Pressable>
+          )}
           <View style={{ flex: 1 }}>
             <Text style={styles.name} numberOfLines={1}>
               {call.other.name}

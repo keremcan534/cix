@@ -109,7 +109,7 @@ describe('nothing saved', () => {
         ...['rewards_off', 'welcome_coins', 'invite_coins', 'invite_daily_cap'],
         ...['provider_max_bet', 'provider_max_win_x'],
         ...['room_decor_off', 'room_bg_custom_price', 'room_bg_custom_days'],
-        ...['room_staff_away_minutes', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'dj_live_per_room', 'family_found_price', 'family_cashout_members', 'family_rejoin_days', 'family_found_min_level', 'family_found_min_days', 'family_rejoin_hours', 'family_requests_max', 'family_quota_deputy', 'family_quota_manager', 'family_quota_senior', 'family_transfer_hours', 'family_disband_hours', 'family_pins_max', 'family_voice_seconds', 'family_mute_max_hours', 'family_link_days', 'family_perm_profile', 'family_perm_announce', 'family_perm_members', 'family_perm_link', 'family_perm_ranks', 'family_perm_kick', 'family_perm_log', 'family_perm_chat', 'family_perm_rooms', 'family_perm_challenge', 'family_perm_treasury', 'private_album_price', 'verify_payout_required', 'verify_monthly_usd', 'vip_extend_price', 'vip_extend_days', 'vip_extend_offer_days'],
+        ...['room_staff_away_minutes', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'dj_live_per_room', 'family_found_price', 'family_cashout_members', 'family_rejoin_days', 'family_found_min_level', 'family_found_min_days', 'family_rejoin_hours', 'family_requests_max', 'family_quota_deputy', 'family_quota_manager', 'family_quota_senior', 'family_transfer_hours', 'family_disband_hours', 'family_pins_max', 'family_voice_seconds', 'family_mute_max_hours', 'family_link_days', 'family_perm_profile', 'family_perm_announce', 'family_perm_members', 'family_perm_link', 'family_perm_ranks', 'family_perm_kick', 'family_perm_log', 'family_perm_chat', 'family_perm_rooms', 'family_perm_challenge', 'family_perm_treasury', 'private_album_price', 'verify_payout_required', 'withdraw_two_person', 'verify_monthly_usd', 'vip_extend_price', 'vip_extend_days', 'vip_extend_offer_days'],
         ...['bond_max_cift', 'bond_max_kin', 'bond_max_kanka', 'bond_pending_max', 'bond_answer_days', 'bond_cooldown_days', 'bond_talk_daily', 'bond_drop_pct', 'bond_drop_flat', 'bond_idle_end_days', 'bond_idle_warn_days'],
         ...['guard_drop_from', 'guard_drop_pct', 'guard_drop_flat', 'guard_list_max', 'guard_threshold_per_level', 'guard_threshold_days', 'mark_hours', 'family_owner_streamer_ends', 'woman_verify_from', 'bond_levels', 'family_rank_names', 'family_categories'],
         ...['family_task_chat_power', 'family_task_room_power', 'family_task_room_goal', 'family_task_newbie_power', 'family_task_checkin_power', 'family_task_roomgift_power', 'family_task_roomgift_per', 'family_task_cp_power', 'family_task_cp_per', 'family_task_chatgift_power', 'family_task_chatgift_per', 'family_chest_c1_need', 'family_chest_c1_coins', 'family_chest_c2_need', 'family_chest_c2_coins', 'family_chest_c3_need', 'family_chest_c3_coins', 'family_chest_c4_need', 'family_chest_c4_coins', 'family_chest_min_contribution', 'family_theme_gece_level', 'family_theme_ates_level', 'family_theme_orman_level', 'family_theme_okyanus_level', 'family_theme_altin_level', 'family_theme_galaksi_level'],
@@ -117,6 +117,10 @@ describe('nothing saved', () => {
         ...['event_min_room_level', 'event_min_lead_minutes', 'event_max_minutes', 'event_max_capacity', 'event_grace_minutes', 'event_strike_limit', 'event_block_days', 'event_reminders_off'],
         'global_gift_min_price',
         'global_gift_gap_seconds',
+        'global_gift_fx_on',
+        'free_gift_daily',
+        ...['dance_on', 'dance_level_2', 'dance_level_3', 'dance_level_4', 'dance_level_5', 'dance_drop_minutes'],
+        ...['support_ai_on', 'support_ai_total_usd', 'support_ai_daily_usd'],
         ...['auto_chat_off', 'auto_daily', 'quick_daily', 'opener_daily', 'auto_gap_minutes', 'auto_man_daily', 'auto_man_gap_minutes', 'auto_quiet_cut', 'auto_new_days', 'auto_new_weight', 'auto_reply_weight'],
         ...['auto_online_weight', 'auto_streamer_coef', 'auto_busy_pending', 'auto_active_minutes', 'auto_online_minutes', 'template_max_chars', 'template_min_chars', 'reply_minutes', 'reply_grace_seconds'],
         ...['message_notice_min', 'reply_min_chars', 'perf_warn_rate', 'perf_warn_min', 'perf_warn_days', 'perf_warn_gap_days', 'auto_templates_default', 'auto_opener_pool', 'auto_quick_pool', 'system_notices_off'],
@@ -245,7 +249,7 @@ describe('saving', () => {
 
     // Everything off: the owner can still look, save and undo.
     ok(await save(B.session, { features_off: FEATURES }));
-    assert.deepEqual((await config()).featuresOff, ['dm', 'gifts', 'purchases', 'topup', 'exchange', 'jeton', 'rooms', 'withdraw', 'shop', 'iliski']);
+    assert.deepEqual((await config()).featuresOff, ['dm', 'gifts', 'purchases', 'topup', 'exchange', 'jeton', 'rooms', 'withdraw', 'shop', 'iliski', 'tables']);
     assert.equal((await call('POST', '/api/rooms', { title: 'Oda' }, a.session))[0], 503);
     ok(await call('GET', HISTORY, null, B.session));
     ok(await save(B.session, { features_off: null }));
@@ -381,6 +385,31 @@ describe('history and rollback', () => {
     ok(await save(E.session, { exchange_usd_try: null }));
     assert.equal((await effective(E.session)).exchange_usd_try, 50.62);
   });
+
+  test('Çevir settings together: 0,9 coin or more per diamond is refused on the preview and the save', async () => {
+    const K = await h.account('Kaan Yönetici', 'admin');
+    // 1.000 jeton 220 → 110 TL: Çevir 1.000 💎 = 460 jeton.
+    ok(await save(K.session, { coin_value_tl: 110 }, { confirm: true }));
+    const n = await rows();
+    // → 55 TL: 1.000 💎 = 920 jeton; gifting back and forth and converting would make coins from nothing.
+    for (const extra of [{ dryRun: true }, { confirm: true }]) {
+      const [st, j] = await save(K.session, { coin_value_tl: 55 }, extra);
+      assert.equal(st, 400);
+      assert.match(j.error, /^Bu değerlerle Çevir 1\.000 elmasa 920 jeton verir; en çok 899 olabilir/);
+      assert.match(j.error, /Çevirme kuru, 1\.000 jeton = \? TL, Elmas değeri: 1 USD = \? elmas/);
+    }
+    assert.equal(await rows(), n, 'nothing written');
+    // The diamond's value raised step by step at 110 TL: 750 (613 jeton) and 563 (817) pass, 423 (1.087) is refused.
+    ok(await save(K.session, { diamonds_per_usd: 750 }, { confirm: true }));
+    ok(await save(K.session, { diamonds_per_usd: 563 }, { confirm: true }));
+    const [st, j] = await save(K.session, { diamonds_per_usd: 423 }, { confirm: true });
+    assert.equal(st, 400);
+    assert.match(j.error, /1\.000 elmasa 1\.087 jeton verir/);
+    // Back to the defaults in allowed steps.
+    for (const [key, value] of [['diamonds_per_usd', 703], ['diamonds_per_usd', 878], ['diamonds_per_usd', null], ['coin_value_tl', 165], ['coin_value_tl', null]]) ok(await save(K.session, { [key]: value }, { confirm: true }));
+    const e = await effective(K.session);
+    assert.deepEqual([e.coin_value_tl, e.diamonds_per_usd], [220, 1000]);
+  });
 });
 
 describe('the table', () => {
@@ -441,7 +470,8 @@ describe('LIVE_SAFE_MODE', () => {
         s.close(() => resolve(p));
       });
     });
-    const env = { ...process.env, PGHOST: process.env.PGHOST ?? '127.0.0.1', PGPORT: process.env.PGPORT ?? '5432', POSTGRES_USER: process.env.POSTGRES_USER ?? 'postgres', POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD ?? '', POSTGRES_DB: `similar_test_${process.pid}`, LIVEKIT_KEYS: 'testkey: testsecret', API_PORT: String(port), ALLOW_TEST_TOPUP: '1', RATE_AUTH: '100000', RATE_ALL: '100000', LOG_REQUESTS: '0', PUSH_ENABLED: '0', ALLOW_DEV_AUTH: '1', FEATURES_OFF: 'dm', LIVE_SAFE_MODE: '1' };
+    // The one-time shop moves, waves and VIP set are off as in harness.mjs: they run after start and raise the config's v.
+    const env = { ...process.env, PGHOST: process.env.PGHOST ?? '127.0.0.1', PGPORT: process.env.PGPORT ?? '5432', POSTGRES_USER: process.env.POSTGRES_USER ?? 'postgres', POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD ?? '', POSTGRES_DB: `similar_test_${process.pid}`, LIVEKIT_KEYS: 'testkey: testsecret', API_PORT: String(port), ALLOW_TEST_TOPUP: '1', RATE_AUTH: '100000', RATE_ALL: '100000', LOG_REQUESTS: '0', PUSH_ENABLED: '0', ALLOW_DEV_AUTH: '1', FEATURES_OFF: 'dm', SHOP_OWNER_MOVES: '0', SHOP_OWNER_WAVES: '0', VIP_SET: '0', LIVE_SAFE_MODE: '1' };
     safe = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'index.mjs')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
     safe.stdout.on('data', (d) => (out += d));

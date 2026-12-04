@@ -13,8 +13,8 @@
 // sheet opens; the server takes the gifts out when it sends them. The demo keeps its sample stock on this phone.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -22,6 +22,7 @@ import { nobleInfo } from '@/data/status';
 import { Avatar, Button } from '@/components/ui';
 import { BOND_KINDS, bondGiftMode, bondPointsOf, type RoomBond } from '@/data/bonds';
 import { GIFTS, isBondGift, userById, type Gift, type GiftCat } from '@/data/mock';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { bagCounts, bagLabel, bagNeed as needOf, bagShort as shortOf } from '@/lib/backpack';
 import { pressHaptic, tapHaptic } from '@/lib/haptics';
 import { showAlert } from '@/lib/alert';
@@ -31,7 +32,7 @@ import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
 import { useApp } from '@/store';
 import { SCRIM, colors, edge, radius, semantic, space, type } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
-import { GiftArt, MUSIC_BADGE } from '@/components/GiftArt';
+import { GiftArt } from '@/components/GiftArt';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { marksRefusalOf, marksShelfNote, photoMarksOf, refusesMarks } from '@/lib/live/marks-live';
@@ -39,13 +40,15 @@ import { keepingMarks, keptLine, refusalLine, refusingMarks } from '@/lib/profil
 import { serverNow } from '@/lib/sanction-time';
 import { UiIcon } from '@/components/UiIcon';
 import { useCouple } from '@/lib/live/relationships';
+import { useSteady } from '@/lib/use-steady';
 
 type Shelf = GiftCat | 'fav' | 'bag' | 'global';
 type PriceSort = 'default' | 'asc' | 'desc';
 
 const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'hot', label: 'Popüler' },
+  // Global first, the sheet still opens on Popüler (owners, 3 Dec 2026).
   { key: 'global', label: 'Global', icon: 'globe' },
+  { key: 'hot', label: 'Popüler' },
   { key: 'couple', label: 'Çift' },
   { key: 'family', label: 'Aile ve Dost' },
   // Muzip (the owners' name, 20 Nov 2026; Kutlama before): the id stays, an older app keeps its own name.
@@ -278,10 +281,19 @@ export function GiftSheet({
     next.forEach((x) => favoriteGifts.add(x));
     setFavs(next);
   };
+  // The same two functions on every draw, so a tap draws again only the tiles it changes (GiftTile).
+  const pickTile = useSteady((it: Gift) => {
+    tapHaptic();
+    // Yakında: shown, never picked (the server refuses it too).
+    if (shelf !== 'bag' && isSoonGift(it.id, catalog)) return showAlert('Yakında', `${it.name} yakında açılacak.`);
+    setSel({ id: it.id, bag: shelf === 'bag' });
+  });
+  const favTile = useSteady(toggleFav);
   const togglePerson = (id: string) => {
     tapHaptic();
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   };
+  const pickPerson = useSteady(togglePerson);
   const pickGroup = (ids: string[], on: boolean) => {
     tapHaptic();
     setPicked(on ? micIds.slice(0, 1) : ids);
@@ -323,6 +335,7 @@ export function GiftSheet({
     onSend(gift, sendTo, count);
   };
 
+  if (sheetClosed(visible)) return null;
   // Footer state: exactly one message and one primary action at a time.
   const footer = !targets.length
     ? { tone: 'info' as const, text: roomIds.length ? 'Yukarıdan alıcı seç.' : 'Odada hediye gönderebileceğin kimse yok.', cta: 'Önce alıcı seç', disabled: true }
@@ -428,10 +441,10 @@ export function GiftSheet({
               {seated.length + pickedListeners.length > 0 && <View style={g.groupGap} />}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={g.whoRow}>
                 {seated.map(({ id, seat }) => (
-                  <PersonPick key={id} uri={userById(id).avatar} tag={String(seat)} on={targets.includes(id)} label={`${seat}. mikrofon, ${userById(id).name}`} onPress={() => togglePerson(id)} />
+                  <PersonPick key={id} id={id} uri={userById(id).avatar} tag={String(seat)} on={targets.includes(id)} label={`${seat}. mikrofon, ${userById(id).name}`} onToggle={pickPerson} />
                 ))}
                 {pickedListeners.map((id) => (
-                  <PersonPick key={id} uri={userById(id).avatar} listener on label={`Dinleyici, ${userById(id).name}`} onPress={() => togglePerson(id)} />
+                  <PersonPick key={id} id={id} uri={userById(id).avatar} listener on label={`Dinleyici, ${userById(id).name}`} onToggle={pickPerson} />
                 ))}
               </ScrollView>
             </View>
@@ -511,13 +524,8 @@ export function GiftSheet({
                 global={isGlobalGift(it.id, catalog)}
                 soon={shelf !== 'bag' && isSoonGift(it.id, catalog)}
                 stock={shelf === 'bag' ? bag[it.id] : undefined}
-                onPress={() => {
-                  tapHaptic();
-                  // Yakında: shown, never picked (the server refuses it too).
-                  if (shelf !== 'bag' && isSoonGift(it.id, catalog)) return showAlert('Yakında', `${it.name} yakında açılacak.`);
-                  setSel({ id: it.id, bag: shelf === 'bag' });
-                }}
-                onLongPress={() => toggleFav(it.id)}
+                onPick={pickTile}
+                onFav={favTile}
               />
             ))
           )}
@@ -534,7 +542,7 @@ export function GiftSheet({
                 {gift.name}
               </Text>
               <Text style={g.dim} numberOfLines={1}>
-                {`${fromBag ? 'Ücretsiz' : `${fmt(gift.price)} jeton`} × ${sendCount} adet × ${targets.length} kişi`}
+                {`${fromBag || !gift.price ? 'Ücretsiz' : `${fmt(gift.price)} jeton`} × ${sendCount} adet × ${targets.length} kişi`}
                 {gift.intimacy && !fromBag ? ` · 💗 +${fmt(gift.intimacy * count)} yakınlık` : ''}
               </Text>
             </View>
@@ -600,9 +608,9 @@ export function GiftSheet({
 }
 
 /** One person in the recipient row: avatar and seat number only (the name is in the accessibility label). */
-function PersonPick({ uri, tag, listener, on, label, onPress }: { uri: string; tag?: string; listener?: boolean; on: boolean; label: string; onPress: () => void }) {
+const PersonPick = memo(function PersonPick({ id, uri, tag, listener, on, label, onToggle }: { id: string; uri: string; tag?: string; listener?: boolean; on: boolean; label: string; onToggle: (id: string) => void }) {
   return (
-    <Pressable onPress={onPress} style={g.pick} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} hitSlop={4}>
+    <Pressable onPress={() => onToggle(id)} style={g.pick} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} hitSlop={4}>
       <View style={[g.pickRing, on && g.pickRingOn]}>
         <Avatar uri={uri} size={36} />
       </View>
@@ -611,7 +619,7 @@ function PersonPick({ uri, tag, listener, on, label, onPress }: { uri: string; t
       </View>
     </Pressable>
   );
-}
+});
 function GroupPick({ icon, on, label, onPress }: { icon: 'home' | 'mic'; on: boolean; label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={g.pick} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} hitSlop={4}>
@@ -625,7 +633,15 @@ function GroupPick({ icon, on, label, onPress }: { icon: 'home' | 'mic'; on: boo
   );
 }
 
-function GiftTile({
+/** One gift of the grid; drawn again only when its own values change (a gift's values, not the list's new copy of it). */
+const GiftTile = memo(GiftTileView, (a, b) => {
+  const x = a.gift as unknown as Record<string, unknown>;
+  const y = b.gift as unknown as Record<string, unknown>;
+  const sameGift = x === y || (Object.keys(x).length === Object.keys(y).length && Object.keys(x).every((k) => Object.is(x[k], y[k])));
+  return sameGift && (Object.keys(b) as (keyof typeof b)[]).every((k) => k === 'gift' || Object.is(a[k], b[k]));
+});
+
+function GiftTileView({
   gift,
   selected,
   favorite,
@@ -634,8 +650,8 @@ function GiftTile({
   global,
   soon = false,
   stock,
-  onPress,
-  onLongPress,
+  onPick,
+  onFav,
 }: {
   gift: Gift;
   selected: boolean;
@@ -648,17 +664,19 @@ function GiftTile({
   /** Yakında (owners, 22 Nov 2026): greyed with the word instead of its price; not sent. */
   soon?: boolean;
   stock?: number;
-  onPress: () => void;
-  onLongPress: () => void;
+  onPick: (gift: Gift) => void;
+  onFav: (id: string) => void;
 }) {
+  // Its picture and lock may come from the team's catalog.
+  useLiveCatalog();
   // At most one corner badge: Global (it says the whole country hears of it), else the effect type unless locked, so
   // the important fact is never crowded out.
   // A bond gift (Bağ hediyesi) carries a chain (owners, 26 Nov 2026), so it reads as one at a glance.
-  const badge = global ? 'global' : locked ? null : isBondGift(gift.id) ? 'bond' : gift.badge === '3D' || gift.badge === 'music' ? gift.badge : null;
-  const a11y = `${gift.name}, ${stock !== undefined ? `ücretsiz, ${stock} adet` : `${fmt(gift.price)} jeton`}${global ? ', global hediye' : ''}${isBondGift(gift.id) ? ', bağ hediyesi' : ''}${locked ? `, VIP ${gift.minSvip} gerekli` : ''}${muted ? ', alıcı iz kabul etmiyor' : ''}${favorite ? ', favori' : ''}${soon ? ', yakında' : ''}`;
+  const badge = global ? 'global' : locked ? null : isBondGift(gift.id) ? 'bond' : gift.badge === '3D' ? gift.badge : null;
+  const a11y = `${gift.name}, ${stock !== undefined ? `ücretsiz, ${stock} adet` : gift.price ? `${fmt(gift.price)} jeton` : 'ücretsiz'}${global ? ', global hediye' : ''}${isBondGift(gift.id) ? ', bağ hediyesi' : ''}${locked ? `, VIP ${gift.minSvip} gerekli` : ''}${muted ? ', alıcı iz kabul etmiyor' : ''}${favorite ? ', favori' : ''}${soon ? ', yakında' : ''}`;
   const faded = locked || muted || soon;
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={g.tileWrap} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={a11y} accessibilityHint="Uzun bas: favorilere ekle veya çıkar">
+    <Pressable onPress={() => onPick(gift)} onLongPress={() => onFav(gift.id)} delayLongPress={350} style={g.tileWrap} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={a11y} accessibilityHint="Uzun bas: favorilere ekle veya çıkar">
       <View style={[g.tile, selected && g.tileOn]}>
         <View style={g.tileArtBox}>
           <GiftArt giftId={gift.id} emoji={gift.emoji} size={44} style={faded && { opacity: 0.4 }} textStyle={[g.tileArt, faded && { opacity: 0.4 }]} />
@@ -687,6 +705,10 @@ function GiftTile({
           <Text style={[g.tilePrice, { color: semantic.success }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             Ücretsiz · {stock}
           </Text>
+        ) : !gift.price ? (
+          <Text style={[g.tilePrice, { color: semantic.success }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            Ücretsiz
+          </Text>
         ) : (
           <View style={g.tilePriceRow}>
             <Icon3D name="coin" size={12} />
@@ -697,11 +719,11 @@ function GiftTile({
         )}
         {badge === 'global' ? (
           <View style={g.globalBadge}>
-            <Ionicons name="globe" size={9} color="#1A1014" />
-            <Text style={g.globalBadgeText}>Global</Text>
+            <Ionicons name="earth" size={11} color="#0B4F9E" />
+            <Text style={g.globalBadgeText} maxFontSizeMultiplier={1}>
+              G
+            </Text>
           </View>
-        ) : badge === 'music' ? (
-          <Image source={MUSIC_BADGE} style={g.musicBadge} accessibilityIgnoresInvertColors />
         ) : badge === 'bond' ? (
           <View style={[g.badge, g.bondBadge]} accessibilityLabel="Bağ hediyesi">
             <Ionicons name="link" size={12} color="#fff" />
@@ -790,11 +812,12 @@ const g = StyleSheet.create({
   badge: { position: 'absolute', top: 2, right: 2, minWidth: 20, height: 16, borderRadius: 5, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   badgeText: { color: colors.text, fontSize: 10, fontWeight: '900' },
   bondBadge: { backgroundColor: '#E0457B' },
-  musicBadge: { position: 'absolute', top: 2, right: 2, width: 20, height: 20 },
   soonPill: { alignSelf: 'center', marginTop: 2, paddingHorizontal: 8, paddingVertical: 1, borderRadius: 999, backgroundColor: colors.cardAlt, borderWidth: 1, borderColor: colors.border },
   soonText: { color: colors.textDim, fontSize: 10.5, fontWeight: '800' },
-  globalBadge: { position: 'absolute', top: 2, right: 2, flexDirection: 'row', alignItems: 'center', gap: 1, height: 14, borderRadius: 5, paddingHorizontal: 3, backgroundColor: colors.gold },
-  globalBadgeText: { color: '#1A1014', fontSize: 9, fontWeight: '900' },
+  // A small mark in the very corner, off the gift's picture (owners, 3 Dec 2026): a globe and G; the shelf and the sheet's
+  // note say the word.
+  globalBadge: { position: 'absolute', top: 1, right: 1, flexDirection: 'row', alignItems: 'center', gap: 1, height: 14, borderRadius: 7, paddingHorizontal: 2, backgroundColor: colors.gold },
+  globalBadgeText: { color: '#1A1014', fontSize: 10, lineHeight: 13, fontWeight: '900' },
   // The left corner, clear of the name: the selection above, the favourite star under it.
   favMark: { position: 'absolute', top: 20, left: 4 },
   check: { position: 'absolute', top: 2, left: 2 },

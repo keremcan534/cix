@@ -54,10 +54,15 @@ Plus Jakarta Sans, `@expo-google-fonts/plus-jakarta-sans` paketiyle gelir. Lisan
 - **Ana sayfa gökyüzünün parıltısı** (`app/assets/fx/yildiz-parilti.png`, 26 Kasım 2026): dört kollu küçük yıldız, Python ile kodla çizildi. Dış kaynak yok. Durum: doğrulandı.
 - **3D altın jeton** (`app/assets/fx/coin-spin.png`): bizim çizimimiz. Jeton Blender'da modellenip çizildi (taç ve elmas bizim işaretimiz, kimsenin logosu değil). Dış kaynak yok. Durum: doğrulandı.
 
+- **Dans Pisti** (`server/api/fx/pist/`, Aralık 2026): altı şarkı `app/scripts/pist-muzik.py` ile sıfırdan üretildi (hazır ses ya da örnek yok). Dans ve arka resim Blender'da, sahiplerin kendi jöle karakterleriyle çizildi (Meshy AI ile yapılan ayı kullanılmadı). Dış kaynak yok. Durum: doğrulandı.
+
 ## 5. Kişi fotoğrafları
 
 Örnek kullanıcılar için gerçek yüz fotoğrafı kullanılmıyor. Mağaza derlemesinde (`EXPO_PUBLIC_DEMO=0`) örnek veride hiç dış görsel yok; demo derlemesinde oda kapakları ve anlar picsum.photos'tan rastgele manzara görselleridir.
 
 ## 6. Oyun sesleri
 
-Eski oyunların sesleri (Kenney ses paketleri, CC0) 28 Kasım 2026'da oyunlarla birlikte APK'dan çıktı (`app/assets/sfx/` yok).
+`app/assets/sfx/` (2 Aralık 2026, oyun masası): `card`, `move`, `tap`, `tick`, `win` Kenney ses paketlerinden (CC0, kaynak göstermek gerekmez); `turn` kodla üretildi. Eski oyunların öbür sesleri 28 Kasım 2026'da APK'dan çıktı.
+
+`app/assets/images/tables/` kart simgeleri: bizim, `app/scripts/make-table-art.py` çizer. Aynı klasördeki `.webp` resimler,
+`katki-cerceve-*.webp` ve `katki-kursu.webp`: sahipler için Codex ile üretildi (3 Aralık 2026).

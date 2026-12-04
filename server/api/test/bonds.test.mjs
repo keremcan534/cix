@@ -410,7 +410,8 @@ describe('Bağlar: yeniden bağ hediyesi, düşüş, bildirimler', () => {
     // A Kanka bond (a Çift bond is a relationship now and never drops, relationships.test.mjs), at 50 points as a
     // 5.000-coin gift would make it.
     const { a, b, id } = await bonded('kanka');
-    await h.sql.query('UPDATE bonds SET gift_coins = 5000, held_coins = 5000, level = 3, level_said = 3 WHERE id = $1', [id]);
+    // Points only: the coins the request held (and the gift they paid) stay what really moved (money-check.mjs bonds).
+    await h.sql.query('UPDATE bonds SET gift_coins = 5000, level = 3, level_said = 3 WHERE id = $1', [id]);
     const day = async (d) => (await h.sql.query(`SELECT ((now() AT TIME ZONE 'Europe/Istanbul')::date + $1::int)::text AS d`, [d])).rows[0].d;
     const today = await day(0);
     // The accept day is a gift day: the sweep works it out with no drop.
@@ -534,14 +535,19 @@ describe('Bağlar: yeniden bağ hediyesi, düşüş, bildirimler', () => {
 
   test('profilde bağlar sayfa sayfa; odada çok bağı olan birinin yanındaki bağ kaybolmaz', async () => {
     const [x, y] = await Promise.all(['X', 'Y'].map((n) => signUp(n)));
-    // 600 partners outside the room (rows of their own: no money moves, bonds aren't a wallet table).
+    // 600 partners outside the room, their bonds written straight into the table. Each stands for its money as an
+    // accepted request does (money-check.mjs bonds): X's 500 coins taken at the request (its ref) and the partner's
+    // 500 diamonds once accepted (bond:<id>-in), booked as the harness books a starting balance.
     const many = await h.sql.query("INSERT INTO users (name) SELECT 'P' || g FROM generate_series(1, 600) g RETURNING id");
-    await h.sql.query(
+    const seeded = await h.sql.query(
       `INSERT INTO bonds (a, b, pair_lo, pair_hi, kind, status, held_coins, gift_coins, ref, accepted_at, gift_day, told_status)
        SELECT $1::uuid, p, LEAST($1::uuid, p), GREATEST($1::uuid, p), 'kanka', 'active', 500, 500, 'seed-' || p, now(), (now() AT TIME ZONE 'Europe/Istanbul')::date, 'active'
-         FROM unnest($2::uuid[]) p`,
+         FROM unnest($2::uuid[]) p RETURNING id, b, ref`,
       [x.user.id, many.rows.map((r) => r.id)],
     );
+    await h.credit(x.user.id, 600 * 500);
+    for (const s of seeded.rows) await h.debit(x.user.id, 500, { ref: s.ref });
+    for (let i = 0; i < seeded.rows.length; i += 50) await Promise.all(seeded.rows.slice(i, i + 50).map((s) => h.credit(s.b, 500, { currency: 'diamond', ref: `bond:${s.id}-in` })));
     await topUp(x.session, 6000);
     const [, r] = await ask(x.session, y.user.id, 'cift');
     await call('POST', '/api/bonds/respond', { id: r.bond.id, accept: true }, y.session);
@@ -553,5 +559,56 @@ describe('Bağlar: yeniden bağ hediyesi, düşüş, bildirimler', () => {
     const [st, room] = await call('POST', '/api/bonds/among', { ids: [x.user.id, y.user.id] }, y.session);
     assert.equal(st, 200, room.error);
     assert.deepEqual(room.bonds.map((b) => b.kind), ['cift'], 'X-Y bağı gelir; dışarıdaki 600 Lv1 bağ gelmez');
+  });
+
+  test('panel: bağ listesi, sayılar, puan düzeltme ve bitirme; gerekçe ve kayıt; Çift dışarıda', async () => {
+    if (!admin) await setLive({});
+    const s = admin.session;
+    const [a, b, c] = await Promise.all(['Panelbir', 'Paneliki', 'Panelüç'].map((n) => signUp(n)));
+    await topUp(a.session, 20000);
+    const bond = async (to, kind) => {
+      const [, r] = await ask(a.session, to.user.id, kind);
+      await call('POST', '/api/bonds/respond', { id: r.bond.id, accept: true }, to.session);
+      return r.bond.id;
+    };
+    const id = await bond(b, 'kardes');
+    const love = await bond(c, 'cift');
+    const no = (await h.sql.query('SELECT public_no FROM users WHERE id = $1', [a.user.id])).rows[0].public_no;
+    const [st, list] = await call('GET', `/api/admin/bonds?q=${no}`, null, s);
+    assert.equal(st, 200, list.error);
+    assert.deepEqual(list.bonds.map((x) => [x.id, x.kind, x.score, x.level, x.endsInDays]), [[id, 'kardes', 10, 2, 31]], 'Çift bu listede yok');
+    assert.equal(list.bonds[0].a.publicNo, String(no));
+    assert.ok(!JSON.stringify(list).includes(a.user.id), 'sunucu kimliği panele gitmez');
+    assert.equal((await call('GET', `/api/admin/bonds?q=${no}&kind=kanka`, null, s))[1].total, 0);
+    assert.equal((await call('GET', '/api/admin/bonds?q=paneliki&status=all', null, s))[1].total, 1, 'adla da aranır');
+    assert.equal((await call('GET', '/api/admin/bonds?q=%25', null, s))[1].total, 0, '% joker değil');
+    const [, stats] = await call('GET', '/api/admin/bonds/stats', null, s);
+    assert.equal(stats.kinds.length, 7);
+    assert.ok(stats.stats.active >= 1 && stats.levels.length === 20);
+
+    const fix = (amount, x = {}) => call('POST', '/api/admin/bonds/score', { id, amount, reason: 'Destek talebi', ...x }, s);
+    assert.equal((await fix(0))[0], 400);
+    assert.equal((await fix(5, { reason: '' }))[0], 400, 'gerekçe ister');
+    assert.equal((await fix(5, { id: love }))[0], 409, 'Çift buradan düzeltilmez');
+    assert.equal((await fix(-11))[0], 409, 'olandan fazla düşmez');
+    assert.deepEqual((await fix(-10))[1], { id, score: 0, level: 1 });
+    assert.deepEqual((await fix(100))[1], { id, score: 100, level: 5 });
+    const row = (await h.sql.query('SELECT talk_points, points_lost::int, level FROM bonds WHERE id = $1', [id])).rows[0];
+    assert.deepEqual(row, { talk_points: 90, points_lost: 0, level: 5 }, 'önce düşen geri gelir');
+    const two = await Promise.all([fix(7), fix(8)]);
+    assert.deepEqual(two.map((x) => x[0]), [200, 200]);
+    assert.equal((await call('GET', `/api/bonds?user=${b.user.id}`, null, b.session))[1].bonds[0].level, 5);
+    assert.equal((await call('GET', `/api/admin/bonds?q=${no}`, null, s))[1].bonds[0].score, 115, 'aynı anda iki düzeltme kaybolmaz');
+
+    const end = (x = {}) => call('POST', '/api/admin/bonds/end', { id, reason: 'Kural ihlali', ...x }, s);
+    assert.equal((await end({ id: love }))[0], 409);
+    assert.equal((await end())[0], 200);
+    assert.equal((await end())[0], 409, 'ikinci kez bitmez');
+    for (const u of [a, b]) assert.equal((await h.sql.query('SELECT 1 FROM team_notices WHERE target = $1 AND ref = $2', [u.user.id, `bond:${id}:staff-end`])).rowCount, 1);
+    assert.equal((await call('GET', `/api/admin/bonds?q=${no}&status=ended`, null, s))[1].bonds[0].endReason, 'staff');
+    assert.equal((await ask(a.session, b.user.id, 'kardes'))[0], 200, 'yönetim bitirince bekleme yok');
+    const log = (await h.sql.query("SELECT action, detail->>'reason' AS reason FROM audit_events WHERE action IN ('bond.score', 'bond.end') AND (detail->>'bond')::int = $1 ORDER BY id", [id])).rows;
+    assert.deepEqual(log.map((x) => x.action), ['bond.score', 'bond.score', 'bond.score', 'bond.score', 'bond.end']);
+    for (const [m, p] of [['GET', ''], ['GET', '/stats'], ['POST', '/score'], ['POST', '/end']]) assert.equal((await call(m, `/api/admin/bonds${p}`, m === 'POST' ? { id } : null, a.session))[0], 403);
   });
 });

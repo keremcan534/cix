@@ -11,10 +11,13 @@ import { showAlert } from '@/lib/alert';
 import { SignInAgain, countContactRefusal } from '@/lib/api';
 import { onContactRefusal } from '@/lib/contact-filter';
 import { liveMode, liveSignIn, message, refreshEarnings, refreshWallet } from '@/lib/live';
+import { signInRetryMs } from '@/lib/live/requests';
 import { resumePurchases } from '@/lib/live/billing';
 import { resumeVip } from '@/lib/live/vip';
 import { loadBlocks, loadFollowing } from '@/lib/live/blocks';
 import { checkNewFollowers } from '@/lib/live/follows';
+import { checkLevelDrops } from '@/lib/live/level-drops';
+import { loadNotifyPrefs } from '@/lib/live/notify-prefs';
 import { checkRoomInvites } from '@/lib/live/room-social';
 import { lineOpen, onLine, startLiveLine } from '@/lib/live/live-line';
 import { refreshVisitors, visitLineNotice } from '@/lib/live/visitors';
@@ -27,12 +30,9 @@ import { onRank, refreshRank } from '@/lib/live/rank';
 import { daysLeftOf } from '@/lib/rank-core';
 import { settleWithdrawals } from '@/lib/live/withdraw';
 import { startRoomActivity, stopRoomActivity } from '@/lib/live/room-activity';
+import { SYNC_CHECK_MS, syncPacer } from '@/lib/live/pace';
 import { startPush } from '@/lib/push';
 import { useApp } from '@/store';
-
-const TICK_MS = 15_000;
-/** While the live line is down nothing nudges the reads, so they run this often instead (lib/live/live-line). */
-const LINE_DOWN_TICK_MS = 3_000;
 
 export function LiveSync() {
   const app = useApp();
@@ -60,7 +60,7 @@ export function LiveSync() {
   // Every read of Çantam (signing in, the screen coming to the front) adds what the server gave me to my items.
   useEffect(() => {
     if (!liveMode()) return;
-    return onBag((bag) => appRef.current.takeServerItems(bag.items));
+    return onBag((bag, started) => appRef.current.takeServerItems(bag.items, bag.at, started));
   }, []);
 
   // My Rütbe as the server has it (lib/live/rank): it ends here when it ends there, a staff grant or a purchase on
@@ -81,16 +81,34 @@ export function LiveSync() {
     let again = false;
     let resumed = false;
     let invitesDue = false;
+    let dropsDue = false;
+    // When the timer runs next (lib/live/pace): about a minute while the live line is open (it nudges a run the
+    // moment something happens) and in the background (the line is closed there, and a room's keep-alive keeps
+    // this timer going); while the line is down in the app, 3 s at first, then slower up to 30 s.
+    const pace = syncPacer();
+    const state = () => ({ active: AppState.currentState === 'active', lineOpen: lineOpen() });
+    // Failed sign-ins in a row, and when the next may be tried (signInRetryMs).
+    let signInFails = 0;
+    let signInAfter = 0;
     const run = async () => {
       // A nudge from the live line while a run is going: one more run right after it, so nothing waits a tick.
       if (running) {
         again = true;
         return;
       }
+      if (!signedIn && Date.now() < signInAfter) return;
       running = true;
+      pace.ran(Date.now(), state());
       try {
         if (!signedIn) {
-          await liveSignIn(name);
+          try {
+            await liveSignIn(name);
+          } catch (e) {
+            signInFails += 1;
+            signInAfter = Date.now() + signInRetryMs(signInFails);
+            throw e;
+          }
+          signInFails = 0;
           signedIn = true;
           // Calls ring and messages arrive while the app is closed (lib/push; off until the build has Firebase).
           void startPush();
@@ -106,6 +124,8 @@ export function LiveSync() {
             .catch(() => {});
           // So are the Gizlilik and "Kimler ulaşabilir" choices (lib/live/privacy).
           void loadPrivacy((k, v) => alive && appRef.current.setSetting(k, v)).catch(() => {});
+          // And Ayarlar › Bildirimler: the switches and the snooze the server applies to pushes (lib/live/notify-prefs).
+          void loadNotifyPrefs({ put: (k, v) => alive && appRef.current.setSetting(k, v), types: (p) => alive && appRef.current.patchNotifyTypes(p) }).catch(() => {});
           await refreshEarnings();
           // The daily spending limit, so the store's own check knows it before the first spend (lib/live/spend-limit).
           void refreshSpendLimit();
@@ -126,14 +146,21 @@ export function LiveSync() {
           resumed = false;
           void checkNewFollowers((n) => alive && appRef.current.notify(n)).catch(() => {});
         }
-        // Room invites from accounts I follow (server/api/room-social.mjs), unless I turned invite notices off.
+        // Room invites from accounts I follow (server/api/room-social.mjs) and followed rooms opening: each follows its
+        // own switch (Davetler, Takip ettiğin odalar açılınca), as the server's push does, not Sosyal.
         if (alive && (tick % 4 === 0 || invitesDue)) {
           invitesDue = false;
-          void checkRoomInvites((n) => alive && appRef.current.settings.notifyTypes.invite && appRef.current.notify(n)).catch(() => {});
+          void checkRoomInvites((n, type) => alive && appRef.current.notify(n, { type })).catch(() => {});
+        }
+        // My level drops (VIP, Cömertlik, Yankı) in the Bildirimler list: an account notice, never muted (lib/live/level-drops).
+        if (alive && (tick % 16 === 0 || dropsDue)) {
+          dropsDue = false;
+          void checkLevelDrops((n) => alive && appRef.current.notify(n, { always: true })).catch(() => {});
         }
       } catch (e) {
         if (e instanceof SignInAgain) {
-          // A Google, e-mail or phone account's session ended (signed out on the server, or expired): back to the welcome screen.
+          // A Google, e-mail or phone account's session ended (signed out on the server, or expired), or a device
+          // account's where device sign-in is off: back to the welcome screen.
           signedIn = false;
           if (alive && appRef.current.loggedIn) {
             appRef.current.logout();
@@ -152,16 +179,11 @@ export function LiveSync() {
         void run();
       }
     };
-    let lastRun = 0;
     const timed = () => {
-      // Every 15 s while the line is open (it nudges a run the moment something happens), every 3 s while it isn't.
-      if (Date.now() - lastRun < (lineOpen() ? TICK_MS : LINE_DOWN_TICK_MS) - 500) return;
-      lastRun = Date.now();
-      void run();
+      if (pace.due(Date.now(), state())) void run();
     };
-    lastRun = Date.now();
     void run();
-    const t = setInterval(timed, LINE_DOWN_TICK_MS);
+    const t = setInterval(timed, SYNC_CHECK_MS);
     // The live line (lib/live/live-line): a message, follow, gift, bond, family or team note for me is read now.
     // Calls and an open chat listen for their own events (lib/live/one-on-one, useLiveThread).
     const stopLine = startLiveLine();
@@ -186,6 +208,7 @@ export function LiveSync() {
       }
       if (e.type === 'follow' || e.type === 'reconnected') resumed = true;
       if (e.type === 'room_invite' || e.type === 'reconnected') invitesDue = true;
+      if (e.type === 'level_drop' || e.type === 'reconnected') dropsDue = true;
       void run();
     });
     const sub = AppState.addEventListener('change', (s) => {

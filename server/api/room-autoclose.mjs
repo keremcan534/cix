@@ -73,6 +73,10 @@ async function whoIsIn() {
   return { here: r.rows.map((x) => [ROOM.exec(x.room)?.[1], x.identity]).filter((x) => x[0]), unknown: [] };
 }
 
+/** Sets `set` on every room matching `where`, locking them in id order (music.mjs dropFromQueues locks several too). */
+const setRooms = (set, where, args = []) =>
+  db.query(`UPDATE rooms r SET ${set} FROM (SELECT id FROM rooms WHERE ${where} ORDER BY id FOR NO KEY UPDATE) x WHERE r.id = x.id`, args);
+
 /**
  * One look at every open room: staff in it stops its count (and opens it again if it rested), none starts it, and
  * a room whose count reached the live minutes closes (autoCloseRoom). Returns how many closed.
@@ -80,7 +84,7 @@ async function whoIsIn() {
 export async function sweepStaff() {
   const seen = await whoIsIn();
   if (!seen) {
-    await db.query('UPDATE rooms SET no_staff_since = NULL WHERE no_staff_since IS NOT NULL');
+    await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL');
     return 0;
   }
   // The rooms whose owner or one of whose admins is in the voice room.
@@ -93,9 +97,9 @@ export async function sweepStaff() {
   ).rows.map((x) => x.id);
   // Staff here, or not known: the count stops (it starts again from the next look that knows).
   const stop = [...staffed, ...seen.unknown];
-  await db.query('UPDATE rooms SET no_staff_since = NULL WHERE no_staff_since IS NOT NULL AND id = ANY($1::uuid[])', [stop]);
-  await db.query('UPDATE rooms SET paused_at = NULL WHERE paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[])', [staffed]);
-  await db.query('UPDATE rooms SET no_staff_since = now() WHERE no_staff_since IS NULL AND closed_at IS NULL AND paused_at IS NULL AND NOT (id = ANY($1::uuid[]))', [stop]);
+  await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL AND id = ANY($1::uuid[])', [stop]);
+  await setRooms('paused_at = NULL', 'paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[])', [staffed]);
+  await setRooms('no_staff_since = now()', 'no_staff_since IS NULL AND closed_at IS NULL AND paused_at IS NULL AND NOT (id = ANY($1::uuid[]))', [stop]);
   const due = await db.query(
     // Never a room this very look found staffed or couldn't read, even if its count changed meanwhile.
     'SELECT id FROM rooms WHERE closed_at IS NULL AND paused_at IS NULL AND no_staff_since <= now() - make_interval(mins => $1) AND NOT (id = ANY($2::uuid[])) ORDER BY no_staff_since LIMIT 200',

@@ -22,7 +22,7 @@
 // follower invite (one row per send, none per follower) after 8 days; an erased account's rows go with it
 // (social.mjs eraseAccount).
 import { HttpError, auth, blockedBetween, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
-import { presenceTracked, roomService, voiceParticipants } from './live.mjs';
+import { presenceTracked, roomService, voiceParticipants, writeSeat } from './live.mjs';
 import { inviteRefusal } from './privacy.mjs';
 import { notify } from './push.mjs';
 import { rulesOf } from './room-rules.mjs';
@@ -178,22 +178,26 @@ async function mayRunPolls(room, uid) {
 }
 
 // --- Odalar badges ---------------------------------------------------------------------------------------------
-let ranks = { at: 0, map: new Map() };
+let ranks = { at: 0, map: null };
 /**
  * The open rooms with the most gift coins this week (Turkey's calendar week, as the rankings: gifts.mjs), places
- * 1–3. Read again at most once a minute.
+ * 1–3. Read again at most once a minute; the read is kept from its start, so every list asked for while it runs
+ * waits for the same one instead of summing the week again (perf audit, Dec 2026).
  */
-async function weekRanks() {
-  if (Date.now() - ranks.at < BADGE_CACHE_MS) return ranks.map;
-  const r = await db.query(
-    `SELECT r.id, sum(g.total) AS coins
-       FROM gift_events g JOIN rooms r ON r.id::text = regexp_replace(g.room, '^oda-', '')
-      WHERE g.room IS NOT NULL AND g.created_at >= date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'
-        AND r.closed_at IS NULL
-      GROUP BY r.id HAVING sum(g.total) > 0 ORDER BY coins DESC, r.id LIMIT 3`,
-  );
-  ranks = { at: Date.now(), map: new Map(r.rows.map((x, i) => [x.id, i + 1])) };
-  return ranks.map;
+function weekRanks() {
+  if (ranks.map && Date.now() - ranks.at < BADGE_CACHE_MS) return ranks.map;
+  const map = db
+    .query(
+      `SELECT r.id, sum(g.total) AS coins
+         FROM gift_events g JOIN rooms r ON r.id::text = regexp_replace(g.room, '^oda-', '')
+        WHERE g.room IS NOT NULL AND g.created_at >= date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'
+          AND r.closed_at IS NULL
+        GROUP BY r.id HAVING sum(g.total) > 0 ORDER BY coins DESC, r.id LIMIT 3`,
+    )
+    .then((r) => new Map(r.rows.map((x, i) => [x.id, i + 1])));
+  ranks = { at: Date.now(), map };
+  map.catch(() => ranks.map === map && (ranks = { at: 0, map: null }));
+  return map;
 }
 
 /**
@@ -381,7 +385,8 @@ export const roomSocialRoutes = {
     }
     let done;
     try {
-      done = await roomService('UpdateParticipant', { room: name, identity: me.id, attributes: { seat: String(seat) } }, { roomAdmin: true, room: name });
+      // A seat-bound connection (live.mjs writeSeat) gets the right to speak with the mic.
+      done = await writeSeat(name, me.id, seat, mine);
     } catch (e) {
       console.error('livekit UpdateParticipant', name, String(e).slice(0, 200));
       throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');

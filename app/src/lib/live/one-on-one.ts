@@ -13,6 +13,7 @@ import * as api from '@/lib/api';
 import type { CallGifts } from '@/lib/call-gifts';
 import { liveCalls, once, refreshWallet, rememberUser, toLocal } from '@/lib/live';
 import { lineOpen, onLine } from '@/lib/live/live-line';
+import { callCheckMs, callReadDue } from '@/lib/live/pace';
 
 export type CallMode = 'voice' | 'video';
 export type CallStatus = 'ringing' | 'live' | 'ended' | 'missed' | 'declined' | 'cancelled';
@@ -99,24 +100,31 @@ export const otherId = (c: CallView) => toLocal(c.other.id);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let watching = false;
 let busy = false;
-const BEAT_MS = 3_000;
-const IDLE_MS = 6_000;
+/** When the server was last asked, and this wait's random part (lib/live/pace). */
+let lastRead = -Infinity;
+let spread = Math.random();
 function schedule() {
   clearTimeout(timer);
   if (!watching) return;
-  // Without the live line a ringing call is only found by this read: then it runs as often as an open call's.
-  timer = setTimeout(tick, isOpen(current) || !lineOpen() ? BEAT_MS : IDLE_MS);
+  timer = setTimeout(() => void tick(false), callCheckMs(isOpen(current)));
 }
 /** A tick asked for while one was running: run again right after it (the live line's news can't wait 6 s). */
 let again = false;
-async function tick() {
+async function tick(asked = true) {
   if (busy) {
     again = true;
     return;
   }
   if (!watching) return schedule();
-  // In the background nothing rings on screen; an open call keeps beating so it isn't ended as lost.
-  if (AppState.currentState !== 'active' && !isOpen(current)) return schedule();
+  // In the background nothing rings on screen; an open call keeps beating so it isn't ended as lost. With nothing
+  // open the live line says at once when a call rings for me, so the timer reads only about once a minute then;
+  // without the line every 6 s (lib/live/pace callReadDue). An ask (the line, the app coming back) reads now.
+  const open = isOpen(current);
+  const active = AppState.currentState === 'active';
+  if (!active && !open) return schedule();
+  if (!asked && !callReadDue({ open, active, lineOpen: lineOpen() }, Date.now() - lastRead, spread)) return schedule();
+  lastRead = Date.now();
+  spread = Math.random();
   busy = true;
   try {
     if (current && isOpen(current)) put((await api.apiRequest<{ call: CallView }>('POST', '/api/calls/beat', { id: current.id })).call);

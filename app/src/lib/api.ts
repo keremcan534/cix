@@ -102,6 +102,20 @@ const provider = () => AsyncStorage.getItem(PROVIDER_KEY);
 const viaGoogle = async () => (await provider()) === 'google';
 /** Signed in with an account of its own (Google, e-mail, phone), not this device's key. */
 const viaAccount = async () => ['google', 'email', 'phone'].includes((await provider()) ?? '');
+/**
+ * The server refused this device's sign-in (POST /api/auth/dev) because it is off there (a launch server without
+ * ALLOW_DEV_AUTH): 403 dev_auth_off, or a 403 without a ban code from an older server. Not a ban (that has its code).
+ */
+const devAuthOff = (e: unknown) => e instanceof ApiError && e.status === 403 && (e.data.code === 'dev_auth_off' || !e.data.code);
+/**
+ * A device account whose session ended where device sign-in is off can't get a new one: like an account's ended
+ * session, the person signs in again (SignInAgain), instead of the app retrying a refused sign-in for ever.
+ */
+async function signInAgainIfOff(e: unknown): Promise<never> {
+  if (!devAuthOff(e)) throw e;
+  await forgetSession();
+  throw new SignInAgain();
+}
 
 // expo-crypto, not the global `crypto`: Android's JavaScript engine (Hermes) has no crypto.getRandomValues,
 // so sign-up and every wallet request id would fail on the phone.
@@ -219,7 +233,7 @@ function reSignIn() {
     if (await viaAccount()) throw new SignInAgain();
     const key = await AsyncStorage.getItem(DEVICE_KEY);
     if (!key) throw new ApiError(401, 'Oturumun sona erdi. Uygulamayı yeniden açıp giriş yap.');
-    const r = await call<{ session: string }>('POST', '/api/auth/dev', { deviceKey: key, deviceInfo: await myDevice() });
+    const r = await call<{ session: string }>('POST', '/api/auth/dev', { deviceKey: key, deviceInfo: await myDevice() }).catch(signInAgainIfOff);
     await keepSession(r.session);
   })().finally(() => (reSigning = null));
   return reSigning;
@@ -326,18 +340,21 @@ export function ensureSignedIn(name: string): Promise<ServerUser> {
   lastName = name;
   signingIn ??= (async () => {
     await restoreSession();
+    const had = !!session;
     if (session) {
       try {
         const u = (await call<{ user: ServerUser }>('GET', '/api/me', undefined, false, true)).user;
         await registerDevice();
         return u;
       } catch (e) {
-        if (!(e instanceof ApiError && e.status === 401)) throw e;
+        // SignInAgain: the session ended and can't be renewed here (an account's, or device sign-in is off).
+        if (e instanceof SignInAgain || !(e instanceof ApiError && e.status === 401)) throw e;
         setSession(null);
       }
     }
     if (await viaAccount()) throw new SignInAgain();
-    return signIn(name);
+    // A first sign-in keeps the server's own refusal; one whose session just ended signs in again (signInAgainIfOff).
+    return had ? signIn(name).catch(signInAgainIfOff) : signIn(name);
   })()
     .then((u) => {
       signedInListeners.forEach((l) => l());
@@ -718,7 +735,8 @@ export type DirectMessage = {
 };
 /** An event sent in a message (Etkinlik Merkezi "Arkadaşına gönder"); older servers never send it. */
 export type SharedEvent = { id: number; title: string | null; startsAt: string | null };
-export type ServerConversation = { user: UserCard; last: DirectMessage; unread: number };
+/** user.online / user.lastSeenAt: newer servers (Dec 2026), unchecked (lib/presence parses them). */
+export type ServerConversation = { user: UserCard & { online?: unknown; lastSeenAt?: unknown }; last: DirectMessage; unread: number };
 export type ServerLock = { id: number; amount: number; channel: string; channelLabel: string; unlockAt: string; createdAt: string; from: { id: string; name: string } | null; gift: { id: string; count: number } | null };
 export type ServerEarnings = { diamonds: number; withdrawable: number; locked: number; lockDays: { store: number; jeton: number }; locks: ServerLock[] };
 
@@ -829,6 +847,10 @@ export const updateRoom = (id: string, patch: RoomPatch) => call<{ room: ServerR
  * Oda Süslemesi and Oda Kapağı as the room's settings show them (server/api/room-decor.mjs; the demo builds the same
  * from its own state, lib/room-decor). `pick`: what is chosen over the free background ('custom', a paid sku or
  * null); `showing`: what the room draws now. `paid.items[].until`: owned until then; `custom.until`: the paid term.
+ * This app asks with bgs=2 (Mağaza › Oda arka planı, server/api/room-bgs.mjs): every background with its `name` and
+ * picture (`url`, null: the app's own art); a paid one's `days` null is for good and `owned` says the owner has it now;
+ * a free one's `onSale` false is no longer offered (the room that shows it keeps it). lib/room-decor parseRoomDecor
+ * makes an answer safe.
  */
 export type RoomDecor = {
   level: number;
@@ -837,21 +859,24 @@ export type RoomDecor = {
   bgId: string | null;
   pick: string | null;
   showing: RoomBackground;
-  free: { id: string; minLevel: number; open: boolean }[];
-  paid: { on: boolean; items: { sku: string; name: string; price: number; days: number; onSale: boolean; until: string | null }[] };
+  free: RoomDecorFree[];
+  paid: { on: boolean; items: RoomDecorPaid[] };
   custom: { on: boolean; price: number; days: number; until: string | null; url: string | null; changesLeft: number; removed: boolean };
   cover: { url: string | null };
 };
+export type RoomDecorFree = { id: string; minLevel: number; open: boolean; name?: string; url?: string | null; onSale?: boolean };
+export type RoomDecorPaid = { sku: string; name: string; price: number; days: number | null; onSale: boolean; until: string | null; owned?: boolean; url?: string | null };
 type DecorAnswer = { room: ServerRoom; decor: RoomDecor };
-export const roomDecor = (room: string) => call<{ decor: RoomDecor }>('GET', `/api/rooms/decor?room=${encodeURIComponent(room)}`).then((r) => r.decor);
+export const roomDecor = (room: string) => call<{ decor: RoomDecor }>('GET', `/api/rooms/decor?room=${encodeURIComponent(room)}&bgs=2`).then((r) => r.decor);
 /** A free background (`bgId` null: the theme's stage), or one of what the owner has: 'custom' or a paid sku. */
-export const pickRoomBackground = (room: string, pick: { pick: 'free'; bgId: string | null } | { pick: string }) => call<DecorAnswer>('POST', '/api/rooms/decor/pick', { room, ...pick });
-export const buyRoomBackground = (room: string, sku: string, price: number, ref: string) =>
-  call<DecorAnswer & { user: ServerUser; replay: boolean }>('POST', '/api/rooms/decor/buy', { room, sku, price, ref });
+export const pickRoomBackground = (room: string, pick: { pick: 'free'; bgId: string | null } | { pick: string }) => call<DecorAnswer>('POST', '/api/rooms/decor/pick', { room, ...pick, bgs: 2 });
+/** A paid background at the price and days the shelf showed (`days` null: for good): either moved is 409 price_changed. */
+export const buyRoomBackground = (room: string, sku: string, price: number, days: number | null, ref: string) =>
+  call<DecorAnswer & { user: ServerUser; replay: boolean }>('POST', '/api/rooms/decor/buy', { room, sku, price, days, bgs: 2, ref });
 /** The owner's own picture (already uploaded, kind 'roombg'): a purchase outside a term (`charged`), a free change inside one. */
 export const setRoomCustomBackground = (room: string, url: string, price: number, ref: string) =>
-  call<DecorAnswer & { user?: ServerUser; replay?: boolean; charged: boolean }>('POST', '/api/rooms/decor/custom', { room, url, price, ref });
-export const removeRoomCustomBackground = (room: string) => call<DecorAnswer>('POST', '/api/rooms/decor/custom/remove', { room });
+  call<DecorAnswer & { user?: ServerUser; replay?: boolean; charged: boolean }>('POST', '/api/rooms/decor/custom', { room, url, price, ref, bgs: 2 });
+export const removeRoomCustomBackground = (room: string) => call<DecorAnswer>('POST', '/api/rooms/decor/custom/remove', { room, bgs: 2 });
 /** Oda Kapağı: an uploaded picture (kind 'roomcover') as the room's card picture; null takes it off. */
 export const setRoomCover = (room: string, url: string | null) => call<{ room: ServerRoom }>('POST', '/api/rooms/cover', { room, url }).then((r) => r.room);
 /** Oda üyeleri (server/api/rooms.mjs): the list, my membership and, for those who answer them, the requests. */
@@ -867,6 +892,9 @@ export type RoomMemberRow = UserCard & { role: 'owner' | 'super' | 'admin' | 'me
 export type RoomMemberPage = { rows: RoomMemberRow[]; counts: Record<RoomMemberFilter, number>; nextOffset: number | null; canManage: boolean };
 export const roomMemberList = (room: string, filter: RoomMemberFilter, offset = 0) =>
   call<RoomMemberPage>('GET', `/api/rooms/members/list?room=${encodeURIComponent(room)}&filter=${filter}&offset=${offset}`);
+/** A room's Moderasyon geçmişi (server/api/room-modlog.mjs): owner, admins and platform staff; read by lib/room-modlog. */
+export const roomModlog = (room: string, before: string | null = null) =>
+  call<unknown>('GET', `/api/room/modlog?room=${encodeURIComponent(room)}${before ? `&before=${encodeURIComponent(before)}` : ''}`);
 /** Following a room (server/api/room-follow.mjs): the follow is on the room's account, so it stays when the room
  *  closes and opens again. `followedRooms`: open ones first, then the closed ones (`closed`). */
 export type RoomFollowAnswer = { following: boolean; followers: number };
@@ -1102,7 +1130,8 @@ export const spend = (amount: number, reason: string, ref = newRef()) => call<{ 
  * price or tier is a 409 price_changed (nothing taken); the server charges its own price.
  */
 export const shopBuy = (sku: string, price: number, days?: number, ref = newRef()) =>
-  call<{ user: ServerUser; replay: boolean; economy: unknown }>('POST', '/api/shop/buy', { sku, price, ...(days ? { days } : {}), ref });
+  // `days` 0 (for good) is sent as well: a buy without days is one that showed the compiled row (server economy.mjs).
+  call<{ user: ServerUser; replay: boolean; economy: unknown }>('POST', '/api/shop/buy', { sku, price, ...(days !== undefined ? { days } : {}), ref });
 /**
  * What I own, until when and where each came from (Çantam, lib/bag-core parses it); reading it also gives me the
  * level rewards I've reached (server/api/level-rewards.mjs).
@@ -1175,6 +1204,13 @@ export const myPrivacy = () => call<{ privacy: ServerPrivacy }>('GET', '/api/me/
 export const myPrivacyAll = () => call<{ privacy: ServerPrivacy; perks?: unknown }>('GET', '/api/me/privacy');
 /** Changes some settings; the answer is all of them as the server has them now. */
 export const updatePrivacy = (patch: Partial<ServerPrivacy>) => call<{ privacy: ServerPrivacy }>('PATCH', '/api/me/privacy', patch).then((r) => r.privacy);
+// Ayarlar › Bildirimler on the account (server/api/notify-prefs.mjs); lib/notify-prefs parses the answers.
+export const notifyPrefs = () => call<{ notify?: unknown }>('GET', '/api/me/notify').then((r) => r.notify);
+/** Changes some switches or the snooze (snoozeHours 0 ends it); the answer is all of them as the server has them now. */
+export const setNotifyPrefs = (patch: { social?: boolean; live?: boolean; invites?: boolean; agency?: boolean; snoozeHours?: number }) =>
+  call<{ notify?: unknown }>('PATCH', '/api/me/notify', patch).then((r) => r.notify);
+/** My own level drops, newest first (server/api/levels-admin.mjs); lib/level-drop-notices parses them. */
+export const myLevelDrops = () => call<{ drops?: unknown }>('GET', '/api/levels/drops').then((r) => r.drops);
 /** Someone I follow or who follows me; `online` and `lastSeenAt` only as far as they (and I) show them. */
 export type ServerFriend = UserCard & { iFollow: boolean; followsMe: boolean; online: boolean; lastSeenAt: string | null };
 export const myFriends = () => call<{ friends: ServerFriend[] }>('GET', '/api/me/friends').then((r) => r.friends);
@@ -1216,6 +1252,12 @@ export const answerMicInvite = (id: number, accept: boolean, seat?: number) =>
 /** `votes` / `total` are null while the poll hides its results from me (not live, I haven't voted, still open). */
 export type ServerPoll = { id: number; room: string; question: string; options: { text: string; votes: number | null }[]; total: number | null; myVote: number | null; live: boolean; endsIn: number; closed: boolean; by: { id: string; name: string } };
 export const roomPoll = (room: string) => call<{ poll: ServerPoll | null }>('GET', `/api/rooms/poll?room=${encodeURIComponent(room)}`).then((r) => r.poll);
+// Oyun masası, the room's free game table (server/api/tables.mjs); lib/tables/view reads the answer.
+export type TableAction = 'open' | 'join' | 'start' | 'move' | 'again' | 'leave' | 'close';
+export type TableExtra = { game?: string; options?: Record<string, number>; seat?: number; move?: Record<string, number | string> };
+export type TableAnswer = { brief?: unknown; table?: unknown };
+export const roomTable = (room: string, watch: boolean) => call<TableAnswer>('GET', `/api/tables?room=${encodeURIComponent(room)}${watch ? '&watch=1' : ''}`);
+export const roomTableAction = (room: string, action: TableAction, extra: TableExtra = {}) => call<TableAnswer>('POST', '/api/tables', { room, action, ...extra });
 export const startRoomPoll = (room: string, p: { question: string; options: string[]; seconds: number; live: boolean }) => call<{ poll: ServerPoll }>('POST', '/api/rooms/poll', { room, ...p }).then((r) => r.poll);
 export const voteRoomPoll = (id: number, option: number) => call<{ poll: ServerPoll }>('POST', '/api/rooms/poll/vote', { id, option }).then((r) => r.poll);
 export const closeRoomPoll = (id: number) => call<{ poll: ServerPoll }>('POST', '/api/rooms/poll/close', { id }).then((r) => r.poll);
@@ -1281,10 +1323,13 @@ export const removeAlbumPhoto = (id: number) => call<{ photos: AlbumPhoto[] }>('
 // Destek talepleri (server/api/support.mjs): my tickets and their threads; staff answer them in Yönetim › Destek.
 // Staff lines reach me as 'support', never with a name. Evidence photos go up first (lib/live/profile uploadPhoto 'ticket').
 export type ServerTicketStatus = 'open' | 'answered' | 'reopened' | 'closed';
-export type ServerTicketLine = { id: string; from: 'user' | 'support'; text: string; createdAt: string; by?: { id: string; name: string } };
+/** `ai`: the AI's answer (server/api/support-ai.mjs); for me its text starts with lib/support-tickets AI_PREFIX, and to staff `by.id` is null. */
+export type ServerTicketLine = { id: string; from: 'user' | 'support'; text: string; createdAt: string; ai?: boolean; by?: { id: string | null; name: string } };
 export type ServerTicket = {
   id: string; number: string; category: string; feedback: boolean; text: string; photos: string[]; status: ServerTicketStatus;
   createdAt: string; updatedAt: string; closedAt: string | null; messages: ServerTicketLine[];
+  /** The AI may answer it; `human`: it went to staff, so the AI writes no more (older servers: neither). */
+  ai?: boolean; human?: boolean;
 };
 /** A ticket as staff see it: whose it is, who closed it, and in the queue how many lines and the last one. */
 export type StaffTicket = ServerTicket & {
@@ -1292,10 +1337,13 @@ export type StaffTicket = ServerTicket & {
   lines?: number; last?: { from: 'user' | 'support'; text: string; createdAt: string } | null;
 };
 export type StaffQueue = 'waiting' | 'answered' | 'closed';
-export const myTickets = () => call<{ tickets: ServerTicket[]; open: number; maxOpen: number }>('GET', '/api/support/tickets');
-export const openTicket = (t: { category: string; text: string; photos?: string[]; feedback?: boolean }, ref = newRef()) =>
+/** `ai`: a ticket opened now may be answered by AI; the form says so and the person can ask for staff only. */
+export const myTickets = () => call<{ tickets: ServerTicket[]; open: number; maxOpen: number; ai?: boolean }>('GET', '/api/support/tickets');
+export const openTicket = (t: { category: string; text: string; photos?: string[]; feedback?: boolean; ai?: boolean }, ref = newRef()) =>
   call<{ ticket: ServerTicket; replay: boolean }>('POST', '/api/support/tickets', { ...t, ref }).then((r) => r.ticket);
 export const replyTicket = (id: string, text: string) => call<{ ticket: ServerTicket }>('POST', '/api/support/reply', { id, text }).then((r) => r.ticket);
+/** Staff only from here on: the AI writes no more on it. */
+export const ticketToStaff = (id: string) => call<{ ticket: ServerTicket }>('POST', '/api/support/human', { id }).then((r) => r.ticket);
 export const closeTicket = (id: string) => call<{ ticket: ServerTicket }>('POST', '/api/support/close', { id }).then((r) => r.ticket);
 /** Staff only (403 otherwise). */
 export const staffTickets = (status: StaffQueue) => call<{ tickets: StaffTicket[]; waiting: number }>('GET', `/api/admin/support?status=${status}`);
@@ -1325,7 +1373,7 @@ export const backpackSend = (to: string, giftId: string, count: number, room: st
 /** Coins Bank (server/api/jeton.mjs). `mine`: this account is a Coins Bank. Blocks either way are left out. */
 export type JetonTransfer = {
   id: number;
-  kind: 'bank_sale' | 'diamond_sale' | 'wholesale';
+  kind: 'bank_sale' | 'diamond_sale' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
   from: { id: string; name: string | null } | null;
   to: { id: string; name: string | null };
   coins: number;
@@ -1336,7 +1384,8 @@ export type JetonTransfer = {
   createdAt: string;
 };
 export const jetonBanks = () => call<{ banks: UserCard[]; mine?: boolean }>('GET', '/api/jeton/banks');
-export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers').then((r) => r.rows);
+/** `kinds=2`: wholesale take-backs too (an older APK doesn't get them: it has no line for them). */
+export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers?kinds=2').then((r) => r.rows);
 /** A Coins Bank's buyers: who wrote to it lately (blocks either way left out). */
 /** `lastAt`: when they last wrote (an older server: none). */
 export type JetonBuyer = UserCard & { lastAt?: string | null };

@@ -150,7 +150,7 @@ export async function pairOf(c, me, other) {
       const price = rights.left > 0 ? 0 : mode === 'voice' ? s.callPlainVoice : s.callPlainVideo;
       return { open: mutual, price, iPay: price > 0, free: rights, why: mutual ? null : 'Arama için karşılıklı takip gerekli' };
     }
-    return { open: level >= need, price: mode === 'voice' ? s.callVoice : s.callVideo, iPay: payer === me, free: null, why: level >= need ? null : `${MODE_TEXT[mode]} arama kalp seviyesi ${need} olunca açılır` };
+    return { open: level >= need, price: mode === 'voice' ? s.callVoice : s.callVideo, iPay: payer === me, free: null, why: level >= need ? null : `${MODE_TEXT[mode]} arama sıcaklık seviyesi ${need} olunca açılır` };
   };
   // "Beni kimler arayabilir?" and Mesajlar's preferences (privacy.mjs): their choice closes a call, with their reason.
   const refused = await callRefusals(c, me, other);
@@ -169,7 +169,7 @@ export async function pairOf(c, me, other) {
     paidPhoto: paid && x.me_s ? s.dmPhotoPrice : 0,
     // A photo in the chat: with a streamer from the heart level, otherwise between people who follow each other.
     photo: paid
-      ? { open: level >= PHOTO_HEART_LEVEL, why: level >= PHOTO_HEART_LEVEL ? null : `Mesajda fotoğraf kalp seviyesi ${PHOTO_HEART_LEVEL} olunca açılır` }
+      ? { open: level >= PHOTO_HEART_LEVEL, why: level >= PHOTO_HEART_LEVEL ? null : `Mesajda fotoğraf sıcaklık seviyesi ${PHOTO_HEART_LEVEL} olunca açılır` }
       : { open: mutual, why: mutual ? null : 'Fotoğraf göndermek için karşılıklı takip gerekli' },
   };
 }
@@ -318,39 +318,44 @@ const dueOf = (k) => {
   return null;
 };
 
-/** Brings a live call up to date in its own transaction: charges due minutes or ends it. Returns the call after. */
+/**
+ * Brings a live call up to date: charges due minutes or ends it. Returns the call after. One minute a transaction
+ * (several are due after a stall or a restart): a payer's coin lot written twice in one transaction makes Postgres
+ * check the lot's keys again (coin_lots.source_lot, source_user), which waits for the Jeton Noktası it came from, and
+ * a sale of that bank at the same moment waits for the lot: a deadlock.
+ */
 async function settle(id) {
-  let ended = false;
-  const k = await tx(async (c) => {
-    const peek = await callById(c, id);
-    if (!peek || !dueOf(peek)) return peek;
-    await lockUsers(c, [peek.caller, peek.callee]);
-    const k = await callById(c, id, true);
-    const due = dueOf(k);
-    if (due === 'time' || due === 'lost') {
-      await endCall(c, k, due);
-      ended = true;
-    } else if (due === 'minute') {
-      const upTo = minutesDue(Number(k.elapsed), firstMinute().earnAfter);
-      for (let n = k.minutes + 1; n <= upTo; n++) {
+  for (;;) {
+    let ended = false;
+    let charged = false;
+    const k = await tx(async (c) => {
+      const peek = await callById(c, id);
+      if (!peek || !dueOf(peek)) return peek;
+      await lockUsers(c, [peek.caller, peek.callee]);
+      const k = await callById(c, id, true);
+      const due = dueOf(k);
+      if (due === 'time' || due === 'lost') {
+        await endCall(c, k, due);
+        ended = true;
+      } else if (due === 'minute') {
         try {
-          await chargeMinute(c, k, n);
+          await chargeMinute(c, k, Number(k.minutes) + 1);
+          charged = true;
         } catch (e) {
           const why = cutBy(e);
           if (!why) throw e;
           await endCall(c, k, why);
           ended = true;
-          break;
         }
       }
+      return callById(c, id);
+    });
+    if (ended) {
+      closeRoom(id);
+      line([k.caller, k.callee], 'call', { call: Number(id) });
     }
-    return callById(c, id);
-  });
-  if (ended) {
-    closeRoom(id);
-    line([k.caller, k.callee], 'call', { call: Number(id) });
+    if (!charged) return k;
   }
-  return k;
 }
 
 const closeRoom = (id) => void deleteVoiceRoom(callRoom(id)).catch((e) => console.error('call room delete', id, String(e).slice(0, 200)));
@@ -454,17 +459,32 @@ async function pairUp(me, mode) {
 }
 
 // --- Sweep ---------------------------------------------------------------------------------------------------
+/** The chat's line for a call nobody answered (timed out, or the caller gave up first); the callee unread. */
+const missedLine = (q, k) =>
+  q.query("INSERT INTO messages (sender, recipient, body, ref, source) VALUES ($1, $2, $3, $4, 'call') ON CONFLICT (sender, ref) DO NOTHING", [
+    k.caller,
+    k.callee,
+    `📞 Cevapsız ${MODE_TEXT[k.mode].toLowerCase()} arama`,
+    `call:${k.id}`,
+  ]);
+/** Both phones read the chat again. */
+const tellMissed = (k) => {
+  line([k.callee], 'message', { from: k.caller });
+  line([k.caller], 'message', { from: k.callee });
+};
 /** Unanswered calls stop ringing, live calls are charged or ended, quiet phones leave the queue. */
 export async function sweepCalls() {
   const missed = await db.query(
     `UPDATE calls k SET status = 'missed', end_reason = 'timeout', ended_at = now() FROM users a
       WHERE a.id = k.caller AND k.status = 'ringing' AND (k.created_at < now() - make_interval(secs => $1) OR k.caller_seen < now() - make_interval(secs => $2))
-      RETURNING k.id, k.caller, k.callee, k.mode, a.name`,
+      RETURNING k.id, k.caller, k.callee, k.mode, k.kind, a.name`,
     [RING_S, LOST_S],
   );
   for (const m of missed.rows) {
     notify([m.callee], { title: m.name, body: `Cevapsız ${MODE_TEXT[m.mode].toLowerCase()} arama`, data: { type: 'call', call: Number(m.id), missed: true } });
     line([m.caller], 'call', { call: Number(m.id) });
+    if (m.kind !== 'call') continue;
+    await missedLine(db, m).then(() => tellMissed(m)).catch((e) => console.error('missed call line', e.message));
   }
   const open = await db.query("SELECT id FROM calls WHERE status = 'live'");
   for (const { id } of open.rows) await settle(id).catch((e) => console.error('call settle', id, e.message));
@@ -605,6 +625,7 @@ export const oneOnOneRoutes = {
     const id = idOf(await readJson(req));
     const peek = await ownCall(db, id, me.id);
     let ended = false;
+    let gaveUp = null;
     if (peek.status === 'ringing' || peek.status === 'live') {
       await tx(async (c) => {
         await lockUsers(c, [peek.caller, peek.callee]);
@@ -612,9 +633,14 @@ export const oneOnOneRoutes = {
         if (k.status !== 'ringing' && k.status !== 'live') return;
         await endCall(c, k, 'hangup', me.id);
         ended = k.status === 'live';
+        if (k.kind === 'call' && k.status === 'ringing' && k.caller === me.id) {
+          await missedLine(c, k);
+          gaveUp = k;
+        }
       });
     }
     if (ended) closeRoom(id);
+    if (gaveUp) tellMissed(gaveUp);
     line([peek.caller, peek.callee], 'call', { call: Number(id) });
     return { call: view(await callById(db, id), me.id) };
   },

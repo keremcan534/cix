@@ -1,7 +1,7 @@
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import { StatusBar } from 'expo-status-bar';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Appearance as SystemAppearance, useColorScheme } from 'react-native';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Appearance as SystemAppearance, AppState as PhoneApp, useColorScheme } from 'react-native';
 
 import { agencyByCode, type AgencyRole } from '@/data/agency';
 import { COSMETIC_KINDS, FREE_PACK_IDS, cosmeticById, ROOM_THEMES, ROOM_TYPES, type CosmeticKind, type RoomTheme, type RoomType, type TicketCategory } from '@/data/catalog';
@@ -19,7 +19,7 @@ import { charmBonusPct } from '@/data/charm';
 import { showAlert } from '@/lib/alert';
 import { exchangeOwnDiamonds } from '@/lib/coins-bank';
 import { addLock, diamondSplit, fromServerLock, lockMs, lockedReason, locksFor, unlistedLocked, type DiamondLock } from '@/lib/diamond-locks';
-import { clearState, loadState, saveState, today, trDay } from '@/lib/persist';
+import { clearState, loadState, saveState, saveWhenLeaving, today, trDay } from '@/lib/persist';
 import { validAnyIban } from '@/lib/withdraw-rules';
 import { DEMO_DECOR, DEMO_ROOM_COVER, demoDecorOf, type DemoDecor } from '@/lib/room-decor';
 import { isFiniteNumber, oneOf, withDefaults } from '@/lib/saved-state';
@@ -34,12 +34,18 @@ import type { ServerEarnings, ServerUser } from '@/lib/api';
 import { block as serverBlock, follow } from '@/lib/api';
 import { bindWallet, forgetLiveAccount, liveEquip, liveMode, liveShopBuy, liveSpend, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
 import { refreshRank } from '@/lib/live/rank';
+import { refreshBagFresh } from '@/lib/live/bag';
+import { dropSettled, mergeOwned, ownedExtrasOf, sameSet, type Pending } from '@/lib/owned-extras';
+import { seedsDemoHost } from '@/lib/host-center';
+import { paysOnPhone } from '@/lib/task-center';
+import { fanClubOn, purchaseWait } from '@/lib/demo-only';
 import { charmLevelFor, nobleChanged, nobleTiersOf, svipLevelFor, wealthLevelFor } from '@/lib/levels-live-core';
 import { currentLevels, useLevels } from '@/lib/live/levels-live';
 import { forgetSeen, hideDms, markLiveRead } from '@/lib/live/messages';
 import { noteSpent, serverLimitBlock } from '@/lib/live/spend-limit';
 import { daysLeft, liveUntil } from '@/lib/live/vip-core';
 import { applyThread, markSent, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
+import { noticeMuted } from '@/lib/notify-prefs';
 import type { CallsFrom, DmFrom } from '@/data/privacy';
 import { ThemeScope, type Appearance, type Scheme } from '@/theme';
 
@@ -174,7 +180,9 @@ type AppState = {
    * Live: items the server says I own (Çantam, lib/live/bag) that this phone didn't know yet (a reward, a staff gift,
    * something bought on another phone) are added; what the phone has is kept.
    */
-  takeServerItems: (items: { sku: string; kind: string }[]) => void;
+  /** A read of Çantam (GET /api/economy items, at the server's time `at`): new items join, and the sticker packs and
+   * mic effects I own become what the server lists (lib/owned-extras). */
+  takeServerItems: (items: { sku: string; kind: string; until: number | null }[], at?: number, readStarted?: number) => void;
   /** Bought sticker pack ids (persisted under the old name, so earlier purchases carry over). */
   emojiPacks: Set<string>;
   /** Owned, free, or opened by the user's VIP level. */
@@ -185,8 +193,15 @@ type AppState = {
   // settings, notifications, support
   settings: Settings;
   setSetting: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
+  /** Changes some of Bildirimler's switches, keeping the others as they are now (answers that arrive together). */
+  patchNotifyTypes: (p: Partial<Settings['notifyTypes']>) => void;
   notifications: Notice[];
-  notify: (n: Omit<Notice, 'id' | 'time' | 'read'>) => void;
+  /** `always`: an account notice the server never mutes (a level drop): no snooze or switch here hides it either. */
+  /**
+   * `always`: never hidden (an account notice). `type`: the notice follows that Bildirimler switch instead of Sosyal /
+   * Ödeme (still snoozed), as the server's push for it does.
+   */
+  notify: (n: Omit<Notice, 'id' | 'time' | 'read'>, opts?: { always?: boolean; type?: NotifyType }) => void;
   markNotificationsRead: () => void;
   /** One notice was opened. */
   markNoticeRead: (id: string) => void;
@@ -672,6 +687,9 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     setSafetyLog((l) => [{ id: uid(), action, targetId, detail, time: `${new Date().toLocaleDateString('tr-TR')} ${now()}` }, ...l].slice(0, 100));
   const [pendingAvatar, setPendingAvatar] = useState<string | null>(null);
   const [ownedAnims, setOwnedAnims] = useState<Set<string>>(new Set(s.ownedAnims));
+  // Live mode: sticker packs and mic effects bought on this phone whose answer hasn't come (lib/owned-extras): id → when.
+  const pendingPacks = useRef(new Map<string, Pending>());
+  const pendingFx = useRef(new Map<string, Pending>());
   const [micFx, setMicFx] = useState<string | null>(s.micFx ?? null);
 
   // The server account this phone's state belongs to (saved): another one must not inherit it.
@@ -688,21 +706,25 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     onReset(keep);
   };
 
-  // Save after every change (debounced in lib/persist). Pending demo timers (withdrawal approval etc.)
+  // Save after every change of a saved field (debounced in lib/persist). Pending demo timers (withdrawal approval etc.)
   // are not resumed after a restart; their records keep the last saved status.
-  const snapshot: Snapshot = {
-    loggedIn, me, coins, spentTotal, wealthXp, ledger: ledger.slice(0, 100), spentDay: { date: today(), amount: spentToday },
+  const saveDay = today();
+  const snapshot = useMemo((): Snapshot => ({
+    loggedIn, me, coins, spentTotal, wealthXp, ledger: ledger.slice(0, 100), spentDay: { date: saveDay, amount: spentToday },
     inventory: [...inventory], equipped, emojiPacks: [...emojiPacks], recentEmojis, settings, notifications: notifications.slice(0, 50),
     myRoom, isHost, diamonds, diamondLocks, totalDiamonds, charmXp, weekly, earnings: earnings.slice(0, 50), withdrawals, stats, giftWall,
     claimedTasks: [...claimedTasks], tasksDay, checkInDay, checkInDate, svipXp, firstBuys: [...firstBuys], nobleTier, nobleDays, vipDays, vipSubUntil,
     agencyId, agencyRole, ownedAgency, familyRole, familyId, fanClubs, recentRooms,
     serverId, following: [...following], blocked: [...blocked], conversations: conversations.map((c) => (c.messages.length > MAX_SAVED_MESSAGES ? { ...c, messages: c.messages.slice(-MAX_SAVED_MESSAGES) } : c)), followerInvites, starter, safetyLog, ownedAnims: [...ownedAnims], micFx,
     ...(parked && { parked }),
-  };
-  useEffect(() => {
-    // Each render reschedules the write with the newest snapshot.
-    saveState(() => snapshot);
-  });
+  }), [
+    loggedIn, me, coins, spentTotal, wealthXp, ledger, saveDay, spentToday, inventory, equipped, emojiPacks, recentEmojis, settings, notifications,
+    myRoom, isHost, diamonds, diamondLocks, totalDiamonds, charmXp, weekly, earnings, withdrawals, stats, giftWall, claimedTasks, tasksDay, checkInDay,
+    checkInDate, svipXp, firstBuys, nobleTier, nobleDays, vipDays, vipSubUntil, agencyId, agencyRole, ownedAgency, familyRole, familyId, fanClubs,
+    recentRooms, serverId, following, blocked, conversations, followerInvites, starter, safetyLog, ownedAnims, micFx, parked,
+  ]);
+  useEffect(() => saveState(() => snapshot), [snapshot]);
+  useEffect(() => saveWhenLeaving(PhoneApp), []);
 
   const creditDiamonds = (n: number, source: EarningSource, fromId?: string, gift?: EarningGift) => {
     setDiamonds((d) => d + n);
@@ -730,11 +752,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
 
   // Read the ref, not `settings`: timers and room intervals call a notify captured renders ago, and a snooze or
   // mute the user set since then must still hold.
-  const notify = (n: Omit<Notice, 'id' | 'time' | 'read'>) => {
-    const cur = settingsRef.current;
-    const snoozed = cur.snoozeUntil > Date.now() && n.kind !== 'security' && n.kind !== 'finance';
-    const muted = snoozed || (n.kind === 'social' && !cur.notifySocial) || (n.kind === 'finance' && !cur.notifyFinance);
-    if (muted) return;
+  const notify = (n: Omit<Notice, 'id' | 'time' | 'read'>, opts?: { always?: boolean; type?: NotifyType }) => {
+    if (noticeMuted(settingsRef.current, n.kind, opts, Date.now())) return;
     setNotifications((l) => [{ ...n, id: uid(), time: now(), read: false }, ...l].slice(0, 100));
   };
 
@@ -758,9 +777,14 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   // last known state is still checked here; the demo has none.
   const limitBlock = (n: number) => (liveMode() ? serverLimitBlock(n) : null);
   const spendBlock = (n: number) => (coinsRef.current < n ? 'Yetersiz bakiye.' : limitBlock(n));
+  /**
+   * Live, before sign-in has read the server's balance: why a purchase taken here first must wait (lib/demo-only), else
+   * null. Nothing could reach the server yet, so the item would open on this phone only.
+   */
+  const purchaseBlock = () => purchaseWait(liveMode(), !!(myServerId() && serverBalRef.current));
   /** Takes `n` coins here and mirrors it on the server: api.spend, or `mirror` (a shop buy at the shown price). */
   const spend = (n: number, reason = 'Harcama', mirror?: () => void) => {
-    if (coinsRef.current < n) return false;
+    if (coinsRef.current < n || purchaseBlock()) return false;
     const limited = limitBlock(n);
     if (limited) {
       showAlert('Günlük harcama limiti', limited);
@@ -937,6 +961,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       if (item.retired) return 'Bu ürün artık satışta değil';
       if (inventory.has(id)) return 'Zaten sahipsin';
       if (item.minVip && vipLevel < item.minVip) return `Bu ürün VIP ${item.minVip} ve üzeri için`;
+      const wait = purchaseBlock();
+      if (wait) return wait;
       const was = { equipped: equipped[item.kind] };
       // A frame, entry effect, bubble or wave of the server's shop: bought at the price and days shown (POST
       // /api/shop/buy); the older apps' spend would refuse one the panel changed or added. A refusal takes it back and
@@ -944,14 +970,15 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const mirror =
         liveCatalog()?.shop && (SHOP_LIST_KINDS as readonly string[]).includes(item.kind)
           ? () =>
-              liveShopBuy(id, item.price, item.days ?? 0, (message) => {
+              liveShopBuy(id, item.price, item.days ?? 0, (message, unsure) => {
                 setInventory((s) => {
                   const next = new Set(s);
                   next.delete(id);
                   return next;
                 });
                 setEquipped((e) => ({ ...e, [item.kind]: was.equipped }));
-                showAlert('Satın alınamadı', message);
+                // `unsure`: the answer was lost; Çantam read again brings it back if it went through.
+                showAlert(unsure ? 'Satın alma doğrulanıyor' : 'Satın alınamadı', message);
               })
           : undefined;
       if (!spend(item.price, `Mağaza: ${item.name}${item.days ? ` (${item.days} gün)` : ''}`, mirror)) return 'Yetersiz jeton';
@@ -959,11 +986,30 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       setEquipped((e) => ({ ...e, [item.kind]: id }));
       return null;
     },
-    takeServerItems: (items) => {
+    takeServerItems: (items, at = Date.now(), readStarted) => {
       // The kinds this list holds (sticker packs, mic effects and ranks have their own).
       const kinds = new Set<string>(COSMETIC_KINDS.map((k) => k.kind));
       const add = items.filter((x) => kinds.has(x.kind) && !inventory.has(x.sku)).map((x) => x.sku);
       if (add.length) setInventory((s) => new Set([...s, ...add]));
+      // Sticker packs and mic effects: what the server lists, never this phone's own purchase flags (a staff grant
+      // opens, a revoked or expired one closes). The app's free ones stay, and so does a purchase still on its way.
+      const extras = ownedExtrasOf(items, at);
+      if (!extras) return;
+      const t = Date.now();
+      // A purchase whose answer came before this read was asked: the list answers it (open if mine, closed if refused).
+      if (readStarted !== undefined) {
+        dropSettled(pendingPacks.current, readStarted);
+        dropSettled(pendingFx.current, readStarted);
+      }
+      setEmojiPacks((had) => {
+        const next = mergeOwned(had, extras.packs, (id) => FREE_PACK_IDS.includes(id), pendingPacks.current, t);
+        return sameSet(had, next) ? had : next;
+      });
+      const freeFx = (id: string) => !!animById(id)?.is_free;
+      const fx = mergeOwned(ownedAnims, extras.micfx, freeFx, pendingFx.current, t);
+      if (!sameSet(ownedAnims, fx)) setOwnedAnims(fx);
+      // The effect I wear, gone on the server (expired, taken back): the server already took it off.
+      if (micFx && !fx.has(micFx) && !freeFx(micFx)) setMicFx(null);
     },
     equip: (id, kind) => {
       setEquipped((e) => ({ ...e, [kind]: id ?? undefined }));
@@ -982,7 +1028,18 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       if (!pack) return 'Paket bulunamadı';
       if (emojiPacks.has(id)) return 'Zaten sahipsin';
       if (pack.minVip && vipLevel < pack.minVip) return `VIP ${pack.minVip} ile açılır`;
-      if (!spend(pack.price, `Çıkartma paketi: ${pack.name}`)) return 'Yetersiz jeton';
+      const wait = pack.price > 0 ? purchaseBlock() : null;
+      if (wait) return wait;
+      // Live mode: open while the server's answer is on its way; then Çantam read again says if it is mine.
+      // The pending mark stays until a read asked after the answer lists it or not (one already on its way doesn't).
+      const settled = () => {
+        const p = pendingPacks.current.get(id);
+        if (p) p.settled = Date.now();
+        void refreshBagFresh();
+      };
+      const reason = `Çıkartma paketi: ${pack.name}`;
+      if (!spend(pack.price, reason, () => liveSpend(pack.price, reason, settled))) return 'Yetersiz jeton';
+      if (liveMode()) pendingPacks.current.set(id, { since: Date.now() });
       setEmojiPacks((s) => new Set(s).add(id));
       return null;
     },
@@ -991,6 +1048,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
 
     settings,
     setSetting: (k, v) => setSettings((s) => ({ ...s, [k]: v })),
+    patchNotifyTypes: (p) => setSettings((s) => ({ ...s, notifyTypes: { ...s.notifyTypes, ...p } })),
     notifications,
     notify,
     markNotificationsRead: () => setNotifications((l) => l.map((n) => ({ ...n, read: true }))),
@@ -1025,6 +1083,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     isHost,
     becomeHost: () => {
       setIsHost(true);
+      // A live build's numbers are the server's: none of the demo's history below (lib/host-center).
+      if (!seedsDemoHost(liveMode())) return;
       // Seed a believable history so the host center isn't empty in demos.
       setWeekly([1_240, 3_310, 860, 4_920, 2_150, 5_480, 0]);
       setDiamonds(12_450);
@@ -1090,6 +1150,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     recordGift,
     claimedTasks,
     claimTask: (taskId) => {
+      // Live: coins come only from the server, which pays none of these tasks yet (lib/task-center).
+      if (!paysOnPhone(liveMode())) return;
       const task = TASKS.find((t) => t.id === taskId);
       if (!task || claimedTasks.has(taskId) || stats[task.key] < task.goal) return;
       setClaimedTasks((s) => new Set(s).add(taskId));
@@ -1098,7 +1160,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     checkInDay,
     checkedInToday,
     checkIn: () => {
-      if (checkedInToday) return 0;
+      // Live: the daily check-in has no server reward yet, so nothing is added on the phone (lib/task-center).
+      if (checkedInToday || !paysOnPhone(liveMode())) return 0;
       const reward = CHECKIN_REWARDS[checkInDay % CHECKIN_REWARDS.length];
       setCoins((c) => c + reward);
       setCheckedInToday(true);
@@ -1133,6 +1196,11 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const t = nobleTiersOf(lv).find((x) => x.tier === tier);
       const plan = t?.plans.find((p) => p.days === (days ?? t.days));
       if (!t || !plan) return false;
+      const wait = purchaseBlock();
+      if (wait) {
+        showAlert('Rütbe alınamadı', wait);
+        return false;
+      }
       const was = { tier: nobleTier, days: nobleDays };
       // Live: the server sells the package at the price and days this phone showed (POST /api/shop/buy); a refusal
       // puts the rank back and says why. A package other than the 30-day term, or a tier the panel changed, can't go
@@ -1144,10 +1212,11 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
                 `noble-${tier}`,
                 plan.price,
                 plan.days,
-                (message) => {
+                (message, unsure) => {
                   setNobleTier(was.tier);
                   setNobleDays(was.days);
-                  showAlert('Rütbe alınamadı', message);
+                  // `unsure`: the answer was lost; the Rütbe read again brings it back if it went through.
+                  showAlert(unsure ? 'Rütbe alımı doğrulanıyor' : 'Rütbe alınamadı', message);
                 },
                 () => void refreshRank(),
               )
@@ -1276,11 +1345,14 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     sessions,
     endSession: (id) => setSessions((l) => l.filter((x) => x.id !== id || x.current)),
     fanClubs,
-    addFanPoints: (hostId, pts, text) =>
+    // Hayran kulübü is the demo's (lib/demo-only): a live build has no server fan club, so no phone-only points.
+    addFanPoints: (hostId, pts, text) => {
+      if (!fanClubOn(liveMode())) return;
       setFanClubs((f) => {
         const club = f[hostId] ?? { points: 0, history: [] };
         return { ...f, [hostId]: { points: club.points + pts, history: [{ text, pts, time: now() }, ...club.history].slice(0, 50) } };
-      }),
+      });
+    },
     recentRooms,
     visitRoom: (id) => setRecentRooms((r) => [id, ...r.filter((x) => x !== id)].slice(0, 10)),
     familyRole,
@@ -1400,7 +1472,16 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const a = animById(animationId);
       if (!a || a.display_type !== 'mic_effect' || !isLive(a)) return 'Bu efekt şu an satışta değil.';
       if (!ownedAnims.has(animationId)) {
-        if (!a.is_free && !spend(a.coin_price, `Mikrofon efekti: ${a.name}`)) return 'Yetersiz jeton.';
+        const wait = a.is_free ? null : purchaseBlock();
+        if (wait) return wait;
+        const reason = `Mikrofon efekti: ${a.name}`;
+        const settled = () => {
+          const p = pendingFx.current.get(animationId);
+          if (p) p.settled = Date.now();
+          void refreshBagFresh();
+        };
+        if (!a.is_free && !spend(a.coin_price, reason, () => liveSpend(a.coin_price, reason, settled))) return 'Yetersiz jeton.';
+        if (!a.is_free && liveMode()) pendingFx.current.set(animationId, { since: Date.now() });
         setOwnedAnims((o) => new Set(o).add(animationId));
       }
       setMicFx(animationId);
@@ -1415,7 +1496,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     },
     starter,
     claimStarter: (reward) => {
-      if (starter.claimed) return;
+      if (starter.claimed || !paysOnPhone(liveMode())) return;
       setStarter((st) => ({ ...st, claimed: true }));
       setCoins((c) => c + reward);
       log('coin', reward, 'İlk adımlar ödülü');
@@ -1453,6 +1534,19 @@ function AppTheme({ appearance, children }: { appearance: Appearance; children: 
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </ThemeScope>
   );
+}
+
+/**
+ * While `on`, the screen inside keeps the store as it last saw it. A screen left behind (a tab under an open room, a page
+ * under another) stays mounted, and drew itself again, unseen, with every coin spent and every message (the rooms list
+ * took more of a gift tap than the room did); Expo Router no longer freezes such screens (`freezeOnBlur` does nothing
+ * there). It catches up when it is in front again. Settings (`useSettings`) are never held.
+ */
+export function HoldApp({ on, children }: { on: boolean; children: ReactNode }) {
+  const live = useContext(Ctx);
+  const [kept, keep] = useState(live);
+  if (!on && kept !== live) keep(live);
+  return <Ctx.Provider value={on ? kept : live}>{children}</Ctx.Provider>;
 }
 
 export function useApp() {

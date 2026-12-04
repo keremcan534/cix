@@ -1,56 +1,42 @@
 /// <reference types="node" />
-// Sign-up rules (lib/signup): the birth-year messages (giris-11), the 18+ gate counted from 31 December, Devam
-// naming the first missing field (giris-12), the welcome text without test coins outside a demo build (mantik-15)
-// and the step counter numbering only the screens really shown (gorsel-22 f, giris-14). "Today" is fixed.
+// Sign-up rules (lib/signup): the birth date picked whole (day, month, year; owners, 4 Dec 2026), the 18+ gate on
+// the real birthday, Devam naming the first missing field (giris-12), the welcome text without test coins outside a
+// demo build (mantik-15) and the step counter numbering only the screens really shown (gorsel-22 f, giris-14).
+// "Today" is fixed.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MIN_AGE, ageFromYear, birthDateOf, birthYearError, firstSignupProblem, nameLength, signupScreens, signupStep, welcomeText } from '@/lib/signup';
+import { MIN_AGE, ageOfBirth, birthError, birthIsoOf, firstSignupProblem, nameLength, signupScreens, signupStep, welcomeText } from '@/lib/signup';
 
-/** 6 Kasım 2026 and the year's last day, local time (ageFrom reads local date parts). */
+/** 6 Kasım 2026, local time (ageFrom reads local date parts). */
 const TODAY = new Date(2026, 10, 6);
-const NEW_YEARS_EVE = new Date(2026, 11, 31);
 const UNDER = `Uygulamayı kullanmak için en az ${MIN_AGE} yaşında olmalısın.`;
 
-describe('Doğum yılı', () => {
-  test('gelecek yıl ve olanaksız yıl kendi sözüyle söylenir, 18 yaş sözüyle karışmaz', () => {
-    assert.equal(birthYearError('2030', TODAY), 'Doğum yılı gelecekte olamaz.');
-    assert.equal(birthYearError('2027', TODAY), 'Doğum yılı gelecekte olamaz.');
-    assert.equal(birthYearError('1900', TODAY), 'Geçerli bir doğum yılı yaz.');
-    assert.equal(birthYearError('0000', TODAY), 'Geçerli bir doğum yılı yaz.');
+describe('Doğum tarihi', () => {
+  test('gün, ay ve yıl seçilince sunucunun tarihi olur; yaş gerçek doğum gününden sayılır', () => {
+    assert.equal(birthIsoOf('14.03.2002'), '2002-03-14');
+    assert.equal(birthIsoOf(''), null);
+    assert.equal(ageOfBirth('14.03.2002', TODAY), 24);
+    assert.equal(ageOfBirth('', TODAY), 0);
   });
 
-  test('yaş yılın son gününden sayılır: bu yıl 18 olan 31 Aralık’a kadar bekler, sebebi söylenir', () => {
-    assert.equal(birthDateOf(2008), '2008-12-31');
-    assert.equal(ageFromYear(2008, TODAY), 17);
-    assert.match(birthYearError('2008', TODAY) ?? '', /Bu yıl 18 yaşına giriyorsun.*31 Aralık/);
-    assert.equal(birthYearError('2008', NEW_YEARS_EVE), null);
-    assert.equal(ageFromYear(2008, NEW_YEARS_EVE), 18);
-  });
-
-  test('daha küçük yaş 18 sınırını söyler; 18 ve üstü geçer', () => {
-    assert.equal(birthYearError('2009', TODAY), UNDER);
-    assert.equal(birthYearError('2015', TODAY), UNDER);
-    assert.equal(birthYearError('2007', TODAY), null);
-    assert.equal(birthYearError('1990', TODAY), null);
-    assert.equal(birthYearError('1927', TODAY), null);
-  });
-
-  test('4 haneden kısa yazılırken henüz yargılanmaz', () => {
-    assert.equal(birthYearError('', TODAY), null);
-    assert.equal(birthYearError('20', TODAY), null);
-    assert.equal(birthYearError('201', TODAY), null);
+  test('18 yaş doğum gününde dolar: bir gün önce henüz değil', () => {
+    assert.equal(birthError('06.11.2008', TODAY), null);
+    assert.equal(birthError('07.11.2008', TODAY), UNDER);
+    assert.equal(birthError('01.01.2015', TODAY), UNDER);
+    assert.equal(birthError('01.01.1900', TODAY), 'Geçerli bir doğum tarihi seç.');
+    assert.equal(birthError('', TODAY), null, 'seçilmeden yargılanmaz');
   });
 });
 
 describe('Devam ilk eksiği söyler', () => {
-  const ok = { name: 'Elif', gender: 'Kadın', year: '1998' };
-  test('ekrandaki sırayla: ad, cinsiyet, yıl', () => {
-    assert.equal(firstSignupProblem({ name: '  ', gender: null, year: '' }, TODAY), 'Adını yaz.');
+  const ok = { name: 'Elif', gender: 'Kadın', birth: '14.03.1998' };
+  test('ekrandaki sırayla: ad, cinsiyet, doğum tarihi', () => {
+    assert.equal(firstSignupProblem({ name: '  ', gender: null, birth: '' }, TODAY), 'Adını yaz.');
     assert.equal(firstSignupProblem({ ...ok, name: 'E' }, TODAY), 'Adın en az 2 karakter olmalı.');
-    assert.equal(firstSignupProblem({ ...ok, gender: null, year: '' }, TODAY), 'Cinsiyet seç.');
-    assert.equal(firstSignupProblem({ ...ok, year: '98' }, TODAY), 'Doğum yılını 4 haneli yaz.');
-    assert.equal(firstSignupProblem({ ...ok, year: '2010' }, TODAY), UNDER);
+    assert.equal(firstSignupProblem({ ...ok, gender: null, birth: '' }, TODAY), 'Cinsiyet seç.');
+    assert.equal(firstSignupProblem({ ...ok, birth: '' }, TODAY), 'Doğum tarihini gün, ay ve yıl olarak seç.');
+    assert.equal(firstSignupProblem({ ...ok, birth: '01.01.2010' }, TODAY), UNDER);
     assert.equal(firstSignupProblem(ok, TODAY), null);
   });
 

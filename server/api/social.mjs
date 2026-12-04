@@ -17,9 +17,10 @@
 //   GET    /api/blocks                                    → { users }
 //   POST   /api/report  { type, id, reason, note? }       → { reported: true, updated }
 //   POST   /api/contact/refusals { category, place }      → { counted: true, strikesLeft?, muted?, until? }  (a refusal the app made on its own)
-import { HttpError, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, profileOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
+import { HttpError, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, profileOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
+import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { CATEGORIES } from './contact-filter.mjs';
-import { withSignIn } from './auth.mjs';
+import { assertRecentSignIn, withSignIn } from './auth.mjs';
 import { notify } from './push.mjs';
 import { line } from './live-line.mjs';
 import { autoFromReports } from './sanctions.mjs';
@@ -29,7 +30,7 @@ import { privilegeOf, rankTierOf } from './rank-privileges.mjs';
 import { eraseWelcomes } from './rank-room-welcome.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
-import { removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
+import { keyOf, removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
 import { shownToViewer } from './privacy.mjs';
 import { cardsMore, medalsOf, privateMore, profileMore } from './profiles.mjs';
 import { cityDistance } from './city-coords.mjs';
@@ -185,6 +186,8 @@ export async function eraseAccount(c, id, phone) {
     sweepSoon();
     // Gizlilik choices and the "Arama geçmişini temizle" mark (privacy.mjs, call-log.mjs).
     await c.query('DELETE FROM privacy_settings WHERE user_id = $1', [id]);
+    // Bildirimler choices (notify-prefs.mjs).
+    await c.query('DELETE FROM notify_settings WHERE user_id = $1', [id]);
     await c.query('DELETE FROM call_history_cleared WHERE user_id = $1', [id]);
     // Profile extras, the album rows (their files go with removeUserFiles) and the gender choice (profiles.mjs).
     await c.query('DELETE FROM profile_extras WHERE user_id = $1', [id]);
@@ -250,6 +253,8 @@ export async function eraseAccount(c, id, phone) {
     await c.query('UPDATE room_polls SET closed_by = NULL WHERE closed_by = $1', [id]);
     await c.query('DELETE FROM room_polls WHERE creator = $1', [id]);
     await c.query('DELETE FROM room_follower_invites WHERE owner_id = $1 OR sent_by = $1', [id]);
+    // The game table they opened, sit at or held a seat of in this hand (tables.mjs): free, kept only while it is played.
+    await c.query("DELETE FROM game_tables WHERE opened_by = $1 OR players @> ARRAY[$1::uuid] OR state->'held' ? $1::text", [id]);
     // Following rooms (room-follow.mjs): the rooms they follow, who follows theirs, and their "room opened" notices.
     await c.query('DELETE FROM room_follows WHERE owner_id = $1 OR user_id = $1', [id]);
     await c.query('DELETE FROM room_open_notices WHERE owner_id = $1', [id]);
@@ -296,27 +301,47 @@ const TR_WEEK = "(date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') AT TI
 /**
  * Öne çıkanlar (owners, 25 Nov 2026): each person's 1v1 score this week (from Monday 00:00, Turkish time), as rows
  * (uid, score): every message they wrote or got (people's own: manual and quick replies; no automatic message or
- * follow line) times $3, every minute of a voice call or match they made or took (free or paid; to its end, or now
- * while it lasts) times $4, of a video one times $5, and the coins of every chat gift (in a call too) they sent or got
- * divided by $6. The weights are live settings (Birebir ve eşleşme, featured_*).
+ * follow line) times $1, every minute of a voice call or match they made or took (free or paid; to its end, or now
+ * while it lasts) times $2, of a video one times $3, and the coins of every chat gift (in a call too) they sent or got
+ * divided by $4. The weights are live settings (Birebir ve eşleşme, featured_*).
  */
 const FEATURED_SCORES = `
   SELECT uid, sum(pts) AS score FROM (
-    SELECT x AS uid, count(*) * $3::numeric AS pts
+    SELECT x AS uid, count(*) * $1::numeric AS pts
       FROM messages m CROSS JOIN LATERAL (VALUES (m.sender), (m.recipient)) v(x)
      WHERE m.created_at >= ${TR_WEEK} AND m.source IN ('manual', 'quick_reply')
      GROUP BY x
     UNION ALL
-    SELECT x, sum(extract(epoch FROM coalesce(k.ended_at, now()) - k.started_at) / 60 * (CASE k.mode WHEN 'video' THEN $5::numeric ELSE $4::numeric END))
+    SELECT x, sum(extract(epoch FROM coalesce(k.ended_at, now()) - k.started_at) / 60 * (CASE k.mode WHEN 'video' THEN $3::numeric ELSE $2::numeric END))
       FROM calls k CROSS JOIN LATERAL (VALUES (k.caller), (k.callee)) v(x)
      WHERE k.started_at >= ${TR_WEEK} AND k.status IN ('live', 'ended')
      GROUP BY x
     UNION ALL
-    SELECT x, sum(g.total) / $6::numeric
+    SELECT x, sum(g.total) / $4::numeric
       FROM gift_events g CROSS JOIN LATERAL (VALUES (g.sender), (g.recipient)) v(x)
      WHERE g.place = 'chat' AND g.created_at >= ${TR_WEEK}
      GROUP BY x
   ) t GROUP BY uid`;
+
+/** How long the week's scores are kept, shared by everyone (RANKINGS_CACHE_MS, as Sıralama's boards; 0: every call). */
+const SCORES_MS = Math.max(0, Number(env.RANKINGS_CACHE_MS ?? 30_000) || 0);
+let scoresKept = null;
+/**
+ * The week's scores (FEATURED_SCORES) with these weights, highest first: { ids, scores }, the scores as Postgres
+ * wrote them. Summing the week's messages, calls and chat gifts is costly, so it is read once for everyone for
+ * SCORES_MS; a call while it runs waits for the same read (perf audit, Dec 2026).
+ */
+function featuredScores(s) {
+  const w = [s.featuredMsg, s.featuredVoice, s.featuredVideo, s.featuredGiftCoins];
+  const key = w.join(':');
+  if (scoresKept?.key === key && Date.now() - scoresKept.at < SCORES_MS) return scoresKept.rows;
+  const rows = db.query(`SELECT uid, score FROM (${FEATURED_SCORES}) t ORDER BY score DESC NULLS LAST`, w).then((r) => ({ ids: r.rows.map((x) => x.uid), scores: r.rows.map((x) => x.score) }));
+  if (SCORES_MS) {
+    scoresKept = { key, at: Date.now(), rows };
+    rows.catch(() => scoresKept?.rows === rows && (scoresKept = null));
+  }
+  return rows;
+}
 
 export const socialRoutes = {
   async 'PATCH /api/me'(req) {
@@ -325,7 +350,12 @@ export const socialRoutes = {
     const set = {};
     // What other people read is checked for contact details (contact-filter.mjs); `set` is written only once
     // every field passes, so a refusal changes nothing.
-    if (b.name !== undefined) set.name = await publicText(b.name, 1, 40, 'Ad', u, 'profile.name', 'name');
+    if (b.name !== undefined) {
+      const name = cleanDisplayName(b.name);
+      // A DM's push carries the sender's name as its title, as the company's own notices do: their names are staff's.
+      if (typeof name === 'string' && u.role !== 'admin' && u.role !== 'moderator' && reservedName(name)) throw new HttpError(400, 'Bu ad Similar Club ekibine ayrılmış; başka bir ad seçip tekrar kaydet');
+      set.name = await publicText(name, 1, 40, 'Ad', u, 'profile.name', 'name');
+    }
     if (b.username !== undefined) {
       const name = typeof b.username === 'string' ? b.username.trim().toLowerCase() : '';
       // Kullanıcı adı (owners, 22 Nov 2026): choosing or changing it will be a paid feature; until it opens nobody
@@ -359,6 +389,10 @@ export const socialRoutes = {
     }
     if (b.avatarUrl !== undefined) {
       if (b.avatarUrl !== null && (typeof b.avatarUrl !== 'string' || !/^https:\/\/\S{1,490}$/.test(b.avatarUrl))) throw new HttpError(400, 'Geçersiz fotoğraf adresi');
+      // With a storage set up, only a photo this person uploaded as one (the app always does): an outside address
+      // would have every phone that shows the face call someone else's server, and another file (a DM or paid
+      // album photo, someone else's) isn't a profile photo.
+      if (b.avatarUrl !== null && env.S3_PUBLIC_URL && !/^(avatar|album)\//.test(keyOf(b.avatarUrl, u.id) ?? '')) throw new HttpError(400, 'Profil fotoğrafını uygulamadan yükleyip tekrar dene');
       set.avatar_url = b.avatarUrl;
     }
     const keys = Object.keys(set);
@@ -391,6 +425,8 @@ export const socialRoutes = {
    */
   async 'DELETE /api/me'(req) {
     const u = await auth(req);
+    // For good, with every way in: only a recent sign-in, never a session that may have been taken (audit auth#4).
+    assertRecentSignIn(u);
     await tx((c) => eraseAccount(c, u.id, u.phone));
     // Their photos and music leave the storage too, once the account is gone.
     removeUserFiles(u.id);
@@ -539,25 +575,65 @@ export const socialRoutes = {
     // A woman sees the men with a score; anyone else the agency streamers.
     const only = !featured ? '' : womanOk(me) ? "AND u.gender = 'Erkek' AND coalesce(f.score, 0) > 0" : `AND ${streamerOnly}`;
     const order = list === 'new' ? 'u.created_at DESC' : featured ? 'score DESC, a.seen DESC NULLS LAST' : 'a.seen DESC NULLS LAST, u.created_at DESC';
-    const s = live();
-    const r = await db.query(
-      `${featured ? `WITH f AS (${FEATURED_SCORES}) ` : ''}SELECT u.*, a.seen, ${featured ? 'coalesce(f.score, 0)' : '0'} AS score
-         FROM users u
-         JOIN LATERAL (SELECT max(s.last_seen_at) AS seen FROM sessions s WHERE s.user_id = u.id) a ON true
-         ${featured ? 'LEFT JOIN f ON f.uid = u.id' : ''}
-        WHERE u.id <> $1 AND u.deleted_at IS NULL
-          AND ($2::text IS NULL OR u.gender IS NULL OR u.gender <> $2)
-          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = u.id) OR (b.blocker = u.id AND b.blocked = $1))
-          ${only}
-        ORDER BY ${order}
-        LIMIT 60`,
-      featured ? [me.id, me.gender ?? null, s.featuredMsg, s.featuredVoice, s.featuredVideo, s.featuredGiftCoins] : [me.id, me.gender ?? null],
-    );
+    // One page of the list among `ids` (null: everyone); `f`, the week's scores ({ ids, scores }) for 'featured'.
+    const page = async (ids, f) =>
+      (
+        await db.query(
+          `${f ? 'WITH f AS (SELECT * FROM unnest($4::uuid[], $5::numeric[]) AS f(uid, score)) ' : ''}SELECT u.*, a.seen, ${f ? 'coalesce(f.score, 0)' : '0'} AS score
+             FROM users u
+             JOIN LATERAL (SELECT max(s.last_seen_at) AS seen FROM sessions s WHERE s.user_id = u.id) a ON true
+             ${f ? 'LEFT JOIN f ON f.uid = u.id' : ''}
+            WHERE u.id <> $1 AND u.deleted_at IS NULL ${ids ? 'AND u.id = ANY($3::uuid[])' : ''}
+              AND ($2::text IS NULL OR u.gender IS NULL OR u.gender <> $2)
+              AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = u.id) OR (b.blocker = u.id AND b.blocked = $1))
+              ${only}
+            ORDER BY ${order}
+            LIMIT 60`,
+          [me.id, me.gender ?? null, ...(ids || f ? [ids] : []), ...(f ? [f.ids, f.scores] : [])],
+        )
+      ).rows;
+    // Every call looked at every account (perf audit, Dec 2026). Now each list first reads the few who can be on it:
+    let rows = null;
+    if (list === 'home') {
+      // The people of the most recently seen sessions (index sessions_seen), those seen after the window's last one:
+      // nobody outside is seen later, so when they fill the page after the filters, it is the whole list's first page.
+      // Otherwise a wider window; with every session in it, every account is read (people never seen come last).
+      for (let win = 2000; !rows && win <= 32_000; win *= 4) {
+        const w = (await db.query('SELECT user_id, last_seen_at FROM sessions ORDER BY last_seen_at DESC LIMIT $1', [win])).rows;
+        if (w.length < win) break;
+        const edge = w.at(-1).last_seen_at.getTime();
+        const got = await page([...new Set(w.filter((x) => x.last_seen_at.getTime() > edge).map((x) => x.user_id))]);
+        if (got.length === 60) rows = got;
+      }
+    } else if (featured) {
+      const f = await featuredScores(live());
+      if (womanOk(me)) {
+        // Only men with a score: the highest scores first, more of them while the page isn't full. Everyone with the
+        // last one's score is taken too, so nobody left out could come before anyone on the page.
+        const n = f.scores.findIndex((x) => !(Number(x) > 0));
+        const scored = n < 0 ? f.ids.length : n;
+        for (let k = 240; !rows; k *= 4) {
+          let end = Math.min(k, scored);
+          while (end < scored && Number(f.scores[end]) === Number(f.scores[end - 1])) end++;
+          const ids = f.ids.slice(0, end);
+          const got = await page(ids, { ids, scores: f.scores.slice(0, end) });
+          if (got.length === 60 || end === scored) rows = got;
+        }
+      } else {
+        // The agency streamers (all of them, with or without a score).
+        const st = (await db.query("SELECT streamer_id FROM agency_streamers WHERE ended_at IS NULL AND contract = 'approved'")).rows.map((x) => x.streamer_id);
+        const on = new Set(st);
+        const keep = f.ids.flatMap((id, i) => (on.has(id) ? [i] : []));
+        rows = await page(st, { ids: keep.map((i) => f.ids[i]), scores: keep.map((i) => f.scores[i]) });
+      }
+    }
+    // 'new' reads the newest accounts first (index users_newest) and stops at the page.
+    rows ??= await page(null);
     const fresh = Date.now() - 5 * 60_000;
     // Each card's levels and country, for the whole list in a few queries (profiles.mjs); then what each one shows me:
     // "Profilim herkese açık" (no country either) and "Çevrimiçi durumumu göster" (privacy.mjs).
-    const more = await cardsMore(r.rows.map((u) => u.id));
-    const users = await shownToViewer(db, me.id, r.rows.map((u) => ({ id: u.id, name: u.name, ...profileOf(u), online: !!u.seen && new Date(u.seen).getTime() > fresh, ...more[u.id] })));
+    const more = await cardsMore(rows.map((u) => u.id));
+    const users = await shownToViewer(db, me.id, rows.map((u) => ({ id: u.id, name: u.name, ...profileOf(u), online: !!u.seen && new Date(u.seen).getTime() > fresh, ...more[u.id] })));
     // How far each one is from me by our two cities (city-coords.mjs); none where a city is unknown or hidden.
     for (const u of users) u.distance = cityDistance(me.city, u.city);
     return { users: users.map((u) => (u.private ? { ...u, country: null } : u)) };
@@ -620,11 +696,25 @@ export const socialRoutes = {
       `INSERT INTO reports (reporter, target_type, target_id, reason, note) VALUES ($1,$2,$3,$4,$5)
        ON CONFLICT (reporter, target_type, target_id) WHERE status = 'open'
        DO UPDATE SET reason = EXCLUDED.reason, note = CASE WHEN EXCLUDED.note <> '' THEN EXCLUDED.note ELSE reports.note END, created_at = now()
-       RETURNING (xmax::text <> '0') AS updated`,
+       RETURNING id, (xmax::text <> '0') AS updated`,
       [me.id, b.type, b.id, reason, note],
     );
-    // Many people reporting one account: the category's policy step (sanctions.mjs). Never fails the report.
-    if (b.type === 'user' && b.id !== me.id) await autoFromReports(b.id, reason).catch((e) => console.error('auto sanction', e.message));
+    // A direct message reported by the person it was sent to: a copy stays with the report as the staff's evidence
+    // (admin.mjs), whatever later happens to the message (an account deletion erases it). Someone it wasn't sent to
+    // copies nothing: a report doesn't open other people's chats to staff.
+    let sender = null;
+    if (b.type === 'message' && /^\d{1,18}$/.test(b.id)) {
+      const copy = await db.query(
+        `INSERT INTO report_messages (report_id, message_id, sender, recipient, body, image_url, sent_at)
+         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.created_at FROM messages m WHERE m.id = $2 AND m.recipient = $3
+         ON CONFLICT (report_id) DO NOTHING RETURNING sender`,
+        [r.rows[0].id, b.id, me.id],
+      );
+      sender = copy.rows[0]?.sender ?? null;
+    }
+    // Many people reporting one account (or messages it sent): the category's policy step (sanctions.mjs). Never fails the report.
+    const accused = b.type === 'user' && b.id !== me.id ? b.id : sender;
+    if (accused) await autoFromReports(accused, reason).catch((e) => console.error('auto sanction', e.message));
     return { ok: true, reported: true, updated: r.rows[0].updated };
   },
 

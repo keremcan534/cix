@@ -34,6 +34,18 @@ public final class SimilarAlphaVideoModule: Module {
         view.restartKey = key
       }
 
+      Prop("speed") { (view: AlphaVideoView, speed: Double) in
+        view.speed = speed
+      }
+
+      Prop("syncPos") { (view: AlphaVideoView, pos: Double) in
+        view.syncPos = pos
+      }
+
+      Prop("syncAt") { (view: AlphaVideoView, at: Double) in
+        view.syncAt = at
+      }
+
       OnViewDidUpdateProps { (view: AlphaVideoView) in
         view.applyProps()
       }

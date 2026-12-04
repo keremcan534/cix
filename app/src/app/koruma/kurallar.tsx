@@ -21,7 +21,7 @@ export default function GuardRules() {
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 28, paddingHorizontal: 16, gap: 16 }}>
         <View style={styles.bar}>
           <Pressable onPress={() => goBack('/koruma')} hitSlop={8} style={styles.back} accessibilityRole="button" accessibilityLabel="Geri">
-            <Ionicons name="arrow-back" size={24} color="#fff" />
+            <Ionicons name="chevron-back" size={24} color="#fff" />
           </Pressable>
         </View>
         <Text style={styles.big} accessibilityRole="header">

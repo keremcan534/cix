@@ -16,18 +16,20 @@ import { COIN_VALUE_TL, EXCHANGE, GIFTS, PACKS, PAYOUT_USD_TRY, SHOP, WHOLESALE_
 import { REMINDER_KINDS, REMINDER_LABEL } from './event-rules.mjs';
 import { ASSISTANT_FIELDS, ASSISTANT_KINDS, ASSISTANT_TEXTS, CHEST_MIN_CONTRIBUTION, FAMILY_CATEGORIES, FAMILY_CHESTS, FAMILY_PERMS, FAMILY_RANKS, FAMILY_TASKS, FAMILY_THEMES, FAMILY_LEVELS, MEMBER_LEVELS, AKP_SOURCES, stepsOf, capacitiesOf, levelNamesOf, CHEST_TIERS, MONUMENT_STAGES, risingOf, amountsOf } from './family-rules.mjs';
 import { MEDAL_RULES, TITLE_RULES } from './profile-rules.mjs';
-import { HOST_BONUS_DEFAULT } from './host-bonus-rules.mjs';
+import { HOST_BONUS_DEFAULT, HOST_BONUS_MIN } from './host-bonus-rules.mjs';
 import { MARK_HOURS } from './profile-mark-rules.mjs';
 import { LEVELS as BOND_LEVELS, levelsOf as bondLevelsOf } from './bond-rules.mjs';
 import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTICE_CATEGORIES, NOTICE_LABEL, linesOf } from './auto-chat-rules.mjs';
 import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
+import { DANCE_AMOUNTS } from './dance-rules.mjs';
 import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
 import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
+import { SUPPORT_AI_AMOUNTS } from './support-ai-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski'];
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'];
 export const FEATURE_LABEL = {
   gifts: 'Hediye',
   purchases: 'Jeton satın alma',
@@ -40,6 +42,8 @@ export const FEATURE_LABEL = {
   shop: 'Mağaza',
   // İlişki (Faz 6): new proposals and İlişki Merkezi's writes stop; relationships, their points and history stay.
   iliski: 'İlişki',
+  // Oyun masası (tables.mjs): no new table, seat or hand; one being played ends.
+  tables: 'Oyun masası',
 };
 /**
  * The app's emergency stop (live-settings-format.ts MONEY_STOP) as admin builds before the shop moved to the
@@ -182,6 +186,10 @@ export function defaultsOf(e = process.env) {
     event_reminders_off: [],
     // Global hediye (global-gifts.mjs): from 300.000 coins, one announcement every 10 seconds (the owners, Güncelleme 7).
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // Dans Pisti (dance.mjs): off until every level's dance is there.
+    ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // Destek'te yapay zekâ yanıtı (support-ai-rules.mjs SUPPORT_AI_AMOUNTS): off; its limits in dollars.
+    ...Object.fromEntries(Object.entries(SUPPORT_AI_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Otomatik mesaj (auto-chat-rules.mjs): the spec's numbers and texts, every part on, every SimilarClub Sistem notice on.
     auto_chat_off: [],
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [k, x.default])),
@@ -217,13 +225,13 @@ const ONE_ON_ONE = {
   featured_voice_points: { field: 'featuredVoice', label: 'Öne Çıkanlar: sesli görüşme dakikası', default: 5, bounds: { min: 0, max: 10_000, step: 1 }, unit: ' puan', help: 'Sesli arama ya da eşleşmenin (arayan da aranan da, ücretli ya da ücretsiz) her dakikası bu kadar puan. 0: sayılmaz.', text: (a, b) => `Öne Çıkanlar sesli dakika puanı ${a} → ${b}.` },
   featured_video_points: { field: 'featuredVideo', label: 'Öne Çıkanlar: görüntülü görüşme dakikası', default: 10, bounds: { min: 0, max: 10_000, step: 1 }, unit: ' puan', help: 'Görüntülü arama ya da eşleşmenin (arayan da aranan da) her dakikası bu kadar puan. 0: sayılmaz.', text: (a, b) => `Öne Çıkanlar görüntülü dakika puanı ${a} → ${b}.` },
   featured_gift_coins: { field: 'featuredGiftCoins', label: 'Öne Çıkanlar: hediyede 1 puan', default: 100, bounds: { min: 1, max: 1_000_000, step: 1 }, unit: ' jeton', help: 'Birebir sohbette (aramalar dahil) gönderilen ya da alınan hediyenin bu kadar jetonu 1 puan.', text: (a, b) => `Öne Çıkanlar: hediyede ${a} → ${b} jeton 1 puan.` },
-  heart_voice_level: { field: 'heartVoice', label: 'Sesli arama kalp seviyesi', default: 2, bounds: { min: 0, max: 10, step: 1 }, unit: '', help: 'Yayıncıyla sesli arama bu kalp seviyesinde açılır. 0: hemen.', text: (a, b) => `Sesli arama kalp seviyesi ${a} → ${b}.` },
-  heart_video_level: { field: 'heartVideo', label: 'Görüntülü arama kalp seviyesi', default: 3, bounds: { min: 0, max: 10, step: 1 }, unit: '', help: 'Yayıncıyla görüntülü arama bu kalp seviyesinde açılır. Seviye 3: 5.000 puan, 5.000 jetonluk bir hediye açar. 0: hemen.', text: (a, b) => `Görüntülü arama kalp seviyesi ${a} → ${b}.` },
+  heart_voice_level: { field: 'heartVoice', label: 'Sesli arama sıcaklık seviyesi', default: 2, bounds: { min: 0, max: 10, step: 1 }, unit: '', help: 'Yayıncıyla sesli arama bu sıcaklık seviyesinde açılır. 0: hemen.', text: (a, b) => `Sesli arama sıcaklık seviyesi ${a} → ${b}.` },
+  heart_video_level: { field: 'heartVideo', label: 'Görüntülü arama sıcaklık seviyesi', default: 3, bounds: { min: 0, max: 10, step: 1 }, unit: '', help: 'Yayıncıyla görüntülü arama bu sıcaklık seviyesinde açılır. Seviye 3: 5.000 puan, 5.000 jetonluk bir hediye açar. 0: hemen.', text: (a, b) => `Görüntülü arama sıcaklık seviyesi ${a} → ${b}.` },
   // The heart's warmth (one-on-one.mjs heartPoints): chatting fills it a little, and it cools when the two go quiet.
-  heart_msg_points: { field: 'heartMsg', label: 'Mesajın kalp puanı', default: 2, bounds: { min: 0, max: 100, step: 1 }, unit: ' puan', help: 'İki kişi arasındaki her mesaj kalbe bu kadar puan ekler (hediye ve ücretli dakika harcanan jeton kadar ekler). 0: mesaj kalbi doldurmaz.', text: (a, b) => `Mesaj başı kalp puanı ${a} → ${b}.` },
-  heart_msg_daily: { field: 'heartMsgDaily', label: 'Mesajla günlük kalp puanı', default: 60, bounds: { min: 0, max: 5000, step: 10 }, unit: ' puan', help: 'İki kişinin bir günde mesajla kazanabileceği en çok kalp puanı: güven yavaş yavaş artar.', text: (a, b) => `Mesajla günlük kalp puanı ${a} → ${b}.` },
-  heart_grace_days: { field: 'heartGrace', label: 'Kalbin tam kaldığı süre', default: 7, bounds: { min: 0, max: 365, step: 1 }, unit: ' gün', help: 'Bir hediyenin, dakikanın ya da mesajın puanı bu kadar gün tam sayılır, sonra azalmaya başlar. Konuşmaya devam edenin kalbi düşmez.', text: (a, b) => `Kalp puanı ${a} → ${b} gün tam sayılır.` },
-  heart_half_days: { field: 'heartHalf', label: 'Kalbin yarıya inme süresi', default: 14, bounds: { min: 1, max: 365, step: 1 }, unit: ' gün', help: 'Tam sayılma süresi geçen puan bu kadar günde yarıya iner: sessiz kalan ikilinin kalbi yavaş yavaş düşer, aramalar yeniden kapanabilir.', text: (a, b) => `Kalp puanı ${a} → ${b} günde yarıya iner.` },
+  heart_msg_points: { field: 'heartMsg', label: 'Mesajın sıcaklık puanı', default: 2, bounds: { min: 0, max: 100, step: 1 }, unit: ' puan', help: 'İki kişi arasındaki her mesaj sıcaklığa bu kadar puan ekler (hediye ve ücretli dakika harcanan jeton kadar ekler). 0: mesaj sıcaklığı artırmaz.', text: (a, b) => `Mesaj başı sıcaklık puanı ${a} → ${b}.` },
+  heart_msg_daily: { field: 'heartMsgDaily', label: 'Mesajla günlük sıcaklık puanı', default: 60, bounds: { min: 0, max: 5000, step: 10 }, unit: ' puan', help: 'İki kişinin bir günde mesajla kazanabileceği en çok sıcaklık puanı: güven yavaş yavaş artar.', text: (a, b) => `Mesajla günlük sıcaklık puanı ${a} → ${b}.` },
+  heart_grace_days: { field: 'heartGrace', label: 'Sıcaklığın tam kaldığı süre', default: 7, bounds: { min: 0, max: 365, step: 1 }, unit: ' gün', help: 'Bir hediyenin, dakikanın ya da mesajın puanı bu kadar gün tam sayılır, sonra azalmaya başlar. Konuşmaya devam edenin sıcaklığı düşmez.', text: (a, b) => `Sıcaklık puanı ${a} → ${b} gün tam sayılır.` },
+  heart_half_days: { field: 'heartHalf', label: 'Sıcaklığın yarıya inme süresi', default: 14, bounds: { min: 1, max: 365, step: 1 }, unit: ' gün', help: 'Tam sayılma süresi geçen puan bu kadar günde yarıya iner: sessiz kalan ikilinin sıcaklığı yavaş yavaş düşer, aramalar yeniden kapanabilir.', text: (a, b) => `Sıcaklık puanı ${a} → ${b} günde yarıya iner.` },
 };
 /** The 1v1 keys as registry entries; a price that more than doubles or halves needs the second confirmation. */
 const oneOnOneEntries = () =>
@@ -494,6 +502,9 @@ const ROOM_AMOUNTS = {
   // Kimlik doğrulama (verify.mjs, owners 26 Nov 2026): whether money out needs the ID check, and the month's budget for
   // the provider's sessions. Both only work with the provider's keys in .env (docs/YUZ_DOGRULAMA.md).
   verify_payout_required: { group: 'Kimlik doğrulama', field: 'verifyPayout', label: 'Para çekmede kimlik şartı', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: Para Çek, Jeton Noktası’na elmas bozdurma ve ajans ödemesi için kimlik doğrulaması (kimlik kartı ve canlı selfie) şart. 0: şart yok. Eski uygulamalar doğrulama yapamaz: yeni uygulama dağıtılıp Zorunlu sürüm yükseltilmeden açma, yoksa eski uygulamadaki yayıncılar para çekemez. Didit anahtarları yoksa şart uygulanmaz.', text: (a, b) => (b === '1' ? 'Para çekmede kimlik doğrulaması şart oldu.' : 'Para çekmede kimlik şartı kaldırıldı.') },
+  // Para çekme (withdraw.mjs, money audit Dec 2026): two people per payout; whoever started it (Ödemeye başla) can't mark
+  // it paid. Only a super admin turns it off (superOff, live-settings.mjs), and turning it off asks twice.
+  withdraw_two_person: { group: 'Para çekme sınırları', field: 'withdrawTwoPerson', label: 'Para çekmede iki kişili onay', default: 1, bounds: { min: 0, max: 1, step: 1, big: 1 }, superOff: true, unit: '', help: '1: para çekme talebini Ödemeye başla ile alan yetkili, aynı talebi Ödendi olarak işaretleyemez; havaleyi başka bir yetkili onaylar. 0: tek kişi başlatıp ödendi işaretleyebilir (tek kişilik ekip için). Yalnız Süper yönetici kapatabilir.', text: (a, b) => (b === '1' ? 'Para çekmede iki kişili onay açıldı.' : 'Para çekmede iki kişili onay kapatıldı: tek yetkili ödeyebilir.') },
   verify_monthly_usd: { group: 'Kimlik doğrulama', field: 'verifyMonthlyUsd', label: 'Aylık doğrulama bütçesi', default: 100, bounds: { min: 0, max: 100_000, step: 1 }, unit: ' USD', help: 'Bir ayda açılan doğrulamaların liste fiyatıyla en çok tutarı (kimlik 0,33 USD, yüz 0,15 USD). Dolunca o ay yeni doğrulama açılmaz. 0: yeni doğrulama kapalı (onaylanmış olanlar geçerli kalır).', text: (a, b) => (b === '0' ? 'Yeni doğrulamalar kapatıldı.' : `Aylık doğrulama bütçesi ${a} → ${b} USD.`) },
   // VIP yükseltme koruma dönemi (vip-month.mjs, owners 24 Nov 2026): an account that kept its VIP level but didn't move
   // up may put the month's evaluation off by `vip_extend_days` for `vip_extend_price` coins, in the last
@@ -818,17 +829,20 @@ const roomEntries = (table = ROOM_AMOUNTS) =>
         parse: (v) => wholeOf(v, x.bounds, x.label, x.unit),
         big: (before, after) => after !== null && ((!!x.bounds.money && (after > before * 2 || after * 2 < before)) || (x.bounds.big !== undefined && after < x.bounds.big)),
         impact: (before, after) => x.text(fmt(before), fmt(after)),
+        // Only a super admin may turn it off (live-settings.mjs superOnly).
+        ...(x.superOff && { superOff: true }),
       },
     ]),
   );
 
 /**
  * API oyunları (game-providers.mjs, game-provider-rules.mjs GAME_API_AMOUNTS): the biggest bet and a round's most win
- * as a multiple of its stakes. Raising either asks twice; lowering never does (it only refuses more).
+ * as a multiple of its stakes. Raising either asks twice; lowering never does (it only refuses more). The same for
+ * Destek's AI (SUPPORT_AI_AMOUNTS): switching it on or raising a limit asks twice.
  */
-const gameApiEntries = () =>
+const gameApiEntries = (table = GAME_API_AMOUNTS) =>
   Object.fromEntries(
-    Object.entries(GAME_API_AMOUNTS).map(([k, x]) => [
+    Object.entries(table).map(([k, x]) => [
       k,
       {
         field: x.field,
@@ -927,6 +941,7 @@ const OFF_EFFECT = {
   rooms: 'Yeni oda açılamaz, odalara girilemez.',
   withdraw: 'Yeni para çekme talebi alınmaz; bekleyen talepler sürer.',
   shop: 'Mağazadan alım durur (eski uygulamalar dahil); alınmış ürünler kalır ve giyilebilir.',
+  tables: 'Odalarda yeni oyun masası açılamaz, el dağıtılmaz; süren el biter.',
 };
 
 /**
@@ -1399,9 +1414,9 @@ export const REGISTRY = {
     field: 'hostBonus',
     group: 'Ödemeler',
     label: 'Yayıncı haftalık bonusu',
-    help: 'Ajansa bağlı yayıncı, haftada (Pazartesi 00:00 – Pazar 23:59:59, Türkiye saati) kazandığı elmasa göre ulaştığı baremin bonusunu alır; bir sonraki baremi tamamlayamayan bulunduğu baremin bonusunu alır. Her Pazartesi 00:00’da biten hafta için elmas olarak yüklenir, SimilarClub Sistem’den bildirilir; ajansa komisyon doğurmaz. Kapatılırsa o hafta ödenmez. Barem: "şu kadar elmastan itibaren, şu kadar bonus"; en üst baremin üstü en üst baremin bonusunu alır.',
+    help: 'Ajansa bağlı yayıncı, haftada (Pazartesi 00:00 – Pazar 23:59:59, Türkiye saati) kazandığı elmasa göre ulaştığı baremin bonusunu alır; bir sonraki baremi tamamlayamayan bulunduğu baremin bonusunu alır. Bonus için haftada en az 10.000 elmas (10 USD) kazanmak gerekir; bu alt sınır sabittir. Her Pazartesi 00:00’da biten hafta için elmas olarak yüklenir, SimilarClub Sistem’den bildirilir; ajansa komisyon doğurmaz. Kapatılırsa o hafta ödenmez. Barem: "şu kadar elmastan itibaren, şu kadar bonus"; en üst baremin üstü en üst baremin bonusunu alır.',
     type: 'tiers',
-    bounds: { maxTiers: 30, max: 1_000_000_000 },
+    bounds: { maxTiers: 30, min: HOST_BONUS_MIN, max: 1_000_000_000 },
     parse(v) {
       if (!v || typeof v !== 'object' || Array.isArray(v)) bad('Bonus ayarı eksik');
       if (typeof v.on !== 'boolean') bad('Bonus: açık / kapalı seçimi geçersiz');
@@ -1412,6 +1427,7 @@ export const REGISTRY = {
         const from = t && Number.isSafeInteger(t.from) && t.from >= 1 && t.from <= 1_000_000_000 ? t.from : null;
         const bonus = t && Number.isSafeInteger(t.bonus) && t.bonus >= 0 && t.bonus <= 1_000_000_000 ? t.bonus : null;
         if (from === null || bonus === null) bad(`Bonus ${i + 1}. barem: elmas ve bonus tam sayı olmalı (1 elmastan itibaren)`);
+        if (from < HOST_BONUS_MIN) bad(`Bonus ${i + 1}. barem: en az ${fmt(HOST_BONUS_MIN)} elmas olmalı (haftalık alt sınır)`);
         if (from <= last) bad(`Bonus baremleri küçükten büyüğe ve her biri bir öncekinden büyük olmalı (${i + 1}. barem)`);
         if (bonus < lastBonus) bad(`Bonus ${i + 1}. barem: bonus bir öncekinden az olamaz`);
         last = from;
@@ -1739,6 +1755,8 @@ export const REGISTRY = {
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
+  ...roomEntries(DANCE_AMOUNTS),
+  ...gameApiEntries(SUPPORT_AI_AMOUNTS),
   ...autoEntries(),
   ...assistantEntries(),
   ...roomEntries(GROWTH_AMOUNTS),
@@ -1795,6 +1813,28 @@ export function validate(key, value, ctx = {}) {
  */
 export function checkChange(key, before, after, ctx = {}) {
   REGISTRY[key].change?.(before, after, { raw: after, ...ctx });
+}
+
+/**
+ * Most coins Çevir may pay per diamond. A gift turns one coin into one diamond, so at a coin or more per diamond,
+ * gifting between two accounts and converting back makes coins (and diamonds to cash out) from nothing; the margin
+ * leaves room for diamonds that come on top of a gift. Today: 1.000 💎 = 230 coins.
+ */
+export const CEVIR_MAX_PER_DIAMOND = 0.9;
+const CEVIR_KEYS = ['exchange_usd_try', 'coin_value_tl', 'diamonds_per_usd'];
+
+/**
+ * Save-time rules across settings, after each key's own (checkChange): the Çevir settings together must keep Çevir
+ * under CEVIR_MAX_PER_DIAMOND. `next` is effectiveOf() the settings as they will be; `keys` the keys being saved
+ * (a save that touches none of them is not held up by them).
+ */
+export function checkCombination(next, keys) {
+  if (!CEVIR_KEYS.some((k) => keys.has(k))) return;
+  const per1000 = exchangeCoins(1000, next.exchange_usd_try, next.coin_value_tl, next.diamonds_per_usd);
+  if (exchangeCoins(1_000_000, next.exchange_usd_try, next.coin_value_tl, next.diamonds_per_usd) < CEVIR_MAX_PER_DIAMOND * 1_000_000) return;
+  bad(
+    `Bu değerlerle Çevir 1.000 elmasa ${fmt(per1000)} jeton verir; en çok ${fmt(CEVIR_MAX_PER_DIAMOND * 1000 - 1)} olabilir, yoksa hediye ve Çevir arasında jeton kendiliğinden çoğalır. ${CEVIR_KEYS.map((k) => REGISTRY[k].label).join(', ')} ayarlarını birlikte buna göre seç.`,
+  );
 }
 
 /** True when changing `key` from `before` (in effect now) to `after` (null = default) needs a second confirmation. */
@@ -1908,6 +1948,8 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [x.field, val(k)])),
     eventRemindersOff: readOnlySet(val('event_reminders_off')),
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(SUPPORT_AI_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     autoChatOff: readOnlySet(val('auto_chat_off')),
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(AUTO_TEXTS).map(([k, x]) => [x.field, val(k)])),

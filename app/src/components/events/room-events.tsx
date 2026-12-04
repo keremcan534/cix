@@ -5,7 +5,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { themeRoomArt } from '@/components/events/event-art';
@@ -14,6 +14,7 @@ import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
+import { useCycle } from '@/lib/beat';
 import { elapsedText, lookOf, spanText, whenText } from '@/lib/events';
 import { useSheetMax } from '@/lib/sheet-space';
 import { useSettings } from '@/store';
@@ -126,15 +127,18 @@ function Drift({ fx }: { fx: string }) {
   );
 }
 function Rise({ x, size, delay, dur, color, width, height, icon }: { x: number; size: number; delay: number; dur: number; color: string; width: number; height: number; icon: keyof typeof Ionicons.glyphMap }) {
-  const [v] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    const a = Animated.loop(Animated.sequence([Animated.delay(delay), Animated.timing(v, { toValue: 1, duration: dur, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' })]));
-    a.start();
-    return () => a.stop();
-  }, [v, delay, dur]);
-  const translateY = v.interpolate({ inputRange: [0, 1], outputRange: [height * 0.95, height * 0.15] });
-  const opacity = v.interpolate({ inputRange: [0, 0.15, 0.8, 1], outputRange: [0, 0.75, 0.5, 0] });
-  const translateX = v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 14, -6] });
+  // It waits `delay`, then rises for `dur`.
+  const round = delay + dur;
+  const t = useCycle(round, true);
+  const { translateY, opacity, translateX } = useMemo(() => {
+    const at = (k: number) => (delay + k * dur) / round;
+    const line = (ks: number[], out: number[]) => t.interpolate({ inputRange: [0, ...ks.map(at)], outputRange: [out[0], ...out] });
+    return {
+      translateY: line([0, 1], [height * 0.95, height * 0.15]),
+      opacity: line([0, 0.15, 0.8, 1], [0, 0.75, 0.5, 0]),
+      translateX: line([0, 0.5, 1], [0, 14, -6]),
+    };
+  }, [t, delay, dur, round, height]);
   return (
     <Animated.View style={{ position: 'absolute', left: x * (width - 40) + 10, top: 0, opacity, transform: [{ translateY }, { translateX }] }}>
       <Ionicons name={icon} size={size} color={color} />

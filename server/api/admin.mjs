@@ -8,6 +8,9 @@
 // lifetime-ban permission), permanent: true a lifetime one (is_permanent, the same permission), null lifts the
 // running account bans (each by the lifting rules, sanctions.mjs mayLift). `reason` is a sanction_reasons code;
 // without it a report's ban takes the report's category, otherwise 'other'. Every step is audited there.
+// A direct message its recipient reported carries the copy taken then (target.message: text, photo, sender) and its
+// ban is its sender's. The copy stays after the message goes (an account deletion) while the report is open or a
+// sanction came from it, otherwise REPORT_EVIDENCE_DAYS (default 180) after the report was closed (sweepReportEvidence).
 //
 // Kullanıcılar (admins only): every account, newest first, and deleting one the way DELETE /api/me does.
 //   GET  /api/admin/users?q=&offset=   → { users, total, tests }  (50 a page; tests: the smoke-test accounts;
@@ -18,12 +21,12 @@
 // ID, or an older app's 8-digit room ID, of a room closed since too: that person is listed.
 // A staff account and your own can't be deleted here. `tests: true` deletes the accounts smoke-test.mjs makes:
 // named "Test A" or "Test B", development sign-in only (no Google or e-mail), role user.
-import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, int, publicNoOf, readJson, tx, userId } from './core.mjs';
+import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, env, int, publicNoOf, readJson, tx, userId } from './core.mjs';
 import { whoIs } from './public-no.mjs';
 import { streamerKindSql } from './streamer-rule.mjs';
-import { applySanction, audit, liftSanction, mayLift, permsOf } from './sanctions.mjs';
+import { applySanction, audit, liftSanction, mayLift, permsOf, sanctionRole } from './sanctions.mjs';
 import { eraseAccount } from './social.mjs';
-import { removeUserFiles } from './media.mjs';
+import { removeFiles, removeUserFiles } from './media.mjs';
 import { announceRoom } from './live.mjs';
 import { ROOM_MAX_LEVEL, ROOM_XP_THRESHOLDS, liveKitName, roomCode, roomLevel } from './rooms.mjs';
 
@@ -48,6 +51,43 @@ async function deleteAccount(me, id) {
     await audit(c, { actor: me.id, role: me.role, action: 'account_delete', target: t.id });
   });
   removeUserFiles(id);
+}
+
+/** Days a reported message's copy is kept after its report was closed (an owners' and legal choice; 180 by default). */
+const EVIDENCE_DAYS = Math.max(1, Math.floor(Number(env.REPORT_EVIDENCE_DAYS)) || 180);
+
+/**
+ * Drops the reported messages' copies past their keeping: the report closed more than EVIDENCE_DAYS ago and no
+ * sanction made from it (a sanction's evidence is kept with it). A photo goes with its copy once no message of its
+ * sender shows it (media.mjs deleteKeys kept it for the copy when the account was erased). Returns how many went.
+ */
+export async function sweepReportEvidence() {
+  const gone = await db.query(
+    `DELETE FROM report_messages x USING reports r
+      WHERE r.id = x.report_id AND r.status <> 'open' AND r.handled_at < now() - make_interval(days => $1)
+        AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.report_id = r.id)
+      RETURNING x.sender, x.image_url`,
+    [EVIDENCE_DAYS],
+  );
+  const photos = gone.rows.filter((x) => x.image_url);
+  if (photos.length) {
+    const free = await db.query(
+      'SELECT p.url FROM unnest($1::text[], $2::uuid[]) p(url, sender) WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = p.sender AND m.image_url = p.url)',
+      [photos.map((x) => x.image_url), photos.map((x) => x.sender)],
+    );
+    removeFiles(free.rows.map((x) => x.url));
+  }
+  return gone.rowCount;
+}
+
+let evidenceTimer = null;
+export function startReportEvidenceSweep() {
+  const every = Number(env.REPORT_EVIDENCE_SWEEP_MS);
+  evidenceTimer ??= setInterval(() => void sweepReportEvidence().catch((e) => console.error('report evidence sweep', e.message)), Number.isFinite(every) && every >= 100 ? every : 3_600_000);
+}
+export function stopReportEvidenceSweep() {
+  clearInterval(evidenceTimer);
+  evidenceTimer = null;
 }
 
 async function staff(req) {
@@ -81,7 +121,7 @@ async function ban(me, target, days, { permanent = false, reason = 'other', repo
   const t = (await db.query('SELECT id, role FROM users WHERE id = $1 AND deleted_at IS NULL', [target])).rows[0];
   if (!t || RANK[t.role] >= 1) throw new HttpError(404, 'Kullanıcı bulunamadı veya yetkili hesabı');
   const perms = await permsOf(me);
-  const actor = { id: me.id, role: me.role === 'admin' ? 'admin' : 'moderator' };
+  const actor = { id: me.id, role: sanctionRole(me) === 'admin' ? 'admin' : 'moderator' };
   if (days === null && !permanent) {
     const live = await db.query(`${SANCTION_SELECT} WHERE s.user_id = $1 AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}`, [target]);
     const need = live.rows.some((s) => s.is_permanent) ? 'sanction.ban_permanent' : 'sanction.lift';
@@ -196,9 +236,12 @@ export const adminRoutes = {
               EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = t.id AND s.sanction_type = 'account_ban' AND s.is_permanent AND ${LIVE_SANCTION}) AS target_banned_forever, ro.title AS room_title,
               (SELECT count(*) FROM reports x WHERE x.target_type = r.target_type AND x.target_id = r.target_id) AS reports_on_target,
               coalesce(mo.body, mc.body) AS content_text, mo.image_url AS content_image, coalesce(mo.deleted_at, mc.deleted_at) AS content_removed_at,
-              cw.id AS content_author, cw.name AS content_author_name
+              cw.id AS content_author, cw.name AS content_author_name,
+              rm.sender AS msg_author, rm.body AS msg_text, rm.image_url AS msg_image, rm.sent_at AS msg_sent_at,
+              NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = rm.message_id AND m.retracted_at IS NULL) AS msg_gone
          FROM reports r JOIN users u ON u.id = r.reporter
-         LEFT JOIN users t ON r.target_type = 'user' AND t.id::text = r.target_id
+         LEFT JOIN report_messages rm ON r.target_type = 'message' AND rm.report_id = r.id
+         LEFT JOIN users t ON t.id::text = coalesce(rm.sender::text, CASE WHEN r.target_type = 'user' THEN r.target_id END)
          LEFT JOIN rooms ro ON r.target_type = 'room' AND ro.id::text = r.target_id
          LEFT JOIN moments mo ON r.target_type = 'moment' AND mo.id::text = r.target_id
          LEFT JOIN moment_comments mc ON r.target_type = 'comment' AND mc.id::text = r.target_id
@@ -211,8 +254,9 @@ export const adminRoutes = {
       reports: r.rows.map((x) => ({
         id: Number(x.id),
         reporter: { id: x.reporter, name: x.reporter_name },
-        // name: the reported person's name or the room's title (null when it no longer exists or for messages);
-        // staff: a moderator or admin (can't be banned); bannedUntil: a ban still running.
+        // name: the reported person's name (a message's: its sender's) or the room's title (null when it no longer
+        // exists, or for a message reported by someone it wasn't sent to); staff: a moderator or admin (can't be
+        // banned); bannedUntil: a ban still running.
         target: {
           type: x.target_type,
           id: x.target_id,
@@ -223,6 +267,12 @@ export const adminRoutes = {
           // An Anlar post or comment: what it says, who wrote it, whether it is already removed (null otherwise).
           content: x.content_author
             ? { text: x.content_text, imageUrl: x.content_image ?? null, removed: !!x.content_removed_at, author: { id: x.content_author, name: x.content_author_name } }
+            : null,
+          // A direct message its recipient reported: the copy taken then (report_messages), which outlives the
+          // message; gone: no longer in the chat (taken back, or erased with an account). Not in `content`, which
+          // offers taking an Anlar post down. Null otherwise.
+          message: x.msg_author
+            ? { text: x.msg_text, imageUrl: x.msg_image ?? null, sentAt: x.msg_sent_at, gone: !!x.msg_gone, author: { id: x.msg_author, name: x.target_name } }
             : null,
         },
         reason: x.reason,
@@ -245,15 +295,18 @@ export const adminRoutes = {
     if (!found.rowCount) throw new HttpError(404, 'Şikâyet bulunamadı');
     // Validate the ban before writing anything, so a bad request leaves the report open.
     let days = null;
+    let target = null;
     // 'Süresiz': a lifetime ban (is_permanent), whatever banDays says.
     const permanent = b.status === 'actioned' && b.permanent === true;
     if (b.status === 'actioned' && (b.banDays !== undefined || permanent)) {
-      if (found.rows[0].target_type !== 'user') throw new HttpError(400, 'Askıya alma yalnızca kullanıcı şikâyetinde');
+      // A person, or the sender of a message its recipient reported (the copy names them).
+      const kind = found.rows[0].target_type;
+      target = kind === 'user' ? userId(found.rows[0].target_id) : kind === 'message' ? ((await db.query('SELECT sender FROM report_messages WHERE report_id = $1', [id])).rows[0]?.sender ?? null) : null;
+      if (!target) throw new HttpError(400, 'Askıya alma yalnızca kişi şikâyetinde ve göndereni bilinen mesaj şikâyetinde olur; kişiyi Kullanıcılar sayfasından askıya al');
       if (b.banDays !== undefined) {
         days = int(b.banDays, 1, 3650);
         if (!days) throw new HttpError(400, 'Gün 1–3650 olmalı');
       }
-      userId(found.rows[0].target_id);
     }
     // remove: take the reported Anlar post or comment down (moments.mjs keeps the row for the record).
     const remove = b.status === 'actioned' && b.remove === true;
@@ -264,7 +317,7 @@ export const adminRoutes = {
         found.rows[0].target_id,
         me.id,
       ]);
-    const bannedUntil = days || permanent ? await ban(me, found.rows[0].target_id, days, { permanent, reason: banReason(b.reason, found.rows[0].reason), reportId: id }) : null;
+    const bannedUntil = days || permanent ? await ban(me, target, days, { permanent, reason: banReason(b.reason, found.rows[0].reason), reportId: id }) : null;
     const r = await db.query('UPDATE reports SET status = $2, handled_by = $3, handled_at = now() WHERE id = $1 RETURNING *', [id, b.status, me.id]);
     const rep = r.rows[0];
     return { report: { id: Number(rep.id), status: rep.status, handledAt: rep.handled_at }, bannedUntil, permanent };

@@ -17,8 +17,9 @@ import { Image, StyleSheet, View, type StyleProp, type TextStyle } from 'react-n
 
 import { Text } from '@/components/text';
 import { LottieSticker, type StickerPlay } from '@/components/lottie-sticker';
+import { StageDancer, type DancerArt } from '@/components/stage-dancer';
 import { SpriteSticker, type SpriteArt } from '@/components/sprite-sticker';
-import { liveSticker, stickerArt } from '@/lib/live/emoji-live';
+import { isStageSticker, liveSticker, stickerArt } from '@/lib/live/emoji-live';
 import { bigEmojiSize, emojiOnlyCount, emojiRuns } from '@/lib/emoji-text';
 import { mentionRuns } from '@/lib/room-mention';
 import { MIRRORED_ART, MOVE_ART } from '@/lib/room-moves';
@@ -26,48 +27,48 @@ import { stickerIdOf, stickersOf as matchStickers, stickerText } from '@/lib/sti
 import { colors, fonts } from '@/theme';
 
 const SRC: Record<string, number> = {
-  'temel-gulumseme': require('../../assets/reactions/tepki-temel-gulumseme.png'),
-  'temel-kahkaha': require('../../assets/reactions/tepki-temel-kahkaha.png'),
-  'temel-asik': require('../../assets/reactions/tepki-temel-asik.png'),
-  'temel-duygulandim': require('../../assets/reactions/tepki-temel-duygulandim.png'),
-  'temel-mutlu': require('../../assets/reactions/tepki-temel-mutlu.png'),
-  'temel-uzgun': require('../../assets/reactions/tepki-temel-uzgun.png'),
-  'temel-kizgin': require('../../assets/reactions/tepki-temel-kizgin.png'),
-  'temel-begendim': require('../../assets/reactions/tepki-temel-begendim.png'),
-  'temel-tesekkurler': require('../../assets/reactions/tepki-temel-tesekkurler.png'),
-  'temel-selam': require('../../assets/reactions/tepki-temel-selam.png'),
-  'temel-dusunuyorum': require('../../assets/reactions/tepki-temel-dusunuyorum.png'),
-  'temel-uykulu': require('../../assets/reactions/tepki-temel-uykulu.png'),
-  'eglence-cilgin': require('../../assets/reactions/tepki-eglence-cilgin.png'),
-  'eglence-havali': require('../../assets/reactions/tepki-eglence-havali.png'),
-  'eglence-parti': require('../../assets/reactions/tepki-eglence-parti.png'),
-  'eglence-palyaco': require('../../assets/reactions/tepki-eglence-palyaco.png'),
-  'eglence-hayalet': require('../../assets/reactions/tepki-eglence-hayalet.png'),
-  'eglence-ters-gulus': require('../../assets/reactions/tepki-eglence-ters-gulus.png'),
-  'eglence-beynim-yandi': require('../../assets/reactions/tepki-eglence-beynim-yandi.png'),
+  'temel-gulumseme': require('../../assets/reactions/tepki-temel-gulumseme.webp'),
+  'temel-kahkaha': require('../../assets/reactions/tepki-temel-kahkaha.webp'),
+  'temel-asik': require('../../assets/reactions/tepki-temel-asik.webp'),
+  'temel-duygulandim': require('../../assets/reactions/tepki-temel-duygulandim.webp'),
+  'temel-mutlu': require('../../assets/reactions/tepki-temel-mutlu.webp'),
+  'temel-uzgun': require('../../assets/reactions/tepki-temel-uzgun.webp'),
+  'temel-kizgin': require('../../assets/reactions/tepki-temel-kizgin.webp'),
+  'temel-begendim': require('../../assets/reactions/tepki-temel-begendim.webp'),
+  'temel-tesekkurler': require('../../assets/reactions/tepki-temel-tesekkurler.webp'),
+  'temel-selam': require('../../assets/reactions/tepki-temel-selam.webp'),
+  'temel-dusunuyorum': require('../../assets/reactions/tepki-temel-dusunuyorum.webp'),
+  'temel-uykulu': require('../../assets/reactions/tepki-temel-uykulu.webp'),
+  'eglence-cilgin': require('../../assets/reactions/tepki-eglence-cilgin.webp'),
+  'eglence-havali': require('../../assets/reactions/tepki-eglence-havali.webp'),
+  'eglence-parti': require('../../assets/reactions/tepki-eglence-parti.webp'),
+  'eglence-palyaco': require('../../assets/reactions/tepki-eglence-palyaco.webp'),
+  'eglence-hayalet': require('../../assets/reactions/tepki-eglence-hayalet.webp'),
+  'eglence-ters-gulus': require('../../assets/reactions/tepki-eglence-ters-gulus.webp'),
+  'eglence-beynim-yandi': require('../../assets/reactions/tepki-eglence-beynim-yandi.webp'),
   'ask-kalp': require('../../assets/reactions/tepki-ask-kalp.png'),
-  'ask-iki-kalp': require('../../assets/reactions/tepki-ask-iki-kalp.png'),
+  'ask-iki-kalp': require('../../assets/reactions/tepki-ask-iki-kalp.webp'),
   'ask-opucuk': require('../../assets/reactions/tepki-ask-opucuk.png'),
-  'ask-kalp-eller': require('../../assets/reactions/tepki-ask-kalp-eller.png'),
-  'ask-oklu-kalp': require('../../assets/reactions/tepki-ask-oklu-kalp.png'),
-  'ask-opucuk-at': require('../../assets/reactions/tepki-ask-opucuk-at.png'),
-  'ask-gul': require('../../assets/reactions/tepki-ask-gul.png'),
-  'ask-donen-kalpler': require('../../assets/reactions/tepki-ask-donen-kalpler.png'),
-  'hayvanlar-kopek': require('../../assets/reactions/tepki-hayvanlar-kopek.png'),
-  'hayvanlar-kedi': require('../../assets/reactions/tepki-hayvanlar-kedi.png'),
-  'hayvanlar-tilki': require('../../assets/reactions/tepki-hayvanlar-tilki.png'),
-  'hayvanlar-panda': require('../../assets/reactions/tepki-hayvanlar-panda.png'),
-  'hayvanlar-kurbaga': require('../../assets/reactions/tepki-hayvanlar-kurbaga.png'),
-  'hayvanlar-tek-boynuzlu-at': require('../../assets/reactions/tepki-hayvanlar-tek-boynuzlu-at.png'),
-  'hayvanlar-penguen': require('../../assets/reactions/tepki-hayvanlar-penguen.png'),
-  'hayvanlar-ari': require('../../assets/reactions/tepki-hayvanlar-ari.png'),
-  'vip-tac': require('../../assets/reactions/tepki-vip-tac.png'),
-  'vip-elmas': require('../../assets/reactions/tepki-vip-elmas.png'),
+  'ask-kalp-eller': require('../../assets/reactions/tepki-ask-kalp-eller.webp'),
+  'ask-oklu-kalp': require('../../assets/reactions/tepki-ask-oklu-kalp.webp'),
+  'ask-opucuk-at': require('../../assets/reactions/tepki-ask-opucuk-at.webp'),
+  'ask-gul': require('../../assets/reactions/tepki-ask-gul.webp'),
+  'ask-donen-kalpler': require('../../assets/reactions/tepki-ask-donen-kalpler.webp'),
+  'hayvanlar-kopek': require('../../assets/reactions/tepki-hayvanlar-kopek.webp'),
+  'hayvanlar-kedi': require('../../assets/reactions/tepki-hayvanlar-kedi.webp'),
+  'hayvanlar-tilki': require('../../assets/reactions/tepki-hayvanlar-tilki.webp'),
+  'hayvanlar-panda': require('../../assets/reactions/tepki-hayvanlar-panda.webp'),
+  'hayvanlar-kurbaga': require('../../assets/reactions/tepki-hayvanlar-kurbaga.webp'),
+  'hayvanlar-tek-boynuzlu-at': require('../../assets/reactions/tepki-hayvanlar-tek-boynuzlu-at.webp'),
+  'hayvanlar-penguen': require('../../assets/reactions/tepki-hayvanlar-penguen.webp'),
+  'hayvanlar-ari': require('../../assets/reactions/tepki-hayvanlar-ari.webp'),
+  'vip-tac': require('../../assets/reactions/tepki-vip-tac.webp'),
+  'vip-elmas': require('../../assets/reactions/tepki-vip-elmas.webp'),
   'vip-ates': require('../../assets/reactions/tepki-vip-ates.png'),
   'vip-isilti': require('../../assets/reactions/tepki-vip-isilti.png'),
   'vip-kupa': require('../../assets/reactions/tepki-vip-kupa.png'),
-  'vip-aslan': require('../../assets/reactions/tepki-vip-aslan.png'),
-  'vip-zambak-armasi': require('../../assets/reactions/tepki-vip-zambak-armasi.png'),
+  'vip-aslan': require('../../assets/reactions/tepki-vip-aslan.webp'),
+  'vip-zambak-armasi': require('../../assets/reactions/tepki-vip-zambak-armasi.webp'),
   'vip-tacli-kalp': require('../../assets/reactions/tepki-vip-tacli-kalp.png'),
   'vip-altin-mikrofon': require('../../assets/reactions/tepki-vip-altin-mikrofon.png'),
   'vip-kristal-gul': require('../../assets/reactions/tepki-vip-kristal-gul.png'),
@@ -78,12 +79,12 @@ const SRC: Record<string, number> = {
   'vip-uykulu-hilal': require('../../assets/reactions/tepki-vip-uykulu-hilal.png'),
   'animasyonlu-havai-fisek': require('../../assets/reactions/tepki-animasyonlu-havai-fisek.png'),
   'animasyonlu-maytap': require('../../assets/reactions/tepki-animasyonlu-maytap.png'),
-  'animasyonlu-gokkusagi': require('../../assets/reactions/tepki-animasyonlu-gokkusagi.png'),
+  'animasyonlu-gokkusagi': require('../../assets/reactions/tepki-animasyonlu-gokkusagi.webp'),
   'animasyonlu-patlama': require('../../assets/reactions/tepki-animasyonlu-patlama.png'),
   'animasyonlu-konfeti': require('../../assets/reactions/tepki-animasyonlu-konfeti.png'),
-  'animasyonlu-disko-topu': require('../../assets/reactions/tepki-animasyonlu-disko-topu.png'),
+  'animasyonlu-disko-topu': require('../../assets/reactions/tepki-animasyonlu-disko-topu.webp'),
   'oda-alkis': require('../../assets/reactions/tepki-oda-alkis.png'),
-  'oda-saskin': require('../../assets/reactions/tepki-oda-saskin.png'),
+  'oda-saskin': require('../../assets/reactions/tepki-oda-saskin.webp'),
   // Ses Odası
   'oda-mikrofonda': require('../../assets/reactions/tepki-oda-mikrofonda.png'),
   'oda-soz-istiyorum': require('../../assets/reactions/tepki-oda-soz-istiyorum.png'),
@@ -130,12 +131,12 @@ const SRC: Record<string, number> = {
   'kostum-tilki': require('../../assets/reactions/tepki-kostum-tilki.png'),
   'kostum-aslan': require('../../assets/reactions/tepki-kostum-aslan.png'),
   // The face a Hamle die landed on (lib/room-moves diceFace).
-  'hamle-zar-1': require('../../assets/art/zar-zar-yuzu-1.png'),
-  'hamle-zar-2': require('../../assets/art/zar-zar-yuzu-2.png'),
-  'hamle-zar-3': require('../../assets/art/zar-zar-yuzu-3.png'),
-  'hamle-zar-4': require('../../assets/art/zar-zar-yuzu-4.png'),
-  'hamle-zar-5': require('../../assets/art/zar-zar-yuzu-5.png'),
-  'hamle-zar-6': require('../../assets/art/zar-zar-yuzu-6.png'),
+  'hamle-zar-1': require('../../assets/art/zar-zar-yuzu-1.webp'),
+  'hamle-zar-2': require('../../assets/art/zar-zar-yuzu-2.webp'),
+  'hamle-zar-3': require('../../assets/art/zar-zar-yuzu-3.webp'),
+  'hamle-zar-4': require('../../assets/art/zar-zar-yuzu-4.webp'),
+  'hamle-zar-5': require('../../assets/art/zar-zar-yuzu-5.webp'),
+  'hamle-zar-6': require('../../assets/art/zar-zar-yuzu-6.webp'),
 };
 
 /** The animated stickers (Duygular): each animation is read only when it is first drawn (it is code-sized data). */
@@ -217,6 +218,86 @@ const ANIM: Record<string, () => object> = {
   'hamle-opucuk-sag': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-tkm': () => require('../../assets/reactions/duygu/hamle-tas.json'),
 };
+/** Sahne's dancers: a sheet of eight poses each, danced on the room's beat (components/stage-dancer). */
+const DANCERS: Record<string, DancerArt> = {
+  'sahne-dj-panda': { sheet: require('../../assets/reactions/sahne/sahne-dj-panda-pozlar.webp') },
+  'sahne-roman-havasi': { sheet: require('../../assets/reactions/sahne/sahne-roman-havasi-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-roman-havasi-pozlar2.webp') },
+  'sahne-halay': { sheet: require('../../assets/reactions/sahne/sahne-halay-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-halay-pozlar2.webp') },
+  'sahne-ankara-misket': { sheet: require('../../assets/reactions/sahne/sahne-ankara-misket-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-ankara-misket-pozlar2.webp') },
+  'sahne-zeybek': { sheet: require('../../assets/reactions/sahne/sahne-zeybek-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-zeybek-pozlar2.webp') },
+  'sahne-horon': { sheet: require('../../assets/reactions/sahne/sahne-horon-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-horon-pozlar2.webp') },
+  'sahne-kolbasti': { sheet: require('../../assets/reactions/sahne/sahne-kolbasti-pozlar.webp'), more: require('../../assets/reactions/sahne/sahne-kolbasti-pozlar2.webp') },
+  'sahne-disco-kedi': { sheet: require('../../assets/reactions/sahne/sahne-disco-kedi-pozlar.webp') },
+  'sahne-civciv-shuffle': { sheet: require('../../assets/reactions/sahne/sahne-civciv-shuffle-pozlar.webp') },
+  'sahne-minik-ejderha': { sheet: require('../../assets/reactions/sahne/sahne-minik-ejderha-pozlar.webp') },
+  'sahne-dansci-ayicik': { sheet: require('../../assets/reactions/sahne/sahne-dansci-ayicik-pozlar.webp') },
+  'sahne-dj-ahtapot': { sheet: require('../../assets/reactions/sahne/sahne-dj-ahtapot-pozlar.webp') },
+  'sahne-zip-zip-tavsan': { sheet: require('../../assets/reactions/sahne/sahne-zip-zip-tavsan-pozlar.webp') },
+  'sahne-disco-penguen': { sheet: require('../../assets/reactions/sahne/sahne-disco-penguen-pozlar.webp') },
+  'sahne-mini-aslan': { sheet: require('../../assets/reactions/sahne/sahne-mini-aslan-pozlar.webp') },
+  'sahne-uzay-diskosu': { sheet: require('../../assets/reactions/sahne/sahne-uzay-diskosu-pozlar.webp') },
+  'sahne-parti-baslasin': { sheet: require('../../assets/reactions/sahne/sahne-parti-baslasin-pozlar.webp') },
+  'sahne-amigo-civciv': { sheet: require('../../assets/reactions/sahne/sahne-amigo-civciv-pozlar.webp') },
+  'sahne-uykucu-koala': { sheet: require('../../assets/reactions/sahne/sahne-uykucu-koala-pozlar.webp') },
+  'sahne-sarkici-kurbaga': { sheet: require('../../assets/reactions/sahne/sahne-sarkici-kurbaga-pozlar.webp') },
+};
+const CAK: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-cak-ayi-pozlar.webp'), require('../../assets/reactions/sahne/sahne-cak-ayi2-pozlar.webp')];
+const CAY: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-cay-ayi-pozlar.webp'), require('../../assets/reactions/sahne/sahne-cay-tavsan-pozlar.webp')];
+const BARIS: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-baris-tilki-pozlar.webp'), require('../../assets/reactions/sahne/sahne-baris-tavsan-pozlar.webp')];
+const KAHKAHA: readonly [number, number] = [require('../../assets/reactions/sahne/sahne-kahkaha-panda-pozlar.webp'), require('../../assets/reactions/sahne/sahne-kahkaha-sari-pozlar.webp')];
+/** A duet's phases told with its two sheets (starter: 0–3 asking, 4–6 together, 7 alone; answerer: 0–3, then 4–7). */
+const duetStory = (id: string, [a, b]: readonly [number, number]): Record<string, DancerArt> => ({
+  [id]: { sheet: a, story: { poses: [0, 1, 2, 3], ms: 650, loop: true } },
+  [`${id}-cevap`]: { sheet: b, story: { poses: [0, 1, 2, 3], ms: 650 } },
+  [`${id}-basari`]: { sheet: a, story: { poses: [4, 5, 6, 4, 6], ms: 600, loop: true } },
+  [`${id}-basari2`]: { sheet: b, story: { poses: [4, 5, 6, 7], ms: 750, loop: true } },
+  [`${id}-cevapsiz`]: { sheet: a, story: { poses: [7], ms: 1_000 } },
+});
+const STORIES: Record<string, DancerArt> = {
+  ...duetStory('sahne-cak-beslik', CAK),
+  ...duetStory('sahne-bir-cay', CAY),
+  ...duetStory('sahne-barisalim-mi', BARIS),
+  ...duetStory('sahne-kahkaha', KAHKAHA),
+  'sahne-surpriz-kutusu': { sheet: require('../../assets/reactions/sahne/sahne-surpriz-kutusu-pozlar.webp'), story: { poses: [0, 1, 2, 3, 4, 5, 6, 7], ms: 1_000 } },
+};
+/** The folk dances with a partner: the starter's dancer and the answerer's, each on their own mic, on the room's beat. */
+const danceTogether = (id: string, a: DancerArt, b: DancerArt): Record<string, DancerArt> => ({ [id]: a, [`${id}-cevap`]: b, [`${id}-basari`]: a, [`${id}-basari2`]: b, [`${id}-cevapsiz`]: a });
+const TOGETHER: Record<string, DancerArt> = {
+  ...danceTogether('sahne-ritim-dueti', { sheet: require('../../assets/reactions/sahne/sahne-ritim-ejder-pozlar.webp') }, { sheet: require('../../assets/reactions/sahne/sahne-ritim-ejder2-pozlar.webp') }),
+  ...danceTogether('sahne-halay-cek', DANCERS['sahne-halay'], { sheet: require('../../assets/reactions/sahne/sahne-halay-es-pozlar.webp') }),
+  ...danceTogether('sahne-horon-cek', DANCERS['sahne-horon'], { sheet: require('../../assets/reactions/sahne/sahne-horon-es-pozlar.webp') }),
+};
+/** Sahne's stills (the panel, reduced motion): some of the animations open empty, so their first frame says nothing. */
+const STAGE_STILL: Record<string, number> = {
+  'sahne-dj-panda': require('../../assets/reactions/sahne/sahne-dj-panda.webp'),
+  'sahne-zip-zip-tavsan': require('../../assets/reactions/sahne/sahne-zip-zip-tavsan.webp'),
+  'sahne-disco-kedi': require('../../assets/reactions/sahne/sahne-disco-kedi.webp'),
+  'sahne-civciv-shuffle': require('../../assets/reactions/sahne/sahne-civciv-shuffle.webp'),
+  'sahne-minik-ejderha': require('../../assets/reactions/sahne/sahne-minik-ejderha.webp'),
+  'sahne-dansci-ayicik': require('../../assets/reactions/sahne/sahne-dansci-ayicik.webp'),
+  'sahne-dj-ahtapot': require('../../assets/reactions/sahne/sahne-dj-ahtapot.webp'),
+  'sahne-disco-penguen': require('../../assets/reactions/sahne/sahne-disco-penguen.webp'),
+  'sahne-uykucu-koala': require('../../assets/reactions/sahne/sahne-uykucu-koala.webp'),
+  'sahne-sarkici-kurbaga': require('../../assets/reactions/sahne/sahne-sarkici-kurbaga.webp'),
+  'sahne-amigo-civciv': require('../../assets/reactions/sahne/sahne-amigo-civciv.webp'),
+  'sahne-mini-aslan': require('../../assets/reactions/sahne/sahne-mini-aslan.webp'),
+  'sahne-uzay-diskosu': require('../../assets/reactions/sahne/sahne-uzay-diskosu.webp'),
+  'sahne-parti-baslasin': require('../../assets/reactions/sahne/sahne-parti-baslasin.webp'),
+  'sahne-cak-beslik': require('../../assets/reactions/sahne/sahne-cak-beslik.webp'),
+  'sahne-ritim-dueti': require('../../assets/reactions/sahne/sahne-ritim-dueti.webp'),
+  'sahne-bir-cay': require('../../assets/reactions/sahne/sahne-bir-cay.webp'),
+  'sahne-barisalim-mi': require('../../assets/reactions/sahne/sahne-barisalim-mi.webp'),
+  'sahne-kahkaha': require('../../assets/reactions/sahne/sahne-kahkaha.webp'),
+  'sahne-roman-havasi': require('../../assets/reactions/sahne/sahne-roman-havasi.webp'),
+  'sahne-halay': require('../../assets/reactions/sahne/sahne-halay.webp'),
+  'sahne-ankara-misket': require('../../assets/reactions/sahne/sahne-ankara-misket.webp'),
+  'sahne-zeybek': require('../../assets/reactions/sahne/sahne-zeybek.webp'),
+  'sahne-horon': require('../../assets/reactions/sahne/sahne-horon.webp'),
+  'sahne-kolbasti': require('../../assets/reactions/sahne/sahne-kolbasti.webp'),
+  'sahne-halay-cek': require('../../assets/reactions/sahne/sahne-halay-cek.webp'),
+  'sahne-horon-cek': require('../../assets/reactions/sahne/sahne-horon-cek.webp'),
+  'sahne-surpriz-kutusu': require('../../assets/reactions/sahne/sahne-surpriz-kutusu.webp'),
+};
 /** The Penguen pack: a sheet of frames and a still per sticker (components/sprite-sticker). */
 const SPRITES: Record<string, SpriteArt> = {
   'penguen-kahkaha': { sheet: require('../../assets/reactions/penguen/penguen-kahkaha-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-kahkaha.webp'), frames: 9, cols: 3, frameMs: 120 },
@@ -227,37 +308,37 @@ const SPRITES: Record<string, SpriteArt> = {
   'penguen-asik': { sheet: require('../../assets/reactions/penguen/penguen-asik-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-asik.webp'), frames: 9, cols: 3, frameMs: 130 },
   'penguen-opucuk': { sheet: require('../../assets/reactions/penguen/penguen-opucuk-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-opucuk.webp'), frames: 9, cols: 3, frameMs: 130 },
   'penguen-masum-bakis': { sheet: require('../../assets/reactions/penguen/penguen-masum-bakis-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-masum-bakis.webp'), frames: 9, cols: 3, frameMs: 140 },
-  'penguen-saskin': { sheet: require('../../assets/reactions/penguen/penguen-saskin-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-saskin.webp'), frames: 18, cols: 5, frameMs: 90 },
-  'penguen-utanma': { sheet: require('../../assets/reactions/penguen/penguen-utanma-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-utanma.webp'), frames: 16, cols: 4, frameMs: 90, holds: { 4: 2, 12: 2 } },
-  'penguen-uyku': { sheet: require('../../assets/reactions/penguen/penguen-uyku-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-uyku.webp'), frames: 18, cols: 5, frameMs: 90 },
-  'penguen-goz-devirme': { sheet: require('../../assets/reactions/penguen/penguen-goz-devirme-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-goz-devirme.webp'), frames: 16, cols: 4, frameMs: 90, holds: { 4: 2, 12: 2 } },
-  'penguen-dans': { sheet: require('../../assets/reactions/penguen/penguen-dans-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-dans.webp'), frames: 18, cols: 5, frameMs: 90 },
-  'penguen-alkis': { sheet: require('../../assets/reactions/penguen/penguen-alkis-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-alkis.webp'), frames: 18, cols: 5, frameMs: 90 },
-  'penguen-kalp': { sheet: require('../../assets/reactions/penguen/penguen-kalp-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-kalp.webp'), frames: 18, cols: 5, frameMs: 90 },
-  'penguen-sevgi': { sheet: require('../../assets/reactions/penguen/penguen-sevgi-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-sevgi.webp'), frames: 18, cols: 5, frameMs: 90 },
-  'penguen-onay': { sheet: require('../../assets/reactions/penguen/penguen-onay-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-onay.webp'), frames: 24, cols: 5, frameMs: 85 },
-  'penguen-begenmeme': { sheet: require('../../assets/reactions/penguen/penguen-begenmeme-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-begenmeme.webp'), frames: 22, cols: 5, frameMs: 85, holds: { 16: 2, 18: 2 } },
-  'penguen-selam': { sheet: require('../../assets/reactions/penguen/penguen-selam-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-selam.webp'), frames: 24, cols: 5, frameMs: 85 },
-  'penguen-sessiz-ol': { sheet: require('../../assets/reactions/penguen/penguen-sessiz-ol-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-sessiz-ol.webp'), frames: 24, cols: 5, frameMs: 85 },
-  'penguen-sarki-soyle': { sheet: require('../../assets/reactions/penguen/penguen-sarki-soyle-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-sarki-soyle.webp'), frames: 24, cols: 5, frameMs: 85 },
-  'penguen-kutlama': { sheet: require('../../assets/reactions/penguen/penguen-kutlama-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-kutlama.webp'), frames: 24, cols: 5, frameMs: 85 },
-  'penguen-sarilma': { sheet: require('../../assets/reactions/penguen/penguen-sarilma-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-sarilma.webp'), frames: 20, cols: 5, frameMs: 85, holds: { 4: 2, 6: 2, 15: 3 } },
-  'penguen-cosku': { sheet: require('../../assets/reactions/penguen/penguen-cosku-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-cosku.webp'), frames: 24, cols: 5, frameMs: 85 },
+  'penguen-saskin': { sheet: require('../../assets/reactions/penguen/penguen-saskin-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-saskin.webp'), frames: 9, cols: 3, frameMs: 140 },
+  'penguen-utanma': { sheet: require('../../assets/reactions/penguen/penguen-utanma-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-utanma.webp'), frames: 9, cols: 3, frameMs: 170 },
+  'penguen-uyku': { sheet: require('../../assets/reactions/penguen/penguen-uyku-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-uyku.webp'), frames: 9, cols: 3, frameMs: 220 },
+  'penguen-goz-devirme': { sheet: require('../../assets/reactions/penguen/penguen-goz-devirme-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-goz-devirme.webp'), frames: 9, cols: 3, frameMs: 170 },
+  'penguen-dans': { sheet: require('../../assets/reactions/penguen/penguen-dans-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-dans.webp'), frames: 9, cols: 3, frameMs: 150 },
+  'penguen-alkis': { sheet: require('../../assets/reactions/penguen/penguen-alkis-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-alkis.webp'), frames: 9, cols: 3, frameMs: 130 },
+  'penguen-kalp': { sheet: require('../../assets/reactions/penguen/penguen-kalp-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-kalp.webp'), frames: 9, cols: 3, frameMs: 160 },
+  'penguen-sevgi': { sheet: require('../../assets/reactions/penguen/penguen-sevgi-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-sevgi.webp'), frames: 9, cols: 3, frameMs: 150 },
+  'penguen-onay': { sheet: require('../../assets/reactions/penguen/penguen-onay-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-onay.webp'), frames: 9, cols: 3, frameMs: 160 },
+  'penguen-begenmeme': { sheet: require('../../assets/reactions/penguen/penguen-begenmeme-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-begenmeme.webp'), frames: 9, cols: 3, frameMs: 160 },
+  'penguen-selam': { sheet: require('../../assets/reactions/penguen/penguen-selam-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-selam.webp'), frames: 9, cols: 3, frameMs: 140 },
+  'penguen-sessiz-ol': { sheet: require('../../assets/reactions/penguen/penguen-sessiz-ol-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-sessiz-ol.webp'), frames: 9, cols: 3, frameMs: 180 },
+  'penguen-sarki-soyle': { sheet: require('../../assets/reactions/penguen/penguen-sarki-soyle-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-sarki-soyle.webp'), frames: 9, cols: 3, frameMs: 170 },
+  'penguen-kutlama': { sheet: require('../../assets/reactions/penguen/penguen-kutlama-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-kutlama.webp'), frames: 9, cols: 3, frameMs: 160 },
+  'penguen-sarilma': { sheet: require('../../assets/reactions/penguen/penguen-sarilma-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-sarilma.webp'), frames: 9, cols: 3, frameMs: 170 },
+  'penguen-cosku': { sheet: require('../../assets/reactions/penguen/penguen-cosku-kareler.webp'), still: require('../../assets/reactions/penguen/penguen-cosku.webp'), frames: 9, cols: 3, frameMs: 130 },
 };
 
 /** Whether a sticker moves (an animation or a sheet of frames, not a picture); a picture from the server decides for it. */
 export const isAnimatedSticker = (id: string) => {
   const art = stickerArt(id);
-  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES;
+  return art ? art.kind === 'lottie' : id in ANIM || id in SPRITES || id in DANCERS || id in STORIES || id in TOGETHER;
 };
 
-export const REACTION_TAB_ANIMATED = require('../../assets/reactions/tepki-sekme-hareketli.png');
-export const EMOJI_PACKS_ICON = require('../../assets/reactions/magaza-emoji-paketleri.png');
+export const REACTION_TAB_ANIMATED = require('../../assets/reactions/tepki-sekme-hareketli.webp');
+export const EMOJI_PACKS_ICON = require('../../assets/reactions/magaza-emoji-paketleri.webp');
 
-export const stickerArtOf = (id: string): number | undefined => SRC[id] ?? SPRITES[id]?.still;
+export const stickerArtOf = (id: string): number | undefined => SRC[id] ?? SPRITES[id]?.still ?? STAGE_STILL[id];
 
 /** The stickers of a stickers-only message (at most 3), or null for anything else. */
-export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || !!stickerArt(id));
+export const stickersOf = (text: string) => matchStickers(text, (id) => id in SRC || id in ANIM || id in SPRITES || id in DANCERS || id in STORIES || id in TOGETHER || !!stickerArt(id));
 
 /** Text for previews (inbox, notifications): sticker tokens become their names. */
 export const messagePreview = (text: string) => stickerText(text, (id) => liveSticker(id)?.name);
@@ -290,10 +371,15 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   const sticker = liveSticker(id) ?? MOVE_ART[id];
   // A picture from Yönetim › Emojiler: an admin's sticker, or one of the app's given another.
   const remote = stickerArt(id);
-  if (remote?.kind === 'lottie') return <LottieSticker source={remoteSource(remote.url)} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
+  if (remote?.kind === 'lottie') return <LottieSticker source={remoteSource(remote.url)} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} stillAt={isStageSticker(id) ? 0.4 : undefined} />;
   if (remote) return <Image source={remoteSource(remote.url)} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const sprite = SPRITES[id];
   if (sprite) return <SpriteSticker art={sprite} size={size} play={play} label={sticker?.name} />;
+  // A duet's other phases have no picture of their own: its start's.
+  const still = play === 'still' ? STAGE_STILL[id.replace(/-(cevap|basari2?|cevapsiz)$/, '')] : undefined;
+  if (still) return <Image source={still} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
+  const dancer = DANCERS[id] ?? STORIES[id] ?? TOGETHER[id];
+  if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;
   const anim = ANIM[id];
   if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
   if (!src) return <Text style={{ fontSize: Math.round(size * 0.82), lineHeight: Math.round(size * 1.05) }}>{sticker?.emoji ?? '❔'}</Text>;

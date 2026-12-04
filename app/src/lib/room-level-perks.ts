@@ -25,12 +25,25 @@ export function roomLevelRows(rules: RoomLevelRules): RoomLevelRow[] {
     if (level === 1) opens.push('Oda açma');
     if (level > 1 && mics > micCapacity(false, level - 1)) opens.push(`${mics} mikrofon`);
     if (level === rules.bossMinLevel) opens.push('Patron koltuğu');
-    if (level === LOCK_MIN_LEVEL) opens.push('Oda şifresi (VIP’ler her seviyede koyabilir)');
+    if (level === LOCK_MIN_LEVEL) opens.push('Oda şifresi (VIP ve Rütbeliler her seviyede koyabilir)');
     if (level === rules.micMinLevel) opens.push('“Mikrofonu yalnız üyeler alsın” ayarı');
     for (const b of ROOM_BACKGROUNDS) if (b.minLevel === level) opens.push(`${b.name} arka planı`);
     if (level === rules.titleLevel) opens.push('Oda sahibine Oda Efsanesi unvanı');
     return { level, xp, people: rules.caps[i] ?? ROOM_LIMITS[i].members, admins: ROOM_LIMITS[i].admins, djs: djCapacity(level), mics, opens };
   });
+}
+
+/**
+ * What grows at `row` against the level before it (people, admins, DJs; the mics are in `opens`), for the level screen:
+ * "1.200 kişi (önce 800)". Level 1 has nothing before it.
+ */
+export function roomLevelGrows(rows: readonly RoomLevelRow[], level: number): string[] {
+  const row = rows[level - 1];
+  const was = rows[level - 2];
+  if (!row || !was) return [];
+  const fmt = (n: number) => n.toLocaleString('tr-TR');
+  const of = (now: number, before: number, word: string) => (now > before ? [`${fmt(now)} ${word} (önce ${fmt(before)})`] : []);
+  return [...of(row.people, was.people, 'kişi'), ...of(row.admins, was.admins, 'yönetici'), ...of(row.djs, was.djs, 'DJ')];
 }
 
 /** The room's line when it reaches `level`: what opened, and its new people limit. */
@@ -75,10 +88,13 @@ export function roomPerksBefore(rows: readonly RoomLevelRow[], level: number): {
 /**
  * Where a room of `myLevel` with `xp` stands against level `level` (the level screen's card): a level below it is
  * done, its own level shows the way to the next, a level above shows how far the room is to it (0–1) and the XP left.
+ * Someone else's room may not tell its XP (`xp` null): then no progress and no amount left is said (`pct` null).
  */
-export function roomLevelStanding(level: number, myLevel: number, xp: number): { kind: 'open' | 'here' | 'locked'; pct: number; line: string } {
+export function roomLevelStanding(level: number, myLevel: number, xp: number | null): { kind: 'open' | 'here' | 'locked'; pct: number | null; line: string } {
   const fmt = (n: number) => n.toLocaleString('tr-TR');
   if (level < myLevel) return { kind: 'open', pct: 1, line: 'Bu seviye açık' };
+  if (xp === null && level === myLevel) return level >= ROOM_XP_THRESHOLDS.length ? { kind: 'here', pct: 1, line: 'Oda en yüksek seviyede' } : { kind: 'here', pct: null, line: 'Oda bu seviyede' };
+  if (xp === null) return { kind: 'locked', pct: null, line: 'Oda henüz bu seviyeye gelmedi' };
   if (level === myLevel) {
     const p = roomLevelProgress(xp, myLevel);
     return { kind: 'here', pct: p.pct, line: p.next === null ? 'Oda en yüksek seviyede' : `Sonraki seviye için: ${fmt(p.need)} XP` };

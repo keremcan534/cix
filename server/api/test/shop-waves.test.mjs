@@ -18,11 +18,6 @@ const ok = async (p, what) => {
   assert.equal(st, 200, `${what}: ${j.error}`);
   return j;
 };
-const refused = async (p, code, re) => {
-  const [st, j] = await p;
-  assert.equal(st, code, j.error);
-  if (re) assert.match(j.error, re);
-};
 const shelf = async () => (await ok(call('GET', '/api/catalog?shop=1'), 'katalog')).shop.items;
 const waitFor = async (fn, ms = 8000) => {
   const end = Date.now() + ms;
@@ -84,7 +79,6 @@ describe('Çarşı: sahiplerin 18 ses dalgası', () => {
     const elektrik = items.find((x) => x.name === 'Elektrik');
     const changed = (await ok(post('/update', { id: elektrik.id, price: 6000, look: { style: 'flame', colors: ['#ff3b30', '#ffd60a'] } }), 'değiştir')).item;
     assert.deepEqual([changed.price, changed.look], [6000, { style: 'flame', colors: ['#FF3B30', '#FFD60A'] }]);
-    await refused(post('/delete', { id: ekolayzir.id }), 409, /kişide var/);
     const gone = items.find((x) => x.name === 'Ateş Böceği').id;
     await ok(post('/delete', { id: gone }), 'sil');
 
@@ -95,5 +89,7 @@ describe('Çarşı: sahiplerin 18 ses dalgası', () => {
     assert.equal(after.find((x) => x.sku === gone), undefined);
     assert.equal(after.find((x) => x.name === 'Elektrik').price, 6000, 'panelin değişikliği kalır');
     assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM shop_seeds')).rows[0].n, 1);
+    // Since 4 Dec 2026 one somebody has is deleted too: bought for good, all it cost goes back.
+    assert.deepEqual((await ok(post('/delete', { id: ekolayzir.id }), 'sahipliyken sil')).refunded, { people: 1, coins: ekolayzir.price, rooms: 0 });
   });
 });

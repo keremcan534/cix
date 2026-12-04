@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { ROOM_LAYOUTS } from '@/data/room-layouts';
 import { MIC_COUNT_OPTIONS } from '@/data/catalog';
-import { FACE_MAX, FACE_MIN, FACE_STD, PK_LINE, STAGE_PAD_TOP, fitFace, fitGrid, fitLayout, gridCols, layoutHeight, layoutPlan, layoutSizes, nameLine, seatHeight } from '@/lib/seat-fit';
+import { FACE_MAX, FACE_MIN, FACE_STD, PK_LINE, STAGE_PAD_TOP, fitFace, fitGrid, fitLayout, gridCols, layoutHeight, layoutPlan, layoutSizes, nameLine, nameRow, seatHeight, NAME_MIN } from '@/lib/seat-fit';
 
 const PHONES = [360, 390, 412];
 
@@ -165,5 +165,28 @@ describe('PK başlayınca sahne aynı kalır (güncelleme 6)', () => {
     const plan = layoutPlan(s, 360, false);
     const before = fitLayout(s, plan, 260);
     assert.equal(fitLayout(s, plan, 5_000, {}, before).face, before.face);
+  });
+});
+
+describe('İsim satırı koltuğun yerinden taşmaz (3 Aralık 2026)', () => {
+  test('her genişlikte isim ve simgeler yere sığar; dar koltukta önce rütbe simgesi gizlenir', () => {
+    for (let slot = 50; slot <= 136; slot++)
+      for (const host of [false, true])
+        for (const staff of [false, true])
+          for (const rank of [false, true])
+            for (const tick of [false, true]) {
+              if (tick && slot < 84) continue;
+              const mark = 17;
+              const pad = 8;
+              const r = nameRow({ slot, pad, mark, host, staff, rank, tick });
+              const all = r.width + (host ? mark : 0) + (r.staff ? mark : 0) + (r.rank ? mark : 0) + (tick ? 14 : 0) + pad;
+              assert.ok(all <= slot, `${slot}: ${all}`);
+              if (r.rank) assert.ok(r.width >= NAME_MIN);
+            }
+    // The owners' picture: six to a row on a 360 px phone.
+    const seat = { slot: 56, pad: 8, mark: 17, host: false, tick: false };
+    assert.deepEqual(nameRow({ ...seat, staff: true, rank: true }), { staff: true, rank: false, width: 31 });
+    assert.deepEqual(nameRow({ ...seat, staff: false, rank: true }), { staff: false, rank: true, width: 31 });
+    assert.equal(nameRow({ ...seat, slot: 84, staff: true, rank: true }).rank, true);
   });
 });

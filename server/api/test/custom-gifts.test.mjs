@@ -279,8 +279,17 @@ describe('Yönetim › Hediyeler', () => {
     assert.equal((await ok(call('GET', '/api/config'))).v, c.v, '/api/config aynı sürümü söyler');
     assert.ok(c.v > config0.v);
     // First in the list, the compiled ones after it, unchanged.
-    assert.deepEqual(c.gifts[0], { id: g.id, name: 'Ay Işığı', price: 2500, cat: 'hot', minSvip: 0, emoji: '🌙', icon: g.icon, custom: true });
+    assert.deepEqual(c.gifts[0], { id: g.id, name: 'Ay Işığı', price: 2500, cat: 'hot', minSvip: 0, emoji: '🌙', icon: `${g.icon}?w=320`, custom: true });
     assert.deepEqual(c.gifts.slice(1), before.gifts);
+    // Phones load a small WebP of it; asked again it is the same one; any other width is the file itself.
+    const small = await fetch(c.gifts[0].icon);
+    assert.equal(small.status, 200);
+    assert.equal(small.headers.get('content-type'), 'image/webp');
+    const bytes = Buffer.from(await small.arrayBuffer());
+    const size = imageInfo(bytes);
+    assert.ok(Math.max(size.width, size.height) <= 320 && size.alpha, JSON.stringify(size));
+    assert.deepEqual(Buffer.from(await (await fetch(c.gifts[0].icon)).arrayBuffer()), bytes);
+    assert.equal((await fetch(`${g.icon}?w=99`)).headers.get('content-type'), 'image/png');
     // The icon opens at this server; the database keeps the storage's address.
     const icon = await fetch(g.icon);
     assert.equal(icon.status, 200);
@@ -339,7 +348,8 @@ describe('Yönetim › Hediyeler', () => {
     await refused(call('POST', '/api/admin/gifts', { name: 'İkonsuz', price: 10, cat: 'hot' }, admin.session), 400, /İkon/);
     await refused(call('POST', '/api/admin/gifts', { name: 'Gül', price: 10, cat: 'hot', icon }, admin.session), 409, /uygulamadaki/);
     await refused(call('POST', '/api/admin/gifts', { name: 'ay ışığı', price: 10, cat: 'hot', icon }, admin.session), 409, /zaten var/);
-    await refused(call('POST', '/api/admin/gifts', { name: 'Bedava', price: 0, cat: 'hot', icon }, admin.session), 400, /Fiyat/);
+    // Since 4 Dec 2026 price 0 is a free gift; below 0 is still refused.
+    await refused(call('POST', '/api/admin/gifts', { name: 'Eksi', price: -1, cat: 'hot', icon }, admin.session), 400, /Fiyat/);
     await refused(call('POST', '/api/admin/gifts', { name: 'Pahalı', price: 1_000_001, cat: 'hot', icon }, admin.session), 400, /Fiyat/);
     await refused(call('POST', '/api/admin/gifts', { name: 'Rafsız', price: 10, cat: 'yok', icon }, admin.session), 400, /Raf/);
     await refused(call('POST', '/api/admin/gifts', { name: 'Özel', price: 10, cat: 'privilege', minSvip: 11, icon }, admin.session), 400, /VIP/);

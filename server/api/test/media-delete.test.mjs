@@ -25,7 +25,9 @@ const bucket = http.createServer((req, res) => {
     req.resume();
     if (!u.pathname.startsWith('/media/')) return res.writeHead(404).end('<?xml version="1.0"?><Error><Code>NoSuchBucket</Code></Error>');
     // The size may be signed, the type may not: the phone sends a file's own type, often empty (media.mjs upload route).
-    if (u.searchParams.get('X-Amz-SignedHeaders') !== 'content-length;host') return res.writeHead(403).end('<?xml version="1.0"?><Error><Code>SignatureDoesNotMatch</Code></Error>');
+    // Write-once may be signed too; like R2, it is a 412 over a key that is there.
+    if (!['content-length;host', 'content-length;host;if-none-match'].includes(u.searchParams.get('X-Amz-SignedHeaders'))) return res.writeHead(403).end('<?xml version="1.0"?><Error><Code>SignatureDoesNotMatch</Code></Error>');
+    if (req.headers['if-none-match'] === '*' && stored.has(decodeURIComponent(u.pathname.slice('/media/'.length)))) return res.writeHead(412).end('<?xml version="1.0"?><Error><Code>PreconditionFailed</Code></Error>');
     stored.set(decodeURIComponent(u.pathname.slice('/media/'.length)), { size: Number(req.headers['content-length'] ?? 0), type: req.headers['content-type'] ?? '' });
     return res.writeHead(200).end();
   }
@@ -79,8 +81,10 @@ describe('Kullanılmayan dosyalar depodan silinir', () => {
     await settle([first.key]);
     assert.equal(stored.has(first.key), false, 'eski fotoğraf silindi');
     assert.equal(stored.has(second.key), true, 'yenisi duruyor');
-    // Someone else's address set as my photo, then replaced: their file stays.
-    await ok(call('PATCH', '/api/me', { avatarUrl: theirs.url }, a.session), 'başkasının adresi');
+    // Someone else's address is no photo of mine (input-guards.test.mjs); one kept from before, then replaced:
+    // their file stays.
+    assert.equal((await call('PATCH', '/api/me', { avatarUrl: theirs.url }, a.session))[0], 400, 'başkasının adresi');
+    await q('UPDATE users SET avatar_url = $2 WHERE id = $1', [a.user.id, theirs.url]);
     await ok(call('PATCH', '/api/me', { avatarUrl: null }, a.session), 'fotoğrafı kaldır');
     await settle();
     assert.equal(stored.has(theirs.key), true, 'başkasının dosyası duruyor');
@@ -118,7 +122,7 @@ describe('Kullanılmayan dosyalar depodan silinir', () => {
   test('hesap silinince kişinin bütün dosyaları gider; duyuru resmi ve kanıt dosyası kalır', async () => {
     const gone = await signUp('Silinen');
     const other = await signUp('Kalan');
-    const mine = ['avatar', 'moment', 'dm', 'music'].map((k) => file(k, gone.user.id));
+    const mine = ['avatar', 'moment', 'dm', 'music', 'familychat', 'familyvoice'].map((k) => file(k, gone.user.id));
     const notice = file('notice', gone.user.id);
     const shot = file('evidence', gone.user.id);
     const evidence = file('moment', gone.user.id);
@@ -141,14 +145,14 @@ describe('Kullanılmayan dosyalar depodan silinir', () => {
     const saved = { ...process.env };
     Object.assign(process.env, { S3_ENDPOINT: `http://127.0.0.1:${S3_PORT}`, S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: `http://127.0.0.1:${S3_PORT + 1}` });
     try {
-      assert.match(await storageCheck(), /^yükleme 200, açık adres 200, silme 204/);
+      assert.match(await storageCheck(), /^yükleme 200, açık adres 200, tek yazım 412 PreconditionFailed, silme 204/);
       assert.ok(![...stored.keys()].some((k) => k.includes('depo-denetimi')), 'deneme dosyası silindi');
       process.env.S3_BUCKET = 'yanlis';
       assert.match(await storageCheck(), /^yükleme 404 NoSuchBucket/);
       process.env.S3_BUCKET = 'media';
       // The bucket's name left at the end of the address (Cloudflare's S3 API line) is dropped: files land right.
       process.env.S3_ENDPOINT = `http://127.0.0.1:${S3_PORT}/media/`;
-      assert.match(await storageCheck(), /^yükleme 200, açık adres 200, silme 204/);
+      assert.match(await storageCheck(), /^yükleme 200, açık adres 200, tek yazım 412 PreconditionFailed, silme 204/);
       process.env.S3_ENDPOINT = `http://127.0.0.1:${S3_PORT}/baska`;
       const extra = await storageCheck();
       assert.match(extra, /açık adres 404|yükleme 404/);
@@ -184,8 +188,9 @@ describe('Kullanılmayan dosyalar depodan silinir', () => {
   test('yükleme adresinde tür imzalı değil (boyut imzalı); kullanılan dosya depoda aranır, yoksa, büyükse ya da türü yanlışsa reddedilip silinir', async () => {
     const a = await signUp('Denetim');
     const up = await ok(call('POST', '/api/media/upload-url', { kind: 'avatar', contentType: 'image/jpeg', size: 1000 }, a.session), 'yükleme adresi');
-    assert.match(up.uploadUrl, /X-Amz-SignedHeaders=content-length%3Bhost(&|$)/);
-    assert.deepEqual(up.headers, { 'content-type': 'image/jpeg' });
+    // Size and write-once are signed (input-guards.test.mjs), the type isn't.
+    assert.match(up.uploadUrl, /X-Amz-SignedHeaders=content-length%3Bhost%3Bif-none-match(&|$)/);
+    assert.deepEqual(up.headers, { 'content-type': 'image/jpeg', 'if-none-match': '*' });
     const [s1, j1] = await call('PATCH', '/api/me', { avatarUrl: `${CDN}/avatar/${a.user.id}/${rnd(8)}.jpg` }, a.session);
     assert.equal(s1, 400);
     assert.match(j1.error, /yüklenmemiş/);

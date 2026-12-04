@@ -4,7 +4,8 @@
 // and this phone's volume for everyone. "Müzik ekle" opens Kütüphanem: my tracks, several of them picked at once
 // and put on the list, more added from the phone, or deleted. The server keeps the list and its clock (every phone
 // plays the same thing); this only shows it, asks the server for changes and plays the file at the point the clock
-// gives. No music comes from us: only what people add from their own phone.
+// gives. What is on the list comes from people's own phones, or from Dans Pisti's ready-made songs (components/room/
+// dance-sheet, opened from here): one of those goes round and round and the room's floor dances to it.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
@@ -15,10 +16,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { useSheetBottom } from '@/components/room/parts';
 import { Text, TextInput } from '@/components/text';
+import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
+import { dropPlayer } from '@/lib/drop-player';
+import { roundOff } from '@/lib/dance-core';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { message } from '@/lib/live';
+import { addBeatSource, reportLoudness } from '@/lib/live/beat';
 import {
   LIBRARY_MAX,
   REPEAT_LABEL,
@@ -39,6 +44,7 @@ import {
   type RoomMusic,
 } from '@/lib/live/music';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
+import { useApp } from '@/store';
 import { SCRIM, makeStyles, radius, space, useTheme } from '@/theme';
 
 /** This phone's volume when it comes back from silent and had none before. */
@@ -58,12 +64,25 @@ function probeSeconds(uri: string) {
       done = true;
       clearTimeout(timer);
       sub.remove();
-      p.remove();
+      dropPlayer(p);
       resolve(v);
     }
     timer = setTimeout(() => finish(p.duration > 0 ? p.duration : null), 8000);
     if (p.isLoaded && p.duration > 0) finish(p.duration);
   });
+}
+
+// The player heard on this phone now and the row it plays: Dans Pisti's dancers keep to what is heard.
+let hearing: { player: AudioPlayer; key: string } | null = null;
+/** How far into row `key` this phone's sound is (seconds); null when it plays something else or nothing. */
+export function heardAt(key: string): number | null {
+  try {
+    const p = hearing?.key === key ? hearing.player : null;
+    return p && p.isLoaded && p.playing && !p.isBuffering ? p.currentTime : null;
+  } catch {
+    // A player just let go.
+    return null;
+  }
 }
 
 /**
@@ -92,6 +111,10 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
   // A track that comes round again (repeat) starts again: its round is part of what the player follows.
   const round = key && np ? `${key}:${np.lap}` : null;
   const url = np?.track.url ?? null;
+  // A ready-made song (Dans Pisti) goes round inside the player, with no gap: it is off the room's point only the short
+  // way round.
+  const ready = np?.track.bpm !== undefined;
+  const length = ready ? (np?.track.seconds ?? 0) : 0;
   const paused = np?.paused ?? true;
   const startedAt = music?.startedAt ?? null;
   const at = useRef(np);
@@ -104,6 +127,7 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
     let p = player.current;
     if (!key || !url) {
       p?.pause();
+      hearing = null;
       return;
     }
     if (!p) {
@@ -116,22 +140,50 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
       p.replace({ uri: url });
       loaded.current = key;
     }
+    p.loop = ready;
+    hearing = { player: p, key };
     // To the room's point, unless the player is already there (a resume needs no jump).
     const pos = at.current?.position ?? 0;
-    if (fresh || !p.isLoaded || Math.abs(p.currentTime - pos) > 1) void p.seekTo(pos).catch(() => {});
+    if (fresh || !p.isLoaded || roundOff(p.currentTime, pos, length) > 1) void p.seekTo(pos).catch(() => {});
     if (paused) p.pause();
     else p.play();
-  }, [key, round, url, paused, startedAt]);
+  }, [key, round, url, paused, startedAt, ready, length]);
 
   // Each second: back on the room's clock when this phone drifted (a slow load, a stall).
   useEffect(() => {
     const p = player.current;
     if (!p || !np || !key || np.paused || loaded.current !== np.track.key || !p.isLoaded || p.isBuffering) return;
-    if (Math.abs(p.currentTime - np.position) > 2.5) void p.seekTo(np.position).catch(() => {});
+    if (roundOff(p.currentTime, np.position, np.track.bpm !== undefined ? np.track.seconds : 0) > 2.5) void p.seekTo(np.position).catch(() => {});
   }, [np, key]);
 
+  // The Sahne dancers' beat (lib/live/beat): the playlist's loudness, read while someone dances. Android reads it only
+  // with the mic permission (else nothing comes and they keep their own time).
+  useEffect(
+    () =>
+      addBeatSource(() => {
+        const p = player.current;
+        if (!p?.isAudioSamplingSupported || !p.playing) return () => {};
+        p.setAudioSamplingEnabled(true);
+        const sub = p.addListener('audioSampleUpdate', (d) => {
+          const f = d.channels[0]?.frames ?? [];
+          if (f.length) reportLoudness('music', Math.sqrt(f.reduce((a, x) => a + x * x, 0) / f.length));
+        });
+        // Off with the dance: left on, the phone went on sending a thousand numbers ten times a second.
+        return () => {
+          sub.remove();
+          try {
+            p.setAudioSamplingEnabled(false);
+          } catch {
+            // The player is gone.
+          }
+        };
+      }),
+    [],
+  );
+
   useEffect(() => {
-    if (player.current) player.current.volume = volume;
+    // The ear hears loudness, not amplitude: squared, half way on the slider sounds about half as loud.
+    if (player.current) player.current.volume = volume * volume;
   }, [volume, key]);
 
   useEffect(
@@ -139,7 +191,8 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
       const p = player.current;
       player.current = null;
       loaded.current = null;
-      p?.remove();
+      hearing = null;
+      dropPlayer(p);
     },
     [],
   );
@@ -164,12 +217,14 @@ type Props = {
   setVolume: (v: number) => void;
   /** Said in the room chat after an action of mine. */
   onDone?: (text: string) => void;
+  /** Opens Dans Pisti's songs; missing while it is off. */
+  onDance?: () => void;
 };
 
 /** What a row's second line says: its length and the performer when the file's name gave one. */
 const subOf = (t: { seconds: number; artist?: string }) => [mmss(t.seconds), t.artist].filter(Boolean).join(' · ');
 
-export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled, setEnabled, volume, setVolume, onDone }: Props) {
+export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled, setEnabled, volume, setVolume, onDone, onDance }: Props) {
   const s = useStyles();
   const t = useTheme();
   const sheetBottom = useSheetBottom();
@@ -263,6 +318,7 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
   };
   const toggleMute = () => setLevel(level > 0 ? 0 : lastLevel.current || DEFAULT_VOLUME);
 
+  if (sheetClosed(visible)) return null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
       {/* It rises above the keyboard as a whole, stops under the status bar and shrinks there (the list scrolls). */}
@@ -278,6 +334,11 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
                 <Text style={s.title} accessibilityRole="header">
                   Çalma listesi <Text style={s.count}>({shown.list.length})</Text>
                 </Text>
+                {may && onDance && (
+                  <Pressable style={s.addBtn} onPress={onDance} accessibilityRole="button" hitSlop={6}>
+                    <Text style={s.addBtnText}>🕺 Dans Pisti</Text>
+                  </Pressable>
+                )}
                 {may && (
                   <Pressable style={s.addBtn} onPress={() => setView('library')} accessibilityRole="button" hitSlop={6}>
                     <Ionicons name="add-circle" size={20} color={t.semantic.actionText} />
@@ -446,6 +507,7 @@ function Player({
   compact?: boolean;
 }) {
   const s = useStyles();
+  const { settings, setSetting } = useApp();
   const t = useTheme();
   const track = np?.track ?? null;
   const pos = np?.position ?? 0;
@@ -503,6 +565,14 @@ function Player({
       <View style={[s.barFill, { width: track ? `${Math.min(100, (pos / track.seconds) * 100)}%` : '0%' }]} />
     </View>
   );
+  // Music someone's mic picks up comes with the voices, out of the music's own slider's reach (owners, 3 Dec 2026).
+  const voices = (
+    <View style={s.volume}>
+      <Ionicons name={settings.voiceVolume === 0 ? 'mic-off' : 'mic'} size={20} color={settings.voiceVolume === 0 ? t.colors.textDim : t.colors.text} />
+      <VolumeSlider value={settings.voiceVolume} onChange={(v) => setSetting('voiceVolume', v)} label="Bu telefonda mikrofonların sesi" />
+      <Text style={s.volumeNote}>Mikrofonlar</Text>
+    </View>
+  );
   const title = track ? track.title : has ? 'Şu an çalan yok' : 'Müzik yok';
 
   // Over the room the sheet stops at the Balkon line: the player keeps to three short rows (the title with who
@@ -534,6 +604,7 @@ function Player({
             {!may && <Text style={s.volumeNote}>Bu telefonda</Text>}
           </View>
         </View>
+        {voices}
       </View>
     );
   }
@@ -570,6 +641,7 @@ function Player({
         <VolumeSlider value={level} onChange={setLevel} />
         <Text style={s.volumeNote}>Bu telefonda</Text>
       </View>
+      {voices}
     </View>
   );
 }
@@ -577,7 +649,7 @@ function Player({
 const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
 
 /** A horizontal slider, 0–1: drag or tap along it; the value is set when the finger lifts. */
-function VolumeSlider({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function VolumeSlider({ value, onChange, label = 'Bu telefonda müziğin sesi' }: { value: number; onChange: (v: number) => void; label?: string }) {
   const s = useStyles();
   const [drag, setDrag] = useState<number | null>(null);
   const width = useRef(1);
@@ -609,7 +681,7 @@ function VolumeSlider({ value, onChange }: { value: number; onChange: (v: number
       onResponderTerminate={end}
       accessible
       accessibilityRole="adjustable"
-      accessibilityLabel="Bu telefonda müziğin sesi"
+      accessibilityLabel={label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(v * 100)}
@@ -726,7 +798,7 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
     <>
       <View style={s.head}>
         <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="Çalma listesine dön">
-          <Ionicons name="arrow-back" size={22} color={t.colors.text} />
+          <Ionicons name="chevron-back" size={22} color={t.colors.text} />
         </Pressable>
         <Text style={[s.title, { flex: 1 }]} accessibilityRole="header">
           Kütüphanem{' '}

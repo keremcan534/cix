@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Image, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,7 +11,10 @@ import { GiftArt, giftArtOf, giftSource } from '@/components/GiftArt';
 import { EmojiText, ReactionArt, StickerArt, isAnimatedSticker, messagePreview, stickersOf } from '@/components/ReactionArt';
 import { cosmeticById } from '@/data/catalog';
 import { userById, type Gift } from '@/data/mock';
+import { useCell, type Cell } from '@/lib/cell';
 import type { FeedMsg } from '@/lib/chat-feed';
+import { isStageSticker } from '@/lib/live/emoji-live';
+import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf } from '@/lib/stickers';
 import { micHaptic, pressHaptic, tapHaptic } from '@/lib/haptics';
 import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
@@ -27,14 +30,17 @@ import { VOICE_RING, VoiceWave } from '@/components/room/voice-wave';
 import { frameArtOf } from '@/components/fx/frame-art';
 import { BondBubble, BondChip, BondKnot, BondLine } from '@/components/room/room-bonds';
 import type { RoomBond } from '@/data/bonds';
-import { PK_LINE, nameLine, nameSize } from '@/lib/seat-fit';
+import { PK_LINE, nameLine, nameRow, nameSize } from '@/lib/seat-fit';
 import { ringReach, seatRoom } from '@/lib/seat-cell';
 import { PILL_GAP, pkPillBox, pkPillFill, pkPointsText } from '@/lib/pk';
 import { compact } from '@/lib/compact';
+import { useLiveCatalog } from '@/lib/live/catalog-live';
+import { useTalking, type Talkers } from '@/lib/live/talkers';
 import { levelsLive, voiceLevel } from '@/lib/live/voice-level';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { BounceBadge } from '@/components/fx/bounce-badge';
 import { AssetView } from '@/components/fx/anim-player';
+import { DressedBubble, shopDressOf } from '@/components/fx/dressed-bubble';
 import { ShopBubble } from '@/components/fx/shop-bubble';
 import type { Asset } from '@/data/animations';
 import { GlyphIcon, MIC_RING, UiIcon } from '@/components/UiIcon';
@@ -48,7 +54,7 @@ export const ROLE_RANK: Record<RoomRole, number> = { owner: 3, admin: 2, member:
 
 export { VOICE_RING } from '@/components/room/voice-wave';
 
-export function Seat({
+function SeatView({
   index,
   userId,
   gender,
@@ -56,13 +62,13 @@ export function Seat({
   host,
   vipLevel,
   frameId,
-  speaking,
+  talkers,
   muted,
   staff,
   seatColor,
   locked,
   compact,
-  reaction,
+  reactions,
   still,
   anchorRef,
   camera,
@@ -86,6 +92,8 @@ export function Seat({
 }: {
   /** The seated person's Rütbe (badge after the name), as the server says others see it. */
   rank?: RankLook | null;
+  /** What the seat shows of its person (`seatFace`), so a new name or photo draws it again. */
+  face?: string;
   index: number;
   userId: string | null;
   /** The seated person's gender, for the speaking ring's color (VOICE_RING). */
@@ -95,7 +103,8 @@ export function Seat({
   host: boolean;
   vipLevel: number;
   frameId?: string;
-  speaking: boolean;
+  /** Who talks in the room now (lib/live/talkers): the seat follows its own person; none: never talking. */
+  talkers?: Talkers;
   muted: boolean;
   /** The staff mark, before the name (components/room/role-mark RoleIcon), never on the photo. */
   staff?: StaffMark | null;
@@ -104,8 +113,8 @@ export function Seat({
   locked?: boolean;
   /** Host seat sharing the top row (e.g. with the boss seat). */
   compact?: boolean;
-  /** Emoji reaction playing over the avatar; a new `key` restarts the animation. */
-  reaction?: SeatReactionData;
+  /** The room's seat emoji; this seat draws its own person's (undefined: none are shown). */
+  reactions?: SeatReactions;
   /** Reduce motion: show the reaction without bouncing. */
   still?: boolean;
   /** Receives the avatar view so the room can measure where gifts should land. */
@@ -151,8 +160,12 @@ export function Seat({
   mini?: boolean;
   /** Entering the room the mics come in one after another, like a wave: this seat's wait (ms). */
   enterDelay?: number;
-  onPress: () => void;
+  /** Told which seat, so the room passes the same function to every seat on every draw (Seat below). */
+  onPress: (index: number) => void;
 }) {
+  // The name's frame, badge and crown pictures may come from the team's catalog.
+  useLiveCatalog();
+  const speaking = useTalking(talkers, userId);
   // The ring around a speaker grows and glows with their voice (lib/live/voice-level). The demo's rooms have no
   // voices: while someone "talks" there, the level flickers the way speech does.
   const level = userId ? voiceLevel(userId) : voiceLevel('');
@@ -191,7 +204,6 @@ export function Seat({
   // the seat's slot.
   const mark = nameSize(size) + 2;
   const tick = !!user?.verified && !small && (!slotWidth || slotWidth >= 84);
-  const marks = (host ? mark + 3 : 0) + (user && staff ? mark + 3 : 0) + (tick ? 14 : 0);
   // A shop frame's picture (its gems hang behind the name): the name line sits in a soft dark capsule, so the gems read
   // as behind a label, not on its letters. The line keeps its height (lib/seat-fit nameLine); its width the slot's.
   const capsule = !!user && !mini && !!frameArtOf(frameId);
@@ -203,11 +215,12 @@ export function Seat({
     () => (speaking && pictured ? (disc: number) => <VoiceWave wave={wave} size={disc} color={voice} level={level} still={still} inside /> : undefined),
     [speaking, pictured, wave, voice, level, still],
   );
+  // A capsule may use the slot's edge air (1 px each side instead of 3), so a framed name is cut only 2 px sooner than a plain one.
+  const line = nameRow({ slot: slotWidth, pad: capsule ? 2 + 2 * CAPSULE_PAD : 6, mark: mark + 3, host: !!host, staff: !!user && !!staff, rank: !!user && !!rank?.badge, tick });
   const name = {
     fontSize: nameSize(size),
     lineHeight: nameLine(size),
-    // A capsule may use the slot's edge air (1 px each side instead of 3), so a framed name is cut only 2 px sooner than a plain one.
-    maxWidth: Math.max(24, (slotWidth ? slotWidth - (capsule ? 2 + 2 * CAPSULE_PAD : 6) : 64) - marks),
+    maxWidth: line.width,
   };
   // An empty or locked seat is the pouf in the room's seat color (a pending invite keeps the gold bubble); the host's
   // own photo sits in the gold host frame unless they wear a VIP or shop frame.
@@ -222,7 +235,7 @@ export function Seat({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onPress(index)}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
       accessibilityRole="button"
@@ -295,7 +308,7 @@ export function Seat({
               <Ionicons name={modMuted ? 'mic-off' : 'mic-off-outline'} size={10} color="#fff" />
             </View>
           )}
-          {reaction && user && <SeatReaction key={reaction.key} emoji={reaction.emoji} art={reaction.art} pre={reaction.pre} badge={reaction.badge} badgeAt={reaction.badgeAt} ms={reaction.ms} size={size} still={still} />}
+          {reactions && user && userId && <SeatReactionOf reactions={reactions} userId={userId} size={size} room={slotWidth} still={still} />}
         </Animated.View>
         {mini ? (
           // Küçült: only the mic's number (the host's crown, a staff member's mark), so the strip stays one short line per row.
@@ -303,12 +316,12 @@ export function Seat({
         ) : (
           <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3 }, capsule && styles.nameCapsule]}>
             {host && <Icon3D name="crown" size={mark} />}
-            {user && <RoleIcon mark={staff} size={mark} />}
+            {user && line.staff && <RoleIcon mark={staff} size={mark} />}
             {/* Not scaled with the phone's text size: the stage is fitted to this line's height (lib/seat-fit nameLine). */}
             <Text style={[styles.seatName, name, !user && { color: colors.textDim, fontWeight: '500' }]} numberOfLines={1} maxFontSizeMultiplier={1}>
               {user ? user.name : invitee && !locked ? 'Davet' : `${index + 1}`}
             </Text>
-            {user && rank?.badge && <RankBadge tier={rank.tier} size={mark} />}
+            {line.rank && rank && <RankBadge tier={rank.tier} size={mark} />}
             {tick && <VerifiedBadge size={11} />}
           </View>
         )}
@@ -320,10 +333,40 @@ export function Seat({
         )}
       </Animated.View>
       {/* Last, so the knot of the line from the seat before is over both frames (lib/bond-link). */}
-      {user && bondKnot && !mini && <BondKnot bond={bondKnot.bond} size={size} gap={bondKnot.gap} />}
+      {user && bondKnot && !mini && <BondKnot bond={bondKnot.bond} size={size} gap={bondKnot.gap} right={userId} talkers={talkers} />}
     </Pressable>
   );
 }
+
+/** The same values, small objects included (a bond's link, a Rütbe look): a new object with the same words is the same. */
+const same = (a: unknown, b: unknown, depth = 2): boolean => {
+  if (Object.is(a, b)) return true;
+  if (!depth || typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => same(x[k], y[k], depth - 1));
+};
+const SEAT_OBJECTS = new Set(['rank', 'staff', 'bondLink', 'bondKnot']);
+
+/**
+ * A mic of the room. The room draws itself again on every message, gift and opened sheet; a seat whose own values are
+ * the same isn't drawn again with it (25 framed faces each time was most of a busy room's work). What a seat shows of
+ * its person comes from the app's people list, not from its props: `seatFace` puts it in the props (`face`).
+ */
+export const Seat = memo(SeatView, (a, b) => {
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+  for (const k of keys) if (!(SEAT_OBJECTS.has(k) ? same(x[k], y[k], 3) : Object.is(x[k], y[k]))) return false;
+  return true;
+});
+/** What a seat shows of its person (name, photo, tick, ring colour) in one value: the seat is drawn again when it changes. */
+export const seatFace = (userId: string | null): string => {
+  if (!userId) return '';
+  const u = userById(userId);
+  return [u.name, u.avatar, u.verified, u.gender, u.showGender].join('|');
+};
 
 /** Big gifts get a stronger (still short) bump. */
 const BIG_PK_GIFT = 1_000;
@@ -386,9 +429,19 @@ export function PkPoints({ value, still, width = 64, cilve }: { value: number; s
 /**
  * `pre`: pictures that flash by before `emoji` settles (the die tumbling, Taş Kağıt Makas shuffling its hands). `badge`:
  * a short result under the picture (the dice's number, the hand's name), shown `badgeAt` ms in. `ms`: how long it all
- * stays. `art`: a Hareketli item's picture (lib/animations), drawn instead of `emoji` (then its name).
+ * stays. `loop`: a Sahne one repeats meanwhile (a duet waiting for its answer). `art`: a Hareketli item's picture (lib/animations), drawn instead of `emoji` (then its name).
  */
-export type SeatReactionData = { emoji: string; key: number; art?: Asset; pre?: string[]; badge?: string; badgeAt?: number; ms?: number };
+export type SeatReactionData = { emoji: string; key: number; art?: Asset; pre?: string[]; badge?: string; badgeAt?: number; ms?: number; loop?: boolean };
+/** The emoji playing over the mics now, by user id; a new `key` restarts the animation. */
+export type SeatReactions = Cell<Record<string, SeatReactionData>>;
+/** One person's emoji, drawn alone as it comes and goes (not their whole mic). */
+export function SeatReactionOf({ reactions, userId, ...at }: { reactions: SeatReactions; userId: string; size: number; room?: number; still?: boolean }) {
+  const r = useCell(
+    reactions,
+    useCallback((all: Record<string, SeatReactionData>) => all[userId], [userId]),
+  );
+  return r ? <SeatReaction key={r.key} emoji={r.emoji} art={r.art} pre={r.pre} badge={r.badge} badgeAt={r.badgeAt} ms={r.ms} loop={r.loop} {...at} /> : null;
+}
 /** The pop-in and three beats of a seat reaction; anything longer is held on the avatar before it fades. */
 const BEAT_MS = 2600;
 /** How long a seat reaction stays: the beats plus two seconds held on the avatar (the owner asked for 2 s more). */
@@ -400,9 +453,9 @@ const SHUFFLE_STEP_MS = 170;
 /**
  * An emoji over a seated person's avatar (seat reaction): it pops in, beats a few times, then fades. A sticker or a
  * Hareketli picture covers the photo and stays on it; an animated sticker (the Emoji tab) plays over and over instead
- * of beating. A plain emoji is smaller and rises as it goes.
+ * of beating; a Sahne one plays once. Sahne and Penguen are the largest. A plain emoji is smaller and rises as it goes.
  */
-export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0, ms = REACTION_MS }: { emoji: string; size: number; still?: boolean } & Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms'>) {
+export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0, ms = REACTION_MS, loop, room }: { emoji: string; size: number; still?: boolean; room?: number } & Pick<SeatReactionData, 'art' | 'pre' | 'badge' | 'badgeAt' | 'ms' | 'loop'>) {
   // The shuffle before the result: one picture after another, then `emoji` (reduced motion shows the result at once).
   const shuffle = still ? 0 : (pre?.length ?? 0);
   const [step, setStep] = useState(0);
@@ -422,6 +475,9 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
   const id = art ? null : stickerIdOf(emoji);
   const cover = !!art || !!id;
   const moving = !!id && isAnimatedSticker(id);
+  // Sahne and Penguen stand on the mic, larger than the photo, but inside its own slot: two neighbours never overlap (owners, 2 Dec 2026).
+  const stage = isBigArt(id);
+  const stageSize = Math.round(Math.min(size * 1.4, room ?? size * 1.3));
   const [v] = useState(() => new Animated.Value(still ? 1 : 0));
   useEffect(() => {
     if (still) {
@@ -453,14 +509,15 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
       accessibilityLabel={`Emoji: ${emoji}`}
       style={{
         position: 'absolute',
-        width: size * 1.2,
-        height: size * 1.2,
+        width: stage ? stageSize : size * 1.2,
+        height: stage ? stageSize : size * 1.2,
+        ...(stage ? { bottom: -2 } : null),
         alignItems: 'center',
         justifyContent: 'center',
         opacity: v.interpolate({ inputRange: [0, 0.2, 1, 1.15, 1.7, 2], outputRange: [0, 1, 1, 1, 1, 0] }),
         transform: [
           { scale: v.interpolate({ inputRange: [0, 1, 1.15, 2], outputRange: [0.2, 1, 1.12, cover ? 1.06 : 1.3] }) },
-          { rotate: v.interpolate({ inputRange: [0, 1, 1.15, 2], outputRange: ['-20deg', '0deg', '8deg', '0deg'] }) },
+          { rotate: v.interpolate({ inputRange: [0, 1, 1.15, 2], outputRange: [stage ? '0deg' : '-20deg', '0deg', '8deg', '0deg'] }) },
           { translateY: v.interpolate({ inputRange: [0, 1, 1.15, 2], outputRange: [size * 0.3, 0, -2, cover ? 0 : -size * 0.35] }) },
         ],
       }}
@@ -469,7 +526,7 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
         <AssetView asset={art} size={size * 1.12} />
       ) : (
         // A new picture is a new player (each step of a shuffle, then the result), so the result always draws and plays.
-        <ReactionArt key={shown} emoji={shown} size={size * (cover ? 1.12 : 0.95)} play={still ? 'still' : 'loop'} />
+        <ReactionArt key={shown} emoji={shown} size={stage ? stageSize : size * (cover ? 1.12 : 0.95)} play={still ? 'still' : loop ? 'loop' : isStageSticker(id) ? 'once' : 'loop'} />
       )}
       {badge && badgeOn && (
         <View style={[styles.resultBadge, { bottom: -size * 0.06 }]} accessibilityLabel={`Sonuç: ${badge}`}>
@@ -483,18 +540,34 @@ export function SeatReaction({ emoji, art, size, still, pre, badge, badgeAt = 0,
 }
 
 /**
+ * Who a chat line shows, as this phone knows them now. They go to ChatLine as its own values, so a line is drawn again
+ * when a name or photo changes, and only then.
+ */
+type LinePeople = { name?: string; photo?: string; vip?: boolean; to?: string };
+export function linePeople(msg: ChatMsg): LinePeople {
+  const g = msg.gift;
+  if (g) {
+    const from = userById(g.fromId);
+    return { name: from.name, photo: from.avatar, to: g.toIds.length > 1 ? `${g.toIds.length} kişiye` : userById(g.toIds[0]).name };
+  }
+  if (msg.bot || msg.system || msg.kind === 'gift') return {};
+  const u = userById(msg.userId!);
+  return { name: u.name, photo: u.avatar, vip: u.vip };
+}
+
+/**
  * A chat line while typing in the room (components/room/chat-feed): the writer and the text on one short line, so a
  * few of the last ones fit between the Balkon bar and the field over the keyboard.
  */
-function CompactLine({ msg }: { msg: ChatMsg }) {
+function CompactLine({ msg, name, to }: { msg: ChatMsg } & LinePeople) {
   const g = msg.gift;
   const [who, text, tone] = msg.bot
     ? ['BOT', msg.text, colors.textDim]
     : g
-      ? [userById(g.fromId).name, `→ ${g.toIds.length > 1 ? `${g.toIds.length} kişiye` : userById(g.toIds[0]).name} ${g.name}${g.count > 1 ? ` ×${g.count}` : ''}`, colors.gold]
+      ? [name, `→ ${to} ${g.name}${g.count > 1 ? ` ×${g.count}` : ''}`, colors.gold]
       : msg.system
         ? [msg.notice ? 'SimilarClub' : null, msg.text, colors.gold]
-        : [userById(msg.userId!).name, messagePreview(msg.text), msg.userId === 'me' ? colors.gold : '#FFC2DC'];
+        : [name, messagePreview(msg.text), msg.userId === 'me' ? colors.gold : '#FFC2DC'];
   return (
     <Text style={[styles.compactLine, msg.system && !msg.notice && { color: '#B9C7DE' }]} numberOfLines={1}>
       {who ? <Text style={[styles.compactWho, { color: tone }]}>{who}: </Text> : null}
@@ -503,8 +576,13 @@ function CompactLine({ msg }: { msg: ChatMsg }) {
   );
 }
 
-export function ChatLine({
+/** One line of the chat. A new line shifts the others in the list: each is drawn again only when its own values change. */
+export const ChatLine = memo(function ChatLine({
   msg,
+  name = '',
+  photo,
+  vip,
+  to,
   bubbleId,
   bubbleOf,
   bond,
@@ -540,8 +618,10 @@ export function ChatLine({
   translation?: { text: string | null; original: boolean };
   /** "Çevir" under someone else's line (my Rütbe gives the right); a second tap switches original / translation. */
   onTranslate?: (msg: ChatMsg) => void;
-}) {
-  if (compact) return <CompactLine msg={msg} />;
+} & LinePeople) {
+  // Bubbles, stickers and gift pictures come from the live catalog.
+  useLiveCatalog();
+  if (compact) return <CompactLine msg={msg} name={name} to={to} />;
   if (msg.bot) {
     return (
       <View style={styles.botMsg}>
@@ -553,14 +633,13 @@ export function ChatLine({
   }
   if (msg.kind === 'gift' || msg.gift) {
     const g = msg.gift;
-    const to = g ? (g.toIds.length > 1 ? `${g.toIds.length} kişiye` : userById(g.toIds[0]).name) : '';
     return (
-      <View style={styles.giftMsg} accessibilityLabel={g ? `Hediye: ${userById(g.fromId).name}, ${to} ${g.name} ${g.count} adet` : msg.text}>
+      <View style={styles.giftMsg} accessibilityLabel={g ? `Hediye: ${name}, ${to} ${g.name} ${g.count} adet` : msg.text}>
         {g ? (
           <>
-            <Avatar uri={userById(g.fromId).avatar} size={22} />
+            <Avatar uri={photo} size={22} />
             <Text style={styles.giftText}>
-              <Text style={styles.giftName}>{userById(g.fromId).name}</Text>
+              <Text style={styles.giftName}>{name}</Text>
               <Text style={{ color: colors.textDim }}> → </Text>
               <Text style={styles.giftName}>{to}</Text>
               {giftArtOf(g.giftId) ? `  ${g.name}` : `  ${g.emoji} ${g.name}`}
@@ -594,10 +673,10 @@ export function ChatLine({
       </View>
     );
   }
-  const u = userById(msg.userId!);
   const bubble = msg.userId === 'me' ? cosmeticById(bubbleId) : msg.userId && !msg.system && !msg.bot && bubbleOf ? cosmeticById(bubbleOf(msg.userId)) : undefined;
   // One the team added (Yönetim › Mağaza): its colours or picture, and its text colour.
   const shopLook = bubble?.remote?.bubble;
+  const dress = shopDressOf(bubble?.id);
   const nameColor = msg.userId === 'me' ? colors.gold : '#FFC2DC';
   const rank = msg.userId && rankOf ? rankOf(msg.userId) : null;
   const stickers = stickersOf(msg.text);
@@ -625,6 +704,10 @@ export function ChatLine({
     <ShopBubble look={shopLook} style={styles.chatBubble}>
       {body}
     </ShopBubble>
+  ) : dress ? (
+    <DressedBubble dress={dress} style={styles.chatBubble}>
+      {body}
+    </DressedBubble>
   ) : bubble?.color ? (
     <LinearGradient colors={bubble.color} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.chatBubble}>
       {body}
@@ -636,22 +719,22 @@ export function ChatLine({
   );
   const who = msg.userId !== 'me' && onPerson ? () => onPerson(msg.userId!) : undefined;
   const line = (
-    <View style={styles.chatLine} accessibilityLabel={`${u.name}${mentionsMe ? ', senden bahsetti' : ''}: ${messagePreview(msg.text)}`}>
-      <Pressable onPress={who} disabled={!who} hitSlop={4} accessibilityRole={who ? 'button' : undefined} accessibilityLabel={who ? `${u.name} kişi kartı` : undefined}>
-        <Avatar uri={u.avatar} size={28} />
+    <View style={styles.chatLine} accessibilityLabel={`${name}${mentionsMe ? ', senden bahsetti' : ''}: ${messagePreview(msg.text)}`}>
+      <Pressable onPress={who} disabled={!who} hitSlop={4} accessibilityRole={who ? 'button' : undefined} accessibilityLabel={who ? `${name} kişi kartı` : undefined}>
+        <Avatar uri={photo} size={28} />
       </Pressable>
       <View style={{ flexShrink: 1, gap: 2 }}>
         <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} onPress={who} disabled={!who}>
           {rank?.style ? (
             <RankName style={[styles.chatName, { color: nameColor }]} styleKey={rank.style} tier={rank.tier}>
-              {u.name}
+              {name}
             </RankName>
           ) : (
             <Text style={[styles.chatName, { color: nameColor }]} numberOfLines={1}>
-              {u.name}
+              {name}
             </Text>
           )}
-          {u.vip && <Text style={styles.chatVip}>VIP</Text>}
+          {vip && <Text style={styles.chatVip}>VIP</Text>}
           {rank?.badge && <RankBadge tier={rank.tier} size={14} />}
           {bond && <BondChip bond={bond} />}
           {mentionsMe && <Text style={styles.chatMentionTag}>senden bahsetti</Text>}
@@ -678,7 +761,7 @@ export function ChatLine({
       </Pressable>
     </View>
   );
-}
+});
 
 /**
  * Every round button in the room's bottom bar (menu, messages, mic, room sound, gift) is this big; a little smaller on

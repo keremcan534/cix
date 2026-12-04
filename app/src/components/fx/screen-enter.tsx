@@ -8,8 +8,12 @@ import { Animated, Easing, Platform, View } from 'react-native';
 
 import { isDarkRoute } from '@/components/fx/dark-routes';
 import { oneOnOneOpen } from '@/lib/live';
-import { useSettings } from '@/store';
+import { MotionScope } from '@/lib/motion-scope';
+import { HoldApp, useSettings } from '@/store';
 import { ThemeScope, themes, useTheme } from '@/theme';
+
+/** These keep working while something is in front of them (a call counts its minutes, a room's own page waits for it). */
+const NEVER_HELD = new Set(['arama/[id]', 'tanis', 'oda/[id]']);
 
 export function ScreenEnter({ children }: { children: ReactNode }) {
   const settings = useSettings();
@@ -31,9 +35,14 @@ export function ScreenEnter({ children }: { children: ReactNode }) {
   const translateX = t.interpolate({ inputRange: [0, 1], outputRange: [28, 0] });
   return (
     <ThemeScope scheme={scheme}>
-      <View style={{ flex: 1, backgroundColor: themes[scheme].colors.bg }}>
-        {still ? children : <Animated.View style={{ flex: 1, opacity: t, transform: [{ translateX }] }}>{children}</Animated.View>}
-      </View>
+      {/* A screen left behind keeps its views: its ornaments rest, and it isn't drawn again, until it is in front. */}
+      <MotionScope on={focused}>
+        <HoldApp on={!focused && !NEVER_HELD.has(route.name)}>
+          <View style={{ flex: 1, backgroundColor: themes[scheme].colors.bg }}>
+            {still ? children : <Animated.View style={{ flex: 1, opacity: t, transform: [{ translateX }] }}>{children}</Animated.View>}
+          </View>
+        </HoldApp>
+      </MotionScope>
       {ownBar && <StatusBar style="light" />}
     </ThemeScope>
   );

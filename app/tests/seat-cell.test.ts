@@ -129,8 +129,17 @@ describe('Koltuk çerçeveleri', () => {
       }
     }
     // The one picture the cell leaves short: the gold crown (the tallest crown and the smallest hole) gets its photo
-    // drawn a pixel or so smaller (under 3%) rather than cut.
-    assert.deepEqual(shrunk, ['fr-crown-gold, 360 px, sırada 5: 50.8/52', 'fr-crown-gold, 390 px, sırada 5: 50.8/52', 'fr-crown-gold, 390 px, sırada 6: 47.4/48']);
+    // drawn a pixel or so smaller (under 3%) rather than cut; Dük's frame (crown, wings and lions) up to 12% smaller.
+    assert.deepEqual(shrunk, [
+      'fr-crown-gold, 360 px, sırada 5: 50.8/52',
+      'fr-rutbe-5, 360 px, sırada 5: 46.7/52',
+      'fr-rutbe-5, 360 px, sırada 6: 38.7/43',
+      'fr-crown-gold, 390 px, sırada 5: 50.8/52',
+      'fr-rutbe-5, 390 px, sırada 5: 51.1/52',
+      'fr-crown-gold, 390 px, sırada 6: 47.4/48',
+      'fr-rutbe-3, 390 px, sırada 6: 47.1/48',
+      'fr-rutbe-5, 390 px, sırada 6: 42.3/48',
+    ]);
   });
 
   test('her koltuk boyunda çerçeve hücrede kalır; sığmayanda önce halka biner, sonra fotoğraf en çok %80’e küçülür, sonra durur, kesim yalnız en son', () => {
@@ -255,7 +264,7 @@ describe('Koltuk çerçeveleri', () => {
     // The name's line keeps its height (lib/seat-fit nameLine); a capsule uses the slot's edge air, so a framed name
     // is cut only 2 px sooner than a plain one (6-to-a-row: "Zeynep" still fits).
     assert.match(parts, /lineHeight: nameLine\(size\),/);
-    assert.match(parts, /maxWidth: Math\.max\(24, \(slotWidth \? slotWidth - \(capsule \? 2 \+ 2 \* CAPSULE_PAD : 6\) : 64\) - marks\)/);
+    assert.match(parts, /nameRow\(\{ slot: slotWidth, pad: capsule \? 2 \+ 2 \* CAPSULE_PAD : 6,/);
     assert.match(parts, /const CAPSULE_PAD = 3;/);
   });
 });

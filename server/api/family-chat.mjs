@@ -310,7 +310,8 @@ export const familyChatRoutes = {
       await logFamily(c, id, 'muted', { actor: me.id, target: who, detail: { hours, reason }, scope: 'manage' });
       return { until: r.rows[0].until, name: f.name };
     });
-    notify([who], { title: out.name, body: `Aile sohbetinde ${timeText(out.until)}’e kadar susturuldun${reason ? `. Gerekçe: ${reason}` : ''}`, data: { type: 'family_chat', family: String(id) } });
+    // A sanction is never muted like the chat itself (kind 'family_status' is required); data.type stays for older apps.
+    notify([who], { title: out.name, body: `Aile sohbetinde ${timeText(out.until)}’e kadar susturuldun${reason ? `. Gerekçe: ${reason}` : ''}`, data: { type: 'family_chat', family: String(id) }, kind: 'family_status' });
     return { until: iso(out.until) };
   },
 
@@ -319,9 +320,22 @@ export const familyChatRoutes = {
     const b = await readJson(req);
     const who = userId(b.userId);
     const { id } = await mine(me.id);
+    if (who === me.id) throw new HttpError(403, 'Kendi susturmanı kaldıramazsın; seni susturan ya da Reis kaldırabilir');
     await tx(async (c) => {
       await lockFamily(c, id);
-      await memberIn(c, me.id, id, 'chat');
+      const my = await memberIn(c, me.id, id, 'chat');
+      // Only what I could have given myself: someone below my rank, muted by me or by someone not above me.
+      const m = (
+        await c.query(
+          `SELECT t.rank AS them, x.muted_by, b.rank AS by_rank FROM family_mutes x
+             LEFT JOIN family_members t ON t.family_id = x.family_id AND t.user_id = x.user_id
+             LEFT JOIN family_members b ON b.family_id = x.family_id AND b.user_id = x.muted_by
+            WHERE x.family_id = $1 AND x.user_id = $2`,
+          [id, who],
+        )
+      ).rows[0];
+      if (m && m.them && rankStep(m.them) <= my.step) throw new HttpError(403, 'Bu susturmayı kaldıramazsın: kişinin rütbesi seninkinden aşağıda değil');
+      if (m && m.muted_by !== me.id && m.by_rank && rankStep(m.by_rank) < my.step) throw new HttpError(403, 'Bu susturmayı senden yetkili biri verdi; o ya da daha yetkili biri kaldırabilir');
       const r = await c.query('DELETE FROM family_mutes WHERE family_id = $1 AND user_id = $2', [id, who]);
       if (r.rowCount) await logFamily(c, id, 'unmuted', { actor: me.id, target: who, scope: 'manage' });
     });
