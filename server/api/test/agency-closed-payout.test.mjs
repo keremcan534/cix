@@ -97,4 +97,39 @@ describe('Kapatılan ajansın son ödemesi', () => {
     const [au] = await q("SELECT after FROM agency_audit WHERE action = 'payout.request' AND target_id = $1", [String(p.payout.id)]);
     assert.equal(au.after.closedAgency, true);
   });
+
+  test('kapatılan ajansın sonradan geri alınan kazancı son ödemeden düşülür; talepten sonra gelen geri alım onayı durdurur', async () => {
+    const dOwner = await account('Dördüncü sahip');
+    const D = ok(await admin.post('/api/admin/agency/create', { name: `Sahte ${rnd(3)}`, owner: dOwner.id })).agency;
+    const star = await account('Yayıncı Üç', 'Kadın');
+    const code = (await q('SELECT code FROM agencies WHERE id = $1', [D.id]))[0].code;
+    ok(await star.post('/api/agency/join', { code, method: 'code' }));
+    // Three incomes in the month the setup closed (600 + 300 + 300 at 30 %).
+    const ks = [];
+    for (const diamonds of [2000, 1000, 1000]) ks.push(ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds, ref: ref() }), 'gelir').commission);
+    ok(await admin.post('/api/admin/agency/status', { id: D.id, status: 'closed', reason: 'Sahte gelir' }));
+    // From now on weekly periods: the reversals land in this week's period, still open.
+    ok(await admin.post('/api/admin/agency/settings', { key: 'commission_period', value: 'week', reason: 'Test' }));
+    ok(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: ks[1].id, reason: 'Sahte gelir' }));
+    const me = ok(await dOwner.get('/api/agency/me')).closedAgencies[0];
+    assert.deepEqual([me.available, me.calculating], [1200, -300]);
+    // The request nets the open period's −300 in: 900, not 1.200.
+    const p1 = ok(await dOwner.post('/api/agency/payouts/request', { id: D.id, currency: 'USD', ref: ref() })).payout;
+    assert.equal(p1.amount, 900);
+    assert.deepEqual(ok(await dOwner.get(`/api/agency/payouts?id=${D.id}`)).balances.calculating, 0);
+    // Another reversal while it waits: neither approved nor paid as asked.
+    ok(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: ks[2].id, reason: 'Sahte gelir' }));
+    const debt = refused(await admin.post('/api/admin/agency/payouts/decide', { payoutId: p1.id, action: 'approve' }), 409, 'geri alım var');
+    assert.deepEqual([debt.code, debt.debt], ['closed_agency_debt', -300]);
+    ok(await admin.post('/api/admin/agency/payouts/decide', { payoutId: p1.id, action: 'reject', note: 'Geri alım düşülsün' }));
+    const p2 = ok(await dOwner.post('/api/agency/payouts/request', { id: D.id, currency: 'USD', ref: ref() })).payout;
+    assert.equal(p2.amount, 600, 'yalnız gerçek gelir');
+    ok(await admin.post('/api/admin/agency/payouts/decide', { payoutId: p2.id, action: 'approve' }));
+    ok(await admin2.post('/api/admin/agency/payouts/decide', { payoutId: p2.id, action: 'pay', paymentRef: 'BANKA-K2' }));
+    const b = ok(await dOwner.get(`/api/agency/payouts?id=${D.id}`)).balances;
+    assert.deepEqual([b.available, b.calculating, b.paid], [0, 0, 600]);
+    // Everything netted to nothing: a request with only reversals left is refused.
+    refused(await dOwner.post('/api/agency/payouts/request', { id: D.id, currency: 'USD', ref: ref() }), 409, 'kalmadı');
+    ok(await admin.post('/api/admin/agency/settings', { key: 'commission_period', value: 'month', reason: 'Test' }));
+  });
 });

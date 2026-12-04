@@ -1,8 +1,8 @@
-// Which agency's commission Gelir's "Ajans komisyonu" card shows (components/agency-payout-card.tsx), from GET
+// Which agencies' commission Gelir's "Ajans komisyonu" cards show (components/agency-payout-card.tsx), from GET
 // /api/agency/me: an agency I own, else one whose team gave me the right to ask for payouts (approved or suspended),
-// else a closed agency of mine that still has money to pay (closedAgencies, server agency.mjs: its owner asks for
-// the last payout, with no minimum). Pure and defensive: an older server sends no closedAgencies, a malformed entry
-// is left out.
+// and next to it every closed agency of mine that still has money to pay (closedAgencies, server agency.mjs: its owner
+// asks for the last payout, with no minimum), so an open agency never hides a closed one's balance. Pure and
+// defensive: an older server sends no closedAgencies, a malformed or repeated entry is left out.
 
 export type PayoutPickAgency = { id: string; name: string; status: string; viewer?: string | null; perms?: string[] };
 export type ClosedAgency = { id: string; name: string; status: 'closed'; available: number; calculating: number; openPayout: boolean };
@@ -22,14 +22,24 @@ export function parseClosedAgencies(v: unknown): ClosedAgency[] {
   return out;
 }
 
-export function pickPayoutAgency(me: { agencies?: PayoutPickAgency[]; closedAgencies?: unknown } | null): PayoutPick | null {
-  if (!me) return null;
+type MeLike = { agencies?: PayoutPickAgency[]; closedAgencies?: unknown } | null;
+
+/** Every card to show: the open agency first (if any), then each closed agency with money left. */
+export function pickPayoutAgencies(me: MeLike): PayoutPick[] {
+  if (!me) return [];
   const list = Array.isArray(me.agencies) ? me.agencies : [];
   const ok = (a: PayoutPickAgency) => (a.status === 'approved' || a.status === 'suspended') && (a.viewer === 'owner' || (a.viewer === 'staff' && !!a.perms?.includes('payouts.request')));
   const open = list.find((a) => a.viewer === 'owner' && ok(a)) ?? list.find(ok);
-  if (open) return { id: open.id, name: open.name, status: open.status, closed: false };
-  const closed = parseClosedAgencies(me.closedAgencies)[0];
-  return closed ? { id: closed.id, name: closed.name, status: 'closed', closed: true } : null;
+  const out: PayoutPick[] = open ? [{ id: open.id, name: open.name, status: open.status, closed: false }] : [];
+  for (const c of parseClosedAgencies(me.closedAgencies)) {
+    if (!out.some((p) => p.id === c.id)) out.push({ id: c.id, name: c.name, status: 'closed', closed: true });
+  }
+  return out;
+}
+
+/** The first card (the open agency, else a closed one). */
+export function pickPayoutAgency(me: MeLike): PayoutPick | null {
+  return pickPayoutAgencies(me)[0] ?? null;
 }
 
 /** Whether the card's button asks: an open agency needs its minimum, a closed one anything left (no minimum). */

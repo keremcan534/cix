@@ -8,7 +8,7 @@ import { Pressable, View } from 'react-native';
 import { Text } from '@/components/text';
 import { Button, Card } from '@/components/ui';
 import { agencyNet, fmtD, fmtDate, fmtUsd, runAction, usdOf, type Me } from '@/lib/agency-net';
-import { canAskPayout, pickPayoutAgency, type PayoutPick } from '@/lib/agency-payout-pick';
+import { canAskPayout, pickPayoutAgency, pickPayoutAgencies, type PayoutPick } from '@/lib/agency-payout-pick';
 import { liveMode } from '@/lib/live';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -20,10 +20,34 @@ export function payoutAgencyOf(me: Me | null) {
   return pickPayoutAgency(me);
 }
 
+/** One card per agency: the open one, and each closed agency of mine with money left (its last payout). */
 export function AgencyPayoutCard() {
+  const [picks, setPicks] = useState<PayoutPick[]>([]);
+  useEffect(() => {
+    if (!liveMode()) return;
+    let alive = true;
+    agencyNet
+      .me()
+      .then((m) => {
+        if (alive) setPicks(pickPayoutAgencies(m));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return (
+    <>
+      {picks.map((p) => (
+        <OnePayoutCard key={p.id} agency={p} />
+      ))}
+    </>
+  );
+}
+
+function OnePayoutCard({ agency }: { agency: PayoutPick }) {
   const s = useStyles();
   const { colors } = useTheme();
-  const [agency, setAgency] = useState<PayoutPick | null>(null);
   const [d, setD] = useState<Payouts | null>(null);
   const [currency, setCurrency] = useState('');
   const load = (id: string) =>
@@ -32,22 +56,9 @@ export function AgencyPayoutCard() {
       .then(setD)
       .catch(() => {});
   useEffect(() => {
-    if (!liveMode()) return;
-    let alive = true;
-    agencyNet
-      .me()
-      .then((m) => {
-        const a = payoutAgencyOf(m);
-        if (!alive || !a) return;
-        setAgency(a);
-        void load(a.id);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
-  if (!agency || !d) return null;
+    void load(agency.id);
+  }, [agency.id]);
+  if (!d) return null;
   const cur = currency || d.policy.currencies[0] || 'USD';
   const enough = canAskPayout(agency, d.balances.available, d.policy.min_diamonds);
   const open = d.payouts.filter((p) => p.status === 'pending' || p.status === 'approved').slice(0, 3);

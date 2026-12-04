@@ -97,4 +97,28 @@ describe('Ajans merkezi: BD ataması ve iki kişili ödeme onayı', () => {
     refused(await call('POST', '/api/admin/agency/payouts/decide', { payoutId: Number(p.id), action: 'pay', paymentRef: 'BANKA-T1' }, admin.session), 403, 'onaylayan');
     ok(await call('POST', '/api/admin/agency/payouts/decide', { payoutId: Number(p.id), action: 'pay', paymentRef: 'BANKA-T1' }, admin2.session), 'başkası öder');
   });
+
+  test('uyarı kapatıldığı andan 24 saat: kapalıyken yapılan başka bir ayar değişikliği yeniden uyarmaz', async () => {
+    const alerted = async () => JSON.stringify(ok(await call('GET', '/api/admin/alerts', null, admin.session))).includes('payout_two_person_off');
+    assert.equal(await alerted(), true, 'az önce kapatıldı');
+    // Two days pass (the policy's rows moved back; the settings' guard is off on this one connection).
+    const c = await h.sql.connect();
+    try {
+      await c.query('SET session_replication_role = replica');
+      await c.query("UPDATE agency_settings SET created_at = created_at - interval '2 days' WHERE key = 'payout_policy'");
+    } finally {
+      await c.query('RESET session_replication_role');
+      c.release();
+    }
+    assert.equal(await alerted(), false, '24 saat geçti');
+    // The minimum changes while the rule stays off: no new alert.
+    ok(await panel('POST', '/api/admin/agency/settings', { key: 'payout_policy', value: { min_diamonds: 3000 }, reason: 'Alt limit' }, FIN));
+    assert.equal(ok(await call('GET', '/api/admin/agency/settings', null, admin.session)).values.payout_policy.two_person, false);
+    assert.equal(await alerted(), false, 'kapalıyken başka değişiklik');
+    // On and off again: a new switch-off, a new alert.
+    ok(await panel('POST', '/api/admin/agency/settings', { key: 'payout_policy', value: { two_person: true }, reason: 'Yeniden aç' }, FIN));
+    assert.equal(await alerted(), false, 'açık');
+    ok(await panel('POST', '/api/admin/agency/settings', { key: 'payout_policy', value: { two_person: false }, reason: 'Kapat' }, SUPER));
+    assert.equal(await alerted(), true, 'yeniden kapatıldı');
+  });
 });

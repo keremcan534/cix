@@ -33,7 +33,8 @@
 //                       (support-ai.mjs; raise the limit or switch it off in Canlı ayarlar › Destek)
 //   support_ai_failing  Destek's AI is on but paused: the API refused the key, the credit is used up, or calls keep failing
 //   payout_two_person_off  the agency payouts' two-person rule (agency settings payout_policy.two_person) was switched
-//                       off in the last 24 hours: whoever approves a payout may then mark it paid too
+//                       off (from on) in the last 24 hours: whoever approves a payout may then mark it paid too; a
+//                       later save of the policy while it stays off raises nothing again
 //   alerts_error        the checks themselves failed (see the API log)
 //
 // The checks read the last hour of the ledger, so the public answer is computed at most once a minute
@@ -283,10 +284,24 @@ export async function checkAll() {
     const open = Number((await db.query("SELECT count(*) AS n FROM family_suspicions WHERE status = 'open'")).rows[0].n);
     if (open >= guard.alert) add('family_suspicious', `Ailelerde bakılmamış ${open} şüpheli kayıt var`, open, guard.alert);
   }
-  // Agency payouts: the two-person rule (payout_policy.two_person) switched off in the last 24 hours.
-  const pay = (await db.query("SELECT value, set_by, created_at FROM agency_settings WHERE key = 'payout_policy' ORDER BY created_at DESC, id DESC LIMIT 1")).rows[0];
-  if (pay && pay.value?.two_person === false && Date.now() - new Date(pay.created_at).getTime() < 24 * 3600e3)
-    add('payout_two_person_off', 'Ajans ödemelerinde iki kişili onay kapatıldı: onaylayan kişi ödemeyi de işaretleyebilir', null, null, { by: pay.set_by, at: pay.created_at });
+  // Agency payouts: the two-person rule (payout_policy.two_person) switched off in the last 24 hours. The moment it went
+  // from on to off counts, not the last save: another change to the policy while it is off raises nothing again.
+  // Read: the window's rows and the last one before it (on by default when there is none).
+  const pays = (
+    await db.query(
+      `(SELECT id, value, set_by, created_at FROM agency_settings WHERE key = 'payout_policy' AND created_at < now() - interval '24 hours' ORDER BY created_at DESC, id DESC LIMIT 1)
+       UNION ALL (SELECT id, value, set_by, created_at FROM agency_settings WHERE key = 'payout_policy' AND created_at >= now() - interval '24 hours')
+       ORDER BY created_at, id`,
+    )
+  ).rows;
+  const off = (r) => r.value?.two_person === false;
+  if (pays.length && off(pays.at(-1))) {
+    let j = pays.length - 1;
+    while (j > 0 && off(pays[j - 1])) j--;
+    // pays[j] switched it off, unless it is the row from before the window (switched off earlier).
+    if (Date.now() - new Date(pays[j].created_at).getTime() < 24 * 3600e3)
+      add('payout_two_person_off', 'Ajans ödemelerinde iki kişili onay kapatıldı: onaylayan kişi ödemeyi de işaretleyebilir', null, null, { by: pays[j].set_by, at: pays[j].created_at });
+  }
   // Destek's AI stopped while it is switched on: people wait for staff, who may think it answers.
   const ai = await supportAiState();
   if (ai.on && ai.key) {

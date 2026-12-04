@@ -1020,9 +1020,16 @@ export const agencyRoutes = {
       if (await playMoneyOn(c)) throw new HttpError(409, PLAY_PAYOUT);
       const open = await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id]);
       if (open.rowCount) throw new HttpError(409, 'Sonuçlanmamış bir ödeme talebin var');
-      // Only earnings of closed periods that no payout has claimed; claimed in the same statement's lock.
-      const rows = await c.query('SELECT l.id, l.amount FROM agency_ledger l JOIN agency_periods ap ON ap.period = l.period WHERE l.agency_id = $1 AND l.payout_id IS NULL FOR UPDATE OF l', [a.id]);
+      // Only earnings of closed periods that no payout has claimed; claimed in the same statement's lock. A closed agency
+      // earns nothing more to pay back a debt from, so every unclaimed negative row (a reversal written into the open
+      // period, agency-admin.mjs commissions/reverse, agency-levels.mjs correctSettledWeek) is netted into its claim now.
+      const rows = await c.query(
+        `SELECT l.id, l.amount FROM agency_ledger l LEFT JOIN agency_periods ap ON ap.period = l.period
+          WHERE l.agency_id = $1 AND l.payout_id IS NULL AND (ap.period IS NOT NULL OR ($2 AND l.amount < 0)) FOR UPDATE OF l`,
+        [a.id, closed],
+      );
       const total = d4(rows.rows.reduce((s, l) => s + Number(l.amount), 0));
+      if (total <= 0 && closed) throw new HttpError(409, 'Ödenebilir kazanç yok: geri alınan kayıtlar düşülünce ödenecek bir şey kalmıyor');
       if (total <= 0) throw new HttpError(409, 'Ödenebilir kazanç yok (dönem kapanınca ödenebilir olur)');
       if (!closed && total < x.s.payout_policy.min_diamonds) throw new HttpError(409, `Ödeme alt limiti ${x.s.payout_policy.min_diamonds.toLocaleString('tr-TR')} elmas`);
       const p = await c.query('INSERT INTO agency_payouts (agency_id, ref, amount, usd, currency, requested_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [a.id, r0, total, usdOf(total), b.currency, x.u.id]);

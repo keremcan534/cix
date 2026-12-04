@@ -160,6 +160,76 @@ async function payReferral(c, a, week, s, adjustment) {
 }
 
 /**
+ * correctSettledWeek's part for one set of the week's incomes (`set`: SQL with `rv` flagging the reversed ones, and
+ * its values), per period and assistant: what the agency got on them above the new `rate` comes back in a 'reversal'
+ * row (ref `${prefix}:<week>:<period>:<assistant>:<fix>`, `exact` the ref of the week's own row, if any, counted as
+ * booked), the assistant's part of it from their wallet. Only takes back. Returns the signed sums (1/10,000 diamond).
+ */
+async function takeBack(c, { a, k, week, rate, period, note, fix, actor, set, prefix, exact }) {
+  const out = { level: 0, assistant: 0, topups: 0, count: 0 };
+  const groups = (
+    await c.query(
+      `SELECT k.period, al.assistant_id, al.user_id, al.pct, count(*) FILTER (WHERE NOT k.rv) AS n,
+              coalesce(sum(k.base_diamonds) FILTER (WHERE NOT k.rv), 0) AS base,
+              coalesce(sum(k.base_diamonds * round((k.agency_rate + k.transition_rate) * 10000)) FILTER (WHERE NOT k.rv), 0) AS paid
+         FROM (${set.sql}) k
+         LEFT JOIN agency_assistant_ledger al ON al.commission_id = k.id AND al.reverses IS NULL
+        GROUP BY k.period, al.assistant_id, al.user_id, al.pct`,
+      set.vals,
+    )
+  ).rows;
+  for (const g of groups) {
+    const target = Number(g.base) * rate - Number(g.paid);
+    out.topups += target;
+    out.count += Number(g.n);
+    const tag = `${week}:${g.period}:${g.assistant_id ?? 0}`;
+    const booked = (
+      await c.query(
+        `SELECT coalesce(sum(amount) FILTER (WHERE kind IN ('level', 'reversal')), 0) AS level, coalesce(sum(amount) FILTER (WHERE kind = 'assistant'), 0) AS assistant
+           FROM agency_ledger WHERE agency_id = $1 AND (ref = $2 OR starts_with(ref, $3))`,
+        [a.id, exact ? `${exact}:${tag}` : `${prefix}:${tag}:`, `${prefix}:${tag}:`],
+      )
+    ).rows[0];
+    const diff = Math.min(0, target - e4(booked.level));
+    if (diff < 0) {
+      await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, rate, period, note, ref, created_by) VALUES ($1, 'reversal', $2, $3, $4, $5, $6, $7)", [
+        a.id,
+        fmt4(diff),
+        fmt4(rate),
+        period,
+        note,
+        `${prefix}:${tag}:${fix}`,
+        actor,
+      ]);
+      out.level += diff;
+    }
+    // The assistant's part: their share of the new top-up against what the week's rows gave them (negative on the
+    // owner's side).
+    if (!g.assistant_id) continue;
+    const share = Math.trunc((target * Number(g.pct)) / 100) + e4(booked.assistant);
+    if (share >= 0) continue;
+    const own = await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, rate, period, note, ref, created_by) VALUES ($1, 'assistant', $2, $3, $4, $5, $6, $7) RETURNING id", [
+      a.id,
+      fmt4(-share),
+      fmt4(Math.round((rate * Number(g.pct)) / 100)),
+      period,
+      `Asistan payı geri alındı %${g.pct} · haftalık seviye düzeltmesi`.slice(0, 200),
+      `${prefix}:${tag}:${fix}`,
+      actor,
+    ]);
+    const wref = prefix === 'levelfix' ? 'lvfix' : 'lvlate';
+    const wallet = await settleAssistant(c, g.user_id, share, `asistan:${wref}${week}:${a.id}:${g.period}:${g.assistant_id}:${fix}`, { agency: a.id, week, commission: Number(k.id), levelFix: Number(own.rows[0].id) });
+    await c.query(
+      `INSERT INTO agency_assistant_ledger (assistant_id, user_id, agency_id, commission_id, agency_ledger_id, streamer_id, basis, pct, amount, wallet, period)
+       VALUES ($1, $2, $3, NULL, $4, NULL, $5, $6, $7, $8, $9)`,
+      [g.assistant_id, g.user_id, a.id, own.rows[0].id, fmt4(diff), g.pct, fmt4(share), wallet, period],
+    );
+    out.assistant += share;
+  }
+  return out;
+}
+
+/**
  * The centre reversed commission `k` (agency-admin.mjs commissions/reverse) after its week was settled. What that
  * week paid because of it comes back, in rows of the current `period` (append-only: nothing settled is edited in
  * the ledgers; one ref per reversed commission). The week's level is worked out again without the reversed
@@ -167,8 +237,9 @@ async function payReferral(c, a, week, s, adjustment) {
  * settled one. Each income that waited on the week (level_week) then gets the new level's top-up: the difference
  * goes in as a 'reversal' row, the agency assistant's part of it back from their wallet (an 'assistant' row and
  * settleAssistant), the BD's part as a negative bd_ledger row; the referral parent's share of the week (payReferral)
- * comes down to that of the week without the reversed commissions. Only takes back. An income of the week
- * calculated after it closed (written at the settled rate) is left as it is. Returns what moved (diamonds, signed)
+ * comes down to that of the week without the reversed commissions. An income of the week calculated after it closed
+ * (written at the settled rate) gives back the difference to the new rate the same way (agency, assistant, BD).
+ * Only takes back. Returns what moved (diamonds, signed)
  * for the audit; null while the week is open (its close leaves the reversed commission out by itself).
  */
 export async function correctSettledWeek(c, k, period, reason, actor) {
@@ -188,91 +259,54 @@ export async function correctSettledWeek(c, k, period, reason, actor) {
   const rate = lower ? e4(lower.level.rate) : was;
   const fix = String(k.id);
   const out = { week, rateBefore: was / 1e4, rateAfter: rate / 1e4, level: 0, assistant: 0, bd: 0, referral: 0 };
-  // The week's incomes with the reversed ones flagged, grouped as settleAgency grouped them (period, assistant).
-  const inWeek = `SELECT k.*, k.id IN (${reversedCommissionsSql('$1')}) AS rv FROM agency_commissions k WHERE k.agency_id = $1 AND k.level_week = $2`;
+  const note = `Ters kayıt: haftalık seviye düzeltmesi · ${weekText(week)} · ${reason}`.slice(0, 200);
   const sums = `coalesce(sum(k.base_diamonds) FILTER (WHERE NOT k.rv), 0) AS base,
                 coalesce(sum(k.base_diamonds * round((k.agency_rate + k.transition_rate) * 10000)) FILTER (WHERE NOT k.rv), 0) AS paid`;
-  const groups = (
-    await c.query(
-      `SELECT k.period, al.assistant_id, al.user_id, al.pct, ${sums}
-         FROM (${inWeek}) k
-         LEFT JOIN agency_assistant_ledger al ON al.commission_id = k.id AND al.reverses IS NULL
-        GROUP BY k.period, al.assistant_id, al.user_id, al.pct`,
-      [a.id, week],
-    )
-  ).rows;
-  let topups = 0;
-  const note = `Ters kayıt: haftalık seviye düzeltmesi · ${weekText(week)} · ${reason}`.slice(0, 200);
-  for (const g of groups) {
-    const target = Number(g.base) * rate - Number(g.paid);
-    topups += target;
-    const tag = `${week}:${g.period}:${g.assistant_id ?? 0}`;
-    const booked = (
-      await c.query(
-        `SELECT coalesce(sum(amount) FILTER (WHERE kind IN ('level', 'reversal')), 0) AS level, coalesce(sum(amount) FILTER (WHERE kind = 'assistant'), 0) AS assistant
-           FROM agency_ledger WHERE agency_id = $1 AND (ref = $2 OR starts_with(ref, $3))`,
-        [a.id, `level:${tag}`, `levelfix:${tag}:`],
-      )
-    ).rows[0];
-    const diff = Math.min(0, target - e4(booked.level));
-    if (diff < 0) {
-      await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, rate, period, note, ref, created_by) VALUES ($1, 'reversal', $2, $3, $4, $5, $6, $7)", [
-        a.id,
-        fmt4(diff),
-        fmt4(rate),
-        period,
-        note,
-        `levelfix:${tag}:${fix}`,
-        actor,
-      ]);
-      out.level += diff;
-    }
-    // The assistant's part: their share of the new top-up against what the week's rows gave them (negative on the
-    // owner's side).
-    if (!g.assistant_id) continue;
-    const share = Math.trunc((target * Number(g.pct)) / 100) + e4(booked.assistant);
-    if (share >= 0) continue;
-    const own = await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, rate, period, note, ref, created_by) VALUES ($1, 'assistant', $2, $3, $4, $5, $6, $7) RETURNING id", [
-      a.id,
-      fmt4(-share),
-      fmt4(Math.round((rate * Number(g.pct)) / 100)),
-      period,
-      `Asistan payı geri alındı %${g.pct} · haftalık seviye düzeltmesi`.slice(0, 200),
-      `levelfix:${tag}:${fix}`,
-      actor,
-    ]);
-    const wallet = await settleAssistant(c, g.user_id, share, `asistan:lvfix${week}:${a.id}:${g.period}:${g.assistant_id}:${fix}`, { agency: a.id, week, commission: Number(k.id), levelFix: Number(own.rows[0].id) });
-    await c.query(
-      `INSERT INTO agency_assistant_ledger (assistant_id, user_id, agency_id, commission_id, agency_ledger_id, streamer_id, basis, pct, amount, wallet, period)
-       VALUES ($1, $2, $3, NULL, $4, NULL, $5, $6, $7, $8, $9)`,
-      [g.assistant_id, g.user_id, a.id, own.rows[0].id, fmt4(diff), g.pct, fmt4(share), wallet, period],
-    );
-    out.assistant += share;
-  }
-  // The BD's part of the top-up ('pool' and 'base_plus_pool'), per BD as settleAgency wrote it.
+  // The week's incomes with the reversed ones flagged: those that waited on the week (level_week), grouped as
+  // settleAgency grouped them (period, assistant); and those calculated after it closed (level_week NULL, their ledger
+  // rows written after settled_at): they were written at the settled rate, so a lower level takes the difference
+  // back from them too.
+  const waited = { sql: `SELECT k.*, k.id IN (${reversedCommissionsSql('$1')}) AS rv FROM agency_commissions k WHERE k.agency_id = $1 AND k.level_week = $2`, vals: [a.id, week] };
+  const late = {
+    sql: `SELECT k.*, k.id IN (${reversedCommissionsSql('$1')}) AS rv FROM agency_commissions k
+           WHERE k.agency_id = $1 AND k.level_week IS NULL AND k.occurred_at >= $2 AND k.occurred_at < $3
+             AND EXISTS (SELECT 1 FROM agency_ledger l WHERE l.commission_id = k.id AND l.created_at >= $4)`,
+    vals: [a.id, from, to, w.settled_at],
+  };
+  const one = { a, k, week, rate, period, note, fix, actor };
+  const w1 = await takeBack(c, { ...one, set: waited, prefix: 'levelfix', exact: 'level' });
+  const w2 = await takeBack(c, { ...one, set: late, prefix: 'levellate', exact: null });
+  const topups = w1.topups;
+  out.level = w1.level;
+  out.late = w2.level;
+  out.lateIncomes = w2.count;
+  out.assistant = w1.assistant + w2.assistant;
+  // The BD's part of the top-up ('pool' and 'base_plus_pool'), per BD as settleAgency (or calcEvent) wrote it.
   if (s.bd_policy.rate > 0 && s.bd_policy.basis !== 'base') {
-    const bds = (
-      await c.query(`SELECT b.bd_id, b.agency_id, k.period, ${sums} FROM (${inWeek}) k JOIN bd_ledger b ON b.commission_id = k.id GROUP BY b.bd_id, b.agency_id, k.period`, [
-        a.id,
-        week,
-      ])
-    ).rows;
-    for (const b of bds) {
-      const tag = `level:${week}:${a.id}:${b.bd_id}:${b.period}`;
-      const booked = (await c.query('SELECT coalesce(sum(basis), 0) AS basis, coalesce(sum(amount), 0) AS amount FROM bd_ledger WHERE ref = $1 OR starts_with(ref, $2)', [tag, `${tag}:`])).rows[0];
-      const basis = Number(b.base) * rate - Number(b.paid);
-      const amount = Math.round((basis * e4(s.bd_policy.rate)) / 1e4) - e4(booked.amount);
-      if (amount >= 0) continue;
-      await c.query('INSERT INTO bd_ledger (bd_id, agency_id, commission_id, basis, rate, amount, period, ref) VALUES ($1, $2, NULL, $3, $4, $5, $6, $7)', [
-        b.bd_id,
-        b.agency_id,
-        fmt4(basis - e4(booked.basis)),
-        fmt4(e4(s.bd_policy.rate)),
-        fmt4(amount),
-        period,
-        `${tag}:fix:${fix}`,
-      ]);
-      out.bd += amount;
+    for (const [set, prefix, exact] of [
+      [waited, 'level', true],
+      [late, 'levellate', false],
+    ]) {
+      const bds = (await c.query(`SELECT b.bd_id, b.agency_id, k.period, ${sums} FROM (${set.sql}) k JOIN bd_ledger b ON b.commission_id = k.id GROUP BY b.bd_id, b.agency_id, k.period`, set.vals)).rows;
+      for (const b of bds) {
+        const tag = `${prefix}:${week}:${a.id}:${b.bd_id}:${b.period}`;
+        const booked = (
+          await c.query('SELECT coalesce(sum(basis), 0) AS basis, coalesce(sum(amount), 0) AS amount FROM bd_ledger WHERE ref = $1 OR starts_with(ref, $2)', [exact ? tag : `${tag}:`, `${tag}:`])
+        ).rows[0];
+        const basis = Number(b.base) * rate - Number(b.paid);
+        const amount = Math.round((basis * e4(s.bd_policy.rate)) / 1e4) - e4(booked.amount);
+        if (amount >= 0) continue;
+        await c.query('INSERT INTO bd_ledger (bd_id, agency_id, commission_id, basis, rate, amount, period, ref) VALUES ($1, $2, NULL, $3, $4, $5, $6, $7)', [
+          b.bd_id,
+          b.agency_id,
+          fmt4(basis - e4(booked.basis)),
+          fmt4(e4(s.bd_policy.rate)),
+          fmt4(amount),
+          period,
+          `${tag}:fix:${fix}`,
+        ]);
+        out.bd += amount;
+      }
     }
   }
   // The referral parent's share of the week, if it was paid: that of the week's commission without the reversed
@@ -321,13 +355,16 @@ export async function correctSettledWeek(c, k, period, reason, actor) {
       [a.id, week, fmt4(out.level), l?.key ?? null, l?.name ?? null, l?.shown ?? null, l?.rate ?? null, l?.base ?? null, l?.active ?? null, l?.reason ?? null],
     );
   }
+  // What came off the agency's balance: the top-up of the incomes that waited, and the difference on the late ones.
+  const off = -(out.level + out.late) / 1e4;
+  const lateText = out.late < 0 ? ` Bunun ${fmt(-out.late / 1e4)} elması, hafta kapandıktan sonra hesaplanan gelirlerin eski orandan aldığı fark.` : '';
   if (lower) {
     await c.query('UPDATE agencies SET level_key = $2 WHERE id = $1 AND level_week = $3', [a.id, lower.level.key, week]);
-    await notice(c, a.id, 'tier', `Haftalık seviyen düzeltildi: ${weekText(week)}`, `Ters kaydı yapılan gelir sayılmadan haftanın komisyonu ${pct(lower.level.rate)} oldu. Aradaki fark bakiyenden düşüldü: ${fmt(-out.level / 1e4)} elmas.`);
-  } else if (out.level < 0) {
-    await notice(c, a.id, 'ledger', `Haftalık seviye farkı düzeltildi: ${weekText(week)}`, `Ters kaydı yapılan gelirin seviye farkı bakiyenden düşüldü: ${fmt(-out.level / 1e4)} elmas.`);
+    await notice(c, a.id, 'tier', `Haftalık seviyen düzeltildi: ${weekText(week)}`, `Ters kaydı yapılan gelir sayılmadan haftanın komisyonu ${pct(lower.level.rate)} oldu. Aradaki fark bakiyenden düşüldü: ${fmt(off)} elmas.${lateText}`);
+  } else if (off > 0) {
+    await notice(c, a.id, 'ledger', `Haftalık seviye farkı düzeltildi: ${weekText(week)}`, `Ters kaydı yapılan gelirin seviye farkı bakiyenden düşüldü: ${fmt(off)} elmas.${lateText}`);
   }
-  for (const key of ['level', 'assistant', 'bd', 'referral']) out[key] /= 1e4;
+  for (const key of ['level', 'late', 'assistant', 'bd', 'referral']) out[key] /= 1e4;
   if (lower) out.levelAfter = lower.level.key;
   return out;
 }

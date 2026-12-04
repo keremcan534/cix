@@ -147,12 +147,14 @@ const LEVEL_OF = `CROSS JOIN LATERAL (
 /** What commission `k` gave its agencies in the end: nothing if reversed, else its shares and its week's top-up. */
 const COMMISSION_OF = '(CASE WHEN x.rev THEN 0 ELSE k.agency_amount + k.parent_amount + k.transition_amount + coalesce(x.topup, 0) END)';
 /**
- * The BD's part of commission `k` (after LEVEL_OF): `bd.own`, its row on the commission (nothing once reversed: the
- * reversal writes it back); `bd.topup`, its share of the commission's level top-up, at the rate of the BD's row for
- * that week (agency-levels.mjs, ref level:week:agency:bd:period).
+ * The BD's part of commission `k` (after LEVEL_OF): `bd.own`, its row on the commission (nothing once reversed and
+ * the reversal wrote it back, ref reversal:<commission>:<bd>; a commission reversed before the reversal did that
+ * (Dec 2026) still has the BD's row in bd_ledger, so it still counts, as GET /api/admin/agency/bd sums it);
+ * `bd.topup`, its share of the commission's level top-up, at the rate of the BD's row for that week
+ * (agency-levels.mjs, ref level:week:agency:bd:period).
  */
 const BD_OF = `CROSS JOIN LATERAL (
-    SELECT coalesce(sum(b.amount) FILTER (WHERE NOT x.rev), 0) AS own, coalesce(sum(x.topup * bl.rate) FILTER (WHERE NOT x.rev), 0) AS topup
+    SELECT coalesce(sum(b.amount) FILTER (WHERE NOT x.rev OR NOT EXISTS (SELECT 1 FROM bd_ledger r WHERE r.ref = 'reversal:' || b.commission_id || ':' || b.bd_id)), 0) AS own, coalesce(sum(x.topup * bl.rate) FILTER (WHERE NOT x.rev), 0) AS topup
       FROM bd_ledger b
       LEFT JOIN bd_ledger bl ON x.topup IS NOT NULL AND bl.ref = 'level:' || to_char(k.level_week, 'YYYY-MM-DD') || ':' || k.agency_id || ':' || b.bd_id || ':' || k.period
      WHERE b.commission_id = k.id) bd`;
@@ -903,11 +905,28 @@ export const agencyAdminRoutes = {
         ]);
         return { forced: true, banned: ban };
       };
+      /**
+       * A closed agency's payout while a reversal came in after it was asked for (an unclaimed negative row): the
+       * agency earns nothing more to pay that back from, so it is not approved or paid as asked. Refused: reject it,
+       * and the owner's next request nets the reversal in (agency.mjs payouts/request).
+       */
+      const closedDebt = async () => {
+        if ((await c.query('SELECT status FROM agencies WHERE id = $1', [p.agency_id])).rows[0]?.status !== 'closed') return;
+        // Held against a reversal writing its rows meanwhile (their key check shares the agency's row).
+        await c.query('SELECT 1 FROM agencies WHERE id = $1 FOR NO KEY UPDATE', [p.agency_id]);
+        const r = await c.query('SELECT coalesce(sum(amount), 0) AS debt FROM agency_ledger WHERE agency_id = $1 AND payout_id IS NULL AND amount < 0', [p.agency_id]);
+        const debt = d4(r.rows[0].debt);
+        if (debt < 0)
+          throw Object.assign(new HttpError(409, `Bu kapatılmış ajansın talepten sonra ${(-debt).toLocaleString('tr-TR')} elmaslık geri alınan kaydı var. Talebi reddet; sahibi yeniden istediğinde geri alınan kısım düşülür.`), {
+            extra: { code: 'closed_agency_debt', debt },
+          });
+      };
       switch (b.action) {
         case 'approve': {
           await needPlatform(c, x.acc, 'agencies.payouts.approve', String(p.id));
           if (p.status !== 'pending') throw new HttpError(409, 'Talep onay beklemiyor');
           if (await playMoneyOn(c)) throw new HttpError(409, PLAY_PAYOUT);
+          await closedDebt();
           const forced = await banCheck('onayla');
           await payoutStep(c, p, 'ready', x.u.id, note, forced);
           break;
@@ -920,6 +939,7 @@ export const agencyAdminRoutes = {
           // doesn't let the approver pay it alone).
           const twoPerson = x.s.payout_policy.two_person || (p.approved_at !== null && (await settingsAt(c, p.approved_at)).values.payout_policy.two_person);
           if (twoPerson && p.approved_by === x.u.id) throw new HttpError(403, 'Onaylayan kişi ödendi olarak işaretleyemez (iki kişili onay)');
+          await closedDebt();
           const forced = await banCheck('ödendi işaretle');
           const paymentRef = text(b.paymentRef, 3, 100, 'Ödeme referansı');
           // At the payout rate in effect, which must be the one the panel showed (payUsdTry); else nothing changes.

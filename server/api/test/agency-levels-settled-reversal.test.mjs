@@ -33,7 +33,7 @@ const bdSum = async (bdId) => num((await q('SELECT coalesce(sum(amount), 0) AS n
 const diamondsOf = async (id) => num((await q('SELECT diamonds FROM users WHERE id = $1', [id]))[0].diamonds);
 
 describe('Kapanmış haftanın gelirine ters kayıt', () => {
-  let admin, stranger, P, A, B, helper, bd, s1, s2, b1, b2, legit, fake, bLegit, bFake;
+  let admin, stranger, P, A, B, helper, bd, s1, s2, b1, b2, legit, fake, bLegit, bFake, L, bdL, l1, lFake;
 
   test('kurulum: seviyeler, referans ajans, BD, asistan; hafta kapanır', async () => {
     admin = await account('Merkez', null);
@@ -85,6 +85,18 @@ describe('Kapanmış haftanın gelirine ters kayıt', () => {
     for (const s of [b1, b2]) ok(await s.post('/api/agency/join', { code: code2, method: 'code' }));
     bLegit = await income(b1, 20_000);
     bFake = await income(b2, 600_000);
+
+    // A third agency, for an income of its week calculated after the week closed (a late one), with its own BD.
+    const owner3 = await account('Sahip Üç', null);
+    L = ok(await admin.post('/api/admin/agency/create', { name: `Geç ${rnd(3)}`, owner: owner3.id })).agency;
+    bdL = await account('BD İki', null);
+    ok(await admin.post('/api/admin/agency/bd', { agencyId: L.id, bd: bdL.id }), 'BD');
+    const code3 = (await q('SELECT code FROM agencies WHERE id = $1', [L.id]))[0].code;
+    const l2 = await account('Le İki');
+    l1 = await account('Le Bir');
+    for (const s of [l1, l2]) ok(await s.post('/api/agency/join', { code: code3, method: 'code' }));
+    await income(l1, 20_000);
+    lFake = await income(l2, 600_000);
 
     ok(await admin.post('/api/admin/agency/levels/run', { at: new Date(Date.now() + 7 * 86400e3).toISOString() }));
     const [w] = await q('SELECT level_key, adjustment FROM agency_level_weeks WHERE agency_id = $1', [A.id]);
@@ -148,5 +160,24 @@ describe('Kapanmış haftanın gelirine ters kayıt', () => {
     assert.equal(await agencySum(B.id), 0);
     const [w] = await q('SELECT level_key, adjustment FROM agency_level_weeks WHERE agency_id = $1', [B.id]);
     assert.deepEqual([w.level_key, num(w.adjustment)], ['gonul', 0]);
+  });
+
+  test('hafta kapandıktan sonra hesaplanan gelir de yeni seviyeye iner (ajans ve BD)', async () => {
+    // L's week settled at Zirve (60 %): 20.000 and 600.000. A late income of that week is written at 60 % at once.
+    const late = ok(await admin.post('/api/admin/agency/income', { streamer: l1.id, type: 'gift', diamonds: 3_000, ref: ref() }), 'geç gelir').commission;
+    assert.equal(late.totalRate, 0.6);
+    assert.equal((await q('SELECT level_week FROM agency_commissions WHERE id = $1', [late.id]))[0].level_week, null);
+    assert.equal(await agencySum(L.id), 620_000 * 0.6 + 1_800);
+    const r = ok(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: lFake.id, reason: 'Sahte gelir' }), 'ters kayıt');
+    // Üst (50 %) without it: the late income's 1.800 comes down to 1.500 too.
+    assert.deepEqual([r.week.rateAfter, r.week.level, r.week.late, r.week.lateIncomes], [0.5, -182_000, -300, 1]);
+    assert.equal(await agencySum(L.id), 20_000 * 0.5 + 3_000 * 0.5);
+    // The BD: 5 % of what is left (11.500).
+    assert.equal(await bdSum(bdL.id), 575);
+    const notes = (await q('SELECT body FROM agency_notices WHERE agency_id = $1', [L.id])).map((n) => n.body);
+    assert.ok(notes.some((b) => /hafta kapandıktan sonra hesaplanan/.test(b)), 'bildirimde geç gelirin farkı');
+    // Once only.
+    refused(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: lFake.id, reason: 'Tekrar' }), 404);
+    assert.equal(await agencySum(L.id), 11_500);
   });
 });

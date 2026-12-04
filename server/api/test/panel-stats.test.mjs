@@ -105,6 +105,31 @@ describe('panelin gösterdiği istatistikler', () => {
     assert.deepEqual([next.totals.base, next.totals.level, next.totals.commission, next.totals.bd], [0, 0, 0, 0]);
   });
 
+  test('ajans: bu düzeltmeden önce ters kaydı yapılmış gelirin BD satırı hâlâ BD defterinde: istatistik onu sayar', async () => {
+    const [owner, bd, streamer] = await Promise.all([h.account('Eski Sahip'), h.account('Eski BD'), h.account('Eski Yayıncı')]);
+    await q("UPDATE users SET gender = 'Kadın' WHERE id = $1", [streamer.user.id]);
+    const B = (await post('/api/admin/agency/create', { name: `Eski ${rnd(3)}`, owner: owner.user.id })).agency;
+    await post('/api/admin/agency/bd', { agencyId: B.id, bd: bd.user.id });
+    const code = (await q('SELECT code FROM agencies WHERE id = $1', [B.id]))[0].code;
+    ok(await call('POST', '/api/agency/join', { code, method: 'code' }, streamer.session), 'katılım');
+    const k = (await post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds: 10_000, ref: `g${rnd(8)}` })).commission;
+    await post('/api/admin/agency/commissions/reverse', { commissionId: k.id, reason: 'Sahte gelir' });
+    const bdOf = async () => (await get(`/api/admin/agency/report?streamer=${streamer.user.id}`)).totals.bd;
+    const ledger = async () => (await get(`/api/admin/agency/bd-report?bd=${bd.user.id}`)).ledger.reduce((s, r) => s + r.amount, 0);
+    assert.deepEqual([await bdOf(), await ledger()], [0, 0], 'ters kayıt BD payını da geri aldı');
+    // A reversal made before this change wrote no BD row: take it out (guard off on this one connection).
+    const c = await h.sql.connect();
+    try {
+      await c.query('SET session_replication_role = replica');
+      await c.query('DELETE FROM bd_ledger WHERE ref = $1', [`reversal:${k.id}:${bd.user.id}`]);
+    } finally {
+      await c.query('RESET session_replication_role');
+      c.release();
+    }
+    // 10.000 × 35 % × 5 % = 175, still in the BD's ledger: the statistics say the same.
+    assert.deepEqual([await bdOf(), await ledger()], [175, 175]);
+  });
+
   test('aile: haftalık ayrılma oranı bir hafta önceki üyelerden, her kişi bir kez', async () => {
     const people = await Promise.all(Array.from({ length: 17 }, (_, i) => h.account(`Üye ${i}`)));
     const [leader, ...rest] = people;
