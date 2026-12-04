@@ -3,6 +3,7 @@
 // server decides and checks every amount (server/api/backpack.mjs, jeton.mjs); these say early what it will refuse.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { DEFAULT_RULES } from '@/data/rules';
 import { bagCounts, bagLabel, bagNeed, bagShort } from '@/lib/backpack';
@@ -63,6 +64,9 @@ describe('Coins Bank', () => {
     // A wrong wholesale taken back: the bank is on both sides; it reads as coins leaving, not as a sale to itself.
     const geri: TransferLike = { kind: 'wholesale_reverse', from: bank, to: bank, coins: 4000, diamonds: null, valueTl: 92, paymentRef: '' };
     assert.deepEqual(transferLine(geri, 'b'), { title: 'Toptan alım geri alındı', detail: 'Yönetim', amount: '-4.000 jeton', incoming: false });
+    // The server sends those rows only to an app that asks with kinds=2 (an older APK has no line for them).
+    const api = readFileSync(new URL('../src/lib/api.ts', import.meta.url), 'utf8');
+    assert.match(api, /'GET', '\/api\/jeton\/transfers\?kinds=2'/);
   });
 });
 

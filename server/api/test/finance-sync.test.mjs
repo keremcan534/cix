@@ -166,12 +166,12 @@ describe('Finans paneline aktarım', () => {
     const refund = panel.events.find((x) => x.type === 'refund' && x.original_key === sale.idempotency_key);
     assert.deepEqual([refund.amount, refund.coins_recovered], ['1000.00', 10_000]);
 
-    // A 0 TL wholesale refused before the fix sits in finance_sync_failed as a purchase of 0.00: migration 205 rebuilds
+    // A 0 TL wholesale refused before the fix sits in finance_sync_failed as a purchase of 0.00: migration 208 rebuilds
     // it as the promotion the feed sends now, and it goes at once.
     const key = `ledger-${900_000_000 + Math.floor(Math.random() * 1e6)}`;
     const stuck = { idempotency_key: key, occurred_at: '2026-11-20T10:00:00.000Z', type: 'purchase', user_ref: bank.user.id, channel: 'jeton_noktasi', amount: '0.00', currency: 'TRY', coins: 777, product_ref: 'toptan' };
     await h.sql.query("INSERT INTO finance_sync_failed (key, ledger_id, event, error, next_try) VALUES ($1, NULL, $2, 'amount pozitif olmalı', now() + interval '1 day')", [key, JSON.stringify(stuck)]);
-    await h.sql.query(await readFile(new URL('../migrations/205_jeton_toptan_ucretsiz.sql', import.meta.url), 'utf8'));
+    await h.sql.query(await readFile(new URL('../migrations/208_jeton_toptan_ucretsiz.sql', import.meta.url), 'utf8'));
     const sent = await until(() => panel.events.find((e) => e.idempotency_key === key));
     assert.deepEqual(sent, { idempotency_key: key, occurred_at: '2026-11-20T10:00:00.000Z', type: 'promotion', user_ref: bank.user.id, coins: 777, campaign_ref: 'toptan_ucretsiz' });
     await until(async () => (await h.sql.query('SELECT 1 FROM finance_sync_failed WHERE key = $1', [key])).rowCount === 0);

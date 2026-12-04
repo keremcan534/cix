@@ -221,7 +221,7 @@ export function eventsOf(r) {
   return [];
 }
 
-/** The panel campaign of coins made at 0 TL (a free wholesale); migration 205 rebuilds refused ones with it. */
+/** The panel campaign of coins made at 0 TL (a free wholesale); migration 208 rebuilds refused ones with it. */
 export const FREE_WHOLESALE = 'toptan_ucretsiz';
 
 /** The panel's publisher_bonus kind of a diamond row's channel: diamonds credited (or taken back) outside a gift. */

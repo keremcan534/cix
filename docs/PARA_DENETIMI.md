@@ -113,12 +113,12 @@ Bunların hepsi otomatik testlerle denendi.
    - **0 TL'lik jeton üretimi finansa hiç gitmiyordu (hata):** "Jeton üret" 0 TL ile yapılınca panel bunu 0 tutarlı
      satış diye hep reddediyordu; jetonlar uygulamada vardı ama finansta yoktu ve hata uyarısı sürekli açık kalıyordu.
      Düzeltme: 0 TL'lik üretim finansa satış değil, ücretsiz jeton (promosyon, `toptan_ucretsiz`) olarak gidiyor.
-     Daha önce takılıp kalmış olanlar da bu şekle çevrilip yeniden gönderiliyor (`205` geçişi). Panelin formu 0 TL
+     Daha önce takılıp kalmış olanlar da bu şekle çevrilip yeniden gönderiliyor (`208` geçişi). Panelin formu 0 TL
      yazılınca "bu jetonlar ücretsiz verilmiş sayılır" diye uyarıyor.
    - **Yanlış jeton üretimi geri alınamıyordu (eksik):** Fazladan sıfır yazılan ya da yanlış fiyatlı bir üretim için tek
      yol veritabanına elle dokunmaktı. Artık panelde Yönetim jeton yükleme › Üretimler'de "Geri al" var (neden
      zorunlu, üretim başına bir kez): bankada hâlâ duran kısım geri alınıyor, satılmış ya da yüklenmiş olan alıcıda
-     kalıyor. Finansa o satışın iadesi olarak, geri alınan payın fiyatıyla gidiyor (`206` geçişi). Testi ve rastgele
+     kalıyor; o üretimden yüklenip yükleme geri alınınca bankaya dönen jeton da üretimle birlikte geri alınıyor. Eski APK'lar bu satırı geçmişte görmüyor (yeni uygulama `kinds=2` ile istiyor). Finansa o satışın iadesi olarak, geri alınan payın fiyatıyla gidiyor (`209` geçişi). Testi ve rastgele
      işlem testinde yeri var.
    - **Jeton Noktası rakamları panelde yoktu:** Kullanıcıya satılan jeton, yönetim yüklemeleri (alınan TL ile),
      yayıncılardan alınan elmas (ödenecek TL ile) ve alınan stok finans aktarımına girmiyor (yalnız el değiştiren jeton).
