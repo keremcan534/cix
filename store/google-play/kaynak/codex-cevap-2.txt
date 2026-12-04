@@ -1,0 +1,17 @@
+Görselleri yeniledim ve tek tek açarak kesilmeleri, boşlukları ve Türkçe karakterleri düzelttim. Açık pembe/lila zemin, koyu başlıklar ve uygulamanın kendi çıkartmaları kullanıldı. Gerçek ekran içerikleri korundu; ikon değiştirilmedi.
+
+| Dosya | Boyut | Mod |
+|---|---|---|
+| ekran-1-sesli-odalar.png | 1080×1920 | RGB |
+| ekran-2-profil.png | 1080×1920 | RGB |
+| ekran-3-hemen-tanis.png | 1080×1920 | RGB |
+| ekran-4-aileler.png | 1080×1920 | RGB |
+| ekran-5-hediyeler.png | 1080×1920 | RGB |
+| ekran-6-karaoke.png | 1080×1920 | RGB |
+| one-cikan-gorsel-1024x500.png | 1024×500 | RGB |
+| ikon-512.png | 512×512 | RGBA, opak |
+| tasarim-onizleme.jpg | 1800×840 | RGB |
+
+[Önizlemeyi aç](C:/Users/Önder/Documents/similiar/cix-magaza/store/google-play/kaynak/tasarim-onizleme.jpg). Yeniden üretim: `python kaynak/gorselleri-uret.py`.
+
+Pillow kurulamadığından doğrulama PNG başlıkları ve System.Drawing ile yapıldı.
