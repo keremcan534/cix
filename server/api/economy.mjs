@@ -768,6 +768,11 @@ export const economyRoutes = {
     if (!id) throw new HttpError(400, 'Geçersiz kayıt');
     const reason = text(b.reason, 3, 300, 'Neden');
     const out = await tx(async (c) => {
+      // The owner's account first, then the item, as every other route that takes items back (room-bgs takeBack,
+      // refunds): the other way round deadlocked with a background's delete refunding the same person.
+      const owner = (await c.query('SELECT user_id FROM entitlements WHERE id = $1', [id])).rows[0];
+      if (!owner) throw new HttpError(404, 'Kayıt bulunamadı');
+      await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [owner.user_id]);
       const e = (await c.query('SELECT * FROM entitlements WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!e) throw new HttpError(404, 'Kayıt bulunamadı');
       if (e.revoked_at) throw new HttpError(409, 'Bu ürün zaten geri alınmış');
