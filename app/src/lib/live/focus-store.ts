@@ -32,6 +32,11 @@ export function focusStore<T>(read: () => Promise<T>) {
       .finally(() => (reading = null));
     return reading;
   };
+  /**
+   * Reads it again with a read that starts now or after the one on its way (whose answer may be from before something
+   * just changed on the server, e.g. a purchase whose answer just came), never only that one.
+   */
+  const refreshFresh = (): Promise<void> => (reading ? reading.then(() => refresh()) : refresh());
   /** The answer (null until read, without a server, or while `on` is false), read again when the screen is in front. */
   function useData(on = true): T | null {
     const s = useSyncExternalStore(subscribe, () => snap, () => snap);
@@ -42,5 +47,5 @@ export function focusStore<T>(read: () => Promise<T>) {
     const me = myServerId();
     return !on || (me && s.owner && s.owner !== me) ? null : s.data;
   }
-  return { useData, refresh, put, current: () => (snap.owner === myServerId() ? snap.data : null) };
+  return { useData, refresh, refreshFresh, put, current: () => (snap.owner === myServerId() ? snap.data : null) };
 }

@@ -1,7 +1,7 @@
 // Sticker packs and mic effects I own, as the server has them (server/api/economy.mjs GET /api/economy `items`:
 // { sku: 'pack-<id>', kind: 'sticker' } and { sku: '<animation id>', kind: 'micfx' }). In live mode these lists on the
 // phone follow the server on every read: a staff grant, an event reward or a purchase on another phone opens here, a
-// revoked or expired one closes. A purchase on this phone still waiting for its answer stays open until it settles.
+// revoked or expired one closes. A purchase on this phone stays open until a read asked after its answer came says whether it is mine.
 // Pure (no React, no storage), so the tests run it.
 
 /** The parts of a bag item this needs (lib/bag-core BagItem). */
@@ -34,14 +34,29 @@ export function ownedExtrasOf(items: unknown, at: number): OwnedExtras | null {
 export const PENDING_MS = 5 * 60_000;
 
 /**
- * What the phone holds after a read: the server's list, plus `keep` (always open without buying: the app's own free
- * packs, free mic effects) that this phone has, plus purchases here whose answer hasn't come yet (`pending`: id → when,
- * on the phone's clock). Everything else the phone had is gone.
+ * A purchase on this phone the server may not list yet: `since` when it was bought, `settled` when its answer came (on
+ * the phone's clock). It stays open until a bag read that started at or after `settled` says whether it is mine: a read
+ * already on its way when the answer came was asked before the purchase and doesn't list it.
  */
-export function mergeOwned(had: ReadonlySet<string>, server: readonly string[], keep: (id: string) => boolean, pending: ReadonlyMap<string, number>, now: number): Set<string> {
+export type Pending = { since: number; settled?: number };
+
+/**
+ * Forgets the purchases a read started at `readStarted` (phone's clock) already answers: their answer came before the
+ * read was asked, so the server's list has them, or not if they were refused. Call it before `mergeOwned`.
+ */
+export function dropSettled(pending: Map<string, Pending>, readStarted: number) {
+  for (const [id, p] of pending) if (p.settled !== undefined && readStarted >= p.settled) pending.delete(id);
+}
+
+/**
+ * What the phone holds after a read: the server's list, plus `keep` (always open without buying: the app's own free
+ * packs, free mic effects) that this phone has, plus purchases here the read can't answer yet (`pending`). Everything
+ * else the phone had is gone.
+ */
+export function mergeOwned(had: ReadonlySet<string>, server: readonly string[], keep: (id: string) => boolean, pending: ReadonlyMap<string, Pending>, now: number): Set<string> {
   const out = new Set(server);
   for (const id of had) if (keep(id)) out.add(id);
-  for (const [id, at] of pending) if (now - at < PENDING_MS && now >= at) out.add(id);
+  for (const [id, p] of pending) if (now - p.since < PENDING_MS && now >= p.since) out.add(id);
   return out;
 }
 

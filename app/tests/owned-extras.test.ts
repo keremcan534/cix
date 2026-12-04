@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseBag } from '@/lib/bag-core';
-import { PENDING_MS, mergeOwned, ownedExtrasOf, sameSet } from '@/lib/owned-extras';
+import { PENDING_MS, dropSettled, mergeOwned, ownedExtrasOf, sameSet, type Pending } from '@/lib/owned-extras';
 
 const NOW = Date.parse('2026-12-04T12:00:00.000Z');
 const DAY = 86_400_000;
@@ -62,13 +62,35 @@ describe('Sunucudaki çıkartma paketleri ve mikrofon efektleri', () => {
   });
 
   test('cevabı gelmemiş satın alma açık kalır, süresi geçince kapanır', () => {
-    const pending = new Map([
-      ['yeni', NOW - 1000],
-      ['unutulan', NOW - PENDING_MS - 1],
-      ['saat-geri', NOW + 60_000],
+    const pending = new Map<string, Pending>([
+      ['yeni', { since: NOW - 1000 }],
+      ['unutulan', { since: NOW - PENDING_MS - 1 }],
+      ['saat-geri', { since: NOW + 60_000 }],
     ]);
     const next = mergeOwned(new Set(['yeni', 'unutulan', 'saat-geri']), [], () => false, pending, NOW);
     assert.deepEqual([...next], ['yeni']);
+  });
+
+  test('cevaptan önce başlamış okuma yeni alınanı kapatmaz; sonra başlayan karar verir', () => {
+    // Bought at NOW, the answer came at NOW + 2 s. A read asked at NOW - 500 ms (the panel opening) comes back after
+    // the answer and doesn't list it: it stays open. The read asked after the answer decides.
+    const pending = new Map<string, Pending>([['yeni', { since: NOW, settled: NOW + 2000 }]]);
+    const had = new Set(['yeni']);
+    dropSettled(pending, NOW - 500);
+    assert.ok(pending.has('yeni'));
+    assert.deepEqual([...mergeOwned(had, [], () => false, pending, NOW + 2100)], ['yeni']);
+    // Not settled yet: no read drops it.
+    const waiting = new Map<string, Pending>([['bekleyen', { since: NOW }]]);
+    dropSettled(waiting, NOW + 60_000);
+    assert.ok(waiting.has('bekleyen'));
+    // The read asked after the answer: listed stays open; refused (not listed) closes.
+    const listed = new Map(pending);
+    dropSettled(listed, NOW + 2000);
+    assert.equal(listed.size, 0);
+    assert.deepEqual([...mergeOwned(had, ['yeni'], () => false, listed, NOW + 2500)], ['yeni']);
+    const refused = new Map<string, Pending>([['yeni', { since: NOW, settled: NOW + 2000 }]]);
+    dropSettled(refused, NOW + 3000);
+    assert.deepEqual([...mergeOwned(had, [], () => false, refused, NOW + 3500)], []);
   });
 
   test('aynı küme yeniden çizilmez', () => {

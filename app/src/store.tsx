@@ -34,8 +34,8 @@ import type { ServerEarnings, ServerUser } from '@/lib/api';
 import { block as serverBlock, follow } from '@/lib/api';
 import { bindWallet, forgetLiveAccount, liveEquip, liveMode, liveShopBuy, liveSpend, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
 import { refreshRank } from '@/lib/live/rank';
-import { refreshBag } from '@/lib/live/bag';
-import { mergeOwned, ownedExtrasOf, sameSet } from '@/lib/owned-extras';
+import { refreshBagFresh } from '@/lib/live/bag';
+import { dropSettled, mergeOwned, ownedExtrasOf, sameSet, type Pending } from '@/lib/owned-extras';
 import { seedsDemoHost } from '@/lib/host-center';
 import { paysOnPhone } from '@/lib/task-center';
 import { fanClubOn, purchaseWait } from '@/lib/demo-only';
@@ -181,7 +181,7 @@ type AppState = {
    */
   /** A read of Çantam (GET /api/economy items, at the server's time `at`): new items join, and the sticker packs and
    * mic effects I own become what the server lists (lib/owned-extras). */
-  takeServerItems: (items: { sku: string; kind: string; until: number | null }[], at?: number) => void;
+  takeServerItems: (items: { sku: string; kind: string; until: number | null }[], at?: number, readStarted?: number) => void;
   /** Bought sticker pack ids (persisted under the old name, so earlier purchases carry over). */
   emojiPacks: Set<string>;
   /** Owned, free, or opened by the user's VIP level. */
@@ -680,8 +680,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   const [pendingAvatar, setPendingAvatar] = useState<string | null>(null);
   const [ownedAnims, setOwnedAnims] = useState<Set<string>>(new Set(s.ownedAnims));
   // Live mode: sticker packs and mic effects bought on this phone whose answer hasn't come (lib/owned-extras): id → when.
-  const pendingPacks = useRef(new Map<string, number>());
-  const pendingFx = useRef(new Map<string, number>());
+  const pendingPacks = useRef(new Map<string, Pending>());
+  const pendingFx = useRef(new Map<string, Pending>());
   const [micFx, setMicFx] = useState<string | null>(s.micFx ?? null);
 
   // The server account this phone's state belongs to (saved): another one must not inherit it.
@@ -981,7 +981,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       setEquipped((e) => ({ ...e, [item.kind]: id }));
       return null;
     },
-    takeServerItems: (items, at = Date.now()) => {
+    takeServerItems: (items, at = Date.now(), readStarted) => {
       // The kinds this list holds (sticker packs, mic effects and ranks have their own).
       const kinds = new Set<string>(COSMETIC_KINDS.map((k) => k.kind));
       const add = items.filter((x) => kinds.has(x.kind) && !inventory.has(x.sku)).map((x) => x.sku);
@@ -991,6 +991,11 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const extras = ownedExtrasOf(items, at);
       if (!extras) return;
       const t = Date.now();
+      // A purchase whose answer came before this read was asked: the list answers it (open if mine, closed if refused).
+      if (readStarted !== undefined) {
+        dropSettled(pendingPacks.current, readStarted);
+        dropSettled(pendingFx.current, readStarted);
+      }
       setEmojiPacks((had) => {
         const next = mergeOwned(had, extras.packs, (id) => FREE_PACK_IDS.includes(id), pendingPacks.current, t);
         return sameSet(had, next) ? had : next;
@@ -1021,13 +1026,15 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const wait = pack.price > 0 ? purchaseBlock() : null;
       if (wait) return wait;
       // Live mode: open while the server's answer is on its way; then Çantam read again says if it is mine.
+      // The pending mark stays until a read asked after the answer lists it or not (one already on its way doesn't).
       const settled = () => {
-        pendingPacks.current.delete(id);
-        void refreshBag();
+        const p = pendingPacks.current.get(id);
+        if (p) p.settled = Date.now();
+        void refreshBagFresh();
       };
       const reason = `Çıkartma paketi: ${pack.name}`;
       if (!spend(pack.price, reason, () => liveSpend(pack.price, reason, settled))) return 'Yetersiz jeton';
-      if (liveMode()) pendingPacks.current.set(id, Date.now());
+      if (liveMode()) pendingPacks.current.set(id, { since: Date.now() });
       setEmojiPacks((s) => new Set(s).add(id));
       return null;
     },
@@ -1463,11 +1470,12 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
         if (wait) return wait;
         const reason = `Mikrofon efekti: ${a.name}`;
         const settled = () => {
-          pendingFx.current.delete(animationId);
-          void refreshBag();
+          const p = pendingFx.current.get(animationId);
+          if (p) p.settled = Date.now();
+          void refreshBagFresh();
         };
         if (!a.is_free && !spend(a.coin_price, reason, () => liveSpend(a.coin_price, reason, settled))) return 'Yetersiz jeton.';
-        if (!a.is_free && liveMode()) pendingFx.current.set(animationId, Date.now());
+        if (!a.is_free && liveMode()) pendingFx.current.set(animationId, { since: Date.now() });
         setOwnedAnims((o) => new Set(o).add(animationId));
       }
       setMicFx(animationId);

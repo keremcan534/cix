@@ -7,12 +7,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Header, Screen } from '@/components/ui';
+import { wholeTr } from '@/lib/fast-tr-core';
 import { message } from '@/lib/live';
 import { loadXpHistory, useRelationshipMe } from '@/lib/live/relationships';
 import { appendXpPage, xpDayText, type XpEvent } from '@/lib/relationship-view';
 import { makeStyles, useTheme } from '@/theme';
 
-const fmt = (n: number) => n.toLocaleString('tr-TR');
+// The plain Turkish writing (lib/fast-tr-core), not toLocaleString (about 1 ms a call on Hermes).
+const fmt = (n: number) => wholeTr(n) ?? n.toLocaleString('tr-TR');
 
 export default function XpHistory() {
   const styles = useStyles();
@@ -78,22 +80,25 @@ export default function XpHistory() {
             onEndReachedThreshold={0.4}
             ListHeaderComponent={<Text style={styles.intro}>İlişkinizde kazandığınız ve düşen tüm İlişki Deneyimi (İDP), en yenisi üstte.</Text>}
             ListEmptyComponent={<Text style={[styles.dim, { marginTop: 24 }]}>Henüz deneyim kazanılmadı.</Text>}
-            renderItem={({ item: e }) => (
-              <View style={styles.row}>
-                <View style={[styles.dot, e.xp < 0 && { backgroundColor: '#FF7A82' }]} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.label} numberOfLines={2}>
-                    {e.label}
-                    {e.coins && e.coins > 0 ? ` (${fmt(e.coins)} jeton)` : ''}
+            renderItem={({ item: e }) => {
+              const day = xpDayText(e);
+              return (
+                <View style={styles.row}>
+                  <View style={[styles.dot, e.xp < 0 && { backgroundColor: '#FF7A82' }]} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.label} numberOfLines={2}>
+                      {e.label}
+                      {e.coins && e.coins > 0 ? ` (${fmt(e.coins)} jeton)` : ''}
+                    </Text>
+                    {!!day && <Text style={styles.day}>{day}</Text>}
+                  </View>
+                  <Text style={[styles.value, e.xp < 0 && { color: '#FF7A82' }]}>
+                    {e.xp > 0 ? '+' : ''}
+                    {fmt(e.xp)}
                   </Text>
-                  {!!xpDayText(e) && <Text style={styles.day}>{xpDayText(e)}</Text>}
                 </View>
-                <Text style={[styles.value, e.xp < 0 && { color: '#FF7A82' }]}>
-                  {e.xp > 0 ? '+' : ''}
-                  {fmt(e.xp)}
-                </Text>
-              </View>
-            )}
+              );
+            }}
             ListFooterComponent={
               loading ? (
                 <ActivityIndicator color={colors.textDim} style={{ marginVertical: 12 }} />
