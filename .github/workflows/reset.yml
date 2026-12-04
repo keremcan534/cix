@@ -63,6 +63,11 @@ jobs:
             echo "::error::Sunucu hâlâ test modunda (ALLOW_TEST_TOPUP ya da ALLOW_DEV_AUTH açık). Önce GitHub › Settings › Variables › TEST_MODE = 0 yapıp kurulumu (Server) çalıştırın. Hiçbir şey silinmedi."
             exit 1
           fi
+          # Store test purchases (license testers) are play money too: one of them after the reset blocks every cash-out.
+          if [ "$(get ALLOW_SANDBOX_PURCHASES)" = 1 ]; then
+            echo "::error::Mağaza test satın alması açık (ALLOW_SANDBOX_PURCHASES=1): sıfırlamadan sonraki ilk test alımı bütün para çekmeleri yine kilitler. Önce sunucuda kapatın. Hiçbir şey silinmedi."
+            exit 1
+          fi
           if ! docker compose exec -T api test -f reset-data.mjs; then
             echo "::error::Sunucudaki API sürümünde sıfırlama aracı yok: önce bu değişikliği içeren kurulum bitmeli. Hiçbir şey silinmedi."
             exit 1
