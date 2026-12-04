@@ -129,8 +129,9 @@ Bunların hepsi otomatik testlerle denendi.
      talep bekliyorken yeni bir ters kayıt gelirse merkez onu onaylayamaz, reddedip yeniden istetmesi gerekir. Böylece
      ajansın geri ödeyemeyeceği bir borç ödenip kaybolmaz.
    - **BD istatistiği:** Bu düzeltmeden önce ters kaydı yapılmış gelirlerde BD'nin payı geri alınmamıştı ve hâlâ BD
-     defterinde duruyor. Panelin BD istatistiği bunları BD defteriyle aynı şekilde sayıyor. **Sizin kararınız:** Bu
-     eski payları geri almak (geçmişe dönük düzeltme) isterseniz söyleyin; bir göç dosyasıyla eksi satır yazılır.
+     defterinde duruyor. Panelin BD istatistiği bunları BD defteriyle aynı şekilde sayıyor. Geriye dönük düzeltme
+     yapılmıyor (sahiplerin kararı, 4 Aralık 2026): bunlar test döneminin kayıtları ve yayın öncesi sıfırlamayla
+     (`reset-data.mjs`, panelde açılış sıfırlaması) hepsi siliniyor.
    - **İki kişili ödeme onayı tek kişiyle kapatılabiliyordu:** Hem onaylama hem ödeme yetkisi olan Finans yöneticisi,
      kuralı kapatıp ödemeyi tek başına yapıp kuralı geri açabiliyordu. Artık kuralı yalnız Süper yönetici (ya da
      uygulamanın yöneticisi) kapatabiliyor, kapandığı andan 24 saat uyarı çıkıyor (kapalıyken başka ayar değişince yeniden çıkmıyor) ve kural açıkken onaylanmış bir ödemeyi
@@ -187,6 +188,8 @@ Bunların hepsi otomatik testlerle denendi.
      reddediliyor; böylece çıkarılan kişi sahneye dışarıdan hiçbir şey gönderemiyor.
    - Çantam'da aynı isteğin iki kopyası arasında yasak gelirse, ikinci kopya hata değil ilk kopyanın tekrarını alıyor
      (telefon giden bir hediyeyi gitmedi sanmasın diye).
+   - Çıkarılmadan önce Oda roketine konmuş yakıt, roketin ödül sıralamasında sayılmaya devam ediyor; yalnız
+     çıkarıldıktan sonrası reddediliyor (sahiplerin kararı, 4 Aralık 2026).
    - Test: `test/gift-room-ban.test.mjs`.
 12. **Çantam isteğinin kimliğiyle ücretli hediye "gönderildi" görünüyordu (hata):**
    - Aynı istek kimliğiyle önce Çantam'dan, sonra ücretli hediye gönderilince sunucu "gitti (tekrar)" diyordu, oysa
@@ -205,12 +208,13 @@ Bunların hepsi otomatik testlerle denendi.
      "komisyonsuz" işaretiyle gidiyor: yayıncının payı yazılıyor, ajans ve BD payı yazılmıyor. Dönemlik kurallar
      (ajans hedef primi gibi "Uygun gelir" ya da hediye jetonu üzerinden hesaplananlar) da ajans ve BD için çanta
      hediyesini saymıyor. **Bu değişiklikten önce panele gitmiş çanta hediyeleri düzeltilmedi:** onların ajans ve BD
-     payı panelde duruyor, yani eski dönemlerin ajans rakamları hâlâ biraz fazla. Geriye dönük düzeltme (eski çanta
-     hediyelerini bulup ajans payını geri almak) sahiplerin kararı.
+     payı panelde duruyor, yani eski dönemlerin ajans rakamları hâlâ biraz fazla. Geriye dönük düzeltme yapılmıyor
+     (sahiplerin kararı, 4 Aralık 2026): bunlar test döneminin kayıtları, yayın öncesi sıfırlamayla siliniyor.
    - **Geç iade:** Mağaza iadesi, kilidi açılmış (ya da harcanmış) hediye elmasını alıcıdan geri alamıyor ama ajansın
      komisyonunu uygulamada geri alıyor. Panel bu kısmın ajans payını hiç geri almıyordu. Artık iadeyle birlikte panele
      "komisyon geri alma" olayı gidiyor: o hediyenin ajans ve BD payı geri alınıyor, yayıncının kazancı kalıyor. Bu
-     değişiklikten önceki iadeler için geriye dönük gönderilmiyor (bu da sahiplerin kararı). Geri alınan kısım dönemlik
+     değişiklikten önceki iadeler için geriye dönük gönderilmiyor (sahiplerin kararı: test dönemi, sıfırlamayla
+     siliniyor). Geri alınan kısım dönemlik
      kurallarda da ajans ve BD için "Uygun gelir"den ve hediye jetonundan düşüyor. Panelde bu satır elle ters
      çevrilemiyor (geri alınan payları geri getirmezdi); gerekirse hakedişe düzeltme kaydı giriliyor.
    - **Elle girilen anahtar:** Panelde elle ya da CSV ile olay giren biri uygulamanın tahmin edilebilir anahtarlarını
