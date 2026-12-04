@@ -49,6 +49,6 @@ Oda süslemesinin genel kuralları (özel görsel, kapak, denetim) [`SUNUCU.md`]
 ## Teknik
 
 - Sunucu: `server/api/room-bgs.mjs` (katalog, panel uçları, silme ve iade), `room-decor.mjs`, migration
-  `205_room_bgs.sql` (`room_bgs` tablosu, `revoked_why` için `kaldırıldı`), yükleme türü `roombgart` (`media.mjs`).
+  `207_room_bgs.sql` (`room_bgs` tablosu, `revoked_why` için `kaldırıldı`), yükleme türü `roombgart` (`media.mjs`).
 - Testler: `server/api/test/room-bgs.test.mjs`; para karışık testinde (`money-fuzz`) arka plan silme ve geri getirme.
 - Panel: `web/pages/app-room-bgs.js`, `server/app-admin.ts` (`APP_ROUTES`, `UPLOADS.roombgart`).
