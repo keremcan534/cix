@@ -103,6 +103,41 @@ Bunların hepsi otomatik testlerle denendi.
      hediyeleri, engeller ve gecenin kendiliğinden bitirdiği bağlar eklendi; test sonunda odadaki her hediyenin
      jetonunun sahibin oda XP'sine bir kez ve eksiksiz geçtiği de denetleniyor (`test/gift-locks.test.mjs`,
      `test/money-fuzz.test.mjs`).
+8. **Ajans parası (Aralık 2026):**
+   - **Kapanmış haftanın gelirine ters kayıt (önemli):** Merkez sahte bir geliri, haftası kapandıktan sonra ters
+     kaydedince yalnız gelirin kendi payı geri alınıyordu. Sahte gelirin kazandırdığı haftalık seviye farkı, onun
+     yüzünden yükselen seviyenin diğer gelirlere verdiği fark, asistanın bu farktan payı, BD'nin payı ve üst ajansın
+     referans payı ajansta kalıyor, ödeme talebiyle nakde dönebiliyordu. Düzeltme: Ters kayıt artık haftayı o gelir
+     olmadan yeniden hesaplıyor; seviye düşerse aradaki fark ajanstan, asistanın cüzdanından, BD'den ve üst ajanstan
+     yeni satırlarla geri alınıyor. Eski satırlar silinmiyor, değişmiyor. BD'nin ters kaydı yapılan gelirdeki kendi payı
+     da artık geri alınıyor. Test: `test/agency-levels-settled-reversal.test.mjs` (aynı haftanın iki gelirine aynı anda
+     ters kayıt dahil). **Sizin kararınız:** Seviye, açık haftada olduğu gibi kapanmış haftada da sahte gelir
+     sayılmadan yeniden hesaplanıyor; yani o haftanın gerçek gelirlerinin fazladan aldığı fark da geri alınıyor.
+     Bunu istemezseniz söyleyin, yalnız sahte gelirin kendi farkını geri alacak şekilde daraltırız. Hafta kapandıktan
+     sonra hesaplanan (geç) gelirler haftanın eski, yüksek oranıyla yazılmıştı; seviye düşünce onların farkı da
+     ajanstan, asistandan ve BD'den geri alınıyor. Bu fark her geç gelir için ayrı yazılıyor: geç gelirin kendisi
+     de sonradan ters kaydedilirse farkı kendi satırlarıyla birlikte geri veriliyor, yani iki kez alınmıyor (ilk
+     sürümde ajans, asistan ve BD farkı iki kez kaybediyordu; test aynı dosyada).
+   - **Bağımsız ajansın haftası kapanmıyordu (hata):** Referans payı hesaplanırken üst ajansı olmayan ajans için boş
+     bir üst ajansa satır yazılmaya çalışılıyor, haftanın kapanışı hata verip duruyordu (komisyonsuz ilk hafta
+     bittikten sonra her bağımsız ajansta). Düzeltildi.
+   - **Kapatılan ajansın kazancı ödenemiyordu:** Kapatılan ajansın son dönem kazancı hiçbir zaman ödenemiyordu.
+     Artık ajansın sahibi, Gelir'deki Ajans komisyonu kartından (yeni uygulama) kalan parasının son ödemesini
+     isteyebiliyor. Alt limit yok; kimlik şartı ve iki kişili onay aynen geçerli. Eski ekibi ve başkası isteyemez.
+     Eski uygulamada bu kart kapatılan ajans için görünmez. Açık bir ajansı da olan sahip, kapatılan ajanslarının her
+     biri için ayrı kart görür. Kapatılan ajansın sonradan gelen ters kayıtları (eksi satırlar) son ödemeden düşülür;
+     talep bekliyorken yeni bir ters kayıt gelirse merkez onu onaylayamaz, reddedip yeniden istetmesi gerekir. Böylece
+     ajansın geri ödeyemeyeceği bir borç ödenip kaybolmaz.
+   - **BD istatistiği:** Bu düzeltmeden önce ters kaydı yapılmış gelirlerde BD'nin payı geri alınmamıştı ve hâlâ BD
+     defterinde duruyor. Panelin BD istatistiği bunları BD defteriyle aynı şekilde sayıyor. **Sizin kararınız:** Bu
+     eski payları geri almak (geçmişe dönük düzeltme) isterseniz söyleyin; bir göç dosyasıyla eksi satır yazılır.
+   - **İki kişili ödeme onayı tek kişiyle kapatılabiliyordu:** Hem onaylama hem ödeme yetkisi olan Finans yöneticisi,
+     kuralı kapatıp ödemeyi tek başına yapıp kuralı geri açabiliyordu. Artık kuralı yalnız Süper yönetici (ya da
+     uygulamanın yöneticisi) kapatabiliyor, kapandığı andan 24 saat uyarı çıkıyor (kapalıyken başka ayar değişince yeniden çıkmıyor) ve kural açıkken onaylanmış bir ödemeyi
+     onaylayan kişi, kural sonradan kapansa da ödeyemiyor.
+   - **BD kendini atayabiliyordu:** Operasyon yöneticisi kendi uygulama hesabını büyük bir ajansa BD atayıp platformun
+     ödediği BD payını alabiliyordu. Artık kimse kendini ya da kendi ajansına BD atayamıyor, silinmiş hesap atanamıyor;
+     panelde BD atama komisyon defteri yetkisine (`app.agency_ledger`) taşındı.
 
 8. **Para çekmede dört eksik (Aralık 2026):**
    - **Kur, para gönderilirken değişebiliyordu (hata):** Personel "Ödemeye başla" deyip bankadan o anki kurla TL

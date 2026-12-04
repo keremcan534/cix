@@ -47,8 +47,9 @@ import {
   validateSetting,
 } from './agency-lib.mjs';
 import { activityJobs } from './agency-activity.mjs';
-import { levelName, settleLevels } from './agency-levels.mjs';
+import { correctSettledWeek, lateFixPrefix, levelName, settleLevels } from './agency-levels.mjs';
 import { levelFor } from './agency-level-rules.mjs';
+import { weekStartOf } from './host-bonus-rules.mjs';
 import {
   approveAgency,
   approveTransfer,
@@ -146,11 +147,14 @@ const LEVEL_OF = `CROSS JOIN LATERAL (
 /** What commission `k` gave its agencies in the end: nothing if reversed, else its shares and its week's top-up. */
 const COMMISSION_OF = '(CASE WHEN x.rev THEN 0 ELSE k.agency_amount + k.parent_amount + k.transition_amount + coalesce(x.topup, 0) END)';
 /**
- * The BD's part of commission `k` (after LEVEL_OF): `bd.own`, its row on the commission; `bd.topup`, its share of the
- * commission's level top-up, at the rate of the BD's row for that week (agency-levels.mjs, ref level:week:agency:bd:period).
+ * The BD's part of commission `k` (after LEVEL_OF): `bd.own`, its row on the commission (nothing once reversed and
+ * the reversal wrote it back, ref reversal:<commission>:<bd>; a commission reversed before the reversal did that
+ * (Dec 2026) still has the BD's row in bd_ledger, so it still counts, as GET /api/admin/agency/bd sums it);
+ * `bd.topup`, its share of the commission's level top-up, at the rate of the BD's row for that week
+ * (agency-levels.mjs, ref level:week:agency:bd:period).
  */
 const BD_OF = `CROSS JOIN LATERAL (
-    SELECT coalesce(sum(b.amount), 0) AS own, coalesce(sum(x.topup * bl.rate) FILTER (WHERE NOT x.rev), 0) AS topup
+    SELECT coalesce(sum(b.amount) FILTER (WHERE NOT x.rev OR NOT EXISTS (SELECT 1 FROM bd_ledger r WHERE r.ref = 'reversal:' || b.commission_id || ':' || b.bd_id)), 0) AS own, coalesce(sum(x.topup * bl.rate) FILTER (WHERE NOT x.rev), 0) AS topup
       FROM bd_ledger b
       LEFT JOIN bd_ledger bl ON x.topup IS NOT NULL AND bl.ref = 'level:' || to_char(k.level_week, 'YYYY-MM-DD') || ':' || k.agency_id || ':' || b.bd_id || ':' || k.period
      WHERE b.commission_id = k.id) bd`;
@@ -644,11 +648,16 @@ export const agencyAdminRoutes = {
       if (typeof b.key !== 'string' || !(b.key in DEFAULTS)) bad('Bilinmeyen ayar');
       const reason = reasonOf(b.reason);
       const value = validateSetting(b.key, b.value, x.s);
+      // The payouts' two-person rule is not switched off by someone who could then approve and pay alone: only an
+      // admin of the app itself or, from the finance panel, its Süper yönetici (app.agency_roles, theirs alone).
+      const twoPersonOff = b.key === 'payout_policy' && x.s.payout_policy.two_person && value.two_person === false;
+      if (twoPersonOff && !(x.u.panel ? (x.u.panel.perms ?? []).includes('app.agency_roles') : x.acc.admin))
+        throw Object.assign(new HttpError(403, 'Ödemelerde iki kişili onayı yalnız Süper yönetici kapatabilir. Kapatılması gerekiyorsa ondan iste.'), { extra: { code: 'super_admin_only' } });
       // A tier table change must keep the parent-zero tier and every agency's current tier resolvable.
       if (b.key === 'tiers' && !value.some((t) => t.key === x.s.parent_zero.tier)) bad('Üst ajans payını sıfırlama ayarındaki kademe silinemez');
       if (b.key === 'pool_cap' && value < x.s.top_rate) bad('Havuz sınırı üst ajans oranının altına inemez; önce üst ajans oranını düşür');
       await c.query('INSERT INTO agency_settings (key, value, reason, set_by) VALUES ($1,$2,$3,$4)', [b.key, JSON.stringify(value), reason, x.u.id]);
-      await audit(c, x.u.id, 'settings.set', 'setting', b.key, { before: x.s[b.key], after: value, reason });
+      await audit(c, x.u.id, 'settings.set', 'setting', b.key, { before: x.s[b.key], after: twoPersonOff ? { ...value, twoPersonOff: true, ...panelDetail(x.u) } : value, reason });
       return { key: b.key, value };
     });
   },
@@ -738,14 +747,34 @@ export const agencyAdminRoutes = {
     return tx(async (c) => {
       const x = await center(c, req, 'agencies.ledger');
       const reason = reasonOf(b.reason);
+      const id = Number(b.commissionId);
+      if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(404, 'Ters kaydı yapılacak komisyon yok');
       // Locked first, then read which are not reversed yet: a second reverse of the same commission waits here and then
       // sees the first one's rows (in one statement it would still see none, and fail on the unique key: a 500).
       // The agencies before their rows: a payout request holds its agency and then claims the rows, and the new rows'
-      // key check needs the agency (the other way round the two deadlock).
-      await c.query('SELECT 1 FROM agencies WHERE id IN (SELECT agency_id FROM agency_ledger WHERE commission_id = $1) ORDER BY id FOR KEY SHARE', [b.commissionId]);
-      await c.query('SELECT 1 FROM agency_ledger WHERE commission_id = $1 ORDER BY id FOR UPDATE', [b.commissionId]);
-      const rows = await c.query('SELECT l.* FROM agency_ledger l WHERE l.commission_id = $1 AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id', [b.commissionId]);
-      if (!rows.rowCount) throw new HttpError(404, 'Ters kaydı yapılacak komisyon yok');
+      // key check needs the agency (the other way round the two deadlock). With them the commission's own agency and
+      // the referral parent its week paid, for a settled week's correction rows (correctSettledWeek).
+      const k = (await c.query('SELECT id, agency_id, occurred_at, level_week::text AS level_week FROM agency_commissions WHERE id = $1', [id])).rows[0];
+      const week = k ? (k.level_week ?? weekStartOf(k.occurred_at)) : null;
+      await c.query(
+        `SELECT 1 FROM agencies WHERE id IN (SELECT agency_id FROM agency_ledger WHERE commission_id = $1) OR id = $2::uuid
+            OR id IN (SELECT agency_id FROM agency_ledger WHERE kind = 'difference' AND ref = 'referral:' || $3::text || ':' || $2::text) ORDER BY id FOR KEY SHARE`,
+        [id, k?.agency_id ?? null, week],
+      );
+      // Then its settled week, if any (as correctSettledWeek locks it): a reversal of another income of the week writing
+      // this one's late correction rows (lateFixPrefix) has committed them before they are read below.
+      if (k) await c.query('SELECT 1 FROM agency_level_weeks WHERE agency_id = $1 AND week_start = $2 FOR UPDATE', [k.agency_id, week]);
+      // Its own rows, and those of a late income's level correction (correctSettledWeek, written when another income
+      // of its week was reversed): they come back with it, or its level difference would be taken back twice.
+      const late = k ? lateFixPrefix(week, id) : null;
+      const own = 'l.commission_id = $1 OR (l.agency_id = $2::uuid AND starts_with(l.ref, $3))';
+      await c.query(`SELECT 1 FROM agency_ledger l WHERE ${own} ORDER BY id FOR UPDATE`, [id, k?.agency_id ?? null, late]);
+      const rows = await c.query(`SELECT l.* FROM agency_ledger l WHERE (${own}) AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id`, [
+        id,
+        k?.agency_id ?? null,
+        late,
+      ]);
+      if (!rows.rows.some((l) => Number(l.commission_id) === id)) throw new HttpError(404, 'Ters kaydı yapılacak komisyon yok');
       const period = periodOf(new Date(), x.s.commission_period);
       const reversals = new Map();
       for (const l of rows.rows) {
@@ -754,9 +783,22 @@ export const agencyAdminRoutes = {
         await notice(c, l.agency_id, 'ledger', 'Komisyon ters kaydı', `${d4(l.amount)} elmaslık kayıt düzeltildi: ${reason}`);
       }
       // The agency assistant's part of it goes back from their wallet, as the owner's 'assistant' row is reversed above.
-      const assistants = await reverseAssistantShares(c, b.commissionId, period, reversals);
-      await audit(c, x.u.id, 'commission.reverse', 'commission', b.commissionId, { after: { rows: rows.rowCount, assistants, period }, reason });
-      return { reversed: rows.rowCount, assistants, period };
+      // With a late correction's 'assistant' row, its assistant ledger row (agency_ledger_id) comes back too.
+      const assistants = await reverseAssistantShares(c, id, period, reversals, [...reversals.keys()]);
+      // The BD's row on it (a platform-paid item) comes off too: a negative row, once (its ref).
+      const bdRows = await c.query(
+        `INSERT INTO bd_ledger (bd_id, agency_id, commission_id, basis, rate, amount, period, ref)
+         SELECT bd_id, agency_id, NULL::bigint, -basis, rate, -amount, $2, 'reversal:' || commission_id || ':' || bd_id FROM bd_ledger WHERE commission_id = $1
+         UNION ALL
+         SELECT bd_id, agency_id, NULL::bigint, -basis, rate, -amount, $2, 'reversal:' || ref FROM bd_ledger WHERE starts_with(ref, $3)
+         ON CONFLICT DO NOTHING RETURNING amount`,
+        [id, period, late],
+      );
+      const bd = d4(bdRows.rows.reduce((s, r) => s + Number(r.amount), 0));
+      // Its week already settled: the level top-up it fed, with the assistant's, the BD's and the referral parent's parts.
+      const settled = await correctSettledWeek(c, k, period, reason, x.u.id);
+      await audit(c, x.u.id, 'commission.reverse', 'commission', id, { after: { rows: rows.rowCount, assistants, bd, period, week: settled, ...panelDetail(x.u) }, reason });
+      return { reversed: rows.rowCount, assistants, period, bd, week: settled };
     });
   },
 
@@ -877,11 +919,31 @@ export const agencyAdminRoutes = {
         ]);
         return { forced: true, banned: ban };
       };
+      /**
+       * A closed agency's payout while a reversal came in after it was asked for (an unclaimed negative row): the
+       * agency earns nothing more to pay that back from, so it is not approved or paid as asked. Refused: reject it,
+       * and the owner's next request nets the reversal in (agency.mjs payouts/request).
+       */
+      const closedDebt = async () => {
+        if ((await c.query('SELECT status FROM agencies WHERE id = $1', [p.agency_id])).rows[0]?.status !== 'closed') return;
+        // FOR UPDATE, so a reversal can't write its rows between this check and the payout's step: commissions/reverse
+        // takes the agency FOR KEY SHARE first (and the rows' key checks KEY SHARE), which only FOR UPDATE conflicts
+        // with. Either it committed before (its negative rows are seen here) or it waits until this decision commits.
+        // Same order as the reversal (the agency, then rows and accounts); only a closed agency, which earns nothing.
+        await c.query('SELECT 1 FROM agencies WHERE id = $1 FOR UPDATE', [p.agency_id]);
+        const r = await c.query('SELECT coalesce(sum(amount), 0) AS debt FROM agency_ledger WHERE agency_id = $1 AND payout_id IS NULL AND amount < 0', [p.agency_id]);
+        const debt = d4(r.rows[0].debt);
+        if (debt < 0)
+          throw Object.assign(new HttpError(409, `Bu kapatılmış ajansın talepten sonra ${(-debt).toLocaleString('tr-TR')} elmaslık geri alınan kaydı var. Talebi reddet; sahibi yeniden istediğinde geri alınan kısım düşülür.`), {
+            extra: { code: 'closed_agency_debt', debt },
+          });
+      };
       switch (b.action) {
         case 'approve': {
           await needPlatform(c, x.acc, 'agencies.payouts.approve', String(p.id));
           if (p.status !== 'pending') throw new HttpError(409, 'Talep onay beklemiyor');
           if (await playMoneyOn(c)) throw new HttpError(409, PLAY_PAYOUT);
+          await closedDebt();
           const forced = await banCheck('onayla');
           await payoutStep(c, p, 'ready', x.u.id, note, forced);
           break;
@@ -890,7 +952,11 @@ export const agencyAdminRoutes = {
           await needPlatform(c, x.acc, 'agencies.payouts.pay', String(p.id));
           if (p.status !== 'ready') throw new HttpError(409, 'Önce onaylanmalı');
           if (await playMoneyOn(c)) throw new HttpError(409, PLAY_PAYOUT);
-          if (x.s.payout_policy.two_person && p.approved_by === x.u.id) throw new HttpError(403, 'Onaylayan kişi ödendi olarak işaretleyemez (iki kişili onay)');
+          // Two people: the rule now, or as it was when the payout was approved (switching it off after approving
+          // doesn't let the approver pay it alone).
+          const twoPerson = x.s.payout_policy.two_person || (p.approved_at !== null && (await settingsAt(c, p.approved_at)).values.payout_policy.two_person);
+          if (twoPerson && p.approved_by === x.u.id) throw new HttpError(403, 'Onaylayan kişi ödendi olarak işaretleyemez (iki kişili onay)');
+          await closedDebt();
           const forced = await banCheck('ödendi işaretle');
           const paymentRef = text(b.paymentRef, 3, 100, 'Ödeme referansı');
           // At the payout rate in effect, which must be the one the panel showed (payUsdTry); else nothing changes.
@@ -1094,10 +1160,19 @@ export const agencyAdminRoutes = {
     return tx(async (c) => {
       const x = await center(c, req, 'agencies.manage');
       const a = await agencyRow(c, uuid(b.agencyId, 'ajans'));
+      const bd = b.bd ? uuid(b.bd, 'BD').toLowerCase() : null;
+      // The BD earns platform money on the agency's commission: nobody names themselves (their own app accounts too),
+      // nor someone for an agency of their own; the BD is a live account.
+      if (bd) {
+        if (ownAccounts(x.u).includes(bd))
+          throw Object.assign(new HttpError(409, 'Bu BD hesabı senin; kendini BD atayamazsın. Başka bir yetkili atasın.'), { extra: { code: 'own_account' } });
+        await notOwnAgency(c, x.u, a.id);
+        if (!(await c.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [bd])).rowCount) throw new HttpError(404, 'BD olarak atanacak hesap bulunamadı');
+      }
       const before = await c.query('UPDATE bd_assignments SET ended_at = now() WHERE agency_id = $1 AND ended_at IS NULL RETURNING bd_id', [a.id]);
-      if (b.bd) await c.query('INSERT INTO bd_assignments (bd_id, agency_id, assigned_by) VALUES ($1,$2,$3)', [uuid(b.bd, 'BD'), a.id, x.u.id]);
-      await audit(c, x.u.id, 'bd.assign', 'agency', a.id, { before: { bd: before.rows[0]?.bd_id ?? null }, after: { bd: b.bd ?? null } });
-      return { bd: b.bd ?? null };
+      if (bd) await c.query('INSERT INTO bd_assignments (bd_id, agency_id, assigned_by) VALUES ($1,$2,$3)', [bd, a.id, x.u.id]);
+      await audit(c, x.u.id, 'bd.assign', 'agency', a.id, { before: { bd: before.rows[0]?.bd_id ?? null }, after: { bd, ...panelDetail(x.u) } });
+      return { bd };
     });
   },
 
