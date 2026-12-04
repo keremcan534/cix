@@ -57,7 +57,9 @@ jobs:
       - name: Back up, check the backup, reset
         run: |
           set -o pipefail
-          ssh -i ~/.ssh/deploy "ubuntu@$HOST" 'sudo bash -s' <<'SH' | tee reset.log
+          # The script is saved to a file first and run from it: with `bash -s` the first `docker compose exec` read the
+          # rest of the script as its own input, so bash stopped there with exit 0 and nothing was reset (5 Dec 2026).
+          ssh -i ~/.ssh/deploy "ubuntu@$HOST" 'f=$(mktemp); cat > "$f"; sudo bash "$f" </dev/null; s=$?; rm -f "$f"; exit $s' <<'SH' | tee reset.log
           set -euo pipefail
           cd /opt/similar
           get() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d "'\"" || true; }
@@ -144,12 +146,14 @@ jobs:
             console.log(bad.length ? "para denetimi: " + bad.map((x) => x.message).join(", ") : "para denetimi temiz");
             process.exit(bad.length ? 1 : 0);' || { echo "::error::Sıfırlamadan sonra para denetimi temiz değil (yukarıda)."; money_failed=1; }
           echo "SIFIRLAMA_YEDEGI=$out"
+          echo "SIFIRLAMA_BITTI=1"
           if [ -n "$panel_failed" ]; then
             echo "::error::Uygulama sıfırlandı ama finans paneli sıfırlanamadı (yukarıdaki hata); panel olduğu gibi duruyor. Bu işi yeniden çalıştırmayın (uygulamayı yeniden siler). Sunucuda: cd /opt/similar && sudo docker compose stop finance && sudo docker compose run --rm --no-deps -T finance node server/tools/reset-app-data.ts --confirm SIFIRLA; sudo docker compose start finance"
             exit 1
           fi
           if [ -n "$api_failed" ] || [ -n "$money_failed" ]; then exit 1; fi
           SH
+          if ! grep -q '^SIFIRLAMA_BITTI=1' reset.log; then echo "::error::Sıfırlama sonuna kadar çalışmadı; yukarıdaki kayda bakın."; exit 1; fi
           {
             echo "Veritabanı sıfırlandı. Test dönemi hesapları ve para kayıtları silindi, ayarlar duruyor."
             echo ""
