@@ -71,6 +71,7 @@ import { rankTranslateRoutes } from './rank-translate.mjs';
 import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
 import { registerReadiness } from './rank-privileges.mjs';
 import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
+import { refreshRoomBgs, roomBgRoutes, startRoomBgs, stopRoomBgs } from './room-bgs.mjs';
 import { addVipSet } from './vip-set.mjs';
 import { guardRoutes, startGuardSweep, stopGuardSweep } from './guards.mjs';
 import { FX_PATH, sendFx } from './fx.mjs';
@@ -386,6 +387,7 @@ const routes = {
   ...rankWelcomeRoutes,
   ...rankTranslateRoutes,
   ...shopRoutes,
+  ...roomBgRoutes,
   ...guardRoutes,
   ...markRoutes,
   ...markKindRoutes,
@@ -637,6 +639,7 @@ function shutdown(signal) {
   stopGuardSweep();
   stopServerLoad();
   stopShopItems();
+  stopRoomBgs();
   stopMarkKinds();
   stopBondLooks();
   stopHostBonus();
@@ -660,6 +663,7 @@ await refreshEmoji();
 await refreshLevels();
 await refreshRankPrivileges();
 await refreshShopItems();
+await refreshRoomBgs();
 await refreshMarkKinds();
 await refreshBondLooks();
 server.listen(PORT, '127.0.0.1', () => console.log(`api on 127.0.0.1:${PORT} version ${VERSION}${TEST_TOPUP ? ' (test top-up on)' : ''}`));
@@ -709,6 +713,7 @@ startVipMonth();
 startGuardSweep();
 startServerLoad();
 startShopItems();
+startRoomBgs();
 // Çarşı: the owners' moves (Çerçeveler › Ses Halkası to Ses halkası), once (shop-items.mjs).
 ownerShopMoves().catch((e) => console.error('shop owner moves', String(e?.message ?? e).slice(0, 200)));
 ownerShopWaves().catch((e) => console.error('shop owner waves', String(e?.message ?? e).slice(0, 200)));

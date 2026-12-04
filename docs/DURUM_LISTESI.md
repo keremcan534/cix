@@ -15,6 +15,15 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 4 Aralık 2026: oda arka planları panelden
+
+- **Telefonda denenmeli:** Oda süslemesinin arka planları panelde **Mağaza › Oda arka planı** sekmesinden değişir: ad,
+  fiyat, gün (süresiz olabilir), satış, sıra, resim; yeni arka plan eklenir, silinince alanlara kullanılmamış kısım iade
+  edilir. Yeni APK panelin adını ve resmini gösterir; eski APK eklenenleri görmez, fiyatı değişeni almak isterse
+  güncelleme ister ([`ODA_SUSLEMESI.md`](ODA_SUSLEMESI.md)).
+
+---
+
 ## 4 Aralık 2026: oda kaydı, odalar sıralaması
 
 - **Moderasyon geçmişi ve Oda günlüğü (gerçek odada):** artık yalnız bu telefonun bu ziyaretteki işlemlerini değil, sunucunun tuttuğu kaydı gösteriyor: odadaki tüm yetkililerin işlemleri, en yeni önce, 50'şer satır, "Daha fazla" ile devamı. Her satırda saat, yapan (adı ve ID'si), ne yaptığı ve kime. Yalnız oda sahibi ve yöneticiler görür. Platform ekibinin işlemi "Similar Club ekibi" diye görünür. Yeni kayda giren işlemler: yönetici ve DJ atama/alma, mikrofon kilidi, kuyruk reddi, üyelik kabul/ret, ayar değişikliği, odayı kapatma (eskiden kayda girmiyordu; bu güncellemeden önceki bu işlemler listede yok). Eski APK'da değişiklik yok. Telefonda denenmeli.
