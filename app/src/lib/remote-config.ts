@@ -8,8 +8,8 @@
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'] as const;
 export type Feature = (typeof FEATURES)[number];
 
-/** The welcome screen's ways in. `dev` = this device's development account (test servers only). */
-export type SignInFlags = { dev: boolean; google: boolean; email: boolean; phone: boolean };
+/** The welcome screen's ways in. `dev` = this device's development account (test servers only); `apple` = iPhone only. */
+export type SignInFlags = { dev: boolean; google: boolean; apple: boolean; email: boolean; phone: boolean };
 /** How Ayarlar can check a phone number. */
 export type VerifyFlags = { sms: boolean; whatsapp: boolean };
 
@@ -41,7 +41,7 @@ const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) 
 /** The server's sign-in switches: only a real `true` turns one on, so a switch an older server lacks stays off. */
 export function parseSignIn(raw: unknown): SignInFlags | null {
   const r = record(raw);
-  return r ? { dev: r.dev === true, google: r.google === true, email: r.email === true, phone: r.phone === true } : null;
+  return r ? { dev: r.dev === true, google: r.google === true, apple: r.apple === true, email: r.email === true, phone: r.phone === true } : null;
 }
 /** The phone-check switches; any one missing is off. */
 export function parseVerify(raw: unknown): VerifyFlags {

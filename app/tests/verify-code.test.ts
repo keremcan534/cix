@@ -99,6 +99,7 @@ describe('Kod: sunucu yanıtının anlamı', () => {
     const server = 'Bu telefonda zaten bir hesap var. O hesapla giriş yap.';
     assert.equal(deviceAccountText(server, 'email'), `${server}\n\nBu telefondaki hesap e-posta ile giriş yapıyor.`);
     assert.match(deviceAccountText(server, 'google'), /Google ile giriş yapıyor\.$/);
+    assert.match(deviceAccountText(server, 'apple'), /Apple ile giriş yapıyor\.$/);
     assert.match(deviceAccountText(server, 'phone'), /telefon numarasıyla giriş yapıyor\.$/);
     // An older server sends no method, or one this build doesn't know: only the server's words.
     for (const m of [undefined, null, '', 'device', 'toString', 7]) assert.equal(deviceAccountText(server, m), server, String(m));

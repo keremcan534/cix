@@ -70,7 +70,7 @@ describe('telefon doğrulama', () => {
       assert.deepEqual(j, { error: 'E-posta ile giriş henüz açık değil', feature: 'email' });
     }
     const cfg = await ok(call('GET', '/api/config'));
-    assert.deepEqual(cfg.signIn, { dev: true, google: false, email: false, phone: false });
+    assert.deepEqual(cfg.signIn, { dev: true, google: false, apple: false, email: false, phone: false });
     assert.deepEqual(cfg.verify, { sms: true, whatsapp: true });
   });
 

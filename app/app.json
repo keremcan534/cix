@@ -13,6 +13,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.similarclub.app",
       "buildNumber": "1",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -89,6 +90,8 @@
       "./plugins/with-no-media-read",
       "./plugins/with-animated-webp",
       "expo-secure-store",
+      "expo-apple-authentication",
+      "./plugins/with-google-ios",
       [
         "expo-notifications",
         {
