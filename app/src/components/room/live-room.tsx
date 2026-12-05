@@ -737,8 +737,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   });
   /**
    * A full-screen Hareketli (fx/anim-layer) waits in the same line as the gifts (not one due after the room went away).
-   * Not with effects off or "Animasyonları azalt" (one already on its way when it was turned on): the picture on the
-   * sender's mic shows it, still.
+   * Not with effects off or "Animasyonları azalt" (one already on its way when it was turned on). The picture on the
+   * sender's mic doesn't hang on this: it shows while "Koltuk tepkileri" is on, still only with "Animasyonları azalt".
    */
   const playAnimFx = ({ anim, origin, from }: FullscreenAnim) => {
     if (!visibleRef.current || settings.effectsOff || settings.reduceMotion) return;
@@ -4596,7 +4596,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       />
       <GiftResults visible={panel === 'results'} onClose={closePanel} results={giftResults.rows} reason={giftResults.reason} />
       {visible && (
-        // "Animasyonları azalt" stills these as it does the gifts: the effect's picture stays on the sender's mic.
+        // "Animasyonları azalt" stills these as it does the gifts: the effect's picture stays on the sender's mic (with "Koltuk tepkileri" on).
         <AnimLayer
           roomId={id}
           originOf={originOf}
