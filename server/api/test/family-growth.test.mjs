@@ -206,4 +206,32 @@ describe('Aile Faz 3', () => {
     assert.ok((await q("SELECT 1 FROM audit_events WHERE action IN ('family.score_adjust', 'family.score_reverse')")).rowCount >= 3);
     await refused(call('POST', '/api/admin/families/score', { id: f.id, axp: 1, reason: 'Yetkisiz' }, a.session), 403);
   });
+
+  test('geri alma: geçen haftanın puanı bu haftanın katkısından düşülmez', async () => {
+    await growthOn();
+    const a0 = await admin();
+    const { f, members: [a] } = await familyWith('Hafta', 1);
+    await counted(async () => !!(await famRow(f.id)).xp_seeded_at, 'geçiş');
+    const no = String((await q('SELECT public_no FROM users WHERE id = $1', [a.user.id])).rows[0].public_no);
+    const give = async (akp) => (await ok(call('POST', '/api/admin/families/score', { id: f.id, user: no, akp, reason: 'Hafta denemesi' }, a0.session), 'düzelt')).event;
+    const week = async () => {
+      const g = await growth(a);
+      return [g.me.akp, g.me.week];
+    };
+    // Today's visit first (10), so the numbers below are only staff's.
+    assert.deepEqual(await week(), [10, 10]);
+    // 120 earned last week: the event a week back, the member's week as this week's first point found it.
+    const last = await give(120);
+    await q("UPDATE family_score_events SET day = day - 7, created_at = created_at - interval '7 days' WHERE id = $1", [last]);
+    await q('UPDATE family_members SET akp_week = akp_week - 120 WHERE user_id = $1', [a.user.id]);
+    await give(40);
+    const now = await give(30);
+    assert.deepEqual(await week(), [200, 80]);
+    // Last week's taken back: the total drops, this week's contribution stays.
+    await ok(call('POST', '/api/admin/families/score/reverse', { event: last, reason: 'Geçen haftanın hatası' }, a0.session), 'geri al');
+    assert.deepEqual(await week(), [80, 80], 'bu haftanın katkısı kalır');
+    // This week's taken back: both drop.
+    await ok(call('POST', '/api/admin/families/score/reverse', { event: now, reason: 'Bu haftanın hatası' }, a0.session), 'geri al');
+    assert.deepEqual(await week(), [50, 50]);
+  });
 });

@@ -433,7 +433,14 @@ export const familyScoreRoutes = {
       await c.query('UPDATE family_score_events SET reversed_at = now(), reversed_by = $2, reverse_reason = $3 WHERE id = $1', [ev, a.id, reason]);
       // A held event never reached the totals (Faz 6): cancelled, nothing to take off.
       if (!e.held_at) await c.query('UPDATE families SET xp = GREATEST(0, xp - $2), abp = GREATEST(0, abp - $3) WHERE id = $1', [e.family_id, e.axp, e.abp]);
-      if (!e.held_at && e.user_id && e.akp) await c.query('UPDATE family_members SET akp = GREATEST(0, akp - $3), akp_week = GREATEST(0, akp_week - $3) WHERE user_id = $1 AND family_id = $2', [e.user_id, e.family_id, e.akp]);
+      // The member's week holds only this week's points (akp_week_of): an event of an earlier week comes off the total alone.
+      if (!e.held_at && e.user_id && e.akp)
+        await c.query(
+          `UPDATE family_members fm SET akp = GREATEST(0, fm.akp - e.akp),
+                  akp_week = CASE WHEN fm.akp_week_of = ${WEEK_DAY} AND e.day >= ${WEEK_DAY} THEN GREATEST(0, fm.akp_week - e.akp) ELSE fm.akp_week END
+             FROM family_score_events e WHERE e.id = $3 AND fm.user_id = $1 AND fm.family_id = $2`,
+          [e.user_id, e.family_id, ev],
+        );
       await audit(c, a, 'family.score_reverse', e.user_id, { family: String(e.family_id), event: String(ev), metric: e.metric, akp: e.akp, axp: e.axp, abp: e.abp, reason }, req);
     });
     return { ok: true };
