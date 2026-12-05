@@ -75,7 +75,7 @@ export function callReadDue(s: { open: boolean; active: boolean; lineOpen: boole
   return sinceRead >= (s.lineOpen ? jitter(CALL_LINE_MS, r) : CALL_DOWN_MS) - 500;
 }
 
-// --- Reads after a gift (lib/live/pk, lib/live/room) ----------------------------------------------------
+// --- Reads after a gift (lib/live/pk, lib/live/room, the profile) ---------------------------------------
 /** A PK's score is read again at most this often because of gifts (every phone in the room hears every gift). */
 export const PK_GIFT_GAP_MS = 4_000;
 /** The first read after a quiet spell still waits a moment (the server announces right after it scores). */
@@ -93,6 +93,12 @@ export function pkGiftDelay(now: number, lastRead: number, r: number) {
 
 /** A gift to me moves my balance: read at once, then at most once more per this gap however many follow. */
 export const WALLET_GIFT_GAP_MS = 2_500;
+
+/**
+ * My gifts from someone's profile (app/kullanici/[id]): their profile, Vitrin, Koruma and our heart are read at once,
+ * then at most once more per this gap however many follow. Two of those reads add up every gift they ever received.
+ */
+export const PROFILE_GIFT_GAP_MS = 5_000;
 
 export type Clock = {
   now: () => number;

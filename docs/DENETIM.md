@@ -263,6 +263,26 @@ Aynı sanal telefonda, eski ve yeni sürüm art arda ölçüldü (8 saniye, tek 
 Kalan: gerçek ve ucuz bir telefonda deneme. Test APK'sı iki işlemci türünü birlikte taşır; Play yalnız telefona gerekeni
 indirir.
 
+### 5 Aralık 2026: ekranların gereksiz sunucu okumaları (yeni APK)
+
+Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Sunucuda değişiklik yok; eski APK'lar güncellenene
+kadar eskisi gibi okur.
+
+- **Kimlik Doğrulamam açıkken sunucuyu durmadan okuyordu** (26 Kasım'dan, #227'den beri). Her cevap bütün uygulamayı
+  yeniden çizdiriyor, her çizim yeni bir okuma başlatıyordu: testte ekran çeyrek saniyede 200'den fazla okuma yaptı.
+  Yarım kalan bir kontrol varken ya da Didit'in sayfasından dönünce her turda Didit'e de soruluyordu (sunucunun sınırı
+  kişi başı dakikada 20). Artık açılışta bir kez okur; Didit'e yalnız gerektiğinde, her tür için bir kez sorar. Rozet
+  uygulamaya yalnız değişince yazılır.
+- **Sıralama, oda listesini bütün panolarda 6 saniyede bir okuyordu;** listeyi yalnız Odalar panosu gösteriyor. Artık
+  yalnız orada okur (oda listesi sunucunun en sık okunan yollarından, [`YUK_TESTI.md`](YUK_TESTI.md)).
+- **Birinin profilinden gönderilen her hediyede iki ağır toplam yeniden okunuyordu:** kişinin aldığı bütün hediyelerin
+  toplamı ve Vitrin. Çok hediye almış bir yayıncıda (yerel deneme: 1,2 milyon hediyenin 300 bini onun) her biri
+  0,2–0,4 saniye sürüyor; kombo bunu hediye başına yapıyordu. Artık ilk hediyeden hemen sonra, ardından en çok 5 saniyede
+  bir okunur. Bütün oda listesi profil açılırken bir kez okunur (her hediyede değil); Vitrin sekmesi kapanırken okunmaz.
+
+Kalan (sunucu, sonraki iş): bu iki toplam için önbellek ya da özet tablo (göç gerekir, hediye gönderme yoluna dokunur);
+profil her yeniden okunduğunda ziyaretçi kaydı da yeniden yazılıyor (`visit=1`).
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.

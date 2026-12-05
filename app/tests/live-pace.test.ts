@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 
 import {
   CALL_DOWN_MS,
+  PROFILE_GIFT_GAP_MS,
   SYNC_CHECK_MS,
   callCheckMs,
   callReadDue,
@@ -184,6 +185,19 @@ describe('Hediye sonrası okumalar', () => {
     advance(20_000);
     read();
     assert.deepEqual(at, [0, 2_500, 20_000]);
+  });
+
+  test('profil: 10 saniyede gönderilen 20 hediye 3 kez okunur (önce 20); sonuncusu kaçmaz', () => {
+    const { clock, advance } = fakeClock();
+    const at: number[] = [];
+    const read = coalesce(() => at.push(clock.now()), PROFILE_GIFT_GAP_MS, clock);
+    for (let i = 0; i < 20; i++) {
+      advance(i * 500);
+      read();
+    }
+    advance(60_000);
+    assert.equal(PROFILE_GIFT_GAP_MS, 5_000);
+    assert.deepEqual(at, [0, 5_000, 10_000], 'ilk hediye hemen, sonra 5 saniyede bir; son hediye (9,5 sn) 10. saniyede okunur');
   });
 });
 
