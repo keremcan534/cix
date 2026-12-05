@@ -23,6 +23,7 @@ import { LEVEL_TEXT, PARTY_TEXT, STATUS_TEXT, TRANSFER_STATUS, TRANSFER_TEXT, VI
 import { showAlert } from '@/lib/alert';
 import { updateProfile } from '@/lib/api';
 import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
+import { initialOf } from '@/lib/emoji-text';
 import { useApp } from '@/store';
 import { colors, fonts, semantic, space } from '@/theme';
 
@@ -107,7 +108,7 @@ function HubBody({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload: ()
             <Pressable key={a.id} onPress={() => openOffice(a.id)} accessibilityRole="button" accessibilityLabel={`${a.name} panelini aç`}>
               <DepthCard style={st.agency}>
                 <View style={st.monogram}>
-                  <Text style={st.monoText}>{a.name.slice(0, 1).toLocaleUpperCase('tr-TR')}</Text>
+                  <Text style={st.monoText}>{initialOf(a.name)}</Text>
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={ns.title} numberOfLines={1}>

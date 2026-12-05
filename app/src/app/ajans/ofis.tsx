@@ -69,6 +69,7 @@ import {
   type Streamer,
 } from '@/lib/agency-net';
 import { earningsCsv } from '@/lib/agency-export';
+import { initialOf } from '@/lib/emoji-text';
 import { shareCsv } from '@/lib/share-file';
 import { NoAccess } from '@/components/no-access';
 import { showAlert } from '@/lib/alert';
@@ -222,7 +223,7 @@ function Summary({ c }: { c: Ctx }) {
       <DepthCard style={st.hero} tint={['#123B4A', '#0E2236']}>
         <View style={st.heroTop}>
           <View style={st.monogram}>
-            <Text style={st.monoText}>{a.name.slice(0, 1).toLocaleUpperCase('tr-TR')}</Text>
+            <Text style={st.monoText}>{initialOf(a.name)}</Text>
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={st.heroName} numberOfLines={2}>
@@ -599,7 +600,7 @@ function WeekStreamers({ c }: { c: Ctx }) {
 function Mono({ name, active }: { name: string; active?: boolean }) {
   return (
     <View style={st.mono}>
-      <Text style={st.monoSmall}>{name.slice(0, 1).toLocaleUpperCase('tr-TR')}</Text>
+      <Text style={st.monoSmall}>{initialOf(name)}</Text>
       {active !== undefined && <View style={[st.dot, { backgroundColor: active ? semantic.success : colors.border }]} />}
     </View>
   );
