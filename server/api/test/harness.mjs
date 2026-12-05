@@ -68,6 +68,9 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       RANKINGS_CACHE_MS: '0',
       // An Oda katkı board (room-contrib.mjs) too; test/rankings-cache.test.mjs keeps it.
       ROOM_CONTRIB_CACHE_MS: '0',
+      // Every "read the room again" packet at once (live.mjs announceRoom merges a room's within 3 s);
+      // test/room-announce.test.mjs runs the window.
+      ROOM_PACKET_MS: '0',
       // An agency's rate this week for its streamers (agency-levels.mjs memberCommission): tests read it fresh.
       AGENCY_RATE_CACHE_MS: '0',
       // Aile's minute count (family-admin.mjs) every second, so a list shows a new gift or member soon.

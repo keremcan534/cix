@@ -392,10 +392,47 @@ export async function voiceRoomsOf(uid) {
   return [...rooms];
 }
 
-/** Tells the phones in a server room to read the room again (level, mic count, layout). Best effort. */
-export function announceRoom(room) {
+/**
+ * ROOM_PACKET_MS (default 3000; 0: each one at once, as harness.mjs runs the tests): every phone in a room reads it
+ * again on a 'room' packet (the room, its events and its staff: about three requests each, docs/YUK_TESTI.md), so a
+ * room hears at most one per this window. A Patron koltuğu holder's combo was one per gift (each extends the sitting),
+ * up to 10 a second from one sender in a room of hundreds.
+ */
+const ROOM_GAP = (() => {
+  const n = Number(env.ROOM_PACKET_MS ?? 3000);
+  return Number.isFinite(n) && n >= 0 && n <= 60_000 ? n : 3000;
+})();
+/** Per room: when its last 'room' packet went, and the one waiting for the window's end (null: none). */
+const roomSent = new Map();
+
+function sendRoomPacket(room) {
   const data = Buffer.from(JSON.stringify({ type: 'room' })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData room', room, String(e).slice(0, 200)));
+}
+
+/**
+ * Tells the phones in a server room to read the room again (level, mic count, layout). The first in a while goes at
+ * once; those asked for within ROOM_GAP of it go as one more at the window's end, after all of them, so no change is
+ * left unread (the app's lib/live/pace coalesce does the same). Best effort.
+ */
+export function announceRoom(room) {
+  if (!ROOM_GAP) return sendRoomPacket(room);
+  const now = Date.now();
+  const s = roomSent.get(room);
+  if (s?.timer) return;
+  if (s && now - s.at < ROOM_GAP) {
+    s.timer = setTimeout(() => {
+      s.at = Date.now();
+      s.timer = null;
+      sendRoomPacket(room);
+    }, s.at + ROOM_GAP - now);
+    s.timer.unref();
+    return;
+  }
+  roomSent.set(room, { at: now, timer: null });
+  // Only rooms inside their window matter; the map stays small.
+  if (roomSent.size > 2_000) for (const [r, x] of roomSent) if (!x.timer && now - x.at >= ROOM_GAP) roomSent.delete(r);
+  sendRoomPacket(room);
 }
 /**
  * What the participant_joined and room_started webhooks enforce, done without them (when they don't reach us, or were

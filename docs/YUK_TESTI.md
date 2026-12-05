@@ -82,6 +82,11 @@ oturan birkaç bin kişinin uygulama yüküne yakın.
 - **Oda değişince gelen ani yük:** Bir oda seviye atladığında, ya da düzeni, etkinliği veya müziği değiştiğinde, içindeki
   bütün telefonlar odayı aynı anda yeniden okuyor. 500 kullanıcının yükü üstüne 200 telefon 1,2 saniyede okudu
   (önce 1,4 saniye). Bu sorun değil. 4 çekirdekte çok daha kısa sürer.
+  - **Patron koltuğu (5 Aralık 2026):** koltuktakinin her hediyesi de (süreyi uzatır) bu okumayı başlatıyordu, hızlı bir
+    komboda saniyede 10'a kadar: 200 kişilik odada 20 hediyelik kombo 12.000 istek. Artık bir oda en çok 3 saniyede bir
+    yeniden okunur (`ROOM_PACKET_MS`): ilk değişiklik hemen, arada gelenler pencerenin sonunda tek seferde. Testte 12
+    hediyelik kombo 12 yerine 2 paket. Süren bir kombo yine 3 saniyede bir okuma demek (200 kişilik odada saniyede
+    yaklaşık 200 istek); yük testi bu sürümle tekrarlanmadı (bir okumanın maliyeti değişmedi, sayısı azaldı).
 
 ### İkisi birlikte (bugünkü canlı sunucu gibi)
 
