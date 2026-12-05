@@ -15,6 +15,16 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 5 Aralık 2026: iPhone'da Google ve Apple ile giriş (kod)
+
+- **Kurulum bekliyor, telefonda denenmeli:** iPhone sürümü için **Google ile devam et** ve Apple'ın kendi **Apple ile
+  devam et** düğmesi. Kod ve sunucu hazır; Apple Developer hesabı olmadığı için iPhone'da hiç denenmedi. Açmak için
+  [`SUNUCU.md`](SUNUCU.md) "Google ile giriş" 7. adım ve "Apple ile giriş". Android APK'da değişen bir şey yok (Apple
+  düğmesi yalnız iPhone'da). Apple ile açılan hesap Android'de, iPhone'da Ayarlar'dan e-posta eklendikten sonra e-posta
+  koduyla girer.
+
+---
+
 ## 4 Aralık 2026: oda arka planları panelden
 
 - **Telefonda denenmeli:** Oda süslemesinin arka planları panelde **Mağaza › Oda arka planı** sekmesinden değişir: ad,

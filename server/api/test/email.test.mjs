@@ -329,6 +329,26 @@ describe('E-posta ile giriş', () => {
     assert.equal((await ok(emailSignIn(work))).user.id, w.user.id);
   });
 
+  test('Apple hesabının adresiyle e-posta girişi 409 use_apple; adres Ayarlar\'dan eklenince o hesaba girer', async () => {
+    const ap = await h.account('Apple Kişi');
+    const mail = address('apple');
+    await q("INSERT INTO auth_identities (provider, subject, user_id, email) VALUES ('apple', $1, $2, $3)", [`001.${rnd(10)}.0101`, ap.user.id, mail]);
+    const [st, j] = await emailSignIn(mail);
+    assert.equal(st, 409, j.error);
+    assert.equal(j.code, 'use_apple');
+    assert.equal((await q("SELECT count(*)::int AS n FROM auth_identities WHERE provider = 'email' AND subject = $1", [mail]))[0].n, 0);
+    // Another account can't add that address in Ayarlar either.
+    const other = await h.account('Başka');
+    await later(mail);
+    const c0 = await codeFor(mail, () => call('POST', '/api/me/email/start', { email: mail }, other.session));
+    assert.equal((await call('POST', '/api/me/email/verify', { email: mail, code: c0, challenge: challengeOf(mail) }, other.session))[0], 409);
+    // The Apple account's owner adds it (on the iPhone), then the address works on any phone.
+    await later(mail);
+    const c = await codeFor(mail, () => call('POST', '/api/me/email/start', { email: mail }, ap.session));
+    assert.deepEqual((await ok(call('POST', '/api/me/email/verify', { email: mail, code: c, challenge: challengeOf(mail) }, ap.session))).user.identities, ['apple', 'email']);
+    assert.equal((await ok(emailSignIn(mail))).user.id, ap.user.id);
+  });
+
   test('bir telefonda tek hesap: ikinci yeni adres 409; hesap silinince telefon serbest; cihaz bilgisi yoksa 400', async () => {
     const hw = rnd(8);
     const first = address('ilk');

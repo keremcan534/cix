@@ -74,7 +74,7 @@ const CONFIG = configOf(env);
 const ENV_OFF = new Set(CONFIG.featuresOff);
 
 // --- Sign-in and phone-check methods (auth.mjs, mail.mjs, whatsapp.mjs): what the app may offer ---------------
-//   signIn: { dev, google, email, phone }   the welcome screen's buttons (development sign-in only on test servers)
+//   signIn: { dev, google, apple, email, phone }   the welcome screen's buttons (development sign-in only on test servers)
 //   verify: { sms, whatsapp }               how Ayarlar can check a phone number
 // The SMS cap per hour is a live setting (otp_global_per_hour); `cap` is the one in effect, .env's when not given.
 /** WhatsApp phone check: on with our number and the Meta app secret (whatsapp.mjs). */
@@ -91,7 +91,7 @@ export const smsOnOf = (e = env, cap = smsPerHourOf(e)) => ['netgsm', 'twilio', 
 export const phoneSignInOf = (e = env, cap = smsPerHourOf(e)) => e.PHONE_SIGN_IN === '1' && smsOnOf(e, cap);
 export function signInOf(e = env, cap = smsPerHourOf(e)) {
   return {
-    signIn: { dev: e.ALLOW_DEV_AUTH === '1', google: listOf(e.GOOGLE_CLIENT_IDS).length > 0, email: mailProvidersOf(e).length > 0, phone: phoneSignInOf(e, cap) },
+    signIn: { dev: e.ALLOW_DEV_AUTH === '1', google: listOf(e.GOOGLE_CLIENT_IDS).length > 0, apple: listOf(e.APPLE_CLIENT_IDS).length > 0, email: mailProvidersOf(e).length > 0, phone: phoneSignInOf(e, cap) },
     verify: { sms: smsOnOf(e, cap), whatsapp: whatsappOnOf(e) },
   };
 }

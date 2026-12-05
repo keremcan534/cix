@@ -124,7 +124,7 @@ describe('Telefonla giriş', () => {
     await h.sql.query("INSERT INTO auth_identities (provider, subject, user_id, email) VALUES ('google', $1, $2, 'g@gmail.com')", [rnd(10), g.user.id]);
     const [gst, gj] = await phoneVerify(badge, { deviceInfo: handset() });
     assert.equal(gst, 409);
-    assert.match(gj.error, /Google ya da e-postayla/);
+    assert.match(gj.error, /Google, Apple ya da e-postayla/);
 
     const [nst, nj] = await phoneVerify(phoneNo(), {});
     assert.equal(nst, 400);

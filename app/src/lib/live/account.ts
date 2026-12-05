@@ -1,10 +1,11 @@
-// Live mode account actions (lib/live): Google and e-mail sign-in, adding an address or checking a number in
+// Live mode account actions (lib/live): Google, Apple (iPhone) and e-mail sign-in, adding an address or checking a number in
 // Ayarlar, signing out, deleting the account and reporting someone, the parts Google Play asks for. Screens call
 // these only in live mode; the prototype keeps its local flows.
 import { Platform } from 'react-native';
 
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
+import { appleCredential } from '@/lib/apple-sign-in';
 import { googleAvailable, googleIdToken, googleSignOut } from '@/lib/google-sign-in';
 import { applyServerUser, liveMode, liveSignIn, message, toServer } from '@/lib/live';
 import { stopPush } from '@/lib/push';
@@ -24,8 +25,20 @@ export { profileFromServer } from '@/lib/me-view';
 export async function signInWithGoogle() {
   const token = await googleIdToken();
   if (!token) return null;
-  const { user, isNew } = await api.googleSignIn(token, 'Android');
+  const { user, isNew } = await api.googleSignIn(token, deviceLabel());
   // The balance into the store, like every other sign-in.
+  await liveSignIn(user.name);
+  return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
+}
+
+/**
+ * "Apple ile devam et" (iPhone): Apple's sheet, then the server session. Null when the person closed the sheet.
+ * `needsProfile` as for Google.
+ */
+export async function signInWithApple() {
+  const c = await appleCredential();
+  if (!c) return null;
+  const { user, isNew } = await api.appleSignIn(c.idToken, c.nonce, c.name, deviceLabel());
   await liveSignIn(user.name);
   return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
 }

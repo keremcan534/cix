@@ -5,7 +5,7 @@
 // Sign-in: a random device key is created once and kept on the device; the server knows only its hash. The
 // session it returns is kept too, so the app stays signed in. Phone sign-in (otpStart / otpVerify) keeps the
 // device's development account and wallet when it is used for the first time. Google sign-in (googleSignIn,
-// lib/live/account) and e-mail sign-in (emailStart / emailVerify) do the same; after any of them, an ended
+// lib/live/account), Apple sign-in on the iPhone (appleSignIn) and e-mail sign-in (emailStart / emailVerify) do the same; after any of them, an ended
 // session asks the person to sign in again instead of using the device key.
 //
 // Sanctions (server/api/sanctions.mjs, lib/sanctions): every sign-in sends this phone's device signals
@@ -39,7 +39,7 @@ export type ServerLedgerRow = { id: number; currency: 'coin' | 'diamond'; amount
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
 const DEVICE_KEY = 'similarclub:device-key';
 const SESSION_KEY = 'similarclub:api-session';
-/** How this device signed in: 'google', 'email' or 'phone' (none for the development account). */
+/** How this device signed in: 'google', 'apple', 'email' or 'phone' (none for the development account). */
 const PROVIDER_KEY = 'similarclub:sign-in';
 
 export const apiEnabled = () => !!BASE;
@@ -75,7 +75,7 @@ export type ErrorData = {
   /** Canlı ayarlar, 409 stale: the settings version now; 409 confirm_needed: the preview to confirm. */
   v?: number;
   preview?: LivePreviewLine[];
-  /** 409 device_has_account: how the account already on this phone signs in ('email' | 'google' | 'phone'). */
+  /** 409 device_has_account: how the account already on this phone signs in ('email' | 'google' | 'apple' | 'phone'). */
   method?: string;
 };
 // Plain fields, not constructor parameter properties: Node's type stripping (the unit tests) can't run those.
@@ -100,8 +100,8 @@ export class SignInAgain extends ApiError {
 }
 const provider = () => AsyncStorage.getItem(PROVIDER_KEY);
 const viaGoogle = async () => (await provider()) === 'google';
-/** Signed in with an account of its own (Google, e-mail, phone), not this device's key. */
-const viaAccount = async () => ['google', 'email', 'phone'].includes((await provider()) ?? '');
+/** Signed in with an account of its own (Google, Apple, e-mail, phone), not this device's key. */
+const viaAccount = async () => ['google', 'apple', 'email', 'phone'].includes((await provider()) ?? '');
 /**
  * The server refused this device's sign-in (POST /api/auth/dev) because it is off there (a launch server without
  * ALLOW_DEV_AUTH): 403 dev_auth_off, or a 403 without a ban code from an older server. Not a ban (that has its code).
@@ -440,9 +440,26 @@ export async function googleSignIn(idToken: string, device?: string) {
   await AsyncStorage.setItem(PROVIDER_KEY, 'google');
   return { user: r.user, isNew: r.isNew };
 }
+/**
+ * Apple sign-in (iPhone): Apple's identity token and the nonce whose hash it carries open a session. `name` is the
+ * name Apple gave on the first sign-in (later ones have none); the server uses it only for a new account.
+ */
+export async function appleSignIn(idToken: string, nonce: string, name: string, device?: string) {
+  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/apple', {
+    idToken,
+    nonce,
+    ...(name ? { name } : {}),
+    deviceKey: await deviceKey(),
+    deviceInfo: await myDevice(),
+    device,
+  });
+  await keepSession(r.session);
+  await AsyncStorage.setItem(PROVIDER_KEY, 'apple');
+  return { user: r.user, isNew: r.isNew };
+}
 /** True after a Google sign-in on this device. */
 export const signedInWithGoogle = viaGoogle;
-/** True after a Google, e-mail or phone sign-in on this device (not the development account). */
+/** True after a Google, Apple, e-mail or phone sign-in on this device (not the development account). */
 export const signedInWithAccount = viaAccount;
 /** This phone already has its account: the device key stays after "Çıkış yap" and goes only when the account is deleted. */
 export const hasDeviceAccount = async () => !!(await AsyncStorage.getItem(DEVICE_KEY));
