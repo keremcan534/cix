@@ -172,9 +172,10 @@ async function closedPairs(a, b) {
 
 /**
  * A matching read, without JIT. Checks per person make the planner's cost estimate large (it can't tell that a read
- * stops early), so Postgres compiled them with LLVM before running: the candidates' read took 1.9 s of database CPU
- * with that, 0.2 s without (perf, Dec 2026, ~55k people a day). It does the same work and returns the same rows either
- * way. SET LOCAL ends with the transaction.
+ * stops early), so Postgres compiled them with LLVM before running. Database CPU per read with that and without, at
+ * ~55k people a day (perf, Dec 2026): the candidates 1.9 s and 0.2 s, the opener's women 2.1 s and 0.5 s, the ready
+ * streamers 0.2 s and 0.05 s. A read does the same work and returns the same rows either way. SET LOCAL ends with the
+ * transaction.
  */
 export const matchRead = (text, values) =>
   tx(async (c) => {
@@ -230,7 +231,7 @@ export async function candidateMen(s) {
 
 /** The women streamers whose turn it may be now, in the queue's order (streamerScore). */
 async function readyStreamers(s) {
-  const r = await db.query(
+  const r = await matchRead(
     `SELECT u.id, u.name,
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status <> 'pending' AND h.delivered_at > now() - interval '7 days') AS total,
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status = 'won' AND h.delivered_at > now() - interval '7 days') AS in_time
@@ -338,7 +339,7 @@ async function openerRound(batch) {
     [s.autoOnlineMinutes, s.openerDaily, s.autoGapMinutes, s.autoActiveMinutes, batch],
   );
   if (!men.rowCount) return 0;
-  const women = await db.query(
+  const women = await matchRead(
     `SELECT u.id, ${streamerSql('u.id')} AS streamer, ${onlineSql('u.id', '$1')} AS online FROM users u
       WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')}
         AND ${onlineSql('u.id', '1440')}
