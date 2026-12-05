@@ -51,7 +51,7 @@ import { DUP_LIMIT, DUP_MESSAGE, QUALITY_MESSAGE, checkQuality, dupKey } from '.
 import { verifyUpload } from './media.mjs';
 import { pairOf, payOneOnOne, wantsMessagePush } from './one-on-one.mjs';
 import { dmRefusal, presenceOf } from './privacy.mjs';
-import { line } from './live-line.mjs';
+import { line, lineMessage } from './live-line.mjs';
 import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
 import { womanOk } from './woman-rule.mjs';
@@ -380,9 +380,14 @@ export const messageRoutes = {
       });
     }
     if (!row) return replay();
-    // Their notification preferences decide; the message itself has arrived either way, and never waits for this.
+    // Their notification preferences decide the push; the message itself has arrived either way, and never waits for
+    // this. Without a push their newer phones still hear it on the live line (lineMessage).
     wantsMessagePush(db, to, me.id)
-      .then((yes) => yes && notify([to], { title: me.name, body: paidPrice ? `🔒 Ücretli fotoğraf gönderdi (${paidPrice} jeton)` : image ? `${PHOTO_TEXT} gönderdi` : body, data: { type: 'message', from: me.id } }))
+      .then((yes) =>
+        yes
+          ? notify([to], { title: me.name, body: paidPrice ? `🔒 Ücretli fotoğraf gönderdi (${paidPrice} jeton)` : image ? `${PHOTO_TEXT} gönderdi` : body, data: { type: 'message', from: me.id } })
+          : lineMessage([to], { from: me.id }),
+      )
       .catch((e) => console.error('message push', e.message));
     // Talking back and forth raises a bond; never fails the message.
     bondTalk(me.id, to, Number(row.id)).catch((e) => console.error('bond talk', e.message));

@@ -43,6 +43,7 @@ import { live } from './live-settings.mjs';
 import { wantsMessagePush } from './one-on-one.mjs';
 import { dmRefusal, privacyOf } from './privacy.mjs';
 import { notify } from './push.mjs';
+import { lineMessage } from './live-line.mjs';
 import { muteFor } from './sanctions.mjs';
 import { streamerSql } from './streamer-rule.mjs';
 import { systemNotice } from './system-notices.mjs';
@@ -291,8 +292,9 @@ async function sendAuto(kind, from, to) {
     return { ...m.rows[0], quota };
   });
   if (!row) return null;
+  // No push: their newer phones still hear it on the live line (lineMessage), as any message.
   wantsMessagePush(db, to, from.id)
-    .then((yes) => yes && notify([to], { title: from.name, body: row.body, data: { type: 'message', from: from.id } }))
+    .then((yes) => (yes ? notify([to], { title: from.name, body: row.body, data: { type: 'message', from: from.id } }) : lineMessage([to], { from: from.id })))
     .catch((e) => console.error('auto push', e.message));
   if (kind === 'streamer' && row.quota >= s.autoDaily)
     void systemNotice({ target: from.id, category: 'quota', ref: `quota:auto:${istanbulDay()}`, title: '🔔 Otomatik mesaj hakkın bitti', body: AUTO_DONE, link: '/yayinci/mesajlar', push: false });

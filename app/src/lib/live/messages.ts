@@ -1,6 +1,7 @@
 // Live mode direct messages (lib/live): messages to real people go to the server (api.sendDm). The threads on
-// the phone are a copy of the server's: the conversation list is polled by LiveSync (every 15 s), an open chat
-// reads its own thread every few seconds, and both directions come in with the server's time (lib/dm-thread).
+// the phone are a copy of the server's: the conversation list is read by LiveSync, an open chat reads its own thread
+// when the live line says it changed (every 30 s besides, every 3 s while the line is down), and both directions come
+// in with the server's time (lib/dm-thread).
 // Per person the phone keeps the highest server message id it has settled ("seen") and the ids deleted here
 // that are above it, so a restart adds nothing twice and a deleted message or chat stays deleted. Signing out
 // forgets both: the next sign-in rebuilds the chats from the server.
@@ -14,7 +15,7 @@ import { hideIds, settle, type ServerDm, type ThreadSync } from '@/lib/dm-thread
 import { markChatOpen } from '@/lib/open-chat';
 import { noteRefusal } from '@/lib/sanctions';
 import { liveMode, message, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
-import { onLine } from '@/lib/live/live-line';
+import { lineOpen, onLine } from '@/lib/live/live-line';
 import { forgetAutoChat, noteThread } from '@/lib/live/auto-chat';
 import { forgetGiftFx } from '@/lib/live/gift-fx-seen';
 import { isServerId, putServerUser, serverUserKnown, userById } from '@/data/mock';
@@ -24,8 +25,13 @@ const SEEN_KEY = 'similarclub:dm-seen';
 const HIDDEN_KEY = 'similarclub:dm-hidden';
 /** GET /api/messages page size (server/api/messages.mjs). */
 const PAGE = 50;
-/** An open chat reads its thread this often. */
+/** An open chat reads its thread this often while the live line is down (nothing tells it of a new message then). */
 const THREAD_MS = 3_000;
+/**
+ * And this often while the line is open: the line tells it at once of each change in it (a message, its reading, a
+ * gift, a reward; the server tells this app of every message, also those that send no push: GET /api/live?dm=1).
+ */
+const THREAD_LINE_MS = 30_000;
 
 type Saved = { seen: Record<string, number>; hidden: Record<string, number[]> };
 let saved: Saved | null = null;
@@ -112,7 +118,7 @@ export function liveDm(to: string, text: string, ref: string, done: (r: SendResu
     });
 }
 
-// One sync at a time (the 15 s poll, an open chat, a return to the foreground): each reads and moves "seen".
+// One sync at a time (LiveSync's reads, an open chat, a return to the foreground): each reads and moves "seen".
 let queue: Promise<unknown> = Promise.resolve();
 function serial<T>(job: () => Promise<T>): Promise<T> {
   const run = queue.then(job, job);
@@ -163,11 +169,14 @@ async function syncPeer(peer: string, app: Inbox, unread: number | null) {
   if (g !== gen || !myServerId()) return;
   app.importDms(toLocal(peer), all, sync, unread);
   const next = settle(sync, all);
+  // Written only when it moved: an open chat is read again and again with nothing new.
+  if (next.after === sync.after && sameIds(next.hidden, sync.hidden)) return;
   s.seen[peer] = next.after;
   if (next.hidden.length) s.hidden[peer] = next.hidden;
   else delete s.hidden[peer];
   save();
 }
+const sameIds = (a: readonly number[], b: readonly number[] = []) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 /** The conversation list: chats with new messages are synced; the rest only take the server's unread count. */
 export function pollMessages(app: Inbox) {
@@ -188,14 +197,33 @@ export function pollMessages(app: Inbox) {
   });
 }
 
+// A thread read waiting its turn in the queue: another ask for the same chat joins it, since it reads after the ask
+// anyway. A slow server used to collect a read every 3 s per open chat, all sent at once when it came back.
+const waiting = new Map<string, Promise<void>>();
+
 /** One thread now (a chat being opened or read). */
 export function syncThread(userId: string, app: Inbox) {
   const peer = toServer(userId);
   if (!isLiveUser(userId) || !peer || !myServerId()) return Promise.resolve();
-  return serial(() => syncPeer(peer, app, null));
+  const queued = waiting.get(peer);
+  if (queued) return queued;
+  const job = serial(() => {
+    waiting.delete(peer);
+    return syncPeer(peer, app, null);
+  });
+  waiting.set(peer, job);
+  return job;
 }
 
-/** While a chat with a real person is on screen, its thread is read every few seconds (and once on opening). */
+/** What the live line says changed in my chat with `peer`: a message, its reading, a gift, a reward, a follow line. */
+const THREAD_NEWS = ['message', 'message_read', 'gift', 'message_unsent', 'message_opened', 'follow'];
+const threadNews = (e: { type: string; from?: unknown; to?: unknown }, peer: string | null) =>
+  e.type === 'reconnected' || (THREAD_NEWS.includes(e.type) && e.from === peer) || (e.type === 'message_reward' && (e.from === peer || e.to === peer));
+
+/**
+ * While a chat with a real person is on screen, its thread is read on opening, at once when the live line says it
+ * changed, and every 30 s besides (every 3 s while the line is down).
+ */
 export function useLiveThread(userId: string, app: Inbox) {
   const appRef = useRef(app);
   useEffect(() => {
@@ -203,16 +231,20 @@ export function useLiveThread(userId: string, app: Inbox) {
   });
   useEffect(() => {
     if (!isLiveUser(userId)) return;
-    const tick = () => {
-      if (AppState.currentState === 'active') void syncThread(userId, appRef.current).catch(() => {});
+    let last = 0;
+    const read = () => {
+      if (AppState.currentState !== 'active') return;
+      last = Date.now();
+      void syncThread(userId, appRef.current).catch(() => {});
     };
-    tick();
-    const t = setInterval(tick, THREAD_MS);
-    // The live line: a message or a gift from this person (a gift from the chat is a line in it), or my messages
-    // read by them, shows at once.
+    read();
+    // Half a second early is on time: the timer looks every THREAD_MS, not at the exact moment.
+    const t = setInterval(() => (!lineOpen() || Date.now() - last >= THREAD_LINE_MS - 500) && read(), THREAD_MS);
+    // The live line: a message or a gift from this person (a gift from the chat is a line in it), my messages read by
+    // them, a reward settled between us, or the line back after a drop, shows at once.
     const peer = toServer(userId);
     const off = onLine((e) => {
-      if (['message', 'message_read', 'gift', 'message_unsent', 'message_opened'].includes(e.type) && e.from === peer) tick();
+      if (threadNews(e, peer)) read();
     });
     const closed = peer ? markChatOpen(peer) : undefined;
     return () => {
@@ -228,7 +260,10 @@ export async function hideDms(userId: string, sids: readonly (number | undefined
   const peer = toServer(userId);
   if (!isLiveUser(userId) || !peer) return;
   const s = await load();
+  const was = syncOf(s, peer).hidden;
   const hidden = hideIds(syncOf(s, peer), sids);
+  // Nothing new to hide (already seen, or hidden before): nothing to write.
+  if (sameIds(hidden, was)) return;
   if (hidden.length) s.hidden[peer] = hidden;
   else delete s.hidden[peer];
   save();

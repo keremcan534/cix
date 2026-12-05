@@ -263,9 +263,10 @@ export async function retrySignIn(): Promise<boolean> {
 /** Any route of the API with this session (the agency panels go through lib/agency-net). */
 export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: object) => call<T>(method, path, body);
 
-/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift) and my
- *  family chat's changes (lineFamily; the chat screen reads it again). */
-const LIVE_LINE = '/api/live?global=1&family=1';
+/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift), my
+ *  family chat's changes (lineFamily; the chat screen reads it again) and every message to me, also those that send no
+ *  push (lineMessage; an open chat reads on it, lib/live/messages). */
+const LIVE_LINE = '/api/live?global=1&family=1&dm=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
  * Null when there is no server or no session yet. Not compressed, so each event comes through as it is written.
