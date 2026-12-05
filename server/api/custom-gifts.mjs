@@ -330,12 +330,13 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
     if (g.relLevel > 0 && !rel) continue;
     const relOf = g.relLevel > 0 ? { relLevel: g.relLevel } : {};
     const cat = family || g.cat !== 'family' ? g.cat : 'couple';
+    // Yakında (an admin's gift too): a phone that draws it (?soon=1) gets it greyed; an older one, which would offer
+    // it, doesn't get it.
+    if (g.soon && !soon) continue;
     if (g.builtin) {
       if (hidden.has(g.id) || (!family && BOND_GIFTS.has(g.id)) || (!app2 && g.price !== GIFTS.get(g.id).price)) continue;
-      // Yakında: a phone that draws it (?soon=1) gets it greyed; an older one, which would offer it, doesn't get it.
-      if (g.soon && !soon) continue;
       out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: thumbUrl(g.icon) } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...relOf });
-    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: thumbUrl(g.icon), custom: true, ...(globalNow(g) ? { global: true } : {}), ...relOf });
+    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: thumbUrl(g.icon), custom: true, ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...relOf });
   }
   return out;
 }

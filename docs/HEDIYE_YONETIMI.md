@@ -275,7 +275,7 @@ gösterir; ilk hediye eklenince kendiliğinden açılır. Eski APK'lar bu rafı 
 
 Sahiplerin isteği: Aile ve Dost rafında Koruma Kartı açık kalsın; Kanka Kilidi, Kardeşlik Bağı, Can Bacım, Can Ağabey, Ablamın Işığı, Yenge Bizden Biri ve Enişte Makamı pasif görünsün, üstünde "Yakında" yazsın; Kalbim Seninle (Çift bağının hediyesi) Çift rafına geçsin; panelden açılıp kapatılabilsin.
 
-- **Panel:** Hediyeler › hediyeyi düzenle › **Yakında** kutusu. Yalnız uygulamanın kendi hediyelerinde var; yöneticinin eklediği hediyeyi raftan kaldırmak yeterli. Listede "Yakında" etiketi görünür. Varsayılanı yukarıdaki yedi bağ hediyesi (`catalog.mjs` `GIFTS_SOON`); kutu kaldırılınca hediye açılır, işaretlenince yeniden Yakında olur ("Orijinale dön" varsayılana döndürür).
+- **Panel:** Hediyeler › hediyeyi düzenle › **Yakında** kutusu. 4 Aralık 2026'dan beri yöneticinin eklediği hediyede de var: telefonlara uygulamanın kendi hediyesi gibi gider (yeni APK'da soluk, eski APK'da hiç yok, gönderimi 409). Listede "Yakında" etiketi görünür. Varsayılanı yukarıdaki yedi bağ hediyesi (`catalog.mjs` `GIFTS_SOON`); kutu kaldırılınca hediye açılır, işaretlenince yeniden Yakında olur ("Orijinale dön" varsayılana döndürür).
 - **Telefonda (yeni APK):** hediye rafında soluk durur, fiyatın yerinde "Yakında" yazar; dokununca "… yakında açılacak" der, seçilmez. Bağ hediyesiyse o bağ türü "Bağ kur" listesinde "Yakında" yazar, istek gönderilmez.
 - **Sunucu:** Yakında hediyeyi göndermek 409 ("… yakında açılacak"), o türde yeni bağ isteği 409 (`code: soon`); jeton oynamaz. Kurulmuş bağlar sürer, ama bağ hediyesi o tür açılana kadar gönderilemez.
 - **Eski APK'lar** Yakında hediyeyi rafta hiç görmez (katalog yalnız `?soon=1` isteyen yeni uygulamaya verir); gönderemez.
