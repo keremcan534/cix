@@ -868,6 +868,12 @@ export const myDataRoutes = {
         await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
         // A long history's copy may take longer than a request's statement limit (core.mjs PG_LIMITS).
         await longJob(c);
+        // Every cursor is read to its end (writeRows), so plan it as the plain query it replaced. By default Postgres
+        // plans a cursor for its first tenth (cursor_tuple_fraction 0.1): a list sorted by id with no index on
+        // (account, id) (gifts sent and received, direct messages, room visits, calls) then walked the whole table's
+        // id index instead of reading the account's own rows through theirs and sorting them. Measured on a 6M-row
+        // gift table (Dec 2026): 108,703 pages in 1.2 s instead of 24,132 pages in 0.12 s for a 24,052-gift account.
+        await c.query("SELECT set_config('cursor_tuple_fraction', '1', true)");
         const data = await exportOf(c, me.id);
         parts = await exportParts(c, me.id, {
           format: 'similar-verilerim-1',
