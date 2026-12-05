@@ -34,10 +34,43 @@ export async function whoIs(no, q = db, { anyRoom = false, deleted = false } = {
   );
   if (special.rowCount) return special.rows[0];
   if (s.length !== 8) return null;
-  // The old ID is a hash of the room's own id (rooms.mjs roomCode), so it is matched here, not in SQL.
-  const rooms = await q.query(`SELECT id, owner FROM rooms${anyRoom ? '' : ' WHERE closed_at IS NULL'} ORDER BY created_at DESC`);
-  const room = rooms.rows.find((r) => roomCode(r.id) === s);
+  // The old ID is a hash of the room's own id (rooms.mjs roomCode), so it is matched here, not in SQL. Staff reach
+  // closed rooms too and read every room (a rare search); the app's searches use the open rooms' codes kept below.
+  const room = anyRoom
+    ? (await q.query('SELECT id, owner FROM rooms ORDER BY created_at DESC')).rows.find((r) => roomCode(r.id) === s)
+    : await openRoomByCode(s, q);
   return room ? ((await q.query(`SELECT * FROM users WHERE id = $1${alive}`, [room.owner])).rows[0] ?? null) : null;
+}
+
+// The open rooms' old 8-digit IDs: code → ids of the open rooms with it. Rooms stay open while they rest, so an 8-digit
+// search read and hashed every room anyone ever opened, on each search, and the app's search and the PK room search ask
+// as a person types: a 12-digit number passes through 8 digits too (load audit, Dec 2026). Now the open rooms are read
+// whole at most every CODES_MS, and a search reads only the rooms opened since, by the index of awake rooms (193
+// rooms_awake). A new room is in that index until it rests, and it rests a minute after it opens at the earliest
+// (room_staff_away_minutes is at least 1), longer than CODES_MS plus the 15 seconds before the read that a room's
+// created_at (its insert's start) may lag, so no open room is missed. The rooms a code names are read again by id:
+// one closed since is never answered (a closed room never opens again), and the newest open one counts, as before.
+const CODES_MS = 30_000;
+let codes = null;
+
+/** The newest open room (`id`, `owner`) whose old 8-digit ID is `s`, or null. */
+async function openRoomByCode(s, q) {
+  if (!codes || Date.now() - codes.read >= CODES_MS) {
+    const read = Date.now();
+    const at = (await q.query('SELECT now() AS at')).rows[0].at;
+    const by = new Map();
+    for (const { id } of (await q.query('SELECT id FROM rooms WHERE closed_at IS NULL')).rows) {
+      const code = roomCode(id);
+      const ids = by.get(code);
+      if (ids) ids.push(id);
+      else by.set(code, [id]);
+    }
+    codes = { read, at, by };
+  }
+  const since = await q.query("SELECT id FROM rooms WHERE closed_at IS NULL AND paused_at IS NULL AND created_at >= $1::timestamptz - interval '15 seconds'", [codes.at]);
+  const ids = [...(codes.by.get(s) ?? []), ...since.rows.map((r) => r.id).filter((id) => roomCode(id) === s)];
+  if (!ids.length) return null;
+  return (await q.query('SELECT id, owner FROM rooms WHERE id = ANY($1::uuid[]) AND closed_at IS NULL ORDER BY created_at DESC LIMIT 1', [ids])).rows[0] ?? null;
 }
 
 /** The open room of an account, if it has one (one at most: rooms_one_open_per_owner). */
