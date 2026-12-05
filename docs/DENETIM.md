@@ -299,6 +299,29 @@ profil her yeniden okunduğunda ziyaretçi kaydı da yeniden yazılıyor (`visit
 - Kişi kartındaki giriş kutusunun hareketleri her çizimde yeniden kuruluyordu (37 animasyon); artık bir kez.
 
 Eski APK'lar etkilenmez (yalnız uygulama değişti; sunucu ve cevaplar aynı).
+
+### 5 Aralık 2026: anket, açık sohbet, arka plan okumaları ve Gelir (yeni APK)
+
+Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Eski APK'lar güncellenene kadar eskisi gibi çalışır.
+
+- **Odada anket açıkken bütün oda her saniye yeniden çiziliyordu** (müzikteki eski hatanın aynısı), odadaki her
+  telefonda, anket bitene kadar. Saniyeyi artık yalnız anket kartı sayıyor.
+- **Açık bir sohbet, hiçbir şey değişmese de 3 saniyede bir sunucudan okunuyor ve telefona yazılıyordu.** Sohbeti açık
+  300 kişi saniyede ~100 okuma demekti. Artık yeni mesaj, okundu, hediye, ödül ya da takip anlık hattan gelince hemen,
+  bunun dışında 30 saniyede bir okunur (hat koptuysa eskisi gibi 3 saniyede bir). Telefondaki kayıt yalnız bir şey
+  değişince yazılır; sunucu yavaşken aynı sohbet için okumalar birikip sonra birden gitmez.
+  Bunun için sunucu, bildirim göndermediği mesajları da (mesaj bildirimi kapalıysa ya da "Yalnızca samimi kişilerden
+  bildirim al" açıkken yakını olmayan biri yazdıysa) yeni uygulamanın anlık hattına söylüyor. **Telefona bildirim
+  düşmez**, bildirim kuralı (aşağıda, 18 Kasım kararı) aynı. Yan etkisi: açık uygulamada Mesajlar listesi bu mesajları
+  da hemen gösterir; önce bir dakikaya kadar gecikebiliyordu.
+- **Kazanç, Rütbe, takipçi listesi ve oda davetleri mesaj sayısıyla daha sık okunuyordu.** "4 turda bir" okunuyorlardı ve
+  anlık hattan gelen her olay bir tur başlattığı için sık mesajlaşan biri bunları ~12 saniyede bir okuyordu (takipçi
+  listesi 500 kişiye kadar). Artık saate bağlı: ~4 dakikada bir (hat koptuysa 2), seviye düşüşleri 16 dakikada bir; her
+  birinin kendi olayı (takip, davet, elmas) onu yine hemen okutur. Takip yağdığında takipçi listesi en çok 10 saniyede
+  bir okunur. Boştaki telefon eskisinden fazla okumaz.
+- **Gelir, Yayıncı merkezi ve Coins Bank arka planda ve başka ekranın arkasındayken 30 saniyede bir okumaya devam
+  ediyordu.** Artık yalnız ekran öndeyken ve uygulama açıkken okur; aynı cevap ekranı yeniden çizdirmez; elmas değişince
+  kazanç iki kez okunmaz.
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.
