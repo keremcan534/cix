@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
 import { FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,11 +67,17 @@ export default function RoomsScreen() {
   const [country, setCountry] = useState<CountryId>('ALL');
   const [sheet, setSheet] = useState<'country' | null>(null);
   // A notice's link (an event's review result or reminder: '/?etkinlik=12') or a shared one (similarclub://?etkinlik=12,
-  // lib/events eventPath) opens that event in Etkinlik Merkezi, which shows its state now (removed, ended…).
+  // lib/events eventPath) opens that event in Etkinlik Merkezi, which shows its state now (removed, ended…). The mark is
+  // taken off once used: this tab stays mounted, so the same link again (a second notice about the same event) would
+  // find it unchanged and open nothing. Taken off through this screen's own navigation, which also works for a link
+  // that starts the app (router.setParams needs the navigators' first effects to have run).
   const { etkinlik } = useLocalSearchParams<{ etkinlik?: string }>();
+  const navigation = useNavigation<{ setParams: (params: { etkinlik?: string }) => void }>();
   useEffect(() => {
-    if (etkinlik && /^\d{1,12}$/.test(etkinlik)) openEvents({ id: Number(etkinlik), tab: 'mine' });
-  }, [etkinlik]);
+    if (!etkinlik) return;
+    if (/^\d{1,12}$/.test(etkinlik)) openEvents({ id: Number(etkinlik), tab: 'mine' });
+    navigation.setParams({ etkinlik: undefined });
+  }, [etkinlik, navigation]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [headerH, setHeaderH] = useState(64);
   const insets = useSafeAreaInsets();
