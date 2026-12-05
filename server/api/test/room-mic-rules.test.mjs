@@ -1,7 +1,10 @@
 // A room's mics against a fake LiveKit that keeps its rooms and people (rooms.mjs, room-social.mjs, live.mjs): one
 // mic holds one person whoever seats them (a phone taking it, staff moving someone, staff letting someone up from the
-// mic queue, an accepted mic invite), also when two of these come at the same moment; a locked mic holds nobody.
+// mic queue, an accepted mic invite), also when two of these come at the same moment; a locked mic holds nobody. A
+// Sahne room starts with its mic queue on (and migration 214 turns it on for one opened before).
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -172,5 +175,44 @@ describe('Bir mikrofonda bir kişi', () => {
       assert.match(String(answers.find((x) => x !== 200)), /^409 .*(dolu|doldu)/, what);
       assert.equal(people, 1, `${what}: mikrofonda tek kişi`);
     }
+  });
+});
+
+describe('Sahne odası', () => {
+  test('mikrofon kuyruğu açık başlar: dinleyici el kaldırır, doğrudan mikrofona geçemez; diğer odalar kapalı başlar', async () => {
+    const owner = await signUp('Sahne Sahibi');
+    const listener = await signUp('Dinleyici');
+    const made = await ok(call('POST', '/api/rooms', { title: 'Sahne', roomType: 'stage' }, owner.session), 'sahne');
+    assert.equal(made.room.micQueue, true);
+    const room = made.room.id;
+    assert.equal((await ok(call('GET', `/api/room?id=${room}`, null, listener.session), 'oda')).room.micQueue, true);
+    enter(room, owner, 0);
+    enter(room, listener);
+    await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 2 }, listener.session), 409, /sırayla/);
+    assert.equal(seatOf(room, listener), null);
+    await ok(call('POST', '/api/rooms/queue', { room, action: 'join' }, listener.session), 'el kaldır');
+    await refused(call('POST', '/api/rooms/update', { id: room, micQueue: false }, owner.session), 400, /hep açık/);
+
+    const other = await signUp('Sohbet Sahibi');
+    assert.equal((await ok(call('POST', '/api/rooms', { title: 'Sohbet' }, other.session), 'sohbet')).room.micQueue, false);
+  });
+
+  test('214: kuyruğu kapalı açılmış Sahne odasının kuyruğu açılır; kapanmış oda ve başka tür değişmez', async () => {
+    const [a, b, c] = await Promise.all(['Eski Sahne', 'Kapalı Sahne', 'Eski Sohbet'].map((n) => signUp(n)));
+    const open = await openRoom(a, { roomType: 'stage' });
+    const closed = await openRoom(b, { roomType: 'stage' });
+    const chat = await openRoom(c);
+    // As POST /api/rooms left them before.
+    await h.sql.query('UPDATE rooms SET mic_queue = false WHERE id = ANY($1::uuid[])', [[open, closed, chat]]);
+    await h.sql.query('UPDATE rooms SET closed_at = now() WHERE id = $1', [closed]);
+    const dir = path.join(import.meta.dirname, '..', 'migrations');
+    const file = fs.readdirSync(dir).find((f) => f.startsWith('214_'));
+    assert.ok(file, '214 migration');
+    await h.sql.query(fs.readFileSync(path.join(dir, file), 'utf8'));
+    const rows = await h.sql.query('SELECT id, mic_queue FROM rooms WHERE id = ANY($1::uuid[])', [[open, closed, chat]]);
+    assert.deepEqual(Object.fromEntries(rows.rows.map((r) => [r.id, r.mic_queue])), { [open]: true, [closed]: false, [chat]: false });
+    const listener = await signUp('Sahne Dinleyicisi');
+    enter(open, listener);
+    await refused(call('POST', '/api/rooms/seat', { room: open, action: 'take', seat: 2 }, listener.session), 409, /sırayla/);
   });
 });

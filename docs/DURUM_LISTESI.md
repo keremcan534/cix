@@ -404,7 +404,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 18 | Emoji: ücretsiz/ücretli | Çalışıyor | Konuşurken çıkan mikrofon efekti de herkese görünüyor |
 | 19–22 | Yönetici sıralaması (sahip, Süper Yönetici, Yönetici) | Çalışıyor | Etkinlikler de sunucuda |
 | 23 | Çarpı penceresi üstten açılsın | Çalışıyor | |
-| 24 | Mikrofon kuyruğu (el kaldırma) | Çalışıyor | Başta kapalı, Oda ayarlarından açılıyor |
+| 24 | Mikrofon kuyruğu (el kaldırma) | Çalışıyor | Başta kapalı, Oda ayarlarından açılıyor. Sahne odası kuyruk açık açılır ve kapatılamaz (önceden kuyruksuz açılmış Sahne odalarının kuyruğu da açıldı) |
 | 25 | Mikrofon değişikliği herkeste aynı | Telefonda denenmeli | |
 | 26 | Küçük mikrofon, büyüyen sohbet | Çalışıyor | |
 | 27–28 | Eski oyun ve hediye maddeleri | Kaldırıldı | 28 Kasım 2026'da APK'dan çıktı, 30 Kasım 2026'da sunucudan ve veritabanından silindi (aşağıda "Oyunlar APK'dan çıktı"). |

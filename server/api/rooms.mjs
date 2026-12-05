@@ -601,7 +601,14 @@ export const roomRoutes = {
     if (password) await mayLock(me);
     await mayOpenRoom(me);
     try {
-      const r = await db.query('INSERT INTO rooms (owner, title, announcement, room_type) VALUES ($1,$2,$3,$4) RETURNING id', [me.id, title, announcement, roomType]);
+      // A Sahne room's speakers always ask first (POST /api/rooms/update keeps it so): its mic queue starts on.
+      const r = await db.query('INSERT INTO rooms (owner, title, announcement, room_type, mic_queue) VALUES ($1,$2,$3,$4,$5) RETURNING id', [
+        me.id,
+        title,
+        announcement,
+        roomType,
+        roomType === 'stage',
+      ]);
       const id = r.rows[0].id;
       // The hash includes the room id, so the same password in two rooms doesn't give the same hash.
       if (password) await db.query('UPDATE rooms SET password_hash = $2 WHERE id = $1', [id, sha(`room:${id}:${password}`)]);
