@@ -39,8 +39,11 @@ export function inviteSeat(seat: number | undefined, seats: readonly (string | n
 }
 
 // --- Poll ----------------------------------------------------------------------------------------------------
-/** The poll card's shape (components/room/community Poll). */
-export type LivePoll = { id: string; question: string; options: { text: string; votes: number }[]; myVote: number | null; endsIn: number; live: boolean; closed: boolean };
+/**
+ * The poll card's shape (components/room/community Poll). `endsAt` (this phone's clock): a server poll, whose card
+ * counts its own seconds from it (pollAt); the demo's has none and counts `endsIn` down itself.
+ */
+export type LivePoll = { id: string; question: string; options: { text: string; votes: number }[]; myVote: number | null; endsIn: number; live: boolean; closed: boolean; endsAt?: number };
 
 /**
  * The server's poll on this phone at `now`: the seconds left counted from `endsAt` (when it was read, plus what the
@@ -57,7 +60,19 @@ export function livePoll(p: ServerPoll, endsAt: number, now: number): LivePoll {
     endsIn,
     live: p.live,
     closed: p.closed || endsIn === 0,
+    endsAt,
   };
+}
+
+/**
+ * The poll as its card shows it at `now`: a server poll's seconds counted down from its `endsAt` (never above what
+ * the read gave), closed at 0. The room holds the poll as read and only the card follows the clock, so the room isn't
+ * drawn again every second. The same object while nothing changes; the demo's poll as it is.
+ */
+export function pollAt<T extends LivePoll>(p: T, now: number): T {
+  if (p.endsAt === undefined || p.closed) return p;
+  const endsIn = Math.min(p.endsIn, Math.max(0, Math.ceil((p.endsAt - now) / 1000)));
+  return endsIn === p.endsIn ? p : { ...p, endsIn, closed: endsIn === 0 };
 }
 
 // --- Follower invites ----------------------------------------------------------------------------------------
