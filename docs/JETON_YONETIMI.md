@@ -79,6 +79,11 @@ Yönetim bir süre Jeton Noktası hizmetini kendisi verecek. Bu sayfayı yalnız
    alınır. Neden yazmak zorunludur. Geri alınan jeton kişinin Cömertlik puanına harcama olarak yazılmaz (5 Aralık
    2026'ya kadar yazılıyordu); harcadığı kısım sayılır. Yüklemek de, toptan üretimi geri almak da yönetim hesabının
    Cömertlik puanını artırmaz.
+   - **Bekleyen istekteki jeton da gelir (Aralık 2026):** Kişi yüklemenin jetonunu bekleyen bir bağ isteğine, ilişki
+     teklifine ya da cevap bekleyen ücretli mesaja koyduysa o jeton da geri alınır; o istek ve mesaj iptal olur. İçlerinde
+     kişinin kendi başka jetonu varsa o ona döner. Bağ isteğini gönderen neden iptal edildiğini, karşı taraf yalnız iptal
+     edildiğini SimilarClub Sistem'den öğrenir. Önceden bu jeton "harcanmış" sayılıyor, istek reddedilince ya da süresi
+     dolunca kişiye geri dönüyordu ve yükleme ikinci kez geri alınamıyordu. Cevaptaki `escrowCoins` bu kısmı söyler.
 
 Her işlem uygulamanın kaydına işlemi yapan panel kullanıcısının adıyla yazılır (`coin_transfers` `admin_load`,
 `admin_reverse`; `audit_events` `jeton.admin_load`, `jeton.admin_reverse`). Kişiye gelen jeton bir Jeton Noktası

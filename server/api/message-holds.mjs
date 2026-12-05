@@ -190,6 +190,30 @@ export async function voidRefundedHolds(c, lotIds) {
 export const HELD_EARNERS = "SELECT earner FROM message_holds WHERE status = 'pending' AND EXISTS (SELECT 1 FROM jsonb_array_elements(held_lots) p WHERE (p->>'lot')::bigint = ANY($1::bigint[]))";
 
 /**
+ * A management load taken back (jeton.mjs POST /api/admin/jeton/reverse) while `payer`'s paid messages wait with coins of
+ * its lots (`lotIds`): each such hold ends as withdrawn and all its coins go back on the payer's lots, where the
+ * take-back then finds the load's part; the rest stays the payer's. So the load's coins neither come back after the
+ * take-back nor become the streamer's diamonds. The payer's and the streamers' rows must be locked (the return row
+ * names the streamer). Returns each hold ended: { id: its message, coins: what it held of `lotIds` }.
+ */
+export async function withdrawLoadHolds(c, payer, lotIds) {
+  if (!lotIds.length) return [];
+  const load = new Set(lotIds.map(Number));
+  const r = await c.query(
+    `SELECT * FROM message_holds WHERE payer = $1 AND status = 'pending'
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(held_lots) p WHERE (p->>'lot')::bigint = ANY($2::bigint[]))
+      ORDER BY message_id FOR UPDATE`,
+    [payer, [...load]],
+  );
+  const out = [];
+  for (const h of r.rows) {
+    out.push({ id: Number(h.message_id), coins: lotsOf(h).filter((p) => p.lot && load.has(Number(p.lot))).reduce((n, p) => n + Number(p.amount), 0) });
+    await giveBack(c, h, 'withdrawn', 'Mesaj ücreti iadesi (yanlış yükleme geri alındı)');
+  }
+  return out;
+}
+
+/**
  * How a held message looks to `me` (GET /api/messages): to the streamer its reward (diamonds, state, deadline), to
  * the payer its fee (coins, state). State: waiting (time runs), checking (answered, being settled), won, expired.
  */

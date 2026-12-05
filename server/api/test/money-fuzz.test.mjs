@@ -299,8 +299,16 @@ describe('Para: aynı anda rastgele işlemler', () => {
       // Yönetim jeton yüklemesi: management's bank to a person, and a load taken back while they spend it.
       [3, ['VIP koruma dönemi'], async (u) => ['VIP koruma dönemi', 'POST', '/api/vip/extend', { price: random() < 0.15 ? 900 : 1000, ref: rnd(6) }, u.session]],
       [3, ['yönetim yüklemesi'], async (u) => ['yönetim yüklemesi', 'POST', '/api/admin/jeton/load', { bank: bank.user.id, to: u.user.id, coins: pick([500, 1500]), valueTl: 25, ref: rnd(6) }, admin.session]],
+      // Half the time a load whose coins wait in a pending bond request or a paid message (the take-back ends those and
+      // takes their part too, while their answers and the sweeps race it).
       [2, ['yükleme geri alma'], async () => {
-        const t = pick(await q("SELECT id FROM coin_transfers WHERE kind = 'admin_load'"));
+        const held = random() < 0.5
+          ? await q(`SELECT DISTINCT l.transfer_id AS id FROM coin_lots l JOIN coin_transfers t ON t.id = l.transfer_id AND t.kind = 'admin_load' AND t.to_user = l.user_id
+                      WHERE EXISTS (SELECT 1 FROM bonds b, jsonb_array_elements(b.held_lots) p WHERE b.status = 'pending' AND b.a = l.user_id AND (p->>'lot')::bigint = l.id)
+                         OR EXISTS (SELECT 1 FROM message_holds m, jsonb_array_elements(m.held_lots) p WHERE m.status = 'pending' AND m.payer = l.user_id AND (p->>'lot')::bigint = l.id)
+                      ORDER BY 1`)
+          : [];
+        const t = pick(held.length ? held : await q("SELECT id FROM coin_transfers WHERE kind = 'admin_load'"));
         return t ? ['yükleme geri alma', 'POST', '/api/admin/jeton/reverse', { transfer: Number(t.id) }, admin.session] : null;
       }],
       // Small wholesales (free ones too) and one of them taken back while the bank sells and loads: never the first, big

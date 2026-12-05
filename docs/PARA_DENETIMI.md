@@ -249,6 +249,17 @@ Bunların hepsi otomatik testlerle denendi.
      kez yazmıyor. Panel çalışmıyorsa iş uyarı verip yalnız uygulamayı sıfırlıyor; panelin sürümünde araç yoksa hiçbir
      şey silinmeden duruyor.
 
+16. **Geri alınan yönetim yüklemesinin bekleyen istekteki jetonu kişiye dönüyordu (açık, Aralık 2026):**
+   - Yanlış bir yönetim yüklemesi geri alınırken yalnız hesapta duran jeton alınıyordu. Kişi o jetonun bir kısmını
+     bekleyen bir bağ isteğine, ilişki teklifine ya da cevap bekleyen ücretli mesaja koyduysa o kısım "harcanmış"
+     sayılıyordu. İstek geri çekilince, reddedilince ya da süresi dolunca jeton kişiye dönüyor, yükleme ikinci kez geri
+     alınamadığı için onda kalıyordu. Para denetimi bunu görmüyordu: her kayıt kendi içinde doğruydu. Mağaza iadesindeki
+     açığın (2. madde) aynısı, bu kez yönetimin geri alma yolunda.
+   - Düzeltme: Geri alma önce bu istekleri ve mesajları kapatıyor, içlerindeki jetonu kişinin partilerine koyuyor, sonra
+     yüklemenin jetonunu alıyor; kişinin kendi başka jetonu onda kalıyor. Hesaplar öteki para işlemleriyle aynı sırayla
+     kilitleniyor. Testleri var (aynı anda kabul, cevap, yeni istek ve hediyeyle yarışan dahil); rastgele işlem testi
+     de bu durumu deniyor.
+
 ## Kalanlar
 
 **30 Kasım 2026:** yukarıdaki düzeltmelerde geçen oda çantası ve şans hediyesi sunucudan ve veritabanından

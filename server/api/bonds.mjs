@@ -253,6 +253,31 @@ export async function voidRefundedBonds(c, lotIds) {
 }
 
 /**
+ * A management load taken back (jeton.mjs POST /api/admin/jeton/reverse) while `requester`'s pending bonds hold coins of
+ * its lots (`lotIds`): each such bond ends as withdrawn by staff (end_reason 'staff') and all its coins go back on the
+ * requester's lots, where the take-back then finds the load's part; the rest stays theirs. So the load's coins can
+ * neither come back after the take-back (it runs once) nor become the other person's diamonds. Both people's rows must
+ * be locked (the refund row names the other one). Returns each bond ended: { id, coins: what it held of `lotIds` }.
+ */
+export async function withdrawLoadBonds(c, requester, lotIds) {
+  if (!lotIds.length) return [];
+  const load = new Set(lotIds.map(Number));
+  const r = await c.query(
+    `SELECT * FROM bonds WHERE a = $1 AND status = 'pending'
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(held_lots) p WHERE (p->>'lot')::bigint = ANY($2::bigint[]))
+      ORDER BY id FOR UPDATE`,
+    [requester, [...load]],
+  );
+  const out = [];
+  for (const bond of r.rows) {
+    const parts = Array.isArray(bond.held_lots) ? bond.held_lots : [];
+    out.push({ id: Number(bond.id), coins: parts.filter((p) => p.lot && load.has(Number(p.lot))).reduce((n, p) => n + Number(p.amount), 0) });
+    await refund(c, bond, 'withdrawn', `Bağ isteği iadesi: ${KINDS[bond.kind]?.label ?? 'Bağ'} (yanlış yükleme geri alındı)`, undefined, 'staff');
+  }
+  return out;
+}
+
+/**
  * Inside POST /api/block's transaction (social.mjs), after its blocks row: the two's active bond ends (end_reason
  * 'block', ended_by the blocker), told to nobody (a block is never told, and the blocker's own notice would name the
  * other) and with no wait before a new bond once they unblock each other. A pending request stays: it can't be
