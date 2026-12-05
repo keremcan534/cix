@@ -57,7 +57,9 @@
 // boldness only (it writes the name even when `show` is false) and shows no icon. The app that first read this list (frames and entry effects) skips the other kinds. The catalog's and /api/config's `v` add
 // shopItemsRev(). The shop sells at the price, days and VIP level set here (economy.mjs sellable). An older app never
 // asks: it shows its compiled shop and buys by the app's names and prices, refused (update_required, nothing taken)
-// when an item's price or days moved; it draws nothing for an admin's item someone wears.
+// when an item's price or days moved; it draws nothing for an admin's item someone wears. A free item or seat color
+// (price 0) comes as it is only to a phone that asks with shopfree=1; every app before reads a 0 as malformed, so it
+// gets 1 coin and `off` instead (drawn on whoever has it, not sold there), and no free duration.
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -444,41 +446,49 @@ function lookOut(x) {
  */
 /**
  * The shop for phones (GET /api/catalog?shop=1). `s`: the live settings (Çarşı süre paketleri: a 30-day item with no
- * packages of its own gets 7 and 15 days, shop-plan-rules.mjs).
+ * packages of its own gets 7 and 15 days, shop-plan-rules.mjs). `free`: the phone shows a price of 0 as free
+ * (shopfree=1, since 5 Dec 2026). Every app before it drops an item, a duration or a seat color priced 0 (the default
+ * seat color aside), and with it the item on whoever has it: for those a free item or seat color comes as 1 coin and
+ * off the shelf (drawn on its owners, not sold there), a free duration not at all.
  */
-export function shopCatalog(s) {
+export function shopCatalog(s, { free = false } = {}) {
   return {
-    items: allShopItems().map((x) => ({
-      sku: x.sku,
-      kind: x.kind,
-      name: x.name,
-      price: x.price,
-      days: x.days,
-      minVip: x.minVip,
-      // Güncelleme 8: its other durations, each with its own price (an older app reads none and sells the main one).
-      // Its own from the panel, else the automatic 7 and 15 days of a 30-day item (Çarşı süre paketleri).
-      ...(x.days && plansNow(x, s).length ? { plans: plansNow(x, s) } : {}),
-      ...(x.builtin ? { builtin: true } : {}),
-      ...(x.enabled ? {} : { off: true }),
-      // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
-      ...(x.soon ? { soon: true } : {}),
-      ...(x.kind === 'frame' && x.art
-        ? {
-            art: {
-              url: x.art.url,
-              hole: x.art.hole,
-              ...(x.art.at && (x.art.at.x !== 0.5 || x.art.at.y !== 0.5) ? { at: x.art.at } : {}),
-              ...(x.art.motion ? { motion: { url: x.art.motion.url } } : {}),
-              // How far its drawn part reaches from the hole's centre, once measured (an older app never reads it).
-              ...(x.art.reach ? { reach: x.art.reach } : {}),
-            },
-          }
-        : {}),
-      ...(x.kind === 'entry' && x.video ? { video: true, plate: x.plate, ...(x.icon ? { icon: { url: x.icon.url } } : {}) } : {}),
-      ...(!x.builtin && x.look && (x.kind === 'bubble' || x.kind === 'wave') ? { look: lookOut(x) } : {}),
-      // A seat color: its color, and which one every room has for free (an older app skips the kind).
-      ...(x.kind === 'seat' ? { look: { color: x.look.color }, ...(x.sku === SEAT_DEFAULT ? { default: true } : {}) } : {}),
-    })),
+    items: allShopItems().map((x) => {
+      const plans = x.days ? plansNow(x, s).filter((p) => free || p.price > 0) : [];
+      // A free one for an app that would drop it: drawn on whoever has it, not sold there.
+      const oldFree = !free && x.price === 0 && x.sku !== SEAT_DEFAULT;
+      return {
+        sku: x.sku,
+        kind: x.kind,
+        name: x.name,
+        price: oldFree ? 1 : x.price,
+        days: x.days,
+        minVip: x.minVip,
+        // Güncelleme 8: its other durations, each with its own price (an older app reads none and sells the main one).
+        // Its own from the panel, else the automatic 7 and 15 days of a 30-day item (Çarşı süre paketleri).
+        ...(plans.length ? { plans } : {}),
+        ...(x.builtin ? { builtin: true } : {}),
+        ...(x.enabled && !oldFree ? {} : { off: true }),
+        // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
+        ...(x.soon ? { soon: true } : {}),
+        ...(x.kind === 'frame' && x.art
+          ? {
+              art: {
+                url: x.art.url,
+                hole: x.art.hole,
+                ...(x.art.at && (x.art.at.x !== 0.5 || x.art.at.y !== 0.5) ? { at: x.art.at } : {}),
+                ...(x.art.motion ? { motion: { url: x.art.motion.url } } : {}),
+                // How far its drawn part reaches from the hole's centre, once measured (an older app never reads it).
+                ...(x.art.reach ? { reach: x.art.reach } : {}),
+              },
+            }
+          : {}),
+        ...(x.kind === 'entry' && x.video ? { video: true, plate: x.plate, ...(x.icon ? { icon: { url: x.icon.url } } : {}) } : {}),
+        ...(!x.builtin && x.look && (x.kind === 'bubble' || x.kind === 'wave') ? { look: lookOut(x) } : {}),
+        // A seat color: its color, and which one every room has for free (an older app skips the kind).
+        ...(x.kind === 'seat' ? { look: { color: x.look.color }, ...(x.sku === SEAT_DEFAULT ? { default: true } : {}) } : {}),
+      };
+    }),
   };
 }
 /** GET /api/catalog `fx`: the admins' entry effects' videos (taken off the shelf too: whoever has one still plays it). */

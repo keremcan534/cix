@@ -1,6 +1,6 @@
 // Gifts at the server's price, and the rankings they feed.
 //
-//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
+//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&shopfree=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
 //   POST /api/gifts/send  { to, giftId, count, price?, room?, place?, ref } → { user, replay, total, mark?, markNote? }  (place: chat|moment|profile|family)
 //   GET  /api/rankings?board=wealth|charm|agency&period=day|week|month → { rows }  (agency: rows carry agency, not user)
 //
@@ -20,6 +20,7 @@
 // shelf, order, icon) and trusts its list alone (giftsFormat: 2); without it the re-priced ones are left out.
 // levels=1: Seviye ve VIP ayarları as the finance panel set them (levels.mjs levelsPayload); `v` grows with them too.
 // shop=1: the shop's frames and entry effects as Yönetim › Mağaza has them (shop-items.mjs shopCatalog); `v` too.
+// shopfree=1: a free one (price 0) as it is; without it, as 1 coin and off the shelf (an older app drops a 0).
 // roombg=1: the rooms' backgrounds as Mağaza › Oda arka planı has them (room-bgs.mjs roomBgCatalog); `v` too.
 // A members-only gift needs its own VIP level and at least the one the settings open `vip_gifts` at (checkVipGift:
 // 403 vip_required, after the ref claim).
@@ -215,8 +216,9 @@ export const giftRoutes = {
       ...(url?.searchParams.get('emoji') === '1' ? { emoji: emojiCatalog() } : {}),
       // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
       ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload() } : {}),
-      // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1).
-      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live()) } : {}),
+      // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1); a free item or seat color at 0 only for
+      // one that shows it as free (shopfree=1), as 1 coin and off the shelf for an older one (its parser drops a 0).
+      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live(), { free: url.searchParams.get('shopfree') === '1' }) } : {}),
       // Mağaza › Oda arka planı (room-bgs.mjs): only for an app that draws them from the server (roombg=1).
       ...(url?.searchParams.get('roombg') === '1' ? { roomBgs: roomBgCatalog() } : {}),
       // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with

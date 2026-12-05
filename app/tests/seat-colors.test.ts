@@ -16,12 +16,14 @@ const fromServer = () => ({
     { sku: 'standart', kind: 'seat', name: 'Standart', price: 0, days: null, minVip: 0, builtin: true, look: { color: '#A7B0C0' }, default: true },
     { sku: 'pembe', kind: 'seat', name: 'Açık Pembe', price: 2500, days: 30, minVip: 0, builtin: true, look: { color: '#f4b6c8' } },
     { sku: 'sc4', kind: 'seat', name: 'Lacivert', price: 3000, days: null, minVip: 0, off: true, look: { color: '#1F2A5A' } },
-    // Left out: no color, free but not the default, a bad id, a second default, a color that isn't #RRGGBB.
+    // Free but not the default (Yönetim › Mağaza since 4 Dec 2026; sent as 0 to an app that asks with shopfree=1).
+    { sku: 'sc6', kind: 'seat', name: 'Bedava', price: 0, days: 7, minVip: 0, look: { color: '#000000' } },
+    // Left out: no color, a bad id, a second default, a color that isn't #RRGGBB, a price below 0.
     { sku: 'sc5', kind: 'seat', name: 'Renksiz', price: 100, days: null, minVip: 0 },
-    { sku: 'sc6', kind: 'seat', name: 'Bedava', price: 0, days: null, minVip: 0, look: { color: '#000000' } },
     { sku: 'SC 7', kind: 'seat', name: 'Kötü', price: 100, days: null, minVip: 0, look: { color: '#000000' } },
     { sku: 'sc8', kind: 'seat', name: 'İkinci', price: 0, days: null, minVip: 0, look: { color: '#000000' }, default: true },
     { sku: 'sc9', kind: 'seat', name: 'Kırmızımsı', price: 100, days: null, minVip: 0, look: { color: 'red' } },
+    { sku: 'sc10', kind: 'seat', name: 'Eksi', price: -1, days: null, minVip: 0, look: { color: '#000000' } },
   ],
 });
 
@@ -37,6 +39,7 @@ describe('Koltuk renkleri', () => {
       { id: 'standart', name: 'Standart', price: 0, days: null, color: '#A7B0C0', isDefault: true },
       { id: 'pembe', name: 'Açık Pembe', price: 2500, days: 30, color: '#F4B6C8' },
       { id: 'sc4', name: 'Lacivert', price: 3000, days: null, color: '#1F2A5A', off: true },
+      { id: 'sc6', name: 'Bedava', price: 0, days: 7, color: '#000000' },
     ]);
     assert.deepEqual(parseLiveShop(JSON.parse(JSON.stringify(shop))), shop, 'telefondaki kopya aynı okunur');
     assert.deepEqual(parseLiveShop({ items: [] })!.seats, [], 'eski sunucu: liste yok');
@@ -52,7 +55,7 @@ describe('Koltuk renkleri', () => {
       assert.equal(seatColorOf(null).id, SEAT_DEFAULT);
       assert.deepEqual(
         seatColors().map((c) => c.id),
-        ['standart', 'pembe', 'sc4'],
+        ['standart', 'pembe', 'sc4', 'sc6'],
       );
     } finally {
       setLiveSeatColors(null);
