@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import * as api from '@/lib/api';
+import type { ReadCell } from '@/lib/cell';
 import { rememberUser, toLocal } from '@/lib/live';
 import { everyWhileActive } from '@/lib/live/while-active';
 import type { ContribPeriod, ContribRow, ContribSide, MyPlace } from '@/lib/room-contrib';
@@ -25,13 +26,16 @@ const keep = (key: string, r: api.RoomContribBody) => {
   r.rows.forEach((x) => rememberUser(x.user));
   kept.set(key, { rows: r.rows.map((x) => ({ uid: toLocal(x.user.id), score: x.score, rank: x.rank })), me: r.me });
 };
+/** What the room's top bar shows of an answer: the first three and how they look. */
+const topLook = (r: api.RoomContribBody) => JSON.stringify(r.rows.filter((x) => x.rank <= 3).map((x) => [x.user.id, x.user.name, x.user.avatarUrl]));
 
 /**
  * The list for `roomId` while `enabled` (the sheet is open). `board` is null until the first answer; `failed` only
- * when there is nothing to show (an older answer stays on screen when a later read fails). `bump` changes when a
- * gift lands in the room.
+ * when there is nothing to show (an older answer stays on screen when a later read fails). `gifts` changes when a
+ * gift lands in the room (the room's gift log, components/room/live-room): listened to here, so a gift draws the
+ * list when it is read again, not the room.
  */
-export function useRoomContrib(roomId: string, side: ContribSide, period: ContribPeriod, enabled: boolean, bump?: unknown) {
+export function useRoomContrib(roomId: string, side: ContribSide, period: ContribPeriod, enabled: boolean, gifts?: ReadCell<unknown>) {
   const key = `${roomId}:${side}:${period}`;
   const [, setSeen] = useState(0);
   const [failedKey, setFailedKey] = useState<string | null>(null);
@@ -56,15 +60,19 @@ export function useRoomContrib(roomId: string, side: ContribSide, period: Contri
       stop();
     };
   }, [roomId, side, period, enabled, key, round]);
-  // A gift landed while the list is open: read it again a moment later.
-  const lastBump = useRef(bump);
+  // A gift landed while the list is open: read it again a moment after the last one.
   useEffect(() => {
-    if (lastBump.current === bump) return;
-    lastBump.current = bump;
-    if (!enabled) return;
-    const t = setTimeout(() => setRound((n) => n + 1), AFTER_GIFT_MS);
-    return () => clearTimeout(t);
-  }, [bump, enabled]);
+    if (!enabled || !gifts) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const off = gifts.sub(() => {
+      clearTimeout(t);
+      t = setTimeout(() => setRound((n) => n + 1), AFTER_GIFT_MS);
+    });
+    return () => {
+      off();
+      clearTimeout(t);
+    };
+  }, [gifts, enabled]);
   const board = kept.get(key) ?? null;
   return { board, failed: !board && failedKey === key, retry: () => setRound((n) => n + 1) };
 }
@@ -72,13 +80,16 @@ export function useRoomContrib(roomId: string, side: ContribSide, period: Contri
 /**
  * The three at the top of a server room's Cömertlik today, for the room's top bar (local ids, first place first): the
  * board's own list, so every phone shows the same three whenever it came in, not only the gifts it saw. Read when
- * the room opens, every minute, and again after a gift lands (`bump`), at most once in TOP_GAP_MS however many land.
+ * the room opens, every minute, and again after a gift lands (`gifts` changes), at most once in TOP_GAP_MS however
+ * many land. The room is drawn again only when the three (or how they look) changed: most reads change nothing there.
  */
-export function useRoomTop(roomId: string, enabled: boolean, bump?: unknown): string[] {
+export function useRoomTop(roomId: string, enabled: boolean, gifts?: ReadCell<unknown>): string[] {
   const key = `${roomId}:sent:day`;
   const [, setSeen] = useState(0);
-  const [round, setRound] = useState(0);
   const lastRead = useRef(0);
+  const shown = useRef<string | null>(null);
+  // A read after gifts, without drawing the room to start it.
+  const reload = useRef(() => {});
   useEffect(() => {
     if (!enabled) return;
     let on = true;
@@ -89,6 +100,9 @@ export function useRoomTop(roomId: string, enabled: boolean, bump?: unknown): st
         (r) => {
           if (!on) return;
           keep(key, r);
+          const look = topLook(r);
+          if (look === shown.current) return;
+          shown.current = look;
           setSeen((n) => n + 1);
         },
         // A failed read (a phone just in, a slow start) is tried again soon, not only at the next minute (güncelleme 6:
@@ -99,22 +113,31 @@ export function useRoomTop(roomId: string, enabled: boolean, bump?: unknown): st
       );
     };
     load();
+    reload.current = () => {
+      clearTimeout(again);
+      load();
+    };
     const stop = everyWhileActive(() => load(), TOP_EVERY_MS);
     return () => {
       on = false;
       stop();
       clearTimeout(again);
+      reload.current = () => {};
     };
-  }, [roomId, enabled, key, round]);
-  const lastBump = useRef(bump);
+  }, [roomId, enabled, key]);
   useEffect(() => {
-    if (lastBump.current === bump) return;
-    lastBump.current = bump;
-    if (!enabled) return;
+    if (!enabled || !gifts) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
     // A new gift moves the read to the end of the gap at the latest; more gifts in between don't push it further.
-    const t = setTimeout(() => setRound((n) => n + 1), Math.max(AFTER_GIFT_MS, lastRead.current + TOP_GAP_MS - Date.now()));
-    return () => clearTimeout(t);
-  }, [bump, enabled]);
+    const off = gifts.sub(() => {
+      clearTimeout(t);
+      t = setTimeout(() => reload.current(), Math.max(AFTER_GIFT_MS, lastRead.current + TOP_GAP_MS - Date.now()));
+    });
+    return () => {
+      off();
+      clearTimeout(t);
+    };
+  }, [gifts, enabled]);
   return enabled ? topOf(kept.get(key)) : [];
 }
 

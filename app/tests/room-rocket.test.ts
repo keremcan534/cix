@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { onServerRocket, parseServerRocket, reportSignal, type RocketNews } from '@/lib/live/room-bus';
-import { parsePrize, parseRocket, pctText, pillText, prizeLabel, rocketPct, shownLevel } from '@/lib/room-rocket-core';
+import { parsePrize, parseRocket, pctText, pillText, prizeLabel, rocketPct, sameRocket, shownLevel } from '@/lib/room-rocket-core';
 
 const AVATAR = 'https://130-61-230-94.sslip.io/api/media/f/avatar/00000000-0000-4000-8000-000000000001/a.jpg';
 const user = (id: string, name: string) => ({ id, name, avatarUrl: AVATAR });
@@ -57,6 +57,16 @@ describe('Oda roketi: sunucunun cevabı', () => {
     assert.equal(r.levels[0].mine, 500);
     assert.deepEqual(r.last!.winners.map((w) => [w.user.name, prizeLabel(w.prize)]), [['Burak', 'Neon Halka · 1 gün'], ['Ayşe', '100 jeton']]);
     assert.deepEqual(parseRocket(JSON.parse(JSON.stringify(r))), r);
+  });
+
+  test('hediyeden sonra aynı roket yeniden okunursa oda yeniden çizilmez; değişen roket çizilir', () => {
+    // Every phone in the room reads the rocket after gifts and every minute: the same answer is no change.
+    assert.equal(sameRocket(parseRocket(answer())!, parseRocket(answer())!), true);
+    const fuller = answer();
+    fuller.levels[1].filled = 260;
+    assert.equal(sameRocket(parseRocket(answer())!, parseRocket(fuller)!), false, 'doluluk değişti');
+    assert.equal(sameRocket(parseRocket(answer())!, parseRocket({ ...answer(), on: false })!), false, 'kapandı');
+    assert.equal(sameRocket(parseRocket(answer())!, parseRocket({ ...answer(), last: null })!), false, 'son kalkış');
   });
 
   test('beş seviyesi olmayan ya da hedefi bozuk cevap roket değildir; bozuk ödül ve kişi atlanır', () => {

@@ -111,6 +111,13 @@ export function parseRocket(raw: unknown): RoomRocket | null {
   };
 }
 
+/**
+ * Two reads say the same: nothing on screen would change. Every phone in a room reads the rocket after gifts and every
+ * minute; an unchanged answer mustn't draw the room again. parseRocket builds its fields in one order, so the text of
+ * two equal rockets is the same.
+ */
+export const sameRocket = (a: RoomRocket, b: RoomRocket) => JSON.stringify(a) === JSON.stringify(b);
+
 /** How full a level is, 0–100, one decimal down (a level shows 100 only once it is full). */
 export function rocketPct(l: Pick<RocketLevel, 'filled' | 'goal' | 'launched'>): number {
   if (l.launched || l.filled >= l.goal) return 100;

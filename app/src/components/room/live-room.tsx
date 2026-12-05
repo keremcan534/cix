@@ -80,6 +80,7 @@ import { danceUpLine, type Dance, type DanceNews } from '@/lib/dance-core';
 import { useDanceSmall } from '@/lib/dance-pref';
 import { DraftField, DraftMentions, DraftSend } from '@/components/room/chat-draft';
 import { getChatShare, isLargeChat } from '@/lib/room-chat-size';
+import { topThreeKey } from '@/lib/room-contrib';
 import { InboxSheet, useInboxUnread } from '@/components/room/inbox-sheet';
 import { LayoutPickerSheet } from '@/components/room/layout-picker';
 import { RoomScreen } from '@/components/room/room-screen';
@@ -230,6 +231,8 @@ const unknownGiftOnce = (id: string) => {
 const nowMs = () => Date.now();
 const isOpen = (c: Combo | null) => !!c;
 const stageFree = (s: Stage<StagePlay>) => !s.now && !s.next.length;
+/** A server room has no demo three (lib/room-contrib topThreeKey). */
+const noTop = () => '';
 const reactionKey = () => Date.now() + Math.random();
 /** A server room's slow mode: one chat line per 10 seconds for everyone but its staff (server/api/room-rules.mjs). */
 const SLOW_MS = 10_000;
@@ -566,6 +569,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useEffect(() => {
     visibleRef.current = visible;
   }, [visible]);
+  // The room has closed: what its timers and reads started (an arrival's line, entrance and tune) has nothing to do.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   // Room camera. Only on a video seat of the layout: on when I take one, off when I leave it or a one-to-one
   // call takes the devices; I can still switch it off from my own seat's menu.
   const [camOn, setCamOn] = useState(false);
@@ -586,7 +597,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // Once, as I come in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const queueEntry = (item: EntryItem<EntryShow>) => setEntries((l) => pushEntry(l, item));
+  // Minimized or in the background the room shows no entrances: one kept then would play on the way back, long after
+  // the arrival, and an entry's video (Ejderha) would hold the room's gift effects behind it.
+  const queueEntry = (item: EntryItem<EntryShow>) => {
+    if (visibleRef.current) setEntries((l) => pushEntry(l, item));
+  };
   // When each person came in (a server room: the voice server's clock; the demo: this phone's), for the joint entrance.
   // A mutable map kept in state (never replaced), filled by the join handlers.
   const [arrivals] = useState(() => new Map<string, number>());
@@ -632,6 +647,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     setChatRefused(null);
   };
   const [emojiOpen, setEmojiOpen] = useState(false);
+  // Kept: the chat (memoised) takes it while the panel is open.
+  const closeEmoji = useCallback(() => setEmojiOpen(false), []);
   // Typing in the room chat: the keyboard is up for this field (not for a sheet's field over the room). The room is
   // two parts (lib/room-split): the keyboard takes its room from the chat alone, whose last lines stay in sight between
   // the Balkon bar and the field; the header, the mics and the Balkon bar don't move.
@@ -867,18 +884,21 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (!r.ok && !r.duplicate && pk?.status === 'active' && r.reason.includes('aktif değil')) reportMismatch(txId, 'Hediye alındı ama PK puanı yazılamadı');
     return r;
   };
+  // This visit's gifts: the coins each person sent (`sent`) and the gifts, newest first (`log`). Cells, read by what
+  // shows them (the top bar's demo three, the room card and the Katkı sıralaması while open, the hooks that read the
+  // server's lists again after a gift): a gift, mine or one another phone announced, doesn't draw the whole room.
   // Boss-seat rooms start with an existing top gifter so the seat can be competed for.
-  const [contrib, setContrib] = useState<Record<string, number>>(() => {
-    if (isOwn || real || !base!.bossSeat) return {};
-    const rival = USERS.find((u) => u.id !== hostId && !base!.seatUserIds.includes(u.id));
-    return rival ? { [rival.id]: 30_000 } : {};
+  const [gifts] = useState(() => {
+    const rival = isOwn || real || !base!.bossSeat ? undefined : USERS.find((u) => u.id !== hostId && !base!.seatUserIds.includes(u.id));
+    return { sent: newCell<Record<string, number>>(rival ? { [rival.id]: 30_000 } : {}), log: newCell<GiftLogRow[]>([]) };
   });
   // The demo's Patron koltuğu, by the server's rule (lib/patron-seat bossStep): that gifter sits on it for a while,
   // so it can be taken. A server room's holder is the server's.
   const [demoBoss, setDemoBoss] = useState<BossSitting | null>(() => {
-    const rival = Object.keys(contrib)[0];
+    const first = gifts.sent.get();
+    const rival = Object.keys(first)[0];
     const now = Date.now();
-    return rival ? { holder: rival, since: now - 60_000, until: now + 7 * 60_000, spent: contrib[rival] } : null;
+    return rival ? { holder: rival, since: now - 60_000, until: now + 7 * 60_000, spent: first[rival] } : null;
   });
   const [bossSheet, setBossSheet] = useState(false);
   const [membership, setMembership] = useState<Membership>(isOwn ? 'owner' : 'none');
@@ -919,7 +939,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   }, [real, id]);
   useEffect(() => loadMembers(), [loadMembers]);
   const [minutes, setMinutes] = useState(0);
-  const [giftLog, setGiftLog] = useState<GiftLogRow[]>([]);
   const [requests, setRequests] = useState<string[]>([]);
   // Room music on this phone: on/off and how loud (a server room plays its music here, components/room/room-music).
   const [musicEnabled, setMusicEnabled] = useState(true);
@@ -931,7 +950,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const xpRef = useRef(myRoom.xp);
 
   const allSeats = pad(seats, capacity);
-  const ranking = Object.entries(contrib).sort((a, b) => b[1] - a[1]);
   // A server room: the server names the holder (boss-seat.mjs), so every phone shows the same; the demo keeps its own.
   const bossHolder = real ? (bossOn && base!.bossId ? toLocal(base!.bossId) : null) : bossOn && demoBoss && !kicked.has(demoBoss.holder) ? demoBoss.holder : null;
   // One person, one place: the holder is drawn on the Patron seat only while in the room and on no numbered mic.
@@ -1143,10 +1161,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const staffIdsKey = [hostId, ...superIds, ...adminIds].join('\n');
   // @bahset: the names of the people in the room and mine, so a mention of one of them is no @handle to the contact
   // filter (lib/room-mention stripMentions), on the way out and on the way in. Any other "@word" is still refused.
+  // Sorted: someone moving from the Balkon to a mic is no new list (the chat's "@" lines draw with it).
   const roomNamesKey = [...new Set([...view.micIds, ...view.balconyIds])]
     .filter((u) => u !== 'me')
     .map((u) => userById(u).name)
     .concat(app.me.name)
+    .sort()
     .join('\n');
   const roomNames = useMemo(() => roomNamesKey.split('\n'), [roomNamesKey]);
   // Someone wrote my name (@bahset): a short buzz and a note over the chat, so I don't miss it.
@@ -1263,7 +1283,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       // once their look is read; it never waits longer than 2 s for it (then the plain line).
       let lined = !v.line;
       const writeLine = () => {
-        if (lined) return;
+        if (lined || gone.current) return;
         lined = true;
         const tier = followed ? 0 : rankEntryOf(sid ? lookOf(sid) : undefined);
         const tierName = tier ? nobleTiersOf(currentLevels()).find((t) => t.tier === tier)?.name : undefined;
@@ -1275,8 +1295,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (!v.line && !v.effect) return;
       // Read now, not from a copy of a few minutes ago: what they wear may be new. A read that fails is tried once more.
       const playEntry = () => {
+        if (gone.current) return;
         writeLine();
-        if (!v.effect) return;
+        // Minimized or in the background: no entrance and no tune (queueEntry), and the once-a-minute rule isn't used up.
+        if (!v.effect || !visibleRef.current) return;
         // Oda giriş müziği (components/rank/entry-music): their picked tune, soft, with sound effects on and the room's
         // entry effects at "Hepsi", at most once every musicWait seconds for the same person here.
         const tune = rankOfServer(sid);
@@ -1427,8 +1449,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       joint.state,
     );
     setJoint({ list: roomBondsNow, state: r.state });
-    if (!invisible && entryOn) {
-      for (const b of r.show) if (!blocked.has(b.a) && !blocked.has(b.b)) queueEntry({ id: `bond:${roomBondKey(b)}`, who: [b.a, b.b], show: jointShowOf(b, app.me.avatar) });
+    // Not while minimized or in the background (queueEntry): this runs while drawing, so it reads `visible` itself.
+    if (!invisible && entryOn && visible) {
+      const shows = r.show.filter((b) => !blocked.has(b.a) && !blocked.has(b.b));
+      if (shows.length) setEntries((l) => shows.reduce((line, b) => pushEntry(line, { id: `bond:${roomBondKey(b)}`, who: [b.a, b.b], show: jointShowOf(b, app.me.avatar) }), l));
     }
   }
   // Entries keep their own lane: an arrival shows as it happens, it never waits behind gifts. Only an entry's
@@ -1635,7 +1659,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (Object.keys(patch).length) saveLook(patch, 'Oda ayarını değiştirdi');
   }
   const addContrib = (uid: string, n: number) => {
-    setContrib((c) => ({ ...c, [uid]: (c[uid] ?? 0) + n }));
+    gifts.sent.set((c) => ({ ...c, [uid]: (c[uid] ?? 0) + n }));
     // The demo's Patron koltuğu takes each send by the server's rule; a server room's moves on the server.
     if (!real && bossOn && bossMode === 'auto') demoBossSend(uid, n);
   };
@@ -1669,7 +1693,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (text) addMsg({ system: true, text });
   });
   const logGift = (from: string, to: string, gift: Gift, count: number) =>
-    setGiftLog((l) => [{ id: msgId(), from, to, emoji: gift.emoji, name: gift.name, count, coins: gift.price * count, time: clock(), giftId: gift.id }, ...l].slice(0, 100));
+    gifts.log.set((l) => [{ id: msgId(), from, to, emoji: gift.emoji, name: gift.name, count, coins: gift.price * count, time: clock(), giftId: gift.id }, ...l].slice(0, 100));
 
   // Room XP for the user's own room. Level-ups are announced once per level.
   const gainXp = (n: number) => {
@@ -2342,6 +2366,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       : [];
 
   // --- Seat menu (opens next to the seat). Managers act only on lower roles; every action is logged. ---
+  /** The mic someone is on as the room is now (-1: none), for a press on a menu or card opened a while ago. */
+  const seatNow = (uid: string) => (getRoom(id)?.seats ?? []).indexOf(uid);
   const openSeatMenu = (index: number, title: string, items: SeatMenuItem[]) => {
     const v = seatSlots.get(index);
     if (!v) return setSeatMenu({ anchor: { x: win.width / 2 - 30, y: win.height / 3, w: 60, h: 60 }, title, items });
@@ -2638,18 +2664,22 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             icon: 'lock-closed-outline',
             onPress: () => {
               if (offlineBlocked()) return;
+              // The mic they are on now, not the one they were on when the card opened: they may have moved since,
+              // and another person may sit on that one (the server locks whichever number it is sent).
+              const at = seatNow(uid);
+              if (at < 0) return showAlert('Mikrofonda değil', `${u.name} şu an bir mikrofonda değil. Bir mikrofonu kilitlemek için boş koltuğa dokun.`);
               if (real)
                 return target
                   ? seatCall('Mikrofondan indirilemedi', { action: 'remove', user: target }, () => {
                       forceLeaveSeat(id, 'me', uid);
-                      toggleLock(index, true);
+                      toggleLock(at, true);
                       addMsg({ system: true, text: `${u.name} mikrofondan indirildi` });
                     })
                   : undefined;
               const r = forceLeaveSeat(id, 'me', uid);
               if (!r.ok) return showAlert('Mikrofondan indirilemedi', r.reason);
-              toggleLock(index, true);
-              addMsg({ system: true, text: `${u.name} mikrofondan indirildi · ${index + 1}. koltuk kilitlendi` });
+              toggleLock(at, true);
+              addMsg({ system: true, text: `${u.name} mikrofondan indirildi · ${at + 1}. koltuk kilitlendi` });
             },
           },
           { key: 'kick', label: 'Odadan at', icon: 'exit-outline', destructive: true, onPress: () => confirmKick(uid) },
@@ -2779,11 +2809,16 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         });
       // Plain members need no role word; the match fits in the menu's one-line title instead.
       const sim = simScores.get(uid);
-      const parts = [`${index + 1}. koltuk`, u.name, rankOf(uid) > 0 && rankLabel(uid), sim !== undefined && `%${sim} benzer`].filter(Boolean);
+      const about = [u.name, rankOf(uid) > 0 && rankLabel(uid), sim !== undefined && `%${sim} benzer`];
       // Everyone gets the person card; what only staff can do stays in the seat menu behind its "Yönet".
       const manage = items.filter((it) => !['profile', 'gift', 'dm'].includes(it.key)).map((it, i) => (i === 0 ? { ...it, dividerBefore: false } : it));
       const note = [`${index + 1}. koltuk`, rankOf(uid) > 0 && rankLabel(uid), sim !== undefined && `%${sim} benzer`].filter(Boolean).join(' · ');
-      return setPerson({ uid, note, manage: manage.length ? () => openSeatMenu(index, parts.join(' · '), manage) : undefined });
+      // The card can stay open while they move or step down: "Yönet" opens at the mic they are on then.
+      const openManage = () => {
+        const at = seatNow(uid);
+        openSeatMenu(at >= 0 ? at : index, [at >= 0 && `${at + 1}. koltuk`, ...about].filter(Boolean).join(' · '), manage);
+      };
+      return setPerson({ uid, note, manage: manage.length ? openManage : undefined });
     }
     // The owner's mic: in a server room too the owner gets back on it after leaving it; anyone else hears why not.
     if (index === 0 && hostSeat)
@@ -2881,8 +2916,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   }, [real, feed]);
   // A line naming me (@bahset) stands out; a tap on someone's photo or name opens their person card.
   const myName = app.me.name;
-  // Someone else's chat bubble in a server room: their shop look (it changes when new looks arrive: looksVersion).
-  const bubbleOf = useCallback((uid: string) => (real && looksVersion >= 0 && uid !== 'me' ? (lookOf(toServer(uid))?.bubble ?? undefined) : undefined), [real, looksVersion]);
+  // A chat line's bubble: mine as I wear it; someone else's in a server room as their shop look has it (it changes when
+  // new looks arrive: looksVersion).
+  const bubbleOf = useCallback(
+    (uid: string | undefined) => (uid === 'me' ? equipped.bubble : real && looksVersion >= 0 && uid ? (lookOf(toServer(uid))?.bubble ?? undefined) : undefined),
+    [equipped.bubble, real, looksVersion],
+  );
   // Their Rütbe badge and name style (the looks again); mine as others see it.
   const rankLookFor = useCallback((uid: string) => (uid === 'me' ? myRankLook : real && looksVersion >= 0 ? rankOfServer(toServer(uid)) : null), [real, looksVersion, myRankLook]);
   // When each came in (the voice server's clock), for the Rütbeliler order (lib/rank-core rankedPeople).
@@ -2914,27 +2953,30 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         showAlert('Çevrilemedi', errorText(e));
       });
   }, [translations]);
+  // Each line gets its own writer's look as values (their bubble id, their Rütbe kept as one object while unchanged), and
+  // the room's names only when it has an "@": a look that arrives, someone coming or going, draws only the lines it
+  // changes (ChatLine is memoised), not every line in the three lists.
   const renderChat = useCallback(
     ({ item }: { item: ChatMsg }) => (
       <ChatLine
         {...linePeople(item)}
         msg={item}
-        bubbleId={equipped.bubble}
-        bubbleOf={bubbleOf}
+        bubbleId={bubbleOf(item.userId)}
         bond={item.userId && !item.system && !item.bot ? bubbleBondOf(roomBonds, item.userId) : null}
         onRetry={retrySend}
         mentionsMe={!!item.userId && item.userId !== 'me' && mentions(item.text, myName)}
-        mentionNames={roomNames}
+        mentionNames={item.text.includes('@') ? roomNames : undefined}
         myName={myName}
         onPerson={openPerson}
-        rankOf={rankLookFor}
+        rank={item.userId ? rankLookFor(item.userId) : null}
         translation={translations[item.id]}
         onTranslate={canTranslate && !item.system && !item.bot ? translate : undefined}
       />
     ),
-    [equipped.bubble, bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate],
+    [bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate],
   );
-  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => <ChatLine {...linePeople(item)} msg={item} compact />, []);
+  // While typing: the names as the looks have them now (looksVersion), so a look that arrives redraws these lines too.
+  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => (looksVersion >= 0 ? <ChatLine {...linePeople(item)} msg={item} compact /> : null), [looksVersion]);
   // @bahset: "@" in the line offers the people on the mics and the balcony; a pick (or the card's Bahset) writes "@Name ".
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const mention = (uid: string) => {
@@ -3452,13 +3494,15 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           : null;
   // Next to the trophy: a server room's top three of today's Cömertlik as the server counts it (the board's own list),
   // the same on every phone whenever it came in; the demo's from this visit's gifts.
-  const serverTop = useRoomTop(id, real && unlocked, giftLog[0]?.id);
+  const serverTop = useRoomTop(id, real && unlocked, gifts.log);
+  // The demo's three: drawn again only when they change, not with each gift.
+  const demoTop = useCell(gifts.sent, real ? noTop : topThreeKey);
   // Oda roketi (lib/live/room-rocket): a server room's rocket today; read again after gifts and when it launches.
-  const roomRocket = useRoomRocket(real && unlocked ? id : null, { open: panel === 'rocket', bump: giftLog[0]?.id, onNews: playRocketFx });
+  const roomRocket = useRoomRocket(real && unlocked ? id : null, { open: panel === 'rocket', gifts: gifts.log, onNews: playRocketFx });
   // The sliding icon at the right: the rocket while it is on, then the Çiftler Sıralaması (a server room).
   const shortcutsShown = full && !comboOpen && !moving && !emojiOpen && !typing && !chatRefused && real && unlocked;
   const rocketNow = roomRocket.rocket?.on ? roomRocket.rocket : null;
-  const top3 = real ? serverTop : ranking.slice(0, 3).map(([uid]) => uid);
+  const top3 = real ? serverTop : demoTop ? demoTop.split('\n') : [];
 
   // Mic invites I sent: announce each answer once (accepted, declined, no answer, no free mic left).
   // Invites answered before this visit (the presence server keeps them) are taken as already announced.
@@ -4008,7 +4052,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                   setGiftOpen(true);
                 }}
               >
-                <RoomFeed feed={feed} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? () => setEmojiOpen(false) : undefined} sideRoom={shortcutsShown ? WHEEL_ROOM : 0} mentions={unseenMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
+                <RoomFeed feed={feed} visible={visibleInAll} renderItem={renderChat} renderTyping={renderTyping} screenHeight={win.height} fill={typing} onLarge={setSeatsSmall} onBasis={onBasis} hidden={emojiOpen && !typing} onTouch={emojiOpen ? closeEmoji : undefined} sideRoom={shortcutsShown ? WHEEL_ROOM : 0} mentions={unseenMentions} onMentionsSeen={mentionsSeen} attended={chatAttended} />
               </DanceStage>
             )}
             overlay={
@@ -4232,8 +4276,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           updateMyRoom({ memberIds: myRoom.memberIds.filter((x) => x !== uid) });
           logMod('Oda üyeliğinden çıkardı', userById(uid).name);
         }}
-        stats={{ coins: Object.entries(contrib).reduce((sum, [uid, v]) => (uid === 'me' && isOwn ? sum : sum + v), 0), peak, minutes }}
-        giftLog={giftLog}
+        stats={{ peak, minutes }}
+        gifts={gifts}
+        ownRoom={isOwn}
         announcement={announcement ?? ''}
         // Server room: the owner and Süper Yönetici edit the name and bulletin (the server checks the rank).
         canEditText={real && myRank >= 2}
@@ -4387,8 +4432,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         onClose={closePanel}
         roomId={id}
         real={real}
-        sent={contrib}
-        giftLog={giftLog}
+        gifts={gifts}
         locked={isOwn && level < 3}
         onPerson={(uid) => (setPanel(null), openPerson(uid))}
       />

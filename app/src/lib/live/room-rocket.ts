@@ -8,9 +8,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 import * as api from '@/lib/api';
+import type { ReadCell } from '@/lib/cell';
 import { onServerRocket, type RocketNews } from '@/lib/live/room-bus';
 import { everyWhileActive } from '@/lib/live/while-active';
-import { parseRocket, type RoomRocket } from '@/lib/room-rocket-core';
+import { parseRocket, sameRocket, type RoomRocket } from '@/lib/room-rocket-core';
 import { ROCKET_GRACE_MS, newsGate } from '@/lib/rocket-stage';
 
 const EVERY_MS = 60_000;
@@ -20,11 +21,12 @@ const AFTER_GIFT_MS = 1_200;
 const GIFT_GAP_MS = 10_000;
 
 /**
- * The rocket of server room `roomId` (null: none, not a server room). `open`: its sheet is open. `bump` changes when a
- * gift lands in the room. `onNews`: a launch or payout the server announced, for the room's stage (lib/rocket-stage);
- * each once, in the order they came, ROCKET_GRACE_MS late.
+ * The rocket of server room `roomId` (null: none, not a server room). `open`: its sheet is open. `gifts` changes when
+ * a gift lands in the room (the room's gift log, components/room/live-room): listened to here, so a gift doesn't draw
+ * the room. `onNews`: a launch or payout the server announced, for the room's stage (lib/rocket-stage); each once, in
+ * the order they came, ROCKET_GRACE_MS late. The room is drawn again only when a read says something new.
  */
-export function useRoomRocket(roomId: string | null, { open, bump, onNews }: { open: boolean; bump?: unknown; onNews?: (news: RocketNews) => void }) {
+export function useRoomRocket(roomId: string | null, { open, gifts, onNews }: { open: boolean; gifts?: ReadCell<unknown>; onNews?: (news: RocketNews) => void }) {
   const [got, setGot] = useState<{ room: string; rocket: RoomRocket } | null>(null);
   const lastRead = useRef(0);
   const load = useRef<() => void>(() => {});
@@ -40,7 +42,7 @@ export function useRoomRocket(roomId: string | null, { open, bump, onNews }: { o
       api.roomRocket(roomId).then(
         (raw) => {
           const rocket = parseRocket(raw);
-          if (on && rocket) setGot({ room: roomId, rocket });
+          if (on && rocket) setGot((had) => (had && had.room === roomId && sameRocket(had.rocket, rocket) ? had : { room: roomId, rocket }));
         },
         () => {},
       );
@@ -71,14 +73,19 @@ export function useRoomRocket(roomId: string | null, { open, bump, onNews }: { o
     if (open) load.current();
     return everyWhileActive(() => load.current(), open ? OPEN_EVERY_MS : EVERY_MS);
   }, [roomId, open]);
-  // A gift landed: read it again a moment later, unless it was read a short while ago (the sheet reads anyway).
-  const lastBump = useRef(bump);
+  // A gift landed: read it again a moment after the last one, unless it was read a short while ago (the sheet reads
+  // anyway).
   useEffect(() => {
-    if (bump === lastBump.current) return;
-    lastBump.current = bump;
-    if (!roomId || open || Date.now() - lastRead.current < GIFT_GAP_MS) return;
-    const t = setTimeout(() => load.current(), AFTER_GIFT_MS);
-    return () => clearTimeout(t);
-  }, [roomId, open, bump]);
+    if (!roomId || open || !gifts) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const off = gifts.sub(() => {
+      clearTimeout(t);
+      if (Date.now() - lastRead.current >= GIFT_GAP_MS) t = setTimeout(() => load.current(), AFTER_GIFT_MS);
+    });
+    return () => {
+      off();
+      clearTimeout(t);
+    };
+  }, [roomId, open, gifts]);
   return { rocket: got && got.room === roomId ? got.rocket : null };
 }

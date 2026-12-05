@@ -80,6 +80,18 @@ describe('Rütbe: sunucunun yanıtları güvenle okunur', () => {
     for (const bad of [null, undefined, 'x', [], {}, { tier: 0 }, { tier: 1.5 }, { tier: '3' }, { tier: 99 }]) assert.equal(rankLookOf(bad), null, JSON.stringify(bad));
   });
 
+  test('aynı görünüş aynı nesneyi verir: odadaki sohbet satırları her çizimde yeniden çizilmez', () => {
+    // A room's chat line gets its writer's Rütbe as a value: a new object each time would draw every line again.
+    const raw = { tier: 5, badge: true, style: 'gold' };
+    const first = rankLookOf(raw);
+    assert.ok(first);
+    assert.equal(rankLookOf(raw), first, 'aynı yanıt nesnesi');
+    const changed = rankLookOf({ ...raw, badge: false });
+    assert.notEqual(changed, first, 'yeni görünüş yeni değer');
+    assert.equal(changed?.badge, false);
+    assert.equal(first.badge, true);
+  });
+
   test('ayrıcalıklarım: durumlar, kotalar, bilinmeyen alanlar', () => {
     const r = parseMyRank({
       currentRank: { level: 3, name: 'Kont' },

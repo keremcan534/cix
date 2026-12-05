@@ -584,7 +584,6 @@ export const ChatLine = memo(function ChatLine({
   vip,
   to,
   bubbleId,
-  bubbleOf,
   bond,
   onRetry,
   mentionsMe,
@@ -592,14 +591,16 @@ export const ChatLine = memo(function ChatLine({
   myName,
   onPerson,
   compact,
-  rankOf,
+  rank,
   translation,
   onTranslate,
 }: {
   msg: ChatMsg;
+  /**
+   * The writer's bubble: mine as I wear it, someone else's as their shop look has it (a server room). A value, not a
+   * lookup: a look that arrives draws only that writer's lines again.
+   */
   bubbleId?: string;
-  /** Someone else's bubble (a server room: their shop look), by their user id. */
-  bubbleOf?: (userId: string) => string | undefined;
   /** Lv10 bond: the special bubble (a bubble I equipped wins). */
   bond?: RoomBond | null;
   onRetry?: (msg: ChatMsg) => void;
@@ -612,8 +613,8 @@ export const ChatLine = memo(function ChatLine({
   onPerson?: (uid: string) => void;
   /** While typing: one short line (CompactLine). */
   compact?: boolean;
-  /** The writer's Rütbe (badge, name style) as the server says others see it; mine too. */
-  rankOf?: (userId: string) => RankLook | null;
+  /** The writer's Rütbe (badge, name style) as the server says others see it; mine too. The same object while unchanged. */
+  rank?: RankLook | null;
   /** Oda mesaj çevirisi: this line's translation (null text while it comes) and whether the original shows instead. */
   translation?: { text: string | null; original: boolean };
   /** "Çevir" under someone else's line (my Rütbe gives the right); a second tap switches original / translation. */
@@ -673,12 +674,11 @@ export const ChatLine = memo(function ChatLine({
       </View>
     );
   }
-  const bubble = msg.userId === 'me' ? cosmeticById(bubbleId) : msg.userId && !msg.system && !msg.bot && bubbleOf ? cosmeticById(bubbleOf(msg.userId)) : undefined;
+  const bubble = msg.userId ? cosmeticById(bubbleId) : undefined;
   // One the team added (Yönetim › Mağaza): its colours or picture, and its text colour.
   const shopLook = bubble?.remote?.bubble;
   const dress = shopDressOf(bubble?.id);
   const nameColor = msg.userId === 'me' ? colors.gold : '#FFC2DC';
-  const rank = msg.userId && rankOf ? rankOf(msg.userId) : null;
   const stickers = stickersOf(msg.text);
   // Avatar, name above, text in its own bubble: who said what reads at a glance, like a group chat.
   const body = stickers ? (
