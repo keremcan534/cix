@@ -303,7 +303,10 @@ export const messageRoutes = {
             AND ((sender = $2 AND recipient = $3) OR (sender = $3 AND recipient = $2))`,
         [replyTo, me.id, to],
       );
-      if (!q.rowCount) throw new HttpError(400, 'Yanıtladığın mesaj bulunamadı');
+      // The quoted message can be taken back after the answer went: a retry of an answer already stored (the app's
+      // "tekrar dene" sends its quote again) gets its replay below, as with the privacy check above.
+      if (!q.rowCount && !(await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount)
+        throw new HttpError(400, 'Yanıtladığın mesaj bulunamadı');
     }
     let paidPrice = null;
     if (paidPhoto) {
