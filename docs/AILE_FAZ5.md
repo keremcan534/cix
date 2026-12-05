@@ -36,7 +36,9 @@ aileden kazandığı parçalar "kalıcı" işaretliyse (unvan ve madalyalar) onu
 Kulesi (7.000), Birlik Anıtı (12.000 puan). Puan, üyelerin o ay birlikte yaptıklarından dakikada bir hesaplanır: aile
 odasında dakika, geçerli mesaj, farklı kişilerle konuşma, günlük ziyaret, görev ve her gün gelen her üye. **Hediye ve
 jeton anıtı yükseltmez.** Her aşama bir kez deneyim ve birlik puanı yazar (300/20 → 3.000/250), parçasını verir,
-sohbete haber düşer; uygulama aşamayı her üyeye bir kez kutlama animasyonuyla gösterir. Anıt her ay baştan kurulur;
+sohbete haber düşer; uygulama aşamayı her üyeye bir kez kutlama animasyonuyla gösterir. Aşama ödülleriyle birlikte
+yazılır: ödül yazılamazsa (bağlantı kopması, sunucunun yeniden başlaması) aşama da görünmez ve sonraki dakikalık sayım
+yeniden dener, bir ailenin hatası diğerlerinin ödülünü durdurmaz (Aralık 2026). Anıt her ay baştan kurulur;
 kazanılanlar kalır.
 
 **Aile Merkezi.** Yeni ekosistem açıkken kısayollarda "Hazine" ve "Birlik Anıtı" (Davet ve Uyum Köşesi yerine;
