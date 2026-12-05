@@ -376,7 +376,7 @@ Mesajlar'daki "Yalnızca samimi kişilerden bildirim al" seçeneği herkeste aç
 - **Sistemin başlattığı mesaja ödül (siz: karar, şartnamenin "canlıya almadan önce" maddesi):** bugün güvenli kural uygulanıyor: erkek adına gönderilen ücretsiz başlangıç hiç elmas üretmez; erkeğin sonraki gerçek (ücretli) mesajı normal kurala girer. Ayrı bir promosyon ödülü ve bütçesi yapılmadı.
 - **Kişi adına mesaj (mağaza):** ücretsiz başlangıç karşı tarafta "Otomatik sohbet başlangıcı", gönderende "Senin adına gönderilen…" diye yazıyor ve uygulama anlatmadan gitmiyor. Google Play incelemesinde sorulursa bu açıklama gösterilebilir.
 - **Panel sayfası (Claude, sonra):** Canlı ayarlar kendiliğinden görünüyor. Rapor (yayıncı ve ajans performansı, hazır cevap kullanımı, şüpheli ikililer, bildirim kayıtları) için sunucu uçları `PANEL_ROUTES`'ta hazır; panel deposunda sayfası ve `APP_ROUTES` izni yapılmadı.
-- **Yük:** eşleştirme dakikada bir, en çok 100 yayıncı ve 500 aday erkekle çalışır; ücretli mesaj başına bir satır daha yazılır. Yük testi bu sürümle tekrarlanmadı; canlı kullanıcı artınca `server/infra/loadtest/` ile denenmeli.
+- **Yük (5 Aralık 2026'da ölçüldü):** eşleştirme dakikada bir, en çok 100 yayıncı ve 500 aday erkekle çalışır; ücretli mesaj başına bir satır daha yazılır. Günde 55.000 kişilik bir denemede aday erkek araması her dakika veritabanının ~3 saniyesini alıyordu, artık ~0,2 saniye; ücretsiz başlangıç için kadınlar okuması ~0,5 saniye ([`YUK_TESTI.md`](YUK_TESTI.md) › Otomatik mesaj eşleştirmesi). Kullanıcı artınca `server/infra/loadtest/auto-chat-load.mjs` ile tekrar ölçülmeli.
 
 
 ## Global hediye (19 Kasım 2026, Güncelleme 7 madde 12)

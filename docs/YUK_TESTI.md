@@ -288,6 +288,32 @@ ayrı bir veritabanında ölçüldü: 30 bin kişi, 2.000 açık oda, 133 bin ma
   odada hâlâ pahalı. Açık oda sayısı yüzleri geçince liste kısa bir önbelleğe ya da özet tabloya alınmalı (Claude).
 - Yük testi (`scenario-load.mjs`) bu değişiklikle tekrarlanmadı: makine paylaşımlıydı. Boş bir makinede, çok odayla
   (`--rooms 500`) tekrarlanmalı.
+
+## Otomatik mesaj eşleştirmesi (5 Aralık 2026)
+
+Eşleştirme dakikada bir çalışır ([`OTOMATIK_MESAJ.md`](OTOMATIK_MESAJ.md)). Sırası gelen yayıncılara aday erkek
+ararken son 24 saatte uygulamaya girmiş **her erkeği tek tek** denetliyordu (yayıncı mı, otomatik mesaj alıyor mu, az
+önce mesaj almış mı, şu an sohbette mi), sonra en iyi 500'ü seçiyordu. Üstüne Postgres bu denetimleri her seferinde
+önce derliyordu (JIT); derleme okumanın kendisinden uzun sürüyordu.
+
+Bu makinede ölçüldü: ayrı bir deneme veritabanı; 200.000 hesap, günde 55.000 kişi (37.000 erkek), 5.000 çevrimiçi,
+2 milyon mesaj, bir aylık otomatik mesaj. Makinede başka işler de vardı, bu yüzden süre değil veritabanının okuma
+başına işlemci süresi karşılaştırıldı.
+
+| Okuma (dakikada bir) | Önce | Sonra |
+| --- | --- | --- |
+| Aday erkekler | 2,9 sn (derlemesiz 1,4 sn) | 0,1–0,2 sn |
+| Ücretsiz başlangıç için kadınlar | 2,1 sn | 0,5 sn |
+| Sırası gelen yayıncılar | 0,2 sn | 0,05 sn |
+
+- **Ne değişti:** Erkekler önce sıraya giriyor (çevrimiçi olanlar, sonra en yeni hesap), denetim bu sırayla yalnız 500
+  kişi bulunana kadar sürüyor. Bu üç okuma derlemesiz çalışıyor. Seçilen kişiler aynı: deneme verisinde eski ve yeni
+  okuma aynı 500 kişiyi aynı sırayla verdi.
+- **Erken dönem:** Otomatik mesaj tablosu küçükken eski okuma, her erkek için son saatlerin bütün gönderimlerine tek
+  tek bakıyordu (bir okumada 19 milyon karşılaştırma, derlemesiz 1,8 sn). Yeni okumada bu yok (0,2 sn).
+- **Kalan:** Ücretsiz başlangıç için kadınlar okuması, rastgele seçim yaptığı için son 24 saatin bütün kadınlarına hâlâ
+  bakıyor. Kullanıcı artınca aynı yolla küçültülebilir.
+- Tekrar ölçmek için `auto-chat-load.mjs` (aşağıda).
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**
@@ -324,6 +350,7 @@ ve sunucuyu bilerek doldurur.
 | `livekit-load.py` | Oda başına N konuşan ve M dinleyen oluşturur. Ses sunucusunun işlemci ve bellek kullanımını, her dinleyiciye ulaşan sesi ve kaybı yazar. |
 | `api-load.mjs` | Sanal kullanıcılarla API'yi kademe kademe yükler. Her kademede gecikmeyi, hataları ve API ile veritabanının işlemci kullanımını yazar. `--burst` ile odanın aynı anda yeniden okunmasını da dener. |
 | `room-gifts.mjs` | Tek bir odada çok kişinin aynı anda hediye göndermesi: `--senders` kişi, her biri başka birine `--gifts` hediye, `--rounds` tur. Her turun süresini, saniyede kaç hediye geçtiğini, gecikmeyi ve hataları yazar. Odadaki hediye yolunu değiştiren her işten sonra, önceki sürümle karşılaştırarak çalıştırılır. |
+| `auto-chat-load.mjs` | Otomatik mesaj eşleştirmesi: kendi deneme veritabanını (`similar_…_load`) kalabalık bir günün kişileriyle doldurur (`--users`, günde `--day`, çevrimiçi `--online`), aday erkekler okumasının ve bütün eşleştirme turlarının süresini yazar. Kendi API'sini açar, başka veritabanına dokunmaz. Eşleştirmeyi değiştiren her işten sonra çalıştırılır. |
 
 Örnek (sunucu çekirdek 0'da, yükü veren araçlar 1–3'te):
 
@@ -342,4 +369,8 @@ node server/infra/loadtest/rel-load.mjs --base http://127.0.0.1:7890 --stages 50
 
 # Bir odanın hediyeleri (aynı API, TEST_TOPUP_DAILY yüksek)
 taskset -c 1-3 node server/infra/loadtest/room-gifts.mjs --base http://127.0.0.1:7890 --senders 30 --gifts 15 --rounds 4
+
+# Otomatik mesaj eşleştirmesi (kendi veritabanı ve API'si; ilk doldurma birkaç dakika)
+PGHOST=127.0.0.1 POSTGRES_USER=postgres POSTGRES_PASSWORD=<şifre> node server/infra/loadtest/auto-chat-load.mjs \
+  --users 200000 --day 55000 --online 5000 --runs 3 --rounds 3
 ```
