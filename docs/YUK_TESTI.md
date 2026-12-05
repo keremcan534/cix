@@ -255,6 +255,39 @@ işlerle çok yüklüyken. Rakamlar o yüzden yüksek; önce ile sonra arasında
 | Sıralamanın kendisi (30 saniyede bir, konu başına) | her açılışta | 0,2–0,9 sn |
 | Karşılaştırma: Son sekmesi | 0,03 sn | 0,03 sn |
 
+## Oda listesi ve susturmalar: büyüyen tablolar (5 Aralık 2026)
+
+Yük testi 30 odayla ve boş tablolarla çalışıyordu; bu iki sorun ancak gerçek bir yılın verisiyle görünür. Bu makinede,
+ayrı bir veritabanında ölçüldü: 30 bin kişi, 2.000 açık oda, 133 bin mağaza eşyası (100 bini süresiz), 154 bin yaptırım
+(çoğu süresi bitmiş susturma).
+
+- **Bulunan:**
+  - **Oda listesi** (Odalar sekmesi açık her telefon 6 saniyede bir okur), her oda için "sahibi bu arka planı süresiz
+    aldı mı" diye soruyordu. Oda çok olunca veritabanı bunu her okumada herkesin bütün süresiz eşyalarını (çerçeve,
+    giriş, araç, ödüller) baştan okuyarak cevaplıyordu. Verilen her eşyayla büyüyen bir iş.
+  - **Odanın susturma listesi** (oda sahibinin ve yöneticilerin telefonu dakikada bir okur) ve dakikada bir çalışan iki
+    tarama (süresi biten susturmalar, yeni hesap banları), bütün yaptırım tablosunu baştan okuyordu. Süresi biten
+    susturma tabloda kalıyor; tablo hep büyüyor.
+  - Her istekte yapılan ban kontrolü de cihaz banlarını ararken aynı tablonun büyük bir dizinini baştan okuyordu.
+- **Yapılan:** Oda listesindeki soru oda başına tek bir dizin okumasına çevrildi (`rooms.mjs`). Yaptırım tablosuna üç
+  dizin eklendi (`225_sanction_reads`): oda ve bitiş, bitiş, tür ve başlangıç. Ban kontrolü de bunlardan birini kullanıyor.
+- Görünen hiçbir şey değişmedi: telefonlar, panel ve eski APK'lar aynı cevapları alır.
+
+| Veritabanında, bir okuma | Önce | Sonra |
+| --- | --- | --- |
+| Oda listesi (2.000 açık odada ilk 100) | 200–300 ms | 106–144 ms |
+| Odanın susturma listesi (6.000 eski susturması olan oda) | 46–69 ms | 0,15 ms |
+| Ban kontrolü (her istekte) | 7–38 ms | 0,06 ms |
+| Süresi biten susturma taraması (dakikada bir) | 44–57 ms | 0,03 ms |
+| Yeni ban taraması (dakikada bir) | 43 ms | 0,04 ms |
+
+- Makinede aynı anda başka işler de çalışıyordu (4 çekirdekte yük 25); sayılar yalnız önce/sonra karşılaştırması
+  içindir, boş makinede hepsi birkaç kat kısa sürer. API'nin içinden, istekler arka arkaya: oda listesi yarısı
+  196–220 ms → 147–156 ms, susturma listesi 66 ms → 17 ms.
+- **Kalan:** Oda listesinin geri kalanı (her açık odadaki kişileri saymak, sıralamak) açık oda sayısıyla büyür; 2.000
+  odada hâlâ pahalı. Açık oda sayısı yüzleri geçince liste kısa bir önbelleğe ya da özet tabloya alınmalı (Claude).
+- Yük testi (`scenario-load.mjs`) bu değişiklikle tekrarlanmadı: makine paylaşımlıydı. Boş bir makinede, çok odayla
+  (`--rooms 500`) tekrarlanmalı.
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**
