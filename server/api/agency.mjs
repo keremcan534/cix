@@ -1034,15 +1034,21 @@ export const agencyRoutes = {
       if (await playMoneyOn(c)) throw new HttpError(409, PLAY_PAYOUT);
       const open = await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id]);
       if (open.rowCount) throw new HttpError(409, 'Sonuçlanmamış bir ödeme talebin var');
-      // Only earnings of closed periods that no payout has claimed; claimed in the same statement's lock. A closed agency
+      // Only earnings of closed periods that no payout has claimed, and every fine whatever its period (migration 215);
+      // claimed in the same statement's lock. A closed agency
       // earns nothing more to pay back a debt from, so every unclaimed negative row (a reversal written into the open
       // period, agency-admin.mjs commissions/reverse, agency-levels.mjs correctSettledWeek) is netted into its claim now.
       const rows = await c.query(
-        `SELECT l.id, l.amount FROM agency_ledger l LEFT JOIN agency_periods ap ON ap.period = l.period
-          WHERE l.agency_id = $1 AND l.payout_id IS NULL AND (ap.period IS NOT NULL OR ($2 AND l.amount < 0)) FOR UPDATE OF l`,
+        `SELECT l.id, l.amount, l.penalty_id FROM agency_ledger l LEFT JOIN agency_periods ap ON ap.period = l.period
+          WHERE l.agency_id = $1 AND l.payout_id IS NULL AND (ap.period IS NOT NULL OR l.penalty_id IS NOT NULL OR ($2 AND l.amount < 0)) FOR UPDATE OF l`,
         [a.id, closed],
       );
       const total = d4(rows.rows.reduce((s, l) => s + Number(l.amount), 0));
+      // A fine (agency-admin.mjs penalty) counts at once: while it is bigger than what can be paid, nothing is.
+      if (total < 0 && rows.rows.some((l) => l.penalty_id !== null))
+        throw Object.assign(new HttpError(409, `Ajansının ceza borcu var: ${Math.abs(total).toLocaleString('tr-TR')} elmas. Kazancın bu borcu kapatınca yeniden ödeme isteyebilirsin.`), {
+          extra: { code: 'penalty_debt', debt: Math.abs(total) },
+        });
       if (total <= 0 && closed) throw new HttpError(409, 'Ödenebilir kazanç yok: geri alınan kayıtlar düşülünce ödenecek bir şey kalmıyor');
       if (total <= 0) throw new HttpError(409, 'Ödenebilir kazanç yok (dönem kapanınca ödenebilir olur)');
       if (!closed && total < x.s.payout_policy.min_diamonds) throw new HttpError(409, `Ödeme alt limiti ${x.s.payout_policy.min_diamonds.toLocaleString('tr-TR')} elmas`);

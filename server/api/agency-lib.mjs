@@ -871,13 +871,18 @@ export const rowStatus = (row) => (row.payout_status ? row.payout_status : row.c
 export const STATUS_LABEL = { calculating: 'Hesaplanıyor', earned: 'Kazanıldı', ...PAYOUT_LABEL };
 
 /** Totals of an agency's account: earned (all rows), paid, in payout, available (closed, unclaimed), calculating. */
+/**
+ * Agency `agencyId`'s money in diamonds. A fine and its cancel (penalty_id, migration 215) count in `available` at once,
+ * whatever their period: below zero, nothing can be withdrawn until earnings cover it. `penalties`: fines net of cancels.
+ */
 export async function balances(c, agencyId) {
   const r = await c.query(
     `SELECT coalesce(sum(l.amount), 0) AS earned,
             coalesce(sum(l.amount) FILTER (WHERE p.status = 'paid'), 0) AS paid,
             coalesce(sum(l.amount) FILTER (WHERE p.status IN ('pending', 'ready')), 0) AS in_payout,
-            coalesce(sum(l.amount) FILTER (WHERE l.payout_id IS NULL AND ap.period IS NOT NULL), 0) AS available,
-            coalesce(sum(l.amount) FILTER (WHERE l.payout_id IS NULL AND ap.period IS NULL), 0) AS calculating,
+            coalesce(sum(l.amount) FILTER (WHERE l.payout_id IS NULL AND (ap.period IS NOT NULL OR l.penalty_id IS NOT NULL)), 0) AS available,
+            coalesce(sum(l.amount) FILTER (WHERE l.payout_id IS NULL AND ap.period IS NULL AND l.penalty_id IS NULL), 0) AS calculating,
+            coalesce(sum(l.amount) FILTER (WHERE l.penalty_id IS NOT NULL), 0) AS penalties,
             coalesce(sum(l.amount) FILTER (WHERE l.kind = 'direct'), 0) AS direct,
             coalesce(sum(l.amount) FILTER (WHERE l.kind = 'difference'), 0) AS difference,
             coalesce(sum(l.amount) FILTER (WHERE l.kind = 'transition'), 0) AS transition,

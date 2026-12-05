@@ -175,7 +175,7 @@ değiştirmez ve ardışık dönem sayısına girmez.
 
 ## Ödeme
 
-Ödenebilir tutar: kapanmış dönemlerin ödenmemiş komisyonları. Dönem kapanışı `period_close_days` sonra veya merkezce.
+Ödenebilir tutar: kapanmış dönemlerin ödenmemiş komisyonları, eksi olarak da cezalar (hemen sayılır, aşağıda **Ajans cezaları**). Dönem kapanışı `period_close_days` sonra veya merkezce.
 Talep: `payouts/request` (asgari `payout_policy.min_diamonds`, para birimi USD/TRY). **İki kişi kuralı**
 (`two_person`): onaylayan ve ödendi işaretleyen farklı merkez yetkilileri olmalı. Her adım `agency_payout_history`'de.
 
@@ -249,6 +249,25 @@ yayıncılar**.
 - Yeni ajans o parayı çekmişse bakiyesi eksiye düşer; eksi, sonraki kazancından düşülür.
 - Finans paneline `agency_move` olayı gider: panel o günden beri yayıncının hediyelerindeki ajans ve BD payını yeni
   ajanstan alıp (`commission_reversal`) eski ajansa yazar (`commission_move`); yayıncının payı yerinde kalır.
+
+## Ajans cezaları
+
+Kanıtlanan durumlarda (başka ajansın yayıncısını kandırıp çekmek, sahte hesap kullandırmak…) merkez ajansa **ceza
+keser** (sahipler, 5 Aralık 2026). Ceza **elmas** olarak işler. Panelde: Ajans merkezi › Ajanslar › ajans › **Ceza kes**
+(yetki `app.agency_ledger`); türler ve kesilen cezalar Defter ve kurallar › **Ceza türleri** ve **Kesilen cezalar**.
+
+- **Ceza türleri** merkezin elindedir: adı, varsayılan tutarı (0: her seferinde yazılır), ihlal puanı (0–100,
+  güvenilirlik puanından düşer), açık/kapalı. Başlangıçta altı tür vardır (Yayıncı ayartma, Sahte ya da çoklu hesap,
+  Sahte hediye ya da kazanç oyunu, Kurallara aykırı yayın, Ödeme ya da belge sahteciliği, Diğer); tutarları sahipler
+  panelden belirler.
+- Ceza kesilince ajans defterine **eksi** bir satır yazılır ve **hemen** sayılır, dönem kapanmasını beklemez. Bakiye
+  eksiye düşebilir; eksiyken ajans para çekemez ("Ajansının ceza borcu var: … elmas"). Yeni kazançlar önce borcu kapatır,
+  bakiye artıya geçince kalan çekilir (alt limit yine geçerli).
+- Ajansın sonuçlanmamış bir ödeme talebi varsa ceza o talepten düşmez, bir sonrakinden düşer; panel bunu uyarır.
+- Ajansa bildirim gider. Ajans itiraz ekranından itiraz edebilir; haklı bulunursa merkez cezayı **iptal eder**: aynı
+  tutar artı satırla geri yazılır, ihlal puanı artık sayılmaz. Hiçbir kayıt silinmez.
+- Kimse kendi ajansına (sahibi, yayıncısı, ekibi ya da asistanı olduğu) ceza kesemez ya da iptal edemez.
+- Eski uygulamalar cezayı ajans defterinde "Düzeltme" olarak, notuyla görür; uygulama güncellemesi gerekmez.
 
 ## Uygulama ekranları
 
