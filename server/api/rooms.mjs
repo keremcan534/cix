@@ -556,8 +556,9 @@ export async function mayStay(name, identity) {
 
 /**
  * Who may open a room of their own (owners, 5 Dec 2026): Cömertlik Lv.10 and up (Canlı ayarlar › Odalar ›
- * room_open_min_wealth; 0: everyone). Not asked of staff, nor of someone who has owned a room before (one staff made
- * for them in the panel, POST /api/admin/rooms/create, or one opened before the rule): closing and reopening stays free.
+ * room_open_min_wealth; 0: everyone). Not asked of staff, of someone staff let open one (Oda açma izni, room_open_grants,
+ * room-rank.mjs), nor of someone who has owned a room before (one staff made for them in the panel, POST
+ * /api/admin/agency/room/create, or one opened before the rule): closing and reopening stays free.
  * ROOM_OPEN_GATE=0 turns it off (the tests open rooms with new accounts; room-open-gate.test.mjs runs it on).
  */
 const ROOM_OPEN_GATE = process.env.ROOM_OPEN_GATE !== '0';
@@ -565,6 +566,7 @@ async function mayOpenRoom(me) {
   const need = live().roomOpenMinWealth;
   if (!ROOM_OPEN_GATE || !(need > 0) || me.role === 'admin') return;
   if ((await db.query('SELECT 1 FROM rooms WHERE owner = $1 LIMIT 1', [me.id])).rowCount) return;
+  if ((await db.query('SELECT 1 FROM room_open_grants WHERE user_id = $1', [me.id])).rowCount) return;
   const have = wealthLevel(await wealthPoints(db, me.id));
   if (have >= need) return;
   throw Object.assign(new HttpError(403, `Oda açmak için Cömertlik seviyen en az ${need} olmalı (şu an ${have}).`), { extra: { code: 'room_wealth', need, have } });

@@ -99,6 +99,7 @@ export const NOT_EXPORTED = {
   room_seat_colors: 'a room’s seat colors; the coins paid for each are in ledger',
   room_rank: 'a room’s ranking score, recomputed every minute; no person in it',
   room_rank_pins: 'a room pinned in the list by staff (created_by), keyed by its owner',
+  room_open_grants: 'staff let this person open a room without the Cömertlik level (created_by); the room itself is in rooms',
   room_returns: 'when someone was last in a room, kept two days for the ranking’s returning count',
   room_cilve: 'a room’s Cilveli Mod switch; changed_by names the staff member',
   room_cilve_resets: 'when a room’s staff reset someone’s cilve count today; the gifts are in gift_events',
