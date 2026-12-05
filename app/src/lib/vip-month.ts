@@ -48,6 +48,20 @@ export function parseVipMonth(raw: unknown): VipMonth | null {
 }
 
 /**
+ * POST /api/vip/extend refused the price the card showed (409 `price_changed`, nothing taken): `m` with the price and
+ * days the refusal names, so the card and the next confirmation show them. Null for any other refusal, a malformed
+ * answer, or no offer on the card.
+ */
+export function movedExtension(m: VipMonth | null, data: unknown): VipMonth | null {
+  const d = obj(data);
+  const x = m?.extension;
+  const price = d ? whole(d.price) : null;
+  if (!m || !x || d?.code !== 'price_changed' || !price) return null;
+  const days = whole(d.days);
+  return { ...m, extension: { ...x, price, days: days || x.days } };
+}
+
+/**
  * Each level's keep amount (Seviye ayarları › VIP; a level without one, from an older server: its own step) and what
  * moving up from it takes (the next level's step).
  */

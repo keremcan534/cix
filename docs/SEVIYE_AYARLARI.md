@@ -204,6 +204,8 @@ Kod: `server/api/vip-month.mjs`, migration 124; uygulama `components/vip/vip-mon
 - **Yükseltme koruma dönemi:** seviyesini koruyup yükseltemeyen üye, değerlendirmeye `vip_extend_offer_days` gün kala,
   `vip_extend_price` jetona değerlendirmeyi `vip_extend_days` gün erteler (ayda bir). Canlı ayarlar › VIP; fiyat 0 iken
   kapalı (sahipler fiyatı girecek). `GET /api/vip/month`, `POST /api/vip/extend {price, ref}` (fiyat değiştiyse 409
-  `price_changed`). Yönetici: `POST /api/admin/vip/month/run`.
+  `price_changed`, yeni fiyat ve gün cevapta; jeton alınmaz). Uygulama (Aralık 2026'dan sonraki) yeni fiyatı kartta
+  hemen gösterir ve "Fiyat değişti" diye yeni fiyatla bir kez daha sorar; önceki uygulama sayfadan çıkıp dönene kadar
+  eski fiyatı gösterir. Yönetici: `POST /api/admin/vip/month/run`.
 - **VIP 0** iken (henüz VIP 1'e ulaşmamış) puan aylar boyunca birikir; VIP 1'e ulaşınca ilk ayı başlar.
 - **Eski APK'lar:** "Bu ay" kartını ve tabloyu göstermez; kararlar sunucuda verilir, bildirim gider.
