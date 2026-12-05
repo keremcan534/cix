@@ -5,7 +5,10 @@
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import zlib from 'node:zlib';
 
 import { rnd, startApi } from './harness.mjs';
@@ -48,7 +51,10 @@ const bucket = http.createServer((req, res) => {
 bucket.listen(S3_PORT, '127.0.0.1');
 after(() => bucket.close());
 
-const h = startApi({ S3_ENDPOINT: `http://127.0.0.1:${S3_PORT}`, S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: CDN, UPLOAD_VERIFY: '1', PUBLIC_URL: 'self', RATE_FILES: '100000' });
+// The small copies' folder as compose.yaml gives it (a volume a deploy doesn't empty): this file's own.
+const THUMBS = fs.mkdtempSync(path.join(os.tmpdir(), 'thumbs-test-'));
+after(() => fs.rmSync(THUMBS, { recursive: true, force: true }));
+const h = startApi({ S3_ENDPOINT: `http://127.0.0.1:${S3_PORT}`, S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: CDN, UPLOAD_VERIFY: '1', PUBLIC_URL: 'self', RATE_FILES: '100000', THUMBS_DIR: THUMBS });
 const { call, signUp } = h;
 const q = (s, p) => h.sql.query(s, p);
 const ok = async (p, what) => {
@@ -161,18 +167,35 @@ describe('Dosyalar bu sunucudan açılır', () => {
       small = await fetch(`${url}?w=320`);
     }
     assert.equal(small.headers.get('content-type'), 'image/webp');
+    assert.match(small.headers.get('cache-control'), /max-age=31536000, immutable/);
     const bytes = Buffer.from(await small.arrayBuffer());
     assert.ok(bytes.length < make.stdout.length / 2, `${bytes.length} / ${make.stdout.length}`);
     assert.equal(bytes.subarray(8, 12).toString(), 'WEBP');
     for (const w of ['100', '3200', '']) assert.equal((await fetch(`${url}?w=${w}`)).headers.get('content-type'), 'image/jpeg', w);
-    // Not a picture (made-up bytes named .jpg): as it is stored.
+    // Not a picture (made-up bytes named .jpg): as it is stored, but not kept for a year under the small copy's
+    // address (a whole photo sent while its copy was being made would stay in a browser's cache in its place).
     const broken = await fetch(`${await upload(a)}?w=320`);
     assert.deepEqual(Buffer.from(await broken.arrayBuffer()), PHOTO);
+    assert.equal(broken.headers.get('cache-control'), 'public, max-age=600');
+    // Kept in THUMBS_DIR, where a deploy doesn't empty it.
+    assert.ok(fs.readdirSync(THUMBS).some((n) => n.endsWith('.webp')), 'küçük kopya THUMBS_DIR klasöründe');
     // Replaced: the old photo and its small copy are gone (both addresses 404).
     await ok(call('PATCH', '/api/me', { avatarUrl: url }, a.session), 'kaydet');
     await ok(call('PATCH', '/api/me', { avatarUrl: await upload(a) }, a.session), 'değiştir');
     for (let i = 0; i < 50 && (await fetch(`${url}?w=320`)).status === 200; i++) await new Promise((r) => setTimeout(r, 100));
     assert.equal((await fetch(`${url}?w=320`)).status, 404);
+  });
+
+  test('küçük kopyaların klasörü: THUMBS_DIR, yazılamıyorsa geçici klasör', async () => {
+    const { thumbsDir } = await import('../thumbs.mjs');
+    const tmp = path.join(os.tmpdir(), 'similar-thumbs');
+    assert.equal(thumbsDir(THUMBS), THUMBS);
+    assert.equal(thumbsDir(undefined), tmp);
+    assert.equal(thumbsDir(''), tmp);
+    // A volume mounted with an owner this process isn't: here a folder under a file, which nobody can make.
+    const file = path.join(THUMBS, 'dosya.txt');
+    fs.writeFileSync(file, 'x');
+    assert.equal(thumbsDir(path.join(file, 'kopyalar')), tmp);
   });
 
   test('depo denetimi telefonların yolunu da dener', async () => {

@@ -8,8 +8,9 @@
 // Gift icons. The panel's icons are kept up to 1024 px and 1 MB, and the gift box draws every one of
 // them at 44 dp: 83 icons were 55 MB to download and about 4 MB of memory each once drawn (owners, 3 Dec 2026: the gift
 // box opened late, the app got slow). The catalog names them with `?w=320` (thumbUrl); GET /api/media/f/<key>?w=320
-// (index.mjs) sends a 320 px WebP made once (tools/thumb.py) and kept in this machine's temporary folder. When it can't
-// be made (no Pillow, a storage that doesn't answer) the picture goes out as it is.
+// (index.mjs) sends a 320 px WebP made once (tools/thumb.py) and kept in THUMBS_DIR (compose.yaml: a volume, so a
+// deploy doesn't empty it), else this machine's temporary folder. When it can't be made (no Pillow, a storage that
+// doesn't answer) the picture goes out as it is.
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,7 +24,21 @@ import { onFilesRemoved, readStored, sendFile } from './media.mjs';
 export const THUMB_PX = 320;
 const PYTHON = env.PYTHON || 'python3';
 const TOOL = path.join(import.meta.dirname, 'tools', 'thumb.py');
-const DIR = path.join(os.tmpdir(), 'similar-thumbs');
+const TMP_DIR = path.join(os.tmpdir(), 'similar-thumbs');
+/** The folder for the small copies: `want` (THUMBS_DIR) when this process can write in it, else the temporary
+ *  folder (a volume mounted with another owner must not leave every phone with whole photos and icons). */
+export function thumbsDir(want = env.THUMBS_DIR) {
+  if (!want) return TMP_DIR;
+  try {
+    fs.mkdirSync(want, { recursive: true });
+    fs.accessSync(want, fs.constants.W_OK);
+    return want;
+  } catch (e) {
+    console.error('thumbs folder not writable, using the temporary one', e?.code ?? e?.name);
+    return TMP_DIR;
+  }
+}
+const DIR = thumbsDir();
 const MAX_BYTES = 10 * 1024 * 1024;
 /** Gift icons: staff's own files. */
 const KEY = /^gifticon\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,80}\.(png|webp)$/;
@@ -80,7 +95,8 @@ async function make(key, file) {
     await fs.promises.writeFile(`${work}.src`, await readStored(key, photo ? PHOTO_BYTES : MAX_BYTES));
     if (!(await convert(`${work}.src`, `${work}.webp`, photo))) return false;
     await fs.promises.rename(`${work}.webp`, file);
-    if (++made % PRUNE_EVERY === 0) void prune();
+    // The first one a process makes too: the folder outlives the process (THUMBS_DIR), which may never make 500.
+    if (++made % PRUNE_EVERY === 1) void prune();
     return true;
   } catch {
     return false;
@@ -105,6 +121,7 @@ async function prune() {
   }
 }
 
+// Kept across deploys: a change to what tools/thumb.py makes needs a new name here, or the old copies stay.
 const fileOf = (key) => path.join(DIR, `${crypto.createHash('sha256').update(`${THUMB_PX}:${key}`).digest('hex')}.webp`);
 // A photo its owner removed, or a deleted account's: its small copy goes too (one being made just then as well).
 onFilesRemoved(async (keys) => {
@@ -140,12 +157,16 @@ async function thumbFile(key) {
   return done === true ? file : null;
 }
 
+/** The whole file sent under the small copy's address is kept for as long as a failed copy waits for its next try,
+ *  not for good: an HTTP cache (a browser, iOS) would keep the whole photo there and never ask for the small one.
+ *  Android's image cache keeps what it got whatever this says, so the copies outlive deploys (THUMBS_DIR). */
+const WHOLE_CACHE = `public, max-age=${RETRY_MS / 1000}`;
 /** GET or HEAD /api/media/f/<key>?w=320. */
 export async function sendThumb(req, res, key) {
   const file = await thumbFile(key);
   const buf = file ? await fs.promises.readFile(file).catch(() => null) : null;
   if (res.destroyed) return;
-  if (!buf) return sendFile(req, res, key);
+  if (!buf) return sendFile(req, res, key, { cache: WHOLE_CACHE });
   res.writeHead(200, {
     'Content-Type': 'image/webp',
     'Content-Length': String(buf.length),
