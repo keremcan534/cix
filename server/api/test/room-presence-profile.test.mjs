@@ -119,6 +119,39 @@ describe('Profilde "Şu an odada"', () => {
   });
 });
 
+describe('Kim hangi odada: dizin', () => {
+  // room_presence's key starts with the room; these reads ask by the person, on every profile and person card, on each
+  // look change, mute or ban, and once per member in the agency and family lists. Without room_presence_identity each
+  // read every row of everyone in a room (perf audit, Dec 2026: 200 members with 30k people in rooms took 2 s).
+  test('kişiye göre okumalar dizinden', async () => {
+    const who = crypto.randomUUID();
+    const c = await h.sql.connect();
+    try {
+      await c.query('SET enable_seqscan = off');
+      for (const [where, sql, args] of [
+        ['presence-room.mjs roomNameOf', "SELECT room FROM room_presence WHERE identity = $1 AND room LIKE 'oda-%' ORDER BY joined_at DESC LIMIT 1", [who]],
+        ['live.mjs voiceRoomsOf', "SELECT DISTINCT room FROM room_presence WHERE identity = $1 AND room LIKE 'oda-%'", [who]],
+        ['sanctions.mjs refreshVoice / outOfVoice', 'SELECT room FROM room_presence WHERE identity = $1', [who]],
+        ['relationship-room.mjs', "SELECT room, identity FROM room_presence WHERE identity = ANY($1::text[]) AND room LIKE 'oda-%'", [[who]]],
+        ['referrals.mjs beenInRoom', "SELECT EXISTS (SELECT 1 FROM room_presence WHERE identity = $1 AND room LIKE 'oda-%')", [who]],
+        [
+          'agency-chat.mjs / family-more.mjs members',
+          `SELECT u.id, rm.id AS room_id FROM users u
+             LEFT JOIN LATERAL (SELECT r.id FROM room_presence p JOIN rooms r ON p.room = 'oda-' || r.id::text AND r.closed_at IS NULL
+                                 WHERE p.identity = u.id::text ORDER BY p.joined_at DESC LIMIT 1) rm ON true
+            WHERE u.id = ANY($1::uuid[])`,
+          [[who]],
+        ],
+      ]) {
+        const plan = (await c.query(`EXPLAIN ${sql}`, args)).rows.map((r) => r['QUERY PLAN']).join('\n');
+        assert.match(plan, /room_presence_identity/, where);
+      }
+    } finally {
+      c.release();
+    }
+  });
+});
+
 describe('Takip ederek gelen', () => {
   test('ses anahtarında via: yalnız takip edilen o odadayken, engel yokken ve odasını gösterirken', async () => {
     const owner = await signUp('Oda Sahibi');
