@@ -2,7 +2,7 @@
 // Eşleşme (random voice or video matches).
 //
 //   GET  /api/one-on-one?with=          → { pair }   what a message or a call to them costs me now, the heart level
-//   POST /api/calls         { to, mode, ref } → { call }   rings them (mode voice | video)
+//   POST /api/calls         { to, mode, ref, price? } → { call }   rings them (mode voice | video)
 //   GET  /api/calls/current               → { call }   my open call (ringing or live), or null
 //   POST /api/calls/beat    { id }        → { call }   "still here", every few seconds from both phones
 //   POST /api/calls/answer  { id }        → { call, token }
@@ -20,7 +20,9 @@
 // answered gives its right back). Past them the caller pays its minutes (call_plain_*_price). In a match of two
 // people who aren't streamers the man pays and nobody earns. Non-streamers get match_free free matches in 24
 // hours, each at most match_free_seconds long.
-// Prices are live settings (live-registry.mjs, "Birebir ve eşleşme"); a call keeps the price it started with.
+// Prices are live settings (live-registry.mjs, "Birebir ve eşleşme"); a call keeps the price it started with. A newer
+// app sends what a minute costs the caller as its screen showed it (`price`, 0 when they don't pay, Dec 2026): another
+// price when they'd pay is a 409 price_changed and nothing rings; an older app sends none.
 // Whoever is called decides who may call them (Ayarlar › "Beni kimler arayabilir?", privacy.mjs callRefusals);
 // Eşleşme isn't a call to anyone, so it doesn't ask.
 //
@@ -531,6 +533,10 @@ export const oneOnOneRoutes = {
     const mode = modeOf(b.mode);
     if (to === me.id) throw new HttpError(400, 'Kendini arayamazsın');
     if (!REF.test(b.ref ?? '')) throw new HttpError(400, 'Geçersiz istek kimliği');
+    // What a minute costs me as the screen showed it (a newer app; 0: free for me). Another price when I'd pay is a
+    // 409 price_changed and nothing rings. An older app sends none and the call keeps the price now, as before.
+    const shown = b.price ?? null;
+    if (shown !== null && !(Number.isSafeInteger(shown) && shown >= 0)) throw new HttpError(400, 'Geçersiz fiyat');
     const prev = await db.query('SELECT id FROM calls WHERE caller = $1 AND ref = $2', [me.id, b.ref]);
     if (prev.rowCount) return { call: view(await callById(db, prev.rows[0].id), me.id), replay: true };
     const peer = await db.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [to]);
@@ -541,6 +547,12 @@ export const oneOnOneRoutes = {
       const pair = await pairOf(c, me.id, to);
       const gate = pair.calls[mode];
       if (!gate.open) throw Object.assign(new HttpError(403, gate.why), { extra: { code: 'locked' } });
+      // A retry of a call that rang was answered above (prev), whatever the price is now.
+      const mine = gate.iPay && gate.price > 0 ? gate.price : 0;
+      if (shown !== null && mine > 0 && shown !== mine)
+        throw Object.assign(new HttpError(409, `${MODE_TEXT[mode]} aramanın ücreti değişti: artık dakikası ${mine.toLocaleString('tr-TR')} jeton. Yeni ücreti görüp yeniden ara.`), {
+          extra: { code: 'price_changed', price: mine },
+        });
       if (await openCallOf(c, me.id)) throw new HttpError(409, 'Zaten bir görüşmedesin');
       if (await openCallOf(c, to)) throw Object.assign(new HttpError(409, 'Şu an başka bir görüşmede'), { extra: { code: 'busy' } });
       if (gate.iPay && gate.price > 0 && (await paidCoins(c, me.id)) < gate.price) throw insufficient();

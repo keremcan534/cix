@@ -135,6 +135,11 @@ describe('Para: aynı anda rastgele işlemler', () => {
     // evaluation with the month's keep loaded and not moved up, so it is offered to them (once each).
     const live0 = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'canlı ayarlar');
     await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15, heart_voice_level: 0, heart_video_level: 0, family_found_min_level: 0, family_found_min_days: 0, host_weekly_bonus: { on: true, tiers: [{ from: 100, bonus: 50 }, { from: 1000, bonus: 300 }, { from: 5000, bonus: 1500 }] } }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
+    // The message and call prices a newer app shows (it sends them; an old one, or 0 before the pair is read, is a
+    // 409 price_changed when it would be paid, and nothing moves).
+    const prices = Object.fromEntries(live0.settings.map((s) => [s.key, s.effective]));
+    const shownDm = () => (random() < 0.5 ? {} : { price: random() < 0.7 ? prices.dm_price : pick([0, prices.dm_price + 5]) });
+    const shownCall = (mode) => (random() < 0.5 ? {} : { price: random() < 0.7 ? prices[`call_${mode}_price`] : pick([0, prices[`call_${mode}_price`] - 1]) });
     for (const p of people.slice(0, 5)) {
       await q("UPDATE users SET svip_xp = 200000, vip_period_start = now() - interval '20 days', vip_eval_at = now() + interval '2 days', vip_period_level = 4, vip_first = false WHERE id = $1", [p.user.id]);
       await q("INSERT INTO vip_points (user_id, amount, source, at) VALUES ($1, 120000, 'test', now() - interval '1 day')", [p.user.id]);
@@ -260,7 +265,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
       }],
       // A message: paid (and held) from someone who isn't a streamer to one who is; from a streamer, an answer that
       // settles what waits for her. A quick reply (only a streamer's, only to someone who wrote: else refused).
-      [8, ['mesaj'], async (u) => ['mesaj', 'POST', '/api/messages', { to: other(u).user.id, text: pick(['Selam', 'Merhaba, nasılsın?', '.']), ref: rnd(6) }, u.session]],
+      [8, ['mesaj'], async (u) => ['mesaj', 'POST', '/api/messages', { to: other(u).user.id, text: pick(['Selam', 'Merhaba, nasılsın?', '.']), ref: rnd(6), ...shownDm() }, u.session]],
       [2, ['hazır cevap'], async () => ['hazır cevap', 'POST', '/api/messages', { to: pick(men).user.id, quick: 1, ref: rnd(6) }, pick(women).session]],
       // Ücretli fotoğraf (messages.mjs): an album owner (an approved streamer) sends one to anyone (to a non-payer: refused);
       // the recipient opens a locked one at its price (the mix often sends the same one twice at once); a message taken back (one that
@@ -345,7 +350,10 @@ describe('Para: aynı anda rastgele işlemler', () => {
       // Paid calls (one-on-one.mjs): a man calls a streamer (he pays); she answers; a minute or more passes (the call's
       // own clock, not a wallet table) and both phones say they are still there at the same moment, while either
       // hangs up and the 200 ms sweep looks at the same call. Now and then a phone goes quiet: the sweep ends it.
-      [6, ['arama'], async () => ['arama', 'POST', '/api/calls', { to: pick(women).user.id, mode: pick(['voice', 'video']), ref: rnd(6) }, pick(men).session]],
+      [6, ['arama'], async () => {
+        const mode = pick(['voice', 'video']);
+        return ['arama', 'POST', '/api/calls', { to: pick(women).user.id, mode, ref: rnd(6), ...shownCall(mode) }, pick(men).session];
+      }],
       [6, ['arama açma'], async () => {
         const [k] = await q("SELECT id, callee FROM calls WHERE status = 'ringing' ORDER BY random() LIMIT 1");
         return k ? ['arama açma', 'POST', '/api/calls/answer', { id: Number(k.id) }, personOf(k.callee).session] : null;

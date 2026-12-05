@@ -1,6 +1,6 @@
 // Direct messages, stored on the server so they survive reinstalls and reach the other phone.
 //
-//   POST /api/messages       { to, text, image?, event?, ref } → { message, replay, price?, coins? }
+//   POST /api/messages       { to, text, image?, event?, ref, price? } → { message, replay, price?, coins? }
 //   GET  /api/messages?with=&before=                → { messages, peer? } (newest first, 50 per page)
 //   GET  /api/conversations                         → { conversations }  (last message and unread count)
 // Online status (Dec 2026): each conversation's `user` carries `online` and `lastSeenAt`, and the newest page of a
@@ -14,7 +14,9 @@
 // A message from someone who isn't a streamer to a streamer they don't follow each other with costs dm_price
 // coins (one-on-one.mjs pairOf), taken with the message; the answer then carries the sender's coins. The coins wait
 // for the streamer's answer (message-holds.mjs): answered within reply_minutes they become her diamonds, otherwise
-// they go back to the sender. An answer of hers settles them at once (the answer carries `reward`).
+// they go back to the sender. An answer of hers settles them at once (the answer carries `reward`). A newer app sends
+// the price its chat showed (`price`, Dec 2026): another price now is a 409 price_changed (with `price`) and nothing
+// is stored or taken; an older app sends none and pays the price now.
 // A quick reply ({ quick: n }, a woman streamer, auto-chat.mjs) takes its words from the pool and one of her daily
 // rights; the answer carries `quick` (what is left). Automatic messages are sent by the server itself (auto-chat.mjs).
 // A photo (image: a photo this person put in the storage for a chat, media.mjs dm/<their id>/…) goes with a
@@ -178,6 +180,12 @@ async function assertNoSplitNumber(me, to, body, ref) {
 /** The Selam button's message (app components/use-greet.ts GREETING). */
 const GREETING = 'Selam! 👋';
 
+/** A paid message whose price moved since the screen showed it: nothing is stored or taken. */
+const priceChanged = (price) =>
+  Object.assign(new HttpError(409, `Mesaj ücreti değişti: artık mesaj başı ${price.toLocaleString('tr-TR')} jeton. Yeni ücreti görüp yeniden gönder.`), {
+    extra: { code: 'price_changed', price },
+  });
+
 export const messageRoutes = {
   async 'POST /api/messages'(req) {
     const me = await auth(req);
@@ -188,6 +196,10 @@ export const messageRoutes = {
     const to = userId(b.to, 'alıcı');
     if (to === me.id) throw new HttpError(400, 'Kendine mesaj gönderemezsin');
     if (!REF.test(b.ref ?? '')) throw new HttpError(400, 'Geçersiz istek kimliği');
+    // The message price the chat showed (a newer app: its pair's dmPrice, 0 while not read yet). Another one when the
+    // message would be paid is a 409 price_changed. An older app sends none and pays the price now, as before.
+    const shown = b.price ?? null;
+    if (shown !== null && !(Number.isSafeInteger(shown) && shown >= 0)) throw new HttpError(400, 'Geçersiz fiyat');
     // A quick reply: its words are the pool's, never the phone's (auto-chat.mjs).
     const quickNo = b.quick === undefined || b.quick === null ? null : int(b.quick, 1, 100);
     if (b.quick !== undefined && b.quick !== null && !quickNo) throw new HttpError(400, 'Geçersiz hazır cevap');
@@ -265,6 +277,8 @@ export const messageRoutes = {
         const pair = await pairOf(c, me.id, to);
         const r = await insert(c);
         if (!r.rowCount) return null;
+        // After the ref is claimed: a retry of a message that went through gets its replay even if the price moved.
+        if (shown !== null && pair.dmPrice > 0 && shown !== pair.dmPrice) throw priceChanged(pair.dmPrice);
         price = pair.dmPrice;
         const id = Number(r.rows[0].id);
         if (price > 0 && replySeconds() > 0) hold = await holdMessage(c, { message: r.rows[0], payer: me.id, earner: pair.earner, coins: price });

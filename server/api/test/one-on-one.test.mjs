@@ -204,6 +204,53 @@ describe('Birebir mesaj', () => {
     assert.deepEqual(after.find((m) => m.text === 'Hediye gönderdi: Kahve ×10').gift, { id: 'g4', count: 10 });
     assert.equal(after.find((m) => m.text === 'Erken').gift, undefined);
   });
+
+  test('ekranın gösterdiği mesaj ücreti: değiştiyse 409 price_changed, mesaj ve para yok; tekrarı cevabını alır; eski uygulama bugünkü gibi', async () => {
+    const man = await person('Doğan', 'Erkek');
+    const star = await streamer('Gizem');
+    await topUp(man.session);
+    const send = (s, to, price, text = 'Selam', ref = rnd(6)) => call('POST', '/api/messages', { to, text, ref, price }, s);
+    const count = async (sql) => (await q(sql, [man.user.id])).rows[0].n;
+    const ledger = () => count('SELECT count(*)::int AS n FROM ledger WHERE user_id = $1');
+    const before = await ledger();
+    // "Free" (the pair not read yet), the old default or any other price: refused with the price now; nothing is
+    // stored, held or taken.
+    for (const price of [0, 12, 300]) {
+      const [st, j] = await send(man.session, star.user.id, price);
+      assert.equal(st, 409, `gösterilen ${price}`);
+      assert.equal(j.code, 'price_changed');
+      assert.equal(j.price, 240);
+      assert.match(j.error, /240 jeton/);
+    }
+    for (const price of [-1, '240', 2.5]) assert.equal((await send(man.session, star.user.id, price))[0], 400, `geçersiz ${price}`);
+    assert.equal(await count('SELECT count(*)::int AS n FROM messages WHERE sender = $1'), 0, 'mesaj yazılmadı');
+    assert.equal(await count('SELECT count(*)::int AS n FROM message_holds WHERE payer = $1'), 0, 'jeton bekletilmedi');
+    assert.equal(await ledger(), before, 'hesapta hareket yok');
+    assert.equal((await me(man.session)).coins, 1000);
+
+    // The price it showed: sent and paid. The same request again after the price moved gets its message back.
+    const ref = rnd(6);
+    const sent = await ok(send(man.session, star.user.id, 240, 'Selam', ref), 'gösterilen ücretle');
+    assert.deepEqual([sent.price, sent.coins, sent.hold.coins], [240, 760, 240]);
+    await setLive({ dm_price: 300 });
+    try {
+      const again = await ok(send(man.session, star.user.id, 240, 'Selam', ref), 'tekrar');
+      assert.deepEqual([again.replay, again.message.id], [true, sent.message.id]);
+      assert.equal((await me(man.session)).coins, 760, 'tekrar ödemez');
+      // An older app sends no price: it pays the price now, as before.
+      assert.equal((await ok(dm(man.session, star.user.id, 'Eski uygulama'), 'eski uygulama')).price, 300);
+      // She doesn't pay him (her screen shows 0): her message goes, nothing taken.
+      assert.equal((await ok(send(star.session, man.user.id, 0, 'Hoş geldin'), 'yayıncı yazar')).price, undefined);
+      // A message that became free (a mutual follow) goes even if the screen still showed a price: nothing is taken.
+      await follow(man.session, star.user.id);
+      await follow(star.session, man.user.id);
+      const free = await ok(send(man.session, star.user.id, 300, 'Takipteyiz'), 'ücretsiz oldu');
+      assert.equal(free.price, undefined);
+      assert.equal((await me(man.session)).coins, 460);
+    } finally {
+      await setLive({ dm_price: 240 });
+    }
+  });
 });
 
 describe('Birebir arama', () => {
@@ -460,6 +507,65 @@ describe('Birebir arama', () => {
     assert.equal(three.coins, 6000);
     assert.equal((await me(man.session)).coins, 10000 - 2 - 6000);
     assert.equal((await me(star.session)).diamonds, 6000);
+  });
+
+  test('ekranın gösterdiği dakika ücreti: değiştiyse 409 price_changed ve arama çalmaz; tekrarı cevabını alır; eski uygulama bugünkü gibi', async () => {
+    const man = await person('Tunç', 'Erkek');
+    const star = await streamer('Selin');
+    await giftPoints(man.user.id, star.user.id, 5000);
+    await topUp(man.session, 10000);
+    const ringAt = (s, to, price, mode = 'voice', ref = rnd(6)) => call('POST', '/api/calls', { to, mode, ref, price }, s);
+    const calls = async (who = man.user.id) => (await q('SELECT count(*)::int AS n FROM calls WHERE caller = $1', [who])).rows[0].n;
+    const hangUp = (s, id) => ok(call('POST', '/api/calls/end', { id }, s), 'kapat');
+    // An old price, or "free" (the pair not read yet): refused with the price now, nothing rings.
+    for (const price of [1500, 0]) {
+      const [st, j] = await ringAt(man.session, star.user.id, price);
+      assert.equal(st, 409, `gösterilen ${price}`);
+      assert.equal(j.code, 'price_changed');
+      assert.equal(j.price, 2000);
+      assert.match(j.error, /2\.000 jeton/);
+    }
+    assert.equal((await ringAt(man.session, star.user.id, '2000'))[0], 400, 'geçersiz fiyat');
+    assert.equal(await calls(), 0, 'çalan arama yok');
+
+    // The price it showed: it rings at it. The same request again after the price moved gets its call back.
+    const ref = rnd(6);
+    const { call: k } = await ok(ringAt(man.session, star.user.id, 2000, 'voice', ref), 'gösterilen fiyatla ara');
+    assert.equal(k.price, 2000);
+    await setLive({ call_voice_price: 2500 });
+    try {
+      const again = await ok(ringAt(man.session, star.user.id, 2000, 'voice', ref), 'tekrar');
+      assert.equal(again.replay, true);
+      assert.equal(again.call.id, k.id);
+      await hangUp(man.session, k.id);
+      // An older app sends no price: the call keeps the price now, as before.
+      const old = (await ok(ring(man.session, star.user.id), 'eski uygulama')).call;
+      assert.equal(old.price, 2500);
+      await hangUp(man.session, old.id);
+      // The streamer calls him: he pays, not her, so her screen shows nothing to pay (0) and it rings.
+      const hers = (await ok(ringAt(star.session, man.user.id, 0), 'yayıncı arar')).call;
+      assert.deepEqual([hers.price, hers.iPay], [2500, false]);
+      await hangUp(star.session, hers.id);
+    } finally {
+      await setLive({ call_voice_price: 2000 });
+    }
+    assert.equal((await me(man.session)).coins, 10000, 'çalıp kapanan aramalar ücret almaz');
+
+    // Two who follow each other: past the free calls the caller pays; a screen still showing a free call is refused.
+    const a = await person('Barlas', 'Erkek');
+    const b = await person('Pınar', 'Kadın');
+    await follow(a.session, b.user.id);
+    await follow(b.session, a.user.id);
+    await topUp(a.session, 5000);
+    for (const ago of [1, 2, 3])
+      await q(`INSERT INTO calls (kind, mode, caller, callee, payer, free, max_seconds, status, created_at, started_at, ref)
+               VALUES ('call', 'voice', $1, $2, $1, true, 58, 'ended', now() - make_interval(hours => $3), now() - make_interval(hours => $3), $4)`, [a.user.id, b.user.id, ago, rnd(6)]);
+    const [st, j] = await ringAt(a.session, b.user.id, 0);
+    assert.deepEqual([st, j.code, j.price], [409, 'price_changed', 600]);
+    assert.equal(await calls(a.user.id), 3, 'yeni arama yok');
+    const paid = (await ok(ringAt(a.session, b.user.id, 600), 'ücretli ara')).call;
+    assert.deepEqual([paid.price, paid.free, paid.iPay], [600, false, true]);
+    await hangUp(a.session, paid.id);
   });
 });
 
