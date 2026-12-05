@@ -232,6 +232,10 @@ export const adminRoutes = {
     await staff(req);
     const status = url.searchParams.get('status') ?? 'open';
     if (!['open', 'actioned', 'dismissed'].includes(status)) throw new HttpError(400, 'Geçersiz durum');
+    // Each target is found by its table's key: k holds the target id in the key's type (null when the text isn't
+    // exactly how that key prints: a reporter can send any id, and a bad cast would fail the whole queue). Comparing
+    // as text instead read every user, room, Anlar post and comment for each row (perf audit, Dec 2026). The count
+    // of reports on the same target reads reports_target (migration 221).
     const r = await db.query(
       `SELECT r.*, u.name AS reporter_name, t.name AS target_name, fa.name AS family_name, t.role AS target_role, (SELECT max(s.expires_at) FROM user_sanctions s WHERE s.user_id = t.id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS target_banned_until,
               EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = t.id AND s.sanction_type = 'account_ban' AND s.is_permanent AND ${LIVE_SANCTION}) AS target_banned_forever, ro.title AS room_title,
@@ -241,12 +245,14 @@ export const adminRoutes = {
               rm.sender AS msg_author, rm.body AS msg_text, rm.image_url AS msg_image, rm.sent_at AS msg_sent_at,
               NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = rm.message_id AND m.retracted_at IS NULL) AS msg_gone
          FROM reports r JOIN users u ON u.id = r.reporter
+         CROSS JOIN LATERAL (SELECT CASE WHEN r.target_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN r.target_id::uuid END AS uuid,
+                                    CASE WHEN r.target_id ~ '^[1-9][0-9]{0,17}$' THEN r.target_id::bigint END AS num) k
          LEFT JOIN report_messages rm ON r.target_type = 'message' AND rm.report_id = r.id
-         LEFT JOIN users t ON t.id::text = coalesce(rm.sender::text, CASE WHEN r.target_type = 'user' THEN r.target_id END)
-         LEFT JOIN rooms ro ON r.target_type = 'room' AND ro.id::text = r.target_id
-         LEFT JOIN moments mo ON r.target_type = 'moment' AND mo.id::text = r.target_id
-         LEFT JOIN moment_comments mc ON r.target_type = 'comment' AND mc.id::text = r.target_id
-         LEFT JOIN families fa ON r.target_type = 'family' AND fa.id::text = r.target_id
+         LEFT JOIN users t ON t.id = coalesce(rm.sender, CASE WHEN r.target_type = 'user' THEN k.uuid END)
+         LEFT JOIN rooms ro ON r.target_type = 'room' AND ro.id = k.uuid
+         LEFT JOIN moments mo ON r.target_type = 'moment' AND mo.id = k.num
+         LEFT JOIN moment_comments mc ON r.target_type = 'comment' AND mc.id = k.num
+         LEFT JOIN families fa ON r.target_type = 'family' AND fa.id = k.num
          LEFT JOIN users cw ON cw.id = coalesce(mo.author, mc.author)
         WHERE r.status = $1 ORDER BY r.created_at ${status === 'open' ? 'ASC' : 'DESC'} LIMIT 200`,
       [status],

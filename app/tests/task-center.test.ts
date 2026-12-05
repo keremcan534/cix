@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { TASKS } from '@/data/economy';
-import { checkInOpen, paysOnPhone, taskListed, tasksDot } from '@/lib/task-center';
+import { checkInOpen, paysOnPhone, taskListed, tasksDot, tasksResetIn } from '@/lib/task-center';
 
 const read = (f: string) => readFileSync(resolve(import.meta.dirname, '../src', f), 'utf8');
 
@@ -46,4 +46,29 @@ test('mağaza ve ekranlar bu kararları kullanır', () => {
   assert.match(screen, /\{!checkInOn \? \(/);
   assert.ok(screen.indexOf('TOMORROW(CHECKIN_REWARDS[selected])') > screen.indexOf('{!checkInOn ? ('));
   assert.match(read('app/(tabs)/index.tsx'), /dot: tasksDot\(liveMode\(\), checkedInToday\)/);
+});
+
+test('görevlerin yenilenme sayacı Türkiye’de 00:00’a sayar, telefonun gece yarısına değil', () => {
+  // 22:30 on 4 Dec in Berlin = 00:30 on 5 Dec in Türkiye: the day's tasks started over half an hour ago.
+  assert.equal(tasksResetIn(Date.parse('2026-12-04T21:30:00Z')), 23.5 * 3600);
+  assert.equal(tasksResetIn(Date.parse('2026-12-04T20:59:59Z')), 1, '23:59:59 Türkiye');
+  assert.equal(tasksResetIn(Date.parse('2026-12-04T20:59:59.400Z')), 0, 'son saniyenin içinde');
+  assert.equal(tasksResetIn(Date.parse('2026-12-05T09:00:00Z')), 12 * 3600, '12:00 Türkiye');
+});
+
+test('Görev Merkezi her saniye yalnız sayacı çizer; arkada kalınca sayaç da durur', () => {
+  const screen = read('app/gorevler.tsx');
+  const at = screen.indexOf('export default function TaskCenter');
+  assert.ok(at > 0);
+  const body = screen.slice(at, screen.indexOf('\n}\n', at));
+  assert.doesNotMatch(body, /setInterval|secsToMidnight|setLeft/, 'ekranın kendisi saniyede bir çizilmez');
+  assert.match(body, /<TasksTimer \/>/);
+  const t = screen.indexOf('function TasksTimer');
+  assert.ok(t > 0);
+  const timer = screen.slice(t, screen.indexOf('\n}\n', t));
+  assert.match(timer, /const focused = useIsFocused\(\);/);
+  assert.match(timer, /if \(!focused\) return;/);
+  assert.match(timer, /const tick = \(\) => setLeft\(tasksResetIn\(\)\);/);
+  assert.match(timer, /setInterval\(tick, 1000\)/);
+  assert.match(timer, /clearInterval\(t\)/);
 });

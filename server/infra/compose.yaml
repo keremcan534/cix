@@ -39,6 +39,10 @@ services:
     environment:
       PGHOST: 127.0.0.1
       LIVEKIT_API_URL: http://127.0.0.1:7880
+      THUMBS_DIR: /var/cache/similar-thumbs
+    # The small pictures phones' lists and the gift box ask for (thumbs.mjs): kept across deploys, so a deploy doesn't
+    # send everyone whole photos while this one-core machine makes every copy again.
+    volumes: ['thumbs:/var/cache/similar-thumbs']
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,3 +107,4 @@ volumes:
   financedata:
   caddy_data:
   caddy_config:
+  thumbs:

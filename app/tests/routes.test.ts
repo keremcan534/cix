@@ -107,7 +107,7 @@ describe('Canlı sürümde demo ekranları', () => {
     assert.match(src, /\{ key: 'more', label: 'Diğer', hidden: !hub \}/);
     assert.doesNotMatch(src, /Alt ajans oluştur|CreateSub|submitSub|'Alt ajanslar'/);
     assert.match(src, /\['week', 'Haftalık'\]/);
-    assert.match(src, /earningsCsv\(rows\)/);
+    assert.match(src, /earningsCsv\(rows, liveRules\(\)\.diamondsPerUsd\)/);
   });
 
   // Anlar is on the server (lib/live/moments): a live build shows the tab and the server's feed, never the sample one.

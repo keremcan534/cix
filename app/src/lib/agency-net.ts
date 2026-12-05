@@ -12,7 +12,9 @@ import { ApiError, apiEnabled, apiRequest, discover, ensureSignedIn, followingLi
 import { showAlert } from '@/lib/alert';
 import { trDate, trDateTime } from '@/lib/tr';
 import { refusalTitle } from '@/lib/contact-filter';
+import { decimalTr } from '@/lib/fast-tr-core';
 import { parseInviteInput, pickByPublicId } from '@/lib/invite-target';
+import { liveRules } from '@/lib/live/catalog-live';
 
 // --- Types (mirroring the server's responses) ---------------------------------------------------------------
 export type AgencyStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'suspended' | 'closed';
@@ -609,16 +611,19 @@ export async function runAction(demo: boolean, fn: () => Promise<unknown>, done?
 }
 
 // --- Labels and formatting ------------------------------------------------------------------------------------
-/** 1 USD = ? 💎 (owners, 24 Nov 2026: 1.000; the server's Canlı ayarlar › diamonds_per_usd): shown next to amounts, computed there too. */
-export const DIAMONDS_PER_USD = 1000;
-export const fmtD = (v: number | null | undefined) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('tr-TR', { maximumFractionDigits: Math.abs(v) < 100 ? 2 : 0 }));
-export const fmtUsd = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `$${Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-export const usdOf = (diamonds: number) => diamonds / DIAMONDS_PER_USD;
-export const fmtPct = (r: number | null | undefined) => (r === null || r === undefined ? '—' : `%${(r * 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`);
+/** Turkish decimals in plain code (lib/fast-tr-core): the system's own costs about 1 ms a number on the phones, and the
+ *  streamer list writes three a row on every tap. The same text; what it can't write goes to the system. */
+const dec = (v: number, max: number, min = 0) => decimalTr(v, max, min) ?? v.toLocaleString('tr-TR', { minimumFractionDigits: min, maximumFractionDigits: max });
+export const fmtD = (v: number | null | undefined) => (v === null || v === undefined ? '—' : dec(Number(v), Math.abs(Number(v)) < 100 ? 2 : 0));
+export const fmtUsd = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `$${dec(Number(v), 2, 2)}`);
+/** USD at the server's diamond value (Canlı ayarlar › diamonds_per_usd; owners, 24 Nov 2026: 1.000), the value it
+ *  records a payout at (agency-lib usdOf); the app's own in the demo and before the catalog is known. */
+export const usdOf = (diamonds: number, perUsd = liveRules().diamondsPerUsd) => diamonds / perUsd;
+export const fmtPct = (r: number | null | undefined) => (r === null || r === undefined ? '—' : `%${dec(r * 100, 2)}`);
 /** Dates in Türkiye's time (lib/tr): "pazartesi 00:00'dan geçerli" is Monday on a phone abroad too. */
 export const fmtDate = (iso: string | null | undefined) => (iso && Number.isFinite(Date.parse(iso)) ? trDate(Date.parse(iso)) : '—');
 export const fmtDateTime = (iso: string | null | undefined) => (iso && Number.isFinite(Date.parse(iso)) ? trDateTime(Date.parse(iso)) : '—');
-export const fmtScore = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toLocaleString('tr-TR', { maximumFractionDigits: 1 }));
+export const fmtScore = (v: number | null | undefined) => (v === null || v === undefined ? '—' : dec(v, 1));
 
 export const STATUS_TEXT: Record<AgencyStatus, string> = { draft: 'Taslak', pending: 'Onay bekliyor', approved: 'Aktif', rejected: 'Reddedildi', suspended: 'Askıda', closed: 'Kapatıldı' };
 export const VIEWER_TEXT: Record<Viewer, string> = { owner: 'Sahip', staff: 'Ekip', parent: 'Referans veren ajans görünümü', center: 'Merkez görünümü', bd: 'BD görünümü' };

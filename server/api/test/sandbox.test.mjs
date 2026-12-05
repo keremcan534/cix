@@ -25,6 +25,8 @@ describe('mağaza test satın alması açık', () => {
     const token = `test-${rnd(12)}`;
     const g = await ok(call('POST', '/api/wallet/purchase', { platform: 'android', productId: 'coins_1000', token }, buyer.session));
     assert.equal(g.coins + g.bonus, 2_000);
+    // Consumed after the answer (purchases.mjs): it doesn't wait for Google.
+    for (let i = 0; i < 100 && !stores.consumed.includes(token); i++) await new Promise((r) => setTimeout(r, 50));
     assert.ok(stores.consumed.includes(token));
     stores.apple.sandbox.set('300000001', { productId: 'coins_5000' });
     const a = await ok(call('POST', '/api/wallet/purchase', { platform: 'ios', productId: 'coins_5000', transactionId: '300000001' }, buyer.session));

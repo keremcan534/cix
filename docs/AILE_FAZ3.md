@@ -54,8 +54,10 @@ ailede), 15 üye sohbete yazsın. Bugünkü hediyeye dayalı günlük görevler 
 Hareketsiz. Hareketsizlik seviyeyi düşürmez.
 
 **Panel › Aileler.** Aile penceresinde "Puanlar": seviye, deneyim, birlik puanı, geçiş tarihi; bütün puan hareketleri
-(kim, kaynak, AKP/AXP/ABP); gerekçeli düzeltme (artı ya da eksi) ve geri alma. Aileler sayfasında "Görevler":
-görev ekle, değiştir, kapat. Her işlem denetim kaydına yazılır.
+(kim, kaynak, AKP/AXP/ABP); gerekçeli düzeltme (artı ya da eksi) ve geri alma. Geri alınan puan kişinin toplam
+katkısından düşer; bu haftaki katkısından yalnız bu haftanın puanıysa düşer (5 Aralık 2026'ya kadar geçen haftanın
+puanı da bu haftanınkinden düşüyordu). Aileler sayfasında "Görevler": görev ekle, değiştir, kapat. Her işlem denetim
+kaydına yazılır.
 
 ## Eski uygulamalar
 

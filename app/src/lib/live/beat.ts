@@ -1,6 +1,6 @@
 // The room's beat for the Sahne dancers (components/stage-dancer): how loud the room is comes from the voices and music
 // on the mics (lib/live/beat-voice) and from the room's playlist (components/room/room-music), only while someone
-// dances. No React Native here, so Node tests can load it.
+// dances in sight. No React Native here, so Node tests can load it.
 
 /** A dance without music, and the beat the animation files were made for (120 a minute). */
 export const REST_BEAT_MS = 500;
@@ -90,5 +90,39 @@ export function onBeat(dancer: (gapMs: number) => void): () => void {
     [...stops.keys()].forEach(stop);
     finders = new Map();
     lead = { id: '', at: 0 };
+  };
+}
+
+/**
+ * A dancer's time (components/stage-dancer): `step` on each of the room's beats and once between two, on its own time
+ * when the room has none; a story's poses (`storyMs`) on their own time only, never listening to the room. Returns its
+ * stop, which leaves no timer behind and, with no other dancer, stops the listening.
+ */
+export function danceTime(step: () => void, storyMs?: number): () => void {
+  if (storyMs) {
+    const t = setInterval(step, storyMs);
+    return () => clearInterval(t);
+  }
+  let half: ReturnType<typeof setTimeout> | undefined;
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  const beat = (gap: number) => {
+    clearTimeout(half);
+    clearTimeout(rest);
+    step();
+    half = setTimeout(step, gap / 2);
+    // The next beat didn't come: its own time from here.
+    rest = setTimeout(() => beat(REST_BEAT_MS), gap > REST_BEAT_MS ? gap * 1.6 : REST_BEAT_MS * heard());
+  };
+  let last = 0;
+  const heard = () => (Date.now() - last < 1_500 ? 1.8 : 1);
+  beat(REST_BEAT_MS);
+  const off = onBeat((gap) => {
+    last = Date.now();
+    beat(gap);
+  });
+  return () => {
+    off();
+    clearTimeout(half);
+    clearTimeout(rest);
   };
 }

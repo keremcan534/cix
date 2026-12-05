@@ -396,8 +396,10 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
     // And one from before Profil izleri (no marks): Kaka and Su would stay off its shelf until it was old.
     // And one from before the mark kinds (marks without kinds): an uploaded overlay would wait until it was old.
     // And one from before the rooms' backgrounds (no roomBgs): a background the panel added would wait until it was old.
+    // And one whose levels came before the room thresholds (no room): the room level screens would count with the
+    // compiled table until it was old.
     fetchedAt:
-      'fx' in r && 'shelf' in r && 'levels' in r && 'shop' in r && (r.shop === null || 'seats' in obj(r.shop)) && 'marks' in r && (r.marks === null || 'kinds' in obj(r.marks)) && 'roomBgs' in r && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt)
+      'fx' in r && 'shelf' in r && 'levels' in r && (r.levels === null || 'room' in obj(r.levels)) && 'shop' in r && (r.shop === null || 'seats' in obj(r.shop)) && 'marks' in r && (r.marks === null || 'kinds' in obj(r.marks)) && 'roomBgs' in r && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt)
         ? r.fetchedAt
         : 0,
   };
@@ -618,13 +620,14 @@ export function fetchLiveCatalog(): Promise<unknown> {
     try {
       // gifts=2: the whole story about the app's own gifts too; emoji=1: the emoji panel's packs; levels=1: Seviye ve
       // VIP ayarları (server/api/gifts.mjs).
-      // shop=1: the shop's frames and entry effects (Yönetim › Mağaza).
+      // shop=1: the shop's frames and entry effects (Yönetim › Mağaza); shopfree=1: this app shows a price of 0 there as
+      // free (an older one drops it, so the server sends it a free item as 1 coin and off the shelf).
       // family=1: this app has the Aile ve Dost shelf.
       // marks=1&marks=2: Profil izleri with the kinds and minutes (Muzip hediyeler); a server before kinds reads the
       // first and answers as for the G7 app (hours, no kinds: the app's own pictures and the gifts' badges).
       // bondlooks=1: Bağ işaretleri as staff designed them (server/api/bond-looks.mjs).
       // roombg=1: the rooms' backgrounds as Mağaza › Oda arka planı has them (server/api/room-bgs.mjs).
-      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1&roombg=1`, { signal: ctrl.signal });
+      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&shopfree=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1&roombg=1`, { signal: ctrl.signal });
       if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
       const body: unknown = await res.json();
       fetchedAt = Date.now();

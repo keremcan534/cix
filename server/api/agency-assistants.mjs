@@ -26,6 +26,8 @@
 //    once a calendar week. Shares never change backwards.
 //  - Removed (or gone from the agency, or the account deleted): no share from then on; the streamers they brought
 //    stay in the agency and count wholly for the owner. Someone removed this week can be named again next week.
+//  - An offer the person refused waits the same way (next week); an offer the owner took back doesn't, but one agency
+//    sends one person at most OFFERS_PER_WEEK offers a week (each is a notification).
 //  - Removing takes the assistant's consent (owners, 25 Nov 2026): the owner asks, the assistant accepts (it ends),
 //    rejects (it stays) or disputes; after a rejection the owner may dispute. A dispute goes to management, who talk
 //    to both and settle it in the panel (remove or keep). The centre may still end one at once.
@@ -41,6 +43,8 @@ const uuid = (v, what = 'kimlik') => (typeof v === 'string' && UUID.test(v) ? v 
 const pctOf = (v) => (Number.isSafeInteger(v) && v >= 0 && v <= 100 ? v : bad('Pay 0 ile 100 arasında tam sayı olmalı'));
 const idOf = (v) => (Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(v) : bad('Geçersiz asistan'));
 const n = (v) => Number(v ?? 0);
+/** Offers one agency may send one person in a calendar week (withdrawn ones included; owners to confirm, Dec 2026). */
+const OFFERS_PER_WEEK = 3;
 
 /** The person is one of the agency's own now: an open streamer membership in it or an open place on its team. */
 const MEMBER = `(EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = u.id AND m.agency_id = $1 AND m.ended_at IS NULL)
@@ -273,9 +277,23 @@ export const agencyAssistantRoutes = {
       const max = x.s.assistant_policy.max;
       const open = (await c.query('SELECT count(*)::int AS n FROM agency_assistants WHERE agency_id = $1 AND ended_at IS NULL', [a.id])).rows[0].n;
       if (open >= max) throw new HttpError(409, max === 0 ? 'Şu an asistan eklenemiyor' : `Şu an en fazla ${max} asistan ekleyebilirsin`);
+      // This calendar week (Monday 00:00 Türkiye), for this agency and this person: someone the owner removed, or who
+      // said no to an offer, can be named again next week; and at most OFFERS_PER_WEEK offers in all, so an owner who
+      // offers and takes it back again and again can't flood the person with notifications. The agency row is locked
+      // above, so two adds can't both pass the count.
       const wk = weekStart(new Date());
-      const again = await c.query("SELECT 1 FROM agency_assistants WHERE agency_id = $1 AND user_id = $2 AND end_reason = 'owner' AND ended_at >= $3", [a.id, user, wk]);
-      if (again.rowCount) throw new HttpError(409, 'Bu hafta asistanlıktan çıkardığın kişiyi gelecek hafta yeniden ekleyebilirsin');
+      const week = (
+        await c.query(
+          `SELECT count(*) FILTER (WHERE assigned_at >= $3)::int AS offers,
+                  coalesce(bool_or(end_reason = 'owner' AND ended_at >= $3), false) AS removed,
+                  coalesce(bool_or(end_reason = 'declined' AND ended_at >= $3), false) AS declined
+             FROM agency_assistants WHERE agency_id = $1 AND user_id = $2 AND (assigned_at >= $3 OR ended_at >= $3)`,
+          [a.id, user, wk],
+        )
+      ).rows[0];
+      if (week.removed) throw new HttpError(409, 'Bu hafta asistanlıktan çıkardığın kişiyi gelecek hafta yeniden ekleyebilirsin');
+      if (week.declined) throw new HttpError(409, `${p.rows[0].name} bu hafta teklifini reddetti. Pazartesiden itibaren yeniden teklif gönderebilirsin.`);
+      if (week.offers >= OFFERS_PER_WEEK) throw new HttpError(409, `${p.rows[0].name} kişisine bu hafta ${OFFERS_PER_WEEK} teklif gönderdin. Pazartesiden itibaren yeniden teklif gönderebilirsin.`);
       let row = null;
       for (let i = 0; i < 5 && !row; i++) {
         const code = await freeJoinCode(c);
@@ -377,6 +395,8 @@ export const agencyAssistantRoutes = {
       const row = (await c.query(`${ROW} WHERE x.id = $1 FOR UPDATE OF x`, [idOf(b.assistantId)])).rows[0];
       if (!row || row.user_id !== u.id) throw new HttpError(404, 'Teklif bulunamadı');
       if (row.accepted_at && answer === 'accept') return { assistant: await viewOf(c, row), replay: true };
+      // A refusal sent twice (a double tap, a retry after a lost answer) is the one already given.
+      if (row.end_reason === 'declined' && answer === 'reject') return { assistant: await viewOf(c, row), replay: true };
       if (row.ended_at || row.accepted_at) throw new HttpError(409, 'Bu teklife artık cevap verilemez');
       if (answer === 'accept') {
         await c.query('UPDATE agency_assistants SET accepted_at = now(), assigned_at = now() WHERE id = $1', [row.id]);

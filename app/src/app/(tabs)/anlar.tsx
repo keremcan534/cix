@@ -102,6 +102,8 @@ function DemoMoments() {
 
       <FlatList
         data={feed}
+        // Three screens each way are plenty, as on Odalar; the default keeps ten each way drawn.
+        windowSize={7}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ paddingBottom: 100 }}
         onScroll={fab.onScroll}
@@ -450,6 +452,9 @@ function LiveMoments() {
 
       <FlatList
         data={shown}
+        // Three screens each way are plenty, as on Odalar: the default kept ten each way of cards and their photos
+        // drawn, each drawn again at every like.
+        windowSize={7}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ paddingBottom: 100 }}
         onScroll={fab.onScroll}
@@ -791,7 +796,8 @@ function MomentCard({
 
       <View style={styles.body}>
         <Text style={styles.text}>{moment.text}</Text>
-        {moment.image && <Image source={{ uri: moment.image }} style={styles.image} />}
+        {/* Decoded at about the size it is drawn: Android decoded the whole 1280 px photo of every card that scrolled in. */}
+        {moment.image && <Image source={{ uri: moment.image }} style={styles.image} resizeMethod="resize" />}
         <View style={styles.actions}>
           <Pressable onPress={onShare} hitSlop={8} accessibilityLabel="Paylaş">
             <Ionicons name="arrow-redo-outline" size={22} color={colors.textDim} />

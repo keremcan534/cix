@@ -70,7 +70,8 @@ describe('yayın sunucusu', () => {
     const j = await ok(buyGoogle(buyer.session, 'coins_100000', token));
     assert.equal(j.coins, 100_000);
     assert.equal(j.user.coins, 100_000);
-    assert.ok(stores.consumed.includes(token));
+    // Consumed after the answer (purchases.mjs): it doesn't wait for Google.
+    assert.ok(await until(() => stores.consumed.includes(token)), 'tüketildi');
     const [lot] = await q("SELECT channel FROM coin_lots WHERE user_id = $1 AND amount = 100000", [buyer.user.id]);
     assert.equal(lot.channel, 'google');
     const [p] = await q('SELECT sandbox FROM purchases WHERE user_id = $1', [buyer.user.id]);

@@ -369,6 +369,12 @@ for (const u of seed.slice(0, ROOMS)) {
   if (r.room?.id) rooms.push({ id: r.room.id, voice: `oda-${r.room.id}` });
 }
 console.log(`${rooms.length} oda açıldı`);
+// A new account may not open a room (rooms.mjs mayOpenRoom, Cömertlik Lv.10): without rooms the run would measure no
+// room at all and still look healthy.
+if (!rooms.length) {
+  console.error('Hiç oda açılamadı: API\'yi ROOM_OPEN_GATE=0 ile başlatın (yeni hesabın oda açma şartı).');
+  process.exit(2);
+}
 
 if (MODE === 'load') {
   for (const target of STAGES) {

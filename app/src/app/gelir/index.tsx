@@ -75,7 +75,7 @@ export default function IncomeScreen() {
   const live = liveMode();
   // Live mode: the server's totals (summed over every lock) and its lock rows; the store's numbers only until the
   // first answer. The history is the server's ledger, not this phone's record of balance changes.
-  const server = useLiveEarnings(app.diamonds);
+  const server = useLiveEarnings();
   const history = useLiveLedger();
   const fromServer = live && server.status === 'ready';
   const diamonds = fromServer ? server.diamonds : app.diamonds;

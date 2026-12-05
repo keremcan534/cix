@@ -134,6 +134,31 @@ describe('İletişim filtresi: uygulama ve sunucu aynı', () => {
     assert.equal(checkText(usernameText('elif.yildiz')).ok, true);
   });
 
+  test('harf harf yazılmış metin sıradan metnin birkaç katı sürer, onlarca katı değil', () => {
+    // Every single letter starts a join of up to 24 letters: 's s s …' (1,000 characters) took 30–60 times as long as
+    // ordinary text (audit, Dec 2026), on the phone before sending too. Each round times both, so a busy machine slows
+    // both alike; the middle round counts.
+    const ordinary = 'Merhaba arkadaşlar, bugün odada çok güzel bir sohbet vardı. Akşam yine buluşalım mı? Herkese iyi geceler. '.repeat(10).slice(0, 1000);
+    const spaced = ['s', 'l', 'w'].map((x) => `${x} `.repeat(500));
+    const time = (text: string) => {
+      const t0 = performance.now();
+      for (let k = 0; k < 3; k++) checkText(text);
+      return (performance.now() - t0) / 3;
+    };
+    for (const t of [ordinary, ...spaced]) for (let k = 0; k < 3; k++) checkText(t);
+    const rounds: number[] = [];
+    for (let r = 0; r < 9; r++) {
+      const base = time(ordinary);
+      rounds.push(Math.max(...spaced.map(time)) / base);
+    }
+    const ratio = rounds.sort((a, b) => a - b)[4];
+    assert.ok(ratio < 10, `harf harf yazılmış metin sıradan metnin ${ratio.toFixed(1)} katı sürdü`);
+    // The same verdicts as the server on letters typed apart around a name, over the 24-letter reach.
+    const texts = ['s', 'y', 'w', 'i'].flatMap((x) => [0, 1, 20, 21, 22, 23].map((n) => `${`${x} `.repeat(n)}${x === 'i' ? 'n s t a' : x === 'y' ? 'ou tube' : x === 'w' ? 'p' : 'k y p e'}`));
+    const wrong = [...spaced, ...texts].filter((t) => verdict(checkText(t)) !== verdict(serverCheck(t)));
+    assert.equal(wrong.length, 0, wrong.map(show).join('\n'));
+  });
+
   test('canlı ayarlar iki tarafta da listeleri değiştirir ve geri döner', () => {
     const extra = { words: { ...DEFAULT_RULES.words, social: [...DEFAULT_RULES.words.social, 'kusgram'] } };
     assert.ok(checkText('kuşgram hesabım').ok);

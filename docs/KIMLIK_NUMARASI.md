@@ -60,6 +60,10 @@ Yetkililer de bu yüzden kişiyi uzun hesap kimliğiyle arıyordu.
   numarayı gösterir.
 - Eski uygulama odanın ID'sini yine 8 haneli gösterir ve bu ID her açılışta değişir. Sunucu açık odaları bu eski ID'yle
   de bulur. Yeni APK sahibin numarasını gösterir.
+- Sunucu açık odaların eski ID'lerini en çok 30 saniye aklında tutar; az önce açılan oda da hemen bulunur, kapanan oda
+  bulunmaz. 5 Aralık 2026'ya kadar 8 haneli her aramada açık odaların hepsi baştan okunuyordu. Oda dinlenirken de açık
+  sayıldığı için bu, oda açmış herkesle büyüyordu; uygulamanın araması ve PK'da oda araması da kişi yazarken sorduğu
+  için 12 haneli bir numara yazılırken de 8 haneden geçiliyordu.
 - Eski uygulamada ID ile oda aramak yalnız listedeki odalarda çalışır (önceden de böyleydi).
 
 ## Sınır

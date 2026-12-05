@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -68,7 +68,9 @@ export default function MessagesScreen() {
   const agencyHidden = agencyScreensHidden(me.gender, liveMode() ? myAgency?.role : agencyId && agencyRole !== 'owner' && agencyRole !== 'assistant' ? 'member' : null);
   // Ajansım only for someone in an agency: joining one is Ben › Yayıncı ol (owners, 29 Nov 2026).
   const inAgency = liveMode() ? !!myAgency : !!agencyId;
-  // Profil › Arkadaşlar opens this tab on Arkadaşlarım (the tab stays mounted, so follow later visits too).
+  // Profil › Arkadaşlar opens this tab on Arkadaşlarım (the tab stays mounted, so follow later visits too). The mark is
+  // taken off once used (through this screen's own navigation, as on Odalar): left on, the same tap after moving to
+  // another list found it unchanged.
   const params = useLocalSearchParams<{ tab?: string }>();
   const asked = params.tab === 'friends' || (params.tab === 'calls' && oneOnOneOpen()) ? params.tab : null;
   const [tab, setTab] = useState<Tab>(asked ?? 'messages');
@@ -77,6 +79,10 @@ export default function MessagesScreen() {
     setLastAsked(asked);
     if (asked) setTab(asked);
   }
+  const navigation = useNavigation<{ setParams: (params: { tab?: string }) => void }>();
+  useEffect(() => {
+    if (params.tab) navigation.setParams({ tab: undefined });
+  }, [params.tab, navigation]);
   const [filter, setFilter] = useState<Filter>('all');
   const [menuOpen, setMenuOpen] = useState(false);
   const [visitorsOpen, setVisitorsOpen] = useState(false);

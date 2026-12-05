@@ -95,9 +95,13 @@ export const ComboWheel = memo(function ComboWheel({ combo, onPress, onExpire }:
   );
 });
 
-/** The room's chat over its lines. `mentions`: only the unseen lines still in the feed (a line buffered offline joins it later). */
-export function RoomFeed({ feed, mentions, ...rest }: { feed: Cell<ChatMsg[]>; mentions: MentionMark[] } & Omit<ComponentProps<typeof ChatFeed>, 'messages' | 'mentions'>) {
+/**
+ * The room's chat over its lines. `mentions`: only the unseen lines still in the feed (a line buffered offline joins it
+ * later). Memoised: the room drawn again for something else (a seat, a gift's effect) doesn't draw the chat's three
+ * lists and every line in them; its props are kept values (cells, kept functions).
+ */
+export const RoomFeed = memo(function RoomFeed({ feed, mentions, ...rest }: { feed: Cell<ChatMsg[]>; mentions: MentionMark[] } & Omit<ComponentProps<typeof ChatFeed>, 'messages' | 'mentions'>) {
   const messages = useCell(feed);
   const chips = useMemo(() => (mentions.length ? mentionsIn(mentions, new Set(messages.map((m) => m.id))) : mentions), [mentions, messages]);
   return <ChatFeed {...rest} messages={messages} mentions={chips} />;
-}
+});

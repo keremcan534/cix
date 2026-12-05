@@ -253,6 +253,31 @@ export async function voidRefundedBonds(c, lotIds) {
 }
 
 /**
+ * A management load taken back (jeton.mjs POST /api/admin/jeton/reverse) while `requester`'s pending bonds hold coins of
+ * its lots (`lotIds`): each such bond ends as withdrawn by staff (end_reason 'staff') and all its coins go back on the
+ * requester's lots, where the take-back then finds the load's part; the rest stays theirs. So the load's coins can
+ * neither come back after the take-back (it runs once) nor become the other person's diamonds. Both people's rows must
+ * be locked (the refund row names the other one). Returns each bond ended: { id, coins: what it held of `lotIds` }.
+ */
+export async function withdrawLoadBonds(c, requester, lotIds) {
+  if (!lotIds.length) return [];
+  const load = new Set(lotIds.map(Number));
+  const r = await c.query(
+    `SELECT * FROM bonds WHERE a = $1 AND status = 'pending'
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(held_lots) p WHERE (p->>'lot')::bigint = ANY($2::bigint[]))
+      ORDER BY id FOR UPDATE`,
+    [requester, [...load]],
+  );
+  const out = [];
+  for (const bond of r.rows) {
+    const parts = Array.isArray(bond.held_lots) ? bond.held_lots : [];
+    out.push({ id: Number(bond.id), coins: parts.filter((p) => p.lot && load.has(Number(p.lot))).reduce((n, p) => n + Number(p.amount), 0) });
+    await refund(c, bond, 'withdrawn', `Bağ isteği iadesi: ${KINDS[bond.kind]?.label ?? 'Bağ'} (yanlış yükleme geri alındı)`, undefined, 'staff');
+  }
+  return out;
+}
+
+/**
  * Inside POST /api/block's transaction (social.mjs), after its blocks row: the two's active bond ends (end_reason
  * 'block', ended_by the blocker), told to nobody (a block is never told, and the blocker's own notice would name the
  * other) and with no wait before a new bond once they unblock each other. A pending request stays: it can't be
@@ -448,10 +473,7 @@ export const bondRoutes = {
     const shown = b.price ?? null;
     if (shown !== null && !(Number.isSafeInteger(shown) && shown >= 0)) throw new HttpError(400, 'Geçersiz fiyat');
     let gift = bondGift(kind);
-    if (await blockedBetween(me.id, to)) throw new HttpError(403, 'Bu kişiyle bağ kuramazsın');
     // İlişki: the proposal's note is checked before anything is held (a contact detail in it is refused and counted).
-    // Acil durum › İlişki (Faz 6): no new relationship proposal while it is off (answering a waiting one stays open).
-    if (kind === 'cift') assertOn('iliski');
     const rel = kind === 'cift' ? relRules() : null;
     const note = rel ? await proposalNote(b.note, me, rel) : null;
     let pick = null;
@@ -459,7 +481,14 @@ export const bondRoutes = {
       const locked = await c.query('SELECT id, name, birth_date, created_at FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE', [[me.id, to]]);
       if (locked.rowCount < 2) throw new HttpError(404, 'Kullanıcı bulunamadı');
       await claimRef(c, me.id, 'coin', b.ref);
-      // After the ref claim: a retry of a request that went through gets its replay even if the price moved since.
+      // A free proposal (İlk Bağ) writes no ledger row: its own row is the claim.
+      if ((await c.query('SELECT 1 FROM bonds WHERE a = $1 AND ref = $2', [me.id, b.ref])).rowCount) throw Object.assign(new Error('replay'), { code: '23505' });
+      // After the ref claim: a retry of a request that went through gets its replay even if the price moved, a block
+      // came or İlişki was switched off since. The block is read on this connection, under both accounts' locks: a
+      // block that commits after this read waits for them (social.mjs) and finds the request pending, as one before it.
+      if (await blockedBetween(me.id, to, c)) throw new HttpError(403, 'Bu kişiyle bağ kuramazsın');
+      // Acil durum › İlişki (Faz 6): no new relationship proposal while it is off (answering a waiting one stays open).
+      if (rel) assertOn('iliski');
       if (rel) {
         // İlişki: the gift the proposal goes with (relationship-core.mjs proposalPick), its price as the phone showed.
         pick = proposalPick(b, shown, rel);

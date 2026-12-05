@@ -45,6 +45,8 @@
 // append-only and an event's legs are written with it, so a row checked clean stays clean: the hourly run starts
 // where the last clean run's moneyMark was. Without `after`, the whole watched part (once a day, ?all=1, the tests).
 const EXAMPLES = 20;
+/** core.mjs PLAN_PER_CALL, written out: this file imports nothing (test/plan-per-call.test.mjs keeps the two equal). */
+const PLAN_PER_CALL = '/* plan per call */';
 const BALANCE = `CASE c.currency WHEN 'coin' THEN u.coins WHEN 'diamond' THEN u.diamonds ELSE u.game_coins END`;
 /**
  * The accounts to check: all of them, or those with a ledger row after $1. The account's newest row, one index
@@ -200,12 +202,12 @@ export const MONEY_CHECKS = {
 /**
  * The hourly run's rows of the checks written as sql(w): those written or changed from $2 on (moneyMark), each with
  * its legs whatever their age. `$1::bigint >= 0`: the run's parameters are (since, after); a row of the window is
- * after `since` anyway.
+ * after `since` anyway. PLAN_PER_CALL: a plan kept for no window in particular reads these far more slowly.
  */
 const WINDOW = {
-  moved: 'created_at >= $2',
-  gifts: '$1::bigint >= 0 AND g.created_at >= $2',
-  paid: '$1::bigint >= 0 AND p.created_at >= $2',
+  moved: `${PLAN_PER_CALL} created_at >= $2`,
+  gifts: `${PLAN_PER_CALL} $1::bigint >= 0 AND g.created_at >= $2`,
+  paid: `${PLAN_PER_CALL} $1::bigint >= 0 AND p.created_at >= $2`,
   // A hold changes once more, when it is settled (settled_at); one still waiting is always read (they end in hours).
   holds: "$1::bigint >= 0 AND (coalesce(h.settled_at, h.delivered_at) >= $2 OR h.status = 'pending')",
   album: '$1::bigint >= 0 AND a.created_at >= $2',

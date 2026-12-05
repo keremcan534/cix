@@ -21,7 +21,8 @@
 //   term, a store refund takes the item back, account deletion revokes it, the panel deleting it refunds the rest.
 // Older APKs (no bgs=2): their settings list only the app's own backgrounds they draw (the free ones as before, the
 //   paid ones with a term), with the server's names, prices and days, which they show and send back; a purchase
-//   that names no price, or a background they couldn't have shown (an admin's, one for good), is update_required.
+//   that names no price, a background whose term the panel changed (they never send the days they showed), or one
+//   they couldn't have shown (an admin's, one for good), is update_required.
 //   The new app (bgs=2) gets every background with its name, picture and days (null: for good) and sends the days it
 //   showed too: a moved price or term is price_changed. The room's `background` carries the picture's address when
 //   the background has one (an older app reads `url` only for the owner's own picture, so it draws its compiled art).
@@ -284,10 +285,12 @@ export const roomDecorRoutes = {
         if (!(b.days === x.days || (x.days === null && b.days === null))) throw moved();
       } else {
         // An older app: only the app's own it draws, with a term it can show; without a price, only as it was built.
+        // It never sends the days it showed, so a term the panel changed may not be the one on its screen: only the
+        // app's own term is sold to it.
         const base = appRoomBg(sku);
-        if (!base || base.section !== 'paid' || x.days === null) throw updateRequired();
+        if (!base || base.section !== 'paid' || x.days === null || x.days !== base.days) throw updateRequired();
         if (b.price === undefined || b.price === null) {
-          if (x.price !== base.price || x.days !== base.days) throw updateRequired();
+          if (x.price !== base.price) throw updateRequired();
         } else if (!(Number.isSafeInteger(b.price) && b.price >= x.price)) throw moved();
       }
       if (Number(u.coins) < x.price) throw err(409, 'Yetersiz jeton', 'insufficient');

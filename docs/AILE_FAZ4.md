@@ -30,7 +30,9 @@ sohbetine haber düşer. Aile Asistanı'nın haftalık özetindeki sıra artık 
 **Sıralama ekranı.** Ailemin bu haftaki prestiji, yedi parçanın çubukları, sıram, geçen haftası, toplam prestij ve
 rozetler. Listeler: Haftanın, Ayın, Yükselen (geçen haftaya göre; 14 günden eski aileler), Yeni (son 30 gün), En
 Aktif, En Başarılı Görev, Ülkende, Genel (toplam deneyim). Her listede ilk 50 ve benim ailem. Liste 30 saniyede bir
-yenilenir (her açılışta yeniden hesaplanmaz).
+yenilenir (her açılışta yeniden hesaplanmaz). Ülkende listesi profildeki ülkelerden birini (TR, AZ, DE, NL, CY) alır;
+başka bir değer gelirse ailenin kendi ülkesi gösterilir (Aralık 2026: uydurma ülke adlarıyla sunucunun belleği
+şişirilemesin diye).
 
 **Aile Mücadelesi.** Reis ya da Reis Yardımcısı (Aile yetkileri › Aile Mücadelesi) başka bir aileyi Aile ID'siyle 1, 3
 ya da 7 günlük mücadeleye davet eder. Karşı ailenin yetkilisi kabul ederse ertesi gün 00:00'da başlar; 48 saat cevap
@@ -39,7 +41,9 @@ canlı hesaplanır: oda dakikası, sohbet, farklı kişilerle konuşma, alınan 
 toplamın en çok %10'u olabilir. Bitince kazanana 2.000 deneyim, 100 prestij ve "Mücadele galibi" rozeti, diğerine
 300 deneyim (berabere: ikisine de) bir kez yazılır. Başlamadan iki aile de iptal edebilir; başladıktan sonra yalnız
 yönetim durdurur. Bitişten sonraki 24 saat içinde iki aile de itiraz yazabilir; yönetim panelden "Sonuç geçerli" ya
-da "Geçersiz say" der (geçersizde ödüller geri alınır). Bahis, jeton ya da para yoktur.
+da "Geçersiz say" der (geçersizde ödüller geri alınır: deneyim, prestij, rozet ve Aile Faz 5'in "Mücadele Galibi"
+madalyası, takılıysa çıkar; ailenin geçerli başka bir galibiyeti varsa madalya onunla kalır). Bahis, jeton ya da para
+yoktur.
 
 **Panel › Aileler › Mücadeleler.** Bütün mücadeleler (itiraz edilenler üstte), iki tarafın puan dökümü, itiraz metni
 ve kimin yazdığı (ad, 12 haneli ID); karar ve durdurma gerekçeyle, denetim kaydına yazılır.

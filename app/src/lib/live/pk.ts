@@ -16,7 +16,7 @@ import type { Room } from '@/data/mock';
 import * as api from '@/lib/api';
 import { message, once, rememberUser, roomOf, toLocal, toServer } from '@/lib/live';
 import { onServerPk, onSignal } from '@/lib/live/room-bus';
-import { PK_GIFT_SPREAD_MS, pkGiftDelay, soonByKey } from '@/lib/live/pace';
+import { PK_GIFT_SPREAD_MS, pkGiftDelay, pkMomentDelay, soonByKey } from '@/lib/live/pace';
 import { applyServerCrossPk, applyServerPk, inRoomPk, markPkSeen, pkOfRoom, serverCrossSession, serverPkSession, type PkSession, type StartResult } from '@/lib/pk';
 
 /** PKs this phone saw running: an ended one it never saw (I came in later) gets no result screen. */
@@ -318,10 +318,10 @@ export function useRoomPkSync(roomId: string, enabled: boolean, pk: PkSession | 
     if (!enabled) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const poll = setInterval(() => AppState.currentState === 'active' && void refreshRoomPk(roomId).catch(() => {}), open ? OPEN_POLL_MS : IDLE_POLL_MS);
-    // A little after the moment, so the server's clock has passed it too.
+    // A little after the moment, so the server's clock has passed it too; spread, as every phone in the room has it.
     for (const at of [inviteAt, startAt, endAt]) {
       const ms = at - Date.now();
-      if (at && ms > 0 && ms < 2 ** 31 - 1) timers.push(setTimeout(() => refreshRoomPkSoon(roomId, 0), ms + 700));
+      if (at && ms > 0 && ms < 2 ** 31 - 1) timers.push(setTimeout(() => refreshRoomPkSoon(roomId, 0), ms + pkMomentDelay(Math.random())));
     }
     return () => {
       clearInterval(poll);

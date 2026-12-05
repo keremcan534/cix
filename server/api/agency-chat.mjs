@@ -42,6 +42,28 @@ async function groupOf(uid, id) {
 
 const authorOf = (x) => ({ id: x.author, name: x.name, avatarUrl: x.avatar_url ?? null, gender: x.gender ?? null });
 
+/**
+ * The members list of agency $1: one line per person, by their highest place in the agency. Their room is joined on
+ * rooms' key: matched as 'oda-' || r.id::text, each member in a room read every open room, resting ones included
+ * (0.9 s for 500 members with 9,300 open rooms; 15 ms on the key). The name is checked before the cast, so a
+ * call-… or any other name is simply no room.
+ */
+export const membersSql = () => `WITH m AS (
+         SELECT owner_id AS id, 'owner' AS role, 0 AS ord FROM agencies WHERE id = $1 AND owner_id IS NOT NULL
+         UNION ALL SELECT user_id, 'staff', 1 FROM staff_assignments WHERE agency_id = $1 AND revoked_at IS NULL
+         UNION ALL SELECT streamer_id, 'streamer', 2 FROM agency_streamers WHERE agency_id = $1 AND ended_at IS NULL
+       ), one AS (SELECT DISTINCT ON (id) id, role, ord FROM m ORDER BY id, ord)
+       SELECT one.id, one.role, one.ord, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender,
+              rm.id AS room_id, rm.title AS room_title,
+              (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = one.id) AS seen
+         FROM one JOIN users u ON u.id = one.id AND u.deleted_at IS NULL
+         LEFT JOIN LATERAL (SELECT r.id, r.title FROM room_presence p
+                              JOIN rooms r ON r.id = CASE WHEN p.room ~ '^oda-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                                          THEN substr(p.room, 5)::uuid END
+                                          AND r.closed_at IS NULL
+                             WHERE p.identity = one.id::text ORDER BY p.joined_at DESC LIMIT 1) rm ON true
+        ORDER BY one.ord, u.name, one.id LIMIT ${MEMBERS_MAX}`;
+
 export const agencyChatRoutes = {
   async 'GET /api/agency/chat/groups'(req) {
     const me = await auth(req);
@@ -83,22 +105,7 @@ export const agencyChatRoutes = {
   async 'GET /api/agency/chat/members'(req, url) {
     const me = await auth(req);
     const g = await groupOf(me.id, url.searchParams.get('id'));
-    // One line per person, by their highest place in the agency.
-    const r = await db.query(
-      `WITH m AS (
-         SELECT owner_id AS id, 'owner' AS role, 0 AS ord FROM agencies WHERE id = $1 AND owner_id IS NOT NULL
-         UNION ALL SELECT user_id, 'staff', 1 FROM staff_assignments WHERE agency_id = $1 AND revoked_at IS NULL
-         UNION ALL SELECT streamer_id, 'streamer', 2 FROM agency_streamers WHERE agency_id = $1 AND ended_at IS NULL
-       ), one AS (SELECT DISTINCT ON (id) id, role, ord FROM m ORDER BY id, ord)
-       SELECT one.id, one.role, one.ord, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender,
-              rm.id AS room_id, rm.title AS room_title,
-              (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = one.id) AS seen
-         FROM one JOIN users u ON u.id = one.id AND u.deleted_at IS NULL
-         LEFT JOIN LATERAL (SELECT r.id, r.title FROM room_presence p JOIN rooms r ON p.room = 'oda-' || r.id::text AND r.closed_at IS NULL
-                             WHERE p.identity = one.id::text ORDER BY p.joined_at DESC LIMIT 1) rm ON true
-        ORDER BY one.ord, u.name, one.id LIMIT ${MEMBERS_MAX}`,
-      [g.id],
-    );
+    const r = await db.query(membersSql(), [g.id]);
     const shows = await privacyMap(db, r.rows.map((x) => x.id));
     // "Son görülme bilgimi göster" off hides mine and, in turn, everyone's from me (privacy.mjs presenceOf).
     const mine = shows.get(me.id) ?? { showLastSeen: true };

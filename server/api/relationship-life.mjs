@@ -10,7 +10,7 @@
 // approved by the other, and the system's own cards (the start, each level, each anniversary, each ranking award);
 // private to the two, shown to others only when both share them (İlişki ayarları › Ortak anıları paylaş). Writing them
 // is Lv3's Anı defteri. The cover and motto (§17) change only when the partner says yes.
-import { HttpError, assertClean, db, text } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, assertClean, db, text } from './core.mjs';
 import { line } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { REL_COVERS, REL_STORY, REL_STORY_STEPS, REL_TASKS, relAnniversariesOf, relHasPrivilege, relRulesOf, relStoryStepsOf } from './relationship-rules.mjs';
@@ -384,7 +384,7 @@ export async function answerProfile(me, x, yes) {
  */
 export async function collectionOf(x, mineA, ringIds) {
   const g = await db.query(
-    `SELECT gift_id, sender, count, unit_price, created_at FROM gift_events
+    `${PLAN_PER_CALL} SELECT gift_id, sender, count, unit_price, created_at FROM gift_events
       WHERE ((sender = $1 AND recipient = $2) OR (sender = $2 AND recipient = $1)) AND created_at >= $3 AND gift_id = ANY($4::text[])
       ORDER BY created_at DESC LIMIT 100`,
     [x.a, x.b, x.accepted_at ?? new Date(0), ringIds],

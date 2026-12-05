@@ -144,4 +144,60 @@ describe('Mesajlar listesi', () => {
       assert.ok(!got.some((x) => x[0] === stranger));
     });
   }
+
+  // Someone whose newest lines hold few people (a streamer and her regulars) and who talked to many before: the talks
+  // under the window are summed once and kept; each later call reads only the lines that left the window since.
+  test('az kişiyle uzun geçmiş: pencerenin altı her çağrıda yeniden toplanmaz, liste yine bütün sorgununki', async () => {
+    const me = await h.signUp('Yayıncı Kız');
+    const peers = `(SELECT id, row_number() OVER (ORDER BY name) AS n FROM users WHERE name ~ '^k[0-9]+$')`;
+    const k = async (n) => (await h.sql.query(`SELECT id FROM ${peers} p WHERE n = $1`, [n])).rows[0].id;
+    const talks = async () => (await ok(h.call('GET', '/api/conversations', null, me.session))).conversations.map((c) => [c.user.id, c.last.id, c.unread]);
+    /**
+     * `lines` lines with people n = first … first + people - 1 in turn (the last one's line is the newest), a round to
+     * them and a round from them; some unread, a few of mine follow lines.
+     */
+    const write = (tag, lines, first, people) =>
+      h.sql.query(
+        `INSERT INTO messages (sender, recipient, body, ref, read_at, source)
+         SELECT CASE WHEN g / $5::int % 2 = 0 THEN $1::uuid ELSE p.id END, CASE WHEN g / $5::int % 2 = 0 THEN p.id ELSE $1::uuid END,
+                'selam', $2 || ':' || g, CASE WHEN g / $5::int % 2 = 1 AND g % 7 < 3 THEN NULL ELSE now() END,
+                CASE WHEN g % 97 = 0 THEN 'follow' ELSE 'manual' END
+           FROM generate_series(0, $3::int - 1) g JOIN ${peers} p ON p.n = $4::int + g % $5::int
+          ORDER BY g`,
+        [me.user.id, tag, lines, first, people],
+      );
+    // Before: two lines each with 240 people (n 301-540; 301's talk is the oldest). Then 3600 lines with 20 people
+    // (n 1-20): the newest 3000 lines hold those 20, so the other 180 talks come from under them.
+    await write('eski', 480, 301, 240);
+    const under = Number((await h.sql.query("SELECT nextval('messages_id_seq') AS id")).rows[0].id);
+    await write('yeni', 3600, 1, 20);
+    const first = await wholeTalks(me.user.id);
+    assert.equal(first.length, 200);
+    assert.deepEqual(await talks(), first);
+
+    // A line under the window written behind the API's back (it can't happen: ids only grow). The next call doesn't
+    // see it: the history under the window was not read again.
+    const marker = await k(600);
+    await h.sql.query("INSERT INTO messages (id, sender, recipient, body, ref) VALUES ($1, $2, $3, 'iz', 'iz')", [under, marker, me.user.id]);
+    assert.deepEqual(await talks(), first, 'pencerenin altı yeniden okunmadı');
+
+    // The newest talk under the window loses its lines (an erased account): its line is gone from the answer, so the
+    // history is read again, the marker with it, and the next talk takes its place.
+    const erased = first[20][0];
+    await h.sql.query('DELETE FROM messages WHERE (sender = $1 AND recipient = $2) OR (sender = $2 AND recipient = $1)', [me.user.id, erased]);
+    const again = await wholeTalks(me.user.id);
+    assert.ok(again.some((x) => x[0] === marker) && !again.some((x) => x[0] === erased));
+    assert.deepEqual(await talks(), again);
+
+    // 3100 new lines with 5 new people: the 20 leave the window, read from the lines that left it.
+    await write('daha', 3100, 21, 5);
+    assert.deepEqual(await talks(), await wholeTalks(me.user.id), 'pencereden çıkanlar');
+    // Someone who fell off the 200 writes again: first on the list.
+    const back = await k(301);
+    assert.ok(!(await talks()).some((x) => x[0] === back));
+    await h.sql.query("INSERT INTO messages (sender, recipient, body, ref) VALUES ($1, $2, 'döndüm', 'dönüş')", [back, me.user.id]);
+    const last = await talks();
+    assert.equal(last[0][0], back);
+    assert.deepEqual(last, await wholeTalks(me.user.id));
+  });
 });

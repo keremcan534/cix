@@ -188,6 +188,13 @@ describe('Yakında hediyeler', () => {
     assert.deepEqual(parseSavedLiveCatalog(JSON.stringify({ ...c, fetchedAt: 1 }))?.catalog.soon, ['bag-kanka']);
     assert.equal('soon' in parseLiveCatalog({ gifts: [] }), false);
   });
+  test('yöneticinin eklediği hediye de Yakında okunur, rafında kalır', () => {
+    // An admin's gift put on Yakında (server catalog ?soon=1): still on its shelf, greyed like the app's own.
+    const gifts = [{ id: 'a9101', name: 'Gece Yıldızı', price: 300, cat: 'hot', minSvip: 0, emoji: '⭐', icon: 'https://cdn.test/a9101.png', custom: true, soon: true }];
+    const c = parseLiveCatalog({ gifts, giftsFormat: 2 });
+    assert.deepEqual(c.remote.map((g) => g.id), ['a9101']);
+    assert.equal(isSoonGift('a9101', c), true);
+  });
   test('hediye paneli Yakında hediyeyi seçtirmez; katalog ?soon=1 ister; bağ türü de istenmez', () => {
     const src = (p: string) => readFileSync(resolve(import.meta.dirname, '../src', p), 'utf8');
     const sheet = src('components/room/gift-sheet.tsx');

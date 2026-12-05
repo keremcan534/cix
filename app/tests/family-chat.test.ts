@@ -113,6 +113,37 @@ describe('Aile sohbeti, kurallar', () => {
     assert.deepEqual(core.lineActions(of('m', { deleted: true }), ctx('lead', { announce: true, chat: true })), []);
   });
 
+  test('yeni ya da değişen satır gelmezse aynı liste döner; değişmeyen satır aynı kalır (yeniden çizilmez)', async () => {
+    const core = await import('@/lib/family-chat-core');
+    const fam = await import('@/lib/live/family');
+    const a = [fam.chatLine(line('2'))!, fam.chatLine(line('5'))!];
+    // The 4-second read with nothing new, and the latest page read again with the same lines.
+    assert.equal(core.mergeLines(a, []), a);
+    assert.equal(core.mergeLines(a, [fam.chatLine(line('2'))!, fam.chatLine(line('5'))!]), a);
+    const pinned = core.mergeLines(a, [fam.chatLine(line('2'))!, fam.chatLine(line('5', { pinned: true }))!]);
+    assert.notEqual(pinned, a, 'değişen satır yeni liste');
+    assert.equal(pinned[0], a[0], 'değişmeyen satır aynı nesne');
+    assert.equal(pinned[1].pinned, true);
+    // The pinned bar: the same pins read again are the same.
+    assert.equal(core.sameLines(a, a.map((m) => ({ ...m }))), true);
+    assert.equal(core.sameLines(a, [a[0]]), false);
+    assert.equal(core.sameLines(a, pinned), false);
+  });
+  test('satırın saati Intl olmadan, Türkçe saatle birebir aynı', async () => {
+    const { clockOf } = await import('@/lib/dm-thread');
+    for (let h = 0; h < 24; h++)
+      for (const min of [0, 5, 30, 59]) {
+        const iso = new Date(2026, 10, 29, h, min, 17).toISOString();
+        assert.equal(clockOf(iso), new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), iso);
+      }
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const src = readFileSync(resolve(import.meta.dirname, '../src/components/family-chat-live.tsx'), 'utf8');
+    assert.doesNotMatch(src, /toLocaleTimeString/, 'satır başına Intl yok');
+    // Lines are memo with taps that stay the same, so typing or a read with nothing new doesn't redraw them.
+    assert.match(src, /const Row = memo\(function Row/);
+    assert.match(src, /setPins\(\(cur\) => \(core\.sameLines\(cur, page\.pins\) \? cur : page\.pins\)\)/);
+  });
   test('süre ve gün başlıkları', async () => {
     const core = await import('@/lib/family-chat-core');
     assert.equal(core.clock(7_400), '0:07');

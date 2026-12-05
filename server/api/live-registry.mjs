@@ -1419,7 +1419,8 @@ export const REGISTRY = {
     help: 'Ajansa bağlı yayıncı, haftada (Pazartesi 00:00 – Pazar 23:59:59, Türkiye saati) kazandığı elmasa göre ulaştığı baremin bonusunu alır; bir sonraki baremi tamamlayamayan bulunduğu baremin bonusunu alır. Bonus için haftada en az 10.000 elmas (10 USD) kazanmak gerekir; bu alt sınır sabittir. Her Pazartesi 00:00’da biten hafta için elmas olarak yüklenir, SimilarClub Sistem’den bildirilir; ajansa komisyon doğurmaz. Kapatılırsa o hafta ödenmez. Barem: "şu kadar elmastan itibaren, şu kadar bonus"; en üst baremin üstü en üst baremin bonusunu alır.',
     type: 'tiers',
     bounds: { maxTiers: 30, min: HOST_BONUS_MIN, max: 1_000_000_000 },
-    parse(v) {
+    /** `stored`: a value saved before the minimum (3 Dec 2026) still holds; its tiers below it pay nothing (payingTiers). */
+    parse(v, ctx = {}) {
       if (!v || typeof v !== 'object' || Array.isArray(v)) bad('Bonus ayarı eksik');
       if (typeof v.on !== 'boolean') bad('Bonus: açık / kapalı seçimi geçersiz');
       if (!Array.isArray(v.tiers) || v.tiers.length < 1 || v.tiers.length > 30) bad('Bonus: 1–30 barem olmalı');
@@ -1429,7 +1430,7 @@ export const REGISTRY = {
         const from = t && Number.isSafeInteger(t.from) && t.from >= 1 && t.from <= 1_000_000_000 ? t.from : null;
         const bonus = t && Number.isSafeInteger(t.bonus) && t.bonus >= 0 && t.bonus <= 1_000_000_000 ? t.bonus : null;
         if (from === null || bonus === null) bad(`Bonus ${i + 1}. barem: elmas ve bonus tam sayı olmalı (1 elmastan itibaren)`);
-        if (from < HOST_BONUS_MIN) bad(`Bonus ${i + 1}. barem: en az ${fmt(HOST_BONUS_MIN)} elmas olmalı (haftalık alt sınır)`);
+        if (from < HOST_BONUS_MIN && !ctx.stored) bad(`Bonus ${i + 1}. barem: en az ${fmt(HOST_BONUS_MIN)} elmas olmalı (haftalık alt sınır)`);
         if (from <= last) bad(`Bonus baremleri küçükten büyüğe ve her biri bir öncekinden büyük olmalı (${i + 1}. barem)`);
         if (bonus < lastBonus) bad(`Bonus ${i + 1}. barem: bonus bir öncekinden az olamaz`);
         last = from;

@@ -7,6 +7,8 @@
 // line inside the plate; a bubble's picture is cut in nine so its corners stay as they are round any message.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { COSMETICS, cosmeticById, setLiveCosmetics, shopCosmetics } from '@/data/catalog';
 import { fxFileName, parseFxList } from '@/lib/fx-videos-core';
@@ -353,6 +355,38 @@ describe('Mağaza: sohbet balonları ve ses dalgaları', () => {
         near((-it / ih) * art.h, ys[row], `${at} üst`);
         near(((bh - it) / ih) * art.h, ys[row + 1], `${at} alt`);
       });
+    }
+  });
+});
+
+// Free items (owners, 4 Dec 2026: Yönetim › Mağaza takes a price of 0). An app before 5 Dec 2026 dropped an item or a
+// duration priced 0 as malformed, and with it the item on whoever had it; this one keeps it and says so with shopfree=1,
+// so the server sends it the 0 (an older app gets 1 coin and off the shelf: drawn, not sold).
+describe('Mağaza: ücretsiz eşya', () => {
+  test('fiyatı 0 olan eşya ve süre paketi okunur, ücretsiz satılır; telefondaki kopya aynı okunur', () => {
+    const shop = parseLiveShop({
+      items: [
+        { sku: 'sf9', kind: 'frame', name: 'Bedava Halka', price: 0, days: 30, minVip: 0, art: { url: ART, hole: 0.3 } },
+        { sku: 'fr-neon', kind: 'frame', name: 'Neon', price: 500, days: 30, minVip: 0, builtin: true, plans: [{ days: 7, price: 0 }, { days: 15, price: 300 }, { days: 60, price: -1 }] },
+        { sku: 'sf8', kind: 'frame', name: 'Eksi', price: -1, days: 30, minVip: 0, art: { url: ART, hole: 0.3 } },
+      ],
+    })!;
+    assert.deepEqual(shop.items.map((x) => [x.sku, x.price, x.off, x.plans]), [
+      ['sf9', 0, false, undefined],
+      ['fr-neon', 500, false, [{ days: 7, price: 0 }, { days: 15, price: 300 }]],
+    ], 'eksi fiyat yine atlanır');
+    assert.deepEqual(parseLiveShop(JSON.parse(JSON.stringify(shop))), shop, 'telefondaki kopya aynı okunur');
+    const merged = mergeShop(COSMETICS, shop);
+    const free = merged.find((c) => c.id === 'sf9')!;
+    assert.deepEqual([free.price, free.retired], [0, undefined], 'satışta, ücretsiz');
+    assert.deepEqual(merged.find((c) => c.id === 'fr-neon')!.plans, [{ days: 7, price: 0 }, { days: 15, price: 300 }]);
+  });
+
+  test('uygulama ücretsizi isteyerek alır; mağaza ve koltuk rengi "Ücretsiz" yazar', () => {
+    const live = readFileSync(resolve(import.meta.dirname, '../src/lib/live/catalog-live.ts'), 'utf8');
+    assert.match(live, /[?&]shopfree=1&/);
+    for (const f of ['../src/app/magaza.tsx', '../src/components/room/seat-color-sheet.tsx']) {
+      assert.match(readFileSync(resolve(import.meta.dirname, f), 'utf8'), /'Ücretsiz al'/, f);
     }
   });
 });

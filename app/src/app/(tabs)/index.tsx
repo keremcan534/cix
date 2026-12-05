@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
 import { FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,11 +67,17 @@ export default function RoomsScreen() {
   const [country, setCountry] = useState<CountryId>('ALL');
   const [sheet, setSheet] = useState<'country' | null>(null);
   // A notice's link (an event's review result or reminder: '/?etkinlik=12') or a shared one (similarclub://?etkinlik=12,
-  // lib/events eventPath) opens that event in Etkinlik Merkezi, which shows its state now (removed, ended…).
+  // lib/events eventPath) opens that event in Etkinlik Merkezi, which shows its state now (removed, ended…). The mark is
+  // taken off once used: this tab stays mounted, so the same link again (a second notice about the same event) would
+  // find it unchanged and open nothing. Taken off through this screen's own navigation, which also works for a link
+  // that starts the app (router.setParams needs the navigators' first effects to have run).
   const { etkinlik } = useLocalSearchParams<{ etkinlik?: string }>();
+  const navigation = useNavigation<{ setParams: (params: { etkinlik?: string }) => void }>();
   useEffect(() => {
-    if (etkinlik && /^\d{1,12}$/.test(etkinlik)) openEvents({ id: Number(etkinlik), tab: 'mine' });
-  }, [etkinlik]);
+    if (!etkinlik) return;
+    if (/^\d{1,12}$/.test(etkinlik)) openEvents({ id: Number(etkinlik), tab: 'mine' });
+    navigation.setParams({ etkinlik: undefined });
+  }, [etkinlik, navigation]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [headerH, setHeaderH] = useState(64);
   const insets = useSafeAreaInsets();
@@ -734,6 +740,8 @@ function RoomSearch({ visible, rooms, onClose }: { visible: boolean; rooms: Room
 }
 
 const JOIN_HEIGHT = 32;
+/** A room row's cover, a square this many dp wide. */
+const ROW_COVER = 74;
 /** 44 dp tall inside the header's clipped glass, and apart from each other across the 16 dp gaps (8 dp on the narrowest phones). */
 const HEADER_ICON_SLOP = { top: 11, bottom: 11, left: 8, right: 8 };
 const HEADER_ICON_SLOP_TIGHT = { top: 11, bottom: 11, left: 4, right: 4 };
@@ -797,8 +805,9 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark, edge
   // room rows
   roomCard: { flexDirection: 'row', gap: 12, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden' },
   roomCardTop: { borderColor: 'rgba(246,189,96,0.35)' },
-  coverFrame: { width: 74, height: 74, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.cardAlt, boxShadow: dark ? '0 4px 10px rgba(0,0,0,0.35)' : SOFT_SHADOW },
-  cover: { width: '100%', height: '100%' },
+  coverFrame: { width: ROW_COVER, height: ROW_COVER, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.cardAlt, boxShadow: dark ? '0 4px 10px rgba(0,0,0,0.35)' : SOFT_SHADOW },
+  // The frame's size in numbers, not '100%': components/photo asks for the server's 320 px copy only for a box it knows.
+  cover: { width: ROW_COVER, height: ROW_COVER },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   lvPill: { backgroundColor: colors.primary, borderRadius: 6, paddingHorizontal: 5, borderWidth: 1, borderColor: 'rgba(165,243,245,0.35)', flexShrink: 0 },
   lvText: { color: '#fff', fontSize: 10, lineHeight: 14, fontWeight: '800' },

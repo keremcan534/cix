@@ -13,6 +13,7 @@ import { Header } from '@/components/ui';
 import { MATCH_GRACE_SECONDS } from '@/data/economy';
 import { USERS } from '@/data/mock';
 import { useMedia } from '@/lib/media';
+import { initialOf } from '@/lib/emoji-text';
 import { PHASE_LABEL, cancelMatch, modeLabel, priceOf, resetMatch, setScenario, startMatch, useMatch, type MatchFilter, type MatchMode, type Scenario } from '@/lib/match';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -101,7 +102,7 @@ function HemenTanis() {
                   <Photo uri={me.avatar} kind="face" style={s.meAvatar} />
                 ) : (
                   <View style={[s.meAvatar, s.meInitial]}>
-                    <Text style={s.meInitialText}>{me.name.trim().charAt(0).toLocaleUpperCase('tr-TR') || '?'}</Text>
+                    <Text style={s.meInitialText}>{initialOf(me.name) || '?'}</Text>
                   </View>
                 )}
               </LinearGradient>

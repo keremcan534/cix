@@ -39,6 +39,8 @@ import { dropSettled, mergeOwned, ownedExtrasOf, sameSet, type Pending } from '@
 import { seedsDemoHost } from '@/lib/host-center';
 import { paysOnPhone } from '@/lib/task-center';
 import { fanClubOn, purchaseWait } from '@/lib/demo-only';
+import { featureOff } from '@/lib/remote-control';
+import { offMessage } from '@/lib/remote-config';
 import { charmLevelFor, nobleChanged, nobleTiersOf, svipLevelFor, wealthLevelFor } from '@/lib/levels-live-core';
 import { currentLevels, useLevels } from '@/lib/live/levels-live';
 import { forgetSeen, hideDms, markLiveRead } from '@/lib/live/messages';
@@ -316,8 +318,9 @@ type AppState = {
   submitAvatar: (uri: string) => void;
   requestDataExport: () => void;
   conversations: Conversation[];
-  /** `room` turns the message into a room invite card that opens the room; `event` into an event card (Etkinlik Merkezi). */
-  sendMessage: (userId: string, text: string, fromMe?: boolean, room?: RoomInviteCard, ref?: string, event?: EventShareCard) => void;
+  /** `room` turns the message into a room invite card that opens the room; `event` into an event card (Etkinlik Merkezi).
+   *  `replyTo`: the message it answers (lib/dm-thread quoteOf), quoted on the bubble and sent again with a retry. */
+  sendMessage: (userId: string, text: string, fromMe?: boolean, room?: RoomInviteCard, ref?: string, event?: EventShareCard, replyTo?: Conversation['messages'][number]['replyTo']) => void;
   /** Live mode: marks my message (by its request id) as not sent with the reason, or sent again (null).
    *  `retry: false`: the refusal won't change (too long, blocked), so the bubble offers no "tekrar dene". */
   setMessageFailed: (userId: string, ref: string, reason: string | null, retry?: boolean) => void;
@@ -782,6 +785,11 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
    * null. Nothing could reach the server yet, so the item would open on this phone only.
    */
   const purchaseBlock = () => purchaseWait(liveMode(), !!(myServerId() && serverBalRef.current));
+  /**
+   * Live, Mağaza switched off (Canlı ayarlar › Kapalı özellikler, or the emergency money stop): the server refuses every
+   * shop buy and spend (features.mjs 'shop'), so none is taken here first; the reason, else null.
+   */
+  const shopBlock = () => (liveMode() && featureOff('shop') ? offMessage('shop') : null);
   /** Takes `n` coins here and mirrors it on the server: api.spend, or `mirror` (a shop buy at the shown price). */
   const spend = (n: number, reason = 'Harcama', mirror?: () => void) => {
     if (coinsRef.current < n || purchaseBlock()) return false;
@@ -961,7 +969,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       if (item.retired) return 'Bu ürün artık satışta değil';
       if (inventory.has(id)) return 'Zaten sahipsin';
       if (item.minVip && vipLevel < item.minVip) return `Bu ürün VIP ${item.minVip} ve üzeri için`;
-      const wait = purchaseBlock();
+      const wait = shopBlock() ?? purchaseBlock();
       if (wait) return wait;
       const was = { equipped: equipped[item.kind] };
       // A frame, entry effect, bubble or wave of the server's shop: bought at the price and days shown (POST
@@ -1028,7 +1036,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       if (!pack) return 'Paket bulunamadı';
       if (emojiPacks.has(id)) return 'Zaten sahipsin';
       if (pack.minVip && vipLevel < pack.minVip) return `VIP ${pack.minVip} ile açılır`;
-      const wait = pack.price > 0 ? purchaseBlock() : null;
+      const wait = pack.price > 0 ? (shopBlock() ?? purchaseBlock()) : null;
       if (wait) return wait;
       // Live mode: open while the server's answer is on its way; then Çantam read again says if it is mine.
       // The pending mark stays until a read asked after the answer lists it or not (one already on its way doesn't).
@@ -1196,7 +1204,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const t = nobleTiersOf(lv).find((x) => x.tier === tier);
       const plan = t?.plans.find((p) => p.days === (days ?? t.days));
       if (!t || !plan) return false;
-      const wait = purchaseBlock();
+      const wait = shopBlock() ?? purchaseBlock();
       if (wait) {
         showAlert('Rütbe alınamadı', wait);
         return false;
@@ -1411,9 +1419,9 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       notify({ kind: 'security', icon: 'archive', title: 'Veri dökümü talebin alındı', body: 'Kişisel verilerinin bir kopyası en geç 30 gün içinde kayıtlı e-postana gönderilir (UK GDPR, veriye erişim hakkı).' });
     },
     conversations,
-    sendMessage: (userId, text, fromMe = true, room, ref, event) =>
+    sendMessage: (userId, text, fromMe = true, room, ref, event, replyTo) =>
       setConversations((prev) => {
-        const msg = { id: uid(), fromMe, text, time: now(), at: new Date().toISOString(), ...(room ? { room } : {}), ...(event ? { event } : {}), ...(ref ? { ref } : {}) };
+        const msg = { id: uid(), fromMe, text, time: now(), at: new Date().toISOString(), ...(room ? { room } : {}), ...(event ? { event } : {}), ...(ref ? { ref } : {}), ...(replyTo ? { replyTo } : {}) };
         const existing = prev.find((c) => c.userId === userId);
         if (!existing) return [{ id: `c-${userId}`, userId, unread: 0, messages: [msg] }, ...prev];
         return [
@@ -1472,7 +1480,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const a = animById(animationId);
       if (!a || a.display_type !== 'mic_effect' || !isLive(a)) return 'Bu efekt şu an satışta değil.';
       if (!ownedAnims.has(animationId)) {
-        const wait = a.is_free ? null : purchaseBlock();
+        const wait = a.is_free ? null : (shopBlock() ?? purchaseBlock());
         if (wait) return wait;
         const reason = `Mikrofon efekti: ${a.name}`;
         const settled = () => {

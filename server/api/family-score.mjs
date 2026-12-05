@@ -13,7 +13,7 @@
 //   POST /api/admin/families/score/reverse { event, reason } → { ok }                     (admin)
 //   GET  /api/admin/families/tasks                       → { tasks }                      (admin)
 //   POST /api/admin/families/tasks { id, name, … }       → { task }                       (admin: add or change)
-import { HttpError, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
 import { panelDetail } from './panel.mjs';
 import { isHeld } from './family-guard.mjs';
 import { ACTIVITY, GIFT_UNIT_COINS, ROOM_UNIT_MIN, VOICE_UNIT_SEC, activityOf, levelOfXp, memberLevelOf } from './family-rules.mjs';
@@ -49,14 +49,61 @@ export function memberLevelView(akp) {
   return { memberLevel: l.level, memberLevelName: l.name };
 }
 
-/** Adds `n` to what `uid` did today in family `fid` (`set`: at least `n`, for counts read whole). Returns the count. */
+/**
+ * A day count written: `set` raises it to the new value only when that is higher (a count read whole, such as the
+ * day's room minutes, is the same most minutes: an unchanged row isn't written again), otherwise the value is added.
+ */
+const dayUpsert = (set) =>
+  `ON CONFLICT (user_id, day, metric, family_id) DO UPDATE SET n = ${set ? 'EXCLUDED.n WHERE family_day_counts.n < EXCLUDED.n' : 'family_day_counts.n + EXCLUDED.n'}`;
+
+/**
+ * Adds `n` to what `uid` did today in family `fid` (`set`: at least `n`, for counts read whole). Returns the count;
+ * with `set`, null when it already was at least `n`.
+ */
 export async function countDay(c, uid, fid, metric, n = 1, { set = false } = {}) {
-  const r = await c.query(
-    `INSERT INTO family_day_counts (user_id, family_id, day, metric, n) VALUES ($1, $2, ${TODAY}, $3, $4)
-     ON CONFLICT (user_id, day, metric, family_id) DO UPDATE SET n = ${set ? 'GREATEST(family_day_counts.n, EXCLUDED.n)' : 'family_day_counts.n + EXCLUDED.n'} RETURNING n`,
-    [uid, fid, metric, n],
-  );
-  return Number(r.rows[0].n);
+  const r = await c.query(`INSERT INTO family_day_counts (user_id, family_id, day, metric, n) VALUES ($1, $2, ${TODAY}, $3, $4) ${dayUpsert(set)} RETURNING n`, [uid, fid, metric, n]);
+  return r.rowCount ? Number(r.rows[0].n) : null;
+}
+
+/**
+ * countDay for the minute's count: rows [{ user_id, family_id, amount }], one statement per DAY_BATCH (Dec 2026 audit:
+ * a statement per person was a commit each, and 30.000 of them took minutes). Returns the rows written, each with the
+ * day's count as `amount`.
+ *
+ * Lock order: a row new today has its foreign keys checked, which locks its person's users row and its family's row
+ * (FOR KEY SHARE) until the commit. Left to the insert, those locks come in the rows' order, and a route that locks
+ * two people FOR UPDATE in id order (a DM, a backpack gift, a bond) or two families (a challenge) could wait on this
+ * batch while it waits on them: a deadlock that throws away one side. So the batch takes them first itself, the
+ * people then the families, each in id order, as every route does (a person before their family: staff deleting an
+ * account). A row already there today takes no such lock, so most minutes nothing is locked.
+ */
+const DAY_BATCH = 5_000;
+async function countDays(rows, metric, { set = false } = {}) {
+  const out = [];
+  for (let i = 0; i < rows.length; i += DAY_BATCH) {
+    const part = rows.slice(i, i + DAY_BATCH);
+    const args = [part.map((x) => x.user_id), part.map((x) => Number(x.family_id)), part.map((x) => x.amount), metric];
+    const r = await tx(async (c) => {
+      const fresh = (
+        await c.query(
+          `SELECT array_agg(DISTINCT t.u) AS users, array_agg(DISTINCT t.f) AS families FROM unnest($1::uuid[], $2::bigint[]) AS t(u, f)
+            WHERE NOT EXISTS (SELECT 1 FROM family_day_counts d WHERE d.user_id = t.u AND d.day = ${TODAY} AND d.metric = $3 AND d.family_id = t.f)`,
+          [args[0], args[1], metric],
+        )
+      ).rows[0];
+      if (fresh.users) {
+        await c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE', [fresh.users]);
+        await c.query('SELECT 1 FROM families WHERE id = ANY($1::bigint[]) ORDER BY id FOR KEY SHARE', [fresh.families]);
+      }
+      return c.query(
+        `INSERT INTO family_day_counts (user_id, family_id, day, metric, n)
+         SELECT t.u, t.f, ${TODAY}, $4, t.n FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS t(u, f, n) ${dayUpsert(set)} RETURNING user_id, family_id, n`,
+        args,
+      );
+    });
+    for (const x of r.rows) out.push({ user_id: x.user_id, family_id: x.family_id, amount: Number(x.n) });
+  }
+  return out;
 }
 
 /**
@@ -212,7 +259,7 @@ export async function growthSweep() {
        SELECT family_id, user_id, (sum(s) / 60)::int AS amount FROM (SELECT * FROM past UNION ALL SELECT * FROM here) x GROUP BY 1, 2`,
     )
   ).rows.filter((x) => x.amount > 0);
-  for (const x of minutes) await countDay(db, x.user_id, Number(x.family_id), 'room_min', x.amount, { set: true });
+  await countDays(minutes, 'room_min', { set: true });
   await awardUnits(minutes, 'room', ROOM_UNIT_MIN, day);
   // Talking with family: the reports since the last count, of a member in their family's room with another member.
   const { talkReports } = await import('./room-rank.mjs');
@@ -231,8 +278,8 @@ export async function growthSweep() {
         [reports.map((x) => x.room), reports.map((x) => x.user), reports.map((x) => x.sec)],
       )
     ).rows;
-    const totals = [];
-    for (const x of rows) totals.push({ family_id: x.family_id, user_id: x.user_id, amount: await countDay(db, x.user_id, Number(x.family_id), 'voice_sec', x.sec) });
+    // Added to the day's seconds; the points go by the day's total.
+    const totals = await countDays(rows.map((x) => ({ user_id: x.user_id, family_id: x.family_id, amount: x.sec })), 'voice_sec');
     await awardUnits(totals, 'voice', VOICE_UNIT_SEC, day);
   }
   // Gifts: today's committed gifts by members since they joined, never to themselves.
@@ -242,7 +289,7 @@ export async function growthSweep() {
         WHERE g.created_at >= ${DAY_START} AND g.created_at >= fm.joined_at AND g.recipient <> g.sender GROUP BY 1, 2`,
     )
   ).rows.map((x) => ({ ...x, amount: Number(x.amount) }));
-  for (const x of gifts) await countDay(db, x.user_id, Number(x.family_id), 'gift_coins', x.amount, { set: true });
+  await countDays(gifts, 'gift_coins', { set: true });
   await awardUnits(gifts, 'gift', GIFT_UNIT_COINS, day);
   // Activity status from the minute's count of active members (family_stats).
   await db.query(
@@ -368,7 +415,7 @@ export const familyScoreRoutes = {
     const f = (await db.query('SELECT id, name, xp, abp, xp_seeded_at FROM families WHERE id = $1', [id])).rows[0];
     if (!f) throw new HttpError(404, 'Aile bulunamadı');
     const r = await db.query(
-      `SELECT e.*, u.name, u.public_no, a.name AS actor_name, a.public_no AS actor_no FROM family_score_events e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor
+      `${PLAN_PER_CALL} SELECT e.*, u.name, u.public_no, a.name AS actor_name, a.public_no AS actor_no FROM family_score_events e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor
         WHERE e.family_id = $1 AND ($2::bigint IS NULL OR e.id < $2) ORDER BY e.id DESC LIMIT 101`,
       [id, Number.isSafeInteger(before) && before > 0 ? before : null],
     );
@@ -433,7 +480,14 @@ export const familyScoreRoutes = {
       await c.query('UPDATE family_score_events SET reversed_at = now(), reversed_by = $2, reverse_reason = $3 WHERE id = $1', [ev, a.id, reason]);
       // A held event never reached the totals (Faz 6): cancelled, nothing to take off.
       if (!e.held_at) await c.query('UPDATE families SET xp = GREATEST(0, xp - $2), abp = GREATEST(0, abp - $3) WHERE id = $1', [e.family_id, e.axp, e.abp]);
-      if (!e.held_at && e.user_id && e.akp) await c.query('UPDATE family_members SET akp = GREATEST(0, akp - $3), akp_week = GREATEST(0, akp_week - $3) WHERE user_id = $1 AND family_id = $2', [e.user_id, e.family_id, e.akp]);
+      // The member's week holds only this week's points (akp_week_of): an event of an earlier week comes off the total alone.
+      if (!e.held_at && e.user_id && e.akp)
+        await c.query(
+          `UPDATE family_members fm SET akp = GREATEST(0, fm.akp - e.akp),
+                  akp_week = CASE WHEN fm.akp_week_of = ${WEEK_DAY} AND e.day >= ${WEEK_DAY} THEN GREATEST(0, fm.akp_week - e.akp) ELSE fm.akp_week END
+             FROM family_score_events e WHERE e.id = $3 AND fm.user_id = $1 AND fm.family_id = $2`,
+          [e.user_id, e.family_id, ev],
+        );
       await audit(c, a, 'family.score_reverse', e.user_id, { family: String(e.family_id), event: String(ev), metric: e.metric, akp: e.akp, axp: e.axp, abp: e.abp, reason }, req);
     });
     return { ok: true };

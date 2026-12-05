@@ -37,6 +37,9 @@ Bunların hepsi otomatik testlerle denendi.
 2. **Aynı anda rastgele işlem (`test/money-fuzz.test.mjs`):**
    - 10 kişi ve bir Jeton Noktası, 8'er 8'er aynı anda 500 rastgele para işlemi yapıyor: yükleme, satın alma, hediye,
      Çevir, bağ, çanta, mağaza, oyun, Jeton Noktası satışı, elmas bozdurma, iade.
+   - Ücretli arama ve Hemen Tanış da karışımda (Aralık 2026): katılma, bekleyenin tam eşleşirken çıkışı, az önce
+     eşleşenin çıkışı ve 10 saniyeyi geçmiş ücretli eşleşmeden 12. saniyeden önce çıkış (çıkış ilk dakikayı keser).
+     Test, bu çıkışın dakikayı gerçekten kestiğini görene kadar dener; hiç göremezse başarısız olur.
    - İşlemlerin onda biri aynı anda iki kez gönderiliyor (çift dokunma ya da yeniden deneme gibi).
    - Hiçbiri sunucu hatası vermemeli ve sonunda para denetiminden geçmeli.
    - Düzeltmelerden sonra 1500 işlemlik 13 tur daha çalıştırıldı, toplam yaklaşık 20.000 işlem. Hiç hata çıkmadı,
@@ -249,6 +252,24 @@ Bunların hepsi otomatik testlerle denendi.
      kez yazmıyor. Panel çalışmıyorsa iş uyarı verip yalnız uygulamayı sıfırlıyor; panelin sürümünde araç yoksa hiçbir
      şey silinmeden duruyor.
 
+16. **Geri alınan yönetim yüklemesinin bekleyen istekteki jetonu kişiye dönüyordu (açık, Aralık 2026):**
+   - Yanlış bir yönetim yüklemesi geri alınırken yalnız hesapta duran jeton alınıyordu. Kişi o jetonun bir kısmını
+     bekleyen bir bağ isteğine, ilişki teklifine ya da cevap bekleyen ücretli mesaja koyduysa o kısım "harcanmış"
+     sayılıyordu. İstek geri çekilince, reddedilince ya da süresi dolunca jeton kişiye dönüyor, yükleme ikinci kez geri
+     alınamadığı için onda kalıyordu. Para denetimi bunu görmüyordu: her kayıt kendi içinde doğruydu. Mağaza iadesindeki
+     açığın (2. madde) aynısı, bu kez yönetimin geri alma yolunda.
+   - Düzeltme: Geri alma önce bu istekleri ve mesajları kapatıyor, içlerindeki jetonu kişinin partilerine koyuyor, sonra
+     yüklemenin jetonunu alıyor; kişinin kendi başka jetonu onda kalıyor. Hesaplar öteki para işlemleriyle aynı sırayla
+     kilitleniyor. Testleri var (aynı anda kabul, cevap, yeni istek ve hediyeyle yarışan dahil); rastgele işlem testi
+     de bu durumu deniyor.
+17. **Jeton yüklendikten sonra Google'ın tüketme cevabı alımı bozuyordu (hata, Aralık 2026):**
+   - Google Play alımında jeton yüklendikten sonra sunucu Google'a "tüketildi" diyor (paket yeniden alınabilsin diye).
+     Bu çağrı koparsa alım jeton yüklenmiş olduğu halde 500 "Sunucu hatası" dönüyordu; yavaşsa cevap 10 saniyeye kadar
+     bekliyordu. Para doğruydu (yeniden denemede tekrar olarak dönüyordu) ama uygulama "Ödemen alındı, jetonların
+     eklenecek" deyip bakiyeyi ancak yeniden denemede güncelliyordu; sunucu hata uyarısının sayacı da artıyordu.
+   - Düzeltme: Tüketme cevabı beklenmiyor; başarısızlığı yalnız sunucu günlüğüne yazılıyor. Uygulama da tüketiyor,
+     aynı alımın tekrarı yeniden tüketiyor. Testi var.
+
 ## Kalanlar
 
 **30 Kasım 2026:** yukarıdaki düzeltmelerde geçen oda çantası ve şans hediyesi sunucudan ve veritabanından
@@ -257,9 +278,14 @@ pay alması) bu yüzden kapandı.
 
 **Sizden karar gerekenler:**
 - **Ekranda görülen fiyat kontrolü olmayan yerler:**
-  - Ücretli mesaj ve arama fiyatı (Canlı ayarlar), bağ, aile kurma, animasyon ve koltuk rengi.
+  - Bağ, aile kurma, animasyon ve koltuk rengi.
   - Kuralımız şu: Fiyat değiştiyse işlem reddedilir, eski fiyattan para alınmaz. Bunun için uygulamanın gördüğü fiyatı
     göndermesi gerekiyor, yani yeni APK. Öneri: Hediyede yaptığımız gibi yapalım.
+  - **Ücretli mesaj ve arama (5 Aralık 2026, yapıldı):** yeni APK sohbette ve arama sorusunda gösterdiği ücreti
+    gönderiyor. Ücret arada değiştiyse (ya da ekran henüz ücreti göstermeden "ücretsiz" sanılıyorsa) mesaj gitmez, arama
+    çalmaz, jeton alınmaz; kişi yeni ücreti görür, isterse yeniden gönderir. Eski APK'lar ücret göndermiyor: bugünkü
+    gibi o anki ücreti ödüyorlar. **Karar sizin:** eski APK'lar böyle mi kalsın (öneri: evet; ücret nadiren değişiyor),
+    yoksa ücretli mesaj ve arama için güncellemeye mi zorlansın?
 - **Jeton Noktası'nda elmas bozdurma ile Çevir farklı kurla çalışıyor:**
   - Bozdurma derlenmiş kuru kullanıyor, Çevir ise panelden ayarlanan canlı kuru. Kur değişince ikisi ayrışır.
   - Öneri: İkisi de canlı kuru kullansın.

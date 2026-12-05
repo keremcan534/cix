@@ -31,7 +31,7 @@
 // sentence (code id_required) when Canlı ayarlar require the ID check.
 import crypto from 'node:crypto';
 
-import { HttpError, auth, clientIp, db, env, int, limit, readJson, readRaw, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, readRaw, tx, userId } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { keyOf, readStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
@@ -643,7 +643,7 @@ export const verifyRoutes = {
       args.push(userId(user, 'kişi'));
       where.push(`i.user_id = $${args.length}`);
     }
-    const r = await db.query(`${STAFF_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY i.id DESC LIMIT 200`, args);
+    const r = await db.query(`${status || kind ? `${PLAN_PER_CALL} ` : ''}${STAFF_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY i.id DESC LIMIT 200`, args);
     return { checks: r.rows.map(staffView), labels: { status: STATUS_LABEL, reason: REASON_LABEL } };
   },
 

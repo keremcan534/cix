@@ -20,6 +20,19 @@ const build = (src: string, flags: string) => {
 };
 const ANY = build(ONE, 'gu');
 const ONLY = build(`^(?:\\s*${ONE})+\\s*$`, 'u');
+const FIRST = build(`^${ONE}`, 'u');
+
+/**
+ * What a photo-less avatar shows for a name: its first emoji whole (a flag, a toned or joined one), else its first
+ * letter in Turkish capitals; '' for a blank name. charAt(0) took half of an emoji ('🌹Gül') and drew a broken glyph.
+ */
+export function initialOf(name: string): string {
+  const t = name.trim();
+  const emoji = FIRST?.exec(t)?.[0];
+  if (emoji) return emoji;
+  const cp = t.codePointAt(0);
+  return cp === undefined ? '' : String.fromCodePoint(cp).toLocaleUpperCase('tr-TR');
+}
 
 /** How many emoji the message is, when it is emoji alone (spaces aside); 0 when it has anything else. */
 export function emojiOnlyCount(text: string): number {

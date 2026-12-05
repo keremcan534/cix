@@ -8,7 +8,7 @@ import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, use
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -30,6 +30,8 @@ import { GIFTS } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { ApiError } from '@/lib/api';
 import { mixWithVoices } from '@/lib/audio-mode';
+// A line's time as HH:MM without Intl (about 1 ms a call on Hermes, once per line on every redraw).
+import { clockOf } from '@/lib/dm-thread';
 import { onWebEnter } from '@/lib/enter-sends';
 import * as core from '@/lib/family-chat-core';
 import { tapHaptic } from '@/lib/haptics';
@@ -47,7 +49,6 @@ const PRESET: RecordingOptions = { ...RecordingPresets.HIGH_QUALITY, numberOfCha
 const VOICE_MAX_MS = 60_000;
 const VOICE_MIN_MS = 1_000;
 const NOBODY: Pick<fam.FamilyMay, 'announce' | 'chat'> = { announce: false, chat: false };
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Date(b).toDateString();
 const untilText = (iso: string) => new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const openProfile = (id: string) => (id === myServerId() ? router.push('/(tabs)/profil') : router.push(`/kullanici/${id}`));
@@ -99,7 +100,8 @@ export function LiveFamilyChat() {
   const take = useCallback(
     (page: fam.ChatPage) => {
       keep(page.messages);
-      setPins(page.pins);
+      // The same pins read again keep the list as it is: a read with nothing new redraws nothing.
+      setPins((cur) => (core.sameLines(cur, page.pins) ? cur : page.pins));
       setMutedUntil(page.mutedUntil);
     },
     [keep],
@@ -164,6 +166,14 @@ export function LiveFamilyChat() {
   const may = detail?.may ?? NOBODY;
   const query = core.mentionQuery(draft);
   const suggestions = query === null ? [] : core.matchMembers(members, query, me);
+  // A long press on a line opens its options when it has any. The lines get a function that never changes (`onLong`)
+  // and reaches this render's check (`longPress`), so they (Row, memo) don't redraw on a keystroke.
+  const check = (m: fam.ChatLine) => void (core.lineActions(m, { me, myRank: detail?.myRank ?? null, may, rankOf, muted }).length && setMenuFor(m));
+  const longPress = useRef(check);
+  useEffect(() => {
+    longPress.current = check;
+  });
+  const onLong = useCallback((m: fam.ChatLine) => longPress.current(m), []);
 
   const deliver = async (extra: fam.ChatSend) => {
     const text = draft.trim();
@@ -383,16 +393,7 @@ export function LiveFamilyChat() {
               const prev = index > 0 ? (lines ?? [])[index - 1] : null;
               const newDay = !prev || !sameDay(prev.createdAt, m.createdAt);
               const grouped = !newDay && !!prev && !!prev.author && !!m.author && prev.author.id === m.author.id && prev.kind !== 'announcement' && !prev.deleted;
-              return (
-                <View>
-                  {newDay && (
-                    <View style={styles.dayWrap}>
-                      <Text style={styles.day}>{core.dayLabel(m.createdAt)}</Text>
-                    </View>
-                  )}
-                  <Line m={m} me={me} names={names} myName={myName} grouped={grouped} rankOf={rankOf} rankBubble={bubbleOf(m.author?.id)} onLong={() => core.lineActions(m, { me, myRank: detail?.myRank ?? null, may, rankOf, muted }).length && setMenuFor(m)} onImage={setViewing} />
-                </View>
-              );
+              return <Row m={m} newDay={newDay} me={me} names={names} myName={myName} grouped={grouped} rankOf={rankOf} rankBubble={bubbleOf(m.author?.id)} onLong={onLong} onImage={setViewing} />;
             }}
           />
           {muted && mutedUntil ? (
@@ -509,18 +510,7 @@ export function LiveFamilyChat() {
 
 const StyleFill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
-/** One line of the chat, drawn by its kind. */
-function Line({
-  m,
-  me,
-  names,
-  myName,
-  grouped,
-  rankOf,
-  rankBubble,
-  onLong,
-  onImage,
-}: {
+type LineProps = {
   m: fam.ChatLine;
   me: string | null;
   names: string[];
@@ -529,11 +519,33 @@ function Line({
   rankOf: (id: string) => fam.FamilyRank | null;
   /** The writer's Rütbe bubble (lib/rank-theme), null without one. */
   rankBubble: BubbleDress | null;
-  onLong: () => void;
+  onLong: (m: fam.ChatLine) => void;
   onImage: (uri: string) => void;
-}) {
+};
+
+/**
+ * A line and, over the first one of a day, the day's heading. Memo: drawn again only when the line or what it shows
+ * changes (mergeLines keeps an unchanged line's object), not on a keystroke or a read that brought nothing.
+ */
+const Row = memo(function Row({ newDay, ...line }: LineProps & { newDay: boolean }) {
+  const styles = useStyles();
+  return (
+    <View>
+      {newDay && (
+        <View style={styles.dayWrap}>
+          <Text style={styles.day}>{core.dayLabel(line.m.createdAt)}</Text>
+        </View>
+      )}
+      <Line {...line} />
+    </View>
+  );
+});
+
+/** One line of the chat, drawn by its kind. */
+function Line({ m, me, names, myName, grouped, rankOf, rankBubble, onLong: onLongLine, onImage }: LineProps) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const onLong = () => onLongLine(m);
   if (m.kind === 'system')
     return (
       <Pressable onLongPress={onLong} style={styles.center}>
@@ -552,7 +564,7 @@ function Line({
           </View>
           <Text style={styles.assistantName}>Aile Asistanı</Text>
           {m.about && m.about in fam.ASSISTANT_NAME && <Text style={styles.assistantKind}>{fam.ASSISTANT_NAME[m.about as fam.AssistantKind]}</Text>}
-          <Text style={[styles.time, { marginLeft: 'auto' }]}>{hhmm(m.createdAt)}</Text>
+          <Text style={[styles.time, { marginLeft: 'auto' }]}>{clockOf(m.createdAt)}</Text>
         </View>
         <EmojiText text={m.deleted ? 'Bu mesaj silindi' : m.text} style={[styles.msgText, m.deleted && styles.deletedText]} />
       </Pressable>
@@ -578,7 +590,7 @@ function Line({
           <Ionicons name="megaphone" size={16} color={colors.gold} />
           <Text style={[styles.assistantName, { color: colors.gold }]}>Duyuru</Text>
           {m.pinned && <Ionicons name="pin" size={12} color={colors.gold} />}
-          <Text style={[styles.time, { marginLeft: 'auto' }]}>{hhmm(m.createdAt)}</Text>
+          <Text style={[styles.time, { marginLeft: 'auto' }]}>{clockOf(m.createdAt)}</Text>
         </View>
         <EmojiText text={m.text} style={[styles.msgText, { fontWeight: '600' }]} mentions={names} me={myName} />
         {m.author && (
@@ -647,7 +659,7 @@ function Line({
         )}
         <View style={[styles.meta, (m.kind === 'image' || m.kind === 'room') && { paddingHorizontal: 8, paddingBottom: 2 }]}>
           {m.pinned && <Ionicons name="pin" size={10} color={onColour ? 'rgba(255,255,255,0.8)' : colors.gold} />}
-          <Text style={[styles.time, onColour && { color: 'rgba(255,255,255,0.75)' }]}>{hhmm(m.createdAt)}</Text>
+          <Text style={[styles.time, onColour && { color: 'rgba(255,255,255,0.75)' }]}>{clockOf(m.createdAt)}</Text>
         </View>
       </Pressable>
     </View>

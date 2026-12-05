@@ -27,7 +27,9 @@
 // (owner, helper, member). A family's power is still the coins its members spent on gifts since they joined
 // (gift_events): its level and size limit follow from that (FAMILY_XP) until Faz 3 moves them to activity. The lists
 // read each family's numbers from family_stats (counted every minute, family-admin.mjs); one family's own page counts
-// them now. Names, texts and chat pass the contact filter, and a mute on public text stops chatting.
+// them now. Neither sums anyone's whole gift history: each member's gifts of the weeks before this one are stored once
+// a week, a day into the new week (power_settled, settlePower), and only the ones after are summed. Names, texts and
+// chat pass the contact filter, and a mute on public text stops chatting.
 //
 // Who may come in: open, approve, invite (invites and the invite link only), closed (nobody for now); the family's own
 // conditions (level, account age, language, country) hold for joining, asking and the link, not for an invite a manager
@@ -74,6 +76,12 @@ export const familyLevel = (power) => FAMILY_XP.reduce((lvl, t, i) => (power >= 
 export const familyCapacity = (level) => 50 + (level - 1) * 25;
 
 export const WEEK = `(date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')`;
+/**
+ * Where the stored part of each member's power ends (family_members.power_settled_to, migration 218): the start of the
+ * week a day ago, Turkey time, so never after WEEK. A gift row carries its transaction's start time and no transaction
+ * stays open anywhere near a day (core.mjs PG_LIMITS), so no gift from before it can still arrive.
+ */
+export const SETTLE_TO = `(date_trunc('week', (now() - interval '1 day') AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')`;
 const ROLES = ['owner', 'helper', 'member'];
 /** Ranks in order, for ORDER BY. */
 export const RANK_ORDER = `array_position(ARRAY['reis','yardimci','yonetici','kidemli','uye']::text[], fm.rank)`;
@@ -91,16 +99,49 @@ export const familyId = (v) => {
 export async function statsOf(ids, q = db) {
   const out = Object.fromEntries(ids.map((id) => [id, { members: 0, power: 0, weekly: 0 }]));
   if (!ids.length) return out;
-  const m = await q.query('SELECT family_id, count(*)::int AS n FROM family_members WHERE family_id = ANY($1::bigint[]) GROUP BY family_id', [ids]);
-  for (const r of m.rows) out[r.family_id].members = r.n;
-  const p = await q.query(
-    `SELECT fm.family_id, sum(g.total)::bigint AS power, COALESCE(sum(g.total) FILTER (WHERE g.created_at >= ${WEEK}), 0)::bigint AS weekly
-       FROM family_members fm JOIN gift_events g ON g.sender = fm.user_id AND g.created_at >= fm.joined_at
+  // Each member's stored part and their gifts since it ends (index gift_events_by_sender): a week and a day of gifts
+  // at most, not their whole history (Dec 2026 audit: a family of heavy gifters took a second to open).
+  const r = await q.query(
+    `SELECT fm.family_id, count(*)::int AS n, sum(fm.power_settled + x.live)::bigint AS power, sum(x.week)::bigint AS weekly
+       FROM family_members fm
+       CROSS JOIN LATERAL (SELECT COALESCE(sum(g.total), 0) AS live, COALESCE(sum(g.total) FILTER (WHERE g.created_at >= GREATEST(fm.joined_at, (SELECT ${WEEK}))), 0) AS week
+                             FROM gift_events g WHERE g.sender = fm.user_id AND g.created_at >= COALESCE(fm.power_settled_to, fm.joined_at)) x
       WHERE fm.family_id = ANY($1::bigint[]) GROUP BY fm.family_id`,
     [ids],
   );
-  for (const r of p.rows) Object.assign(out[r.family_id], { power: Number(r.power), weekly: Number(r.weekly) });
+  for (const x of r.rows) out[x.family_id] = { members: x.n, power: Number(x.power), weekly: Number(x.weekly) };
   return out;
+}
+
+/** Members whose stored power one statement of settlePower moves forward. */
+const SETTLE_BATCH = 2_000;
+/**
+ * Moves each member's stored power forward to SETTLE_TO: their gifts from where it stood (from joining, the first
+ * time) up to it are added once. Run by the minute's count once a week and on staff's recount (family-admin.mjs).
+ * In batches by member, each one short statement; a member a request holds locked right now is left for the next
+ * time (their gifts still count, read from further back). Returns how many members moved.
+ */
+export async function settlePower(q = db) {
+  let moved = 0;
+  for (let after = '00000000-0000-0000-0000-000000000000'; ; ) {
+    const r = (
+      await q.query(
+        `WITH b AS (SELECT user_id, COALESCE(power_settled_to, joined_at) AS since FROM family_members
+                     WHERE user_id > $1::uuid AND COALESCE(power_settled_to, joined_at) < ${SETTLE_TO}
+                     ORDER BY user_id LIMIT ${SETTLE_BATCH} FOR UPDATE SKIP LOCKED),
+              u AS (UPDATE family_members fm
+                       SET power_settled = fm.power_settled + (SELECT COALESCE(sum(g.total), 0) FROM gift_events g
+                                                               WHERE g.sender = b.user_id AND g.created_at >= b.since AND g.created_at < ${SETTLE_TO}),
+                           power_settled_to = ${SETTLE_TO}
+                      FROM b WHERE fm.user_id = b.user_id RETURNING fm.user_id)
+         SELECT (SELECT count(*) FROM u)::int AS n, (SELECT user_id FROM b ORDER BY user_id DESC LIMIT 1) AS last`,
+        [after],
+      )
+    ).rows[0];
+    moved += r.n;
+    if (!r.last) return moved;
+    after = r.last;
+  }
 }
 
 /** A family as phones read it. Older apps read the first fields; the rest are Faz 1's (a newer app reads them). */
@@ -629,11 +670,19 @@ export const familyRoutes = {
     const name = await publicText(b.name, 2, 24, 'Aile adı', me, 'family.name', 'name');
     // A newer app sends the profile with the founding; validated before anything moves.
     const fields = await profileFields({ ...b, name: undefined, joinMode: undefined }, me);
+    let again = false;
     const res = await once(me.id, 'coin', b.ref, async (c) => {
       await c.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [me.id]);
       // The same request twice at once: the second waited for the first and finds its fee already taken.
-      if ((await c.query("SELECT 1 FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [me.id, b.ref])).rowCount) return;
-      if (await myMembership(me.id, c)) throw new HttpError(409, 'Zaten bir ailedesin');
+      if ((await c.query("SELECT 1 FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [me.id, b.ref])).rowCount) return void (again = true);
+      const mine = await myMembership(me.id, c);
+      if (mine) {
+        // A free founding (price 0) leaves no ledger row; its 'created' entry keeps the ref, so a retry of one that went
+        // through gets its family back, not "Zaten bir ailedesin".
+        const founded = await c.query("SELECT 1 FROM family_log WHERE family_id = $1 AND kind = 'created' AND actor = $2 AND detail->>'ref' = $3", [mine.family_id, me.id, b.ref]);
+        if (founded.rowCount) return void (again = true);
+        throw new HttpError(409, 'Zaten bir ailedesin');
+      }
       await assertRejoin(c, me.id, null);
       for (const x of await foundConditions(c, me)) if (!x.ok && FOUND_REFUSED[x.id]) throw Object.assign(new HttpError(409, FOUND_REFUSED[x.id](x)), { extra: { code: 'family_condition', condition: x.id } });
       if ((await c.query('SELECT 1 FROM families WHERE lower(name) = lower($1) AND closed_at IS NULL', [name])).rowCount) throw new HttpError(409, 'Bu isimde bir aile var');
@@ -644,10 +693,11 @@ export const familyRoutes = {
       const id = Number(f.rows[0].id);
       await writeProfile(c, id, fields);
       await addMember(c, id, me.id, 'reis', { actor: me.id, via: 'found' });
-      await logFamily(c, id, 'created', { actor: me.id, detail: { name, price } });
+      // The ref: a free founding's only record of it (the retry check above). The members' history leaves it out.
+      await logFamily(c, id, 'created', { actor: me.id, detail: { name, price, ref: b.ref } });
     });
     const mine = await myMembership(me.id);
-    return { family: mine ? await familyView(Number(mine.family_id)) : null, user: res.user, replay: res.replay };
+    return { family: mine ? await familyView(Number(mine.family_id)) : null, user: res.user, replay: res.replay || again };
   },
 
   async 'POST /api/family/join'(req) {
@@ -794,6 +844,8 @@ export const familyRoutes = {
       // Asked before they leave: leading the family may be what makes them a streamer.
       const streamer = s.familyRejoinDays > 0 && (await isStreamer(c, me.id));
       const family = await leaveFamily(c, me.id);
+      // Gone already: a second leave (a double tap) waited on the family's lock while the first one went through.
+      if (!family) return { family: null };
       if (!streamer && !(s.familyRejoinHours > 0)) return { family, until: null };
       await c.query(
         `INSERT INTO family_cooldowns (user_id, family_id, until, any_until)
