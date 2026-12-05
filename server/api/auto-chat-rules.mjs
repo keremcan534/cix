@@ -39,7 +39,7 @@ export const AUTO_PART_OFF = {
 };
 
 /** SimilarClub Sistem's categories (system-notices.mjs); each one can be switched off (system_notices_off). */
-export const NOTICE_CATEGORIES = ['voice_call', 'video_call', 'call_paid', 'message_summary', 'message_reward', 'pk', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'quota', 'bond', 'vip', 'rank', 'streamer_rights', 'withdrawal'];
+export const NOTICE_CATEGORIES = ['voice_call', 'video_call', 'call_paid', 'message_summary', 'message_reward', 'pk', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'quota', 'bond', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'penalty'];
 export const NOTICE_LABEL = {
   vip: 'VIP aylık değerlendirmesi',
   voice_call: 'Sesli arama kazancı',
@@ -60,6 +60,8 @@ export const NOTICE_LABEL = {
   streamer_rights: 'Yayıncılık ve para çekme hakkı (aile liderliği)',
   // Every new withdrawal request, to its owner (withdraw.mjs): a stolen session can't cash out unseen.
   withdrawal: 'Para çekme talebi (güvenlik bildirimi)',
+  // A streamer's fine and its cancel (streamer-penalty.mjs).
+  penalty: 'Yayıncı cezası ve iptali',
 };
 
 /**

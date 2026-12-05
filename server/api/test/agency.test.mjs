@@ -152,6 +152,12 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
     assert.equal(ok(await sC.post('/api/agency/join', { code, method: 'link' })).membership.agency.id, S.id);
 
     ok(await admin.post('/api/admin/agency/assign', { streamer: tA.id, agencyId: T.id, reason: 'Sözleşme imzalandı' }));
+    // The centre's own move is no transfer request: the panel's Transferler lists it apart (agency/moves).
+    const mv = ok(await admin.get('/api/admin/agency/moves')).moves.find((m) => m.reason === 'Sözleşme imzalandı');
+    assert.equal(mv.kind, 'assign');
+    assert.equal(mv.to.id, T.id);
+    assert.equal(mv.from, null);
+    assert.ok(Array.isArray(ok(await admin.get('/api/admin/agency/transfers?status=all')).transfers));
     const inv2 = ok(await s2Owner.post('/api/agency/invite', { id: S2.id, user: s2A.id }));
     ok(await s2A.post('/api/agency/requests/respond', { requestId: inv2.request.id, accept: true }));
 
