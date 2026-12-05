@@ -718,9 +718,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useEffect(() => {
     awayGift.current = playAwayGift;
   });
-  /** A full-screen Hareketli (fx/anim-layer) waits in the same line as the gifts (not one due after the room went away). */
+  /**
+   * A full-screen Hareketli (fx/anim-layer) waits in the same line as the gifts (not one due after the room went away).
+   * Not with effects off or "Animasyonları azalt" (one already on its way when it was turned on): the picture on the
+   * sender's mic shows it, still.
+   */
   const playAnimFx = ({ anim, origin, from }: FullscreenAnim) => {
-    if (visibleRef.current) pushFx({ from, what: anim.animation_id, to: { [ROOM]: 1 }, each: 1, price: anim.coin_price, ms: anim.duration_ms, payload: { kind: 'anim', anim, origin } });
+    if (!visibleRef.current || settings.effectsOff || settings.reduceMotion) return;
+    pushFx({ from, what: anim.animation_id, to: { [ROOM]: 1 }, each: 1, price: anim.coin_price, ms: anim.duration_ms, payload: { kind: 'anim', anim, origin } });
   };
   /**
    * The Oda roketi's launch and winners (lib/rocket-stage, Güncelleme 7 madde 5b): in the same line, after the gift on
@@ -4548,11 +4553,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       />
       <GiftResults visible={panel === 'results'} onClose={closePanel} results={giftResults.rows} reason={giftResults.reason} />
       {visible && (
+        // "Animasyonları azalt" stills these as it does the gifts: the effect's picture stays on the sender's mic.
         <AnimLayer
           roomId={id}
           originOf={originOf}
           lite={settings.lowData}
-          off={settings.effectsOff}
+          off={settings.effectsOff || settings.reduceMotion}
           onFullscreen={playAnimFx}
         />
       )}

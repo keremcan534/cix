@@ -1,7 +1,8 @@
 /// <reference types="node" />
 // What moves in a room and when it may: a Sahne dancer keeps its time (lib/live/beat danceTime) only while it can be
 // seen (components/stage-dancer, lib/motion-scope), so a full-screen window over the room (a game table) or the room
-// made small leaves no timers, redraws or loudness readers running.
+// made small leaves no timers, redraws or loudness readers running; and "Animasyonları azalt" stills the room's
+// Hareketli effects as it does the gifts (components/room/live-room, fx/anim-layer).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -89,5 +90,15 @@ describe('Sahne dansçısının vakti', () => {
     assert.match(dancer, /const bounce = useMemo\(/);
     assert.match(dancer, /transform: bounce,/);
     assert.equal(dancer.match(/hop\.interpolate\(/g)?.length, 3);
+  });
+});
+
+describe('Animasyonları azalt: odadaki Hareketli', () => {
+  test('küçük efektler uçmaz, tam ekranlar sahneye girmez (mikrofondaki resim durağan kalır)', () => {
+    const room = src('components/room/live-room.tsx');
+    assert.match(room, /<AnimLayer[^>]*?off=\{settings\.effectsOff \|\| settings\.reduceMotion\}/);
+    assert.match(room, /const playAnimFx = \([^)]*\) => \{\n\s*if \(!visibleRef\.current \|\| settings\.effectsOff \|\| settings\.reduceMotion\) return;\n/);
+    // The picture on the sender's mic doesn't hang on the layer: it shows, still, with reduced motion.
+    assert.match(room, /subscribeRoom\(id, \(e\) => \{[\s\S]*?react\(e\.fromUserId, a\.name, \{ art: a\.preview_asset/);
   });
 });
