@@ -399,7 +399,7 @@ describe('Ajans asistanı', () => {
     assert.equal((await q("SELECT count(*)::int AS n FROM agency_audit WHERE action LIKE 'assistant.remove_%'"))[0].n >= 8, true, 'her adım denetime yazılır');
   });
 
-  test('teklif reddedilir ya da sahip geri alır: kapanır, yer boşalır, kişiye yeniden teklif gidebilir', async () => {
+  test('teklif reddedilir ya da sahip geri alır: kapanır, yer boşalır; retten sonra gelecek hafta, geri almada haftada en fazla 3 teklif', async () => {
     assert.equal(ok(await owner.get(`/api/agency/assistants?id=${T.id}`)).open, 0, 'başlarken boş yer');
     // The person refuses: the offer closes, the slot is free, nothing is left open on her.
     const offer = ok(await owner.post('/api/agency/assistants/add', { id: T.id, user: a1.id, pct: 30 }), 'teklif').assistant;
@@ -419,10 +419,28 @@ describe('Ajans asistanı', () => {
     assert.deepEqual([row.end_reason, row.ended_by], ['withdrawn', owner.id]);
     refused(await a3.post('/api/agency/assistants/offer/answer', { assistantId: other.id, answer: 'accept' }), 409, 'geri alınan teklif onaylanamaz');
     assert.equal(ok(await owner.get(`/api/agency/assistants?id=${T.id}`)).open, 0, 'geri alma yeri boşaltır');
-    // Neither is an owner's removal: both can be offered again this week, and accept.
-    const again = ok(await owner.post('/api/agency/assistants/add', { id: T.id, user: a1.id, pct: 30 }), 'yeniden teklif').assistant;
+    // A refusal waits until next week, like an owner's removal: the same agency can't ask again at once.
+    const wait = refused(await owner.post('/api/agency/assistants/add', { id: T.id, user: a1.id, pct: 30 }), 409, 'reddeden kişiye aynı hafta yeniden teklif yok');
+    assert.match(wait.error, /reddetti\. Pazartesiden itibaren/);
+    // An offer taken back doesn't wait (a wrong share is fixed at once), but one agency sends one person at most 3 a
+    // week: offer and take back can't flood her with notifications.
+    for (const i of [2, 3]) {
+      const o = ok(await owner.post('/api/agency/assistants/add', { id: T.id, user: a3.id, pct: 30 }), `geri alınan kişiye ${i}. teklif`).assistant;
+      ok(await owner.post('/api/agency/assistants/remove', { id: T.id, assistantId: o.id, ask: true }), `${i}. geri alma`);
+    }
+    const cap = refused(await owner.post('/api/agency/assistants/add', { id: T.id, user: a3.id, pct: 30 }), 409, 'haftada en fazla 3 teklif');
+    assert.match(cap.error, /bu hafta 3 teklif gönderdin\. Pazartesiden itibaren/);
+    const rows = (await q('SELECT count(*)::int AS n FROM agency_assistants WHERE agency_id = $1 AND user_id = $2', [T.id, a3.id]))[0].n;
+    assert.equal(rows, 3, 'geri çevrilen istek satır yazmaz');
+    const free = ok(await owner.get(`/api/agency/assistants?id=${T.id}`), 'liste');
+    assert.deepEqual([free.open, free.canAdd], [0, true], 'yer boş kalır');
+    // Next week (the closed offers moved a week back): both can be offered again, and accept.
+    await q("UPDATE agency_assistants SET assigned_at = assigned_at - interval '7 days', ended_at = ended_at - interval '7 days' WHERE agency_id = $1 AND user_id = ANY($2::uuid[])", [T.id, [a1.id, a3.id]]);
+    const later = ok(await owner.post('/api/agency/assistants/add', { id: T.id, user: a3.id, pct: 30 }), 'gelecek hafta geri alınan kişiye teklif').assistant;
+    ok(await owner.post('/api/agency/assistants/remove', { id: T.id, assistantId: later.id, ask: true }), 'yine geri al');
+    const again = ok(await owner.post('/api/agency/assistants/add', { id: T.id, user: a1.id, pct: 30 }), 'gelecek hafta reddedene yeniden teklif').assistant;
     assert.equal(ok(await a1.post('/api/agency/assistants/offer/answer', { assistantId: again.id, answer: 'accept' })).assistant.active, true);
-    const actions = (await q("SELECT action FROM agency_audit WHERE action IN ('assistant.offer_reject', 'assistant.offer_withdraw')")).map((x) => x.action).sort();
-    assert.deepEqual(actions, ['assistant.offer_reject', 'assistant.offer_withdraw'], 'denetime yazılır');
+    const actions = await q("SELECT action, count(*)::int AS n FROM agency_audit WHERE action IN ('assistant.offer_reject', 'assistant.offer_withdraw') GROUP BY action ORDER BY action");
+    assert.deepEqual(actions.map((x) => [x.action, x.n]), [['assistant.offer_reject', 1], ['assistant.offer_withdraw', 4]], 'denetime yazılır');
   });
 });
