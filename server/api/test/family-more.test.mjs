@@ -16,6 +16,23 @@ const ok = async (p, what) => {
 const topUp = (s, amount = 1000) => ok(call('POST', '/api/wallet/test-topup', { amount, ref: rnd(6) }, s), 'yükleme');
 const overview = (s) => ok(call('GET', '/api/family/overview', null, s), 'özet');
 const task = (o, id) => o.tasks.find((t) => t.id === id);
+/** Waits until `n` of the API's queries whose text contains `text` wait for a lock the test holds. */
+async function lockWaiters(text, n = 1) {
+  for (let i = 0; i < 400; i++) {
+    const r = await h.sql.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND strpos(query, $1) > 0", [text]);
+    if (r.rows[0].n >= n) return;
+    await new Promise((res) => setTimeout(res, 25));
+  }
+  assert.fail(`kilit bekleyen sorgu yok: ${text}`);
+}
+/** A family whose week reached the first chest (Ahşap, 10.000), its member having given the gifts. */
+async function chestReady(name) {
+  const fam = await familyOf(name);
+  await topUp(fam.member.session, 10000);
+  await topUp(fam.member.session, 5000);
+  await ok(call('POST', '/api/gifts/send', { to: fam.lead.user.id, giftId: 'g5', count: 25, place: 'family', ref: rnd(6) }, fam.member.session), 'hediye');
+  return fam;
+}
 
 /** A family with its leader and one member (open join). */
 let easy = null;
@@ -232,6 +249,80 @@ describe('Aile kuralları panelden (Canlı ayarlar)', () => {
       assert.equal((await ok(call('GET', '/api/catalog'), 'katalog')).family.themes.gece, 5);
     } finally {
       await setLive({ family_task_checkin_power: null, family_task_room_goal: null, family_task_chatgift_per: null, family_chest_c1_need: null, family_chest_c1_coins: null, family_chest_min_contribution: null, family_theme_gece_level: null });
+    }
+  });
+});
+
+// A chest opening whose answer was lost is sent again with the same ref (the app's once()). It gets its replay
+// whatever changed since: the checks that can change are a first try's only (CLAUDE.md, money).
+describe('Aile sandığı: tekrar', () => {
+  test('açılmış sandığın tekrarı: hafta ve ayar değişse de, aileden ayrılsa da kendi cevabını alır', async () => {
+    const { lead, member } = await chestReady('Tekrar');
+    const ref = rnd(6);
+    const first = await ok(call('POST', '/api/family/chest', { chest: 'c1', ref }, member.session), 'sandık');
+    assert.deepEqual([first.replay, first.coins], [false, 20]);
+    const coins = (await me(member.session)).coins;
+    try {
+      // As when the week turns before the retry (the family's week below the chest's goal), and the chest's reward
+      // changed meanwhile: the retry is the replay of what was paid.
+      await h.setLive({ family_chest_c1_need: 50_000, family_chest_c1_coins: 35 });
+      const again = await ok(call('POST', '/api/family/chest', { chest: 'c1', ref }, member.session), 'tekrar');
+      assert.deepEqual([again.replay, again.coins, again.user.coins], [true, 20, coins], 'açılan sandığın jetonu');
+      const [st, j] = await call('POST', '/api/family/chest', { chest: 'c1', ref: rnd(6) }, member.session);
+      assert.equal(st, 409, 'yeni deneme kurala bakar');
+      assert.match(j.error, /50\.000/);
+    } finally {
+      await h.setLive({ family_chest_c1_need: null, family_chest_c1_coins: null });
+    }
+    // A ref used for something else (a gift) is no chest's replay.
+    const giftRef = rnd(6);
+    await ok(call('POST', '/api/gifts/send', { to: lead.user.id, giftId: 'g1', count: 1, ref: giftRef }, member.session), 'hediye');
+    const [gst, gj] = await call('POST', '/api/family/chest', { chest: 'c1', ref: giftRef }, member.session);
+    assert.deepEqual([gst, gj.error], [409, 'Geçersiz istek kimliği']);
+    const before = (await me(member.session)).coins;
+    // Out of the family now: the retry is still its replay; a new try is refused.
+    await ok(call('POST', '/api/family/leave', {}, member.session), 'ayrıl');
+    const out = await ok(call('POST', '/api/family/chest', { chest: 'c1', ref }, member.session), 'ayrıldıktan sonra tekrar');
+    assert.deepEqual([out.replay, out.coins], [true, 20]);
+    assert.equal((await call('POST', '/api/family/chest', { chest: 'c1', ref: rnd(6) }, member.session))[0], 403);
+    assert.equal((await me(member.session)).coins, before, 'tekrarlar jeton vermez');
+  });
+
+  test('kontroller sürerken aileden ayrılan: sunucu hatası değil 403, jeton yok', async () => {
+    const { member } = await chestReady('Yarış');
+    const before = (await me(member.session)).coins;
+    // The opening stops in its checks (the overview reads this week's claims) while the member leaves.
+    const c = await h.sql.connect();
+    let res;
+    try {
+      await c.query('BEGIN');
+      await c.query('LOCK TABLE family_chest_claims IN ACCESS EXCLUSIVE MODE');
+      const pending = call('POST', '/api/family/chest', { chest: 'c1', ref: rnd(6) }, member.session);
+      await lockWaiters('FROM family_chest_claims WHERE user_id = $1 AND week = $2');
+      await ok(call('POST', '/api/family/leave', {}, member.session), 'ayrıl');
+      await c.query('COMMIT');
+      res = await pending;
+    } finally {
+      c.release();
+    }
+    assert.deepEqual([res[0], res[1].error], [403, 'Bir ailede değilsin'], JSON.stringify(res[1]));
+    assert.equal((await me(member.session)).coins, before);
+    assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM family_chest_claims WHERE user_id = $1', [member.user.id])).rows[0].n, 0);
+  });
+
+  test('Aile Hazinesi açılınca: eski sandığın tekrarı yine kendi cevabını alır, yeni deneme "güncelle"', async () => {
+    const { member } = await chestReady('Hazine Tekrar');
+    const ref = rnd(6);
+    await ok(call('POST', '/api/family/chest', { chest: 'c1', ref }, member.session), 'sandık');
+    // Last in this file: nothing after it runs with Aile gelişimi once on.
+    await h.setLive({ family_growth_on: 1, family_eco_on: 1 });
+    try {
+      const again = await ok(call('POST', '/api/family/chest', { chest: 'c1', ref }, member.session), 'tekrar');
+      assert.deepEqual([again.replay, again.coins], [true, 20]);
+      const [st, j] = await call('POST', '/api/family/chest', { chest: 'c2', ref: rnd(6) }, member.session);
+      assert.deepEqual([st, j.code], [409, 'update_required']);
+    } finally {
+      await h.setLive({ family_growth_on: null, family_eco_on: null });
     }
   });
 });

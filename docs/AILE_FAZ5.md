@@ -20,7 +20,8 @@ sandığa basmadan önce içinden ne çıkacağı görünür. Puan yetmezse ya d
 harcanmaz. Hazine para değildir: kimseye aktarılmaz, jetona ya da elmasa dönmez.
 
 **Eski sandıklar kapanır (sizin 2 numaralı kararınız).** Anahtar açılınca ödül jetonu veren eski haftalık sandıklar
-listelenmez; eski uygulama açmaya çalışırsa "Uygulamayı güncelle" cevabı alır, jeton verilmez.
+listelenmez; eski uygulama açmaya çalışırsa "Uygulamayı güncelle" cevabı alır, jeton verilmez. Anahtardan önce açılmış
+bir sandığın cevabı kaybolup istek yeniden gelirse o açılışın cevabını alır (jeton ikinci kez verilmez).
 
 **Koleksiyon.** Ailenin parçaları (rozet, çerçeve, sohbet teması, madalya) ve kişinin parçaları (unvan, madalya).
 Nereden gelir: aile seviyesi (Lv.2 rozet, Lv.3 ve Lv.6 çerçeve, Lv.4 ve Lv.8 sohbet teması, Lv.10 Hanedan rozeti),
