@@ -74,6 +74,7 @@ import { shareCsv } from '@/lib/share-file';
 import { NoAccess } from '@/components/no-access';
 import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
+import { liveRules } from '@/lib/live/catalog-live';
 import { useApp } from '@/store';
 import { colors, fonts, semantic, space } from '@/theme';
 
@@ -453,7 +454,7 @@ function Streamers({ c }: { c: Ctx }) {
   const title = `${c.o.agency.name} yayıncı kazançları (${fmtDate(new Date().toISOString())})`;
   const send = async (rows: Streamer[], how: 'share' | 'mail') => {
     if (!rows.length) return showAlert('Gönderilecek kayıt yok', 'Bu listede henüz yayıncı yok.');
-    const csv = earningsCsv(rows);
+    const csv = earningsCsv(rows, liveRules().diamondsPerUsd);
     if (how === 'share') return void shareCsv(`yayinci-kazanclari-${new Date().toISOString().slice(0, 10)}.csv`, title, csv);
     const url = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(csv)}`;
     // Very long lists don't fit in a mail link: those go through the share sheet (any mail app is there too).
@@ -573,7 +574,7 @@ function WeekStreamers({ c }: { c: Ctx }) {
       title="Yayıncılar · bu hafta"
       right={
         c.can('reports.export') && q.data ? (
-          <Button title="Haftalık Rapor" variant="ghost" small icon="document-text-outline" onPress={() => q.data && (q.data.length ? void shareCsv(`yayinci-kazanclari-${new Date().toISOString().slice(0, 10)}.csv`, `${c.o.agency.name} haftalık rapor`, earningsCsv(q.data)) : showAlert('Gönderilecek kayıt yok', 'Henüz yayıncı yok.'))} />
+          <Button title="Haftalık Rapor" variant="ghost" small icon="document-text-outline" onPress={() => q.data && (q.data.length ? void shareCsv(`yayinci-kazanclari-${new Date().toISOString().slice(0, 10)}.csv`, `${c.o.agency.name} haftalık rapor`, earningsCsv(q.data, liveRules().diamondsPerUsd)) : showAlert('Gönderilecek kayıt yok', 'Henüz yayıncı yok.'))} />
         ) : undefined
       }
     >

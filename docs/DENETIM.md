@@ -224,6 +224,9 @@ Bu kez Android'de (bilgisayardaki sanal telefonda) ölçüldü. Bulunanlar ve ya
   sayfası bundan ayrı: onlar arkada da çalışır.
 - **Sayı yazmak pahalıydı.** Telefonda bir fiyatı "1.999" diye yazdırmak yaklaşık 1 ms sürüyordu; bir hediye kutusunda
   onlarcası var. Türkçe sayı ve harf yazımı artık uygulamanın içinde (`lib/fast-tr.ts`; sonuç birebir aynı, testi var).
+  Küsuratlı sayılar (ajans ekranlarının elmas, USD ve yüzde yazımı) bu yoldan geçmiyordu: Yayıncılar listesi satır başına
+  üç tane yazdığı için 200 yayıncılı ajansta her dokunuşta hesapça 0,6 saniye kadar takılabiliyordu (telefonda
+  ölçülmedi). Onlar da artık uygulamanın içinde yazılıyor (`fast-tr-core.ts` `decimalTr`, 5 Aralık 2026).
 - **Ses dalgaları:** çizim kitaplığındaki bir hata yüzünden her dalga hiç durmadan çiziliyordu (`fx/step-path.native.ts`).
   Beş klasik dalga artık hafif resimlerle; çok kişi konuşunca dalgaların adımı seyrekleşir.
 - **Koltuklar, hediye kutusu, hediye gösterileri, profil fotoğrafı:** yalnız kendi değeri değişince çizilir.

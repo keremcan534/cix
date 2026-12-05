@@ -52,8 +52,11 @@ kesilmez, platform tarafından ayrıca ödenir. Mevcut %40 kuralı bu matrah üz
 Hangi gelir türlerinin matraha girdiği merkezin `income_types` ayarıdır (varsayılan: hediye, şans hediyesi ve iade
 dahil; kampanya, bonus, görev ödülü, diğer hariç). İade negatif matrahtır ve komisyonu aynı oranlarla geri alır.
 
-**Kur:** 1.000 elmas = 1 USD (sahiplerin kararı, sabit) (`DIAMONDS_PER_USD`). Tutarlar sunucuda tam sayı olarak 1/10.000 elmas biriminde
-hesaplanır, veritabanında `numeric(20,4)` elmas olarak tutulur.
+**Kur:** 1.000 elmas = 1 USD (sahiplerin kararı, 24 Kasım 2026). Değer Canlı ayarlar › `diamonds_per_usd`'den gelir;
+sunucu ödemeyi bu değerle yazar. Ajans ekranlarındaki USD ve Yayıncılar listesinden paylaşılan tablo (CSV / E-postayla
+gönder / Haftalık Rapor) aynı değeri kullanır. Tablo 5 Aralık 2026'ya kadar eski 5.000 elmas = 1 USD ile yazıyordu
+(USD sütunları 5 kat düşük); bu sürümden önceki APK'lar güncellenene kadar öyle yazmaya devam eder. Tutarlar sunucuda
+tam sayı olarak 1/10.000 elmas biriminde hesaplanır, veritabanında `numeric(20,4)` elmas olarak tutulur.
 
 ## Hiyerarşi
 

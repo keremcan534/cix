@@ -12,6 +12,36 @@ export function wholeTr(n: number): string | null {
   return n < 0 ? `-${out}` : out;
 }
 
+/**
+ * A number with a decimal comma ("1.234,5"), as `n.toLocaleString('tr-TR', { minimumFractionDigits: min,
+ * maximumFractionDigits: max })` writes it; null for what the system should write. lib/fast-tr only takes over calls
+ * without options, so screens that write decimals (the agency panels' diamonds and USD) call this themselves.
+ */
+export function decimalTr(n: number, max: number, min = 0): string | null {
+  if (!Number.isFinite(n) || Object.is(n, -0) || Math.abs(n) >= 1e15) return null;
+  if (!Number.isInteger(max) || !Number.isInteger(min) || min < 0 || max < min || max > 20) return null;
+  // The system rounds the shortest decimal that reads back as n (1.005 is "1,01", where toFixed says 1.00), half away
+  // from zero; a negative that rounds to 0 keeps its "-", as there.
+  let s = String(Math.abs(n));
+  if (s.includes('e')) {
+    // Below a millionth (written "1e-7"): no digit shows with up to 5 decimals; the system writes the rest.
+    if (max > 5) return null;
+    s = '0';
+  }
+  const [w, f = ''] = s.split('.');
+  let digits = w + f.slice(0, max).padEnd(max, '0');
+  if (f.length > max && f[max] >= '5') {
+    let i = digits.length - 1;
+    while (i >= 0 && digits[i] === '9') i--;
+    digits = i < 0 ? `1${'0'.repeat(digits.length)}` : `${digits.slice(0, i)}${Number(digits[i]) + 1}${'0'.repeat(digits.length - i - 1)}`;
+  }
+  const whole = wholeTr(Number(digits.slice(0, digits.length - max) || '0'));
+  if (whole === null) return null;
+  let frac = digits.slice(digits.length - max);
+  while (frac.length > min && frac.endsWith('0')) frac = frac.slice(0, -1);
+  return `${n < 0 ? '-' : ''}${whole}${frac ? `,${frac}` : ''}`;
+}
+
 /** Turkish has two i's: "i" is "İ" in capitals and "ı" is "I". */
 export const upperTr = (s: string) => s.replace(/i/g, 'İ').toUpperCase();
 export const lowerTr = (s: string) => s.replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase();

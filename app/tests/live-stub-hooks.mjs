@@ -16,6 +16,7 @@ const STUBS = {
   // The app's 'change' listeners are kept: globalThis.__appState.change('active') brings it back to the front.
   'react-native': `
     export const Platform = { OS: 'android', select: (o) => o.android ?? o.default };
+    export const Alert = { alert: (...a) => void (globalThis.__alerts ??= []).push(a) };
     const A = (globalThis.__appState ??= { listeners: new Set() });
     A.change = (state) => [...A.listeners].forEach((l) => l(state));
     export const AppState = {
