@@ -41,9 +41,19 @@ export const fcmOn = () => !!ACCOUNT;
 const FCM_BASE = env.FCM_URL ?? 'https://fcm.googleapis.com';
 
 let access = null;
-/** An OAuth access token for Firebase messaging from the service account (a signed JWT), reused until near its end. */
-async function accessToken() {
-  if (access && access.until > Date.now() + 60_000) return access.token;
+let asking = null;
+/**
+ * An OAuth access token for Firebase messaging from the service account (a signed JWT), reused until near its end.
+ * Phones sent to at once wait for the same request rather than each asking Google.
+ */
+function accessToken() {
+  if (access && access.until > Date.now() + 60_000) return Promise.resolve(access.token);
+  asking ??= newAccessToken().finally(() => {
+    asking = null;
+  });
+  return asking;
+}
+async function newAccessToken() {
   const tokenUri = typeof ACCOUNT.token_uri === 'string' && ACCOUNT.token_uri ? ACCOUNT.token_uri : 'https://oauth2.googleapis.com/token';
   const now = Math.floor(Date.now() / 1000);
   const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -86,38 +96,86 @@ export function fcmMessage(token, { title, body, data = {} }) {
   };
 }
 
-/** Sends to Firebase tokens one by one; tokens Firebase no longer knows are deleted. */
-async function sendFcm(tokens, n) {
-  const gone = [];
-  for (const token of tokens) {
-    const res = await fetch(`${FCM_BASE}/v1/projects/${encodeURIComponent(ACCOUNT.project_id)}/messages:send`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${await accessToken()}` },
-      body: JSON.stringify(fcmMessage(token, n)),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (res.ok) continue;
-    const j = await res.json().catch(() => ({}));
-    const codes = (j.error?.details ?? []).map((d) => d?.errorCode);
-    // INVALID_ARGUMENT can be about the message rather than the phone, so it never deletes a token.
-    if (res.status === 404 || codes.includes('UNREGISTERED')) gone.push(token);
-    else if (res.status === 401) access = null;
-    else console.error('firebase push', res.status);
+/**
+ * POSTs JSON and reads the answer ({} when it isn't JSON). A connection lost before the answer (reset, refused) is
+ * tried once more; a timeout is not, as the service may already have the message. Throws when the send failed.
+ */
+async function post(url, headers, body) {
+  for (let tries = 1; ; tries++) {
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body, signal: AbortSignal.timeout(10_000) });
+      return { res, j: await res.json().catch(() => ({})) };
+    } catch (e) {
+      if (tries >= 2 || e?.name === 'TimeoutError') throw e;
+    }
   }
+}
+const failure = (e) => (e?.name === 'TimeoutError' ? 'timeout' : 'network');
+
+// Firebase takes one phone per request: this many go at once, so a room's 5,000 followers hear of it in seconds
+// rather than one request after another.
+const FCM_PARALLEL = 16;
+
+/**
+ * Sends to Firebase tokens, FCM_PARALLEL at a time; tokens Firebase no longer knows are deleted. A phone whose
+ * request fails is counted (one log line at the end) and the others still get theirs.
+ */
+async function sendFcm(tokens, n) {
+  const url = `${FCM_BASE}/v1/projects/${encodeURIComponent(ACCOUNT.project_id)}/messages:send`;
+  const gone = [];
+  const failed = {};
+  let next = 0;
+  let noAccess = null;
+  const sender = async () => {
+    while (next < tokens.length && !noAccess) {
+      const token = tokens[next++];
+      let bearer;
+      try {
+        bearer = await accessToken();
+      } catch (e) {
+        // No phone can be reached without it: stop instead of asking Google again for each one.
+        noAccess = e;
+        return;
+      }
+      let why;
+      try {
+        const { res, j } = await post(url, { authorization: `Bearer ${bearer}` }, JSON.stringify(fcmMessage(token, n)));
+        if (res.ok) continue;
+        const codes = (j.error?.details ?? []).map((d) => d?.errorCode);
+        // INVALID_ARGUMENT can be about the message rather than the phone, so it never deletes a token.
+        if (res.status === 404 || codes.includes('UNREGISTERED')) {
+          gone.push(token);
+          continue;
+        }
+        if (res.status === 401) access = null;
+        why = res.status;
+      } catch (e) {
+        why = failure(e);
+      }
+      failed[why] = (failed[why] ?? 0) + 1;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(FCM_PARALLEL, tokens.length) }, sender));
   if (gone.length) await db.query('DELETE FROM push_tokens WHERE token = ANY($1::text[])', [gone]);
+  if (Object.keys(failed).length) console.error('firebase push failed', JSON.stringify(failed), `of ${tokens.length}`);
+  if (noAccess) throw noAccess;
 }
 
-/** Sends to Expo tokens in batches of 100; tokens Expo reports as unregistered are deleted. */
+/** Sends to Expo tokens in batches of 100; tokens Expo reports as unregistered are deleted. A failed batch doesn't stop the next. */
 async function sendExpo(tokens, { title, body, data }) {
   for (let i = 0; i < tokens.length; i += 100) {
     const batch = tokens.slice(i, i + 100);
-    const res = await fetch(URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json', ...(env.EXPO_ACCESS_TOKEN ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}) },
-      body: JSON.stringify(batch.map((to) => ({ to, title, body: short(body), data, sound: 'default', priority: 'high' }))),
-      signal: AbortSignal.timeout(10_000),
-    });
-    const j = await res.json().catch(() => ({}));
+    let j;
+    try {
+      ({ j } = await post(
+        URL,
+        { accept: 'application/json', ...(env.EXPO_ACCESS_TOKEN ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}) },
+        JSON.stringify(batch.map((to) => ({ to, title, body: short(body), data, sound: 'default', priority: 'high' }))),
+      ));
+    } catch (e) {
+      console.error('expo push failed', failure(e), `${batch.length} of ${tokens.length}`);
+      continue;
+    }
     const gone = (j.data ?? []).map((t, k) => (t.status === 'error' && t.details?.error === 'DeviceNotRegistered' ? batch[k] : null)).filter(Boolean);
     if (gone.length) await db.query('DELETE FROM push_tokens WHERE token = ANY($1::text[])', [gone]);
   }
