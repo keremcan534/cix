@@ -213,7 +213,8 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - Abonelik: hangi paket görünür, etiketi, uygulamada yazan fiyat.
   - Rütbe: kademe adı, fiyatı ve günü. Değişen kademe gösterilen fiyat ve günle alınır.
   - Seviye sayfası: Cömertlik ve Yankı puanları, grup adları; seviye düşmesi açıksa kuralı yazar.
-- **Eski APK'lar:** seviyeyi kendi içindeki eşiklerle gösterir; sunucunun denetimleri herkes için ayara uyar. Panelde değişmiş Rütbe kademesini eski APK alamaz, "uygulamayı güncelle" görür.
+  - Oda seviyesi (5 Aralık 2026'dan sonraki APK): Seviye ayarları › Oda'daki XP'ler. Oda ayarlarındaki "Oda seviyesi" satırı ("Lv.N için X XP daha" ve çubuğu) ve Oda Seviyesi ekranının kartları ("Gereken XP", "Sonraki seviye için", "Bu seviye için … XP daha") panelin eşikleriyle hesaplar; aynı sayfadaki oda istatistikleri kartıyla artık aynı sayıyı söyler. Önceden bunlar APK'nın içindeki tabloyla hesaplanıyordu: panelde eşik değişince oda Lv.2'yken "7.000 XP daha" ya da dolu çubuk ve "0 XP" görünebiliyordu.
+- **Eski APK'lar:** seviyeyi kendi içindeki eşiklerle gösterir; sunucunun denetimleri herkes için ayara uyar. Panelde değişmiş Rütbe kademesini eski APK alamaz, "uygulamayı güncelle" görür. Oda seviyesinin kendisi (Lv.N) eski APK'da da sunucudan gelir; yalnız "kaç XP kaldı" çubuğu ve seviye kartlarındaki XP sayıları APK'nın içindeki tabloyla kalır.
 - Ayrıntı: [`SEVIYE_AYARLARI.md`](SEVIYE_AYARLARI.md).
 
 ## Oda roketi (yeni APK)

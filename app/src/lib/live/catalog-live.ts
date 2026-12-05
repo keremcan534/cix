@@ -396,8 +396,10 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
     // And one from before Profil izleri (no marks): Kaka and Su would stay off its shelf until it was old.
     // And one from before the mark kinds (marks without kinds): an uploaded overlay would wait until it was old.
     // And one from before the rooms' backgrounds (no roomBgs): a background the panel added would wait until it was old.
+    // And one whose levels came before the room thresholds (no room): the room level screens would count with the
+    // compiled table until it was old.
     fetchedAt:
-      'fx' in r && 'shelf' in r && 'levels' in r && 'shop' in r && (r.shop === null || 'seats' in obj(r.shop)) && 'marks' in r && (r.marks === null || 'kinds' in obj(r.marks)) && 'roomBgs' in r && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt)
+      'fx' in r && 'shelf' in r && 'levels' in r && (r.levels === null || 'room' in obj(r.levels)) && 'shop' in r && (r.shop === null || 'seats' in obj(r.shop)) && 'marks' in r && (r.marks === null || 'kinds' in obj(r.marks)) && 'roomBgs' in r && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt)
         ? r.fetchedAt
         : 0,
   };

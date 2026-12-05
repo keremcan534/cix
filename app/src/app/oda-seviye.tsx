@@ -4,8 +4,9 @@
 // ribbon, its name, the XP it takes and where the room stands against it; then its people, admins, DJs and mics, what
 // it opens and what the levels before gave, and how a room rises. The room's own level is where the screen opens, its
 // badge is marked on the strip and every card says it, so it never reads as the level in view. Colours: one place
-// (lib/room-level-theme). Numbers: the rules the server applies (lib/room-level-perks, lib/room-level-live); nothing
-// here changes one. Opened from the room card and the room's settings: /oda-seviye?level=&xp=&title=&cover=&id=
+// (lib/room-level-theme). Numbers: the rules the server applies (lib/room-level-perks, lib/room-level-live) and the XP
+// each level starts at as Seviye ayarları › Oda set it (lib/levels-live-core roomTableOf); nothing here changes one.
+// Opened from the room card and the room's settings: /oda-seviye?level=&xp=&title=&cover=&id=
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams } from 'expo-router';
@@ -18,12 +19,15 @@ import { SwipeSteps } from '@/lib/swipe-steps';
 import { Text } from '@/components/text';
 import { ROOM_XP_THRESHOLDS } from '@/data/catalog';
 import { goBack } from '@/lib/nav';
+import { roomTableOf } from '@/lib/levels-live-core';
+import { useLevels } from '@/lib/live/levels-live';
 import { ROOM_XP_HOWTO, roomLevelGrows, roomLevelRows, roomLevelStanding, roomPerksBefore, type RoomLevelRow } from '@/lib/room-level-perks';
 import { liveRoomLevelRules } from '@/lib/room-level-live';
 import { LEVEL_TEXT, levelPalette, roomLevelTheme, type RoomLevelTheme } from '@/lib/room-level-theme';
 import { useSettings } from '@/store';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
+// The app has a badge and numbers for each of these levels; the server's thresholds come in as many (levels-live-core).
 const MAX = ROOM_XP_THRESHOLDS.length;
 /** The time now, for the carousel's taps (outside the screen: a render never reads it). */
 const clock = () => Date.now();
@@ -41,7 +45,8 @@ export default function RoomLevelScreen() {
   // Someone else's room may not send its XP (null): no amount and no progress is shown then.
   const given = num(p.xp || undefined, -1);
   const xp = given < 0 ? null : given;
-  const rows = roomLevelRows(liveRoomLevelRules());
+  const table = roomTableOf(useLevels());
+  const rows = roomLevelRows(liveRoomLevelRules(), table);
   const [index, setIndex] = useState(level - 1);
   const row = rows[index];
   const th = roomLevelTheme(row.level);
@@ -157,7 +162,7 @@ export default function RoomLevelScreen() {
               scrollEventThrottle={Platform.OS === 'web' ? 32 : undefined}
             >
               {rows.map((r, i) => (
-                <LevelCard key={r.level} row={r} width={cardW} myLevel={level} xp={xp} selected={i === index} onPress={() => go(i)} />
+                <LevelCard key={r.level} row={r} table={table} width={cardW} myLevel={level} xp={xp} selected={i === index} onPress={() => go(i)} />
               ))}
             </ScrollView>
             <Arrow side="left" disabled={index === 0} color={th.accent} line={pal.line} onPress={() => go((i) => i - 1)} />
@@ -238,10 +243,10 @@ export default function RoomLevelScreen() {
  * A level's card, in its own colour: its badge on its ribbon, its name, the XP it takes, and the room against it (the
  * bar: done, to the next level, or how far to this one).
  */
-function LevelCard({ row, width, myLevel, xp, selected, onPress }: { row: RoomLevelRow; width: number; myLevel: number; xp: number | null; selected: boolean; onPress: () => void }) {
+function LevelCard({ row, table, width, myLevel, xp, selected, onPress }: { row: RoomLevelRow; table: readonly number[]; width: number; myLevel: number; xp: number | null; selected: boolean; onPress: () => void }) {
   const t = roomLevelTheme(row.level);
   const pal = levelPalette(t);
-  const st = roomLevelStanding(row.level, myLevel, xp);
+  const st = roomLevelStanding(row.level, myLevel, xp, table);
   const pct = st.pct === null ? null : Math.round(st.pct * 100);
   const tag = st.kind === 'here' ? 'Odanın seviyesi' : st.kind === 'open' ? 'Açık' : 'Kilitli';
   const tone = st.kind === 'open' ? LEVEL_TEXT.unlocked : LEVEL_TEXT.primary;

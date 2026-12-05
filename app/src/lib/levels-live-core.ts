@@ -3,10 +3,12 @@
 //
 // Every part falls back to the compiled tables on its own: no settings (demo, an older server, a saved copy from an
 // older app), or a part that is malformed, gives the app's values for that part (data/status, data/wealth,
-// data/charm). The pictures, colours and emblems stay the app's; the server says the points, names, prices, days,
-// group ranges, which perk opens where, the level drop rule and the subscription plans shown. The server checks every
-// gate again (gifts, shop, Anlar…); this only keeps the screens in step with it.
+// data/charm, data/catalog). The pictures, colours and emblems stay the app's; the server says the points, names,
+// prices, days, group ranges, which perk opens where, the level drop rule, the subscription plans shown and the XP each
+// room level starts at. The server checks every gate again (gifts, shop, Anlar…); this only keeps the screens in step
+// with it.
 import type { ArtName } from '@/components/Art';
+import { ROOM_XP_THRESHOLDS } from '@/data/catalog';
 import { CHARM_TIERS, CHARM_XP } from '@/data/charm';
 import { NOBLE_DAYS, NOBLE_SHOWN, NOBLE_TIERS, nobleDefaultPlans, type NobleRight, SVIP_LEVELS, SVIP_SHOWN, VIP_COMPARE, VIP_PERKS, VIP_PLANS, type ShownRight } from '@/data/status';
 import { WEALTH_TIERS, WEALTH_XP, levelFromTable, type LevelTier } from '@/data/wealth';
@@ -24,6 +26,8 @@ export type LiveLevels = {
   wealth: { points: number[]; groups: { from: number; to: number; name: string }[]; perks: PerkAt[]; decay: LevelDecay | null } | null;
   charm: { points: number[]; groups: { from: number; to: number; name: string }[]; perks: PerkAt[]; decay: LevelDecay | null } | null;
   sub: { plans: { productId: string; days: number; label: string; tl: number; was: number }[]; perks: PerkAt[] } | null;
+  /** Seviye ayarları › Oda: the XP each room level starts at, Lv.1 (0) to Lv.15 (absent from a server before 4 Dec 2026). */
+  room: { points: number[] } | null;
 };
 
 // --- Reading the server's answer ------------------------------------------------------------------------------
@@ -124,6 +128,14 @@ function subOf(x: unknown): LiveLevels['sub'] {
   return plans.length ? { plans, perks: perksOf(r.perks, 1) } : null;
 }
 
+/** The room levels' XP: as many as the app has levels for (each has its badge and numbers), Lv.1 at 0, each above the last. */
+function roomOf(x: unknown): LiveLevels['room'] {
+  const r = obj(x);
+  if (!Array.isArray(r.points) || r.points.length !== ROOM_XP_THRESHOLDS.length) return null;
+  const points = r.points.map((p) => int(p, 0, POINTS_MAX));
+  return points.some((p) => p === null) || !growing(points as number[], true) ? null : { points: points as number[] };
+}
+
 /** GET /api/catalog `levels` (levels=1); null when there is none or it isn't an object. Each part null when malformed. */
 export function parseLiveLevels(raw: unknown): LiveLevels | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -135,6 +147,7 @@ export function parseLiveLevels(raw: unknown): LiveLevels | null {
     wealth: curveOf(r.wealth),
     charm: curveOf(r.charm),
     sub: subOf(r.sub),
+    room: roomOf(r.room),
   };
 }
 
@@ -155,6 +168,11 @@ export const wealthTableOf = (l: LiveLevels | null) => l?.wealth?.points ?? WEAL
 export const charmTableOf = (l: LiveLevels | null) => l?.charm?.points ?? CHARM_XP;
 export const wealthLevelFor = (l: LiveLevels | null, xp: number) => levelFromTable(wealthTableOf(l), xp);
 export const charmLevelFor = (l: LiveLevels | null, xp: number) => levelFromTable(charmTableOf(l), xp);
+/**
+ * Oda Lv.1–15 thresholds, as the server levels rooms by them (lib/room-level-perks takes them; an older server: the
+ * app's). A server room's level itself always comes from the server.
+ */
+export const roomTableOf = (l: LiveLevels | null): readonly number[] => l?.room?.points ?? ROOM_XP_THRESHOLDS;
 /** The level groups (Kuvars Lv.0–4, …): the server's ranges and names with the app's colours and emblems in order. */
 export function tiersOf(l: LiveLevels | null, system: 'wealth' | 'charm'): LevelTier[] {
   const compiled = system === 'wealth' ? WEALTH_TIERS : CHARM_TIERS;

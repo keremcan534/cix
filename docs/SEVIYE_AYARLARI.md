@@ -46,6 +46,7 @@ Hepsi kodda sabit: eşikler hem uygulamada hem sunucuda var, testler ikisinin ay
 | Cömertlik | Her seviyenin puanı, grup adları | Aynı | Var |
 | Yankı | Her seviyenin puanı, grup adları | Aynı | Var |
 | Abonelik | Hangi paket görünür, etiketi ("En çok tercih edilen"), uygulamada yazan fiyat | Aynı | Yok (süreyle biter) |
+| Oda (4 Aralık 2026) | Lv.1–15'in başladığı XP (Lv.1 her zaman 0); seviyede açılanlar burada değil (odaların kuralları, Canlı ayarlar) | Yok | Yok (eşik yükselince altında kalan oda düşer; panel kaydetmeden önce kaç oda olduğunu söyler) |
 
 Abonelikte **ödenen fiyatı mağaza belirler** (Play Console / App Store Connect). Panelden değişmez. Panelde yazan fiyat yalnız uygulamada gösterilir; mağazadakiyle aynı tutulmalı.
 
@@ -131,6 +132,7 @@ Nasıl işler:
 - **Eski APK'lar** ayarları istemez ve kendi içindeki eşiklerle gösterir. Eşik değişirse kişinin kendi telefonunda gördüğü seviye bir süre sunucununkinden farklı olabilir. Sunucunun denetimleri (hediye kilidi, sessiz ziyaret, Anlar) herkes için yeni ayara göre çalışır.
   - Panel eşik değişirken bunu söyler.
   - Yeni APK yayıldıktan sonra Canlı ayarlar'daki "en düşük sürüm" yükseltilerek eski APK'lar güncellemeye yönlendirilir.
+- **Oda eşikleri:** Odanın seviyesini (Lv.N) her zaman sunucu söyler, eski APK'da da. 5 Aralık 2026'dan sonraki APK, oda ayarlarındaki "Oda seviyesi" satırını ("Lv.N için X XP daha", çubuk) ve Oda Seviyesi ekranının kartlarını da panelin eşikleriyle (katalogdaki `levels.room.points`) çizer; bozuk ya da eksik gelirse kendi tablosuna döner. Daha eski APK'lar bu satırda ve kartlarda kendi içindeki eşikleri yazar: panelde eşik değişince "kaç XP kaldı" orada yanlış görünür (ör. Lv.2'yi 5.000'den 8.000'e çıkarınca 6.000 XP'lik Lv.1 oda dolu çubuk ve "0 XP" görür). Seviye, kilitler ve haklar etkilenmez.
 - **Rütbe fiyatı ve günü (para kuralı):** Kimse gördüğünden farklı bir fiyat ya da gün için ödemez.
   - Yeni uygulama gösterdiği fiyatı ve günü gönderir; biri değiştiyse `409 price_changed` döner (yenisi gelir), jeton düşmez.
   - Eski APK kendi içindeki kademeyi gösterir. Panelde adı, fiyatı ya da günü değişmiş kademeyi almak isteyince `update_required` alır ("uygulamayı güncelle"), jeton düşmez.

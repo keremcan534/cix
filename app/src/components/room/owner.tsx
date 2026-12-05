@@ -23,7 +23,6 @@ import {
   MIC_COUNT_OPTIONS,
   ROOM_THEMES,
   ROOM_TYPES,
-  ROOM_XP_THRESHOLDS,
   adminCapacity,
   roomIdText,
   roomThemeInfo,
@@ -37,6 +36,8 @@ import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel } from '@/lib/live/catalog-live';
 import { roomLevelProgress } from '@/lib/room-level-perks';
+import { roomTableOf } from '@/lib/levels-live-core';
+import { useLevels } from '@/lib/live/levels-live';
 import { CONTACT_TITLE, contactRefusal, refusalTitle } from '@/lib/contact-filter';
 import * as api from '@/lib/api';
 import type { ServerOwnerStats } from '@/lib/api';
@@ -213,10 +214,12 @@ const Section = ({ title }: { title: string }) => <Text style={styles.section}>{
 
 /**
  * Oda seviyesi as a row (owners, 29 Nov 2026: the level tile became a row that opens its own screen, app/oda-seviye,
- * with the levels to swipe through): the badge, the level, how far to the next one.
+ * with the levels to swipe through): the badge, the level, how far to the next one (by Seviye ayarları › Oda's XP, as
+ * the server levels the room and as the stats card below counts).
  */
 export function RoomLevelRow({ level, xp, onPress }: { level: number; xp: number | null; onPress: () => void }) {
-  const p = roomLevelProgress(xp ?? ROOM_XP_THRESHOLDS[level - 1], level);
+  const table = roomTableOf(useLevels());
+  const p = roomLevelProgress(xp ?? table[level - 1] ?? 0, level, table);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Oda seviyesi Lv.${level}, seviyeleri gör`}>
       <LinearGradient colors={['#3B1747', '#231031']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.levelRowCard}>
