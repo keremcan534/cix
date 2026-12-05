@@ -42,8 +42,10 @@
 >   Uygulama: Yayıncı Merkezi'nde "Haftalık bonus" kartı (bu haftaki kazanç, ulaşılan bonus, sonraki bareme kalan).
 >   Eski uygulamalar kartı göstermez; bonus onlara da yüklenir ve bildirim gider.
 > - **Bonus alt sınırı (3 Aralık 2026):** Bonus için o hafta **en az 10.000 elmas (10 USD)** kazanmak gerekir. Sınır
->   sabittir (`HOST_BONUS_MIN`): panelden daha düşük barem kaydedilemez, önceden kaydedilmişi de ödemez. Barem tablosu
->   sahiplerin tablosuyla birebir aynıdır (12 barem). Uygulamadaki kartta kural ve "Bonus tablosu" (elmas ve $) görünür.
+>   sabittir (`HOST_BONUS_MIN`): panelden daha düşük barem kaydedilemez, önceden kaydedilmişi de ödemez. Sınırdan önce
+>   kaydedilmiş ayar geçerli kalır (açık / kapalı seçimi ve diğer baremleri); yalnız sınırın altındaki baremi ödemez,
+>   sahiplerin tablosuna dönmez (5 Aralık 2026 düzeltmesi). Barem tablosu sahiplerin tablosuyla birebir aynıdır
+>   (12 barem). Uygulamadaki kartta kural ve "Bonus tablosu" (elmas ve $) görünür.
 > - **Ajans seviyeleri (24 Kasım 2026):** ajans komisyonu haftalık seviyeden: %35 (Gönül Bağı) … %100 (Elmas,
 >   1.500.000 elmas); seviye 1 ve üstü için 20 aktif yayıncı (haftada 10 USD); yeni ajans ilk 4 hafta %50; üst ajans
 >   fark almaz. Aday ajans kuralı ve aylık ceza kalktı. Pasif yayıncı 60 günde düşer, dönünce 3 günü var. Ayrıntı:
