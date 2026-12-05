@@ -121,3 +121,12 @@ and `server/api/test/app-words.test.mjs` enforce it.
   `freezeOnBlur`, so every screen behind the room redrew on each gift: screens left behind use `HoldApp`. Decorative loops go
   on the shared clock (`lib/beat.ts`), never their own `Animated.loop`; Skia's `usePathValue` redraws every frame
   (`fx/step-path.native.ts` instead); `toLocaleString('tr-TR')` costs about 1 ms on Hermes (`lib/fast-tr.ts`).
+- Prepared statements (Dec 2026, `docs/YUK_TESTI.md` › Hazır sorgular): `core.mjs` sends every text with values as a named
+  statement, and Postgres keeps a generic plan for it; planning had been most of the database's work. A generic plan is
+  made for no value: a query on a big table whose best plan depends on the person (a host's gifts, a much-followed
+  account, ORs across columns, time ranges) can get thousands of times slower for the busiest accounts. Such a query
+  carries `PLAN_PER_CALL` (listed in `test/plan-per-call.test.mjs`); measure new ones on skewed data with
+  `server/infra/loadtest/plan-audit/`. JIT is off on the API's connections (`PG_JIT`).
+- Many fixes at once (Dec 2026): units fixed in parallel worktrees collided on migration numbers (the default branch
+  took 214–215 meanwhile), on one shared test stub (two `react` stand-ins, the second silently replacing the first) and
+  on the same long docs lines. Before merging, fetch the default branch and renumber unapplied migrations after its own.

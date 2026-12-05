@@ -194,6 +194,61 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
 3. **Uçtan uca testler ve gece kontrolü** (Sonra).
 4. Sizden gelecek hesaplar geldikçe: Sentry, analitik, push, görsel moderasyon bağlantıları.
 
+## Hata ve hız taraması (5 Aralık 2026)
+
+Sunucunun ve uygulamanın 18 bölümü tek tek okundu: 128 aday bulgu çıktı. Her biri önce bir testle kanıtlandı (test eski
+kodda düştü, yenide geçti), sonra düzeltildi, sonra ayrı bir gözden geçirmeden geçti. 124'ü düzeltildi, 3'ü başka
+düzeltmelerin içinde çözüldü, 1'i gerçek çıkmadı.
+
+- **Sunucu hızı:** Sık sorgular artık bir kez hazırlanıyor; yük testinde veritabanının işlemci süresi %64 azaldı.
+  Çok yoğun hesaplarda yavaşlayan 62 sorgu ayrıca ölçülüp işaretlendi. Ban kontrolü, oda listesi, susturma listesi,
+  Anlar › Önerilen, profil, aile, ilişki ve etkinlik sayımları büyüyen tabloları baştan okumuyor. Ayrıntı ve
+  sayılar: [`YUK_TESTI.md`](YUK_TESTI.md).
+- **Para ve haklar:**
+  - Cömertlik puanı şişirilebiliyordu: bağ isteği gönderip geri çekerek dakikalar içinde Lv.10'a, yani oda açma
+    şartına çıkılıyordu. Geri dönen jeton artık puandan düşüyor; bu yolla seviye alanların seviyesi düşer.
+  - Hemen Tanış'ta kuyruktan çıkan kişi, telefonunun hiç göstermediği bir eşleşmenin dakikalarını ödüyordu.
+  - Panelin sildiği eşyayı tam o anda alan kişi iade alamıyordu.
+  - Eski uygulama, süresi değişen oda arka planını eski süreye göre gösterilen fiyatla alıyordu.
+  - Yanlış yükleme geri alınırken bekleyen isteklerdeki jeton atlanıyordu.
+  - Yeni uygulama ücretli mesaj ve aramada gösterdiği ücreti gönderiyor; ücret değiştiyse jeton düşmüyor.
+- **Yetki ve kötüye kullanım:**
+  - Özel odaya tek çağrıyla üye olunup şifre aşılabiliyordu.
+  - Yönetici, sahibin koyduğu yasağı kaldırabiliyordu.
+  - Yönetici kotası yalnız uygulamada sayılıyordu; artık sunucuda da sayılıyor.
+  - Şikâyetlere sınır geldi.
+  - API oyunlarında jetonla oynamayı açmak artık iki kez onay istiyor.
+- **Hatalar:** Asistan teklifini reddetmek 500 veriyordu. Alt ajans kapanmıyordu. Kimlik ekranı sunucuyu durmadan
+  okuyordu. Çift dokunuşlar ve aynı anda gelen istekler artık hata vermiyor ya da işi iki kez yapmıyor. Gün ve saat
+  hesapları (görev sayacı, cüzdan, 18 yaş) Türkiye saatine göre.
+- **Uygulama akıcılığı:** Oda ekranı, müzik, PK saati, sohbetler, sekmeler ve küçük fotoğraflar daha az çiziyor ve
+  daha az okuyor (yeni APK; aşağıdaki 5 Aralık bölümleri).
+- **Eski APK'lar:** Hiçbir cevabın biçimi değişmedi. Yeni davranışlar yeni APK'nın gönderdiği yeni alanlarla geliyor.
+  Eski APK'lar ücretli mesaj ve aramada o anki ücreti ödemeye devam ediyor.
+
+**Sizin kararlarınız (önerilerimle):**
+1. Ücretli mesaj ve aramada eski APK'lar o anki ücreti ödemeye devam etsin mi, yoksa güncellemeye mi zorlansın?
+   Öneri: böyle kalsın.
+2. "Selam", etkinlik ve oda paylaşımı, cevapsız arama satırından geri arama ücreti göstermeden alıyor. Öneri: bu yerler
+   de ücreti bir kez sorsun (ayrı iş).
+3. Cömertlik:
+   - Bekleyen istekteki ve cevap bekleyen ücretli mesajdaki jeton, dönene kadar sayılıyor. Öneri: şimdilik böyle
+     kalsın (bugünkü ayarlarla sıfırdan Lv.10'a varılamıyor).
+   - Açıkla seviye atlayanların ödülleri ve açtıkları odalar geri alınmıyor. Öneri: kalsın, şüpheli hesaba personel
+     baksın.
+4. Hemen Tanış'ta böyle kapanan görünmeyen eşleşme, günlük ücretsiz hakkı yine düşüyor. Öneri: hak geri verilsin
+   (ayrı iş).
+5. "Verilerimin kopyası" düğmesi uygulamada yok (25 Kasım'da kaldırıldı); KVKK için yeterli mi? Öneri: düğme geri
+   konsun, sunucu tarafı artık uzun geçmişte de güvenli.
+6. Ajans asistanı: reddeden kişiye aynı hafta yeniden teklif gitmiyor, bir kişiye haftada en çok 3 teklif gidiyor.
+   İsterseniz sınırlar değişir.
+7. API oyunları: jetonsuza çevirirken 24 saatten eski bitmemiş turlar beklenmiyor. İsterseniz süre değişir.
+
+**Sonraki iş:**
+- Büyük veride 161 sorgu hangi planla olursa olsun yavaş; çoğu yönetim raporu, veri kopyası ya da dakikalık iş.
+  Kullanıcı büyüdükçe sırayla ele alınmalı ([`YUK_TESTI.md`](YUK_TESTI.md) › Saklanan planlar).
+- Uygulama değişiklikleri gerçek ve ucuz bir telefonda denenmeli.
+
 ## Akıcılık (25 Kasım 2026, sahipler "çoğu yerde kasma var" dedi)
 
 Kod taraması yapıldı (telefonda ölçülmedi). Yapılanlar:
