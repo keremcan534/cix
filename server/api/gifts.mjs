@@ -37,11 +37,12 @@ import { forgetCilve } from './cilve.mjs';
 import { noteRoomGift } from './room-contrib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp } from './catalog.mjs';
-import { docsNow, levelsPayload, levelsRev, svipLevel, vipItemNeed } from './levels.mjs';
-import { shopCatalog, shopFx, shopItemsRev } from './shop-items.mjs';
-import { roomBgCatalog, roomBgsRev } from './room-bgs.mjs';
-import { catalogGifts, checkShownPrice, customGiftsRev, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
-import { emojiCatalog, emojiRev } from './emoji.mjs';
+import { docsNow, levelsPayload, svipLevel, vipItemNeed } from './levels.mjs';
+import { shopCatalog, shopFx } from './shop-items.mjs';
+import { roomBgCatalog } from './room-bgs.mjs';
+import { catalogGifts, checkShownPrice, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
+import { catalogV } from './catalog-version.mjs';
+import { emojiCatalog } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
 import { danceFx, danceGrew, fuelDance } from './dance.mjs';
 import { live } from './live-settings.mjs';
@@ -54,12 +55,11 @@ import { giftCoins } from './wallet.mjs';
 import { announceRoom, roomService } from './live.mjs';
 import { announceBoss, bossGift } from './boss-seat.mjs';
 import { GUARD_CARD, guardRules, guardStarted, startGuard } from './guards.mjs';
-import { fuelRocket, launchRockets, rocketFx, rocketVideosRev } from './room-rocket.mjs';
+import { forgetRocket, fuelRocket, launchRockets, rocketFx } from './room-rocket.mjs';
 import { lockSendAccounts } from './send-locks.mjs';
 import { addHeldRoomXp, holdRoomXp } from './room-xp-add.mjs';
 import { announceMarks, markGift, markOfEvent, markPushBody, marksInfo, marksLevel, withMarks } from './profile-marks.mjs';
-import { markKindsRev } from './mark-kinds.mjs';
-import { bondLooksRev, catalogLooks } from './bond-looks.mjs';
+import { catalogLooks } from './bond-looks.mjs';
 import { announceGlobalGift } from './global-gifts.mjs';
 
 export const ROOM = /^[A-Za-z0-9_-]{1,64}$/;
@@ -164,6 +164,8 @@ export function announceGift(room, packet, paid = null) {
   forgetCilve(room);
   // The room's Katkı boards (room-contrib.mjs) add this gift's coins where they are kept, instead of a new read.
   if (paid) noteRoomGift(room, paid);
+  // Oda roketi (room-rocket.mjs): the room's kept state is read again with this gift's fuel.
+  forgetRocket(room);
   const data = Buffer.from(JSON.stringify({ type: 'gift', ...packet })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData', room, String(e).slice(0, 200)));
 }
@@ -233,9 +235,8 @@ export const giftRoutes = {
       relationship: relationshipCatalog(),
       // Bağ işaretleri as staff designed them level by level (bond-looks.mjs): only for an app that draws them (bondlooks=1).
       ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
-      // Grows with every live settings save, every change in Yönetim › Hediyeler (its İz türleri too) and Emojiler,
-      // and every Seviye ayarları save (as /api/config's).
-      v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev() + roomBgsRev(),
+      // Grows with every change to what is above (catalog-version.mjs), the same as /api/config's.
+      v: catalogV(s),
     };
   },
 

@@ -5,7 +5,7 @@
 // replace .env's.
 //
 //   GET /api/config (public, cacheable 30 s) → { minVersion, updateUrl, notice, roomRules, adminSite, featuresOff, v, signIn, verify }
-//     v: the live settings' version plus the admins' gifts' (custom-gifts.mjs); the app reloads the catalog when it changes.
+//     v: the catalog's version, as GET /api/catalog's (catalog-version.mjs); the app reloads the catalog when it changes.
 //
 //   APP_MIN_VERSION  e.g. 1.0.3: older apps show a blocking "Güncelleme gerekli" screen
 //   APP_UPDATE_URL   where that screen sends people (store page or APK download), https only
@@ -17,13 +17,7 @@
 // ROUTES; reads stay open so balances and history still show. The admin routes are in none, so a switch can't
 // lock the owner out. assertOn() is for code that needs to check a feature inside a handler.
 import { HttpError, env } from './core.mjs';
-import { customGiftsRev } from './custom-gifts.mjs';
-import { emojiRev } from './emoji.mjs';
-import { levelsRev } from './levels.mjs';
-import { shopItemsRev } from './shop-items.mjs';
-import { roomBgsRev } from './room-bgs.mjs';
-import { markKindsRev } from './mark-kinds.mjs';
-import { bondLooksRev } from './bond-looks.mjs';
+import { catalogV } from './catalog-version.mjs';
 import { FEATURES, OFF_MESSAGE, configOf, listOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { mailProvidersOf } from './mail.mjs';
@@ -125,6 +119,6 @@ export const configRoutes = {
     // .env's switched-off features first, in .env's order, then the live ones.
     // roomRules: the SimilarClub notice on entering a room (Canlı ayarlar › Odalar); an older app ignores it.
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + markKindsRev() + bondLooksRev() + roomBgsRev(), ...signInOf(env, s.otpPerHour) };
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], v: catalogV(s), ...signInOf(env, s.otpPerHour) };
   },
 };
