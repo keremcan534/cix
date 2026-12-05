@@ -16,7 +16,7 @@ import { callGifts } from '@/lib/call-gifts';
 import { joinCallMedia, leaveCallMedia, setCallMic, useCallMedia } from '@/lib/call-media';
 import { liveCalls } from '@/lib/live';
 import { heldCall, releaseCall, useHeldCall } from '@/lib/live/call-session';
-import { callToken, currentCall, dismissCall, endText, hangUp, isOpen, otherId, useCall, type CallView } from '@/lib/live/one-on-one';
+import { callToken, currentCall, dismissCall, endText, hangUp, isOpen, otherId, stillLive, useCall, type CallView } from '@/lib/live/one-on-one';
 import { colors } from '@/theme';
 
 /** How long the "görüşme bitti" card stays. */
@@ -39,8 +39,10 @@ export function CallHost() {
       joined.current = id;
       const video = k.mode === 'video';
       const peer = otherId(k);
+      // Only a call still held and live when its token comes: one that ended meanwhile already ran its leave below
+      // (with nothing joined yet), and nothing would leave a late join.
       void callToken(id)
-        .then((token) => (heldCall()?.id === id ? joinCallMedia(id, token, video, peer) : undefined))
+        .then((token) => (heldCall()?.id === id && stillLive(id) ? joinCallMedia(id, token, video, peer) : undefined))
         .catch(() => (joined.current = null));
     }
     if (status !== 'live' && status !== 'ringing' && joined.current === id) {

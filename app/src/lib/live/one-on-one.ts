@@ -92,6 +92,11 @@ const subscribe = (l: () => void) => {
 };
 export const useCall = () => useSyncExternalStore(subscribe, () => current, () => current);
 export const currentCall = () => current;
+/**
+ * Whether call `id` is the open call and live right now. A media token asked for while it was live can come back after
+ * its end (the end's leave then found nothing to leave): joining with it would hold this phone in an empty call.
+ */
+export const stillLive = (id: number) => current?.id === id && current.status === 'live';
 /** Seconds since the call went live, on the server's clock. */
 export const liveSeconds = (c: CallView) => (c.startedAt ? Math.max(0, Math.floor((Date.now() + offset - Date.parse(c.startedAt)) / 1000)) : 0);
 /** The other person as this phone names them. */
@@ -174,10 +179,21 @@ export const dismissCall = (id: number) => current?.id === id && !isOpen(current
 /**
  * Calls `to` (my answer: the ringing call). A short balance or a locked gate comes back as an ApiError. `price`: what a
  * minute costs me as the screen showed it (lib/call-link myMinutePrice); another price now is a 409 price_changed and
- * nothing rings. None sends none, as older apps do.
+ * nothing rings. None sends none, as older apps do. `cancelled` says whether the screen's "İptal" came while the call
+ * was being placed: then it is cancelled the moment it exists (the server gives a free call's right back and writes
+ * the missed-call line) and null comes back. If that cancel can't reach the server, the call comes back as usual, to be
+ * shown small where it can be hung up.
  */
-export async function startCall(to: string, mode: CallMode, price?: number) {
+export async function startCall(to: string, mode: CallMode, price?: number, cancelled?: () => boolean): Promise<CallView | null> {
   const r = await once(`call:${to}:${mode}`, (ref) => api.apiRequest<{ call: CallView }>('POST', '/api/calls', { to, mode, ref, ...(price !== undefined && { price }) }));
+  if (cancelled?.()) {
+    try {
+      dismissCall((await hangUp(r.call.id)).id);
+      return null;
+    } catch {
+      // No connection: it rings on, shown small.
+    }
+  }
   put(r.call);
   return r.call;
 }
@@ -207,6 +223,25 @@ function matchPut(r: MatchAnswer) {
 export const joinMatch = async (mode: CallMode) => matchPut(await api.apiRequest<MatchAnswer>('POST', '/api/match/join', { mode }));
 export const matchState = async () => matchPut(await api.apiRequest<MatchAnswer>('POST', '/api/match/state', {}));
 export const leaveMatch = async () => matchPut(await api.apiRequest<MatchAnswer>('POST', '/api/match/leave', {}));
+
+/** Hangs up the open match an answer brought: a Hemen Tanış screen that is gone has no place to show it. */
+async function endBrought(r: MatchAnswer) {
+  const k = r.call;
+  if (k?.kind === 'match' && isOpen(k)) dismissCall((await hangUp(k.id)).id);
+}
+/**
+ * Out of the queue for good (the Hemen Tanış screen is gone). A match the leave's answer still brings (one the server
+ * made a moment before, from a server that doesn't end those itself) is hung up: left alone it would go on with no
+ * screen, this phone beating it unseen while its payer pays the minutes.
+ */
+export async function quitMatch() {
+  await endBrought(await leaveMatch());
+}
+/** An answer that came back after the Hemen Tanış screen was gone: a match it brought ends, a wait it began is left. */
+export async function dropMatchAnswer(r: MatchAnswer) {
+  if (r.state === 'waiting') return quitMatch();
+  await endBrought(r);
+}
 
 // --- Words ---------------------------------------------------------------------------------------------------
 export const MODE_NAME: Record<CallMode, string> = { voice: 'Sesli', video: 'Görüntülü' };

@@ -42,7 +42,9 @@ const STUBS = {
     export const loadProfile = async () => null;
     export const applyServerUser = () => {};
     export const expectReturn = () => {};
-    export const once = (key, run) => run('ref-' + key);`,
+    export const once = (key, run) => run('ref-' + key);
+    export const liveCalls = () => true;
+    export const refreshWallet = async () => {};`,
   '@/data/catalog': `
     export const ROOM_THEMES = [];
     export const roomCoverUrl = () => null;`,

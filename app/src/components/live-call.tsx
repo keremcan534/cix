@@ -51,6 +51,9 @@ function CallOf() {
   const [kept, setKept] = useState<CallView | null>(null);
   if (current && current.id === mine && current !== kept) setKept(current);
   const call = mine && kept?.id === mine ? kept : null;
+  // "İptal" pressed while the call was still being placed (no answer yet): it is cancelled once it exists, instead of
+  // ringing on, small. Going back without İptal still makes it small, as with any call of mine.
+  const cancelled = useRef(false);
 
   // Start the call, or pick up the one this screen was opened for.
   useEffect(() => {
@@ -77,7 +80,8 @@ function CallOf() {
         }
         const to = toServer(id);
         if (!to) throw new Error('Bu kişi aranamaz');
-        const c = await startCall(to, callMode, shown);
+        const c = await startCall(to, callMode, shown, () => cancelled.current);
+        if (!c) return;
         holdCall({ id: c.id, peer: id });
         if (!off) setMine(c.id);
       } catch (e) {
@@ -105,8 +109,9 @@ function CallOf() {
   );
 
   const end = () => {
-    if (call && isOpen(call)) void hangUp(call.id).catch(() => {});
-    else close();
+    if (call && isOpen(call)) return void hangUp(call.id).catch(() => {});
+    if (!mine) cancelled.current = true;
+    close();
   };
   const close = () => {
     if (mine) {
