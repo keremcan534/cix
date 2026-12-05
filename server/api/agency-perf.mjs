@@ -48,7 +48,8 @@ async function metrics(c, s, asOf, from) {
        (SELECT count(*) FROM agency_streamers m WHERE m.agency_id = a.id AND m.joined_at <= $2 AND (m.ended_at IS NULL OR m.ended_at > $1)) AS retained,
        (SELECT count(*) FROM agency_streamers m WHERE m.agency_id = a.id AND m.joined_at >= $2 AND m.joined_at < $1 AND m.method <> 'transfer'
            AND EXISTS (SELECT 1 FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.occurred_at >= m.joined_at AND e.occurred_at < $1 AND e.diamonds > 0)) AS acquired,
-       (SELECT coalesce(sum(v.points), 0) FROM agency_violations v WHERE v.agency_id = a.id AND v.created_at >= $2 AND v.created_at < $1) AS violation_points,
+       (SELECT coalesce(sum(v.points), 0) FROM agency_violations v WHERE v.agency_id = a.id AND v.created_at >= $2 AND v.created_at < $1
+           AND NOT EXISTS (SELECT 1 FROM agency_penalties p WHERE p.violation_id = v.id AND p.cancelled_at IS NOT NULL)) AS violation_points,
        (SELECT EXISTS (SELECT 1 FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at >= $7 AND k.occurred_at < $1)) AS recent_income
      FROM agencies a
     WHERE a.status IN ('approved', 'suspended') AND a.approved_at IS NOT NULL AND a.approved_at <= $1`,
