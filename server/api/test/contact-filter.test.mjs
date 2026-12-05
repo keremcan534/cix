@@ -109,4 +109,26 @@ describe('details', () => {
     for (const t of texts) checkText(t);
     assert.ok(performance.now() - t0 < 2000, `${Math.round(performance.now() - t0)} ms`);
   });
+
+  test('letters typed apart cost a few times what ordinary text costs, not dozens', () => {
+    // Every single letter starts a join of up to 24 letters: 's s s …' (1,000 characters) took 30–60 times as long as
+    // ordinary text on the API's one thread (audit, Dec 2026). Each round times both, so a busy machine slows both
+    // alike; the middle round counts.
+    const ordinary = 'Merhaba arkadaşlar, bugün odada çok güzel bir sohbet vardı. Akşam yine buluşalım mı? Herkese iyi geceler. '.repeat(10).slice(0, 1000);
+    const spaced = ['s', 'l', 'w'].map((x) => `${x} `.repeat(500));
+    const time = (text) => {
+      const t0 = performance.now();
+      for (let k = 0; k < 3; k++) checkText(text);
+      return (performance.now() - t0) / 3;
+    };
+    for (const t of [ordinary, ...spaced]) for (let k = 0; k < 3; k++) checkText(t);
+    const rounds = [];
+    for (let r = 0; r < 9; r++) {
+      const base = time(ordinary);
+      rounds.push(Math.max(...spaced.map(time)) / base);
+    }
+    const ratio = rounds.sort((a, b) => a - b)[4];
+    assert.ok(ratio < 10, `harf harf yazılmış metin sıradan metnin ${ratio.toFixed(1)} katı sürdü`);
+    assert.deepEqual(spaced.map((t) => checkText(t).ok), [true, true, true]);
+  });
 });
