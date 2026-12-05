@@ -619,7 +619,15 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   dokunup **Cilveyi sıfırla** derse o kişi şu andan itibaren yeniden sayılır. Mod kapatılıp yeniden açılırsa herkes
   sıfırdan başlar. PK açılırsa PK süresince değerler 0'dan başlar (PK'daki kişide PK puanı görünür); PK bitince
   "PK öncesi + PK'da alınan" gösterilir. Mikrofonda cilvesi en yüksek olan kişinin yüzünün sol üstünde sürekli bir taç durur (eşitlikte ikisinde de; hediye yokken taç yok). Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
-- Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`) ve uygulama testleri geçiyor.
+- **Kalabalık oda (5 Aralık 2026):** Odadaki her telefon her hediyeyi duyar. Önceden her telefon her hediyeden 0,8 saniye
+  sonra, hepsi aynı anda, uygulama arka plandayken bile sunucuya soruyordu: 200 kişilik bir odada saniyede 100–200 istek.
+  Yeni APK değerleri PK puanı gibi okur: sessiz bir aradan sonraki hediye en geç 1,4 saniyede görünür, art arda gelen
+  hediyelerde telefon en çok 4–5 saniyede bir sorar, telefonlar aynı ana yığılmaz, arka plandaki telefon hediyeler için
+  sormaz (ekrana dönünce en geç 15 saniyede okunur). Sunucu da odanın değerlerini herkes için bir kez okur: eski APK'lar
+  hep birlikte sorsa da veritabanına bir kez gidilir. Bir hediye geldiğinde ya da yetkili modu kapatırken veya birini
+  sıfırlarken o an süren bir okuma artık eski değeri saklayıp telefonlara geri vermez.
+- Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`, `cilve-cache.test.mjs`) ve uygulama testleri
+  (`app/tests/cilve-live.test.ts` dahil) geçiyor.
 
 ## Bildirim ayarları sunucuda (Aralık 2026, yeni APK)
 

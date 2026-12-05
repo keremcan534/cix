@@ -21,6 +21,13 @@ const STUBS = {
       currentState: 'active',
       addEventListener: (type, l) => (type === 'change' && A.listeners.add(l), { remove: () => void A.listeners.delete(l) }),
     };`,
+  // A hook called as a plain function, outside a renderer (tests/cilve-live.test.ts): each effect runs at once and its
+  // cleanup is kept in globalThis.__effects for the test to run; a store hook gives its snapshot.
+  react: `
+    const effects = (globalThis.__effects ??= []);
+    export const useEffect = (fn) => { const off = fn(); if (typeof off === 'function') effects.push(off); };
+    export const useSyncExternalStore = (_subscribe, snapshot) => snapshot();
+    export const useRef = (current) => ({ current });`,
   'expo-notifications': `
     const n = (globalThis.__notifications ??= { token: 'fcm-token-1', listeners: 0 });
     const sub = () => (n.listeners++, { remove: () => void n.listeners-- });
