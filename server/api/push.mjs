@@ -115,10 +115,16 @@ const failure = (e) => (e?.name === 'TimeoutError' ? 'timeout' : 'network');
 // Firebase takes one phone per request: this many go at once, so a room's 5,000 followers hear of it in seconds
 // rather than one request after another.
 const FCM_PARALLEL = 16;
+// A lost connection or a timeout is about the way to Firebase, not the phone. This many phones in a row without an
+// answer means Firebase is out of reach: the send stops (in about 20 s if every request hangs) rather than wait out
+// each of 5,000 followers, 10 s each with FCM_PARALLEL sockets held. Any answer from Firebase starts the count
+// again, so a connection lost now and then stops nothing.
+const FCM_DOWN_AFTER = 2 * FCM_PARALLEL;
 
 /**
  * Sends to Firebase tokens, FCM_PARALLEL at a time; tokens Firebase no longer knows are deleted. A phone whose
- * request fails is counted (one log line at the end) and the others still get theirs.
+ * request fails is counted (one log line at the end) and the others still get theirs, unless Firebase is out of
+ * reach (FCM_DOWN_AFTER): then the phones not yet tried are counted as `not_tried` and left.
  */
 async function sendFcm(tokens, n) {
   const url = `${FCM_BASE}/v1/projects/${encodeURIComponent(ACCOUNT.project_id)}/messages:send`;
@@ -126,8 +132,10 @@ async function sendFcm(tokens, n) {
   const failed = {};
   let next = 0;
   let noAccess = null;
+  let unanswered = 0;
+  let down = false;
   const sender = async () => {
-    while (next < tokens.length && !noAccess) {
+    while (next < tokens.length && !noAccess && !down) {
       const token = tokens[next++];
       let bearer;
       try {
@@ -140,6 +148,7 @@ async function sendFcm(tokens, n) {
       let why;
       try {
         const { res, j } = await post(url, { authorization: `Bearer ${bearer}` }, JSON.stringify(fcmMessage(token, n)));
+        unanswered = 0;
         if (res.ok) continue;
         const codes = (j.error?.details ?? []).map((d) => d?.errorCode);
         // INVALID_ARGUMENT can be about the message rather than the phone, so it never deletes a token.
@@ -151,11 +160,13 @@ async function sendFcm(tokens, n) {
         why = res.status;
       } catch (e) {
         why = failure(e);
+        if (++unanswered >= FCM_DOWN_AFTER) down = true;
       }
       failed[why] = (failed[why] ?? 0) + 1;
     }
   };
   await Promise.all(Array.from({ length: Math.min(FCM_PARALLEL, tokens.length) }, sender));
+  if (down) failed.not_tried = tokens.length - next;
   if (gone.length) await db.query('DELETE FROM push_tokens WHERE token = ANY($1::text[])', [gone]);
   if (Object.keys(failed).length) console.error('firebase push failed', JSON.stringify(failed), `of ${tokens.length}`);
   if (noAccess) throw noAccess;
