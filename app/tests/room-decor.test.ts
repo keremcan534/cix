@@ -160,6 +160,17 @@ describe('Oda görselleri: adlar, kalan gün, kırpma', () => {
   });
 });
 
+describe('Oda süslemesi ekranı: görseller çizildiği boyda açılır', () => {
+  // The panel's backgrounds and the owner's own picture come from the network (540-4096 px wide, twice as tall), and
+  // Android decodes a network picture whole unless told to resize it: a sheet of 15 tiles was about 150 MB of bitmaps.
+  test('her resim resizeMethod="resize" ile', () => {
+    const src = readFileSync(resolve(SRC, 'components/room/decor.tsx'), 'utf8');
+    const images = [...src.matchAll(/<Image\b[^>]*\/>/g)].map((m) => m[0]);
+    assert.ok(images.length >= 3, 'döşeme, "Odada şu an" ve özel görsel resimleri bulunamadı');
+    for (const img of images) assert.match(img, /resizeMethod="resize"/, img);
+  });
+});
+
 describe('Oda süslemesi: uygulama ve sunucu aynı', () => {
   type ServerBg = { sku: string; kind: string; name: string; price: number; days: number; sale: boolean };
   const stage = readFileSync(resolve(SRC, 'components/room/stage-backdrop.tsx'), 'utf8');
