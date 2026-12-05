@@ -117,6 +117,8 @@ async function settleInvite(id, status, note = '', seat = null) {
   if (r.rowCount) tellInvite(r.rows[0]);
   return r.rowCount > 0;
 }
+/** Why an invite that has ended (answered, cancelled, run out) can't be answered now. */
+const inviteEnded = (inv) => (inv.status === 'expired' ? new HttpError(410, 'Davetin süresi doldu.') : new HttpError(409, 'Bu davet artık geçerli değil.'));
 
 // --- Polls ---------------------------------------------------------------------------------------------------
 let pollsPrunedAt = 0;
@@ -344,7 +346,7 @@ export const roomSocialRoutes = {
       await settleInvite(inv.id, 'expired', 'Yanıt verilmedi');
       throw new HttpError(410, 'Davetin süresi doldu.');
     }
-    if (inv.status !== 'pending') throw new HttpError(inv.status === 'expired' ? 410 : 409, inv.status === 'expired' ? 'Davetin süresi doldu.' : 'Bu davet artık geçerli değil.');
+    if (inv.status !== 'pending') throw inviteEnded(inv);
     limit(`roominvite-answer:${me.id}`, 30);
     if (!b.accept) {
       await settleInvite(inv.id, 'declined');
@@ -366,6 +368,11 @@ export const roomSocialRoutes = {
     // In the room's seat turn (rooms.mjs inTurn), with mics taken, moved and given from the queue: the mic is still
     // free when it is written, so two people can't both sit on it.
     await inTurn(room.id, async () => {
+      // Read again in the turn: a second tap that came with this one waited for it. When that one seated them, this
+      // one answers the same accepted invite and writes nothing; when it ended the invite, it is told why.
+      const cur = await inviteRow(inv.id);
+      if (cur.status === 'accepted') return;
+      if (cur.status !== 'pending') throw inviteEnded(cur);
       let people;
       try {
         people = await voiceParticipants(name);
@@ -398,7 +405,7 @@ export const roomSocialRoutes = {
         await settleInvite(inv.id, 'cancelled', 'Kişi odada değil');
         throw new HttpError(409, 'Odada değilsin.');
       }
-      // Still in the turn: a second tap on the same invite finds it answered.
+      // Still in the turn, so a second tap on the same invite finds it accepted (above).
       await settleInvite(inv.id, 'accepted', '', seat);
     });
     // On a mic now: no longer waiting in the mic queue.

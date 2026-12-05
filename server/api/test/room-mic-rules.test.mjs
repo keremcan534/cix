@@ -176,6 +176,28 @@ describe('Bir mikrofonda bir kişi', () => {
       assert.equal(people, 1, `${what}: mikrofonda tek kişi`);
     }
   });
+
+  test('davete iki kez birden "Kabul" dokunuşu: ikisi de kabul edildi der, kişi bir kez oturur', async () => {
+    const { owner, room } = await queueRoom('Çift Dokunuş');
+    const guest = await signUp('Çift Davetli');
+    enter(room, guest);
+    const { invite } = await ok(call('POST', '/api/rooms/invite', { room, user: guest.user.id, seat: 4 }, owner.session), 'davet');
+    const from = lkCalls.length;
+    // LiveKit answers slowly: both taps pass the check before the turn and wait for it.
+    listDelay = 150;
+    let answers;
+    try {
+      answers = await Promise.all([1, 2].map(() => call('POST', '/api/rooms/invite/answer', { id: invite.id, accept: true }, guest.session)));
+    } finally {
+      listDelay = 0;
+    }
+    assert.deepEqual(answers.map(([st, j]) => [st, j.invite?.status ?? j.error]), [[200, 'accepted'], [200, 'accepted']]);
+    assert.deepEqual(onMic(room, 4), [guest.user.id]);
+    assert.equal(updatesOf(from, guest).length, 1, 'mikrofon bir kez yazıldı');
+    // Answered: a later tap is told so, and nothing moves.
+    await refused(call('POST', '/api/rooms/invite/answer', { id: invite.id, accept: true }, guest.session), 409, /artık geçerli değil/);
+    assert.equal(updatesOf(from, guest).length, 1);
+  });
 });
 
 describe('Sahne odası', () => {
