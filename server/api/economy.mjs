@@ -235,6 +235,9 @@ const movedFrom = (item, base) => !!base && (item.price !== base.price || item.d
 async function buyInTx(c, uid, item, ref, shown, source, { days, compiled } = {}) {
   const me = (await c.query('SELECT coins, svip_xp FROM users WHERE id = $1 FOR UPDATE', [uid])).rows[0];
   await claimRef(c, uid, 'coin', ref);
+  // A free item (price 0) writes no ledger row, so claimRef can't see its buy: an item of this ref is how a retry of
+  // one that went through is known, answered as its replay ahead of "Zaten sahipsin" and the moved-price checks.
+  if ((await c.query('SELECT 1 FROM entitlements WHERE user_id = $1 AND ref = $2', [uid, ref])).rowCount) throw Object.assign(new Error('replay'), { code: '23505' });
   if (movedFrom(item, compiled)) throw updateRequired();
   if (!(Number.isSafeInteger(shown) && shown >= item.price)) throw err(409, `Fiyat değişti: şimdi ${fmt(item.price)} jeton`, 'price_changed', { price: item.price, days: item.days ?? 0 });
   if (days !== undefined && days !== (item.days ?? 0)) {

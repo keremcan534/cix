@@ -270,6 +270,10 @@ export const giftRoutes = {
       // share the gift's commission pays (recordIncome below).
       if (!(await lockSendAccounts(c, [u.id, to], [await assistantToLock(c, to)]))) throw new HttpError(404, 'Alıcı bulunamadı');
       await claimRef(c, u.id, 'coin', b.ref);
+      // A free gift (total 0) writes no ledger row, so claimRef can't see it: its gift event is how a retry of one that
+      // went through is known, answered as its replay ahead of every check below (the day's free cap counts that send).
+      // A Çantam send's event is found too and then refused below (PAID_GIFT_OF_REF), as before.
+      if ((await c.query('SELECT 1 FROM gift_events WHERE sender = $1 AND ref = $2', [u.id, b.ref])).rowCount) throw Object.assign(new Error('replay'), { code: '23505' });
       // A block either way, read under both people's locks: a block that commits after this read takes this gift's mark
       // off right after it (social.mjs: its clearMarks waits for these locks), one before it refuses the gift. After the
       // ref check: a retry of a gift that went through before the block gets its replay.
