@@ -610,12 +610,19 @@ export const roomRoutes = {
    * (listed even with nobody in them), then the last count's score, then the people. Each row says so: `rankScore`
    * (null before the first count) and `pinned`. A newer app keeps this order on its Popüler tab; an older one sorts
    * the list by people again on its own.
+   *
+   * At most 100 rooms, cut in that same order (the score as room_rank has it, written by the same count), with mine and
+   * the ones I run kept after the pins: cut by people first, a pinned room, a small room with the top score and my own
+   * room fell out once more than 100 rooms had people in them.
    */
   async 'GET /api/rooms'(req) {
     const me = await auth(req);
     const pins = await activePins();
+    // The pinned owners in rankOrder's order (the place, then the older pin): array_position ranks them in the cut.
+    const pinOrder = [...pins].sort(([, a], [, b]) => a.position - b.position || new Date(a.createdAt) - new Date(b.createdAt)).map(([owner]) => owner);
     // Only rooms that can be listed are looked at: the awake ones (index rooms_awake), mine and the ones I run. A
     // resting room is paused, not closed, so the open ones are every room ever opened (perf audit, Dec 2026).
+    // The score is a subquery, not a join: a join here doubled the planning, paid on every call (custom plans).
     const r = await db.query(
       `${SELECT} WHERE r.id IN (SELECT id FROM rooms WHERE closed_at IS NULL AND paused_at IS NULL
                                 UNION ALL SELECT id FROM rooms WHERE owner = $1 AND closed_at IS NULL
@@ -624,8 +631,11 @@ export const roomRoutes = {
          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = r.owner AND b.blocked = $1) OR (b.blocker = $1 AND b.blocked = r.owner))
          AND (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)
               OR (r.paused_at IS NULL AND (NOT $2::boolean OR r.owner = ANY($3::uuid[]) OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
-       ORDER BY listeners DESC, r.created_at DESC LIMIT 100`,
-      [me.id, presenceTracked(), [...pins.keys()]],
+       ORDER BY array_position($3::uuid[], r.owner),
+                (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)) DESC,
+                (SELECT k.score FROM room_rank k WHERE k.room_id = r.id) DESC NULLS LAST, listeners DESC, r.created_at DESC
+       LIMIT 100`,
+      [me.id, presenceTracked(), pinOrder],
     );
     const rows = (await withVoiceCounts(r.rows)).map((x) => ({ ...x, pin: pins.get(x.owner) ?? null, score: roomRankOf(x.id)?.score ?? null }));
     rows.sort(rankOrder);
