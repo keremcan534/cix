@@ -211,23 +211,57 @@ export async function charmPoints(c, userId) {
  */
 export const charmPointsOf = (c, ids) => countedCharmOf(c, ids);
 
-/** An account's diamonds: all of them, those still locked, and those that may leave. */
+/**
+ * An account's diamonds: all of them, those still locked, and those that may leave. A fine's debt (users.fine_debt,
+ * streamer-penalty.mjs) holds back that many of the unlocked ones: they may not leave until settleFineDebt takes them.
+ */
 export async function diamondState(c, userId) {
   const r = await c.query(
-    `SELECT u.diamonds,
+    `SELECT u.diamonds, u.fine_debt,
             coalesce((SELECT sum(d.amount) FROM diamond_locks d WHERE d.user_id = u.id AND d.status = 'active' AND d.unlock_at > now()), 0) AS locked
        FROM users u WHERE u.id = $1`,
     [userId],
   );
   const diamonds = Number(r.rows[0].diamonds);
   const locked = Math.min(diamonds, Number(r.rows[0].locked));
-  return { diamonds, locked, withdrawable: diamonds - locked };
+  const debt = Number(r.rows[0].fine_debt);
+  return { diamonds, locked, withdrawable: Math.max(0, diamonds - locked - debt), debt };
+}
+
+export const FINE_PAID_REASON = 'Ceza borcu ödendi';
+
+/**
+ * Pays a fine's debt with the diamonds that may leave (never locked ones: they answer a gift's store refund). The
+ * account row must be locked. Once per call it writes one ledger row (`ceza-borcu:<n>`, n = the debt before, so a
+ * second call with nothing new writes nothing). Returns the diamonds taken.
+ */
+export async function settleFineDebt(c, userId) {
+  const r = await c.query(
+    `SELECT u.diamonds, u.fine_debt,
+            coalesce((SELECT sum(d.amount) FROM diamond_locks d WHERE d.user_id = u.id AND d.status = 'active' AND d.unlock_at > now()), 0) AS locked
+       FROM users u WHERE u.id = $1`,
+    [userId],
+  );
+  const debt = Number(r.rows[0]?.fine_debt ?? 0);
+  if (!debt) return 0;
+  const free = Number(r.rows[0].diamonds) - Math.min(Number(r.rows[0].diamonds), Number(r.rows[0].locked));
+  const take = Math.min(debt, free);
+  if (take <= 0) return 0;
+  await c.query('UPDATE users SET fine_debt = fine_debt - $2 WHERE id = $1', [userId, take]);
+  const n = (await c.query("SELECT count(*)::int AS n FROM ledger WHERE user_id = $1 AND currency = 'diamond' AND channel = 'ceza'", [userId])).rows[0].n;
+  await move(c, userId, 'diamond', -take, FINE_PAID_REASON, `ceza-borcu:${n + 1}`, null, { channel: 'ceza', detail: { debtBefore: debt, debtAfter: debt - take } });
+  return take;
 }
 
 /** Takes unlocked diamonds (Çevir, Jeton Noktası sale, withdrawal). The account row must be locked. */
 export async function spendDiamonds(c, userId, amount, reason, ref, counterparty = null, extra = {}) {
+  await settleFineDebt(c, userId);
   const s = await diamondState(c, userId);
   if (amount > s.withdrawable) {
+    if (s.debt > 0)
+      throw Object.assign(new HttpError(409, `Ceza borcun var: ${fmt(s.debt)} elmas. Gelen elmasların önce bu borcu kapatır; borç bitince yeniden kullanabilirsin.`), {
+        extra: { code: 'fine_debt', debt: s.debt },
+      });
     throw new HttpError(409, amount <= s.diamonds ? `${fmt(s.locked)} elmasın kilidi henüz açılmadı; çekilebilir bakiyen ${fmt(s.withdrawable)} elmas` : 'Bakiye yetersiz');
   }
   await move(c, userId, 'diamond', -amount, reason, ref, counterparty, extra);

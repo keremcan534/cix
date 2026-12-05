@@ -269,6 +269,25 @@ keser** (sahipler, 5 Aralık 2026). Ceza **elmas** olarak işler. Panelde: Ajans
 - Kimse kendi ajansına (sahibi, yayıncısı, ekibi ya da asistanı olduğu) ceza kesemez ya da iptal edemez.
 - Eski uygulamalar cezayı ajans defterinde "Düzeltme" olarak, notuyla görür; uygulama güncellemesi gerekmez.
 
+## Yayıncı cezaları
+
+Ajans cezasının yayıncı karşılığı (sahipler, 5 Aralık 2026; `streamer-penalty.mjs`, migration 216). Panelde: Ajans
+merkezi › Defter ve kurallar › **Yayıncıya ceza kes** (yayıncının 12 haneli ID'si), **Yayıncı ceza türleri** ve **Yayıncılara
+kesilen cezalar** (yetki `app.agency_ledger`).
+
+- Türler ajans cezasındaki gibi merkezin elindedir (ad, varsayılan tutar, açık/kapalı; ihlal puanı yok). Başlangıçta altı
+  tür vardır, tutarları 0'dır: sahipler panelden belirler.
+- Yayıncının elması eksiye düşemez. Bu yüzden ceza, yayıncının **çekilebilir** elmasından hemen alınır; yetmeyen kısım
+  **ceza borcu** olur (sahiplerin "borç sistemi"). Hediyeden gelip kilidi açılmamış elmasa dokunulmaz (mağaza iadesine
+  karşılıktır); kilit açılınca o da önce borcu öder.
+- Borç varken yayıncı o kadar elmasını çekemez, çeviremez, bozduramaz ("Ceza borcun var: … elmas"). Gelen her elmas önce
+  borcu kapatır: harcama denemesinde ve her 10 dakikada bir kendiliğinden ("Ceza borcu ödendi" satırı).
+- Yayıncıya SimilarClub Sistem'den bildirim (kategori "Yayıncı cezası ve iptali"), ajansı varsa ajansına bildirim gider.
+- **İptal**: o cezanın tutarı kadar borç silinir, kalanı (ödenmiş olan) elmas olarak geri yazılır. Hiçbir kayıt silinmez.
+- Kimse kendi hesabına ceza kesemez ya da iptal edemez. Ceza ve borç kişinin veri kopyasında (`streamerPenalties`).
+- Eski uygulamalar cüzdan geçmişinde "Ceza: …", "Ceza borcu ödendi", "Ceza iptal: …" satırlarını görür; uygulama
+  güncellemesi gerekmez.
+
 ## Uygulama ekranları
 
 - **Ajans** (`/ajans`): sunucu adresi varsa sunucunun ajans ağı; ajanslarım, üyelik, davetler, katıl/başvur.

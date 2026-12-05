@@ -19,6 +19,7 @@ export const EXPORTED = [
   'message_holds', 'auto_templates', 'auto_quota', 'auto_sends', 'profile_marks', 'private_album_photos', 'private_album_unlocks',
   'host_bonuses', 'vip_points', 'vip_evaluations', 'vip_extensions', 'identity_checks', 'game_sessions', 'game_wallet_tx',
   'rank_user_preferences', 'rank_privilege_usage', 'rank_privilege_usage_events', 'rank_suspensions', 'rank_room_welcomes',
+  'streamer_penalties',
 ];
 
 /** Tables that point at an account but are not that person's to receive, with the reason. */
@@ -83,6 +84,7 @@ export const NOT_EXPORTED = {
   agency_reclaims: 'an agency’s own records (a streamer the centre brought back to her earlier agency)',
   agency_penalties: 'an agency’s own records (a fine the centre wrote on it)',
   agency_penalty_types: 'staff settings (the kinds of fine); updated_by names the staff member',
+  streamer_penalty_types: 'staff settings (the kinds of streamer fine); updated_by names the staff member',
   bd_assignments: 'an agency’s own records',
   bd_ledger: 'an agency’s own records',
   agency_assistant_shares: 'an agency’s own records (the owner sets them; the assistant’s copy shows the share)',
