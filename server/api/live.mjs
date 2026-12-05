@@ -460,7 +460,15 @@ async function voiceSweep() {
   );
   for (const x of banned.rows) await removeFromVoice(x.room, x.identity);
   const gone = await db.query(`SELECT DISTINCT s.user_id::text AS identity FROM user_sanctions s WHERE s.sanction_type = 'account_ban' AND ${LIVE_SANCTION} AND s.start_at > now() - make_interval(secs => $1)`, [recent]);
-  for (const x of gone.rows) for (const n of [...live, ...calls.filter((c) => keep.has(c))]) await removeFromVoice(n, x.identity);
+  if (!gone.rowCount) return;
+  // Only where they are: one list of each open room's (and live call's) people, matched against all the recent bans.
+  // A removal for every ban in every room was bans × rooms calls a minute for the bans' first 25 minutes (a wave of 40
+  // bans with 300 rooms open: 12,000). A room LiveKit doesn't list gets every removal, as before.
+  const out = new Set(gone.rows.map((x) => x.identity));
+  for (const n of [...live, ...calls.filter((c) => keep.has(c))]) {
+    const people = await voiceParticipants(n).catch((e) => (console.error('livekit ListParticipants sweep', n, String(e).slice(0, 200)), null));
+    for (const identity of people ? people.map((p) => p.identity).filter((id) => out.has(id)) : out) await removeFromVoice(n, identity);
+  }
 }
 
 if (env.LIVEKIT_API_URL) {
@@ -470,9 +478,18 @@ if (env.LIVEKIT_API_URL) {
   const ms = Number.isFinite(every) && every >= 100 ? every : 10 * 60_000;
   setTimeout(run, Math.min(ms, 30_000)).unref();
   setInterval(run, ms).unref();
-  // VOICE_SWEEP_MS: closed rooms, ended calls and recent bans every minute (tests run it often).
+  // VOICE_SWEEP_MS: closed rooms, ended calls and recent bans every minute (tests run it often). One sweep at a time: a
+  // slow LiveKit (each call may wait 5 s) makes one outlast the interval, and the next would pile onto it.
   const sweepMs = Number(env.VOICE_SWEEP_MS);
-  setInterval(() => voiceSweep().catch((e) => console.error('voice sweep', String(e).slice(0, 200))), Number.isFinite(sweepMs) && sweepMs >= 100 ? sweepMs : 60_000).unref();
+  let sweeping = false;
+  const sweep = () => {
+    if (sweeping) return;
+    sweeping = true;
+    voiceSweep()
+      .catch((e) => console.error('voice sweep', String(e).slice(0, 200)))
+      .finally(() => (sweeping = false));
+  };
+  setInterval(sweep, Number.isFinite(sweepMs) && sweepMs >= 100 ? sweepMs : 60_000).unref();
 }
 
 /**
