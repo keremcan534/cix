@@ -4,6 +4,7 @@
 // can run as often as a screen likes; the save that it turns down is counted once, with noteProfileRefusal.
 import { USERS } from '@/data/mock';
 import { CONTACT_MESSAGE, checkText, contactRefusal, usernameText } from '@/lib/contact-filter';
+import { trCalendar } from '@/lib/tr';
 
 export const LIMITS = { name: 20, bio: 150, city: 30, interests: 5, photos: 6 } as const;
 const RESERVED = ['admin', 'yonetici', 'moderator', 'destek', 'similarclub', 'similar', 'sistem', 'support', 'official', 'resmi'];
@@ -13,10 +14,15 @@ const BANNED = ['amk', 'aq', 'siktir', 'orospu', 'piç', 'yavşak', 'gerizekalı
 const words = (t: string) => t.toLocaleLowerCase('tr-TR').split(/[^a-zçğıöşü0-9]+/i);
 export const hasProfanity = (t: string) => words(t).some((w) => BANNED.includes(w));
 
-export function ageFrom(birthDate: string, today = new Date()) {
+/**
+ * The age on Türkiye's calendar, as the server counts it (core.mjs ageOf): an 18th birthday starts at 00:00 Türkiye,
+ * wherever the phone is. On the phone's own calendar the form passed a date the server then refused with the 18+ error.
+ */
+export function ageFrom(birthDate: string, today: Date | number = new Date()) {
   const [y, m, d] = birthDate.split('-').map(Number);
-  let age = today.getFullYear() - y;
-  if (today.getMonth() + 1 < m || (today.getMonth() + 1 === m && today.getDate() < d)) age -= 1;
+  const now = trCalendar(today);
+  let age = now.y - y;
+  if (now.m + 1 < m || (now.m + 1 === m && now.d < d)) age -= 1;
   return age;
 }
 

@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 
 import { MIN_AGE, ageOfBirth, birthError, birthIsoOf, firstSignupProblem, nameLength, signupScreens, signupStep, welcomeText } from '@/lib/signup';
 
-/** 6 Kasım 2026, local time (ageFrom reads local date parts). */
-const TODAY = new Date(2026, 10, 6);
+/** 6 Kasım 2026 at noon in Türkiye, whose calendar ageFrom counts on (the same day wherever this runs). */
+const TODAY = new Date('2026-11-06T12:00:00+03:00');
 const UNDER = `Uygulamayı kullanmak için en az ${MIN_AGE} yaşında olmalısın.`;
 
 describe('Doğum tarihi', () => {

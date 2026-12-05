@@ -267,10 +267,16 @@ export const profileOf = (u) => ({
   // changes. False for a row read without verified_avatar.
   verified: !!u.verified_avatar && u.verified_avatar === u.avatar_url,
 });
+/**
+ * The age on Türkiye's calendar (UTC+3 all year), like the app's ageFrom and every other day the app keeps: an 18th
+ * birthday starts at 00:00 there. On this UTC clock it started at 03:00, and the app's date picker passed a date that
+ * PATCH /api/me then refused with the 18+ error.
+ */
 export const ageOf = (birth, now = new Date()) => {
   const b = new Date(birth);
-  let a = now.getUTCFullYear() - b.getUTCFullYear();
-  if (now.getUTCMonth() < b.getUTCMonth() || (now.getUTCMonth() === b.getUTCMonth() && now.getUTCDate() < b.getUTCDate())) a -= 1;
+  const t = new Date(+now + 3 * 3_600_000);
+  let a = t.getUTCFullYear() - b.getUTCFullYear();
+  if (t.getUTCMonth() < b.getUTCMonth() || (t.getUTCMonth() === b.getUTCMonth() && t.getUTCDate() < b.getUTCDate())) a -= 1;
   return a;
 };
 
