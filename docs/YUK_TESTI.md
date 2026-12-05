@@ -364,6 +364,32 @@ başına işlemci süresi karşılaştırıldı.
   bakıyor. Kullanıcı artınca aynı yolla küçültülebilir.
 - Tekrar ölçmek için `auto-chat-load.mjs` (aşağıda).
 
+## Cilveli Mod okumaları (5 Aralık 2026)
+
+Cilveli Mod açık bir odada her telefon her hediyeyi duyar. Eski APK'lar her hediyeden 0,8 saniye sonra, hepsi aynı
+anda (arka plandayken bile) değerleri sorar. Sunucu cevabı 2 saniye saklıyordu, ama ilk okuma bitene kadar gelen her
+istek veritabanına ayrıca gidiyordu. Artık süren okumayı bekliyorlar (`server/api/cilve.mjs`); yeni APK ayrıca okumalarını
+PK puanı gibi aralıyor ([`DURUM_LISTESI.md`](DURUM_LISTESI.md) › Cilveli Mod).
+
+Ölçüm (`cilve-load.mjs`): bu makinede, API tek çekirdekte, 200 dinleyici. Her hediyeden 800 ms sonra 200'ü aynı anda
+okur; 10 hediye (2 sn'de bir) ya da 20 hediye (yarım saniyede bir). Önce = `9bcaca8`, sonra = düzeltme; arka arkaya,
+ikinci turda sıra ters.
+
+| Senaryo | Sürüm | İstek | Veritabanı okuması | Gecikme (yarısı / 100'de 95'i / en çok) | Hata, eski cevap |
+| --- | --- | --- | --- | --- | --- |
+| 2 sn'de bir hediye, 1. tur | Önce | 2000 | 1878 | 350 / 856 / 1031 ms | 0, 0 |
+| 2 sn'de bir hediye, 1. tur | Sonra | 2000 | 10 | 127 / 363 / 450 ms | 0, 0 |
+| 2 sn'de bir hediye, 2. tur (sonra önce) | Sonra | 2000 | 10 | 126 / 233 / 258 ms | 0, 0 |
+| 2 sn'de bir hediye, 2. tur | Önce | 2000 | 1964 | 171 / 338 / 362 ms | 0, 0 |
+| Yarım saniyede bir hediye | Önce | 4000 | 2851 | 194 / 369 / 454 ms | 0, 0 |
+| Yarım saniyede bir hediye | Sonra | 4000 | 19 | 77 / 142 / 273 ms | 0, 0 |
+
+- Veritabanı her hediyede odanın değerlerini bir kez okuyor (önce: hemen her telefon için bir kez).
+- Gecikme her turda düştü, ama makinede başka işler de vardı; asıl ölçü veritabanı okuması.
+- Her istek hâlâ giriş kontrolünü (oturum) ödüyor; saklanan cevap için oda artık aranmıyor.
+- "Eski cevap" bu ölçümde iki sürümde de çıkmadı: önceki sürümdeki hata (bir hediye ya da modun kapanması sırasında
+  süren okumanın eski değeri saklaması) dar bir anda oluyor. Onu `server/api/test/cilve-cache.test.mjs` kilitle tutup
+  gösteriyor.
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**
@@ -402,6 +428,8 @@ ve sunucuyu bilerek doldurur.
 | `room-gifts.mjs` | Tek bir odada çok kişinin aynı anda hediye göndermesi: `--senders` kişi, her biri başka birine `--gifts` hediye, `--rounds` tur. Her turun süresini, saniyede kaç hediye geçtiğini, gecikmeyi ve hataları yazar. Odadaki hediye yolunu değiştiren her işten sonra, önceki sürümle karşılaştırarak çalıştırılır. |
 | `auto-chat-load.mjs` | Otomatik mesaj eşleştirmesi: kendi deneme veritabanını (`similar_…_load`) kalabalık bir günün kişileriyle doldurur (`--users`, günde `--day`, çevrimiçi `--online`), aday erkekler okumasının ve bütün eşleştirme turlarının süresini yazar. Kendi API'sini açar, başka veritabanına dokunmaz. Eşleştirmeyi değiştiren her işten sonra çalıştırılır. |
 
+| `cilve-load.mjs` | Cilveli Mod açık bir oda: `--every` ms'de bir hediye, her hediyeden `--delay` ms (800) sonra `--readers` kişi değerleri aynı anda okur (eski APK'lar böyle okur). Her hediye için gecikmeyi, hataları ve ödenmiş bir hediyeyi göstermeyen ("eski") cevapları yazar; `--pgdb` ile veritabanının odanın değerlerini kaç kez okuduğunu da. `server/api/cilve.mjs`'i ya da odadaki hediye duyurusunu değiştiren her işten sonra önceki sürümle karşılaştırılır. |
+
 Örnek (sunucu çekirdek 0'da, yükü veren araçlar 1–3'te):
 
 ```sh
@@ -423,4 +451,9 @@ taskset -c 1-3 node server/infra/loadtest/room-gifts.mjs --base http://127.0.0.1
 # Otomatik mesaj eşleştirmesi (kendi veritabanı ve API'si; ilk doldurma birkaç dakika)
 PGHOST=127.0.0.1 POSTGRES_USER=postgres POSTGRES_PASSWORD=<şifre> node server/infra/loadtest/auto-chat-load.mjs \
   --users 200000 --day 55000 --online 5000 --runs 3 --rounds 3
+
+
+# Cilveli Mod okumaları (aynı API; --pgdb: API'nin bu makinedeki veritabanı, POSTGRES_USER / POSTGRES_PASSWORD ortamdan)
+taskset -c 1-3 node server/infra/loadtest/cilve-load.mjs --base http://127.0.0.1:7890 --readers 200 --gifts 10 \
+  --every 2000 --pgdb <veritabanı>
 ```

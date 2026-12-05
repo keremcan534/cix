@@ -77,6 +77,18 @@ test('sessiz bir aradan sonraki hediye en geç 1,4 saniyede okunur', async () =>
   assert.equal(reads, 1);
 });
 
+test('son okumanın hemen ardından gelen hediye: 4 saniyelik ara korunur, en geç 5 saniyede okunur', async () => {
+  // The worst case docs/DURUM_LISTESI.md names (a gift right after entering, or right after the timed read): the
+  // largest random spread, drawn at the entering read.
+  mock.method(Math, 'random', () => 1);
+  await enter('r-just-read');
+  gift('r-just-read');
+  await pass(4_900);
+  assert.equal(reads, 0, 'son okumadan 4 saniye geçmeden yeniden okundu');
+  await pass(100);
+  assert.equal(reads, 1, '5 saniyede okunmadı');
+});
+
 test('arka plandaki telefon hediyeler için okumaz', async () => {
   await enter('r-away');
   AppState.currentState = 'background';

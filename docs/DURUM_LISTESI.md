@@ -623,11 +623,16 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   "PK öncesi + PK'da alınan" gösterilir. Mikrofonda cilvesi en yüksek olan kişinin yüzünün sol üstünde sürekli bir taç durur (eşitlikte ikisinde de; hediye yokken taç yok). Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
 - **Kalabalık oda (5 Aralık 2026):** Odadaki her telefon her hediyeyi duyar. Önceden her telefon her hediyeden 0,8 saniye
   sonra, hepsi aynı anda, uygulama arka plandayken bile sunucuya soruyordu: 200 kişilik bir odada saniyede 100–200 istek.
-  Yeni APK değerleri PK puanı gibi okur: sessiz bir aradan sonraki hediye en geç 1,4 saniyede görünür, art arda gelen
-  hediyelerde telefon en çok 4–5 saniyede bir sorar, telefonlar aynı ana yığılmaz, arka plandaki telefon hediyeler için
-  sormaz (ekrana dönünce en geç 15 saniyede okunur). Sunucu da odanın değerlerini herkes için bir kez okur: eski APK'lar
-  hep birlikte sorsa da veritabanına bir kez gidilir. Bir hediye geldiğinde ya da yetkili modu kapatırken veya birini
-  sıfırlarken o an süren bir okuma artık eski değeri saklayıp telefonlara geri vermez.
+  Yeni APK değerleri PK puanı gibi okur: hediyeden sonra telefon, son okumasının üstünden en az 4 saniye geçmesini
+  bekler, üstüne rastgele en çok 1 saniye ekler. Bu yüzden sessiz bir aradan sonraki hediye çoğu zaman 1,4 saniyede
+  görünür; telefon son 4 saniye içinde zaten sorduysa (odaya girdikten sonraki ilk saniyelerde, mod ya da PK yeni
+  açılıp kapandığında, 15 saniyelik okumanın hemen ardından) en geç 5 saniyede. Önceden hep 0,8 saniyeydi: odaya
+  girip hemen tek bir hediye gönderen kişi etiketin 3–5 saniyede değiştiğini görebilir, bu bir arıza değildir. Art
+  arda gelen hediyelerde telefon en çok 4–5 saniyede bir sorar, telefonlar aynı ana yığılmaz, arka plandaki telefon
+  hediyeler için sormaz (ekrana dönünce en geç 15 saniyede okunur). Sunucu da odanın değerlerini herkes için bir kez
+  okur: eski APK'lar hep birlikte sorsa da veritabanına bir kez gidilir (yük testi `cilve-load.mjs`, 200 kişi, 10
+  hediye: yaklaşık 1.900 okuma yerine 10, [`YUK_TESTI.md`](YUK_TESTI.md)). Bir hediye geldiğinde ya da yetkili modu kapatırken
+  veya birini sıfırlarken o an süren bir okuma artık eski değeri saklayıp telefonlara geri vermez.
 - Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`, `cilve-cache.test.mjs`) ve uygulama testleri
   (`app/tests/cilve-live.test.ts` dahil) geçiyor.
 
