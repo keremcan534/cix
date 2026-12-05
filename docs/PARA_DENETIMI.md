@@ -37,6 +37,9 @@ Bunların hepsi otomatik testlerle denendi.
 2. **Aynı anda rastgele işlem (`test/money-fuzz.test.mjs`):**
    - 10 kişi ve bir Jeton Noktası, 8'er 8'er aynı anda 500 rastgele para işlemi yapıyor: yükleme, satın alma, hediye,
      Çevir, bağ, çanta, mağaza, oyun, Jeton Noktası satışı, elmas bozdurma, iade.
+   - Ücretli arama ve Hemen Tanış da karışımda (Aralık 2026): katılma, bekleyenin tam eşleşirken çıkışı, az önce
+     eşleşenin çıkışı ve 10 saniyeyi geçmiş ücretli eşleşmeden 12. saniyeden önce çıkış (çıkış ilk dakikayı keser).
+     Test, bu çıkışın dakikayı gerçekten kestiğini görene kadar dener; hiç göremezse başarısız olur.
    - İşlemlerin onda biri aynı anda iki kez gönderiliyor (çift dokunma ya da yeniden deneme gibi).
    - Hiçbiri sunucu hatası vermemeli ve sonunda para denetiminden geçmeli.
    - Düzeltmelerden sonra 1500 işlemlik 13 tur daha çalıştırıldı, toplam yaklaşık 20.000 işlem. Hiç hata çıkmadı,
