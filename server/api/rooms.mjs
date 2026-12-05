@@ -9,7 +9,7 @@
 //   POST /api/rooms/update { id, title?, announcement?, password?, micCount?, layoutId?, micQueue?, coverId?, theme?, giftEffects? } → { room }
 //                          (title, bulletin: owner or Süper Yönetici; password (null = no lock): owner; mic count,
 //                          layout and the mic queue on/off: owner or any room admin; the room's phones see it at once)
-//   POST /api/rooms/admin  { room, user, admin, super? }                    → { admin, super } (owner only)
+//   POST /api/rooms/admin  { room, user, admin, super? }                    → { admin, super } (owner only; the level's admins)
 //   POST /api/rooms/ban    { room, user, minutes }  (null = blacklist)      → { until }   (owner or admin; not over a higher rank's ban)
 //   POST /api/rooms/unban  { room, user }                                   → { banned: false }
 //   POST /api/rooms/mute   { room, user, kind: text|voice, minutes|null, reason, description? } → { sanction }
@@ -31,12 +31,12 @@
 // set for someone else (taken off the mic, moved, or let up from the mic queue). The room's locked mics, layout,
 // mic count and mic queue are kept here and written into the LiveKit room's metadata (pushRoomMeta), which
 // LiveKit hands every phone in the room the moment it changes, and again on joining.
-import { HttpError, LIVE_SANCTION, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicText, readJson, sanctionView, sha, text, userId } from './core.mjs';
+import { HttpError, LIVE_SANCTION, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicText, readJson, sanctionView, sha, text, tx, userId } from './core.mjs';
 // live.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
-import { applyRules, joinModeOf, memberCap, rulesOf } from './room-rules.mjs';
+import { adminCap, applyRules, joinModeOf, memberCap, rulesOf } from './room-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
 import { hasPerk, roomLevelOf, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
@@ -759,16 +759,29 @@ export const roomRoutes = {
     }
     if (b.super !== undefined && typeof b.super !== 'boolean') throw new HttpError(400, 'Süper Yönetici açık ya da kapalı olmalı');
     await mustExist(target);
+    // A new admin takes one of the level's places (app data/catalog ROOM_LIMITS, which the app checks first): else a
+    // changed app adds any number, each with a kick and past the room's people limit. Admins are added one at a time
+    // per room, so two can't both take its last place; a rank change takes none, and admins beyond a lower cap stay.
+    const level = roomLevel(room.owner_room_xp ?? 0);
+    const max = adminCap(level);
     // super left out: an admin keeps the rank they have (a new one starts as Yönetici). The upsert itself says what
     // changed: a row only when it was inserted (xmax = 0) or its rank really moved (checked on the locked row), so a
     // double tap logs one 'room_admin_add' and an unchanged rank logs nothing.
-    const up = await db.query(
-      `INSERT INTO room_admins (room_id, user_id, super) VALUES ($1, $2, coalesce($3::boolean, false))
-       ON CONFLICT (room_id, user_id) DO UPDATE SET super = coalesce($3::boolean, room_admins.super)
-        WHERE room_admins.super IS DISTINCT FROM coalesce($3::boolean, room_admins.super)
-       RETURNING super, (xmax = 0) AS inserted`,
-      [room.id, target, b.super ?? null],
-    );
+    const up = await tx(async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`room_admins:${room.id}`]);
+      if (!(await c.query('SELECT 1 FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target])).rowCount) {
+        const n = await c.query('SELECT count(*)::int AS n FROM room_admins a JOIN users u ON u.id = a.user_id WHERE a.room_id = $1 AND a.user_id <> $2 AND u.deleted_at IS NULL', [room.id, room.owner]);
+        if (n.rows[0].n >= max) return null;
+      }
+      return c.query(
+        `INSERT INTO room_admins (room_id, user_id, super) VALUES ($1, $2, coalesce($3::boolean, false))
+         ON CONFLICT (room_id, user_id) DO UPDATE SET super = coalesce($3::boolean, room_admins.super)
+          WHERE room_admins.super IS DISTINCT FROM coalesce($3::boolean, room_admins.super)
+         RETURNING super, (xmax = 0) AS inserted`,
+        [room.id, target, b.super ?? null],
+      );
+    });
+    if (!up) throw new HttpError(409, `Yönetici kontenjanı dolu: Lv.${level} odada en fazla ${max} yönetici olabilir`);
     const changed = up.rows[0] ?? null;
     const r = changed ? up : await db.query('SELECT super FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
     if (!r.rows[0]) throw new HttpError(409, 'Yönetici değişti, tekrar dene');

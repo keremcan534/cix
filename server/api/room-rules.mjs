@@ -28,6 +28,12 @@ export const roomNumbers = () => roomNumbersOf(live());
 /** Members (and the people limit) a room of each level may have: app data/catalog ROOM_LIMITS[].members. */
 export const ROOM_MEMBER_CAPS = [50, 100, 200, 300, 500, 600, 800, 1_200, 1_350, 1_500, 1_750, 2_000, 2_500, 3_000, 5_000];
 export const memberCap = (level, caps = roomNumbers().caps) => caps[Math.min(Math.max(Number(level) || 1, 1), caps.length) - 1];
+/**
+ * Room admins (Yönetici and Süper Yönetici together) a room of each level may have: app data/catalog
+ * ROOM_LIMITS[].admins, which the app checks first ("Yönetici kontenjanı dolu"); POST /api/rooms/admin checks it too.
+ */
+export const ROOM_ADMIN_CAPS = [5, 5, 5, 5, 5, 7, 9, 12, 13, 15, 17, 20, 23, 27, 30];
+export const adminCap = (level) => ROOM_ADMIN_CAPS[Math.min(Math.max(Number(level) || 1, 1), ROOM_ADMIN_CAPS.length) - 1];
 /** The people limits Oda ayarları offers (app components/room/owner "Katılımcı limiti"). */
 export const LIMIT_OPTIONS = [50, 100, 200, 300, 500, 1_200, 2_000, 5_000];
 export const MIC_PERMISSION_MIN_LEVEL = 4;

@@ -25,6 +25,8 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 - **Yasaklar:** yönetici, oda sahibinin ya da Süper Yöneticinin koyduğu ve süresi dolmamış yasağı (kara liste dahil) yeniden
   "Odadan çıkar"la değiştiremez: "Odadan çıkarılamadı · Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da
   oda sahibi değiştirebilir". Önceden 1 dakikalık çıkarmayla kara listeyi kendi yasağına çevirip kaldırabiliyordu.
+- **Yönetici kontenjanı:** uygulamanın zaten sorduğu sınır (Lv.1–5 odada 5 yönetici … Lv.15 odada 30) artık sunucuda da
+  var; normal uygulamada fark görünmez, değiştirilmiş bir uygulama sınırı aşamaz.
 
 ---
 

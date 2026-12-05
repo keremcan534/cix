@@ -1,10 +1,13 @@
 // Room staff's limits on the server (rooms.mjs), not only in the app: a kick never changes a ban someone above me gave
-// (else a Yönetici re-kicks the owner's blacklist for a minute and lifts their own); and an Özel oda takes members only
-// by application, so its door (members-only, or its password) can't be opened with one call.
+// (else a Yönetici re-kicks the owner's blacklist for a minute and lifts their own); an Özel oda takes members only by
+// application, so its door (members-only, or its password) can't be opened with one call; and a room has at most its
+// level's admins (Lv.1 5 … Lv.15 30, app data/catalog ROOM_LIMITS).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
-import { joinModeOf, rulesOf } from '../room-rules.mjs';
+import { ROOM_ADMIN_CAPS, adminCap, joinModeOf, rulesOf } from '../room-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi();
@@ -151,5 +154,48 @@ describe('Özel oda: üyelik başvuruyla', () => {
     assert.equal(joinModeOf('private', rulesOf({ joinMode: 'closed' })), 'closed');
     assert.equal(joinModeOf('free', rulesOf({})), 'open');
     assert.equal(joinModeOf('stage', rulesOf({ joinMode: 'closed' })), 'closed');
+  });
+});
+
+describe('Yönetici kontenjanı sunucuda', () => {
+  test('uygulamadaki seviye tablosuyla aynı', () => {
+    const catalog = fs.readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'app', 'src', 'data', 'catalog.ts'), 'utf8');
+    const admins = [...catalog.slice(catalog.indexOf('export const ROOM_LIMITS')).matchAll(/admins: ([0-9_]+)/g)].slice(0, 15).map((m) => Number(m[1].replace(/_/g, '')));
+    assert.deepEqual(admins, ROOM_ADMIN_CAPS);
+    assert.deepEqual([adminCap(1), adminCap(6), adminCap(15), adminCap(99), adminCap(0)], [5, 7, 30, 30, 5]);
+  });
+
+  test('Lv.1 odada en çok 5 yönetici; derece değişikliği ve tekrar sayılmaz; seviye artınca yer açılır', async () => {
+    const owner = await signUp('Kontenjan Sahibi');
+    const room = await openRoom(owner);
+    const people = [];
+    for (let i = 0; i < 8; i++) people.push(await signUp(`Aday ${i}`));
+    for (const p of people.slice(0, 5)) await ok(setAdmin(owner, room, p), 'yönetici');
+    const [st, j] = await setAdmin(owner, room, people[5]);
+    assert.deepEqual([st, j.error], [409, 'Yönetici kontenjanı dolu: Lv.1 odada en fazla 5 yönetici olabilir']);
+    assert.equal((await h.sql.query('SELECT 1 FROM room_admins WHERE room_id = $1 AND user_id = $2', [room, people[5].user.id])).rowCount, 0);
+    // Someone already an admin: a rank change and a double tap still go through.
+    assert.deepEqual(await ok(setAdmin(owner, room, people[0], { super: true }), 'süper'), { admin: true, super: true });
+    assert.deepEqual(await ok(setAdmin(owner, room, people[1]), 'tekrar'), { admin: true, super: false });
+    // One leaves: a place opens.
+    await ok(setAdmin(owner, room, people[1], { admin: false }), 'yöneticilikten al');
+    await ok(setAdmin(owner, room, people[5]), 'yer açıldı');
+    await refused(setAdmin(owner, room, people[6]), 409, /kontenjanı dolu/);
+    // Lv.6: 7 admins.
+    await setLevelXp(owner, 187_500);
+    await ok(setAdmin(owner, room, people[6]), 'Lv.6 altıncı');
+    await ok(setAdmin(owner, room, people[1]), 'Lv.6 yedinci');
+    await refused(setAdmin(owner, room, people[7]), 409, /Lv\.6 odada en fazla 7/);
+  });
+
+  test('aynı anda gelen iki yeni yönetici son yeri ikisi birden alamaz', async () => {
+    const owner = await signUp('Yarışan Sahip');
+    const room = await openRoom(owner);
+    for (let i = 0; i < 4; i++) await ok(setAdmin(owner, room, await signUp(`Var ${i}`)), 'yönetici');
+    const late = await Promise.all([0, 1, 2].map((i) => signUp(`Son Yer ${i}`)));
+    const answers = await Promise.all(late.map((p) => setAdmin(owner, room, p)));
+    assert.deepEqual(answers.map(([st]) => st).sort(), [200, 409, 409]);
+    const n = (await h.sql.query('SELECT count(*)::int AS n FROM room_admins WHERE room_id = $1', [room])).rows[0].n;
+    assert.equal(n, 5);
   });
 });
