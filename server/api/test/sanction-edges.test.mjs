@@ -8,18 +8,19 @@ import http from 'node:http';
 import { rnd, startApi } from './harness.mjs';
 
 // here: who is in which voice room ('room|identity'). Their rooms are the open ones (so the API's presence cleanup
-// keeps their room_presence rows), and only they are found in them.
-const lk = { calls: [], failUpdates: false, here: new Set() };
+// keeps their room_presence rows), and only they are found in them. failUpdates / failRooms: UpdateParticipant /
+// ListRooms answer 503.
+const lk = { calls: [], failUpdates: false, failRooms: false, here: new Set() };
 const server = http.createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
   req.on('end', () => {
     const method = req.url.split('/').pop();
     const b = JSON.parse(body || '{}');
-    const ok = !(method === 'UpdateParticipant' && lk.failUpdates);
+    const ok = !(method === 'UpdateParticipant' && lk.failUpdates) && !(method === 'ListRooms' && lk.failRooms);
     lk.calls.push({ method, body: b, ok });
     const answer = (status, json = {}) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(json));
-    if (method === 'ListRooms') return answer(200, { rooms: [...new Set([...lk.here].map((k) => k.split('|')[0]))].map((name) => ({ name, num_participants: 1 })) });
+    if (method === 'ListRooms' && ok) return answer(200, { rooms: [...new Set([...lk.here].map((k) => k.split('|')[0]))].map((name) => ({ name, num_participants: 1 })) });
     if (method === 'GetParticipant') return lk.here.has(`${b.room}|${b.identity}`) ? answer(200, { identity: b.identity }) : answer(404);
     answer(ok ? 200 : 503);
   });
@@ -180,5 +181,24 @@ describe('Susturmanın bitişi', () => {
     }
     const from = lk.calls.length;
     assert.ok(await until(() => micBack(uid, room, from)), 'bir sonraki taramada mikrofon açılır');
+  });
+
+  test('LiveKit oda listesini veremezken biten susturma: webhook kaçırılmış kişinin mikrofonu sonra açılır', async () => {
+    const { uid, room, mute } = await voiceMuted('Oda Listesi Hatası');
+    // A missed webhook (they joined while the API restarted): LiveKit has them in the room, room_presence doesn't, so
+    // only LiveKit's room list leads the sweep to them.
+    await h.sql.query('DELETE FROM room_presence WHERE identity = $1', [uid]);
+    const from = lk.calls.length;
+    lk.failRooms = true;
+    try {
+      await endAt(mute.id, '300 milliseconds');
+      // Several sweeps run into the outage after the mute ran out.
+      await sleep(1500);
+      assert.ok(lk.calls.slice(from).some((c) => c.method === 'ListRooms' && !c.ok), 'tarama oda listesini istedi, LiveKit reddetti');
+    } finally {
+      lk.failRooms = false;
+    }
+    assert.equal(micBack(uid, room, from), false);
+    assert.ok(await until(() => micBack(uid, room, from)), 'oda listesi gelince mikrofon açılır');
   });
 });

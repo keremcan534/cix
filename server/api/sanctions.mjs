@@ -61,7 +61,7 @@ import {
 } from './core.mjs';
 import { accessOf, permsOn, settingsAt } from './agency-lib.mjs';
 import { isPanelActor } from './panel.mjs';
-import { deleteVoiceRoom, openVoiceRooms, participantOf, removeFromVoice, roomService } from './live.mjs';
+import { deleteVoiceRoom, openVoiceRooms, participantOf, removeFromVoice, roomService, voiceRoomsNow } from './live.mjs';
 import { whoIs } from './public-no.mjs';
 
 export const TYPES = Object.keys(SANCTION_LABEL);
@@ -414,12 +414,15 @@ export async function applyVoice(uid, room, { onlyIfMore = false, p = undefined 
  * Applies the person's current permissions to every voice room they are in now (a mute started, was lifted or
  * ran out). The rooms are the ones LiveKit has open now as well as room_presence: when LiveKit's webhooks don't reach
  * us, room_presence is empty and a mute would otherwise only bite at the next token. Rooms the person isn't in
- * (LiveKit answers 404) are left alone. False when LiveKit refused or couldn't be reached for one of the rooms.
+ * (LiveKit answers 404) are left alone. False when LiveKit refused or couldn't be reached for one of the rooms, or
+ * couldn't list its open rooms: a room room_presence doesn't know of (a missed webhook) would then be skipped.
  */
 export async function refreshVoice(uid) {
   const r = await db.query('SELECT room FROM room_presence WHERE identity = $1', [uid]);
-  const rooms = new Set([...r.rows.map((x) => x.room), ...(await openVoiceRooms()).filter((n) => roomUuid(n))]);
-  let done = true;
+  // null: LiveKit is set up but its room list couldn't be read (voiceRoomsNow); not the same as no rooms.
+  const open = await voiceRoomsNow();
+  const rooms = new Set([...r.rows.map((x) => x.room), ...(open ?? []).map((x) => x.name).filter((n) => roomUuid(n))]);
+  let done = open !== null || !env.LIVEKIT_API_URL;
   for (const room of rooms) await applyVoice(uid, room).catch((e) => ((done = false), console.error('livekit UpdateParticipant', room, String(e).slice(0, 200))));
   return done;
 }

@@ -22,7 +22,8 @@ hesaplanır; telefonun saatini değiştirmek hiçbir şeyi kısaltmaz. Uygulamad
 Süresi biten susturmada kişinin odadaki açık bağlantısı mikrofonunu ve sohbetini kimse bir şey yapmadan geri alır:
 sunucu dakikada bir süresi yeni bitenleri tarar (`sanctions.mjs` `sweep`). Sunucu yeniden başlarken (her kurulumda)
 biten susturmalar da yakalanır: yeni sürecin ilk taraması son 15 dakikaya bakar. Veritabanı ya da LiveKit o an hata
-verirse o kişi bir sonraki taramada yeniden denenir (test `test/sanction-edges.test.mjs`).
+verirse (LiveKit açık oda listesini veremezse de: odaya girişi kaçırılmış kişi ancak o listeyle bulunur) o kişi bir
+sonraki taramada yeniden denenir (test `test/sanction-edges.test.mjs`).
 
 Reddetme cevapları: ban için `403 {code: account_banned|device_banned, sanction, serverNow, appealSession?}`,
 susturma için `403 {code: 'muted', sanction, serverNow}`.
