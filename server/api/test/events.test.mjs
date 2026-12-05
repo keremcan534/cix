@@ -190,6 +190,38 @@ describe('Etkinlik Merkezi', () => {
     assert.equal((await ok(call('GET', '/api/events?status=ended', null, owner.session), 'biten')).events.some((e) => e.host.id === o2.user.id), false);
   });
 
+  test('Odamın Etkinlikleri: sahibin ve odayı yönetenin, son 60 günün bitenleri ve iptalleri, yeniden eskiye', async () => {
+    const { owner, room } = await owned();
+    const helper = await signUp('Yardımcı');
+    const outsider = await signUp('Yabancı');
+    await ok(call('POST', '/api/rooms/admin', { room, user: helper.user.id }, owner.session), 'yönetici');
+    const other = await owned('Başka');
+    const ago = (days) => new Date(Date.now() - days * 86_400_000);
+    /** One event of `r` written as its states leave it: `over` sets the status and the times. */
+    const add = async (r, by, title, starts, over = {}) => {
+      const x = { status: 'approved', started_at: null, ended_at: null, end_reason: null, cancelled_at: null, ...over };
+      const q = await h.sql.query(
+        `INSERT INTO events (room_id, owner_id, created_by, category, title, starts_at, ends_at, status, started_at, ended_at, end_reason, cancelled_at)
+         VALUES ($1, $2, $2, 'tanisma', $3, $4, $4::timestamptz + interval '1 hour', $5, $6, $7, $8, $9) RETURNING id`,
+        [r, by, title, starts, x.status, x.started_at, x.ended_at, x.end_reason, x.cancelled_at],
+      );
+      return Number(q.rows[0].id);
+    };
+    const soon = await add(room, owner.user.id, 'Yakında', new Date(Date.now() + 2 * 86_400_000));
+    const lately = await add(room, owner.user.id, 'Geçen hafta', ago(10), { started_at: ago(10), ended_at: ago(10), end_reason: 'time' });
+    const longAgo = await add(room, owner.user.id, 'Çok önce', ago(90), { started_at: ago(90), ended_at: ago(90), end_reason: 'time' });
+    const cancelledLongAgo = await add(room, owner.user.id, 'Eski iptal', ago(80), { status: 'cancelled', cancelled_at: ago(85) });
+    const rejected = await add(room, owner.user.id, 'Reddedilen', ago(200), { status: 'rejected' });
+    const elsewhere = await add(other.room, other.owner.user.id, 'Başka oda', ago(1), { started_at: ago(1), ended_at: ago(1), end_reason: 'time' });
+    const ids = async (who) => (await ok(call('GET', '/api/events/mine', null, who.session), 'benim')).events.map((e) => e.id);
+    // Newest start first; what ended or was cancelled over 60 days ago left out; a refusal stays until changed.
+    assert.deepEqual(await ids(owner), [soon, lately, rejected]);
+    assert.deepEqual(await ids(helper), [soon, lately, rejected]);
+    assert.deepEqual(await ids(outsider), []);
+    assert.deepEqual(await ids(other.owner), [elsewhere]);
+    for (const x of [longAgo, cancelledLongAgo]) assert.ok(!(await ids(owner)).includes(x));
+  });
+
   test('yönetim: türler, yayından kaldırma, ayar sınırları', async () => {
     const { owner, room } = await owned();
     const admin = await h.account('Yönetim', 'admin');

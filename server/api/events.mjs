@@ -335,20 +335,26 @@ export async function remindEvents() {
   const on = rules().reminders;
   if (!on.length) return 0;
   const now = Date.now();
-  // The places of events running or starting within the hour, without the reminder their moment calls for.
+  // The events running or starting within the hour, read on their own first: events_open (222) holds only the open
+  // ones, where the planner, reading them joined with their places, walked every event ever approved.
+  const open = (
+    await db.query("SELECT id FROM events WHERE status = 'approved' AND ended_at IS NULL AND (started_at IS NOT NULL OR starts_at <= $1::timestamptz + interval '60 minutes')", [new Date(now)])
+  ).rows.map((x) => x.id);
+  if (!open.length) return 0;
+  // Their places, without the reminder their moment calls for.
   const r = await db.query(
     `SELECT e.id, e.title, e.starts_at, e.started_at, x.user_id, x.created_at AS reserved_at
        FROM events e
        JOIN event_reservations x ON x.event_id = e.id AND x.status = 'confirmed' AND x.remind
        JOIN users u ON u.id = x.user_id AND u.deleted_at IS NULL
-      WHERE e.status = 'approved' AND e.ended_at IS NULL
+      WHERE e.id = ANY($2::bigint[]) AND e.status = 'approved' AND e.ended_at IS NULL
         AND (e.started_at IS NOT NULL OR e.starts_at <= $1::timestamptz + interval '60 minutes')
         AND NOT EXISTS (SELECT 1 FROM event_reminder_optout o WHERE o.user_id = x.user_id)
         AND NOT EXISTS (
           SELECT 1 FROM event_reminders_sent s WHERE s.event_id = e.id AND s.user_id = x.user_id AND s.starts_at = e.starts_at
              AND s.kind = CASE WHEN e.started_at IS NOT NULL THEN 'start' WHEN e.starts_at <= $1::timestamptz + interval '15 minutes' THEN 'quarter' ELSE 'hour' END)
       LIMIT 5000`,
-    [new Date(now)],
+    [new Date(now), open],
   );
   const due = r.rows
     .map((x) => ({ ...x, kind: reminderDue({ startsAt: x.starts_at.getTime(), startedAt: x.started_at ? x.started_at.getTime() : null, reservedAt: x.reserved_at.getTime() }, now, on) }))
@@ -736,11 +742,17 @@ export const eventRoutes = {
 
   async 'GET /api/events/mine'(req) {
     const me = await auth(req);
-    // The rooms I own or help run, every state; the last 60 days of the ended and the cancelled.
+    // The rooms I own or help run, every state; the last 60 days of the ended and the cancelled. Their ids first, by
+    // owner (events_owner) and by the rooms I help run (events_room): asked as one OR, Postgres read every event ever
+    // held (about 120 ms over 200,000, and over a second once that made it compile the query).
+    const recent = "(m.ended_at IS NULL OR m.ended_at > now() - interval '60 days') AND (m.cancelled_at IS NULL OR m.cancelled_at > now() - interval '60 days')";
     const r = await db.query(
-      `${SELECT} WHERE (e.owner_id = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = e.room_id AND a.user_id = $1))
-                   AND (e.ended_at IS NULL OR e.ended_at > now() - interval '60 days')
-                   AND (e.cancelled_at IS NULL OR e.cancelled_at > now() - interval '60 days')
+      `WITH mine AS MATERIALIZED (
+         SELECT m.id FROM events m WHERE m.owner_id = $1 AND ${recent}
+          UNION
+         SELECT m.id FROM events m JOIN room_admins a ON a.room_id = m.room_id AND a.user_id = $1 WHERE ${recent}
+       )
+       ${SELECT} JOIN mine ON mine.id = e.id
         ORDER BY e.starts_at DESC LIMIT 100`,
       [me.id],
     );
