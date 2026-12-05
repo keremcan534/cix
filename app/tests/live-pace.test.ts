@@ -378,12 +378,14 @@ describe('Oda roketi ve odanın ilk üçü: hediye sonrası okuma', () => {
     ]) {
       const src = readFileSync(resolve(import.meta.dirname, '../src/lib/live', file), 'utf8');
       const fn = src.slice(src.indexOf(`export function ${hook}(`));
-      const effect = fn.split('useEffect(').find((c) => c.includes('lastBump.current = bump;'));
+      // Each gift (the room's gifts cell, which draws nothing) asks the one pending read; nothing is torn down per gift.
+      const effect = fn.split('useEffect(').find((c) => c.includes('gifts.sub('));
       assert.ok(effect, file);
       const body = effect.slice(0, effect.indexOf('\n  }, ['));
-      assert.match(body, new RegExp(`soon\\.current\\?\\.ask\\(roomGiftDelay\\(Date\\.now\\(\\), lastRead\\.current, AFTER_GIFT_MS, ${gap}, Math\\.random\\(\\)\\)\\);`), file);
-      assert.ok(!/setTimeout|clearTimeout|return \(\) =>/.test(body), `${file}: hediye başına zamanlayıcı yok`);
-      assert.match(effect, /^[\s\S]*?\n {2}\}, \[bump\]\);/, `${file}: yalnız hediyeyle çalışır`);
+      assert.match(body, /const soon = oneSoon\(/, file);
+      assert.match(body, new RegExp(`gifts\\.sub\\(\\(\\) => soon\\.ask\\(roomGiftDelay\\(Date\\.now\\(\\), lastRead\\.current, AFTER_GIFT_MS, ${gap}, Math\\.random\\(\\)\\)\\)\\);`), file);
+      assert.ok(!/setTimeout|clearTimeout/.test(body), `${file}: hediye başına zamanlayıcı yok`);
+      assert.match(effect, /^[\s\S]*?\n {2}\}, \[roomId, (open, gifts|gifts, enabled)\]\);/, `${file}: oda ve hediye hücresiyle kurulur`);
     }
   });
 });
