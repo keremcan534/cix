@@ -4,7 +4,7 @@
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { anyId, db, idsValue, statementName } from '../core.mjs';
+import { PLAN_PER_CALL, anyId, db, idsValue, statementName } from '../core.mjs';
 
 describe('Hazır sorgular', () => {
   test('bir metin ilk kez adsız, ikinci kezden sonra hep aynı adla gider', () => {
@@ -59,6 +59,20 @@ describe('Hazır sorgular', () => {
       assert.ok(Number(plans[0].generic_plans) > 0, 'tek kişilik okumanın planı saklanmalı');
     } finally {
       await c.query('DROP TABLE IF EXISTS one_id').catch(() => {});
+      c.release();
+    }
+  });
+
+  test('her çağrıda planlanacak işaretli sorgu hiç hazırlanmaz; bağlantılarda JIT kapalı', async () => {
+    const c = await db.connect();
+    try {
+      const text = `${PLAN_PER_CALL} SELECT $1::int * 2 AS n -- ${Math.random()}`;
+      for (let i = 1; i <= 7; i++) assert.equal((await c.query(text, [i])).rows[0].n, i * 2);
+      const named = (await c.query('SELECT statement FROM pg_prepared_statements')).rows.filter((p) => p.statement.includes('plan per call'));
+      assert.deepEqual(named, []);
+      // Postgres would otherwise compile a costly statement on every run (core.mjs pool options).
+      assert.equal((await c.query('SHOW jit')).rows[0].jit, 'off');
+    } finally {
       c.release();
     }
   });

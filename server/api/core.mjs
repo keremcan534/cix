@@ -38,8 +38,29 @@ export const PG_LIMITS = {
  * into it) stays unnamed. At most PREPARED_TEXTS names in all and PREPARED_PER_CONNECTION per connection: each costs
  * that Postgres backend some memory. PG_PREPARE=0 turns it off; a pooler between the API and Postgres that hands one
  * server connection to several clients (PgBouncer in transaction mode) needs that.
+ *
+ * A kept (generic) plan is made for no value in particular. Where one person can own hundreds of thousands of rows (a
+ * host's gifts, a much-followed account's follows, a bank's ledger) or a filter ORs columns of different indexes, it
+ * can be thousands of times slower than a plan made for the value at hand: measured on a skewed copy (5 Dec 2026,
+ * docs/YUK_TESTI.md › Saklanan planlar), 61 of 2381 texts. Such a text carries PLAN_PER_CALL (anywhere in it) and is
+ * planned on every call, as before. PG_STATEMENT_LOG=<file> writes every distinct text with values and its first
+ * values there (one JSON per line) for that measurement (server/infra/loadtest/plan-audit/); unset in production.
  */
 const PREPARE = env.PG_PREPARE !== '0';
+/** Marks a statement whose best plan depends on its values: it is never kept prepared (see above). */
+export const PLAN_PER_CALL = '/* plan per call */';
+const STATEMENT_LOG = env.PG_STATEMENT_LOG || null;
+const loggedTexts = new Set();
+function logStatement(text, values) {
+  if (loggedTexts.has(text)) return;
+  loggedTexts.add(text);
+  try {
+    const vals = values.map((v) => (v instanceof Date ? v.toISOString() : Buffer.isBuffer(v) ? '<buffer>' : v));
+    fs.appendFileSync(STATEMENT_LOG, `${JSON.stringify({ text, values: vals, from: process.argv[1] })}\n`);
+  } catch {
+    // A measurement aid only: never fails a query.
+  }
+}
 const PREPARED_TEXTS = 2000;
 const PREPARED_PER_CONNECTION = 400;
 const statementNames = new Map();
@@ -62,7 +83,8 @@ export function statementName(text) {
 }
 class PreparingClient extends pg.Client {
   query(config, values, callback) {
-    if (PREPARE && typeof config === 'string' && Array.isArray(values) && values.length) {
+    if (STATEMENT_LOG && typeof config === 'string' && Array.isArray(values) && values.length) logStatement(config, values);
+    if (PREPARE && typeof config === 'string' && Array.isArray(values) && values.length && !config.includes(PLAN_PER_CALL)) {
       const name = statementName(config);
       // node-pg parses a name once per connection (connection.parsedStatements) and binds it after that.
       if (name && (this.connection.parsedStatements[name] || (this.preparedCount = (this.preparedCount ?? 0) + 1) <= PREPARED_PER_CONNECTION)) {
@@ -98,6 +120,10 @@ export const db = new pg.Pool({
   statement_timeout: PG_LIMITS.statement,
   idle_in_transaction_session_timeout: PG_LIMITS.idleTx,
   lock_timeout: PG_LIMITS.lock,
+  // No JIT compiling: Postgres compiles a statement whose estimated cost passes jit_above_cost on every run, which
+  // for this API's reads cost far more than it saved (measured Dec 2026: Anlar › Önerilen 3–5 s with it, 1.2–2.3 s
+  // without; the auto-chat reads 2.1 s against 0.5 s). PG_JIT=1 leaves Postgres's own setting.
+  ...(env.PG_JIT === '1' ? {} : { options: '-c jit=off' }),
 });
 // An idle connection dropped by Postgres (restart, failover) is replaced on the next query; without this
 // listener the error would end the whole process.
