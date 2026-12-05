@@ -62,6 +62,13 @@ Sahiplerin neon tasarımı (25 Kasım 2026):
 
 - Bir kişi bir bannerı günde bir kez görüntülemiş ve bir kez tıklamış sayılır.
 - Uygulama, kaydırmalı alanda o an görünen bannerı bildirir (`POST /api/banners/seen`); dokununca `POST /api/banners/click`.
+- Yalnız Odalar ekranı gerçekten görünürken (5 Aralık 2026, yeni APK): başka sekmeye geçilince, bir odaya girilince ya da
+  Etkinlik Merkezi açılınca kayan alan durur, bu sırada hiçbir banner görülmüş sayılmaz. Ekrana dönünce kaldığı yerden
+  devam eder.
+- **Eski APK'lar fazla sayar:** onlarda kayan alan Odalar arkada kalınca da döner ve sırası gelen her bannerı görülmüş
+  bildirir. Odalar'a bir kez uğrayıp başka yere geçen kişi, her kart için yaklaşık 5,5 saniyede bir sıra ilerledikçe o
+  günün bütün bannerlarını görmüş sayılabilir. Bu yüzden panelde görüntülenme yüksek, tıklama oranı düşük görünebilir; yeni APK yaygınlaştıkça düzelir.
+  Tıklama sayıları doğrudur.
 - Sayılar günlük toplam olarak tutulur (`banner_stats`), kişi bilgisi tutulmaz.
 - "Günde bir kez" sunucunun belleğinde tutulur; sunucu yeniden başlarsa aynı gün bir kişi bir kez daha sayılabilir.
 

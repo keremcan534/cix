@@ -10,6 +10,8 @@ import { join, resolve } from 'node:path';
 const SRC = resolve(import.meta.dirname, '../src');
 const TABS = join(SRC, 'app/(tabs)');
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8');
+/** Each `useEffect(() => { … }, [deps])` of a file: its body and its dependencies. */
+const effects = (src: string) => [...src.matchAll(/useEffect\(\(\) => \{([\s\S]*?)\}, \[([^\]]*)\]\);/g)].map((m) => ({ body: m[1], deps: m[2].split(',').map((d) => d.trim()) }));
 
 describe('Bağlantıyla açılan sekmeler', () => {
   // Ben › Arkadaşlar opened Mesajlar on Arkadaşlarım once: back on Ben after moving to another list, the same tap found
@@ -35,5 +37,24 @@ describe('Bağlantıyla açılan sekmeler', () => {
     assert.match(src, /import \{ [^}]*\buseNavigation\b[^}]* \} from 'expo-router';/);
     assert.match(src, /const navigation = useNavigation\b/);
     assert.match(src, /navigation\.setParams\(\{ etkinlik: undefined \}\);\s*\}, \[etkinlik, navigation\]\);/);
+  });
+});
+
+describe('Görünmeyen Odalar', () => {
+  // The banners went on turning under another tab or a room, and each banner that came round was posted as seen: every
+  // person counted as a view of every banner in Banner Yönetimi's figures.
+  test('bannerlar görünmezken kaymaz ve yalnız görünen banner görülmüş sayılır', () => {
+    const src = read('components/room-banners.tsx');
+    assert.match(src, /import \{ useInSight \} from '@\/lib\/motion-scope';/);
+    assert.match(src, /const inSight = useInSight\(\);/);
+    const all = effects(src);
+    const turn = all.find((e) => e.body.includes('scrollTo({ x: ((index + 1) % count) * step'));
+    assert.ok(turn, 'kaydırma zamanlayıcısı bulunamadı');
+    assert.match(turn.body, /^\s*if \([^)]*!inSight[^)]*\) return;/, 'görünmezken kaydırma durmuyor');
+    assert.ok(turn.deps.includes('inSight'));
+    const seen = all.find((e) => e.body.includes('bannerSeen('));
+    assert.ok(seen, 'görüldü bildirimi bulunamadı');
+    assert.match(seen.body, /if \(shownBanner && inSight\) bannerSeen\(shownBanner\);/, 'görünmezken de görüldü sayılıyor');
+    assert.deepEqual(seen.deps, ['shownBanner', 'inSight']);
   });
 });
