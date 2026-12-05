@@ -9,7 +9,8 @@
 //   of ms Google takes to answer it.
 //   Google subscriptions (vip.mjs): `subs` maps a token to { productId, expiry (ms), state (default ACTIVE), autoRenew
 //   (default true), test, account (obfuscated id), orderId, acked }; an unknown token is 404 (`gone` tokens 410).
-//   `subReads` counts the reads of each token; an acknowledge marks it acked and goes to `acknowledged`.
+//   `subReads` counts the reads of each token and `subLog` lists them in order; an acknowledge marks it acked and goes
+//   to `acknowledged`.
 //   Apple: `apple.prod` / `apple.sandbox` map a transaction id to its product, environment and purchaseDate
 //   (ms; the lookup time when not set); any other field (expiresDate, originalTransactionId, revocationDate,
 //   appAccountToken) is passed on as it is.
@@ -31,6 +32,7 @@ export async function fakeStores() {
     subs: new Map(),
     gone: new Set(),
     subReads: new Map(),
+    subLog: [],
     acknowledged: [],
     apple: { prod: new Map(), sandbox: new Map() },
   };
@@ -52,6 +54,7 @@ export async function fakeStores() {
       if (sv2 && req.method === 'GET') {
         const token = decodeURIComponent(sv2[1]);
         s.subReads.set(token, (s.subReads.get(token) ?? 0) + 1);
+        s.subLog.push(token);
         if (s.gone.has(token)) return send(410, {});
         const x = s.subs.get(token);
         if (!x) return send(404, {});
