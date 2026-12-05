@@ -58,3 +58,17 @@ describe('Görünmeyen Odalar', () => {
     assert.deepEqual(seen.deps, ['shownBanner', 'inSight']);
   });
 });
+
+describe('Anlar akışı', () => {
+  // A moment's photo (1280 px) was decoded whole on Android in a box about a third of its size, and the feed kept ten
+  // screens of cards each way drawn (the default), every one drawn again at each like.
+  test('fotoğraf çizildiği boyda açılır, liste yakınındakileri tutar', () => {
+    const src = read('app/(tabs)/anlar.tsx');
+    const photo = src.match(/<Image source=\{\{ uri: moment\.image \}\}[^>]*\/>/)?.[0];
+    assert.ok(photo, 'anın fotoğrafı bulunamadı');
+    assert.match(photo, /resizeMethod="resize"/);
+    const lists = [...src.matchAll(/<FlatList\b([\s\S]*?)renderItem=/g)].map((m) => m[1]);
+    assert.equal(lists.length, 2, 'demo ve canlı akış');
+    for (const l of lists) assert.match(l, /windowSize=\{7\}/);
+  });
+});
