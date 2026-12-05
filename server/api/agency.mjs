@@ -46,6 +46,7 @@ import {
   notice,
   permsOn,
   rateView,
+  rateViews,
   refusal,
   rowStatus,
   settingsAt,
@@ -588,10 +589,12 @@ export const agencyRoutes = {
       }));
       return { subagencies: names, nearPromotion: [], hidden: true };
     }
+    // Every rate in one statement (rateViews), not one per sub-agency.
+    const rates = await rateViews(db, r.rows.filter((s) => s.status === 'approved' || s.status === 'suspended'), x.s);
     const out = [];
     for (const s of r.rows) {
       const perms = permsOn(x.acc, s, x.s);
-      const rv = s.status === 'approved' || s.status === 'suspended' ? await rateView(db, s, x.s) : null;
+      const rv = rates.get(s.id) ?? null;
       const perf = await perfOf(db, s, x.s);
       out.push({
         ...card(s, x.s),

@@ -36,7 +36,7 @@ import {
   periodEnd,
   periodOf,
   rateAt,
-  rateView,
+  rateViews,
   recordIncome,
   reverseAssistantShares,
   settingsAt,
@@ -376,10 +376,12 @@ export const agencyAdminRoutes = {
       WHERE a.status IN ('approved', 'suspended', 'pending', 'draft') ORDER BY a.level, a.name LIMIT 5000`,
     );
     const rows = all ? r.rows : r.rows.filter((a) => x.acc.bd.has(a.id));
+    const live = (a) => a.status === 'approved' || a.status === 'suspended';
+    // Every rate in one statement (rateViews), not one per agency.
+    const rates = await rateViews(db, rows.filter(live), x.s);
     const nodes = [];
     for (const a of rows) {
-      const live = a.status === 'approved' || a.status === 'suspended';
-      const rv = live ? await rateView(db, a, x.s) : null;
+      const rv = rates.get(a.id) ?? null;
       nodes.push({
         id: a.id,
         parentId: a.parent_id,
@@ -473,9 +475,11 @@ export const agencyAdminRoutes = {
           WHERE m.ended_at IS NULL AND u.deleted_at IS NULL ORDER BY m.joined_at LIMIT 50000`,
       ),
     ]);
+    // Every rate in one statement (rateViews), not one per agency.
+    const rates = await rateViews(db, agencies.rows.filter((a) => a.status !== 'closed'), x.s);
     const out = [];
     for (const a of agencies.rows) {
-      const rv = a.status === 'closed' ? null : await rateView(db, a, x.s);
+      const rv = rates.get(a.id) ?? null;
       out.push({ id: a.id, code: a.code, name: a.name, status: a.status, parentId: a.parent_id, bd: a.bd_id ?? null, rate: rv?.rate ?? null });
     }
     return {
