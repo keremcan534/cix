@@ -241,7 +241,8 @@ server/infra/loadtest/build-tools.sh ./tools
 taskset -c 0 ./tools/livekit-server --config livekit.yaml &        # keys: yuk: <secret>
 LK=./tools/lk LIVEKIT_API_KEY=yuk LIVEKIT_API_SECRET=<secret> python3 server/infra/loadtest/livekit-load.py oda 3 200 1 60
 
-# API: ALLOW_DEV_AUTH=1 ALLOW_TEST_TOPUP=1, hız sınırları yüksek (RATE_IP, RATE_AUTH, RATE_ALL), çekirdek 0'da
+# API: ALLOW_DEV_AUTH=1 ALLOW_TEST_TOPUP=1 ROOM_OPEN_GATE=0 (yeni hesaplar oda açabilsin), hız sınırları yüksek
+# (RATE_IP, RATE_AUTH, RATE_ALL), çekirdek 0'da
 taskset -c 1-3 node server/infra/loadtest/api-load.mjs --base http://127.0.0.1:7890 --stages 250,500,750,1000 \
   --seconds 45 --burst 200 --api-pid <API süreci>
 
