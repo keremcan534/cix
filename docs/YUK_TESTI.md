@@ -363,6 +363,17 @@ başına işlemci süresi karşılaştırıldı.
 - **Kalan:** Ücretsiz başlangıç için kadınlar okuması, rastgele seçim yaptığı için son 24 saatin bütün kadınlarına hâlâ
   bakıyor. Kullanıcı artınca aynı yolla küçültülebilir.
 - Tekrar ölçmek için `auto-chat-load.mjs` (aşağıda).
+
+## Ban kontrolü (5 Aralık 2026)
+
+- **Bulunan:** Her istekte çalışan ban kontrolü (hesap banı ve cihaz banı), verilmiş bütün cezaları baştan sona
+  okuyordu. Cezalar hiç silinmiyor, süresi biten susturmalar da kayıtta kalıyor; telefonların hemen hepsi cihazını
+  bildirdiği için bu okuma her istekte oluyordu. Aylarca oda yönetimi birikince her istek ağırlaşacaktı: 208 bin cezalık
+  bir denemede kontrol başına yaklaşık 600 sayfa okunuyor, 4–8 ms sürüyordu. Girişsiz `POST /api/devices/check` de
+  aynı okumayı yaptırıyordu.
+- **Yapılan:** Kontrol ikiye bölündü: hesabın banı ve cihazın banı ayrı ayrı, doğrudan aranıyor (`server/api/core.mjs`
+  `liveBan`). Aynı denemede 5–12 sayfa, 0,1–0,2 ms; ceza sayısı arttıkça da artmıyor. Cevap aynı, uygulamada değişen
+  bir şey yok.
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**
