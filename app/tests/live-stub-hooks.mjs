@@ -23,13 +23,6 @@ const STUBS = {
       currentState: 'active',
       addEventListener: (type, l) => (type === 'change' && A.listeners.add(l), { remove: () => void A.listeners.delete(l) }),
     };`,
-  // A hook called as a plain function, outside a renderer (tests/cilve-live.test.ts): each effect runs at once and its
-  // cleanup is kept in globalThis.__effects for the test to run; a store hook gives its snapshot.
-  react: `
-    const effects = (globalThis.__effects ??= []);
-    export const useEffect = (fn) => { const off = fn(); if (typeof off === 'function') effects.push(off); };
-    export const useSyncExternalStore = (_subscribe, snapshot) => snapshot();
-    export const useRef = (current) => ({ current });`,
   'expo-notifications': `
     const n = (globalThis.__notifications ??= { token: 'fcm-token-1', listeners: 0 });
     const sub = () => (n.listeners++, { remove: () => void n.listeners-- });
@@ -97,6 +90,8 @@ const STUBS = {
   // A lib/live hook run without a screen (tests/live-room-contrib.test.ts): useState, useRef and useEffect as React runs
   // them, one component per mount, drawn again at once when its state changes. globalThis.__hooks.mount(hook) draws it
   // and runs its effects; the result counts the draws, draws it again on demand (its parent drew) and unmounts it.
+  // Called as a plain function, outside a mount (tests/cilve-live.test.ts): each effect runs at once and its cleanup is
+  // kept in globalThis.__effects for the test to run; a store hook gives its snapshot.
   react: `
     const H = (globalThis.__hooks ??= {});
     let drawing = null;
@@ -105,7 +100,10 @@ const STUBS = {
       const i = drawing.at++;
       return (drawing.slots[i] ??= make());
     };
+    const plainEffects = (globalThis.__effects ??= []);
+    export const useSyncExternalStore = (_subscribe, snapshot) => snapshot();
     export function useState(first) {
+      if (!drawing) return [typeof first === 'function' ? first() : first, () => {}];
       const c = drawing;
       const s = slot(() => ({ v: typeof first === 'function' ? first() : first }));
       s.set ??= (next) => {
@@ -116,8 +114,13 @@ const STUBS = {
       };
       return [s.v, s.set];
     }
-    export const useRef = (first) => slot(() => ({ current: first }));
+    export const useRef = (first) => (drawing ? slot(() => ({ current: first })) : { current: first });
     export function useEffect(run, deps) {
+      if (!drawing) {
+        const off = run();
+        if (typeof off === 'function') plainEffects.push(off);
+        return;
+      }
       const c = drawing;
       const s = slot(() => ({}));
       if (s.deps && deps && deps.length === s.deps.length && deps.every((d, i) => Object.is(d, s.deps[i]))) return;
