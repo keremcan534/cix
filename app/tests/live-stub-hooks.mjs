@@ -12,9 +12,15 @@ const STUBS = {
     export const useIsFocused = () => true;
     export const useLocalSearchParams = () => ({});
     export const router = { push: (to) => (globalThis.__routerPushes ??= []).push(to), replace: () => {}, back: () => {} };`,
+  // The app's 'change' listeners are kept: globalThis.__appState.change('active') brings it back to the front.
   'react-native': `
     export const Platform = { OS: 'android', select: (o) => o.android ?? o.default };
-    export const AppState = { currentState: 'active', addEventListener: () => ({ remove() {} }) };`,
+    const A = (globalThis.__appState ??= { listeners: new Set() });
+    A.change = (state) => [...A.listeners].forEach((l) => l(state));
+    export const AppState = {
+      currentState: 'active',
+      addEventListener: (type, l) => (type === 'change' && A.listeners.add(l), { remove: () => void A.listeners.delete(l) }),
+    };`,
   'expo-notifications': `
     const n = (globalThis.__notifications ??= { token: 'fcm-token-1', listeners: 0 });
     const sub = () => (n.listeners++, { remove: () => void n.listeners-- });

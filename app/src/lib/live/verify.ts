@@ -1,7 +1,12 @@
 // Kimlik ve yüz doğrulaması on the server (server/api/verify.mjs): my state, opening the provider's page in the
 // browser under the consent the screen showed, asking again on the way back, and withdrawing consent. The provider's
 // page sends the person back to the app (similarclub://kimlik-dogrulama); the screen asks the server then.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+
 import * as api from '@/lib/api';
+import { message } from '@/lib/live';
+import { useSteady } from '@/lib/use-steady';
 import { parseCheck, parseVerifyState, verifyUrl, type VerifyCheck, type VerifyKind, type VerifyState } from '@/lib/verify-core';
 
 const readOrThrow = (v: unknown): VerifyState => {
@@ -44,4 +49,93 @@ export async function refreshVerify(kind: VerifyKind): Promise<VerifyState> {
 export async function withdrawVerify(kind: VerifyKind): Promise<VerifyState> {
   await api.verifyWithdraw(kind);
   return readOrThrow(await api.verifyState());
+}
+
+/**
+ * Kimlik Doğrulamam's state (app/kimlik-dogrulama): read once when the screen opens, and again when the provider's link
+ * brings it back with another `status`; then the provider is asked for each check (back from its page, or a check left
+ * open: the webhook may be late), and for the kind whose page was opened when the app comes back to the front.
+ * `verified`: my badge as the app shows it; `setVerified` runs only when the server's answer differs.
+ */
+export function useVerifyState(live: boolean, status: string | undefined, verified: boolean, setVerified: (verified: boolean) => void) {
+  const [state, setState] = useState<VerifyState | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The kind whose page was opened: asked again when the app comes back.
+  const opened = useRef<VerifyKind | null>(null);
+  // My badge as last known here: the app's, or the one just handed to it (the next answer can come before the app drew).
+  const badge = useRef(verified);
+  useEffect(() => {
+    badge.current = verified;
+  }, [verified]);
+
+  // The same function on every draw (lib/use-steady; it runs on answers, after the draw). The reads below depend on it:
+  // setVerified is the store's updateMe, new on every draw of the app, and each answer drew the app again, so the
+  // screen read the server (and asked the provider) in an endless loop while it was open.
+  const show = useSteady((s: VerifyState | null) => {
+    setState(s);
+    // My own badge on the Ben tab and my profile follows the server's answer; an unchanged one draws nothing again.
+    if (!s || s.verified === badge.current) return;
+    badge.current = s.verified;
+    setVerified(s.verified);
+  });
+
+  const load = useCallback(async () => {
+    try {
+      show(await loadVerify());
+      setError(null);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setLoaded(true);
+    }
+  }, [show]);
+
+  const back = useCallback(
+    async (kind: VerifyKind) => {
+      try {
+        show(await refreshVerify(kind));
+      } catch {
+        // The next visit asks again; what was shown stays.
+      }
+    },
+    [show],
+  );
+
+  useEffect(() => {
+    if (!live) return;
+    let alive = true;
+    loadVerify()
+      .then((s) => {
+        if (!alive) return;
+        show(s);
+        setError(null);
+        // Back through the provider's link (?verificationSessionId=…&status=…), or a check left open (the webhook may
+        // be late): ask the provider now.
+        for (const k of s?.kinds ?? []) if (status || s?.[k]?.status === 'pending') back(k);
+      })
+      .catch((e) => alive && setError(message(e)))
+      .finally(() => alive && setLoaded(true));
+    return () => {
+      alive = false;
+    };
+  }, [live, show, back, status]);
+
+  useEffect(() => {
+    if (!live) return;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active' || !opened.current) return;
+      const k = opened.current;
+      opened.current = null;
+      back(k);
+    });
+    return () => sub.remove();
+  }, [live, back]);
+
+  /** The provider's page for `kind` is opening in the browser: it is asked for when the app comes back. */
+  const pageOpened = useCallback((kind: VerifyKind) => {
+    opened.current = kind;
+  }, []);
+
+  return { state, loaded, error, load, show, pageOpened };
 }
