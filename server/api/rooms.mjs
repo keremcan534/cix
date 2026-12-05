@@ -132,15 +132,20 @@ function rulesOut(r) {
   const rules = rulesOf(r.rules);
   return { ...rules, joinMode: joinModeOf(r.room_type, rules) };
 }
-/** Listeners: LiveKit's own count when it can be read (withVoiceCounts), else its webhooks (live.mjs room_presence). */
+/**
+ * Listeners: LiveKit's own count when it can be read (withVoiceCounts), else its webhooks (live.mjs room_presence).
+ * bg_paid is a scalar subquery, not EXISTS: for a long list (Odalar, every phone every 6 s) Postgres turned the EXISTS
+ * into a hashed subplan that read every permanent item of every kind on each read (perf audit, Dec 2026); this way it
+ * is one probe of entitlements_permanent per room.
+ */
 const SELECT = `SELECT r.*, u.name AS owner_name, u.avatar_url AS owner_avatar, u.room_xp AS owner_room_xp, u.public_no AS owner_public_no,
                        b.name AS boss_name, b.avatar_url AS boss_avatar,
                        (SELECT count(*) FROM room_presence p WHERE p.room = 'oda-' || r.id::text) AS listeners,
                        d.pick AS bg_pick, d.custom_url AS bg_custom_url, d.custom_until AS bg_custom_until, d.custom_until > now() AS bg_custom_live,
                        (SELECT max(e.ends_at) FROM entitlements e WHERE e.user_id = r.owner AND e.kind = 'roombg' AND e.sku = d.pick
                            AND e.revoked_at IS NULL AND e.starts_at <= now() AND e.ends_at > now()) AS bg_paid_until,
-                       EXISTS (SELECT 1 FROM entitlements e WHERE e.user_id = r.owner AND e.kind = 'roombg' AND e.sku = d.pick
-                           AND e.revoked_at IS NULL AND e.starts_at <= now() AND e.ends_at IS NULL) AS bg_paid
+                       coalesce((SELECT true FROM entitlements e WHERE e.user_id = r.owner AND e.kind = 'roombg' AND e.sku = d.pick
+                           AND e.revoked_at IS NULL AND e.starts_at <= now() AND e.ends_at IS NULL LIMIT 1), false) AS bg_paid
                   FROM rooms r JOIN users u ON u.id = r.owner LEFT JOIN users b ON b.id = r.boss_id LEFT JOIN room_decor d ON d.owner = r.owner`;
 
 /**
