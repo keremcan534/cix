@@ -158,6 +158,10 @@ async function tellVisit(owner, visitor) {
 /** The erasure of DELETE /api/me inside transaction `c`, for account `id` (its phone `phone`); also the admin's
  * deletion of test accounts (admin.mjs). */
 export async function eraseAccount(c, id, phone) {
+    // Its row first, for the whole erasure: a follow under way (POST /api/follow, which key-locks both rows) finishes
+    // before, and its row goes below; one that comes later waits and finds the account gone. The UPDATE alone would
+    // not wait for it when no key column changes (an account with no phone, device key or user name).
+    await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [id]);
     await c.query(
       `UPDATE users SET name = 'Silinmiş hesap', username = NULL, gender = NULL, birth_date = NULL, city = NULL, bio = '',
          interests = '{}', avatar_url = NULL, voice_url = NULL, voice_ms = NULL, voice_at = NULL, device_key_hash = NULL, phone = NULL, equipped = '{}',
@@ -444,13 +448,11 @@ export const socialRoutes = {
     // Someone who blocked you doesn't exist for you; someone you blocked still opens (to unblock).
     const theyBlocked = await db.query('SELECT 1 FROM blocks WHERE blocker = $1 AND blocked = $2', [id, me.id]);
     if (theyBlocked.rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı');
+    // Totals only: the one-way counts below are these less the friends. Counting them here visited every follower
+    // and its account (a host with 40,000 followers: 70–170 ms a read, and the room's card asks on every tap).
     const r = await db.query(
       `SELECT (SELECT count(*) FROM follows WHERE followee = $1) AS followers,
               (SELECT count(*) FROM follows WHERE follower = $1) AS following,
-              (SELECT count(*) FROM follows f JOIN users p ON p.id = f.follower AND p.deleted_at IS NULL
-                WHERE f.followee = $1 AND NOT EXISTS (SELECT 1 FROM follows r WHERE r.follower = $1 AND r.followee = f.follower)) AS followers_one_way,
-              (SELECT count(*) FROM follows f JOIN users p ON p.id = f.followee AND p.deleted_at IS NULL
-                WHERE f.follower = $1 AND NOT EXISTS (SELECT 1 FROM follows r WHERE r.follower = f.followee AND r.followee = $1)) AS following_one_way,
               EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS is_following,
               EXISTS (SELECT 1 FROM blocks WHERE blocker = $2 AND blocked = $1) AS blocked_by_me`,
       [id, me.id],
@@ -478,8 +480,9 @@ export const socialRoutes = {
         following: Number(x.following),
         // Takipçi and Takip as the profile shows them: one-way only, since someone who follows back is a friend
         // (`friends`, profiles.mjs) and counted there alone; the owner's three lists are the same people (GET
-        // /api/me/friends, split by the app). The totals above stay for older apps.
-        oneWay: { followers: Number(x.followers_one_way), following: Number(x.following_one_way) },
+        // /api/me/friends, split by the app). The totals above stay for older apps. The totals less the friends: no
+        // follow row is left with an erased account (eraseAccount deletes them; POST /api/follow can't race it).
+        oneWay: { followers: Math.max(0, Number(x.followers) - more.friends), following: Math.max(0, Number(x.following) - more.friends) },
         isFollowing: x.is_following,
         blockedByMe: x.blocked_by_me,
         // How far they are from me by our two cities (city-coords.mjs): none for me, for a city either of us didn't
@@ -546,9 +549,11 @@ export const socialRoutes = {
     if (await blockedBetween(me.id, to)) throw new HttpError(403, 'Bu kişiyi takip edemezsin');
     // The two accounts' key locks first, in id order (as the bond and gift routes take theirs): the row's foreign keys
     // would take them follower-then-followee and could wait on a bond answer holding the other (a deadlock the
-    // concurrent money test found, 21 Nov 2026).
+    // concurrent money test found, 21 Nov 2026). Read again under the lock: an account erased meanwhile (eraseAccount
+    // locks its row first) is gone, so no follow row outlives an erasure (profile counts rely on it, GET /api/user).
     const r = await tx(async (c) => {
-      await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE', [[me.id, to]]);
+      const both = await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR KEY SHARE', [[me.id, to]]);
+      if (both.rowCount < 2) throw new HttpError(404, 'Kullanıcı bulunamadı');
       const f = await c.query('INSERT INTO follows (follower, followee) VALUES ($1, $2) ON CONFLICT DO NOTHING', [me.id, to]);
       // Mesajlar (owners, 22 Nov 2026): a new follow is a line in the two's private chat, "Seni takip etti", which only
       // the person followed sees (messages.mjs). At most one a day from the same follower (its ref, a server ref with
