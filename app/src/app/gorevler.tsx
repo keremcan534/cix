@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,7 +18,7 @@ import { useRewards } from '@/lib/live/rewards';
 import { inviteBannerText } from '@/lib/invite-view';
 import { showAlert } from '@/lib/alert';
 import { taskItemNames } from '@/lib/bag-core';
-import { checkInOpen, taskListed } from '@/lib/task-center';
+import { checkInOpen, taskListed, tasksResetIn } from '@/lib/task-center';
 import { useApp } from '@/store';
 import { fonts, makeStyles, useTheme } from '@/theme';
 import { Icon3D, type Icon3DName } from '@/components/Icon3D';
@@ -41,16 +41,40 @@ const TOMORROW = (coins: number): { icon: Icon3DName; name: string; n: string }[
   { icon: 'heart', name: 'Merhaba kartı', n: '+2' },
   { icon: 'coin', name: 'Jeton', n: `+${coins}` },
 ];
-const secsToMidnight = () => {
-  const d = new Date();
-  return Math.max(0, Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - d.getTime()) / 1000));
-};
 // Only the rows a user can actually do and be paid for are listed: the call task needs calls in this build (the
 // demo's, or the server's with LiveKit). In a live build the server counts that task and pays its reward
 // (lib/live/call-log); the other tasks have no server reward yet, so a live build doesn't list them (lib/task-center).
 const shownTask = (key: TaskKey) => taskListed(key, liveMode(), oneOnOneOpen());
 const pad = (n: number) => String(n).padStart(2, '0');
 const hms = (s: number) => `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+
+/**
+ * The time left until the day's tasks start over (00:00 in Türkiye, lib/task-center). It ticks on its own, so only
+ * this pill is drawn again each second, not the whole screen, and it stops while another screen is in front.
+ */
+function TasksTimer() {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const focused = useIsFocused();
+  const [left, setLeft] = useState(tasksResetIn);
+  useEffect(() => {
+    if (!focused) return;
+    const tick = () => setLeft(tasksResetIn());
+    // Back in front, it shows the right time at once instead of the one it stopped at.
+    const first = setTimeout(tick, 0);
+    const t = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [focused]);
+  return (
+    <View style={styles.timer} accessibilityLabel={`Görevlerin yenilenmesine ${hms(left)}`}>
+      <Ionicons name="time-outline" size={14} color={colors.textDim} />
+      <Text style={styles.timerText}>{hms(left)}</Text>
+    </View>
+  );
+}
 
 export default function TaskCenter() {
   const { coins, checkIn, checkInDay, checkedInToday, stats, claimedTasks, claimTask, settings } = useApp();
@@ -59,7 +83,6 @@ export default function TaskCenter() {
   const [reward, setReward] = useState<Reward | null>(null);
   const todayIndex = (checkedInToday ? checkInDay - 1 : checkInDay) % 7;
   const [selected, setSelected] = useState((todayIndex + (checkedInToday ? 1 : 0)) % 7);
-  const [left, setLeft] = useState(secsToMidnight);
   const liveCallTask = useLiveCallTask(liveMode() && oneOnOneOpen());
   // Live: the gift the call task also puts in Çantam (Canlı ayarlar may set none).
   const bagSource = useBackpack(liveMode() && oneOnOneOpen())?.sources.find((x) => x.key === 'call_task');
@@ -69,11 +92,6 @@ export default function TaskCenter() {
   // Live: the daily check-in and the tasks other than the call have no server reward yet: "Yakında", nothing paid.
   const checkInOn = checkInOpen(liveMode());
   const tasks = TASKS.filter((t) => shownTask(t.key));
-
-  useEffect(() => {
-    const t = setInterval(() => setLeft(secsToMidnight()), 1000);
-    return () => clearInterval(t);
-  }, []);
 
   const doCheckIn = () => {
     const r = checkIn();
@@ -150,10 +168,7 @@ export default function TaskCenter() {
 
         <View style={styles.rowBetween}>
           <Text style={styles.h1}>Günlük görevler</Text>
-          <View style={styles.timer} accessibilityLabel={`Görevlerin yenilenmesine ${hms(left)}`}>
-            <Ionicons name="time-outline" size={14} color={colors.textDim} />
-            <Text style={styles.timerText}>{hms(left)}</Text>
-          </View>
+          <TasksTimer />
         </View>
         <View style={[styles.card, { paddingVertical: 4 }]}>
           {/* Live: the tasks the server doesn't pay yet are not listed; one line says they come. */}

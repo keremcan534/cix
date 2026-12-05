@@ -100,7 +100,7 @@ Bu bir **tıklanabilir prototip**: backend yok, veriler sahte. "Sunucu tarafınd
 | "Ben" sayfası: profil tamamlama, takipçi/takip/arkadaş/ziyaretçi, Yükleme kartı + VIP/Abonelik/Rütbe kartları, Jeton Kazan / Aile / Davet, Gelir, Çarşı, Kimlik doğrulama, Çanta, Kullanıcı Seviyesi, Müşteri hizmetleri, Güvenlik, Ayarlar | ✅ |
 | VIP 1–10 (yüklenen 1 jeton = 1 deneyim puanı, 500k → 400M), 31 hak; VIP abonelik (1/3/6 ay) ve ayrıcalık karşılaştırması; Rütbe (Çavuş, Yüzbaşı, Binbaşı, Albay, Paşa · 30 gün) 27 hak | ✅ `src/data/status.ts` |
 | Yükleme ekranı: TRY paketleri, "Sadece İlk Defa" bonusu, VIP bandı | ✅ (ödeme simüle) |
-| Görev Merkezi: 7 günlük check-in, yarının ödülleri, gece yarısına geri sayım, Git/Al | ✅ |
+| Görev Merkezi: 7 günlük check-in, yarının ödülleri, gece yarısına geri sayım (Türkiye saatiyle 00:00'a; telefon yurt dışında olsa da), Git/Al | ✅ |
 | Gelir / Kazanç detayları, Ödüllü Davet (kayıt ödülü cinsiyetten bağımsız, gelir görevi, %8 gelir / %4 şarj payı, süreli ek bonus), Müşteri hizmetleri | ✅ |
 | Kullanıcı profili (Profil / Anlar / Vitrin / Bağlar, Baş Destekçi rozeti, İkili) ve hediye paneli (Hot / Gameplay / Çift / Ayrıcalık, VIP kilitli hediyeler, çanta, favoriler) | ✅ |
 | Sekme düzeni: Senin İçin · Anlar · Odalar (ortada büyük düğme) · Mesajlar · Ben; Odalar (Benim/Önerilen, sıralama kartları, kategori sekmeleri, TOP odalar), Senin İçin (kısayol kartları, Hi, Gerçek rozeti), Anlar (konu kartları, yorum), Mesajlar (Arkadaşlarım, Aramalar, ziyaretçiler) | ✅ |
