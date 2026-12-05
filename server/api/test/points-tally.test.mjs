@@ -18,15 +18,22 @@ const ok = async (p) => {
 };
 const me = async (s) => (await ok(call('GET', '/api/me', null, s))).user;
 
-/** The sums as they were counted before migration 192: the account's whole ledger, every time. */
+/**
+ * The sums as they were counted before migration 192: the account's whole ledger, every time. Cömertlik: counted
+ * spends less the coins that came back (TALLY_RULE 3: a withdrawn bond request, an unanswered paid message, a deleted
+ * item's refund), never below 0.
+ */
 async function fromScratch(id) {
   const [w] = await q(
-    `SELECT coalesce(sum(-l.amount - coalesce(x.skip, 0)), 0)::bigint AS n FROM ledger l
+    `SELECT coalesce(sum(CASE WHEN l.amount < 0 THEN -l.amount - coalesce(x.skip, 0) ELSE -(l.amount - coalesce(x.skip, 0)) END), 0)::bigint AS n FROM ledger l
        LEFT JOIN LATERAL (SELECT sum((p->>'amount')::bigint) AS skip FROM jsonb_array_elements(coalesce(l.detail->'lots', '[]'::jsonb)) p
                             LEFT JOIN coin_lots k ON k.id = (p->>'lot')::bigint
                            WHERE NOT (p->>'channel' = ANY($2::text[])) OR k.refunded_by IS NOT NULL) x ON true
-      WHERE l.user_id = $1 AND l.currency = 'coin' AND l.amount < 0 AND l.ref NOT LIKE 'gp:%' AND NOT coalesce(l.detail ? 'uncounted', false)
-        AND l.reason !~* '(transfer|jeton gönder)' AND l.reason !~ '^(Jeton Noktası satışı|İade:)'`,
+      WHERE l.user_id = $1 AND l.currency = 'coin'
+        AND ((l.amount < 0 AND l.ref NOT LIKE 'gp:%' AND NOT coalesce(l.detail ? 'uncounted', false)
+              AND l.ref NOT LIKE 'jeton-geri:%' AND l.ref NOT LIKE 'jeton-toptan-geri:%'
+              AND l.reason !~* '(transfer|jeton gönder)' AND l.reason !~ '^(Jeton Noktası satışı|Yönetim jeton yüklemesi|İade:)')
+          OR (l.amount > 0 AND l.ref ~ '^(bond:.*:iade|msg:.*:iade|itemdel:|seatdel:|roombg:.*:iade)'))`,
     [id, PAID_CHANNELS],
   );
   const [c] = await q(
@@ -34,7 +41,7 @@ async function fromScratch(id) {
       WHERE user_id = $1 AND currency = 'diamond' AND counterparty IS NOT NULL AND counterparty <> user_id AND (amount > 0 OR reason ~ '^İade:')`,
     [id],
   );
-  return { wealthXp: Number(w.n), charmXp: Math.max(0, Number(c.n)) };
+  return { wealthXp: Math.max(0, Number(w.n)), charmXp: Math.max(0, Number(c.n)) };
 }
 const tally = async (id) => (await q('SELECT upto, wealth, charm, refunded, rule FROM points_tally WHERE user_id = $1', [id]))[0];
 const lastRow = async (id) => Number((await q('SELECT max(id) AS m FROM ledger WHERE user_id = $1', [id]))[0].m);

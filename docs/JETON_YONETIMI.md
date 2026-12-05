@@ -76,7 +76,9 @@ Yönetim bir süre Jeton Noktası hizmetini kendisi verecek. Bu sayfayı yalnız
    eder. Jetonlar yönetim hesabının stoğundan düşer.
 4. **Geri al:** Yalnız yönetim, yanlış bir yüklemeyi geri alır. O yüklemeden kişide **hâlâ harcanmamış** jetonlar
    yönetim hesabına döner; harcanmış kısım geri gelmez (ekran ne kadarının döndüğünü söyler). Bir yükleme bir kez geri
-   alınır. Neden yazmak zorunludur.
+   alınır. Neden yazmak zorunludur. Geri alınan jeton kişinin Cömertlik puanına harcama olarak yazılmaz (5 Aralık
+   2026'ya kadar yazılıyordu); harcadığı kısım sayılır. Yüklemek de, toptan üretimi geri almak da yönetim hesabının
+   Cömertlik puanını artırmaz.
 
 Her işlem uygulamanın kaydına işlemi yapan panel kullanıcısının adıyla yazılır (`coin_transfers` `admin_load`,
 `admin_reverse`; `audit_events` `jeton.admin_load`, `jeton.admin_reverse`). Kişiye gelen jeton bir Jeton Noktası

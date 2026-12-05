@@ -103,7 +103,7 @@ Tablodaki fiyatlar ve sınırlar uygulamanın kendi değerleridir (1000: pratikt
 
 - **İstek:** birinin profilinde Bağlar → "Bağ kur" → tür seçilir. Bağ hediyesinin jetonu hemen düşer ve bekletilir. Onay sorulmaz (hediye kuralı).
 - **Kabul:** jetonlar karşı tarafa elmas olarak geçer, normal bir hediye gibi (Gelir kilidi, ajans geliri, finans panelinde hediye olayı `bag-<tür>`).
-- **Ret, geri çekme, 3 gün yanıtsız kalma:** jetonlar gönderenin aynı jeton kaynağına geri döner. Finans paneline olay gitmez.
+- **Ret, geri çekme, 3 gün yanıtsız kalma:** jetonlar gönderenin aynı jeton kaynağına geri döner. Finans paneline olay gitmez. Bekleyen isteğin jetonu Cömertlik puanında harcama sayılır; jeton geri dönünce o puan da düşer (5 Aralık 2026, [`SEVIYELER.md`](SEVIYELER.md)).
 - Aynı iki kişi arasında aynı anda tek bağ (ya da tek bekleyen istek) olur. Bir kişinin aynı anda en fazla 10 bekleyen isteği olur.
 - **Puan:** bağ sürerken birbirinize gönderdiğiniz her 100 jeton 1 puan (bağ hediyesi dahil); karşılıklı mesajlaşmada karşı tarafın mesajına verilen her yanıt 1 puan, günde en fazla 10 (İstanbul günü). Hediyesiz gecelerde düşer (yukarıda **Puan düşüşü**).
 - **Seviye:** Lv1 0 · Lv2 10 · Lv3 30 · Lv4 60 · Lv5 100 · Lv6 200 · Lv7 400 · Lv8 700 · Lv9 1.200 · Lv10 2.000 · Lv11 3.000 · Lv12 4.500 · Lv13 6.500 · Lv14 9.000 · Lv15 12.000 · Lv16 16.000 · Lv17 21.000 · Lv18 27.000 · Lv19 35.000 · Lv20 45.000 puan (Lv20 = 4,5 milyon jeton).

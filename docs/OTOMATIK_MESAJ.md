@@ -3,6 +3,7 @@
 Kaynak: *SimilarClub Birleşik Güncelleme Şartnamesi V2.0* (18 Kasım 2026). Sahiplerin kararları:
 
 - **Cevapsız ücretli mesaj:** yayıncı 5 dakika içinde cevap vermezse erkeğin ödediği jeton **erkeğe iade edilir**.
+  İade edilen ücret Cömertlik puanı bırakmaz (5 Aralık 2026); cevaplanan mesajın ücreti sayılır.
 - **Erkek adına ücretsiz sohbet başlangıcı:** **varsayılan açık**, kişi Mesajlar'dan kapatır.
 
 Kod: `server/api/message-holds.mjs`, `auto-chat.mjs`, `auto-chat-rules.mjs`, `system-notices.mjs`, `migrations/096_auto_chat.sql`.
