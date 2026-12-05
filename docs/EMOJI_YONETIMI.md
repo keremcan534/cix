@@ -28,7 +28,8 @@ beklenir. Eski APK bunu görmez.
   açma/kapama, ad, sıra ve dosya değiştirme öbür paketler gibidir.
 - **Dans ve müzik:** dans edenler sekiz (kültürel danslar on altı) çizilmiş pozdur (`components/stage-dancer.tsx`), odadaki sesin vuruşunda poz değiştirir. Ses yalnız dans sürerken telefonda ölçülür
   (`lib/live/beat.ts`), kaydedilmez, gönderilmez. Müzik yoksa dakikada 120 vuruşla oynar. Çalma listesi için telefonda
-  mikrofon izni gerekir.
+  mikrofon izni gerekir. Oda küçültülünce ya da üstüne tam ekran bir pencere (masa oyunu) açılınca dansçı olduğu pozda
+  durur ve ses ölçümü de durur; oda yeniden görününce dans sürer (yeni APK).
 - **Boyut:** fotoğrafın en çok 1,4 katı, kendi yerinden taşmaz (yan mikrofonun üstüne binmez).
 - **İki kişilikler** (Çak Beşlik, Ritim Düeti, Bir Çayımı İç, Barışalım mı, Kahkaha Bulaşıcıdır, Halay Çek, Horon Çek): başlatan bekler (8 sn), mikrofondakilerde "Karşılık ver" çıkar, ilk cevap veren
   eşleşir; kimse vermezse yalnız biter (`lib/stage-emoji.ts`, oda sinyali `duet`). Karşılık vermek ücretsizdir.
