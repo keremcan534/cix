@@ -1,10 +1,15 @@
-// Load test of the family programme (Aile Faz 6, docs/AILE_FAZ6.md): a scratch database filled with many families
-// and their members' days, then the minute's count (family_stats, points, prestige, Birlik Anıtı, the hourly scan) and
-// the ranking lists timed through the API. This machine only: it creates (and with --fresh, drops) its own database
-// and never touches another one.
+// Load test of the family programme (Aile Faz 6, docs/AILE_FAZ6.md): a scratch database filled with many families,
+// their members' days and gifts, then the minute's count (family_stats with power, points, prestige, Birlik Anıtı, the
+// hourly scan) and the ranking lists timed through the API. This machine only: it creates (and with --fresh, drops)
+// its own database and never touches another one.
 //
 //   PGHOST=127.0.0.1 PGPORT=5433 POSTGRES_USER=postgres POSTGRES_PASSWORD= \
-//   node family-load.mjs [--families 10000] [--members 10] [--days 3] [--runs 3] [--db similar_family_load] [--fresh]
+//   node family-load.mjs [--families 10000] [--members 10] [--days 3] [--gifts 40] [--gift-days 90] [--runs 3]
+//                        [--db similar_family_load] [--fresh]
+//
+// --gifts: gifts each member sent over the --gift-days days before today (0: none), before and after joining (members
+// joined 30 days ago); the family's power sums them (the first count stores each member's past weeks once). None today:
+// a whole day's gifts at once would all become Aile Faz 3 points in the first count (in life they come a few at a time).
 //
 // Prints each count's time, the lists' cold and cached times, a member's Görev Merkezi and the tables' sizes.
 import { spawn } from 'node:child_process';
@@ -26,6 +31,8 @@ const args = Object.fromEntries(
 const FAMILIES = Number(args.families ?? 10_000);
 const MEMBERS = Number(args.members ?? 10);
 const DAYS = Number(args.days ?? 3);
+const GIFTS = Number(args.gifts ?? 40);
+const GIFT_DAYS = Number(args['gift-days'] ?? 90);
 const RUNS = Number(args.runs ?? 3);
 const DB = String(args.db ?? 'similar_family_load');
 const PORT = Number(args.port ?? 7951);
@@ -48,7 +55,7 @@ if (!(await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [DB])).r
 await admin.end();
 
 // The API on the scratch database: it applies the migrations; its own minute's count is held back (we time it) and
-// each count's steps are printed (stderr: "family sweep slow {stats, growth, compete, eco, guard, levels, rest}").
+// each count's steps are printed (stderr: "family sweep slow {power, stats, growth, compete, eco, guard, levels, rest}").
 const api = spawn(process.execPath, [path.join(import.meta.dirname, '..', '..', 'api', 'index.mjs')], {
   env: { ...process.env, POSTGRES_DB: DB, API_PORT: String(PORT), ALLOW_DEV_AUTH: '1', LIVEKIT_KEYS: 'loadkey: loadsecret', PUSH_ENABLED: '0', FAMILY_SWEEP_MS: '2000000000', FAMILY_SWEEP_WARN_MS: '0' },
   stdio: ['ignore', 'pipe', 'inherit'],
@@ -125,12 +132,47 @@ try {
     console.log(`günlük sayımlar ve görevler: ${Number((await db.query('SELECT count(*) AS n FROM family_day_counts')).rows[0].n)} satır (${ms(t)})`);
     await db.query('ANALYZE');
   }
+  // The members' gifts (the family's power), to anyone of them, until yesterday; a database seeded before this option
+  // gets them now.
+  if (GIFTS > 0 && !(await db.query("SELECT EXISTS (SELECT 1 FROM gift_events WHERE ref LIKE 'load:%') AS x")).rows[0].x) {
+    const t = performance.now();
+    await db.query(`CREATE TEMP TABLE lg AS SELECT id, (row_number() OVER (ORDER BY created_at, name) - 1) AS k FROM users WHERE name ~ '^Yük [0-9]+$'`);
+    await db.query('CREATE INDEX ON lg (k)');
+    const people = Number((await db.query('SELECT count(*) AS n FROM lg')).rows[0].n);
+    // Without the guard trigger and key checks (superuser; otherwise just slower): made-up rows, all consistent.
+    await db.query('SET session_replication_role = replica').catch(() => null);
+    await db.query(
+      `INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, ref, created_at)
+       SELECT s.id, r.id, 'g1', 1, 10 + (i % 500) * 10, 10 + (i % 500) * 10, NULL, 'load:' || i,
+              (date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') - interval '1 second' - make_interval(secs => (i::bigint * 7919 % ($2::bigint * 86400))::int)
+         FROM generate_series(1, $1::bigint) i JOIN lg s ON s.k = (i * 104729) % $3 JOIN lg r ON r.k = (i * 15485863) % $3`,
+      [people * GIFTS, GIFT_DAYS, people],
+    );
+    await db.query('SET session_replication_role = DEFAULT').catch(() => null);
+    // Written into the past, behind where the API's first count may have stored the members' power already: they start
+    // over, as after the deploy (the first count below stores everyone's history once).
+    await db.query('UPDATE family_members SET power_settled = 0, power_settled_to = NULL WHERE power_settled_to IS NOT NULL');
+    await db.query('ANALYZE gift_events');
+    console.log(`hediyeler: ${people * GIFTS} satır, son ${GIFT_DAYS} gün (${ms(t)})`);
+  }
 
   console.log('\nDakikalık sayım (aile özeti, puanlar, prestij, anıt, tarama):');
   for (let i = 1; i <= RUNS; i++) {
     const r = await call('POST', '/api/admin/families/recount', {}, staff.session);
     console.log(`  ${i}. sayım: ${Math.round(r.took)} ms (${r.j.counted} aile)`);
   }
+  // The counted power against the whole history (the sum before migration 218 stored the past): no family may differ.
+  const off = Number(
+    (
+      await db.query(
+        `SELECT count(*) AS n FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
+           LEFT JOIN (SELECT fm.family_id, sum(g.total) AS p FROM family_members fm JOIN gift_events g ON g.sender = fm.user_id AND g.created_at >= fm.joined_at GROUP BY fm.family_id) w
+             ON w.family_id = st.family_id
+          WHERE st.power <> COALESCE(w.p, 0)`,
+      )
+    ).rows[0].n,
+  );
+  console.log(`  aile gücü tüm geçmişin toplamıyla ${off ? `${off} ailede FARKLI` : 'her ailede aynı'}`);
   console.log('\nSıralama listeleri (ilk okuma / önbellekten):');
   for (const board of ['week', 'month', 'rising', 'active', 'general']) {
     const a = await call('GET', `/api/family/rankings?board=${board}`, null, staff.session);
@@ -147,7 +189,7 @@ try {
   }
   const sizes = (
     await db.query(
-      "SELECT relname, pg_size_pretty(pg_total_relation_size(c.oid)) AS size FROM pg_class c WHERE relname IN ('family_day_counts', 'family_score_events', 'family_stats', 'family_monuments', 'family_members') ORDER BY pg_total_relation_size(c.oid) DESC",
+      "SELECT relname, pg_size_pretty(pg_total_relation_size(c.oid)) AS size FROM pg_class c WHERE relname IN ('family_day_counts', 'family_score_events', 'family_stats', 'family_monuments', 'family_members', 'gift_events') ORDER BY pg_total_relation_size(c.oid) DESC",
     )
   ).rows;
   console.log('\nTablolar:', sizes.map((x) => `${x.relname} ${x.size}`).join(', '));

@@ -30,11 +30,22 @@ export type RankLook = {
   music: string | null;
   musicWait: number;
 };
+/** What each look's `rank` was read as: the same answer gives the same value, so a memoised row is not drawn again. */
+const readLooks = new WeakMap<object, RankLook | null>();
+
 /** A look's `rank`, or null (none, an older server, or a malformed answer). */
 export function rankLookOf(x: unknown): RankLook | null {
   const o = obj(x);
-  const tier = tierOf(o?.tier);
-  if (!o || !tier) return null;
+  if (!o) return null;
+  if (readLooks.has(o)) return readLooks.get(o) ?? null;
+  const look = readRankLook(o);
+  readLooks.set(o, look);
+  return look;
+}
+
+function readRankLook(o: Record<string, unknown>): RankLook | null {
+  const tier = tierOf(o.tier);
+  if (!tier) return null;
   const style = str(o.style);
   const wait = num(o.entryWait);
   const musicWait = num(o.musicWait);

@@ -273,7 +273,7 @@ function BankSale({ stock, buyers }: { stock: number; buyers: JetonBuyer[] }) {
 /** A host sells unlocked diamonds to a Coins Bank, which pays their value outside the app at once. */
 function DiamondSale({ banks }: { banks: UserCard[] }) {
   const app = useApp();
-  const server = useLiveEarnings(app.diamonds);
+  const server = useLiveEarnings();
   const { colors } = useTheme();
   const styles = useStyles();
   const [bank, setBank] = useState<UserCard | null>(null);

@@ -73,10 +73,16 @@ export function groupGifts(rows: readonly LedgerEntry[], topSenders = 3): GiftGr
     .sort((a, b) => b.total - a.total);
 }
 
-/** Coins added today (local calendar day) according to the server rows. */
-export function coinsAddedOn(rows: readonly LedgerEntry[], now: Date = new Date()) {
-  const day = now.toDateString();
-  return rows.reduce((t, e) => (e.currency === 'coin' && e.amount > 0 && new Date(e.createdAt).toDateString() === day ? t + e.amount : t), 0);
+/** "2026-11-06": the Türkiye calendar day of a moment (UTC+3 all year); '' for a time that can't be read. */
+const trDayOf = (at: number) => (Number.isFinite(at) ? new Date(at + 3 * 3_600_000).toISOString().slice(0, 10) : '');
+
+/**
+ * Coins added today according to the server rows. Today is Türkiye's day, the one the server counts today's spending
+ * by (spend-limit.mjs): Cüzdan shows the two side by side, and a phone abroad must not count another day for one half.
+ */
+export function coinsAddedOn(rows: readonly LedgerEntry[], now: Date | number = new Date()) {
+  const day = trDayOf(+now);
+  return rows.reduce((t, e) => (e.currency === 'coin' && e.amount > 0 && trDayOf(Date.parse(e.createdAt)) === day ? t + e.amount : t), 0);
 }
 
 /** "6 Kas 14:05": a ledger row's time on this phone's clock. */

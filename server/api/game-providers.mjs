@@ -336,6 +336,16 @@ async function admin(req) {
   return a;
 }
 const confirmNeeded = (preview) => Object.assign(new HttpError(409, 'Bu değişiklik için onay gerekli'), { extra: { code: 'confirm_needed', preview } });
+/**
+ * A bet older than this no longer holds a provider's switch to free: one that never closes a lost round with a win of 0
+ * would otherwise hold it for as long as its rows are kept.
+ */
+const OPEN_ROUND_HOURS = 24;
+/** A provider's rounds with a bet still standing (not given back) and no win yet, not even 0, from its recent bets. */
+const OPEN_ROUNDS = `SELECT count(DISTINCT (d.user_id, d.round_id)) AS n FROM game_wallet_tx d
+                      WHERE d.provider = $1 AND d.kind = 'debit' AND d.state = 'ok' AND d.created_at > now() - make_interval(hours => $2)
+                        AND NOT EXISTS (SELECT 1 FROM game_wallet_tx w
+                                         WHERE w.provider = d.provider AND w.user_id = d.user_id AND w.round_id = d.round_id AND w.kind = 'credit')`;
 /** A provider as staff see it: never its secret or salt (only when the secret last changed). */
 const providerOut = (p) => ({
   id: p.id,
@@ -467,7 +477,8 @@ export const gameProviderRoutes = {
 
   /**
    * Adds a provider (its secret made here and answered this once) or changes one. Switching a provider on for everyone
-   * while it has games of chance on asks twice (`confirm: true`).
+   * while it has games of chance on, or switching its money on while it is on for everyone, asks twice (`confirm:
+   * true`). Switching its money off takes a closed provider with no round of the last day still open.
    */
   async 'POST /api/admin/games/provider'(req) {
     const a = await admin(req);
@@ -495,9 +506,25 @@ export const gameProviderRoutes = {
         if (!launchUrl) throw new HttpError(400, 'Açılış adresi gerekli');
         const money = field(b, 'money', before, 'money', (v) => flag(v, 'Jetonla oynanır (money)'), false);
         const status = field(b, 'status', before, 'status', statusOf, 'off');
-        if (status === 'on' && before?.status !== 'on' && b.confirm !== true) {
+        // Turning free: a free provider's wins and rollbacks are refused (wallet_off), so the stakes of a round still
+        // open would stay taken. Only a provider closed beforehand (a bet already in flight then lands in between and
+        // is counted here), and only once its recent rounds are over.
+        if (before?.money && !money) {
+          if (before.status !== 'off') throw new HttpError(409, `${name} jetonsuz yapılmadan önce kapatılmalı: önce durumunu Kapalı yapıp kaydedin, süren turlar kapanınca jetonsuz yapın.`);
+          const open = num((await c.query(OPEN_ROUNDS, [id, OPEN_ROUND_HOURS])).rows[0].n);
+          if (open) {
+            const why = `${name} jetonsuz yapılamaz: son ${OPEN_ROUND_HOURS} saatte açılıp henüz kapanmamış ${open} tur var ve jetonsuz sağlayıcının kazanç ve iade çağrıları reddedilir. Turlar kapanınca yeniden deneyin.`;
+            throw Object.assign(new HttpError(409, why), { extra: { code: 'rounds_open', rounds: open } });
+          }
+        }
+        // Its games of chance open to everyone become playable by everyone (switched on), or playable with purchased
+        // coins (money switched on while it is on for everyone): either way it asks twice (docs/DENETIM.md §1).
+        const paidNow = money && before?.status === 'on' && !before.money;
+        if (status === 'on' && (before?.status !== 'on' || paidNow) && b.confirm !== true) {
           const n = num((await c.query("SELECT count(*) AS n FROM provider_games WHERE provider = $1 AND chance AND status = 'on'", [id])).rows[0].n);
-          if (n) throw confirmNeeded(`${name} herkese açılınca ${n} şans oyunu herkese açılır: satın alınan jetonla oynanır (kazanç yalnız oyun jetonu). Hukuki soru açık (DENETIM.md §1) ve mağaza beyanında yer almalı.`);
+          if (n && paidNow) throw confirmNeeded(`${name} jetonla oynanır olunca herkese açık ${n} şans oyunu satın alınan jetonla oynanır (kazanç yalnız oyun jetonu). Hukuki soru açık (DENETIM.md §1) ve mağaza beyanında yer almalı.`);
+          if (n && money) throw confirmNeeded(`${name} herkese açılınca ${n} şans oyunu herkese açılır: satın alınan jetonla oynanır (kazanç yalnız oyun jetonu). Hukuki soru açık (DENETIM.md §1) ve mağaza beyanında yer almalı.`);
+          if (n) throw confirmNeeded(`${name} herkese açılınca ${n} şans oyunu herkese açılır: jetonsuz sağlayıcı, jeton düşmez. Mağaza beyanında yer almalı; jetonla oynanır yapılınca yeniden onay istenir.`);
         }
         let row;
         let secret = null;

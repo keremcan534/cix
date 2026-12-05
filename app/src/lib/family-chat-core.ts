@@ -8,11 +8,26 @@ const RANKS: FamilyRank[] = ['reis', 'yardimci', 'yonetici', 'kidemli', 'uye'];
 const step = (r: FamilyRank) => RANKS.indexOf(r) + 1;
 const idNum = (id: string) => Number(id) || 0;
 
-/** The lines shown and the ones just read, as one list in the server's order (a line read again replaces itself). */
+/** Whether two reads of a line say the same (lib/live/family chatLine builds every line the same way). */
+const sameLine = (a: ChatLine, b: ChatLine) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** Whether two lists hold the same lines in the same order (the pinned bar read again). */
+export const sameLines = (a: readonly ChatLine[], b: readonly ChatLine[]) => a.length === b.length && a.every((m, i) => sameLine(m, b[i]));
+
+/**
+ * The lines shown and the ones just read, as one list in the server's order (a line read again replaces itself). A
+ * read that brought nothing new or changed gives back `cur` itself, and an unchanged line keeps its object: the screen
+ * then redraws nothing for the 4-second read, and only the lines that changed otherwise.
+ */
 export function mergeLines(cur: readonly ChatLine[], incoming: readonly ChatLine[]): ChatLine[] {
   const by = new Map(cur.map((m) => [m.id, m]));
-  for (const m of incoming) by.set(m.id, m);
-  return [...by.values()].sort((a, b) => idNum(a.id) - idNum(b.id));
+  let changed = false;
+  for (const m of incoming) {
+    const had = by.get(m.id);
+    if (had && sameLine(had, m)) continue;
+    by.set(m.id, m);
+    changed = true;
+  }
+  return changed ? [...by.values()].sort((a, b) => idNum(a.id) - idNum(b.id)) : (cur as ChatLine[]);
 }
 
 /** The newest line's id (the next read asks for what came after it). */

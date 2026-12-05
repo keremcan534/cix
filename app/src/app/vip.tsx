@@ -15,7 +15,7 @@ import { useApp } from '@/store';
 import { ThemeScope, makeStyles, useTheme } from '@/theme';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
-import { saveExtras } from '@/lib/api';
+import { ApiError, saveExtras } from '@/lib/api';
 import { liveMode, message, myServerId } from '@/lib/live';
 import { loadPublicProfile } from '@/lib/live/profile';
 import { buyVip, openPlaySubscriptions, openVipShop, useVipShop } from '@/lib/live/vip';
@@ -34,7 +34,7 @@ import { NobleBackdrop, NoblePage } from '@/components/vip/noble-page';
 import { useVipSetPreview } from '@/components/vip/vip-set-preview';
 import { VipKeepTable, VipMonthCard } from '@/components/vip/vip-month';
 import { extendVipLive, useLiveVipMonth } from '@/lib/live/vip-month';
-import { VIP_MONTH_RULE, demoVipMonth } from '@/lib/vip-month';
+import { VIP_MONTH_RULE, demoVipMonth, movedExtension, type VipMonth } from '@/lib/vip-month';
 
 type Tab = 'svip' | 'vip' | 'noble';
 
@@ -121,22 +121,33 @@ function Svip({ onLevel }: { onLevel: (level: number) => void }) {
   const serverMonth = useLiveVipMonth(live);
   const month = live ? serverMonth : demoVipMonth(svipLevel, svipXp, list);
   const [extending, setExtending] = useState(false);
-  const extend = () => {
-    const x = month?.extension;
-    if (!x?.offered || extending) return;
-    showAlert('Yükseltme koruma dönemi', `${x.price.toLocaleString('tr-TR')} jetonla bu ayın VIP değerlendirmesi ${x.days} gün ertelenir; bu sürede bir üst seviyeye geçmeye çalışabilirsin. Ayda bir kez alınır.`, [
-      { text: 'Vazgeç', style: 'cancel' },
-      {
-        text: 'Satın al',
-        onPress: () => {
-          setExtending(true);
-          extendVipLive(x.price)
-            .then((m) => m?.evalAt && showAlert('Ertelendi', `VIP değerlendirmen ${new Date(m.evalAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' })} tarihine ertelendi.`))
-            .catch((e) => showAlert('Alınamadı', message(e)))
-            .finally(() => setExtending(false));
+  // `x`: the offer to confirm; after a 409 price_changed, the one the refusal names (`moved`), asked again.
+  const confirmExtend = (x: VipMonth['extension'], moved = false) => {
+    if (!x?.offered) return;
+    showAlert(
+      moved ? 'Fiyat değişti' : 'Yükseltme koruma dönemi',
+      `${moved ? 'Koruma döneminin fiyatı değişti; hiç jeton alınmadı. ' : ''}${x.price.toLocaleString('tr-TR')} jetonla bu ayın VIP değerlendirmesi ${x.days} gün ertelenir; bu sürede bir üst seviyeye geçmeye çalışabilirsin. Ayda bir kez alınır.`,
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Satın al',
+          onPress: () => {
+            setExtending(true);
+            extendVipLive(x.price)
+              .then((m) => m?.evalAt && showAlert('Ertelendi', `VIP değerlendirmen ${new Date(m.evalAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' })} tarihine ertelendi.`))
+              .catch((e) => {
+                const now = e instanceof ApiError ? movedExtension(month, e.data) : null;
+                if (now) confirmExtend(now.extension, true);
+                else showAlert('Alınamadı', message(e));
+              })
+              .finally(() => setExtending(false));
+          },
         },
-      },
-    ]);
+      ],
+    );
+  };
+  const extend = () => {
+    if (!extending) confirmExtend(month?.extension ?? null);
   };
   const nameOf = (level: number) => list.find((x) => x.level === level)?.name ?? `VIP ${level}`;
   const { width, fontScale } = useWindowDimensions();

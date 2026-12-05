@@ -334,8 +334,11 @@ function Spark({ s, h }: { s: (typeof SPARKS)[number]; h: number }) {
     />
   );
 }
-/** Gold and pink flecks falling once over the screen. */
-export function GoldRain({ height }: { height: number }) {
+/**
+ * Gold and pink flecks falling once over the screen. Drawn again only for a new height: each draw of a spark builds
+ * its animated nodes anew.
+ */
+export const GoldRain = memo(function GoldRain({ height }: { height: number }) {
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
       {SPARKS.map((s, i) => (
@@ -343,7 +346,7 @@ export function GoldRain({ height }: { height: number }) {
       ))}
     </View>
   );
-}
+});
 
 const RAYS = Array.from({ length: 18 }, (_, i) => ({ turn: (i * 360) / 18 + ((i * 7) % 9), far: 120 + ((i * 37) % 70), size: i % 3 ? 5 : 9, color: ['#FFE9B0', '#FFFFFF', '#FF6FA8'][i % 3] }));
 /** Sparks thrown out from the word as it lands. */

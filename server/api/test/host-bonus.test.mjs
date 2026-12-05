@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { rnd, startApi } from './harness.mjs';
 import { HOST_BONUS_TIERS, addDays, tierOf, weekStartOf } from '../host-bonus-rules.mjs';
 
-const h = startApi({ AGENCY_JOBS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1' });
+const h = startApi({ AGENCY_JOBS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', LIVE_POLL_MS: '200' });
 const { call, signUp } = h;
 const ok = ([st, j], msg = '') => {
   assert.equal(st, 200, `${msg} ${j?.error ?? ''}`);
@@ -217,5 +217,26 @@ describe('Yayıncı haftalık bonusu', () => {
     const r = ok(await admin.post('/api/admin/host-bonus/reverse', { id: Number(b.id), reason: 'Kısmi' }));
     assert.equal(r.taken, 6_000, 'bonusun kilitli 5.000’i ve çekilebilir 1.000 elmas alınır; kilitli hediye elması kalır');
     assert.equal(await diamonds(s3), 10_000);
+  });
+
+  test('alt sınırdan (3 Aralık) önce kaydedilmiş ayar geçerli kalır: kapalıysa kapalı, alttaki barem ödemez', async () => {
+    // Saved before the minimum: switched off, with a tier under 10.000. live_settings only takes new rows.
+    const old = { on: false, tiers: [{ from: 5_000, bonus: 2_000 }, { from: 50_000, bonus: 30_000 }] };
+    await q("INSERT INTO live_settings (batch, key, value, reason, set_by, created_at) VALUES (gen_random_uuid(), 'host_weekly_bonus', $1, 'Eski barem', $2, now())", [JSON.stringify(old), admin.id]);
+    const row = ok(await admin.get('/api/admin/live-settings')).settings.find((x) => x.key === 'host_weekly_bonus');
+    assert.deepEqual([row.invalid, row.effective], [false, old], 'panelde geçerli; varsayılan tabloya dönmez');
+    const until = async (fn) => {
+      for (let i = 0; i < 100; i++) if (await fn()) return true; else await new Promise((r) => setTimeout(r, 100));
+      return false;
+    };
+    assert.ok(await until(async () => ok(await s1.get('/api/wallet/host-bonus')).on === false), 'kapalı kaldı');
+    assert.deepEqual(ok(await s1.get('/api/wallet/host-bonus')).tiers, [{ from: 50_000, bonus: 30_000 }], 'alt sınırın altındaki barem gösterilmez');
+    // The Monday close skips the week instead of paying the owners' table.
+    ok(await close(21));
+    const [run] = await q('SELECT is_on, tiers FROM host_bonus_runs WHERE week_start = $1', [addDays(week, 14)]);
+    assert.deepEqual([run.is_on, run.tiers], [false, [{ from: 50_000, bonus: 30_000 }]]);
+    // A save today below the minimum is still refused.
+    refused(await setLive({ host_weekly_bonus: { ...old, on: true } }), 400, 'yeni kayıt alt sınırın altında olamaz');
+    ok(await setLive({ host_weekly_bonus: null }), 'varsayılana dön');
   });
 });

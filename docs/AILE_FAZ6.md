@@ -24,7 +24,9 @@ verir:
   görev ödülleri "Al" yerine kum saatiyle bekler (boşa gitmez).
 - **Serbest bırak** ya da **Temizle:** bekleyen puanlar o an eklenir (kişinin başka bekletilen kaydı yoksa).
 - **Puanları geri al:** son 1–30 günün puan hareketleri geri alınır (aile deneyimi ve kişinin katkısı düşer); bekleyen
-  puanlar iptal olur.
+  puanlar iptal olur. Kişinin bu haftaki katkısından yalnız bu haftanın puanları düşer: geçen haftanın puanı yalnız
+  toplamdan düşer, bu haftanın geri alma süresi dışında kalan puanı yerinde kalır (5 Aralık 2026'ya kadar seçilen
+  günler geçen haftaya uzanınca kişinin bu haftaki katkısı sıfırlanabiliyordu).
 
 Her karar denetim kaydına yazılır; kişinin itirazı kaydın yanında görünür. Aynı evden aile üyeleri tek telefon
 kullanabilir: bu yüzden karar insana bırakıldı. Temizlenen ya da geri alınan bir kayıt 30 gün geçerlidir; tarama aynı
@@ -50,10 +52,43 @@ gösterir), eskisi günde bir silinir; yoksa 10.000 ailede günde ~45 MB büyüy
 eklendi; Birlik Anıtı'nın aşama ödülleri yalnız aşama atlayan ailelere ayrıca verilir. Sayım 5 saniyeyi geçerse sunucu
 günlüğüne hangi adımın ne kadar sürdüğünü yazar (`family sweep slow`).
 
+**Günlük sayımlar toplu yazılır (5 Aralık 2026).** Aile gelişimi açıkken dakikalık sayım, bugün aile odasında bulunan,
+ailesiyle konuşan ya da hediye gönderen her üyenin günlük sayısını tek tek, her biri ayrı bir kayıt olarak yazıyordu;
+değişmeyen sayı da her dakika yeniden yazılıyordu. Yük testinde 30.000 üyenin yazılması 3,5–4 dakika sürdü (dakikalık
+sayım bir dakikaya sığmazdı). Artık tek seferde yazılır (aynı 30.000 kişi ~0,8 saniye) ve değişmeyen sayı yeniden
+yazılmaz. Puanlar ve görevler aynı sayılarla verilir; uygulamada görünen bir şey değişmez. Bir kişinin günün ilk
+sayısı yazılırken veritabanı o kişiyi ve ailesini kısa süre kilitler; toplu yazım bunları önce kendisi, kişileri sonra
+aileleri, her birini sıra numarasıyla kilitler, öbür işlemlerin yaptığı gibi. Böylece iki kişiyi kilitleyen bir mesaj
+ya da iki aileyi kilitleyen bir mücadele toplu yazımla birbirini beklemez (karşılıklı bekleyişte veritabanı ikisinden
+birini iptal ederdi: ya kişinin isteği ya o dakikanın sayımı).
+
+**Aile gücü saklanarak sayılır (5 Aralık 2026).** Aile gücü (üyelerin katıldıklarından beri gönderdiği hediyelerin
+jetonu) her dakika bütün ailelerde, ayrıca her aile sayfası açılışında ve her katılmada (aile kilitliyken) bütün hediye
+geçmişinden yeniden toplanıyordu; hediye tablosu hiç küçülmediği için iş her hediyeyle büyüyordu. Artık her üyenin
+geçmiş haftalardaki hediyeleri haftada bir kez (yeni haftanın ikinci günü, Salı 00.00) toplanıp saklanır (göç
+`218_family_power_settled`); her seferinde yalnız ondan sonraki hediyeler (en çok bir hafta ve bir gün) eklenir.
+4 milyon hediyelik deneme verisinde (10.001 aile, 100.050 üye; paylaşılan, yüklü geliştirme makinesi):
+
+| Ölçüm | Önce | Sonra |
+| --- | --- | --- |
+| Dakikalık sayımın aile özeti adımı | 4–13 sn | ~1 sn |
+| Çok hediye gönderen 50 kişilik ailenin sayfası (katılma da) | 3 sn (yüklüyken 16 sn) | 0,05 sn |
+| 10 kişilik sıradan bir ailenin sayfası | 5 ms | 1 ms |
+| Yeni sürümden sonraki ilk sayım: herkesin geçmişi bir kez | — | 18 sn, bir kez (2.000'er kişi, kimseyi bekletmeden) |
+| Haftalık ekleme (bir haftanın hediyeleri) | — | ~6 sn, haftada bir |
+
+Güç, haftalık hediye, seviye ve aile kapasitesi eskisiyle birebir aynı (10.001 ailede eski hesapla karşılaştırıldı;
+yük testi de karşılaştırır); uygulamada ve eski APK'larda görünen bir şey değişmez. Ayrılan üyenin
+saklanan kısmı satırıyla gider, dönen üye eskisi gibi sıfırdan başlar.
+
 ## Yük testi (yerel, canlı sunucuda asla)
 
-`server/infra/loadtest/family-load.mjs` bu makinede ayrı bir veritabanına aileleri, üyeleri ve günlerini doldurur,
-sonra dakikalık sayımı (aile özeti, puanlar, prestij, anıt, tarama) ve listeleri API üzerinden ölçer.
+`server/infra/loadtest/family-load.mjs` bu makinede ayrı bir veritabanına aileleri, üyeleri, günlerini ve
+hediyelerini doldurur, sonra dakikalık sayımı (aile gücü ve özeti, puanlar, prestij, anıt, tarama) ve listeleri API
+üzerinden ölçer. Hediyeler 5 Aralık 2026'da eklendi: üye başına `--gifts` (varsayılan 40; dünden geriye `--gift-days`
+90 güne yayılır, bugün yok: bir günün hediyeleri ilk sayımda topluca Faz 3 puanına dönerdi; 10.000 ailede 4 milyon
+satır), `--gifts 0` eklemez. Hediyeli ilk sayım herkesin geçmişini bir kez saklar, sonrakiler yalnız son haftayı
+toplar; sayımlardan sonra aile gücü tüm geçmişin toplamıyla karşılaştırılır.
 
 ```
 PGHOST=127.0.0.1 PGPORT=5432 POSTGRES_USER=postgres POSTGRES_PASSWORD=… node server/infra/loadtest/family-load.mjs --families 10000 --members 10 --days 3 --fresh
@@ -82,6 +117,9 @@ gösterir).
 
 Canlı ayarlar › Aile güvenliği: tarama açık/kapalı, sıklık, dört eşik, uyarı eşiği. Tarama kapatılınca yeni kayıt
 düşmez; bekletilen kişiler yönetim serbest bırakana kadar bekler. Göç `171_family_guard` yalnız ekler.
+Göç `218_family_power_settled` de yalnız iki sütun ekler: sunucu eski sürüme dönerse eski kod onları okumaz, gücü
+eskisi gibi tüm geçmişten toplar; yeniden yeni sürüme geçilince saklananlar hâlâ doğrudur (geçmiş hediyeler değişmez,
+eski kodun eklediği üye satırları boş başlar).
 
 ## Bilerek bu fazda olmayanlar
 

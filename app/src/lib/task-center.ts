@@ -22,3 +22,9 @@ export const taskListed = (key: TaskKey, live: boolean, callsOpen: boolean) => (
 
 /** The home tile's red dot: today's check-in still to claim, only where it can be claimed. */
 export const tasksDot = (live: boolean, checkedInToday: boolean) => checkInOpen(live) && !checkedInToday;
+
+const DAY_MS = 86_400_000;
+/** Türkiye's offset (UTC+3 all year): the day's tasks start over at 00:00 there (store trDay, server call-log.mjs). */
+const TR_MS = 3 * 3_600_000;
+/** Whole seconds until the day's tasks start over, 00:00 in Türkiye, wherever the phone is (Görev Merkezi's timer). */
+export const tasksResetIn = (now = Date.now()) => Math.floor((DAY_MS - ((((now + TR_MS) % DAY_MS) + DAY_MS) % DAY_MS)) / 1000);

@@ -1,7 +1,8 @@
 // Example data for the agency network panels, shown only when the server cannot be reached and always under the
 // "Örnek veri — sunucu bağlantısı yok" label (lib/agency-net useNet). Amounts follow the server's formulas:
-// sub = base × sub rate, parent = base × (parent rate − sub rate), pool ≤ 40%, 5000 diamonds = 1 USD.
+// sub = base × sub rate, parent = base × (parent rate − sub rate), pool ≤ 40%, USD at the app's diamond value.
 // Nothing here is used for a calculation; the real numbers always come from the server.
+import { RULES } from '@/data/rules';
 import { IS_DEMO } from '@/lib/build';
 import type {
   AdminAgency,
@@ -28,6 +29,8 @@ import type {
   TreeNode,
 } from '@/lib/agency-net';
 
+/** USD as the server writes it (agency-lib usdOf: cents), at the app's diamond value (RULES.diamondsPerUsd). */
+const usd = (diamonds: number) => Math.round((diamonds / RULES.diamondsPerUsd) * 100) / 100;
 const DAY = 864e5;
 const ago = (d: number) => new Date(Date.now() - d * DAY).toISOString();
 const nextMonth = () => {
@@ -112,7 +115,7 @@ export function demoOverview(id: string): Overview {
       difference30: month - Math.round(a.volume30 * rate),
       transition30: 0,
       balances: { earned: month * 3, paid: month * 2, in_payout: 0, available: Math.round(month * 0.9), calculating: Math.round(month * 0.1), direct: Math.round(a.volume30 * rate), difference: month - Math.round(a.volume30 * rate), transition: 0, pending: 0 },
-      usd: { month: month / 5000, available: (month * 0.9) / 5000 },
+      usd: { month: usd(month), available: usd(month * 0.9) },
     },
     performance:
       a.score === null
@@ -179,7 +182,7 @@ export function demoStreamers(id: string, scope: 'direct' | 'sub'): Streamer[] {
         contract: null,
         verified: i % 3 !== 2,
         diamonds30: Math.max(0, d),
-        usd30: Math.max(0, d) / 5000,
+        usd30: usd(Math.max(0, d)),
         week: Math.round(Math.max(0, d) * 0.26),
         month: Math.round(Math.max(0, d) * 0.82),
         onlineHours30: 30 + ((i * 13) % 60),
@@ -331,8 +334,8 @@ export const demoPayouts = (id: string): Payouts => {
     balances: b,
     policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: true },
     payouts: [
-      { id: 31, amount: 412_000, usd: 82.4, currency: 'USD', status: 'paid', statusLabel: 'Ödendi', requestedAt: ago(34), approvedAt: ago(33), paidAt: ago(32), paymentRef: 'TRX-82140', note: null },
-      { id: 27, amount: 365_500, usd: 73.1, currency: 'USD', status: 'paid', statusLabel: 'Ödendi', requestedAt: ago(64), approvedAt: ago(63), paidAt: ago(62), paymentRef: 'TRX-79021', note: null },
+      { id: 31, amount: 412_000, usd: usd(412_000), currency: 'USD', status: 'paid', statusLabel: 'Ödendi', requestedAt: ago(34), approvedAt: ago(33), paidAt: ago(32), paymentRef: 'TRX-82140', note: null },
+      { id: 27, amount: 365_500, usd: usd(365_500), currency: 'USD', status: 'paid', statusLabel: 'Ödendi', requestedAt: ago(64), approvedAt: ago(63), paidAt: ago(62), paymentRef: 'TRX-79021', note: null },
     ],
   };
 };
@@ -392,7 +395,7 @@ export const demoTree = (): { nodes: TreeNode[]; poolCap: number; topRate: numbe
 export const demoAdminOverview = (): AdminOverview => {
   const base30 = AG.reduce((x, a) => x + a.volume30, 0);
   const commission30 = Math.round(base30 * POOL);
-  return { tops: 3, subs: 5, suspended: 1, pending: 1, streamers: AG.reduce((x, a) => x + a.streamers, 0), base30, commission30, bd30: Math.round(base30 * 0.05 * 0.3), payouts_open: 287_000, payouts_open_count: 2, transfers_waiting: 2, appeals_open: 1, calc_pending: 0, usd: { base30: base30 / 5000, commission30: commission30 / 5000 }, poolCap: POOL };
+  return { tops: 3, subs: 5, suspended: 1, pending: 1, streamers: AG.reduce((x, a) => x + a.streamers, 0), base30, commission30, bd30: Math.round(base30 * 0.05 * 0.3), payouts_open: 287_000, payouts_open_count: 2, transfers_waiting: 2, appeals_open: 1, calc_pending: 0, usd: { base30: usd(base30), commission30: usd(commission30) }, poolCap: POOL };
 };
 
 export const demoAdminList = (): AdminAgency[] => [
@@ -461,8 +464,8 @@ export const demoAdminPerf = (): { runs: PerfRun[]; runId: number | null; scores
 });
 
 export const demoAdminPayouts = (): AdminPayout[] => [
-  { id: 52, agency: { id: 'demo-t2', name: 'Altın Saat Medya', code: 'ALK5R3', status: 'approved' }, amount: 210_000, usd: 42, currency: 'USD', status: 'pending', statusLabel: 'Onay bekliyor', requestedBy: 'Nehir Sarı', requestedAt: ago(0.6), approvedBy: null, approvedAt: null, paidAt: null, paymentRef: null, note: null },
-  { id: 51, agency: { id: 'demo-s5', name: 'Poyraz Stüdyo', code: 'PRL8D4', status: 'approved' }, amount: 77_000, usd: 15.4, currency: 'TRY', status: 'ready', statusLabel: 'Ödemeye hazır', requestedBy: 'Kaan Er', requestedAt: ago(2), approvedBy: 'Merkez 1', approvedAt: ago(1), paidAt: null, paymentRef: null, note: null },
+  { id: 52, agency: { id: 'demo-t2', name: 'Altın Saat Medya', code: 'ALK5R3', status: 'approved' }, amount: 210_000, usd: usd(210_000), currency: 'USD', status: 'pending', statusLabel: 'Onay bekliyor', requestedBy: 'Nehir Sarı', requestedAt: ago(0.6), approvedBy: null, approvedAt: null, paidAt: null, paymentRef: null, note: null },
+  { id: 51, agency: { id: 'demo-s5', name: 'Poyraz Stüdyo', code: 'PRL8D4', status: 'approved' }, amount: 77_000, usd: usd(77_000), currency: 'TRY', status: 'ready', statusLabel: 'Ödemeye hazır', requestedBy: 'Kaan Er', requestedAt: ago(2), approvedBy: 'Merkez 1', approvedAt: ago(1), paidAt: null, paymentRef: null, note: null },
 ];
 
 export const demoAdminTransfers = (): Transfer[] => [

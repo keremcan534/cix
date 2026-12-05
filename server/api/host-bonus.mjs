@@ -21,7 +21,7 @@
 // - Staff may take a bonus back: what of it is still under its own lock or may leave the account returns, the rest
 //   stays.
 import { HOST_BONUS_DEFAULT, HOST_BONUS_MIN, addDays, nextTierOf, payingTiers, tierOf, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
-import { HttpError, auth, clientIp, db, env, limit, readJson, tx, move } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, limit, readJson, tx, move } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { panelDetail } from './panel.mjs';
 import { bonusNotice, systemNotice } from './system-notices.mjs';
@@ -62,7 +62,7 @@ export async function earnedOf(c, ids, from, to, least = 1) {
   // A refund's row (jeton.mjs refundPurchase: detail.lock, the gift lock it reversed) counts at the gift's time, so a
   // refund after the week closed lowers that week (its bonus: refundHostBonuses), not the week it came in.
   const r = await c.query(
-    `SELECT l.user_id, sum(l.amount) AS n FROM ledger l
+    `${PLAN_PER_CALL} SELECT l.user_id, sum(l.amount) AS n FROM ledger l
        LEFT JOIN diamond_locks k ON l.amount < 0 AND k.id = CASE WHEN l.detail->>'lock' ~ '^[0-9]{1,18}$' THEN (l.detail->>'lock')::bigint END
       WHERE ($1::uuid[] IS NULL OR l.user_id = ANY($1::uuid[])) AND l.currency = 'diamond' AND l.counterparty IS NOT NULL AND l.counterparty <> l.user_id
         AND (l.amount > 0 OR l.reason ~ '^İade:') AND l.created_at >= $2

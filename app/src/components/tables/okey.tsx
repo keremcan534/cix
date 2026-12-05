@@ -125,6 +125,9 @@ function RackView({ t, okey, width, onMove }: { t: OkeyTable; okey: number; widt
   const sel = picked !== null && rack.includes(picked) ? picked : null;
 
   const discard = (tile: number) => {
+    // A tile on its way ("Eli bitir" tapped twice, a second tile dragged up): not sent (one move at a time), and the
+    // first stays off the rack.
+    if (gone !== null) return;
     setPicked(null);
     setGone(tile);
     pressHaptic();

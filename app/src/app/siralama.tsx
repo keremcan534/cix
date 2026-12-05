@@ -52,8 +52,9 @@ export default function Leaderboard() {
   const live = liveMode();
   const boards = live ? BOARDS.filter((b) => LIVE_BOARDS.includes(b.key)) : BOARDS;
   const info = BOARDS.find((b) => b.key === board)!;
+  // Live: the room list (read every 6 s) only for the Odalar board, the one that shows it.
+  const serverRooms = useServerRooms(live && board === 'oda');
   // Live: gift rankings come from the server (null while loading or when it can't be reached).
-  const serverRooms = useServerRooms();
   // The answer is kept with the board and period it is for, so a tab change shows "loading" until its own answer.
   const key = `${board}:${period}`;
   const [answer, setAnswer] = useState<{ key: string; rows: (RankingRow | AgencyRankingRow | RoomXpRow)[] | null } | null>(null);

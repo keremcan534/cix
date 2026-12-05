@@ -1,6 +1,6 @@
 // Batak on this phone: the trick in the middle, everyone's bid and tricks under their name, my thirteen cards as a fan
 // (those I may not play stay dark), and the bid and the trump asked when they are mine to say.
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { PressableScale } from '@/components/fx/surface';
@@ -166,6 +166,9 @@ function Hand({ t, width, onMove }: { t: BatakTable; width: number; onMove: Move
   const hand = useMemo(() => sortHand(t.mine?.hand ?? [], p.trump), [handKey, p.trump]);
   const [up, setUp] = useState<number | null>(null);
   const [gone, setGone] = useState<number | null>(null);
+  // A card on its way: another before its answer is not sent (one move at a time) and must not bring it back into the
+  // fan. A ref, as `play` stays the same for the cards.
+  const going = useRef(false);
   const shown = hand.filter((c) => c !== gone);
   const n = shown.length;
   const w = Math.min(84, Math.round(width * 0.205));
@@ -173,10 +176,15 @@ function Hand({ t, width, onMove }: { t: BatakTable; width: number; onMove: Move
   const total = w + step * Math.max(0, n - 1);
   const play = useCallback(
     (c: number) => {
+      if (going.current) return;
+      going.current = true;
       setUp(null);
       setGone(c);
       pressHaptic();
-      void onMove({ card: c }).finally(() => setGone(null));
+      void onMove({ card: c }).finally(() => {
+        going.current = false;
+        setGone(null);
+      });
     },
     [onMove],
   );

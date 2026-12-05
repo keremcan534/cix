@@ -355,8 +355,9 @@ const exactly = (n) => {
  * parts). A file never changes under its key, so phones may keep it for good. It goes out as the type of its
  * ending and as nothing a browser would run: the files are people's uploads, and this is the API's own address.
  * No sign-in, as at the storage's public address: a key can't be guessed (so it is never written to a log).
+ * `cache`: another Cache-Control (thumbs.mjs: the whole file sent in place of a small copy that isn't there yet).
  */
-export async function sendFile(req, res, key) {
+export async function sendFile(req, res, key, { cache = 'public, max-age=31536000, immutable' } = {}) {
   const plain = (code, text) => void res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end(text);
   if (!storageOn() || !FILE_KEY.test(key)) return plain(404, 'Bulunamadı');
   const method = req.method === 'HEAD' ? 'HEAD' : 'GET';
@@ -389,7 +390,7 @@ export async function sendFile(req, res, key) {
   }
   const out = {
     'Content-Type': SENT_AS[key.split('.').pop()] ?? 'application/octet-stream',
-    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Cache-Control': cache,
     'Accept-Ranges': 'bytes',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; sandbox",

@@ -17,7 +17,7 @@
 // changes: the points go off in level_offsets. Each drop is a level_drops row and a notice to the person.
 // Inactive: VIP no store top-up (purchases), Cömertlik no counted spend, Yankı no gift or call income.
 
-import { HttpError, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
 import {
   DECAYING, DEFAULTS, PERKS, SYSTEMS, SYSTEM_NAMES, charmLevel, docsNow, pointsAt, refreshLevels, roomLevelOf, settingsOf, svipLevel, validate, wealthLevel,
 } from './levels.mjs';
@@ -62,8 +62,8 @@ const NOT_TEST_ADMIN = TEST_ADMIN ? "AND u.role <> 'admin'" : '';
  */
 const LAST_ACTIVE = {
   vip: `SELECT coalesce((SELECT max(p.created_at) FROM purchases p WHERE p.user_id = u.id AND ${VIP_TOPUP}), u.created_at) AS last FROM users u WHERE u.id = $1`,
-  wealth: `SELECT max(l.created_at) AS last FROM ledger l WHERE l.user_id = $1 AND ${COUNTED_SPEND}`,
-  charm: `SELECT max(l.created_at) AS last FROM ledger l WHERE l.user_id = $1 AND ${CHARM_INCOME}`,
+  wealth: `${PLAN_PER_CALL} SELECT max(l.created_at) AS last FROM ledger l WHERE l.user_id = $1 AND ${COUNTED_SPEND}`,
+  charm: `${PLAN_PER_CALL} SELECT max(l.created_at) AS last FROM ledger l WHERE l.user_id = $1 AND ${CHARM_INCOME}`,
 };
 
 /** Everyone with points in `system` (vip, wealth, charm, room): id → points (Cömertlik and Yankı less their drops; Oda the owner's room XP). */

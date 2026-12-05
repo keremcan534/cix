@@ -105,6 +105,70 @@ describe('Ajans sohbet grubu', () => {
     assert.deepEqual(Object.keys(members[0]).sort(), ['avatarUrl', 'gender', 'id', 'lastSeenAt', 'name', 'online', 'role', 'room']);
   });
 
+  test('üyenin odası: en son girdiği açık oda; görüşme, kapanan oda ve bozuk oda adı gösterilmez', async () => {
+    const [admin, owner, two, closedOnly, caller, odd, roomOwner2] = await Promise.all(
+      ['Merkez 5', 'Oda Sahibi 5', 'İki Odalı', 'Kapanan Odalı', 'Görüşmede', 'Bozuk Adlı', 'İkinci Oda Sahibi'].map(account),
+    );
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+    const A = ok(await admin.post('/api/admin/agency/create', { name: 'Oda Ajans', owner: owner.id })).agency;
+    for (const u of [two, closedOnly, caller, odd]) await join(A.id, u.id);
+    const first = ok(await owner.post('/api/rooms', { title: 'İlk Oda' })).room;
+    const second = ok(await roomOwner2.post('/api/rooms', { title: 'Son Oda' })).room;
+    const shut = ok(await closedOnly.post('/api/rooms', { title: 'Kapanan Oda' })).room;
+    ok(await closedOnly.post('/api/rooms/close', { id: shut.id }), 'oda kapandı');
+    const at = (room, who, minutes) =>
+      h.sql.query("INSERT INTO room_presence (room, identity, joined_at) VALUES ($1, $2, now() - make_interval(mins => $3))", [room, who.id, minutes]);
+    await at(`oda-${first.id}`, two, 30);
+    await at(`oda-${second.id}`, two, 5);
+    await at(`oda-${shut.id}`, closedOnly, 1);
+    await at('call-abc123', caller, 1);
+    await at('oda-bozuk', odd, 1);
+
+    const by = Object.fromEntries(ok(await owner.get(`/api/agency/chat/members?id=${A.id}`)).members.map((m) => [m.id, m]));
+    assert.deepEqual(by[two.id].room, { id: second.id, title: 'Son Oda' }, 'en son girdiği oda');
+    assert.equal(by[closedOnly.id].room, null, 'kapanan oda');
+    assert.equal(by[caller.id].room, null, 'bire bir görüşme');
+    assert.equal(by[odd.id].room, null, 'oda adı bir oda değil');
+  });
+
+  // Each member's room is read on rooms' key. Matched as 'oda-' || r.id::text it read every open room, resting ones
+  // included (they stay open: room-autoclose.mjs), for each member in a room: 0.9 s for 500 members with 9,300 open
+  // rooms (perf audit, Dec 2026), and the app reads the list on each chat open and every 20 s on the members tab.
+  test('üye listesi her üyenin odasını oda anahtarından okur', async () => {
+    process.env.LIVEKIT_KEYS ??= 'testkey: testsecret';
+    const { membersSql } = await import('../agency-chat.mjs');
+    const [admin, owner] = await Promise.all(['Merkez 6', 'Plan Sahip'].map(account));
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+    const A = ok(await admin.post('/api/admin/agency/create', { name: 'Plan Ajans', owner: owner.id })).agency;
+    // The shape that made it slow, small: 1,500 open rooms, most of them resting; 300 streamers, half of them in one
+    // of the 30 live rooms with as many others.
+    await h.sql.query(
+      `WITH u AS (INSERT INTO users (name) SELECT 'Plan ' || g FROM generate_series(1, 1500) g RETURNING id),
+            n AS (SELECT id, row_number() OVER (ORDER BY id) AS k FROM u),
+            r AS (INSERT INTO rooms (owner, title, paused_at) SELECT id, 'Oda ' || k, CASE WHEN k > 30 THEN now() END FROM n RETURNING id, owner),
+            rk AS (SELECT r.id, n.k FROM r JOIN n ON n.id = r.owner WHERE n.k <= 30),
+            s AS (INSERT INTO agency_streamers (agency_id, streamer_id, method) SELECT $1, id, 'code' FROM n WHERE k <= 300)
+       INSERT INTO room_presence (room, identity)
+       SELECT 'oda-' || rk.id::text, n.id::text FROM n JOIN rk ON rk.k = 1 + n.k % 30 WHERE (n.k <= 300 AND n.k % 2 = 0) OR n.k > 1350`,
+      [A.id],
+    );
+    for (const t of ['users', 'rooms', 'room_presence', 'agency_streamers']) await h.sql.query(`ANALYZE ${t}`);
+
+    const [{ 'QUERY PLAN': [plan] }] = (await h.sql.query(`EXPLAIN (FORMAT JSON) ${membersSql()}`, [A.id])).rows;
+    const nodes = [];
+    const walk = (n) => (nodes.push(n), (n.Plans ?? []).forEach(walk));
+    walk(plan.Plan);
+    const rooms = nodes.filter((n) => n['Relation Name'] === 'rooms');
+    assert.equal(rooms.length, 1, JSON.stringify(rooms));
+    assert.deepEqual([rooms[0]['Index Name'], /\bid = /.test(rooms[0]['Index Cond'] ?? '')], ['rooms_pkey', true], `bir oda anahtarından, tüm açık odalar değil: ${JSON.stringify(rooms[0])}`);
+    assert.ok(nodes.some((n) => n['Relation Name'] === 'room_presence' && n['Index Name'] === 'room_presence_identity'), 'kişinin varlığı dizinden');
+
+    // And the list itself: the 150 streamers in a live room show it.
+    const members = ok(await owner.get(`/api/agency/chat/members?id=${A.id}`)).members;
+    assert.equal(members.length, 301);
+    assert.equal(members.filter((m) => m.room).length, 150);
+  });
+
   test('susturulan yazamaz; hesabını silenin satırları gider; verilerimde görünür', async () => {
     const [admin, owner, a, b] = await Promise.all(['Merkez 4', 'Silme Sahip', 'Yazan', 'Okuyan'].map(account));
     await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);

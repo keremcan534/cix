@@ -1301,6 +1301,20 @@ describe('snapshot', () => {
     assert.deepEqual(Object.keys(eff), Object.keys(REGISTRY));
   });
 
+  test('Yayıncı haftalık bonusu saved before the weekly minimum (3 Dec 2026) keeps its switch and table', () => {
+    // A save today is refused below the minimum; a value saved before still holds (its low tier pays nothing,
+    // payingTiers), so a switched-off bonus doesn't come back on with the owners' table.
+    const old = { on: false, tiers: [{ from: 5_000, bonus: 2_000 }, { from: 50_000, bonus: 30_000 }] };
+    refused(() => validate('host_weekly_bonus', old), /alt sınır/);
+    assert.deepEqual(validate('host_weekly_bonus', old, { stored: true }), old);
+    const s = snapshotOf([{ key: 'host_weekly_bonus', value: old }], {});
+    assert.deepEqual(s.invalid, []);
+    assert.deepEqual(s.hostBonus, old);
+    // Its other rules still hold for a stored value.
+    const unordered = { on: true, tiers: [{ from: 50_000, bonus: 2_000 }, { from: 5_000, bonus: 30_000 }] };
+    assert.deepEqual(snapshotOf([{ key: 'host_weekly_bonus', value: unordered }], {}).invalid, ['host_weekly_bonus']);
+  });
+
   test('configOf moved here unchanged', () => {
     assert.deepEqual(configOf({ FEATURES_OFF: 'gifts, Topup,unknown' }).featuresOff, ['gifts', 'topup']);
   });

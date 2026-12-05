@@ -204,6 +204,53 @@ describe('Birebir mesaj', () => {
     assert.deepEqual(after.find((m) => m.text === 'Hediye gönderdi: Kahve ×10').gift, { id: 'g4', count: 10 });
     assert.equal(after.find((m) => m.text === 'Erken').gift, undefined);
   });
+
+  test('ekranın gösterdiği mesaj ücreti: değiştiyse 409 price_changed, mesaj ve para yok; tekrarı cevabını alır; eski uygulama bugünkü gibi', async () => {
+    const man = await person('Doğan', 'Erkek');
+    const star = await streamer('Gizem');
+    await topUp(man.session);
+    const send = (s, to, price, text = 'Selam', ref = rnd(6)) => call('POST', '/api/messages', { to, text, ref, price }, s);
+    const count = async (sql) => (await q(sql, [man.user.id])).rows[0].n;
+    const ledger = () => count('SELECT count(*)::int AS n FROM ledger WHERE user_id = $1');
+    const before = await ledger();
+    // "Free" (the pair not read yet), the old default or any other price: refused with the price now; nothing is
+    // stored, held or taken.
+    for (const price of [0, 12, 300]) {
+      const [st, j] = await send(man.session, star.user.id, price);
+      assert.equal(st, 409, `gösterilen ${price}`);
+      assert.equal(j.code, 'price_changed');
+      assert.equal(j.price, 240);
+      assert.match(j.error, /240 jeton/);
+    }
+    for (const price of [-1, '240', 2.5]) assert.equal((await send(man.session, star.user.id, price))[0], 400, `geçersiz ${price}`);
+    assert.equal(await count('SELECT count(*)::int AS n FROM messages WHERE sender = $1'), 0, 'mesaj yazılmadı');
+    assert.equal(await count('SELECT count(*)::int AS n FROM message_holds WHERE payer = $1'), 0, 'jeton bekletilmedi');
+    assert.equal(await ledger(), before, 'hesapta hareket yok');
+    assert.equal((await me(man.session)).coins, 1000);
+
+    // The price it showed: sent and paid. The same request again after the price moved gets its message back.
+    const ref = rnd(6);
+    const sent = await ok(send(man.session, star.user.id, 240, 'Selam', ref), 'gösterilen ücretle');
+    assert.deepEqual([sent.price, sent.coins, sent.hold.coins], [240, 760, 240]);
+    await setLive({ dm_price: 300 });
+    try {
+      const again = await ok(send(man.session, star.user.id, 240, 'Selam', ref), 'tekrar');
+      assert.deepEqual([again.replay, again.message.id], [true, sent.message.id]);
+      assert.equal((await me(man.session)).coins, 760, 'tekrar ödemez');
+      // An older app sends no price: it pays the price now, as before.
+      assert.equal((await ok(dm(man.session, star.user.id, 'Eski uygulama'), 'eski uygulama')).price, 300);
+      // She doesn't pay him (her screen shows 0): her message goes, nothing taken.
+      assert.equal((await ok(send(star.session, man.user.id, 0, 'Hoş geldin'), 'yayıncı yazar')).price, undefined);
+      // A message that became free (a mutual follow) goes even if the screen still showed a price: nothing is taken.
+      await follow(man.session, star.user.id);
+      await follow(star.session, man.user.id);
+      const free = await ok(send(man.session, star.user.id, 300, 'Takipteyiz'), 'ücretsiz oldu');
+      assert.equal(free.price, undefined);
+      assert.equal((await me(man.session)).coins, 460);
+    } finally {
+      await setLive({ dm_price: 240 });
+    }
+  });
 });
 
 describe('Birebir arama', () => {
@@ -461,6 +508,65 @@ describe('Birebir arama', () => {
     assert.equal((await me(man.session)).coins, 10000 - 2 - 6000);
     assert.equal((await me(star.session)).diamonds, 6000);
   });
+
+  test('ekranın gösterdiği dakika ücreti: değiştiyse 409 price_changed ve arama çalmaz; tekrarı cevabını alır; eski uygulama bugünkü gibi', async () => {
+    const man = await person('Tunç', 'Erkek');
+    const star = await streamer('Selin');
+    await giftPoints(man.user.id, star.user.id, 5000);
+    await topUp(man.session, 10000);
+    const ringAt = (s, to, price, mode = 'voice', ref = rnd(6)) => call('POST', '/api/calls', { to, mode, ref, price }, s);
+    const calls = async (who = man.user.id) => (await q('SELECT count(*)::int AS n FROM calls WHERE caller = $1', [who])).rows[0].n;
+    const hangUp = (s, id) => ok(call('POST', '/api/calls/end', { id }, s), 'kapat');
+    // An old price, or "free" (the pair not read yet): refused with the price now, nothing rings.
+    for (const price of [1500, 0]) {
+      const [st, j] = await ringAt(man.session, star.user.id, price);
+      assert.equal(st, 409, `gösterilen ${price}`);
+      assert.equal(j.code, 'price_changed');
+      assert.equal(j.price, 2000);
+      assert.match(j.error, /2\.000 jeton/);
+    }
+    assert.equal((await ringAt(man.session, star.user.id, '2000'))[0], 400, 'geçersiz fiyat');
+    assert.equal(await calls(), 0, 'çalan arama yok');
+
+    // The price it showed: it rings at it. The same request again after the price moved gets its call back.
+    const ref = rnd(6);
+    const { call: k } = await ok(ringAt(man.session, star.user.id, 2000, 'voice', ref), 'gösterilen fiyatla ara');
+    assert.equal(k.price, 2000);
+    await setLive({ call_voice_price: 2500 });
+    try {
+      const again = await ok(ringAt(man.session, star.user.id, 2000, 'voice', ref), 'tekrar');
+      assert.equal(again.replay, true);
+      assert.equal(again.call.id, k.id);
+      await hangUp(man.session, k.id);
+      // An older app sends no price: the call keeps the price now, as before.
+      const old = (await ok(ring(man.session, star.user.id), 'eski uygulama')).call;
+      assert.equal(old.price, 2500);
+      await hangUp(man.session, old.id);
+      // The streamer calls him: he pays, not her, so her screen shows nothing to pay (0) and it rings.
+      const hers = (await ok(ringAt(star.session, man.user.id, 0), 'yayıncı arar')).call;
+      assert.deepEqual([hers.price, hers.iPay], [2500, false]);
+      await hangUp(star.session, hers.id);
+    } finally {
+      await setLive({ call_voice_price: 2000 });
+    }
+    assert.equal((await me(man.session)).coins, 10000, 'çalıp kapanan aramalar ücret almaz');
+
+    // Two who follow each other: past the free calls the caller pays; a screen still showing a free call is refused.
+    const a = await person('Barlas', 'Erkek');
+    const b = await person('Pınar', 'Kadın');
+    await follow(a.session, b.user.id);
+    await follow(b.session, a.user.id);
+    await topUp(a.session, 5000);
+    for (const ago of [1, 2, 3])
+      await q(`INSERT INTO calls (kind, mode, caller, callee, payer, free, max_seconds, status, created_at, started_at, ref)
+               VALUES ('call', 'voice', $1, $2, $1, true, 58, 'ended', now() - make_interval(hours => $3), now() - make_interval(hours => $3), $4)`, [a.user.id, b.user.id, ago, rnd(6)]);
+    const [st, j] = await ringAt(a.session, b.user.id, 0);
+    assert.deepEqual([st, j.code, j.price], [409, 'price_changed', 600]);
+    assert.equal(await calls(a.user.id), 3, 'yeni arama yok');
+    const paid = (await ok(ringAt(a.session, b.user.id, 600), 'ücretli ara')).call;
+    assert.deepEqual([paid.price, paid.free, paid.iPay], [600, false, true]);
+    await hangUp(a.session, paid.id);
+  });
 });
 
 describe('İlk dakika: 10 saniyede kesilir, 30 saniyede kazanılır', () => {
@@ -629,6 +735,141 @@ describe('Eşleşme', () => {
     await until(async () => (await q('SELECT status FROM calls WHERE id = $1', [got.call.id])).rows[0].status === 'ended');
     const [row] = (await q('SELECT end_reason FROM calls WHERE id = $1', [got.call.id])).rows;
     assert.equal(row.end_reason, 'time');
+  });
+
+  /** A man whose three free matches of the day are used, with 1.000 coins: his matches cost 600 a minute. */
+  async function payingMan(name) {
+    const m = await person(name, 'Erkek');
+    for (let i = 0; i < 3; i++) {
+      await q("INSERT INTO calls (kind, mode, caller, callee, payer, free, max_seconds, status, ref) VALUES ('match', 'voice', $1, $1, $1, true, 58, 'ended', $2)", [m.user.id, rnd(6)]);
+    }
+    await topUp(m.session);
+    return m;
+  }
+  const leave = (s) => call('POST', '/api/match/leave', null, s);
+  const openOf = async (uid) => (await q("SELECT count(*)::int AS n FROM calls WHERE status IN ('ringing', 'live') AND $1 IN (caller, callee)", [uid])).rows[0].n;
+  /** Waits until a request of this test's database waits on a lock in a query like `pattern` (true), or 4 s pass (false). */
+  async function blockedOn(pattern) {
+    for (const end = Date.now() + 4000; Date.now() < end; await new Promise((r) => setTimeout(r, 25))) {
+      const r = await q("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE $1", [pattern]);
+      if (r.rows[0].n > 0) return true;
+    }
+    return false;
+  }
+
+  test('eşleştiği anı duymadan kuyruktan çıkan: eşleşme biter, kimse ödemez; çıktıktan sonra gelen onunla eşleşmez', async () => {
+    await q('DELETE FROM match_queue');
+    // The one waiting is the woman, then the man (who pays either way). The server paired them a moment ago; the
+    // waiting phone hasn't heard yet and leaves the queue (back, or Vazgeç). Before: the leave answered with the
+    // match, that phone took it as its open call and beat it unseen, and the man paid its minutes.
+    for (const manWaits of [false, true]) {
+      const m = await payingMan(manWaits ? 'Bekleyen Can' : 'Gelen Can');
+      const w = await person(manWaits ? 'Gelen Nil' : 'Bekleyen Nil', 'Kadın');
+      const [waiter, joiner] = manWaits ? [m, w] : [w, m];
+      assert.equal((await ok(join(waiter.session), 'bekler')).state, 'waiting');
+      const got = await ok(join(joiner.session), 'eşleşir');
+      assert.equal(got.state, 'matched');
+      assert.equal(got.call.price, 600);
+      const left = await ok(leave(waiter.session), 'kuyruktan çıkar');
+      assert.equal(left.state, 'idle', 'çıkanın telefonuna eşleşme dönmez');
+      assert.equal(left.call, null);
+      const [k] = (await q('SELECT status, end_reason, ended_by, minutes, coins FROM calls WHERE id = $1', [got.call.id])).rows;
+      assert.deepEqual({ ...k, coins: Number(k.coins) }, { status: 'ended', end_reason: 'hangup', ended_by: waiter.user.id, minutes: 0, coins: 0 });
+      assert.equal((await me(m.session)).coins, 1000, 'kimse ödemez');
+      assert.equal((await q('SELECT count(*)::int AS n FROM paid_events WHERE call_id = $1', [got.call.id])).rows[0].n, 0);
+      const theirs = await state(joiner.session);
+      assert.equal(theirs.state, 'idle', 'karşı taraf eşleşmenin bittiğini görür');
+    }
+    // The other way round: left first; whoever comes next waits instead of pairing with them.
+    const w = await person('Gece', 'Kadın');
+    const m = await payingMan('Sabah');
+    assert.equal((await ok(join(w.session), 'bekler')).state, 'waiting');
+    assert.equal((await ok(leave(w.session), 'çıkar')).state, 'idle');
+    assert.equal((await ok(join(m.session), 'gelen')).state, 'waiting', 'çıkanla eşleşmez');
+    await ok(leave(m.session), 'çıkar');
+    assert.equal(await openOf(w.user.id), 0);
+  });
+
+  test('duymadığı eşleşmeden 10 saniyeden sonra çıkan için de ücret yok: telefonu ona hiç katılmadı', async () => {
+    await q('DELETE FROM match_queue');
+    for (const manWaits of [false, true]) {
+      const m = await payingMan(manWaits ? 'Yavaş Can' : 'Hızlı Can');
+      const w = await person(manWaits ? 'Hızlı Nil' : 'Yavaş Nil', 'Kadın');
+      const [waiter, joiner] = manWaits ? [m, w] : [w, m];
+      assert.equal((await ok(join(waiter.session), 'bekler')).state, 'waiting');
+      const got = await ok(join(joiner.session), 'eşleşir');
+      // Eleven seconds in: the joiner's phone beats the match (the joiner is its callee); the waiting one's asks were
+      // lost on a weak line, so it never heard of it, and now its leave gets through. The first minute is owed by a
+      // conversation over 10 s, and this never was one: as for a phone gone quiet, it lasted to the first phone's last
+      // beat on it (the waiting one's: none).
+      await q("UPDATE calls SET started_at = started_at - interval '11 seconds', caller_seen = caller_seen - interval '11 seconds', callee_seen = now() WHERE id = $1", [got.call.id]);
+      assert.equal((await ok(leave(waiter.session), 'çıkar')).state, 'idle');
+      const [k] = (await q('SELECT status, ended_by, minutes, coins FROM calls WHERE id = $1', [got.call.id])).rows;
+      assert.deepEqual({ ...k, coins: Number(k.coins) }, { status: 'ended', ended_by: waiter.user.id, minutes: 0, coins: 0 });
+      assert.equal((await me(m.session)).coins, 1000, 'ödeyen ilk dakikayı ödemez');
+    }
+  });
+
+  test('eşleşme kurulurken gelen çıkış eşleşmeyi bekler ve bitirir', async () => {
+    await q('DELETE FROM match_queue');
+    const w = await person('Ece', 'Kadın');
+    const m = await payingMan('Kerem');
+    assert.equal((await ok(join(w.session), 'bekler')).state, 'waiting');
+    // His join takes the pairing lock, picks her and waits for her account's row (held here). Her leave comes then:
+    // before, it took her out of the queue and answered "idle" at once, and the pairing went on to a match with her.
+    const hold = await h.sql.connect();
+    let joining;
+    let leaving;
+    try {
+      await hold.query('BEGIN');
+      await hold.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [w.user.id]);
+      joining = join(m.session);
+      assert.ok(await blockedOn('%FROM users WHERE id = ANY%FOR UPDATE%'), 'eşleştirme kilitte');
+      leaving = leave(w.session);
+      await Promise.race([leaving, blockedOn('%pg_advisory_xact_lock%')]);
+      await hold.query('ROLLBACK');
+    } finally {
+      hold.release();
+    }
+    const got = await ok(joining, 'eşleşir');
+    const left = await ok(leaving, 'çıkar');
+    assert.equal(got.state, 'matched', 'eşleştirme çıkıştan önce bitmişti');
+    assert.equal(left.state, 'idle');
+    assert.equal(await openOf(w.user.id), 0, 'çıkanın açık eşleşmesi kalmaz');
+    const [k] = (await q('SELECT status, ended_by FROM calls WHERE id = $1', [got.call.id])).rows;
+    assert.deepEqual(k, { status: 'ended', ended_by: w.user.id });
+    assert.equal((await me(m.session)).coins, 1000);
+  });
+
+  test('aynı anda gelen eşleşme ve çıkışlar: çıkan kimsenin açık eşleşmesi kalmaz', async () => {
+    await q('DELETE FROM match_queue');
+    const pairs = [];
+    for (let i = 0; i < 6; i++) pairs.push([await person(`Yarış Kadın ${i}`, 'Kadın'), await payingMan(`Yarış Erkek ${i}`)]);
+    for (const [w] of pairs) assert.equal((await ok(join(w.session), 'bekler')).state, 'waiting');
+    // Each man joins while one of the women leaves, all at once.
+    const out = await Promise.all(pairs.flatMap(([w, m]) => [join(m.session), leave(w.session)]));
+    for (const [st, j] of out) assert.equal(st, 200, j.error);
+    for (const [w] of pairs) assert.equal(await openOf(w.user.id), 0, 'çıkan kadının açık eşleşmesi yok');
+    for (const [, m] of pairs) {
+      await leave(m.session);
+      const open = (await q("SELECT id FROM calls WHERE status = 'live' AND $1 IN (caller, callee)", [m.user.id])).rows;
+      for (const k of open) await ok(call('POST', '/api/calls/end', { id: Number(k.id) }, m.session), 'bitir');
+      assert.equal((await me(m.session)).coins, 1000, 'kimse ödemedi');
+    }
+  });
+
+  test('çıkış yalnız az önce kurulan eşleşmeyi bitirir; süren görüşmeye dokunmaz', async () => {
+    await q('DELETE FROM match_queue');
+    const w = await person('Derin', 'Kadın');
+    const m = await person('Umut', 'Erkek');
+    assert.equal((await ok(join(w.session), 'bekler')).state, 'waiting');
+    const got = await ok(join(m.session), 'eşleşir');
+    // Twenty seconds in, her phone has long known (it asks every 2.5 s): a leave isn't what ends it.
+    await backdate(got.call.id, 20);
+    const left = await ok(leave(w.session), 'çıkar');
+    assert.equal(left.state, 'matched');
+    assert.equal(left.call.status, 'live');
+    await ok(call('POST', '/api/calls/end', { id: got.call.id }, w.session), 'bitir');
   });
 
   test('yayıncıyla eşleşmede yayıncı olmayan öder, yayıncı kazanır', async () => {

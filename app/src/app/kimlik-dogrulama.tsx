@@ -1,15 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Button, Card, Header, VerifiedBadge } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
-import { loadVerify, refreshVerify, startVerify, withdrawVerify } from '@/lib/live/verify';
-import { KIND_TEXT, WOMAN_WHY_TEXT, canStart, canWithdraw, statusText, type VerifyKind, type VerifyState } from '@/lib/verify-core';
+import { startVerify, useVerifyState, withdrawVerify } from '@/lib/live/verify';
+import { KIND_TEXT, WOMAN_WHY_TEXT, canStart, canWithdraw, statusText, type VerifyKind } from '@/lib/verify-core';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -21,79 +21,15 @@ import { makeStyles, useTheme } from '@/theme';
  */
 export default function VerifyScreen() {
   const live = liveMode();
-  const { updateMe } = useApp();
+  const { me, updateMe } = useApp();
   const { colors, semantic } = useTheme();
   const styles = useStyles();
   const params = useLocalSearchParams<{ status?: string }>();
-  const [state, setState] = useState<VerifyState | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Read once per opening (lib/live/verify); my own badge on the Ben tab and my profile follows the server's answer.
+  const { state, loaded, error, load, show, pageOpened } = useVerifyState(live, params.status, me.verified, (verified) => updateMe({ verified }));
   const [busy, setBusy] = useState<VerifyKind | null>(null);
   const [asking, setAsking] = useState<VerifyKind | null>(null);
   const [ticked, setTicked] = useState(false);
-  // The kind whose page was opened: asked again when the app comes back.
-  const opened = useRef<VerifyKind | null>(null);
-
-  const show = useCallback(
-    (s: VerifyState | null) => {
-      setState(s);
-      // My own badge on the Ben tab and my profile follows the server's answer.
-      if (s) updateMe({ verified: s.verified });
-    },
-    [updateMe],
-  );
-
-  const load = useCallback(async () => {
-    try {
-      show(await loadVerify());
-      setError(null);
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setLoaded(true);
-    }
-  }, [show]);
-
-  const back = useCallback(
-    async (kind: VerifyKind) => {
-      try {
-        show(await refreshVerify(kind));
-      } catch {
-        // The next visit asks again; what was shown stays.
-      }
-    },
-    [show],
-  );
-
-  useEffect(() => {
-    if (!live) return;
-    let alive = true;
-    loadVerify()
-      .then((s) => {
-        if (!alive) return;
-        show(s);
-        setError(null);
-        // Back through the provider's link (?verificationSessionId=…&status=…), or a check left open (the webhook may
-        // be late): ask the provider now.
-        for (const k of s?.kinds ?? []) if (params.status || s?.[k]?.status === 'pending') back(k);
-      })
-      .catch((e) => alive && setError(message(e)))
-      .finally(() => alive && setLoaded(true));
-    return () => {
-      alive = false;
-    };
-  }, [live, show, back, params.status]);
-
-  useEffect(() => {
-    if (!live) return;
-    const sub = AppState.addEventListener('change', (next) => {
-      if (next !== 'active' || !opened.current) return;
-      const k = opened.current;
-      opened.current = null;
-      back(k);
-    });
-    return () => sub.remove();
-  }, [live, back]);
 
   const begin = async (kind: VerifyKind, version: string) => {
     setBusy(kind);
@@ -111,7 +47,7 @@ export default function VerifyScreen() {
         await load();
         return;
       }
-      opened.current = kind;
+      pageOpened(kind);
       await Linking.openURL(r.url);
     } catch (e) {
       showAlert('Doğrulama açılamadı', message(e));

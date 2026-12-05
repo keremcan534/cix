@@ -3,6 +3,7 @@
 // same "GG.AA.YYYY" text the edit form checked before (lib/profile-rules parseTrDate, validateProfile), and the same
 // YYYY-AA-GG the server keeps (PATCH /api/me birthDate, set once, 18+).
 import { ageFrom, parseTrDate } from '@/lib/profile-rules';
+import { trCalendar } from '@/lib/tr';
 
 export const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'] as const;
 
@@ -21,9 +22,9 @@ export function daysIn(m: number | null, y: number | null): number {
   return [4, 6, 9, 11].includes(m) ? 30 : 31;
 }
 
-/** The years offered, newest first: from the year someone turns 18 this year back 100 years. */
-export function birthYears(today = new Date()): number[] {
-  const newest = today.getFullYear() - MIN_AGE;
+/** The years offered, newest first: from the year someone turns 18 this year (in Türkiye, as ageFrom) back 100 years. */
+export function birthYears(today: Date | number = new Date()): number[] {
+  const newest = trCalendar(today).y - MIN_AGE;
   return Array.from({ length: OLDEST - MIN_AGE + 1 }, (_, i) => newest - i);
 }
 

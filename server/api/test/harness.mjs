@@ -44,12 +44,19 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
     await root.end();
     h.sql = new pg.Pool({ ...PG, database: DB });
     // Once the file's tests are over, the DROP DATABASE below may end a connection the pool has let go of but Postgres
-    // hasn't closed yet: that is no failure. Before that, a lost connection is (thrown, as with no listener).
+    // hasn't closed yet: that is no failure. Before that, a lost connection is (thrown, as with no listener), except an
+    // idle one Postgres ended (57P01): on a busy CI machine that came after a test had finished, as an uncaught error
+    // failing the whole file. A test whose own query lost its connection still fails on that query.
     h.sql.on('connect', (client) =>
       client.on('error', (e) => {
-        if (!over) throw e;
+        if (over) return;
+        if (e.code === '57P01') return console.error('test pool: idle connection ended by Postgres', e.message);
+        throw e;
       }),
     );
+    h.sql.on('error', (e) => {
+      if (!over && e.code !== '57P01') throw e;
+    });
     const env = {
       ...process.env,
       PGHOST: PG.host,
@@ -68,6 +75,9 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       RANKINGS_CACHE_MS: '0',
       // An Oda katkı board (room-contrib.mjs) too; test/rankings-cache.test.mjs keeps it.
       ROOM_CONTRIB_CACHE_MS: '0',
+      // Every "read the room again" packet at once (live.mjs announceRoom merges a room's within 3 s);
+      // test/room-announce.test.mjs runs the window.
+      ROOM_PACKET_MS: '0',
       // An agency's rate this week for its streamers (agency-levels.mjs memberCommission): tests read it fresh.
       AGENCY_RATE_CACHE_MS: '0',
       // Aile's minute count (family-admin.mjs) every second, so a list shows a new gift or member soon.
@@ -131,11 +141,16 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
     });
   }
 
-  /** Stops the API and starts it again on the same database, as a deploy does in the middle of things. */
-  h.restart = async () => {
+  /** Stops the API (the reset job runs with it stopped: reset-data.mjs); h.restart() starts it again. */
+  h.stop = async () => {
+    if (h.api.exitCode !== null || h.api.signalCode !== null) return;
     const exited = new Promise((r) => h.api.once('exit', r));
     h.api.kill();
     await exited;
+  };
+  /** Stops the API and starts it again on the same database, as a deploy does in the middle of things. */
+  h.restart = async () => {
+    await h.stop();
     await run();
   };
 

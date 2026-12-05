@@ -171,6 +171,30 @@ describe('5 dakika kuralı', () => {
     assert.equal((await me(star.session)).diamonds, 240);
   });
 
+  test('emojili cevabın uzunluğu iki yolda da aynı sayılır (cevabın kendi isteği ve tarama)', async () => {
+    // reply_min_chars 4 (the default): "😍🌹" is 2 characters (4 UTF-16 units), "😍🌹🙏💐" is 4.
+    const star = await streamer('Melis');
+    const men = [];
+    for (const name of ['Barış', 'Cem', 'Doruk', 'Emre']) men.push(await person(name, 'Erkek'));
+    const held = [];
+    for (const m of men) {
+      await topUp(m.session);
+      held.push((await ok(dm(m.session, star.user.id, 'Selam'), 'mesaj')).message.id);
+    }
+    // The answer's own request settles at once (answerHolds): two emoji are no answer, four are.
+    assert.equal((await ok(dm(star.session, men[0].user.id, '😍🌹'), 'iki emoji')).reward, undefined, 'iki emoji 2 karakter');
+    assert.deepEqual((await ok(dm(star.session, men[1].user.id, '😍🌹🙏💐'), 'dört emoji')).reward, { diamonds: 240, count: 1 });
+    // The same answers whose settling never ran (stored without the request): the sweep counts them the same way.
+    for (const [i, body] of [[2, '😍🌹'], [3, '😍🌹🙏💐']]) await q('INSERT INTO messages (sender, recipient, body, ref) VALUES ($1, $2, $3, $4)', [star.user.id, men[i].user.id, body, rnd(8)]);
+    await q("UPDATE messages SET created_at = now() - interval '25 seconds' WHERE sender = $1", [star.user.id]);
+    await q("UPDATE messages SET created_at = now() - interval '6 minutes' WHERE id = ANY($1::bigint[])", [held]);
+    await q("UPDATE message_holds SET delivered_at = now() - interval '6 minutes', deadline_at = now() - interval '20 seconds' WHERE message_id = ANY($1::bigint[]) AND status = 'pending'", [held]);
+    await until(async () => (await Promise.all(held.map(holdOf))).every((x) => x.status !== 'pending'));
+    assert.deepEqual((await Promise.all(held.map(holdOf))).map((x) => x.status), ['expired', 'won', 'expired', 'won']);
+    assert.equal((await me(star.session)).diamonds, 480);
+    assert.deepEqual(await Promise.all(men.map(async (m) => (await me(m.session)).coins)), [1000, 760, 1000, 760]);
+  });
+
   test('sohbette gönderdiği hediyenin satırı ve kilitli ücretli fotoğraf cevap sayılmaz', async () => {
     const man = await person('Can', 'Erkek');
     const star = await streamer('Lale');
@@ -364,8 +388,15 @@ describe('Mesaj performansı', () => {
     assert.equal(perf.days.length, 1);
     assert.equal(perf.today.quick.used, 1);
     assert.equal((await call('GET', '/api/auto-chat/performance?period=custom&from=2026-01-01&to=2026-12-31', null, star.session))[0], 400, '92 günden uzun aralık olmaz');
+    // A day that doesn't exist passes the route's format check (JavaScript reads 02-30 as 2 March); Postgres refuses
+    // it (22008) and index.mjs answers 400, not 500.
+    for (const [from, to] of [['2026-02-01', '2026-02-30'], ['2026-04-31', '2026-05-02'], ['0000-01-01', '0000-01-05']]) {
+      assert.equal((await call('GET', `/api/auto-chat/performance?period=custom&from=${from}&to=${to}`, null, star.session))[0], 400, `${from} – ${to}`);
+    }
+    assert.equal((await call('GET', '/api/auto-chat/performance?period=custom&from=2024-02-01&to=2024-02-29', null, star.session))[0], 200, 'artık yılın 29 Şubat’ı var');
     assert.equal((await call('GET', '/api/auto-chat/performance', null, man.session))[0], 403);
 
+    assert.equal((await call('GET', `/api/agency/message-performance?id=${ag.id}&period=custom&from=2026-02-01&to=2026-02-30`, null, owner.session))[0], 400, 'olmayan gün');
     const rep = await ok(call('GET', `/api/agency/message-performance?id=${ag.id}&period=7d`, null, owner.session), 'ajans');
     assert.deepEqual(rep.streamers.map((x) => x.id), [star.user.id], 'yalnız kendi yayıncısı');
     assert.equal(rep.streamers[0].total, 4);
@@ -401,6 +432,7 @@ describe('Mesaj performansı', () => {
     await until(async () => (await q("SELECT count(*)::int AS n FROM message_holds WHERE earner = $1 AND status = 'pending'", [star.user.id])).rows[0].n === 0);
     await q("UPDATE message_holds SET delivered_at = delivered_at - interval '1 day', deadline_at = deadline_at - interval '1 day' WHERE earner = $1", [star.user.id]);
     const day = (await q("SELECT to_char((now() AT TIME ZONE 'Europe/Istanbul')::date - 1, 'YYYY-MM-DD') AS d")).rows[0].d;
+    for (const bad of ['2026-02-30', '2025-04-31', '0000-01-01']) assert.equal((await call('POST', '/api/admin/auto-chat/daily', { day: bad }, admin.session))[0], 400, bad);
     const run = await ok(call('POST', '/api/admin/auto-chat/daily', { day }, admin.session), 'günlük iş');
     assert.ok(run.summaries >= 1);
     const again = await ok(call('POST', '/api/admin/auto-chat/daily', { day }, admin.session), 'tekrar');

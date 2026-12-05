@@ -15,6 +15,7 @@ import { Text } from '@/components/text';
 import { intimacyOf } from '@/data/messages-ui';
 import { type Gift, type User } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
+import { myMinutePrice } from '@/lib/call-link';
 import { heartShare, heartTitle, heartView, lvAt, nextLookText, type HeartView } from '@/lib/heart-tiers';
 import { liveGift, liveMode, message, toServer } from '@/lib/live';
 import { giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
@@ -120,7 +121,8 @@ function backAt(iso: string) {
 export function callPair(userId: string, pair: Pair, mode: CallMode) {
   const gate = pair.calls[mode];
   if (!gate.open) return showAlert(`${MODE_NAME[mode]} arama kapalı`, gate.why ?? 'Bu kişiyi şu an arayamazsın.');
-  const go = () => router.push({ pathname: '/arama/[id]', params: { id: userId, mode: mode === 'voice' ? 'sesli' : 'goruntulu' } });
+  // The call goes with the price asked here (0: free for me): one that moved since rings nothing (lib/call-link).
+  const go = () => router.push({ pathname: '/arama/[id]', params: { id: userId, mode: mode === 'voice' ? 'sesli' : 'goruntulu', price: String(myMinutePrice(pair, mode)) } });
   if (!iPayFor(pair, gate)) return go();
   const used = gate.free ? `Bugünkü ${gate.free.total} ücretsiz araman bitti${gate.free.nextAt ? `; ilki ${backAt(gate.free.nextAt)} yenilenir` : ''}. ` : '';
   showAlert(`${MODE_NAME[mode]} arama`, `${used}Bu arama ücretlidir; dakika başına ${fmt(gate.price)} jeton ücret kesilir.`, [

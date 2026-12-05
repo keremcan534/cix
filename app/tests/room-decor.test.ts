@@ -4,7 +4,7 @@
 // app's catalogs and admin texts match the server's (server/api/catalog.mjs, live-registry.mjs).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -157,6 +157,33 @@ describe('Oda görselleri: adlar, kalan gün, kırpma', () => {
       }
     }
     assert.equal(cropRect(0, 100, ROOM_BG_SIZE), null);
+  });
+});
+
+describe('Oda süslemesi ekranı: görseller çizildiği boyda açılır', () => {
+  // The panel's backgrounds and the owner's own picture come from the network (540-4096 px wide, twice as tall), and
+  // Android decodes a network picture whole unless told to resize it: a sheet of 15 tiles was about 150 MB of bitmaps.
+  test('her resim resizeMethod="resize" ile', () => {
+    const src = readFileSync(resolve(SRC, 'components/room/decor.tsx'), 'utf8');
+    const images = [...src.matchAll(/<Image\b[^>]*\/>/g)].map((m) => m[0]);
+    assert.ok(images.length >= 3, 'döşeme, "Odada şu an" ve özel görsel resimleri bulunamadı');
+    for (const img of images) assert.match(img, /resizeMethod="resize"/, img);
+  });
+
+  // The same pictures drawn small elsewhere: the room settings' "Oda Süslemesi" row (look.thumb, 27 x 48 dp). The
+  // stage itself (stage-backdrop) is drawn screen-sized and is left out.
+  test('başka ekranlarda küçük çizilen süsleme resmi de resizeMethod="resize" ile', () => {
+    const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.tsx') && !f.endsWith('stage-backdrop.tsx'));
+    const found: string[] = [];
+    for (const f of files) {
+      const src = readFileSync(resolve(SRC, f), 'utf8');
+      for (const [img] of src.matchAll(/<Image\b[^>]*\/>/g)) {
+        if (!/source=\{\s*(look\??\.thumb|roomBgSource\(|artOf\()/.test(img)) continue;
+        found.push(f);
+        assert.match(img, /resizeMethod="resize"/, `${f}: ${img}`);
+      }
+    }
+    assert.ok(found.some((f) => f.endsWith('owner.tsx')), 'oda ayarlarındaki "Oda Süslemesi" satırının resmi bulunamadı');
   });
 });
 

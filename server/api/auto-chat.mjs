@@ -36,13 +36,14 @@
 // only on his next real paid message.
 import crypto from 'node:crypto';
 
-import { HttpError, auth, clientIp, db, env, int, publicText, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, publicText, readJson, tx } from './core.mjs';
 import { panelDetail } from './panel.mjs';
 import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES, TEMPLATE_COUNT, linesOf, manCap, manScore, streamerScore } from './auto-chat-rules.mjs';
 import { live } from './live-settings.mjs';
 import { wantsMessagePush } from './one-on-one.mjs';
 import { dmRefusal, privacyOf } from './privacy.mjs';
 import { notify } from './push.mjs';
+import { lineMessage } from './live-line.mjs';
 import { muteFor } from './sanctions.mjs';
 import { streamerSql } from './streamer-rule.mjs';
 import { systemNotice } from './system-notices.mjs';
@@ -129,7 +130,7 @@ export async function quickReplyOf(me, to, no) {
   const pool = quickPool();
   if (!Number.isSafeInteger(no) || no < 1 || no > pool.length) throw new HttpError(400, 'Geçersiz hazır cevap');
   // A follow's line (social.mjs) is no message they wrote.
-  const wrote = await db.query("SELECT 1 FROM messages WHERE sender = $1 AND recipient = $2 AND source NOT IN ('follow', 'call') AND created_at > now() - interval '7 days' LIMIT 1", [to, me.id]);
+  const wrote = await db.query(`${PLAN_PER_CALL} SELECT 1 FROM messages WHERE sender = $1 AND recipient = $2 AND source NOT IN ('follow', 'call') AND created_at > now() - interval '7 days' LIMIT 1`, [to, me.id]);
   if (!wrote.rowCount) throw Object.assign(new HttpError(403, 'Hazır cevap yalnız sana yazan kişiye gönderilir'), { extra: { code: 'quick_not_reply' } });
   return pool[no - 1];
 }
@@ -159,7 +160,7 @@ const prefSql = (x, col) => `coalesce((SELECT p.${col} FROM privacy_settings p W
 async function closedPairs(a, b) {
   if (!a.length || !b.length) return new Set();
   const r = await db.query(
-    `SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call')
+    `${PLAN_PER_CALL} SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call')
      UNION SELECT recipient, sender FROM messages WHERE sender = ANY($2::uuid[]) AND recipient = ANY($1::uuid[]) AND source NOT IN ('follow', 'call')
      UNION SELECT blocker, blocked FROM blocks WHERE blocker = ANY($1::uuid[]) AND blocked = ANY($2::uuid[])
      UNION SELECT blocked, blocker FROM blocks WHERE blocker = ANY($2::uuid[]) AND blocked = ANY($1::uuid[])
@@ -170,25 +171,57 @@ async function closedPairs(a, b) {
   return new Set(r.rows.map((x) => `${x.a}:${x.b}`));
 }
 
-/** The men who may get a streamer's automatic message now, best first (manScore). */
-async function candidateMen(s) {
-  const r = await db.query(
-    `SELECT u.id, u.created_at > now() - make_interval(days => $1) AS new_user,
+/**
+ * A matching read, without JIT. Checks per person make the planner's cost estimate large (it can't tell that a read
+ * stops early), so Postgres compiled them with LLVM before running. Database CPU per read with that and without, at
+ * ~55k people a day (perf, Dec 2026): the candidates 1.9 s and 0.2 s, the opener's women 2.1 s and 0.5 s, the ready
+ * streamers 0.2 s and 0.05 s. A read does the same work and returns the same rows either way. SET LOCAL ends with the
+ * transaction.
+ */
+export const matchRead = (text, values) =>
+  tx(async (c) => {
+    await c.query('SET LOCAL jit = off');
+    return c.query(text, values);
+  });
+
+/** SQL: the accounts seen in the last `minutes`, read in one go (not probed person by person). */
+const seenSql = (minutes) => `SELECT o.user_id FROM sessions o WHERE o.last_seen_at > now() - make_interval(mins => ${minutes})`;
+
+/**
+ * The read behind candidateMen: { text, values }. The day's men are put in order first (online, then newest), which
+ * costs one read of the day's sessions; the checks per man then run down that order only until 500 pass. OFFSET 0 keeps
+ * them out of the inner query, and none of them may become a join (a NOT EXISTS at the top would): Postgres would then
+ * check every man before ordering, as it did before Dec 2026 (all ~37k men of a 55k-people day, every minute: 1.4 s of
+ * database CPU, 2.9 s with JIT). The recent automatic message is a scalar read for that reason; as a join it was at
+ * times a nested loop over the last hours' sends for each man.
+ */
+export function candidateRead(s) {
+  return {
+    text: `SELECT u.id, u.created_at > now() - make_interval(days => $1) AS new_user,
             EXISTS (SELECT 1 FROM messages m WHERE m.sender = u.id AND m.source = 'manual') AS chatted,
-            ${onlineSql('u.id', '$2')} AS online,
+            u.online,
             (SELECT count(*)::int FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'streamer' AND a.created_at > now() - interval '30 days') AS received,
             (SELECT count(*)::int FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'streamer' AND a.created_at > now() - interval '30 days' AND a.replied_at IS NOT NULL) AS replied,
             (SELECT count(*)::int FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'streamer' AND a.created_at >= ${DAY_START}) AS today
-       FROM users u
-      WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')}
-        AND ${onlineSql('u.id', '1440')}
-        AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.recipient = u.id AND a.created_at > now() - make_interval(mins => $3))
+       FROM (SELECT u.id, u.created_at, u.id IN (${seenSql('$2')}) AS online
+               FROM users u
+              WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL AND u.id IN (${seenSql('1440')})
+              ORDER BY online DESC, u.created_at DESC
+             OFFSET 0) u
+      WHERE ${prefSql('u.id', 'auto_receive')}
+        AND NOT coalesce((SELECT true FROM auto_sends a WHERE a.recipient = u.id AND a.created_at > now() - make_interval(mins => $3) LIMIT 1), false)
         AND ($4 = 0 OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = u.id AND m.created_at > now() - make_interval(mins => $4)))
         AND NOT ${streamerSql('u.id')}
-      ORDER BY ${onlineSql('u.id', '$2')} DESC, u.created_at DESC
+      ORDER BY u.online DESC, u.created_at DESC
       LIMIT 500`,
-    [s.autoNewDays, s.autoOnlineMinutes, s.autoManGapMinutes, s.autoActiveMinutes],
-  );
+    values: [s.autoNewDays, s.autoOnlineMinutes, s.autoManGapMinutes, s.autoActiveMinutes],
+  };
+}
+
+/** The men who may get a streamer's automatic message now, best first (manScore). */
+export async function candidateMen(s) {
+  const { text, values } = candidateRead(s);
+  const r = await matchRead(text, values);
   return r.rows
     .map((m) => ({ id: m.id, newUser: m.new_user, chatted: m.chatted, online: m.online, received: m.received, replied: m.replied, today: m.today }))
     .filter((m) => m.today < manCap(m, s))
@@ -199,8 +232,8 @@ async function candidateMen(s) {
 
 /** The women streamers whose turn it may be now, in the queue's order (streamerScore). */
 async function readyStreamers(s) {
-  const r = await db.query(
-    `SELECT u.id, u.name,
+  const r = await matchRead(
+    `${PLAN_PER_CALL} SELECT u.id, u.name,
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status <> 'pending' AND h.delivered_at > now() - interval '7 days') AS total,
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status = 'won' AND h.delivered_at > now() - interval '7 days') AS in_time
        FROM users u
@@ -259,8 +292,9 @@ async function sendAuto(kind, from, to) {
     return { ...m.rows[0], quota };
   });
   if (!row) return null;
+  // No push: their newer phones still hear it on the live line (lineMessage), as any message.
   wantsMessagePush(db, to, from.id)
-    .then((yes) => yes && notify([to], { title: from.name, body: row.body, data: { type: 'message', from: from.id } }))
+    .then((yes) => (yes ? notify([to], { title: from.name, body: row.body, data: { type: 'message', from: from.id } }) : lineMessage([to], { from: from.id })))
     .catch((e) => console.error('auto push', e.message));
   if (kind === 'streamer' && row.quota >= s.autoDaily)
     void systemNotice({ target: from.id, category: 'quota', ref: `quota:auto:${istanbulDay()}`, title: '🔔 Otomatik mesaj hakkın bitti', body: AUTO_DONE, link: '/yayinci/mesajlar', push: false });
@@ -295,7 +329,7 @@ async function openerRound(batch) {
   const s = live();
   if (off('opener') || !(s.openerDaily > 0)) return 0;
   const men = await db.query(
-    `SELECT u.id, u.name FROM users u
+    `${PLAN_PER_CALL} SELECT u.id, u.name FROM users u
       WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL
         AND EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND p.auto_opener AND p.auto_opener_seen)
         AND ${onlineSql('u.id', '$1')}
@@ -307,7 +341,7 @@ async function openerRound(batch) {
     [s.autoOnlineMinutes, s.openerDaily, s.autoGapMinutes, s.autoActiveMinutes, batch],
   );
   if (!men.rowCount) return 0;
-  const women = await db.query(
+  const women = await matchRead(
     `SELECT u.id, ${streamerSql('u.id')} AS streamer, ${onlineSql('u.id', '$1')} AS online FROM users u
       WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')}
         AND ${onlineSql('u.id', '1440')}

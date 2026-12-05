@@ -53,11 +53,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 
 import { artUrl } from './art.mjs';
 import { BOND_GIFTS, GIFTS, GIFTS_PAUSED, GIFTS_SOON } from './catalog.mjs';
-import { HttpError, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { FX_PATH, giftClip, mp4Duration } from './fx.mjs';
 import { globalMinPrice, globalNow, globalSave } from './global-gifts.mjs';
 import { DEFAULT_PROPOSAL_GIFT } from './relationship-rules.mjs';
@@ -330,12 +331,13 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
     if (g.relLevel > 0 && !rel) continue;
     const relOf = g.relLevel > 0 ? { relLevel: g.relLevel } : {};
     const cat = family || g.cat !== 'family' ? g.cat : 'couple';
+    // Yakında (an admin's gift too): a phone that draws it (?soon=1) gets it greyed; an older one, which would offer
+    // it, doesn't get it.
+    if (g.soon && !soon) continue;
     if (g.builtin) {
       if (hidden.has(g.id) || (!family && BOND_GIFTS.has(g.id)) || (!app2 && g.price !== GIFTS.get(g.id).price)) continue;
-      // Yakında: a phone that draws it (?soon=1) gets it greyed; an older one, which would offer it, doesn't get it.
-      if (g.soon && !soon) continue;
       out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: thumbUrl(g.icon) } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...relOf });
-    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: thumbUrl(g.icon), custom: true, ...(globalNow(g) ? { global: true } : {}), ...relOf });
+    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: thumbUrl(g.icon), custom: true, ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...relOf });
   }
   return out;
 }
@@ -601,53 +603,138 @@ async function checkSource(url, fill) {
   return { url, fill: svga ? (fill ?? LIMITS.fill) : null };
 }
 
-/**
- * An SVGA's header, read here before the converter runs (bounded, with clear refusals): its size, frame rate and
- * frames. SVGA 2.x is a zlib-compressed protobuf (MovieEntity: 2 params, 3 images); 1.x (a zip) isn't read.
- */
-export function svgaInfo(buf, { minMs = LIMITS.videoMinMs } = {}) {
-  if (buf.subarray(0, 2).toString('latin1') === 'PK') throw new FileError('SVGA 1.x okunmuyor: animasyonu SVGA 2.x olarak dışa aktar');
-  let b;
-  try {
-    b = zlib.inflateSync(buf, { maxOutputLength: 512 * 1024 * 1024 });
-  } catch {
-    throw new FileError('SVGA okunamadı: dosya bozuk ya da SVGA değil');
+/** A protobuf varint at x.buf[x.i] (x.i moves past it). */
+const varintAt = (x) => {
+  let n = 0;
+  let s = 0;
+  let c;
+  do {
+    c = x.buf[x.i++];
+    n += (c & 0x7f) * 2 ** s;
+    s += 7;
+  } while (c & 0x80 && s < 64);
+  return n;
+};
+/** fn(field, value) for each field of the protobuf message in `buf`: a varint's number, else its bytes. */
+function protoFields(buf, fn) {
+  const x = { buf, i: 0 };
+  while (x.i < buf.length) {
+    const key = varintAt(x);
+    const f = Math.floor(key / 8);
+    const wt = key & 7;
+    if (wt === 0) fn(f, varintAt(x));
+    else if (wt === 1) x.i += 8;
+    else if (wt === 2) {
+      const n = varintAt(x);
+      fn(f, buf.subarray(x.i, x.i + n));
+      x.i += n;
+    } else if (wt === 5) {
+      fn(f, buf.subarray(x.i, x.i + 4));
+      x.i += 4;
+    } else throw new Error('wire type');
+    if (x.i > buf.length) throw new Error('short');
   }
+}
+
+/**
+ * protoFields over the message zlib-compressed in `file`, as it inflates: never held whole (an SVGA is hundreds of MB,
+ * and one synchronous inflate stopped every request for a second or more while holding about a GB). Only the fields in
+ * `keep` get their bytes (each at most `keepMax`); any other length-delimited one gets null. Throws when the stream
+ * isn't zlib, is cut short or inflates past `max`, or a field runs past the end.
+ */
+async function inflatedFields(file, { keep, keepMax, max }, fn) {
+  // What is being read: 0 a field's key, 1 its varint value, 2 its length, 3 its bytes (`left` of them).
+  let state = 0;
+  let n = 0;
+  let shift = 0;
+  let field = 0;
+  let wt = 0;
+  let left = 0;
+  let parts = null;
+  let total = 0;
+  const done = () => {
+    if (wt !== 1) fn(field, parts ? Buffer.concat(parts) : null);
+    parts = null;
+    state = 0;
+  };
+  const take = (chunk) => {
+    for (let i = 0; i < chunk.length; ) {
+      if (state === 3) {
+        const k = Math.min(left, chunk.length - i);
+        parts?.push(chunk.subarray(i, i + k));
+        i += k;
+        left -= k;
+        if (!left) done();
+        continue;
+      }
+      // A varint byte by byte (one may end in the next chunk), as varintAt reads it.
+      const c = chunk[i++];
+      n += (c & 0x7f) * 2 ** shift;
+      shift += 7;
+      if (c & 0x80 && shift < 64) continue;
+      const v = n;
+      n = 0;
+      shift = 0;
+      if (state === 1) {
+        fn(field, v);
+        state = 0;
+      } else if (state === 2) {
+        left = v;
+        if (keep.has(field) && left > keepMax) throw new Error('too big');
+        parts = keep.has(field) ? [] : null;
+        state = 3;
+        if (!left) done();
+      } else {
+        field = Math.floor(v / 8);
+        wt = v & 7;
+        if (wt === 0) state = 1;
+        else if (wt === 2) state = 2;
+        else if (wt === 1 || wt === 5) {
+          left = wt === 1 ? 8 : 4;
+          parts = keep.has(field) ? [] : null;
+          state = 3;
+        } else throw new Error('wire type');
+      }
+    }
+  };
+  let whole = false;
+  try {
+    await pipeline(fs.createReadStream(file), zlib.createInflate({ chunkSize: 256 * 1024 }), async (src) => {
+      for await (const chunk of src) {
+        total += chunk.length;
+        if (total > max) throw new Error('too big');
+        take(chunk);
+      }
+      whole = true;
+    });
+  } catch (e) {
+    // Bytes after the zlib stream are ignored, as inflateSync does: the inflate ends at the stream's end, and pipeline
+    // then tears it down with an error (ABORT_ERR) while the file still has bytes.
+    if (!whole) throw e;
+  }
+  if (state !== 0 || shift) throw new Error('short');
+}
+
+/**
+ * The header of the SVGA in `file`, read here before the converter runs (bounded, with clear refusals): its size,
+ * frame rate and frames. SVGA 2.x is a zlib-compressed protobuf (MovieEntity: 2 params, 3 images); 1.x (a zip) isn't
+ * read. Streamed (inflatedFields), so the API goes on serving requests meanwhile.
+ */
+export async function svgaInfo(file, { minMs = LIMITS.videoMinMs } = {}) {
+  const head = Buffer.alloc(2);
+  const fh = await fs.promises.open(file, 'r');
+  try {
+    await fh.read(head, 0, 2, 0);
+  } finally {
+    await fh.close();
+  }
+  if (head.toString('latin1') === 'PK') throw new FileError('SVGA 1.x okunmuyor: animasyonu SVGA 2.x olarak dışa aktar');
   const p = { w: 0, h: 0, fps: 0, frames: 0, images: 0, sounds: 0 };
   try {
-    const varint = (x) => {
-      let n = 0;
-      let s = 0;
-      let c;
-      do {
-        c = x.buf[x.i++];
-        n += (c & 0x7f) * 2 ** s;
-        s += 7;
-      } while (c & 0x80 && s < 64);
-      return n;
-    };
-    const fields = (buf2, fn) => {
-      const x = { buf: buf2, i: 0 };
-      while (x.i < buf2.length) {
-        const key = varint(x);
-        const f = Math.floor(key / 8);
-        const wt = key & 7;
-        if (wt === 0) fn(f, varint(x));
-        else if (wt === 1) x.i += 8;
-        else if (wt === 2) {
-          const n = varint(x);
-          fn(f, buf2.subarray(x.i, x.i + n));
-          x.i += n;
-        } else if (wt === 5) {
-          fn(f, buf2.subarray(x.i, x.i + 4));
-          x.i += 4;
-        } else throw new Error('wire type');
-        if (x.i > buf2.length) throw new Error('short');
-      }
-    };
-    fields(b, (f, v) => {
+    // Its PNGs don't shrink, so an SVGA inflates to about its own size (350 MB at most); its params are a few bytes.
+    await inflatedFields(file, { keep: new Set([2]), keepMax: 1024 * 1024, max: 512 * 1024 * 1024 }, (f, v) => {
       if (f === 2 && Buffer.isBuffer(v)) {
-        fields(v, (pf, pv) => {
+        protoFields(v, (pf, pv) => {
           if (pf === 1 && Buffer.isBuffer(pv)) p.w = pv.readFloatLE(0);
           if (pf === 2 && Buffer.isBuffer(pv)) p.h = pv.readFloatLE(0);
           if (pf === 3 && typeof pv === 'number') p.fps = pv;
@@ -671,10 +758,10 @@ export function svgaInfo(buf, { minMs = LIMITS.videoMinMs } = {}) {
 
 /** The stacked MP4 made from the SVGA at `input` by tools/svga-to-fx.py (its own sound kept): { buf, ms }. */
 async function convertSvga(input, dir, fill, { opaque = false } = {}) {
-  // Read whole here and by the converter: never one bigger than an SVGA may be uploaded.
+  // Read whole by the converter (here only streamed): never one bigger than an SVGA may be uploaded.
   const size = (await fs.promises.stat(input)).size;
   if (size > LIMITS.svgaBytes) throw new FileError(`SVGA en fazla ${mb(LIMITS.svgaBytes)} MB olabilir (bu ${mb(size)} MB)`);
-  svgaInfo(await fs.promises.readFile(input));
+  await svgaInfo(input);
   const output = path.join(dir, 'stacked.mp4');
   const r = await run(PYTHON, ['-I', '-X', 'utf8', SVGA_TOOL, input, output, '--fill', String(fill)], { timeout: 10 * 60_000, keep: 0, nice: true });
   if (r.code !== 0) {
@@ -698,7 +785,7 @@ export async function svgaFrame(url, maxBytes) {
     const [input, still, motion] = ['frame.svga', 'still.png', 'motion.webp'].map((f) => path.join(dir, f));
     await downloadStored(key, input, LIMITS.svgaBytes);
     try {
-      svgaInfo(await fs.promises.readFile(input), { minMs: 100 });
+      await svgaInfo(input, { minMs: 100 });
     } catch (e) {
       throw e instanceof FileError ? new HttpError(400, e.message) : e;
     }
@@ -1326,7 +1413,7 @@ async function adminGifts(ids = null, { app = false } = {}) {
   const appIds = withApp ? [...GIFTS.keys()].filter((id) => !ids || ids.includes(id)) : [];
   const sent = new Map();
   if (custom.length) {
-    const s = await db.query("SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events WHERE gift_id LIKE 'a%' AND gift_id = ANY($1::text[]) GROUP BY gift_id", [
+    const s = await db.query(`${PLAN_PER_CALL} SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events WHERE gift_id LIKE 'a%' AND gift_id = ANY($1::text[]) GROUP BY gift_id`, [
       custom.map((x) => x.id),
     ]);
     for (const x of s.rows) sent.set(x.gift_id, { count: Number(x.n), coins: Number(x.coins) });

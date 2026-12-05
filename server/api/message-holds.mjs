@@ -81,13 +81,16 @@ const VALID = (m, h) =>
    AND ${m}.paid_price IS NULL AND left(${m}.ref, 5) <> 'gift:'
    AND (${m}.image_url IS NOT NULL OR ${m}.source = 'quick_reply' OR char_length(btrim(${m}.body)) >= $1)`;
 
-/** Whether `reply` (a stored message row) is a valid answer: what VALID says in SQL. */
+/**
+ * Whether `reply` (a stored message row) is a valid answer: what VALID says in SQL. Its length in characters (code
+ * points), as char_length counts them: `.length` counts an emoji twice, so the sweep refunded an answer this paid.
+ */
 const validReply = (reply) =>
   !reply.retracted_at &&
   (reply.source === 'manual' || reply.source === 'quick_reply') &&
   reply.paid_price == null &&
   !String(reply.ref ?? '').startsWith('gift:') &&
-  (reply.image_url || reply.source === 'quick_reply' || String(reply.body ?? '').trim().length >= live().replyMinChars);
+  (reply.image_url || reply.source === 'quick_reply' || [...String(reply.body ?? '').trim()].length >= live().replyMinChars);
 
 /**
  * The streamer `reply.sender` just answered `reply.recipient`: every hold of theirs still unanswered gets this
@@ -188,6 +191,30 @@ export async function voidRefundedHolds(c, lotIds) {
 
 /** SQL: the streamers whose waiting holds keep coins from lots $1 (the refund locks them with the trail). */
 export const HELD_EARNERS = "SELECT earner FROM message_holds WHERE status = 'pending' AND EXISTS (SELECT 1 FROM jsonb_array_elements(held_lots) p WHERE (p->>'lot')::bigint = ANY($1::bigint[]))";
+
+/**
+ * A management load taken back (jeton.mjs POST /api/admin/jeton/reverse) while `payer`'s paid messages wait with coins of
+ * its lots (`lotIds`): each such hold ends as withdrawn and all its coins go back on the payer's lots, where the
+ * take-back then finds the load's part; the rest stays the payer's. So the load's coins neither come back after the
+ * take-back nor become the streamer's diamonds. The payer's and the streamers' rows must be locked (the return row
+ * names the streamer). Returns each hold ended: { id: its message, coins: what it held of `lotIds` }.
+ */
+export async function withdrawLoadHolds(c, payer, lotIds) {
+  if (!lotIds.length) return [];
+  const load = new Set(lotIds.map(Number));
+  const r = await c.query(
+    `SELECT * FROM message_holds WHERE payer = $1 AND status = 'pending'
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(held_lots) p WHERE (p->>'lot')::bigint = ANY($2::bigint[]))
+      ORDER BY message_id FOR UPDATE`,
+    [payer, [...load]],
+  );
+  const out = [];
+  for (const h of r.rows) {
+    out.push({ id: Number(h.message_id), coins: lotsOf(h).filter((p) => p.lot && load.has(Number(p.lot))).reduce((n, p) => n + Number(p.amount), 0) });
+    await giveBack(c, h, 'withdrawn', 'Mesaj ücreti iadesi (yanlış yükleme geri alındı)');
+  }
+  return out;
+}
 
 /**
  * How a held message looks to `me` (GET /api/messages): to the streamer its reward (diamonds, state, deadline), to

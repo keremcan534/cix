@@ -3,7 +3,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { configOf as baseOf, signInOf } from '../features.mjs';
+import { FEATURES, configOf as baseOf, signInOf } from '../features.mjs';
 
 /** The config with the sign-in methods, as GET /api/config returns it (without the live version). */
 const configOf = (e) => ({ ...baseOf(e), ...signInOf(e) });
@@ -85,6 +85,9 @@ describe('switched-off features', () => {
       const [st, j] = await call(m, p, body, a.session);
       assert.equal(st, 503, `${m} ${p}`);
       assert.equal(j.error, 'Bu özellik geçici olarak kapalı');
+      // Refused before the route ran: the app treats it as a clean refusal, not a lost answer.
+      assert.equal(j.code, 'feature_off', `${m} ${p}`);
+      assert.ok(FEATURES.includes(j.feature), `${m} ${p}: ${j.feature}`);
     }
     // Nothing moved.
     const [, me] = await call('GET', '/api/me', null, a.session);

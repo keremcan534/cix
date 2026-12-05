@@ -93,3 +93,23 @@ test('every level above 1 says what grew', () => {
   for (const r of rows.slice(1)) assert.ok(roomLevelGrows(rows, r.level).length || r.opens.length, String(r.level));
   assert.ok(roomLevelGrows(rows, 6).includes('7 yönetici (önce 5)'));
 });
+
+// Seviye ayarları › Oda (server/api/levels.mjs, since 4 Dec 2026): staff move the thresholds, the server levels rooms by
+// them and sends them in the catalog (levels.room.points). The screens count with the same table, or a room the server
+// calls Lv.2 at 3.000 XP would read "7.000 XP daha" against the compiled Lv.3 (the owner sheet's stats: 3.000 / 4.000).
+test('panelin eşikleriyle: ilerleme, kart ve tablo sunucunun saydığı gibi', () => {
+  const table = [0, 2_000, 4_000, ...ROOM_XP_THRESHOLDS.slice(3)];
+  assert.deepEqual(roomLevelProgress(3_000, 2, table), { next: 3, need: 1_000, pct: 0.5 });
+  const here = roomLevelStanding(2, 2, 3_000, table);
+  assert.equal(here.line, 'Sonraki seviye için: 1.000 XP');
+  assert.equal(here.pct, 0.5);
+  assert.equal(roomLevelStanding(3, 2, 3_000, table).line, 'Bu seviye için 1.000 XP daha');
+  assert.deepEqual(
+    roomLevelRows(RULES, table).map((r) => r.xp),
+    table,
+  );
+  // Raised instead (Lv.2 at 8.000): a 6.000 XP room is Lv.1 with 2.000 to go, not a full bar.
+  const raised = [0, 8_000, ...ROOM_XP_THRESHOLDS.slice(2)];
+  assert.deepEqual(roomLevelProgress(6_000, 1, raised), { next: 2, need: 2_000, pct: 0.75 });
+  assert.equal(roomLevelStanding(15, 15, null, raised).line, 'Oda en yüksek seviyede');
+});

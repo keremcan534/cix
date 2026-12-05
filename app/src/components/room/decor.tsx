@@ -318,7 +318,8 @@ function Tile({
     <>
       <View style={[s.tileArt, selected && { borderColor: colors.primaryText }]}>
         {source ? (
-          <Image source={source} resizeMode="cover" style={[s.fill, !!locked && { opacity: 0.45 }]} />
+          // Decoded at the tile's size: a panel's picture (up to 4096 px wide) was decoded whole on Android.
+          <Image source={source} resizeMode="cover" resizeMethod="resize" style={[s.fill, !!locked && { opacity: 0.45 }]} />
         ) : (
           <LinearGradient colors={['#2B3550', '#141A2B']} style={[s.fill, s.centerBox]}>
             <Ionicons name="image-outline" size={28} color="rgba(255,255,255,0.45)" />
@@ -385,7 +386,7 @@ function RoomDecorScreen({ visible, onClose, ctl, now }: { visible: boolean; onC
         return (
           <>
             <View style={s.nowRow}>
-              <Image source={roomBgSource(view.showing, view.bgId) ?? themeStagePhoto(ctl.theme)} resizeMode="cover" style={s.nowArt} />
+              <Image source={roomBgSource(view.showing, view.bgId) ?? themeStagePhoto(ctl.theme)} resizeMode="cover" resizeMethod="resize" style={s.nowArt} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={s.dim}>Odada şu an</Text>
                 <Text style={s.h2}>{backgroundName(view.showing)}</Text>
@@ -511,7 +512,7 @@ function CustomTab({ view, ctl, now, draft, setDraft }: { view: RoomDecor; ctl: 
       <View style={{ flexDirection: 'row', gap: 14 }}>
         <View style={s.customArt}>
           {picture ? (
-            <Image source={picture} resizeMode="cover" style={s.fill} />
+            <Image source={picture} resizeMode="cover" resizeMethod="resize" style={s.fill} />
           ) : (
             <LinearGradient colors={['#2B3550', '#141A2B']} style={[s.fill, s.centerBox]}>
               <Ionicons name="image-outline" size={30} color="rgba(255,255,255,0.45)" />

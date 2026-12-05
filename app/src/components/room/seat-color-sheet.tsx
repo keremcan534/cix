@@ -93,14 +93,14 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
   const choose = (c: SeatColor) => {
     if (busy || c.id === shown) return;
     if (c.isDefault || owned?.includes(c.id)) return void apply(c);
+    // A free one (price 0, Yönetim › Mağaza) is taken for the room the same way, with nothing paid.
+    const cost = c.price > 0 ? `${fmt(c.price)} jeton ödenir.` : 'Ücretsiz.';
     showAlert(
       `${c.name} koltuk`,
-      c.days
-        ? `${fmt(c.price)} jeton ödenir. Renk ${c.days} gün bu odanın olur; o sürede bu renge ücretsiz dönersin.`
-        : `${fmt(c.price)} jeton ödenir. Renk süresiz bu odanın olur; sonra bu renge ücretsiz dönersin.`,
+      c.days ? `${cost} Renk ${c.days} gün bu odanın olur; o sürede bu renge ücretsiz dönersin.` : `${cost} Renk süresiz bu odanın olur; sonra bu renge ücretsiz dönersin.`,
       [
         { text: 'Vazgeç', style: 'cancel' },
-        { text: 'Satın al', onPress: () => void apply(c) },
+        { text: c.price > 0 ? 'Satın al' : 'Ücretsiz al', onPress: () => void apply(c) },
       ],
     );
   };
@@ -139,7 +139,7 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
                   style={({ pressed }) => [s.cell, on && s.cellOn, pressed && { opacity: 0.8 }]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on, busy: busy === c.id }}
-                  accessibilityLabel={`${c.name}${on ? ', seçili' : ''}${c.isDefault ? ', ücretsiz' : have ? (left ? `, odanın, ${left} gün kaldı` : ', odanın') : `, ${fmt(c.price)} jeton${c.days ? `, ${c.days} gün` : ', süresiz'}`}`}
+                  accessibilityLabel={`${c.name}${on ? ', seçili' : ''}${c.isDefault ? ', ücretsiz' : have ? (left ? `, odanın, ${left} gün kaldı` : ', odanın') : `, ${c.price > 0 ? `${fmt(c.price)} jeton` : 'ücretsiz'}${c.days ? `, ${c.days} gün` : ', süresiz'}`}`}
                 >
                   {c.id === PLAIN_SEAT ? <SeatGlass size={64} /> : <SeatPouf color={c.color} size={64} />}
                   <Text style={s.name} numberOfLines={1}>
@@ -153,9 +153,9 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
                     <Text style={s.tagHave}>{c.isDefault ? 'Ücretsiz' : left ? `${left} gün kaldı` : 'Odanın'}</Text>
                   ) : (
                     <View style={s.priceRow}>
-                      <Icon3D name="coin" size={14} />
+                      {c.price > 0 ? <Icon3D name="coin" size={14} /> : null}
                       <Text style={s.price}>
-                        {fmt(c.price)}
+                        {c.price > 0 ? fmt(c.price) : 'Ücretsiz'}
                         {term}
                       </Text>
                     </View>

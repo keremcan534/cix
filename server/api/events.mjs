@@ -100,6 +100,8 @@ const SELECT = `SELECT e.*, c.name AS cat_name, c.icon AS cat_icon, r.title AS r
 /** Neither of us blocked the other (owner `o`). */
 const NOT_BLOCKED = `NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = e.owner_id) OR (b.blocked = $1 AND b.blocker = e.owner_id))`;
 const iso = (t) => (t ? new Date(t).toISOString() : null);
+/** A moment in words as Turkey reads it, "15 Aralık 2026 01:15" (the server itself runs in UTC). */
+const trTime = (t) => new Date(t).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function view(e) {
   const state = stateOf(e);
@@ -149,6 +151,14 @@ async function rowOf(id, me, c = db) {
   if (!r.rowCount) throw new HttpError(404, 'Etkinlik bulunamadı');
   return r.rows[0];
 }
+/**
+ * Event `id`'s own row, held until the transaction ends (as an UPDATE holds it, so inserts that only point at it
+ * don't wait). A change checks the state again on it: the sweep or the start button may have started the event, or
+ * someone else changed it, since the request read it.
+ */
+const heldRow = async (c, id) => (await c.query('SELECT * FROM events WHERE id = $1 FOR NO KEY UPDATE', [id])).rows[0];
+/** The states the owner (or an admin) may still edit or cancel. */
+const CHANGEABLE = ['draft', 'review', 'rejected', 'upcoming'];
 const log = (c, id, actor, action, detail = {}) => c.query('INSERT INTO event_log (event_id, actor, action, detail) VALUES ($1, $2, $3, $4)', [id, actor, action, JSON.stringify(detail)]);
 /** A personal notice for each of `ids` in Similar Ekibi (where the app shows one person's notices), opening the event. */
 const placeNotices = (c, ids, eventId, title, body) =>
@@ -183,8 +193,8 @@ async function detail(id, me) {
     cancelReason: e.cancel_reason ?? null,
     rank: a.rank,
     can: {
-      edit: (a.owner || a.admin) && ['draft', 'review', 'rejected', 'upcoming'].includes(state),
-      cancel: (a.owner || a.admin) && ['draft', 'review', 'rejected', 'upcoming'].includes(state),
+      edit: (a.owner || a.admin) && CHANGEABLE.includes(state),
+      cancel: (a.owner || a.admin) && CHANGEABLE.includes(state),
       start: a.rank >= 2 && state === 'upcoming' && !e.room_closed && mayStartAt(new Date(e.starts_at).getTime(), now, r.grace),
       end: (a.rank >= 2 || a.admin) && state === 'live',
       reserve: state === 'upcoming' && e.reservation && !e.room_closed && !['confirmed'].includes(e.my_reservation ?? ''),
@@ -221,8 +231,11 @@ async function blockedUntil(ownerId, r) {
 const clash = async (c, roomId, from, to, except = 0) =>
   (await c.query("SELECT 1 FROM events WHERE room_id = $1 AND id <> $4 AND status IN ('review', 'approved') AND ended_at IS NULL AND starts_at < $3 AND ends_at > $2 LIMIT 1", [roomId, from, to, except])).rowCount > 0;
 
-/** The application form read and checked; `keepCover` is the cover the event already has (it may stay). */
-async function formOf(b, me, room, r, keepCover = null) {
+/**
+ * The application form read and checked; `keepCover` and `keepTheme` are the cover and the theme the event already has
+ * (they may stay: a theme it was approved with stays though the room's level fell since, as with new thresholds).
+ */
+async function formOf(b, me, room, r, keepCover = null, keepTheme = null) {
   const title = await publicText(b.title, 3, 40, 'Etkinlik adı', me, 'event', 'title');
   const description = b.description === undefined || b.description === null ? '' : await publicText(b.description, 0, 300, 'Açıklama', me, 'event', 'description');
   const ruleText = b.rules === undefined || b.rules === null ? '' : await publicText(b.rules, 0, 500, 'Kurallar', me, 'event', 'rules');
@@ -234,7 +247,8 @@ async function formOf(b, me, room, r, keepCover = null) {
   const fallback = themeOf(cat.theme);
   const theme = chosen ? themeOf(b.theme) : fallback && fallback.minLevel <= level ? fallback : themeOf('sade');
   if (!theme) throw new HttpError(400, 'Geçersiz tema');
-  if (theme.minLevel > level) throw new HttpError(403, `${theme.name} teması Lv.${theme.minLevel} odada açılır`);
+  const locked = theme.minLevel > level ? `${theme.name} teması Lv.${theme.minLevel} odada açılır` : null;
+  if (locked && theme.id !== keepTheme) throw new HttpError(403, locked);
   const startsAt = typeof b.startsAt === 'string' && b.startsAt.length <= 40 ? Date.parse(b.startsAt) : NaN;
   const capacity = b.capacity === undefined || b.capacity === null ? null : b.capacity;
   const err = planError({ startsAt, minutes: b.minutes, capacity }, Date.now(), r);
@@ -261,14 +275,25 @@ async function formOf(b, me, room, r, keepCover = null) {
     // A private room's events are never listed for everyone.
     visibility: b.visibility === 'room' || room.room_type === 'private' ? 'room' : 'public',
     cover,
+    // Why the theme would be refused, when it passed only as the one the event has (checked again when it is written).
+    lockedTheme: locked,
   };
 }
 
 // --- The run ----------------------------------------------------------------------------------------------------
 
-/** Ends running event `id` (reason: owner, time, room_closed, admin); places become attended or missed. */
-async function finish(c, id, reason, actor = null) {
-  const r = await c.query('UPDATE events SET ended_at = now(), end_reason = $2, updated_at = now() WHERE id = $1 AND started_at IS NOT NULL AND ended_at IS NULL RETURNING room_id', [id, reason]);
+/**
+ * Ends running event `id` (reason: owner, time, room_closed, admin); places become attended or missed. `cancel`
+ * ({ reason, by }): an admin takes it down in the same write. A row this transaction writes a second time has its
+ * foreign keys checked again (its room's and its people's rows locked), behind an edit or a review that holds the room
+ * and waits for this row: a deadlock.
+ */
+async function finish(c, id, reason, actor = null, cancel = null) {
+  const r = await c.query(
+    `UPDATE events SET ended_at = now(), end_reason = $2, updated_at = now()${cancel ? ", status = 'cancelled', cancel_reason = $3, cancelled_by = $4, cancelled_at = now()" : ''}
+      WHERE id = $1 AND started_at IS NOT NULL AND ended_at IS NULL RETURNING room_id`,
+    cancel ? [id, reason, cancel.reason, cancel.by] : [id, reason],
+  );
   if (!r.rowCount) return null;
   await c.query(
     `UPDATE event_reservations x SET updated_at = now(),
@@ -319,20 +344,26 @@ export async function remindEvents() {
   const on = rules().reminders;
   if (!on.length) return 0;
   const now = Date.now();
-  // The places of events running or starting within the hour, without the reminder their moment calls for.
+  // The events running or starting within the hour, read on their own first: events_open (222) holds only the open
+  // ones, where the planner, reading them joined with their places, walked every event ever approved.
+  const open = (
+    await db.query("SELECT id FROM events WHERE status = 'approved' AND ended_at IS NULL AND (started_at IS NOT NULL OR starts_at <= $1::timestamptz + interval '60 minutes')", [new Date(now)])
+  ).rows.map((x) => x.id);
+  if (!open.length) return 0;
+  // Their places, without the reminder their moment calls for.
   const r = await db.query(
     `SELECT e.id, e.title, e.starts_at, e.started_at, x.user_id, x.created_at AS reserved_at
        FROM events e
        JOIN event_reservations x ON x.event_id = e.id AND x.status = 'confirmed' AND x.remind
        JOIN users u ON u.id = x.user_id AND u.deleted_at IS NULL
-      WHERE e.status = 'approved' AND e.ended_at IS NULL
+      WHERE e.id = ANY($2::bigint[]) AND e.status = 'approved' AND e.ended_at IS NULL
         AND (e.started_at IS NOT NULL OR e.starts_at <= $1::timestamptz + interval '60 minutes')
         AND NOT EXISTS (SELECT 1 FROM event_reminder_optout o WHERE o.user_id = x.user_id)
         AND NOT EXISTS (
           SELECT 1 FROM event_reminders_sent s WHERE s.event_id = e.id AND s.user_id = x.user_id AND s.starts_at = e.starts_at
              AND s.kind = CASE WHEN e.started_at IS NOT NULL THEN 'start' WHEN e.starts_at <= $1::timestamptz + interval '15 minutes' THEN 'quarter' ELSE 'hour' END)
       LIMIT 5000`,
-    [new Date(now)],
+    [new Date(now), open],
   );
   const due = r.rows
     .map((x) => ({ ...x, kind: reminderDue({ startsAt: x.starts_at.getTime(), startedAt: x.started_at ? x.started_at.getTime() : null, reservedAt: x.reserved_at.getTime() }, now, on) }))
@@ -371,7 +402,8 @@ export async function sweepEvents() {
   const late = await db.query("SELECT id FROM events WHERE status = 'approved' AND started_at IS NULL AND ended_at IS NULL AND starts_at < now() - make_interval(mins => $1)", [r.grace]);
   for (const { id } of late.rows) {
     await tx(async (c) => {
-      const x = await c.query("UPDATE events SET ended_at = now(), end_reason = 'not_started', updated_at = now() WHERE id = $1 AND started_at IS NULL AND ended_at IS NULL", [id]);
+      // Still approved: its owner may have cancelled it or edited it (back to review) since the list was read.
+      const x = await c.query("UPDATE events SET ended_at = now(), end_reason = 'not_started', updated_at = now() WHERE id = $1 AND status = 'approved' AND started_at IS NULL AND ended_at IS NULL", [id]);
       if (!x.rowCount) return;
       await c.query("UPDATE event_reservations SET status = 'cancelled', updated_at = now() WHERE event_id = $1 AND status = 'confirmed'", [id]);
       await log(c, id, null, 'not_started');
@@ -493,7 +525,12 @@ export async function closeRoomEvents(roomId, actor) {
     const later = await db.query("SELECT id, title FROM events WHERE room_id = $1 AND status IN ('draft', 'review', 'approved') AND started_at IS NULL AND ended_at IS NULL", [roomId]);
     for (const { id, title } of later.rows) {
       const who = await tx(async (c) => {
-        await c.query("UPDATE events SET status = 'cancelled', cancel_reason = 'Oda kapatıldı', cancelled_by = $2, cancelled_at = now(), updated_at = now() WHERE id = $1", [id, actor]);
+        // Only one still not started: a start in between leaves it running, and the sweep ends it (room_closed).
+        const x = await c.query(
+          "UPDATE events SET status = 'cancelled', cancel_reason = 'Oda kapatıldı', cancelled_by = $2, cancelled_at = now(), updated_at = now() WHERE id = $1 AND status IN ('draft', 'review', 'approved') AND started_at IS NULL AND ended_at IS NULL",
+          [id, actor],
+        );
+        if (!x.rowCount) return [];
         await log(c, id, actor, 'cancel', { reason: 'Oda kapatıldı' });
         const ids = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [id])).rows.map((x) => x.user_id);
         await placeNotices(c, ids, id, 'Etkinlik iptal edildi', cancelText(title, 'Oda kapatıldı.'));
@@ -631,6 +668,9 @@ async function report(days, { owner = null, room = null } = {}) {
   };
 }
 
+/** A category as Yönetim › Etkinlikler › Türler shows and saves it (and its audit rows keep it). */
+const categoryOf = (c) => ({ id: c.id, name: c.name, icon: c.icon, theme: c.theme, sort: c.sort, active: c.active });
+
 /** Turns a 'category' name into a free id (Türkçe letters to plain ones). */
 function slugOf(name) {
   const map = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', İ: 'i' };
@@ -712,11 +752,17 @@ export const eventRoutes = {
 
   async 'GET /api/events/mine'(req) {
     const me = await auth(req);
-    // The rooms I own or help run, every state; the last 60 days of the ended and the cancelled.
+    // The rooms I own or help run, every state; the last 60 days of the ended and the cancelled. Their ids first, by
+    // owner (events_owner) and by the rooms I help run (events_room): asked as one OR, Postgres read every event ever
+    // held (about 120 ms over 200,000, and over a second once that made it compile the query).
+    const recent = "(m.ended_at IS NULL OR m.ended_at > now() - interval '60 days') AND (m.cancelled_at IS NULL OR m.cancelled_at > now() - interval '60 days')";
     const r = await db.query(
-      `${SELECT} WHERE (e.owner_id = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = e.room_id AND a.user_id = $1))
-                   AND (e.ended_at IS NULL OR e.ended_at > now() - interval '60 days')
-                   AND (e.cancelled_at IS NULL OR e.cancelled_at > now() - interval '60 days')
+      `WITH mine AS MATERIALIZED (
+         SELECT m.id FROM events m WHERE m.owner_id = $1 AND ${recent}
+          UNION
+         SELECT m.id FROM events m JOIN room_admins a ON a.room_id = m.room_id AND a.user_id = $1 WHERE ${recent}
+       )
+       ${SELECT} JOIN mine ON mine.id = e.id
         ORDER BY e.starts_at DESC LIMIT 100`,
       [me.id],
     );
@@ -768,7 +814,7 @@ export const eventRoutes = {
     const r = rules();
     if (roomLevel(room.owner_room_xp ?? 0) < r.minLevel) throw new HttpError(403, `Etkinlik başvurusu Lv.${r.minLevel} ve üstü odalar için`);
     const until = await blockedUntil(me.id, r);
-    if (until) throw new HttpError(403, `Zamanında başlatılmayan etkinlikler nedeniyle ${until.toLocaleDateString('tr-TR')} tarihine kadar yeni başvuru yapamazsın`);
+    if (until) throw new HttpError(403, `Zamanında başlatılmayan etkinlikler nedeniyle ${trTime(until)} tarihine kadar yeni başvuru yapamazsın`);
     const f = await formOf(b, me, room, r);
     const draft = b.draft === true;
     const id = await tx(async (c) => {
@@ -795,14 +841,20 @@ export const eventRoutes = {
     const e = await rowOf(b.id, me.id);
     const a = await accessOf(e, me);
     if (!a.owner && !a.admin) throw new HttpError(403, 'Etkinliği oda sahibi düzenler');
-    if (!['draft', 'review', 'rejected', 'upcoming'].includes(stateOf(e))) throw new HttpError(409, 'Başlamış, bitmiş ya da iptal edilmiş etkinlik düzenlenemez');
+    const editable = (x) => {
+      if (!CHANGEABLE.includes(stateOf(x))) throw new HttpError(409, 'Başlamış, bitmiş ya da iptal edilmiş etkinlik düzenlenemez');
+    };
+    editable(e);
     const room = await roomRow(e.room_id);
     if (room.closed_at) throw new HttpError(410, 'Oda kapandı');
-    const f = await formOf(b, me, room, rules(), e.cover_url);
-    // The owner's change goes back to review (a draft stays one if they keep it so); an admin's keeps the status.
-    const status = a.admin && !a.owner ? e.status : b.draft === true && e.status === 'draft' ? 'draft' : 'review';
-    await tx(async (c) => {
+    const f = await formOf(b, me, room, rules(), e.cover_url, e.theme);
+    const was = await tx(async (c) => {
       await c.query('SELECT 1 FROM rooms WHERE id = $1 FOR UPDATE', [e.room_id]);
+      const x = await heldRow(c, e.id);
+      editable(x);
+      if (f.lockedTheme && f.theme !== x.theme) throw new HttpError(403, f.lockedTheme);
+      // The owner's change goes back to review (a draft stays one if they keep it so); an admin's keeps the status.
+      const status = a.admin && !a.owner ? x.status : b.draft === true && x.status === 'draft' ? 'draft' : 'review';
       if (status !== 'draft' && (await clash(c, e.room_id, f.startsAt, f.endsAt, e.id))) throw new HttpError(409, 'Bu saatlerde odanın başka bir etkinliği var');
       await c.query(
         `UPDATE events SET category = $2, theme = $3, title = $4, description = $5, rules = $6, cover_url = $7, starts_at = $8, ends_at = $9,
@@ -812,8 +864,9 @@ export const eventRoutes = {
         [e.id, f.category, f.theme, f.title, f.description, f.rules, f.cover, f.startsAt, f.endsAt, f.capacity, f.reservation, f.visibility, status],
       );
       await log(c, e.id, me.id, 'edit', { status });
+      return stateOf(x);
     });
-    if (stateOf(e) === 'upcoming') announceRoom(liveKitName(e.room_id));
+    if (was === 'upcoming') announceRoom(liveKitName(e.room_id));
     return { event: await detail(e.id, me) };
   },
 
@@ -823,17 +876,22 @@ export const eventRoutes = {
     const e = await rowOf(b.id, me.id);
     const a = await accessOf(e, me);
     if (!a.owner && !a.admin) throw new HttpError(403, 'Etkinliği oda sahibi iptal eder');
-    if (!['draft', 'review', 'rejected', 'upcoming'].includes(stateOf(e))) throw new HttpError(409, stateOf(e) === 'live' ? 'Süren etkinlik iptal edilemez; bitirebilirsin' : 'Etkinlik zaten sona erdi');
+    const cancellable = (x) => {
+      if (!CHANGEABLE.includes(stateOf(x))) throw new HttpError(409, stateOf(x) === 'live' ? 'Süren etkinlik iptal edilemez; bitirebilirsin' : 'Etkinlik zaten sona erdi');
+    };
+    cancellable(e);
     const reason = b.reason === undefined || b.reason === null || b.reason === '' ? null : await publicText(b.reason, 3, 300, 'İptal nedeni', me, 'event', 'cancel');
-    const who = await tx(async (c) => {
+    const { who, row } = await tx(async (c) => {
+      const x = await heldRow(c, e.id);
+      cancellable(x);
       await c.query("UPDATE events SET status = 'cancelled', cancel_reason = $2, cancelled_by = $3, cancelled_at = now(), updated_at = now() WHERE id = $1", [e.id, reason, me.id]);
       await log(c, e.id, me.id, 'cancel', reason ? { reason } : {});
-      const ids = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [e.id])).rows.map((x) => x.user_id);
-      await placeNotices(c, ids, e.id, 'Etkinlik iptal edildi', cancelText(e.title, reason));
-      return ids;
+      const ids = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [e.id])).rows.map((r) => r.user_id);
+      await placeNotices(c, ids, e.id, 'Etkinlik iptal edildi', cancelText(x.title, reason));
+      return { who: ids, row: x };
     });
-    if (who.length) notify(who, { title: 'Etkinlik iptal edildi', body: e.title, data: { type: 'event', id: String(e.id) } });
-    if (e.status === 'approved') announceRoom(liveKitName(e.room_id));
+    if (who.length) notify(who, { title: 'Etkinlik iptal edildi', body: row.title, data: { type: 'event', id: String(e.id) } });
+    if (row.status === 'approved') announceRoom(liveKitName(e.room_id));
     return { event: await detail(e.id, me) };
   },
 
@@ -1006,23 +1064,37 @@ export const eventRoutes = {
     if (typeof b.approve !== 'boolean') throw new HttpError(400, 'Onayla ya da reddet');
     const reason = b.approve ? null : text(b.reason, 3, 300, 'Ret gerekçesi');
     const e = await rowOf(b.id, me.id);
-    if (e.status !== 'review') throw new HttpError(409, 'Bu başvuru incelemede değil');
-    if (b.approve && new Date(e.starts_at).getTime() <= Date.now()) throw new HttpError(409, 'Başlangıç saati geçti; oda sahibi yeni bir saat seçmeli');
-    await tx(async (c) => {
+    const reviewable = (x) => {
+      if (x.status !== 'review') throw new HttpError(409, 'Bu başvuru incelemede değil');
+      if (b.approve && new Date(x.starts_at).getTime() <= Date.now()) throw new HttpError(409, 'Başlangıç saati geçti; oda sahibi yeni bir saat seçmeli');
+    };
+    reviewable(e);
+    const status = b.approve ? 'approved' : 'rejected';
+    // The row as the owner left it: they may have cancelled or changed it since the request read it.
+    const row = await tx(async (c) => {
       await c.query('SELECT 1 FROM rooms WHERE id = $1 FOR UPDATE', [e.room_id]);
-      if (b.approve && (await clash(c, e.room_id, e.starts_at, e.ends_at, e.id))) throw new HttpError(409, 'Odanın bu saatlerde başka bir etkinliği var');
-      await c.query('UPDATE events SET status = $2, reject_reason = $3, reviewed_by = $4, reviewed_at = now(), updated_at = now() WHERE id = $1', [e.id, b.approve ? 'approved' : 'rejected', reason, me.id]);
+      const x = await heldRow(c, e.id);
+      reviewable(x);
+      if (b.approve && (await clash(c, x.room_id, x.starts_at, x.ends_at, x.id))) throw new HttpError(409, 'Odanın bu saatlerde başka bir etkinliği var');
+      await c.query('UPDATE events SET status = $2, reject_reason = $3, reviewed_by = $4, reviewed_at = now(), updated_at = now() WHERE id = $1', [e.id, status, reason, me.id]);
       await log(c, e.id, me.id, b.approve ? 'approve' : 'reject', reason ? { reason } : {});
+      await c.query("INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, 'event.review', $2, $3, $4)", [
+        me.id,
+        x.owner_id,
+        JSON.stringify({ event: x.id, title: x.title, before: { status: x.status }, after: { status, ...(reason ? { reason } : {}) }, ...panelDetail(me) }),
+        clientIp(req),
+      ]);
       // The owner reads the decision in Similar Ekibi (and the reason, on a refusal) and gets a push.
       await c.query("INSERT INTO team_notices (kind, title, body, link, target, created_by) VALUES ('event', $1, $2, $3, $4, $5)", [
         b.approve ? 'Etkinliğin onaylandı' : 'Etkinlik başvurun reddedildi',
-        b.approve ? `“${e.title}” Etkinlik Alanı’nda yayında. Zamanı gelince odanı açmayı unutma.` : `“${e.title}” onaylanmadı. Gerekçe: ${reason} Düzenleyip yeniden gönderebilirsin.`,
+        b.approve ? `“${x.title}” Etkinlik Alanı’nda yayında. Zamanı gelince odanı açmayı unutma.` : `“${x.title}” onaylanmadı. Gerekçe: ${reason} Düzenleyip yeniden gönderebilirsin.`,
         `/?etkinlik=${e.id}`,
         e.owner_id,
         me.id,
       ]);
+      return x;
     });
-    notify([e.owner_id], { title: b.approve ? 'Etkinliğin onaylandı' : 'Etkinlik başvurun reddedildi', body: e.title, data: { type: 'event', id: String(e.id) } });
+    notify([e.owner_id], { title: b.approve ? 'Etkinliğin onaylandı' : 'Etkinlik başvurun reddedildi', body: row.title, data: { type: 'event', id: String(e.id) } });
     if (b.approve) announceRoom(liveKitName(e.room_id));
     return { event: await detail(e.id, me) };
   },
@@ -1032,16 +1104,29 @@ export const eventRoutes = {
     const b = await readJson(req);
     const reason = text(b.reason, 3, 300, 'Gerekçe');
     const e = await rowOf(b.id, me.id);
-    if (e.status === 'cancelled' || e.ended_at) throw new HttpError(409, 'Etkinlik zaten yayında değil');
-    const who = await tx(async (c) => {
-      if (e.started_at) await finish(c, e.id, 'admin', me.id);
-      await c.query("UPDATE events SET status = 'cancelled', cancel_reason = $2, cancelled_by = $3, cancelled_at = now(), updated_at = now() WHERE id = $1", [e.id, reason, me.id]);
+    const removable = (x) => {
+      if (x.status === 'cancelled' || x.ended_at) throw new HttpError(409, 'Etkinlik zaten yayında değil');
+    };
+    removable(e);
+    const { who, row } = await tx(async (c) => {
+      // Started or ended since the request read it (the sweep, the start button): the held row says which.
+      const x = await heldRow(c, e.id);
+      removable(x);
+      // A running one is ended and taken down in one write of its row (finish).
+      if (x.started_at) await finish(c, e.id, 'admin', me.id, { reason, by: me.id });
+      else await c.query("UPDATE events SET status = 'cancelled', cancel_reason = $2, cancelled_by = $3, cancelled_at = now(), updated_at = now() WHERE id = $1", [e.id, reason, me.id]);
       await log(c, e.id, me.id, 'remove', { reason });
-      const ids = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [e.id])).rows.map((x) => x.user_id);
-      await placeNotices(c, ids, e.id, 'Etkinlik yayından kaldırıldı', `“${e.title}” yayından kaldırıldı. Neden: ${reason}`);
-      return ids;
+      await c.query("INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, 'event.remove', $2, $3, $4)", [
+        me.id,
+        x.owner_id,
+        JSON.stringify({ event: x.id, title: x.title, reason, before: { status: x.status, state: stateOf(x) }, after: { status: 'cancelled', ...(x.started_at ? { endReason: 'admin' } : {}) }, ...panelDetail(me) }),
+        clientIp(req),
+      ]);
+      const ids = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [e.id])).rows.map((r) => r.user_id);
+      await placeNotices(c, ids, e.id, 'Etkinlik yayından kaldırıldı', `“${x.title}” yayından kaldırıldı. Neden: ${reason}`);
+      return { who: ids, row: x };
     });
-    notify([...new Set([e.owner_id, ...who])], { title: 'Etkinlik yayından kaldırıldı', body: e.title, data: { type: 'event', id: String(e.id) } });
+    notify([...new Set([e.owner_id, ...who])], { title: 'Etkinlik yayından kaldırıldı', body: row.title, data: { type: 'event', id: String(e.id) } });
     announceRoom(liveKitName(e.room_id));
     return { event: await detail(e.id, me) };
   },
@@ -1090,17 +1175,27 @@ export const eventRoutes = {
     if (sort === null) throw new HttpError(400, 'Sıra -1000 ile 1000 arasında olmalı');
     const active = b.active !== false;
     let id = typeof b.id === 'string' ? b.id : null;
-    if (id) {
-      const r = await db.query('UPDATE event_categories SET name = $2, icon = $3, theme = $4, sort = $5, active = $6, updated_at = now() WHERE id = $1 RETURNING *', [id, name, icon, b.theme ?? 'sade', sort, active]);
-      if (!r.rowCount) throw new HttpError(404, 'Tür bulunamadı');
-    } else {
-      id = slugOf(name);
-      const r = await db.query('INSERT INTO event_categories (id, name, icon, theme, sort, active) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING RETURNING id', [id, name, icon, b.theme ?? 'sade', sort, active]);
-      if (!r.rowCount) throw new HttpError(409, 'Bu adla bir tür zaten var');
-    }
-    await db.query("INSERT INTO audit_events (actor, action, target, detail) VALUES ($1, 'event_category', NULL, $2)", [me.id, JSON.stringify({ id, name, active })]);
-    const c = (await db.query('SELECT * FROM event_categories WHERE id = $1', [id])).rows[0];
-    return { category: { id: c.id, name: c.name, icon: c.icon, theme: c.theme, sort: c.sort, active: c.active } };
+    const saved = await tx(async (c) => {
+      // The row before the change (null for a new one), so the audit row keeps the old name and theme.
+      let before = null;
+      if (id) {
+        before = (await c.query('SELECT * FROM event_categories WHERE id = $1 FOR UPDATE', [id])).rows[0];
+        if (!before) throw new HttpError(404, 'Tür bulunamadı');
+        await c.query('UPDATE event_categories SET name = $2, icon = $3, theme = $4, sort = $5, active = $6, updated_at = now() WHERE id = $1', [id, name, icon, b.theme ?? 'sade', sort, active]);
+      } else {
+        id = slugOf(name);
+        const r = await c.query('INSERT INTO event_categories (id, name, icon, theme, sort, active) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING RETURNING id', [id, name, icon, b.theme ?? 'sade', sort, active]);
+        if (!r.rowCount) throw new HttpError(409, 'Bu adla bir tür zaten var');
+      }
+      const after = (await c.query('SELECT * FROM event_categories WHERE id = $1', [id])).rows[0];
+      await c.query("INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, 'event_category', NULL, $2, $3)", [
+        me.id,
+        JSON.stringify({ id, name, active, before: before && categoryOf(before), after: categoryOf(after), ...panelDetail(me) }),
+        clientIp(req),
+      ]);
+      return after;
+    });
+    return { category: categoryOf(saved) };
   },
 
   async 'POST /api/admin/events/categories/remove'(req) {
@@ -1108,9 +1203,15 @@ export const eventRoutes = {
     const { id } = await readJson(req);
     if (typeof id !== 'string') throw new HttpError(400, 'Geçersiz tür');
     if ((await db.query('SELECT 1 FROM events WHERE category = $1 LIMIT 1', [id])).rowCount) throw new HttpError(409, 'Bu türde etkinlik var; silmek yerine kapatabilirsin');
-    const r = await db.query('DELETE FROM event_categories WHERE id = $1', [id]);
-    if (!r.rowCount) throw new HttpError(404, 'Tür bulunamadı');
-    await db.query("INSERT INTO audit_events (actor, action, target, detail) VALUES ($1, 'event_category_remove', NULL, $2)", [me.id, JSON.stringify({ id })]);
+    await tx(async (c) => {
+      const before = (await c.query('DELETE FROM event_categories WHERE id = $1 RETURNING *', [id])).rows[0];
+      if (!before) throw new HttpError(404, 'Tür bulunamadı');
+      await c.query("INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, 'event_category_remove', NULL, $2, $3)", [
+        me.id,
+        JSON.stringify({ id, before: categoryOf(before), ...panelDetail(me) }),
+        clientIp(req),
+      ]);
+    });
     return { removed: true };
   },
 };

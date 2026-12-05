@@ -179,7 +179,9 @@ describe('Ses hakları', () => {
     const pname = `oda-${priv}`;
     const member = await signUp('Oda Üyesi');
     const stranger = await signUp('Yabancı');
-    await ok(call('POST', '/api/rooms/members/join', { room: priv }, member.session), 'üye olur');
+    // An Özel oda takes members by application: the owner lets them in (rooms.mjs joinModeOf).
+    assert.deepEqual(await ok(call('POST', '/api/rooms/members/join', { room: priv }, member.session), 'başvurur'), { status: 'pending' });
+    await ok(call('POST', '/api/rooms/members/answer', { room: priv, user: member.user.id, accept: true }, listener.session), 'üye olur');
     enter(pname, member);
     enter(pname, stranger);
     await joined(pname, member);
@@ -238,6 +240,9 @@ describe('Ses hakları', () => {
     assert.ok(await until(() => !voice.has(name)), 'kapanmış oda yeniden açılınca kapanır');
     enter('call-424242', owner);
     assert.ok(await until(() => !voice.has('call-424242')), 'canlı olmayan aramanın odası kapanır');
+    // The ban is old now (a token from before it has run out): the sweep stops listing every open room for it, so the
+    // next tests' rooms see none of its calls.
+    await h.sql.query("UPDATE user_sanctions SET start_at = now() - interval '1 day' WHERE user_id = $1", [bad.user.id]);
   });
 
   test('mikrofon izni değişince yalnız o odadakiler, LiveKit’in listesinden', async () => {
@@ -260,9 +265,8 @@ describe('Ses hakları', () => {
     assert.ok(await until(() => updatesOf(from, member).length === 1));
     assert.equal(peer(name, member).permission.canPublish, true, 'üye konuşur');
     assert.equal(peer(name, owner).permission.canPublish, true, 'sahip konuşur');
-    // (The sweep's RemoveParticipant for the account banned in the test before is no permission change.)
     assert.deepEqual(
-      lkCalls.slice(from).filter((c) => c.body.room === elsewhere && c.method !== 'RemoveParticipant'),
+      lkCalls.slice(from).filter((c) => c.body.room === elsewhere),
       [],
       'başka odaya sorulmaz',
     );

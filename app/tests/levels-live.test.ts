@@ -6,6 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { ROOM_XP_THRESHOLDS } from '@/data/catalog';
 import { CHARM_TIERS, CHARM_XP } from '@/data/charm';
 import { NOBLE_DAYS, NOBLE_SHOWN, NOBLE_TIERS, SVIP_LEVELS, SVIP_SHOWN, VIP_COMPARE, VIP_PLANS } from '@/data/status';
 import { WEALTH_TIERS, WEALTH_XP, levelCurve } from '@/data/wealth';
@@ -18,6 +19,7 @@ import {
   nobleRightsOf,
   nobleTiersOf,
   parseLiveLevels,
+  roomTableOf,
   subPlansOf,
   subRightsOf,
   svipLevelFor,
@@ -68,6 +70,7 @@ const today = () => ({
     plans: VIP_PLANS.map((p) => ({ productId: `vip_${p.days}d`, days: p.days, label: p.label, tl: p.tl, was: p.was })),
     perks: [{ key: 'visitors', from: 1 }, { key: 'hide_levels', from: 1 }],
   },
+  room: { points: [...ROOM_XP_THRESHOLDS] },
 });
 
 describe('Seviye ve VIP ayarları: okuma', () => {
@@ -169,6 +172,45 @@ describe('Seviye ve VIP ayarları: okuma', () => {
     delete older.levels;
     assert.equal(parseSavedLiveCatalog(JSON.stringify(older))!.fetchedAt, 0, 'yeni APK hemen yeniden okur');
     assert.equal(parseLiveCatalog({ gifts: [] }).levels, null, 'eski sunucu');
+  });
+
+  // Seviye ayarları › Oda (4 Dec 2026): the server levels rooms by these, so the room level screens count with them.
+  test('Oda eşikleri: panelinkiler okunur; bozuksa ya da yoksa uygulamanın tablosu', () => {
+    assert.equal(roomTableOf(null), ROOM_XP_THRESHOLDS);
+    assert.deepEqual(parseLiveLevels(today())!.room, { points: ROOM_XP_THRESHOLDS });
+    const moved = [0, 2_000, 4_000, ...ROOM_XP_THRESHOLDS.slice(3)];
+    const l = parseLiveLevels({ ...today(), room: { points: moved } })!;
+    assert.deepEqual(roomTableOf(l), moved);
+    // A server before the room settings sends none: the compiled table.
+    const { room: _, ...before } = today();
+    assert.equal(parseLiveLevels(before)!.room, null);
+    assert.equal(roomTableOf(parseLiveLevels(before)), ROOM_XP_THRESHOLDS);
+    const bad: unknown[] = [
+      null,
+      'x',
+      { points: ROOM_XP_THRESHOLDS.slice(0, 14) },
+      { points: [...ROOM_XP_THRESHOLDS, 1e10] },
+      { points: [1, ...ROOM_XP_THRESHOLDS.slice(1)] },
+      { points: [0, 5_000, 5_000, ...ROOM_XP_THRESHOLDS.slice(3)] },
+      { points: [0, 10_000, 5_000, ...ROOM_XP_THRESHOLDS.slice(3)] },
+      { points: [0, 5_000.5, ...ROOM_XP_THRESHOLDS.slice(2)] },
+      { points: [0, '5000', ...ROOM_XP_THRESHOLDS.slice(2)] },
+      { points: [...ROOM_XP_THRESHOLDS.slice(0, 14), 2e12] },
+    ];
+    for (const room of bad) {
+      const x = parseLiveLevels({ ...today(), room })!;
+      assert.equal(x.room, null, JSON.stringify(room));
+      assert.equal(roomTableOf(x), ROOM_XP_THRESHOLDS);
+      assert.ok(x.vip && x.wealth, 'the other parts stay');
+    }
+    // Kept with the catalog; a copy an older app saved (no room part) counts as old, so the next poll reads it again.
+    const c = parseLiveCatalog({ gifts: [], packs: [], fx: [], v: 3, levels: { ...today(), room: { points: moved } } });
+    const back = parseSavedLiveCatalog(JSON.stringify({ ...c, fetchedAt: 5 }))!;
+    assert.deepEqual(back.catalog.levels?.room, { points: moved });
+    assert.equal(back.fetchedAt, 5);
+    const { room: __, ...olderLevels } = c.levels!;
+    assert.equal(parseSavedLiveCatalog(JSON.stringify({ ...c, levels: olderLevels, fetchedAt: 5 }))!.fetchedAt, 0, 'yeni APK hemen yeniden okur');
+    assert.equal(parseSavedLiveCatalog(JSON.stringify({ ...c, levels: null, fetchedAt: 5 }))!.fetchedAt, 5, 'ayarsız sunucunun kopyası');
   });
 });
 

@@ -31,7 +31,7 @@ Hepsi kodda sabit: eşikler hem uygulamada hem sunucuda var, testler ikisinin ay
 |---|---|---|---|
 | VIP | `users.svip_xp`: yüklenen jeton (1 jeton = 1 puan): mağaza alımı, Jeton Noktası satışı ve yönetim yüklemesi (24 Kasım 2026); bonus, kampanya, toptan stok ve hediye gelen jeton sayılmaz; iade ve geri alınan yükleme puanını götürür. Eşikler (24 Kasım 2026): VIP1 25.000 · VIP2 62.500 · VIP3 125.000 · VIP4 200.000 · VIP5 375.000 · VIP6 750.000 · VIP7 2.000.000 · VIP8 5.000.000 · VIP9 10.500.000 · VIP10 20.000.000 (migration 123 panelde kayıtlı tabloyu da bu puanlara geçirir). **Aylık koruma (24 Kasım 2026, `vip-month.mjs`):** bkz. aşağıdaki "VIP aylık değerlendirme" | `catalog.mjs` `SVIP_XP` (10 seviye) | `data/status.ts` `SVIP_LEVELS` |
 | Rütbe | Satın alınır, 30 gün | `catalog.mjs` `SHOP_ROWS` noble-1..5 (fiyat, gün) | `status.ts` `NOBLE_TIERS` |
-| Cömertlik | Harcanan jeton, defterden toplanır (sütun yok) | `profile-rules.mjs` `WEALTH_XP` (Lv.0–50) | `data/wealth.ts` |
+| Cömertlik | Harcanan jeton, defterden toplanır (sütun yok); geri dönen jeton (geri çekilen bağ isteği, cevapsız mesaj, silinen eşyanın iadesi) ve geri alınan yükleme sayılmaz ([`SEVIYELER.md`](SEVIYELER.md)) | `profile-rules.mjs` `WEALTH_XP` (Lv.0–50) | `data/wealth.ts` |
 | Yankı | Karşı taraftan gelen elmas, defterden toplanır | `profile-rules.mjs` `CHARM_XP` (Lv.0–50) | `data/charm.ts` |
 | Abonelik | Mağaza aboneliği `vip_7d / 30d / 90d` | `catalog.mjs` `VIP_SUBS` | `status.ts` `VIP_PLANS` |
 
@@ -46,6 +46,7 @@ Hepsi kodda sabit: eşikler hem uygulamada hem sunucuda var, testler ikisinin ay
 | Cömertlik | Her seviyenin puanı, grup adları | Aynı | Var |
 | Yankı | Her seviyenin puanı, grup adları | Aynı | Var |
 | Abonelik | Hangi paket görünür, etiketi ("En çok tercih edilen"), uygulamada yazan fiyat | Aynı | Yok (süreyle biter) |
+| Oda (4 Aralık 2026) | Lv.1–15'in başladığı XP (Lv.1 her zaman 0); seviyede açılanlar burada değil (odaların kuralları, Canlı ayarlar) | Yok | Yok (eşik yükselince altında kalan oda düşer; panel kaydetmeden önce kaç oda olduğunu söyler) |
 
 Abonelikte **ödenen fiyatı mağaza belirler** (Play Console / App Store Connect). Panelden değişmez. Panelde yazan fiyat yalnız uygulamada gösterilir; mağazadakiyle aynı tutulmalı.
 
@@ -131,6 +132,7 @@ Nasıl işler:
 - **Eski APK'lar** ayarları istemez ve kendi içindeki eşiklerle gösterir. Eşik değişirse kişinin kendi telefonunda gördüğü seviye bir süre sunucununkinden farklı olabilir. Sunucunun denetimleri (hediye kilidi, sessiz ziyaret, Anlar) herkes için yeni ayara göre çalışır.
   - Panel eşik değişirken bunu söyler.
   - Yeni APK yayıldıktan sonra Canlı ayarlar'daki "en düşük sürüm" yükseltilerek eski APK'lar güncellemeye yönlendirilir.
+- **Oda eşikleri:** Odanın seviyesini (Lv.N) her zaman sunucu söyler, eski APK'da da. 5 Aralık 2026'dan sonraki APK, oda ayarlarındaki "Oda seviyesi" satırını ("Lv.N için X XP daha", çubuk) ve Oda Seviyesi ekranının kartlarını da panelin eşikleriyle (katalogdaki `levels.room.points`) çizer; bozuk ya da eksik gelirse kendi tablosuna döner. Daha eski APK'lar bu satırda ve kartlarda kendi içindeki eşikleri yazar: panelde eşik değişince "kaç XP kaldı" orada yanlış görünür (ör. Lv.2'yi 5.000'den 8.000'e çıkarınca 6.000 XP'lik Lv.1 oda dolu çubuk ve "0 XP" görür). Seviye, kilitler ve haklar etkilenmez.
 - **Rütbe fiyatı ve günü (para kuralı):** Kimse gördüğünden farklı bir fiyat ya da gün için ödemez.
   - Yeni uygulama gösterdiği fiyatı ve günü gönderir; biri değiştiyse `409 price_changed` döner (yenisi gelir), jeton düşmez.
   - Eski APK kendi içindeki kademeyi gösterir. Panelde adı, fiyatı ya da günü değişmiş kademeyi almak isteyince `update_required` alır ("uygulamayı güncelle"), jeton düşmez.
@@ -204,6 +206,8 @@ Kod: `server/api/vip-month.mjs`, migration 124; uygulama `components/vip/vip-mon
 - **Yükseltme koruma dönemi:** seviyesini koruyup yükseltemeyen üye, değerlendirmeye `vip_extend_offer_days` gün kala,
   `vip_extend_price` jetona değerlendirmeyi `vip_extend_days` gün erteler (ayda bir). Canlı ayarlar › VIP; fiyat 0 iken
   kapalı (sahipler fiyatı girecek). `GET /api/vip/month`, `POST /api/vip/extend {price, ref}` (fiyat değiştiyse 409
-  `price_changed`). Yönetici: `POST /api/admin/vip/month/run`.
+  `price_changed`, yeni fiyat ve gün cevapta; jeton alınmaz). Uygulama (Aralık 2026'dan sonraki) yeni fiyatı kartta
+  hemen gösterir ve "Fiyat değişti" diye yeni fiyatla bir kez daha sorar; önceki uygulama sayfadan çıkıp dönene kadar
+  eski fiyatı gösterir. Yönetici: `POST /api/admin/vip/month/run`.
 - **VIP 0** iken (henüz VIP 1'e ulaşmamış) puan aylar boyunca birikir; VIP 1'e ulaşınca ilk ayı başlar.
 - **Eski APK'lar:** "Bu ay" kartını ve tabloyu göstermez; kararlar sunucuda verilir, bildirim gider.

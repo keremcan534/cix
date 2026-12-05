@@ -294,7 +294,11 @@ export const purchaseRoutes = {
       proof = { sandbox: true, transactionId: b.transactionId, purchaseTime: Date.now(), finish: () => {} };
     } else throw new HttpError(400, 'Geçersiz platform');
     const out = await credit(u, b.platform, pack, proof.transactionId, proof.sandbox, proof.purchaseTime, proof.charged ?? null);
-    await proof.finish();
+    // The coins are committed: Google's consume (up to 10 s, or failing) neither holds up nor fails this answer. The app
+    // consumes too, and a retry of this purchase (its replay) asks Google again.
+    void Promise.resolve()
+      .then(proof.finish)
+      .catch((e) => console.error('store finish', e?.name ?? '', e?.message ?? e));
     // Paid coins raise the VIP level (its frame on the mic): the rooms they are in see it at once. Best effort.
     // Loaded when needed: economy.mjs pulls in the voice server's module, which wants LiveKit's keys at load (launch.test).
     if (!out.replay && !proof.sandbox) void import('./economy.mjs').then((m) => m.announceLook(u.id)).catch(() => {});

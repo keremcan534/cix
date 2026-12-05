@@ -14,7 +14,7 @@
 // Retention (UK GDPR): a follow stays until it is taken back, a block comes between the two (social.mjs) or either
 // account is erased (social.mjs eraseAccount); an open notice (one row per send, none per follower) is pruned after
 // 8 days.
-import { HttpError, auth, blockedBetween, db, limit, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, blockedBetween, db, env, limit, readJson, tx } from './core.mjs';
 import { notify } from './push.mjs';
 // rooms.mjs and room-social.mjs import this file too; their functions are only used inside handlers, after all
 // three have loaded.
@@ -33,13 +33,53 @@ const banOf = (room, user) => `EXISTS (SELECT 1 FROM room_bans rb WHERE rb.room_
 const followerCount = async (owner, q = db) => (await q.query('SELECT count(*)::int AS n FROM room_follows WHERE owner_id = $1', [owner])).rows[0].n;
 
 /**
- * What the room read says about following (rooms.mjs GET /api/room): how many follow the room's account, and
- * whether `me` does. Never fails the room read: on an error the room goes out without them.
+ * The follower count the room read gives is kept FOLLOWERS_MS per room account (ROOM_FOLLOWERS_CACHE_MS, default 30 s;
+ * 0: every read counts). Counting walks all of the account's followers, and every phone in a room reads the room each
+ * minute and all of them at once when it changes (load audit, Dec 2026: a count over a growing table on each read).
+ * Every change of an account's followers here (follow, unfollow, a block, an erasure) drops it, so the count stays
+ * exact; one made past these routes shows within FOLLOWERS_MS.
+ */
+const FOLLOWERS_MS = Math.max(0, Number(env.ROOM_FOLLOWERS_CACHE_MS ?? 30_000) || 0);
+/** owner → { n, at }; n null: the followers changed at `at`, and a count begun before then isn't kept. */
+const followers = new Map();
+let swept = 0;
+
+/**
+ * The followers of these room accounts changed: their next room read counts again. Called once the change is
+ * committed; an erasure calls it inside its transaction, so a read in that moment may keep the old count a while.
+ */
+export function followersChanged(owners) {
+  const at = Date.now();
+  for (const o of owners) followers.set(o, { n: null, at });
+}
+
+async function followersOf(owner) {
+  const began = Date.now();
+  const hit = followers.get(owner);
+  if (hit && hit.n !== null && began - hit.at < FOLLOWERS_MS) return hit.n;
+  const n = await followerCount(owner);
+  const last = followers.get(owner);
+  if (FOLLOWERS_MS && (!last || last.at < began)) {
+    followers.set(owner, { n, at: Date.now() });
+    // Counts past their time go once the map grows, at most once per FOLLOWERS_MS (thousands of rooms read at once
+    // must not walk the map on every count).
+    if (followers.size > 5_000 && Date.now() - swept >= FOLLOWERS_MS) {
+      swept = Date.now();
+      for (const [o, x] of followers) if (swept - x.at >= FOLLOWERS_MS) followers.delete(o);
+    }
+  }
+  return n;
+}
+
+/**
+ * What the room read says about following (rooms.mjs GET /api/room): how many follow the room's account (kept a
+ * while, followersOf), and whether `me` does (its own row, read each time). Never fails the room read: on an error
+ * the room goes out without them.
  */
 export async function roomFollowOf(owner, me) {
   try {
-    const r = await db.query('SELECT count(*)::int AS n, coalesce(bool_or(user_id = $2), false) AS mine FROM room_follows WHERE owner_id = $1', [owner, me]);
-    return { followers: r.rows[0].n, following: r.rows[0].mine };
+    const mine = await db.query('SELECT 1 FROM room_follows WHERE owner_id = $1 AND user_id = $2', [owner, me]);
+    return { followers: await followersOf(owner), following: mine.rowCount > 0 };
   } catch (e) {
     console.error('room follow', String(e).slice(0, 200));
     return {};
@@ -76,12 +116,12 @@ export async function roomOpened(roomId, owner) {
       // The owner's two phones at once: the second waits here and then finds the first one's row.
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [owner]);
       if ((await c.query(recent(), [owner])).rowCount) return 0;
-      const n = (await c.query(`SELECT count(*)::int AS n ${OPEN_RECIPIENTS}`, [owner, roomId])).rows[0].n;
+      const n = (await c.query(`${PLAN_PER_CALL} SELECT count(*)::int AS n ${OPEN_RECIPIENTS}`, [owner, roomId])).rows[0].n;
       if (n) await c.query('INSERT INTO room_open_notices (owner_id, room_id, recipients) VALUES ($1, $2, $3)', [owner, roomId, n]);
       return n;
     });
     if (!sent) return 0;
-    const push = (await db.query(`SELECT f.user_id ${OPEN_RECIPIENTS} ORDER BY f.created_at DESC LIMIT ${OPEN_PUSH_MAX}`, [owner, roomId])).rows.map((x) => x.user_id);
+    const push = (await db.query(`${PLAN_PER_CALL} SELECT f.user_id ${OPEN_RECIPIENTS} ORDER BY f.created_at DESC LIMIT ${OPEN_PUSH_MAX}`, [owner, roomId])).rows.map((x) => x.user_id);
     // The same push type as a room invite: the phone opens the room, and its open app reads its notices now. Its
     // Bildirimler switch is "Takip ettiğin odalar açılınca" (notify-prefs.mjs room_open), not the invites'.
     notify(push, { title: 'Takip ettiğin oda açıldı', body: `"${room.title}" odası şimdi açık`, data: { type: 'room_invite', room: roomId }, kind: 'room_open' });
@@ -146,6 +186,7 @@ export const roomFollowRoutes = {
         await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE', [[room.owner, me.id]]);
         await c.query('INSERT INTO room_follows (owner_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [room.owner, me.id]);
       });
+      followersChanged([room.owner]);
     }
     return { following: true, followers: await followerCount(room.owner) };
   },
@@ -155,7 +196,7 @@ export const roomFollowRoutes = {
     const me = await auth(req);
     const room = await roomRow((await readJson(req)).room);
     limit(`roomfollow:${me.id}`, 30, 'Çok sık takip ediyorsun, biraz bekle');
-    await db.query('DELETE FROM room_follows WHERE owner_id = $1 AND user_id = $2', [room.owner, me.id]);
+    if ((await db.query('DELETE FROM room_follows WHERE owner_id = $1 AND user_id = $2', [room.owner, me.id])).rowCount) followersChanged([room.owner]);
     return { following: false, followers: await followerCount(room.owner) };
   },
 

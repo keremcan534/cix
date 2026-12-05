@@ -127,6 +127,8 @@ export const backpackRoutes = {
     const total = gift.price * count;
     const label = count > 1 ? `${gift.name} ×${count}` : gift.name;
     let eventId = null;
+    // When the gift event was made (µs), for the room's Katkı boards (room-contrib.mjs noteRoomGift).
+    let eventAt = null;
     try {
       await tx(async (c) => {
         // Lock both rows in id order, as a paid gift does (gifts.mjs), so two sends at once can't deadlock.
@@ -141,7 +143,7 @@ export const backpackRoutes = {
         // ban got its replay above (sentOf).
         if (await roomBanned(c, lkRoom.slice(4), u.id)) throw new HttpError(403, 'Bu odadan çıkarıldığın için buraya hediye gönderemezsin');
         // The gift event first: a second copy of this request waits on its (sender, ref) and then fails as a replay.
-        const g = await c.query("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id", [
+        const g = await c.query("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, (extract(epoch FROM created_at) * 1000000)::bigint AS at_us", [
           u.id,
           to,
           gift.id,
@@ -152,6 +154,7 @@ export const backpackRoutes = {
           b.ref,
         ]);
         eventId = Number(g.rows[0].id);
+        eventAt = Number(g.rows[0].at_us);
         const left = await c.query('UPDATE backpack_items SET count = count - $3, updated_at = now() WHERE user_id = $1 AND gift_id = $2 AND count >= $3 RETURNING count', [u.id, gift.id, count]);
         if (!left.rowCount) {
           const have = Number((await c.query('SELECT count FROM backpack_items WHERE user_id = $1 AND gift_id = $2', [u.id, gift.id])).rows[0]?.count ?? 0);
@@ -172,7 +175,7 @@ export const backpackRoutes = {
       return answer(u.id, true, again.total);
     }
     // The room sees it on stage like any gift. It cost no coins, so it doesn't move the Patron koltuğu (boss-seat.mjs).
-    announceGift(lkRoom, { giftId: gift.id, count, from: u.id, to, eventId });
+    announceGift(lkRoom, { giftId: gift.id, count, from: u.id, to, eventId }, { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total });
     return answer(u.id, false, total);
   },
 };

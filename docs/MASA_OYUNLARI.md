@@ -90,11 +90,34 @@ Akıcılık (yapılanlar):
 
 Gerçek telefonda ölçülmedi; LiveKit yerine sahte bir sunucuyla, haberler tarayıcıya elle aktarılarak denendi.
 
+## 5 Aralık 2026: el sonu penceresi ve çift dokunuş
+
+Kod okunarak bulundu, yalnız uygulamada düzeltildi (sunucu değişmedi):
+- **El sonu penceresi biri kalkınca kayboluyordu.** Pencere açıkken biri masadan kalkar ya da odadan çıkarsa, pencere
+  herkeste kapanıp 1–2 saniye sonra yeniden açılıyor, kazananın altın yağmuru baştan başlıyordu. Maç sonunda herkes tek
+  tek kalkarken bu her çıkışta oluyordu. Botlar hiç kalkmadığı için denemede görülmemişti. Artık pencere el bitince bir
+  kez açılır ve el bitik kaldıkça yerinde durur.
+- **"Hemen devam (7)" sayacı bütün pencereyi saniyede bir yeniden çiziyordu,** kazananın 34 altın parıltısıyla birlikte
+  (her saniye yaklaşık 140 yeni animasyon parçası). Artık saniyede yalnız düğme çizilir.
+- **Hızlı ikinci dokunuş kırmızı hata gösteriyordu.** Mobil veride Okey'de ortadaki taşa iki kez dokununca ilk çekiş
+  geçiyor, ikincisi sunucuya geç varıp reddediliyor, ekranda "Önce bir taş at" çıkıyordu. Pişti ve Batak'ta cevap
+  gelmeden ikinci kartı oynamak, Okey'de "Eli bitir"e iki kez basmak da aynıydı. Artık cevap gelene kadar ikinci hamle
+  gönderilmez; atılan kart ya da taş da bu arada ele geri dönmez.
+
+Ölçüm (bilgisayarda; ekranın kendisi gerçek, telefon parçaları sahte): sonuç penceresi açıkken 3,3 saniyede pencere 4
+kez yerine hiç çizilmedi, 552 yerine 0 animasyon parçası kuruldu. Birinin kalkması pencereyi kapatıp açmadı (önce: bir
+giriş ve bir altın yağmuru daha). İki hızlı dokunuşta sunucuya 2 yerine 1 hamle gitti, hata çıkmadı. Yeni bir el,
+yeni bir maç ve kaçırılan bir el önceki gibi kendi penceresini açar.
+
+**Eski APK'lar:** sunucu değişmedi; eski uygulamada bu üç kusur sürer. Zararsızdır: sunucu ikinci hamleyi zaten güvenle
+reddeder.
+
 ## Testler
 
 - Sunucu: `server/api/test/tables.test.mjs` (26 test): kurallar, izinler, aynı anda iki hamle, süre, gizli eller, kapatma anahtarı.
-- Uygulama: `app/tests/tables.test.ts` (17 test): sunucunun ürettiği her görünüm okunur, bozuk veriler, ıstaka taş kaybettirmez,
-  seri dağınık taşlardan ayrı durur, aynı masa ikinci kez çizilmez.
+- Uygulama: `app/tests/tables.test.ts` (19 test): sunucunun ürettiği her görünüm okunur, bozuk veriler, ıstaka taş kaybettirmez,
+  seri dağınık taşlardan ayrı durur, aynı masa ikinci kez çizilmez, el sonu penceresi biri kalkınca yeniden açılmaz,
+  hamleler tek tek gider.
 - Ekranlar telefon boyunda (390 × 844 ve 360 × 640) tarayıcıda, gerçek kurallarla botlara karşı denendi.
 - **Denenmedi:** gerçek telefonda; birkaç gerçek kişiyle LiveKit üzerinden; yük altında (yayından önce `docs/YUK_TESTI.md`
   yöntemiyle 50 ve 150 masa denenmeli).

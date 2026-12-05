@@ -16,14 +16,15 @@
 // Every change writes audit_events (before and after, the panel user) and the family's staff history. Restricted: out of
 // the lists, no new members. Suspended: also no chat and no changes by its members. `until` ends a status by itself.
 //
-// The minute's count (startFamilySweep): each open family's members, power (gift coins since joining), this week's,
-// members seen in the app in 7 days and joins in 7 days into family_stats; disbands that are due close; offers that ran
-// out end; statuses whose time ran out lift. One server at a time (an advisory lock).
-import { HttpError, UUID, auth, clientIp, db, env, publicNoOf, readJson, text, tx, userId } from './core.mjs';
+// The minute's count (startFamilySweep): each open family's members, power (gift coins since joining; each member's
+// part from the weeks before this one stored once a week, families.mjs settlePower), this week's, members seen in the
+// app in 7 days and joins in 7 days into family_stats; disbands that are due close; offers that ran out end; statuses
+// whose time ran out lift. One server at a time (an advisory lock).
+import { HttpError, PLAN_PER_CALL, UUID, auth, clientIp, db, env, publicNoOf, readJson, text, tx, userId } from './core.mjs';
 import { notify } from './push.mjs';
 import { panelDetail } from './panel.mjs';
 import { whoIs } from './public-no.mjs';
-import { WEEK, addMember, closeFamily, familyCapacity, familyId, familyLevel, familyView, iso, lockFamily, logFamily, myMembership, rankHasRoom } from './families.mjs';
+import { SETTLE_TO, WEEK, addMember, closeFamily, familyCapacity, familyId, familyLevel, familyView, iso, lockFamily, logFamily, myMembership, rankHasRoom, settlePower } from './families.mjs';
 import { roleOfRank } from './family-rules.mjs';
 import { assistantSay, chatChanged } from './family-assistant.mjs';
 import { growthLevel, growthLevels, growthSweep } from './family-score.mjs';
@@ -92,7 +93,7 @@ export const familyAdminRoutes = {
     if (issue) where += " AND (f.leader_issue IS NOT NULL OR f.disband_at IS NOT NULL OR (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = f.leader) < now() - interval '15 days')";
     const total = Number((await db.query(`SELECT count(*) AS n FROM families f WHERE ${where}`, args)).rows[0].n);
     const r = await db.query(
-      `SELECT f.*, u.name AS leader_name, u.public_no AS leader_no, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = f.leader) AS leader_seen,
+      `${q ? `${PLAN_PER_CALL} ` : ''}SELECT f.*, u.name AS leader_name, u.public_no AS leader_no, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = f.leader) AS leader_seen,
               (SELECT count(*)::int FROM family_members m WHERE m.family_id = f.id) AS members, st.weekly, st.active7, st.joined7
          FROM families f JOIN users u ON u.id = f.leader LEFT JOIN family_stats st ON st.family_id = f.id
         WHERE ${where} ORDER BY f.created_at DESC LIMIT 101 OFFSET ${p(offset)}`,
@@ -308,7 +309,7 @@ export const familyAdminRoutes = {
     const id = familyId(url.searchParams.get('id'));
     const before = Number(url.searchParams.get('before'));
     const r = await db.query(
-      `SELECT m.id, m.kind, m.body, m.media_url, m.media_ms, m.created_at, m.deleted_at, m.pinned_at, u.name, u.public_no, d.name AS deleted_name, d.public_no AS deleted_no
+      `${PLAN_PER_CALL} SELECT m.id, m.kind, m.body, m.media_url, m.media_ms, m.created_at, m.deleted_at, m.pinned_at, u.name, u.public_no, d.name AS deleted_name, d.public_no AS deleted_no
          FROM family_messages m LEFT JOIN users u ON u.id = m.author LEFT JOIN users d ON d.id = m.deleted_by
         WHERE m.family_id = $1 AND ($2::bigint IS NULL OR m.id < $2) ORDER BY m.id DESC LIMIT 101`,
       [id, Number.isSafeInteger(before) && before > 0 ? before : null],
@@ -364,6 +365,8 @@ export const familyAdminRoutes = {
 /** Days of family_day_counts / family_day_peers kept (docs/AILE_FAZ6.md). */
 export const DAY_COUNTS_KEPT = 70;
 let prunedOn = '';
+/** Where the members' stored power was last moved to (families.mjs settlePower), so the move runs once a week. */
+let settledTo = '';
 /** The minute's count; `force` (staff's recount): the steps that run less often run now too. */
 export async function familySweep({ force = false } = {}) {
   const c = await db.connect();
@@ -383,7 +386,9 @@ export async function familySweep({ force = false } = {}) {
     if (force) await c.query('SELECT pg_advisory_lock(746101)');
     else if (!(await c.query('SELECT pg_try_advisory_lock(746101) AS ok')).rows[0].ok) return 0;
     try {
-      const today = (await c.query(`SELECT (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul'))::date AS w, (now() AT TIME ZONE 'Europe/Istanbul')::date AS d`)).rows[0];
+      const today = (
+        await c.query(`SELECT (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul'))::date AS w, (now() AT TIME ZONE 'Europe/Istanbul')::date AS d, ${WEEK} AS ws, ${SETTLE_TO} AS settle`)
+      ).rows[0];
       // Aile Asistanı's week: last week's summary in each family once, before this count starts the new week.
       const ended = (
         await c.query(
@@ -393,22 +398,37 @@ export async function familySweep({ force = false } = {}) {
         )
       ).rows;
       for (const x of ended) await assistantSay(c, x.family_id, 'weekly', { aktif: x.active7, sıra: x.pos }, { push: true }).catch((e) => console.error('family weekly', e.message));
+      // Once a week (and on staff's recount) each member's power up to SETTLE_TO is stored, so the count below sums
+      // only the gifts since (Dec 2026 audit: everyone's whole gift history every minute, 4 s of a core at 4M gifts).
+      if (force || settledTo !== today.settle.toISOString())
+        await settlePower(c)
+          .then(() => (settledTo = today.settle.toISOString()))
+          .catch((e) => console.error('family power', e.message));
+      lap('power');
+      // Power: the stored parts, plus the gifts since SETTLE_TO ($3) in one pass by time; a member the weekly move
+      // left behind (busy at that moment) also gets theirs up to it, by sender.
       const r = await c.query(
-        `WITH m AS (SELECT family_id, count(*)::int AS n FROM family_members GROUP BY family_id),
-              p AS (SELECT fm.family_id, sum(g.total)::bigint AS power, COALESCE(sum(g.total) FILTER (WHERE g.created_at >= ${WEEK}), 0)::bigint AS weekly
-                      FROM family_members fm JOIN gift_events g ON g.sender = fm.user_id AND g.created_at >= fm.joined_at GROUP BY fm.family_id),
+        `WITH m AS (SELECT fm.family_id, count(*)::int AS n,
+                           sum(fm.power_settled + CASE WHEN COALESCE(fm.power_settled_to, fm.joined_at) < $3::timestamptz
+                                 THEN (SELECT COALESCE(sum(g.total), 0) FROM gift_events g
+                                        WHERE g.sender = fm.user_id AND g.created_at >= COALESCE(fm.power_settled_to, fm.joined_at) AND g.created_at < $3::timestamptz)
+                                 ELSE 0 END)::bigint AS settled
+                      FROM family_members fm GROUP BY fm.family_id),
+              p AS (SELECT fm.family_id, sum(g.total) FILTER (WHERE g.created_at >= COALESCE(fm.power_settled_to, fm.joined_at))::bigint AS live,
+                           sum(g.total) FILTER (WHERE g.created_at >= GREATEST(fm.joined_at, $2::timestamptz))::bigint AS weekly
+                      FROM gift_events g JOIN family_members fm ON fm.user_id = g.sender WHERE g.created_at >= $3::timestamptz GROUP BY fm.family_id),
               a AS (SELECT fm.family_id, count(*)::int AS n FROM family_members fm
                      WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = fm.user_id AND s.last_seen_at > now() - interval '7 days') GROUP BY fm.family_id),
               j AS (SELECT family_id, count(*)::int AS n FROM family_log WHERE kind = 'joined' AND created_at > now() - interval '7 days' GROUP BY family_id)
          INSERT INTO family_stats (family_id, members, power, weekly, active7, joined7, week, updated_at)
-         SELECT f.id, COALESCE(m.n, 0), COALESCE(p.power, 0), COALESCE(p.weekly, 0), COALESCE(a.n, 0), COALESCE(j.n, 0), $1, now()
+         SELECT f.id, COALESCE(m.n, 0), COALESCE(m.settled, 0) + COALESCE(p.live, 0), COALESCE(p.weekly, 0), COALESCE(a.n, 0), COALESCE(j.n, 0), $1, now()
            FROM families f LEFT JOIN m ON m.family_id = f.id LEFT JOIN p ON p.family_id = f.id LEFT JOIN a ON a.family_id = f.id LEFT JOIN j ON j.family_id = f.id
           WHERE f.closed_at IS NULL
          ON CONFLICT (family_id) DO UPDATE SET members = EXCLUDED.members, power = EXCLUDED.power, weekly = EXCLUDED.weekly,
                                                active7 = EXCLUDED.active7, joined7 = EXCLUDED.joined7, week = EXCLUDED.week, updated_at = now()
           WHERE (family_stats.members, family_stats.power, family_stats.weekly, family_stats.active7, family_stats.joined7, family_stats.week)
                 IS DISTINCT FROM (EXCLUDED.members, EXCLUDED.power, EXCLUDED.weekly, EXCLUDED.active7, EXCLUDED.joined7, EXCLUDED.week)`,
-        [today.w],
+        [today.w, today.ws, today.settle],
       );
       // Only changed rows are written (Faz 6: every family's row rewritten every minute left 10.000 dead rows a
       // minute); `counted` stays the open families.
