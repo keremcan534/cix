@@ -35,9 +35,9 @@ const topOf = (order, n) => order.slice(0, n).map((e) => ({ rank: e.rank, user: 
 /**
  * One room's whole board: `order`, everyone with points in rank order ({ who, score, first (µs), rank, name,
  * avatarUrl }; name and photo for the first `n` only, null for the rest), `places` (who → that entry), `top` (the first
- * `n` as answered), the period's `since` and its end (`until`, ms), and `seen`: the room's gift events of the last ten
- * minutes the read holds (a gift paid while it ran may be one). Kept KEEP_MS for everyone; a call while it is read
- * waits for the same read.
+ * `n` as answered), the period's `since` as answered, its bounds in µs (`sinceUs`, `untilUs`: the read sums the gifts
+ * made in between, by the database's clock) and `seen`: the room's gift events of the last ten minutes the read holds
+ * (a gift paid while it ran may be one). Kept KEEP_MS for everyone; a call while it is read waits for the same read.
  */
 function readBoard(roomId, side, period, n) {
   const key = `${roomId}:${side}:${period}:${n}`;
@@ -46,10 +46,12 @@ function readBoard(roomId, side, period, n) {
   if (hit && now - hit.at < KEEP_MS) return hit.board;
   const board = (async () => {
     const col = CONTRIB_SIDES[side];
+    // The period's bounds by the database's clock, in µs as well: a gift is placed by its own created_at (take).
     const span = (
       await db.query(
-        `SELECT d AT TIME ZONE 'Europe/Istanbul' AS since, (d + ('1 ' || $1)::interval) AT TIME ZONE 'Europe/Istanbul' AS until
-           FROM (SELECT date_trunc($1, now() AT TIME ZONE 'Europe/Istanbul') AS d) x`,
+        `SELECT since, until, (extract(epoch FROM since) * 1000000)::bigint AS since_us, (extract(epoch FROM until) * 1000000)::bigint AS until_us
+           FROM (SELECT d AT TIME ZONE 'Europe/Istanbul' AS since, (d + ('1 ' || $1)::interval) AT TIME ZONE 'Europe/Istanbul' AS until
+                   FROM (SELECT date_trunc($1, now() AT TIME ZONE 'Europe/Istanbul') AS d) x) y`,
         [period],
       )
     ).rows[0];
@@ -58,7 +60,7 @@ function readBoard(roomId, side, period, n) {
          SELECT g.${col} AS who, sum(g.total) AS score, min(g.created_at) AS first,
                 array_agg(g.id) FILTER (WHERE g.created_at > now() - interval '10 minutes') AS recent
            FROM gift_events g
-          WHERE g.room = ANY($1::text[]) AND g.created_at >= $2
+          WHERE g.room = ANY($1::text[]) AND g.created_at >= $2 AND g.created_at < $4
           GROUP BY g.${col}
        ), ranked AS (
          SELECT s.who, s.score, s.first, s.recent, u.name, u.avatar_url, row_number() OVER (ORDER BY s.score DESC, s.first, s.who) AS rank
@@ -68,11 +70,11 @@ function readBoard(roomId, side, period, n) {
        SELECT who, score, rank, (extract(epoch FROM first) * 1000000)::bigint AS first_us, recent,
               CASE WHEN rank <= $3 THEN name END AS name, CASE WHEN rank <= $3 THEN avatar_url END AS avatar_url
          FROM ranked ORDER BY rank`,
-      [[roomId, `oda-${roomId}`], span.since, n],
+      [[roomId, `oda-${roomId}`], span.since, n, span.until],
     );
     const order = r.rows.map((x) => ({ who: x.who, score: Number(x.score), first: Number(x.first_us), rank: Number(x.rank), name: x.name ?? null, avatarUrl: x.avatar_url ?? null }));
     const seen = new Set(r.rows.flatMap((x) => x.recent ?? []).map(Number));
-    return { side, n, order, places: new Map(order.map((e) => [e.who, e])), top: topOf(order, n), since: span.since.toISOString(), until: span.until.getTime(), seen };
+    return { side, n, order, places: new Map(order.map((e) => [e.who, e])), top: topOf(order, n), since: span.since.toISOString(), sinceUs: Number(span.since_us), untilUs: Number(span.until_us), seen };
   })();
   if (KEEP_MS) {
     for (const [k, v] of boards) if (now - v.at >= KEEP_MS) boards.delete(k);
@@ -119,16 +121,26 @@ function add(b, who, total, at, named) {
   return true;
 }
 
-/** Gift `g` onto board `b`, unless its read holds it already; false when the board can't take it (noteRoomGift). */
-const take = (b, g) => b.seen.has(g.eventId) || (Date.now() < b.until && add(b, b.side === 'sent' ? g.from.id : g.to, g.total, g.at, b.side === 'sent' ? g.from : null));
+/**
+ * Gift `g` onto board `b`, unless its read holds it already; false when the board can't take it (noteRoomGift). The
+ * gift's own time places it, as the read does (`created_at >= since AND < until`), not the clock when it arrives
+ * here: created_at is when its transaction began, so a gift begun just before the hour (day, week) turned can come
+ * after the new period's board was read. It counts in the period before, so this board stays as it is; a gift of a
+ * later period means this board's period is over, and so does a gift with no time.
+ */
+function take(b, g) {
+  if (!Number.isFinite(g.at) || g.at >= b.untilUs) return false;
+  if (g.at < b.sinceUs || b.seen.has(g.eventId)) return true;
+  return add(b, b.side === 'sent' ? g.from.id : g.to, g.total, g.at, b.side === 'sent' ? g.from : null);
+}
 
 /**
  * A gift paid in a server room (gifts.mjs announceGift, after its commit): its coins go onto the room's kept boards,
  * so the next read shows it without summing the period again; a board still being read takes it once read, unless
- * that read holds it already. A board is dropped instead, and the next read takes it from the database, once its
- * time or its period is over, or when the receiver would enter its first `n` with no name known (the sender's come
- * with the gift). `gift`: { eventId, at (its created_at, µs), from: { id, name, avatarUrl }, to, total }; a free
- * gift's 0 moves nobody.
+ * that read holds it already; one of an earlier period (by its own time, take) leaves a board as it is. A board is
+ * dropped instead, and the next read takes it from the database, once its time is over, when a gift of a later period
+ * comes, or when the receiver would enter its first `n` with no name known (the sender's come with the gift).
+ * `gift`: { eventId, at (its created_at, µs), from: { id, name, avatarUrl }, to, total }; a free gift's 0 moves nobody.
  */
 export function noteRoomGift(room, gift) {
   if (!KEEP_MS || !(gift.total > 0)) return;

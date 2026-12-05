@@ -171,4 +171,49 @@ describe('Sıralama önbelleği', () => {
     assert.deepEqual((await sent(a)).rows.map((r) => [r.user.id, r.score]), await truth(room, 'sender'));
     assert.deepEqual((await got(a)).rows.map((r) => [r.user.id, r.score]), await truth(room, 'recipient'));
   });
+
+  test('Oda katkı panosu: hediye, dönemini kendi zamanından bulur', async () => {
+    // The board module in this process, on the test's database: a board kept here hears only the gifts told to it
+    // below, each with the time its gift event would have (created_at, µs). A gift event's time is when its
+    // transaction began, so one begun just before the day (hour, week) turned can be told after the new day's board
+    // was read; the clock at that moment is no guide.
+    const { POSTGRES_DB, PGHOST, PGPORT, POSTGRES_USER, POSTGRES_PASSWORD } = h.env;
+    Object.assign(process.env, { POSTGRES_DB, PGHOST, PGPORT, POSTGRES_USER, POSTGRES_PASSWORD, ROOM_CONTRIB_CACHE_MS: '600000' });
+    const { roomContrib, noteRoomGift } = await import('../room-contrib.mjs');
+    const { db } = await import('../core.mjs');
+    try {
+      const a = await h.signUp('Sınırda Veren');
+      const owner = await h.signUp('Sınır Odası Sahibi');
+      await ok(h.call('POST', '/api/wallet/test-topup', { amount: 1000, ref: rnd(8) }, a.session));
+      const room = (await ok(h.call('POST', '/api/rooms', { title: 'Sınır Odası' }, owner.session))).room.id;
+      const score = async () => (await roomContrib(room, 'sent', 'day', a.user.id)).me.score;
+      const day = (
+        await h.sql.query(
+          `SELECT (extract(epoch FROM d AT TIME ZONE 'Europe/Istanbul') * 1000000)::bigint AS since,
+                  (extract(epoch FROM (d + interval '1 day') AT TIME ZONE 'Europe/Istanbul') * 1000000)::bigint AS until
+             FROM (SELECT date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AS d) x`,
+        )
+      ).rows[0];
+      const [since, until] = [Number(day.since), Number(day.until)];
+      let id = 0;
+      const tell = (at, total) => noteRoomGift(room, { eventId: --id, at, from: { id: a.user.id, name: 'Sınırda Veren', avatarUrl: null }, to: owner.user.id, total });
+      await giftIn(room, a, owner);
+      assert.equal(await score(), 10);
+      // A gift the database has and this board wasn't told of: the kept board stays as read.
+      await giftIn(room, a, owner);
+      assert.equal(await score(), 10);
+      // Yesterday's (begun before midnight, told now): not today's, and the board stays.
+      tell(since - 1, 500);
+      assert.equal(await score(), 10);
+      // The day's first and last µs are today's.
+      tell(since, 1);
+      tell(until - 1, 1);
+      assert.equal(await score(), 12);
+      // Tomorrow's: this day's board is over, so the next answer is a new read (the database's 20).
+      tell(until, 500);
+      assert.equal(await score(), 20);
+    } finally {
+      await db.end();
+    }
+  });
 });
