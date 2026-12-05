@@ -127,7 +127,10 @@ describe('Kim hangi odada: dizin', () => {
     const who = crypto.randomUUID();
     const c = await h.sql.connect();
     try {
-      await c.query('SET enable_seqscan = off');
+      // SET LOCAL inside a transaction that is rolled back: the pooled connection goes back with seq scans allowed, so
+      // the rest of this file and the harness's money checks plan as usual.
+      await c.query('BEGIN');
+      await c.query('SET LOCAL enable_seqscan = off');
       for (const [where, sql, args] of [
         ['presence-room.mjs roomNameOf', "SELECT room FROM room_presence WHERE identity = $1 AND room LIKE 'oda-%' ORDER BY joined_at DESC LIMIT 1", [who]],
         ['live.mjs voiceRoomsOf', "SELECT DISTINCT room FROM room_presence WHERE identity = $1 AND room LIKE 'oda-%'", [who]],
@@ -146,7 +149,10 @@ describe('Kim hangi odada: dizin', () => {
         const plan = (await c.query(`EXPLAIN ${sql}`, args)).rows.map((r) => r['QUERY PLAN']).join('\n');
         assert.match(plan, /room_presence_identity/, where);
       }
+      await c.query('ROLLBACK');
+      assert.equal((await c.query('SHOW enable_seqscan')).rows[0].enable_seqscan, 'on', 'ayar havuzdaki bağlantıda kalmadı');
     } finally {
+      await c.query('ROLLBACK').catch(() => {});
       c.release();
     }
   });
