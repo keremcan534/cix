@@ -36,7 +36,7 @@ import { HttpError, LIVE_SANCTION, SANCTION_SELECT, UUID, auth, blockedBetween, 
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
-import { applyRules, memberCap, rulesOf } from './room-rules.mjs';
+import { applyRules, joinModeOf, memberCap, rulesOf } from './room-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
 import { hasPerk, roomLevelOf, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
@@ -122,10 +122,16 @@ const out = (r) => ({
   background: shownBackground(r),
   coverUrl: r.cover_url ?? null,
   // Oda ayarları and Moderasyon (room-rules.mjs), the same for every phone; the Patron koltuğu (boss-seat.mjs):
-  // boss, the holder (what older apps read), and bossSeat, its mode, sitting and numbers.
-  rules: rulesOf(r.rules),
+  // boss, the holder (what older apps read), and bossSeat, its mode, sitting and numbers. joinMode is how the room
+  // takes members now (an Özel oda's open is by application), so every app's button and Oda ayarları say Başvur.
+  rules: rulesOut(r),
   ...bossOf(r),
 });
+/** The room's rules as phones read them: joinMode as the room takes members now (room-rules.mjs joinModeOf). */
+function rulesOut(r) {
+  const rules = rulesOf(r.rules);
+  return { ...rules, joinMode: joinModeOf(r.room_type, rules) };
+}
 /** Listeners: LiveKit's own count when it can be read (withVoiceCounts), else its webhooks (live.mjs room_presence). */
 const SELECT = `SELECT r.*, u.name AS owner_name, u.avatar_url AS owner_avatar, u.room_xp AS owner_room_xp, u.public_no AS owner_public_no,
                        b.name AS boss_name, b.avatar_url AS boss_avatar,
@@ -674,7 +680,7 @@ export const roomRoutes = {
     const roomType = b.roomType ?? room.room_type;
     // Oda ayarları and Moderasyon (room-rules.mjs): each rule checks who may change it and the room's level.
     const rulesBefore = rulesOf(room.rules);
-    const rules = b.rules === undefined ? rulesBefore : applyRules(rulesBefore, b.rules, { rank, level: roomLevel(room.owner_room_xp ?? 0) });
+    const rules = b.rules === undefined ? rulesBefore : applyRules(rulesBefore, b.rules, { rank, level: roomLevel(room.owner_room_xp ?? 0), roomType });
     if (!rank) throw new HttpError(403, 'Mikrofonları ve düzeni oda sahibi veya yöneticiler değiştirebilir');
     if (room.closed_at) throw new HttpError(410, 'Oda kapandı');
     const micCount = b.micCount === undefined ? room.mic_count : b.micCount === null ? null : int(b.micCount, 1, 15);
@@ -956,13 +962,16 @@ export const roomRoutes = {
       joined: await memberCount(room.id),
       cap: memberCap(roomLevel(room.owner_room_xp ?? 0)),
       mine: rank === OWNER ? 'owner' : rank > 0 ? 'admin' : (asked.rows.find((x) => x.user_id === me.id)?.status ?? null),
-      joinMode: rules.joinMode,
+      joinMode: joinModeOf(room.room_type, rules),
       canManage,
       pending: canManage ? asked.rows.filter((x) => x.status === 'pending').map(person) : [],
     };
   },
 
-  /** Become a member: at once in an open room, as a request in an 'apply' room; a closed room takes nobody. */
+  /**
+   * Become a member: at once in an open room, as a request in an 'apply' room; a closed room takes nobody. An Özel oda
+   * takes members only by application (joinModeOf): membership is what lets someone past its door and its password.
+   */
   async 'POST /api/rooms/members/join'(req) {
     const me = await auth(req);
     const room = await roomRow((await readJson(req)).room);
@@ -971,17 +980,17 @@ export const roomRoutes = {
     limit(`roommember:${me.id}`, 20);
     const ban = await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, me.id]);
     if (ban.rowCount || (await blockedBetween(room.owner, me.id))) throw new HttpError(403, 'Bu odaya üye olamazsın');
-    const rules = rulesOf(room.rules);
+    const mode = joinModeOf(room.room_type, rulesOf(room.rules));
     const had = (await db.query('SELECT status FROM room_members WHERE room_id = $1 AND user_id = $2', [room.id, me.id])).rows[0]?.status ?? null;
     if (had === 'member') return { status: 'member' };
-    if (rules.joinMode === 'closed') throw new HttpError(403, 'Bu oda şu an üye almıyor');
+    if (mode === 'closed') throw new HttpError(403, 'Bu oda şu an üye almıyor');
     await purgeMembers(room);
-    if (rules.joinMode === 'open') {
+    if (mode === 'open') {
       // The cap counts the members only: the owner and staff take no member's place.
       const cap = memberCap(roomLevel(room.owner_room_xp ?? 0));
       if ((await memberCount(room.id)) >= cap) throw new HttpError(403, `Üye kapasitesi dolu (${cap.toLocaleString('tr-TR')})`);
     }
-    const status = rules.joinMode === 'open' ? 'member' : 'pending';
+    const status = mode === 'open' ? 'member' : 'pending';
     await db.query(
       `INSERT INTO room_members (room_id, user_id, status) VALUES ($1, $2, $3)
        ON CONFLICT (room_id, user_id) DO UPDATE SET status = EXCLUDED.status, seen_at = now()`,

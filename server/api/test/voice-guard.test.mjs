@@ -179,7 +179,9 @@ describe('Ses hakları', () => {
     const pname = `oda-${priv}`;
     const member = await signUp('Oda Üyesi');
     const stranger = await signUp('Yabancı');
-    await ok(call('POST', '/api/rooms/members/join', { room: priv }, member.session), 'üye olur');
+    // An Özel oda takes members by application: the owner lets them in (rooms.mjs joinModeOf).
+    assert.deepEqual(await ok(call('POST', '/api/rooms/members/join', { room: priv }, member.session), 'başvurur'), { status: 'pending' });
+    await ok(call('POST', '/api/rooms/members/answer', { room: priv, user: member.user.id, accept: true }, listener.session), 'üye olur');
     enter(pname, member);
     enter(pname, stranger);
     await joined(pname, member);

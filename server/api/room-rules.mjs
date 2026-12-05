@@ -70,6 +70,13 @@ const STAFF_RULES = ['slowMode', 'words'];
 export const normWord = (w) => String(w).trim().toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ');
 const wordOk = (w) => w.length >= 2 && w.length <= 20 && /^[\p{L}\p{N} ]+$/u.test(w);
 
+/**
+ * How a room of `roomType` with `rules` takes members: an Özel oda's open membership is by application, since its door
+ * is for its members (and a member skips its password); else anyone would let themselves in with one call. Closed
+ * stays closed.
+ */
+export const joinModeOf = (roomType, rules) => (roomType === 'private' && rules.joinMode === 'open' ? 'apply' : rules.joinMode);
+
 /** The room's rules as stored, every field filled in (a broken stored value reads as its default). */
 export function rulesOf(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -84,9 +91,9 @@ export function rulesOf(raw) {
 /**
  * Checks a change to the rules from someone of rank `rank` (3 owner, 2 Süper Yönetici, 1 Yönetici) in a room of
  * `level` with the rules `now`; returns the rules after it. Refused (nothing changes) when a value is wrong, the
- * room's level is too low for it or the person may not change that rule.
+ * room's level is too low for it or the person may not change that rule. `roomType`: the room's type after the change.
  */
-export function applyRules(now, patch, { rank, level }) {
+export function applyRules(now, patch, { rank, level, roomType = null }) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new HttpError(400, 'Geçersiz oda ayarı');
   const keys = Object.keys(patch);
   if (!keys.length) throw new HttpError(400, 'Değişiklik yok');
@@ -101,6 +108,8 @@ export function applyRules(now, patch, { rank, level }) {
     if (ONE_OF[k]) {
       if (!ONE_OF[k].includes(v)) throw new HttpError(400, 'Geçersiz oda ayarı');
       if (k === 'micPermission' && v === 'members' && level < n.micMinLevel) throw new HttpError(403, `Mikrofon izni Lv.${n.micMinLevel} odada açılır`);
+      // An Özel oda takes members only by application (joinModeOf): saying no application is needed would be untrue.
+      if (k === 'joinMode' && v === 'open' && roomType === 'private') throw new HttpError(403, 'Özel odada üyelik başvuruyla olur; herkese açık üyelik için önce oda tipini değiştir');
       next[k] = v;
     } else if (BOOLS.includes(k)) {
       if (typeof v !== 'boolean') throw new HttpError(400, 'Geçersiz oda ayarı');

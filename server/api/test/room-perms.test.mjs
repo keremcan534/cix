@@ -1,8 +1,10 @@
 // Room staff's limits on the server (rooms.mjs), not only in the app: a kick never changes a ban someone above me gave
-// (else a Yönetici re-kicks the owner's blacklist for a minute and lifts their own).
+// (else a Yönetici re-kicks the owner's blacklist for a minute and lifts their own); and an Özel oda takes members only
+// by application, so its door (members-only, or its password) can't be opened with one call.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { joinModeOf, rulesOf } from '../room-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi();
@@ -24,6 +26,7 @@ const setAdmin = (owner, room, who, extra = {}) => call('POST', '/api/rooms/admi
 const ban = (by, room, who, minutes) => call('POST', '/api/rooms/ban', { room, user: who.user.id, minutes }, by.session);
 const banRow = async (room, who) => (await h.sql.query('SELECT until, by_user FROM room_bans WHERE room_id = $1 AND user_id = $2', [room, who.user.id])).rows[0] ?? null;
 const token = (who, room, q = '') => call('GET', `/token?room=oda-${room}${q}`, null, who.session);
+const setLevelXp = (owner, xp) => h.sql.query('UPDATE users SET room_xp = $2 WHERE id = $1', [owner.user.id, xp]);
 
 describe('Oda yasağı: üstün koyduğunu alttaki değiştiremez', () => {
   test('yönetici sahibin kara listesini kısa çıkarmayla ezip kaldıramaz; Süper Yöneticininkini de', async () => {
@@ -97,5 +100,56 @@ describe('Oda yasağı: üstün koyduğunu alttaki değiştiremez', () => {
       assert.ok(b[0] === 200 || b[0] === 403, JSON.stringify(b));
       assert.deepEqual(await banRow(room, x), { until: null, by_user: owner.user.id }, `deneme ${i}`);
     }
+  });
+});
+
+describe('Özel oda: üyelik başvuruyla', () => {
+  test('üyelik herkese açık bırakılsa da başvuru olur; şifre ve "yalnız üyeler" tek istekle aşılmaz', async () => {
+    const owner = await signUp('Özel Kapı Sahibi');
+    const stranger = await signUp('Kapıdaki');
+    await setLevelXp(owner, 25_000); // Lv.4: a password lock
+    const room = await openRoom(owner, { roomType: 'private', password: '1234' });
+    assert.equal(rulesOf((await h.sql.query('SELECT rules FROM rooms WHERE id = $1', [room])).rows[0].rules).joinMode, 'open', 'sahip üyeliğe dokunmadı');
+
+    assert.deepEqual(await ok(call('POST', '/api/rooms/members/join', { room }, stranger.session), 'katıl'), { status: 'pending' });
+    await refused(token(stranger, room), 403, /şifresi yanlış/);
+    // Every phone reads how the room takes members as it is: by application (the button says Başvur).
+    assert.equal((await ok(call('GET', `/api/room?id=${room}`, null, stranger.session), 'oda')).room.rules.joinMode, 'apply');
+    const card = await ok(call('GET', `/api/rooms/members?room=${room}`, null, owner.session), 'kart');
+    assert.deepEqual([card.joinMode, card.pending.map((p) => p.id)], ['apply', [stranger.user.id]]);
+
+    // Accepted by the owner: a member skips the password, as before.
+    await ok(call('POST', '/api/rooms/members/answer', { room, user: stranger.user.id, accept: true }, owner.session), 'onay');
+    await ok(token(stranger, room), 'üye şifresiz girer');
+
+    // Without a password: members only, and nobody becomes one alone.
+    await ok(call('POST', '/api/rooms/update', { id: room, password: null }, owner.session), 'şifre kalkar');
+    const other = await signUp('Başka Yabancı');
+    assert.deepEqual(await ok(call('POST', '/api/rooms/members/join', { room }, other.session), 'katıl'), { status: 'pending' });
+    await refused(token(other, room), 403, /yalnızca oda üyeleri/);
+  });
+
+  test('özel odada herkese açık üyelik seçilemez; oda tipi değişince seçilen geçerli olur', async () => {
+    const owner = await signUp('Özel Ayar Sahibi');
+    const room = await openRoom(owner);
+    await ok(call('POST', '/api/rooms/update', { id: room, roomType: 'private' }, owner.session), 'özel');
+    await refused(call('POST', '/api/rooms/update', { id: room, rules: { joinMode: 'open' } }, owner.session), 403, /Özel odada/);
+    await refused(call('POST', '/api/rooms/update', { id: room, roomType: 'private', rules: { joinMode: 'open' } }, owner.session), 403, /Özel odada/);
+    // Closed stays closed.
+    await ok(call('POST', '/api/rooms/update', { id: room, rules: { joinMode: 'closed' } }, owner.session), 'kapalı');
+    const late = await signUp('Geç Kalan');
+    await refused(call('POST', '/api/rooms/members/join', { room }, late.session), 403, /üye almıyor/);
+    // Back to a free room with open membership in one change: a member at once.
+    const j = await ok(call('POST', '/api/rooms/update', { id: room, roomType: 'free', rules: { joinMode: 'open' } }, owner.session), 'serbest');
+    assert.equal(j.room.rules.joinMode, 'open');
+    assert.deepEqual(await ok(call('POST', '/api/rooms/members/join', { room }, late.session), 'katıl'), { status: 'member' });
+  });
+
+  test('özel odanın üyelik kuralı tek yerde', () => {
+    assert.equal(joinModeOf('private', rulesOf({})), 'apply');
+    assert.equal(joinModeOf('private', rulesOf({ joinMode: 'apply' })), 'apply');
+    assert.equal(joinModeOf('private', rulesOf({ joinMode: 'closed' })), 'closed');
+    assert.equal(joinModeOf('free', rulesOf({})), 'open');
+    assert.equal(joinModeOf('stage', rulesOf({ joinMode: 'closed' })), 'closed');
   });
 });

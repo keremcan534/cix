@@ -17,6 +17,11 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ## 5 Aralık 2026: oda yetkileri sunucuda (eski ve yeni APK)
 
+- **Özel oda üyeliği başvuruyla:** özel odada "Üye ol" yerine "Başvur" görünür; oda sahibi ya da yöneticiler onaylayınca
+  üye olunur ve özel odaya girilir (şifreliyse üye şifresiz girer). Önceden herkes tek dokunuşla üye olup özel odanın
+  kapısını ve şifresini aşabiliyordu. Oda ayarlarında özel odanın üyelik satırı "Katılma başvurusu" görünür; "Başvuru
+  gerekmiyor" seçilirse "Özel odada üyelik başvuruyla olur; herkese açık üyelik için önce oda tipini değiştir" yazar.
+  Eski APK'da da aynı (sunucudan geliyor). Daha önce bu yolla üye olanlar üye kalır. Telefonda denenmeli.
 - **Yasaklar:** yönetici, oda sahibinin ya da Süper Yöneticinin koyduğu ve süresi dolmamış yasağı (kara liste dahil) yeniden
   "Odadan çıkar"la değiştiremez: "Odadan çıkarılamadı · Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da
   oda sahibi değiştirebilir". Önceden 1 dakikalık çıkarmayla kara listeyi kendi yasağına çevirip kaldırabiliyordu.
