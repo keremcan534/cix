@@ -121,7 +121,7 @@ export function floorHeight(area: number, small: boolean) {
 export const riseToShow = (n: number, shown: number) => (n > shown ? n : 0);
 
 /** How far the level is toward the next one (0 to 1; 1 at the top). */
-export const danceProgress =(d: Dance) => (d.next === null ? 1 : Math.min(1, Math.max(0, (d.coins - d.from) / (d.next - d.from))));
+export const danceProgress = (d: Dance) => (d.next === null ? 1 : Math.min(1, Math.max(0, (d.coins - d.from) / (d.next - d.from))));
 /** 12400 → "12.400" */
 export const danceNumber = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 export const danceGoal = (d: Dance) => (d.next === null ? 'En üst seviye' : `${danceNumber(d.coins)} / ${danceNumber(d.next)} jeton`);

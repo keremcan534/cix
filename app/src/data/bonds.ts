@@ -172,7 +172,7 @@ export function roomBondIds(members: readonly string[], mics: readonly (string |
 }
 
 /** The bond between two people, if any. */
-export const bondBetween =(list: RoomBond[], x: string | null | undefined, y: string | null | undefined) =>
+export const bondBetween = (list: RoomBond[], x: string | null | undefined, y: string | null | undefined) =>
   x && y && x !== y ? (list.find((r) => (r.a === x && r.b === y) || (r.a === y && r.b === x)) ?? null) : null;
 
 /** The mic mark between two people sitting side by side (Lv1 on: every bond). */
