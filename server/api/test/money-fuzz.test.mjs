@@ -131,13 +131,13 @@ describe('Para: aynı anda rastgele işlemler', () => {
         if (x !== u) return x;
       }
     };
-    // VIP yükseltme koruma dönemi (vip-month.mjs): on at 1.000 coins; half of them VIP 4 two days before their
+    // VIP yükseltme koruma dönemi (vip-month.mjs): on at 1.000 coins; half of them VIP 4 (keep 100.000 since 4 Dec 2026) two days before their
     // evaluation with the month's keep loaded and not moved up, so it is offered to them (once each).
     const live0 = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'canlı ayarlar');
     await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15, heart_voice_level: 0, heart_video_level: 0, family_found_min_level: 0, family_found_min_days: 0, host_weekly_bonus: { on: true, tiers: [{ from: 100, bonus: 50 }, { from: 1000, bonus: 300 }, { from: 5000, bonus: 1500 }] } }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
     for (const p of people.slice(0, 5)) {
       await q("UPDATE users SET svip_xp = 200000, vip_period_start = now() - interval '20 days', vip_eval_at = now() + interval '2 days', vip_period_level = 4, vip_first = false WHERE id = $1", [p.user.id]);
-      await q("INSERT INTO vip_points (user_id, amount, source, at) VALUES ($1, 80000, 'test', now() - interval '1 day')", [p.user.id]);
+      await q("INSERT INTO vip_points (user_id, amount, source, at) VALUES ($1, 120000, 'test', now() - interval '1 day')", [p.user.id]);
     }
     // İlişki proposals need adults with accounts 3 days old (relationship-core.mjs); so are the women's streamer days.
     await h.sql.query("UPDATE users SET birth_date = '1990-01-01', created_at = now() - interval '10 days' WHERE id = ANY($1::uuid[])", [people.map((x) => x.user.id)]);

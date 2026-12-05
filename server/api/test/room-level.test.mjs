@@ -88,13 +88,15 @@ describe('Oda seviyesi, mikrofonlar ve düzen', () => {
   });
 
   test('odadaki hediye sahibinin oda seviyesini artırır; seviye atlayınca odaya haber gider', async () => {
+    // Just under Lv.2 (5.000, owners' table of 5 Dec 2026): the 200-coin gift takes the room there.
+    await h.sql.query('UPDATE users SET room_xp = 4800 WHERE id = $1', [owner.user.id]);
     let from = lkCalls.length;
     const [st, j] = await call('POST', '/api/gifts/send', { to: owner.user.id, giftId: 'g4', count: 1, room, ref: rnd(6) }, sender.session);
     assert.equal(st, 200, j.error);
     assert.ok(await until(() => packets(from, 'room').length === 1), 'seviye atlama duyurusu gitti');
     assert.equal(packets(from, 'room')[0].room, `oda-${room}`);
     const [, one] = await call('GET', `/api/room?id=${room}`, null, member.session);
-    assert.equal(one.room.xp, 200);
+    assert.equal(one.room.xp, 5_000);
     assert.equal(one.room.level, 2);
 
     from = lkCalls.length;
@@ -103,7 +105,7 @@ describe('Oda seviyesi, mikrofonlar ve düzen', () => {
     assert.equal(packets(from, 'room').length, 0, 'seviye değişmedi, haber yok');
     // A gift outside any room raises nobody's room.
     assert.equal((await call('POST', '/api/gifts/send', { to: owner.user.id, giftId: 'g4', count: 1, ref: rnd(6) }, sender.session))[0], 200);
-    assert.equal((await call('GET', `/api/room?id=${room}`, null, member.session))[1].room.xp, 210);
+    assert.equal((await call('GET', `/api/room?id=${room}`, null, member.session))[1].room.xp, 5_010);
   });
 
   test('yönetici odayı ID ile bulur (sahibinin numarası; eski uygulamanın 8 haneli ID’si de) ve Lv. MAX yapar; kayıt düşer, odaya haber gider', async () => {
@@ -123,7 +125,7 @@ describe('Oda seviyesi, mikrofonlar ve düzen', () => {
     const from = lkCalls.length;
     const [st, j] = await call('POST', '/api/admin/users/room-level', { id: owner.user.id, level: 15 }, boss.session);
     assert.equal(st, 200, j.error);
-    assert.deepEqual(j, { level: 15, xp: 23_000 });
+    assert.deepEqual(j, { level: 15, xp: 9_306_219_727 });
     assert.ok(await until(() => packets(from, 'room').length === 1), 'odadaki telefonlara haber gitti');
     assert.equal((await call('GET', `/api/room?id=${room}`, null, member.session))[1].room.level, 15);
     const log = await h.sql.query("SELECT detail FROM sanction_audit_logs WHERE action = 'room_level' AND target_user = $1", [owner.user.id]);

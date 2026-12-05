@@ -88,7 +88,7 @@ describe('Oda moderasyon geçmişi', () => {
     const both = await Promise.all([0, 1, 2].map(() => call('POST', '/api/rooms/admin', { room: r, user: helper.user.id }, own.session)));
     assert.ok(both.every(([st]) => st === 200));
     await Promise.all([0, 1].map(() => call('POST', '/api/rooms/admin', { room: r, user: helper.user.id, super: true }, own.session)));
-    await h.sql.query('UPDATE users SET room_xp = 300 WHERE id = $1', [own.user.id]); // a Lv.3 room
+    await h.sql.query('UPDATE users SET room_xp = 10000 WHERE id = $1', [own.user.id]); // a Lv.3 room
     await ok(call('POST', '/api/rooms/update', { id: r, rules: { bossSeat: true, bossMode: 'invite' } }, own.session), 'davet modu');
     await ok(call('POST', '/api/rooms/boss', { room: r, action: 'seat', user: guest.user.id }, own.session), 'oturt');
     await ok(call('POST', '/api/rooms/boss', { room: r, action: 'seat', user: guest.user.id }, own.session), 'yine oturt (değişiklik yok)');

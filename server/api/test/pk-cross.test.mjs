@@ -239,7 +239,7 @@ describe('Oda Sahibi Merkezi', () => {
     const empty = await ok(call('GET', `/api/rooms/owner-stats?room=${a.id}`, null, a.owner.session), 'boş');
     assert.equal(empty.session, false, 'sahip odada değilken son 24 saat');
     assert.equal(empty.minutes, null);
-    assert.deepEqual([empty.visitors, empty.peak, empty.gifts.coins, empty.level, empty.nextXp], [0, 0, 0, 1, 100]);
+    assert.deepEqual([empty.visitors, empty.peak, empty.gifts.coins, empty.level, empty.nextXp], [0, 0, 0, 1, 5_000]);
     assert.equal(empty.hours.length, 10);
 
     // The owner came in 30 minutes ago; one visitor came and went, another is still here, one left before.
@@ -266,7 +266,7 @@ describe('Oda Sahibi Merkezi', () => {
     assert.deepEqual(s.gifts, { coins: 400, count: 2, senders: 1 }, 'sahibin kendi hediyesi sayılmaz');
     assert.equal(s.newMembers, 1);
     assert.equal(s.xp, 600, 'odadaki bütün hediyeler oda seviyesine');
-    assert.deepEqual([s.level, s.levelXp, s.nextXp], [4, 600, 1000]);
+    assert.deepEqual([s.level, s.levelXp, s.nextXp], [1, 0, 5_000]);
     assert.ok(s.hours.at(-1).people >= 2, 'bu saatte en az sahip ve kalan ziyaretçi');
     assert.ok(s.hours.slice(0, -1).some((x) => x.people >= 1), 'önceki saatler de sayılır');
     assert.ok(!JSON.stringify(s).includes(fan.user.id), 'kimsenin adı ya da kimliği yok');
