@@ -33,7 +33,7 @@ import { checkRelationshipGift } from './relationship-core.mjs';
 import { relationshipCatalog } from './relationships.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
-import { forgetRoomContrib } from './room-contrib.mjs';
+import { noteRoomGift } from './room-contrib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp } from './catalog.mjs';
 import { docsNow, levelsPayload, levelsRev, svipLevel, vipItemNeed } from './levels.mjs';
@@ -155,12 +155,14 @@ const PAID_GIFT_OF_REF = `SELECT g.id, g.total FROM gift_events g WHERE g.sender
 
 /**
  * Tells everyone in the room's voice connection about a paid gift. Best effort: never slows or fails the gift.
+ * `paid`: the gift event's { eventId, at (µs), from: { id, name, avatarUrl }, to, total }, which the room's Katkı boards
+ * take at once; none for a room animation, which no board counts.
  */
-export function announceGift(room, packet) {
+export function announceGift(room, packet, paid = null) {
   // Cilveli Mod (cilve.mjs): a value read just before this gift is not served again.
   forgetCilve(room);
-  // The room's Katkı board (room-contrib.mjs) is read again with this gift.
-  forgetRoomContrib(room);
+  // The room's Katkı boards (room-contrib.mjs) add this gift's coins where they are kept, instead of a new read.
+  if (paid) noteRoomGift(room, paid);
   const data = Buffer.from(JSON.stringify({ type: 'gift', ...packet })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData', room, String(e).slice(0, 200)));
 }
@@ -255,6 +257,8 @@ export const giftRoutes = {
     const total = gift.price * count;
     const label = count > 1 ? `${gift.name} ×${count}` : gift.name;
     let eventId = null;
+    // When the gift event was made (µs), for the room's Katkı boards (room-contrib.mjs noteRoomGift).
+    let eventAt = null;
     let levelUp = false;
     let boss = [];
     let guardNew = false;
@@ -309,7 +313,7 @@ export const giftRoutes = {
         );
         if (used.rows[0].n + count > cap) throw new HttpError(429, cap ? `Bugün en çok ${cap} ücretsiz hediye gönderebilirsin; yarın yine dene` : 'Ücretsiz hediye şu an gönderilemiyor');
       }
-      const g = await c.query('INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [
+      const g = await c.query('INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, (extract(epoch FROM created_at) * 1000000)::bigint AS at_us', [
         u.id,
         to,
         gift.id,
@@ -321,6 +325,7 @@ export const giftRoutes = {
         b.ref,
       ]);
       eventId = Number(g.rows[0].id);
+      eventAt = Number(g.rows[0].at_us);
       // Profil izleri: a mark left or cleaned; refused (nothing moves) for someone who refuses marks; a plain gift (the
       // answer's markNote says so) while they show a mark of another kind.
       const did = await markGift(c, { gift, from: u.id, to, eventId, s });
@@ -376,7 +381,10 @@ export const giftRoutes = {
     if (!out.replay && xpOwner) levelUp = await addHeldRoomXp(xpOwner, [eventId]);
     // In a room the recipient sees it on stage; elsewhere (profile, chat) they get a notification.
     const lkRoom = liveKitRoom(room);
-    if (!out.replay && eventId !== null && lkRoom) announceGift(lkRoom, { giftId: gift.id, count, from: u.id, to, eventId, ...(mark && { mark }), ...(dance && { dance: { ...dance.dance, up: dance.up } }) });
+    if (!out.replay && eventId !== null && lkRoom) {
+      const packet = { giftId: gift.id, count, from: u.id, to, eventId, ...(mark && { mark }), ...(dance && { dance: { ...dance.dance, up: dance.up } }) };
+      announceGift(lkRoom, packet, { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total });
+    }
     // A mark left or cleaned from a profile or a chat: the rooms they sit in redraw their face.
     if (!out.replay && mark && !lkRoom) void announceMarks(to).catch(() => {});
     // A new room level: the room's phones read the room again (more mics from Lv.8 on).

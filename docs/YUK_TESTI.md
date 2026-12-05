@@ -115,6 +115,23 @@ bir dolu oda ya da daha fazla kullanıcı, uygulamayla birlikte sesi de bozar (y
    - Önceden bu süre dolduğu anda gelen yüzlerce isteğin her biri ses sunucusuna ayrı ayrı soruyordu. Artık hepsi aynı
      okumayı paylaşıyor.
 
+## Oda katkı panosu (5 Aralık 2026)
+
+Odadaki herkesin telefonu odanın Cömertlik/Yankı panosunu okuyor (üst şerit ve açık pano, hediyelerden sonra).
+Pano 10 saniye tutuluyordu ama odadaki her hediye onu atıyordu; kalabalık bir odada bu, her hediyede günün (ya da
+haftanın) bütün hediyelerinin iki kez (iki taraf) yeniden toplanması demekti. Bir günde 19 bin hediyesi olan bir
+odada bir toplama 21–34 ms, haftalık panoda (163 bin hediye) 130–165 ms sürüyor (4,7 milyon hediyelik deneme
+veritabanı). Artık ödenen hediye tutulan panoya hemen ekleniyor (`room-contrib.mjs` `noteRoomGift`); pano yalnız süresi
+dolunca, dönem bitince ya da adı bilinmeyen biri ilk 50'ye girecekse yeniden okunuyor.
+
+Ölçüm (bugün 20 bin hediyesi olan bir oda, 20 saniye: yarım saniyede bir hediye, 50 ms'de bir üst şerit okuması,
+her hediyeden sonra 5 açık pano; makine başka işlerle yüklüyken, ikisi aynı koşulda):
+
+| Sürüm | Hediye | Pano toplaması | Okunan hediye satırı | Okuma süresi (yarısı / 100'de 95'i / en kötü) |
+| --- | --- | --- | --- | --- |
+| Önce | 40 | 82 | 1,64 milyon | 44,7 ms / 495 ms / 849 ms |
+| Sonra | 40 | 7 | 140 bin | 6,6 ms / 31 ms / 107 ms |
+
 ## Bir odanın hediyeleri (20 Kasım 2026, Güncelleme 7 incelemesi)
 
 Güncelleme 7'nin ilk halinde odadaki her ücretli hediye, oda sahibinin hesap satırını en başta kilitliyordu (oda XP'si
