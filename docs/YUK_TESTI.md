@@ -264,6 +264,10 @@ sorguları ayrıca ölçüldü:
 
 - Bu 61 sorgu "her çağrıda planla" diye işaretlendi (`PLAN_PER_CALL`): onlar için her şey bu değişiklikten önceki
   gibi. 5'i bu turdaki başka düzeltmelerle zaten yeniden yazılmıştı. Bir test işaretlerin kalktığını yakalar.
+- Turun bütün düzeltmelerinden sonra yeni ya da değişen 342 sorgu yeniden ölçüldü: biri daha işaretlendi (bir
+  hayranın bir yayıncıya son hediyesi). Oda listesi yalnız 3.000 kişiyi engellemiş bir hesapta yavaşlıyor (26 yerine
+  88 ms); gerçekte kullanıcıların %99'u en çok 4 kişiyi engelliyor. Her telefon listeyi 6 saniyede bir okuduğu için
+  her çağrıda planlamak herkese pahalıya gelirdi; oda listesi saklanan planla bırakıldı.
 - Ölçüm sırasında birkaç düzeltmede ayrı ayrı görülen bir şey de giderildi: Postgres pahalı görünen bir sorguyu her
   çalıştırmada derliyordu (JIT) ve bu, sorgu başına 1–3 saniyeye mal oluyordu. API bağlantılarında kapalı (`PG_JIT=1`
   açar).

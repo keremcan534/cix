@@ -27,7 +27,7 @@
 // (Keşfet's men-see-women rule, 1v1 matching and who pays there, the agency streamer rule) and stops it going out to
 // other people (core.mjs profileOf, moments, families). Everything here goes with the account (social.mjs
 // eraseAccount; the album files with media.mjs removeUserFiles). Someone who blocked me can't be read.
-import { HttpError, anyId, auth, db, env, idsValue, int, limit, publicText, readJson, subActive, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, anyId, auth, db, env, idsValue, int, limit, publicText, readJson, subActive, tx, userId } from './core.mjs';
 import { GIFTS } from './catalog.mjs';
 import { charmLevel, hasPerk, levelsRev, wealthLevel } from './levels.mjs';
 import { NOT_SUSPENDED, rankTierOf } from './rank-privileges.mjs';
@@ -279,7 +279,7 @@ async function receivedGifts(id, viewer = null) {
 }
 /** The newest gift (ms) `viewer` gave `id` since `after` (ms), or null: a probe of their own recent gifts. */
 async function receivedSince(id, viewer, after) {
-  const r = await db.query('SELECT max(created_at) AS last FROM gift_events WHERE sender = $1 AND created_at > $2 AND recipient = $3', [viewer, new Date(after), id]);
+  const r = await db.query(`${PLAN_PER_CALL} SELECT max(created_at) AS last FROM gift_events WHERE sender = $1 AND created_at > $2 AND recipient = $3`, [viewer, new Date(after), id]);
   return r.rows[0].last ? r.rows[0].last.getTime() : null;
 }
 /** Starts counting `id`'s received gifts, kept once read; `from`: what the count is known to hold (receivedKept). */

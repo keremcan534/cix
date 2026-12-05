@@ -35,6 +35,8 @@ const MARKED = {
     '`${PLAN_PER_CALL} SELECT id, channel, amount, remaining, lock_hours, purchase_id, transfer_id, source_lot, source_user, ref, created_at FROM coin_lots WHERE user_id = $1',
     '`${PLAN_PER_CALL} SELECT id, actor, action, target, detail, ip, created_at FROM audit_events WHERE target = $1 OR actor = $1',
   ],
+  // Measured after the round's fixes (a big fan's gifts to one host: 0.3 ms planned per call, 7 ms kept).
+  'profiles.mjs': ['`${PLAN_PER_CALL} SELECT max(created_at) AS last FROM gift_events WHERE sender = $1 AND created_at > $2 AND recipient = $3`'],
   'my-data.mjs': [
     '`${PLAN_PER_CALL} SELECT u.id, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.followee WHERE f.follower = $1',
     '`${PLAN_PER_CALL} SELECT u.id, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.follower WHERE f.followee = $1',
