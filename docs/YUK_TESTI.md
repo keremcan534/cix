@@ -82,6 +82,11 @@ oturan birkaç bin kişinin uygulama yüküne yakın.
 - **Oda değişince gelen ani yük:** Bir oda seviye atladığında, ya da düzeni, etkinliği veya müziği değiştiğinde, içindeki
   bütün telefonlar odayı aynı anda yeniden okuyor. 500 kullanıcının yükü üstüne 200 telefon 1,2 saniyede okudu
   (önce 1,4 saniye). Bu sorun değil. 4 çekirdekte çok daha kısa sürer.
+  - **Patron koltuğu (5 Aralık 2026):** koltuktakinin her hediyesi de (süreyi uzatır) bu okumayı başlatıyordu, hızlı bir
+    komboda saniyede 10'a kadar: 200 kişilik odada 20 hediyelik kombo 12.000 istek. Artık bir oda en çok 3 saniyede bir
+    yeniden okunur (`ROOM_PACKET_MS`): ilk değişiklik hemen, arada gelenler pencerenin sonunda tek seferde. Testte 12
+    hediyelik kombo 12 yerine 2 paket. Süren bir kombo yine 3 saniyede bir okuma demek (200 kişilik odada saniyede
+    yaklaşık 200 istek); yük testi bu sürümle tekrarlanmadı (bir okumanın maliyeti değişmedi, sayısı azaldı).
 
 ### İkisi birlikte (bugünkü canlı sunucu gibi)
 
@@ -109,6 +114,23 @@ bir dolu oda ya da daha fazla kullanıcı, uygulamayla birlikte sesi de bozar (y
    - Oda listesi ve oda sayfası, kişi sayısını ses sunucusundan 10 saniyede bir okuyor.
    - Önceden bu süre dolduğu anda gelen yüzlerce isteğin her biri ses sunucusuna ayrı ayrı soruyordu. Artık hepsi aynı
      okumayı paylaşıyor.
+
+## Oda katkı panosu (5 Aralık 2026)
+
+Odadaki herkesin telefonu odanın Cömertlik/Yankı panosunu okuyor (üst şerit ve açık pano, hediyelerden sonra).
+Pano 10 saniye tutuluyordu ama odadaki her hediye onu atıyordu; kalabalık bir odada bu, her hediyede günün (ya da
+haftanın) bütün hediyelerinin iki kez (iki taraf) yeniden toplanması demekti. Bir günde 19 bin hediyesi olan bir
+odada bir toplama 21–34 ms, haftalık panoda (163 bin hediye) 130–165 ms sürüyor (4,7 milyon hediyelik deneme
+veritabanı). Artık ödenen hediye tutulan panoya hemen ekleniyor (`room-contrib.mjs` `noteRoomGift`); pano yalnız süresi
+dolunca, dönem bitince ya da adı bilinmeyen biri ilk 50'ye girecekse yeniden okunuyor.
+
+Ölçüm (bugün 20 bin hediyesi olan bir oda, 20 saniye: yarım saniyede bir hediye, 50 ms'de bir üst şerit okuması,
+her hediyeden sonra 5 açık pano; makine başka işlerle yüklüyken, ikisi aynı koşulda):
+
+| Sürüm | Hediye | Pano toplaması | Okunan hediye satırı | Okuma süresi (yarısı / 100'de 95'i / en kötü) |
+| --- | --- | --- | --- | --- |
+| Önce | 40 | 82 | 1,64 milyon | 44,7 ms / 495 ms / 849 ms |
+| Sonra | 40 | 7 | 140 bin | 6,6 ms / 31 ms / 107 ms |
 
 ## Bir odanın hediyeleri (20 Kasım 2026, Güncelleme 7 incelemesi)
 
@@ -199,6 +221,121 @@ Bu makinede ölçüldü (Windows, yerel Postgres, API tek süreç, hız sınırl
 - Betik ilk çalıştırmada iki şeyde düzeltildi: cihaz anahtarı 32 karakterden kısaydı; hız sınırının yükseltilmesi gerekiyordu
   (aşağıdaki komut).
 
+## Hazır sorgular (5 Aralık 2026)
+
+Bu makinede ölçüldü (`scenario-load.mjs`: 150, sonra 300 çok aktif kullanıcı, her biri ortalama 2,5 saniyede bir istek;
+her aşama 60 saniye; Postgres'in kendi sayaçları ve işlemci süresi).
+
+- **Bulunan:** Veritabanının işinin çoğu sorguları çalıştırmak değil, her seferinde yeniden planlamaktı. Aynı testte
+  planlama 28 saniye, çalıştırma yaklaşık 10 saniye sürdü. Her istekte çalışan giriş ve ceza kontrolü bile planlamayla 3–6 kat pahalıydı.
+- **Yapılan:** Sık çalışan sorgular her veritabanı bağlantısında bir kez hazırlanıyor, planları saklanıyor
+  (`server/api/core.mjs`). Tek kişilik okumalar (profil, kart, gizlilik, Cömertlik puanı) planı saklanacak biçimde
+  yazıldı.
+
+| Aynı test | Önce | Sonra |
+| --- | --- | --- |
+| Veritabanının işlemci süresi | 60 sn | 22 sn (%64 az) |
+| Planlama | 28 sn | 2 sn |
+| 300 kullanıcıda yanıt süresi (yarısı / 100'de 95'i / 100'de 99'u) | 7 / 16 / 21 ms | 4 / 11 / 18 ms |
+| API belleği | 186 MB | 159 MB |
+
+- Yanıt süreleri makine boşken ölçüldü. Sonraki ölçümde makinede başka işler de vardı; işlemci süresi yine aynı
+  çıktı, yanıt süreleri o yüzden karşılaştırılmadı.
+- Her veritabanı bağlantısı birkaç MB fazla bellek tutuyor (10 bağlantıda toplam ~45 MB). 6 GB'lık makinede sorun değil.
+- Beklenmedik bir sorunda `.env` dosyasına `PG_PREPARE=0` yazılıp API yeniden başlatılır; her şey eskisi gibi çalışır.
+- Kalan en pahalı okumalar: oda listesi (30 odada ~1 ms) ve mesaj kutusu (~1 ms). Şimdilik sorun değil.
+
+## Ban kontrolü (5 Aralık 2026)
+
+- **Bulunan:** Her istekte çalışan ban kontrolü (hesap banı ve cihaz banı), verilmiş bütün cezaları baştan sona
+  okuyordu. Cezalar hiç silinmiyor, süresi biten susturmalar da kayıtta kalıyor; telefonların hemen hepsi cihazını
+  bildirdiği için bu okuma her istekte oluyordu. Aylarca oda yönetimi birikince her istek ağırlaşacaktı: 208 bin cezalık
+  bir denemede kontrol başına yaklaşık 600 sayfa okunuyor, 4–8 ms sürüyordu. Girişsiz `POST /api/devices/check` de
+  aynı okumayı yaptırıyordu.
+- **Yapılan:** Kontrol ikiye bölündü: hesabın banı ve cihazın banı ayrı ayrı, doğrudan aranıyor (`server/api/core.mjs`
+  `liveBan`). Aynı denemede 5–12 sayfa, 0,1–0,2 ms; ceza sayısı arttıkça da artmıyor. Cevap aynı, uygulamada değişen
+  bir şey yok.
+
+## Anlar › Önerilen (5 Aralık 2026)
+
+- **Bulunan:** Uygulama Anlar'ı Önerilen sekmesinde açıyor. Bu sekme her açılışta, her okuyan için son 7 günün bütün
+  anlarının beğeni ve yorumlarını baştan sayıyordu. Tablo her gün büyüdüğü için iş de büyüyordu.
+- **Yapılan:** Sıra herkes için bir kez hesaplanıyor ve Sıralama panoları gibi 30 saniye saklanıyor
+  (`RANKINGS_CACHE_MS`, `server/api/moments.mjs`). Her okuyan bu sıradan kendi sayfasını alıyor; engeli, silinen an ve
+  banlanan yazar o anda düşüyor. Son 7 günün anları için bir dizin eklendi (göç 223).
+- Bir beğeni, yorum ya da yeni an Önerilen'in sırasına en geç 30 saniyede yansır; kartlardaki sayılar her açılışta
+  güncel.
+
+Ölçüm: deneme verisi (300 bin an, son 7 günde 17,5 bin; 1,5 milyon beğeni, 150 bin yorum), bu makinede, makine başka
+işlerle çok yüklüyken. Rakamlar o yüzden yüksek; önce ile sonra arasındaki fark doğru.
+
+| Aynı veri | Önce | Sonra |
+| --- | --- | --- |
+| Önerilen açılışı, bütün istek (yarısı) | 2,8 sn | 0,08 sn |
+| Önerilen, bir konu seçili (yarısı) | 2,6 sn | 0,03 sn |
+| Veritabanında okuyan başına iş | 1,2–2,3 sn (Postgres'in derleyicisi açıkken 3–5 sn) | ~2 ms |
+| Sıralamanın kendisi (30 saniyede bir, konu başına) | her açılışta | 0,2–0,9 sn |
+| Karşılaştırma: Son sekmesi | 0,03 sn | 0,03 sn |
+
+## Oda listesi ve susturmalar: büyüyen tablolar (5 Aralık 2026)
+
+Yük testi 30 odayla ve boş tablolarla çalışıyordu; bu iki sorun ancak gerçek bir yılın verisiyle görünür. Bu makinede,
+ayrı bir veritabanında ölçüldü: 30 bin kişi, 2.000 açık oda, 133 bin mağaza eşyası (100 bini süresiz), 154 bin yaptırım
+(çoğu süresi bitmiş susturma).
+
+- **Bulunan:**
+  - **Oda listesi** (Odalar sekmesi açık her telefon 6 saniyede bir okur), her oda için "sahibi bu arka planı süresiz
+    aldı mı" diye soruyordu. Oda çok olunca veritabanı bunu her okumada herkesin bütün süresiz eşyalarını (çerçeve,
+    giriş, araç, ödüller) baştan okuyarak cevaplıyordu. Verilen her eşyayla büyüyen bir iş.
+  - **Odanın susturma listesi** (oda sahibinin ve yöneticilerin telefonu dakikada bir okur) ve dakikada bir çalışan iki
+    tarama (süresi biten susturmalar, yeni hesap banları), bütün yaptırım tablosunu baştan okuyordu. Süresi biten
+    susturma tabloda kalıyor; tablo hep büyüyor.
+  - Her istekte yapılan ban kontrolü de cihaz banlarını ararken aynı tablonun büyük bir dizinini baştan okuyordu.
+- **Yapılan:** Oda listesindeki soru oda başına tek bir dizin okumasına çevrildi (`rooms.mjs`). Yaptırım tablosuna üç
+  dizin eklendi (`225_sanction_reads`): oda ve bitiş, bitiş, tür ve başlangıç. Ban kontrolü de bunlardan birini kullanıyor.
+- Görünen hiçbir şey değişmedi: telefonlar, panel ve eski APK'lar aynı cevapları alır.
+
+| Veritabanında, bir okuma | Önce | Sonra |
+| --- | --- | --- |
+| Oda listesi (2.000 açık odada ilk 100) | 200–300 ms | 106–144 ms |
+| Odanın susturma listesi (6.000 eski susturması olan oda) | 46–69 ms | 0,15 ms |
+| Ban kontrolü (her istekte) | 7–38 ms | 0,06 ms |
+| Süresi biten susturma taraması (dakikada bir) | 44–57 ms | 0,03 ms |
+| Yeni ban taraması (dakikada bir) | 43 ms | 0,04 ms |
+
+- Makinede aynı anda başka işler de çalışıyordu (4 çekirdekte yük 25); sayılar yalnız önce/sonra karşılaştırması
+  içindir, boş makinede hepsi birkaç kat kısa sürer. API'nin içinden, istekler arka arkaya: oda listesi yarısı
+  196–220 ms → 147–156 ms, susturma listesi 66 ms → 17 ms.
+- **Kalan:** Oda listesinin geri kalanı (her açık odadaki kişileri saymak, sıralamak) açık oda sayısıyla büyür; 2.000
+  odada hâlâ pahalı. Açık oda sayısı yüzleri geçince liste kısa bir önbelleğe ya da özet tabloya alınmalı (Claude).
+- Yük testi (`scenario-load.mjs`) bu değişiklikle tekrarlanmadı: makine paylaşımlıydı. Boş bir makinede, çok odayla
+  (`--rooms 500`) tekrarlanmalı.
+
+## Otomatik mesaj eşleştirmesi (5 Aralık 2026)
+
+Eşleştirme dakikada bir çalışır ([`OTOMATIK_MESAJ.md`](OTOMATIK_MESAJ.md)). Sırası gelen yayıncılara aday erkek
+ararken son 24 saatte uygulamaya girmiş **her erkeği tek tek** denetliyordu (yayıncı mı, otomatik mesaj alıyor mu, az
+önce mesaj almış mı, şu an sohbette mi), sonra en iyi 500'ü seçiyordu. Üstüne Postgres bu denetimleri her seferinde
+önce derliyordu (JIT); derleme okumanın kendisinden uzun sürüyordu.
+
+Bu makinede ölçüldü: ayrı bir deneme veritabanı; 200.000 hesap, günde 55.000 kişi (37.000 erkek), 5.000 çevrimiçi,
+2 milyon mesaj, bir aylık otomatik mesaj. Makinede başka işler de vardı, bu yüzden süre değil veritabanının okuma
+başına işlemci süresi karşılaştırıldı.
+
+| Okuma (dakikada bir) | Önce | Sonra |
+| --- | --- | --- |
+| Aday erkekler | 2,9 sn (derlemesiz 1,4 sn) | 0,1–0,2 sn |
+| Ücretsiz başlangıç için kadınlar | 2,1 sn | 0,5 sn |
+| Sırası gelen yayıncılar | 0,2 sn | 0,05 sn |
+
+- **Ne değişti:** Erkekler önce sıraya giriyor (çevrimiçi olanlar, sonra en yeni hesap), denetim bu sırayla yalnız 500
+  kişi bulunana kadar sürüyor. Bu üç okuma derlemesiz çalışıyor. Seçilen kişiler aynı: deneme verisinde eski ve yeni
+  okuma aynı 500 kişiyi aynı sırayla verdi.
+- **Erken dönem:** Otomatik mesaj tablosu küçükken eski okuma, her erkek için son saatlerin bütün gönderimlerine tek
+  tek bakıyordu (bir okumada 19 milyon karşılaştırma, derlemesiz 1,8 sn). Yeni okumada bu yok (0,2 sn).
+- **Kalan:** Ücretsiz başlangıç için kadınlar okuması, rastgele seçim yaptığı için son 24 saatin bütün kadınlarına hâlâ
+  bakıyor. Kullanıcı artınca aynı yolla küçültülebilir.
+- Tekrar ölçmek için `auto-chat-load.mjs` (aşağıda).
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**
@@ -213,6 +350,8 @@ Bu makinede ölçüldü (Windows, yerel Postgres, API tek süreç, hız sınırl
   taşınır ([`DENETIM.md`](DENETIM.md) Kritik 2).
 - **Sıralamanın günlük toplamı (Claude):** Ayda milyonlarca hediye olunca, sıralama tek tek hediyelerden değil, günlük
   toplamlardan okunmalı.
+- **Anlar'ın sayaçları (Claude):** Haftada on binlerce an olunca Önerilen'in 30 saniyelik sıralaması da pahalanır
+  (17,5 bin anda 0,2–0,9 sn). O zaman her anın beğeni ve yorum sayısı kendi satırında tutulmalı.
 - **Hız sınırları:**
   - IP başına dakikada 600 istek ve 20 giriş sınırı var.
   - Aynı internet bağlantısını paylaşan kişiler (yurt, kafe, bazı mobil operatörler) birlikte sayılır. Bu sınır
@@ -233,6 +372,7 @@ ve sunucuyu bilerek doldurur.
 | `livekit-load.py` | Oda başına N konuşan ve M dinleyen oluşturur. Ses sunucusunun işlemci ve bellek kullanımını, her dinleyiciye ulaşan sesi ve kaybı yazar. |
 | `api-load.mjs` | Sanal kullanıcılarla API'yi kademe kademe yükler. Her kademede gecikmeyi, hataları ve API ile veritabanının işlemci kullanımını yazar. `--burst` ile odanın aynı anda yeniden okunmasını da dener. |
 | `room-gifts.mjs` | Tek bir odada çok kişinin aynı anda hediye göndermesi: `--senders` kişi, her biri başka birine `--gifts` hediye, `--rounds` tur. Her turun süresini, saniyede kaç hediye geçtiğini, gecikmeyi ve hataları yazar. Odadaki hediye yolunu değiştiren her işten sonra, önceki sürümle karşılaştırarak çalıştırılır. |
+| `auto-chat-load.mjs` | Otomatik mesaj eşleştirmesi: kendi deneme veritabanını (`similar_…_load`) kalabalık bir günün kişileriyle doldurur (`--users`, günde `--day`, çevrimiçi `--online`), aday erkekler okumasının ve bütün eşleştirme turlarının süresini yazar. Kendi API'sini açar, başka veritabanına dokunmaz. Eşleştirmeyi değiştiren her işten sonra çalıştırılır. |
 
 Örnek (sunucu çekirdek 0'da, yükü veren araçlar 1–3'te):
 
@@ -241,7 +381,8 @@ server/infra/loadtest/build-tools.sh ./tools
 taskset -c 0 ./tools/livekit-server --config livekit.yaml &        # keys: yuk: <secret>
 LK=./tools/lk LIVEKIT_API_KEY=yuk LIVEKIT_API_SECRET=<secret> python3 server/infra/loadtest/livekit-load.py oda 3 200 1 60
 
-# API: ALLOW_DEV_AUTH=1 ALLOW_TEST_TOPUP=1, hız sınırları yüksek (RATE_IP, RATE_AUTH, RATE_ALL), çekirdek 0'da
+# API: ALLOW_DEV_AUTH=1 ALLOW_TEST_TOPUP=1 ROOM_OPEN_GATE=0 (yeni hesaplar oda açabilsin), hız sınırları yüksek
+# (RATE_IP, RATE_AUTH, RATE_ALL), çekirdek 0'da
 taskset -c 1-3 node server/infra/loadtest/api-load.mjs --base http://127.0.0.1:7890 --stages 250,500,750,1000 \
   --seconds 45 --burst 200 --api-pid <API süreci>
 
@@ -250,4 +391,8 @@ node server/infra/loadtest/rel-load.mjs --base http://127.0.0.1:7890 --stages 50
 
 # Bir odanın hediyeleri (aynı API, TEST_TOPUP_DAILY yüksek)
 taskset -c 1-3 node server/infra/loadtest/room-gifts.mjs --base http://127.0.0.1:7890 --senders 30 --gifts 15 --rounds 4
+
+# Otomatik mesaj eşleştirmesi (kendi veritabanı ve API'si; ilk doldurma birkaç dakika)
+PGHOST=127.0.0.1 POSTGRES_USER=postgres POSTGRES_PASSWORD=<şifre> node server/infra/loadtest/auto-chat-load.mjs \
+  --users 200000 --day 55000 --online 5000 --runs 3 --rounds 3
 ```

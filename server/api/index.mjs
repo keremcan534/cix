@@ -40,7 +40,7 @@ import { alertRoutes, warningCodes } from './alerts.mjs';
 import { serverLoadRoutes, startServerLoad, stopServerLoad } from './server-load.mjs';
 import { CONFIG_CACHE, configRoutes, gate } from './features.mjs';
 import { agencyRoutes } from './agency.mjs';
-import { agencyAdminRoutes } from './agency-admin.mjs';
+import { agencyAdminRoutes, startAgencyJobs } from './agency-admin.mjs';
 import { agencyLevelRoutes } from './agency-levels.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
@@ -692,6 +692,8 @@ startDecorSweep();
 startEventSweep();
 startBossSweep();
 startRoomXpSweep();
+// Ajans işi (agency-admin.mjs runJobs): commissions, periods, levels, transfers; after the migrations.
+startAgencyJobs();
 startStaffSweep();
 startCustomGifts();
 startEmoji();

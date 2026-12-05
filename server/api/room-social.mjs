@@ -29,7 +29,7 @@ import { rulesOf } from './room-rules.mjs';
 // room-follow.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { openNoticesFor } from './room-follow.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
-import { ROOM_SELECT, liveKitName, pushRoomMeta, rankOf, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
+import { ROOM_SELECT, inTurn, liveKitName, pushRoomMeta, rankOf, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
 
 /** How long a mic invite waits for its answer, and how soon the same person can be invited again. */
 export const INVITE_TTL_MS = 30_000;
@@ -363,39 +363,44 @@ export const roomSocialRoutes = {
     if (seat === null) throw new HttpError(400, 'Geçersiz koltuk');
     if (!env.LIVEKIT_API_URL) throw new HttpError(503, 'Ses sunucusu şu an bağlı değil');
     const name = liveKitName(room.id);
-    let people;
-    try {
-      people = await voiceParticipants(name);
-    } catch (e) {
-      console.error('livekit ListParticipants', name, String(e).slice(0, 200));
-      throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
-    }
-    const mine = people.find((p) => p.identity === me.id);
-    if (!mine) {
-      await settleInvite(inv.id, 'cancelled', 'Kişi odada değil');
-      throw new HttpError(409, 'Odada değilsin.');
-    }
-    if (mine.seat !== null) {
-      await settleInvite(inv.id, 'cancelled', 'Zaten mikrofonda');
-      throw new HttpError(409, 'Zaten mikrofondasın.');
-    }
-    if ((room.locked_seats ?? []).map(Number).includes(seat) || people.some((p) => p.seat === seat)) {
-      await settleInvite(inv.id, 'failed', 'Boş mikrofon kalmadı');
-      throw new HttpError(409, 'Bu mikrofon doldu; mikrofona geçilemedi.');
-    }
-    let done;
-    try {
-      // A seat-bound connection (live.mjs writeSeat) gets the right to speak with the mic.
-      done = await writeSeat(name, me.id, seat, mine);
-    } catch (e) {
-      console.error('livekit UpdateParticipant', name, String(e).slice(0, 200));
-      throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
-    }
-    if (!done) {
-      await settleInvite(inv.id, 'cancelled', 'Kişi odada değil');
-      throw new HttpError(409, 'Odada değilsin.');
-    }
-    await settleInvite(inv.id, 'accepted', '', seat);
+    // In the room's seat turn (rooms.mjs inTurn), with mics taken, moved and given from the queue: the mic is still
+    // free when it is written, so two people can't both sit on it.
+    await inTurn(room.id, async () => {
+      let people;
+      try {
+        people = await voiceParticipants(name);
+      } catch (e) {
+        console.error('livekit ListParticipants', name, String(e).slice(0, 200));
+        throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
+      }
+      const mine = people.find((p) => p.identity === me.id);
+      if (!mine) {
+        await settleInvite(inv.id, 'cancelled', 'Kişi odada değil');
+        throw new HttpError(409, 'Odada değilsin.');
+      }
+      if (mine.seat !== null) {
+        await settleInvite(inv.id, 'cancelled', 'Zaten mikrofonda');
+        throw new HttpError(409, 'Zaten mikrofondasın.');
+      }
+      if ((room.locked_seats ?? []).map(Number).includes(seat) || people.some((p) => p.seat === seat)) {
+        await settleInvite(inv.id, 'failed', 'Boş mikrofon kalmadı');
+        throw new HttpError(409, 'Bu mikrofon doldu; mikrofona geçilemedi.');
+      }
+      let done;
+      try {
+        // A seat-bound connection (live.mjs writeSeat) gets the right to speak with the mic.
+        done = await writeSeat(name, me.id, seat, mine);
+      } catch (e) {
+        console.error('livekit UpdateParticipant', name, String(e).slice(0, 200));
+        throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
+      }
+      if (!done) {
+        await settleInvite(inv.id, 'cancelled', 'Kişi odada değil');
+        throw new HttpError(409, 'Odada değilsin.');
+      }
+      // Still in the turn: a second tap on the same invite finds it answered.
+      await settleInvite(inv.id, 'accepted', '', seat);
+    });
     // On a mic now: no longer waiting in the mic queue.
     if ((await db.query('DELETE FROM room_mic_queue WHERE room_id = $1 AND user_id = $2', [room.id, me.id])).rowCount) await pushRoomMeta(room.id);
     return { invite: inviteView(await inviteRow(inv.id)) };

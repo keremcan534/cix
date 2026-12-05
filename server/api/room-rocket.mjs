@@ -24,14 +24,14 @@ import crypto from 'node:crypto';
 
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
 import { SHOP, SHOP_PAUSED } from './catalog.mjs';
-import { addVideoTable, canConvert, canSvga, kickJobs, videoOf } from './custom-gifts.mjs';
+import { canConvert, canSvga, kickJobs, videoOf } from './custom-gifts.mjs';
 import { grantInTx } from './economy.mjs';
-import { FX_PATH } from './fx.mjs';
-import { keyOf, removeFiles, sendFile } from './media.mjs';
+import { removeFiles } from './media.mjs';
 import { roomPacket } from './live.mjs';
 import { panelDetail } from './panel.mjs';
 import { notify } from './push.mjs';
 import { systemNotice } from './system-notices.mjs';
+import { refreshRocketVideos, videosView } from './room-rocket-videos.mjs';
 import { DEFAULT_ROCKET, PRIZE_ITEM_KINDS, ROCKET_LIMITS, checkRocket, isRocketError, levelEnds, levelsFull, prizeSlots, rankWinners, splitFuel } from './room-rocket-rules.mjs';
 // rooms.mjs reaches this file through gifts.mjs; its functions are only used inside handlers, after both have loaded.
 import { liveKitName } from './rooms.mjs';
@@ -90,36 +90,8 @@ const prizeView = (p) =>
 /** A prize in a sentence: "750 jeton", "Neon Halka (3 gün)". */
 const prizeText = (p) => (p.kind === 'coins' ? `${fmt(p.amount)} jeton` : `${itemName(p.sku)} (${p.days} gün)`);
 
-// --- The launch videos (the panel's, one a level) ------------------------------------------------------------------
-let videos = { rev: 0, rows: new Map() };
-/** Reads the five rows again. */
-export async function refreshRocketVideos(q = db) {
-  const r = await q.query('SELECT * FROM room_rocket_videos');
-  videos = { rev: r.rows.reduce((m, x) => Math.max(m, Number(x.rev)), 0), rows: new Map(r.rows.map((x) => [x.id, x])) };
-}
-addVideoTable({ table: 'room_rocket_videos', rev: 'room_rocket_video_rev', what: 'rocket', refresh: () => refreshRocketVideos() });
-/** Added to the catalog's `v`: a new video makes the phones read the catalog again. */
-export const rocketVideosRev = () => videos.rev;
-/** The catalog's `fx` rows: an older app's filter refuses the /r/ address, so it never downloads one. */
-export const rocketFx = () =>
-  [...videos.rows.values()].filter((x) => x.video_url).map((x) => ({ kind: 'entry', id: x.id, url: `${FX_PATH}r/${x.id}.mp4?v=${x.video_v}`, bytes: Number(x.video_bytes), ms: Number(x.video_ms ?? 0) }));
-/** GET or HEAD /api/fx/r/rocket-<level>.mp4. */
-export async function sendRocketFx(req, res, name) {
-  const m = /^(rocket-[1-5])\.mp4$/.exec(name);
-  const key = m && videos.rows.get(m[1])?.video_url ? keyOf(videos.rows.get(m[1]).video_url) : null;
-  if (!key) return void res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Bulunamadı');
-  await sendFile(req, res, key);
-}
-/** The five levels as the panel shows them. */
-const videosView = () =>
-  [1, 2, 3, 4, 5].map((level) => {
-    const x = videos.rows.get(`rocket-${level}`);
-    return {
-      level,
-      video: x?.video_url ? { url: `${FX_PATH}r/${x.id}.mp4?v=${x.video_v}`, bytes: Number(x.video_bytes), ms: Number(x.video_ms ?? 0) } : null,
-      job: x?.job_status ? { status: x.job_status, error: x.job_error ?? null } : null,
-    };
-  });
+// --- The launch videos (the panel's, one a level): room-rocket-videos.mjs ----------------------------------------
+export { rocketFx, sendRocketFx } from './room-rocket-videos.mjs';
 
 // --- Fuel (inside the gift's transaction) -----------------------------------------------------------------------
 /**
@@ -315,17 +287,33 @@ export function stopRocketSweep() {
 }
 
 // --- The phones' view -------------------------------------------------------------------------------------------
+/** room id → { at, value: the read's promise }: kept from the moment the read starts, so dropping it drops that read too. */
 const states = new Map();
 const userOf = (x) => ({ id: x.user_id, name: x.name, avatarUrl: x.avatar_url ?? null });
 
+/** A paid gift in the room (gifts.mjs announceGift, after its commit): the phones read 1.2 s later and must see it. */
+export const forgetRocket = (room) => void states.delete(String(room ?? '').replace(/^oda-/, ''));
+
 /**
- * A room's rocket today as everyone in it sees it (kept STATE_MS): each level's goal, how much of it is filled,
- * whether it launched, its prizes (a launched level's as they were at its launch) and its top three; the last
- * launch's winners. null when there is no such room.
+ * readState(), kept STATE_MS for everyone in the room; a call while it is read waits for the same read (the room's
+ * phones read together after a gift). A failed read and a missing room are not kept.
  */
-async function roomState(roomId, config) {
+function roomState(roomId, config) {
   const k = states.get(roomId);
   if (k && Date.now() - k.at < STATE_MS) return k.value;
+  const entry = { at: Date.now(), value: readState(roomId, config) };
+  states.set(roomId, entry);
+  const drop = () => void (states.get(roomId) === entry && states.delete(roomId));
+  entry.value.then((v) => v === null && drop(), drop);
+  return entry.value;
+}
+
+/**
+ * A room's rocket today as everyone in it sees it: each level's goal, how much of it is filled, whether it launched,
+ * its prizes (a launched level's as they were at its launch) and its top three; the last launch's winners. null when
+ * there is no such room.
+ */
+async function readState(roomId, config) {
   const head = (
     await db.query(
       `SELECT ${TODAY}::text AS day, ${NEXT_DAY} AS resets_at, EXISTS (SELECT 1 FROM rooms WHERE id = $1) AS room,
@@ -374,9 +362,7 @@ async function roomState(roomId, config) {
     last = { launch: Number(paid.id), level: paid.level, at: paid.paid_at, winners: w.rows.map((x) => ({ user: userOf(x), prize: prizeView({ ...x.prize, winners: 1 }), paid: x.outcome === 'paid' })) };
   }
   const full = levels.filter((l) => l.launched).length;
-  const value = { on: config.enabled, day: head.day, resetsAt: head.resets_at, fuel, current: full < levels.length ? full + 1 : null, levels, last };
-  states.set(roomId, { at: Date.now(), value });
-  return value;
+  return { on: config.enabled, day: head.day, resetsAt: head.resets_at, fuel, current: full < levels.length ? full + 1 : null, levels, last };
 }
 
 // --- Routes -----------------------------------------------------------------------------------------------------

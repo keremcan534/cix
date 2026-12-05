@@ -76,10 +76,18 @@ export async function giftXp(c, sender, recipient, coins, giftEvent, key = null)
  * counted gives back its coins (`refund`: the purchase, so a second refund of other lots counts again).
  */
 export async function reverseGiftXp(c, locks, refund) {
-  for (const k of locks) {
-    if (!k.gift_event || !(Number(k.amount) > 0)) continue;
-    const r = await c.query(`SELECT bond_id, by_a, day::text AS day FROM relationship_xp_events WHERE source = 'gift' AND source_key = $1 LIMIT 1`, [`gift:${k.gift_event}`]);
-    const e = r.rows[0];
+  const gifts = locks.filter((k) => k.gift_event && Number(k.amount) > 0);
+  if (!gifts.length) return;
+  // One read for all of them, by key (relationship_xp_events_gift, migration 218): every account on the purchase's
+  // trail is locked meanwhile, and most of a purchase's gifts were not between partners.
+  const r = await c.query(
+    `SELECT DISTINCT ON (source_key) source_key, bond_id, by_a, day::text AS day FROM relationship_xp_events
+      WHERE source = 'gift' AND source_key = ANY($1::text[]) ORDER BY source_key, id`,
+    [[...new Set(gifts.map((k) => `gift:${k.gift_event}`))]],
+  );
+  const counted = new Map(r.rows.map((e) => [e.source_key, e]));
+  for (const k of gifts) {
+    const e = counted.get(`gift:${k.gift_event}`);
     if (!e) continue;
     await queueXp(c, { bondId: Number(e.bond_id), source: 'gift', key: `gift-rev:${k.gift_event}:${refund}:${k.id}`, amount: -Number(k.amount), byA: e.by_a, day: e.day, note: 'Satın alma iadesi' });
   }

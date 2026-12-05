@@ -8,6 +8,8 @@
 //   GET /api/live?global=1    the same, and the global gifts of my country (lineGlobal, global-gifts.mjs).
 //   GET /api/live?family=1    the same, and my family chat's changes (lineFamily, family-chat.mjs): a newer app asks;
 //                             an older one would take each line of a busy family for "read everything again".
+//   GET /api/live?dm=1        the same, and every message to me, also those that send me no push (lineMessage): a
+//                             newer app reads its open chat on the line and only seldom on its own.
 //
 // Server-Sent Events: plain HTTP, no extra package, and Caddy passes the stream through as it is written. An event
 // says only what changed (its type and ids, never a message's text or a name): the phone reads the thing itself
@@ -23,6 +25,8 @@ const lines = new Map();
 const globalLines = new WeakSet();
 /** The lines of an app that reads the family chat's changes from the line (family-chat.mjs). */
 const familyLines = new WeakSet();
+/** The lines of an app that hears every message to its person on the line (lineMessage). */
+const dmLines = new WeakSet();
 const MAX_PER_USER = 3;
 const BEAT_MS = Number(process.env.LIVE_BEAT_MS) >= 50 ? Number(process.env.LIVE_BEAT_MS) : 20_000;
 
@@ -33,6 +37,7 @@ export async function openLine(req, res) {
   const ask = new URL(req.url ?? '/', 'http://line').searchParams;
   if (ask.get('global') === '1') globalLines.add(res);
   if (ask.get('family') === '1') familyLines.add(res);
+  if (ask.get('dm') === '1') dmLines.add(res);
   // no-transform: nothing on the way (Caddy's compression) may hold the events back to pack them.
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
   res.write('retry: 3000\n: ok\n\n');
@@ -88,6 +93,26 @@ export function lineFamily(userIds, data = {}) {
   for (const uid of new Set(userIds.map(String))) {
     for (const res of lines.get(uid) ?? []) {
       if (!familyLines.has(res)) continue;
+      try {
+        res.write(event);
+      } catch {
+        // A line that just broke: its 'close' removes it.
+      }
+    }
+  }
+}
+
+/**
+ * A message to these people that sends them no push (their Bildirimler, or a stranger's under "Yalnız yakınlarım"):
+ * the newer phones (dm=1) still hear it, as they do a message that pushes (notify's own line), and read the chat at
+ * once. An older app isn't told, as before: it reads an open chat every 3 s. Never throws.
+ */
+export function lineMessage(userIds, data = {}) {
+  if (!lines.size) return;
+  const event = `data: ${JSON.stringify({ ...facts(data), type: 'message' })}\n\n`;
+  for (const uid of new Set(userIds.map(String))) {
+    for (const res of lines.get(uid) ?? []) {
+      if (!dmLines.has(res)) continue;
       try {
         res.write(event);
       } catch {

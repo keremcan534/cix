@@ -13,10 +13,10 @@ const ok = async (p, what) => {
   return j;
 };
 
-/** Opens a line for a session; `next(type)` waits for the next event of that type (2 s at most). */
-async function open(session) {
+/** Opens a line for a session (`query`: what the app asks for); `next(type)` waits for the next event of that type (2 s at most). */
+async function open(session, query = '') {
   const ctl = new AbortController();
-  const res = await fetch(`${h.base}/api/live`, { headers: { authorization: `Bearer ${session}` }, signal: ctl.signal });
+  const res = await fetch(`${h.base}/api/live${query}`, { headers: { authorization: `Bearer ${session}` }, signal: ctl.signal });
   const events = [];
   let raw = '';
   let wake = () => {};
@@ -105,6 +105,35 @@ describe('Anlık hat', () => {
 
     la.close();
     lb.close();
+  });
+
+  // An open chat on a newer phone reads its thread on the line and only seldom on its own (app lib/live/messages), so
+  // every message must be told there, not only those that push: a stranger's under "Yalnız yakınlarım" (the default)
+  // or any with message pushes off. An older app (no dm=1) reads its open chat every 3 s and hears nothing new.
+  test('bildirim gitmeyen mesaj da yeni uygulamanın hattına gelir (dm=1); eskisine gelmez', async () => {
+    const a = await signUp('Yakın Değil');
+    const b = await signUp('Yabancı');
+    const fresh = await open(a.session, '?global=1&family=1&dm=1');
+    const older = await open(a.session, '?global=1&family=1');
+    await ok(call('POST', '/api/messages', { to: a.user.id, text: 'merhaba', ref: rnd(6) }, b.session), 'yabancının mesajı');
+    assert.deepEqual(await fresh.next('message'), { type: 'message', from: b.user.id });
+    // Message pushes off altogether: still told on the line.
+    await ok(call('PATCH', '/api/me/privacy', { messagePush: false }, a.session), 'mesaj bildirimi kapalı');
+    await ok(call('POST', '/api/messages', { to: a.user.id, text: 'yine ben', ref: rnd(6) }, b.session), 'ikinci mesaj');
+    assert.deepEqual(await fresh.next('message'), { type: 'message', from: b.user.id });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(older.events.filter((e) => e.type === 'message').length, 0, 'eski uygulamanın hattı eskisi gibi');
+    // A close one with pushes on: told on both, once each (the push's own line).
+    await ok(call('PATCH', '/api/me/privacy', { messagePush: true }, a.session), 'bildirim açık');
+    await ok(call('POST', '/api/follow', { to: a.user.id }, b.session), 'takip');
+    await ok(call('POST', '/api/follow', { to: b.user.id }, a.session), 'geri takip');
+    await ok(call('POST', '/api/messages', { to: a.user.id, text: 'artık yakınız', ref: rnd(6) }, b.session), 'yakının mesajı');
+    await fresh.next('message');
+    await older.next('message');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(fresh.events.filter((e) => e.type === 'message').length, 0, 'bir kez');
+    fresh.close();
+    older.close();
   });
 
   test('bir kişinin en fazla 3 hattı açık kalır; en eskisi kapanır', async () => {

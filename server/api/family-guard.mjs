@@ -195,14 +195,19 @@ export const familyGuardRoutes = {
           await c.query(
             `UPDATE family_score_events SET reversed_at = now(), reversed_by = $3, reverse_reason = $4
               WHERE user_id = $1 AND family_id = $2 AND reversed_at IS NULL AND (created_at > now() - make_interval(days => $5) OR held_at IS NOT NULL)
-              RETURNING akp, axp, abp, held_at`,
+              RETURNING akp, axp, abp, held_at, day >= ${WEEK_DAY} AS this_week`,
             [s.user_id, s.family_id, a.id, reason, days],
           )
         ).rows;
         reversed = ev.length;
-        const sum = (k) => ev.filter((e) => !e.held_at).reduce((t, e) => t + e[k], 0);
+        const sum = (k, only = () => true) => ev.filter((e) => !e.held_at && only(e)).reduce((t, e) => t + e[k], 0);
         await c.query('UPDATE families SET xp = GREATEST(0, xp - $2), abp = GREATEST(0, abp - $3) WHERE id = $1', [s.family_id, sum('axp'), sum('abp')]);
-        await c.query('UPDATE family_members SET akp = GREATEST(0, akp - $3), akp_week = GREATEST(0, akp_week - $3) WHERE user_id = $1 AND family_id = $2', [s.user_id, s.family_id, sum('akp')]);
+        // The member's week holds only this week's points (akp_week_of): earlier weeks' come off the total alone.
+        await c.query(
+          `UPDATE family_members SET akp = GREATEST(0, akp - $3), akp_week = CASE WHEN akp_week_of = ${WEEK_DAY} THEN GREATEST(0, akp_week - $4) ELSE akp_week END
+            WHERE user_id = $1 AND family_id = $2`,
+          [s.user_id, s.family_id, sum('akp'), sum('akp', (e) => e.this_week)],
+        );
       }
       await c.query('UPDATE family_suspicions SET status = $2, decided_by = $3, decided_at = now(), reason = $4 WHERE id = $1', [id, ACTIONS[b.action], a.id, reason]);
       // Let go or closed, and nothing else holds them here: what waited comes in.

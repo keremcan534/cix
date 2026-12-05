@@ -414,24 +414,43 @@ export async function applyVoice(uid, room, { onlyIfMore = false, p = undefined 
  * Applies the person's current permissions to every voice room they are in now (a mute started, was lifted or
  * ran out). The rooms are the ones LiveKit has open now as well as room_presence: when LiveKit's webhooks don't reach
  * us, room_presence is empty and a mute would otherwise only bite at the next token. Rooms the person isn't in
- * (LiveKit answers 404) are left alone.
+ * (LiveKit answers 404) are left alone. False when LiveKit refused or couldn't be reached for one of the rooms.
  */
 export async function refreshVoice(uid) {
   const r = await db.query('SELECT room FROM room_presence WHERE identity = $1', [uid]);
   const rooms = new Set([...r.rows.map((x) => x.room), ...(await openVoiceRooms()).filter((n) => roomUuid(n))]);
-  for (const room of rooms) await applyVoice(uid, room).catch((e) => console.error('livekit UpdateParticipant', room, String(e).slice(0, 200)));
+  let done = true;
+  for (const room of rooms) await applyVoice(uid, room).catch((e) => ((done = false), console.error('livekit UpdateParticipant', room, String(e).slice(0, 200))));
+  return done;
 }
 
-/** Every minute: voice permissions of people whose mute just ran out come back without anyone asking. */
-let lastSweep = new Date();
+/**
+ * Every minute: voice permissions of people whose mute just ran out come back without anyone asking. The first
+ * sweep reaches SWEEP_CATCH_UP back, so a mute that ran out while the API restarted (every deploy) is caught too;
+ * putting a person's current permission on again changes nothing. Someone whose refresh failed (the database or
+ * LiveKit) is tried again at the next sweep: their window is already behind it. One sweep at a time, so a slow
+ * LiveKit doesn't stack them up.
+ */
+const SWEEP_CATCH_UP = 15 * 60_000;
+let lastSweep = new Date(Date.now() - SWEEP_CATCH_UP);
+let retry = new Set();
+let sweeping = false;
 async function sweep() {
-  const now = new Date();
-  const r = await db.query(
-    `SELECT DISTINCT user_id FROM user_sanctions WHERE sanction_type = ANY($1::text[]) AND status = 'active' AND expires_at > $2 AND expires_at <= $3`,
-    [MUTES, lastSweep, now],
-  );
-  lastSweep = now;
-  for (const x of r.rows) await refreshVoice(x.user_id);
+  if (sweeping) return;
+  sweeping = true;
+  try {
+    const now = new Date();
+    const r = await db.query(
+      `SELECT DISTINCT user_id FROM user_sanctions WHERE sanction_type = ANY($1::text[]) AND status = 'active' AND expires_at > $2 AND expires_at <= $3`,
+      [MUTES, lastSweep, now],
+    );
+    lastSweep = now;
+    const due = new Set([...retry, ...r.rows.map((x) => x.user_id)]);
+    retry = new Set();
+    for (const uid of due) if (!(await refreshVoice(uid).catch((e) => (console.error('sanction sweep', uid, e.message), false)))) retry.add(uid);
+  } finally {
+    sweeping = false;
+  }
 }
 let sweepTimer = null;
 export const startSanctionSweep = () => {
@@ -726,6 +745,8 @@ const idOf = (v, what = 'yaptırım') => {
   if (!n) throw new HttpError(400, `Geçersiz ${what}`);
   return n;
 };
+/** A pending sanction someone else decided (or lifted) between our read and our write. */
+const DECIDED = 'Bu yaptırım artık onay beklemiyor: başka bir yetkili az önce karar verdi ya da kaldırdı. Listeyi yenile.';
 
 /** Staff view of a sanction: everything, notes and evidence included. */
 async function staffView(s) {
@@ -1030,17 +1051,21 @@ export const sanctionRoutes = {
     const minutes = s.expires_at ? Math.round((new Date(s.expires_at) - new Date(s.start_at)) / 60_000) : null;
     if (!perms.has(permFor(s.sanction_type, minutes))) throw new HttpError(403, 'Bu yaptırımı onaylama yetkin yok');
     const note = text(b.note, 3, 300, 'Onay notu');
+    // Each write still needs it pending: several staff work the same list, and another one may have approved,
+    // rejected or lifted it since it was read above. Only the decision that changed the row is recorded and acts.
     if (b.approve !== true) {
-      await db.query("UPDATE user_sanctions SET status = 'rejected', approved_by = $2, approved_at = now() WHERE id = $1", [s.id, me.id]);
+      const r = await db.query("UPDATE user_sanctions SET status = 'rejected', approved_by = $2, approved_at = now() WHERE id = $1 AND status = 'pending' RETURNING id", [s.id, me.id]);
+      if (!r.rowCount) throw new HttpError(409, DECIDED);
       await audit(db, { actor: me.id, role: me.role, action: 'reject', sanction: s.id, target: s.user_id, detail: { note } });
       return { sanction: await staffView(await sanctionRow(db, s.id)) };
     }
     // The time starts when it is approved, not when it was proposed.
-    await db.query(
+    const r = await db.query(
       `UPDATE user_sanctions SET status = 'active', approved_by = $2, approved_at = now(), start_at = now(),
-         expires_at = CASE WHEN $3::int IS NULL THEN NULL ELSE now() + make_interval(mins => $3::int) END WHERE id = $1`,
+         expires_at = CASE WHEN $3::int IS NULL THEN NULL ELSE now() + make_interval(mins => $3::int) END WHERE id = $1 AND status = 'pending' RETURNING id`,
       [s.id, me.id, minutes],
     );
+    if (!r.rowCount) throw new HttpError(409, DECIDED);
     await audit(db, { actor: me.id, role: me.role, action: 'approve', sanction: s.id, target: s.user_id, detail: { note } });
     const row = await sanctionRow(db, s.id);
     await takeEffect(row);

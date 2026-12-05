@@ -13,7 +13,7 @@
 // coins of its members) reached it and they did something for the family this week. There is no weekly family bonus
 // (the owners, 29 Nov 2026): the overview's bonus is zero for the older apps that still show it.
 import { bonusNotice } from './system-notices.mjs';
-import { HttpError, auth, claimRef, db, limit, once, readJson } from './core.mjs';
+import { HttpError, REF, auth, claimRef, db, limit, once, readJson, selfUser } from './core.mjs';
 import { CP_GIFT_IDS, taskPoints } from './family-rules.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
@@ -175,6 +175,16 @@ async function overviewOf(uid) {
   };
 }
 
+/**
+ * The answer to a retry of a chest opening that went through: the coins it gave (Canlı ayarlar may have changed the
+ * chest since). once() keys on (me, coin, ref), shared with gifts and the shop: a ref that opened no chest is refused.
+ */
+async function chestReplay(uid, ref, user = null) {
+  const was = (await db.query('SELECT coins FROM family_chest_claims WHERE user_id = $1 AND ref = $2', [uid, ref])).rows[0];
+  if (!was) throw new HttpError(409, 'Geçersiz istek kimliği');
+  return { user: user ?? selfUser((await db.query('SELECT * FROM users WHERE id = $1', [uid])).rows[0]), replay: true, coins: was.coins };
+}
+
 export const familyMoreRoutes = {
   async 'GET /api/family/overview'(req) {
     const me = await auth(req);
@@ -197,6 +207,11 @@ export const familyMoreRoutes = {
     const me = await auth(req);
     const b = await readJson(req);
     const rules = familyRulesOf(live());
+    // A retry of an opening that went through (its ref is in the ledger) gets its replay before the checks below,
+    // which can change since: the week turns, the member leaves, Aile Hazinesi closes these chests.
+    if (typeof b.ref === 'string' && REF.test(b.ref) && (await db.query("SELECT 1 FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [me.id, b.ref])).rowCount) {
+      return chestReplay(me.id, b.ref);
+    }
     // Aile Hazinesi (Faz 5) replaced these chests: no reward coins any more; an older app is told to update.
     if (ecoOn()) throw Object.assign(new HttpError(409, 'Aile sandıkları artık Aile Hazinesi’nde. Uygulamayı güncelle.'), { extra: { code: 'update_required' } });
     const chest = rules.chests.find((c) => c.id === b.chest);
@@ -205,10 +220,12 @@ export const familyMoreRoutes = {
     const o = await overviewOf(me.id);
     if (o.week.power < chest.need) throw new HttpError(409, `Bu sandık ailenin haftası ${chest.need.toLocaleString('tr-TR')} olunca açılır`);
     if (o.me.gifts + o.me.points < rules.chestMin) throw new HttpError(409, 'Sandığı açmak için bu hafta ailene katkı vermelisin (görev ya da hediye)');
-    const mine = await myMembership(me.id);
     const out = await once(me.id, 'coin', b.ref, async (c) => {
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [me.id]);
       await claimRef(c, me.id, 'coin', b.ref);
+      // After the ref claim: the member may have left since the checks above.
+      const mine = await myMembership(me.id, c);
+      if (!mine) throw new HttpError(403, 'Bir ailede değilsin');
       const r = await c.query(
         'INSERT INTO family_chest_claims (user_id, week, chest, family_id, coins, ref) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (user_id, week, chest) DO NOTHING',
         [me.id, o.week.start, chest.id, mine.family_id, chest.coins, b.ref],
@@ -216,8 +233,9 @@ export const familyMoreRoutes = {
       if (!r.rowCount) throw new HttpError(409, 'Bu sandığı bu hafta zaten açtın');
       await creditCoins(c, me.id, [{ channel: 'odul', amount: chest.coins }], `Aile sandığı: ${chest.name}`, b.ref, null, { detail: { family: Number(mine.family_id), chest: chest.id } });
     });
-    if (out.replay && !(await db.query('SELECT 1 FROM family_chest_claims WHERE user_id = $1 AND ref = $2', [me.id, b.ref])).rowCount) throw new HttpError(409, 'Geçersiz istek kimliği');
-    if (!out.replay) void bonusNotice({ target: me.id, ref: `chest:${o.week.start}:${chest.id}`, origin: `Aile sandığı (${chest.name})`, what: `${chest.coins.toLocaleString('tr-TR')} ödül jetonu`, data: { coins: chest.coins, chest: chest.id } });
+    // Two copies at once: the second waited for the first and is its replay.
+    if (out.replay) return chestReplay(me.id, b.ref, out.user);
+    void bonusNotice({ target: me.id, ref: `chest:${o.week.start}:${chest.id}`, origin: `Aile sandığı (${chest.name})`, what: `${chest.coins.toLocaleString('tr-TR')} ödül jetonu`, data: { coins: chest.coins, chest: chest.id } });
     return { ...out, coins: chest.coins };
   },
 };

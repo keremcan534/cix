@@ -28,12 +28,12 @@
 // without `days`) gets update_required once the item differs from its compiled row, so nobody pays for other days or
 // another price than shown.
 import { itemNotice, systemNotice } from './system-notices.mjs';
-import { HttpError, REF, UUID, auth, claimRef, clientIp, db, env, int, limit, once, readJson, text, tx, userId } from './core.mjs';
+import { HttpError, REF, UUID, anyId, auth, claimRef, clientIp, db, env, idsValue, int, limit, once, readJson, text, tx, userId } from './core.mjs';
 import { FREE_MICFX, MAX_AHEAD_DAYS, PAID_ONLY, SHOP, SHOP_PAUSED, SLOTS, labelOf } from './catalog.mjs';
 import { nobleItem, vipItemNeed, vipLevelOf } from './levels.mjs';
-import { allShopItems, ownShopSkus, shopItem } from './shop-items.mjs';
+import { allShopItems, holdShopItem, ownShopSkus, shopItem } from './shop-items.mjs';
 import { claimLevelRewards } from './level-rewards.mjs';
-import { allPacks, packByName, packItem, packSkus } from './emoji.mjs';
+import { allPacks, holdPack, packByName, packItem, packSkus } from './emoji.mjs';
 import { live } from './live-settings.mjs';
 // live.mjs imports rooms.mjs, which imports this file; the functions are only used inside handlers.
 import { roomPacket, roomService, voiceRoomsOf } from './live.mjs';
@@ -235,6 +235,12 @@ const movedFrom = (item, base) => !!base && (item.price !== base.price || item.d
 async function buyInTx(c, uid, item, ref, shown, source, { days, compiled } = {}) {
   const me = (await c.query('SELECT coins, svip_xp FROM users WHERE id = $1 FOR UPDATE', [uid])).rows[0];
   await claimRef(c, uid, 'coin', ref);
+  // A free item (price 0) writes no ledger row, so claimRef can't see its buy: an item of this ref is how a retry of
+  // one that went through is known, answered as its replay ahead of "Zaten sahipsin" and the moved-price checks.
+  if ((await c.query('SELECT 1 FROM entitlements WHERE user_id = $1 AND ref = $2', [uid, ref])).rowCount) throw Object.assign(new Error('replay'), { code: '23505' });
+  // An admin's item or pack the panel deleted (in another process too, whose list here lags) isn't sold, and its row
+  // is held till this commits, so a delete under way waits for this buy and refunds it (holdShopItem, holdPack).
+  if (!(await (item.kind === 'sticker' ? holdPack(c, item.sku) : holdShopItem(c, item.sku)))) throw err(409, 'Bu ürün artık satışta değil', 'gone');
   if (movedFrom(item, compiled)) throw updateRequired();
   if (!(Number.isSafeInteger(shown) && shown >= item.price)) throw err(409, `Fiyat değişti: şimdi ${fmt(item.price)} jeton`, 'price_changed', { price: item.price, days: item.days ?? 0 });
   if (days !== undefined && days !== (item.days ?? 0)) {
@@ -348,8 +354,8 @@ export async function looksOf(ids, q = db, viewer = null) {
             p.profile_marks, p.marks_from, rp.prefs AS rank_prefs, rp.choices AS rank_choices,
             ($3::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower = u.id AND f.followee = $3)) AS follows_viewer
        FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN rank_user_preferences rp ON rp.user_id = u.id
-      WHERE u.id = ANY($1::uuid[])`,
-    [ids, SLOTS, viewer],
+      WHERE ${anyId('u.id', 1, ids)}`,
+    [idsValue(ids), SLOTS, viewer],
   );
   const out = {};
   // Imported here: rank-privileges.mjs reads this module (statusOf); its look helper runs only inside the call.
@@ -463,8 +469,10 @@ export async function refundOwners(c, sku, { name, actor }) {
   await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[...new Set(rows.map((r) => r.user_id))]]);
   const per = new Map();
   for (const e of rows) {
+    // One taken back while this waited for the owners (by staff, or a store refund: each locks the owner first, so
+    // it is seen here) went before the delete: left as they left it (a row is revoked once, 020), nothing given back.
+    if (!(await c.query("UPDATE entitlements SET revoked_at = now(), revoked_why = 'iade' WHERE id = $1 AND revoked_at IS NULL", [e.id])).rowCount) continue;
     const coins = unusedPart(e.price, e.starts_at, e.ends_at);
-    await c.query("UPDATE entitlements SET revoked_at = now(), revoked_why = 'iade' WHERE id = $1", [e.id]);
     const got = await refundSpend(c, { uid: e.user_id, spendRef: e.ref, coins, reason: `İade: ${name} kaldırıldı`, ref: `itemdel:${e.id}`, actor, detail: { sku, entitlement: Number(e.id) } });
     per.set(e.user_id, (per.get(e.user_id) ?? 0) + got);
   }

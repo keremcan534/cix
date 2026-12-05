@@ -127,8 +127,21 @@ export async function refreshWallet() {
   const at = order.begin();
   applied({ user: await api.me() }, undefined, at);
 }
+const earningsReads = new Set<(e: api.ServerEarnings) => void>();
+/**
+ * Every read of my Gelir numbers here (a diamond moved, LiveSync's slower read, Çevir) also reaches the screens' own
+ * copy (lib/live/earnings), so an open Gelir doesn't read them a second time. Only an answer for the account still
+ * signed in.
+ */
+export const onEarningsRead = (l: (e: api.ServerEarnings) => void) => {
+  earningsReads.add(l);
+  return () => void earningsReads.delete(l);
+};
 export async function refreshEarnings() {
-  wallet?.locks(await api.earnings());
+  const owner = myId;
+  const e = await api.earnings();
+  wallet?.locks(e);
+  if (owner === myId) earningsReads.forEach((l) => l(e));
 }
 
 /**
@@ -497,15 +510,19 @@ const subscribeRooms = (l: () => void) => {
   roomListeners.add(l);
   return () => roomListeners.delete(l);
 };
-/** The open server rooms, re-read every 6 seconds while the screen is in front (once more when it comes back; not in the background). */
-export function useServerRooms(): Room[] {
+/**
+ * The open server rooms, re-read every 6 seconds while the screen is in front (once more when it comes back; not in the
+ * background). `on` false reads nothing (a screen that shows the list on one of its tabs only: Sıralama's Odalar); the
+ * list as last read stays.
+ */
+export function useServerRooms(on = true): Room[] {
   const list = useSyncExternalStore(subscribeRooms, () => rooms, () => rooms);
   const focused = useIsFocused();
   useEffect(() => {
-    if (!liveMode() || !focused) return;
+    if (!liveMode() || !focused || !on) return;
     reloadServerRooms();
     return everyWhileActive(reloadServerRooms, 6_000);
-  }, [focused]);
+  }, [focused, on]);
   return list;
 }
 /** An open server room by its ID (the owner's number, a shared room's message): the list as last read, else read again. */

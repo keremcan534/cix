@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 
 import { rankText, sortHand, tiltOf } from '@/lib/tables/cards';
 import { arrangePairs, arrangeRuns, isOkey, moveOnRack, okeyFace, RACK_ROW, RACK_SLOTS, syncRack, tileName, type Rack } from '@/lib/tables/tiles';
-import { GAME_IDS, isMyTurn, isNews, matchText, mayHost, parseBrief, parsePacket, parseTable, placeOf, seatAt, signed, type GameTable } from '@/lib/tables/view';
+import { GAME_IDS, isMyTurn, isNews, matchText, mayHost, oneAtATime, parseBrief, parsePacket, parseTable, placeOf, resultKey, seatAt, signed, type GameTable } from '@/lib/tables/view';
 // The server's rules, pure functions: every view they make has to be readable here.
 import { autoPlay, openTable, start, tableOptions, viewOf } from '../../server/api/tables/rules.mjs';
 
@@ -151,6 +151,53 @@ describe('masa: koltuklar ve sıra', () => {
     // Only the brief was known, or I sat down: news.
     assert.equal(isNews(null, 7, { ...t }), true);
     assert.equal(isNews(t, 7, { ...t, mySeat: -1 }), true);
+  });
+
+  test('el sonu penceresi biri kalkınca ya da oturunca kapanıp yeniden açılmaz', () => {
+    const at = (status: GameTable['status'], hand: number, version: number) => ({ status, hand, version });
+    assert.equal(resultKey(null, at('playing', 3, 40)), null);
+    const key = resultKey(null, at('over', 3, 41));
+    assert.equal(key, '3-41');
+    // Someone gets up or sits down while the result is shown: new versions of the same finished hand.
+    assert.equal(resultKey(key, at('over', 3, 42)), key);
+    assert.equal(resultKey(resultKey(key, at('over', 3, 42)), at('over', 3, 43)), key);
+    // The next hand: no result while it is played, then one of its own.
+    assert.equal(resultKey(key, at('playing', 4, 44)), null);
+    assert.equal(resultKey(null, at('over', 4, 60)), '4-60');
+    // A phone that missed the hand in between (in the background) still gets a new one.
+    assert.equal(resultKey(key, at('over', 4, 60)), '4-60');
+    assert.equal(resultKey('31-9', at('over', 3, 60)), '3-60');
+    // A new match starts again at hand 1: hand 1 over again after it was played is a new result.
+    const first = resultKey(null, at('over', 1, 10));
+    assert.equal(resultKey(resultKey(first, at('playing', 1, 11)), at('over', 1, 30)), '1-30');
+    assert.equal(resultKey(key, null), null);
+  });
+
+  test('hamleler tek tek gider: cevap gelmeden ikinci dokunuş gönderilmez', async () => {
+    const sent: number[] = [];
+    let answer: (ok: boolean) => void = () => {};
+    const move = oneAtATime((n: number) => {
+      sent.push(n);
+      return new Promise<boolean>((r) => (answer = r));
+    });
+    const first = move(1);
+    // The pile tapped again before the answer: not sent, and no error to show.
+    assert.equal(await move(2), false);
+    assert.deepEqual(sent, [1]);
+    answer(true);
+    assert.equal(await first, true);
+    const next = move(3);
+    assert.deepEqual(sent, [1, 3]);
+    answer(false);
+    assert.equal(await next, false);
+    // A move that failed on the way lets the next one go.
+    let tries = 0;
+    const flaky = oneAtATime(async () => {
+      if (++tries === 1) throw new Error('ağ');
+      return true;
+    });
+    await assert.rejects(flaky());
+    assert.equal(await flaky(), true);
   });
 
   test('yazılar', () => {

@@ -108,7 +108,9 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
 - **Satıştan kaldırma ve silme:**
   - Satıştan kaldırılan eşya mağazada görünmez ve satılmaz. Sahibi kullanmaya devam eder; odada başkaları da görür.
   - Kendi eşyanız silinebilir; resmi ve videosu da silinir. Sahibi olan eşya da silinir (4 Aralık 2026): her sahibe kullanmadığı kısmın jetonu iade edilir (süreli eşyada kalan günler kadar, süresizde ödediğinin tamamı; ödül olarak verilen eşyada iade yok) ve SimilarClub Sistem'den haber gelir.
-  - Fiyat 0 olabilir (ücretsiz). Çerçeve Ses halkasına birden çok kez taşınabilir.
+  - Silme sürerken o eşya (koltuk rengi, emoji paketi de) alınamaz: alan kişi "Bu ürün şu an güncelleniyor; birkaç saniye sonra yeniden dene. Jetonun yerinde." görür, jeton düşmez. Panelde eşya kaydedilirken de bir an aynı cevap gelebilir. Silme başladığında ödemesi süren alım beklenir ve o da diğer sahiplerle birlikte iade edilir; silindikten sonraki alım reddedilir ("Bu ürün artık satışta değil"). Böylece silinen eşyaya iadesiz para ödeyen kalmaz (5 Aralık 2026 düzeltmesi; önceden silme sürerken ya da hemen sonra alan kişinin jetonu iadesiz gidiyordu, alınan koltuk rengi de hemen sönüyordu). Silme sürerken yönetimin elle geri aldığı eşya silmeyi bozmaz, ona ayrıca iade yapılmaz.
+  - Fiyat 0 olabilir (ücretsiz); süre paketinin fiyatı da 0 olabilir. Yeni APK (5 Aralık 2026'dan sonraki) ücretsiz eşyayı ve koltuk rengini "Ücretsiz" diye gösterir, "Ücretsiz al" ile jeton düşmeden verir. Eski APK'lar fiyatı 0 olan eşyayı bozuk sanıp atıyordu: mağazada görünmüyor, sahibinin üstünde de çizilmiyordu. Artık eski APK'ya ücretsiz eşya satış dışı gider: mağazasında satılmaz, ama sahibinin üstünde görünür. Ücretsiz süre paketi eski APK'ya hiç gitmez (eşyanın diğer süreleri satılır).
+  - Çerçeve Ses halkasına birden çok kez taşınabilir.
 - **Yetki:** `app.shop`. Süper yönetici, finans yöneticisi ve operasyon yöneticisinde var.
 - **Denetim kaydı:** her değişiklik kaydedilir (`audit_events` `shop.*`, önce/sonra).
 
@@ -146,6 +148,7 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
   - Sizin eklediğiniz eşyaları göremez. Onları takan birini görünce çerçeve, giriş efekti, balon ya da dalga çizmez; düz halini gösterir.
   - Panelin dalgalarını gösteren APK'lar yeni dokuz stili (Ekolayzır, Yıldız tozu, Kuyruklu yıldız, Kalp atışı, Çift yörünge, Ses dalgası, Alev çemberi, Kuzey ışıkları, Elektrik) bilmez: o stildeki dalgayı mağazasında göstermez, takan kişiyi düz halkayla çizer. Eski beş stili sade (Skia'sız) çizer.
   - Çerçeve ve giriş efektiyle çıkan APK (preview-172) balon ve dalga satırlarını atlar; kendi balonlarını ve dalgalarını gösterir.
+  - Ücretsiz (fiyatı 0) eşyayı ve koltuk rengini satmaz, sahibinde çizer (yukarıda, Satıştan kaldırma ve silme).
   - Koltuk renklerini kendi altı rengiyle ve eski resimleriyle gösterir; sizin eklediğiniz rengi bilmez, kendi varsayılanını (turkuaz) çizer. Gümüş'ü artık ücretsiz alır; panelde fiyatı ya da süresi değişen rengi ve artık ücretli olan Turkuaz'ı alamaz ("uygulamayı güncelle", jeton düşmez).
   - Yazı ayarlarından önceki APK'lar adı plakanın yerine, boyunda, renginde ve kalınlığında yazar. "Ad yazılsın" kapalı olsa da adı yazar. Büyük harf, harf aralığı, gölge, kontur, bant ve zamanı bilmez. İkonu göstermez.
 

@@ -1,6 +1,6 @@
 // Pişti on this phone: the pile in the middle, what each side took, and my four cards. A card is lifted by the first
 // touch and played by the second.
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { GOLD } from '@/components/tables/art';
@@ -102,14 +102,22 @@ function Hand({ t, width, onMove }: { t: PistiTable; width: number; onMove: Move
   const hand = t.mine?.hand ?? [];
   const [up, setUp] = useState<number | null>(null);
   const [gone, setGone] = useState<number | null>(null);
+  // A card on its way: another before its answer is not sent (one move at a time) and must not bring it back into the
+  // hand. A ref, as `play` stays the same for the cards.
+  const going = useRef(false);
   const w = Math.min(92, Math.floor((width - 40) / 4));
   const shown = hand.filter((c) => c !== gone);
   const play = useCallback(
     (c: number) => {
+      if (going.current) return;
+      going.current = true;
       setUp(null);
       setGone(c);
       pressHaptic();
-      void onMove({ card: c }).finally(() => setGone(null));
+      void onMove({ card: c }).finally(() => {
+        going.current = false;
+        setGone(null);
+      });
     },
     [onMove],
   );

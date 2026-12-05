@@ -9,12 +9,26 @@ const STUBS = {
     let n = 0;
     export const getRandomBytes = (len) => (n++, Uint8Array.from({ length: len }, (_, i) => (i * 37 + n * 101) & 255));`,
   'expo-router': `
-    export const useIsFocused = () => true;
+    // A screen in front unless the test put it behind another (globalThis.__focused = false).
+    export const useIsFocused = () => globalThis.__focused ?? true;
     export const useLocalSearchParams = () => ({});
     export const router = { push: (to) => (globalThis.__routerPushes ??= []).push(to), replace: () => {}, back: () => {} };`,
+  // The app's 'change' listeners are kept: globalThis.__appState.change('active') brings it back to the front.
   'react-native': `
     export const Platform = { OS: 'android', select: (o) => o.android ?? o.default };
-    export const AppState = { currentState: 'active', addEventListener: () => ({ remove() {} }) };`,
+    const A = (globalThis.__appState ??= { listeners: new Set() });
+    A.change = (state) => [...A.listeners].forEach((l) => l(state));
+    export const AppState = {
+      currentState: 'active',
+      addEventListener: (type, l) => (type === 'change' && A.listeners.add(l), { remove: () => void A.listeners.delete(l) }),
+    };`,
+  // A hook called as a plain function, outside a renderer (tests/cilve-live.test.ts): each effect runs at once and its
+  // cleanup is kept in globalThis.__effects for the test to run; a store hook gives its snapshot.
+  react: `
+    const effects = (globalThis.__effects ??= []);
+    export const useEffect = (fn) => { const off = fn(); if (typeof off === 'function') effects.push(off); };
+    export const useSyncExternalStore = (_subscribe, snapshot) => snapshot();
+    export const useRef = (current) => ({ current });`,
   'expo-notifications': `
     const n = (globalThis.__notifications ??= { token: 'fcm-token-1', listeners: 0 });
     const sub = () => (n.listeners++, { remove: () => void n.listeners-- });
@@ -39,10 +53,17 @@ const STUBS = {
     export const message = (e) => (e instanceof Error ? e.message : String(e));
     export const rememberUser = () => {};
     export const toLocal = (id) => (id === L.id ? 'me' : id);
+    export const toServer = (id) => (id === 'me' ? L.id : id);
     export const loadProfile = async () => null;
     export const applyServerUser = () => {};
     export const expectReturn = () => {};
-    export const once = (key, run) => run('ref-' + key);`,
+    export const once = (key, run) => run('ref-' + key);
+    export const liveCalls = () => true;
+    export const refreshWallet = async () => {};
+    export const roomOf = (r) => r;
+    // lib/live's own reads of my Gelir numbers (refreshEarnings): the test hands them over (globalThis.__live.earnings).
+    L.earnings ??= new Set();
+    export const onEarningsRead = (l) => (L.earnings.add(l), () => void L.earnings.delete(l));`,
   '@/data/catalog': `
     export const ROOM_THEMES = [];
     export const roomCoverUrl = () => null;`,
@@ -62,6 +83,13 @@ const STUBS = {
     export const noteMarksRefused = () => {};
     export const setLooksSelf = () => {};`,
   '@/lib/mark-store': `export const applyMarkNews = () => {};`,
+  // The live line (lib/live/live-line): the test opens and drops it (globalThis.__line.open) and sends its events
+  // (globalThis.__line.emit).
+  '@/lib/live/live-line': `
+    const L = (globalThis.__line ??= { open: true, listeners: new Set() });
+    L.emit = (e) => [...L.listeners].forEach((l) => l(e));
+    export const lineOpen = () => L.open;
+    export const onLine = (fn) => (L.listeners.add(fn), () => void L.listeners.delete(fn));`,
   // Çantam and the Rütbe read again (lib/live/bag, lib/live/rank): the test counts the reads.
   '@/lib/live/bag': `export const refreshBag = async () => void (globalThis.__rereads ??= []).push('bag');`,
   '@/lib/live/rank': `export const refreshRank = async () => void (globalThis.__rereads ??= []).push('rank');`,

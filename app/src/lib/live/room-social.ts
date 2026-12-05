@@ -3,13 +3,13 @@
 //  - mic invites: read on entering the room, whenever the server says one was sent or answered (a room packet,
 //    lib/live/room-bus), and when a waiting one runs out; put into the room's presence model, so the prompt, the
 //    "davet bekliyor" marks and the chat lines are the demo's own (lib/room-presence setServerInvites);
-//  - the room poll: read the same way, counted down on this phone from what the server said was left;
+//  - the room poll: read the same way, counted down on this phone (by its card) from what the server said was left;
 //  - the Odalar calendar (upcoming events across rooms) and Odalarım › Katıl (rooms I'm a member of), re-read each
 //    time the screen comes to the front, like lib/live/visitors;
 //  - room invites from accounts I follow, turned into Bildirimler notices by LiveSync (like new followers).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Room } from '@/data/mock';
 import * as api from '@/lib/api';
@@ -69,17 +69,21 @@ export function useServerMicInvites(roomId: string, enabled: boolean, staff: boo
 }
 
 // --- Room poll -------------------------------------------------------------------------------------------------
-type PollRead = { p: api.ServerPoll; endsAt: number };
+type PollRead = { p: api.ServerPoll; endsAt: number; at: number };
 /**
  * A server room's poll while the room is open here: null when it has none. `put` takes an answer the server just
- * gave (my vote, the start, the close) without waiting for the next read.
+ * gave (my vote, the start, the close) without waiting for the next read. The poll stays the same object until the
+ * server says something new: its card counts the seconds (lib/room-social pollAt), not the room, which used to be
+ * drawn again every second while a poll was open.
  */
 export function useServerPoll(roomId: string, enabled: boolean) {
   const [read, setRead] = useState<PollRead | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   // The first read has come (what was already open on entering is known).
   const [ready, setReady] = useState(false);
-  const put = useCallback((p: api.ServerPoll | null) => setRead(p ? { p, endsAt: Date.now() + p.endsIn * 1000 } : null), []);
+  const put = useCallback((p: api.ServerPoll | null) => {
+    const at = Date.now();
+    setRead(p ? { p, endsAt: at + p.endsIn * 1000, at } : null);
+  }, []);
   const reload = useCallback(
     () =>
       void api.roomPoll(roomId).then(
@@ -100,12 +104,11 @@ export function useServerPoll(roomId: string, enabled: boolean) {
   const endsAt = read?.endsAt ?? 0;
   useEffect(() => {
     if (!open) return;
-    const tick = setInterval(() => setNow(Date.now()), 1000);
     // Its time is up: the result as the server has it.
     const end = setTimeout(reload, Math.max(0, endsAt - Date.now()) + 1200);
-    return () => (clearInterval(tick), clearTimeout(end));
+    return () => clearTimeout(end);
   }, [open, endsAt, reload]);
-  const poll: LivePoll | null = enabled && read ? livePoll(read.p, read.endsAt, now) : null;
+  const poll: LivePoll | null = useMemo(() => (enabled && read ? livePoll(read.p, read.endsAt, read.at) : null), [enabled, read]);
   return { poll, serverId: read?.p.id ?? null, ready, put, reload };
 }
 

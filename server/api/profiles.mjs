@@ -15,8 +15,10 @@
 // cheap. "Seviyeyi Gizle" (hideWealth, hideCharm; a VIP right: VIP 1 and up by SVIP level or Rütbe, or the Abonelik
 // while it runs, vip.mjs) sends that level as null, while the person has it.
 // Friends are people who follow each other. The gift wall and the "Hediye" count are the gifts of the catalog this
-// person received (gift_events). Rides and entry effects are what they own in the shop now (economy.mjs). Medals
-// and titles are earned by the rules in profile-rules.mjs on these same records; nothing here is made up.
+// person received (gift_events); others see them as counted up to ten minutes ago, unless they gave this person a gift
+// since (receivedGifts); the owner sees them fresh. Rides and entry effects are what they own in the shop now
+// (economy.mjs). Medals and titles are earned by the rules in profile-rules.mjs on these same records; nothing here is
+// made up.
 //
 // Extras are typed by the person, all optional, and shown on their public profile. They are kept until the person
 // clears them (an empty value clears a field; no history is kept) or deletes the account. Free text (job, slogan)
@@ -25,7 +27,7 @@
 // (Keşfet's men-see-women rule, 1v1 matching and who pays there, the agency streamer rule) and stops it going out to
 // other people (core.mjs profileOf, moments, families). Everything here goes with the account (social.mjs
 // eraseAccount; the album files with media.mjs removeUserFiles). Someone who blocked me can't be read.
-import { HttpError, auth, db, env, int, limit, publicText, readJson, subActive, tx, userId } from './core.mjs';
+import { HttpError, anyId, auth, db, env, idsValue, int, limit, publicText, readJson, subActive, tx, userId } from './core.mjs';
 import { GIFTS } from './catalog.mjs';
 import { charmLevel, hasPerk, levelsRev, wealthLevel } from './levels.mjs';
 import { NOT_SUSPENDED, rankTierOf } from './rank-privileges.mjs';
@@ -116,8 +118,8 @@ async function hiddenOf(ids) {
     `SELECT x.user_id, x.hide_wealth, x.hide_charm, u.svip_xp, u.vip_sub_until,
             (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = x.user_id AND e.kind = 'noble' AND ${LIVE} AND ${NOT_SUSPENDED('x.user_id')}) AS noble
        FROM profile_extras x JOIN users u ON u.id = x.user_id
-      WHERE x.user_id = ANY($1::uuid[]) AND (x.hide_wealth OR x.hide_charm)`,
-    [ids],
+      WHERE ${anyId('x.user_id', 1, ids)} AND (x.hide_wealth OR x.hide_charm)`,
+    [idsValue(ids)],
   );
   const out = {};
   for (const x of r.rows) if (mayHideLevels(x, x.noble === null ? null : Number(x.noble))) out[x.user_id] = { wealth: x.hide_wealth, charm: x.hide_charm };
@@ -143,25 +145,21 @@ const photosOf = async (id) =>
  * What GET /api/user adds for person `u` (a users row): read fresh, a handful of queries for one profile. `self`: my
  * own profile, which also says which of my levels others don't see now (levelsHidden). For the room's person card
  * (`card=1`, opened on every tap in a busy room): `gifts: false` leaves out the received-gift count (`giftsReceived`),
- * a sum over all their gifts the card doesn't show, and `fresh: false` takes levels read in the last minute.
+ * a sum over all their gifts the card doesn't show, and `fresh: false` takes levels read in the last minute. `viewer`:
+ * who asks (their id); the received-gift count is as receivedGifts keeps it for them.
  */
-export async function profileMore(u, self = false, { gifts = true, fresh = true } = {}) {
-  const [levels, counts, extras, photos] = await Promise.all([
+export async function profileMore(u, self = false, { gifts = true, fresh = true, viewer = null } = {}) {
+  const [levels, counts, received, extras, photos] = await Promise.all([
     shownLevels([u.id], { fresh }),
-    gifts
-      ? db.query(
-          `SELECT (${FRIENDS}) AS friends,
-                  (SELECT coalesce(sum(count), 0) FROM gift_events WHERE recipient = $1 AND gift_id = ANY($2::text[])) AS gifts`,
-          [u.id, giftIds()],
-        )
-      : db.query(`SELECT (${FRIENDS}) AS friends`, [u.id]),
+    db.query(`SELECT (${FRIENDS}) AS friends`, [u.id]),
+    gifts ? receivedGifts(u.id, self ? u.id : viewer) : null,
     db.query('SELECT * FROM profile_extras WHERE user_id = $1', [u.id]),
     photosOf(u.id),
   ]);
   return {
     levels: levels[u.id],
     friends: Number(counts.rows[0].friends),
-    ...(gifts && { giftsReceived: Number(counts.rows[0].gifts) }),
+    ...(gifts && { giftsReceived: catalogGifts(received).reduce((n, g) => n + g.count, 0) }),
     // Staff are shown as such (Yönetici / Moderatör), so people can tell the real team from someone posing as it.
     staff: STAFF[u.role] ?? null,
     extras: extrasView(extras.rows[0]),
@@ -244,6 +242,76 @@ async function givenPeople(id, { fresh = false } = {}) {
 }
 
 /**
+ * The gifts person `id` received, by gift, most first ([{ id, count }]), every gift id they ever got: the catalog is
+ * applied when read (catalogGifts), so a gift deleted in Yönetim leaves the count and the wall at once. A host's rows
+ * run to hundreds of thousands, and every full open of their profile summed them twice, in GET /api/user and in the
+ * Vitrin the app reads with it (300,000 rows: 0.3 s, over a second under a plan kept from smaller profiles; Dec 2026).
+ * So a count is kept GIVEN_MS, for at most GIVEN_MAX people, and served to everyone but:
+ *   - `viewer` === `id`: the owner, counted now (which also renews what others see);
+ *   - a `viewer` who gave them a gift the kept count may not hold (receivedSince): counted now, so the app's read after
+ *     a gift shows it. Gifts of other people show within GIVEN_MS.
+ * Others missing the same person at the same moment (a busy room opening its host) share one count.
+ */
+// A count: { at (ms, when it started), gifts (a promise while it runs), from: Map(sender → their newest gift (ms) it is
+// known to hold) }.
+const receivedKept = new Map(); // id → the count kept
+const receivedRunning = new Map(); // id → the count under way that started last
+// A gift row carries its transaction's start time and shows once that commits: a count started up to this long after
+// a gift's time may still miss it, so a viewer's gift that recent is checked against `from`.
+const GIFT_SETTLE_MS = 60_000;
+const holds = (x, viewer, last) => (x.from.get(viewer) ?? 0) >= last;
+async function receivedGifts(id, viewer = null) {
+  const c = receivedKept.get(id);
+  if (viewer === id) return countReceived(id, c?.from).gifts;
+  const base = c && Date.now() - c.at < GIVEN_MS ? c : receivedRunning.get(id);
+  if (!base) return countReceived(id, c?.from).gifts;
+  const last = viewer ? await receivedSince(id, viewer, base.at - GIFT_SETTLE_MS) : null;
+  if (last === null || holds(base, viewer, last)) return base.gifts;
+  // Their gift, which the probe saw committed: a count started after that holds it (the app reads GET /api/user and
+  // the Vitrin together after a gift: one count for both).
+  const seen = Date.now();
+  const run = receivedRunning.get(id);
+  if (run && (run.at > seen || holds(run, viewer, last))) {
+    run.from.set(viewer, Math.max(run.from.get(viewer) ?? 0, last));
+    return run.gifts;
+  }
+  return countReceived(id, new Map(base.from).set(viewer, last)).gifts;
+}
+/** The newest gift (ms) `viewer` gave `id` since `after` (ms), or null: a probe of their own recent gifts. */
+async function receivedSince(id, viewer, after) {
+  const r = await db.query('SELECT max(created_at) AS last FROM gift_events WHERE sender = $1 AND created_at > $2 AND recipient = $3', [viewer, new Date(after), id]);
+  return r.rows[0].last ? r.rows[0].last.getTime() : null;
+}
+/** Starts counting `id`'s received gifts, kept once read; `from`: what the count is known to hold (receivedKept). */
+function countReceived(id, from = new Map()) {
+  const at = Date.now();
+  const run = { at, from: new Map([...from].filter(([, t]) => t > at - GIFT_SETTLE_MS)) };
+  // Planned for this person on every call (an object, not a text: core.mjs names only texts): the plan Postgres keeps
+  // after a few ordinary profiles reads a host's rows one by one and sorts them on disk.
+  run.gifts = db
+    .query({ text: 'SELECT gift_id, sum(count)::bigint AS n FROM gift_events WHERE recipient = $1 GROUP BY gift_id ORDER BY n DESC, gift_id', values: [id] })
+    .then((r) => {
+      const gifts = r.rows.map((x) => ({ id: x.gift_id, count: Number(x.n) }));
+      // A count that started before the one kept doesn't replace it.
+      if ((receivedKept.get(id)?.at ?? -Infinity) > at) return gifts;
+      receivedKept.delete(id);
+      receivedKept.set(id, { at, gifts, from: run.from });
+      // Old counts go first, then the longest kept, so the map never grows past GIVEN_MAX.
+      if (receivedKept.size > GIVEN_MAX) for (const [k, v] of receivedKept) if (at - v.at >= GIVEN_MS) receivedKept.delete(k);
+      while (receivedKept.size > GIVEN_MAX) receivedKept.delete(receivedKept.keys().next().value);
+      return gifts;
+    });
+  receivedRunning.set(id, run);
+  run.gifts.finally(() => receivedRunning.get(id) === run && receivedRunning.delete(id)).catch(() => {});
+  return run;
+}
+/** Of `gifts` (receivedGifts), the gifts a profile counts now (giftIds). */
+const catalogGifts = (gifts) => {
+  const ids = new Set(giftIds());
+  return gifts.filter((g) => ids.has(g.id));
+};
+
+/**
  * The medals of person `u` (a users row) by the rules of profile-rules.mjs, from server records only: Haftanın Yıldızı
  * (this week's board, read at most once a minute), Cömert Kalp (givenPeople), Sosyal Kelebek (`friends`, their count of
  * people who follow each other). `fresh`: the gift count read now (the Vitrin); the person card takes a kept one.
@@ -270,14 +338,15 @@ async function honoursOf(u, friends) {
 
 export const profileRoutes = {
   /**
-   * Vitrin: the gifts of the catalog this person received, by gift (most first); the rides and entry effects they
+   * Vitrin: the gifts of the catalog this person received, by gift (most first; as receivedGifts keeps them for me, so
+   * the app's read of it with every profile open doesn't sum a host's gifts again); the rides and entry effects they
    * own now (sku, the shop's); their medals and titles (honoursOf).
    */
   async 'GET /api/user/showcase'(req, url) {
     const me = await auth(req);
     const u = await readable(me, userId(url.searchParams.get('id')));
     const [gifts, owned, friends] = await Promise.all([
-      db.query('SELECT gift_id, sum(count)::int AS n FROM gift_events WHERE recipient = $1 AND gift_id = ANY($2::text[]) GROUP BY gift_id ORDER BY n DESC, gift_id', [u.id, giftIds()]),
+      receivedGifts(u.id, me.id),
       db.query(
         `SELECT DISTINCT e.kind, e.sku FROM entitlements e
           WHERE e.user_id = $1 AND e.kind IN ('ride', 'entry') AND e.revoked_at IS NULL AND e.starts_at <= now() AND (e.ends_at IS NULL OR e.ends_at > now())
@@ -287,7 +356,7 @@ export const profileRoutes = {
       db.query(`SELECT (${FRIENDS}) AS n`, [u.id]),
     ]);
     return {
-      gifts: gifts.rows.map((x) => ({ id: x.gift_id, count: x.n })),
+      gifts: catalogGifts(gifts),
       rides: owned.rows.filter((x) => x.kind === 'ride').map((x) => x.sku),
       entries: owned.rows.filter((x) => x.kind === 'entry').map((x) => x.sku),
       ...(await honoursOf(u, Number(friends.rows[0].n))),

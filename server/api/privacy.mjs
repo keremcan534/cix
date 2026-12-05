@@ -37,7 +37,7 @@
 //     announced without my id, name and photo ("Bir kullanıcı", global-gifts.mjs).
 // A block either way refuses all three. The other person is never told which setting refused them beyond the
 // reason the demo shows ("… yalnızca takip ettiği kişilerden mesaj alıyor").
-import { HttpError, auth, db, limit, readJson } from './core.mjs';
+import { HttpError, anyId, auth, db, idsValue, limit, readJson } from './core.mjs';
 import { MARKS_FROM, MARKS_FROM_DEFAULT, marksRuleOf } from './profile-mark-rules.mjs';
 
 export const PRIVACY_DEFAULTS = Object.freeze({
@@ -172,7 +172,7 @@ export async function privacyMap(q, ids) {
   const list = [...new Set(ids)];
   const out = new Map(list.map((id) => [id, { ...PRIVACY_DEFAULTS }]));
   if (!list.length) return out;
-  const r = await q.query('SELECT * FROM privacy_settings WHERE user_id = ANY($1::uuid[])', [list]);
+  const r = await q.query(`SELECT * FROM privacy_settings WHERE ${anyId('user_id', 1, list)}`, [idsValue(list)]);
   for (const row of r.rows) out.set(row.user_id, fromRow(row));
   return out;
 }
@@ -266,8 +266,8 @@ export async function presenceOf(q, viewer, ids) {
             coalesce((SELECT v.show_last_seen FROM privacy_settings v WHERE v.user_id = $2), true) AS viewer_last_seen,
             EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $2 AND b.blocked = u.id) OR (b.blocker = u.id AND b.blocked = $2)) AS blocked
        FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id
-      WHERE u.id = ANY($1::uuid[])`,
-    [list, viewer],
+      WHERE ${anyId('u.id', 1, list)}`,
+    [idsValue(list), viewer],
   );
   const fresh = Date.now() - ONLINE_MS;
   for (const x of r.rows) {
@@ -284,9 +284,9 @@ export async function hiddenFrom(q, viewer, ids) {
   if (!list.length) return new Set();
   const r = await q.query(
     `SELECT p.user_id FROM privacy_settings p
-      WHERE p.user_id = ANY($1::uuid[]) AND NOT p.profile_public
+      WHERE ${anyId('p.user_id', 1, list)} AND NOT p.profile_public
         AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower = p.user_id AND f.followee = $2)`,
-    [list, viewer],
+    [idsValue(list), viewer],
   );
   return new Set(r.rows.map((x) => x.user_id));
 }

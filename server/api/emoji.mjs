@@ -9,7 +9,7 @@
 //   POST /api/admin/emoji/packs/update   { id, name?, price?, minVip?, enabled? }   → { pack }   the app's packs too
 //   POST /api/admin/emoji/packs/reset    { id, fields? }   an app's pack back to the app's values → { pack }
 //        (fields: any of name, price, minVip, enabled, sort; none: all but its place)
-//   POST /api/admin/emoji/packs/delete   { id }            an admin's pack nobody owns    → { deleted }
+//   POST /api/admin/emoji/packs/delete   { id }            an admin's pack, its owners refunded → { deleted, refunded }
 //   POST /api/admin/emoji/packs/order    { ids }                                        → { packs }
 //   POST /api/admin/emoji/stickers       { pack, name, emoji?, art, artLink?, enabled? } → { sticker }   last in its pack
 //   POST /api/admin/emoji/stickers/update { id, pack?, name?, emoji?, art?, artLink?, enabled? } → { sticker }
@@ -243,6 +243,23 @@ export function packItem(sku, { any = false } = {}) {
 }
 /** Every pack's sku, in the packs' order (the shop lists those packItem sells). */
 export const packSkus = () => allPacks().map((p) => `pack-${p.id}`);
+/**
+ * A purchase of an admin's pack (economy.mjs buyInTx), after the buyer's account is locked and the ref claimed: whether
+ * the pack is still there, read from the table (this process's copy lags behind a delete made in another), its row
+ * held till the purchase commits, so the panel's delete (which locks it first) waits and refunds this one too. NOWAIT,
+ * as shop-items.mjs holdShopItem: refused at once while the delete or a save holds the row, never waiting while it
+ * holds an account. The app's own packs are never deleted: no look.
+ */
+export async function holdPack(c, sku) {
+  const id = typeof sku === 'string' && sku.startsWith('pack-') ? sku.slice(5) : '';
+  if (!PACK_ID.test(id)) return true;
+  try {
+    return (await c.query('SELECT 1 FROM emoji_packs WHERE id = $1 AND deleted_at IS NULL FOR KEY SHARE NOWAIT', [id])).rowCount > 0;
+  } catch (e) {
+    if (e?.code === '55P03') throw new HttpError(409, 'Bu paket şu an güncelleniyor; birkaç saniye sonra yeniden dene. Jetonun yerinde.');
+    throw e;
+  }
+}
 /** The pack an older app's spend names ("Çıkartma paketi: Eğlence"): by its name now, or by the app's name for it. */
 export function packByName(name) {
   const n = lower(String(name ?? '').trim());
@@ -589,7 +606,8 @@ export const emojiRoutes = {
   /**
    * An admin's pack: gone with its stickers (their pictures too); the app's stickers in it go home. One people bought
    * goes too since 4 Dec 2026 (owners: no limits in the panel): each buyer gets what they paid back (economy.mjs
-   * refundOwners) and hears it; the stickers they sent stay in the messages.
+   * refundOwners) and hears it; the stickers they sent stay in the messages. The pack's row is locked first: a
+   * purchase holds it while it charges (holdPack), so this waits for one under way and every later one is refused.
    */
   async 'POST /api/admin/emoji/packs/delete'(req) {
     const a = await admin(req);

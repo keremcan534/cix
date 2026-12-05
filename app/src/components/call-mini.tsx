@@ -13,14 +13,21 @@ import { mmss, useCallSeconds } from '@/components/call-stage';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { callGifts } from '@/lib/call-gifts';
-import { joinCallMedia, leaveCallMedia, setCallMic, useCallMedia } from '@/lib/call-media';
+import { callMediaId, joinCallMedia, leaveCallMedia, setCallMic, useCallMedia } from '@/lib/call-media';
 import { liveCalls } from '@/lib/live';
 import { heldCall, releaseCall, useHeldCall } from '@/lib/live/call-session';
-import { callToken, currentCall, dismissCall, endText, hangUp, isOpen, otherId, useCall, type CallView } from '@/lib/live/one-on-one';
+import { callToken, currentCall, dismissCall, endText, hangUp, isOpen, otherId, stillLive, useCall, type CallView } from '@/lib/live/one-on-one';
 import { colors } from '@/theme';
 
 /** How long the "görüşme bitti" card stays. */
 const ENDED_MS = 8000;
+
+/** Leaves the room of the call `joined` names, only while this phone is in that call's room (never another screen's). */
+function leaveJoined(joined: { current: number | null }) {
+  const was = joined.current;
+  joined.current = null;
+  if (was !== null && callMediaId() === was) leaveCallMedia();
+}
 
 export function CallHost() {
   const call = useCall();
@@ -34,28 +41,28 @@ export function CallHost() {
   const joined = useRef<number | null>(null);
   useEffect(() => {
     const k = currentCall();
-    if (id === null || !k || k.id !== id) return;
+    if (id === null || !k || k.id !== id) {
+      // No longer held and shown (a read found no open call, its end unseen): a room joined for it isn't kept.
+      leaveJoined(joined);
+      return;
+    }
     if (status === 'live' && joined.current !== id) {
       joined.current = id;
       const video = k.mode === 'video';
       const peer = otherId(k);
+      // Only a call still held and live when its token comes: one that ended meanwhile already ran its leave below
+      // (with nothing joined yet), and nothing would leave a late join.
       void callToken(id)
-        .then((token) => (heldCall()?.id === id ? joinCallMedia(id, token, video, peer) : undefined))
+        .then((token) => (heldCall()?.id === id && stillLive(id) ? joinCallMedia(id, token, video, peer) : undefined))
         .catch(() => (joined.current = null));
     }
-    if (status !== 'live' && status !== 'ringing' && joined.current === id) {
-      joined.current = null;
-      leaveCallMedia();
-    }
+    if (status !== 'live' && status !== 'ringing' && joined.current === id) leaveJoined(joined);
   }, [status, id]);
   // Another call took the store's place: this one is over.
   const gone = !!held && !!call && call.id !== held.id;
   useEffect(() => {
     if (!gone || !held) return;
-    if (joined.current === held.id) {
-      joined.current = null;
-      leaveCallMedia();
-    }
+    if (joined.current === held.id) leaveJoined(joined);
     releaseCall(held.id);
   }, [gone, held]);
   // Signed out (this host goes): the call ends with it.

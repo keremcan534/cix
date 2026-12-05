@@ -19,6 +19,11 @@ Her yaptırım ayrı bir satırdır; birini kaldırmak diğerini kaldırmaz. Sü
 hesaplanır; telefonun saatini değiştirmek hiçbir şeyi kısaltmaz. Uygulamadaki geri sayım sunucunun gönderdiği
 `serverNow` üzerinden tekdüze saatle işler, sıfıra gelince yalnızca sunucuya yeniden sorar.
 
+Süresi biten susturmada kişinin odadaki açık bağlantısı mikrofonunu ve sohbetini kimse bir şey yapmadan geri alır:
+sunucu dakikada bir süresi yeni bitenleri tarar (`sanctions.mjs` `sweep`). Sunucu yeniden başlarken (her kurulumda)
+biten susturmalar da yakalanır: yeni sürecin ilk taraması son 15 dakikaya bakar. Veritabanı ya da LiveKit o an hata
+verirse o kişi bir sonraki taramada yeniden denenir (test `test/sanction-edges.test.mjs`).
+
 Reddetme cevapları: ban için `403 {code: account_banned|device_banned, sanction, serverNow, appealSession?}`,
 susturma için `403 {code: 'muted', sanction, serverNow}`.
 
@@ -40,6 +45,7 @@ susturma için `403 {code: 'muted', sanction, serverNow}`.
 - Ekran görüntüsü panelde **Göz at** ile dosya olarak seçilir (PNG, JPEG ya da WebP, en çok 8 MB). Dosya uygulamanın deposuna `evidence` türüyle yüklenir, kanıt dosyanın adresini tutar. Kanıtı veren hesap silinse de dosya silinmez. Panelde kanıt sayısının yanındaki **Gör** düğmesi kanıtları açar; ekran görüntüsü resim olarak görünür.
 - **Süper yönetici** (panelde Süper yönetici rolü; uygulamada yönetici hesabı) kanıtsız da verebilir; yaptırım hemen başlar.
 - Başka biri kanıt eklemeden verirse yaptırım **başlamaz**, "Onay bekleyenler"e "Kanıtsız · Süper yönetici onaylar" olarak düşer. Onu yalnız bir Süper yönetici onaylar ya da reddeder; süre onaylandığı an başlar.
+- İki yetkili bekleyen bir yaptırıma aynı anda karar verirse (biri onaylar öbürü reddeder, ya da Onayla'ya iki kez basılır) yalnız ilk karar geçer, kayda ve kişiye yalnız o işler. İkincisine `409` "Bu yaptırım artık onay beklemiyor: başka bir yetkili az önce karar verdi ya da kaldırdı. Listeyi yenile." döner, hiçbir şey değişmez. Önceden ikinci karar birinciyi sessizce eziyordu: reddedilmiş ban onaylanıp kişinin oturumları kapanabiliyordu (test `test/sanction-edges.test.mjs`).
 - Kanıtsız olmak yetkiyi genişletmez: kişinin rolünün veremediği yaptırımı kanıtsız da öneremez.
 - Odadaki yetkililerin oda içi susturmaları ve otomatik susturmalar bu kuralın dışında.
 - Teknik: `sanctions.mjs` (`isSuper`, `needs_super`), `109_sanction_proof.sql` (ekran görüntüsü kanıt türü de), test `test/panel.test.mjs`.

@@ -36,7 +36,7 @@
 //        (an app's own item: name, price, days, minVip and enabled only)
 //   POST /api/admin/shop/reset  { id, fields? }   an app's item back to the app's values → { item }
 //        (fields: any of name, price, days, minVip, enabled, sort; none: all but its place)
-//   POST /api/admin/shop/delete { id }            an admin's item nobody has now → { deleted }
+//   POST /api/admin/shop/delete { id }            an admin's item, its owners refunded → { deleted, refunded }
 //   POST /api/admin/shop/order  { kind, ids }     the shop's order of that kind, every item of it → { items }
 //   POST /api/admin/shop/move   { id, to: 'wave', look? }  a frame to Ses halkası → { item, from }
 //        (Düzenle › Bölüm, owners 24 Nov 2026: a frame and a voice wave are drawn differently, a picture round the
@@ -57,7 +57,9 @@
 // boldness only (it writes the name even when `show` is false) and shows no icon. The app that first read this list (frames and entry effects) skips the other kinds. The catalog's and /api/config's `v` add
 // shopItemsRev(). The shop sells at the price, days and VIP level set here (economy.mjs sellable). An older app never
 // asks: it shows its compiled shop and buys by the app's names and prices, refused (update_required, nothing taken)
-// when an item's price or days moved; it draws nothing for an admin's item someone wears.
+// when an item's price or days moved; it draws nothing for an admin's item someone wears. A free item or seat color
+// (price 0) comes as it is only to a phone that asks with shopfree=1; every app before reads a 0 as malformed, so it
+// gets 1 coin and `off` instead (drawn on whoever has it, not sold there), and no free duration.
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -408,6 +410,25 @@ export const seatItem = (id) => {
   const x = itemOf(id);
   return x?.kind === 'seat' ? x : undefined;
 };
+/**
+ * A purchase of an admin's item or seat color (economy.mjs buyInTx, room-seat-color.mjs), after the buyer's account is
+ * locked and the ref claimed: whether the item is still there, read from the table (this process's copy in memory
+ * lags behind a delete made in another), and its row held till the purchase commits. The panel's delete locks that
+ * row before it looks for owners, so it waits for this purchase and refunds it with the others; a purchase after it
+ * finds the item gone. NOWAIT: while the delete (or a save) holds the row, the purchase is refused at once with
+ * nothing taken, instead of waiting on the row while it holds an account the delete may lock next (a deadlock). KEY
+ * SHARE: a plain UPDATE of the row (the measuring, a finished video) doesn't refuse it. The app's own items are never
+ * deleted: no look.
+ */
+export async function holdShopItem(c, sku) {
+  if (typeof sku !== 'string' || !OWN_ID.test(sku)) return true;
+  try {
+    return (await c.query('SELECT 1 FROM shop_items WHERE id = $1 AND deleted_at IS NULL FOR KEY SHARE NOWAIT', [sku])).rowCount > 0;
+  } catch (e) {
+    if (e?.code === '55P03') throw new HttpError(409, 'Bu ürün şu an güncelleniyor; birkaç saniye sonra yeniden dene. Jetonun yerinde.');
+    throw e;
+  }
+}
 
 const fxUrl = (sku, v) => `${FX_PATH}s/${sku}.mp4?v=${v}`;
 /** An admin's bubble or wave as the phones draw it: its colours (and style), and its picture with how to stretch it. */
@@ -425,41 +446,49 @@ function lookOut(x) {
  */
 /**
  * The shop for phones (GET /api/catalog?shop=1). `s`: the live settings (Çarşı süre paketleri: a 30-day item with no
- * packages of its own gets 7 and 15 days, shop-plan-rules.mjs).
+ * packages of its own gets 7 and 15 days, shop-plan-rules.mjs). `free`: the phone shows a price of 0 as free
+ * (shopfree=1, since 5 Dec 2026). Every app before it drops an item, a duration or a seat color priced 0 (the default
+ * seat color aside), and with it the item on whoever has it: for those a free item or seat color comes as 1 coin and
+ * off the shelf (drawn on its owners, not sold there), a free duration not at all.
  */
-export function shopCatalog(s) {
+export function shopCatalog(s, { free = false } = {}) {
   return {
-    items: allShopItems().map((x) => ({
-      sku: x.sku,
-      kind: x.kind,
-      name: x.name,
-      price: x.price,
-      days: x.days,
-      minVip: x.minVip,
-      // Güncelleme 8: its other durations, each with its own price (an older app reads none and sells the main one).
-      // Its own from the panel, else the automatic 7 and 15 days of a 30-day item (Çarşı süre paketleri).
-      ...(x.days && plansNow(x, s).length ? { plans: plansNow(x, s) } : {}),
-      ...(x.builtin ? { builtin: true } : {}),
-      ...(x.enabled ? {} : { off: true }),
-      // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
-      ...(x.soon ? { soon: true } : {}),
-      ...(x.kind === 'frame' && x.art
-        ? {
-            art: {
-              url: x.art.url,
-              hole: x.art.hole,
-              ...(x.art.at && (x.art.at.x !== 0.5 || x.art.at.y !== 0.5) ? { at: x.art.at } : {}),
-              ...(x.art.motion ? { motion: { url: x.art.motion.url } } : {}),
-              // How far its drawn part reaches from the hole's centre, once measured (an older app never reads it).
-              ...(x.art.reach ? { reach: x.art.reach } : {}),
-            },
-          }
-        : {}),
-      ...(x.kind === 'entry' && x.video ? { video: true, plate: x.plate, ...(x.icon ? { icon: { url: x.icon.url } } : {}) } : {}),
-      ...(!x.builtin && x.look && (x.kind === 'bubble' || x.kind === 'wave') ? { look: lookOut(x) } : {}),
-      // A seat color: its color, and which one every room has for free (an older app skips the kind).
-      ...(x.kind === 'seat' ? { look: { color: x.look.color }, ...(x.sku === SEAT_DEFAULT ? { default: true } : {}) } : {}),
-    })),
+    items: allShopItems().map((x) => {
+      const plans = x.days ? plansNow(x, s).filter((p) => free || p.price > 0) : [];
+      // A free one for an app that would drop it: drawn on whoever has it, not sold there.
+      const oldFree = !free && x.price === 0 && x.sku !== SEAT_DEFAULT;
+      return {
+        sku: x.sku,
+        kind: x.kind,
+        name: x.name,
+        price: oldFree ? 1 : x.price,
+        days: x.days,
+        minVip: x.minVip,
+        // Güncelleme 8: its other durations, each with its own price (an older app reads none and sells the main one).
+        // Its own from the panel, else the automatic 7 and 15 days of a 30-day item (Çarşı süre paketleri).
+        ...(plans.length ? { plans } : {}),
+        ...(x.builtin ? { builtin: true } : {}),
+        ...(x.enabled && !oldFree ? {} : { off: true }),
+        // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
+        ...(x.soon ? { soon: true } : {}),
+        ...(x.kind === 'frame' && x.art
+          ? {
+              art: {
+                url: x.art.url,
+                hole: x.art.hole,
+                ...(x.art.at && (x.art.at.x !== 0.5 || x.art.at.y !== 0.5) ? { at: x.art.at } : {}),
+                ...(x.art.motion ? { motion: { url: x.art.motion.url } } : {}),
+                // How far its drawn part reaches from the hole's centre, once measured (an older app never reads it).
+                ...(x.art.reach ? { reach: x.art.reach } : {}),
+              },
+            }
+          : {}),
+        ...(x.kind === 'entry' && x.video ? { video: true, plate: x.plate, ...(x.icon ? { icon: { url: x.icon.url } } : {}) } : {}),
+        ...(!x.builtin && x.look && (x.kind === 'bubble' || x.kind === 'wave') ? { look: lookOut(x) } : {}),
+        // A seat color: its color, and which one every room has for free (an older app skips the kind).
+        ...(x.kind === 'seat' ? { look: { color: x.look.color }, ...(x.sku === SEAT_DEFAULT ? { default: true } : {}) } : {}),
+      };
+    }),
   };
 }
 /** GET /api/catalog `fx`: the admins' entry effects' videos (taken off the shelf too: whoever has one still plays it). */
@@ -1401,7 +1430,9 @@ export const shopRoutes = {
   /**
    * An admin's own item; its files go too. Since 4 Dec 2026 (owners: no limits in the panel) one somebody has goes as
    * well: each owner's is taken back with its unused part's coins (economy.mjs refundOwners), a seat color from each
-   * room that has it with its buyer's (the room goes back to the default), and they hear it.
+   * room that has it with its buyer's (the room goes back to the default), and they hear it. The item's row is locked
+   * first: a purchase holds it while it charges (holdShopItem), so this waits for one under way and every later one
+   * is refused; the owners found next are all there are.
    */
   async 'POST /api/admin/shop/delete'(req) {
     const a = await admin(req);
@@ -1430,8 +1461,12 @@ export const shopRoutes = {
             const got = await refundSpend(c, { uid: x.buyer, spendRef: x.ref, coins, reason: `İade: ${cur.name} kaldırıldı`, ref: `seatdel:${x.room_id}:${id}`, actor: a.id, detail: { room: x.room_id, seatColor: id } });
             per.set(x.buyer, (per.get(x.buyer) ?? 0) + got);
           }
-          // Ended now, so the row stays as the record of the purchase; the rooms go back to the default at once.
-          await c.query("UPDATE room_seat_colors SET ends_at = greatest(now(), created_at + interval '1 millisecond') WHERE color = $1 AND (ends_at IS NULL OR ends_at > now())", [id]);
+          // Ended now, so the row stays as the record of the purchase; the rooms go back to the default at once. Only
+          // the rows refunded above: a room's color ends with its coins given back.
+          await c.query("UPDATE room_seat_colors SET ends_at = greatest(now(), created_at + interval '1 millisecond') WHERE color = $1 AND room_id = ANY($2::uuid[]) AND (ends_at IS NULL OR ends_at > now())", [
+            id,
+            had.map((x) => x.room_id),
+          ]);
           rooms = (await c.query('UPDATE rooms SET seat_color = NULL WHERE seat_color = $1 RETURNING id', [id])).rows.map((x) => x.id);
           paid = [...per].map(([uid, coins]) => ({ uid, coins }));
           back = { people: per.size, coins: paid.reduce((s, x) => s + x.coins, 0), rooms: had.length };

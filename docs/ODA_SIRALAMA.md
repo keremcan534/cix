@@ -25,6 +25,11 @@ Liste sırası:
 2. Sonra puana göre.
 3. Puan eşitse kişi sayısına göre.
 
+Liste en çok 100 oda gösterir. Bu 100 oda şu sırayla seçilir: önce sabitlenen odalar, sonra kişinin kendi odası ve
+yönettiği odalar (içinde kimse yokken de), sonra puan, sonra kişi sayısı. Seçilen odalar listede yukarıdaki sırayla
+dizilir. 5 Aralık 2026'ya kadar önce en kalabalık 100 oda seçiliyordu. 100'den çok odada insan varken sabitlenen oda,
+az kişili ama puanı yüksek oda ve kişinin kendi odası listeden düşüyordu.
+
 Koltuk, VIP, ajans, oda sahibinin seviyesi ve odanın ne kadar süredir açık olduğu puan vermez. Kapalı ve dinlenmedeki
 odalar sıralanmaz.
 
@@ -73,6 +78,8 @@ Her sabitleme ve kaldırma denetim kaydına yazılır.
 
 - Eski APK listeyi kendi içinde kişi sayısına göre yeniden sıralar; sabitleme ve puan sırası onda görünmez.
   Yeni APK'da görünür.
+- Hangi 100 odanın geleceği ise eski APK için de yeni sıraya göre seçilir. Eski APK da sabitlenen odayı, puanı yüksek
+  odayı ve kendi odasını listede görür, yalnız onları kişi sayısına göre dizer.
 - Eski APK rapor göndermez. Onu kullanan kişiler odada ve AFK değilmiş gibi sayılır, ama konuşma ve yazma puanı
   getirmez.
 

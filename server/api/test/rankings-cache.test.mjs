@@ -1,8 +1,10 @@
 // Sıralama under load (gifts.mjs topBoard, docs/YUK_TESTI.md): a board is read once and kept RANKINGS_CACHE_MS, so
-// hundreds of people opening it at once share one query; after that it shows the gifts sent meanwhile.
+// hundreds of people opening it at once share one query; after that it shows the gifts sent meanwhile. A room's Katkı
+// board (room-contrib.mjs) is kept too, and a gift paid in the room goes onto it at once instead of a new read.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { ROOM_ANIMS, animOnSale } from '../catalog.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 // Sıralama › Oda XP (room-xp.mjs) is kept as long; a room's Katkı board (room-contrib.mjs) as ROOM_CONTRIB_CACHE_MS.
@@ -13,6 +15,18 @@ const ok = async (p) => {
   return j;
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** A gift in a server room. */
+const giftIn = (room, from, to, giftId = 'g1') => ok(h.call('POST', '/api/gifts/send', { to: to.user.id, giftId, count: 1, room, ref: rnd(8) }, from.session));
+/** A Katkı board as a new read would rank it today: [id, points], most first, then whoever gave or got first. */
+const truth = async (room, col) =>
+  (
+    await h.sql.query(
+      `SELECT g.${col} AS who, sum(g.total)::int AS score FROM gift_events g
+        WHERE g.room = ANY($1::text[]) AND g.created_at >= date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'
+        GROUP BY g.${col} HAVING sum(g.total) > 0 ORDER BY 2 DESC, min(g.created_at), 1`,
+      [[room, `oda-${room}`]],
+    )
+  ).rows.map((x) => [x.who, x.score]);
 
 describe('Sıralama önbelleği', () => {
   test('pano bir kez okunur, süresi dolunca yeni hediyeleri gösterir', async () => {
@@ -50,15 +64,15 @@ describe('Sıralama önbelleği', () => {
     assert.deepEqual(await board(blocker), []);
   });
 
-  test('Oda katkı panosu herkese bir kez okunur; odadaki yeni hediye onu hemen yeniler', async () => {
+  test('Oda katkı panosu herkese bir kez okunur; odadaki yeni hediye yeniden okunmadan panoya eklenir', async () => {
     const a = await h.signUp('Katkıcı');
     const owner = await h.signUp('Katkı Sahibi');
     const viewer = await h.signUp('İzleyen');
     await ok(h.call('POST', '/api/wallet/test-topup', { amount: 10000, ref: rnd(8) }, a.session));
     const room = (await ok(h.call('POST', '/api/rooms', { title: 'Katkı Odası' }, owner.session))).room.id;
     const board = (s) => ok(h.call('GET', `/api/rooms/contrib?room=${room}&side=sent&period=day`, null, s.session));
-    const gift = () => ok(h.call('POST', '/api/gifts/send', { to: owner.user.id, giftId: 'g1', count: 1, room, ref: rnd(8) }, a.session));
-    await gift();
+    const gift = (from) => giftIn(room, from, owner);
+    await gift(a);
     const first = await board(viewer);
     assert.deepEqual(first.rows.map((r) => [r.rank, r.user.name, r.score]), [[1, 'Katkıcı', 10]]);
     assert.deepEqual(first.me, { rank: null, score: 0 });
@@ -67,10 +81,94 @@ describe('Sıralama önbelleği', () => {
     const kept = await board(a);
     assert.deepEqual(kept.rows.map((r) => [r.rank, r.user.name, r.score]), [[1, 'Katkıcı', 10]]);
     assert.deepEqual(kept.me, { rank: 1, score: 10 });
-    // A gift in the room drops the kept board: everyone reads it with the gift.
-    await gift();
+    // A gift in the room goes onto the kept board at once: everyone sees it, with no new read (the name is the read's).
+    await gift(a);
     const after = await board(viewer);
-    assert.deepEqual(after.rows.map((r) => [r.rank, r.user.name, r.score]), [[1, 'Yeni Katkıcı', 20]]);
+    assert.deepEqual(after.rows.map((r) => [r.rank, r.user.name, r.score]), [[1, 'Katkıcı', 20]]);
     assert.equal(after.since, first.since);
+    // Someone new comes in with their name, below whoever has as many points and gave first, and moves up past them.
+    const b = await h.signUp('Yeni Gelen');
+    await ok(h.call('POST', '/api/wallet/test-topup', { amount: 1000, ref: rnd(8) }, b.session));
+    await gift(b);
+    await gift(b);
+    assert.deepEqual((await board(viewer)).rows.map((r) => [r.rank, r.user.name, r.score]), [[1, 'Katkıcı', 20], [2, 'Yeni Gelen', 20]]);
+    await gift(b);
+    const mine = await board(b);
+    assert.deepEqual(mine.rows.map((r) => [r.rank, r.user.name, r.score]), [[1, 'Yeni Gelen', 30], [2, 'Katkıcı', 20]]);
+    assert.deepEqual(mine.me, { rank: 1, score: 30 });
+    // In the order a new read would give.
+    assert.deepEqual(mine.rows.map((r) => [r.user.id, r.score]), await truth(room, 'sender'));
+  });
+
+  test('Oda katkı panosu: okunurken gönderilen hediyeler bir kez sayılır', async () => {
+    const owner = await h.signUp('Yoğun Oda Sahibi');
+    const givers = [];
+    for (let i = 0; i < 4; i++) {
+      const g = await h.signUp(`Yoğun Veren ${i + 1}`);
+      await ok(h.call('POST', '/api/wallet/test-topup', { amount: 10000, ref: rnd(8) }, g.session));
+      givers.push(g);
+    }
+    const room = (await ok(h.call('POST', '/api/rooms', { title: 'Yoğun Oda' }, owner.session))).room.id;
+    const read = (side) => ok(h.call('GET', `/api/rooms/contrib?room=${room}&side=${side}&period=day`, null, owner.session));
+    // Reads and gifts at once: a gift paid while a board is read is in that read or goes on after it, never both.
+    for (let round = 0; round < 5; round++) {
+      await Promise.all([
+        read('sent'),
+        read('received'),
+        ...givers.map((g) => giftIn(room, g, owner)),
+        read('sent'),
+        ...givers.map((g) => giftIn(room, g, owner, 'g4')),
+        read('received'),
+      ]);
+    }
+    assert.deepEqual((await read('sent')).rows.map((r) => [r.user.id, r.score]), await truth(room, 'sender'));
+    assert.deepEqual((await read('received')).rows.map((r) => [r.user.id, r.score]), await truth(room, 'recipient'));
+  });
+
+  test('Oda katkı panosu: Yankı tarafı, çanta hediyesi ve animasyon', async () => {
+    const a = await h.signUp('Veren Ali');
+    const owner = await h.signUp('Odanın Sahibi');
+    const guest = await h.signUp('Misafir');
+    await ok(h.call('POST', '/api/wallet/test-topup', { amount: 10000, ref: rnd(8) }, a.session));
+    const room = (await ok(h.call('POST', '/api/rooms', { title: 'Yankı Odası' }, owner.session))).room.id;
+    const got = (s) => ok(h.call('GET', `/api/rooms/contrib?room=${room}&side=received&period=day`, null, s.session));
+    const named = (j) => j.rows.map((r) => [r.rank, r.user.name, r.score]);
+    await giftIn(room, a, owner);
+    assert.deepEqual(named(await got(a)), [[1, 'Odanın Sahibi', 10]]);
+    // A gift to someone already in it: added in place (the owner's new name waits for the next read).
+    await ok(h.call('PATCH', '/api/me', { name: 'Sahibin Yeni Adı' }, owner.session));
+    await giftIn(room, a, owner);
+    assert.deepEqual(named(await got(a)), [[1, 'Odanın Sahibi', 20]]);
+    // A room animation counts on no board: the kept one stays.
+    const anim = [...ROOM_ANIMS.values()].filter((x) => animOnSale(x)).sort((x, y) => x.price - y.price)[0];
+    await ok(h.call('POST', '/api/rooms/animation', { room, animationId: anim.id, ref: rnd(8) }, a.session));
+    assert.deepEqual(named(await got(a)), [[1, 'Odanın Sahibi', 20]]);
+    // Someone new would enter the first 50 here with no name known: the board is read again, with today's names.
+    await giftIn(room, a, guest);
+    assert.deepEqual(named(await got(a)), [[1, 'Sahibin Yeni Adı', 20], [2, 'Misafir', 10]]);
+
+    // A Çantam send in the room (backpack.mjs) goes onto the kept boards too, at the bag's value.
+    const sent = (s) => ok(h.call('GET', `/api/rooms/contrib?room=${room}&side=sent&period=day`, null, s.session));
+    const k = await h.signUp('Çantalı');
+    const friend = await h.signUp('Çantalı arkadaşı');
+    await h.sql.query(
+      `INSERT INTO calls (kind, mode, caller, callee, price, status, ref, created_at, started_at, ended_at, minutes, coins)
+       VALUES ('call', 'video', $1, $2, 0, 'ended', $3, now() - interval '5 minutes', now() - interval '5 minutes', now() - interval '3 minutes', 0, 0)`,
+      [k.user.id, friend.user.id, rnd(6)],
+    );
+    const bag = (await ok(h.call('POST', '/api/me/call-task/claim', {}, k.session))).backpack;
+    assert.equal(bag?.count, 1, 'çantada bir hediye');
+    assert.deepEqual(named(await sent(a)), [[1, 'Veren Ali', 30]]);
+    const before = named(await got(a));
+    await ok(h.call('POST', '/api/backpack/send', { to: owner.user.id, giftId: bag.giftId, count: 1, room, ref: rnd(8) }, k.session));
+    const value = Number((await h.sql.query('SELECT total FROM gift_events WHERE sender = $1', [k.user.id])).rows[0].total);
+    assert.ok(value > 0);
+    // Most points first; on a tie whoever gave first (Ali).
+    const order = [['Veren Ali', 30], ['Çantalı', value]].sort((x, y) => y[1] - x[1]);
+    assert.deepEqual(named(await sent(a)), order.map(([name, score], i) => [i + 1, name, score]));
+    assert.deepEqual(named(await got(a)), [[1, before[0][1], before[0][2] + value], before[1]]);
+    // In the order a new read would give.
+    assert.deepEqual((await sent(a)).rows.map((r) => [r.user.id, r.score]), await truth(room, 'sender'));
+    assert.deepEqual((await got(a)).rows.map((r) => [r.user.id, r.score]), await truth(room, 'recipient'));
   });
 });

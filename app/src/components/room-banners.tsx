@@ -16,6 +16,7 @@ import { AGENCIES } from '@/data/agency';
 import { LEADERBOARDS } from '@/data/economy';
 import { ROOM_EVENTS } from '@/data/rooms-ui';
 import { liveMode } from '@/lib/live';
+import { useInSight } from '@/lib/motion-scope';
 import { TEAM_KIND_LABEL, bannerClick, bannerSeen, roomBanners, type AdminBanner, type BannerAccent, type BoardKey, type BoardPeriod, type RoomBanners as Banners, type TeamKind } from '@/lib/live/team';
 import { noticeHref } from '@/lib/notice-links';
 import { compact } from '@/lib/compact';
@@ -153,12 +154,15 @@ export function RoomBanners() {
   const [index, setIndex] = useState(0);
   const [held, setHeld] = useState(false);
   const count = slides.length;
+  // Odalar stays mounted under the other tabs, a room and Etkinlik Merkezi: out of sight the slides rest, and no banner
+  // comes round to be counted as seen by someone who never saw it.
+  const inSight = useInSight();
   // Slides advance on their own every few seconds, not while a finger is on them, and never with reduced motion.
   useEffect(() => {
-    if (count < 2 || held || settings.reduceMotion) return;
+    if (count < 2 || held || settings.reduceMotion || !inSight) return;
     const t = setTimeout(() => scroller.current?.scrollTo({ x: ((index + 1) % count) * step, animated: true }), EVERY_MS);
     return () => clearTimeout(t);
-  }, [count, held, index, settings.reduceMotion, step]);
+  }, [count, held, index, settings.reduceMotion, step, inSight]);
   // Slides came or went (the server's answer, the application slide): back to the first, so the dots and the card agree.
   const [slidesWere, setSlidesWere] = useState(count);
   if (slidesWere !== count) {
@@ -168,12 +172,12 @@ export function RoomBanners() {
   useEffect(() => {
     scroller.current?.scrollTo({ x: 0, animated: false });
   }, [count]);
-  // The banner in view counts as seen (once a run; the server counts each person once a day).
+  // The banner in view counts as seen while Odalar is in sight (once a run; the server counts each person once a day).
   const shown = slides[index];
   const shownBanner = live && shown?.kind === 'banner' ? shown.b.id : null;
   useEffect(() => {
-    if (shownBanner) bannerSeen(shownBanner);
-  }, [shownBanner]);
+    if (shownBanner && inSight) bannerSeen(shownBanner);
+  }, [shownBanner, inSight]);
   const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     setIndex(Math.max(0, Math.min(count - 1, Math.round(e.nativeEvent.contentOffset.x / step))));
     setHeld(false);

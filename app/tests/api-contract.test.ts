@@ -55,6 +55,41 @@ describe('Mağaza alımı', () => {
   });
 });
 
+describe('Mesaj ücreti', () => {
+  test('sohbetin gösterdiği ücret mesajla gider (0 da); göstermeyen yer göndermez', async () => {
+    const api = await startApp();
+    route = () => ({ body: { message: { id: 1 }, replay: false } });
+    await api.sendDm('u-2', 'Selam', 'ref-1', undefined, undefined, { price: 12 });
+    await api.sendDm('u-2', 'Selam', 'ref-2', undefined, undefined, { price: 0 });
+    await api.sendDm('u-2', 'Selam', 'ref-3');
+    assert.deepEqual(
+      seen.filter((s) => s.path === '/api/messages').map((s) => s.body),
+      [
+        { to: 'u-2', text: 'Selam', ref: 'ref-1', price: 12 },
+        { to: 'u-2', text: 'Selam', ref: 'ref-2', price: 0 },
+        { to: 'u-2', text: 'Selam', ref: 'ref-3' },
+      ],
+    );
+  });
+
+  test('değişen ücret: yeni ücret yalnız düzgün bir 409 price_changed cevabından okunur', async () => {
+    const api = await startApp();
+    const refusal = async (status: number, body: unknown) => {
+      route = () => ({ status, body });
+      return api.sendDm('u-2', 'Selam', 'ref-1', undefined, undefined, { price: 0 }).then(
+        () => assert.fail('reddedilmeliydi'),
+        (e: unknown) => e,
+      );
+    };
+    const moved = await refusal(409, { error: 'Mesaj ücreti değişti: artık mesaj başı 12 jeton.', code: 'price_changed', price: 12 });
+    assert.equal(api.movedPrice(moved), 12);
+    assert.equal((moved as Error).message, 'Mesaj ücreti değişti: artık mesaj başı 12 jeton.');
+    for (const price of ['12', -1, 1.5, null, undefined]) assert.equal(api.movedPrice(await refusal(409, { error: 'x', code: 'price_changed', price })), undefined, String(price));
+    assert.equal(api.movedPrice(await refusal(409, { error: 'Yetersiz jeton', code: 'insufficient', price: 12 })), undefined);
+    assert.equal(api.movedPrice(new Error('ağ yok')), undefined);
+  });
+});
+
 describe('Cihaz girişi kapalı sunucu', () => {
   /** A server where S-old no longer works and device sign-in answers `dev`. */
   const server = (dev: Reply) => (s: Seen): Reply => {

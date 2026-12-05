@@ -10,7 +10,7 @@
 // The stage's height is a number worked out from the room, never what is left over: a keyboard (the room's own or a
 // sheet's), the emoji panel, a note over the controls or the chat itself can't shrink it, cut it or move it. The
 // emoji panel (`overlay`) lies over the chat, under the Balkon bar, never over it.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { LayoutAnimation, PanResponder, ScrollView, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 
 import { STAGE_PAD, fitMics, stageHeight } from '@/lib/room-split';
@@ -139,7 +139,9 @@ export function FitStage({
   const fitted = fit ? (shown ?? next) : null;
   // Redrawn with the boards' coming or going in the same pass as the sizes they change (fitMics measures them too).
   const seatsNode = useMemo(() => seats(fitted, boards), [seats, fitted, boards]);
-  const chatNode = useMemo(() => chat((px) => setBasis(Math.round(px))), [chat]);
+  // The same function each time, so the chat (memoised, components/room/room-air RoomFeed) isn't drawn again for it.
+  const onBasis = useCallback((px: number) => setBasis(Math.round(px)), []);
+  const chatNode = useMemo(() => chat(onBasis), [chat, onBasis]);
 
   // What the stage holds: the boards and the mics (as fitted, or as drawn when they are taller or not fitted).
   const holds = boardsH + Math.max(fitted?.height ?? 0, drawn) + STAGE_PAD;

@@ -2,7 +2,9 @@
 //
 //   GET  /api/moments?tab=recent|popular|friends&topic=&user=&before=  → { moments, posting }   (50 per page, newest
 //                                                                         first; popular: the last 7 days by likes and
-//                                                                         comments; posting: whether I may post, below)
+//                                                                         comments, one page in an order ranked for
+//                                                                         everyone and kept 30 s (popularIds);
+//                                                                         posting: whether I may post, below)
 //   POST /api/moments          { text, imageUrl?, topic?, ref }        → { moment, replay }
 //   POST /api/moments/delete   { id }                                  → { deleted: true }  (the writer or staff)
 //   POST /api/moments/like     { id, like }                            → { liked, likes }
@@ -63,18 +65,65 @@ function noSpam(s, field) {
   throw Object.assign(new HttpError(400, SPAM_MESSAGES[r.category]), { extra: { code: 'text_blocked', category: r.category, field } });
 }
 
+/** A writer whose account is banned now. `a` is the writer's id. */
+const banned = (a) => `EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = ${a} AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION})`;
+
 /** Hidden from $1 (the reader): a writer either side blocked, a deleted or banned account. `a` is the writer's id. */
 const hiddenWriter = (a) => `(wu.deleted_at IS NOT NULL
   OR EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = ${a}) OR (b.blocker = ${a} AND b.blocked = $1))
-  OR EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = ${a} AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}))`;
+  OR ${banned(a)})`;
+
+/** Post m's likes, and its comments not taken down by accounts not deleted: what a card shows and Önerilen ranks by. */
+const LIKES = '(SELECT count(*) FROM moment_likes l WHERE l.moment = m.id)';
+const COMMENTS = '(SELECT count(*) FROM moment_comments c JOIN users cu ON cu.id = c.author WHERE c.moment = m.id AND c.deleted_at IS NULL AND cu.deleted_at IS NULL)';
+/** Önerilen's window: post m was made in the last 7 days (a rolling window, docs/SUNUCU.md). */
+const WEEK = "m.created_at > now() - interval '7 days'";
 
 /** A post with its counts, as $1 (the reader) sees it. */
 const POST = () => `SELECT m.*, wu.name, wu.avatar_url, ${shownGenderSql('wu')} AS gender, wu.birth_date,
-    (SELECT count(*) FROM moment_likes l WHERE l.moment = m.id)::int AS likes,
-    (SELECT count(*) FROM moment_comments c JOIN users cu ON cu.id = c.author WHERE c.moment = m.id AND c.deleted_at IS NULL AND cu.deleted_at IS NULL)::int AS comments,
+    ${LIKES}::int AS likes,
+    ${COMMENTS}::int AS comments,
     EXISTS (SELECT 1 FROM moment_likes l WHERE l.moment = m.id AND l.user_id = $1) AS liked
   FROM moments m JOIN users wu ON wu.id = m.author
   WHERE m.deleted_at IS NULL AND NOT ${hiddenWriter('m.author')}`;
+
+/**
+ * Önerilen (the tab the app opens Anlar on): the week's posts by score, a like 1 and a comment 2, the newer first on a
+ * tie. Scoring counts every like and comment of the week's posts; done for each reader, every Anlar open cost about a
+ * second of database time with 17.5k posts in the week (perf audit, Dec 2026). So the order is ranked once for
+ * everyone and kept RANKINGS_CACHE_MS, as Sıralama's boards (0: every call ranks); a call while a ranking runs waits
+ * for the same one. Each reader's page is read from it (GET /api/moments), with the counts as they are then.
+ */
+const POPULAR_MS = Math.max(0, Number(env.RANKINGS_CACHE_MS ?? 30_000) || 0);
+/** The kept order's length: ten pages, so the posts one reader doesn't see (blocks) still leave a full page. */
+const POPULAR_KEEP = 10 * PAGE;
+const popularKept = new Map();
+
+/**
+ * The ids (strings) of the week's best posts of `topic` (null: all), best first. A post taken down and a deleted or
+ * banned writer's are left out here; blocks are each reader's own, so the page leaves those out.
+ */
+function popularIds(topic) {
+  if (!POPULAR_MS) return rankPopular(topic);
+  const key = topic ?? '';
+  const hit = popularKept.get(key);
+  if (hit && Date.now() - hit.at < POPULAR_MS) return hit.ids;
+  const ids = rankPopular(topic);
+  popularKept.set(key, { at: Date.now(), ids });
+  ids.catch(() => popularKept.get(key)?.ids === ids && popularKept.delete(key));
+  return ids;
+}
+
+async function rankPopular(topic) {
+  const r = await db.query(
+    `SELECT m.id FROM moments m JOIN users wu ON wu.id = m.author
+      WHERE m.deleted_at IS NULL AND ${WEEK} AND wu.deleted_at IS NULL AND NOT ${banned('m.author')}${topic ? ' AND m.topic = $1' : ''}
+      ORDER BY ${LIKES} + 2 * ${COMMENTS} DESC, m.id DESC
+      LIMIT ${POPULAR_KEEP}`,
+    topic ? [topic] : [],
+  );
+  return r.rows.map((x) => String(x.id));
+}
 
 const writer = (x, looks) => ({
   id: x.author,
@@ -156,18 +205,24 @@ export const momentRoutes = {
     if (topic && !TOPICS.includes(topic)) throw new HttpError(400, 'Geçersiz konu');
     const user = p.get('user') ? userId(p.get('user')) : null;
     if (user && user !== me.id && (await blockedBetween(me.id, user))) throw new HttpError(403, 'Bu kişinin anlarını göremezsin');
+    if (tab === 'popular' && !user) {
+      // Önerilen in everyone's kept order (popularIds), as this reader may see it: a block, a post taken down or a
+      // writer banned since the ranking leaves the page at once. One page, no paging (the app asks for none).
+      const r = await db.query(
+        `SELECT p.* FROM (${POST()} AND ${WEEK}) p JOIN unnest($2::bigint[]) WITH ORDINALITY AS t(id, pos) ON t.id = p.id
+          ORDER BY t.pos LIMIT ${PAGE}`,
+        [me.id, await popularIds(topic || null)],
+      );
+      return { moments: await withWriters(r.rows, me), posting: await posting(me) };
+    }
     const before = Number(p.get('before') ?? 0);
     const args = [me.id];
     const where = [];
     if (topic) where.push(`m.topic = $${args.push(topic)}`);
     if (user) where.push(`m.author = $${args.push(user)}`);
     if (tab === 'friends') where.push('(m.author = $1 OR m.author IN (SELECT followee FROM follows WHERE follower = $1))');
-    let order = 'p.id DESC';
-    if (tab === 'popular' && !user) {
-      where.push("m.created_at > now() - interval '7 days'");
-      order = 'p.likes + 2 * p.comments DESC, p.id DESC';
-    } else if (Number.isSafeInteger(before) && before > 0) where.push(`m.id < $${args.push(before)}`);
-    const r = await db.query(`SELECT * FROM (${POST()}${where.map((w) => ` AND ${w}`).join('')}) p ORDER BY ${order} LIMIT ${PAGE}`, args);
+    if (Number.isSafeInteger(before) && before > 0) where.push(`m.id < $${args.push(before)}`);
+    const r = await db.query(`SELECT * FROM (${POST()}${where.map((w) => ` AND ${w}`).join('')}) p ORDER BY p.id DESC LIMIT ${PAGE}`, args);
     return { moments: await withWriters(r.rows, me), posting: await posting(me) };
   },
 

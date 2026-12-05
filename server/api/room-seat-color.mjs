@@ -19,7 +19,7 @@
 import { SEAT_DEFAULT, SEAT_PRICES_OLD_APP } from './catalog.mjs';
 import { HttpError, auth, claimRef, db, env, limit, once, readJson } from './core.mjs';
 import { pushRoomMeta, rankOf, roomRow } from './rooms.mjs';
-import { seatItem } from './shop-items.mjs';
+import { holdShopItem, seatItem } from './shop-items.mjs';
 import { spendCoins } from './wallet.mjs';
 
 const DAY = 86_400_000;
@@ -73,9 +73,11 @@ export const roomSeatColorRoutes = {
       paid = await once(me.id, 'coin', b.ref, async (c) => {
         await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [me.id]);
         await claimRef(c, me.id, 'coin', b.ref);
-        // After the ref (a retry of a buy that went through gets its replay): the color as it is sold now.
+        // After the ref (a retry of a buy that went through gets its replay): the color as it is sold now, and still
+        // there in the table (deleted in another process, it lingers in this one's list), its row held till this
+        // commits so a delete under way waits for this purchase and refunds it (shop-items.mjs holdShopItem).
         const now = seatItem(color.sku);
-        if (!now?.enabled) throw new HttpError(400, `${color.name} artık satılmıyor; başka bir renk seç`);
+        if (!now?.enabled || !(await holdShopItem(c, color.sku))) throw new HttpError(400, `${color.name} artık satılmıyor; başka bir renk seç`);
         shownOk(b, now);
         if (now.price > 0) await spendCoins(c, me.id, now.price, `Koltuk rengi: ${now.name}`, b.ref, null, { detail: { room: room.id, seatColor: now.sku, ...(now.days ? { days: now.days } : {}) } });
         // A color bought before and run out is bought again; one the room still has (two buys at once) is refused.

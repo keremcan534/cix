@@ -341,6 +341,23 @@ async function countFailure(c, channel, target, ip) {
   }
 }
 
+const CODE_GONE = 'Kodun süresi doldu, yeni kod iste';
+
+/** The code row `hash` locked, for `target` on `channel`: 400 unknown, used or past its time, 429 after MAX_TRIES. */
+async function liveCode(c, hash, channel, target) {
+  const row = (await c.query('SELECT * FROM otp_codes WHERE challenge_hash = $1 FOR UPDATE', [hash])).rows[0];
+  if (!row || row.channel !== channel || row.target !== target || new Date(row.expires_at) < new Date()) throw new HttpError(400, CODE_GONE);
+  if (row.attempts >= MAX_TRIES) throw new HttpError(429, 'Çok fazla yanlış deneme, yeni kod iste');
+  return row;
+}
+
+/** A right code: its row goes, and every other code still waiting for this address or number ends. */
+async function useCode(c, hash, channel, target) {
+  await c.query('DELETE FROM otp_codes WHERE challenge_hash = $1', [hash]);
+  // The other rows stay until the sweep, so the wait between codes is worked out as before.
+  await c.query("UPDATE otp_codes SET expires_at = now() - interval '1 second' WHERE channel = $1 AND target = $2 AND expires_at > now()", [channel, target]);
+}
+
 /**
  * Checks the code of the request `challenge` (from start) for `target`. A wrong code counts a try on that code
  * and a failure for the day (both committed); an unknown, expired or used-up one is refused. The review number /
@@ -355,23 +372,45 @@ async function checkCode(channel, target, code, challenge, ip) {
   }
   const ch = CHANNELS[channel];
   const id = challengeOf(challenge);
-  if (!id) throw new HttpError(400, 'Kodun süresi doldu, yeni kod iste');
+  if (!id) throw new HttpError(400, CODE_GONE);
+  const hash = sha(`otp-challenge:${id}`);
+  if (channel === 'sms' && codeByProvider) return checkAtProvider(hash, target, code, ip);
   return tx(async (c) => {
-    const row = (await c.query('SELECT * FROM otp_codes WHERE challenge_hash = $1 FOR UPDATE', [sha(`otp-challenge:${id}`)])).rows[0];
-    if (!row || row.channel !== channel || row.target !== target || new Date(row.expires_at) < new Date()) throw new HttpError(400, 'Kodun süresi doldu, yeni kod iste');
-    if (row.attempts >= MAX_TRIES) throw new HttpError(429, 'Çok fazla yanlış deneme, yeni kod iste');
-    // Twilio Verify made the code: it says whether this one is right (our row still holds the challenge, the tries
-    // and the time limit).
-    const good = channel === 'sms' && codeByProvider ? await checkByProvider(target, code) : same(ch.hash(target, code), row.code_hash);
-    if (good) {
-      await c.query('DELETE FROM otp_codes WHERE challenge_hash = $1', [row.challenge_hash]);
-      // One right code ends every other code still waiting for this address or number. Their rows stay until the
-      // sweep, so the wait between codes is worked out as before.
-      await c.query("UPDATE otp_codes SET expires_at = now() - interval '1 second' WHERE channel = $1 AND target = $2 AND expires_at > now()", [channel, target]);
-    } else {
-      await c.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE challenge_hash = $1', [row.challenge_hash]);
+    const row = await liveCode(c, hash, channel, target);
+    const good = same(ch.hash(target, code), row.code_hash);
+    if (good) await useCode(c, hash, channel, target);
+    else {
+      await c.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE challenge_hash = $1', [hash]);
       await countFailure(c, channel, target, ip);
     }
+    return good;
+  });
+}
+
+/**
+ * Twilio Verify made the code, so Twilio says whether this one is right; our row still holds the challenge, the tries
+ * and the time limit. Twilio is asked with no transaction open: it may take up to 10 s, and a pool connection held
+ * that long by each check left every other request waiting for one (then 503) once a few checks ran at once. The try
+ * is counted first, under the row's lock, so checks sent together still get MAX_TRIES in all; Twilio not answering
+ * (502) gives it back, since an outage is not a wrong code.
+ */
+async function checkAtProvider(hash, target, code, ip) {
+  await tx(async (c) => {
+    await liveCode(c, hash, 'sms', target);
+    await c.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE challenge_hash = $1', [hash]);
+  });
+  let good;
+  try {
+    good = await checkByProvider(target, code);
+  } catch (e) {
+    await db.query('UPDATE otp_codes SET attempts = greatest(attempts - 1, 0) WHERE challenge_hash = $1', [hash]).catch((err) => console.error('otp try not given back', err.message));
+    throw e;
+  }
+  return tx(async (c) => {
+    // Gone: a check of the same code that came back first used it (a double tap), and that one signed in.
+    if (!(await c.query('SELECT 1 FROM otp_codes WHERE challenge_hash = $1 FOR UPDATE', [hash])).rowCount) throw new HttpError(400, CODE_GONE);
+    if (good) await useCode(c, hash, 'sms', target);
+    else await countFailure(c, 'sms', target, ip);
     return good;
   });
 }

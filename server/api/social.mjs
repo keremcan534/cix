@@ -15,9 +15,10 @@
 //   GET    /api/following · GET /api/followers            → { users }  (mine only; ?user= naming anyone else: 403)
 //   POST   /api/block   { to, block }                     → { blocked }
 //   GET    /api/blocks                                    → { users }
-//   POST   /api/report  { type, id, reason, note? }       → { reported: true, updated }
+//   POST   /api/report  { type, id, reason, note? }       → { reported: true, updated }  (of something that exists, else 404;
+//                                                                       10 a minute and 30 new in 24 hours a person: 429)
 //   POST   /api/contact/refusals { category, place }      → { counted: true, strikesLeft?, muted?, until? }  (a refusal the app made on its own)
-import { HttpError, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, profileOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
+import { HttpError, UUID, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, limit, profileOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { CATEGORIES } from './contact-filter.mjs';
 import { assertRecentSignIn, withSignIn } from './auth.mjs';
@@ -38,6 +39,7 @@ import { eraseDecor } from './room-decor.mjs';
 import { shownRoomOf } from './presence-room.mjs';
 import { clearMarks, eraseMarks, profileMarksOf } from './profile-marks.mjs';
 import { endBondOnBlock } from './bonds.mjs';
+import { followersChanged } from './room-follow.mjs';
 import { live } from './live-settings.mjs';
 import { eraseChecks, sweepSoon } from './verify.mjs';
 import { womanOk } from './woman-rule.mjs';
@@ -45,6 +47,22 @@ import { womanOk } from './woman-rule.mjs';
 /** The interests the app offers (app/src/data/mock.ts INTERESTS). */
 export const INTERESTS = ['🎤 Karaoke', '🎮 Oyun', '💬 Sohbet', '⚽ Spor', '✈️ Seyahat', '🎬 Film', '💃 Dans', '📚 Kitap', '🎧 Müzik', '☕ Kahve'];
 const REPORT_TYPES = ['user', 'room', 'message', 'moment', 'comment', 'family'];
+/**
+ * What a report can be of: the shape of its id, the row that must exist (an account not deleted; a room, message,
+ * Anlar post or comment or family while its row is kept, closed or taken down too) and what the refusal calls it.
+ */
+const SERIAL = /^\d{1,18}$/;
+const REPORT_TARGETS = {
+  user: { shape: UUID, sql: 'SELECT 1 FROM users WHERE id = $1::uuid AND deleted_at IS NULL', what: 'hesap' },
+  room: { shape: UUID, sql: 'SELECT 1 FROM rooms WHERE id = $1::uuid', what: 'oda' },
+  message: { shape: SERIAL, sql: 'SELECT 1 FROM messages WHERE id = $1::bigint', what: 'mesaj' },
+  moment: { shape: SERIAL, sql: 'SELECT 1 FROM moments WHERE id = $1::bigint', what: 'an' },
+  comment: { shape: SERIAL, sql: 'SELECT 1 FROM moment_comments WHERE id = $1::bigint', what: 'yorum' },
+  family: { shape: SERIAL, sql: 'SELECT 1 FROM families WHERE id = $1::bigint', what: 'aile' },
+};
+/** Reports one person may send: a minute's (repeats too), and new ones in 24 hours (any status; a repeat isn't new). */
+const REPORTS_PER_MINUTE = 10;
+const REPORTS_PER_DAY = 30;
 const MIN_AGE = 18;
 /**
  * Where the app refuses contact details on its own, named like the server's places ('room.chat', 'moment.post',
@@ -157,6 +175,10 @@ async function tellVisit(owner, visitor) {
 /** The erasure of DELETE /api/me inside transaction `c`, for account `id` (its phone `phone`); also the admin's
  * deletion of test accounts (admin.mjs). */
 export async function eraseAccount(c, id, phone) {
+    // Its row first, for the whole erasure: a follow under way (POST /api/follow, which key-locks both rows) finishes
+    // before, and its row goes below; one that comes later waits and finds the account gone. The UPDATE alone would
+    // not wait for it when no key column changes (an account with no phone, device key or user name).
+    await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [id]);
     await c.query(
       `UPDATE users SET name = 'Silinmiş hesap', username = NULL, gender = NULL, birth_date = NULL, city = NULL, bio = '',
          interests = '{}', avatar_url = NULL, voice_url = NULL, voice_ms = NULL, voice_at = NULL, device_key_hash = NULL, phone = NULL, equipped = '{}',
@@ -256,7 +278,10 @@ export async function eraseAccount(c, id, phone) {
     // The game table they opened, sit at or held a seat of in this hand (tables.mjs): free, kept only while it is played.
     await c.query("DELETE FROM game_tables WHERE opened_by = $1 OR players @> ARRAY[$1::uuid] OR state->'held' ? $1::text", [id]);
     // Following rooms (room-follow.mjs): the rooms they follow, who follows theirs, and their "room opened" notices.
-    await c.query('DELETE FROM room_follows WHERE owner_id = $1 OR user_id = $1', [id]);
+    // The follow counts the room reads keep drop for theirs and each room they followed (at most ROOM_FOLLOW_MAX).
+    await c.query('DELETE FROM room_follows WHERE owner_id = $1', [id]);
+    const followed = await c.query('DELETE FROM room_follows WHERE user_id = $1 RETURNING owner_id', [id]);
+    followersChanged([id, ...followed.rows.map((x) => x.owner_id)]);
     await c.query('DELETE FROM room_open_notices WHERE owner_id = $1', [id]);
     // Odalar arası PK (pk-cross.mjs): the match stays the rooms' record without who invited, answered or ended it;
     // an open one of their room ends when the room closes just below.
@@ -440,13 +465,11 @@ export const socialRoutes = {
     // Someone who blocked you doesn't exist for you; someone you blocked still opens (to unblock).
     const theyBlocked = await db.query('SELECT 1 FROM blocks WHERE blocker = $1 AND blocked = $2', [id, me.id]);
     if (theyBlocked.rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı');
+    // Totals only: the one-way counts below are these less the friends. Counting them here visited every follower
+    // and its account (a host with 40,000 followers: 70–170 ms a read, and the room's card asks on every tap).
     const r = await db.query(
       `SELECT (SELECT count(*) FROM follows WHERE followee = $1) AS followers,
               (SELECT count(*) FROM follows WHERE follower = $1) AS following,
-              (SELECT count(*) FROM follows f JOIN users p ON p.id = f.follower AND p.deleted_at IS NULL
-                WHERE f.followee = $1 AND NOT EXISTS (SELECT 1 FROM follows r WHERE r.follower = $1 AND r.followee = f.follower)) AS followers_one_way,
-              (SELECT count(*) FROM follows f JOIN users p ON p.id = f.followee AND p.deleted_at IS NULL
-                WHERE f.follower = $1 AND NOT EXISTS (SELECT 1 FROM follows r WHERE r.follower = f.followee AND r.followee = $1)) AS following_one_way,
               EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS is_following,
               EXISTS (SELECT 1 FROM blocks WHERE blocker = $2 AND blocked = $1) AS blocked_by_me`,
       [id, me.id],
@@ -464,7 +487,7 @@ export const socialRoutes = {
     // The room's person card (card=1) doesn't show the received-gift count, a sum over all their gifts: left out; its
     // levels may be a minute old (profiles.mjs levelsOf), as Keşfet's cards are.
     const card = url.searchParams.get('card') === '1';
-    const more = await profileMore(u, id === me.id, { gifts: !card, fresh: !card });
+    const more = await profileMore(u, id === me.id, { gifts: !card, fresh: !card, viewer: me.id });
     // noMarks for me, as GET /api/looks answers it.
     const looks = (await looksOf([u.id], db, me.id))[u.id] ?? null;
     return {
@@ -474,8 +497,9 @@ export const socialRoutes = {
         following: Number(x.following),
         // Takipçi and Takip as the profile shows them: one-way only, since someone who follows back is a friend
         // (`friends`, profiles.mjs) and counted there alone; the owner's three lists are the same people (GET
-        // /api/me/friends, split by the app). The totals above stay for older apps.
-        oneWay: { followers: Number(x.followers_one_way), following: Number(x.following_one_way) },
+        // /api/me/friends, split by the app). The totals above stay for older apps. The totals less the friends: no
+        // follow row is left with an erased account (eraseAccount deletes them; POST /api/follow can't race it).
+        oneWay: { followers: Math.max(0, Number(x.followers) - more.friends), following: Math.max(0, Number(x.following) - more.friends) },
         isFollowing: x.is_following,
         blockedByMe: x.blocked_by_me,
         // How far they are from me by our two cities (city-coords.mjs): none for me, for a city either of us didn't
@@ -542,9 +566,11 @@ export const socialRoutes = {
     if (await blockedBetween(me.id, to)) throw new HttpError(403, 'Bu kişiyi takip edemezsin');
     // The two accounts' key locks first, in id order (as the bond and gift routes take theirs): the row's foreign keys
     // would take them follower-then-followee and could wait on a bond answer holding the other (a deadlock the
-    // concurrent money test found, 21 Nov 2026).
+    // concurrent money test found, 21 Nov 2026). Read again under the lock: an account erased meanwhile (eraseAccount
+    // locks its row first) is gone, so no follow row outlives an erasure (profile counts rely on it, GET /api/user).
     const r = await tx(async (c) => {
-      await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE', [[me.id, to]]);
+      const both = await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR KEY SHARE', [[me.id, to]]);
+      if (both.rowCount < 2) throw new HttpError(404, 'Kullanıcı bulunamadı');
       const f = await c.query('INSERT INTO follows (follower, followee) VALUES ($1, $2) ON CONFLICT DO NOTHING', [me.id, to]);
       // Mesajlar (owners, 22 Nov 2026): a new follow is a line in the two's private chat, "Seni takip etti", which only
       // the person followed sees (messages.mjs). At most one a day from the same follower (its ref, a server ref with
@@ -672,6 +698,7 @@ export const socialRoutes = {
       // So does a bond between us, told to nobody (bonds.mjs).
       await endBondOnBlock(c, me.id, to);
     });
+    followersChanged([me.id, to]);
     // Profil izleri: a mark the blocked person left on me comes off (its own transaction, my row locked first).
     await clearMarks(me.id, { how: 'block', by: me.id, from: to });
     return { blocked: true };
@@ -685,11 +712,28 @@ export const socialRoutes = {
 
   async 'POST /api/report'(req) {
     const me = await auth(req);
+    // One account can't fill the moderators' queue (audit, Dec 2026: made-up ids in a loop made thousands of open
+    // reports a minute, and real reports waited behind them until staff dismissed every one by hand).
+    limit(`report:${me.id}`, REPORTS_PER_MINUTE, 'Çok fazla şikâyet gönderdin; bir dakika bekleyip tekrar dene');
     const b = await readJson(req);
     if (!REPORT_TYPES.includes(b.type)) throw new HttpError(400, 'Geçersiz şikâyet türü');
     if (typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(b.id)) throw new HttpError(400, 'Geçersiz hedef');
     const reason = text(b.reason, 1, 60, 'Sebep');
     const note = b.note === undefined ? '' : text(b.note, 0, 500, 'Not');
+    const target = REPORT_TARGETS[b.type];
+    if (!target.shape.test(b.id) || !(await db.query(target.sql, [b.id])).rowCount) {
+      throw new HttpError(404, `Şikâyet ettiğin ${target.what} bulunamadı, silinmiş olabilir. Sayfayı yenileyip tekrar dene.`);
+    }
+    // A repeat of a report still open only updates it (below), so only a new one counts against the day's reports.
+    const repeat = await db.query("SELECT 1 FROM reports WHERE reporter = $1 AND target_type = $2 AND target_id = $3 AND status = 'open'", [me.id, b.type, b.id]);
+    if (!repeat.rowCount) {
+      const day = await db.query("SELECT count(*)::int AS n FROM reports WHERE reporter = $1 AND created_at > now() - interval '24 hours'", [me.id]);
+      if (day.rows[0].n >= REPORTS_PER_DAY) {
+        throw Object.assign(new HttpError(429, `Bir günde en fazla ${REPORTS_PER_DAY} şikâyet gönderebilirsin. Yarın tekrar dene; acil bir durum varsa Destek merkezinden bize yaz.`), {
+          extra: { code: 'reports_day' },
+        });
+      }
+    }
     // One open report per person and target (reports_open_once): reporting it again while it is open keeps the
     // newer reason (and note, if one is given) instead of dropping it. updated: it was such a repeat.
     const r = await db.query(

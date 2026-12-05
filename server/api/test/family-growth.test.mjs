@@ -149,6 +149,36 @@ describe('Aile Faz 3', () => {
     await h.setLive({ family_newbie_akp: null });
   });
 
+  test('dakikalık sayım: değişmeyen günlük sayım yeniden yazılmaz; konuşma saniyeleri eklenir', async () => {
+    await growthOn();
+    const { lead, members: [a] } = await familyWith('Toplu', 1);
+    const { room } = await ok(call('POST', '/api/rooms', { title: 'Toplu Oda' }, lead.session), 'oda');
+    const name = `oda-${room.id}`;
+    await q("UPDATE family_members SET joined_at = now() - interval '1 hour' WHERE user_id = $1", [a.user.id]);
+    // 12 minutes in the leader's room earlier today, and a gift: counts that stay the same from minute to minute.
+    await q("INSERT INTO presence_log (user_id, room, joined_at, left_at, seconds) VALUES ($1, $2, now() - interval '13 minutes', now() - interval '1 minute', 720)", [a.user.id, name]);
+    await h.credit(a.user.id, 2_500);
+    await ok(call('POST', '/api/gifts/send', { to: lead.user.id, giftId: 'g5', count: 5, ref: rnd(6) }, a.session), 'hediye');
+    const rows = async () => (await q("SELECT metric, n, xmin::text AS v FROM family_day_counts WHERE user_id = $1 AND metric IN ('room_min', 'gift_coins') ORDER BY metric", [a.user.id])).rows;
+    await counted(async () => (await rows()).length === 2, 'günlük sayımlar');
+    const before = await rows();
+    assert.deepEqual(before.map((x) => [x.metric, Number(x.n)]), [['gift_coins', 2500], ['room_min', 12]]);
+    // More counts (the server's own every second, staff's twice): the same values, the same row versions.
+    await counted(async () => true, 'sayım');
+    await new Promise((r) => setTimeout(r, 1500));
+    await counted(async () => true, 'sayım');
+    assert.deepEqual(await rows(), before, 'değişmeyen sayım yazılmaz');
+    // Talking with family: the phones' seconds are added to the day's (250 already), the points go by the total.
+    await q(`INSERT INTO family_day_counts (user_id, family_id, day, metric, n) SELECT $1, family_id, (now() AT TIME ZONE 'Europe/Istanbul')::date, 'voice_sec', 250 FROM family_members WHERE user_id = $1`, [a.user.id]);
+    await q('INSERT INTO room_presence (room, identity) VALUES ($1, $2), ($1, $3)', [name, a.user.id, lead.user.id]);
+    for (const s of [a, lead]) await ok(call('POST', '/api/rooms/activity', { room: room.id, talkSec: 60 }, s.session), 'konuşma');
+    const voice = async (u) => Number((await q("SELECT n FROM family_day_counts WHERE user_id = $1 AND metric = 'voice_sec'", [u.user.id])).rows[0]?.n ?? 0);
+    await counted(async () => (await voice(a)) === 310 && (await voice(lead)) === 60, 'konuşma saniyeleri');
+    assert.equal(earned(await growth(a), 'voice'), 10, '310 saniye: bir kez 10');
+    assert.equal(earned(await growth(lead), 'voice'), 0, '60 saniye: henüz yok');
+    await q('DELETE FROM room_presence WHERE room = $1', [name]);
+  });
+
   test('görevler: kişisel ödül bir kez, ortak görev aileye birlik puanı; yönetim görevi değiştirir', async () => {
     await growthOn();
     const a0 = await admin();
@@ -205,5 +235,33 @@ describe('Aile Faz 3', () => {
     assert.equal(Number((await q('SELECT akp FROM family_members WHERE user_id = $1', [a.user.id])).rows[0].akp), 7);
     assert.ok((await q("SELECT 1 FROM audit_events WHERE action IN ('family.score_adjust', 'family.score_reverse')")).rowCount >= 3);
     await refused(call('POST', '/api/admin/families/score', { id: f.id, axp: 1, reason: 'Yetkisiz' }, a.session), 403);
+  });
+
+  test('geri alma: geçen haftanın puanı bu haftanın katkısından düşülmez', async () => {
+    await growthOn();
+    const a0 = await admin();
+    const { f, members: [a] } = await familyWith('Hafta', 1);
+    await counted(async () => !!(await famRow(f.id)).xp_seeded_at, 'geçiş');
+    const no = String((await q('SELECT public_no FROM users WHERE id = $1', [a.user.id])).rows[0].public_no);
+    const give = async (akp) => (await ok(call('POST', '/api/admin/families/score', { id: f.id, user: no, akp, reason: 'Hafta denemesi' }, a0.session), 'düzelt')).event;
+    const week = async () => {
+      const g = await growth(a);
+      return [g.me.akp, g.me.week];
+    };
+    // Today's visit first (10), so the numbers below are only staff's.
+    assert.deepEqual(await week(), [10, 10]);
+    // 120 earned last week: the event a week back, the member's week as this week's first point found it.
+    const last = await give(120);
+    await q("UPDATE family_score_events SET day = day - 7, created_at = created_at - interval '7 days' WHERE id = $1", [last]);
+    await q('UPDATE family_members SET akp_week = akp_week - 120 WHERE user_id = $1', [a.user.id]);
+    await give(40);
+    const now = await give(30);
+    assert.deepEqual(await week(), [200, 80]);
+    // Last week's taken back: the total drops, this week's contribution stays.
+    await ok(call('POST', '/api/admin/families/score/reverse', { event: last, reason: 'Geçen haftanın hatası' }, a0.session), 'geri al');
+    assert.deepEqual(await week(), [80, 80], 'bu haftanın katkısı kalır');
+    // This week's taken back: both drop.
+    await ok(call('POST', '/api/admin/families/score/reverse', { event: now, reason: 'Bu haftanın hatası' }, a0.session), 'geri al');
+    assert.deepEqual(await week(), [50, 50]);
   });
 });

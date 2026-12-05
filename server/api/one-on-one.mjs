@@ -2,7 +2,7 @@
 // Eşleşme (random voice or video matches).
 //
 //   GET  /api/one-on-one?with=          → { pair }   what a message or a call to them costs me now, the heart level
-//   POST /api/calls         { to, mode, ref } → { call }   rings them (mode voice | video)
+//   POST /api/calls         { to, mode, ref, price? } → { call }   rings them (mode voice | video)
 //   GET  /api/calls/current               → { call }   my open call (ringing or live), or null
 //   POST /api/calls/beat    { id }        → { call }   "still here", every few seconds from both phones
 //   POST /api/calls/answer  { id }        → { call, token }
@@ -20,7 +20,9 @@
 // answered gives its right back). Past them the caller pays its minutes (call_plain_*_price). In a match of two
 // people who aren't streamers the man pays and nobody earns. Non-streamers get match_free free matches in 24
 // hours, each at most match_free_seconds long.
-// Prices are live settings (live-registry.mjs, "Birebir ve eşleşme"); a call keeps the price it started with.
+// Prices are live settings (live-registry.mjs, "Birebir ve eşleşme"); a call keeps the price it started with. A newer
+// app sends what a minute costs the caller as its screen showed it (`price`, 0 when they don't pay, Dec 2026): another
+// price when they'd pay is a 409 price_changed and nothing rings; an older app sends none.
 // Whoever is called decides who may call them (Ayarlar › "Beni kimler arayabilir?", privacy.mjs callRefusals);
 // Eşleşme isn't a call to anyone, so it doesn't ask.
 //
@@ -279,13 +281,13 @@ const cutBy = (e) => (e.extra?.code === 'insufficient' || e.extra?.code === 'rew
  * Ends a call (call lock held; both accounts too when it was live). A ringing call is declined (by the callee),
  * cancelled (by the caller) or missed. A paid live call whose first minute isn't paid yet pays it now when it lasted
  * long enough (firstMinute): with the earner's diamonds from the earning second, else to nobody. The time it lasted
- * is to the end, or for phones gone quiet to the first of them to go quiet. A payer who can't pay it any more pays
- * nothing (the call was let ring only with the first minute in hand).
+ * is to the end, or (`toQuiet`: phones gone quiet, a match left before its phone heard of it) to the first of them to
+ * go quiet. A payer who can't pay it any more pays nothing (the call was let ring only with the first minute in hand).
  */
-async function endCall(c, k, reason, by = null) {
+async function endCall(c, k, reason, by = null, toQuiet = reason === 'lost') {
   if (k.status === 'live' && k.payer && k.price > 0 && Number(k.minutes) === 0 && k.started_at) {
     const quiet = Math.min(Date.parse(k.caller_seen), Date.parse(k.callee_seen));
-    const lasted = reason === 'lost' ? Math.max(0, (quiet - Date.parse(k.started_at)) / 1000) : Number(k.elapsed);
+    const lasted = toQuiet ? Math.max(0, (quiet - Date.parse(k.started_at)) / 1000) : Number(k.elapsed);
     const { chargeAfter, earnAfter } = firstMinute();
     if (lasted > chargeAfter) {
       try {
@@ -531,6 +533,10 @@ export const oneOnOneRoutes = {
     const mode = modeOf(b.mode);
     if (to === me.id) throw new HttpError(400, 'Kendini arayamazsın');
     if (!REF.test(b.ref ?? '')) throw new HttpError(400, 'Geçersiz istek kimliği');
+    // What a minute costs me as the screen showed it (a newer app; 0: free for me). Another price when I'd pay is a
+    // 409 price_changed and nothing rings. An older app sends none and the call keeps the price now, as before.
+    const shown = b.price ?? null;
+    if (shown !== null && !(Number.isSafeInteger(shown) && shown >= 0)) throw new HttpError(400, 'Geçersiz fiyat');
     const prev = await db.query('SELECT id FROM calls WHERE caller = $1 AND ref = $2', [me.id, b.ref]);
     if (prev.rowCount) return { call: view(await callById(db, prev.rows[0].id), me.id), replay: true };
     const peer = await db.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [to]);
@@ -541,6 +547,12 @@ export const oneOnOneRoutes = {
       const pair = await pairOf(c, me.id, to);
       const gate = pair.calls[mode];
       if (!gate.open) throw Object.assign(new HttpError(403, gate.why), { extra: { code: 'locked' } });
+      // A retry of a call that rang was answered above (prev), whatever the price is now.
+      const mine = gate.iPay && gate.price > 0 ? gate.price : 0;
+      if (shown !== null && mine > 0 && shown !== mine)
+        throw Object.assign(new HttpError(409, `${MODE_TEXT[mode]} aramanın ücreti değişti: artık dakikası ${mine.toLocaleString('tr-TR')} jeton. Yeni ücreti görüp yeniden ara.`), {
+          extra: { code: 'price_changed', price: mine },
+        });
       if (await openCallOf(c, me.id)) throw new HttpError(409, 'Zaten bir görüşmedesin');
       if (await openCallOf(c, to)) throw Object.assign(new HttpError(409, 'Şu an başka bir görüşmede'), { extra: { code: 'busy' } });
       if (gate.iPay && gate.price > 0 && (await paidCoins(c, me.id)) < gate.price) throw insufficient();
@@ -672,7 +684,27 @@ export const oneOnOneRoutes = {
 
   async 'POST /api/match/leave'(req) {
     const me = await auth(req);
-    await db.query('DELETE FROM match_queue WHERE user_id = $1', [me.id]);
+    // Under the pairing lock (pairUp): a pairing that took me a moment ago is seen here, and none after this takes me.
+    // Phones (older ones too) leave only while they think they wait, so a match this young is one my phone never
+    // heard of: it ends here as a hang-up would, or the leave's answer would hand it to a phone that has no screen for
+    // it, which then beats it unseen while its payer pays the minutes. An older one is a call I know of: untouched.
+    const ended = await tx(async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(28028)');
+      await c.query('DELETE FROM match_queue WHERE user_id = $1', [me.id]);
+      const peek = await openCallOf(c, me.id);
+      if (peek?.kind !== 'match' || peek.status !== 'live' || !(Number(peek.elapsed) < QUEUE_S)) return null;
+      await lockUsers(c, [peek.caller, peek.callee]);
+      const k = await callById(c, peek.id, true);
+      if (k.status !== 'live') return null;
+      // Its first minute counts, as for a phone gone quiet, to the first phone's last beat on it: a phone that never
+      // heard of it never beat it, so it costs nothing even when the leave comes after the 10 s a conversation is free.
+      await endCall(c, k, 'hangup', me.id, true);
+      return k;
+    });
+    if (ended) {
+      closeRoom(ended.id);
+      line([ended.caller, ended.callee], 'call', { call: Number(ended.id) });
+    }
     return matchState(db, me);
   },
 };

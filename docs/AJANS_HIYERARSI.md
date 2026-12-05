@@ -90,6 +90,13 @@ doğrudan üst ajans  = matrah × oran(üst)           (yayıncı doğrudan üst
 - Oranlar **geriye dönük değişmez**: her oranın `effective_from` tarihi vardır, yeni oran hep gelecekten başlar.
 - **İdempotent:** her gelir `income_events.source_ref` ile tekildir, komisyonu `agency_commissions.income_event_id`
   ile bir kez yazılır (`ON CONFLICT DO NOTHING`). Aynı istek iki kez gelse de ikinci kayıt oluşmaz.
+- **Hediye sırasında yazılamayan gelir:** hediye gider, gelir kaydı yazılamazsa ajans işi onu hediyeden (`gift_events`)
+  ekler ve komisyonunu hesaplar. 10 dakikada bir çalışan iş son 2 saatin hediyelerine bakar; son 35 günün tamamına
+  günde bir, sunucu her açıldığında ve panelden arka plan işleri çalıştırıldığında (`jobs/run`) bakar. Komisyon aynı
+  çıkar; yalnız 2 saatten eski bir eksik en geç bir gün sonra eklenir (Aralık 2026: her çalışmada 35 günü baştan
+  okumak, 1,2 milyon hediyede 2 saniye sürüyordu). 35 günlük tarama düşerse (veritabanının 60 saniyelik sınırı, bir
+  kilit) aynı çalışma son 2 saate yine bakar; tarama her 10 dakikada değil, 1 saat sonra, sonra 2, 4… saatte (en çok
+  günde bir) yeniden denenir.
 - Her pay `agency_ledger` tablosuna ayrı satır olarak yazılır (`direct`, `difference`, `transition`, `fee`,
   `adjustment`, `reversal`, `assistant`). Finansal ve geçmiş tabloları değiştirilemez ve silinemez (veritabanı tetikleyicisi
   `agency_no_delete` / güncelleme koruması); düzeltme ve iptal ayrı satırdır.
@@ -212,7 +219,7 @@ Ajans tarafı (`agency.mjs`):
 | `GET /api/agency/commissions?id=&kind=&format=csv` | Komisyon defteri, toplamlar, CSV |
 | `GET /api/agency/performance?id=` · `report?id=&group=` | Puan, kriterler, geçmiş; dönemsel rapor |
 | `GET /api/agency/requests?id=` · `POST invite` · `POST requests/decide` | Katılım istekleri |
-| `POST /api/agency/sub/create` · `sub/submit` · `sub/decide` · `sub/close` | Alt ajans yaşam döngüsü |
+| `POST /api/agency/sub/create` · `sub/submit` · `sub/decide` · `sub/close` | Alt ajans yaşam döngüsü. Kapatma merkez onayıyla olur: alt ajans kapanır, yayıncıları (kendi ajansında yayıncı olan sahibi de) üst ajansa geçer; yayıncı olamayan hesaplar (ör. erkek hesap) yalnız ayrılır. Aralık 2026'ya kadar sahibi kendi ajansında yayıncıysa onay 409 verip hiçbir şey yapmıyordu |
 | `POST /api/agency/apply` | Ajans başvurusu |
 | `GET /api/agency/roles` · `staff` · `POST staff/set` · `staff/remove` | Ekip ve roller |
 | `GET /api/agency/payouts` · `POST payouts/request` · `payouts/cancel` | Ödeme talepleri |

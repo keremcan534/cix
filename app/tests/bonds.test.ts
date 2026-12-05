@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { BOND_KINDS, BOND_LEVELS, BOND_REWARDS, JOINT_WINDOW_MS, bondLevel, bondDays, bubbleBondOf, demoBondsOf, demoRoomBonds, jointEntries, micLinkOf, nextLevelAt, topBond, type RoomBond } from '@/data/bonds';
+import { BOND_KINDS, BOND_LEVELS, BOND_REWARDS, JOINT_WINDOW_MS, ROOM_BONDS_MAX, bondLevel, bondDays, bubbleBondOf, demoBondsOf, demoRoomBonds, jointEntries, micLinkOf, nextLevelAt, roomBondIds, topBond, type RoomBond } from '@/data/bonds';
 // Plain JavaScript module of the server; TypeScript reads it through allowJs.
 import * as server from '../../server/api/bond-rules.mjs';
 
@@ -142,5 +142,52 @@ describe('Bağlar odada', () => {
     const r = demoRoomBonds(['me', 'u3'], now);
     assert.ok(r.some((x) => x.a === 'me' && x.b === 'u1' && x.kind === 'cift'));
     assert.deepEqual(r, demoRoomBonds(['me', 'u3'], now));
+  });
+});
+
+describe('Odadaki bağlar: 80 kişiden kalabalık oda', () => {
+  // Server ids as the voice room names them (lowercase hex, sorted before 'me'); mine is 'me' on this phone and goes to
+  // the server as my own id (lib/live/bonds loadRoomBonds), which keeps the first AMONG_MAX of the list (bonds.mjs).
+  const id = (n: number) => `${(n * 2654435761 % 4294967296).toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
+  const MY_ID = 'ffffffff-0000-4000-8000-000000000000';
+  const asked = (ids: readonly string[]) => [...new Set(ids.map((x) => (x === 'me' ? MY_ID : x)))].slice(0, 80);
+  // 119 people came in one after another, me among the first. Seven sit on the mics and one on the Patron seat whose
+  // ids sort last: a sorted list loses them first.
+  const others = Array.from({ length: 119 }, (_, i) => id(i + 1));
+  const members = [others[0], 'me', ...others.slice(1)];
+  const late = [...others].sort().reverse();
+  const mics = [late[0], late[1], null, late[2], 'me', late[3], null, late[4], late[5], late[6]];
+  const boss = late[7];
+
+  test('mikrofondakiler, ben ve son gelenler sorulur; liste sunucunun sınırını geçmez', () => {
+    const ids = roomBondIds(members, [...mics, boss]);
+    const seen = new Set(asked(ids));
+    assert.ok(seen.has(MY_ID), 'ben (kendi bağım, balonum, bağ hediyem)');
+    for (const m of [...mics, boss]) if (m && m !== 'me') assert.ok(seen.has(m), `mikrofondaki ${m}`);
+    // The newest arrivals (a joint entrance is two people who just came in).
+    for (const m of others.slice(-30)) assert.ok(seen.has(m), `yeni gelen ${m}`);
+    assert.ok(ids.length <= ROOM_BONDS_MAX, 'sunucu fazlasını keser');
+    assert.deepEqual(ids, [...ids].sort(), 'aynı kişiler aynı istek');
+  });
+  test('80 kişiye kadar herkes sorulur (eskisi gibi)', () => {
+    const few = [others[5], 'me', others[2], others[9], others[2]];
+    assert.deepEqual(roomBondIds(few, [others[9], null]), [...new Set(few)].sort());
+    const full = ['me', ...others.slice(0, ROOM_BONDS_MAX - 1)];
+    assert.deepEqual(roomBondIds(full, []), [...full].sort());
+  });
+  test('listede olmayan biri çıkınca istek değişmez; oda dışındaki koltuk sayılmaz', () => {
+    const ids = roomBondIds(members, [...mics, boss]);
+    const old = others.find((m) => !ids.includes(m))!;
+    assert.ok(old, 'kalabalık odada listede olmayan biri var');
+    assert.deepEqual(roomBondIds(members.filter((m) => m !== old), [...mics, boss]), ids);
+    assert.ok(!roomBondIds(['me', others[1]], ['u-gone', others[1]]).includes('u-gone'));
+  });
+  test('sınır sunucununkiyle aynı; oda ekranı sunucu odasında bu listeyi sorar', () => {
+    const api = readFileSync(resolve(import.meta.dirname, '../../server/api/bonds.mjs'), 'utf8');
+    assert.equal(Number(/const AMONG_MAX = (\d+);/.exec(api)?.[1]), ROOM_BONDS_MAX);
+    const hook = readFileSync(resolve(import.meta.dirname, '../src/components/room/room-bonds.tsx'), 'utf8');
+    assert.match(hook, /real \? roomBondIds\(members, mics\)/);
+    const room = readFileSync(resolve(import.meta.dirname, '../src/components/room/live-room.tsx'), 'utf8');
+    assert.match(room, /useRoomBonds\(live\.members, real, \[\.\.\.allSeats, bossId\]\)/);
   });
 });

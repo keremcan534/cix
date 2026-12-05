@@ -1,18 +1,26 @@
 /// <reference types="node" />
 // How often the live parts read the server (lib/live/pace): a phone in the background, a dropped live line, a busy
 // room's gifts and a host's incoming gifts must not turn into a read storm on the one shared server.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
   CALL_DOWN_MS,
+  FOLLOW_READ_GAP_MS,
+  PROFILE_GIFT_GAP_MS,
   SYNC_CHECK_MS,
+  SYNC_DROPS_MS,
+  SYNC_SLOW_MS,
   callCheckMs,
   callReadDue,
   coalesce,
   jitter,
   levelChanges,
+  oneSoon,
   pkGiftDelay,
+  roomGiftDelay,
   soonByKey,
   syncPacer,
   type Clock,
@@ -113,6 +121,82 @@ describe('LiveSync okuma sıklığı', () => {
   });
 });
 
+/**
+ * LiveSync over `ms` of fake time with a live-line event every `eventMs` (0: none): each event starts a run, as the
+ * timer does when due. Returns the runs and when the slower read `ms` (SYNC_SLOW_MS or SYNC_DROPS_MS) ran.
+ */
+function slowReads(state: (t: number) => SyncState, ms: number, eventMs: number, gap = SYNC_SLOW_MS) {
+  const pace = syncPacer(() => 0.5);
+  let runs = 0;
+  const reads: number[] = [];
+  const run = (t: number) => {
+    pace.ran(t, state(t));
+    runs++;
+    if (pace.slow(t, state(t), 'followers', gap)) reads.push(t);
+  };
+  run(0);
+  for (let t = 1_000; t <= ms; t += 1_000) {
+    if (eventMs && t % eventMs === 0) run(t);
+    else if (t % SYNC_CHECK_MS === 0 && pace.due(t, state(t))) run(t);
+  }
+  return { runs, reads };
+}
+
+describe('LiveSync yavaş okumaları (kazanç, rütbe, takipçiler, davetler)', () => {
+  const open = () => ({ active: true, lineOpen: true });
+  test('sohbet eden telefon (3 sn de bir olay) 10 dakikada 3 kez okur; önce her 4 olayda bir (51)', () => {
+    const { runs, reads } = slowReads(open, 10 * MIN, 3_000);
+    // Before: every fourth run, whatever started it.
+    assert.equal(Math.ceil(runs / 4), 51);
+    assert.deepEqual(reads, [0, 4 * MIN, 8 * MIN]);
+  });
+
+  test('boştaki telefon eskisi gibi: hat açıkken ve arka planda ~4 dakikada bir', () => {
+    for (const s of [open, () => ({ active: false, lineOpen: false })]) {
+      const { runs, reads } = slowReads(s, 20 * MIN, 0);
+      const before = Math.ceil(runs / 4);
+      assert.ok(reads.length <= before, `${reads.length} > ${before}`);
+      assert.ok(reads.length >= 4, `${reads}`);
+      assert.ok(reads.slice(1).every((t, i) => t - reads[i] >= SYNC_SLOW_MS - 500), `${reads}`);
+    }
+  });
+
+  test('hat uygulamada düşükken (olay gelmez) daha sık: ~2 dakikada bir', () => {
+    const { reads } = slowReads(() => ({ active: true, lineOpen: false }), 20 * MIN, 0);
+    assert.ok(reads.length >= 8 && reads.length <= 11, `${reads.length}`);
+    assert.ok(reads.slice(1).every((t, i) => t - reads[i] >= SYNC_SLOW_MS / 2 - 500), `${reads}`);
+  });
+
+  test('olay ya da uygulamaya dönüş hemen okutur; sayaç oradan başlar', () => {
+    const pace = syncPacer(() => 0.5);
+    const s = open();
+    assert.equal(pace.slow(0, s, 'invites', SYNC_SLOW_MS), true);
+    assert.equal(pace.slow(MIN, s, 'invites', SYNC_SLOW_MS), false);
+    assert.equal(pace.slow(MIN, s, 'invites', SYNC_SLOW_MS, true), true, 'davet olayı');
+    assert.equal(pace.slow(4 * MIN, s, 'invites', SYNC_SLOW_MS), false, 'sayaç olaydan başladı');
+    assert.equal(pace.slow(5 * MIN, s, 'invites', SYNC_SLOW_MS), true);
+    assert.equal(pace.slow(5 * MIN, s, 'rank', SYNC_SLOW_MS), true, 'her okuma kendi sayacında');
+  });
+
+  test('seviye düşüşleri 16 dakikada bir (önce 16 çalışmada bir)', () => {
+    const { reads } = slowReads(open, 40 * MIN, 3_000, SYNC_DROPS_MS);
+    assert.deepEqual(reads, [0, 16 * MIN, 32 * MIN]);
+  });
+
+  test('her saniye takip gelse de takipçi listesi 10 saniyede en fazla bir kez okunur; sonuncusu kaçmaz', () => {
+    const { clock, advance } = fakeClock();
+    const reads: number[] = [];
+    const ask = coalesce(() => reads.push(clock.now()), FOLLOW_READ_GAP_MS, clock);
+    for (let t = 0; t <= 60_000; t += 1_000) {
+      advance(t);
+      ask();
+    }
+    advance(80_000);
+    // 61 follows, 8 reads; the one at 60 s (just as a read went) is read once more when the gap ends.
+    assert.deepEqual(reads, [0, 10_000, 20_000, 30_000, 40_000, 50_000, 60_000, 70_000]);
+  });
+});
+
 describe('Arama okuması (calls/current)', () => {
   const reads = (s: { open: boolean; active: boolean; lineOpen: boolean }, ms: number, r = 0.5) => {
     let last = -Infinity;
@@ -184,6 +268,125 @@ describe('Hediye sonrası okumalar', () => {
     advance(20_000);
     read();
     assert.deepEqual(at, [0, 2_500, 20_000]);
+  });
+
+  test('profil: 10 saniyede gönderilen 20 hediye 3 kez okunur (önce 20); sonuncusu kaçmaz', () => {
+    const { clock, advance } = fakeClock();
+    const at: number[] = [];
+    const read = coalesce(() => at.push(clock.now()), PROFILE_GIFT_GAP_MS, clock);
+    for (let i = 0; i < 20; i++) {
+      advance(i * 500);
+      read();
+    }
+    advance(60_000);
+    assert.equal(PROFILE_GIFT_GAP_MS, 5_000);
+    assert.deepEqual(at, [0, 5_000, 10_000], 'ilk hediye hemen, sonra 5 saniyede bir; son hediye (9,5 sn) 10. saniyede okunur');
+  });
+});
+
+// Oda roketi's pill (lib/live/room-rocket: 1,2 s after a gift, gap 10 s) and the room's top three (lib/live/room-contrib
+// useRoomTop: 0,9 s, gap 10 s). The room was read as it opened (t = 0); the minute's poll is left out.
+const ROCKET = { minMs: 1_200, gapMs: 10_000 };
+const TOP = { minMs: 900, gapMs: 10_000 };
+
+/** The reads gifts at `gifts` (ms) make now: one waiting read that later gifts join. */
+function giftReads(gifts: number[], o: { minMs: number; gapMs: number }, until: number, r = 0.5) {
+  const { clock, advance } = fakeClock();
+  let last = 0;
+  const at: number[] = [];
+  const soon = oneSoon(() => {
+    last = clock.now();
+    at.push(last);
+  }, clock);
+  for (const g of gifts) {
+    advance(g);
+    soon.ask(roomGiftDelay(clock.now(), last, o.minMs, o.gapMs, r));
+  }
+  advance(until);
+  return at;
+}
+
+/**
+ * Before (Dec 2026): each gift's effect cleared the waiting read and set it again, `minMs` later or at the gap's end
+ * (`dropInGap`: the rocket's dropped a gift inside the gap instead).
+ */
+function oldGiftReads(gifts: number[], o: { minMs: number; gapMs: number }, until: number, dropInGap: boolean) {
+  const { clock, advance } = fakeClock();
+  let last = 0;
+  let t: unknown = null;
+  const at: number[] = [];
+  for (const g of gifts) {
+    advance(g);
+    if (t !== null) clock.clear(t);
+    t = null;
+    if (dropInGap && clock.now() - last < o.gapMs) continue;
+    t = clock.set(() => {
+      last = clock.now();
+      at.push(last);
+    }, dropInGap ? o.minMs : Math.max(o.minMs, last + o.gapMs - clock.now()));
+  }
+  advance(until);
+  return at;
+}
+
+const range = (from: number, to: number, step: number) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
+
+describe('Oda roketi ve odanın ilk üçü: hediye sonrası okuma', () => {
+  test('okumadan 3–9 sn sonra gelen hediyeler düşmez: aralık bitince bir kez okunur (önce dakikalık okumaya kalıyordu)', () => {
+    const gifts = range(3_000, 9_000, 1_000);
+    assert.deepEqual(giftReads(gifts, ROCKET, 50_000), [10_500]);
+    assert.deepEqual(oldGiftReads(gifts, ROCKET, 50_000, true), [], 'önce: hepsi düşerdi');
+  });
+
+  test('yarım saniyede bir gelen hediyeler okumayı itemez: akış sürerken ~10 sn de bir okunur (önce akış bitene kadar hiç)', () => {
+    const gifts = range(20_000, 60_000, 500);
+    for (const [o, dropInGap] of [[ROCKET, true], [TOP, false]] as const) {
+      const at = giftReads(gifts, o, 120_000);
+      const during = at.filter((t) => t <= 60_000);
+      assert.ok(during.length >= 4, `${at}`);
+      assert.ok(at[0] <= 20_000 + o.minMs + 1_000, 'ilk hediyeden hemen sonra');
+      for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= o.gapMs, `en çok 10 sn de bir: ${at}`);
+      assert.ok(!oldGiftReads(gifts, o, 120_000, dropInGap).some((t) => t <= 60_000), 'önce: akış sürerken hiç okunmazdı');
+    }
+  });
+
+  test('sessizlikten sonraki ilk hediye 1,2–2,2 sn içinde okunur; telefonlar aynı anda okumaz', () => {
+    assert.equal(roomGiftDelay(100_000, 0, ROCKET.minMs, ROCKET.gapMs, 0), 1_200);
+    assert.equal(roomGiftDelay(100_000, 0, ROCKET.minMs, ROCKET.gapMs, 1), 2_200);
+    assert.equal(roomGiftDelay(4_000, 0, ROCKET.minMs, ROCKET.gapMs, 0), 6_000, 'aralık içindeyse sonuna');
+    assert.equal(roomGiftDelay(4_000, 0, TOP.minMs, TOP.gapMs, 2), 7_000, 'rastgele pay en çok 1 sn');
+  });
+
+  test('bekleyen okuma oda değişince ya da roket sayfası açılınca düşer', () => {
+    const { clock, advance } = fakeClock();
+    let n = 0;
+    const soon = oneSoon(() => n++, clock);
+    soon.ask(1_000);
+    soon.stop();
+    advance(5_000);
+    assert.equal(n, 0);
+    soon.ask(1_000);
+    advance(10_000);
+    assert.equal(n, 1, 'durduktan sonra yeniden kurulabilir');
+  });
+
+  // The hooks don't load under Node: their wiring is read from the source.
+  test('kancalar bekleyen okumayı her hediyede silip yeniden kurmaz', () => {
+    for (const [file, hook, gap] of [
+      ['room-rocket.ts', 'useRoomRocket', 'GIFT_GAP_MS'],
+      ['room-contrib.ts', 'useRoomTop', 'TOP_GAP_MS'],
+    ]) {
+      const src = readFileSync(resolve(import.meta.dirname, '../src/lib/live', file), 'utf8');
+      const fn = src.slice(src.indexOf(`export function ${hook}(`));
+      // Each gift (the room's gifts cell, which draws nothing) asks the one pending read; nothing is torn down per gift.
+      const effect = fn.split('useEffect(').find((c) => c.includes('gifts.sub('));
+      assert.ok(effect, file);
+      const body = effect.slice(0, effect.indexOf('\n  }, ['));
+      assert.match(body, /const soon = oneSoon\(/, file);
+      assert.match(body, new RegExp(`gifts\\.sub\\(\\(\\) => soon\\.ask\\(roomGiftDelay\\(Date\\.now\\(\\), lastRead\\.current, AFTER_GIFT_MS, ${gap}, Math\\.random\\(\\)\\)\\)\\);`), file);
+      assert.ok(!/setTimeout|clearTimeout/.test(body), `${file}: hediye başına zamanlayıcı yok`);
+      assert.match(effect, /^[\s\S]*?\n {2}\}, \[roomId, (open, gifts|gifts, enabled)\]\);/, `${file}: oda ve hediye hücresiyle kurulur`);
+    }
   });
 });
 

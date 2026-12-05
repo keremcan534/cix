@@ -14,7 +14,8 @@ oyunları API ile bağlanabilsin).
   yalnız oyun jetonu** olarak yazılır. Oyun jetonu yalnız oyunda harcanır; hediyeye, elmasa, para çekmeye dönmez. Yani
   bu oyunlardan nakde giden bir yol yok.
 - Her oyunun ve her sağlayıcının üç durumu var: **Kapalı**, **Yalnız yöneticiler** (denemek için), **Herkese açık**.
-  Bir şans oyununu herkese açmak iki kez onay ister.
+  Bir şans oyununu herkese açmak iki kez onay ister. Herkese açık şans oyunu olan bir sağlayıcıyı herkese açıkken
+  sonradan **jetonla oynanır** yapmak da iki kez onay ister: o andan sonra şans oyunları satın alınan jetonla oynanır.
 
 ## Hukuk ve mağaza (sizin kararınız, önce bunu okuyun)
 
@@ -50,13 +51,19 @@ yönetici verir) ya da doğrudan yönetim uçlarıyla:
    oyunu mu, sıra, ekran yönü (dikey/yatay), en düşük Cömertlik seviyesi. Durum **Yalnız yöneticiler**.
 5. Sağlayıcıyı da **Yalnız yöneticiler** yapın; yönetici hesabıyla deneyin: açılış, bahis, kazanç, iade, rapor.
 6. Hazır olunca ve hukuk tamamsa: oyunu ve sağlayıcıyı **Herkese açık** yapın. Şans oyununda iki kez onay istenir.
+   Jetonsuz başlayan bir sağlayıcıyı sonradan **jetonla oynanır** yapmak da, herkese açık şans oyunu varken, iki kez
+   onay ister (5 Aralık 2026'ya kadar sormuyordu).
 
 **Kapatmak:** oyunu ya da sağlayıcıyı **Kapalı** yapın (Acil durumdaki eski **Oyunlar** anahtarı 30 Kasım 2026'da
 kaldırıldı; hepsini durdurmak için sağlayıcıları kapatın). Kapalıyken yeni
 bahis alınmaz, hiçbir şey düşmez; süren turların kazancı ve iadesi yine işler. **Anahtar sızdıysa:** Anahtarı yenile (eski
 anahtar o an çalışmaz; sağlayıcıya yenisini verin). Sızan anahtarla bile bir turun kazancı o turun bahsinin en çok 500
-katıdır ve yalnız oyun jetonu yazılır. Jetonla oynanan bir sağlayıcıyı ücretsize çevirmeden (`money` kapatmadan) önce
-sağlayıcıyı kapatıp açık turların bitmesini bekleyin: ücretsiz sağlayıcı kazanç ve iade gönderemez.
+katıdır ve yalnız oyun jetonu yazılır. Jetonla oynanan bir sağlayıcıyı ücretsize çevirmek (`money` kapatmak) için önce
+sağlayıcıyı **Kapalı** yapıp kaydedin, açık turların bitmesini bekleyin, sonra jetonsuz yapın: ücretsiz sağlayıcı kazanç
+ve iade gönderemez, açık turun bahsi oyuncuda eksik kalırdı. 5 Aralık 2026'dan beri sunucu bunu kendisi denetler:
+sağlayıcı önceden kapatılmamışsa ya da son 24 saatte açılıp henüz kapanmamış (kazancı, 0 da olsa, gelmemiş ve iade
+edilmemiş) turu varsa jetonsuz yapmayı reddeder ve ne yapılacağını söyler. 24 saatten eski bir açık tur beklenmez (kaybı
+0 ile kapatmayan bir sağlayıcı yüzünden sonsuza dek beklenmesin diye).
 
 **Canlı ayarlar › API oyunları:**
 

@@ -22,18 +22,36 @@ function pathOf(url: string) {
   return { path, query };
 }
 
-/** The address to open for one that came from outside: a call screen's with `dis=1` and no call to pick up or answer. */
+/**
+ * The address to open for one that came from outside: a call screen's with `dis=1`, no call to pick up or answer, and
+ * no price (only the price the screen shows before "Ara" goes with the call).
+ */
 export function guardExternalLink(url: string): string {
   const p = pathOf(url);
   if (!p || !CALL_SCREEN.test(p.path)) return url;
   const q = new URLSearchParams(p.query.slice(1));
   q.delete('call');
   q.delete('answer');
+  q.delete('price');
   q.set('dis', '1');
   return `${p.path.replace(/\/+$/, '')}?${q.toString()}`;
 }
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
+
+/**
+ * What a minute of this call costs me as this phone shows it: its price when I pay it, else 0 (free for me, or the pair
+ * not read yet). Sent with the call (lib/live/one-on-one startCall): a price that moved since is refused, never charged.
+ */
+export function myMinutePrice(pair: Pair | null, mode: CallMode): number {
+  const gate = pair?.calls[mode];
+  return pair && gate && (gate.iPay ?? pair.iPay) && gate.price > 0 ? gate.price : 0;
+}
+
+/** A call screen's `price` param (a whole number of coins), or undefined for none or a malformed one. */
+export function priceParam(v: string | string[] | undefined): number | undefined {
+  return typeof v === 'string' && /^\d{1,9}$/.test(v) ? Number(v) : undefined;
+}
 
 /** What the call screen says before a call a link asked for: closed and why, its price per minute, or a plain question. */
 export function askFirstLine(pair: Pair | null, mode: CallMode): { text: string; open: boolean } {

@@ -23,6 +23,7 @@ import { lockFamily, memberIn } from './families.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { panelDetail } from './panel.mjs';
+import { COUNTRIES } from './profile-rules.mjs';
 
 const TZ = 'Europe/Istanbul';
 const TODAY = `(now() AT TIME ZONE '${TZ}')::date`;
@@ -157,11 +158,14 @@ const VALUE = {
   country: 'st.app',
   general: 'f.xp',
 };
+// One entry per board (and per country for Ülkende): the route only passes a country from the list or a family's own,
+// and entries past their 30 s go when a list is counted again, so the map stays a few dozen entries.
 const cache = new Map();
 async function board(name, country) {
   const key = `${name}:${country ?? ''}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 30_000) return hit.rows;
+  for (const [k, v] of cache) if (Date.now() - v.at >= 30_000) cache.delete(k);
   const where = [LISTED];
   const args = [];
   if (name === 'new') where.push("f.created_at > now() - interval '30 days'");
@@ -273,7 +277,10 @@ export const familyCompeteRoutes = {
     const on = competeOn();
     const name = Object.hasOwn(BOARDS, url.searchParams.get('board') ?? '') ? url.searchParams.get('board') : 'week';
     const fid = await myFamily(me.id);
-    const country = name === 'country' ? (url.searchParams.get('country') ?? (fid ? (await db.query('SELECT country FROM families WHERE id = $1', [fid])).rows[0]?.country : null) ?? 'TR') : null;
+    // A country from the profile list (any case); anything else is my family's own (or TR), as with none: a made-up
+    // value would be a cached list of its own and a ranking query each.
+    const asked = (url.searchParams.get('country') ?? '').toUpperCase();
+    const country = name === 'country' ? (COUNTRIES.includes(asked) ? asked : ((fid ? (await db.query('SELECT country FROM families WHERE id = $1', [fid])).rows[0]?.country : null) ?? 'TR')) : null;
     if (!on) return { on, board: name, boards: BOARDS, rows: [], mine: null };
     limit(`family-rankings:${me.id}`, 60, 'Çok hızlı');
     const rows = await board(name, country);
@@ -451,10 +458,10 @@ export const familyCompeteRoutes = {
       const ch = (await c.query('SELECT * FROM family_challenges WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!ch) throw new HttpError(404, 'Bu mücadele yok');
       if (!['disputed', 'done'].includes(ch.status)) throw new HttpError(409, 'Yalnız biten ya da itiraz edilen mücadeleye karar verilir');
-      if (b.outcome === 'void') await voidRewards(c, ch, a.id, reason);
+      const pieces = b.outcome === 'void' ? await voidRewards(c, ch, a.id, reason) : [];
       await c.query(`UPDATE family_challenges SET status = $2, resolved_by = $3, resolved_at = now(), resolve_reason = $4 WHERE id = $1`, [id, b.outcome === 'void' ? 'void' : 'done', a.id, reason]);
       for (const f of [ch.from_family, ch.to_family]) await systemSay(c, Number(f), b.outcome === 'void' ? `⚔️ Yönetim Aile Mücadelesini geçersiz saydı: ${reason}` : ch.status === 'disputed' ? '⚔️ Yönetim itirazı inceledi; mücadelenin sonucu geçerli.' : '⚔️ Yönetim Aile Mücadelesinin sonucunu onayladı.', 'challenge');
-      await audit(c, a, 'family.challenge_resolve', null, { challenge: String(id), outcome: b.outcome, reason, before: { status: ch.status } }, req);
+      await audit(c, a, 'family.challenge_resolve', null, { challenge: String(id), outcome: b.outcome, reason, before: { status: ch.status }, ...(pieces.length ? { pieces } : {}) }, req);
     });
     return { ok: true };
   },
@@ -477,7 +484,10 @@ export const familyCompeteRoutes = {
   },
 };
 
-/** Takes back what a challenge gave (experience, prestige, the winner's badge). */
+/**
+ * Takes back what a challenge gave (experience, prestige, the winner's badge and collection pieces). Returns the
+ * pieces taken back, for the audit.
+ */
 async function voidRewards(c, ch, actor, reason) {
   const r = rulesNow().compete.challenge;
   const ev = (await c.query("SELECT * FROM family_score_events WHERE user_id IS NULL AND source = $1 AND reversed_at IS NULL AND family_id = ANY($2::bigint[]) FOR UPDATE", [`challenge:${ch.id}`, [ch.from_family, ch.to_family]])).rows;
@@ -485,10 +495,20 @@ async function voidRewards(c, ch, actor, reason) {
     await c.query('UPDATE family_score_events SET reversed_at = now(), reversed_by = $2, reverse_reason = $3 WHERE id = $1', [e.id, actor, reason]);
     await c.query('UPDATE families SET xp = GREATEST(0, xp - $2) WHERE id = $1', [e.family_id, e.axp]);
   }
-  if (ch.winner) {
-    await c.query('UPDATE families SET prestige = GREATEST(0, prestige - $2) WHERE id = $1', [ch.winner, r.winPrestige]);
-    await c.query("UPDATE family_badges SET until = now() WHERE family_id = $1 AND kind = 'challenge_win' AND key = $2", [ch.winner, String(ch.id)]);
+  if (!ch.winner) return [];
+  await c.query('UPDATE families SET prestige = GREATEST(0, prestige - $2) WHERE id = $1', [ch.winner, r.winPrestige]);
+  await c.query("UPDATE family_badges SET until = now() WHERE family_id = $1 AND kind = 'challenge_win' AND key = $2", [ch.winner, String(ch.id)]);
+  // The pieces this win gave (Mücadele Galibi is for good) go back and come off if worn. A piece is given once, so its
+  // row names the first win: with another win of the family's still standing, it stays as that one's.
+  const key = `challenge:${ch.id}`;
+  const other = (await c.query("SELECT key FROM family_badges WHERE family_id = $1 AND kind = 'challenge_win' AND key <> $2 AND until IS NULL ORDER BY id LIMIT 1", [ch.winner, String(ch.id)])).rows[0];
+  if (other) {
+    await c.query('UPDATE family_owned SET source_key = $3 WHERE family_id = $1 AND source_key = $2 AND revoked_at IS NULL', [ch.winner, key, `challenge:${other.key}`]);
+    return [];
   }
+  const gone = (await c.query('UPDATE family_owned SET revoked_at = now(), revoked_by = $3 WHERE family_id = $1 AND source_key = $2 AND revoked_at IS NULL RETURNING item', [ch.winner, key, actor])).rows.map((x) => x.item);
+  if (gone.length) await c.query("UPDATE families SET equipped = (SELECT COALESCE(jsonb_object_agg(k, v), '{}') FROM jsonb_each_text(equipped) e(k, v) WHERE v <> ALL($2::text[])) WHERE id = $1", [ch.winner, gone]);
+  return gone;
 }
 
 const audit = (c, a, action, target, detail, req) =>
