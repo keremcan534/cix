@@ -1,8 +1,8 @@
-// Otomatik mesaj eşleştirmesinin aday okuması (auto-chat.mjs candidateRead), binlerce kişiyle: günün erkekleri önce
-// sıraya girer (çevrimiçi olanlar, sonra en yeni hesap), kişi başına denetimler bu sırada yalnız 500 kişi geçene kadar
-// sürer. Before Dec 2026 every man seen in a day was checked one by one each minute: ~1.5 s of database CPU at ~55k
-// people a day, ~3 s with Postgres compiling those checks with LLVM first. The server's modules run in this process on
-// the test database, so the read's own plan shows how many men it looked at.
+// Otomatik mesaj's candidate read (auto-chat.mjs candidateRead) with thousands of people: the day's men are ordered
+// first (online, then newest account), and the per-man checks run down that order only until 500 pass. Before Dec 2026
+// every man seen in a day was checked one by one each minute: ~1.5 s of database CPU at ~55k people a day, ~3 s with
+// Postgres compiling those checks with LLVM first. The server's modules run in this process on the test database, so
+// the read's own plan shows how many men it looked at.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
