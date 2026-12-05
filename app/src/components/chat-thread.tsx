@@ -5,8 +5,9 @@
 // or between two people who aren't streamers; the heart bar and the gift button come from there too. The heart bar
 // shows with a paid pair, and with anyone once the heart between us has a level (the demo: its sample hearts).
 // Otomatik mesaj (lib/live/auto-chat): under a paid message a streamer received, the diamonds she earns by answering
-// in 5 minutes and the time left; under my own paid message what became of its coins; a label on automatic messages and
+// in time and the time left; under my own paid message what became of its coins; a label on automatic messages and
 // quick replies; and a woman streamer's quick-reply button once the other person wrote to her.
+// Each line is a DmRow (memo): typing, the store's changes and a reward's countdown don't redraw every bubble.
 // Gifts (lib/dm-gift-fx): a gift's line (the server's `gift`) is drawn as the gift; its animation plays on my screen
 // as soon as my gift went, and the other person's on mine once: the newest one when the chat opens, each new one
 // while it is open. A tap on the line plays it again. `stage`: where they play (the room's messages sheet passes its
@@ -14,7 +15,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, FlatList, Image, Keyboard, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
@@ -59,8 +60,9 @@ import type { BubbleDress } from '@/data/bubbles';
 import { sharedRoomInvite } from '@/lib/room-social';
 import type { Pair } from '@/lib/live/one-on-one';
 import { MESSAGE_REPORT_REASONS, isLiveUser, liveDm, reportDm, syncThread, useLiveThread, type SendResult } from '@/lib/live/messages';
-import { sendQuick, serverNowMs, useAutoMe, useThreadExtras } from '@/lib/live/auto-chat';
-import { feeLine, rewardLine, sourceLabel } from '@/lib/msg-reward';
+import { sendQuick, serverNowMs, useAutoMe, useRewardLine, useThreadExtras } from '@/lib/live/auto-chat';
+import { feeLine, sourceLabel, type MsgExtra, type MsgReward } from '@/lib/msg-reward';
+import { quoteOf } from '@/lib/dm-thread';
 import { uploadPhoto } from '@/lib/live/profile';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -69,6 +71,8 @@ import { MuteBanner, useStopped } from '@/components/sanction-screen';
 import { showSanction } from '@/lib/sanctions';
 
 type ChatMessage = Conversation['messages'][number];
+/** A chat with no messages yet: the same empty list on every render (the list's rows are memo). */
+const NO_MESSAGES: ChatMessage[] = [];
 /** The server's limit for one message (server/api/messages.mjs). */
 const MAX_LENGTH = 1000;
 /** 44 dp tall, and apart from each other across the composer's 10 dp gaps. */
@@ -144,7 +148,7 @@ export function ChatThread({
   const report = useReport();
   const [emojiOpen, setEmojiOpen] = useState(false);
   const convo = conversations.find((c) => c.userId === user.id);
-  const messages = convo?.messages ?? [];
+  const messages = convo?.messages ?? NO_MESSAGES;
   const [draft, setDraft] = useState('');
   const [typing, setTyping] = useState(false);
   const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -188,7 +192,6 @@ export function ChatThread({
   const myRankLook = useMyRankLook();
   const myBubble = myRankLook?.bubble ? rankDressOf(myRankLook.tier) : null;
   const theirBubble = peerRank?.bubble ? rankDressOf(peerRank.tier) : null;
-  const theirDress = (m: { retracted?: unknown }) => (m.retracted ? null : theirBubble);
   const myTint = myRankLook?.chatTheme ? rankChatTintOf(myRankLook.tier) : null;
   useEffect(() => {
     if (!peer || !messages.length) return;
@@ -269,8 +272,8 @@ export function ChatThread({
     const refusal = messageRefusal(thread, m.text, 'dm');
     if (refusal) return setRefused(refusal);
     setMessageFailed(user.id, m.ref, null);
-    // A shared event goes again with its event.
-    deliver(m.text, m.ref, m.event?.id);
+    // A shared event goes again with its event, an answer with its quote (the same ref: one stored copy either way).
+    deliver(m.text, m.ref, m.event?.id, m.replyTo?.sid);
   };
 
   // Long press on a bubble: copy, report (the other person's message), delete on this phone.
@@ -444,13 +447,14 @@ export function ChatThread({
       return;
     }
     const ref = real ? newRef() : undefined;
-    const replyTo = real ? replying?.sid : undefined;
-    sendMessage(user.id, text, true, undefined, ref);
+    // The quote shows on the bubble at once and stays with it, so "tekrar dene" sends the answer with it again.
+    const quote = real && replying ? quoteOf(replying) : undefined;
+    sendMessage(user.id, text, true, undefined, ref, undefined, quote);
     noteSent(thread, text);
     setEmojiOpen(false);
     setReplying(null);
     if (!sticker) setDraft('');
-    if (ref) return deliver(text, ref, undefined, replyTo);
+    if (ref) return deliver(text, ref, undefined, quote?.sid);
     // Fake reply so the prototype feels real.
     setTyping(true);
     replyTimer.current = setTimeout(() => {
@@ -458,6 +462,44 @@ export function ChatThread({
       sendMessage(user.id, BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)], false);
     }, 1500);
   };
+
+  // A row's taps go through `acts`, which never changes, to this render's handlers (`latest`): the rows (DmRow, memo)
+  // then redraw only when their own message, what it carries or the chat's look changes, never on a keystroke.
+  const handlers: RowActs = {
+    pick: setPicked,
+    view: setViewing,
+    retry,
+    replay: replayGift,
+    openPaid,
+    // A suspicious message (lib/safety): a reason, then the moderators' queue (the message goes with it as the note).
+    flag: (m) =>
+      report.start({ type: 'user', id: user.id, name: user.name, note: `Mesaj: ${m.text}`, onBlock: isBlocked ? undefined : () => toggleBlock(user.id) }, () => {
+        const no = createTicket('Şikâyet', `${user.name} (${user.id}) · Şüpheli mesaj: "${m.text}"`);
+        logSafety('Şikâyet etti', user.id, `Şüpheli mesaj · #${no}`);
+        showAlert('Bildirildi', `Talep #${no}. Moderasyon ekibi mesajı inceleyecek.`, [
+          { text: 'Tamam', style: 'cancel' },
+          { text: `${user.name} kişisini engelle`, style: 'destructive', onPress: () => !isBlocked && toggleBlock(user.id) },
+        ]);
+      }),
+  };
+  const latest = useRef(handlers);
+  useEffect(() => {
+    latest.current = handlers;
+  });
+  const acts = useMemo<RowActs>(
+    () => ({
+      pick: (m) => latest.current.pick(m),
+      view: (uri) => latest.current.view(uri),
+      retry: (m) => latest.current.retry(m),
+      replay: (m, g) => latest.current.replay(m, g),
+      openPaid: (m) => latest.current.openPaid(m),
+      flag: (m) => latest.current.flag(m),
+    }),
+    [],
+  );
+  const shown = useMemo(() => [...(last && messages.length > last ? messages.slice(-last) : messages)].reverse(), [messages, last]);
+  const mineColors = coupleBubble ? COUPLE_BUBBLE : gradientDeep;
+  const mineDress = coupleBubble ? null : myBubble;
 
   return (
     <>
@@ -467,7 +509,7 @@ export function ChatThread({
         {myTint && <LinearGradient colors={myTint} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.6 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} pointerEvents="none" />}
         {coupleTheme && <LinearGradient pointerEvents="none" colors={coupleTheme} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.coupleTheme} />}
         <FlatList
-          data={[...(last && messages.length > last ? messages.slice(-last) : messages)].reverse()}
+          data={shown}
           inverted
           keyExtractor={(m) => m.id}
           // A touch on the messages closes the emoji panel (as does the back button).
@@ -490,115 +532,21 @@ export function ChatThread({
             </View>
             )
           }
-          renderItem={({ item }) =>
-            // They followed me (the server's line, lib/dm-thread): a note in the middle, not a message.
-            item.follow ? (
-              <View style={styles.followNote} accessible accessibilityLabel={`${user.name} seni takip etti, ${messageTime(item)}`}>
-                <Ionicons name="person-add" size={13} color={colors.textDim} />
-                <Text style={styles.followNoteText} numberOfLines={2}>
-                  {user.name} seni takip etti · {messageTime(item)}
-                </Text>
-              </View>
-            ) : item.missed ? (
-              // A call nobody answered (the server's line): a note; a tap calls (back).
-              <Pressable
-                style={[styles.followNote, styles.missedNote]}
-                onPress={() => router.push({ pathname: '/arama/[id]', params: { id: user.id, mode: item.missed === 'video' ? 'goruntulu' : 'sesli' } })}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.fromMe ? 'Aramana cevap verilmedi' : `${user.name} aradı, cevaplamadın`}, ${messageTime(item)}. Aramak için dokun`}>
-                <View style={styles.missedIcon}>
-                  <Ionicons name={item.missed === 'video' ? 'videocam' : 'call'} size={14} color="#fff" />
-                </View>
-                <View style={{ flexShrink: 1 }}>
-                  <Text style={[styles.followNoteText, styles.missedText]} numberOfLines={1}>
-                    Cevapsız {item.missed === 'video' ? 'görüntülü' : 'sesli'} arama
-                  </Text>
-                  <Text style={styles.followNoteText} numberOfLines={1}>
-                    {item.fromMe ? 'Cevap vermedi' : 'Seni aradı'} · {messageTime(item)}
-                  </Text>
-                </View>
-                <Text style={styles.missedGo}>{item.fromMe ? 'Tekrar ara' : 'Geri ara'}</Text>
-              </Pressable>
-            ) : item.fromMe ? (
-              <Pressable onLongPress={() => setPicked(item)} delayLongPress={350} style={styles.mine} accessibilityHint="Seçenekler için basılı tut">
-                {!!sourceLabel(item.source ?? extras(item.sid)?.source, true) && <Text style={[styles.autoLabel, { alignSelf: 'flex-end' }]}>{sourceLabel(item.source ?? extras(item.sid)?.source, true)}</Text>}
-                <MineBubble colors={coupleBubble ? COUPLE_BUBBLE : gradientDeep} dress={coupleBubble || item.retracted ? null : myBubble} style={[styles.bubble, styles.mineBubble, item.retracted && styles.retractedBubble]}>
-                  {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : user.name} />}
-                  {!!item.image && (
-                    <Pressable onPress={() => setViewing(item.image!)} onLongPress={() => setPicked(item)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğraf. Büyütmek için dokun">
-                      <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
-                    </Pressable>
-                  )}
-                  {item.gift ? (
-                    <GiftLine gift={item.gift} text={item.text} onPlay={() => replayGift(item, item.gift!)} onLongPress={() => setPicked(item)} />
-                  ) : (
-                    !(item.image && item.text === 'Fotoğraf') && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, item.retracted && styles.retractedText]} />
-                  )}
-                  {item.paidPhoto && <PaidMark p={item.paidPhoto} />}
-                  {item.room ? <RoomCard room={item.room} /> : inviteOf(item) && <SharedRoomCard invite={inviteOf(item)!} />}
-                  {item.event && <EventCard event={item.event} />}
-                  <Text style={styles.time}>
-                    {messageTime(item)}{' '}
-                    {item.failed ? (
-                      <Text style={{ color: '#FECACA' }}>!</Text>
-                    ) : real ? (
-                      <Text style={{ color: item.read ? '#7DD3FC' : 'rgba(255,255,255,0.7)' }} accessibilityLabel={item.read ? 'Okundu' : 'Gönderildi'}>
-                        {item.read ? '✓✓' : '✓'}
-                      </Text>
-                    ) : (
-                      <Text style={{ color: messages.indexOf(item) < lastTheirs ? '#7DD3FC' : 'rgba(255,255,255,0.7)' }}>✓✓</Text>
-                    )}
-                  </Text>
-                  {/* Why it didn't go (the server's words); "tekrar dene" only when a retry can help. */}
-                  {item.failed && <Text style={[styles.time, styles.failed]}>{`Gönderilemedi · ${item.failed}`}</Text>}
-                  {item.failed && !item.noRetry && (
-                    <Pressable onPress={() => retry(item)} accessibilityRole="button" accessibilityLabel="Mesajı tekrar gönder" hitSlop={8}>
-                      <Text style={[styles.time, styles.failed, { textDecorationLine: 'underline' }]}>Tekrar dene</Text>
-                    </Pressable>
-                  )}
-                </MineBubble>
-                {/* My paid message: its coins only (never what the other one earns). */}
-                {!!extras(item.sid)?.fee && <Text style={styles.feeLine}>{feeLine(extras(item.sid)!.fee!)}</Text>}
-              </Pressable>
-            ) : (
-              <View style={{ gap: 6 }}>
-                {!!sourceLabel(item.source ?? extras(item.sid)?.source, false) && <Text style={styles.autoLabel}>{sourceLabel(item.source ?? extras(item.sid)?.source, false)}</Text>}
-                <Pressable onLongPress={() => setPicked(item)} delayLongPress={350} style={[styles.bubble, styles.theirs, theirDress(item) && [DRESSED, { boxShadow: 'none' }], item.retracted && styles.retractedBubble]} accessibilityHint="Seçenekler için basılı tut">
-                  {theirDress(item) && <BubbleSkin dress={theirDress(item)!} style={[styles.bubble, styles.theirs]} />}
-                  {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : user.name} theirs />}
-                  {item.paidPhoto?.state === 'locked' && <LockedPhoto p={item.paidPhoto} busy={opening === item.sid} onOpen={() => openPaid(item)} />}
-                  {!!item.image && (
-                    <Pressable onPress={() => setViewing(item.image!)} onLongPress={() => setPicked(item)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğraf. Büyütmek için dokun">
-                      <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
-                    </Pressable>
-                  )}
-                  {item.gift ? (
-                    <GiftLine gift={item.gift} text={item.text} theirs onPlay={() => replayGift(item, item.gift!)} onLongPress={() => setPicked(item)} />
-                  ) : (
-                    !(item.image && item.text === 'Fotoğraf') && item.paidPhoto?.state !== 'locked' && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, styles.theirsText, theirDress(item) && { color: '#fff' }, item.retracted && styles.retractedText]} />
-                  )}
-                  {item.room ? <RoomCard room={item.room} theirs /> : inviteOf(item) && <SharedRoomCard invite={inviteOf(item)!} theirs />}
-                  {item.event && <EventCard event={item.event} theirs />}
-                  <Text style={[styles.time, styles.theirsTime, theirDress(item) && { color: 'rgba(255,255,255,0.8)' }]}>{messageTime(item)}</Text>
-                </Pressable>
-                {!!extras(item.sid)?.reward && <RewardNote line={rewardLine(extras(item.sid)!.reward!, serverNowMs())} />}
-                <SafetyNote
-                  text={item.text}
-                  onReport={() =>
-                    // Live mode: a reason, then the moderators' queue (the message goes with it as the note).
-                    report.start({ type: 'user', id: user.id, name: user.name, note: `Mesaj: ${item.text}`, onBlock: isBlocked ? undefined : () => toggleBlock(user.id) }, () => {
-                      const no = createTicket('Şikâyet', `${user.name} (${user.id}) · Şüpheli mesaj: "${item.text}"`);
-                      logSafety('Şikâyet etti', user.id, `Şüpheli mesaj · #${no}`);
-                      showAlert('Bildirildi', `Talep #${no}. Moderasyon ekibi mesajı inceleyecek.`, [
-                        { text: 'Tamam', style: 'cancel' },
-                        { text: `${user.name} kişisini engelle`, style: 'destructive', onPress: () => !isBlocked && toggleBlock(user.id) },
-                      ]);
-                    })
-                  }
-                />
-              </View>
-            )
-          }
+          renderItem={({ item }) => (
+            <DmRow
+              item={item}
+              peerId={user.id}
+              peerName={user.name}
+              real={real}
+              demoRead={!real && messages.indexOf(item) < lastTheirs}
+              extra={extras(item.sid)}
+              mineColors={mineColors}
+              mineDress={mineDress}
+              theirBubble={theirBubble}
+              opening={opening !== null && opening === item.sid}
+              acts={acts}
+            />
+          )}
         />
         {missing ? (
           <Text style={styles.notice}>Kullanıcı bulunamadı; bu kişiye mesaj gönderilemiyor.</Text>
@@ -741,6 +689,155 @@ export function ChatThread({
     </>
   );
 }
+
+/** What a tap on a row does: ChatThread's handlers, reached through an object that stays the same (`acts`). */
+type RowActs = {
+  pick: (m: ChatMessage) => void;
+  view: (uri: string) => void;
+  retry: (m: ChatMessage) => void;
+  replay: (m: ChatMessage, g: DmGift) => void;
+  openPaid: (m: ChatMessage) => void;
+  flag: (m: ChatMessage) => void;
+};
+
+/**
+ * One line of the chat. Memo: it redraws when its message, what it carries (`extra`: reward, fee, label) or the chat's
+ * look changes, not when the chat around it does (a keystroke, the store, another line's countdown).
+ */
+const DmRow = memo(function DmRow({
+  item,
+  peerId,
+  peerName,
+  real,
+  demoRead,
+  extra,
+  mineColors,
+  mineDress,
+  theirBubble,
+  opening,
+  acts,
+}: {
+  item: ChatMessage;
+  peerId: string;
+  peerName: string;
+  real: boolean;
+  /** The demo's read mark: sent before the other person's latest message. */
+  demoRead: boolean;
+  extra: MsgExtra | undefined;
+  mineColors: readonly [string, string, ...string[]];
+  /** My bubble's dress (my Rütbe), none with my partner. */
+  mineDress: BubbleDress | null;
+  /** Their bubble's dress (their Rütbe). */
+  theirBubble: BubbleDress | null;
+  /** This line's paid photo is being opened. */
+  opening: boolean;
+  acts: RowActs;
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const theirDress = item.retracted ? null : theirBubble;
+  const label = sourceLabel(item.source ?? extra?.source, item.fromMe);
+  // They followed me (the server's line, lib/dm-thread): a note in the middle, not a message.
+  if (item.follow)
+    return (
+      <View style={styles.followNote} accessible accessibilityLabel={`${peerName} seni takip etti, ${messageTime(item)}`}>
+        <Ionicons name="person-add" size={13} color={colors.textDim} />
+        <Text style={styles.followNoteText} numberOfLines={2}>
+          {peerName} seni takip etti · {messageTime(item)}
+        </Text>
+      </View>
+    );
+  // A call nobody answered (the server's line): a note; a tap calls (back).
+  if (item.missed)
+    return (
+      <Pressable
+        style={[styles.followNote, styles.missedNote]}
+        onPress={() => router.push({ pathname: '/arama/[id]', params: { id: peerId, mode: item.missed === 'video' ? 'goruntulu' : 'sesli' } })}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.fromMe ? 'Aramana cevap verilmedi' : `${peerName} aradı, cevaplamadın`}, ${messageTime(item)}. Aramak için dokun`}>
+        <View style={styles.missedIcon}>
+          <Ionicons name={item.missed === 'video' ? 'videocam' : 'call'} size={14} color="#fff" />
+        </View>
+        <View style={{ flexShrink: 1 }}>
+          <Text style={[styles.followNoteText, styles.missedText]} numberOfLines={1}>
+            Cevapsız {item.missed === 'video' ? 'görüntülü' : 'sesli'} arama
+          </Text>
+          <Text style={styles.followNoteText} numberOfLines={1}>
+            {item.fromMe ? 'Cevap vermedi' : 'Seni aradı'} · {messageTime(item)}
+          </Text>
+        </View>
+        <Text style={styles.missedGo}>{item.fromMe ? 'Tekrar ara' : 'Geri ara'}</Text>
+      </Pressable>
+    );
+  if (item.fromMe)
+    return (
+      <Pressable onLongPress={() => acts.pick(item)} delayLongPress={350} style={styles.mine} accessibilityHint="Seçenekler için basılı tut">
+        {!!label && <Text style={[styles.autoLabel, { alignSelf: 'flex-end' }]}>{label}</Text>}
+        <MineBubble colors={mineColors} dress={item.retracted ? null : mineDress} style={[styles.bubble, styles.mineBubble, item.retracted && styles.retractedBubble]}>
+          {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : peerName} />}
+          {!!item.image && (
+            <Pressable onPress={() => acts.view(item.image!)} onLongPress={() => acts.pick(item)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğraf. Büyütmek için dokun">
+              <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
+            </Pressable>
+          )}
+          {item.gift ? (
+            <GiftLine gift={item.gift} text={item.text} onPlay={() => acts.replay(item, item.gift!)} onLongPress={() => acts.pick(item)} />
+          ) : (
+            !(item.image && item.text === 'Fotoğraf') && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, item.retracted && styles.retractedText]} />
+          )}
+          {item.paidPhoto && <PaidMark p={item.paidPhoto} />}
+          {item.room ? <RoomCard room={item.room} /> : inviteOf(item) && <SharedRoomCard invite={inviteOf(item)!} />}
+          {item.event && <EventCard event={item.event} />}
+          <Text style={styles.time}>
+            {messageTime(item)}{' '}
+            {item.failed ? (
+              <Text style={{ color: '#FECACA' }}>!</Text>
+            ) : real ? (
+              <Text style={{ color: item.read ? '#7DD3FC' : 'rgba(255,255,255,0.7)' }} accessibilityLabel={item.read ? 'Okundu' : 'Gönderildi'}>
+                {item.read ? '✓✓' : '✓'}
+              </Text>
+            ) : (
+              <Text style={{ color: demoRead ? '#7DD3FC' : 'rgba(255,255,255,0.7)' }}>✓✓</Text>
+            )}
+          </Text>
+          {/* Why it didn't go (the server's words); "tekrar dene" only when a retry can help. */}
+          {item.failed && <Text style={[styles.time, styles.failed]}>{`Gönderilemedi · ${item.failed}`}</Text>}
+          {item.failed && !item.noRetry && (
+            <Pressable onPress={() => acts.retry(item)} accessibilityRole="button" accessibilityLabel="Mesajı tekrar gönder" hitSlop={8}>
+              <Text style={[styles.time, styles.failed, { textDecorationLine: 'underline' }]}>Tekrar dene</Text>
+            </Pressable>
+          )}
+        </MineBubble>
+        {/* My paid message: its coins only (never what the other one earns). */}
+        {!!extra?.fee && <Text style={styles.feeLine}>{feeLine(extra.fee)}</Text>}
+      </Pressable>
+    );
+  return (
+    <View style={{ gap: 6 }}>
+      {!!label && <Text style={styles.autoLabel}>{label}</Text>}
+      <Pressable onLongPress={() => acts.pick(item)} delayLongPress={350} style={[styles.bubble, styles.theirs, theirDress && [DRESSED, { boxShadow: 'none' }], item.retracted && styles.retractedBubble]} accessibilityHint="Seçenekler için basılı tut">
+        {theirDress && <BubbleSkin dress={theirDress} style={[styles.bubble, styles.theirs]} />}
+        {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : peerName} theirs />}
+        {item.paidPhoto?.state === 'locked' && <LockedPhoto p={item.paidPhoto} busy={opening} onOpen={() => acts.openPaid(item)} />}
+        {!!item.image && (
+          <Pressable onPress={() => acts.view(item.image!)} onLongPress={() => acts.pick(item)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğraf. Büyütmek için dokun">
+            <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
+          </Pressable>
+        )}
+        {item.gift ? (
+          <GiftLine gift={item.gift} text={item.text} theirs onPlay={() => acts.replay(item, item.gift!)} onLongPress={() => acts.pick(item)} />
+        ) : (
+          !(item.image && item.text === 'Fotoğraf') && item.paidPhoto?.state !== 'locked' && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, styles.theirsText, theirDress && { color: '#fff' }, item.retracted && styles.retractedText]} />
+        )}
+        {item.room ? <RoomCard room={item.room} theirs /> : inviteOf(item) && <SharedRoomCard invite={inviteOf(item)!} theirs />}
+        {item.event && <EventCard event={item.event} theirs />}
+        <Text style={[styles.time, styles.theirsTime, theirDress && { color: 'rgba(255,255,255,0.8)' }]}>{messageTime(item)}</Text>
+      </Pressable>
+      {!!extra?.reward && <RewardNote reward={extra.reward} />}
+      <SafetyNote text={item.text} onReport={() => acts.flag(item)} />
+    </View>
+  );
+});
 
 /** A gift's line (the server's `gift`): its picture, who sent it, its name and count; a tap plays it again. */
 function GiftLine({ gift, text, theirs, onPlay, onLongPress }: { gift: DmGift; text: string; theirs?: boolean; onPlay: () => void; onLongPress: () => void }) {
@@ -915,10 +1012,14 @@ function EventCard({ event, theirs }: { event: EventShareCard; theirs?: boolean 
   );
 }
 
-/** Under a paid message a streamer received: the diamonds, the time left or what came of it (lib/msg-reward). */
-function RewardNote({ line }: { line: ReturnType<typeof rewardLine> }) {
+/**
+ * Under a paid message a streamer received: the diamonds, the time left or what came of it (lib/msg-reward). The
+ * countdown redraws this line alone, each second while the reward waits.
+ */
+function RewardNote({ reward }: { reward: MsgReward }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const line = useRewardLine(reward);
   const color = line.tone === 'gold' ? colors.gold : line.tone === 'ok' ? '#34D399' : colors.textDim;
   return (
     <View style={[styles.reward, { borderColor: `${color}66` }]} accessibilityLabel={[line.title, line.sub].filter(Boolean).join('. ')}>

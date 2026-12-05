@@ -111,12 +111,16 @@ Otomatik mesaj karşı tarafta **"Otomatik mesaj"** etiketiyle görünür. Erke�
 
 | Durum | Yazı |
 |---|---|
-| Süre işliyor | 💎 +240 Elmas · 04:35 kaldı · 5 dakika içinde yanıtla ve kazan. |
+| Süre işliyor | 💎 +240 Elmas · 04:35 kaldı · Süre dolmadan yanıtla ve kazan. |
 | Cevap verildi, sunucu sonuçlandırıyor | Ödül doğrulanıyor. |
 | Kazanıldı (elmas hesaba geçince) | 💎 +240 kazanıldı. |
 | Süre doldu | Ödül süresi doldu. |
 
 - Geri sayım sunucunun saatiyle akar.
+- Yazıda sabit bir dakika yok: cevap süresi Canlı ayarlar'dan değişir ve her mesaj gönderildiği andaki süreyi korur.
+  (5 Aralık 2026'ya kadar süre 10 dakika da olsa "5 dakika içinde yanıtla" yazıyordu.)
+- Geri sayım yalnız kendi satırını her saniye yeniler; sohbetin geri kalanı (bütün baloncuklar) her saniye yeniden
+  çizilmez. (5 Aralık 2026'ya kadar bekleyen ödül varken bütün sohbet saniyede bir baştan çiziliyordu.)
 - Erkek kendi mesajının altında yalnız kendi jetonunu görür: "cevap bekleniyor (gelmezse iade edilir)", "ödendi", "Cevap gelmedi · 12 jeton iade edildi". Yayıncının kazancını görmez.
 
 ## Mesaj Performansım ve ajans paneli

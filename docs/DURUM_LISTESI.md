@@ -513,6 +513,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 ## Mesajlar: yanıtla, geri al, ücretli fotoğraf (27 Kasım 2026)
 
 - **Yanıtla:** Bir mesaja basılı tutup "Yanıtla" denir. Yazma kutusunun üstünde alıntı görünür; gönderilen mesajın üstünde de alıntı durur. Eski APK'lar yalnız yazıyı görür.
+  - Bağlantı kopup yanıt gidemezse "Tekrar dene" yanıtı alıntısıyla gönderir; alıntı gönderirken hemen baloncukta görünür. (5 Aralık 2026'ya kadar tekrar denenen yanıt alıntısız gidiyordu; bu düzeltme yeni APK'da.)
 - **Geri al:** Kendi mesajına basılı tutup gönderdikten sonraki 2 dakika içinde "Geri al" denebilir. Bu, yazı ve ücretsiz fotoğraf için geçerli; iki tarafta da "Bu mesaj geri alındı" görünür. Mesaj moderasyon için sunucuda saklanır.
   - Ücreti ödenmiş mesaj geri alınamaz. Bunlar: erkeğin yayıncıya attığı ücretli mesaj, yayıncının bu mesaja kazanç getiren cevabı ve açılmış ücretli fotoğraf.
   - Eski APK, mesajı geri alınmadan önce almışsa mesajı görmeye devam eder. Telefona gelen bildirim de geri alınamaz.

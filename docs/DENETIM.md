@@ -264,6 +264,18 @@ Aynı sanal telefonda, eski ve yeni sürüm art arda ölçüldü (8 saniye, tek 
 Kalan: gerçek ve ucuz bir telefonda deneme. Test APK'sı iki işlemci türünü birlikte taşır; Play yalnız telefona gerekeni
 indirir.
 
+### 5 Aralık 2026: sohbetler yazarken ve beklerken (yeni APK)
+
+Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Sunucuda değişiklik yok.
+
+- **Mesajlar:** ücretli mesajın ödülü beklerken (5 dakika) açık sohbetteki bütün baloncuklar saniyede bir baştan
+  çiziliyordu; yazarken her harfte de. Artık geri sayımı yalnız ödülün satırı sayar, baloncuk yalnız kendisi değişince
+  çizilir (`chat-thread.tsx` `DmRow`). Yazma kutusu hâlâ sohbet ekranının parçası: ekran harf başına çizilir ama
+  baloncuklara dokunmaz.
+- **Aile sohbeti:** her harfte ve 4 saniyelik her okumada yüklü bütün satırlar (en çok 100) baştan çiziliyor, her satırın
+  saati telefonun yavaş Türkçe saat yazımıyla (Intl, satır başına yaklaşık 1 ms) hesaplanıyordu. Artık saat elle yazılır
+  (sonuç aynı, testi var), yeni bir şey getirmeyen okuma hiçbir şeyi çizmez, satır yalnız kendisi değişince çizilir.
+
 ### 5 Aralık 2026: ekranların gereksiz sunucu okumaları (yeni APK)
 
 Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Sunucuda değişiklik yok; eski APK'lar güncellenene

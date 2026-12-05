@@ -316,8 +316,9 @@ type AppState = {
   submitAvatar: (uri: string) => void;
   requestDataExport: () => void;
   conversations: Conversation[];
-  /** `room` turns the message into a room invite card that opens the room; `event` into an event card (Etkinlik Merkezi). */
-  sendMessage: (userId: string, text: string, fromMe?: boolean, room?: RoomInviteCard, ref?: string, event?: EventShareCard) => void;
+  /** `room` turns the message into a room invite card that opens the room; `event` into an event card (Etkinlik Merkezi).
+   *  `replyTo`: the message it answers (lib/dm-thread quoteOf), quoted on the bubble and sent again with a retry. */
+  sendMessage: (userId: string, text: string, fromMe?: boolean, room?: RoomInviteCard, ref?: string, event?: EventShareCard, replyTo?: Conversation['messages'][number]['replyTo']) => void;
   /** Live mode: marks my message (by its request id) as not sent with the reason, or sent again (null).
    *  `retry: false`: the refusal won't change (too long, blocked), so the bubble offers no "tekrar dene". */
   setMessageFailed: (userId: string, ref: string, reason: string | null, retry?: boolean) => void;
@@ -1411,9 +1412,9 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       notify({ kind: 'security', icon: 'archive', title: 'Veri dökümü talebin alındı', body: 'Kişisel verilerinin bir kopyası en geç 30 gün içinde kayıtlı e-postana gönderilir (UK GDPR, veriye erişim hakkı).' });
     },
     conversations,
-    sendMessage: (userId, text, fromMe = true, room, ref, event) =>
+    sendMessage: (userId, text, fromMe = true, room, ref, event, replyTo) =>
       setConversations((prev) => {
-        const msg = { id: uid(), fromMe, text, time: now(), at: new Date().toISOString(), ...(room ? { room } : {}), ...(event ? { event } : {}), ...(ref ? { ref } : {}) };
+        const msg = { id: uid(), fromMe, text, time: now(), at: new Date().toISOString(), ...(room ? { room } : {}), ...(event ? { event } : {}), ...(ref ? { ref } : {}), ...(replyTo ? { replyTo } : {}) };
         const existing = prev.find((c) => c.userId === userId);
         if (!existing) return [{ id: `c-${userId}`, userId, unread: 0, messages: [msg] }, ...prev];
         return [
