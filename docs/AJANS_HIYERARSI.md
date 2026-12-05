@@ -219,7 +219,7 @@ Ajans tarafı (`agency.mjs`):
 | `GET /api/agency/commissions?id=&kind=&format=csv` | Komisyon defteri, toplamlar, CSV |
 | `GET /api/agency/performance?id=` · `report?id=&group=` | Puan, kriterler, geçmiş; dönemsel rapor |
 | `GET /api/agency/requests?id=` · `POST invite` · `POST requests/decide` | Katılım istekleri |
-| `POST /api/agency/sub/create` · `sub/submit` · `sub/decide` · `sub/close` | Alt ajans yaşam döngüsü |
+| `POST /api/agency/sub/create` · `sub/submit` · `sub/decide` · `sub/close` | Alt ajans yaşam döngüsü. Kapatma merkez onayıyla olur: alt ajans kapanır, yayıncıları (kendi ajansında yayıncı olan sahibi de) üst ajansa geçer; yayıncı olamayan hesaplar (ör. erkek hesap) yalnız ayrılır. Aralık 2026'ya kadar sahibi kendi ajansında yayıncıysa onay 409 verip hiçbir şey yapmıyordu |
 | `POST /api/agency/apply` | Ajans başvurusu |
 | `GET /api/agency/roles` · `staff` · `POST staff/set` · `staff/remove` | Ekip ve roller |
 | `GET /api/agency/payouts` · `POST payouts/request` · `payouts/cancel` | Ödeme talepleri |

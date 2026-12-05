@@ -312,13 +312,15 @@ async function completeTransfer(c, t, actor) {
       const target = (await c.query('SELECT * FROM agencies WHERE id = $1 FOR UPDATE', [t.to_agency_id])).rows[0];
       const streamers = await c.query('SELECT streamer_id FROM agency_streamers WHERE agency_id = $1 AND ended_at IS NULL', [a.id]);
       const { values: s } = await settingsAt(c);
+      // Closed before its streamers move: its owner may stream in it, and linkStreamer refuses the owner of an open
+      // agency, so she moves to the parent like the others only once hers is closed.
+      await c.query('UPDATE agency_parents SET valid_to = now() WHERE agency_id = $1 AND valid_to IS NULL', [a.id]);
+      await setStatus(c, a, 'closed', actor, t.reason);
       for (const row of streamers.rows) {
         await unlinkStreamer(c, row.streamer_id, 'agency_closed', t.id);
         // A man's account is not carried over (streamer_policy.women_only): it only leaves.
         if ((await streamerState(c, row.streamer_id, s)).eligible) await linkStreamer(c, row.streamer_id, target, 'transfer', actor, t.id);
       }
-      await c.query('UPDATE agency_parents SET valid_to = now() WHERE agency_id = $1 AND valid_to IS NULL', [a.id]);
-      await setStatus(c, a, 'closed', actor, t.reason);
       await notice(c, target.id, 'sub', `${a.name} kapandı`, `${streamers.rowCount} yayıncı sana taşındı.`);
       break;
     }
