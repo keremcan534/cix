@@ -199,6 +199,17 @@ export class RawText {
   }
 }
 
+/**
+ * A route's JSON answer already written out as Buffers (stored file addresses already made this server's: filesOut),
+ * for one too big to build as one string (my-data.mjs, the data copy): the Buffers live outside the JavaScript heap.
+ */
+export class JsonParts {
+  constructor(parts) {
+    this.parts = parts;
+    this.length = parts.reduce((n, b) => n + b.length, 0);
+  }
+}
+
 export async function tx(fn) {
   const c = await db.connect();
   // A connection whose ROLLBACK failed (lost, or left in a broken state) is thrown away, not given to the next request.
