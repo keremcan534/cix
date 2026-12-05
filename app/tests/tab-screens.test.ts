@@ -72,3 +72,15 @@ describe('Anlar akışı', () => {
     for (const l of lists) assert.match(l, /windowSize=\{7\}/);
   });
 });
+
+describe('Ben sekmesi', () => {
+  // The "Odam" line read the whole room list every 6 s while Ben was open (lib/live useServerRooms): 50 reads of the
+  // busiest list in 5 minutes for one line, even with the line hidden.
+  test('oda listesini 6 saniyede bir okumaz; Odam satırı varsa sekme açılınca bir kez okur', () => {
+    const src = read('app/(tabs)/profil.tsx');
+    assert.doesNotMatch(src, /useServerRooms\(\)/);
+    assert.match(src, /const serverRooms = useServerRoomList\(\);/);
+    assert.match(src, /const showsRoom = live && myRoom\.profileVisible;/);
+    assert.match(src, /useFocusEffect\(\s*useCallback\(\(\) => \{\s*if \(showsRoom\) reloadServerRooms\(\);\s*\}, \[showsRoom\]\),?\s*\);/);
+  });
+});
