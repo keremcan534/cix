@@ -96,6 +96,8 @@ const MARKED = {
   ],
   'room-rank.mjs': ["`${PLAN_PER_CALL} SELECT regexp_replace(room, '^oda-', '') AS rid, sum(total)::bigint AS coins FROM gift_events"],
   'agency-levels.mjs': ["`${PLAN_PER_CALL} SELECT coalesce(sum(amount) FILTER (WHERE kind IN ('level', 'reversal')), 0) AS level"],
+  // weekNumbersMany: the lists ask for a few agencies (a parent's sub-agencies) or all of them (tree, roster, levels).
+  'agency-lib.mjs': ['`${PLAN_PER_CALL} SELECT agency_id, coalesce(sum(n), 0) AS base, count(*) FILTER (WHERE n >= $4)::int AS active'],
   'family-score.mjs': ['`${PLAN_PER_CALL} SELECT e.*, u.name, u.public_no, a.name AS actor_name, a.public_no AS actor_no FROM family_score_events e'],
   'team.mjs': ['`${PLAN_PER_CALL} SELECT n.* FROM team_notices n WHERE ${MINE} AND ($2::bigint IS NULL OR n.id < $2)'],
   'relationship-life.mjs': ['`${PLAN_PER_CALL} SELECT gift_id, sender, count, unit_price, created_at FROM gift_events'],

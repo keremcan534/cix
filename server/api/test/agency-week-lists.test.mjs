@@ -2,7 +2,8 @@
 // Ajans seviyeleri, a parent's sub-agencies) against a real Postgres: every agency's numbers come from one statement
 // (one per agency before), and each list shows what the agency's own page shows (GET /api/agency/overview, one agency
 // at a time: weekNumbers), for the cases that decide a level: the threshold, too few active streamers, a reversed
-// commission, a new agency, no income, a suspended agency, a closed one.
+// commission, a new agency, no income, a suspended agency, a closed one, and a commission taken back for another agency
+// (POST reclaim, agency_commissions.reclaimed_at) that left no reversal row in its agency's own ledger.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -28,7 +29,7 @@ describe('Ajans listeleri: haftanın seviyesi tek sorguyla', () => {
   let admin;
   const ag = {};
 
-  test('hazırlık: eşik, az aktif yayıncı, ters kayıt, yeni ajans, gelirsiz, askıda, kapalı, alt ajans', async () => {
+  test('hazırlık: eşik, az aktif yayıncı, ters kayıt, yeni ajans, gelirsiz, askıda, kapalı, alt ajans, geri alınan gelir', async () => {
     admin = await account('Merkez', null);
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
     ok(
@@ -49,7 +50,7 @@ describe('Ajans listeleri: haftanın seviyesi tek sorguyla', () => {
       }),
     );
     const income = async (who, diamonds) => ok(await admin.post('/api/admin/agency/income', { streamer: who.id, type: 'gift', diamonds, ref: ref() }), 'gelir');
-    for (const k of ['esik', 'azAktif', 'tersKayit', 'yeni', 'gelirsiz', 'askida', 'kapali']) {
+    for (const k of ['esik', 'azAktif', 'tersKayit', 'yeni', 'gelirsiz', 'askida', 'kapali', 'gecis', 'eskiUst', 'donus']) {
       ag[k] = ok(await admin.post('/api/admin/agency/create', { name: `Liste ${k} ${rnd(3)}`, owner: (await account(`Sahip ${k}`, null)).id })).agency;
     }
     ag.alt = ok(await admin.post('/api/admin/agency/create', { name: `Liste alt ${rnd(3)}`, owner: (await account('Sahip alt', null)).id, parentId: ag.esik.id }), 'alt ajans').agency;
@@ -82,6 +83,30 @@ describe('Ajans listeleri: haftanın seviyesi tek sorguyla', () => {
     for (const s of await streamers('kapali', 2)) await income(s, 6000);
     await q("UPDATE agencies SET status = 'closed', closed_at = now() WHERE id = $1", [ag.kapali.id]);
     for (const s of await streamers('alt', 2)) await income(s, 2000);
+    // Taken back (POST reclaim): `gecis`'s former parent's transition share takes its whole direct share (0.3 of 0.3),
+    // so `gecis` has no ledger row for its commissions, and when one is taken back for `donus` only the former
+    // parent's row is reversed. The commission is marked reclaimed_at and counts no more for `gecis` (6,000 from one
+    // active streamer: level 0); `donus` gets it computed again.
+    ok(
+      await admin.post('/api/admin/agency/transition', {
+        agencyId: ag.gecis.id,
+        oldParentId: ag.eskiUst.id,
+        rate: 0.3,
+        endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        scope: 'all',
+        reason: 'Test geçiş komisyonu',
+      }),
+      'geçiş komisyonu',
+    );
+    const [g1, g2] = await streamers('gecis', 2);
+    await income(g1, 6000);
+    const taken = (await income(g2, 6000)).commission;
+    assert.equal(Number(taken.agencyAmount), 0, 'geçiş payı ajansın bütün payını aldı');
+    ok(await admin.post('/api/admin/agency/reclaim', { streamer: g2.id, agencyId: ag.donus.id, reason: 'Test: aynı kişi iki hesap', ref: ref() }), 'geri al');
+    const [k] = await q('SELECT reclaimed_at FROM agency_commissions WHERE id = $1', [taken.id]);
+    assert.ok(k.reclaimed_at, 'komisyon geri alındı olarak işaretli');
+    const own = await q('SELECT 1 FROM agency_ledger WHERE agency_id = $1', [ag.gecis.id]);
+    assert.equal(own.length, 0, 'ajansın kendi defterinde bu komisyon için ters kayıt yok');
   });
 
   test('ağaç, finans listesi, seviyeler ve alt ajanslar ajansın kendi sayfasıyla aynı', async () => {
@@ -100,6 +125,9 @@ describe('Ajans listeleri: haftanın seviyesi tek sorguyla', () => {
       gelirsiz: { key: 'taban', base: 0, active: 0, reason: 'threshold' },
       askida: { key: 'ust', base: 12_000, active: 2, reason: 'threshold' },
       alt: { key: 'taban', base: 4000, active: 2, reason: 'threshold' },
+      gecis: { key: 'taban', base: 6000, active: 1, reason: 'active' },
+      donus: { key: 'taban', base: 6000, active: 1, reason: 'active' },
+      eskiUst: { key: 'taban', base: 0, active: 0, reason: 'threshold' },
     };
     for (const [k, w] of Object.entries(want)) {
       const id = ag[k].id;

@@ -923,10 +923,10 @@ export async function weekNumbers(c, agencyId, from, to, least) {
 /**
  * weekNumbers of many agencies in one statement, for the lists (Ajans merkezi's tree, the finance panel's roster,
  * Ajans seviyeleri, a parent's sub-agencies): Map agency id → { base, active }, every id given (0 and 0 without
- * commissions in [from, to)). The same numbers as weekNumbers: its reversed commissions, as (agency, commission) pairs,
- * left out at once. One statement per agency before (Dec 2026, 1000 agencies with 200,000 commissions in the week): the
- * roster took 1.2 s instead of 0.5 s, Ajans seviyeleri 1.4 s instead of 0.9 s. Planned per call: the list is a few
- * agencies or all of them.
+ * commissions in [from, to)). The same numbers as weekNumbers: a commission taken back for another agency (reclaimed_at,
+ * POST reclaim) and its reversed commissions, as (agency, commission) pairs, left out at once. One statement per
+ * agency before (Dec 2026, 1000 agencies with 200,000 commissions in the week): the roster took 1.2 s instead of
+ * 0.5 s, Ajans seviyeleri 1.4 s instead of 0.9 s. Planned per call: the list is a few agencies or all of them.
  */
 export async function weekNumbersMany(c, ids, from, to, least) {
   const out = new Map(ids.map((id) => [id, { base: 0, active: 0 }]));
@@ -934,7 +934,7 @@ export async function weekNumbersMany(c, ids, from, to, least) {
   const r = await c.query(
     `${PLAN_PER_CALL} SELECT agency_id, coalesce(sum(n), 0) AS base, count(*) FILTER (WHERE n >= $4)::int AS active
        FROM (SELECT k.agency_id, k.streamer_id, sum(k.base_diamonds) AS n FROM agency_commissions k
-              WHERE k.agency_id = ANY($1::uuid[]) AND k.occurred_at >= $2 AND k.occurred_at < $3
+              WHERE k.reclaimed_at IS NULL AND k.agency_id = ANY($1::uuid[]) AND k.occurred_at >= $2 AND k.occurred_at < $3
                 AND (k.agency_id, k.id) NOT IN (SELECT r.agency_id, l.commission_id FROM agency_ledger r JOIN agency_ledger l ON l.id = r.reverses
                                                  WHERE r.agency_id = ANY($1::uuid[]) AND r.reverses IS NOT NULL AND l.commission_id IS NOT NULL)
               GROUP BY k.agency_id, k.streamer_id) x

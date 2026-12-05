@@ -263,7 +263,8 @@ yayıncılar**.
   ajanstaki bağı o gün başlar. Aynı gelirler (ve o arada ajanssız geçen gelirleri) **eski ajans için yeniden
   hesaplanır**: eski ajansın kendi oranıyla, haftalık seviyesine sayılarak.
 - Eski komisyon satırı silinmez: `reclaimed_at` ve `reclaim_id` ile işaretlenir; gelirin yeni satırının numarası
-  `AKM-<gelir>-2`. İstatistikler ve sıralamalar işaretli satırı saymaz.
+  `AKM-<gelir>-2`. İstatistikler, sıralamalar ve haftalık seviye (ajansın kendi sayfası ve paneldeki ajans listeleri:
+  ağaç, finans listesi, Ajans seviyeleri, alt ajanslar) işaretli satırı saymaz.
 - Yayıncının kendi elması değişmez. Bekleyen transfer talepleri iptal olur. İki ajansa bildirim gider, merkezin
   denetim kaydına `streamer.reclaim` yazılır. Aynı istek (`ref`) ikinci kez gelirse hiçbir şey taşınmaz.
 - Yeni ajans o parayı çekmişse bakiyesi eksiye düşer; eksi, sonraki kazancından düşülür.
