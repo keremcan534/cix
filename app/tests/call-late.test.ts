@@ -70,7 +70,7 @@ test('arama kurulurken basılan İptal: arama oluşur oluşmaz iptal edilir, kü
     if (s.path === '/api/calls/end') return { call: view(41, 'cancelled') };
     return {};
   };
-  const c = await k.startCall('b0b0b0b0-0000-4000-8000-000000000002', 'voice', () => cancelled);
+  const c = await k.startCall('b0b0b0b0-0000-4000-8000-000000000002', 'voice', undefined, () => cancelled);
   assert.equal(c, null, 'ekran aramayı tutmaz (küçük pencere yok)');
   assert.deepEqual(ends(), [{ id: 41 }], 'sunucuda iptal edilir: karşı tarafın telefonu çalmayı bırakır');
   assert.equal(k.currentCall(), null, 'açık arama kalmaz, saklı arama da kalmaz');
@@ -78,14 +78,14 @@ test('arama kurulurken basılan İptal: arama oluşur oluşmaz iptal edilir, kü
 
 test('İptal sunucuya ulaşamazsa arama eskisi gibi küçük pencerede çalar (kapatılabilir)', async () => {
   route = (s) => (s.path === '/api/calls' ? { call: view(42, 'ringing') } : s.path === '/api/calls/end' ? 'down' : {});
-  const c = await k.startCall('b0b0b0b0-0000-4000-8000-000000000002', 'voice', () => true);
+  const c = await k.startCall('b0b0b0b0-0000-4000-8000-000000000002', 'voice', undefined, () => true);
   assert.equal(c?.id, 42);
   assert.equal(k.currentCall()?.status, 'ringing');
 });
 
 test('İptal basılmadıysa arama çalar (değişmedi)', async () => {
   route = (s) => (s.path === '/api/calls' ? { call: view(43, 'ringing') } : {});
-  const c = await k.startCall('b0b0b0b0-0000-4000-8000-000000000002', 'voice', () => false);
+  const c = await k.startCall('b0b0b0b0-0000-4000-8000-000000000002', 'voice', undefined, () => false);
   assert.equal(c?.id, 43);
   assert.equal(k.currentCall()?.id, 43);
   assert.deepEqual(ends(), []);
@@ -149,6 +149,6 @@ test('ekranlar bunları kullanır: geç cevaplar ve geç gelen ses anahtarı', (
   const mini = src('components/call-mini.tsx');
   assert.match(mini, /heldCall\(\)\?\.id === id && stillLive\(id\) \? joinCallMedia/, 'biten aramanın geç gelen anahtarıyla odaya girilmez');
   const screen = src('components/live-call.tsx');
-  assert.match(screen, /startCall\(to, callMode, \(\) => cancelled\.current\)/, 'arama kurulurken İptal aramayı iptal eder');
+  assert.match(screen, /startCall\(to, callMode, shown, \(\) => cancelled\.current\)/, 'arama kurulurken İptal aramayı iptal eder');
   assert.match(screen, /if \(!mine\) cancelled\.current = true;/);
 });
