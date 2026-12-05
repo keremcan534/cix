@@ -5,7 +5,7 @@ name: iOS build (unsigned)
 # ios-N, never "latest" (the Android in-app updater reads releases/latest: app/src/lib/app-update.ts). By hand (Actions ›
 # iOS build › Run workflow), or on a push that changes this file. Builds on GitHub's macOS machine (free for a public
 # repository). The build job runs npm, Expo and CocoaPods code with a read-only token; only the small release job may
-# write. Every action is pinned to a full commit (the tag it was taken from is in the comment).
+# write (rebuilt after the iOS sign-in merge). Every action is pinned to a full commit (the tag it was taken from is in the comment).
 on:
   workflow_dispatch:
   push:
