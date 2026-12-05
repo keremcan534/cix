@@ -48,6 +48,7 @@ import { danceFx, danceGrew, fuelDance } from './dance.mjs';
 import { live } from './live-settings.mjs';
 import { familyRulesOf, roomNumbersOf } from './live-registry.mjs';
 import { chatChanged } from './family-assistant.mjs';
+import { forgetRoomPk } from './pk-cache.mjs';
 import { scorePkGift } from './pk.mjs';
 import { notify } from './push.mjs';
 import { purchaseOptions } from './purchases.mjs';
@@ -166,6 +167,8 @@ export function announceGift(room, packet, paid = null) {
   if (paid) noteRoomGift(room, paid);
   // Oda roketi (room-rocket.mjs): the room's kept state is read again with this gift's fuel.
   forgetRocket(room);
+  // So is its PK (pk-cache.mjs): the gift's points, in both rooms of an Odalar arası PK.
+  forgetRoomPk(room);
   const data = Buffer.from(JSON.stringify({ type: 'gift', ...packet })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData', room, String(e).slice(0, 200)));
 }

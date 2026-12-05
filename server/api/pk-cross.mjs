@@ -18,9 +18,11 @@
 // gets a reward. Either room's staff can end it early: it is cancelled, with no winner (an invite: withdrawn or
 // declined). A room that closes ends it. Every change is announced to both rooms' voice connections
 // ({ type: 'pk' }, which makes the phones read the PK again), and a scored gift nudges the other room the same way.
-// `cross` is the room's open cross-room PK, or its last one for RESULT_MS after it ended (the result screen).
+// `cross` is the room's open cross-room PK, or its last one for RESULT_MS after it ended (the result screen). The read
+// (pk.mjs) is kept a moment for everyone in the room (pk-cache.mjs); every change here drops it in both rooms.
 import { HttpError, REF, UUID, auth, db, env, int, limit, readJson, tx } from './core.mjs';
 import { presenceTracked, roomService } from './live.mjs';
+import { forgetRoomPk } from './pk-cache.mjs';
 import { mayInvite } from './privacy.mjs';
 import { notify } from './push.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
@@ -91,21 +93,26 @@ export async function crossBusy(q, roomId) {
 const inRoomBusy = async (q, roomId) => (await q.query("SELECT 1 FROM room_pks WHERE room_id = $1 AND status = 'active' AND end_at > now()", [roomId])).rowCount > 0;
 const busy = async (q, roomId) => (await crossBusy(q, roomId)) || (await inRoomBusy(q, roomId));
 
-/** The room's newest cross-room PK, on either side. */
+/**
+ * The room's newest cross-room PK, on either side. `due`: still open but over (its time is up or one of its rooms
+ * closed), so settle has something to close.
+ */
 async function latest(q, roomId) {
   const r = await q.query(
-    `(SELECT * FROM room_cross_pks WHERE red_room = $1 ORDER BY id DESC LIMIT 1)
-     UNION ALL (SELECT * FROM room_cross_pks WHERE blue_room = $1 ORDER BY id DESC LIMIT 1)
-     ORDER BY id DESC LIMIT 1`,
+    `SELECT x.*, x.${OPEN} AND (NOT ${live('x.')} OR EXISTS (SELECT 1 FROM rooms r WHERE r.id IN (x.red_room, x.blue_room) AND r.closed_at IS NOT NULL)) AS due
+       FROM ((SELECT * FROM room_cross_pks WHERE red_room = $1 ORDER BY id DESC LIMIT 1)
+             UNION ALL (SELECT * FROM room_cross_pks WHERE blue_room = $1 ORDER BY id DESC LIMIT 1)) x
+      ORDER BY x.id DESC LIMIT 1`,
     [roomId],
   );
   return r.rows[0] ?? null;
 }
 
-/** Best effort, like a gift's announcement: never slows or fails the PK. */
+/** Best effort, like a gift's announcement: never slows or fails the PK. The rooms' kept reads go first. */
 function announce(roomIds, pkId) {
   const data = Buffer.from(JSON.stringify({ type: 'pk', pk: `x${pkId}` })).toString('base64');
   for (const id of roomIds) {
+    forgetRoomPk(id);
     const room = `oda-${id}`;
     roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData cross pk', room, String(e).slice(0, 200)));
   }
@@ -125,10 +132,13 @@ function nudgeSoon(roomId, pkId) {
 
 /**
  * What the phones draw: both rooms, each room's score, the points per sender → recipient in each room and the
- * people named in them. `viewer` isn't shown pairs with someone they have blocked or who blocked them.
+ * people named in them. `viewer` isn't shown pairs with someone they have blocked or who blocked them (crossFor).
  */
 async function view(row, viewer, q = db) {
-  if (!row) return null;
+  return row ? crossFor(await sharedView(row, q), viewer, q) : null;
+}
+/** What every viewer's view is made from: everything, before crossFor leaves out what blocks hide. */
+async function sharedView(row, q = db) {
   const rooms = await q.query(`${ROOM_SELECT} WHERE r.id = ANY($1::uuid[])`, [[row.red_room, row.blue_room]]);
   const roomOf = new Map(rooms.rows.map((r) => [r.id, roomOut(r)]));
   const scores = await q.query('SELECT side, sum(points)::bigint AS n FROM room_cross_pk_gifts WHERE pk_id = $1 GROUP BY side', [row.id]);
@@ -138,9 +148,7 @@ async function view(row, viewer, q = db) {
       WHERE pk_id = $1 GROUP BY sender, recipient, side ORDER BY points DESC, sender, recipient LIMIT 2000`,
     [row.id],
   );
-  const hidden = viewer ? new Set((await q.query('SELECT blocked AS id FROM blocks WHERE blocker = $1 UNION SELECT blocker FROM blocks WHERE blocked = $1', [viewer])).rows.map((x) => x.id)) : new Set();
-  const shown = pairs.rows.filter((p) => !hidden.has(p.sender) && !hidden.has(p.recipient));
-  const named = [...new Set(shown.flatMap((p) => [p.sender, p.recipient]))];
+  const named = [...new Set(pairs.rows.flatMap((p) => [p.sender, p.recipient]))];
   const people = named.length ? (await q.query('SELECT id, name, avatar_url FROM users WHERE id = ANY($1::uuid[])', [named])).rows : [];
   const iso = (t) => (t ? t.toISOString() : null);
   return {
@@ -155,21 +163,41 @@ async function view(row, viewer, q = db) {
     endAt: iso(row.end_at),
     red: { room: roomOf.get(row.red_room) ?? null, score: score('red') },
     blue: { room: roomOf.get(row.blue_room) ?? null, score: score('blue') },
-    pairs: shown.map((p) => ({ from: p.sender, to: p.recipient, side: p.side, points: Number(p.points), gifts: p.gifts })),
+    pairs: pairs.rows.map((p) => ({ from: p.sender, to: p.recipient, side: p.side, points: Number(p.points), gifts: p.gifts })),
     people: people.map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null })),
   };
 }
+/**
+ * `shared` (sharedView, perhaps kept for the room: pk-cache.mjs) as `viewer` may see it: no pairs with someone they
+ * have blocked or who blocked them, and only the people the pairs left name. The scores still count them all.
+ * A new object: the kept one is never changed.
+ */
+export async function crossFor(shared, viewer, q = db) {
+  if (!shared) return null;
+  const hidden = viewer && shared.pairs.length ? new Set((await q.query('SELECT blocked AS id FROM blocks WHERE blocker = $1 UNION SELECT blocker FROM blocks WHERE blocked = $1', [viewer])).rows.map((x) => x.id)) : new Set();
+  if (!hidden.size) return { ...shared };
+  const pairs = shared.pairs.filter((p) => !hidden.has(p.from) && !hidden.has(p.to));
+  const named = new Set(pairs.flatMap((p) => [p.from, p.to]));
+  return { ...shared, pairs, people: shared.people.filter((u) => named.has(u.id)) };
+}
 const answer = async (row, viewer) => ({ cross: await view(row, viewer), now: new Date().toISOString() });
 
-/** The room's cross-room PK for GET /api/rooms/pk: open, or ended less than RESULT_MS ago; else null. */
-export async function crossForRoom(roomId, viewer) {
+/**
+ * The room's cross-room PK for GET /api/rooms/pk (pk.mjs, which keeps it for everyone in the room): open, or ended
+ * less than RESULT_MS ago, else null; as everyone sees it (crossFor makes each viewer's). One that is over is closed
+ * by the first read that finds it so, not by every read. `until`: when it stops being true by itself (the invite's
+ * answer time, the end, the end of the result screen); `rooms`: the two rooms it shows.
+ */
+export async function crossShared(roomId) {
   let row = await latest(db, roomId);
-  if (row && (row.status === 'invite' || row.status === 'active')) {
+  if (row?.due) {
     await settle(db, [roomId]);
     row = await latest(db, roomId);
   }
-  const fresh = row && (row.status === 'invite' || row.status === 'active' || Date.now() - (row.ended_at ?? row.created_at).getTime() < RESULT_MS);
-  return fresh ? view(row, viewer) : null;
+  const ended = row && row.status !== 'invite' && row.status !== 'active' ? (row.ended_at ?? row.created_at).getTime() + RESULT_MS : null;
+  if (!row || (ended !== null && Date.now() >= ended)) return { cross: null, until: Infinity, rooms: [] };
+  const until = ended ?? (row.status === 'invite' ? row.invite_expires_at : row.end_at).getTime();
+  return { cross: await sharedView(row), until, rooms: [row.red_room, row.blue_room] };
 }
 
 /**
