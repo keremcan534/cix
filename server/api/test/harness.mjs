@@ -102,6 +102,9 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       VIP_RECHECK_MIN: '0',
       // The VIP set's 30 bag items (vip-set.mjs) are added only where a test turns it on (test/vip-set.test.mjs).
       VIP_SET: '0',
+      // Opening a room needs Cömertlik Lv.10 (rooms.mjs mayOpenRoom); the tests open rooms with new accounts.
+      // room-open-gate.test.mjs runs it on.
+      ROOM_OPEN_GATE: '0',
       ...extraEnv,
     };
     // PUBLIC_URL 'self': the address phones open stored files at is this API's own (core.mjs servedFiles).

@@ -122,7 +122,7 @@ describe('Oda XP', () => {
     const room = (await ok(call('POST', '/api/rooms', { title: `XP ${rnd(2)}` }, owner.session), 'oda')).room.id;
     // The cheapest gift anyone may send takes the room from just under a level (rooms.mjs ROOM_XP_THRESHOLDS) to it.
     const rose = (await ok(call('GET', '/api/catalog?gifts=2'), 'katalog')).gifts.filter((g) => !g.minSvip && g.price <= 9000).sort((x, y) => x.price - y.price)[0];
-    const steps = [0, 100, 300, 600, 1_000, 1_600, 2_400, 3_400, 4_800, 6_500, 8_500, 11_000, 14_000, 18_000, 23_000];
+    const steps = [0, 5_000, 10_000, 25_000, 62_500, 187_500, 562_500, 1_687_500, 5_062_500, 17_718_750, 62_015_625, 217_054_688, 759_691_406, 2_658_919_922, 9_306_219_727];
     const step = steps.find((t, i) => i > 0 && t - rose.price >= steps[i - 1]);
     await q('UPDATE users SET room_xp = $2 WHERE id = $1', [owner.user.id, step - rose.price]);
     assert.equal((await ok(call('GET', `/api/room?id=${room}`, null, s.session), 'oda')).room.level, steps.indexOf(step), 'bir alt seviye');
@@ -137,16 +137,32 @@ describe('Oda XP', () => {
     assert.equal(Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp), step);
   });
 
+  test('her jeton oda XP olur: satın alınmış, ilk alım hediyesi, kampanya, çevrilen', async () => {
+    // Owners, 4 Dec 2026: a room grows with every coin gifted in it (Cömertlik counts bought coins only).
+    const owner = await signUp('Her Jeton Sahibi');
+    const s = await signUp('Her Jeton Gönderen');
+    const b = await signUp('Her Jeton Alan');
+    const room = (await ok(call('POST', '/api/rooms', { title: `Her ${rnd(2)}` }, owner.session), 'oda')).room.id;
+    const rose = (await ok(call('GET', '/api/catalog?gifts=2'), 'katalog')).gifts.filter((g) => !g.minSvip && g.price <= 9000).sort((x, y) => x.price - y.price)[0];
+    const xp = async () => Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp);
+    const channels = ['bonus', 'kampanya', 'cevir', 'jeton_noktasi'];
+    for (const channel of channels) {
+      await h.credit(s.user.id, rose.price, { channel });
+      await ok(gift(s, b, room, rose.id), channel);
+    }
+    assert.equal(await xp(), rose.price * channels.length);
+  });
+
   test('bir çökmenin bıraktığı satırı süpürme ekler (bir kez)', async () => {
     const owner = await signUp('Çökme Sahibi');
     const room = (await ok(call('POST', '/api/rooms', { title: `Çökme ${rnd(2)}` }, owner.session), 'oda')).room.id;
     const from = lkCalls.length;
-    await q("INSERT INTO room_xp_pending (event_id, owner, xp, created_at) VALUES (900000001, $1, 250, now() - interval '1 minute')", [owner.user.id]);
-    assert.ok(await until(async () => Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp) === 250), 'süpürme ekler');
+    await q("INSERT INTO room_xp_pending (event_id, owner, xp, created_at) VALUES (900000001, $1, 5000, now() - interval '1 minute')", [owner.user.id]);
+    assert.ok(await until(async () => Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp) === 5000), 'süpürme ekler');
     assert.equal((await q('SELECT count(*)::int AS n FROM room_xp_pending'))[0].n, 0);
     assert.ok(await until(async () => roomPackets(from).length >= 1), 'seviye atlayan sahibin açık odası haber alır');
     await sleep(500);
-    assert.equal(Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp), 250, 'bir kez');
+    assert.equal(Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp), 5000, 'bir kez');
     assert.ok(room);
   });
 
@@ -155,10 +171,10 @@ describe('Oda XP', () => {
     const a = await signUp('Patron Aday');
     await topUp(a, 50_000);
     const room = (await ok(call('POST', '/api/rooms', { title: `Patron ${rnd(2)}` }, owner.session), 'oda')).room.id;
-    await q('UPDATE users SET room_xp = 300 WHERE id = $1', [owner.user.id]);
+    await q('UPDATE users SET room_xp = 10000 WHERE id = $1', [owner.user.id]);
     await ok(call('POST', '/api/rooms/update', { id: room, rules: { bossSeat: true, bossMode: 'auto' } }, owner.session), 'patron koltuğu');
-    // Lv.2 again: this gift (49.500 coins) takes the room to Lv.3, and so the seat to its sender.
-    await q('UPDATE users SET room_xp = 299 WHERE id = $1', [owner.user.id]);
+    // Lv.2 again: this gift (49.500 coins) takes the room past Lv.3, and so the seat to its sender.
+    await q('UPDATE users SET room_xp = 9999 WHERE id = $1', [owner.user.id]);
     await ok(gift(a, owner, room, 'g7', 10), 'hediye');
     const seen = (await ok(call('GET', `/api/room?id=${room}`, null, a.session), 'oda')).room;
     assert.equal(seen.bossSeat?.holder?.id, a.user.id);

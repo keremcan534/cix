@@ -19,7 +19,7 @@
 
 import { HttpError, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
 import {
-  DECAYING, DEFAULTS, PERKS, SYSTEMS, SYSTEM_NAMES, charmLevel, docsNow, pointsAt, refreshLevels, settingsOf, svipLevel, validate, wealthLevel,
+  DECAYING, DEFAULTS, PERKS, SYSTEMS, SYSTEM_NAMES, charmLevel, docsNow, pointsAt, refreshLevels, roomLevelOf, settingsOf, svipLevel, validate, wealthLevel,
 } from './levels.mjs';
 import { panelDetail } from './panel.mjs';
 import { notify } from './push.mjs';
@@ -66,8 +66,12 @@ const LAST_ACTIVE = {
   charm: `SELECT max(l.created_at) AS last FROM ledger l WHERE l.user_id = $1 AND ${CHARM_INCOME}`,
 };
 
-/** Everyone with points in `system` (vip, wealth, charm): id → points (Cömertlik and Yankı less their drops). */
+/** Everyone with points in `system` (vip, wealth, charm, room): id → points (Cömertlik and Yankı less their drops; Oda the owner's room XP). */
 async function pointsOfAll(system) {
+  if (system === 'room') {
+    const r = await db.query('SELECT id, room_xp FROM users WHERE room_xp > 0 AND deleted_at IS NULL');
+    return new Map(r.rows.map((x) => [x.id, Number(x.room_xp)]));
+  }
   if (system === 'vip') {
     const r = await db.query('SELECT id, svip_xp FROM users WHERE svip_xp > 0 AND deleted_at IS NULL');
     return new Map(r.rows.map((x) => [x.id, Number(x.svip_xp)]));
@@ -78,7 +82,8 @@ async function pointsOfAll(system) {
   if (!list.length) return new Map();
   return system === 'wealth' ? wealthPointsOf(db, list) : charmPointsOf(db, list);
 }
-const levelIn = (system, points, docs) => (system === 'vip' ? svipLevel(points, docs) : system === 'wealth' ? wealthLevel(points, docs) : charmLevel(points, docs));
+const levelIn = (system, points, docs) =>
+  system === 'vip' ? svipLevel(points, docs) : system === 'wealth' ? wealthLevel(points, docs) : system === 'room' ? roomLevelOf(points, docs) : charmLevel(points, docs);
 
 /**
  * Who the drop would take now under `rule` (system vip, wealth or charm; docs: the settings to apply): inactive
@@ -123,7 +128,7 @@ async function decayCandidates(system, rule, docs) {
 async function impactOf(system, next) {
   const docs = { ...docsNow(), [system]: next };
   const out = { people: 0, up: 0, down: 0, levels: {}, decayToday: 0 };
-  if (system === 'vip' || system === 'wealth' || system === 'charm') {
+  if (system === 'vip' || system === 'wealth' || system === 'charm' || system === 'room') {
     const points = await pointsOfAll(system);
     for (const p of points.values()) {
       if (p <= 0) continue;

@@ -69,8 +69,8 @@ describe('DJ ve oda müziği', () => {
     for (const p of people.slice(0, 3)) await ok(dj(p), 'dj');
     assert.equal(await status(dj(people[3])), 409, 'Lv.1 odada 3 DJ');
     assert.equal(await status(dj(admin)), 409, 'yönetici zaten çalar');
-    // Lv.6 (1 600 XP): 4 DJs.
-    await h.sql.query('UPDATE users SET room_xp = 1600 WHERE id = $1', [owner.user.id]);
+    // Lv.6 (187.500 XP): 4 DJs.
+    await h.sql.query('UPDATE users SET room_xp = 187500 WHERE id = $1', [owner.user.id]);
     await ok(dj(people[3]), '4. dj');
     const staff = await ok(call('GET', `/api/rooms/staff?room=${room}`, null, people[0].session), 'liste');
     assert.deepEqual(staff.djs.map((d) => d.name), ['Dj Bir', 'Dj İki', 'Dj Üç', 'Dj Dört']);

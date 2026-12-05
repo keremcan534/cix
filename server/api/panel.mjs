@@ -231,6 +231,7 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/families/suspicions/decide',
   'POST /api/admin/families/suspicions/scan',
   'POST /api/admin/agency/room',
+  'POST /api/admin/agency/room/create',
   'GET /api/admin/agency/assistant-removals',
   'POST /api/admin/agency/assistant-removals/resolve',
   'GET /api/admin/banners',

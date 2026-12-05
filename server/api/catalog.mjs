@@ -272,6 +272,11 @@ export const diamondValueUsd = (diamonds, perUsd = EXCHANGE.diamondsPerUsd) => M
  */
 export const SVIP_XP = [25_000, 62_500, 125_000, 200_000, 375_000, 750_000, 2_000_000, 5_000_000, 10_500_000, 20_000_000];
 export const svipLevel = (xp) => SVIP_XP.filter((t) => xp >= t).length;
+/**
+ * VIP aylık koruma: the points a level must load in a month to keep it (vip-month.mjs; owners' table, 4 Dec 2026; before
+ * it, each level's own step). Seviye ayarları › VIP may set others per level. App mirror: data/status SVIP_LEVELS keep.
+ */
+export const VIP_KEEP = [15_000, 37_500, 68_750, 100_000, 168_750, 300_000, 700_000, 1_500_000, 2_625_000, 4_000_000];
 
 // --- Mağaza (economy.mjs): what the shop sells, in step with the app (app/src/data/catalog.ts COSMETICS and
 // STICKER_PACKS, data/animations.ts mic effects, data/status.ts NOBLE_TIERS); tests/server-catalog.test.ts
@@ -441,6 +446,11 @@ export const animOnSale = (a, now = new Date()) => {
   const d = now.toISOString().slice(0, 10);
   return !(a.from && d < a.from) && !(a.until && d > a.until);
 };
+
+// --- Room levels 1–15: the XP each starts at (app data/catalog ROOM_XP_THRESHOLDS; test/room-level checks they match).
+// The compiled values: Seviye ayarları › Oda (levels.mjs, system 'room') may set others, which rooms.mjs roomLevel
+// reads. The XP is the owner's (users.room_xp): purchased coins of gifts sent in their open rooms.
+export const ROOM_XP_THRESHOLDS = [0, 5_000, 10_000, 25_000, 62_500, 187_500, 562_500, 1_687_500, 5_062_500, 17_718_750, 62_015_625, 217_054_688, 759_691_406, 2_658_919_922, 9_306_219_727];
 
 // --- A server room's look (rooms.mjs POST /api/rooms/update), in step with app/src/data/catalog.ts ROOM_BACKGROUNDS
 // and ROOM_THEMES; tests/server-catalog.test.ts fails when they drift. A cover opens at its room level. These are the

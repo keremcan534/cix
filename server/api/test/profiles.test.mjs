@@ -71,15 +71,15 @@ describe('Başkasının profili', () => {
     const viewer = await signUp('Bakan');
     await topup(giver);
     await gift(giver, taker, 'g4');
-    // 200 coins given: Cömertlik Lv.4 (140–229); 200 diamonds received: Yankı Lv.4 (150–249).
+    // 200 coins given: Cömertlik Lv.1 (110–219); 200 diamonds received: Yankı Lv.3 (114–223).
     const g = await profile(viewer, giver);
-    assert.deepEqual(g.levels, { wealth: 4, charm: 0 });
-    assert.deepEqual((await profile(viewer, taker)).levels, { wealth: 0, charm: 4 });
+    assert.deepEqual(g.levels, { wealth: 1, charm: 0 });
+    assert.deepEqual((await profile(viewer, taker)).levels, { wealth: 0, charm: 3 });
     for (const k of ['wealthXp', 'charmXp', 'coins', 'diamonds']) assert.equal(k in g, false, `${k} gitmez`);
     const { users } = await ok(call('GET', '/api/discover', null, viewer.session), 'keşfet');
     const card = (u) => users.find((x) => x.id === u.user.id);
-    assert.deepEqual(card(giver).levels, { wealth: 4, charm: 0 });
-    assert.deepEqual(card(taker).levels, { wealth: 0, charm: 4 });
+    assert.deepEqual(card(giver).levels, { wealth: 1, charm: 0 });
+    assert.deepEqual(card(taker).levels, { wealth: 0, charm: 3 });
     assert.equal('wealthXp' in card(giver), false);
     // My own received gifts, and the "Hediye" count on my profile for others.
     assert.equal((await profile(taker, taker)).giftsReceived, 1);
@@ -104,7 +104,7 @@ describe('Başkasının profili', () => {
     assert.deepEqual(own.levelsHidden, { wealth: true, charm: false }, 'kendim neyin gizli olduğunu görürüm');
     assert.equal('levelsHidden' in (await profile(viewer, vip)), false, 'başkasına söylenmez');
     await q('UPDATE users SET svip_xp = 0 WHERE id = $1', [vip.user.id]);
-    assert.deepEqual((await profile(viewer, vip)).levels, { wealth: 4, charm: 0 }, 'VIP bitti, seviye görünür');
+    assert.deepEqual((await profile(viewer, vip)).levels, { wealth: 1, charm: 0 }, 'VIP bitti, seviye görünür');
     await ok(extras(vip, { hideWealth: false }), 'göstermek her zaman olur');
   });
 
@@ -290,7 +290,7 @@ describe('Başkasının profili', () => {
     await q("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, ref) VALUES ($1, $2, 'g8', 50, 19999, 999950, $3)", [people[0].user.id, star.user.id, rnd(6)]);
     for (const p of people.slice(0, 10)) await q("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, ref) VALUES ($1, $2, 'g1', 1, 10, 10, $3)", [star.user.id, p.user.id, rnd(6)]);
     for (const p of people) await q('INSERT INTO follows (follower, followee) VALUES ($1, $2), ($2, $1)', [star.user.id, p.user.id]);
-    await q('UPDATE users SET room_xp = 6500 WHERE id = $1', [star.user.id]);
+    await q('UPDATE users SET room_xp = 17718750 WHERE id = $1', [star.user.id]);
     await topup(viewer);
     await gift(viewer, star, 'g5');
     const v = await showcase(viewer, star);

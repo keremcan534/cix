@@ -202,6 +202,7 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
 
   test('SVIP eşikleri', () => {
     assert.deepEqual(server.SVIP_XP, SVIP_LEVELS.map((l) => l.xp));
+    assert.deepEqual(server.VIP_KEEP, SVIP_LEVELS.map((l) => l.keep));
   });
 
   test('Aile görevleri, sandıkları, temaları ve bonus oranları sunucudakiyle aynı', () => {

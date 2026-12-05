@@ -37,8 +37,10 @@ import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFr
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
 import { applyRules, memberCap, rulesOf } from './room-rules.mjs';
-import { ROOM_COVERS, ROOM_THEMES, SEAT_DEFAULT } from './catalog.mjs';
-import { hasPerk } from './levels.mjs';
+import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
+import { hasPerk, roomLevelOf, wealthLevel } from './levels.mjs';
+import { live } from './live-settings.mjs';
+import { wealthPoints } from './wealth-points.mjs';
 import { rankTierOf } from './rank-privileges.mjs';
 // music.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { clearRoomMusic, roomMusic } from './music.mjs';
@@ -66,11 +68,12 @@ export const liveKitName = (id) => `oda-${id}`;
 /** The app's sample rooms (oda-r1 …) have no row: voice for them only on a development server. */
 const PROTOTYPE_ROOMS = env.ALLOW_PROTOTYPE_ROOMS === '1';
 
-// Room levels 1–15 (app data/catalog ROOM_XP_THRESHOLDS; test/room-level checks they match). The XP is the
-// owner's (users.room_xp): coins of gifts sent in their open rooms, so a reopened room keeps its level.
-export const ROOM_XP_THRESHOLDS = [0, 100, 300, 600, 1_000, 1_600, 2_400, 3_400, 4_800, 6_500, 8_500, 11_000, 14_000, 18_000, 23_000];
+// Room levels 1–15. The XP each starts at is Seviye ayarları › Oda (levels.mjs roomPoints; compiled default
+// catalog.mjs ROOM_XP_THRESHOLDS). The XP is the owner's (users.room_xp): purchased coins of gifts sent in their open
+// rooms, so a reopened room keeps its level.
+export { ROOM_XP_THRESHOLDS };
 export const ROOM_MAX_LEVEL = ROOM_XP_THRESHOLDS.length;
-export const roomLevel = (xp) => ROOM_XP_THRESHOLDS.filter((t) => Number(xp) >= t).length || 1;
+export const roomLevel = (xp) => roomLevelOf(xp);
 /**
  * The room number older apps show as "ID" (app data/catalog roomCode): a hash of this room's own id, so not unique and
  * new every time its owner opens it again. A room's ID now is its owner's own number (out `code`, public-no.mjs);
@@ -551,6 +554,22 @@ export async function mayStay(name, identity) {
   return 'yes';
 }
 
+/**
+ * Who may open a room of their own (owners, 5 Dec 2026): Cömertlik Lv.10 and up (Canlı ayarlar › Odalar ›
+ * room_open_min_wealth; 0: everyone). Not asked of staff, nor of someone who has owned a room before (one staff made
+ * for them in the panel, POST /api/admin/rooms/create, or one opened before the rule): closing and reopening stays free.
+ * ROOM_OPEN_GATE=0 turns it off (the tests open rooms with new accounts; room-open-gate.test.mjs runs it on).
+ */
+const ROOM_OPEN_GATE = process.env.ROOM_OPEN_GATE !== '0';
+async function mayOpenRoom(me) {
+  const need = live().roomOpenMinWealth;
+  if (!ROOM_OPEN_GATE || !(need > 0) || me.role === 'admin') return;
+  if ((await db.query('SELECT 1 FROM rooms WHERE owner = $1 LIMIT 1', [me.id])).rowCount) return;
+  const have = wealthLevel(await wealthPoints(db, me.id));
+  if (have >= need) return;
+  throw Object.assign(new HttpError(403, `Oda açmak için Cömertlik seviyen en az ${need} olmalı (şu an ${have}).`), { extra: { code: 'room_wealth', need, have } });
+}
+
 export const roomRoutes = {
   async 'POST /api/rooms'(req) {
     const me = await auth(req);
@@ -562,6 +581,7 @@ export const roomRoutes = {
     if (!TYPES.includes(roomType)) throw new HttpError(400, 'Geçersiz oda türü');
     const password = b.password === undefined || b.password === '' ? null : text(b.password, 4, 32, 'Şifre');
     if (password) await mayLock(me);
+    await mayOpenRoom(me);
     try {
       const r = await db.query('INSERT INTO rooms (owner, title, announcement, room_type) VALUES ($1,$2,$3,$4) RETURNING id', [me.id, title, announcement, roomType]);
       const id = r.rows[0].id;

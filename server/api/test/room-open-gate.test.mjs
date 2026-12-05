@@ -1,0 +1,65 @@
+// Who may open a room (owners, 5 Dec 2026): Cömertlik Lv.10 (Canlı ayarlar › Odalar › room_open_min_wealth), not asked
+// of staff nor of someone who owned a room before; and Oda oluştur: staff open a room for an agency and link it at once.
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { rnd, startApi } from './harness.mjs';
+
+const h = startApi({ ROOM_OPEN_GATE: '1', AGENCY_JOBS: '0' });
+const { call, signUp } = h;
+const q = async (sql, vals = []) => (await h.sql.query(sql, vals)).rows;
+const ok = async (p, what) => {
+  const [st, j] = await p;
+  assert.equal(st, 200, `${what}: ${j.error}`);
+  return j;
+};
+
+describe('Oda açma şartı', () => {
+  test('Cömertlik 10 altı açamaz; yönetici ve daha önce odası olan açar; 0 herkese açık', async () => {
+    const yeni = await signUp('Yeni Kişi');
+    const [st, j] = await call('POST', '/api/rooms', { title: 'Benim odam' }, yeni.session);
+    assert.equal(st, 403);
+    assert.deepEqual([j.code, j.need, j.have], ['room_wealth', 10, 0]);
+    assert.match(j.error, /Cömertlik seviyen en az 10/);
+    assert.equal((await q('SELECT count(*)::int AS n FROM rooms WHERE owner = $1', [yeni.user.id]))[0].n, 0, 'oda açılmadı');
+
+    const admin = await signUp('Yönetici Oda');
+    await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
+    await ok(call('POST', '/api/rooms', { title: 'Yönetim odası' }, admin.session), 'yönetici açar');
+
+    // Someone whose room was opened before (here: closed since) opens again without the level.
+    const eski = await signUp('Eski Sahip');
+    await q("INSERT INTO rooms (owner, title, announcement, room_type, closed_at) VALUES ($1, 'Eski', '', 'free', now())", [eski.user.id]);
+    await ok(call('POST', '/api/rooms', { title: 'Yeniden' }, eski.session), 'eski oda sahibi');
+
+    await h.setLive({ room_open_min_wealth: 0 });
+    await ok(call('POST', '/api/rooms', { title: 'Benim odam' }, yeni.session), '0: herkes');
+    await h.setLive({ room_open_min_wealth: 10 });
+  });
+});
+
+describe('Panelden ajansa oda oluştur', () => {
+  test('ajans yöneticisine seviye şartı olmadan oda açılır ve bağlanır; açık odası olana 409; yalnız yetkili', async () => {
+    const admin = await signUp('Merkez Oda');
+    await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
+    const sahip = await signUp('Ajans Sahibi');
+    const a = (await ok(call('POST', '/api/admin/agency/create', { name: `Işık ${rnd(3)}`, owner: sahip.user.id }, admin.session), 'ajans')).agency;
+    assert.equal((await call('POST', '/api/admin/agency/room/create', { agencyId: a.id }, sahip.session))[0], 403, 'yalnız merkez');
+    const { room } = await ok(call('POST', '/api/admin/agency/room/create', { agencyId: a.id }, admin.session), 'oda oluştur');
+    assert.equal(room.title, a.name);
+    const [r] = await q('SELECT owner, closed_at FROM rooms WHERE id = $1', [room.id]);
+    assert.deepEqual([r.owner, r.closed_at], [sahip.user.id, null]);
+    assert.equal((await q('SELECT room_id FROM agencies WHERE id = $1', [a.id]))[0].room_id, room.id);
+    const [st, j] = await call('POST', '/api/admin/agency/room/create', { agencyId: a.id }, admin.session);
+    assert.equal(st, 409);
+    assert.match(j.error, /zaten açık bir odası var/);
+    // Another person by their ID, with a title.
+    const yayinci = await signUp('Yayıncı');
+    const no = (await q('SELECT public_no::text AS no FROM users WHERE id = $1', [yayinci.user.id]))[0].no;
+    const other = await ok(call('POST', '/api/admin/agency/room/create', { agencyId: a.id, ownerNo: no, title: 'Gece Sohbeti' }, admin.session), 'ID ile');
+    assert.deepEqual([other.room.title, other.room.no], ['Gece Sohbeti', no]);
+    const audit = await q("SELECT after FROM agency_audit WHERE action = 'agency.room' ORDER BY id");
+    assert.equal(audit.length, 2);
+    assert.equal(audit[0].after.created, true);
+  });
+});

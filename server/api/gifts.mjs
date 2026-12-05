@@ -346,7 +346,9 @@ export const giftRoutes = {
       // Oda içi PK (pk.mjs): scores for the recipient while a PK runs in this room; never fails the gift.
       if (paid && room) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
       // Room level (rooms.mjs roomLevel): the coins count as XP for the owner of the open server room, held here and
-      // added once this commits (room-xp-add.mjs: the owner's row is never locked by a gift).
+      // added once this commits (room-xp-add.mjs: the owner's row is never locked by a gift). Every coin counts, bought
+      // or not (owners, 4 Dec 2026: a room grows with everyone's gifts; Çevir's loop keeps only ~23% each turn), unlike
+      // Cömertlik (wealth-points.mjs PAID_CHANNELS).
       const roomId = liveKitRoom(room)?.slice(4);
       xpOwner = null;
       if (paid && roomId) {

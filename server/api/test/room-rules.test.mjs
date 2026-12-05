@@ -220,7 +220,7 @@ describe('Oda üyeleri', () => {
     assert.equal((await token(member.session, room))[0], 200);
     assert.equal((await token(owner.session, room))[0], 200);
     // A Lv.4 room may lock with a password; then a stranger with it gets in.
-    await setLevelXp(owner, 600);
+    await setLevelXp(owner, 25_000);
     await ok(update(owner.session, { id: room, password: '4321' }), 'şifre');
     assert.equal((await token(stranger.session, room, '&password=4321'))[0], 200);
     assert.equal((await token(member.session, room))[0], 200, 'üye şifresiz girer');
@@ -240,7 +240,7 @@ describe('Oda üyeleri', () => {
     const owner = await signUp('Mik Sahibi');
     const fan = await signUp('Mik Dinleyici');
     const room = await roomOf(owner);
-    await setLevelXp(owner, 600); // Lv.4
+    await setLevelXp(owner, 25_000); // Lv.4
     await ok(update(owner.session, { id: room, rules: { micPermission: 'members' } }), 'izin');
     assert.equal((await ok(token(fan.session, room), 'token')).canPublish, false);
     assert.equal((await ok(token(owner.session, room), 'sahip')).canPublish, true);
@@ -256,7 +256,7 @@ describe('Patron koltuğu', () => {
     const room = await roomOf(owner);
     await ok(call('POST', '/api/rooms/admin', { room, user: admin.user.id }, owner.session), 'yönetici');
     assert.equal((await update(owner.session, { id: room, rules: { bossSeat: true } }))[0], 403, 'Lv.3 gerekir');
-    await setLevelXp(owner, 300); // Lv.3
+    await setLevelXp(owner, 10_000); // Lv.3
     const from = lkCalls.length;
     let j = await ok(update(owner.session, { id: room, rules: { bossSeat: true } }), 'patron koltuğu');
     assert.equal(j.room.rules.bossMode, 'auto');
@@ -287,7 +287,7 @@ describe('Oda seviyeleri panelden (Canlı ayarlar)', () => {
       const owner = await signUp('Ayarlı Oda Sahibi');
       const room = await roomOf(owner);
       assert.equal((await update(owner.session, { id: room, rules: { micPermission: 'members' } }))[1].error.includes('Lv.2'), true, 'Lv.1 oda açamaz');
-      await setLevelXp(owner, 100); // Lv.2
+      await setLevelXp(owner, 5_000); // Lv.2
       await ok(update(owner.session, { id: room, rules: { micPermission: 'members', bossSeat: true } }), 'Lv.2 açar');
       await ok(update(owner.session, { id: room, rules: { limit: 300 } }), 'Lv.2 300 kişi');
       const words = await update(owner.session, { id: room, rules: { words: ['bir', 'iki', 'üç', 'dört', 'beş', 'altı'] } });

@@ -18,9 +18,19 @@ export const COUNTED_SPEND = `l.currency = 'coin' AND l.amount < 0 AND l.ref NOT
 const COUNTED_CHARM = `l.currency = 'diamond' AND l.counterparty IS NOT NULL AND l.counterparty <> l.user_id AND (l.amount > 0 OR l.reason ~ '^İade:')`;
 
 /**
- * Spending that counts for Cömertlik (as the app's countsForWealth). The part of a spend paid with reward coins
- * ('odul'), Oda roketi prizes ('ugurlu') or coins of a refunded purchase (coin_lots.refunded_by, read now, so a refund
- * drops the points the moment it lands) never counts either.
+ * Coin lot channels (wallet.mjs CHANNELS) that are purchased coins: only spends paid with these count for Cömertlik
+ * (owners, 4 Dec 2026: "sadece satın alınmış jetonla atılan hediyeler sayılsın"; room XP counts every coin). Store
+ * purchases, test purchases and top-ups (a test server's stand-in for a purchase), Coins Bank and wholesale stock, and
+ * coins from before lots existed (`legacy`, kept as they always counted). Never counted: the first-purchase and campaign
+ * gifts, reward coins, Oda roketi prizes, room hand-outs, coins turned from diamonds (Çevir, bozdurma).
+ */
+export const PAID_CHANNELS = ['google', 'apple', 'test', 'jeton_noktasi', 'toptan', 'legacy'];
+const PAID_SQL = PAID_CHANNELS.map((x) => `'${x}'`).join(', ');
+
+/**
+ * Spending that counts for Cömertlik (as the app's countsForWealth). The part of a spend paid with coins nobody bought
+ * (PAID_CHANNELS) or coins of a refunded purchase (coin_lots.refunded_by, read now, so a refund drops the points the
+ * moment it lands) never counts.
  */
 export async function wealthPoints(c, userId) {
   return (await wealthPointsOf(c, [userId])).get(userId) ?? 0;
@@ -54,9 +64,10 @@ async function finish(c, ids, system, points) {
 
 /**
  * Bump when COUNTED_SPEND, COUNTED_CHARM or the lot rule below changes, or when a migration rewrites ledger rows they
- * read (as 183 did): every kept total is then counted again from the start on its next read.
+ * read (as 183 did): every kept total is then counted again from the start on its next read. 2: purchased coins only
+ * (PAID_CHANNELS, 4 Dec 2026).
  */
-export const TALLY_RULE = 1;
+export const TALLY_RULE = 2;
 /** New ledger rows of an account a read adds without saving; from this many on, the read keeps its total. */
 const FOLD_MIN = 50;
 
@@ -96,7 +107,7 @@ export async function levelPointsOf(c, ids) {
                 sum(-l.amount - coalesce((SELECT sum((p->>'amount')::bigint)
                                             FROM jsonb_array_elements(coalesce(l.detail->'lots', '[]'::jsonb)) p
                                             LEFT JOIN coin_lots k ON k.id = (p->>'lot')::bigint
-                                           WHERE p->>'channel' IN ('odul', 'ugurlu') OR k.refunded_by IS NOT NULL), 0)) FILTER (WHERE ${COUNTED_SPEND}) AS wealth,
+                                           WHERE coalesce(p->>'channel', '') NOT IN (${PAID_SQL}) OR k.refunded_by IS NOT NULL), 0)) FILTER (WHERE ${COUNTED_SPEND}) AS wealth,
                 sum(l.amount) FILTER (WHERE ${COUNTED_CHARM}) AS charm
            FROM ledger l WHERE l.user_id = b.id AND l.id > CASE WHEN b.kept THEN b.upto ELSE 0 END) d`,
     [list, TALLY_RULE],

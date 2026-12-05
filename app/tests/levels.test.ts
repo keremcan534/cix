@@ -7,32 +7,18 @@ import { describe, it } from 'node:test';
 import { CHARM_MAX, CHARM_XP, charmLevelOf } from '@/data/charm';
 import { WEALTH_MAX, WEALTH_XP, levelCurve, readablePoints, wealthLevelOf } from '@/data/wealth';
 
-const sigDigits = (n: number) => String(n).replace(/0+$/, '').length;
-
-for (const [name, table, last] of [
-  ['Cömertlik', WEALTH_XP, 30_000_000],
-  ['Yankı', CHARM_XP, 60_000_000],
+// The owners' tables (4 Dec 2026): Lv.0 at 0, every level above the last, the ends as they set them.
+for (const [name, table, first, last] of [
+  ['Cömertlik', WEALTH_XP, 110, 152_605_367],
+  ['Yankı', CHARM_XP, 20, 117_320_756],
 ] as const) {
   describe(`${name} eşikleri`, () => {
-    it('Lv.0–50, Lv.0 sıfırdan, Lv.1 ilk hediyeyle, en üst seviye çapada', () => {
+    it('Lv.0–50, Lv.0 sıfırdan, uçlar sahiplerin tablosundaki gibi', () => {
       assert.equal(table.length, 51);
-      assert.equal(table[0], 0);
-      assert.equal(table[1], 10);
-      assert.equal(table[50], last);
+      assert.deepEqual([table[0], table[1], table[50]], [0, first, last]);
     });
-    it('her seviye bir öncekinden fazla ister; ortadan sonra artış yaklaşık dörtte bir', () => {
-      for (let l = 1; l <= 50; l++) assert.ok(table[l] > table[l - 1], `Lv.${l}`);
-      // The curve itself grows 24–32 % a level from Lv.20 on; rounding to two digits moves a step by up to ~5 %.
-      for (let l = 20; l <= 50; l++) {
-        const r = table[l] / table[l - 1];
-        assert.ok(r > 1.15 && r < 1.4, `Lv.${l} ×${r.toFixed(2)}`);
-      }
-    });
-    it('okunur sayılar: 100 altı 5’in katı, üstü en çok iki anlamlı basamak', () => {
-      for (const xp of table.slice(1)) {
-        if (xp < 100) assert.equal(xp % 5, 0, String(xp));
-        else assert.ok(sigDigits(xp) <= 2, String(xp));
-      }
+    it('her seviye bir öncekinden fazla ister, tam sayı', () => {
+      for (let l = 1; l <= 50; l++) assert.ok(table[l] > table[l - 1] && Number.isSafeInteger(table[l]), `Lv.${l}`);
     });
   });
 }
@@ -54,8 +40,8 @@ describe('levelCurve', () => {
   });
   it('seviye hesabı eşiklere oturur', () => {
     assert.equal(wealthLevelOf(0), 0);
-    assert.equal(wealthLevelOf(9), 0);
-    assert.equal(wealthLevelOf(10), 1);
+    assert.equal(wealthLevelOf(WEALTH_XP[1] - 1), 0);
+    assert.equal(wealthLevelOf(WEALTH_XP[1]), 1);
     assert.equal(wealthLevelOf(WEALTH_XP[2] - 1), 1);
     assert.equal(wealthLevelOf(WEALTH_XP[2]), 2);
     assert.equal(wealthLevelOf(1e12), WEALTH_MAX);
@@ -63,12 +49,9 @@ describe('levelCurve', () => {
     assert.equal(charmLevelOf(1e12), CHARM_MAX);
   });
   it('açılan ayrıcalıklar ulaşılabilir kalır', () => {
-    // Lv.2 tek bir Kalp hediyesiyle (50 jeton) açılır.
-    assert.ok(WEALTH_XP[2] <= 50);
-    // Giriş efekti (Lv.5) bir Taç (500), seviye duyurusu (Lv.10) bir Roket (1.999) civarında.
-    assert.ok(WEALTH_XP[5] <= 500);
-    assert.ok(WEALTH_XP[10] <= 2_000);
-    // Yankı kazanç bonusu (Lv.6) birkaç yüz elmasla başlar.
-    assert.ok(CHARM_XP[6] <= 500);
+    // Oyunlar Cömertlik Lv.6'da açılır: sahiplerin tablosunda ≈ 580 TL (1.000 jeton = 220 TL).
+    assert.equal(WEALTH_XP[6], 2_635);
+    // Yankı kazanç bonusu (Lv.6) bin elmasın altında başlar.
+    assert.ok(CHARM_XP[6] <= 1_000);
   });
 });

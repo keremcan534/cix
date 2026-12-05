@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { SVIP_LEVELS } from '@/data/status';
 import { demoVipMonth, keepTable, monthLines, parseVipMonth } from '@/lib/vip-month';
 
-const levels = SVIP_LEVELS.map((l) => ({ level: l.level, xp: l.xp, name: `VIP ${l.level}` }));
+const levels = SVIP_LEVELS.map((l) => ({ level: l.level, xp: l.xp, name: `VIP ${l.level}`, keep: l.keep }));
 const date = (iso: string) => iso.slice(0, 10);
 
 describe('VIP aylık koruma (uygulama)', () => {
@@ -16,16 +16,16 @@ describe('VIP aylık koruma (uygulama)', () => {
     assert.deepEqual(
       t.map((r) => [r.level, r.keep, r.next]),
       [
-        [1, 25_000, 37_500],
+        [1, 15_000, 37_500],
         [2, 37_500, 62_500],
-        [3, 62_500, 75_000],
-        [4, 75_000, 175_000],
-        [5, 175_000, 375_000],
-        [6, 375_000, 1_250_000],
-        [7, 1_250_000, 3_000_000],
-        [8, 3_000_000, 5_500_000],
-        [9, 5_500_000, 9_500_000],
-        [10, 9_500_000, null],
+        [3, 68_750, 75_000],
+        [4, 100_000, 175_000],
+        [5, 168_750, 375_000],
+        [6, 300_000, 1_250_000],
+        [7, 700_000, 3_000_000],
+        [8, 1_500_000, 5_500_000],
+        [9, 2_625_000, 9_500_000],
+        [10, 4_000_000, null],
       ],
     );
   });
@@ -48,6 +48,6 @@ describe('VIP aylık koruma (uygulama)', () => {
     const up = parseVipMonth({ active: true, level: 3, periodLevel: 2, first: false, evalAt: '2026-12-31T21:00:00Z', points: 62_500, keep: 37_500, kept: true, misses: 0, next: { level: 4, need: 75_000 }, extension: null })!;
     assert.match(monthLines(up, date)[0], /VIP 2 seviyesinden VIP 3 seviyesine yükseldin/);
     const demo = demoVipMonth(3, 130_000, levels);
-    assert.deepEqual([demo.active, demo.keep, demo.next], [true, 62_500, { level: 4, need: 70_000 }]);
+    assert.deepEqual([demo.active, demo.keep, demo.next], [true, 68_750, { level: 4, need: 70_000 }]);
   });
 });

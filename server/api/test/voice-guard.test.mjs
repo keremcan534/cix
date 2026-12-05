@@ -134,7 +134,7 @@ describe('Ses hakları', () => {
 
   test('oda şifresi: çok hesaptan toplu yanlış deneme odanın şifre girişini kapatır, sahibi girer', async () => {
     const owner = await signUp('Kilitli Oda Sahibi');
-    await h.sql.query('UPDATE users SET room_xp = 1000 WHERE id = $1', [owner.user.id]);
+    await h.sql.query('UPDATE users SET room_xp = 62500 WHERE id = $1', [owner.user.id]);
     const room = await openRoom(owner, { password: '4826' });
     const name = `oda-${room}`;
     const guessers = [];
@@ -242,7 +242,7 @@ describe('Ses hakları', () => {
 
   test('mikrofon izni değişince yalnız o odadakiler, LiveKit’in listesinden', async () => {
     const owner = await signUp('Sahip');
-    await h.sql.query('UPDATE users SET room_xp = 1000 WHERE id = $1', [owner.user.id]);
+    await h.sql.query('UPDATE users SET room_xp = 62500 WHERE id = $1', [owner.user.id]);
     const member = await signUp('Üye');
     const guest = await signUp('Misafir');
     const other = await signUp('Başka Oda');

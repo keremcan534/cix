@@ -62,7 +62,7 @@ import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
 import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
-import { refreshLevels, startLevels, stopLevels, topPoints } from './levels.mjs';
+import { refreshLevels, roomPoints, startLevels, stopLevels, topPoints } from './levels.mjs';
 import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs';
 import { rankPrivilegeRoutes, refreshRankPrivileges, startRankPrivileges, stopRankPrivileges } from './rank-privileges.mjs';
 import { rankPrivilegeAdminRoutes } from './rank-privileges-admin.mjs';
@@ -112,7 +112,7 @@ import { profileRoutes } from './profiles.mjs';
 import { voiceIntroRoutes } from './voice-intro.mjs';
 import { privateAlbumRoutes } from './private-album.mjs';
 import { pushRoutes } from './push.mjs';
-import { ROOM_XP_THRESHOLDS, roomRoutes } from './rooms.mjs';
+import { roomRoutes } from './rooms.mjs';
 import { sanctionRoutes, startSanctionSweep, stopSanctionSweep } from './sanctions.mjs';
 import { socialRoutes } from './social.mjs';
 import { supportAiRoutes } from './support-ai.mjs';
@@ -226,7 +226,7 @@ async function fillTestAdmin(u) {
   if (!TEST_ADMIN || u.role !== 'admin') return false;
   // The top VIP level as Seviye ayarları have it.
   const svipTop = topPoints('vip');
-  const roomTop = ROOM_XP_THRESHOLDS.at(-1);
+  const roomTop = roomPoints().at(-1);
   const full = (x) => Number(x.coins) >= ADMIN_COINS_MIN && Number(x.svip_xp) >= svipTop && Number(x.room_xp) >= roomTop;
   if (full(u) && (await db.query(RANKED, [u.id, ADMIN_RANK.sku])).rowCount) return false;
   await tx(async (c) => {

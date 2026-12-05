@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SHOP, SVIP_XP, VIP_SUBS } from '../catalog.mjs';
+import { ROOM_XP_THRESHOLDS, SHOP, SVIP_XP, VIP_KEEP, VIP_SUBS } from '../catalog.mjs';
 import { CHARM_XP, WEALTH_XP } from '../profile-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
@@ -53,10 +53,12 @@ describe('Seviye ayarları: okuma ve eski uygulamalar', () => {
     assert.equal((await call('GET', '/api/admin/levels/drops', null, u.session))[0], 403);
 
     const all = await levels();
-    assert.deepEqual(all.systems.map((x) => x.system), ['vip', 'noble', 'wealth', 'charm', 'sub']);
+    assert.deepEqual(all.systems.map((x) => x.system), ['vip', 'noble', 'wealth', 'charm', 'sub', 'room']);
     for (const s of all.systems) assert.deepEqual([s.edited, s.rev], [false, 0], s.system);
-    const [vip, noble, wealth, charm, sub] = all.systems.map((x) => x.doc);
+    const [vip, noble, wealth, charm, sub, room] = all.systems.map((x) => x.doc);
+    assert.deepEqual(room.levels.map((l) => l.points), ROOM_XP_THRESHOLDS);
     assert.deepEqual(vip.levels.map((l) => l.points), SVIP_XP);
+    assert.deepEqual(vip.levels.map((l) => l.keep), VIP_KEEP);
     assert.deepEqual([perkOf(vip, 'silent_visit').from, perkOf(vip, 'vip_gifts').from, vip.decay.on], [7, 1, false]);
     assert.deepEqual(
       noble.levels.map((l) => [l.name, l.price, l.days]),
@@ -79,12 +81,13 @@ describe('Seviye ayarları: okuma ve eski uygulamalar', () => {
     const [, cat] = await call('GET', '/api/catalog?levels=1');
     const L = cat.levels;
     assert.equal(L.rev, 0);
-    assert.deepEqual(L.vip.levels[0], { level: 1, points: SVIP_XP[0], name: 'VIP 1' });
+    assert.deepEqual(L.vip.levels[0], { level: 1, points: SVIP_XP[0], name: 'VIP 1', keep: VIP_KEEP[0] });
     assert.deepEqual([L.wealth.points, L.charm.points], [WEALTH_XP, CHARM_XP]);
     assert.deepEqual(L.charm.perks.find((p) => p.key === 'moments_post'), { key: 'moments_post', from: 5 });
     assert.deepEqual([L.vip.decay, L.wealth.decay, L.charm.decay], [null, null, null]);
     assert.ok(L.perks.every((p) => all.perks.find((x) => x.key === p.key).ready), 'telefon yalnız hazır hakları alır');
     assert.equal(L.sub.plans.length, VIP_SUBS.length);
+    assert.deepEqual(L.room, { points: ROOM_XP_THRESHOLDS });
     assert.equal(cat.v, old.v);
   });
 
@@ -101,6 +104,8 @@ describe('Seviye ayarları: okuma ve eski uygulamalar', () => {
     await bad('vip', (d) => (d.levels[2].points = d.levels[1].points), /bir öncekinden büyük/);
     await bad('vip', (d) => (d.levels = []), /1–15 seviye/);
     await bad('vip', (d) => (d.levels[0].name = ''), /adı/);
+    await bad('vip', (d) => (d.levels[0].keep = d.levels[0].points + 1), /aylık koruma/);
+    await bad('vip', (d) => (d.levels[0].keep = 0), /aylık koruma/);
     await bad('vip', (d) => d.perks.push({ key: 'chat_bubble', from: 1, on: true }), /henüz yapılmadı/);
     await bad('vip', (d) => d.perks.push({ key: 'casino', from: 1, on: true }), /olmayan bir hak/);
     await bad('vip', (d) => d.perks.push({ ...perkOf(d, 'frame') }), /iki kez/);
@@ -122,6 +127,10 @@ describe('Seviye ayarları: okuma ve eski uygulamalar', () => {
     await bad('sub', (d) => d.plans.forEach((p) => (p.visible = false)), /En az bir/);
     await bad('sub', (d) => (d.plans[0].was = d.plans[0].tl), /üstü çizili/);
     await bad('sub', (d) => d.plans.pop(), /Her abonelik paketi/);
+    await bad('room', (d) => d.levels.pop(), /15 seviyedir/);
+    await bad('room', (d) => (d.levels[0].points = 10), /Lv\.1 0 XP/);
+    await bad('room', (d) => (d.levels[5].points = d.levels[4].points), /bir öncekinden büyük/);
+    await bad('room', (d) => (d.levels[3].points = -1), /tam sayı/);
     assert.equal((await call('POST', '/api/admin/levels/save', { system: 'xyz', doc: {} }, admin.session))[0], 400);
     assert.equal((await call('POST', '/api/admin/levels/preview', { system: 'vip', doc: null }, admin.session))[0], 400);
     assert.ok((await levels()).systems.every((s) => s.rev === 0), 'hiçbiri kaydedilmedi');
@@ -271,6 +280,34 @@ describe('Seviye ayarları: sunucunun denetimleri ayara uyar', () => {
     assert.equal(w.rev, rev, 'yeni kayıt okundu');
     assert.deepEqual(w.doc.perks.map((p) => [p.key, p.from]), [['badge', 3]]);
     await reset('wealth');
+  });
+});
+
+describe('Oda seviyesi eşikleri panelden (4 Aralık 2026)', () => {
+  test('yeni tablo kaydedilir: düşecek oda için onay, telefonlar yeni eşikleri okur, yönetici seviye verince yeni eşik yazılır', async () => {
+    await freshAdmin();
+    const own = await signUp('Oda Sahibi Eşik');
+    await h.sql.query('UPDATE users SET room_xp = 25000 WHERE id = $1', [own.user.id]); // Lv.4 today
+    const next = ROOM_XP_THRESHOLDS.map((x) => x * 2); // every level twice as far: the Lv.4 room drops to Lv.3
+    const v = await view('room');
+    const doc = { levels: next.map((points, i) => ({ level: i + 1, points })) };
+    const pre = await ok(call('POST', '/api/admin/levels/preview', { system: 'room', doc }, admin.session), 'önizleme');
+    assert.ok(pre.impact.down >= 1 && pre.impact.levels[3] >= 1, JSON.stringify(pre.impact));
+    const [st, j] = await save('room', doc, v.rev);
+    assert.deepEqual([st, j.code], [409, 'confirm']);
+    assert.match(j.error, /Oda seviyesi düşer/);
+    assert.deepEqual((await view('room')).doc.levels.map((l) => l.points), ROOM_XP_THRESHOLDS, 'onaysız kaydedilmez');
+    const saved = await ok(save('room', doc, v.rev, { confirm: true }), 'kaydet');
+    assert.equal(saved.edited, true);
+    const [, cat] = await call('GET', '/api/catalog?levels=1');
+    assert.deepEqual(cat.levels.room.points, next);
+    // The admin's "set room level" writes the new table's start.
+    await ok(call('POST', '/api/admin/users/room-level', { id: own.user.id, level: 3 }, admin.session), 'seviye ver');
+    assert.equal(Number((await h.sql.query('SELECT room_xp FROM users WHERE id = $1', [own.user.id])).rows[0].room_xp), next[2]);
+    const a = (await h.sql.query("SELECT detail FROM audit_events WHERE action = 'levels.save' ORDER BY id DESC LIMIT 1")).rows[0].detail;
+    assert.deepEqual([a.system, a.after.levels[1].points], ['room', 10_000]);
+    const back = await reset('room');
+    assert.deepEqual(back.doc.levels.map((l) => l.points), ROOM_XP_THRESHOLDS);
   });
 });
 

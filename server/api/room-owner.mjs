@@ -15,7 +15,8 @@
 // coins only raise the owner's room level, so no payout figure is given here.
 import { HttpError, UUID, auth, db } from './core.mjs';
 import { voiceCounts } from './live.mjs';
-import { ROOM_MAX_LEVEL, ROOM_XP_THRESHOLDS, roomLevel } from './rooms.mjs';
+import { ROOM_MAX_LEVEL, roomLevel } from './rooms.mjs';
+import { roomPoints } from './levels.mjs';
 
 const HOURS = 10;
 
@@ -89,8 +90,8 @@ export const roomOwnerRoutes = {
       gifts: { coins: Number(gifts.coins), count: gifts.n, senders: gifts.senders },
       level,
       xp,
-      levelXp: ROOM_XP_THRESHOLDS[level - 1],
-      nextXp: level >= ROOM_MAX_LEVEL ? null : ROOM_XP_THRESHOLDS[level],
+      levelXp: roomPoints()[level - 1],
+      nextXp: level >= ROOM_MAX_LEVEL ? null : roomPoints()[level],
       hours: hours.rows.map((x) => ({ at: x.at.toISOString(), people: x.people })),
     };
   },

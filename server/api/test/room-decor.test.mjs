@@ -132,7 +132,7 @@ describe('Oda Süslemesi', () => {
     assert.match(e.error, /Lv\.7/);
     assert.equal((await call('POST', '/api/rooms/decor/pick', { room: id, pick: 'free', bgId: 'yok' }, owner.session))[0], 400);
     assert.equal((await call('POST', '/api/rooms/decor/pick', { room: id, pick: 'free' }, owner.session))[0], 400, 'bgId gerekli');
-    await q('UPDATE users SET room_xp = 100 WHERE id = $1', [owner.user.id]);
+    await q('UPDATE users SET room_xp = 5000 WHERE id = $1', [owner.user.id]);
     j = await ok(call('POST', '/api/rooms/decor/pick', { room: id, pick: 'free', bgId: 'bg2' }, boss.session), 'süper yönetici seçer');
     assert.equal(j.room.bgId, 'bg2');
     assert.deepEqual([j.decor.canEdit, j.decor.owner], [true, false]);

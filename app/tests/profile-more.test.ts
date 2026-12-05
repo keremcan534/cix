@@ -40,8 +40,8 @@ describe('Sunucunun profil kuralları uygulamayla aynı', () => {
   test('Cömertlik ve Yankı seviye eğrisi aynı', () => {
     assert.deepEqual(server.WEALTH_XP, WEALTH_XP);
     assert.deepEqual(server.CHARM_XP, CHARM_XP);
-    assert.equal(server.levelFrom(server.CHARM_XP, 249), 4);
-    assert.equal(server.levelFrom(server.CHARM_XP, 250), 5);
+    assert.equal(server.levelFrom(server.CHARM_XP, 430), 4);
+    assert.equal(server.levelFrom(server.CHARM_XP, 431), 5);
   });
 
   test('madalya ve unvan kuralları, uygulamanın bildiği kimliklerle', () => {

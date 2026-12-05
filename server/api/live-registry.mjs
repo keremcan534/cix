@@ -459,6 +459,8 @@ RANK_WORD[1] = 'yalnız Aile Reisi';
 
 const ROOMS = 'Odalar';
 const ROOM_AMOUNTS = {
+  // Oda açma (rooms.mjs mayOpenRoom; owners, 5 Dec 2026): the Cömertlik level a person needs to open a room of their own.
+  room_open_min_wealth: { field: 'roomOpenMinWealth', label: 'Oda açmak için Cömertlik seviyesi', default: 10, bounds: { min: 0, max: 50, step: 1 }, unit: '', help: 'Kendi odasını açmak için kişinin Cömertlik seviyesi en az bu kadar olmalı. 0: herkes açabilir. Daha önce odası olmuş kişiye ve yönetimin panelden açtığı odalara (ajans başvuruları) uygulanmaz.', text: (a, b) => `Oda açmak için Cömertlik Lv.${a} → Lv.${b}.` },
   room_staff_away_minutes: { field: 'roomStaffAwayMinutes', label: 'Yetkilisiz oda kapanır (dakika)', default: 5, bounds: { min: 1, max: 60, step: 1, big: 3 }, unit: ' dakika', help: 'Odada oda sahibi ya da yöneticisi bu kadar dakika yoksa herkes sesli odadan çıkarılır ve oda, yetkilisi gelene kadar kapalı kalır. Kısa bir bağlantı kopması odayı kapatmasın diye çok kısa tutma.', text: (a, b) => `Yetkilisiz kalan oda ${a} → ${b} dakika sonra kapanır.` },
   boss_seat_coins: { field: 'bossSeatCoins', label: 'Patron koltuğu: tek seferde en az', default: 25_000, bounds: { min: 1_000, max: 1_000_000, step: 1_000, money: true }, unit: ' jeton', help: 'Patron koltuğu boşken odada tek seferde bu kadar jetonluk hediye gönderen koltuğa oturur. Koltuktaki kişi etkilenmez.', text: (a, b) => `Boş koltuğa oturmak için tek seferde ${a} → ${b} jeton.` },
   // Oda sahibi bonusu (owners, 25 Nov 2026: "şu anda %0"): the share of the gifts in a room its owner would get. The

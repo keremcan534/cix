@@ -249,7 +249,7 @@ describe('Global hediye', () => {
     assert.deepEqual(pic.gift, { id: big.id, name: 'Gece Yıldızı', emoji: '🌟', icon: served(big.icon) });
 
     // A password room: announced, but the room isn't named (a closed door, as the profile's "Şu an odada" keeps it).
-    await q('UPDATE users SET room_xp = 600 WHERE id = $1', [kaan.user.id]);
+    await q('UPDATE users SET room_xp = 25000 WHERE id = $1', [kaan.user.id]);
     const locked = (await ok(call('POST', '/api/rooms', { title: 'Kilitli', password: '1234' }, kaan.session), 'şifreli oda')).room;
     await ok(send(rnd(), { room: locked.id }), 'şifreli odada');
     const shut = await w.next('global_gift');
@@ -263,7 +263,7 @@ describe('Global hediye', () => {
     const kaan = await h.signUp('Kaan Özel');
     const artemis = await h.signUp('Artemis Özel');
     await h.credit(kaan.user.id, 15_000_000);
-    await q('UPDATE users SET room_xp = 600 WHERE id = $1', [kaan.user.id]);
+    await q('UPDATE users SET room_xp = 25000 WHERE id = $1', [kaan.user.id]);
     const w = await open((await h.signUp('Yabancı')).session);
     const gift = (extra) => ok(call('POST', '/api/gifts/send', { to: artemis.user.id, giftId: 'c6', count: 1, price: 699_999, ref: rnd(), ...extra }, kaan.session), 'gönder');
     // A one-to-one chat, a profile, Anlar and an older app's send with no place: the gift goes, nobody hears.

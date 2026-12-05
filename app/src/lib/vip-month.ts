@@ -47,10 +47,13 @@ export function parseVipMonth(raw: unknown): VipMonth | null {
   };
 }
 
-/** Each level's keep amount (its own step) and what moving up from it takes (the next level's step). */
-export function keepTable(levels: { level: number; xp: number; name: string }[]) {
+/**
+ * Each level's keep amount (Seviye ayarları › VIP; a level without one, from an older server: its own step) and what
+ * moving up from it takes (the next level's step).
+ */
+export function keepTable(levels: { level: number; xp: number; name: string; keep?: number }[]) {
   const sorted = [...levels].sort((a, b) => a.level - b.level);
-  return sorted.map((l, i) => ({ level: l.level, name: l.name, points: l.xp, keep: l.xp - (i ? sorted[i - 1].xp : 0), next: i + 1 < sorted.length ? sorted[i + 1].xp - l.xp : null }));
+  return sorted.map((l, i) => ({ level: l.level, name: l.name, points: l.xp, keep: l.keep ?? l.xp - (i ? sorted[i - 1].xp : 0), next: i + 1 < sorted.length ? sorted[i + 1].xp - l.xp : null }));
 }
 
 const n = (x: number) => x.toLocaleString('tr-TR');
@@ -74,7 +77,7 @@ export function monthLines(m: VipMonth, date: (iso: string) => string): string[]
 export const VIP_MONTH_RULE = 'Her ay seviyenin koruma puanını yüklemezsen seviyen bir düşer; iki ay üst üste tutmazsa VIP sıfırlanır.';
 
 /** The demo's month: its own level, nothing loaded this month yet (the demo keeps no months). */
-export function demoVipMonth(level: number, xp: number, levels: { level: number; xp: number }[]): VipMonth {
+export function demoVipMonth(level: number, xp: number, levels: { level: number; xp: number; keep?: number }[]): VipMonth {
   const sorted = [...levels].sort((a, b) => a.level - b.level);
   const at = (l: number) => (l <= 0 ? 0 : (sorted.find((x) => x.level === l)?.xp ?? 0));
   const next = sorted.find((x) => x.level === level + 1);
@@ -87,7 +90,7 @@ export function demoVipMonth(level: number, xp: number, levels: { level: number;
     first: false,
     periodLevel: level,
     evalAt: level >= 1 ? evalAt : null,
-    keep: level >= 1 ? at(level) - at(level - 1) : 0,
+    keep: level >= 1 ? (sorted.find((x) => x.level === level)?.keep ?? at(level) - at(level - 1)) : 0,
     kept: false,
     misses: 0,
     next: next ? { level: next.level, need: Math.max(0, next.xp - xp) } : null,

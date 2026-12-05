@@ -115,7 +115,7 @@ describe('Canlı ayarlar › Profil rozetleri', () => {
     const star = await person('Rozetli', 5_000);
     const [x, y] = await Promise.all([person('Alan Bir'), person('Alan İki')]);
     for (const to of [x, y]) await ok(call('POST', '/api/gifts/send', { to: to.user.id, giftId: 'g5', count: 1, ref: rnd(8), price: GIFTS.get('g5').price, place: 'profile' }, star.session), 'hediye');
-    await q('UPDATE users SET room_xp = 300 WHERE id = $1', [star.user.id]); // Lv.3 room
+    await q('UPDATE users SET room_xp = 10000 WHERE id = $1', [star.user.id]); // Lv.3 room
     const showcase = async () => ok(call('GET', `/api/user/showcase?id=${star.user.id}`, null, x.session), 'vitrin');
     let v = await showcase();
     assert.equal(v.medals.includes('md4'), false);

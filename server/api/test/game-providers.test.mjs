@@ -255,6 +255,16 @@ describe('API oyunları sunucuda', () => {
     assert.deepEqual(admin.games.map((g) => g.id), ['deneme', 'bulmaca', 'yildiz'], 'sıraya göre');
     const fresh = await signUp('Yeni');
     assert.deepEqual((await ok(call('GET', '/api/games', null, fresh.session))).games.map((g) => [g.id, g.locked]), [['bulmaca', false], ['yildiz', true]]);
+    // An agency-approved account (owners, 4 Dec 2026): no Cömertlik level asked; an agency not approved yet doesn't count.
+    const host = await signUp('Ajans Yayıncısı');
+    await q("UPDATE users SET birth_date = '1990-01-01' WHERE id = $1", [host.user.id]);
+    const [ag] = await q("INSERT INTO agencies (code, name, level, status) VALUES ($1, 'Oyun Ajansı', 1, 'pending') RETURNING id", [`G${rnd(4).toUpperCase()}`]);
+    await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [host.user.id, ag.id]);
+    assert.equal((await ok(call('GET', '/api/games', null, host.session))).games.find((g) => g.id === 'yildiz').locked, true, 'onaysız ajans sayılmaz');
+    await refused(launch(host.session, 'yildiz'), 403, /Cömertlik Lv\.2 gerekli/);
+    await q("UPDATE agencies SET status = 'approved' WHERE id = $1", [ag.id]);
+    assert.equal((await ok(call('GET', '/api/games', null, host.session))).games.find((g) => g.id === 'yildiz').locked, false);
+    assert.ok((await ok(launch(host.session, 'yildiz'))).url, 'ajans onaylı hesap seviyesiz açar');
     await q("UPDATE users SET birth_date = (now() - interval '16 years')::date WHERE id = $1", [fresh.user.id]);
     assert.deepEqual((await ok(call('GET', '/api/games', null, fresh.session))).games.map((g) => g.id), ['bulmaca']);
   });

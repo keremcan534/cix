@@ -4,13 +4,20 @@
 //   - popularity: a higher place in Keşfet and suggestions (charmRankBoost).
 // Points: 1 diamond received from gifts = 1 point, plus small amounts for likes on moments and
 // one-to-one conversations (capped per day so they can't be farmed).
-import { levelCurve, levelFromTable, type LevelPerk, type LevelTier } from '@/data/wealth';
+import { levelFromTable, type LevelPerk, type LevelTier } from '@/data/wealth';
 
 /**
- * Same curve as Cömertlik (levelCurve), with a higher top: received diamonds add up from many senders, so the
- * last levels ask for twice the points. Lv.1 at 10 points (the first Gül received), Lv.50 at 60 million.
+ * The owners' table (4 Dec 2026, server/api/profile-rules.mjs CHARM_XP): Lv.1 at 20 points, Lv.50 at 117.320.756. A
+ * higher top than Cömertlik: received diamonds add up from many senders.
  */
-export const CHARM_XP = levelCurve(10, 60_000_000);
+export const CHARM_XP = [
+  0, 20, 57, 114, 224, 431, 798, 1_451, 2_591, 4_546,
+  7_837, 13_284, 22_140, 36_058, 57_667, 90_594, 139_845, 212_179, 316_513, 464_343,
+  670_136, 951_651, 1_330_135, 1_830_309, 2_480_093, 3_310_000, 3_343_435, 3_411_668, 3_517_184, 3_663_733,
+  3_856_561, 4_102_724, 4_411_532, 4_795_143, 5_269_388, 5_854_876, 6_578_512, 7_475_582, 8_592_623, 9_991_422,
+  11_754_614, 13_993_588, 16_859_744, 20_560_664, 25_383_536, 31_729_420, 40_163_822, 51_492_080, 66_872_831, 87_990_567,
+  117_320_756,
+];
 export const CHARM_MAX = CHARM_XP.length - 1;
 export const charmLevelOf = (xp: number) => levelFromTable(CHARM_XP, xp);
 
