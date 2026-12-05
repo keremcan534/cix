@@ -497,15 +497,19 @@ const subscribeRooms = (l: () => void) => {
   roomListeners.add(l);
   return () => roomListeners.delete(l);
 };
-/** The open server rooms, re-read every 6 seconds while the screen is in front (once more when it comes back; not in the background). */
-export function useServerRooms(): Room[] {
+/**
+ * The open server rooms, re-read every 6 seconds while the screen is in front (once more when it comes back; not in the
+ * background). `on` false reads nothing (a screen that shows the list on one of its tabs only: Sıralama's Odalar); the
+ * list as last read stays.
+ */
+export function useServerRooms(on = true): Room[] {
   const list = useSyncExternalStore(subscribeRooms, () => rooms, () => rooms);
   const focused = useIsFocused();
   useEffect(() => {
-    if (!liveMode() || !focused) return;
+    if (!liveMode() || !focused || !on) return;
     reloadServerRooms();
     return everyWhileActive(reloadServerRooms, 6_000);
-  }, [focused]);
+  }, [focused, on]);
   return list;
 }
 /** An open server room by its ID (the owner's number, a shared room's message): the list as last read, else read again. */
