@@ -44,6 +44,7 @@ jobs:
           EXPO_PUBLIC_API_URL: https://130-61-230-94.sslip.io
           EXPO_PUBLIC_LIVEKIT_URL: wss://130-61-230-94.sslip.io
           EXPO_PUBLIC_BUILD: ${{ github.run_number }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
         run: npx expo prebuild --platform ios --clean
       - name: Archive without signing
         env:
@@ -51,6 +52,7 @@ jobs:
           EXPO_PUBLIC_LIVEKIT_URL: wss://130-61-230-94.sslip.io
           EXPO_PUBLIC_BUILD: ${{ github.run_number }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
         run: |
           cd ios
           WS=$(ls -d *.xcworkspace | head -1)
