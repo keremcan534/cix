@@ -225,7 +225,7 @@ async function last30(c, kind, id) {
   const r =
     kind === 'streamer'
       ? await c.query("SELECT coalesce(sum(diamonds), 0) AS n FROM income_events WHERE streamer_id = $1 AND occurred_at > now() - interval '30 days'", [id])
-      : await c.query("SELECT coalesce(sum(base_diamonds), 0) AS n FROM agency_commissions WHERE agency_id = $1 AND occurred_at > now() - interval '30 days'", [id]);
+      : await c.query("SELECT coalesce(sum(base_diamonds), 0) AS n FROM agency_commissions WHERE reclaimed_at IS NULL AND agency_id = $1 AND occurred_at > now() - interval '30 days'", [id]);
   return Math.max(0, Number(r.rows[0].n));
 }
 

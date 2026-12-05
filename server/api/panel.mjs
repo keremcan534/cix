@@ -302,6 +302,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/agency/commissions/run',
   'POST /api/admin/agency/income',
   'POST /api/admin/agency/commissions/reverse',
+  'POST /api/admin/agency/reclaim',
+  'GET /api/admin/agency/reclaims',
   'POST /api/admin/agency/adjust',
   'POST /api/admin/agency/periods/close',
   'POST /api/admin/agency/settings',

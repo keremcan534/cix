@@ -640,8 +640,9 @@ export async function calcEvent(c, eventId, { nowait = false } = {}) {
   const ins = await c.query(
     `INSERT INTO agency_commissions (income_event_id, txn, streamer_id, agency_id, parent_agency_id, top_agency_id, chain, base_diamonds, income_type,
        pool_cap, total_rate, agency_rate, parent_rate, transition_rate, agency_amount, parent_amount, transition_amount, usd, period, rule_version, occurred_at, assistant_amount, penalty_rate, level_week)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::numeric / ${diamondsPerUsd()}, $19, $20, $21, $22, $23, $24)
-     ON CONFLICT (income_event_id) DO NOTHING RETURNING *`,
+     -- txn AKM-<event>; an income computed again for another agency (POST reclaim) AKM-<event>-2, -3, …
+     VALUES ($1, $2 || (SELECT CASE WHEN count(*) = 0 THEN '' ELSE '-' || (count(*) + 1) END FROM agency_commissions WHERE income_event_id = $1), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::numeric / ${diamondsPerUsd()}, $19, $20, $21, $22, $23, $24)
+     ON CONFLICT (income_event_id) WHERE reclaimed_at IS NULL DO NOTHING RETURNING *`,
     [
       ev.id,
       `AKM-${ev.id}`,
@@ -907,7 +908,7 @@ export async function weekNumbers(c, agencyId, from, to, least) {
   const r = await c.query(
     `SELECT coalesce(sum(n), 0) AS base, count(*) FILTER (WHERE n >= $4)::int AS active
        FROM (SELECT streamer_id, sum(base_diamonds) AS n FROM agency_commissions
-              WHERE agency_id = $1 AND occurred_at >= $2 AND occurred_at < $3 AND id NOT IN (${reversedCommissionsSql('$1')})
+              WHERE reclaimed_at IS NULL AND agency_id = $1 AND occurred_at >= $2 AND occurred_at < $3 AND id NOT IN (${reversedCommissionsSql('$1')})
               GROUP BY streamer_id) x`,
     [agencyId, from, to, least],
   );

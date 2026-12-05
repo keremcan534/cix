@@ -548,12 +548,12 @@ export const agencyRoutes = {
          (SELECT count(*) FROM agency_streamers m WHERE m.agency_id = s.id AND m.ended_at IS NULL)::int AS streamers,
          (SELECT count(*) FROM agency_streamers m WHERE m.agency_id = s.id AND m.ended_at IS NULL
             AND EXISTS (SELECT 1 FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.diamonds > 0 AND e.occurred_at > now() - make_interval(days => $2::int)))::int AS active,
-         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.agency_id = s.id AND k.occurred_at > now() - interval '30 days') AS volume30,
+         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = s.id AND k.occurred_at > now() - interval '30 days') AS volume30,
          (SELECT coalesce(sum(l.amount), 0) FROM agency_ledger l WHERE l.agency_id = s.id AND l.created_at > now() - interval '30 days') AS earned30,
          (SELECT coalesce(sum(l.amount), 0) FROM agency_ledger l JOIN agency_commissions k ON k.id = l.commission_id WHERE l.agency_id = $1 AND l.kind = 'difference' AND k.agency_id = s.id AND l.created_at > now() - interval '30 days') AS mine30,
          ${['day', 'week', 'month']
            .map(
-             (p) => `(SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.agency_id = s.id AND k.occurred_at >= ${since(p)}) AS gifts_${p},
+             (p) => `(SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = s.id AND k.occurred_at >= ${since(p)}) AS gifts_${p},
          (SELECT coalesce(sum(l.amount), 0) FROM agency_ledger l JOIN agency_commissions k ON k.id = l.commission_id WHERE l.agency_id = $1 AND l.kind = 'difference' AND k.agency_id = s.id AND k.occurred_at >= ${since(p)}) AS mine_${p},`,
            )
            .join('\n         ')}
@@ -742,7 +742,7 @@ export const agencyRoutes = {
     const bucket = `to_char(date_trunc('${group}', %s AT TIME ZONE 'Europe/Istanbul'), 'YYYY-MM-DD')`;
     const vol = await db.query(
       `SELECT ${bucket.replace('%s', 'k.occurred_at')} AS b, coalesce(sum(k.base_diamonds) FILTER (WHERE k.agency_id = $1), 0) AS direct, coalesce(sum(k.base_diamonds), 0) AS org
-         FROM agency_commissions k WHERE k.chain @> ARRAY[$1::uuid] AND k.occurred_at >= $2 AND k.occurred_at < $3 GROUP BY 1 ORDER BY 1`,
+         FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.chain @> ARRAY[$1::uuid] AND k.occurred_at >= $2 AND k.occurred_at < $3 GROUP BY 1 ORDER BY 1`,
       [a.id, from, to],
     );
     const joins = await db.query(`SELECT ${bucket.replace('%s', 'joined_at')} AS b, count(*)::int AS n FROM agency_streamers WHERE agency_id = $1 AND joined_at >= $2 AND joined_at < $3 GROUP BY 1 ORDER BY 1`, [a.id, from, to]);

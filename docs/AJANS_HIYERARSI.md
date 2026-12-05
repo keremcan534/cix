@@ -223,9 +223,32 @@ Ajans tarafı (`agency.mjs`):
 
 Merkez tarafı (`agency-admin.mjs`): `tree`, `overview`, `list`, `create`, `decide`, `status`, `rate`, `tier`,
 `parent`, `assign`, `settings` (GET/POST), `performance/run`, `performance`, `commissions/run`, `income`,
-`commissions/reverse`, `adjust`, `periods/close`, `payouts` (GET), `payouts/decide`, `transfers` (GET),
+`commissions/reverse`, `reclaim`, `reclaims` (GET), `adjust`, `periods/close`, `payouts` (GET), `payouts/decide`, `transfers` (GET),
 `transfers/decide`, `transition`, `audit`, `roles`, `staff`, `bd`, `ops-score`, `violation`, `appeals`,
 `appeals/decide`, `simulate`, `report`, `bd-report`, `jobs/run` — hepsi `/api/admin/agency/…` altında.
+
+## Yayıncıyı eski ajansına geri alma
+
+Bir yayıncı başka bir hesap açıp başka bir ajansa geçmiş, sistem bunu yakalayamamış ama ajanslar kanıtlamışsa merkez
+yayıncıyı eski ajansına **geri alır** (sahipler, 5 Aralık 2026). Panelde: Ajans merkezi › Ajanslar › eski ajans ›
+**Yayıncıyı geri al** (yetki `app.agency_ledger`); kayıtlar Defter ve kurallar › **Eski ajansına geri alınan
+yayıncılar**.
+
+- Merkez yayıncının ID'sini, **hangi günden beri** (varsayılan: bu haftanın pazartesi 00:00'ı, Türkiye; en çok 31 gün
+  geri) ve kanıt notunu yazar.
+- O günden beri yayıncının şu anki ajansına yazılan her komisyon, asistan payı, BD payı ve kapanmış haftanın seviye
+  farkıyla birlikte **ters kaydedilir** (`commissions/reverse` ile aynı yol). Merkezin daha önce ters kaydettiği
+  komisyon ters kayıtlı kalır, kimseye yazılmaz.
+- Yayıncının yeni ajanstaki bağı o gün biter (o günden sonra başladıysa hiç kalmaz, `end_reason = 'reclaimed'`), eski
+  ajanstaki bağı o gün başlar. Aynı gelirler (ve o arada ajanssız geçen gelirleri) **eski ajans için yeniden
+  hesaplanır**: eski ajansın kendi oranıyla, haftalık seviyesine sayılarak.
+- Eski komisyon satırı silinmez: `reclaimed_at` ve `reclaim_id` ile işaretlenir; gelirin yeni satırının numarası
+  `AKM-<gelir>-2`. İstatistikler ve sıralamalar işaretli satırı saymaz.
+- Yayıncının kendi elması değişmez. Bekleyen transfer talepleri iptal olur. İki ajansa bildirim gider, merkezin
+  denetim kaydına `streamer.reclaim` yazılır. Aynı istek (`ref`) ikinci kez gelirse hiçbir şey taşınmaz.
+- Yeni ajans o parayı çekmişse bakiyesi eksiye düşer; eksi, sonraki kazancından düşülür.
+- Finans paneline `agency_move` olayı gider: panel o günden beri yayıncının hediyelerindeki ajans ve BD payını yeni
+  ajanstan alıp (`commission_reversal`) eski ajansa yazar (`commission_move`); yayıncının payı yerinde kalır.
 
 ## Uygulama ekranları
 
