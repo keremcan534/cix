@@ -10,7 +10,7 @@
 //                          (title, bulletin: owner or Süper Yönetici; password (null = no lock): owner; mic count,
 //                          layout and the mic queue on/off: owner or any room admin; the room's phones see it at once)
 //   POST /api/rooms/admin  { room, user, admin, super? }                    → { admin, super } (owner only)
-//   POST /api/rooms/ban    { room, user, minutes }  (null = blacklist)      → { until }   (owner or admin)
+//   POST /api/rooms/ban    { room, user, minutes }  (null = blacklist)      → { until }   (owner or admin; not over a higher rank's ban)
 //   POST /api/rooms/unban  { room, user }                                   → { banned: false }
 //   POST /api/rooms/mute   { room, user, kind: text|voice, minutes|null, reason, description? } → { sanction }
 //   POST /api/rooms/unmute { sanction, reason? }                            → { lifted }
@@ -775,7 +775,11 @@ export const roomRoutes = {
     return { admin: true, super: r.rows[0].super };
   },
 
-  /** Kick for `minutes`, or blacklist with minutes = null. Only someone below my rank (never the owner). */
+  /**
+   * Kick for `minutes`, or blacklist with minutes = null. Only someone below my rank (never the owner), and never over
+   * a running ban someone above me gave, as with lifting one (POST /api/rooms/unban): else a Yönetici kicks the owner's
+   * blacklisted troll for a minute, the ban becomes theirs, and they lift it. A ban that ran out is anyone's to renew.
+   */
   async 'POST /api/rooms/ban'(req) {
     const me = await auth(req);
     const b = await readJson(req);
@@ -787,11 +791,19 @@ export const roomRoutes = {
     const minutes = b.minutes === null ? null : int(b.minutes, 1, 60 * 24 * 30);
     if (b.minutes !== null && minutes === null) throw new HttpError(400, 'Süre 1 dakika ile 30 gün arası olmalı');
     await mustExist(target);
+    // Who gave the ban already there (their rank now, as rankOf) is read on the row the upsert locks, so a ban given at
+    // the same moment isn't overwritten either. No row back: the ban stayed as it was.
     const r = await db.query(
       `INSERT INTO room_bans (room_id, user_id, until, by_user) VALUES ($1, $2, CASE WHEN $3::int IS NULL THEN NULL ELSE now() + make_interval(mins => $3::int) END, $4)
-       ON CONFLICT (room_id, user_id) DO UPDATE SET until = EXCLUDED.until, by_user = EXCLUDED.by_user, created_at = now() RETURNING until`,
-      [room.id, target, minutes, me.id],
+       ON CONFLICT (room_id, user_id) DO UPDATE SET until = EXCLUDED.until, by_user = EXCLUDED.by_user, created_at = now()
+        WHERE $5::int >= ${OWNER} OR room_bans.by_user = $4 OR room_bans.until <= now()
+           OR $5::int >= (SELECT CASE WHEN r.owner = room_bans.by_user THEN ${OWNER}
+                                      ELSE coalesce((SELECT CASE WHEN a.super THEN ${SUPER} ELSE 1 END FROM room_admins a WHERE a.room_id = r.id AND a.user_id = room_bans.by_user), 0) END
+                            FROM rooms r WHERE r.id = $1)
+       RETURNING until`,
+      [room.id, target, minutes, me.id, rank],
     );
+    if (!r.rowCount) throw new HttpError(403, 'Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da oda sahibi değiştirebilir');
     await removeFromVoice(liveKitName(room.id), target);
     // Off the Patron koltuğu too (boss-seat.mjs): someone kept out of the room doesn't sit on its seat.
     await clearBoss(room.id, 'removed', target);

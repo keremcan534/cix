@@ -59,7 +59,7 @@ Arayüz yalnızca yetkili olunan işlemleri gösterir; **her işlem ayrıca sunu
 | Mikrofona davet et | Sahip, yönetici; hedef Balkon'de | Hedef odada ve mikrofonda değil; bekleyen davet yok; aynı kişiye 20 sn içinde yeni davet yok; o an boş (kilitsiz) mikrofon var. |
 | Mikrofonunu sustur / aç | Yalnızca **mikrofondaki** kişi için, hedeften üst rol | Balkon'deki kişiye uygulanamaz (açık mikrofonu yok). |
 | Benim için sessize al | Herkes (kendisi hariç) | Yalnızca senin ekranında: o kişinin sohbet satırları ve konuşma göstergesi gizlenir. Kimseyi etkilemez, odadan çıkarma veya engelleme değildir. |
-| Odadan çıkar | Hedeften üst rol | Onay sorulur. Kişi odadan ve mikrofondan çıkar, **10 dk** tekrar giremez (kalıcı engel değildir; süre dolunca normal oda kurallarıyla girebilir). Kendini ve oda sahibini çıkaramazsın; yönetici yöneticiyi çıkaramaz. |
+| Odadan çıkar | Hedeften üst rol | Onay sorulur. Kişi odadan ve mikrofondan çıkar, **10 dk** tekrar giremez (kalıcı engel değildir; süre dolunca normal oda kurallarıyla girebilir). Kendini ve oda sahibini çıkaramazsın; yönetici yöneticiyi çıkaramaz. Senden üst yetkilinin koyduğu ve süresi dolmamış yasağı (kara liste dahil) yeniden çıkararak değiştiremezsin, kaldıramadığın gibi (sunucu, Aralık 2026). |
 | Kara listeye ekle (koltuk menüsü, sahip) | Oda sahibi | Kalıcı giriş yasağı. |
 | Profil, hediye gönder, engelle, şikâyet et | Herkes | Mevcut profil, hediye, engelleme ve destek talebi işlevlerine bağlı. |
 

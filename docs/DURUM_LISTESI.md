@@ -15,6 +15,14 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 5 Aralık 2026: oda yetkileri sunucuda (eski ve yeni APK)
+
+- **Yasaklar:** yönetici, oda sahibinin ya da Süper Yöneticinin koyduğu ve süresi dolmamış yasağı (kara liste dahil) yeniden
+  "Odadan çıkar"la değiştiremez: "Odadan çıkarılamadı · Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da
+  oda sahibi değiştirebilir". Önceden 1 dakikalık çıkarmayla kara listeyi kendi yasağına çevirip kaldırabiliyordu.
+
+---
+
 ## 4 Aralık 2026: oda arka planları panelden
 
 - **Telefonda denenmeli:** Oda süslemesinin arka planları panelde **Mağaza › Oda arka planı** sekmesinden değişir: ad,
