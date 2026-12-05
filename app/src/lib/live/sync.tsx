@@ -30,7 +30,7 @@ import { onRank, refreshRank } from '@/lib/live/rank';
 import { daysLeftOf } from '@/lib/rank-core';
 import { settleWithdrawals } from '@/lib/live/withdraw';
 import { startRoomActivity, stopRoomActivity } from '@/lib/live/room-activity';
-import { FOLLOW_READ_GAP_MS, SYNC_CHECK_MS, SYNC_DROPS_MS, SYNC_SLOW_MS, coalesce, syncPacer } from '@/lib/live/pace';
+import { FOLLOW_READ_GAP_MS, SYNC_CHECK_MS, SYNC_DROPS_MS, SYNC_SLOW_MS, coalesce, syncLineRuns, syncPacer } from '@/lib/live/pace';
 import { startPush } from '@/lib/push';
 import { useApp } from '@/store';
 
@@ -194,7 +194,11 @@ export function LiveSync() {
     void run();
     const t = setInterval(timed, SYNC_CHECK_MS);
     // The live line (lib/live/live-line): a message, follow, gift, bond, family or team note for me is read now.
-    // Calls and an open chat listen for their own events (lib/live/one-on-one, useLiveThread).
+    // Calls and an open chat listen for their own events (lib/live/one-on-one, useLiveThread). Messages at most once
+    // per MESSAGE_RUN_GAP_MS after the first (lib/live/pace syncLineRuns): the line tells of every message, a stranger's too.
+    const nudge = syncLineRuns(() => {
+      if (alive) void run();
+    });
     const stopLine = startLiveLine();
     const offLine = onLine((e) => {
       // A global gift of my country (lib/live/global-gift): a banner and a chat line, nothing to read again.
@@ -218,7 +222,7 @@ export function LiveSync() {
       if (e.type === 'follow' || e.type === 'reconnected') resumed = true;
       if (e.type === 'room_invite' || e.type === 'reconnected') invitesDue = true;
       if (e.type === 'level_drop' || e.type === 'reconnected') dropsDue = true;
-      void run();
+      nudge(e.type);
     });
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;

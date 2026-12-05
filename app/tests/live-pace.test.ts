@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
   CALL_DOWN_MS,
   FOLLOW_READ_GAP_MS,
+  MESSAGE_RUN_GAP_MS,
   PROFILE_GIFT_GAP_MS,
   SYNC_CHECK_MS,
   SYNC_DROPS_MS,
@@ -23,6 +24,7 @@ import {
   pkMomentDelay,
   roomGiftDelay,
   soonByKey,
+  syncLineRuns,
   syncPacer,
   type Clock,
   type SyncState,
@@ -195,6 +197,50 @@ describe('LiveSync yavaş okumaları (kazanç, rütbe, takipçiler, davetler)', 
     advance(80_000);
     // 61 follows, 8 reads; the one at 60 s (just as a read went) is read once more when the gap ends.
     assert.deepEqual(reads, [0, 10_000, 20_000, 30_000, 40_000, 50_000, 60_000, 70_000]);
+  });
+
+  test('mesaj yağsa da (yabancılarınki de hatta gelir) liste 5 saniyede en fazla bir kez okunur; ilki hemen, sonuncusu kaçmaz', () => {
+    const { clock, advance } = fakeClock();
+    const runs: number[] = [];
+    const nudge = syncLineRuns(() => runs.push(clock.now()), clock);
+    // 60 messages in a minute: before, a run (GET /api/me and /api/conversations) for each one, 60.
+    for (let t = 0; t < 60_000; t += 1_000) {
+      advance(t);
+      nudge('message');
+    }
+    advance(70_000);
+    assert.equal(MESSAGE_RUN_GAP_MS, 5_000);
+    assert.equal(runs.length, 13, `${runs}`);
+    assert.equal(runs[0], 0, 'ilk mesaj hemen');
+    assert.equal(runs.at(-1), 60_000, 'son mesaj (59. sn) kaçmaz');
+    assert.ok(runs.slice(1).every((t, i) => t - runs[i] >= MESSAGE_RUN_GAP_MS), `${runs}`);
+    // A quiet spell: the next message is read at once.
+    advance(100_000);
+    nudge('message');
+    assert.equal(runs.at(-1), 100_000);
+  });
+
+  test('mesaj dışındaki olaylar (takip, davet, hediye, hat dönüşü) beklemeden okutur', () => {
+    const { clock, advance } = fakeClock();
+    const runs: number[] = [];
+    const nudge = syncLineRuns(() => runs.push(clock.now()), clock);
+    nudge('message');
+    advance(1_000);
+    nudge('message');
+    for (const type of ['follow', 'room_invite', 'gift', 'reconnected']) nudge(type);
+    assert.deepEqual(runs, [0, 1_000, 1_000, 1_000, 1_000]);
+    // The message that waited is still read when its gap ends.
+    advance(10_000);
+    assert.deepEqual(runs, [0, 1_000, 1_000, 1_000, 1_000, 5_000]);
+  });
+
+  test('LiveSync hattın olaylarını bu kuraldan geçirir', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../src/lib/live/sync.tsx', import.meta.url), 'utf8');
+    assert.match(src, /const nudge = syncLineRuns\(\(\) => \{\n\s+if \(alive\) void run\(\);\n\s+\}\);/);
+    const line = src.slice(src.indexOf('onLine((e) => {'), src.indexOf('AppState.addEventListener'));
+    assert.match(line, /nudge\(e\.type\);\n\s+\}\);/);
+    assert.doesNotMatch(line, /void run\(\)/, 'olay run() ı doğrudan çağırmaz');
   });
 });
 

@@ -331,7 +331,11 @@ Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Eski APK'
   Bunun için sunucu, bildirim göndermediği mesajları da (mesaj bildirimi kapalıysa ya da "Yalnızca samimi kişilerden
   bildirim al" açıkken yakını olmayan biri yazdıysa) yeni uygulamanın anlık hattına söylüyor. **Telefona bildirim
   düşmez**, bildirim kuralı (aşağıda, 18 Kasım kararı) aynı. Yan etkisi: açık uygulamada Mesajlar listesi bu mesajları
-  da hemen gösterir; önce bir dakikaya kadar gecikebiliyordu.
+  da hemen gösterir; önce bir dakikaya kadar gecikebiliyordu. Bedeli: hattan gelen her mesaj bakiyeyi ve Mesajlar
+  listesini de okutur (iki okuma); yabancılardan çok mesaj alan bir yayıncıda bu, mesaj başına iki okuma olurdu. Bu
+  yüzden mesaj yağarken bu ikisi en çok 5 saniyede bir okunur: ilk mesaj hemen, sonuncusu kaçmaz, açık sohbet kendi
+  mesajını yine hemen okur. Dakikada 30 mesaj alan biri bunları dakikada 12 kez kadar okur (önce yabancıların
+  mesajlarında dakikada bir, yakınlarınkinde her mesajda okunuyordu). Yük testiyle ölçülmedi.
 - **Kazanç, Rütbe, takipçi listesi ve oda davetleri mesaj sayısıyla daha sık okunuyordu.** "4 turda bir" okunuyorlardı ve
   anlık hattan gelen her olay bir tur başlattığı için sık mesajlaşan biri bunları ~12 saniyede bir okuyordu (takipçi
   listesi 500 kişiye kadar). Artık saate bağlı: ~4 dakikada bir (hat koptuysa 2), seviye düşüşleri 16 dakikada bir; her

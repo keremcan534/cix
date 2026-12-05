@@ -27,6 +27,22 @@ export const SYNC_SLOW_MS = 4 * 60_000;
 export const SYNC_DROPS_MS = 16 * 60_000;
 /** A follow on the line reads my followers at most this often (a popular account can gain one every second). */
 export const FOLLOW_READ_GAP_MS = 10_000;
+/**
+ * A message on the line starts LiveSync's run (my balance and my chat list, GET /api/me and /api/conversations) at
+ * once, then at most once more per this gap however many follow. A newer server tells a newer app of every message,
+ * also those that push nothing (GET /api/live?dm=1), so a host getting strangers' messages would read the list once per
+ * message. An open chat reads its own thread at once all the same (lib/live/messages useLiveThread).
+ */
+export const MESSAGE_RUN_GAP_MS = 5_000;
+
+/**
+ * LiveSync's run for a live-line event of this `type`: a message goes through `coalesce` (MESSAGE_RUN_GAP_MS), any other
+ * event runs at once (each is rare, and some ask the run for a read of their own: a follow, an invite, the line back).
+ */
+export function syncLineRuns(run: () => void, clock: Clock = realClock) {
+  const message = coalesce(run, MESSAGE_RUN_GAP_MS, clock);
+  return (type: string) => (type === 'message' ? message() : run());
+}
 
 export type SyncState = { active: boolean; lineOpen: boolean };
 
