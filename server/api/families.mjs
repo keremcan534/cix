@@ -670,11 +670,19 @@ export const familyRoutes = {
     const name = await publicText(b.name, 2, 24, 'Aile adı', me, 'family.name', 'name');
     // A newer app sends the profile with the founding; validated before anything moves.
     const fields = await profileFields({ ...b, name: undefined, joinMode: undefined }, me);
+    let again = false;
     const res = await once(me.id, 'coin', b.ref, async (c) => {
       await c.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [me.id]);
       // The same request twice at once: the second waited for the first and finds its fee already taken.
-      if ((await c.query("SELECT 1 FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [me.id, b.ref])).rowCount) return;
-      if (await myMembership(me.id, c)) throw new HttpError(409, 'Zaten bir ailedesin');
+      if ((await c.query("SELECT 1 FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [me.id, b.ref])).rowCount) return void (again = true);
+      const mine = await myMembership(me.id, c);
+      if (mine) {
+        // A free founding (price 0) leaves no ledger row; its 'created' entry keeps the ref, so a retry of one that went
+        // through gets its family back, not "Zaten bir ailedesin".
+        const founded = await c.query("SELECT 1 FROM family_log WHERE family_id = $1 AND kind = 'created' AND actor = $2 AND detail->>'ref' = $3", [mine.family_id, me.id, b.ref]);
+        if (founded.rowCount) return void (again = true);
+        throw new HttpError(409, 'Zaten bir ailedesin');
+      }
       await assertRejoin(c, me.id, null);
       for (const x of await foundConditions(c, me)) if (!x.ok && FOUND_REFUSED[x.id]) throw Object.assign(new HttpError(409, FOUND_REFUSED[x.id](x)), { extra: { code: 'family_condition', condition: x.id } });
       if ((await c.query('SELECT 1 FROM families WHERE lower(name) = lower($1) AND closed_at IS NULL', [name])).rowCount) throw new HttpError(409, 'Bu isimde bir aile var');
@@ -685,10 +693,11 @@ export const familyRoutes = {
       const id = Number(f.rows[0].id);
       await writeProfile(c, id, fields);
       await addMember(c, id, me.id, 'reis', { actor: me.id, via: 'found' });
-      await logFamily(c, id, 'created', { actor: me.id, detail: { name, price } });
+      // The ref: a free founding's only record of it (the retry check above). The members' history leaves it out.
+      await logFamily(c, id, 'created', { actor: me.id, detail: { name, price, ref: b.ref } });
     });
     const mine = await myMembership(me.id);
-    return { family: mine ? await familyView(Number(mine.family_id)) : null, user: res.user, replay: res.replay };
+    return { family: mine ? await familyView(Number(mine.family_id)) : null, user: res.user, replay: res.replay || again };
   },
 
   async 'POST /api/family/join'(req) {
@@ -835,6 +844,8 @@ export const familyRoutes = {
       // Asked before they leave: leading the family may be what makes them a streamer.
       const streamer = s.familyRejoinDays > 0 && (await isStreamer(c, me.id));
       const family = await leaveFamily(c, me.id);
+      // Gone already: a second leave (a double tap) waited on the family's lock while the first one went through.
+      if (!family) return { family: null };
       if (!streamer && !(s.familyRejoinHours > 0)) return { family, until: null };
       await c.query(
         `INSERT INTO family_cooldowns (user_id, family_id, until, any_until)
