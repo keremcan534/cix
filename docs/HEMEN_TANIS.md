@@ -23,6 +23,7 @@ Kaynak: *Similarclup – Hemen Tanış Özellik Gereksinimleri*. Uygulama şu an
   - Sonraki her dakika başında ücret alınır. Bakiye bir sonraki dakikaya yetmeyecekse uyarı çıkar; dakika dolunca görüşme güvenli şekilde sonlanır.
   - Bakiye yetersizse görüşme hiç başlatılmaz.
 - **Reddetme, iptal, bağlantı hatası:** Ücret alınmaz.
+- **Beklerken çıkış (canlı sürüm, Aralık 2026):** Bekleyen kişi geri tuşuna ya da Vazgeç'e bastığında sunucu onu tam o anda biriyle eşleştirmiş olabilir; telefonu bunu henüz duymamıştır. Sunucu böyle bir eşleşmeyi (12 saniyeden yeni) çıkışta kapatır, karşı taraf "Görüşme bitti" görür. Kapatma normal kapatma gibidir; yalnız ilk dakika için süre, bağlantısı kopan görüşmedeki gibi telefonların eşleşmeye son sinyaline kadar sayılır. Çıkanın telefonu eşleşmeyi hiç duymadığı için süre sıfırdır, ücret doğmaz (çıkış zayıf bağlantıda 10 saniyeden sonra gelse de). Eskiden bu eşleşme çıkan kişinin telefonunda ekransız sürüyor, ödeyen dakika ücreti ödüyordu. Eski APK'lar da yalnız beklerken çıktığı için sunucudaki düzeltme onlarda da geçerli. Yeni APK ayrıca ekrandan çıkarken yolda olan cevapların getirdiği eşleşmeyi kapatır ve biten görüşmenin geç gelen ses bağlantısıyla odaya girmez.
 - **Oda:**
   - Kabul edince mikrofon koltuğu (patron koltuğu dahil) boşaltılır, mikrofon ve kamera kapanır, konuşmacı sırasından çıkılır. Kullanıcı odada kalır.
   - Görüşme boyunca odada koltuğa oturma, mikrofon, kamera ve sıraya girme kilitlidir; dokununca nedeni yazar.

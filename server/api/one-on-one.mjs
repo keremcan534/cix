@@ -281,13 +281,13 @@ const cutBy = (e) => (e.extra?.code === 'insufficient' || e.extra?.code === 'rew
  * Ends a call (call lock held; both accounts too when it was live). A ringing call is declined (by the callee),
  * cancelled (by the caller) or missed. A paid live call whose first minute isn't paid yet pays it now when it lasted
  * long enough (firstMinute): with the earner's diamonds from the earning second, else to nobody. The time it lasted
- * is to the end, or for phones gone quiet to the first of them to go quiet. A payer who can't pay it any more pays
- * nothing (the call was let ring only with the first minute in hand).
+ * is to the end, or (`toQuiet`: phones gone quiet, a match left before its phone heard of it) to the first of them to
+ * go quiet. A payer who can't pay it any more pays nothing (the call was let ring only with the first minute in hand).
  */
-async function endCall(c, k, reason, by = null) {
+async function endCall(c, k, reason, by = null, toQuiet = reason === 'lost') {
   if (k.status === 'live' && k.payer && k.price > 0 && Number(k.minutes) === 0 && k.started_at) {
     const quiet = Math.min(Date.parse(k.caller_seen), Date.parse(k.callee_seen));
-    const lasted = reason === 'lost' ? Math.max(0, (quiet - Date.parse(k.started_at)) / 1000) : Number(k.elapsed);
+    const lasted = toQuiet ? Math.max(0, (quiet - Date.parse(k.started_at)) / 1000) : Number(k.elapsed);
     const { chargeAfter, earnAfter } = firstMinute();
     if (lasted > chargeAfter) {
       try {
@@ -684,7 +684,27 @@ export const oneOnOneRoutes = {
 
   async 'POST /api/match/leave'(req) {
     const me = await auth(req);
-    await db.query('DELETE FROM match_queue WHERE user_id = $1', [me.id]);
+    // Under the pairing lock (pairUp): a pairing that took me a moment ago is seen here, and none after this takes me.
+    // Phones (older ones too) leave only while they think they wait, so a match this young is one my phone never
+    // heard of: it ends here as a hang-up would, or the leave's answer would hand it to a phone that has no screen for
+    // it, which then beats it unseen while its payer pays the minutes. An older one is a call I know of: untouched.
+    const ended = await tx(async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(28028)');
+      await c.query('DELETE FROM match_queue WHERE user_id = $1', [me.id]);
+      const peek = await openCallOf(c, me.id);
+      if (peek?.kind !== 'match' || peek.status !== 'live' || !(Number(peek.elapsed) < QUEUE_S)) return null;
+      await lockUsers(c, [peek.caller, peek.callee]);
+      const k = await callById(c, peek.id, true);
+      if (k.status !== 'live') return null;
+      // Its first minute counts, as for a phone gone quiet, to the first phone's last beat on it: a phone that never
+      // heard of it never beat it, so it costs nothing even when the leave comes after the 10 s a conversation is free.
+      await endCall(c, k, 'hangup', me.id, true);
+      return k;
+    });
+    if (ended) {
+      closeRoom(ended.id);
+      line([ended.caller, ended.callee], 'call', { call: Number(ended.id) });
+    }
     return matchState(db, me);
   },
 };
