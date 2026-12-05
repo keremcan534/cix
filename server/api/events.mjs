@@ -282,9 +282,18 @@ async function formOf(b, me, room, r, keepCover = null, keepTheme = null) {
 
 // --- The run ----------------------------------------------------------------------------------------------------
 
-/** Ends running event `id` (reason: owner, time, room_closed, admin); places become attended or missed. */
-async function finish(c, id, reason, actor = null) {
-  const r = await c.query('UPDATE events SET ended_at = now(), end_reason = $2, updated_at = now() WHERE id = $1 AND started_at IS NOT NULL AND ended_at IS NULL RETURNING room_id', [id, reason]);
+/**
+ * Ends running event `id` (reason: owner, time, room_closed, admin); places become attended or missed. `cancel`
+ * ({ reason, by }): an admin takes it down in the same write. A row this transaction writes a second time has its
+ * foreign keys checked again (its room's and its people's rows locked), behind an edit or a review that holds the room
+ * and waits for this row: a deadlock.
+ */
+async function finish(c, id, reason, actor = null, cancel = null) {
+  const r = await c.query(
+    `UPDATE events SET ended_at = now(), end_reason = $2, updated_at = now()${cancel ? ", status = 'cancelled', cancel_reason = $3, cancelled_by = $4, cancelled_at = now()" : ''}
+      WHERE id = $1 AND started_at IS NOT NULL AND ended_at IS NULL RETURNING room_id`,
+    cancel ? [id, reason, cancel.reason, cancel.by] : [id, reason],
+  );
   if (!r.rowCount) return null;
   await c.query(
     `UPDATE event_reservations x SET updated_at = now(),
@@ -393,7 +402,8 @@ export async function sweepEvents() {
   const late = await db.query("SELECT id FROM events WHERE status = 'approved' AND started_at IS NULL AND ended_at IS NULL AND starts_at < now() - make_interval(mins => $1)", [r.grace]);
   for (const { id } of late.rows) {
     await tx(async (c) => {
-      const x = await c.query("UPDATE events SET ended_at = now(), end_reason = 'not_started', updated_at = now() WHERE id = $1 AND started_at IS NULL AND ended_at IS NULL", [id]);
+      // Still approved: its owner may have cancelled it or edited it (back to review) since the list was read.
+      const x = await c.query("UPDATE events SET ended_at = now(), end_reason = 'not_started', updated_at = now() WHERE id = $1 AND status = 'approved' AND started_at IS NULL AND ended_at IS NULL", [id]);
       if (!x.rowCount) return;
       await c.query("UPDATE event_reservations SET status = 'cancelled', updated_at = now() WHERE event_id = $1 AND status = 'confirmed'", [id]);
       await log(c, id, null, 'not_started');
@@ -1102,8 +1112,9 @@ export const eventRoutes = {
       // Started or ended since the request read it (the sweep, the start button): the held row says which.
       const x = await heldRow(c, e.id);
       removable(x);
-      if (x.started_at) await finish(c, e.id, 'admin', me.id);
-      await c.query("UPDATE events SET status = 'cancelled', cancel_reason = $2, cancelled_by = $3, cancelled_at = now(), updated_at = now() WHERE id = $1", [e.id, reason, me.id]);
+      // A running one is ended and taken down in one write of its row (finish).
+      if (x.started_at) await finish(c, e.id, 'admin', me.id, { reason, by: me.id });
+      else await c.query("UPDATE events SET status = 'cancelled', cancel_reason = $2, cancelled_by = $3, cancelled_at = now(), updated_at = now() WHERE id = $1", [e.id, reason, me.id]);
       await log(c, e.id, me.id, 'remove', { reason });
       await c.query("INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, 'event.remove', $2, $3, $4)", [
         me.id,
