@@ -75,6 +75,21 @@ describe('Cömertlik: geri dönen jeton harcama sayılmaz', () => {
     assert.equal(await wealth(a), 5000, 'kabul edilen teklif sayılır');
   });
 
+  test('15 Kasım 2026 öncesi bağ iadesi (bond-<id>-iade) de puandan düşer; yalnız bu biçim', async () => {
+    const a = await person('Eski Teklif');
+    await h.credit(a.user.id, 6000);
+    // A request from before the ref change, as the ledger keeps it: the spend under the request's own ref, the coins
+    // back under the old server ref (bonds.mjs refund; money-check.mjs bonds reads both forms).
+    await h.debit(a.user.id, 5000, { reason: 'Bağ isteği: Çift (Bağ Yüzüğü)', ref: rnd(8) });
+    assert.equal(await wealth(a), 5000);
+    await h.credit(a.user.id, 5000, { reason: 'Bağ isteği iadesi: Çift (geri alındı)', ref: `bond-9${rnd(3)}-iade` });
+    assert.equal(await wealth(a), 0, 'eski biçimdeki bağ iadesi puan bırakmaz');
+    // A request's ref that only looks like it (not digits) is no return: it takes nothing off.
+    await h.credit(a.user.id, 100, { ref: `bond-x${rnd(3)}-iade` });
+    await h.debit(a.user.id, 300);
+    assert.equal(await wealth(a), 300);
+  });
+
   test('ücretli mesaj: cevapsız kalıp dönen jeton puan bırakmaz; zamanında cevaplanan sayılır', async () => {
     const man = await person('Mesaj Atan', 'Erkek');
     const star = await streamer('Mesaj Alan');

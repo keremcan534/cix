@@ -23,10 +23,13 @@ export const COUNTED_SPEND = `l.currency = 'coin' AND l.amount < 0 AND l.ref NOT
  * unused part of an item, a seat color or a room background the panel deleted (economy.mjs refundSpend itemdel:… and
  * seatdel:…, room-bgs.mjs roombg:…:iade). Their spend counted when it was made; what came back is taken off again, so
  * the same coins proposed and withdrawn over and over never climb a level. Server refs (':'), which no request's ref
- * may have (core.mjs REF).
+ * may have (core.mjs REF). Bonds before 15 Nov 2026 gave back under `bond-<id>-iade` (bonds.mjs refund, money-check.mjs
+ * bonds), still in the ledger: matched exactly, digits only. A request's ref may take that shape (a purchase, a test
+ * top-up), but such a row only takes off its own account's points.
  */
 const COUNTED_RETURN = `l.currency = 'coin' AND l.amount > 0
-        AND (l.ref LIKE 'bond:%:iade' OR l.ref LIKE 'msg:%:iade' OR l.ref LIKE 'itemdel:%' OR l.ref LIKE 'seatdel:%' OR l.ref LIKE 'roombg:%:iade')`;
+        AND (l.ref LIKE 'bond:%:iade' OR l.ref LIKE 'msg:%:iade' OR l.ref LIKE 'itemdel:%' OR l.ref LIKE 'seatdel:%' OR l.ref LIKE 'roombg:%:iade'
+             OR l.ref ~ '^bond-[0-9]+-iade$')`;
 
 /** Yankı's rows (ledger alias `l`): diamonds someone else gave in a gift, or a refund taking such diamonds back. */
 const COUNTED_CHARM = `l.currency = 'diamond' AND l.counterparty IS NOT NULL AND l.counterparty <> l.user_id AND (l.amount > 0 OR l.reason ~ '^İade:')`;

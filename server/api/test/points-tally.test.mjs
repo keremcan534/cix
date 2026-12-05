@@ -20,8 +20,8 @@ const me = async (s) => (await ok(call('GET', '/api/me', null, s))).user;
 
 /**
  * The sums as they were counted before migration 192: the account's whole ledger, every time. Cömertlik: counted
- * spends less the coins that came back (TALLY_RULE 3: a withdrawn bond request, an unanswered paid message, a deleted
- * item's refund), never below 0.
+ * spends less the coins that came back (TALLY_RULE 3: a withdrawn bond request, before 15 Nov 2026 under bond-<id>-iade,
+ * an unanswered paid message, a deleted item's refund), never below 0.
  */
 async function fromScratch(id) {
   const [w] = await q(
@@ -33,7 +33,7 @@ async function fromScratch(id) {
         AND ((l.amount < 0 AND l.ref NOT LIKE 'gp:%' AND NOT coalesce(l.detail ? 'uncounted', false)
               AND l.ref NOT LIKE 'jeton-geri:%' AND l.ref NOT LIKE 'jeton-toptan-geri:%'
               AND l.reason !~* '(transfer|jeton gönder)' AND l.reason !~ '^(Jeton Noktası satışı|Yönetim jeton yüklemesi|İade:)')
-          OR (l.amount > 0 AND l.ref ~ '^(bond:.*:iade|msg:.*:iade|itemdel:|seatdel:|roombg:.*:iade)'))`,
+          OR (l.amount > 0 AND l.ref ~ '^(bond:.*:iade|msg:.*:iade|itemdel:|seatdel:|roombg:.*:iade|bond-[0-9]+-iade$)'))`,
     [id, PAID_CHANNELS],
   );
   const [c] = await q(
