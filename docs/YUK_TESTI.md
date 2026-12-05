@@ -223,6 +223,17 @@ her aşama 60 saniye; Postgres'in kendi sayaçları ve işlemci süresi).
 - Beklenmedik bir sorunda `.env` dosyasına `PG_PREPARE=0` yazılıp API yeniden başlatılır; her şey eskisi gibi çalışır.
 - Kalan en pahalı okumalar: oda listesi (30 odada ~1 ms) ve mesaj kutusu (~1 ms). Şimdilik sorun değil.
 
+## Ban kontrolü (5 Aralık 2026)
+
+- **Bulunan:** Her istekte çalışan ban kontrolü (hesap banı ve cihaz banı), verilmiş bütün cezaları baştan sona
+  okuyordu. Cezalar hiç silinmiyor, süresi biten susturmalar da kayıtta kalıyor; telefonların hemen hepsi cihazını
+  bildirdiği için bu okuma her istekte oluyordu. Aylarca oda yönetimi birikince her istek ağırlaşacaktı: 208 bin cezalık
+  bir denemede kontrol başına yaklaşık 600 sayfa okunuyor, 4–8 ms sürüyordu. Girişsiz `POST /api/devices/check` de
+  aynı okumayı yaptırıyordu.
+- **Yapılan:** Kontrol ikiye bölündü: hesabın banı ve cihazın banı ayrı ayrı, doğrudan aranıyor (`server/api/core.mjs`
+  `liveBan`). Aynı denemede 5–12 sayfa, 0,1–0,2 ms; ceza sayısı arttıkça da artmıyor. Cevap aynı, uygulamada değişen
+  bir şey yok.
+
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**

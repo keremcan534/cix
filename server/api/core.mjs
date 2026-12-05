@@ -310,12 +310,18 @@ export const SANCTION_SELECT = `SELECT s.*, r.title AS reason_title, m.include_d
   FROM user_sanctions s JOIN sanction_reasons r ON r.code = s.reason_code
   LEFT JOIN user_mute_records m ON m.sanction_id = s.id LEFT JOIN device_bans d ON d.sanction_id = s.id`;
 
-/** The ban that keeps this account or one of these devices out right now (a lifetime one first), or null. */
+/**
+ * The ban that keeps this account or one of these devices out right now (a lifetime one first), or null. auth() asks
+ * on every request, so it is two lookups, each on its own index: one OR across the account and the device join could
+ * use neither and read every sanction row ever given (none is deleted, an ended mute stays 'active'): about 600 pages
+ * and 6 ms a call at 208k rows (Dec 2026), against 5 to 12 pages now (test/live-ban.test.mjs).
+ */
 export async function liveBan(q, uid, deviceIds = []) {
   const r = await q.query(
-    `${SANCTION_SELECT}
-      WHERE ${LIVE_SANCTION} AND ((s.sanction_type = 'account_ban' AND s.user_id = $1) OR (s.sanction_type = 'device_ban' AND d.device_registry_id = ANY($2::bigint[])))
-      ORDER BY s.is_permanent DESC, s.expires_at DESC NULLS FIRST, s.id DESC LIMIT 1`,
+    `(${SANCTION_SELECT} WHERE ${LIVE_SANCTION} AND s.sanction_type = 'account_ban' AND s.user_id = $1)
+     UNION ALL
+     (${SANCTION_SELECT} WHERE ${LIVE_SANCTION} AND s.sanction_type = 'device_ban' AND d.device_registry_id = ANY($2::bigint[]))
+     ORDER BY is_permanent DESC, expires_at DESC NULLS FIRST, id DESC LIMIT 1`,
     [uid, deviceIds],
   );
   return r.rows[0] ?? null;
