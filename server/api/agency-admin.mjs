@@ -170,7 +170,11 @@ const BD_OF = `CROSS JOIN LATERAL (
  */
 const BACKFILL_RECENT = '2 hours';
 const BACKFILL_FULL = '35 days';
-let backfillFullAt = 0;
+// When a scheduled run next reads the whole BACKFILL_FULL (0: the first run after a start). A full pass that failed (the
+// statement limit as gifts grow, a lock) is tried again 1 h later, then 2, 4, … up to a day; retried on every run, it
+// would read the 35 days six times an hour, fail each time, and leave the last hours unchecked.
+let backfillFullNext = 0;
+let backfillFullFails = 0;
 async function backfillGiftIncome(full) {
   const r = await db.query(
     `INSERT INTO income_events (streamer_id, source_type, source_ref, diamonds, occurred_at)
@@ -200,9 +204,21 @@ export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
   };
   // A step of its own: a backfill that fails (the full one past the statement limit) doesn't hold the commissions back.
   await step('backfill', async () => {
-    const full = fullBackfill || Date.now() - backfillFullAt >= 86400e3;
-    out.backfilled = await backfillGiftIncome(full);
-    if (full) backfillFullAt = Date.now();
+    if (!fullBackfill && Date.now() < backfillFullNext) {
+      out.backfilled = await backfillGiftIncome(false);
+      return;
+    }
+    try {
+      out.backfilled = await backfillGiftIncome(true);
+      backfillFullNext = Date.now() + 86400e3;
+      backfillFullFails = 0;
+    } catch (e) {
+      backfillFullNext = Date.now() + Math.min(86400e3, 3600e3 * 2 ** backfillFullFails++);
+      // This run still checks the last hours (a gift whose income failed just now isn't left for the retry); the step
+      // is reported failed all the same (out.failed: 'backfill').
+      out.backfilled = await backfillGiftIncome(false);
+      throw e;
+    }
   });
   await step('calc', async () => {
     // Each commission in its own transaction: a batch held every assistant's row it paid until its end (gifts to their

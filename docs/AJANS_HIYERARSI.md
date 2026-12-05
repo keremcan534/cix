@@ -94,7 +94,9 @@ doğrudan üst ajans  = matrah × oran(üst)           (yayıncı doğrudan üst
   ekler ve komisyonunu hesaplar. 10 dakikada bir çalışan iş son 2 saatin hediyelerine bakar; son 35 günün tamamına
   günde bir, sunucu her açıldığında ve panelden arka plan işleri çalıştırıldığında (`jobs/run`) bakar. Komisyon aynı
   çıkar; yalnız 2 saatten eski bir eksik en geç bir gün sonra eklenir (Aralık 2026: her çalışmada 35 günü baştan
-  okumak, 1,2 milyon hediyede 2 saniye sürüyordu).
+  okumak, 1,2 milyon hediyede 2 saniye sürüyordu). 35 günlük tarama düşerse (veritabanının 60 saniyelik sınırı, bir
+  kilit) aynı çalışma son 2 saate yine bakar; tarama her 10 dakikada değil, 1 saat sonra, sonra 2, 4… saatte (en çok
+  günde bir) yeniden denenir.
 - Her pay `agency_ledger` tablosuna ayrı satır olarak yazılır (`direct`, `difference`, `transition`, `fee`,
   `adjustment`, `reversal`, `assistant`). Finansal ve geçmiş tabloları değiştirilemez ve silinemez (veritabanı tetikleyicisi
   `agency_no_delete` / güncelleme koruması); düzeltme ve iptal ayrı satırdır.
