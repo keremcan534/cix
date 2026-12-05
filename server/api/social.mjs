@@ -38,6 +38,7 @@ import { eraseDecor } from './room-decor.mjs';
 import { shownRoomOf } from './presence-room.mjs';
 import { clearMarks, eraseMarks, profileMarksOf } from './profile-marks.mjs';
 import { endBondOnBlock } from './bonds.mjs';
+import { followersChanged } from './room-follow.mjs';
 import { live } from './live-settings.mjs';
 import { eraseChecks, sweepSoon } from './verify.mjs';
 import { womanOk } from './woman-rule.mjs';
@@ -256,7 +257,10 @@ export async function eraseAccount(c, id, phone) {
     // The game table they opened, sit at or held a seat of in this hand (tables.mjs): free, kept only while it is played.
     await c.query("DELETE FROM game_tables WHERE opened_by = $1 OR players @> ARRAY[$1::uuid] OR state->'held' ? $1::text", [id]);
     // Following rooms (room-follow.mjs): the rooms they follow, who follows theirs, and their "room opened" notices.
-    await c.query('DELETE FROM room_follows WHERE owner_id = $1 OR user_id = $1', [id]);
+    // The follow counts the room reads keep drop for theirs and each room they followed (at most ROOM_FOLLOW_MAX).
+    await c.query('DELETE FROM room_follows WHERE owner_id = $1', [id]);
+    const followed = await c.query('DELETE FROM room_follows WHERE user_id = $1 RETURNING owner_id', [id]);
+    followersChanged([id, ...followed.rows.map((x) => x.owner_id)]);
     await c.query('DELETE FROM room_open_notices WHERE owner_id = $1', [id]);
     // Odalar arası PK (pk-cross.mjs): the match stays the rooms' record without who invited, answered or ended it;
     // an open one of their room ends when the room closes just below.
@@ -672,6 +676,7 @@ export const socialRoutes = {
       // So does a bond between us, told to nobody (bonds.mjs).
       await endBondOnBlock(c, me.id, to);
     });
+    followersChanged([me.id, to]);
     // Profil izleri: a mark the blocked person left on me comes off (its own transaction, my row locked first).
     await clearMarks(me.id, { how: 'block', by: me.id, from: to });
     return { blocked: true };

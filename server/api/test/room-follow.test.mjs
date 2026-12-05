@@ -74,6 +74,26 @@ describe('Oda takibi', () => {
     assert.equal(await status(call('POST', '/api/rooms/follow', { room }, null)), 401, 'oturumsuz olmaz');
   });
 
+  test('oda okuması takipçileri her seferinde baştan saymaz; takip ve bırakma sayıyı hemen değiştirir', async () => {
+    const owner = await signUp('Sayaç Sahibi');
+    const [a, b, c, d] = await Promise.all(['Sayaç A', 'Sayaç B', 'Sayaç C', 'Sayaç D'].map((n) => signUp(n)));
+    const room = await openRoom(owner);
+    await ok(follow(room, a), 'takip a');
+    await ok(follow(room, b), 'takip b');
+    assert.equal((await readRoom(room, owner)).followers, 2);
+    // A follow written past the server's routes (by hand in the database): the count the room read keeps
+    // (ROOM_FOLLOWERS_CACHE_MS, 30 s) doesn't have it yet, so the reads don't walk all the followers again. Each reader's
+    // own "do I follow" is read every time.
+    await q('INSERT INTO room_follows (owner_id, user_id) VALUES ($1, $2)', [owner.user.id, c.user.id]);
+    assert.equal((await readRoom(room, a)).followers, 2, 'sayı her okumada yeniden sayılmaz');
+    assert.deepEqual([(await readRoom(room, c)).following, (await readRoom(room, d)).following], [true, false]);
+    // A follow through the server counts again at once, the row written by hand too.
+    assert.equal((await ok(follow(room, d), 'takip d')).followers, 4);
+    assert.deepEqual([(await readRoom(room, a)).followers, (await readRoom(room, d)).following], [4, true]);
+    assert.equal((await ok(unfollow(room, d), 'bırak d')).followers, 3);
+    assert.deepEqual([(await readRoom(room, owner)).followers, (await readRoom(room, d)).following], [3, false]);
+  });
+
   test('engel iki yönde de takibi reddeder ve bitirir; odadan atılan takip edemez, listesinde de görmez', async () => {
     const owner = await signUp('Engel Sahibi');
     const fan = await signUp('Engellenen Takipçi');
