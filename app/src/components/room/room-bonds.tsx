@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
-import { BOND_KINDS, bondKindOfGift, bondTint, demoRoomBonds, type RoomBond } from '@/data/bonds';
+import { BOND_KINDS, bondKindOfGift, bondTint, demoRoomBonds, roomBondIds, type RoomBond } from '@/data/bonds';
 import type { Gift } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
@@ -54,9 +54,13 @@ export function bondGiftRefused(e: unknown, gift: Gift, to: string, toName: stri
   return true;
 }
 
-/** The room's bonds; null until a server room's first answer (so the joint entrance knows who was here first). */
-export function useRoomBonds(members: readonly string[], real: boolean): RoomBond[] | null {
-  const key = [...new Set(members)].sort().join(',');
+/**
+ * The room's bonds; null until a server room's first answer (so the joint entrance knows who was here first). `mics`:
+ * who sits on the mics and the Patron seat; in a full server room they are asked about first (data/bonds roomBondIds).
+ */
+export function useRoomBonds(members: readonly string[], real: boolean, mics: readonly (string | null)[] = []): RoomBond[] | null {
+  // The server answers for 80 people at most; the demo has everyone's bonds at hand.
+  const key = (real ? roomBondIds(members, mics) : [...new Set(members)].sort()).join(',');
   const [now] = useState(() => Date.now());
   const again = useRound();
   // Demo rooms: my own bonds live on the server once I am signed in, so the demo ones are left out then.

@@ -150,8 +150,29 @@ export type RoomBond = { a: string; b: string; kind: BondKind; level: number; re
 const pairKey = (x: string, y: string) => (x < y ? `${x}|${y}` : `${y}|${x}`);
 export const roomBondKey = (r: RoomBond) => pairKey(r.a, r.b);
 
+/** People a server room's bonds are asked about at once (server/api/bonds.mjs AMONG_MAX): any more are cut there. */
+export const ROOM_BONDS_MAX = 80;
+/**
+ * Who a server room's bonds are asked about (lib/live/bonds loadRoomBonds). Up to `max` people that is everyone in the
+ * room; in a fuller room the people on the mics first (`mics`: the line and mark between two of them), then me (my own
+ * bonds: my bubble, my bond gift going as a gift), then the newest arrivals (a joint entrance is two people who just came
+ * in). Sending the whole room sorted let the server cut it at random: 'me' sorts after every server id, so it always went.
+ * Sorted, so the same people make the same request.
+ */
+export function roomBondIds(members: readonly string[], mics: readonly (string | null | undefined)[], max = ROOM_BONDS_MAX): string[] {
+  const here = new Set(members);
+  const out = new Set<string>();
+  const add = (id: string | null | undefined) => {
+    if (id && here.has(id) && out.size < max) out.add(id);
+  };
+  mics.forEach(add);
+  add('me');
+  for (let i = members.length - 1; i >= 0 && out.size < max; i--) add(members[i]);
+  return [...out].sort();
+}
+
 /** The bond between two people, if any. */
-export const bondBetween = (list: RoomBond[], x: string | null | undefined, y: string | null | undefined) =>
+export const bondBetween =(list: RoomBond[], x: string | null | undefined, y: string | null | undefined) =>
   x && y && x !== y ? (list.find((r) => (r.a === x && r.b === y) || (r.a === y && r.b === x)) ?? null) : null;
 
 /** The mic mark between two people sitting side by side (Lv1 on: every bond). */

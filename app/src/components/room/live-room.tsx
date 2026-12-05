@@ -1406,7 +1406,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     });
   };
   // Bağlar in the room: the mic mark from Lv1, Lv8 joint entrance, Lv10 chat bubble (components/room/room-bonds).
-  const roomBondsNow = useRoomBonds(live.members, real);
+  const roomBondsNow = useRoomBonds(live.members, real, [...allSeats, bossId]);
   const roomBonds = roomBondsNow ?? NO_BONDS;
   // İlişki (Faz 5): the partners who get the Çift mikrofon bağlantısı, drawn only when they sit side by side on a row
   // (lib/bond-link). "Efektleri kapat" leaves their plain bond line.
