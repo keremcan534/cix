@@ -100,6 +100,13 @@ doğrudan üst ajans  = matrah × oran(üst)           (yayıncı doğrudan üst
   okumak, 1,2 milyon hediyede 2 saniye sürüyordu). 35 günlük tarama düşerse (veritabanının 60 saniyelik sınırı, bir
   kilit) aynı çalışma son 2 saate yine bakar; tarama her 10 dakikada değil, 1 saat sonra, sonra 2, 4… saatte (en çok
   günde bir) yeniden denenir.
+- **Hesaplanmayı bekleyen komisyonlar** (hediyenin işleminde hesaplanamayan gelir): ajans işi, paneldeki "Komisyonları
+  hesapla" (`commissions/run`) ve "Dönemi kapat" (`periods/close`) her geliri ayrı işlemde hesaplar. Biri hesaplanamazsa
+  (ör. bir kilit) günlüğe yazılır, bekler ve sonraki çalışmada yeniden denenir; ötekiler yazılır, dönem yine kapanır.
+  Yanıt kaç gelirin bakıldığını, hesaplandığını ve hesaplanamadığını söyler (`checked`, `computed`, `failed`; dönem
+  kapanışında `calc` içinde). Aralık 2026'ya kadar bu iki düğme hepsini tek işlemde hesaplıyordu: biri düşünce
+  hesaplananlar da geri alınıyor, istek hata veriyor, dönem kapanmıyordu; ödenen asistanların hesabı da iş bitene kadar
+  kilitli kalıyor, getirdikleri yayıncılara gelen hediyeler bekliyordu.
 - Her pay `agency_ledger` tablosuna ayrı satır olarak yazılır (`direct`, `difference`, `transition`, `fee`,
   `adjustment`, `reversal`, `assistant`). Finansal ve geçmiş tabloları değiştirilemez ve silinemez (veritabanı tetikleyicisi
   `agency_no_delete` / güncelleme koruması); düzeltme ve iptal ayrı satırdır.

@@ -24,7 +24,6 @@ import {
   accessOf,
   agencyRow,
   audit,
-  calcEvent,
   cadenceKey,
   chainAt,
   d4,
@@ -221,17 +220,8 @@ export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
     }
   });
   await step('calc', async () => {
-    // Each commission in its own transaction: a batch held every assistant's row it paid until its end (gifts to their
-    // streamers waited), and one that failed undid the others.
-    const pending = await db.query("SELECT id FROM income_events WHERE calc_status = 'pending' ORDER BY id LIMIT 2000");
-    out.calc = { checked: pending.rowCount, computed: 0 };
-    for (const { id } of pending.rows) {
-      try {
-        if (await tx((c) => calcEvent(c, id))) out.calc.computed++;
-      } catch (e) {
-        console.error('agency commission', id, String(e?.message ?? e).slice(0, 200));
-      }
-    }
+    // Each commission in its own transaction (calcPending).
+    out.calc = await calcPending();
   });
   const { values: s } = await settingsAt(db);
   await step('periods', async () => {
@@ -741,7 +731,7 @@ export const agencyAdminRoutes = {
     const x = await center(db, req, 'agencies.performance');
     // The performance engine set rates by score; the weekly levels replaced it (agency-levels.mjs).
     if (x) throw new HttpError(409, 'Komisyon oranı artık haftalık ajans seviyesinden gelir; elle oran ve kademe verilmez (Ajans seviyeleri)');
-    await tx((c) => calcPending(c));
+    await calcPending();
     const r = await tx((c) =>
       runPerformance(c, {
         asOf: TEST && b.asOf ? new Date(b.asOf) : new Date(),
@@ -786,9 +776,10 @@ export const agencyAdminRoutes = {
     };
   },
 
+  /** Computes the commissions still waiting now, one income at a time (calcPending): { checked, computed, failed }. */
   async 'POST /api/admin/agency/commissions/run'(req) {
     await center(db, req, 'agencies.ledger');
-    return tx((c) => calcPending(c));
+    return calcPending();
   },
 
   /**
@@ -903,10 +894,12 @@ export const agencyAdminRoutes = {
     const x = await center(db, req, 'agencies.ledger');
     const end = periodEnd(String(b.period ?? ''));
     if (end > new Date()) bad('Dönem henüz bitmedi');
-    await tx((c) => calcPending(c));
+    // The commissions still waiting first, one at a time (calcPending): one that fails doesn't keep the period open; it
+    // stays pending and, computed later, goes into the period open then (calcEvent). `calc` says how many failed.
+    const calc = await calcPending();
     const r = await db.query('INSERT INTO agency_periods (period, closed_by) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING period', [b.period, x.u.id]);
-    await audit(db, x.u.id, 'period.close', 'period', b.period, { after: { closed: r.rowCount > 0 } });
-    return { period: b.period, closed: true, replay: !r.rowCount };
+    await audit(db, x.u.id, 'period.close', 'period', b.period, { after: { closed: r.rowCount > 0, calcFailed: calc.failed } });
+    return { period: b.period, closed: true, replay: !r.rowCount, calc };
   },
 
   async 'GET /api/admin/agency/payouts'(req, url) {
