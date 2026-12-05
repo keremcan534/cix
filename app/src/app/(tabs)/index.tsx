@@ -734,6 +734,8 @@ function RoomSearch({ visible, rooms, onClose }: { visible: boolean; rooms: Room
 }
 
 const JOIN_HEIGHT = 32;
+/** A room row's cover, a square this many dp wide. */
+const ROW_COVER = 74;
 /** 44 dp tall inside the header's clipped glass, and apart from each other across the 16 dp gaps (8 dp on the narrowest phones). */
 const HEADER_ICON_SLOP = { top: 11, bottom: 11, left: 8, right: 8 };
 const HEADER_ICON_SLOP_TIGHT = { top: 11, bottom: 11, left: 4, right: 4 };
@@ -797,8 +799,9 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark, edge
   // room rows
   roomCard: { flexDirection: 'row', gap: 12, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden' },
   roomCardTop: { borderColor: 'rgba(246,189,96,0.35)' },
-  coverFrame: { width: 74, height: 74, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.cardAlt, boxShadow: dark ? '0 4px 10px rgba(0,0,0,0.35)' : SOFT_SHADOW },
-  cover: { width: '100%', height: '100%' },
+  coverFrame: { width: ROW_COVER, height: ROW_COVER, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.cardAlt, boxShadow: dark ? '0 4px 10px rgba(0,0,0,0.35)' : SOFT_SHADOW },
+  // The frame's size in numbers, not '100%': components/photo asks for the server's 320 px copy only for a box it knows.
+  cover: { width: ROW_COVER, height: ROW_COVER },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   lvPill: { backgroundColor: colors.primary, borderRadius: 6, paddingHorizontal: 5, borderWidth: 1, borderColor: 'rgba(165,243,245,0.35)', flexShrink: 0 },
   lvText: { color: '#fff', fontSize: 10, lineHeight: 14, fontWeight: '800' },
