@@ -77,6 +77,8 @@ export type ErrorData = {
   preview?: LivePreviewLine[];
   /** 409 device_has_account: how the account already on this phone signs in ('email' | 'google' | 'phone'). */
   method?: string;
+  /** 409 price_changed: the price now (check before use: movedPrice). */
+  price?: unknown;
 };
 // Plain fields, not constructor parameter properties: Node's type stripping (the unit tests) can't run those.
 export class ApiError extends Error {
@@ -87,6 +89,15 @@ export class ApiError extends Error {
     this.status = status;
     this.data = data;
   }
+}
+/**
+ * The price now when the server refused a price this screen showed (409 price_changed: nothing was taken), else
+ * undefined (another refusal, or a malformed answer).
+ */
+export function movedPrice(e: unknown): number | undefined {
+  if (!(e instanceof ApiError) || e.status !== 409 || e.data.code !== 'price_changed') return undefined;
+  const p = e.data.price;
+  return typeof p === 'number' && Number.isSafeInteger(p) && p >= 0 ? p : undefined;
 }
 export type Block = { code: 'account_banned' | 'device_banned'; sanction: SanctionView; serverNow: string; appealSession: string | null };
 let blockListener: (b: Block) => void = () => {};
@@ -1102,8 +1113,21 @@ export const relationshipCollection = () => call<Record<string, unknown>>('GET',
 /** Faz 5: which of these (seated) people are couples showing the mic link (server ids). */
 export const relationshipPairs = (users: string[]) => call<{ pairs?: unknown }>('GET', `/api/relationships/pairs?users=${users.map(encodeURIComponent).join(',')}`);
 
-export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean } = {}) =>
-  call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', { to, text, ref, ...(image && { image }), ...(event && { event }), ...(opts.replyTo && { replyTo: opts.replyTo }), ...(opts.paid && { paid: true }) }).then((r) => r.message);
+/**
+ * `opts.price`: what a message costs me as the chat shows it (0 too: free, or not read yet). When it would be paid at
+ * another price, the server refuses it (409 price_changed, movedPrice) and takes nothing.
+ */
+export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean; price?: number } = {}) =>
+  call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', {
+    to,
+    text,
+    ref,
+    ...(image && { image }),
+    ...(event && { event }),
+    ...(opts.replyTo && { replyTo: opts.replyTo }),
+    ...(opts.paid && { paid: true }),
+    ...(opts.price !== undefined && { price: opts.price }),
+  }).then((r) => r.message);
 /** Takes my message back (within 2 minutes; never one that carried money): POST /api/messages/unsend. */
 export const unsendDm = (id: number) => call<{ message: DirectMessage }>('POST', '/api/messages/unsend', { id }).then((r) => r.message);
 /** Opens a paid photo at the price its card showed: POST /api/messages/open (the coins become her diamonds). */

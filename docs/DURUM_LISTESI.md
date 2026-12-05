@@ -250,6 +250,11 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - 5.000 jetonluk bir hediye görüntülü aramayı hemen açar (kalp seviyesi 3). Sesli arama seviye 2'de.
   - Sayıların hepsi Canlı ayarlar › Birebir ve eşleşme'den değişir.
 - **Arama öncesi:** ücretli aramada bir kez sakin bir not: "Bu arama ücretlidir; dakika başına … jeton ücret kesilir."
+- **Değişen ücret (Aralık 2026, yeni APK):** mesaj ve arama, sohbetin ya da arama notunun gösterdiği ücretle gider.
+  Ücret arada değiştiyse (ya da sohbet ücreti henüz okumadan "ücretsiz" görünüyorsa) mesaj gitmez, arama çalmaz, jeton
+  düşmez: mesajda yeni ücret ve "tekrar dene", aramada "Ara · dakikası … jeton" düğmesi çıkar. Eski APK'lar bugünkü
+  gibi o anki ücreti öder. Ücret göstermeyen yerler de eskisi gibi o anki ücretle gider: Selam düğmesi, etkinlik ve oda
+  paylaşımı, sohbetteki cevapsız arama satırından geri arama, odadaki Mesajlar penceresinden arama.
 - **Arama sırasında:** ödeyen taraf dakika ücretini ve harcadığını görmez; arama bitince yalnız süreyi görür (harcama cüzdan geçmişinde ve Aramalar listesinde). Kazanan taraf her dakika kazandığı elması ve büyüyen toplamı görür, 5 dakikada bir daha büyük bir teşvik notu çıkar; bitişte kazandığı elması görür.
 - **Aramada hediye:** arama ekranındaki hediye düğmesiyle gönderilir; alan "🎁 … gönderdi" notunu görür. Yeni APK'da iki tarafta da hediyenin animasyonu sessiz oynar. Telefonda denenmeli.
 - **Mesajda hediye animasyonu (Güncelleme 7, yeni APK):** Mesajlar'dan (odadaki Mesajlar penceresi dahil) gönderilen hediyenin animasyonu gönderenin ekranında hemen oynar; alanın ekranında sohbeti açınca bir kez oynar (açılışta en yeni oynatılmamış hediye, sohbet açıkken gelen her yeni hediye). Hediye satırı hediyenin resmi ve adıyla kart olarak görünür, karta dokununca animasyon yeniden oynar. Profilden, Anlar'dan, aramadan ve aile sohbetinden gönderilen hediyenin animasyonu da gönderenin ekranında oynar. Oda gibi Efekt ayarlarına uyar (efektler kapalıysa, "yalnız büyük hediyeler" ya da "hareketi azalt" açıksa oynamaz). Eski APK'lar hediye satırını yazı olarak görür, animasyon yok. Video bir pencere (Modal) içinde ilk kez burada oynuyor: telefonda denenmeli.

@@ -45,7 +45,7 @@ import { checkInteraction } from '@/lib/interaction';
 import { incomingWarning, scanMessage } from '@/lib/safety';
 import { messageRefusal, noteSent } from '@/lib/contact-filter';
 import { ContactNote } from '@/components/contact-note';
-import { newRef, openPaidPhoto, sendDm, unsendDm } from '@/lib/api';
+import { movedPrice, newRef, openPaidPhoto, sendDm, unsendDm } from '@/lib/api';
 import { HeartBar, heartOf, paidPair, useChatGift, usePair } from '@/components/one-on-one-bar';
 import { coverColors } from '@/components/relationship-covers';
 import { useCouple } from '@/lib/live/relationships';
@@ -230,6 +230,7 @@ export function ChatThread({
     setRefused(null);
   };
   const thread = `dm:${user.id}`;
+  // `price` goes with it: what a message costs here as this chat shows it now (a moved one is refused, nothing taken).
   const deliver = (text: string, ref: string, event?: number, replyTo?: number) =>
     liveDm(
       user.id,
@@ -246,6 +247,11 @@ export function ChatThread({
           return;
         }
         setMessageFailed(user.id, ref, r.reason, r.retry);
+        // The price moved since this chat read it: read it again, so the bubble's retry pays the price shown.
+        if (r.price !== undefined) {
+          reload();
+          return showAlert('Mesaj ücreti değişti', r.reason);
+        }
         if (r.coins) showAlert('Yetersiz jeton', `Bu sohbette mesaj başı ${price} jeton.`, [{ text: 'Vazgeç', style: 'cancel' }, { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') }]);
         // The server refused contact details the app let through (an older rule on this phone): the bubble says
         // why, and the text comes back into an empty input to be changed.
@@ -255,6 +261,7 @@ export function ChatThread({
       },
       event,
       replyTo,
+      price,
     );
   const retry = (m: ChatMessage) => {
     if (!m.ref || m.noRetry) return;
@@ -364,12 +371,15 @@ export function ChatThread({
     setSendingPhoto(true);
     try {
       const url = await uploadPhoto('dm', picked.assets[0]);
-      await sendDm(to, '', newRef(), url, undefined, { paid, replyTo: real ? replying?.sid : undefined });
+      // With the price this chat showed when the photo was chosen: a moved one is refused and nothing is taken.
+      await sendDm(to, '', newRef(), url, undefined, { paid, replyTo: real ? replying?.sid : undefined, price });
       setReplying(null);
       await syncThread(user.id, { importDms });
       reload();
       void refreshWallet().catch(() => {});
     } catch (e) {
+      // The price moved: the chat reads it again and shows it before the next try.
+      if (movedPrice(e) !== undefined) reload();
       showAlert('Fotoğraf gönderilemedi', errorText(e));
     } finally {
       setSendingPhoto(false);

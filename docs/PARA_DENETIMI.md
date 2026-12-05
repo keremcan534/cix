@@ -275,9 +275,14 @@ pay alması) bu yüzden kapandı.
 
 **Sizden karar gerekenler:**
 - **Ekranda görülen fiyat kontrolü olmayan yerler:**
-  - Ücretli mesaj ve arama fiyatı (Canlı ayarlar), bağ, aile kurma, animasyon ve koltuk rengi.
+  - Bağ, aile kurma, animasyon ve koltuk rengi.
   - Kuralımız şu: Fiyat değiştiyse işlem reddedilir, eski fiyattan para alınmaz. Bunun için uygulamanın gördüğü fiyatı
     göndermesi gerekiyor, yani yeni APK. Öneri: Hediyede yaptığımız gibi yapalım.
+  - **Ücretli mesaj ve arama (5 Aralık 2026, yapıldı):** yeni APK sohbette ve arama sorusunda gösterdiği ücreti
+    gönderiyor. Ücret arada değiştiyse (ya da ekran henüz ücreti göstermeden "ücretsiz" sanılıyorsa) mesaj gitmez, arama
+    çalmaz, jeton alınmaz; kişi yeni ücreti görür, isterse yeniden gönderir. Eski APK'lar ücret göndermiyor: bugünkü
+    gibi o anki ücreti ödüyorlar. **Karar sizin:** eski APK'lar böyle mi kalsın (öneri: evet; ücret nadiren değişiyor),
+    yoksa ücretli mesaj ve arama için güncellemeye mi zorlansın?
 - **Jeton Noktası'nda elmas bozdurma ile Çevir farklı kurla çalışıyor:**
   - Bozdurma derlenmiş kuru kullanıyor, Çevir ise panelden ayarlanan canlı kuru. Kur değişince ikisi ayrışır.
   - Öneri: İkisi de canlı kuru kullansın.

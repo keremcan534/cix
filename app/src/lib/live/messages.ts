@@ -74,8 +74,13 @@ export const isLiveUser = (id: string) => liveMode() && isServerId(id);
 
 /** What the store offers this file: applying a synced thread (lib/dm-thread applyThread). */
 export type Inbox = { importDms: (userId: string, dms: readonly ServerDm[], sync: ThreadSync, unread: number | null) => void };
-/** `coins`: a paid message (1v1, lib/live/one-on-one) the balance couldn't pay. */
-export type SendResult = { ok: true; message: api.DirectMessage } | { ok: false; reason: string; retry: boolean; contact?: boolean; coins?: boolean; /** The day's greetings are used up (server greet_quota). */ quota?: boolean };
+/**
+ * `coins`: a paid message (1v1, lib/live/one-on-one) the balance couldn't pay. `price`: its price moved since the chat
+ * showed it (nothing was taken): the price now, which a retry pays once the chat shows it.
+ */
+export type SendResult =
+  | { ok: true; message: api.DirectMessage }
+  | { ok: false; reason: string; retry: boolean; contact?: boolean; coins?: boolean; /** The day's greetings are used up (server greet_quota). */ quota?: boolean; price?: number };
 
 /** A retry can help: no connection, the rate limit, or the server failing. Other refusals stay the same. */
 const retryable = (e: unknown) => !(e instanceof api.ApiError) || e.status === 0 || e.status === 429 || e.status >= 500;
@@ -85,13 +90,14 @@ const retryable = (e: unknown) => !(e instanceof api.ApiError) || e.status === 0
  * the server never stores it twice. `done` gets the stored message, or the reason it didn't go (shown on the
  * bubble, with "tekrar dene" only when a retry can help). `contact` is true when the server refused it for
  * contact details (lib/contact-filter): sending it again would fail the same way. `event`: an Etkinlik Merkezi event
- * the message carries (the other side's app draws its card).
+ * the message carries (the other side's app draws its card). `price`: what the message costs me as the chat shows it
+ * (api.sendDm); none (Selam, a shared event or room) sends none, as older apps do.
  */
-export function liveDm(to: string, text: string, ref: string, done: (r: SendResult) => void, event?: number, replyTo?: number) {
+export function liveDm(to: string, text: string, ref: string, done: (r: SendResult) => void, event?: number, replyTo?: number, price?: number) {
   const id = toServer(to);
   if (!id) return done({ ok: false, reason: 'Kullanıcı bulunamadı', retry: false });
   api
-    .sendDm(id, text, ref, undefined, event, { replyTo })
+    .sendDm(id, text, ref, undefined, event, { replyTo, price })
     // "Seen" stays where the sync left it: moving it up to my message would skip a reply with a lower id that is
     // already on the server. The next sync finds my message by its id.
     .then((m) => done({ ok: true, message: m }))
@@ -100,7 +106,9 @@ export function liveDm(to: string, text: string, ref: string, done: (r: SendResu
       noteRefusal(e, true);
       const coins = e instanceof api.ApiError && (e.data.code === 'insufficient' || e.data.code === 'reward_coins_only');
       const quota = e instanceof api.ApiError && e.data.code === 'greet_quota';
-      done({ ok: false, reason: message(e), retry: retryable(e), contact: isContactBlocked(e), coins, quota });
+      // A moved price took nothing: sending it again (the same ref) pays the price the chat shows by then.
+      const moved = api.movedPrice(e);
+      done({ ok: false, reason: message(e), retry: retryable(e) || moved !== undefined, contact: isContactBlocked(e), coins, quota, ...(moved !== undefined && { price: moved }) });
     });
 }
 

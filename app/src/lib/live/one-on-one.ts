@@ -171,9 +171,13 @@ export async function refreshCall() {
 /** A call this screen is done with stops showing (the ended call stays only until it is dismissed). */
 export const dismissCall = (id: number) => current?.id === id && !isOpen(current) && put(null);
 
-/** Calls `to` (my answer: the ringing call). A short balance or a locked gate comes back as an ApiError. */
-export async function startCall(to: string, mode: CallMode) {
-  const r = await once(`call:${to}:${mode}`, (ref) => api.apiRequest<{ call: CallView }>('POST', '/api/calls', { to, mode, ref }));
+/**
+ * Calls `to` (my answer: the ringing call). A short balance or a locked gate comes back as an ApiError. `price`: what a
+ * minute costs me as the screen showed it (lib/call-link myMinutePrice); another price now is a 409 price_changed and
+ * nothing rings. None sends none, as older apps do.
+ */
+export async function startCall(to: string, mode: CallMode, price?: number) {
+  const r = await once(`call:${to}:${mode}`, (ref) => api.apiRequest<{ call: CallView }>('POST', '/api/calls', { to, mode, ref, ...(price !== undefined && { price }) }));
   put(r.call);
   return r.call;
 }
@@ -221,12 +225,13 @@ export function endText(c: CallView): string {
   return 'Görüşme bitti';
 }
 
-/** A refusal from the server, in words the call screens show. */
-export function refusal(e: unknown): { text: string; coins: boolean } {
+/** A refusal from the server, in words the call screens show; `price`: a minute's price now, when it moved (nothing rang). */
+export function refusal(e: unknown): { text: string; coins: boolean; price?: number } {
   if (e instanceof api.ApiError) {
     const code = e.data.code;
     if (code === 'insufficient' || code === 'reward_coins_only') return { text: code === 'insufficient' ? 'Yetersiz jeton. Jeton yükleyip tekrar dene.' : e.message, coins: true };
-    return { text: e.message, coins: false };
+    const price = api.movedPrice(e);
+    return { text: e.message, coins: false, ...(price !== undefined && { price }) };
   }
   return { text: 'Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.', coins: false };
 }
