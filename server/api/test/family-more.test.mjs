@@ -62,6 +62,30 @@ describe('Aile görevleri ve sandıklar', () => {
     assert.equal((await call('POST', '/api/family/checkin', {}, stranger.session))[0], 403);
   });
 
+  test('sohbet görevi bu haftanın satırlarını dizinden okur, ailenin eski sohbetini taramaz', async () => {
+    const { family, lead } = await familyOf('Uzun Sohbet');
+    // A long history: lines from earlier weeks, which this week's count never needs.
+    await h.sql.query(
+      "INSERT INTO family_messages (family_id, author, body, created_at) SELECT $1, $2, 'Eski satır', now() - interval '20 days' - g * interval '1 minute' FROM generate_series(1, 3000) g",
+      [family.id, lead.user.id],
+    );
+    await ok(call('POST', '/api/family/chat', { text: 'Bu haftanın satırı' }, lead.session), 'sohbet');
+    assert.equal(task(await overview(lead.session), 'k-chat').progress, 1, 'yalnız bu haftanın satırları sayılır');
+    // The overview's count (family-more.mjs weekProgress) as the API sends it: by the family's lines since the week
+    // began, from an index, not by walking every line the family ever wrote.
+    await h.sql.query('ANALYZE family_messages');
+    const c = await h.sql.connect();
+    try {
+      await c.query('SET enable_seqscan = off');
+      const week = "(date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')";
+      const sql = `SELECT author AS u, (created_at AT TIME ZONE 'Europe/Istanbul')::date AS d, count(*) AS n FROM family_messages WHERE family_id = $1 AND created_at >= ${week} GROUP BY 1, 2`;
+      const plan = (await c.query(`EXPLAIN ${sql}`, [family.id])).rows.map((r) => r['QUERY PLAN']).join('\n');
+      assert.match(plan, /family_messages_family_time/, plan);
+    } finally {
+      c.release();
+    }
+  });
+
   test('aile sohbetinden hediye: yalnızca aileden birine, sohbette görünür, Gelir ayrı sayar', async () => {
     const { lead, member } = await familyOf('Hediye');
     await topUp(member.session, 5000);
