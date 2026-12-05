@@ -134,11 +134,16 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
     });
   }
 
-  /** Stops the API and starts it again on the same database, as a deploy does in the middle of things. */
-  h.restart = async () => {
+  /** Stops the API (the reset job runs with it stopped: reset-data.mjs); h.restart() starts it again. */
+  h.stop = async () => {
+    if (h.api.exitCode !== null || h.api.signalCode !== null) return;
     const exited = new Promise((r) => h.api.once('exit', r));
     h.api.kill();
     await exited;
+  };
+  /** Stops the API and starts it again on the same database, as a deploy does in the middle of things. */
+  h.restart = async () => {
+    await h.stop();
     await run();
   };
 
