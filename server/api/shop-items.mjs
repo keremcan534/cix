@@ -417,8 +417,10 @@ export const seatItem = (id) => {
  * row before it looks for owners, so it waits for this purchase and refunds it with the others; a purchase after it
  * finds the item gone. NOWAIT: while the delete (or a save) holds the row, the purchase is refused at once with
  * nothing taken, instead of waiting on the row while it holds an account the delete may lock next (a deadlock). KEY
- * SHARE: a plain UPDATE of the row (the measuring, a finished video) doesn't refuse it. The app's own items are never
- * deleted: no look.
+ * SHARE: a plain UPDATE of the row (the measuring, the video job's claim, the sort) doesn't refuse it. A row lock
+ * does, for that moment and with nothing taken: the panel's save, reset or delete, and an entry effect's video job
+ * when it puts a finished video in effect or gives up on one (custom-gifts.mjs convertJob and its stuck-job sweep lock
+ * the row FOR UPDATE for a few milliseconds). The app's own items are never deleted: no look.
  */
 export async function holdShopItem(c, sku) {
   if (typeof sku !== 'string' || !OWN_ID.test(sku)) return true;

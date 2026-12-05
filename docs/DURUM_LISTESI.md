@@ -189,7 +189,8 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - 18 yeni ses dalgası (28 Kasım 2026) mağazada: 4'ü her APK'da (eskide sade), 14'ü yeni APK'da. Liste: [`MAGAZA_YONETIMI.md`](MAGAZA_YONETIMI.md).
   - Yeni APK dalgaları Skia ile çizer: neon, parlama, alev, ışık perdeleri, şimşek; sese göre oynar. "Efektleri kapat" açıkken sade halka.
   - Resimli çerçeve takan konuşunca dalga çerçevenin iç boşluğunda, fotoğrafın kenarında görünür (önceden çerçevenin arkasında kalıp görünmüyordu).
-- **Eski APK'lar:** kendi mağazasını gösterir; değişen eşyayı alamaz ("uygulamayı güncelle"), yeni eşyaları görmez.
+  - Ücretsiz eşya (5 Aralık 2026): panelde fiyatı 0 olan eşya, süre paketi ve koltuk rengi "Ücretsiz" yazar, "Ücretsiz al" ile jeton düşmeden verilir (önceden telefon bunları atıyordu: mağazada da, sahibinin üstünde de görünmüyordu).
+- **Eski APK'lar:** kendi mağazasını gösterir; değişen eşyayı alamaz ("uygulamayı güncelle"), yeni eşyaları görmez. Ücretsiz (fiyatı 0) eşyayı ve koltuk rengini satmaz ama sahibinin üstünde çizer; ücretsiz süre paketini hiç görmez (eşyanın diğer süreleri satılır).
 - Ayrıntı: [`MAGAZA_YONETIMI.md`](MAGAZA_YONETIMI.md).
 
 ## Çarşı ve Çantam (yeni APK)
