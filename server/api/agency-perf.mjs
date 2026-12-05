@@ -33,11 +33,11 @@ async function metrics(c, s, asOf, from) {
   const idleFrom = new Date(asOf.getTime() - s.suspension_policy.inactive_days * 86400e3);
   const r = await c.query(
     `SELECT a.id, a.parent_id, a.level, a.tier, a.status, a.tier_hold_until, a.ops_score, a.name, a.created_at,
-       (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.agency_id = a.id AND k.occurred_at >= $2 AND k.occurred_at < $1) AS volume,
-       (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.agency_id = a.id AND k.occurred_at >= $3 AND k.occurred_at < $2) AS prev_volume,
-       (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.agency_id = a.id AND k.occurred_at >= $4 AND k.occurred_at < $1) AS last_month,
-       (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.chain @> ARRAY[a.id] AND k.occurred_at >= $2 AND k.occurred_at < $1) AS org_volume,
-       (SELECT count(DISTINCT k.streamer_id) FROM agency_commissions k WHERE k.agency_id = a.id AND k.occurred_at >= $2 AND k.occurred_at < $1 AND k.base_diamonds > 0) AS earners,
+       (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at >= $2 AND k.occurred_at < $1) AS volume,
+       (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at >= $3 AND k.occurred_at < $2) AS prev_volume,
+       (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at >= $4 AND k.occurred_at < $1) AS last_month,
+       (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.chain @> ARRAY[a.id] AND k.occurred_at >= $2 AND k.occurred_at < $1) AS org_volume,
+       (SELECT count(DISTINCT k.streamer_id) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at >= $2 AND k.occurred_at < $1 AND k.base_diamonds > 0) AS earners,
        (SELECT count(*) FROM agency_streamers m JOIN users u ON u.id = m.streamer_id
          WHERE m.agency_id = a.id AND m.joined_at <= $1 AND (m.ended_at IS NULL OR m.ended_at > $1) AND m.contract = 'approved'
            AND ($6 = false OR u.phone IS NOT NULL)
@@ -49,7 +49,7 @@ async function metrics(c, s, asOf, from) {
        (SELECT count(*) FROM agency_streamers m WHERE m.agency_id = a.id AND m.joined_at >= $2 AND m.joined_at < $1 AND m.method <> 'transfer'
            AND EXISTS (SELECT 1 FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.occurred_at >= m.joined_at AND e.occurred_at < $1 AND e.diamonds > 0)) AS acquired,
        (SELECT coalesce(sum(v.points), 0) FROM agency_violations v WHERE v.agency_id = a.id AND v.created_at >= $2 AND v.created_at < $1) AS violation_points,
-       (SELECT EXISTS (SELECT 1 FROM agency_commissions k WHERE k.agency_id = a.id AND k.occurred_at >= $7 AND k.occurred_at < $1)) AS recent_income
+       (SELECT EXISTS (SELECT 1 FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at >= $7 AND k.occurred_at < $1)) AS recent_income
      FROM agencies a
     WHERE a.status IN ('approved', 'suspended') AND a.approved_at IS NOT NULL AND a.approved_at <= $1`,
     [asOf, from, prevFrom, lastMonth, activeFrom, p.require_verified, idleFrom],

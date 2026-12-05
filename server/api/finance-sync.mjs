@@ -84,6 +84,7 @@
 // Outbox → panel (queueEvent):
 //   withdrawal marked paid         → payout `withdrawal-<id>` (publisher, the TL sent, its diamonds)
 //   agency payout marked paid      → payout `agency-payout-<id>` (agency, the TL sent, its diamonds)
+//   streamer brought back to her earlier agency (agency-admin.mjs reclaim) → agency_move `agency-reclaim-<id>`
 //   store subscription period      → purchase `vip-<google|apple>-<order>` (no coins; Seviye ayarları' price, or the
 //                                    App Store's charged one); its Google refund → refund or chargeback of that sale
 import { HttpError, auth, db, env } from './core.mjs';
@@ -532,6 +533,20 @@ export const agencyPayout = (p) => ({
 });
 
 /** The key of a store subscription period's sale: one per store order (each renewal is a new order). */
+/**
+ * A streamer brought back to her earlier agency (agency-admin.mjs POST reclaim): the panel moves the agency and BD
+ * shares of her gifts and paid minutes since `since` from agency `fromId` to agency `toId`; her earning stays.
+ */
+export const agencyMove = ({ id, streamerId, fromId, toId, since, at }) => ({
+  type: 'agency_move',
+  idempotency_key: `agency-reclaim-${id}`,
+  occurred_at: new Date(at).toISOString(),
+  publisher_ref: streamerId,
+  from_agency_ref: fromId,
+  agency_ref: toId,
+  since: new Date(since).toISOString(),
+});
+
 export const subscriptionKey = (platform, orderId) => `vip-${STORE[platform]}-${orderId}`;
 
 /**

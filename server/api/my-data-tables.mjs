@@ -80,6 +80,7 @@ export const NOT_EXPORTED = {
   agency_tier_history: 'an agency’s own records',
   agency_transitions: 'an agency’s own records',
   agency_violations: 'an agency’s own records',
+  agency_reclaims: 'an agency’s own records (a streamer the centre brought back to her earlier agency)',
   bd_assignments: 'an agency’s own records',
   bd_ledger: 'an agency’s own records',
   agency_assistant_shares: 'an agency’s own records (the owner sets them; the assistant’s copy shows the share)',

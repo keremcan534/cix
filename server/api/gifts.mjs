@@ -95,7 +95,7 @@ async function readBoard(board, period, n) {
     const r = await db.query(
       `SELECT a.id, a.name, o.avatar_url, sum(c.base_diamonds) AS score
          FROM agency_commissions c JOIN agencies a ON a.id = c.agency_id LEFT JOIN users o ON o.id = a.owner_id
-        WHERE c.occurred_at >= ${SINCE} AND a.status = 'approved'
+        WHERE c.reclaimed_at IS NULL AND c.occurred_at >= ${SINCE} AND a.status = 'approved'
         GROUP BY a.id, a.name, o.avatar_url HAVING sum(c.base_diamonds) > 0 ORDER BY score DESC, a.id LIMIT $2`,
       [period, n],
     );
