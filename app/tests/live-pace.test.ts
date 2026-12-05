@@ -6,8 +6,11 @@ import assert from 'node:assert/strict';
 
 import {
   CALL_DOWN_MS,
+  FOLLOW_READ_GAP_MS,
   PROFILE_GIFT_GAP_MS,
   SYNC_CHECK_MS,
+  SYNC_DROPS_MS,
+  SYNC_SLOW_MS,
   callCheckMs,
   callReadDue,
   coalesce,
@@ -111,6 +114,82 @@ describe('LiveSync okuma sıklığı', () => {
     assert.equal(jitter(10_000, 0.5), 10_000);
     assert.equal(jitter(10_000, 0.999999), 13_000);
     assert.equal(jitter(10_000, 5), 13_000);
+  });
+});
+
+/**
+ * LiveSync over `ms` of fake time with a live-line event every `eventMs` (0: none): each event starts a run, as the
+ * timer does when due. Returns the runs and when the slower read `ms` (SYNC_SLOW_MS or SYNC_DROPS_MS) ran.
+ */
+function slowReads(state: (t: number) => SyncState, ms: number, eventMs: number, gap = SYNC_SLOW_MS) {
+  const pace = syncPacer(() => 0.5);
+  let runs = 0;
+  const reads: number[] = [];
+  const run = (t: number) => {
+    pace.ran(t, state(t));
+    runs++;
+    if (pace.slow(t, state(t), 'followers', gap)) reads.push(t);
+  };
+  run(0);
+  for (let t = 1_000; t <= ms; t += 1_000) {
+    if (eventMs && t % eventMs === 0) run(t);
+    else if (t % SYNC_CHECK_MS === 0 && pace.due(t, state(t))) run(t);
+  }
+  return { runs, reads };
+}
+
+describe('LiveSync yavaş okumaları (kazanç, rütbe, takipçiler, davetler)', () => {
+  const open = () => ({ active: true, lineOpen: true });
+  test('sohbet eden telefon (3 sn de bir olay) 10 dakikada 3 kez okur; önce her 4 olayda bir (51)', () => {
+    const { runs, reads } = slowReads(open, 10 * MIN, 3_000);
+    // Before: every fourth run, whatever started it.
+    assert.equal(Math.ceil(runs / 4), 51);
+    assert.deepEqual(reads, [0, 4 * MIN, 8 * MIN]);
+  });
+
+  test('boştaki telefon eskisi gibi: hat açıkken ve arka planda ~4 dakikada bir', () => {
+    for (const s of [open, () => ({ active: false, lineOpen: false })]) {
+      const { runs, reads } = slowReads(s, 20 * MIN, 0);
+      const before = Math.ceil(runs / 4);
+      assert.ok(reads.length <= before, `${reads.length} > ${before}`);
+      assert.ok(reads.length >= 4, `${reads}`);
+      assert.ok(reads.slice(1).every((t, i) => t - reads[i] >= SYNC_SLOW_MS - 500), `${reads}`);
+    }
+  });
+
+  test('hat uygulamada düşükken (olay gelmez) daha sık: ~2 dakikada bir', () => {
+    const { reads } = slowReads(() => ({ active: true, lineOpen: false }), 20 * MIN, 0);
+    assert.ok(reads.length >= 8 && reads.length <= 11, `${reads.length}`);
+    assert.ok(reads.slice(1).every((t, i) => t - reads[i] >= SYNC_SLOW_MS / 2 - 500), `${reads}`);
+  });
+
+  test('olay ya da uygulamaya dönüş hemen okutur; sayaç oradan başlar', () => {
+    const pace = syncPacer(() => 0.5);
+    const s = open();
+    assert.equal(pace.slow(0, s, 'invites', SYNC_SLOW_MS), true);
+    assert.equal(pace.slow(MIN, s, 'invites', SYNC_SLOW_MS), false);
+    assert.equal(pace.slow(MIN, s, 'invites', SYNC_SLOW_MS, true), true, 'davet olayı');
+    assert.equal(pace.slow(4 * MIN, s, 'invites', SYNC_SLOW_MS), false, 'sayaç olaydan başladı');
+    assert.equal(pace.slow(5 * MIN, s, 'invites', SYNC_SLOW_MS), true);
+    assert.equal(pace.slow(5 * MIN, s, 'rank', SYNC_SLOW_MS), true, 'her okuma kendi sayacında');
+  });
+
+  test('seviye düşüşleri 16 dakikada bir (önce 16 çalışmada bir)', () => {
+    const { reads } = slowReads(open, 40 * MIN, 3_000, SYNC_DROPS_MS);
+    assert.deepEqual(reads, [0, 16 * MIN, 32 * MIN]);
+  });
+
+  test('her saniye takip gelse de takipçi listesi 10 saniyede en fazla bir kez okunur; sonuncusu kaçmaz', () => {
+    const { clock, advance } = fakeClock();
+    const reads: number[] = [];
+    const ask = coalesce(() => reads.push(clock.now()), FOLLOW_READ_GAP_MS, clock);
+    for (let t = 0; t <= 60_000; t += 1_000) {
+      advance(t);
+      ask();
+    }
+    advance(80_000);
+    // 61 follows, 8 reads; the one at 60 s (just as a read went) is read once more when the gap ends.
+    assert.deepEqual(reads, [0, 10_000, 20_000, 30_000, 40_000, 50_000, 60_000, 70_000]);
   });
 });
 

@@ -17,6 +17,16 @@ export const SYNC_BACKGROUND_MS = 60_000;
 export const SYNC_DOWN_MS = [3_000, 6_000, 12_000, 30_000] as const;
 /** The timer looks this often whether a run is due (a look costs nothing; only a run reads). */
 export const SYNC_CHECK_MS = 3_000;
+/**
+ * LiveSync's slower reads (Gelir's locks, the Rütbe, new followers, room invites) by the clock: about every fourth wait
+ * of the timer with the line open or in the background. The live line starts a run for each event, so counting runs
+ * read them every few messages in a busy chat; each of them has its own event (a follow, an invite, a diamond).
+ */
+export const SYNC_SLOW_MS = 4 * 60_000;
+/** My level drops (the line tells of a new one at once). */
+export const SYNC_DROPS_MS = 16 * 60_000;
+/** A follow on the line reads my followers at most this often (a popular account can gain one every second). */
+export const FOLLOW_READ_GAP_MS = 10_000;
 
 export type SyncState = { active: boolean; lineOpen: boolean };
 
@@ -39,7 +49,19 @@ export function syncPacer(rand: () => number = Math.random) {
   let last = -Infinity;
   let downRuns = 0;
   let r = rand();
+  const slowAt = new Map<string, number>();
   return {
+    /**
+     * Whether the slower read `key` runs in this run: once `ms` went by since it last did (half as long while the line
+     * is down in the app: nothing tells of a follow or an invite then), or when `now` asks (an event, the app back).
+     * Counts it as run when it does.
+     */
+    slow(at: number, s: SyncState, key: string, ms: number, now = false) {
+      const wait = s.active && !s.lineOpen ? ms / 2 : ms;
+      if (!now && at - (slowAt.get(key) ?? -Infinity) < wait - 500) return false;
+      slowAt.set(key, at);
+      return true;
+    },
     ran(now: number, s: SyncState) {
       last = now;
       r = rand();
