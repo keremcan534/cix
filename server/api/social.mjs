@@ -15,9 +15,10 @@
 //   GET    /api/following · GET /api/followers            → { users }  (mine only; ?user= naming anyone else: 403)
 //   POST   /api/block   { to, block }                     → { blocked }
 //   GET    /api/blocks                                    → { users }
-//   POST   /api/report  { type, id, reason, note? }       → { reported: true, updated }
+//   POST   /api/report  { type, id, reason, note? }       → { reported: true, updated }  (of something that exists, else 404;
+//                                                                       10 a minute and 30 new in 24 hours a person: 429)
 //   POST   /api/contact/refusals { category, place }      → { counted: true, strikesLeft?, muted?, until? }  (a refusal the app made on its own)
-import { HttpError, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, profileOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
+import { HttpError, UUID, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, limit, profileOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { CATEGORIES } from './contact-filter.mjs';
 import { assertRecentSignIn, withSignIn } from './auth.mjs';
@@ -46,6 +47,22 @@ import { womanOk } from './woman-rule.mjs';
 /** The interests the app offers (app/src/data/mock.ts INTERESTS). */
 export const INTERESTS = ['🎤 Karaoke', '🎮 Oyun', '💬 Sohbet', '⚽ Spor', '✈️ Seyahat', '🎬 Film', '💃 Dans', '📚 Kitap', '🎧 Müzik', '☕ Kahve'];
 const REPORT_TYPES = ['user', 'room', 'message', 'moment', 'comment', 'family'];
+/**
+ * What a report can be of: the shape of its id, the row that must exist (an account not deleted; a room, message,
+ * Anlar post or comment or family while its row is kept, closed or taken down too) and what the refusal calls it.
+ */
+const SERIAL = /^\d{1,18}$/;
+const REPORT_TARGETS = {
+  user: { shape: UUID, sql: 'SELECT 1 FROM users WHERE id = $1::uuid AND deleted_at IS NULL', what: 'hesap' },
+  room: { shape: UUID, sql: 'SELECT 1 FROM rooms WHERE id = $1::uuid', what: 'oda' },
+  message: { shape: SERIAL, sql: 'SELECT 1 FROM messages WHERE id = $1::bigint', what: 'mesaj' },
+  moment: { shape: SERIAL, sql: 'SELECT 1 FROM moments WHERE id = $1::bigint', what: 'an' },
+  comment: { shape: SERIAL, sql: 'SELECT 1 FROM moment_comments WHERE id = $1::bigint', what: 'yorum' },
+  family: { shape: SERIAL, sql: 'SELECT 1 FROM families WHERE id = $1::bigint', what: 'aile' },
+};
+/** Reports one person may send: a minute's (repeats too), and new ones in 24 hours (any status; a repeat isn't new). */
+const REPORTS_PER_MINUTE = 10;
+const REPORTS_PER_DAY = 30;
 const MIN_AGE = 18;
 /**
  * Where the app refuses contact details on its own, named like the server's places ('room.chat', 'moment.post',
@@ -695,11 +712,28 @@ export const socialRoutes = {
 
   async 'POST /api/report'(req) {
     const me = await auth(req);
+    // One account can't fill the moderators' queue (audit, Dec 2026: made-up ids in a loop made thousands of open
+    // reports a minute, and real reports waited behind them until staff dismissed every one by hand).
+    limit(`report:${me.id}`, REPORTS_PER_MINUTE, 'Çok fazla şikâyet gönderdin; bir dakika bekleyip tekrar dene');
     const b = await readJson(req);
     if (!REPORT_TYPES.includes(b.type)) throw new HttpError(400, 'Geçersiz şikâyet türü');
     if (typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(b.id)) throw new HttpError(400, 'Geçersiz hedef');
     const reason = text(b.reason, 1, 60, 'Sebep');
     const note = b.note === undefined ? '' : text(b.note, 0, 500, 'Not');
+    const target = REPORT_TARGETS[b.type];
+    if (!target.shape.test(b.id) || !(await db.query(target.sql, [b.id])).rowCount) {
+      throw new HttpError(404, `Şikâyet ettiğin ${target.what} bulunamadı, silinmiş olabilir. Sayfayı yenileyip tekrar dene.`);
+    }
+    // A repeat of a report still open only updates it (below), so only a new one counts against the day's reports.
+    const repeat = await db.query("SELECT 1 FROM reports WHERE reporter = $1 AND target_type = $2 AND target_id = $3 AND status = 'open'", [me.id, b.type, b.id]);
+    if (!repeat.rowCount) {
+      const day = await db.query("SELECT count(*)::int AS n FROM reports WHERE reporter = $1 AND created_at > now() - interval '24 hours'", [me.id]);
+      if (day.rows[0].n >= REPORTS_PER_DAY) {
+        throw Object.assign(new HttpError(429, `Bir günde en fazla ${REPORTS_PER_DAY} şikâyet gönderebilirsin. Yarın tekrar dene; acil bir durum varsa Destek merkezinden bize yaz.`), {
+          extra: { code: 'reports_day' },
+        });
+      }
+    }
     // One open report per person and target (reports_open_once): reporting it again while it is open keeps the
     // newer reason (and note, if one is given) instead of dropping it. updated: it was such a repeat.
     const r = await db.query(
