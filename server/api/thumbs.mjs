@@ -108,12 +108,24 @@ async function make(key, file) {
 /** The folder keeps at most this many small pictures (about 15 KB each); the ones made longest ago go first. */
 const KEEP = 20_000;
 const PRUNE_EVERY = 500;
+/** A small copy (fileOf), and the two files of one being made (make: the stored file, Pillow's output). Only these
+ *  names are ever removed here: THUMBS_DIR is a setting, and a folder named in it by mistake keeps its own files. */
+const COPY = /^[0-9a-f]{64}\.webp$/;
+const WORK = /^[0-9a-f]{64}\.webp\.[0-9a-f]{12}\.(src|webp)$/;
+/** A copy being made is a read and at most a 20 s conversion old. One older was left by a process stopped mid-copy (a
+ *  deploy gives 15 s and doesn't wait for conversions); in THUMBS_DIR it would stay, up to 10 MB a file, for good. */
+const LEFTOVER_MS = 60 * 60_000;
 let made = 0;
 async function prune() {
   try {
     const names = await fs.promises.readdir(DIR);
-    if (names.length <= KEEP) return;
-    const all = await Promise.all(names.map(async (n) => ({ n, at: (await fs.promises.stat(path.join(DIR, n)).catch(() => null))?.mtimeMs ?? 0 })));
+    const aged = (list) => Promise.all(list.map(async (n) => ({ n, at: (await fs.promises.stat(path.join(DIR, n)).catch(() => null))?.mtimeMs ?? 0 })));
+    for (const { n, at } of await aged(names.filter((n) => WORK.test(n)))) {
+      if (Date.now() - at > LEFTOVER_MS) await fs.promises.rm(path.join(DIR, n), { force: true });
+    }
+    const copies = names.filter((n) => COPY.test(n));
+    if (copies.length <= KEEP) return;
+    const all = await aged(copies);
     all.sort((a, b) => a.at - b.at);
     for (const { n } of all.slice(0, all.length - KEEP)) await fs.promises.rm(path.join(DIR, n), { force: true });
   } catch (e) {
@@ -124,6 +136,10 @@ async function prune() {
 // Kept across deploys: a change to what tools/thumb.py makes needs a new name here, or the old copies stay.
 const fileOf = (key) => path.join(DIR, `${crypto.createHash('sha256').update(`${THUMB_PX}:${key}`).digest('hex')}.webp`);
 // A photo its owner removed, or a deleted account's: its small copy goes too (one being made just then as well).
+// Only a process running this code removes copies in THUMBS_DIR. The deploy's own rollback runs the image that ran
+// before it, which has this code once this has been deployed (and before, the volume is new and empty). Code without
+// THUMBS_DIR brought back by hand would leave there the copies of photos deleted meanwhile, served again once this
+// returns: empty the volume (docker volume rm similar_thumbs) before bringing this back.
 onFilesRemoved(async (keys) => {
   for (const key of keys.filter(isThumbKey)) {
     await making.get(key)?.catch(() => {});
@@ -151,8 +167,8 @@ async function thumbFile(key) {
     });
     making.set(key, job);
   }
-  // A photo a screen waits for goes out whole when its small copy isn't ready soon (after a deploy the folder is empty and
-  // a list asks for dozens at once); the copy is there for the next one.
+  // A photo a screen waits for goes out whole when its small copy isn't ready soon (a photo nobody asked for small yet:
+  // a new upload, a list of them at once, or every one on a new volume); the copy is there for the next one.
   const done = photo ? await Promise.race([job, sleep(WAIT_MS, LATE, { ref: false })]) : await job;
   return done === true ? file : null;
 }

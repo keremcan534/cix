@@ -5,6 +5,7 @@
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -54,6 +55,15 @@ after(() => bucket.close());
 // The small copies' folder as compose.yaml gives it (a volume a deploy doesn't empty): this file's own.
 const THUMBS = fs.mkdtempSync(path.join(os.tmpdir(), 'thumbs-test-'));
 after(() => fs.rmSync(THUMBS, { recursive: true, force: true }));
+// The folder outlives the API: what an API stopped mid-copy left there two hours ago (thumbs.mjs make's work files),
+// which the next API's first copy clears; and what it keeps: an old copy, a copy being made now, a file not its own.
+const hex = (n) => crypto.randomBytes(n).toString('hex');
+const LEFT = [`${hex(32)}.webp.${hex(6)}.src`, `${hex(32)}.webp.${hex(6)}.webp`];
+const OLD_COPY = `${hex(32)}.webp`;
+const KEPT = [OLD_COPY, `${hex(32)}.webp.${hex(6)}.src`, 'notlar.txt'];
+for (const n of [...LEFT, ...KEPT]) fs.writeFileSync(path.join(THUMBS, n), 'x');
+const twoHoursAgo = new Date(Date.now() - 2 * 3600_000);
+for (const n of [...LEFT, OLD_COPY, 'notlar.txt']) fs.utimesSync(path.join(THUMBS, n), twoHoursAgo, twoHoursAgo);
 const h = startApi({ S3_ENDPOINT: `http://127.0.0.1:${S3_PORT}`, S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: CDN, UPLOAD_VERIFY: '1', PUBLIC_URL: 'self', RATE_FILES: '100000', THUMBS_DIR: THUMBS });
 const { call, signUp } = h;
 const q = (s, p) => h.sql.query(s, p);
@@ -178,7 +188,11 @@ describe('Dosyalar bu sunucudan açılır', () => {
     assert.deepEqual(Buffer.from(await broken.arrayBuffer()), PHOTO);
     assert.equal(broken.headers.get('cache-control'), 'public, max-age=600');
     // Kept in THUMBS_DIR, where a deploy doesn't empty it.
-    assert.ok(fs.readdirSync(THUMBS).some((n) => n.endsWith('.webp')), 'küçük kopya THUMBS_DIR klasöründe');
+    assert.ok(fs.readdirSync(THUMBS).some((n) => /^[0-9a-f]{64}\.webp$/.test(n) && n !== OLD_COPY), 'küçük kopya THUMBS_DIR klasöründe');
+    // This API's first copy cleared what a stopped one left mid-copy, and nothing else.
+    for (let i = 0; i < 50 && LEFT.some((n) => fs.existsSync(path.join(THUMBS, n))); i++) await new Promise((r) => setTimeout(r, 100));
+    for (const n of LEFT) assert.ok(!fs.existsSync(path.join(THUMBS, n)), `yarım kalan iş dosyası silinmedi: ${n}`);
+    for (const n of KEPT) assert.ok(fs.existsSync(path.join(THUMBS, n)), `silinmemesi gereken dosya silindi: ${n}`);
     // Replaced: the old photo and its small copy are gone (both addresses 404).
     await ok(call('PATCH', '/api/me', { avatarUrl: url }, a.session), 'kaydet');
     await ok(call('PATCH', '/api/me', { avatarUrl: await upload(a) }, a.session), 'değiştir');
