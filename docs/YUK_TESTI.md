@@ -234,6 +234,27 @@ her aşama 60 saniye; Postgres'in kendi sayaçları ve işlemci süresi).
   `liveBan`). Aynı denemede 5–12 sayfa, 0,1–0,2 ms; ceza sayısı arttıkça da artmıyor. Cevap aynı, uygulamada değişen
   bir şey yok.
 
+## Anlar › Önerilen (5 Aralık 2026)
+
+- **Bulunan:** Uygulama Anlar'ı Önerilen sekmesinde açıyor. Bu sekme her açılışta, her okuyan için son 7 günün bütün
+  anlarının beğeni ve yorumlarını baştan sayıyordu. Tablo her gün büyüdüğü için iş de büyüyordu.
+- **Yapılan:** Sıra herkes için bir kez hesaplanıyor ve Sıralama panoları gibi 30 saniye saklanıyor
+  (`RANKINGS_CACHE_MS`, `server/api/moments.mjs`). Her okuyan bu sıradan kendi sayfasını alıyor; engeli, silinen an ve
+  banlanan yazar o anda düşüyor. Son 7 günün anları için bir dizin eklendi (göç 223).
+- Bir beğeni, yorum ya da yeni an Önerilen'in sırasına en geç 30 saniyede yansır; kartlardaki sayılar her açılışta
+  güncel.
+
+Ölçüm: deneme verisi (300 bin an, son 7 günde 17,5 bin; 1,5 milyon beğeni, 150 bin yorum), bu makinede, makine başka
+işlerle çok yüklüyken. Rakamlar o yüzden yüksek; önce ile sonra arasındaki fark doğru.
+
+| Aynı veri | Önce | Sonra |
+| --- | --- | --- |
+| Önerilen açılışı, bütün istek (yarısı) | 2,8 sn | 0,08 sn |
+| Önerilen, bir konu seçili (yarısı) | 2,6 sn | 0,03 sn |
+| Veritabanında okuyan başına iş | 1,2–2,3 sn (Postgres'in derleyicisi açıkken 3–5 sn) | ~2 ms |
+| Sıralamanın kendisi (30 saniyede bir, konu başına) | her açılışta | 0,2–0,9 sn |
+| Karşılaştırma: Son sekmesi | 0,03 sn | 0,03 sn |
+
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**
@@ -248,6 +269,8 @@ her aşama 60 saniye; Postgres'in kendi sayaçları ve işlemci süresi).
   taşınır ([`DENETIM.md`](DENETIM.md) Kritik 2).
 - **Sıralamanın günlük toplamı (Claude):** Ayda milyonlarca hediye olunca, sıralama tek tek hediyelerden değil, günlük
   toplamlardan okunmalı.
+- **Anlar'ın sayaçları (Claude):** Haftada on binlerce an olunca Önerilen'in 30 saniyelik sıralaması da pahalanır
+  (17,5 bin anda 0,2–0,9 sn). O zaman her anın beğeni ve yorum sayısı kendi satırında tutulmalı.
 - **Hız sınırları:**
   - IP başına dakikada 600 istek ve 20 giriş sınırı var.
   - Aynı internet bağlantısını paylaşan kişiler (yurt, kafe, bazı mobil operatörler) birlikte sayılır. Bu sınır
