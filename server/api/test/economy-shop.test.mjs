@@ -525,14 +525,15 @@ describe('Yönetici araçları', () => {
 });
 
 describe('Kapatma ve gizleme', () => {
-  test('shop kapalı: alım ve eski harcama 503 { error }; ekonomi, giyme ve görünüm açık', async () => {
+  test('shop kapalı: alım ve eski harcama 503 { error, code: feature_off, feature }; ekonomi, giyme ve görünüm açık', async () => {
     const u = await person('Kapalıda', 1000);
     await ok(buy(u.session, 'fr-neon', 150));
     await setLive({ features_off: ['shop'] });
     try {
       for (const [st, j] of [await buy(u.session, 'bb-candy', 120), await spend(u.session, 120, 'Mağaza: Şeker')]) {
         assert.equal(st, 503);
-        assert.deepEqual(Object.keys(j), ['error']);
+        // `error` as before (what an older app shows); the code tells a newer one nothing went through.
+        assert.deepEqual(j, { error: 'Bu özellik geçici olarak kapalı', code: 'feature_off', feature: 'shop' });
       }
       await economy(u.session);
       await ok(equip(u.session, 'frame', 'fr-neon'));

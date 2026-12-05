@@ -100,9 +100,13 @@ const off = (name) => ENV_OFF.has(name) || live().featuresOff.has(name);
 
 export const isOn = (name) => !off(name);
 
-/** Inside a handler: a 503 with the Turkish message when `name` is switched off. */
+/**
+ * Inside a handler: a 503 with the Turkish message when `name` is switched off. The body also names it (`code:
+ * 'feature_off'`, `feature`; added Dec 2026, an older app reads only `error`): a 503 is otherwise a lost answer to the
+ * app (the request may have gone through), and this one is refused before anything ran.
+ */
 export function assertOn(name) {
-  if (off(name)) throw Object.assign(new HttpError(503, OFF_MESSAGE), { feature: name });
+  if (off(name)) throw Object.assign(new HttpError(503, OFF_MESSAGE), { feature: name, extra: { code: 'feature_off', feature: name } });
 }
 
 /** Called by the request handler before every route: refuses the routes of a switched-off feature. */

@@ -39,6 +39,8 @@ import { dropSettled, mergeOwned, ownedExtrasOf, sameSet, type Pending } from '@
 import { seedsDemoHost } from '@/lib/host-center';
 import { paysOnPhone } from '@/lib/task-center';
 import { fanClubOn, purchaseWait } from '@/lib/demo-only';
+import { featureOff } from '@/lib/remote-control';
+import { offMessage } from '@/lib/remote-config';
 import { charmLevelFor, nobleChanged, nobleTiersOf, svipLevelFor, wealthLevelFor } from '@/lib/levels-live-core';
 import { currentLevels, useLevels } from '@/lib/live/levels-live';
 import { forgetSeen, hideDms, markLiveRead } from '@/lib/live/messages';
@@ -783,6 +785,11 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
    * null. Nothing could reach the server yet, so the item would open on this phone only.
    */
   const purchaseBlock = () => purchaseWait(liveMode(), !!(myServerId() && serverBalRef.current));
+  /**
+   * Live, Mağaza switched off (Canlı ayarlar › Kapalı özellikler, or the emergency money stop): the server refuses every
+   * shop buy and spend (features.mjs 'shop'), so none is taken here first; the reason, else null.
+   */
+  const shopBlock = () => (liveMode() && featureOff('shop') ? offMessage('shop') : null);
   /** Takes `n` coins here and mirrors it on the server: api.spend, or `mirror` (a shop buy at the shown price). */
   const spend = (n: number, reason = 'Harcama', mirror?: () => void) => {
     if (coinsRef.current < n || purchaseBlock()) return false;
@@ -962,7 +969,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       if (item.retired) return 'Bu ürün artık satışta değil';
       if (inventory.has(id)) return 'Zaten sahipsin';
       if (item.minVip && vipLevel < item.minVip) return `Bu ürün VIP ${item.minVip} ve üzeri için`;
-      const wait = purchaseBlock();
+      const wait = shopBlock() ?? purchaseBlock();
       if (wait) return wait;
       const was = { equipped: equipped[item.kind] };
       // A frame, entry effect, bubble or wave of the server's shop: bought at the price and days shown (POST
@@ -1029,7 +1036,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       if (!pack) return 'Paket bulunamadı';
       if (emojiPacks.has(id)) return 'Zaten sahipsin';
       if (pack.minVip && vipLevel < pack.minVip) return `VIP ${pack.minVip} ile açılır`;
-      const wait = pack.price > 0 ? purchaseBlock() : null;
+      const wait = pack.price > 0 ? (shopBlock() ?? purchaseBlock()) : null;
       if (wait) return wait;
       // Live mode: open while the server's answer is on its way; then Çantam read again says if it is mine.
       // The pending mark stays until a read asked after the answer lists it or not (one already on its way doesn't).
@@ -1197,7 +1204,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const t = nobleTiersOf(lv).find((x) => x.tier === tier);
       const plan = t?.plans.find((p) => p.days === (days ?? t.days));
       if (!t || !plan) return false;
-      const wait = purchaseBlock();
+      const wait = shopBlock() ?? purchaseBlock();
       if (wait) {
         showAlert('Rütbe alınamadı', wait);
         return false;
@@ -1473,7 +1480,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const a = animById(animationId);
       if (!a || a.display_type !== 'mic_effect' || !isLive(a)) return 'Bu efekt şu an satışta değil.';
       if (!ownedAnims.has(animationId)) {
-        const wait = a.is_free ? null : purchaseBlock();
+        const wait = a.is_free ? null : (shopBlock() ?? purchaseBlock());
         if (wait) return wait;
         const reason = `Mikrofon efekti: ${a.name}`;
         const settled = () => {

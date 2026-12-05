@@ -22,6 +22,7 @@ import { giftById, liveRules, noteLiveRate, rateChangedMessage, refreshLiveCatal
 import { forgetRoomPasswords } from '@/lib/live/room-password';
 import { forgetRoomFollows, putRoomFollow } from '@/lib/room-follow';
 import { mayHaveLanded, replyOrder, unsureRefs } from '@/lib/live/requests';
+import { offFeatureOf, offMessage } from '@/lib/remote-config';
 import { keepRows, sameRoom, sameRow } from '@/lib/live/same-rows';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { noteMarksRefused, setLooksSelf } from '@/lib/live/looks';
@@ -158,7 +159,9 @@ export async function once<T>(key: string, run: (ref: string) => Promise<T>): Pr
     unsure.delete(key);
     return r;
   } catch (e) {
-    // 0: no answer; 502–504: the proxy lost the API's answer. Both may hide a request that went through.
+    // 0: no answer; 502–504: the proxy lost the API's answer. Both may hide a request that went through. A feature
+    // switched off (503 feature_off) is refused before the route checks the ref, so an earlier try of it may still have
+    // gone through: its ref is kept as well.
     if (e instanceof api.ApiError && mayHaveLanded(e.status)) unsure.set(key, ref);
     else unsure.delete(key);
     throw e;
@@ -291,10 +294,14 @@ export function liveShopBuy(sku: string, price: number, days: number | undefined
     .catch((e: unknown) => {
       if (e instanceof api.ApiError && e.status === 409 && (e.data.code === 'price_changed' || e.data.code === 'update_required')) void refreshLiveCatalog();
       refreshWallet().catch(() => {});
-      const unsure = e instanceof api.ApiError && mayHaveLanded(e.status);
-      refused(unsure ? UNSURE_BUY : e instanceof Error && e.message ? e.message : 'Satın alma tamamlanamadı; jetonun yerinde.', unsure);
+      const lost = e instanceof api.ApiError && mayHaveLanded(e.status);
+      // Mağaza switched off (Acil durum) since this phone last read the config: this try was refused before it ran, so
+      // the calm sentence, not "it may have gone through" (an earlier try whose answer was lost is still read back).
+      const off = e instanceof api.ApiError ? offFeatureOf(e.data) : null;
+      const unsure = lost && !off;
+      refused(unsure ? UNSURE_BUY : off ? offMessage(off) : e instanceof Error && e.message ? e.message : 'Satın alma tamamlanamadı; jetonun yerinde.', unsure);
       // Imported here: both read lib/live themselves.
-      if (unsure) {
+      if (lost) {
         void import('@/lib/live/bag').then((m) => m.refreshBag()).catch(() => {});
         void import('@/lib/live/rank').then((m) => m.refreshRank()).catch(() => {});
       }
