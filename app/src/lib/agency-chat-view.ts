@@ -41,6 +41,25 @@ export function memberStatus(m: Pick<AgencyChatMember, 'online' | 'room' | 'last
   return seen ? `Son görülme: ${seen}` : 'Çevrim dışı';
 }
 
+const idNum = (id: string) => Number(id) || 0;
+
+/**
+ * The lines shown and the ones just read or sent, once each, in the server's order (by id). A line someone wrote just
+ * before my own send comes with the next read, after mine: it goes above it, where it was written. A read that brought
+ * nothing new gives back `cur` itself, so the 4-second read redraws nothing.
+ */
+export function mergeMessages(cur: readonly AgencyChatMessage[], incoming: readonly AgencyChatMessage[]): AgencyChatMessage[] {
+  const have = new Set(cur.map((m) => m.id));
+  const fresh: AgencyChatMessage[] = [];
+  for (const m of incoming) {
+    if (have.has(m.id)) continue;
+    have.add(m.id);
+    fresh.push(m);
+  }
+  if (!fresh.length) return cur as AgencyChatMessage[];
+  return [...cur, ...fresh].sort((a, b) => idNum(a.id) - idNum(b.id));
+}
+
 /** In a room first, then online, then by who was here last; people who hide it at the end. */
 export function byPresence(a: AgencyChatMember, b: AgencyChatMember): number {
   const rank = (m: AgencyChatMember) => (m.room ? 0 : m.online === true ? 1 : m.online === false ? 2 : 3);
