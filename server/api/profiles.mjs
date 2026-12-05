@@ -25,7 +25,7 @@
 // (Keşfet's men-see-women rule, 1v1 matching and who pays there, the agency streamer rule) and stops it going out to
 // other people (core.mjs profileOf, moments, families). Everything here goes with the account (social.mjs
 // eraseAccount; the album files with media.mjs removeUserFiles). Someone who blocked me can't be read.
-import { HttpError, auth, db, env, int, limit, publicText, readJson, subActive, tx, userId } from './core.mjs';
+import { HttpError, anyId, auth, db, env, idsValue, int, limit, publicText, readJson, subActive, tx, userId } from './core.mjs';
 import { GIFTS } from './catalog.mjs';
 import { charmLevel, hasPerk, levelsRev, wealthLevel } from './levels.mjs';
 import { NOT_SUSPENDED, rankTierOf } from './rank-privileges.mjs';
@@ -116,8 +116,8 @@ async function hiddenOf(ids) {
     `SELECT x.user_id, x.hide_wealth, x.hide_charm, u.svip_xp, u.vip_sub_until,
             (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = x.user_id AND e.kind = 'noble' AND ${LIVE} AND ${NOT_SUSPENDED('x.user_id')}) AS noble
        FROM profile_extras x JOIN users u ON u.id = x.user_id
-      WHERE x.user_id = ANY($1::uuid[]) AND (x.hide_wealth OR x.hide_charm)`,
-    [ids],
+      WHERE ${anyId('x.user_id', 1, ids)} AND (x.hide_wealth OR x.hide_charm)`,
+    [idsValue(ids)],
   );
   const out = {};
   for (const x of r.rows) if (mayHideLevels(x, x.noble === null ? null : Number(x.noble))) out[x.user_id] = { wealth: x.hide_wealth, charm: x.hide_charm };

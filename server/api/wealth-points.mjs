@@ -87,11 +87,14 @@ const FOLD_MIN = 50;
 export async function levelPointsOf(c, ids) {
   const list = [...new Set(ids)].filter(Boolean).sort();
   if (!list.length) return new Map();
+  // One account (most reads): ARRAY[$1] tells the planner it is one row, so the prepared statement keeps one plan
+  // (core.mjs PreparingClient). With an array parameter it guesses ten rows and plans every call again (~0.8 ms).
+  const one = list.length === 1;
   const r = await c.query(
     `WITH t AS (
        SELECT i.id, p.upto, p.wealth, p.charm, p.refunded AS seen, p.rule,
               (SELECT count(*) FROM coin_lots k WHERE k.user_id = i.id AND k.refunded_by IS NOT NULL)::int AS refunded
-         FROM unnest($1::uuid[]) i(id) LEFT JOIN points_tally p ON p.user_id = i.id),
+         FROM unnest(${one ? 'ARRAY[$1::uuid]' : '$1::uuid[]'}) i(id) LEFT JOIN points_tally p ON p.user_id = i.id),
      b AS (
        SELECT id, refunded, coalesce(seen = refunded AND rule = $2, false) AS kept, seen IS NOT NULL AS saved, upto, wealth, charm
          FROM t)
@@ -110,7 +113,7 @@ export async function levelPointsOf(c, ids) {
                                            WHERE coalesce(p->>'channel', '') NOT IN (${PAID_SQL}) OR k.refunded_by IS NOT NULL), 0)) FILTER (WHERE ${COUNTED_SPEND}) AS wealth,
                 sum(l.amount) FILTER (WHERE ${COUNTED_CHARM}) AS charm
            FROM ledger l WHERE l.user_id = b.id AND l.id > CASE WHEN b.kept THEN b.upto ELSE 0 END) d`,
-    [list, TALLY_RULE],
+    [one ? list[0] : list, TALLY_RULE],
   );
   const out = new Map(r.rows.map((x) => [x.id, { wealth: Number(x.wealth), charm: Number(x.charm) }]));
   const keep = r.rows.filter((x) => x.fresh >= FOLD_MIN || x.stale);

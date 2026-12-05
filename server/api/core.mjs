@@ -28,7 +28,62 @@ export const PG_LIMITS = {
   idleTx: msOf(env.PG_IDLE_TX_TIMEOUT_MS, 60_000),
   lock: msOf(env.PG_LOCK_TIMEOUT_MS, 0),
 };
+/**
+ * Prepared statements. Postgres parses and plans an unnamed statement on every call, and for this API's small indexed
+ * reads that was most of the database's work: under scenario-load.mjs (300 users, Dec 2026) planning took 30 s against
+ * 7.7 s of running, and the sign-in and ban checks every request makes cost 0.47 ms and 0.85 ms instead of 0.14 ms.
+ * A text with values ($1…, already one statement on the extended protocol) is sent as a named statement from its
+ * second use on: each connection parses it once and Postgres keeps its plan where the plan doesn't depend on the
+ * values (plan_cache_mode auto keeps planning a statement whose best plan does). A text run only once (values written
+ * into it) stays unnamed. At most PREPARED_TEXTS names in all and PREPARED_PER_CONNECTION per connection: each costs
+ * that Postgres backend some memory. PG_PREPARE=0 turns it off; a pooler between the API and Postgres that hands one
+ * server connection to several clients (PgBouncer in transaction mode) needs that.
+ */
+const PREPARE = env.PG_PREPARE !== '0';
+const PREPARED_TEXTS = 2000;
+const PREPARED_PER_CONNECTION = 400;
+const statementNames = new Map();
+let seenOnce = new Set();
+/** The name `text` runs under, or null while it has run only once (or the names are used up). */
+export function statementName(text) {
+  const known = statementNames.get(text);
+  if (known) return known;
+  if (!seenOnce.has(text)) {
+    // Texts with values written into them would otherwise fill it forever.
+    if (seenOnce.size >= 10_000) seenOnce = new Set();
+    seenOnce.add(text);
+    return null;
+  }
+  if (statementNames.size >= PREPARED_TEXTS) return null;
+  seenOnce.delete(text);
+  const name = `s${statementNames.size + 1}`;
+  statementNames.set(text, name);
+  return name;
+}
+class PreparingClient extends pg.Client {
+  query(config, values, callback) {
+    if (PREPARE && typeof config === 'string' && Array.isArray(values) && values.length) {
+      const name = statementName(config);
+      // node-pg parses a name once per connection (connection.parsedStatements) and binds it after that.
+      if (name && (this.connection.parsedStatements[name] || (this.preparedCount = (this.preparedCount ?? 0) + 1) <= PREPARED_PER_CONNECTION)) {
+        return super.query({ name, text: config, values }, callback);
+      }
+    }
+    return super.query(config, values, callback);
+  }
+}
+
+/**
+ * `col = ANY($n::uuid[])` for a list of ids, written `col = $n::uuid` for one; idsValue(ids) is its value. Postgres
+ * plans a prepared statement whose parameter is an array as if the array held ten ids, finds that plan dearer than a
+ * fresh one for the single id it gets, and so plans the statement again on every call (about 0.3–0.5 ms for a profile
+ * read). Most of these reads are of one person: a profile, a card.
+ */
+export const anyId = (col, n, ids) => (ids.length === 1 ? `${col} = $${n}::uuid` : `${col} = ANY($${n}::uuid[])`);
+export const idsValue = (ids) => (ids.length === 1 ? ids[0] : ids);
+
 export const db = new pg.Pool({
+  Client: PreparingClient,
   host: env.PGHOST ?? '127.0.0.1',
   port: Number(env.PGPORT ?? 5432),
   user: env.POSTGRES_USER,

@@ -28,7 +28,7 @@
 // without `days`) gets update_required once the item differs from its compiled row, so nobody pays for other days or
 // another price than shown.
 import { itemNotice, systemNotice } from './system-notices.mjs';
-import { HttpError, REF, UUID, auth, claimRef, clientIp, db, env, int, limit, once, readJson, text, tx, userId } from './core.mjs';
+import { HttpError, REF, UUID, anyId, auth, claimRef, clientIp, db, env, idsValue, int, limit, once, readJson, text, tx, userId } from './core.mjs';
 import { FREE_MICFX, MAX_AHEAD_DAYS, PAID_ONLY, SHOP, SHOP_PAUSED, SLOTS, labelOf } from './catalog.mjs';
 import { nobleItem, vipItemNeed, vipLevelOf } from './levels.mjs';
 import { allShopItems, ownShopSkus, shopItem } from './shop-items.mjs';
@@ -348,8 +348,8 @@ export async function looksOf(ids, q = db, viewer = null) {
             p.profile_marks, p.marks_from, rp.prefs AS rank_prefs, rp.choices AS rank_choices,
             ($3::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower = u.id AND f.followee = $3)) AS follows_viewer
        FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN rank_user_preferences rp ON rp.user_id = u.id
-      WHERE u.id = ANY($1::uuid[])`,
-    [ids, SLOTS, viewer],
+      WHERE ${anyId('u.id', 1, ids)}`,
+    [idsValue(ids), SLOTS, viewer],
   );
   const out = {};
   // Imported here: rank-privileges.mjs reads this module (statusOf); its look helper runs only inside the call.
