@@ -20,6 +20,7 @@ import {
   levelChanges,
   oneSoon,
   pkGiftDelay,
+  pkMomentDelay,
   roomGiftDelay,
   soonByKey,
   syncPacer,
@@ -240,6 +241,16 @@ describe('Hediye sonrası okumalar', () => {
     // The first gift after a quiet spell is read within 1.4 s.
     assert.ok(pkGiftDelay(100_000, 0, 1) <= 1_400);
     assert.equal(pkGiftDelay(1_000, 0, 0), 3_000);
+  });
+
+  test('PK başlarken ve biterken: odanın telefonları aynı anda değil, anın 0,7–1,7 sn sonrasına yayılarak okur', () => {
+    assert.equal(pkMomentDelay(0), 700, 'sunucunun saati de geçmiş olsun');
+    assert.equal(pkMomentDelay(1), 1_700);
+    assert.equal(pkMomentDelay(2), 1_700);
+    const at = Array.from({ length: 200 }, () => pkMomentDelay(Math.random()));
+    assert.ok(new Set(at.map((ms) => Math.floor(ms / 100))).size >= 8, '200 telefon tek ana yığılmaz');
+    const src = readFileSync(new URL('../src/lib/live/pk.ts', import.meta.url), 'utf8');
+    assert.match(src, /setTimeout\(\(\) => refreshRoomPkSoon\(roomId, 0\), ms \+ pkMomentDelay\(Math\.random\(\)\)\)/);
   });
 
   test('PK: sonraya kurulmuş okuma, sunucunun PK paketiyle öne alınır; tek okuma olur', () => {

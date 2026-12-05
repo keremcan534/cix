@@ -119,7 +119,7 @@ Mevcut veri modelinde tanımlı değildi; şu kurallarla tanımlandı (`computeC
 
 ## Testler
 
-`cd app && npm test` (Node yerleşik test koşucusu, ek bağımlılık yok). `tests/pk.test.ts` başlatma (tek kişiyle ve kimse yokken de), rastgele dağıtımın dengesi (2–15 kişi), yeniden karıştırma, manuel kurallar, puanlama, tekrar eden işlem, geç katılım (Normal PK, az kişili takım, dolu takımlar, dışarıda bırakılanlar) ve ayrılma, takım toplamı tutarlılığı (200 hediye + iade), tek kesinleştirme, beraberlikler, Normal ve Takım tacı, iade ve sonuç sonrası iade, sahibin ayrılmasını ve koltuk altındaki puanın her düzende sığmasını kapsar. Sunucu: `server/api/test/pk.test.mjs` (kişi sayısı, katılma, takım seçimi, aynı anda katılanlar) ve `pk-voice.test.mjs` (sahte LiveKit ile mikrofon ve Patron koltuğu denetimi).
+`cd app && npm test` (Node yerleşik test koşucusu, ek bağımlılık yok). `tests/pk.test.ts` başlatma (tek kişiyle ve kimse yokken de), rastgele dağıtımın dengesi (2–15 kişi), yeniden karıştırma, manuel kurallar, puanlama, tekrar eden işlem, geç katılım (Normal PK, az kişili takım, dolu takımlar, dışarıda bırakılanlar) ve ayrılma, takım toplamı tutarlılığı (200 hediye + iade), tek kesinleştirme, beraberlikler, Normal ve Takım tacı, iade ve sonuç sonrası iade, sahibin ayrılmasını ve koltuk altındaki puanın her düzende sığmasını kapsar. Sunucu: `server/api/test/pk.test.mjs` (kişi sayısı, katılma, takım seçimi, aynı anda katılanlar), `pk-voice.test.mjs` (sahte LiveKit ile mikrofon ve Patron koltuğu denetimi) ve `pk-reads.test.mjs` (okuma yazmaz, saklanan okuma hediye ve değişiklikle hemen yenilenir, süre dolunca kullanılmaz). Uygulama: `tests/pk-clock.test.ts` (saat saniyede bir çizilir, arena saati tutmaz).
 
 Web prototipinde Playwright ile denenenler (390, 360, 320 px): Normal PK başlatma → koltuk altı canlı puanlar → kendi hediyem → yönetim panelinden bitirme → sonuç → taçlar → profil ve geri dönüş; Takım PK manuel dengesizlik uyarısı, rastgele dağıtım ön izlemesi, arena yerleşimi (yatay taşma yok), takım sonucu ve standart yerleşimin geri gelmesi; odalar arası PK (gerileme yok).
 
@@ -128,6 +128,24 @@ Web prototipinde Playwright ile denenenler (390, 360, 320 px): Normal PK başlat
 ## Canlı sürüm (sunucu)
 
 Sunucu adresi olan sürümde PK'ları telefon değil sunucu yürütür; `lib/live/pk.ts` sunucunun PK'sını bu modülün oturumlarına çevirir, panolar, sonuç ve taçlar aynı kalır. Oda içi PK: `server/api/pk.mjs`. PK sürerken mikrofonda olup PK'da olmayan telefon (`useRoomPkJoin`) sunucuya katılma isteği gönderir; sunucu LiveKit'teki koltuğuna (ya da Patron koltuğuna) bakar, takımı seçer ve odaya `{type: 'pk'}` ile duyurur. Koltuk bilgisi sunucuya geç ulaşırsa istek birkaç kez yinelenir. Odalar arası PK: `server/api/pk-cross.mjs` (ayrıntı: [`SUNUCU.md`](SUNUCU.md)). A odasının sahibi veya yöneticisi açık odalardan birini seçer ya da oda ID'siyle (sahibinin ID'si; eski 8 haneli ID de olur) arar; B odasının sahibi veya yöneticisi odada çıkan kartla 60 sn içinde kabul eder ya da reddeder. İki oda aynı skoru, sayacı ve sonucu görür; iki taraf da PK'yı erken bitirebilir (kazanan yok), oda kapanınca biter. Kazanana ödül yoktur (oda içi PK'da da yok). Davet edilen odada başlamayan bir davet pano ya da sonuç göstermez.
+
+**Okuma yükü (Aralık 2026):** odadaki her telefon PK'yı okur: PK açıkken 10 saniyede bir, hediyelerden sonra, başlarken
+ve biterken. İki 200 kişilik odanın odalar arası PK'sında bu saniyede 100'ü aşan okuma demek ve hepsine aynı cevap
+gider. Önceden her okuma sunucuda 15 sorgu çalıştırıyordu, bunların 4'ü yazmaydı (biten PK'yı kapatma denemesi).
+Artık:
+
+- Bir odanın okuması o odadaki herkes için 1 saniye saklanır (`server/api/pk-cache.mjs`, `PK_CACHE_MS`); aynı anda
+  gelen okumalar tek okumayı bekler. Hediye, başlatma, katılma, iptal, davet, kabul ve erken bitirme saklananı hemen
+  siler (odalar arası PK'da iki odada birden). Engel süzgeci yine her kişiye ayrı uygulanır.
+- Okuma bir şey yazmaz; yalnız süresi biten PK'yı ya da yanıtlanmayan daveti ilk okuyan kapatır. Saklanan okuma
+  PK'nın bittiği andan sonra kullanılmaz.
+- Yerel ölçüm (aynı makine, 20 eşzamanlı istek): odalar arası PK okuması 15 sorgudan 3'e, saniyede 266 okumadan
+  ~2.500'e; oda içi PK 7 sorgudan 2'ye. Telefonda bir şey değişmez; puan en geç 1 saniye eski görünebilir (hediyeden
+  sonraki okuma her zaman yenidir).
+- Yeni APK başlangıç ve bitiş anındaki okumayı 0,7–1,7 saniyeye yayar (`lib/live/pace` `pkMomentDelay`); eski APK'lar
+  hepsi aynı anda okur, sunucu bunu tek okumayla karşılar.
+- PK saati (arena, odalar arası pano, Normal PK etiketi, ayrıntı kartı) artık kendi küçük parçasında ve saniyede bir
+  çizilir (`lib/pk-clock.ts`); önceden bütün Takım PK arenası, üstündeki her koltukla, saniyede iki kez çiziliyordu.
 
 ## Sunucuya taşınacaklar
 

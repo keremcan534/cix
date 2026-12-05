@@ -112,6 +112,13 @@ export const PK_GIFT_SPREAD_MS = 1_000;
 export function pkGiftDelay(now: number, lastRead: number, r: number) {
   return Math.max(PK_GIFT_MIN_MS, lastRead + PK_GIFT_GAP_MS - now) + Math.round(PK_GIFT_SPREAD_MS * Math.min(1, Math.max(0, r)));
 }
+/** A PK's own moment (its countdown's end, its end, an invite's answer time) is read this long after it: the server's clock has passed it too. */
+export const PK_MOMENT_MS = 700;
+/**
+ * How long after a PK's moment this phone reads it. Every phone in the room (both rooms of an Odalar arası PK) has the
+ * same moment, so the reads are spread like a gift's (`r` drawn at random).
+ */
+export const pkMomentDelay = (r: number) => PK_MOMENT_MS + Math.round(PK_GIFT_SPREAD_MS * Math.min(1, Math.max(0, r)));
 
 /** Oda roketi's pill and the room's top three: added at random so a room's phones don't all read in the same instant. */
 export const ROOM_GIFT_SPREAD_MS = 1_000;
