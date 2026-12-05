@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -17,7 +18,8 @@ import { openLegal } from '@/lib/legal';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
 import { ApiError, hasDeviceAccount } from '@/lib/api';
-import { forgetEndedSignIn, googleSignInOffered, profileFromServer, signInWithDevice, signInWithGoogle } from '@/lib/live/account';
+import { appleAvailable } from '@/lib/apple-sign-in';
+import { forgetEndedSignIn, googleSignInOffered, profileFromServer, signInWithApple, signInWithDevice, signInWithGoogle } from '@/lib/live/account';
 import { deviceAccountText } from '@/lib/verify-code';
 import { refreshRemoteConfig, useRemoteConfig } from '@/lib/remote-control';
 
@@ -65,6 +67,29 @@ export default function WelcomeScreen() {
     }
   };
 
+  // iPhone, live mode: Apple's sheet, then the same path as Google (App Store guideline 4.8: offered beside Google).
+  const [appleBusy, setAppleBusy] = useState(false);
+  const apple = async () => {
+    if (appleBusy) return;
+    setAppleBusy(true);
+    try {
+      const r = await signInWithApple();
+      if (!r) return;
+      updateMe(profileFromServer(r.user));
+      if (r.needsProfile) router.push({ pathname: '/giris/profil', params: { ad: r.user.name === 'Yeni üye' ? '' : r.user.name } });
+      else login();
+    } catch (e) {
+      showAlert('Apple ile giriş yapılamadı', e instanceof ApiError && e.data.code === 'device_has_account' ? deviceAccountText(message(e), e.data.method) : message(e));
+    } finally {
+      setAppleBusy(false);
+    }
+  };
+  // Only an iOS build on iOS 13+ has Apple's sheet; asked once.
+  const [appleHere, setAppleHere] = useState(false);
+  useEffect(() => {
+    if (liveMode()) void appleAvailable().then(setAppleHere);
+  }, []);
+
   // Live mode: the server says which ways are on (GET /api/config signIn). An older server sends none: then Google
   // when it is set up here, otherwise this phone's account, as before.
   const { signIn: flags } = useRemoteConfig();
@@ -74,10 +99,13 @@ export default function WelcomeScreen() {
     void refreshRemoteConfig().finally(() => setAsked(true));
   }, [asked]);
   const live = liveMode();
-  const googleOn = live && googleSignInOffered() && (flags ? flags.google : true);
+  // A server without the switch has no Apple route either: off.
+  const appleOn = live && appleHere && !!flags?.apple;
+  // On the iPhone Google only beside Apple: App Store guideline 4.8 refuses an app that offers Google without Apple.
+  const googleOn = live && googleSignInOffered() && (flags ? flags.google : true) && (Platform.OS !== 'ios' || appleOn);
   const emailOn = live && !!flags?.email;
   const phoneOn = live && !!flags?.phone;
-  const deviceOn = live && (flags ? flags.dev : asked && !googleSignInOffered());
+  const deviceOn = live && (flags ? flags.dev : asked && !googleOn);
 
   // This phone's account (test servers): a phone that already has its account (signed out with "Çıkış yap") signs
   // back in to it. One phone holds one account, so "Hesap oluştur" is not offered again there.
@@ -105,6 +133,7 @@ export default function WelcomeScreen() {
   // Live mode: the first way on is the big button, the others sit under it.
   const options: SignInOption[] = [];
   if (googleOn) options.push({ key: 'google', title: googleBusy ? 'Google ile bağlanılıyor…' : 'Google ile devam et', icon: 'logo-google', onPress: google, busy: googleBusy });
+  if (appleOn) options.push({ key: 'apple', title: 'Apple ile devam et', icon: 'logo-apple', onPress: apple, busy: appleBusy });
   if (emailOn) options.push({ key: 'email', title: 'E-posta ile devam et', icon: 'mail', onPress: () => router.push({ pathname: '/giris/telefon', params: { kind: 'email' } }) });
   if (phoneOn) options.push({ key: 'phone', title: 'Telefonla devam et', icon: 'call', onPress: () => router.push({ pathname: '/giris/telefon', params: { kind: 'phone' } }) });
   const deviceAlone = !options.length;
@@ -135,10 +164,14 @@ export default function WelcomeScreen() {
             <View style={styles.placeholder} />
           ) : primary ? (
             <>
-              <GradientButton title={primary.title} icon={primary.icon} onPress={primary.onPress} style={primary.busy ? { opacity: 0.6 } : undefined} />
-              {more.map((o) => (
-                <SocialButton key={o.key} icon={o.icon} title={o.title} onPress={o.onPress} busy={o.busy} />
-              ))}
+              {primary.key === 'apple' ? (
+                <AppleButton onPress={primary.onPress} busy={primary.busy} />
+              ) : (
+                <GradientButton title={primary.title} icon={primary.icon} onPress={primary.onPress} style={primary.busy ? { opacity: 0.6 } : undefined} />
+              )}
+              {more.map((o) =>
+                o.key === 'apple' ? <AppleButton key={o.key} onPress={o.onPress} busy={o.busy} /> : <SocialButton key={o.key} icon={o.icon} title={o.title} onPress={o.onPress} busy={o.busy} />,
+              )}
               {primary.key === 'device' && hasAccount && <Text style={styles.terms}>Bu telefondaki hesabınla devam edersin. Bir telefonda tek hesap açılabilir.</Text>}
             </>
           ) : (
@@ -169,6 +202,24 @@ export default function WelcomeScreen() {
         </View>
       </SafeAreaView>
     </LinearGradient>
+  );
+}
+
+/**
+ * Apple's own button (Apple's rules: its title, logo and colours, not ours), the same height and roundness as the
+ * other ways in. It says "Apple ile devam et" in the phone's language.
+ */
+function AppleButton({ onPress, busy }: { onPress: () => void; busy?: boolean }) {
+  const { dark } = useTheme();
+  const styles = useStyles();
+  return (
+    <AppleAuthenticationButton
+      buttonType={AppleAuthenticationButtonType.CONTINUE}
+      buttonStyle={dark ? AppleAuthenticationButtonStyle.WHITE : AppleAuthenticationButtonStyle.BLACK}
+      cornerRadius={24}
+      onPress={busy ? () => {} : onPress}
+      style={[styles.apple, busy && { opacity: 0.6 }]}
+    />
   );
 }
 
@@ -211,6 +262,7 @@ const useStyles = makeStyles(({ colors, semantic, dark, lift }) => ({
     ...(dark ? null : { boxShadow: lift.boxShadow }),
   },
   socialText: { color: colors.text, fontWeight: '600', fontSize: 15 },
+  apple: { width: '100%', height: 48 },
   terms: { color: colors.textDim, fontSize: 12, textAlign: 'center', lineHeight: 16, marginTop: 4 },
   closed: { color: colors.text, fontSize: 14, fontWeight: '600', textAlign: 'center', lineHeight: 20 },
   link: { color: semantic.tonalText, fontWeight: '600' },

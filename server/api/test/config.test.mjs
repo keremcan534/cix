@@ -40,20 +40,22 @@ describe('app config', () => {
       featuresOff: ['gifts', 'topup', 'dm', 'rooms', 'exchange', 'jeton', 'purchases', 'withdraw'],
       v: 0,
       // The harness turns on development sign-in only; e-mail, Google, SMS and WhatsApp are unset.
-      signIn: { dev: true, google: false, email: false, phone: false },
+      signIn: { dev: true, google: false, apple: false, email: false, phone: false },
       verify: { sms: false, whatsapp: false },
     });
   });
 
   test('configOf: bad values are dropped, empty means nothing set', () => {
-    const none = { signIn: { dev: false, google: false, email: false, phone: false }, verify: { sms: false, whatsapp: false } };
+    const none = { signIn: { dev: false, google: false, apple: false, email: false, phone: false }, verify: { sms: false, whatsapp: false } };
     assert.deepEqual(configOf({}), { minVersion: null, updateUrl: null, notice: null, featuresOff: [], ...none });
     assert.deepEqual(configOf({ APP_MIN_VERSION: 'v1', APP_UPDATE_URL: 'http://insecure', FEATURES_OFF: ' ,dm,dm,games' }), { minVersion: null, updateUrl: null, notice: null, featuresOff: ['dm'], ...none });
     assert.equal(configOf({ APP_NOTICE: 'x'.repeat(400) }).notice.length, 300);
     // Sign-in and phone-check methods: a mail provider needs its key and MAIL_FROM, WhatsApp its number and secret.
     const on = { ALLOW_DEV_AUTH: '1', GOOGLE_CLIENT_IDS: 'x.apps.googleusercontent.com', MAIL_PROVIDERS: 'brevo', BREVO_API_KEY: 'k', SMS_PROVIDER: 'netgsm', WHATSAPP_NUMBER: '+90 555 000 00 00', WHATSAPP_APP_SECRET: 's' };
-    assert.deepEqual(configOf(on).signIn, { dev: true, google: true, email: false, phone: false }, 'MAIL_FROM missing');
-    assert.deepEqual(configOf({ ...on, MAIL_FROM: 'Similar Club <kod@example.com>' }).signIn, { dev: true, google: true, email: true, phone: false });
+    assert.deepEqual(configOf(on).signIn, { dev: true, google: true, apple: false, email: false, phone: false }, 'MAIL_FROM missing');
+    assert.deepEqual(configOf({ ...on, MAIL_FROM: 'Similar Club <kod@example.com>' }).signIn, { dev: true, google: true, apple: false, email: true, phone: false });
+    assert.equal(configOf({ ...on, APPLE_CLIENT_IDS: ' com.similarclub.app ' }).signIn.apple, true);
+    assert.equal(configOf({ ...on, APPLE_CLIENT_IDS: ' , ' }).signIn.apple, false);
     assert.deepEqual(configOf(on).verify, { sms: true, whatsapp: true });
     assert.deepEqual(configOf({ ...on, SMS_PROVIDER: 'nope', WHATSAPP_APP_SECRET: ' ' }).verify, { sms: false, whatsapp: false });
     // Phone sign-in needs PHONE_SIGN_IN=1 and SMS; OTP_GLOBAL_PER_HOUR=0 turns SMS off, empty keeps the default.

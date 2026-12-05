@@ -205,8 +205,12 @@ jobs:
           # when set. The run log is public: GitHub shows a variable's value there (a secret's as ***), so only
           # what anyone may read is a variable (provider names, the sender, our WhatsApp number); everything
           # else, the review address included, is a secret.
-          # Google ile giriş: the same web client id the app is built with (preview.yml, play.yml).
+          # Google ile giriş: the same web client id the app is built with (preview.yml, play.yml), plus the iOS
+          # client id when there is one (an iPhone's token names it as its audience); joined below.
           GOOGLE_CLIENT_IDS: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
+          # Apple ile giriş (server/api/apple.mjs): the iOS app's bundle id, com.similarclub.app. Empty: off (503).
+          APPLE_CLIENT_IDS: ${{ vars.APPLE_CLIENT_IDS }}
           MAIL_PROVIDERS: ${{ vars.MAIL_PROVIDERS }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
@@ -393,6 +397,12 @@ jobs:
           # over ssh's stdin into a private temp folder and are merged into .env there: this step never echoes
           # them or puts them on a command line, and only the names of changed keys are printed.
           # Single quotes keep docker from reading $ or # in them, so a value can't hold a quote or a line break.
+          # The iOS Google client id joins the web one (either alone works too); "-" on the web one still empties it.
+          gi=${GOOGLE_IOS_CLIENT_ID//[[:space:]]/}
+          if [ -n "$gi" ] && [ "$gi" != "-" ] && [ "${GOOGLE_CLIENT_IDS//[[:space:]]/}" != "-" ]; then
+            GOOGLE_CLIENT_IDS="${GOOGLE_CLIENT_IDS//[[:space:]]/}"
+            GOOGLE_CLIENT_IDS="${GOOGLE_CLIENT_IDS:+$GOOGLE_CLIENT_IDS,}$gi"
+          fi
           FCM_SERVICE_ACCOUNT_B64=
           if [ -n "${FCM_SERVICE_ACCOUNT//[[:space:]]/}" ]; then
             if [ "$FCM_SERVICE_ACCOUNT" = "-" ]; then FCM_SERVICE_ACCOUNT_B64=-; else
@@ -400,7 +410,7 @@ jobs:
               echo "::add-mask::$FCM_SERVICE_ACCOUNT_B64"
             fi
           fi
-          lines=$(for k in GOOGLE_CLIENT_IDS MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE SMS_PROVIDER PHONE_SIGN_IN TWILIO_VERIFY_CHANNELS TWILIO_SID TWILIO_TOKEN TWILIO_VERIFY_SID OTP_REVIEW_PHONE OTP_REVIEW_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW GOOGLE_TRANSLATE_KEY ANTHROPIC_API_KEY; do
+          lines=$(for k in GOOGLE_CLIENT_IDS APPLE_CLIENT_IDS MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE SMS_PROVIDER PHONE_SIGN_IN TWILIO_VERIFY_CHANNELS TWILIO_SID TWILIO_TOKEN TWILIO_VERIFY_SID OTP_REVIEW_PHONE OTP_REVIEW_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW GOOGLE_TRANSLATE_KEY ANTHROPIC_API_KEY; do
               v=${!k}
               v=${v#"${v%%[![:space:]]*}"}
               v=${v%"${v##*[![:space:]]}"}

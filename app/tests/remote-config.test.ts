@@ -93,7 +93,7 @@ describe('Uzaktan ayar: sunucu yanıtı', () => {
 describe('Uzaktan ayar: giriş ve doğrulama anahtarları', () => {
   test('anahtarlar alınır; yalnızca gerçek true açar', () => {
     const c = parseConfig({ signIn: { dev: false, google: true, email: true, phone: 'true' }, verify: { sms: 1, whatsapp: true } });
-    assert.deepEqual(c.signIn, { dev: false, google: true, email: true, phone: false });
+    assert.deepEqual(c.signIn, { dev: false, google: true, apple: false, email: true, phone: false });
     assert.deepEqual(c.verify, { sms: false, whatsapp: true });
   });
 
@@ -105,7 +105,8 @@ describe('Uzaktan ayar: giriş ve doğrulama anahtarları', () => {
   });
 
   test('eksik anahtar kapalı sayılır (yeni eklenen bir yöntem eski sunucuda görünmez)', () => {
-    assert.deepEqual(parseSignIn({ google: true }), { dev: false, google: true, email: false, phone: false });
+    assert.deepEqual(parseSignIn({ google: true }), { dev: false, google: true, apple: false, email: false, phone: false });
+    assert.deepEqual(parseSignIn({ apple: true, google: 'true' }), { dev: false, google: false, apple: true, email: false, phone: false });
     assert.deepEqual(parseVerify({}), { sms: false, whatsapp: false });
   });
 

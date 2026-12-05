@@ -74,6 +74,7 @@ export function codeFailure(status: number, code: string | undefined, message: s
 const SIGNS_IN_WITH: Record<string, string> = {
   email: 'Bu telefondaki hesap e-posta ile giriş yapıyor.',
   google: 'Bu telefondaki hesap Google ile giriş yapıyor.',
+  apple: 'Bu telefondaki hesap Apple ile giriş yapıyor.',
   phone: 'Bu telefondaki hesap telefon numarasıyla giriş yapıyor.',
 };
 

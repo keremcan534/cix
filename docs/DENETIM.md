@@ -99,6 +99,9 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
   - Avukatın sıfırdan yazacağı gizlilik politikası (KVKK), kullanım koşulları ve topluluk kuralları.
   - Uygulama adı için marka taraması.
 - Bunlar olmadan mağazaya çıkılamaz.
+- iPhone: Apple ile giriş kodu hazır (5 Aralık 2026), ama hesap silinince Apple'daki iznin geri alınması (Apple 5.1.1(v),
+  "revoke tokens") yok; Apple hesabı ve Sign in with Apple anahtarı (`.p8`) gelince eklenmeli, App Store'a göndermeden
+  önce ([`SUNUCU.md`](SUNUCU.md) "Apple ile giriş").
 - Ayrıca `app/eas.json` mağaza profili (`production`) hâlâ geçici sunucu adresine bakıyor; alan adı gelince değişecek.
 
 ### 8. Yedeklerin sunucu dışı kopyası doğrulanmalı (Claude kontrol eder · siz: hesap)
