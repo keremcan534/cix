@@ -157,12 +157,12 @@ describe('Oda XP', () => {
     const owner = await signUp('Çökme Sahibi');
     const room = (await ok(call('POST', '/api/rooms', { title: `Çökme ${rnd(2)}` }, owner.session), 'oda')).room.id;
     const from = lkCalls.length;
-    await q("INSERT INTO room_xp_pending (event_id, owner, xp, created_at) VALUES (900000001, $1, 250, now() - interval '1 minute')", [owner.user.id]);
-    assert.ok(await until(async () => Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp) === 250), 'süpürme ekler');
+    await q("INSERT INTO room_xp_pending (event_id, owner, xp, created_at) VALUES (900000001, $1, 5000, now() - interval '1 minute')", [owner.user.id]);
+    assert.ok(await until(async () => Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp) === 5000), 'süpürme ekler');
     assert.equal((await q('SELECT count(*)::int AS n FROM room_xp_pending'))[0].n, 0);
     assert.ok(await until(async () => roomPackets(from).length >= 1), 'seviye atlayan sahibin açık odası haber alır');
     await sleep(500);
-    assert.equal(Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp), 250, 'bir kez');
+    assert.equal(Number((await q('SELECT room_xp FROM users WHERE id = $1', [owner.user.id]))[0].room_xp), 5000, 'bir kez');
     assert.ok(room);
   });
 
