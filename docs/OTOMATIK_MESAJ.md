@@ -20,7 +20,10 @@ Uygulama: `app/src/lib/live/auto-chat.ts`, `lib/auto-chat-core.ts`, `lib/msg-rew
 1. Erkek yayıncıya takipleşmeden yazınca mesaj ücreti (Canlı ayarlar › Mesaj ücreti, 12 jeton) **hemen alınır** ve bekletilir. Ücret hangi jeton partisinden geldiyse orada kayıtlı kalır.
 2. Süre, mesaj **sunucuya ulaşınca** başlar ve sunucunun saatiyle sayılır. Telefonun saati bir şey değiştirmez.
 3. Yayıncı süre içinde **geçerli cevap** verirse jeton yayıncının elması olur, bugünkü gibi: kilit süresi, kalp puanı, Gelir, ajans komisyonu.
-   - Geçerli cevap: kendi yazdığı en az 2 karakterlik mesaj, fotoğraf ya da hazır cevap.
+   - Geçerli cevap: kendi yazdığı en az 4 karakterlik mesaj (Canlı ayarlar › Geçerli cevap en az karakter), fotoğraf
+     ya da hazır cevap. Emoji de karakterdir: "😍🌹" 2 karakter sayılır, cevap olmaz; "😍🌹🙏💐" 4 karakter, olur.
+     (5 Aralık 2026'ya kadar bir emoji bazen 2 karakter sayılıyordu: aynı cevap bir yolda elmas, öbüründe iade
+     getirebiliyordu.)
    - Otomatik mesaj cevap sayılmaz.
 4. Süre dolarsa jeton **erkeğe, aynı partilere** geri döner. Sonradan gelen cevap o mesaj için ödül getirmez ama performansa "geç cevap" diye yazılır.
 5. **Süre sınırı:** son saniyede yazılan cevabın ağda gecikmesi için 10 saniye pay var. Süre + pay içinde sunucuya ulaşan cevap zamanında sayılır.

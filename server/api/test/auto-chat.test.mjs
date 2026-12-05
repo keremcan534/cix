@@ -171,6 +171,30 @@ describe('5 dakika kuralı', () => {
     assert.equal((await me(star.session)).diamonds, 240);
   });
 
+  test('emojili cevabın uzunluğu iki yolda da aynı sayılır (cevabın kendi isteği ve tarama)', async () => {
+    // reply_min_chars 4 (the default): "😍🌹" is 2 characters (4 UTF-16 units), "😍🌹🙏💐" is 4.
+    const star = await streamer('Melis');
+    const men = [];
+    for (const name of ['Barış', 'Cem', 'Doruk', 'Emre']) men.push(await person(name, 'Erkek'));
+    const held = [];
+    for (const m of men) {
+      await topUp(m.session);
+      held.push((await ok(dm(m.session, star.user.id, 'Selam'), 'mesaj')).message.id);
+    }
+    // The answer's own request settles at once (answerHolds): two emoji are no answer, four are.
+    assert.equal((await ok(dm(star.session, men[0].user.id, '😍🌹'), 'iki emoji')).reward, undefined, 'iki emoji 2 karakter');
+    assert.deepEqual((await ok(dm(star.session, men[1].user.id, '😍🌹🙏💐'), 'dört emoji')).reward, { diamonds: 240, count: 1 });
+    // The same answers whose settling never ran (stored without the request): the sweep counts them the same way.
+    for (const [i, body] of [[2, '😍🌹'], [3, '😍🌹🙏💐']]) await q('INSERT INTO messages (sender, recipient, body, ref) VALUES ($1, $2, $3, $4)', [star.user.id, men[i].user.id, body, rnd(8)]);
+    await q("UPDATE messages SET created_at = now() - interval '25 seconds' WHERE sender = $1", [star.user.id]);
+    await q("UPDATE messages SET created_at = now() - interval '6 minutes' WHERE id = ANY($1::bigint[])", [held]);
+    await q("UPDATE message_holds SET delivered_at = now() - interval '6 minutes', deadline_at = now() - interval '20 seconds' WHERE message_id = ANY($1::bigint[]) AND status = 'pending'", [held]);
+    await until(async () => (await Promise.all(held.map(holdOf))).every((x) => x.status !== 'pending'));
+    assert.deepEqual((await Promise.all(held.map(holdOf))).map((x) => x.status), ['expired', 'won', 'expired', 'won']);
+    assert.equal((await me(star.session)).diamonds, 480);
+    assert.deepEqual(await Promise.all(men.map(async (m) => (await me(m.session)).coins)), [1000, 760, 1000, 760]);
+  });
+
   test('sohbette gönderdiği hediyenin satırı ve kilitli ücretli fotoğraf cevap sayılmaz', async () => {
     const man = await person('Can', 'Erkek');
     const star = await streamer('Lale');

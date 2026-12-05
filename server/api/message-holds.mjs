@@ -81,13 +81,16 @@ const VALID = (m, h) =>
    AND ${m}.paid_price IS NULL AND left(${m}.ref, 5) <> 'gift:'
    AND (${m}.image_url IS NOT NULL OR ${m}.source = 'quick_reply' OR char_length(btrim(${m}.body)) >= $1)`;
 
-/** Whether `reply` (a stored message row) is a valid answer: what VALID says in SQL. */
+/**
+ * Whether `reply` (a stored message row) is a valid answer: what VALID says in SQL. Its length in characters (code
+ * points), as char_length counts them: `.length` counts an emoji twice, so the sweep refunded an answer this paid.
+ */
 const validReply = (reply) =>
   !reply.retracted_at &&
   (reply.source === 'manual' || reply.source === 'quick_reply') &&
   reply.paid_price == null &&
   !String(reply.ref ?? '').startsWith('gift:') &&
-  (reply.image_url || reply.source === 'quick_reply' || String(reply.body ?? '').trim().length >= live().replyMinChars);
+  (reply.image_url || reply.source === 'quick_reply' || [...String(reply.body ?? '').trim()].length >= live().replyMinChars);
 
 /**
  * The streamer `reply.sender` just answered `reply.recipient`: every hold of theirs still unanswered gets this
