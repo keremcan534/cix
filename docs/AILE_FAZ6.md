@@ -24,7 +24,9 @@ verir:
   görev ödülleri "Al" yerine kum saatiyle bekler (boşa gitmez).
 - **Serbest bırak** ya da **Temizle:** bekleyen puanlar o an eklenir (kişinin başka bekletilen kaydı yoksa).
 - **Puanları geri al:** son 1–30 günün puan hareketleri geri alınır (aile deneyimi ve kişinin katkısı düşer); bekleyen
-  puanlar iptal olur.
+  puanlar iptal olur. Kişinin bu haftaki katkısından yalnız bu haftanın puanları düşer: geçen haftanın puanı yalnız
+  toplamdan düşer, bu haftanın geri alma süresi dışında kalan puanı yerinde kalır (5 Aralık 2026'ya kadar seçilen
+  günler geçen haftaya uzanınca kişinin bu haftaki katkısı sıfırlanabiliyordu).
 
 Her karar denetim kaydına yazılır; kişinin itirazı kaydın yanında görünür. Aynı evden aile üyeleri tek telefon
 kullanabilir: bu yüzden karar insana bırakıldı. Temizlenen ya da geri alınan bir kayıt 30 gün geçerlidir; tarama aynı
@@ -54,7 +56,11 @@ günlüğüne hangi adımın ne kadar sürdüğünü yazar (`family sweep slow`)
 ailesiyle konuşan ya da hediye gönderen her üyenin günlük sayısını tek tek, her biri ayrı bir kayıt olarak yazıyordu;
 değişmeyen sayı da her dakika yeniden yazılıyordu. Yük testinde 30.000 üyenin yazılması 3,5–4 dakika sürdü (dakikalık
 sayım bir dakikaya sığmazdı). Artık tek seferde yazılır (aynı 30.000 kişi ~0,8 saniye) ve değişmeyen sayı yeniden
-yazılmaz. Puanlar ve görevler aynı sayılarla verilir; uygulamada görünen bir şey değişmez.
+yazılmaz. Puanlar ve görevler aynı sayılarla verilir; uygulamada görünen bir şey değişmez. Bir kişinin günün ilk
+sayısı yazılırken veritabanı o kişiyi ve ailesini kısa süre kilitler; toplu yazım bunları önce kendisi, kişileri sonra
+aileleri, her birini sıra numarasıyla kilitler, öbür işlemlerin yaptığı gibi. Böylece iki kişiyi kilitleyen bir mesaj
+ya da iki aileyi kilitleyen bir mücadele toplu yazımla birbirini beklemez (karşılıklı bekleyişte veritabanı ikisinden
+birini iptal ederdi: ya kişinin isteği ya o dakikanın sayımı).
 
 **Aile gücü saklanarak sayılır (5 Aralık 2026).** Aile gücü (üyelerin katıldıklarından beri gönderdiği hediyelerin
 jetonu) her dakika bütün ailelerde, ayrıca her aile sayfası açılışında ve her katılmada (aile kilitliyken) bütün hediye

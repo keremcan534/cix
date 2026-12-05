@@ -1,7 +1,8 @@
 // Aile gücü (families.mjs statsOf and settlePower, the minute's count in family-admin.mjs) against a real Postgres:
 // each member's gifts of the weeks before this one are stored once (family_members.power_settled, up to
 // power_settled_to; migration 216) and only the gifts since are summed, while the family's power, this week's gifts
-// and the level they give stay what the whole history gives, on the family's page and in the lists alike.
+// and the level they give stay what the whole history gives, on the family's page and in the lists alike, also for a
+// member the weekly move found busy (left behind, or never moved).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -45,6 +46,19 @@ async function recount(done, what) {
   }
   assert.fail(`sayım olmadı: ${what}`);
 }
+/** Runs `fn` while a request of its own holds `uid`'s membership row: the weekly move leaves such a member for later. */
+async function busy(uid, fn) {
+  const c = await h.sql.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('SELECT 1 FROM family_members WHERE user_id = $1 FOR UPDATE', [uid]);
+    return await fn();
+  } finally {
+    await c.query('ROLLBACK');
+    c.release();
+  }
+}
+const both = (x) => ({ power: x.power, weekly: x.weekly });
 /** A gift `out` gets from `s` (through the API, so the money checks hold), moved to `at` (SQL, a timestamptz). */
 async function gift(s, out, giftId, at = null) {
   const ref = rnd(6);
@@ -73,7 +87,16 @@ describe('Aile gücü', () => {
     await gift(lead, out, 'g2');
     const want = await truth(f.id);
     assert.equal(want.power, 1999 + 99 + 50 + 10 + 50, 'katılmadan önceki hediye sayılmaz');
-    assert.deepEqual((({ power, weekly }) => ({ power, weekly }))(await page(lead, f.id)), want, 'saklanmadan önce');
+    assert.deepEqual(both(await page(lead, f.id)), want, 'saklanmadan önce');
+
+    // A member the move finds busy is left for later, and still counted whole: the list (the minute's count) adds
+    // their gifts from joining up to the horizon by sender, the page from joining on.
+    await busy(a.user.id, async () => {
+      await recount(async () => true, 'meşgul üye');
+      assert.equal((await stored(a.user.id)).power_settled_to, null, 'meşgul üye taşınmadı');
+      assert.deepEqual(both(await listed(out, f)), want, 'liste: taşınmayan üye');
+      assert.deepEqual(both(await page(lead, f.id)), want, 'aile sayfası: taşınmayan üye');
+    });
 
     // The weekly move (staff's recount runs it too): the member's gifts before the horizon are stored once.
     await recount(async () => (await stored(a.user.id)).at_horizon === true, 'haftalık taşıma');
@@ -88,6 +111,23 @@ describe('Aile gücü', () => {
     await recount(async () => true, 'ikinci taşıma');
     assert.equal(Number((await stored(a.user.id)).n), 1999 + 99, 'ikinci taşıma bir şey eklemez');
 
+    // A member whose stored part is a week behind (busy at the last move): the rest up to the horizon is added.
+    await q(
+      `UPDATE family_members fm SET power_settled_to = ${SETTLE_TO} - interval '7 days',
+              power_settled = (SELECT COALESCE(sum(g.total), 0) FROM gift_events g WHERE g.sender = fm.user_id AND g.created_at >= fm.joined_at AND g.created_at < ${SETTLE_TO} - interval '7 days')
+        WHERE user_id = $1`,
+      [a.user.id],
+    );
+    assert.equal(Number((await stored(a.user.id)).n), 1999, 'bir hafta geride');
+    await busy(a.user.id, async () => {
+      await recount(async () => true, 'geride kalan üye');
+      assert.equal((await stored(a.user.id)).at_horizon, false, 'meşgul üye taşınmadı');
+      assert.deepEqual(both(await listed(out, f)), want, 'liste: geride kalan üye');
+      assert.deepEqual(both(await page(lead, f.id)), want, 'aile sayfası: geride kalan üye');
+    });
+    await recount(async () => (await stored(a.user.id)).at_horizon === true, 'geride kalan taşınır');
+    assert.equal(Number((await stored(a.user.id)).n), 1999 + 99, 'geride kalan yetişir');
+
     // The stored part is what is read: their whole history isn't summed again.
     await q('UPDATE family_members SET power_settled = power_settled + 1000 WHERE user_id = $1', [a.user.id]);
     assert.equal((await page(lead, f.id)).power, want.power + 1000, 'aile sayfası saklananı okur');
@@ -99,7 +139,7 @@ describe('Aile gücü', () => {
     await gift(a, out, 'g1');
     const now = await truth(f.id);
     assert.deepEqual([now.power, now.weekly], [want.power + 10, want.weekly + 10]);
-    assert.deepEqual((({ power, weekly }) => ({ power, weekly }))(await page(lead, f.id)), now);
+    assert.deepEqual(both(await page(lead, f.id)), now);
     await recount(async () => (await listed(out, f)).power === now.power, 'yeni hediye listede');
 
     // Leaving takes the stored part with it: back in the family, only gifts from then on count.

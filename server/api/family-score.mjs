@@ -69,17 +69,38 @@ export async function countDay(c, uid, fid, metric, n = 1, { set = false } = {})
  * countDay for the minute's count: rows [{ user_id, family_id, amount }], one statement per DAY_BATCH (Dec 2026 audit:
  * a statement per person was a commit each, and 30.000 of them took minutes). Returns the rows written, each with the
  * day's count as `amount`.
+ *
+ * Lock order: a row new today has its foreign keys checked, which locks its person's users row and its family's row
+ * (FOR KEY SHARE) until the commit. Left to the insert, those locks come in the rows' order, and a route that locks
+ * two people FOR UPDATE in id order (a DM, a backpack gift, a bond) or two families (a challenge) could wait on this
+ * batch while it waits on them: a deadlock that throws away one side. So the batch takes them first itself, the
+ * people then the families, each in id order, as every route does (a person before their family: staff deleting an
+ * account). A row already there today takes no such lock, so most minutes nothing is locked.
  */
 const DAY_BATCH = 5_000;
 async function countDays(rows, metric, { set = false } = {}) {
   const out = [];
   for (let i = 0; i < rows.length; i += DAY_BATCH) {
     const part = rows.slice(i, i + DAY_BATCH);
-    const r = await db.query(
-      `INSERT INTO family_day_counts (user_id, family_id, day, metric, n)
-       SELECT t.u, t.f, ${TODAY}, $4, t.n FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS t(u, f, n) ${dayUpsert(set)} RETURNING user_id, family_id, n`,
-      [part.map((x) => x.user_id), part.map((x) => Number(x.family_id)), part.map((x) => x.amount), metric],
-    );
+    const args = [part.map((x) => x.user_id), part.map((x) => Number(x.family_id)), part.map((x) => x.amount), metric];
+    const r = await tx(async (c) => {
+      const fresh = (
+        await c.query(
+          `SELECT array_agg(DISTINCT t.u) AS users, array_agg(DISTINCT t.f) AS families FROM unnest($1::uuid[], $2::bigint[]) AS t(u, f)
+            WHERE NOT EXISTS (SELECT 1 FROM family_day_counts d WHERE d.user_id = t.u AND d.day = ${TODAY} AND d.metric = $3 AND d.family_id = t.f)`,
+          [args[0], args[1], metric],
+        )
+      ).rows[0];
+      if (fresh.users) {
+        await c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE', [fresh.users]);
+        await c.query('SELECT 1 FROM families WHERE id = ANY($1::bigint[]) ORDER BY id FOR KEY SHARE', [fresh.families]);
+      }
+      return c.query(
+        `INSERT INTO family_day_counts (user_id, family_id, day, metric, n)
+         SELECT t.u, t.f, ${TODAY}, $4, t.n FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS t(u, f, n) ${dayUpsert(set)} RETURNING user_id, family_id, n`,
+        args,
+      );
+    });
     for (const x of r.rows) out.push({ user_id: x.user_id, family_id: x.family_id, amount: Number(x.n) });
   }
   return out;

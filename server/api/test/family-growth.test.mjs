@@ -179,6 +179,61 @@ describe('Aile Faz 3', () => {
     await q('DELETE FROM room_presence WHERE room = $1', [name]);
   });
 
+  test('dakikalık sayım: yeni günlük satırların kişileri ve aileleri id sırasıyla kilitlenir (iki kişiyi kilitleyen istekle kilitlenmez)', async () => {
+    await growthOn();
+    const A = await familyWith('Sıra Bir', 3);
+    const B = await familyWith('Sıra İki', 3);
+    const out = await signUp('Sıra Alıcı');
+    const people = [A.lead, ...A.members, B.lead, ...B.members];
+    for (const s of people) {
+      await h.credit(s.user.id, 10);
+      await ok(call('POST', '/api/gifts/send', { to: out.user.id, giftId: 'g1', count: 1, ref: rnd(6) }, s.session), 'hediye');
+    }
+    // Postgres's own order, as the routes lock in it.
+    const ids = (await q('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id', [people.map((s) => s.user.id)])).rows.map((x) => x.id);
+    const fams = (await q('SELECT id FROM families WHERE id = ANY($1::bigint[]) ORDER BY id', [[A.f.id, B.f.id]])).rows.map((x) => x.id);
+    const written = async () => (await q("SELECT count(*)::int AS n FROM family_day_counts WHERE metric = 'gift_coins' AND user_id = ANY($1::uuid[])", [ids])).rows[0].n;
+    await counted(async () => (await written()) === ids.length, 'hediye sayımları');
+    /** Whether `sql` could lock its rows now, from a connection of its own (NOWAIT: a row someone holds says no). */
+    const free = (sql, args) => q(sql, args).then(() => true, (e) => (e.code === '55P03' ? false : Promise.reject(e)));
+    /**
+     * Holds a row (`sql`) in a transaction, takes the day's gift rows away so the next minute's count (the server's own,
+     * every second here) writes them anew, and once that count waits on the held row asks `check` what it holds.
+     */
+    async function whileCountWaits(sql, args, check) {
+      const hold = await h.sql.connect();
+      try {
+        await hold.query('BEGIN');
+        await hold.query(sql, args);
+        const pid = (await hold.query('SELECT pg_backend_pid() AS p')).rows[0].p;
+        await q("DELETE FROM family_day_counts WHERE metric = 'gift_coins' AND user_id = ANY($1::uuid[])", [ids]);
+        let waiting = false;
+        for (let i = 0; i < 200 && !waiting; i++) {
+          waiting = (await q('SELECT query FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid])).rows.some((x) => /family_day_counts|FOR KEY SHARE/.test(x.query));
+          if (!waiting) await new Promise((r) => setTimeout(r, 50));
+        }
+        assert.ok(waiting, 'sayım tutulan satırı bekliyor');
+        await check();
+      } finally {
+        await hold.query('ROLLBACK');
+        hold.release();
+      }
+    }
+    // The lowest of these people held (a DM of theirs in progress): the count waits on them having locked no one after
+    // them and no family, so a DM between two of the others, or a challenge between the two families, goes on.
+    await whileCountWaits('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [ids[0]], async () => {
+      assert.ok(await free('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE NOWAIT', [ids.slice(1)]), 'sonraki kişiler kilitli değil');
+      assert.ok(await free('SELECT 1 FROM families WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE NOWAIT', [fams]), 'aileler kilitli değil');
+    });
+    await counted(async () => (await written()) === ids.length, 'yeniden yazıldı');
+    // The lower family held (a challenge locking both, in id order): the count waits on it having left the higher one.
+    await whileCountWaits('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [fams[0]], async () => {
+      assert.ok(await free('SELECT 1 FROM families WHERE id = $1 FOR UPDATE NOWAIT', [fams[1]]), 'sonraki aile kilitli değil');
+    });
+    await counted(async () => (await written()) === ids.length, 'yeniden yazıldı');
+    assert.deepEqual((await q("SELECT DISTINCT n::int FROM family_day_counts WHERE metric = 'gift_coins' AND user_id = ANY($1::uuid[])", [ids])).rows, [{ n: 10 }]);
+  });
+
   test('görevler: kişisel ödül bir kez, ortak görev aileye birlik puanı; yönetim görevi değiştirir', async () => {
     await growthOn();
     const a0 = await admin();
