@@ -14,7 +14,7 @@
 // Retention (UK GDPR): a follow stays until it is taken back, a block comes between the two (social.mjs) or either
 // account is erased (social.mjs eraseAccount); an open notice (one row per send, none per follower) is pruned after
 // 8 days.
-import { HttpError, auth, blockedBetween, db, env, limit, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, blockedBetween, db, env, limit, readJson, tx } from './core.mjs';
 import { notify } from './push.mjs';
 // rooms.mjs and room-social.mjs import this file too; their functions are only used inside handlers, after all
 // three have loaded.
@@ -116,12 +116,12 @@ export async function roomOpened(roomId, owner) {
       // The owner's two phones at once: the second waits here and then finds the first one's row.
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [owner]);
       if ((await c.query(recent(), [owner])).rowCount) return 0;
-      const n = (await c.query(`SELECT count(*)::int AS n ${OPEN_RECIPIENTS}`, [owner, roomId])).rows[0].n;
+      const n = (await c.query(`${PLAN_PER_CALL} SELECT count(*)::int AS n ${OPEN_RECIPIENTS}`, [owner, roomId])).rows[0].n;
       if (n) await c.query('INSERT INTO room_open_notices (owner_id, room_id, recipients) VALUES ($1, $2, $3)', [owner, roomId, n]);
       return n;
     });
     if (!sent) return 0;
-    const push = (await db.query(`SELECT f.user_id ${OPEN_RECIPIENTS} ORDER BY f.created_at DESC LIMIT ${OPEN_PUSH_MAX}`, [owner, roomId])).rows.map((x) => x.user_id);
+    const push = (await db.query(`${PLAN_PER_CALL} SELECT f.user_id ${OPEN_RECIPIENTS} ORDER BY f.created_at DESC LIMIT ${OPEN_PUSH_MAX}`, [owner, roomId])).rows.map((x) => x.user_id);
     // The same push type as a room invite: the phone opens the room, and its open app reads its notices now. Its
     // Bildirimler switch is "Takip ettiğin odalar açılınca" (notify-prefs.mjs room_open), not the invites'.
     notify(push, { title: 'Takip ettiğin oda açıldı', body: `"${room.title}" odası şimdi açık`, data: { type: 'room_invite', room: roomId }, kind: 'room_open' });

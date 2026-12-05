@@ -18,7 +18,7 @@
 //   POST   /api/report  { type, id, reason, note? }       → { reported: true, updated }  (of something that exists, else 404;
 //                                                                       10 a minute and 30 new in 24 hours a person: 429)
 //   POST   /api/contact/refusals { category, place }      → { counted: true, strikesLeft?, muted?, until? }  (a refusal the app made on its own)
-import { HttpError, UUID, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, limit, profileOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, UUID, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, limit, profileOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { CATEGORIES } from './contact-filter.mjs';
 import { assertRecentSignIn, withSignIn } from './auth.mjs';
@@ -84,7 +84,7 @@ async function followList(me, url, side) {
   if (raw && userId(raw) !== me.id) throw Object.assign(new HttpError(403, 'Takip listelerini yalnızca hesabın sahibi görebilir'), { extra: { code: 'lists_private' } });
   const [mine, other] = side === 'followers' ? ['followee', 'follower'] : ['follower', 'followee'];
   const r = await db.query(
-    `SELECT u.*, f.created_at AS followed_at FROM follows f JOIN users u ON u.id = f.${other}
+    `${PLAN_PER_CALL} SELECT u.*, f.created_at AS followed_at FROM follows f JOIN users u ON u.id = f.${other}
       WHERE f.${mine} = $1 AND u.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = u.id) OR (b.blocker = u.id AND b.blocked = $1))
       ORDER BY f.created_at DESC LIMIT 500`,
@@ -535,7 +535,7 @@ export const socialRoutes = {
     const me = await auth(req);
     const days = await visitorDays(me);
     const r = await db.query(
-      `SELECT v.visitor_id AS id, u.name, u.avatar_url, v.visits, v.last_at, count(*) OVER () AS total
+      `${PLAN_PER_CALL} SELECT v.visitor_id AS id, u.name, u.avatar_url, v.visits, v.last_at, count(*) OVER () AS total
          FROM profile_visits v JOIN users u ON u.id = v.visitor_id
         WHERE v.owner_id = $1 AND v.last_at > now() - make_interval(days => $2::int) AND u.deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = v.visitor_id) OR (b.blocker = v.visitor_id AND b.blocked = $1))
@@ -602,10 +602,11 @@ export const socialRoutes = {
     const only = !featured ? '' : womanOk(me) ? "AND u.gender = 'Erkek' AND coalesce(f.score, 0) > 0" : `AND ${streamerOnly}`;
     const order = list === 'new' ? 'u.created_at DESC' : featured ? 'score DESC, a.seen DESC NULLS LAST' : 'a.seen DESC NULLS LAST, u.created_at DESC';
     // One page of the list among `ids` (null: everyone); `f`, the week's scores ({ ids, scores }) for 'featured'.
+    // 'new' carries PLAN_PER_CALL (core.mjs): a kept plan reads it far more slowly for someone who blocked many.
     const page = async (ids, f) =>
       (
         await db.query(
-          `${f ? 'WITH f AS (SELECT * FROM unnest($4::uuid[], $5::numeric[]) AS f(uid, score)) ' : ''}SELECT u.*, a.seen, ${f ? 'coalesce(f.score, 0)' : '0'} AS score
+          `${list === 'new' ? `${PLAN_PER_CALL} ` : ''}${f ? 'WITH f AS (SELECT * FROM unnest($4::uuid[], $5::numeric[]) AS f(uid, score)) ' : ''}SELECT u.*, a.seen, ${f ? 'coalesce(f.score, 0)' : '0'} AS score
              FROM users u
              JOIN LATERAL (SELECT max(s.last_seen_at) AS seen FROM sessions s WHERE s.user_id = u.id) a ON true
              ${f ? 'LEFT JOIN f ON f.uid = u.id' : ''}

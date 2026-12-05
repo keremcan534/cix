@@ -21,7 +21,7 @@
 // Retention (UK GDPR): a mic invite is pruned an hour after it was sent, a poll and its votes after 7 days, a
 // follower invite (one row per send, none per follower) after 8 days; an erased account's rows go with it
 // (social.mjs eraseAccount).
-import { HttpError, auth, blockedBetween, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, blockedBetween, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
 import { presenceTracked, roomService, voiceParticipants, writeSeat } from './live.mjs';
 import { inviteRefusal } from './privacy.mjs';
 import { notify } from './push.mjs';
@@ -250,7 +250,7 @@ const FOLLOWERS = `FROM follows f JOIN users u ON u.id = f.follower
                   WHERE f.followee = $1 AND u.deleted_at IS NULL AND f.follower <> $2
                     AND NOT EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = f.follower AND p.invites_from = 'nobody')
                     AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = f.follower AND b.blocked IN ($1, $2)) OR (b.blocked = f.follower AND b.blocker IN ($1, $2)))`;
-const followerCount = async (owner, sender, q = db) => Number((await q.query(`SELECT count(*) AS n ${FOLLOWERS}`, [owner, sender])).rows[0].n);
+const followerCount = async (owner, sender, q = db) => Number((await q.query(`${PLAN_PER_CALL} SELECT count(*) AS n ${FOLLOWERS}`, [owner, sender])).rows[0].n);
 /** When the room account last invited its followers, and how long until it may again (0: now). */
 async function lastFollowerInvite(owner, q = db) {
   const r = await q.query('SELECT created_at FROM room_follower_invites WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 1', [owner]);
@@ -512,7 +512,7 @@ export const roomSocialRoutes = {
   async 'GET /api/rooms/events/upcoming'(req) {
     const me = await auth(req);
     const r = await db.query(
-      `SELECT e.id, e.title, e.when_text, e.kind, e.room_id, e.created_at, r.title AS room_title,
+      `${PLAN_PER_CALL} SELECT e.id, e.title, e.when_text, e.kind, e.room_id, e.created_at, r.title AS room_title,
               (SELECT count(*) FROM room_event_going g WHERE g.event_id = e.id)::int AS attendees,
               EXISTS (SELECT 1 FROM room_event_going g WHERE g.event_id = e.id AND g.user_id = $1) AS going
          FROM room_events e JOIN rooms r ON r.id = e.room_id JOIN users o ON o.id = r.owner
@@ -578,7 +578,7 @@ export const roomSocialRoutes = {
       await c.query('INSERT INTO room_follower_invites (owner_id, room_id, sent_by, recipients) VALUES ($1, $2, $3, $4)', [room.owner, room.id, me.id, count]);
       return count;
     });
-    const push = (await db.query(`SELECT f.follower ${FOLLOWERS} ORDER BY f.created_at DESC LIMIT ${FOLLOWER_PUSH_MAX}`, [room.owner, me.id])).rows.map((x) => x.follower);
+    const push = (await db.query(`${PLAN_PER_CALL} SELECT f.follower ${FOLLOWERS} ORDER BY f.created_at DESC LIMIT ${FOLLOWER_PUSH_MAX}`, [room.owner, me.id])).rows.map((x) => x.follower);
     notify(push, { title: 'Oda daveti', body: `${room.owner_name} seni "${room.title}" odasına davet ediyor`, data: { type: 'room_invite', room: room.id } });
     if (Date.now() - followerInvitesPrunedAt > 3_600_000) {
       followerInvitesPrunedAt = Date.now();

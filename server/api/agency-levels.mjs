@@ -5,7 +5,7 @@
 // new agency's incomes already have its fixed level, a late income of a closed week its settled rate. A referral
 // agency's week also pays its parent the referral share (payReferral).
 import { addDays, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
-import { HttpError, auth, db, env, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, db, env, readJson, tx } from './core.mjs';
 import { audit, accessOf, diamondsPerUsd, e4, fmt4, isClosed, needPlatform, notice, periodOf, reversedCommissionsSql, settingsAt, settleAssistant, weekLevel, weekNumbers } from './agency-lib.mjs';
 import { isNewAgency, levelFor, nextLevelOf } from './agency-level-rules.mjs';
 import { weekText } from './host-bonus.mjs';
@@ -189,7 +189,7 @@ async function takeBack(c, { a, k, week, rate, period, note, fix, actor, set, pr
     const tag = perCommission ? `${week}:${g.cid}:${g.assistant_id ?? 0}` : `${week}:${g.period}:${g.assistant_id ?? 0}`;
     const booked = (
       await c.query(
-        `SELECT coalesce(sum(amount) FILTER (WHERE kind IN ('level', 'reversal')), 0) AS level, coalesce(sum(amount) FILTER (WHERE kind = 'assistant'), 0) AS assistant
+        `${PLAN_PER_CALL} SELECT coalesce(sum(amount) FILTER (WHERE kind IN ('level', 'reversal')), 0) AS level, coalesce(sum(amount) FILTER (WHERE kind = 'assistant'), 0) AS assistant
            FROM agency_ledger WHERE agency_id = $1 AND (ref = $2 OR starts_with(ref, $3))`,
         [a.id, exact ? `${exact}:${tag}` : `${prefix}:${tag}:`, `${prefix}:${tag}:`],
       )

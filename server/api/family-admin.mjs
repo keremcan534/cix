@@ -20,7 +20,7 @@
 // part from the weeks before this one stored once a week, families.mjs settlePower), this week's, members seen in the
 // app in 7 days and joins in 7 days into family_stats; disbands that are due close; offers that ran out end; statuses
 // whose time ran out lift. One server at a time (an advisory lock).
-import { HttpError, UUID, auth, clientIp, db, env, publicNoOf, readJson, text, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, UUID, auth, clientIp, db, env, publicNoOf, readJson, text, tx, userId } from './core.mjs';
 import { notify } from './push.mjs';
 import { panelDetail } from './panel.mjs';
 import { whoIs } from './public-no.mjs';
@@ -93,7 +93,7 @@ export const familyAdminRoutes = {
     if (issue) where += " AND (f.leader_issue IS NOT NULL OR f.disband_at IS NOT NULL OR (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = f.leader) < now() - interval '15 days')";
     const total = Number((await db.query(`SELECT count(*) AS n FROM families f WHERE ${where}`, args)).rows[0].n);
     const r = await db.query(
-      `SELECT f.*, u.name AS leader_name, u.public_no AS leader_no, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = f.leader) AS leader_seen,
+      `${q ? `${PLAN_PER_CALL} ` : ''}SELECT f.*, u.name AS leader_name, u.public_no AS leader_no, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = f.leader) AS leader_seen,
               (SELECT count(*)::int FROM family_members m WHERE m.family_id = f.id) AS members, st.weekly, st.active7, st.joined7
          FROM families f JOIN users u ON u.id = f.leader LEFT JOIN family_stats st ON st.family_id = f.id
         WHERE ${where} ORDER BY f.created_at DESC LIMIT 101 OFFSET ${p(offset)}`,
@@ -309,7 +309,7 @@ export const familyAdminRoutes = {
     const id = familyId(url.searchParams.get('id'));
     const before = Number(url.searchParams.get('before'));
     const r = await db.query(
-      `SELECT m.id, m.kind, m.body, m.media_url, m.media_ms, m.created_at, m.deleted_at, m.pinned_at, u.name, u.public_no, d.name AS deleted_name, d.public_no AS deleted_no
+      `${PLAN_PER_CALL} SELECT m.id, m.kind, m.body, m.media_url, m.media_ms, m.created_at, m.deleted_at, m.pinned_at, u.name, u.public_no, d.name AS deleted_name, d.public_no AS deleted_no
          FROM family_messages m LEFT JOIN users u ON u.id = m.author LEFT JOIN users d ON d.id = m.deleted_by
         WHERE m.family_id = $1 AND ($2::bigint IS NULL OR m.id < $2) ORDER BY m.id DESC LIMIT 101`,
       [id, Number.isSafeInteger(before) && before > 0 ? before : null],

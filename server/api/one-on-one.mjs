@@ -35,7 +35,7 @@
 import crypto from 'node:crypto';
 
 import { recordIncome } from './agency-lib.mjs';
-import { HttpError, REF, auth, blockedBetween, db, env, limit, readJson, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, db, env, limit, readJson, tx, userId } from './core.mjs';
 import { line } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { deleteVoiceRoom, liveKitJwt } from './live.mjs';
@@ -83,7 +83,7 @@ export const CHAT_DAY_AT = "(day + time '12:00') AT TIME ZONE 'Europe/Istanbul'"
 export async function heartPoints(c, a, b) {
   const s = live();
   const r = await c.query(
-    `WITH ev AS (
+    `${PLAN_PER_CALL} WITH ev AS (
        SELECT created_at AS at, total::numeric AS pts FROM gift_events
         WHERE ((sender = $1 AND recipient = $2) OR (sender = $2 AND recipient = $1)) AND created_at > now() - ${HEART_WINDOW}
        UNION ALL
@@ -204,7 +204,7 @@ export const callRoom = (id) => `call-${id}`;
 async function withGifts(c, k) {
   if (!k?.started_at) return k;
   const r = await c.query(
-    `SELECT coalesce(sum(total) FILTER (WHERE recipient = $1), 0)::bigint AS to_caller,
+    `${PLAN_PER_CALL} SELECT coalesce(sum(total) FILTER (WHERE recipient = $1), 0)::bigint AS to_caller,
             coalesce(sum(total) FILTER (WHERE recipient = $2), 0)::bigint AS to_callee,
             (array_agg(json_build_object('id', id, 'sender', sender, 'giftId', gift_id, 'count', count, 'total', total) ORDER BY id DESC))[1] AS last
        FROM gift_events

@@ -28,7 +28,7 @@
 //   POST /api/agency/sub/close { id, reason, ref }        POST /api/agency/appeal { id, subject, body }
 //   GET  /api/agency/notices?id=
 import { agencyMessagePerformance, periodOf } from './auto-chat.mjs';
-import { HttpError, REF, UUID, assertClean, auth, db, env, readJson, text, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, REF, UUID, assertClean, auth, db, env, readJson, text, tx } from './core.mjs';
 import {
   AGENCY_PERMS,
   PLATFORM_PERMS,
@@ -534,7 +534,7 @@ export const agencyRoutes = {
     const r =
       scope === 'direct'
         ? await db.query(`${STREAMER_ROW} WHERE m.agency_id = $1 AND m.ended_at IS NULL ORDER BY m.joined_at DESC LIMIT 500`, [a.id, x.s.performance.active_days])
-        : await db.query(`${STREAMER_ROW} JOIN agencies s ON s.id = m.agency_id WHERE s.parent_id = $1 AND m.ended_at IS NULL ORDER BY m.joined_at DESC LIMIT 500`, [a.id, x.s.performance.active_days]);
+        : await db.query(`${PLAN_PER_CALL} ${STREAMER_ROW} JOIN agencies s ON s.id = m.agency_id WHERE s.parent_id = $1 AND m.ended_at IS NULL ORDER BY m.joined_at DESC LIMIT 500`, [a.id, x.s.performance.active_days]);
     const subs = scope === 'sub' ? Object.fromEntries((await db.query('SELECT id, name FROM agencies WHERE parent_id = $1', [a.id])).rows.map((s) => [s.id, s.name])) : {};
     // Read-only for a parent: a sub-agency's streamers are listed with their agency; they can't be moved from here.
     return { scope, streamers: r.rows.map((row) => ({ ...streamerView(row), agencyName: subs[row.agency_id] ?? a.name })) };
@@ -640,7 +640,7 @@ export const agencyRoutes = {
     if (q.get('sub')) where.push(`k.agency_id = $${vals.push(uuid(q.get('sub')))}`);
     if (q.get('kind')) where.push(`l.kind = $${vals.push(String(q.get('kind')))}`);
     const r = await db.query(
-      `SELECT l.*, k.txn, k.streamer_id, k.agency_id AS source_agency, k.parent_agency_id, k.base_diamonds, k.income_type, k.total_rate, k.agency_rate, k.parent_rate,
+      `${PLAN_PER_CALL} SELECT l.*, k.txn, k.streamer_id, k.agency_id AS source_agency, k.parent_agency_id, k.base_diamonds, k.income_type, k.total_rate, k.agency_rate, k.parent_rate,
               k.transition_rate, k.agency_amount, k.parent_amount, k.transition_amount, k.rule_version, k.occurred_at, k.calculated_at, k.pool_cap,
               u.name AS streamer_name, sa.name AS source_name, p.status AS payout_status, ap.period IS NOT NULL AS closed
          FROM agency_ledger l LEFT JOIN agency_commissions k ON k.id = l.commission_id LEFT JOIN users u ON u.id = k.streamer_id

@@ -39,7 +39,7 @@
 //     recipient sees a locked card (paidPhoto { price, state, until }; no photo, older apps a line of text), and
 //   POST /api/messages/open { id, price } → { message, coins }   pays dm_photo_price coins (her diamonds, as a paid
 //     message's) and shows it. Not opened within PAID_PHOTO_SECONDS (2 min) it is gone (retracted: 'expired').
-import { HttpError, REF, auth, blockedBetween, contactError, countRefusal, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, contactError, countRefusal, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
 import { noteAutoReply, quickAfter, quickReplyOf, takeQuota } from './auto-chat.mjs';
 import { live } from './live-settings.mjs';
 import { HOLD_COLUMNS, answerHolds, holdMessage, holdView, replySeconds } from './message-holds.mjs';
@@ -167,7 +167,7 @@ async function assertNoSplitNumber(me, to, body, ref) {
   if (!isNumberOnly(body)) return;
   const { windowSeconds, maxMessages } = getRules().sequence;
   const r = await db.query(
-    `SELECT body FROM messages
+    `${PLAN_PER_CALL} SELECT body FROM messages
       WHERE sender = $1 AND recipient = $2 AND ref <> $3 AND created_at > now() - make_interval(secs => $4)
       ORDER BY id DESC LIMIT $5`,
     [me.id, to, ref, windowSeconds, maxMessages - 1],
@@ -212,7 +212,7 @@ async function talksOf(uid) {
   // a long history isn't summed on every call (the app reads this on each sync; perf audit, Dec 2026).
   const w = (
     await db.query(
-      `WITH w AS (SELECT peer, id FROM (
+      `${PLAN_PER_CALL} WITH w AS (SELECT peer, id FROM (
                     (SELECT recipient AS peer, id FROM messages WHERE sender = $1 AND source <> 'follow' ORDER BY id DESC LIMIT ${TALK_WINDOW})
                     UNION ALL
                     (SELECT sender AS peer, id FROM messages WHERE recipient = $1 ORDER BY id DESC LIMIT ${TALK_WINDOW})) t
@@ -283,7 +283,7 @@ export const messageRoutes = {
     const typed = !quickNo && !(image && body === PHOTO_TEXT);
     if (typed && !checkQuality(body).ok) throw Object.assign(new HttpError(400, QUALITY_MESSAGE), { extra: { code: 'spam' } });
     if (typed) {
-      const last = await db.query('SELECT body, ref FROM messages WHERE sender = $1 AND recipient = $2 ORDER BY id DESC LIMIT $3', [me.id, to, DUP_LIMIT]);
+      const last = await db.query(`${PLAN_PER_CALL} SELECT body, ref FROM messages WHERE sender = $1 AND recipient = $2 ORDER BY id DESC LIMIT $3`, [me.id, to, DUP_LIMIT]);
       // A retry of a message already stored is not a repeat.
       if (last.rows.length === DUP_LIMIT && !last.rows.some((m) => m.ref === b.ref) && last.rows.every((m) => dupKey(m.body) === dupKey(body)))
         throw Object.assign(new HttpError(400, DUP_MESSAGE), { extra: { code: 'spam_repeat' } });

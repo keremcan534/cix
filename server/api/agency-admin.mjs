@@ -10,7 +10,7 @@
 //        | performance/run | commissions/run | income | commissions/reverse | adjust | periods/close
 //        | payouts/decide | transfers/decide | transition | roles | staff/set | staff/remove | bd | ops-score
 //        | violation | appeals/decide | simulate | jobs/run
-import { HttpError, REF, UUID, auth, clientIp, db, env, liveBan, readJson, text, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, REF, UUID, auth, clientIp, db, env, liveBan, readJson, text, tx } from './core.mjs';
 import { payoutTl } from './catalog.mjs';
 import { agencyPayout, queueEvent } from './finance-sync.mjs';
 import { live } from './live-settings.mjs';
@@ -842,8 +842,8 @@ export const agencyAdminRoutes = {
       // of its week was reversed): they come back with it, or its level difference would be taken back twice.
       const late = k ? lateFixPrefix(week, id) : null;
       const own = 'l.commission_id = $1 OR (l.agency_id = $2::uuid AND starts_with(l.ref, $3))';
-      await c.query(`SELECT 1 FROM agency_ledger l WHERE ${own} ORDER BY id FOR UPDATE`, [id, k?.agency_id ?? null, late]);
-      const rows = await c.query(`SELECT l.* FROM agency_ledger l WHERE (${own}) AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id`, [
+      await c.query(`${PLAN_PER_CALL} SELECT 1 FROM agency_ledger l WHERE ${own} ORDER BY id FOR UPDATE`, [id, k?.agency_id ?? null, late]);
+      const rows = await c.query(`${PLAN_PER_CALL} SELECT l.* FROM agency_ledger l WHERE (${own}) AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id`, [
         id,
         k?.agency_id ?? null,
         late,

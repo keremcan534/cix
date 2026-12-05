@@ -57,7 +57,7 @@ import zlib from 'node:zlib';
 
 import { artUrl } from './art.mjs';
 import { BOND_GIFTS, GIFTS, GIFTS_PAUSED, GIFTS_SOON } from './catalog.mjs';
-import { HttpError, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { FX_PATH, giftClip, mp4Duration } from './fx.mjs';
 import { globalMinPrice, globalNow, globalSave } from './global-gifts.mjs';
 import { DEFAULT_PROPOSAL_GIFT } from './relationship-rules.mjs';
@@ -1326,7 +1326,7 @@ async function adminGifts(ids = null, { app = false } = {}) {
   const appIds = withApp ? [...GIFTS.keys()].filter((id) => !ids || ids.includes(id)) : [];
   const sent = new Map();
   if (custom.length) {
-    const s = await db.query("SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events WHERE gift_id LIKE 'a%' AND gift_id = ANY($1::text[]) GROUP BY gift_id", [
+    const s = await db.query(`${PLAN_PER_CALL} SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events WHERE gift_id LIKE 'a%' AND gift_id = ANY($1::text[]) GROUP BY gift_id`, [
       custom.map((x) => x.id),
     ]);
     for (const x of s.rows) sent.set(x.gift_id, { count: Number(x.n), coins: Number(x.coins) });

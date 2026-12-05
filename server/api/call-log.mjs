@@ -15,7 +15,7 @@
 // number per person (call_history_cleared), deleted with the account. Weeks and days are Turkey's.
 import { bonusNotice } from './system-notices.mjs';
 import { grantBackpack } from './backpack.mjs';
-import { HttpError, auth, claimRef, db, env, limit, once } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, claimRef, db, env, limit, once } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { CHAT_DAY_AT, HEART_WINDOW, heartLevel, heartWarmth } from './one-on-one.mjs';
 import { grantTaskRewards, taskItems } from './task-rewards.mjs';
@@ -122,7 +122,7 @@ export const callLogRoutes = {
     const raw = Number(url.searchParams.get('before') ?? 0);
     const before = Number.isSafeInteger(raw) && raw > 0 ? raw : 0;
     const r = await db.query(
-      `SELECT k.*, o.id AS other_id, o.name AS other_name, o.avatar_url AS other_avatar
+      `${PLAN_PER_CALL} SELECT k.*, o.id AS other_id, o.name AS other_name, o.avatar_url AS other_avatar
          FROM calls k JOIN users o ON o.id = CASE WHEN k.caller = $1 THEN k.callee ELSE k.caller END
         WHERE (k.caller = $1 OR k.callee = $1) AND k.kind = 'call' AND k.status NOT IN ('ringing', 'live')
           AND k.id > coalesce((SELECT before_id FROM call_history_cleared WHERE user_id = $1), 0)
@@ -139,7 +139,7 @@ export const callLogRoutes = {
   async 'POST /api/me/calls/clear'(req) {
     const me = await auth(req);
     await db.query(
-      `INSERT INTO call_history_cleared (user_id, before_id)
+      `${PLAN_PER_CALL} INSERT INTO call_history_cleared (user_id, before_id)
        SELECT $1, max(id) FROM calls WHERE (caller = $1 OR callee = $1) AND status NOT IN ('ringing', 'live') HAVING max(id) IS NOT NULL
        ON CONFLICT (user_id) DO UPDATE SET before_id = GREATEST(call_history_cleared.before_id, EXCLUDED.before_id), cleared_at = now()`,
       [me.id],

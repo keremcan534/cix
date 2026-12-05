@@ -36,7 +36,7 @@
 // only on his next real paid message.
 import crypto from 'node:crypto';
 
-import { HttpError, auth, clientIp, db, env, int, publicText, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, publicText, readJson, tx } from './core.mjs';
 import { panelDetail } from './panel.mjs';
 import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES, TEMPLATE_COUNT, linesOf, manCap, manScore, streamerScore } from './auto-chat-rules.mjs';
 import { live } from './live-settings.mjs';
@@ -130,7 +130,7 @@ export async function quickReplyOf(me, to, no) {
   const pool = quickPool();
   if (!Number.isSafeInteger(no) || no < 1 || no > pool.length) throw new HttpError(400, 'Geçersiz hazır cevap');
   // A follow's line (social.mjs) is no message they wrote.
-  const wrote = await db.query("SELECT 1 FROM messages WHERE sender = $1 AND recipient = $2 AND source NOT IN ('follow', 'call') AND created_at > now() - interval '7 days' LIMIT 1", [to, me.id]);
+  const wrote = await db.query(`${PLAN_PER_CALL} SELECT 1 FROM messages WHERE sender = $1 AND recipient = $2 AND source NOT IN ('follow', 'call') AND created_at > now() - interval '7 days' LIMIT 1`, [to, me.id]);
   if (!wrote.rowCount) throw Object.assign(new HttpError(403, 'Hazır cevap yalnız sana yazan kişiye gönderilir'), { extra: { code: 'quick_not_reply' } });
   return pool[no - 1];
 }
@@ -160,7 +160,7 @@ const prefSql = (x, col) => `coalesce((SELECT p.${col} FROM privacy_settings p W
 async function closedPairs(a, b) {
   if (!a.length || !b.length) return new Set();
   const r = await db.query(
-    `SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call')
+    `${PLAN_PER_CALL} SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call')
      UNION SELECT recipient, sender FROM messages WHERE sender = ANY($2::uuid[]) AND recipient = ANY($1::uuid[]) AND source NOT IN ('follow', 'call')
      UNION SELECT blocker, blocked FROM blocks WHERE blocker = ANY($1::uuid[]) AND blocked = ANY($2::uuid[])
      UNION SELECT blocked, blocker FROM blocks WHERE blocker = ANY($2::uuid[]) AND blocked = ANY($1::uuid[])
@@ -233,7 +233,7 @@ export async function candidateMen(s) {
 /** The women streamers whose turn it may be now, in the queue's order (streamerScore). */
 async function readyStreamers(s) {
   const r = await matchRead(
-    `SELECT u.id, u.name,
+    `${PLAN_PER_CALL} SELECT u.id, u.name,
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status <> 'pending' AND h.delivered_at > now() - interval '7 days') AS total,
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status = 'won' AND h.delivered_at > now() - interval '7 days') AS in_time
        FROM users u
@@ -329,7 +329,7 @@ async function openerRound(batch) {
   const s = live();
   if (off('opener') || !(s.openerDaily > 0)) return 0;
   const men = await db.query(
-    `SELECT u.id, u.name FROM users u
+    `${PLAN_PER_CALL} SELECT u.id, u.name FROM users u
       WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL
         AND EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND p.auto_opener AND p.auto_opener_seen)
         AND ${onlineSql('u.id', '$1')}

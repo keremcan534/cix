@@ -37,7 +37,7 @@
 //     announced without my id, name and photo ("Bir kullanıcı", global-gifts.mjs).
 // A block either way refuses all three. The other person is never told which setting refused them beyond the
 // reason the demo shows ("… yalnızca takip ettiği kişilerden mesaj alıyor").
-import { HttpError, anyId, auth, db, idsValue, limit, readJson } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, anyId, auth, db, idsValue, limit, readJson } from './core.mjs';
 import { MARKS_FROM, MARKS_FROM_DEFAULT, marksRuleOf } from './profile-mark-rules.mjs';
 
 export const PRIVACY_DEFAULTS = Object.freeze({
@@ -381,7 +381,7 @@ export const privacyRoutes = {
   async 'GET /api/me/friends'(req) {
     const me = await auth(req);
     const r = await db.query(
-      `SELECT u.id, u.name, u.avatar_url, bool_or(f.follower = $1) AS i_follow, bool_or(f.followee = $1) AS follows_me, max(f.created_at) AS since
+      `${PLAN_PER_CALL} SELECT u.id, u.name, u.avatar_url, bool_or(f.follower = $1) AS i_follow, bool_or(f.followee = $1) AS follows_me, max(f.created_at) AS since
          FROM follows f JOIN users u ON u.id = CASE WHEN f.follower = $1 THEN f.followee ELSE f.follower END
         WHERE (f.follower = $1 OR f.followee = $1) AND u.deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = u.id) OR (b.blocker = u.id AND b.blocked = $1))

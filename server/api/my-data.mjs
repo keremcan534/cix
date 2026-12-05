@@ -16,7 +16,7 @@
 // my-data-tables.mjs lists the tables read here and why the others that point at an account are not (the test holds
 // every such table to one of the two lists).
 // Kept for this: only when I last asked (data_exports, for the once-a-day limit); it goes with the account.
-import { HttpError, SANCTION_SELECT, auth, db, limit, longJob, profileOf, sanctionView, subActive } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, SANCTION_SELECT, auth, db, limit, longJob, profileOf, sanctionView, subActive } from './core.mjs';
 import { spendLimitOf } from './spend-limit.mjs';
 import { ticketsOf } from './support.mjs';
 import { referralDataOf } from './referrals.mjs';
@@ -72,11 +72,11 @@ export async function exportOf(c, uid) {
   const pushTokens = await all('SELECT platform, kind, updated_at FROM push_tokens WHERE user_id = $1', (x) => ({ platform: x.platform, kind: x.kind, updatedAt: x.updated_at }));
 
   const following = await all(
-    `SELECT u.id, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.followee WHERE f.follower = $1 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('u.id')} ORDER BY f.created_at`,
+    `${PLAN_PER_CALL} SELECT u.id, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.followee WHERE f.follower = $1 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('u.id')} ORDER BY f.created_at`,
     (x) => ({ ...person(x.id, x.name), since: x.created_at }),
   );
   const followers = await all(
-    `SELECT u.id, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.follower WHERE f.followee = $1 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('u.id')} ORDER BY f.created_at`,
+    `${PLAN_PER_CALL} SELECT u.id, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.follower WHERE f.followee = $1 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('u.id')} ORDER BY f.created_at`,
     (x) => ({ ...person(x.id, x.name), since: x.created_at }),
   );
   const blocked = await all('SELECT u.id, u.name, b.created_at FROM blocks b JOIN users u ON u.id = b.blocked WHERE b.blocker = $1 ORDER BY b.created_at', (x) => ({
@@ -130,7 +130,7 @@ export async function exportOf(c, uid) {
       ...gift(x),
       to: person(x.recipient, x.other_name),
     })),
-    received: await all('SELECT g.*, u.name AS other_name FROM gift_events g JOIN users u ON u.id = g.sender WHERE g.recipient = $1 ORDER BY g.id', (x) => ({
+    received: await all(`${PLAN_PER_CALL} SELECT g.*, u.name AS other_name FROM gift_events g JOIN users u ON u.id = g.sender WHERE g.recipient = $1 ORDER BY g.id`, (x) => ({
       ...gift(x),
       from: person(x.sender, x.other_name),
     })),
@@ -204,7 +204,7 @@ export async function exportOf(c, uid) {
     })),
     // Jeton Noktası: the reference, note and address only on transfers I made myself.
     transfers: await all(
-      `SELECT t.*, o.name AS other_name FROM coin_transfers t LEFT JOIN users o ON o.id = CASE WHEN t.from_user = $1 THEN t.to_user ELSE t.from_user END
+      `${PLAN_PER_CALL} SELECT t.*, o.name AS other_name FROM coin_transfers t LEFT JOIN users o ON o.id = CASE WHEN t.from_user = $1 THEN t.to_user ELSE t.from_user END
         WHERE t.from_user = $1 OR t.to_user = $1 ORDER BY t.id`,
       (x) => ({
         id: num(x.id),
@@ -595,7 +595,7 @@ export async function exportOf(c, uid) {
   // Who opened my profile: as GET /api/me/visitors shows it (the count for everyone, the people with the Abonelik).
   const vip = subActive(u);
   const visitorRows = await all(
-    `SELECT v.visitor_id, u.name, v.visits, v.last_at FROM profile_visits v JOIN users u ON u.id = v.visitor_id
+    `${PLAN_PER_CALL} SELECT v.visitor_id, u.name, v.visits, v.last_at FROM profile_visits v JOIN users u ON u.id = v.visitor_id
       WHERE v.owner_id = $1 AND v.last_at > now() - interval '7 days' AND u.deleted_at IS NULL AND ${NOT_BLOCKED('v.visitor_id')} ORDER BY v.last_at DESC`,
   );
   // Koruma (guards.mjs): whom I guard, who guards me (ended ones too) and my settings.
@@ -700,7 +700,7 @@ export async function exportOf(c, uid) {
       (x) => ({ roomOf: person(x.id, x.name), since: x.created_at }),
     ),
     roomFollowers: await all(
-      `SELECT u.id, u.name, f.created_at FROM room_follows f JOIN users u ON u.id = f.user_id WHERE f.owner_id = $1 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('u.id')} ORDER BY f.created_at`,
+      `${PLAN_PER_CALL} SELECT u.id, u.name, f.created_at FROM room_follows f JOIN users u ON u.id = f.user_id WHERE f.owner_id = $1 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('u.id')} ORDER BY f.created_at`,
       (x) => ({ ...person(x.id, x.name), since: x.created_at }),
     ),
     roomOpenNotices: await all('SELECT room_id, recipients, created_at FROM room_open_notices WHERE owner_id = $1 ORDER BY id', (x) => ({

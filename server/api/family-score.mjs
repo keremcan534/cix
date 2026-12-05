@@ -13,7 +13,7 @@
 //   POST /api/admin/families/score/reverse { event, reason } → { ok }                     (admin)
 //   GET  /api/admin/families/tasks                       → { tasks }                      (admin)
 //   POST /api/admin/families/tasks { id, name, … }       → { task }                       (admin: add or change)
-import { HttpError, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
 import { panelDetail } from './panel.mjs';
 import { isHeld } from './family-guard.mjs';
 import { ACTIVITY, GIFT_UNIT_COINS, ROOM_UNIT_MIN, VOICE_UNIT_SEC, activityOf, levelOfXp, memberLevelOf } from './family-rules.mjs';
@@ -394,7 +394,7 @@ export const familyScoreRoutes = {
     const f = (await db.query('SELECT id, name, xp, abp, xp_seeded_at FROM families WHERE id = $1', [id])).rows[0];
     if (!f) throw new HttpError(404, 'Aile bulunamadı');
     const r = await db.query(
-      `SELECT e.*, u.name, u.public_no, a.name AS actor_name, a.public_no AS actor_no FROM family_score_events e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor
+      `${PLAN_PER_CALL} SELECT e.*, u.name, u.public_no, a.name AS actor_name, a.public_no AS actor_no FROM family_score_events e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor
         WHERE e.family_id = $1 AND ($2::bigint IS NULL OR e.id < $2) ORDER BY e.id DESC LIMIT 101`,
       [id, Number.isSafeInteger(before) && before > 0 ? before : null],
     );

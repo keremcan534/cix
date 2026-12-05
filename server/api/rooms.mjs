@@ -31,7 +31,7 @@
 // set for someone else (taken off the mic, moved, or let up from the mic queue). The room's locked mics, layout,
 // mic count and mic queue are kept here and written into the LiveKit room's metadata (pushRoomMeta), which
 // LiveKit hands every phone in the room the moment it changes, and again on joining.
-import { HttpError, LIVE_SANCTION, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicText, readJson, sanctionView, sha, text, tx, userId } from './core.mjs';
+import { HttpError, LIVE_SANCTION, PLAN_PER_CALL, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicText, readJson, sanctionView, sha, text, tx, userId } from './core.mjs';
 // live.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
@@ -996,7 +996,7 @@ export const roomRoutes = {
       [room.id],
     );
     const asked = await db.query(
-      `SELECT m.user_id, m.status, m.created_at, u.name, u.avatar_url FROM room_members m JOIN users u ON u.id = m.user_id
+      `${PLAN_PER_CALL} SELECT m.user_id, m.status, m.created_at, u.name, u.avatar_url FROM room_members m JOIN users u ON u.id = m.user_id
         WHERE m.room_id = $1 AND u.deleted_at IS NULL AND (m.user_id = $2 OR ($3 AND m.status = 'pending'))
         ORDER BY m.created_at, m.user_id LIMIT 1000`,
       [room.id, me.id, canManage],

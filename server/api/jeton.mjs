@@ -28,7 +28,7 @@
 // wherever a Jeton Noktası passed them, and the diamonds they became that are still locked. Diamonds already
 // unlocked are reported as unrecovered. The agency commission those gifts earned is reversed. Admin only:
 // moderators don't touch money. Google Play refunds also arrive on their own (refunds.mjs).
-import { HttpError, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { EXCHANGE, diamondValueTl, wholesaleTl } from './catalog.mjs';
 import { CHANNELS, PLAY_MONEY, creditCoins, diamondState, everHadPlayMoney, spendCoins, spendDiamonds } from './wallet.mjs';
@@ -408,7 +408,7 @@ export const jetonRoutes = {
     const u = await auth(req);
     if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları');
     const r = await db.query(
-      `SELECT p.id, p.name, p.avatar_url, p.public_no, m.last_at FROM (SELECT sender, max(id) AS last, max(created_at) AS last_at FROM messages WHERE recipient = $1 GROUP BY sender) m
+      `${PLAN_PER_CALL} SELECT p.id, p.name, p.avatar_url, p.public_no, m.last_at FROM (SELECT sender, max(id) AS last, max(created_at) AS last_at FROM messages WHERE recipient = $1 GROUP BY sender) m
          JOIN users p ON p.id = m.sender
         WHERE p.deleted_at IS NULL AND p.id <> $1
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = p.id) OR (b.blocker = p.id AND b.blocked = $1))
@@ -424,7 +424,7 @@ export const jetonRoutes = {
     // and would show it as "Jeton satışı" to the bank itself, so only an app that sends ?kinds=2 gets those rows.
     const all = url.searchParams.get('kinds') === '2';
     const r = await db.query(
-      `${TRANSFER_SELECT} WHERE (t.from_user = $1 OR t.to_user = $1)${all ? '' : " AND t.kind <> 'wholesale_reverse'"} ORDER BY t.id DESC LIMIT 100`,
+      `${PLAN_PER_CALL} ${TRANSFER_SELECT} WHERE (t.from_user = $1 OR t.to_user = $1)${all ? '' : " AND t.kind <> 'wholesale_reverse'"} ORDER BY t.id DESC LIMIT 100`,
       [u.id],
     );
     return { rows: r.rows.map(transferOf) };
@@ -793,11 +793,11 @@ export const jetonRoutes = {
     const q = (sql) => db.query(sql, [id]).then((r) => r.rows);
     const [purchases, lots, locks, transfers, ledger, events, lotSum] = await Promise.all([
       q('SELECT id, platform, product_id, transaction_id, coins, bonus, campaign_bonus, campaign_ref, status, created_at FROM purchases WHERE user_id = $1 ORDER BY id DESC LIMIT 100'),
-      q('SELECT id, channel, amount, remaining, lock_hours, purchase_id, transfer_id, source_lot, source_user, ref, created_at FROM coin_lots WHERE user_id = $1 ORDER BY id DESC LIMIT 200'),
+      q(`${PLAN_PER_CALL} SELECT id, channel, amount, remaining, lock_hours, purchase_id, transfer_id, source_lot, source_user, ref, created_at FROM coin_lots WHERE user_id = $1 ORDER BY id DESC LIMIT 200`),
       q('SELECT id, sender, amount, channel, unlock_at, gift_event, coin_lot, status, ref, created_at FROM diamond_locks WHERE user_id = $1 ORDER BY id DESC LIMIT 200'),
-      db.query(`${TRANSFER_SELECT} WHERE t.from_user = $1 OR t.to_user = $1 OR t.actor = $1 ORDER BY t.id DESC LIMIT 200`, [id]).then((r) => r.rows.map(transferOf)),
+      db.query(`${PLAN_PER_CALL} ${TRANSFER_SELECT} WHERE t.from_user = $1 OR t.to_user = $1 OR t.actor = $1 ORDER BY t.id DESC LIMIT 200`, [id]).then((r) => r.rows.map(transferOf)),
       q('SELECT id, currency, amount, balance, reason, ref, counterparty, channel, actor, detail, created_at FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 200'),
-      q('SELECT id, actor, action, target, detail, ip, created_at FROM audit_events WHERE target = $1 OR actor = $1 ORDER BY id DESC LIMIT 100'),
+      q(`${PLAN_PER_CALL} SELECT id, actor, action, target, detail, ip, created_at FROM audit_events WHERE target = $1 OR actor = $1 ORDER BY id DESC LIMIT 100`),
       q('SELECT coalesce(sum(remaining), 0) AS n FROM coin_lots WHERE user_id = $1'),
     ]);
     const nums = (rows, keys) => rows.map((r) => ({ ...r, ...Object.fromEntries(keys.map((k) => [k, n(r[k])])) }));
