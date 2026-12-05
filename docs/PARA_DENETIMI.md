@@ -259,6 +259,13 @@ Bunların hepsi otomatik testlerle denendi.
      yüklemenin jetonunu alıyor; kişinin kendi başka jetonu onda kalıyor. Hesaplar öteki para işlemleriyle aynı sırayla
      kilitleniyor. Testleri var (aynı anda kabul, cevap, yeni istek ve hediyeyle yarışan dahil); rastgele işlem testi
      de bu durumu deniyor.
+17. **Jeton yüklendikten sonra Google'ın tüketme cevabı alımı bozuyordu (hata, Aralık 2026):**
+   - Google Play alımında jeton yüklendikten sonra sunucu Google'a "tüketildi" diyor (paket yeniden alınabilsin diye).
+     Bu çağrı koparsa alım jeton yüklenmiş olduğu halde 500 "Sunucu hatası" dönüyordu; yavaşsa cevap 10 saniyeye kadar
+     bekliyordu. Para doğruydu (yeniden denemede tekrar olarak dönüyordu) ama uygulama "Ödemen alındı, jetonların
+     eklenecek" deyip bakiyeyi ancak yeniden denemede güncelliyordu; sunucu hata uyarısının sayacı da artıyordu.
+   - Düzeltme: Tüketme cevabı beklenmiyor; başarısızlığı yalnız sunucu günlüğüne yazılıyor. Uygulama da tüketiyor,
+     aynı alımın tekrarı yeniden tüketiyor. Testi var.
 
 ## Kalanlar
 
