@@ -49,14 +49,40 @@ export function memberLevelView(akp) {
   return { memberLevel: l.level, memberLevelName: l.name };
 }
 
-/** Adds `n` to what `uid` did today in family `fid` (`set`: at least `n`, for counts read whole). Returns the count. */
+/**
+ * A day count written: `set` raises it to the new value only when that is higher (a count read whole, such as the
+ * day's room minutes, is the same most minutes: an unchanged row isn't written again), otherwise the value is added.
+ */
+const dayUpsert = (set) =>
+  `ON CONFLICT (user_id, day, metric, family_id) DO UPDATE SET n = ${set ? 'EXCLUDED.n WHERE family_day_counts.n < EXCLUDED.n' : 'family_day_counts.n + EXCLUDED.n'}`;
+
+/**
+ * Adds `n` to what `uid` did today in family `fid` (`set`: at least `n`, for counts read whole). Returns the count;
+ * with `set`, null when it already was at least `n`.
+ */
 export async function countDay(c, uid, fid, metric, n = 1, { set = false } = {}) {
-  const r = await c.query(
-    `INSERT INTO family_day_counts (user_id, family_id, day, metric, n) VALUES ($1, $2, ${TODAY}, $3, $4)
-     ON CONFLICT (user_id, day, metric, family_id) DO UPDATE SET n = ${set ? 'GREATEST(family_day_counts.n, EXCLUDED.n)' : 'family_day_counts.n + EXCLUDED.n'} RETURNING n`,
-    [uid, fid, metric, n],
-  );
-  return Number(r.rows[0].n);
+  const r = await c.query(`INSERT INTO family_day_counts (user_id, family_id, day, metric, n) VALUES ($1, $2, ${TODAY}, $3, $4) ${dayUpsert(set)} RETURNING n`, [uid, fid, metric, n]);
+  return r.rowCount ? Number(r.rows[0].n) : null;
+}
+
+/**
+ * countDay for the minute's count: rows [{ user_id, family_id, amount }], one statement per DAY_BATCH (Dec 2026 audit:
+ * a statement per person was a commit each, and 30.000 of them took minutes). Returns the rows written, each with the
+ * day's count as `amount`.
+ */
+const DAY_BATCH = 5_000;
+async function countDays(rows, metric, { set = false } = {}) {
+  const out = [];
+  for (let i = 0; i < rows.length; i += DAY_BATCH) {
+    const part = rows.slice(i, i + DAY_BATCH);
+    const r = await db.query(
+      `INSERT INTO family_day_counts (user_id, family_id, day, metric, n)
+       SELECT t.u, t.f, ${TODAY}, $4, t.n FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS t(u, f, n) ${dayUpsert(set)} RETURNING user_id, family_id, n`,
+      [part.map((x) => x.user_id), part.map((x) => Number(x.family_id)), part.map((x) => x.amount), metric],
+    );
+    for (const x of r.rows) out.push({ user_id: x.user_id, family_id: x.family_id, amount: Number(x.n) });
+  }
+  return out;
 }
 
 /**
@@ -212,7 +238,7 @@ export async function growthSweep() {
        SELECT family_id, user_id, (sum(s) / 60)::int AS amount FROM (SELECT * FROM past UNION ALL SELECT * FROM here) x GROUP BY 1, 2`,
     )
   ).rows.filter((x) => x.amount > 0);
-  for (const x of minutes) await countDay(db, x.user_id, Number(x.family_id), 'room_min', x.amount, { set: true });
+  await countDays(minutes, 'room_min', { set: true });
   await awardUnits(minutes, 'room', ROOM_UNIT_MIN, day);
   // Talking with family: the reports since the last count, of a member in their family's room with another member.
   const { talkReports } = await import('./room-rank.mjs');
@@ -231,8 +257,8 @@ export async function growthSweep() {
         [reports.map((x) => x.room), reports.map((x) => x.user), reports.map((x) => x.sec)],
       )
     ).rows;
-    const totals = [];
-    for (const x of rows) totals.push({ family_id: x.family_id, user_id: x.user_id, amount: await countDay(db, x.user_id, Number(x.family_id), 'voice_sec', x.sec) });
+    // Added to the day's seconds; the points go by the day's total.
+    const totals = await countDays(rows.map((x) => ({ user_id: x.user_id, family_id: x.family_id, amount: x.sec })), 'voice_sec');
     await awardUnits(totals, 'voice', VOICE_UNIT_SEC, day);
   }
   // Gifts: today's committed gifts by members since they joined, never to themselves.
@@ -242,7 +268,7 @@ export async function growthSweep() {
         WHERE g.created_at >= ${DAY_START} AND g.created_at >= fm.joined_at AND g.recipient <> g.sender GROUP BY 1, 2`,
     )
   ).rows.map((x) => ({ ...x, amount: Number(x.amount) }));
-  for (const x of gifts) await countDay(db, x.user_id, Number(x.family_id), 'gift_coins', x.amount, { set: true });
+  await countDays(gifts, 'gift_coins', { set: true });
   await awardUnits(gifts, 'gift', GIFT_UNIT_COINS, day);
   // Activity status from the minute's count of active members (family_stats).
   await db.query(

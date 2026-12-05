@@ -50,6 +50,12 @@ gösterir), eskisi günde bir silinir; yoksa 10.000 ailede günde ~45 MB büyüy
 eklendi; Birlik Anıtı'nın aşama ödülleri yalnız aşama atlayan ailelere ayrıca verilir. Sayım 5 saniyeyi geçerse sunucu
 günlüğüne hangi adımın ne kadar sürdüğünü yazar (`family sweep slow`).
 
+**Günlük sayımlar toplu yazılır (5 Aralık 2026).** Aile gelişimi açıkken dakikalık sayım, bugün aile odasında bulunan,
+ailesiyle konuşan ya da hediye gönderen her üyenin günlük sayısını tek tek, her biri ayrı bir kayıt olarak yazıyordu;
+değişmeyen sayı da her dakika yeniden yazılıyordu. Yük testinde 30.000 üyenin yazılması 3,5–4 dakika sürdü (dakikalık
+sayım bir dakikaya sığmazdı). Artık tek seferde yazılır (aynı 30.000 kişi ~0,8 saniye) ve değişmeyen sayı yeniden
+yazılmaz. Puanlar ve görevler aynı sayılarla verilir; uygulamada görünen bir şey değişmez.
+
 ## Yük testi (yerel, canlı sunucuda asla)
 
 `server/infra/loadtest/family-load.mjs` bu makinede ayrı bir veritabanına aileleri, üyeleri ve günlerini doldurur,
