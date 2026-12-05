@@ -1,5 +1,5 @@
 // Test-only stand-ins for the native and screen-side modules lib/live's modules import (tests/live-account.test.ts,
-// tests/live-shop-buy.test.ts), so their real logic runs under Node. A test registers this file with the list of
+// tests/live-shop-buy.test.ts, tests/live-room-contrib.test.ts), so their real logic runs under Node. A test registers this file with the list of
 // specifiers to stand in (`data`); everything else loads as it is. State the tests drive lives on globalThis.
 const mod = (code) => ({ shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(code)}` });
 
@@ -94,6 +94,75 @@ const STUBS = {
   // Çantam and the Rütbe read again (lib/live/bag, lib/live/rank): the test counts the reads.
   '@/lib/live/bag': `export const refreshBag = async () => void (globalThis.__rereads ??= []).push('bag');`,
   '@/lib/live/rank': `export const refreshRank = async () => void (globalThis.__rereads ??= []).push('rank');`,
+  // A lib/live hook run without a screen (tests/live-room-contrib.test.ts): useState, useRef and useEffect as React runs
+  // them, one component per mount, drawn again at once when its state changes. globalThis.__hooks.mount(hook) draws it
+  // and runs its effects; the result counts the draws, draws it again on demand (its parent drew) and unmounts it.
+  react: `
+    const H = (globalThis.__hooks ??= {});
+    let drawing = null;
+    const slot = (make) => {
+      if (!drawing) throw new Error('a hook outside a draw');
+      const i = drawing.at++;
+      return (drawing.slots[i] ??= make());
+    };
+    export function useState(first) {
+      const c = drawing;
+      const s = slot(() => ({ v: typeof first === 'function' ? first() : first }));
+      s.set ??= (next) => {
+        const v = typeof next === 'function' ? next(s.v) : next;
+        if (Object.is(v, s.v)) return;
+        s.v = v;
+        c.draw();
+      };
+      return [s.v, s.set];
+    }
+    export const useRef = (first) => slot(() => ({ current: first }));
+    export function useEffect(run, deps) {
+      const c = drawing;
+      const s = slot(() => ({}));
+      if (s.deps && deps && deps.length === s.deps.length && deps.every((d, i) => Object.is(d, s.deps[i]))) return;
+      s.deps = deps;
+      c.effects.push(() => {
+        s.undo?.();
+        s.undo = run();
+      });
+    }
+    H.mount = (hook) => {
+      const c = { slots: [], at: 0, effects: [], draws: 0, value: undefined, on: true };
+      c.draw = () => {
+        if (!c.on) return;
+        c.at = 0;
+        drawing = c;
+        try {
+          c.value = hook();
+        } finally {
+          drawing = null;
+        }
+        c.draws++;
+        c.effects.splice(0).forEach((run) => run());
+      };
+      c.draw();
+      return {
+        get value() { return c.value; },
+        get draws() { return c.draws; },
+        draw: () => c.draw(),
+        unmount: () => {
+          c.on = false;
+          c.slots.forEach((s) => s.undo?.());
+        },
+      };
+    };`,
+  // The timed reads (lib/live/while-active), run by the test: globalThis.__timedReads.run(ms) runs the reads made
+  // every `ms`, as if that time had passed with the app on screen.
+  '@/lib/live/while-active': `
+    const reads = new Set();
+    globalThis.__timedReads = { run: (ms) => [...reads].filter((r) => r.ms === ms).forEach((r) => r.read()) };
+    export const BACK_GAP_MS = 10_000;
+    export function everyWhileActive(read, ms) {
+      const r = { read, ms };
+      reads.add(r);
+      return () => void reads.delete(r);
+    }`,
 };
 
 let use = new Set();

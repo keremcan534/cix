@@ -592,7 +592,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useEffect(() => {
     if (invisible || !entryOn || !entryInfo) return;
     const show = entryInfo.show;
-    const t = setTimeout(() => setEntries((l) => pushEntry(l, { id: 'mine', who: ['me'], show })), MY_ENTRY_DELAY_MS);
+    // Minimized or sent to the background in that second: none kept for the way back, as with queueEntry.
+    const t = setTimeout(() => {
+      if (visibleRef.current) setEntries((l) => pushEntry(l, { id: 'mine', who: ['me'], show }));
+    }, MY_ENTRY_DELAY_MS);
     return () => clearTimeout(t);
     // Once, as I come in.
     // eslint-disable-next-line react-hooks/exhaustive-deps

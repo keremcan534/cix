@@ -303,12 +303,15 @@ profil her yeniden okunduğunda ziyaretçi kaydı da yeniden yazılıyor (`visit
 
 - **Her hediye bütün odayı çiziyordu** (başkasınınki de). Hediye kaydı ve kimin ne gönderdiği artık odanın hücrelerinde
   (`lib/cell.ts`): üst çubuktaki ilk üç yalnız sıra değişince, oda kartı ve Katkı sıralaması yalnız açıkken çizilir. Üst
-  çubuğun ilk üçü ve Oda roketi sunucudan okunduğunda, değişen bir şey yoksa oda çizilmez.
+  çubuğun ilk üçü ve Oda roketi sunucudan okunduğunda, değişen bir şey yoksa oda çizilmez. Üst çubuk listenin kendi
+  kopyasını tutar: açık Katkı sıralamasının okuması çubuktaki sırayı değiştiremez (yoksa çubukta, sessiz bir odada
+  dakikalarca, artık doğru olmayan bir sıra kalabiliyordu).
 - **Sohbet satırları:** biri girip çıkınca ya da birinin görünüşü okununca bütün satırlar yeniden çiziliyordu; artık
   yalnız değişen satır. "@" geçmeyen satır odadaki adlara hiç bakmaz (200 kişilik odada 60 satırın ad işi 13 ms'den
   0,1 ms'ye indi, bilgisayarda). Oda başka bir şey için çizilince sohbetin üç listesi çizilmez.
 - **Küçültülmüş oda giriş biriktiriyordu:** dönünce eski girişler ve Ejderha videosu oynuyor, hediye efektlerini
-  bekletiyordu; odadan çıktıktan sonra bile birinin giriş müziği çalabiliyordu. Artık oda ekrandayken gösterilir.
+  bekletiyordu; odadan çıktıktan sonra bile birinin giriş müziği çalabiliyordu. Artık yalnız oda ekrandayken
+  gösterilir; benim girişim de (odaya girdikten sonraki ilk saniyede küçültülürse sonraya kalmaz).
 - **Kişi kartı › Yönet › Mikrofonu kilitle** kart açıldığındaki koltuğu kilitliyordu; kişi bu arada başka mikrofona
   geçtiyse yanlış (belki başkasının) koltuğu. Artık kişinin o an oturduğu mikrofon kilitlenir; mikrofonda değilse söylenir.
 - Kişi kartındaki giriş kutusunun hareketleri her çizimde yeniden kuruluyordu (37 animasyon); artık bir kez.

@@ -47,6 +47,10 @@ describe('Oda: hediye bütün odayı çizmez', () => {
     assert.match(top, /if \(look === shown\.current\) return;/);
     const topHook = part(top, 'export function useRoomTop', '\n}\n');
     assert.doesNotMatch(topHook, /setRound/, 'hediyeden sonraki okuma bir durum değişikliğiyle başlamaz');
+    // The bar draws its own copy, which only its reads write: the open board's reads of the same list don't change it
+    // behind the room's back (tests/live-room-contrib.test.ts runs it).
+    assert.match(topHook, /const key = topKey\(roomId\);/);
+    assert.match(topHook, /return enabled \? topOf\(kept\.get\(key\)\) : \[\];/);
     const rocket = src('lib/live/room-rocket.ts');
     assert.doesNotMatch(rocket, /bump/);
     assert.match(rocket, /sameRocket\(had\.rocket, rocket\) \? had/);
@@ -82,6 +86,12 @@ describe('Oda: sohbet', () => {
 describe('Oda: girişler', () => {
   test('küçültülmüş ya da arkadaki oda giriş gösterisi biriktirmez; dönünce eski giriş ve videosu oynamaz', () => {
     assert.match(part(room, 'const queueEntry = ', '};'), /if \(visibleRef\.current\) setEntries/);
+    // Mine too, a second after I come in: minimized or in the background by then, it isn't kept for the way back.
+    assert.match(part(room, 'const t = setTimeout(() => {', '}, MY_ENTRY_DELAY_MS);'), /if \(visibleRef\.current\) setEntries\(\(l\) => pushEntry\(l, \{ id: 'mine'/);
+    // Every entrance goes through one of those checks (the demo's has its own, the bonded pair's reads `visible`).
+    const pushes = room.split('\n').filter((l) => /setEntries\(.*pushEntry\(/.test(l));
+    assert.ok(pushes.length > 0);
+    for (const l of pushes) assert.match(l, /visibleRef\.current|shows\.reduce|l\.now \? l/, l.trim());
     // The bonded pair's entrance is worked out while drawing: there it reads `visible`, not the ref.
     assert.match(room, /if \(!invisible && entryOn && visible\) \{/);
     const arrival = part(room, 'const playEntry = () => {', 'const asked = nowMs();');
