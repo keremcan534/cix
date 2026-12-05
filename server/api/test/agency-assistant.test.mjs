@@ -398,4 +398,31 @@ describe('Ajans asistanı', () => {
     assert.equal(ok(await admin.get('/api/admin/agency/assistant-removals')).requests.some((x) => x.id === r2.id), false, 'karara bağlanan listeden düşer');
     assert.equal((await q("SELECT count(*)::int AS n FROM agency_audit WHERE action LIKE 'assistant.remove_%'"))[0].n >= 8, true, 'her adım denetime yazılır');
   });
+
+  test('teklif reddedilir ya da sahip geri alır: kapanır, yer boşalır, kişiye yeniden teklif gidebilir', async () => {
+    assert.equal(ok(await owner.get(`/api/agency/assistants?id=${T.id}`)).open, 0, 'başlarken boş yer');
+    // The person refuses: the offer closes, the slot is free, nothing is left open on her.
+    const offer = ok(await owner.post('/api/agency/assistants/add', { id: T.id, user: a1.id, pct: 30 }), 'teklif').assistant;
+    const no = ok(await a1.post('/api/agency/assistants/offer/answer', { assistantId: offer.id, answer: 'reject' }), 'ret').assistant;
+    assert.deepEqual([no.pending, no.active, no.endedAt !== null], [false, false, true]);
+    assert.equal((await q('SELECT end_reason FROM agency_assistants WHERE id = $1', [offer.id]))[0].end_reason, 'declined');
+    ok(await a1.post('/api/agency/assistants/offer/answer', { assistantId: offer.id, answer: 'reject' }), 'çift dokunuş aynı ret');
+    refused(await a1.post('/api/agency/assistants/offer/answer', { assistantId: offer.id, answer: 'accept' }), 409, 'retten sonra onay yok');
+    assert.equal(ok(await a1.get('/api/agency/me')).assistant, null, 'reddedilen teklifin kartı kalmaz');
+    const list = ok(await owner.get(`/api/agency/assistants?id=${T.id}`));
+    assert.deepEqual([list.open, list.canAdd], [0, true], 'ret yeri boşaltır');
+    // The owner takes an unanswered offer back: closed as withdrawn, by the owner.
+    const other = ok(await owner.post('/api/agency/assistants/add', { id: T.id, user: a3.id, pct: 30 }), 'ikinci teklif').assistant;
+    const back = ok(await owner.post('/api/agency/assistants/remove', { id: T.id, assistantId: other.id, ask: true }), 'geri al');
+    assert.deepEqual([back.removed, back.request], [true, null]);
+    const row = (await q('SELECT end_reason, ended_by FROM agency_assistants WHERE id = $1', [other.id]))[0];
+    assert.deepEqual([row.end_reason, row.ended_by], ['withdrawn', owner.id]);
+    refused(await a3.post('/api/agency/assistants/offer/answer', { assistantId: other.id, answer: 'accept' }), 409, 'geri alınan teklif onaylanamaz');
+    assert.equal(ok(await owner.get(`/api/agency/assistants?id=${T.id}`)).open, 0, 'geri alma yeri boşaltır');
+    // Neither is an owner's removal: both can be offered again this week, and accept.
+    const again = ok(await owner.post('/api/agency/assistants/add', { id: T.id, user: a1.id, pct: 30 }), 'yeniden teklif').assistant;
+    assert.equal(ok(await a1.post('/api/agency/assistants/offer/answer', { assistantId: again.id, answer: 'accept' })).assistant.active, true);
+    const actions = (await q("SELECT action FROM agency_audit WHERE action IN ('assistant.offer_reject', 'assistant.offer_withdraw')")).map((x) => x.action).sort();
+    assert.deepEqual(actions, ['assistant.offer_reject', 'assistant.offer_withdraw'], 'denetime yazılır');
+  });
 });

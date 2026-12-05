@@ -377,6 +377,8 @@ export const agencyAssistantRoutes = {
       const row = (await c.query(`${ROW} WHERE x.id = $1 FOR UPDATE OF x`, [idOf(b.assistantId)])).rows[0];
       if (!row || row.user_id !== u.id) throw new HttpError(404, 'Teklif bulunamadı');
       if (row.accepted_at && answer === 'accept') return { assistant: await viewOf(c, row), replay: true };
+      // A refusal sent twice (a double tap, a retry after a lost answer) is the one already given.
+      if (row.end_reason === 'declined' && answer === 'reject') return { assistant: await viewOf(c, row), replay: true };
       if (row.ended_at || row.accepted_at) throw new HttpError(409, 'Bu teklife artık cevap verilemez');
       if (answer === 'accept') {
         await c.query('UPDATE agency_assistants SET accepted_at = now(), assigned_at = now() WHERE id = $1', [row.id]);
