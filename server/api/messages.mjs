@@ -177,6 +177,68 @@ async function assertNoSplitNumber(me, to, body, ref) {
   throw contactError(verdict.category, 'text', await countRefusal(me.id, verdict.category, 'dm.sequence'));
 }
 
+/**
+ * The talks under someone's window (talksOf), kept for those whose newest TALK_WINDOW lines hold fewer than 200 people
+ * (a streamer and her regulars, a couple): their whole history was summed on every call, and the app calls on each new
+ * message (perf audit, Dec 2026: 50-180 ms a call with 120k lines). Kept with `below`, the oldest line of the window
+ * they were read with; a later call reads only the lines that have left the window since. Lines that far down are
+ * settled: a line's id is taken as it is written, and its transaction lasts moments, not the time thousands of newer
+ * lines of the same person take. A talk whose line is gone (an erased account, social.mjs) has the history read again
+ * (GET /api/conversations). Each is read whole again after TALKS_CACHE_MS (default 10 min; 0: on every call), for at
+ * most OLDER_TALKS_MAX people.
+ */
+const OLDER_TALKS_MS = Math.max(0, Number(env.TALKS_CACHE_MS ?? 600_000) || 0);
+const OLDER_TALKS_MAX = 500;
+const olderTalks = new Map();
+/** My 200 latest talks among my lines in `range` ($2, $3): the newest line with each person. */
+const talksIn = (range) => `SELECT peer, max(id) AS id FROM (
+     SELECT recipient AS peer, id FROM messages WHERE sender = $1 AND source <> 'follow' AND ${range}
+     UNION ALL
+     SELECT sender AS peer, id FROM messages WHERE recipient = $1 AND ${range}) t
+   GROUP BY peer ORDER BY max(id) DESC LIMIT 200`;
+// Two texts, so the whole history and the few lines that left the window each keep a plan of their own.
+const TALKS_UNDER = talksIn('id < $2');
+const TALKS_BETWEEN = talksIn('id >= $2 AND id < $3');
+/** The 200 latest of `talks` ({ peer, id }), one per person: their newest line. */
+function latest(talks) {
+  const top = new Map();
+  for (const x of talks) if (!(top.get(x.peer) >= Number(x.id))) top.set(x.peer, Number(x.id));
+  return [...top].map(([peer, id]) => ({ peer, id })).sort((a, b) => b.id - a.id).slice(0, 200);
+}
+/** My 200 latest talks ({ peer, id }: the newest line with each person), newest first. */
+async function talksOf(uid) {
+  // The newest message with each person (from the sender and recipient indexes), the 200 latest talks. First among
+  // my newest TALK_WINDOW lines: with 200 people in them (or every line of mine), nobody outside has a newer one, so
+  // a long history isn't summed on every call (the app reads this on each sync; perf audit, Dec 2026).
+  const w = (
+    await db.query(
+      `WITH w AS (SELECT peer, id FROM (
+                    (SELECT recipient AS peer, id FROM messages WHERE sender = $1 AND source <> 'follow' ORDER BY id DESC LIMIT ${TALK_WINDOW})
+                    UNION ALL
+                    (SELECT sender AS peer, id FROM messages WHERE recipient = $1 ORDER BY id DESC LIMIT ${TALK_WINDOW})) t
+                  ORDER BY id DESC LIMIT ${TALK_WINDOW})
+       SELECT peer, max(id) AS id, (SELECT count(*) FROM w) AS lines, (SELECT min(id) FROM w) AS oldest FROM w GROUP BY peer ORDER BY max(id) DESC LIMIT 200`,
+      [uid],
+    )
+  ).rows;
+  if (w.length >= 200 || Number(w[0]?.lines ?? 0) < TALK_WINDOW) return latest(w);
+  // Otherwise the talks under the window as well (olderTalks): the kept ones with the lines that left the window since,
+  // or the whole history under it.
+  const below = Number(w[0].oldest);
+  const now = Date.now();
+  let kept = olderTalks.get(uid);
+  if (kept && now - kept.at >= OLDER_TALKS_MS) kept = undefined;
+  if (!kept || kept.below < below) {
+    const add = kept ? await db.query(TALKS_BETWEEN, [uid, kept.below, below]) : await db.query(TALKS_UNDER, [uid, below]);
+    kept = { at: kept?.at ?? now, below, talks: latest([...(kept?.talks ?? []), ...add.rows]) };
+  }
+  olderTalks.delete(uid);
+  if (OLDER_TALKS_MS) olderTalks.set(uid, kept);
+  // The longest unused go first, so the map never grows past OLDER_TALKS_MAX.
+  while (olderTalks.size > OLDER_TALKS_MAX) olderTalks.delete(olderTalks.keys().next().value);
+  return latest([...kept.talks, ...w]);
+}
+
 /** The Selam button's message (app components/use-greet.ts GREETING). */
 const GREETING = 'Selam! 👋';
 
@@ -368,44 +430,22 @@ export const messageRoutes = {
 
   async 'GET /api/conversations'(req) {
     const me = await auth(req);
-    // The newest message with each person (from the sender and recipient indexes), the 200 latest talks. First among
-    // my newest TALK_WINDOW lines: with 200 people in them (or every line of mine), nobody outside has a newer one, so
-    // a long history isn't summed on every call (the app reads this on each sync; perf audit, Dec 2026). Otherwise
-    // the whole history.
-    let l = (
-      await db.query(
-        `WITH w AS (SELECT peer, id FROM (
-                      (SELECT recipient AS peer, id FROM messages WHERE sender = $1 AND source <> 'follow' ORDER BY id DESC LIMIT ${TALK_WINDOW})
-                      UNION ALL
-                      (SELECT sender AS peer, id FROM messages WHERE recipient = $1 ORDER BY id DESC LIMIT ${TALK_WINDOW})) t
-                    ORDER BY id DESC LIMIT ${TALK_WINDOW})
-         SELECT peer, max(id) AS id, (SELECT count(*) FROM w) AS lines FROM w GROUP BY peer ORDER BY max(id) DESC LIMIT 200`,
-        [me.id],
-      )
-    ).rows;
-    if (l.length < 200 && Number(l[0]?.lines ?? 0) >= TALK_WINDOW) {
-      l = (
-        await db.query(
-          `SELECT peer, max(id) AS id FROM (
-             SELECT recipient AS peer, id FROM messages WHERE sender = $1 AND source <> 'follow'
-             UNION ALL
-             SELECT sender AS peer, id FROM messages WHERE recipient = $1) t
-           GROUP BY peer ORDER BY max(id) DESC LIMIT 200`,
-          [me.id],
-        )
-      ).rows;
-    }
-    const r = await db.query(
-      `SELECT l.peer, m.*, u.name AS peer_name, u.avatar_url AS peer_avatar, ev.title AS event_title, ev.starts_at AS event_starts_at, ge.gift_id, ge.count AS gift_count,
-              (SELECT count(*) FROM messages x WHERE x.recipient = $1 AND x.sender = l.peer AND x.read_at IS NULL) AS unread
-         FROM unnest($2::uuid[], $3::bigint[]) AS l(peer, id)
-         JOIN messages m ON m.id = l.id
-         JOIN users u ON u.id = l.peer
-         LEFT JOIN events ev ON ev.id = m.event_id
-         ${GIFT_LINE('m')}
-        ORDER BY m.id DESC`,
-      [me.id, l.map((x) => x.peer), l.map((x) => x.id)],
-    );
+    const read = (l) =>
+      db.query(
+        `SELECT l.peer, m.*, u.name AS peer_name, u.avatar_url AS peer_avatar, ev.title AS event_title, ev.starts_at AS event_starts_at, ge.gift_id, ge.count AS gift_count,
+                (SELECT count(*) FROM messages x WHERE x.recipient = $1 AND x.sender = l.peer AND x.read_at IS NULL) AS unread
+           FROM unnest($2::uuid[], $3::bigint[]) AS l(peer, id)
+           JOIN messages m ON m.id = l.id
+           JOIN users u ON u.id = l.peer
+           LEFT JOIN events ev ON ev.id = m.event_id
+           ${GIFT_LINE('m')}
+          ORDER BY m.id DESC`,
+        [me.id, l.map((x) => x.peer), l.map((x) => x.id)],
+      );
+    const l = await talksOf(me.id);
+    let r = await read(l);
+    // A talk's line is gone (an erased account): the talks kept under my window may lack the next one, so read again.
+    if (r.rows.length < l.length && olderTalks.delete(me.id)) r = await read(await talksOf(me.id));
     // Whether each is online now: one query for the page (privacy.mjs presenceOf), never one per row.
     const seen = await presenceOf(db, me.id, r.rows.map((x) => x.peer));
     const conversations = r.rows
