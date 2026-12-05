@@ -77,7 +77,8 @@ doğru yazılmalı: dans ona göre hızlanıp yavaşlar, her adım vuruşa denk 
 - `app/src/components/room/dance-floor.tsx` (pist), `dance-lights.native.tsx` (ışıklar, ekran kartında), `dance-sheet.tsx`
   (müzik seçimi), `app/src/lib/dance-core.ts` (hesaplar), `app/src/lib/live/dance.ts`.
 - Seviye başına **tek** video oynar (karakter başına bir tane değil). Video müzikle aynı hızda döner, hizası şarkıya göre
-  denetlenir. Kasan telefonda ışıklar önce azalır, sonra kapanır.
+  denetlenir. Kasan telefonda ışıklar önce azalır, sonra kapanır. Işıklar odayla birlikte yeniden kurulmaz (her hediye
+  ve girişte), yalnız kendi seviyesi, boyu ya da patlaması değişince (5 Aralık 2026'dan beri).
 - Sohbete her zaman yer kalır; pist yalnız artan yeri alır. Herkes kendi telefonunda küçültebilir (ok düğmesi).
 - Büyük hediye videosu, giriş efekti ya da emoji penceresi açıkken pist bekler; yazı yazarken yer açar. "Hareketi azalt"
   açıksa dans durur; düşük veri modunda arka resim inmez; efektler kapalıysa pist görünmez.

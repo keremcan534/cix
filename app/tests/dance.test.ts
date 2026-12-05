@@ -202,4 +202,17 @@ describe('Dans Pisti: seviye atlayışı ve ışıklar', () => {
     const effect = lights.slice(lights.indexOf('const bang = useSharedValue(0);'), lights.indexOf('const uniforms ='));
     assert.match(effect, /if \(!burst\) return;[\s\S]*withTiming\(0[\s\S]*onBurst\(burst\);[\s\S]*\}, \[burst, bang, onBurst\]\);/);
   });
+
+  test('ışıklar odanın her çiziminde baştan kurulmaz: yalnız kendi değerleri değişince çizilir', () => {
+    // Each draw of the lights made new path functions, so Reanimated stopped and started their four UI-thread mappers
+    // again (useAnimatedReaction follows the function's captured values); the room draws on every gift and arrival.
+    const lights = src('dance-lights.native.tsx');
+    assert.match(lights, /export const DanceLights = memo\(function DanceLights\(/);
+    const body = lights.slice(lights.indexOf('export const DanceLights'));
+    assert.doesNotMatch(body, /CONFETTI\.filter/, 'konfeti grupları bir kez, dosyanın başında ayrılır');
+    // What the floor hands the lights stays the same between the room's draws (numbers, the beat, two steady functions).
+    const floor = src('dance-floor.tsx');
+    assert.match(floor, /const onSlow = useCallback\(\(\) => setSlow\(true\), \[\]\);/);
+    assert.match(floor, /<DanceLights w=\{Math\.round\(width\)\} h=\{h\} level=\{dance\.level\} beat=\{beat\} burst=\{riseToShow\(up\.n, burst\)\} onBurst=\{setBurst\} onSlow=\{onSlow\} \/>/);
+  });
 });
