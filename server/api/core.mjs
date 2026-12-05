@@ -30,8 +30,8 @@ export const PG_LIMITS = {
 };
 /**
  * Prepared statements. Postgres parses and plans an unnamed statement on every call, and for this API's small indexed
- * reads that was most of the database's work: under scenario-load.mjs (300 users, Dec 2026) planning took 30 s against
- * 7.7 s of running, and the sign-in and ban checks every request makes cost 0.47 ms and 0.85 ms instead of 0.14 ms.
+ * reads that was most of the database's work: under scenario-load.mjs (300 users, Dec 2026) planning took 28 s against
+ * about 10 s of running, and the sign-in and ban checks every request makes cost 0.47 ms and 0.85 ms instead of 0.14 ms.
  * A text with values ($1…, already one statement on the extended protocol) is sent as a named statement from its
  * second use on: each connection parses it once and Postgres keeps its plan where the plan doesn't depend on the
  * values (plan_cache_mode auto keeps planning a statement whose best plan does). A text run only once (values written

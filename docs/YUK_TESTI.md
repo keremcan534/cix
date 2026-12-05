@@ -199,6 +199,30 @@ Bu makinede ölçüldü (Windows, yerel Postgres, API tek süreç, hız sınırl
 - Betik ilk çalıştırmada iki şeyde düzeltildi: cihaz anahtarı 32 karakterden kısaydı; hız sınırının yükseltilmesi gerekiyordu
   (aşağıdaki komut).
 
+## Hazır sorgular (5 Aralık 2026)
+
+Bu makinede ölçüldü (`scenario-load.mjs`: 150, sonra 300 çok aktif kullanıcı, her biri ortalama 2,5 saniyede bir istek;
+her aşama 60 saniye; Postgres'in kendi sayaçları ve işlemci süresi).
+
+- **Bulunan:** Veritabanının işinin çoğu sorguları çalıştırmak değil, her seferinde yeniden planlamaktı. Aynı testte
+  planlama 28 saniye, çalıştırma yaklaşık 10 saniye sürdü. Her istekte çalışan giriş ve ceza kontrolü bile planlamayla 3–6 kat pahalıydı.
+- **Yapılan:** Sık çalışan sorgular her veritabanı bağlantısında bir kez hazırlanıyor, planları saklanıyor
+  (`server/api/core.mjs`). Tek kişilik okumalar (profil, kart, gizlilik, Cömertlik puanı) planı saklanacak biçimde
+  yazıldı.
+
+| Aynı test | Önce | Sonra |
+| --- | --- | --- |
+| Veritabanının işlemci süresi | 60 sn | 22 sn (%64 az) |
+| Planlama | 28 sn | 2 sn |
+| 300 kullanıcıda yanıt süresi (yarısı / 100'de 95'i / 100'de 99'u) | 7 / 16 / 21 ms | 4 / 11 / 18 ms |
+| API belleği | 186 MB | 159 MB |
+
+- Yanıt süreleri makine boşken ölçüldü. Sonraki ölçümde makinede başka işler de vardı; işlemci süresi yine aynı
+  çıktı, yanıt süreleri o yüzden karşılaştırılmadı.
+- Her veritabanı bağlantısı birkaç MB fazla bellek tutuyor (10 bağlantıda toplam ~45 MB). 6 GB'lık makinede sorun değil.
+- Beklenmedik bir sorunda `.env` dosyasına `PG_PREPARE=0` yazılıp API yeniden başlatılır; her şey eskisi gibi çalışır.
+- Kalan en pahalı okumalar: oda listesi (30 odada ~1 ms) ve mesaj kutusu (~1 ms). Şimdilik sorun değil.
+
 ## Sonra: büyürken
 
 - **Ses sunucusuna koruma sınırı (Claude, makine büyüyünce):**
