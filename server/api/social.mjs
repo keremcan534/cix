@@ -51,14 +51,16 @@ const REPORT_TYPES = ['user', 'room', 'message', 'moment', 'comment', 'family'];
  * What a report can be of: the shape of its id, the row that must exist (an account not deleted; a room, message,
  * Anlar post or comment or family while its row is kept, closed or taken down too) and what the refusal calls it.
  */
-const SERIAL = /^\d{1,18}$/;
+// A numeric target's id in the form the report queue matches it by (admin.mjs: no leading zeros; UUIDs are
+// lower-case): another spelling of the same target would be stored as a report the queue can't place.
+const TARGET_NUM = /^[1-9][0-9]{0,17}$/;
 const REPORT_TARGETS = {
   user: { shape: UUID, sql: 'SELECT 1 FROM users WHERE id = $1::uuid AND deleted_at IS NULL', what: 'hesap' },
   room: { shape: UUID, sql: 'SELECT 1 FROM rooms WHERE id = $1::uuid', what: 'oda' },
-  message: { shape: SERIAL, sql: 'SELECT 1 FROM messages WHERE id = $1::bigint', what: 'mesaj' },
-  moment: { shape: SERIAL, sql: 'SELECT 1 FROM moments WHERE id = $1::bigint', what: 'an' },
-  comment: { shape: SERIAL, sql: 'SELECT 1 FROM moment_comments WHERE id = $1::bigint', what: 'yorum' },
-  family: { shape: SERIAL, sql: 'SELECT 1 FROM families WHERE id = $1::bigint', what: 'aile' },
+  message: { shape: TARGET_NUM, sql: 'SELECT 1 FROM messages WHERE id = $1::bigint', what: 'mesaj' },
+  moment: { shape: TARGET_NUM, sql: 'SELECT 1 FROM moments WHERE id = $1::bigint', what: 'an' },
+  comment: { shape: TARGET_NUM, sql: 'SELECT 1 FROM moment_comments WHERE id = $1::bigint', what: 'yorum' },
+  family: { shape: TARGET_NUM, sql: 'SELECT 1 FROM families WHERE id = $1::bigint', what: 'aile' },
 };
 /** Reports one person may send: a minute's (repeats too), and new ones in 24 hours (any status; a repeat isn't new). */
 const REPORTS_PER_MINUTE = 10;

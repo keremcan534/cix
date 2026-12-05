@@ -34,7 +34,8 @@ describe('Şikâyet kuyruğu', () => {
     await report(r1, 'comment', comment);
     await report(r1, 'family', family);
     // Ids that only look like a target: an upper-case UUID, leading zeros, a sign, numbers past bigint, words. The
-    // text comparison never matched them; the key comparison mustn't either, nor fail on them.
+    // text comparison never matched them; the key comparison mustn't either, nor fail on them. POST /api/report refuses
+    // them now (404, no such target), so they are written as reports made before that were.
     const odd = [
       ['user', bad.user.id.toUpperCase()],
       ['room', room.id.toUpperCase()],
@@ -46,7 +47,11 @@ describe('Şikâyet kuyruğu', () => {
       ['family', `00${family}`],
       ['family', 'aile'],
     ];
-    for (const [type, id] of odd) await report(r2, type, id);
+    for (const [type, id] of odd) {
+      const [st] = await call('POST', '/api/report', { type, id, reason: 'Uygunsuz içerik' }, r2.session);
+      assert.equal(st, 404, `${type} ${id} şikâyet edilemez`);
+      await h.sql.query("INSERT INTO reports (reporter, target_type, target_id, reason) VALUES ($1, $2, $3, 'Uygunsuz içerik')", [r2.user.id, type, id]);
+    }
 
     const queue = (await ok(call('GET', '/api/admin/reports', null, mod.session), 'kuyruk')).reports;
     const one = (type, id) => {
