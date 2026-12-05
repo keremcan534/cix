@@ -118,7 +118,8 @@ export function ChatThread({
   // Muted for DMs by the server (lib/sanctions): the composer stays closed until it ends.
   const dmStopped = useStopped('dm');
   const dmMuted = real ? dmStopped : null;
-  // A real person: what a message costs is the server's (0 while it is still being read; the server charges anyway).
+  // A real person: what a message costs is the server's (0 while it is still being read). That price goes with each
+  // message, and a paid one shown at another price is refused with 409 price_changed and nothing is taken.
   const { pair, reload } = usePair(user.id, real);
   const heart = missing ? null : heartOf(user.id, pair);
   // İlişki (Faz 5): with my partner, my bubbles are the relationship's (Lv2 Özel partner mesaj balonu) and the chat
