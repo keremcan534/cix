@@ -553,4 +553,71 @@ describe('API oyunları sunucuda', () => {
     assert.equal((await q('SELECT count(*)::int AS n FROM ledger WHERE user_id = $1', [d.user.id]))[0].n, ledger, 'defter olduğu gibi');
     await wrefused(wallet(P, secret, { action: 'credit', token: t, txId: 'dc2', roundId: 'dr1', amount: 1 }), 403, 'token_invalid');
   });
+
+  // The provider 'bedava' of the two tests below: free at first, open to everyone, with a game of chance open to everyone.
+  const setFree = async (body) => call('POST', '/api/admin/games/provider', { id: 'bedava', ...body }, (await adminOf()).session);
+  test('herkese açık sağlayıcıyı jetonla oynanır yapmak, açık şans oyunu varken iki kez onay ister', async () => {
+    const state = async () => {
+      const [p] = await q("SELECT money, status FROM game_providers WHERE id = 'bedava'");
+      const [n] = await q("SELECT count(*)::int AS n FROM audit_events WHERE action = 'games.provider.update' AND detail->>'provider' = 'bedava'");
+      return [p.money, p.status, n.n];
+    };
+    await provider({ id: 'bedava', name: 'Bedava Oyunlar', launchUrl: 'https://free.example.com/?t={token}', money: false, status: 'on' });
+    await game({ id: 'kart', provider: 'bedava', code: 'cards', name: 'Kart Oyunu', status: 'on', confirm: true });
+    // Taking coins from now on: the game of chance open to everyone is played with purchased coins.
+    const was = await state();
+    const j = await refused(setFree({ money: true }), 409, /onay gerekli/);
+    assert.equal(j.code, 'confirm_needed');
+    assert.match(j.preview, /Bedava Oyunlar jetonla oynanır olunca herkese açık 1 şans oyunu satın alınan jetonla oynanır/);
+    assert.deepEqual(await state(), was, 'onaysız hiçbir şey değişmez');
+    assert.equal((await ok(setFree({ money: true, confirm: true }))).provider.money, true);
+    const [audit] = await q("SELECT detail FROM audit_events WHERE action = 'games.provider.update' AND detail->>'provider' = 'bedava' ORDER BY id DESC LIMIT 1");
+    assert.deepEqual([audit.detail.before.money, audit.detail.after.money, audit.detail.after.status], [false, true, 'on']);
+    // Already paid and open to everyone: another change asks nothing.
+    assert.equal((await ok(setFree({ name: 'Bedava Oyunları' }))).provider.name, 'Bedava Oyunları');
+    // Open to staff only: paid without a question; opening it to everyone then asks.
+    await ok(setFree({ status: 'off' }));
+    await ok(setFree({ money: false }));
+    await ok(setFree({ status: 'staff' }));
+    await ok(setFree({ money: true }));
+    assert.match((await refused(setFree({ status: 'on' }), 409, /onay gerekli/)).preview, /1 şans oyunu herkese açılır: satın alınan jetonla oynanır/);
+    // Free: opening it to everyone still asks, and says that no coin is taken.
+    await ok(setFree({ status: 'off' }));
+    await ok(setFree({ money: false }));
+    assert.match((await refused(setFree({ status: 'on' }), 409, /onay gerekli/)).preview, /1 şans oyunu herkese açılır: jetonsuz sağlayıcı, jeton düşmez/);
+    assert.equal((await ok(setFree({ money: true, status: 'on', confirm: true }))).provider.money, true);
+  });
+
+  test('jetonla oynanan sağlayıcı kapatılmadan ve süren turları kapanmadan jetonsuz yapılamaz (kazanç ve iade gelemezdi)', async () => {
+    const [{ secret: key }] = await q("SELECT secret FROM game_providers WHERE id = 'bedava'");
+    const e = await player('Ece', 1_000);
+    const t = tokenOf((await ok(launch(e.session, 'kart'))).url);
+    const pay = (body) => wok(wallet('bedava', key, { token: t, ...body }), body.txId);
+    await pay({ action: 'debit', txId: 'ed1', roundId: 'er1', amount: 100 });
+    // Not open: a bet given back, a round closed with a win of 0, a bet older than a day.
+    await pay({ action: 'debit', txId: 'ed2', roundId: 'er2', amount: 50 });
+    await pay({ action: 'rollback', txId: 'eb2', refTxId: 'ed2' });
+    await pay({ action: 'debit', txId: 'ed3', roundId: 'er3', amount: 50 });
+    await pay({ action: 'credit', txId: 'ec3', roundId: 'er3', amount: 0 });
+    await pay({ action: 'debit', txId: 'ed4', roundId: 'er4', amount: 50 });
+    await q("UPDATE game_wallet_tx SET created_at = now() - interval '25 hours' WHERE provider = 'bedava' AND tx_id = 'ed4'");
+    const money = async () => (await q("SELECT money FROM game_providers WHERE id = 'bedava'"))[0].money;
+    // Still open (to everyone or to staff): a bet in flight would land on a free provider.
+    for (const status of ['on', 'staff']) {
+      await ok(setFree({ status, confirm: true }));
+      await refused(setFree({ money: false }), 409, /önce durumunu Kapalı yapıp kaydedin/);
+      await refused(setFree({ money: false, status: 'off' }), 409, /önce durumunu Kapalı yapıp kaydedin/);
+    }
+    // Closed, with a round still open: its win and its rollback would be refused (wallet_off).
+    await ok(setFree({ status: 'off' }));
+    const j = await refused(setFree({ money: false, confirm: true }), 409, /son 24 saatte açılıp henüz kapanmamış 1 tur var.*Turlar kapanınca yeniden deneyin/);
+    assert.deepEqual([j.code, j.rounds, await money()], ['rounds_open', 1, true]);
+    // The round closes (a loss: a win of 0): now it turns free, and says so in its audit row.
+    await pay({ action: 'credit', txId: 'ec1', roundId: 'er1', amount: 0 });
+    assert.equal((await ok(setFree({ money: false }))).provider.money, false);
+    const [audit] = await q("SELECT detail FROM audit_events WHERE action = 'games.provider.update' AND detail->>'provider' = 'bedava' ORDER BY id DESC LIMIT 1");
+    assert.deepEqual([audit.detail.before.money, audit.detail.after.money, audit.detail.after.status], [true, false, 'off']);
+    // Nothing moved from the refusals: the player's coins are what the bets and the rollback left.
+    assert.equal((await me(e.session)).coins, 1_000 - 100 - 50 - 50);
+  });
 });
