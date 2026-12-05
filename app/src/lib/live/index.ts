@@ -127,8 +127,21 @@ export async function refreshWallet() {
   const at = order.begin();
   applied({ user: await api.me() }, undefined, at);
 }
+const earningsReads = new Set<(e: api.ServerEarnings) => void>();
+/**
+ * Every read of my Gelir numbers here (a diamond moved, LiveSync's slower read, Çevir) also reaches the screens' own
+ * copy (lib/live/earnings), so an open Gelir doesn't read them a second time. Only an answer for the account still
+ * signed in.
+ */
+export const onEarningsRead = (l: (e: api.ServerEarnings) => void) => {
+  earningsReads.add(l);
+  return () => void earningsReads.delete(l);
+};
 export async function refreshEarnings() {
-  wallet?.locks(await api.earnings());
+  const owner = myId;
+  const e = await api.earnings();
+  wallet?.locks(e);
+  if (owner === myId) earningsReads.forEach((l) => l(e));
 }
 
 /**
