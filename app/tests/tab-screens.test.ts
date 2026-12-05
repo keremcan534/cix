@@ -75,12 +75,20 @@ describe('Anlar akışı', () => {
 
 describe('Ben sekmesi', () => {
   // The "Odam" line read the whole room list every 6 s while Ben was open (lib/live useServerRooms): 50 reads of the
-  // busiest list in 5 minutes for one line, even with the line hidden.
-  test('oda listesini 6 saniyede bir okumaz; Odam satırı varsa sekme açılınca bir kez okur', () => {
+  // busiest list in 5 minutes for one line, even with the line hidden. Reading it only on focus then left the line's
+  // count stale after the phone was locked on Ben: coming back from the background is no navigation focus.
+  test('oda listesini 6 saniyede bir okumaz; Odam satırı varsa sekme açılınca ve uygulamaya dönünce okur', () => {
     const src = read('app/(tabs)/profil.tsx');
     assert.doesNotMatch(src, /useServerRooms\(\)/);
     assert.match(src, /const serverRooms = useServerRoomList\(\);/);
     assert.match(src, /const showsRoom = live && myRoom\.profileVisible;/);
-    assert.match(src, /useFocusEffect\(\s*useCallback\(\(\) => \{\s*if \(showsRoom\) reloadServerRooms\(\);\s*\}, \[showsRoom\]\),?\s*\);/);
+    assert.match(src, /import \{ everyWhileActive \} from '@\/lib\/live\/while-active';/);
+    assert.match(
+      src,
+      /useFocusEffect\(\s*useCallback\(\(\) => \{\s*if \(!showsRoom\) return;\s*reloadServerRooms\(\);\s*return everyWhileActive\(reloadServerRooms, OWN_ROOM_EVERY_MS\);\s*\}, \[showsRoom\]\),?\s*\);/,
+      'Odam satırı yalnız sekme açılınca okunuyor; uygulamaya dönüş okumuyor',
+    );
+    const minutes = Number(src.match(/const OWN_ROOM_EVERY_MS = (\d+) \* 60_000;/)?.[1]);
+    assert.ok(minutes >= 1, 'Odam satırı dakikada birden sık okunuyor');
   });
 });
