@@ -78,7 +78,7 @@ const rgb = (hex: string) => {
 };
 const BURST_MS = 1900;
 
-export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsProps) {
+export function DanceLights({ w, h, level, beat, burst, onBurst, onSlow }: DanceLightsProps) {
   const clock = useStepClock(useInSight());
   const look = danceLook(level);
   const colors = useMemo(() => look.lights.map(rgb), [look]);
@@ -103,11 +103,13 @@ export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsPro
   });
 
   const bang = useSharedValue(0);
+  // A rise bursts once: said back to the floor, which gives 0 from then on (these lights are put up again after a video).
   useEffect(() => {
     if (!burst) return;
     bang.set(1);
     bang.set(withTiming(0, { duration: BURST_MS, easing: Easing.out(Easing.quad) }));
-  }, [burst, bang]);
+    onBurst(burst);
+  }, [burst, bang, onBurst]);
 
   const uniforms = useDerivedValue(() => ({ res: [w, h], beat: beat.value, beams: lite.value > 0 ? 0 : beams, burst: bang.value, c1: colors[0], c2: colors[1], c3: colors[2] }));
   const motes = useStepPath(clock, (b) => {

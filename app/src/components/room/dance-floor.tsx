@@ -13,7 +13,7 @@ import { DanceLights } from '@/components/room/dance-lights';
 import { danceLook } from '@/components/room/dance-look';
 import { heardAt } from '@/components/room/room-music';
 import { Text } from '@/components/text';
-import { FLOOR_BAR, beatAt, danceGoal, danceProgress, dropSoon, floorHeight, loopPos, loopSpeed, type Dance } from '@/lib/dance-core';
+import { FLOOR_BAR, beatAt, danceGoal, danceProgress, dropSoon, floorHeight, loopPos, loopSpeed, riseToShow, type Dance } from '@/lib/dance-core';
 import { setDanceSmall, useDanceSmall } from '@/lib/dance-pref';
 import { fxMedia, useFxState, type FxMedia } from '@/lib/fx-videos';
 import { refreshLiveCatalog } from '@/lib/live/catalog-live';
@@ -115,8 +115,8 @@ function Dancers({ floor, media, still }: { floor: FloorNow; media: FxMedia; sti
   );
 }
 
-/** "3. SEVİYE!" over the floor for a moment when its level rises. */
-function LevelUp({ level, color }: { level: number; color: string }) {
+/** "3. SEVİYE!" over the floor for a moment when its level rises (the floor's rise `n`; `onEnd(n)` once it has played). */
+function LevelUp({ n, level, color, onEnd }: { n: number; level: number; color: string; onEnd: (n: number) => void }) {
   const [a] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const run = Animated.sequence([
@@ -124,9 +124,11 @@ function LevelUp({ level, color }: { level: number; color: string }) {
       Animated.delay(1300),
       Animated.timing(a, { toValue: 2, duration: 420, easing: Easing.in(Easing.quad), useNativeDriver: true }),
     ]);
-    run.start();
+    run.start(({ finished }) => {
+      if (finished) onEnd(n);
+    });
     return () => run.stop();
-  }, [a]);
+  }, [a, n, onEnd]);
   return (
     <Animated.View
       pointerEvents="none"
@@ -196,14 +198,18 @@ function Floor({ floor, h, small, still, hold, onSongs, onGift }: { floor: Floor
   // The level rising while this floor is in sight (not the level it was opened at); a gift's video is let end first.
   const [up, setUp] = useState({ level: dance.level, n: 0 });
   if (!hold && up.level !== dance.level) setUp({ level: dance.level, n: dance.level > up.level ? up.n + 1 : up.n });
+  // The last rise the lights burst for and the last one the words were said for (lib/dance-core riseToShow): the lights
+  // come up again after every gift's or entry's video and the floor grown back, and played the old rise again each time.
+  const [burst, setBurst] = useState(0);
+  const [said, setSaid] = useState(0);
   return (
     <View style={{ height: h }}>
       {!bar && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <LinearGradient colors={['transparent', `${look.lights[0]}33`, `${look.lights[1]}40`, 'transparent']} locations={[0, 0.55, 0.85, 1]} style={StyleSheet.absoluteFill} />
-          {lively && !slow && <DanceLights w={Math.round(width)} h={h} level={dance.level} beat={beat} burst={up.n} onSlow={onSlow} />}
+          {lively && !slow && <DanceLights w={Math.round(width)} h={h} level={dance.level} beat={beat} burst={riseToShow(up.n, burst)} onBurst={setBurst} onSlow={onSlow} />}
           {media && !hold && <Dancers key={media.uri} floor={floor} media={media} still={still} />}
-          {up.n > 0 && !still && <LevelUp key={up.n} level={dance.level} color={look.lights[0]} />}
+          {riseToShow(up.n, said) > 0 && !still && <LevelUp key={up.n} n={up.n} level={dance.level} color={look.lights[0]} onEnd={setSaid} />}
         </View>
       )}
       <LevelBar dance={dance} small={small} bar={bar} onSongs={onSongs} onGift={onGift} />

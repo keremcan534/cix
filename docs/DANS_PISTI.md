@@ -81,6 +81,9 @@ doğru yazılmalı: dans ona göre hızlanıp yavaşlar, her adım vuruşa denk 
 - Sohbete her zaman yer kalır; pist yalnız artan yeri alır. Herkes kendi telefonunda küçültebilir (ok düğmesi).
 - Büyük hediye videosu, giriş efekti ya da emoji penceresi açıkken pist bekler; yazı yazarken yer açar. "Hareketi azalt"
   açıksa dans durur; düşük veri modunda arka resim inmez; efektler kapalıysa pist görünmez.
+- Seviye atlayınca ışık halkası, konfeti ve "3. SEVİYE!" yazısı bir kez oynar. Pist bir videodan sonra ya da
+  küçültülüp büyütülünce bunları tekrarlamaz (5 Aralık 2026'ya kadar her hediye ve giriş videosundan sonra yeniden
+  oynuyordu). Pist beklerken atlanan seviye, bekleme bitince bir kez oynar.
 
 ## Yeni dans ya da arka resim eklemek
 
