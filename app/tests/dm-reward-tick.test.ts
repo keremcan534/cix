@@ -26,8 +26,13 @@ const START = Date.parse('2026-11-18T12:00:00.000Z');
 const at = (ms: number) => new Date(START + ms).toISOString();
 const waiting = (id: number, ms: number) => ({ id, reward: { diamonds: 240, state: 'waiting', deadline: at(ms) } });
 
-/** Lets React run what a state change scheduled (its scheduler runs on the real clock). */
-const quiet = () => new Promise((r) => setTimeout(r, 60));
+/**
+ * Lets React run what a state change scheduled (its scheduler runs on the real clock). A few turns, not one: on a busy
+ * machine an effect could land after a single 60 ms wait, and the mocked second ticked before its interval existed.
+ */
+const quiet = async () => {
+  for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 60));
+};
 let roots: { update: (el: unknown) => void; unmount: () => void }[] = [];
 
 beforeEach(() => {
