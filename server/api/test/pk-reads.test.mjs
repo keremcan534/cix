@@ -106,8 +106,10 @@ describe('PK okuması', () => {
     await gift(fan.session, racer.user.id, solo.id);
     const a = await roomOf('Kırmızı');
     const b = await roomOf('Mavi');
+    // No gift in the Odalar arası PK here: a scored one nudges the other room NUDGE_MS (1 s) later (pk-cross.mjs
+    // nudgeSoon), which drops both rooms' kept reads, so whether the read below is still kept would depend on how
+    // long the steps take. The cross gift's drop is the next tests' job; nothing else is pending once `cross` returns.
     await cross(a, b);
-    await gift(fan.session, b.owner.user.id, b.id);
     const first = await read(fan.session, solo.id);
     const firstX = await read(fan.session, a.id);
     await whileLocked(['room_pks', 'room_pk_gifts', 'room_cross_pks', 'room_cross_pk_gifts'], 'ACCESS EXCLUSIVE', async (hold) => {
