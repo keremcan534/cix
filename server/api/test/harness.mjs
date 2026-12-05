@@ -44,12 +44,19 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
     await root.end();
     h.sql = new pg.Pool({ ...PG, database: DB });
     // Once the file's tests are over, the DROP DATABASE below may end a connection the pool has let go of but Postgres
-    // hasn't closed yet: that is no failure. Before that, a lost connection is (thrown, as with no listener).
+    // hasn't closed yet: that is no failure. Before that, a lost connection is (thrown, as with no listener), except an
+    // idle one Postgres ended (57P01): on a busy CI machine that came after a test had finished, as an uncaught error
+    // failing the whole file. A test whose own query lost its connection still fails on that query.
     h.sql.on('connect', (client) =>
       client.on('error', (e) => {
-        if (!over) throw e;
+        if (over) return;
+        if (e.code === '57P01') return console.error('test pool: idle connection ended by Postgres', e.message);
+        throw e;
       }),
     );
+    h.sql.on('error', (e) => {
+      if (!over && e.code !== '57P01') throw e;
+    });
     const env = {
       ...process.env,
       PGHOST: PG.host,
