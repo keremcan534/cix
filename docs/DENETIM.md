@@ -203,7 +203,8 @@ Kod taraması yapıldı (telefonda ölçülmedi). Yapılanlar:
   kutuda, 640 piksellik yüz 44 dp halkada tam boy açılıyordu.
 - Odalar listesi 6 saniyede bir okunuyor; artık değişmeyen oda satırı yeniden çizilmiyor, hiç değişmeyen liste ekranı
   uyandırmıyor.
-- Odada müzik çalarken bütün oda her saniye yeniden çiziliyordu; saniyeyi artık yalnız müzik çubuğu sayıyor.
+- Odada müzik çalarken bütün oda her saniye yeniden çiziliyordu; saniyeyi artık yalnız müzik çubuğu sayıyor. Müzik
+  penceresi açıkken bu sürüyordu (pencere saniyeyi zaten kendi sayarken); 5 Aralık 2026'da o da kalktı.
 
 26 Kasım 2026'daki ikinci tur (oyun ekranları ve kazanç gösterileri) eski oyunlar içindi; oyunlar 28 Kasım 2026'da
 APK'dan çıktı, 30 Kasım 2026'da sunucudan silindi.

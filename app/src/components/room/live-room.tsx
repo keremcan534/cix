@@ -1114,7 +1114,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const canControlMusic = real ? myRole !== 'member' || djIds.includes('me') : canFunctions;
   // A server room's music, as the room metadata has it, played on this phone at the room's clock.
   const liveMusic = real ? (liveState?.music ?? null) : null;
-  const nowMusic = useRoomMusicPlayer(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume, panel === 'music');
+  const nowMusic = useRoomMusicPlayer(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume);
   // Dans Pisti (docs/DANS_PISTI.md): a gift's packet moves the floor at once; the room's metadata, when it changes, is newer.
   const metaDance = liveState?.dance ?? null;
   const [giftDance, setGiftDance] = useState<{ base: Dance; dance: Dance } | null>(null);
@@ -4349,7 +4349,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           onClose={closePanel}
           room={id}
           music={liveMusic}
-          np={nowMusic}
           canPlay={canControlMusic}
           enabled={musicEnabled}
           setEnabled={setMusicEnabled}
