@@ -388,7 +388,8 @@ describe('Mesaj performansı', () => {
     assert.equal(perf.days.length, 1);
     assert.equal(perf.today.quick.used, 1);
     assert.equal((await call('GET', '/api/auto-chat/performance?period=custom&from=2026-01-01&to=2026-12-31', null, star.session))[0], 400, '92 günden uzun aralık olmaz');
-    // A day that doesn't exist is a 400, not left to the database (a 500): JavaScript reads 02-30 as 2 March.
+    // A day that doesn't exist passes the route's format check (JavaScript reads 02-30 as 2 March); Postgres refuses
+    // it (22008) and index.mjs answers 400, not 500.
     for (const [from, to] of [['2026-02-01', '2026-02-30'], ['2026-04-31', '2026-05-02'], ['0000-01-01', '0000-01-05']]) {
       assert.equal((await call('GET', `/api/auto-chat/performance?period=custom&from=${from}&to=${to}`, null, star.session))[0], 400, `${from} – ${to}`);
     }

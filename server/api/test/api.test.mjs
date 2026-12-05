@@ -92,7 +92,8 @@ describe('Profil', () => {
     assert.equal((await call('PATCH', '/api/me', { username: name }, b.session))[0], 403, 'başkasınınki de seçilemez');
     const young = new Date(Date.now() - 17 * 365.25 * 864e5).toISOString().slice(0, 10);
     assert.equal((await call('PATCH', '/api/me', { birthDate: young }, b.session))[0], 403, '18 yaş altı');
-    // A day that doesn't exist is a 400, not left to the database (a 500): JavaScript reads 2000-02-31 as 2 March.
+    // A day that doesn't exist passes the route's format check (JavaScript reads 2000-02-31 as 2 March); Postgres
+    // refuses it (22008) and index.mjs answers 400, not 500.
     for (const d of ['2000-02-31', '2001-04-31', '2001-02-29']) assert.equal((await call('PATCH', '/api/me', { birthDate: d }, b.session))[0], 400, d);
     assert.equal((await call('PATCH', '/api/me', { birthDate: '1999-01-01' }, a.session))[0], 409, 'doğum tarihi değişmez');
     assert.equal((await call('PATCH', '/api/me', { interests: ['🦄 Yok'] }, a.session))[0], 400);
