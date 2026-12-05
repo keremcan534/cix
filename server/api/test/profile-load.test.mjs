@@ -3,8 +3,9 @@
 //     friends (profiles.mjs), which holds while no follow row is left with an erased account: a follow racing the
 //     erasure waits for it and is refused, the erasure waits for a follow under way and takes it too, and migration
 //     224 removes any such row from before;
-//   - the received-gift count of a full profile open summed every gift ever received; others now see a count kept up
-//     to ten minutes (LEVELS_CACHE_MS × 10), the owner and the Vitrin read it fresh;
+//   - a full profile open summed every gift ever received twice (the count in GET /api/user, the wall in the Vitrin the
+//     app reads with it); others now see a count kept up to ten minutes (LEVELS_CACHE_MS × 10), counted again for a
+//     viewer who gave a gift since and for the owner;
 //   - Yakınlık (GET /api/me/hearts) summed a year of gifts, paid items and chat days on every read; an answer is kept
 //     two minutes (HEARTS_CACHE_MS), and a block or a deleted account still leaves it at once.
 import { describe, test } from 'node:test';
@@ -107,22 +108,52 @@ describe('Takip ve hesap silme yarışı', () => {
 });
 
 describe('Popüler profilin hediye sayısı', () => {
-  test('başkası saklanan sayıyı görür; sahibi ve Vitrin taze okur ve saklananı yeniler; kart sayıyı istemez', async () => {
+  const wall = async (who, of) => (await ok(call('GET', `/api/user/showcase?id=${of.user.id}`, null, who.session), 'vitrin')).gifts;
+
+  test('başkası saklanan sayıyı görür, Vitrin de; kendi hediyesi hemen görünür; sahibi taze okur; kart sayıyı istemez', async () => {
     const giver = await signUp('Hediye Veren');
     const star = await signUp('Hediye Alan');
     const viewer = await signUp('Profile Bakan');
+    const other = await signUp('Başka Bakan');
     await topUp(giver);
+    await topUp(viewer);
     await gift(giver, star);
     assert.equal((await profile(viewer, star)).giftsReceived, 1);
     await gift(giver, star);
+    // A full open: GET /api/user and the Vitrin, neither counts the host's gifts again.
     assert.equal((await profile(viewer, star)).giftsReceived, 1, 'başkasına saklanan sayı');
+    assert.deepEqual(await wall(viewer, star), [{ id: 'g4', count: 1 }], 'başkasına saklanan Vitrin');
     assert.equal((await profile(star, star)).giftsReceived, 2, 'kendi profilim taze');
+    assert.deepEqual(await wall(star, star), [{ id: 'g4', count: 2 }], 'kendi Vitrinim taze');
     assert.equal((await profile(viewer, star)).giftsReceived, 2, 'sahibinin okuması saklananı yeniler');
     await gift(giver, star, 'g4', 5);
-    const wall = await ok(call('GET', `/api/user/showcase?id=${star.user.id}`, null, viewer.session), 'vitrin');
-    assert.deepEqual(wall.gifts, [{ id: 'g4', count: 7 }], 'Vitrin taze');
-    assert.equal((await profile(viewer, star)).giftsReceived, 7, 'Vitrin saklananı yeniler');
+    assert.equal((await profile(viewer, star)).giftsReceived, 2, 'başkasının hediyesi saklanan sayıda yok');
+    // My own gift: the app reads the profile and the Vitrin again together, and both have it (and the others' since).
+    await gift(viewer, star, 'g5');
+    const [mine, myWall] = await Promise.all([profile(viewer, star), wall(viewer, star)]);
+    assert.equal(mine.giftsReceived, 8, 'kendi hediyem hemen sayılır');
+    assert.deepEqual(myWall, [{ id: 'g4', count: 7 }, { id: 'g5', count: 1 }], 'Vitrin de');
+    // Counted once for my gift: the next opens are kept again.
+    await gift(giver, star);
+    assert.equal((await profile(viewer, star)).giftsReceived, 8, 'hediyemden sonra yine saklanan');
+    assert.deepEqual(await wall(viewer, star), [{ id: 'g4', count: 7 }, { id: 'g5', count: 1 }]);
+    assert.equal((await profile(other, star)).giftsReceived, 8, 'herkese aynı saklanan sayı');
     assert.equal('giftsReceived' in (await profile(viewer, star, '&card=1')), false);
+  });
+
+  test('aynı anda açan çok kişi aynı sayıyı görür', async () => {
+    const giver = await signUp('Kalabalık Veren');
+    const star = await signUp('Kalabalık Yayıncı');
+    const fans = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => signUp(`Kalabalık ${n}`)));
+    await topUp(giver);
+    await gift(giver, star, 'g4', 5);
+    await topUp(fans[0]);
+    await gift(fans[0], star, 'g5');
+    const seen = await Promise.all(fans.flatMap((f) => [profile(f, star).then((u) => u.giftsReceived), wall(f, star)]));
+    for (let i = 0; i < seen.length; i += 2) {
+      assert.equal(seen[i], 6);
+      assert.deepEqual(seen[i + 1], [{ id: 'g4', count: 5 }, { id: 'g5', count: 1 }]);
+    }
   });
 });
 

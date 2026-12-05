@@ -487,7 +487,7 @@ export const socialRoutes = {
     // The room's person card (card=1) doesn't show the received-gift count, a sum over all their gifts: left out; its
     // levels may be a minute old (profiles.mjs levelsOf), as Keşfet's cards are.
     const card = url.searchParams.get('card') === '1';
-    const more = await profileMore(u, id === me.id, { gifts: !card, fresh: !card });
+    const more = await profileMore(u, id === me.id, { gifts: !card, fresh: !card, viewer: me.id });
     // noMarks for me, as GET /api/looks answers it.
     const looks = (await looksOf([u.id], db, me.id))[u.id] ?? null;
     return {
