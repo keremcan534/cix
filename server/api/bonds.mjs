@@ -473,10 +473,7 @@ export const bondRoutes = {
     const shown = b.price ?? null;
     if (shown !== null && !(Number.isSafeInteger(shown) && shown >= 0)) throw new HttpError(400, 'Geçersiz fiyat');
     let gift = bondGift(kind);
-    if (await blockedBetween(me.id, to)) throw new HttpError(403, 'Bu kişiyle bağ kuramazsın');
     // İlişki: the proposal's note is checked before anything is held (a contact detail in it is refused and counted).
-    // Acil durum › İlişki (Faz 6): no new relationship proposal while it is off (answering a waiting one stays open).
-    if (kind === 'cift') assertOn('iliski');
     const rel = kind === 'cift' ? relRules() : null;
     const note = rel ? await proposalNote(b.note, me, rel) : null;
     let pick = null;
@@ -484,7 +481,14 @@ export const bondRoutes = {
       const locked = await c.query('SELECT id, name, birth_date, created_at FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE', [[me.id, to]]);
       if (locked.rowCount < 2) throw new HttpError(404, 'Kullanıcı bulunamadı');
       await claimRef(c, me.id, 'coin', b.ref);
-      // After the ref claim: a retry of a request that went through gets its replay even if the price moved since.
+      // A free proposal (İlk Bağ) writes no ledger row: its own row is the claim.
+      if ((await c.query('SELECT 1 FROM bonds WHERE a = $1 AND ref = $2', [me.id, b.ref])).rowCount) throw Object.assign(new Error('replay'), { code: '23505' });
+      // After the ref claim: a retry of a request that went through gets its replay even if the price moved, a block
+      // came or İlişki was switched off since. The block is read on this connection, under both accounts' locks: a
+      // block that commits after this read waits for them (social.mjs) and finds the request pending, as one before it.
+      if (await blockedBetween(me.id, to, c)) throw new HttpError(403, 'Bu kişiyle bağ kuramazsın');
+      // Acil durum › İlişki (Faz 6): no new relationship proposal while it is off (answering a waiting one stays open).
+      if (rel) assertOn('iliski');
       if (rel) {
         // İlişki: the gift the proposal goes with (relationship-core.mjs proposalPick), its price as the phone showed.
         pick = proposalPick(b, shown, rel);
