@@ -97,7 +97,7 @@ export function callReadDue(s: { open: boolean; active: boolean; lineOpen: boole
   return sinceRead >= (s.lineOpen ? jitter(CALL_LINE_MS, r) : CALL_DOWN_MS) - 500;
 }
 
-// --- Reads after a gift (lib/live/pk, lib/live/room, the profile) ---------------------------------------
+// --- Reads after a gift (lib/live/pk, room, room-rocket, room-contrib, the profile) -----------------------
 /** A PK's score is read again at most this often because of gifts (every phone in the room hears every gift). */
 export const PK_GIFT_GAP_MS = 4_000;
 /** The first read after a quiet spell still waits a moment (the server announces right after it scores). */
@@ -111,6 +111,18 @@ export const PK_GIFT_SPREAD_MS = 1_000;
  */
 export function pkGiftDelay(now: number, lastRead: number, r: number) {
   return Math.max(PK_GIFT_MIN_MS, lastRead + PK_GIFT_GAP_MS - now) + Math.round(PK_GIFT_SPREAD_MS * Math.min(1, Math.max(0, r)));
+}
+
+/** Oda roketi's pill and the room's top three: added at random so a room's phones don't all read in the same instant. */
+export const ROOM_GIFT_SPREAD_MS = 1_000;
+
+/**
+ * How long until Oda roketi's or the top three's read after a gift (lib/live/room-rocket, room-contrib), given when
+ * it was last read: every phone in the room reads them, so at most once per `gapMs`; the first gift after a quiet
+ * spell still waits `minMs` (the server has written it by then); up to ROOM_GIFT_SPREAD_MS more at random (`r`).
+ */
+export function roomGiftDelay(now: number, lastRead: number, minMs: number, gapMs: number, r: number) {
+  return Math.max(minMs, lastRead + gapMs - now) + Math.round(ROOM_GIFT_SPREAD_MS * Math.min(1, Math.max(0, r)));
 }
 
 /** A gift to me moves my balance: read at once, then at most once more per this gap however many follow. */
@@ -171,6 +183,27 @@ export function soonByKey(run: (key: string) => void, clock: Clock = realClock) 
         run(key);
       }, Math.max(0, ms)),
     });
+  };
+}
+
+/**
+ * One read soon: the first ask sets it `ms` later, asks while it waits join it. So a steady stream of gifts can't
+ * push it away and a gift inside the gap is read at the gap's end, not dropped. `stop` drops the waiting one.
+ */
+export function oneSoon(run: () => void, clock: Clock = realClock) {
+  let waiting: unknown = null;
+  return {
+    ask(ms: number) {
+      if (waiting !== null) return;
+      waiting = clock.set(() => {
+        waiting = null;
+        run();
+      }, Math.max(0, ms));
+    },
+    stop() {
+      if (waiting !== null) clock.clear(waiting);
+      waiting = null;
+    },
   };
 }
 

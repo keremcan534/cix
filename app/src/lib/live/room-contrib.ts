@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as api from '@/lib/api';
 import type { ReadCell } from '@/lib/cell';
 import { rememberUser, toLocal } from '@/lib/live';
+import { oneSoon, roomGiftDelay } from '@/lib/live/pace';
 import { everyWhileActive } from '@/lib/live/while-active';
 import type { ContribPeriod, ContribRow, ContribSide, MyPlace } from '@/lib/room-contrib';
 
@@ -125,19 +126,17 @@ export function useRoomTop(roomId: string, enabled: boolean, gifts?: ReadCell<un
       reload.current = () => {};
     };
   }, [roomId, enabled, key]);
+  // A new gift sets one read, at the end of the gap at the latest (lib/live/pace roomGiftDelay); more gifts join it and
+  // never push it further, so a steady stream of gifts still gets read. Dropped when the room changes (read anyway).
   useEffect(() => {
     if (!enabled || !gifts) return;
-    let t: ReturnType<typeof setTimeout> | undefined;
-    // A new gift moves the read to the end of the gap at the latest; more gifts in between don't push it further.
-    const off = gifts.sub(() => {
-      clearTimeout(t);
-      t = setTimeout(() => reload.current(), Math.max(AFTER_GIFT_MS, lastRead.current + TOP_GAP_MS - Date.now()));
-    });
+    const soon = oneSoon(() => reload.current());
+    const off = gifts.sub(() => soon.ask(roomGiftDelay(Date.now(), lastRead.current, AFTER_GIFT_MS, TOP_GAP_MS, Math.random())));
     return () => {
       off();
-      clearTimeout(t);
+      soon.stop();
     };
-  }, [gifts, enabled]);
+  }, [roomId, gifts, enabled]);
   return enabled ? topOf(kept.get(key)) : [];
 }
 

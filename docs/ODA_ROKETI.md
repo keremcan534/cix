@@ -84,5 +84,5 @@ Sahibin kararları:
   - Oda paketleri: `{type: 'rocket', event: 'launch' | 'paid'}`.
 - **Uygulama:** `lib/room-rocket-core.ts`, `lib/live/room-rocket.ts`, `components/room/room-rocket.tsx`.
 - **Panel:** `web/pages/app-rocket.js`; yetki `app.rocket` (`010_app_rocket_permissions`).
-- **Yük:** her oda hediyesine iki küçük yazma eklenir; oda hediyede zaten kilitli (Patron koltuğu). Roketi odadaki herkes okur: oda başına 2 saniyelik önbellek; telefon dakikada bir ve hediyeden sonra en çok 10 saniyede bir okur.
+- **Yük:** her oda hediyesine iki küçük yazma eklenir; oda hediyede zaten kilitli (Patron koltuğu). Roketi odadaki herkes okur: oda başına 2 saniyelik önbellek (odadaki her hediye onu siler; aynı anda gelen okumalar tek okuma olur); telefon dakikada bir ve hediyeden sonra en çok 10 saniyede bir okur. 10 saniye dolmadan gelen hediye atlanmaz, süre bitince okunur; art arda gelen hediyeler okumayı ileri itmez. Odanın telefonları hediyeden sonra 0–1 saniye dağılarak okur. (Aralık 2026'ya kadar: hediyeden hemen sonraki okuma bazen hediyeden önceki hali görüyordu; 10 saniye içindeki hediyeler ve yarım saniyede bir gelen hediye akışı düğmeyi dakikalık okumaya kadar eski bırakıyordu.)
 - **Testler:** sunucu `test/room-rocket.test.mjs`; uygulama `tests/room-rocket.test.ts`; panel `tests/app-admin.test.ts`.
