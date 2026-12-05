@@ -56,8 +56,9 @@ kurallarıyla).
 depodan silinir. Sırası, istenmedikçe yerinde kalır.
 
 **Silme:** yalnız yöneticinin eklediği. Alınmış paket de silinir (4 Aralık 2026): alan herkese ödediği jeton iade edilir
-ve haber gelir; gönderilmiş çıkartmalar mesajlarda görünmeye devam eder. Sahne ayarı sonradan değiştirilebilir (yalnız
-kendi paketiniz; Sahne için paketteki bütün çıkartmalar Lottie olmalı). Silinen çıkartma, gönderildiği mesajlarda emojisi ve adıyla görünür.
+ve haber gelir; gönderilmiş çıkartmalar mesajlarda görünmeye devam eder. Silme sürerken paket alınamaz ("şu an
+güncelleniyor", jeton düşmez); o an ödemesi süren alım beklenip o da iade edilir, silindikten sonraki alım reddedilir.
+Sahne ayarı sonradan değiştirilebilir (yalnız kendi paketiniz; Sahne için paketteki bütün çıkartmalar Lottie olmalı). Silinen çıkartma, gönderildiği mesajlarda emojisi ve adıyla görünür.
 
 ## Telefona nasıl gider
 

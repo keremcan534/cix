@@ -108,6 +108,7 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
 - **Satıştan kaldırma ve silme:**
   - Satıştan kaldırılan eşya mağazada görünmez ve satılmaz. Sahibi kullanmaya devam eder; odada başkaları da görür.
   - Kendi eşyanız silinebilir; resmi ve videosu da silinir. Sahibi olan eşya da silinir (4 Aralık 2026): her sahibe kullanmadığı kısmın jetonu iade edilir (süreli eşyada kalan günler kadar, süresizde ödediğinin tamamı; ödül olarak verilen eşyada iade yok) ve SimilarClub Sistem'den haber gelir.
+  - Silme sürerken o eşya (koltuk rengi, emoji paketi de) alınamaz: alan kişi "Bu ürün şu an güncelleniyor; birkaç saniye sonra yeniden dene. Jetonun yerinde." görür, jeton düşmez. Panelde eşya kaydedilirken de bir an aynı cevap gelebilir. Silme başladığında ödemesi süren alım beklenir ve o da diğer sahiplerle birlikte iade edilir; silindikten sonraki alım reddedilir ("Bu ürün artık satışta değil"). Böylece silinen eşyaya iadesiz para ödeyen kalmaz (5 Aralık 2026 düzeltmesi; önceden silme sürerken ya da hemen sonra alan kişinin jetonu iadesiz gidiyordu, alınan koltuk rengi de hemen sönüyordu). Silme sürerken yönetimin elle geri aldığı eşya silmeyi bozmaz, ona ayrıca iade yapılmaz.
   - Fiyat 0 olabilir (ücretsiz). Çerçeve Ses halkasına birden çok kez taşınabilir.
 - **Yetki:** `app.shop`. Süper yönetici, finans yöneticisi ve operasyon yöneticisinde var.
 - **Denetim kaydı:** her değişiklik kaydedilir (`audit_events` `shop.*`, önce/sonra).

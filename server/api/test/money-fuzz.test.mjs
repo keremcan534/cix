@@ -2,13 +2,14 @@
 // bonds (requests, answers, bond gifts again in and out of the room, ends, the nightly end, blocks), the room owner's
 // polls beside the room's gifts, Özel albüm unlocks, paid messages waiting for the streamer's answer (answers, quick
 // replies, time running out), paid calls (rings, answers, both phones' beats, ends and the sweep on the same minute),
-// the shop and the older apps' spends, room backgrounds and seat colours, items staff give and take back, Çantam, the
-// call task, invites, founding a family, Para Çek (asked, cancelled, refused), the weekly bonus (paid and taken back),
-// Jeton Noktası sales, store refunds, API oyunları (a provider's bets, wins and bets given back, a rollback before its
-// bet), with some requests sent twice at the same moment. Whatever the order: a request answers only as its label says
-// (LABELS), every label goes through at least once, and the harness's money checks after this file (money-check.mjs)
-// must find every coin and diamond where the ledger says. Paying out real money (Para Çek paid, agency payouts,
-// Anında bozdur) is in money-fuzz-prod.test.mjs: a server with test coins refuses it.
+// the shop and the older apps' spends, room backgrounds and seat colours, staff's own items deleted while people buy
+// them, items staff give and take back, Çantam, the call task, invites, founding a family, Para Çek (asked, cancelled,
+// refused), the weekly bonus (paid and taken back), Jeton Noktası sales, store refunds, API oyunları (a provider's
+// bets, wins and bets given back, a rollback before its bet), with some requests sent twice at the same moment.
+// Whatever the order: a request answers only as its label says (LABELS), every label goes through at least once, and
+// the harness's money checks after this file (money-check.mjs) must find every coin and diamond where the ledger says.
+// Paying out real money (Para Çek paid, agency payouts, Anında bozdur) is in money-fuzz-prod.test.mjs: a server with
+// test coins refuses it.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -83,6 +84,11 @@ const LABELS = {
   'arka plan silme': { refuse: [404, 429] },
   'arka plan geri': { refuse: [429] },
   'koltuk rengi': { refuse: [409, 429] },
+  // 400: deleted before (the phone's list is old); 409: being deleted now, deleted while it waited, the room has it.
+  'yönetici eşyası': { refuse: [400, 409, 429] },
+  'yönetici koltuk rengi': { refuse: [400, 409, 429] },
+  // 404: the other of two sent at once deleted it.
+  'eşya silme': { refuse: [404] },
   'ürün verme': { refuse: [409] },
   'ürün geri alma': { refuse: [409] },
   'çekim talebi': { refuse: [409] },
@@ -167,6 +173,18 @@ describe('Para: aynı anda rastgele işlemler', () => {
     const bonusAdmins = await Promise.all(['Bonus Bir', 'Bonus İki', 'Bonus Üç'].map((n) => h.account(n, 'admin')));
     const rooms = [[people[0], room]];
     for (const p of [people[1], people[6]]) rooms.push([p, (await ok(call('POST', '/api/rooms', { title: `Para ${rnd(2)}` }, p.session), 'oda')).room.id]);
+    // Staff's own chat bubbles and seat colours (Yönetim › Mağaza), the deleted ones still listed (a phone's list is
+    // old): bought while staff delete one, each owner refunded (shop-items.mjs), and add another in its place.
+    const shopAdmin = await h.account('Mağaza Yöneticisi', 'admin');
+    const own = [];
+    const addOwn = async (kind) => {
+      const body =
+        kind === 'seat'
+          ? { kind, name: `Fuzz Renk ${rnd(3)}`, price: 700, days: 0, look: { color: pick(['#3A5F8C', '#7A4E2D', '#2D7A4E']) } }
+          : { kind, name: `Fuzz Balon ${rnd(3)}`, price: 400, days: 30, look: { colors: ['#0f172a', '#1e3a8a'] } };
+      own.push({ ...(await ok(call('POST', '/api/admin/shop', body, shopAdmin.session), 'yönetici eşyası')).item, kind });
+    };
+    for (const kind of ['bubble', 'bubble', 'seat', 'seat']) await addOwn(kind);
     // The call task needs a video call of a minute today: one each (people of the mix in pairs), no money in it.
     for (let i = 0; i < people.length; i += 2)
       await q(
@@ -409,6 +427,31 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const [owner, id] = pick(rooms);
         return ['koltuk rengi', 'POST', '/api/rooms/seat-color', { room: id, color: pick(['lila', 'gumus', 'pembe', 'kirmizi', 'yesil', 'turkuaz']), price: random() < 0.1 ? 1500 : 2000, days: 0, ref: rnd(6) }, owner.session];
       }],
+      // Staff's own: a bubble for 30 days, a seat colour for a room, and a delete racing them (a purchase under way is
+      // refunded with the owners, a later one refused with nothing taken; the end checks: nobody keeps a deleted one).
+      [3, ['yönetici eşyası'], async (u) => {
+        const x = pick(own.filter((y) => y.kind === 'bubble'));
+        return ['yönetici eşyası', 'POST', '/api/shop/buy', { sku: x.id, price: x.price, days: x.days, ref: rnd(6) }, u.session];
+      }],
+      [2, ['yönetici koltuk rengi'], async () => {
+        const [owner, id] = pick(rooms);
+        const x = pick(own.filter((y) => y.kind === 'seat'));
+        return ['yönetici koltuk rengi', 'POST', '/api/rooms/seat-color', { room: id, color: x.id, price: x.price, days: 0, ref: rnd(6) }, owner.session];
+      }],
+      [2, ['eşya silme'], async (u) => {
+        const kind = pick(['bubble', 'seat']);
+        const x = pick(own.filter((y) => y.kind === kind && !y.gone));
+        x.gone = true;
+        await addOwn(kind);
+        const del = ['eşya silme', 'POST', '/api/admin/shop/delete', { id: x.id }, shopAdmin.session];
+        // Someone buys it at the same moment.
+        const [owner, room] = pick(rooms);
+        const buy =
+          kind === 'seat'
+            ? ['yönetici koltuk rengi', 'POST', '/api/rooms/seat-color', { room, color: x.id, price: x.price, days: 0, ref: rnd(6) }, owner.session]
+            : ['yönetici eşyası', 'POST', '/api/shop/buy', { sku: x.id, price: x.price, days: x.days, ref: rnd(6) }, u.session];
+        return pick([[del, buy], [buy, del], [del]]);
+      }],
       // Staff give an item (no coins) and take one back while its owner buys the same kind.
       [2, ['ürün verme'], async (u) => ['ürün verme', 'POST', '/api/admin/economy/grant', { userId: u.user.id, sku: pick(['fr-neon', 'en-sparkle', 'fr-silver']), days: 7, reason: 'Destek telafisi', ref: rnd(6) }, admin.session]],
       [2, ['ürün geri alma'], async () => {
@@ -508,6 +551,16 @@ describe('Para: aynı anda rastgele işlemler', () => {
               (SELECT count(*) FROM profile_marks) AS total`,
     );
     assert.deepEqual([Number(marks.doubled), Number(marks.blocked)], [0, 0], 'tek iz; engellenenin izi kalmaz');
+    // Staff's deleted items: nobody keeps one, nor a room (each owner refunded; a purchase racing the delete refunded
+    // with them or refused).
+    const [kept] = await q(
+      `SELECT (SELECT count(*) FROM entitlements e JOIN shop_items s ON s.id = e.sku WHERE s.deleted_at IS NOT NULL AND e.revoked_at IS NULL AND (e.ends_at IS NULL OR e.ends_at > now()))::int AS items,
+              (SELECT count(*) FROM room_seat_colors r JOIN shop_items s ON s.id = r.color WHERE s.deleted_at IS NOT NULL AND (r.ends_at IS NULL OR r.ends_at > now()))::int AS seats,
+              (SELECT count(*) FROM shop_items WHERE deleted_at IS NOT NULL AND id = ANY($1::text[]))::int AS deleted`,
+      [own.map((x) => x.id)],
+    );
+    assert.ok(kept.deleted > 0, `eşya silindi: ${JSON.stringify(kept)}`);
+    assert.deepEqual([kept.items, kept.seats], [0, 0], `silinen eşya kimsede kalmaz: ${JSON.stringify(kept)}`);
     const [idle] = await q("SELECT count(*) AS n FROM bonds WHERE end_reason = 'idle'");
     console.log(`para karıştırma: tohum ${startSeed}; ${summary}; kendiliğinden biten bağ: ${idle.n}; oda XP: ${xp.xp}; iz satırı: ${marks.total}`);
   });
