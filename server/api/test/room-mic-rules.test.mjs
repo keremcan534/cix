@@ -1,7 +1,7 @@
 // A room's mics against a fake LiveKit that keeps its rooms and people (rooms.mjs, room-social.mjs, live.mjs): one
 // mic holds one person whoever seats them (a phone taking it, staff moving someone, staff letting someone up from the
 // mic queue, an accepted mic invite), also when two of these come at the same moment; a locked mic holds nobody. A
-// Sahne room starts with its mic queue on (and migration 214 turns it on for one opened before).
+// Sahne room starts with its mic queue on (and migration 216 turns it on for one opened before).
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -219,7 +219,7 @@ describe('Sahne odası', () => {
     assert.equal((await ok(call('POST', '/api/rooms', { title: 'Sohbet' }, other.session), 'sohbet')).room.micQueue, false);
   });
 
-  test('214: kuyruğu kapalı açılmış Sahne odasının kuyruğu açılır; kapanmış oda ve başka tür değişmez', async () => {
+  test('216: kuyruğu kapalı açılmış Sahne odasının kuyruğu açılır; kapanmış oda ve başka tür değişmez', async () => {
     const [a, b, c] = await Promise.all(['Eski Sahne', 'Kapalı Sahne', 'Eski Sohbet'].map((n) => signUp(n)));
     const open = await openRoom(a, { roomType: 'stage' });
     const closed = await openRoom(b, { roomType: 'stage' });
@@ -228,8 +228,8 @@ describe('Sahne odası', () => {
     await h.sql.query('UPDATE rooms SET mic_queue = false WHERE id = ANY($1::uuid[])', [[open, closed, chat]]);
     await h.sql.query('UPDATE rooms SET closed_at = now() WHERE id = $1', [closed]);
     const dir = path.join(import.meta.dirname, '..', 'migrations');
-    const file = fs.readdirSync(dir).find((f) => f.startsWith('214_'));
-    assert.ok(file, '214 migration');
+    const file = fs.readdirSync(dir).find((f) => f.startsWith('216_'));
+    assert.ok(file, '216 migration');
     await h.sql.query(fs.readFileSync(path.join(dir, file), 'utf8'));
     const rows = await h.sql.query('SELECT id, mic_queue FROM rooms WHERE id = ANY($1::uuid[])', [[open, closed, chat]]);
     assert.deepEqual(Object.fromEntries(rows.rows.map((r) => [r.id, r.mic_queue])), { [open]: true, [closed]: false, [chat]: false });

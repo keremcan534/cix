@@ -4,15 +4,17 @@
 // transfers and independence with transition commission, roles, BD, appeals, reports, background jobs.
 // Each route checks one platform permission (PLATFORM_PERMS in agency-lib.mjs); users.role = admin holds all.
 //
-//   GET  /api/admin/agency/tree | overview | list | settings | performance | payouts | transfers | audit
+//   GET  /api/admin/agency/tree | overview | list | settings | performance | payouts | transfers | reclaims | penalties
+//        | penalty-types | audit
 //        | roles | staff | appeals | report | bd-report
 //   POST /api/admin/agency/create | decide | status | rate | tier | parent | assign | settings
-//        | performance/run | commissions/run | income | commissions/reverse | adjust | periods/close
+//        | performance/run | commissions/run | income | commissions/reverse | reclaim | penalty | penalty/cancel
+//        | penalty-types | adjust | periods/close
 //        | payouts/decide | transfers/decide | transition | roles | staff/set | staff/remove | bd | ops-score
 //        | violation | appeals/decide | simulate | jobs/run
 import { HttpError, PLAN_PER_CALL, REF, UUID, auth, clientIp, db, env, liveBan, readJson, text, tx } from './core.mjs';
 import { payoutTl } from './catalog.mjs';
-import { agencyPayout, queueEvent } from './finance-sync.mjs';
+import { agencyMove, agencyPayout, queueEvent } from './finance-sync.mjs';
 import { live } from './live-settings.mjs';
 import {
   AGENCY_PERMS,
@@ -24,6 +26,8 @@ import {
   accessOf,
   agencyRow,
   audit,
+  balances,
+  calcEvent,
   cadenceKey,
   chainAt,
   d4,
@@ -48,7 +52,7 @@ import {
 import { activityJobs } from './agency-activity.mjs';
 import { correctSettledWeek, lateFixPrefix, levelName, settleLevels } from './agency-levels.mjs';
 import { levelFor } from './agency-level-rules.mjs';
-import { weekStartOf } from './host-bonus-rules.mjs';
+import { weekBounds, weekStartOf } from './host-bonus-rules.mjs';
 import {
   approveAgency,
   approveTransfer,
@@ -355,6 +359,97 @@ async function linkRoom(c, agencyId, no) {
   return { id: room.id, title: room.title, no: owner.public_no === null || owner.public_no === undefined ? null : String(owner.public_no) };
 }
 
+/** How far back POST reclaim may start: income events are kept complete for 35 days (runJobs' backfill). */
+/** Ajans cezaları (migration 215): a type as staff edit it, and a fine as the panel lists it. */
+const penaltyTypeView = (t) => ({ id: t.id, name: t.name, diamonds: Number(t.diamonds), points: t.points, active: t.active, sort: t.sort, updatedAt: t.updated_at });
+const penaltyView = (p) => ({
+  id: Number(p.id),
+  agencyId: p.agency_id,
+  typeId: p.type_id,
+  typeName: p.type_name,
+  diamonds: Number(p.diamonds),
+  usd: usdOf(p.diamonds),
+  points: p.points,
+  reason: p.reason,
+  at: p.created_at,
+  cancelledAt: p.cancelled_at,
+  cancelReason: p.cancel_reason,
+});
+const PENALTY_MAX = 1e10;
+
+const RECLAIM_DAYS = 31;
+const reclaimView = (r) => ({
+  id: Number(r.id),
+  streamer: r.streamer_id,
+  fromAgencyId: r.from_agency_id,
+  toAgencyId: r.to_agency_id,
+  since: r.since,
+  reason: r.reason,
+  moved: r.moved,
+  diamonds: Number(r.diamonds),
+  fromAmount: d4(r.from_amount),
+  toAmount: d4(r.to_amount),
+  at: r.created_at,
+});
+
+/**
+ * Reverses commission `id` with everything it gave: its agency rows (and a late income's level correction), the
+ * assistant's share, the BD's row, and its settled week's top-up. 404 when nothing of it is left to reverse. `rows`:
+ * the agency rows reversed. One notice per row unless `notify` is false (POST reclaim sends one for all).
+ */
+async function reverseCommission(c, x, id, reason, { notify = true, extra = {} } = {}) {
+  // Locked first, then read which are not reversed yet: a second reverse of the same commission waits here and then
+  // sees the first one's rows (in one statement it would still see none, and fail on the unique key: a 500).
+  // The agencies before their rows: a payout request holds its agency and then claims the rows, and the new rows'
+  // key check needs the agency (the other way round the two deadlock). With them the commission's own agency and
+  // the referral parent its week paid, for a settled week's correction rows (correctSettledWeek).
+  const k = (await c.query('SELECT id, agency_id, occurred_at, level_week::text AS level_week FROM agency_commissions WHERE id = $1', [id])).rows[0];
+  const week = k ? (k.level_week ?? weekStartOf(k.occurred_at)) : null;
+  await c.query(
+    `SELECT 1 FROM agencies WHERE id IN (SELECT agency_id FROM agency_ledger WHERE commission_id = $1) OR id = $2::uuid
+        OR id IN (SELECT agency_id FROM agency_ledger WHERE kind = 'difference' AND ref = 'referral:' || $3::text || ':' || $2::text) ORDER BY id FOR KEY SHARE`,
+    [id, k?.agency_id ?? null, week],
+  );
+  // Then its settled week, if any (as correctSettledWeek locks it): a reversal of another income of the week writing
+  // this one's late correction rows (lateFixPrefix) has committed them before they are read below.
+  if (k) await c.query('SELECT 1 FROM agency_level_weeks WHERE agency_id = $1 AND week_start = $2 FOR UPDATE', [k.agency_id, week]);
+  // Its own rows, and those of a late income's level correction (correctSettledWeek, written when another income
+  // of its week was reversed): they come back with it, or its level difference would be taken back twice.
+  const late = k ? lateFixPrefix(week, id) : null;
+  const own = 'l.commission_id = $1 OR (l.agency_id = $2::uuid AND starts_with(l.ref, $3))';
+  await c.query(`${PLAN_PER_CALL} SELECT 1 FROM agency_ledger l WHERE ${own} ORDER BY id FOR UPDATE`, [id, k?.agency_id ?? null, late]);
+  const rows = await c.query(`${PLAN_PER_CALL} SELECT l.* FROM agency_ledger l WHERE (${own}) AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id`, [
+    id,
+    k?.agency_id ?? null,
+    late,
+  ]);
+  if (!rows.rows.some((l) => Number(l.commission_id) === id)) throw new HttpError(404, 'Ters kaydı yapılacak komisyon yok');
+  const period = periodOf(new Date(), x.s.commission_period);
+  const reversals = new Map();
+  for (const l of rows.rows) {
+    const rv = await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, rate, commission_id, reverses, period, note, created_by) VALUES ($1,'reversal',$2,$3,NULL,$4,$5,$6,$7) RETURNING id", [l.agency_id, fmt4(-e4(l.amount)), l.rate, l.id, period, reason, x.u.id]);
+    reversals.set(Number(l.id), rv.rows[0].id);
+    if (notify) await notice(c, l.agency_id, 'ledger', 'Komisyon ters kaydı', `${d4(l.amount)} elmaslık kayıt düzeltildi: ${reason}`);
+  }
+  // The agency assistant's part of it goes back from their wallet, as the owner's 'assistant' row is reversed above.
+  // With a late correction's 'assistant' row, its assistant ledger row (agency_ledger_id) comes back too.
+  const assistants = await reverseAssistantShares(c, id, period, reversals, [...reversals.keys()]);
+  // The BD's row on it (a platform-paid item) comes off too: a negative row, once (its ref).
+  const bdRows = await c.query(
+    `INSERT INTO bd_ledger (bd_id, agency_id, commission_id, basis, rate, amount, period, ref)
+     SELECT bd_id, agency_id, NULL::bigint, -basis, rate, -amount, $2, 'reversal:' || commission_id || ':' || bd_id FROM bd_ledger WHERE commission_id = $1
+     UNION ALL
+     SELECT bd_id, agency_id, NULL::bigint, -basis, rate, -amount, $2, 'reversal:' || ref FROM bd_ledger WHERE starts_with(ref, $3)
+     ON CONFLICT DO NOTHING RETURNING amount`,
+    [id, period, late],
+  );
+  const bd = d4(bdRows.rows.reduce((s, r) => s + Number(r.amount), 0));
+  // Its week already settled: the level top-up it fed, with the assistant's, the BD's and the referral parent's parts.
+  const settled = await correctSettledWeek(c, k, period, reason, x.u.id);
+  await audit(c, x.u.id, 'commission.reverse', 'commission', id, { after: { rows: rows.rowCount, assistants, bd, period, week: settled, ...panelDetail(x.u), ...extra }, reason });
+  return { reversed: rows.rowCount, rows: rows.rows, assistants, period, bd, week: settled };
+}
+
 export const agencyAdminRoutes = {
   async 'GET /api/admin/agency/tree'(req) {
     const x = await center(db, req);
@@ -363,8 +458,8 @@ export const agencyAdminRoutes = {
     const r = await db.query(
       `SELECT a.*, u.name AS owner_name,
          (SELECT count(*) FROM agency_streamers m WHERE m.agency_id = a.id AND m.ended_at IS NULL)::int AS streamers,
-         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.agency_id = a.id AND k.occurred_at > now() - interval '30 days') AS volume30,
-         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.chain @> ARRAY[a.id] AND k.occurred_at > now() - interval '30 days') AS org_volume30,
+         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at > now() - interval '30 days') AS volume30,
+         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.chain @> ARRAY[a.id] AND k.occurred_at > now() - interval '30 days') AS org_volume30,
          (SELECT coalesce(sum(l.amount), 0) FROM agency_ledger l WHERE l.agency_id = a.id AND l.created_at > now() - interval '30 days') AS earned30,
          (SELECT row_to_json(z) FROM (SELECT sc.score, sc.rank, sc.overtakes, sc.flags FROM agency_perf_scores sc JOIN agency_perf_runs pr ON pr.id = sc.run_id
              WHERE sc.agency_id = a.id AND pr.dry_run = false ORDER BY sc.run_id DESC LIMIT 1) z) AS perf,
@@ -440,7 +535,7 @@ export const agencyAdminRoutes = {
                 (SELECT count(*) FROM income_events WHERE calc_status = 'pending')::int AS calc_pending
            FROM (SELECT coalesce(sum(k.base_diamonds), 0) AS base30, coalesce(sum(${COMMISSION_OF}), 0) AS commission30, coalesce(sum(bd.own + bd.topup), 0) AS bd30,
                         coalesce(sum(k.base_diamonds) FILTER (WHERE NOT x.rev AND k.level_week IS NOT NULL AND x.topup IS NULL), 0) AS level_pending30
-                   FROM agency_commissions k ${LEVEL_OF} ${BD_OF} WHERE k.occurred_at > now() - interval '30 days') m`,
+                   FROM agency_commissions k ${LEVEL_OF} ${BD_OF} WHERE k.reclaimed_at IS NULL AND k.occurred_at > now() - interval '30 days') m`,
       )
     ).rows[0];
     return {
@@ -818,57 +913,248 @@ export const agencyAdminRoutes = {
       const reason = reasonOf(b.reason);
       const id = Number(b.commissionId);
       if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(404, 'Ters kaydı yapılacak komisyon yok');
-      // Locked first, then read which are not reversed yet: a second reverse of the same commission waits here and then
-      // sees the first one's rows (in one statement it would still see none, and fail on the unique key: a 500).
-      // The agencies before their rows: a payout request holds its agency and then claims the rows, and the new rows'
-      // key check needs the agency (the other way round the two deadlock). With them the commission's own agency and
-      // the referral parent its week paid, for a settled week's correction rows (correctSettledWeek).
-      const k = (await c.query('SELECT id, agency_id, occurred_at, level_week::text AS level_week FROM agency_commissions WHERE id = $1', [id])).rows[0];
-      const week = k ? (k.level_week ?? weekStartOf(k.occurred_at)) : null;
-      await c.query(
-        `SELECT 1 FROM agencies WHERE id IN (SELECT agency_id FROM agency_ledger WHERE commission_id = $1) OR id = $2::uuid
-            OR id IN (SELECT agency_id FROM agency_ledger WHERE kind = 'difference' AND ref = 'referral:' || $3::text || ':' || $2::text) ORDER BY id FOR KEY SHARE`,
-        [id, k?.agency_id ?? null, week],
-      );
-      // Then its settled week, if any (as correctSettledWeek locks it): a reversal of another income of the week writing
-      // this one's late correction rows (lateFixPrefix) has committed them before they are read below.
-      if (k) await c.query('SELECT 1 FROM agency_level_weeks WHERE agency_id = $1 AND week_start = $2 FOR UPDATE', [k.agency_id, week]);
-      // Its own rows, and those of a late income's level correction (correctSettledWeek, written when another income
-      // of its week was reversed): they come back with it, or its level difference would be taken back twice.
-      const late = k ? lateFixPrefix(week, id) : null;
-      const own = 'l.commission_id = $1 OR (l.agency_id = $2::uuid AND starts_with(l.ref, $3))';
-      await c.query(`${PLAN_PER_CALL} SELECT 1 FROM agency_ledger l WHERE ${own} ORDER BY id FOR UPDATE`, [id, k?.agency_id ?? null, late]);
-      const rows = await c.query(`${PLAN_PER_CALL} SELECT l.* FROM agency_ledger l WHERE (${own}) AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id`, [
-        id,
-        k?.agency_id ?? null,
-        late,
-      ]);
-      if (!rows.rows.some((l) => Number(l.commission_id) === id)) throw new HttpError(404, 'Ters kaydı yapılacak komisyon yok');
-      const period = periodOf(new Date(), x.s.commission_period);
-      const reversals = new Map();
-      for (const l of rows.rows) {
-        const rv = await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, rate, commission_id, reverses, period, note, created_by) VALUES ($1,'reversal',$2,$3,NULL,$4,$5,$6,$7) RETURNING id", [l.agency_id, fmt4(-e4(l.amount)), l.rate, l.id, period, reason, x.u.id]);
-        reversals.set(Number(l.id), rv.rows[0].id);
-        await notice(c, l.agency_id, 'ledger', 'Komisyon ters kaydı', `${d4(l.amount)} elmaslık kayıt düzeltildi: ${reason}`);
-      }
-      // The agency assistant's part of it goes back from their wallet, as the owner's 'assistant' row is reversed above.
-      // With a late correction's 'assistant' row, its assistant ledger row (agency_ledger_id) comes back too.
-      const assistants = await reverseAssistantShares(c, id, period, reversals, [...reversals.keys()]);
-      // The BD's row on it (a platform-paid item) comes off too: a negative row, once (its ref).
-      const bdRows = await c.query(
-        `INSERT INTO bd_ledger (bd_id, agency_id, commission_id, basis, rate, amount, period, ref)
-         SELECT bd_id, agency_id, NULL::bigint, -basis, rate, -amount, $2, 'reversal:' || commission_id || ':' || bd_id FROM bd_ledger WHERE commission_id = $1
-         UNION ALL
-         SELECT bd_id, agency_id, NULL::bigint, -basis, rate, -amount, $2, 'reversal:' || ref FROM bd_ledger WHERE starts_with(ref, $3)
-         ON CONFLICT DO NOTHING RETURNING amount`,
-        [id, period, late],
-      );
-      const bd = d4(bdRows.rows.reduce((s, r) => s + Number(r.amount), 0));
-      // Its week already settled: the level top-up it fed, with the assistant's, the BD's and the referral parent's parts.
-      const settled = await correctSettledWeek(c, k, period, reason, x.u.id);
-      await audit(c, x.u.id, 'commission.reverse', 'commission', id, { after: { rows: rows.rowCount, assistants, bd, period, week: settled, ...panelDetail(x.u) }, reason });
-      return { reversed: rows.rowCount, assistants, period, bd, week: settled };
+      const { rows: _rows, ...out } = await reverseCommission(c, x, id, reason);
+      return out;
     });
+  },
+
+  /**
+   * Yayıncıyı eski ajansına geri al (owners, 5 Dec 2026): a streamer who opened another account and joined another
+   * agency, which the agencies proved and the system missed, goes back to agency `agencyId` as of `since` (default the
+   * week's Monday 00:00, Türkiye; at most RECLAIM_DAYS back). The commissions her current agency got from her since
+   * then are reversed with everything they gave (reverseCommission; one already reversed stays so), her link to it
+   * ends at `since` (or where it began, if later) and her link to the old agency starts at `since`; then the same
+   * incomes (and those of that time no agency had) are computed again, at the old agency's own rate. Her own diamonds
+   * do not move. `reason` is the evidence note. Replay-safe by `ref`. The finance panel gets one agency_move event.
+   */
+  async 'POST /api/admin/agency/reclaim'(req) {
+    const b = await readJson(req);
+    return tx(async (c) => {
+      const x = await center(c, req, 'agencies.ledger');
+      await needPlatform(c, x.acc, 'agencies.manage', req.url);
+      const streamer = uuid(b.streamer, 'yayıncı');
+      const to = uuid(b.agencyId, 'ajans');
+      const reason = reasonOf(b.reason);
+      if (typeof b.ref !== 'string' || !REF.test(b.ref)) bad('Geçersiz istek kimliği');
+      const seen = (await c.query('SELECT * FROM agency_reclaims WHERE ref = $1', [b.ref])).rows[0];
+      if (seen) return { ...reclaimView(seen), replay: true };
+      const since = dateParam(b.since, weekBounds(weekStartOf()).from);
+      if (since.getTime() > Date.now()) bad('Başlangıç tarihi ileride olamaz');
+      if (since.getTime() < Date.now() - RECLAIM_DAYS * 86400e3) bad(`En fazla ${RECLAIM_DAYS} gün geriye gidilebilir`);
+      if (ownAccounts(x.u).includes(streamer)) throw Object.assign(new HttpError(409, 'Bu yayıncı hesabı senin; başka bir yetkili yapsın.'), { extra: { code: 'own_account' } });
+      const cur = (await c.query('SELECT * FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL FOR UPDATE', [streamer])).rows[0];
+      if (!cur) throw new HttpError(409, 'Bu yayıncı şu an bir ajansta değil; Yayıncı bağla ile ekleyin');
+      if (cur.agency_id === to) throw new HttpError(409, 'Yayıncı zaten bu ajansta');
+      const other = await c.query('SELECT 1 FROM agency_streamers WHERE streamer_id = $1 AND id <> $2 AND ended_at > $3', [streamer, cur.id, since]);
+      if (other.rowCount) throw new HttpError(409, 'Yayıncı bu tarihten sonra başka bir ajansta da bulunmuş; başlangıcı şimdiki ajansına girdiği güne çekin');
+      await notOwnAgency(c, x.u, cur.agency_id);
+      await notOwnAgency(c, x.u, to);
+      const target = await agencyRow(c, to);
+      if (target.status !== 'approved') throw new HttpError(409, 'Bu ajans şu an yayıncı kabul etmiyor');
+      const rc = (
+        await c.query('INSERT INTO agency_reclaims (ref, streamer_id, from_agency_id, to_agency_id, since, reason, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *', [
+          b.ref,
+          streamer,
+          cur.agency_id,
+          to,
+          since,
+          reason,
+          x.u.id,
+        ])
+      ).rows[0];
+
+      // 1. What her current agency got from her since then comes back.
+      const ks = await c.query('SELECT id, income_event_id FROM agency_commissions WHERE streamer_id = $1 AND agency_id = $2 AND reclaimed_at IS NULL AND occurred_at >= $3 ORDER BY id', [
+        streamer,
+        cur.agency_id,
+        since,
+      ]);
+      let fromAmount = 0;
+      for (const k of ks.rows) {
+        const live = await c.query('SELECT 1 FROM agency_ledger l WHERE l.commission_id = $1 AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id)', [k.id]);
+        if (!live.rowCount) continue; // the centre reversed it before: it stays reversed, nobody gets it
+        const r = await reverseCommission(c, x, Number(k.id), reason, { notify: false, extra: { reclaim: Number(rc.id) } });
+        fromAmount += r.rows.filter((l) => l.agency_id === cur.agency_id).reduce((t, l) => t + e4(l.amount), 0);
+        await c.query('UPDATE agency_commissions SET reclaimed_at = now(), reclaim_id = $2 WHERE id = $1', [k.id, rc.id]);
+        await c.query("UPDATE income_events SET calc_status = 'pending' WHERE id = $1", [k.income_event_id]);
+      }
+
+      // 2. Her links: the current one ends at `since` (nothing of it is left if it began later), the old agency's starts then.
+      await c.query("UPDATE agency_streamers SET ended_at = greatest(joined_at, $2), end_reason = 'reclaimed' WHERE id = $1", [cur.id, since]);
+      const link = await linkStreamer(c, streamer, target, 'admin', x.u.id);
+      await c.query('UPDATE agency_streamers SET joined_at = $2 WHERE id = $1', [link.id, since]);
+      await c.query("UPDATE agency_transfers SET status = 'cancelled', decided_at = now(), decision_note = 'Yayıncı eski ajansına geri alındı' WHERE streamer_id = $1 AND status = 'pending'", [streamer]);
+
+      // 3. The same incomes, and those of that time no agency had, are computed again: now for the old agency.
+      await c.query("UPDATE income_events SET calc_status = 'pending' WHERE streamer_id = $1 AND occurred_at >= $2 AND calc_status = 'no_agency'", [streamer, since]);
+      const evs = await c.query("SELECT id, diamonds FROM income_events WHERE streamer_id = $1 AND occurred_at >= $2 AND calc_status = 'pending' ORDER BY id", [streamer, since]);
+      let toAmount = 0;
+      let diamonds = 0;
+      let moved = 0;
+      for (const ev of evs.rows) {
+        const com = await calcEvent(c, ev.id);
+        if (!com) continue;
+        moved++;
+        diamonds += Number(ev.diamonds);
+        const own = await c.query('SELECT coalesce(sum(amount), 0) AS a FROM agency_ledger WHERE commission_id = $1 AND agency_id = $2', [com.id, to]);
+        toAmount += e4(own.rows[0].a);
+      }
+      const done = (
+        await c.query('UPDATE agency_reclaims SET moved = $2, diamonds = $3, from_amount = $4, to_amount = $5 WHERE id = $1 RETURNING *', [rc.id, moved, diamonds, fmt4(fromAmount), fmt4(toAmount)])
+      ).rows[0];
+
+      const name = (await c.query('SELECT name FROM users WHERE id = $1', [streamer])).rows[0]?.name ?? 'Bir yayıncı';
+      const day = since.toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' });
+      await notice(c, cur.agency_id, 'transfer', 'Yayıncı eski ajansına geri alındı', `${name}, ${day} tarihinden geçerli olarak önceki ajansına döndü; bu tarihten beri ondan gelen ${d4(fromAmount)} elmas komisyon geri alındı. Gerekçe: ${reason}`);
+      await notice(c, to, 'transfer', 'Yayıncın ajansına geri döndü', `${name}, ${day} tarihinden geçerli olarak ajansına döndü; bu tarihten beri kazandığı gelirin ${d4(toAmount)} elmas komisyonu hesabına yazıldı.`);
+      await audit(c, x.u.id, 'streamer.reclaim', 'streamer', streamer, {
+        before: { agency: cur.agency_id },
+        after: { agency: to, since, moved, diamonds, fromAmount: d4(fromAmount), toAmount: d4(toAmount), reclaim: Number(rc.id), ...panelDetail(x.u) },
+        reason,
+      });
+      await queueEvent(c, agencyMove({ id: Number(rc.id), streamerId: streamer, fromId: cur.agency_id, toId: to, since, at: new Date(rc.created_at) }));
+      return reclaimView(done);
+    });
+  },
+
+  async 'GET /api/admin/agency/reclaims'(req, url) {
+    await center(db, req, 'agencies.view');
+    const streamer = url.searchParams.get('streamer');
+    const r = await db.query(
+      `SELECT r.*, f.name AS from_name, t.name AS to_name, u.name AS streamer_name, u.public_no
+         FROM agency_reclaims r JOIN agencies f ON f.id = r.from_agency_id JOIN agencies t ON t.id = r.to_agency_id JOIN users u ON u.id = r.streamer_id
+        ${streamer ? 'WHERE r.streamer_id = $1' : ''} ORDER BY r.id DESC LIMIT 100`,
+      streamer ? [uuid(streamer, 'yayıncı')] : [],
+    );
+    return { reclaims: r.rows.map((x) => ({ ...reclaimView(x), streamerName: x.streamer_name, streamerNo: x.public_no ?? null, fromName: x.from_name, toName: x.to_name })) };
+  },
+
+  /** Ajans cezaları: the kinds staff pick from (Defter ve kurallar › Ceza türleri). */
+  async 'GET /api/admin/agency/penalty-types'(req) {
+    await center(db, req, 'agencies.view');
+    const r = await db.query('SELECT * FROM agency_penalty_types ORDER BY active DESC, sort, id');
+    return { types: r.rows.map(penaltyTypeView) };
+  },
+
+  /** Adds a type (no id) or changes one: name, default diamonds (0: typed each time), violation points, on/off, order. */
+  async 'POST /api/admin/agency/penalty-types'(req) {
+    const b = await readJson(req);
+    return tx(async (c) => {
+      const x = await center(c, req, 'agencies.ledger');
+      const name = text(b.name, 2, 60, 'Ad');
+      if (!Number.isSafeInteger(b.diamonds) || b.diamonds < 0 || b.diamonds > PENALTY_MAX) bad('Varsayılan tutar 0 ya da pozitif bir elmas sayısı olmalı');
+      if (!Number.isSafeInteger(b.points) || b.points < 0 || b.points > 100) bad('İhlal puanı 0–100');
+      if (typeof b.active !== 'boolean') bad('Açık/kapalı seçilmeli');
+      const sort = Number.isSafeInteger(b.sort) ? b.sort : 0;
+      // Compared in Turkish here (the database's lower() leaves İ as it is).
+      const key = (v) => v.toLocaleLowerCase('tr-TR');
+      const all = await c.query('SELECT id, name FROM agency_penalty_types WHERE id <> $1', [Number.isSafeInteger(b.id) ? b.id : 0]);
+      if (all.rows.some((t) => key(t.name) === key(name))) throw new HttpError(409, 'Bu adla bir ceza türü zaten var');
+      let before = null;
+      let row;
+      if (b.id === undefined || b.id === null) {
+        row = (await c.query('INSERT INTO agency_penalty_types (name, diamonds, points, active, sort, updated_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [name, b.diamonds, b.points, b.active, sort, x.u.id])).rows[0];
+      } else {
+        before = (await c.query('SELECT * FROM agency_penalty_types WHERE id = $1 FOR UPDATE', [b.id])).rows[0];
+        if (!before) throw new HttpError(404, 'Ceza türü bulunamadı');
+        row = (await c.query('UPDATE agency_penalty_types SET name = $2, diamonds = $3, points = $4, active = $5, sort = $6, updated_by = $7, updated_at = now() WHERE id = $1 RETURNING *', [b.id, name, b.diamonds, b.points, b.active, sort, x.u.id])).rows[0];
+      }
+      await audit(c, x.u.id, 'agency.penalty_type', 'penalty_type', String(row.id), { before: before && penaltyTypeView(before), after: penaltyTypeView(row) });
+      return { type: penaltyTypeView(row) };
+    });
+  },
+
+  /**
+   * Fines agency `agencyId` `diamonds` of type `typeId` for `reason` (the case and its evidence), once per `ref`. The fine
+   * is a minus row of its ledger that counts at once, whatever the period (balances, agency.mjs payouts/request): its
+   * balance may go below zero, and it can withdraw again once its earnings have covered it. The type's violation points
+   * go to its reliability score. Nobody fines an agency they belong to.
+   */
+  async 'POST /api/admin/agency/penalty'(req) {
+    const b = await readJson(req);
+    return tx(async (c) => {
+      const x = await center(c, req, 'agencies.ledger');
+      if (typeof b.ref !== 'string' || !REF.test(b.ref)) bad('Geçersiz istek kimliği');
+      const a = await agencyRow(c, uuid(b.agencyId, 'ajans'));
+      await notOwnAgency(c, x.u, a.id);
+      const same = (await c.query('SELECT * FROM agency_penalties WHERE ref = $1', [b.ref])).rows[0];
+      if (same) {
+        if (same.agency_id !== a.id) throw new HttpError(409, 'Bu istek kimliği başka bir ceza için kullanıldı');
+        return { penalty: penaltyView(same), replay: true };
+      }
+      const t = (await c.query('SELECT * FROM agency_penalty_types WHERE id = $1', [Number.isSafeInteger(b.typeId) ? b.typeId : 0])).rows[0];
+      if (!t || !t.active) bad('Ceza türünü seç');
+      if (!Number.isSafeInteger(b.diamonds) || b.diamonds < 1 || b.diamonds > PENALTY_MAX) bad('Ceza tutarını elmas olarak yaz (en az 1)');
+      const reason = reasonOf(b.reason);
+      const ins = await c.query(
+        'INSERT INTO agency_penalties (ref, agency_id, type_id, type_name, diamonds, points, reason, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (ref) DO NOTHING RETURNING *',
+        [b.ref, a.id, t.id, t.name, b.diamonds, t.points, reason, x.u.id],
+      );
+      // The same ref sent twice at once: the second waits for the first and gets its fine.
+      if (!ins.rowCount) return { penalty: penaltyView((await c.query('SELECT * FROM agency_penalties WHERE ref = $1', [b.ref])).rows[0]), replay: true };
+      let p = ins.rows[0];
+      const note = `Ceza: ${t.name}. ${reason}`.slice(0, 300);
+      if (t.points > 0) {
+        const v = await c.query('INSERT INTO agency_violations (agency_id, points, note, created_by) VALUES ($1,$2,$3,$4) RETURNING id', [a.id, t.points, note, x.u.id]);
+        p = (await c.query('UPDATE agency_penalties SET violation_id = $2 WHERE id = $1 RETURNING *', [p.id, v.rows[0].id])).rows[0];
+      }
+      const period = periodOf(new Date(), x.s.commission_period);
+      await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, ref, period, note, created_by, penalty_id) VALUES ($1,'adjustment',$2,$3,$4,$5,$6,$7)", [
+        a.id,
+        -b.diamonds,
+        `ceza:${p.id}`,
+        period,
+        note,
+        x.u.id,
+        p.id,
+      ]);
+      await notice(c, a.id, 'violation', 'Ajansına ceza kesildi', `${t.name}: ${b.diamonds.toLocaleString('tr-TR')} elmas. ${reason} Bakiyen eksideyse kazancın cezayı kapatınca yeniden para çekebilirsin.`);
+      await audit(c, x.u.id, 'agency.penalty', 'agency', a.id, { after: { penalty: Number(p.id), type: t.name, diamonds: b.diamonds, points: t.points, period }, reason });
+      const open = await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id]);
+      return { penalty: penaltyView(p), balance: (await balances(c, a.id)).available, openPayout: open.rowCount > 0, replay: false };
+    });
+  },
+
+  /** Cancels fine `id` (an accepted appeal, a mistake): a plus row of the same amount, and its points no longer count. */
+  async 'POST /api/admin/agency/penalty/cancel'(req) {
+    const b = await readJson(req);
+    return tx(async (c) => {
+      const x = await center(c, req, 'agencies.ledger');
+      if (!Number.isSafeInteger(b.id)) bad('Geçersiz ceza');
+      const p0 = (await c.query('SELECT agency_id FROM agency_penalties WHERE id = $1', [b.id])).rows[0];
+      if (!p0) throw new HttpError(404, 'Ceza bulunamadı');
+      await notOwnAgency(c, x.u, p0.agency_id);
+      const p = (await c.query('SELECT * FROM agency_penalties WHERE id = $1 FOR UPDATE', [b.id])).rows[0];
+      if (p.cancelled_at) return { penalty: penaltyView(p), replay: true };
+      const reason = reasonOf(b.reason);
+      const done = (await c.query('UPDATE agency_penalties SET cancelled_at = now(), cancelled_by = $2, cancel_reason = $3 WHERE id = $1 RETURNING *', [p.id, x.u.id, reason])).rows[0];
+      const period = periodOf(new Date(), x.s.commission_period);
+      await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, ref, period, note, created_by, penalty_id) VALUES ($1,'adjustment',$2,$3,$4,$5,$6,$7)", [
+        p.agency_id,
+        Number(p.diamonds),
+        `ceza:${p.id}:iptal`,
+        period,
+        `Ceza iptal: ${p.type_name}. ${reason}`.slice(0, 300),
+        x.u.id,
+        p.id,
+      ]);
+      await notice(c, p.agency_id, 'violation', 'Cezan iptal edildi', `${p.type_name}: ${Number(p.diamonds).toLocaleString('tr-TR')} elmas bakiyene geri yazıldı. ${reason}`);
+      await audit(c, x.u.id, 'agency.penalty_cancel', 'agency', p.agency_id, { before: { penalty: Number(p.id), cancelled: false }, after: { cancelled: true, diamonds: Number(p.diamonds) }, reason });
+      return { penalty: penaltyView(done), replay: false };
+    });
+  },
+
+  /** Fines, newest first: all, or one agency's (`agency`). */
+  async 'GET /api/admin/agency/penalties'(req, url) {
+    await center(db, req, 'agencies.view');
+    const agency = url.searchParams.get('agency');
+    const r = await db.query(
+      `SELECT p.*, a.name AS agency_name, a.code AS agency_code, u.name AS by_name, cu.name AS cancelled_by_name
+         FROM agency_penalties p JOIN agencies a ON a.id = p.agency_id LEFT JOIN users u ON u.id = p.created_by LEFT JOIN users cu ON cu.id = p.cancelled_by
+        ${agency ? 'WHERE p.agency_id = $1' : ''} ORDER BY p.id DESC LIMIT 200`,
+      agency ? [uuid(agency, 'ajans')] : [],
+    );
+    return { penalties: r.rows.map((p) => ({ ...penaltyView(p), agencyName: p.agency_name, agencyCode: p.agency_code, by: p.by_name, cancelledBy: p.cancelled_by_name })) };
   },
 
   async 'POST /api/admin/agency/adjust'(req) {
@@ -1336,7 +1622,8 @@ export const agencyAdminRoutes = {
     const from = dateParam(q.get('from'), new Date(Date.now() - 30 * 86400e3));
     const to = dateParam(q.get('to'), new Date(Date.now() + 60e3));
     const vals = [from, to];
-    const where = ['k.occurred_at >= $1', 'k.occurred_at < $2'];
+    // A commission reversed and computed again for another agency (POST reclaim) counts once, as its new row.
+    const where = ['k.occurred_at >= $1', 'k.occurred_at < $2', 'k.reclaimed_at IS NULL'];
     if (q.get('top')) where.push(`k.top_agency_id = $${vals.push(uuid(q.get('top')))}`);
     if (q.get('agency')) where.push(`k.chain @> ARRAY[$${vals.push(uuid(q.get('agency')))}::uuid]`);
     if (q.get('sub')) where.push(`k.agency_id = $${vals.push(uuid(q.get('sub')))}`);
@@ -1425,8 +1712,8 @@ export const agencyAdminRoutes = {
     const bd = other ? uuid(other, 'BD') : x.u.id;
     const ag = await db.query(
       `SELECT a.id, a.name, a.level, a.status, b.assigned_at,
-         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.chain @> ARRAY[a.id] AND k.occurred_at > now() - interval '30 days') AS org30,
-         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.chain @> ARRAY[a.id] AND k.occurred_at > now() - interval '60 days' AND k.occurred_at <= now() - interval '30 days') AS org_prev30
+         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.chain @> ARRAY[a.id] AND k.occurred_at > now() - interval '30 days') AS org30,
+         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.chain @> ARRAY[a.id] AND k.occurred_at > now() - interval '60 days' AND k.occurred_at <= now() - interval '30 days') AS org_prev30
        FROM bd_assignments b JOIN agencies a ON a.id = b.agency_id WHERE b.bd_id = $1 AND b.ended_at IS NULL ORDER BY a.name`,
       [bd],
     );

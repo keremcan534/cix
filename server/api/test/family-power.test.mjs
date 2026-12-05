@@ -1,6 +1,6 @@
 // Aile gücü (families.mjs statsOf and settlePower, the minute's count in family-admin.mjs) against a real Postgres:
 // each member's gifts of the weeks before this one are stored once (family_members.power_settled, up to
-// power_settled_to; migration 216) and only the gifts since are summed, while the family's power, this week's gifts
+// power_settled_to; migration 218) and only the gifts since are summed, while the family's power, this week's gifts
 // and the level they give stay what the whole history gives, on the family's page and in the lists alike, also for a
 // member the weekly move found busy (left behind, or never moved).
 import { describe, test } from 'node:test';
@@ -20,7 +20,7 @@ const TZ = 'Europe/Istanbul';
 const WEEK = `(date_trunc('week', now() AT TIME ZONE '${TZ}') AT TIME ZONE '${TZ}')`;
 /** Where the stored part ends: the start of the week a day ago (a day for gifts still being written). */
 const SETTLE_TO = `(date_trunc('week', (now() - interval '1 day') AT TIME ZONE '${TZ}') AT TIME ZONE '${TZ}')`;
-/** What the whole history gives (the count before migration 216): every member's gifts since joining. */
+/** What the whole history gives (the count before migration 218): every member's gifts since joining. */
 async function truth(fid) {
   const r = (
     await q(

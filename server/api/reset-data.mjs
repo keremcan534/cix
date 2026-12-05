@@ -25,6 +25,7 @@ export const KEEP = {
   live_settings: 'Canlı ayarlar: prices, rates, limits, switches (history kept)',
   level_settings: 'Seviye ayarları',
   agency_settings: 'agency rules set by staff',
+  agency_penalty_types: 'Ajans ceza türleri set by staff',
   custom_gifts: 'the gift catalog',
   emoji_packs: 'the emoji panel',
   emoji_stickers: 'the emoji panel',
@@ -62,7 +63,7 @@ export const KEEP = {
 export const WIPE_EXTRA = [
   'account_bans', 'admin_permissions', 'agency_appeals', 'agency_assistant_shares', 'agency_audit', 'agency_commissions',
   'agency_ledger', 'agency_level_runs', 'agency_level_weeks', 'agency_month_rules', 'agency_notices', 'agency_parents',
-  'agency_payout_history', 'agency_payouts', 'agency_perf_runs', 'agency_perf_scores', 'agency_periods', 'agency_rates',
+  'agency_payout_history', 'agency_payouts', 'agency_perf_runs', 'agency_perf_scores', 'agency_periods', 'agency_rates', 'agency_reclaims', 'agency_penalties',
   'agency_status_history', 'agency_tier_history', 'agency_transitions', 'agency_violations', 'audit_events',
   'auto_chat_jobs', 'banner_stats', 'bd_assignments', 'bd_ledger', 'chat_days', 'device_bans', 'device_registry',
   'event_log', 'family_badges', 'family_cooldowns', 'family_monuments', 'family_owned', 'family_stats', 'family_weeks',

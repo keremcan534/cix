@@ -192,7 +192,7 @@ değiştirmez ve ardışık dönem sayısına girmez.
 
 ## Ödeme
 
-Ödenebilir tutar: kapanmış dönemlerin ödenmemiş komisyonları. Dönem kapanışı `period_close_days` sonra veya merkezce.
+Ödenebilir tutar: kapanmış dönemlerin ödenmemiş komisyonları, eksi olarak da cezalar (hemen sayılır, aşağıda **Ajans cezaları**). Dönem kapanışı `period_close_days` sonra veya merkezce.
 Talep: `payouts/request` (asgari `payout_policy.min_diamonds`, para birimi USD/TRY). **İki kişi kuralı**
 (`two_person`): onaylayan ve ödendi işaretleyen farklı merkez yetkilileri olmalı. Her adım `agency_payout_history`'de.
 
@@ -240,9 +240,51 @@ Ajans tarafı (`agency.mjs`):
 
 Merkez tarafı (`agency-admin.mjs`): `tree`, `overview`, `list`, `create`, `decide`, `status`, `rate`, `tier`,
 `parent`, `assign`, `settings` (GET/POST), `performance/run`, `performance`, `commissions/run`, `income`,
-`commissions/reverse`, `adjust`, `periods/close`, `payouts` (GET), `payouts/decide`, `transfers` (GET),
+`commissions/reverse`, `reclaim`, `reclaims` (GET), `adjust`, `periods/close`, `payouts` (GET), `payouts/decide`, `transfers` (GET),
 `transfers/decide`, `transition`, `audit`, `roles`, `staff`, `bd`, `ops-score`, `violation`, `appeals`,
 `appeals/decide`, `simulate`, `report`, `bd-report`, `jobs/run` — hepsi `/api/admin/agency/…` altında.
+
+## Yayıncıyı eski ajansına geri alma
+
+Bir yayıncı başka bir hesap açıp başka bir ajansa geçmiş, sistem bunu yakalayamamış ama ajanslar kanıtlamışsa merkez
+yayıncıyı eski ajansına **geri alır** (sahipler, 5 Aralık 2026). Panelde: Ajans merkezi › Ajanslar › eski ajans ›
+**Yayıncıyı geri al** (yetki `app.agency_ledger`); kayıtlar Defter ve kurallar › **Eski ajansına geri alınan
+yayıncılar**.
+
+- Merkez yayıncının ID'sini, **hangi günden beri** (varsayılan: bu haftanın pazartesi 00:00'ı, Türkiye; en çok 31 gün
+  geri) ve kanıt notunu yazar.
+- O günden beri yayıncının şu anki ajansına yazılan her komisyon, asistan payı, BD payı ve kapanmış haftanın seviye
+  farkıyla birlikte **ters kaydedilir** (`commissions/reverse` ile aynı yol). Merkezin daha önce ters kaydettiği
+  komisyon ters kayıtlı kalır, kimseye yazılmaz.
+- Yayıncının yeni ajanstaki bağı o gün biter (o günden sonra başladıysa hiç kalmaz, `end_reason = 'reclaimed'`), eski
+  ajanstaki bağı o gün başlar. Aynı gelirler (ve o arada ajanssız geçen gelirleri) **eski ajans için yeniden
+  hesaplanır**: eski ajansın kendi oranıyla, haftalık seviyesine sayılarak.
+- Eski komisyon satırı silinmez: `reclaimed_at` ve `reclaim_id` ile işaretlenir; gelirin yeni satırının numarası
+  `AKM-<gelir>-2`. İstatistikler ve sıralamalar işaretli satırı saymaz.
+- Yayıncının kendi elması değişmez. Bekleyen transfer talepleri iptal olur. İki ajansa bildirim gider, merkezin
+  denetim kaydına `streamer.reclaim` yazılır. Aynı istek (`ref`) ikinci kez gelirse hiçbir şey taşınmaz.
+- Yeni ajans o parayı çekmişse bakiyesi eksiye düşer; eksi, sonraki kazancından düşülür.
+- Finans paneline `agency_move` olayı gider: panel o günden beri yayıncının hediyelerindeki ajans ve BD payını yeni
+  ajanstan alıp (`commission_reversal`) eski ajansa yazar (`commission_move`); yayıncının payı yerinde kalır.
+
+## Ajans cezaları
+
+Kanıtlanan durumlarda (başka ajansın yayıncısını kandırıp çekmek, sahte hesap kullandırmak…) merkez ajansa **ceza
+keser** (sahipler, 5 Aralık 2026). Ceza **elmas** olarak işler. Panelde: Ajans merkezi › Ajanslar › ajans › **Ceza kes**
+(yetki `app.agency_ledger`); türler ve kesilen cezalar Defter ve kurallar › **Ceza türleri** ve **Kesilen cezalar**.
+
+- **Ceza türleri** merkezin elindedir: adı, varsayılan tutarı (0: her seferinde yazılır), ihlal puanı (0–100,
+  güvenilirlik puanından düşer), açık/kapalı. Başlangıçta altı tür vardır (Yayıncı ayartma, Sahte ya da çoklu hesap,
+  Sahte hediye ya da kazanç oyunu, Kurallara aykırı yayın, Ödeme ya da belge sahteciliği, Diğer); tutarları sahipler
+  panelden belirler.
+- Ceza kesilince ajans defterine **eksi** bir satır yazılır ve **hemen** sayılır, dönem kapanmasını beklemez. Bakiye
+  eksiye düşebilir; eksiyken ajans para çekemez ("Ajansının ceza borcu var: … elmas"). Yeni kazançlar önce borcu kapatır,
+  bakiye artıya geçince kalan çekilir (alt limit yine geçerli).
+- Ajansın sonuçlanmamış bir ödeme talebi varsa ceza o talepten düşmez, bir sonrakinden düşer; panel bunu uyarır.
+- Ajansa bildirim gider. Ajans itiraz ekranından itiraz edebilir; haklı bulunursa merkez cezayı **iptal eder**: aynı
+  tutar artı satırla geri yazılır, ihlal puanı artık sayılmaz. Hiçbir kayıt silinmez.
+- Kimse kendi ajansına (sahibi, yayıncısı, ekibi ya da asistanı olduğu) ceza kesemez ya da iptal edemez.
+- Eski uygulamalar cezayı ajans defterinde "Düzeltme" olarak, notuyla görür; uygulama güncellemesi gerekmez.
 
 ## Uygulama ekranları
 

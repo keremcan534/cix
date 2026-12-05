@@ -235,7 +235,7 @@ export const adminRoutes = {
     // Each target is found by its table's key: k holds the target id in the key's type (null when the text isn't
     // exactly how that key prints: a reporter can send any id, and a bad cast would fail the whole queue). Comparing
     // as text instead read every user, room, Anlar post and comment for each row (perf audit, Dec 2026). The count
-    // of reports on the same target reads reports_target (migration 220).
+    // of reports on the same target reads reports_target (migration 221).
     const r = await db.query(
       `SELECT r.*, u.name AS reporter_name, t.name AS target_name, fa.name AS family_name, t.role AS target_role, (SELECT max(s.expires_at) FROM user_sanctions s WHERE s.user_id = t.id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS target_banned_until,
               EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = t.id AND s.sanction_type = 'account_ban' AND s.is_permanent AND ${LIVE_SANCTION}) AS target_banned_forever, ro.title AS room_title,

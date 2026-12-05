@@ -78,7 +78,7 @@ export async function giftXp(c, sender, recipient, coins, giftEvent, key = null)
 export async function reverseGiftXp(c, locks, refund) {
   const gifts = locks.filter((k) => k.gift_event && Number(k.amount) > 0);
   if (!gifts.length) return;
-  // One read for all of them, by key (relationship_xp_events_gift, migration 218): every account on the purchase's
+  // One read for all of them, by key (relationship_xp_events_gift, migration 220): every account on the purchase's
   // trail is locked meanwhile, and most of a purchase's gifts were not between partners.
   const r = await c.query(
     `SELECT DISTINCT ON (source_key) source_key, bond_id, by_a, day::text AS day FROM relationship_xp_events

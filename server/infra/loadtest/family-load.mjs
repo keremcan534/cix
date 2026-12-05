@@ -161,7 +161,7 @@ try {
     const r = await call('POST', '/api/admin/families/recount', {}, staff.session);
     console.log(`  ${i}. sayım: ${Math.round(r.took)} ms (${r.j.counted} aile)`);
   }
-  // The counted power against the whole history (the sum before migration 216 stored the past): no family may differ.
+  // The counted power against the whole history (the sum before migration 218 stored the past): no family may differ.
   const off = Number(
     (
       await db.query(

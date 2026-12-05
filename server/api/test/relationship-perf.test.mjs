@@ -1,4 +1,4 @@
-// İlişki's reads that grow with time (migration 218; relationship-xp.mjs, relationship-ranks.mjs): a store refund's
+// İlişki's reads that grow with time (migration 220; relationship-xp.mjs, relationship-ranks.mjs): a store refund's
 // lookup of each gift's İDP event and Çift Sıralaması's period sums go through an index, not the whole table; the
 // minute tick reads the couples once for its five boards; requests that come while a board is being worked out again
 // don't each work it out once more.

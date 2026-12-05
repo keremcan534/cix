@@ -77,7 +77,7 @@ export const familyCapacity = (level) => 50 + (level - 1) * 25;
 
 export const WEEK = `(date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')`;
 /**
- * Where the stored part of each member's power ends (family_members.power_settled_to, migration 216): the start of the
+ * Where the stored part of each member's power ends (family_members.power_settled_to, migration 218): the start of the
  * week a day ago, Turkey time, so never after WEEK. A gift row carries its transaction's start time and no transaction
  * stays open anywhere near a day (core.mjs PG_LIMITS), so no gift from before it can still arrive.
  */

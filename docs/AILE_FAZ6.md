@@ -66,7 +66,7 @@ birini iptal ederdi: ya kişinin isteği ya o dakikanın sayımı).
 jetonu) her dakika bütün ailelerde, ayrıca her aile sayfası açılışında ve her katılmada (aile kilitliyken) bütün hediye
 geçmişinden yeniden toplanıyordu; hediye tablosu hiç küçülmediği için iş her hediyeyle büyüyordu. Artık her üyenin
 geçmiş haftalardaki hediyeleri haftada bir kez (yeni haftanın ikinci günü, Salı 00.00) toplanıp saklanır (göç
-`216_family_power_settled`); her seferinde yalnız ondan sonraki hediyeler (en çok bir hafta ve bir gün) eklenir.
+`218_family_power_settled`); her seferinde yalnız ondan sonraki hediyeler (en çok bir hafta ve bir gün) eklenir.
 4 milyon hediyelik deneme verisinde (10.001 aile, 100.050 üye; paylaşılan, yüklü geliştirme makinesi):
 
 | Ölçüm | Önce | Sonra |
@@ -117,7 +117,7 @@ gösterir).
 
 Canlı ayarlar › Aile güvenliği: tarama açık/kapalı, sıklık, dört eşik, uyarı eşiği. Tarama kapatılınca yeni kayıt
 düşmez; bekletilen kişiler yönetim serbest bırakana kadar bekler. Göç `171_family_guard` yalnız ekler.
-Göç `216_family_power_settled` de yalnız iki sütun ekler: sunucu eski sürüme dönerse eski kod onları okumaz, gücü
+Göç `218_family_power_settled` de yalnız iki sütun ekler: sunucu eski sürüme dönerse eski kod onları okumaz, gücü
 eskisi gibi tüm geçmişten toplar; yeniden yeni sürüme geçilince saklananlar hâlâ doğrudur (geçmiş hediyeler değişmez,
 eski kodun eklediği üye satırları boş başlar).
 
