@@ -152,3 +152,14 @@ test('ekranlar bunları kullanır: geç cevaplar ve geç gelen ses anahtarı', (
   assert.match(screen, /startCall\(to, callMode, shown, \(\) => cancelled\.current\)/, 'arama kurulurken İptal aramayı iptal eder');
   assert.match(screen, /if \(!mine\) cancelled\.current = true;/);
 });
+
+test('küçük pencere yalnız kendi girdiği aramanın odasından çıkar; arama gösterilmez olunca da çıkar', () => {
+  const mini = readFileSync(resolve(import.meta.dirname, '../src/components/call-mini.tsx'), 'utf8');
+  // Every leave but sign-out's goes through one place, which leaves only the room of the call this host joined.
+  assert.match(mini, /if \(was !== null && callMediaId\(\) === was\) leaveCallMedia\(\);/, 'başka ekranın (Hemen Tanış) odasına dokunmaz');
+  assert.equal(mini.match(/leaveCallMedia\(\);/g)?.length, 2, 'çıkışlar tek yerden (bir de oturum kapanırken)');
+  // The call no longer held and shown (a read found no open call, its end unseen): its room is left too, not kept.
+  assert.match(mini, /if \(id === null \|\| !k \|\| k\.id !== id\) \{\s*(\/\/[^\n]*\s*)*leaveJoined\(joined\);\s*return;/, 'gösterilmeyen aramanın odasında kalınmaz');
+  assert.match(mini, /status !== 'live' && status !== 'ringing' && joined\.current === id\) leaveJoined\(joined\)/, 'biten arama');
+  assert.match(mini, /if \(joined\.current === held\.id\) leaveJoined\(joined\)/, 'yerine başka arama gelen arama');
+});
