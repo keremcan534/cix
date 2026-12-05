@@ -1,0 +1,151 @@
+name: Web sitesi
+
+# Puts the website (similarclub.online, GoDaddy cPanel hosting) up from the repo, so nobody uploads a zip by hand.
+# Run by hand: Actions › "Web sitesi" › Run workflow.
+#   yedek: downloads the live site as it is and keeps it as a run artifact (30 days). Changes nothing.
+#   dene:  the same download, then lists what an upload would change. Changes nothing.
+#   yukle: the same download first (so every upload has a backup), then uploads the website/ folder of the chosen
+#          branch. Nothing on the live site is ever deleted: files the repo does not have stay as they are.
+# It logs in with a cPanel FTP account that only sees the site folder (public_html), over encrypted FTP. The owners
+# enter it as repository secrets: SITE_FTP_SERVER, SITE_FTP_USER, SITE_FTP_PASSWORD. Nothing secret is printed.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'İşlem'
+        type: choice
+        options: [yedek, dene, yukle]
+        default: dene
+      source:
+        description: 'Sitenin dosyalarının alınacağı dal (website/ klasörü)'
+        required: false
+        default: web-sitesi
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FTP_SERVER: ${{ secrets.SITE_FTP_SERVER }}
+      FTP_USER: ${{ secrets.SITE_FTP_USER }}
+      LFTP_PASSWORD: ${{ secrets.SITE_FTP_PASSWORD }}
+      ACTION: ${{ inputs.action }}
+      SOURCE: ${{ inputs.source }}
+    steps:
+      - name: Check the input and the secrets
+        run: |
+          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USER" ] || [ -z "$LFTP_PASSWORD" ]; then
+            echo "::error::FTP bilgileri eksik. Settings › Secrets and variables › Actions: SITE_FTP_SERVER, SITE_FTP_USER, SITE_FTP_PASSWORD."
+            exit 1
+          fi
+          # A host name only (no ftp://, no path), so nothing else reaches lftp's command line.
+          if ! printf '%s' "$FTP_SERVER" | grep -Eq '^[A-Za-z0-9.-]+$'; then
+            echo "::error::SITE_FTP_SERVER yalnız sunucu adı olmalı (ör. ftp.similarclub.online), ftp:// ya da klasör olmadan."
+            exit 1
+          fi
+          if ! printf '%s' "$FTP_USER" | grep -Eq '^[A-Za-z0-9._@+-]+$'; then
+            echo "::error::SITE_FTP_USER beklenmeyen karakter içeriyor."
+            exit 1
+          fi
+          if [ "$ACTION" != yedek ] && ! printf '%s' "$SOURCE" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
+            echo "::error::Dal adı geçersiz: $SOURCE"
+            exit 1
+          fi
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp >/dev/null
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: inputs.action != 'yedek'
+        with:
+          ref: ${{ inputs.source }}
+          path: repo
+          persist-credentials: false
+
+      - name: Check the website folder
+        if: inputs.action != 'yedek'
+        run: |
+          if [ ! -f repo/website/index.html ]; then
+            echo "::error::'$SOURCE' dalında website/index.html yok; yanlış dal."
+            exit 1
+          fi
+
+      # Encrypted FTP is required (ftp:ssl-force), and the server's certificate is checked. The password comes from
+      # LFTP_PASSWORD (--env-password), never from the command line.
+      - name: Download the live site (backup)
+        run: |
+          cat > "$RUNNER_TEMP/open.lftp" <<EOF
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ssl:verify-certificate true
+          set net:max-retries 2
+          set net:timeout 30
+          open -u "$FTP_USER" --env-password "$FTP_SERVER"
+          EOF
+          mkdir -p live
+          { cat "$RUNNER_TEMP/open.lftp"; echo "mirror --parallel=4 --no-perms / live/"; } > "$RUNNER_TEMP/get.lftp"
+          if ! lftp -f "$RUNNER_TEMP/get.lftp" 2> "$RUNNER_TEMP/err.txt"; then
+            cat "$RUNNER_TEMP/err.txt"
+            if grep -qi 'certificate' "$RUNNER_TEMP/err.txt"; then
+              echo "::error::Sunucunun sertifikası bu adla uyuşmadı. SITE_FTP_SERVER'a cPanel'in sunucu adını yazın (cPanel sağ sütun › Sunucu Bilgisi › Hostname, ör. …secureserver.net)."
+            elif grep -qi 'login\|530' "$RUNNER_TEMP/err.txt"; then
+              echo "::error::FTP girişi reddedildi: kullanıcı adı ya da şifre yanlış. Kullanıcı adı tam yazılmalı (ör. deploy@similarclub.online)."
+            else
+              echo "::error::Siteye bağlanılamadı."
+            fi
+            exit 1
+          fi
+          if [ ! -f live/index.html ]; then
+            echo "::warning::Canlı sitede index.html yok: FTP hesabının klasörü public_html değil mi?"
+          fi
+          echo "Canlı sitede $(find live -type f | wc -l) dosya, $(du -sh live | cut -f1)."
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site-yedek-${{ github.run_number }}
+          path: live
+          include-hidden-files: true
+          retention-days: 30
+
+      - name: What an upload changes
+        if: inputs.action != 'yedek'
+        run: |
+          cd repo/website
+          new=0; changed=0
+          {
+            echo "## Yükleme farkı ($SOURCE → similarclub.online)"
+            echo
+            while IFS= read -r f; do
+              f=${f#./}
+              if [ ! -f "$GITHUB_WORKSPACE/live/$f" ]; then echo "- yeni: \`$f\`"; new=$((new+1))
+              elif ! cmp -s "$f" "$GITHUB_WORKSPACE/live/$f"; then echo "- değişen: \`$f\`"; changed=$((changed+1)); fi
+            done < <(find . -type f | sort)
+            echo
+            echo "Yeni: $new, değişen: $changed."
+            echo
+            echo "Yalnız canlı sitede olanlar (dokunulmaz):"
+            (cd "$GITHUB_WORKSPACE/live" && find . -type f | sort) | while IFS= read -r f; do
+              [ -f "${f}" ] || echo "- \`${f#./}\`"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload
+        if: inputs.action == 'yukle'
+        run: |
+          { cat "$RUNNER_TEMP/open.lftp"; echo "mirror --reverse --parallel=4 --no-perms --verbose repo/website/ /"; } > "$RUNNER_TEMP/put.lftp"
+          lftp -f "$RUNNER_TEMP/put.lftp"
+          echo "Yüklendi." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the site answers
+        if: inputs.action == 'yukle'
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -A 'Mozilla/5.0' https://similarclub.online/ || true)
+          echo "https://similarclub.online → $code" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$code" = 200 ] || echo "::warning::Ana sayfa $code döndü; siteyi tarayıcıda açıp bakın. Yedek bu çalışmanın Artifacts kısmında."
