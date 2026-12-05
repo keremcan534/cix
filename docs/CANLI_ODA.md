@@ -63,7 +63,7 @@ Arayüz yalnızca yetkili olunan işlemleri gösterir; **her işlem ayrıca sunu
 | Kara listeye ekle (koltuk menüsü, sahip) | Oda sahibi | Kalıcı giriş yasağı. |
 | Profil, hediye gönder, engelle, şikâyet et | Herkes | Mevcut profil, hediye, engelleme ve destek talebi işlevlerine bağlı. |
 
-Koltuk menüsündeki "Mikrodan at", "Mikrofonu kilitle", "Odadan at" (artık onaylı), "Mikrofonunu sustur", "Koltuk değiştir" de aynı sunucu kurallarından geçer. Başkasını mikrofona almak (konuşma isteğini kabul, koltuk değiştirme) yönetici ister; mikrofondaki birini taşımak için ondan üst rol gerekir.
+Koltuk menüsündeki "Mikrodan at", "Mikrofonu kilitle", "Odadan at" (artık onaylı), "Mikrofonunu sustur", "Koltuk değiştir" de aynı sunucu kurallarından geçer. Başkasını mikrofona almak (konuşma isteğini kabul, koltuk değiştirme) yönetici ister; mikrofondaki birini taşımak için ondan üst rol gerekir. Gerçek odada sunucu bir mikrofona tek kişi oturtur: mikrofona geçme, taşıma, konuşma isteği onayı ve davet kabulü aynı odada sırayla yapılır. Aynı anda iki yönetici aynı boş mikrofonu verirse ya da biri o arada o mikrofona geçerse yalnız ilki oturur; öbürüne "Bu mikrofon dolu" (onayda "Bu mikrofon az önce doldu; isteği yeniden onayla") denir, isteği onaylanamayan kişi kuyrukta bekler. Kilitli mikrofona da kimse taşınamaz.
 
 ### Mikrofon daveti akışı
 

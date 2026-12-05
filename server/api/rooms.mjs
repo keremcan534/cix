@@ -296,9 +296,13 @@ async function seatWrite(room, identity, seat, p = undefined) {
     throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
   }
 }
-/** Seat takes in one room run one after another, so two people can't both find the same mic free. */
+/**
+ * Seat changes in one room run one after another, so two can't both find the same mic free: a mic taken, staff moving
+ * someone or letting them up from the mic queue, a mic invite accepted (room-social.mjs). `fn` must not ask for the
+ * turn again: it would wait for itself.
+ */
 const seatTurns = new Map();
-function inTurn(roomId, fn) {
+export function inTurn(roomId, fn) {
   const run = (seatTurns.get(roomId) ?? Promise.resolve()).then(fn, fn);
   const tail = run.catch(() => {});
   seatTurns.set(roomId, tail);
@@ -349,8 +353,14 @@ async function ownSeat(room, me, b) {
     return seat;
   });
 }
-/** Someone beyond a smaller layout's `mics` put on its free mic `seat`; false when they aren't in the voice room. */
-function moveInside(room, target, seat, mics) {
+/**
+ * Room staff put `target` on mic `seat` (a move, or up from the mic queue), in the room's seat turn: two staff giving
+ * the same free mic at once, or someone taking it meanwhile, would otherwise both sit there, and every phone draws
+ * only one of them (the other speaks from no mic). A locked mic or one someone else is on is refused (`full`: what
+ * the refusal says); the mic they already sit on is fine. `mics`: making room for a smaller layout of that many mics,
+ * so only someone sitting beyond it. False when they aren't in the voice room.
+ */
+function staffSeat(room, target, seat, { mics = null, full = 'Bu mikrofon dolu; boş başka bir koltuk seç' } = {}) {
   if (!env.LIVEKIT_API_URL) throw new HttpError(503, 'Ses sunucusu şu an bağlı değil');
   const name = liveKitName(room.id);
   return inTurn(room.id, async () => {
@@ -363,9 +373,11 @@ function moveInside(room, target, seat, mics) {
     }
     const them = people.find((p) => p.identity === target);
     if (!them) return false;
-    if (them.seat === null || them.seat < mics) throw new HttpError(409, 'Bu kişi artık yeni düzenin dışında oturmuyor');
-    if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
-    if (people.some((p) => p.identity !== target && p.seat === seat)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
+    if (mics !== null && (them.seat === null || them.seat < mics)) throw new HttpError(409, 'Bu kişi artık yeni düzenin dışında oturmuyor');
+    if (them.seat !== seat) {
+      if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
+      if (people.some((p) => p.identity !== target && p.seat === seat)) throw new HttpError(409, full);
+    }
     return seatWrite(name, target, seat, them);
   });
 }
@@ -1098,7 +1110,8 @@ export const roomRoutes = {
       if (b.action === 'move' && seat === null) throw new HttpError(400, 'Geçersiz koltuk');
       if (mics !== null && seat >= mics) throw new HttpError(400, 'Geçersiz koltuk');
       limit(`roomseat:${me.id}`, 60, 'Çok sık işlem yaptın, biraz bekle');
-      const done = mics === null ? await seatWrite(name, target, seat) : await moveInside(room, target, seat, mics);
+      // Off a mic frees one; onto one, it must still be free when written (staffSeat).
+      const done = b.action === 'remove' ? await seatWrite(name, target, null) : await staffSeat(room, target, seat, { mics });
       if (!done) throw new HttpError(409, 'Bu kişi şu an sesli odada değil');
       await audit(db, { actor: me.id, role: roleOfRank(rank), action: b.action === 'move' ? 'room_seat_move' : 'room_seat_remove', target, detail: { room: room.id, seat } });
       return { done: true };
@@ -1158,8 +1171,9 @@ export const roomRoutes = {
         const seat = seatNo(b.seat);
         if (seat === null) throw new HttpError(400, 'Geçersiz koltuk');
         if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli');
-        const name = liveKitName(room.id);
-        const done = await seatWrite(name, target, seat);
+        // A mic taken meanwhile is refused and they keep waiting; the staff phone, which offers the first free mic,
+        // offers the next one when approving again.
+        const done = await staffSeat(room, target, seat, { full: 'Bu mikrofon az önce doldu; isteği yeniden onayla' });
         await drop(target);
         await pushRoomMeta(room.id);
         if (!done) throw new HttpError(409, 'Bu kişi şu an sesli odada değil');
