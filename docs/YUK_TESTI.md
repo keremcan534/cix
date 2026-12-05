@@ -245,6 +245,33 @@ her aşama 60 saniye; Postgres'in kendi sayaçları ve işlemci süresi).
 - Beklenmedik bir sorunda `.env` dosyasına `PG_PREPARE=0` yazılıp API yeniden başlatılır; her şey eskisi gibi çalışır.
 - Kalan en pahalı okumalar: oda listesi (30 odada ~1 ms) ve mesaj kutusu (~1 ms). Şimdilik sorun değil.
 
+### Saklanan planlar: çok yoğun hesaplarda yavaşlama denetimi
+
+Saklanan plan "ortalama" bir kişiye göre yapılır. Bir kişinin yüz binlerce satırı varsa (çok hediye alan yayıncı, çok
+takipçili hesap, Jeton Noktası'nın defteri) aynı plan o kişi için çok yavaş kalabilir. Bu yüzden API'nin bütün
+sorguları ayrıca ölçüldü:
+
+- Sunucu testlerinin çalıştırdığı 2.381 farklı sorgu toplandı.
+- Bir yıllık başarılı bir uygulama gibi, bazı hesapları aşırı yoğun bir test veritabanı kuruldu: 200 bin kullanıcı,
+  3 milyon hediye, 7 milyon defter satırı, 165 bin takipçili hesap.
+- Her sorgu yoğun ve sıradan hesaplarla, saklanan planla ve her seferinde yeniden yapılan planla ölçüldü.
+
+| Sonuç | Sorgu |
+| --- | --- |
+| Saklanan planla sorunsuz | 2.320 |
+| Yoğun hesapta saklanan planla 4 ile 4.000 kat yavaş | 61 |
+| Bunlardan, sıradan kullanımda da yavaş plana düşen | 12 (biri saatlik para denetiminin sorgusu: dakikalarca sürebilirdi) |
+
+- Bu 61 sorgu "her çağrıda planla" diye işaretlendi (`PLAN_PER_CALL`): onlar için her şey bu değişiklikten önceki
+  gibi. 5'i bu turdaki başka düzeltmelerle zaten yeniden yazılmıştı. Bir test işaretlerin kalktığını yakalar.
+- Ölçüm sırasında birkaç düzeltmede ayrı ayrı görülen bir şey de giderildi: Postgres pahalı görünen bir sorguyu her
+  çalıştırmada derliyordu (JIT) ve bu, sorgu başına 1–3 saniyeye mal oluyordu. API bağlantılarında kapalı (`PG_JIT=1`
+  açar).
+- **Sonraki iş:** 161 sorgu bu büyük veride hangi planla olursa olsun yavaş (çoğu yönetim raporu, veri kopyası ve
+  dakikalık işler). Kullanıcı büyüdükçe sırayla ele alınmalı. Liste ölçüm aracının çıktısında.
+- Yeni ya da değişen sorgular için ölçüm tekrarlanabilir: araç ve veriyi kuran betikler
+  `server/infra/loadtest/plan-audit/` klasöründe (canlı sunucuya karşı asla).
+
 ## Ban kontrolü (5 Aralık 2026)
 
 - **Bulunan:** Her istekte çalışan ban kontrolü (hesap banı ve cihaz banı), verilmiş bütün cezaları baştan sona
