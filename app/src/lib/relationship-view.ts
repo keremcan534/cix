@@ -48,13 +48,13 @@ export const HEART_STEPS: HeartStep[] = [
   [0, 'İlk Kıvılcım'],
   [500, 'Yakınlaşma'],
   [1500, 'Gönül Bağı'],
-  [4000, 'Uyum'],
-  [10000, 'Derin Bağ'],
-  [25000, 'Kristal Kalp'],
+  [5000, 'Uyum'],
+  [15000, 'Derin Bağ'],
+  [45000, 'Kristal Kalp'],
   [60000, 'Altın Kalp'],
-  [150000, 'Elmas Kalp'],
-  [350000, 'Sonsuz Bağ'],
-  [750000, 'Efsanevi Aşk'],
+  [90000, 'Elmas Kalp'],
+  [135000, 'Sonsuz Bağ'],
+  [200000, 'Efsanevi Aşk'],
 ].map(([xp, title], i) => ({ level: i + 1, title: title as string, xp: xp as number }));
 export const RULES_DEFAULT: RelRules = { answerHours: 24, refuseCooldownDays: 3, minAge: 18, minAccountDays: 3, noteMax: 120, free: true, freeName: 'İlk Bağ', proposalGifts: [], levels: HEART_STEPS, looks: {} };
 
@@ -62,7 +62,10 @@ export const RULES_DEFAULT: RelRules = { answerHours: 24, refuseCooldownDays: 3,
 export type Heart = { level: number; title: string; xp: number; floor: number; next: { level: number; title: string; xp: number } | null; progress: number; max: boolean };
 /** A right of a Kalp Seviyesi (REL_*): `ready` false is coming, never shown as done. */
 export type RelPrivilege = { key: string; label: string; level: number; ready: boolean };
-export type XpSource = { key: string; label: string; xp: number; cap: number };
+/** A source of today: its points and cap; `goal` the day's goal, `loss` what missing it loses tonight (0: nothing), `losing` not reached yet. */
+export type XpSource = { key: string; label: string; xp: number; cap: number; goal: number; loss: number; losing: boolean };
+/** İlişki Merkezi's "?": the rules as the server has them now (relationship.mjs relHelp). */
+export type RelHelp = { title: string; sections: { title: string; lines: string[] }[] };
 export type RelToday = {
   xp: number;
   cap: number;
@@ -71,7 +74,11 @@ export type RelToday = {
   messages: { me: number; partner: number; need: number };
   roomMinutes: number;
   voiceMinutes: number;
+  callMinutes: number;
   unitMinutes: number;
+  /** Tonight's losses if nothing more is done today (an older server: 0). */
+  atRisk: number;
+  help: RelHelp | null;
 };
 export type XpEvent = { id: number; source: string; label: string; xp: number; coins: number | null; day: string | null; at: string | null };
 export type Celebrate = { from: number; to: number; title: string; opened: RelPrivilege[] };
@@ -196,13 +203,27 @@ function parseToday(v: unknown): RelToday | null {
     sources: (Array.isArray(o.sources) ? o.sources : [])
       .map((x) => obj(x))
       .filter((x): x is Obj => !!x && typeof x.key === 'string')
-      .map((x) => ({ key: x.key as string, label: str(x.label, x.key as string), xp: whole(x.xp), cap: whole(x.cap) })),
+      .map((x) => ({ key: x.key as string, label: str(x.label, x.key as string), xp: whole(x.xp), cap: whole(x.cap), goal: whole(x.goal, whole(x.cap)), loss: whole(x.loss), losing: x.losing === true })),
     visit: { me: visit.me === true, partner: visit.partner === true },
     messages: { me: whole(messages.me), partner: whole(messages.partner), need: whole(messages.need, 3) },
     roomMinutes: whole(o.roomMinutes),
     voiceMinutes: whole(o.voiceMinutes),
+    callMinutes: whole(o.callMinutes),
     unitMinutes: whole(o.unitMinutes, 10),
+    atRisk: whole(o.atRisk),
+    help: parseHelp(o.help),
   };
+}
+/** The "?" text, or null when it's missing or unreadable (the screen then shows none). */
+export function parseHelp(v: unknown): RelHelp | null {
+  const o = obj(v);
+  if (!o || !Array.isArray(o.sections)) return null;
+  const sections = o.sections
+    .map((x) => obj(x))
+    .filter((x): x is Obj => !!x && typeof x.title === 'string' && Array.isArray(x.lines))
+    .map((x) => ({ title: x.title as string, lines: (x.lines as unknown[]).filter((l): l is string => typeof l === 'string' && l.length > 0) }))
+    .filter((x) => x.lines.length > 0);
+  return sections.length ? { title: str(o.title, 'İlişki puanı nasıl işler?'), sections } : null;
 }
 const parseEvents = (v: unknown): XpEvent[] =>
   (Array.isArray(v) ? v : [])

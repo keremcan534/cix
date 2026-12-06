@@ -16,30 +16,45 @@ export const REL_AMOUNTS = {
   rel_note_max: n('relNoteMax', 'Teklif mesajı: en uzun', 120, 0, 300, ' karakter', 'Teklifle gönderilebilecek isteğe bağlı mesajın en çok uzunluğu (0: mesaj yok).'),
   rel_free_proposal: onOff('relFreeProposal', 'Ücretsiz teklif (İlk Bağ)', 'Teklif hediye seçmeden, jetonsuz gönderilebilir.'),
   // İlişki Deneyim Puanı (İDP, spec §6, Faz 2; relationship-xp.mjs): each activity's points and the couple's cap a day.
-  rel_xp_visit: n('relXpVisit', 'İDP: karşılıklı günlük ziyaret', 10, 0, 1000, ' İDP', "İki partner de aynı gün İlişki Merkezi'ni açınca."),
-  rel_cap_visit: n('relCapVisit', 'İDP: ziyaret günlük sınırı', 10, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
-  rel_xp_chat: n('relXpChat', 'İDP: karşılıklı yazılı sohbet', 20, 0, 1000, ' İDP', 'İki partner aynı gün birbirine en az "sohbet için mesaj" kadar mesaj gönderince.'),
-  rel_cap_chat: n('relCapChat', 'İDP: sohbet günlük sınırı', 20, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
-  rel_chat_min: n('relChatMin', 'Sohbet için mesaj (her biri)', 3, 1, 100, ' mesaj', 'Sohbet puanı için iki partnerin de aynı gün en az bu kadar mesaj göndermesi gerekir (otomatik ve hazır cevaplar sayılmaz).'),
-  rel_xp_room: n('relXpRoom', 'İDP: aynı sesli odada', 10, 0, 1000, ' İDP', 'İki partner aynı sesli odada "ortak oda süresi" kadar birlikte kalınca (mikrofonda olmak gerekmez).'),
-  rel_cap_room: n('relCapRoom', 'İDP: ortak oda günlük sınırı', 60, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
-  rel_room_unit_min: n('relRoomUnitMin', 'Ortak oda süresi', 10, 1, 120, ' dk', 'Bu kadar dakika birlikte kalmak bir kez oda puanı getirir.'),
+  rel_xp_visit: n('relXpVisit', 'İDP: karşılıklı günlük ziyaret', 5, 0, 1000, ' İDP', "İki partner de aynı gün İlişki Merkezi'ni açınca."),
+  rel_cap_visit: n('relCapVisit', 'İDP: ziyaret günlük sınırı', 5, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_xp_chat: n('relXpChat', 'İDP: karşılıklı mesaj (her mesaj)', 1, 0, 1000, ' İDP', 'Partnerler arasındaki her yazılı mesaj, iki taraf da o gün en az "sohbet için mesaj" kadar yazdıysa.'),
+  rel_cap_chat: n('relCapChat', 'İDP: sohbet günlük sınırı', 10, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_chat_min: n('relChatMin', 'Sohbet için mesaj (her biri)', 1, 1, 100, ' mesaj', 'Mesajlar puan getirmeye iki partner de aynı gün en az bu kadar mesaj gönderince başlar; karşılıklı olmayan mesaj sayılmaz (otomatik ve hazır cevaplar hiç sayılmaz).'),
+  rel_xp_room: n('relXpRoom', 'İDP: aynı sesli odada', 1, 0, 1000, ' İDP', 'İki partner aynı sesli odada "ortak oda süresi" kadar birlikte kalınca (mikrofonda olmak gerekmez).'),
+  rel_cap_room: n('relCapRoom', 'İDP: ortak oda günlük sınırı', 10, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_room_unit_min: n('relRoomUnitMin', 'Ortak oda süresi', 1, 1, 120, ' dk', 'Bu kadar dakika birlikte kalmak bir kez oda puanı getirir.'),
   rel_xp_voice: n('relXpVoice', 'İDP: aktif sesli sohbet', 20, 0, 1000, ' İDP', 'İkisi aynı odada, mikrofonda ve mikrofonları açıkken ikisi de konuşursa (telefonların bildirdiği konuşma süresi), her "ortak oda süresi" için.'),
-  rel_cap_voice: n('relCapVoice', 'İDP: sesli sohbet günlük sınırı', 40, 0, 10000, ' İDP', 'Çift başına günde en çok. 0: sesli sohbet puan getirmez.'),
+  rel_cap_voice: n('relCapVoice', 'İDP: sesli sohbet günlük sınırı', 0, 0, 10000, ' İDP', 'Çift başına günde en çok. 0: sesli sohbet puan getirmez.'),
   rel_voice_min_sec: n('relVoiceMinSec', 'Sesli sohbet için konuşma (her biri)', 60, 5, 3600, ' sn', 'Bir partnerin son "ortak oda süresi" içinde en az bu kadar saniye konuşması gerekir.'),
-  rel_xp_task: n('relXpTask', 'İDP: ortak ilişki görevi', 30, 0, 1000, ' İDP', 'Ortak görevler Faz 4 ile gelir.'),
-  rel_cap_task: n('relCapTask', 'İDP: görev günlük sınırı', 90, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_xp_task: n('relXpTask', 'İDP: ortak ilişki görevi', 20, 0, 1000, ' İDP', 'İki partnerin birlikte tamamladığı her ortak görev.'),
+  rel_cap_task: n('relCapTask', 'İDP: görev günlük sınırı', 20, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
   rel_xp_game: n('relXpGame', 'İDP: ortak ücretsiz oyun', 20, 0, 1000, ' İDP', 'Doğrulanabilir ücretsiz oyun kaynağı bağlanınca açılır; bugün kaynak yok.'),
-  rel_cap_game: n('relCapGame', 'İDP: oyun günlük sınırı', 40, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
-  rel_xp_memory: n('relXpMemory', 'İDP: ortak anı', 10, 0, 1000, ' İDP', 'Anılar Faz 4 ile gelir.'),
-  rel_cap_memory: n('relCapMemory', 'İDP: anı günlük sınırı', 10, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_cap_game: n('relCapGame', 'İDP: oyun günlük sınırı', 0, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_xp_memory: n('relXpMemory', 'İDP: an paylaşımı (ortak anı)', 15, 0, 1000, ' İDP', 'Bir partnerin yazdığı anıyı diğeri onaylayınca (tek taraflı paylaşım sayılmaz).'),
+  rel_cap_memory: n('relCapMemory', 'İDP: anı günlük sınırı', 15, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
   rel_xp_event: n('relXpEvent', 'İDP: karşılıklı ilişki etkinliği', 50, 0, 1000, ' İDP', 'İlişki etkinlikleri sonraki fazlarda gelir.'),
-  rel_cap_event: n('relCapEvent', 'İDP: etkinlik günlük sınırı', 100, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
-  rel_gift_coins: n('relGiftCoins', 'Hediye: 1 İDP için jeton', 100, 1, 1_000_000, ' jeton', 'Partnerler arasında doğrudan gönderilen her bu kadar jetonluk hediye 1 İDP (günün toplamından; kombo çarpan yok).'),
-  rel_cap_gift: n('relCapGift', 'İDP: hediye günlük sınırı', 100, 0, 10000, ' İDP', 'Çift başına günde en çok; üstündeki hediyeler puan getirmez.'),
+  rel_cap_event: n('relCapEvent', 'İDP: etkinlik günlük sınırı', 0, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
+  rel_gift_coins: n('relGiftCoins', 'Hediye: 1 İDP için jeton', 250, 1, 1_000_000, ' jeton', 'Partnerler arasında doğrudan gönderilen her bu kadar jetonluk hediye 1 İDP (günün toplamından; kombo çarpan yok).'),
+  rel_cap_gift: n('relCapGift', 'İDP: hediye günlük sınırı', 375, 0, 10000, ' İDP', 'Çift başına günde en çok; üstündeki hediyeler puan getirmez.'),
+  rel_xp_call: n('relXpCall', 'İDP: birebir sesli/görüntülü görüşme', 2, 0, 1000, ' İDP', 'Partnerlerin birbiriyle birebir sesli ya da görüntülü görüşmesinin her tam dakikası (görüşme bitince yazılır).'),
+  rel_cap_call: n('relCapCall', 'İDP: görüşme günlük sınırı', 60, 0, 10000, ' İDP', 'Çift başına günde en çok (2 İDP/dk ile 30 dakika).'),
   rel_xp_day: n('relXpDay', 'İDP: geçerli ilişki günü', 5, 0, 1000, ' İDP', 'İki partner de o gün en az bir uygun etkinlik yaparsa (ziyaret, mesaj, ortak oda, hediye).'),
   rel_cap_day: n('relCapDay', 'İDP: geçerli gün günlük sınırı', 5, 0, 10000, ' İDP', 'Çift başına günde en çok.'),
   rel_xp_daily_max: n('relXpDailyMax', 'İDP: günlük toplam sınır', 500, 0, 100000, ' İDP', 'Bir çiftin bir günde kazanabileceği en çok İDP (bütün etkinlikler birlikte).'),
+  // Puan kaybı (owners' table of 6 Dec 2026; relationship-decay.mjs): each Türkiye midnight, for each of yesterday's
+  // goals not reached (a source's goal: its daily cap), the relationship loses this much; the level follows, 0 ends it.
+  rel_decay_on: onOff('relDecayOn', 'Puan kaybı', 'Her gece, önceki günün tamamlanmayan hedefleri için ilişki puanı düşer; seviye de düşebilir, puan 0 olunca ilişki biter.'),
+  rel_loss_day: n('relLossDay', 'Kayıp: gün içi aktiflik', 10, 0, 100000, ' İDP', 'İki partner de o gün bir şey yapmadıysa (geçerli gün puanı alınmadıysa).'),
+  rel_loss_visit: n('relLossVisit', 'Kayıp: İlişki Merkezi açılmadı', 10, 0, 100000, ' İDP', "İki partner de o gün İlişki Merkezi'ni açmadıysa."),
+  rel_loss_chat: n('relLossChat', 'Kayıp: mesajlaşma', 40, 0, 100000, ' İDP', 'Mesaj puanı günlük sınırına ulaşmadıysa (10 karşılıklı mesaj).'),
+  rel_loss_call: n('relLossCall', 'Kayıp: sesli/görüntülü görüşme', 120, 0, 100000, ' İDP', 'Görüşme puanı günlük sınırına ulaşmadıysa (30 dakika).'),
+  rel_loss_room: n('relLossRoom', 'Kayıp: aynı odada zaman', 20, 0, 100000, ' İDP', 'Ortak oda puanı günlük sınırına ulaşmadıysa (10 dakika).'),
+  rel_loss_task: n('relLossTask', 'Kayıp: ortak görevler', 40, 0, 100000, ' İDP', 'Görev puanı günlük sınırına ulaşmadıysa.'),
+  rel_loss_memory: n('relLossMemory', 'Kayıp: an paylaşımı', 30, 0, 100000, ' İDP', 'Anı puanı günlük sınırına ulaşmadıysa.'),
+  rel_loss_gift: n('relLossGift', 'Kayıp: hediye', 80, 0, 100000, ' İDP', 'O gün hediyeden "hediye koruması" kadar İDP gelmediyse.'),
+  rel_gift_guard: n('relGiftGuard', 'Hediye koruması', 40, 0, 10000, ' İDP', 'Günde hediyeden en az bu kadar İDP gelirse (250 jetonla 1 İDP: 10.000 jeton) hediye kaybı olmaz.'),
+  rel_idle_end_days: n('relIdleEndDays', 'Hareketsiz ilişkinin bitmesi', 3, 0, 365, ' gün', 'Bu kadar gün üst üste iki partner de hiçbir şey yapmazsa ilişki biter (0: bitmez). Bir gün önce ikisine de uyarı gider.'),
   // Çift Sıralaması (spec §12–§15, Faz 3; relationship-ranks.mjs): the weekly score's weights (100 in all) and targets;
   // the month scales the targets by its days / 7. Awards are looks only (badge, frame, heart), for these many days.
   rel_rank_w_days: n('relRankWDays', 'Sıralama: aktif gün ağırlığı', 20, 0, 100, ' puan', 'İki partnerin de aktif olduğu günler; haftada 7 günün hepsi bu kadar puan.'),
@@ -112,7 +127,7 @@ export function relAnniversaryListOf(v) {
 export const relAnniversariesOf = (v) => relAnniversaryListOf(v) ?? REL_ANNIVERSARIES;
 
 /** Kalp Seviyeleri (spec §7): the İDP each level needs, and its title (Canlı ayarlar rel_levels, rel_level_titles). */
-export const REL_LEVELS = [0, 500, 1500, 4000, 10000, 25000, 60000, 150000, 350000, 750000];
+export const REL_LEVELS = [0, 500, 1500, 5000, 15000, 45000, 60000, 90000, 135000, 200000];
 export const REL_TITLES = ['İlk Kıvılcım', 'Yakınlaşma', 'Gönül Bağı', 'Uyum', 'Derin Bağ', 'Kristal Kalp', 'Altın Kalp', 'Elmas Kalp', 'Sonsuz Bağ', 'Efsanevi Aşk'];
 /** A level list setting ("0, 500, …"): 2–20 whole numbers from 0, each higher. Null otherwise. */
 export function relLevelsOf(v) {
@@ -158,17 +173,47 @@ export function heartView(xp, table) {
 
 /** İDP sources (relationship-xp.mjs) with the fields of their amount and daily cap. */
 export const XP_SOURCES = {
-  visit: { label: 'Karşılıklı günlük ziyaret', amount: 'relXpVisit', cap: 'relCapVisit' },
-  chat: { label: 'Karşılıklı sohbet', amount: 'relXpChat', cap: 'relCapChat' },
-  room: { label: 'Aynı sesli odada', amount: 'relXpRoom', cap: 'relCapRoom' },
+  visit: { label: 'İlişki Merkezi açıldı', amount: 'relXpVisit', cap: 'relCapVisit' },
+  chat: { label: 'Mesajlaşma', amount: 'relXpChat', cap: 'relCapChat' },
+  room: { label: 'Aynı odada zaman', amount: 'relXpRoom', cap: 'relCapRoom' },
   voice: { label: 'Aktif sesli sohbet', amount: 'relXpVoice', cap: 'relCapVoice' },
   task: { label: 'Ortak görev', amount: 'relXpTask', cap: 'relCapTask' },
   game: { label: 'Ortak oyun', amount: 'relXpGame', cap: 'relCapGame' },
-  memory: { label: 'Ortak anı', amount: 'relXpMemory', cap: 'relCapMemory' },
+  memory: { label: 'An paylaşımı', amount: 'relXpMemory', cap: 'relCapMemory' },
   event: { label: 'İlişki etkinliği', amount: 'relXpEvent', cap: 'relCapEvent' },
+  call: { label: 'Birebir görüşme', amount: 'relXpCall', cap: 'relCapCall' },
   gift: { label: 'Partnere hediye', amount: null, cap: 'relCapGift' },
-  day: { label: 'Geçerli ilişki günü', amount: 'relXpDay', cap: 'relCapDay' },
+  day: { label: 'Gün içi aktiflik', amount: 'relXpDay', cap: 'relCapDay' },
 };
+
+/**
+ * The nightly losses (relationship-decay.mjs): each goal of a day, what it loses when not reached. A source's goal is
+ * its daily cap (gift: rel_gift_guard); a source that gives nothing (its points or goal 0) or a loss of 0 loses nothing.
+ */
+export const REL_LOSSES = [
+  { key: 'day', src: 'day', loss: 'relLossDay', label: 'Gün içi aktiflik yapılmadı' },
+  { key: 'visit', src: 'visit', loss: 'relLossVisit', label: 'İlişki Merkezi birlikte açılmadı' },
+  { key: 'chat', src: 'chat', loss: 'relLossChat', label: 'Mesajlaşma hedefi tamamlanmadı' },
+  { key: 'call', src: 'call', loss: 'relLossCall', label: 'Sesli/görüntülü görüşme hedefi tamamlanmadı' },
+  { key: 'room', src: 'room', loss: 'relLossRoom', label: 'Aynı odada zaman hedefi tamamlanmadı' },
+  { key: 'task', src: 'task', loss: 'relLossTask', label: 'Ortak görev hedefi tamamlanmadı' },
+  { key: 'memory', src: 'memory', loss: 'relLossMemory', label: 'An paylaşılmadı' },
+  { key: 'gift', src: 'gift', loss: 'relLossGift', goal: 'relGiftGuard', label: 'Hediye koruması tamamlanmadı' },
+];
+/** A day's losses: `d` its relationship_days row (null: nothing done). → [{ key, label, amount, got, goal }]. */
+export function lossesOf(d, rules) {
+  if (!rules.relDecayOn) return [];
+  const out = [];
+  for (const l of REL_LOSSES) {
+    const s = XP_SOURCES[l.src];
+    const goal = rules[l.goal ?? s.cap];
+    const amount = rules[l.loss];
+    if (!(amount > 0) || !(goal > 0) || (s.amount && !(rules[s.amount] > 0))) continue;
+    const got = Number(d?.[`xp_${l.src}`] ?? 0);
+    if (got < goal) out.push({ key: l.key, label: l.label, amount, got, goal });
+  }
+  return out;
+}
 
 /**
  * Ayrıcalıklar by Kalp Seviyesi (spec §16): a higher level has every right of the lower ones. `ready`: built and

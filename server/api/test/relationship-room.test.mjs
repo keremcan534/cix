@@ -75,7 +75,7 @@ async function couple(name) {
   return { a, b, id: r.bond.id };
 }
 async function toLevel(c, level) {
-  const need = [0, 0, 500, 1500, 4000, 10000][level];
+  const need = [0, 0, 500, 1500, 5000, 15000][level];
   const have = (await q('SELECT xp::int FROM bonds WHERE id = $1', [c.id]))[0].xp;
   if (need > have) await ok(call('POST', '/api/admin/relationships/xp', { id: c.id, amount: need - have, reason: 'Faz 5 seviyesi' }, await adminSession()));
   await until(async () => (await q('SELECT heart_level FROM bonds WHERE id = $1', [c.id]))[0].heart_level >= level, `Lv${level}`);
