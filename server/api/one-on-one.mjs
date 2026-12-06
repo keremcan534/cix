@@ -12,7 +12,7 @@
 //   POST /api/match/state                 → { state, call, rights }   (state: idle | waiting | matched)
 //   POST /api/match/leave                 → { state, call, rights }
 //
-// Who pays: between a streamer (streamer-rule.mjs) and anyone else, the other one pays and the streamer
+// Who pays: between a streamer (streamer-rule.mjs; never a man here, earnerSql) and anyone else, the other one pays and the streamer
 // earns the same number of diamonds. Messages are free when the two follow each other, calls open at a heart
 // level (heart_voice_level, heart_video_level). Between two streamers, or two people who aren't: messages are free
 // and calls need a mutual follow; nobody earns from such a call, and its caller has call_free free calls in 24
@@ -45,6 +45,13 @@ import { assertMay } from './sanctions.mjs';
 import { giftDiamonds, paidCoins, spendCoins } from './wallet.mjs';
 import { assertUnderLimit, limitRefusal } from './spend-limit.mjs';
 import { assertWoman, streamerSql } from './streamer-rule.mjs';
+
+/**
+ * Who earns in 1v1 (calls, matches, paid messages): a streamer who isn't a man. A man pays whatever he is (owners,
+ * 6 Dec 2026): an agency owner or a big family's owner is a streamer for taking money out (streamer-rule.mjs), but
+ * in a call, a match or a message he pays as any man does, and never earns from one.
+ */
+export const earnerSql = (x) => `(${streamerSql(x)} AND NOT EXISTS (SELECT 1 FROM users m WHERE m.id = ${x} AND m.gender = 'Erkek'))`;
 
 /** Heart points (heartPoints: what the two spent on each other and their messages, cooling when quiet) for each level. */
 export const HEART_LEVELS = [0, 300, 1500, 5000, 15_000, 40_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000];
@@ -133,7 +140,7 @@ export async function pairOf(c, me, other) {
   const s = live();
   const x = (
     await c.query(
-      `SELECT ${streamerSql('$1')} AS me_s, ${streamerSql('$2')} AS other_s,
+      `SELECT ${earnerSql('$1')} AS me_s, ${earnerSql('$2')} AS other_s,
               EXISTS (SELECT 1 FROM follows WHERE follower = $1 AND followee = $2) AS i_follow,
               EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS they_follow`,
       [me, other],
@@ -375,7 +382,7 @@ async function rightsOf(c, me) {
   const s = live();
   const r = await c.query("SELECT count(*)::int AS n, min(created_at) AS oldest FROM calls WHERE kind = 'match' AND free AND payer = $1 AND created_at > now() - interval '24 hours'", [me.id]);
   const used = r.rows[0].n;
-  const streamer = (await c.query(`SELECT ${streamerSql('$1')} AS yes`, [me.id])).rows[0].yes;
+  const streamer = (await c.query(`SELECT ${earnerSql('$1')} AS yes`, [me.id])).rows[0].yes;
   return {
     streamer,
     free: s.matchFree,
@@ -407,10 +414,10 @@ async function pairUp(me, mode) {
     // One pairing at a time, so two people can't both take the same waiting person.
     await c.query('SELECT pg_advisory_xact_lock(28028)');
     const s = live();
-    const mine = (await c.query(`SELECT ${streamerSql('$1')} AS streamer`, [me.id])).rows[0];
+    const mine = (await c.query(`SELECT ${earnerSql('$1')} AS streamer`, [me.id])).rows[0];
     const self = { id: me.id, gender: me.gender, streamer: mine.streamer };
     const cands = await c.query(
-      `SELECT q.user_id AS id, u.gender, ${streamerSql('q.user_id')} AS streamer
+      `SELECT q.user_id AS id, u.gender, ${earnerSql('q.user_id')} AS streamer
          FROM match_queue q JOIN users u ON u.id = q.user_id AND u.deleted_at IS NULL
         WHERE q.mode = $2 AND q.user_id <> $1 AND q.gender IS NOT NULL AND q.gender <> $3 AND q.seen_at > now() - make_interval(secs => $4)
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = q.user_id) OR (b.blocker = q.user_id AND b.blocked = $1))
