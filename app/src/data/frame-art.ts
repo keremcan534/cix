@@ -20,4 +20,7 @@ export const FRAME_ART_SIZES: Record<string, FrameArtSize> = {
   'fr-rutbe-4': { hole: 0.272, at: { x: 0.495, y: 0.501 }, reach: { x: 0.435, top: 0.479, bottom: 0.465 } },
   'fr-rutbe-5': { hole: 0.245, at: { x: 0.499, y: 0.521 }, reach: { x: 0.468, top: 0.52, bottom: 0.455 } },
   'fr-wing-sky': { hole: 0.2092, reach: { x: 0.325, top: 0.464, bottom: 0.442 } },
+  // Doğum günü (owners, 6 Dec 2026): given for the birthday only (server/api/birthday.mjs), never in the Mağaza.
+  'fr-dogum-kadin': { hole: 0.29, at: { x: 0.496, y: 0.523 }, reach: { x: 0.457, top: 0.509, bottom: 0.385 } },
+  'fr-dogum-erkek': { hole: 0.25, at: { x: 0.491, y: 0.49 }, reach: { x: 0.436, top: 0.423, bottom: 0.418 } },
 };

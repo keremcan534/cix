@@ -337,6 +337,11 @@ const SHOP_ROWS = [
   ['bb-elmas', 'bubble', 'Elmas', 2_000, 30, 0],
   ['bb-anka', 'bubble', 'Anka', 2_500, 30, 0],
   ['bb-aslan', 'bubble', 'Aslan Yürekli', 3_000, 30, 0],
+  // Doğum günü (birthday-rules.mjs BIRTHDAY_SKUS): given on someone's birthday for that day only, never sold.
+  ['fr-dogum-kadin', 'frame', 'Doğum Günü Çerçevesi · Kadın', 0, 1, 0],
+  ['fr-dogum-erkek', 'frame', 'Doğum Günü Çerçevesi · Erkek', 0, 1, 0],
+  ['bb-dogum-kadin', 'bubble', 'Doğum Günü Balonu · Kadın', 0, 1, 0],
+  ['bb-dogum-erkek', 'bubble', 'Doğum Günü Balonu · Erkek', 0, 1, 0],
   ['id-777', 'specialId', 'ID 777', 8_000, null, 0],
   ['id-2026', 'specialId', 'ID 2026', 3_000, null, 0],
   ['id-1001', 'specialId', 'ID 1001', 2_000, null, 0],

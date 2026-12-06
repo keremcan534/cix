@@ -33,6 +33,8 @@ const ART: Record<string, number> = {
   'rutbe-3': require('../../../assets/balon/rutbe-3.webp'),
   'rutbe-4': require('../../../assets/balon/rutbe-4.webp'),
   'rutbe-5': require('../../../assets/balon/rutbe-5.webp'),
+  'dogum-kadin': require('../../../assets/balon/dogum-kadin.webp'),
+  'dogum-erkek': require('../../../assets/balon/dogum-erkek.webp'),
 };
 
 export const shopDressOf = (id?: string | null): BubbleDress | null => (id ? (SHOP_BUBBLES[id] ?? null) : null);

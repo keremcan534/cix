@@ -72,7 +72,7 @@ export default function StoreScreen() {
   // longer sold (data/catalog `retired`) isn't shown at all, not even to someone who has it.
   // Rides are sold with the entry effects (the owner, 17 Nov): one of each can be worn, the ride crossing behind the
   // effect's banner.
-  const items = shopCosmetics().filter((c) => (tab === 'entry' ? c.kind === 'entry' || c.kind === 'ride' : c.kind === tab) && !c.retired);
+  const items = shopCosmetics().filter((c) => (tab === 'entry' ? c.kind === 'entry' || c.kind === 'ride' : c.kind === tab) && !c.retired && !c.gift);
   // Read once per preview: a clip not on the phone yet starts downloading and the drawn banner plays this time.
   const [previewMedia, setPreviewMedia] = useState<ReturnType<typeof entryClipOf>>(null);
 
