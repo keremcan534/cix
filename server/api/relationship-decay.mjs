@@ -1,4 +1,4 @@
-// İlişki puanı kaybı (the owners' table of 6 Dec 2026; docs/ILISKI_PUAN_KURALLARI.md, migration 228).
+// İlişki puanı kaybı (the owners' table of 6 Dec 2026; docs/ILISKI_PUAN_KURALLARI.md, migration 229).
 //
 // After each Türkiye midnight, every relationship's day before is worked out once (bonds.rel_decayed):
 //   - each goal not reached loses its points (relationship-rules.mjs lossesOf; Canlı ayarlar › İlişki "Kayıp: …"), as

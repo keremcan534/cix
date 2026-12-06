@@ -1,7 +1,7 @@
 # İlişki puanı: kazanımlar, gece kayıpları, bitiş
 
 Sahiplerin 6 Aralık 2026 tablosu. Kod: `server/api/relationship-rules.mjs` (sayılar), `relationship-xp.mjs` (kazanım),
-`relationship-decay.mjs` (gece kayıpları ve bitiş), göç `228_relationship_decay.sql`. Bütün sayılar Yönetim paneli ›
+`relationship-decay.mjs` (gece kayıpları ve bitiş), göç `229_relationship_decay.sql`. Bütün sayılar Yönetim paneli ›
 Canlı ayarlar › İlişki kuralları'ndan değişir.
 
 ## Seviyeler

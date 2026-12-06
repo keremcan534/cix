@@ -1,4 +1,4 @@
-// İlişki puanı: the owners' table of 6 Dec 2026 (relationship-decay.mjs, relationship-xp.mjs, 228;
+// İlişki puanı: the owners' table of 6 Dec 2026 (relationship-decay.mjs, relationship-xp.mjs, 229;
 // docs/ILISKI_PUAN_KURALLARI.md): the night's losses for each goal not reached, the level going down with the points,
 // 0 ending the relationship, three quiet days ending it (warned the night before), a message at a time, a call's
 // minutes, and the history with every gain and loss and its reason.
