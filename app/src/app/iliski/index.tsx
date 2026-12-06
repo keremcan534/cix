@@ -41,10 +41,11 @@ import { ThemeScope, makeStyles, useTheme } from '@/theme';
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const dateTr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 /** The sources the Merkez lists today: those that work now (events come later). */
-const LIVE_SOURCES = ['visit', 'chat', 'room', 'voice', 'task', 'memory', 'gift', 'day'];
+const LIVE_SOURCES = ['day', 'visit', 'chat', 'call', 'room', 'voice', 'task', 'memory', 'gift'];
 const SOURCE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   visit: 'home-outline',
   chat: 'chatbubbles-outline',
+  call: 'call-outline',
   room: 'headset-outline',
   voice: 'mic-outline',
   task: 'checkbox-outline',
@@ -220,10 +221,10 @@ function Center() {
                 {rel.recent.length > 0 && (
                   <View style={styles.card}>
                     <View style={styles.cardHead}>
-                      <Text style={[styles.cardTitle, { flex: 1 }]}>Son kazanılan deneyim</Text>
+                      <Text style={[styles.cardTitle, { flex: 1 }]}>Kazanımlar ve kayıplar</Text>
                       {/* Every row, page by page (iliski/gecmis, GET /api/relationships/xp). */}
-                      <Pressable onPress={() => router.push('/iliski/gecmis')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Tüm deneyim geçmişi">
-                        <Text style={styles.allLink}>Tüm geçmiş ›</Text>
+                      <Pressable onPress={() => router.push('/iliski/gecmis')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Puan geçmişinin tamamı">
+                        <Text style={styles.allLink}>Puan geçmişi ›</Text>
                       </Pressable>
                     </View>
                     {rel.recent.slice(0, 8).map((e) => (
@@ -247,7 +248,7 @@ function Center() {
                     {rel.proposedByMe ? 'Teklifi sen gönderdin' : `Teklifi ${rel.partner.name} gönderdi`} ({rel.proposalGift.name})
                   </Text>
                   {rel.note && <Text style={[styles.small, { fontStyle: 'italic', marginTop: 4 }]}>“{rel.note}”</Text>}
-                  <Text style={[styles.small, { marginTop: 6 }]}>İlişkinizde puan hareketsizlikten düşmez; ilişki kendiliğinden bitmez. Para harcamadan da büyür: birlikte geçirdiğiniz zaman sayılır.</Text>
+                  <Text style={[styles.small, { marginTop: 6 }]}>{"Günlük hedefleri tamamlayınca puan kazanırsınız; tamamlanmayan hedefler her gece puan kaybettirir. Puan düşerse kalp seviyesi de düşer, 0'a inerse ilişki sona erer. Kurallar için Bugünkü deneyim'deki ? işaretine dokunun."}</Text>
                 </View>
               </>
             ) : (
@@ -488,6 +489,7 @@ function TodayCard({ today, partner }: { today: RelToday; partner: string }) {
     chat: `Sen ${Math.min(today.messages.me, today.messages.need)}/${today.messages.need} · ${partner} ${Math.min(today.messages.partner, today.messages.need)}/${today.messages.need} mesaj`,
     room: `${fmt(today.roomMinutes)} dk birlikte · her ${today.unitMinutes} dk`,
     voice: `${fmt(today.voiceMinutes)} dk birlikte konuştunuz`,
+    call: `${fmt(today.callMinutes)} dk birebir görüştünüz`,
     gift: 'Birbirinize gönderdiğiniz hediyeler',
     task: 'İkinizin bitirdiği ortak görevler',
     memory: 'Partnerinin onayladığı ortak anı',
@@ -497,7 +499,15 @@ function TodayCard({ today, partner }: { today: RelToday; partner: string }) {
   return (
     <View style={styles.card}>
       <View style={styles.rowBetween}>
-        <Text style={styles.cardTitle}>Bugünkü deneyim</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={styles.cardTitle}>Bugünkü deneyim</Text>
+          {/* The rules as they are now (iliski/kurallar, the server's text). */}
+          {today.help && (
+            <Pressable onPress={() => router.push('/iliski/kurallar')} hitSlop={12} accessibilityRole="button" accessibilityLabel="İlişki puanı nasıl işler?">
+              <Ionicons name="help-circle-outline" size={20} color="#FFD3E8" />
+            </Pressable>
+          )}
+        </View>
         <Text style={styles.small}>
           {fmt(today.xp)} / {fmt(today.cap)} İDP
         </Text>
@@ -505,20 +515,31 @@ function TodayCard({ today, partner }: { today: RelToday; partner: string }) {
       <View style={[styles.track, { marginTop: 8 }]}>
         <LinearGradient colors={['#FF8FC0', '#FFD36B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${today.cap ? Math.min(100, Math.round((today.xp * 100) / today.cap)) : 0}%` }]} />
       </View>
-      {sources.map((s) => (
-        <View key={s.key} style={styles.srcRow}>
-          <View style={[styles.srcIcon, s.xp >= s.cap && { backgroundColor: 'rgba(74,222,128,0.18)' }]}>
-            <Ionicons name={s.xp >= s.cap ? 'checkmark' : (SOURCE_ICON[s.key] ?? 'sparkles-outline')} size={18} color={s.xp >= s.cap ? colors.green : '#FFD3E8'} />
+      {today.atRisk > 0 && (
+        <Text style={styles.atRisk}>Bugün tamamlanmayan hedefler bu gece −{fmt(today.atRisk)} İDP düşürecek.</Text>
+      )}
+      {sources.map((s) => {
+        const done = !s.losing && s.xp >= Math.min(s.goal || s.cap, s.cap);
+        return (
+          <View key={s.key} style={styles.srcRow}>
+            <View style={[styles.srcIcon, done && { backgroundColor: 'rgba(74,222,128,0.18)' }]}>
+              <Ionicons name={done ? 'checkmark' : (SOURCE_ICON[s.key] ?? 'sparkles-outline')} size={18} color={done ? colors.green : '#FFD3E8'} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.srcLabel}>{s.label}</Text>
+              <Text style={styles.small}>{hint[s.key]}</Text>
+              {s.losing && s.loss > 0 && (
+                <Text style={styles.srcLoss}>
+                  {s.key === 'gift' ? `En az ${fmt(s.goal)} İDP olmazsa` : 'Tamamlanmazsa'} −{fmt(s.loss)}
+                </Text>
+              )}
+            </View>
+            <Text style={[styles.srcValue, done && { color: colors.green }]}>
+              {fmt(s.xp)}/{fmt(s.cap)}
+            </Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.srcLabel}>{s.label}</Text>
-            <Text style={styles.small}>{hint[s.key]}</Text>
-          </View>
-          <Text style={[styles.srcValue, s.xp >= s.cap && { color: colors.green }]}>
-            {fmt(s.xp)}/{fmt(s.cap)}
-          </Text>
-        </View>
-      ))}
+        );
+      })}
     </View>
   );
 }
@@ -601,6 +622,8 @@ const useStyles = makeStyles(({ colors, ink }) => ({
   progressBox: { alignSelf: 'stretch', gap: 8, backgroundColor: 'rgba(0,0,0,0.24)', borderRadius: 20, padding: 14 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   xpText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13.5 },
+  atRisk: { color: '#FF9AA2', fontSize: 12.5, fontWeight: '700', marginTop: 8 },
+  srcLoss: { color: '#FF9AA2', fontSize: 11.5, fontWeight: '700', marginTop: 1 },
   todayChip: { color: '#B9E8FF', fontWeight: '800', fontSize: 12, backgroundColor: 'rgba(125,211,252,0.16)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   track: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4 },
