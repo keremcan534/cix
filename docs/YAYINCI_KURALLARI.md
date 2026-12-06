@@ -13,6 +13,8 @@ Müşterinin notları ve sahibin kararları (18 Kasım 2026). Kod: `server/api/s
 
 Yayıncı olmak birebir mesaj ve aramada kimin ödeyip kimin kazandığını belirler.
 
+**Erkek birebirde hep öder (6 Aralık 2026, sahiplerin kararı):** erkek ajans sahibi ve erkek aile lideri para çekme ve bozdurma için yayıncı sayılır, ama ücretli mesaj, sesli/görüntülü arama ve eşleşmede yayıncı sayılmaz: kim ararsa arasın, yayıncı kadınla görüşmesinin dakikasını o öder, kendisi birebirden elmas kazanmaz. Ücretsiz eşleşme ve arama hakları ona da her erkek gibi işler. Yayıncı olmayan kadınla görüşmesi değişmedi. Kod: `one-on-one.mjs` `earnerSql`.
+
 **Ücretli mesajda 5 dakika kuralı (18 Kasım 2026):** yayıncı ücretli mesajın elmasını ancak 5 dakika içinde cevap verirse alır; cevap gelmezse jeton gönderene iade edilir. Otomatik mesaj, hazır cevap ve şablonlar yalnız kadın yayıncılarda. Ayrıntı: [`OTOMATIK_MESAJ.md`](OTOMATIK_MESAJ.md).
 
 ## Kim para çekebilir
@@ -45,7 +47,7 @@ Aile planının 1. kararı (Master Family System v1.0): aile lideri olmak artık
 
 | Kim | Gün gelene kadar | Gün geldikten sonra (İstanbul saatiyle 00.00) |
 |---|---|---|
-| Erkek aile lideri | Yayıncı, Para Çek ve bozdurma açık | Yayıncı değil: ücretli mesaj ve aramada öder, kazanmaz; Para Çek ve Jeton Noktası'na bozdurma kapalı; Çevir açık |
+| Erkek aile lideri | Yayıncı, Para Çek ve bozdurma açık (birebirde yine öder, yukarıda) | Yayıncı değil: ücretli mesaj ve aramada öder, kazanmaz; Para Çek ve Jeton Noktası'na bozdurma kapalı; Çevir açık |
 | Kadın aile lideri (yalnız aile sayesinde yayıncı) | Yayıncı | Yayıncı değil (ücretli mesaj ve arama kazancı biter); kadın hesap olarak Para Çek açık kalır |
 | Ajans sahibi olan aile lideri | Değişmez | Değişmez (ajans sahibi olarak yayıncı) |
 | Yönetimdeki ya da ajanstaki kadın yayıncı lider | Değişmez | Değişmez |
