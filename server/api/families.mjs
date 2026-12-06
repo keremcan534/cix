@@ -36,7 +36,9 @@
 // chose to send. After leaving of one's own accord everyone waits family_rejoin_hours before joining any family, and a
 // streamer (streamer-rule.mjs) family_rejoin_days before joining another one (going back is allowed); someone the
 // family put out doesn't wait. The leader can't leave while others are in it: they hand it over (the new leader
-// accepts) or disband it. Founding needs the higher of Cömertlik and Yankı at family_found_min_level, an account
+// accepts) or disband it. Founding needs Cömertlik at family_found_min_level (owners, 6 Dec 2026: as opening a room,
+// rooms.mjs mayOpenRoom; Yankı no longer counts, since received gifts would raise it and a big enough family's owner
+// may cash out, streamer-rule.mjs), an account
 // family_found_min_days old and no live mute or ban.
 import { growthLevel, memberLevelView } from './family-score.mjs';
 import { ecoOn, equippedView } from './family-eco.mjs';
@@ -280,6 +282,10 @@ export async function assertRoom(c, id) {
 export async function userLevel(uid) {
   const l = (await levelsOf([uid], { fresh: true }))[uid];
   return Math.max(l?.wealth ?? 0, l?.charm ?? 0);
+}
+/** `uid`'s Cömertlik level (purchased coins only, wealth-points.mjs): what founding a family asks for. */
+export async function wealthLevelOf(uid) {
+  return (await levelsOf([uid], { fresh: true }))[uid]?.wealth ?? 0;
 }
 const ageDays = (u) => Math.floor((Date.now() - new Date(u.created_at).getTime()) / 86_400_000);
 
@@ -528,14 +534,14 @@ export async function writeProfile(c, id, fields) {
 /** Why `me` can't found a family now, as the conditions' list (Aile kur shows it); none when they can. */
 export async function foundConditions(c, me) {
   const s = live();
-  const level = s.familyFoundMinLevel > 0 ? await userLevel(me.id) : null;
+  const level = s.familyFoundMinLevel > 0 ? await wealthLevelOf(me.id) : null;
   const days = ageDays(me);
   const penalty = (await c.query(`SELECT 1 FROM user_sanctions s WHERE s.user_id = $1 AND s.sanction_type = ANY($2::text[]) AND ${LIVE_SANCTION} LIMIT 1`, [me.id, ['mute_global_text', 'mute_global_voice', 'mute_all', 'account_ban']])).rowCount > 0;
   const inFamily = !!(await myMembership(me.id, c));
   const wait = await rejoinAt(c, me.id, null);
   // A condition staff set to 0 is not one: left out of the list.
   return [
-    ...(s.familyFoundMinLevel > 0 ? [{ id: 'level', label: `Cömertlik ya da Yankı seviyesi en az ${s.familyFoundMinLevel}`, ok: level >= s.familyFoundMinLevel, need: s.familyFoundMinLevel, have: level }] : []),
+    ...(s.familyFoundMinLevel > 0 ? [{ id: 'level', label: `Cömertlik seviyesi en az ${s.familyFoundMinLevel}`, ok: level >= s.familyFoundMinLevel, need: s.familyFoundMinLevel, have: level }] : []),
     ...(s.familyFoundMinDays > 0 ? [{ id: 'age', label: `Hesap en az ${s.familyFoundMinDays} günlük`, ok: days >= s.familyFoundMinDays, need: s.familyFoundMinDays, have: days }] : []),
     { id: 'penalty', label: 'Aktif cezan yok', ok: !penalty },
     { id: 'family', label: 'Başka bir ailede değilsin', ok: !inFamily },
@@ -543,7 +549,7 @@ export async function foundConditions(c, me) {
   ];
 }
 const FOUND_REFUSED = {
-  level: (x) => `Aile kurmak için Cömertlik ya da Yankı seviyen en az ${x.need} olmalı (şu an ${x.have})`,
+  level: (x) => `Aile kurmak için Cömertlik seviyen en az ${x.need} olmalı (şu an ${x.have})`,
   age: (x) => `Aile kurmak için hesabın en az ${x.need} günlük olmalı (şu an ${x.have} gün)`,
   penalty: () => 'Aktif bir cezan varken aile kuramazsın',
   family: () => 'Zaten bir ailedesin',

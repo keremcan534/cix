@@ -61,8 +61,16 @@ describe('Aile Faz 1', () => {
     assert.equal(check.price, PRICE);
     assert.equal(check.ok, false);
     assert.deepEqual(check.conditions.filter((x) => !x.ok).map((x) => x.id), ['level', 'age']);
-    const r = await refused(found(young, 'Erken Aile'), 409, /Cömertlik ya da Yankı seviyen en az 5 olmalı \(şu an 0\)/, 'seviye');
+    const r = await refused(found(young, 'Erken Aile'), 409, /Cömertlik seviyen en az 10 olmalı \(şu an 0\)/, 'seviye');
     assert.deepEqual([r.code, r.condition], ['family_condition', 'level']);
+    // Only Cömertlik counts (owners, 6 Dec 2026): Yankı from received gifts doesn't open founding.
+    await h.setLive({ family_found_min_level: 5 });
+    const fan = await signUp('Yankı Hayranı');
+    await ok(call('POST', '/api/wallet/test-topup', { amount: 1000, ref: rnd(6) }, fan.session), 'yükleme');
+    for (const g of ['g4', 'g4', 'g1', 'g1', 'g1', 'g1']) await ok(call('POST', '/api/gifts/send', { to: young.user.id, giftId: g, count: 1, ref: rnd(6) }, fan.session), `hediye ${g}`);
+    assert.equal((await ok(call('GET', '/api/me', null, young.session))).user.charmXp, 440, 'Yankı Lv.5');
+    const lvl = (await ok(call('GET', '/api/family/found-check', null, young.session), 'koşullar')).conditions.find((x) => x.id === 'level');
+    assert.deepEqual([lvl.ok, lvl.have, lvl.need, lvl.label], [false, 0, 5, 'Cömertlik seviyesi en az 5']);
     // The rest of this file founds with level-0 accounts.
     await h.setLive({ family_found_min_level: 0 });
     await refused(found(young, 'Erken Aile'), 409, /hesabın en az 7 günlük olmalı \(şu an 0 gün\)/, 'genç hesap');

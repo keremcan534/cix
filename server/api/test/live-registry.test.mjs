@@ -105,7 +105,7 @@ describe('defaults are today', () => {
       family_cashout_members: 10,
       family_rejoin_days: 90,
       // Aile Faz 1 (docs/AILE_SISTEMI_PLAN.md): the spec's numbers.
-      family_found_min_level: 5,
+      family_found_min_level: 10,
       family_found_min_days: 7,
       family_rejoin_hours: 24,
       family_requests_max: 5,
