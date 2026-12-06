@@ -64,6 +64,8 @@ const LABELS = {
   // 404: the commission has nothing left to reverse.
   'komisyon ters kaydı': { refuse: [404] },
   'ajans ödeme talebi': { refuse: [409] },
+  // Hak edişi Jeton Noktası'na (payouts/bank): nothing payable, or a payout request holds it.
+  'ajans jeton noktası': { refuse: [409] },
   // 404: no longer waiting (approved, or ended).
   'ajans ödeme iptali': { refuse: [404] },
   'ajans ödemesi onayı': { refuse: [409] },
@@ -114,6 +116,7 @@ describe('Para: ödeme yapan sunucuda aynı anda rastgele işlemler', () => {
     for (const { period } of await q('SELECT DISTINCT period FROM agency_ledger')) await q('INSERT INTO agency_periods (period) VALUES ($1) ON CONFLICT DO NOTHING', [period]);
     const payoutIn = async (statuses) => (await q('SELECT id, agency_id FROM agency_payouts WHERE status = ANY($1::text[]) ORDER BY random() LIMIT 1', [statuses]))[0];
     const askPayout = (a) => ['ajans ödeme talebi', 'POST', '/api/agency/payouts/request', { id: a.id, currency: pick(['USD', 'TRY']), ref: ref() }, a.owner.session];
+    const toBank = (a) => ['ajans jeton noktası', 'POST', '/api/agency/payouts/bank', { id: a.id, bank: bank.user.id, ref: ref() }, a.owner.session];
     const decidePayout = (label, p, body) => [label, 'POST', '/api/admin/agency/payouts/decide', { payoutId: Number(p.id), ...body }, pick(admins).session];
     const approvePayout = (p) => decidePayout('ajans ödemesi onayı', p, { action: 'approve' });
     /** A request on a payout waiting for it; none waits: the step before it. */
@@ -204,6 +207,13 @@ describe('Para: ödeme yapan sunucuda aynı anda rastgele işlemler', () => {
         const a = pick(agencies);
         return random() < 0.4 ? [askPayout(a), askPayout(a), income(a)] : askPayout(a);
       }],
+      // The same earnings to a Jeton Noktası, at once: raced with a payout request and new earnings.
+      [4, ['ajans jeton noktası'], async () => {
+        const a = pick(agencies);
+        // Now and then a period closes (the job is off here), so new earnings become payable.
+        if (random() < 0.5) for (const { period } of await q('SELECT DISTINCT period FROM agency_ledger')) await q('INSERT INTO agency_periods (period) VALUES ($1) ON CONFLICT DO NOTHING', [period]);
+        return random() < 0.4 ? pick([[toBank(a), askPayout(a)], [toBank(a), toBank(a)], [toBank(a), income(a)]]) : toBank(a);
+      }],
       [3, ['ajans ödeme iptali', 'ajans ödemesi onayı'], () =>
         payoutStep(['pending'], (p) => {
           const cancelled = ['ajans ödeme iptali', 'POST', '/api/agency/payouts/cancel', { id: p.agency_id, payoutId: Number(p.id) }, agencies.find((a) => a.id === p.agency_id).owner.session];
@@ -254,8 +264,12 @@ describe('Para: ödeme yapan sunucuda aynı anda rastgele işlemler', () => {
     const audits = await q("SELECT detail->>'withdrawal' AS id, count(*)::int AS n FROM audit_events WHERE action IN ('withdrawal.paid', 'withdrawal.reject') GROUP BY 1 HAVING count(*) > 1");
     assert.deepEqual(audits, [], 'bir talebe iki karar verilmez');
     const events = (await q("SELECT key FROM finance_outbox WHERE key LIKE 'withdrawal-%' OR key LIKE 'agency-payout-%' ORDER BY key")).map((x) => x.key);
-    const due = (await q("SELECT 'withdrawal-' || id AS key FROM withdrawals WHERE status = 'paid' UNION ALL SELECT 'agency-payout-' || id FROM agency_payouts WHERE status = 'paid'")).map((x) => x.key).sort();
+    const due = (await q("SELECT 'withdrawal-' || id AS key FROM withdrawals WHERE status = 'paid' UNION ALL SELECT 'agency-payout-' || id FROM agency_payouts WHERE status = 'paid' AND bank_id IS NULL")).map((x) => x.key).sort();
+    // A payout to a Jeton Noktası is no money out of the company (the bank pays): it isn't sent as one.
     assert.deepEqual([...events].sort(), due, 'her ödeme finans paneline bir kez gider');
+    const [bs] = await q("SELECT count(*)::int AS n, coalesce(sum(p.amount), 0)::bigint AS d, (SELECT coalesce(sum(diamonds), 0) FROM coin_transfers WHERE agency_id IS NOT NULL)::bigint AS t FROM agency_payouts p WHERE bank_id IS NOT NULL");
+    assert.ok(bs.n > 0, "Jeton Noktası'na aktarılan hak ediş var");
+    assert.equal(bs.d, bs.t, 'aktarılan her elmas bankaya gitti');
     assert.ok(due.some((k) => k.startsWith('agency-payout-')), 'ödenen ajans ödemesi var');
     // No earning is paid twice: each agency's payouts (open or paid) never exceed what it earned.
     const over = await q(
@@ -263,6 +277,6 @@ describe('Para: ödeme yapan sunucuda aynı anda rastgele işlemler', () => {
               (SELECT coalesce(sum(amount), 0) FROM agency_ledger l WHERE l.agency_id = a.id AND l.payout_id IS NOT NULL) AS earned FROM agencies a`,
     );
     for (const x of over) assert.equal(x.claimed, x.earned, JSON.stringify(x));
-    console.log(`para karıştırma (ödeme yapan sunucu): tohum ${startSeed}; ${result.summary}; ödenen çekim ${w.paid}; ödenen ajans ödemesi ${due.length - w.paid}; Google iadesi ${told.length}`);
+    console.log(`para karıştırma (ödeme yapan sunucu): tohum ${startSeed}; ${result.summary}; ödenen çekim ${w.paid}; ödenen ajans ödemesi ${due.length - w.paid}; Jeton Noktası'na aktarılan ${bs.n}; Google iadesi ${told.length}`);
   });
 });

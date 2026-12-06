@@ -199,6 +199,22 @@ değiştirmez ve ardışık dönem sayısına girmez.
 Talep: `payouts/request` (asgari `payout_policy.min_diamonds`, para birimi USD/TRY). **İki kişi kuralı**
 (`two_person`): onaylayan ve ödendi işaretleyen farklı merkez yetkilileri olmalı. Her adım `agency_payout_history`'de.
 
+**Jeton Noktası'na aktarım (6 Aralık 2026, sahipler: "yurt dışından ödeme yapacak durumda değiliz")**: ajans sahibi
+ödenebilir tutarın tamamını uygulamadan (Gelir › Ajans komisyonu ya da Ajans ofisi › Ödemeler › "Coins Bank'a aktar")
+seçtiği bir Jeton Noktası'na aktarır: `POST /api/agency/payouts/bank` `{id, bank, ref}`. Kararlar:
+
+- Yalnız kapanmış dönemlerin kazancı (cezalar düşülür), ödeme talebiyle aynı satırlar. Tam elmas gider; küsurat bir
+  düzeltme çiftiyle (`adjustment`) sonraki ödemeye kalır.
+- Anında: elmaslar o an Jeton Noktası'na **elmas olarak** geçer (yayıncının "Anında bozdur"u gibi, kanal `bozdurma`;
+  banka onları Çevir ile jetona çevirir, çekemez). Karşılığını (ödeme kuruyla TL) Jeton Noktası ajansa uygulama dışında öder.
+- Yalnız ajans sahibi; ödeme yetkili personel aktaramaz. Ödeme talebi yolu da açık kalır; bekleyen bir talep varken aktarılamaz.
+- Alt sınır yayıncının bozdurmasıyla aynı (100 elmas); kapatılan ajansın son ödemesinde alt sınır yok.
+- Kayıt: ödenmiş bir ajans ödemesi (`agency_payouts.bank_id`, `transfer_id`, `pay_tl`) ve bankanın aktarım listesinde bir
+  `diamond_sale` satırı (`coin_transfers.agency_id`). Merkez bir şey göndermediği için finans paneline ödeme olarak gitmez.
+- Merkez kapatabilir: Ajans ayarları › Ödeme kuralları › `payout_policy.bank_sale` (yazılmamışsa açık). Sunucu bakımda
+  `jeton` ya da `exchange` kapatılınca bu da kapanır. Eski uygulamada düğme yoktur; aktarılan ödeme "Ödendi · TRY" ve
+  notuyla görünür.
+
 ## Yetkiler (RBAC)
 
 Ajans içi roller `staff_roles` (Ajans sahibi, Yayıncı asistanı, BD yöneticisi, Finans sorumlusu …) ve izinleri:

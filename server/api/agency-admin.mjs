@@ -1197,8 +1197,8 @@ export const agencyAdminRoutes = {
     if (!['agencies.payouts.approve', 'agencies.payouts.pay', 'agencies.ledger'].some((p) => x.acc.admin || x.acc.platform.has(p))) await needPlatform(db, x.acc, 'agencies.payouts.approve');
     const st = url.searchParams.get('status');
     const r = await db.query(
-      `SELECT p.*, a.name AS agency_name, a.code, a.status AS agency_status, u.name AS requested_by_name, ap.name AS approved_by_name
-         FROM agency_payouts p JOIN agencies a ON a.id = p.agency_id JOIN users u ON u.id = p.requested_by LEFT JOIN users ap ON ap.id = p.approved_by
+      `SELECT p.*, a.name AS agency_name, a.code, a.status AS agency_status, u.name AS requested_by_name, ap.name AS approved_by_name, bk.name AS bank_name, bk.public_no::text AS bank_no
+         FROM agency_payouts p JOIN agencies a ON a.id = p.agency_id JOIN users u ON u.id = p.requested_by LEFT JOIN users ap ON ap.id = p.approved_by LEFT JOIN users bk ON bk.id = p.bank_id
         ${st ? 'WHERE p.status = $1' : ''} ORDER BY p.id DESC LIMIT 200`,
       st ? [st] : [],
     );
@@ -1223,6 +1223,9 @@ export const agencyAdminRoutes = {
         currency: p.currency,
         status: p.status,
         statusLabel: STATUS_LABEL[p.status],
+        // Sent to a Jeton Noktası by the agency's owner (agency.mjs payouts/bank, Dec 2026): paid by the bank, in TL,
+        // outside the app; nothing for staff to approve or pay. An older panel doesn't read it (it shows the note).
+        bank: p.bank_id ? { id: p.bank_id, name: p.bank_name, no: p.bank_no ?? null } : null,
         requestedBy: p.requested_by_name,
         requestedAt: p.requested_at,
         approvedBy: p.approved_by_name,
