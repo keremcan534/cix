@@ -209,6 +209,10 @@ seçtiği bir Jeton Noktası'na aktarır: `POST /api/agency/payouts/bank` `{id, 
   banka onları Çevir ile jetona çevirir, çekemez). Karşılığını (ödeme kuruyla TL) Jeton Noktası ajansa uygulama dışında öder.
 - Yalnız ajans sahibi; ödeme yetkili personel aktaramaz. Ödeme talebi yolu da açık kalır; bekleyen bir talep varken aktarılamaz.
 - Alt sınır yayıncının bozdurmasıyla aynı (100 elmas); kapatılan ajansın son ödemesinde alt sınır yok.
+- Geri alınan kayıt beklerken aktarılmaz (elmas incelemesi, 6 Aralık 2026): iade edilen bir hediyenin geri alımı açık
+  döneme düşer; dönem kapanıp kazançtan düşülene kadar aktarım reddedilir (409 `reversal_debt`, listede `bankSale.debt`).
+  Jeton Noktası'ndaki elmas geri alınamadığı için. Sahibin para çekme hakkı (`assertCashOut`) aranır; banlı Jeton Noktası'na
+  aktarılmaz. Merkezin raporunda "Ödenen ajans ödemesi" yalnız merkezin ödediğini sayar; aktarılan ayrı yazılır (`bankPaid`).
 - Kayıt: ödenmiş bir ajans ödemesi (`agency_payouts.bank_id`, `transfer_id`, `pay_tl`) ve bankanın aktarım listesinde bir
   `diamond_sale` satırı (`coin_transfers.agency_id`). Merkez bir şey göndermediği için finans paneline ödeme olarak gitmez.
 - Merkez kapatabilir: Ajans ayarları › Ödeme kuralları › `payout_policy.bank_sale` (yazılmamışsa açık). Sunucu bakımda

@@ -28,7 +28,7 @@
 //   POST /api/agency/sub/close { id, reason, ref }        POST /api/agency/appeal { id, subject, body }
 //   GET  /api/agency/notices?id=
 import { agencyMessagePerformance, periodOf } from './auto-chat.mjs';
-import { HttpError, PLAN_PER_CALL, REF, UUID, assertClean, auth, blockedBetween, clientIp, db, env, move, readJson, text, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, REF, UUID, assertClean, auth, blockedBetween, clientIp, db, env, liveBan, move, readJson, text, tx } from './core.mjs';
 import { EXCHANGE, diamondValueTl } from './catalog.mjs';
 import { live } from './live-settings.mjs';
 import {
@@ -91,7 +91,7 @@ async function triedCode(uid, find) {
     throw e;
   }
 }
-import { assertOwnerId } from './streamer-rule.mjs';
+import { assertCashOut, assertOwnerId } from './streamer-rule.mjs';
 import { womanSql } from './woman-rule.mjs';
 
 /**
@@ -1012,12 +1012,25 @@ export const agencyRoutes = {
     const a = await payoutAgency(db, x, url.searchParams.get('id'), (a) => agencyFor(db, x, a.id, 'reports.commission'), { look: true });
     const p = await db.query('SELECT p.*, b.name AS bank_name FROM agency_payouts p LEFT JOIN users b ON b.id = p.bank_id WHERE p.agency_id = $1 ORDER BY p.id DESC LIMIT 50', [a.id]);
     const h = p.rowCount ? await db.query('SELECT * FROM agency_payout_history WHERE payout_id = ANY($1::bigint[]) ORDER BY id', [p.rows.map((r) => r.id)]) : { rows: [] };
+    // The take-back that holds a bank transfer (payouts/bank 'reversal_debt'): negatives the claim doesn't net yet.
+    const owed =
+      a.status === 'closed'
+        ? 0
+        : e4(
+            (
+              await db.query(
+                `SELECT coalesce(sum(l.amount), 0) AS d FROM agency_ledger l LEFT JOIN agency_periods ap ON ap.period = l.period
+                  WHERE l.agency_id = $1 AND l.payout_id IS NULL AND l.amount < 0 AND ap.period IS NULL AND l.penalty_id IS NULL`,
+                [a.id],
+              )
+            ).rows[0].d,
+          );
     return {
       balances: await balances(db, a.id),
       policy: x.s.payout_policy,
       // Hak edişi Jeton Noktası'na (payouts/bank, Dec 2026): whether this person may, and the least that goes. New
       // fields: an older app reads neither, and shows such a payout as a paid TRY one with its note.
-      bankSale: { on: x.s.payout_policy.bank_sale !== false, owner: a.owner_id === x.u.id, min: a.status === 'closed' ? 1 : EXCHANGE.minDiamonds, usdTry: live().payoutUsdTry },
+      bankSale: { on: x.s.payout_policy.bank_sale !== false, owner: a.owner_id === x.u.id, min: a.status === 'closed' ? 1 : EXCHANGE.minDiamonds, usdTry: live().payoutUsdTry, debt: Math.abs(d4(owed / 1e4)) },
       payouts: p.rows.map((r) => ({
         bank: r.bank_id ? { id: r.bank_id, name: r.bank_name } : null,
         valueTl: r.bank_id && r.pay_tl !== null ? Number(r.pay_tl) : null,
@@ -1113,6 +1126,10 @@ export const agencyRoutes = {
       if (bank.id === x.u.id) throw new HttpError(400, 'Kendi Jeton Noktası hesabına aktaramazsın');
       if (await blockedBetween(x.u.id, bank.id)) throw new HttpError(403, 'Bu Jeton Noktası ile işlem yapamazsın');
       await assertOwnerId(c, a.owner_id);
+      // As a host's sale (jeton.mjs sell-diamonds): the owner may take money out, and the bank isn't banned (a banned
+      // owner can't call at all: core.mjs auth).
+      await assertCashOut(c, a.owner_id);
+      if (await liveBan(c, bank.id)) throw new HttpError(403, 'Bu Jeton Noktası şu an işlem yapamıyor');
       if (await playMoneyOn(c)) throw new HttpError(409, "Bu sunucuda test jetonu var; ajans hak edişi Jeton Noktası'na aktarılamaz");
       const open = await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id]);
       if (open.rowCount) throw new HttpError(409, 'Sonuçlanmamış bir ödeme talebin var: önce o sonuçlanmalı ya da iptal edilmeli');
@@ -1127,6 +1144,19 @@ export const agencyRoutes = {
         throw Object.assign(new HttpError(409, `Ajansının ceza borcu var: ${Math.abs(exact / 1e4).toLocaleString('tr-TR')} elmas. Kazancın bu borcu kapatınca yeniden aktarabilirsin.`), {
           extra: { code: 'penalty_debt', debt: Math.abs(d4(exact / 1e4)) },
         });
+      // A take-back not yet netted (owners, 6 Dec 2026, after the diamond review): a reversal of a refunded gift lands
+      // in the open period, so the claim above doesn't net it until the period closes. Diamonds at a bank can't be
+      // taken back, so nothing goes while one is waiting; once its period closes, the next transfer nets it. (A closed
+      // agency's claim already nets every negative row.) The agency row is held FOR UPDATE, and a reversal takes it
+      // FOR KEY SHARE first, so none slips in between this check and the transfer.
+      if (!closed) {
+        const owed = e4((await c.query('SELECT coalesce(sum(amount), 0) AS d FROM agency_ledger WHERE agency_id = $1 AND payout_id IS NULL AND amount < 0 AND NOT (id = ANY($2::bigint[]))', [a.id, rows.rows.map((l) => l.id)])).rows[0].d);
+        if (owed < 0)
+          throw Object.assign(
+            new HttpError(409, `Ajansının geri alınan ${Math.abs(owed / 1e4).toLocaleString('tr-TR')} elmaslık kaydı var; dönem kapanınca kazancından düşülür. O zaman yeniden aktarabilirsin.`),
+            { extra: { code: 'reversal_debt', debt: Math.abs(d4(owed / 1e4)) } },
+          );
+      }
       const whole = Math.floor(exact / 1e4);
       if (whole <= 0) throw new HttpError(409, 'Aktarılabilir kazanç yok (dönem kapanınca aktarılabilir olur)');
       if (!closed && whole < EXCHANGE.minDiamonds) throw new HttpError(409, `En az ${EXCHANGE.minDiamonds.toLocaleString('tr-TR')} elmas aktarılabilir`);

@@ -10,6 +10,8 @@ export type BankSale = {
   owner: boolean;
   /** The least whole diamonds that go (a closed agency: 1). */
   min: number;
+  /** A take-back (refunded gift) not yet netted: nothing goes until its period closes. 0 from an older server. */
+  debt: number;
 };
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -20,7 +22,8 @@ export function bankSaleOf(raw: unknown): BankSale | null {
   const r = raw as Record<string, unknown>;
   const min = num(r.min);
   if (typeof r.on !== 'boolean' || typeof r.owner !== 'boolean' || min === null || min < 1) return null;
-  return { on: r.on, owner: r.owner, min: Math.ceil(min) };
+  const debt = num(r.debt);
+  return { on: r.on, owner: r.owner, min: Math.ceil(min), debt: debt !== null && debt > 0 ? debt : 0 };
 }
 
 /** The whole diamonds that would go now: the payable balance without its fraction (the server keeps that for later). */
@@ -31,6 +34,8 @@ export function bankSaleState(sale: BankSale | null, available: number, openPayo
   if (!sale || !sale.on || !sale.owner) return { show: false, ready: false, why: null };
   const n = bankSaleDiamonds(available);
   if (openPayout) return { show: true, ready: false, why: 'Bekleyen ödeme talebin sonuçlanınca ya da iptal edilince aktarabilirsin.' };
+  if (sale.debt > 0)
+    return { show: true, ready: false, why: `Geri alınan ${sale.debt.toLocaleString('tr-TR')} elmaslık kayıt var; dönem kapanınca kazancından düşülür, sonra aktarabilirsin.` };
   if (n < sale.min) return { show: true, ready: false, why: `En az ${sale.min.toLocaleString('tr-TR')} elmas aktarılabilir. Dönem kapanınca kazanç eklenir.` };
   return { show: true, ready: true, why: null };
 }

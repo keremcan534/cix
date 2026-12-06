@@ -14,7 +14,9 @@ describe("Ajans hak edişi Coins Bank'a", () => {
     assert.equal(bankSaleOf({ on: 'true', owner: true, min: 100 }), null);
     assert.equal(bankSaleOf({ on: true, owner: true, min: Number.NaN }), null);
     assert.equal(bankSaleOf({ on: true, owner: true, min: 0 }), null);
-    assert.deepEqual(bankSaleOf({ on: true, owner: false, min: 100, usdTry: 50 }), { on: true, owner: false, min: 100 });
+    assert.deepEqual(bankSaleOf({ on: true, owner: false, min: 100, usdTry: 50 }), { on: true, owner: false, min: 100, debt: 0 });
+    assert.equal(bankSaleOf({ on: true, owner: true, min: 100, debt: 25.5 })?.debt, 25.5);
+    assert.equal(bankSaleOf({ on: true, owner: true, min: 100, debt: 'x' })?.debt, 0);
   });
 
   test('tam elmas: küsurat ve eksi bakiye gitmez', () => {
@@ -24,7 +26,7 @@ describe("Ajans hak edişi Coins Bank'a", () => {
   });
 
   test('düğme: yalnız sahibe ve açıkken; alt sınır ve bekleyen talep', () => {
-    const owner = { on: true, owner: true, min: 100 };
+    const owner = { on: true, owner: true, min: 100, debt: 0 };
     assert.deepEqual(bankSaleState(null, 5000, false), { show: false, ready: false, why: null });
     assert.equal(bankSaleState({ ...owner, owner: false }, 5000, false).show, false);
     assert.equal(bankSaleState({ ...owner, on: false }, 5000, false).show, false);
@@ -35,5 +37,8 @@ describe("Ajans hak edişi Coins Bank'a", () => {
     const open = bankSaleState(owner, 5000, true);
     assert.equal(open.ready, false);
     assert.match(open.why ?? '', /Bekleyen ödeme talebin/);
+    const owed = bankSaleState({ ...owner, debt: 300 }, 5000, false);
+    assert.equal(owed.ready, false);
+    assert.match(owed.why ?? '', /Geri alınan 300 elmaslık/);
   });
 });

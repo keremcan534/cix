@@ -126,4 +126,37 @@ describe("Ajans hak edişi Jeton Noktası'na", () => {
     assert.equal(r.payout.amount, 315, '15,9 + 300 = 315,9 → 315');
     assert.equal(await diamondsOf(bank), 3999 + 315);
   });
+
+  test('geri alınan kayıt düşülmeden aktarılmaz; dönem kapanınca düşülür', async () => {
+    // 1.000 elmaslık gelir (%30 → 300) kapanmış dönemde; sonra haftalık dönemler: geri alım bu haftaya, açık döneme düşer.
+    const k = ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 1000, ref: ref() })).commission;
+    await closePeriods();
+    ok(await admin.post('/api/admin/agency/settings', { key: 'commission_period', value: 'week', reason: 'Test' }));
+    ok(await admin.post('/api/admin/agency/commissions/reverse', { commissionId: k.id, reason: 'İade edilen hediye' }));
+    assert.equal(ok(await owner.get(`/api/agency/payouts?id=${A.id}`)).bankSale.debt, 300);
+    const owed = refused(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }), 409, 'geri alım bekliyor');
+    assert.deepEqual([owed.code, owed.debt], ['reversal_debt', 300]);
+    assert.equal(await diamondsOf(bank), 3999 + 315, 'geri alım beklerken elmas gitmez');
+    // Dönem kapanınca geri alım kazançtan düşülür: 300,9 − 300 = 0,9, aktarılacak tam elmas yok.
+    await closePeriods();
+    assert.equal(ok(await owner.get(`/api/agency/payouts?id=${A.id}`)).bankSale.debt, 0);
+    refused(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }), 409, 'borç düşüldü, kalan küsurat');
+    ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 2000, ref: ref() }));
+    await closePeriods();
+    const r = ok(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }));
+    assert.equal(r.payout.amount, 600, '0,9 + 600 = 600,9 → 600');
+    assert.equal(await diamondsOf(bank), 3999 + 315 + 600);
+  });
+
+  test('banlı Jeton Noktası aktarım alamaz', async () => {
+    ok(await other.post('/api/block', { to: owner.id, block: false }), 'engel kalktı');
+    ok(await stranger.post('/api/report', { type: 'user', id: other.id, reason: 'Taciz' }));
+    const rep = ok(await admin.get('/api/admin/reports')).reports.find((x) => x.target.id === other.id);
+    ok(await admin.post('/api/admin/reports/handle', { id: rep.id, status: 'actioned', banDays: 7 }), 'ban');
+    ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 1000, ref: ref() }));
+    await closePeriods();
+    const r = refused(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: other.id, ref: ref() }), 403, 'banlı banka');
+    assert.match(r.error, /işlem yapamıyor/);
+    assert.equal((await q('SELECT count(*)::int AS n FROM agency_payouts WHERE agency_id = $1 AND bank_id = $2', [A.id, other.id]))[0].n, 0);
+  });
 });

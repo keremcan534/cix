@@ -1669,7 +1669,8 @@ export const agencyAdminRoutes = {
         `SELECT (SELECT count(*) FROM agency_streamers WHERE joined_at >= $1 AND joined_at < $2)::int AS new_streamers,
                 (SELECT count(*) FROM agency_transfers WHERE status = 'completed' AND decided_at >= $1 AND decided_at < $2)::int AS transfers,
                 (SELECT count(*) FROM agencies WHERE approved_at >= $1 AND approved_at < $2)::int AS new_agencies,
-                (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status = 'paid' AND paid_at >= $1 AND paid_at < $2) AS paid,
+                (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status = 'paid' AND bank_id IS NULL AND paid_at >= $1 AND paid_at < $2) AS paid,
+                (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status = 'paid' AND bank_id IS NOT NULL AND paid_at >= $1 AND paid_at < $2) AS bank_paid,
                 (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status IN ('pending', 'ready')) AS open_payouts`,
         [from, to],
       )
@@ -1699,7 +1700,7 @@ export const agencyAdminRoutes = {
         platformPays: pays,
         usd: { base: usdOf(tot.base), commission: usdOf(commission), bd: usdOf(bd), platformPays: usdOf(pays) },
       },
-      ...(all ? { activity: { newStreamers: misc.new_streamers, transfers: misc.transfers, newAgencies: misc.new_agencies, paid: d4(misc.paid), openPayouts: d4(misc.open_payouts) } } : {}),
+      ...(all ? { activity: { newStreamers: misc.new_streamers, transfers: misc.transfers, newAgencies: misc.new_agencies, paid: d4(misc.paid), bankPaid: d4(misc.bank_paid), openPayouts: d4(misc.open_payouts) } } : {}),
       byTop: byTop.rows.map((r) => ({ id: r.id, name: r.name, base: n(r.base), commission: d4(r.commission), subs: r.subs, streamers: r.streamers })),
       bySub: bySub.rows.map((r) => ({ id: r.id, name: r.name, parent: r.parent_name, base: n(r.base), own: d4(r.own), toParent: d4(r.to_parent), streamers: r.streamers })),
       topStreamers: topStreamers.rows.map((r) => ({ id: r.id, name: r.name, base: n(r.base), commission: d4(r.commission) })),

@@ -103,6 +103,7 @@ function OnePayoutCard({ agency }: { agency: PayoutPick }) {
           onPress={() => router.push({ pathname: '/ajans/coins-bank', params: { id: agency.id, name: agency.name } })}
         />
       )}
+      {bank.show && bank.why && <Text style={s.dim}>{bank.why}</Text>}
       {agency.closed ? (
         <Text style={s.dim}>Ajansın kapatıldı. Kapanmadan önce kazandığın komisyonun son ödemesini isteyebilirsin; alt limit yok. Hesaplanan kısım dönem kapanınca eklenir.</Text>
       ) : (
