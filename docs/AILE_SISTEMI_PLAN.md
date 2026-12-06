@@ -48,7 +48,7 @@ dil, şehir, ilgi alanı ve arkadaşların hangi ailede olduğu sayılıyor. Her
 Davetle). "Kendi aileni kur" düğmesi ekranın altına sabitlendi ve ücreti üzerinde gösteriyor.
 
 **Aile kur** ekranında kapak, arma, ad, etiket, dil, slogan, kategori ve "kimler katılabilir" seçimi tek sayfada.
-Altta şartnamenin kurma koşulları (seviye 5, hesap 7 gün, ceza yok, başka ailede değil) kişinin kendi durumuyla
+Altta şartnamenin kurma koşulları (seviye 5; 6 Aralık 2026'dan Cömertlik Lv.10, oda açmadaki gibi, Yankı sayılmaz; hesap 7 gün, ceza yok, başka ailede değil) kişinin kendi durumuyla
 birlikte işaretleniyor; eksik koşul varsa düğme kapanıyor ve neyin eksik olduğu yazıyor. Kartın son cümlesi "aile kurmak
 para kazandırmaz, ajansını değiştirmez" diyor; ajans ile aile karışmasın diye.
 
