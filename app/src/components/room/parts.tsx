@@ -665,6 +665,14 @@ export const ChatLine = memo(function ChatLine({
       </View>
     );
   }
+  if (msg.system && msg.tone === 'birthday') {
+    // Doğum günü: someone came in on their birthday; pink to gold, so the room notices and celebrates.
+    return (
+      <LinearGradient colors={['#E2458F', '#B04BD6', '#E0A43A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.birthdayMsg}>
+        <Text style={styles.birthdayText}>{msg.text}</Text>
+      </LinearGradient>
+    );
+  }
   if (msg.system) {
     // A line about a gift (Profil izleri) leads with the gift's picture as it is now, never an emoji it once had.
     return (
@@ -993,6 +1001,8 @@ const styles = StyleSheet.create({
   systemMsg: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, maxWidth: '92%' },
   systemText: { color: '#B9C7DE', fontSize: 12 },
   systemRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  birthdayMsg: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, maxWidth: '92%', borderWidth: 1, borderColor: 'rgba(255,236,170,0.75)' },
+  birthdayText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } },
   // The community rules on entering a room: SimilarClub's own notice, set apart from people's lines and room notes.
   noticeMsg: { alignSelf: 'stretch', gap: 4, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: 'rgba(246,189,96,0.08)', borderWidth: 1, borderColor: 'rgba(246,189,96,0.35)' },
   noticeHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },

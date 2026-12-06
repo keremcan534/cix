@@ -226,6 +226,15 @@ export const entryEffectDue = (last: number | undefined, now: number, gapMs = EN
 export type RoomEntryFx = 'all' | 'light' | 'off';
 export const roomEntryFxOf = (v: unknown): RoomEntryFx => (v === 'light' || v === 'off' ? v : 'all');
 
+/**
+ * Doğum günü (server/api/birthday.mjs): the arrival line of someone whose birthday is today (their look's `birthday`),
+ * drawn in the birthday colours (FeedMsg tone 'birthday'): "🎂 Ada odaya girdi · Bugün doğum günü! 🎉". A Rütbe
+ * greeting (`rankLine`) stays and gets the birthday after it.
+ */
+export function birthdayArrivalLine(name: string, rankLine?: string): string {
+  return rankLine ? `${rankLine} · 🎂 Bugün doğum günü!` : `🎂 ${name} odaya girdi · Bugün doğum günü! 🎉`;
+}
+
 /** The room's chat line for a Rütbe entrance (its greeting): "🛡️ Kont Ada aramıza katıldı". */
 export function rankArrivalLine(tier: number, name: string, tierName?: string): string {
   const t = nobleInfo(tier);

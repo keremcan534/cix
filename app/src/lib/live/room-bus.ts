@@ -478,6 +478,7 @@ export function parseServerLook(raw: unknown): { user: string; look: Look } | nu
     noble: Number.isInteger(l.noble) ? (l.noble as number) : null,
     vipLevel: Number.isInteger(l.vipLevel) && (l.vipLevel as number) >= 0 ? (l.vipLevel as number) : 0,
     gender: l.gender === 'Kadın' || l.gender === 'Erkek' ? l.gender : null,
+    ...(l.birthday === true ? { birthday: true } : {}),
   };
   // A photo only as an https address (as the server keeps it); none (null) when they took theirs off.
   if (l.avatarUrl === null || (typeof l.avatarUrl === 'string' && /^https:\/\/\S{1,490}$/.test(l.avatarUrl))) look.avatarUrl = l.avatarUrl;

@@ -25,6 +25,9 @@ export const SHOP_BUBBLES: Record<string, BubbleDress> = {
   'bb-elmas': { body: ['#0F5A9C', '#0B3570'], rim: '#BFEAFF', art: 'elmas' },
   'bb-anka': { body: ['#A34708', '#6B1F0A'], rim: '#FFD071', art: 'anka' },
   'bb-aslan': { body: ['#80560F', '#4F3206'], rim: '#FFE08A', art: 'aslan' },
+  // Doğum günü (given, never sold): pink and lilac for women, navy and gold for men.
+  'bb-dogum-kadin': { body: ['#B83B7E', '#7E2A8C'], rim: '#FFC6E3', art: 'dogum-kadin' },
+  'bb-dogum-erkek': { body: ['#1E3A8A', '#0F2557'], rim: '#F6D27A', art: 'dogum-erkek' },
 };
 
 /** The Rütbe tiers' own (1 Şövalye … 5 Dük): not sold; worn with the tier (RANK_CHAT_BUBBLE). */

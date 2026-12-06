@@ -46,6 +46,8 @@ export type Look = {
   marksFrom?: 'everyone' | 'following' | 'nobody';
   /** Their Rütbe as others see it (lib/rank-core rankLookOf reads it); an older server sends none. */
   rank?: unknown;
+  /** Their birthday is today (server/api/birthday.mjs): their arrival line says so; an older server sends none. */
+  birthday?: boolean;
 };
 const TTL = 120_000;
 /** How long after a failed read it is tried again (first, second retry); after that the 30-second ask for missing faces. */

@@ -112,6 +112,8 @@ const ART: Record<string, Art> = {
   'fr-wing-rose': made('fr-wing-rose', require('../../../assets/frames/fr-wing-rose.png'), '#FF5FA2'),
   'fr-wing-coral': made('fr-wing-coral', require('../../../assets/frames/fr-wing-coral.png'), '#FF6576'),
   'fr-wing-sky': made('fr-wing-sky', require('../../../assets/frames/fr-wing-sky.png'), '#13D9DF'),
+  'fr-dogum-kadin': made('fr-dogum-kadin', require('../../../assets/frames/fr-dogum-kadin.webp'), '#FF8FC0'),
+  'fr-dogum-erkek': made('fr-dogum-erkek', require('../../../assets/frames/fr-dogum-erkek.webp'), '#F6BD60'),
   'fr-rutbe-1': made('fr-rutbe-1', require('../../../assets/frames/fr-rutbe-1.webp'), '#FF6576', require('../../../assets/frames/fr-rutbe-1-kareler.webp')),
   'fr-rutbe-2': made('fr-rutbe-2', require('../../../assets/frames/fr-rutbe-2.webp'), '#E8A08C', require('../../../assets/frames/fr-rutbe-2-kareler.webp')),
   'fr-rutbe-3': made('fr-rutbe-3', require('../../../assets/frames/fr-rutbe-3.webp'), '#3B82F6', require('../../../assets/frames/fr-rutbe-3-kareler.webp')),

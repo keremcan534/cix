@@ -27,6 +27,8 @@ export type Cosmetic = {
   retired?: true;
   /** "Yakında" (owners, 25 Nov 2026): on the shelf with the tag, not sold (the server's Mağaza › Yakında). */
   soon?: true;
+  /** Only given, never sold (Doğum günü, server/api/birthday-rules.mjs): not on the Mağaza's shelf. */
+  gift?: true;
   /**
    * An item the team added in Yönetim › Mağaza (lib/shop-live-core): its frame picture (`art`, the empty centre's
    * radius as a share of its width), its entry clip (`video`: in the catalog's fx as entry <id>) and the name plate
@@ -115,6 +117,11 @@ export const COSMETICS: Cosmetic[] = [
   { id: 'bb-elmas', kind: 'bubble', name: 'Elmas', emoji: '💎', price: 2_000, days: 30, color: ['#0F5A9C', '#0B3570'] },
   { id: 'bb-anka', kind: 'bubble', name: 'Anka', emoji: '🐦‍🔥', price: 2_500, days: 30, color: ['#A34708', '#6B1F0A'] },
   { id: 'bb-aslan', kind: 'bubble', name: 'Aslan Yürekli', emoji: '🦁', price: 3_000, days: 30, color: ['#80560F', '#4F3206'] },
+  // Doğum günü (owners, 6 Dec 2026): given on the birthday for that day (server/api/birthday.mjs), never sold.
+  { id: 'fr-dogum-kadin', kind: 'frame', name: 'Doğum Günü Çerçevesi · Kadın', emoji: '🎂', price: 0, days: 1, color: ['#FF8FC0', '#C084FC'], gift: true },
+  { id: 'fr-dogum-erkek', kind: 'frame', name: 'Doğum Günü Çerçevesi · Erkek', emoji: '🎁', price: 0, days: 1, color: ['#1E3A8A', '#F6BD60'], gift: true },
+  { id: 'bb-dogum-kadin', kind: 'bubble', name: 'Doğum Günü Balonu · Kadın', emoji: '🎂', price: 0, days: 1, color: ['#B83B7E', '#7E2A8C'], gift: true },
+  { id: 'bb-dogum-erkek', kind: 'bubble', name: 'Doğum Günü Balonu · Erkek', emoji: '🎁', price: 0, days: 1, color: ['#1E3A8A', '#0F2557'], gift: true },
   { id: 'id-777', kind: 'specialId', name: 'ID 777', emoji: '🔢', price: 8_000, days: null, soon: true },
   { id: 'id-2026', kind: 'specialId', name: 'ID 2026', emoji: '🔢', price: 3_000, days: null, soon: true },
   { id: 'id-1001', kind: 'specialId', name: 'ID 1001', emoji: '🔢', price: 2_000, days: null, soon: true },
