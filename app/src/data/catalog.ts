@@ -1,5 +1,6 @@
 // Catalogs for the prototype: cosmetics, emoji and sticker packs, room levels, music, support.
 import type { BubbleLook, Plate, WaveLook } from '@/lib/shop-live-core';
+import type { Season } from '@/lib/season-core';
 
 // --- Cosmetics store ---------------------------------------------------------
 export type CosmeticKind = 'frame' | 'entry' | 'ride' | 'bubble' | 'specialId' | 'wave';
@@ -27,6 +28,8 @@ export type Cosmetic = {
   retired?: true;
   /** "Yakında" (owners, 25 Nov 2026): on the shelf with the tag, not sold (the server's Mağaza › Yakında). */
   soon?: true;
+  /** Sezonluk (lib/season-core): linked to a calendar event; Mağaza shows it in its Sezonluk tab, not in its kind's. */
+  season?: Season;
   /**
    * An item the team added in Yönetim › Mağaza (lib/shop-live-core): its frame picture (`art`, the empty centre's
    * radius as a share of its width), its entry clip (`video`: in the catalog's fx as entry <id>) and the name plate

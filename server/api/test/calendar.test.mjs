@@ -115,6 +115,10 @@ describe('Takvim ve Özel Günler', () => {
     await settle();
     s = await shelf();
     assert.deepEqual([s.gift, s.shopOff], [true, false], 'taslağın bağı saymaz');
+    // Sezonluk: a draft's link already places them under its name (the app's Sezonluk shelf), on sale as before.
+    const placed = await catalog();
+    assert.deepEqual(placed.gifts.find((g) => g.id === GIFT).season, { key: `e${past.id}`, name: 'Geçmiş Kampanya' });
+    assert.deepEqual(placed.shop.items.find((x) => x.sku === SKU).season, { key: `e${past.id}`, name: 'Geçmiş Kampanya' });
     await ok(buy(), 'taslakta alınır');
     const v0 = s.v;
     // A past once has no date ahead: it can't be made ready; archived, it keeps its items seasonal.
@@ -123,6 +127,7 @@ describe('Takvim ve Özel Günler', () => {
     await settle();
     s = await shelf();
     assert.deepEqual([s.gift, s.shopOff], [false, true], 'dönemi dışında raftan iner');
+    assert.equal((await catalog()).shop.items.find((x) => x.sku === SKU).season, undefined, 'arşiv yer göstermez');
     assert.notEqual(s.v, v0, 'katalog sürümü değişir');
     const g = await no(send(), 409, /dönemi dışında/);
     assert.equal(g.code, 'off_season');

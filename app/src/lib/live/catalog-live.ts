@@ -48,6 +48,7 @@ import { APP_MARKS, parseMarkRules, type GiftMark, type MarkKind, type MarkRules
 import { setServerNow } from '@/lib/sanction-time';
 import { parseFxList, type FxVideo } from '@/lib/fx-videos-core';
 import { parseGlobalIds, parseSoonIds } from '@/lib/global-gift-core';
+import { parseSeasonGifts, type Season } from '@/lib/season-core';
 import { parseCatalog, type CatalogPack } from '@/lib/live/billing-core';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
@@ -117,6 +118,8 @@ export type LiveCatalog = {
   global?: string[];
   /** The gifts the server marks "Yakında" (greyed on their shelf, not sent); absent when none. */
   soon?: string[];
+  /** Sezonluk: the gifts linked to a calendar event → the event (lib/season-core). Absent: none. */
+  seasons?: Record<string, Season>;
   /** İlişki Hediyeleri (İlişki Faz 5): gift id → the Kalp Seviyesi it needs; partners only. Absent: none. */
   relGifts?: Record<string, number>;
 };
@@ -323,10 +326,12 @@ export function parseLiveCatalog(raw: unknown): LiveCatalog {
     ...roomBgsOf(r.roomBgs),
     ...globalOf(parseGlobalIds(r.gifts)),
     ...soonOf(parseSoonIds(r.gifts)),
+    ...seasonsOf(parseSeasonGifts(r.gifts)),
     ...relOf(parseRelGifts(r.gifts)),
   };
 }
 const soonOf = (ids: string[]) => (ids.length ? { soon: ids } : {});
+const seasonsOf = (m: Record<string, Season>) => (Object.keys(m).length ? { seasons: m } : {});
 const relOf = (m: Record<string, number>) => (Object.keys(m).length ? { relGifts: m } : {});
 /** The gifts the server marks as İlişki Hediyeleri (`relLevel` 1–20 on a gift row, or an id → level map kept). */
 export function parseRelGifts(list: unknown): Record<string, number> {
@@ -386,6 +391,7 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
       ...roomBgsOf(r.roomBgs),
       ...globalOf(parseGlobalIds(Array.isArray(r.global) ? r.global.map((id) => ({ id, global: true })) : null)),
       ...soonOf(parseSoonIds(Array.isArray(r.soon) ? r.soon.map((id) => ({ id, soon: true })) : null)),
+      ...seasonsOf(parseSeasonGifts(Object.entries(r.seasons && typeof r.seasons === 'object' ? r.seasons : {}).map(([id, season]) => ({ id, season })))),
       ...relOf(parseRelGifts(r.relGifts)),
     },
     // A copy an older app saved counts as old: the next poll reads the catalog again. One from before the videos were
@@ -504,6 +510,8 @@ export const bondLookOf = (kind: BondKind, level: number, c: LiveCatalog | null 
 export const isGlobalGift = (id: string, c: LiveCatalog | null = current) => !!c?.global?.includes(id);
 /** Whether the server marks this gift "Yakında": greyed on its shelf with the word, and not sent. */
 export const isSoonGift = (id: string, c: LiveCatalog | null = current) => !!c?.soon?.includes(id);
+/** Sezonluk: the calendar event a gift is linked to (the gift panel's Sezonluk shelf), or null. */
+export const giftSeason = (id: string, c: LiveCatalog | null = current): Season | null => c?.seasons?.[id] ?? null;
 /** İlişki Hediyesi: the Kalp Seviyesi it needs (0: an ordinary gift). It goes only to the sender's partner. */
 export const giftRelLevel = (id: string, c: LiveCatalog | null = current) => c?.relGifts?.[id] ?? 0;
 

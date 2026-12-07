@@ -72,7 +72,7 @@ import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, sv
 import { FX_PATH } from './fx.mjs';
 import { keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, verifyUpload, writeStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
-import { seasonalOff } from './calendar.mjs';
+import { seasonOf, seasonalOff } from './calendar.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
 
 const positive = (v, d) => {
@@ -475,6 +475,8 @@ export function shopCatalog(s, { free = false } = {}) {
         ...(x.enabled && !oldFree && !seasonalOff('shop', x.sku) ? {} : { off: true }),
         // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
         ...(x.soon ? { soon: true } : {}),
+        // Sezonluk: the event it waits or sells under; the app shows it in Mağaza › Sezonluk (an older app in its kind).
+        ...(seasonOf('shop', x.sku) ? { season: seasonOf('shop', x.sku) } : {}),
         ...(x.kind === 'frame' && x.art
           ? {
               art: {

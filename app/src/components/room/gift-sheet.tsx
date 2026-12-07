@@ -13,7 +13,7 @@
 // sheet opens; the server takes the gifts out when it sends them. The demo keeps its sample stock on this phone.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,7 +26,8 @@ import { sheetClosed } from '@/lib/closed-sheet';
 import { bagCounts, bagLabel, bagNeed as needOf, bagShort as shortOf } from '@/lib/backpack';
 import { pressHaptic, tapHaptic } from '@/lib/haptics';
 import { showAlert } from '@/lib/alert';
-import { bagGifts, giftMarkOf, giftRelLevel, isGlobalGift, isSoonGift, roomGiftShelf, useLiveCatalog, type LiveCatalog } from '@/lib/live/catalog-live';
+import { bagGifts, giftMarkOf, giftRelLevel, giftSeason, isGlobalGift, isSoonGift, roomGiftShelf, useLiveCatalog, type LiveCatalog } from '@/lib/live/catalog-live';
+import { bySeason } from '@/lib/season-core';
 import { liveMode } from '@/lib/live';
 import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
 import { useApp } from '@/store';
@@ -42,13 +43,16 @@ import { UiIcon } from '@/components/UiIcon';
 import { useCouple } from '@/lib/live/relationships';
 import { useSteady } from '@/lib/use-steady';
 
-type Shelf = GiftCat | 'fav' | 'bag' | 'global';
+type Shelf = GiftCat | 'fav' | 'bag' | 'global' | 'season';
 type PriceSort = 'default' | 'asc' | 'desc';
 
 const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMap }[] = [
   // Global first, the sheet still opens on Popüler (owners, 3 Dec 2026).
   { key: 'global', label: 'Global', icon: 'globe' },
   { key: 'hot', label: 'Popüler' },
+  // Sezonluk (owner, 8 Dec 2026): the burç seasons' and special days' gifts, grouped by the event (lib/season-core);
+  // shown once a gift is linked to one.
+  { key: 'season', label: 'Sezonluk', icon: 'calendar' },
   { key: 'couple', label: 'Çift' },
   { key: 'family', label: 'Aile ve Dost' },
   // Muzip (the owners' name, 20 Nov 2026; Kutlama before): the id stays, an older app keeps its own name.
@@ -65,6 +69,7 @@ const CATEGORY_SHELVES = new Set<Shelf>(['hot', 'couple', 'family', 'gameplay', 
 /** One neutral line that explains the shelf; no countdowns, no "spend more" nudges. */
 const SHELF_NOTE: Record<Shelf, string> = {
   hot: 'En çok gönderilen hediyeler.',
+  season: 'Burç sezonlarının ve özel günlerin hediyeleri; her biri kendi döneminde gönderilir.',
   // While gifts here leave a profile mark (Kaka Şakası, Terlik Geldi!), the note says so instead (lib/live/marks-live marksShelfNote).
   gameplay: 'Atılan hediye alıcının koltuğuna düşer. Fiyat sabit, sürpriz ödül yok.',
   couple: 'Sevdiğine özel hediyeler.',
@@ -121,7 +126,13 @@ class ShelfSwipe {
 function shelfGifts(shown: Gift[], shelf: Shelf, sort: PriceSort, favs: Set<string>, bag: Record<string, number>, inBag: Gift[], catalog: LiveCatalog | null) {
   if (shelf === 'fav') return shown.filter((g) => favs.has(g.id));
   if (shelf === 'bag') return inBag.filter((g) => (bag[g.id] ?? 0) > 0);
-  const list = shown.filter((g) => (shelf === 'global' ? isGlobalGift(g.id, catalog) : (g.cat ?? 'hot') === shelf));
+  // Sezonluk: every seasonal gift, by its event; a seasonal gift isn't on its own shelf too.
+  if (shelf === 'season') {
+    const groups = bySeason(shown, (g) => giftSeason(g.id, catalog));
+    if (sort !== 'default') groups.forEach((x) => x.items.sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price)));
+    return groups.flatMap((x) => x.items);
+  }
+  const list = shown.filter((g) => (shelf === 'global' ? isGlobalGift(g.id, catalog) : (g.cat ?? 'hot') === shelf && !giftSeason(g.id, catalog)));
   if (sort !== 'default') list.sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price));
   return list;
 }
@@ -248,7 +259,11 @@ export function GiftSheet({
 
   // The shelves in sight (one with no gift on it isn't shown), in their order.
   const shelvesShown = SHELVES.filter((s) =>
-    s.key === 'global' ? shown.some((g) => isGlobalGift(g.id, catalog)) : !CATEGORY_SHELVES.has(s.key) || shown.some((g) => (g.cat ?? 'hot') === s.key),
+    s.key === 'global'
+      ? shown.some((g) => isGlobalGift(g.id, catalog))
+      : s.key === 'season'
+        ? shown.some((g) => giftSeason(g.id, catalog))
+        : !CATEGORY_SHELVES.has(s.key) || shown.some((g) => (g.cat ?? 'hot') === s.key && !giftSeason(g.id, catalog)),
   );
   // The picked shelf's tab is kept in sight in its bar (after a swipe, it may be one off the screen).
   const shelfBarRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -513,9 +528,15 @@ export function GiftSheet({
                       : 'Çantan boş.'}
             </Text>
           ) : (
-            list.map((it) => (
+            list.map((it, i) => (
+              <Fragment key={it.id}>
+              {/* Sezonluk: the event's name over its first gift (Koç Burcu, Yılbaşı …). */}
+              {shelf === 'season' && giftSeason(it.id, catalog)?.key !== (i > 0 ? giftSeason(list[i - 1].id, catalog)?.key : undefined) && (
+                <Text style={[g.seasonHead, i === 0 && { paddingTop: 0 }]} numberOfLines={1}>
+                  {giftSeason(it.id, catalog)?.name}
+                </Text>
+              )}
               <GiftTile
-                key={it.id}
                 gift={it}
                 selected={sel.id === it.id && sel.bag === (shelf === 'bag')}
                 favorite={favs.has(it.id)}
@@ -527,6 +548,7 @@ export function GiftSheet({
                 onPick={pickTile}
                 onFav={favTile}
               />
+              </Fragment>
             ))
           )}
           </View>
@@ -795,6 +817,7 @@ const g = StyleSheet.create({
   gridFill: { flex: 1, minHeight: 0 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.sm, paddingBottom: space.sm },
   shelfNote: { width: '100%', paddingHorizontal: space.sm, paddingBottom: 6 },
+  seasonHead: { width: '100%', paddingHorizontal: space.sm, paddingTop: 10, paddingBottom: 4, color: '#fff', fontWeight: '800', fontSize: 13 },
   tileWrap: { width: '25%', padding: 3 },
   // One height for every tile: art, two lines kept for the name, and the price on the same line across a row.
   tile: { height: 108, alignItems: 'center', paddingTop: 4, paddingBottom: 3, paddingHorizontal: 2, borderRadius: radius.md, borderWidth: 2, borderColor: 'transparent', backgroundColor: 'rgba(255,255,255,0.03)' },

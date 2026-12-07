@@ -36,7 +36,7 @@ const nowMs = () => Date.now();
 
 // --- The table, in memory -----------------------------------------------------------------------------------------
 
-let snap = { rev: 0, flips: 0, events: new Map(), byItem: new Map() };
+let snap = { rev: 0, flips: 0, events: new Map(), byItem: new Map(), place: new Map() };
 const PUBLISHED = new Set(['ready', 'paused', 'archived']);
 
 const evOf = (r) => ({
@@ -74,15 +74,23 @@ export async function refreshCalendar(q = db) {
   const events = new Map(e.rows.map((r) => [String(r.id), evOf(r)]));
   for (const r of d.rows) events.get(String(r.event_id))?.dates.set(r.year, { startsOn: r.starts_on, days: r.days, source: r.source, verified: r.verified });
   const byItem = new Map();
+  const place = new Map();
   for (const r of i.rows) {
     const ev = events.get(String(r.event_id));
     if (!ev) continue;
     ev.items.push({ kind: r.item_kind, id: r.item_id });
+    // Sezonluk (owner, 8 Dec 2026): an item linked to an event, a draft's too, is shown under the app's Sezonluk place,
+    // with the event's name; the highest priority event when it is in several. An archived one no longer places it.
+    if (ev.status !== 'archived') {
+      const k = `${r.item_kind}:${r.item_id}`;
+      const was = place.get(k);
+      if (!was || ev.priority > was.priority) place.set(k, ev);
+    }
     if (!PUBLISHED.has(ev.status)) continue;
     const k = `${r.item_kind}:${r.item_id}`;
     byItem.set(k, [...(byItem.get(k) ?? []), ev]);
   }
-  snap = { rev, flips: Math.max(flips, snap.flips), events, byItem };
+  snap = { rev, flips: Math.max(flips, snap.flips), events, byItem, place };
   return snap;
 }
 
@@ -95,6 +103,14 @@ const saleOpen = (ev, now) => ev.status === 'ready' && openOccurrence(ev, now, '
 export function seasonalOff(kind, id, now = nowMs()) {
   const evs = snap.byItem.get(`${kind}:${id}`);
   return evs ? !evs.some((ev) => saleOpen(ev, now)) : false;
+}
+/**
+ * Where the app shows an item: under Sezonluk, in its event's group, when it is linked to an event that isn't archived
+ * (drafts too, so a season's items can wait there as Yakında). → { key, name } or null. An older app ignores it.
+ */
+export function seasonOf(kind, id) {
+  const ev = snap.place.get(`${kind}:${id}`);
+  return ev ? { key: ev.key ?? `e${ev.id}`, name: ev.name } : null;
 }
 /** Added to the catalog's and /api/config's version: grows with every change here and every season opening or closing. */
 export const calendarRev = () => snap.rev + snap.flips;
