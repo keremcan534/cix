@@ -123,7 +123,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 Ayrıntı: [`AILE_FAZ1.md`](AILE_FAZ1.md).
 
-- **Aile kurmak:** koşullar ekranda (seviye 5, hesap 7 gün, ceza yok), 5.000 jeton; ad, etiket, slogan, kategori, dil, arma ve renk.
+- **Aile kurmak:** koşullar ekranda (Cömertlik Lv.10 (6 Aralık 2026'dan; Yankı sayılmaz), hesap 7 gün, ceza yok), 5.000 jeton; ad, etiket, slogan, kategori, dil, arma ve renk.
 - **Katılmak:** herkese açık, başvuruyla (notla), yalnız davetle, geçici kapalı; ailenin kendi koşulları; davet kodu; ayrılınca 24 saat bekleme.
 - **Rütbeler:** Aile Reisi, Reis Yardımcısı (2), Aile Yöneticisi (5), Kıdemli Üye, Aile Üyesi; herkes kendi altındakine karar verir.
 - **Reislik:** devir yeni reisin kabulüyle; reis devretmeden ayrılamaz; dağıtma 72 saat sonra, vazgeçilebilir.

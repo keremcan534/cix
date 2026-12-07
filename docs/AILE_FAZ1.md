@@ -6,8 +6,8 @@ Sahiplerin "Master Family System v1.0" şartnamesinin ilk uygulama fazı. Plan v
 
 ## Ne değişti
 
-**Aile kurmak.** Kurmadan önce koşullar ekranda kişinin kendi durumuyla görünür: Cömertlik ya da Yankı seviyesinden
-yüksek olanı en az 5, hesap en az 7 günlük, aktif susturma ya da ban yok, başka ailede değil, ayrıldıktan sonraki
+**Aile kurmak.** Kurmadan önce koşullar ekranda kişinin kendi durumuyla görünür: Cömertlik seviyesi en az 10 (6 Aralık 2026'dan,
+oda açmadaki gibi; Yankı sayılmaz, Canlı ayarlar › Aile), hesap en az 7 günlük, aktif susturma ya da ban yok, başka ailede değil, ayrıldıktan sonraki
 bekleme bitmiş. Ücret 5.000 jeton. Kurarken ad, kısa etiket, slogan, kategori, dil, arma (uygulamanın 3B
 ikonlarından 12 tane), renk (8 tane) ve kimlerin katılabileceği seçilir. Yönetimin panelden kurduğu aile ücretsizdir ve
 koşul aranmaz. Cevabı kaybolan kurma isteği uygulamadan yeniden gelirse kurulan aile döner: ücret bir kez alınır, ikinci
