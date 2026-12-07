@@ -218,7 +218,9 @@ export const SHOP_LIMITS = Object.freeze({
   sparkServePx: 512,
   sparkServeBytes: 512 * 1024,
   waveStyles: WAVE_STYLES,
-  itemsMax: 200,
+  // The panel's own items (built-in ones don't count). 200 until 8 Dec 2026, when the special days' 22 frames and 22
+  // bubbles came on top of the burç seasons' (owners' Sezonluk).
+  itemsMax: 500,
 });
 const OWN_ID = /^s[febwc][0-9]{1,9}$/;
 /** The app's seat colors as the shop's items: kept for good unless the panel gives them days, the default free. */
