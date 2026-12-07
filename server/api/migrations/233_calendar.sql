@@ -101,3 +101,20 @@ INSERT INTO calendar_events (key, category, name, model, rule, profile, notify) 
   ('berat', 'dini', 'Berat Kandili', 'yearly', '{"days":1}', 'religious', false),
   ('kadir', 'dini', 'Kadir Gecesi', 'yearly', '{"days":1}', 'religious', false),
   ('mevlid', 'dini', 'Mevlid Kandili', 'yearly', '{"days":1}', 'religious', false);
+
+-- The religious days' verified dates (Diyanet İşleri Başkanlığı, Vakit Hesaplama › Dini Günler, read 8 Dec 2026:
+-- dinigunler.php?yil=2026, icerik.php?icerik=154 for 2027, icerik=185 for 2028). A kandil is the night of the listed
+-- day (2028's table writes it "11/12 Ocak": the first). Ramazan Ayı runs from its first day to the eve of the bayram.
+INSERT INTO calendar_dates (event_id, year, starts_on, days, source, verified)
+SELECT e.id, d.year, d.starts_on::date, d.days, 'Diyanet Dini Günler ' || d.year || ' (vakithesaplama.diyanet.gov.tr)', true
+  FROM (VALUES
+    ('regaip', 2026, '2026-12-10', 1), ('regaip', 2027, '2027-12-02', 1), ('regaip', 2028, '2028-11-23', 1),
+    ('mirac', 2027, '2027-01-04', 1), ('mirac', 2028, '2028-12-13', 1),
+    ('berat', 2027, '2027-01-22', 1), ('berat', 2028, '2028-01-11', 1),
+    ('ramazan-ayi', 2027, '2027-02-08', 29), ('ramazan-ayi', 2028, '2028-01-28', 29),
+    ('kadir', 2027, '2027-03-05', 1), ('kadir', 2028, '2028-02-22', 1),
+    ('ramazan-bayrami', 2027, '2027-03-09', 3), ('ramazan-bayrami', 2028, '2028-02-26', 3),
+    ('kurban-bayrami', 2027, '2027-05-16', 4), ('kurban-bayrami', 2028, '2028-05-05', 4),
+    ('mevlid', 2027, '2027-08-13', 1), ('mevlid', 2028, '2028-08-02', 1)
+  ) AS d (key, year, starts_on, days)
+  JOIN calendar_events e ON e.key = d.key;

@@ -58,9 +58,13 @@ describe('Takvim ve Özel Günler', () => {
     // The picker's choices: gifts without the bond gifts, shop items and emoji packs.
     assert.ok(l.choices.gifts.some((g) => g.id === GIFT) && !l.choices.gifts.some((g) => g.id.startsWith('bag-')));
     assert.ok(l.choices.shop.some((x) => x.id === SKU) && l.choices.shop.some((x) => x.kind === 'sticker'));
+    // The religious days come with Diyanet's verified dates (2026–2028): no date problem, a day ahead.
     const dini = l.events.find((e) => e.key === 'ramazan-bayrami');
-    assert.deepEqual([dini.profile, dini.notify, dini.occurrence], ['religious', false, null]);
-    assert.ok(dini.problems.some((p) => /doğrulanmış tarihi/.test(p)));
+    assert.deepEqual([dini.profile, dini.notify], ['religious', false]);
+    assert.ok(dini.occurrence, 'Diyanet tarihi');
+    assert.ok(!dini.problems.some((p) => /doğrulanmış tarihi/.test(p)));
+    const seeded = await h.sql.query("SELECT e.key, d.year, d.starts_on::text AS day, d.verified FROM calendar_dates d JOIN calendar_events e ON e.id = d.event_id WHERE e.key IN ('regaip', 'ramazan-bayrami') ORDER BY 1, 2");
+    assert.deepEqual(seeded.rows.map((r) => `${r.key} ${r.day} ${r.verified}`), ['ramazan-bayrami 2027-03-09 true', 'ramazan-bayrami 2028-02-26 true', 'regaip 2026-12-10 true', 'regaip 2027-12-02 true', 'regaip 2028-11-23 true']);
     assert.equal(l.events.find((e) => e.key === '10-kasim').profile, 'commemoration');
     // The app's current season is there, with what runs now (nothing ready yet).
     const pub = await ok(call('GET', '/api/calendar', null, user.session), 'uygulama');
@@ -90,6 +94,8 @@ describe('Takvim ve Özel Günler', () => {
     await no(save({ category: 'kampanya', name: 'Bozuk', model: 'nth', rule: { month: 5, weekday: 9, nth: 2 } }), 400, /haftanın günü/);
     // A yearly day: an unverified record doesn't make it ready, a verified one does.
     const bayram = l.events.find((e) => e.key === 'ramazan-bayrami');
+    // Without its seeded dates, as a day no one has checked yet.
+    await h.sql.query('DELETE FROM calendar_dates WHERE event_id = $1', [bayram.id]);
     await ok(items(bayram.id, [{ kind: 'gift', id: 'g5' }]), 'bayram hediyesi');
     const year = trYear(Date.now()) + 1;
     const dates = (verified) => call('POST', '/api/admin/calendar/dates', { rows: [{ event: 'ramazan-bayrami', year, startsOn: `${year}-03-10`, days: 3, source: 'Diyanet dinî günler tablosu', verified }] }, admin.session);
