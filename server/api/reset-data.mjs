@@ -26,6 +26,7 @@ export const KEEP = {
   level_settings: 'Seviye ayarları',
   agency_settings: 'agency rules set by staff',
   agency_penalty_types: 'Ajans ceza türleri set by staff',
+  streamer_penalty_types: 'Yayıncı ceza türleri set by staff',
   custom_gifts: 'the gift catalog',
   emoji_packs: 'the emoji panel',
   emoji_stickers: 'the emoji panel',
@@ -132,7 +133,7 @@ export async function resetData(c) {
     // still pointed at one of these would stop it here rather than be emptied with it.
     if (wipe.length) await c.query(`TRUNCATE ${wipe.map(q).join(', ')} CONTINUE IDENTITY`);
     await c.query(`DELETE FROM users WHERE id <> $1`, [KEPT_ACCOUNT]);
-    await c.query(`UPDATE users SET coins = 0, diamonds = 0, game_coins = 0, svip_xp = 0, room_xp = 0 WHERE id = $1`, [KEPT_ACCOUNT]);
+    await c.query(`UPDATE users SET coins = 0, diamonds = 0, fine_debt = 0, game_coins = 0, svip_xp = 0, room_xp = 0 WHERE id = $1`, [KEPT_ACCOUNT]);
     // The hourly money check watches every row again (the test server's past, which it skipped, is gone).
     if (have.has('money_check_from')) await c.query(`UPDATE money_check_from SET ledger_id = 0, window_from = NULL, full_at = NULL`);
     if (have.has('finance_sync')) await c.query(`UPDATE finance_sync SET last_error = NULL, usage_error = NULL`);

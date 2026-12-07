@@ -4,7 +4,7 @@
 // transfers and independence with transition commission, roles, BD, appeals, reports, background jobs.
 // Each route checks one platform permission (PLATFORM_PERMS in agency-lib.mjs); users.role = admin holds all.
 //
-//   GET  /api/admin/agency/tree | overview | list | settings | performance | payouts | transfers | reclaims | penalties
+//   GET  /api/admin/agency/tree | overview | list | settings | performance | payouts | transfers | moves | reclaims | penalties
 //        | penalty-types | audit
 //        | roles | staff | appeals | report | bd-report
 //   POST /api/admin/agency/create | decide | status | rate | tier | parent | assign | settings
@@ -1346,9 +1346,42 @@ export const agencyAdminRoutes = {
   async 'GET /api/admin/agency/transfers'(req, url) {
     await center(db, req, 'agencies.transfers');
     const st = url.searchParams.get('status') ?? 'pending';
-    const r = await db.query('SELECT * FROM agency_transfers WHERE status = $1 ORDER BY id DESC LIMIT 200', [st]);
+    // 'all' (the panel's Tümü, 5 Dec 2026): every request, newest first.
+    const r = st === 'all' ? await db.query('SELECT * FROM agency_transfers ORDER BY id DESC LIMIT 200') : await db.query('SELECT * FROM agency_transfers WHERE status = $1 ORDER BY id DESC LIMIT 200', [st]);
     const names = await namesFor(db, r.rows);
     return { transfers: r.rows.map((t) => transferView(t, names)) };
+  },
+
+  /**
+   * The moves the centre made itself, which are no transfer request (owners, 5 Dec 2026: "yayıncıların transferini
+   * göremedim"): Yayıncı bağla / ajanstan çıkar (streamer.assign) and Yayıncıyı geri al (streamer.reclaim), newest 200.
+   */
+  async 'GET /api/admin/agency/moves'(req) {
+    await center(db, req, 'agencies.transfers');
+    const r = await db.query(
+      `SELECT x.id, x.action, x.created_at, x.reason, x.before->>'agency' AS from_id, x.after->>'agency' AS to_id,
+              s.name AS streamer_name, s.public_no, f.name AS from_name, f.code AS from_code, t.name AS to_name, t.code AS to_code, u.name AS by_name
+         FROM agency_audit x
+         LEFT JOIN users s ON s.id::text = x.target_id
+         LEFT JOIN agencies f ON f.id::text = x.before->>'agency'
+         LEFT JOIN agencies t ON t.id::text = x.after->>'agency'
+         LEFT JOIN users u ON u.id = x.actor_id
+        WHERE x.action IN ('streamer.assign', 'streamer.reclaim') AND x.result = 'ok'
+        ORDER BY x.id DESC LIMIT 200`,
+    );
+    return {
+      moves: r.rows.map((m) => ({
+        id: Number(m.id),
+        kind: m.action === 'streamer.reclaim' ? 'reclaim' : 'assign',
+        at: m.created_at,
+        streamerName: m.streamer_name ?? null,
+        streamerNo: m.public_no ?? null,
+        from: m.from_id ? { id: m.from_id, name: m.from_name ?? null, code: m.from_code ?? null } : null,
+        to: m.to_id ? { id: m.to_id, name: m.to_name ?? null, code: m.to_code ?? null } : null,
+        reason: m.reason,
+        by: m.by_name ?? null,
+      })),
+    };
   },
 
   async 'POST /api/admin/agency/transfers/decide'(req) {

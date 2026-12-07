@@ -324,6 +324,7 @@ export async function exportOf(c, uid) {
       'SELECT o.name AS room_owner, w.text, w.enabled, w.updated_at FROM rank_room_welcomes w JOIN users o ON o.id = w.owner_id WHERE w.author_id = $1 ORDER BY w.updated_at',
       (x) => ({ roomOwner: x.room_owner, text: x.text, enabled: x.enabled, at: x.updated_at }),
     ),
+    streamerPenalties: many('SELECT type_name, diamonds, taken, reason, created_at, cancelled_at, cancel_reason, debt_dropped, returned FROM streamer_penalties WHERE user_id = $1 ORDER BY id', (x) => ({ type: x.type_name, diamonds: Number(x.diamonds), taken: Number(x.taken), reason: x.reason, at: x.created_at, cancelledAt: x.cancelled_at, cancelReason: x.cancel_reason, debtDropped: x.debt_dropped === null ? null : Number(x.debt_dropped), returned: x.returned === null ? null : Number(x.returned) })),
     rankSuspensions: many('SELECT reason, created_at, lifted_at, lift_reason FROM rank_suspensions WHERE user_id = $1 ORDER BY id', (x) => ({ reason: x.reason, at: x.created_at, liftedAt: x.lifted_at, liftReason: x.lift_reason })),
     paidOneOnOne: many(
       `SELECT p.kind, p.coins, p.payer, p.earner, p.created_at, o.id AS other, o.name AS other_name

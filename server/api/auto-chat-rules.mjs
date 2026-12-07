@@ -60,6 +60,8 @@ export const NOTICE_LABEL = {
   streamer_rights: 'Yayıncılık ve para çekme hakkı (aile liderliği)',
   // Every new withdrawal request, to its owner (withdraw.mjs): a stolen session can't cash out unseen.
   withdrawal: 'Para çekme talebi (güvenlik bildirimi)',
+  // A streamer's fine and its cancel (streamer-penalty.mjs).
+  penalty: 'Yayıncı cezası ve iptali',
 };
 
 /**
