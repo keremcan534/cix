@@ -3,14 +3,14 @@
 // wallet.mjs charmPointsOf: every gate and level shown); coins, SVIP, rank and room XP are filled on GET /api/me
 // (index.mjs fillTestAdmin). Rankings read their own sums and stay as they are. TEST_ADMIN_MAX=0 turns it off (the
 // tests' default, test/harness.mjs). Off in production, where ALLOW_TEST_TOPUP is 0.
-import { env } from './core.mjs';
+import { anyId, env, idsValue } from './core.mjs';
 
 export const TEST_ADMIN = env.ALLOW_TEST_TOPUP === '1' && env.TEST_ADMIN_MAX !== '0';
 
 /** Which of `ids` are admin accounts, on the test server only (otherwise none, without a query). */
 export async function testAdminsOf(c, ids) {
   if (!TEST_ADMIN || !ids.length) return new Set();
-  const r = await c.query("SELECT id FROM users WHERE id = ANY($1::uuid[]) AND role = 'admin'", [ids]);
+  const r = await c.query(`SELECT id FROM users WHERE ${anyId('id', 1, ids)} AND role = 'admin'`, [idsValue(ids)]);
   return new Set(r.rows.map((x) => x.id));
 }
 

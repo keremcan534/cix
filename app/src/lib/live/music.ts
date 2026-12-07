@@ -58,6 +58,16 @@ export function nowPlaying(m: RoomMusic | null, now: number) {
 }
 export type NowPlaying = NonNullable<ReturnType<typeof nowPlaying>>;
 
+/**
+ * When the room's player reads the clock again (ms): just after the track ends, else within 10 s (the player is put
+ * back on the room's point then). Never each second: every read draws the whole room again, and the music bar and the
+ * sheet count the seconds themselves.
+ */
+export function clockReadIn(np: NowPlaying | null) {
+  const left = np && !np.paused ? (np.track.seconds - np.position) * 1000 : Infinity;
+  return Math.max(250, Math.min(10_000, left + 60));
+}
+
 /** The repeat button: off → all → one → off. */
 export const nextRepeat = (r: MusicRepeat): MusicRepeat => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off');
 export const REPEAT_LABEL: Record<MusicRepeat, string> = { off: 'Tekrar kapalı', all: 'Liste tekrarlanıyor', one: 'Parça tekrarlanıyor' };

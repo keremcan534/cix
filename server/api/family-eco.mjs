@@ -154,7 +154,8 @@ export const recountMonumentDays = () => {
 /**
  * The month's Anıt points of every family, in one statement, written in one upsert; only the families whose stage
  * went up are then rewarded one by one. Faz 6: 10.000 families cost one pass, not 10.000 transactions a minute
- * (docs/AILE_FAZ6.md).
+ * (docs/AILE_FAZ6.md). The stage is written with its rewards, in that family's transaction: a reward that fails (or a
+ * restart between the two) leaves the stage where it was, so the next count finds it again and nothing is lost.
  */
 async function monumentCount(stages) {
   const now = (await db.query(`SELECT ${MONTH} AS m, ${TODAY} AS d`)).rows[0];
@@ -177,23 +178,27 @@ async function monumentCount(stages) {
     await db.query(
       `WITH ${pointsOf('$2::date', '($2::date + 1)')},
             old AS (SELECT family_id, stage, base FROM family_monuments WHERE season = $1::date),
-            al AS (SELECT COALESCE(old.family_id, tot.family_id) AS family_id, COALESCE(old.base, 0) + COALESCE(tot.points, 0) AS points
+            al AS (SELECT COALESCE(old.family_id, tot.family_id) AS family_id, COALESCE(old.base, 0) + COALESCE(tot.points, 0) AS points, COALESCE(old.stage, 0) AS was
                       FROM old FULL JOIN tot ON tot.family_id = old.family_id),
-            st AS (SELECT family_id, points, (SELECT count(*) FROM unnest($3::bigint[]) g WHERE g <= points)::int AS stage FROM al),
+            st AS (SELECT family_id, points, was, (SELECT count(*) FROM unnest($3::bigint[]) g WHERE g <= points)::int AS stage FROM al),
             w AS (INSERT INTO family_monuments (family_id, season, points, stage, base, base_day)
-                  SELECT family_id, $1::date, points, stage, 0, $2::date FROM st
-                  ON CONFLICT (family_id, season) DO UPDATE SET points = EXCLUDED.points, stage = GREATEST(family_monuments.stage, EXCLUDED.stage), updated_at = now()
-                  WHERE family_monuments.points IS DISTINCT FROM EXCLUDED.points OR family_monuments.stage < EXCLUDED.stage RETURNING family_id, stage)
-       SELECT w.family_id, COALESCE(old.stage, 0) AS before, w.stage FROM w LEFT JOIN old ON old.family_id = w.family_id WHERE w.stage > COALESCE(old.stage, 0)`,
+                  SELECT family_id, $1::date, points, 0, 0, $2::date FROM st
+                  ON CONFLICT (family_id, season) DO UPDATE SET points = EXCLUDED.points, updated_at = now()
+                  WHERE family_monuments.points IS DISTINCT FROM EXCLUDED.points)
+       SELECT family_id, stage FROM st WHERE stage > was`,
       [season, today, goals],
     )
   ).rows;
+  // One family's failure is logged and doesn't stop the others; its stage stays, so the next count tries it again.
   for (const x of up)
     await tx(async (c) => {
       const fid = Number(x.family_id);
-      for (let n = Number(x.before) + 1; n <= x.stage; n++) {
+      // Locked and read again: the stage the rewards stopped at.
+      const at = (await c.query('SELECT stage FROM family_monuments WHERE family_id = $1 AND season = $2 FOR UPDATE', [fid, season])).rows[0];
+      if (!at) return;
+      for (let n = at.stage + 1; n <= x.stage; n++) {
         const st = stages[n - 1];
-        await c.query('UPDATE family_monuments SET reached = reached || jsonb_build_object($3::text, now()) WHERE family_id = $1 AND season = $2', [fid, season, String(n)]);
+        await c.query('UPDATE family_monuments SET stage = GREATEST(stage, $3::int), reached = reached || jsonb_build_object($4::text, now()) WHERE family_id = $1 AND season = $2', [fid, season, n, String(n)]);
         // Each stage once (its source): a count that runs twice gives nothing twice.
         if (!(await c.query("SELECT 1 FROM family_score_events WHERE family_id = $1 AND user_id IS NULL AND source = $2", [fid, `monument:${season}:${n}`])).rowCount) {
           await write(c, { fid, metric: 'monument', source: `monument:${season}:${n}`, axp: st.axp, abp: st.abp, reason: `Birlik Anıtı: ${st.name}` });
@@ -201,7 +206,7 @@ async function monumentCount(stages) {
           await systemSay(c, fid, n === 5 ? '🏛️ Birlik Anıtı tamamlandı! Bu ay hep birlikte başardık.' : `🏛️ Birlik Anıtı’nda “${st.name}” aşaması tamamlandı!`, 'monument');
         }
       }
-    });
+    }).catch((e) => console.error('family monument', x.family_id, e.message));
 }
 
 // --- Routes -----------------------------------------------------------------------------------------------------------

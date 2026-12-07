@@ -18,8 +18,10 @@ export type DanceLightsProps = {
   level: number;
   /** The song's beat now, moving on the UI thread. */
   beat: SharedValue<number>;
-  /** A number that grows by one when the level rises: the lights burst. */
+  /** The floor's rise to burst for (0: none; lib/dance-core riseToShow): the lights burst when it comes. */
   burst: number;
+  /** The lights burst for this rise (the floor then gives 0, so lights put up again don't burst again). */
+  onBurst: (n: number) => void;
   /** The phone can't keep up with the lights: the floor draws without them. */
   onSlow: () => void;
 };

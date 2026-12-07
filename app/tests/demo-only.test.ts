@@ -58,6 +58,9 @@ test('ekranlar ve mağaza bu kararları kullanır', () => {
     assert.ok(at > 0, fn);
     const body = store.slice(at, store.indexOf('spend(', at));
     assert.match(body, /purchaseBlock\(\)/, `${fn} satın almadan önce bekler`);
+    // Mağaza switched off: the server refuses the buy (features.mjs 'shop'), so nothing is taken here first.
+    assert.match(body, /shopBlock\(\) \?\? purchaseBlock\(\)/, `${fn} Mağaza kapalıyken başlamaz`);
   }
+  assert.match(store, /const shopBlock = \(\) => \(liveMode\(\) && featureOff\('shop'\) \? offMessage\('shop'\) : null\);/);
   assert.match(read('app/ajans/basvuru.tsx'), /if \(liveMode\(\)\) return <Redirect href="\/ajans\?basvuru=1" \/>;/);
 });

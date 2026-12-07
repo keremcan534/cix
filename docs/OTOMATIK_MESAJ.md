@@ -3,6 +3,7 @@
 Kaynak: *SimilarClub Birleşik Güncelleme Şartnamesi V2.0* (18 Kasım 2026). Sahiplerin kararları:
 
 - **Cevapsız ücretli mesaj:** yayıncı 5 dakika içinde cevap vermezse erkeğin ödediği jeton **erkeğe iade edilir**.
+  İade edilen ücret Cömertlik puanı bırakmaz (5 Aralık 2026); cevaplanan mesajın ücreti sayılır.
 - **Erkek adına ücretsiz sohbet başlangıcı:** **varsayılan açık**, kişi Mesajlar'dan kapatır.
 
 Kod: `server/api/message-holds.mjs`, `auto-chat.mjs`, `auto-chat-rules.mjs`, `system-notices.mjs`, `migrations/096_auto_chat.sql`.
@@ -19,7 +20,10 @@ Uygulama: `app/src/lib/live/auto-chat.ts`, `lib/auto-chat-core.ts`, `lib/msg-rew
 1. Erkek yayıncıya takipleşmeden yazınca mesaj ücreti (Canlı ayarlar › Mesaj ücreti, 12 jeton) **hemen alınır** ve bekletilir. Ücret hangi jeton partisinden geldiyse orada kayıtlı kalır.
 2. Süre, mesaj **sunucuya ulaşınca** başlar ve sunucunun saatiyle sayılır. Telefonun saati bir şey değiştirmez.
 3. Yayıncı süre içinde **geçerli cevap** verirse jeton yayıncının elması olur, bugünkü gibi: kilit süresi, kalp puanı, Gelir, ajans komisyonu.
-   - Geçerli cevap: kendi yazdığı en az 2 karakterlik mesaj, fotoğraf ya da hazır cevap.
+   - Geçerli cevap: kendi yazdığı en az 4 karakterlik mesaj (Canlı ayarlar › Geçerli cevap en az karakter), fotoğraf
+     ya da hazır cevap. Emoji de karakterdir: "😍🌹" 2 karakter sayılır, cevap olmaz; "😍🌹🙏💐" 4 karakter, olur.
+     (5 Aralık 2026'ya kadar bir emoji bazen 2 karakter sayılıyordu: aynı cevap bir yolda elmas, öbüründe iade
+     getirebiliyordu.)
    - Otomatik mesaj cevap sayılmaz.
 4. Süre dolarsa jeton **erkeğe, aynı partilere** geri döner. Sonradan gelen cevap o mesaj için ödül getirmez ama performansa "geç cevap" diye yazılır.
 5. **Süre sınırı:** son saniyede yazılan cevabın ağda gecikmesi için 10 saniye pay var. Süre + pay içinde sunucuya ulaşan cevap zamanında sayılır.
@@ -107,12 +111,16 @@ Otomatik mesaj karşı tarafta **"Otomatik mesaj"** etiketiyle görünür. Erke�
 
 | Durum | Yazı |
 |---|---|
-| Süre işliyor | 💎 +240 Elmas · 04:35 kaldı · 5 dakika içinde yanıtla ve kazan. |
+| Süre işliyor | 💎 +240 Elmas · 04:35 kaldı · Süre dolmadan yanıtla ve kazan. |
 | Cevap verildi, sunucu sonuçlandırıyor | Ödül doğrulanıyor. |
 | Kazanıldı (elmas hesaba geçince) | 💎 +240 kazanıldı. |
 | Süre doldu | Ödül süresi doldu. |
 
 - Geri sayım sunucunun saatiyle akar.
+- Yazıda sabit bir dakika yok: cevap süresi Canlı ayarlar'dan değişir ve her mesaj gönderildiği andaki süreyi korur.
+  (5 Aralık 2026'ya kadar süre 10 dakika da olsa "5 dakika içinde yanıtla" yazıyordu.)
+- Geri sayım yalnız kendi satırını her saniye yeniler; sohbetin geri kalanı (bütün baloncuklar) her saniye yeniden
+  çizilmez. (5 Aralık 2026'ya kadar bekleyen ödül varken bütün sohbet saniyede bir baştan çiziliyordu.)
 - Erkek kendi mesajının altında yalnız kendi jetonunu görür: "cevap bekleniyor (gelmezse iade edilir)", "ödendi", "Cevap gelmedi · 12 jeton iade edildi". Yayıncının kazancını görmez.
 
 ## Mesaj Performansım ve ajans paneli

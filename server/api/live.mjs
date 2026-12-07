@@ -392,10 +392,47 @@ export async function voiceRoomsOf(uid) {
   return [...rooms];
 }
 
-/** Tells the phones in a server room to read the room again (level, mic count, layout). Best effort. */
-export function announceRoom(room) {
+/**
+ * ROOM_PACKET_MS (default 3000; 0: each one at once, as harness.mjs runs the tests): every phone in a room reads it
+ * again on a 'room' packet (the room, its events and its staff: about three requests each, docs/YUK_TESTI.md), so a
+ * room hears at most one per this window. A Patron koltuğu holder's combo was one per gift (each extends the sitting),
+ * up to 10 a second from one sender in a room of hundreds.
+ */
+const ROOM_GAP = (() => {
+  const n = Number(env.ROOM_PACKET_MS ?? 3000);
+  return Number.isFinite(n) && n >= 0 && n <= 60_000 ? n : 3000;
+})();
+/** Per room: when its last 'room' packet went, and the one waiting for the window's end (null: none). */
+const roomSent = new Map();
+
+function sendRoomPacket(room) {
   const data = Buffer.from(JSON.stringify({ type: 'room' })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData room', room, String(e).slice(0, 200)));
+}
+
+/**
+ * Tells the phones in a server room to read the room again (level, mic count, layout). The first in a while goes at
+ * once; those asked for within ROOM_GAP of it go as one more at the window's end, after all of them, so no change is
+ * left unread (the app's lib/live/pace coalesce does the same). Best effort.
+ */
+export function announceRoom(room) {
+  if (!ROOM_GAP) return sendRoomPacket(room);
+  const now = Date.now();
+  const s = roomSent.get(room);
+  if (s?.timer) return;
+  if (s && now - s.at < ROOM_GAP) {
+    s.timer = setTimeout(() => {
+      s.at = Date.now();
+      s.timer = null;
+      sendRoomPacket(room);
+    }, s.at + ROOM_GAP - now);
+    s.timer.unref();
+    return;
+  }
+  roomSent.set(room, { at: now, timer: null });
+  // Only rooms inside their window matter; the map stays small.
+  if (roomSent.size > 2_000) for (const [r, x] of roomSent) if (!x.timer && now - x.at >= ROOM_GAP) roomSent.delete(r);
+  sendRoomPacket(room);
 }
 /**
  * What the participant_joined and room_started webhooks enforce, done without them (when they don't reach us, or were
@@ -423,7 +460,15 @@ async function voiceSweep() {
   );
   for (const x of banned.rows) await removeFromVoice(x.room, x.identity);
   const gone = await db.query(`SELECT DISTINCT s.user_id::text AS identity FROM user_sanctions s WHERE s.sanction_type = 'account_ban' AND ${LIVE_SANCTION} AND s.start_at > now() - make_interval(secs => $1)`, [recent]);
-  for (const x of gone.rows) for (const n of [...live, ...calls.filter((c) => keep.has(c))]) await removeFromVoice(n, x.identity);
+  if (!gone.rowCount) return;
+  // Only where they are: one list of each open room's (and live call's) people, matched against all the recent bans.
+  // A removal for every ban in every room was bans × rooms calls a minute for the bans' first 25 minutes (a wave of 40
+  // bans with 300 rooms open: 12,000). A room LiveKit doesn't list gets every removal, as before.
+  const out = new Set(gone.rows.map((x) => x.identity));
+  for (const n of [...live, ...calls.filter((c) => keep.has(c))]) {
+    const people = await voiceParticipants(n).catch((e) => (console.error('livekit ListParticipants sweep', n, String(e).slice(0, 200)), null));
+    for (const identity of people ? people.map((p) => p.identity).filter((id) => out.has(id)) : out) await removeFromVoice(n, identity);
+  }
 }
 
 if (env.LIVEKIT_API_URL) {
@@ -433,9 +478,18 @@ if (env.LIVEKIT_API_URL) {
   const ms = Number.isFinite(every) && every >= 100 ? every : 10 * 60_000;
   setTimeout(run, Math.min(ms, 30_000)).unref();
   setInterval(run, ms).unref();
-  // VOICE_SWEEP_MS: closed rooms, ended calls and recent bans every minute (tests run it often).
+  // VOICE_SWEEP_MS: closed rooms, ended calls and recent bans every minute (tests run it often). One sweep at a time: a
+  // slow LiveKit (each call may wait 5 s) makes one outlast the interval, and the next would pile onto it.
   const sweepMs = Number(env.VOICE_SWEEP_MS);
-  setInterval(() => voiceSweep().catch((e) => console.error('voice sweep', String(e).slice(0, 200))), Number.isFinite(sweepMs) && sweepMs >= 100 ? sweepMs : 60_000).unref();
+  let sweeping = false;
+  const sweep = () => {
+    if (sweeping) return;
+    sweeping = true;
+    voiceSweep()
+      .catch((e) => console.error('voice sweep', String(e).slice(0, 200)))
+      .finally(() => (sweeping = false));
+  };
+  setInterval(sweep, Number.isFinite(sweepMs) && sweepMs >= 100 ? sweepMs : 60_000).unref();
 }
 
 /**

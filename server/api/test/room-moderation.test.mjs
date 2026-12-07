@@ -153,7 +153,9 @@ describe('Oda yönetimi', () => {
     const lkName = `oda-${room}`;
     assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'remove', user: admin.user.id }, member.session))[0], 403, 'üye yapamaz');
 
-    const [st, j] = await call('POST', '/api/rooms/seat', { room, action: 'move', user: member.user.id, seat: 3 }, admin.session);
+    // Onto a mic: the server reads who sits where first (the mic must be free), so the member is in the voice room.
+    inVoice = [{ identity: member.user.id, attributes: {} }];
+    const [st, j] = await call('POST', '/api/rooms/seat', { room, action: 'move', user: member.user.id, seat: 3 }, admin.session).finally(() => (inVoice = null));
     assert.equal(st, 200, j.error);
     assert.deepEqual(j, { done: true });
     const [moved] = callsOf('UpdateParticipant', from);
@@ -316,7 +318,9 @@ describe('Düzen ve mikrofon kuyruğu herkese oda bilgisiyle gider', () => {
     assert.deepEqual(lastMeta(from).queue, [a.user.id, b.user.id], 'yöneticiler eli hemen görür');
 
     assert.equal((await call('POST', '/api/rooms/queue', { room, action: 'approve', user: b.user.id, seat: 3 }, a.session))[0], 403, 'üye onaylayamaz');
-    const [as, aj] = await call('POST', '/api/rooms/queue', { room, action: 'approve', user: a.user.id, seat: 3 }, adm.session);
+    // Onto a mic: the server reads who sits where first (the mic must be free), so they are in the voice room.
+    inVoice = [{ identity: a.user.id, attributes: {} }, { identity: b.user.id, attributes: {} }];
+    const [as, aj] = await call('POST', '/api/rooms/queue', { room, action: 'approve', user: a.user.id, seat: 3 }, adm.session).finally(() => (inVoice = null));
     assert.equal(as, 200, aj.error);
     assert.deepEqual(aj.queue, [b.user.id]);
     assert.deepEqual(callsOf('UpdateParticipant', from).at(-1).body, { room: `oda-${room}`, identity: a.user.id, attributes: { seat: '3' } });

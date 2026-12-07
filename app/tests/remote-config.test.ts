@@ -4,7 +4,9 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { EMPTY_CONFIG, compareVersions, featureLabel, FEATURES, needsUpdate, offMessage, parseConfig, parseSignIn, parseVerify, parseVersion, routeGate, siteHost } from '@/lib/remote-config';
+import { EMPTY_CONFIG, compareVersions, featureLabel, FEATURES, needsUpdate, offFeatureOf, offMessage, parseConfig, parseSignIn, parseVerify, parseVersion, routeGate, siteHost } from '@/lib/remote-config';
+// Plain JavaScript module of the server; TypeScript reads it through allowJs.
+import * as registry from '../../server/api/live-registry.mjs';
 import { scrubBreadcrumb, scrubText, scrubUrl } from '@/lib/report-scrub';
 
 describe('Uzaktan ayar: sürüm karşılaştırma', () => {
@@ -91,7 +93,7 @@ describe('Uzaktan ayar: sunucu yanıtı', () => {
 describe('Uzaktan ayar: giriş ve doğrulama anahtarları', () => {
   test('anahtarlar alınır; yalnızca gerçek true açar', () => {
     const c = parseConfig({ signIn: { dev: false, google: true, email: true, phone: 'true' }, verify: { sms: 1, whatsapp: true } });
-    assert.deepEqual(c.signIn, { dev: false, google: true, email: true, phone: false });
+    assert.deepEqual(c.signIn, { dev: false, google: true, apple: false, email: true, phone: false });
     assert.deepEqual(c.verify, { sms: false, whatsapp: true });
   });
 
@@ -103,7 +105,8 @@ describe('Uzaktan ayar: giriş ve doğrulama anahtarları', () => {
   });
 
   test('eksik anahtar kapalı sayılır (yeni eklenen bir yöntem eski sunucuda görünmez)', () => {
-    assert.deepEqual(parseSignIn({ google: true }), { dev: false, google: true, email: false, phone: false });
+    assert.deepEqual(parseSignIn({ google: true }), { dev: false, google: true, apple: false, email: false, phone: false });
+    assert.deepEqual(parseSignIn({ apple: true, google: 'true' }), { dev: false, google: false, apple: true, email: false, phone: false });
     assert.deepEqual(parseVerify({}), { sms: false, whatsapp: false });
   });
 
@@ -141,6 +144,29 @@ describe('Uzaktan ayar: kapalı özelliğin ekranları', () => {
     assert.deepEqual(routeGate(off('exchange'), 'gelir/index'), { feature: 'exchange', mode: 'banner' });
     assert.deepEqual(routeGate(off('withdraw'), 'yayinci/cek'), { feature: 'withdraw', mode: 'banner' });
     assert.equal(routeGate(off('withdraw'), 'gelir/index'), null, 'Gelir ekranı para çekme kapalıyken de açık');
+  });
+});
+
+describe('Uzaktan ayar: Mağaza anahtarı ve sunucunun özellik listesi', () => {
+  const off = (...featuresOff: (typeof FEATURES)[number][]) => ({ ...EMPTY_CONFIG, featuresOff });
+
+  test('uygulama sunucunun kapatabildiği her özelliği tanır (Mağaza dahil)', () => {
+    assert.deepEqual([...FEATURES].sort(), [...(registry.FEATURES as string[])].sort());
+  });
+
+  test('Mağaza kapanınca (Acil durum da kapatır) liste okunur, Mağaza ekranında bildirim çıkar', () => {
+    assert.deepEqual(parseConfig({ featuresOff: ['shop', 'gifts'] }).featuresOff, ['shop', 'gifts']);
+    assert.equal(featureLabel('shop'), 'Mağaza');
+    assert.match(offMessage('shop'), /^Mağaza şu an geçici olarak kapalı/);
+    assert.deepEqual(routeGate(off('shop'), 'magaza'), { feature: 'shop', mode: 'banner' });
+    assert.equal(routeGate(off('gifts'), 'magaza'), null);
+  });
+
+  test('sunucunun kapalı özellik reddi (503 feature_off) uygulamanın cümlesini bulur; başka cevap bulmaz', () => {
+    assert.equal(offFeatureOf({ error: 'Bu özellik geçici olarak kapalı', code: 'feature_off', feature: 'shop' }), 'shop');
+    assert.equal(offFeatureOf({ error: 'Bu özellik geçici olarak kapalı', code: 'feature_off', feature: 'yeni-ozellik' }), null, 'bu uygulamanın bilmediği');
+    for (const other of [undefined, null, 'x', {}, { error: 'Bu özellik geçici olarak kapalı' }, { code: 'store_unavailable' }, { feature: 'sms' }, { code: 'feature_off' }])
+      assert.equal(offFeatureOf(other), null, JSON.stringify(other));
   });
 });
 

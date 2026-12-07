@@ -3,7 +3,7 @@
 // streamer's 10 templates, the quick reply itself, my answer figures and an agency's, my choices, and the reward and
 // fee states of the messages of an open chat (lib/msg-reward). Every answer is read defensively: a field an older
 // server doesn't send, or a malformed one, reads as "nothing to show" and never breaks a screen.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import * as api from '@/lib/api';
 import { liveMode, toServer } from '@/lib/live';
@@ -15,13 +15,14 @@ import {
   onThreads,
   performanceOf,
   periodQuery,
+  serverNowMs,
   templatesOf,
-  ticking,
   NO_AUTO,
   type AutoMe,
   type Period,
   type QuickResult,
 } from '@/lib/auto-chat-core';
+import { rewardLine, type MsgReward, type RewardLine } from '@/lib/msg-reward';
 
 export * from '@/lib/auto-chat-core';
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -86,20 +87,35 @@ export const loadPerformance = async (p: Period, range?: { from: string; to: str
 export const loadAgencyPerformance = async (agencyId: string, p: Period, range?: { from: string; to: string }) =>
   agencyPerformanceOf(await api.apiRequest<unknown>('GET', `/api/agency/message-performance?id=${encodeURIComponent(agencyId)}&${periodQuery(p, range)}`));
 
-/** The rewards and fees of the open chat with `userId`, by server message id; redraws each second while a reward's time runs. */
+/**
+ * The rewards and fees of the open chat with `userId`, by server message id. The chat redraws when one of them changes;
+ * a reward's countdown is its own line's (useRewardLine), so a waiting reward doesn't redraw the whole chat each second.
+ * The getter stays the same between changes, so the rows it feeds can skip a redraw.
+ */
 export function useThreadExtras(userId: string) {
   const peer = toServer(userId) ?? '';
-  const [, bump] = useState(0);
+  const [n, bump] = useState(0);
+  useEffect(() => onThreads(() => bump((x) => x + 1)), [peer]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `n` is the change the getter stands for
+  return useCallback((sid: number | undefined) => extraFor(peer, sid), [peer, n]);
+}
+
+/** The line under a paid message I received, its time left counted each second while the reward waits (that line alone). */
+export function useRewardLine(r: MsgReward): RewardLine {
+  const [now, setNow] = useState(serverNowMs);
+  const waiting = r.state === 'waiting';
   useEffect(() => {
-    const f = () => bump((n) => n + 1);
-    const off = onThreads(f);
-    const tick = setInterval(() => ticking(peer) && f(), 1000);
-    return () => {
-      off();
-      clearInterval(tick);
-    };
-  }, [peer]);
-  return (sid: number | undefined) => extraFor(peer, sid);
+    if (!waiting) return;
+    const end = Date.parse(r.deadline);
+    const t = setInterval(() => {
+      const at = serverNowMs();
+      setNow(at);
+      // Past the deadline the line reads "doğrulanıyor" until the server settles it: nothing left to count.
+      if (!(at < end)) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [waiting, r.deadline]);
+  return rewardLine(r, now);
 }
 
 /** Signed out: nothing of the last account stays. */

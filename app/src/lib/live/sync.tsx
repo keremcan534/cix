@@ -30,7 +30,7 @@ import { onRank, refreshRank } from '@/lib/live/rank';
 import { daysLeftOf } from '@/lib/rank-core';
 import { settleWithdrawals } from '@/lib/live/withdraw';
 import { startRoomActivity, stopRoomActivity } from '@/lib/live/room-activity';
-import { SYNC_CHECK_MS, syncPacer } from '@/lib/live/pace';
+import { FOLLOW_READ_GAP_MS, SYNC_CHECK_MS, SYNC_DROPS_MS, SYNC_SLOW_MS, coalesce, syncLineRuns, syncPacer } from '@/lib/live/pace';
 import { startPush } from '@/lib/push';
 import { useApp } from '@/store';
 
@@ -73,7 +73,6 @@ export function LiveSync() {
   useEffect(() => {
     if (!liveMode()) return;
     let alive = true;
-    let tick = 0;
     let signedIn = false;
     // The timer and a return to the foreground can fire together: two runs at once would read the same
     // "last seen" message id and add the same messages twice.
@@ -90,6 +89,11 @@ export function LiveSync() {
     // Failed sign-ins in a row, and when the next may be tried (signInRetryMs).
     let signInFails = 0;
     let signInAfter = 0;
+    // My followers, read at once for a follow on the line, then at most once more per FOLLOW_READ_GAP_MS however
+    // many follow: the list is up to 500 people.
+    const followers = coalesce(() => {
+      if (alive) void checkNewFollowers((n) => alive && appRef.current.notify(n)).catch(() => {});
+    }, FOLLOW_READ_GAP_MS);
     const run = async () => {
       // A nudge from the live line while a run is going: one more run right after it, so nothing waits a tick.
       if (running) {
@@ -133,27 +137,33 @@ export function LiveSync() {
           void refreshBag();
           // My Rütbe (lib/live/rank; the store takes the tier and days).
           void refreshRank();
+          // Both were just read: their slower reads below count from now.
+          pace.slow(Date.now(), state(), 'earnings', SYNC_SLOW_MS, true);
+          pace.slow(Date.now(), state(), 'rank', SYNC_SLOW_MS, true);
         } else {
           // A rejected withdrawal gives diamonds back: known before the balance is read, so it isn't a gift.
           await settleWithdrawals().catch(() => {});
           await refreshWallet();
-          if (tick % 4 === 0) await refreshEarnings();
-          if (tick % 4 === 0) void refreshRank();
+          // The slower reads go by the clock (lib/live/pace SYNC_SLOW_MS), not by runs: the live line starts a run for
+          // each event, so a busy chat would read them every few messages.
+          if (pace.slow(Date.now(), state(), 'earnings', SYNC_SLOW_MS)) await refreshEarnings();
+          if (pace.slow(Date.now(), state(), 'rank', SYNC_SLOW_MS)) void refreshRank();
         }
         if (alive) await pollMessages(appRef.current);
-        // New followers are noticed here as well, every minute and on returning to the app (push may be off).
-        if (alive && (tick % 4 === 0 || resumed)) {
+        // New followers are noticed here as well (push may be off): now and then, and at once for a follow on the
+        // line and on returning to the app.
+        if (alive && pace.slow(Date.now(), state(), 'followers', SYNC_SLOW_MS, resumed)) {
           resumed = false;
-          void checkNewFollowers((n) => alive && appRef.current.notify(n)).catch(() => {});
+          followers();
         }
         // Room invites from accounts I follow (server/api/room-social.mjs) and followed rooms opening: each follows its
         // own switch (Davetler, Takip ettiğin odalar açılınca), as the server's push does, not Sosyal.
-        if (alive && (tick % 4 === 0 || invitesDue)) {
+        if (alive && pace.slow(Date.now(), state(), 'invites', SYNC_SLOW_MS, invitesDue)) {
           invitesDue = false;
           void checkRoomInvites((n, type) => alive && appRef.current.notify(n, { type })).catch(() => {});
         }
         // My level drops (VIP, Cömertlik, Yankı) in the Bildirimler list: an account notice, never muted (lib/live/level-drops).
-        if (alive && (tick % 16 === 0 || dropsDue)) {
+        if (alive && pace.slow(Date.now(), state(), 'drops', SYNC_DROPS_MS, dropsDue)) {
           dropsDue = false;
           void checkLevelDrops((n) => alive && appRef.current.notify(n, { always: true })).catch(() => {});
         }
@@ -173,7 +183,6 @@ export function LiveSync() {
       } finally {
         running = false;
       }
-      tick++;
       if (again && alive) {
         again = false;
         void run();
@@ -185,7 +194,11 @@ export function LiveSync() {
     void run();
     const t = setInterval(timed, SYNC_CHECK_MS);
     // The live line (lib/live/live-line): a message, follow, gift, bond, family or team note for me is read now.
-    // Calls and an open chat listen for their own events (lib/live/one-on-one, useLiveThread).
+    // Calls and an open chat listen for their own events (lib/live/one-on-one, useLiveThread). Messages at most once
+    // per MESSAGE_RUN_GAP_MS after the first (lib/live/pace syncLineRuns): the line tells of every message, a stranger's too.
+    const nudge = syncLineRuns(() => {
+      if (alive) void run();
+    });
     const stopLine = startLiveLine();
     const offLine = onLine((e) => {
       // A global gift of my country (lib/live/global-gift): a banner and a chat line, nothing to read again.
@@ -209,7 +222,7 @@ export function LiveSync() {
       if (e.type === 'follow' || e.type === 'reconnected') resumed = true;
       if (e.type === 'room_invite' || e.type === 'reconnected') invitesDue = true;
       if (e.type === 'level_drop' || e.type === 'reconnected') dropsDue = true;
-      void run();
+      nudge(e.type);
     });
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;

@@ -9,6 +9,7 @@
 //   POST /api/auth/email/start   { email }                                     → { sent, retryAfter, challenge }   (MAIL_PROVIDERS)
 //   POST /api/auth/email/verify  { email, code, challenge, deviceKey?, deviceInfo?, device? } → { session, user, isNew }
 //   POST /api/auth/google        { idToken, deviceKey?, device? }              → { session, user, isNew }   (GOOGLE_CLIENT_IDS)
+//   POST /api/auth/apple         { idToken, nonce, name?, deviceKey?, device? } → { session, user, isNew }   (APPLE_CLIENT_IDS)
 //   POST /api/auth/logout        { all? }                                      → { loggedOut }
 //   GET  /api/sessions                                                         → { sessions }
 //   POST /api/sessions/revoke    { id }                                        → { revoked }
@@ -62,8 +63,16 @@
 // Google account to it the first time, so testers keep their balance; with EMAIL_LINK_GOOGLE, so does the one
 // account that signs in by e-mail code with the same Gmail address (another domain: 409, sign in by e-mail).
 //
-// One account per phone (ONE_ACCOUNT_PER_DEVICE, default on): a new account by e-mail, Google or phone is refused
-// with 409 { code: 'device_has_account', method: 'google' | 'email' | 'phone' } when a live account that can
+// Apple sign-in (iPhone; App Store guideline 4.8 asks for it next to Google): the app sends Apple's identity
+// token and the nonce it made; apple.mjs checks them. Found by the Apple account's stable id (auth_identities,
+// provider 'apple'), like Google: the device's development account is linked the first time, otherwise a new
+// account. Apple may hide the address (a private relay address) or leave it out, and gives the name only on the
+// first sign-in, to the app: the app sends it (`name`) and it names a new account only. Never joined to another
+// account by its address; an address that an e-mail sign-in already has gets 409 use_email (sign in by e-mail),
+// and an e-mail sign-in with an address an Apple account has gets 409 use_apple, so no two accounts share one.
+//
+// One account per phone (ONE_ACCOUNT_PER_DEVICE, default on): a new account by e-mail, Google, Apple or phone is
+// refused with 409 { code: 'device_has_account', method: 'google' | 'apple' | 'email' | 'phone' } when a live account that can
 // still sign in already used this device (sanctions.mjs device registry); method says how that account signs
 // in, never its address. A development account (device key only) does not count: after a reinstall its key is
 // gone. A deleted account frees the phone. An e-mail or phone sign-up needs device signals for this; Google
@@ -73,6 +82,7 @@ import crypto from 'node:crypto';
 import { checkText } from './contact-filter.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { HttpError, auth, bannedError, clientIp, countRefusal, db, env, liveBan, newSession, readJson, same, selfUser, sha, tx } from './core.mjs';
+import { appleClientIds, verifyAppleIdToken } from './apple.mjs';
 import { googleClientIds, verifyGoogleIdToken } from './google.mjs';
 import { live } from './live-settings.mjs';
 import { assertDeliverable, assertMailOn, isGmail, mailboxOf, normalizeEmail, sendMail, sendNotice } from './mail.mjs';
@@ -205,7 +215,7 @@ const auditEvent = (c, uid, action, detail, ip) =>
 
 /**
  * The signed-in person's own view with how they sign in: selfUser plus `email` (the address of the e-mail
- * sign-in, or null), `identities` (sign-in methods besides the phone: 'email', 'google') and `phoneVerified`.
+ * sign-in, or null), `identities` (sign-in methods besides the phone: 'apple', 'email', 'google') and `phoneVerified`.
  */
 export async function withSignIn(u, q = db) {
   const r = await q.query('SELECT provider, email FROM auth_identities WHERE user_id = $1 ORDER BY provider', [u.id]);
@@ -254,12 +264,13 @@ async function signedIn(u, dev, b, more = {}) {
 const DEVICE_HAS_ACCOUNT = {
   email: "Bu telefonda zaten bir hesap var. O hesapla giriş yap; e-postanı Ayarlar'dan ekleyebilirsin.",
   google: 'Bu telefonda zaten bir hesap var. O hesapla giriş yap.',
+  apple: 'Bu telefonda zaten bir hesap var. O hesapla giriş yap.',
   phone: 'Bu telefonda zaten bir hesap var. O hesapla giriş yap.',
 };
 
 /**
  * ONE_ACCOUNT_PER_DEVICE, inside the transaction that would make a new account: 409 when a live account that can
- * still sign in (by Google, by e-mail, or by phone while PHONE_SIGN_IN is on) has used one of these devices. A
+ * still sign in (by Google, by Apple, by e-mail, or by phone while PHONE_SIGN_IN is on) has used one of these devices. A
  * development account alone does not count: its device key is lost with a reinstall, and test servers only.
  * The devices stay locked until the new account's device row is written, so two sign-ups at once can't both pass.
  */
@@ -269,16 +280,17 @@ async function refuseSecondAccount(c, dev, message) {
   const r = await c.query(
     `SELECT * FROM (
        SELECT EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'google') AS google,
+              EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'apple') AS apple,
               EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'email') AS email,
               $2::boolean AND u.phone IS NOT NULL AS phone, a.last_seen_at
          FROM device_accounts a JOIN users u ON u.id = a.user_id
         WHERE a.device_id = ANY($1::bigint[]) AND u.deleted_at IS NULL) x
-      WHERE google OR email OR phone
+      WHERE google OR apple OR email OR phone
       ORDER BY last_seen_at DESC LIMIT 1`,
     [dev.matched, PHONE_SIGN_IN],
   );
   const o = r.rows[0];
-  if (o) throw Object.assign(new HttpError(409, message), { extra: { code: 'device_has_account', method: o.google ? 'google' : o.email ? 'email' : 'phone' } });
+  if (o) throw Object.assign(new HttpError(409, message), { extra: { code: 'device_has_account', method: o.google ? 'google' : o.apple ? 'apple' : o.email ? 'email' : 'phone' } });
 }
 /** The new account's device row, in the same transaction (signedIn's linkDevice then only refreshes it). */
 const claimDevice = (c, dev, uid) =>
@@ -341,6 +353,23 @@ async function countFailure(c, channel, target, ip) {
   }
 }
 
+const CODE_GONE = 'Kodun süresi doldu, yeni kod iste';
+
+/** The code row `hash` locked, for `target` on `channel`: 400 unknown, used or past its time, 429 after MAX_TRIES. */
+async function liveCode(c, hash, channel, target) {
+  const row = (await c.query('SELECT * FROM otp_codes WHERE challenge_hash = $1 FOR UPDATE', [hash])).rows[0];
+  if (!row || row.channel !== channel || row.target !== target || new Date(row.expires_at) < new Date()) throw new HttpError(400, CODE_GONE);
+  if (row.attempts >= MAX_TRIES) throw new HttpError(429, 'Çok fazla yanlış deneme, yeni kod iste');
+  return row;
+}
+
+/** A right code: its row goes, and every other code still waiting for this address or number ends. */
+async function useCode(c, hash, channel, target) {
+  await c.query('DELETE FROM otp_codes WHERE challenge_hash = $1', [hash]);
+  // The other rows stay until the sweep, so the wait between codes is worked out as before.
+  await c.query("UPDATE otp_codes SET expires_at = now() - interval '1 second' WHERE channel = $1 AND target = $2 AND expires_at > now()", [channel, target]);
+}
+
 /**
  * Checks the code of the request `challenge` (from start) for `target`. A wrong code counts a try on that code
  * and a failure for the day (both committed); an unknown, expired or used-up one is refused. The review number /
@@ -355,23 +384,45 @@ async function checkCode(channel, target, code, challenge, ip) {
   }
   const ch = CHANNELS[channel];
   const id = challengeOf(challenge);
-  if (!id) throw new HttpError(400, 'Kodun süresi doldu, yeni kod iste');
+  if (!id) throw new HttpError(400, CODE_GONE);
+  const hash = sha(`otp-challenge:${id}`);
+  if (channel === 'sms' && codeByProvider) return checkAtProvider(hash, target, code, ip);
   return tx(async (c) => {
-    const row = (await c.query('SELECT * FROM otp_codes WHERE challenge_hash = $1 FOR UPDATE', [sha(`otp-challenge:${id}`)])).rows[0];
-    if (!row || row.channel !== channel || row.target !== target || new Date(row.expires_at) < new Date()) throw new HttpError(400, 'Kodun süresi doldu, yeni kod iste');
-    if (row.attempts >= MAX_TRIES) throw new HttpError(429, 'Çok fazla yanlış deneme, yeni kod iste');
-    // Twilio Verify made the code: it says whether this one is right (our row still holds the challenge, the tries
-    // and the time limit).
-    const good = channel === 'sms' && codeByProvider ? await checkByProvider(target, code) : same(ch.hash(target, code), row.code_hash);
-    if (good) {
-      await c.query('DELETE FROM otp_codes WHERE challenge_hash = $1', [row.challenge_hash]);
-      // One right code ends every other code still waiting for this address or number. Their rows stay until the
-      // sweep, so the wait between codes is worked out as before.
-      await c.query("UPDATE otp_codes SET expires_at = now() - interval '1 second' WHERE channel = $1 AND target = $2 AND expires_at > now()", [channel, target]);
-    } else {
-      await c.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE challenge_hash = $1', [row.challenge_hash]);
+    const row = await liveCode(c, hash, channel, target);
+    const good = same(ch.hash(target, code), row.code_hash);
+    if (good) await useCode(c, hash, channel, target);
+    else {
+      await c.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE challenge_hash = $1', [hash]);
       await countFailure(c, channel, target, ip);
     }
+    return good;
+  });
+}
+
+/**
+ * Twilio Verify made the code, so Twilio says whether this one is right; our row still holds the challenge, the tries
+ * and the time limit. Twilio is asked with no transaction open: it may take up to 10 s, and a pool connection held
+ * that long by each check left every other request waiting for one (then 503) once a few checks ran at once. The try
+ * is counted first, under the row's lock, so checks sent together still get MAX_TRIES in all; Twilio not answering
+ * (502) gives it back, since an outage is not a wrong code.
+ */
+async function checkAtProvider(hash, target, code, ip) {
+  await tx(async (c) => {
+    await liveCode(c, hash, 'sms', target);
+    await c.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE challenge_hash = $1', [hash]);
+  });
+  let good;
+  try {
+    good = await checkByProvider(target, code);
+  } catch (e) {
+    await db.query('UPDATE otp_codes SET attempts = greatest(attempts - 1, 0) WHERE challenge_hash = $1', [hash]).catch((err) => console.error('otp try not given back', err.message));
+    throw e;
+  }
+  return tx(async (c) => {
+    // Gone: a check of the same code that came back first used it (a double tap), and that one signed in.
+    if (!(await c.query('SELECT 1 FROM otp_codes WHERE challenge_hash = $1 FOR UPDATE', [hash])).rowCount) throw new HttpError(400, CODE_GONE);
+    if (good) await useCode(c, hash, 'sms', target);
+    else await countFailure(c, 'sms', target, ip);
     return good;
   });
 }
@@ -513,7 +564,7 @@ const HAS_IDENTITY = 'EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = 
 async function accountFor(phone, name, dev, deviceKey, retried = false) {
   const found = (await db.query(`SELECT u.*, ${HAS_IDENTITY} AS has_identity FROM users u WHERE u.phone = $1`, [phone])).rows[0];
   if (found) {
-    if (found.has_identity && !isReview('sms', phone)) throw new HttpError(409, 'Bu numaranın hesabına Google ya da e-postayla giriliyor; o yolla giriş yap');
+    if (found.has_identity && !isReview('sms', phone)) throw new HttpError(409, 'Bu numaranın hesabına Google, Apple ya da e-postayla giriliyor; o yolla giriş yap');
     return { u: found, isNew: false };
   }
   try {
@@ -610,6 +661,9 @@ async function accountForEmail(email, dev, deviceKey, retried = false) {
         const g = await c.query("SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'google' AND lower(i.email) = $1 AND u.deleted_at IS NULL LIMIT 1", [email]);
         if (g.rowCount) throw Object.assign(new HttpError(409, "Bu adres bir Google hesabına bağlı. Google ile giriş yap; adresi sonra Ayarlar'dan ekleyebilirsin."), { extra: { code: 'use_google' } });
       }
+      // An Apple account has this address: Apple first (on the iPhone), then the address in Ayarlar.
+      const a = await c.query("SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'apple' AND lower(i.email) = $1 AND u.deleted_at IS NULL LIMIT 1", [email]);
+      if (a.rowCount) throw Object.assign(new HttpError(409, "Bu adres bir Apple hesabına bağlı. iPhone'da Apple ile giriş yap; adresi sonra Ayarlar'dan ekleyebilirsin."), { extra: { code: 'use_apple' } });
       // The store reviewers' address is exempt: a reviewer's test phone may already have an account.
       if (!isReview('email', email)) {
         if (ONE_ACCOUNT_PER_DEVICE && !dev) throw new HttpError(400, 'Bu cihaz tanınamadı; uygulamayı güncelleyip tekrar dene');
@@ -665,6 +719,46 @@ async function accountForGoogle(g, dev, deviceKey, retried = false) {
     // The same Google account signed in twice at once, or the device account was linked meanwhile: look again.
     if (e.code !== '23505' || retried) throw e;
     return accountForGoogle(g, dev, deviceKey, true);
+  }
+}
+
+/**
+ * The account for a checked Apple account: its own, the device's development account, or a new one (after the
+ * device rule) named by `name` (the name Apple gave the app on the first sign-in). Never joined by address.
+ */
+async function accountForApple(a, name, dev, deviceKey, retried = false) {
+  const found = (await db.query(BY_IDENTITY, ['apple', a.sub])).rows[0];
+  if (found) {
+    await db.query("UPDATE auth_identities SET last_used_at = now(), email = coalesce($2, email) WHERE provider = 'apple' AND subject = $1", [a.sub, a.email]);
+    return { u: found, isNew: false };
+  }
+  const n = cleanName(name);
+  try {
+    const out = await tx(async (c) => {
+      const link = "INSERT INTO auth_identities (provider, subject, user_id, email) VALUES ('apple', $1, $2, $3)";
+      const known = await deviceAccountWithout(c, deviceKey, 'apple', true);
+      if (known) {
+        await c.query(link, [a.sub, known.id, a.email]);
+        return { u: known, isNew: false };
+      }
+      // An e-mail sign-in has this address: no second account with it.
+      const email = normalizeEmail(a.email ?? '');
+      if (email) {
+        const e = await c.query("SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'email' AND i.subject = $1 AND u.deleted_at IS NULL", [email]);
+        if (e.rowCount) throw Object.assign(new HttpError(409, 'Bu adresle e-posta koduyla giriş yapan bir hesap var. E-posta koduyla giriş yap.'), { extra: { code: 'use_email' } });
+      }
+      await refuseSecondAccount(c, dev, DEVICE_HAS_ACCOUNT.apple);
+      const u = (await c.query('INSERT INTO users (name) VALUES ($1) RETURNING *', [n.name || 'Yeni üye'])).rows[0];
+      await c.query(link, [a.sub, u.id, a.email]);
+      await claimDevice(c, dev, u.id);
+      return { u, isNew: true };
+    });
+    if (out.isNew) await countNameRefusal(n, out.u);
+    return out;
+  } catch (e) {
+    // The same Apple account signed in twice at once, or the device account was linked meanwhile: look again.
+    if (e.code !== '23505' || retried) throw e;
+    return accountForApple(a, name, dev, deviceKey, true);
   }
 }
 
@@ -780,6 +874,17 @@ export const authRoutes = {
     return signedIn(u, dev, b, { isNew });
   },
 
+  /** Sign in with Apple (iPhone). Off (503) until APPLE_CLIENT_IDS is set in .env (docs/SUNUCU.md). */
+  async 'POST /api/auth/apple'(req) {
+    if (!appleClientIds().length) throw Object.assign(new HttpError(503, 'Apple ile giriş henüz açık değil'), { feature: 'apple' });
+    const b = await readJson(req);
+    const a = await verifyAppleIdToken(b.idToken, b.nonce);
+    const dev = await deviceOf(b);
+    await deviceGate(dev, b, async () => (await db.query(BY_IDENTITY, ['apple', a.sub])).rows[0] ?? null);
+    const { u, isNew } = await accountForApple(a, b.name, dev, b.deviceKey);
+    return signedIn(u, dev, b, { isNew });
+  },
+
   async 'POST /api/auth/logout'(req) {
     const u = await auth(req);
     const { all } = await readJson(req);
@@ -819,7 +924,7 @@ export const authRoutes = {
 
   /**
    * Step 2: the code. The address becomes this account's e-mail sign-in (replacing an earlier one, which is told
-   * by mail). 409 when another live account signs in with it, by e-mail or by Google.
+   * by mail). 409 when another live account signs in with it, by e-mail, by Google or by Apple.
    */
   async 'POST /api/me/email/verify'(req) {
     const u = await auth(req);
@@ -840,7 +945,7 @@ export const authRoutes = {
         if (!me) throw new HttpError(404, 'Hesap bulunamadı');
         const other = await c.query(
           `SELECT 1 FROM auth_identities i JOIN users x ON x.id = i.user_id
-            WHERE i.user_id <> $1 AND x.deleted_at IS NULL AND ((i.provider = 'email' AND i.subject = $2) OR (i.provider = 'google' AND lower(i.email) = $2)) LIMIT 1`,
+            WHERE i.user_id <> $1 AND x.deleted_at IS NULL AND ((i.provider = 'email' AND i.subject = $2) OR (i.provider IN ('google', 'apple') AND lower(i.email) = $2)) LIMIT 1`,
           [u.id, email],
         );
         if (other.rowCount) throw taken();

@@ -14,7 +14,7 @@ import { campaignAt } from '../live-settings.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 /** The sign-in switches /api/config adds: the harness turns on development sign-in only. */
-const SIGN_IN = { signIn: { dev: true, google: false, email: false, phone: false }, verify: { sms: false, whatsapp: false } };
+const SIGN_IN = { signIn: { dev: true, google: false, apple: false, email: false, phone: false }, verify: { sms: false, whatsapp: false } };
 
 // A stand-in for Expo's push service.
 const pushed = [];

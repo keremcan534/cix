@@ -255,6 +255,34 @@ export function isNews(cur: GameTable | null, curVersion: number, next: GameTabl
   return !(cur && next.version === cur.version && next.mySeat === cur.mySeat && next.status === cur.status);
 }
 
+/**
+ * The key the hand's result waits on (components/tables/screen): set when this phone first sees the hand over, kept
+ * while it stays over. Someone sitting down or getting up then makes a new version, which used to put the result away
+ * and show it again (its spring, a winner's gold rain); another hand gets a key of its own.
+ */
+export function resultKey(prev: string | null, t: Pick<GameTable, 'status' | 'hand' | 'version'> | null): string | null {
+  if (t?.status !== 'over') return null;
+  return prev?.startsWith(`${t.hand}-`) ? prev : `${t.hand}-${t.version}`;
+}
+
+/**
+ * `run`, one call at a time: a call made before the last one answered is not made and answers false at once. The
+ * table's moves go through it: a second tap before the answer (the Okey pile twice, a card after a card) reached the
+ * server after the turn had moved on and came back refused, as a red error, although the first move went through.
+ */
+export function oneAtATime<A extends unknown[]>(run: (...a: A) => Promise<boolean>): (...a: A) => Promise<boolean> {
+  let busy = false;
+  return async (...a: A) => {
+    if (busy) return false;
+    busy = true;
+    try {
+      return await run(...a);
+    } finally {
+      busy = false;
+    }
+  };
+}
+
 export const isMyTurn = (t: GameTable) => t.status === 'playing' && t.mySeat >= 0 && t.turn === t.mySeat;
 
 /** Whoever opened it, the room's staff, or the first one seated once the opener has left: may start and close. */

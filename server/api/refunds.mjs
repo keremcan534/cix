@@ -12,7 +12,7 @@
 // days, the first round reads them all. A voided purchase we never credited (refused, another app) is counted as unknown and left alone.
 // The list includes subscriptions (type 1): a refunded or revoked Abonelik ends now, for good (vip.mjs), counted in
 // `subscriptionsEnded`.
-import { HttpError, UUID, auth, db, env, sha, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, UUID, auth, db, env, sha, tx } from './core.mjs';
 import { PACK_BY_PRODUCT, PACK_TL_BEFORE } from './catalog.mjs';
 import { refundPurchase } from './jeton.mjs';
 import { googleAccessToken, googleAppUrl } from './purchases.mjs';
@@ -133,7 +133,7 @@ async function findPurchases(q) {
   const person = /^\d{12}$/.test(term) ? await whoIs(term) : null;
   const [where, args] = /^\d{1,15}$/.test(term)
     ? person
-      ? ['p.id = $1 OR p.transaction_id = $2 OR p.user_id = $3', [Number(term), term, person.id]]
+      ? [`${PLAN_PER_CALL} p.id = $1 OR p.transaction_id = $2 OR p.user_id = $3`, [Number(term), term, person.id]]
       : ['p.id = $1 OR p.transaction_id = $2', [Number(term), term]]
     : UUID.test(term.toLowerCase())
       ? ['p.user_id = $1', [term.toLowerCase()]]

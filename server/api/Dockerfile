@@ -2,6 +2,9 @@ FROM node:22-alpine
 # Yönetim › Hediyeler turns a transparent source video (ffmpeg) or an SVGA (tools/svga-to-fx.py: Python, numpy,
 # Pillow) into the phones' stacked MP4 (custom-gifts.mjs).
 RUN apk add --no-cache ffmpeg python3 py3-numpy py3-pillow
+# The small pictures' folder (thumbs.mjs THUMBS_DIR, a volume in compose.yaml): the API's own, so a new volume mounted
+# here starts with that owner.
+RUN mkdir -p /var/cache/similar-thumbs && chown node:node /var/cache/similar-thumbs
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund

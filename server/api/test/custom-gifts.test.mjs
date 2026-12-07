@@ -8,13 +8,15 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 
-import { convertArgs, imageInfo, visibleBox } from '../custom-gifts.mjs';
+import { convertArgs, imageInfo, svgaInfo, visibleBox } from '../custom-gifts.mjs';
 import { startApi } from './harness.mjs';
 
 const CDN = 'https://pub-test.r2.dev';
@@ -685,5 +687,87 @@ describe('Yönetim › Hediyeler', () => {
     assert.ok(log.rows.every((x) => x.actor === admin.user.id));
     assert.equal(log.rows[0].detail.after.price, 300);
     assert.equal(log.rows[1].detail.before.name, g.name);
+  });
+});
+
+// --- An SVGA's header (svgaInfo): read as the file inflates, never held whole -------------------------------
+describe('SVGA başlığı', () => {
+  let dir;
+  before(() => (dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svga-baslik-'))));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const info = (body, o) => {
+    const file = path.join(dir, `${n++}.svga`);
+    fs.writeFileSync(file, body);
+    return svgaInfo(file, o);
+  };
+  const params = Buffer.concat([pb.f32(1, 750), pb.f32(2, 1334), pb.int(3, 30), pb.int(4, 90)]);
+
+  test('boyutu, kare hızı ve kareleri okunur; alanlar açılan parçaların sınırında bölünse de', async () => {
+    assert.deepEqual(await info(svga(30)), { w: 200, h: 200, fps: 20, frames: 30, images: 1, sounds: 0, ms: 1500 });
+    // 520 000 groups of 13 bytes (two-byte keys and varints, an image, a fixed32) over 26 of the reader's 256 KB chunks:
+    // the chunks end at each of the 13 places in a group, inside keys, lengths and bytes. The params in the middle, a
+    // fixed64 and a sound at the end.
+    const unit = Buffer.concat([pb.int(20, 300), pb.bytes(3, Buffer.from('xy')), pb.f32(9, 1)]);
+    assert.equal(unit.length, 13);
+    const units = 520_000;
+    const many = Buffer.alloc(unit.length * units).fill(unit);
+    const half = unit.length * (units / 2);
+    const fixed64 = Buffer.concat([varint(10 * 8 + 1), Buffer.alloc(8)]);
+    const movie = Buffer.concat([pb.bytes(1, Buffer.from('2.0')), many.subarray(0, half), pb.bytes(2, params), many.subarray(half), fixed64, pb.bytes(5, Buffer.from('ses'))]);
+    assert.deepEqual(await info(zlib.deflateSync(movie)), { w: 750, h: 1334, fps: 30, frames: 90, images: units, sounds: 1, ms: 3000 });
+    // Bytes after the zlib stream are left alone, as before.
+    assert.equal((await info(Buffer.concat([svga(30), crypto.randomBytes(40)]))).frames, 30);
+  });
+
+  test('bozuk, kısa ya da uzun SVGA aynı cümlelerle reddedilir', async () => {
+    const broken = /^SVGA okunamadı: dosya bozuk ya da SVGA değil$/;
+    await assert.rejects(info(Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(64)])), { message: /^SVGA 1\.x okunmuyor/ });
+    const image = pb.bytes(3, Buffer.from('png'));
+    for (const body of [
+      Buffer.alloc(0),
+      Buffer.from('bir SVGA değil'),
+      // The zlib stream cut short; a field cut short; a length past the end; wire type 3.
+      svga(30).subarray(0, 200),
+      zlib.deflateSync(Buffer.concat([pb.bytes(2, params), image]).subarray(0, -2)),
+      zlib.deflateSync(Buffer.concat([pb.bytes(2, params), varint(3 * 8 + 2), varint(1000), Buffer.from('png')])),
+      zlib.deflateSync(Buffer.concat([pb.bytes(2, params), image, varint(7 * 8 + 3)])),
+    ]) {
+      await assert.rejects(info(body), { message: broken });
+    }
+    await assert.rejects(info(zlib.deflateSync(pb.bytes(2, params))), { message: /^SVGA okunamadı: boyutu ya da kareleri eksik$/ });
+    await assert.rejects(info(svga(20 * 16)), { message: /^Video en çok 15 saniye olabilir/ });
+    await assert.rejects(info(svga(1)), { message: /^Video en az 1 saniye olmalı$/ });
+    assert.equal((await info(svga(2), { minMs: 100 })).ms, 100);
+  });
+
+  test('512 MB’tan çok açılan reddedilir; okunurken API beklemez', async () => {
+    // A few MB that inflate to 520 MB (one image of zeros). It used to be read whole and inflated in one synchronous
+    // call: every request waited a second or more, and about a GB more sat in the API.
+    const file = path.join(dir, 'buyuk.svga');
+    const z = zlib.createDeflate({ level: 1 });
+    const written = pipeline(z, fs.createWriteStream(file));
+    z.write(Buffer.concat([pb.bytes(1, Buffer.from('2.0')), pb.bytes(2, params), varint(3 * 8 + 2), varint(520 * 1024 * 1024)]));
+    const zero = Buffer.alloc(1024 * 1024);
+    for (let i = 0; i < 520; i++) if (!z.write(zero)) await once(z, 'drain');
+    z.end();
+    await written;
+    // The longest time no timer could run: between two ticks, or from the last tick to the end (a stall right before
+    // the answer comes is seen before any later tick could run).
+    let last = performance.now();
+    let worst = 0;
+    const gap = () => {
+      const now = performance.now();
+      worst = Math.max(worst, now - last);
+      last = now;
+    };
+    const tick = setInterval(gap, 2);
+    try {
+      await assert.rejects(svgaInfo(file), { message: /^SVGA okunamadı: dosya bozuk ya da SVGA değil$/ });
+      gap();
+    } finally {
+      clearInterval(tick);
+    }
+    assert.ok(worst < 250, `okurken olay döngüsü ${Math.round(worst)} ms durdu`);
   });
 });

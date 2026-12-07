@@ -163,6 +163,9 @@ function beautify(r: Room) {
   setEffects(track?.mediaStreamTrack as unknown as CameraTrack | undefined);
 }
 
+/** The call whose room this phone is in or joining now, else null: a screen leaves only its own call's media. */
+export const callMediaId = () => (room ? state.callId : null);
+
 /** Leaves the call's room (hung up, ended, or the screen closed). */
 export function leaveCallMedia() {
   const r = room;

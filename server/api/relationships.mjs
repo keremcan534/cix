@@ -63,6 +63,16 @@ async function relationshipRow(q, bondId) {
   return r.rows[0] ?? null;
 }
 
+/**
+ * Whether others may see this relationship at all: neither partner hides their bonds (Bağlar › göz) and both accounts
+ * are still there (a deleted one's bond ends at the next sweep, minutes later). The profile card and the shared
+ * memories ask the same.
+ */
+async function shownToOthers(x) {
+  const u = await db.query('SELECT bool_or(bonds_hidden) AS hidden, count(*) FILTER (WHERE deleted_at IS NULL) AS alive FROM users WHERE id = ANY($1::uuid[])', [[x.a, x.b]]);
+  return !u.rows[0].hidden && Number(u.rows[0].alive) === 2;
+}
+
 /** A relationship as one of its two partners sees it. */
 function mine(x, me) {
   const iAmA = x.a === me;
@@ -297,14 +307,15 @@ export const relationshipRoutes = {
     const offset = int(Number(url.searchParams.get('offset') ?? 0), 0, 100_000) ?? 0;
     const user = url.searchParams.get('user');
     if (user) {
-      // Someone's shared memories: both partners share them and show the relationship, and neither blocks me.
+      // Someone's shared memories: both partners share them and show the relationship (as its profile card does: no
+      // hidden bonds, both accounts there), and neither blocks me.
       const who = userId(user);
       const bondId = await relationshipOf(db, who);
       const x = bondId ? await relationshipRow(db, bondId) : null;
       if (!x || x.status !== 'active') throw new HttpError(404, 'İlişki bulunamadı');
       if (me.id === x.a || me.id === x.b) return memoriesOf(Number(x.id), x.a === me.id, offset);
       const shared = sharedPrefs(x.a_prefs, x.b_prefs);
-      if (!shared.showProfile || !shared.shareMemories) throw new HttpError(403, 'Bu çift anılarını paylaşmıyor');
+      if (!shared.showProfile || !shared.shareMemories || !(await shownToOthers(x))) throw new HttpError(403, 'Bu çift anılarını paylaşmıyor');
       if ((await blockedBetween(me.id, x.a)) || (await blockedBetween(me.id, x.b))) throw new HttpError(403, 'Bu çift anılarını paylaşmıyor');
       return sharedMemoriesOf(Number(x.id), offset);
     }
@@ -504,9 +515,7 @@ export const relationshipRoutes = {
     if (!x || x.status !== 'active') return { relationship: null };
     // One of the two: always theirs. Anyone else: only if both partners show it and neither blocks the viewer.
     if (me.id === x.a || me.id === x.b) return { relationship: { ...seen(x), heart: heartView(x.xp, relLevelTable(live())), perks: cardPerks(x.xp), award: await awardOf(Number(x.id)), mine: true } };
-    if (!sharedPrefs(x.a_prefs, x.b_prefs).showProfile) return { relationship: null };
-    const u = await db.query('SELECT bool_or(bonds_hidden) AS hidden, count(*) FILTER (WHERE deleted_at IS NULL) AS alive FROM users WHERE id = ANY($1::uuid[])', [[x.a, x.b]]);
-    if (u.rows[0].hidden || Number(u.rows[0].alive) < 2) return { relationship: null };
+    if (!sharedPrefs(x.a_prefs, x.b_prefs).showProfile || !(await shownToOthers(x))) return { relationship: null };
     if ((await blockedBetween(me.id, x.a)) || (await blockedBetween(me.id, x.b))) return { relationship: null };
     return { relationship: { ...seen(x), award: sharedPrefs(x.a_prefs, x.b_prefs).showRanking ? await awardOf(Number(x.id)) : null } };
   },

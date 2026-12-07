@@ -33,9 +33,11 @@ Oda süslemesinin genel kuralları (özel görsel, kapak, denetim) [`SUNUCU.md`]
 ## Eski APK'lar
 
 - Panelin **eklediği** arka planları hiç görmez (istek bayrağı yok → listelenmez).
-- Uygulamanın kendi arka planlarını derlenmiş ad ve resimle görür. Fiyatı ya da günü panelde değiştirilen ücretli arka
-  planı almaya çalışırsa jeton düşmez, **güncelleme iste** (`update_required`) cevabı alır. Gösterilmeyen bir fiyattan
-  satış olmaz.
+- Uygulamanın kendi arka planlarını derlenmiş resimle görür; ad, fiyat ve gün sunucudan gelir. **Günü** panelde
+  değiştirilen ücretli arka planı almaya çalışırsa jeton düşmez, **güncelleme iste** (`update_required`) cevabı alır:
+  eski uygulama gösterdiği günü göndermez, ekranında hangi sürenin yazdığı bilinemez (sayfa açıkken gün değişmiş
+  olabilir). Fiyatı değiştirilen arka planı ekranda gördüğü yeni fiyatla alır; eski fiyatı gönderirse jeton düşmez,
+  yeni fiyat söylenir. Fiyat göndermeyen çok eski uygulama yalnız fiyatı ve günü derlenmiş haliyle aynı olanı alır.
 - Süresiz yapılan (gün 0) ücretli arka plan eski uygulamanın rafında görünmez.
 - Panelin eklediği ücretsiz bir arka planı gösteren odada eski uygulama tema görünümünü çizer.
 

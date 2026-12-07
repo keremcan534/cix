@@ -321,11 +321,12 @@ describe('iletişim filtresi: otomatik susturma', () => {
   });
 
   test('reddedilen metin hiçbir yerde saklanmaz', async () => {
+    // The refused texts themselves: a bare '0532' also turns up inside random ids that audit details carry.
     const hits = await q(
       `SELECT 'messages' AS t FROM messages WHERE body LIKE '%0532%' OR body LIKE '%@gmail%'
        UNION ALL SELECT 'sanctions' FROM user_sanctions WHERE internal_note ~ '0532|@|insta' OR reason_description ~ '0532|@|insta'
-       UNION ALL SELECT 'audit' FROM sanction_audit_logs WHERE detail::text ~ '0532|@gmail|insta'
-       UNION ALL SELECT 'evidence' FROM moderation_evidence WHERE content ~ '0532|@gmail|insta'
+       UNION ALL SELECT 'audit' FROM sanction_audit_logs WHERE detail::text ~ '0532 ?123|ayse@gmail|insta: ?ayse'
+       UNION ALL SELECT 'evidence' FROM moderation_evidence WHERE content ~ '0532 ?123|ayse@gmail|insta: ?ayse'
        UNION ALL SELECT 'users' FROM users WHERE bio ~ '0532' OR city ~ 'insta'`,
     );
     assert.deepEqual(hits, []);

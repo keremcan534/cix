@@ -54,19 +54,38 @@ export function mentions(text: string, name: string): boolean {
 }
 
 /**
+ * The room's names longest first and their pattern, made once per names list (the room keeps one list until someone
+ * comes or goes): a busy room's chat draws many lines with the same list.
+ */
+const patterns = new WeakMap<readonly string[], { byLower: Map<string, string>; re: RegExp | null }>();
+function namePattern(names: readonly string[]) {
+  const had = patterns.get(names);
+  if (had) return had;
+  const list = [...new Set(names.map((n) => n.trim()).filter((n) => n.length > 0))].sort((a, b) => b.length - a.length);
+  // Each name as written, by its Turkish lower case (the first, longest, wins), so a match isn't compared with them all.
+  const byLower = new Map<string, string>();
+  for (const n of list) if (!byLower.has(lower(n))) byLower.set(lower(n), n);
+  // matchAll works on a copy of the pattern, so one kept pattern serves every line.
+  const made = { byLower, re: list.length ? new RegExp(`@\\s*(${list.map(escape).join('|')})(?![\\p{L}\\p{N}_])`, 'giu') : null };
+  patterns.set(names, made);
+  return made;
+}
+
+/**
  * The line cut where it names someone in `names` ("@Name", longest names first, as stripMentions reads them), so
  * the feed can draw those names in their own color. Each piece keeps its text; a mention also says whose name.
  */
 export function mentionRuns(text: string, names: readonly string[]): { text: string; name?: string }[] {
-  const list = [...new Set(names.map((n) => n.trim()).filter((n) => n.length > 0))].sort((a, b) => b.length - a.length);
-  if (!list.length || !text.includes('@')) return [{ text }];
-  const re = new RegExp(`@\\s*(${list.map(escape).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+  // Most lines name nobody: they never touch the room's names.
+  if (!text.includes('@')) return [{ text }];
+  const { byLower, re } = namePattern(names);
+  if (!re) return [{ text }];
   const out: { text: string; name?: string }[] = [];
   let at = 0;
   for (const m of text.matchAll(re)) {
     const i = m.index ?? 0;
     if (i > at) out.push({ text: text.slice(at, i) });
-    const name = list.find((n) => lower(n) === lower(m[1])) ?? m[1];
+    const name = byLower.get(lower(m[1])) ?? m[1];
     out.push({ text: m[0], name });
     at = i + m[0].length;
   }

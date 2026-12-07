@@ -1,0 +1,757 @@
+{
+ "bank": [
+  "e4774cdd-a079-4f86-814e-8b9140bb6db4",
+  "270c1b08-4f3f-446e-8578-7075158d9c53",
+  "532a7b8e-0328-48d0-8a8e-6258b28b9a36"
+ ],
+ "admin": [
+  "7b8d62fd-2f0f-4b2e-8ba5-437e5b983128",
+  "4d0a87b6-3b72-40cd-8440-4e2d8098dee1",
+  "a6a03a32-1dfc-4ab8-8c18-6fe4b38338a2",
+  "6bce05df-9831-4a77-89a5-edc4f7abfbec",
+  "07739385-2be2-4e37-826d-6281827662f2"
+ ],
+ "big_fan": [
+  "de6a13c4-3be9-4f6e-8cf9-0e0dd5e1e9c3",
+  "f90301f4-69f6-4564-8cb2-0333b9af5dde",
+  "ddddc81e-fbdc-435c-8e32-4f90fcebac06",
+  "29c617c8-5bdf-458a-85bf-c47c90f371fd",
+  "4da819d3-bef6-4d97-8cbd-8a3706f0a5cf",
+  "5a265482-c33e-4221-8315-92831ca2284a",
+  "bb0e6d06-6ff4-4d97-8377-0d7944e55504",
+  "c8bb064b-ba0a-4db5-82b8-e51fd9f129b3",
+  "cd9dce51-1dad-43be-8c20-58fb932ffa86",
+  "e14a5575-9c3f-4e73-8ca1-da31aab70e0d",
+  "1be8afb2-3b7d-4576-88cd-73febcad5032",
+  "bd37dcdf-5a41-46b7-8baa-09906a16ce3f",
+  "2c5f7f90-879a-4a59-8ba1-080fc03d3c1f",
+  "9917258d-6785-42c8-8f9c-1559744d0e0d",
+  "855ec2e2-5cc6-4c69-84e6-c9c8e8a9e017",
+  "3a0dd8a0-475c-41ec-85ff-9e0816be164d",
+  "98eb182e-a1d2-48eb-815b-f0a3fb573b89",
+  "4c92e3e6-aee0-4539-84d1-ec5eb11b8e30",
+  "cac4802a-f8c7-49ab-8516-b825e86abe99",
+  "ad783a40-1103-42dd-8792-a87a07c99b96",
+  "7a0a38af-8204-4710-8906-cf10388e4a21",
+  "d10c6df3-ff42-4be9-837e-3d030df89015",
+  "c5e80c1e-7bd2-4f24-8796-7202ccbeae80",
+  "b50a27fe-dc44-43e5-8ec1-51bdf1748ca0",
+  "da14f2f6-40b0-4c25-8c79-17fd9efae4b8",
+  "b190dcdf-907a-4497-8532-926cffd2700c",
+  "45cf250a-b6b1-42d1-8c46-6815ac417e95",
+  "972ad232-0846-4e63-8914-5a84ba4da9d1",
+  "52c0b0fb-9387-4c59-8e28-57cd1a685e1a",
+  "7312da7b-6858-4105-85ec-2ca3aa69074d",
+  "0f40610c-ad45-471b-89ec-af2350a7f424",
+  "fca774d6-55e2-430b-80a2-9dfa8dd059a1",
+  "5c39ddf0-01f2-4d5e-83f5-e36d08d03e9c",
+  "6d2f28fd-3a37-4b5d-861a-8e6c96004be7",
+  "529469f1-68e3-4b25-8cd2-d407517efbee",
+  "681c7c2a-5d44-4e19-8596-ace36b9b3e70",
+  "07dcd83e-4d19-4c05-823b-ec5fd7fbee5a",
+  "113cc3bd-6261-4acd-8f88-5d6e27eab0f3",
+  "b3496cfa-1a31-4bb2-85c0-7d98b0d11e68",
+  "72d53902-448e-48c0-8f68-649fe9bb00c5",
+  "1a8e79f5-428e-49e9-88bb-2b86bd9b402e",
+  "804156c0-f8e8-47e7-830f-45dd6babbe14",
+  "b98df68b-eaa3-4002-8781-7e5bb9a3fbf2",
+  "76f628c1-c3d5-41c6-82e5-3d4e827bc1e9",
+  "eef481ce-f375-4136-84fd-eb206026fa92",
+  "e0f4f1d9-8a97-412c-8e6f-10a2ef2c97fe",
+  "6fa48b7b-3c0b-4d8d-89a7-c5934a95e508",
+  "fa404ac0-d855-4d55-8091-86327c67091d",
+  "aa4e5773-2e35-4f42-8c01-73c1524f3e6d",
+  "a58d04d1-4483-47bc-87e6-7d91db9978e2"
+ ],
+ "busy_pk": [
+  9985,
+  9997,
+  9952,
+  9981,
+  9977
+ ],
+ "gift_id": {
+  "mark": "k1",
+  "free_daily": "a1",
+  "guard_card": "koruma",
+  "custom_paid": "a2",
+  "most_common": "g1",
+  "rare_expensive": "h2"
+ },
+ "hot_host": [
+  "be945f49-a820-41f6-829f-97bb5c7796a3",
+  "d7993abc-d387-409a-80d2-530fd0b09ef6",
+  "df86053f-982a-40b1-878d-e53c8e249dfb",
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "424b1003-25e0-4995-8e5f-dbb87f8a53b0",
+  "176ecdc0-1250-4311-8657-551b4ac9f7cd",
+  "99174c0f-5f07-4be3-866d-dc9b673a076a",
+  "1cd29e97-b7d2-4a3c-8a29-8f956e073ff8",
+  "1877940d-c48b-4ac8-88f9-84d3a0002e24",
+  "0c7df63f-3072-4385-8ce1-f38b54c6516a"
+ ],
+ "streamer": [
+  "60d827f5-2599-4de6-8a08-6ab309023ae2",
+  "efd291bf-c0df-42dd-81a0-efc53aa4104a",
+  "a97e0763-f5be-46c1-8514-c83d92c7f760",
+  "fc447921-f846-4a04-83a2-f65f84776ad6",
+  "2e2903f3-f228-4e03-8d13-73f73cf6d8c7",
+  "c5e2485c-9741-4890-834b-f39dcc952472",
+  "99721795-a271-472c-81ad-fd78a92bd7e6",
+  "863829e0-fc8e-4dcd-88f4-4c6a63db836a",
+  "57c63665-75f3-4ab2-83ce-e5280f95fa14",
+  "c2142908-5e7e-4076-8351-a5eb3295423a"
+ ],
+ "busy_room": [
+  "7c92cf1e-ee8d-49cc-85f8-355a3d6e4b86",
+  "d2791864-28a7-4016-817e-4df5ea43d080",
+  "9d3e622d-f914-48de-8f74-7b7b8b143c52",
+  "44379f2b-1a56-41f6-8559-2bbf6e596a47",
+  "ed84d589-f231-43dc-8203-153e6fb4b4d5"
+ ],
+ "cold_user": [
+  "ceae96e6-9132-4162-8552-f6e53bb070a9",
+  "3820add1-c9f9-4444-86d2-c1efcb1fb94d",
+  "7523b802-94f0-411d-89ea-77c1ebd0b767",
+  "69b3a13d-4946-4cd0-87d2-219a88a6fa9d",
+  "88a02769-41a2-4ea7-88df-af1b537184df",
+  "1dd65a7d-cada-4ee1-8e47-494743c46f0b",
+  "4417ad11-34aa-4ed9-833b-cbc96ad3edc0",
+  "1e2816fc-5008-4fa8-8831-363658b25624",
+  "7bdbc75d-482e-44c8-8cc8-5793a748a360",
+  "584b95a0-1942-48f5-8924-9d90b01849b7",
+  "7797ea65-04ba-4c89-8394-baa4b8ca8295",
+  "8babf1d9-c054-4302-8620-423035c5e2a8",
+  "ce456fd7-4b7b-4a10-8d94-b23c5924e9bf",
+  "b02ead19-9a63-4cde-8eb5-cf9b7c43f6f6",
+  "c7bc03c2-5bdd-4a33-8b80-cd692d312df4",
+  "751b4dce-7301-48b2-8a52-0ddbec5b442a",
+  "e4c76241-4990-4733-86e7-d57db01fd59f",
+  "8cc85d8f-63af-4fda-8ec9-46d6ae688bef",
+  "a51893df-d5d8-4f16-855c-aed7ae35c66a",
+  "0d27ee78-0c63-47b7-8021-2e0cd51824cc"
+ ],
+ "moderator": [
+  "5486259f-9c01-4219-8ac7-cddcae3b383d",
+  "cb8232dd-ad50-4cab-896b-20a2c9366463",
+  "a4cb5cf0-c26c-4301-89bc-9536bd787515",
+  "e2dba064-904f-4c6d-8d29-84bc722ebc9b",
+  "e20d515f-d07b-41a1-89b8-47b2faaf8c14",
+  "6d90e8ba-946f-403a-8c43-e1e45b778763",
+  "80b44257-1916-4816-8401-b4ec804e14a6",
+  "de59a481-c9d8-4ce2-8267-0bda2b39cb1f",
+  "14cf27f1-5fc5-4295-8999-e1b4dadf859b",
+  "32ae1a36-bf78-45c6-8ef4-de3a137c2443",
+  "0d716c72-20ab-4b52-8fb5-6b6a4c8afa2b",
+  "e4c3b5ea-b4f5-4220-8716-5406162bd630",
+  "22a8b76f-85a1-4947-896f-a3c07f5d67bf",
+  "4dabfc91-400e-463d-841d-73a9d71a07be",
+  "45f1ec94-7069-45fb-8cc6-75a77123d6e4",
+  "295fe5c8-4ade-4e42-8338-9575474cae81",
+  "5c0b300c-f27a-43c1-80b0-3c5627b538e2",
+  "462df581-1add-470c-83d7-6d44b6a8231c",
+  "818c475e-f173-4f78-8f62-3eea2d0b6eaa",
+  "26903bbe-e42e-4f40-8d31-c53298002827"
+ ],
+ "busy_event": [
+  876,
+  2172,
+  2038,
+  758,
+  2054
+ ],
+ "hot_moment": [
+  154659,
+  150394,
+  162814,
+  38305,
+  47469
+ ],
+ "agency_code": [
+  "AG0001",
+  "AG0002",
+  "AG0006",
+  "AG0300",
+  "AG0450"
+ ],
+ "busy_family": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "closed_room": [
+  "cfc1b016-980a-4b55-89da-f3dcdbb27cb5",
+  "076e5cd3-e52c-4fe9-8dd1-b2561b297b18",
+  "0cddc1cb-87d7-482b-8ed3-6c987127284a",
+  "61d6b7a2-5369-49a0-8b5e-9a3dfc38b07f",
+  "e9dcc839-98b1-4bd4-8baf-714440710027"
+ ],
+ "hot_chatter": [
+  "6179e246-fca4-4234-8383-b12b24984c9b",
+  "3285a264-33c2-4bc8-8c17-d92c665e575d",
+  "d6592396-01a0-4c8a-8bb8-92939fc64495",
+  "a384f54b-aaaa-441e-8dca-79deeb59536c",
+  "4f40d4da-2677-4e21-8ddd-20de856c2352",
+  "0360d83d-f5ba-45b6-8248-59df5747ee4c",
+  "18c24683-0cd8-4e3f-8d4b-0c512979a8e6",
+  "7b2fac2a-6cf7-425f-8d58-d9e469a7ae6d",
+  "6e51e2a6-b2db-48c0-8319-94ae06a70f70",
+  "a6f47be3-dd56-4191-86d8-77be0c1edb2d"
+ ],
+ "most_called": [
+  "be945f49-a820-41f6-829f-97bb5c7796a3",
+  "d7993abc-d387-409a-80d2-530fd0b09ef6",
+  "df86053f-982a-40b1-878d-e53c8e249dfb",
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "d6592396-01a0-4c8a-8bb8-92939fc64495"
+ ],
+ "deleted_user": [
+  "abf3b7ef-590d-47cb-84ff-029bd7e9f035",
+  "7146a1ae-8105-4f0b-870f-63b02482a770",
+  "cb223d20-f2ad-42c0-876c-4e33135c6c52",
+  "c2d2e706-ede0-40b9-8067-ee3faa30e3e9",
+  "9b1a17b9-0d95-4aac-8c35-4a7960a55430"
+ ],
+ "hot_followee": [
+  "be945f49-a820-41f6-829f-97bb5c7796a3",
+  "d7993abc-d387-409a-80d2-530fd0b09ef6",
+  "df86053f-982a-40b1-878d-e53c8e249dfb",
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "424b1003-25e0-4995-8e5f-dbb87f8a53b0",
+  "176ecdc0-1250-4311-8657-551b4ac9f7cd",
+  "99174c0f-5f07-4be3-866d-dc9b673a076a",
+  "1cd29e97-b7d2-4a3c-8a29-8f956e073ff8",
+  "1877940d-c48b-4ac8-88f9-84d3a0002e24",
+  "0c7df63f-3072-4385-8ce1-f38b54c6516a",
+  "96b3564e-78c7-4cf8-8acf-e66daa54f1ee",
+  "473602cb-bdb9-4e6b-832e-5321a07094b8",
+  "4dae8edd-4b2c-4d15-895d-0a5b3cf1a18f",
+  "7de524e0-b242-464e-86c8-46a0854d145f",
+  "b1fb45f2-b567-4dfe-8e64-00394d1a9c19",
+  "ae44b2cd-57f1-437e-8684-1e49d305dbd1",
+  "487cdf41-0f20-4fa8-8fc4-34881e42bf74",
+  "53df01d4-6d3a-4f25-851b-d79caf134cca",
+  "e4b7f13a-f5e2-4614-88aa-0229304ac3ee",
+  "d2113e33-a308-4d8d-8ae3-658831ad894a"
+ ],
+ "most_blocked": [
+  "d6592396-01a0-4c8a-8bb8-92939fc64495",
+  "4f40d4da-2677-4e21-8ddd-20de856c2352",
+  "a384f54b-aaaa-441e-8dca-79deeb59536c",
+  "6e51e2a6-b2db-48c0-8319-94ae06a70f70",
+  "0360d83d-f5ba-45b6-8248-59df5747ee4c"
+ ],
+ "resting_room": [
+  "986fa258-fd1c-490e-8f2a-e470b6ff95ac",
+  "2b9530d1-1a71-4ba6-8d0a-f9b06b4eaf75",
+  "f6fe889c-1108-4f59-87d3-4b42dd5b3717"
+ ],
+ "closed_family": [
+  10001,
+  10002
+ ],
+ "gift_pair_hot": [
+  [
+   "de6a13c4-3be9-4f6e-8cf9-0e0dd5e1e9c3",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   5754
+  ],
+  [
+   "f90301f4-69f6-4564-8cb2-0333b9af5dde",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   5581
+  ],
+  [
+   "ddddc81e-fbdc-435c-8e32-4f90fcebac06",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   5419
+  ],
+  [
+   "29c617c8-5bdf-458a-85bf-c47c90f371fd",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   5297
+  ],
+  [
+   "4da819d3-bef6-4d97-8cbd-8a3706f0a5cf",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   5232
+  ]
+ ],
+ "heavy_blocker": [
+  "4b840c6f-8503-4822-8524-4d8695a65426",
+  "83ede0e7-0e8c-46e4-8356-b8a82f8b08ea",
+  "c0d096e2-804b-4c67-8ba6-3cc9233a4724"
+ ],
+ "liked_comment": [
+  7,
+  9,
+  13
+ ],
+ "ordinary_room": [
+  "05322d97-f8e1-43dd-8226-acdb8d5020d7",
+  "348b3c99-5735-43bb-8c0a-6b81e5b76622",
+  "69420fbb-2b94-4f69-8a4c-b1646b7b9f3e",
+  "0cbb8b98-b2d6-4b92-876d-5b8bc2417acb",
+  "3a4eafa7-eee7-46e1-8154-d8eb33bdb35e"
+ ],
+ "shared_device": [
+  1030,
+  1029,
+  1028,
+  1027,
+  1026
+ ],
+ "bond_heavy_user": [
+  "be945f49-a820-41f6-829f-97bb5c7796a3",
+  "d7993abc-d387-409a-80d2-530fd0b09ef6",
+  "df86053f-982a-40b1-878d-e53c8e249dfb",
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "424b1003-25e0-4995-8e5f-dbb87f8a53b0"
+ ],
+ "ordinary_agency": [
+  "57c98783-377c-4ffe-8f99-3be770162bfa",
+  "6aaef7dc-d748-46a3-8ed1-00343d4c9ff1",
+  "b90a692c-e829-4a27-8ba8-11452146779e",
+  "5a4e0812-feaa-4cae-8f49-a8895e24ab3b",
+  "d606520b-604e-405f-8927-3bdf589631a5"
+ ],
+ "ordinary_device": [
+  150000,
+  160000,
+  170000
+ ],
+ "ordinary_family": [
+  3000,
+  5000,
+  7000,
+  9000,
+  9999
+ ],
+ "ordinary_moment": [
+  7,
+  40007,
+  80007,
+  120007,
+  160007
+ ],
+ "recent_purchase": [
+  150000,
+  149999,
+  149998
+ ],
+ "recent_sanction": [
+  100000,
+  99999,
+  99998
+ ],
+ "hot_sender_crowd": [
+  "4b840c6f-8503-4822-8524-4d8695a65426",
+  "b645ef6a-018a-4704-8b22-0ca404d18d89",
+  "c0d096e2-804b-4c67-8ba6-3cc9233a4724",
+  "88e2cf6b-f052-489b-8204-ee61f656263b",
+  "16000364-6669-4ccb-8acd-942b052b40c8",
+  "83ede0e7-0e8c-46e4-8356-b8a82f8b08ea",
+  "ad66b7e0-db2d-4b66-8c0e-3fdf42872681",
+  "0f94cc77-21c0-4c05-8c10-488a9080ea68",
+  "6ea75f7f-079b-4f5e-8a66-e703b28db274",
+  "d4c641a4-ed38-4707-8286-7dfd2de67a6b"
+ ],
+ "message_pair_hot": [
+  [
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   "de6a13c4-3be9-4f6e-8cf9-0e0dd5e1e9c3",
+   487
+  ],
+  [
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   "ddddc81e-fbdc-435c-8e32-4f90fcebac06",
+   463
+  ],
+  [
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   "f90301f4-69f6-4564-8cb2-0333b9af5dde",
+   436
+  ],
+  [
+   "4da819d3-bef6-4d97-8cbd-8a3706f0a5cf",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   434
+  ],
+  [
+   "bb0e6d06-6ff4-4d97-8377-0d7944e55504",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   430
+  ]
+ ],
+ "recent_long_call": [
+  49990,
+  49976,
+  49948,
+  49940,
+  49933
+ ],
+ "busy_room_livekit": [
+  "oda-7c92cf1e-ee8d-49cc-85f8-355a3d6e4b86",
+  "oda-d2791864-28a7-4016-817e-4df5ea43d080",
+  "oda-9d3e622d-f914-48de-8f74-7b7b8b143c52",
+  "oda-44379f2b-1a56-41f6-8559-2bbf6e596a47",
+  "oda-ed84d589-f231-43dc-8203-153e6fb4b4d5"
+ ],
+ "moment_author_hot": [
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "7de524e0-b242-464e-86c8-46a0854d145f",
+  "18c24683-0cd8-4e3f-8d4b-0c512979a8e6",
+  "0360d83d-f5ba-45b6-8248-59df5747ee4c",
+  "0c7df63f-3072-4385-8ce1-f38b54c6516a"
+ ],
+ "notice_heavy_user": [
+  "be945f49-a820-41f6-829f-97bb5c7796a3",
+  "d7993abc-d387-409a-80d2-530fd0b09ef6",
+  "df86053f-982a-40b1-878d-e53c8e249dfb",
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "424b1003-25e0-4995-8e5f-dbb87f8a53b0"
+ ],
+ "coin_lot_heavy_user": [
+  "4b840c6f-8503-4822-8524-4d8695a65426",
+  "1a8e79f5-428e-49e9-88bb-2b86bd9b402e",
+  "de6a13c4-3be9-4f6e-8cf9-0e0dd5e1e9c3",
+  "7a0a38af-8204-4710-8906-cf10388e4a21",
+  "0f40610c-ad45-471b-89ec-af2350a7f424"
+ ],
+ "ledger_heavy_account": [
+  "e4774cdd-a079-4f86-814e-8b9140bb6db4",
+  "be945f49-a820-41f6-829f-97bb5c7796a3",
+  "d7993abc-d387-409a-80d2-530fd0b09ef6",
+  "df86053f-982a-40b1-878d-e53c8e249dfb",
+  "270c1b08-4f3f-446e-8578-7075158d9c53",
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "424b1003-25e0-4995-8e5f-dbb87f8a53b0",
+  "176ecdc0-1250-4311-8657-551b4ac9f7cd",
+  "99174c0f-5f07-4be3-866d-dc9b673a076a",
+  "1cd29e97-b7d2-4a3c-8a29-8f956e073ff8"
+ ],
+ "most_sanctioned_user": [
+  "9c9fa5e0-6d5e-47ab-8b1e-f46f8ceb6bf7",
+  "e557a18e-336b-42a8-83b5-079f57f640af",
+  "4b840c6f-8503-4822-8524-4d8695a65426",
+  "fbf1ca4b-9b95-4050-856d-e838fcae3443",
+  "e8ae889c-0b9f-4ce1-8745-2a844ae44c74"
+ ],
+ "most_visited_profile": [
+  "be945f49-a820-41f6-829f-97bb5c7796a3",
+  "d7993abc-d387-409a-80d2-530fd0b09ef6",
+  "df86053f-982a-40b1-878d-e53c8e249dfb",
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "424b1003-25e0-4995-8e5f-dbb87f8a53b0"
+ ],
+ "ordinary_room_livekit": [
+  "oda-05322d97-f8e1-43dd-8226-acdb8d5020d7",
+  "oda-348b3c99-5735-43bb-8c0a-6b81e5b76622",
+  "oda-69420fbb-2b94-4f69-8a4c-b1646b7b9f3e",
+  "oda-0cbb8b98-b2d6-4b92-876d-5b8bc2417acb",
+  "oda-3a4eafa7-eee7-46e1-8154-d8eb33bdb35e"
+ ],
+ "recent_support_ticket": [
+  30000,
+  29999,
+  29998
+ ],
+ "busy_relationship_bond": [
+  483,
+  3540,
+  6818,
+  3355,
+  243
+ ],
+ "entitlement_heavy_user": [
+  "6d2f28fd-3a37-4b5d-861a-8e6c96004be7",
+  "98eb182e-a1d2-48eb-815b-f0a3fb573b89",
+  "f90301f4-69f6-4564-8cb2-0333b9af5dde",
+  "07dcd83e-4d19-4c05-823b-ec5fd7fbee5a",
+  "29c617c8-5bdf-458a-85bf-c47c90f371fd"
+ ],
+ "presence_log_busy_room": [
+  "oda-7c92cf1e-ee8d-49cc-85f8-355a3d6e4b86",
+  "oda-d2791864-28a7-4016-817e-4df5ea43d080",
+  "oda-9d3e622d-f914-48de-8f74-7b7b8b143c52",
+  "oda-44379f2b-1a56-41f6-8559-2bbf6e596a47",
+  "oda-ed84d589-f231-43dc-8203-153e6fb4b4d5"
+ ],
+ "diamond_lock_heavy_user": [
+  "be945f49-a820-41f6-829f-97bb5c7796a3",
+  "d7993abc-d387-409a-80d2-530fd0b09ef6",
+  "df86053f-982a-40b1-878d-e53c8e249dfb",
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "424b1003-25e0-4995-8e5f-dbb87f8a53b0"
+ ],
+ "recent_gift_to_top_host": [
+  2999867,
+  2999864,
+  2999859,
+  2999857,
+  2999846
+ ],
+ "busy_agency_by_streamers": [
+  "693a9fdd-4c2f-4070-8968-fba0d07ff3c0",
+  "f74dd50c-fec0-4854-8406-fee6191d2f8d",
+  "8a8bb7cd-343a-42ad-89b7-d762030857a2",
+  "894f782a-148b-43af-8e39-a0efed952d69",
+  "9d607a66-3f3e-4b0a-80c3-c8d4426640dc"
+ ],
+ "most_room_followed_owner": [
+  "be945f49-a820-41f6-829f-97bb5c7796a3",
+  "d7993abc-d387-409a-80d2-530fd0b09ef6",
+  "df86053f-982a-40b1-878d-e53c8e249dfb",
+  "152f7ffb-5dbb-4df6-8501-a3087d60fc97",
+  "424b1003-25e0-4995-8e5f-dbb87f8a53b0"
+ ],
+ "room_with_most_sanctions": [
+  "7c92cf1e-ee8d-49cc-85f8-355a3d6e4b86",
+  "d2791864-28a7-4016-817e-4df5ea43d080",
+  "9d3e622d-f914-48de-8f74-7b7b8b143c52",
+  "44379f2b-1a56-41f6-8559-2bbf6e596a47",
+  "ed84d589-f231-43dc-8203-153e6fb4b4d5"
+ ],
+ "busy_agency_by_commissions": [
+  "8a8bb7cd-343a-42ad-89b7-d762030857a2",
+  "693a9fdd-4c2f-4070-8968-fba0d07ff3c0",
+  "9d607a66-3f3e-4b0a-80c3-c8d4426640dc",
+  "f74dd50c-fec0-4854-8406-fee6191d2f8d",
+  "894f782a-148b-43af-8e39-a0efed952d69"
+ ],
+ "gift_pair_cold_to_hot_host": [
+  [
+   "00014c4b-ba42-4e9c-8622-95b5fd6912d5",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   1
+  ],
+  [
+   "00025522-09ef-4119-89db-c2503ac06400",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   1
+  ],
+  [
+   "0002c3a7-8140-4e79-8fe2-2b3b14a073a1",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   1
+  ],
+  [
+   "0003912c-f292-494e-867d-3d947b37b467",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   1
+  ],
+  [
+   "00041341-5fcb-4989-8187-a8985eef30a3",
+   "be945f49-a820-41f6-829f-97bb5c7796a3",
+   1
+  ]
+ ],
+ "value_skew": {
+  "gift_events.gift_id (top 10 + rare)": {
+   "a1": 800347,
+   "g1": 421987,
+   "g2": 300914,
+   "g3": 227728,
+   "g4": 174923,
+   "g5": 109811,
+   "h3": 83115,
+   "p1": 66788,
+   "p2": 56893,
+   "p3": 43574,
+   "c3": 2033,
+   "h12": 2026,
+   "c6": 1004
+  },
+  "gift_events.place": {
+   "NULL": 2299250,
+   "chat": 284938,
+   "profile": 249915,
+   "moment": 107188,
+   "family": 35665
+  },
+  "income_events.calc_status": {
+   "no_agency": 1848951,
+   "done": 524028
+  },
+  "income_events.source_type": {
+   "gift": 2176609,
+   "call": 107416,
+   "message": 88954
+  },
+  "ledger.currency": {
+   "coin": 4471503,
+   "diamond": 2441112
+  },
+  "ledger.channel": {
+   "jeton_noktasi": 4115861,
+   "google": 948058,
+   "toptan": 682880,
+   "mixed": 484479,
+   "apple": 287454,
+   "bonus": 106972,
+   "cevir": 101808,
+   "odul": 60000,
+   "NULL": 51970,
+   "bozdurma": 32000,
+   "cekim": 21133,
+   "ugurlu": 20000
+  },
+  "coin_lots.channel": {
+   "jeton_noktasi": 680000,
+   "google": 127576,
+   "odul": 60000,
+   "bonus": 39476,
+   "apple": 22424,
+   "ugurlu": 20000,
+   "cevir": 15000,
+   "kampanya": 7524,
+   "toptan": 1680
+  },
+  "coin_transfers.kind": {
+   "bank_sale": 680000,
+   "diamond_sale": 16000,
+   "admin_load": 1200,
+   "wholesale": 480
+  },
+  "messages.source": {
+   "manual": 1372740,
+   "auto_streamer": 494872,
+   "quick_reply": 89890,
+   "auto_opener": 67414,
+   "call": 12529
+  },
+  "team_notices.category": {
+   "pk": 300000,
+   "bond": 90000,
+   "message_summary": 88115,
+   "vip": 71692,
+   "message_reward": 70000,
+   "quota": 67653,
+   "bag_gift": 60000,
+   "event_reward": 60000,
+   "rank": 50000,
+   "streamer_rights": 42770,
+   "bonus": 39476,
+   "call_paid": 24584,
+   "NULL": 20330,
+   "rocket": 20000,
+   "withdrawal": 20000,
+   "voice_call": 17284,
+   "video_call": 7300,
+   "performance": 7050
+  },
+  "team_notices.kind": {
+   "reward": 626825,
+   "notice": 369231,
+   "event": 60066,
+   "rule": 66,
+   "update": 66
+  },
+  "bonds.status": {
+   "active": 18602,
+   "expired": 12382,
+   "ended": 12278,
+   "withdrawn": 6274,
+   "refused": 6220,
+   "pending": 6154
+  },
+  "bonds.kind": {
+   "cift": 20552,
+   "kanka": 10359,
+   "yenge": 5309,
+   "enishte": 5165,
+   "kardes": 5158,
+   "baci": 5150,
+   "agabey": 5131,
+   "abla": 5086
+  },
+  "user_sanctions.sanction_type": {
+   "mute_room_text": 29719,
+   "account_ban": 22180,
+   "mute_global_text": 19935,
+   "mute_all": 10165,
+   "mute_room_voice": 7954,
+   "device_ban": 5029,
+   "mute_global_voice": 5018
+  },
+  "user_sanctions.status": {
+   "active": 88336,
+   "lifted": 11664
+  },
+  "calls.status": {
+   "ended": 27337,
+   "missed": 12529,
+   "declined": 6091,
+   "cancelled": 4043
+  },
+  "withdrawals.status": {
+   "paid": 19000,
+   "rejected": 1000,
+   "pending": 133
+  },
+  "entitlements.kind": {
+   "frame": 148253,
+   "entry": 91417,
+   "bubble": 61358,
+   "sticker": 46756,
+   "ride": 39287,
+   "noble": 39028,
+   "wave": 27935,
+   "roombg": 12727,
+   "micfx": 9351,
+   "specialId": 50
+  },
+  "entitlements.source": {
+   "buy": 381811,
+   "level": 42975,
+   "task": 25616,
+   "admin": 8878,
+   "rocket": 8790,
+   "event": 8092
+  },
+  "agency_streamers.contract": {
+   "approved": 4069,
+   "pending": 62
+  },
+  "agencies.status": {
+   "approved": 450,
+   "pending": 20,
+   "suspended": 10,
+   "rejected": 10,
+   "closed": 10
+  },
+  "message_holds.status": {
+   "won": 88954,
+   "expired": 51970,
+   "pending": 4166
+  },
+  "reports.status": {
+   "dismissed": 36087,
+   "actioned": 17897,
+   "open": 6015
+  },
+  "diamond_locks.status": {
+   "active": 2587979,
+   "reversed": 4732
+  },
+  "users.role": {
+   "user": 199972,
+   "moderator": 20,
+   "admin": 6,
+   "coins_bank": 3
+  },
+  "users.gender": {
+   "Erkek": 122753,
+   "Kadın": 65860,
+   "NULL": 11388
+  }
+ },
+ "_notes": {
+  "ids": "user/room/agency ids are uuids (text); families, moments, events, bonds, pk ids, devices are integers.",
+  "room_text": "gift_events.room is 'oda-<room uuid>' (90%) or the bare uuid (10%); room_presence/presence_log rooms are 'oda-<uuid>', identity = user uuid text.",
+  "pairs": "gift_pair_hot: [sender, recipient, gifts between them]; gift_pair_cold_to_hot_host: one gift from an ordinary sender to the top host; message_pair_hot: [lo, hi, messages].",
+  "hot_host order": "by gifts received (first = ~400k); big_fan order: by gifts sent (first = 40k)."
+ }
+}

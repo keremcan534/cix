@@ -15,6 +15,30 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 5 Aralık 2026: iPhone'da Google ve Apple ile giriş (kod)
+
+- **Kurulum bekliyor, telefonda denenmeli:** iPhone sürümü için **Google ile devam et** ve Apple'ın kendi **Apple ile
+  devam et** düğmesi. Kod ve sunucu hazır; Apple Developer hesabı olmadığı için iPhone'da hiç denenmedi. Açmak için
+  [`SUNUCU.md`](SUNUCU.md) "Google ile giriş" 7. adım ve "Apple ile giriş". Android APK'da değişen bir şey yok (Apple
+  düğmesi yalnız iPhone'da). Apple ile açılan hesap Android'de, iPhone'da Ayarlar'dan e-posta eklendikten sonra e-posta
+  koduyla girer.
+
+---
+
+## 5 Aralık 2026: oda yetkileri sunucuda (eski ve yeni APK)
+
+- **Özel oda üyeliği başvuruyla:** özel odada "Üye ol" yerine "Başvur" görünür; oda sahibi ya da yöneticiler onaylayınca
+  üye olunur ve özel odaya girilir (şifreliyse üye şifresiz girer). Önceden herkes tek dokunuşla üye olup özel odanın
+  kapısını ve şifresini aşabiliyordu. Oda ayarlarında özel odanın üyelik satırı "Katılma başvurusu" görünür; "Başvuru
+  gerekmiyor" seçilirse "Özel odada üyelik başvuruyla olur; herkese açık üyelik için önce oda tipini değiştir" yazar.
+  Eski APK'da da aynı (sunucudan geliyor). Daha önce bu yolla üye olanlar üye kalır. Telefonda denenmeli.
+- **Yasaklar:** yönetici, oda sahibinin ya da Süper Yöneticinin koyduğu ve süresi dolmamış yasağı (kara liste dahil) yeniden
+  "Odadan çıkar"la değiştiremez: "Odadan çıkarılamadı · Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da
+  oda sahibi değiştirebilir". Önceden 1 dakikalık çıkarmayla kara listeyi kendi yasağına çevirip kaldırabiliyordu.
+- **Yönetici kontenjanı:** uygulamanın zaten sorduğu sınır (Lv.1–5 odada 5 yönetici … Lv.15 odada 30) artık sunucuda da
+  var; normal uygulamada fark görünmez, değiştirilmiş bir uygulama sınırı aşamaz.
+
+---
 ## 4 Aralık 2026: oda arka planları panelden
 
 - **Telefonda denenmeli:** Oda süslemesinin arka planları panelde **Mağaza › Oda arka planı** sekmesinden değişir: ad,
@@ -174,7 +198,8 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - 18 yeni ses dalgası (28 Kasım 2026) mağazada: 4'ü her APK'da (eskide sade), 14'ü yeni APK'da. Liste: [`MAGAZA_YONETIMI.md`](MAGAZA_YONETIMI.md).
   - Yeni APK dalgaları Skia ile çizer: neon, parlama, alev, ışık perdeleri, şimşek; sese göre oynar. "Efektleri kapat" açıkken sade halka.
   - Resimli çerçeve takan konuşunca dalga çerçevenin iç boşluğunda, fotoğrafın kenarında görünür (önceden çerçevenin arkasında kalıp görünmüyordu).
-- **Eski APK'lar:** kendi mağazasını gösterir; değişen eşyayı alamaz ("uygulamayı güncelle"), yeni eşyaları görmez.
+  - Ücretsiz eşya (5 Aralık 2026): panelde fiyatı 0 olan eşya, süre paketi ve koltuk rengi "Ücretsiz" yazar, "Ücretsiz al" ile jeton düşmeden verilir (önceden telefon bunları atıyordu: mağazada da, sahibinin üstünde de görünmüyordu).
+- **Eski APK'lar:** kendi mağazasını gösterir; değişen eşyayı alamaz ("uygulamayı güncelle"), yeni eşyaları görmez. Ücretsiz (fiyatı 0) eşyayı ve koltuk rengini satmaz ama sahibinin üstünde çizer; ücretsiz süre paketini hiç görmez (eşyanın diğer süreleri satılır).
 - Ayrıntı: [`MAGAZA_YONETIMI.md`](MAGAZA_YONETIMI.md).
 
 ## Çarşı ve Çantam (yeni APK)
@@ -198,7 +223,8 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - Abonelik: hangi paket görünür, etiketi, uygulamada yazan fiyat.
   - Rütbe: kademe adı, fiyatı ve günü. Değişen kademe gösterilen fiyat ve günle alınır.
   - Seviye sayfası: Cömertlik ve Yankı puanları, grup adları; seviye düşmesi açıksa kuralı yazar.
-- **Eski APK'lar:** seviyeyi kendi içindeki eşiklerle gösterir; sunucunun denetimleri herkes için ayara uyar. Panelde değişmiş Rütbe kademesini eski APK alamaz, "uygulamayı güncelle" görür.
+  - Oda seviyesi (5 Aralık 2026'dan sonraki APK): Seviye ayarları › Oda'daki XP'ler. Oda ayarlarındaki "Oda seviyesi" satırı ("Lv.N için X XP daha" ve çubuğu) ve Oda Seviyesi ekranının kartları ("Gereken XP", "Sonraki seviye için", "Bu seviye için … XP daha") panelin eşikleriyle hesaplar; aynı sayfadaki oda istatistikleri kartıyla artık aynı sayıyı söyler. Önceden bunlar APK'nın içindeki tabloyla hesaplanıyordu: panelde eşik değişince oda Lv.2'yken "7.000 XP daha" ya da dolu çubuk ve "0 XP" görünebiliyordu.
+- **Eski APK'lar:** seviyeyi kendi içindeki eşiklerle gösterir; sunucunun denetimleri herkes için ayara uyar. Panelde değişmiş Rütbe kademesini eski APK alamaz, "uygulamayı güncelle" görür. Oda seviyesinin kendisi (Lv.N) eski APK'da da sunucudan gelir; yalnız "kaç XP kaldı" çubuğu ve seviye kartlarındaki XP sayıları APK'nın içindeki tabloyla kalır.
 - Ayrıntı: [`SEVIYE_AYARLARI.md`](SEVIYE_AYARLARI.md).
 
 ## Oda roketi (yeni APK)
@@ -235,10 +261,18 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - 5.000 jetonluk bir hediye görüntülü aramayı hemen açar (kalp seviyesi 3). Sesli arama seviye 2'de.
   - Sayıların hepsi Canlı ayarlar › Birebir ve eşleşme'den değişir.
 - **Arama öncesi:** ücretli aramada bir kez sakin bir not: "Bu arama ücretlidir; dakika başına … jeton ücret kesilir."
+- **Değişen ücret (Aralık 2026, yeni APK):** mesaj ve arama, sohbetin ya da arama notunun gösterdiği ücretle gider.
+  Ücret arada değiştiyse (ya da sohbet ücreti henüz okumadan "ücretsiz" görünüyorsa) mesaj gitmez, arama çalmaz, jeton
+  düşmez: mesajda yeni ücret ve "tekrar dene", aramada "Ara · dakikası … jeton" düğmesi çıkar. Eski APK'lar bugünkü
+  gibi o anki ücreti öder. Ücret göstermeyen yerler de eskisi gibi o anki ücretle gider: Selam düğmesi, etkinlik ve oda
+  paylaşımı, sohbetteki cevapsız arama satırından geri arama, odadaki Mesajlar penceresinden arama.
 - **Arama sırasında:** ödeyen taraf dakika ücretini ve harcadığını görmez; arama bitince yalnız süreyi görür (harcama cüzdan geçmişinde ve Aramalar listesinde). Kazanan taraf her dakika kazandığı elması ve büyüyen toplamı görür, 5 dakikada bir daha büyük bir teşvik notu çıkar; bitişte kazandığı elması görür.
+- **Yarım kalan arama ve eşleşmeler (Aralık 2026):**
+  - **Sunucu (eski APK dahil):** Hemen Tanış'ta beklerken çıkan kişiyi sunucu tam o anda biriyle eşleştirmişse, eşleşme artık çıkışta ücretsiz kapanır. Eskiden çıkan kişinin telefonunda ekransız sürüyordu: karşı taraf sessiz bir görüşme görüyor, ödeyen dakika ücreti ödüyordu. Ayrıntı: [`HEMEN_TANIS.md`](HEMEN_TANIS.md) › Beklerken çıkış.
+  - **Yeni APK:** arama kurulurken ("Aranıyor…" yazarken) basılan İptal aramayı iptal eder; eskiden arama karşı tarafta çalmaya devam ediyor, küçük pencereye düşüyordu. Geri tuşu eskisi gibi aramayı küçültür. Görüşme bittikten sonra geç gelen ses bağlantısıyla artık görüşme odasına girilmez; eskiden telefon boş bir görüşmede kalabiliyor, odalar sessiz kalıyor, mikrofon "Görüşmedesin" diyordu. Telefon görüşmenin bittiğini görmeden "açık görüşme yok" bilgisini alırsa da görüşme odasından çıkar. Telefonda denenmeli.
 - **Aramada hediye:** arama ekranındaki hediye düğmesiyle gönderilir; alan "🎁 … gönderdi" notunu görür. Yeni APK'da iki tarafta da hediyenin animasyonu sessiz oynar. Telefonda denenmeli.
 - **Mesajda hediye animasyonu (Güncelleme 7, yeni APK):** Mesajlar'dan (odadaki Mesajlar penceresi dahil) gönderilen hediyenin animasyonu gönderenin ekranında hemen oynar; alanın ekranında sohbeti açınca bir kez oynar (açılışta en yeni oynatılmamış hediye, sohbet açıkken gelen her yeni hediye). Hediye satırı hediyenin resmi ve adıyla kart olarak görünür, karta dokununca animasyon yeniden oynar. Profilden, Anlar'dan, aramadan ve aile sohbetinden gönderilen hediyenin animasyonu da gönderenin ekranında oynar. Oda gibi Efekt ayarlarına uyar (efektler kapalıysa, "yalnız büyük hediyeler" ya da "hareketi azalt" açıksa oynamaz). Eski APK'lar hediye satırını yazı olarak görür, animasyon yok. Video bir pencere (Modal) içinde ilk kez burada oynuyor: telefonda denenmeli.
-- **Mesajlar'da çevrimiçi durumu (Aralık 2026, yeni APK):** yeşil nokta, "Çevrimiçi" süzgeci, sohbetin başlığındaki "Çevrimiçi" ve odadaki Mesajlar penceresi artık sunucunun sohbet listesinden gelir (15 saniyede bir; açık sohbette birkaç saniyede bir). Kişi "Çevrimiçi durumumu göster"i kapattıysa ya da aranızda engel varsa çevrimiçi görünmez. Eski APK'lar eskisi gibi Keşfet'in ya da takip listesinin son söylediğini gösterir (bazen yanlış ya da eski).
+- **Mesajlar'da çevrimiçi durumu (Aralık 2026, yeni APK):** yeşil nokta, "Çevrimiçi" süzgeci, sohbetin başlığındaki "Çevrimiçi" ve odadaki Mesajlar penceresi artık sunucunun sohbet listesinden gelir (15 saniyede bir; açık sohbette birkaç saniyede bir, 5 Aralık 2026'dan beri yeni APK'da sohbette bir şey olunca hemen, yoksa 30 saniyede bir). Kişi "Çevrimiçi durumumu göster"i kapattıysa ya da aranızda engel varsa çevrimiçi görünmez. Eski APK'lar eskisi gibi Keşfet'in ya da takip listesinin son söylediğini gösterir (bazen yanlış ya da eski).
 - **Sahte hediye satırı (sunucu, eski APK dahil):** "Hediye gönderdi: …" diye başlayan yazılı mesaj reddedilir ("Hediye satırını yalnızca gerçek bir hediye yazar…"); bu satırı yalnız sunucu, gerçek hediyeyle yazar. Dolandırıcının sahte hediye göstermesini önler.
 - **Hediye paneli rafları (Güncelleme 7, yeni APK):** İkili rafının adı **Çift** (altındaki yanlış "%2 yakınlık" yazısı kalktı; aile görevindeki "Çift hediyesi" de bu adla); **Çantam** rafı yazı yerine 3B çanta simgesi, üstünde kaç çeşit hediye olduğunu gösteren rozet. Odalar listesindeki "İkili" sekmesi ve "En Uyumlu İkili" sıralaması aynı kaldı. Eski APK'lar eski adları gösterir.
 - **Global hediye (Güncelleme 7, yeni APK):** yönetici 300.000 jeton ve üstü bir hediyeyi Hediyeler'de "Global" işaretler (kutu finans panelinde sonra gelecek; sunucu hazır). Biri onu **bir odada** gönderince gönderenin ülkesindeki bütün odalarda bant ve sohbet satırı çıkar: "Kaan → Artemis’e 🚀 Roket gönderdi"; sohbetten, profilden, aile sohbetinden ve Anlar'dan gönderilen duyurulmaz. Banda dokununca o odaya gider; özel ya da şifreli odada, "Bulunduğum odayı göster" kapalıyken ya da ad gizliyken oda adı yazmaz, dokununca yalnız kapanır. Video yalnız gönderildiği odada oynar. Hediye panelinde Global sekmesi ve rozet; Gizlilik'te "Adım genel duyurularda görünmesin". Eski APK'lar duyuruyu görmez. Telefonda denenmeli: iki telefon, iki ayrı oda. Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Global hediye.
@@ -389,7 +423,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 18 | Emoji: ücretsiz/ücretli | Çalışıyor | Konuşurken çıkan mikrofon efekti de herkese görünüyor |
 | 19–22 | Yönetici sıralaması (sahip, Süper Yönetici, Yönetici) | Çalışıyor | Etkinlikler de sunucuda |
 | 23 | Çarpı penceresi üstten açılsın | Çalışıyor | |
-| 24 | Mikrofon kuyruğu (el kaldırma) | Çalışıyor | Başta kapalı, Oda ayarlarından açılıyor |
+| 24 | Mikrofon kuyruğu (el kaldırma) | Çalışıyor | Başta kapalı, Oda ayarlarından açılıyor. Sahne odası kuyruk açık açılır ve kapatılamaz (önceden kuyruksuz açılmış Sahne odalarının kuyruğu da açıldı) |
 | 25 | Mikrofon değişikliği herkeste aynı | Telefonda denenmeli | |
 | 26 | Küçük mikrofon, büyüyen sohbet | Çalışıyor | |
 | 27–28 | Eski oyun ve hediye maddeleri | Kaldırıldı | 28 Kasım 2026'da APK'dan çıktı, 30 Kasım 2026'da sunucudan ve veritabanından silindi (aşağıda "Oyunlar APK'dan çıktı"). |
@@ -404,7 +438,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 4 | Yayıncı profilinde ajans ve aile | Çalışıyor | |
 | 5 | Profilde kırmızı/mavi cinsiyet simgesi | Çalışıyor | |
 | 6 | Ajans sahibinin ana ekranı | Çalışıyor | |
-| 7 | Haftalık/aylık kazanç ve dışa aktarma | Telefonda denenmeli | Artık gerçek dosya (.csv, Excel'de açılır) |
+| 7 | Haftalık/aylık kazanç ve dışa aktarma | Telefonda denenmeli | Artık gerçek dosya (.csv, Excel'de açılır). USD sütunları 5 Aralık 2026'dan beri ekrandaki değerle aynı (1.000 elmas = 1 USD, Canlı ayarlar); eski APK'ların dosyası 5 kat düşük yazar |
 | 8 | Referans ajanslar | Çalışıyor | |
 | 9–12 | Eşleşme (3 hak, 58 saniye, ücretler) | Çalışıyor. Kimsenin ödemediği eşleşme (iki yayıncı) de süresi dolunca kesilir | İki karşı cinsten hesap aynı anda aramada olmalı |
 | 13 | Birebir: mesaj, sesli/görüntülü arama | Kurulum bekliyor | Uygulama kapalıyken arama çalması Firebase dosyaları girilince açılır |
@@ -490,6 +524,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 ## Mesajlar: yanıtla, geri al, ücretli fotoğraf (27 Kasım 2026)
 
 - **Yanıtla:** Bir mesaja basılı tutup "Yanıtla" denir. Yazma kutusunun üstünde alıntı görünür; gönderilen mesajın üstünde de alıntı durur. Eski APK'lar yalnız yazıyı görür.
+  - Bağlantı kopup yanıt gidemezse "Tekrar dene" yanıtı alıntısıyla gönderir; alıntı gönderirken hemen baloncukta görünür. (5 Aralık 2026'ya kadar tekrar denenen yanıt alıntısız gidiyordu; bu düzeltme yeni APK'da.)
 - **Geri al:** Kendi mesajına basılı tutup gönderdikten sonraki 2 dakika içinde "Geri al" denebilir. Bu, yazı ve ücretsiz fotoğraf için geçerli; iki tarafta da "Bu mesaj geri alındı" görünür. Mesaj moderasyon için sunucuda saklanır.
   - Ücreti ödenmiş mesaj geri alınamaz. Bunlar: erkeğin yayıncıya attığı ücretli mesaj, yayıncının bu mesaja kazanç getiren cevabı ve açılmış ücretli fotoğraf.
   - Eski APK, mesajı geri alınmadan önce almışsa mesajı görmeye devam eder. Telefona gelen bildirim de geri alınamaz.
@@ -596,7 +631,20 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   dokunup **Cilveyi sıfırla** derse o kişi şu andan itibaren yeniden sayılır. Mod kapatılıp yeniden açılırsa herkes
   sıfırdan başlar. PK açılırsa PK süresince değerler 0'dan başlar (PK'daki kişide PK puanı görünür); PK bitince
   "PK öncesi + PK'da alınan" gösterilir. Mikrofonda cilvesi en yüksek olan kişinin yüzünün sol üstünde sürekli bir taç durur (eşitlikte ikisinde de; hediye yokken taç yok). Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
-- Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`) ve uygulama testleri geçiyor.
+- **Kalabalık oda (5 Aralık 2026):** Odadaki her telefon her hediyeyi duyar. Önceden her telefon her hediyeden 0,8 saniye
+  sonra, hepsi aynı anda, uygulama arka plandayken bile sunucuya soruyordu: 200 kişilik bir odada saniyede 100–200 istek.
+  Yeni APK değerleri PK puanı gibi okur: hediyeden sonra telefon, son okumasının üstünden en az 4 saniye geçmesini
+  bekler, üstüne rastgele en çok 1 saniye ekler. Bu yüzden sessiz bir aradan sonraki hediye çoğu zaman 1,4 saniyede
+  görünür; telefon son 4 saniye içinde zaten sorduysa (odaya girdikten sonraki ilk saniyelerde, mod ya da PK yeni
+  açılıp kapandığında, 15 saniyelik okumanın hemen ardından) en geç 5 saniyede. Önceden hep 0,8 saniyeydi: odaya
+  girip hemen tek bir hediye gönderen kişi etiketin 3–5 saniyede değiştiğini görebilir, bu bir arıza değildir. Art
+  arda gelen hediyelerde telefon en çok 4–5 saniyede bir sorar, telefonlar aynı ana yığılmaz, arka plandaki telefon
+  hediyeler için sormaz (ekrana dönünce en geç 15 saniyede okunur). Sunucu da odanın değerlerini herkes için bir kez
+  okur: eski APK'lar hep birlikte sorsa da veritabanına bir kez gidilir (yük testi `cilve-load.mjs`, 200 kişi, 10
+  hediye: yaklaşık 1.900 okuma yerine 10, [`YUK_TESTI.md`](YUK_TESTI.md)). Bir hediye geldiğinde ya da yetkili modu kapatırken
+  veya birini sıfırlarken o an süren bir okuma artık eski değeri saklayıp telefonlara geri vermez.
+- Telefonda denenmedi; sunucu testleri (`server/api/test/cilve.test.mjs`, `cilve-cache.test.mjs`) ve uygulama testleri
+  (`app/tests/cilve-live.test.ts` dahil) geçiyor.
 
 ## Bildirim ayarları sunucuda (Aralık 2026, yeni APK)
 

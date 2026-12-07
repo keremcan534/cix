@@ -17,16 +17,18 @@
 // asked. Gifts are coins of the gift's own: cilve never moves money.
 //
 // The phones read it on entering, when the server announces a change ({ type: 'cilve' }), after a gift is announced,
-// and every few seconds as a fallback. One answer per room is kept CACHE_MS, so a room of hundreds reading after each
-// gift costs one query. Sohbeti temizle: the room's chat lines live only on the phones (LiveKit data, lib/live/room-bus),
-// so the server announces { type: 'chatClear' } and every phone empties its chat; a phone can't send that packet itself.
-// An older app ignores both packets and shows no values.
+// and every few seconds as a fallback. Every phone in the room hears the same gift, and an older app reads 800 ms
+// after it, all at once: so one read per room serves them all (read: a call while it runs waits for it, its answer is
+// kept CACHE_MS, a kept answer is given without looking the room up). Sohbeti temizle: the room's chat lines live only
+// on the phones (LiveKit data, lib/live/room-bus), so the server announces { type: 'chatClear' } and every phone
+// empties its chat; a phone can't send that packet itself. An older app ignores both packets and shows no values.
 import { HttpError, UUID, auth, db, env, limit, readJson } from './core.mjs';
 import { roomPacket } from './live.mjs';
 import { rankOf, roomRow } from './rooms.mjs';
 
-const CACHE_MS = Number(env.CILVE_CACHE_MS ?? 2_000);
+const CACHE_MS = Math.max(0, Number(env.CILVE_CACHE_MS ?? 2_000) || 0);
 const MAX_ROWS = 500;
+/** Per room: `value`, the read's promise, and `until`, when its answer stops being given (Infinity while it runs). */
 const cache = new Map();
 /** A room by its id or its LiveKit name (oda-<id>), as the phones send either. */
 const roomOf = (v) => roomRow(typeof v === 'string' ? v.replace(/^oda-/, '') : v);
@@ -52,11 +54,11 @@ async function pkStart(roomId) {
   return r.rows[0].start ?? null;
 }
 
-async function read(roomId) {
-  const hit = cache.get(roomId);
-  if (hit && hit.until > Date.now()) return hit.value;
-  const m = (await db.query('SELECT since FROM room_cilve WHERE room_id = $1', [roomId])).rows[0];
-  const since = m?.since ?? null;
+async function load(roomId) {
+  // The room itself is looked up here, once for everyone: no row is no room.
+  const m = (await db.query('SELECT c.since FROM rooms r LEFT JOIN room_cilve c ON c.room_id = r.id WHERE r.id = $1', [roomId])).rows[0];
+  if (!m) throw new HttpError(404, 'Oda bulunamadı');
+  const since = m.since ?? null;
   let value = { on: false, since: null, values: {}, pk: false };
   if (since) {
     const pk = await pkStart(roomId);
@@ -72,8 +74,27 @@ async function read(roomId) {
     );
     value = { on: true, since: since.toISOString(), values: Object.fromEntries(r.rows.map((x) => [x.recipient, Number(x.coins)])), pk: !!pk };
   }
-  cache.set(roomId, { until: Date.now() + CACHE_MS, value });
   return value;
+}
+
+/**
+ * The room's values (`roomId` a room's uuid; 404 when there is no such room), read once for everyone: a call while
+ * the read runs waits for the same read, and its answer is kept CACHE_MS from when it came. The entry is in the map
+ * from the start, so a gift or a staff change that drops it drops a running read too: the next call reads again,
+ * and an answer begun before the change is never kept after it. A failed read is not kept.
+ */
+function read(roomId) {
+  const now = Date.now();
+  const hit = cache.get(roomId);
+  if (hit && hit.until > now) return hit.value;
+  for (const [k, v] of cache) if (v.until <= now) cache.delete(k);
+  const entry = { until: Infinity, value: load(roomId) };
+  cache.set(roomId, entry);
+  entry.value.then(
+    () => void (cache.get(roomId) === entry && (entry.until = Date.now() + CACHE_MS)),
+    () => void (cache.get(roomId) === entry && cache.delete(roomId)),
+  );
+  return entry.value;
 }
 
 const answer = async (roomId) => ({ ...(await read(roomId)), now: new Date().toISOString() });
@@ -90,8 +111,11 @@ function changed(roomId) {
 export const cilveRoutes = {
   async 'GET /api/rooms/cilve'(req, url) {
     await auth(req);
-    const room = await roomOf(url.searchParams.get('room'));
-    return answer(room.id);
+    // Every phone in the room reads this after each gift: the room is looked up only when the values are read
+    // (read: 404 there), not for a kept answer.
+    const id = String(url.searchParams.get('room') ?? '').replace(/^oda-/, '');
+    if (!UUID.test(id)) throw new HttpError(400, 'Geçersiz oda');
+    return answer(id);
   },
 
   async 'POST /api/rooms/cilve'(req) {

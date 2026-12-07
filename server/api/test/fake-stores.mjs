@@ -5,9 +5,12 @@
 //   other token is a paid purchase with orderId "GPA.<token>". `voided` is what the voided purchases list returns;
 //   with `voidedStatus` set, the list answers that HTTP status instead. `productReads` counts the purchase look-ups.
 //   `purchaseTimes` maps a token to its purchaseTimeMillis (ms); a token not in it was bought at the lookup.
+//   `consume`: how a consume call goes: 'ok' (the default), 'drop' (the connection is cut, so the call fails) or a number
+//   of ms Google takes to answer it.
 //   Google subscriptions (vip.mjs): `subs` maps a token to { productId, expiry (ms), state (default ACTIVE), autoRenew
 //   (default true), test, account (obfuscated id), orderId, acked }; an unknown token is 404 (`gone` tokens 410).
-//   `subReads` counts the reads of each token; an acknowledge marks it acked and goes to `acknowledged`.
+//   `subReads` counts the reads of each token and `subLog` lists them in order; an acknowledge marks it acked and goes
+//   to `acknowledged`.
 //   Apple: `apple.prod` / `apple.sandbox` map a transaction id to its product, environment and purchaseDate
 //   (ms; the lookup time when not set); any other field (expiresDate, originalTransactionId, revocationDate,
 //   appAccountToken) is passed on as it is.
@@ -19,6 +22,7 @@ const PKG = 'com.similarclub.app';
 export async function fakeStores() {
   const s = {
     consumed: [],
+    consume: 'ok',
     voided: [],
     voidedCalls: 0,
     voidedStatus: 0,
@@ -28,6 +32,7 @@ export async function fakeStores() {
     subs: new Map(),
     gone: new Set(),
     subReads: new Map(),
+    subLog: [],
     acknowledged: [],
     apple: { prod: new Map(), sandbox: new Map() },
   };
@@ -49,6 +54,7 @@ export async function fakeStores() {
       if (sv2 && req.method === 'GET') {
         const token = decodeURIComponent(sv2[1]);
         s.subReads.set(token, (s.subReads.get(token) ?? 0) + 1);
+        s.subLog.push(token);
         if (s.gone.has(token)) return send(410, {});
         const x = s.subs.get(token);
         if (!x) return send(404, {});
@@ -74,7 +80,12 @@ export async function fakeStores() {
       const m = /^products\/([^/]+)\/tokens\/([^/:]+)(:consume)?$/.exec(g[1]);
       if (!m) return send(404, {});
       const token = decodeURIComponent(m[2]);
-      if (m[3]) return (s.consumed.push(token), send(200, {}));
+      if (m[3]) {
+        if (s.consume === 'drop') return req.socket.destroy();
+        if (typeof s.consume === 'number') await new Promise((r) => setTimeout(r, s.consume).unref());
+        if (req.socket.destroyed) return;
+        return (s.consumed.push(token), send(200, {}));
+      }
       s.productReads++;
       const type = token.startsWith('test-') ? 0 : token.startsWith('promo-') ? 1 : undefined;
       const purchaseTimeMillis = String(s.purchaseTimes.get(token) ?? Date.now());

@@ -17,6 +17,32 @@ export const SYNC_BACKGROUND_MS = 60_000;
 export const SYNC_DOWN_MS = [3_000, 6_000, 12_000, 30_000] as const;
 /** The timer looks this often whether a run is due (a look costs nothing; only a run reads). */
 export const SYNC_CHECK_MS = 3_000;
+/**
+ * LiveSync's slower reads (Gelir's locks, the Rütbe, new followers, room invites) by the clock: about every fourth wait
+ * of the timer with the line open or in the background. The live line starts a run for each event, so counting runs
+ * read them every few messages in a busy chat; each of them has its own event (a follow, an invite, a diamond).
+ */
+export const SYNC_SLOW_MS = 4 * 60_000;
+/** My level drops (the line tells of a new one at once). */
+export const SYNC_DROPS_MS = 16 * 60_000;
+/** A follow on the line reads my followers at most this often (a popular account can gain one every second). */
+export const FOLLOW_READ_GAP_MS = 10_000;
+/**
+ * A message on the line starts LiveSync's run (my balance and my chat list, GET /api/me and /api/conversations) at
+ * once, then at most once more per this gap however many follow. A newer server tells a newer app of every message,
+ * also those that push nothing (GET /api/live?dm=1), so a host getting strangers' messages would read the list once per
+ * message. An open chat reads its own thread at once all the same (lib/live/messages useLiveThread).
+ */
+export const MESSAGE_RUN_GAP_MS = 5_000;
+
+/**
+ * LiveSync's run for a live-line event of this `type`: a message goes through `coalesce` (MESSAGE_RUN_GAP_MS), any other
+ * event runs at once (each is rare, and some ask the run for a read of their own: a follow, an invite, the line back).
+ */
+export function syncLineRuns(run: () => void, clock: Clock = realClock) {
+  const message = coalesce(run, MESSAGE_RUN_GAP_MS, clock);
+  return (type: string) => (type === 'message' ? message() : run());
+}
 
 export type SyncState = { active: boolean; lineOpen: boolean };
 
@@ -39,7 +65,19 @@ export function syncPacer(rand: () => number = Math.random) {
   let last = -Infinity;
   let downRuns = 0;
   let r = rand();
+  const slowAt = new Map<string, number>();
   return {
+    /**
+     * Whether the slower read `key` runs in this run: once `ms` went by since it last did (half as long while the line
+     * is down in the app: nothing tells of a follow or an invite then), or when `now` asks (an event, the app back).
+     * Counts it as run when it does.
+     */
+    slow(at: number, s: SyncState, key: string, ms: number, now = false) {
+      const wait = s.active && !s.lineOpen ? ms / 2 : ms;
+      if (!now && at - (slowAt.get(key) ?? -Infinity) < wait - 500) return false;
+      slowAt.set(key, at);
+      return true;
+    },
     ran(now: number, s: SyncState) {
       last = now;
       r = rand();
@@ -75,7 +113,7 @@ export function callReadDue(s: { open: boolean; active: boolean; lineOpen: boole
   return sinceRead >= (s.lineOpen ? jitter(CALL_LINE_MS, r) : CALL_DOWN_MS) - 500;
 }
 
-// --- Reads after a gift (lib/live/pk, lib/live/room) ----------------------------------------------------
+// --- Reads after a gift (lib/live/pk, room, room-rocket, room-contrib, the profile) -----------------------
 /** A PK's score is read again at most this often because of gifts (every phone in the room hears every gift). */
 export const PK_GIFT_GAP_MS = 4_000;
 /** The first read after a quiet spell still waits a moment (the server announces right after it scores). */
@@ -90,9 +128,34 @@ export const PK_GIFT_SPREAD_MS = 1_000;
 export function pkGiftDelay(now: number, lastRead: number, r: number) {
   return Math.max(PK_GIFT_MIN_MS, lastRead + PK_GIFT_GAP_MS - now) + Math.round(PK_GIFT_SPREAD_MS * Math.min(1, Math.max(0, r)));
 }
+/** A PK's own moment (its countdown's end, its end, an invite's answer time) is read this long after it: the server's clock has passed it too. */
+export const PK_MOMENT_MS = 700;
+/**
+ * How long after a PK's moment this phone reads it. Every phone in the room (both rooms of an Odalar arası PK) has the
+ * same moment, so the reads are spread like a gift's (`r` drawn at random).
+ */
+export const pkMomentDelay = (r: number) => PK_MOMENT_MS + Math.round(PK_GIFT_SPREAD_MS * Math.min(1, Math.max(0, r)));
+
+/** Oda roketi's pill and the room's top three: added at random so a room's phones don't all read in the same instant. */
+export const ROOM_GIFT_SPREAD_MS = 1_000;
+
+/**
+ * How long until Oda roketi's or the top three's read after a gift (lib/live/room-rocket, room-contrib), given when
+ * it was last read: every phone in the room reads them, so at most once per `gapMs`; the first gift after a quiet
+ * spell still waits `minMs` (the server has written it by then); up to ROOM_GIFT_SPREAD_MS more at random (`r`).
+ */
+export function roomGiftDelay(now: number, lastRead: number, minMs: number, gapMs: number, r: number) {
+  return Math.max(minMs, lastRead + gapMs - now) + Math.round(ROOM_GIFT_SPREAD_MS * Math.min(1, Math.max(0, r)));
+}
 
 /** A gift to me moves my balance: read at once, then at most once more per this gap however many follow. */
 export const WALLET_GIFT_GAP_MS = 2_500;
+
+/**
+ * My gifts from someone's profile (app/kullanici/[id]): their profile, Vitrin, Koruma and our heart are read at once,
+ * then at most once more per this gap however many follow. Two of those reads add up every gift they ever received.
+ */
+export const PROFILE_GIFT_GAP_MS = 5_000;
 
 export type Clock = {
   now: () => number;
@@ -143,6 +206,27 @@ export function soonByKey(run: (key: string) => void, clock: Clock = realClock) 
         run(key);
       }, Math.max(0, ms)),
     });
+  };
+}
+
+/**
+ * One read soon: the first ask sets it `ms` later, asks while it waits join it. So a steady stream of gifts can't
+ * push it away and a gift inside the gap is read at the gap's end, not dropped. `stop` drops the waiting one.
+ */
+export function oneSoon(run: () => void, clock: Clock = realClock) {
+  let waiting: unknown = null;
+  return {
+    ask(ms: number) {
+      if (waiting !== null) return;
+      waiting = clock.set(() => {
+        waiting = null;
+        run();
+      }, Math.max(0, ms));
+    },
+    stop() {
+      if (waiting !== null) clock.clear(waiting);
+      waiting = null;
+    },
   };
 }
 

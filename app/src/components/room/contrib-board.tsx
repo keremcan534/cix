@@ -18,6 +18,7 @@ import { CONTRIB_PODIUM, CONTRIB_PODIUM_ART, CONTRIB_STAGE_ART, CONTRIB_WREATH_A
 import { useSheetBottom } from '@/components/room/parts';
 import { FramedAvatar } from '@/components/ui';
 import { USERS, userById } from '@/data/mock';
+import { useCell, type ReadCell } from '@/lib/cell';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { tapHaptic } from '@/lib/haptics';
 import { toServer } from '@/lib/live';
@@ -59,6 +60,13 @@ const PLACE = {
 } as const satisfies Record<PodiumPlace, { art: ArtName; ring: readonly [string, string, string]; light: string; pedestal: number }>;
 
 type Person = { name: string; avatar: string; frame?: string; vip: number };
+type GiftRow = { id: string; from: string; to: string; coins: number };
+const NO_SENT: Readonly<Record<string, number>> = {};
+const NO_LOG: readonly GiftRow[] = [];
+const allSent = (v: Readonly<Record<string, number>>) => v;
+const noSent = () => NO_SENT;
+const allLog = (v: readonly GiftRow[]) => v;
+const noLog = () => NO_LOG;
 
 type Props = {
   visible: boolean;
@@ -66,10 +74,12 @@ type Props = {
   roomId: string;
   /** A server room: both lists come from the server. */
   real: boolean;
-  /** A demo room: the coins each person sent in it since it opened. */
-  sent: Readonly<Record<string, number>>;
-  /** This visit's gifts, newest first: a demo room's Yankı; a server room reads its lists again when one lands. */
-  giftLog: readonly { id: string; from: string; to: string; coins: number }[];
+  /**
+   * The room's gifts this visit (cells, components/room/live-room): `sent`, the coins each person sent in a demo
+   * room; `log`, the gifts newest first (a demo room's Yankı; a server room reads its lists again when one lands).
+   * Read here, and only while the sheet is open, so a gift draws the open sheet, never the room.
+   */
+  gifts: { sent: ReadCell<Readonly<Record<string, number>>>; log: ReadCell<readonly GiftRow[]> };
   /** My own room below Lv.3: the lists open later. */
   locked?: boolean;
   /** Someone's row or podium place: their person card. */
@@ -89,8 +99,7 @@ function Board({
   onClose,
   roomId,
   real,
-  sent,
-  giftLog,
+  gifts,
   locked,
   onPerson,
 }: Props) {
@@ -110,7 +119,11 @@ function Board({
   const tone = SIDE[side];
   const still = settings.reduceMotion;
 
-  const live = useRoomContrib(roomId, side, period, visible && real && !locked, giftLog[0]?.id);
+  const live = useRoomContrib(roomId, side, period, visible && real && !locked, gifts.log);
+  // A demo room's lists are worked out here from this visit's gifts; a server room's come from the server.
+  const demoOpen = visible && !real;
+  const sent = useCell(gifts.sent, demoOpen ? allSent : noSent);
+  const giftLog = useCell(gifts.log, demoOpen ? allLog : noLog);
   const demo = useMemo(() => {
     if (real || !visible) return [];
     const people = USERS.filter((u) => !blocked.has(u.id)).map((u) => u.id);

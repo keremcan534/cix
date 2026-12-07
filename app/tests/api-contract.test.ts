@@ -55,6 +55,41 @@ describe('Mağaza alımı', () => {
   });
 });
 
+describe('Mesaj ücreti', () => {
+  test('sohbetin gösterdiği ücret mesajla gider (0 da); göstermeyen yer göndermez', async () => {
+    const api = await startApp();
+    route = () => ({ body: { message: { id: 1 }, replay: false } });
+    await api.sendDm('u-2', 'Selam', 'ref-1', undefined, undefined, { price: 12 });
+    await api.sendDm('u-2', 'Selam', 'ref-2', undefined, undefined, { price: 0 });
+    await api.sendDm('u-2', 'Selam', 'ref-3');
+    assert.deepEqual(
+      seen.filter((s) => s.path === '/api/messages').map((s) => s.body),
+      [
+        { to: 'u-2', text: 'Selam', ref: 'ref-1', price: 12 },
+        { to: 'u-2', text: 'Selam', ref: 'ref-2', price: 0 },
+        { to: 'u-2', text: 'Selam', ref: 'ref-3' },
+      ],
+    );
+  });
+
+  test('değişen ücret: yeni ücret yalnız düzgün bir 409 price_changed cevabından okunur', async () => {
+    const api = await startApp();
+    const refusal = async (status: number, body: unknown) => {
+      route = () => ({ status, body });
+      return api.sendDm('u-2', 'Selam', 'ref-1', undefined, undefined, { price: 0 }).then(
+        () => assert.fail('reddedilmeliydi'),
+        (e: unknown) => e,
+      );
+    };
+    const moved = await refusal(409, { error: 'Mesaj ücreti değişti: artık mesaj başı 12 jeton.', code: 'price_changed', price: 12 });
+    assert.equal(api.movedPrice(moved), 12);
+    assert.equal((moved as Error).message, 'Mesaj ücreti değişti: artık mesaj başı 12 jeton.');
+    for (const price of ['12', -1, 1.5, null, undefined]) assert.equal(api.movedPrice(await refusal(409, { error: 'x', code: 'price_changed', price })), undefined, String(price));
+    assert.equal(api.movedPrice(await refusal(409, { error: 'Yetersiz jeton', code: 'insufficient', price: 12 })), undefined);
+    assert.equal(api.movedPrice(new Error('ağ yok')), undefined);
+  });
+});
+
 describe('Cihaz girişi kapalı sunucu', () => {
   /** A server where S-old no longer works and device sign-in answers `dev`. */
   const server = (dev: Reply) => (s: Seen): Reply => {
@@ -102,5 +137,23 @@ describe('Cihaz girişi kapalı sunucu', () => {
     api = await startApp();
     route = server(OFF);
     await assert.rejects(api.ensureSignedIn('Ali'), (e) => e instanceof api.ApiError && !(e instanceof api.SignInAgain) && e.message === 'Bu giriş yöntemi kapalı');
+  });
+});
+
+describe('Apple ile giriş', () => {
+  test('token, nonce ve ilk girişteki ad gider; hesapla giriş sayılır, biten oturum cihaz anahtarına düşmez', async () => {
+    const api = await startApp();
+    route = (s) => (s.path === '/api/auth/apple' ? { body: { session: 'S-apple', user: USER, isNew: true } } : { body: {} });
+    const r = await api.appleSignIn('a.b.c', 'nonce-123', 'Elif', 'iPhone');
+    assert.equal(r.isNew, true);
+    const sent = seen.find((s) => s.path === '/api/auth/apple')?.body ?? {};
+    assert.deepEqual([sent.idToken, sent.nonce, sent.name, sent.deviceKey, sent.device], ['a.b.c', 'nonce-123', 'Elif', 'device-key-1', 'iPhone']);
+    assert.equal(store.get('similarclub:api-session'), 'S-apple');
+    assert.equal(await api.signedInWithAccount(), true);
+    assert.equal(await api.signedInWithGoogle(), false);
+
+    // Later sign-ins carry no name: none is sent.
+    await api.appleSignIn('d.e.f', 'nonce-456', '', 'iPhone');
+    assert.equal('name' in (seen.filter((s) => s.path === '/api/auth/apple')[1]?.body ?? {}), false);
   });
 });

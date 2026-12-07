@@ -64,6 +64,65 @@ describe('Aile', () => {
     assert.equal((await ok(call('GET', '/api/families', null, b.session), 'liste')).foundPrice, PRICE, 'uygulama ücreti sunucudan okur');
   });
 
+  test('ücretsiz kurma: cevabı kaybolan kurmanın tekrarı aynı aileyi alır, ikinci aile yok', async () => {
+    await h.setLive({ family_found_price: 0 });
+    try {
+      const a = await signUp('Bedava Kurucu');
+      const ref = rnd(6);
+      const first = await ok(found(a.session, 'Bedavacılar', ref, 0), 'kur');
+      // The answer was lost: the app sends the same request (same ref) again.
+      const again = await ok(found(a.session, 'Bedavacılar', ref, 0), 'tekrar');
+      assert.deepEqual([again.family.id, again.replay], [first.family.id, true]);
+      // A double tap: both at once, one family, both answered with it.
+      const b = await signUp('Çift Dokunuş');
+      const ref2 = rnd(6);
+      const both = await Promise.all([1, 2].map(() => found(b.session, 'Aynı Anda', ref2, 0)));
+      assert.deepEqual(both.map((x) => x[0]), [200, 200], JSON.stringify(both.map((x) => x[1].error)));
+      assert.equal(both[0][1].family.id, both[1][1].family.id);
+      assert.equal((await h.sql.query("SELECT count(*)::int AS n FROM families WHERE name = 'Aynı Anda'")).rows[0].n, 1);
+      // Another founding (a new ref) is still refused: one family a person. Nothing was taken (no 0-coin rows).
+      assert.equal((await found(a.session, 'İkinci Bedava', rnd(6), 0))[0], 409, 'bir kişi tek aile');
+      assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM ledger WHERE user_id = ANY($1::uuid[])', [[a.user.id, b.user.id]])).rows[0].n, 0);
+      // The founder's request id is not shown in the members' history.
+      const log = await ok(call('GET', '/api/family/log', null, a.session), 'geçmiş');
+      assert.deepEqual(log.entries.find((e) => e.kind === 'created').detail, { name: 'Bedavacılar', price: 0 });
+    } finally {
+      await h.setLive({ family_found_price: null });
+    }
+  });
+
+  test('ayrıl iki kez birden: biri ayrılır, öbürü "Bir ailede değilsin" alır, sunucu hatası yok', async () => {
+    const lead = await signUp('Kalan Reis');
+    await topUp(lead.session);
+    const { family } = await ok(found(lead.session, `Çift Ayrılık ${rnd(2)}`), 'kur');
+    await ok(call('POST', '/api/family/settings', { joinMode: 'open' }, lead.session), 'açık');
+    const m = await signUp('Çift Dokunan');
+    await ok(call('POST', '/api/family/join', { id: family.id }, m.session), 'katıl');
+    // Both requests read the membership, then wait for the family's lock (held here), as a double tap does.
+    const c = await h.sql.connect();
+    let both;
+    try {
+      await c.query('BEGIN');
+      await c.query('SELECT 1 FROM families WHERE id = $1 FOR UPDATE', [family.id]);
+      const reqs = [1, 2].map(() => call('POST', '/api/family/leave', {}, m.session));
+      for (let i = 0; ; i++) {
+        const r = await h.sql.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND strpos(query, 'FROM families WHERE id = $1 AND closed_at IS NULL FOR UPDATE') > 0");
+        if (r.rows[0].n >= 2) break;
+        assert.ok(i < 400, 'iki istek de aile kilidini beklemeli');
+        await new Promise((res) => setTimeout(res, 25));
+      }
+      await c.query('COMMIT');
+      both = await Promise.all(reqs);
+    } finally {
+      c.release();
+    }
+    assert.deepEqual(both.map((x) => x[0]).sort(), [200, 409], JSON.stringify(both.map((x) => x[1])));
+    assert.equal(both.find((x) => x[0] === 409)[1].error, 'Bir ailede değilsin');
+    const left = both.find((x) => x[0] === 200)[1];
+    assert.ok(new Date(left.rejoinAt) > new Date(), 'bekleme yazıldı');
+    assert.equal((await ok(call('GET', '/api/family', null, m.session), 'aile')).family, null);
+  });
+
   test('katılma: onaylı ve açık, roller, çıkarma, devir', async () => {
     const lead = await signUp('Başkan');
     await topUp(lead.session);

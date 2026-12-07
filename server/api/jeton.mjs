@@ -9,7 +9,7 @@
 //   POST /api/admin/jeton/wholesale { bank, coins, paymentRef, note?, priceTl?, ref } (admin) → { user, replay, transfer }
 //   GET  /api/admin/jeton/loads?bank=                                       (admin) → { loads, banks, rateTl }
 //   POST /api/admin/jeton/load      { bank, to, coins, valueTl, paymentRef?, note?, ref } (admin) → { replay, transfer }
-//   POST /api/admin/jeton/reverse   { transfer, reason? }                          (admin) → { coins, spent, transfer }
+//   POST /api/admin/jeton/reverse   { transfer, reason? }                          (admin) → { coins, spent, transfer, escrowCoins }
 //   POST /api/admin/jeton/wholesale/reverse { transfer, reason }           (admin) → { coins, sold, priceTl, transfer }
 //   GET  /api/admin/jeton/summary?from=&to=                                 (admin) → { from, to, banks, total }
 //   POST /api/admin/purchases/refund { purchase }                           (admin) → { coins, diamonds, unrecoveredDiamonds }
@@ -28,16 +28,17 @@
 // wherever a Jeton Noktası passed them, and the diamonds they became that are still locked. Diamonds already
 // unlocked are reported as unrecovered. The agency commission those gifts earned is reversed. Admin only:
 // moderators don't touch money. Google Play refunds also arrive on their own (refunds.mjs).
-import { HttpError, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { EXCHANGE, diamondValueTl, wholesaleTl } from './catalog.mjs';
 import { CHANNELS, PLAY_MONEY, creditCoins, diamondState, everHadPlayMoney, spendCoins, spendDiamonds } from './wallet.mjs';
 import { live } from './live-settings.mjs';
 import { recordIncome } from './agency-lib.mjs';
-import { voidRefundedBonds } from './bonds.mjs';
+import { voidRefundedBonds, withdrawLoadBonds } from './bonds.mjs';
+import { tellStatus } from './bond-life.mjs';
 import { reverseGiftXp } from './relationship-xp.mjs';
 import { refundItems } from './economy.mjs';
-import { HELD_EARNERS, voidRefundedHolds } from './message-holds.mjs';
+import { HELD_EARNERS, voidRefundedHolds, withdrawLoadHolds } from './message-holds.mjs';
 import { assertCashOut } from './streamer-rule.mjs';
 import { refundHostBonuses } from './host-bonus.mjs';
 
@@ -70,6 +71,15 @@ const loadOf = (t) => ({
   unspent: t.back_id ? 0 : Number(t.unspent),
   reversed: t.back_id ? { id: Number(t.back_id), coins: Number(t.back_coins), at: t.back_at, actor: t.back_actor } : null,
 });
+
+/**
+ * The other side of $1's pending bond requests and paid messages waiting for an answer that hold coins of lots $2 (the
+ * person a load went to: its lots are theirs, so only their own requests and messages can hold them).
+ */
+const LOAD_ESCROW_PEOPLE = `SELECT b AS id FROM bonds WHERE a = $1 AND status = 'pending'
+                               AND EXISTS (SELECT 1 FROM jsonb_array_elements(held_lots) p WHERE (p->>'lot')::bigint = ANY($2::bigint[]))
+                            UNION SELECT earner FROM message_holds WHERE payer = $1 AND status = 'pending'
+                               AND EXISTS (SELECT 1 FROM jsonb_array_elements(held_lots) p WHERE (p->>'lot')::bigint = ANY($2::bigint[]))`;
 
 /**
  * The bank's lots that still hold coins of one wholesale ($1 = the wholesale's coin_transfers id, $2 = the bank): its
@@ -398,7 +408,7 @@ export const jetonRoutes = {
     const u = await auth(req);
     if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları');
     const r = await db.query(
-      `SELECT p.id, p.name, p.avatar_url, p.public_no, m.last_at FROM (SELECT sender, max(id) AS last, max(created_at) AS last_at FROM messages WHERE recipient = $1 GROUP BY sender) m
+      `${PLAN_PER_CALL} SELECT p.id, p.name, p.avatar_url, p.public_no, m.last_at FROM (SELECT sender, max(id) AS last, max(created_at) AS last_at FROM messages WHERE recipient = $1 GROUP BY sender) m
          JOIN users p ON p.id = m.sender
         WHERE p.deleted_at IS NULL AND p.id <> $1
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = p.id) OR (b.blocker = p.id AND b.blocked = $1))
@@ -414,7 +424,7 @@ export const jetonRoutes = {
     // and would show it as "Jeton satışı" to the bank itself, so only an app that sends ?kinds=2 gets those rows.
     const all = url.searchParams.get('kinds') === '2';
     const r = await db.query(
-      `${TRANSFER_SELECT} WHERE (t.from_user = $1 OR t.to_user = $1)${all ? '' : " AND t.kind <> 'wholesale_reverse'"} ORDER BY t.id DESC LIMIT 100`,
+      `${PLAN_PER_CALL} ${TRANSFER_SELECT} WHERE (t.from_user = $1 OR t.to_user = $1)${all ? '' : " AND t.kind <> 'wholesale_reverse'"} ORDER BY t.id DESC LIMIT 100`,
       [u.id],
     );
     return { rows: r.rows.map(transferOf) };
@@ -526,7 +536,9 @@ export const jetonRoutes = {
 
   /**
    * A wrong load taken back (management only): the coins of that load still unspent in the person's account go back
-   * to the bank; what they spent already stays spent (said in the answer). Once per load.
+   * to the bank, those a pending bond or a paid message waiting for its answer holds included (those end as withdrawn,
+   * else their coins would come back to the person after the take-back); what they spent already stays spent (said in
+   * the answer, with escrowCoins: the part that was held). Once per load.
    */
   async 'POST /api/admin/jeton/reverse'(req) {
     const a = await admin(req);
@@ -536,11 +548,38 @@ export const jetonRoutes = {
     // Why (the panel asks): kept on the take-back's row and in the audit.
     const reason = optional(b.reason, 150, 'Neden');
     const ip = clientIp(req);
-    return tx(async (c) => {
+    let endedBonds = [];
+    const out = await tx(async (c) => {
       const load = (await c.query("SELECT * FROM coin_transfers WHERE id = $1 AND kind = 'admin_load'", [id])).rows[0];
       if (!load) throw new HttpError(404, 'Yönetim yüklemesi bulunamadı');
-      await lockUsers(c, [load.from_user, load.to_user]);
+      // The load's lots in the person's account: made with it, never more.
+      const lotIds = (await c.query('SELECT id FROM coin_lots WHERE transfer_id = $1 AND user_id = $2 ORDER BY id', [id, load.to_user])).rows.map((l) => Number(l.id));
+      // Every account written here is locked in one id-ordered statement, as the store refund does (refundPurchase): the
+      // bank, the person, and the other side of each pending bond or paid message holding the load's coins (ending it
+      // names them). One the person started while we waited shows when read again: those locks go (ROLLBACK TO
+      // SAVEPOINT) and the bigger set is locked, in order again.
+      const others = async () => (await c.query(LOAD_ESCROW_PEOPLE, [load.to_user, lotIds])).rows.map((x) => x.id);
+      const want = new Set([load.from_user, load.to_user, ...(await others())]);
+      for (let round = 0; ; round++) {
+        if (round > 20) throw new HttpError(503, 'Geri alma şu an yapılamadı, biraz sonra tekrar dene');
+        await c.query('SAVEPOINT reverse_locks');
+        await c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[...want]]);
+        const now = await others();
+        if (now.every((u) => want.has(u))) {
+          await c.query('RELEASE SAVEPOINT reverse_locks');
+          break;
+        }
+        await c.query('ROLLBACK TO SAVEPOINT reverse_locks');
+        now.forEach((u) => want.add(u));
+      }
       if ((await c.query('SELECT 1 FROM coin_transfers WHERE reverses = $1', [id])).rowCount) throw new HttpError(409, 'Bu yükleme zaten geri alındı');
+      const before = Number((await c.query('SELECT coins FROM users WHERE id = $1', [load.to_user])).rows[0].coins);
+      // The load's coins a pending bond or a paid message holds go back on its lots first (the rest of what those held
+      // stays the person's): left there, they would come back to the person after this take-back, which runs once.
+      const bonds = await withdrawLoadBonds(c, load.to_user, lotIds);
+      const messages = await withdrawLoadHolds(c, load.to_user, lotIds);
+      const held = [...bonds, ...messages].reduce((s, x) => s + x.coins, 0);
+      endedBonds = bonds.map((x) => x.id);
       const lots = (await c.query('SELECT id, channel, remaining, lock_hours FROM coin_lots WHERE transfer_id = $1 AND user_id = $2 AND remaining > 0 ORDER BY id', [id, load.to_user])).rows;
       let balance = Number((await c.query('SELECT coins FROM users WHERE id = $1', [load.to_user])).rows[0].coins);
       const taken = [];
@@ -579,16 +618,33 @@ export const jetonRoutes = {
       );
       // A wrong load gives no VIP points: all of it comes off, spent coins too (never below 0).
       await addVipPoints(c, load.to_user, -Number(load.coins), 'admin_reverse', `geri:${id}`);
+      // escrowCoins (added Dec 2026; an older panel reads coins, spent and transfer): the part of `coins` that waited in
+      // a pending bond or paid message, which ended (their ids in the audit).
+      const escrowCoins = Math.min(held, coins);
       await audit(
         c,
         a.id,
         'jeton.admin_reverse',
         load.to_user,
-        { load: id, transfer: back, coins, spent: Number(load.coins) - coins, reason, before: { coins: balance + coins }, after: { coins: balance } },
+        {
+          load: id,
+          transfer: back,
+          coins,
+          spent: Number(load.coins) - coins,
+          escrowCoins,
+          ...(bonds.length && { bonds: bonds.map((x) => x.id) }),
+          ...(messages.length && { messages: messages.map((x) => x.id) }),
+          reason,
+          before: { coins: before },
+          after: { coins: balance },
+        },
         ip,
       );
-      return { coins, spent: Number(load.coins) - coins, transfer: Number(back) };
+      return { coins, spent: Number(load.coins) - coins, transfer: Number(back), escrowCoins };
     });
+    // Both people of each bond it ended are told now, not at the next sweep (bond-life.mjs).
+    for (const bond of endedBonds) await tellStatus(bond);
+    return out;
   },
 
   /**
@@ -737,11 +793,11 @@ export const jetonRoutes = {
     const q = (sql) => db.query(sql, [id]).then((r) => r.rows);
     const [purchases, lots, locks, transfers, ledger, events, lotSum] = await Promise.all([
       q('SELECT id, platform, product_id, transaction_id, coins, bonus, campaign_bonus, campaign_ref, status, created_at FROM purchases WHERE user_id = $1 ORDER BY id DESC LIMIT 100'),
-      q('SELECT id, channel, amount, remaining, lock_hours, purchase_id, transfer_id, source_lot, source_user, ref, created_at FROM coin_lots WHERE user_id = $1 ORDER BY id DESC LIMIT 200'),
+      q(`${PLAN_PER_CALL} SELECT id, channel, amount, remaining, lock_hours, purchase_id, transfer_id, source_lot, source_user, ref, created_at FROM coin_lots WHERE user_id = $1 ORDER BY id DESC LIMIT 200`),
       q('SELECT id, sender, amount, channel, unlock_at, gift_event, coin_lot, status, ref, created_at FROM diamond_locks WHERE user_id = $1 ORDER BY id DESC LIMIT 200'),
-      db.query(`${TRANSFER_SELECT} WHERE t.from_user = $1 OR t.to_user = $1 OR t.actor = $1 ORDER BY t.id DESC LIMIT 200`, [id]).then((r) => r.rows.map(transferOf)),
+      db.query(`${PLAN_PER_CALL} ${TRANSFER_SELECT} WHERE t.from_user = $1 OR t.to_user = $1 OR t.actor = $1 ORDER BY t.id DESC LIMIT 200`, [id]).then((r) => r.rows.map(transferOf)),
       q('SELECT id, currency, amount, balance, reason, ref, counterparty, channel, actor, detail, created_at FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 200'),
-      q('SELECT id, actor, action, target, detail, ip, created_at FROM audit_events WHERE target = $1 OR actor = $1 ORDER BY id DESC LIMIT 100'),
+      q(`${PLAN_PER_CALL} SELECT id, actor, action, target, detail, ip, created_at FROM audit_events WHERE target = $1 OR actor = $1 ORDER BY id DESC LIMIT 100`),
       q('SELECT coalesce(sum(remaining), 0) AS n FROM coin_lots WHERE user_id = $1'),
     ]);
     const nums = (rows, keys) => rows.map((r) => ({ ...r, ...Object.fromEntries(keys.map((k) => [k, n(r[k])])) }));

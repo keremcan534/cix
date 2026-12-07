@@ -4,6 +4,7 @@
 //   GET /api/ledger          → the account's latest wallet rows, with the server's refs and the sender of a gift.
 // The screens show these numbers as they are; nothing here changes a balance. Without a server address the hooks
 // stay idle and the screens keep the store's demo data.
+import { useIsFocused } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
@@ -11,7 +12,8 @@ import { serverUserKnown } from '@/data/mock';
 import { giftById } from '@/lib/live/catalog-live';
 import { fromServerLock, type DiamondLock } from '@/lib/diamond-locks';
 import { toLedgerEntry, type LedgerEntry, type RawLedgerRow } from '@/lib/ledger-view';
-import { liveMode, loadProfile, message, myServerId, onAccountChange, rememberUser, toLocal } from '@/lib/live';
+import { liveMode, loadProfile, message, myServerId, onAccountChange, onEarningsRead, rememberUser, toLocal } from '@/lib/live';
+import { everyWhileActive } from '@/lib/live/while-active';
 
 type Load = 'idle' | 'loading' | 'ready' | 'error';
 export type LiveEarnings = {
@@ -48,33 +50,48 @@ onAccountChange(() => {
 
 const giftOf = (id: string) => giftById(id);
 
+const numbersOf = (e: LiveEarnings) => JSON.stringify([e.diamonds, e.withdrawable, e.locked, e.locks]);
+/** The server's answer for the account signed in now; the screens are woken only when something in it changed. */
+function take(r: api.ServerEarnings) {
+  r.locks.forEach((l) => l.from && rememberUser(l.from));
+  const next: LiveEarnings = {
+    status: 'ready',
+    error: null,
+    diamonds: r.diamonds,
+    withdrawable: r.withdrawable,
+    locked: r.locked,
+    // Sender ids as the rest of the app names people (toLocal), so the lock row opens the right profile.
+    locks: r.locks
+      .map((l) => fromServerLock(l, giftOf))
+      .map((x) => (x.fromId ? { ...x, fromId: toLocal(x.fromId) } : x))
+      .sort((a, b) => a.unlockAt - b.unlockAt),
+  };
+  if (earnings.status === 'ready' && earnings.error === null && numbersOf(earnings) === numbersOf(next)) return;
+  earnings = next;
+  emit();
+}
+// lib/live's own reads (a diamond moved, LiveSync, Çevir): Gelir shows them without reading again.
+onEarningsRead(take);
+
 /** The server's totals and locks. A failed read keeps the last good numbers and says why. */
 export async function loadEarnings() {
   const owner = myServerId();
-  earnings = { ...earnings, status: earnings.status === 'ready' ? 'ready' : 'loading', error: null };
-  emit();
+  // Numbers already shown stay as they are while they are read again: nothing to draw for that.
+  const status = earnings.status === 'ready' ? 'ready' : 'loading';
+  if (status !== earnings.status || earnings.error !== null) {
+    earnings = { ...earnings, status, error: null };
+    emit();
+  }
   try {
     const r = await api.earnings();
     // Signed in as someone else meanwhile: this answer was theirs.
     if (owner !== myServerId()) return earnings;
-    r.locks.forEach((l) => l.from && rememberUser(l.from));
-    earnings = {
-      status: 'ready',
-      error: null,
-      diamonds: r.diamonds,
-      withdrawable: r.withdrawable,
-      locked: r.locked,
-      // Sender ids as the rest of the app names people (toLocal), so the lock row opens the right profile.
-      locks: r.locks
-        .map((l) => fromServerLock(l, giftOf))
-        .map((x) => (x.fromId ? { ...x, fromId: toLocal(x.fromId) } : x))
-        .sort((a, b) => a.unlockAt - b.unlockAt),
-    };
+    take(r);
   } catch (e) {
     if (owner !== myServerId()) return earnings;
     earnings = { ...earnings, status: earnings.status === 'ready' ? 'ready' : 'error', error: message(e) };
+    emit();
   }
-  emit();
   return earnings;
 }
 
@@ -110,17 +127,19 @@ export async function loadLedger() {
 export const LEDGER_PAGE = 50;
 
 /**
- * Gelir's numbers from the server, re-read when the screen opens, when `diamonds` (the store's balance) changes and
- * every 30 seconds. Idle outside live mode.
+ * Gelir's numbers from the server, read when the screen comes to the front and every 30 seconds while it is there and
+ * the app is on screen (lib/live/while-active): not behind another screen, nor in the background while a room keeps
+ * the app running. A diamond that moves is read by lib/live (refreshEarnings), whose answer comes here as well. Idle
+ * outside live mode.
  */
-export function useLiveEarnings(diamonds?: number): LiveEarnings & { reload: () => void } {
+export function useLiveEarnings(): LiveEarnings & { reload: () => void } {
   const s = useSyncExternalStore(subscribe, () => earnings, () => earnings);
+  const focused = useIsFocused();
   useEffect(() => {
-    if (!liveMode()) return;
+    if (!liveMode() || !focused) return;
     void loadEarnings();
-    const t = setInterval(() => void loadEarnings(), 30_000);
-    return () => clearInterval(t);
-  }, [diamonds]);
+    return everyWhileActive(() => void loadEarnings(), 30_000);
+  }, [focused]);
   return { ...s, reload: () => void loadEarnings() };
 }
 

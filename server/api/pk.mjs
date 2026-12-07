@@ -19,10 +19,14 @@
 // `pk` is the room's running PK, or its last one for RESULT_MS after it ended (the result screen), else null.
 // Odalar arası PK is in pk-cross.mjs: the read here carries it as `cross`, a gift scores for it through
 // scorePkGift, and a room holds one PK at a time of either kind.
+// Every phone in the room reads the same answer, so one room's read is kept a moment for everyone (pk-cache.mjs):
+// a gift, a start, a join and a cancel drop it, and it is never kept past the PK's end. A read writes nothing,
+// except the first one after a PK's end, which closes it.
 import { HttpError, REF, UUID, auth, db, env, int, limit, readJson, tx } from './core.mjs';
 import { bossOf } from './boss-seat.mjs';
 import { roomService, voiceParticipants } from './live.mjs';
-import { crossBusy, crossForRoom, scoreCrossPkGift } from './pk-cross.mjs';
+import { forgetRoomPk, keptRoomPk } from './pk-cache.mjs';
+import { crossBusy, crossFor, crossShared, scoreCrossPkGift } from './pk-cross.mjs';
 
 /** The countdown before gifts score (PK_PREP_MS only for tests). */
 const PREP_MS = Number(env.PK_PREP_MS ?? 5_000);
@@ -57,9 +61,12 @@ async function staffRoom(me, roomId) {
 
 /** A PK whose time is up is closed (once; later reads find it done). */
 const closeEnded = (roomId) => db.query("UPDATE room_pks SET status = 'done' WHERE room_id = $1 AND status = 'active' AND end_at <= now()", [roomId]);
+/** The room's newest PK; `due`: its time is up and it is still open (closeEnded has something to close). */
+const LATEST = "SELECT *, status = 'active' AND end_at <= now() AS due FROM room_pks WHERE room_id = $1 ORDER BY id DESC LIMIT 1";
 
-/** Best effort, like a gift's announcement: never slows or fails the PK. */
+/** Best effort, like a gift's announcement: never slows or fails the PK. The room's kept read goes first. */
 function announce(roomId, pkId) {
+  forgetRoomPk(roomId);
   const room = `oda-${roomId}`;
   const data = Buffer.from(JSON.stringify({ type: 'pk', pk: String(pkId) })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData pk', room, String(e).slice(0, 200)));
@@ -94,6 +101,27 @@ async function view(row) {
   };
 }
 const answer = async (row) => ({ pk: await view(row), now: new Date().toISOString() });
+
+/**
+ * The room's PKs as everyone in it is shown them, for keptRoomPk: `pk` its running PK or its last one for RESULT_MS
+ * after it ended, `cross` its Odalar arası PK before each viewer's blocks (pk-cross.mjs crossFor); `until` when that
+ * stops being true by itself, `rooms` the other room it shows.
+ */
+async function readRoomPk(roomId) {
+  let row = (await db.query(LATEST, [roomId])).rows[0];
+  if (row?.due) {
+    await closeEnded(roomId);
+    row = (await db.query(LATEST, [roomId])).rows[0];
+  }
+  const ended = row && row.status !== 'active' ? (row.cancelled_at ?? row.end_at).getTime() + RESULT_MS : null;
+  const fresh = !!row && (ended === null || Date.now() < ended);
+  const x = await crossShared(roomId);
+  return {
+    value: { pk: await view(fresh ? row : null), cross: x.cross },
+    until: Math.min(x.until, fresh ? (ended ?? row.end_at.getTime()) : Infinity),
+    rooms: x.rooms,
+  };
+}
 
 /**
  * Everyone listed must be on a mic in the room's voice connection now: a numbered mic, or the Patron seat (a speaking
@@ -147,11 +175,9 @@ export const pkRoutes = {
   async 'GET /api/rooms/pk'(req, url) {
     const me = await auth(req);
     const roomId = roomIdOf(url.searchParams.get('room'));
-    await closeEnded(roomId);
-    const row = (await db.query('SELECT * FROM room_pks WHERE room_id = $1 ORDER BY id DESC LIMIT 1', [roomId])).rows[0];
-    const fresh = row && (row.status === 'active' || Date.now() - (row.cancelled_at ?? row.end_at).getTime() < RESULT_MS);
+    const read = await keptRoomPk(roomId, () => readRoomPk(roomId));
     // The room's Odalar arası PK too (pk-cross.mjs), as this viewer may see it.
-    return { ...(await answer(fresh ? row : null)), cross: await crossForRoom(roomId, me.id) };
+    return { pk: read.pk, now: new Date().toISOString(), cross: await crossFor(read.cross, me.id) };
   },
 
   async 'POST /api/rooms/pk'(req) {

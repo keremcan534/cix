@@ -6,7 +6,7 @@
 // 1/10,000 diamond so a split never loses or invents a fraction. Rates are numeric(6,4). 1,000 diamonds = 1 USD (owners, 24 Nov 2026; fixed).
 import crypto from 'node:crypto';
 
-import { HttpError, db, move } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, db, move } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { LOCK_HOURS, diamondState } from './wallet.mjs';
 import { WEEKLY_LEVELS_DEFAULT, cleanWeeklyLevels, isNewAgency, levelFor } from './agency-level-rules.mjs';
@@ -921,6 +921,34 @@ export async function weekNumbers(c, agencyId, from, to, least) {
 }
 
 /**
+ * weekNumbers of many agencies in one statement, for the lists (Ajans merkezi's tree, the finance panel's roster,
+ * Ajans seviyeleri, a parent's sub-agencies): Map agency id → { base, active }, every id given (0 and 0 without
+ * commissions in [from, to)). The same numbers as weekNumbers: a commission taken back for another agency (reclaimed_at,
+ * POST reclaim) and its reversed commissions, as (agency, commission) pairs, left out at once. One statement per
+ * agency before (Dec 2026, 1000 agencies with 200,000 commissions in the week): the roster took 1.2 s instead of
+ * 0.5 s, Ajans seviyeleri 1.4 s instead of 0.9 s. Planned per call: the list is a few agencies or all of them.
+ */
+export async function weekNumbersMany(c, ids, from, to, least) {
+  const out = new Map(ids.map((id) => [id, { base: 0, active: 0 }]));
+  if (!ids.length) return out;
+  const r = await c.query(
+    `${PLAN_PER_CALL} SELECT agency_id, coalesce(sum(n), 0) AS base, count(*) FILTER (WHERE n >= $4)::int AS active
+       FROM (SELECT k.agency_id, k.streamer_id, sum(k.base_diamonds) AS n FROM agency_commissions k
+              WHERE k.reclaimed_at IS NULL AND k.agency_id = ANY($1::uuid[]) AND k.occurred_at >= $2 AND k.occurred_at < $3
+                AND (k.agency_id, k.id) NOT IN (SELECT r.agency_id, l.commission_id FROM agency_ledger r JOIN agency_ledger l ON l.id = r.reverses
+                                                 WHERE r.agency_id = ANY($1::uuid[]) AND r.reverses IS NOT NULL AND l.commission_id IS NOT NULL)
+              GROUP BY k.agency_id, k.streamer_id) x
+      GROUP BY agency_id`,
+    [ids, from, to, least],
+  );
+  for (const x of r.rows) out.set(x.agency_id, { base: Number(x.base), active: x.active });
+  return out;
+}
+
+/** The level of an agency (a row of agencies) with the week's numbers so far `nums` (weekLevel, rateViews). */
+const levelNow = (agency, nums, lv) => levelFor({ ...nums, isNew: isNewAgency(agency.approved_at ?? agency.created_at, new Date(), lv) }, lv).level;
+
+/**
  * The level agency `agency` stands at this week so far (a new agency's fixed one): the one source of the week's rate
  * for the panels (rateView) and the streamer's own answer (agency-levels.mjs memberCommission).
  */
@@ -928,8 +956,10 @@ export async function weekLevel(c, agency, s) {
   const lv = s.weekly_levels;
   const { from, to } = weekBounds(weekStartOf());
   const nums = await weekNumbers(c, agency.id, from, to, lv.active_usd * diamondsPerUsd());
-  return levelFor({ ...nums, isNew: isNewAgency(agency.approved_at ?? agency.created_at, new Date(), lv) }, lv).level;
+  return levelNow(agency, nums, lv);
 }
+
+const rateOf = (level, lv) => ({ rate: level.rate, parentShare: 0, total: level.rate, poolCap: lv.levels.at(-1).rate, upcoming: null });
 
 /**
  * The agency's rate this week for panels (Ajans seviyeleri): the level it would get if the week ended now (a new
@@ -937,9 +967,15 @@ export async function weekLevel(c, agency, s) {
  * top level's rate, no announced change).
  */
 export async function rateView(c, agency, s) {
+  return rateOf(await weekLevel(c, agency, s), s.weekly_levels);
+}
+
+/** rateView of many agencies (rows of agencies) in one statement (weekNumbersMany): Map agency id → the same view. */
+export async function rateViews(c, agencies, s) {
   const lv = s.weekly_levels;
-  const level = await weekLevel(c, agency, s);
-  return { rate: level.rate, parentShare: 0, total: level.rate, poolCap: lv.levels.at(-1).rate, upcoming: null };
+  const { from, to } = weekBounds(weekStartOf());
+  const nums = await weekNumbersMany(c, agencies.map((a) => a.id), from, to, lv.active_usd * diamondsPerUsd());
+  return new Map(agencies.map((a) => [a.id, rateOf(levelNow(a, nums.get(a.id), lv), lv)]));
 }
 
 /** The rate a sub-agency gets in a tier, within the pool and its parent's current rate minus the floor. */

@@ -3,6 +3,8 @@
 // shape, the dancers' loop keeps to the song, the floor leaves the chat its room, and the app and the server agree on
 // the levels, the loop and the tempos.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
 
 import {
@@ -26,6 +28,7 @@ import {
   parseDance,
   parseDanceMenu,
   parseDanceNews,
+  riseToShow,
   roundOff,
   type Dance,
 } from '@/lib/dance-core';
@@ -150,5 +153,66 @@ describe('Dans Pisti: ekranda', () => {
     assert.equal(danceUpLine('Mert', 1, at(2, 1)), '🕺 Mert pisti 2. seviyeye çıkardı!');
     assert.equal(danceUpLine('Mert', 1, { ...at(2), clip: null }), '🕺 Mert pisti 2. seviyeye çıkardı!');
     assert.deepEqual([clipLevel(clip(4)), clipLevel(null), clipLevel('x')], [4, 0, 0]);
+  });
+});
+
+describe('Dans Pisti: seviye atlayışı ve ışıklar', () => {
+  const src = (f: string) => readFileSync(resolve(import.meta.dirname, '../src/components/room', f), 'utf8');
+
+  test('ışık patlaması ve "N. SEVİYE!" her atlayışta bir kez; video bitince ya da pist büyütülünce tekrar oynamaz', () => {
+    // As the floor keeps it (dance-floor Floor): `n` counts the rises in sight; the lights burst for riseToShow(n, burst)
+    // when they are up and say so (onBurst), the words play while riseToShow(n, said) and say so at their end (onEnd).
+    let n = 0;
+    let burst = 0;
+    let said = 0;
+    const bursts: number[] = [];
+    const words: number[] = [];
+    const lightsUp = () => {
+      const b = riseToShow(n, burst);
+      if (b) bursts.push((burst = b));
+    };
+    const wordsUp = () => {
+      const w = riseToShow(n, said);
+      if (w) words.push((said = w));
+    };
+    lightsUp();
+    wordsUp();
+    n = 1; // the level rises in sight
+    lightsUp();
+    wordsUp();
+    lightsUp(); // a gift's or an entry's video ended, the floor grown back: the lights and the words come up again
+    wordsUp();
+    n = 2; // a rise while a video had the screen: once when the lights are back
+    lightsUp();
+    wordsUp();
+    lightsUp();
+    wordsUp();
+    assert.deepEqual(bursts, [1, 2]);
+    assert.deepEqual(words, [1, 2]);
+    assert.equal(riseToShow(0, 0), 0);
+  });
+
+  test('pist bu sırayı izler: ışıklar patladığını, yazı bittiğini söyler', () => {
+    const floor = src('dance-floor.tsx');
+    assert.match(floor, /burst=\{riseToShow\(up\.n, burst\)\} onBurst=\{setBurst\}/);
+    assert.match(floor, /riseToShow\(up\.n, said\) > 0 && !still && <LevelUp key=\{up\.n\} n=\{up\.n\}/);
+    assert.match(floor, /onEnd=\{setSaid\}/);
+    assert.match(floor, /run\.start\(\(\{ finished \}\) => \{\n\s+if \(finished\) onEnd\(n\);/);
+    const lights = src('dance-lights.native.tsx');
+    const effect = lights.slice(lights.indexOf('const bang = useSharedValue(0);'), lights.indexOf('const uniforms ='));
+    assert.match(effect, /if \(!burst\) return;[\s\S]*withTiming\(0[\s\S]*onBurst\(burst\);[\s\S]*\}, \[burst, bang, onBurst\]\);/);
+  });
+
+  test('ışıklar odanın her çiziminde baştan kurulmaz: yalnız kendi değerleri değişince çizilir', () => {
+    // Each draw of the lights made new path functions, so Reanimated stopped and started their four UI-thread mappers
+    // again (useAnimatedReaction follows the function's captured values); the room draws on every gift and arrival.
+    const lights = src('dance-lights.native.tsx');
+    assert.match(lights, /export const DanceLights = memo\(function DanceLights\(/);
+    const body = lights.slice(lights.indexOf('export const DanceLights'));
+    assert.doesNotMatch(body, /CONFETTI\.filter/, 'konfeti grupları bir kez, dosyanın başında ayrılır');
+    // What the floor hands the lights stays the same between the room's draws (numbers, the beat, two steady functions).
+    const floor = src('dance-floor.tsx');
+    assert.match(floor, /const onSlow = useCallback\(\(\) => setSlow\(true\), \[\]\);/);
+    assert.match(floor, /<DanceLights w=\{Math\.round\(width\)\} h=\{h\} level=\{dance\.level\} beat=\{beat\} burst=\{riseToShow\(up\.n, burst\)\} onBurst=\{setBurst\} onSlow=\{onSlow\} \/>/);
   });
 });

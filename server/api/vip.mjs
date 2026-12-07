@@ -26,7 +26,8 @@
 //
 // Renewals: every VIP_RECHECK_MIN minutes (default 30, 0 = off; only with GOOGLE_SERVICE_ACCOUNT) the Google rows
 // that end within the hour, or have ended while still renewing (a payment on hold, a pause: up to 100 days), are
-// read again, each at most every RECHECK_GAP_MIN minutes; so are the caller's own on GET /api/me and GET /api/vip.
+// read again, each at most every RECHECK_GAP_MIN minutes, up to ROUND_MAX a round: first those ending now or ended
+// in the last day, then the least recently read; so are the caller's own on GET /api/me and GET /api/vip.
 // What Google says then is the end: a renewal moves it on, an expired, paused or on-hold one ends now. A refund or
 // revocation in Google's voided purchases (refunds.mjs) ends it for good (state 'revoked'); no later read brings
 // it back.
@@ -257,8 +258,13 @@ export async function refreshOwnSubscription(u) {
   return r.checked > 0;
 }
 
-/** One round of the renewal check over everyone. */
-export const recheckSubscriptionsOnce = () => recheckDue(`${DUE} ORDER BY expires_at LIMIT ${ROUND_MAX}`, [RECHECK_GAP_MIN]);
+/**
+ * One round of the renewal check over everyone, at most ROUND_MAX rows. Rows held or paused for over a day stay due
+ * every round (still renewing) and would fill it if read by oldest end first: the ones Google renews now (ending
+ * within the hour, or ended in the last day) go first, then the least recently read.
+ */
+export const recheckSubscriptionsOnce = () =>
+  recheckDue(`${DUE} ORDER BY expires_at < now() - interval '1 day', checked_at LIMIT ${ROUND_MAX}`, [RECHECK_GAP_MIN]);
 
 /**
  * A voided purchase from Google (refunds.mjs) that is one of our subscriptions: it ends now, for good. Null when the

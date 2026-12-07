@@ -51,6 +51,15 @@ const replyOf = (d: ServerDm, peer: string) => {
   if (!q || typeof q !== 'object' || !Number.isSafeInteger(q.id) || typeof q.text !== 'string') return null;
   return { replyTo: { sid: q.id as number, fromMe: q.from !== peer, text: q.text, photo: q.photo === true } };
 };
+/**
+ * The quote my answer to `m` carries on this phone until the server's copy comes (server/api/messages.mjs replyOf): it
+ * shows on the bubble at once, and "tekrar dene" sends the answer again with it. Undefined for a message the server
+ * doesn't know by id.
+ */
+export function quoteOf(m: ChatMessage): ChatMessage['replyTo'] {
+  if (m.sid === undefined) return undefined;
+  return { sid: m.sid, fromMe: m.fromMe, text: m.paidPhoto ? 'Ücretli fotoğraf' : m.text, photo: !!m.image && !m.paidPhoto };
+}
 /** Taken back by its writer, or a paid photo gone unopened. */
 const retractedOf = (d: ServerDm) => (d.retracted === 'unsent' || d.retracted === 'expired' ? { retracted: d.retracted as 'unsent' | 'expired' } : null);
 /** A paid photo's price and state. */
@@ -132,7 +141,9 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       if (pending < 0) pending = out.findIndex(unconfirmed);
     }
     if (pending >= 0) {
-      out[pending] = { ...withoutFailure(out[pending]), sid: d.id, at: d.createdAt, ...seen };
+      // The quote is the stored message's: the one this phone showed ahead of it goes (it matched by its words only).
+      const { replyTo: _shown, ...sent } = withoutFailure(out[pending]);
+      out[pending] = { ...sent, sid: d.id, at: d.createdAt, ...replyOf(d, sync.peer), ...seen };
       known.set(d.id, pending);
     } else {
       out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...seen });

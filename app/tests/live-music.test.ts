@@ -218,3 +218,29 @@ describe('odada çalma', () => {
     assert.equal(Number(/export const LIST_MAX = (\d+)/.exec(server)?.[1]), LIST_MAX);
   });
 });
+
+describe('odanın müzik çaları', () => {
+  test('saati parça bitince ya da en geç 10 saniyede bir okur; saniyede bir değil (her okuma bütün odayı çizer)', async () => {
+    const { clockReadIn, nowPlaying } = await music();
+    const m = M([T('1', 180), T('2', 60)], 1_000_000);
+    assert.equal(clockReadIn(nowPlaying(m, 1_000_000 + 10_000)), 10_000);
+    assert.equal(clockReadIn(nowPlaying(m, 1_000_000 + 178_000)), 2_060, 'parçanın bitişinden hemen sonra');
+    assert.equal(clockReadIn(nowPlaying(m, 1_000_000 + 179_990)), 250, 'en az 250 ms arayla');
+    assert.equal(clockReadIn(nowPlaying(M([T('1', 180)], 1_000_000, 1_050_000), 9_999_999)), 10_000, 'duraklatılmış');
+    assert.equal(clockReadIn(null), 10_000);
+  });
+  test('müzik paneli açıkken oda her saniye çizilmez: panel ve müzik çubuğu saniyeyi kendisi sayar', () => {
+    const src = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, '../src', f), 'utf8');
+    const player = src('components/room/room-music.tsx');
+    assert.match(player, /export function useRoomMusicPlayer\(music: RoomMusic \| null, enabled: boolean, volume: number\) \{/);
+    assert.doesNotMatch(player, /watching/);
+    assert.match(player, /setTimeout\(\(\) => setTick\(\(n\) => n \+ 1\), clockReadIn\(playingNow\(music\)\)\)/);
+    // Music coming on here reads the clock at once: the player starts at that point, and the last read can be 10 s old.
+    assert.match(player, /if \(on\) setTick\(\(n\) => n \+ 1\);/);
+    const start = player.indexOf('type Props = {');
+    assert.doesNotMatch(player.slice(start, player.indexOf('};', start)), /\bnp\?/, 'panel odanın okumasını almaz');
+    const room = src('components/room/live-room.tsx');
+    assert.match(room, /useRoomMusicPlayer\(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume\);/);
+    assert.doesNotMatch(room, /np=\{nowMusic\}/);
+  });
+});

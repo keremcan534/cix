@@ -91,6 +91,18 @@ export function demoBoard({ roomId, side, period, people, session }: { roomId: s
 }
 
 // --- The podium's layout ---------------------------------------------------------------------------------------
+/**
+ * A demo room's three who sent the most this visit, first place first, as one value (ids, one a line): the room's top
+ * bar takes it from the room's gift cell (components/room/live-room), so a gift that doesn't change the three draws
+ * nothing. A server room's three are the server's (lib/live/room-contrib useRoomTop).
+ */
+export const topThreeKey = (sent: Readonly<Record<string, number>>) =>
+  Object.entries(sent)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([uid]) => uid)
+    .join('\n');
+
 export type PodiumPlace = 1 | 2 | 3;
 /** The steps' picture (components/RoomArt CONTRIB_PODIUM): width / height, and each step's top surface from its top (0–1). */
 export type PodiumArt = { aspect: number; top: Readonly<Record<PodiumPlace, number>> };

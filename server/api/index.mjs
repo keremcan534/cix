@@ -40,7 +40,7 @@ import { alertRoutes, warningCodes } from './alerts.mjs';
 import { serverLoadRoutes, startServerLoad, stopServerLoad } from './server-load.mjs';
 import { CONFIG_CACHE, configRoutes, gate } from './features.mjs';
 import { agencyRoutes } from './agency.mjs';
-import { agencyAdminRoutes } from './agency-admin.mjs';
+import { agencyAdminRoutes, startAgencyJobs } from './agency-admin.mjs';
 import { agencyLevelRoutes } from './agency-levels.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
@@ -56,7 +56,7 @@ import { GAME_WALLET_PATH, gameProviderRoutes, gameWallet } from './game-provide
 import { roomXpRoutes } from './room-xp.mjs';
 import { EXCHANGE, SHOP, exchangeCoins } from './catalog.mjs';
 import { financeSyncRoutes, startFinanceSync, stopFinanceSync } from './finance-sync.mjs';
-import { FILE_PATH, HttpError, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
+import { FILE_PATH, HttpError, JsonParts, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
@@ -488,6 +488,12 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   const send = (code, data) => {
     if (!res.headersSent && data instanceof RawText) res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' }).end(data.text);
+    // Already JSON, in pieces (core.mjs JsonParts: the data copy).
+    else if (!res.headersSent && data instanceof JsonParts) {
+      res.writeHead(code, { 'Content-Length': data.length });
+      for (const b of data.parts) res.write(b);
+      res.end();
+    }
     // Stored files are named at this server's address on the way out (core.mjs filesOut).
     else if (!res.headersSent) res.writeHead(code).end(filesOut(JSON.stringify(data)));
     // Path only: query strings can hold a room password.
@@ -692,6 +698,8 @@ startDecorSweep();
 startEventSweep();
 startBossSweep();
 startRoomXpSweep();
+// Ajans işi (agency-admin.mjs runJobs): commissions, periods, levels, transfers; after the migrations.
+startAgencyJobs();
 startStaffSweep();
 startCustomGifts();
 startEmoji();

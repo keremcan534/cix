@@ -12,7 +12,7 @@
 //        | penalty-types | adjust | periods/close
 //        | payouts/decide | transfers/decide | transition | roles | staff/set | staff/remove | bd | ops-score
 //        | violation | appeals/decide | simulate | jobs/run
-import { HttpError, REF, UUID, auth, clientIp, db, env, liveBan, readJson, text, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, REF, UUID, auth, clientIp, db, env, liveBan, readJson, text, tx } from './core.mjs';
 import { payoutTl } from './catalog.mjs';
 import { agencyMove, agencyPayout, queueEvent } from './finance-sync.mjs';
 import { live } from './live-settings.mjs';
@@ -40,7 +40,7 @@ import {
   periodEnd,
   periodOf,
   rateAt,
-  rateView,
+  rateViews,
   recordIncome,
   reverseAssistantShares,
   settingsAt,
@@ -164,12 +164,38 @@ const BD_OF = `CROSS JOIN LATERAL (
 
 // --- Background jobs ---------------------------------------------------------------------------------------
 /**
- * Runs the periodic work once: missed commissions (and gift income a failed write left out), closing periods
- * past their grace days, the performance evaluation of the current cadence period (once), transfer decision
- * timeouts. Safe to run any number of times. Each step on its own: one that fails is logged (out.failed) and the
- * steps after it still run.
+ * Gift income that never reached income_events (recordIncome runs in a savepoint: a failed write leaves the gift sent
+ * without it) is added back from gift_events. A run looks at the last BACKFILL_RECENT of gifts (a range of
+ * gift_events_time and one index probe per gift: about 5 ms); the whole BACKFILL_FULL once a day, on the first run after
+ * a start and when staff run the jobs. Every run read the 35 days of both tables before (Dec 2026, 1.2M gifts: about
+ * 2 s and 120 MB of temp files, six times an hour, finding nothing). The window is written into the text, not sent as
+ * a value: a named statement's generic plan (core.mjs) would be that full read for the short window too.
  */
-export async function runJobs(now = new Date()) {
+const BACKFILL_RECENT = '2 hours';
+const BACKFILL_FULL = '35 days';
+// When a scheduled run next reads the whole BACKFILL_FULL (0: the first run after a start). A full pass that failed (the
+// statement limit as gifts grow, a lock) is tried again 1 h later, then 2, 4, … up to a day; retried on every run, it
+// would read the 35 days six times an hour, fail each time, and leave the last hours unchecked.
+let backfillFullNext = 0;
+let backfillFullFails = 0;
+async function backfillGiftIncome(full) {
+  const r = await db.query(
+    `INSERT INTO income_events (streamer_id, source_type, source_ref, diamonds, occurred_at)
+     SELECT g.recipient, 'gift', 'gift:' || g.id, g.total, g.created_at FROM gift_events g
+      WHERE g.created_at > now() - interval '${full ? BACKFILL_FULL : BACKFILL_RECENT}' AND g.total > 0
+        AND NOT EXISTS (SELECT 1 FROM income_events e WHERE e.source_ref = 'gift:' || g.id)
+     ON CONFLICT (source_ref) DO NOTHING`,
+  );
+  return r.rowCount;
+}
+
+/**
+ * Runs the periodic work once: gift income a failed write left out, missed commissions, closing periods past their
+ * grace days, the week's agency levels (once), transfer decision timeouts. Safe to run any number of times. Each step
+ * on its own: one that fails is logged (out.failed) and the steps after it still run. `fullBackfill`: the whole 35
+ * days of gift income now (staff ran the jobs), not only the last hours.
+ */
+export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
   const out = {};
   const step = async (name, fn) => {
     try {
@@ -179,28 +205,27 @@ export async function runJobs(now = new Date()) {
       (out.failed ??= []).push(name);
     }
   };
-  await step('calc', async () => {
-    // Gift income that never reached income_events (a failed write during the gift) is added back.
-    out.backfilled = (
-      await db.query(
-        `INSERT INTO income_events (streamer_id, source_type, source_ref, diamonds, occurred_at)
-         SELECT g.recipient, 'gift', 'gift:' || g.id, g.total, g.created_at FROM gift_events g
-          WHERE g.created_at > now() - interval '35 days' AND g.total > 0
-            AND NOT EXISTS (SELECT 1 FROM income_events e WHERE e.source_ref = 'gift:' || g.id)
-         ON CONFLICT (source_ref) DO NOTHING`,
-      )
-    ).rowCount;
-    // Each commission in its own transaction: a batch held every assistant's row it paid until its end (gifts to their
-    // streamers waited), and one that failed undid the others.
-    const pending = await db.query("SELECT id FROM income_events WHERE calc_status = 'pending' ORDER BY id LIMIT 2000");
-    out.calc = { checked: pending.rowCount, computed: 0 };
-    for (const { id } of pending.rows) {
-      try {
-        if (await tx((c) => calcEvent(c, id))) out.calc.computed++;
-      } catch (e) {
-        console.error('agency commission', id, String(e?.message ?? e).slice(0, 200));
-      }
+  // A step of its own: a backfill that fails (the full one past the statement limit) doesn't hold the commissions back.
+  await step('backfill', async () => {
+    if (!fullBackfill && Date.now() < backfillFullNext) {
+      out.backfilled = await backfillGiftIncome(false);
+      return;
     }
+    try {
+      out.backfilled = await backfillGiftIncome(true);
+      backfillFullNext = Date.now() + 86400e3;
+      backfillFullFails = 0;
+    } catch (e) {
+      backfillFullNext = Date.now() + Math.min(86400e3, 3600e3 * 2 ** backfillFullFails++);
+      // This run still checks the last hours (a gift whose income failed just now isn't left for the retry); the step
+      // is reported failed all the same (out.failed: 'backfill').
+      out.backfilled = await backfillGiftIncome(false);
+      throw e;
+    }
+  });
+  await step('calc', async () => {
+    // Each commission in its own transaction (calcPending).
+    out.calc = await calcPending();
   });
   const { values: s } = await settingsAt(db);
   await step('periods', async () => {
@@ -300,10 +325,26 @@ export async function streamerPolicyJobs(s) {
   return out;
 }
 
-if (env.AGENCY_JOBS !== '0') {
-  const run = () => runJobs().catch((e) => console.error('agency jobs', String(e?.message ?? e).slice(0, 300)));
-  setTimeout(run, 20_000).unref();
-  setInterval(run, 10 * 60_000).unref();
+/**
+ * runJobs every 10 minutes (AGENCY_JOBS_MS, short in tests), the first 20 s after the start (or sooner); off with
+ * AGENCY_JOBS=0. Started by index.mjs once the migrations are in: a run beside them read tables not made yet, or held
+ * one a migration was changing. One run at a time: a slow one (the full backfill, many pending commissions) is not
+ * overlapped by the next.
+ */
+let jobsTimer = null;
+export function startAgencyJobs() {
+  if (jobsTimer || env.AGENCY_JOBS === '0') return;
+  const every = Number(env.AGENCY_JOBS_MS) >= 100 ? Number(env.AGENCY_JOBS_MS) : 10 * 60_000;
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    await runJobs().catch((e) => console.error('agency jobs', String(e?.message ?? e).slice(0, 300)));
+    running = false;
+  };
+  setTimeout(run, Math.min(20_000, every)).unref();
+  jobsTimer = setInterval(run, every);
+  jobsTimer.unref();
 }
 
 // --- Routes ------------------------------------------------------------------------------------------------
@@ -376,8 +417,8 @@ async function reverseCommission(c, x, id, reason, { notify = true, extra = {} }
   // of its week was reversed): they come back with it, or its level difference would be taken back twice.
   const late = k ? lateFixPrefix(week, id) : null;
   const own = 'l.commission_id = $1 OR (l.agency_id = $2::uuid AND starts_with(l.ref, $3))';
-  await c.query(`SELECT 1 FROM agency_ledger l WHERE ${own} ORDER BY id FOR UPDATE`, [id, k?.agency_id ?? null, late]);
-  const rows = await c.query(`SELECT l.* FROM agency_ledger l WHERE (${own}) AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id`, [
+  await c.query(`${PLAN_PER_CALL} SELECT 1 FROM agency_ledger l WHERE ${own} ORDER BY id FOR UPDATE`, [id, k?.agency_id ?? null, late]);
+  const rows = await c.query(`${PLAN_PER_CALL} SELECT l.* FROM agency_ledger l WHERE (${own}) AND NOT EXISTS (SELECT 1 FROM agency_ledger r WHERE r.reverses = l.id) ORDER BY l.id`, [
     id,
     k?.agency_id ?? null,
     late,
@@ -430,10 +471,12 @@ export const agencyAdminRoutes = {
       WHERE a.status IN ('approved', 'suspended', 'pending', 'draft') ORDER BY a.level, a.name LIMIT 5000`,
     );
     const rows = all ? r.rows : r.rows.filter((a) => x.acc.bd.has(a.id));
+    const live = (a) => a.status === 'approved' || a.status === 'suspended';
+    // Every rate in one statement (rateViews), not one per agency.
+    const rates = await rateViews(db, rows.filter(live), x.s);
     const nodes = [];
     for (const a of rows) {
-      const live = a.status === 'approved' || a.status === 'suspended';
-      const rv = live ? await rateView(db, a, x.s) : null;
+      const rv = rates.get(a.id) ?? null;
       nodes.push({
         id: a.id,
         parentId: a.parent_id,
@@ -527,9 +570,11 @@ export const agencyAdminRoutes = {
           WHERE m.ended_at IS NULL AND u.deleted_at IS NULL ORDER BY m.joined_at LIMIT 50000`,
       ),
     ]);
+    // Every rate in one statement (rateViews), not one per agency.
+    const rates = await rateViews(db, agencies.rows.filter((a) => a.status !== 'closed'), x.s);
     const out = [];
     for (const a of agencies.rows) {
-      const rv = a.status === 'closed' ? null : await rateView(db, a, x.s);
+      const rv = rates.get(a.id) ?? null;
       out.push({ id: a.id, code: a.code, name: a.name, status: a.status, parentId: a.parent_id, bd: a.bd_id ?? null, rate: rv?.rate ?? null });
     }
     return {
@@ -785,7 +830,7 @@ export const agencyAdminRoutes = {
     const x = await center(db, req, 'agencies.performance');
     // The performance engine set rates by score; the weekly levels replaced it (agency-levels.mjs).
     if (x) throw new HttpError(409, 'Komisyon oranı artık haftalık ajans seviyesinden gelir; elle oran ve kademe verilmez (Ajans seviyeleri)');
-    await tx((c) => calcPending(c));
+    await calcPending();
     const r = await tx((c) =>
       runPerformance(c, {
         asOf: TEST && b.asOf ? new Date(b.asOf) : new Date(),
@@ -830,9 +875,10 @@ export const agencyAdminRoutes = {
     };
   },
 
+  /** Computes the commissions still waiting now, one income at a time (calcPending): { checked, computed, failed }. */
   async 'POST /api/admin/agency/commissions/run'(req) {
     await center(db, req, 'agencies.ledger');
-    return tx((c) => calcPending(c));
+    return calcPending();
   },
 
   /**
@@ -1138,10 +1184,12 @@ export const agencyAdminRoutes = {
     const x = await center(db, req, 'agencies.ledger');
     const end = periodEnd(String(b.period ?? ''));
     if (end > new Date()) bad('Dönem henüz bitmedi');
-    await tx((c) => calcPending(c));
+    // The commissions still waiting first, one at a time (calcPending): one that fails doesn't keep the period open; it
+    // stays pending and, computed later, goes into the period open then (calcEvent). `calc` says how many failed.
+    const calc = await calcPending();
     const r = await db.query('INSERT INTO agency_periods (period, closed_by) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING period', [b.period, x.u.id]);
-    await audit(db, x.u.id, 'period.close', 'period', b.period, { after: { closed: r.rowCount > 0 } });
-    return { period: b.period, closed: true, replay: !r.rowCount };
+    await audit(db, x.u.id, 'period.close', 'period', b.period, { after: { closed: r.rowCount > 0, calcFailed: calc.failed } });
+    return { period: b.period, closed: true, replay: !r.rowCount, calc };
   },
 
   async 'GET /api/admin/agency/payouts'(req, url) {
@@ -1680,7 +1728,8 @@ export const agencyAdminRoutes = {
 
   async 'POST /api/admin/agency/jobs/run'(req) {
     const x = await center(db, req, 'agencies.settings');
-    const r = await runJobs();
+    // Staff asked for everything now: the whole 35 days of gift income too, not only the last hours.
+    const r = await runJobs(new Date(), { fullBackfill: true });
     await audit(db, x.u.id, 'jobs.run', 'platform', '', { after: r });
     return r;
   },

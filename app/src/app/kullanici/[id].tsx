@@ -75,6 +75,8 @@ import { splitTies, tieCounts, tiesOf, type TieSide } from '@/lib/follow-ties';
 import { agoText, feed as momentFeed } from '@/lib/live/moments';
 import { addAlbumPhoto, followOnServer, loadMe, loadPublicProfile, loadShowcase, profilePatch, removeAlbumPhoto, saveMyExtras, saveMyProfile, uploadAvatar, type ProfileEdit, type SocialCounts } from '@/lib/live/profile';
 import { lookOf, useLooks } from '@/lib/live/looks';
+import { PROFILE_GIFT_GAP_MS, coalesce } from '@/lib/live/pace';
+import { useSteady } from '@/lib/use-steady';
 import { RankBadge } from '@/components/rank/rank-badge';
 import { RankName } from '@/components/rank/rank-name';
 import { RankGlow } from '@/components/rank/rank-glow';
@@ -237,10 +239,6 @@ function UserProfile() {
         .then((p) => alive && updateMe(p))
         .catch(() => {});
     }
-    // Their open room: mine always; someone else's only when its owner shows it on the profile (Oda ayarları).
-    loadRooms()
-      .then((list) => alive && setMyLiveRoom(list.find((r) => (isMe ? r.hostId === 'me' : r.hostId === id && r.rules?.profileVisible !== false)) ?? null))
-      .catch(() => {});
     return () => {
       alive = false;
       clearTimeout(retry);
@@ -248,6 +246,18 @@ function UserProfile() {
     // updateMe is a new function on every render; the profile is read when it opens, after a follow and after a block.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverId, isMe, reloads, isBlocked]);
+  // Their open room: mine always; someone else's only when its owner shows it on the profile (Oda ayarları). Read once
+  // when the profile opens: it is the whole room list (the server's hot path), and a gift or a follow doesn't change it.
+  useEffect(() => {
+    if (!serverId) return;
+    let alive = true;
+    loadRooms()
+      .then((list) => alive && setMyLiveRoom(list.find((r) => (isMe ? r.hostId === 'me' : r.hostId === id && r.rules?.profileVisible !== false)) ?? null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [serverId, isMe, id]);
   // Live mode: the server's follow state once read (a block ends the follow there too).
   const isFollowing = !isBlocked && (counts ? counts.isFollowing : following.has(user.id));
   // Live mode: what the person filled in, as the server has it (none until read); the demo's sample values offline.
@@ -378,10 +388,10 @@ function UserProfile() {
   const [collapsed, setCollapsed] = useState(false);
 
   // Live mode: the Vitrin as the server has it (gift wall, rides, entry effects, medals, titles), read when the profile
-  // opens (the Hediye Duvarı banner shows it), again when its tab opens and after a gift; kept with the id it is for.
-  // 'failed': no answer (Tekrar dene).
+  // opens (the Hediye Duvarı banner shows it), again each time its tab opens (pickTab; not when it closes) and after a
+  // gift; kept with the id it is for. 'failed': no answer (Tekrar dene).
   const [showcase, setShowcase] = useState<{ id: string; view: ShowcaseView | 'failed' } | null>(null);
-  const vitrinOpen = tab === 'onur';
+  const [vitrinOpens, setVitrinOpens] = useState(0);
   const [showcaseTry, setShowcaseTry] = useState(0);
   useEffect(() => {
     if (!serverId) return;
@@ -393,7 +403,7 @@ function UserProfile() {
     return () => {
       alive = false;
     };
-  }, [serverId, vitrinOpen, reloads, showcaseTry]);
+  }, [serverId, vitrinOpens, reloads, showcaseTry]);
   // Nobody on the server to read (a sample person, or me before sign-in): an empty Vitrin, never the demo's.
   const liveShowcase = !serverId ? NO_SHOWCASE : showcase && showcase.id === serverId ? showcase.view : null;
 
@@ -510,6 +520,14 @@ function UserProfile() {
   const giftable = !live || !!serverId;
   // My gift's animation plays here once it went (components/fx/gift-stage).
   const giftStage = useGiftStage();
+  // Live mode: after my gift, their gift count, Vitrin, Koruma and our heart are read again from the server, which now
+  // has it: at once, then at most once per PROFILE_GIFT_GAP_MS however many gifts follow (lib/live/pace). Two of those
+  // reads add up every gift they ever received; a burst of gifts was a burst of them, one set per gift.
+  const afterGift = useSteady(() => {
+    setReloads((n) => n + 1);
+    reloadPair();
+  });
+  const [readAfterGift] = useState(() => coalesce(afterGift, PROFILE_GIFT_GAP_MS));
   /** One gift, no confirmation; true once it went. */
   const deliverGift = async (g: Gift): Promise<boolean> => {
     let keptNote: string | null = null;
@@ -547,11 +565,7 @@ function UserProfile() {
       return false;
     }
     recordGift(user.id, g.id, 1);
-    // Live mode: their gift count, Vitrin and our heart are read again from the server, which now has this gift.
-    if (live) {
-      setReloads((n) => n + 1);
-      reloadPair();
-    }
+    if (live) readAfterGift();
     bump('giftsSent', 1);
     addFanPoints(user.id, Math.ceil(g.price / 10), `Hediye gönderdin (${g.price} jeton)`);
     successHaptic();
@@ -662,6 +676,8 @@ function UserProfile() {
   const toBonds = () => scroller.current?.scrollTo({ y: Math.max(0, bodyY + bondsY - barHeight - TAB_H - 12), animated: true });
   // Scrolled past the header, another tab starts at its own top, just under the tabs (not deep in the page).
   const pickTab = (t: Tab) => {
+    // The Vitrin is read again each time its tab opens.
+    if (t === 'onur' && tab !== 'onur') setVitrinOpens((n) => n + 1);
     setTab(t);
     if (collapsed) scroller.current?.scrollTo({ y: Math.max(0, tabY - barHeight), animated: false });
   };

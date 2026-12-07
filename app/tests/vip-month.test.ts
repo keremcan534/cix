@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { SVIP_LEVELS } from '@/data/status';
-import { demoVipMonth, keepTable, monthLines, parseVipMonth } from '@/lib/vip-month';
+import { demoVipMonth, keepTable, monthLines, movedExtension, parseVipMonth } from '@/lib/vip-month';
 
 const levels = SVIP_LEVELS.map((l) => ({ level: l.level, xp: l.xp, name: `VIP ${l.level}`, keep: l.keep }));
 const date = (iso: string) => iso.slice(0, 10);
@@ -49,5 +49,19 @@ describe('VIP aylık koruma (uygulama)', () => {
     assert.match(monthLines(up, date)[0], /VIP 2 seviyesinden VIP 3 seviyesine yükseldin/);
     const demo = demoVipMonth(3, 130_000, levels);
     assert.deepEqual([demo.active, demo.keep, demo.next], [true, 68_750, { level: 4, need: 70_000 }]);
+  });
+
+  test('koruma döneminin fiyatı değişince (409 price_changed) kart yeni fiyatı ve günü alır; başka ret ya da bozuk cevap almaz', () => {
+    const m = parseVipMonth({ active: true, level: 2, periodLevel: 2, first: false, evalAt: '2026-12-31T21:00:00Z', points: 10_000, keep: 37_500, kept: false, misses: 0, next: null, extension: { offered: true, price: 500, days: 7, bought: false } })!;
+    const moved = movedExtension(m, { error: 'Fiyat değişti', code: 'price_changed', price: 750, days: 10 });
+    assert.deepEqual(moved?.extension, { offered: true, price: 750, days: 10, bought: false });
+    assert.equal(moved?.level, 2, 'ayın geri kalanı aynı');
+    // Days missing or malformed: the days shown stay.
+    assert.deepEqual(movedExtension(m, { code: 'price_changed', price: 750 })?.extension, { offered: true, price: 750, days: 7, bought: false });
+    assert.deepEqual(movedExtension(m, { code: 'price_changed', price: 750, days: -1 })?.extension?.days, 7);
+    for (const bad of [undefined, null, 'x', {}, { code: 'vip_extend_unavailable' }, { code: 'price_changed' }, { code: 'price_changed', price: '750' }, { code: 'price_changed', price: 0 }, { code: 'price_changed', price: 1.5 }])
+      assert.equal(movedExtension(m, bad), null, JSON.stringify(bad));
+    assert.equal(movedExtension(null, { code: 'price_changed', price: 750 }), null, 'ay okunmadan');
+    assert.equal(movedExtension({ ...m, extension: null }, { code: 'price_changed', price: 750 }), null, 'teklif yok');
   });
 });

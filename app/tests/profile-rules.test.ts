@@ -10,8 +10,8 @@ import { resolve } from 'node:path';
 import { CONTACT_MESSAGE, onContactRefusal, type ContactRefusal } from '@/lib/contact-filter';
 import { LIMITS, ageFrom, birthShown, formatTrDate, hasProfanity, noteProfileRefusal, parseTrDate, validateProfile, type ProfileDraft } from '@/lib/profile-rules';
 
-/** 2 Kasım 2026, local time (ageFrom reads local date parts). */
-const TODAY = new Date(2026, 10, 2);
+/** 2 Kasım 2026 at noon in Türkiye, whose calendar ageFrom counts on (the same day wherever this runs). */
+const TODAY = new Date('2026-11-02T12:00:00+03:00');
 const OK: ProfileDraft = { name: 'Ayşe', username: 'ayse.yilmaz', bio: 'Müzik, kahve ve gece sohbetleri', city: 'İzmir', birth: '14.03.2002' };
 const errs = (patch: Partial<ProfileDraft>, selfId?: string) => validateProfile({ ...OK, ...patch }, selfId, TODAY);
 
@@ -155,14 +155,21 @@ describe('18 yaş sınırı', () => {
     assert.equal(ageFrom('2008-12-01', TODAY), 17);
     assert.equal(ageFrom('2008-10-31', TODAY), 18);
     // 29 February birthdays count from 1 March in other years.
-    assert.equal(ageFrom('2008-02-29', new Date(2026, 1, 28)), 17);
-    assert.equal(ageFrom('2008-02-29', new Date(2026, 2, 1)), 18);
+    assert.equal(ageFrom('2008-02-29', new Date('2026-02-28T12:00:00+03:00')), 17);
+    assert.equal(ageFrom('2008-02-29', new Date('2026-03-01T12:00:00+03:00')), 18);
+  });
+
+  test('yaş Türkiye takvimiyle sayılır (sunucunun ageOf’u gibi), telefonun saat dilimiyle değil', () => {
+    // 01:30 on 5 Dec in Türkiye = 22:30 UTC on the 4th.
+    assert.equal(ageFrom('2008-12-05', new Date('2026-12-04T22:30:00Z')), 18);
+    assert.equal(ageFrom('2008-12-05', new Date('2026-12-04T20:59:59Z')), 17, '23:59:59 Türkiye');
+    assert.equal(ageFrom('2008-12-05', new Date('2026-12-04T21:00:00Z')), 18, '00:00 Türkiye');
   });
 
   test('bugün 18 olan geçer, bir gün eksik olan geçemez', () => {
     assert.equal(errs({ birth: '02.11.2008' }).birth, undefined);
     assert.equal(errs({ birth: '03.11.2008' }).birth, 'Similar Club 18 yaş ve üzeri içindir.');
-    assert.equal(validateProfile({ ...OK, birth: '03.11.2008' }, 'me', new Date(2026, 10, 3)).birth, undefined, 'ertesi gün geçer');
+    assert.equal(validateProfile({ ...OK, birth: '03.11.2008' }, 'me', new Date('2026-11-03T12:00:00+03:00')).birth, undefined, 'ertesi gün geçer');
   });
 
   test('100 yaşın üstü geçerli doğum tarihi sayılmaz', () => {

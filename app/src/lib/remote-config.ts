@@ -3,11 +3,13 @@
 // while, and the live settings version. Pure logic, no
 // React; the fetching and the hooks are in lib/remote-control, the screens in components/remote-control.
 
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'iliski', 'tables'] as const;
+// The server's list (live-registry.mjs FEATURES; tests/remote-config keeps them equal): one missing here is dropped
+// from featuresOff, so no screen can say it is off.
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'] as const;
 export type Feature = (typeof FEATURES)[number];
 
-/** The welcome screen's ways in. `dev` = this device's development account (test servers only). */
-export type SignInFlags = { dev: boolean; google: boolean; email: boolean; phone: boolean };
+/** The welcome screen's ways in. `dev` = this device's development account (test servers only); `apple` = iPhone only. */
+export type SignInFlags = { dev: boolean; google: boolean; apple: boolean; email: boolean; phone: boolean };
 /** How Ayarlar can check a phone number. */
 export type VerifyFlags = { sms: boolean; whatsapp: boolean };
 
@@ -39,7 +41,7 @@ const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) 
 /** The server's sign-in switches: only a real `true` turns one on, so a switch an older server lacks stays off. */
 export function parseSignIn(raw: unknown): SignInFlags | null {
   const r = record(raw);
-  return r ? { dev: r.dev === true, google: r.google === true, email: r.email === true, phone: r.phone === true } : null;
+  return r ? { dev: r.dev === true, google: r.google === true, apple: r.apple === true, email: r.email === true, phone: r.phone === true } : null;
 }
 /** The phone-check switches; any one missing is off. */
 export function parseVerify(raw: unknown): VerifyFlags {
@@ -99,6 +101,7 @@ const LABEL: Record<Feature, string> = {
   dm: 'Özel mesajlar',
   rooms: 'Sesli odalar',
   withdraw: 'Para çekme',
+  shop: 'Mağaza',
   iliski: 'İlişki',
   tables: 'Oyun masası',
 };
@@ -106,6 +109,15 @@ export const featureLabel = (f: Feature) => LABEL[f];
 
 /** The calm sentence shown where a switched-off feature would be. */
 export const offMessage = (f: Feature) => `${LABEL[f]} şu an geçici olarak kapalı. Kısa süre içinde yeniden açılacak; hesabın ve bakiyen güvende.`;
+
+/**
+ * The feature a refusal names when the server refused it as switched off (server features.mjs: 503 `{ code:
+ * 'feature_off', feature }`), for its calm sentence; null for any other answer or a feature this app doesn't know.
+ */
+export function offFeatureOf(data: unknown): Feature | null {
+  const r = record(data);
+  return r?.code === 'feature_off' && isFeature(r.feature) ? r.feature : null;
+}
 
 /**
  * Screens that belong to one feature (expo-router route names). `block` replaces the screen with a notice;
@@ -119,6 +131,8 @@ export const ROUTE_FEATURES: Record<string, { features: Feature[]; mode: 'block'
   'gelir/index': { features: ['exchange'], mode: 'banner' },
   // New requests stop; the history and cancelling a pending one stay (server features.mjs).
   'yayinci/cek': { features: ['withdraw'], mode: 'banner' },
+  // Buying stops (the emergency money stop turns it off too); what I own, wearing it and the shelves stay.
+  magaza: { features: ['shop'], mode: 'banner' },
   // Acil durum › İlişki (server features.mjs): Merkez and its screens show the notice; the relationship card on
   // profiles and its settings stay (ending one stays open).
   'iliski/index': { features: ['iliski'], mode: 'banner' },

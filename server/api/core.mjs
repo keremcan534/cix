@@ -28,7 +28,84 @@ export const PG_LIMITS = {
   idleTx: msOf(env.PG_IDLE_TX_TIMEOUT_MS, 60_000),
   lock: msOf(env.PG_LOCK_TIMEOUT_MS, 0),
 };
+/**
+ * Prepared statements. Postgres parses and plans an unnamed statement on every call, and for this API's small indexed
+ * reads that was most of the database's work: under scenario-load.mjs (300 users, Dec 2026) planning took 28 s against
+ * about 10 s of running, and the sign-in and ban checks every request makes cost 0.47 ms and 0.85 ms instead of 0.14 ms.
+ * A text with values ($1…, already one statement on the extended protocol) is sent as a named statement from its
+ * second use on: each connection parses it once and Postgres keeps its plan where the plan doesn't depend on the
+ * values (plan_cache_mode auto keeps planning a statement whose best plan does). A text run only once (values written
+ * into it) stays unnamed. At most PREPARED_TEXTS names in all and PREPARED_PER_CONNECTION per connection: each costs
+ * that Postgres backend some memory. PG_PREPARE=0 turns it off; a pooler between the API and Postgres that hands one
+ * server connection to several clients (PgBouncer in transaction mode) needs that.
+ *
+ * A kept (generic) plan is made for no value in particular. Where one person can own hundreds of thousands of rows (a
+ * host's gifts, a much-followed account's follows, a bank's ledger) or a filter ORs columns of different indexes, it
+ * can be thousands of times slower than a plan made for the value at hand: measured on a skewed copy (5 Dec 2026,
+ * docs/YUK_TESTI.md › Saklanan planlar), 61 of 2381 texts. Such a text carries PLAN_PER_CALL (anywhere in it) and is
+ * planned on every call, as before. PG_STATEMENT_LOG=<file> writes every distinct text with values and its first
+ * values there (one JSON per line) for that measurement (server/infra/loadtest/plan-audit/); unset in production.
+ */
+const PREPARE = env.PG_PREPARE !== '0';
+/** Marks a statement whose best plan depends on its values: it is never kept prepared (see above). */
+export const PLAN_PER_CALL = '/* plan per call */';
+const STATEMENT_LOG = env.PG_STATEMENT_LOG || null;
+const loggedTexts = new Set();
+function logStatement(text, values) {
+  if (loggedTexts.has(text)) return;
+  loggedTexts.add(text);
+  try {
+    const vals = values.map((v) => (v instanceof Date ? v.toISOString() : Buffer.isBuffer(v) ? '<buffer>' : v));
+    fs.appendFileSync(STATEMENT_LOG, `${JSON.stringify({ text, values: vals, from: process.argv[1] })}\n`);
+  } catch {
+    // A measurement aid only: never fails a query.
+  }
+}
+const PREPARED_TEXTS = 2000;
+const PREPARED_PER_CONNECTION = 400;
+const statementNames = new Map();
+let seenOnce = new Set();
+/** The name `text` runs under, or null while it has run only once (or the names are used up). */
+export function statementName(text) {
+  const known = statementNames.get(text);
+  if (known) return known;
+  if (!seenOnce.has(text)) {
+    // Texts with values written into them would otherwise fill it forever.
+    if (seenOnce.size >= 10_000) seenOnce = new Set();
+    seenOnce.add(text);
+    return null;
+  }
+  if (statementNames.size >= PREPARED_TEXTS) return null;
+  seenOnce.delete(text);
+  const name = `s${statementNames.size + 1}`;
+  statementNames.set(text, name);
+  return name;
+}
+class PreparingClient extends pg.Client {
+  query(config, values, callback) {
+    if (STATEMENT_LOG && typeof config === 'string' && Array.isArray(values) && values.length) logStatement(config, values);
+    if (PREPARE && typeof config === 'string' && Array.isArray(values) && values.length && !config.includes(PLAN_PER_CALL)) {
+      const name = statementName(config);
+      // node-pg parses a name once per connection (connection.parsedStatements) and binds it after that.
+      if (name && (this.connection.parsedStatements[name] || (this.preparedCount = (this.preparedCount ?? 0) + 1) <= PREPARED_PER_CONNECTION)) {
+        return super.query({ name, text: config, values }, callback);
+      }
+    }
+    return super.query(config, values, callback);
+  }
+}
+
+/**
+ * `col = ANY($n::uuid[])` for a list of ids, written `col = $n::uuid` for one; idsValue(ids) is its value. Postgres
+ * plans a prepared statement whose parameter is an array as if the array held ten ids, finds that plan dearer than a
+ * fresh one for the single id it gets, and so plans the statement again on every call (about 0.3–0.5 ms for a profile
+ * read). Most of these reads are of one person: a profile, a card.
+ */
+export const anyId = (col, n, ids) => (ids.length === 1 ? `${col} = $${n}::uuid` : `${col} = ANY($${n}::uuid[])`);
+export const idsValue = (ids) => (ids.length === 1 ? ids[0] : ids);
+
 export const db = new pg.Pool({
+  Client: PreparingClient,
   host: env.PGHOST ?? '127.0.0.1',
   port: Number(env.PGPORT ?? 5432),
   user: env.POSTGRES_USER,
@@ -43,6 +120,10 @@ export const db = new pg.Pool({
   statement_timeout: PG_LIMITS.statement,
   idle_in_transaction_session_timeout: PG_LIMITS.idleTx,
   lock_timeout: PG_LIMITS.lock,
+  // No JIT compiling: Postgres compiles a statement whose estimated cost passes jit_above_cost on every run, which
+  // for this API's reads cost far more than it saved (measured Dec 2026: Anlar › Önerilen 3–5 s with it, 1.2–2.3 s
+  // without; the auto-chat reads 2.1 s against 0.5 s). PG_JIT=1 leaves Postgres's own setting.
+  ...(env.PG_JIT === '1' ? {} : { options: '-c jit=off' }),
 });
 // An idle connection dropped by Postgres (restart, failover) is replaced on the next query; without this
 // listener the error would end the whole process.
@@ -118,6 +199,17 @@ export class RawText {
   }
 }
 
+/**
+ * A route's JSON answer already written out as Buffers (stored file addresses already made this server's: filesOut),
+ * for one too big to build as one string (my-data.mjs, the data copy): the Buffers live outside the JavaScript heap.
+ */
+export class JsonParts {
+  constructor(parts) {
+    this.parts = parts;
+    this.length = parts.reduce((n, b) => n + b.length, 0);
+  }
+}
+
 export async function tx(fn) {
   const c = await db.connect();
   // A connection whose ROLLBACK failed (lost, or left in a broken state) is thrown away, not given to the next request.
@@ -186,10 +278,16 @@ export const profileOf = (u) => ({
   // changes. False for a row read without verified_avatar.
   verified: !!u.verified_avatar && u.verified_avatar === u.avatar_url,
 });
+/**
+ * The age on Türkiye's calendar (UTC+3 all year), like the app's ageFrom and every other day the app keeps: an 18th
+ * birthday starts at 00:00 there. On this UTC clock it started at 03:00, and the app's date picker passed a date that
+ * PATCH /api/me then refused with the 18+ error.
+ */
 export const ageOf = (birth, now = new Date()) => {
   const b = new Date(birth);
-  let a = now.getUTCFullYear() - b.getUTCFullYear();
-  if (now.getUTCMonth() < b.getUTCMonth() || (now.getUTCMonth() === b.getUTCMonth() && now.getUTCDate() < b.getUTCDate())) a -= 1;
+  const t = new Date(+now + 3 * 3_600_000);
+  let a = t.getUTCFullYear() - b.getUTCFullYear();
+  if (t.getUTCMonth() < b.getUTCMonth() || (t.getUTCMonth() === b.getUTCMonth() && t.getUTCDate() < b.getUTCDate())) a -= 1;
   return a;
 };
 
@@ -255,12 +353,18 @@ export const SANCTION_SELECT = `SELECT s.*, r.title AS reason_title, m.include_d
   FROM user_sanctions s JOIN sanction_reasons r ON r.code = s.reason_code
   LEFT JOIN user_mute_records m ON m.sanction_id = s.id LEFT JOIN device_bans d ON d.sanction_id = s.id`;
 
-/** The ban that keeps this account or one of these devices out right now (a lifetime one first), or null. */
+/**
+ * The ban that keeps this account or one of these devices out right now (a lifetime one first), or null. auth() asks
+ * on every request, so it is two lookups, each on its own index: one OR across the account and the device join could
+ * use neither and read every sanction row ever given (none is deleted, an ended mute stays 'active'): about 600 pages
+ * and 6 ms a call at 208k rows (Dec 2026), against 5 to 12 pages now (test/live-ban.test.mjs).
+ */
 export async function liveBan(q, uid, deviceIds = []) {
   const r = await q.query(
-    `${SANCTION_SELECT}
-      WHERE ${LIVE_SANCTION} AND ((s.sanction_type = 'account_ban' AND s.user_id = $1) OR (s.sanction_type = 'device_ban' AND d.device_registry_id = ANY($2::bigint[])))
-      ORDER BY s.is_permanent DESC, s.expires_at DESC NULLS FIRST, s.id DESC LIMIT 1`,
+    `(${SANCTION_SELECT} WHERE ${LIVE_SANCTION} AND s.sanction_type = 'account_ban' AND s.user_id = $1)
+     UNION ALL
+     (${SANCTION_SELECT} WHERE ${LIVE_SANCTION} AND s.sanction_type = 'device_ban' AND d.device_registry_id = ANY($2::bigint[]))
+     ORDER BY is_permanent DESC, expires_at DESC NULLS FIRST, id DESC LIMIT 1`,
     [uid, deviceIds],
   );
   return r.rows[0] ?? null;

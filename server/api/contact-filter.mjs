@@ -423,58 +423,118 @@ const splittable = (sep) => /^[\s.-]{1,3}$/.test(sep);
 /** Could a keyword still match these letters, or these letters followed by more? */
 const prefixOf = (acc, flat) => flat !== null && (flat.startsWith(acc) || (acc.startsWith(flat) && acc.length <= flat.length + SUFFIX_ROOM));
 
+/** collapse(a + b) from collapse(a) and b: a run of one letter may go on across the join. */
+const collapseOn = (flat, b) => {
+  const cb = b.length > 1 ? collapse(b) : b;
+  return flat[flat.length - 1] === cb[0] ? flat + cb.slice(1) : flat + cb;
+};
+/**
+ * Do letters that collapse to flat (flatSkel with l read as i) start with all of one of these keywords? A keyword's
+ * pattern collapses to the keyword and then its suffix, so it matches no letters that don't.
+ */
+const holdsWhole = (near, flat, flatSkel) => {
+  for (const kw of near) if (flat.startsWith(kw.flat) || (kw.flatSkel !== null && flatSkel.startsWith(kw.flatSkel))) return true;
+  return false;
+};
+
 /** Categories of the channel names in the text. */
 function wordHits(C, tokens) {
   const found = new Set();
   const R = C.R;
   const typoAllowed = (t) => R.fuzzyAllow.some((w) => t.startsWith(w));
+  // Letters typed apart ('s s s …') start a join at every letter, each over the same letters again: what the starts
+  // share is worked out once per text (audit, Dec 2026: 1,000 such characters took 30–60 times ordinary text). The
+  // findings stay the same.
+  const joins = tokens.map((t) => joinable(t.sep));
+  // The keywords a word can start: by its first letter as typed, in leetspeak and with l read as i.
+  const nearOf = new Map();
+  const nearTo = (tok) => {
+    const key = tok.t[0] + tok.leet[0] + tok.skel[0];
+    let near = nearOf.get(key);
+    if (!near) {
+      near = new Set([...(C.byFirst.get(tok.t[0]) ?? []), ...(C.byFirst.get(tok.leet[0]) ?? []), ...(C.byFirst.get(tok.skel[0]) ?? [])]);
+      nearOf.set(key, near);
+    }
+    return near;
+  };
+  // The keywords a candidate matches, with the suffix each leaves: they depend only on its kind and letters (and a
+  // split's on where its last piece starts), not on where in the text it is.
+  const memo = { one: new Map(), letters: new Map(), split: new Map() };
+  const matchesOf = (c, near) => {
+    const seen = memo[c.kind];
+    const key = c.kind === 'split' ? `${c.head.length}:${c.plain}` : c.plain;
+    let hits = seen.get(key);
+    if (hits) return hits;
+    hits = [];
+    for (const kw of near) {
+      if (c.kind === 'split' && (!kw.split || kw.re.test(c.head))) continue;
+      let m = kw.re.exec(c.plain);
+      if (!m && !kw.short) m = kw.re.exec(c.leet) ?? kw.reSkel.exec(c.skel);
+      if (m) hits.push({ kw, suffix: m[2] });
+    }
+    seen.set(key, hits);
+    return hits;
+  };
+  const typoOf = new Map();
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
     if (!tok.letters) continue;
     if (!tok.apos && C.allowWords.test(tok.t)) continue;
-    const near = new Set([...(C.byFirst.get(tok.t[0]) ?? []), ...(C.byFirst.get(tok.leet[0]) ?? []), ...(C.byFirst.get(tok.skel[0]) ?? [])]);
+    const near = nearTo(tok);
     const cands = [{ plain: tok.t, leet: tok.leet, skel: tok.skel, end: i, kind: 'one' }];
     if (tok.single) {
       // Letters typed one at a time ('i n s t a', 'w.p', 'i_n_s_t_a'), while some keyword can still match.
       // Joined by underscores only from three letters: 'T_T' and 'o_O' are faces.
       let alive = [...near];
       let acc = tok.t;
+      let skel = tok.skel;
+      // The letters collapsed, carried forward: alive changes only when they do, and until they hold all of some
+      // keyword there is no candidate to try.
+      let flat = acc;
+      let flatSkel = skel;
+      let triedFlat = null;
+      let triedSkel = null;
+      let whole = false;
       let under = false;
-      for (let j = i + 1; j < tokens.length && j - i < 24 && joinable(tokens[j].sep); j++) {
-        acc += tokens[j].t;
+      for (let j = i + 1; j < tokens.length && j - i < 24 && joins[j]; j++) {
+        const t = tokens[j].t;
+        // A single letter's skel is the letter with l read as i; a longer piece's would have its digits read too.
+        const tSkel = tokens[j].single ? tokens[j].skel : t.replace(/l/g, 'i');
+        acc += t;
+        skel += tSkel;
+        flat = collapseOn(flat, t);
+        flatSkel = collapseOn(flatSkel, tSkel);
         under ||= tokens[j].sep.includes('_');
-        const flat = collapse(acc);
-        const flatSkel = collapse(acc.replace(/l/g, 'i'));
-        alive = alive.filter((kw) => !found.has(kw.category) && (prefixOf(flat, kw.flat) || prefixOf(flatSkel, kw.flatSkel)));
+        if (flat !== triedFlat || flatSkel !== triedSkel) {
+          triedFlat = flat;
+          triedSkel = flatSkel;
+          alive = alive.filter((kw) => !found.has(kw.category) && (prefixOf(flat, kw.flat) || prefixOf(flatSkel, kw.flatSkel)));
+          whole = holdsWhole(near, flat, flatSkel);
+        }
         if (!alive.length) break;
-        if (!under || acc.length >= 3) cands.push({ plain: acc, leet: acc, skel: acc.replace(/l/g, 'i'), end: j, kind: 'letters' });
+        if (whole && (!under || acc.length >= 3)) cands.push({ plain: acc, leet: acc, skel, end: j, kind: 'letters' });
         if (!tokens[j].single) break;
       }
     }
-    for (let j = i + 1; j < tokens.length && j <= i + 2 && tokens[j].letters && splittable(tokens[j].sep); j++) {
-      const parts = tokens.slice(i, j + 1);
-      cands.push({
-        plain: parts.map((p) => p.t).join(''),
-        leet: parts.map((p) => p.leet).join(''),
-        skel: parts.map((p) => p.skel).join(''),
-        head: parts.slice(0, -1).map((p) => p.t).join(''),
-        end: j,
-        kind: 'split',
-      });
+    for (let j = i + 1, prev = cands[0]; j < tokens.length && j <= i + 2 && tokens[j].letters && splittable(tokens[j].sep); j++) {
+      const t = tokens[j];
+      prev = { plain: prev.plain + t.t, leet: prev.leet + t.leet, skel: prev.skel + t.skel, head: prev.plain, end: j, kind: 'split' };
+      cands.push(prev);
     }
     for (const c of cands) {
-      for (const kw of near) {
-        if (found.has(kw.category)) continue;
-        if (c.kind === 'split' && (!kw.split || kw.re.test(c.head))) continue;
-        let m = kw.re.exec(c.plain);
-        if (!m && !kw.short) m = kw.re.exec(c.leet) ?? kw.reSkel.exec(c.skel);
-        if (m && counts(C, { kw, start: i, end: c.end, suffix: m[2] }, tokens)) found.add(kw.category);
+      for (const { kw, suffix } of matchesOf(c, near)) {
+        if (!found.has(kw.category) && counts(C, { kw, start: i, end: c.end, suffix }, tokens)) found.add(kw.category);
       }
     }
     // One typo away, one word only.
     if (typoAllowed(tok.t)) continue;
     const views = [...new Set([fold(collapse(tok.t)), fold(collapse(tok.leet))])];
-    const typoNear = new Set(views.flatMap((v) => [...(C.fuzzyByFirst.get(v[0]) ?? [])]));
+    const typoKey = views.join(' ');
+    let typoNear = typoOf.get(typoKey);
+    if (!typoNear) {
+      typoNear = new Set(views.flatMap((v) => [...(C.fuzzyByFirst.get(v[0]) ?? [])]));
+      typoOf.set(typoKey, typoNear);
+    }
     for (const kw of typoNear) {
       const target = kw.fuzzy;
       if (!target || found.has(kw.category)) continue;

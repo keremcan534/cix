@@ -71,6 +71,23 @@ describe('Yanıtla ve geri al', () => {
     assert.equal(j.code, 'unsend_late');
   });
 
+  test('saklanmış yanıtın tekrarı (aynı ref) alıntı sonradan geri alınsa da kendi cevabını alır', async () => {
+    const [a, b] = await Promise.all([signUp('Tekrar A'), signUp('Tekrar B')]);
+    await friends(a, b);
+    const asked = (await ok(send(b.session, a.user.id, { text: 'Yarın gelir misin?' }), 'soru')).message;
+    // The answer was stored but its answer never reached the phone (no connection): the app's "tekrar dene" sends it
+    // again with the same ref and its quote.
+    const ref = rnd(6);
+    const first = (await ok(call('POST', '/api/messages', { to: b.user.id, ref, text: 'Evet gelirim', replyTo: asked.id }, a.session), 'yanıt')).message;
+    await ok(call('POST', '/api/messages/unsend', { id: asked.id }, b.session), 'soru geri alındı');
+    const again = await ok(call('POST', '/api/messages', { to: b.user.id, ref, text: 'Evet gelirim', replyTo: asked.id }, a.session), 'tekrar');
+    assert.equal(again.message.id, first.id, 'aynı mesaj, ikinci kopya yok');
+    assert.equal(again.message.replyTo.id, asked.id);
+    assert.equal(Number((await q('SELECT count(*) FROM messages WHERE sender = $1 AND ref = $2', [a.user.id, ref])).rows[0].count), 1);
+    // A new answer to a taken-back message is still refused.
+    await refused(send(a.session, b.user.id, { text: 'Yeni bir yanıt', replyTo: asked.id }), 400, 'yeni yanıt');
+  });
+
   test('ücretli mesaj ve ona kazanç getiren cevap geri alınamaz', async () => {
     const fan = await signUp('Ücretli Fan');
     const star = await streamer('Ücretli Yıldız');

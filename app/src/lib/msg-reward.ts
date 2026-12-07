@@ -1,7 +1,8 @@
-// The 5-minute rule as a chat shows it (server/api/message-holds.mjs, docs/OTOMATIK_MESAJ.md): under a paid message a
-// streamer received, the diamonds she can earn and the time left; under my own paid message, what happened to its
-// coins; and the label of an automatic message or a quick reply. Pure: no React, no API client, so the node tests can
-// check it. A server answer that is malformed or from an older server reads as nothing (no line is drawn).
+// The reply-time rule (Canlı ayarlar reply_minutes, 5 by default) as a chat shows it (server/api/message-holds.mjs,
+// docs/OTOMATIK_MESAJ.md): under a paid message a streamer received, the diamonds she can earn and the time left; under
+// my own paid message, what happened to its coins; and the label of an automatic message or a quick reply. Pure: no
+// React, no API client, so the node tests can check it. A server answer that is malformed or from an older server
+// reads as nothing (no line is drawn).
 
 export type RewardState = 'waiting' | 'checking' | 'won' | 'expired';
 export type MsgReward = { diamonds: number; state: RewardState; deadline: string };
@@ -47,7 +48,8 @@ export type RewardLine = { title: string; sub: string | null; tone: 'gold' | 'ok
 export function rewardLine(r: MsgReward, now: number): RewardLine {
   const amount = `💎 +${fmt(r.diamonds)} Elmas`;
   const left = Date.parse(r.deadline) - now;
-  if (r.state === 'waiting' && left > 0) return { title: amount, sub: `${countdown(left)} kaldı · 5 dakika içinde yanıtla ve kazan.`, tone: 'gold' };
+  // No fixed number of minutes: the reply time is a live setting and a message keeps the one it was sent with.
+  if (r.state === 'waiting' && left > 0) return { title: amount, sub: `${countdown(left)} kaldı · Süre dolmadan yanıtla ve kazan.`, tone: 'gold' };
   if (r.state === 'waiting' || r.state === 'checking') return { title: amount, sub: 'Ödül doğrulanıyor.', tone: 'dim' };
   if (r.state === 'won') return { title: `💎 +${fmt(r.diamonds)} kazanıldı.`, sub: null, tone: 'ok' };
   return { title: 'Ödül süresi doldu.', sub: null, tone: 'dim' };

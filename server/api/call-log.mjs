@@ -7,14 +7,15 @@
 //   GET  /api/me/call-task              → { task }          today's "1 görüntülü arama yap" (task.items: its Görev ödülleri)
 //   POST /api/me/call-task/claim        → { user, replay, task, backpack, items }   backpack: the gift put in Çantam, or
 //                                          null; items: the Görev ödülleri items put there (task-rewards.mjs)
-//   GET  /api/me/hearts                 → { hearts }        heart points with each person (Mesajlar › Yakınlık)
+//   GET  /api/me/hearts                 → { hearts }        heart points with each person (Mesajlar › Yakınlık; kept two
+//                                                          minutes, blocks and deleted accounts out at once)
 //
 // The history is the calls table itself (kept as accounting records, so it adds nothing to store): calls, not
 // Eşleşme, once they are over. People blocked either way and deleted accounts are left out. Clearing keeps one
 // number per person (call_history_cleared), deleted with the account. Weeks and days are Turkey's.
 import { bonusNotice } from './system-notices.mjs';
 import { grantBackpack } from './backpack.mjs';
-import { HttpError, auth, claimRef, db, limit, once } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, claimRef, db, env, limit, once } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { CHAT_DAY_AT, HEART_WINDOW, heartLevel, heartWarmth } from './one-on-one.mjs';
 import { grantTaskRewards, taskItems } from './task-rewards.mjs';
@@ -47,6 +48,59 @@ async function callTaskOf(q, uid) {
   return { ref, task: { goal: CALL_TASK.goal, done: Math.min(done, CALL_TASK.goal), reward: CALL_TASK.reward, minSeconds: CALL_TASK.minSeconds, claimed } };
 }
 
+/**
+ * Yakınlık answers kept for HEARTS_MS (HEARTS_CACHE_MS, two minutes; 0: every read counts again), for at most
+ * HEARTS_MAX people. A host's year of gifts, paid items and chat days is hundreds of thousands of rows (1.4–1.9 s a
+ * read, Dec 2026), and the app reads the list again each time Mesajlar comes to the front with Yakınlık on. Hearts
+ * move over days, so minutes-old points are fine; a block or a deleted account still leaves a kept answer at once.
+ */
+const HEARTS_MS = (() => {
+  const n = Number(env.HEARTS_CACHE_MS ?? 120_000);
+  return Number.isSafeInteger(n) && n >= 0 ? n : 120_000;
+})();
+const HEARTS_MAX = 2000;
+const heartsKept = new Map();
+
+/** My hearts as GET /api/me/hearts answers them: with whom, points, at most 200, most first. */
+async function heartsOf(me) {
+  const s = live();
+  // A Canlı ayarlar change of the heart's rules counts again.
+  const rules = `${s.heartMsg}:${s.heartMsgDaily}:${s.heartGrace}:${s.heartHalf}`;
+  const now = Date.now();
+  const kept = heartsKept.get(me);
+  if (kept && kept.rules === rules && now - kept.at < HEARTS_MS) {
+    if (!kept.hearts.length) return kept.hearts;
+    const r = await db.query(`SELECT u.id FROM users u WHERE u.id = ANY($2::uuid[]) AND u.deleted_at IS NULL AND ${NOT_BLOCKED('$1', 'u.id')}`, [me, kept.hearts.map((x) => x.id)]);
+    const still = new Set(r.rows.map((x) => x.id));
+    return kept.hearts.filter((x) => still.has(x.id));
+  }
+  // Planned for this person on every call (an object, not a text: core.mjs names only texts): a plan kept from
+  // ordinary people's few rows reads a host's year twice as slowly.
+  const r = await db.query({
+    text: `WITH ev AS (
+          SELECT CASE WHEN sender = $1 THEN recipient ELSE sender END AS peer, created_at AS at, total::numeric AS pts FROM gift_events
+           WHERE (sender = $1 OR recipient = $1) AND sender <> recipient AND created_at > now() - ${HEART_WINDOW}
+          UNION ALL
+          SELECT CASE WHEN payer = $1 THEN earner ELSE payer END, created_at, coins::numeric FROM paid_events
+           WHERE (payer = $1 OR earner = $1) AND earner IS NOT NULL AND payer <> earner AND created_at > now() - ${HEART_WINDOW}
+          UNION ALL
+          SELECT CASE WHEN lo = $1 THEN hi ELSE lo END, ${CHAT_DAY_AT}, least(n * $2::numeric, $3::numeric) FROM chat_days
+           WHERE (lo = $1 OR hi = $1) AND day > (now() - ${HEART_WINDOW})::date
+        ), t AS (SELECT peer, floor(sum(pts * ${heartWarmth('at', '$4', '$5')})) AS points FROM ev GROUP BY peer)
+        SELECT t.peer AS id, t.points FROM t JOIN users u ON u.id = t.peer
+         WHERE t.points > 0 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('$1', 't.peer')}
+         ORDER BY t.points DESC LIMIT 200`,
+    values: [me, s.heartMsg, s.heartMsgDaily, s.heartGrace, s.heartHalf],
+  });
+  const hearts = r.rows.map((x) => ({ id: x.id, points: Number(x.points), level: heartLevel(Number(x.points)) }));
+  heartsKept.delete(me);
+  heartsKept.set(me, { at: now, rules, hearts });
+  // Old answers go first, then the longest kept, so the map never grows past HEARTS_MAX.
+  if (heartsKept.size > HEARTS_MAX) for (const [k, v] of heartsKept) if (now - v.at >= HEARTS_MS) heartsKept.delete(k);
+  while (heartsKept.size > HEARTS_MAX) heartsKept.delete(heartsKept.keys().next().value);
+  return hearts;
+}
+
 /** A finished call as one of its two people sees it in the history. */
 const historyRow = (k, me) => ({
   id: Number(k.id),
@@ -68,7 +122,7 @@ export const callLogRoutes = {
     const raw = Number(url.searchParams.get('before') ?? 0);
     const before = Number.isSafeInteger(raw) && raw > 0 ? raw : 0;
     const r = await db.query(
-      `SELECT k.*, o.id AS other_id, o.name AS other_name, o.avatar_url AS other_avatar
+      `${PLAN_PER_CALL} SELECT k.*, o.id AS other_id, o.name AS other_name, o.avatar_url AS other_avatar
          FROM calls k JOIN users o ON o.id = CASE WHEN k.caller = $1 THEN k.callee ELSE k.caller END
         WHERE (k.caller = $1 OR k.callee = $1) AND k.kind = 'call' AND k.status NOT IN ('ringing', 'live')
           AND k.id > coalesce((SELECT before_id FROM call_history_cleared WHERE user_id = $1), 0)
@@ -85,7 +139,7 @@ export const callLogRoutes = {
   async 'POST /api/me/calls/clear'(req) {
     const me = await auth(req);
     await db.query(
-      `INSERT INTO call_history_cleared (user_id, before_id)
+      `${PLAN_PER_CALL} INSERT INTO call_history_cleared (user_id, before_id)
        SELECT $1, max(id) FROM calls WHERE (caller = $1 OR callee = $1) AND status NOT IN ('ringing', 'live') HAVING max(id) IS NOT NULL
        ON CONFLICT (user_id) DO UPDATE SET before_id = GREATEST(call_history_cleared.before_id, EXCLUDED.before_id), cleared_at = now()`,
       [me.id],
@@ -141,27 +195,10 @@ export const callLogRoutes = {
   /**
    * Yakınlık: heart points (one-on-one.mjs heartPoints: gifts both ways, paid messages and minutes, messages, each as
    * much as it still counts) with each person I share any, most first, at most 200. Blocks either way and deleted
-   * accounts left out.
+   * accounts left out. An answer is kept a couple of minutes (heartsOf).
    */
   async 'GET /api/me/hearts'(req) {
     const me = await auth(req);
-    const s = live();
-    const r = await db.query(
-      `WITH ev AS (
-          SELECT CASE WHEN sender = $1 THEN recipient ELSE sender END AS peer, created_at AS at, total::numeric AS pts FROM gift_events
-           WHERE (sender = $1 OR recipient = $1) AND sender <> recipient AND created_at > now() - ${HEART_WINDOW}
-          UNION ALL
-          SELECT CASE WHEN payer = $1 THEN earner ELSE payer END, created_at, coins::numeric FROM paid_events
-           WHERE (payer = $1 OR earner = $1) AND earner IS NOT NULL AND payer <> earner AND created_at > now() - ${HEART_WINDOW}
-          UNION ALL
-          SELECT CASE WHEN lo = $1 THEN hi ELSE lo END, ${CHAT_DAY_AT}, least(n * $2::numeric, $3::numeric) FROM chat_days
-           WHERE (lo = $1 OR hi = $1) AND day > (now() - ${HEART_WINDOW})::date
-        ), t AS (SELECT peer, floor(sum(pts * ${heartWarmth('at', '$4', '$5')})) AS points FROM ev GROUP BY peer)
-        SELECT t.peer AS id, t.points FROM t JOIN users u ON u.id = t.peer
-         WHERE t.points > 0 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('$1', 't.peer')}
-         ORDER BY t.points DESC LIMIT 200`,
-      [me.id, s.heartMsg, s.heartMsgDaily, s.heartGrace, s.heartHalf],
-    );
-    return { hearts: r.rows.map((x) => ({ id: x.id, points: Number(x.points), level: heartLevel(Number(x.points)) })) };
+    return { hearts: await heartsOf(me.id) };
   },
 };
