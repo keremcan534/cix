@@ -29,6 +29,8 @@ async function person(name, gender) {
   return s;
 }
 const cashOut = (s) => ok(call('GET', '/api/wallet/cash-out', null, s.session));
+/** What kind of streamer `s` is for staff (Yönetim › Kullanıcılar), or null. 1v1 never counts a man (one-on-one.mjs earnerSql). */
+const streamerKind = async (s) => (await ok(call('GET', `/api/admin/users?q=${s.user.id}`, null, admin.session))).users.find((u) => u.id === s.user.id).streamer;
 /** A family led by `owner` with `members` people, the leader among them. */
 async function familyOf(owner, members) {
   await h.credit(owner.user.id, 5000, { channel: 'google' });
@@ -115,7 +117,9 @@ describe('yayıncı kimdir', () => {
     assert.equal((await pair(man, older)).streamer, false);
     const owner = await person('Sahip', 'Erkek');
     await ok(call('POST', '/api/admin/agency/create', { name: `Ajans ${rnd(3)}`, owner: owner.user.id }, admin.session));
-    assert.equal((await pair(man, owner)).streamer, true);
+    assert.equal(await streamerKind(owner), 'agency_owner');
+    // In 1v1 a man pays whatever he is (owners, 6 Dec 2026): another man calling him pays nobody.
+    assert.equal((await pair(man, owner)).streamer, false);
   });
 });
 
@@ -302,7 +306,7 @@ describe('aile liderliğinin yayıncılık hakkı biter (Canlı ayarlar, 30 gün
     await h.credit(famMan.user.id, 60_000, { currency: 'diamond' });
     // Before any end day: every leader of 10 is a streamer, the man may take money out, and no day is told.
     assert.deepEqual(await cashOut(famMan), { allowed: true, code: null, why: null, endsOn: null });
-    assert.equal((await pair(chat, famMan)).streamer, true);
+    assert.equal((await pair(chat, famMan)).streamer, false, '1v1: erkek yayıncı sayılmaz');
     assert.equal((await pair(chat, famWoman)).streamer, true);
     assert.equal(await kindOf(famMan), 'family_owner');
   });
@@ -353,7 +357,7 @@ describe('aile liderliğinin yayıncılık hakkı biter (Canlı ayarlar, 30 gün
     assert.deepEqual(await cashOut(famMan), { allowed: true, code: null, why: null, endsOn: first });
     assert.equal((await cashOut(agencyMan)).endsOn, null);
     assert.equal((await cashOut(famWoman)).endsOn, null);
-    assert.equal((await pair(chat, famMan)).streamer, true);
+    assert.equal(await kindOf(famMan), 'family_owner');
     // Sweeps go on: still one notice each.
     await new Promise((r) => setTimeout(r, 600));
     assert.equal((await notices(famMan)).length, 1);
@@ -392,9 +396,9 @@ describe('aile liderliğinin yayıncılık hakkı biter (Canlı ayarlar, 30 gün
     // A man who never led a family hears the rule without the family part.
     assert.doesNotMatch((await cashOut(chat)).why, /ailenin|aile liderlerinin/);
     // Streamers now: the agency owner and the woman the centre holds; not the leaders of a family alone.
-    assert.equal((await pair(chat, famMan)).streamer, false);
+    assert.equal(await kindOf(famMan), null);
     assert.equal((await pair(chat, famWoman)).streamer, false);
-    assert.equal((await pair(chat, agencyMan)).streamer, true);
+    assert.equal(await kindOf(agencyMan), 'agency_owner');
     assert.equal((await pair(chat, heldLeader)).streamer, true);
     assert.equal(await kindOf(famMan), null);
     assert.equal(await kindOf(agencyMan), 'agency_owner');
@@ -427,7 +431,7 @@ describe('aile liderliğinin yayıncılık hakkı biter (Canlı ayarlar, 30 gün
     for (const s of [agencyMan, heldLeader, smallMan]) assert.equal((await notices(s)).length, 0);
     await until('hak geri', async () => (await cashOut(famMan)).allowed);
     assert.equal((await cashOut(famMan)).endsOn, null);
-    assert.equal((await pair(chat, famMan)).streamer, true);
+    assert.equal(await kindOf(famMan), 'family_owner');
     await new Promise((r) => setTimeout(r, 600));
     assert.equal((await notices(famMan)).length, 3);
   });

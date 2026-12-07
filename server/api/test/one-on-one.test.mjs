@@ -716,25 +716,32 @@ describe('Eşleşme', () => {
     assert.equal((await ok(join(m.session), 'yine')).state, 'waiting');
   });
 
-  test('kimsenin ödemediği eşleşme de süresi dolunca kendiliğinden biter', async () => {
+  test('erkek ajans sahibi de eşleşmede öder; ücretsiz hakkıyla eşleşme süresi dolunca kendiliğinden biter', async () => {
     await q('DELETE FROM match_queue'); // Whoever the test before left waiting.
     const star = await streamer('Sibel');
     const lead = await person('Yusuf', 'Erkek');
     await q("INSERT INTO agencies (code, name, level, status, owner_id) VALUES ($1, $2, 1, 'approved', $3)", [`K${rnd(3).toUpperCase()}`, `Kıyı ${rnd(3)}`, lead.user.id]);
+    // Owners, 6 Dec 2026: a man pays in 1v1 even when he owns an agency (he is a streamer only for taking money out).
     assert.equal((await ok(join(star.session), 'yayıncı bekler')).state, 'waiting');
-    const got = await ok(join(lead.session), 'iki yayıncı eşleşir');
+    const got = await ok(join(lead.session), 'eşleşir');
     assert.equal(got.state, 'matched');
-    assert.equal(got.call.iPay, false);
-    assert.equal(got.call.free, true);
-    assert.equal(got.call.maxSeconds, 58, 'süresiz eşleşme olmaz');
-    assert.equal(got.rights.freeLeft, 3, 'kimsenin hakkı gitmez');
+    assert.equal(got.rights.streamer, false, 'erkek eşleşmede yayıncı sayılmaz');
+    assert.equal(got.call.free, true, 'ücretsiz hakkını kullanır');
+    assert.equal(got.call.maxSeconds, 58);
+    assert.equal(got.rights.freeLeft, 2, 'hakkı ondan düşer');
     await backdate(got.call.id, 57);
     assert.equal((await beat(lead.session, got.call.id)).call.status, 'live', 'süre dolmadan kesilmez');
     // No phone asks: the server's own sweep ends it.
     await backdate(got.call.id, 2);
     await until(async () => (await q('SELECT status FROM calls WHERE id = $1', [got.call.id])).rows[0].status === 'ended');
-    const [row] = (await q('SELECT end_reason FROM calls WHERE id = $1', [got.call.id])).rows;
-    assert.equal(row.end_reason, 'time');
+    const [row] = (await q('SELECT end_reason, payer FROM calls WHERE id = $1', [got.call.id])).rows;
+    assert.deepEqual([row.end_reason, row.payer], ['time', lead.user.id]);
+    // He pays her minutes when he calls her, too, and she earns them.
+    await h.credit(lead.user.id, 1000);
+    const p = (await ok(call('GET', `/api/one-on-one?with=${star.user.id}`, null, lead.session), 'çift')).pair;
+    assert.deepEqual([p.iPay, p.streamer, p.meStreamer, p.calls.voice.iPay], [true, true, false, true]);
+    const her = (await ok(call('GET', `/api/one-on-one?with=${lead.user.id}`, null, star.session), 'çift')).pair;
+    assert.deepEqual([her.iPay, her.streamer, her.meStreamer], [false, false, true], 'o arasa da erkek öder');
   });
 
   /** A man whose three free matches of the day are used, with 1.000 coins: his matches cost 600 a minute. */
