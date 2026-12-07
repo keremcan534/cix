@@ -34,11 +34,11 @@ Canlı ayarlar › Destek: `support_ai_on` (kapalı gelir), `support_ai_total_us
 | Bağlar | Hediyesiz kalan bağ biter (`bond_idle_end_days`; 0: hiç bitmez) | 30 gün |
 | Bağlar | Bitmeden önce uyarı (`bond_idle_warn_days`; 0: uyarı yok) | 3 gün |
 | Bağlar | Seviye basamakları (`bond_levels`, Lv1–Lv20, 20 sayı, ilki 0; değişikliği iki kez sorar) | 0, 10, 30, 60, 100, 200, 400, 700, 1200, 2000, 3000, 4500, 6500, 9000, 12000, 16000, 21000, 27000, 35000, 45000 |
-| Koruma | Yüzde düşüş: bu puandan itibaren | 5.000 |
-| Koruma | Yüzde düşüş | %10 |
-| Koruma | Sabit düşüş | 1.000 puan |
+| Koruma | Hediye: 1 koruma puanı için jeton (8 Ara) | 250 jeton |
+| Koruma | Günlük en az puan (8 Ara) | 6 puan |
+| Koruma | Gece düşüşü (8 Ara; 0 olunca koruma biter) | 8 puan |
 | Koruma | Koruma listesi: en fazla kişi | 50 |
-| Koruma | Eşik: Yankı seviyesi başına en fazla | 50.000 |
+| Koruma | Eşik: en fazla (8 Ara; Yankı'dan bağımsız) | 200 puan |
 | Koruma | Eşik değiştirme aralığı | 7 gün |
 
 - Bu adımdaki oda çantası ayarları, çanta 30 Kasım 2026'da silinince Canlı ayarlar'dan kalktı.

@@ -123,7 +123,7 @@ export type LiveCatalog = {
 /** The rooms' numbers (server/api/live-registry.mjs roomNumbersOf): mic and boss seat levels, people per level. */
 export type RoomNumbers = { micMinLevel: number; bossMinLevel: number; caps: number[] };
 /** Koruma's numbers (server/api/guards.mjs guardRules) that the rules page says. */
-export type GuardNumbers = { dropFrom: number; dropShare: number; dropFlat: number; thresholdEveryDays: number };
+export type GuardNumbers = { coinsPerPoint: number; dayMinPoints: number; dropPoints: number; thresholdEveryDays: number };
 /**
  * Bağlar's numbers (server/api/bonds.mjs bondCatalog): days to answer, days apart, talk points, per-kind limits; from a
  * server with Güncelleme 7 also the level steps (20) and the nightly drop and quiet end (each only when sound).
@@ -239,11 +239,11 @@ const whole = (v: unknown, min: number, max: number): number | null => (typeof v
 /** The catalog's `guard`; null unless every number is sound. */
 export function parseGuardNumbers(x: unknown): GuardNumbers | null {
   const g = obj(x);
-  const dropFrom = whole(g.dropFrom, 0, 1e9);
-  const dropFlat = whole(g.dropFlat, 0, 1e9);
+  const coinsPerPoint = whole(g.coinsPerPoint, 1, 1e9);
+  const dayMinPoints = whole(g.dayMinPoints, 0, 1e9);
+  const dropPoints = whole(g.dropPoints, 0, 1e9);
   const days = whole(g.thresholdEveryDays, 1, 365);
-  const share = typeof g.dropShare === 'number' && Number.isFinite(g.dropShare) && g.dropShare >= 0 && g.dropShare <= 1 ? g.dropShare : null;
-  return dropFrom === null || dropFlat === null || days === null || share === null ? null : { dropFrom, dropShare: share, dropFlat, thresholdEveryDays: days };
+  return coinsPerPoint === null || dayMinPoints === null || dropPoints === null || days === null ? null : { coinsPerPoint, dayMinPoints, dropPoints, thresholdEveryDays: days };
 }
 /** The catalog's `bonds`; null unless the days are sound (a bad per-kind limit is left out: the app's own). */
 export function parseBondNumbers(x: unknown): BondNumbers | null {
