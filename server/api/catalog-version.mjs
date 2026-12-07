@@ -3,6 +3,7 @@
 // added made every phone, older ones too, download it on each config read (the rocket's videos were left out of the
 // config's until Dec 2026).
 import { bondLooksRev } from './bond-looks.mjs';
+import { calendarRev } from './calendar.mjs';
 import { customGiftsRev } from './custom-gifts.mjs';
 import { emojiRev } from './emoji.mjs';
 import { levelsRev } from './levels.mjs';
@@ -13,7 +14,7 @@ import { shopItemsRev } from './shop-items.mjs';
 
 /**
  * Grows with every live settings save (`s`, live-settings.mjs live()), every change in Yönetim › Hediyeler (its İz
- * türleri too), Emojiler, Mağaza, Oda arka planı and Bağ işaretleri, every Seviye ayarları save and every Oda roketi
- * launch video.
+ * türleri too), Emojiler, Mağaza, Oda arka planı and Bağ işaretleri, every Seviye ayarları save, every Oda roketi
+ * launch video and every change in Takvim ve Özel Günler, a season opening or closing too.
  */
-export const catalogV = (s) => s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev() + roomBgsRev();
+export const catalogV = (s) => s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev() + roomBgsRev() + calendarRev();

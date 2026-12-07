@@ -240,6 +240,13 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/banners/order',
   'POST /api/admin/banners/remove',
   'GET /api/admin/banners/stats',
+  // Takvim ve Özel Günler (calendar.mjs): burç sezonları and special days, their items, yearly dates.
+  'GET /api/admin/calendar',
+  'POST /api/admin/calendar',
+  'POST /api/admin/calendar/status',
+  'POST /api/admin/calendar/items',
+  'POST /api/admin/calendar/dates',
+  'POST /api/admin/calendar/dates/remove',
   // Açılış ekranı (intro-screens.mjs): the full-screen event poster at the app's start, the same team.
   'GET /api/admin/intro-screens',
   'POST /api/admin/intro-screens',

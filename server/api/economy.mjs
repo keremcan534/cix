@@ -43,6 +43,7 @@ import { marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
 import { NOT_SUSPENDED } from './rank-privilege-rules.mjs';
 import { wealthPoints } from './wealth-points.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
+import { seasonalOff } from './calendar.mjs';
 import { shownGender } from './woman-rule.mjs';
 
 const DAY = 86_400_000;
@@ -629,7 +630,12 @@ export const economyRoutes = {
     const base = compiledOf(item);
     const shownDays = b.days === undefined ? undefined : Number.isSafeInteger(b.days) && b.days >= 0 ? b.days : -1;
     const how = shownDays !== undefined ? { days: shownDays } : base ? { compiled: base } : {};
-    const r = await once(u.id, 'coin', b.ref, (c) => buyInTx(c, u.id, item, b.ref, b.price, 'buy', how));
+    const r = await once(u.id, 'coin', b.ref, (c) => {
+      // A seasonal item (calendar.mjs) only in its season: inside the ref claim, so a retry of a purchase that went
+      // through just before the season closed gets its replay.
+      if (seasonalOff('shop', item.sku)) throw Object.assign(new HttpError(409, `${item.name} dönemi dışında; dönemi gelince yeniden satışa çıkar`), { extra: { code: 'off_season' } });
+      return buyInTx(c, u.id, item, b.ref, b.price, 'buy', how);
+    });
     if (r.replay && !(await boughtWith(u.id, b.ref))) throw new HttpError(409, 'Geçersiz istek kimliği');
     // A bought item is worn at once (and a noble rank or VIP can change the frame): the room the buyer is in sees it.
     if (!r.replay) void announceLook(u.id);

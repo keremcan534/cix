@@ -72,6 +72,7 @@ import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, sv
 import { FX_PATH } from './fx.mjs';
 import { keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, verifyUpload, writeStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
+import { seasonalOff } from './calendar.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
 
 const positive = (v, d) => {
@@ -470,7 +471,8 @@ export function shopCatalog(s, { free = false } = {}) {
         // Its own from the panel, else the automatic 7 and 15 days of a 30-day item (Çarşı süre paketleri).
         ...(plans.length ? { plans } : {}),
         ...(x.builtin ? { builtin: true } : {}),
-        ...(x.enabled && !oldFree ? {} : { off: true }),
+        // A seasonal item out of its season (calendar.mjs) too: drawn on whoever has it, not sold.
+        ...(x.enabled && !oldFree && !seasonalOff('shop', x.sku) ? {} : { off: true }),
         // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
         ...(x.soon ? { soon: true } : {}),
         ...(x.kind === 'frame' && x.art
