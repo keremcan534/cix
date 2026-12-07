@@ -11,7 +11,7 @@
 //   GET  /api/admin/agency/streamer-penalties?streamer=  → { penalties } (newest 200)
 //
 // Rights as agency fines: fining, cancelling and the types need agencies.ledger, the lists agencies.view. Nobody fines
-// an account the panel says is theirs. The streamer gets a SimilarClub Sistem notice (category 'penalty'), her agency
+// an account the panel says is theirs. The streamer gets a SimilarClub Sistem notice (category 'performance' — shown as Uyarı until the app gets its own Ceza category), her agency
 // a notice. Older apps see the ledger rows ("Ceza: …", "Ceza borcu ödendi", "Ceza iptal: …") and, when she tries to
 // spend held diamonds, the server's sentence.
 import { HttpError, REF, UUID, auth, db, env, move, readJson, text, tx } from './core.mjs';
@@ -145,7 +145,7 @@ export const streamerPenaltyRoutes = {
     });
     if (out.notice) {
       const { id, title, body } = out.notice;
-      await systemNotice({ target: id, category: 'penalty', title, body, ref: `ceza:${out.penalty.id}` });
+      await systemNotice({ target: id, category: 'performance', title, body, ref: `ceza:${out.penalty.id}` });
       delete out.notice;
     }
     return out;
@@ -184,7 +184,7 @@ export const streamerPenaltyRoutes = {
     });
     if (out.notice) {
       const { id, title, body } = out.notice;
-      await systemNotice({ target: id, category: 'penalty', title, body, ref: `ceza:${out.penalty.id}:iptal` });
+      await systemNotice({ target: id, category: 'performance', title, body, ref: `ceza:${out.penalty.id}:iptal` });
       delete out.notice;
     }
     return out;

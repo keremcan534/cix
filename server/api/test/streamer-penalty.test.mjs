@@ -87,7 +87,7 @@ describe('Yayıncı cezaları', () => {
     assert.deepEqual(await wallet(star.id), { diamonds: '500', fine_debt: '0' });
     assert.equal(ok(await star.get('/api/wallet/earnings')).withdrawable, 500);
 
-    const notes = await q("SELECT title, body FROM team_notices WHERE target = $1 AND category = 'penalty'", [star.id]);
+    const notes = await q("SELECT title, body FROM team_notices WHERE target = $1 AND category = 'performance'", [star.id]);
     assert.equal(notes.length, 1);
     assert.match(notes[0].body, /kalan 2\.000 elmas ceza borcun/);
     const rows = await q("SELECT amount, reason FROM ledger WHERE user_id = $1 AND channel = 'ceza' ORDER BY id", [star.id]);
@@ -116,7 +116,7 @@ describe('Yayıncı cezaları', () => {
     assert.deepEqual(await wallet(star.id), { diamonds: '600', fine_debt: '0' });
     assert.equal(ok(await admin.post('/api/admin/agency/streamer-penalty/cancel', { id: p.id, reason: 'İtiraz haklı' })).replay, true);
     assert.deepEqual(await wallet(star.id), { diamonds: '600', fine_debt: '0' });
-    const notes = await q("SELECT title FROM team_notices WHERE target = $1 AND category = 'penalty' ORDER BY id", [star.id]);
+    const notes = await q("SELECT title FROM team_notices WHERE target = $1 AND category = 'performance' ORDER BY id", [star.id]);
     assert.deepEqual(notes.map((x) => x.title), ['Hesabına ceza kesildi', 'Hesabına ceza kesildi', 'Cezan iptal edildi']);
   });
 
