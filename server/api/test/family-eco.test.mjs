@@ -136,6 +136,32 @@ describe('Aile Faz 5', () => {
     await h.setLive({ family_monument_goals: null });
   });
 
+  test('Birlik Anıtı: ödülü yazılamayan aşama kaybolmaz, sonraki sayımda verilir; bir ailenin hatası diğerini durdurmaz', async () => {
+    await openAll();
+    await h.setLive({ family_monument_goals: '10, 30, 60, 100, 150' });
+    const A = await familyWith('Kırık Anıt', 1);
+    const B = await familyWith('Sağlam Anıt', 1);
+    // A's stage rewards can't be written for now (as a dropped connection or a timeout would leave them).
+    await q(`CREATE FUNCTION test_monument_fails() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN IF NEW.source LIKE 'monument:%' AND NEW.family_id = ${Number(A.f.id)} THEN RAISE EXCEPTION 'test: ödül yazılamadı'; END IF; RETURN NEW; END $$`);
+    await q('CREATE TRIGGER test_monument_fails BEFORE INSERT ON family_score_events FOR EACH ROW EXECUTE FUNCTION test_monument_fails()');
+    const events = async (fid) => (await q("SELECT count(*)::int AS n FROM family_score_events WHERE family_id = $1 AND metric = 'monument'", [fid])).rows[0].n;
+    const points = async (fid) => Number((await q('SELECT points FROM family_monuments WHERE family_id = $1', [fid])).rows[0]?.points ?? 0);
+    for (const x of [A, B]) await ok(call('POST', '/api/family/chat', { text: 'Anıtı birlikte kuruyoruz' }, x.members[0].session), 'yaz');
+    await counted(async () => (await points(A.f.id)) >= 10 && (await events(B.f.id)) >= 1, 'iki aile de aşamada');
+    assert.equal(await events(A.f.id), 0, 'A’nın ödülü yazılamadı');
+    assert.equal((await ok(call('GET', '/api/family/monument', null, A.lead.session), 'anıt')).stage, 0, 'ödülsüz aşama görünmez');
+    await q('DROP TRIGGER test_monument_fails ON family_score_events');
+    await q('DROP FUNCTION test_monument_fails()');
+    await counted(async () => (await events(A.f.id)) >= 1, 'kalan ödül');
+    const m = await ok(call('GET', '/api/family/monument', null, A.lead.session), 'anıt');
+    assert.ok(m.stage >= 1 && m.stages[0].at, JSON.stringify(m));
+    assert.equal(await events(A.f.id), m.stage, 'her aşama bir kez');
+    assert.ok((await owned(A.f.id)).includes('anit-temel'));
+    assert.ok((await q("SELECT 1 FROM family_messages WHERE family_id = $1 AND about = 'monument'", [A.f.id])).rowCount);
+    await h.setLive({ family_monument_goals: null });
+  });
+
   test('yönetim: parça ekler, verir, geri alır (takılıysa çıkar), anıtı görür', async () => {
     await openAll();
     const a0 = await admin();

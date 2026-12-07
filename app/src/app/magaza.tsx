@@ -105,9 +105,11 @@ export default function StoreScreen() {
           <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
         </PressableScale>
       );
+    // A free one (price 0, Yönetim › Mağaza) is taken the same way, with nothing paid.
+    const price = chosenOf(c).price;
     return (
       <PressableScale hitSlop={7} onPress={() => buy(c)}>
-        <GlossButton label={chosenOf(c).price.toLocaleString('tr-TR')} small icon={<Icon3D name="coin" size={16} />} />
+        {price > 0 ? <GlossButton label={price.toLocaleString('tr-TR')} small icon={<Icon3D name="coin" size={16} />} /> : <GlossButton label="Ücretsiz" small />}
       </PressableScale>
     );
   };
@@ -116,10 +118,10 @@ export default function StoreScreen() {
 
   const buy = (c: Cosmetic) => {
     const o = chosenOf(c);
-    showAlert(`${c.emoji} ${c.name}`, `Fiyat: ${o.price.toLocaleString('tr-TR')} jeton · Süre: ${o.days ? `${o.days} gün` : 'kalıcı'}`, [
+    showAlert(`${c.emoji} ${c.name}`, `${o.price > 0 ? `Fiyat: ${o.price.toLocaleString('tr-TR')} jeton` : 'Ücretsiz'} · Süre: ${o.days ? `${o.days} gün` : 'kalıcı'}`, [
       { text: 'Vazgeç', style: 'cancel' },
       {
-        text: 'Satın al',
+        text: o.price > 0 ? 'Satın al' : 'Ücretsiz al',
         onPress: () => {
           const err = buyCosmetic(c.id, o.days ?? undefined);
           if (err) showAlert('Satın alınamadı', err);
@@ -217,7 +219,7 @@ export default function StoreScreen() {
                       {durationsOf(c)!.map((o) => {
                         const on = o.days === chosenOf(c).days;
                         return (
-                          <Pressable key={o.days} onPress={() => setPicked((m) => ({ ...m, [c.id]: o.days }))} hitSlop={4} style={[styles.duration, on && styles.durationOn]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${o.days} gün, ${o.price.toLocaleString('tr-TR')} jeton`}>
+                          <Pressable key={o.days} onPress={() => setPicked((m) => ({ ...m, [c.id]: o.days }))} hitSlop={4} style={[styles.duration, on && styles.durationOn]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${o.days} gün, ${o.price > 0 ? `${o.price.toLocaleString('tr-TR')} jeton` : 'ücretsiz'}`}>
                             <Text style={[styles.durationText, on && styles.durationTextOn]}>{o.days}g</Text>
                           </Pressable>
                         );
@@ -242,8 +244,8 @@ export default function StoreScreen() {
                         accessibilityLabel={`${c.name} önizle`}
                       >
                         <Ionicons name={c.kind === 'frame' ? 'eye' : 'play'} size={13} color={t.colors.primaryText} />
-                        {/* A long price (12.000) leaves room for the eye alone, so the two stay on one line. */}
-                        {chosenOf(c).price.toLocaleString('tr-TR').length <= 5 || inventory.has(c.id) ? <Text style={styles.previewText}>Önizle</Text> : null}
+                        {/* A long price (12.000) or "Ücretsiz" leaves room for the eye alone, so the two stay on one line. */}
+                        {(chosenOf(c).price > 0 && chosenOf(c).price.toLocaleString('tr-TR').length <= 5) || inventory.has(c.id) ? <Text style={styles.previewText}>Önizle</Text> : null}
                       </Pressable>
                     )}
                     {cta(c)}

@@ -20,7 +20,8 @@ sandığa basmadan önce içinden ne çıkacağı görünür. Puan yetmezse ya d
 harcanmaz. Hazine para değildir: kimseye aktarılmaz, jetona ya da elmasa dönmez.
 
 **Eski sandıklar kapanır (sizin 2 numaralı kararınız).** Anahtar açılınca ödül jetonu veren eski haftalık sandıklar
-listelenmez; eski uygulama açmaya çalışırsa "Uygulamayı güncelle" cevabı alır, jeton verilmez.
+listelenmez; eski uygulama açmaya çalışırsa "Uygulamayı güncelle" cevabı alır, jeton verilmez. Anahtardan önce açılmış
+bir sandığın cevabı kaybolup istek yeniden gelirse o açılışın cevabını alır (jeton ikinci kez verilmez).
 
 **Koleksiyon.** Ailenin parçaları (rozet, çerçeve, sohbet teması, madalya) ve kişinin parçaları (unvan, madalya).
 Nereden gelir: aile seviyesi (Lv.2 rozet, Lv.3 ve Lv.6 çerçeve, Lv.4 ve Lv.8 sohbet teması, Lv.10 Hanedan rozeti),
@@ -35,7 +36,9 @@ aileden kazandığı parçalar "kalıcı" işaretliyse (unvan ve madalyalar) onu
 Kulesi (7.000), Birlik Anıtı (12.000 puan). Puan, üyelerin o ay birlikte yaptıklarından dakikada bir hesaplanır: aile
 odasında dakika, geçerli mesaj, farklı kişilerle konuşma, günlük ziyaret, görev ve her gün gelen her üye. **Hediye ve
 jeton anıtı yükseltmez.** Her aşama bir kez deneyim ve birlik puanı yazar (300/20 → 3.000/250), parçasını verir,
-sohbete haber düşer; uygulama aşamayı her üyeye bir kez kutlama animasyonuyla gösterir. Anıt her ay baştan kurulur;
+sohbete haber düşer; uygulama aşamayı her üyeye bir kez kutlama animasyonuyla gösterir. Aşama ödülleriyle birlikte
+yazılır: ödül yazılamazsa (bağlantı kopması, sunucunun yeniden başlaması) aşama da görünmez ve sonraki dakikalık sayım
+yeniden dener, bir ailenin hatası diğerlerinin ödülünü durdurmaz (Aralık 2026). Anıt her ay baştan kurulur;
 kazanılanlar kalır.
 
 **Aile Merkezi.** Yeni ekosistem açıkken kısayollarda "Hazine" ve "Birlik Anıtı" (Davet ve Uyum Köşesi yerine;

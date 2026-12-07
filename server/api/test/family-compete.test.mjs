@@ -85,6 +85,21 @@ describe('Aile Faz 4', () => {
     assert.ok(general.rows.some((x) => x.id === f.id));
     const country = await ok(call('GET', '/api/family/rankings?board=country', null, a.session), 'ülke');
     assert.equal(country.country, 'TR');
+    // A country from the list is read as asked (any case); anything else is the family's own (the lists are cached by
+    // country, so a made-up value must not become a list of its own).
+    await q("UPDATE families SET country = 'DE' WHERE id = $1", [f.id]);
+    for (const [ask, want] of [
+      ['AZ', 'AZ'],
+      ['az', 'AZ'],
+      ['ZZ', 'DE'],
+      ['x'.repeat(2000), 'DE'],
+      ['', 'DE'],
+    ]) {
+      const r = await ok(call('GET', `/api/family/rankings?board=country&country=${encodeURIComponent(ask)}`, null, a.session), `ülke ${ask.slice(0, 8)}`);
+      assert.equal(r.country, want, `ülke ${ask.slice(0, 8)}`);
+      if (want === 'DE') assert.equal(r.mine?.id, f.id, 'ailenin ülkesinin listesi');
+    }
+    await q("UPDATE families SET country = 'TR' WHERE id = $1", [f.id]);
 
     // The week closes: three families' last week, as the minute's count left it.
     const { f: g } = await familyWith('İkinci', 0);
@@ -140,6 +155,9 @@ describe('Aile Faz 4', () => {
     const ev = (await q("SELECT family_id, axp FROM family_score_events WHERE source = $1 ORDER BY axp DESC", [`challenge:${ch.id}`])).rows;
     assert.deepEqual(ev.map((x) => [String(x.family_id), x.axp]), [[A.f.id, 2000], [B.f.id, 300]], 'kazanana ve katılana bir kez');
     assert.equal(Number((await q('SELECT prestige FROM families WHERE id = $1', [A.f.id])).rows[0].prestige), 100);
+    // The winner's collection piece (Mücadele Galibi, for good), worn.
+    assert.ok((await q("SELECT 1 FROM family_owned WHERE family_id = $1 AND item = 'mucadele-galibi' AND revoked_at IS NULL", [A.f.id])).rowCount, 'galibiyet madalyası');
+    await ok(call('POST', '/api/family/collection/equip', { item: 'mucadele-galibi' }, A.lead.session), 'madalyayı tak');
     const hist = await ok(call('GET', '/api/family/challenges', null, B.lead.session), 'geçmiş');
     assert.equal(hist.history[0].winner, A.f.id);
     assert.ok(hist.history[0].disputeUntil);
@@ -157,8 +175,48 @@ describe('Aile Faz 4', () => {
     assert.equal(Number((await q('SELECT xp FROM families WHERE id = $1', [A.f.id])).rows[0].xp), xpA - 2000);
     assert.equal(Number((await q('SELECT prestige FROM families WHERE id = $1', [A.f.id])).rows[0].prestige), 0);
     assert.equal((await q('SELECT status FROM family_challenges WHERE id = $1', [ch.id])).rows[0].status, 'void');
+    assert.ok((await q("SELECT revoked_at FROM family_owned WHERE family_id = $1 AND item = 'mucadele-galibi'", [A.f.id])).rows[0].revoked_at, 'madalya geri alındı');
+    assert.deepEqual((await q('SELECT equipped FROM families WHERE id = $1', [A.f.id])).rows[0].equipped, {}, 'takılıysa çıktı');
     assert.ok((await q("SELECT 1 FROM audit_events WHERE action = 'family.challenge_resolve'")).rowCount);
     await refused(call('GET', '/api/admin/families/challenges', null, A.lead.session), 403);
+  });
+
+  test('iki galibiyetten biri geçersiz sayılınca madalya diğeriyle kalır; ikisi de geçersizse geri alınır', async () => {
+    await openAll();
+    const A = await familyWith('Çift Galip', 1);
+    const B = await familyWith('Birinci Rakip', 0);
+    const C = await familyWith('İkinci Rakip', 0);
+    // Two challenges A wins (written as the routes leave them; one family's two at once only here), ending today.
+    await ok(say(A.members[0], 'İki mücadelede de buradayız'), 'yaz');
+    await q("UPDATE family_day_counts SET day = day - 1 WHERE family_id = $1 AND day = (now() AT TIME ZONE 'Europe/Istanbul')::date", [A.f.id]);
+    const ids = [];
+    for (const rival of [B, C])
+      ids.push(
+        String(
+          (
+            await q(
+              `INSERT INTO family_challenges (from_family, to_family, status, days, starts_on, ends_on, created_by)
+               VALUES ($1, $2, 'accepted', 1, (now() AT TIME ZONE 'Europe/Istanbul')::date - 1, (now() AT TIME ZONE 'Europe/Istanbul')::date, $3) RETURNING id`,
+              [A.f.id, rival.f.id, A.lead.user.id],
+            )
+          ).rows[0].id,
+        ),
+      );
+    await counted(async () => (await q("SELECT count(*)::int AS n FROM family_challenges WHERE id = ANY($1::bigint[]) AND status = 'done' AND winner = $2", [ids, A.f.id])).rows[0].n === 2, 'iki bitiş');
+    const piece = async () => (await q("SELECT source_key, revoked_at FROM family_owned WHERE family_id = $1 AND item = 'mucadele-galibi'", [A.f.id])).rows[0];
+    await ok(call('POST', '/api/family/collection/equip', { item: 'mucadele-galibi' }, A.lead.session), 'madalyayı tak');
+    // The piece names the win that gave it; that one voided, the other still stands for it.
+    const first = (await piece()).source_key.replace('challenge:', '');
+    const second = ids.find((x) => x !== first);
+    const a0 = await admin();
+    await ok(call('POST', '/api/admin/families/challenges/resolve', { id: first, outcome: 'void', reason: 'Sahte hesaplar doğrulandı' }, a0.session), 'birincisi geçersiz');
+    assert.deepEqual(await piece(), { source_key: `challenge:${second}`, revoked_at: null }, 'diğer galibiyetle kalır');
+    assert.equal((await q('SELECT equipped FROM families WHERE id = $1', [A.f.id])).rows[0].equipped.medal, 'mucadele-galibi', 'takılı kalır');
+    await ok(call('POST', '/api/admin/families/challenges/resolve', { id: second, outcome: 'void', reason: 'Bu da doğrulandı' }, a0.session), 'ikincisi geçersiz');
+    assert.ok((await piece()).revoked_at, 'geri alındı');
+    assert.deepEqual((await q('SELECT equipped FROM families WHERE id = $1', [A.f.id])).rows[0].equipped, {}, 'çıktı');
+    const audit = (await q("SELECT detail FROM audit_events WHERE action = 'family.challenge_resolve' AND detail->>'challenge' = $1", [second])).rows[0].detail;
+    assert.deepEqual(audit.pieces, ['mucadele-galibi'], 'denetim kaydında geri alınan parça');
   });
 
   test('bekleyen davet geri alınır; yönetim başlamış mücadeleyi durdurur', async () => {

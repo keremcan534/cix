@@ -1,10 +1,12 @@
 // Para çekme in live mode: requests go to the server (server/api withdraw.mjs), which holds the diamonds at
 // once and gives them back on a cancel or a rejection. The balance after each step is the server's answer; the
 // history is the server's list. Without a server address the store's demo withdrawals are used instead.
+import { useIsFocused } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
 import { applyServerUser, expectReturn, liveMode, myServerId, onAccountChange, once } from '@/lib/live';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { parseCashOut, type CashOut, type WithdrawMethod, type WithdrawStatus } from '@/lib/withdraw-rules';
 
 export type ServerWithdrawal = {
@@ -50,9 +52,12 @@ export async function loadWithdrawals() {
   const wasPending = new Set(state.list.filter((w) => w.status === 'pending').map((w) => w.id));
   const back = r.withdrawals.filter((w) => w.status === 'rejected' && wasPending.has(w.id)).reduce((s, w) => s + w.diamonds, 0);
   if (back) expectReturn(back);
-  set({ list: r.withdrawals, withdrawable: r.withdrawable, locked: r.locked, rules: r.rules, loaded: true, cashOut: parseCashOut(r.cashOut) });
+  const next: WithdrawState = { list: r.withdrawals, withdrawable: r.withdrawable, locked: r.locked, rules: r.rules, loaded: true, cashOut: parseCashOut(r.cashOut) };
+  // The same answer again (every 30 s while a screen shows it): the screens aren't woken for it.
+  if (!(state.loaded && snapshot(state) === snapshot(next))) set(next);
   return r;
 }
+const snapshot = (w: WithdrawState) => JSON.stringify([w.list, w.withdrawable, w.locked, w.rules, w.cashOut]);
 
 let checked = false;
 // Another account on this phone (or none) starts from nothing: never the last one's balance, requests or bank details.
@@ -70,16 +75,19 @@ export async function settleWithdrawals() {
   await loadWithdrawals();
 }
 
-/** My requests, re-read when a screen shows them and every 30 seconds while it does. */
+/**
+ * My requests, re-read when a screen that shows them comes to the front and every 30 seconds while it is there and
+ * the app is on screen (lib/live/while-active).
+ */
 export function useServerWithdrawals(): WithdrawState {
   const s = useSyncExternalStore(subscribe, () => state, () => state);
+  const focused = useIsFocused();
   useEffect(() => {
-    if (!liveMode()) return;
+    if (!liveMode() || !focused) return;
     const tick = () => void loadWithdrawals().catch(() => {});
     tick();
-    const t = setInterval(tick, 30_000);
-    return () => clearInterval(t);
-  }, []);
+    return everyWhileActive(tick, 30_000);
+  }, [focused]);
   return s;
 }
 

@@ -96,7 +96,10 @@ export async function liveWithdrawBond(id: string) {
   }
 }
 
-/** Bonds of the people in a room (local ids; people only in the demo are skipped). */
+/**
+ * Bonds of the people in a room (local ids, at most ROOM_BONDS_MAX: the server cuts the rest, so data/bonds roomBondIds
+ * picks them; people only in the demo are skipped).
+ */
 export async function loadRoomBonds(ids: readonly string[]): Promise<RoomBond[]> {
   const server = ids.map(toServer).filter((x): x is string => !!x);
   if (!server.length) return [];

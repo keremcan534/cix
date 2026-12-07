@@ -127,7 +127,7 @@ function Dashboard() {
   const { totalDiamonds, charmXp, weekly, earnings, agencyId, withdrawals, me } = app;
   // Live mode: the server's balance and its two parts (summed over every lock), the store's until it answers.
   const live = liveMode();
-  const server = useLiveEarnings(app.diamonds);
+  const server = useLiveEarnings();
   const fromServer = live && server.status === 'ready';
   const diamonds = fromServer ? server.diamonds : app.diamonds;
   const free = fromServer ? server.withdrawable : app.withdrawableDiamonds;

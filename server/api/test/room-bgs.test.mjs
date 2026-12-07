@@ -177,6 +177,17 @@ describe('Mağaza › Oda arka planı', () => {
     await ok(call('POST', '/api/admin/room-bgs/update', { id: 'rb-teras', sale: true }, admin.session), 'teras satışta');
     j = await ok(buy(u, { sku: 'rb-teras' }), 'fiyatsız');
     assert.equal(j.user.coins, 19_300 - 1_200);
+    // Re-termed in the panel (30 → 7 days, same price): an older app never sends the days it showed, so it may have
+    // shown 30 when the sheet opened. Nothing moves, with or without a price; a new app that sends 7 buys it.
+    await ok(call('POST', '/api/admin/room-bgs/update', { id: 'rb-galaksi', sale: true, days: 7 }, admin.session), 'galaksi 7 gün');
+    j = await refused(buy(u, { sku: 'rb-galaksi', price: 1_200 }), 409);
+    assert.equal(j.code, 'update_required');
+    j = await refused(buy(u, { sku: 'rb-galaksi' }), 409);
+    assert.equal(j.code, 'update_required');
+    assert.equal(await coins(u), 19_300 - 1_200, 'süresi değişene eski uygulamadan jeton gitmez');
+    j = await ok(buy(u, { sku: 'rb-galaksi', price: 1_200, days: 7, bgs: 2 }), 'yeni uygulama 7 gün alır');
+    assert.equal(j.user.coins, 19_300 - 2_400);
+    await ok(call('POST', '/api/admin/room-bgs/reset', { id: 'rb-galaksi' }, admin.session), 'galaksi geri');
   });
 
   test('yeni uygulama: hepsini adıyla, görseliyle, süresiyle görür; süreyi de gönderir; 0 fiyat ücretsiz', async () => {

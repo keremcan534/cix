@@ -16,7 +16,7 @@
 // A link is a path in the app ('/siralama', '/oda/…'); a picture is one an admin uploaded (media.mjs kind notice).
 // The server's own notices (earnings, rewards, warnings: system-notices.mjs, SimilarClub Sistem in a new app) are one
 // person's notices in the same list, with their category and figures.
-import { HttpError, auth, db, env, int, limit, readJson, text, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, db, env, int, limit, readJson, text, userId } from './core.mjs';
 import { PERIODS, topBoard } from './gifts.mjs';
 import { notify } from './push.mjs';
 import { removeFiles, verifyUpload } from './media.mjs';
@@ -88,7 +88,7 @@ export const teamRoutes = {
     const me = await auth(req);
     const before = url.searchParams.get('before');
     const b = before && /^\d{1,18}$/.test(before) ? before : null;
-    const r = await db.query(`SELECT n.* FROM team_notices n WHERE ${MINE} AND ($2::bigint IS NULL OR n.id < $2) ORDER BY n.id DESC LIMIT ${PAGE}`, [me.id, b]);
+    const r = await db.query(`${PLAN_PER_CALL} SELECT n.* FROM team_notices n WHERE ${MINE} AND ($2::bigint IS NULL OR n.id < $2) ORDER BY n.id DESC LIMIT ${PAGE}`, [me.id, b]);
     return { notices: r.rows.map(view), unread: await unread(me) };
   },
 

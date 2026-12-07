@@ -226,14 +226,15 @@ export function parseWaveLook(raw: unknown): WaveLook | null {
 
 /**
  * A seat color as the server sends it (kind seat: `sku`, its look's color, `default`) or as the phone keeps it
- * (data/seat-colors SeatColor: `id`, `color`, `isDefault`); null when malformed. Only the default is free.
+ * (data/seat-colors SeatColor: `id`, `color`, `isDefault`); null when malformed. The default is free; another may be
+ * too (price 0, Yönetim › Mağaza since 4 Dec 2026: this app asks for it with shopfree=1, catalog-live).
  */
 function seatOf(raw: unknown): SeatColor | null {
   const r = obj(raw);
   const id = r.sku ?? r.id;
   const name = typeof r.name === 'string' && r.name.trim() && r.name.length <= 24 ? r.name.trim() : null;
   const isDefault = r.default === true || r.isDefault === true;
-  const price = typeof r.price === 'number' && Number.isSafeInteger(r.price) && (isDefault ? r.price === 0 : r.price >= 1) ? r.price : null;
+  const price = typeof r.price === 'number' && Number.isSafeInteger(r.price) && (isDefault ? r.price === 0 : r.price >= 0) ? r.price : null;
   const days = r.days === null ? null : typeof r.days === 'number' && Number.isSafeInteger(r.days) && r.days >= 1 && r.days <= 365 ? r.days : undefined;
   const color = hex(obj(r.look).color ?? r.color);
   if (typeof id !== 'string' || !SKU.test(id) || !name || price === null || days === undefined || !color) return null;
@@ -241,14 +242,14 @@ function seatOf(raw: unknown): SeatColor | null {
 }
 
 /** GET /api/catalog `shop` (shop=1); null when there is none (an older server). Malformed items are left out. */
-/** An item's other durations from the catalog: at most 3, 1–365 days, none twice nor its main term's, priced; by days. */
+/** An item's other durations from the catalog: at most 3, 1–365 days, none twice nor its main term's, priced (0: free); by days. */
 export function parsePlans(raw: unknown[], main: number): { days: number; price: number }[] {
   const seen = new Set([main]);
   const out: { days: number; price: number }[] = [];
   for (const p of raw.slice(0, 3)) {
     const x = obj(p);
     const d = typeof x.days === 'number' && Number.isSafeInteger(x.days) && x.days >= 1 && x.days <= 365 ? x.days : null;
-    const pr = typeof x.price === 'number' && Number.isSafeInteger(x.price) && x.price >= 1 ? x.price : null;
+    const pr = typeof x.price === 'number' && Number.isSafeInteger(x.price) && x.price >= 0 ? x.price : null;
     if (d === null || pr === null || seen.has(d)) continue;
     seen.add(d);
     out.push({ days: d, price: pr });
@@ -274,7 +275,8 @@ export function parseLiveShop(raw: unknown): LiveShop | null {
     }
     const kind = (SHOP_LIST_KINDS as readonly unknown[]).includes(r.kind) ? (r.kind as ListKind) : null;
     const name = typeof r.name === 'string' && r.name.trim() && r.name.length <= 24 ? r.name.trim() : null;
-    const price = typeof r.price === 'number' && Number.isSafeInteger(r.price) && r.price >= 1 ? r.price : null;
+    // 0: free (Yönetim › Mağaza since 4 Dec 2026; the server sends it to an app that asks with shopfree=1, catalog-live).
+    const price = typeof r.price === 'number' && Number.isSafeInteger(r.price) && r.price >= 0 ? r.price : null;
     const days = r.days === null ? null : typeof r.days === 'number' && Number.isSafeInteger(r.days) && r.days >= 1 && r.days <= 365 ? r.days : undefined;
     const minVip = typeof r.minVip === 'number' && Number.isSafeInteger(r.minVip) && r.minVip >= 0 && r.minVip <= 15 ? r.minVip : null;
     if (typeof r.sku !== 'string' || !SKU.test(r.sku) || seen.has(r.sku) || !kind || !name || price === null || days === undefined || minVip === null) continue;

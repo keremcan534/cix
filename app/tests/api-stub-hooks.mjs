@@ -10,6 +10,7 @@ const STUBS = {
       setItem: async (k, v) => void store.set(k, v),
       removeItem: async (k) => void store.delete(k),
       multiRemove: async (ks) => ks.forEach((k) => store.delete(k)),
+      multiSet: async (pairs) => pairs.forEach(([k, v]) => store.set(k, v)),
     };`,
   'expo-crypto': `export const getRandomBytes = (n) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + 11) & 255);`,
   '@/lib/device-info': `export const deviceInfo = async () => ({ platform: 'test' });`,

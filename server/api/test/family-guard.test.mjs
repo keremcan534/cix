@@ -212,6 +212,36 @@ describe('Aile Faz 6', () => {
     assert.ok(held.status === 'held' && new Date(held.last_at).getTime() > Date.now() - 60_000, 'bekletilen kayıt güncellenir');
   });
 
+  test('geri al: geçen haftanın puanı yalnız toplamdan düşer; bu haftanınki haftalık katkıdan da, pencere dışındaki kalır', async () => {
+    const A = await familyWith('Hafta Karar', 1);
+    const [a] = A.members;
+    const a0 = await admin();
+    const no = String((await q('SELECT public_no FROM users WHERE id = $1', [a.user.id])).rows[0].public_no);
+    // Whatever they earned so far stays out of the window (and in the totals).
+    await q("UPDATE family_score_events SET created_at = created_at - interval '5 days' WHERE user_id = $1", [a.user.id]);
+    const totals = async () => {
+      const m = (await q('SELECT akp, akp_week FROM family_members WHERE user_id = $1', [a.user.id])).rows[0];
+      return [Number(m.akp), Number(m.akp_week)];
+    };
+    const [akp0, week0] = await totals();
+    const give = async (akp) => (await ok(call('POST', '/api/admin/families/score', { id: A.f.id, user: no, akp, reason: 'Hafta denemesi' }, a0.session), 'düzelt')).event;
+    // 120 on last Sunday, inside a one-day window (the member's week never had it); 40 today, inside it; 25 earlier
+    // this week, outside it.
+    const lastWeek = await give(120);
+    await q("UPDATE family_score_events SET day = (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul'))::date - 1 WHERE id = $1", [lastWeek]);
+    await q('UPDATE family_members SET akp_week = akp_week - 120 WHERE user_id = $1', [a.user.id]);
+    await give(40);
+    const outside = await give(25);
+    await q("UPDATE family_score_events SET created_at = now() - interval '3 days' WHERE id = $1", [outside]);
+    assert.deepEqual(await totals(), [akp0 + 185, week0 + 65]);
+    const id = (await q("INSERT INTO family_suspicions (family_id, user_id, kind) VALUES ($1, $2, 'shared_device') RETURNING id", [A.f.id, a.user.id])).rows[0].id;
+    const r = await ok(call('POST', '/api/admin/families/suspicions/decide', { id, action: 'reverse', reason: 'İkinci hesap', days: 1 }, a0.session), 'geri al');
+    assert.equal(r.reversed, 2, 'pencerede iki hareket');
+    // The total loses both; this week's contribution only today's 40, so the 25 outside the window stays in it.
+    assert.deepEqual(await totals(), [akp0 + 25, week0 + 25], 'bu haftanın pencere dışındaki puanı kalır');
+    assert.deepEqual((await q("SELECT id::text FROM family_score_events WHERE user_id = $1 AND reversed_at IS NULL AND akp > 0 AND created_at > now() - interval '1 day'", [a.user.id])).rows, []);
+  });
+
   test('günlük sayımlar 70 gün saklanır', async () => {
     const A = await familyWith('Eski Günler', 1);
     const [a] = A.members;

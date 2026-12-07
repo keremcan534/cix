@@ -41,6 +41,16 @@ async function setDay(day) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
+/** Waits until `s` has been told day `day` (woman-notices.mjs; the sweep runs every 200 ms here). */
+async function told(s, day) {
+  const end = Date.now() + 5000;
+  for (;;) {
+    const n = await q('SELECT count(*)::int AS n FROM team_notices WHERE target = $1 AND ref = $2', [s.user.id, `woman-verify:${day}`]);
+    if (n[0].n === 1) return;
+    if (Date.now() > end) assert.fail('bildirim gitmedi');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 const profileGender = async (viewer, target) => (await ok(call('GET', `/api/user?id=${target.user.id}`, null, viewer.session))).user.gender;
 const meOf = async (s) => {
   const j = await ok(call('GET', '/api/me', null, s.session));
@@ -67,13 +77,17 @@ describe('kadın doğrulaması: görünüm ve kadın kuralları', () => {
   });
 
   test('gün gelmeden her şey bugünkü gibi', async () => {
-    await setDay(istanbulDay(Date.now() + 40 * DAY));
+    const ahead = istanbulDay(Date.now() + 40 * DAY);
+    await setDay(ahead);
     assert.equal(await profileGender(viewer, plain), 'Kadın');
     const me = await meOf(plain);
     assert.deepEqual([me.gender, me.womanVerified], ['Kadın', false]);
     assert.match(me.womanVerifyFrom, /^\d{4}-\d{2}-\d{2}$/);
     const c = await ok(call('GET', '/api/wallet/cash-out', null, plain.session));
     assert.equal(c.allowed, true);
+    // A day ahead is told too. Waited for here: the next test moves the day, and without the wait a quick run moved
+    // it before any sweep read this one (the count of two below then failed).
+    await told(plain, ahead);
   });
 
   test('gün geldi: doğrulamamış kadın başkalarına cinsiyetsiz; kendi görünümünde seçtiği cinsiyet', async () => {

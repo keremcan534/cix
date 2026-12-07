@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { askFirstLine, guardExternalLink } from '@/lib/call-link';
+import { askFirstLine, guardExternalLink, myMinutePrice, priceParam } from '@/lib/call-link';
 import type { CallGate, Pair } from '@/lib/live/one-on-one';
 
 const ID = '0b1c2d3e-0000-4000-8000-000000000001';
@@ -34,4 +34,25 @@ test('aramadan önceki satır: kapalıysa neden, ücretliyse dakikası', () => {
   assert.deepEqual(askFirstLine(pair(gate({ price: 1200, iPay: false })), 'voice'), { text: 'Aramak istiyor musun?', open: true });
   assert.deepEqual(askFirstLine(pair(gate({ open: false, why: 'Kalp seviyesi 3 gerekli' })), 'voice'), { text: 'Kalp seviyesi 3 gerekli', open: false });
   assert.equal(askFirstLine(pair(gate({})), 'video').open, false);
+});
+
+test('bağlantı bir fiyat taşıyamaz: yalnız "Ara" ekranının gösterdiği fiyat aramayla gider', () => {
+  assert.equal(guardExternalLink(`similarclub://arama/${ID}?mode=sesli&price=1`), `/arama/${ID}?mode=sesli&dis=1`);
+});
+
+test('aramayla giden dakika ücreti: benim ödeyeceğim, ödemiyorsam ya da bilinmiyorsa 0', () => {
+  const gate = (g: Partial<CallGate>): CallGate => ({ open: true, price: 0, why: null, ...g });
+  const pair = (voice: CallGate, iPay = true) => ({ iPay, calls: { voice, video: gate({ open: false }) } }) as unknown as Pair;
+  assert.equal(myMinutePrice(pair(gate({ price: 1200, iPay: true })), 'voice'), 1200);
+  assert.equal(myMinutePrice(pair(gate({ price: 1200, iPay: false })), 'voice'), 0, 'yayıncı arar, öteki öder');
+  assert.equal(myMinutePrice(pair(gate({ price: 1200 }), false), 'voice'), 0, 'eski sunucu: ikilinin iPay değeri');
+  assert.equal(myMinutePrice(pair(gate({ price: 1200 })), 'voice'), 1200, 'eski sunucu: ödeyen benim');
+  assert.equal(myMinutePrice(pair(gate({ price: 0, iPay: false, free: { total: 3, left: 2, seconds: 58, nextAt: null } })), 'voice'), 0, 'ücretsiz hak');
+  assert.equal(myMinutePrice(null, 'voice'), 0, 'ikili henüz okunmadı');
+});
+
+test('arama ekranının fiyat parametresi: yalnız düz bir tam sayı', () => {
+  assert.equal(priceParam('2000'), 2000);
+  assert.equal(priceParam('0'), 0);
+  for (const v of [undefined, '', '-5', '1.5', '12a', ' 12', '1e3', '9999999999', ['12']]) assert.equal(priceParam(v), undefined, String(v));
 });

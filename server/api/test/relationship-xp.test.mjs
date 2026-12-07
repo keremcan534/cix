@@ -249,4 +249,25 @@ describe('İlişki Deneyimi ve Kalp Seviyesi', () => {
     const [, stats] = await call('GET', '/api/admin/relationships/stats', null, s);
     assert.equal(stats.levels.length, 10);
   });
+
+  test('iade: alışverişin bütün hediyelerine bir okuma; yalnız partnere gidenlerin İDP\'si geri alınır', async () => {
+    const s = await adminSession();
+    const { a, b, id } = await couple();
+    const other = await adult('Başkası');
+    // The purchase's coins are all the sender has: every gift below comes from it.
+    await ok(call('POST', '/api/wallet/purchase', { platform: 'test', productId: 'coins_5000', transactionId: rnd(8) }, a.session), 'satın alma');
+    await giftCoins(a, b, 1000);
+    await giftCoins(a, other, 1500);
+    await giftCoins(a, b, 500);
+    await settled(id);
+    assert.equal((await bond(id)).xp, 15);
+    const p = (await q('SELECT id FROM purchases WHERE user_id = $1', [a.user.id]))[0];
+    await ok(call('POST', '/api/admin/purchases/refund', { purchase: Number(p.id) }, s), 'iade');
+    await settled(id);
+    // One correction per gift to the partner (three), none for the gifts to someone else.
+    const rev = await q("SELECT bond_id, granted FROM relationship_xp_events WHERE source_key LIKE $1", [`gift-rev:%:${p.id}:%`]);
+    assert.deepEqual(rev.map((x) => Number(x.bond_id)), [id, id, id]);
+    assert.equal(rev.reduce((n, x) => n + x.granted, 0), -15);
+    assert.equal((await bond(id)).xp, 0);
+  });
 });

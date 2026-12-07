@@ -56,16 +56,19 @@ describe('Sunucu cüzdan kayıtları', () => {
     ]);
   });
 
-  test("today's coin top-ups by the phone's calendar day", () => {
-    const now = new Date(2026, 10, 6, 15, 0);
-    const at = (h: number, day = 6) => new Date(2026, 10, day, h, 0).toISOString();
+  test("today's coin top-ups by Türkiye's day, the day the server counts today's spending by", () => {
+    // 22:30 UTC on 6 Nov: 01:30 on 7 Nov in Türkiye, 23:30 on the 6th in Berlin.
+    const now = new Date('2026-11-06T22:30:00Z');
     const rows = [
-      row({ currency: 'coin', amount: 1000, created_at: at(9) }),
-      row({ currency: 'coin', amount: 500, created_at: at(14) }),
-      row({ currency: 'coin', amount: -200, created_at: at(14) }),
-      row({ currency: 'coin', amount: 700, created_at: at(23, 5) }),
-      row({ amount: 900, created_at: at(10) }),
+      row({ currency: 'coin', amount: 2000, created_at: '2026-11-06T22:00:00.000Z' }), // 01:00 on the 7th in Türkiye
+      row({ currency: 'coin', amount: 400, created_at: '2026-11-06T21:00:00.000Z' }), // 00:00 on the 7th
+      row({ currency: 'coin', amount: 300, created_at: '2026-11-06T20:59:59.000Z' }), // 23:59:59 on the 6th
+      row({ currency: 'coin', amount: -500, created_at: '2026-11-06T22:10:00.000Z' }),
+      row({ amount: 900, created_at: '2026-11-06T22:00:00.000Z' }),
+      row({ currency: 'coin', amount: 50, created_at: 'bozuk' }),
     ];
-    assert.equal(coinsAddedOn(rows, now), 1500);
+    assert.equal(coinsAddedOn(rows, now), 2400);
+    // 23:59 on the 6th in Türkiye: the 6th's top-up only.
+    assert.equal(coinsAddedOn(rows, new Date('2026-11-06T20:59:59.500Z')), 300);
   });
 });

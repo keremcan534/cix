@@ -8,7 +8,7 @@
 // standing still; Düşük veri modu: never the clip. The card never downloads a clip (entryClipKept), and closing it
 // stops the loop and frees the player.
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
@@ -137,17 +137,37 @@ function MiniBanner({ show, w, h, wide, still }: { show: EntryShow; w: number; h
     return () => a.stop();
   }, [still, t]);
 
-  // The ride or creature crosses behind the photo in the first three quarters of a round.
-  const cross = {
-    opacity: t.interpolate({ inputRange: [0, 0.04, 0.7, 0.75], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' }),
-    transform: [
-      { translateX: t.interpolate({ inputRange: [0, 0.75], outputRange: [-size, w + 4], extrapolate: 'clamp' }) },
-      { translateY: t.interpolate({ inputRange: [0, 0.19, 0.38, 0.56, 0.75], outputRange: [2, -3, 2, -3, 0], extrapolate: 'clamp' }) },
-      // Ride pictures face left: turned to face the way they go (as in the room).
-      { scaleX: show.rideArt || show.fx === 'dragon' ? -1 : 1 },
-    ],
-  };
-  const pop = { transform: [{ scale: t.interpolate({ inputRange: [0, 0.06, 0.12, 0.92, 1], outputRange: [0.9, 1.06, 1, 1, 0.9] }) }] };
+  // Ride pictures face left: turned to face the way they go (as in the room).
+  const flip = show.rideArt || show.fx === 'dragon' ? -1 : 1;
+  // The moving parts, made once for these sizes. Made on every draw (the person card is drawn again with each change
+  // in the room), each would be a new animation to React Native, joined to the native loop again every time.
+  const moves = useMemo(() => {
+    // The ride or creature crosses behind the photo in the first three quarters of a round.
+    const cross = {
+      opacity: t.interpolate({ inputRange: [0, 0.04, 0.7, 0.75], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' }),
+      transform: [
+        { translateX: t.interpolate({ inputRange: [0, 0.75], outputRange: [-size, w + 4], extrapolate: 'clamp' }) },
+        { translateY: t.interpolate({ inputRange: [0, 0.19, 0.38, 0.56, 0.75], outputRange: [2, -3, 2, -3, 0], extrapolate: 'clamp' }) },
+        { scaleX: flip },
+      ],
+    };
+    const pop = { transform: [{ scale: t.interpolate({ inputRange: [0, 0.06, 0.12, 0.92, 1], outputRange: [0.9, 1.06, 1, 1, 0.9] }) }] };
+    const sparks = Array.from({ length: SPARKS }, (_, i) => {
+      const a = (i / SPARKS) * Math.PI * 2;
+      const d = face * (0.75 + (i % 3) * 0.18);
+      return {
+        opacity: t.interpolate({ inputRange: [0, 0.03, 0.32], outputRange: [0, 1, 0], extrapolate: 'clamp' }),
+        transform: [
+          { translateX: t.interpolate({ inputRange: [0, 0.32], outputRange: [0, Math.cos(a) * d], extrapolate: 'clamp' }) },
+          { translateY: t.interpolate({ inputRange: [0, 0.32], outputRange: [0, Math.sin(a) * d * 0.8], extrapolate: 'clamp' }) },
+          { scale: t.interpolate({ inputRange: [0, 0.32], outputRange: [1.2, 0.3], extrapolate: 'clamp' }) },
+        ],
+      };
+    });
+    const sweep = { transform: [{ translateX: t.interpolate({ inputRange: [0.1, 0.42], outputRange: [-60, w + 30], extrapolate: 'clamp' }) }, { rotate: '18deg' }] };
+    return { cross, pop, sparks, sweep };
+  }, [t, size, w, face, flip]);
+  const { cross, pop } = moves;
   const lane = (top: number) =>
     traveller &&
     !still &&
@@ -158,29 +178,9 @@ function MiniBanner({ show, w, h, wide, still }: { show: EntryShow; w: number; h
     ));
   const sparks = (cx: number, cy: number) =>
     !still &&
-    Array.from({ length: SPARKS }, (_, i) => {
-      const a = (i / SPARKS) * Math.PI * 2;
-      const d = face * (0.75 + (i % 3) * 0.18);
-      return (
-        <Animated.View
-          key={i}
-          style={[
-            s.spark,
-            {
-              left: cx - 2.5,
-              top: cy - 2.5,
-              backgroundColor: look.particle[i % look.particle.length],
-              opacity: t.interpolate({ inputRange: [0, 0.03, 0.32], outputRange: [0, 1, 0], extrapolate: 'clamp' }),
-              transform: [
-                { translateX: t.interpolate({ inputRange: [0, 0.32], outputRange: [0, Math.cos(a) * d], extrapolate: 'clamp' }) },
-                { translateY: t.interpolate({ inputRange: [0, 0.32], outputRange: [0, Math.sin(a) * d * 0.8], extrapolate: 'clamp' }) },
-                { scale: t.interpolate({ inputRange: [0, 0.32], outputRange: [1.2, 0.3], extrapolate: 'clamp' }) },
-              ],
-            },
-          ]}
-        />
-      );
-    });
+    moves.sparks.map((spark, i) => (
+      <Animated.View key={i} style={[s.spark, { left: cx - 2.5, top: cy - 2.5, backgroundColor: look.particle[i % look.particle.length] }, spark]} />
+    ));
   // Their photo in the banner's white ring, the sparks bursting from it; a ride standing by it when nothing moves.
   const photo = (
     <View style={{ width: face, height: face }}>
@@ -205,7 +205,7 @@ function MiniBanner({ show, w, h, wide, still }: { show: EntryShow; w: number; h
       <LinearGradient colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0)']} style={s.sheen} />
       <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.38)']} style={wide ? StyleSheet.absoluteFill : s.shade} />
       {!still && (
-        <Animated.View style={[s.sweep, { transform: [{ translateX: t.interpolate({ inputRange: [0.1, 0.42], outputRange: [-60, w + 30], extrapolate: 'clamp' }) }, { rotate: '18deg' }] }]}>
+        <Animated.View style={[s.sweep, moves.sweep]}>
           <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.5)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex: 1 }} />
         </Animated.View>
       )}

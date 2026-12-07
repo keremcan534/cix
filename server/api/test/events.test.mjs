@@ -6,8 +6,21 @@ import assert from 'node:assert/strict';
 
 import { rnd, startApi } from './harness.mjs';
 
-const h = startApi({ AUTO_MUTE_REFUSALS: '0', EVENT_SWEEP_MS: '200' });
+const KEY = 'e'.repeat(64);
+const h = startApi({ AUTO_MUTE_REFUSALS: '0', EVENT_SWEEP_MS: '200', PANEL_API_KEY: KEY });
 const { call, signUp } = h;
+/** A panel user and a call as the finance panel's server makes it (panel.mjs). */
+const WHO = { id: 11, email: 'eda@panel.test', name: 'Eda Etkinlik', role: 'moderation' };
+async function panel(method, p, body) {
+  const r = await fetch(h.base + p, {
+    method,
+    headers: { 'content-type': 'application/json', 'x-panel-key': KEY, 'x-panel-user': Buffer.from(JSON.stringify(WHO)).toString('base64url') },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return [r.status, await r.json()];
+}
+/** The audit_events rows of `action`, oldest first. */
+const audits = async (action) => (await h.sql.query('SELECT target, detail, ip FROM audit_events WHERE action = $1 ORDER BY id', [action])).rows;
 const ok = async (p, what) => {
   const [st, j] = await p;
   assert.equal(st, 200, `${what}: ${j.error}`);
@@ -177,6 +190,38 @@ describe('Etkinlik Merkezi', () => {
     assert.equal((await ok(call('GET', '/api/events?status=ended', null, owner.session), 'biten')).events.some((e) => e.host.id === o2.user.id), false);
   });
 
+  test('Odamın Etkinlikleri: sahibin ve odayı yönetenin, son 60 günün bitenleri ve iptalleri, yeniden eskiye', async () => {
+    const { owner, room } = await owned();
+    const helper = await signUp('Yardımcı');
+    const outsider = await signUp('Yabancı');
+    await ok(call('POST', '/api/rooms/admin', { room, user: helper.user.id }, owner.session), 'yönetici');
+    const other = await owned('Başka');
+    const ago = (days) => new Date(Date.now() - days * 86_400_000);
+    /** One event of `r` written as its states leave it: `over` sets the status and the times. */
+    const add = async (r, by, title, starts, over = {}) => {
+      const x = { status: 'approved', started_at: null, ended_at: null, end_reason: null, cancelled_at: null, ...over };
+      const q = await h.sql.query(
+        `INSERT INTO events (room_id, owner_id, created_by, category, title, starts_at, ends_at, status, started_at, ended_at, end_reason, cancelled_at)
+         VALUES ($1, $2, $2, 'tanisma', $3, $4, $4::timestamptz + interval '1 hour', $5, $6, $7, $8, $9) RETURNING id`,
+        [r, by, title, starts, x.status, x.started_at, x.ended_at, x.end_reason, x.cancelled_at],
+      );
+      return Number(q.rows[0].id);
+    };
+    const soon = await add(room, owner.user.id, 'Yakında', new Date(Date.now() + 2 * 86_400_000));
+    const lately = await add(room, owner.user.id, 'Geçen hafta', ago(10), { started_at: ago(10), ended_at: ago(10), end_reason: 'time' });
+    const longAgo = await add(room, owner.user.id, 'Çok önce', ago(90), { started_at: ago(90), ended_at: ago(90), end_reason: 'time' });
+    const cancelledLongAgo = await add(room, owner.user.id, 'Eski iptal', ago(80), { status: 'cancelled', cancelled_at: ago(85) });
+    const rejected = await add(room, owner.user.id, 'Reddedilen', ago(200), { status: 'rejected' });
+    const elsewhere = await add(other.room, other.owner.user.id, 'Başka oda', ago(1), { started_at: ago(1), ended_at: ago(1), end_reason: 'time' });
+    const ids = async (who) => (await ok(call('GET', '/api/events/mine', null, who.session), 'benim')).events.map((e) => e.id);
+    // Newest start first; what ended or was cancelled over 60 days ago left out; a refusal stays until changed.
+    assert.deepEqual(await ids(owner), [soon, lately, rejected]);
+    assert.deepEqual(await ids(helper), [soon, lately, rejected]);
+    assert.deepEqual(await ids(outsider), []);
+    assert.deepEqual(await ids(other.owner), [elsewhere]);
+    for (const x of [longAgo, cancelledLongAgo]) assert.ok(!(await ids(owner)).includes(x));
+  });
+
   test('yönetim: türler, yayından kaldırma, ayar sınırları', async () => {
     const { owner, room } = await owned();
     const admin = await h.account('Yönetim', 'admin');
@@ -194,13 +239,46 @@ describe('Etkinlik Merkezi', () => {
     assert.equal((await call('POST', '/api/admin/events/categories/remove', { id: 'siir-gecesi' }, admin.session))[0], 409);
     await ok(call('POST', '/api/admin/events/categories', { id: 'siir-gecesi', name: 'Şiir Gecesi', icon: 'book', theme: 'ilk-selam', sort: 15, active: false }, admin.session), 'kapat');
     assert.equal((await call('POST', '/api/events', plan(room, { category: 'siir-gecesi', startsAt: inMinutes(400) }), owner.session))[0], 400);
+    // An unused category goes for good, from the panel too.
+    await ok(call('POST', '/api/admin/events/categories', { name: 'Deneme Türü', icon: 'star', theme: 'sade', sort: 99 }, admin.session), 'deneme türü');
+    await ok(panel('POST', '/api/admin/events/categories/remove', { id: 'deneme-turu' }), 'tür sil');
 
-    await ok(call('POST', '/api/admin/events/review', { id: e.id, approve: true }, admin.session), 'onay');
+    // Approved from the panel, taken down by an admin of the app.
+    await ok(panel('POST', '/api/admin/events/review', { id: e.id, approve: true }), 'onay');
     await ok(call('POST', '/api/events/reserve', { id: e.id }, fan.session), 'yer');
     assert.equal((await call('POST', '/api/admin/events/remove', { id: e.id }, admin.session))[0], 400, 'gerekçe');
     const removed = (await ok(call('POST', '/api/admin/events/remove', { id: e.id, reason: 'Kurallara aykırı içerik' }, admin.session), 'kaldır')).event;
     assert.deepEqual([removed.state, removed.cancelReason], ['cancelled', 'Kurallara aykırı içerik']);
     assert.equal((await ok(call('GET', '/api/events', null, fan.session), 'liste')).events.some((x) => x.id === e.id), false);
+
+    // Each decision is in audit_events: what it was before and after, the panel user when it came from the panel, and
+    // the address it came from.
+    const cats = await audits('event_category');
+    const look = { id: 'siir-gecesi', name: 'Şiir Gecesi', icon: 'book', theme: 'ilk-selam', sort: 15 };
+    assert.deepEqual(
+      cats.filter((x) => x.detail.id === 'siir-gecesi').map((x) => [x.detail.before, x.detail.after]),
+      [
+        [null, { ...look, active: true }],
+        [
+          { ...look, active: true },
+          { ...look, active: false },
+        ],
+      ],
+    );
+    assert.ok(cats.every((x) => x.ip && !x.detail.panelUser));
+    const gone = await audits('event_category_remove');
+    assert.deepEqual(
+      gone.map((x) => [x.detail.id, x.detail.before?.name, x.detail.panelUser]),
+      [['deneme-turu', 'Deneme Türü', WHO]],
+    );
+    const review = (await audits('event.review')).find((x) => x.detail.event === String(e.id));
+    assert.deepEqual([review.target, review.detail.before, review.detail.after, review.detail.panelUser], [owner.user.id, { status: 'review' }, { status: 'approved' }, WHO]);
+    const removal = (await audits('event.remove')).find((x) => x.detail.event === String(e.id));
+    assert.deepEqual(
+      [removal.target, removal.detail.reason, removal.detail.before, removal.detail.after, removal.detail.panelUser],
+      [owner.user.id, 'Kurallara aykırı içerik', { status: 'approved', state: 'upcoming' }, { status: 'cancelled' }, undefined],
+    );
+    assert.ok(removal.ip);
 
     // Canlı ayarlar: the room level for applying.
     const { v } = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'ayarlar');

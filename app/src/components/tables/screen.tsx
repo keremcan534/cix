@@ -2,7 +2,7 @@
 // seat stays taken); "Masadan kalk" gets up.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,7 +21,7 @@ import { errorHaptic, pressHaptic, successHaptic, tapHaptic } from '@/lib/haptic
 import { tableAct, useRoomTable, useTableOpen } from '@/lib/live/tables';
 import { MotionCover } from '@/lib/motion-scope';
 import { playTable, setTableSound, useTableSound } from '@/lib/table-sound';
-import { GAME_NAME, isMyTurn, matchText, mayHost, type GameTable } from '@/lib/tables/view';
+import { GAME_NAME, isMyTurn, matchText, mayHost, oneAtATime, resultKey, type GameTable } from '@/lib/tables/view';
 import type * as api from '@/lib/api';
 import { fonts, SCRIM } from '@/theme';
 
@@ -80,7 +80,8 @@ function Body({ roomId, me, staff, onClose }: Props) {
     },
     [roomId],
   );
-  const move = useCallback((m: Record<string, number | string>) => act('move', { move: m }), [act]);
+  // One move at a time (a second tap before the answer is not sent): the server would refuse it as out of turn.
+  const move = useMemo(() => oneAtATime((m: Record<string, number | string>) => act('move', { move: m })), [act]);
   const sit = useCallback((seat: number) => (pressHaptic(), void act('join', { seat })), [act]);
   const onSit = t && t.mySeat < 0 && t.status !== 'over' ? sit : null;
   const host = !!t && mayHost(t, me, staff);
@@ -99,7 +100,11 @@ function Body({ roomId, me, staff, onClose }: Props) {
   };
 
   const over = t?.status === 'over';
-  const showResult = useLater(over ? `${t.hand}-${t.version}` : null, t?.game === 'batak' ? 1500 : t?.game === 'pisti' ? 1700 : 700);
+  // Kept while the hand stays over: someone getting up then doesn't put the result away and bring it back.
+  const [ended, setEnded] = useState<string | null>(null);
+  const end = resultKey(ended, t);
+  if (end !== ended) setEnded(end);
+  const showResult = useLater(end, t?.game === 'batak' ? 1500 : t?.game === 'pisti' ? 1700 : 700);
   const turn = !!t && isMyTurn(t);
 
   return (

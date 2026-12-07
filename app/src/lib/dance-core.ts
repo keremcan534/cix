@@ -113,6 +113,13 @@ export function floorHeight(area: number, small: boolean) {
   return !small && spare >= FLOOR_MIN ? Math.min(FLOOR_MAX, spare) : FLOOR_BAR;
 }
 
+/**
+ * The level rise to show now (0: none): the newest one counted while the floor is in sight (`n`), unless it was shown
+ * already (`shown`). So the lights' burst and the "N. SEVİYE!" words play once each: put up again after a gift's or an
+ * entry's video, or with the floor grown back, they show no old rise, and a rise that came while they were away shows once.
+ */
+export const riseToShow = (n: number, shown: number) => (n > shown ? n : 0);
+
 /** How far the level is toward the next one (0 to 1; 1 at the top). */
 export const danceProgress = (d: Dance) => (d.next === null ? 1 : Math.min(1, Math.max(0, (d.coins - d.from) / (d.next - d.from))));
 /** 12400 → "12.400" */

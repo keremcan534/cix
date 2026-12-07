@@ -6,6 +6,7 @@
 // Scores are relative (each volume-like criterion against the best agency in the run), weighted by the
 // centre's weights. A tier moves only after `promotion_min_periods` / `demotion_min_periods` evaluations in a
 // row point the same way, at most `max_step` tiers at once, never during a centre hold, never on a spike.
+import { db, tx } from './core.mjs';
 import { audit, calcEvent, e4, nextCadenceStart, notice, rateAt, settingsAt, tierName, tierRate, topRate } from './agency-lib.mjs';
 
 const addMonths = (t, n) => {
@@ -16,12 +17,24 @@ const addMonths = (t, n) => {
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const round2 = (x) => Math.round(x * 100) / 100;
 
-/** Computes the commission of income still waiting (a failed or deferred calculation). */
-export async function calcPending(c, max = 2000) {
-  const r = await c.query("SELECT id FROM income_events WHERE calc_status = 'pending' ORDER BY id LIMIT $1", [max]);
-  let n = 0;
-  for (const row of r.rows) if (await calcEvent(c, row.id)) n++;
-  return { checked: r.rowCount, computed: n };
+/**
+ * Computes the commission of income still waiting (a failed or deferred calculation): the agency job, staff's
+ * commission run and period close. Each income in its own transaction: in one for them all, every assistant's account
+ * it paid stayed locked until the last one was done (gifts to their streamers waited), and one that failed undid the
+ * others. One that fails is logged and stays pending for the next run.
+ */
+export async function calcPending(max = 2000) {
+  const r = await db.query("SELECT id FROM income_events WHERE calc_status = 'pending' ORDER BY id LIMIT $1", [max]);
+  const out = { checked: r.rowCount, computed: 0, failed: 0 };
+  for (const { id } of r.rows) {
+    try {
+      if (await tx((c) => calcEvent(c, id))) out.computed++;
+    } catch (e) {
+      out.failed++;
+      console.error('agency commission', id, String(e?.message ?? e).slice(0, 200));
+    }
+  }
+  return out;
 }
 
 /** Raw metrics of every open agency for the window [from, asOf). */

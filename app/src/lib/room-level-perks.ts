@@ -2,7 +2,8 @@
 // say one thing while the room does another (owners, 29 Nov 2026: the old hand-written list put Patron koltuğu at
 // Lv.10 while it opens at Lv.3, and listed things no room has). The numbers that Canlı ayarlar can change (people per
 // level, the levels Patron koltuğu and Mikrofon izni open at) come in `rules`, from the live catalog when the server
-// sends them.
+// sends them. The XP each level starts at comes in `table`: Seviye ayarları › Oda, as the server levels rooms by it
+// (lib/levels-live-core roomTableOf), else the compiled one.
 import { LOCK_MIN_LEVEL, ROOM_BACKGROUNDS, ROOM_LIMITS, ROOM_XP_THRESHOLDS, djCapacity, micCapacity } from '@/data/catalog';
 
 export type RoomLevelRules = {
@@ -17,8 +18,8 @@ export type RoomLevelRules = {
 export type RoomLevelRow = { level: number; xp: number; people: number; admins: number; djs: number; mics: number; opens: string[] };
 
 /** One row per level: its XP threshold, its numbers and what opens at it (nothing new: an empty list). */
-export function roomLevelRows(rules: RoomLevelRules): RoomLevelRow[] {
-  return ROOM_XP_THRESHOLDS.map((xp, i) => {
+export function roomLevelRows(rules: RoomLevelRules, table: readonly number[] = ROOM_XP_THRESHOLDS): RoomLevelRow[] {
+  return table.map((xp, i) => {
     const level = i + 1;
     const mics = micCapacity(false, level);
     const opens: string[] = [];
@@ -62,9 +63,9 @@ export const ROOM_XP_HOWTO =
 // Each level's name, colour and badge: lib/room-level-theme.
 
 /** Where a room stands: its next level (null at the top), the XP still needed, and how far it is between the two (0–1). */
-export function roomLevelProgress(xp: number, level: number): { next: number | null; need: number; pct: number } {
-  const from = ROOM_XP_THRESHOLDS[level - 1] ?? 0;
-  const to = ROOM_XP_THRESHOLDS[level];
+export function roomLevelProgress(xp: number, level: number, table: readonly number[] = ROOM_XP_THRESHOLDS): { next: number | null; need: number; pct: number } {
+  const from = table[level - 1] ?? 0;
+  const to = table[level];
   if (to === undefined) return { next: null, need: 0, pct: 1 };
   return { next: level + 1, need: Math.max(0, to - xp), pct: Math.min(1, Math.max(0, (xp - from) / (to - from))) };
 }
@@ -90,15 +91,15 @@ export function roomPerksBefore(rows: readonly RoomLevelRow[], level: number): {
  * done, its own level shows the way to the next, a level above shows how far the room is to it (0–1) and the XP left.
  * Someone else's room may not tell its XP (`xp` null): then no progress and no amount left is said (`pct` null).
  */
-export function roomLevelStanding(level: number, myLevel: number, xp: number | null): { kind: 'open' | 'here' | 'locked'; pct: number | null; line: string } {
+export function roomLevelStanding(level: number, myLevel: number, xp: number | null, table: readonly number[] = ROOM_XP_THRESHOLDS): { kind: 'open' | 'here' | 'locked'; pct: number | null; line: string } {
   const fmt = (n: number) => n.toLocaleString('tr-TR');
   if (level < myLevel) return { kind: 'open', pct: 1, line: 'Bu seviye açık' };
-  if (xp === null && level === myLevel) return level >= ROOM_XP_THRESHOLDS.length ? { kind: 'here', pct: 1, line: 'Oda en yüksek seviyede' } : { kind: 'here', pct: null, line: 'Oda bu seviyede' };
+  if (xp === null && level === myLevel) return level >= table.length ? { kind: 'here', pct: 1, line: 'Oda en yüksek seviyede' } : { kind: 'here', pct: null, line: 'Oda bu seviyede' };
   if (xp === null) return { kind: 'locked', pct: null, line: 'Oda henüz bu seviyeye gelmedi' };
   if (level === myLevel) {
-    const p = roomLevelProgress(xp, myLevel);
+    const p = roomLevelProgress(xp, myLevel, table);
     return { kind: 'here', pct: p.pct, line: p.next === null ? 'Oda en yüksek seviyede' : `Sonraki seviye için: ${fmt(p.need)} XP` };
   }
-  const need = ROOM_XP_THRESHOLDS[level - 1] ?? 0;
+  const need = table[level - 1] ?? 0;
   return { kind: 'locked', pct: need > 0 ? Math.min(1, Math.max(0, xp / need)) : 1, line: `Bu seviye için ${fmt(Math.max(0, need - xp))} XP daha` };
 }

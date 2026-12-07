@@ -17,7 +17,10 @@ const at = (ms: number) => new Date(NOW + ms).toISOString();
 describe('Elmas göstergesi (lib/msg-reward)', () => {
   test('bekleyen ödül: miktar ve kalan süre; süre bitince doğrulanıyor; kazanıldı yalnız ödenince', () => {
     const r = { diamonds: 240, state: 'waiting' as const, deadline: at(275_000) };
-    assert.deepEqual(rewardLine(r, NOW), { title: '💎 +240 Elmas', sub: '04:35 kaldı · 5 dakika içinde yanıtla ve kazan.', tone: 'gold' });
+    assert.deepEqual(rewardLine(r, NOW), { title: '💎 +240 Elmas', sub: '04:35 kaldı · Süre dolmadan yanıtla ve kazan.', tone: 'gold' });
+    // The reply time is Canlı ayarlar' (reply_minutes, 0–60) and each message keeps its own: the line names no fixed
+    // number of minutes, only the time left from the server's deadline.
+    assert.equal(rewardLine({ ...r, deadline: at(9 * 60_000 + 58_000) }, NOW).sub, '09:58 kaldı · Süre dolmadan yanıtla ve kazan.');
     assert.equal(rewardLine(r, NOW + 280_000).sub, 'Ödül doğrulanıyor.', 'süre bitti ama sunucu henüz karar vermedi');
     assert.equal(rewardLine({ ...r, state: 'checking' }, NOW).sub, 'Ödül doğrulanıyor.');
     assert.equal(rewardLine({ ...r, state: 'won' }, NOW).title, '💎 +240 kazanıldı.');

@@ -21,7 +21,7 @@
 // Retention (UK GDPR): a mic invite is pruned an hour after it was sent, a poll and its votes after 7 days, a
 // follower invite (one row per send, none per follower) after 8 days; an erased account's rows go with it
 // (social.mjs eraseAccount).
-import { HttpError, auth, blockedBetween, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, blockedBetween, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
 import { presenceTracked, roomService, voiceParticipants, writeSeat } from './live.mjs';
 import { inviteRefusal } from './privacy.mjs';
 import { notify } from './push.mjs';
@@ -29,7 +29,7 @@ import { rulesOf } from './room-rules.mjs';
 // room-follow.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { openNoticesFor } from './room-follow.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
-import { ROOM_SELECT, liveKitName, pushRoomMeta, rankOf, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
+import { ROOM_SELECT, inTurn, liveKitName, pushRoomMeta, rankOf, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
 
 /** How long a mic invite waits for its answer, and how soon the same person can be invited again. */
 export const INVITE_TTL_MS = 30_000;
@@ -117,6 +117,8 @@ async function settleInvite(id, status, note = '', seat = null) {
   if (r.rowCount) tellInvite(r.rows[0]);
   return r.rowCount > 0;
 }
+/** Why an invite that has ended (answered, cancelled, run out) can't be answered now. */
+const inviteEnded = (inv) => (inv.status === 'expired' ? new HttpError(410, 'Davetin süresi doldu.') : new HttpError(409, 'Bu davet artık geçerli değil.'));
 
 // --- Polls ---------------------------------------------------------------------------------------------------
 let pollsPrunedAt = 0;
@@ -250,7 +252,7 @@ const FOLLOWERS = `FROM follows f JOIN users u ON u.id = f.follower
                   WHERE f.followee = $1 AND u.deleted_at IS NULL AND f.follower <> $2
                     AND NOT EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = f.follower AND p.invites_from = 'nobody')
                     AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = f.follower AND b.blocked IN ($1, $2)) OR (b.blocked = f.follower AND b.blocker IN ($1, $2)))`;
-const followerCount = async (owner, sender, q = db) => Number((await q.query(`SELECT count(*) AS n ${FOLLOWERS}`, [owner, sender])).rows[0].n);
+const followerCount = async (owner, sender, q = db) => Number((await q.query(`${PLAN_PER_CALL} SELECT count(*) AS n ${FOLLOWERS}`, [owner, sender])).rows[0].n);
 /** When the room account last invited its followers, and how long until it may again (0: now). */
 async function lastFollowerInvite(owner, q = db) {
   const r = await q.query('SELECT created_at FROM room_follower_invites WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 1', [owner]);
@@ -344,7 +346,7 @@ export const roomSocialRoutes = {
       await settleInvite(inv.id, 'expired', 'Yanıt verilmedi');
       throw new HttpError(410, 'Davetin süresi doldu.');
     }
-    if (inv.status !== 'pending') throw new HttpError(inv.status === 'expired' ? 410 : 409, inv.status === 'expired' ? 'Davetin süresi doldu.' : 'Bu davet artık geçerli değil.');
+    if (inv.status !== 'pending') throw inviteEnded(inv);
     limit(`roominvite-answer:${me.id}`, 30);
     if (!b.accept) {
       await settleInvite(inv.id, 'declined');
@@ -363,39 +365,49 @@ export const roomSocialRoutes = {
     if (seat === null) throw new HttpError(400, 'Geçersiz koltuk');
     if (!env.LIVEKIT_API_URL) throw new HttpError(503, 'Ses sunucusu şu an bağlı değil');
     const name = liveKitName(room.id);
-    let people;
-    try {
-      people = await voiceParticipants(name);
-    } catch (e) {
-      console.error('livekit ListParticipants', name, String(e).slice(0, 200));
-      throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
-    }
-    const mine = people.find((p) => p.identity === me.id);
-    if (!mine) {
-      await settleInvite(inv.id, 'cancelled', 'Kişi odada değil');
-      throw new HttpError(409, 'Odada değilsin.');
-    }
-    if (mine.seat !== null) {
-      await settleInvite(inv.id, 'cancelled', 'Zaten mikrofonda');
-      throw new HttpError(409, 'Zaten mikrofondasın.');
-    }
-    if ((room.locked_seats ?? []).map(Number).includes(seat) || people.some((p) => p.seat === seat)) {
-      await settleInvite(inv.id, 'failed', 'Boş mikrofon kalmadı');
-      throw new HttpError(409, 'Bu mikrofon doldu; mikrofona geçilemedi.');
-    }
-    let done;
-    try {
-      // A seat-bound connection (live.mjs writeSeat) gets the right to speak with the mic.
-      done = await writeSeat(name, me.id, seat, mine);
-    } catch (e) {
-      console.error('livekit UpdateParticipant', name, String(e).slice(0, 200));
-      throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
-    }
-    if (!done) {
-      await settleInvite(inv.id, 'cancelled', 'Kişi odada değil');
-      throw new HttpError(409, 'Odada değilsin.');
-    }
-    await settleInvite(inv.id, 'accepted', '', seat);
+    // In the room's seat turn (rooms.mjs inTurn), with mics taken, moved and given from the queue: the mic is still
+    // free when it is written, so two people can't both sit on it.
+    await inTurn(room.id, async () => {
+      // Read again in the turn: a second tap that came with this one waited for it. When that one seated them, this
+      // one answers the same accepted invite and writes nothing; when it ended the invite, it is told why.
+      const cur = await inviteRow(inv.id);
+      if (cur.status === 'accepted') return;
+      if (cur.status !== 'pending') throw inviteEnded(cur);
+      let people;
+      try {
+        people = await voiceParticipants(name);
+      } catch (e) {
+        console.error('livekit ListParticipants', name, String(e).slice(0, 200));
+        throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
+      }
+      const mine = people.find((p) => p.identity === me.id);
+      if (!mine) {
+        await settleInvite(inv.id, 'cancelled', 'Kişi odada değil');
+        throw new HttpError(409, 'Odada değilsin.');
+      }
+      if (mine.seat !== null) {
+        await settleInvite(inv.id, 'cancelled', 'Zaten mikrofonda');
+        throw new HttpError(409, 'Zaten mikrofondasın.');
+      }
+      if ((room.locked_seats ?? []).map(Number).includes(seat) || people.some((p) => p.seat === seat)) {
+        await settleInvite(inv.id, 'failed', 'Boş mikrofon kalmadı');
+        throw new HttpError(409, 'Bu mikrofon doldu; mikrofona geçilemedi.');
+      }
+      let done;
+      try {
+        // A seat-bound connection (live.mjs writeSeat) gets the right to speak with the mic.
+        done = await writeSeat(name, me.id, seat, mine);
+      } catch (e) {
+        console.error('livekit UpdateParticipant', name, String(e).slice(0, 200));
+        throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
+      }
+      if (!done) {
+        await settleInvite(inv.id, 'cancelled', 'Kişi odada değil');
+        throw new HttpError(409, 'Odada değilsin.');
+      }
+      // Still in the turn, so a second tap on the same invite finds it accepted (above).
+      await settleInvite(inv.id, 'accepted', '', seat);
+    });
     // On a mic now: no longer waiting in the mic queue.
     if ((await db.query('DELETE FROM room_mic_queue WHERE room_id = $1 AND user_id = $2', [room.id, me.id])).rowCount) await pushRoomMeta(room.id);
     return { invite: inviteView(await inviteRow(inv.id)) };
@@ -507,7 +519,7 @@ export const roomSocialRoutes = {
   async 'GET /api/rooms/events/upcoming'(req) {
     const me = await auth(req);
     const r = await db.query(
-      `SELECT e.id, e.title, e.when_text, e.kind, e.room_id, e.created_at, r.title AS room_title,
+      `${PLAN_PER_CALL} SELECT e.id, e.title, e.when_text, e.kind, e.room_id, e.created_at, r.title AS room_title,
               (SELECT count(*) FROM room_event_going g WHERE g.event_id = e.id)::int AS attendees,
               EXISTS (SELECT 1 FROM room_event_going g WHERE g.event_id = e.id AND g.user_id = $1) AS going
          FROM room_events e JOIN rooms r ON r.id = e.room_id JOIN users o ON o.id = r.owner
@@ -573,7 +585,7 @@ export const roomSocialRoutes = {
       await c.query('INSERT INTO room_follower_invites (owner_id, room_id, sent_by, recipients) VALUES ($1, $2, $3, $4)', [room.owner, room.id, me.id, count]);
       return count;
     });
-    const push = (await db.query(`SELECT f.follower ${FOLLOWERS} ORDER BY f.created_at DESC LIMIT ${FOLLOWER_PUSH_MAX}`, [room.owner, me.id])).rows.map((x) => x.follower);
+    const push = (await db.query(`${PLAN_PER_CALL} SELECT f.follower ${FOLLOWERS} ORDER BY f.created_at DESC LIMIT ${FOLLOWER_PUSH_MAX}`, [room.owner, me.id])).rows.map((x) => x.follower);
     notify(push, { title: 'Oda daveti', body: `${room.owner_name} seni "${room.title}" odasına davet ediyor`, data: { type: 'room_invite', room: room.id } });
     if (Date.now() - followerInvitesPrunedAt > 3_600_000) {
       followerInvitesPrunedAt = Date.now();

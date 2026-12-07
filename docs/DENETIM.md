@@ -99,6 +99,9 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
   - Avukatın sıfırdan yazacağı gizlilik politikası (KVKK), kullanım koşulları ve topluluk kuralları.
   - Uygulama adı için marka taraması.
 - Bunlar olmadan mağazaya çıkılamaz.
+- iPhone: Apple ile giriş kodu hazır (5 Aralık 2026), ama hesap silinince Apple'daki iznin geri alınması (Apple 5.1.1(v),
+  "revoke tokens") yok; Apple hesabı ve Sign in with Apple anahtarı (`.p8`) gelince eklenmeli, App Store'a göndermeden
+  önce ([`SUNUCU.md`](SUNUCU.md) "Apple ile giriş").
 - Ayrıca `app/eas.json` mağaza profili (`production`) hâlâ geçici sunucu adresine bakıyor; alan adı gelince değişecek.
 
 ### 8. Yedeklerin sunucu dışı kopyası doğrulanmalı (Claude kontrol eder · siz: hesap)
@@ -194,6 +197,61 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
 3. **Uçtan uca testler ve gece kontrolü** (Sonra).
 4. Sizden gelecek hesaplar geldikçe: Sentry, analitik, push, görsel moderasyon bağlantıları.
 
+## Hata ve hız taraması (5 Aralık 2026)
+
+Sunucunun ve uygulamanın 18 bölümü tek tek okundu: 128 aday bulgu çıktı. Her biri önce bir testle kanıtlandı (test eski
+kodda düştü, yenide geçti), sonra düzeltildi, sonra ayrı bir gözden geçirmeden geçti. 124'ü düzeltildi, 3'ü başka
+düzeltmelerin içinde çözüldü, 1'i gerçek çıkmadı.
+
+- **Sunucu hızı:** Sık sorgular artık bir kez hazırlanıyor; yük testinde veritabanının işlemci süresi %64 azaldı.
+  Çok yoğun hesaplarda yavaşlayan 62 sorgu ayrıca ölçülüp işaretlendi. Ban kontrolü, oda listesi, susturma listesi,
+  Anlar › Önerilen, profil, aile, ilişki ve etkinlik sayımları büyüyen tabloları baştan okumuyor. Ayrıntı ve
+  sayılar: [`YUK_TESTI.md`](YUK_TESTI.md).
+- **Para ve haklar:**
+  - Cömertlik puanı şişirilebiliyordu: bağ isteği gönderip geri çekerek dakikalar içinde Lv.10'a, yani oda açma
+    şartına çıkılıyordu. Geri dönen jeton artık puandan düşüyor; bu yolla seviye alanların seviyesi düşer.
+  - Hemen Tanış'ta kuyruktan çıkan kişi, telefonunun hiç göstermediği bir eşleşmenin dakikalarını ödüyordu.
+  - Panelin sildiği eşyayı tam o anda alan kişi iade alamıyordu.
+  - Eski uygulama, süresi değişen oda arka planını eski süreye göre gösterilen fiyatla alıyordu.
+  - Yanlış yükleme geri alınırken bekleyen isteklerdeki jeton atlanıyordu.
+  - Yeni uygulama ücretli mesaj ve aramada gösterdiği ücreti gönderiyor; ücret değiştiyse jeton düşmüyor.
+- **Yetki ve kötüye kullanım:**
+  - Özel odaya tek çağrıyla üye olunup şifre aşılabiliyordu.
+  - Yönetici, sahibin koyduğu yasağı kaldırabiliyordu.
+  - Yönetici kotası yalnız uygulamada sayılıyordu; artık sunucuda da sayılıyor.
+  - Şikâyetlere sınır geldi.
+  - API oyunlarında jetonla oynamayı açmak artık iki kez onay istiyor.
+- **Hatalar:** Asistan teklifini reddetmek 500 veriyordu. Alt ajans kapanmıyordu. Kimlik ekranı sunucuyu durmadan
+  okuyordu. Çift dokunuşlar ve aynı anda gelen istekler artık hata vermiyor ya da işi iki kez yapmıyor. Gün ve saat
+  hesapları (görev sayacı, cüzdan, 18 yaş) Türkiye saatine göre.
+- **Uygulama akıcılığı:** Oda ekranı, müzik, PK saati, sohbetler, sekmeler ve küçük fotoğraflar daha az çiziyor ve
+  daha az okuyor (yeni APK; aşağıdaki 5 Aralık bölümleri).
+- **Eski APK'lar:** Hiçbir cevabın biçimi değişmedi. Yeni davranışlar yeni APK'nın gönderdiği yeni alanlarla geliyor.
+  Eski APK'lar ücretli mesaj ve aramada o anki ücreti ödemeye devam ediyor.
+
+**Sizin kararlarınız (önerilerimle):**
+1. Ücretli mesaj ve aramada eski APK'lar o anki ücreti ödemeye devam etsin mi, yoksa güncellemeye mi zorlansın?
+   Öneri: böyle kalsın.
+2. "Selam", etkinlik ve oda paylaşımı, cevapsız arama satırından geri arama ücreti göstermeden alıyor. Öneri: bu yerler
+   de ücreti bir kez sorsun (ayrı iş).
+3. Cömertlik:
+   - Bekleyen istekteki ve cevap bekleyen ücretli mesajdaki jeton, dönene kadar sayılıyor. Öneri: şimdilik böyle
+     kalsın (bugünkü ayarlarla sıfırdan Lv.10'a varılamıyor).
+   - Açıkla seviye atlayanların ödülleri ve açtıkları odalar geri alınmıyor. Öneri: kalsın, şüpheli hesaba personel
+     baksın.
+4. Hemen Tanış'ta böyle kapanan görünmeyen eşleşme, günlük ücretsiz hakkı yine düşüyor. Öneri: hak geri verilsin
+   (ayrı iş).
+5. "Verilerimin kopyası" düğmesi uygulamada yok (25 Kasım'da kaldırıldı); KVKK için yeterli mi? Öneri: düğme geri
+   konsun, sunucu tarafı artık uzun geçmişte de güvenli.
+6. Ajans asistanı: reddeden kişiye aynı hafta yeniden teklif gitmiyor, bir kişiye haftada en çok 3 teklif gidiyor.
+   İsterseniz sınırlar değişir.
+7. API oyunları: jetonsuza çevirirken 24 saatten eski bitmemiş turlar beklenmiyor. İsterseniz süre değişir.
+
+**Sonraki iş:**
+- Büyük veride 161 sorgu hangi planla olursa olsun yavaş; çoğu yönetim raporu, veri kopyası ya da dakikalık iş.
+  Kullanıcı büyüdükçe sırayla ele alınmalı ([`YUK_TESTI.md`](YUK_TESTI.md) › Saklanan planlar).
+- Uygulama değişiklikleri gerçek ve ucuz bir telefonda denenmeli.
+
 ## Akıcılık (25 Kasım 2026, sahipler "çoğu yerde kasma var" dedi)
 
 Kod taraması yapıldı (telefonda ölçülmedi). Yapılanlar:
@@ -203,7 +261,8 @@ Kod taraması yapıldı (telefonda ölçülmedi). Yapılanlar:
   kutuda, 640 piksellik yüz 44 dp halkada tam boy açılıyordu.
 - Odalar listesi 6 saniyede bir okunuyor; artık değişmeyen oda satırı yeniden çizilmiyor, hiç değişmeyen liste ekranı
   uyandırmıyor.
-- Odada müzik çalarken bütün oda her saniye yeniden çiziliyordu; saniyeyi artık yalnız müzik çubuğu sayıyor.
+- Odada müzik çalarken bütün oda her saniye yeniden çiziliyordu; saniyeyi artık yalnız müzik çubuğu sayıyor. Müzik
+  penceresi açıkken bu sürüyordu (pencere saniyeyi zaten kendi sayarken); 5 Aralık 2026'da o da kalktı.
 
 26 Kasım 2026'daki ikinci tur (oyun ekranları ve kazanç gösterileri) eski oyunlar içindi; oyunlar 28 Kasım 2026'da
 APK'dan çıktı, 30 Kasım 2026'da sunucudan silindi.
@@ -223,6 +282,9 @@ Bu kez Android'de (bilgisayardaki sanal telefonda) ölçüldü. Bulunanlar ve ya
   sayfası bundan ayrı: onlar arkada da çalışır.
 - **Sayı yazmak pahalıydı.** Telefonda bir fiyatı "1.999" diye yazdırmak yaklaşık 1 ms sürüyordu; bir hediye kutusunda
   onlarcası var. Türkçe sayı ve harf yazımı artık uygulamanın içinde (`lib/fast-tr.ts`; sonuç birebir aynı, testi var).
+  Küsuratlı sayılar (ajans ekranlarının elmas, USD ve yüzde yazımı) bu yoldan geçmiyordu: Yayıncılar listesi satır başına
+  üç tane yazdığı için 200 yayıncılı ajansta her dokunuşta hesapça 0,6 saniye kadar takılabiliyordu (telefonda
+  ölçülmedi). Onlar da artık uygulamanın içinde yazılıyor (`fast-tr-core.ts` `decimalTr`, 5 Aralık 2026).
 - **Ses dalgaları:** çizim kitaplığındaki bir hata yüzünden her dalga hiç durmadan çiziliyordu (`fx/step-path.native.ts`).
   Beş klasik dalga artık hafif resimlerle; çok kişi konuşunca dalgaların adımı seyrekleşir.
 - **Koltuklar, hediye kutusu, hediye gösterileri, profil fotoğrafı:** yalnız kendi değeri değişince çizilir.
@@ -263,6 +325,83 @@ Aynı sanal telefonda, eski ve yeni sürüm art arda ölçüldü (8 saniye, tek 
 Kalan: gerçek ve ucuz bir telefonda deneme. Test APK'sı iki işlemci türünü birlikte taşır; Play yalnız telefona gerekeni
 indirir.
 
+### 5 Aralık 2026: sohbetler yazarken ve beklerken (yeni APK)
+
+Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Sunucuda değişiklik yok.
+
+- **Mesajlar:** ücretli mesajın ödülü beklerken (5 dakika) açık sohbetteki bütün baloncuklar saniyede bir baştan
+  çiziliyordu; yazarken her harfte de. Artık geri sayımı yalnız ödülün satırı sayar, baloncuk yalnız kendisi değişince
+  çizilir (`chat-thread.tsx` `DmRow`). Yazma kutusu hâlâ sohbet ekranının parçası: ekran harf başına çizilir ama
+  baloncuklara dokunmaz.
+- **Aile sohbeti:** her harfte ve 4 saniyelik her okumada yüklü bütün satırlar (en çok 100) baştan çiziliyor, her satırın
+  saati telefonun yavaş Türkçe saat yazımıyla (Intl, satır başına yaklaşık 1 ms) hesaplanıyordu. Artık saat elle yazılır
+  (sonuç aynı, testi var), yeni bir şey getirmeyen okuma hiçbir şeyi çizmez, satır yalnız kendisi değişince çizilir.
+
+### 5 Aralık 2026: ekranların gereksiz sunucu okumaları (yeni APK)
+
+Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Sunucuda değişiklik yok; eski APK'lar güncellenene
+kadar eskisi gibi okur.
+
+- **Kimlik Doğrulamam açıkken sunucuyu durmadan okuyordu** (26 Kasım'dan, #227'den beri). Her cevap bütün uygulamayı
+  yeniden çizdiriyor, her çizim yeni bir okuma başlatıyordu: testte ekran çeyrek saniyede 200'den fazla okuma yaptı.
+  Yarım kalan bir kontrol varken ya da Didit'in sayfasından dönünce her turda Didit'e de soruluyordu (sunucunun sınırı
+  kişi başı dakikada 20). Artık açılışta bir kez okur; Didit'e yalnız gerektiğinde, her tür için bir kez sorar. Rozet
+  uygulamaya yalnız değişince yazılır.
+- **Sıralama, oda listesini bütün panolarda 6 saniyede bir okuyordu;** listeyi yalnız Odalar panosu gösteriyor. Artık
+  yalnız orada okur (oda listesi sunucunun en sık okunan yollarından, [`YUK_TESTI.md`](YUK_TESTI.md)).
+- **Birinin profilinden gönderilen her hediyede iki ağır toplam yeniden okunuyordu:** kişinin aldığı bütün hediyelerin
+  toplamı ve Vitrin. Çok hediye almış bir yayıncıda (yerel deneme: 1,2 milyon hediyenin 300 bini onun) her biri
+  0,2–0,4 saniye sürüyor; kombo bunu hediye başına yapıyordu. Artık ilk hediyeden hemen sonra, ardından en çok 5 saniyede
+  bir okunur. Bütün oda listesi profil açılırken bir kez okunur (her hediyede değil); Vitrin sekmesi kapanırken okunmaz.
+
+Kalan (sunucu, sonraki iş): bu iki toplam için önbellek ya da özet tablo (göç gerekir, hediye gönderme yoluna dokunur);
+profil her yeniden okunduğunda ziyaretçi kaydı da yeniden yazılıyor (`visit=1`).
+
+### 5 Aralık 2026: oda ekranı (kod taraması, telefonda ölçülmedi)
+
+- **Her hediye bütün odayı çiziyordu** (başkasınınki de). Hediye kaydı ve kimin ne gönderdiği artık odanın hücrelerinde
+  (`lib/cell.ts`): üst çubuktaki ilk üç yalnız sıra değişince, oda kartı ve Katkı sıralaması yalnız açıkken çizilir. Üst
+  çubuğun ilk üçü ve Oda roketi sunucudan okunduğunda, değişen bir şey yoksa oda çizilmez. Üst çubuk listenin kendi
+  kopyasını tutar: açık Katkı sıralamasının okuması çubuktaki sırayı değiştiremez (yoksa çubukta, sessiz bir odada
+  dakikalarca, artık doğru olmayan bir sıra kalabiliyordu).
+- **Sohbet satırları:** biri girip çıkınca ya da birinin görünüşü okununca bütün satırlar yeniden çiziliyordu; artık
+  yalnız değişen satır. "@" geçmeyen satır odadaki adlara hiç bakmaz (200 kişilik odada 60 satırın ad işi 13 ms'den
+  0,1 ms'ye indi, bilgisayarda). Oda başka bir şey için çizilince sohbetin üç listesi çizilmez.
+- **Küçültülmüş oda giriş biriktiriyordu:** dönünce eski girişler ve Ejderha videosu oynuyor, hediye efektlerini
+  bekletiyordu; odadan çıktıktan sonra bile birinin giriş müziği çalabiliyordu. Artık yalnız oda ekrandayken
+  gösterilir; benim girişim de (odaya girdikten sonraki ilk saniyede küçültülürse sonraya kalmaz).
+- **Kişi kartı › Yönet › Mikrofonu kilitle** kart açıldığındaki koltuğu kilitliyordu; kişi bu arada başka mikrofona
+  geçtiyse yanlış (belki başkasının) koltuğu. Artık kişinin o an oturduğu mikrofon kilitlenir; mikrofonda değilse söylenir.
+- Kişi kartındaki giriş kutusunun hareketleri her çizimde yeniden kuruluyordu (37 animasyon); artık bir kez.
+
+Eski APK'lar etkilenmez (yalnız uygulama değişti; sunucu ve cevaplar aynı).
+
+### 5 Aralık 2026: anket, açık sohbet, arka plan okumaları ve Gelir (yeni APK)
+
+Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Eski APK'lar güncellenene kadar eskisi gibi çalışır.
+
+- **Odada anket açıkken bütün oda her saniye yeniden çiziliyordu** (müzikteki eski hatanın aynısı), odadaki her
+  telefonda, anket bitene kadar. Saniyeyi artık yalnız anket kartı sayıyor.
+- **Açık bir sohbet, hiçbir şey değişmese de 3 saniyede bir sunucudan okunuyor ve telefona yazılıyordu.** Sohbeti açık
+  300 kişi saniyede ~100 okuma demekti. Artık yeni mesaj, okundu, hediye, ödül ya da takip anlık hattan gelince hemen,
+  bunun dışında 30 saniyede bir okunur (hat koptuysa eskisi gibi 3 saniyede bir). Telefondaki kayıt yalnız bir şey
+  değişince yazılır; sunucu yavaşken aynı sohbet için okumalar birikip sonra birden gitmez.
+  Bunun için sunucu, bildirim göndermediği mesajları da (mesaj bildirimi kapalıysa ya da "Yalnızca samimi kişilerden
+  bildirim al" açıkken yakını olmayan biri yazdıysa) yeni uygulamanın anlık hattına söylüyor. **Telefona bildirim
+  düşmez**, bildirim kuralı (aşağıda, 18 Kasım kararı) aynı. Yan etkisi: açık uygulamada Mesajlar listesi bu mesajları
+  da hemen gösterir; önce bir dakikaya kadar gecikebiliyordu. Bedeli: hattan gelen her mesaj bakiyeyi ve Mesajlar
+  listesini de okutur (iki okuma); yabancılardan çok mesaj alan bir yayıncıda bu, mesaj başına iki okuma olurdu. Bu
+  yüzden mesaj yağarken bu ikisi en çok 5 saniyede bir okunur: ilk mesaj hemen, sonuncusu kaçmaz, açık sohbet kendi
+  mesajını yine hemen okur. Dakikada 30 mesaj alan biri bunları dakikada 12 kez kadar okur (önce yabancıların
+  mesajlarında dakikada bir, yakınlarınkinde her mesajda okunuyordu). Yük testiyle ölçülmedi.
+- **Kazanç, Rütbe, takipçi listesi ve oda davetleri mesaj sayısıyla daha sık okunuyordu.** "4 turda bir" okunuyorlardı ve
+  anlık hattan gelen her olay bir tur başlattığı için sık mesajlaşan biri bunları ~12 saniyede bir okuyordu (takipçi
+  listesi 500 kişiye kadar). Artık saate bağlı: ~4 dakikada bir (hat koptuysa 2), seviye düşüşleri 16 dakikada bir; her
+  birinin kendi olayı (takip, davet, elmas) onu yine hemen okutur. Takip yağdığında takipçi listesi en çok 10 saniyede
+  bir okunur. Boştaki telefon eskisinden fazla okumaz.
+- **Gelir, Yayıncı merkezi ve Coins Bank arka planda ve başka ekranın arkasındayken 30 saniyede bir okumaya devam
+  ediyordu.** Artık yalnız ekran öndeyken ve uygulama açıkken okur; aynı cevap ekranı yeniden çizdirmez; elmas değişince
+  kazanç iki kez okunmaz.
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.
@@ -356,7 +495,7 @@ Mesajlar'daki "Yalnızca samimi kişilerden bildirim al" seçeneği herkeste aç
 - **Sistemin başlattığı mesaja ödül (siz: karar, şartnamenin "canlıya almadan önce" maddesi):** bugün güvenli kural uygulanıyor: erkek adına gönderilen ücretsiz başlangıç hiç elmas üretmez; erkeğin sonraki gerçek (ücretli) mesajı normal kurala girer. Ayrı bir promosyon ödülü ve bütçesi yapılmadı.
 - **Kişi adına mesaj (mağaza):** ücretsiz başlangıç karşı tarafta "Otomatik sohbet başlangıcı", gönderende "Senin adına gönderilen…" diye yazıyor ve uygulama anlatmadan gitmiyor. Google Play incelemesinde sorulursa bu açıklama gösterilebilir.
 - **Panel sayfası (Claude, sonra):** Canlı ayarlar kendiliğinden görünüyor. Rapor (yayıncı ve ajans performansı, hazır cevap kullanımı, şüpheli ikililer, bildirim kayıtları) için sunucu uçları `PANEL_ROUTES`'ta hazır; panel deposunda sayfası ve `APP_ROUTES` izni yapılmadı.
-- **Yük:** eşleştirme dakikada bir, en çok 100 yayıncı ve 500 aday erkekle çalışır; ücretli mesaj başına bir satır daha yazılır. Yük testi bu sürümle tekrarlanmadı; canlı kullanıcı artınca `server/infra/loadtest/` ile denenmeli.
+- **Yük (5 Aralık 2026'da ölçüldü):** eşleştirme dakikada bir, en çok 100 yayıncı ve 500 aday erkekle çalışır; ücretli mesaj başına bir satır daha yazılır. Günde 55.000 kişilik bir denemede aday erkek araması her dakika veritabanının ~3 saniyesini alıyordu, artık ~0,2 saniye; ücretsiz başlangıç için kadınlar okuması ~0,5 saniye ([`YUK_TESTI.md`](YUK_TESTI.md) › Otomatik mesaj eşleştirmesi). Kullanıcı artınca `server/infra/loadtest/auto-chat-load.mjs` ile tekrar ölçülmeli.
 
 
 ## Global hediye (19 Kasım 2026, Güncelleme 7 madde 12)

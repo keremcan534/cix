@@ -4,11 +4,20 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PODIUM_MAX, contribAmount, demoBoard, emptyNote, placeOf, podiumLayout, pointsRule, rankScores, resetNote, totalsBy } from '@/lib/room-contrib';
+import { PODIUM_MAX, contribAmount, demoBoard, emptyNote, placeOf, podiumLayout, pointsRule, rankScores, resetNote, topThreeKey, totalsBy } from '@/lib/room-contrib';
 
 const PEOPLE = ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u9', 'u10', 'u11', 'u12'];
 
 describe('Katkı sıralaması', () => {
+  test('odanın üst çubuğu: ilk üç tek değer; sıralamayı değiştirmeyen hediye aynı değeri verir (oda yeniden çizilmez)', () => {
+    const sent = { a: 300, b: 900, c: 100, d: 50 };
+    assert.equal(topThreeKey(sent), 'b\na\nc');
+    // One more gift from the fourth: the three are the same, so the room's top bar has nothing new to draw.
+    assert.equal(topThreeKey({ ...sent, d: 60 }), topThreeKey(sent));
+    assert.equal(topThreeKey({ ...sent, d: 1_000 }), 'd\nb\na', 'dördüncü öne geçti');
+    assert.equal(topThreeKey({}), '', 'hediye yoksa kimse yok');
+  });
+
   test('en çok puan önde; eşitlikte önce gelen; 0 puan listede yok', () => {
     const rows = rankScores([
       ['a', 50],

@@ -158,6 +158,16 @@ function relNotices(b) {
           one(b.a, B, 'closed', 'İlişki teklifi kapandı', [`${B.name} kişisine gönderdiğin ilişki teklifi artık kabul edilemiyor ve kapandı.`, returned]),
           ...(b.a_taken ? [one(b.b, A, 'withdraw', 'İlişki teklifi geri çekildi', [`${A.name} sana gönderdiği ilişki teklifini geri çekti.`])] : []),
         ];
+      // Staff took back a wrong coin load whose coins it held (jeton.mjs): the sender didn't choose it and hears why;
+      // the other person hears only that it ended (the load is the sender's own business).
+      if (b.end_reason === 'staff')
+        return [
+          one(b.a, B, 'staff-withdraw', 'İlişki teklifi iptal edildi', [
+            `Hesabına yapılan yanlış bir jeton yüklemesi yönetim tarafından geri alındığı için ${B.name} kişisine gönderdiğin ilişki teklifi iptal edildi.`,
+            'Teklifin jetonları hesabına döndü; yanlış yüklemeden gelenler yüklemeyle birlikte geri alındı.',
+          ]),
+          one(b.b, A, 'withdraw', 'İlişki teklifi iptal edildi', [`${A.name} kişisinin sana gönderdiği ilişki teklifi iptal edildi.`]),
+        ];
       return [one(b.b, A, 'withdraw', 'İlişki teklifi geri çekildi', [`${A.name} sana gönderdiği ilişki teklifini geri çekti.`])];
     case 'ended': {
       if (b.end_reason === 'block') return [];
@@ -214,6 +224,15 @@ function statusNotices(b) {
             `Bir jeton satın alman iade edildiği için ${B.name} kişisine gönderdiğin ${k} bağı isteği iptal edildi.`,
             back > 0 ? `İade edilen satın almadan gelmeyen ${fmt(back)} jetonun hesabına döndü.` : 'İsteğin jetonları iade edilen satın almayla birlikte geri alındı.',
           ]),
+        ];
+      // Staff took back a wrong coin load whose coins it held (jeton.mjs): as for a relationship proposal above.
+      if (b.end_reason === 'staff')
+        return [
+          one(b.a, B, 'staff-withdraw', 'Bağ isteği iptal edildi', [
+            `Hesabına yapılan yanlış bir jeton yüklemesi yönetim tarafından geri alındığı için ${B.name} kişisine gönderdiğin ${k} bağı isteği iptal edildi.`,
+            'İsteğin jetonları hesabına döndü; yanlış yüklemeden gelenler yüklemeyle birlikte geri alındı.',
+          ]),
+          one(b.b, A, 'withdraw', 'Bağ isteği iptal edildi', [`${A.name} kişisinin sana gönderdiği ${k} bağı isteği iptal edildi.`]),
         ];
       return [one(b.b, A, 'withdraw', 'Bağ isteği geri çekildi', [`${A.name} sana gönderdiği ${k} bağı isteğini geri çekti.`])];
     case 'ended': {

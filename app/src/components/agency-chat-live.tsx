@@ -3,8 +3,8 @@
 // streamers, its owner and its staff get in (the server decides); everyone else sees the closed note.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Pressable, ScrollView, View, type ListRenderItem } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmojiText } from '@/components/ReactionArt';
@@ -25,7 +25,7 @@ const openProfile = (id: string) => (id === myServerId() ? router.push('/(tabs)/
 
 export function LiveAgencyChat() {
   const styles = useStyles();
-  const { colors, semantic } = useTheme();
+  const { colors } = useTheme();
   const params = useLocalSearchParams<{ id?: string }>();
   const [groups, setGroups] = useState<ac.AgencyGroup[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -72,8 +72,9 @@ export function LiveAgencyChat() {
       ac.chat(gid, last.current).then(
         (m) => {
           if (!on) return;
+          // The newest line read, never my own send: lines others wrote just before it have lower ids and come next.
           if (m.length) last.current = m[m.length - 1].id;
-          setMsgs((cur) => [...(cur ?? []), ...m.filter((x) => !(cur ?? []).some((c) => c.id === x.id))]);
+          setMsgs((cur) => ac.mergeMessages(cur ?? [], m));
         },
         // Out of the agency while the chat was open.
         (e) => on && e?.status === 403 && setClosed(true),
@@ -105,6 +106,9 @@ export function LiveAgencyChat() {
 
   const sorted = useMemo(() => (members ? [...members].sort(ac.byPresence) : []), [members]);
   const onlineCount = sorted.filter((m) => m.online === true || m.room).length;
+  // Stable, so a keystroke or a read that brought nothing redraws no row (the rows are memo).
+  const renderMember = useCallback<ListRenderItem<ac.AgencyChatMember>>(({ item }) => <MemberRow m={item} me={me} />, [me]);
+  const renderMessage = useCallback<ListRenderItem<ac.AgencyChatMessage>>(({ item }) => <MessageRow m={item} mine={item.author.id === me} />, [me]);
 
   const send = async () => {
     const t = draft.trim();
@@ -113,7 +117,7 @@ export function LiveAgencyChat() {
     try {
       const m = await ac.say(gid, t);
       setDraft('');
-      setMsgs((cur) => (cur?.some((c) => c.id === m.id) ? cur : [...(cur ?? []), m]));
+      setMsgs((cur) => ac.mergeMessages(cur ?? [], [m]));
     } catch (e) {
       showAlert('Gönderilemedi', message(e));
     } finally {
@@ -176,34 +180,7 @@ export function LiveAgencyChat() {
                 ) : undefined
               }
               ListEmptyComponent={<Text style={[styles.dim, styles.center]}>{members ? 'Bu grupta henüz kimse yok.' : 'Yükleniyor…'}</Text>}
-              renderItem={({ item: m }) => {
-                const on = m.online === true || !!m.room;
-                return (
-                  // The row opens the profile and "Git" the room: two buttons side by side, never one inside the other.
-                  <View style={styles.member}>
-                    <Pressable style={styles.memberMain} onPress={() => openProfile(m.id)} accessibilityRole="button" accessibilityLabel={`${m.name}, ${ac.ROLE_LABEL[m.role]}, ${ac.memberStatus(m)}`}>
-                    <Avatar uri={m.avatarUrl ?? undefined} name={m.name} size={44} online={on} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <View style={styles.nameRow}>
-                        <Text style={[styles.name, { flexShrink: 1 }]} numberOfLines={1}>
-                          {m.name}
-                          {m.id === me ? ' (sen)' : ''}
-                        </Text>
-                        {m.role !== 'streamer' && <Text style={styles.role}>{ac.ROLE_LABEL[m.role]}</Text>}
-                      </View>
-                      <Text style={[styles.dim, on && { color: semantic.success }]} numberOfLines={1}>
-                        {ac.memberStatus(m)}
-                      </Text>
-                    </View>
-                    </Pressable>
-                    {m.room && m.id !== me && (
-                      <Pressable style={[styles.pill, { backgroundColor: colors.primary }]} onPress={() => (rememberUser({ id: m.id, name: m.name, avatarUrl: m.avatarUrl }), router.push(followRoute(m.room!.id, m.id)))} accessibilityRole="button" accessibilityLabel={`${m.name} odasına git`}>
-                        <Text style={styles.pillText}>Git</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                );
-              }}
+              renderItem={renderMember}
             />
           ) : (
             <KeyboardAvoid style={{ flex: 1 }}>
@@ -214,23 +191,7 @@ export function LiveAgencyChat() {
                 contentContainerStyle={{ padding: 12, gap: 8, flexGrow: 1 }}
                 onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
                 ListEmptyComponent={<Text style={[styles.dim, styles.center]}>{msgs ? 'Henüz mesaj yok. İlk merhabayı sen yaz.' : 'Yükleniyor…'}</Text>}
-                renderItem={({ item: m }) => {
-                  const mine = m.author.id === me;
-                  return (
-                    <View style={[styles.msgRow, mine && { flexDirection: 'row-reverse' }]}>
-                      {!mine && (
-                        <Pressable onPress={() => openProfile(m.author.id)} accessibilityLabel={`${m.author.name} profili`}>
-                          <Avatar uri={m.author.avatarUrl ?? undefined} name={m.author.name} size={32} />
-                        </Pressable>
-                      )}
-                      <View style={[styles.bubble, { backgroundColor: mine ? colors.primary : colors.card }]}>
-                        {!mine && <Text style={styles.author}>{m.author.name}</Text>}
-                        <EmojiText text={m.text} style={[styles.msgText, mine && { color: '#fff' }]} />
-                        <RoomShareChip text={m.text} mine={mine} />
-                      </View>
-                    </View>
-                  );
-                }}
+                renderItem={renderMessage}
               />
               <View style={styles.composer}>
                 <TextInput value={draft} onChangeText={setDraft} placeholder="Ajansına yaz" placeholderTextColor={colors.textDim} style={[styles.input, { flex: 1 }]} maxLength={500} onSubmitEditing={send} returnKeyType="send" />
@@ -245,6 +206,57 @@ export function LiveAgencyChat() {
     </SafeAreaView>
   );
 }
+
+/** One member: the row opens the profile and "Git" the room, two buttons side by side, never one inside the other. */
+const MemberRow = memo(function MemberRow({ m, me }: { m: ac.AgencyChatMember; me: string | null }) {
+  const styles = useStyles();
+  const { colors, semantic } = useTheme();
+  const on = m.online === true || !!m.room;
+  return (
+    <View style={styles.member}>
+      <Pressable style={styles.memberMain} onPress={() => openProfile(m.id)} accessibilityRole="button" accessibilityLabel={`${m.name}, ${ac.ROLE_LABEL[m.role]}, ${ac.memberStatus(m)}`}>
+        <Avatar uri={m.avatarUrl ?? undefined} name={m.name} size={44} online={on} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={styles.nameRow}>
+            <Text style={[styles.name, { flexShrink: 1 }]} numberOfLines={1}>
+              {m.name}
+              {m.id === me ? ' (sen)' : ''}
+            </Text>
+            {m.role !== 'streamer' && <Text style={styles.role}>{ac.ROLE_LABEL[m.role]}</Text>}
+          </View>
+          <Text style={[styles.dim, on && { color: semantic.success }]} numberOfLines={1}>
+            {ac.memberStatus(m)}
+          </Text>
+        </View>
+      </Pressable>
+      {m.room && m.id !== me && (
+        <Pressable style={[styles.pill, { backgroundColor: colors.primary }]} onPress={() => (rememberUser({ id: m.id, name: m.name, avatarUrl: m.avatarUrl }), router.push(followRoute(m.room!.id, m.id)))} accessibilityRole="button" accessibilityLabel={`${m.name} odasına git`}>
+          <Text style={styles.pillText}>Git</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+});
+
+/** One chat line. Memo: a line already shown keeps its object (mergeMessages), so it is drawn once. */
+const MessageRow = memo(function MessageRow({ m, mine }: { m: ac.AgencyChatMessage; mine: boolean }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.msgRow, mine && { flexDirection: 'row-reverse' }]}>
+      {!mine && (
+        <Pressable onPress={() => openProfile(m.author.id)} accessibilityLabel={`${m.author.name} profili`}>
+          <Avatar uri={m.author.avatarUrl ?? undefined} name={m.author.name} size={32} />
+        </Pressable>
+      )}
+      <View style={[styles.bubble, { backgroundColor: mine ? colors.primary : colors.card }]}>
+        {!mine && <Text style={styles.author}>{m.author.name}</Text>}
+        <EmojiText text={m.text} style={[styles.msgText, mine && { color: '#fff' }]} />
+        <RoomShareChip text={m.text} mine={mine} />
+      </View>
+    </View>
+  );
+});
 
 const useStyles = makeStyles(({ colors }) => ({
   safe: { flex: 1, backgroundColor: colors.bg },

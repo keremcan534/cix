@@ -5,7 +5,7 @@
 // Sign-in: a random device key is created once and kept on the device; the server knows only its hash. The
 // session it returns is kept too, so the app stays signed in. Phone sign-in (otpStart / otpVerify) keeps the
 // device's development account and wallet when it is used for the first time. Google sign-in (googleSignIn,
-// lib/live/account) and e-mail sign-in (emailStart / emailVerify) do the same; after any of them, an ended
+// lib/live/account), Apple sign-in on the iPhone (appleSignIn) and e-mail sign-in (emailStart / emailVerify) do the same; after any of them, an ended
 // session asks the person to sign in again instead of using the device key.
 //
 // Sanctions (server/api/sanctions.mjs, lib/sanctions): every sign-in sends this phone's device signals
@@ -39,7 +39,7 @@ export type ServerLedgerRow = { id: number; currency: 'coin' | 'diamond'; amount
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
 const DEVICE_KEY = 'similarclub:device-key';
 const SESSION_KEY = 'similarclub:api-session';
-/** How this device signed in: 'google', 'email' or 'phone' (none for the development account). */
+/** How this device signed in: 'google', 'apple', 'email' or 'phone' (none for the development account). */
 const PROVIDER_KEY = 'similarclub:sign-in';
 
 export const apiEnabled = () => !!BASE;
@@ -75,8 +75,10 @@ export type ErrorData = {
   /** Canlı ayarlar, 409 stale: the settings version now; 409 confirm_needed: the preview to confirm. */
   v?: number;
   preview?: LivePreviewLine[];
-  /** 409 device_has_account: how the account already on this phone signs in ('email' | 'google' | 'phone'). */
+  /** 409 device_has_account: how the account already on this phone signs in ('email' | 'google' | 'apple' | 'phone'). */
   method?: string;
+  /** 409 price_changed: the price now (check before use: movedPrice). */
+  price?: unknown;
 };
 // Plain fields, not constructor parameter properties: Node's type stripping (the unit tests) can't run those.
 export class ApiError extends Error {
@@ -87,6 +89,15 @@ export class ApiError extends Error {
     this.status = status;
     this.data = data;
   }
+}
+/**
+ * The price now when the server refused a price this screen showed (409 price_changed: nothing was taken), else
+ * undefined (another refusal, or a malformed answer).
+ */
+export function movedPrice(e: unknown): number | undefined {
+  if (!(e instanceof ApiError) || e.status !== 409 || e.data.code !== 'price_changed') return undefined;
+  const p = e.data.price;
+  return typeof p === 'number' && Number.isSafeInteger(p) && p >= 0 ? p : undefined;
 }
 export type Block = { code: 'account_banned' | 'device_banned'; sanction: SanctionView; serverNow: string; appealSession: string | null };
 let blockListener: (b: Block) => void = () => {};
@@ -100,8 +111,8 @@ export class SignInAgain extends ApiError {
 }
 const provider = () => AsyncStorage.getItem(PROVIDER_KEY);
 const viaGoogle = async () => (await provider()) === 'google';
-/** Signed in with an account of its own (Google, e-mail, phone), not this device's key. */
-const viaAccount = async () => ['google', 'email', 'phone'].includes((await provider()) ?? '');
+/** Signed in with an account of its own (Google, Apple, e-mail, phone), not this device's key. */
+const viaAccount = async () => ['google', 'apple', 'email', 'phone'].includes((await provider()) ?? '');
 /**
  * The server refused this device's sign-in (POST /api/auth/dev) because it is off there (a launch server without
  * ALLOW_DEV_AUTH): 403 dev_auth_off, or a 403 without a ban code from an older server. Not a ban (that has its code).
@@ -252,9 +263,10 @@ export async function retrySignIn(): Promise<boolean> {
 /** Any route of the API with this session (the agency panels go through lib/agency-net). */
 export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: object) => call<T>(method, path, body);
 
-/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift) and my
- *  family chat's changes (lineFamily; the chat screen reads it again). */
-const LIVE_LINE = '/api/live?global=1&family=1';
+/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift), my
+ *  family chat's changes (lineFamily; the chat screen reads it again) and every message to me, also those that send no
+ *  push (lineMessage; an open chat reads on it, lib/live/messages). */
+const LIVE_LINE = '/api/live?global=1&family=1&dm=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
  * Null when there is no server or no session yet. Not compressed, so each event comes through as it is written.
@@ -440,9 +452,26 @@ export async function googleSignIn(idToken: string, device?: string) {
   await AsyncStorage.setItem(PROVIDER_KEY, 'google');
   return { user: r.user, isNew: r.isNew };
 }
+/**
+ * Apple sign-in (iPhone): Apple's identity token and the nonce whose hash it carries open a session. `name` is the
+ * name Apple gave on the first sign-in (later ones have none); the server uses it only for a new account.
+ */
+export async function appleSignIn(idToken: string, nonce: string, name: string, device?: string) {
+  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/apple', {
+    idToken,
+    nonce,
+    ...(name ? { name } : {}),
+    deviceKey: await deviceKey(),
+    deviceInfo: await myDevice(),
+    device,
+  });
+  await keepSession(r.session);
+  await AsyncStorage.setItem(PROVIDER_KEY, 'apple');
+  return { user: r.user, isNew: r.isNew };
+}
 /** True after a Google sign-in on this device. */
 export const signedInWithGoogle = viaGoogle;
-/** True after a Google, e-mail or phone sign-in on this device (not the development account). */
+/** True after a Google, Apple, e-mail or phone sign-in on this device (not the development account). */
 export const signedInWithAccount = viaAccount;
 /** This phone already has its account: the device key stays after "Çıkış yap" and goes only when the account is deleted. */
 export const hasDeviceAccount = async () => !!(await AsyncStorage.getItem(DEVICE_KEY));
@@ -1102,8 +1131,21 @@ export const relationshipCollection = () => call<Record<string, unknown>>('GET',
 /** Faz 5: which of these (seated) people are couples showing the mic link (server ids). */
 export const relationshipPairs = (users: string[]) => call<{ pairs?: unknown }>('GET', `/api/relationships/pairs?users=${users.map(encodeURIComponent).join(',')}`);
 
-export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean } = {}) =>
-  call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', { to, text, ref, ...(image && { image }), ...(event && { event }), ...(opts.replyTo && { replyTo: opts.replyTo }), ...(opts.paid && { paid: true }) }).then((r) => r.message);
+/**
+ * `opts.price`: what a message costs me as the chat shows it (0 too: free, or not read yet). When it would be paid at
+ * another price, the server refuses it (409 price_changed, movedPrice) and takes nothing.
+ */
+export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean; price?: number } = {}) =>
+  call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', {
+    to,
+    text,
+    ref,
+    ...(image && { image }),
+    ...(event && { event }),
+    ...(opts.replyTo && { replyTo: opts.replyTo }),
+    ...(opts.paid && { paid: true }),
+    ...(opts.price !== undefined && { price: opts.price }),
+  }).then((r) => r.message);
 /** Takes my message back (within 2 minutes; never one that carried money): POST /api/messages/unsend. */
 export const unsendDm = (id: number) => call<{ message: DirectMessage }>('POST', '/api/messages/unsend', { id }).then((r) => r.message);
 /** Opens a paid photo at the price its card showed: POST /api/messages/open (the coins become her diamonds). */

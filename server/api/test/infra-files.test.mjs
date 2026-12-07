@@ -56,6 +56,16 @@ describe('compose.yaml', () => {
     has(svc.livekit, /LIVEKIT_KEYS: \$\{LIVEKIT_KEYS\}/);
     has(svc.caddy, /DOMAIN: \$\{DOMAIN/);
   });
+
+  it("keeps the API's small pictures on a volume the image gives to the API's user, so a deploy doesn't empty them", () => {
+    const dir = /THUMBS_DIR: (\S+)/.exec(svc.api)?.[1];
+    assert.ok(dir, 'THUMBS_DIR');
+    assert.ok(svc.api.includes(`'thumbs:${dir}'`), 'thumbs volume');
+    has(read('server/infra/compose.yaml'), /^ {2}thumbs:$/m);
+    const docker = read('server/api/Dockerfile');
+    const own = docker.indexOf(`chown node:node ${dir}`);
+    assert.ok(own > 0 && own < docker.indexOf('USER node'), `${dir}: made and given to node before USER node`);
+  });
 });
 
 describe('Server workflow', () => {

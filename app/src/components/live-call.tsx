@@ -2,6 +2,8 @@
 // (lib/live/one-on-one); this screen shows it. Opened by the caller from a chat or a profile (it starts the call),
 // or by the person called from the incoming call card (`call` is the call's id, `answer=1` answers it at once).
 // Opened by a link from outside the app (`dis=1`, lib/call-link): it shows the person first and calls on "Ara".
+// The call goes with the price per minute the caller was shown (`price`, from the question before a paid call; the
+// "Ara" screen's own), so a price that moved since rings nothing: the screen says the new one and offers it.
 // Going back makes the call small and it goes on (components/call-mini, lib/live/call-session, which also join and leave
 // its voice and video); only the red button ends it.
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -17,7 +19,7 @@ import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
 import { userById } from '@/data/mock';
-import { askFirstLine } from '@/lib/call-link';
+import { askFirstLine, myMinutePrice, priceParam } from '@/lib/call-link';
 import { callGifts } from '@/lib/call-gifts';
 import { toServer } from '@/lib/live';
 import { answerCall, currentCall, dismissCall, endText, hangUp, isOpen, loadPair, MODE_NAME, otherId, refreshCall, refusal, startCall, useCall, type CallMode, type CallView, type Pair } from '@/lib/live/one-on-one';
@@ -32,7 +34,7 @@ export function LiveCall() {
 }
 
 function CallOf() {
-  const { id, mode, call: callArg, answer, dis } = useLocalSearchParams<{ id: string; mode?: 'sesli' | 'goruntulu'; call?: string; answer?: string; dis?: string }>();
+  const { id, mode, call: callArg, answer, dis, price: priceArg } = useLocalSearchParams<{ id: string; mode?: 'sesli' | 'goruntulu'; call?: string; answer?: string; dis?: string; price?: string }>();
   const peer = userById(id);
   // A link from outside the app never picks up or answers a call, and calls only once "Ara" is tapped (voice unless
   // it says video).
@@ -40,13 +42,18 @@ function CallOf() {
   const callParam = outside ? undefined : callArg;
   const callMode: CallMode = mode === 'sesli' ? 'voice' : mode === 'goruntulu' || !outside ? 'video' : 'voice';
   const [asked, setAsked] = useState(!outside);
+  // The price per minute the caller was shown: the question's (in-app), the "Ara" screen's (a link). None: none sent.
+  const [shown, setShown] = useState<number | undefined>(() => (outside ? undefined : priceParam(priceArg)));
   const current = useCall();
   const [mine, setMine] = useState<number | null>(callParam ? Number(callParam) : null);
-  const [refused, setRefused] = useState<{ text: string; coins: boolean } | null>(null);
+  const [refused, setRefused] = useState<{ text: string; coins: boolean; price?: number } | null>(null);
   // The last state of my call, kept when the store moves on (another call rings after this one ended).
   const [kept, setKept] = useState<CallView | null>(null);
   if (current && current.id === mine && current !== kept) setKept(current);
   const call = mine && kept?.id === mine ? kept : null;
+  // "İptal" pressed while the call was still being placed (no answer yet): it is cancelled once it exists, instead of
+  // ringing on, small. Going back without İptal still makes it small, as with any call of mine.
+  const cancelled = useRef(false);
 
   // Start the call, or pick up the one this screen was opened for.
   useEffect(() => {
@@ -73,7 +80,8 @@ function CallOf() {
         }
         const to = toServer(id);
         if (!to) throw new Error('Bu kişi aranamaz');
-        const c = await startCall(to, callMode);
+        const c = await startCall(to, callMode, shown, () => cancelled.current);
+        if (!c) return;
         holdCall({ id: c.id, peer: id });
         if (!off) setMine(c.id);
       } catch (e) {
@@ -101,8 +109,9 @@ function CallOf() {
   );
 
   const end = () => {
-    if (call && isOpen(call)) void hangUp(call.id).catch(() => {});
-    else close();
+    if (call && isOpen(call)) return void hangUp(call.id).catch(() => {});
+    if (!mine) cancelled.current = true;
+    close();
   };
   const close = () => {
     if (mine) {
@@ -112,18 +121,35 @@ function CallOf() {
     goBack();
   };
 
-  // "Tekrar ara": the same screen, a new call.
+  // "Tekrar ara": the same screen, a new call, at the price the last one had for me.
   const again = () => {
     if (mine) {
       dismissCall(mine);
       releaseCall(mine);
     }
-    router.replace({ pathname: '/arama/[id]', params: { id, mode: (call?.mode ?? callMode) === 'voice' ? 'sesli' : 'goruntulu', again: String(Date.now()) } });
+    const last = call ? { price: String(call.iPay && call.price > 0 ? call.price : 0) } : {};
+    router.replace({ pathname: '/arama/[id]', params: { id, mode: (call?.mode ?? callMode) === 'voice' ? 'sesli' : 'goruntulu', again: String(Date.now()), ...last } });
   };
+  // The price moved since it was shown (nothing rang): a call at the price now, which the refusal just said.
+  const atPrice = (price: number) =>
+    router.replace({ pathname: '/arama/[id]', params: { id, mode: callMode === 'voice' ? 'sesli' : 'goruntulu', again: String(Date.now()), price: String(price) } });
 
-  if (!asked) return <AskFirst id={id} name={peer.name} avatar={peer.avatar} mode={callMode} onCall={() => setAsked(true)} />;
+  if (!asked)
+    return (
+      <AskFirst
+        id={id}
+        name={peer.name}
+        avatar={peer.avatar}
+        mode={callMode}
+        onCall={(price) => {
+          setShown(price);
+          setAsked(true);
+        }}
+      />
+    );
 
   if (refused) {
+    const moved = refused.price;
     return (
       <CallEnd
         name={peer.name}
@@ -134,7 +160,13 @@ function CallOf() {
         video={callMode === 'video'}
         onClose={() => goBack()}
         onMessage={() => router.replace({ pathname: '/sohbet/[id]', params: { id } })}
-        action={refused.coins ? { label: 'Jeton yükle', onPress: () => router.replace('/cuzdan') } : undefined}
+        action={
+          refused.coins
+            ? { label: 'Jeton yükle', onPress: () => router.replace('/cuzdan') }
+            : moved !== undefined
+              ? { label: `Ara · dakikası ${moved.toLocaleString('tr-TR')} jeton`, onPress: () => atPrice(moved) }
+              : undefined
+        }
       />
     );
   }
@@ -167,7 +199,7 @@ function CallOf() {
 }
 
 /** A call a link from outside asked for: the person, what the call costs, and "Ara" (nothing rings before it). */
-function AskFirst({ id, name, avatar, mode, onCall }: { id: string; name: string; avatar: string; mode: CallMode; onCall: () => void }) {
+function AskFirst({ id, name, avatar, mode, onCall }: { id: string; name: string; avatar: string; mode: CallMode; onCall: (price: number) => void }) {
   const [pair, setPair] = useState<Pair | null>(null);
   useEffect(() => {
     const to = toServer(id);
@@ -189,7 +221,8 @@ function AskFirst({ id, name, avatar, mode, onCall }: { id: string; name: string
         <Text style={callStyles.sub}>{MODE_NAME[mode]} arama</Text>
         <Text style={callStyles.note}>{line.text}</Text>
         <View style={styles.row}>
-          {line.open && <Button title="Ara" onPress={onCall} />}
+          {/* With the price this line shows (0 before the pair is read: a paid call is refused with its price). */}
+          {line.open && <Button title="Ara" onPress={() => onCall(myMinutePrice(pair, mode))} />}
           <Button title="Vazgeç" variant="tonal" onPress={() => goBack()} />
         </View>
       </View>

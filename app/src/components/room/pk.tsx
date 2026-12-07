@@ -4,7 +4,7 @@
 // (components/room/pk-premium): purple, gold, pink against blue; every score in its short form (lib/compact).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +20,7 @@ import { sheetClosed } from '@/lib/closed-sheet';
 import { IS_DEMO } from '@/lib/build';
 import { compact } from '@/lib/compact';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
+import { PK_STATUS_LABEL as STATUS_LABEL, clockText, pillClock, pkTicking, plainClock, useClockNow } from '@/lib/pk-clock';
 import { liveMode } from '@/lib/live';
 import { cancelLivePk, endLiveCrossPk, inviteLiveCrossPk, startLivePk, useCrossPkRooms, type IncomingCrossPk } from '@/lib/live/pk';
 import {
@@ -52,36 +53,13 @@ import { SCRIM, colors, semantic } from '@/theme';
 import { Photo } from '@/components/photo';
 
 export const nameOf = (uid: string) => (uid === 'me' ? 'Sen' : userById(uid).name);
-const mmss = (ms: number) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return `${h ? `${h}:` : ''}${String(m).padStart(h ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
-};
-/** Display-only clock; the end time itself comes from the server. */
-export function useNow(active: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(t);
-  }, [active]);
-  return now;
-}
-const STATUS_LABEL: Record<PkSession['status'], string> = { invite: 'Davet bekleniyor', prep: 'Hazırlanıyor', active: 'Aktif', done: 'Tamamlandı', cancelled: 'İptal edildi' };
-/** Timer text; at 0:00 the client waits for the server's result instead of deciding anything itself. */
-export function clockText(pk: PkSession, now: number) {
-  if (pk.status === 'invite') return `📨 ${mmss((pk.inviteExpiresAt ?? now) - now)}`;
-  if (pk.status === 'prep') return `⏳ ${mmss((pk.startAt ?? now) - now)}`;
-  if (pk.status === 'active') return (pk.endAt ?? now) - now > 0 ? `⏱ ${mmss((pk.endAt ?? now) - now)}` : 'Sonuç bekleniyor…';
-  return STATUS_LABEL[pk.status];
-}
-/** The clock without its emoji, for the stopwatch pills. */
-function plainClock(pk: PkSession, now: number) {
-  if (pk.status === 'invite') return mmss((pk.inviteExpiresAt ?? now) - now);
-  if (pk.status === 'prep') return `Başlıyor ${mmss((pk.startAt ?? now) - now)}`;
-  if (pk.status === 'active') return (pk.endAt ?? now) - now > 0 ? mmss((pk.endAt ?? now) - now) : 'Sonuç bekleniyor…';
-  return STATUS_LABEL[pk.status];
+/**
+ * The PK's stopwatch pill. The clock (display only; the end time itself comes from the server) lives here, so only
+ * this pill draws as the seconds pass, not the arena, board or card around it (lib/pk-clock).
+ */
+function PkTimer({ pk }: { pk: PkSession }) {
+  const now = useClockNow(plainClock, pk, pkTicking(pk));
+  return <TimerPill text={plainClock(pk, now)} />;
 }
 
 // --- Setup ---------------------------------------------------------------------------------------
@@ -435,35 +413,34 @@ function TeamPreview({ red, blue, names, colors: c }: { red: string[]; blue: str
 // --- Live boards ----------------------------------------------------------------------------------
 const teamLabel = (pk: PkSession, t: PkTeam, viewerRoomId: string) => (pk.kind === 'cross' ? (t.roomId === viewerRoomId ? `${roomTitle(t.roomId)} (biz)` : roomTitle(t.roomId)) : t.name);
 
-/** The pill's clock: the countdown before it starts, the time left, then a short "result coming". */
-function pillClock(pk: Pick<PkSession, 'status' | 'startAt' | 'endAt'>, now: number) {
-  if (pk.status === 'prep') return `⏳ ${mmss((pk.startAt ?? now) - now)}`;
-  if (pk.status === 'active') return (pk.endAt ?? now) - now > 0 ? mmss((pk.endAt ?? now) - now) : 'Sonuç…';
-  return STATUS_LABEL[pk.status];
-}
-
 /**
  * Normal PK: a small "PK 47:16" pill in the room's header instead of a row over the mics, so the stage keeps its
  * height (the points are under the names). A tap opens the ranking; the staff can cancel there.
  */
 export function SoloPkPill({ pk, canManage }: { pk: PkSession; canManage: boolean }) {
-  const now = useNow(pk.status !== 'done' && pk.status !== 'cancelled');
   const [open, setOpen] = useState(false);
   return (
     <>
-      {/* Little reach upwards: the room's title (its card) is right above. */}
-      <Pressable onPress={() => setOpen(true)} hitSlop={{ top: 3, bottom: 8, left: 8, right: 8 }} style={st.pillAt} accessibilityRole="button" accessibilityLabel={`Normal PK, ${clockText(pk, now)}. Sıralamayı aç`}>
-        <LinearGradient colors={['#FF5FA2', '#B81F66']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={st.pill}>
-          <View style={st.pillMark}>
-            <Text style={st.pillMarkText}>PK</Text>
-          </View>
-          <Text style={st.pillClock} numberOfLines={1}>
-            {pillClock(pk, now)}
-          </Text>
-        </LinearGradient>
-      </Pressable>
+      <SoloPillButton pk={pk} onPress={() => setOpen(true)} />
       <PkDetail pk={pk} open={open} onClose={() => setOpen(false)} viewerRoomId={pk.roomId} canManage={canManage} />
     </>
+  );
+}
+/** The pill itself, with its clock: only it draws as the seconds pass (the closed card beside it doesn't). */
+function SoloPillButton({ pk, onPress }: { pk: PkSession; onPress: () => void }) {
+  const now = useClockNow(pillClock, pk, pkTicking(pk));
+  return (
+    // Little reach upwards: the room's title (its card) is right above.
+    <Pressable onPress={onPress} hitSlop={{ top: 3, bottom: 8, left: 8, right: 8 }} style={st.pillAt} accessibilityRole="button" accessibilityLabel={`Normal PK, ${clockText(pk, now)}. Sıralamayı aç`}>
+      <LinearGradient colors={['#FF5FA2', '#B81F66']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={st.pill}>
+        <View style={st.pillMark}>
+          <Text style={st.pillMarkText}>PK</Text>
+        </View>
+        <Text style={st.pillClock} numberOfLines={1}>
+          {pillClock(pk, now)}
+        </Text>
+      </LinearGradient>
+    </Pressable>
   );
 }
 
@@ -510,7 +487,6 @@ function Versus({ pk, left, right, banners }: { pk: PkSession; left: string; rig
 
 /** Cross-room PK: two rooms, one shared score and timer. */
 export function PkBoard({ pk, viewerRoomId, canManage }: { pk: PkSession; viewerRoomId: string; canManage: boolean }) {
-  const now = useNow(pk.status !== 'done' && pk.status !== 'cancelled');
   const [open, setOpen] = useState(false);
   const [red, blue] = pk.teams;
   return (
@@ -520,7 +496,7 @@ export function PkBoard({ pk, viewerRoomId, canManage }: { pk: PkSession; viewer
           <Text style={st.boardKind} numberOfLines={1}>
             Odalar arası PK
           </Text>
-          <TimerPill text={plainClock(pk, now)} />
+          <PkTimer pk={pk} />
         </View>
         <Versus pk={pk} left={teamLabel(pk, red, viewerRoomId)} right={teamLabel(pk, blue, viewerRoomId)} banners={false} />
         <View style={st.boardBottom}>
@@ -570,7 +546,6 @@ export function TeamArena({
   renderSeat: (index: number, slot: ArenaSlot) => ReactNode;
   canManage: boolean;
 }) {
-  const now = useNow(pk.status !== 'done' && pk.status !== 'cancelled');
   const [open, setOpen] = useState(false);
   // Inner width of one half: screen − arena margins (16) − arena padding+rim (13) − gap (8), halved, − half padding+border (6).
   const inner = Math.max(110, (width - 37) / 2 - 6);
@@ -592,7 +567,7 @@ export function TeamArena({
                   · {STATUS_LABEL[pk.status]}
                 </Text>
               </View>
-              <TimerPill text={plainClock(pk, now)} />
+              <PkTimer pk={pk} />
             </View>
             <Versus pk={pk} left={pk.teams[0].name} right={pk.teams[1].name} banners />
           </Pressable>
@@ -707,7 +682,6 @@ function PodiumPlace({ uid, points, rank, face }: { uid: string; points: number;
  * with their scores, members and supporters; managers can cancel.
  */
 export function PkDetail({ pk, open, onClose, viewerRoomId, canManage }: { pk: PkSession; open: boolean; onClose: () => void; viewerRoomId: string; canManage: boolean }) {
-  const now = useNow(open && pk.status !== 'done' && pk.status !== 'cancelled');
   const ranking = pk.mode === 'solo' ? liveRanking(pk) : [];
   const ranks = ranking.map((x) => ranking.findIndex((y) => y.points === x.points) + 1);
   const podium = [1, 0, 2].filter((i) => ranking[i]);
@@ -727,7 +701,8 @@ export function PkDetail({ pk, open, onClose, viewerRoomId, canManage }: { pk: P
                   <View style={{ marginTop: -14 }}>
                     <Ribbon title="PK" sub={`${modeLabel(pk)} · ${STATUS_LABEL[pk.status]}`} size={26} />
                   </View>
-                  <TimerPill text={plainClock(pk, now)} />
+                  {/* Inside the Modal: it ticks only while the card is open. */}
+                  <PkTimer pk={pk} />
                 </View>
                 {pk.kind === 'cross' && pk.opponentRoomId && <OpponentRow roomId={pk.teams.find((t) => t.roomId !== viewerRoomId)!.roomId} />}
                 {pk.mode === 'solo' ? (
@@ -844,12 +819,14 @@ export function PkDetail({ pk, open, onClose, viewerRoomId, canManage }: { pk: P
   );
 }
 
+/** The invite's seconds left to answer, as its clock's text. */
+const secondsLeft = (expiresAt: number, now: number) => String(Math.max(0, Math.ceil((expiresAt - now) / 1000)));
 /**
  * Odalar arası PK invite to this room, for its owner and admins (live mode): who invites, how long, the time left to
  * answer. Gone when the time is up (the server then refuses an answer anyway).
  */
 export function CrossPkInvitePrompt({ invite, busy, top, onAnswer }: { invite: IncomingCrossPk; busy: boolean; /** Under the mics: the room's place for a question (live-room `promptTop`). */ top: number; onAnswer: (accept: boolean) => void }) {
-  const now = useNow(true);
+  const now = useClockNow(secondsLeft, invite.expiresAt, true);
   const left = Math.max(0, Math.ceil((invite.expiresAt - now) / 1000));
   const from = roomById(invite.fromRoomId);
   if (left <= 0) return null;

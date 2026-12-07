@@ -23,7 +23,6 @@ import {
   MIC_COUNT_OPTIONS,
   ROOM_THEMES,
   ROOM_TYPES,
-  ROOM_XP_THRESHOLDS,
   adminCapacity,
   roomIdText,
   roomThemeInfo,
@@ -32,10 +31,13 @@ import {
 } from '@/data/catalog';
 import { serverRoomCode, userById } from '@/data/mock';
 import { RULES, pct } from '@/data/rules';
+import { useCell, type ReadCell } from '@/lib/cell';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel } from '@/lib/live/catalog-live';
 import { roomLevelProgress } from '@/lib/room-level-perks';
+import { roomTableOf } from '@/lib/levels-live-core';
+import { useLevels } from '@/lib/live/levels-live';
 import { CONTACT_TITLE, contactRefusal, refusalTitle } from '@/lib/contact-filter';
 import * as api from '@/lib/api';
 import type { ServerOwnerStats } from '@/lib/api';
@@ -55,6 +57,18 @@ import { SCRIM, colors, edge } from '@/theme';
 import { Photo } from '@/components/photo';
 
 export type GiftLogRow = { id: string; from: string; to: string; emoji: string; name: string; count: number; coins: number; time: string; giftId?: string };
+/**
+ * The room's gifts this visit (components/room/live-room): the coins each person sent, and the gifts newest first.
+ * Cells, read by the sheets that show them and only while those are open: a gift lands without drawing the room.
+ */
+export type RoomGifts = { sent: ReadCell<Readonly<Record<string, number>>>; log: ReadCell<readonly GiftLogRow[]> };
+const NO_LOG: readonly GiftLogRow[] = [];
+const allLog = (v: readonly GiftLogRow[]) => v;
+const noLog = () => NO_LOG;
+const coinsOf = (sent: Readonly<Record<string, number>>, skip?: string) => Object.entries(sent).reduce((sum, [uid, v]) => (uid === skip ? sum : sum + v), 0);
+const allCoins = (sent: Readonly<Record<string, number>>) => coinsOf(sent);
+const coinsButMine = (sent: Readonly<Record<string, number>>) => coinsOf(sent, 'me');
+const noCoins = () => 0;
 type Opt<T> = { value: T; label: string; sub?: string; disabled?: boolean; art?: number };
 
 const fmtMinutes = (m: number) => (m < 60 ? `${m} dk` : `${Math.floor(m / 60)} sa ${m % 60} dk`);
@@ -200,10 +214,12 @@ const Section = ({ title }: { title: string }) => <Text style={styles.section}>{
 
 /**
  * Oda seviyesi as a row (owners, 29 Nov 2026: the level tile became a row that opens its own screen, app/oda-seviye,
- * with the levels to swipe through): the badge, the level, how far to the next one.
+ * with the levels to swipe through): the badge, the level, how far to the next one (by Seviye ayarları › Oda's XP, as
+ * the server levels the room and as the stats card below counts).
  */
 export function RoomLevelRow({ level, xp, onPress }: { level: number; xp: number | null; onPress: () => void }) {
-  const p = roomLevelProgress(xp ?? ROOM_XP_THRESHOLDS[level - 1], level);
+  const table = roomTableOf(useLevels());
+  const p = roomLevelProgress(xp ?? table[level - 1] ?? 0, level, table);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Oda seviyesi Lv.${level}, seviyeleri gör`}>
       <LinearGradient colors={['#3B1747', '#231031']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.levelRowCard}>
@@ -265,7 +281,8 @@ export function RoomInfoSheet({
   onReject,
   onRemoveMember,
   stats,
-  giftLog,
+  gifts,
+  ownRoom = false,
   announcement,
   canEditText = false,
   look,
@@ -313,8 +330,10 @@ export function RoomInfoSheet({
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
   onRemoveMember: (id: string) => void;
-  stats: { coins: number; peak: number; minutes: number };
-  giftLog: GiftLogRow[];
+  stats: { peak: number; minutes: number };
+  gifts: RoomGifts;
+  /** My own (demo) room: my own gifts in it aren't counted in its gift coins. */
+  ownRoom?: boolean;
   announcement: string;
   /** Oda Süslemesi and Oda Kapağı (components/room/decor): two lines here for those who may change them. */
   look?: RoomLook;
@@ -341,6 +360,10 @@ export function RoomInfoSheet({
   const lookEditor = !!look?.available && look.canEdit;
   const paddingBottom = useSheetBottom();
   const maxHeight = useSheetMax(0.82);
+  // This visit's gift coins (the demo's owner numbers) and the gift log, read only while the card is open (the gift log
+  // keeps its rows while its sheet slides away).
+  const giftCoins = useCell(gifts.sent, visible && owner && !live ? (ownRoom ? coinsButMine : allCoins) : noCoins);
+  const giftLog = useCell(gifts.log, visible ? allLog : noLog);
   const editText = (which: 'title' | 'bulletin') => {
     setDraft(which === 'title' ? title : announcement);
     setSub(which);
@@ -466,7 +489,7 @@ export function RoomInfoSheet({
               ) : (
                 <>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <Stat label="Hediye paraları (bu sefer)" value={compact(stats.coins)} />
+                    <Stat label="Hediye paraları (bu sefer)" value={compact(giftCoins)} />
                     <Stat label="Çevrimiçi maksimum kişi (bu sefer)" value={stats.peak.toLocaleString('tr-TR')} />
                     <Stat label="Süre (bu sefer)" value={fmtMinutes(stats.minutes)} />
                   </View>
@@ -478,7 +501,7 @@ export function RoomInfoSheet({
             </View>
           )}
 
-          {lookEditor && <Line label="Oda Süslemesi" onPress={() => setSub('decor')} right={<Image source={look.thumb} style={{ width: 27, height: 48, borderRadius: 6 }} />} />}
+          {lookEditor && <Line label="Oda Süslemesi" onPress={() => setSub('decor')} right={<Image source={look.thumb} resizeMethod="resize" style={{ width: 27, height: 48, borderRadius: 6 }} />} />}
           {/* The cover is its own thing (the picture on the room's card in lists), so it has its own line too. */}
           {lookEditor && <Line label="Oda Kapağı" onPress={() => setSub('cover')} right={<Photo uri={cover} kind="cover" seed={roomId} style={{ width: 44, height: 44, borderRadius: 8 }} />} />}
           <Line label="Oda hediye kaydı" onPress={() => setSub('gifts')} />

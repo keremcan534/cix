@@ -18,13 +18,15 @@ import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { denoiseLine, type DenoiseLine } from '@/lib/mic-denoise';
 import { followerInviteLeft, formatWait } from '@/lib/room-invites';
+import { pollAt } from '@/lib/room-social';
 import { engineInfo } from '@/lib/room-session';
 import { useSheetMax } from '@/lib/sheet-space';
 import type { Settings } from '@/store';
 import { colors, semantic } from '@/theme';
 import { aiDenoiseAvailable, aiDenoiseStatus } from '../../../modules/similar-denoise';
 
-export type Poll = { id: string; question: string; options: { text: string; votes: number }[]; myVote: number | null; endsIn: number; live: boolean; closed: boolean };
+/** `endsAt` (this phone's clock): a server room's poll, whose card counts its own seconds (lib/room-social pollAt). */
+export type Poll = { id: string; question: string; options: { text: string; votes: number }[]; myVote: number | null; endsIn: number; live: boolean; closed: boolean; endsAt?: number };
 export type Goal = { id: string; title: string; kind: 'join' | 'like' | 'event'; target: number; progress: number; endsIn: number; paid: boolean };
 export type RoomEvent = { id: string; title: string; desc: string; when: string; type: string; by: string; going: boolean; reminder: boolean; attendees: number; cancelled: boolean };
 export type Question = { id: string; userId: string; text: string; picked: boolean };
@@ -81,7 +83,29 @@ function Chips<T extends string | number>({ items, value, onChange }: { items: {
 }
 
 // --- Poll ------------------------------------------------------------------------
-export function PollCard({ poll, onVote, canManage, onClose }: { poll: Poll; onVote: (i: number) => void; canManage: boolean; onClose: () => void }) {
+/** This phone's clock, woken just as the seconds left until `endsAt` change and no more after it; null: not counting. */
+function useCountdownNow(endsAt: number | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (endsAt === null) return;
+    let t: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      const ms = endsAt - at;
+      // Just past the next whole second left.
+      if (ms > 0) t = setTimeout(tick, (ms % 1000 || 1000) + 8);
+    };
+    t = setTimeout(tick, 0);
+    return () => clearTimeout(t);
+  }, [endsAt]);
+  return now;
+}
+
+export function PollCard({ poll: held, onVote, canManage, onClose }: { poll: Poll; onVote: (i: number) => void; canManage: boolean; onClose: () => void }) {
+  // A server poll's seconds are counted here, not by the room, which would otherwise be drawn again every second.
+  const now = useCountdownNow(held.endsAt !== undefined && !held.closed ? held.endsAt : null);
+  const poll = pollAt(held, now);
   const total = poll.options.reduce((s, o) => s + o.votes, 0) || 1;
   const showResults = poll.closed || poll.live || poll.myVote !== null;
   return (

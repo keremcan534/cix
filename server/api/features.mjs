@@ -5,7 +5,7 @@
 // replace .env's.
 //
 //   GET /api/config (public, cacheable 30 s) → { minVersion, updateUrl, notice, roomRules, adminSite, featuresOff, v, signIn, verify }
-//     v: the live settings' version plus the admins' gifts' (custom-gifts.mjs); the app reloads the catalog when it changes.
+//     v: the catalog's version, as GET /api/catalog's (catalog-version.mjs); the app reloads the catalog when it changes.
 //
 //   APP_MIN_VERSION  e.g. 1.0.3: older apps show a blocking "Güncelleme gerekli" screen
 //   APP_UPDATE_URL   where that screen sends people (store page or APK download), https only
@@ -17,13 +17,7 @@
 // ROUTES; reads stay open so balances and history still show. The admin routes are in none, so a switch can't
 // lock the owner out. assertOn() is for code that needs to check a feature inside a handler.
 import { HttpError, env } from './core.mjs';
-import { customGiftsRev } from './custom-gifts.mjs';
-import { emojiRev } from './emoji.mjs';
-import { levelsRev } from './levels.mjs';
-import { shopItemsRev } from './shop-items.mjs';
-import { roomBgsRev } from './room-bgs.mjs';
-import { markKindsRev } from './mark-kinds.mjs';
-import { bondLooksRev } from './bond-looks.mjs';
+import { catalogV } from './catalog-version.mjs';
 import { FEATURES, OFF_MESSAGE, configOf, listOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { mailProvidersOf } from './mail.mjs';
@@ -74,7 +68,7 @@ const CONFIG = configOf(env);
 const ENV_OFF = new Set(CONFIG.featuresOff);
 
 // --- Sign-in and phone-check methods (auth.mjs, mail.mjs, whatsapp.mjs): what the app may offer ---------------
-//   signIn: { dev, google, email, phone }   the welcome screen's buttons (development sign-in only on test servers)
+//   signIn: { dev, google, apple, email, phone }   the welcome screen's buttons (development sign-in only on test servers)
 //   verify: { sms, whatsapp }               how Ayarlar can check a phone number
 // The SMS cap per hour is a live setting (otp_global_per_hour); `cap` is the one in effect, .env's when not given.
 /** WhatsApp phone check: on with our number and the Meta app secret (whatsapp.mjs). */
@@ -91,7 +85,7 @@ export const smsOnOf = (e = env, cap = smsPerHourOf(e)) => ['netgsm', 'twilio', 
 export const phoneSignInOf = (e = env, cap = smsPerHourOf(e)) => e.PHONE_SIGN_IN === '1' && smsOnOf(e, cap);
 export function signInOf(e = env, cap = smsPerHourOf(e)) {
   return {
-    signIn: { dev: e.ALLOW_DEV_AUTH === '1', google: listOf(e.GOOGLE_CLIENT_IDS).length > 0, email: mailProvidersOf(e).length > 0, phone: phoneSignInOf(e, cap) },
+    signIn: { dev: e.ALLOW_DEV_AUTH === '1', google: listOf(e.GOOGLE_CLIENT_IDS).length > 0, apple: listOf(e.APPLE_CLIENT_IDS).length > 0, email: mailProvidersOf(e).length > 0, phone: phoneSignInOf(e, cap) },
     verify: { sms: smsOnOf(e, cap), whatsapp: whatsappOnOf(e) },
   };
 }
@@ -106,9 +100,13 @@ const off = (name) => ENV_OFF.has(name) || live().featuresOff.has(name);
 
 export const isOn = (name) => !off(name);
 
-/** Inside a handler: a 503 with the Turkish message when `name` is switched off. */
+/**
+ * Inside a handler: a 503 with the Turkish message when `name` is switched off. The body also names it (`code:
+ * 'feature_off'`, `feature`; added Dec 2026, an older app reads only `error`): a 503 is otherwise a lost answer to the
+ * app (the request may have gone through), and this one is refused before anything ran.
+ */
 export function assertOn(name) {
-  if (off(name)) throw Object.assign(new HttpError(503, OFF_MESSAGE), { feature: name });
+  if (off(name)) throw Object.assign(new HttpError(503, OFF_MESSAGE), { feature: name, extra: { code: 'feature_off', feature: name } });
 }
 
 /** Called by the request handler before every route: refuses the routes of a switched-off feature. */
@@ -125,6 +123,6 @@ export const configRoutes = {
     // .env's switched-off features first, in .env's order, then the live ones.
     // roomRules: the SimilarClub notice on entering a room (Canlı ayarlar › Odalar); an older app ignores it.
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + markKindsRev() + bondLooksRev() + roomBgsRev(), ...signInOf(env, s.otpPerHour) };
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], v: catalogV(s), ...signInOf(env, s.otpPerHour) };
   },
 };

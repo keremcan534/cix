@@ -57,7 +57,6 @@ export function Result({ t, top = 0, onAgain, onLeave, busy }: { t: GameTable; t
   useEffect(() => {
     if (!still) Animated.spring(v, { toValue: 1, friction: 7, tension: 70, useNativeDriver: true }).start();
   }, [v, still]);
-  const left = useSecondsLeft(t.done ? null : t.endsAt);
   // A short phone (360 × 640): a smaller cup leaves the scores room.
   const short = height - top < 640;
   const seated = t.mySeat >= 0;
@@ -119,11 +118,7 @@ export function Result({ t, top = 0, onAgain, onLeave, busy }: { t: GameTable; t
               })}
             </ScrollView>
             <View style={{ gap: 10, marginTop: 4 }}>
-              {seated ? (
-                <GoldButton icon={t.done ? 'refresh' : 'play'} label={t.done ? 'Yeniden oyna' : left !== null ? `Hemen devam (${left})` : 'Hemen devam'} onPress={onAgain} disabled={busy} />
-              ) : (
-                left !== null && <Text style={r.sub}>{`Sonraki el ${left} sn sonra`}</Text>
-              )}
+              <Next t={t} busy={busy} onAgain={onAgain} />
               {t.done && (
                 <View style={{ alignItems: 'center' }}>
                   <GlassButton label={seated ? 'Masadan kalk' : 'Kapat'} onPress={onLeave} />
@@ -135,6 +130,13 @@ export function Result({ t, top = 0, onAgain, onLeave, busy }: { t: GameTable; t
       </Animated.View>
     </View>
   );
+}
+
+/** The wait for the next hand. Its own piece: the seconds draw it, not the whole window with a win's sparks. */
+function Next({ t, busy, onAgain }: { t: GameTable; busy: boolean; onAgain: () => void }) {
+  const left = useSecondsLeft(t.done ? null : t.endsAt);
+  if (t.mySeat >= 0) return <GoldButton icon={t.done ? 'refresh' : 'play'} label={t.done ? 'Yeniden oyna' : left !== null ? `Hemen devam (${left})` : 'Hemen devam'} onPress={onAgain} disabled={busy} />;
+  return left !== null ? <Text style={r.sub}>{`Sonraki el ${left} sn sonra`}</Text> : null;
 }
 
 const r = StyleSheet.create({

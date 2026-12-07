@@ -397,6 +397,7 @@ Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kay
   - Sistem kendi kartlarını ekler: ilişkinin başlangıcı, her Kalp Seviyesi, her yıldönümü, her sıralama ödülü.
   - Yazmak Lv3'ün **Anı defteri** hakkıdır. Altındaki çiftler yalnız kartları görür.
   - Anılar yalnız ikinize görünür. İkiniz de "Ortak anıları paylaş" derseniz profilden onaylılar görünür. İkiniz de kaldırabilirsiniz.
+  - Başkası anıları yalnız ilişki kartını görebildiği sürece görür: biriniz bağlarını gizlerse ya da hesabını silerse anılar da gizlenir (Aralık 2026; önceden kimliği bilen anıları yine açabiliyordu).
   - Fotoğraflı anı, moderasyon hizmeti seçilince gelecek (karar 10).
 - **Yıldönümleri:** 7, 30, 100, 180, 365, 500 ve 1.000. gün. Her biri bir kez kutlanır: kart, ikinize bildirim, 3 gün Merkez'de kutlama. Merkez'de sonraki yıldönümü yazar.
 - **Kapak ve ortak söz:** 6 kapak (Gül, Gece, Deniz, Gün Batımı, Altın, Kar) ve kısa bir söz.

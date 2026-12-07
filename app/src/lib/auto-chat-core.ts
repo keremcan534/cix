@@ -183,8 +183,6 @@ export const serverNowMs = () => Date.now() + skew;
 
 /** What message `sid` of the chat with `peer` (a server id) carries now. */
 export const extraFor = (peer: string, sid: number | undefined) => (sid === undefined ? undefined : threads.get(peer)?.get(sid));
-/** Whether a reward's time runs in the chat with `peer` (the screen redraws each second then). */
-export const ticking = (peer: string) => [...(threads.get(peer)?.values() ?? [])].some((x) => x.reward?.state === 'waiting');
 /** Tells `f` when a thread's rewards or fees change; returns the way to stop. */
 export function onThreads(f: () => void) {
   threadListeners.add(f);

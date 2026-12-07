@@ -10,6 +10,9 @@ export type Cell<T> = {
   sub: (listener: () => void) => () => void;
 };
 
+/** A cell to read and listen to, not to set: what a piece that only shows it gets. */
+export type ReadCell<T> = Pick<Cell<T>, 'get' | 'sub'>;
+
 export function newCell<T>(first: T): Cell<T> {
   let now = first;
   const listeners = new Set<() => void>();
@@ -31,9 +34,9 @@ export function newCell<T>(first: T): Cell<T> {
 }
 
 /** The cell's value, or what `pick` takes of it (a plain value or a kept object): drawn again only when that changes. */
-export function useCell<T>(cell: Cell<T>): T;
-export function useCell<T, R>(cell: Cell<T>, pick: (v: T) => R): R;
-export function useCell<T, R>(cell: Cell<T>, pick?: (v: T) => R): T | R {
+export function useCell<T>(cell: ReadCell<T>): T;
+export function useCell<T, R>(cell: ReadCell<T>, pick: (v: T) => R): R;
+export function useCell<T, R>(cell: ReadCell<T>, pick?: (v: T) => R): T | R {
   const read = useCallback(() => (pick ? pick(cell.get()) : cell.get()), [cell, pick]);
   return useSyncExternalStore(cell.sub, read, read);
 }

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import type { Conversation } from '@/data/mock';
-import { applyThread, hideIds, markSent, mergeThread, settle, type ChatMessage, type ServerDm } from '@/lib/dm-thread';
+import { applyThread, hideIds, markSent, mergeThread, quoteOf, settle, type ChatMessage, type ServerDm } from '@/lib/dm-thread';
 import { isTodayTime, messageTime } from '@/data/messages-ui';
 import { noticeHref } from '@/lib/notice-links';
 
@@ -258,8 +258,9 @@ describe('Takip satırı', () => {
   });
   test('sohbet ekranı satırı ortada not olarak çizer', () => {
     const src = readFileSync(resolve(import.meta.dirname, '../src/components/chat-thread.tsx'), 'utf8');
-    assert.match(src, /item\.follow \? \(\s*<View style=\{styles\.followNote\}/);
-    assert.match(src, /\{user\.name\} seni takip etti · \{messageTime\(item\)\}/);
+    assert.match(src, /if \(item\.follow\)\s*return \(\s*<View style=\{styles\.followNote\}/);
+    assert.match(src, /\{peerName\} seni takip etti · \{messageTime\(item\)\}/);
+    assert.match(src, /peerName=\{user\.name\}/);
   });
 });
 
@@ -297,5 +298,37 @@ describe('Alıntılanan mesaj geri alınınca', () => {
     const first = mergeThread([], [dm(12, PEER, 'Tamam', { replyTo: { id: 11, from: ME, text: 'Akşam oradayım', photo: false } })], sync).messages;
     const r = mergeThread(first, [dm(12, PEER, 'Tamam', { replyTo: { id: 11, from: ME, text: 'Bu mesaj geri alındı', photo: false } })], sync);
     assert.equal(r.messages[0].replyTo?.text, 'Bu mesaj geri alındı');
+  });
+});
+
+describe('Yanıt tekrar denenince alıntısını korur', () => {
+  const sync = { peer: PEER, after: 0 };
+  test('gönderilen yanıtın baloncuğu alıntıyı hemen taşır (quoteOf), sunucunun alıntısıyla aynı biçimde', () => {
+    const theirs: ChatMessage = { id: 's4', fromMe: false, text: 'Yarın gelir misin?', time: '10:04', sid: 4 };
+    assert.deepEqual(quoteOf(theirs), { sid: 4, fromMe: false, text: 'Yarın gelir misin?', photo: false });
+    assert.deepEqual(quoteOf({ ...theirs, text: 'Fotoğraf', image: 'https://cdn/x.jpg' }), { sid: 4, fromMe: false, text: 'Fotoğraf', photo: true });
+    // My own paid photo: as the server quotes it, never its picture.
+    assert.deepEqual(quoteOf({ ...theirs, fromMe: true, text: 'Fotoğraf', image: 'https://cdn/p.jpg', paidPhoto: { price: 120, state: 'locked', until: '' } }), {
+      sid: 4,
+      fromMe: true,
+      text: 'Ücretli fotoğraf',
+      photo: false,
+    });
+    assert.equal(quoteOf({ ...theirs, sid: undefined }), undefined, 'sunucunun bilmediği mesaj alıntılanamaz');
+  });
+
+  test('cevabı gelmeyen yanıt eşleşince sunucunun alıntısını alır; alıntısız saklanan mesajda yerel alıntı kalmaz', () => {
+    const quote = { sid: 4, fromMe: false, text: 'Yarın gelir misin?', photo: false };
+    const local: ChatMessage[] = [{ id: 'l1', fromMe: true, text: 'evet', time: '10:05', ref: 'r1', failed: 'Sunucuya ulaşılamadı', replyTo: quote }];
+    const r = mergeThread(local, [dm(9, ME, 'evet', { replyTo: { id: 4, from: PEER, text: 'Yarın gelir misin? (sunucu)', photo: false } })], sync);
+    assert.deepEqual([r.messages[0].sid, r.messages[0].replyTo?.text], [9, 'Yarın gelir misin? (sunucu)']);
+    const bare = mergeThread(local, [dm(9, ME, 'evet')], sync);
+    assert.deepEqual([bare.messages[0].sid, bare.messages[0].replyTo], [9, undefined]);
+  });
+
+  test('sohbet ekranı "tekrar dene"de alıntıyı yeniden gönderir', () => {
+    const src = readFileSync(resolve(import.meta.dirname, '../src/components/chat-thread.tsx'), 'utf8');
+    assert.match(src, /deliver\(m\.text, m\.ref, m\.event\?\.id, m\.replyTo\?\.sid\)/);
+    assert.match(src, /sendMessage\(user\.id, text, true, undefined, ref, undefined, quote\)/);
   });
 });

@@ -212,6 +212,29 @@ describe('Oda roketi', () => {
     assert.equal(n, 1);
   });
 
+  // The phones read 1,2 s after a gift (app lib/live/room-rocket): the room's kept state must not hide it.
+  test('hediyeden hemen sonraki okuma hediyeyi gösterir (az önce okunmuş olsa da)', async () => {
+    const owner4 = await signUp('Roket Odası Sahibi 4');
+    const room4 = (await ok(call('POST', '/api/rooms', { title: `Roket 4 ${rnd(2)}` }, owner4.session), 'oda')).room.id;
+    await gift(a, owner4.user.id, room4, 'g4', 1); // 200
+    assert.equal((await state(room4, a)).fuel, 200);
+    // Within the state's 2 s; no level fills, so no launch drops it either.
+    await gift(b, owner4.user.id, room4, 'g5', 1); // 500
+    const s = await state(room4, c);
+    assert.deepEqual([s.fuel, s.levels[0].filled], [700, 700]);
+    assert.deepEqual(s.levels[0].top.map((x) => [x.user.id, x.coins]), [[b.user.id, 500], [a.user.id, 200]]);
+  });
+
+  // GET /api/config's `v` is what the phones compare with their catalog's: a part only one of them adds makes every
+  // phone (older ones too) download the whole catalog again on each config read.
+  test('roket videosu kaydedilince /api/config ile /api/catalog aynı sürümü söyler', async () => {
+    const before = (await ok(call('GET', '/api/catalog'), 'katalog')).v;
+    await ok(call('POST', '/api/admin/rocket/video', { level: 1, video: null }, admin.session), 'video');
+    const cat = (await ok(call('GET', '/api/catalog'), 'katalog')).v;
+    assert.ok(cat > before, 'katalog sürümü büyür');
+    assert.equal((await ok(call('GET', '/api/config'), 'config')).v, cat);
+  });
+
   test('kapalıyken roket dolmaz; telefonlar kapalı olduğunu görür', async () => {
     const view = await ok(call('GET', '/api/admin/rocket', null, admin.session), 'ayarlar');
     await ok(call('POST', '/api/admin/rocket/config', { config: { ...view.config, enabled: false }, version: view.version }, admin.session), 'kapat');

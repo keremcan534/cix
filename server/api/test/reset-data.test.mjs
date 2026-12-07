@@ -46,6 +46,8 @@ describe('yayın için sıfırlama', () => {
     assert.ok(before.ledger > 0 && before.withdrawal > 0 && before.settings > 0);
     assert.equal(await everHadPlayMoney(h.sql), true);
 
+    // As on the server: the API is stopped first. Its sweeps writing while the TRUNCATE takes its locks could deadlock.
+    await h.stop();
     const c = await h.sql.connect();
     let r;
     try {

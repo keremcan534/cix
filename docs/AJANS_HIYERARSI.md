@@ -52,8 +52,14 @@ kesilmez, platform tarafından ayrıca ödenir. Mevcut %40 kuralı bu matrah üz
 Hangi gelir türlerinin matraha girdiği merkezin `income_types` ayarıdır (varsayılan: hediye, şans hediyesi ve iade
 dahil; kampanya, bonus, görev ödülü, diğer hariç). İade negatif matrahtır ve komisyonu aynı oranlarla geri alır.
 
-**Kur:** 1.000 elmas = 1 USD (sahiplerin kararı, sabit) (`DIAMONDS_PER_USD`). Tutarlar sunucuda tam sayı olarak 1/10.000 elmas biriminde
-hesaplanır, veritabanında `numeric(20,4)` elmas olarak tutulur.
+**Kur:** 1.000 elmas = 1 USD (sahiplerin kararı, 24 Kasım 2026; önce 5.000). Değer Canlı ayarlar › `diamonds_per_usd`'den
+gelir; sunucu ödemeyi bu değerle yazar. Ajans ekranlarındaki USD ve Yayıncılar listesinden paylaşılan tablo (CSV /
+E-postayla gönder / Haftalık Rapor) aynı değeri kullanır. Tablo kuru izlemiyor, hep 5.000 elmas = 1 USD ile yazıyordu:
+24 Kasım'a kadar bu doğruydu; 24 Kasım'daki 1.000 kararından 5 Aralık 2026'ya kadar paylaşılan tablolarda USD sütunları 5
+kat düşüktü (elmas sütunları doğru). O dönem sunucu test modundaydı (test jetonları; test döneminin kayıtları yayın öncesi
+silinir, [`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.md) › Açılış). 5 Aralık 2026'dan önceki APK'lar güncellenene kadar tabloyu
+5.000 ile yazmaya devam eder. Tutarlar sunucuda tam sayı olarak 1/10.000 elmas biriminde hesaplanır, veritabanında
+`numeric(20,4)` elmas olarak tutulur.
 
 ## Hiyerarşi
 
@@ -90,6 +96,20 @@ doğrudan üst ajans  = matrah × oran(üst)           (yayıncı doğrudan üst
 - Oranlar **geriye dönük değişmez**: her oranın `effective_from` tarihi vardır, yeni oran hep gelecekten başlar.
 - **İdempotent:** her gelir `income_events.source_ref` ile tekildir, komisyonu `agency_commissions.income_event_id`
   ile bir kez yazılır (`ON CONFLICT DO NOTHING`). Aynı istek iki kez gelse de ikinci kayıt oluşmaz.
+- **Hediye sırasında yazılamayan gelir:** hediye gider, gelir kaydı yazılamazsa ajans işi onu hediyeden (`gift_events`)
+  ekler ve komisyonunu hesaplar. 10 dakikada bir çalışan iş son 2 saatin hediyelerine bakar; son 35 günün tamamına
+  günde bir, sunucu her açıldığında ve panelden arka plan işleri çalıştırıldığında (`jobs/run`) bakar. Komisyon aynı
+  çıkar; yalnız 2 saatten eski bir eksik en geç bir gün sonra eklenir (Aralık 2026: her çalışmada 35 günü baştan
+  okumak, 1,2 milyon hediyede 2 saniye sürüyordu). 35 günlük tarama düşerse (veritabanının 60 saniyelik sınırı, bir
+  kilit) aynı çalışma son 2 saate yine bakar; tarama her 10 dakikada değil, 1 saat sonra, sonra 2, 4… saatte (en çok
+  günde bir) yeniden denenir.
+- **Hesaplanmayı bekleyen komisyonlar** (hediyenin işleminde hesaplanamayan gelir): ajans işi, paneldeki "Komisyonları
+  hesapla" (`commissions/run`) ve "Dönemi kapat" (`periods/close`) her geliri ayrı işlemde hesaplar. Biri hesaplanamazsa
+  (ör. bir kilit) günlüğe yazılır, bekler ve sonraki çalışmada yeniden denenir; ötekiler yazılır, dönem yine kapanır.
+  Yanıt kaç gelirin bakıldığını, hesaplandığını ve hesaplanamadığını söyler (`checked`, `computed`, `failed`; dönem
+  kapanışında `calc` içinde). Aralık 2026'ya kadar bu iki düğme hepsini tek işlemde hesaplıyordu: biri düşünce
+  hesaplananlar da geri alınıyor, istek hata veriyor, dönem kapanmıyordu; ödenen asistanların hesabı da iş bitene kadar
+  kilitli kalıyor, getirdikleri yayıncılara gelen hediyeler bekliyordu.
 - Her pay `agency_ledger` tablosuna ayrı satır olarak yazılır (`direct`, `difference`, `transition`, `fee`,
   `adjustment`, `reversal`, `assistant`). Finansal ve geçmiş tabloları değiştirilemez ve silinemez (veritabanı tetikleyicisi
   `agency_no_delete` / güncelleme koruması); düzeltme ve iptal ayrı satırdır.
@@ -212,7 +232,7 @@ Ajans tarafı (`agency.mjs`):
 | `GET /api/agency/commissions?id=&kind=&format=csv` | Komisyon defteri, toplamlar, CSV |
 | `GET /api/agency/performance?id=` · `report?id=&group=` | Puan, kriterler, geçmiş; dönemsel rapor |
 | `GET /api/agency/requests?id=` · `POST invite` · `POST requests/decide` | Katılım istekleri |
-| `POST /api/agency/sub/create` · `sub/submit` · `sub/decide` · `sub/close` | Alt ajans yaşam döngüsü |
+| `POST /api/agency/sub/create` · `sub/submit` · `sub/decide` · `sub/close` | Alt ajans yaşam döngüsü. Kapatma merkez onayıyla olur: alt ajans kapanır, yayıncıları (kendi ajansında yayıncı olan sahibi de) üst ajansa geçer; yayıncı olamayan hesaplar (ör. erkek hesap) yalnız ayrılır. Aralık 2026'ya kadar sahibi kendi ajansında yayıncıysa onay 409 verip hiçbir şey yapmıyordu |
 | `POST /api/agency/apply` | Ajans başvurusu |
 | `GET /api/agency/roles` · `staff` · `POST staff/set` · `staff/remove` | Ekip ve roller |
 | `GET /api/agency/payouts` · `POST payouts/request` · `payouts/cancel` | Ödeme talepleri |
@@ -243,7 +263,8 @@ yayıncılar**.
   ajanstaki bağı o gün başlar. Aynı gelirler (ve o arada ajanssız geçen gelirleri) **eski ajans için yeniden
   hesaplanır**: eski ajansın kendi oranıyla, haftalık seviyesine sayılarak.
 - Eski komisyon satırı silinmez: `reclaimed_at` ve `reclaim_id` ile işaretlenir; gelirin yeni satırının numarası
-  `AKM-<gelir>-2`. İstatistikler ve sıralamalar işaretli satırı saymaz.
+  `AKM-<gelir>-2`. İstatistikler, sıralamalar ve haftalık seviye (ajansın kendi sayfası ve paneldeki ajans listeleri:
+  ağaç, finans listesi, Ajans seviyeleri, alt ajanslar) işaretli satırı saymaz.
 - Yayıncının kendi elması değişmez. Bekleyen transfer talepleri iptal olur. İki ajansa bildirim gider, merkezin
   denetim kaydına `streamer.reclaim` yazılır. Aynı istek (`ref`) ikinci kez gelirse hiçbir şey taşınmaz.
 - Yeni ajans o parayı çekmişse bakiyesi eksiye düşer; eksi, sonraki kazancından düşülür.
@@ -271,7 +292,7 @@ keser** (sahipler, 5 Aralık 2026). Ceza **elmas** olarak işler. Panelde: Ajans
 
 ## Yayıncı cezaları
 
-Ajans cezasının yayıncı karşılığı (sahipler, 5 Aralık 2026; `streamer-penalty.mjs`, migration 216). Panelde: Ajans
+Ajans cezasının yayıncı karşılığı (sahipler, 5 Aralık 2026; `streamer-penalty.mjs`, migration 231). Panelde: Ajans
 merkezi › Defter ve kurallar › **Yayıncıya ceza kes** (yayıncının 12 haneli ID'si), **Yayıncı ceza türleri** ve **Yayıncılara
 kesilen cezalar** (yetki `app.agency_ledger`).
 

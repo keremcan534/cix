@@ -8,8 +8,29 @@ import { useEffect, useRef, useState } from 'react';
 
 import { CallStage, Ctrl } from '@/components/call-stage';
 import { MatchLobby } from '@/components/match-lobby';
-import { joinCallMedia, leaveCallMedia } from '@/lib/call-media';
-import { callToken, currentCall, dismissCall, endText, hangUp, isOpen, joinMatch, leaveMatch, matchState, MODE_NAME, otherId, refusal, useCall, type CallMode, type CallView, type MatchRights } from '@/lib/live/one-on-one';
+import { callMediaId, joinCallMedia, leaveCallMedia } from '@/lib/call-media';
+import {
+  callToken,
+  currentCall,
+  dismissCall,
+  dropMatchAnswer,
+  endText,
+  hangUp,
+  isOpen,
+  joinMatch,
+  leaveMatch,
+  matchState,
+  MODE_NAME,
+  otherId,
+  quitMatch,
+  refusal,
+  stillLive,
+  useCall,
+  type CallMode,
+  type CallView,
+  type MatchAnswer,
+  type MatchRights,
+} from '@/lib/live/one-on-one';
 import { useApp } from '@/store';
 
 const ADULT_KEY = 'similarclub:match-18';
@@ -36,8 +57,13 @@ export function LiveMatch() {
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+  // False once the screen is gone: an answer still on its way then has no screen to show its match.
+  const alive = useRef(true);
 
-  const take = (r: Awaited<ReturnType<typeof matchState>>) => {
+  // Every match answer comes here. One that arrives after the screen is gone ends the match it brought and leaves the
+  // queue it joined, as leaving the screen does; kept, the match would go on unseen and be paid for.
+  const answer = (r: MatchAnswer) => {
+    if (!alive.current) return void dropMatchAnswer(r).catch(() => {});
     setRights(r.rights);
     if (r.state === 'matched' && r.call) {
       setMatchId(r.call.id);
@@ -51,14 +77,14 @@ export function LiveMatch() {
       .then((v) => setAdult(v === '1'))
       .catch(() => setAdult(false));
     void matchState()
-      .then(take)
+      .then(answer)
       .catch(() => {});
   }, []);
 
   // Waiting: ask every few seconds (the server pairs me with whoever comes, or keeps me in the queue).
   useEffect(() => {
     if (phase !== 'waiting') return;
-    const t = setInterval(() => void matchState().then(take).catch(() => {}), POLL_MS);
+    const t = setInterval(() => void matchState().then(answer).catch(() => {}), POLL_MS);
     return () => clearInterval(t);
   }, [phase]);
 
@@ -70,8 +96,10 @@ export function LiveMatch() {
     if (status === 'live' && joined.current !== match.id) {
       const id = match.id;
       joined.current = id;
+      // Only while the screen is here and the match still live: a token that comes after the back button or the
+      // match's end would join after their leave (which had nothing to leave yet), and stay joined.
       void callToken(id)
-        .then((token) => joinCallMedia(id, token, match.mode === 'video', otherId(match)))
+        .then((token) => (alive.current && stillLive(id) ? joinCallMedia(id, token, match.mode === 'video', otherId(match)) : undefined))
         .catch(() => (joined.current = null));
     }
     if (status && !isOpen(match)) {
@@ -84,17 +112,19 @@ export function LiveMatch() {
   }, [status, match?.id]);
 
   // Leaving the screen: out of the queue, the match ends.
-  useEffect(
-    () => () => {
-      // Only this screen's own match: a direct call made small goes on.
-      if (joined.current !== null) leaveCallMedia();
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      // Only this screen's own match: a direct call made small (answered while this screen stayed below) goes on.
+      if (joined.current !== null && callMediaId() === joined.current) leaveCallMedia();
       const c = currentCall();
       if (c?.kind === 'match' && isOpen(c)) void hangUp(c.id).catch(() => {});
-      else if (phaseRef.current === 'waiting') void leaveMatch().catch(() => {});
+      // The server may have paired me a moment ago without my phone knowing: the leave ends such a match too.
+      else if (phaseRef.current === 'waiting') void quitMatch().catch(() => {});
       if (c?.kind === 'match') dismissCall(c.id);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const start = async (m: CallMode) => {
     if (starting) return;
@@ -104,7 +134,7 @@ export function LiveMatch() {
     try {
       if (matchId) dismissCall(matchId);
       setMatchId(null);
-      take(await joinMatch(m));
+      answer(await joinMatch(m));
     } catch (e) {
       setError(refusal(e));
       setPhase('pick');
@@ -115,7 +145,7 @@ export function LiveMatch() {
   const cancel = () => {
     setPhase('pick');
     void leaveMatch()
-      .then(take)
+      .then(answer)
       .catch(() => {});
   };
   const end = () => match && isOpen(match) && void hangUp(match.id).catch(() => {});

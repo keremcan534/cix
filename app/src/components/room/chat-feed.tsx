@@ -334,6 +334,12 @@ function FoldTab({ height }: { height: ChatHeight }) {
 
 /** A line counts as on screen when at least half of it shows. */
 const VIEWABLE = { itemVisiblePercentThreshold: 50 };
+// The list's own props are kept values, and its rows are drawn only when their line, place or drawing changes
+// (FlatList strictMode): a line that comes into one tab no longer draws every row of the other two again.
+const keyOf = (m: FeedMsg) => m.id;
+const TIGHT = { gap: 2, paddingVertical: 2 };
+const LOOSE = { gap: 6, paddingVertical: 4 };
+const FOLLOW = { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_PX };
 
 function FeedList({
   data,
@@ -408,6 +414,21 @@ function FeedList({
     ),
     [renderItem, sideRoom, flash],
   );
+  const onScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
+    // Not laid out yet: a rough jump by the average line height, then the exact one (a few times at most).
+    if (++tries.current > 3) return;
+    ref.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+    setTimeout(() => ref.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 120);
+  }, []);
+  const onScroll = useCallback(
+    (e: { nativeEvent: { contentOffset: { y: number } } }) => {
+      const isAway = e.nativeEvent.contentOffset.y > FOLLOW_PX;
+      if (isAway === away) return;
+      setAway(isAway);
+      if (!isAway) setUnread(0);
+    },
+    [away],
+  );
   if (data[0]?.id !== newest) {
     // Derived transition: count what arrived while the reader was scrolled up.
     const before = data.findIndex((m) => m.id === newest);
@@ -421,30 +442,21 @@ function FeedList({
       ) : (
         <FlatList
           ref={ref}
+          strictMode
           data={data}
           inverted
-          keyExtractor={(m) => m.id}
+          keyExtractor={keyOf}
           renderItem={drawRow}
-          contentContainerStyle={tight ? { gap: 2, paddingVertical: 2 } : { gap: 6, paddingVertical: 4 }}
+          contentContainerStyle={tight ? TIGHT : LOOSE}
           initialNumToRender={16}
           windowSize={9}
           scrollEventThrottle={100}
           extraData={flash}
           viewabilityConfig={VIEWABLE}
           onViewableItemsChanged={onViewable}
-          onScrollToIndexFailed={(info) => {
-            // Not laid out yet: a rough jump by the average line height, then the exact one (a few times at most).
-            if (++tries.current > 3) return;
-            ref.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-            setTimeout(() => ref.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 120);
-          }}
-          maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_PX }}
-          onScroll={(e) => {
-            const isAway = e.nativeEvent.contentOffset.y > FOLLOW_PX;
-            if (isAway === away) return;
-            setAway(isAway);
-            if (!isAway) setUnread(0);
-          }}
+          onScrollToIndexFailed={onScrollToIndexFailed}
+          maintainVisibleContentPosition={FOLLOW}
+          onScroll={onScroll}
         />
       )}
       {away && unread > 0 && (

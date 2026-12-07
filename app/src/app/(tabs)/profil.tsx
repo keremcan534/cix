@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -26,7 +26,8 @@ import { makeStyles, useTheme } from '@/theme';
 import { Icon3D, type Icon3DName } from '@/components/Icon3D';
 import { openEvents } from '@/components/events/open';
 import { IS_DEMO } from '@/lib/build';
-import { liveMode, myServerId, useServerRooms } from '@/lib/live';
+import { liveMode, myServerId, reloadServerRooms, useServerRoomList } from '@/lib/live';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { womanStrip } from '@/lib/verify-core';
 import { useAutoMe } from '@/lib/live/auto-chat';
 import { liveSignOut } from '@/lib/live/account';
@@ -41,6 +42,8 @@ import { useVisitorsUnseen } from '@/lib/visitors-seen';
 import { GlyphIcon } from '@/components/UiIcon';
 
 const BEN_BG = require('../../../assets/bg/sahne-ben.jpg');
+/** How often the "Odam" line reads the room list while Ben stays in front (its "kişi içeride" count goes up and down). */
+const OWN_ROOM_EVERY_MS = 5 * 60_000;
 
 type IconName = keyof typeof Ionicons.glyphMap;
 type OneWay = Exclude<TieSide, 'friends'>;
@@ -76,7 +79,19 @@ export default function ProfileScreen() {
   const live = liveMode();
   // Live: my counts, id and agency from the server (null / undefined until read); my open room from /api/rooms.
   const server = useMeStats();
-  const serverRooms = useServerRooms();
+  // The room list is read only while the "Odam" line shows (it was read every 6 s while Ben was open, useServerRooms):
+  // when Ben comes to the front, when the app comes back from the background with Ben in front (that is no navigation
+  // focus), and every OWN_ROOM_EVERY_MS while Ben stays open. Opening, changing or closing my room on this phone updates
+  // it at once.
+  const serverRooms = useServerRoomList();
+  const showsRoom = live && myRoom.profileVisible;
+  useFocusEffect(
+    useCallback(() => {
+      if (!showsRoom) return;
+      reloadServerRooms();
+      return everyWhileActive(reloadServerRooms, OWN_ROOM_EVERY_MS);
+    }, [showsRoom]),
+  );
   const ownRoom = live ? serverRooms.find((r) => r.hostId === 'me') : undefined;
   // My follows as three separate lists, each number its list (lib/follow-ties): Takipçiler and Takip one-way only,
   // people who follow each other only under Arkadaşlar (Mesajlar › Arkadaşlarım, same definition). Live: counted by

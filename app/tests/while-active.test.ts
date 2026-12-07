@@ -15,11 +15,11 @@ const go = (s: string) => {
   listeners.forEach((f) => f(s));
 };
 
-function run(f: (count: () => number, stop: () => void) => void) {
+function run(f: (count: () => number, stop: () => void) => void, ms = 60_000) {
   mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_000_000 });
   AppState.currentState = 'active';
   let n = 0;
-  const stop = everyWhileActive(() => n++, 60_000);
+  const stop = everyWhileActive(() => n++, ms);
   try {
     f(() => n, stop);
   } finally {
@@ -60,6 +60,21 @@ test('az önce okunduysa dönüşte yeniden okumaz', () =>
     go('active');
     assert.equal(n(), 1);
   }));
+
+// Ben's "Odam" line (app/(tabs)/profil.tsx OWN_ROOM_EVERY_MS): read rarely while in front, but a phone locked on Ben
+// for a while still reads once on the way back, not only after the long wait.
+test('seyrek okumada da dönüşte okur', () =>
+  run((n) => {
+    mock.timers.tick(30_000);
+    go('background');
+    mock.timers.tick(BACK_GAP_MS);
+    go('active');
+    assert.equal(n(), 1);
+    mock.timers.tick(5 * 60_000 - 30_000 - BACK_GAP_MS - 1);
+    assert.equal(n(), 1);
+    mock.timers.tick(1);
+    assert.equal(n(), 2, 'süresi gelince yine okur');
+  }, 5 * 60_000));
 
 test('durdurulunca ne okur ne dinler', () =>
   run((n, stop) => {

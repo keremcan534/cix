@@ -1,4 +1,4 @@
-// Yayıncı cezaları (owners, 5 Dec 2026; migration 216, docs/AJANS_HIYERARSI.md): the centre fines a streamer in proven
+// Yayıncı cezaları (owners, 5 Dec 2026; migration 231, docs/AJANS_HIYERARSI.md): the centre fines a streamer in proven
 // cases, in diamonds, as it fines agencies (agency-admin.mjs penalty). Her diamonds can't go below zero, so the fine
 // takes the diamonds that may leave now and the rest is a debt (users.fine_debt): while she owes, that many of her
 // diamonds can't leave (wallet.mjs diamondState), and every diamond that unlocks or comes in pays it first

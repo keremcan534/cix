@@ -1,6 +1,6 @@
 // Gifts at the server's price, and the rankings they feed.
 //
-//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
+//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&shopfree=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
 //   POST /api/gifts/send  { to, giftId, count, price?, room?, place?, ref } → { user, replay, total, mark?, markNote? }  (place: chat|moment|profile|family)
 //   GET  /api/rankings?board=wealth|charm|agency&period=day|week|month → { rows }  (agency: rows carry agency, not user)
 //
@@ -20,6 +20,7 @@
 // shelf, order, icon) and trusts its list alone (giftsFormat: 2); without it the re-priced ones are left out.
 // levels=1: Seviye ve VIP ayarları as the finance panel set them (levels.mjs levelsPayload); `v` grows with them too.
 // shop=1: the shop's frames and entry effects as Yönetim › Mağaza has them (shop-items.mjs shopCatalog); `v` too.
+// shopfree=1: a free one (price 0) as it is; without it, as 1 coin and off the shelf (an older app drops a 0).
 // roombg=1: the rooms' backgrounds as Mağaza › Oda arka planı has them (room-bgs.mjs roomBgCatalog); `v` too.
 // A members-only gift needs its own VIP level and at least the one the settings open `vip_gifts` at (checkVipGift:
 // 403 vip_required, after the ref claim).
@@ -33,19 +34,21 @@ import { checkRelationshipGift } from './relationship-core.mjs';
 import { relationshipCatalog } from './relationships.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
-import { forgetRoomContrib } from './room-contrib.mjs';
+import { noteRoomGift } from './room-contrib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp } from './catalog.mjs';
-import { docsNow, levelsPayload, levelsRev, svipLevel, vipItemNeed } from './levels.mjs';
-import { shopCatalog, shopFx, shopItemsRev } from './shop-items.mjs';
-import { roomBgCatalog, roomBgsRev } from './room-bgs.mjs';
-import { catalogGifts, checkShownPrice, customGiftsRev, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
-import { emojiCatalog, emojiRev } from './emoji.mjs';
+import { docsNow, levelsPayload, svipLevel, vipItemNeed } from './levels.mjs';
+import { shopCatalog, shopFx } from './shop-items.mjs';
+import { roomBgCatalog } from './room-bgs.mjs';
+import { catalogGifts, checkShownPrice, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
+import { catalogV } from './catalog-version.mjs';
+import { emojiCatalog } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
 import { danceFx, danceGrew, fuelDance } from './dance.mjs';
 import { live } from './live-settings.mjs';
 import { familyRulesOf, roomNumbersOf } from './live-registry.mjs';
 import { chatChanged } from './family-assistant.mjs';
+import { forgetRoomPk } from './pk-cache.mjs';
 import { scorePkGift } from './pk.mjs';
 import { notify } from './push.mjs';
 import { purchaseOptions } from './purchases.mjs';
@@ -53,12 +56,11 @@ import { giftCoins } from './wallet.mjs';
 import { announceRoom, roomService } from './live.mjs';
 import { announceBoss, bossGift } from './boss-seat.mjs';
 import { GUARD_CARD, guardRules, guardStarted, startGuard } from './guards.mjs';
-import { fuelRocket, launchRockets, rocketFx, rocketVideosRev } from './room-rocket.mjs';
+import { forgetRocket, fuelRocket, launchRockets, rocketFx } from './room-rocket.mjs';
 import { lockSendAccounts } from './send-locks.mjs';
 import { addHeldRoomXp, holdRoomXp } from './room-xp-add.mjs';
 import { announceMarks, markGift, markOfEvent, markPushBody, marksInfo, marksLevel, withMarks } from './profile-marks.mjs';
-import { markKindsRev } from './mark-kinds.mjs';
-import { bondLooksRev, catalogLooks } from './bond-looks.mjs';
+import { catalogLooks } from './bond-looks.mjs';
 import { announceGlobalGift } from './global-gifts.mjs';
 
 export const ROOM = /^[A-Za-z0-9_-]{1,64}$/;
@@ -155,12 +157,18 @@ const PAID_GIFT_OF_REF = `SELECT g.id, g.total FROM gift_events g WHERE g.sender
 
 /**
  * Tells everyone in the room's voice connection about a paid gift. Best effort: never slows or fails the gift.
+ * `paid`: the gift event's { eventId, at (µs), from: { id, name, avatarUrl }, to, total }, which the room's Katkı boards
+ * take at once; none for a room animation, which no board counts.
  */
-export function announceGift(room, packet) {
+export function announceGift(room, packet, paid = null) {
   // Cilveli Mod (cilve.mjs): a value read just before this gift is not served again.
   forgetCilve(room);
-  // The room's Katkı board (room-contrib.mjs) is read again with this gift.
-  forgetRoomContrib(room);
+  // The room's Katkı boards (room-contrib.mjs) add this gift's coins where they are kept, instead of a new read.
+  if (paid) noteRoomGift(room, paid);
+  // Oda roketi (room-rocket.mjs): the room's kept state is read again with this gift's fuel.
+  forgetRocket(room);
+  // So is its PK (pk-cache.mjs): the gift's points, in both rooms of an Odalar arası PK.
+  forgetRoomPk(room);
   const data = Buffer.from(JSON.stringify({ type: 'gift', ...packet })).toString('base64');
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData', room, String(e).slice(0, 200)));
 }
@@ -213,8 +221,9 @@ export const giftRoutes = {
       ...(url?.searchParams.get('emoji') === '1' ? { emoji: emojiCatalog() } : {}),
       // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
       ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload() } : {}),
-      // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1).
-      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live()) } : {}),
+      // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1); a free item or seat color at 0 only for
+      // one that shows it as free (shopfree=1), as 1 coin and off the shelf for an older one (its parser drops a 0).
+      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live(), { free: url.searchParams.get('shopfree') === '1' }) } : {}),
       // Mağaza › Oda arka planı (room-bgs.mjs): only for an app that draws them from the server (roombg=1).
       ...(url?.searchParams.get('roombg') === '1' ? { roomBgs: roomBgCatalog() } : {}),
       // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with
@@ -229,9 +238,8 @@ export const giftRoutes = {
       relationship: relationshipCatalog(),
       // Bağ işaretleri as staff designed them level by level (bond-looks.mjs): only for an app that draws them (bondlooks=1).
       ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
-      // Grows with every live settings save, every change in Yönetim › Hediyeler (its İz türleri too) and Emojiler,
-      // and every Seviye ayarları save (as /api/config's).
-      v: s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev() + roomBgsRev(),
+      // Grows with every change to what is above (catalog-version.mjs), the same as /api/config's.
+      v: catalogV(s),
     };
   },
 
@@ -255,6 +263,8 @@ export const giftRoutes = {
     const total = gift.price * count;
     const label = count > 1 ? `${gift.name} ×${count}` : gift.name;
     let eventId = null;
+    // When the gift event was made (µs), for the room's Katkı boards (room-contrib.mjs noteRoomGift).
+    let eventAt = null;
     let levelUp = false;
     let boss = [];
     let guardNew = false;
@@ -270,6 +280,10 @@ export const giftRoutes = {
       // share the gift's commission pays (recordIncome below).
       if (!(await lockSendAccounts(c, [u.id, to], [await assistantToLock(c, to)]))) throw new HttpError(404, 'Alıcı bulunamadı');
       await claimRef(c, u.id, 'coin', b.ref);
+      // A free gift (total 0) writes no ledger row, so claimRef can't see it: its gift event is how a retry of one that
+      // went through is known, answered as its replay ahead of every check below (the day's free cap counts that send).
+      // A Çantam send's event is found too and then refused below (PAID_GIFT_OF_REF), as before.
+      if ((await c.query('SELECT 1 FROM gift_events WHERE sender = $1 AND ref = $2', [u.id, b.ref])).rowCount) throw Object.assign(new Error('replay'), { code: '23505' });
       // A block either way, read under both people's locks: a block that commits after this read takes this gift's mark
       // off right after it (social.mjs: its clearMarks waits for these locks), one before it refuses the gift. After the
       // ref check: a retry of a gift that went through before the block gets its replay.
@@ -305,7 +319,7 @@ export const giftRoutes = {
         );
         if (used.rows[0].n + count > cap) throw new HttpError(429, cap ? `Bugün en çok ${cap} ücretsiz hediye gönderebilirsin; yarın yine dene` : 'Ücretsiz hediye şu an gönderilemiyor');
       }
-      const g = await c.query('INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [
+      const g = await c.query('INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, (extract(epoch FROM created_at) * 1000000)::bigint AS at_us', [
         u.id,
         to,
         gift.id,
@@ -317,6 +331,7 @@ export const giftRoutes = {
         b.ref,
       ]);
       eventId = Number(g.rows[0].id);
+      eventAt = Number(g.rows[0].at_us);
       // Profil izleri: a mark left or cleaned; refused (nothing moves) for someone who refuses marks; a plain gift (the
       // answer's markNote says so) while they show a mark of another kind.
       const did = await markGift(c, { gift, from: u.id, to, eventId, s });
@@ -372,7 +387,10 @@ export const giftRoutes = {
     if (!out.replay && xpOwner) levelUp = await addHeldRoomXp(xpOwner, [eventId]);
     // In a room the recipient sees it on stage; elsewhere (profile, chat) they get a notification.
     const lkRoom = liveKitRoom(room);
-    if (!out.replay && eventId !== null && lkRoom) announceGift(lkRoom, { giftId: gift.id, count, from: u.id, to, eventId, ...(mark && { mark }), ...(dance && { dance: { ...dance.dance, up: dance.up } }) });
+    if (!out.replay && eventId !== null && lkRoom) {
+      const packet = { giftId: gift.id, count, from: u.id, to, eventId, ...(mark && { mark }), ...(dance && { dance: { ...dance.dance, up: dance.up } }) };
+      announceGift(lkRoom, packet, { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total });
+    }
     // A mark left or cleaned from a profile or a chat: the rooms they sit in redraw their face.
     if (!out.replay && mark && !lkRoom) void announceMarks(to).catch(() => {});
     // A new room level: the room's phones read the room again (more mics from Lv.8 on).

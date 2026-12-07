@@ -5,8 +5,8 @@
 // new agency's incomes already have its fixed level, a late income of a closed week its settled rate. A referral
 // agency's week also pays its parent the referral share (payReferral).
 import { addDays, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
-import { HttpError, auth, db, env, readJson, tx } from './core.mjs';
-import { audit, accessOf, diamondsPerUsd, e4, fmt4, isClosed, needPlatform, notice, periodOf, reversedCommissionsSql, settingsAt, settleAssistant, weekLevel, weekNumbers } from './agency-lib.mjs';
+import { HttpError, PLAN_PER_CALL, auth, db, env, readJson, tx } from './core.mjs';
+import { audit, accessOf, diamondsPerUsd, e4, fmt4, isClosed, needPlatform, notice, periodOf, reversedCommissionsSql, settingsAt, settleAssistant, weekLevel, weekNumbers, weekNumbersMany } from './agency-lib.mjs';
 import { isNewAgency, levelFor, nextLevelOf } from './agency-level-rules.mjs';
 import { weekText } from './host-bonus.mjs';
 
@@ -189,7 +189,7 @@ async function takeBack(c, { a, k, week, rate, period, note, fix, actor, set, pr
     const tag = perCommission ? `${week}:${g.cid}:${g.assistant_id ?? 0}` : `${week}:${g.period}:${g.assistant_id ?? 0}`;
     const booked = (
       await c.query(
-        `SELECT coalesce(sum(amount) FILTER (WHERE kind IN ('level', 'reversal')), 0) AS level, coalesce(sum(amount) FILTER (WHERE kind = 'assistant'), 0) AS assistant
+        `${PLAN_PER_CALL} SELECT coalesce(sum(amount) FILTER (WHERE kind IN ('level', 'reversal')), 0) AS level, coalesce(sum(amount) FILTER (WHERE kind = 'assistant'), 0) AS assistant
            FROM agency_ledger WHERE agency_id = $1 AND (ref = $2 OR starts_with(ref, $3))`,
         [a.id, exact ? `${exact}:${tag}` : `${prefix}:${tag}:`, `${prefix}:${tag}:`],
       )
@@ -465,12 +465,30 @@ export async function levelView(c, a, s) {
   const week = weekStartOf();
   const { from, to } = weekBounds(week);
   const nums = await weekNumbers(c, a.id, from, to, lv.active_usd * diamondsPerUsd());
+  const last = (await c.query('SELECT *, week_start::text AS week FROM agency_level_weeks WHERE agency_id = $1 ORDER BY week_start DESC LIMIT 1', [a.id])).rows[0];
+  return levelViewOf(a, nums, last, s, week);
+}
+
+/**
+ * levelView of many agencies (rows of agencies) in one statement (weekNumbersMany), for Ajans seviyeleri's list: Map
+ * agency id → the same view, without last week's level (`last` null; the list doesn't show it).
+ */
+async function levelViews(c, agencies, s) {
+  const lv = s.weekly_levels;
+  const week = weekStartOf();
+  const { from, to } = weekBounds(week);
+  const nums = await weekNumbersMany(c, agencies.map((a) => a.id), from, to, lv.active_usd * diamondsPerUsd());
+  return new Map(agencies.map((a) => [a.id, levelViewOf(a, nums.get(a.id), null, s, week)]));
+}
+
+/** levelView's answer from the week's numbers so far and last week's row (agency_level_weeks, or none). */
+function levelViewOf(a, nums, last, s, week) {
+  const lv = s.weekly_levels;
   const approved = a.approved_at ?? a.created_at;
   const isNew = isNewAgency(approved, new Date(), lv);
   const { level, reason, reached } = levelFor({ ...nums, isNew }, lv);
   const next = isNew ? null : nextLevelOf(nums.base, lv);
   const name = (l) => (l?.shown ? l.name : null);
-  const last = (await c.query('SELECT *, week_start::text AS week FROM agency_level_weeks WHERE agency_id = $1 ORDER BY week_start DESC LIMIT 1', [a.id])).rows[0];
   return {
     week,
     weekLabel: weekText(week),
@@ -519,9 +537,11 @@ export const agencyLevelRoutes = {
     const closed = (await db.query('SELECT 1 FROM agency_level_runs WHERE week_start = $1 AND done_at IS NOT NULL', [week])).rowCount > 0;
     if (!closed && week >= current) {
       const all = (await db.query("SELECT * FROM agencies WHERE status IN ('approved', 'suspended') ORDER BY name")).rows;
+      // Every agency's week in one statement (levelViews), not two per agency.
+      const views = await levelViews(db, all, s);
       const rows = [];
       for (const a of all) {
-        const v = await levelView(db, a, s);
+        const v = views.get(a.id);
         // For staff every level has its name; the next level and what it still needs, the level the diamonds reached
         // but the active streamers held back.
         const lv = s.weekly_levels;

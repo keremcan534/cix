@@ -67,4 +67,20 @@ describe('@bahset: satırda adlar renkli', () => {
     assert.deepEqual(mentionRuns('selam', names), [{ text: 'selam' }]);
     assert.deepEqual(mentionRuns('@Ayşe', []), [{ text: '@Ayşe' }]);
   });
+  test('kalabalık oda: "@" yazmayan satır ad listesine hiç bakmaz; adlar bir liste için bir kez sıralanır', () => {
+    // A busy room redraws its chat lines when someone comes or goes: each line used to build and sort every name.
+    let reads = 0;
+    const room = new Proxy([...names, ...Array.from({ length: 200 }, (_, i) => `Kişi ${i}`)], {
+      get(t, k, r) {
+        if (k === 'map') reads += 1;
+        return Reflect.get(t, k, r);
+      },
+    });
+    for (let i = 0; i < 60; i++) assert.deepEqual(mentionRuns(`selam herkese ${i}`, room), [{ text: `selam herkese ${i}` }]);
+    assert.equal(reads, 0, '"@" olmayan satır');
+    for (let i = 0; i < 60; i++) assert.equal(mentionRuns(`@mert bak ${i}`, room)[0].name, 'Mert');
+    assert.equal(reads, 1, 'aynı ad listesi bir kez okunur');
+    // A new list (someone came in) is read again: its new name is coloured.
+    assert.deepEqual(mentionRuns('@Kişi 7 selam', [...room, 'Yeni']).map((r) => r.name ?? null), ['Kişi 7', null]);
+  });
 });

@@ -10,6 +10,7 @@ import { vipTier } from '@/data/economy';
 import { charmTier } from '@/data/charm';
 import { wealthTier, type LevelTier } from '@/data/wealth';
 import { tierFor, tiersOf } from '@/lib/levels-live-core';
+import { initialOf } from '@/lib/emoji-text';
 import { useLevels } from '@/lib/live/levels-live';
 import { AnimatedFrame, FRAME_LOOKS, type FrameFx } from '@/components/fx/frames';
 import { goBack } from '@/lib/nav';
@@ -41,7 +42,7 @@ export const Avatar = memo(function Avatar({ uri, size = 44, online, ring, name 
     ) : (
       <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt }]}>
         {name?.trim() ? (
-          <Text style={{ color: semantic.actionText, fontSize: Math.round(size * 0.42), fontWeight: '800' }}>{name.trim().charAt(0).toLocaleUpperCase('tr-TR')}</Text>
+          <Text style={{ color: semantic.actionText, fontSize: Math.round(size * 0.42), fontWeight: '800' }}>{initialOf(name)}</Text>
         ) : (
           <Ionicons name="person" size={Math.round(size * 0.5)} color={semantic.actionText} />
         )}

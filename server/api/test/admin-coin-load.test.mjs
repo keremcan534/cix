@@ -29,6 +29,22 @@ async function setup() {
   await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: true }, admin.session), 'banka');
   return { admin, bank };
 }
+/** An approved agency streamer (a woman): a man's message to her is paid and waits for her answer (message-holds.mjs). */
+async function streamer(name) {
+  const a = await signUp(name);
+  await q("UPDATE users SET gender = 'Kadın' WHERE id = $1", [a.user.id]);
+  const ag = (await q("INSERT INTO agencies (code, name, level, status) VALUES ($1, $2, 1, 'approved') RETURNING id", [`Y${rnd(3).toUpperCase()}`, `Ajans ${rnd(3)}`])).rows[0].id;
+  await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [a.user.id, ag]);
+  return a;
+}
+const notes = async (user, ref) => (await q("SELECT title, body FROM team_notices WHERE target = $1 AND category = 'bond' AND ref = $2", [user, ref])).rows;
+const until = async (fn, what, ms = 5000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+    const v = await fn();
+    if (v) return v;
+  }
+  assert.fail(`zaman aşımı: ${what}`);
+};
 
 describe('Yönetim jeton yüklemesi', () => {
   test('üretim verilen fiyatla deftere girer; yükleme stoktan kişiye gider; liste stoku ve yüklemeyi gösterir', async () => {
@@ -86,6 +102,110 @@ describe('Yönetim jeton yüklemesi', () => {
     if (roket) {
       await ok(call('POST', '/api/gifts/send', { to: friend.user.id, giftId: roket.id, count: 1, ref: rnd(6) }, other.session), 'hepsi harcandı');
       await refused(call('POST', '/api/admin/jeton/reverse', { transfer: l2.id }, admin.session), 409, /hepsi harcanmış/);
+    }
+  });
+
+  test('geri alma: bekleyen bağ isteğinin ve cevap bekleyen ücretli mesajın tuttuğu jeton da döner; sonradan kişiye geri gelmez', async () => {
+    const { admin, bank } = await setup();
+    await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 20_000, paymentRef: 'URETIM-E', ref: rnd(6) }, admin.session), 'üretim');
+    const man = await signUp('Yanlış Yüklenen Erkek');
+    await q("UPDATE users SET gender = 'Erkek' WHERE id = $1", [man.user.id]);
+    const friend = await signUp('Bağ İstenen');
+    const star = await streamer('Cevap Bekleyen Yayıncı');
+    // 300 coins of his own with a longer lock are spent first (wallet.mjs): the request holds them and 700 of the load.
+    await h.credit(man.user.id, 300, { lockHours: 24 * 30 });
+    const load = (await ok(call('POST', '/api/admin/jeton/load', { bank: bank.user.id, to: man.user.id, coins: 10_000, valueTl: 500, ref: rnd(8) }, admin.session), 'yükleme')).transfer;
+    const bond = (await ok(call('POST', '/api/bonds/request', { to: friend.user.id, kind: 'kardes', price: 1000, ref: rnd(6) }, man.session), 'bağ isteği')).bond;
+    const sent = await ok(call('POST', '/api/messages', { to: star.user.id, text: 'Merhaba', ref: rnd(6) }, man.session), 'ücretli mesaj');
+    const fee = sent.hold?.coins ?? 0;
+    assert.ok(fee > 0, 'mesajın ücreti cevabı bekliyor');
+    const before = 10_300 - 1000 - fee;
+    assert.equal(await coinsOf(man), before);
+
+    const back = await ok(call('POST', '/api/admin/jeton/reverse', { transfer: load.id, reason: 'Fazla yüklendi' }, admin.session), 'geri al');
+    // All of the load comes back, the part the request and the message held too; only his own 300 stay.
+    assert.deepEqual([back.coins, back.spent, back.escrowCoins], [10_000, 0, 700 + fee]);
+    assert.equal(await coinsOf(man), 300);
+    assert.equal(await coinsOf(bank), 20_000);
+    // The request and the message ended with the take-back: nothing they held can come back to him later.
+    const [b] = (await q('SELECT status, end_reason FROM bonds WHERE id = $1', [bond.id])).rows;
+    assert.deepEqual([b.status, b.end_reason], ['withdrawn', 'staff']);
+    await refused(call('POST', '/api/bonds/withdraw', { id: bond.id }, man.session), 409);
+    await refused(call('POST', '/api/bonds/respond', { id: bond.id, accept: true }, friend.session), 409);
+    const [hold] = (await q('SELECT status, returned FROM message_holds WHERE message_id = $1', [sent.message.id])).rows;
+    assert.deepEqual([hold.status, hold.returned], ['withdrawn', fee]);
+    assert.equal((await ok(call('POST', '/api/messages', { to: man.user.id, text: 'Merhaba, nasılsın?', ref: rnd(6) }, star.session), 'cevap')).reward, undefined);
+    assert.equal(await coinsOf(man), 300, 'geri çekme, cevap ve süre sonu jeton getirmez');
+    const diamonds = async (u) => Number((await q('SELECT diamonds FROM users WHERE id = $1', [u.user.id])).rows[0].diamonds);
+    assert.deepEqual([await diamonds(friend), await diamonds(star)], [0, 0]);
+    const [audit] = (await q("SELECT detail FROM audit_events WHERE action = 'jeton.admin_reverse' AND target = $1", [man.user.id])).rows;
+    assert.deepEqual(
+      [audit.detail.coins, audit.detail.spent, audit.detail.escrowCoins, audit.detail.bonds, audit.detail.messages, audit.detail.before, audit.detail.after],
+      [10_000, 0, 700 + fee, [bond.id], [sent.message.id], { coins: before }, { coins: 300 }],
+    );
+    // Both people of the request hear it ended, the requester why (bond-life.mjs).
+    assert.match((await until(async () => (await notes(man.user.id, `bond:${bond.id}:staff-withdraw`))[0], 'isteyene bildirim')).body, /yanlış bir jeton yüklemesi/);
+    assert.match((await until(async () => (await notes(friend.user.id, `bond:${bond.id}:withdraw`))[0], 'karşı tarafa bildirim')).body, /iptal edildi/);
+    await refused(call('POST', '/api/admin/jeton/reverse', { transfer: load.id }, admin.session), 409, /zaten geri alındı/);
+  });
+
+  test('geri alma: yüklemenin jetonu yalnız bekleyen istekte duruyorsa da geri alınır; başka jetonla bekleyen istek sürer', async () => {
+    const { admin, bank } = await setup();
+    await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 10_000, paymentRef: 'URETIM-F', ref: rnd(6) }, admin.session), 'üretim');
+    const man = await signUp('İsteğe Koyan');
+    const [x, y] = [await signUp('Bağ Bir'), await signUp('Bağ İki')];
+    const load = (await ok(call('POST', '/api/admin/jeton/load', { bank: bank.user.id, to: man.user.id, coins: 1000, valueTl: 50, ref: rnd(8) }, admin.session), 'yükleme')).transfer;
+    // All of the load waits in a request; a second request is paid with coins of his own, bought after.
+    const held = (await ok(call('POST', '/api/bonds/request', { to: x.user.id, kind: 'kardes', price: 1000, ref: rnd(6) }, man.session), 'yükleme isteği')).bond;
+    await h.credit(man.user.id, 500);
+    const own = (await ok(call('POST', '/api/bonds/request', { to: y.user.id, kind: 'kanka', price: 500, ref: rnd(6) }, man.session), 'kendi isteği')).bond;
+    assert.equal(await coinsOf(man), 0);
+    const back = await ok(call('POST', '/api/admin/jeton/reverse', { transfer: load.id, reason: 'Yanlış kişi' }, admin.session), 'geri al');
+    assert.deepEqual([back.coins, back.spent, back.escrowCoins], [1000, 0, 1000]);
+    assert.equal(await coinsOf(bank), 10_000);
+    const status = async (id) => (await q('SELECT status FROM bonds WHERE id = $1', [id])).rows[0].status;
+    assert.deepEqual([await status(held.id), await status(own.id)], ['withdrawn', 'pending']);
+    // His own request goes on as before: refused, its coins go back to him.
+    await ok(call('POST', '/api/bonds/respond', { id: own.id, accept: false }, y.session), 'red');
+    assert.equal(await coinsOf(man), 500);
+  });
+
+  test('geri alma yarışta: istek kabul edilirken, mesaj cevaplanırken, yeni istek ve hediye giderken kilitlenmeden biter; jeton bir kez sayılır', async () => {
+    const { admin, bank } = await setup();
+    for (let round = 0; round < 4; round++) {
+      await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 10_000, paymentRef: `URETIM-R${round}`, ref: rnd(6) }, admin.session), 'üretim');
+      const stock = await coinsOf(bank);
+      const man = await signUp(`Yarışan ${round}`);
+      await q("UPDATE users SET gender = 'Erkek' WHERE id = $1", [man.user.id]);
+      const [friend, other] = [await signUp(`İstenen ${round}`), await signUp(`Yeni ${round}`)];
+      const star = await streamer(`Yarışan Yayıncı ${round}`);
+      const load = (await ok(call('POST', '/api/admin/jeton/load', { bank: bank.user.id, to: man.user.id, coins: 10_000, valueTl: 500, ref: rnd(8) }, admin.session), 'yükleme')).transfer;
+      const bond = (await ok(call('POST', '/api/bonds/request', { to: friend.user.id, kind: 'kardes', price: 1000, ref: rnd(6) }, man.session), 'bağ isteği')).bond;
+      const sent = await ok(call('POST', '/api/messages', { to: star.user.id, text: 'Merhaba', ref: rnd(6) }, man.session), 'ücretli mesaj');
+      const fee = sent.hold.coins;
+      const [rev, accept, answer, ask, gift] = await Promise.all([
+        call('POST', '/api/admin/jeton/reverse', { transfer: load.id, reason: 'Yarış' }, admin.session),
+        call('POST', '/api/bonds/respond', { id: bond.id, accept: true }, friend.session),
+        call('POST', '/api/messages', { to: man.user.id, text: 'Merhaba, nasılsın?', ref: rnd(6) }, star.session),
+        call('POST', '/api/bonds/request', { to: other.user.id, kind: 'kanka', price: 500, ref: rnd(6) }, man.session),
+        call('POST', '/api/gifts/send', { to: friend.user.id, giftId: 'g4', count: 1, ref: rnd(6) }, man.session),
+      ]);
+      assert.equal(rev[0], 200, rev[1].error);
+      assert.ok([200, 409].includes(accept[0]), `kabul ${accept[0]} ${accept[1].error}`);
+      assert.equal(answer[0], 200, answer[1].error);
+      assert.ok([200, 409].includes(ask[0]), `yeni istek ${ask[0]} ${ask[1].error}`);
+      assert.ok([200, 409].includes(gift[0]), `hediye ${gift[0]} ${gift[1].error}`);
+      // Whatever the order: he keeps nothing of the load, and what left him went once, to whoever it says.
+      const won = (await q('SELECT status FROM message_holds WHERE message_id = $1', [sent.message.id])).rows[0].status === 'won';
+      const accepted = accept[0] === 200;
+      const gave = gift[0] === 200 ? gift[1].total ?? 0 : 0;
+      assert.equal(await coinsOf(man), 0, `kalan jeton (tur ${round})`);
+      assert.equal(rev[1].coins + rev[1].spent, 10_000);
+      assert.equal(rev[1].spent, (accepted ? 1000 : 0) + (won ? fee : 0) + gave, `harcanan (tur ${round}): ${JSON.stringify(rev[1])}`);
+      assert.equal(await coinsOf(bank), stock - 10_000 + rev[1].coins);
+      assert.equal(Boolean(answer[1].reward), won);
+      const left = await q("SELECT count(*)::int AS n FROM bonds WHERE a = $1 AND status = 'pending'", [man.user.id]);
+      assert.equal(left.rows[0].n, 0, 'yüklemeyle bekleyen istek kalmaz');
     }
   });
 

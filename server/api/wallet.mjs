@@ -12,7 +12,7 @@
 // keep the longer lock of where the bank got them, so store coins can't be washed through a bank. Locked
 // diamonds count in the balance but can't be exchanged, sold or withdrawn; a store refund inside the lock
 // takes them back (jeton.mjs).
-import { HttpError, auth, db, env, move } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, db, env, move } from './core.mjs';
 import { assertUnderLimit, countSpent } from './spend-limit.mjs';
 import { charmPointsOf as countedCharmOf } from './wealth-points.mjs';
 
@@ -338,7 +338,7 @@ export const walletRoutes = {
     const period = url.searchParams.get('period') ?? 'month';
     if (!['day', 'week', 'month', 'all'].includes(period)) throw new HttpError(400, 'Geçersiz dönem');
     const r = await db.query(
-      `SELECT CASE WHEN g.room IS NOT NULL THEN 'room' ELSE coalesce(g.place, 'other') END AS source,
+      `${PLAN_PER_CALL} SELECT CASE WHEN g.room IS NOT NULL THEN 'room' ELSE coalesce(g.place, 'other') END AS source,
               sum(g.total) AS diamonds, count(*) AS n
          FROM gift_events g
         WHERE g.recipient = $1 AND ($2 = 'all' OR g.created_at >= date_trunc($2, now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')

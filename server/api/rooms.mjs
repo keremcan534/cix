@@ -9,8 +9,8 @@
 //   POST /api/rooms/update { id, title?, announcement?, password?, micCount?, layoutId?, micQueue?, coverId?, theme?, giftEffects? } → { room }
 //                          (title, bulletin: owner or Süper Yönetici; password (null = no lock): owner; mic count,
 //                          layout and the mic queue on/off: owner or any room admin; the room's phones see it at once)
-//   POST /api/rooms/admin  { room, user, admin, super? }                    → { admin, super } (owner only)
-//   POST /api/rooms/ban    { room, user, minutes }  (null = blacklist)      → { until }   (owner or admin)
+//   POST /api/rooms/admin  { room, user, admin, super? }                    → { admin, super } (owner only; the level's admins)
+//   POST /api/rooms/ban    { room, user, minutes }  (null = blacklist)      → { until }   (owner or admin; not over a higher rank's ban)
 //   POST /api/rooms/unban  { room, user }                                   → { banned: false }
 //   POST /api/rooms/mute   { room, user, kind: text|voice, minutes|null, reason, description? } → { sanction }
 //   POST /api/rooms/unmute { sanction, reason? }                            → { lifted }
@@ -31,12 +31,12 @@
 // set for someone else (taken off the mic, moved, or let up from the mic queue). The room's locked mics, layout,
 // mic count and mic queue are kept here and written into the LiveKit room's metadata (pushRoomMeta), which
 // LiveKit hands every phone in the room the moment it changes, and again on joining.
-import { HttpError, LIVE_SANCTION, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicText, readJson, sanctionView, sha, text, userId } from './core.mjs';
+import { HttpError, LIVE_SANCTION, PLAN_PER_CALL, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicText, readJson, sanctionView, sha, text, tx, userId } from './core.mjs';
 // live.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
-import { applyRules, memberCap, rulesOf } from './room-rules.mjs';
+import { adminCap, applyRules, joinModeOf, memberCap, rulesOf } from './room-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
 import { hasPerk, roomLevelOf, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
@@ -122,19 +122,30 @@ const out = (r) => ({
   background: shownBackground(r),
   coverUrl: r.cover_url ?? null,
   // Oda ayarları and Moderasyon (room-rules.mjs), the same for every phone; the Patron koltuğu (boss-seat.mjs):
-  // boss, the holder (what older apps read), and bossSeat, its mode, sitting and numbers.
-  rules: rulesOf(r.rules),
+  // boss, the holder (what older apps read), and bossSeat, its mode, sitting and numbers. joinMode is how the room
+  // takes members now (an Özel oda's open is by application), so every app's button and Oda ayarları say Başvur.
+  rules: rulesOut(r),
   ...bossOf(r),
 });
-/** Listeners: LiveKit's own count when it can be read (withVoiceCounts), else its webhooks (live.mjs room_presence). */
+/** The room's rules as phones read them: joinMode as the room takes members now (room-rules.mjs joinModeOf). */
+function rulesOut(r) {
+  const rules = rulesOf(r.rules);
+  return { ...rules, joinMode: joinModeOf(r.room_type, rules) };
+}
+/**
+ * Listeners: LiveKit's own count when it can be read (withVoiceCounts), else its webhooks (live.mjs room_presence).
+ * bg_paid is a scalar subquery, not EXISTS: for a long list (Odalar, every phone every 6 s) Postgres turned the EXISTS
+ * into a hashed subplan that read every permanent item of every kind on each read (perf audit, Dec 2026); this way it
+ * is one probe of entitlements_permanent per room.
+ */
 const SELECT = `SELECT r.*, u.name AS owner_name, u.avatar_url AS owner_avatar, u.room_xp AS owner_room_xp, u.public_no AS owner_public_no,
                        b.name AS boss_name, b.avatar_url AS boss_avatar,
                        (SELECT count(*) FROM room_presence p WHERE p.room = 'oda-' || r.id::text) AS listeners,
                        d.pick AS bg_pick, d.custom_url AS bg_custom_url, d.custom_until AS bg_custom_until, d.custom_until > now() AS bg_custom_live,
                        (SELECT max(e.ends_at) FROM entitlements e WHERE e.user_id = r.owner AND e.kind = 'roombg' AND e.sku = d.pick
                            AND e.revoked_at IS NULL AND e.starts_at <= now() AND e.ends_at > now()) AS bg_paid_until,
-                       EXISTS (SELECT 1 FROM entitlements e WHERE e.user_id = r.owner AND e.kind = 'roombg' AND e.sku = d.pick
-                           AND e.revoked_at IS NULL AND e.starts_at <= now() AND e.ends_at IS NULL) AS bg_paid
+                       coalesce((SELECT true FROM entitlements e WHERE e.user_id = r.owner AND e.kind = 'roombg' AND e.sku = d.pick
+                           AND e.revoked_at IS NULL AND e.starts_at <= now() AND e.ends_at IS NULL LIMIT 1), false) AS bg_paid
                   FROM rooms r JOIN users u ON u.id = r.owner LEFT JOIN users b ON b.id = r.boss_id LEFT JOIN room_decor d ON d.owner = r.owner`;
 
 /**
@@ -290,9 +301,13 @@ async function seatWrite(room, identity, seat, p = undefined) {
     throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
   }
 }
-/** Seat takes in one room run one after another, so two people can't both find the same mic free. */
+/**
+ * Seat changes in one room run one after another, so two can't both find the same mic free: a mic taken, staff moving
+ * someone or letting them up from the mic queue, a mic invite accepted (room-social.mjs). `fn` must not ask for the
+ * turn again: it would wait for itself.
+ */
 const seatTurns = new Map();
-function inTurn(roomId, fn) {
+export function inTurn(roomId, fn) {
   const run = (seatTurns.get(roomId) ?? Promise.resolve()).then(fn, fn);
   const tail = run.catch(() => {});
   seatTurns.set(roomId, tail);
@@ -343,8 +358,14 @@ async function ownSeat(room, me, b) {
     return seat;
   });
 }
-/** Someone beyond a smaller layout's `mics` put on its free mic `seat`; false when they aren't in the voice room. */
-function moveInside(room, target, seat, mics) {
+/**
+ * Room staff put `target` on mic `seat` (a move, or up from the mic queue), in the room's seat turn: two staff giving
+ * the same free mic at once, or someone taking it meanwhile, would otherwise both sit there, and every phone draws
+ * only one of them (the other speaks from no mic). A locked mic or one someone else is on is refused (`full`: what
+ * the refusal says); the mic they already sit on is fine. `mics`: making room for a smaller layout of that many mics,
+ * so only someone sitting beyond it. False when they aren't in the voice room.
+ */
+function staffSeat(room, target, seat, { mics = null, full = 'Bu mikrofon dolu; boş başka bir koltuk seç' } = {}) {
   if (!env.LIVEKIT_API_URL) throw new HttpError(503, 'Ses sunucusu şu an bağlı değil');
   const name = liveKitName(room.id);
   return inTurn(room.id, async () => {
@@ -357,9 +378,11 @@ function moveInside(room, target, seat, mics) {
     }
     const them = people.find((p) => p.identity === target);
     if (!them) return false;
-    if (them.seat === null || them.seat < mics) throw new HttpError(409, 'Bu kişi artık yeni düzenin dışında oturmuyor');
-    if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
-    if (people.some((p) => p.identity !== target && p.seat === seat)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
+    if (mics !== null && (them.seat === null || them.seat < mics)) throw new HttpError(409, 'Bu kişi artık yeni düzenin dışında oturmuyor');
+    if (them.seat !== seat) {
+      if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
+      if (people.some((p) => p.identity !== target && p.seat === seat)) throw new HttpError(409, full);
+    }
     return seatWrite(name, target, seat, them);
   });
 }
@@ -583,7 +606,14 @@ export const roomRoutes = {
     if (password) await mayLock(me);
     await mayOpenRoom(me);
     try {
-      const r = await db.query('INSERT INTO rooms (owner, title, announcement, room_type) VALUES ($1,$2,$3,$4) RETURNING id', [me.id, title, announcement, roomType]);
+      // A Sahne room's speakers always ask first (POST /api/rooms/update keeps it so): its mic queue starts on.
+      const r = await db.query('INSERT INTO rooms (owner, title, announcement, room_type, mic_queue) VALUES ($1,$2,$3,$4,$5) RETURNING id', [
+        me.id,
+        title,
+        announcement,
+        roomType,
+        roomType === 'stage',
+      ]);
       const id = r.rows[0].id;
       // The hash includes the room id, so the same password in two rooms doesn't give the same hash.
       if (password) await db.query('UPDATE rooms SET password_hash = $2 WHERE id = $1', [id, sha(`room:${id}:${password}`)]);
@@ -604,12 +634,19 @@ export const roomRoutes = {
    * (listed even with nobody in them), then the last count's score, then the people. Each row says so: `rankScore`
    * (null before the first count) and `pinned`. A newer app keeps this order on its Popüler tab; an older one sorts
    * the list by people again on its own.
+   *
+   * At most 100 rooms, cut in that same order (the score as room_rank has it, written by the same count), with mine and
+   * the ones I run kept after the pins: cut by people first, a pinned room, a small room with the top score and my own
+   * room fell out once more than 100 rooms had people in them.
    */
   async 'GET /api/rooms'(req) {
     const me = await auth(req);
     const pins = await activePins();
+    // The pinned owners in rankOrder's order (the place, then the older pin): array_position ranks them in the cut.
+    const pinOrder = [...pins].sort(([, a], [, b]) => a.position - b.position || new Date(a.createdAt) - new Date(b.createdAt)).map(([owner]) => owner);
     // Only rooms that can be listed are looked at: the awake ones (index rooms_awake), mine and the ones I run. A
     // resting room is paused, not closed, so the open ones are every room ever opened (perf audit, Dec 2026).
+    // The score is a subquery, not a join: a join here doubled the planning, paid on every call (custom plans).
     const r = await db.query(
       `${SELECT} WHERE r.id IN (SELECT id FROM rooms WHERE closed_at IS NULL AND paused_at IS NULL
                                 UNION ALL SELECT id FROM rooms WHERE owner = $1 AND closed_at IS NULL
@@ -618,8 +655,11 @@ export const roomRoutes = {
          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = r.owner AND b.blocked = $1) OR (b.blocker = $1 AND b.blocked = r.owner))
          AND (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)
               OR (r.paused_at IS NULL AND (NOT $2::boolean OR r.owner = ANY($3::uuid[]) OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
-       ORDER BY listeners DESC, r.created_at DESC LIMIT 100`,
-      [me.id, presenceTracked(), [...pins.keys()]],
+       ORDER BY array_position($3::uuid[], r.owner),
+                (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)) DESC,
+                (SELECT k.score FROM room_rank k WHERE k.room_id = r.id) DESC NULLS LAST, listeners DESC, r.created_at DESC
+       LIMIT 100`,
+      [me.id, presenceTracked(), pinOrder],
     );
     const rows = (await withVoiceCounts(r.rows)).map((x) => ({ ...x, pin: pins.get(x.owner) ?? null, score: roomRankOf(x.id)?.score ?? null }));
     rows.sort(rankOrder);
@@ -674,7 +714,7 @@ export const roomRoutes = {
     const roomType = b.roomType ?? room.room_type;
     // Oda ayarları and Moderasyon (room-rules.mjs): each rule checks who may change it and the room's level.
     const rulesBefore = rulesOf(room.rules);
-    const rules = b.rules === undefined ? rulesBefore : applyRules(rulesBefore, b.rules, { rank, level: roomLevel(room.owner_room_xp ?? 0) });
+    const rules = b.rules === undefined ? rulesBefore : applyRules(rulesBefore, b.rules, { rank, level: roomLevel(room.owner_room_xp ?? 0), roomType });
     if (!rank) throw new HttpError(403, 'Mikrofonları ve düzeni oda sahibi veya yöneticiler değiştirebilir');
     if (room.closed_at) throw new HttpError(410, 'Oda kapandı');
     const micCount = b.micCount === undefined ? room.mic_count : b.micCount === null ? null : int(b.micCount, 1, 15);
@@ -753,16 +793,29 @@ export const roomRoutes = {
     }
     if (b.super !== undefined && typeof b.super !== 'boolean') throw new HttpError(400, 'Süper Yönetici açık ya da kapalı olmalı');
     await mustExist(target);
+    // A new admin takes one of the level's places (app data/catalog ROOM_LIMITS, which the app checks first): else a
+    // changed app adds any number, each with a kick and past the room's people limit. Admins are added one at a time
+    // per room, so two can't both take its last place; a rank change takes none, and admins beyond a lower cap stay.
+    const level = roomLevel(room.owner_room_xp ?? 0);
+    const max = adminCap(level);
     // super left out: an admin keeps the rank they have (a new one starts as Yönetici). The upsert itself says what
     // changed: a row only when it was inserted (xmax = 0) or its rank really moved (checked on the locked row), so a
     // double tap logs one 'room_admin_add' and an unchanged rank logs nothing.
-    const up = await db.query(
-      `INSERT INTO room_admins (room_id, user_id, super) VALUES ($1, $2, coalesce($3::boolean, false))
-       ON CONFLICT (room_id, user_id) DO UPDATE SET super = coalesce($3::boolean, room_admins.super)
-        WHERE room_admins.super IS DISTINCT FROM coalesce($3::boolean, room_admins.super)
-       RETURNING super, (xmax = 0) AS inserted`,
-      [room.id, target, b.super ?? null],
-    );
+    const up = await tx(async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`room_admins:${room.id}`]);
+      if (!(await c.query('SELECT 1 FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target])).rowCount) {
+        const n = await c.query('SELECT count(*)::int AS n FROM room_admins a JOIN users u ON u.id = a.user_id WHERE a.room_id = $1 AND a.user_id <> $2 AND u.deleted_at IS NULL', [room.id, room.owner]);
+        if (n.rows[0].n >= max) return null;
+      }
+      return c.query(
+        `INSERT INTO room_admins (room_id, user_id, super) VALUES ($1, $2, coalesce($3::boolean, false))
+         ON CONFLICT (room_id, user_id) DO UPDATE SET super = coalesce($3::boolean, room_admins.super)
+          WHERE room_admins.super IS DISTINCT FROM coalesce($3::boolean, room_admins.super)
+         RETURNING super, (xmax = 0) AS inserted`,
+        [room.id, target, b.super ?? null],
+      );
+    });
+    if (!up) throw new HttpError(409, `Yönetici kontenjanı dolu: Lv.${level} odada en fazla ${max} yönetici olabilir`);
     const changed = up.rows[0] ?? null;
     const r = changed ? up : await db.query('SELECT super FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
     if (!r.rows[0]) throw new HttpError(409, 'Yönetici değişti, tekrar dene');
@@ -775,7 +828,11 @@ export const roomRoutes = {
     return { admin: true, super: r.rows[0].super };
   },
 
-  /** Kick for `minutes`, or blacklist with minutes = null. Only someone below my rank (never the owner). */
+  /**
+   * Kick for `minutes`, or blacklist with minutes = null. Only someone below my rank (never the owner), and never over
+   * a running ban someone above me gave, as with lifting one (POST /api/rooms/unban): else a Yönetici kicks the owner's
+   * blacklisted troll for a minute, the ban becomes theirs, and they lift it. A ban that ran out is anyone's to renew.
+   */
   async 'POST /api/rooms/ban'(req) {
     const me = await auth(req);
     const b = await readJson(req);
@@ -787,11 +844,19 @@ export const roomRoutes = {
     const minutes = b.minutes === null ? null : int(b.minutes, 1, 60 * 24 * 30);
     if (b.minutes !== null && minutes === null) throw new HttpError(400, 'Süre 1 dakika ile 30 gün arası olmalı');
     await mustExist(target);
+    // Who gave the ban already there (their rank now, as rankOf) is read on the row the upsert locks, so a ban given at
+    // the same moment isn't overwritten either. No row back: the ban stayed as it was.
     const r = await db.query(
       `INSERT INTO room_bans (room_id, user_id, until, by_user) VALUES ($1, $2, CASE WHEN $3::int IS NULL THEN NULL ELSE now() + make_interval(mins => $3::int) END, $4)
-       ON CONFLICT (room_id, user_id) DO UPDATE SET until = EXCLUDED.until, by_user = EXCLUDED.by_user, created_at = now() RETURNING until`,
-      [room.id, target, minutes, me.id],
+       ON CONFLICT (room_id, user_id) DO UPDATE SET until = EXCLUDED.until, by_user = EXCLUDED.by_user, created_at = now()
+        WHERE $5::int >= ${OWNER} OR room_bans.by_user = $4 OR room_bans.until <= now()
+           OR $5::int >= (SELECT CASE WHEN r.owner = room_bans.by_user THEN ${OWNER}
+                                      ELSE coalesce((SELECT CASE WHEN a.super THEN ${SUPER} ELSE 1 END FROM room_admins a WHERE a.room_id = r.id AND a.user_id = room_bans.by_user), 0) END
+                            FROM rooms r WHERE r.id = $1)
+       RETURNING until`,
+      [room.id, target, minutes, me.id, rank],
     );
+    if (!r.rowCount) throw new HttpError(403, 'Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da oda sahibi değiştirebilir');
     await removeFromVoice(liveKitName(room.id), target);
     // Off the Patron koltuğu too (boss-seat.mjs): someone kept out of the room doesn't sit on its seat.
     await clearBoss(room.id, 'removed', target);
@@ -931,7 +996,7 @@ export const roomRoutes = {
       [room.id],
     );
     const asked = await db.query(
-      `SELECT m.user_id, m.status, m.created_at, u.name, u.avatar_url FROM room_members m JOIN users u ON u.id = m.user_id
+      `${PLAN_PER_CALL} SELECT m.user_id, m.status, m.created_at, u.name, u.avatar_url FROM room_members m JOIN users u ON u.id = m.user_id
         WHERE m.room_id = $1 AND u.deleted_at IS NULL AND (m.user_id = $2 OR ($3 AND m.status = 'pending'))
         ORDER BY m.created_at, m.user_id LIMIT 1000`,
       [room.id, me.id, canManage],
@@ -944,13 +1009,16 @@ export const roomRoutes = {
       joined: await memberCount(room.id),
       cap: memberCap(roomLevel(room.owner_room_xp ?? 0)),
       mine: rank === OWNER ? 'owner' : rank > 0 ? 'admin' : (asked.rows.find((x) => x.user_id === me.id)?.status ?? null),
-      joinMode: rules.joinMode,
+      joinMode: joinModeOf(room.room_type, rules),
       canManage,
       pending: canManage ? asked.rows.filter((x) => x.status === 'pending').map(person) : [],
     };
   },
 
-  /** Become a member: at once in an open room, as a request in an 'apply' room; a closed room takes nobody. */
+  /**
+   * Become a member: at once in an open room, as a request in an 'apply' room; a closed room takes nobody. An Özel oda
+   * takes members only by application (joinModeOf): membership is what lets someone past its door and its password.
+   */
   async 'POST /api/rooms/members/join'(req) {
     const me = await auth(req);
     const room = await roomRow((await readJson(req)).room);
@@ -959,17 +1027,17 @@ export const roomRoutes = {
     limit(`roommember:${me.id}`, 20);
     const ban = await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, me.id]);
     if (ban.rowCount || (await blockedBetween(room.owner, me.id))) throw new HttpError(403, 'Bu odaya üye olamazsın');
-    const rules = rulesOf(room.rules);
+    const mode = joinModeOf(room.room_type, rulesOf(room.rules));
     const had = (await db.query('SELECT status FROM room_members WHERE room_id = $1 AND user_id = $2', [room.id, me.id])).rows[0]?.status ?? null;
     if (had === 'member') return { status: 'member' };
-    if (rules.joinMode === 'closed') throw new HttpError(403, 'Bu oda şu an üye almıyor');
+    if (mode === 'closed') throw new HttpError(403, 'Bu oda şu an üye almıyor');
     await purgeMembers(room);
-    if (rules.joinMode === 'open') {
+    if (mode === 'open') {
       // The cap counts the members only: the owner and staff take no member's place.
       const cap = memberCap(roomLevel(room.owner_room_xp ?? 0));
       if ((await memberCount(room.id)) >= cap) throw new HttpError(403, `Üye kapasitesi dolu (${cap.toLocaleString('tr-TR')})`);
     }
-    const status = rules.joinMode === 'open' ? 'member' : 'pending';
+    const status = mode === 'open' ? 'member' : 'pending';
     await db.query(
       `INSERT INTO room_members (room_id, user_id, status) VALUES ($1, $2, $3)
        ON CONFLICT (room_id, user_id) DO UPDATE SET status = EXCLUDED.status, seen_at = now()`,
@@ -1054,7 +1122,8 @@ export const roomRoutes = {
       if (b.action === 'move' && seat === null) throw new HttpError(400, 'Geçersiz koltuk');
       if (mics !== null && seat >= mics) throw new HttpError(400, 'Geçersiz koltuk');
       limit(`roomseat:${me.id}`, 60, 'Çok sık işlem yaptın, biraz bekle');
-      const done = mics === null ? await seatWrite(name, target, seat) : await moveInside(room, target, seat, mics);
+      // Off a mic frees one; onto one, it must still be free when written (staffSeat).
+      const done = b.action === 'remove' ? await seatWrite(name, target, null) : await staffSeat(room, target, seat, { mics });
       if (!done) throw new HttpError(409, 'Bu kişi şu an sesli odada değil');
       await audit(db, { actor: me.id, role: roleOfRank(rank), action: b.action === 'move' ? 'room_seat_move' : 'room_seat_remove', target, detail: { room: room.id, seat } });
       return { done: true };
@@ -1114,8 +1183,9 @@ export const roomRoutes = {
         const seat = seatNo(b.seat);
         if (seat === null) throw new HttpError(400, 'Geçersiz koltuk');
         if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli');
-        const name = liveKitName(room.id);
-        const done = await seatWrite(name, target, seat);
+        // A mic taken meanwhile is refused and they keep waiting; the staff phone, which offers the first free mic,
+        // offers the next one when approving again.
+        const done = await staffSeat(room, target, seat, { full: 'Bu mikrofon az önce doldu; isteği yeniden onayla' });
         await drop(target);
         await pushRoomMeta(room.id);
         if (!done) throw new HttpError(409, 'Bu kişi şu an sesli odada değil');

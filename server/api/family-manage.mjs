@@ -345,8 +345,9 @@ export const familyManageRoutes = {
 };
 
 function entryView(x) {
-  // A reason (moderation) is never in the social history; the managers' entries keep it.
-  const { reason, ...rest } = x.detail ?? {};
+  // A reason (moderation) is never in the social history; the managers' entries keep it. A founding's ref (families.mjs)
+  // is the founder's request id, for its retry only.
+  const { reason, ref: _ref, ...rest } = x.detail ?? {};
   return {
     id: String(x.id),
     kind: x.kind,

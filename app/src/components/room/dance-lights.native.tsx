@@ -4,7 +4,7 @@
 // light with confetti. Decoration only, never catching a tap. A phone that drops frames first keeps the floor alone
 // (`lite`), then none of it (onSlow: the gradient under it stays). The web build draws nothing (dance-lights.tsx).
 import { Canvas, Fill, Path, Shader, Skia } from '@shopify/react-native-skia';
-import { useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 import { Easing, runOnJS, useDerivedValue, useFrameCallback, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -72,13 +72,17 @@ const CONFETTI = (() => {
   const r = seeded(83);
   return Array.from({ length: 42 }, () => ({ a: -Math.PI * (0.08 + 0.84 * r()), v: 0.5 + 0.9 * r(), size: 1.4 + 2.2 * r(), color: Math.floor(r() * 3) }));
 })();
+/** The confetti by colour (one path each). */
+const PIECES = [0, 1, 2].map((color) => CONFETTI.filter((c) => c.color === color));
 const rgb = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 };
 const BURST_MS = 1900;
 
-export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsProps) {
+// Drawn again only when its own values change, not with the room (every gift, arrival or seat change): each draw makes
+// new path functions, and Reanimated stops and starts the four paths' UI-thread mappers again for them.
+export const DanceLights = memo(function DanceLights({ w, h, level, beat, burst, onBurst, onSlow }: DanceLightsProps) {
   const clock = useStepClock(useInSight());
   const look = danceLook(level);
   const colors = useMemo(() => look.lights.map(rgb), [look]);
@@ -103,11 +107,13 @@ export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsPro
   });
 
   const bang = useSharedValue(0);
+  // A rise bursts once: said back to the floor, which gives 0 from then on (these lights are put up again after a video).
   useEffect(() => {
     if (!burst) return;
     bang.set(1);
     bang.set(withTiming(0, { duration: BURST_MS, easing: Easing.out(Easing.quad) }));
-  }, [burst, bang]);
+    onBurst(burst);
+  }, [burst, bang, onBurst]);
 
   const uniforms = useDerivedValue(() => ({ res: [w, h], beat: beat.value, beams: lite.value > 0 ? 0 : beams, burst: bang.value, c1: colors[0], c2: colors[1], c3: colors[2] }));
   const motes = useStepPath(clock, (b) => {
@@ -121,7 +127,6 @@ export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsPro
       if (r > 0.2) b.addCircle(e.x * w + Math.sin(t / 800 + e.phase * 6.28) * e.sway * 0.6, h * (1.02 - u * 1.04), r);
     }
   });
-  const pieces = [0, 1, 2].map((color) => ({ color, at: CONFETTI.filter((c) => c.color === color) }));
   const flown = (list: (typeof CONFETTI)[number][]) => (b: { addCircle: (x: number, y: number, r: number) => unknown }) => {
     'worklet';
     const left = bang.value;
@@ -132,9 +137,9 @@ export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsPro
       b.addCircle(w / 2 + Math.cos(c.a) * c.v * u * w * 0.62, h * 0.72 + Math.sin(c.a) * c.v * u * h * 1.1 + u * u * h * 0.75, c.size * Math.min(1, left * 2.4));
     }
   };
-  const p0 = useStepPath(clock, flown(pieces[0].at));
-  const p1 = useStepPath(clock, flown(pieces[1].at));
-  const p2 = useStepPath(clock, flown(pieces[2].at));
+  const p0 = useStepPath(clock, flown(PIECES[0]));
+  const p1 = useStepPath(clock, flown(PIECES[1]));
+  const p2 = useStepPath(clock, flown(PIECES[2]));
   return (
     <Canvas style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
       <Fill>
@@ -147,4 +152,4 @@ export function DanceLights({ w, h, level, beat, burst, onSlow }: DanceLightsPro
       <Path path={p2} color={look.lights[2]} />
     </Canvas>
   );
-}
+});

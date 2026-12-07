@@ -134,12 +134,14 @@ async function periodSums(from, to, rules, q = db) {
 
 /**
  * One board, every couple scored (visible or not: one's own place shows even when hidden) and the visible ones ranked.
- * `from`/`to`: the period (week, month); the others ignore it.
+ * `from`/`to`: the period (week, month); the others ignore it. `all` and `at`: the couples the tick read for all five
+ * boards, and when. A board's `at` is when its inputs were read: a change made before it is on the board.
  */
-export async function computeBoard(board, { from = null, to = null, now = null, q = db } = {}) {
+export async function computeBoard(board, { from = null, to = null, now = null, all: read = null, at = null, q = db } = {}) {
   const rules = relRulesOf(live());
+  const since = at ?? new Date().toISOString();
   const p = now ?? (await periodsNow(q));
-  const all = await couples(q);
+  const all = read ?? (await couples(q));
   let span = null;
   let scored;
   let everyone;
@@ -176,7 +178,7 @@ export async function computeBoard(board, { from = null, to = null, now = null, 
   for (const c of everyone) c.rank = null;
   for (const c of scored) if (c.visible) c.rank = ++rank;
   // Every couple keeps its own entry (its place shows to the two of them even when hidden or not ranked yet).
-  return { board, span, today: p.today, rows: scored.filter((c) => c.visible).slice(0, KEEP), mine: new Map(everyone.map((c) => [c.id, c])), at: new Date().toISOString() };
+  return { board, span, today: p.today, rows: scored.filter((c) => c.visible).slice(0, KEEP), mine: new Map(everyone.map((c) => [c.id, c])), at: since };
 }
 
 // --- The boards in memory, the day's marks ---------------------------------------------------------------------
@@ -207,17 +209,31 @@ async function markOf(b) {
   return ranks;
 }
 
-async function refresh(board) {
-  const b = await computeBoard(board);
-  b.marks = await markOf(b);
-  boards.set(board, b);
-  return b;
+const working = new Map(); // board → its refresh under way
+/** Works a board out again, one at a time: whoever asks while it runs (the tick, a request) joins it. */
+function refresh(name, shared = {}) {
+  let run = working.get(name);
+  if (!run) {
+    run = (async () => {
+      const b = await computeBoard(name, shared);
+      b.marks = await markOf(b);
+      boards.set(name, b);
+      return b;
+    })().finally(() => working.delete(name));
+    working.set(name, run);
+  }
+  return run;
 }
 
-/** The board as it was last worked out (worked out now if it is older than a tick). */
+/**
+ * The board as it was last worked out. The tick works each one out again every REL_RANK_MS (its `at` is when the tick
+ * began reading), so a request works it out itself only when the tick has fallen a whole tick behind; while that runs,
+ * other requests get the last one at once instead of each working it out again.
+ */
 export async function board(name) {
   const b = boards.get(name);
-  if (b && Date.now() - Date.parse(b.at) < every()) return b;
+  if (b && Date.now() - Date.parse(b.at) < 2 * every()) return b;
+  if (b && working.has(name)) return b;
   return refresh(name);
 }
 export const forgetBoards = () => {
@@ -298,7 +314,10 @@ export async function rankTick() {
     await closePeriod(kind, start);
     closedHere.add(`${kind}:${start}`);
   }
-  for (const name of RANK_BOARDS) await refresh(name);
+  // One read of the couples for the five boards: it joins every active relationship with both people and their choices.
+  const at = new Date().toISOString();
+  const all = await couples();
+  for (const name of RANK_BOARDS) await refresh(name, { now: p, all, at });
   // Yıldönümleri (relationship-life.mjs) in the same minute.
   await anniversaryTick();
 }

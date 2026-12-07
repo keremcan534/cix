@@ -20,7 +20,7 @@
 //   - returning: room_returns, by the room's owner (a room opened again is the same room to its regulars), written when
 //     someone takes a voice token (live.mjs GET /token, noteRoomVisit) and while they are in the room (each count).
 // The scores live in memory for the list and in room_rank for the panel; pins in room_rank_pins.
-import { HttpError, UUID, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, UUID, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { presenceTracked, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
 import { afkSeatAction } from './afk-seat-rules.mjs';
@@ -101,7 +101,7 @@ export async function computeRanks(now = Date.now()) {
   const gifts = new Map(
     (
       await db.query(
-        `SELECT regexp_replace(room, '^oda-', '') AS rid, sum(total)::bigint AS coins FROM gift_events
+        `${PLAN_PER_CALL} SELECT regexp_replace(room, '^oda-', '') AS rid, sum(total)::bigint AS coins FROM gift_events
           WHERE room IS NOT NULL AND created_at >= now() - make_interval(mins => $1) GROUP BY 1`,
         [rules.rankGiftWindowMin],
       )
