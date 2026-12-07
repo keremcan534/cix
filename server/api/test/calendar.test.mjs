@@ -55,6 +55,9 @@ describe('Takvim ve Özel Günler', () => {
     assert.equal(burc.length, 12);
     assert.ok(burc.every((e) => e.locked && e.notify));
     assert.equal(l.zodiac.filter((z) => z.now).length, 1, 'şu an tek burç');
+    // The picker's choices: gifts without the bond gifts, shop items and emoji packs.
+    assert.ok(l.choices.gifts.some((g) => g.id === GIFT) && !l.choices.gifts.some((g) => g.id.startsWith('bag-')));
+    assert.ok(l.choices.shop.some((x) => x.id === SKU) && l.choices.shop.some((x) => x.kind === 'sticker'));
     const dini = l.events.find((e) => e.key === 'ramazan-bayrami');
     assert.deepEqual([dini.profile, dini.notify, dini.occurrence], ['religious', false, null]);
     assert.ok(dini.problems.some((p) => /doğrulanmış tarihi/.test(p)));
