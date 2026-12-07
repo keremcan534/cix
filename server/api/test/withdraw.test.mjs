@@ -196,7 +196,10 @@ describe('para çekme', () => {
     try {
       const s = await ok(call('GET', '/api/admin/withdrawals/summary', null, admin.session));
       assert.equal(s.playMoney, true);
-      for (const k of ['pending', 'processing', 'requested', 'rejected', 'cancelled']) assert.equal(s.real[k].count, 0, k);
+      // The real side holds only paid requests: the earlier test's "paid this week" row sits at this Monday 00:00, which
+      // is in this month from the first Monday of a month on, so it is counted as requested (and paid) like any payment.
+      const [{ paid }] = (await h.sql.query("SELECT count(*)::int AS paid FROM withdrawals WHERE status = 'paid' AND NOT play AND created_at >= date_trunc('month', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'")).rows;
+      for (const k of ['pending', 'processing', 'requested', 'rejected', 'cancelled']) assert.equal(s.real[k].count, k === 'requested' ? paid : 0, k);
       const [{ n }] = (await h.sql.query("SELECT count(*)::int AS n FROM withdrawals WHERE status = 'pending' AND processing_at IS NULL")).rows;
       assert.equal(s.play.pending.count, n, 'hepsi test parası tarafında');
       assert.ok(n >= 1);
