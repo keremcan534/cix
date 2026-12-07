@@ -265,6 +265,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/room-rank/recompute',
   'POST /api/admin/room-rank/pin',
   'POST /api/admin/room-rank/unpin',
+  'POST /api/admin/room-rank/allow',
+  'POST /api/admin/room-rank/disallow',
   // Etkinlikler (events.mjs).
   'GET /api/admin/events',
   'POST /api/admin/events/review',

@@ -273,6 +273,16 @@ async function ownerOf(v) {
   if (!u) throw new HttpError(404, 'Bu numarada kimse yok: oda sahibinin ID’sini kontrol et');
   return u;
 }
+/** A person from the panel, by their id or their 12-digit number. */
+async function userOf(v) {
+  if (typeof v === 'string' && UUID.test(v)) {
+    const r = await db.query('SELECT id, name, public_no FROM users WHERE id = $1 AND deleted_at IS NULL', [v]);
+    if (r.rowCount) return r.rows[0];
+  }
+  const u = typeof v === 'string' || typeof v === 'number' ? await whoIs(String(v).trim()) : null;
+  if (!u) throw new HttpError(404, 'Bu ID’de kimse yok: kişinin ID’sini kontrol et');
+  return u;
+}
 const audit = (c, actor, action, target, detail, ip) => c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1,$2,$3,$4,$5)', [actor, action, target, JSON.stringify(detail), ip]);
 
 /** Every open room with its score and parts, the pins (open room or not), for the panel. */
@@ -289,6 +299,12 @@ async function panelView() {
        FROM rooms r JOIN users u ON u.id = r.owner LEFT JOIN room_rank k ON k.room_id = r.id
       WHERE r.closed_at IS NULL AND u.deleted_at IS NULL
       ORDER BY k.score DESC NULLS LAST, r.created_at DESC LIMIT 300`,
+  );
+  const grants = await db.query(
+    `SELECT g.user_id, g.note, g.created_at, u.name, u.public_no, c.name AS by_name,
+            (SELECT r.id FROM rooms r WHERE r.owner = g.user_id AND r.closed_at IS NULL LIMIT 1) AS room
+       FROM room_open_grants g JOIN users u ON u.id = g.user_id JOIN users c ON c.id = g.created_by
+      ORDER BY g.created_at DESC`,
   );
   const live_ = new Set(pins.rows.filter((p) => !p.until || p.until > new Date()).map((p) => p.owner));
   return {
@@ -312,6 +328,14 @@ async function panelView() {
       by: p.by_name,
       createdAt: p.created_at.toISOString(),
       room: p.room ?? null,
+    })),
+    // Oda açma izni (owners, 5 Dec 2026): who may open a room without the Cömertlik level (rooms.mjs mayOpenRoom).
+    openGrants: grants.rows.map((g) => ({
+      user: { id: g.user_id, name: g.name, publicNo: g.public_no === null ? null : String(g.public_no) },
+      note: g.note,
+      by: g.by_name,
+      createdAt: g.created_at.toISOString(),
+      room: g.room ?? null,
     })),
     parts: RANK_PARTS,
     rules: rankRulesOf(live()),
@@ -394,6 +418,40 @@ export const roomRankRoutes = {
       return r.rows[0];
     });
     return { pin: { owner: { id: owner.id, name: owner.name, publicNo: owner.public_no === null || owner.public_no === undefined ? null : String(owner.public_no) }, position: out.position, until: out.until?.toISOString() ?? null, note: out.note } };
+  },
+
+  /**
+   * Oda açma izni (owners, 5 Dec 2026): this person, by their ID, may open a room of their own without the Cömertlik
+   * level (rooms.mjs mayOpenRoom), e.g. the management's support room. Given again: the note is updated.
+   */
+  async 'POST /api/admin/room-rank/allow'(req) {
+    const a = await admin(req);
+    const b = await readJson(req);
+    const who = await userOf(b.user);
+    const note = typeof b.note === 'string' ? b.note.trim().slice(0, 200) : '';
+    await tx(async (c) => {
+      const before = (await c.query('SELECT note FROM room_open_grants WHERE user_id = $1', [who.id])).rows[0] ?? null;
+      await c.query(
+        `INSERT INTO room_open_grants (user_id, note, created_by) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id) DO UPDATE SET note = EXCLUDED.note`,
+        [who.id, note, a.id],
+      );
+      await audit(c, a.id, 'room_open.allow', who.id, { before, after: { note } }, clientIp(req));
+    });
+    return { grant: { user: { id: who.id, name: who.name, publicNo: who.public_no === null || who.public_no === undefined ? null : String(who.public_no) }, note } };
+  },
+
+  /** Taking the permission back. A room they opened stays; one they owned once they may open again (mayOpenRoom). */
+  async 'POST /api/admin/room-rank/disallow'(req) {
+    const a = await admin(req);
+    const b = await readJson(req);
+    const who = await userOf(b.user);
+    await tx(async (c) => {
+      const before = (await c.query('DELETE FROM room_open_grants WHERE user_id = $1 RETURNING note', [who.id])).rows[0];
+      if (!before) throw new HttpError(404, 'Bu kişinin oda açma izni yok');
+      await audit(c, a.id, 'room_open.disallow', who.id, { before, after: null }, clientIp(req));
+    });
+    return { ok: true };
   },
 
   async 'POST /api/admin/room-rank/unpin'(req) {
