@@ -1157,11 +1157,13 @@ function itemView(x, owned) {
 }
 async function adminItems() {
   const owned = await owners();
-  return allShopItems().map((x) => itemView(x, owned));
+  return allShopItems().map((x) => placed(x, itemView(x, owned)));
 }
+/** Sezonluk: an item linked to a calendar event says which (the panel's Sezonluk page lists it, Mağaza doesn't). */
+const placed = (x, v) => (seasonOf('shop', x.sku) ? { ...v, season: seasonOf('shop', x.sku) } : v);
 const oneItem = async (id) => {
   const x = itemOf(id);
-  return x ? itemView(x, await owners([id])) : null;
+  return x ? placed(x, itemView(x, await owners([id]))) : null;
 };
 /** The place before every item of `kind` (a new one goes first). */
 const firstSort = (kind) => Math.min(1, ...allShopItems().filter((x) => x.kind === kind).map((x) => x.sort)) - 1;

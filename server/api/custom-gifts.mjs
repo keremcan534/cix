@@ -1431,7 +1431,9 @@ async function adminGifts(ids = null, { app = false } = {}) {
     );
     for (const x of s.rows) sent.set(x.gift_id, { count: Number(x.n), coins: Number(x.coins), days: 30 });
   }
-  return [...custom.map((x) => customView(x, sent)), ...appIds.map((id) => appView(id, rows.get(id), sent))].sort(byShelf);
+  // Sezonluk: a gift linked to a calendar event says which (the panel's Sezonluk page lists it, Hediyeler doesn't).
+  const placed = (v) => (seasonOf('gift', v.id) ? { ...v, season: seasonOf('gift', v.id) } : v);
+  return [...custom.map((x) => customView(x, sent)), ...appIds.map((id) => appView(id, rows.get(id), sent))].map(placed).sort(byShelf);
 }
 const oneGift = async (id) => (await adminGifts([id]))[0];
 

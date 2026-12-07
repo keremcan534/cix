@@ -119,6 +119,11 @@ describe('Takvim ve Özel Günler', () => {
     const placed = await catalog();
     assert.deepEqual(placed.gifts.find((g) => g.id === GIFT).season, { key: `e${past.id}`, name: 'Geçmiş Kampanya' });
     assert.deepEqual(placed.shop.items.find((x) => x.sku === SKU).season, { key: `e${past.id}`, name: 'Geçmiş Kampanya' });
+    // The panel's lists say it too (its Sezonluk page groups by it; Hediyeler and Mağaza ürünleri leave them out).
+    const ag = await ok(call('GET', '/api/admin/gifts?builtin=1', null, admin.session), 'yönetici hediyeleri');
+    assert.equal(ag.gifts.find((g) => g.id === GIFT).season?.name, 'Geçmiş Kampanya');
+    const as = await ok(call('GET', '/api/admin/shop', null, admin.session), 'yönetici mağazası');
+    assert.equal(JSON.stringify(as).includes('"season":{"key":"e'), true);
     await ok(buy(), 'taslakta alınır');
     const v0 = s.v;
     // A past once has no date ahead: it can't be made ready; archived, it keeps its items seasonal.
