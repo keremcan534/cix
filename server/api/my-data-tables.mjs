@@ -52,6 +52,7 @@ export const NOT_EXPORTED = {
   rank_privilege_versions: 'platform settings, set by staff (Rütbe ayrıcalık matrisi: which staff member saved each version)',
   level_rewards: 'platform settings, set by staff (Seviye ödülleri: which staff member made or removed a reward)',
   level_reward_claims: 'which level rewards someone was given: the items themselves are in the copy (shopItems, source level)',
+  birthday_gifts: 'which years someone’s birthday was celebrated: the items themselves are in the copy (shopItems, origin Doğum günü hediyesi), the message in the notices',
   task_rewards: 'platform settings, set by staff (Görev ödülleri: which staff member made or removed a reward)',
   shop_items: 'the shop catalog, kept by staff (which admin added or changed a frame or entry effect)',
   room_bgs: 'the room backgrounds catalog, kept by staff (which admin added or changed a background)',

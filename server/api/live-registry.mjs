@@ -27,6 +27,7 @@ import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
 import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
 import { SUPPORT_AI_AMOUNTS } from './support-ai-rules.mjs';
+import { BIRTHDAY_AMOUNTS, BIRTHDAY_TEXTS } from './birthday-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'];
@@ -195,6 +196,9 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [k, x.default])),
     ...Object.fromEntries(Object.entries(AUTO_TEXTS).map(([k, x]) => [k, x.default])),
     system_notices_off: [],
+    // Doğum günü (birthday-rules.mjs): off until the owners switch it on; the message as the owners asked.
+    ...Object.fromEntries(Object.entries(BIRTHDAY_AMOUNTS).map(([k, x]) => [k, x.default])),
+    ...Object.fromEntries(Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [k, x.default])),
   };
 }
 /**
@@ -1086,6 +1090,34 @@ const autoEntries = () => {
   };
 };
 
+/** Doğum günü's texts (birthday-rules.mjs BIRTHDAY_TEXTS): `{ad}` the person's name; never a chance-game word (they reach the app). */
+const birthdayEntries = () =>
+  Object.fromEntries(
+    Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [
+      k,
+      {
+        field: x.field,
+        group: 'Doğum günü',
+        label: x.label,
+        help: x.help,
+        type: 'text',
+        bounds: { max: x.max },
+        parse(v) {
+          if (typeof v !== 'string') bad(`${x.label} metin olmalı`);
+          const s = v.trim();
+          if (!s) bad(`${x.label} boş olamaz`);
+          if (s.length > x.max) bad(`${x.label} en çok ${x.max} karakter olabilir`);
+          if (CONTROL.test(s)) bad(`${x.label}: satır sonu dışında özel karakter olamaz`);
+          if (s.split('\n').length > x.lines) bad(x.lines === 1 ? `${x.label} tek satır olmalı` : `${x.label} en çok ${x.lines} satır olabilir`);
+          if (STORE_WORDS.test(s)) bad(`${x.label}: şans oyunu sözü olamaz (mağaza incelemesi)`);
+          return s;
+        },
+        big: () => false,
+        impact: (before, after) => `${x.label}: “${String(after).split('\n')[0]}”${String(after).includes('\n') ? ' …' : ''}`,
+      },
+    ]),
+  );
+
 // --- Checks ----------------------------------------------------------------------------------------------------
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f]/;
@@ -1755,6 +1787,8 @@ export const REGISTRY = {
     impact: (before, after) => `Bölümler: ${before} → ${after}`,
   },
   ...roomEntries(SHOP_PLAN_AMOUNTS),
+  ...roomEntries(BIRTHDAY_AMOUNTS),
+  ...birthdayEntries(),
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
@@ -1957,6 +1991,8 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(AUTO_TEXTS).map(([k, x]) => [x.field, val(k)])),
     systemNoticesOff: readOnlySet(val('system_notices_off')),
+    ...Object.fromEntries(Object.entries(BIRTHDAY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [x.field, val(k)])),
     invalid: Object.freeze([...invalid]),
   });
 }

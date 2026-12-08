@@ -67,6 +67,7 @@ import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs
 import { rankPrivilegeRoutes, refreshRankPrivileges, startRankPrivileges, stopRankPrivileges } from './rank-privileges.mjs';
 import { rankPrivilegeAdminRoutes } from './rank-privileges-admin.mjs';
 import { rankWelcomeRoutes } from './rank-room-welcome.mjs';
+import { birthdayRoutes, startBirthdays, stopBirthdays } from './birthday.mjs';
 import { rankTranslateRoutes } from './rank-translate.mjs';
 import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
 import { startFineDebts, stopFineDebts, streamerPenaltyRoutes } from './streamer-penalty.mjs';
@@ -387,6 +388,7 @@ const routes = {
   ...rankPrivilegeRoutes,
   ...rankPrivilegeAdminRoutes,
   ...rankWelcomeRoutes,
+  ...birthdayRoutes,
   ...rankTranslateRoutes,
   ...shopRoutes,
   ...roomBgRoutes,
@@ -628,6 +630,7 @@ function shutdown(signal) {
   stopAutoChat();
   stopCallNoticeSweep();
   stopFamilyStreamerSweep();
+  stopBirthdays();
   stopWomanNoticeSweep();
   stopRocketSweep();
   stopDance();
@@ -693,6 +696,7 @@ startHoldSweep();
 startAutoChat();
 startCallNoticeSweep();
 startFamilyStreamerSweep();
+startBirthdays();
 startWomanNoticeSweep();
 startRocketSweep();
 startDance().catch((e) => console.error('dance start', e.message));
