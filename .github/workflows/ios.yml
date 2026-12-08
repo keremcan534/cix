@@ -1,0 +1,98 @@
+name: iOS build (unsigned)
+
+# An unsigned iPhone build of the live-mode app: the owners sign it themselves (their certificate and provisioning
+# profile) and install it from their own site. Unsigned, it doesn't open on any iPhone. It is published as a pre-release
+# ios-N, never "latest" (the Android in-app updater reads releases/latest: app/src/lib/app-update.ts). By hand (Actions ›
+# iOS build › Run workflow), or on a push that changes this file. Builds on GitHub's macOS machine (free for a public
+# repository). The build job runs npm, Expo and CocoaPods code with a read-only token; only the small release job may
+# write (rebuilt after the iOS sign-in merge). Every action is pinned to a full commit (the tag it was taken from is in the comment).
+on:
+  workflow_dispatch:
+  push:
+    branches: [ccr-c62c4a62-jxq901, ccr-0c79d9d5-0hfb46]
+    paths: ['.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Newest Xcode on the machine
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using $X"
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+      - run: npm ci
+      - name: Native iOS project
+        env:
+          EXPO_PUBLIC_API_URL: https://130-61-230-94.sslip.io
+          EXPO_PUBLIC_LIVEKIT_URL: wss://130-61-230-94.sslip.io
+          EXPO_PUBLIC_BUILD: ${{ github.run_number }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
+        run: npx expo prebuild --platform ios --clean
+      - name: Archive without signing
+        env:
+          EXPO_PUBLIC_API_URL: https://130-61-230-94.sslip.io
+          EXPO_PUBLIC_LIVEKIT_URL: wss://130-61-230-94.sslip.io
+          EXPO_PUBLIC_BUILD: ${{ github.run_number }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
+        run: |
+          cd ios
+          WS=$(ls -d *.xcworkspace | head -1)
+          SCHEME="${WS%.xcworkspace}"
+          echo "workspace $WS, scheme $SCHEME"
+          set -o pipefail
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -200
+      - name: Unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/similar-club-unsigned.ipa" Payload)
+          ls -l "$GITHUB_WORKSPACE/similar-club-unsigned.ipa"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: similar-club-ipa
+          path: similar-club-unsigned.ipa
+          retention-days: 3
+          if-no-files-found: error
+
+  release:
+    needs: ios
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: similar-club-ipa
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ios-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" similar-club-unsigned.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "iOS $TAG (imzasız)" \
+            --notes "İmzasız iPhone derlemesi (canlı sunucu). Kendi sertifikanız ve profilinizle imzalanmadan hiçbir iPhone'da açılmaz."
