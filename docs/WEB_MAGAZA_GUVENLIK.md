@@ -91,6 +91,8 @@ yalnız test satışları varken tabloları kaldırır ve göç yeniden uygulana
 
 | Takım | Sonuç |
 | --- | --- |
-| Sunucu (`node --test test/*.test.mjs`) | Sonuç aşağıda |
-| Uygulama (`npx tsc --noEmit`, `npx expo lint`, `npm test`) | ✅ 1887 test geçti, tip ve lint temiz |
+| Sunucu (`node --test test/*.test.mjs`, gerçek Postgres, Playwright'lı uçtan uca dahil) | ✅ 1795 test geçti, atlanan yok |
+| Uygulama (`npx tsc --noEmit`, `npx expo lint`, `npm test`) | ✅ 1898 test geçti, tip ve lint temiz |
 | Finans paneli (`npm test`, `tsc --noEmit`, Node 24) | ✅ 259 test geçti (10 tanesi Coins Bank), tip temiz |
+
+Üçü de ana dalların 8 Aralık 2026'daki hâliyle birleştirildikten sonra çalıştırıldı.
