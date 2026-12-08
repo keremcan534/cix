@@ -4,12 +4,13 @@
 // everything else: a man's account, one already in an agency, a "Kadın" account before her face check. Mounted
 // while signed in, live mode only. A friend's code has done its job at sign-up and is forgotten here.
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 
 import { showAlert } from '@/lib/alert';
 import { agencyNet } from '@/lib/agency-net';
 import { ApiError } from '@/lib/api';
 import { joinOutcome } from '@/lib/invite-link';
-import { clearPendingInvite, onPendingInvite, pendingInvite } from '@/lib/invite-pending';
+import { clearPendingInvite, onPendingInvite, pendingInvite, retryPendingInvite } from '@/lib/invite-pending';
 import type { PendingInvite } from '@/lib/invite-link';
 import { ME } from '@/data/mock';
 
@@ -41,10 +42,13 @@ export function InviteLinkJoin() {
     };
     const t = setTimeout(() => void pendingInvite().then(run), AFTER_SIGN_IN_MS);
     const off = onPendingInvite((p) => void run(p));
+    // Back to the front (her face check may have finished in the browser): a kept code is tried again.
+    const front = AppState.addEventListener('change', (s) => s === 'active' && retryPendingInvite());
     return () => {
       alive = false;
       clearTimeout(t);
       off();
+      front.remove();
     };
   }, []);
 

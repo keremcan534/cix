@@ -2,7 +2,6 @@
 // install, read from Google Play's install referrer; used by sign-up (a friend's code) and by
 // components/invite-link-join (an agency code). Kept on the phone a month.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Application from 'expo-application';
 import { Platform } from 'react-native';
 
 import { type InviteLink, type PendingInvite, inviteOfReferrer, pendingOf } from '@/lib/invite-link';
@@ -39,6 +38,14 @@ export function clearPendingInvite() {
   AsyncStorage.removeItem(KEY).catch(() => {});
 }
 
+/**
+ * Tries a kept code again: a "Kadın" account's agency code waits for her face check (woman_verify_needed), and the
+ * check's success (lib/live/verify) or the app coming back to the front hands it to components/invite-link-join.
+ */
+export function retryPendingInvite() {
+  void pendingInvite().then((p) => p && set(p));
+}
+
 /** Hears every code that comes in (and its clearing). */
 export function onPendingInvite(fn: (p: PendingInvite | null) => void) {
   listeners.add(fn);
@@ -53,6 +60,8 @@ export async function readInstallReferrer() {
   if (Platform.OS !== 'android') return;
   try {
     if (await AsyncStorage.getItem(REFERRER_READ)) return;
+    // Loaded here only: lib/live/verify also uses this file, and nothing else in it needs the native module.
+    const Application = await import('expo-application');
     const inv = inviteOfReferrer(await Application.getInstallReferrerAsync());
     await AsyncStorage.setItem(REFERRER_READ, '1');
     if (inv && !(await pendingInvite())) savePendingInvite(inv);

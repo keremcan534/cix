@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 
 import * as api from '@/lib/api';
 import { message } from '@/lib/live';
+import { retryPendingInvite } from '@/lib/invite-pending';
 import { useSteady } from '@/lib/use-steady';
 import { parseCheck, parseVerifyState, verifyUrl, type VerifyCheck, type VerifyKind, type VerifyState } from '@/lib/verify-core';
 
@@ -74,6 +75,8 @@ export function useVerifyState(live: boolean, status: string | undefined, verifi
   // screen read the server (and asked the provider) in an endless loop while it was open.
   const show = useSteady((s: VerifyState | null) => {
     setState(s);
+    // Davet bağlantısı: an agency code kept for her face check joins as soon as the check counts.
+    if (s?.verified && !s.womanNeeded) retryPendingInvite();
     // My own badge on the Ben tab and my profile follows the server's answer; an unchanged one draws nothing again.
     if (!s || s.verified === badge.current) return;
     badge.current = s.verified;
