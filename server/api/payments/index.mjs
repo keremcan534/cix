@@ -5,13 +5,14 @@
 //   - registered: in PROVIDERS. The mock only on a server that runs on play money and with STORE_MOCK not 0.
 //   - configured: its keys are set (configured()).
 //   - allowed here: a sandbox (test money) provider only on a play-money server, since one test coin makes every
-//     cash-out on a database unpayable (wallet.mjs everHadPlayMoney); a real-money one only when its name is in
+//     cash-out on a database unpayable (wallet.mjs everHadPlayMoney); a real-money one never on a play-money server
+//     (coins are free there) and only when its name is in
 //     STORE_PROVIDERS_APPROVED (.env, comma separated): the owners' decision once the provider has approved the
 //     account and the contract, never a panel switch.
 //   - not switched off in the panel (store settings providersOff).
 import { env } from '../core.mjs';
 import { PLAY_MONEY } from '../wallet.mjs';
-import { assertProvider } from './provider.mjs';
+import { assertProvider, blockedReason } from './provider.mjs';
 import { mockProvider } from './mock.mjs';
 
 const MOCK = PLAY_MONEY && env.STORE_MOCK !== '0';
@@ -26,11 +27,7 @@ const APPROVED = new Set(
 
 /** Why `p` can't take payments here, or null when it can. */
 function blockedWhy(p, settings) {
-  if (!p.configured()) return 'not_configured';
-  if (p.sandbox && !PLAY_MONEY) return 'sandbox_on_real_server';
-  if (!p.sandbox && !APPROVED.has(p.name)) return 'not_approved';
-  if (settings.providersOff.includes(p.name)) return 'switched_off';
-  return null;
+  return blockedReason(p, settings, { playMoney: PLAY_MONEY, approved: APPROVED });
 }
 
 /** The provider named `name` when it may take payments now, else null. */

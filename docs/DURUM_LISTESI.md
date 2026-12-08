@@ -15,6 +15,16 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 8 Aralık 2026: web mağazası (yalnız sunucu, APK'da değişen yok)
+
+- **APK'da yok, olmayacak:** uygulamadan web mağazasına bağlantı yok (Google Play ve App Store yasaklıyor). Mağaza
+  sunucuda `/store` adresinde; **kapalı başlar**, gerçek para kapalı ([`WEB_MAGAZA.md`](WEB_MAGAZA.md)).
+- **Eski ve yeni APK'da görünenler (sunucudan):** web mağazasına girişin kodu **Mesajlar › Similar Ekibi**'ne ve
+  bildirim olarak gelir; mağaza oturumu **Cihazlarım**'da "Web mağazası" adıyla görünür, kapatılabilir. Web'den alınan
+  jeton cüzdanda ve hesap geçmişinde her jeton gibi görünür.
+
+---
+
 ## 5 Aralık 2026: iPhone'da Google ve Apple ile giriş (kod)
 
 - **Kurulum bekliyor, telefonda denenmeli:** iPhone sürümü için **Google ile devam et** ve Apple'ın kendi **Apple ile

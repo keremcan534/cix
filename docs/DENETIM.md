@@ -549,3 +549,20 @@ Para çekenlere kimlik + canlı selfie, herkese isteğe bağlı mavi rozet; sağ
   arayüzsüz kalır; istenince Claude yönetim uçlarıyla kapatır. Bekleyen 18 yaş altı kaydı alarm verir.
 - **Telefonda denenmeli:** Didit sayfasının Android tarayıcıda kamerayı açması ve `similarclub://kimlik-dogrulama` ile
   uygulamaya dönüş.
+
+## Web mağazası (8 Aralık 2026, sahiplerin isteği)
+
+Uygulamadan bağımsız web jeton mağazası ([`WEB_MAGAZA.md`](WEB_MAGAZA.md)); kodda hazır ve testli, **gerçek para kapalı**.
+Onay bekleyenlerin tam listesi: [`WEB_MAGAZA_YAYIN.md`](WEB_MAGAZA_YAYIN.md) › Onay bekleyenler.
+
+- **Ödeme kuruluşu ve hukuk (siz + avukat):** kuruluşun dijital ürün satışını yazılı onaylaması, mesafeli satış ve
+  cayma metinleri, şirket bilgileri, ETBİS, e-Arşiv fatura, KDV. Yasal sayfalar onaylanana kadar "taslak" der.
+- **Google Play ve App Store:** uygulamadan web mağazasına bağlantı yok, panelden de açılamaz (`app/tests/web-store-link.test.ts`).
+  Uygulamada "web'de daha ucuz" gibi bir söz de geçmemeli: iki mağaza da uygulama dışı ödemeye yönlendirmeyi yasaklıyor.
+- **Para:** web jetonu ters ibrazla (chargeback) aylar sonra geri istenebilir; bu jetonla gelen elmas `LOCK_DAYS_WEB`
+  gün çekilemez, harcanmış jeton incelemeye düşer. Süreyi siz seçin (önerimiz: kuruluşun ters ibraz süresi).
+- **Fiyat:** web 1.000 jeton = 200 TL, Jeton Noktası toptanı 220 TL. Web bayilerden ucuzsa bayiler zarar eder.
+- **Test sunucusu:** jeton orada bedava; gerçek ödeme alan sağlayıcı test sunucusunda hiç seçilemez. Gerçek satış,
+  test modundan çıkmış sunucuda (madde 3) başlar.
+- **Ad karışıklığı:** uygulamadaki "Coins Bank" ekranı Jeton Noktası'dır; web mağazası panelde "Coins Bank (web mağaza)".
+- **Test edilmeyenler:** gerçek kuruluş, yük testi, bağımsız güvenlik testi ([`WEB_MAGAZA_GUVENLIK.md`](WEB_MAGAZA_GUVENLIK.md)).

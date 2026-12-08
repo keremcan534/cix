@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DEFAULT_SETTINGS, IDEM, OPEN, ORDER_NO, RuleError, STATUSES, applyChange, count, maskName, money, newOrderNo, packageOf, riskOf, riskyChange, settingsOf } from '../web-store-rules.mjs';
-import { FUNCTIONS, STATUSES as PAY_STATUSES, WebhookError, assertProvider, normalizeEvent } from '../payments/provider.mjs';
+import { FUNCTIONS, STATUSES as PAY_STATUSES, WebhookError, assertProvider, blockedReason, normalizeEvent } from '../payments/provider.mjs';
 
 const refused = (fn, re) => assert.throws(fn, (e) => e instanceof RuleError && (!re || re.test(e.message)), String(re ?? ''));
 
@@ -255,5 +255,22 @@ describe('Ödeme sağlayıcısı arayüzü', () => {
     const e = new WebhookError('eski bildirim', 'replay');
     assert.equal(e.code, 'replay');
     assert.equal(new WebhookError('x').code, 'bad_signature');
+  });
+
+  test('sağlayıcı yalnız doğru sunucuda açılır', () => {
+    const real = { name: 'iyzico', sandbox: false, configured: () => true };
+    const mock = { name: 'mock', sandbox: true, configured: () => true };
+    const none = new Set();
+    const ok = new Set(['iyzico']);
+    // A real-money provider never takes payments on a play-money (test) server, approved or not.
+    assert.equal(blockedReason(real, {}, { playMoney: true, approved: ok }), 'real_on_test_server');
+    assert.equal(blockedReason(real, {}, { playMoney: false, approved: none }), 'not_approved');
+    assert.equal(blockedReason(real, {}, { playMoney: false, approved: ok }), null);
+    assert.equal(blockedReason(real, { providersOff: ['iyzico'] }, { playMoney: false, approved: ok }), 'switched_off');
+    // The test provider never runs where money is real.
+    assert.equal(blockedReason(mock, {}, { playMoney: false, approved: new Set(['mock']) }), 'sandbox_on_real_server');
+    assert.equal(blockedReason(mock, {}, { playMoney: true, approved: none }), null);
+    assert.equal(blockedReason(mock, { providersOff: ['mock'] }, { playMoney: true, approved: none }), 'switched_off');
+    assert.equal(blockedReason({ ...real, configured: () => false }, {}, { playMoney: false, approved: ok }), 'not_configured');
   });
 });

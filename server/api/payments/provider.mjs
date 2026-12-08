@@ -31,7 +31,9 @@
 //   verifyOnWebhook  ask verifyPayment before crediting a 'paid' webhook (true unless the webhook is itself the
 //                    provider's signed final answer and the docs say so)
 //   configured()     true when its keys are set
-//   hosts            the provider's payment page origins (the store page's Content-Security-Policy form-action)
+//   hosts            the provider's payment page origins. The store sends the buyer there with a plain redirect, which
+//                    the page's Content-Security-Policy doesn't limit; a provider whose page must be reached by a form
+//                    POST or shown in a frame needs these added to that policy (web-store-pages.mjs) first
 export const STATUSES = Object.freeze(['pending', 'paid', 'failed', 'expired', 'refunded', 'chargeback']);
 export const FUNCTIONS = Object.freeze(['createCheckout', 'verifyPayment', 'handleWebhook', 'getPaymentStatus', 'refundPayment', 'reconcilePayment']);
 
@@ -41,6 +43,21 @@ export class WebhookError extends Error {
     super(message);
     this.code = code;
   }
+}
+
+/**
+ * Why provider `p` can't take payments on this server, or null when it can (payments/index.mjs: the server's own
+ * playMoney and approved list). Test money only on a play-money server, where a coin is free and can never be paid
+ * out; real money only on a real-money server (never sell what that server gives away) and only once the owners
+ * approved the provider (STORE_PROVIDERS_APPROVED); and not switched off in the panel.
+ */
+export function blockedReason(p, settings, { playMoney, approved }) {
+  if (!p.configured()) return 'not_configured';
+  if (p.sandbox && !playMoney) return 'sandbox_on_real_server';
+  if (!p.sandbox && playMoney) return 'real_on_test_server';
+  if (!p.sandbox && !approved.has(p.name)) return 'not_approved';
+  if ((settings.providersOff ?? []).includes(p.name)) return 'switched_off';
+  return null;
 }
 
 /** Throws unless `p` has every field and function of the interface. */

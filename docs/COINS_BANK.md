@@ -2,6 +2,9 @@
 
 Uygulamada: **Ben > Jeton Noktası** (`app/src/app/coins-bank.tsx`), kurallar `app/src/data/rules.ts` (uygulamada sabit varsayılanlar, salt okunur).
 
+> Ad karışmasın: bu belge uygulamadaki Jeton Noktası'nı (ekran adı "Coins Bank") anlatır. Uygulamadan bağımsız **web
+> jeton mağazası** başka bir şeydir: [`WEB_MAGAZA.md`](WEB_MAGAZA.md) (panelde "Coins Bank (web mağaza)").
+
 Finans yönetimi (kurallar, ödeme onayı/reddi, mutabakat) mobil uygulamada yer almaz; ayrı Finance Control platformuna taşınıyor. Uygulamada kullanıcı bakiyesini görür, çekim talebi oluşturur ve talebin durumunu izler; manuel incelemedeki talepte "Finans ekibi inceliyor" notu görünür.
 
 ## Para birimleri

@@ -1,0 +1,282 @@
+# Web mağazası (SimilarClub Coins Bank)
+
+Sahiplerin isteği (8 Aralık 2026): uygulamadan bağımsız, telefonda (WhatsApp'ın içindeki tarayıcı dahil) açılan, güvenli
+bir web jeton mağazası. Kişi SimilarClub hesabıyla girer, paketi seçer, ödemeyi **ödeme kuruluşunun kendi sayfasında**
+yapar; jeton yalnız kuruluşun sunucusu ödemeyi doğruladıktan sonra hesaba yüklenir.
+
+> **Ad karışmasın:** uygulamadaki eski "Coins Bank" ekranı (`app/src/app/coins-bank.tsx`, [`COINS_BANK.md`](COINS_BANK.md))
+> **Jeton Noktası**dır (bayi hesapları). Bu belge ondan ayrı olan **web mağazasını** anlatır. Panelde sayfanın adı
+> "Coins Bank (web mağaza)".
+
+**Bugünkü durum:** her şey yapıldı ve test edildi, ama **gerçek para kapalı**. Sunucuda yalnız bir **test ödeme
+sağlayıcısı** (mock) var; o da yalnız test sunucusunda çalışır ve verdiği jeton test jetonudur (para çekmeye dönemez).
+Gerçek ödeme için bir ödeme kuruluşunun onayı, sözleşmesi ve sahiplerin kararı gerekiyor:
+[`WEB_MAGAZA_YAYIN.md`](WEB_MAGAZA_YAYIN.md) › Onay bekleyenler.
+
+İlgili belgeler:
+
+| Belge | Ne |
+| --- | --- |
+| [`ODEME_SAGLAYICI_REHBERI.md`](ODEME_SAGLAYICI_REHBERI.md) | Gerçek ödeme kuruluşunu bağlama rehberi (iyzico, PayTR, Param, Stripe…) |
+| [`WEB_MAGAZA_GUVENLIK.md`](WEB_MAGAZA_GUVENLIK.md) | Güvenlik test raporu: ne denendi, sonuç |
+| [`WEB_MAGAZA_YAYIN.md`](WEB_MAGAZA_YAYIN.md) | Canlıya alma rehberi ve onay bekleyen her şey |
+| [`SUNUCU.md`](SUNUCU.md) | Uç noktaların tablosu (Web mağazası bölümü), alarm kodları, göç 233 |
+
+---
+
+## Satın alma akışı
+
+1. Kişi `https://<alan>/store` adresini açar (ya da WhatsApp'ta paylaşılan bir paket bağlantısını:
+   `/store/package/2500`). Sayfa giriş olmadan da paketleri gösterir.
+2. **Giriş:** kişi uygulamadaki 12 haneli ID'sini yazar. Sunucu **uygulamanın içine** (Mesajlar › Similar Ekibi, bildirimle) 6 haneli
+   bir kod gönderir; kişi kodu web sayfasına yazar. Kod 10 dakika geçerli, 5 yanlış denemede biter; bir hesaba saatte en
+   çok 5, bir bağlantıdan 20 kod. Böylece başkasının ID'sini bilen biri o hesaba giremez: kod yalnız hesabın sahibinin
+   telefonuna gelir. Parola yoktur, web'de saklanan bir şifre yoktur.
+3. **Hesap doğrulama:** sayfa kişinin adını (gizlenmiş: `A** Y*****`), ID'sini ve fotoğrafını gösterir; kişi doğru hesap
+   olduğunu görür. Sipariş, sayfanın gösterdiği ID'yi de gönderir; arada oturum değişmişse sipariş açılmaz.
+4. **Paket seçimi ve özet:** jeton, ek jeton, fiyat, ödeme kuruluşu. (Fiyatın yanında "KDV dahil" yazıp yazmayacağını
+   mali müşaviriniz söylemeli; şu an sayfada KDV sözü yok.)
+5. **Onaylar:** mesafeli satış sözleşmesi + ön bilgilendirme, ve "jetonlar hemen yüklenir; yüklendikten sonra cayma
+   hakkı kalkar" onayı. İkisi işaretlenmeden ödeme düğmesi çalışmaz; onaylanan sözleşme sürümü siparişe yazılır.
+6. **Ödeme:** kişi ödeme kuruluşunun sayfasına gider. **Kart bilgisi bizim sunucumuza hiç gelmez.**
+7. **Doğrulama:** kuruluş sunucumuza imzalı bir bildirim (webhook) gönderir; sunucu ayrıca kuruluşa ödemeyi sorar.
+   Tarayıcının "başarılı" sayfasına dönmesi **tek başına hiçbir şey yüklemez**.
+8. **Yükleme:** tutar ve para birimi siparişle aynıysa jeton **bir kez** yüklenir; uygulamada kişiye bildirim gelir.
+9. **Makbuz ve geçmiş:** sipariş numarası (`SC-XXXX-XXXX`), makbuz sayfası, geçmiş siparişler.
+
+Bildirim hiç gelmezse sunucu dakikada bir açık siparişleri kuruluşa sorar (mutabakat); kişinin sayfası da beklerken
+sorar. Bir ödeme süresi (30 dakika) içinde tamamlanmazsa sipariş kapanır.
+
+### Kim alamaz
+
+- Hesabı silinmiş ya da kısıtlanmış (ban) kişi.
+- **18 yaşından küçük** (profildeki doğum tarihi); doğum tarihi olmayan da alamaz (ayarla değişir).
+- Profil ülkesi ya da kartın ülkesi izinli ülkelerden değilse (varsayılan yalnız `TR`): sipariş riskli sayılır, ödeme
+  bekletilir.
+- **Kimlik doğrulaması (KYC):** 30 günde toplam **10.000 TL** üstü alım için uygulamada onaylı kimlik doğrulaması
+  (Ben › Kimlik Doğrulamam, [`YUZ_DOGRULAMA.md`](YUZ_DOGRULAMA.md)) gerekir. Eşik panelden değişir; 0 kapalı demektir.
+
+---
+
+## Paketler
+
+Fiyatı **sunucu belirler**. Sayfa gösterdiği fiyatı ve jetonu gönderir; arada değişmişse sipariş açılmaz (409
+`price_changed`), kişi yeni fiyatı görür.
+
+| Paket | Fiyat | Başlangıçta |
+| --- | --- | --- |
+| 500 jeton | 100 TL | satışta |
+| 1.000 jeton | 200 TL | satışta |
+| 2.500 jeton | 500 TL | satışta |
+| 5.000 jeton | 1.000 TL | satışta |
+| 10.000 jeton | 2.000 TL | satışta |
+| 15.000 / 25.000 / 50.000 / 75.000 / 100.000 / 250.000 / 500.000 jeton | 3.000 – 100.000 TL | **kapalı**: ödeme kuruluşunun limit onayından sonra |
+
+"Satışta" demek, mağaza açıldığında görünür demek; mağazanın kendisi kapalı başlar. Paketler panelden düzenlenir
+(Para › Jeton satışı › Coins Bank › Paketler): jeton, ek jeton, fiyat, rozet ("Popüler", "En avantajlı", "Yeni"),
+sıra, başlık. Paketi satışa açmak ya da ucuzlatmak yalnız Süper yönetici yapabilir ve onay ister. Tek sipariş
+limitinin üstündeki paket satışa açılamaz. Fiyatı değişen paketin açık siparişleri eski fiyatıyla biter. Paket
+silinmez, kaldırılır (bağlantısı "paket yok" der).
+
+Jetonun 1.000'i bugün 220 TL'den toptan satılıyor (Jeton Noktası); web fiyatı 1.000 jeton = 200 TL. **Bu sizin
+kararınız**, paneldeki paket fiyatından değişir.
+
+---
+
+## Para kuralları (neden güvenli)
+
+- **Fiyat sunucuda.** Tarayıcının gönderdiği tutar hiçbir zaman kullanılmaz; yalnız "gösterdiğim buydu" kontrolü için.
+- **Yalnız kuruluşun sözü.** Jeton, imzalı bildirim + kuruluşa sorulan cevapla yüklenir. Başarı sayfası, sahte bildirim,
+  imzasız ya da 5 dakikadan eski (tekrar oynatılan) bildirim hiçbir şey yüklemez ve kayda geçer.
+- **Bir kez.** Aynı bildirim 100 kez de gelse, aynı anda da gelse jeton bir kez yüklenir: sipariş satırı kilitlenir,
+  bildirim kimliği bir kez işlenir, satın alma kaydı (`purchases`, `UNIQUE (platform, transaction_id)`) ve kayıt
+  defteri referansı (`web:<sipariş>`) ikinci yüklemeyi veritabanında da engeller.
+- **Tutar ve para birimi eşleşmeli.** Farklı tutar ödenmişse jeton yüklenmez, ödeme **bekletilir** ve incelemeye düşer.
+- **Bekletme.** Risk puanı yüksek, kart ülkesi izinsiz, acil durdurma açıkken gelen, hesabı silinmiş/kısıtlanmış, limit
+  aşan ödeme: para gelmiştir ama jeton yüklenmez; personel karar verir (iki kişiyle yükle ya da iade et).
+- **Yarıda kalan işlem hiçbir şey bırakmaz.** Yükleme tek bir veritabanı işlemidir; arada hata olursa hiçbir satır
+  yazılmaz, kuruluşun tekrar gönderdiği bildirim baştan, bir kez işler (geri alma testi).
+- **Değiştirilemez defter.** Her jeton hareketi kayıt defterine eklenir, silinmez; para denetimi
+  ([`PARA_DENETIMI.md`](PARA_DENETIMI.md), `webstore` kuralı) her saat web siparişleriyle defteri, satın alma
+  kayıtlarını ve jeton partilerini karşılaştırır.
+- **Web jetonu normal mağaza jetonudur.** Hediye edilince elmasa döner; elmas **7 gün kilitli** kalır (kart ters
+  ibrazı haftalar sonra gelebilir; `LOCK_DAYS_WEB` ile uzatılabilir, kısaltılamaz).
+- **İade ve ters ibraz (chargeback).** Jetonlar Google Play iadesi gibi geri alınır: harcanmamış jeton nerede olursa,
+  hâlâ kilitli hediye elması, ajans komisyonu. Geri alınamayan (harcanmış jeton, kilidi açılmış elmas) **incelemeye**
+  düşer; personel iki kişiyle bakiyeden geri alabilir. Ters ibraz geçmişi olan hesap yeni sipariş açamaz (risk +100).
+- **Test parası gerçek paraya karışmaz.** Test sağlayıcısının jetonu `test` kanalındadır; test sunucusunda gerçek
+  ödeme, gerçek sunucuda test sağlayıcısı çalışmaz.
+
+### Limitler (varsayılan, panelden değişir)
+
+| Limit | Varsayılan |
+| --- | --- |
+| Tek sipariş | 2.000 TL |
+| Kişi başı günlük (24 saat) | 5.000 TL |
+| Kişi başı aylık (30 gün) | 20.000 TL |
+| Yeni hesap (ilk 7 gün) günlük | 1.000 TL |
+| Kişi başı saatte sipariş | 5 |
+| Aynı anda ödenmemiş sipariş | 3 |
+| Bir bağlantıdan saatte sipariş | 20 |
+| Günde başarısız ödeme | 5 |
+| Mağazanın günlük toplamı | sınırsız (0) |
+| Kimlik doğrulaması şartı | 30 günde 10.000 TL üstü |
+
+Limit yükseltmek, risk puanını gevşetmek, yeni ülke eklemek, yaş ya da doğum tarihi şartını gevşetmek, kimlik şartını
+kapatmak, iki kişi kuralını kapatmak ve mağazayı açmak **yalnız Süper yönetici** yapabilir ve ikinci bir onay ister.
+
+### Risk puanı
+
+| Ne | Puan |
+| --- | --- |
+| Daha önce ters ibraz | +100 her biri (sipariş açılmaz) |
+| Daha önce web iadesi | +20 her biri (en çok 60) |
+| Hesap 1 günden yeni / 7 günden yeni | +30 / +15 |
+| Son 24 saatte 2 / 3+ başarısız ödeme | +15 / +30 |
+| Aynı bağlantıdan 24 saatte 2 / 3+ başka hesap | +10 / +25 |
+| İlk alım ve günlük limitin yarısı kadar | +15 |
+| Doğrulanmış telefon, e-posta, Google ya da Apple yok | +10 |
+| Profil ülkesi izinli değil | +40 |
+
+50 puanda ödenen sipariş **bekletilir**, 80 puanda sipariş **hiç açılmaz** (panelden değişir).
+
+---
+
+## Yönetim (Finans paneli › Para › Jeton satışı › Coins Bank (web mağaza))
+
+| Sekme | Ne |
+| --- | --- |
+| Özet | Bugün, 7 ve 30 gün: satış, net, iade, ters ibraz (gerçek ve test ayrı); bekleyen, bekletilen, onay bekleyen, açık inceleme, reddedilen bildirim, riskli sipariş; mağazanın durumu; **Acil durdur** |
+| Siparişler | Durum, para (gerçek/test) ve arama (sipariş no, kişinin ID'si, ödeme no) süzgeci; kişiye göre toplamlar; bir siparişin bütün geçmişi: sağlayıcı bildirimleri, personel işlemleri, kayıt defteri; **CSV raporu** (en çok 1 yıl, kimlik doğrulaması ister) |
+| Onay bekleyenler | İade, ters ibraz, bekletilen ödemeyi yükleme, harcanmış jetonu geri alma. **Biri ister, başka biri onaylar**; kendi isteğini onaylayamaz, kendi hesabının siparişinde işlem yapamaz |
+| İncelemeler | Geri alınamayan jeton ya da elmas, tutar farkı; personelin notuyla kapanır |
+| Paketler | Ekle, düzenle, kaldır |
+| Ayarlar | Ödeme sağlayıcısı, limitler, risk, yaş, ülkeler, ödeme süresi, iki kişi kuralı, şirket bilgileri, ödeme ve banka notları (TR/EN), sözleşme sürümü, avukat onayı, WhatsApp; **ayar geçmişi** |
+| Bağlantılar | Her paketin WhatsApp'ta paylaşılacak bağlantısı (kopyala, WhatsApp metni) |
+| Kayıtlar | Sağlayıcı bildirimleri (imzası tutmayanlar dahil) ve denetim kaydı |
+
+**Yetkiler** (panelin Roller ekranında):
+
+| Yetki | Ne | Hazır kimde |
+| --- | --- | --- |
+| `app.store` | Her şeyi görmek, acil durdurmayı açmak | Süper yönetici, finans yöneticisi |
+| `app.store_manage` | Paket, fiyat, limit, şirket, yasal metin | Yalnız Süper yönetici |
+| `app.store_money` | İade, ters ibraz, yükleme, geri alma | Yalnız Süper yönetici |
+
+**İki kişi kuralı için `app.store_money` iki ayrı kişide olmalı.** Bugün yalnız Süper yöneticide; bir kişiye daha
+verilmezse para işlemleri onay bekler.
+
+**Kimliğimi doğrula:** her değişiklikte (ve CSV'de) uygulama, son **10 dakika** içinde parola ve kodla kimlik
+doğrulanmış olmasını ister. Panel girişi de sayılır; sonrası için sayfa parolayı ve kodu yeniden sorar.
+
+**Acil durdurma:** görme yetkisi olan herkes açabilir; mağaza hemen sipariş almaz, bu arada gelen ödemeler
+yüklenmez, bekletilir. Yalnız Süper yönetici kaldırabilir. Sunucuda tamamen kapatmak için `.env`'e `STORE_DISABLED=1`.
+
+Her değişiklik, gerekçesiyle uygulamanın denetim kaydına (`audit_events`, `store.*`) ve panelin kendi kaydına yazılır.
+
+---
+
+## WhatsApp
+
+- Her paketin kendi bağlantısı var: `https://<alan>/store/package/<kod>`. WhatsApp'ta paylaşılınca paketin resmi,
+  jetonu ve fiyatı önizlemede görünür (Open Graph, 1200×630 resim).
+- Sayfa WhatsApp'ın içindeki tarayıcıda çalışır (375 ve 320 piksel genişlikte test edildi), çerez ve yönlendirme
+  sorunsuz.
+- Ayarlar › WhatsApp: paket sayfalarında "WhatsApp'ta paylaş" düğmesi ve işletme numarası.
+- **WhatsApp kataloğu** ve ticari yönlendirme Meta'nın Ticaret Politikası onayından sonra açılır (ayarı var, kapalı).
+
+## Google Play ve App Store
+
+**Uygulamadan web mağazasına hiçbir bağlantı yok** ve panelden de açılamaz: iki mağaza da uygulama içinden dışarıda
+dijital ürün satmaya yönlendirmeyi yasaklıyor (Türkiye'de istisna yok). APK'da web mağazasının adresi, yolu ya da
+çerezi geçmediğini `app/tests/web-store-link.test.ts` denetler. Web mağazası kendi kanalından (WhatsApp, site, sosyal
+medya) duyurulur. Uygulama içinde "web'den daha ucuz al" gibi bir söz de olmamalı.
+
+## Yasal sayfalar
+
+`/store/legal/kosullar`, `on-bilgilendirme`, `mesafeli-satis`, `iade`, `gizlilik`, `iletisim`. Metinler
+`server/api/web-store-legal.mjs`'te, TR ve EN. Şirket bilgileri (unvan, adres, vergi, MERSİS, KEP, ETBİS, e-posta,
+telefon) panelden girilir; boşsa sayfada "—" görünür. **Avukat onaylayana kadar her yasal sayfa "taslak" der**
+(Ayarlar › Avukat onayladı). Metin değişince sözleşme sürümü yeni tarihe alınır; kişiler yeni sürümü onaylar.
+
+Jeton alımı, şans oyunlarından, ödül dönüşümlerinden ve yayıncı ödemelerinden **ayrıdır**: web mağazası yalnız jeton
+satar; nakit çıkışı, çekiliş ya da şans ürünü yoktur. Web'den alınan jeton uygulamadaki her jeton gibidir.
+
+---
+
+## Teknik
+
+### Dosyalar
+
+| Dosya | Ne |
+| --- | --- |
+| `server/api/web-store.mjs` | Para çekirdeği: sipariş, ödeme, yükleme, iade, ters ibraz, personel işlemleri, mutabakat |
+| `server/api/web-store-rules.mjs` | Saf kurallar: ayarlar ve sınırları, riskli değişiklik, paket, risk puanı, sipariş no |
+| `server/api/web-store-routes.mjs` | Alıcı uçları: giriş, katalog, sipariş, makbuz, bildirimler |
+| `server/api/web-store-admin.mjs` | Personel uçları (`/api/admin/store/*`) |
+| `server/api/web-store-pages.mjs` | Sayfalar (sunucuda üretilir), Open Graph, güvenlik başlıkları |
+| `server/api/web-store-legal.mjs` | Yasal metinler |
+| `server/api/payments/provider.mjs` | `PaymentProvider` arayüzü |
+| `server/api/payments/index.mjs` | Sağlayıcı listesi ve hangisinin ödeme alabileceği |
+| `server/api/payments/mock.mjs` | Test sağlayıcısı (`MockPaymentProvider`) |
+| `server/api/store-web/` | CSS, sayfa betiği, yazı tipleri (OFL), jeton ve paket resimleri, önizleme resimleri |
+| `server/api/tools/store-og.mjs` | Önizleme resimlerini yeniden üretir |
+| `server/api/migrations/233_web_store.sql` | Tablolar; geri dönüş: `migrations/down/233_web_store.down.sql` |
+
+### Veritabanı (göç 233)
+
+| Tablo | Ne |
+| --- | --- |
+| `store_packages` | Paketler; fiyat ya da jeton değişince `rev` artar, silinmez (`retired_at`) |
+| `store_settings`, `store_settings_log` | Ayarlar (tek satır, sürümlü) ve her değişikliğin önce/sonrası |
+| `store_orders` | Siparişler: kişi, paket, fiyat, sağlayıcı, ödeme no, durum, risk, onaylanan sözleşme, IP, cihaz |
+| `store_order_events` | Bir siparişin her durum değişikliği (kim, neden) |
+| `store_webhook_events` | Gelen her bildirim; `UNIQUE (provider, event_id)` |
+| `store_login_codes` | Giriş kodlarının özeti (kod saklanmaz), 2 gün |
+| `store_reviews` | İnceleme kayıtları |
+| `store_actions` | Personel para işlemleri (isteyen, onaylayan, sonuç) |
+| `store_mock_payments` | Yalnız test sağlayıcısının "kendi" kayıtları |
+
+Ayrıca: `purchases.platform` ve `coin_lots.channel` için `web`; oturumlarda `store` kapsamı (yalnız mağaza uçlarını
+açar, uygulamanın hiçbir ucunda geçmez; kişi uygulamada Cihazlarım'da "Web mağazası" olarak görüp kapatabilir).
+
+Sipariş durumları: `created` → `pending` → `credited` | `held` | `failed` | `expired` → (`refunded` | `chargeback`).
+
+**Hesap silinince ve veri kopyası:** kişinin siparişleri veri kopyasında (`my-data.mjs`, `store_orders`); hesap
+silinince siparişler muhasebe ve yasal saklama için kalır (süreyi avukat söylemeli). Personel tabloları
+`my-data-tables.mjs`'te nedenleriyle.
+
+**Geri dönüş göçü** (`down/233_web_store.down.sql`): gerçek bir web satışı varken çalışmayı reddeder; yoksa tabloları
+kaldırır, test web alımlarını `test` yapar. Gerçek satıştan sonra geri dönüş, kayıtları silmek demektir; yapılmaz.
+
+### Ayarlar (`.env`)
+
+| Değişken | Ne |
+| --- | --- |
+| `STORE_PUBLIC_URL` | Mağazanın adresi (`https://…`); yoksa sunucunun kendi adresi |
+| `STORE_PROVIDERS_APPROVED` | Gerçek para alabilecek sağlayıcılar (ör. `iyzico`): **sahiplerin kararı**, panel açamaz |
+| `STORE_DISABLED=1` | Mağazayı sunucuda tamamen kapatır |
+| `STORE_MOCK=0` | Test sunucusunda bile test sağlayıcısını kaldırır |
+| `STORE_MOCK_SECRET` | Test sağlayıcısının bildirim imzası (yayın betiği bir kez üretir) |
+| `LOCK_DAYS_WEB` | Web jetonuyla gelen elmasın kilidi (gün; mağaza kilidinden kısa olamaz) |
+| `STORE_RECONCILE_MS` | Mutabakatın sıklığı (varsayılan 60 sn; 0 kapalı) |
+| `STORE_CODES_PER_HOUR`, `STORE_CODES_PER_IP_HOUR` | Giriş kodu sınırları (5, 20) |
+| `STORE_STEP_UP_MIN` | Personelin kimlik doğrulamasının geçerlilik süresi (10 dk) |
+
+Alarm kodları (`/api/health`): `store_webhook_rejected`, `store_webhook_failing`, `store_held`, `store_mismatch`,
+`store_chargeback`, `store_stuck` ([`SUNUCU.md`](SUNUCU.md) › Alarm kodları).
+
+### Testler
+
+| Dosya | Ne |
+| --- | --- |
+| `server/api/test/web-store.test.mjs` | Giriş, sipariş, ödeme, 100 kez gelen bildirim, imza ve tekrar, eşzamanlı sipariş, tutar farkı, iade, ters ibraz, acil durdurma, mutabakat, yetkisiz değişiklik, KYC |
+| `server/api/test/web-store-rules.test.mjs` | Saf kurallar |
+| `server/api/test/web-store-pages.test.mjs` | Sayfa güvenliği (CSP, satır içi betik yok, kaçış), dil, önizleme, giriş yönlendirmesi |
+| `server/api/test/web-store-prod.test.mjs` | Gerçek para sunucusu gibi: test sağlayıcısı yok, panel yetkileri, kimlik doğrulama süresi |
+| `server/api/test/web-store-rollback.test.mjs` | Yarıda kalan yükleme, para denetiminin bozuk kaydı yakalaması, geri dönüş göçü |
+| `server/api/test/web-store-e2e.test.mjs` | Gerçek tarayıcıyla (Playwright) telefonda baştan sona alım; Playwright yoksa atlanır |
+| `server/api/test/money-fuzz.test.mjs` | Rastgele eşzamanlı para isteklerine web siparişi, bildirim ve iade de karıştı |
+| `app/tests/web-store-link.test.ts` | APK'da web mağazasına bağlantı yok |
+
+Ayrıntılı sonuçlar: [`WEB_MAGAZA_GUVENLIK.md`](WEB_MAGAZA_GUVENLIK.md).
