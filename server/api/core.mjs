@@ -317,6 +317,8 @@ export async function auth(req, { appeal = false, q = db } = {}) {
   if (Date.now() - new Date(u.session_seen).getTime() > 5 * 60_000) db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [hash]).catch(() => {});
   const ban = await liveBan(q, u.id, u.session_device ? [u.session_device] : []);
   if (appeal) {
+    // A web store session (scope 'store', web-store-routes.mjs) is for the store only, never the app's routes.
+    if (u.session_scope !== 'full' && u.session_scope !== 'appeal') throw new HttpError(401, 'Oturum geçersiz veya süresi dolmuş');
     u.ban = ban;
     if (u.session_scope === 'appeal' && !ban) throw new HttpError(401, 'Erişim yeniden açıldı, tekrar giriş yap');
     return u;
@@ -327,15 +329,17 @@ export async function auth(req, { appeal = false, q = db } = {}) {
 }
 
 export const SESSION_DAYS = 30;
+export const STORE_SESSION_DAYS = 7;
 
 /**
  * Opens a session for `userId` and returns its token (the server keeps only the hash). `deviceId`: the
- * device_registry row it was opened on. scope 'appeal': one day, sanctions and appeals only.
+ * device_registry row it was opened on. scope 'appeal': one day, sanctions and appeals only. scope 'store': the
+ * web store's sign-in (web-store-routes.mjs), 7 days, refused by every app route (auth above).
  */
 export async function newSession(userId, device = '', { deviceId = null, scope = 'full' } = {}) {
   const token = crypto.randomBytes(32).toString('base64url');
   const label = typeof device === 'string' ? device.trim().slice(0, 60) : '';
-  const days = scope === 'appeal' ? 1 : SESSION_DAYS;
+  const days = scope === 'appeal' ? 1 : scope === 'store' ? STORE_SESSION_DAYS : SESSION_DAYS;
   await db.query(`INSERT INTO sessions (token_hash, user_id, expires_at, device, device_id, scope) VALUES ($1, $2, now() + interval '${days} days', $3, $4, $5)`, [
     sha(token),
     userId,

@@ -8,7 +8,7 @@
 //     header is refused.
 //   - the list: a route not in PANEL_ROUTES is refused with the key, whatever it is.
 // Finance Control decides which of its users may use which page (its own roles); X-Panel-User names that person
-// (base64url JSON { id, email, name, role, perms?, appUsers? }: appUsers, their own app accounts, so nobody decides a
+// (base64url JSON { id, email, name, role, perms?, appUsers?, stepUpAt? }: appUsers, their own app accounts, so nobody decides a
 // payout of their own (ownAccounts); perms, their app.* permissions there, set what a page whose
 // rules go finer than the page does (sanctions.mjs permsOf: a moderator's sanctions or an admin's)). On this side each panel user acts as an account of their own
 // (panelActorId: role admin, never a person in any list, push or ranking, can't sign in, made the first time they
@@ -367,6 +367,30 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/jeton/loads',
   'POST /api/admin/jeton/load',
   'POST /api/admin/jeton/reverse',
+  // Coins Bank (Web mağaza), web-store-admin.mjs: figures, orders, packages, settings, the emergency stop, money actions
+  // (two people) and reviews. Each checks the panel user's app.store* permission and, to change something, step-up.
+  'GET /api/admin/store/summary',
+  'GET /api/admin/store/orders',
+  'GET /api/admin/store/order',
+  'GET /api/admin/store/orders-csv',
+  'GET /api/admin/store/user',
+  'GET /api/admin/store/packages',
+  'POST /api/admin/store/packages',
+  'GET /api/admin/store/settings',
+  'POST /api/admin/store/settings',
+  'GET /api/admin/store/settings-history',
+  'POST /api/admin/store/emergency',
+  'GET /api/admin/store/providers',
+  'GET /api/admin/store/actions',
+  'POST /api/admin/store/actions/request',
+  'POST /api/admin/store/actions/decide',
+  'POST /api/admin/store/actions/withdraw',
+  'GET /api/admin/store/reviews',
+  'POST /api/admin/store/reviews/resolve',
+  'POST /api/admin/store/reconcile',
+  'GET /api/admin/store/webhooks',
+  'GET /api/admin/store/audit',
+  'GET /api/admin/store/links',
 ]);
 
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '');
@@ -390,7 +414,17 @@ export function panelOf(req, method, path) {
   if (!Number.isSafeInteger(id) || id < 1 || id > 999_999_999_999 || !clean(who?.email, 200)) throw new HttpError(400, 'Panel kullanıcısı eksik');
   const perms = Array.isArray(who.perms) ? [...new Set(who.perms.filter((p) => typeof p === 'string' && /^app\.[a-z_]{1,40}$/.test(p)))].slice(0, 64) : undefined;
   const appUsers = appUsersOf(who.appUsers);
-  return { id, email: clean(who.email, 200), name: clean(who.name, 80) || clean(who.email, 200), role: clean(who.role, 40), ...(perms && { perms }), ...(appUsers.length && { appUsers }) };
+  // When the panel user last proved who they are (password and code, ms): the store's money routes need it recent.
+  const stepUpAt = Number(who.stepUpAt);
+  return {
+    id,
+    email: clean(who.email, 200),
+    name: clean(who.name, 80) || clean(who.email, 200),
+    role: clean(who.role, 40),
+    ...(perms && { perms }),
+    ...(appUsers.length && { appUsers }),
+    ...(Number.isSafeInteger(stepUpAt) && stepUpAt > 0 && { stepUpAt }),
+  };
 }
 
 /**

@@ -20,13 +20,21 @@ const lockHoursFrom = (v, days) => {
   const n = Number(v ?? days);
   return Math.round((Number.isFinite(n) && n >= 0 && n <= 90 ? n : days) * 24);
 };
-export const LOCK_HOURS = { store: lockHoursFrom(env.LOCK_DAYS_STORE, 7), jeton: lockHoursFrom(env.LOCK_DAYS_JETON, 1) };
+export const LOCK_HOURS = {
+  store: lockHoursFrom(env.LOCK_DAYS_STORE, 7),
+  jeton: lockHoursFrom(env.LOCK_DAYS_JETON, 1),
+  // Web store coins: the store lock unless LOCK_DAYS_WEB sets its own (never shorter: a card chargeback comes weeks later).
+  web: Math.max(lockHoursFrom(env.LOCK_DAYS_WEB, 7), lockHoursFrom(env.LOCK_DAYS_STORE, 7)),
+};
 const SPEND_ORDER = env.COIN_SPEND_ORDER === 'fifo' ? 'id' : 'lock_hours DESC, id';
 
 /** Coin channels: the label people see and which lock diamonds bought with them get. */
 export const CHANNELS = {
   google: { label: 'Google Play', lock: 'store' },
   apple: { label: 'App Store', lock: 'store' },
+  // The web store's coins (web-store.mjs): a store purchase like Google Play's, with the same lock (LOCK_DAYS_WEB may
+  // make it longer). The label is what the app shows as the coins' source.
+  web: { label: 'Jeton satın alma', lock: 'web' },
   test: { label: 'Test satın alma', lock: 'store' },
   bonus: { label: 'İlk alım hediyesi', lock: 'store' },
   // The campaign's extra coins on a store purchase (Canlı ayarlar, live-settings.mjs); a refund takes them back.

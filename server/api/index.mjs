@@ -56,6 +56,10 @@ import { GAME_WALLET_PATH, gameProviderRoutes, gameWallet } from './game-provide
 import { roomXpRoutes } from './room-xp.mjs';
 import { EXCHANGE, SHOP, exchangeCoins } from './catalog.mjs';
 import { financeSyncRoutes, startFinanceSync, stopFinanceSync } from './finance-sync.mjs';
+import { STORE_WEBHOOK_PATH, storeRoutes, storeWebhook } from './web-store-routes.mjs';
+import { storeAdminRoutes } from './web-store-admin.mjs';
+import { startStoreJobs, stopStoreJobs } from './web-store.mjs';
+import { STORE_PAGES, sendStorePage } from './web-store-pages.mjs';
 import { FILE_PATH, HttpError, JsonParts, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
@@ -209,6 +213,9 @@ const RATE_SEND_IP = Number(env.RATE_SEND_IP ?? Math.max(RATE_SEND * 5, 3000));
  * its own per address, never a person's or the phones' one.
  */
 const RATE_GAME_WALLET = Number(env.RATE_GAME_WALLET ?? 6000);
+const RATE_STORE_WEBHOOK = Number(env.RATE_STORE_WEBHOOK ?? 1200);
+/** Web store pages per address a minute (web-store-pages.mjs): a page and its few assets. */
+const RATE_STORE_PAGES = Number(env.RATE_STORE_PAGES ?? 600);
 
 // --- Test server: admins at the top of everything (test-admin.mjs) ------------------------------------------------
 const ADMIN_COINS_MIN = 5_000_000;
@@ -470,6 +477,8 @@ const routes = {
   ...serverLoadRoutes,
   ...sanctionRoutes,
   ...liveSettingsRoutes,
+  ...storeRoutes,
+  ...storeAdminRoutes,
 };
 
 // --- Server: CORS, security headers, rate limits, JSON errors, one log line per request ---------------------
@@ -477,6 +486,8 @@ function limited(req, path, ip) {
   if (UNLIMITED.has(path)) return false;
   if (path.startsWith('/api/auth/')) return !allow(`ip-auth:${ip}`, RATE_AUTH);
   if (path.startsWith(GAME_WALLET_PATH)) return !allow(`ip-games:${ip}`, RATE_GAME_WALLET);
+  // A payment provider's webhooks come from a few addresses, in bursts: their own budget (web-store-routes.mjs).
+  if (path.startsWith(STORE_WEBHOOK_PATH)) return !allow(`ip-storehook:${ip}`, RATE_STORE_WEBHOOK);
   const send = SEND_PATHS.has(path);
   if (!allow(send ? `ip-send:${ip}` : `ip:${ip}`, send ? RATE_SEND_IP : RATE_IP)) return true;
   const bearer = /^Bearer (\S{20,200})$/.exec(req.headers.authorization ?? '');
@@ -559,8 +570,24 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // A game provider's wallet calls name the provider in the path (game-providers.mjs).
-  const route = routes[`${req.method} ${url.pathname}`] ?? (req.method === 'POST' && url.pathname.startsWith(GAME_WALLET_PATH) ? gameWallet : null);
+  // The web store's pages (web-store-pages.mjs): HTML, its assets and its preview images, not JSON.
+  if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === STORE_PAGES || url.pathname.startsWith(`${STORE_PAGES}/`))) {
+    if (!allow(`ip-store-page:${clientIp(req)}`, RATE_STORE_PAGES)) return void res.writeHead(429).end(JSON.stringify({ error: 'Çok fazla istek, biraz bekle' }));
+    try {
+      await sendStorePage(req, res, url);
+    } catch (e) {
+      console.error('store page', e?.message ?? e);
+      if (res.headersSent) res.destroy();
+      else res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Sunucu hatası');
+    }
+    return;
+  }
+
+  // A game provider's wallet calls name the provider in the path (game-providers.mjs); a payment provider's
+  // webhooks, theirs (web-store-routes.mjs).
+  const route =
+    routes[`${req.method} ${url.pathname}`] ??
+    (req.method === 'POST' && url.pathname.startsWith(GAME_WALLET_PATH) ? gameWallet : req.method === 'POST' && url.pathname.startsWith(STORE_WEBHOOK_PATH) ? storeWebhook : null);
   if (!route) return send(404, { error: 'Bulunamadı' });
 
   const ip = clientIp(req);
@@ -578,6 +605,8 @@ const server = http.createServer(async (req, res) => {
       req.panelActor = await panelUser(panel);
     }
     if (url.pathname === LIVE_LINE) return await openLine(req, res);
+    // The store's routes set their session cookie on the answer (web-store-routes.mjs).
+    if (url.pathname.startsWith('/api/store/')) req.storeRes = res;
     const out = await route(req, url);
     await auditPanel(req.panel, req.method, url.pathname, 200);
     send(200, out);
@@ -653,6 +682,7 @@ function shutdown(signal) {
   stopBondLooks();
   stopHostBonus();
   stopVipMonth();
+  stopStoreJobs();
   server.close();
   const started = Date.now();
   const wait = setInterval(async () => {
@@ -722,6 +752,7 @@ startLevelDecay();
 startHostBonus();
 // VIP aylık değerlendirme: every account's month judged on the 1st 00:00 (vip-month.mjs).
 startVipMonth();
+startStoreJobs();
 startGuardSweep();
 startServerLoad();
 startShopItems();

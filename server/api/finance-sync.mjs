@@ -98,7 +98,8 @@ const EVERY_MS = Number(env.FINANCE_SYNC_MS ?? 30_000);
 const BATCH = Number(env.FINANCE_SYNC_BATCH) > 0 ? Math.floor(Number(env.FINANCE_SYNC_BATCH)) : 500;
 /** Queued events (finance_outbox) and purchase refunds one batch sends. */
 const SIDE_BATCH = 200;
-export const STORE = Object.freeze({ android: 'google', ios: 'apple' });
+// web: the web store's card sales (web-store.mjs); the panel's payment channel 'web' (its fees and settlement days).
+export const STORE = Object.freeze({ android: 'google', ios: 'apple', web: 'web' });
 
 const money = (n) => Number(n).toFixed(2);
 
@@ -146,7 +147,8 @@ export function eventsOf(r) {
 
   if (amount > 0) {
     if (d.purchase && store) {
-      const pack = PACK_BY_PRODUCT.get(r.product_id);
+      // A web store order carries its own price (store_packages, priced by staff): no app pack behind it.
+      const pack = r.platform === 'web' ? { tl: Number(r.p_price_tl) } : PACK_BY_PRODUCT.get(r.product_id);
       const out = [];
       // The price written on the purchase (migration 119); one without it, at its pack's price before 24 Nov 2026.
       const priceTl = r.p_price_tl !== null && r.p_price_tl !== undefined ? Number(r.p_price_tl) : (PACK_TL_BEFORE[r.product_id] ?? pack?.tl);
@@ -247,6 +249,8 @@ function sinkOf(reason, d) {
   if (reason.startsWith('Davet ödülü geri alındı')) return 'davet_odulu_geri_alindi';
   // VIP's protection period before its next evaluation (vip-month.mjs, detail.vipExtend).
   if (reason.startsWith('VIP yükseltme koruma dönemi')) return 'vip_uzatma';
+  // A web store refund's spent coins taken back later from the buyer's balance (web-store.mjs recover).
+  if (reason.startsWith('Satın alma düzeltmesi')) return 'web_iade_duzeltmesi';
   return null;
 }
 
