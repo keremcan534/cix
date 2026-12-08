@@ -202,6 +202,8 @@ export const MONEY_CHECKS = {
                   OR CASE WHEN p.status IN ('pending', 'ready', 'paid') THEN coalesce(l.claimed, 0) <> p.amount ELSE coalesce(l.n, 0) <> 0 END)`,
   },
   webstore: {
+    // Its table came with migration 233: a database from before it (a test of an older migration) has nothing to check.
+    needs: 'store_orders',
     message: (n) => `${n} web mağazası siparişinde yüklenen jeton satın alma kaydıyla ya da sipariş durumuyla tutmuyor`,
     sql: (w = `($1::bigint = 0 OR o.user_id IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT o.id, o.order_no, o.status, o.coins + o.bonus_coins AS want, l.amount AS credited, o.purchase_id,
                    p.coins AS p_coins, p.extra AS p_extra, p.status AS p_status
@@ -286,6 +288,7 @@ export async function checkMoney(q, { since = 0, after = null, only = Object.key
   const out = [];
   for (const code of only) {
     const c = MONEY_CHECKS[code];
+    if (c.needs && !(await q.query('SELECT to_regclass($1) AS t', [c.needs])).rows[0].t) continue;
     const [sql, args] = after && c.recent ? [c.recent, [since, after]] : [c.sql, [since]];
     const r = await q.query(`SELECT x.*, count(*) OVER () AS total FROM (${sql}) x LIMIT ${EXAMPLES}`, args);
     if (!r.rowCount) continue;

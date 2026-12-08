@@ -84,8 +84,8 @@ describe('Server workflow', () => {
     // The unlimited test-coin cap is written only while test mode is on.
     const cap = deploy.split('\n').find((l) => l.includes("TEST_TOPUP_DAILY=0' | sudo tee"));
     assert.ok(cap && /\[ "\$v" = 1 \]/.test(cap), 'TEST_TOPUP_DAILY=0 only when v=1');
-    // Test top-ups are not switched on over real store purchases.
-    has(deploy, /platform IN \('android', 'ios'\) AND NOT sandbox/);
+    // Test top-ups are not switched on over real store purchases: the phones' stores and the web store (web-store.mjs).
+    has(deploy, /platform IN \('android', 'ios', 'web'\) AND NOT sandbox/);
   });
 
   it('replaces the API folder instead of unpacking over it, and keeps the previous image to roll back to', () => {
