@@ -54,7 +54,7 @@ ailede), 15 üye sohbete yazsın. Bugünkü hediyeye dayalı günlük görevler 
 Hareketsiz. Durum tek başına seviyeyi düşürmez.
 
 **Seviye düşüşü (8 Aralık 2026).** Canlı ayarlar › Aile gelişimi › "Puan kazanmayan ailenin seviyesi düşer" açıksa
-(kapalı gelir), aile 7 gün hiç aile deneyimi kazanmazsa 1 seviye düşer: deneyimi yeni seviyenin başlangıcına iner, Lv.1'in
+(açık gelir: aile seviyeleri açıldığı gün düşüş de başlar, sonradan açmak sonra gelene haksızlık olur), aile 7 gün hiç aile deneyimi kazanmazsa 1 seviye düşer: deneyimi yeni seviyenin başlangıcına iner, Lv.1'in
 altına inmez. Sayaç son kazanılan deneyimden, son düşüşten ya da geçişten başlar; bir puan bile sayacı sıfırlar. Düşüşten
 2 gün önce Aile Asistanı aile sohbetine uyarı yazar, düşünce de söyler (ikisi de bildirimle; metinleri Aile Asistanı
 ayarlarında). Düşüş puan hareketlerinde "Seviye düşüşü (puansızlık)" diye görünür, panelden geri alınabilir. Kimse

@@ -409,7 +409,7 @@ describe('defaults are today', () => {
       family_newbie_akp: 50,
       family_active_high_pct: 60,
       family_active_low_pct: 30,
-      family_decay_on: 0,
+      family_decay_on: 1,
       family_decay_days: 7,
       family_decay_levels: 1,
       family_decay_warn_days: 2,

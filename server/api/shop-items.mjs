@@ -340,7 +340,8 @@ export function stopShopItems() {
   clearInterval(timer);
   timer = null;
 }
-// Owners, 8 Dec 2026: an item taken off the shelf goes to phones only while someone still has it (not run out); one
+// Owners, 8 Dec 2026: an item taken off the shelf goes to phones only while someone still has it (not run out) or a
+// level reward gives it (the VIP set: the VIP page shows what each level brings before anyone reaches it); one
 // nobody has isn't sent at all, so the catalog doesn't grow with every item ever made. `held` is which of those
 // items someone has now, read again every HELD_MS (a grant or an item running out shows within that); null until
 // first read, when every item goes as before.
@@ -355,7 +356,9 @@ export async function refreshHeld(q = db) {
         `SELECT DISTINCT e.sku FROM entitlements e
           WHERE e.sku = ANY($1::text[]) AND e.revoked_at IS NULL AND e.starts_at <= now() AND (e.ends_at IS NULL OR e.ends_at > now())
          UNION
-         SELECT DISTINCT s.color FROM room_seat_colors s WHERE s.color = ANY($1::text[]) AND (s.ends_at IS NULL OR s.ends_at > now())`,
+         SELECT DISTINCT s.color FROM room_seat_colors s WHERE s.color = ANY($1::text[]) AND (s.ends_at IS NULL OR s.ends_at > now())
+         UNION
+         SELECT DISTINCT l.sku FROM level_rewards l WHERE l.sku = ANY($1::text[]) AND l.deleted_at IS NULL`,
         [shelved],
       )
     : { rows: [] };

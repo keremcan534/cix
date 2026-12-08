@@ -1,4 +1,5 @@
-// Aile seviye düşüşü (family-score.mjs decaySweep, owners 8 Dec 2026) against a real Postgres: off, a quiet family
+// Aile seviye düşüşü (family-score.mjs decaySweep, owners 8 Dec 2026; on by default with the family levels) against a
+// real Postgres: switched off, a quiet family
 // keeps its level; on, Aile Asistanı warns once before the drop, the family then loses one level (its experience at the
 // new level's floor, a score event staff can take back), the next drop waits the days again, any experience gained
 // starts the count over, and Lv.1 is the floor.
@@ -38,7 +39,7 @@ const quiet = (id, days) =>
 
 describe('Aile seviye düşüşü', () => {
   test('uyarı bir kez, sonra bir seviye; sonraki düşüş yine bekler; puan gelince sayaç baştan; Lv.1 taban', async () => {
-    await h.setLive({ family_found_min_level: 0, family_found_min_days: 0 });
+    await h.setLive({ family_found_min_level: 0, family_found_min_days: 0, family_decay_on: 0 });
     const lead = await signUp('Düşüş Reis');
     await h.credit(lead.user.id, 10_000);
     const { family: f } = await ok(call('POST', '/api/families', { name: `Düşüş ${rnd(3)}`, ref: rnd(6), price: 5000, access: 'open' }, lead.session), 'kur');
