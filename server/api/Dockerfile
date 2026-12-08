@@ -18,6 +18,9 @@ COPY tools ./tools
 # Oyun masası (tables.mjs): the games' rules.
 COPY tables ./tables
 COPY migrations ./migrations
+# Web mağazası: its page files (web-store-pages.mjs) and the payment providers (payments/).
+COPY store-web ./store-web
+COPY payments ./payments
 COPY *.mjs ./
 COPY version.txt ./
 USER node

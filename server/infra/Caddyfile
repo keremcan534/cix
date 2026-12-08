@@ -1,5 +1,6 @@
 # /opt/similar/Caddyfile: HTTPS with an automatic Let's Encrypt certificate for DOMAIN (.env).
 #   /api/* and /token → the API (127.0.0.1:7890)
+#   /store, /store/*  → the API too: the web store's pages and pictures (server/api/web-store-pages.mjs)
 #   everything else   → LiveKit (127.0.0.1:7880, WebSocket signalling at /rtc; "/" answers OK)
 # panel.DOMAIN: the finance panel (127.0.0.1:4300).
 {$DOMAIN:130-61-230-94.sslip.io} {
@@ -23,6 +24,17 @@
 			max_size 1MB
 		}
 		# The finance panel's key opens admin routes only from this machine (server/api/panel.mjs): never from outside.
+		request_header -X-Panel-Key
+		request_header -X-Panel-User
+		reverse_proxy 127.0.0.1:7890
+	}
+
+	# Web mağazası (docs/WEB_MAGAZA.md): pages only (GET), so a small body; the API sets their own security headers.
+	@store path /store /store/*
+	handle @store {
+		request_body {
+			max_size 64KB
+		}
 		request_header -X-Panel-Key
 		request_header -X-Panel-User
 		reverse_proxy 127.0.0.1:7890

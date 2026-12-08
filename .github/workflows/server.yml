@@ -340,6 +340,10 @@ jobs:
           # once on the server, kept in .env, never printed or sent anywhere.
           $SSH 'cd /opt/similar && if ! sudo grep -qE "^PANEL_API_KEY=[0-9a-f]{64}$" .env; then
               sudo sed -i "/^PANEL_API_KEY=/d" .env && printf "PANEL_API_KEY=%s\n" "$(openssl rand -hex 32)" | sudo tee -a .env >/dev/null && echo "set PANEL_API_KEY in .env"; fi'
+          # The web store's test payment page signs its webhooks with this (payments/mock.mjs). The mock exists only on a
+          # server with test coins, and the store stays closed until staff open it (docs/WEB_MAGAZA.md): made once, kept.
+          $SSH 'cd /opt/similar && if ! sudo grep -qE "^STORE_MOCK_SECRET=[0-9a-f]{64}$" .env; then
+              sudo sed -i "/^STORE_MOCK_SECRET=/d" .env && printf "STORE_MOCK_SECRET=%s\n" "$(openssl rand -hex 32)" | sudo tee -a .env >/dev/null && echo "set STORE_MOCK_SECRET in .env"; fi'
 
           # Ayarlar › Yönetim in the app opens the website (docs/YONETIM_SITESI.md) once the panel put up here has all of
           # Yönetim's pages (Uygulama › Yaptırımlar came last): ADMIN_SITE, the default of Canlı ayarlar › Yönetim sitesi,
@@ -368,7 +372,7 @@ jobs:
           if [ "$v" = 1 ]; then
             real=$($SSH 'bash -s' <<'SH'
           cd /opt/similar
-          echo "SELECT EXISTS (SELECT 1 FROM purchases WHERE platform IN ('android', 'ios') AND NOT sandbox)" |
+          echo "SELECT EXISTS (SELECT 1 FROM purchases WHERE platform IN ('android', 'ios', 'web') AND NOT sandbox)" |
             sudo docker compose exec -T postgres sh -c 'psql -XAt -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}"'
           SH
             ) || true

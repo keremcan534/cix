@@ -40,13 +40,14 @@ CREATE TABLE store_packages (
 );
 
 -- The owners' starting list (8 Dec 2026): 1.000 coins = 200 TL. Up to 2.000 TL on sale; the larger ones stay off
--- until the provider's approval and a risk review (the panel turns them on).
+-- until the provider's approval and a risk review (the panel turns them on). No badge: every package has the same
+-- rate and nothing has sold yet, so "most chosen" or "best value" would not be true (staff set one when it is).
 INSERT INTO store_packages (code, coins, price_kurus, active, badge, sort) VALUES
   ('500', 500, 10000, true, NULL, 10),
   ('1000', 1000, 20000, true, NULL, 20),
-  ('2500', 2500, 50000, true, 'popular', 30),
+  ('2500', 2500, 50000, true, NULL, 30),
   ('5000', 5000, 100000, true, NULL, 40),
-  ('10000', 10000, 200000, true, 'best', 50),
+  ('10000', 10000, 200000, true, NULL, 50),
   ('15000', 15000, 300000, false, NULL, 60),
   ('25000', 25000, 500000, false, NULL, 70),
   ('50000', 50000, 1000000, false, NULL, 80),

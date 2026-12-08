@@ -39,6 +39,7 @@ import { ownAccounts, panelDetail, superAdmin } from './panel.mjs';
 import { providerStates } from './payments/index.mjs';
 import { ORDER_NO, RuleError, STATUSES, applyChange, packageOf, riskyChange } from './web-store-rules.mjs';
 import { ACTIONS, checkOrder, orderView, packageView, recoverable, refuse, runAction, saveSettings, storeBase, storeSettings, storeState } from './web-store.mjs';
+import { ogImageOf } from './web-store-pages.mjs';
 
 const STEP_UP_MS = Math.max(1, Number(env.STORE_STEP_UP_MIN ?? 10)) * 60_000;
 const PERMS = ['app.store', 'app.store_manage', 'app.store_money'];
@@ -687,7 +688,7 @@ export const storeAdminRoutes = {
     return {
       base: base || null,
       whatsapp: { links: s.whatsapp.links, catalog: s.whatsapp.catalog, number: s.whatsapp.number },
-      links: r.rows.map((p) => ({ code: p.code, active: p.active, coins: Number(p.coins), priceKurus: Number(p.price_kurus), url: base ? `${base}/store/package/${p.code}` : null, image: base ? `${base}/store/og/${p.code}.png` : null })),
+      links: r.rows.map((p) => ({ code: p.code, active: p.active, coins: Number(p.coins), priceKurus: Number(p.price_kurus), url: base ? `${base}/store/package/${p.code}` : null, image: base ? `${base}${ogImageOf(Number(p.coins))}` : null })),
     };
   },
 };
