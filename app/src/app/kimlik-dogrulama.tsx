@@ -1,14 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Button, Card, Header, VerifiedBadge } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
-import { startVerify, useVerifyState, withdrawVerify } from '@/lib/live/verify';
+import { openVerifyPage, startVerify, useVerifyState, withdrawVerify } from '@/lib/live/verify';
 import { KIND_TEXT, WOMAN_WHY_TEXT, canStart, canWithdraw, statusText, type VerifyKind } from '@/lib/verify-core';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -26,7 +26,7 @@ export default function VerifyScreen() {
   const styles = useStyles();
   const params = useLocalSearchParams<{ status?: string }>();
   // Read once per opening (lib/live/verify); my own badge on the Ben tab and my profile follows the server's answer.
-  const { state, loaded, error, load, show, pageOpened } = useVerifyState(live, params.status, me.verified, (verified) => updateMe({ verified }));
+  const { state, loaded, error, load, show, pageOpened, pageClosed } = useVerifyState(live, params.status, me.verified, (verified) => updateMe({ verified }));
   const [busy, setBusy] = useState<VerifyKind | null>(null);
   const [asking, setAsking] = useState<VerifyKind | null>(null);
   const [ticked, setTicked] = useState(false);
@@ -48,7 +48,10 @@ export default function VerifyScreen() {
         return;
       }
       pageOpened(kind);
-      await Linking.openURL(r.url);
+      // The provider's page in a window over the app (owners, 8 Dec 2026: nobody leaves the app); its camera works there.
+      // It closes by itself when the page sends the person back (similarclub://kimlik-dogrulama), or with its X.
+      await openVerifyPage(r.url);
+      pageClosed(kind);
     } catch (e) {
       showAlert('Doğrulama açılamadı', message(e));
     } finally {

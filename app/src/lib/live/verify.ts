@@ -40,6 +40,32 @@ export async function startVerify(kind: VerifyKind, version: string): Promise<{ 
   }
 }
 
+/** Where the provider's page sends the person back (server/api/verify.mjs VERIFY_CALLBACK). */
+const RETURN_URL = 'similarclub://kimlik-dogrulama';
+
+/**
+ * Opens the provider's page in a window over the app (Chrome Custom Tab / Safari view; expo-web-browser), which closes
+ * when the page sends the person back or with its X; resolves then. A build without the module: the phone's browser.
+ */
+export async function openVerifyPage(url: string): Promise<void> {
+  const { Linking } = await import('react-native');
+  let browser: typeof import('expo-web-browser') | null = null;
+  try {
+    browser = await import('expo-web-browser');
+  } catch {
+    browser = null;
+  }
+  if (!browser?.openAuthSessionAsync) {
+    await Linking.openURL(url);
+    return;
+  }
+  try {
+    await browser.openAuthSessionAsync(url, RETURN_URL, { showInRecents: true });
+  } catch {
+    await Linking.openURL(url);
+  }
+}
+
 /** Back from the provider's page: the state as the server reads it from the provider now. */
 export async function refreshVerify(kind: VerifyKind): Promise<VerifyState> {
   await api.verifyRefresh(kind);
@@ -140,5 +166,14 @@ export function useVerifyState(live: boolean, status: string | undefined, verifi
     opened.current = kind;
   }, []);
 
-  return { state, loaded, error, load, show, pageOpened };
+  /** The provider's page closed inside the app (its in-app window): asked for now, not on the next return to the front. */
+  const pageClosed = useCallback(
+    (kind: VerifyKind) => {
+      if (opened.current === kind) opened.current = null;
+      back(kind);
+    },
+    [back],
+  );
+
+  return { state, loaded, error, load, show, pageOpened, pageClosed };
 }
