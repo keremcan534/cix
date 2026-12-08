@@ -338,7 +338,7 @@ export const calendarRoutes = {
     await refreshCalendar();
     const events = await Promise.all([...snap.events.values()].map((ev) => adminView(ev, now)));
     const z = zodiacAt(now);
-    return { now: new Date(now).toISOString(), events, categories: CATEGORIES, profiles: PROFILES, models: MODELS, statuses: STATUSES, zodiac: ZODIAC.map((x) => ({ key: x.key, name: x.name, symbol: x.symbol, now: x.key === z?.key })), choices: await choices() };
+    return { now: new Date(now).toISOString(), on: calendarOn(), events, categories: CATEGORIES, profiles: PROFILES, models: MODELS, statuses: STATUSES, zodiac: ZODIAC.map((x) => ({ key: x.key, name: x.name, symbol: x.symbol, now: x.key === z?.key })), choices: await choices() };
   },
 
   async 'POST /api/admin/calendar'(req) {

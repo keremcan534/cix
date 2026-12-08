@@ -51,8 +51,10 @@ describe('Takvim ve Özel Günler', () => {
     // Off by default (Canlı ayarlar calendar_on, owners 8 Dec 2026): the app sees no season and no event.
     const off = await ok(call('GET', '/api/calendar', null, user.session), 'kapalı');
     assert.deepEqual([off.zodiac, off.events], [null, []]);
+    assert.equal((await list()).on, false, 'panel kapalı olduğunu bilir');
     await h.setLive({ calendar_on: 1 });
     const l = await list();
+    assert.equal(l.on, true);
     assert.equal(l.events.length, 34);
     assert.ok(l.events.every((e) => e.status === 'draft'));
     const burc = l.events.filter((e) => e.category === 'burc');
