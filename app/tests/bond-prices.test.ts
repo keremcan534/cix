@@ -46,11 +46,13 @@ describe('Bağlar ve Koruma sayıları panelden (Canlı ayarlar)', () => {
 
   test('Koruma kuralları sayfası sunucunun sayılarını söyler', async () => {
     const { guardRulesText } = await import('@/lib/guard-core');
-    const c = parseLiveCatalog({ gifts: [], guard: { dropFrom: 10_000, dropShare: 0.25, dropFlat: 300, listMax: 50, thresholdPerLevel: 1000, thresholdEveryDays: 2 } });
+    const c = parseLiveCatalog({ gifts: [], guard: { coinsPerPoint: 100, dayMinPoints: 3, dropPoints: 5, listMax: 50, thresholdMax: 1000, thresholdEveryDays: 2 } });
     const text = guardRulesText(c.guard!).flatMap((s) => s.lines).join(' ');
-    assert.match(text, /10\.000 puan ve üstünde puanın %25’u düşer; 10\.000’in altında 300 puan düşer/);
+    assert.match(text, /her 100 jeton 1 koruma puanı \(yuvarlanır; ör\. 2\.999 jeton 30 puan\)/);
+    assert.match(text, /en az 3 puanlık \(300 jeton\) hediye göndermediysen 5 puan düşer/);
     assert.match(text, /Eşik 2 günde bir değişir/);
-    assert.equal(parseLiveCatalog({ gifts: [], guard: { dropFrom: 1, dropShare: 2, dropFlat: 1, thresholdEveryDays: 7 } }).guard, null);
+    // An older server's numbers (the drop of before): the app's own rules.
+    assert.equal(parseLiveCatalog({ gifts: [], guard: { dropFrom: 1, dropShare: 0.1, dropFlat: 1, thresholdEveryDays: 7 } }).guard, null);
   });
 });
 

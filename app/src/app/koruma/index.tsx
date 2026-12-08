@@ -1,7 +1,7 @@
 // Benim Koruma (docs/KORUMA.md): who guards me and whom I guard, top 50 each by points, how many days each Koruma has
 // lasted. Long press in Koruduklarım ends one (only the guardian can; its points are gone). The gear opens my
 // settings: Koruma off (nobody new can become my guardian) and my threshold (the points a guardian needs to show on
-// my profile; its highest value grows with my Yankı level, and it changes once a week). The server keeps all of it
+// my profile, up to one limit, changed once a week). The server keeps all of it
 // (lib/live/guard); the offline demo has none.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -253,7 +253,7 @@ function GuardSettingsSheet({ settings, onClose, onSaved }: { settings: GuardMin
             <View style={{ gap: 6 }}>
               <Text style={styles.settingLabel}>Koruma alanı eşiği</Text>
               <Text style={styles.settingHint}>
-                Profilinde görünmek için koruyucunun ulaşması gereken puan. En çok {guardPoints(settings.thresholdMax)}; Yankı seviyen yükseldikçe artar.
+                Profilinde görünmek için koruyucunun ulaşması gereken puan. En çok {guardPoints(settings.thresholdMax)}.
               </Text>
               <TextInput
                 value={text}

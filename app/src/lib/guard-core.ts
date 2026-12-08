@@ -66,28 +66,31 @@ export function guardPoints(n: number): string {
 }
 
 /** Koruma's numbers the rules page says (server/api/guard-rules.mjs GUARD_RULES; Canlı ayarlar may change them). */
-export type GuardRuleNumbers = { dropFrom: number; dropShare: number; dropFlat: number; thresholdEveryDays: number };
-export const GUARD_NUMBERS: GuardRuleNumbers = { dropFrom: 5000, dropShare: 0.1, dropFlat: 1000, thresholdEveryDays: 7 };
+export type GuardRuleNumbers = { coinsPerPoint: number; dayMinPoints: number; dropPoints: number; thresholdEveryDays: number };
+export const GUARD_NUMBERS: GuardRuleNumbers = { coinsPerPoint: 250, dayMinPoints: 6, dropPoints: 8, thresholdEveryDays: 7 };
+const tr = (n: number) => n.toLocaleString('tr-TR');
 
 /** The rules the Koruma page explains, with these numbers (the live catalog's `guard` in a live build). */
 export const guardRulesText = (n: GuardRuleNumbers = GUARD_NUMBERS): { title: string; lines: string[] }[] => [
   { title: 'Koruma nedir?', lines: ['Koruma, birinin yanında olduğunu göstermenin yoludur. Birine Koruma Kartı gönderince onun koruyucusu olursun.'] },
-  { title: 'Nasıl koruyucu olunur?', lines: ['Kişiye Koruma Kartı hediye et. Hediye gidince onun koruyucusu olursun; kartın jetonu ilk puanın olur.'] },
+  { title: 'Nasıl koruyucu olunur?', lines: ['Kişiye Koruma Kartı hediye et. Hediye gidince onun koruyucusu olursun; kartın jetonu da ilk puanlarını getirir.'] },
   {
     title: 'Koruma puanı nasıl artar?',
-    lines: ['Koruduğun kişiye gönderdiğin her hediye puan getirir: 1 jeton = 1 koruma puanı. Odada, mesajda, profilde ya da ailede, nereden gönderirsen.', 'En çok puanı olan koruyucu, kişinin profilindeki Koruma alanında görünür.'],
+    lines: [
+      `Koruduğun kişiye bir günde gönderdiğin hediyelerin jetonu toplanır: her ${tr(n.coinsPerPoint)} jeton 1 koruma puanı (yuvarlanır; ör. ${tr(2999)} jeton ${tr(Math.round(2999 / n.coinsPerPoint))} puan). Odada, mesajda, profilde ya da ailede, nereden gönderirsen.`,
+      'En çok puanı olan koruyucu, kişinin profilindeki Koruma alanında görünür.',
+    ],
   },
   {
     title: 'Koruma nasıl sürer?',
     lines: [
-      'Her gece 00:00’da (Türkiye saati) bir önceki gün hiç hediye göndermediysen puan düşer:',
-      `${n.dropFrom.toLocaleString('tr-TR')} puan ve üstünde puanın %${Math.round(n.dropShare * 100)}’u düşer; ${n.dropFrom.toLocaleString('tr-TR')}’in altında ${n.dropFlat.toLocaleString('tr-TR')} puan düşer.`,
-      'Kartı gönderdiğin günün gecesi puan düşmez.',
+      `Her gece 00:00’da (Türkiye saati), bir önceki gün en az ${tr(n.dayMinPoints)} puanlık (${tr(n.dayMinPoints * n.coinsPerPoint)} jeton) hediye göndermediysen ${tr(n.dropPoints)} puan düşer.`,
+      'Puanın 0 olursa koruma biter. Kartı gönderdiğin günün gecesi puan düşmez.',
     ],
   },
-  { title: 'Koruma nasıl biter?', lines: ['Korunan kişi korumayı bitiremez; yalnız koruyucu bitirir. Benim Koruma › Koruduklarım’da kişiye uzun bas.', 'Koruma bitince puan sıfırlanır.'] },
+  { title: 'Koruma nasıl biter?', lines: ['Puan 0 olunca kendiliğinden biter. Korunan kişi korumayı bitiremez; koruyucu ise Benim Koruma › Koruduklarım’da kişiye uzun basarak bitirebilir.', 'Koruma bitince puan sıfırlanır; yeniden kartla sıfırdan başlar.'] },
   { title: 'Korumayı kapatmak', lines: ['Kimsenin seni korumasını istemiyorsan Benim Koruma’daki ayarlardan ya da Ayarlar › Gizlilik’ten korumayı kapat. Başkalarının korumalarını yine görürsün.'] },
   { title: 'Koruma alanına nasıl çıkılır?', lines: ['En çok puanı olan koruyucu profilde görünür. Kişi bir eşik koyduysa o puana da ulaşmak gerekir.'] },
-  { title: 'Eşik nasıl ayarlanır?', lines: [`Benim Koruma › ayarlar’dan eşiği koyarsın. Yankı seviyen yükseldikçe koyabileceğin en yüksek eşik artar. Eşik ${n.thresholdEveryDays === 7 ? 'haftada bir' : `${n.thresholdEveryDays} günde bir`} değişir.`] },
+  { title: 'Eşik nasıl ayarlanır?', lines: [`Benim Koruma › ayarlar’dan eşiği koyarsın. Eşik ${n.thresholdEveryDays === 7 ? 'haftada bir' : `${n.thresholdEveryDays} günde bir`} değişir.`] },
 ];
 export const GUARD_RULES_TEXT = guardRulesText();

@@ -1,23 +1,23 @@
 // Koruma (docs/KORUMA.md, 090): someone sends a person the Koruma Kartı gift (GUARD_CARD, an ordinary gift of the
-// catalog: the same price, coins, diamonds and income as any) and becomes their guardian. From then on every gift the
-// guardian sends that person, from anywhere, adds its coins as Koruma points (1 coin = 1 point: the gift_events
-// trigger, so rooms, chats, profile, Aile and Bağlar all count). At Türkiye's midnight a pair whose
-// guardian sent nothing the day before loses points: a tenth at 5 000 or more, else 1 000 (not below 0); the day the
-// card was sent costs nothing the night after (the card is itself that day's gift). Only the guardian ends it, and
-// the points go with it. The guardian with the most points shows on the ward's profile (the Koruma area) once they
-// reach the ward's own threshold; a person can turn Koruma off (nobody new may start), and set the threshold once a
-// week, up to a limit that grows with their Yankı level. People who guard each other see each other on their profiles.
+// catalog: the same price, coins, diamonds and income as any) and becomes their guardian. From then on the gifts the
+// guardian sends that person, from anywhere, make Koruma points as İlişki's İDP does (owners, 8 Dec 2026): the Türkiye
+// day's coins / 250, rounded (2 999 → 12; the gift_events trigger, migration 234, so rooms, chats, profile, Aile and
+// Bağlar all count). At Türkiye's midnight a pair whose guardian sent under 6 points the day before loses 8, and a
+// Koruma left at 0 points ends (the guardian hears it); the day the card was sent costs nothing the night after. Only
+// the guardian ends it otherwise, and the points go with it. The guardian with the most points shows on the ward's
+// profile (the Koruma area) once they reach the ward's own threshold; a person can turn Koruma off (nobody new may
+// start), and set the threshold once a week, up to one limit (Yankı plays no part). People who guard each other see
+// each other on their profiles.
 //
 //   GET  /api/guard?user=<id>          → { guardian, ward, mine, off }  a profile's Koruma area
 //   GET  /api/guard/me                 → { guardians, wards, settings }  Benim Koruma (the top 50 each way)
 //   POST /api/guard/end { ward }       → { ended }  the guardian leaves (points gone)
 //   POST /api/guard/settings { off?, threshold? } → { settings }
 //
-// GUARD_SWEEP_MS: how often the midnight drop is looked for (default 5 min; it applies once per Türkiye day). Soon
-// after midnight matters: a gift sent before the drop is worked out counts as the day before's.
+// GUARD_SWEEP_MS: how often the midnight drop is looked for (default 5 min; it applies once per Türkiye day; each
+// sweep also writes Canlı ayarlar's coins per point to guard_rate, which the trigger reads).
 import { HttpError, auth, db, env, int, limit, readJson, tx, userId } from './core.mjs';
 import { live } from './live-settings.mjs';
-import { levelsOf } from './profiles.mjs';
 import { notify } from './push.mjs';
 
 import { GUARD_CARD, GUARD_RULES } from './guard-rules.mjs';
@@ -31,11 +31,11 @@ export { GUARD_CARD, GUARD_RULES };
 export function guardRules(s = live()) {
   const n = (v, d) => (Number.isSafeInteger(v) ? v : d);
   return {
-    dropFrom: n(s.guardDropFrom, GUARD_RULES.dropFrom),
-    dropShare: n(s.guardDropPct, Math.round(GUARD_RULES.dropShare * 100)) / 100,
-    dropFlat: n(s.guardDropFlat, GUARD_RULES.dropFlat),
+    coinsPerPoint: Math.max(1, n(s.guardCoinsPerPoint, GUARD_RULES.coinsPerPoint)),
+    dayMinPoints: n(s.guardDayMinPoints, GUARD_RULES.dayMinPoints),
+    dropPoints: n(s.guardDropPoints, GUARD_RULES.dropPoints),
     listMax: n(s.guardListMax, GUARD_RULES.listMax),
-    thresholdPerLevel: n(s.guardThresholdPerLevel, GUARD_RULES.thresholdPerLevel),
+    thresholdMax: n(s.guardThresholdMax, GUARD_RULES.thresholdMax),
     thresholdEveryDays: n(s.guardThresholdDays, GUARD_RULES.thresholdEveryDays),
   };
 }
@@ -72,25 +72,35 @@ export function guardStarted(guardian, ward) {
 // --- The midnight drop -------------------------------------------------------------------------------------------
 let running = false;
 /**
- * Once per Türkiye day for each pair: no gift the day before (nor the card that day) costs points. Pairs started
- * today wait for tomorrow. A night the server missed isn't made up. → how many pairs lost points.
+ * Once per Türkiye day for each pair: a day before with under dayMinPoints (no gift at all, or too little) costs
+ * dropPoints; a pair at 0 ends and its guardian hears it. Pairs started today or yesterday (the card's day) wait. A
+ * night the server missed isn't made up. Also writes the coins per point the trigger reads. → how many lost points.
  */
 export async function runGuardDecay() {
   if (running) return 0;
   running = true;
   try {
+    const rules = guardRules();
+    await db.query('UPDATE guard_rate SET coins_per_point = $1 WHERE coins_per_point <> $1', [rules.coinsPerPoint]);
     const r = await db.query(
-      `UPDATE guards SET
-          points = CASE WHEN gift_day >= ${TODAY} - 1 OR first_day >= ${TODAY} - 1 THEN points
-                        WHEN points >= $1 THEN points - floor(points * $2::numeric)::bigint
-                        ELSE greatest(points - $3, 0) END,
-          decayed_on = ${TODAY}
-        WHERE ended_at IS NULL AND first_day < ${TODAY} AND (decayed_on IS NULL OR decayed_on < ${TODAY})
-        RETURNING (gift_day < ${TODAY} - 1 AND first_day < ${TODAY} - 1) AS dropped`,
-      [guardRules().dropFrom, guardRules().dropShare, guardRules().dropFlat],
+      `WITH d AS (
+         SELECT id, NOT (first_day >= ${TODAY} - 1 OR (gift_day = ${TODAY} - 1 AND day_points >= $1) OR gift_day >= ${TODAY}) AS drop
+           FROM guards WHERE ended_at IS NULL AND first_day < ${TODAY} AND (decayed_on IS NULL OR decayed_on < ${TODAY})
+           FOR UPDATE)
+       UPDATE guards g SET points = CASE WHEN d.drop THEN greatest(g.points - $2, 0) ELSE g.points END,
+              ended_at = CASE WHEN d.drop AND g.points <= $2 THEN now() END,
+              decayed_on = ${TODAY}
+         FROM d WHERE g.id = d.id
+       RETURNING d.drop, g.ended_at IS NOT NULL AS ended, g.guardian, g.ward`,
+      [rules.dayMinPoints, rules.dropPoints],
     );
-    const n = r.rows.filter((x) => x.dropped).length;
-    if (n) console.log(`guard drop: ${n}`);
+    const n = r.rows.filter((x) => x.drop).length;
+    const gone = r.rows.filter((x) => x.ended);
+    if (n) console.log(`guard drop: ${n}${gone.length ? `, ended ${gone.length}` : ''}`);
+    if (gone.length) {
+      const names = new Map((await db.query('SELECT id, name FROM users WHERE id = ANY($1)', [gone.map((x) => x.ward)])).rows.map((u) => [u.id, u.name]));
+      for (const x of gone) notify([x.guardian], { title: 'Koruma bitti', body: `${names.get(x.ward) ?? 'Koruduğun kişi'} için koruma puanın bitti; koruman sona erdi`, data: { type: 'guard', ward: x.ward } });
+    }
     return n;
   } finally {
     running = false;
@@ -122,12 +132,11 @@ const personOf = (r, side) => ({
 const settingsRow = async (q, id) => (await q.query('SELECT off, threshold, threshold_at FROM guard_settings WHERE user_id = $1', [id])).rows[0] ?? { off: false, threshold: 0, threshold_at: null };
 async function settingsView(id) {
   const s = await settingsRow(db, id);
-  const charm = (await levelsOf([id]))[id]?.charm ?? 0;
   const next = s.threshold_at ? new Date(new Date(s.threshold_at).getTime() + guardRules().thresholdEveryDays * 86400_000) : null;
   return {
     off: s.off,
     threshold: Number(s.threshold),
-    thresholdMax: guardRules().thresholdPerLevel * (charm + 1),
+    thresholdMax: guardRules().thresholdMax,
     thresholdNextAt: next && next.getTime() > Date.now() ? next.toISOString() : null,
   };
 }
@@ -199,7 +208,7 @@ export const guardRoutes = {
     return { ended: true };
   },
 
-  /** Koruma on or off for me, and my profile's threshold (once a week, up to my Yankı level's limit). */
+  /** Koruma on or off for me, and my profile's threshold (once a week, up to Canlı ayarlar's limit). */
   async 'POST /api/guard/settings'(req) {
     const me = await auth(req);
     limit(`guard:${me.id}`, 30, 'Çok fazla istek, biraz bekle');
@@ -209,7 +218,7 @@ export const guardRoutes = {
     if (b.threshold !== undefined) {
       const view = await settingsView(me.id);
       threshold = int(b.threshold, 0, view.thresholdMax);
-      if (threshold === null) throw new HttpError(400, `Koruma eşiği 0–${fmt(view.thresholdMax)} puan olabilir (Yankı seviyen yükseldikçe sınır artar)`);
+      if (threshold === null) throw new HttpError(400, `Koruma eşiği 0–${fmt(view.thresholdMax)} puan olabilir`);
       if (threshold === view.threshold) threshold = undefined;
       else if (view.thresholdNextAt) throw new HttpError(429, `Koruma eşiği ${guardRules().thresholdEveryDays === 7 ? 'haftada bir' : `${guardRules().thresholdEveryDays} günde bir`} değişir; bir sonraki: ${new Date(view.thresholdNextAt).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' })}`);
     }

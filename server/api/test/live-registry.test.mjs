@@ -147,11 +147,11 @@ describe('defaults are today', () => {
       bond_drop_flat: 10,
       bond_idle_end_days: 30,
       bond_idle_warn_days: 3,
-      guard_drop_from: 5000,
-      guard_drop_pct: 10,
-      guard_drop_flat: 1000,
+      guard_coins_per_point: 250,
+      guard_day_min_points: 6,
+      guard_drop_points: 8,
       guard_list_max: 50,
-      guard_threshold_per_level: 50_000,
+      guard_threshold_max: 200,
       guard_threshold_days: 7,
       mark_hours: 24,
       family_owner_streamer_ends: null,
@@ -560,11 +560,11 @@ describe('defaults are today', () => {
       'bond_drop_flat',
       'bond_idle_end_days',
       'bond_idle_warn_days',
-      'guard_drop_from',
-      'guard_drop_pct',
-      'guard_drop_flat',
+      'guard_coins_per_point',
+      'guard_day_min_points',
+      'guard_drop_points',
       'guard_list_max',
-      'guard_threshold_per_level',
+      'guard_threshold_max',
       'guard_threshold_days',
       'mark_hours',
       'family_owner_streamer_ends',
@@ -1204,8 +1204,10 @@ describe('Bağlar, Koruma', () => {
     assert.equal(snapshotOf([]).bondLevels, '0, 10, 30, 60, 100, 200, 400, 700, 1200, 2000, 3000, 4500, 6500, 9000, 12000, 16000, 21000, 27000, 35000, 45000');
     assert.equal(isBig('bond_levels', snapshotOf([]).bondLevels, steps), true, 'herkesin seviyesi değişir: iki kez sorulur');
     assert.match(impactOf('bond_levels', snapshotOf([]).bondLevels, steps.replace('1.200', '1200')), /Lv20 45\.000 → 50\.000 puan/);
-    refused(() => validate('guard_drop_pct', 60), /Yüzde düşüş/);
-    assert.equal(snapshotOf([{ key: 'guard_drop_pct', value: 20 }]).guardDropPct, 20);
+    refused(() => validate('guard_coins_per_point', 0), /1 koruma puanı için jeton/);
+    assert.equal(snapshotOf([{ key: 'guard_drop_points', value: 20 }]).guardDropPoints, 20);
+    // A value saved under a key that's gone (Koruma's old drop, 8 Dec 2026) is passed over.
+    assert.equal(snapshotOf([{ key: 'guard_drop_pct', value: 20 }]).guardDropPct, undefined);
   });
 });
 

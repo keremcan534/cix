@@ -53,8 +53,9 @@ describe('Koruma uygulamada', () => {
     assert.equal(GUARD_CARD, server.GUARD_CARD);
     const text = GUARD_RULES_TEXT.flatMap((s) => s.lines).join(' ');
     const r = server.GUARD_RULES;
-    assert.ok(text.includes(`${r.dropFrom.toLocaleString('tr-TR')} puan ve üstünde puanın %${Math.round(r.dropShare * 100)}’u`), 'yüzde düşüş');
-    assert.ok(text.includes(`${r.dropFrom.toLocaleString('tr-TR')}’in altında ${r.dropFlat.toLocaleString('tr-TR')} puan düşer`), 'sabit düşüş');
+    assert.ok(text.includes(`her ${r.coinsPerPoint} jeton 1 koruma puanı`) && text.includes('2.999 jeton 12 puan'), 'jeton/puan');
+    assert.ok(text.includes(`en az ${r.dayMinPoints} puanlık`) && text.includes(`${r.dropPoints} puan düşer`) && text.includes('0 olursa koruma biter'), 'gece düşüşü');
+    assert.ok(!text.includes('Yankı'), 'Yankı ile ilgisi yok');
     assert.ok(text.includes('haftada bir') && r.thresholdEveryDays === 7, 'eşik haftada bir');
     assert.ok(GIFTS.some((g) => g.id === GUARD_CARD), 'Koruma Kartı hediyelerde');
   });
