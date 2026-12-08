@@ -261,6 +261,9 @@ jobs:
           # Push notifications through Firebase (server/api/push.mjs): the service account key's JSON, a secret. It
           # goes into .env base64-encoded (one line, no quotes) as FCM_SERVICE_ACCOUNT_B64, never printed.
           FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+          # Google Play payments (purchases.mjs, vip.mjs, refunds.mjs): the Play service account key's JSON, a secret,
+          # written the same way as GOOGLE_SERVICE_ACCOUNT_B64 (core.mjs decodes it). "-" removes it.
+          GOOGLE_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SERVICE_ACCOUNT }}
           # The finance panel's own login (Finance Control, bootstrap.ts): a login named here that no panel account has
           # yet is added once as a super admin; an existing account (and a password changed in the panel) is never
           # touched. Secrets, so the public log shows neither.
@@ -410,7 +413,14 @@ jobs:
               echo "::add-mask::$FCM_SERVICE_ACCOUNT_B64"
             fi
           fi
-          lines=$(for k in GOOGLE_CLIENT_IDS APPLE_CLIENT_IDS MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE SMS_PROVIDER PHONE_SIGN_IN TWILIO_VERIFY_CHANNELS TWILIO_SID TWILIO_TOKEN TWILIO_VERIFY_SID OTP_REVIEW_PHONE OTP_REVIEW_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW GOOGLE_TRANSLATE_KEY ANTHROPIC_API_KEY; do
+          GOOGLE_SERVICE_ACCOUNT_B64=
+          if [ -n "${GOOGLE_SERVICE_ACCOUNT//[[:space:]]/}" ]; then
+            if [ "$GOOGLE_SERVICE_ACCOUNT" = "-" ]; then GOOGLE_SERVICE_ACCOUNT_B64=-; else
+              GOOGLE_SERVICE_ACCOUNT_B64=$(printf '%s' "$GOOGLE_SERVICE_ACCOUNT" | base64 -w0)
+              echo "::add-mask::$GOOGLE_SERVICE_ACCOUNT_B64"
+            fi
+          fi
+          lines=$(for k in GOOGLE_CLIENT_IDS APPLE_CLIENT_IDS MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE SMS_PROVIDER PHONE_SIGN_IN TWILIO_VERIFY_CHANNELS TWILIO_SID TWILIO_TOKEN TWILIO_VERIFY_SID OTP_REVIEW_PHONE OTP_REVIEW_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 GOOGLE_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW GOOGLE_TRANSLATE_KEY ANTHROPIC_API_KEY; do
               v=${!k}
               v=${v#"${v%%[![:space:]]*}"}
               v=${v%"${v##*[![:space:]]}"}
