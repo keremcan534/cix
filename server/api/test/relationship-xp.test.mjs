@@ -2,7 +2,7 @@
 // a real Postgres: gifts with their cap and the day's total, chat, visits, a valid day, time together in a room, a
 // level reached (told once, celebrated once on each phone), a refunded gift's points taken back, staff's correction,
 // and nothing for an ended relationship.
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { rnd, startApi } from './harness.mjs';
@@ -64,6 +64,14 @@ async function giftCoins(from, to, coins) {
 }
 
 describe('İlişki Deneyimi ve Kalp Seviyesi', () => {
+  // The mechanics with the first numbers (29 Nov 2026); the owners' table of 6 Dec 2026 and its losses are
+  // relationship-decay.test.mjs's.
+  before(() =>
+    setLive({
+      rel_xp_visit: 10, rel_cap_visit: 10, rel_xp_chat: 20, rel_cap_chat: 20, rel_chat_min: 3, rel_xp_room: 10, rel_cap_room: 60, rel_room_unit_min: 10,
+      rel_cap_voice: 40, rel_xp_task: 30, rel_cap_task: 90, rel_gift_coins: 100, rel_cap_gift: 100,
+    }),
+  );
   test('hediye: her 100 jeton 1 İDP, günde en çok 100; günlük toplam sınırı da geçerli; eski uygulamaya bağ satırında seviye', async () => {
     const { a, b, id } = await couple();
     await topUp(a.session, 21000);
@@ -215,7 +223,7 @@ describe('İlişki Deneyimi ve Kalp Seviyesi', () => {
     assert.deepEqual([hidden.heart, hidden.perks], [null, []], 'gizlenince seviye de kart da yok');
     assert.deepEqual((await call('GET', `/api/relationships/of?user=${a.user.id}`, null, b.session))[1].relationship.perks.length, 2, 'ikisi kendi kartını görür');
     const [, levels] = await call('GET', '/api/relationships/levels', null, a.session);
-    assert.deepEqual(levels.levels.map((l) => l.xp), [0, 500, 1500, 4000, 10000, 25000, 60000, 150000, 350000, 750000]);
+    assert.deepEqual(levels.levels.map((l) => l.xp), [0, 500, 1500, 5000, 15000, 45000, 60000, 90000, 135000, 200000]);
     assert.equal(levels.levels[9].title, 'Efsanevi Aşk');
   });
 

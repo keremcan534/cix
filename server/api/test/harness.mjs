@@ -115,6 +115,8 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       // Opening a room needs Cömertlik Lv.10 (rooms.mjs mayOpenRoom); the tests open rooms with new accounts.
       // room-open-gate.test.mjs runs it on.
       ROOM_OPEN_GATE: '0',
+      // İlişki's nightly losses (relationship-decay.mjs) run only where a test turns them on (relationship-decay.test.mjs).
+      REL_DECAY_MS: '0',
       ...extraEnv,
     };
     // PUBLIC_URL 'self': the address phones open stored files at is this API's own (core.mjs servedFiles).

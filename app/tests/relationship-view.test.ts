@@ -114,7 +114,7 @@ describe('Kalp Seviyesi (Faz 2)', () => {
 
   test('uygulamanın kalbi sunucunun hesabıyla aynı (her seviye sınırında)', () => {
     const table = server.relLevelTable(null);
-    for (const xp of [0, 1, 499, 500, 501, 1499, 1500, 3999, 4000, 9999, 10000, 24999, 25000, 59999, 60000, 149999, 150000, 349999, 350000, 749999, 750000, 9_000_000]) {
+    for (const xp of [0, 1, 499, 500, 501, 1499, 1500, 4999, 5000, 14999, 15000, 44999, 45000, 59999, 60000, 89999, 90000, 134999, 135000, 199999, 200000, 9_000_000]) {
       const s = server.heartView(xp, table);
       assert.deepEqual(heartOf(xp), s, `${xp} İDP`);
       assert.deepEqual(parseHeart(s), s, `${xp} İDP cevabı aynen okunur`);
@@ -179,7 +179,7 @@ describe('Kalp Seviyesi (Faz 2)', () => {
   });
 
   test('ilerleme yazısı ve uygulamanın kalp resimleri', () => {
-    assert.equal(heartProgressText(heartOf(12480)), '12.480 / 25.000 İDP');
+    assert.equal(heartProgressText(heartOf(12480)), '12.480 / 15.000 İDP');
     assert.equal(heartProgressText(heartOf(800000)), '800.000 İDP · en yüksek seviye');
     for (let lv = 1; lv <= 10; lv++) {
       for (const f of [`kalp-${lv}-hareket.webp`, `kalp-${lv}.webp`, `kalp-${lv}-s.webp`]) assert.ok(existsSync(join(import.meta.dirname, '..', 'assets', 'hearts', 'iliski', f)), f);

@@ -13,10 +13,13 @@
 //   voice   both on a mic with the microphone on, and each phone reported rel_voice_min_sec of talk (the room ranking's
 //           reports): each rel_room_unit_min minutes of it.
 //   day     both did something that counts today: once a day.
+//   call    a one-on-one call between the two (one-on-one.mjs endCall): each whole minute.
+//   loss    the night's losses (relationship-decay.mjs): negative, never below 0.
 //   admin   staff's correction (with its reason, audited); migration: the points of a Çift bond of before.
 // A level reached is told once (heart_said): a live event to both phones, a SimilarClub Sistem notice, a push to whoever
 // wants relationship notifications. Each phone celebrates it once (heart_seen_a / _b, POST /api/relationships/celebrated).
-// A level only drops when a correction takes points back (spec §7: never for being quiet).
+// The nightly losses (relationship-decay.mjs, source 'loss') take points back: the level follows them down, and a loss
+// that leaves 0 ends the relationship (end_reason 'zero'); a level lost is told once too.
 //
 // Locks: the applier takes an event (FOR UPDATE SKIP LOCKED), then its bond (FOR NO KEY UPDATE, which a gift's insert
 // of an event row doesn't wait for), then the day; the feeds write a day in one statement and queue events, holding
@@ -119,7 +122,10 @@ export async function visitXp(uid) {
   return d;
 }
 
-/** After a direct message (messages.mjs): written ones only; each side's count today, and the chat's İDP once a day. */
+/**
+ * After a direct message (messages.mjs): written ones only. Each side's count today; once both wrote rel_chat_min, every
+ * message between them is rel_xp_chat İDP (the ones before it too), up to the day's cap (owners' table, 6 Dec 2026).
+ */
 export async function messageXp(sender, recipient, source) {
   if (source !== 'manual') return;
   const p = await pairOf(db, sender, recipient);
@@ -127,8 +133,28 @@ export async function messageXp(sender, recipient, source) {
   const side = p.aIsA ? 'a' : 'b';
   const d = await bumpDay(p.id, [`msg_${side}`, `act_${side}`], [1, true], `msg_${side} = relationship_days.msg_${side} + 1, act_${side} = true`);
   const rules = rulesNow();
-  if (d.msg_a >= rules.relChatMin && d.msg_b >= rules.relChatMin && rules.relXpChat > 0) await queueXp(db, { bondId: p.id, source: 'chat', key: `chat:${d.day}`, amount: rules.relXpChat, day: d.day });
+  const min = rules.relChatMin;
+  if (rules.relXpChat > 0 && rules.relCapChat > 0 && d.msg_a >= min && d.msg_b >= min) {
+    const before = { a: d.msg_a - (side === 'a' ? 1 : 0), b: d.msg_b - (side === 'b' ? 1 : 0) };
+    const total = d.msg_a + d.msg_b;
+    const last = Math.min(total, Math.ceil(rules.relCapChat / rules.relXpChat));
+    for (let k = before.a >= min && before.b >= min ? total : 1; k <= last; k++) await queueXp(db, { bondId: p.id, source: 'chat', key: `chat:${d.day}:${k}`, amount: rules.relXpChat, day: d.day });
+  }
   if (d.act_a && d.act_b) await dayEvent(db, p.id, d.day, rules);
+}
+
+/**
+ * Inside a one-on-one call's end (one-on-one.mjs endCall, its transaction): partners who talked get rel_xp_call İDP a
+ * whole minute, once per call (capped by the day).
+ */
+export async function callXp(c, k, seconds) {
+  const minutes = Math.floor(Number(seconds) / 60);
+  if (!(minutes > 0)) return;
+  const rules = rulesNow();
+  if (!(rules.relXpCall > 0) || !(rules.relCapCall > 0)) return;
+  const p = await pairOf(c, k.caller, k.callee);
+  if (!p) return;
+  await queueXp(c, { bondId: p.id, source: 'call', key: `call:${k.id}`, amount: minutes * rules.relXpCall, byA: p.aIsA, note: `${minutes} dk` });
 }
 
 let lastTick = 0;
@@ -232,7 +258,12 @@ async function applyOne(c, e, rules, changed) {
   if (delta !== 0) {
     const xp = Math.max(0, Number(b.xp) + delta);
     const level = heartLevelOf(xp, rules.table.map((t) => t.xp));
-    await c.query('UPDATE bonds SET xp = $2, heart_level = $3 WHERE id = $1', [b.id, xp, level]);
+    // A night's loss that takes the points to 0 ends the relationship (owners, 6 Dec 2026); one write of the row.
+    const ends = e.source === 'loss' && xp === 0 && Number(b.xp) > 0;
+    await c.query(
+      `UPDATE bonds SET xp = $2, heart_level = $3${ends ? ", status = 'ended', ended_at = now(), end_reason = 'zero'" : ''} WHERE id = $1`,
+      [b.id, xp, level],
+    );
     changed.add(Number(b.id));
   }
   // A gift that made both active today makes it a valid day.
@@ -281,7 +312,7 @@ export async function applyXp() {
  */
 export async function tellHearts(ids, rules = rulesNow()) {
   const r = await db.query(
-    `SELECT x.id, x.a, x.b, x.heart_level, x.heart_said, ua.name AS a_name, ub.name AS b_name,
+    `SELECT x.id, x.a, x.b, x.status, x.heart_level, x.heart_said, ua.name AS a_name, ub.name AS b_name,
             coalesce(pa.notify, true) AS a_notify, coalesce(pb.notify, true) AS b_notify
        FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
        LEFT JOIN relationship_prefs pa ON pa.user_id = x.a LEFT JOIN relationship_prefs pb ON pb.user_id = x.b
@@ -309,6 +340,22 @@ export async function tellHearts(ids, rules = rulesNow()) {
       }
       const wants = [x.a_notify ? x.a : null, x.b_notify ? x.b : null].filter(Boolean);
       if (wants.length) notify(wants, { title: `💗 ${t.title}`, body: `Tebrikler! Birlikte ${t.title} seviyesine ulaştınız.`, data: { type: 'relationship', event: 'level', id, level: x.heart_level } });
+    }
+    // A level lost to the night's losses (an ended relationship hears of its end instead): told once a day and level.
+    if (x.heart_level < x.heart_said && x.status === 'active') {
+      const t = rules.table[x.heart_level - 1] ?? { title: `Lv.${x.heart_level}` };
+      for (const [target, partner] of [[x.a, { id: x.b, name: x.b_name }], [x.b, { id: x.a, name: x.a_name }]]) {
+        await systemNotice({
+          target,
+          category: 'bond',
+          ref: `bond:${id}:heart-down:${x.heart_level}:${new Date().toISOString().slice(0, 10)}`,
+          push: false,
+          title: `💔 Kalp seviyeniz düştü: Lv.${x.heart_level} ${t.title}`,
+          body: `${partner.name} ile ilişkinizin puanı, tamamlanmayan günlük hedefler yüzünden düştü. Nedenlerini İlişki Merkezi › Puan geçmişi'nde görebilirsiniz. Hedefleri tamamlayarak yeniden yükselebilirsiniz.`,
+          data: { bond: id, kind: 'cift', relationship: true, event: 'heart_down', level: x.heart_level, partner, status: 'done' },
+          link: LINK,
+        });
+      }
     }
     if (x.heart_level !== x.heart_said) await db.query('UPDATE bonds SET heart_said = $2 WHERE id = $1 AND heart_said = $3', [id, x.heart_level, x.heart_said]);
     line([x.a, x.b], 'relationship', { event: x.heart_level > x.heart_said ? 'level' : 'xp', id, level: x.heart_level });

@@ -41,6 +41,7 @@ import { live } from './live-settings.mjs';
 import { deleteVoiceRoom, liveKitJwt } from './live.mjs';
 import { callRefusals, privacyOf } from './privacy.mjs';
 import { notify } from './push.mjs';
+import { callXp } from './relationship-xp.mjs';
 import { assertMay } from './sanctions.mjs';
 import { giftDiamonds, paidCoins, spendCoins } from './wallet.mjs';
 import { assertUnderLimit, limitRefusal } from './spend-limit.mjs';
@@ -306,6 +307,12 @@ async function endCall(c, k, reason, by = null, toQuiet = reason === 'lost') {
   }
   const status = k.status !== 'ringing' ? 'ended' : by === k.callee ? 'declined' : by === k.caller ? 'cancelled' : 'missed';
   await c.query('UPDATE calls SET status = $2, end_reason = $3, ended_by = $4, ended_at = now() WHERE id = $1', [k.id, status, reason, by]);
+  // Partners' talk time makes İlişki points (relationship-xp.mjs; to the first phone gone quiet when it went quiet).
+  if (k.status === 'live' && k.started_at) {
+    const quiet = Math.min(Date.parse(k.caller_seen), Date.parse(k.callee_seen));
+    const lasted = toQuiet && Number.isFinite(quiet) ? Math.max(0, (quiet - Date.parse(k.started_at)) / 1000) : Number(k.elapsed);
+    await callXp(c, k, lasted);
+  }
 }
 
 /** The first minute's two seconds (live settings); earning never starts before the charge does. */

@@ -70,9 +70,9 @@ describe('İlişki Merkezi içerikleri', () => {
     assert.equal(task(rel, 'visit').done, true);
     assert.deepEqual([task(rel, 'visit').me, task(rel, 'visit').partner], [1, 1]);
     const ev = await q("SELECT granted FROM relationship_xp_events WHERE bond_id = $1 AND source = 'task'", [c.id]);
-    assert.deepEqual(ev.map((e) => e.granted), [30], 'görev İDP’si bir kez');
+    assert.deepEqual(ev.map((e) => e.granted), [20], 'görev İDP’si bir kez');
     const day = (await q("SELECT tasks, xp_task FROM relationship_days WHERE bond_id = $1 AND day = (now() AT TIME ZONE 'Europe/Istanbul')::date", [c.id]))[0];
-    assert.deepEqual([day.tasks, day.xp_task], [1, 30], 'sıralamada bir görev');
+    assert.deepEqual([day.tasks, day.xp_task], [1, 20], 'sıralamada bir görev');
     // Tasks off: nothing more is done.
     const s = await adminSession();
     const [, view] = await call('GET', '/api/admin/live-settings', null, s);
@@ -104,7 +104,7 @@ describe('İlişki Merkezi içerikleri', () => {
     const ap = await ok(call('POST', '/api/relationships/memories/approve', { id: w.memory.id }, c.b.session), 'onay');
     assert.equal(ap.memory.approved, true);
     await settled(c.id);
-    assert.equal((await q("SELECT granted FROM relationship_xp_events WHERE bond_id = $1 AND source = 'memory'", [c.id]))[0].granted, 10);
+    assert.equal((await q("SELECT granted FROM relationship_xp_events WHERE bond_id = $1 AND source = 'memory'", [c.id]))[0].granted, 15);
     await until(async () => (await q("SELECT 1 FROM relationship_task_done WHERE bond_id = $1 AND task = 'memory'", [c.id])).length === 1, 'anı görevi');
     // Someone else: nothing until both share (then only approved ones, no author).
     assert.equal((await call('GET', `/api/relationships/memories?user=${c.a.user.id}`, null, other.session))[0], 403);

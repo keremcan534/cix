@@ -18,14 +18,15 @@
 // gift or reply and else by the sweep. Points that drop without a level change tell nothing. A notice never rings
 // the phone: the routes still send their pushes (request, accept, refuse, end) as before.
 //
-// İlişki (151, docs/ILISKI_SISTEMI_PLAN.md): a Çift bond is a relationship now. It never drops at night nor ends for
-// being quiet (spec §7), its notices speak of the relationship (relNotices), its old bond level changes are no news
+// İlişki (151, docs/ILISKI_SISTEMI_PLAN.md): a Çift bond is a relationship now. This pass never drops it nor ends it:
+// its own nightly losses and quiet end are relationship-decay.mjs's (owners, 6 Dec 2026). Its notices speak of the relationship (relNotices), its old bond level changes are no news
 // (the Kalp Seviyesi replaces them), and a relationship made of a bond of before is introduced once (tellRelIntros).
 import { db } from './core.mjs';
 import { builtinGift, giftNameOf } from './custom-gifts.mjs';
 import { live } from './live-settings.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { DECAY, KINDS, LEVELS, levelsOf } from './bond-rules.mjs';
+import { relRulesOf } from './relationship-rules.mjs';
 
 const TODAY = "(now() AT TIME ZONE 'Europe/Istanbul')::date";
 /** Where a bond notice leads: my own Bağlar tab (its requests to answer too). Older APKs open it as well. */
@@ -138,7 +139,7 @@ function relNotices(b) {
     }
     case 'active':
       return [
-        one(b.a, B, 'accept', '💗 İlişkiniz başladı', [`${B.name} ilişki teklifini kabul etti.`, gift ? `${gift} ona geçti.` : null, 'İlişkinizde puan düşmez; birlikte geçirdiğiniz zaman ilişkinizi büyütür.']),
+        one(b.a, B, 'accept', '💗 İlişkiniz başladı', [`${B.name} ilişki teklifini kabul etti.`, gift ? `${gift} ona geçti.` : null, "Günlük hedefleri birlikte tamamlayın: tamamlanan hedefler puan kazandırır, tamamlanmayanlar her gece puan kaybettirir. Ayrıntılar İlişki Merkezi'nde."]),
         one(b.b, A, 'accept', '💗 İlişkiniz başladı', [`${A.name} ile ilişkiniz başladı.`, gift ? `${gift} hesabına 💎 ${fmt(held)} elmas olarak geçti.` : null]),
       ];
     case 'refused':
@@ -176,6 +177,16 @@ function relNotices(b) {
         if (!b.a_gone) out.push(one(b.a, B, 'end', 'İlişki bitti', [`${B.name} hesabını kapattığı için ilişkiniz bitti.`]));
         if (!b.b_gone) out.push(one(b.b, A, 'end', 'İlişki bitti', [`${A.name} hesabını kapattığı için ilişkiniz bitti.`]));
         return out;
+      }
+      if (b.end_reason === 'zero' || b.end_reason === 'idle') {
+        const why = (n) =>
+          b.end_reason === 'zero'
+            ? `${n} ile ilişkinizin puanı, tamamlanmayan günlük hedefler yüzünden 0'a düştü ve ilişkiniz sona erdi.`
+            : `${n} ile ilişkinizde ${relRulesOf(live()).relIdleEndDays} gündür hiçbir şey yapılmadığı için ilişkiniz sona erdi.`;
+        return [
+          one(b.a, B, 'end', '💔 İlişkiniz sona erdi', [why(B.name), 'Kalp seviyesi ve ortak haklar sona erdi.']),
+          one(b.b, A, 'end', '💔 İlişkiniz sona erdi', [why(A.name), 'Kalp seviyesi ve ortak haklar sona erdi.']),
+        ];
       }
       const by = b.ended_by === b.a ? A : B;
       const other = by === A ? B : A;

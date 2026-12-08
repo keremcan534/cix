@@ -1,4 +1,4 @@
-// İlişki Merkezi › Tüm geçmiş (docs/ILISKI_SISTEMI_PLAN.md): every İlişki Deneyimi (İDP) row of the two of us, newest
+// İlişki Merkezi › Puan geçmişi (docs/ILISKI_PUAN_KURALLARI.md): every gain and loss of İlişki Deneyimi (İDP) of the two of us with its reason, newest
 // first, 30 at a time from GET /api/relationships/xp?offset= (the Merkez shows only the last few). "Daha fazla" (or
 // reaching the end) reads the next page; a failed page keeps what is shown and can be tried again. Live mode only.
 import { useEffect, useState } from 'react';
@@ -57,7 +57,7 @@ export default function XpHistory() {
   return (
     <Screen>
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <Header title="Tüm geçmiş" />
+        <Header title="Puan geçmişi" />
         {!list ? (
           <View style={styles.empty}>
             {error ? (
@@ -78,8 +78,8 @@ export default function XpHistory() {
             contentContainerStyle={styles.body}
             onEndReached={() => void more()}
             onEndReachedThreshold={0.4}
-            ListHeaderComponent={<Text style={styles.intro}>İlişkinizde kazandığınız ve düşen tüm İlişki Deneyimi (İDP), en yenisi üstte.</Text>}
-            ListEmptyComponent={<Text style={[styles.dim, { marginTop: 24 }]}>Henüz deneyim kazanılmadı.</Text>}
+            ListHeaderComponent={<Text style={styles.intro}>Kazandığınız (+) ve kaybettiğiniz (−) her puan, nedeniyle birlikte; en yenisi üstte. Kayıplar her gece önceki günün tamamlanmayan hedefleri için düşer.</Text>}
+            ListEmptyComponent={<Text style={[styles.dim, { marginTop: 24 }]}>Henüz puan hareketi yok.</Text>}
             renderItem={({ item: e }) => {
               const day = xpDayText(e);
               return (
