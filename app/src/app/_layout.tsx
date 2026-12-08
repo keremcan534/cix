@@ -154,6 +154,7 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="ajans/index" />
           <Stack.Screen name="ajans/sohbet" />
           <Stack.Screen name="ajans/ofis" />
+          <Stack.Screen name="ajans/coins-bank" />
           <Stack.Screen name="ajans/merkez" />
           <Stack.Screen name="magaza" />
           <Stack.Screen name="canta" />

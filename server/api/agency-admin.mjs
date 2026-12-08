@@ -1197,8 +1197,8 @@ export const agencyAdminRoutes = {
     if (!['agencies.payouts.approve', 'agencies.payouts.pay', 'agencies.ledger'].some((p) => x.acc.admin || x.acc.platform.has(p))) await needPlatform(db, x.acc, 'agencies.payouts.approve');
     const st = url.searchParams.get('status');
     const r = await db.query(
-      `SELECT p.*, a.name AS agency_name, a.code, a.status AS agency_status, u.name AS requested_by_name, ap.name AS approved_by_name
-         FROM agency_payouts p JOIN agencies a ON a.id = p.agency_id JOIN users u ON u.id = p.requested_by LEFT JOIN users ap ON ap.id = p.approved_by
+      `SELECT p.*, a.name AS agency_name, a.code, a.status AS agency_status, u.name AS requested_by_name, ap.name AS approved_by_name, bk.name AS bank_name, bk.public_no::text AS bank_no
+         FROM agency_payouts p JOIN agencies a ON a.id = p.agency_id JOIN users u ON u.id = p.requested_by LEFT JOIN users ap ON ap.id = p.approved_by LEFT JOIN users bk ON bk.id = p.bank_id
         ${st ? 'WHERE p.status = $1' : ''} ORDER BY p.id DESC LIMIT 200`,
       st ? [st] : [],
     );
@@ -1223,6 +1223,9 @@ export const agencyAdminRoutes = {
         currency: p.currency,
         status: p.status,
         statusLabel: STATUS_LABEL[p.status],
+        // Sent to a Jeton Noktası by the agency's owner (agency.mjs payouts/bank, Dec 2026): paid by the bank, in TL,
+        // outside the app; nothing for staff to approve or pay. An older panel doesn't read it (it shows the note).
+        bank: p.bank_id ? { id: p.bank_id, name: p.bank_name, no: p.bank_no ?? null } : null,
         requestedBy: p.requested_by_name,
         requestedAt: p.requested_at,
         approvedBy: p.approved_by_name,
@@ -1699,7 +1702,8 @@ export const agencyAdminRoutes = {
         `SELECT (SELECT count(*) FROM agency_streamers WHERE joined_at >= $1 AND joined_at < $2)::int AS new_streamers,
                 (SELECT count(*) FROM agency_transfers WHERE status = 'completed' AND decided_at >= $1 AND decided_at < $2)::int AS transfers,
                 (SELECT count(*) FROM agencies WHERE approved_at >= $1 AND approved_at < $2)::int AS new_agencies,
-                (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status = 'paid' AND paid_at >= $1 AND paid_at < $2) AS paid,
+                (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status = 'paid' AND bank_id IS NULL AND paid_at >= $1 AND paid_at < $2) AS paid,
+                (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status = 'paid' AND bank_id IS NOT NULL AND paid_at >= $1 AND paid_at < $2) AS bank_paid,
                 (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status IN ('pending', 'ready')) AS open_payouts`,
         [from, to],
       )
@@ -1729,7 +1733,7 @@ export const agencyAdminRoutes = {
         platformPays: pays,
         usd: { base: usdOf(tot.base), commission: usdOf(commission), bd: usdOf(bd), platformPays: usdOf(pays) },
       },
-      ...(all ? { activity: { newStreamers: misc.new_streamers, transfers: misc.transfers, newAgencies: misc.new_agencies, paid: d4(misc.paid), openPayouts: d4(misc.open_payouts) } } : {}),
+      ...(all ? { activity: { newStreamers: misc.new_streamers, transfers: misc.transfers, newAgencies: misc.new_agencies, paid: d4(misc.paid), bankPaid: d4(misc.bank_paid), openPayouts: d4(misc.open_payouts) } } : {}),
       byTop: byTop.rows.map((r) => ({ id: r.id, name: r.name, base: n(r.base), commission: d4(r.commission), subs: r.subs, streamers: r.streamers })),
       bySub: bySub.rows.map((r) => ({ id: r.id, name: r.name, parent: r.parent_name, base: n(r.base), own: d4(r.own), toParent: d4(r.to_parent), streamers: r.streamers })),
       topStreamers: topStreamers.rows.map((r) => ({ id: r.id, name: r.name, base: n(r.base), commission: d4(r.commission) })),

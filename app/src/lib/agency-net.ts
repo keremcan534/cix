@@ -237,8 +237,13 @@ export type Payout = {
   paymentRef: string | null;
   note: string | null;
   history?: { from: string | null; to: string; note: string | null; at: string }[];
+  /** Sent to a Coins Bank (payouts/bank, Dec 2026); absent from an older server. */
+  bank?: { id: string; name: string | null } | null;
+  /** What the Coins Bank pays the agency, TL (a Coins Bank payout only). */
+  valueTl?: number | null;
 };
-export type Payouts = { balances: Balances; policy: { min_diamonds: number; currencies: string[]; two_person: boolean }; payouts: Payout[] };
+/** `bankSale`: whether I may send to a Coins Bank (Dec 2026); unchecked, read with lib/agency-bank-sale bankSaleOf. */
+export type Payouts = { balances: Balances; policy: { min_diamonds: number; currencies: string[]; two_person: boolean }; payouts: Payout[]; bankSale?: unknown };
 
 export type Me = {
   /** `commission`: the agency's rate this week (Dec 2026, only with ?commission=1; absent from an older server: read with host-center agencyCommissionOf). */
@@ -435,6 +440,9 @@ export const agencyNet = {
   payouts: (id: string) => get<Payouts>('/api/agency/payouts', { id }),
   requestPayout: (id: string, currency: string) => post('/api/agency/payouts/request', { id, currency, ref: newRef() }),
   cancelPayout: (id: string, payoutId: number) => post('/api/agency/payouts/cancel', { id, payoutId }),
+  /** The owner sends the agency's payable diamonds to a Coins Bank at once (server agency.mjs payouts/bank). */
+  sendToBank: (id: string, bank: string, ref: string) =>
+    post<{ payout: { id: number; amount: number; valueTl: number | null; bank: { id: string; name: string | null } | null }; replay: boolean }>('/api/agency/payouts/bank', { id, bank, ref }),
   transfers: (id: string) => get<{ transfers: Transfer[] }>('/api/agency/transfers', { id }).then((r) => r.transfers),
   approveTransfer: (id: string, transferId: number, approve: boolean, mode?: 'free' | 'paid', note?: string) => post('/api/agency/transfers/approve', { id, transferId, approve, mode, note }),
   independence: (id: string, reason: string) => post<{ transfer: Transfer }>('/api/agency/independence', { id, reason, ref: newRef() }),

@@ -37,6 +37,8 @@ export const ROUTES = {
   'POST /api/wallet/exchange': ['exchange'],
   'POST /api/jeton/transfer': ['jeton'],
   'POST /api/jeton/sell-diamonds': ['jeton', 'exchange'],
+  // An agency's earnings to a Jeton Noktası (agency.mjs payouts/bank): the same sale, from the agency's account.
+  'POST /api/agency/payouts/bank': ['jeton', 'exchange'],
   'POST /api/admin/jeton/wholesale': ['jeton'],
   // New requests only: cancelling, the list and the owner's decision stay open, so held diamonds can come back.
   'POST /api/wallet/withdraw': ['withdraw'],

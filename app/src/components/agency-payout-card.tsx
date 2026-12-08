@@ -2,11 +2,13 @@
 // sees the agency's withdrawable commission here, as a streamer sees her own diamonds, and asks for the payout here;
 // the agency office no longer has a Kazanç tab. The server is the same (GET /api/agency/payouts, POST …/request).
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Button, Card } from '@/components/ui';
+import { bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
 import { agencyNet, fmtD, fmtDate, fmtUsd, runAction, usdOf, type Me } from '@/lib/agency-net';
 import { canAskPayout, pickPayoutAgency, pickPayoutAgencies, type PayoutPick } from '@/lib/agency-payout-pick';
 import { liveMode } from '@/lib/live';
@@ -62,6 +64,8 @@ function OnePayoutCard({ agency }: { agency: PayoutPick }) {
   const cur = currency || d.policy.currencies[0] || 'USD';
   const enough = canAskPayout(agency, d.balances.available, d.policy.min_diamonds);
   const open = d.payouts.filter((p) => p.status === 'pending' || p.status === 'approved').slice(0, 3);
+  // Coins Bank (owner only, Dec 2026): the same earnings, paid in TL by a Coins Bank.
+  const bank = bankSaleState(bankSaleOf(d.bankSale), d.balances.available, d.payouts.some((p) => p.status === 'pending' || p.status === 'ready' || p.status === 'approved'));
   return (
     <Card style={{ gap: 10 }}>
       <View style={s.head}>
@@ -90,6 +94,16 @@ function OnePayoutCard({ agency }: { agency: PayoutPick }) {
         disabled={!enough}
         onPress={() => runAction(false, () => agencyNet.requestPayout(agency.id, cur), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.', () => void load(agency.id))}
       />
+      {bank.show && (
+        <Button
+          title="Coins Bank'a aktar"
+          variant="tonal"
+          icon="swap-horizontal"
+          disabled={!bank.ready}
+          onPress={() => router.push({ pathname: '/ajans/coins-bank', params: { id: agency.id, name: agency.name } })}
+        />
+      )}
+      {bank.show && bank.why && <Text style={s.dim}>{bank.why}</Text>}
       {agency.closed ? (
         <Text style={s.dim}>Ajansın kapatıldı. Kapanmadan önce kazandığın komisyonun son ödemesini isteyebilirsin; alt limit yok. Hesaplanan kısım dönem kapanınca eklenir.</Text>
       ) : (
