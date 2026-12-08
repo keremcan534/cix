@@ -13,6 +13,8 @@ import { RULES, pct, settlement, usd, agencyStatus } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { CONTACT_TITLE, contactRefusal, fieldRefusal } from '@/lib/contact-filter';
 import { useApp } from '@/store';
+import { inviteWebLink } from '@/lib/invite-link';
+import { agencyInviteMessage } from '@/lib/invite-view';
 import { colors, semantic } from '@/theme';
 
 type Tab = 'overview' | 'performance' | 'members' | 'transfers' | 'invites' | 'earnings' | 'tasks' | 'events' | 'team' | 'support' | 'settings';
@@ -318,8 +320,8 @@ function Invites() {
     <Card style={{ gap: 10 }}>
       <Text style={styles.title}>Davet kodu</Text>
       <Text style={styles.code}>{code}</Text>
-      <Text style={styles.dim}>Bağlantı: similarclub://ajans/katil?kod={code}</Text>
-      <GradientButton title="Davet bağlantısını paylaş" icon="share-social" onPress={() => Share.share({ message: `Ajansıma katıl! Kod: ${code} · similarclub://ajans/katil?kod=${code}` }).catch(() => {})} />
+      <Text style={styles.dim}>Bağlantı: {inviteWebLink(code)}</Text>
+      <GradientButton title="Davet bağlantısını paylaş" icon="share-social" onPress={() => Share.share({ message: agencyInviteMessage(ownedAgency?.name ?? 'Similar Club', code) }).catch(() => {})} />
       <Text style={styles.label}>Davet durumu</Text>
       <Text style={styles.dim}>• 12 bağlantı görüntülendi · 5 kayıt · 2 başvuru bekliyor · 3 üye oldu</Text>
     </Card>

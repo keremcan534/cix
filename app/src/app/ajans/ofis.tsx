@@ -76,6 +76,7 @@ import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
 import { liveRules } from '@/lib/live/catalog-live';
 import { useApp } from '@/store';
+import { agencyInviteMessage } from '@/lib/invite-view';
 import { colors, fonts, semantic, space } from '@/theme';
 
 type Tab = 'summary' | 'streamers' | 'subs' | 'performance' | 'messages' | 'earnings' | 'requests' | 'team' | 'assistants' | 'more';
@@ -214,7 +215,7 @@ function Summary({ c }: { c: Ctx }) {
   const activity = parseAgencyActivity(o.activity);
   // Haftalık seviye (server/api/agency-levels.mjs); none from an older server, which keeps the old screens.
   const level = parseAgencyLevel(o.level);
-  const share = () => Share.share({ message: `${a.name} ajansına katılmak için kod: ${a.code}` }).catch(() => {});
+  const share = () => Share.share({ message: agencyInviteMessage(a.name, a.code) }).catch(() => {});
   // The owner's own short summary (owners, 26 Nov 2026): name, code to share, this week's diamonds and the rate now with
   // its six-colour gauge. The new-agency note goes in the contract, the month's figures to the export, the withdrawable
   // balance to Gelir, the streamers to their tab. The centre and its BD keep the full view.

@@ -20,6 +20,7 @@ import { MatchLayer } from '@/components/match-layer';
 import { CallHost } from '@/components/call-mini';
 import { IncomingCall } from '@/components/incoming-call';
 import { IntroScreenHost } from '@/components/intro-screen';
+import { InviteLinkJoin } from '@/components/invite-link-join';
 import { EventCenterHost } from '@/components/events/event-center';
 import { FeatureGate, RemoteControl } from '@/components/remote-control';
 import { RelationshipCelebration } from '@/components/relationship-celebration';
@@ -32,6 +33,7 @@ import { IS_DEMO } from '@/lib/build';
 import { installCrashGuard, markStarted } from '@/lib/crash-guard';
 import { preloadState } from '@/lib/persist';
 import { initReporting } from '@/lib/reporting';
+import { readInstallReferrer } from '@/lib/invite-pending';
 import { SPLASH_FADE, SPLASH_WAIT } from '@/lib/splash';
 import { setupVoice } from '@/lib/voice-setup';
 import { liveMode } from '@/lib/live';
@@ -49,6 +51,9 @@ prepareAudioMode();
 
 // Crash reports (Sentry) when the build has a DSN; first, so it sees everything after it (lib/reporting).
 initReporting();
+
+// Davet bağlantısı: the agency or friend code Google Play passed with this install, read once (lib/invite-pending).
+void readInstallReferrer();
 
 // A stray error in a timer or a button handler no longer closes the app once it is up (lib/crash-guard).
 installCrashGuard();
@@ -228,6 +233,8 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       {loggedIn && <RelationshipCelebration />}
       {/* Açılış ekranı: the management's event poster once the opening is over (components/intro-screen). */}
       {loggedIn && <IntroScreenHost />}
+      {/* Davet bağlantısı: an agency's link joins her to that agency once she is signed in (components/invite-link-join). */}
+      {loggedIn && liveMode() && <InviteLinkJoin />}
       {/* Over everything, signed in or not: a ban refusal can come from the sign-in screen itself. */}
       <SanctionLayer signedIn={loggedIn} />
       {/* The server's notice and required update, signed in or not. */}
