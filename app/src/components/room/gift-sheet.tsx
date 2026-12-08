@@ -51,7 +51,7 @@ const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMa
   { key: 'global', label: 'Global', icon: 'globe' },
   { key: 'hot', label: 'Popüler' },
   // Sezonluk (owner, 8 Dec 2026): the burç seasons' and special days' gifts, grouped by the event (lib/season-core);
-  // shown once a gift is linked to one.
+  // always there: until the calendar is open (Canlı ayarlar calendar_on) and a gift is linked, it says Yakında.
   { key: 'season', label: 'Sezonluk', icon: 'calendar' },
   { key: 'couple', label: 'Çift' },
   { key: 'family', label: 'Aile ve Dost' },
@@ -262,7 +262,7 @@ export function GiftSheet({
     s.key === 'global'
       ? shown.some((g) => isGlobalGift(g.id, catalog))
       : s.key === 'season'
-        ? shown.some((g) => giftSeason(g.id, catalog))
+        ? true
         : !CATEGORY_SHELVES.has(s.key) || shown.some((g) => (g.cat ?? 'hot') === s.key && !giftSeason(g.id, catalog)),
   );
   // The picked shelf's tab is kept in sight in its bar (after a swipe, it may be one off the screen).
@@ -517,7 +517,9 @@ export function GiftSheet({
           {shelf === 'gameplay' && muzipNote && <Text style={[g.dim, g.shelfNote]}>{muzipNote}</Text>}
           {list.length === 0 ? (
             <Text style={[g.dim, { padding: space.xl, textAlign: 'center', width: '100%' }]}>
-              {shelf === 'fav'
+              {shelf === 'season'
+                ? 'Yakında: burç sezonlarının ve özel günlerin hediyeleri burada olacak.'
+                : shelf === 'fav'
                 ? 'Henüz favorin yok. Bir hediyeye uzun basarak ekleyebilirsin.'
                 : !live
                   ? 'Çantan boş. Günlük giriş ve görevlerden ücretsiz hediye kazanabilirsin.'

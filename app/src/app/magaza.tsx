@@ -31,7 +31,7 @@ import { voiceOf } from '@/components/room/voice-wave';
 type Tab = CosmeticKind | 'emoji' | 'season';
 /**
  * The shop's tabs, in order (rides are in Giriş efektleri). Sezonluk (owner, 8 Dec 2026) first: the burç seasons' and
- * special days' frames, bubbles and the rest, grouped by the event (lib/season-core); shown once an item is linked.
+ * special days' frames, bubbles and the rest, grouped by the event (lib/season-core); Yakında while there are none.
  */
 const TABS: { kind: Tab; label: string; emoji: string }[] = [{ kind: 'season', label: 'Sezonluk', emoji: '🗓️' }, ...COSMETIC_KINDS.filter((k) => k.kind !== 'ride'), { kind: 'emoji', label: 'Çıkartma paketleri', emoji: '' }];
 
@@ -47,8 +47,8 @@ export default function StoreScreen() {
     setTab(k);
     shelves.current?.scrollTo({ y: 0, animated: false });
   };
-  const anySeason = shopCosmetics().some((c) => c.season && !c.retired);
-  const tabs = TABS.filter((k) => k.kind !== 'season' || anySeason);
+  // Sezonluk is always there: until the calendar is open (Canlı ayarlar calendar_on) and an item is linked, it says Yakında.
+  const tabs = TABS;
   useEffect(() =>
     swipe.set((d) => {
       const next = tabs[tabs.findIndex((k) => k.kind === tab) + d];
@@ -165,7 +165,7 @@ export default function StoreScreen() {
       <View style={{ flex: 1 }} {...swipe.pan.panHandlers}>
       <ScrollView ref={shelves} contentContainerStyle={styles.grid}>
         {tab === 'entry' && <Text style={styles.freeNote}>Binekler de burada: bir giriş efekti ve bir binek birlikte takılır.</Text>}
-        {tab === 'season' && <Text style={styles.freeNote}>Burç sezonlarının ve özel günlerin ürünleri; her biri kendi döneminde satılır.</Text>}
+        {tab === 'season' && <Text style={styles.freeNote}>{items.length ? 'Burç sezonlarının ve özel günlerin ürünleri; her biri kendi döneminde satılır.' : 'Yakında: burç sezonlarının ve özel günlerin çerçeve, balon ve efektleri burada olacak.'}</Text>}
         {tab === 'emoji' && <Text style={styles.freeNote}>Standart emojiler herkese ücretsiz. Buradaki paketler özel çizim çıkartmalardır.</Text>}
         {tab === 'emoji'
           ? stickerPacks.filter((p) => !p.roomOnly && !p.retired && p.stickers.length > 0).map((p, i) => {
