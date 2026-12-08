@@ -56,7 +56,7 @@ onayı yok", "gerçek ödeme sağlayıcısı, test sunucusunda çalışmaz"…).
 
 ## 3. Bugün: test sunucusunda deneme
 
-Bu dal ana dala girince sunucu kendiliğinden kurulur (`server.yml`): göç 233 çalışır, test sağlayıcısının imza
+Bu dal ana dala girince sunucu kendiliğinden kurulur (`server.yml`): göç 235 çalışır, test sağlayıcısının imza
 anahtarı (`STORE_MOCK_SECRET`) bir kez üretilir, Caddy `/store` adresini API'ye yönlendirir.
 
 1. Panel: **Para › Jeton satışı › Coins Bank (web mağaza) › Özet** › "Mağazayı aç" (Süper yönetici, kimliğini
@@ -95,5 +95,5 @@ Sıra önemli; her adım bir öncekine dayanır.
 ### Geri alma
 
 - Mağazayı kapatmak: panelde "Mağazayı kapat" ya da Acil durdurma; sunucuda `STORE_DISABLED=1`.
-- Kod geri alınabilir; **göçün geri dönüşü** (`migrations/down/233_web_store.down.sql`) gerçek bir satış olduktan
+- Kod geri alınabilir; **göçün geri dönüşü** (`migrations/down/235_web_store.down.sql`) gerçek bir satış olduktan
   sonra çalışmayı reddeder, çünkü kayıtları silmek demektir. Gerçek satıştan sonra mağaza kapatılır, silinmez.

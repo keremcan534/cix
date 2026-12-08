@@ -72,7 +72,7 @@ Ana sayfa → paket bağlantısı → giriş (uygulamaya gelen kod) → hesap do
 
 ## Geri alma
 
-`web-store-rollback.test.mjs`: göç 233'ün geri dönüşü gerçek bir web satışı varken reddedilir ve hiçbir şey değişmez;
+`web-store-rollback.test.mjs`: göç 235'in geri dönüşü gerçek bir web satışı varken reddedilir ve hiçbir şey değişmez;
 yalnız test satışları varken tabloları kaldırır ve göç yeniden uygulanabilir. ✅
 
 ## Bilinen sınırlar (test edilmeyen ya da edilemeyen)

@@ -20,7 +20,7 @@ Gerçek ödeme için bir ödeme kuruluşunun onayı, sözleşmesi ve sahiplerin 
 | [`ODEME_SAGLAYICI_REHBERI.md`](ODEME_SAGLAYICI_REHBERI.md) | Gerçek ödeme kuruluşunu bağlama rehberi (iyzico, PayTR, Param, Stripe…) |
 | [`WEB_MAGAZA_GUVENLIK.md`](WEB_MAGAZA_GUVENLIK.md) | Güvenlik test raporu: ne denendi, sonuç |
 | [`WEB_MAGAZA_YAYIN.md`](WEB_MAGAZA_YAYIN.md) | Canlıya alma rehberi ve onay bekleyen her şey |
-| [`SUNUCU.md`](SUNUCU.md) | Uç noktaların tablosu (Web mağazası bölümü), alarm kodları, göç 233 |
+| [`SUNUCU.md`](SUNUCU.md) | Uç noktaların tablosu (Web mağazası bölümü), alarm kodları, göç 235 |
 
 ---
 
@@ -221,9 +221,9 @@ satar; nakit çıkışı, çekiliş ya da şans ürünü yoktur. Web'den alınan
 | `server/api/payments/mock.mjs` | Test sağlayıcısı (`MockPaymentProvider`) |
 | `server/api/store-web/` | CSS, sayfa betiği, yazı tipleri (OFL), jeton ve paket resimleri, önizleme resimleri |
 | `server/api/tools/store-og.mjs` | Önizleme resimlerini yeniden üretir |
-| `server/api/migrations/233_web_store.sql` | Tablolar; geri dönüş: `migrations/down/233_web_store.down.sql` |
+| `server/api/migrations/235_web_store.sql` | Tablolar; geri dönüş: `migrations/down/235_web_store.down.sql` |
 
-### Veritabanı (göç 233)
+### Veritabanı (göç 235)
 
 | Tablo | Ne |
 | --- | --- |
@@ -246,7 +246,7 @@ Sipariş durumları: `created` → `pending` → `credited` | `held` | `failed` 
 silinince siparişler muhasebe ve yasal saklama için kalır (süreyi avukat söylemeli). Personel tabloları
 `my-data-tables.mjs`'te nedenleriyle.
 
-**Geri dönüş göçü** (`down/233_web_store.down.sql`): gerçek bir web satışı varken çalışmayı reddeder; yoksa tabloları
+**Geri dönüş göçü** (`down/235_web_store.down.sql`): gerçek bir web satışı varken çalışmayı reddeder; yoksa tabloları
 kaldırır, test web alımlarını `test` yapar. Gerçek satıştan sonra geri dönüş, kayıtları silmek demektir; yapılmaz.
 
 ### Ayarlar (`.env`)

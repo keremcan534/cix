@@ -1,6 +1,6 @@
 -- Web mağazası (Coins Bank web store, docs/WEB_MAGAZA.md): coins bought on the web, paid at a payment provider's own
 -- page, credited only once the provider's server confirms the payment. Real money stays off until a provider is
--- approved (web-store.mjs). Undo before any real sale: migrations/down/233_web_store.down.sql.
+-- approved (web-store.mjs). Undo before any real sale: migrations/down/235_web_store.down.sql.
 --
 -- A credited web order is an ordinary purchases row (platform 'web') with its coins as a lot of channel 'web' (a
 -- provider's test mode and the mock: 'test', play money), so the money checks, the finance feed, the data copy and

@@ -1,7 +1,7 @@
 // Web mağazası when things break half way. A crediting that fails after the coins were written (STORE_TEST_FAULT,
 // test servers only) leaves nothing behind: no purchase, no coin, no ledger row; the provider's retry after the fix
 // credits once. The money check finds a web order whose coins and purchase disagree. And the migration's undo
-// (migrations/down/233_web_store.down.sql) refuses once real money came in, and otherwise removes the store cleanly
+// (migrations/down/235_web_store.down.sql) refuses once real money came in, and otherwise removes the store cleanly
 // and can be applied again.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -91,14 +91,14 @@ describe('Web mağazası: yarıda kalan işlem', () => {
   });
 });
 
-describe('Göç 233 geri alınabilir', () => {
+describe('Göç 235 geri alınabilir', () => {
   const sqlOf = (file) =>
     fs
       .readFileSync(file, 'utf8')
       .replace(/^\s*BEGIN;\s*$/m, '')
       .replace(/^\s*COMMIT;\s*$/m, '');
-  const down = sqlOf(path.join(MIGRATIONS, 'down', '233_web_store.down.sql'));
-  const up = sqlOf(path.join(MIGRATIONS, '233_web_store.sql'));
+  const down = sqlOf(path.join(MIGRATIONS, 'down', '235_web_store.down.sql'));
+  const up = sqlOf(path.join(MIGRATIONS, '235_web_store.sql'));
   const exists = async (c, t) => (await c.query('SELECT to_regclass($1) IS NOT NULL AS x', [t])).rows[0].x;
 
   test('gerçek web satışı varken geri alma reddedilir ve hiçbir şey değişmez', async () => {
@@ -117,7 +117,7 @@ describe('Göç 233 geri alınabilir', () => {
     }
   });
 
-  test('test satışlarıyla: tablolar kalkar, test satın almaları "test" olur, sonra 233 yeniden uygulanır', async () => {
+  test('test satışlarıyla: tablolar kalkar, test satın almaları "test" olur, sonra 235 yeniden uygulanır', async () => {
     const c = await h.sql.connect();
     try {
       await c.query('BEGIN');
@@ -126,7 +126,7 @@ describe('Göç 233 geri alınabilir', () => {
       assert.equal((await c.query("SELECT count(*)::int AS n FROM purchases WHERE platform = 'web'")).rows[0].n, 0);
       assert.equal((await c.query("SELECT count(*)::int AS n FROM purchases WHERE platform = 'test' AND user_id = $1", [b.user.id])).rows[0].n, 1);
       assert.equal((await c.query("SELECT count(*)::int AS n FROM sessions WHERE scope = 'store'")).rows[0].n, 0);
-      assert.equal((await c.query("SELECT count(*)::int AS n FROM schema_migrations WHERE name = '233_web_store.sql'")).rows[0].n, 0);
+      assert.equal((await c.query("SELECT count(*)::int AS n FROM schema_migrations WHERE name = '235_web_store.sql'")).rows[0].n, 0);
       // The old constraints are back: a 'web' purchase can't be written any more.
       await c.query('SAVEPOINT s');
       await assert.rejects(c.query("UPDATE purchases SET platform = 'web' WHERE user_id = $1", [b.user.id]), /purchases_platform_check/);
