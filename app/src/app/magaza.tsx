@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -17,6 +17,7 @@ import { COSMETIC_KINDS, shopCosmetics, type Cosmetic, type CosmeticKind } from 
 import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
 import { useLiveCatalog } from '@/lib/live/catalog-live';
+import { bySeason } from '@/lib/season-core';
 import { livePacks } from '@/lib/live/emoji-live';
 import { useApp } from '@/store';
 import { ItemPreview, PREVIEW_H, Shelf } from '@/components/store-item';
@@ -27,9 +28,12 @@ import { EMOJI_PACKS_ICON, StickerArt } from '@/components/ReactionArt';
 import { STORE_TAB_ART, storeArtOf } from '@/components/StoreArt';
 import { voiceOf } from '@/components/room/voice-wave';
 
-type Tab = CosmeticKind | 'emoji';
-/** The shop's tabs, in order (rides are in Giriş efektleri). */
-const TABS: { kind: Tab; label: string; emoji: string }[] = [...COSMETIC_KINDS.filter((k) => k.kind !== 'ride'), { kind: 'emoji', label: 'Çıkartma paketleri', emoji: '' }];
+type Tab = CosmeticKind | 'emoji' | 'season';
+/**
+ * The shop's tabs, in order (rides are in Giriş efektleri). Sezonluk (owner, 8 Dec 2026) first: the burç seasons' and
+ * special days' frames, bubbles and the rest, grouped by the event (lib/season-core); shown once an item is linked.
+ */
+const TABS: { kind: Tab; label: string; emoji: string }[] = [{ kind: 'season', label: 'Sezonluk', emoji: '🗓️' }, ...COSMETIC_KINDS.filter((k) => k.kind !== 'ride'), { kind: 'emoji', label: 'Çıkartma paketleri', emoji: '' }];
 
 export default function StoreScreen() {
   const { coins, inventory, equipped, buyCosmetic, equip, packUnlocked, buyEmojiPack, vipLevel, settings, me } = useApp();
@@ -43,9 +47,11 @@ export default function StoreScreen() {
     setTab(k);
     shelves.current?.scrollTo({ y: 0, animated: false });
   };
+  const anySeason = shopCosmetics().some((c) => c.season && !c.retired);
+  const tabs = TABS.filter((k) => k.kind !== 'season' || anySeason);
   useEffect(() =>
     swipe.set((d) => {
-      const next = TABS[TABS.findIndex((k) => k.kind === tab) + d];
+      const next = tabs[tabs.findIndex((k) => k.kind === tab) + d];
       if (next) pick(next.kind);
     }),
   );
@@ -72,7 +78,11 @@ export default function StoreScreen() {
   // longer sold (data/catalog `retired`) isn't shown at all, not even to someone who has it.
   // Rides are sold with the entry effects (the owner, 17 Nov): one of each can be worn, the ride crossing behind the
   // effect's banner.
-  const items = shopCosmetics().filter((c) => (tab === 'entry' ? c.kind === 'entry' || c.kind === 'ride' : c.kind === tab) && !c.retired && !c.gift);
+  // A seasonal item (linked to a calendar event) is only under Sezonluk, by its event. A given-only one (Doğum günü) never.
+  const items =
+    tab === 'season'
+      ? bySeason(shopCosmetics().filter((c) => !c.retired && !c.gift), (c) => c.season).flatMap((x) => x.items)
+      : shopCosmetics().filter((c) => (tab === 'entry' ? c.kind === 'entry' || c.kind === 'ride' : c.kind === tab) && !c.retired && !c.gift && !c.season);
   // Read once per preview: a clip not on the phone yet starts downloading and the drawn banner plays this time.
   const [previewMedia, setPreviewMedia] = useState<ReturnType<typeof entryClipOf>>(null);
 
@@ -135,9 +145,9 @@ export default function StoreScreen() {
       <Backdrop scene={SCENES.store} />
       <Header title="Çarşı" right={<CoinPill coins={coins} onPress={() => router.push('/cuzdan')} />} />
       <View style={styles.tabTrack}>
-        <TabFadeScroll at={TABS.findIndex((k) => k.kind === tab) / (TABS.length - 1)}>
-          {TABS.map((k) => {
-            const art = k.kind === 'emoji' ? EMOJI_PACKS_ICON : STORE_TAB_ART[k.kind];
+        <TabFadeScroll at={tabs.findIndex((k) => k.kind === tab) / (tabs.length - 1)}>
+          {tabs.map((k) => {
+            const art = k.kind === 'emoji' ? EMOJI_PACKS_ICON : k.kind === 'season' ? null : STORE_TAB_ART[k.kind];
             return (
               <Pressable key={k.kind} onPress={() => pick(k.kind)} hitSlop={{ top: 4, bottom: 4 }} style={[styles.tab, styles.tabRow, tab === k.kind && styles.tabActive]}>
                 {art ? <Image source={art} style={{ width: 18, height: 18 }} /> : <Text style={styles.tabText}>{k.emoji}</Text>}
@@ -155,6 +165,7 @@ export default function StoreScreen() {
       <View style={{ flex: 1 }} {...swipe.pan.panHandlers}>
       <ScrollView ref={shelves} contentContainerStyle={styles.grid}>
         {tab === 'entry' && <Text style={styles.freeNote}>Binekler de burada: bir giriş efekti ve bir binek birlikte takılır.</Text>}
+        {tab === 'season' && <Text style={styles.freeNote}>Burç sezonlarının ve özel günlerin ürünleri; her biri kendi döneminde satılır.</Text>}
         {tab === 'emoji' && <Text style={styles.freeNote}>Standart emojiler herkese ücretsiz. Buradaki paketler özel çizim çıkartmalardır.</Text>}
         {tab === 'emoji'
           ? stickerPacks.filter((p) => !p.roomOnly && !p.retired && p.stickers.length > 0).map((p, i) => {
@@ -198,8 +209,16 @@ export default function StoreScreen() {
             })
           : items.map((c, i) => {
               const isEquipped = equipped[c.kind] === c.id;
+              // Sezonluk: the event's name over its first item (Koç Burcu, Yılbaşı …).
+              const head = tab === 'season' && c.season && c.season.key !== items[i - 1]?.season?.key ? c.season.name : null;
               return (
-                <Shelf key={c.id} hue={c.color?.[0] ?? hueAt(i)} on={isEquipped}>
+                <Fragment key={c.id}>
+                {head && (
+                  <Text style={styles.seasonHead} numberOfLines={1}>
+                    {head}
+                  </Text>
+                )}
+                <Shelf hue={c.color?.[0] ?? hueAt(i)} on={isEquipped}>
                   {/* One height for every kind of preview, so names and durations line up across a row. */}
                   {/* A frame's picture opens its preview sheet too (round my photo, large, on a seat, on my profile). */}
                   <Pressable
@@ -251,6 +270,7 @@ export default function StoreScreen() {
                     {cta(c)}
                   </View>
                 </Shelf>
+                </Fragment>
               );
             })}
       </ScrollView>
@@ -291,6 +311,7 @@ const useStyles = makeStyles((t) => ({
   cta: { marginTop: 'auto', paddingTop: 2 },
   packPreview: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, height: 64 },
   freeNote: { width: '100%', color: t.colors.textDim, fontSize: 12, textAlign: 'center' },
+  seasonHead: { width: '100%', color: t.colors.text, fontSize: 14, fontFamily: fonts.displayBold, paddingTop: 6 },
   name: { color: t.colors.text, fontFamily: fonts.display, fontSize: 14.5, lineHeight: 19, textAlign: 'center' },
   meta: { color: t.colors.textDim, fontSize: 12, textAlign: 'center' },
   owned: { color: t.colors.green, fontWeight: '700', paddingVertical: 7 },

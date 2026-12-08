@@ -73,6 +73,7 @@ import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, sv
 import { FX_PATH } from './fx.mjs';
 import { keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, verifyUpload, writeStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
+import { seasonOf, seasonalOff } from './calendar.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
 
 const positive = (v, d) => {
@@ -472,9 +473,12 @@ export function shopCatalog(s, { free = false } = {}) {
         // Its own from the panel, else the automatic 7 and 15 days of a 30-day item (Çarşı süre paketleri).
         ...(plans.length ? { plans } : {}),
         ...(x.builtin ? { builtin: true } : {}),
-        ...(x.enabled && !oldFree ? {} : { off: true }),
+        // A seasonal item out of its season (calendar.mjs) too: drawn on whoever has it, not sold.
+        ...(x.enabled && !oldFree && !seasonalOff('shop', x.sku) ? {} : { off: true }),
         // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
         ...(x.soon ? { soon: true } : {}),
+        // Sezonluk: the event it waits or sells under; the app shows it in Mağaza › Sezonluk (an older app in its kind).
+        ...(seasonOf('shop', x.sku) ? { season: seasonOf('shop', x.sku) } : {}),
         ...(x.kind === 'frame' && x.art
           ? {
               art: {
@@ -1155,11 +1159,13 @@ function itemView(x, owned) {
 }
 async function adminItems() {
   const owned = await owners();
-  return allShopItems().map((x) => itemView(x, owned));
+  return allShopItems().map((x) => placed(x, itemView(x, owned)));
 }
+/** Sezonluk: an item linked to a calendar event says which (the panel's Sezonluk page lists it, Mağaza doesn't). */
+const placed = (x, v) => (seasonOf('shop', x.sku) ? { ...v, season: seasonOf('shop', x.sku) } : v);
 const oneItem = async (id) => {
   const x = itemOf(id);
-  return x ? itemView(x, await owners([id])) : null;
+  return x ? placed(x, itemView(x, await owners([id]))) : null;
 };
 /** The place before every item of `kind` (a new one goes first). */
 const firstSort = (kind) => Math.min(1, ...allShopItems().filter((x) => x.kind === kind).map((x) => x.sort)) - 1;
