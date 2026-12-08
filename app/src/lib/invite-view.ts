@@ -2,6 +2,7 @@
 // under "Seni … davet etti", and a pack's gift. Pure, so the node tests load it. The server decides everything
 // (server/api/referrals.mjs); these only word its answers.
 import type { MyInvite, ServerRewards } from '@/lib/api';
+import { inviteWebLink } from '@/lib/invite-link';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -52,5 +53,12 @@ export function inviteBannerText(live: boolean, rewards: Pick<ServerRewards, 'in
   return rewards.invite.on ? `Arkadaşını davet et; ilk odasına girince ikinize de ${n(rewards.invite.coins)} jeton` : null;
 }
 
-/** The share text, the same in the demo and a live build. */
-export const inviteMessage = (code: string) => `Similar Club'a katıl, sesli odalarda tanışalım! Kayıt olurken davet kodumu kullan: ${code} 🎙️`;
+/** The share text, the same in the demo and a live build: the link fills the code in by itself (lib/invite-link). */
+export const inviteMessage = (code: string) => `Similar Club'a katıl, sesli odalarda tanışalım! Kayıt olurken davet kodumu kullan: ${code} 🎙️
+${inviteWebLink(code)}`;
+
+/** An agency's (or its assistant's) share text: the link joins her to the agency by itself once she signs in. */
+export const agencyInviteMessage = (agency: string, code: string) => `${agency} ajansına yayıncı olarak katıl! Uygulamayı bu bağlantıdan indir, kayıt olunca ajansa kendiliğinden katılırsın:
+${inviteWebLink(code)}
+
+Ajans kodu: ${code}`;
