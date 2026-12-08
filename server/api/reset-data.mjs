@@ -58,6 +58,9 @@ export const KEEP = {
   store_refund_sync: 'where reading the store’s refunds is (the store’s own cursor)',
   finance_sync: 'the finance panel feed’s cursor; ids go on from it',
   money_check_from: 'where the hourly money check starts (set to 0 below: everything is checked)',
+  store_packages: 'Web mağazası packages and prices set by staff',
+  store_settings: 'Web mağazası settings (limits, texts, switches)',
+  store_settings_log: 'Web mağazası settings history',
 };
 
 /** Tables emptied besides the data copy's (my-data-tables.mjs EXPORTED): records of the test period, no settings. */
@@ -78,6 +81,7 @@ export const WIPE_EXTRA = [
   'room_rocket_launches', 'room_rocket_wins', 'room_rockets', 'room_seat_colors', 'room_xp_pending',
   'rank_room_welcome_seen', 'sanction_audit_logs', 'server_load', 'staff_assignments', 'support_ai_calls',
   'system_notice_failures', 'translation_cache', 'translation_daily', 'user_mute_records', 'voice_tracks',
+  'store_order_events', 'store_webhook_events', 'store_login_codes', 'store_reviews', 'store_actions', 'store_mock_payments',
 ];
 
 /** Every table emptied: the data copy's (users last, by DELETE) and the extra ones. */

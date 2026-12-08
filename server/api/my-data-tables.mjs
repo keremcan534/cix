@@ -19,7 +19,7 @@ export const EXPORTED = [
   'message_holds', 'auto_templates', 'auto_quota', 'auto_sends', 'profile_marks', 'private_album_photos', 'private_album_unlocks',
   'host_bonuses', 'vip_points', 'vip_evaluations', 'vip_extensions', 'identity_checks', 'game_sessions', 'game_wallet_tx',
   'rank_user_preferences', 'rank_privilege_usage', 'rank_privilege_usage_events', 'rank_suspensions', 'rank_room_welcomes',
-  'streamer_penalties',
+  'streamer_penalties', 'store_orders',
 ];
 
 /** Tables that point at an account but are not that person's to receive, with the reason. */
@@ -106,4 +106,12 @@ export const NOT_EXPORTED = {
   room_cilve: 'a room’s Cilveli Mod switch; changed_by names the staff member',
   room_cilve_resets: 'when a room’s staff reset someone’s cilve count today; the gifts are in gift_events',
   chat_days: 'how many messages two people wrote a day, counted for the heart; the messages themselves are in messages',
+  // Web mağazası (web-store*.mjs): the person's orders are in the copy (store_orders); these are staff records or kept briefly.
+  store_packages: 'the web store’s packages (staff settings); updated_by names the staff member',
+  store_settings: 'the web store’s settings; updated_by names the staff member',
+  store_settings_log: 'the web store’s settings history; actor names the staff member',
+  store_order_events: 'an order’s change log (provider answers, staff steps); the order itself is in store_orders',
+  store_login_codes: 'a web sign-in code’s hash, kept two days',
+  store_reviews: 'staff review of a refund or chargeback (resolved_by names the staff member); the order is in store_orders',
+  store_actions: 'staff money actions on an order (who asked and approved); the order and its ledger rows are in the copy',
 };

@@ -218,6 +218,30 @@ export async function exportOf(c, uid) {
       sandbox: x.sandbox,
       at: x.created_at,
     })),
+    // Web mağazası (web-store.mjs): each order as it was shown and accepted, from where, and how it ended.
+    storeOrders: many(
+      'SELECT order_no, status, package_code, coins, bonus_coins, price_kurus, currency, provider, payment_id, sandbox, ip, user_agent, lang, consent, refund_kurus, created_at, credited_at, closed_at FROM store_orders WHERE user_id = $1 ORDER BY id',
+      (x) => ({
+        orderNo: x.order_no,
+        status: x.status,
+        package: x.package_code,
+        coins: num(x.coins),
+        bonusCoins: num(x.bonus_coins),
+        priceKurus: num(x.price_kurus),
+        currency: x.currency,
+        provider: x.provider,
+        paymentId: x.payment_id ?? null,
+        sandbox: x.sandbox,
+        ip: x.ip,
+        userAgent: x.user_agent,
+        lang: x.lang,
+        consent: x.consent,
+        refundKurus: x.refund_kurus === null ? null : num(x.refund_kurus),
+        at: x.created_at,
+        creditedAt: x.credited_at ?? null,
+        closedAt: x.closed_at ?? null,
+      }),
+    ),
     // Abonelik (vip.mjs): the store's order number, not the purchase token (that one only the store and this server use).
     vipSubscriptions: many('SELECT id, platform, product_id, order_id, expires_at, auto_renewing, state, test, created_at FROM vip_subscriptions WHERE user_id = $1 ORDER BY id', (x) => ({
       id: num(x.id),

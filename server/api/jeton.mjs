@@ -777,6 +777,10 @@ export const jetonRoutes = {
     const id = int(b.purchase, 1, Number.MAX_SAFE_INTEGER);
     if (!id) throw new HttpError(400, 'Geçersiz satın alma');
     const ip = clientIp(req);
+    // A web store purchase is refunded from its order (Coins Bank › web mağaza, web-store-admin.mjs): the money goes
+    // back through its provider, with two people; taking the coins alone would leave the card charged.
+    const web = await db.query("SELECT 1 FROM purchases WHERE id = $1 AND platform = 'web'", [id]);
+    if (web.rowCount) throw Object.assign(new HttpError(409, 'Web mağazası satın alması siparişinden iade edilir (Coins Bank › Web mağaza)'), { extra: { code: 'web_purchase' } });
     return tx(async (c) => {
       const r = await refundPurchase(c, id, { actor: a.id, ip });
       if (!r) throw new HttpError(409, 'Bu satın alma zaten iade edildi');

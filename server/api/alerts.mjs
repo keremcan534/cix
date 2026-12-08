@@ -63,6 +63,11 @@ const T = {
   testTopup1h: num(env.ALERT_TEST_TOPUP_1H, 500_000),
   mailQuotaPct: num(env.ALERT_MAIL_QUOTA_PCT, 80),
   moneyMin: num(env.MONEY_CHECK_MIN, 60),
+  // Web mağazası (web-store*.mjs): webhooks refused in an hour (bad signatures: someone forging, or a wrong key), a
+  // paid order held longer than this many hours, chargebacks in a day.
+  storeRejected1h: num(env.ALERT_STORE_REJECTED_1H, 20),
+  storeHeldH: num(env.ALERT_STORE_HELD_H, 24),
+  storeChargebacks24h: num(env.ALERT_STORE_CHARGEBACKS_24H, 1),
 };
 const CACHE_MS = num(env.ALERT_CACHE_S, 60) * 1000;
 const FINANCE_ON = !!env.FINANCE_API_KEY;
@@ -302,6 +307,25 @@ export async function checkAll() {
     if (Date.now() - new Date(pays[j].created_at).getTime() < 24 * 3600e3)
       add('payout_two_person_off', 'Ajans ödemelerinde iki kişili onay kapatıldı: onaylayan kişi ödemeyi de işaretleyebilir', null, null, { by: pays[j].set_by, at: pays[j].created_at });
   }
+  // Web mağazası: money taken that no coins answered yet, webhooks that fail or are forged, orders nobody settles.
+  const st = (
+    await db.query(
+      `SELECT (SELECT count(*) FROM store_webhook_events WHERE outcome = 'rejected' AND received_at > now() - interval '1 hour') AS rejected,
+              (SELECT count(*) FROM store_webhook_events WHERE outcome = 'error' AND received_at < now() - interval '30 minutes') AS errors,
+              (SELECT count(*) FROM store_orders WHERE status = 'held' AND updated_at < now() - make_interval(hours => $1)) AS held,
+              (SELECT count(*) FROM store_reviews WHERE status = 'open' AND kind IN ('mismatch', 'duplicate_payment')) AS mismatch,
+              (SELECT count(*) FROM store_orders WHERE status = 'chargeback' AND closed_at > now() - interval '24 hours') AS chargebacks,
+              (SELECT count(*) FROM store_orders WHERE status IN ('created', 'pending') AND expires_at < now() - interval '1 hour' AND created_at > now() - interval '3 days') AS stuck`,
+      [T.storeHeldH],
+    )
+  ).rows[0];
+  const n = (k) => Number(st[k]);
+  if (n('rejected') > T.storeRejected1h) add('store_webhook_rejected', `Web mağazasına son bir saatte imzası tutmayan ${n('rejected')} ödeme bildirimi geldi`, n('rejected'), T.storeRejected1h);
+  if (n('errors') > 0) add('store_webhook_failing', `Web mağazasının ${n('errors')} ödeme bildirimi işlenemedi (sağlayıcı yeniden deniyor)`, n('errors'), 0);
+  if (n('held') > 0) add('store_held', `Web mağazasında ${n('held')} ödenmiş sipariş ${T.storeHeldH} saattir kontrol bekliyor`, n('held'), 0);
+  if (n('mismatch') > 0) add('store_mismatch', `Web mağazasında ${n('mismatch')} ödeme tutarı ya da mükerrer ödeme incelemesi açık`, n('mismatch'), 0);
+  if (n('chargebacks') >= T.storeChargebacks24h) add('store_chargeback', `Web mağazasında son 24 saatte ${n('chargebacks')} ters ibraz (chargeback)`, n('chargebacks'), T.storeChargebacks24h);
+  if (n('stuck') > 0) add('store_stuck', `Web mağazasında ${n('stuck')} siparişin süresi geçti ama kapanmadı (mutabakat çalışmıyor olabilir)`, n('stuck'), 0);
   // Destek's AI stopped while it is switched on: people wait for staff, who may think it answers.
   const ai = await supportAiState();
   if (ai.on && ai.key) {

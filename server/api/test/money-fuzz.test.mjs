@@ -6,7 +6,9 @@
 // and the older apps' spends, room backgrounds and seat colours, staff's own items deleted while people buy them, items
 // staff give and take back, Çantam, the call task, invites, founding a family, Para Çek (asked, cancelled, refused),
 // the weekly bonus (paid and taken back), Jeton Noktası sales, store refunds, API oyunları (a provider's bets, wins and
-// bets given back, a rollback before its bet), with some requests sent twice at the same moment. Whatever the order: a
+// bets given back, a rollback before its bet), the web store (orders, the mock provider's payments with their webhooks now,
+// late and in copies, the buyer's page asking the provider, the provider's refunds and chargebacks, staff's actions with
+// two people and recoveries of spent coins), with some requests sent twice at the same moment. Whatever the order: a
 // request answers only as its label says (LABELS), every label goes through at least once, and the harness's money
 // checks after this file (money-check.mjs) must find every coin and diamond where the ledger says. Paying out real
 // money (Para Çek paid, agency payouts, Anında bozdur) is in money-fuzz-prod.test.mjs: a server with test coins
@@ -18,9 +20,10 @@ import { assertFuzz, runFuzz, seeded } from './fuzz-run.mjs';
 import { rnd, startApi } from './harness.mjs';
 import { signatureOf } from '../game-provider-rules.mjs';
 import { weekStartOf } from '../host-bonus-rules.mjs';
+import { SECRET, login, order, orderBody, setStore, settle, storeCall, until } from './web-store-kit.mjs';
 
 // Locks of 0 days: gifted diamonds can leave at once, so Çevir and diamond sales run on them too.
-const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com' });
+const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com', STORE_MOCK_SECRET: SECRET, STORE_RECONCILE_MS: '0', STORE_SETTINGS_CACHE_MS: '0', RATE_STORE_ORDERS: '1000', RATE_STORE_LOGIN: '1000' });
 const { call, signUp } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;
 const ok = async (p, what) => {
@@ -105,6 +108,17 @@ const LABELS = {
   'bonus haftası': { refuse: [429] },
   'bonus ödeme': { refuse: [409, 429] },
   'bonus geri alma': { refuse: [409, 429] },
+  // Web mağazası. 409: a price the page showed before (price_changed), the cap on open orders, a day's limit; 429: the
+  // orders of an hour, failed payments of a day.
+  'web sipariş': { refuse: [409, 429] },
+  'web ödeme': { refuse: [] },
+  'web sipariş durumu': { refuse: [] },
+  'web sağlayıcı iadesi': { refuse: [] },
+  // 409: another action waits on the order, or the order moved on (paid, refunded, closed) since it was read.
+  'web işlem isteği': { refuse: [409] },
+  'web işlem onayı': { refuse: [409] },
+  // 409: the same, or the coins it asked for were taken back meanwhile.
+  'web geri alma': { refuse: [409] },
 };
 
 describe('Para: aynı anda rastgele işlemler', () => {
@@ -233,6 +247,38 @@ describe('Para: aynı anda rastgele işlemler', () => {
     /** Paid matches a leave was sent to 11 s in: call id → who left (the other one hangs it up, never the leaver). */
     const leftPaid = new Map();
     const gameRow = async (sql, args = []) => (await q(`SELECT user_id, tx_id, round_id FROM game_wallet_tx WHERE provider = 'fuzz' AND ${sql} ORDER BY random() LIMIT 1`, args))[0];
+
+    // Web mağazası (web-store.mjs) with the mock provider: opened by staff (limits wide, the risk score out of the way:
+    // they all come from one address), six of them signed in with the code the app shows. One more bought coins, spent
+    // them, and the payment came back as a chargeback: a review waits with coins to take back from the start.
+    const storeAdmins = await Promise.all(['Mağaza Bir', 'Mağaza İki', 'Mağaza Üç'].map((n) => h.account(n, 'admin')));
+    await setStore(h, storeAdmins[0], {
+      enabled: true,
+      risk: { holdScore: 900, blockScore: 1000 },
+      limits: { dailyKurus: 100_000_000, monthlyKurus: 1_000_000_000, newAccountDays: 0, ordersPerHour: 100, openOrdersMax: 20, ipOrdersPerHour: 10_000, failedPerDay: 100 },
+    });
+    const storePkgs = (await storeCall(h, 'GET', '/api/store/catalog'))[1].packages.filter((x) => x.priceKurus <= 50_000);
+    assert.ok(storePkgs.length >= 2, 'web paketleri');
+    const storeBuyers = [];
+    for (const p of people.slice(2, 8)) {
+      const b = { ...p, no: p.user.publicNo };
+      storeBuyers.push({ ...b, cookie: await login(h, b) });
+    }
+    const spent = await signUp('Web Harcayan');
+    await q("UPDATE users SET birth_date = '1990-01-01' WHERE id = $1", [spent.user.id]);
+    const sb = { ...spent, no: spent.user.publicNo };
+    sb.cookie = await login(h, sb);
+    const first = await order(h, sb.cookie, storePkgs.find((x) => x.code === '500'), sb);
+    await settle(h, sb.cookie, first.paymentId, 'paid');
+    await until(async () => (await q("SELECT 1 FROM store_orders WHERE order_no = $1 AND status = 'credited'", [first.order.no])).length);
+    for (const [sku, price] of shop.slice(0, 2)) await ok(call('POST', '/api/shop/buy', { sku, price, ref: rnd(6) }, spent.session), 'web jetonuyla mağaza');
+    await settle(h, sb.cookie, first.paymentId, 'chargeback');
+    await until(async () => (await q("SELECT 1 FROM store_reviews r JOIN store_orders o ON o.id = r.order_id WHERE o.order_no = $1 AND r.coins_missing > 0", [first.order.no])).length);
+    await ok(call('POST', '/api/wallet/test-topup', { amount: 5000, ref: rnd(6) }, spent.session), 'yükleme');
+    storeBuyers.push(sb);
+    const storeHeaders = (b) => ({ cookie: b.cookie, 'x-store-request': '1' });
+    const buyerOf = (id) => storeBuyers.find((b) => b.user.id === id);
+    const webOrder = async (where) => (await q(`SELECT id, order_no, user_id, provider_ref, price_kurus, status FROM store_orders WHERE ${where} ORDER BY random() LIMIT 1`))[0];
 
     const MIX = [
       [8, ['yükleme'], async (u) => ['yükleme', 'POST', '/api/wallet/test-topup', { amount: pick([1000, 5000]), ref: rnd(6) }, u.session]],
@@ -568,6 +614,55 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const [x] = await q('SELECT id FROM host_bonuses WHERE reversed_at IS NULL ORDER BY random() LIMIT 1');
         return x ? ['bonus geri alma', 'POST', '/api/admin/host-bonus/reverse', { id: Number(x.id), reason: 'Hileli hediye' }, pick(bonusAdmins).session] : closeWeek(7);
       }],
+      // Web mağazası: orders (some with the price a page showed before: 409, nothing opens); the mock provider's answers
+      // with their webhooks (now, late, in copies, some for less than the price: held for staff); the buyer's page asking
+      // the provider while its webhooks arrive; the provider's own refunds and chargebacks; staff's actions, approved by a
+      // second person (sometimes two at the same moment); taking back coins a refund found spent.
+      [5, ['web sipariş'], async () => {
+        const b = pick(storeBuyers);
+        const p = pick(storePkgs);
+        return ['web sipariş', 'POST', '/api/store/orders', orderBody(p, b, random() < 0.1 ? { priceKurus: p.priceKurus - 100 } : {}), null, storeHeaders(b)];
+      }],
+      [5, ['web ödeme'], async () => {
+        const o = await webOrder("status = 'pending' AND provider_ref IS NOT NULL");
+        if (!o) return null;
+        const outcome = pick(['paid', 'paid', 'paid', 'failed', 'pending']);
+        const body = { id: o.provider_ref, outcome, webhook: pick(['now', 'now', 'late', 'none']), copies: pick([1, 1, 2, 5]), variants: pick([1, 2]), delayMs: pick([20, 200]) };
+        if (outcome === 'paid' && random() < 0.1) body.amountKurus = Number(o.price_kurus) - 100;
+        return ['web ödeme', 'POST', '/api/store/mock/settle', body, null, storeHeaders(buyerOf(o.user_id))];
+      }],
+      [2, ['web sipariş durumu'], async () => {
+        const o = await webOrder("status IN ('pending', 'credited', 'held')");
+        return o ? ['web sipariş durumu', 'GET', `/api/store/order?no=${o.order_no}`, null, null, storeHeaders(buyerOf(o.user_id))] : null;
+      }],
+      [2, ['web sağlayıcı iadesi'], async () => {
+        const o = await webOrder("status = 'credited'");
+        if (!o) return null;
+        const body = { id: o.provider_ref, outcome: pick(['refund', 'chargeback']), webhook: pick(['now', 'late']), copies: pick([1, 2]), delayMs: 100 };
+        return ['web sağlayıcı iadesi', 'POST', '/api/store/mock/settle', body, null, storeHeaders(buyerOf(o.user_id))];
+      }],
+      [3, ['web işlem isteği'], async () => {
+        const o = await webOrder("status IN ('credited', 'held', 'pending', 'failed')");
+        if (!o) return null;
+        const kind = pick({ credited: ['refund', 'refund', 'refund_external', 'chargeback'], held: ['release', 'release', 'refund'], pending: ['close', 'credit'], failed: ['credit'] }[o.status]);
+        return ['web işlem isteği', 'POST', '/api/admin/store/actions/request', { orderNo: o.order_no, kind, reason: 'Müşteri destek kaydı' }, pick(storeAdmins).session];
+      }],
+      [4, ['web işlem onayı'], async () => {
+        const [a] = await q("SELECT id, requested_by FROM store_actions WHERE status = 'pending' AND decided_by IS NULL ORDER BY random() LIMIT 1");
+        if (!a) return null;
+        const others = storeAdmins.filter((x) => x.user.id !== a.requested_by);
+        const decide = (x) => ['web işlem onayı', 'POST', '/api/admin/store/actions/decide', { id: Number(a.id), approve: random() < 0.85 }, x.session];
+        return random() < 0.3 ? others.map(decide) : decide(pick(others));
+      }],
+      [2, ['web geri alma'], async () => {
+        const [r] = await q(
+          `SELECT r.id, o.order_no, r.coins_missing - r.coins_recovered AS left FROM store_reviews r JOIN store_orders o ON o.id = r.order_id
+            WHERE r.coins_missing > r.coins_recovered AND o.status IN ('refunded', 'chargeback') ORDER BY random() LIMIT 1`,
+        );
+        if (!r) return null;
+        const left = Number(r.left);
+        return ['web geri alma', 'POST', '/api/admin/store/actions/request', { orderNo: r.order_no, kind: 'recover', reviewId: Number(r.id), amount: pick([left, Math.ceil(left / 2)]), reason: 'Harcanan jetonlar geri alınıyor' }, pick(storeAdmins).session];
+      }],
     ].map(([w, labels, build]) => ({ w, labels, build }));
 
     // A leave sent to a match set 11 s back goes through only once it charged that first minute itself (the other
@@ -588,6 +683,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
     };
     const result = await runFuzz({ call: fuzzCall, people, mix: MIX, labels: LABELS, ops: OPS, random, pick });
     const { summary } = result;
+    // The web store's late webhooks land (sent at most 200 ms after their answer).
+    await new Promise((r) => setTimeout(r, 1000));
 
     // What is still waiting ends now: bonds run out, and the sweeps settle them. Calls still on go quiet, and one more
     // after them, so the sweep's end of a paid call is never left to luck.
@@ -623,7 +720,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
     const [ran] = await q(
       `SELECT (SELECT count(*) FROM message_holds WHERE status = 'won')::int AS won, (SELECT count(*) FROM message_holds WHERE status = 'expired')::int AS expired,
               (SELECT count(*) FROM paid_events WHERE call_id IS NOT NULL)::int AS minutes, (SELECT count(*) FROM calls WHERE end_reason = 'lost')::int AS lost,
-              (SELECT count(*) FROM host_bonuses)::int AS bonuses`,
+              (SELECT count(*) FROM host_bonuses)::int AS bonuses, (SELECT count(*) FROM store_orders WHERE credited_at IS NOT NULL)::int AS web_paid,
+              (SELECT count(*) FROM store_orders WHERE status IN ('refunded', 'chargeback'))::int AS web_back, (SELECT count(*) FROM store_actions WHERE status = 'done')::int AS web_actions`,
     );
     for (const [k, n] of Object.entries(ran)) assert.ok(n > 0, `${k}: ${JSON.stringify(ran)}; ${summary}`);
     const billed = await q(

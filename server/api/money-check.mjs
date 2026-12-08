@@ -34,6 +34,10 @@
 //            neither happened. Bonds before 15 Nov 2026 used `bond-<id>-in` / `bond-<id>-iade`
 //   payouts  every agency payout (agency.mjs) still pending, ready or paid has claimed agency_ledger rows of its own
 //            agency adding up to its amount; a cancelled or rejected one has released them all
+//   webstore every web store order (web-store.mjs) that was credited has one purchase row (platform web, its coins,
+//            extra and sandbox, its buyer) and one coin row `web:<order id>` of coins + bonus coins, the purchase
+//            refunded exactly when the order is; an order never credited (open, held, failed, expired, or refunded
+//            while held) has neither
 //
 // `since` (a ledger id): only the accounts with a ledger row after it, and only those rows for `chain` and `moved`.
 // 0 checks everything. The live server watches from migration 071 on (money_check_from); its earlier rows, the test
@@ -197,6 +201,21 @@ export const MONEY_CHECKS = {
              AND (coalesce(l.other, 0) <> 0
                   OR CASE WHEN p.status IN ('pending', 'ready', 'paid') THEN coalesce(l.claimed, 0) <> p.amount ELSE coalesce(l.n, 0) <> 0 END)`,
   },
+  webstore: {
+    message: (n) => `${n} web mağazası siparişinde yüklenen jeton satın alma kaydıyla ya da sipariş durumuyla tutmuyor`,
+    sql: (w = `($1::bigint = 0 OR o.user_id IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT o.id, o.order_no, o.status, o.coins + o.bonus_coins AS want, l.amount AS credited, o.purchase_id,
+                   p.coins AS p_coins, p.extra AS p_extra, p.status AS p_status
+            FROM store_orders o
+            LEFT JOIN ledger l ON l.user_id = o.user_id AND l.currency = 'coin' AND l.ref = 'web:' || o.id
+            LEFT JOIN purchases p ON p.id = o.purchase_id
+           WHERE ${w}
+             AND ((o.status = 'credited' AND o.purchase_id IS NULL)
+                  OR (o.purchase_id IS NULL AND l.id IS NOT NULL)
+                  OR (o.purchase_id IS NOT NULL AND (o.status NOT IN ('credited', 'refunded', 'chargeback')
+                       OR l.amount IS DISTINCT FROM o.coins + o.bonus_coins
+                       OR p.user_id IS DISTINCT FROM o.user_id OR p.platform IS DISTINCT FROM 'web' OR p.coins <> o.coins OR p.extra <> o.bonus_coins OR p.sandbox <> o.sandbox
+                       OR (o.status = 'credited') = (coalesce(p.status, '') = 'refunded'))))`,
+  },
 };
 
 /**
@@ -217,6 +236,8 @@ const WINDOW = {
   withdrawals: "$1::bigint >= 0 AND (w.status = 'pending' OR coalesce(w.decided_at, w.created_at) >= $2)",
   // A bond's money moves when it is asked, accepted or ends; one still waiting is always read (they end in days).
   bonds: "$1::bigint >= 0 AND (b.status = 'pending' OR greatest(b.created_at, b.accepted_at, b.ended_at) >= $2)",
+  // An order changes with its status (updated_at); open and held ones are always read (they end in hours or days).
+  webstore: "$1::bigint >= 0 AND (o.updated_at >= $2 OR o.status IN ('created', 'pending', 'held'))",
 };
 for (const [code, w] of Object.entries(WINDOW)) {
   const c = MONEY_CHECKS[code];
