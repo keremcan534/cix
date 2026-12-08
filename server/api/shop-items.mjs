@@ -68,6 +68,7 @@ import path from 'node:path';
 
 import { HttpError, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { SEAT_COLORS, SEAT_DEFAULT, SHOP, SHOP_PAUSED } from './catalog.mjs';
+import { BIRTHDAY_SKUS } from './birthday-rules.mjs';
 import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, svgaFrame, videoOf } from './custom-gifts.mjs';
 import { FX_PATH } from './fx.mjs';
 import { keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, verifyUpload, writeStored } from './media.mjs';
@@ -348,7 +349,8 @@ const appItemOf = (base, o) =>
     price: o?.price ?? base.price,
     days: o?.days === null || o?.days === undefined ? base.days : o.days === 0 ? null : o.days,
     minVip: o?.minVip ?? base.minVip,
-    enabled: o?.enabled ?? !SHOP_PAUSED.has(base.sku),
+    // A birthday item is only given (birthday.mjs), never on sale, whatever the panel saves.
+    enabled: BIRTHDAY_SKUS.includes(base.sku) ? false : (o?.enabled ?? !SHOP_PAUSED.has(base.sku)),
     soon: o?.soon ?? SHOP_SOON_DEFAULT.has(base.sku),
     sort: o?.sort ?? APP_SORT.get(base.sku),
     plans: o?.plans ?? Object.freeze([]),

@@ -5,7 +5,7 @@
 // when not allowed. Without a server connection the labelled example data is shown and actions are disabled.
 import { AgencyMessagePerf } from '@/components/agency-message-perf';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -68,6 +68,7 @@ import {
   type Overview,
   type Streamer,
 } from '@/lib/agency-net';
+import { bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
 import { earningsCsv } from '@/lib/agency-export';
 import { initialOf } from '@/lib/emoji-text';
 import { shareCsv } from '@/lib/share-file';
@@ -76,6 +77,7 @@ import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
 import { liveRules } from '@/lib/live/catalog-live';
 import { useApp } from '@/store';
+import { agencyInviteMessage } from '@/lib/invite-view';
 import { colors, fonts, semantic, space } from '@/theme';
 
 type Tab = 'summary' | 'streamers' | 'subs' | 'performance' | 'messages' | 'earnings' | 'requests' | 'team' | 'assistants' | 'more';
@@ -214,7 +216,7 @@ function Summary({ c }: { c: Ctx }) {
   const activity = parseAgencyActivity(o.activity);
   // Haftalık seviye (server/api/agency-levels.mjs); none from an older server, which keeps the old screens.
   const level = parseAgencyLevel(o.level);
-  const share = () => Share.share({ message: `${a.name} ajansına katılmak için kod: ${a.code}` }).catch(() => {});
+  const share = () => Share.share({ message: agencyInviteMessage(a.name, a.code) }).catch(() => {});
   // The owner's own short summary (owners, 26 Nov 2026): name, code to share, this week's diamonds and the rate now with
   // its six-colour gauge. The new-agency note goes in the contract, the month's figures to the export, the withdrawable
   // balance to Gelir, the streamers to their tab. The centre and its BD keep the full view.
@@ -890,6 +892,13 @@ function PayoutsPanel({ c }: { c: Ctx }) {
                 </View>
                 <ChoiceChips value={cur} onChange={setCurrency} options={d.policy.currencies.map((x) => [x, x] as [string, string])} />
                 <Button title="Ödeme talep et" variant="money" icon="cash-outline" disabled={!enough || c.o.agency.status !== 'approved'} onPress={() => runAction(c.demo, () => agencyNet.requestPayout(c.id, cur), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.', () => (q.reload(), c.reload()))} />
+                {(() => {
+                  // Coins Bank (owner only, Dec 2026): the same earnings, paid in TL by a Coins Bank.
+                  const bank = c.demo ? null : bankSaleState(bankSaleOf(d.bankSale), d.balances.available, d.payouts.some((p) => p.status === 'pending' || p.status === 'ready' || p.status === 'approved'));
+                  return bank?.show ? (
+                    <Button title="Coins Bank'a aktar" variant="tonal" icon="swap-horizontal" disabled={!bank.ready || c.o.agency.status !== 'approved'} onPress={() => router.push({ pathname: '/ajans/coins-bank', params: { id: c.id, name: c.name } })} />
+                  ) : null;
+                })()}
                 <Text style={st.foot}>
                   En az {fmtD(d.policy.min_diamonds)} elmas ({fmtUsd(usdOf(d.policy.min_diamonds))}). Tutar sunucuda hesaplanır: kazanılmış ve henüz ödenmemiş komisyonların tamamı.
                   {d.policy.two_person ? ' Onaylayan ve ödeyen farklı merkez yetkilileridir.' : ''}

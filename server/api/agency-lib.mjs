@@ -72,7 +72,8 @@ export const DEFAULTS = {
   commission_period: 'month',
   period_close_days: 7,
   // Owners, 25 Nov 2026: an agency is paid from 10 USD (10.000 💎 at 1.000 💎 = 1 USD), as a streamer is.
-  payout_policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: true },
+  // bank_sale (owners, 6 Dec 2026): the owner may send the payable diamonds to a Jeton Noktası (agency.mjs payouts/bank).
+  payout_policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: true, bank_sale: true },
   transfer_policy: { decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'platform', agency_fee_rate: 0.1, owner_choice: true },
   performance: { window_months: 3, cadence: 'month', promotion_min_periods: 2, demotion_min_periods: 2, max_step: 1, min_active_streamers: 3, active_days: 30, require_verified: false, decline_drop: 15, effective: 'next_period' },
   weights: { volume: 20, active: 15, average: 10, growth: 15, retention: 15, acquisition: 10, operations: 5, reliability: 10 },
@@ -153,7 +154,7 @@ export function validateSetting(key, value, cur) {
     case 'payout_policy': {
       const v = { ...cur.payout_policy, ...obj(value, key) };
       if (!Array.isArray(v.currencies) || !v.currencies.length || v.currencies.some((x) => !['USD', 'TRY'].includes(x))) bad('Para birimleri USD ve/veya TRY');
-      return { min_diamonds: whole(v.min_diamonds, 0, 1e12, 'Ödeme alt limiti'), currencies: [...new Set(v.currencies)], two_person: bool(v.two_person, 'İki kişili onay') };
+      return { min_diamonds: whole(v.min_diamonds, 0, 1e12, 'Ödeme alt limiti'), currencies: [...new Set(v.currencies)], two_person: bool(v.two_person, 'İki kişili onay'), bank_sale: bool(v.bank_sale ?? true, "Jeton Noktası'na aktarım") };
     }
     case 'transfer_policy': {
       const v = { ...cur.transfer_policy, ...obj(value, key) };

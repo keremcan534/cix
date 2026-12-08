@@ -38,7 +38,7 @@ import { line } from './live-line.mjs';
 import { giftNameOf, proposalGifts } from './custom-gifts.mjs';
 import { live } from './live-settings.mjs';
 import { relRules, relationshipOf } from './relationship-core.mjs';
-import { FREE_PROPOSAL, FREE_PROPOSAL_NAME, PREF_FIELDS, PREF_KEYS, REL_PRIVILEGES, XP_SOURCES, heartView, prefsOf, relLevelTable, relPrivilegesAt, relPrivilegesOf, relRulesOf, relationshipDays, sharedPrefs } from './relationship-rules.mjs';
+import { FREE_PROPOSAL, FREE_PROPOSAL_NAME, PREF_FIELDS, PREF_KEYS, REL_LOSSES, REL_PRIVILEGES, XP_SOURCES, lossesOf, heartView, prefsOf, relLevelTable, relPrivilegesAt, relPrivilegesOf, relRulesOf, relationshipDays, sharedPrefs } from './relationship-rules.mjs';
 import { queueXp, visitXp } from './relationship-xp.mjs';
 import { panelDetail } from './panel.mjs';
 import { RANK_BOARDS, RANK_PAGE, awardOf, board as rankBoard, closePeriod } from './relationship-ranks.mjs';
@@ -110,36 +110,100 @@ function heartParts(x, iAmA) {
   };
 }
 
-/** Today's İDP of a relationship, by source with its cap, and what each of the two did. */
+/** Today's İDP of a relationship, by source with its cap, its goal and what missing it loses tonight, and what each did. */
 async function todayOf(x, me) {
   const rules = relRulesOf(live());
   const d = (await db.query(`SELECT * FROM relationship_days WHERE bond_id = $1 AND day = (now() AT TIME ZONE 'Europe/Istanbul')::date`, [x.id])).rows[0] ?? {};
   const mineA = x.a === me;
   const n = (v) => Number(v ?? 0);
+  // What tonight takes if the day ended now (relationship-decay.mjs): each goal, with its loss.
+  const losing = new Map(lossesOf(d, rules).map((l) => [l.key, l]));
+  const goals = new Map(REL_LOSSES.map((l) => [l.src, l]));
   return {
     xp: n(d.xp),
     cap: rules.relXpDailyMax,
-    sources: Object.entries(XP_SOURCES).map(([key, s]) => ({ key, label: s.label, xp: n(d[`xp_${key}`]), cap: rules[s.cap] })),
+    sources: Object.entries(XP_SOURCES).map(([key, s]) => {
+      const l = goals.get(key);
+      const goal = l ? rules[l.goal ?? s.cap] : rules[s.cap];
+      return { key, label: s.label, xp: n(d[`xp_${key}`]), cap: rules[s.cap], goal, loss: l && rules.relDecayOn ? rules[l.loss] : 0, losing: losing.has(key) };
+    }),
     visit: { me: !!(mineA ? d.visit_a : d.visit_b), partner: !!(mineA ? d.visit_b : d.visit_a) },
     messages: { me: n(mineA ? d.msg_a : d.msg_b), partner: n(mineA ? d.msg_b : d.msg_a), need: rules.relChatMin },
     roomMinutes: Math.floor(n(d.room_sec) / 60),
     voiceMinutes: Math.floor(n(d.voice_sec) / 60),
+    callMinutes: rules.relXpCall > 0 ? Math.floor(n(d.xp_call) / rules.relXpCall) : 0,
     unitMinutes: rules.relRoomUnitMin,
+    // Tonight's losses if nothing more is done today, in all.
+    atRisk: [...losing.values()].reduce((t, l) => t + l.amount, 0),
+    help: relHelp(rules),
   };
 }
-/** The latest points of a relationship (granted ones), newest first. */
+
+/** İlişki Merkezi's "?" (owners, 6 Dec 2026): the rules as they are now (Canlı ayarlar), in plain Turkish. */
+export function relHelp(rules) {
+  const f = (v) => Number(v).toLocaleString('tr-TR');
+  const earn = [
+    rules.relXpDay > 0 && rules.relCapDay > 0 ? `Gün içi aktiflik: ikiniz de gün içinde bir şey yaparsanız +${f(rules.relXpDay)} İDP.` : null,
+    rules.relXpVisit > 0 && rules.relCapVisit > 0 ? `İlişki Merkezi: ikiniz de gün içinde açarsanız +${f(rules.relXpVisit)} İDP.` : null,
+    rules.relXpChat > 0 && rules.relCapChat > 0 ? `Mesajlaşma: karşılıklı her mesaj +${f(rules.relXpChat)} İDP, günde en çok ${f(rules.relCapChat)} İDP.` : null,
+    rules.relXpCall > 0 && rules.relCapCall > 0 ? `Sesli/görüntülü görüşme: birbirinizle görüştüğünüz her dakika +${f(rules.relXpCall)} İDP, günde en çok ${f(rules.relCapCall)} İDP (${f(Math.ceil(rules.relCapCall / rules.relXpCall))} dakika).` : null,
+    rules.relXpRoom > 0 && rules.relCapRoom > 0 ? `Aynı odada zaman: aynı sesli odada birlikte geçen her ${f(rules.relRoomUnitMin)} dakika +${f(rules.relXpRoom)} İDP, günde en çok ${f(rules.relCapRoom)} İDP.` : null,
+    rules.relXpVoice > 0 && rules.relCapVoice > 0 ? `Odada birlikte konuşmak: her ${f(rules.relRoomUnitMin)} dakika +${f(rules.relXpVoice)} İDP, günde en çok ${f(rules.relCapVoice)} İDP.` : null,
+    rules.relTasksOn && rules.relXpTask > 0 && rules.relCapTask > 0 ? `Ortak görevler: birlikte tamamladığınız görevler, günde en çok ${f(rules.relCapTask)} İDP.` : null,
+    rules.relXpMemory > 0 && rules.relCapMemory > 0 ? `An paylaşımı: birinizin yazdığı anıyı diğeri onaylarsa +${f(rules.relXpMemory)} İDP (tek taraflı paylaşım sayılmaz).` : null,
+    rules.relCapGift > 0 ? `Hediye: birbirinize gönderdiğiniz her ${f(rules.relGiftCoins)} jetonluk hediye +1 İDP, günde en çok ${f(rules.relCapGift)} İDP.` : null,
+  ].filter(Boolean);
+  const lose = rules.relDecayOn
+    ? REL_LOSSES.filter((l) => rules[l.loss] > 0).map((l) =>
+        l.key === 'gift'
+          ? `Hediyeden günde en az ${f(rules.relGiftGuard)} İDP (${f(rules.relGiftGuard * rules.relGiftCoins)} jeton) gelmezse −${f(rules.relLossGift)} İDP.`
+          : `${XP_SOURCES[l.src].label} hedefi tamamlanmazsa −${f(rules[l.loss])} İDP.`,
+      )
+    : [];
+  const notes = [
+    `Bir günde en çok ${f(rules.relXpDailyMax)} İDP kazanılabilir.`,
+    rules.relDecayOn ? "Kayıplar her gece 00.00'da (Türkiye saati) bir önceki günün hedeflerine göre düşülür. Puan düşerse kalp seviyesi de düşer; yeniden kazanarak yükselirsiniz." : null,
+    rules.relDecayOn ? "Puan 0'a düşerse ilişki sona erer." : null,
+    rules.relIdleEndDays > 0 ? `${f(rules.relIdleEndDays)} gün üst üste ikiniz de hiçbir şey yapmazsanız ilişki sona erer; bir gün önce uyarı gelir.` : null,
+    "Kazandığınız ve kaybettiğiniz her puanı Puan geçmişi'nde nedeniyle görebilirsiniz.",
+  ].filter(Boolean);
+  return {
+    title: 'İlişki puanı nasıl işler?',
+    sections: [
+      { title: 'Kazanımlar', lines: earn },
+      ...(lose.length ? [{ title: 'Kayıplar (her gece)', lines: lose }] : []),
+      { title: 'Bilmeniz gerekenler', lines: notes },
+    ],
+  };
+}
+
+/**
+ * The points of a relationship, newest first, a row each: a day's messages, room minutes and room talk as one row each
+ * (they come a message or a minute at a time), a night's losses each with its reason.
+ */
 async function recentOf(id, offset = 0, limit = 15) {
   const r = await db.query(
-    `SELECT id, source, granted, amount, day::text AS day, note, applied_at FROM relationship_xp_events
-      WHERE bond_id = $1 AND granted IS NOT NULL AND granted <> 0 ORDER BY id DESC LIMIT $2 OFFSET $3`,
+    `SELECT max(id) AS id, source, sum(granted)::bigint AS granted, sum(amount)::bigint AS amount, count(*)::int AS n,
+            day::text AS day, min(note) AS note, max(applied_at) AS applied_at
+       FROM relationship_xp_events
+      WHERE bond_id = $1 AND granted IS NOT NULL AND granted <> 0
+      GROUP BY CASE WHEN source IN ('chat', 'room', 'voice') THEN source || ':' || day::text ELSE id::text END, source, day
+      ORDER BY max(id) DESC LIMIT $2 OFFSET $3`,
     [id, limit + 1, offset],
   );
   const LABEL = { ...Object.fromEntries(Object.entries(XP_SOURCES).map(([k, s]) => [k, s.label])), admin: 'Yönetim düzeltmesi', migration: 'Çift bağından taşınan puan' };
+  const labelOf = (e) => {
+    if (e.source === 'gift' && Number(e.amount) < 0) return 'Hediye iadesi';
+    if (e.source === 'loss') return e.note ?? 'Günlük hedef tamamlanmadı';
+    if (e.source === 'chat') return `${LABEL.chat} (${e.n} mesaj)`;
+    if (e.source === 'call' && e.note) return `${LABEL.call} (${e.note})`;
+    return LABEL[e.source] ?? e.source;
+  };
   const rows = r.rows.slice(0, limit).map((e) => ({
     id: Number(e.id),
     source: e.source,
-    label: e.source === 'gift' && Number(e.amount) < 0 ? 'Hediye iadesi' : (LABEL[e.source] ?? e.source),
-    xp: e.granted,
+    label: labelOf(e),
+    xp: Number(e.granted),
     ...(e.source === 'gift' ? { coins: Number(e.amount) } : {}),
     day: e.day,
     at: e.applied_at,

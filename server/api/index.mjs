@@ -50,6 +50,7 @@ import { backpackRoutes } from './backpack.mjs';
 import { bondRoutes, startBondSweep, stopBondSweep } from './bonds.mjs';
 import { relationshipRoutes } from './relationships.mjs';
 import { startRelationshipXp } from './relationship-xp.mjs';
+import { startRelationshipDecay } from './relationship-decay.mjs';
 import { startRelationshipRanks } from './relationship-ranks.mjs';
 import { myLevelPoints } from './wealth-points.mjs';
 import { GAME_WALLET_PATH, gameProviderRoutes, gameWallet } from './game-providers.mjs';
@@ -71,6 +72,7 @@ import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs
 import { rankPrivilegeRoutes, refreshRankPrivileges, startRankPrivileges, stopRankPrivileges } from './rank-privileges.mjs';
 import { rankPrivilegeAdminRoutes } from './rank-privileges-admin.mjs';
 import { rankWelcomeRoutes } from './rank-room-welcome.mjs';
+import { birthdayRoutes, startBirthdays, stopBirthdays } from './birthday.mjs';
 import { rankTranslateRoutes } from './rank-translate.mjs';
 import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
 import { startFineDebts, stopFineDebts, streamerPenaltyRoutes } from './streamer-penalty.mjs';
@@ -394,6 +396,7 @@ const routes = {
   ...rankPrivilegeRoutes,
   ...rankPrivilegeAdminRoutes,
   ...rankWelcomeRoutes,
+  ...birthdayRoutes,
   ...rankTranslateRoutes,
   ...shopRoutes,
   ...roomBgRoutes,
@@ -657,6 +660,7 @@ function shutdown(signal) {
   stopAutoChat();
   stopCallNoticeSweep();
   stopFamilyStreamerSweep();
+  stopBirthdays();
   stopWomanNoticeSweep();
   stopRocketSweep();
   stopDance();
@@ -711,6 +715,7 @@ startRefundSync();
 startVipRecheck();
 startBondSweep();
 startRelationshipXp();
+startRelationshipDecay();
 startRelationshipRanks();
 startSanctionSweep();
 startReportEvidenceSweep();
@@ -723,6 +728,7 @@ startHoldSweep();
 startAutoChat();
 startCallNoticeSweep();
 startFamilyStreamerSweep();
+startBirthdays();
 startWomanNoticeSweep();
 startRocketSweep();
 startDance().catch((e) => console.error('dance start', e.message));

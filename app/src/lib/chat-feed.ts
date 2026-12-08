@@ -14,6 +14,8 @@ export type FeedMsg = {
   system?: boolean;
   /** A note from SimilarClub itself (the community rules shown on entering a room): drawn as a notice, not a line. */
   notice?: boolean;
+  /** A system line in its own colours: 'birthday', an arrival on their birthday (lib/room-entrance birthdayArrivalLine). */
+  tone?: 'birthday';
   bot?: boolean;
   gift?: GiftEvent;
   /** A system line's gift picture, drawn before its text (Profil izleri: the gift that left or cleaned a mark). */

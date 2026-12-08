@@ -74,6 +74,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ## 4 Aralık 2026: yayıncı ekranlarındaki para rakamları sunucudan (yeni APK)
 
+- **Ajans hak edişi Coins Bank'a (6 Aralık 2026):** ajans sahibi Gelir › Ajans komisyonu ya da Ajans ofisi › Ödemeler'deki "Coins Bank'a aktar" ile kapanmış dönemin hak edişini seçtiği Coins Bank'a (Jeton Noktası) anında aktarır; Coins Bank ajansa TL öder. Yalnız yeni uygulamada; eski APK'da düğme yok, aktarılan ödeme listede "Ödendi" görünür.
 - **Ajans komisyonu (Yayıncı Merkezi):** artık hep %40 yazmıyor; ajansın bu haftaki seviyesinin oranını (%35–%100) ve görünen seviyenin adını (Bronz ve üstü) sunucudan gösteriyor. Sunucu oranı göndermezse oran ve komisyon satırı hiç gösterilmez. Eski APK hâlâ %40 yazar (yalnız bilgi; kimsenin parası değişmez).
 - **Elmasın dolar karşılığı (Gelir, Gelir detayı, Yayıncı Merkezi, Para çek, Coins Bank, ajans hesabı):** Canlı ayarlar › `diamonds_per_usd` değeriyle hesaplanıyor (eskiden hep 1.000 elmas = 1 $). Gelir detayındaki "Birikmiş çekilme" her talebin kendi yazılmış USD tutarını topluyor.
 - **Para çek:** dolu gelen tutar, sunucunun tek talep sınırını ve bu haftadan kalan hakkı aşmıyor; kalan en azın altındaysa boş geliyor. Coins Bank yolunda (satış) ödeme sınırları yok: tutar çekilebilir bakiyeyle dolu gelir. Gelir'deki bilgi kutusu en az çekim tutarını sunucudan yazıyor.
@@ -81,7 +82,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 ## 4 Aralık 2026: çıkartma paketleri, mikrofon efektleri, ilişki geçmişi (yeni APK)
 
 - **Çıkartma paketleri ve mikrofon efektleri:** sahip olunanlar artık sunucudan gelir. Yetkilinin verdiği (ya da ödül olarak gelen) paket ve efekt emoji panelinde ve mağazada açılır; geri alınan ya da süresi biten kapanır. Panel açılınca liste en çok dakikada bir yenilenir. Eski APK'da yetkilinin verdiği paket ve efekt hâlâ kilitli görünür.
-- **İlişki Merkezi › Tüm geçmiş:** "Son kazanılan deneyim" kartında "Tüm geçmiş" bağlantısı; bütün İDP satırları 30'ar 30'ar, "Daha fazla" ile. Telefonda denenmeli.
+- **İlişki Merkezi › Puan geçmişi** (eski adı Tüm geçmiş; kart "Kazanımlar ve kayıplar", eski adı "Son kazanılan deneyim"): bütün kazanım (+) ve kayıp (−) satırları nedeniyle, 30'ar 30'ar. **Bugünkü deneyim**'de her hedefin gece kaybı ve "?" kurallar ekranı (`iliski/kurallar`); birebir görüşme yeni satır. Gece kayıpları, seviye düşmesi ve 0'da / 3 hareketsiz günde bitiş sunucuda ([`ILISKI_PUAN_KURALLARI.md`](ILISKI_PUAN_KURALLARI.md)). Telefonda denenmeli.
 
 ---
 

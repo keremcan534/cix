@@ -129,16 +129,20 @@ describe('Koltuk çerçeveleri', () => {
       }
     }
     // The one picture the cell leaves short: the gold crown (the tallest crown and the smallest hole) gets its photo
-    // drawn a pixel or so smaller (under 3%) rather than cut; Dük's frame (crown, wings and lions) up to 12% smaller.
+    // drawn a pixel or so smaller (under 3%) rather than cut; Dük's frame (crown, wings and lions) up to 12% smaller;
+    // the men's birthday frame (the gift box on top) under 2%.
     assert.deepEqual(shrunk, [
       'fr-crown-gold, 360 px, sırada 5: 50.8/52',
       'fr-rutbe-5, 360 px, sırada 5: 46.7/52',
+      'fr-dogum-erkek, 360 px, sırada 5: 51.1/52',
       'fr-rutbe-5, 360 px, sırada 6: 38.7/43',
+      'fr-dogum-erkek, 360 px, sırada 6: 42.4/43',
       'fr-crown-gold, 390 px, sırada 5: 50.8/52',
       'fr-rutbe-5, 390 px, sırada 5: 51.1/52',
       'fr-crown-gold, 390 px, sırada 6: 47.4/48',
       'fr-rutbe-3, 390 px, sırada 6: 47.1/48',
       'fr-rutbe-5, 390 px, sırada 6: 42.3/48',
+      'fr-dogum-erkek, 390 px, sırada 6: 46.4/48',
     ]);
   });
 

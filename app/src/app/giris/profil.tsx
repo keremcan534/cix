@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import { enterInviteCode, useRewards } from '@/lib/live/rewards';
 import { ageOfBirth, birthError, birthIsoOf, firstSignupProblem, signupStep, welcomeText } from '@/lib/signup';
 import { BirthDatePicker, CityPicker } from '@/components/list-picker';
 import { GENDER_ART, interestParts } from '@/data/profile-art';
+import { pendingInvite } from '@/lib/invite-pending';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -64,6 +65,15 @@ export default function ProfileSetupScreen() {
   const inviteOpen = live && !!rewards?.invite.on && rewards.invite.canEnter;
   const [inviteCode, setInviteCode] = useState('');
   const [inviteError, setInviteError] = useState<string | null>(null);
+  // A friend's davet bağlantısı (a link, or Google Play's install referrer) fills the code in (lib/invite-pending).
+  useEffect(() => {
+    if (!inviteOpen) return;
+    let alive = true;
+    void pendingInvite().then((p) => alive && p?.kind === 'friend' && setInviteCode((t) => t || p.code));
+    return () => {
+      alive = false;
+    };
+  }, [inviteOpen]);
 
   const pickPhoto = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 });

@@ -144,7 +144,7 @@ import { useRoomCams } from '@/lib/live/room-cams';
 import type { GlobalGift } from '@/lib/global-gift-core';
 import { useGlobalGiftLines } from '@/lib/live/global-gift';
 import { emptyEntryLine, pushEntry, shiftEntry, type EntryItem, type EntryLine } from '@/lib/entry-queue';
-import { entranceView, entryEffectDue, entryPlanOf, rankArrivalLine, rankEntryOf, roomEntryFxOf, type RoomEntryFx } from '@/lib/room-entrance';
+import { birthdayArrivalLine, entranceView, entryEffectDue, entryPlanOf, rankArrivalLine, rankEntryOf, roomEntryFxOf, type RoomEntryFx } from '@/lib/room-entrance';
 import { parseTakenWelcome, welcomeLine } from '@/lib/room-welcome';
 import { currentLevels } from '@/lib/live/levels-live';
 import { nobleTiersOf } from '@/lib/levels-live-core';
@@ -1292,6 +1292,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         const tierName = tier ? nobleTiersOf(currentLevels()).find((t) => t.tier === tier)?.name : undefined;
         // Their name as known now: the look just read brings the server's (lib/live/peer-name), not their connection's.
         const who = sid ? peerName(sid, name) : name;
+        // Doğum günü: their birthday today (their look) colours the line and says so.
+        const birthday = !followed && !!sid && lookOf(sid)?.birthday === true;
+        if (birthday) return addMsg({ system: true, tone: 'birthday', text: birthdayArrivalLine(who, tier ? rankArrivalLine(tier, who, tierName) : undefined) });
         addMsg({ system: true, text: followed ? `👣 ${followLine(who, userById(toLocal(followed)).name)}` : tier ? rankArrivalLine(tier, who, tierName) : `${who} odaya girdi` });
       };
       if (!sid) return writeLine();

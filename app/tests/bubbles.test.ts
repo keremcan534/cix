@@ -12,8 +12,8 @@ const lum = (hex: string) => {
 const onWhite = (hex: string) => 1.05 / (lum(hex) + 0.05);
 
 describe('Süslü balonlar', () => {
-  test('yirmi mağaza balonu, beş rütbe balonu; satılan her balon katalogda', () => {
-    assert.equal(Object.keys(SHOP_BUBBLES).length, 20);
+  test('yirmi mağaza balonu, iki doğum günü balonu, beş rütbe balonu; satılan her balon katalogda', () => {
+    assert.equal(Object.keys(SHOP_BUBBLES).length, 22);
     assert.equal(Object.keys(RANK_BUBBLES).length, 5);
     for (const id of Object.keys(SHOP_BUBBLES)) assert.ok(COSMETICS.some((c) => c.id === id && c.kind === 'bubble'), id);
   });

@@ -19,6 +19,7 @@ import { agencyNet, errorText, fmtD, fmtDate, fmtDateTime, runAction, useNet, ty
 import { showAlert } from '@/lib/alert';
 import { AssistantOfferCard, AssistantRemovalCard, NoteSheet, removalStateText } from '@/components/assistant-removal';
 import { SCRIM, colors, edge, fonts, radius, semantic, space } from '@/theme';
+import { agencyInviteMessage } from '@/lib/invite-view';
 
 /** Shown without a server connection (labelled as example data; actions are disabled there). */
 const demoAssistants = (): AssistantList => {
@@ -320,7 +321,7 @@ function RulesSheet({ max, rate, onClose }: { max: number; rate: number; onClose
 
 // --- The assistant's own card (the agency screen) -------------------------------------------------------------
 export function MyAssistantCard({ a, onChange }: { a: MyAssistant; onChange?: () => void }) {
-  const share = () => Share.share({ message: `${a.agency.name} ajansına katılmak için davet kodum: ${a.code}` }).catch(() => {});
+  const share = () => Share.share({ message: agencyInviteMessage(a.agency.name, a.code) }).catch(() => {});
   const live = a.active && a.member;
   return (
     <Section title="Ajans asistanlığım">

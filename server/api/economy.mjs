@@ -33,6 +33,7 @@ import { FREE_MICFX, MAX_AHEAD_DAYS, PAID_ONLY, SHOP, SHOP_PAUSED, SLOTS, labelO
 import { nobleItem, vipItemNeed, vipLevelOf } from './levels.mjs';
 import { allShopItems, holdShopItem, ownShopSkus, shopItem } from './shop-items.mjs';
 import { claimLevelRewards } from './level-rewards.mjs';
+import { birthdaysOf } from './birthday.mjs';
 import { allPacks, holdPack, packByName, packItem, packSkus } from './emoji.mjs';
 import { live } from './live-settings.mjs';
 // live.mjs imports rooms.mjs, which imports this file; the functions are only used inside handlers.
@@ -358,6 +359,8 @@ export async function looksOf(ids, q = db, viewer = null) {
     [idsValue(ids), SLOTS, viewer],
   );
   const out = {};
+  // Doğum günü (birthday.mjs): who is celebrated today; their arrival in a room says so (an older app ignores it).
+  const birthdays = await birthdaysOf(r.rows.map((x) => x.id), q);
   // Imported here: rank-privileges.mjs reads this module (statusOf); its look helper runs only inside the call.
   const { rankLookOf, rankItemsOf } = await import('./rank-privileges.mjs');
   for (const x of r.rows) {
@@ -386,6 +389,7 @@ export async function looksOf(ids, q = db, viewer = null) {
       marks: marksView(x.marks ?? []),
       marksFrom,
       ...(refused && { noMarks: true }),
+      ...(birthdays.has(x.id) && { birthday: true }),
     };
   }
   return out;

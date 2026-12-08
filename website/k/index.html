@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Similar Club daveti</title>
+<meta property="og:title" content="Similar Club'a davetlisin">
+<meta property="og:description" content="Uygulamayı indir, davet kodun kendiliğinden gelsin.">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: radial-gradient(120% 80% at 50% 0%, #3b1440 0%, #160a1c 60%, #0c0610 100%); color: #f5eef7; }
+  main { width: 100%; max-width: 380px; text-align: center; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  p { color: #cdbfd3; line-height: 1.5; margin: 0 0 24px; }
+  .code { display: inline-block; margin: 0 0 24px; padding: 8px 16px; border-radius: 12px; background: rgba(255,255,255,.08);
+          font-size: 22px; font-weight: 800; letter-spacing: 2px; color: #f3c969; }
+  a.btn { display: block; padding: 16px; border-radius: 16px; font-weight: 700; font-size: 16px; text-decoration: none; margin-bottom: 12px; }
+  .primary { background: linear-gradient(90deg, #e0569b, #f3c969); color: #1a0b1f; }
+  .secondary { background: rgba(255,255,255,.08); color: #f5eef7; }
+  small { display: block; color: #9c8aa3; margin-top: 16px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Similar Club'a davetlisin</h1>
+  <p id="lead">Uygulamayı indirip kayıt ol; davet kodun kendiliğinden gelir.</p>
+  <div class="code" id="code" hidden></div>
+  <a class="btn primary" id="play" href="https://play.google.com/store/apps/details?id=com.similarclub.app">Google Play'den indir</a>
+  <a class="btn secondary" id="open" href="#" hidden>Uygulama yüklü, aç</a>
+  <small id="note">Kod gelmezse kayıt olurken ya da ajans ekranında yukarıdaki kodu yazabilirsin.</small>
+</main>
+<script>
+  // Davet bağlantısı (cix app/src/lib/invite-link): similarclub.online/k/?kod=KOD. Installed app: it opens with the
+  // code (similarclub://k/KOD). Not installed: Google Play, which hands `kod=KOD` to the app on its first open.
+  (function () {
+    var PKG = 'com.similarclub.app';
+    var kod = (new URLSearchParams(location.search).get('kod') || '').trim().toUpperCase();
+    if (!/^[A-Z0-9-]{4,12}$/.test(kod)) kod = '';
+    var play = 'https://play.google.com/store/apps/details?id=' + PKG + (kod ? '&referrer=' + encodeURIComponent('kod=' + kod) : '');
+    document.getElementById('play').href = play;
+    if (!kod) { document.getElementById('note').hidden = true; return; }
+    var friend = kod.indexOf('SIMI') === 0;
+    document.getElementById('lead').textContent = friend
+      ? 'Uygulamayı indirip kayıt ol; arkadaşının davet kodu kendiliğinden gelir.'
+      : 'Uygulamayı indirip kayıt ol; ajansa kendiliğinden katılırsın.';
+    var codeEl = document.getElementById('code');
+    codeEl.textContent = kod;
+    codeEl.hidden = false;
+    if (/Android/i.test(navigator.userAgent)) {
+      var intent = 'intent://k/' + encodeURIComponent(kod) + '#Intent;scheme=similarclub;package=' + PKG +
+        ';S.browser_fallback_url=' + encodeURIComponent(play) + ';end';
+      var open = document.getElementById('open');
+      open.href = intent;
+      open.hidden = false;
+      location.href = intent;
+    }
+  })();
+</script>
+</body>
+</html>

@@ -27,6 +27,7 @@ import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
 import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
 import { SUPPORT_AI_AMOUNTS } from './support-ai-rules.mjs';
+import { BIRTHDAY_AMOUNTS, BIRTHDAY_TEXTS } from './birthday-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'];
@@ -195,6 +196,9 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [k, x.default])),
     ...Object.fromEntries(Object.entries(AUTO_TEXTS).map(([k, x]) => [k, x.default])),
     system_notices_off: [],
+    // Doğum günü (birthday-rules.mjs): off until the owners switch it on; the message as the owners asked.
+    ...Object.fromEntries(Object.entries(BIRTHDAY_AMOUNTS).map(([k, x]) => [k, x.default])),
+    ...Object.fromEntries(Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [k, x.default])),
   };
 }
 /**
@@ -527,12 +531,13 @@ const ROOM_AMOUNTS = {
   bond_drop_flat: { group: 'Bağlar', field: 'bondDropFlat', label: 'Hediyesiz gece en az düşen puan', default: 10, bounds: { min: 0, max: 100_000, step: 1 }, unit: ' puan', help: 'Hediyesiz bir gecede bağdan en az bu kadar puan düşer (puan 0’ın altına inmez). 0: yalnız yüzde düşer.', text: (a, b) => `Hediyesiz gece en az ${a} → ${b} bağ puanı düşer.` },
   bond_idle_end_days: { group: 'Bağlar', field: 'bondIdleEndDays', label: 'Hediyesiz kalan bağ biter (gün)', default: 30, bounds: { min: 0, max: 365, step: 1 }, unit: ' gün', help: 'Bu kadar gün iki taraftan hiç hediye gitmezse bağ kendiliğinden biter: jeton iadesi yok, yeniden kurmak için bekleme yok. 0: hiç bitmez.', text: (a, b) => `Hediyesiz bağ ${a} → ${b} gün sonra biter.` },
   bond_idle_warn_days: { group: 'Bağlar', field: 'bondIdleWarnDays', label: 'Bitmeden önce uyarı (gün)', default: 3, bounds: { min: 0, max: 30, step: 1 }, unit: ' gün', help: 'Hediyesiz bağ bitmeden bu kadar gün önce iki tarafa SimilarClub Sistem’den bir kez uyarı gider. 0: uyarı yok.', text: (a, b) => `Bağ bitmeden ${a} → ${b} gün önce uyarı.` },
-  // Koruma (guards.mjs, docs/KORUMA.md): the midnight drop, the list's length and the profile's threshold.
-  guard_drop_from: { group: 'Koruma', field: 'guardDropFrom', label: 'Yüzde düşüş: bu puandan itibaren', default: 5000, bounds: { min: 0, max: 10_000_000, step: 100 }, unit: ' puan', help: 'Önceki gün hediye göndermeyen koruyucunun puanı gece düşer: bu puan ve üstündeyse yüzdeyle, altındaysa sabit miktarla.', text: (a, b) => `Gece yüzdeyle düşüş ${a} → ${b} puandan itibaren.` },
-  guard_drop_pct: { group: 'Koruma', field: 'guardDropPct', label: 'Yüzde düşüş (%)', default: 10, bounds: { min: 0, max: 50, step: 1 }, unit: ' %', help: 'Hediye göndermeyen koruyucunun puanından gece düşen yüzde. 0: düşmez.', text: (a, b) => `Gece düşen yüzde %${a} → %${b}.` },
-  guard_drop_flat: { group: 'Koruma', field: 'guardDropFlat', label: 'Sabit düşüş', default: 1000, bounds: { min: 0, max: 1_000_000, step: 10 }, unit: ' puan', help: 'Yüzde düşüş eşiğinin altındaki koruyucunun puanından gece düşen miktar. 0: düşmez.', text: (a, b) => `Eşiğin altında gece ${a} → ${b} puan düşer.` },
+  // Koruma (guards.mjs, docs/KORUMA.md): coins per point, the day's least points and the midnight drop, the list's
+  // length and the profile's threshold.
+  guard_coins_per_point: { group: 'Koruma', field: 'guardCoinsPerPoint', label: 'Hediye: 1 koruma puanı için jeton', default: 250, bounds: { min: 1, max: 1_000_000, step: 1 }, unit: ' jeton', help: 'Koruyucunun korunana bir günde gönderdiği hediyelerin jetonu bu sayıya bölünür, yuvarlanır: o günün koruma puanı (250 ile 2.999 jetonluk kart 12 puan). Değişiklik birkaç dakikada işler.', text: (a, b) => `1 koruma puanı ${a} → ${b} jeton.` },
+  guard_day_min_points: { group: 'Koruma', field: 'guardDayMinPoints', label: 'Günlük en az puan', default: 6, bounds: { min: 0, max: 100_000, step: 1 }, unit: ' puan', help: 'Koruyucu bir günde bu kadar puanlık hediye göndermezse gece puanı düşer. 0: hiç düşmez.', text: (a, b) => `Günlük en az ${a} → ${b} puan.` },
+  guard_drop_points: { group: 'Koruma', field: 'guardDropPoints', label: 'Gece düşüşü', default: 8, bounds: { min: 0, max: 100_000, step: 1 }, unit: ' puan', help: 'Günlük en az puanı göndermeyen koruyucunun puanından gece düşen miktar. Puan 0 olunca koruma biter. 0: düşmez.', text: (a, b) => `Gece düşüşü ${a} → ${b} puan.` },
   guard_list_max: { group: 'Koruma', field: 'guardListMax', label: 'Koruma listesi: en fazla kişi', default: 50, bounds: { min: 10, max: 200, step: 1 }, unit: ' kişi', help: 'Benim Koruma listelerinde en çok bu kadar kişi görünür.', text: (a, b) => `Koruma listesinde ${a} → ${b} kişi.` },
-  guard_threshold_per_level: { group: 'Koruma', field: 'guardThresholdPerLevel', label: 'Eşik: Yankı seviyesi başına en fazla', default: 50_000, bounds: { min: 0, max: 10_000_000, step: 1000 }, unit: ' puan', help: 'Kişinin koyabileceği en yüksek eşik: bu sayı × (Yankı seviyesi + 1). Konmuş eşikler değişmez.', text: (a, b) => `Yankı seviyesi başına eşik ${a} → ${b} puan.` },
+  guard_threshold_max: { group: 'Koruma', field: 'guardThresholdMax', label: 'Eşik: en fazla', default: 200, bounds: { min: 0, max: 10_000_000, step: 1 }, unit: ' puan', help: 'Kişinin profilinde koyabileceği en yüksek koruma eşiği (koruyucunun görünmesi için gereken puan). Konmuş eşikler değişmez.', text: (a, b) => `Eşik sınırı ${a} → ${b} puan.` },
   guard_threshold_days: { group: 'Koruma', field: 'guardThresholdDays', label: 'Eşik değiştirme aralığı (gün)', default: 7, bounds: { min: 1, max: 30, step: 1 }, unit: ' gün', help: 'Kişi eşiğini en çok bu kadar günde bir değiştirebilir.', text: (a, b) => `Eşik ${a} → ${b} günde bir değişir.` },
   // Profil izleri (profile-marks.mjs, docs/PROFIL_IZLERI.md): how long a mark stays with no cleaning gift; 0 turns it off.
   mark_hours: { group: 'Profil izleri', field: 'markHours', label: 'Profil izi süresi (saat)', default: MARK_HOURS, bounds: { min: 0, max: 168, step: 1 }, unit: ' saat', help: 'Kaka gibi iz bırakan bir hediyenin izi alıcının profil fotoğrafında bu kadar saat kalır (izi temizleyen hediye gelirse daha önce gider). Hediyenin kendi süresi varsa o geçer. Konmuş izlerin bitişi değişmez. 0: profil izleri kapalı; bu hediyeler düz hediye olur ve hiçbir iz görünmez.', text: (a, b) => (b === '0' ? 'Profil izleri kapanır: hediyeler düz hediye olur, izler görünmez.' : `Yeni izler ${a} → ${b} saat kalır.`) },
@@ -1085,6 +1090,34 @@ const autoEntries = () => {
     },
   };
 };
+
+/** Doğum günü's texts (birthday-rules.mjs BIRTHDAY_TEXTS): `{ad}` the person's name; never a chance-game word (they reach the app). */
+const birthdayEntries = () =>
+  Object.fromEntries(
+    Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [
+      k,
+      {
+        field: x.field,
+        group: 'Doğum günü',
+        label: x.label,
+        help: x.help,
+        type: 'text',
+        bounds: { max: x.max },
+        parse(v) {
+          if (typeof v !== 'string') bad(`${x.label} metin olmalı`);
+          const s = v.trim();
+          if (!s) bad(`${x.label} boş olamaz`);
+          if (s.length > x.max) bad(`${x.label} en çok ${x.max} karakter olabilir`);
+          if (CONTROL.test(s)) bad(`${x.label}: satır sonu dışında özel karakter olamaz`);
+          if (s.split('\n').length > x.lines) bad(x.lines === 1 ? `${x.label} tek satır olmalı` : `${x.label} en çok ${x.lines} satır olabilir`);
+          if (STORE_WORDS.test(s)) bad(`${x.label}: şans oyunu sözü olamaz (mağaza incelemesi)`);
+          return s;
+        },
+        big: () => false,
+        impact: (before, after) => `${x.label}: “${String(after).split('\n')[0]}”${String(after).includes('\n') ? ' …' : ''}`,
+      },
+    ]),
+  );
 
 // --- Checks ----------------------------------------------------------------------------------------------------
 // eslint-disable-next-line no-control-regex
@@ -1755,6 +1788,8 @@ export const REGISTRY = {
     impact: (before, after) => `Bölümler: ${before} → ${after}`,
   },
   ...roomEntries(SHOP_PLAN_AMOUNTS),
+  ...roomEntries(BIRTHDAY_AMOUNTS),
+  ...birthdayEntries(),
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
@@ -1957,6 +1992,8 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(AUTO_TEXTS).map(([k, x]) => [x.field, val(k)])),
     systemNoticesOff: readOnlySet(val('system_notices_off')),
+    ...Object.fromEntries(Object.entries(BIRTHDAY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [x.field, val(k)])),
     invalid: Object.freeze([...invalid]),
   });
 }

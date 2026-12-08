@@ -6,7 +6,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -50,7 +50,13 @@ const CATEGORY: Record<string, { icon: keyof typeof Ionicons.glyphMap; color: st
   streamer_rights: { icon: 'shield-checkmark', color: '#0F766E', label: 'Yayıncılık hakkı' },
   // Every new withdrawal request, to its owner (server/api/withdraw.mjs): a security notice.
   withdrawal: { icon: 'cash', color: '#15803D', label: 'Para çekme' },
+  // Doğum günü (server/api/birthday.mjs): the celebration, drawn on its card (BIRTHDAY_CARD).
+  birthday: { icon: 'gift', color: '#DB2777', label: 'Doğum günü' },
 };
+/** The birthday celebration's picture: the women's design or the men's (the notice's data.design). */
+const BIRTHDAY_CARD = { kadin: require('../../assets/dogum/kart-kadin.webp'), erkek: require('../../assets/dogum/kart-erkek.webp') };
+export const birthdayCardOf = (n: Pick<TeamNotice, 'category' | 'data'>) =>
+  n.category === 'birthday' ? BIRTHDAY_CARD[n.data?.design === 'kadin' ? 'kadin' : 'erkek'] : null;
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 /** The demo's Similar Ekibi. */
@@ -195,6 +201,7 @@ function NoticeCard({ n, href, onOpen }: { n: TeamNotice; href: string | undefin
   const s = useStyles();
   const cat = n.category ? CATEGORY[n.category] : undefined;
   const color = cat?.color ?? KIND_COLOR[n.kind] ?? KIND_COLOR.notice;
+  const card = birthdayCardOf(n);
   return (
     <Pressable
       style={({ pressed }) => [s.card, pressed && href ? { opacity: 0.85 } : null]}
@@ -218,6 +225,14 @@ function NoticeCard({ n, href, onOpen }: { n: TeamNotice; href: string | undefin
         </View>
         {href && <Ionicons name="chevron-forward" size={18} color={colors.textDim} />}
       </View>
+      {!!card && (
+        <View style={s.cardArt}>
+          <Image source={card} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+          <Text style={s.cardTitle} numberOfLines={2}>
+            {n.title}
+          </Text>
+        </View>
+      )}
       {!!n.body && <Text style={s.body}>{n.body}</Text>}
       {!!n.imageUrl && <Image source={{ uri: n.imageUrl }} style={s.image} resizeMode="cover" accessibilityIgnoresInvertColors />}
     </Pressable>
@@ -233,6 +248,8 @@ const useStyles = makeStyles(({ colors, lift }) => ({
   badge: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   meta: { color: colors.textDim, fontSize: 12, marginTop: 1 },
   image: { width: '100%', aspectRatio: 2, borderRadius: radius.md, backgroundColor: colors.cardAlt },
+  cardArt: { width: '100%', aspectRatio: 1.5, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#1A1033', alignItems: 'center', paddingTop: '9%', paddingHorizontal: space.lg },
+  cardTitle: { color: '#FFFFFF', fontSize: 22, lineHeight: 28, fontWeight: '900', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } },
   title: { color: colors.text, fontSize: 15, lineHeight: 20, fontWeight: '800' },
   body: { color: colors.textDim, fontSize: 14, lineHeight: 20 },
   closed: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border },
