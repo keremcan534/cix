@@ -8,6 +8,7 @@ import path from 'node:path';
 import { EXCHANGE, GIFTS, PACKS, SHOP, WITHDRAW, exchangeCoins } from '../catalog.mjs';
 import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES } from '../auto-chat-rules.mjs';
 import { HOST_BONUS_TIERS } from '../host-bonus-rules.mjs';
+import { DEFAULT_BODY as BIRTHDAY_BODY, DEFAULT_TITLE as BIRTHDAY_TITLE } from '../birthday-rules.mjs';
 import {
   DEFAULTS,
   FEATURES,
@@ -311,6 +312,9 @@ describe('defaults are today', () => {
       shop_auto_plans_on: 1,
       shop_plan7_pct: 35,
       shop_plan15_pct: 60,
+      birthday_on: 0,
+      birthday_title: BIRTHDAY_TITLE,
+      birthday_body: BIRTHDAY_BODY,
       medal_week_top: 3,
       medal_generous_people: 10,
       medal_friends: 20,
@@ -724,6 +728,9 @@ describe('defaults are today', () => {
       'shop_auto_plans_on',
       'shop_plan7_pct',
       'shop_plan15_pct',
+      'birthday_on',
+      'birthday_title',
+      'birthday_body',
       'medal_week_top',
       'medal_generous_people',
       'medal_friends',
