@@ -24,7 +24,8 @@ import { HttpError, PLAN_PER_CALL, ageOf, db, env, liveBan, ownUrl, tx } from '.
 import { PLAY_MONEY, TEST_DAILY, creditCoins, paidCoins, playCoinsToday, spendCoins } from './wallet.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { refundPurchase } from './jeton.mjs';
-import { IDEM, OPEN, RuleError, applyChange, daysSince, newOrderNo, riskOf, settingsOf } from './web-store-rules.mjs';
+import { idVerified } from './verify.mjs';
+import { IDEM, OPEN, RuleError, applyChange, daysSince, money, newOrderNo, riskOf, settingsOf } from './web-store-rules.mjs';
 import { normalizeEvent } from './payments/provider.mjs';
 import { providerNamed, usableProvider } from './payments/index.mjs';
 
@@ -263,6 +264,9 @@ export async function createOrder(u, b, { req, ip, userAgent }) {
       if (f.failed24h >= s.limits.failedPerDay) throw refuse(429, 'too_many_failed', 'Son 24 saatte çok fazla başarısız ödeme oldu; yarın tekrar dene ya da destekle iletişime geç');
       if (f.day + price > daily) throw refuse(409, 'limit_daily', 'Günlük satın alma limitine ulaşıldı', { leftKurus: Math.max(0, daily - f.day), limitKurus: daily });
       if (f.month + price > s.limits.monthlyKurus) throw refuse(409, 'limit_monthly', 'Aylık satın alma limitine ulaşıldı', { leftKurus: Math.max(0, s.limits.monthlyKurus - f.month), limitKurus: s.limits.monthlyKurus });
+      // KYC: past this much in 30 days, an approved ID check first (the app's Ben › Kimlik Doğrulamam, verify.mjs).
+      if (s.limits.kycMonthlyKurus > 0 && f.month + price > s.limits.kycMonthlyKurus && !(await idVerified(u.id, c)))
+        throw refuse(403, 'kyc_required', `30 günde ${money(s.limits.kycMonthlyKurus)} üstü alım için önce uygulamada Ben › Kimlik Doğrulamam'dan kimliğini doğrulamalısın`, { limitKurus: s.limits.kycMonthlyKurus });
       const ipRow = (
         await c.query(
           `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour') AS hour,

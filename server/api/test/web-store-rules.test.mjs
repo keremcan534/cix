@@ -108,6 +108,12 @@ describe('Mağaza ayarları', () => {
     assert.equal(riskyChange(capped, base), true);
     assert.equal(riskyChange(capped, applyChange({}, { limits: { globalDailyKurus: 2_000_000 } }).next), true);
     assert.equal(riskyChange(capped, applyChange({}, { limits: { globalDailyKurus: 500_000 } }).next), false);
+    // The ID check (KYC) threshold: on by default (10.000 TL in 30 days); off (0) or higher is risky, lower isn't.
+    assert.equal(base.limits.kycMonthlyKurus, 1_000_000);
+    assert.equal(riskyChange(base, after({ limits: { kycMonthlyKurus: 0 } })), true);
+    assert.equal(riskyChange(base, after({ limits: { kycMonthlyKurus: 2_000_000 } })), true);
+    assert.equal(riskyChange(base, after({ limits: { kycMonthlyKurus: 500_000 } })), false);
+    assert.equal(riskyChange(after({ limits: { kycMonthlyKurus: 0 } }), base), false);
   });
 });
 

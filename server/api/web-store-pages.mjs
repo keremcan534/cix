@@ -379,6 +379,7 @@ const JS_WORDS = {
     'err.too_many_failed': 'Too many payments failed in the last 24 hours; try again tomorrow or contact support.',
     'err.limit_daily': 'You reached the daily purchase limit.',
     'err.limit_monthly': 'You reached the monthly purchase limit.',
+    'err.kyc_required': 'Purchases above this amount in 30 days need a verified ID: verify it first in the app under Me › Identity verification.',
     'err.limit_ip': 'Too many orders came from this connection; try again later.',
     'err.limit_global': 'The store reached today’s sales limit; try again tomorrow.',
     'err.risk_blocked': 'This purchase cannot be made right now. Contact our support team.',

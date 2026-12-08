@@ -34,6 +34,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     ipOrdersPerHour: 20,
     failedPerDay: 5,
     globalDailyKurus: 0,
+    // KYC: buying more than this in 30 days needs an approved ID check (verify.mjs, Ben › Kimlik Doğrulamam). 0: off.
+    kycMonthlyKurus: 1_000_000,
   }),
   // Risk score (riskOf): at holdScore a paid order waits for staff; at blockScore no order is opened.
   risk: Object.freeze({ holdScore: 50, blockScore: 80 }),
@@ -76,6 +78,7 @@ const LIMIT_BOUNDS = {
   ipOrdersPerHour: [1, 10_000],
   failedPerDay: [1, 100],
   globalDailyKurus: [0, 1_000_000_000_000_00],
+  kycMonthlyKurus: [0, 1_000_000_000_00],
 };
 const COMPANY_MAX = { name: 120, address: 300, taxOffice: 80, taxNo: 20, mersis: 20, email: 120, phone: 30, kep: 120, etbis: 60 };
 const TEXT_MAX = { providerName: 60, paymentNoteTr: 300, paymentNoteEn: 300, bankNoteTr: 300, bankNoteEn: 300 };
@@ -211,6 +214,7 @@ export function applyChange(stored, changes) {
   return { next, stored: base, changed };
 }
 
+const OFF_AT_0 = ['globalDailyKurus', 'kycMonthlyKurus'];
 /** Changes that let more money in or remove a safeguard: they need the reason and a confirm (the panel asks twice). */
 export function riskyChange(before, after) {
   const up = (k) => after.limits[k] > before.limits[k];
@@ -218,7 +222,8 @@ export function riskyChange(before, after) {
     (after.enabled && !before.enabled) ||
     (!after.emergencyStop && before.emergencyStop) ||
     (!after.twoPerson && before.twoPerson) ||
-    Object.keys(LIMIT_BOUNDS).some((k) => k !== 'newAccountDays' && (k === 'globalDailyKurus' ? (before.limits[k] > 0 && (after.limits[k] === 0 || up(k))) : up(k))) ||
+    // 0 is off for the store's daily total and the ID check: turning one off loosens it too.
+    Object.keys(LIMIT_BOUNDS).some((k) => k !== 'newAccountDays' && (OFF_AT_0.includes(k) ? before.limits[k] > 0 && (after.limits[k] === 0 || up(k)) : up(k))) ||
     after.limits.newAccountDays < before.limits.newAccountDays ||
     after.risk.holdScore > before.risk.holdScore ||
     after.risk.blockScore > before.risk.blockScore ||

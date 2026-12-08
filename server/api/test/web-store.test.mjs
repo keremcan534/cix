@@ -160,6 +160,28 @@ describe('Web mağazası: sipariş ve ödeme', () => {
     assert.equal((await storeCall(h, 'POST', '/api/store/orders', orderBody(p, young), yc))[1].code, 'birth_date_required');
   });
 
+  test('kimlik doğrulaması (KYC): 30 günlük toplam eşiği geçen alım önce onaylı kimlik ister; eşik panelden', async () => {
+    await setStore(h, admin, { limits: { kycMonthlyKurus: 15000 } });
+    const b = await buyer(h, 'Kimlik Bekleyen');
+    const c = await login(h, b);
+    await order(h, c, await pkg(h, '500'), b);
+    const p = await pkg(h, '1000');
+    const [st, j] = await storeCall(h, 'POST', '/api/store/orders', orderBody(p, b), c);
+    assert.deepEqual([st, j.code, j.limitKurus], [403, 'kyc_required', 15000]);
+    assert.match(j.error, /150,00 TL üstü alım için önce uygulamada Ben › Kimlik Doğrulamam/);
+    assert.equal((await q('SELECT count(*)::int AS n FROM store_orders WHERE user_id = $1', [b.user.id])).rows[0].n, 1);
+    // An approved ID check (verify.mjs) opens it; one still in review does not.
+    await q("INSERT INTO identity_checks (user_id, kind, status, consent_version) VALUES ($1, 'id', 'review', 'test')", [b.user.id]);
+    assert.equal((await storeCall(h, 'POST', '/api/store/orders', orderBody(p, b), c))[1].code, 'kyc_required');
+    await q("UPDATE identity_checks SET status = 'approved', decided_at = now() WHERE user_id = $1", [b.user.id]);
+    await order(h, c, p, b);
+    // Turning it off is loosening a safeguard: a super admin's, confirmed.
+    const [, view] = await h.call('GET', '/api/admin/store/settings', null, admin.session);
+    const [s0, j0] = await h.call('POST', '/api/admin/store/settings', { changes: { limits: { kycMonthlyKurus: 0 } }, reason: 'Kapat', baseV: view.v }, admin.session);
+    assert.deepEqual([s0, j0.code], [409, 'confirm_required']);
+    await setStore(h, admin, { limits: { kycMonthlyKurus: 1_000_000 } });
+  });
+
   test('tarayıcının dönüşü tek başına yüklemez; sağlayıcı “ödendi” deyince bir kez yüklenir', async () => {
     const p = await pkg(h, '500');
     const before = await coinsOf(h, ada.user.id);
