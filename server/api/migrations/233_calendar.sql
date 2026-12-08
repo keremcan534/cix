@@ -118,3 +118,6 @@ SELECT e.id, d.year, d.starts_on::date, d.days, 'Diyanet Dini Günler ' || d.yea
     ('mevlid', 2027, '2027-08-13', 1), ('mevlid', 2028, '2028-08-02', 1)
   ) AS d (key, year, starts_on, days)
   JOIN calendar_events e ON e.key = d.key;
+
+-- The seeded rows don't count as changes: a fresh server's /api/config and catalog version start at 0 (calendarRev).
+UPDATE calendar_events SET rev = 0;

@@ -245,3 +245,21 @@ export function stateOf(ev, now) {
   if (o.start <= now) return 'active';
   return o.announceAt <= now ? 'announced' : 'upcoming';
 }
+
+/**
+ * Canlı ayarlar (live-registry.mjs roomEntries): the whole calendar's switch. Off (owners, 8 Dec 2026: merged now, opened
+ * later): no season opens, an item linked to a ready event isn't sold, nothing is placed under the app's Sezonluk (it
+ * says Yakında) and GET /api/calendar shows nothing. The panel's Takvim page still prepares everything.
+ */
+export const CALENDAR_AMOUNTS = {
+  calendar_on: {
+    group: 'Takvim ve Özel Günler',
+    field: 'calendarOn',
+    label: 'Takvim ve Özel Günler',
+    default: 0,
+    bounds: { min: 0, max: 1, step: 1 },
+    unit: '',
+    help: '1: burç sezonları ve özel günler tarihlerinde kendiliğinden açılır; hazır etkinliklere bağlı hediye ve ürünler yalnız satış tarihlerinde satılır, uygulamada Sezonluk bölümlerinde görünür. 0: takvim kapalı; hazır etkinliklere bağlı ürünler satılmaz, uygulamada Sezonluk “Yakında” yazar. Panelde Takvim sayfası her iki durumda da hazırlanabilir.',
+    text: (a, b) => `Takvim ve Özel Günler: ${a === '1' ? 'açık' : 'kapalı'} → ${b === '1' ? 'açık' : 'kapalı'}.`,
+  },
+};

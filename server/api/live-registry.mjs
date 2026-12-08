@@ -28,6 +28,7 @@ import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES
 import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
 import { SUPPORT_AI_AMOUNTS } from './support-ai-rules.mjs';
 import { BIRTHDAY_AMOUNTS, BIRTHDAY_TEXTS } from './birthday-rules.mjs';
+import { CALENDAR_AMOUNTS } from './calendar-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'];
@@ -199,6 +200,8 @@ export function defaultsOf(e = process.env) {
     // Doğum günü (birthday-rules.mjs): off until the owners switch it on; the message as the owners asked.
     ...Object.fromEntries(Object.entries(BIRTHDAY_AMOUNTS).map(([k, x]) => [k, x.default])),
     ...Object.fromEntries(Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [k, x.default])),
+    // Takvim ve Özel Günler (calendar-rules.mjs): off until the owners open it.
+    ...Object.fromEntries(Object.entries(CALENDAR_AMOUNTS).map(([k, x]) => [k, x.default])),
   };
 }
 /**
@@ -1790,6 +1793,7 @@ export const REGISTRY = {
   ...roomEntries(SHOP_PLAN_AMOUNTS),
   ...roomEntries(BIRTHDAY_AMOUNTS),
   ...birthdayEntries(),
+  ...roomEntries(CALENDAR_AMOUNTS),
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
@@ -1994,6 +1998,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     systemNoticesOff: readOnlySet(val('system_notices_off')),
     ...Object.fromEntries(Object.entries(BIRTHDAY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(CALENDAR_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     invalid: Object.freeze([...invalid]),
   });
 }

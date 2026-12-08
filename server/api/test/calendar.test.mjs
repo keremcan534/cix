@@ -48,6 +48,10 @@ describe('Takvim ve Özel Günler', () => {
     user = await signUp('Takvim Alıcı');
     friend = await signUp('Takvim Arkadaş');
     await h.credit(user.user.id, 50_000);
+    // Off by default (Canlı ayarlar calendar_on, owners 8 Dec 2026): the app sees no season and no event.
+    const off = await ok(call('GET', '/api/calendar', null, user.session), 'kapalı');
+    assert.deepEqual([off.zodiac, off.events], [null, []]);
+    await h.setLive({ calendar_on: 1 });
     const l = await list();
     assert.equal(l.events.length, 34);
     assert.ok(l.events.every((e) => e.status === 'draft'));
@@ -159,6 +163,18 @@ describe('Takvim ve Özel Günler', () => {
     const pub = await ok(call('GET', '/api/calendar', null, user.session), 'uygulama');
     const shown = pub.events.find((e) => e.id === now.id);
     assert.deepEqual([shown?.onSale, shown?.items.length], [true, 2]);
+
+    // The whole calendar switched off: nothing is sold or placed under Sezonluk, the app sees no event; on again, back.
+    await h.setLive({ calendar_on: 0 });
+    await settle();
+    s = await shelf();
+    assert.deepEqual([s.gift, s.shopOff], [false, true], 'takvim kapalıyken satılmaz');
+    assert.equal((await catalog()).shop.items.find((x) => x.sku === SKU).season, undefined, 'kapalıyken Sezonluk boş');
+    await no(send(), 409, /dönemi dışında/);
+    assert.deepEqual((await ok(call('GET', '/api/calendar', null, user.session), 'kapalı')).events, []);
+    await h.setLive({ calendar_on: 1 });
+    await settle();
+    assert.equal((await shelf()).gift, true, 'yeniden açılınca satılır');
 
     // A pause closes it (the clock never reopens a paused one).
     await ok(status(now.id, 'paused'), 'duraklat');

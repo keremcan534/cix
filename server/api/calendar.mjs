@@ -26,6 +26,7 @@
 // nothing; a pause is a state the clock can't undo. A sweep (CALENDAR_SWEEP_MS) notes when the set of open sales
 // changed (calendar_state.flips): it is part of the catalog's version, so the phones read the catalog again then.
 import { HttpError, auth, clientIp, db, readJson, text, tx } from './core.mjs';
+import { live } from './live-settings.mjs';
 import { panelDetail } from './panel.mjs';
 import { CATEGORIES, LIMITS, MODELS, PROFILES, STATUSES, ZODIAC, checkRule, currentOrNext, occurrencesNear, openOccurrence, parseDay, stateOf, zodiacAt } from './calendar-rules.mjs';
 
@@ -94,7 +95,10 @@ export async function refreshCalendar(q = db) {
   return snap;
 }
 
-const saleOpen = (ev, now) => ev.status === 'ready' && openOccurrence(ev, now, 'sale') !== null;
+/** Canlı ayarlar › Takvim ve Özel Günler (calendar_on): off, nothing opens and nothing is placed (calendar-rules CALENDAR_AMOUNTS). */
+const calendarOn = () => !!live().calendarOn;
+
+const saleOpen = (ev, now) => calendarOn() && ev.status === 'ready' && openOccurrence(ev, now, 'sale') !== null;
 
 /**
  * Whether a seasonal item is out of its season now: true when it is linked to a ready, paused or archived event and no
@@ -109,6 +113,7 @@ export function seasonalOff(kind, id, now = nowMs()) {
  * (drafts too, so a season's items can wait there as Yakında). → { key, name } or null. An older app ignores it.
  */
 export function seasonOf(kind, id) {
+  if (!calendarOn()) return null;
   const ev = snap.place.get(`${kind}:${id}`);
   return ev ? { key: ev.key ?? `e${ev.id}`, name: ev.name } : null;
 }
@@ -212,6 +217,7 @@ async function adminView(ev, now) {
 /** What a phone shows: the ready events running now or announced, most important first, and the burç season now. */
 function publicView(now) {
   const events = [];
+  if (!calendarOn()) return { now: iso(now), zodiac: null, events };
   for (const ev of snap.events.values()) {
     if (ev.status !== 'ready' || !ev.items.length) continue;
     const o = currentOrNext(ev, now);
