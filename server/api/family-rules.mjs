@@ -79,7 +79,7 @@ export const FAMILY_CATEGORIES = ['Sohbet ve arkadaşlık', 'Eğlence', 'Oyun', 
 // --- Faz 2: the family chat, Aile Asistanı and the family's rooms --------------------------------------------------
 
 /** What Aile Asistanı says, each its own switch and words (Canlı ayarlar › Aile Asistanı); {…} is filled in. */
-export const ASSISTANT_KINDS = ['welcome', 'rank', 'leader', 'level', 'weekly', 'anniversary'];
+export const ASSISTANT_KINDS = ['welcome', 'rank', 'leader', 'level', 'weekly', 'anniversary', 'decay_warn', 'decay'];
 export const ASSISTANT_TEXTS = {
   welcome: '👋 {ad} aileye katıldı. Hoş geldin!',
   rank: '🎖️ {ad} artık {rütbe}.',
@@ -87,9 +87,11 @@ export const ASSISTANT_TEXTS = {
   level: '🎉 Ailemiz Lv.{seviye} oldu! Artık {kapasite} kişiye kadar büyüyebiliriz.',
   weekly: '📊 Geçen hafta {aktif} üyemiz aktifti, sıramız #{sıra} oldu. Bu hafta daha iyisi için!',
   anniversary: '🎂 Ailemiz bugün {yıl} yaşında! Birlikte nice yıllara.',
+  decay_warn: '⏳ Ailemiz {gün} gündür puan kazanmadı. {kalan} gün içinde kimse katkı yapmazsa seviyemiz Lv.{seviye} olacak. Bir mesaj, bir oda ziyareti yeter!',
+  decay: '📉 Ailemiz {gün} gün puan kazanmadığı için Lv.{seviye} oldu. Birlikte yeniden yükselelim!',
 };
 /** The words each kind may fill in. */
-export const ASSISTANT_FIELDS = { welcome: ['ad'], rank: ['ad', 'rütbe'], leader: ['ad'], level: ['seviye', 'kapasite'], weekly: ['aktif', 'sıra'], anniversary: ['yıl'] };
+export const ASSISTANT_FIELDS = { welcome: ['ad'], rank: ['ad', 'rütbe'], leader: ['ad'], level: ['seviye', 'kapasite'], weekly: ['aktif', 'sıra'], anniversary: ['yıl'], decay_warn: ['gün', 'kalan', 'seviye'], decay: ['gün', 'seviye'] };
 /** A text with its {…} filled in from `vars` (a word it doesn't have stays as written). */
 export const fillText = (t, vars) => String(t).replace(/\{([^{}]{1,12})\}/g, (m, k) => (vars[k] === undefined || vars[k] === null ? m : String(vars[k])));
 /** The family's rooms: genel (anyone), uyeler (only the family's members and the room's staff), etkinlik (events). */

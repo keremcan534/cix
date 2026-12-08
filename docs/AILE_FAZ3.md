@@ -51,7 +51,14 @@ dakika, 3 farklı üyeyle konuş, haftada 120 dakika oda ve 30 mesaj; ortak: 10 
 ailede), 15 üye sohbete yazsın. Bugünkü hediyeye dayalı günlük görevler yeni uygulamada yerini bunlara bıraktı.
 
 **Aile durumu.** Son 7 günde üyelerin en az %60'ı aktifse Çok Aktif, %30'u Aktif, altı Sakin, hiç aktif üye yoksa
-Hareketsiz. Hareketsizlik seviyeyi düşürmez.
+Hareketsiz. Durum tek başına seviyeyi düşürmez.
+
+**Seviye düşüşü (8 Aralık 2026).** Canlı ayarlar › Aile gelişimi › "Puan kazanmayan ailenin seviyesi düşer" açıksa
+(kapalı gelir), aile 7 gün hiç aile deneyimi kazanmazsa 1 seviye düşer: deneyimi yeni seviyenin başlangıcına iner, Lv.1'in
+altına inmez. Sayaç son kazanılan deneyimden, son düşüşten ya da geçişten başlar; bir puan bile sayacı sıfırlar. Düşüşten
+2 gün önce Aile Asistanı aile sohbetine uyarı yazar, düşünce de söyler (ikisi de bildirimle; metinleri Aile Asistanı
+ayarlarında). Düşüş puan hareketlerinde "Seviye düşüşü (puansızlık)" diye görünür, panelden geri alınabilir. Kimse
+aileden çıkarılmaz; kapasitesi aşılan aile yalnız yeni üye alamaz. Gün, seviye ve uyarı süresi Canlı ayarlar'dan değişir.
 
 **Panel › Aileler.** Aile penceresinde "Puanlar": seviye, deneyim, birlik puanı, geçiş tarihi; bütün puan hareketleri
 (kim, kaynak, AKP/AXP/ABP); gerekçeli düzeltme (artı ya da eksi) ve geri alma. Geri alınan puan kişinin toplam
