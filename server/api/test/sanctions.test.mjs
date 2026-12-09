@@ -329,6 +329,34 @@ describe('Yaptırımlar', () => {
       assert.equal(dv.sanctions.length, 0);
     });
 
+    test('ceza kaçağı şüphesi: susturulan hesabın telefonunda başka hesap → yalnızca uyarı; panel eşleşen hesapları görür', async () => {
+      const hw = `hw-${rnd(8)}`;
+      const [, a] = await signIn(rnd(24), dev(rnd(20), hw), 'Küfürbaz');
+      await sanction(mod, { user: a.user.id, type: 'mute_global_text', minutes: 1440 });
+      const bKey = rnd(24);
+      const bInstall = rnd(20);
+      const [, b] = await signIn(bKey, dev(bInstall, hw), 'Yeni Hesap');
+      await signIn(bKey, dev(bInstall, hw)); // again: still one warning
+      assert.equal((await call('GET', '/api/sanctions/mine', null, b.session))[1].sanctions.length, 0, 'ceza geçmez');
+      const [st, ev] = await call('GET', '/api/admin/sanctions/evasion', null, admin.session);
+      assert.equal(st, 200, ev.error);
+      const mine = ev.alerts.filter((x) => x.account.id === b.user.id);
+      assert.equal(mine.length, 1);
+      assert.deepEqual([mine[0].sanctioned.id, mine[0].sanction.type, mine[0].seenAt], [a.user.id, 'mute_global_text', null]);
+      assert.ok(ev.open >= 1);
+      // Both people's records list each other.
+      const [, rb] = await call('GET', `/api/admin/sanctions/user?id=${b.user.id}`, null, admin.session);
+      assert.deepEqual(rb.linked.map((x) => [x.id, x.liveSanctions]), [[a.user.id, ['mute_global_text']]]);
+      const [, ra] = await call('GET', `/api/admin/sanctions/user?id=${a.user.id}`, null, admin.session);
+      assert.deepEqual(ra.linked.map((x) => x.id), [b.user.id]);
+      // Seen once; a moderator without sanction.view can't.
+      assert.equal((await call('POST', '/api/admin/sanctions/evasion/seen', { id: mine[0].id }, b.session))[0], 403);
+      assert.equal((await call('POST', '/api/admin/sanctions/evasion/seen', { id: mine[0].id }, admin.session))[0], 200);
+      assert.equal((await call('POST', '/api/admin/sanctions/evasion/seen', { id: mine[0].id }, admin.session))[0], 404);
+      const after = (await call('GET', '/api/admin/sanctions/evasion', null, admin.session))[1].alerts.find((x) => x.id === mine[0].id);
+      assert.ok(after.seenAt && after.seenBy);
+    });
+
     test('22: yeniden kurulum ve cihaz kimliği değişince risk işareti; kimse cezalandırılmaz', async () => {
       const hw = `hw-${rnd(8)}`;
       const install = rnd(20);

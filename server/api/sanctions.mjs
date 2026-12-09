@@ -15,7 +15,9 @@
 // Staff (permissions below; users.role admin holds all, moderator a default set, admin_permissions adds more):
 //   GET  /api/admin/sanctions/meta                         → { reasons, types, presets, policies, perms }
 //   GET  /api/admin/sanctions/search?q=                    → { users }   (id, name, phone, profile ID, device id #, sanction id #)
-//   GET  /api/admin/sanctions/user?id=                     → { user, sanctions, devices, appeals, audit, contactRefusals }
+//   GET  /api/admin/sanctions/user?id=                     → { user, sanctions, devices, linked, appeals, audit, contactRefusals }
+//   GET  /api/admin/sanctions/evasion                      → { alerts, open }   (ceza kaçağı şüphesi: same phone as a sanctioned account)
+//   POST /api/admin/sanctions/evasion/seen  { id }         → { ok }
 //   GET  /api/admin/sanctions/pending                      → { sanctions }   (waiting for approval)
 //   POST /api/admin/sanctions        { user, type, reason, minutes|null, description?, note?, roomId?,
 //                                      includeDm?, includeCalls?, deviceIds?, evidence?, usePolicy?, reportId? } → { sanctions }
@@ -254,15 +256,27 @@ export async function registerDevice(sig) {
 /**
  * Remembers that `uid` used the device. A phone used by several accounts is flagged 'shared'; one where
  * another account is banned is flagged 'evasion_suspect' for staff to look at. A flag never sanctions anyone.
+ * Another account here with a live account-wide sanction (ban, global mute) also leaves a "ceza kaçağı şüphesi"
+ * warning for the panel (evasion_alerts), once per pair of accounts: staff decide, nothing is applied.
  */
 export async function linkDevice(dev, uid) {
   await db.query('INSERT INTO device_accounts (device_id, user_id) VALUES ($1, $2) ON CONFLICT (device_id, user_id) DO UPDATE SET last_seen_at = now()', [dev.id, uid]);
   await carryMutes(dev, uid).catch((e) => console.error('carry mutes', uid, e.message));
   const others = await db.query(
-    `SELECT a.user_id, EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = a.user_id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS banned
+    `SELECT a.user_id, EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = a.user_id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS banned,
+            (SELECT s.id FROM user_sanctions s WHERE s.user_id = a.user_id AND s.scope IN ('account', 'global') AND ${LIVE_SANCTION} ORDER BY s.id DESC LIMIT 1) AS sanction
        FROM device_accounts a WHERE a.device_id = $1 AND a.user_id <> $2`,
     [dev.id, uid],
   );
+  for (const x of others.rows.filter((o) => o.sanction)) {
+    // Not about myself: an account that already carries that person's sanction (carried over) is no warning.
+    await db
+      .query(
+        `INSERT INTO evasion_alerts (device_id, user_id, sanctioned_user, sanction_id) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id, sanctioned_user) DO NOTHING`,
+        [dev.id, uid, x.user_id, x.sanction],
+      )
+      .catch((e) => console.error('evasion alert', uid, e.message));
+  }
   let risk = null;
   if (others.rows.some((x) => x.banned)) risk = 'evasion_suspect';
   else if (others.rowCount) risk = 'shared';
@@ -782,6 +796,30 @@ async function staffView(s) {
     evidence: ev.rows.map((e) => ({ id: Number(e.id), kind: e.kind, content: e.content, by: e.by_name, at: e.created_at })),
   };
 }
+/**
+ * The other accounts that signed in on any phone `uid` used ("Aynı telefondaki hesaplar"), deleted ones too: who,
+ * on which of the shared devices, when last, and their live sanctions. Newest use first.
+ */
+async function linkedAccounts(uid) {
+  const r = await db.query(
+    `SELECT u.id, u.name, u.public_no, u.deleted_at, u.created_at, array_agg(DISTINCT b.device_id ORDER BY b.device_id) AS devices, max(b.last_seen_at) AS last_seen,
+            (SELECT coalesce(array_agg(DISTINCT s.sanction_type), '{}') FROM user_sanctions s WHERE s.user_id = u.id AND ${LIVE_SANCTION}) AS live
+       FROM device_accounts a JOIN device_accounts b ON b.device_id = a.device_id AND b.user_id <> a.user_id JOIN users u ON u.id = b.user_id
+      WHERE a.user_id = $1 GROUP BY u.id ORDER BY last_seen DESC LIMIT 100`,
+    [uid],
+  );
+  return r.rows.map((x) => ({
+    id: x.id,
+    name: x.name,
+    publicNo: publicNoOf(x),
+    deleted: !!x.deleted_at,
+    createdAt: x.created_at,
+    devices: x.devices.map(Number),
+    lastSeenAt: x.last_seen,
+    liveSanctions: x.live,
+  }));
+}
+
 const deviceView = (d) => ({
   id: Number(d.id),
   platform: d.platform,
@@ -937,6 +975,7 @@ export const sanctionRoutes = {
       `${SANCTION_SELECT} WHERE s.sanction_type = 'device_ban' AND s.user_id <> $1 AND d.device_registry_id IN (SELECT device_id FROM device_accounts WHERE user_id = $1) ORDER BY s.id DESC`,
       [uid],
     );
+    const linked = await linkedAccounts(uid);
     const appeals = await db.query(
       'SELECT a.*, r.name AS reviewer_name FROM sanction_appeals a LEFT JOIN users r ON r.id = a.reviewed_by WHERE a.user_id = $1 ORDER BY a.id DESC',
       [uid],
@@ -948,6 +987,7 @@ export const sanctionRoutes = {
       sanctions: await Promise.all(s.rows.map(staffView)),
       deviceSanctions: await Promise.all(onDevices.rows.map(staffView)),
       devices: devices.rows.map(deviceView),
+      linked,
       appeals: appeals.rows.map(appealView),
       audit: log.rows.map((l) => ({ id: Number(l.id), actor: l.actor_name ?? (l.actor ? l.actor : 'Sistem'), role: l.actor_role, action: l.action, sanctionId: l.sanction_id ? Number(l.sanction_id) : null, result: l.result, detail: l.detail, at: l.created_at })),
     };
@@ -1197,6 +1237,43 @@ export const sanctionRoutes = {
   },
 
   /** Staff review of a device flag: a shared family phone is marked 'shared' (or back to normal) after a look. */
+  /** Ceza kaçağı şüpheleri: open ones first (newest first), then the last 50 seen. */
+  async 'GET /api/admin/sanctions/evasion'(req) {
+    await staffWith(req, 'sanction.view');
+    const r = await db.query(
+      `(SELECT e.*, n.name AS new_name, n.public_no AS new_public_no, n.deleted_at AS new_deleted, n.created_at AS new_created,
+               o.name AS old_name, o.public_no AS old_public_no, o.deleted_at AS old_deleted, s.sanction_type, s.status, s.expires_at, v.name AS seen_name
+          FROM evasion_alerts e JOIN users n ON n.id = e.user_id JOIN users o ON o.id = e.sanctioned_user
+          JOIN user_sanctions s ON s.id = e.sanction_id LEFT JOIN users v ON v.id = e.seen_by
+         WHERE e.seen_at IS NULL ORDER BY e.id DESC LIMIT 200)
+       UNION ALL
+       (SELECT e.*, n.name, n.public_no, n.deleted_at, n.created_at, o.name, o.public_no, o.deleted_at, s.sanction_type, s.status, s.expires_at, v.name
+          FROM evasion_alerts e JOIN users n ON n.id = e.user_id JOIN users o ON o.id = e.sanctioned_user
+          JOIN user_sanctions s ON s.id = e.sanction_id LEFT JOIN users v ON v.id = e.seen_by
+         WHERE e.seen_at IS NOT NULL ORDER BY e.seen_at DESC LIMIT 50)`,
+    );
+    const alerts = r.rows.map((e) => ({
+      id: Number(e.id),
+      device: Number(e.device_id),
+      at: e.created_at,
+      account: { id: e.user_id, name: e.new_name, publicNo: publicNoOf({ public_no: e.new_public_no }), deleted: !!e.new_deleted, createdAt: e.new_created },
+      sanctioned: { id: e.sanctioned_user, name: e.old_name, publicNo: publicNoOf({ public_no: e.old_public_no }), deleted: !!e.old_deleted },
+      sanction: { id: Number(e.sanction_id), type: e.sanction_type, status: e.status, expiresAt: e.expires_at },
+      seenAt: e.seen_at,
+      seenBy: e.seen_name ?? null,
+    }));
+    return { alerts, open: alerts.filter((a) => !a.seenAt).length };
+  },
+
+  async 'POST /api/admin/sanctions/evasion/seen'(req) {
+    const { u: me } = await staffWith(req, 'sanction.view');
+    const b = await readJson(req);
+    const r = await db.query('UPDATE evasion_alerts SET seen_at = now(), seen_by = $2 WHERE id = $1 AND seen_at IS NULL RETURNING *', [idOf(b.id, 'uyarı'), me.id]);
+    if (!r.rowCount) throw new HttpError(404, 'Uyarı bulunamadı ya da zaten görüldü');
+    await audit(db, { actor: me.id, role: me.role, action: 'evasion_seen', target: r.rows[0].user_id, device: r.rows[0].device_id, detail: { alert: Number(r.rows[0].id), sanctioned: r.rows[0].sanctioned_user } });
+    return { ok: true };
+  },
+
   async 'POST /api/admin/devices/risk'(req) {
     const { u: me } = await staffWith(req, 'sanction.device_ban', 'device_risk');
     const b = await readJson(req);
