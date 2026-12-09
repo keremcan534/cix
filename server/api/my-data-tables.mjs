@@ -42,6 +42,7 @@ export const NOT_EXPORTED = {
   moderation_evidence: 'staff evidence for a decision',
   report_messages: 'staff evidence for a report: the copy of a direct message its recipient reported (the sender’s own messages are in messages)',
   device_bans: 'device recognition for bans',
+  evasion_alerts: 'staff warnings: an account signed in on the phone of a sanctioned one (ceza kaçağı şüphesi)',
   sanction_policies: 'platform rules, set by staff',
   staff_roles: 'platform roles, set by staff',
   staff_assignments: 'staff roles in agencies, set by staff',

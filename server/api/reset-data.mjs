@@ -74,7 +74,7 @@ export const WIPE_EXTRA = [
   'agency_ledger', 'agency_level_runs', 'agency_level_weeks', 'agency_month_rules', 'agency_notices', 'agency_parents',
   'agency_payout_history', 'agency_payouts', 'agency_perf_runs', 'agency_perf_scores', 'agency_periods', 'agency_rates', 'agency_reclaims', 'agency_penalties',
   'agency_status_history', 'agency_tier_history', 'agency_transitions', 'agency_violations', 'audit_events',
-  'auto_chat_jobs', 'banner_stats', 'bd_assignments', 'bd_ledger', 'birthday_gifts', 'chat_days', 'device_bans', 'device_registry',
+  'auto_chat_jobs', 'banner_stats', 'bd_assignments', 'bd_ledger', 'birthday_gifts', 'chat_days', 'device_bans', 'device_registry', 'evasion_alerts',
   'event_log', 'family_badges', 'family_cooldowns', 'family_monuments', 'family_owned', 'family_stats', 'family_weeks',
   'finance_outbox', 'finance_sync_failed', 'finance_sync_gaps', 'game_tables', 'host_bonus_runs', 'intro_stats',
   'level_reward_claims', 'match_queue', 'media_minutes', 'moderation_evidence', 'otp_codes', 'otp_failures',
