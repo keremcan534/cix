@@ -196,8 +196,8 @@ medya) duyurulur. Uygulama içinde "web'den daha ucuz al" gibi bir söz de olmam
 
 `/store/legal/kosullar`, `on-bilgilendirme`, `mesafeli-satis`, `iade`, `gizlilik`, `iletisim`. Metinler
 `server/api/web-store-legal.mjs`'te, TR ve EN. Şirket bilgileri (unvan, adres, vergi, MERSİS, KEP, ETBİS, e-posta,
-telefon) panelden girilir; boşsa sayfada "—" görünür. **Avukat onaylayana kadar her yasal sayfa "taslak" der**
-(Ayarlar › Avukat onayladı). Metin değişince sözleşme sürümü yeni tarihe alınır; kişiler yeni sürümü onaylar.
+telefon) panelden girilir; boşsa sayfada "—" görünür. Sayfalarda "taslak" uyarısı yok (sahiplerin kararı, 9 Aralık 2026); avukat onayı
+panelde yalnız kayıt olarak işaretlenir (Ayarlar › Avukat onayladı). Metin değişince sözleşme sürümü yeni tarihe alınır; kişiler yeni sürümü onaylar.
 
 Jeton alımı, şans oyunlarından, ödül dönüşümlerinden ve yayıncı ödemelerinden **ayrıdır**: web mağazası yalnız jeton
 satar; nakit çıkışı, çekiliş ya da şans ürünü yoktur. Web'den alınan jeton uygulamadaki her jeton gibidir.

@@ -647,8 +647,8 @@ export const setPrefs = (p: Partial<FamilyPrefs>) => api.apiRequest<{ prefs: unk
 export type FamilyRoomKind = 'genel' | 'uyeler' | 'etkinlik';
 export const ROOM_KIND_NAME: Record<FamilyRoomKind, string> = { genel: 'Aile odası', uyeler: 'Yalnız üyelere', etkinlik: 'Etkinlik odası' };
 /** Aile Asistanı's kinds of line (server/api/family-rules.mjs ASSISTANT_KINDS), as its card names them. */
-export type AssistantKind = 'welcome' | 'rank' | 'leader' | 'level' | 'weekly' | 'anniversary';
-export const ASSISTANT_NAME: Record<AssistantKind, string> = { welcome: 'Hoş geldin', rank: 'Rütbe', leader: 'Yeni reis', level: 'Seviye', weekly: 'Haftanın özeti', anniversary: 'Yıl dönümü' };
+export type AssistantKind = 'welcome' | 'rank' | 'leader' | 'level' | 'weekly' | 'anniversary' | 'decay_warn' | 'decay';
+export const ASSISTANT_NAME: Record<AssistantKind, string> = { welcome: 'Hoş geldin', rank: 'Rütbe', leader: 'Yeni reis', level: 'Seviye', weekly: 'Haftanın özeti', anniversary: 'Yıl dönümü', decay_warn: 'Seviye düşüşü uyarısı', decay: 'Seviye düştü' };
 export type FamilyRoom = { id: string; title: string; owner: { id: string; name: string }; kind: FamilyRoomKind; kindName: string; listeners: number; linked: boolean };
 const roomsOf = (r: { rooms?: unknown[] }): FamilyRoom[] =>
   (Array.isArray(r.rooms) ? r.rooms : [])

@@ -1,6 +1,6 @@
 # SimilarClub — Agency Partnership Agreement
 
-**Version 1.0 • Draft, do not publish • Effective: [APPROVAL DATE]**
+**Version 1.0 • Effective: [APPROVAL DATE]**
 
 SIMILARCLUB LTD · Company No. 17598000 · 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom · support@similarclub.online · https://similarclub.online
 

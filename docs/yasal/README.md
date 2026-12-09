@@ -2,12 +2,12 @@
 
 Sahiplerin gönderdiği paket (`SimilarClub_Legal_Center_v1_TR_EN.zip`; aynı metinler tek dosyada `.md` olarak da geldi,
 içerik birebir aynı). 14 belge, Türkçe ve İngilizce. **Paketin kendi notu: "Hukuki ve teknik inceleme taslağı —
-YAYIMLAMAYIN".** Her belgenin başında "Taslak, yayımlamayın" yazıyor ve doldurulmamış alanlar var (`[ONAY TARİHİ]`,
+YAYIMLAMAYIN".** Doldurulmamış alanlar var (`[ONAY TARİHİ]`,
 `[TEKNİK ENVANTER]`, `[SAĞLAYICI/ALICI LİSTESİ…]`, `[SAKLAMA SÜRELERİ…]`, `[EK A]`, `[EK B]` …).
 
 **Sahiplerin kararı:** 26 Kasım 2026'da taslak haliyle yayınlandı; 27 Kasım 2026'da taslak notu da kaldırıldı.
-Sayfalarda durum satırı yalnız "Sürüm 1.0" (İngilizcesi "Version 1.0"): "Taslak, yayımlamayın" ve boş yürürlük tarihi
-(`[ONAY TARİHİ]`) okuyucuya gösterilmez (`siteye-aktar.py`, `HIDDEN_STATUS`). Metnin içindeki boş alanlar olduğu gibi
+9 Aralık 2026: taslak ibaresi kaynak `.md` dosyalarından da silindi. Sayfalarda durum satırı yalnız "Sürüm 1.0"
+(İngilizcesi "Version 1.0"): boş yürürlük tarihi (`[ONAY TARİHİ]`) okuyucuya gösterilmez (`siteye-aktar.py`, `HIDDEN_STATUS`). Metnin içindeki boş alanlar olduğu gibi
 durur. Avukat onaylayıp alanları ve yürürlük tarihini doldurunca `.md` dosyaları güncellenir, sayfalar yeniden üretilir
 ve "Yürürlük" kendiliğinden yeniden görünür.
 

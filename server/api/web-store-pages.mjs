@@ -175,7 +175,6 @@ const T = {
     seller: 'Satıcı',
     ledger: 'Hesap hareketi',
     receiptNote: 'Bu belge SimilarClub hesabına yapılan jeton yüklemesinin dökümüdür; fatura yerine geçmez.',
-    legalDraft: 'Bu metin taslaktır ve hukuki onay bekliyor.',
     legalVersion: 'Sürüm {v}',
     legal_kosullar: 'Koşullar',
     'legal_on-bilgilendirme': 'Ön bilgilendirme',
@@ -303,7 +302,6 @@ const T = {
     seller: 'Seller',
     ledger: 'Account entry',
     receiptNote: 'This document lists a coin top-up to a SimilarClub account; it is not an invoice.',
-    legalDraft: 'This text is a draft awaiting legal approval.',
     legalVersion: 'Version {v}',
     legal_kosullar: 'Terms',
     'legal_on-bilgilendirme': 'Pre-contract information',
@@ -801,7 +799,6 @@ function legalView(ctx, key) {
   <a class="back" href="/store">${t('backToStore')}</a>
   <article class="legal">
     <h1 class="page-title">${doc.title}</h1>
-    ${ctx.s.legal.approved ? '' : html`<p class="notice">${t('legalDraft')}</p>`}
     <p class="muted small">${t('legalVersion', { v: ctx.s.legal.version })}</p>
     ${doc.sections.map((s) => html`<section><h2>${s.h}</h2>${s.p.map((p) => html`<p>${p}</p>`)}</section>`)}
   </article>
