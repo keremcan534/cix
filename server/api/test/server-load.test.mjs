@@ -77,5 +77,37 @@ describe('Sunucu kapasitesi: makinenin kendi ölçümü', () => {
 
   test('panel bu sayfayı okuyabilir', () => {
     assert.ok(PANEL_ROUTES.has('GET /api/admin/capacity'));
+    assert.ok(PANEL_ROUTES.has('GET /api/admin/live-now'));
+  });
+
+  test('Canlı: bağlı kişi, oda, ses, süren aramalar ve makine; yalnızca yönetici', async () => {
+    const admin = await signUp('Canlı Yönetici');
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
+    const a = await signUp('Arayan');
+    const b = await signUp('Aranan');
+    assert.equal((await call('GET', '/api/admin/live-now', undefined, a.session))[0], 403);
+    // An hour-old session doesn't count as on; two people in one room, a video call going on, a voice call that ended.
+    await h.sql.query("UPDATE sessions SET last_seen_at = now() - interval '1 hour' WHERE user_id = $1", [b.user.id]);
+    await h.sql.query("INSERT INTO room_presence (room, identity) VALUES ('oda-canli-1', $1), ('oda-canli-1', $2), ('call-9', $1)", [a.user.id, b.user.id]);
+    await h.sql.query(
+      `INSERT INTO calls (kind, mode, caller, callee, status, ref, started_at) VALUES ('call', 'video', $1, $2, 'live', 'canli-v', now()), ('call', 'voice', $1, $2, 'ended', 'canli-s', now())`,
+      [a.user.id, b.user.id],
+    );
+    let j;
+    for (let i = 0; i < 40; i += 1) {
+      [, j] = await call('GET', '/api/admin/live-now', undefined, admin.session);
+      if (j.server.cpu !== null) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const [online] = (await h.sql.query("SELECT count(DISTINCT user_id)::int AS n FROM sessions WHERE scope = 'full' AND last_seen_at > now() - interval '10 minutes'")).rows.map((x) => x.n);
+    assert.equal(j.online, online);
+    assert.ok(j.online >= 2, 'yönetici ve arayan bağlı');
+    assert.deepEqual([j.voiceSource, j.rooms, j.voice, j.calls.video, j.calls.voice], ['presence', 1, 2, 1, 0]);
+    assert.ok(Math.abs(j.server.cpu - 25) < 0.5, `cpu ${j.server.cpu}`);
+    assert.equal(j.server.mem, 25);
+    assert.equal(j.server.memGb, 24);
+    assert.ok(j.server.disk === null || (j.server.disk.pct >= 0 && j.server.disk.pct <= 100));
+    await h.sql.query("DELETE FROM room_presence WHERE room IN ('oda-canli-1', 'call-9')");
+    await h.sql.query("DELETE FROM calls WHERE ref IN ('canli-v', 'canli-s')");
   });
 });

@@ -94,7 +94,72 @@ export function stopServerLoad() {
 const mbps = (bytes, seconds) => Math.round(((Number(bytes) * 8) / seconds / 1e6) * 100) / 100;
 const round = (x, d = 1) => Math.round(Number(x) * 10 ** d) / 10 ** d;
 
+/** The disk the server's data is on: how full, in GB. null where the platform can't tell. */
+function diskUse(dir = env.DATA_DIR || '/') {
+  try {
+    const st = fs.statfsSync(dir);
+    const total = st.blocks * st.bsize;
+    const free = st.bavail * st.bsize;
+    return total > 0 ? { pct: round(((total - free) / total) * 100), usedGb: round((total - free) / 1024 ** 3), totalGb: round(total / 1024 ** 3) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Seconds a session counts as "on" after it was last used: sessions are touched at most every 5 minutes (core.mjs auth). */
+const ONLINE_MINUTES = 10;
+
 export const serverLoadRoutes = {
+  /**
+   * Right now, for the panel's Ana sayfa (its "Canlı" card, refreshed every 30 s): accounts using the app in the last
+   * ONLINE_MINUTES, rooms with people in them and the people in voice (LiveKit's own count, else the rooms' presence
+   * rows), one-to-one calls going on (voice and video), and the machine (the last minute's sample, the disk now).
+   */
+  async 'GET /api/admin/live-now'(req) {
+    const u = await auth(req);
+    if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
+    const online = (
+      await db.query(`SELECT count(DISTINCT user_id)::int AS n FROM sessions WHERE scope = 'full' AND last_seen_at > now() - make_interval(mins => $1)`, [ONLINE_MINUTES])
+    ).rows[0].n;
+    const counts = await voiceCounts().catch(() => null);
+    let rooms = 0;
+    let voice = 0;
+    let source = 'livekit';
+    if (counts) {
+      for (const [name, n] of counts) {
+        if (!String(name).startsWith('oda-') || !(n > 0)) continue;
+        rooms += 1;
+        voice += n;
+      }
+    } else {
+      source = 'presence';
+      const r = (await db.query("SELECT count(*)::int AS n, count(DISTINCT room)::int AS rooms FROM room_presence WHERE room LIKE 'oda-%'")).rows[0];
+      voice = r.n;
+      rooms = r.rooms;
+    }
+    const speakers = (await db.query("SELECT count(*)::int AS n FROM voice_tracks WHERE room LIKE 'oda-%'")).rows[0].n;
+    const calls = (await db.query("SELECT count(*) FILTER (WHERE mode = 'voice')::int AS voice, count(*) FILTER (WHERE mode = 'video')::int AS video FROM calls WHERE status = 'live'")).rows[0];
+    const load = (await db.query("SELECT * FROM server_load WHERE at > now() - interval '5 minutes' ORDER BY at DESC LIMIT 1")).rows[0] ?? null;
+    return {
+      at: new Date().toISOString(),
+      onlineMinutes: ONLINE_MINUTES,
+      online,
+      rooms,
+      voice,
+      speakers,
+      voiceSource: source,
+      calls: { voice: calls.voice, video: calls.video },
+      server: {
+        cores: load?.cores ?? (os.cpus().length || 1),
+        memGb: round(load?.mem_gb ?? os.totalmem() / 1024 ** 3),
+        cpu: load ? round(load.cpu) : null,
+        mem: load ? round(load.mem) : null,
+        sampledAt: load?.at ?? null,
+        disk: diskUse(),
+      },
+    };
+  },
+
   /**
    * The machine and its load for the panel's capacity page: the machine, the last minute, the last day's peaks, this
    * month's traffic out (Oracle's free 10 TB), and the last 7 days hour by hour. `measuring` false: nothing recorded
