@@ -104,7 +104,8 @@ describe('Web mağazası: sipariş ve ödeme', () => {
     const [, view] = await h.call('GET', '/api/admin/store/settings', null, admin.session);
     assert.deepEqual(
       view.providers.map((x) => [x.name, x.usable, x.sandbox]),
-      [['mock', true, true]],
+      // Stripe is there too, but without its keys it can't take payments.
+      [['mock', true, true], ['stripe', false, false]],
     );
     const [s2, j2] = await h.call('POST', '/api/admin/store/settings', { changes: { enabled: true }, reason: 'Test', baseV: view.v }, admin.session);
     assert.deepEqual([s2, j2.code], [409, 'confirm_required']);

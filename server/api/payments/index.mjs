@@ -14,10 +14,11 @@ import { env } from '../core.mjs';
 import { PLAY_MONEY } from '../wallet.mjs';
 import { assertProvider, blockedReason } from './provider.mjs';
 import { mockProvider } from './mock.mjs';
+import { stripeProvider } from './stripe.mjs';
 
 const MOCK = PLAY_MONEY && env.STORE_MOCK !== '0';
 /** The providers of this server, by name. */
-export const PROVIDERS = new Map([...(MOCK ? [mockProvider] : [])].map((p) => [assertProvider(p).name, p]));
+export const PROVIDERS = new Map([...(MOCK ? [mockProvider] : []), stripeProvider].map((p) => [assertProvider(p).name, p]));
 const APPROVED = new Set(
   String(env.STORE_PROVIDERS_APPROVED ?? '')
     .split(',')

@@ -47,7 +47,11 @@ describe('Gerçek para sunucusu: test sağlayıcısı yok', () => {
     admin = await h.account('Sahip', 'admin');
     const [st, view] = await h.call('GET', '/api/admin/store/settings', null, admin.session);
     assert.equal(st, 200, view.error);
-    assert.deepEqual(view.providers, []);
+    // No mock here; Stripe is listed but takes nothing without its keys (and a live key also needs the owners' approval).
+    assert.deepEqual(
+      view.providers.map((x) => [x.name, x.usable, x.blockedWhy]),
+      [['stripe', false, 'not_configured']],
+    );
     assert.equal(view.server.playMoney, false);
     assert.deepEqual([view.store.open, view.store.reason], [false, 'disabled']);
     const [s2, j2] = await h.call('POST', '/api/admin/store/settings', { changes: { enabled: true }, reason: 'Açılış denemesi', baseV: view.v, confirm: true }, admin.session);

@@ -68,8 +68,8 @@ kontrolü, tekrar koruması, limitler ve risk `web-store.mjs`'tedir ve her sağl
   bir sayfa yazılır (`web-store-pages.mjs`, güvenlik testleriyle). Bildirim (`merchant_oid`, `status`, `total_amount`,
   `hash`) HMAC-SHA256 ile doğrulanır ve cevabı düz `OK` olmalıdır: bildirim ucu bugün JSON döner, bu sağlayıcı için
   küçük bir uyarlama gerekir.
-- **Stripe:** Checkout Session (barındırılan sayfa), bildirim `Stripe-Signature` (`t=…,v1=…`) ve 5 dakikalık tolerans;
-  `payment_intent` ödeme no olarak.
+- **Stripe:** bağlandı (`server/api/payments/stripe.mjs`). Kurulum, anahtarlar ve Stripe'ın uygunluk şartları:
+  [`STRIPE.md`](STRIPE.md).
 
 Bunlar başlangıç notlarıdır; her kuruluşun güncel belgesine göre yazılır ve kuruluşun test ortamında denenir.
 
