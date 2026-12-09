@@ -1,6 +1,6 @@
 # SimilarClub — Çocuk Güvenliği ve CSAE Politikası
 
-**Sürüm 1.0 • Taslak, yayımlamayın • Yürürlük: [ONAY TARİHİ]**
+**Sürüm 1.0 • Yürürlük: [ONAY TARİHİ]**
 
 SIMILARCLUB LTD · Company No. 17598000 · 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom · support@similarclub.online · https://similarclub.online
 

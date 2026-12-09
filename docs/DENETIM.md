@@ -556,7 +556,7 @@ Uygulamadan bağımsız web jeton mağazası ([`WEB_MAGAZA.md`](WEB_MAGAZA.md));
 Onay bekleyenlerin tam listesi: [`WEB_MAGAZA_YAYIN.md`](WEB_MAGAZA_YAYIN.md) › Onay bekleyenler.
 
 - **Ödeme kuruluşu ve hukuk (siz + avukat):** kuruluşun dijital ürün satışını yazılı onaylaması, mesafeli satış ve
-  cayma metinleri, şirket bilgileri, ETBİS, e-Arşiv fatura, KDV. Yasal sayfalar onaylanana kadar "taslak" der.
+  cayma metinleri, şirket bilgileri, ETBİS, e-Arşiv fatura, KDV. Sayfalarda "taslak" uyarısı yok (sahiplerin kararı, 9 Aralık 2026); metinler avukat onayından geçmedi.
 - **Google Play ve App Store:** uygulamadan web mağazasına bağlantı yok, panelden de açılamaz (`app/tests/web-store-link.test.ts`).
   Uygulamada "web'de daha ucuz" gibi bir söz de geçmemeli: iki mağaza da uygulama dışı ödemeye yönlendirmeyi yasaklıyor.
 - **Para:** web jetonu ters ibrazla (chargeback) aylar sonra geri istenebilir; bu jetonla gelen elmas `LOCK_DAYS_WEB`

@@ -237,16 +237,14 @@ describe('Web mağazası sayfaları', () => {
     assert.ok(hist.text.includes(`/store/order/${o.order.no}`));
   });
 
-  test('yasal sayfalar: hepsi açılır, avukat onayına kadar taslak olduğunu söyler', async () => {
+  test('yasal sayfalar: hepsi açılır, taslak uyarısı yok', async () => {
     for (const k of LEGAL_ORDER) {
       for (const lang of ['tr', 'en']) {
         const r = await page(`/store/legal/${k}?lang=${lang}`);
         assert.equal(r.status, 200, `${k} ${lang}`);
-        assert.match(r.text, /<p class="notice">/, `${k} ${lang} taslak uyarısı`);
+        assert.doesNotMatch(r.text, /<p class="notice">|taslak|draft/i, `${k} ${lang} taslak uyarısı`);
         strictHtml(r.text, k);
       }
     }
-    await setStore(h, admin, { legal: { approved: true } });
-    assert.doesNotMatch((await page(`/store/legal/${LEGAL_ORDER[0]}`)).text, /<p class="notice">/);
   });
 });

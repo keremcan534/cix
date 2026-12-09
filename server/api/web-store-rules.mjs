@@ -62,7 +62,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     bankNoteEn: '',
   }),
   // Legal pages (web-store-legal.mjs): their version (an order keeps the one accepted) and whether a lawyer approved
-  // them; until then each page says it is a draft.
+  // them (a record only: the pages show no draft notice, the owners' choice of 9 Dec 2026).
   legal: Object.freeze({ version: '2026-12-08', approved: false }),
 });
 

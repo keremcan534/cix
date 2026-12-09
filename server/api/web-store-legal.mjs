@@ -1,5 +1,5 @@
-// The web store's legal pages (web-store-pages.mjs, /store/legal/<page>): drafts the owners' lawyer must read and
-// approve (store settings legal.approved; until then every page says it is a draft). The company's details come from
+// The web store's legal pages (web-store-pages.mjs, /store/legal/<page>). The owners chose to show them without a
+// draft notice (9 Dec 2026); store settings legal.approved only records that their lawyer approved them. The company's details come from
 // the store settings (Coins Bank › Ayarlar › Şirket): an empty one shows as a gap to fill, never as made-up data.
 // A change of substance needs a new legal.version, so new orders ask for the consent again (web-store.mjs).
 //
