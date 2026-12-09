@@ -9,6 +9,18 @@ import { CONTACT_MESSAGE, checkText } from './contact-filter.mjs';
 import { shownGender, womanDay } from './woman-rule.mjs';
 
 export const env = process.env;
+// The Google Play service account key (purchases, VIP, refunds read GOOGLE_SERVICE_ACCOUNT, its JSON). server.yml
+// writes it from the GOOGLE_SERVICE_ACCOUNT secret base64-encoded (one line, no quotes) as GOOGLE_SERVICE_ACCOUNT_B64,
+// like the Firebase key; a key given as plain JSON wins.
+if (!String(env.GOOGLE_SERVICE_ACCOUNT ?? '').trim() && String(env.GOOGLE_SERVICE_ACCOUNT_B64 ?? '').trim()) {
+  const json = Buffer.from(env.GOOGLE_SERVICE_ACCOUNT_B64.trim(), 'base64').toString('utf8');
+  try {
+    if (JSON.parse(json).client_email) env.GOOGLE_SERVICE_ACCOUNT = json;
+    else throw new Error('no client_email');
+  } catch {
+    console.error('GOOGLE_SERVICE_ACCOUNT_B64 is not a service account key: Google Play payments stay off');
+  }
+}
 
 /** Milliseconds from the environment: a whole number ≥ 0 (0 turns the limit off), else the default. */
 const msOf = (v, fallback) => (v !== undefined && v !== '' && Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fallback);

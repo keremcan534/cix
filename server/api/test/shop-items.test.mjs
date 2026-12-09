@@ -21,7 +21,7 @@ import { bucketEnv, png, standInBucket } from './stand-in-bucket.mjs';
 
 const PORT = 26000 + (process.pid % 900);
 standInBucket(PORT);
-const h = startApi({ ...bucketEnv(PORT), SHOP_ITEMS_POLL_MS: '200' });
+const h = startApi({ ...bucketEnv(PORT), SHOP_ITEMS_POLL_MS: '200', SHOP_HELD_MS: '200' });
 const { call } = h;
 const ok = async (p, what = 'istek') => {
   const [st, j] = await p;
@@ -276,6 +276,29 @@ describe('Yönetim › Mağaza', () => {
     assert.ok(mine.includes('fr-ocean'), 'sahibinde kalır');
     await refused(post('/delete', { id: 'fr-ocean' }), 400, /silinmez/);
     await ok(post('/reset', { id: 'fr-ocean', fields: ['enabled'] }), 'yeniden aç');
+  });
+
+  test('satıştan kaldırılan panel eşyası telefonlara yalnız sahibi varken gider', async () => {
+    await freshAdmin();
+    const f = (await ok(post('', { kind: 'frame', name: `Kapalı ${rnd().slice(0, 6)}`, price: 300, days: 30, art: await frameArt() }), 'çerçeve ekle')).item;
+    assert.ok(await inCatalog(f.id), 'satıştayken gider');
+    await ok(post('/update', { id: f.id, enabled: false }), 'kapat');
+    assert.equal(await inCatalog(f.id), undefined, 'kimsede yokken gitmez');
+    await ok(post('/update', { id: f.id, soon: true }), 'yakında');
+    assert.equal((await inCatalog(f.id))?.soon, true, 'yakında olan gider');
+    await ok(post('/update', { id: f.id, soon: false }), 'yakında değil');
+    assert.equal(await inCatalog(f.id), undefined);
+    const v0 = (await catalog('')).v;
+    const bob = await h.signUp('Sahip');
+    await ok(call('POST', '/api/admin/economy/grant', { userId: bob.user.id, sku: f.id, reason: 'Ödül', ref: `g-${rnd()}` }, admin.session), 'personel verir');
+    await sleep(700);
+    const listed = await inCatalog(f.id);
+    assert.equal(listed?.off, true, 'sahibi varken kapalı olarak gider');
+    assert.notEqual((await catalog('')).v, v0, 'telefon kataloğu yeniden okur');
+    // Nobody has it any more (taken back here; one run out reads the same): off the phones again.
+    await h.sql.query("UPDATE entitlements SET revoked_at = now(), revoked_why = 'destek' WHERE sku = $1", [f.id]);
+    await sleep(700);
+    assert.equal(await inCatalog(f.id), undefined, 'kimsede kalmayınca gitmez');
   });
 
   test('yeni çerçeve: saydam kare PNG, fotoğraf alanı; satılır, takılır, başkaları görür; sahibi varken silinmez', async () => {

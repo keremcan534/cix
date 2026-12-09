@@ -84,7 +84,7 @@ const groups = (list) => list.map(([name, from, to]) => ({ from, to, name }));
 const perk = (key, from = 1) => ({ key, from, on: true });
 const OFF = Object.freeze({ on: false, idleDays: 30, drop: 1, everyDays: 30, floor: 0 });
 /** The app's strike-through "was" prices (app data/status.ts VIP_PLANS); 0 shows none. */
-const WAS = { 7: 299, 30: 1199, 90: 3599 };
+const WAS = { 7: 300, 30: 1199, 90: 3599 };
 const LABEL = { 7: '7 Gün', 30: '1 Ay', 90: '3 Ay' };
 
 /** A price rounded to a round number of coins (100s; 1000s from 100.000). */

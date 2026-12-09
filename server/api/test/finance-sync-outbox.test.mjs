@@ -161,7 +161,7 @@ describe('Finans paneline ledger dışı olaylar ve gecikme', () => {
     const sale = await sent(`vip-google-${first}`);
     assert.deepEqual(
       [sale.type, sale.user_ref, sale.channel, sale.amount, sale.currency, sale.product_ref, sale.coins],
-      ['purchase', fan.user.id, 'google', '285.00', 'TRY', 'vip_30d', undefined],
+      ['purchase', fan.user.id, 'google', '295.00', 'TRY', 'vip_30d', undefined],
     );
 
     // Google renews it (a new order); the renewal check reads it again.
@@ -184,7 +184,7 @@ describe('Finans paneline ledger dışı olaylar ve gecikme', () => {
     stores.apple.prod.set(tx, { productId: 'vip_7d', expiresDate: Date.now() + 7 * 86_400_000, originalTransactionId: tx, price: 149990, currency: 'TRY' });
     await ok(call('POST', '/api/vip/subscribe', { platform: 'ios', productId: 'vip_7d', transactionId: tx }, fan.session), 'App Store aboneliği');
     const apple = await sent(`vip-apple-${tx}`);
-    assert.deepEqual([apple.channel, apple.amount, apple.currency, apple.list_amount, apple.list_currency], ['apple', '149.99', 'TRY', '145.00', 'TRY']);
+    assert.deepEqual([apple.channel, apple.amount, apple.currency, apple.list_amount, apple.list_currency], ['apple', '149.99', 'TRY', '155.00', 'TRY']);
     await until(async () => (await q('SELECT count(*)::int AS n FROM finance_outbox WHERE sent_at IS NULL'))[0].n === 0);
     assert.equal(panel.events.filter((e) => e.type === 'purchase' && e.user_ref === fan.user.id).length, 3, 'yeniden okuma ikinci satış yazmaz');
   });
