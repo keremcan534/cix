@@ -128,6 +128,7 @@ import { myDataRoutes } from './my-data.mjs';
 import { spendLimitRoutes } from './spend-limit.mjs';
 import { teamRoutes } from './team.mjs';
 import { bannerRoutes } from './banners.mjs';
+import { calendarRoutes, startCalendar, stopCalendar } from './calendar.mjs';
 import { introRoutes } from './intro-screens.mjs';
 import { TEST_ADMIN } from './test-admin.mjs';
 import { djLiveRoutes } from './dj-live.mjs';
@@ -446,6 +447,7 @@ const routes = {
   ...momentRoutes,
   ...teamRoutes,
   ...bannerRoutes,
+  ...calendarRoutes,
   ...introRoutes,
   ...musicRoutes,
   ...danceRoutes,
@@ -681,6 +683,7 @@ function shutdown(signal) {
   stopGuardSweep();
   stopServerLoad();
   stopShopItems();
+  stopCalendar();
   stopRoomBgs();
   stopMarkKinds();
   stopBondLooks();
@@ -762,6 +765,8 @@ startStoreJobs();
 startGuardSweep();
 startServerLoad();
 startShopItems();
+// Takvim ve Özel Günler: burç sezonları and special days, their items sold only in season (calendar.mjs).
+startCalendar();
 startRoomBgs();
 // Çarşı: the owners' moves (Çerçeveler › Ses Halkası to Ses halkası), once (shop-items.mjs).
 ownerShopMoves().catch((e) => console.error('shop owner moves', String(e?.message ?? e).slice(0, 200)));

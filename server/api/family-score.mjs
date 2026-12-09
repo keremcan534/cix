@@ -13,7 +13,7 @@
 //   POST /api/admin/families/score/reverse { event, reason } → { ok }                     (admin)
 //   GET  /api/admin/families/tasks                       → { tasks }                      (admin)
 //   POST /api/admin/families/tasks { id, name, … }       → { task }                       (admin: add or change)
-import { HttpError, PLAN_PER_CALL, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
 import { panelDetail } from './panel.mjs';
 import { isHeld } from './family-guard.mjs';
 import { ACTIVITY, GIFT_UNIT_COINS, ROOM_UNIT_MIN, VOICE_UNIT_SEC, activityOf, levelOfXp, memberLevelOf } from './family-rules.mjs';
@@ -298,6 +298,72 @@ export async function growthSweep() {
       WHERE family_stats.family_id = x.family_id AND family_stats.activity IS DISTINCT FROM x.a`,
     [g.activity.high, g.activity.low],
   );
+  // Seviye düşüşü: looked at about once an hour.
+  if (Date.now() - decayAt >= DECAY_EVERY_MS) {
+    decayAt = Date.now();
+    await decaySweep();
+  }
+}
+
+// --- Seviye düşüşü (owners, 8 Dec 2026) ------------------------------------------------------------------------------
+
+/** How often the drop is looked at (the minute's count calls it; once an hour is enough for days). Tests: 0. */
+const DECAY_EVERY_MS = Number(env.FAMILY_DECAY_EVERY_MS ?? 3_600_000);
+let decayAt = 0;
+const DAY_MS = 86_400_000;
+
+/**
+ * A family that earned no experience for Canlı ayarlar' days (family_decay_days) loses family_decay_levels levels: its
+ * experience goes down to the new level's floor, never below Lv.1, written as a score event (metric 'decay') staff can
+ * take back. The days count from its last experience gain, its last drop or the transition, whichever is latest. Aile
+ * Asistanı warns family_decay_warn_days before (once per quiet stretch) and says when it happened. Off unless both the
+ * new levels and the drop are on. Nobody is put out of the family: a family over its capacity only stops taking members.
+ */
+export async function decaySweep(now = Date.now()) {
+  const g = growth();
+  if (!g.on || !g.decay.on) return;
+  const { days, levels: drop, warnDays } = g.decay;
+  const warnAt = Math.max(0, days - warnDays);
+  const rows = (
+    await db.query(
+      `SELECT f.id, f.xp, GREATEST(f.xp_seeded_at,
+              (SELECT e.created_at FROM family_score_events e WHERE e.family_id = f.id AND e.axp > 0 AND e.reversed_at IS NULL AND e.held_at IS NULL ORDER BY e.id DESC LIMIT 1),
+              (SELECT e.created_at FROM family_score_events e WHERE e.family_id = f.id AND e.metric = 'decay' AND e.reversed_at IS NULL ORDER BY e.id DESC LIMIT 1)) AS since
+         FROM families f WHERE f.closed_at IS NULL AND f.xp_seeded_at IS NOT NULL AND f.xp > 0`,
+    )
+  ).rows;
+  const { assistantSay } = await import('./family-assistant.mjs');
+  for (const r of rows) {
+    const quiet = now - new Date(r.since).getTime();
+    const level = levelOfXp(g.levels, Number(r.xp)).level;
+    if (level <= 1 || quiet < warnAt * DAY_MS) continue;
+    const target = Math.max(1, level - drop);
+    try {
+      if (quiet >= days * DAY_MS) {
+        await tx(async (c) => {
+          const f = (await c.query('SELECT xp FROM families WHERE id = $1 AND closed_at IS NULL FOR UPDATE', [r.id])).rows[0];
+          if (!f) return;
+          const at = levelOfXp(g.levels, Number(f.xp)).level;
+          if (at <= 1) return;
+          const to = Math.max(1, at - drop);
+          const delta = g.levels[to - 1].xp - Number(f.xp);
+          if (delta >= 0) return;
+          const day = dayKey((await c.query(`SELECT ${TODAY} AS d`)).rows[0].d);
+          const id = await write(c, { fid: r.id, metric: 'decay', source: `decay:${day}`, axp: delta, reason: `Seviye düşüşü: ${days} gün aile deneyimi kazanılmadı (Lv.${at} → Lv.${to})` });
+          if (id) await assistantSay(c, r.id, 'decay', { gün: days, seviye: to }, { push: true });
+        });
+      } else if (warnDays > 0) {
+        await tx(async (c) => {
+          const told = await c.query("SELECT 1 FROM family_messages WHERE family_id = $1 AND about = 'decay_warn' AND created_at > $2 LIMIT 1", [r.id, r.since]);
+          if (told.rowCount) return;
+          const left = Math.max(1, Math.ceil((days * DAY_MS - quiet) / DAY_MS));
+          await assistantSay(c, r.id, 'decay_warn', { gün: Math.floor(quiet / DAY_MS), kalan: left, seviye: target }, { push: true });
+        });
+      }
+    } catch (e) {
+      console.error('family decay', r.id, String(e?.message ?? e).slice(0, 200));
+    }
+  }
 }
 
 // --- The task engine ---------------------------------------------------------------------------------------------
@@ -426,7 +492,7 @@ export const familyScoreRoutes = {
       events: r.rows.slice(0, 100).map((x) => ({
         id: String(x.id),
         metric: x.metric,
-        label: g.sources[x.metric]?.label ?? { seed: 'Geçiş: başlangıç deneyimi', staff: 'Yönetim düzeltmesi', task: 'Görev' }[x.metric] ?? x.metric,
+        label: g.sources[x.metric]?.label ?? { seed: 'Geçiş: başlangıç deneyimi', staff: 'Yönetim düzeltmesi', task: 'Görev', decay: 'Seviye düşüşü (puansızlık)' }[x.metric] ?? x.metric,
         person: person(x.name, x.public_no),
         akp: x.akp,
         axp: x.axp,

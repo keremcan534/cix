@@ -45,6 +45,7 @@
     "expo-splash-screen": "~58.0.11",
     "expo-status-bar": "~58.0.4",
     "expo-updates": "~58.0.20",
+    "expo-web-browser": "~58.1.0",
     "livekit-client": "^2.23.0",
     "lottie-react-native": "~7.5.0",
     "react": "19.3.0",

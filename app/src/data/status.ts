@@ -152,9 +152,9 @@ export const hasNobleRight = (tier: number, name: string) => {
 // `vip_<days>d` (server/api/catalog.mjs VIP_SUBS, which tests/server-catalog.test.ts keeps equal); a live build buys
 // it through the server (lib/live/vip).
 export const VIP_PLANS = [
-  { days: 7, tl: 145, was: 299, label: '7 Gün' },
-  { days: 30, tl: 285, was: 1_199, label: '1 Ay' },
-  { days: 90, tl: 599, was: 3_599, label: '3 Ay' },
+  { days: 7, tl: 155, was: 300, label: '7 Gün' },
+  { days: 30, tl: 295, was: 1_199, label: '1 Ay' },
+  { days: 90, tl: 619, was: 3_599, label: '3 Ay' },
 ].map((p) => ({ ...p, save: Math.floor((1 - p.tl / p.was) * 100) }));
 /**
  * Comparison table; `true` / `false` render as a check / cross. Only what the server gives a subscriber today

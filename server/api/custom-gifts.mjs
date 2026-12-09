@@ -57,6 +57,7 @@ import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 
 import { artUrl } from './art.mjs';
+import { seasonOf, seasonalOff } from './calendar.mjs';
 import { BOND_GIFTS, GIFTS, GIFTS_PAUSED, GIFTS_SOON } from './catalog.mjs';
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { FX_PATH, giftClip, mp4Duration } from './fx.mjs';
@@ -334,10 +335,15 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
     // Yakında (an admin's gift too): a phone that draws it (?soon=1) gets it greyed; an older one, which would offer
     // it, doesn't get it.
     if (g.soon && !soon) continue;
+    // A seasonal gift out of its season (calendar.mjs): off every phone's shelf, older ones too.
+    if (seasonalOff('gift', g.id)) continue;
+    // Sezonluk: the event it waits or sells under (the app's Sezonluk shelf; an older app keeps it on its own shelf).
+    const season = seasonOf('gift', g.id);
+    const more = season ? { ...relOf, season } : relOf;
     if (g.builtin) {
       if (hidden.has(g.id) || (!family && BOND_GIFTS.has(g.id)) || (!app2 && g.price !== GIFTS.get(g.id).price)) continue;
-      out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: thumbUrl(g.icon) } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...relOf });
-    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: thumbUrl(g.icon), custom: true, ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...relOf });
+      out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: thumbUrl(g.icon) } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...more });
+    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: thumbUrl(g.icon), custom: true, ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...more });
   }
   return out;
 }
@@ -1425,7 +1431,9 @@ async function adminGifts(ids = null, { app = false } = {}) {
     );
     for (const x of s.rows) sent.set(x.gift_id, { count: Number(x.n), coins: Number(x.coins), days: 30 });
   }
-  return [...custom.map((x) => customView(x, sent)), ...appIds.map((id) => appView(id, rows.get(id), sent))].sort(byShelf);
+  // Sezonluk: a gift linked to a calendar event says which (the panel's Sezonluk page lists it, Hediyeler doesn't).
+  const placed = (v) => (seasonOf('gift', v.id) ? { ...v, season: seasonOf('gift', v.id) } : v);
+  return [...custom.map((x) => customView(x, sent)), ...appIds.map((id) => appView(id, rows.get(id), sent))].map(placed).sort(byShelf);
 }
 const oneGift = async (id) => (await adminGifts([id]))[0];
 

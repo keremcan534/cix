@@ -73,6 +73,7 @@ import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, sv
 import { FX_PATH } from './fx.mjs';
 import { keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, verifyUpload, writeStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
+import { seasonOf, seasonalOff } from './calendar.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
 
 const positive = (v, d) => {
@@ -219,7 +220,9 @@ export const SHOP_LIMITS = Object.freeze({
   sparkServePx: 512,
   sparkServeBytes: 512 * 1024,
   waveStyles: WAVE_STYLES,
-  itemsMax: 200,
+  // The panel's own items (built-in ones don't count). 200 until 8 Dec 2026, when the special days' 22 frames and 22
+  // bubbles came on top of the burç seasons' (owners' Sezonluk).
+  itemsMax: 10_000,
 });
 const OWN_ID = /^s[febwc][0-9]{1,9}$/;
 /** The app's seat colors as the shop's items: kept for good unless the panel gives them days, the default free. */
@@ -307,6 +310,8 @@ export async function refreshShopItems(q = db) {
   const r = await q.query('SELECT * FROM shop_items');
   const rev = r.rows.reduce((m, x) => Math.max(m, Number(x.rev)), 0);
   if (rev >= snap.rev) snap = { rev, rows: new Map(r.rows.map((x) => [x.id, rowOf(x)])) };
+  // An item just taken off the shelf: whether someone has it, before a phone reads the catalog.
+  await refreshHeld();
   return snap;
 }
 let timer = null;
@@ -320,6 +325,7 @@ export function startShopItems() {
     try {
       const r = await db.query('SELECT coalesce(max(rev), 0) AS rev FROM shop_items');
       if (Number(r.rows[0].rev) !== snap.rev) await refreshShopItems();
+      if (Date.now() - held.at >= HELD_MS) await refreshHeld();
     } catch (e) {
       console.error('shop items sync failed', String(e?.message ?? e).slice(0, 200));
     } finally {
@@ -328,13 +334,45 @@ export function startShopItems() {
   }, POLL_MS);
   timer.unref();
   kickMeasure();
+  refreshHeld().catch((e) => console.error('shop held read failed', String(e?.message ?? e).slice(0, 200)));
 }
 export function stopShopItems() {
   clearInterval(timer);
   timer = null;
 }
+// Owners, 8 Dec 2026: an item taken off the shelf goes to phones only while someone still has it (not run out) or a
+// level reward gives it (the VIP set: the VIP page shows what each level brings before anyone reaches it); one
+// nobody has isn't sent at all, so the catalog doesn't grow with every item ever made. `held` is which of those
+// items someone has now, read again every HELD_MS (a grant or an item running out shows within that); null until
+// first read, when every item goes as before.
+const HELD_MS = positive(env.SHOP_HELD_MS, 30_000);
+let held = { at: 0, skus: null, rev: 0 };
+/** The panel's own items off the shelf (builtin ones always go: the app has their pictures anyway). */
+const shelvedOf = (x) => !x.builtin && !x.enabled && !x.soon;
+export async function refreshHeld(q = db) {
+  const shelved = allShopItems().filter(shelvedOf).map((x) => x.sku);
+  const r = shelved.length
+    ? await q.query(
+        `SELECT DISTINCT e.sku FROM entitlements e
+          WHERE e.sku = ANY($1::text[]) AND e.revoked_at IS NULL AND e.starts_at <= now() AND (e.ends_at IS NULL OR e.ends_at > now())
+         UNION
+         SELECT DISTINCT s.color FROM room_seat_colors s WHERE s.color = ANY($1::text[]) AND (s.ends_at IS NULL OR s.ends_at > now())
+         UNION
+         SELECT DISTINCT l.sku FROM level_rewards l WHERE l.sku = ANY($1::text[]) AND l.deleted_at IS NULL`,
+        [shelved],
+      )
+    : { rows: [] };
+  const skus = new Set(r.rows.map((x) => x.sku));
+  // Its part of the version comes from the set itself, so every process says the same (a phone reads the catalog
+  // again whenever the version differs from its own).
+  const rev = skus.size ? parseInt(crypto.createHash('sha256').update([...skus].sort().join(',')).digest('hex').slice(0, 5), 16) + 1 : 0;
+  held = { at: Date.now(), skus, rev };
+  return skus;
+}
+/** Whether a phone gets the item: on the shelf, coming soon, the app's own, or off the shelf but someone has it. */
+const sent = (x) => !shelvedOf(x) || !held.skus || held.skus.has(x.sku);
 /** Added to the catalog's and /api/config's version: grows with every change a phone should see. */
-export const shopItemsRev = () => snap.rev;
+export const shopItemsRev = () => snap.rev + held.rev;
 // An entry effect's video is made by the gifts' converter (one job at a time for both).
 addVideoTable({ table: 'shop_items', rev: 'shop_item_rev', what: 'shop', refresh: () => refreshShopItems() });
 
@@ -457,7 +495,7 @@ function lookOut(x) {
  */
 export function shopCatalog(s, { free = false } = {}) {
   return {
-    items: allShopItems().map((x) => {
+    items: allShopItems().filter(sent).map((x) => {
       const plans = x.days ? plansNow(x, s).filter((p) => free || p.price > 0) : [];
       // A free one for an app that would drop it: drawn on whoever has it, not sold there.
       const oldFree = !free && x.price === 0 && x.sku !== SEAT_DEFAULT;
@@ -472,9 +510,12 @@ export function shopCatalog(s, { free = false } = {}) {
         // Its own from the panel, else the automatic 7 and 15 days of a 30-day item (Çarşı süre paketleri).
         ...(plans.length ? { plans } : {}),
         ...(x.builtin ? { builtin: true } : {}),
-        ...(x.enabled && !oldFree ? {} : { off: true }),
+        // A seasonal item out of its season (calendar.mjs) too: drawn on whoever has it, not sold.
+        ...(x.enabled && !oldFree && !seasonalOff('shop', x.sku) ? {} : { off: true }),
         // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
         ...(x.soon ? { soon: true } : {}),
+        // Sezonluk: the event it waits or sells under; the app shows it in Mağaza › Sezonluk (an older app in its kind).
+        ...(seasonOf('shop', x.sku) ? { season: seasonOf('shop', x.sku) } : {}),
         ...(x.kind === 'frame' && x.art
           ? {
               art: {
@@ -498,7 +539,7 @@ export function shopCatalog(s, { free = false } = {}) {
 /** GET /api/catalog `fx`: the admins' entry effects' videos (taken off the shelf too: whoever has one still plays it). */
 export const shopFx = () =>
   allShopItems()
-    .filter((x) => !x.builtin && x.kind === 'entry' && x.video)
+    .filter((x) => !x.builtin && x.kind === 'entry' && x.video && sent(x))
     .map((x) => ({ kind: 'entry', id: x.sku, url: fxUrl(x.sku, x.video.v), bytes: x.video.bytes, ms: x.video.ms }));
 /** GET or HEAD /api/fx/s/<id>.mp4: an admin's entry effect's stacked video from the storage. */
 export async function sendShopFx(req, res, name) {
@@ -1155,11 +1196,13 @@ function itemView(x, owned) {
 }
 async function adminItems() {
   const owned = await owners();
-  return allShopItems().map((x) => itemView(x, owned));
+  return allShopItems().map((x) => placed(x, itemView(x, owned)));
 }
+/** Sezonluk: an item linked to a calendar event says which (the panel's Sezonluk page lists it, Mağaza doesn't). */
+const placed = (x, v) => (seasonOf('shop', x.sku) ? { ...v, season: seasonOf('shop', x.sku) } : v);
 const oneItem = async (id) => {
   const x = itemOf(id);
-  return x ? itemView(x, await owners([id])) : null;
+  return x ? placed(x, itemView(x, await owners([id]))) : null;
 };
 /** The place before every item of `kind` (a new one goes first). */
 const firstSort = (kind) => Math.min(1, ...allShopItems().filter((x) => x.kind === kind).map((x) => x.sort)) - 1;

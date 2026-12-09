@@ -338,7 +338,7 @@ describe('Abonelik sekmesi', () => {
     assert.equal(saveText(0.5), null);
     assert.equal(saveText(NaN), null);
     // The app's own plans (no server) give the design's badges: computed from the prices, not written anywhere.
-    assert.deepEqual(subPlansOf(null).map((p) => saveText(p.save)), ['%51 daha uygun', '%76 daha uygun', '%83 daha uygun']);
+    assert.deepEqual(subPlansOf(null).map((p) => saveText(p.save)), ['%48 daha uygun', '%75 daha uygun', '%82 daha uygun']);
     assert.deepEqual(VIP_PLANS.map((p) => p.days), [7, 30, 90]);
   });
 
@@ -353,12 +353,12 @@ describe('Abonelik sekmesi', () => {
 
   test('plan kartını ekran okuyucu fiyatıyla okur; abonelik sözcükleri "VIP" değil "Abonelik"', () => {
     const [week, month] = subPlansOf(null);
-    assert.equal(planA11y(month), 'Abonelik 1 Ay, 285 TL, önceki fiyat 1.199 TL, %76 daha uygun');
-    assert.equal(planA11y(week), 'Abonelik 7 Gün, 145 TL, önceki fiyat 299 TL, %51 daha uygun');
+    assert.equal(planA11y(month), 'Abonelik 1 Ay, 295 TL, önceki fiyat 1.199 TL, %75 daha uygun');
+    assert.equal(planA11y(week), 'Abonelik 7 Gün, 155 TL, önceki fiyat 300 TL, %48 daha uygun');
     assert.equal(planA11y({ days: 30, label: 'Aylık', tl: 300, was: 0, save: 0 }), 'Abonelik Aylık, 300 TL');
     assert.equal(SUB_BUY_TITLE, 'Abonelik satın al');
     assert.equal(testBuyText(month), 'Abonelik 1 Ay · Test sürümü: ücretsiz, gerçek ödeme alınmaz. 30 gün eklensin mi?');
-    assert.equal(demoBuyText(month, 'Google Play'), 'Abonelik 1 Ay · 285 TL (Google Play). Onaylıyor musun?');
+    assert.equal(demoBuyText(month, 'Google Play'), 'Abonelik 1 Ay · 295 TL (Google Play). Onaylıyor musun?');
     for (const text of [SUB_BUY_TITLE, testBuyText(month), demoBuyText(month, 'Google Play'), planA11y(month), subStatusText(27) ?? '']) assert.ok(!/VIP/.test(text), text);
   });
 

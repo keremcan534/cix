@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 
 import * as api from '@/lib/api';
 import { message } from '@/lib/live';
+import { retryPendingInvite } from '@/lib/invite-pending';
 import { useSteady } from '@/lib/use-steady';
 import { parseCheck, parseVerifyState, verifyUrl, type VerifyCheck, type VerifyKind, type VerifyState } from '@/lib/verify-core';
 
@@ -36,6 +37,32 @@ export async function startVerify(kind: VerifyKind, version: string): Promise<{ 
   } catch (e) {
     if (e instanceof api.ApiError && e.status === 409 && (e.data as { code?: string }).code === 'consent_changed') return { url: null, check: null, consentChanged: true };
     throw e;
+  }
+}
+
+/** Where the provider's page sends the person back (server/api/verify.mjs VERIFY_CALLBACK). */
+const RETURN_URL = 'similarclub://kimlik-dogrulama';
+
+/**
+ * Opens the provider's page in a window over the app (Chrome Custom Tab / Safari view; expo-web-browser), which closes
+ * when the page sends the person back or with its X; resolves then. A build without the module: the phone's browser.
+ */
+export async function openVerifyPage(url: string): Promise<void> {
+  const { Linking } = await import('react-native');
+  let browser: typeof import('expo-web-browser') | null = null;
+  try {
+    browser = await import('expo-web-browser');
+  } catch {
+    browser = null;
+  }
+  if (!browser?.openAuthSessionAsync) {
+    await Linking.openURL(url);
+    return;
+  }
+  try {
+    await browser.openAuthSessionAsync(url, RETURN_URL, { showInRecents: true });
+  } catch {
+    await Linking.openURL(url);
   }
 }
 
@@ -74,6 +101,8 @@ export function useVerifyState(live: boolean, status: string | undefined, verifi
   // screen read the server (and asked the provider) in an endless loop while it was open.
   const show = useSteady((s: VerifyState | null) => {
     setState(s);
+    // Davet bağlantısı: an agency code kept for her face check joins as soon as the check counts.
+    if (s?.verified && !s.womanNeeded) retryPendingInvite();
     // My own badge on the Ben tab and my profile follows the server's answer; an unchanged one draws nothing again.
     if (!s || s.verified === badge.current) return;
     badge.current = s.verified;
@@ -137,5 +166,14 @@ export function useVerifyState(live: boolean, status: string | undefined, verifi
     opened.current = kind;
   }, []);
 
-  return { state, loaded, error, load, show, pageOpened };
+  /** The provider's page closed inside the app (its in-app window): asked for now, not on the next return to the front. */
+  const pageClosed = useCallback(
+    (kind: VerifyKind) => {
+      if (opened.current === kind) opened.current = null;
+      back(kind);
+    },
+    [back],
+  );
+
+  return { state, loaded, error, load, show, pageOpened, pageClosed };
 }

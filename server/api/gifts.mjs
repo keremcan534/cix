@@ -27,6 +27,7 @@
 // A gift sent in a server room is announced to the room's voice connection from here, after it is paid
 // (LiveKit SendData, so no phone can fake one); the phones draw only these, never a peer's own claim. A global gift
 // (global-gifts.mjs) is also told, once paid, to every room of the sender's country; the catalog marks it `global`.
+import { seasonalOff } from './calendar.mjs';
 import { checkRankGift } from './rank-privileges.mjs';
 import { assistantToLock, recordIncome } from './agency-lib.mjs';
 import { addBondCoins, bondCatalog, bondGiftOf, checkBondGift } from './bonds.mjs';
@@ -295,6 +296,9 @@ export const giftRoutes = {
       if (s.giftsHidden.has(gift.id)) throw new HttpError(400, 'Bu hediye artık yok');
       // Yakında (custom-gifts.mjs giftSoon): shown greyed to a newer app; an older one, which offers it, is told.
       if (giftSoon(gift.id)) throw new HttpError(409, `${gift.name} yakında açılacak`);
+      // A seasonal gift (calendar.mjs: a burç or a special day's) only in its season; after the ref check, so a retry of
+      // one sent just before the season closed gets its replay.
+      if (seasonalOff('gift', gift.id)) throw Object.assign(new HttpError(409, `${gift.name} dönemi dışında; dönemi gelince yeniden gönderilebilir`), { extra: { code: 'off_season' } });
       // Members-only (checkVipGift): after the ref check, so a retry of a gift that went through before the sender's VIP
       // level fell (or the gift's level rose) gets its replay, not a 403.
       checkVipGift(u, gift);

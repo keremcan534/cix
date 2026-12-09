@@ -28,6 +28,7 @@ import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES
 import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
 import { SUPPORT_AI_AMOUNTS } from './support-ai-rules.mjs';
 import { BIRTHDAY_AMOUNTS, BIRTHDAY_TEXTS } from './birthday-rules.mjs';
+import { CALENDAR_AMOUNTS } from './calendar-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'];
@@ -199,6 +200,8 @@ export function defaultsOf(e = process.env) {
     // Doğum günü (birthday-rules.mjs): off until the owners switch it on; the message as the owners asked.
     ...Object.fromEntries(Object.entries(BIRTHDAY_AMOUNTS).map(([k, x]) => [k, x.default])),
     ...Object.fromEntries(Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [k, x.default])),
+    // Takvim ve Özel Günler (calendar-rules.mjs): off until the owners open it.
+    ...Object.fromEntries(Object.entries(CALENDAR_AMOUNTS).map(([k, x]) => [k, x.default])),
   };
 }
 /**
@@ -599,7 +602,12 @@ const GROWTH_AMOUNTS = {
   family_chat_min_chars: { group: GROWTH, field: 'familyChatMinChars', label: 'Puan veren sohbet mesajı: en az harf', default: 3, bounds: { min: 1, max: 50, step: 1 }, unit: ' harf', help: 'Aile sohbetinde bundan kısa mesaj ve aynı kişinin bir önceki mesajını tekrar eden mesaj puan vermez.', text: (a, b) => `Puan veren mesaj en az ${a} → ${b} harf.` },
   family_newbie_akp: { group: GROWTH, field: 'familyNewbieAkp', label: 'Yeni üye ne zaman aktif sayılır', default: 50, bounds: { min: 1, max: 10_000, step: 1 }, unit: ' puan', help: 'Davetle ya da davet bağlantısıyla gelen üye, katıldığı ilk 14 günde ailede bu kadar katkı puanı toplayınca aktif sayılır ve onu getiren kişi "aktif yeni üye" puanını alır.', text: (a, b) => `Yeni üye ${a} → ${b} puanda aktif sayılır.` },
   family_active_high_pct: { group: GROWTH, field: 'familyActiveHighPct', label: 'Çok Aktif aile: aktif üye oranı', default: 60, bounds: { min: 1, max: 100, step: 1 }, unit: '%', help: 'Son 7 günde üyelerinin en az bu kadarı aktif olan aile Çok Aktif görünür.', text: (a, b) => `Çok Aktif sınırı %${a} → %${b}.` },
-  family_active_low_pct: { group: GROWTH, field: 'familyActiveLowPct', label: 'Aktif aile: aktif üye oranı', default: 30, bounds: { min: 1, max: 100, step: 1 }, unit: '%', help: 'Son 7 günde üyelerinin en az bu kadarı aktif olan aile Aktif görünür; altı Sakin, hiç aktif üyesi olmayan Hareketsiz. Hareketsizlik seviyeyi düşürmez.', text: (a, b) => `Aktif sınırı %${a} → %${b}.` },
+  family_active_low_pct: { group: GROWTH, field: 'familyActiveLowPct', label: 'Aktif aile: aktif üye oranı', default: 30, bounds: { min: 1, max: 100, step: 1 }, unit: '%', help: 'Son 7 günde üyelerinin en az bu kadarı aktif olan aile Aktif görünür; altı Sakin, hiç aktif üyesi olmayan Hareketsiz. Durum seviyeyi düşürmez; seviye düşüşü aşağıdaki ayarlardadır.', text: (a, b) => `Aktif sınırı %${a} → %${b}.` },
+  // Seviye düşüşü (owners, 8 Dec 2026): a family that earns no experience for some days loses levels (family-score.mjs decaySweep).
+  family_decay_on: { group: GROWTH, field: 'familyDecayOn', label: 'Puan kazanmayan ailenin seviyesi düşer', default: 1, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: aile belirtilen gün boyunca hiç aile deneyimi (AXP) kazanmazsa seviyesi düşer; deneyimi yeni seviyesinin başlangıcına iner, Lv.1’in altına inmez. Kimse aileden çıkarılmaz; kapasitesi aşılan aile yalnız yeni üye alamaz. Yeni aile seviyeleri açıkken çalışır; puan ile birlikte baştan açık gelir (sahipler, 8 Ara 2026: sonradan açmak sonra gelene haksızlık olur). 0: kapalı.', text: (a, b) => `Seviye düşüşü: ${a === 1 ? 'açık' : 'kapalı'} → ${b === 1 ? 'açık' : 'kapalı'}.` },
+  family_decay_days: { group: GROWTH, field: 'familyDecayDays', label: 'Seviye düşüşü: puan kazanılmayan gün', default: 7, bounds: { min: 1, max: 90, step: 1 }, unit: ' gün', help: 'Aile bu kadar gün hiç aile deneyimi kazanmazsa seviyesi düşer; düşüşten sonra yine bu kadar gün puan gelmezse bir kez daha düşer.', text: (a, b) => `Seviye düşüşü ${a} → ${b} gün puansızlıkta.` },
+  family_decay_levels: { group: GROWTH, field: 'familyDecayLevels', label: 'Seviye düşüşü: bir seferde düşen seviye', default: 1, bounds: { min: 1, max: 9, step: 1 }, unit: ' seviye', help: 'Her düşüşte ailenin kaybettiği seviye sayısı.', text: (a, b) => `Bir seferde ${a} → ${b} seviye düşer.` },
+  family_decay_warn_days: { group: GROWTH, field: 'familyDecayWarnDays', label: 'Seviye düşüşü: kaç gün önce uyarılır', default: 2, bounds: { min: 0, max: 30, step: 1 }, unit: ' gün', help: 'Düşüşten bu kadar gün önce Aile Asistanı aile sohbetine uyarı yazar ve bildirim gönderir. 0: uyarı yok.', text: (a, b) => `Düşüş uyarısı ${a} → ${b} gün önce.` },
 };
 const growthEntries = () => {
   const list = (key, field, label, help, parse, fmt) => ({
@@ -743,6 +751,7 @@ export function familyRulesOf(s) {
         chatMinChars: v('familyChatMinChars', 3),
         newbieAkp: v('familyNewbieAkp', 50),
         activity: { high: v('familyActiveHighPct', 60), low: v('familyActiveLowPct', 30) },
+        decay: { on: v('familyDecayOn', 0) === 1, days: v('familyDecayDays', 7), levels: v('familyDecayLevels', 1), warnDays: v('familyDecayWarnDays', 2) },
         levels: FAMILY_LEVELS.map((l, i) => ({ n: l.n, name: names[i], xp: xp[i], capacity: cap[i] })),
         memberLevels: MEMBER_LEVELS.map((l, i) => ({ n: l.n, name: mnames[i], akp: akp[i] })),
       };
@@ -961,7 +970,7 @@ const OFF_EFFECT = {
  * switched off and its words changed; {…} names what the line fills in (a word it doesn't know stays as written).
  */
 const ASSISTANT = 'Aile Asistanı';
-const ASSISTANT_LABEL = { welcome: 'Yeni üye', rank: 'Rütbe', leader: 'Yeni reis', level: 'Seviye atlama', weekly: 'Haftalık özet', anniversary: 'Yıldönümü' };
+const ASSISTANT_LABEL = { welcome: 'Yeni üye', rank: 'Rütbe', leader: 'Yeni reis', level: 'Seviye atlama', weekly: 'Haftalık özet', anniversary: 'Yıldönümü', decay_warn: 'Seviye düşüşü uyarısı', decay: 'Seviye düştü' };
 const assistantEntries = () => {
   const kinds = { options: ASSISTANT_KINDS, labels: ASSISTANT_LABEL, max: ASSISTANT_KINDS.length };
   return {
@@ -1790,6 +1799,7 @@ export const REGISTRY = {
   ...roomEntries(SHOP_PLAN_AMOUNTS),
   ...roomEntries(BIRTHDAY_AMOUNTS),
   ...birthdayEntries(),
+  ...roomEntries(CALENDAR_AMOUNTS),
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
@@ -1994,6 +2004,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     systemNoticesOff: readOnlySet(val('system_notices_off')),
     ...Object.fromEntries(Object.entries(BIRTHDAY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(BIRTHDAY_TEXTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(CALENDAR_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     invalid: Object.freeze([...invalid]),
   });
 }
