@@ -355,6 +355,8 @@ describe('Yaptırımlar', () => {
       assert.equal((await call('POST', '/api/admin/sanctions/evasion/seen', { id: mine[0].id }, admin.session))[0], 404);
       const after = (await call('GET', '/api/admin/sanctions/evasion', null, admin.session))[1].alerts.find((x) => x.id === mine[0].id);
       assert.ok(after.seenAt && after.seenBy);
+      const { PANEL_ROUTES } = await import('../panel.mjs');
+      assert.ok(PANEL_ROUTES.has('GET /api/admin/sanctions/evasion') && PANEL_ROUTES.has('POST /api/admin/sanctions/evasion/seen'), 'panelden açılır');
     });
 
     test('22: yeniden kurulum ve cihaz kimliği değişince risk işareti; kimse cezalandırılmaz', async () => {
