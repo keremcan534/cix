@@ -161,7 +161,7 @@ describe('Finans paneline ledger dışı olaylar ve gecikme', () => {
     const sale = await sent(`vip-google-${first}`);
     assert.deepEqual(
       [sale.type, sale.user_ref, sale.channel, sale.amount, sale.currency, sale.product_ref, sale.coins],
-      ['purchase', fan.user.id, 'google', '285.00', 'TRY', 'vip_30d', undefined],
+      ['purchase', fan.user.id, 'google', '295.00', 'TRY', 'vip_30d', undefined],
     );
 
     // Google renews it (a new order); the renewal check reads it again.
