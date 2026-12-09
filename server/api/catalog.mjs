@@ -215,9 +215,9 @@ export function packsSetUp(setup) {
  * app/src/data/status.ts VIP_PLANS; tests/server-catalog.test.ts fails when they drift.
  */
 export const VIP_SUBS = [
-  { days: 7, tl: 145 },
-  { days: 30, tl: 285 },
-  { days: 90, tl: 599 },
+  { days: 7, tl: 155 },
+  { days: 30, tl: 295 },
+  { days: 90, tl: 619 },
 ].map((p) => ({ ...p, productId: `vip_${p.days}d` }));
 export const VIP_SUB_BY_PRODUCT = new Map(VIP_SUBS.map((p) => [p.productId, p]));
 
