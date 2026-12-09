@@ -7,12 +7,15 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { CreateRoomSheet } from '@/components/room/create-room-sheet';
+import { RoomWealthNotice } from '@/components/room/room-wealth-notice';
 import { Text, TextInput } from '@/components/text';
 import { Button, StateIcon } from '@/components/ui';
 import { isServerId, roomById, serverRoomKnown } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
+import { roomOpenCheck } from '@/lib/api';
 import { refusalTitle } from '@/lib/contact-filter';
 import { isLockedRoom, isMyServerRoom, liveMode, liveSignIn, loadRooms, message, myServerId } from '@/lib/live';
+import { type RoomWealthNeed, wealthNeedOf } from '@/lib/live/room-open';
 import { roomPassword, setRoomPassword } from '@/lib/live/room-password';
 import { roomStaff } from '@/lib/live/room-staff';
 import { endRoom, getSession, openRoom, registerOpener, requestLeave, setLeaving, useRoomSession } from '@/lib/room-session';
@@ -25,7 +28,8 @@ const stepBack = () => (router.canGoBack() ? router.back() : router.replace('/')
 
 /**
  * Live mode (lib/live): only server rooms exist here (the sample rooms and their bots stay in the demo). "Oda aç"
- * (/oda/yeni) goes to my open room, or shows the create sheet when I have none; a server room this phone hasn't
+ * (/oda/yeni) goes to my open room, or shows the create sheet when I have none (below the Cömertlik level the
+ * server asks: the small Cömertlik window instead, components/room/room-wealth-notice); a server room this phone hasn't
  * listed yet (a link, a restart) is read from the server first, and a password room asks for its password.
  */
 export default function RoomRoute() {
@@ -47,7 +51,7 @@ function RoomMissing() {
   );
 }
 
-type Gate = 'loading' | 'create' | 'password' | 'open';
+type Gate = 'loading' | 'create' | 'wealth' | 'password' | 'open';
 
 /** A password room whose password I haven't typed this run and that I'm not already inside. */
 const maybeLocked = (id: string) => {
@@ -75,6 +79,7 @@ async function runsRoom(id: string) {
 function LiveRoomGate({ id }: { id: string }) {
   const { me } = useApp();
   const [gate, setGate] = useState<Gate>(() => gateFor(id));
+  const [wealth, setWealth] = useState<RoomWealthNeed | null>(null);
   useEffect(() => {
     if (gate !== 'loading') return;
     let alive = true;
@@ -91,8 +96,15 @@ function LiveRoomGate({ id }: { id: string }) {
       if (!alive) return;
       if (id === 'yeni') {
         const mine = list.find((r) => r.hostId === 'me');
-        if (mine) router.replace(`/oda/${mine.id}`);
-        else setGate('create');
+        if (mine) return router.replace(`/oda/${mine.id}`);
+        // Below the Cömertlik level the server asks: the small window instead of the form. An older server
+        // (no such route) or no answer: the form, and POST /api/rooms still says no the same way.
+        const short = await roomOpenCheck().then(wealthNeedOf, () => null);
+        if (!alive) return;
+        if (short) {
+          setWealth(short);
+          setGate('wealth');
+        } else setGate('create');
         return;
       }
       if (!serverRoomKnown(id)) return fail('Oda bulunamadı', 'Bu oda kapanmış olabilir.');
@@ -109,6 +121,12 @@ function LiveRoomGate({ id }: { id: string }) {
     return (
       <View style={st.screen}>
         <CreateRoomSheet visible onClose={stepBack} onCreated={(r) => router.replace(`/oda/${r.id}`)} />
+      </View>
+    );
+  if (gate === 'wealth')
+    return (
+      <View style={st.screen}>
+        <RoomWealthNotice need={wealth} onClose={stepBack} />
       </View>
     );
   if (gate === 'password') return <PasswordGate id={id} onDone={() => setGate('open')} />;

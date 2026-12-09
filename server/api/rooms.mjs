@@ -38,7 +38,7 @@ import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './s
 import { notify } from './push.mjs';
 import { adminCap, applyRules, joinModeOf, memberCap, rulesOf } from './room-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
-import { hasPerk, roomLevelOf, wealthLevel } from './levels.mjs';
+import { hasPerk, pointsAt, roomLevelOf, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
 import { wealthPoints } from './wealth-points.mjs';
 import { rankTierOf } from './rank-privileges.mjs';
@@ -585,14 +585,22 @@ export async function mayStay(name, identity) {
  * ROOM_OPEN_GATE=0 turns it off (the tests open rooms with new accounts; room-open-gate.test.mjs runs it on).
  */
 const ROOM_OPEN_GATE = process.env.ROOM_OPEN_GATE !== '0';
-async function mayOpenRoom(me) {
+/** null when I may open a room; else what's missing: the level asked (need), mine (have) and my Cömertlik points
+ *  against the points that level asks (points / needPoints), for the app's "Cömertlik 10'da açılır" window. */
+async function roomOpenShortfall(me) {
   const need = live().roomOpenMinWealth;
-  if (!ROOM_OPEN_GATE || !(need > 0) || me.role === 'admin') return;
-  if ((await db.query('SELECT 1 FROM rooms WHERE owner = $1 LIMIT 1', [me.id])).rowCount) return;
-  if ((await db.query('SELECT 1 FROM room_open_grants WHERE user_id = $1', [me.id])).rowCount) return;
-  const have = wealthLevel(await wealthPoints(db, me.id));
-  if (have >= need) return;
-  throw Object.assign(new HttpError(403, `Oda açmak için Cömertlik seviyen en az ${need} olmalı (şu an ${have}).`), { extra: { code: 'room_wealth', need, have } });
+  if (!ROOM_OPEN_GATE || !(need > 0) || me.role === 'admin') return null;
+  if ((await db.query('SELECT 1 FROM rooms WHERE owner = $1 LIMIT 1', [me.id])).rowCount) return null;
+  if ((await db.query('SELECT 1 FROM room_open_grants WHERE user_id = $1', [me.id])).rowCount) return null;
+  const points = Number(await wealthPoints(db, me.id)) || 0;
+  const have = wealthLevel(points);
+  if (have >= need) return null;
+  return { code: 'room_wealth', need, have, points, needPoints: pointsAt('wealth', need) };
+}
+async function mayOpenRoom(me) {
+  const short = await roomOpenShortfall(me);
+  if (!short) return;
+  throw Object.assign(new HttpError(403, `Oda açmak için Cömertlik seviyen en az ${short.need} olmalı (şu an ${short.have}).`), { extra: short });
 }
 
 export const roomRoutes = {
@@ -934,6 +942,13 @@ export const roomRoutes = {
     await liftSanction({ id: me.id, role: owner ? 'room_owner' : 'room_admin' }, s, why);
     announceRoom(liveKitName(room.id));
     return { lifted: true };
+  },
+
+  /** Before the "Oda oluştur" form: may I open a room (the same rule POST /api/rooms checks)? */
+  async 'GET /api/rooms/open-check'(req) {
+    const me = await auth(req);
+    const short = await roomOpenShortfall(me);
+    return short ? { ok: false, ...short } : { ok: true };
   },
 
   async 'GET /api/rooms/mutes'(req, url) {
