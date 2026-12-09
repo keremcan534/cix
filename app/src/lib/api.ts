@@ -853,6 +853,8 @@ export const cancelServerPk = (room: string) => call<ServerPkAnswer>('POST', '/a
 /** `password` (4–32 characters, optional): only people who type it get into the room's voice. */
 export const createRoom = (title: string, announcement = '', roomType = 'free', password?: string) =>
   call<{ room: ServerRoom }>('POST', '/api/rooms', { title, announcement, roomType, ...(password ? { password } : {}) }).then((r) => r.room);
+/** Before the "Oda oluştur" form: may I open a room? ok: false carries the Cömertlik shortfall (lib/live/room-open). */
+export const roomOpenCheck = () => call<{ ok: boolean; code?: string; need?: number; have?: number; points?: number; needPoints?: number }>('GET', '/api/rooms/open-check');
 export const closeRoom = (id: string) => call<{ closed: boolean }>('POST', '/api/rooms/close', { id });
 /** One room as everyone sees it now (listeners, level, mics, layout). */
 export const serverRoom = (id: string) => call<{ room: ServerRoom }>('GET', `/api/room?id=${encodeURIComponent(id)}`).then((r) => r.room);

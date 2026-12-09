@@ -23,9 +23,15 @@ describe('Oda açma şartı', () => {
     assert.deepEqual([j.code, j.need, j.have], ['room_wealth', 10, 0]);
     assert.match(j.error, /Cömertlik seviyen en az 10/);
     assert.equal((await q('SELECT count(*)::int AS n FROM rooms WHERE owner = $1', [yeni.user.id]))[0].n, 0, 'oda açılmadı');
+    assert.equal(typeof j.needPoints, 'number', 'pencere ilerlemeyi gösterir');
+    // The app asks first (the same rule): the window opens before the form.
+    const pre = await ok(call('GET', '/api/rooms/open-check', undefined, yeni.session), 'ön kontrol');
+    assert.deepEqual([pre.ok, pre.code, pre.need, pre.have, pre.points], [false, 'room_wealth', 10, 0, 0]);
+    assert.equal(pre.needPoints, j.needPoints);
 
     const admin = await signUp('Yönetici Oda');
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
+    assert.equal((await ok(call('GET', '/api/rooms/open-check', undefined, admin.session), 'yönetici ön kontrol')).ok, true);
     await ok(call('POST', '/api/rooms', { title: 'Yönetim odası' }, admin.session), 'yönetici açar');
 
     // Someone whose room was opened before (here: closed since) opens again without the level.
@@ -34,6 +40,7 @@ describe('Oda açma şartı', () => {
     await ok(call('POST', '/api/rooms', { title: 'Yeniden' }, eski.session), 'eski oda sahibi');
 
     await h.setLive({ room_open_min_wealth: 0 });
+    assert.equal((await ok(call('GET', '/api/rooms/open-check', undefined, yeni.session), '0: ön kontrol')).ok, true);
     await ok(call('POST', '/api/rooms', { title: 'Benim odam' }, yeni.session), '0: herkes');
     await h.setLive({ room_open_min_wealth: 10 });
   });
@@ -80,6 +87,7 @@ describe('Oda açma izni', () => {
     const { grant } = await ok(call('POST', '/api/admin/room-rank/allow', { user: ` ${no} `, note: 'Destek odası' }, admin.session), 'izin');
     assert.deepEqual([grant.user.id, grant.user.publicNo, grant.note], [destek.user.id, no, 'Destek odası']);
     await ok(call('POST', '/api/admin/room-rank/allow', { user: no, note: 'Resmi destek' }, admin.session), 'yeniden: not güncellenir');
+    assert.equal((await ok(call('GET', '/api/rooms/open-check', undefined, destek.session), 'izinli ön kontrol')).ok, true, 'izinliye pencere çıkmaz');
 
     // Before the room: the panel lists the permission, no room yet.
     let view = await ok(call('GET', '/api/admin/room-rank', null, admin.session), 'görünüm');

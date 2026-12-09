@@ -1,6 +1,7 @@
 // "Oda oluştur" in a live build: name, bulletin, type and an optional password, then the room opens on the server
 // (lib/live openServerRoom, server/api/rooms.mjs POST /api/rooms). /oda/yeni shows it while I have no open room.
-// The server checks every field again; a password is kept only as its hash there.
+// The server checks every field again; a password is kept only as its hash there. Below the Cömertlik level it asks,
+// its refusal shows as the small window (room-wealth-notice), and the form closes with it.
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,10 +9,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
 import { Button } from '@/components/ui';
+import { RoomWealthNotice } from '@/components/room/room-wealth-notice';
 import { ROOM_TYPES, type RoomType } from '@/data/catalog';
 import type { Room } from '@/data/mock';
 import { message, openServerRoom } from '@/lib/live';
 import { ROOM_FORM, roomFormError } from '@/lib/live/room-form';
+import { type RoomWealthNeed, roomWealthRefusal } from '@/lib/live/room-open';
 import { SCRIM, makeStyles, radius, space } from '@/theme';
 
 export function CreateRoomSheet({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (room: Room) => void }) {
@@ -24,6 +27,7 @@ export function CreateRoomSheet({ visible, onClose, onCreated }: { visible: bool
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  const [wealth, setWealth] = useState<RoomWealthNeed | null>(null);
   const problem = roomFormError(title, password);
 
   const create = async () => {
@@ -34,12 +38,25 @@ export function CreateRoomSheet({ visible, onClose, onCreated }: { visible: bool
     try {
       onCreated(await openServerRoom(title, announcement, { roomType, password: password.trim() || undefined }));
     } catch (e) {
-      setError(message(e));
+      // Below the Cömertlik level: the small window, not the server's sentence.
+      const short = roomWealthRefusal(e);
+      if (short) setWealth(short);
+      else setError(message(e));
     } finally {
       setBusy(false);
     }
   };
 
+  if (wealth)
+    return (
+      <RoomWealthNotice
+        need={wealth}
+        onClose={() => {
+          setWealth(null);
+          onClose();
+        }}
+      />
+    );
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Kapat" />
