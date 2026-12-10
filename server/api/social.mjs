@@ -32,7 +32,7 @@ import { eraseWelcomes } from './rank-room-welcome.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
 import { keyOf, removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
-import { shownToViewer } from './privacy.mjs';
+import { presenceOf, shownToViewer } from './privacy.mjs';
 import { cardsMore, medalsOf, privateMore, profileMore } from './profiles.mjs';
 import { cityDistance } from './city-coords.mjs';
 import { eraseDecor } from './room-decor.mjs';
@@ -492,9 +492,12 @@ export const socialRoutes = {
     const more = await profileMore(u, id === me.id, { gifts: !card, fresh: !card, viewer: me.id });
     // noMarks for me, as GET /api/looks answers it.
     const looks = (await looksOf([u.id], db, me.id))[u.id] ?? null;
+    // "Çevrimiçi" / "Son görülme" on the profile, as far as they (and I) show it (privacy.mjs presenceOf); none for me.
+    const seen = id === me.id ? null : (await presenceOf(db, me.id, [id])).get(id);
     return {
       user: {
         ...shown,
+        ...(seen && { online: seen.online, lastSeenAt: seen.lastSeenAt }),
         followers: Number(x.followers),
         following: Number(x.following),
         // Takipçi and Takip as the profile shows them: one-way only, since someone who follows back is a friend

@@ -21,6 +21,13 @@ import { putMarks } from '@/lib/mark-store';
 import { parseMarks } from '@/lib/profile-marks';
 import { parseVoice, type VoiceIntro } from '@/lib/voice-intro-core';
 import { dayOf } from '@/lib/verify-core';
+import { parsePresence, presenceFields } from '@/lib/presence';
+
+/** A profile's online / last seen fields, when the server sent them (an older one sends none: what was known stays). */
+const presenceOf = (p: unknown) => {
+  const pres = parsePresence(p);
+  return pres ? presenceFields(pres) : {};
+};
 
 // Someone's agency and family as their profile last answered, by server id (the profile pills and sections).
 const ties = new Map<string, api.ProfileTies>();
@@ -128,6 +135,8 @@ export async function loadPublicProfile(serverId: string, mine = false, visit = 
       ...(serverNo(p.publicNo) && { publicNo: serverNo(p.publicNo)! }),
       // The blue badge as the server says it now (verify.mjs): one that dropped (a new photo) goes too.
       verified: p.verified === true,
+      // "Çevrimiçi" / "Son görülme ..." as the server shows it (lib/presence); an older server sends neither.
+      ...presenceOf(p),
     });
   }
   return {
