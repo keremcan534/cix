@@ -67,6 +67,7 @@ import {
   type LedgerRow,
   type Overview,
   type Streamer,
+  type Transfer,
 } from '@/lib/agency-net';
 import { bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
 import { earningsCsv } from '@/lib/agency-export';
@@ -930,14 +931,16 @@ function PayoutsPanel({ c }: { c: Ctx }) {
 function Requests({ c }: { c: Ctx }) {
   const reqs = useNet(c.name, () => agencyNet.requests(c.id), demoRequests, [c.id]);
   const trs = useNet(c.name, () => agencyNet.transfers(c.id), demoTransfers, [c.id]);
-  const [mode, setMode] = useState<'free' | 'paid'>('free');
+  // Each transfer's own choice; a paid one starts as paid, so a quick Onayla never gives the fee away.
+  const [modes, setModes] = useState<Record<number, 'free' | 'paid'>>({});
+  const modeOf = (t: Transfer) => modes[t.id] ?? (t.fee > 0 ? 'paid' : 'free');
   const reject = async (requestId: number) => {
     const r = await c.ask({ title: 'İsteği reddet', reasonLabel: 'Not (yayıncıya gösterilir)', min: 0, confirm: 'Reddet', danger: true, place: 'agency.request' });
     if (r) await runAction(c.demo, () => agencyNet.decideRequest(c.id, requestId, false, r.reason || undefined), 'İstek reddedildi.', () => (reqs.reload(), c.reload()));
   };
-  const decide = async (transferId: number, approve: boolean, party: string[]) => {
+  const decide = async (t: Transfer, approve: boolean, party: string[]) => {
     const r = await c.ask({ title: approve ? 'Transferi onayla' : 'Transferi reddet', reasonLabel: 'Not', min: approve ? 0 : 3, confirm: approve ? 'Onayla' : 'Reddet', danger: !approve, place: 'agency.transfer_decide' });
-    if (r) await runAction(c.demo, () => agencyNet.approveTransfer(c.id, transferId, approve, approve && party.includes('from') ? mode : undefined, r.reason || undefined), approve ? 'Onayın kaydedildi.' : 'Talep reddedildi.', () => (trs.reload(), c.reload()));
+    if (r) await runAction(c.demo, () => agencyNet.approveTransfer(c.id, t.id, approve, approve && party.includes('from') && t.fee > 0 ? modeOf(t) : undefined, r.reason || undefined), approve ? 'Onayın kaydedildi.' : 'Talep reddedildi.', () => (trs.reload(), c.reload()));
   };
   return (
     <View style={{ gap: space.xl }}>
@@ -998,22 +1001,24 @@ function Requests({ c }: { c: Ctx }) {
                       <TransferCard t={t} />
                       {t.status === 'pending' && waiting.length > 0 && c.acting && c.can('transfers.manage') && (
                         <View style={{ gap: space.sm }}>
-                          {waiting.includes('from') && (
+                          {waiting.includes('from') && t.kind === 'streamer_move' && (t.fee > 0 ? (
                             <>
                               <Text style={st.label}>Ayrılış türü</Text>
                               <ChoiceChips
-                                value={mode}
-                                onChange={setMode}
+                                value={modeOf(t)}
+                                onChange={(m) => setModes((x) => ({ ...x, [t.id]: m }))}
                                 options={[
+                                  ['paid', `Ücretli transfer (${t.fee.toLocaleString('tr-TR')} elmas${t.feeRule?.account === 'from_agency' ? ' ajansına' : ''})`],
                                   ['free', 'Ücretsiz bırak'],
-                                  ['paid', 'Ücretli transfer'],
                                 ]}
                               />
                             </>
-                          )}
+                          ) : (
+                            <Text style={st.foot}>Kurala göre ücretsiz: yayıncının son 30 gün kazancı ücret sınırının altında.</Text>
+                          ))}
                           <View style={{ flexDirection: 'row', gap: space.sm }}>
-                            <Button title="Reddet" variant="ghost" onPress={() => decide(t.id, false, waiting)} style={{ flex: 1 }} />
-                            <Button title="Onayla" variant="tonal" onPress={() => decide(t.id, true, waiting)} style={{ flex: 1 }} />
+                            <Button title="Reddet" variant="ghost" onPress={() => decide(t, false, waiting)} style={{ flex: 1 }} />
+                            <Button title="Onayla" variant="tonal" onPress={() => decide(t, true, waiting)} style={{ flex: 1 }} />
                           </View>
                         </View>
                       )}
