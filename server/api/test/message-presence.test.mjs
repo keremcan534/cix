@@ -77,6 +77,20 @@ describe('Mesajlar: çevrimiçi durumu sunucudan', () => {
     assert.equal((await convOf(b.session, a.user.id)).user.online, true);
   });
 
+  test('profil (GET /api/user) de çevrimiçi ve son görülmeyi taşır; gizleyen ve kendi profilim hariç', async () => {
+    const [a, b] = await Promise.all([signUp('Profil A'), signUp('Profil B')]);
+    const prof = async (s, id) => (await ok(call('GET', `/api/user?id=${id}`, null, s), 'profil')).user;
+    assert.deepEqual(pick(await prof(a.session, b.user.id)), { online: true, lastSeenAt: null });
+    await away(b, 120);
+    const seen = await prof(a.session, b.user.id);
+    assert.equal(seen.online, false);
+    assert.ok(Date.now() - Date.parse(seen.lastSeenAt) > 119 * 60_000, 'son görülme 2 saat önce');
+    await privacy(b, { showOnline: false });
+    assert.deepEqual(pick(await prof(a.session, b.user.id)), { online: false, lastSeenAt: null }, 'gizleyen görünmez');
+    const mine = await prof(a.session, a.user.id);
+    assert.ok(!('lastSeenAt' in mine), 'kendi profilimde yok');
+  });
+
   test('liste tek sorguyla okunur: 30 kişilik sohbet listesi de her kişinin durumunu taşır', async () => {
     const a = await signUp('Kalabalık A');
     const others = await Promise.all(Array.from({ length: 30 }, (_, i) => signUp(`Kalabalık ${i}`)));
