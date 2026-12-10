@@ -407,6 +407,26 @@ describe('Haftalık ajans seviyesi', () => {
     assert.equal(num(ks.at(-1).agency_amount), 3500);
   });
 
+  test('ücretli transfer: ücreti yeni ajans öder, yayıncının eski ajansına gider (sahipler, 10 Ara 2026)', async () => {
+    await setting('transfer_policy', { free_below_diamonds: 1000 });
+    const base = Number((await q("SELECT coalesce(sum(diamonds), 0) AS n FROM income_events WHERE streamer_id = $1 AND occurred_at > now() - interval '30 days'", [sC.id]))[0].n);
+    assert.ok(base >= 1000);
+    const codeS = (await q('SELECT code FROM agencies WHERE id = $1', [S.id]))[0].code;
+    const move = ok(await sC.post('/api/agency/transfer', { toCode: codeS, reason: 'Eski ajansıma dönüyorum', ref: ref() })).transfer;
+    assert.equal(move.fee, base * 0.1);
+    ok(await tOwner.post('/api/agency/transfers/approve', { id: T.id, transferId: move.id, approve: true, mode: 'paid' }));
+    assert.equal(ok(await sOwner.post('/api/agency/transfers/approve', { id: S.id, transferId: move.id, approve: true })).transfer.status, 'completed');
+    const fees = await q("SELECT agency_id, amount::numeric AS amount FROM agency_ledger WHERE transfer_id = $1 AND kind = 'transfer_fee' ORDER BY amount", [move.id]);
+    assert.deepEqual(fees.map((f) => [f.agency_id, num(f.amount)]), [[S.id, -base * 0.1], [T.id, base * 0.1]], 'yeni ajans (S) öder, eski ajans (T) alır');
+    // Back where the later tests expect her: the agency she leaves lets her go free (owner_choice), so no fee.
+    const codeT = (await q('SELECT code FROM agencies WHERE id = $1', [T.id]))[0].code;
+    const back = ok(await sC.post('/api/agency/transfer', { toCode: codeT, reason: 'Yine geri dönüyorum', ref: ref() })).transfer;
+    ok(await sOwner.post('/api/agency/transfers/approve', { id: S.id, transferId: back.id, approve: true, mode: 'free' }));
+    assert.equal(ok(await tOwner.post('/api/agency/transfers/approve', { id: T.id, transferId: back.id, approve: true })).transfer.status, 'completed');
+    assert.equal((await q("SELECT count(*)::int AS n FROM agency_ledger WHERE transfer_id = $1", [back.id]))[0].n, 0, 'ücretsiz bırakılan transferde ücret yok');
+    await setting('transfer_policy', { free_below_diamonds: 50000 });
+  });
+
   test('[Ş2-18] üst ajans alt ajansın puanını, kademesini, oranını değiştiremez', async () => {
     refused(await tOwner.post('/api/admin/agency/tier', { id: S.id, tier: 'start', reason: 'Düşür' }), 403, 'kademe');
     refused(await tOwner.post('/api/admin/agency/rate', { id: S.id, rate: 0.1, reason: 'Düşür' }), 403, 'oran');

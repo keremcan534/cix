@@ -74,7 +74,7 @@ export const DEFAULTS = {
   // Owners, 25 Nov 2026: an agency is paid from 10 USD (10.000 💎 at 1.000 💎 = 1 USD), as a streamer is.
   // bank_sale (owners, 6 Dec 2026): the owner may send the payable diamonds to a Jeton Noktası (agency.mjs payouts/bank).
   payout_policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: true, bank_sale: true },
-  transfer_policy: { decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'platform', agency_fee_rate: 0.1, owner_choice: true },
+  transfer_policy: { decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'from_agency', agency_fee_rate: 0.1, owner_choice: true },
   performance: { window_months: 3, cadence: 'month', promotion_min_periods: 2, demotion_min_periods: 2, max_step: 1, min_active_streamers: 3, active_days: 30, require_verified: false, decline_drop: 15, effective: 'next_period' },
   weights: { volume: 20, active: 15, average: 10, growth: 15, retention: 15, acquisition: 10, operations: 5, reliability: 10 },
   tiers: [
