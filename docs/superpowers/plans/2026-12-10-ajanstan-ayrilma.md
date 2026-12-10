@@ -151,11 +151,12 @@
 ### Task 6: Panel (finance-control)
 
 **Files:**
-- Modify: `D:\similiar\finance-control\server\app-admin.ts` (izin listesi: `['GET','/api/admin/agency/leaves','app.agencies']`, `['POST','/api/admin/agency/leaves/act','app.agencies']`)
+- Modify: `D:\similiar\finance-control\server\context.ts` ve `web\perm-groups.js` (sahipler, 10 Ara: iki yeni panel yetkisi, PERM_TREE'de Ajans › Ajanslar altında: `app.agency_leaves` "Ajans merkezi › Ayrılma talepleri: talepleri görme", `app.agency_leaves_manage` "Ajans merkezi › Ayrılma talepleri: ücreti düşürme, ücretsiz ayırma, kapatma" — kritik)
+- Modify: `D:\similiar\finance-control\server\app-admin.ts` (izin listesi: `['GET','/api/admin/agency/leaves',['app.agency_leaves','app.agency_leaves_manage']]`, `['POST','/api/admin/agency/leaves/act','app.agency_leaves_manage']`; sekme bu ikisinden biri olana görünür)
 - Modify: `D:\similiar\finance-control\web\pages\app-agencies.js` (sekme `['leaves', 'Ayrılma talepleri']` Transferler'in yanına; `LeaveEditor` formu `leave_policy` için; `TransferEditor`'a "Transfer açık" anahtarı; `ruleText`/`transferText` güncel)
 - Test: `D:\similiar\finance-control\tests\ayrilma-talepleri.test.ts` (yeni), `tests/app-admin.test.ts`, `tests/ag-kurallari-sayfasi.test.ts`
 
-- [ ] **Step 1: Testleri yaz:** izin listesi iki ucu `app.agencies` ile içerir; sekme listesi "Ayrılma talepleri" içerir; satırda yayıncı `publicNo` görünür, UUID görünmez; "Ücreti düşür", "Ücretsiz ayır", "Kapat" düğmeleri gerekçe alanı dolmadan pasif; `leave_policy` metni "48 saatte 1 talep, 7 gün içinde karar verilmezse ücretsiz ayrılır"; transfer kapalıyken kural metni "Transfer kapalı".
+- [ ] **Step 1: Testleri yaz:** izin listesi GET'i iki yeni yetkiyle, POST'u yalnız `app.agency_leaves_manage` ile içerir; yetki ağacı iki yeni anahtarı Ajanslar altında gösterir ve `_manage` kritik; yalnız görme yetkisi olan kullanıcıda müdahale düğmeleri yok; sekme listesi "Ayrılma talepleri" içerir; satırda yayıncı `publicNo` görünür, UUID görünmez; "Ücreti düşür", "Ücretsiz ayır", "Kapat" düğmeleri gerekçe alanı dolmadan pasif; `leave_policy` metni "48 saatte 1 talep, 7 gün içinde karar verilmezse ücretsiz ayrılır"; transfer kapalıyken kural metni "Transfer kapalı".
 - [ ] **Step 2:** `npm test` → yeni testler FAIL (baz: 3 bilinen Windows hatası).
 - [ ] **Step 3:** uygula — panel standartlarına (panel-duzeni) uy: mevcut `Transfers` bileşeninin tablo/süzgeç/gerekçe dili; süzgeç "Yönetim kararı".
 - [ ] **Step 4:** `npm test` → yalnız 3 bilinen hata. Sayfayı karalama sunucusunda (`<scratchpad>/tr/serve.mjs`, port 4789) açıp ekran görüntüsüyle kontrol et.

@@ -108,8 +108,8 @@ Kurallar: `my-data-tables.mjs` (EXPORTED: yayıncının kendi talepleri) ve `res
 ## API (yönetim)
 
 `GET /api/admin/agency/leaves`, `POST /api/admin/agency/leaves/act { leaveId, action: 'lower'|'free'|'close', fee?,
-reason }`. Panelin `app-admin.ts` listesine ve uygulamanın `panel.mjs` PANEL_ROUTES'una eklenir. Görme `app.agencies`,
-müdahale `app.agencies` (yeni panel yetkisi gerekmez; rol düzeninde "Ajans ve yayıncı › Ajanslar" altında).
+reason }`. Panelin `app-admin.ts` listesine ve uygulamanın `panel.mjs` PANEL_ROUTES'una eklenir. Görme ve
+müdahale ayrı yetkilerle (sahipler, 10 Ara): `app.agency_leaves` (görme) ve `app.agency_leaves_manage` (ücreti düşürme, ücretsiz ayırma, kapatma; kritik); rol düzeninde "Ajans ve yayıncı › Ajanslar" altında.
 
 ## Yetkiler (ajans içi)
 
