@@ -200,3 +200,98 @@ describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, öd
     assert.equal((await q('SELECT count(*)::int AS n FROM agency_leaves WHERE streamer_id = $1', [s.id]))[0].n, 1);
   });
 });
+
+describe('Ajanstan ayrılma: ajans kararı', () => {
+  let D, DO, E, EO, staff, plain, ss;
+  const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id) }), 'katıl');
+  const ask = async (s) => ok(await s.post('/api/agency/leave', { ref: `l${rnd(10)}` })).leave;
+  const decide = (who, ag, leaveId, body) => who.post('/api/agency/leaves/decide', { id: ag.id, leaveId, ...body });
+  const linked = async (s) => (await q('SELECT count(*)::int AS n FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [s.id]))[0].n;
+
+  test('kurulum', async () => {
+    [DO, EO, staff, plain] = [await account('Sahip D', null), await account('Sahip E', null), await account('Personel', null), await account('Personel 2', null)];
+    D = ok(await admin.post('/api/admin/agency/create', { name: `Karar D ${rnd(3)}`, owner: DO.id })).agency;
+    E = ok(await admin.post('/api/admin/agency/create', { name: `Karar E ${rnd(3)}`, owner: EO.id })).agency;
+    ss = [];
+    for (let i = 0; i < 6; i++) {
+      const s = await account(`Karar yayıncı ${i}`);
+      await join(s, D);
+      ss.push(s);
+    }
+    ok(await DO.post('/api/agency/staff/set', { id: D.id, user: staff.id, extra: ['leaves.manage'] }), 'yetkili personel');
+    ok(await DO.post('/api/agency/staff/set', { id: D.id, user: plain.id, extra: [] }), 'yetkisiz personel');
+  });
+
+  test('sahip ücretsiz seçer: yayıncı hemen ayrılır, outcome free', async () => {
+    const l = await ask(ss[0]);
+    const list = ok(await DO.get(`/api/agency/leaves?id=${D.id}`)).leaves;
+    const mine = list.find((x) => x.id === l.id);
+    assert.equal(mine.streamer.name, 'Karar yayıncı 0');
+    assert.match(mine.streamer.publicNo, /^\d{12}$/);
+    assert.ok(!JSON.stringify(list).includes(ss[0].id));
+    const j = ok(await decide(DO, D, l.id, { mode: 'free' }));
+    assert.equal(j.leave.status, 'completed');
+    assert.equal(j.leave.outcome, 'free');
+    assert.equal(await linked(ss[0]), 0);
+    assert.equal((await q('SELECT decided_by FROM agency_leaves WHERE id = $1', [l.id]))[0].decided_by, DO.id);
+  });
+
+  test('sahip ücret yazar: awaiting_payment, fee kayıtlı, yayıncıya bildirim', async () => {
+    const l = await ask(ss[1]);
+    const j = ok(await decide(DO, D, l.id, { mode: 'paid', fee: 1500 }));
+    assert.equal(j.leave.status, 'awaiting_payment');
+    assert.equal(j.leave.fee, 1500);
+    const r = (await q('SELECT fee::int AS fee, fee_set_by, fee_set_at, decided_by FROM agency_leaves WHERE id = $1', [l.id]))[0];
+    assert.equal(r.fee, 1500);
+    assert.equal(r.fee_set_by, DO.id);
+    assert.ok(r.fee_set_at);
+    assert.equal(await linked(ss[1]), 1);
+    const [st, e] = await decide(DO, D, l.id, { mode: 'paid', fee: 5 });
+    assert.equal(st, 409, JSON.stringify(e));
+    assert.equal((await q('SELECT fee::int AS fee FROM agency_leaves WHERE id = $1', [l.id]))[0].fee, 1500);
+  });
+
+  test('fee 0, kesirli ya da eksi → 400', async () => {
+    const l = await ask(ss[2]);
+    for (const fee of [0, 1.5, -3, '10', null, undefined, 2 ** 60]) {
+      const [st] = await decide(DO, D, l.id, { mode: 'paid', fee });
+      assert.equal(st, 400, `fee ${fee}`);
+    }
+    assert.equal((await q('SELECT status FROM agency_leaves WHERE id = $1', [l.id]))[0].status, 'pending');
+    assert.equal((await decide(DO, D, l.id, { mode: 'whatever' }))[0], 400);
+  });
+
+  test('leaves.manage olmayan personel 403; olan personel karar verir', async () => {
+    const l = (await q("SELECT id FROM agency_leaves WHERE streamer_id = $1 AND status = 'pending'", [ss[2].id]))[0];
+    assert.equal((await decide(plain, D, l.id, { mode: 'free' }))[0], 403);
+    assert.equal((await plain.get(`/api/agency/leaves?id=${D.id}`))[0], 403);
+    assert.equal(ok(await staff.get(`/api/agency/leaves?id=${D.id}`)).leaves.length >= 1, true);
+    assert.equal(ok(await decide(staff, D, l.id, { mode: 'free' })).leave.outcome, 'free');
+    assert.equal((await q('SELECT decided_by FROM agency_leaves WHERE id = $1', [l.id]))[0].decided_by, staff.id);
+  });
+
+  test('personel kendi talebine karar veremez → 403', async () => {
+    await q("UPDATE users SET gender = 'Kadın' WHERE id = $1", [staff.id]);
+    await join(staff, D);
+    const l = await ask(staff);
+    assert.equal((await decide(staff, D, l.id, { mode: 'free' }))[0], 403);
+    assert.equal((await q('SELECT status FROM agency_leaves WHERE id = $1', [l.id]))[0].status, 'pending');
+    ok(await DO.post('/api/agency/leaves/decide', { id: D.id, leaveId: l.id, mode: 'free' }));
+  });
+
+  test('referans (üst) ajans alt ajansın talebini göremez ve karar veremez', async () => {
+    // Link D as a sub of E directly: E is D's parent.
+    await q('UPDATE agencies SET parent_id = $2, level = 2 WHERE id = $1', [D.id, E.id]);
+    const l = await ask(ss[3]);
+    const [st, j] = await EO.get(`/api/agency/leaves?id=${D.id}`);
+    assert.ok(st === 403 || (st === 200 && j.leaves.length === 0), `${st}`);
+    assert.equal((await decide(EO, D, l.id, { mode: 'free' }))[0], 403);
+    assert.equal((await q('SELECT status FROM agency_leaves WHERE id = $1', [l.id]))[0].status, 'pending');
+  });
+
+  test('başka ajansın talebi / bilinmeyen talep 404', async () => {
+    const l = (await q("SELECT id FROM agency_leaves WHERE streamer_id = $1", [ss[3].id]))[0];
+    assert.equal((await decide(EO, E, l.id, { mode: 'free' }))[0], 404);
+    assert.equal((await decide(DO, D, '00000000-0000-4000-8000-000000000000', { mode: 'free' }))[0], 404);
+  });
+});

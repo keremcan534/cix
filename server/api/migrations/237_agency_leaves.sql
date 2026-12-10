@@ -16,7 +16,8 @@ CREATE TABLE agency_leaves (
   decision_note text,
   reminded_at   timestamptz,
   created_at    timestamptz NOT NULL DEFAULT now(),
-  ref           text UNIQUE
+  ref           text UNIQUE,
+  CONSTRAINT agency_leaves_fee_positive CHECK (status <> 'awaiting_payment' OR fee >= 1)
 );
 CREATE UNIQUE INDEX agency_leaves_one_open ON agency_leaves(streamer_id) WHERE status IN ('pending', 'awaiting_payment');
 CREATE INDEX agency_leaves_agency ON agency_leaves(agency_id, status, created_at);

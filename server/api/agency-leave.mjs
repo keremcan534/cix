@@ -5,12 +5,14 @@
 //   GET  /api/agency/leave                          → { leave, withdrawable, nextAt }
 //   POST /api/agency/leave/withdraw { id }          → { leave }
 //   POST /api/agency/leave/pay      { id, ref }     → { leave }
+//   GET  /api/agency/leaves?id=<agency>             → { leaves }   (the agency's own team only, leaves.manage)
+//   POST /api/agency/leaves/decide  { id, leaveId, mode: 'free'|'paid', fee? } → { leave }
 //
 // Rules: at most one request per leave_policy.cooldown_hours (counted from the last request's creation, whatever
 // became of it); an agency owner can't leave (close the agency first); the fee is paid with unlocked diamonds only
 // (spendDiamonds) and lands in the agency's own ledger for the commission period it was paid in.
 import { HttpError, REF, UUID, assertClean, auth, db, readJson, text, tx } from './core.mjs';
-import { audit, e4, fmt4, notice, periodOf, settingsAt } from './agency-lib.mjs';
+import { agencyRow, audit, accessOf, e4, fmt4, notice, periodOf, refusal, settingsAt } from './agency-lib.mjs';
 import { unlinkStreamer } from './agency-ops.mjs';
 import { diamondState, spendDiamonds } from './wallet.mjs';
 import { notify } from './push.mjs';
@@ -62,6 +64,14 @@ export async function finishLeave(c, leave, outcome, actor) {
   await audit(c, actor, 'leave.complete', 'agency', leave.agency_id, { after: { leave: leave.id, streamer: leave.streamer_id, outcome } });
   const name = leave.agency_name ?? (await c.query('SELECT name FROM agencies WHERE id = $1', [leave.agency_id])).rows[0]?.name ?? 'Ajans';
   notify([leave.streamer_id], { title: 'Ajanstan ayrıldın', body: `${name} ajansından ayrıldın.`, data: { type: 'agency_leave' } });
+}
+
+/** Own agency only (never a parent's view rights): the owner or staff holding leaves.manage, else 403. */
+async function manage(c, u, agencyId) {
+  const a = await agencyRow(c, agencyId);
+  const acc = await accessOf(c, u);
+  if (!acc.agency.get(a.id)?.has('leaves.manage')) throw await refusal(c, u.id, 'leaves.manage', 'agency', a.id, 'Bu işlem için bu ajansta yetkin yok');
+  return a;
 }
 
 export const agencyLeaveRoutes = {
@@ -147,6 +157,46 @@ export const agencyLeaveRoutes = {
       await finishLeave(c, l, 'paid', x.u.id);
       await notice(c, l.agency_id, 'transfer', `${x.u.name} ücreti ödedi ve ayrıldı`, `${fee.toLocaleString('tr-TR')} elmas ajans defterine yazıldı.`);
       return { leave: view((await c.query(`${ROW} WHERE l.id = $1`, [id])).rows[0]) };
+    });
+  },
+
+  async 'GET /api/agency/leaves'(req) {
+    const x = await ctx(db, req);
+    const a = await manage(db, x.u, new URL(req.url, 'http://x').searchParams.get('id'));
+    const r = await db.query(
+      `SELECT l.*, g.name AS agency_name, g.code AS agency_code, g.owner_id AS agency_owner, u.name AS streamer_name, u.public_no::text AS streamer_no
+         FROM agency_leaves l JOIN agencies g ON g.id = l.agency_id JOIN users u ON u.id = l.streamer_id
+        WHERE l.agency_id = $1 ORDER BY (l.status IN ${OPEN}) DESC, l.created_at DESC LIMIT 200`,
+      [a.id],
+    );
+    return { leaves: r.rows.map((l) => ({ ...view(l), streamer: { name: l.streamer_name, publicNo: l.streamer_no } })) };
+  },
+
+  async 'POST /api/agency/leaves/decide'(req) {
+    const b = await readJson(req);
+    const leaveId = uuid(b.leaveId);
+    if (b.mode !== 'free' && b.mode !== 'paid') bad('Karar ücretsiz ya da ücretli olmalı');
+    // Whole diamonds, at least 1, no upper limit.
+    if (b.mode === 'paid' && !(Number.isSafeInteger(b.fee) && b.fee >= 1)) bad('Ücret en az 1 tam elmas olmalı');
+    return tx(async (c) => {
+      const x = await ctx(c, req);
+      const a = await manage(c, x.u, b.id);
+      const pre = (await c.query('SELECT streamer_id FROM agency_leaves WHERE id = $1 AND agency_id = $2', [leaveId, a.id])).rows[0];
+      if (!pre) throw new HttpError(404, 'Talep bulunamadı');
+      if (pre.streamer_id === x.u.id) throw await refusal(c, x.u.id, 'leaves.decide', 'agency', a.id, 'Kendi talebine karar veremezsin');
+      // Lock order: the streamer's user row, then the leave row (then the link, in finishLeave).
+      await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [pre.streamer_id]);
+      const l = (await c.query(`${ROW} WHERE l.id = $1 FOR UPDATE OF l`, [leaveId])).rows[0];
+      if (l.status !== 'pending') throw new HttpError(409, 'Bu talep için karar verilmiş ya da talep kapanmış');
+      await c.query('UPDATE agency_leaves SET decided_by = $2, decided_at = now() WHERE id = $1', [leaveId, x.u.id]);
+      if (b.mode === 'free') {
+        await finishLeave(c, l, 'free', x.u.id);
+      } else {
+        await c.query("UPDATE agency_leaves SET status = 'awaiting_payment', fee = $2, fee_set_by = $3, fee_set_at = now() WHERE id = $1", [leaveId, b.fee, x.u.id]);
+        await audit(c, x.u.id, 'leave.fee', 'agency', a.id, { after: { leave: leaveId, streamer: l.streamer_id, fee: b.fee } });
+        notify([l.streamer_id], { title: 'Ayrılma ücreti', body: `Ayrılma ücreti: ${b.fee.toLocaleString('tr-TR')} elmas`, data: { type: 'agency_leave' } });
+      }
+      return { leave: view((await c.query(`${ROW} WHERE l.id = $1`, [leaveId])).rows[0]) };
     });
   },
 };
