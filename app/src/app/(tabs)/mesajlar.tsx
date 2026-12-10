@@ -11,7 +11,7 @@ import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { Avatar, VerifiedBadge, VipBadge } from '@/components/ui';
 import { HeartBadge } from '@/components/heart-level';
 import { CALL_HISTORY, formatDuration, formatIntimacy, intimacyOf, isTodayTime, messageTime } from '@/data/messages-ui';
-import { FOLLOWS_ME, ROOMS, userById, type Conversation, type User } from '@/data/mock';
+import { FOLLOWS_ME, ROOMS, USERS, userById, type Conversation, type User } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { heartView } from '@/lib/heart-tiers';
 import { liveCallRows, type CallRowData } from '@/lib/call-rows';
@@ -34,6 +34,7 @@ import { agencyScreensHidden } from '@/lib/me-view';
 import { loadPair } from '@/lib/live/one-on-one';
 import { Photo } from '@/components/photo';
 import { VisitorsSheet, useProfileVisitors } from '@/components/visitors-sheet';
+import { PeopleSearch } from '@/components/people-search';
 
 type Tab = 'messages' | 'friends' | 'calls';
 type Filter = 'all' | 'intimacy' | 'online' | 'today';
@@ -85,6 +86,7 @@ export default function MessagesScreen() {
   }, [params.tab, navigation]);
   const [filter, setFilter] = useState<Filter>('all');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [visitorsOpen, setVisitorsOpen] = useState(false);
   const [visitorsSeen, setVisitorsSeen] = useState(false);
   const [clearedCalls, setClearedCalls] = useState(false);
@@ -134,6 +136,14 @@ export default function MessagesScreen() {
   // visitors in the demo; the Ben tab shows the same numbers (components/visitors-sheet).
   const visitors = useProfileVisitors();
   const visitorCount = visitors.count ?? 0;
+
+  // Who the search (components/people-search) finds by name: the people this phone knows (my chats, friends, follows,
+  // calls); everyone in the demo. Anyone else by their 12-digit ID, asked of the server.
+  const searchPeople = searchOpen
+    ? [...new Set(live ? [...conversations.map((c) => c.userId), ...friends.map((f) => f.user.id), ...following, ...calls.map((c) => c.userId)] : USERS.map((u) => u.id))]
+        .filter((id) => id !== 'me' && !blocked.has(id))
+        .map(userById)
+    : [];
 
   // Last visited room for the "Canlı Odalar" row. Live: among the open server rooms (lib/live), with its own cover;
   // a room that has closed since leads to Odalar instead.
@@ -254,7 +264,7 @@ export default function MessagesScreen() {
       {/* Dimmer than other scenes: this list is mostly small grey text. */}
       <Backdrop scene={SCENES.messages} strength={0.5} />
       <View style={styles.topBar}>
-        {/* The tabs scroll when they don't fit (a narrow phone, large text): the menu always stays on screen. */}
+        {/* The tabs scroll when they don't fit (a narrow phone, large text): the search and the menu always stay on screen. */}
         <ScrollView
           ref={tabStrip}
           horizontal
@@ -268,9 +278,14 @@ export default function MessagesScreen() {
             <TabButton key={t.key} label={t.label} active={tab === t.key} badge={t.key === 'messages' ? totalUnread : 0} onPress={() => setTab(t.key)} />
           ))}
         </ScrollView>
-        <Pressable onPress={() => setMenuOpen(true)} hitSlop={10} accessibilityLabel="Menü">
-          <Ionicons name="ellipsis-horizontal" size={24} color={colors.text} />
-        </Pressable>
+        <View style={styles.topIcons}>
+          <Pressable onPress={() => setSearchOpen(true)} hitSlop={10} accessibilityLabel="Kişi ara">
+            <Ionicons name="search" size={22} color={colors.text} />
+          </Pressable>
+          <Pressable onPress={() => setMenuOpen(true)} hitSlop={10} accessibilityLabel="Menü">
+            <Ionicons name="ellipsis-horizontal" size={24} color={colors.text} />
+          </Pressable>
+        </View>
       </View>
 
       {tab === 'messages' && (
@@ -325,6 +340,7 @@ export default function MessagesScreen() {
       )}
 
       <ActionSheet visible={menuOpen} options={menuOptions} onClose={() => setMenuOpen(false)} />
+      <PeopleSearch visible={searchOpen} people={searchPeople} onClose={() => setSearchOpen(false)} />
       <VisitorsSheet visible={visitorsOpen} rows={visitors.rows} count={visitors.count} unlocked={visitors.unlocked} days={visitors.days} newest={visitors.newest} onClose={() => setVisitorsOpen(false)} />
       <TeamInbox visible={teamOpen} onClose={() => setTeamOpen(false)} onUnread={setTeamNew} />
     </SafeAreaView>
@@ -583,6 +599,8 @@ const useStyles = makeStyles(({ colors, lift, dark }) => ({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
   },
+  // The magnifier and the menu: they never scroll away with the tabs.
+  topIcons: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   // Tight enough that three tabs and the menu fit a 360-wide phone without touching.
   tabs: { flexDirection: 'row', gap: 14, alignItems: 'flex-end' },
   tabBtn: { alignItems: 'center', gap: 5, paddingVertical: 6 },
