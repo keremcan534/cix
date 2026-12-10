@@ -190,4 +190,13 @@ describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, öd
     assert.equal(j.error, 'Artık bu ajansta değilsin');
     assert.equal((await q('SELECT status FROM agency_leaves WHERE id = $1', [l.id]))[0].status, 'cancelled');
   });
+
+  test('aynı ref ile eşzamanlı iki talep aynı satırı döner', async () => {
+    const s = await account('Eşzamanlı');
+    await join(s, C);
+    const ref = `c${rnd(10)}`;
+    const [a, b] = await Promise.all([s.post('/api/agency/leave', { ref }), s.post('/api/agency/leave', { ref })]);
+    assert.equal(ok(a).leave.id, ok(b).leave.id);
+    assert.equal((await q('SELECT count(*)::int AS n FROM agency_leaves WHERE streamer_id = $1', [s.id]))[0].n, 1);
+  });
 });

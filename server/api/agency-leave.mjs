@@ -70,6 +70,8 @@ export const agencyLeaveRoutes = {
     const rf = ref(b.ref);
     return tx(async (c) => {
       const x = await ctx(c, req);
+      // The user lock comes first: a concurrent retry with the same ref waits here, then finds the committed row.
+      await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [x.u.id]);
       // The same request sent twice (a retry after a lost answer) is the one already made.
       const again = (await c.query(`${ROW} WHERE l.ref = $1`, [rf])).rows[0];
       if (again) {
@@ -78,7 +80,6 @@ export const agencyLeaveRoutes = {
       }
       if (!x.s.leave_policy.enabled) throw new HttpError(409, 'Ajanstan ayrılma talebi şu an kapalı');
       const note = b.note === undefined || b.note === null || b.note === '' ? null : await assertClean(text(b.note, 1, 300, 'Not'), x.u, 'agency.leave', 'note');
-      await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [x.u.id]);
       if ((await c.query('SELECT 1 FROM agencies WHERE owner_id = $1', [x.u.id])).rowCount) throw new HttpError(409, 'Ajans sahibi ayrılamaz; önce ajansını kapat');
       const link = (await c.query('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL FOR UPDATE', [x.u.id])).rows[0];
       if (!link) throw new HttpError(409, 'Bir ajansta değilsin');
