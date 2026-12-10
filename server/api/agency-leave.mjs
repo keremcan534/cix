@@ -60,6 +60,9 @@ async function nextAtOf(c, userId, s) {
  * link ('leave'), completes the row, audits, and tells the streamer. The caller holds the leave row's lock.
  */
 export async function finishLeave(c, leave, outcome, actor) {
+  // She must still be in this agency (a move or removal since the request makes it void); lock order: user, leave, link.
+  const link = (await c.query('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL FOR UPDATE', [leave.streamer_id])).rows[0];
+  if (link?.agency_id !== leave.agency_id) throw new HttpError(409, 'Yayıncı artık bu ajansta değil');
   await unlinkStreamer(c, leave.streamer_id, 'leave');
   await c.query("UPDATE agency_leaves SET status = 'completed', outcome = $2 WHERE id = $1", [leave.id, outcome]);
   await audit(c, actor, 'leave.complete', 'agency', leave.agency_id, { after: { leave: leave.id, streamer: leave.streamer_id, outcome } });

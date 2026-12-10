@@ -473,6 +473,18 @@ describe('Ajanstan ayrılma: yönetim uçları', () => {
     assert.equal((await admin.get('/api/admin/agency/leaves?status=x'))[0], 400);
   });
 
+  test('yayıncı taşınmışsa free 409 verir, yeni bağı kapanmaz (admin ve ajans kararı)', async () => {
+    const other = ok(await admin.post('/api/admin/agency/create', { name: `Yönetim I ${rnd(3)}`, owner: (await account('Sahip I', null)).id })).agency;
+    const [m1, m2] = [await account('Taşınan 1'), await account('Taşınan 2')];
+    for (const m of [m1, m2]) ok(await m.post('/api/agency/join', { code: await codeOf(H.id) }), 'katıl');
+    const [l1, l2] = [await ask(m1), await ask(m2)];
+    await toPay(l1.id, 50);
+    for (const m of [m1, m2]) ok(await admin.post('/api/admin/agency/assign', { streamer: m.id, agencyId: other.id, reason: 'Merkez taşıdı' }));
+    assert.equal((await act(l1.id, { action: 'free' }))[0], 409);
+    assert.equal((await HO.post('/api/agency/leaves/decide', { id: H.id, leaveId: l2.id, mode: 'free' }))[0], 409);
+    for (const m of [m1, m2]) assert.equal((await q('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [m.id]))[0]?.agency_id, other.id);
+  });
+
   test('gerekçesiz act → 400; yetkisiz → 403', async () => {
     const l = (await q("SELECT id FROM agency_leaves WHERE status = 'awaiting_payment' AND agency_id = $1 LIMIT 1", [H.id]))[0];
     assert.equal((await admin.post('/api/admin/agency/leaves/act', { leaveId: l.id, action: 'close' }))[0], 400);
