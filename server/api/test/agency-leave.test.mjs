@@ -73,3 +73,121 @@ describe('Ajanstan ayrılma: tablo, ayarlar, transferin kapanması', () => {
     assert.match(def, /leave_fee/);
   });
 });
+
+describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, ödeme)', () => {
+  let C, S1, S2, S3;
+  const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id) }), 'katıl');
+  const open = (s, extra = {}) => s.post('/api/agency/leave', { ref: `l${rnd(10)}`, ...extra });
+  const give = async (s, n) => {
+    const d = n - (await diamonds(s));
+    if (d > 0) await h.credit(s.id, d, { currency: 'diamond' });
+    else if (d < 0) await h.debit(s.id, -d, { currency: 'diamond' });
+  };
+  const diamonds = async (s) => Number((await q('SELECT diamonds FROM users WHERE id = $1', [s.id]))[0].diamonds);
+  const toPay = (id, fee) => q("UPDATE agency_leaves SET status = 'awaiting_payment', fee = $2, fee_set_at = now() WHERE id = $1", [id, fee]);
+
+  test('kurulum', async () => {
+    C = ok(await admin.post('/api/admin/agency/create', { name: `Ayrılma C ${rnd(3)}`, owner: (await account('Sahip C', null)).id })).agency;
+    [S1, S2, S3] = [await account('Ayrılan 1'), await account('Ayrılan 2'), await account('Ayrılan 3')];
+    for (const s of [S1, S2, S3]) await join(s, C);
+  });
+
+  test('ajanstaki yayıncı talep açar, ajansa bildirim düşer', async () => {
+    const before = (await q('SELECT count(*)::int AS n FROM agency_notices WHERE agency_id = $1', [C.id]))[0].n;
+    const j = ok(await open(S1, { note: 'Çok yoruldum' }));
+    assert.equal(j.leave.status, 'pending');
+    assert.equal(j.leave.agency.name, C.name);
+    assert.equal((await q('SELECT count(*)::int AS n FROM agency_notices WHERE agency_id = $1', [C.id]))[0].n, before + 1);
+    const g = ok(await S1.get('/api/agency/leave'));
+    assert.equal(g.leave.id, j.leave.id);
+    assert.equal(typeof g.withdrawable, 'number');
+    assert.ok(g.nextAt);
+  });
+
+  test('aynı ref ikinci kez aynı talebi döner', async () => {
+    const ref = `r${rnd(10)}`;
+    const a = ok(await S2.post('/api/agency/leave', { ref }));
+    const b = ok(await S2.post('/api/agency/leave', { ref }));
+    assert.equal(a.leave.id, b.leave.id);
+    ok(await S2.post('/api/agency/leave/withdraw', { id: a.leave.id }));
+  });
+
+  test('48 saatte ikinci talep 409; geri çekilmiş olsa da', async () => {
+    const first = (await q("SELECT id FROM agency_leaves WHERE streamer_id = $1 AND status = 'pending'", [S1.id]))[0].id;
+    const w = ok(await S1.post('/api/agency/leave/withdraw', { id: first }));
+    assert.equal(w.leave.status, 'withdrawn');
+    const [st, j] = await open(S1);
+    assert.equal(st, 409, JSON.stringify(j));
+    assert.ok(j.nextAt);
+    await q("UPDATE agency_leaves SET created_at = now() - interval '49 hours' WHERE streamer_id = $1", [S1.id]);
+    assert.equal(ok(await open(S1)).leave.status, 'pending');
+  });
+
+  test('ajans sahibi talep açamaz', async () => {
+    const [st, j] = await open(owner);
+    assert.equal(st, 409);
+    assert.equal(j.error, 'Ajans sahibi ayrılamaz; önce ajansını kapat');
+  });
+
+  test('ajansı olmayan talep açamaz', async () => {
+    const free = await account('Serbest');
+    assert.equal((await open(free))[0], 409);
+  });
+
+  test('ödeme: elmas yetersiz → 409 Bakiye yetersiz, hiçbir şey değişmez', async () => {
+    const l = ok(await open(S3)).leave;
+    await toPay(l.id, 100);
+    await give(S3, 40);
+    const [st, j] = await S3.post('/api/agency/leave/pay', { id: l.id, ref: `p${rnd(10)}` });
+    assert.equal(st, 409);
+    assert.equal(j.error, 'Bakiye yetersiz');
+    assert.equal(await diamonds(S3), 40);
+    assert.equal((await q('SELECT status FROM agency_leaves WHERE id = $1', [l.id]))[0].status, 'awaiting_payment');
+    assert.equal((await q('SELECT count(*)::int AS n FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [S3.id]))[0].n, 1);
+    assert.equal((await q("SELECT count(*)::int AS n FROM agency_ledger WHERE kind = 'leave_fee'"))[0].n, 0);
+  });
+
+  test('ödeme: kilitli elmas sayılmaz', async () => {
+    const l = (await q("SELECT id FROM agency_leaves WHERE streamer_id = $1 AND status = 'awaiting_payment'", [S3.id]))[0];
+    await give(S3, 100);
+    await q("INSERT INTO diamond_locks (user_id, amount, channel, unlock_at, ref) VALUES ($1, 80, 'store', now() + interval '3 days', $2)", [S3.id, `lk${rnd(8)}`]);
+    const [st, j] = await S3.post('/api/agency/leave/pay', { id: l.id, ref: `p${rnd(10)}` });
+    assert.equal(st, 409);
+    assert.match(j.error, /kilidi henüz açılmadı/);
+    assert.equal(await diamonds(S3), 100);
+    assert.equal(ok(await S3.get('/api/agency/leave')).withdrawable, 20);
+    await q('DELETE FROM diamond_locks WHERE user_id = $1', [S3.id]);
+  });
+
+  let paid;
+  test('ödeme başarılı: elmas düşer, ajans defterine +ücret leave_fee, yayıncı ajanstan çıkar', async () => {
+    const l = (await q("SELECT id FROM agency_leaves WHERE streamer_id = $1 AND status = 'awaiting_payment'", [S3.id]))[0];
+    const ref = `p${rnd(10)}`;
+    const j = ok(await S3.post('/api/agency/leave/pay', { id: l.id, ref }));
+    paid = { id: l.id, ref };
+    assert.equal(j.leave.status, 'completed');
+    assert.equal(j.leave.outcome, 'paid');
+    assert.equal(await diamonds(S3), 0);
+    assert.deepEqual((await q("SELECT agency_id, amount::int AS amount FROM agency_ledger WHERE kind = 'leave_fee'")).map((r) => [r.agency_id, r.amount]), [[C.id, 100]]);
+    assert.equal((await q('SELECT end_reason FROM agency_streamers WHERE streamer_id = $1 ORDER BY joined_at DESC LIMIT 1', [S3.id]))[0].end_reason, 'leave');
+    assert.equal((await q('SELECT count(*)::int AS n FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [S3.id]))[0].n, 0);
+  });
+
+  test('aynı ref ile ikinci ödeme ikinci kez düşmez', async () => {
+    await give(S3, 500);
+    const j = ok(await S3.post('/api/agency/leave/pay', { id: paid.id, ref: paid.ref }));
+    assert.equal(j.leave.status, 'completed');
+    assert.equal(await diamonds(S3), 500);
+    assert.equal((await q("SELECT count(*)::int AS n FROM agency_ledger WHERE kind = 'leave_fee'"))[0].n, 1);
+  });
+
+  test('ödeme: yayıncı başka yoldan ayrılmışsa talep iptal olur, 409', async () => {
+    const l = (await q("SELECT id FROM agency_leaves WHERE streamer_id = $1 AND status = 'pending'", [S1.id]))[0];
+    await toPay(l.id, 10);
+    await q("UPDATE agency_streamers SET ended_at = now(), end_reason = 'admin' WHERE streamer_id = $1 AND ended_at IS NULL", [S1.id]);
+    const [st, j] = await S1.post('/api/agency/leave/pay', { id: l.id, ref: `p${rnd(10)}` });
+    assert.equal(st, 409);
+    assert.equal(j.error, 'Artık bu ajansta değilsin');
+    assert.equal((await q('SELECT status FROM agency_leaves WHERE id = $1', [l.id]))[0].status, 'cancelled');
+  });
+});

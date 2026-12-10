@@ -1,0 +1,151 @@
+// Ajanstan ayrılma (owners, 10 Dec 2026): a streamer asks to leave her agency. The agency lets her go free, names a
+// fee in whole diamonds (she pays it, or withdraws), or the request times out (later tasks). Here: the streamer's side.
+//
+//   POST /api/agency/leave          { note?, ref }  → { leave }
+//   GET  /api/agency/leave                          → { leave, withdrawable, nextAt }
+//   POST /api/agency/leave/withdraw { id }          → { leave }
+//   POST /api/agency/leave/pay      { id, ref }     → { leave }
+//
+// Rules: at most one request per leave_policy.cooldown_hours (counted from the last request's creation, whatever
+// became of it); an agency owner can't leave (close the agency first); the fee is paid with unlocked diamonds only
+// (spendDiamonds) and lands in the agency's own ledger for the commission period it was paid in.
+import { HttpError, REF, UUID, assertClean, auth, db, readJson, text, tx } from './core.mjs';
+import { audit, e4, fmt4, notice, periodOf, settingsAt } from './agency-lib.mjs';
+import { unlinkStreamer } from './agency-ops.mjs';
+import { diamondState, spendDiamonds } from './wallet.mjs';
+import { notify } from './push.mjs';
+
+const bad = (m) => {
+  throw new HttpError(400, m);
+};
+const uuid = (v) => (typeof v === 'string' && UUID.test(v) ? v : bad('Geçersiz talep'));
+const ref = (v) => (typeof v === 'string' && REF.test(v) ? v : bad('Geçersiz istek kimliği'));
+
+const ROW = `SELECT l.*, g.name AS agency_name, g.code AS agency_code, g.owner_id AS agency_owner
+               FROM agency_leaves l JOIN agencies g ON g.id = l.agency_id`;
+
+/** What the streamer sees: the agency by name and code, never its server id. */
+const view = (r) => ({
+  id: r.id,
+  status: r.status,
+  outcome: r.outcome ?? null,
+  fee: r.fee === null ? null : Number(r.fee),
+  note: r.note ?? null,
+  createdAt: r.created_at,
+  decidedAt: r.decided_at ?? null,
+  paidAt: r.paid_at ?? null,
+  agency: { name: r.agency_name, code: r.agency_code },
+});
+
+const OPEN = "('pending', 'awaiting_payment')";
+
+async function ctx(c, req) {
+  return { u: await auth(req, { q: c }), s: (await settingsAt(c)).values };
+}
+
+/** When the next request may be made: the last request's creation plus the cooldown; null when it may be now. */
+async function nextAtOf(c, userId, s) {
+  const r = await c.query(
+    `SELECT created_at + make_interval(hours => $2) AS at FROM agency_leaves WHERE streamer_id = $1 AND created_at + make_interval(hours => $2) > now() ORDER BY created_at DESC LIMIT 1`,
+    [userId, s.leave_policy.cooldown_hours],
+  );
+  return r.rows[0]?.at ?? null;
+}
+
+/**
+ * Ends the streamer's membership because of an accepted leave (free, paid, timeout or by the centre): closes the
+ * link ('leave'), completes the row, audits, and tells the streamer. The caller holds the leave row's lock.
+ */
+export async function finishLeave(c, leave, outcome, actor) {
+  await unlinkStreamer(c, leave.streamer_id, 'leave');
+  await c.query("UPDATE agency_leaves SET status = 'completed', outcome = $2 WHERE id = $1", [leave.id, outcome]);
+  await audit(c, actor, 'leave.complete', 'agency', leave.agency_id, { after: { leave: leave.id, streamer: leave.streamer_id, outcome } });
+  const name = leave.agency_name ?? (await c.query('SELECT name FROM agencies WHERE id = $1', [leave.agency_id])).rows[0]?.name ?? 'Ajans';
+  notify([leave.streamer_id], { title: 'Ajanstan ayrıldın', body: `${name} ajansından ayrıldın.`, data: { type: 'agency_leave' } });
+}
+
+export const agencyLeaveRoutes = {
+  async 'POST /api/agency/leave'(req) {
+    const b = await readJson(req);
+    const rf = ref(b.ref);
+    return tx(async (c) => {
+      const x = await ctx(c, req);
+      // The same request sent twice (a retry after a lost answer) is the one already made.
+      const again = (await c.query(`${ROW} WHERE l.ref = $1`, [rf])).rows[0];
+      if (again) {
+        if (again.streamer_id !== x.u.id) throw new HttpError(409, 'Bu istek kimliği kullanılmış');
+        return { leave: view(again) };
+      }
+      if (!x.s.leave_policy.enabled) throw new HttpError(409, 'Ajanstan ayrılma talebi şu an kapalı');
+      const note = b.note === undefined || b.note === null || b.note === '' ? null : await assertClean(text(b.note, 1, 300, 'Not'), x.u, 'agency.leave', 'note');
+      await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [x.u.id]);
+      if ((await c.query('SELECT 1 FROM agencies WHERE owner_id = $1', [x.u.id])).rowCount) throw new HttpError(409, 'Ajans sahibi ayrılamaz; önce ajansını kapat');
+      const link = (await c.query('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL FOR UPDATE', [x.u.id])).rows[0];
+      if (!link) throw new HttpError(409, 'Bir ajansta değilsin');
+      if ((await c.query(`SELECT 1 FROM agency_leaves WHERE streamer_id = $1 AND status IN ${OPEN}`, [x.u.id])).rowCount) throw new HttpError(409, 'Zaten açık bir ayrılma talebin var');
+      const next = await nextAtOf(c, x.u.id, x.s);
+      if (next) throw Object.assign(new HttpError(409, 'Yeni bir ayrılma talebini en erken belirtilen zamandan sonra açabilirsin'), { extra: { nextAt: next } });
+      const id = (await c.query('INSERT INTO agency_leaves (streamer_id, agency_id, note, ref) VALUES ($1, $2, $3, $4) RETURNING id', [x.u.id, link.agency_id, note, rf])).rows[0].id;
+      await audit(c, x.u.id, 'leave.request', 'agency', link.agency_id, { after: { leave: id } });
+      await notice(c, link.agency_id, 'transfer', `${x.u.name} ajanstan ayrılmak istiyor`, `Talebi ${x.s.leave_policy.decision_days} gün içinde cevaplamazsan yayıncı ücretsiz ayrılır.`);
+      const owner = (await c.query('SELECT owner_id FROM agencies WHERE id = $1', [link.agency_id])).rows[0]?.owner_id;
+      if (owner) notify([owner], { title: 'Ayrılma talebi', body: `${x.u.name} ajanstan ayrılmak istiyor.`, data: { type: 'agency_leave' } });
+      return { leave: view((await c.query(`${ROW} WHERE l.id = $1`, [id])).rows[0]) };
+    });
+  },
+
+  async 'GET /api/agency/leave'(req) {
+    const x = await ctx(db, req);
+    const r = await db.query(`${ROW} WHERE l.streamer_id = $1 AND l.status IN ${OPEN} ORDER BY l.created_at DESC LIMIT 1`, [x.u.id]);
+    // The latest one when none is open, so the app can say how it ended.
+    const row = r.rows[0] ?? (await db.query(`${ROW} WHERE l.streamer_id = $1 ORDER BY l.created_at DESC LIMIT 1`, [x.u.id])).rows[0];
+    return { leave: row ? view(row) : null, withdrawable: (await diamondState(db, x.u.id)).withdrawable, nextAt: await nextAtOf(db, x.u.id, x.s) };
+  },
+
+  async 'POST /api/agency/leave/withdraw'(req) {
+    const b = await readJson(req);
+    const id = uuid(b.id);
+    return tx(async (c) => {
+      const x = await ctx(c, req);
+      const l = (await c.query(`${ROW} WHERE l.id = $1 AND l.streamer_id = $2 FOR UPDATE OF l`, [id, x.u.id])).rows[0];
+      if (!l) throw new HttpError(404, 'Talep bulunamadı');
+      if (l.status === 'withdrawn') return { leave: view(l) };
+      if (!['pending', 'awaiting_payment'].includes(l.status)) throw new HttpError(409, 'Bu talep artık geri çekilemez');
+      await c.query("UPDATE agency_leaves SET status = 'withdrawn' WHERE id = $1", [id]);
+      await audit(c, x.u.id, 'leave.withdraw', 'agency', l.agency_id, { before: { status: l.status }, after: { leave: id } });
+      await notice(c, l.agency_id, 'transfer', `${x.u.name} ayrılma talebini geri çekti`, '');
+      return { leave: view((await c.query(`${ROW} WHERE l.id = $1`, [id])).rows[0]) };
+    });
+  },
+
+  async 'POST /api/agency/leave/pay'(req) {
+    const b = await readJson(req);
+    const id = uuid(b.id);
+    ref(b.ref);
+    return tx(async (c) => {
+      const x = await ctx(c, req);
+      await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [x.u.id]);
+      const l = (await c.query(`${ROW} WHERE l.id = $1 AND l.streamer_id = $2 FOR UPDATE OF l`, [id, x.u.id])).rows[0];
+      if (!l) throw new HttpError(404, 'Talep bulunamadı');
+      // Paid already (a retry): the finished leave, nothing taken twice.
+      if (l.status === 'completed' && l.outcome === 'paid') return { leave: view(l) };
+      if (l.status !== 'awaiting_payment') throw new HttpError(409, 'Bu talepte ödenecek bir ücret yok');
+      const link = (await c.query('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL FOR UPDATE', [x.u.id])).rows[0];
+      if (link?.agency_id !== l.agency_id) {
+        // She left by another road meanwhile: the request is void (written after the rollback, so it stays).
+        throw Object.assign(new HttpError(409, 'Artık bu ajansta değilsin'), {
+          afterRollback: (q) => q.query("UPDATE agency_leaves SET status = 'cancelled' WHERE id = $1 AND status = 'awaiting_payment'", [id]),
+        });
+      }
+      const fee = Number(l.fee);
+      // Whole diamonds from the unlocked ones (locked ones and a fine's debt count as in every spend).
+      await spendDiamonds(c, x.u.id, fee, 'Ajanstan ayrılma ücreti', `leave:${id}`);
+      const period = periodOf(new Date(), x.s.commission_period);
+      await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, ref, period, note) VALUES ($1,'leave_fee',$2,$3,$4,$5)", [l.agency_id, fmt4(e4(fee)), `leave:${id}:get`, period, 'Ayrılma ücreti (alınan)']);
+      await c.query('UPDATE agency_leaves SET paid_at = now() WHERE id = $1', [id]);
+      await finishLeave(c, l, 'paid', x.u.id);
+      await notice(c, l.agency_id, 'transfer', `${x.u.name} ücreti ödedi ve ayrıldı`, `${fee.toLocaleString('tr-TR')} elmas ajans defterine yazıldı.`);
+      return { leave: view((await c.query(`${ROW} WHERE l.id = $1`, [id])).rows[0]) };
+    });
+  },
+};

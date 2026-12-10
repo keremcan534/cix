@@ -178,7 +178,7 @@ export function validateSetting(key, value, cur) {
     case 'leave_policy': {
       const v = { ...cur.leave_policy, ...obj(value, key) };
       return {
-        enabled: bool(v.enabled, 'Ayrılma talebi açık'),
+        enabled: bool(v.enabled ?? true, 'Ayrılma talebi açık'),
         cooldown_hours: whole(v.cooldown_hours, 0, 720, 'İki talep arası süre (saat)'),
         decision_days: whole(v.decision_days, 1, 60, 'Ajansın karar süresi (gün)'),
       };
