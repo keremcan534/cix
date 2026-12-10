@@ -14,6 +14,7 @@
 import { HttpError, REF, UUID, assertClean, auth, db, readJson, text, tx } from './core.mjs';
 import { agencyRow, audit, accessOf, e4, fmt4, notice, periodOf, refusal, settingsAt } from './agency-lib.mjs';
 import { unlinkStreamer } from './agency-ops.mjs';
+import { center, notOwnAgency } from './agency-admin.mjs';
 import { diamondState, spendDiamonds } from './wallet.mjs';
 import { notify } from './push.mjs';
 
@@ -269,6 +270,72 @@ export const agencyLeaveRoutes = {
         notify([l.streamer_id], { title: 'Ayrılma ücreti', body: `Ayrılma ücreti: ${b.fee.toLocaleString('tr-TR')} elmas`, data: { type: 'agency_leave' } });
       }
       return { leave: view((await c.query(`${ROW} WHERE l.id = $1`, [leaveId])).rows[0]) };
+    });
+  },
+
+  // Centre side (panel): fee-waiting and recently timed-out requests, or any status.
+  async 'GET /api/admin/agency/leaves'(req) {
+    await center(db, req, 'agencies.manage');
+    const q = new URL(req.url, 'http://x').searchParams;
+    const status = q.get('status');
+    if (status && !['pending', 'awaiting_payment', 'completed', 'withdrawn', 'cancelled'].includes(status)) bad('Geçersiz durum');
+    const where = [];
+    const vals = [];
+    if (status) where.push(`l.status = $${vals.push(status)}`);
+    if (q.get('attention') === '1') where.push("((l.status = 'completed' AND l.outcome = 'timeout' AND l.created_at > now() - interval '30 days') OR l.status = 'awaiting_payment')");
+    const r = await db.query(
+      `SELECT l.*, g.name AS agency_name, g.code AS agency_code, g.owner_id AS agency_owner, u.name AS streamer_name, u.public_no::text AS streamer_no
+         FROM agency_leaves l JOIN agencies g ON g.id = l.agency_id JOIN users u ON u.id = l.streamer_id
+        ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY l.created_at DESC LIMIT 200`,
+      vals,
+    );
+    return { leaves: r.rows.map((l) => ({ ...view(l), streamer: { name: l.streamer_name, publicNo: l.streamer_no } })) };
+  },
+
+  // The centre steps in (reason required, audited): lower the fee, let her go free, or close the request.
+  async 'POST /api/admin/agency/leaves/act'(req) {
+    const b = await readJson(req);
+    const leaveId = uuid(b.leaveId);
+    if (!['lower', 'free', 'close'].includes(b.action)) bad('Geçersiz işlem');
+    const reason = text(b.reason, 3, 300, 'Gerekçe');
+    if (b.action === 'lower' && !(Number.isSafeInteger(b.fee) && b.fee >= 1)) bad('Ücret en az 1 tam elmas olmalı');
+    return tx(async (c) => {
+      const x = await center(c, req, 'agencies.manage');
+      const pre = (await c.query('SELECT streamer_id, agency_id FROM agency_leaves WHERE id = $1', [leaveId])).rows[0];
+      if (!pre) throw new HttpError(404, 'Talep bulunamadı');
+      // Money decisions on the person's own agency are refused (panel#7).
+      if (b.action !== 'close') await notOwnAgency(c, x.u, pre.agency_id);
+      // Lock order: the streamer's user row, then the leave row (re-checked), then the link (finishLeave).
+      await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [pre.streamer_id]);
+      const l = (await c.query(`${ROW} WHERE l.id = $1 FOR UPDATE OF l`, [leaveId])).rows[0];
+      const was = { status: l.status, fee: l.fee === null ? null : Number(l.fee) };
+      const stale = () => new HttpError(409, 'Bu talep artık bu işleme uygun değil');
+      let body;
+      let push = null;
+      if (b.action === 'lower') {
+        if (l.status !== 'awaiting_payment') throw stale();
+        if (b.fee >= Number(l.fee)) bad('Yeni ücret mevcut ücretten küçük olmalı');
+        await c.query('UPDATE agency_leaves SET fee = $2, fee_set_by = $3, fee_set_at = now() WHERE id = $1', [leaveId, b.fee, x.u.id]);
+        body = `Yönetim ayrılma ücretini ${b.fee.toLocaleString('tr-TR')} elmasa düşürdü`;
+        push = 'Ayrılma ücreti düştü';
+      } else if (b.action === 'free') {
+        if (!['pending', 'awaiting_payment'].includes(l.status)) throw stale();
+        await c.query('UPDATE agency_leaves SET decided_by = $2, decided_at = now(), decision_note = $3 WHERE id = $1', [leaveId, x.u.id, reason]);
+        await finishLeave(c, l, 'admin_free', x.u.id);
+        body = 'Yönetim ayrılışını ücretsiz onayladı';
+      } else {
+        if (!['pending', 'awaiting_payment'].includes(l.status)) throw stale();
+        await c.query("UPDATE agency_leaves SET status = 'cancelled', decided_by = $2, decided_at = now(), decision_note = $3 WHERE id = $1", [leaveId, x.u.id, reason]);
+        body = 'Yönetim ayrılma talebini kapattı';
+        push = 'Ayrılma talebi kapandı';
+      }
+      const after = (await c.query(`${ROW} WHERE l.id = $1`, [leaveId])).rows[0];
+      await audit(c, x.u.id, `leave.${b.action}`, 'leave', leaveId, { before: was, after: { status: after.status, outcome: after.outcome ?? null, fee: after.fee === null ? null : Number(after.fee) }, reason });
+      const who = (await c.query('SELECT name FROM users WHERE id = $1', [l.streamer_id])).rows[0]?.name ?? 'Yayıncı';
+      await notice(c, l.agency_id, 'transfer', `${who}: ${body}`, reason);
+      // 'free' already pushed "Ajanstan ayrıldın" through finishLeave.
+      if (push) notify([l.streamer_id], { title: push, body, data: { type: 'agency_leave' } });
+      return { leave: view(after) };
     });
   },
 };

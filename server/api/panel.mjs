@@ -306,6 +306,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/agency/transfers',
   'GET /api/admin/agency/moves',
   'POST /api/admin/agency/transfers/decide',
+  'GET /api/admin/agency/leaves',
+  'POST /api/admin/agency/leaves/act',
   'POST /api/admin/agency/transition',
   'GET /api/admin/agency/audit',
   'POST /api/admin/agency/simulate',

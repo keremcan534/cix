@@ -100,7 +100,7 @@ const rate4 = (v, max, f) => {
   return Math.round(v * 1e4) / 1e4;
 };
 
-async function center(c, req, perm) {
+export async function center(c, req, perm) {
   const u = await auth(req, { q: c });
   const acc = await accessOf(c, u);
   const { values: s } = await settingsAt(c);
@@ -115,7 +115,7 @@ const pctLabel = (r) => `%${(Math.round(r * 1e4) / 100).toLocaleString('tr-TR')}
  * person who owns it, works in it (staff, assistant) or streams in it now, counting the app accounts the panel says
  * are theirs (X-Panel-User appUsers). 409 own_agency; another staff member decides it.
  */
-async function notOwnAgency(c, u, agencyId) {
+export async function notOwnAgency(c, u, agencyId) {
   const mine = ownAccounts(u);
   const r = await c.query(
     `SELECT 1 FROM agencies a WHERE a.id = $1 AND (a.owner_id = ANY($2::uuid[])
