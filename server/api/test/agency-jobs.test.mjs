@@ -25,6 +25,7 @@ describe('Ajans işi: biri tamamlanamayan transfer', () => {
   test('süresi dolan transfer tamamlanamıyorsa gerekçesiyle iptal edilir; işin geri kalanı çalışır', async () => {
     const admin = await account('Merkez', null);
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+    await admin.post('/api/admin/agency/settings', { key: 'transfer_policy', value: { enabled: true }, reason: 'Test ayarı' }); // transfer is closed by default (agency-leave.test.mjs)
     const [oa, ob] = [await account('Sahip A', null), await account('Sahip B', null)];
     const A = ok(await admin.post('/api/admin/agency/create', { name: `İş A ${rnd(3)}`, owner: oa.id })).agency;
     const B = ok(await admin.post('/api/admin/agency/create', { name: `İş B ${rnd(3)}`, owner: ob.id })).agency;

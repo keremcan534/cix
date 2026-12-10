@@ -130,6 +130,7 @@ const dateParam = (v, dflt) => {
   return Number.isNaN(d.getTime()) ? bad('Geçersiz tarih') : d;
 };
 const n = (v) => Number(v ?? 0);
+const TRANSFER_CLOSED = "Transfer şimdilik kapalı. Bir ajansa geçmek için Destek'e yaz; yönetim seni taşır.";
 
 async function ctx(c, req) {
   const u = await auth(req, { q: c });
@@ -322,7 +323,7 @@ export const agencyRoutes = {
     return {
       // The streamer rules as they apply to me, so the app shows what is possible (the server checks again).
       // deviceTaken: another account on this phone is its streamer (owners, 26 Nov 2026): the app shows no "Yayıncı ol".
-      streamer: { eligible: st.eligible, gender: st.gender, held: st.held, pickUntil: st.pickUntil, pickDays: p.pick_days, canLeave: p.can_leave, womenOnly: p.women_only, womanVerifyNeeded: !!st.womanNeeded, deviceTaken: !!st.taken },
+      streamer: { eligible: st.eligible, gender: st.gender, held: st.held, pickUntil: st.pickUntil, pickDays: p.pick_days, canLeave: p.can_leave, womenOnly: p.women_only, womanVerifyNeeded: !!st.womanNeeded, deviceTaken: !!st.taken, transferEnabled: !!x.s.transfer_policy.enabled, leaveEnabled: !!x.s.leave_policy.enabled },
       membership: m.rowCount
         ? // parentName: never (owners, 25 Nov 2026: a referral agency shows no parent); kept null for older apps.
           {
@@ -428,6 +429,8 @@ export const agencyRoutes = {
     const b = await readJson(req);
     return tx(async (c) => {
       const x = await ctx(c, req);
+      // Closed (owners, 10 Dec 2026): the centre moves a streamer on a Destek request; leaving is the leave route.
+      if (!x.s.transfer_policy.enabled) throw new HttpError(409, TRANSFER_CLOSED);
       const reason = await said(text(b.reason, 3, 500, 'Gerekçe'), x, 'agency.transfer', 'reason');
       const link = await c.query('SELECT * FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [x.u.id]);
       const st = await streamerState(c, x.u.id, x.s);

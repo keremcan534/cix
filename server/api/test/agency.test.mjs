@@ -66,6 +66,7 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
     );
     [tA, sA, sB, sC, s2A] = await Promise.all(['Yayıncı tA', 'Yayıncı sA', 'Yayıncı sB', 'Yayıncı sC1', 'Yayıncı s2A'].map(account));
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+    await setting('transfer_policy', { enabled: true }); // closed by default (agency-leave.test.mjs)
     // Only women's accounts may be streamers (streamer_policy.women_only); the rules themselves: streamer-policy.test.mjs.
     await q("UPDATE users SET gender = 'Kadın' WHERE id = ANY($1::uuid[])", [[tA, sA, sB, sC, s2A, outsider].map((x) => x.id)]);
     roles = Object.fromEntries(ok(await admin.get('/api/agency/roles')).roles.map((r) => [r.name, r.id]));

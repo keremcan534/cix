@@ -33,6 +33,7 @@ export const AGENCY_PERMS = {
   'reports.export': 'Finansal raporları dışa aktarma',
   'payouts.request': 'Ödeme talebi oluşturma',
   'transfers.manage': 'Transfer taleplerini onaylama',
+  'leaves.manage': 'Ayrılma taleplerine karar verme',
   'staff.manage': 'Personel yönetimi',
 };
 export const PLATFORM_PERMS = {
@@ -74,7 +75,11 @@ export const DEFAULTS = {
   // Owners, 25 Nov 2026: an agency is paid from 10 USD (10.000 💎 at 1.000 💎 = 1 USD), as a streamer is.
   // bank_sale (owners, 6 Dec 2026): the owner may send the payable diamonds to a Jeton Noktası (agency.mjs payouts/bank).
   payout_policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: true, bank_sale: true },
-  transfer_policy: { decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'from_agency', agency_fee_rate: 0.1, owner_choice: true },
+  // enabled (owners, 10 Dec 2026): off by default, a streamer moves to another agency only through Destek and the centre
+  // (the transfer route answers 409); leaving goes through leave_policy instead.
+  transfer_policy: { enabled: false, decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'from_agency', agency_fee_rate: 0.1, owner_choice: true },
+  // Ajanstan ayrılma: a streamer asks to leave; at most one request per cooldown_hours, the agency has decision_days to answer.
+  leave_policy: { enabled: true, cooldown_hours: 48, decision_days: 7 },
   performance: { window_months: 3, cadence: 'month', promotion_min_periods: 2, demotion_min_periods: 2, max_step: 1, min_active_streamers: 3, active_days: 30, require_verified: false, decline_drop: 15, effective: 'next_period' },
   weights: { volume: 20, active: 15, average: 10, growth: 15, retention: 15, acquisition: 10, operations: 5, reliability: 10 },
   tiers: [
@@ -159,6 +164,7 @@ export function validateSetting(key, value, cur) {
     case 'transfer_policy': {
       const v = { ...cur.transfer_policy, ...obj(value, key) };
       return {
+        enabled: bool(v.enabled ?? false, 'Transfer açık'),
         decision_days: whole(v.decision_days, 1, 60, 'Karar süresi'),
         require_center: bool(v.require_center, 'Merkez onayı'),
         free_below_diamonds: whole(v.free_below_diamonds, 0, 1e12, 'Ücretsiz transfer sınırı'),
@@ -167,6 +173,14 @@ export function validateSetting(key, value, cur) {
         fee_account: oneOf(v.fee_account, ['platform', 'from_agency'], 'Ücretin aktarıldığı hesap'),
         agency_fee_rate: rate4(v.agency_fee_rate, 1, 'Ajans transfer ücreti oranı'),
         owner_choice: bool(v.owner_choice, 'Ajans sahibi ücretsiz bırakabilir'),
+      };
+    }
+    case 'leave_policy': {
+      const v = { ...cur.leave_policy, ...obj(value, key) };
+      return {
+        enabled: bool(v.enabled, 'Ayrılma talebi açık'),
+        cooldown_hours: whole(v.cooldown_hours, 0, 720, 'İki talep arası süre (saat)'),
+        decision_days: whole(v.decision_days, 1, 60, 'Ajansın karar süresi (gün)'),
       };
     }
     case 'performance': {
