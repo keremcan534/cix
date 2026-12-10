@@ -4,7 +4,7 @@
 // it, so nothing has to rise over the keyboard: the results list only shrinks to the room left above it.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View, type KeyboardTypeOptions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/text';
@@ -18,6 +18,7 @@ export function TopSearch({
   onClose,
   placeholder,
   hint,
+  keyboardType,
   children,
 }: {
   visible: boolean;
@@ -28,6 +29,8 @@ export function TopSearch({
   placeholder: string;
   /** The small line over the results ("3 sonuç", "Popüler odalar"). */
   hint?: string;
+  /** "number-pad" for a search by ID only. */
+  keyboardType?: KeyboardTypeOptions;
   children?: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -48,6 +51,7 @@ export function TopSearch({
                 placeholderTextColor={colors.textDim}
                 style={styles.input}
                 autoFocus
+                keyboardType={keyboardType}
                 autoCorrect={false}
                 returnKeyType="search"
                 accessibilityLabel={placeholder}

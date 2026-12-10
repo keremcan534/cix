@@ -1,9 +1,9 @@
-// Mesajlar's people search (owners, 10 Dec 2026), in the search that opens at the top (components/top-search). By name
-// or @username among the people this phone already knows (my chats, friends, follows and calls; everyone in the demo),
-// and by someone's 12-digit ID: a number nobody here has is asked of the server (GET /api/lookup, server/api/public-no.mjs),
-// which finds anyone. The server has no search by name for everyone, so a stranger is found by their ID.
+// Mesajlar's people search (owners, 10 Dec 2026), in the search that opens at the top (components/top-search). By ID
+// only (owners, 11 Dec 2026: "isimle aramaya gerek yok"): the people this phone already knows (my chats, friends, follows
+// and calls; everyone in the demo) are matched here, and a number none of them has is asked of the server once the typing
+// pauses (GET /api/lookup, server/api/public-no.mjs). Nothing here assumes the ID's length.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -18,7 +18,7 @@ import { liveMode, rememberUser, toLocal, toServer } from '@/lib/live';
 import type { Lookup } from '@/lib/public-no';
 import { makeStyles, useTheme } from '@/theme';
 
-/** The ID a person's profile shows (live: their own 12-digit number), never their server id. */
+/** The ID a person's profile shows (live: their own number), never their server id. */
 const idOf = (u: User) => (liveMode() ? publicIdOf(u, toServer(u.id)) : displayId(u.id));
 
 export function PeopleSearch({ visible, people, onClose }: { visible: boolean; people: readonly User[]; onClose: () => void }) {
@@ -29,17 +29,10 @@ export function PeopleSearch({ visible, people, onClose }: { visible: boolean; p
     setQ('');
     onClose();
   };
-  const needle = q.trim().toLocaleLowerCase('tr-TR').replace(/^@/, '');
-  const digits = needle.replace(/[\s-]/g, '');
+  // Only digits count: spaces and dashes in a pasted ID are left out, anything else finds nobody.
+  const digits = q.replace(/[\s-]/g, '');
   const byDigits = /^\d+$/.test(digits);
-  const results = needle
-    ? people.filter(
-        (u) =>
-          u.name.toLocaleLowerCase('tr-TR').includes(needle) ||
-          (!!u.username && u.username.toLocaleLowerCase('tr-TR').includes(needle)) ||
-          (byDigits && (idOf(u) ?? '').includes(digits)),
-      )
-    : [];
+  const results = byDigits ? people.filter((u) => (idOf(u) ?? '').includes(digits)) : [];
 
   // A number nobody here has: the server knows everyone's.
   const askServer = liveMode() && /^\d{3,12}$/.test(digits) && results.length === 0;
@@ -60,7 +53,7 @@ export function PeopleSearch({ visible, people, onClose }: { visible: boolean; p
   }, [askServer, digits]);
   const hit = askServer && found?.no === digits ? found.hit : undefined;
 
-  const open = (path: string) => {
+  const open = (path: Href) => {
     close();
     router.push(path);
   };
@@ -69,9 +62,9 @@ export function PeopleSearch({ visible, people, onClose }: { visible: boolean; p
     open(`/kullanici/${toLocal(h.user.id)}`);
   };
 
-  const hint = !needle ? 'Ad, kullanıcı adı ya da 12 haneli ID yaz' : `${results.length + (hit ? 1 : 0)} sonuç`;
+  const hint = !digits ? 'Kişinin ID’sini yaz' : byDigits ? `${results.length + (hit ? 1 : 0)} sonuç` : undefined;
   return (
-    <TopSearch visible={visible} value={q} onChangeText={setQ} onClose={close} placeholder="Ad, kullanıcı adı veya ID" hint={hint}>
+    <TopSearch visible={visible} value={q} onChangeText={setQ} onClose={close} placeholder="Kişi ID" hint={hint} keyboardType="number-pad">
       {results.map((u) => {
         const id = idOf(u);
         return (
@@ -109,9 +102,9 @@ export function PeopleSearch({ visible, people, onClose }: { visible: boolean; p
           <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
         </Pressable>
       )}
-      {needle !== '' && results.length === 0 && !hit && (
+      {digits !== '' && results.length === 0 && !hit && (
         <Text style={styles.empty}>
-          {askServer && hit === undefined ? 'ID aranıyor…' : askServer ? 'Bu ID ile kimse bulunamadı.' : byDigits ? 'Eşleşen kimse yok. Tam 12 haneli ID ile dene.' : 'Eşleşen kimse yok. Tanımadığın biri için 12 haneli ID’sini yaz.'}
+          {askServer && hit === undefined ? 'ID aranıyor…' : askServer ? 'Bu ID ile kimse bulunamadı.' : byDigits ? 'Eşleşen kimse yok. ID’nin tamamını yaz.' : 'Sadece rakam yaz: kişinin ID’si.'}
         </Text>
       )}
     </TopSearch>

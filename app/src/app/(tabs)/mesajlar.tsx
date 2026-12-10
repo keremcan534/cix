@@ -137,8 +137,8 @@ export default function MessagesScreen() {
   const visitors = useProfileVisitors();
   const visitorCount = visitors.count ?? 0;
 
-  // Who the search (components/people-search) finds by name: the people this phone knows (my chats, friends, follows,
-  // calls); everyone in the demo. Anyone else by their 12-digit ID, asked of the server.
+  // Whom the search (components/people-search) matches by ID without asking the server: the people this phone knows
+  // (my chats, friends, follows, calls); everyone in the demo. Anyone else is asked of the server by their ID.
   const searchPeople = searchOpen
     ? [...new Set(live ? [...conversations.map((c) => c.userId), ...friends.map((f) => f.user.id), ...following, ...calls.map((c) => c.userId)] : USERS.map((u) => u.id))]
         .filter((id) => id !== 'me' && !blocked.has(id))
