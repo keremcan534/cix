@@ -295,3 +295,91 @@ describe('Ajanstan ayrılma: ajans kararı', () => {
     assert.equal((await decide(DO, D, '00000000-0000-4000-8000-000000000000', { mode: 'free' }))[0], 404);
   });
 });
+
+describe('Ajanstan ayrılma: süre işi ve ayrılınca 3 gün', () => {
+  let F, FO, G, GO, ss;
+  const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id) }), 'katıl');
+  const ask = async (s) => ok(await s.post('/api/agency/leave', { ref: `l${rnd(10)}` })).leave;
+  const run = async () => {
+    const r = ok(await admin.post('/api/admin/agency/jobs/run', {}), 'iş');
+    assert.equal(r.failed, undefined);
+    return r;
+  };
+  const age = (id, interval) => q('UPDATE agency_leaves SET created_at = created_at - $2::interval WHERE id = $1', [id, interval]);
+  const row = async (id) => (await q('SELECT status, outcome, decision_note, reminded_at FROM agency_leaves WHERE id = $1', [id]))[0];
+  const notices = async (ag, like) => (await q('SELECT title FROM agency_notices WHERE agency_id = $1 AND title LIKE $2', [ag.id, like])).length;
+  const linked = async (s) => (await q('SELECT count(*)::int AS n FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [s.id]))[0].n;
+
+  test('kurulum', async () => {
+    [FO, GO] = [await account('Sahip F', null), await account('Sahip G', null)];
+    F = ok(await admin.post('/api/admin/agency/create', { name: `Süre F ${rnd(3)}`, owner: FO.id })).agency;
+    G = ok(await admin.post('/api/admin/agency/create', { name: `Süre G ${rnd(3)}`, owner: GO.id })).agency;
+    ss = [];
+    for (let i = 0; i < 6; i++) {
+      const s = await account(`Süre yayıncı ${i}`);
+      await join(s, F);
+      ss.push(s);
+    }
+  });
+
+  test('7 gün cevap yok → ücretsiz tamamlanır, outcome timeout', async () => {
+    const l = await ask(ss[0]);
+    await age(l.id, '6 days 23 hours');
+    await run();
+    assert.equal((await row(l.id)).status, 'pending');
+    await age(l.id, '2 hours');
+    await run();
+    const r = await row(l.id);
+    assert.equal(r.status, 'completed');
+    assert.equal(r.outcome, 'timeout');
+    assert.equal(await linked(ss[0]), 0);
+    assert.equal((await q("SELECT end_reason FROM agency_streamers WHERE streamer_id = $1", [ss[0].id]))[0].end_reason, 'leave');
+    assert.equal(await notices(F, '%süre doldu%'), 1);
+  });
+
+  test('6. günde ajansa bir kez hatırlatma', async () => {
+    const l = await ask(ss[1]);
+    await run();
+    assert.equal((await row(l.id)).reminded_at, null);
+    await age(l.id, '6 days 1 hour');
+    await run();
+    await run();
+    assert.ok((await row(l.id)).reminded_at);
+    assert.equal(await notices(F, 'Süre yayıncı 1 için%süresi yarın doluyor%'), 1);
+    assert.equal((await row(l.id)).status, 'pending');
+  });
+
+  test('yayıncı başka yoldan çıktıysa açık talep cancelled', async () => {
+    const l = await ask(ss[2]);
+    ok(await admin.post('/api/admin/agency/assign', { streamer: ss[2].id, agencyId: G.id, reason: 'Merkez taşıdı' }));
+    await run();
+    const r = await row(l.id);
+    assert.equal(r.status, 'cancelled');
+    assert.equal(r.decision_note, 'Yayıncı artık bu ajansta değil');
+    assert.equal((await q("SELECT count(*)::int AS n FROM agency_audit WHERE action = 'leave.cancel' AND after->>'leave' = $1", [l.id]))[0].n, 1);
+    assert.equal(await linked(ss[2]), 1);
+  });
+
+  test('ayrılan yayıncı 3 gün içinde kodla katılır; 3 gün sonra held', async () => {
+    const l = await ask(ss[3]);
+    ok(await FO.post('/api/agency/leaves/decide', { id: F.id, leaveId: l.id, mode: 'free' }));
+    const me = ok(await ss[3].get('/api/agency/me')).streamer;
+    assert.equal(me.held, false);
+    assert.ok(me.pickUntil);
+    // 3 days and a minute after leaving: held, a code join is refused.
+    await q("UPDATE agency_streamers SET ended_at = now() - interval '3 days 1 minute' WHERE streamer_id = $1 AND end_reason = 'leave'", [ss[3].id]);
+    assert.equal(ok(await ss[3].get('/api/agency/me')).streamer.held, true);
+    const [st, j] = await ss[3].post('/api/agency/join', { code: await codeOf(G.id) });
+    assert.equal(st, 409);
+    assert.equal(j.error, 'Ajans seçme süren doldu; bir ajansa geçmek için transfer talebi oluştur');
+  });
+
+  test('ayrılan yayıncı eski ajansına kodla dönebilir', async () => {
+    const l = await ask(ss[4]);
+    ok(await FO.post('/api/agency/leaves/decide', { id: F.id, leaveId: l.id, mode: 'free' }));
+    assert.equal(await linked(ss[4]), 0);
+    await q("UPDATE agency_streamers SET ended_at = now() - interval '2 days' WHERE streamer_id = $1 AND end_reason = 'leave'", [ss[4].id]);
+    ok(await ss[4].post('/api/agency/join', { code: await codeOf(F.id) }), 'eski ajansa dön');
+    assert.equal(await linked(ss[4]), 1);
+  });
+});

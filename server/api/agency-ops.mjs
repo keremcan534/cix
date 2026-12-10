@@ -78,6 +78,7 @@ export async function streamerState(c, userId, s, at = new Date()) {
         EXISTS (SELECT 1 FROM agency_streamers WHERE streamer_id = u.id) AS before,
         (SELECT l.end_reason FROM agency_streamers l WHERE l.streamer_id = u.id ORDER BY l.joined_at DESC LIMIT 1) AS last_reason,
         (SELECT l.returned_at FROM agency_streamers l WHERE l.streamer_id = u.id ORDER BY l.joined_at DESC LIMIT 1) AS returned_at,
+        (SELECT l.ended_at FROM agency_streamers l WHERE l.streamer_id = u.id ORDER BY l.joined_at DESC LIMIT 1) AS ended_at,
         ${deviceTakenSql('u.id')} AS taken
        FROM users u WHERE u.id = $1`,
     [userId],
@@ -87,9 +88,11 @@ export async function streamerState(c, userId, s, at = new Date()) {
   const days = p.pick_days * 86400e3;
   // Dropped for inactivity: the window runs from her return (none yet: not held, she can't be here offline anyway).
   const dropped = !u.open && u.before && u.last_reason === 'inactive';
-  const from = dropped ? (u.returned_at ? new Date(u.returned_at) : null) : new Date(u.created_at);
+  // Left by her own leave request (Ajanstan ayrılma): the window runs from the moment she left.
+  const left = !u.open && u.before && u.last_reason === 'leave' && !!u.ended_at;
+  const from = dropped ? (u.returned_at ? new Date(u.returned_at) : null) : left ? new Date(u.ended_at) : new Date(u.created_at);
   const pickUntil = p.pick_days > 0 && from ? new Date(from.getTime() + days) : null;
-  const held = u.open || u.taken ? false : dropped ? !!u.returned_at && new Date(at) >= new Date(new Date(u.returned_at).getTime() + days) : pickUntil !== null && (u.before || new Date(at) >= pickUntil);
+  const held = u.open || u.taken ? false : dropped ? !!u.returned_at && new Date(at) >= new Date(new Date(u.returned_at).getTime() + days) : left ? pickUntil !== null && new Date(at) >= pickUntil : pickUntil !== null && (u.before || new Date(at) >= pickUntil);
   // Another account on this phone holds its streamer place (owners, 26 Nov 2026): this one can't stream (one already in
   // an agency keeps her place; only new links are refused).
   const taken = !u.open && u.taken;

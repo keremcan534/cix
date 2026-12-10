@@ -66,6 +66,78 @@ export async function finishLeave(c, leave, outcome, actor) {
   notify([leave.streamer_id], { title: 'Ajanstan ayrıldın', body: `${name} ajansından ayrıldın.`, data: { type: 'agency_leave' } });
 }
 
+/**
+ * Scheduled part (agency-admin.mjs runJobs): an open request whose streamer is no longer in this agency is
+ * cancelled; a pending one nobody answered in decision_days is completed free; one day before that the agency is
+ * reminded once. Each request in its own transaction, so one bad row never blocks the step.
+ */
+export async function leaveJobs(s) {
+  const out = { leaveTimeouts: 0, leaveReminders: 0, leaveCancelled: 0 };
+  const days = s.leave_policy.decision_days;
+  const each = async (sql, vals, fn) => {
+    for (const { id, streamer_id } of (await db.query(sql, vals)).rows) {
+      try {
+        // Lock order: the streamer's user row, the leave row (re-checked), then the link.
+        await tx(async (c) => {
+          await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [streamer_id]);
+          await fn(c, id);
+        });
+      } catch (e) {
+        console.error('agency leave job', id, String(e?.message ?? e).slice(0, 200));
+      }
+    }
+  };
+  const cancel = async (c, id, note, from) => {
+    const r = await c.query(`UPDATE agency_leaves SET status = 'cancelled', decided_at = now(), decision_note = $2 WHERE id = $1 AND status IN ${OPEN} RETURNING agency_id`, [id, note]);
+    if (r.rowCount) await audit(c, null, 'leave.cancel', 'agency', r.rows[0].agency_id, { before: { status: from }, after: { leave: id, status: 'cancelled' }, reason: note });
+    return r.rowCount > 0;
+  };
+  // Stale: the streamer has no open link to this agency any more.
+  await each(
+    `SELECT l.id, l.streamer_id FROM agency_leaves l WHERE l.status IN ${OPEN}
+        AND NOT EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = l.streamer_id AND m.agency_id = l.agency_id AND m.ended_at IS NULL)`,
+    [],
+    async (c, id) => {
+      const l = (await c.query(`SELECT status FROM agency_leaves WHERE id = $1 AND status IN ${OPEN} FOR UPDATE`, [id])).rows[0];
+      if (l && (await cancel(c, id, 'Yayıncı artık bu ajansta değil', l.status))) out.leaveCancelled++;
+    },
+  );
+  // Timeout: no answer in decision_days → free.
+  await each("SELECT id, streamer_id FROM agency_leaves WHERE status = 'pending' AND created_at < now() - make_interval(days => $1::int)", [days], async (c, id) => {
+    const l = (await c.query(`${ROW} WHERE l.id = $1 AND l.status = 'pending' FOR UPDATE OF l`, [id])).rows[0];
+    if (!l) return;
+    try {
+      await c.query('SAVEPOINT lv');
+      await finishLeave(c, l, 'timeout', null);
+      await c.query('RELEASE SAVEPOINT lv');
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      await c.query('ROLLBACK TO SAVEPOINT lv');
+      await cancel(c, id, `Süresi doldu; tamamlanamadı: ${e.message}`.slice(0, 300), 'pending');
+      out.leaveCancelled++;
+      return;
+    }
+    const who = (await c.query('SELECT name FROM users WHERE id = $1', [l.streamer_id])).rows[0]?.name ?? 'Yayıncı';
+    await notice(c, l.agency_id, 'transfer', `${who} için süre doldu, ayrılış ücretsiz onaylandı`, `Talebe ${days} gün içinde cevap verilmediği için yayıncı ücretsiz ayrıldı.`);
+    out.leaveTimeouts++;
+  });
+  // Reminder: one day before the deadline, once.
+  await each(
+    "SELECT id, streamer_id FROM agency_leaves WHERE status = 'pending' AND reminded_at IS NULL AND created_at < now() - make_interval(days => greatest($1::int - 1, 0))",
+    [days],
+    async (c, id) => {
+      const l = (await c.query("SELECT l.*, u.name AS streamer_name FROM agency_leaves l JOIN users u ON u.id = l.streamer_id WHERE l.id = $1 AND l.status = 'pending' AND l.reminded_at IS NULL FOR UPDATE OF l", [id])).rows[0];
+      if (!l) return;
+      await c.query('UPDATE agency_leaves SET reminded_at = now() WHERE id = $1', [id]);
+      await notice(c, l.agency_id, 'transfer', `${l.streamer_name} için ayrılma talebinin süresi yarın doluyor`, 'Cevap verilmezse yayıncı ücretsiz ayrılır.');
+      const owner = (await c.query('SELECT owner_id FROM agencies WHERE id = $1', [l.agency_id])).rows[0]?.owner_id;
+      if (owner) notify([owner], { title: 'Ayrılma talebi', body: `${l.streamer_name} için süre yarın doluyor.`, data: { type: 'agency_leave' } });
+      out.leaveReminders++;
+    },
+  );
+  return out;
+}
+
 /** Own agency only (never a parent's view rights): the owner or staff holding leaves.manage, else 403. */
 async function manage(c, u, agencyId) {
   const a = await agencyRow(c, agencyId);

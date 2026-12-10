@@ -50,6 +50,7 @@ import {
   validateSetting,
 } from './agency-lib.mjs';
 import { activityJobs } from './agency-activity.mjs';
+import { leaveJobs } from './agency-leave.mjs';
 import { correctSettledWeek, lateFixPrefix, levelName, settleLevels } from './agency-levels.mjs';
 import { levelFor } from './agency-level-rules.mjs';
 import { weekBounds, weekStartOf } from './host-bonus-rules.mjs';
@@ -277,6 +278,7 @@ export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
       }
     }
   });
+  await step('leaves', async () => Object.assign(out, await leaveJobs(s)));
   await step('expired', async () => {
     out.expired = (await db.query("UPDATE agency_transfers SET status = 'cancelled', decided_at = now(), decision_note = 'Süresi doldu' WHERE status = 'pending' AND created_at < now() - make_interval(days => greatest(30, $1::int + 1))", [s.transfer_policy.decision_days])).rowCount;
   });
