@@ -32,7 +32,8 @@ describe('Şanslı hediye anahtarı (uygulama)', () => {
   test('raf, gönderim ve paketler anahtara bağlı; çevrimdışı sahte paket yok', () => {
     const sheet = src('components/room/gift-sheet.tsx');
     assert.match(sheet, /const luckyShelf = useLuckyOn\(\);/);
-    assert.match(sheet, /s\.key === 'lucky'\s*\? luckyShelf/);
+    // The shelf only once the server's read says I may (a comment may sit between ? and the condition).
+    assert.match(sheet, /s\.key === 'lucky'\s*\?(?:\s*\/\/[^\n]*)*\s*luckyShelf && lucky\.config\.version > 0 && !lucky\.needWealth/);
     assert.match(sheet, /if \(visible && luckyShelf\) void refreshLucky\(\)/);
     const live = src('lib/live/lucky.ts');
     assert.match(live, /return liveMode\(\) && on;/);

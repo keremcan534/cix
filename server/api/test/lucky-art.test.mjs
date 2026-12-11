@@ -125,7 +125,8 @@ const moved = async (who) => ({
 describe('Şanslı paketlerin ikonu, videosu ve yeni paketler', () => {
   before(async () => {
     // Şanslı hediye is off by default (Canlı ayarlar › Şanslı hediye); these tests play it.
-    await h.setLive({ lucky_gifts_on: 1 });
+    // The Cömertlik level (lucky_min_wealth, default 2) is lucky.test.mjs's; new test accounts have none.
+    await h.setLive({ lucky_gifts_on: 1, lucky_min_wealth: 0 });
     admin = await h.account('Şanslı Yöneticisi', 'admin');
     alice = await player('Şanslı Gönderen', 20_000);
     bob = await signUp('Şanslı Alan');
