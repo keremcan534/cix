@@ -423,6 +423,10 @@ const staffView = (r) => ({
   sessionId: r.session_id,
   doc: r.kind === 'id' ? { name: r.doc_name, sex: r.doc_sex, adult: r.doc_adult, country: r.doc_country } : null,
   avatarUrl: r.avatar_url,
+  // The photo the person has now: the checked one is deleted when they change it, so staff see the new one beside it
+  // (owners, 11 Dec 2026: "bazı fotoğraflar görünmüyor"). A badge only goes to the photo that was checked (setOutcome).
+  currentAvatarUrl: r.current_avatar ?? null,
+  photoChanged: r.kind === 'face' && !!r.avatar_url && r.avatar_url !== (r.current_avatar ?? null),
   consent: { version: r.consent_version, at: r.consent_at },
   at: r.created_at,
   decidedAt: r.decided_at,
@@ -436,7 +440,7 @@ const staffView = (r) => ({
   genderEstimate: r.gender_estimate ?? null,
   duplicateOf: r.dup_user_id ? (r.dup_deleted_at ? 'silinmiş hesap' : r.dup_public_no === null || r.dup_public_no === undefined ? null : String(r.dup_public_no)) : null,
 });
-const STAFF_SELECT = `SELECT i.*, u.name AS user_name, u.public_no, u.gender, u.woman_verified_at, u.woman_staff_only, d.public_no AS dup_public_no, d.deleted_at AS dup_deleted_at
+const STAFF_SELECT = `SELECT i.*, u.name AS user_name, u.public_no, u.gender, u.avatar_url AS current_avatar, u.woman_verified_at, u.woman_staff_only, d.public_no AS dup_public_no, d.deleted_at AS dup_deleted_at
   FROM identity_checks i JOIN users u ON u.id = i.user_id LEFT JOIN users d ON d.id = i.dup_user_id`;
 const noteOf = (v) => (typeof v === 'string' ? v.trim().slice(0, 300) || null : null);
 async function staffAudit(c, a, action, target, detail, req) {

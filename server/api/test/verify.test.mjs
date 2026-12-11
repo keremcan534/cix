@@ -626,11 +626,15 @@ describe('Kadın yüz doğrulaması', () => {
     const sid = await faceCheck(yes);
     const row = await list(yes);
     assert.deepEqual([row.genderEstimate, row.womanVerified, row.staffOnly, row.duplicateOf], ['male', false, false, null]);
+    // The photo it was checked against and the one the person has now: the same until they change it.
+    assert.deepEqual([row.photoChanged, row.currentAvatarUrl === row.avatarUrl, !!row.avatarUrl], [false, true, true]);
     await ok(decide({ id: await idOf(sid), approve: true, note: 'Fotoğraflar kadın' }), 'onay');
     const u = await userRow(yes);
     assert.ok(u.woman_verified_at);
     assert.deepEqual([u.woman_check_open, u.woman_staff_only, !!u.verified_avatar], [false, false, true]);
     assert.equal((await list(yes)).womanVerified, true);
+    const changed = await withPhoto(yes);
+    assert.deepEqual([(await list(yes)).photoChanged, (await list(yes)).currentAvatarUrl], [true, changed]);
 
     const no = await person('Ekip Reddeder');
     const sid2 = await faceCheck(no);
