@@ -1,6 +1,5 @@
-// Referans ajans gizliliği (owners, 22 Nov 2026): a top agency's own people see its sub-agencies by name only: not
-// their streamers, counts, earnings or scores, and they can't open a sub-agency's panel. The centre always sees
-// them; the agency setting parent_sees_subs (off by default) opens them to the parent again.
+// Referans ajans gizliliği (owners, 22 Nov and 10 Dec 2026): an agency sees those it brought by name and state only:
+// not their code, level, streamers, counts, earnings or scores, and it can't open their panel. No setting opens it.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -17,10 +16,10 @@ const ok = ([st, j], msg = '') => {
   assert.equal(st, 200, `${msg} ${j?.error ?? ''}`);
   return j;
 };
-const HIDDEN = 'Referans ajansların yayıncıları ve rakamları üst ajansa gösterilmez.';
+const HIDDEN = 'Referans ajansların yayıncıları ve rakamları gösterilmez.';
 
 describe('Referans ajans gizliliği', () => {
-  test('üst ajans yalnız adları görür; merkez hepsini; ayarla açılır', async () => {
+  test('getiren ajans yalnız adları görür; merkez ajansın kendi sayfasına bakar', async () => {
     const [admin, tOwner, sOwner, ayse] = await Promise.all(['Merkez', 'Üst Sahibi', 'Alt Sahibi', 'Alt Yayıncı Ayşe'].map(account));
     await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
     await h.sql.query("UPDATE users SET gender = 'Kadın' WHERE id = $1", [ayse.id]);
@@ -47,18 +46,9 @@ describe('Referans ajans gizliliği', () => {
     // The sub-agency's own owner sees its streamer.
     assert.deepEqual(ok(await sOwner.get(`/api/agency/streamers?id=${S.id}`)).streamers.map((x) => x.id), [ayse.id]);
 
-    // The centre sees everything.
-    assert.deepEqual(ok(await admin.get(`/api/agency/streamers?id=${T.id}&scope=sub`)).streamers.map((x) => x.id), [ayse.id]);
-    const full = ok(await admin.get(`/api/agency/subagencies?id=${T.id}`));
-    assert.equal(full.hidden, undefined);
-    assert.equal(full.subagencies[0].streamers, 1);
+    assert.deepEqual([subs.subagencies[0].code, subs.subagencies[0].tier], ['', null]);
 
-    // The setting opens it to the parent again.
-    ok(await admin.post('/api/admin/agency/settings', { key: 'parent_sees_subs', value: true, reason: 'Deneme' }));
-    assert.deepEqual(ok(await tOwner.get(`/api/agency/streamers?id=${T.id}&scope=sub`)).streamers.map((x) => x.id), [ayse.id]);
-    assert.equal(ok(await tOwner.get(`/api/agency/subagencies?id=${T.id}`)).subagencies[0].streamers, 1);
-    assert.equal(ok(await tOwner.get(`/api/agency/overview?id=${T.id}`)).counts.sub_streamers, 1);
-    ok(await admin.post('/api/admin/agency/settings', { key: 'parent_sees_subs', value: false, reason: 'Geri' }));
-    assert.equal((await tOwner.get(`/api/agency/overview?id=${S.id}`))[0], 403);
+    // The centre looks into the agency itself.
+    assert.deepEqual(ok(await admin.get(`/api/agency/streamers?id=${S.id}`)).streamers.map((x) => x.id), [ayse.id]);
   });
 });

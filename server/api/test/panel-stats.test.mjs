@@ -96,7 +96,7 @@ describe('panelin gösterdiği istatistikler', () => {
     assert.equal(t.platformKeeps, null);
     assert.equal(t.platformPays, 120_000 + 60_000 + 3_000);
     assert.equal(t.usd.platformPays, 183);
-    assert.equal(rep.byTop.find((r) => r.id === A.id).commission, 60_000);
+    assert.equal(rep.byAgency.find((r) => r.id === A.id).commission, 60_000);
     assert.equal(rep.topStreamers.find((r) => r.id === streamer.user.id).commission, 60_000);
     // One streamer's report has her own top-up too.
     assert.equal((await get(`/api/admin/agency/report?streamer=${streamer.user.id}`)).totals.level, 25_000);

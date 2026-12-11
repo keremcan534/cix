@@ -288,7 +288,7 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/events/categories/remove',
   'GET /api/admin/events/report',
   // Ajans merkezi (agency-admin.mjs): the network's tree and list, applications, status, rate, tier, parent, a
-  // streamer's agency, transfers and transition commission, performance runs, reports, the commission simulator.
+  // streamer's agency, transfers, performance runs, reports, the commission simulator.
   'GET /api/admin/agency/tree',
   // The finance panel's Ajans / BD / Yayıncı lists come from here (read only).
   'GET /api/admin/agency/finance-roster',
@@ -306,7 +306,6 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/agency/transfers',
   'GET /api/admin/agency/moves',
   'POST /api/admin/agency/transfers/decide',
-  'POST /api/admin/agency/transition',
   'GET /api/admin/agency/audit',
   'POST /api/admin/agency/simulate',
   'GET /api/admin/agency/report',

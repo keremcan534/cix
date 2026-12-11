@@ -151,7 +151,7 @@ export function RateSplit({ rate, parentShare, poolCap, ownLabel = 'Bu ajans', p
 }
 
 /** The tiers from the server's settings, the current one highlighted, with what the next one needs. */
-export function TierLadder({ tiers, current, score, poolCap, floor = 0.01 }: { tiers: Tier[]; current: string | null; score: number | null; poolCap: number; floor?: number }) {
+export function TierLadder({ tiers, current, score }: { tiers: Tier[]; current: string | null; score: number | null }) {
   const at = Math.max(0, tiers.findIndex((t) => t.key === current));
   return (
     <View style={{ gap: 6 }}>
@@ -168,12 +168,10 @@ export function TierLadder({ tiers, current, score, poolCap, floor = 0.01 }: { t
               <Text style={[s.tierName, on && { color: '#fff' }]}>{t.name}</Text>
               <Text style={s.tierNeed}>
                 Puan {t.min_score}+{t.min_active ? ` · ${t.min_active} aktif yayıncı` : ''}
-                {t.overtake ? ' · referans veren ajansın puanını geçmek' : ''}
               </Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={[s.tierRate, on && { color: semantic.action }]}>{fmtPct(t.sub_rate)}</Text>
-              <Text style={s.tierNeed}>üst {fmtPct(Math.max(floor, poolCap - t.sub_rate))}</Text>
             </View>
           </View>
         );

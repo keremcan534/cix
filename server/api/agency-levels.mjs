@@ -134,6 +134,8 @@ async function payReferral(c, a, week, s, adjustment) {
   ).rows[0];
   // An agency without a parent then (its link row names none: an independent one) pays nobody.
   if (!link?.parent_id) return;
+  // A referrer that has closed gets nothing more; the agency it brought is not affected (owners, 10 Dec 2026).
+  if ((await c.query('SELECT status FROM agencies WHERE id = $1', [link.parent_id])).rows[0]?.status === 'closed') return;
   const n = Math.round((Date.parse(`${week}T00:00:00Z`) - Date.parse(`${weekStartOf(link.valid_from)}T00:00:00Z`)) / (7 * 86400e3));
   if (n < p.free_weeks || n >= p.free_weeks + p.weeks) return;
   const paid = (
