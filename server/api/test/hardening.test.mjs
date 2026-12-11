@@ -278,6 +278,8 @@ describe('yayın sunucusu', () => {
       return !c.includes('refund_sync_failed') && !c.includes('refund_sync_stale');
     };
     assert.ok(await until(quiet), 'çalışırken alarm yok');
+    // Google refuses a startTime older than 30 days (400): the first round asks a little less.
+    assert.ok(stores.voidedStart > Date.now() - 30 * 86_400_000 + 60_000, 'startTime 30 günden yeni');
     stores.voidedStatus = 403;
     try {
       assert.ok(await until(async () => (await codes()).includes('refund_sync_failed')), 'hata');
