@@ -41,6 +41,7 @@ import {
   type GuardEntry,
 } from '@/components/profile-design';
 import { CoverPhoto } from '@/components/cover-photo';
+import { PhotoViewer } from '@/components/photo-viewer';
 import { CoverPills, RoomPill, VoicePill } from '@/components/cover-pills';
 import { BirthDatePicker, CityPicker } from '@/components/list-picker';
 import { PROFILE_FACE } from '@/lib/frame-preview';
@@ -205,6 +206,7 @@ function UserProfile() {
   const voice = live ? (counts?.voice ?? null) : isMe ? demoVoice : null;
   const voiceShown = live ? counts?.voice !== undefined : isMe;
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
   const setLiveVoice = (v: VoiceIntro | null) => setSocial((x) => (x && x.id === serverId ? { ...x, counts: { ...x.counts, voice: v } } : x));
   const saveVoice = async (uri: string, ms: number) => (live ? setLiveVoice(await saveVoiceIntro(uri)) : keepDemoVoice(uri, ms));
   const removeVoice = async () => (live ? setLiveVoice(await removeVoiceIntro()) : dropDemoVoice());
@@ -739,6 +741,8 @@ function UserProfile() {
   // My own Koruma of them, unless I am the guardian already shown.
   const myGuard = !isMe && guardArea.mine && guardArea.guardian?.id !== 'me' ? guardArea.mine : null;
   const partner = bondPartner && { uri: bondPartner.avatar, name: bondPartner.name };
+  // The photo the cover shows, opened whole on a tap (none while blocked or before there is one).
+  const shownPhoto = isBlocked ? null : (isMe && pendingAvatar) || user.avatar || null;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -754,7 +758,14 @@ function UserProfile() {
         <View style={[styles.hero, { paddingTop: insets.top + BAR_H + 4 }]}>
           {/* Özel profil arka planı (Rütbe şartnamesi §19): the cover in their tier's band (its edge, and its fill where
               there is no photo); Özel profil animasyonu: the tier's emblem faint in the corner, still on request. */}
-          <View style={[styles.cover, band && { borderColor: band.edge, boxShadow: `0 0 14px ${band.edge}66` }]}>
+          {/* A tap on the cover (and on someone else's avatar) shows the photo at its full size (owners, 12 Dec 2026). */}
+          <Pressable
+            style={[styles.cover, band && { borderColor: band.edge, boxShadow: `0 0 14px ${band.edge}66` }]}
+            onPress={shownPhoto ? () => setViewing(shownPhoto) : undefined}
+            disabled={!shownPhoto}
+            accessibilityRole={shownPhoto ? 'imagebutton' : undefined}
+            accessibilityLabel={shownPhoto ? 'Fotoğrafı büyüt' : undefined}
+          >
             {/* No photo yet: a light portrait silhouette (the face fallback's dark disc would break the glass). */}
             {(isMe && pendingAvatar) || user.avatar ? (
               <CoverPhoto uri={(isMe && pendingAvatar) || user.avatar} />
@@ -779,7 +790,7 @@ function UserProfile() {
                 <RoomPill title={roomPill.title} locked={roomPill.locked} onPress={roomPill.go} />
               </CoverPills>
             )}
-          </View>
+          </Pressable>
           {/* A purchased frame reaches a little past the photo, painted over the cover; the space it takes is kept free,
               so it never runs over the name or the badges (owners, 4 Dec 2026: "Çerçeve … bu şekilde taşmamalı"). */}
           <View style={[styles.idRow, framed && { zIndex: 2 }]}>
@@ -795,7 +806,7 @@ function UserProfile() {
                   </View>
                 </Pressable>
               ) : (
-                <>
+                <Pressable onPress={shownPhoto ? () => setViewing(shownPhoto) : undefined} disabled={!shownPhoto} accessibilityLabel="Profil fotoğrafını büyüt">
                   <BondFrame bond={look?.frame ? null : topBondShown} size={96}>
                     {live ? (
                       // Live: the frame and VIP level they wear (their look), with their Profil izleri under it.
@@ -809,7 +820,7 @@ function UserProfile() {
                     )}
                   </BondFrame>
                   {heart && <HeartPin level={heart.level} style={styles.heartPin} />}
-                </>
+                </Pressable>
               )}
             </View>
             <View style={styles.idText}>
@@ -1340,6 +1351,7 @@ function UserProfile() {
         />
       )}
       {giftStage.node}
+      <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />
     </View>
   );
 }
