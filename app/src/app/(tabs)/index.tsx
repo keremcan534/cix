@@ -631,7 +631,7 @@ function RoomSearch({ visible, rooms, onClose }: { visible: boolean; rooms: Room
     onClose();
   };
   const needle = q.trim().toLocaleLowerCase('tr-TR');
-  // A room's ID is its owner's 12-digit number: typed with spaces ("1234 5678…") it still matches.
+  // A room's ID is its owner's 8-digit number: typed with spaces ("1234 5678…") it still matches.
   const digits = needle.replace(/[\s-]/g, '');
   const results = (
     needle
@@ -642,7 +642,7 @@ function RoomSearch({ visible, rooms, onClose }: { visible: boolean; rooms: Room
     .sort((a, b) => b.listeners - a.listeners);
   // A number the list here doesn't have: the server knows everyone's (a room's ID is its owner's own number; an older
   // app's room ID and a special ID too, server/api/public-no.mjs): who it is, and their room if it is open.
-  const askServer = liveMode() && /^\d{3,12}$/.test(digits) && results.length === 0;
+  const askServer = liveMode() && /^\d{3,8}$/.test(digits) && results.length === 0;
   const [found, setFound] = useState<{ no: string; hit: Lookup | null } | null>(null);
   useEffect(() => {
     if (!askServer) return;

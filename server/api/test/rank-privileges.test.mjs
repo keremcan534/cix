@@ -270,7 +270,7 @@ describe('Rütbe ayrıcalıkları: askıya alma', () => {
     await ok(call('POST', '/api/admin/ranks/suspend', { userId: u.user.id, reason: 'Deneme askısı' }, admin.session), 'askıya al');
     await ok(call('POST', '/api/admin/ranks/unsuspend', { userId: u.user.id, reason: 'Deneme bitti' }, admin.session), 'kaldır');
     const x = await ok(call('GET', `/api/admin/ranks/user?id=${u.user.id}`, null, admin.session), 'kişi');
-    assert.match(x.user.publicNo, /^\d{12}$/);
+    assert.match(x.user.publicNo, /^\d{8}$/);
     assert.deepEqual([x.membership.status, x.membership.tier, x.membership.name], ['active', 2, 'Vikont']);
     assert.deepEqual(x.terms.map((t) => [t.tier, t.source, t.price]), [[2, 'buy', PRICE[1]]]);
     assert.deepEqual(x.suspensions.map((s) => [s.reason, s.liftReason, s.actor]), [['Deneme askısı', 'Deneme bitti', admin.user.name]]);

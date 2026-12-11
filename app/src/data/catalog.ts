@@ -656,7 +656,7 @@ export const MIC_COUNT_OPTIONS = [5, 8, 10, 12, 15];
  */
 export const roomCode = (id: string) => String(10_000_000 + ([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9_000_000, 7)));
 /** A room's ID as people see it: the server's (its owner's own number, lib/live roomOf `code`), else roomCode. */
-export const roomIdText = (r: { id: string; code?: string }) => (r.code && /^\d{12}$/.test(r.code) ? r.code : roomCode(r.id));
+export const roomIdText = (r: { id: string; code?: string }) => (r.code && /^\d{8}$/.test(r.code) ? r.code : roomCode(r.id));
 
 // Oda Süslemesi › Ücretsiz: the backgrounds drawn behind a room's stage, each opened by the room's level (the server
 // checks it: server/api/catalog.mjs ROOM_COVERS). The pictures are the app's own sea scenes

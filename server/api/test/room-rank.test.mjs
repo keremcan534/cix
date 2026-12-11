@@ -145,7 +145,7 @@ describe('Dinamik oda sıralaması: sunucuda', () => {
     assert.equal((await pin({ owner: owner.user.id, position: 0 }))[0], 400);
     assert.equal((await pin({ owner: owner.user.id, position: 1, until: '2020-01-01T00:00:00Z' }))[0], 400);
     assert.equal((await pin({ owner: '999999999999', position: 1 }))[0], 404);
-    // By the owner's 12-digit number, as the panel sends it.
+    // By the owner's 8-digit number, as the panel sends it.
     const p = await ok(pin({ owner: me.publicNo, position: 1, note: 'Kampanya' }), 'sabitle');
     assert.deepEqual([p.pin.owner.id, p.pin.position, p.pin.note], [owner.user.id, 1, 'Kampanya']);
 

@@ -775,7 +775,7 @@ export const updateProfile = (p: ProfilePatch) => call<{ user: ServerMe }>('PATC
 /** family: rank, tag and level from Aile Faz 1–2 (an older server sends only id, name and role; unchecked, read with care). */
 export type ProfileTies = { agency: { id: string; name: string } | null; family: { id: string; name: string; role: 'owner' | 'helper' | 'member'; rank?: unknown; tag?: unknown; level?: unknown } | null };
 /**
- * Someone by the number they gave me (server/api/public-no.mjs): their own 12-digit ID (their room's too), a special
+ * Someone by the number they gave me (server/api/public-no.mjs): their own 8-digit ID (their room's too), a special
  * ID they have, or an open room's older 8-digit ID; their room if it is open. 404: nobody (an older server: no such
  * call, also 404); a malformed answer: null.
  */

@@ -1,5 +1,5 @@
 // The panel's bonds (Aile ve ilişki › Bağlar, docs/BAGLAR.md): the bonds that are not a relationship (Kardeş … Kanka; a
-// Çift bond is İlişkiler', relationships.mjs), looked up by the 12-digit number or a name, their numbers, a points
+// Çift bond is İlişkiler', relationships.mjs), looked up by the 8-digit number or a name, their numbers, a points
 // correction and ending one, both with a reason in audit_events. People go out by their public number only.
 import { HttpError, auth, clientIp, db, int, limit, publicNoOf, readJson, text, tx } from './core.mjs';
 import { bondNumbers, levelSql, levelsSoon, scoreSql, tellStatus } from './bond-life.mjs';
@@ -52,7 +52,7 @@ export const bondAdminRoutes = {
     if (status !== 'all') where.push(`x.status = '${status}'`);
     if (q) {
       vals.push(q);
-      where.push(/^\d{4,12}$/.test(q) ? '$2 IN (ua.public_no::text, ub.public_no::text)' : "(strpos(lower(ua.name), lower($2)) > 0 OR strpos(lower(ub.name), lower($2)) > 0)");
+      where.push(/^\d{4,8}$/.test(q) ? '$2 IN (ua.public_no::text, ub.public_no::text)' : "(strpos(lower(ua.name), lower($2)) > 0 OR strpos(lower(ub.name), lower($2)) > 0)");
     }
     vals.push(offset);
     const r = await db.query(

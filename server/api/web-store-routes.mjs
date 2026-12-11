@@ -110,11 +110,11 @@ export const accountView = (u) => ({
   verified: !!u.verified_avatar && u.verified_avatar === u.avatar_url,
 });
 
-/** The account a typed number names: its 12-digit ID or a special ID it holds now (never an old room code). */
+/** The account a typed number names: its 8-digit ID or a special ID it holds now (never an old room code). */
 async function accountByNo(v) {
   const s = typeof v === 'string' || typeof v === 'number' ? String(v).replace(/^\s*ID\s*/i, '').replace(/[\s-]/g, '') : '';
-  if (!/^\d{3,12}$/.test(s)) return null;
-  if (s.length === 12) return (await db.query('SELECT * FROM users WHERE public_no = $1 AND deleted_at IS NULL', [s])).rows[0] ?? null;
+  if (!/^\d{3,8}$/.test(s)) return null;
+  if (s.length === 8) return (await db.query('SELECT * FROM users WHERE public_no = $1 AND deleted_at IS NULL', [s])).rows[0] ?? null;
   const r = await db.query(
     `SELECT u.* FROM entitlements e JOIN users u ON u.id = e.user_id
       WHERE e.kind = 'specialId' AND e.sku = $1 AND e.revoked_at IS NULL AND e.starts_at <= now() AND (e.ends_at IS NULL OR e.ends_at > now()) AND u.deleted_at IS NULL

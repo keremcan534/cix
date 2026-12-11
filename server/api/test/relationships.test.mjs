@@ -311,7 +311,7 @@ describe('İlişki', () => {
     assert.equal((await propose(b.session, f.user.id, { gift: 'free' }))[0], 200);
   });
 
-  test('panel: ilişkiler 12 haneli numarayla aranır, sayılar; yönetici olmayan giremez', async () => {
+  test('panel: ilişkiler 8 haneli numarayla aranır, sayılar; yönetici olmayan giremez', async () => {
     const { a } = await couple();
     const s = await adminSession();
     const [{ public_no }] = await q('SELECT public_no FROM users WHERE id = $1', [a.user.id]);

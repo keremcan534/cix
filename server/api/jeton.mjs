@@ -401,7 +401,7 @@ export const jetonRoutes = {
   /**
    * A Jeton Noktası's buyers: the people who wrote to it lately (that is how they reach it), newest first; deleted
    * accounts and blocks either way left out. Nothing is stored for this: it is read from the messages. Each comes with
-   * their 12-digit number and when they last wrote (owners, 29 Nov 2026: with many messages the bank must tell people
+   * their 8-digit number and when they last wrote (owners, 29 Nov 2026: with many messages the bank must tell people
    * apart and find them; anyone else is found by number, GET /api/lookup). An older app reads id, name and photo.
    */
   async 'GET /api/jeton/buyers'(req) {

@@ -13,8 +13,8 @@ const pick = <T>(list: readonly T[], id: string, salt = 0) => list[(seedOf(id) +
 
 /**
  * The 12-digit public ID the app made from an account's id before the server gave everyone their own number. Not
- * unique (about a million values); still what an older server's accounts show, and the number the server gave each
- * account where it was free (server/api/migrations/082).
+ * unique (about a million values); only what an older server's accounts show (the server's numbers are 8 digits since
+ * its migration 238).
  */
 export const displayId = (id: string) => String(100_000_000_000 + ((seedOf(id) * 7919) % 900_000_000_000));
 /** The ID a live profile shows: the server's own number for the account, else (an older server) the one made from its id. */

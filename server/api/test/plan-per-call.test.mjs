@@ -79,7 +79,7 @@ const MARKED = {
     '`${PLAN_PER_CALL} SELECT 1 FROM agency_ledger l WHERE ${own} ORDER BY id FOR UPDATE`',
     '`${PLAN_PER_CALL} SELECT l.* FROM agency_ledger l WHERE (${own}) AND NOT EXISTS',
   ],
-  // Only the search that also names someone by their 12-digit ID (the other searches were measured: their kept plans are fine).
+  // Only the search that also names someone by their 8-digit ID (the other searches were measured: their kept plans are fine).
   'refunds.mjs': ['`${PLAN_PER_CALL} p.id = $1 OR p.transaction_id = $2 OR p.user_id = $3`'],
   'family-admin.mjs': [
     // Only when searching (the plain list was measured: its kept plan is fine).

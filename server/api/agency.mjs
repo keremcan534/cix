@@ -263,7 +263,7 @@ const streamerView = (r) => ({
   id: r.streamer_id,
   name: r.name,
   username: r.username,
-  // The 12-digit ID the app shows (Özet's search by ID, owners 26 Nov 2026).
+  // The 8-digit ID the app shows (Özet's search by ID, owners 26 Nov 2026).
   no: r.public_no ?? null,
   avatarUrl: r.avatar_url,
   agencyId: r.agency_id,

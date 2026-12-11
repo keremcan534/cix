@@ -115,7 +115,7 @@ describe('Oda seviyesi, mikrofonlar ve düzen', () => {
     const [, found] = await call('GET', `/api/admin/users?q=${code}`, null, boss.session);
     assert.deepEqual(found.users.map((u) => u.id), [owner.user.id]);
     const no = found.users[0].publicNo;
-    assert.match(no, /^\d{12}$/);
+    assert.match(no, /^\d{8}$/);
     assert.deepEqual(found.users[0].room, { id: room, code: no }, 'odanın ID’si sahibinin numarası');
     assert.deepEqual((await call('GET', `/api/admin/users?q=${no}`, null, boss.session))[1].users.map((u) => u.id), [owner.user.id]);
     assert.equal(found.users[0].roomLevel, 2);

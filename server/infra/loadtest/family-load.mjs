@@ -89,13 +89,10 @@ try {
   if (have < FAMILIES) {
     let t = performance.now();
     const people = FAMILIES * MEMBERS;
-    // Their own numbers given here, from the top of the allowed range: the sign-up trigger's check for a free number
-    // is planned on the still-empty table and scans it for every row (100.000 people took longer than half an hour).
+    // Their numbers from the column's default (migration 238: a counter, no search for a free one).
     await db.query(
-      `INSERT INTO users (name, created_at, public_no)
-       SELECT 'Yük ' || row_number() OVER (ORDER BY s.n), now() - interval '60 days', s.n
-         FROM (SELECT 100000000000 + k::bigint * 7919 AS n FROM generate_series(1010228 - $1 * 2, 1010228) k) s
-        WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.public_no = s.n) LIMIT $1`,
+      `INSERT INTO users (name, created_at)
+       SELECT 'Yük ' || g, now() - interval '60 days' FROM generate_series(1, $1::int) g`,
       [people],
     );
     await db.query(`CREATE TEMP TABLE lu AS SELECT id, (row_number() OVER (ORDER BY created_at, name) - 1) AS k FROM users WHERE name ~ '^Yük [0-9]+$'`);

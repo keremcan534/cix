@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { parseTakenWelcome, parseWelcomeEditor, previewWelcome, welcomeHelp, welcomeLine, welcomeLock } from '@/lib/room-welcome';
 
 const editor = (over: Record<string, unknown> = {}) => ({
-  welcome: { text: 'Hoş geldin {ad}!', enabled: true, author: { id: 'u1', name: 'Kont Ali', publicNo: '100000000001' }, mine: false, showing: true, updatedAt: '2026-11-29T20:00:00Z' },
+  welcome: { text: 'Hoş geldin {ad}!', enabled: true, author: { id: 'u1', name: 'Kont Ali', publicNo: '10100000' }, mine: false, showing: true, updatedAt: '2026-11-29T20:00:00Z' },
   right: { status: 'available', active: true, requiredRank: 3, requiredRankName: 'Kont' },
   maxChars: 120,
   repeatHours: 24,

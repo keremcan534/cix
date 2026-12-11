@@ -1,5 +1,5 @@
 // Asistan merkezi (owners, 26 Nov 2026): an agency assistant's own place, opened from Ben under Yayıncı Merkezi. Her
-// card (share, code, what she earned) and the streamers she brought: their 12-digit ID, when they joined, what they
+// card (share, code, what she earned) and the streamers she brought: their 8-digit ID, when they joined, what they
 // earned this week and since joining (server/api/agency-assistants.mjs myAssistant `streamers`, GET /api/agency/me).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';

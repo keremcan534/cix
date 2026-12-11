@@ -95,17 +95,12 @@ try {
     t = performance.now();
   }
   if (have < USERS) {
-    // Their own free numbers, from the top of the allowed range (family-load.mjs: the sign-up trigger's search is slow
-    // here). Every third a woman; accounts up to 180 days old.
+    // Every third a woman; accounts up to 180 days old (their numbers from the column's default, migration 238).
     await db.query(
-      `WITH s AS (
-         SELECT $1 + row_number() OVER (ORDER BY c.n DESC) - 1 AS k, c.n
-           FROM (SELECT 100000000000 + j::bigint * 7919 AS n FROM generate_series(1010228 - $2 * 2 - 100, 1010228) j) c
-          WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.public_no = c.n)
-          ORDER BY c.n DESC LIMIT $2 - $1),
-       u AS (
-         INSERT INTO users (name, created_at, public_no, gender)
-         SELECT 'Yük ' || s.k, now() - random() * interval '180 days', s.n, CASE WHEN s.k % 3 = 0 THEN 'Kadın' ELSE 'Erkek' END FROM s
+      `WITH u AS (
+         INSERT INTO users (name, created_at, gender)
+         SELECT 'Yük ' || k, now() - random() * interval '180 days', CASE WHEN k % 3 = 0 THEN 'Kadın' ELSE 'Erkek' END
+           FROM generate_series($1::int, $2::int - 1) k
          RETURNING id, name)
        INSERT INTO load_people (k, id) SELECT substr(name, 5)::int, id FROM u`,
       [have, USERS],

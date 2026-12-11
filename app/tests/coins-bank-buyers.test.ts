@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { filterBuyers, spacedNo, transferLine, wroteAgo } from '@/lib/coins-bank';
 
 const BUYERS = [
-  { id: 'a', name: 'Ayşe Yılmaz', publicNo: '100579259012' },
+  { id: 'a', name: 'Ayşe Yılmaz', publicNo: '10057925' },
   { id: 'b', name: 'İrem', publicNo: '200000000001' },
   { id: 'c', name: 'Burak', publicNo: null },
 ];
@@ -21,7 +21,7 @@ test('ada ya da ID’ye göre süzer; boşken herkes', () => {
 });
 
 test('ID dörtlü gruplarla; bozuksa boş', () => {
-  assert.equal(spacedNo('100579259012'), '1005 7925 9012');
+  assert.equal(spacedNo('10057925'), '1005 7925');
   assert.equal(spacedNo('123'), '');
   assert.equal(spacedNo(null), '');
 });

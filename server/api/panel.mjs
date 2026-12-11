@@ -262,7 +262,7 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/bonds/stats',
   'POST /api/admin/bonds/score',
   'POST /api/admin/bonds/end',
-  // İlişki (relationships.mjs): the relationships to look into (by the 12-digit number) and the numbers.
+  // İlişki (relationships.mjs): the relationships to look into (by the 8-digit number) and the numbers.
   'GET /api/admin/relationships',
   'GET /api/admin/relationships/stats',
   'POST /api/admin/relationships/xp',

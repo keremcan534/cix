@@ -149,7 +149,7 @@ describe('Doğum günü: sunucu', () => {
     assert.equal(j.day, today.iso);
     assert.ok(j.given.length >= 3);
     for (const x of j.given) {
-      assert.match(x.publicNo, /^\d{12}$/);
+      assert.match(x.publicNo, /^\d{8}$/);
       assert.equal(x.id, undefined);
       assert.equal(x.userId, undefined);
     }

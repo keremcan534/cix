@@ -1,6 +1,6 @@
 // An open room's old 8-digit ID (rooms.mjs roomCode, a hash of the room's id; public-no.mjs whoIs). Rooms stay open
 // while they rest, so each 8-digit search read and hashed every room anyone ever opened, and the app's search and the
-// PK room search ask as a person types: a 12-digit number passes through 8 digits too. The open rooms' codes are now
+// PK room search ask as a person types. The open rooms' codes are now
 // kept for a while (public-no.mjs CODES_MS); a room opened since is found at once, one closed is never answered, and
 // of two open rooms with the same code the newer one counts, as before. Its own file: this server's first 8-digit
 // search is the one below, so the kept codes are read there.

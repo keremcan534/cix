@@ -5,7 +5,7 @@
 //
 //   POST /api/admin/purchases/voided-sync (admin) → { checked, refunded, unknown, failed, subscriptionsEnded }   (one round now)
 //   GET  /api/admin/purchases?q=          (admin) → { purchases, googleSync }   (find one to refund by hand: purchase no,
-//        store order no, account id or the 12-digit ID on the person's profile)
+//        store order no, account id or the 8-digit ID on the person's profile)
 //
 // A purchase already refunded is skipped, so reading the same voided purchase twice changes nothing. The
 // cursor (store_refund_sync) is the newest voided time seen, read again with a day of overlap; Google keeps 30
@@ -129,8 +129,8 @@ async function admin(req) {
  */
 async function findPurchases(q) {
   const term = String(q ?? '').trim().slice(0, 200);
-  // The 12-digit ID on someone's profile (public-no.mjs): their purchases too.
-  const person = /^\d{12}$/.test(term) ? await whoIs(term) : null;
+  // The 8-digit ID on someone's profile (public-no.mjs): their purchases too.
+  const person = /^\d{8}$/.test(term) ? await whoIs(term) : null;
   const [where, args] = /^\d{1,15}$/.test(term)
     ? person
       ? [`${PLAN_PER_CALL} p.id = $1 OR p.transaction_id = $2 OR p.user_id = $3`, [Number(term), term, person.id]]

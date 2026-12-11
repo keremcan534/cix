@@ -19,13 +19,13 @@ describe('Kişi kartı: ID, madalya, görünüş ve ülke', () => {
 
   test('ID: demoda hesaptan yapılan, canlıda kendi numarası, taktığı özel ID önce', () => {
     assert.deepEqual(shownPublicId(false, { id: 'u3' }, null), { id: displayId('u3'), special: false });
-    assert.deepEqual(shownPublicId(true, { id: SID, publicNo: '100000015838' }, SID), { id: '100000015838', special: false });
+    assert.deepEqual(shownPublicId(true, { id: SID, publicNo: '10100002' }, SID), { id: '10100002', special: false });
     // An older server sends no number: the one made from the server id, as the profile shows.
     assert.deepEqual(shownPublicId(true, { id: SID }, SID), { id: displayId(SID), special: false });
-    assert.deepEqual(shownPublicId(true, { id: SID, publicNo: '100000015838' }, SID, 'id-777'), { id: '777', special: true });
+    assert.deepEqual(shownPublicId(true, { id: SID, publicNo: '10100002' }, SID, 'id-777'), { id: '777', special: true });
     // A worn item that isn't a special ID, or one this app doesn't know, changes nothing.
-    assert.deepEqual(shownPublicId(true, { id: SID, publicNo: '100000015838' }, SID, 'fr-rose'), { id: '100000015838', special: false });
-    assert.deepEqual(shownPublicId(true, { id: SID, publicNo: '100000015838' }, SID, 'yok-boyle'), { id: '100000015838', special: false });
+    assert.deepEqual(shownPublicId(true, { id: SID, publicNo: '10100002' }, SID, 'fr-rose'), { id: '10100002', special: false });
+    assert.deepEqual(shownPublicId(true, { id: SID, publicNo: '10100002' }, SID, 'yok-boyle'), { id: '10100002', special: false });
     // A demo person in live mode has no server id and no number: no ID line.
     assert.deepEqual(shownPublicId(true, { id: 'u3' }, null), { id: null, special: false });
   });
