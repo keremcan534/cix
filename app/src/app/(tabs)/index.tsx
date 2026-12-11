@@ -2,11 +2,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
-import { FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Text, TextInput } from '@/components/text';
-import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { Text } from '@/components/text';
+import { TopSearch } from '@/components/top-search';
 import { ActionSheet } from '@/components/ActionSheet';
 import { Art, type ArtName } from '@/components/Art';
 import { FloatIcon } from '@/components/fx/float';
@@ -47,7 +47,7 @@ import { useJoinedRooms } from '@/lib/live/room-social';
 import { openEvents } from '@/components/events/open';
 import { myRoomMark, myRoomRows, type MyRoomRow } from '@/lib/room-follow';
 import { tasksDot } from '@/lib/task-center';
-import { SCRIM, TAB_BAR_HEIGHT, ThemeScope, fonts, makeStyles, useTheme } from '@/theme';
+import { TAB_BAR_HEIGHT, ThemeScope, fonts, makeStyles, useTheme } from '@/theme';
 import { Photo } from '@/components/photo';
 import { RoomCardSkeleton, Skeletons } from '@/components/fx/skeleton';
 
@@ -625,23 +625,23 @@ function RoomRowBody({ room, match, pk, mark, closed }: { room: Room; match: num
 function RoomSearch({ visible, rooms, onClose }: { visible: boolean; rooms: Room[]; onClose: () => void }) {
   const { colors, semantic } = useTheme();
   const styles = useStyles();
-  const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
   const close = () => {
     setQ('');
     onClose();
   };
   const needle = q.trim().toLocaleLowerCase('tr-TR');
+  // A room's ID is its owner's 12-digit number: typed with spaces ("1234 5678…") it still matches.
+  const digits = needle.replace(/[\s-]/g, '');
   const results = (
     needle
-      ? rooms.filter((r) => r.title.toLocaleLowerCase('tr-TR').includes(needle) || roomIdText(r).includes(needle) || r.id === needle)
+      ? rooms.filter((r) => r.title.toLocaleLowerCase('tr-TR').includes(needle) || (/^\d+$/.test(digits) && roomIdText(r).includes(digits)) || r.id === needle)
       : rooms
   )
     .slice()
     .sort((a, b) => b.listeners - a.listeners);
   // A number the list here doesn't have: the server knows everyone's (a room's ID is its owner's own number; an older
   // app's room ID and a special ID too, server/api/public-no.mjs): who it is, and their room if it is open.
-  const digits = needle.replace(/[\s-]/g, '');
   const askServer = liveMode() && /^\d{3,12}$/.test(digits) && results.length === 0;
   const [found, setFound] = useState<{ no: string; hit: Lookup | null } | null>(null);
   useEffect(() => {
@@ -666,76 +666,48 @@ function RoomSearch({ visible, rooms, onClose }: { visible: boolean; rooms: Room
     router.push(`/kullanici/${toLocal(h.user.id)}`);
   };
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      {/* The box focuses itself and an edge-to-edge dialog doesn't shrink for the keyboard: the sheet rises over it,
-          and stops under the status bar when the results shrink it. */}
-      <KeyboardAvoid style={[styles.backdrop, { paddingTop: insets.top }]}>
-        <Pressable style={{ flex: 1 }} onPress={close} />
-        {/* Above the system navigation bar too (edge-to-edge Android draws the sheet under it). */}
-        <View style={[styles.searchSheet, { paddingBottom: Math.max(34, insets.bottom + 8) }]}>
-          <View style={styles.searchBox}>
-            <Ionicons name="search" size={18} color={colors.textDim} />
-            <TextInput
-              value={q}
-              onChangeText={setQ}
-              placeholder="Oda adı veya oda ID"
-              placeholderTextColor={colors.textDim}
-              style={styles.searchInput}
-              autoFocus
-              returnKeyType="search"
-            />
-            {q.length > 0 && (
-              <Pressable onPress={() => setQ('')} hitSlop={13}>
-                <Ionicons name="close-circle" size={18} color={colors.textDim} />
-              </Pressable>
-            )}
-          </View>
-          <Text style={styles.searchHint}>{needle ? `${results.length + (hit ? 1 : 0)} sonuç` : 'Popüler odalar'}</Text>
-          <ScrollView style={{ maxHeight: 380 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
-            {results.map((r) => (
-              <Pressable
-                key={r.id}
-                style={({ pressed }) => [styles.searchRow, pressed && { backgroundColor: colors.cardAlt }]}
-                onPress={() => {
-                  close();
-                  router.push(`/oda/${r.id}`);
-                }}
-              >
-                <Photo uri={r.cover} kind="cover" seed={r.id} style={styles.searchCover} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <View style={styles.titleRow}>
-                    {locked(r) && <Ionicons name="lock-closed" size={12} color={colors.gold} accessibilityLabel="Şifreli oda" />}
-                    <Text style={styles.roomTitle} numberOfLines={1}>
-                      {r.title}
-                    </Text>
-                  </View>
-                  <Text style={styles.announce}>ID: {roomIdText(r)}</Text>
-                </View>
-                <View style={styles.listeners}>
-                  <Ionicons name="stats-chart" size={12} color={semantic.actionText} />
-                  <Text style={styles.listenerText}>{r.listeners}</Text>
-                </View>
-              </Pressable>
-            ))}
-            {hit && (
-              <Pressable style={({ pressed }) => [styles.searchRow, pressed && { backgroundColor: colors.cardAlt }]} onPress={() => openHit(hit)}>
-                <Photo uri={hit.user.avatarUrl ?? undefined} kind="face" seed={hit.user.id} style={styles.searchCover} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.roomTitle} numberOfLines={1}>
-                    {hit.room ? hit.room.title : hit.user.name}
-                  </Text>
-                  <Text style={styles.announce} numberOfLines={1}>
-                    {hit.room ? `ID: ${hit.room.code ?? hit.user.publicNo ?? digits} · ${hit.user.name}` : `ID: ${hit.user.publicNo ?? digits} · odası şu an kapalı, profiline git`}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
-              </Pressable>
-            )}
-            {results.length === 0 && !hit && <Text style={styles.empty}>{askServer && hit === undefined ? 'ID aranıyor…' : askServer ? 'Bu ID ile kimse bulunamadı.' : 'Eşleşen oda bulunamadı.'}</Text>}
-          </ScrollView>
-        </View>
-      </KeyboardAvoid>
-    </Modal>
+    <TopSearch visible={visible} value={q} onChangeText={setQ} onClose={close} placeholder="Oda adı veya oda ID" hint={needle ? `${results.length + (hit ? 1 : 0)} sonuç` : 'Popüler odalar'}>
+        {results.map((r) => (
+          <Pressable
+            key={r.id}
+            style={({ pressed }) => [styles.searchRow, pressed && { backgroundColor: colors.cardAlt }]}
+            onPress={() => {
+              close();
+              router.push(`/oda/${r.id}`);
+            }}
+          >
+            <Photo uri={r.cover} kind="cover" seed={r.id} style={styles.searchCover} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <View style={styles.titleRow}>
+                {locked(r) && <Ionicons name="lock-closed" size={12} color={colors.gold} accessibilityLabel="Şifreli oda" />}
+                <Text style={styles.roomTitle} numberOfLines={1}>
+                  {r.title}
+                </Text>
+              </View>
+              <Text style={styles.announce}>ID: {roomIdText(r)}</Text>
+            </View>
+            <View style={styles.listeners}>
+              <Ionicons name="stats-chart" size={12} color={semantic.actionText} />
+              <Text style={styles.listenerText}>{r.listeners}</Text>
+            </View>
+          </Pressable>
+        ))}
+        {hit && (
+          <Pressable style={({ pressed }) => [styles.searchRow, pressed && { backgroundColor: colors.cardAlt }]} onPress={() => openHit(hit)}>
+            <Photo uri={hit.user.avatarUrl ?? undefined} kind="face" seed={hit.user.id} style={styles.searchCover} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.roomTitle} numberOfLines={1}>
+                {hit.room ? hit.room.title : hit.user.name}
+              </Text>
+              <Text style={styles.announce} numberOfLines={1}>
+                {hit.room ? `ID: ${hit.room.code ?? hit.user.publicNo ?? digits} · ${hit.user.name}` : `ID: ${hit.user.publicNo ?? digits} · odası şu an kapalı, profiline git`}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
+          </Pressable>
+        )}
+        {results.length === 0 && !hit && <Text style={styles.empty}>{askServer && hit === undefined ? 'ID aranıyor…' : askServer ? 'Bu ID ile kimse bulunamadı.' : 'Eşleşen oda bulunamadı.'}</Text>}
+    </TopSearch>
   );
 }
 
@@ -749,7 +721,7 @@ const HEADER_ICON_SLOP_TIGHT = { top: 11, bottom: 11, left: 4, right: 4 };
 // Shadow under cards and photo frames: deep and black at night, a soft navy lift on paper.
 const SOFT_SHADOW = '0 1px 2px rgba(64,20,40,0.05), 0 6px 16px rgba(64,20,40,0.06)';
 
-const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark, edge }) => ({
+const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark }) => ({
   headerBar: { position: 'absolute', top: 0, left: 0, right: 0, borderBottomWidth: 1, borderBottomColor: ink(0.06) },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 },
   // header segment: gives way on a narrow phone, so the icons beside it stay on screen.
@@ -837,12 +809,7 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark, edge
   banner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 18 },
   bannerTitle: { color: '#fff', fontSize: 18, lineHeight: 23, fontFamily: fonts.display },
   bannerSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12 },
-  // search sheet
-  backdrop: { flex: 1, backgroundColor: SCRIM },
-  searchSheet: { flexShrink: 1, backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, paddingBottom: 34, gap: 10, ...edge.sheet },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.cardAlt, borderRadius: 12, paddingHorizontal: 12 },
-  searchInput: { flex: 1, color: colors.text, paddingVertical: 10, fontSize: 15 },
-  searchHint: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
+  // search results (components/top-search)
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12 },
   searchCover: { width: 44, height: 44, borderRadius: 10, backgroundColor: colors.cardAlt },
   fab: { position: 'absolute', right: 20 },
