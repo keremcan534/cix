@@ -19,7 +19,7 @@ export const EXPORTED = [
   'message_holds', 'auto_templates', 'auto_quota', 'auto_sends', 'profile_marks', 'private_album_photos', 'private_album_unlocks',
   'host_bonuses', 'vip_points', 'vip_evaluations', 'vip_extensions', 'identity_checks', 'game_sessions', 'game_wallet_tx',
   'rank_user_preferences', 'rank_privilege_usage', 'rank_privilege_usage_events', 'rank_suspensions', 'rank_room_welcomes',
-  'streamer_penalties', 'store_orders',
+  'streamer_penalties', 'store_orders', 'lucky_sends',
 ];
 
 /** Tables that point at an account but are not that person's to receive, with the reason. */
@@ -66,6 +66,7 @@ export const NOT_EXPORTED = {
   game_providers: 'API oyunları’s providers, kept by staff (which admin added or changed one)',
   provider_games: 'API oyunları’s games, kept by staff (which admin added or changed one); the games someone played are in game_wallet_tx',
   room_rocket_config: 'platform settings, set by staff',
+  lucky_config: 'platform settings, set by staff',
   game_tables: 'a free game table in a room, kept only while it is played',
   agency_settings: 'platform settings, set by staff',
   agency_appeals: 'an agency’s own records',

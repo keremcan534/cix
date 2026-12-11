@@ -512,6 +512,28 @@ export type CatalogBody = {
 /** Gift prices, counts, coin packs and SVIP thresholds as the server charges them (no sign-in needed; gifts=2: the
  *  app's own gifts as changed in Yönetim › Hediyeler too; emoji=1: the emoji panel's packs, lib/live/catalog-live). */
 export const catalog = () => call<CatalogBody>('GET', '/api/catalog?gifts=2&emoji=1');
+// Şanslı hediyeler (server/api/lucky.mjs), only while the server has them on (GET /api/config `luckyGifts`): the
+// server draws and pays the rewards in coins; the recipients get the panel's share of the value as diamonds.
+export type ServerLuckyTier = { mult: number; weight: number };
+/** `open`: takes sends today (the daily reward limit); `icon`: the package's own picture from the panel (null: none). */
+export type ServerLuckyGift = { id: string; name: string; emoji: string; price: number; enabled: boolean; tiers: ServerLuckyTier[]; open?: boolean; icon?: string | null };
+export type ServerLuckySend = {
+  id: number; ref: string; giftId: string; room: string | null; count: number; to: string[]; price: number; cost: number; shared: number;
+  payout: number; best: number; draws: number[]; configVersion: number; odds: ServerLuckyTier[]; at: string;
+};
+/** Off on the server: `{ version: 0, active: false, gifts: [] }` and nothing else. */
+export type ServerLucky = {
+  version: number; active?: boolean; gifts: ServerLuckyGift[]; announceFrom: number; share: number; counts?: number[]; minAge?: number; allowed?: boolean; mine?: ServerLuckySend[];
+};
+export const lucky = () => call<ServerLucky>('GET', '/api/lucky');
+/**
+ * `count` of one package to each of `to`. `shown`: the price and settings' version the sheet showed; a moved one is a
+ * 409 price_changed / odds_changed and nothing moves (server/api/lucky-rules.mjs checkShownLucky). `times`: combo taps
+ * carried by this one request, count × times gifts to each. Off on the server: 409 lucky_closed.
+ */
+export const luckySend = (giftId: string, to: string[], count: number, room?: string, ref = newRef(), shown?: { price: number; version: number }, times = 1) =>
+  call<{ send: ServerLuckySend; user: ServerUser; replay: boolean }>('POST', '/api/lucky/send', { giftId, to, count, room, ref, ...shown, ...(times > 1 ? { times } : {}) });
+
 /** Where a gift outside a room was sent from (Gelir's sources on the server). */
 export type GiftPlace = 'chat' | 'moment' | 'profile' | 'family';
 /**

@@ -1,7 +1,8 @@
 // What the APK reads from the server carries no word of the retired games (deleted 30 Nov 2026: Oyun Salonu, Rüzgâr
 // Gülü, Canlı Yörünge, the room tables, Şanslı hediye, Şanslı çanta) or of chance play: the config, the catalog it
 // asks for, my account, my ledger and coins, my income sources, the API games list, the start posters and my data
-// copy. Store reviewers and filters may look at the traffic. Hamle's dice (stickers) stay, so "zar" is not a word here.
+// copy. Store reviewers and filters may look at the traffic. Şanslı hediye came back on 11 Dec 2026 behind a switch
+// that is off by default (lucky-live-rules.mjs): off, none of these carries a word of it. Hamle's dice (stickers) stay, so "zar" is not a word here.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -31,6 +32,8 @@ describe('APK’nın okuduğu cevaplarda oyun sözü yok', () => {
       ['/api/wallet/income?period=all', u.session],
       ['/api/games', u.session],
       ['/api/intro', u.session],
+      // Şanslı hediye (lucky.mjs), off by default: { active: false } and nothing else.
+      ['/api/lucky', u.session],
       ['/api/me/export', u.session],
     ]) {
       const [st, j] = await call('GET', path, null, session);
@@ -55,7 +58,6 @@ describe('APK’nın okuduğu cevaplarda oyun sözü yok', () => {
     for (const [m, p] of [
       ['GET', '/api/wheel'],
       ['GET', '/api/casino'],
-      ['GET', '/api/lucky'],
       ['GET', '/api/lucky-bags?room=x'],
     ]) assert.equal((await call(m, p, null, u.session))[0], 404, p);
     assert.equal((await fetch(`${h.base}/api/fx/l/lk1.mp4`)).status, 404, 'eski paket videosu');

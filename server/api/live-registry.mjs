@@ -21,6 +21,7 @@ import { MARK_HOURS } from './profile-mark-rules.mjs';
 import { LEVELS as BOND_LEVELS, levelsOf as bondLevelsOf } from './bond-rules.mjs';
 import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTICE_CATEGORIES, NOTICE_LABEL, linesOf } from './auto-chat-rules.mjs';
 import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
+import { LUCKY_AMOUNTS } from './lucky-live-rules.mjs';
 import { DANCE_AMOUNTS } from './dance-rules.mjs';
 import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
@@ -188,6 +189,8 @@ export function defaultsOf(e = process.env) {
     event_reminders_off: [],
     // Global hediye (global-gifts.mjs): from 300.000 coins, one announcement every 10 seconds (the owners, Güncelleme 7).
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // Şanslı hediye (lucky.mjs): off until the owners switch it on (lucky-live-rules.mjs).
+    ...Object.fromEntries(Object.entries(LUCKY_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dans Pisti (dance.mjs): off until every level's dance is there.
     ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Destek'te yapay zekâ yanıtı (support-ai-rules.mjs SUPPORT_AI_AMOUNTS): off; its limits in dollars.
@@ -1807,6 +1810,7 @@ export const REGISTRY = {
   ...roomEntries(BADGE_AMOUNTS),
   ...eventEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
+  ...roomEntries(LUCKY_AMOUNTS),
   ...roomEntries(DANCE_AMOUNTS),
   ...gameApiEntries(SUPPORT_AI_AMOUNTS),
   ...autoEntries(),
@@ -2000,6 +2004,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(EVENT_RULES).map(([k, x]) => [x.field, val(k)])),
     eventRemindersOff: readOnlySet(val('event_reminders_off')),
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(LUCKY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(SUPPORT_AI_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     autoChatOff: readOnlySet(val('auto_chat_off')),

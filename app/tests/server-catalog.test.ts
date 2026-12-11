@@ -131,8 +131,11 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
     const sheet = fs.readFileSync(path.join(import.meta.dirname, '..', 'src/components/room/gift-sheet.tsx'), 'utf8');
     const counts = /const COUNTS = \[([\d,\s]+)\]/.exec(sheet)?.[1].split(',').map(Number);
     assert.deepEqual(server.GIFT_COUNTS, counts);
-    // The sheet offers the plain counts only (no ×777 since Kasım 2026).
-    assert.doesNotMatch(sheet, /777/);
+    // A plain gift offers the plain counts only; ×777 is the Şanslı shelf's (server/api/lucky.mjs LUCKY_COUNTS, back on
+    // 11 Dec 2026 behind its switch).
+    assert.match(sheet, /export const LUCKY_COUNTS = \[\.\.\.COUNTS, 777\];/);
+    assert.match(sheet, /\(isLucky \? LUCKY_COUNTS : COUNTS\)\.map/);
+    assert.match(sheet, /const count = isLucky \|\| COUNTS\.includes\(chosenCount\) \? chosenCount : 1;/);
   });
 
   test('Abonelik planları: gün, fiyat ve mağaza ürün kimlikleri', () => {

@@ -7,6 +7,7 @@ import { calendarRev } from './calendar.mjs';
 import { customGiftsRev } from './custom-gifts.mjs';
 import { emojiRev } from './emoji.mjs';
 import { levelsRev } from './levels.mjs';
+import { luckyArtRev } from './lucky-art.mjs';
 import { markKindsRev } from './mark-kinds.mjs';
 import { roomBgsRev } from './room-bgs.mjs';
 import { rocketVideosRev } from './room-rocket-videos.mjs';
@@ -15,6 +16,7 @@ import { shopItemsRev } from './shop-items.mjs';
 /**
  * Grows with every live settings save (`s`, live-settings.mjs live()), every change in Yönetim › Hediyeler (its İz
  * türleri too), Emojiler, Mağaza, Oda arka planı and Bağ işaretleri, every Seviye ayarları save, every Oda roketi
- * launch video and every change in Takvim ve Özel Günler, a season opening or closing too.
+ * launch video and every change in Takvim ve Özel Günler, a season opening or closing too, and every Şanslı package's
+ * icon or video (lucky-art.mjs).
  */
-export const catalogV = (s) => s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev() + roomBgsRev() + calendarRev();
+export const catalogV = (s) => s.v + customGiftsRev() + emojiRev() + levelsRev() + shopItemsRev() + rocketVideosRev() + markKindsRev() + bondLooksRev() + roomBgsRev() + calendarRev() + luckyArtRev();

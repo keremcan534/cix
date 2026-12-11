@@ -4,7 +4,7 @@
 // (live-settings.mjs): a feature is off when either switches it off, and the live notice and minimum version
 // replace .env's.
 //
-//   GET /api/config (public, cacheable 30 s) → { minVersion, updateUrl, notice, roomRules, adminSite, featuresOff, v, signIn, verify }
+//   GET /api/config (public, cacheable 30 s) → { minVersion, updateUrl, notice, roomRules, adminSite, videoSeats, featuresOff, luckyGifts?, v, signIn, verify }
 //     v: the catalog's version, as GET /api/catalog's (catalog-version.mjs); the app reloads the catalog when it changes.
 //
 //   APP_MIN_VERSION  e.g. 1.0.3: older apps show a blocking "Güncelleme gerekli" screen
@@ -126,6 +126,8 @@ export const configRoutes = {
     // roomRules: the SimilarClub notice on entering a room (Canlı ayarlar › Odalar); an older app ignores it.
     // videoSeats: the Video layouts' camera seats are open (room_video_on); off, the app shows them as Yakında.
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], v: catalogV(s), ...signInOf(env, s.otpPerHour) };
+    // luckyGifts: Şanslı hediye is on (Canlı ayarlar › Şanslı hediye, lucky.mjs); only then, so an app that reads no
+    // such field (or a server without it) shows nothing of it.
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
   },
 };

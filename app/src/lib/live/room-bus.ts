@@ -31,6 +31,7 @@ import type { Look } from '@/lib/live/looks';
 import type { BossNews } from '@/lib/patron-seat';
 import { parseMove, type Move } from '@/lib/room-moves';
 import { parseDuet, type DuetSignal } from '@/lib/stage-emoji';
+import { parseLuckyIcon } from '@/lib/lucky-art';
 import { parseMarkNews, type MarkNews } from '@/lib/profile-marks';
 import { noteChat, noteSpeaking } from '@/lib/room-activity-core';
 
@@ -68,7 +69,14 @@ export type FxSignal = { t: 'fx'; animationId: string; eventId: number };
  * the receiver's profile photo (Profil izleri, lib/profile-marks), when it left or cleaned a mark.
  */
 export type GiftSignal = { t: 'gift'; giftId: string; count: number; to: string[]; eventId: number; mark?: MarkNews };
-export type RoomSignal = PeerSignal | GiftSignal | FxSignal;
+/**
+ * A Şanslı send the server announced (server/api/lucky.mjs, only while Şanslı hediye is on): `count` of the package to
+ * each of `to`; `best` the highest multiplier drawn and `bigWin` its reward when the room is told about it (0
+ * otherwise). The name and emoji come along, so a phone that never opened the Şanslı shelf still draws it; `icon` the
+ * package's own picture from the panel (null: none), `price` its price now.
+ */
+export type LuckySignal = { t: 'lucky'; giftId: string; name: string; emoji: string; count: number; to: string[]; eventId: number; best: number; bigWin: number; icon?: string | null; price?: number };
+export type RoomSignal = PeerSignal | GiftSignal | LuckySignal | FxSignal;
 
 /** `send` is false when the voice connection isn't up and nothing went out. */
 type Link = { setSeat: (seat: number | null) => void; send: (msg: PeerSignal) => boolean };
@@ -335,7 +343,7 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
       signalListeners.forEach((l) => l(roomId, fx.from, fx.msg));
       return;
     }
-    const g = parseServerGift(raw);
+    const g = parseServerGift(raw) ?? parseServerLucky(raw);
     if (!g || seenGifts.includes(g.msg.eventId)) return;
     seenGifts.push(g.msg.eventId);
     if (seenGifts.length > 200) seenGifts.shift();
@@ -393,6 +401,36 @@ export function parseServerGift(raw: unknown): { from: string; msg: GiftSignal }
   if (!Number.isSafeInteger(m.eventId) || (m.eventId as number) <= 0) return null;
   const mark = parseMarkNews(m.mark);
   return { from: m.from, msg: { t: 'gift', giftId: m.giftId.slice(0, 32), count: m.count as number, to: [m.to], eventId: m.eventId as number, ...(mark && { mark }) } };
+}
+
+/** The server's Şanslı packet: `{ type: 'lucky', giftId, name, emoji, count, from, to: [ids], eventIds, best, bigWin, icon?, price? }`. */
+export function parseServerLucky(raw: unknown): { from: string; msg: LuckySignal } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Record<string, unknown>;
+  if (m.type !== 'lucky' || typeof m.giftId !== 'string' || typeof m.from !== 'string' || !m.from) return null;
+  if (typeof m.name !== 'string' || typeof m.emoji !== 'string') return null;
+  if (!Array.isArray(m.to) || !m.to.length || m.to.length > 20 || !m.to.every((t) => typeof t === 'string' && t)) return null;
+  if (!Number.isInteger(m.count) || (m.count as number) <= 0 || (m.count as number) > 16_000) return null;
+  const ids = Array.isArray(m.eventIds) ? m.eventIds : [];
+  if (!ids.length || !ids.every((x) => Number.isSafeInteger(x) && (x as number) > 0)) return null;
+  const n = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
+  return {
+    from: m.from,
+    msg: {
+      t: 'lucky',
+      giftId: m.giftId.slice(0, 32),
+      name: m.name.slice(0, 30),
+      emoji: m.emoji.slice(0, 8),
+      count: m.count as number,
+      to: m.to as string[],
+      eventId: ids[0] as number,
+      best: n(m.best),
+      bigWin: n(m.bigWin),
+      // A malformed icon is none; a price only when it is one.
+      ...('icon' in m ? { icon: parseLuckyIcon(m.icon) } : {}),
+      ...(n(m.price) > 0 ? { price: n(m.price) } : {}),
+    },
+  };
 }
 
 /** The server's PK packet: a PK started or was cancelled in the room (server/api/pk.mjs); read it from the server. */

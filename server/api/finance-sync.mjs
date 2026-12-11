@@ -71,7 +71,7 @@
 //   diamonds → coins (Çevir/bozdurma) → bonus_grant (campaign elmas_cevirme / elmas_bozdurma)
 //   test top-up / test purchase    → promotion (campaign test_yukleme / test_satin_alma); store sandbox the same
 //   reward coins ('odul')          → bonus_grant (hos_geldin, davet_odulu, gorev_odulu, aile_sandigi); taken back → coin_spend
-//   prize coins ('ugurlu')         → bonus_grant (oda_roketi: Oda roketi)
+//   prize coins ('ugurlu')         → bonus_grant (ugurlu_odul: Şanslı hediye; oda_roketi: Oda roketi)
 //   paid message (one-on-one.mjs)  → gift (gift_ref mesaj_ucreti) from the payer's row, which names the earner; one
 //                                    held for the streamer's answer (message-holds.mjs) only once she wins it, from
 //                                    her diamond row but as that payer's row's gift (its key and time); its coins
@@ -179,8 +179,8 @@ export function eventsOf(r) {
     if (r.channel === 'test') return [{ ...base, type: 'promotion', user_ref: r.user_id, coins: amount, campaign_ref: 'test_yukleme' }];
     if (r.channel === 'cevir') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'elmas_cevirme' }];
     if (r.channel === 'bozdurma') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'elmas_bozdurma' }];
-    // Oda roketi's prizes (room-rocket.mjs).
-    if (r.channel === 'ugurlu') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'oda_roketi' }];
+    // Şanslı hediye's and Oda roketi's prizes share the channel; the rocket's reason says which (room-rocket.mjs).
+    if (r.channel === 'ugurlu') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: r.reason?.startsWith('Oda roketi') ? 'oda_roketi' : 'ugurlu_odul' }];
     // Wholesale to a Jeton Noktası (jeton.mjs): a sale at the price booked. Made at 0 TL (management's own free coins, a
     // promotion) it is no sale (the panel refuses a purchase of 0): the coins go as a promotion, toptan_ucretsiz.
     if (r.channel === 'toptan' && d.priceTl !== undefined)
