@@ -20,6 +20,8 @@ export type FeedMsg = {
   gift?: GiftEvent;
   /** A system line's gift picture, drawn before its text (Profil izleri: the gift that left or cleaned a mark). */
   icon?: { giftId: string; emoji: string };
+  /** The person a system line is about (local id; "X odaya girdi"): a tap on the line opens their person card. */
+  about?: string;
   /** My message could not be sent (no connection); kept locally with a retry. */
   status?: 'failed';
   /** Arrival time (ms), used to keep order when buffered events are merged after a reconnect. */

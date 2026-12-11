@@ -1296,8 +1296,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         const who = sid ? peerName(sid, name) : name;
         // Doğum günü: their birthday today (their look) colours the line and says so.
         const birthday = !followed && !!sid && lookOf(sid)?.birthday === true;
-        if (birthday) return addMsg({ system: true, tone: 'birthday', text: birthdayArrivalLine(who, tier ? rankArrivalLine(tier, who, tierName) : undefined) });
-        addMsg({ system: true, text: followed ? `👣 ${followLine(who, userById(toLocal(followed)).name)}` : tier ? rankArrivalLine(tier, who, tierName) : `${who} odaya girdi` });
+        // A tap on the arrival line opens the newcomer's person card (owners, 11 Dec 2026).
+        const about = sid ? toLocal(sid) : undefined;
+        if (birthday) return addMsg({ system: true, tone: 'birthday', about, text: birthdayArrivalLine(who, tier ? rankArrivalLine(tier, who, tierName) : undefined) });
+        addMsg({ system: true, about, text: followed ? `👣 ${followLine(who, userById(toLocal(followed)).name)}` : tier ? rankArrivalLine(tier, who, tierName) : `${who} odaya girdi` });
       };
       if (!sid) return writeLine();
       if (!v.line && !v.effect) return;
@@ -2059,7 +2061,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         if (!joinPresence(id, guest, { eventId: `join:${guest}` }).ok) return;
         arrivals.set(guest, Date.now());
         const g = userById(guest);
-        addMsg({ system: true, text: `${g.name} odaya girdi${isOwn && myRoom.joinSounds ? ' 🔔' : ''}` });
+        addMsg({ system: true, about: g.id, text: `${g.name} odaya girdi${isOwn && myRoom.joinSounds ? ' 🔔' : ''}` });
         // Some joiners own an entry effect; show it if nothing else is playing.
         if (visibleRef.current && entryOn && Math.random() < 0.4) {
           const ride = Math.random() < 0.3 ? pick(BOT_RIDES) : undefined;
@@ -2983,8 +2985,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ),
     [bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate],
   );
-  // While typing: the names as the looks have them now (looksVersion), so a look that arrives redraws these lines too.
-  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => (looksVersion >= 0 ? <ChatLine {...linePeople(item)} msg={item} compact /> : null), [looksVersion]);
+  // While typing: the names as the looks have them now (looksVersion), so a look that arrives redraws these lines too;
+  // a tap on someone's line still opens their person card (and from it, their profile).
+  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => (looksVersion >= 0 ? <ChatLine {...linePeople(item)} msg={item} compact onPerson={openPerson} /> : null), [looksVersion, openPerson]);
   // @bahset: "@" in the line offers the people on the mics and the balcony; a pick (or the card's Bahset) writes "@Name ".
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const mention = (uid: string) => {
@@ -3273,7 +3276,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (Math.random() < 0.5 || getRoom(id)?.members.includes(uid)) return;
       if (!joinPresence(id, uid, { eventId: `share:${uid}:${msgId()}` }).ok) return;
       arrivals.set(uid, Date.now());
-      addMsg({ system: true, text: `📨 ${userById(uid).name} davetinle odaya girdi` });
+      addMsg({ system: true, about: uid, text: `📨 ${userById(uid).name} davetinle odaya girdi` });
     }, 2500);
   };
   // A server room: the server counts the followers, sends the notices and keeps the 24 hours (server/api/room-social.mjs).
@@ -3331,7 +3334,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               setTimeout(() => {
                 if (!joinPresence(id, uid, { eventId: `followers:${uid}:${msgId()}` }).ok) return;
                 arrivals.set(uid, Date.now());
-                addMsg({ system: true, text: `📨 ${userById(uid).name} takipçi davetiyle odaya girdi` });
+                addMsg({ system: true, about: uid, text: `📨 ${userById(uid).name} takipçi davetiyle odaya girdi` });
               }, 3000 * (i + 1)),
             );
         },

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Image, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Animated, Dimensions, Easing, Image, Keyboard, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -557,9 +557,10 @@ export function linePeople(msg: ChatMsg): LinePeople {
 
 /**
  * A chat line while typing in the room (components/room/chat-feed): the writer and the text on one short line, so a
- * few of the last ones fit between the Balkon bar and the field over the keyboard.
+ * few of the last ones fit between the Balkon bar and the field over the keyboard. A tap on someone's line closes the
+ * keyboard and opens their person card (owners, 11 Dec 2026: while answering, no one could reach the writer's profile).
  */
-function CompactLine({ msg, name, to }: { msg: ChatMsg } & LinePeople) {
+function CompactLine({ msg, name, to, onPerson }: { msg: ChatMsg; onPerson?: (uid: string) => void } & LinePeople) {
   const g = msg.gift;
   const [who, text, tone] = msg.bot
     ? ['BOT', msg.text, colors.textDim]
@@ -568,11 +569,26 @@ function CompactLine({ msg, name, to }: { msg: ChatMsg } & LinePeople) {
       : msg.system
         ? [msg.notice ? 'SimilarClub' : null, msg.text, colors.gold]
         : [name, messagePreview(msg.text), msg.userId === 'me' ? colors.gold : '#FFC2DC'];
-  return (
+  const line = (
     <Text style={[styles.compactLine, msg.system && !msg.notice && { color: '#B9C7DE' }]} numberOfLines={1}>
       {who ? <Text style={[styles.compactWho, { color: tone }]}>{who}: </Text> : null}
       {text}
     </Text>
+  );
+  const uid = msg.system ? msg.about : msg.userId;
+  if (!onPerson || !uid || uid === 'me' || msg.bot || (msg.system && msg.notice)) return line;
+  return (
+    <Pressable
+      onPress={() => {
+        Keyboard.dismiss();
+        onPerson(uid);
+      }}
+      hitSlop={{ top: 4, bottom: 4 }}
+      accessibilityRole="button"
+      accessibilityLabel={msg.system ? `${msg.text}. Kişi kartını aç` : `${name} kişi kartını aç`}
+    >
+      {line}
+    </Pressable>
   );
 }
 
@@ -622,7 +638,7 @@ export const ChatLine = memo(function ChatLine({
 } & LinePeople) {
   // Bubbles, stickers and gift pictures come from the live catalog.
   useLiveCatalog();
-  if (compact) return <CompactLine msg={msg} name={name} to={to} />;
+  if (compact) return <CompactLine msg={msg} name={name} to={to} onPerson={onPerson} />;
   if (msg.bot) {
     return (
       <View style={styles.botMsg}>
@@ -665,21 +681,31 @@ export const ChatLine = memo(function ChatLine({
       </View>
     );
   }
+  // A line about someone ("X odaya girdi"): a tap opens their person card (owners, 11 Dec 2026).
+  const about = msg.system && msg.about && msg.about !== 'me' && onPerson ? msg.about : null;
+  const tapAbout = (node: ReactElement) =>
+    about ? (
+      <Pressable onPress={() => onPerson!(about)} accessibilityRole="button" accessibilityLabel={`${msg.text}. Kişi kartını aç`}>
+        {node}
+      </Pressable>
+    ) : (
+      node
+    );
   if (msg.system && msg.tone === 'birthday') {
     // Doğum günü: someone came in on their birthday; pink to gold, so the room notices and celebrates.
-    return (
+    return tapAbout(
       <LinearGradient colors={['#E2458F', '#B04BD6', '#E0A43A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.birthdayMsg}>
         <Text style={styles.birthdayText}>{msg.text}</Text>
-      </LinearGradient>
+      </LinearGradient>,
     );
   }
   if (msg.system) {
     // A line about a gift (Profil izleri) leads with the gift's picture as it is now, never an emoji it once had.
-    return (
+    return tapAbout(
       <View style={[styles.systemMsg, msg.icon && styles.systemRow]}>
         {msg.icon && <GiftArt giftId={msg.icon.giftId} emoji={msg.icon.emoji} size={18} />}
         <Text style={[styles.systemText, msg.icon && { flexShrink: 1 }]}>{msg.text}</Text>
-      </View>
+      </View>,
     );
   }
   const bubble = msg.userId ? cosmeticById(bubbleId) : undefined;
