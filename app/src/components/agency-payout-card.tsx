@@ -8,10 +8,11 @@ import { Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Button, Card } from '@/components/ui';
-import { bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
+import { bankSaleDiamonds, bankSaleOf, bankSaleState, selfTransferOf } from '@/lib/agency-bank-sale';
+import { showAlert } from '@/lib/alert';
 import { agencyNet, fmtD, fmtDate, fmtUsd, runAction, usdOf, type Me } from '@/lib/agency-net';
 import { canAskPayout, pickPayoutAgency, pickPayoutAgencies, type PayoutPick } from '@/lib/agency-payout-pick';
-import { liveMode } from '@/lib/live';
+import { liveMode, refreshWallet } from '@/lib/live';
 import { makeStyles, useTheme } from '@/theme';
 
 type Payouts = Awaited<ReturnType<typeof agencyNet.payouts>>;
@@ -65,7 +66,24 @@ function OnePayoutCard({ agency }: { agency: PayoutPick }) {
   const enough = canAskPayout(agency, d.balances.available, d.policy.min_diamonds);
   const open = d.payouts.filter((p) => p.status === 'pending' || p.status === 'approved').slice(0, 3);
   // Coins Bank (owner only, Dec 2026): the same earnings, paid in TL by a Coins Bank.
-  const bank = bankSaleState(bankSaleOf(d.bankSale), d.balances.available, d.payouts.some((p) => p.status === 'pending' || p.status === 'ready' || p.status === 'approved'));
+  const waiting = d.payouts.some((p) => p.status === 'pending' || p.status === 'ready' || p.status === 'approved');
+  const bank = bankSaleState(bankSaleOf(d.bankSale), d.balances.available, waiting);
+  // Hesabıma aktar (owner only, 11 Dec 2026): into my own diamonds, to withdraw with the rest in one go.
+  const mine = bankSaleState(selfTransferOf(d.selfTransfer), d.balances.available, waiting);
+  const toMine = () => {
+    const n = bankSaleDiamonds(d.balances.available);
+    showAlert('Hesabıma aktar', `${fmtD(n)} elmas ajans komisyonu kendi elmas hesabına geçecek. Sonra Gelir'den diğer elmaslarınla birlikte tek seferde çekebilir ya da jetona çevirebilirsin. Bu işlem geri alınmaz.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Aktar',
+        onPress: () =>
+          void runAction(false, () => agencyNet.toMyAccount(agency.id), `${fmtD(n)} elmas hesabına geçti.`, () => {
+            void load(agency.id);
+            void refreshWallet().catch(() => {});
+          }),
+      },
+    ]);
+  };
   return (
     <Card style={{ gap: 10 }}>
       <View style={s.head}>
@@ -94,6 +112,7 @@ function OnePayoutCard({ agency }: { agency: PayoutPick }) {
         disabled={!enough}
         onPress={() => runAction(false, () => agencyNet.requestPayout(agency.id, cur), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.', () => void load(agency.id))}
       />
+      {mine.show && <Button title="Hesabıma aktar" variant="tonal" icon="wallet-outline" disabled={!mine.ready} onPress={toMine} />}
       {bank.show && (
         <Button
           title="Coins Bank'a aktar"
@@ -103,7 +122,8 @@ function OnePayoutCard({ agency }: { agency: PayoutPick }) {
           onPress={() => router.push({ pathname: '/ajans/coins-bank', params: { id: agency.id, name: agency.name } })}
         />
       )}
-      {bank.show && bank.why && <Text style={s.dim}>{bank.why}</Text>}
+      {/* One reason under the buttons: why Hesabıma aktar waits, else (when it can go) nothing about the bank's minimum. */}
+      {(mine.show ? mine.why : bank.show ? bank.why : null) && <Text style={s.dim}>{mine.show ? mine.why : bank.why}</Text>}
       {agency.closed ? (
         <Text style={s.dim}>Ajansın kapatıldı. Kapanmadan önce kazandığın komisyonun son ödemesini isteyebilirsin; alt limit yok. Hesaplanan kısım dönem kapanınca eklenir.</Text>
       ) : (

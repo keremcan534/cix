@@ -1224,6 +1224,8 @@ export const agencyAdminRoutes = {
         // Sent to a Jeton Noktası by the agency's owner (agency.mjs payouts/bank, Dec 2026): paid by the bank, in TL,
         // outside the app; nothing for staff to approve or pay. An older panel doesn't read it (it shows the note).
         bank: p.bank_id ? { id: p.bank_id, name: p.bank_name, no: p.bank_no ?? null } : null,
+        // Moved into the owner's own diamonds (agency.mjs payouts/self, 11 Dec 2026): no money sent; the owner's withdrawal is.
+        self: p.self_transfer === true,
         requestedBy: p.requested_by_name,
         requestedAt: p.requested_at,
         approvedBy: p.approved_by_name,

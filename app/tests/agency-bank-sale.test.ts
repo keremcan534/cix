@@ -4,7 +4,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bankSaleDiamonds, bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
+import { bankSaleDiamonds, bankSaleOf, bankSaleState, selfTransferOf } from '@/lib/agency-bank-sale';
 
 describe("Ajans hak edişi Coins Bank'a", () => {
   test('sunucunun cevabı: eksik ya da bozuksa yok', () => {
@@ -41,4 +41,16 @@ describe("Ajans hak edişi Coins Bank'a", () => {
     assert.equal(owed.ready, false);
     assert.match(owed.why ?? '', /Geri alınan 300 elmaslık/);
   });
+});
+
+test('Hesabıma aktar: sunucunun selfTransfer bilgisi; alt sınır yok, açık talep ve geri alınan kayıt bekletir', () => {
+  assert.equal(selfTransferOf(undefined), null);
+  assert.equal(selfTransferOf({ on: true }), null);
+  const s = selfTransferOf({ on: true, owner: true, debt: 0 });
+  assert.deepEqual(bankSaleState(s, 0.9, false), { show: true, ready: false, why: 'En az 1 elmas aktarılabilir. Dönem kapanınca kazanç eklenir.' });
+  assert.deepEqual(bankSaleState(s, 5.5, false), { show: true, ready: true, why: null });
+  assert.equal(bankSaleState(s, 5000, true).ready, false);
+  assert.equal(bankSaleState(selfTransferOf({ on: true, owner: true, debt: 12 }), 5000, false).ready, false);
+  assert.equal(bankSaleState(selfTransferOf({ on: true, owner: false }), 5000, false).show, false);
+  assert.equal(bankSaleState(selfTransferOf({ on: false, owner: true }), 5000, false).show, false);
 });

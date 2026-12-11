@@ -243,7 +243,7 @@ export type Payout = {
   valueTl?: number | null;
 };
 /** `bankSale`: whether I may send to a Coins Bank (Dec 2026); unchecked, read with lib/agency-bank-sale bankSaleOf. */
-export type Payouts = { balances: Balances; policy: { min_diamonds: number; currencies: string[]; two_person: boolean }; payouts: Payout[]; bankSale?: unknown };
+export type Payouts = { balances: Balances; policy: { min_diamonds: number; currencies: string[]; two_person: boolean }; payouts: Payout[]; bankSale?: unknown; selfTransfer?: unknown };
 
 export type Me = {
   /** `commission`: the agency's rate this week (Dec 2026, only with ?commission=1; absent from an older server: read with host-center agencyCommissionOf). */
@@ -467,6 +467,8 @@ export const agencyNet = {
   payouts: (id: string) => get<Payouts>('/api/agency/payouts', { id }),
   requestPayout: (id: string, currency: string) => post('/api/agency/payouts/request', { id, currency, ref: newRef() }),
   cancelPayout: (id: string, payoutId: number) => post('/api/agency/payouts/cancel', { id, payoutId }),
+  /** The owner moves the agency's payable diamonds into their own diamonds at once (server agency.mjs payouts/self). */
+  toMyAccount: (id: string) => post<{ payout: { id: number; amount: number; status: string }; replay: boolean }>('/api/agency/payouts/self', { id, ref: newRef() }),
   /** The owner sends the agency's payable diamonds to a Coins Bank at once (server agency.mjs payouts/bank). */
   sendToBank: (id: string, bank: string, ref: string) =>
     post<{ payout: { id: number; amount: number; valueTl: number | null; bank: { id: string; name: string | null } | null }; replay: boolean }>('/api/agency/payouts/bank', { id, bank, ref }),
