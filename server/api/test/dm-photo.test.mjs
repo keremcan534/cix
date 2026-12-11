@@ -44,6 +44,30 @@ describe('Mesajda fotoğraf', () => {
     assert.ok(thread.messages.some((m) => m.image === url));
   });
 
+  test('Coins Bank hesabı herkese fotoğraf ve telefon numarası gönderir; IBAN yine olmaz', async () => {
+    const bank = await signUp('Coins Bank');
+    const buyer = await signUp('Alıcı');
+    await q("UPDATE users SET role = 'coins_bank' WHERE id = $1", [bank.user.id]);
+    assert.equal((await pair(bank.session, buyer.user.id)).photo.open, true);
+    await ok(send(bank.session, buyer.user.id, photo(bank), 'Fiyat listesi'), 'takipsiz fotoğraf');
+    const phone = await ok(call('POST', '/api/messages', { to: buyer.user.id, text: 'Ara: 0532 123 45 67', ref: rnd(6) }, bank.session), 'telefon');
+    assert.equal(phone.message.text, 'Ara: 0532 123 45 67');
+    for (const part of ['0532', '123', '45']) await ok(call('POST', '/api/messages', { to: buyer.user.id, text: part, ref: rnd(6) }, bank.session), 'parça parça numara');
+    assert.equal((await call('POST', '/api/messages', { to: buyer.user.id, text: 'IBAN TR33 0006 1005 1978 6457 8413 26', ref: rnd(6) }, bank.session))[0], 400, 'IBAN');
+    assert.equal((await call('POST', '/api/messages', { to: buyer.user.id, text: 'www.ornek.com', ref: rnd(6) }, bank.session))[0], 400, 'bağlantı');
+    // Writing is free for the Coins Bank account, even to a streamer who earns from messages.
+    const star = await signUp('Bank Yayıncı');
+    const [ag] = (await q("INSERT INTO agencies (code, name, level, status) VALUES ($1, $2, 1, 'approved') RETURNING id", [`B${rnd(3).toUpperCase()}`, `Bank ${rnd(3)}`])).rows;
+    await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [star.user.id, ag.id]);
+    assert.equal((await pair(bank.session, star.user.id)).dmPrice, 0);
+    const before = Number((await q('SELECT coins FROM users WHERE id = $1', [bank.user.id])).rows[0].coins);
+    await ok(call('POST', '/api/messages', { to: star.user.id, text: 'Merhaba', ref: rnd(6) }, bank.session), 'ücretsiz mesaj');
+    assert.equal(Number((await q('SELECT coins FROM users WHERE id = $1', [bank.user.id])).rows[0].coins), before, 'jeton düşmedi');
+    // The buyer is an ordinary account: no photo before a mutual follow, no phone number.
+    assert.equal((await pair(buyer.session, bank.user.id)).photo.open, false);
+    assert.equal((await call('POST', '/api/messages', { to: bank.user.id, text: 'Benim numaram 0533 765 43 21', ref: rnd(6) }, buyer.session))[0], 400, 'alıcı numara yazamaz');
+  });
+
   test('yayıncıyla kalp seviyesi 3 olunca açılır', async () => {
     const fan = await signUp('Hayran');
     const star = await signUp('Yayıncı');

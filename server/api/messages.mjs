@@ -267,6 +267,8 @@ export const messageRoutes = {
     if (b.quick !== undefined && b.quick !== null && !quickNo) throw new HttpError(400, 'Geçersiz hazır cevap');
     const image = quickNo ? null : photoOf(b.image, me);
     if (image) await verifyUpload(image, 'dm');
+    // Coins Bank accounts may share a phone number in private messages (owners, 11 Dec 2026): their buyers call them.
+    const coinsBank = me.role === 'coins_bank';
     const paidPhoto = b.paid === true;
     if (paidPhoto && !image) throw new HttpError(400, 'Ücretli gönderim yalnız fotoğrafla olur');
     const replyTo = b.replyTo === undefined || b.replyTo === null ? null : int(b.replyTo, 1, Number.MAX_SAFE_INTEGER);
@@ -276,7 +278,7 @@ export const messageRoutes = {
       ? await quickReplyOf(me, to, quickNo)
       : image && (b.text === undefined || b.text === null || String(b.text).trim() === '')
         ? PHOTO_TEXT
-        : await publicText(b.text, 1, 1000, 'Mesaj', me, 'dm', 'text');
+        : await publicText(b.text, 1, 1000, 'Mesaj', me, 'dm', 'text', { allowPhone: coinsBank });
     // The look of a gift's line, typed (a fake gift to lure someone): nothing is stored or charged.
     if (!quickNo && fakeGiftLine(body)) throw Object.assign(new HttpError(400, FAKE_GIFT_LINE), { extra: { code: 'fake_gift' } });
     // Spam (owners, 26 Nov 2026): one letter or digit, a run of one character; the same words a third time in a row.
@@ -296,7 +298,7 @@ export const messageRoutes = {
     const refused = await dmRefusal(db, me.id, to);
     if (refused && !(await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount)
       throw Object.assign(new HttpError(403, refused), { extra: { code: 'privacy' } });
-    if (!quickNo && !(image && body === PHOTO_TEXT)) await assertNoSplitNumber(me, to, body, b.ref);
+    if (!quickNo && !(image && body === PHOTO_TEXT) && !coinsBank) await assertNoSplitNumber(me, to, body, b.ref);
     if (replyTo) {
       const q = await db.query(
         `SELECT 1 FROM messages WHERE id = $1 AND retracted_at IS NULL AND source NOT IN ('follow', 'call')

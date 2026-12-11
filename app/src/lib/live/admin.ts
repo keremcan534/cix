@@ -65,6 +65,12 @@ onAccountChange(() => {
 export function useIsAdmin() {
   return useStaffRole() === 'admin';
 }
+/** A Coins Bank account in a live build (the server's role 'coins_bank'): may share a phone number in private messages. */
+export function useIsCoinsBank() {
+  const r = useSyncExternalStore(subscribeRole, () => role, () => role);
+  useEffect(() => void readRole(), []);
+  return liveMode() && r === 'coins_bank';
+}
 /** admin or moderator in a live build (a moderator's panel holds only Yaptırımlar); null for everyone else. */
 export function useStaffRole(): 'admin' | 'moderator' | null {
   const r = useSyncExternalStore(subscribeRole, () => role, () => role);

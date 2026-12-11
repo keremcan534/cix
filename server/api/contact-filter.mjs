@@ -908,8 +908,12 @@ function handleIn(lower) {
 const OK = Object.freeze({ ok: true });
 const refused = (category) => ({ ok: false, category });
 
-/** Whether `text` may be shown to other people; if not, the kind of contact detail it carries. */
-export function checkText(text, rules = active) {
+/**
+ * Whether `text` may be shown to other people; if not, the kind of contact detail it carries. `allowPhone`: a phone
+ * number passes (Coins Bank accounts in private messages, owners 11 Dec 2026); its digits are then not read as an
+ * account number either, while an IBAN, a link, an e-mail and the rest are still refused.
+ */
+export function checkText(text, rules = active, { allowPhone = false } = {}) {
   const C = compile(rules);
   const cased = toLatin(text);
   const lower = cased.toLowerCase().replace(/ı/g, 'i');
@@ -921,8 +925,9 @@ export function checkText(text, rules = active) {
   let masked = dview;
   for (const [a, b] of spans) masked = masked.slice(0, a) + UNIT.repeat(b - a) + masked.slice(b);
   const runs = numberRuns(C, masked);
-  if (phoneIn(C, runs, { phone: has(C.phoneContext), bank: has(C.bankContext) })) return refused('phone');
-  if (spans.length || accountIn(C, runs, has(C.accountContext) || C.accountPhrase.test(lower), has(C.accountWeak))) return refused('iban');
+  const phone = phoneIn(C, runs, { phone: has(C.phoneContext), bank: has(C.bankContext) });
+  if (phone && !allowPhone) return refused('phone');
+  if (spans.length || (!phone && accountIn(C, runs, has(C.accountContext) || C.accountPhrase.test(lower), has(C.accountWeak)))) return refused('iban');
   const words = wordHits(C, tokens);
   for (const p of C.phrases) if (p.re.test(lower)) words.add(p.category);
   if (words.has('iban')) return refused('iban');
