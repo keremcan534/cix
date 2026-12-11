@@ -37,6 +37,8 @@ describe('app config', () => {
       roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
       // Canlı ayarlar › Yönetim sitesi not saved: the deploy's ADMIN_SITE, so the staff's Yönetim opens the site.
       adminSite: 'https://panel.ornek.com',
+      // Görüntülü mikrofonlar: off by default (Yakında).
+      videoSeats: false,
       featuresOff: ['gifts', 'topup', 'dm', 'rooms', 'exchange', 'jeton', 'purchases', 'withdraw'],
       v: 0,
       // The harness turns on development sign-in only; e-mail, Google, SMS and WhatsApp are unset.

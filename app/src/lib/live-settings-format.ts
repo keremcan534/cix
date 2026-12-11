@@ -142,6 +142,7 @@ export const ROOM_NUMBER_KEYS: { key: RoomKey; unit: string }[] = [
   { key: 'room_owner_bonus_pct', unit: ' %' },
   { key: 'boss_seat_minutes', unit: ' dakika' },
   { key: 'dj_live_kbps', unit: ' kbps' },
+  { key: 'room_video_on', unit: '' },
   { key: 'dj_live_per_room', unit: ' DJ' },
 ];
 
@@ -300,6 +301,8 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
       return typeof v === 'number' ? `${fmtNum(v)} dakika` : String(v);
     case 'dj_live_kbps':
       return typeof v === 'number' ? (v === 0 ? 'DJ modu kapalı' : `${fmtNum(v)} kbps`) : String(v);
+    case 'room_video_on':
+      return v === 1 ? 'Açık' : v === 0 ? 'Kapalı (Yakında)' : String(v);
     case 'dj_live_per_room':
       return typeof v === 'number' ? `Aynı anda ${fmtNum(v)} DJ` : String(v);
     case 'event_min_room_level':

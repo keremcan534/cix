@@ -327,7 +327,14 @@ describe('Ses hakları', () => {
     await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 6 }, b.session), 409, /sırayla/);
     assert.equal((await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 6 }, a.session), 'yer değiştir')).seat, 6);
 
-    // A Video layout: the camera comes with it, for everyone connected now and in new tokens.
+    // Görüntülü mikrofonlar off (room_video_on 0, the default): no Video layout, no camera.
+    await refused(call('POST', '/api/rooms/update', { id: room, layoutId: 'video-5' }, owner.session), 403, /yakında/);
+    assert.equal((await ok(call('GET', '/api/config', null), 'config')).videoSeats, false);
+    const admin = await h.account('Platform Yöneticisi', 'admin');
+    const view = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'ayarlar');
+    await ok(call('POST', '/api/admin/live-settings', { changes: { room_video_on: 1 }, reason: 'Görüntülü mikrofon testi', baseV: view.v, confirm: true }, admin.session), 'aç');
+    assert.equal((await ok(call('GET', '/api/config', null), 'config')).videoSeats, true);
+    // On: a Video layout brings the camera, for everyone connected now and in new tokens.
     await ok(call('POST', '/api/rooms/update', { id: room, layoutId: 'video-5' }, owner.session), 'video düzeni');
     assert.ok(await until(() => peer(name, a).permission.canPublishSources.includes('CAMERA') && peer(name, c).permission?.canPublishSources?.includes('CAMERA')), 'kamera izni gelir');
     assert.deepEqual([peer(name, a).permission.canPublish, peer(name, b).permission.canPublish, peer(name, c).permission.canPublish], [true, false, true], 'koltuktaki konuşur, oturmayan yeni uygulama konuşmaz, eski uygulama eskisi gibi');

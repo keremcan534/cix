@@ -156,6 +156,10 @@ describe('Yetki ve kilit (domain katmanında)', () => {
     const r = changeLayout(R, 'host', 'video-5');
     assert.equal(r.ok, false);
     assert.match(!r.ok ? r.reason : '', /Görüntülü/);
+    // Closed from the panel: Yakında on every Video card, whatever the level; Sinema Salonu stays open.
+    const soon = layoutAccess(layoutById('video-5')!, { level: 15, features: ['youtube'] });
+    assert.deepEqual(soon.ok ? null : soon.code, 'soon');
+    assert.equal(layoutAccess(layoutById('cinema-2')!, { level: 15, features: ['youtube'] }).ok, true);
   });
   test('bilinmeyen yerleşim ve bağlantı yokken değişiklik reddedilir (başarılı gösterilmez)', () => {
     room();

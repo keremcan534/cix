@@ -731,6 +731,8 @@ export const roomRoutes = {
     if (b.micCount != null && micCount === null) throw new HttpError(400, 'Mikrofon sayısı 1 ile 15 arasında olmalı');
     const layoutId = b.layoutId === undefined ? room.layout_id : b.layoutId;
     if (layoutId !== null && (typeof layoutId !== 'string' || !LAYOUT.test(layoutId))) throw new HttpError(400, 'Geçersiz düzen');
+    // Görüntülü mikrofonlar off (Canlı ayarlar › Odalar room_video_on): no Video layout is picked.
+    if (videoLayout(layoutId) && layoutId !== room.layout_id && !live().roomVideoOn) throw new HttpError(403, 'Görüntülü mikrofonlar yakında açılacak');
     if (b.micQueue !== undefined && typeof b.micQueue !== 'boolean') throw new HttpError(400, 'Mikrofon kuyruğu açık ya da kapalı olmalı');
     // A Sahne room's speakers always ask first: its mic queue stays on.
     if (b.micQueue === false && (b.roomType ?? room.room_type) === 'stage') throw new HttpError(400, 'Sahne odasında mikrofon kuyruğu hep açıktır');

@@ -96,11 +96,13 @@ export const layoutsOf = (modeId: ModeId, opts?: { pkRoom: boolean; keep?: strin
 /** Admin/test support: replace the catalog (a panel would edit this list; no code change needed). */
 export const setLayoutCatalog = (layouts: RoomLayout[]) => emit({ layouts });
 
-export type Access = { ok: true } | { ok: false; code: 'disabled' | 'level' | 'feature'; reason: string };
+export type Access = { ok: true } | { ok: false; code: 'disabled' | 'level' | 'feature' | 'soon'; reason: string };
 const FEATURE_NAME: Record<RoomFeature, string> = { youtube: 'YouTube oynatıcı', camera: 'Görüntülü yuvalar' };
 /** Can this room use the layout at all (independent of who asks)? Also drives the lock on the cards. */
 export function layoutAccess(l: RoomLayout, info: Pick<StageInfo, 'level' | 'features'>): Access {
   if (!l.isEnabled || !modeById(l.modeId).isEnabled) return { ok: false, code: 'disabled', reason: 'Bu yerleşim şu an kullanıma kapalı.' };
+  // Görüntülü mikrofonlar closed from the panel (remote config videoSeats): Yakında, whatever the room's level.
+  if (l.requiresFeature === 'camera' && !info.features.includes('camera')) return { ok: false, code: 'soon', reason: 'Görüntülü mikrofonlar yakında açılacak.' };
   if (info.level < l.minimumRoomLevel) return { ok: false, code: 'level', reason: `Oda Lv.${l.minimumRoomLevel} gerekir; bu oda Lv.${info.level}. Oda XP'si hediyelerle artar.` };
   if (l.requiresFeature && !info.features.includes(l.requiresFeature)) return { ok: false, code: 'feature', reason: `${FEATURE_NAME[l.requiresFeature]} bu odada açık değil.` };
   return { ok: true };
