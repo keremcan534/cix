@@ -19,7 +19,7 @@
 // rocket the whole cost). The rest of the price is a coin_spend for the finance panel ("Uygulama içi:"). Every gift is
 // one draw (crypto.randomInt over ODDS_TOTAL); a win pays price × multiplier to the sender in coins, on the prize
 // channel ('ugurlu', wallet.mjs): spent like any coin, but what they pay for never counts for Cömertlik
-// (wealth-points.mjs PAID_CHANNELS). 18 years and up and Cömertlik lucky_min_wealth (default Lv.2), checked on every send. A package takes no new sends while the
+// (wealth-points.mjs PAID_CHANNELS). Cömertlik lucky_min_wealth (default Lv.2), checked on every send; no age check of its own (the app is 18+). A package takes no new sends while the
 // rewards paid today across the platform plus its top reward would pass the daily limit.
 // The odds a send was drawn with are stored on it; an admin's later edit never changes an old result. Every edit is
 // audited: audit_events 'lucky.config' with the settings before and after and the panel user (and sanction_audit_logs
@@ -38,7 +38,7 @@ import crypto from 'node:crypto';
 import { assistantToLock, recordIncome } from './agency-lib.mjs';
 import { addBondCoins } from './bonds.mjs';
 import { GIFT_COUNTS } from './catalog.mjs';
-import { HttpError, REF, ageOf, auth, blockedBetween, clientIp, db, filesOut, limit, readJson, selfUser, tx, userId } from './core.mjs';
+import { HttpError, REF, auth, blockedBetween, clientIp, db, filesOut, limit, readJson, selfUser, tx, userId } from './core.mjs';
 import { assertOn } from './features.mjs';
 import { ROOM, announceGift, liveKitRoom, roomBanned } from './gifts.mjs';
 import { DEFAULT_CONFIG, MIN_AGE, ODDS_TOTAL, SHARE_PCT, checkConfig, checkShownLucky, drawMult, maxMult, shareDiamonds, shareOf, shownOf, sinceOf, withSince } from './lucky-rules.mjs';
@@ -127,8 +127,9 @@ export const luckyRoutes = {
       share: shareOf(config),
       counts: LUCKY_COUNTS,
       minAge: MIN_AGE,
-      // Whether I may send: 18 and up and the Cömertlik level (lucky_min_wealth); the send checks both again.
-      allowed: !!me.birth_date && ageOf(me.birth_date) >= MIN_AGE && wealthOk,
+      // Whether I may send: the Cömertlik level (lucky_min_wealth; the send checks it again). No age check here: the
+      // app is 18+ as a whole (owners, 11 Dec 2026).
+      allowed: wealthOk,
       minWealth: live().luckyMinWealth,
       wealthOk,
       mine: mine.rows.map(sendOut),
@@ -168,7 +169,6 @@ export const luckyRoutes = {
     // Şanslı hediye, 409). After the replay: a send that went through keeps its answer.
     assertOn('gifts');
     if (!luckyOn()) throw closed();
-    if (!me.birth_date || ageOf(me.birth_date) < MIN_AGE) throw new HttpError(403, `Şanslı hediyeler ${MIN_AGE} yaş ve üzeri içindir`);
     if (!(await wealthEnough(me.id))) throw Object.assign(new HttpError(403, `Şanslı hediyeler Cömertlik Lv.${live().luckyMinWealth} ve üstü için`), { extra: { code: 'lucky_wealth', need: live().luckyMinWealth } });
     for (const t of to) if (await blockedBetween(me.id, t)) throw new HttpError(403, 'Bu kişiye hediye gönderemezsin');
 

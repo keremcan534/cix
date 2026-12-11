@@ -140,18 +140,14 @@ describe('Şanslı hediyeler sunucuda', () => {
     assert.equal(st, 200, JSON.stringify(j));
   });
 
-  test('18 yaş şartı', async () => {
+  test('yaş şartı yok (uygulama zaten 18+): doğum tarihi olmayan da gönderir', async () => {
     const b = await signUp('B');
     const a = await signUp('A');
     await topUp(a.session, 1000);
     const [, info] = await call('GET', '/api/lucky', null, a.session);
-    assert.equal(info.allowed, false);
+    assert.equal(info.allowed, true);
     assert.equal(info.gifts.length, 4);
-    let [st, j] = await send(a.session, { giftId: 'lk1', to: [b.user.id] });
-    assert.equal(st, 403);
-    assert.match(j.error, /yaş/);
-    await h.sql.query("UPDATE users SET birth_date = '1990-01-01' WHERE id = $1", [a.user.id]);
-    [st, j] = await send(a.session, { giftId: 'lk1', to: [b.user.id] });
+    const [st, j] = await send(a.session, { giftId: 'lk1', to: [b.user.id] });
     assert.equal(st, 200, j.error);
     assert.equal((await me(a.session)).coins, 980 + j.send.payout);
   });

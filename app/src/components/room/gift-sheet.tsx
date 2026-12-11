@@ -33,7 +33,7 @@ import { bySeason } from '@/lib/season-core';
 import { liveMode } from '@/lib/live';
 import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
 import { refreshLucky, useLuckyOn } from '@/lib/live/lucky';
-import { LUCKY_MIN_AGE, luckyShare, maxMult, oddsLabel, unavailable, useLucky, type LuckyGift, type LuckyRecord } from '@/lib/lucky';
+import { luckyShare, maxMult, oddsLabel, unavailable, useLucky, type LuckyGift, type LuckyRecord } from '@/lib/lucky';
 import { pctOf } from '@/data/rules';
 import { useApp } from '@/store';
 import { SCRIM, colors, edge, radius, semantic, space, type } from '@/theme';
@@ -379,13 +379,8 @@ export function GiftSheet({
   };
 
   // 18 and up, as the server says (it checks the birth date again on every send).
-  const luckyBlock = isLucky
-    ? lucky.needWealth
-      ? `Şanslı hediyeler Cömertlik Lv.${lucky.needWealth} olunca açılır.`
-      : !lucky.allowed
-        ? `Şanslı hediyeler ${LUCKY_MIN_AGE} yaş ve üzeri içindir.`
-        : unavailable(lg)
-    : null;
+  // No age line: the app is 18+ as a whole; below the Cömertlik level the shelf isn't shown (owners, 11 Dec 2026).
+  const luckyBlock = isLucky ? unavailable(lg) : null;
   const sendLucky = () => {
     if (!targets.length || luckyBlock || overLimit) return;
     if (total > coins) return goWallet();
