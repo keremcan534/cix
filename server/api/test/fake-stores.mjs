@@ -26,6 +26,7 @@ export async function fakeStores() {
     voided: [],
     voidedCalls: 0,
     voidedStatus: 0,
+    voidedStart: 0,
     productReads: 0,
     livekit: [],
     purchaseTimes: new Map(),
@@ -49,7 +50,7 @@ export async function fakeStores() {
     const g = new RegExp(`^/androidpublisher/v3/applications/${PKG.replace(/\./g, '\\.')}/purchases/(.+)$`).exec(url.pathname);
     if (g) {
       if (req.headers.authorization !== 'Bearer gtok') return send(401, {});
-      if (g[1] === 'voidedpurchases') return (s.voidedCalls++, s.voidedStatus ? send(s.voidedStatus, {}) : send(200, { voidedPurchases: s.voided }));
+      if (g[1] === 'voidedpurchases') return (s.voidedCalls++, (s.voidedStart = Number(url.searchParams.get('startTime'))), s.voidedStatus ? send(s.voidedStatus, {}) : send(200, { voidedPurchases: s.voided }));
       const sv2 = /^subscriptionsv2\/tokens\/([^/:]+)$/.exec(g[1]);
       if (sv2 && req.method === 'GET') {
         const token = decodeURIComponent(sv2[1]);

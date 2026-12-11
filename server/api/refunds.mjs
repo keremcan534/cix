@@ -23,6 +23,8 @@ const EVERY_MIN = Number(env.GOOGLE_VOIDED_POLL_MIN ?? 60);
 /** Milliseconds between rounds, 0 when they are off; the first round runs min(this, a minute) after the start. */
 export const VOIDED_ROUND_MS = EVERY_MIN > 0 ? Math.max(1_000, EVERY_MIN * 60_000) : 0;
 const DAYS_BACK = 30;
+/** Google refuses (400) a startTime older than 30 days as it sees the clock; an hour short of that, the first round passes. */
+const OLDEST_MS = DAYS_BACK * 86_400_000 - 3_600_000;
 const MAX_PAGES = 20;
 
 /** The voided purchases since `startMs`, all pages. */
@@ -34,7 +36,11 @@ async function voidedSince(startMs) {
     // type 1: subscriptions too. Their renewals share one purchase token, so coin packs are matched by orderId first.
     const q = new URLSearchParams({ startTime: String(startMs), endTime: String(Date.now()), maxResults: '1000', type: '1', ...(token && { token }) });
     const r = await fetch(`${googleAppUrl()}/purchases/voidedpurchases?${q}`, { headers, signal: AbortSignal.timeout(15_000) });
-    if (!r.ok) throw new Error(`google voided ${r.status}`);
+    if (!r.ok) {
+      // Google's own reason (e.g. "startTime is too old") goes into last_error, so the panel says why.
+      const why = await r.json().then((j) => j?.error?.message, () => null).catch(() => null);
+      throw new Error(`google voided ${r.status}${typeof why === 'string' && why ? `: ${why.slice(0, 200)}` : ''}`);
+    }
     const j = await r.json();
     out.push(...(j.voidedPurchases ?? []));
     token = j.tokenPagination?.nextPageToken ?? '';
@@ -57,7 +63,7 @@ export async function syncVoidedOnce() {
     await db.query("INSERT INTO store_refund_sync (store) VALUES ('google') ON CONFLICT DO NOTHING");
     const cursor = Number((await db.query("SELECT cursor_ms FROM store_refund_sync WHERE store = 'google'")).rows[0].cursor_ms);
     // A day of overlap: Google can list a void a little after its time. Reading one twice is harmless.
-    const start = Math.max(cursor - 86_400_000, Date.now() - DAYS_BACK * 86_400_000);
+    const start = Math.max(cursor - 86_400_000, Date.now() - OLDEST_MS);
     const list = await voidedSince(start);
     let refunded = 0;
     let unknown = 0;
