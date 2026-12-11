@@ -175,7 +175,8 @@ export async function pairOf(c, me, other) {
     earner: paid ? (x.me_s ? me : other) : null,
     iPay: payer === me,
     // Staff (admin, moderator) write to anyone free (owners, 11 Dec 2026): nobody pays, the streamer earns nothing.
-    dmPrice: payer === me && !mutual && !x.me_staff ? s.dmPrice : 0,
+    // A Coins Bank account writes free too (owners, 11 Dec 2026): its loaded coins are for selling, not for messages.
+    dmPrice: payer === me && !mutual && !x.me_staff && !x.me_bank ? s.dmPrice : 0,
     heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: s.heartVoice, videoAt: s.heartVideo, photoAt: PHOTO_HEART_LEVEL },
     calls: { voice: closed('voice', call('voice')), video: closed('video', call('video')) },
     // Ücretli fotoğraf (messages.mjs): its price when I, a streamer, may send one to this person (they pay me); else 0.

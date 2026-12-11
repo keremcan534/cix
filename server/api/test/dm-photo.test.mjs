@@ -55,6 +55,14 @@ describe('Mesajda fotoğraf', () => {
     for (const part of ['0532', '123', '45']) await ok(call('POST', '/api/messages', { to: buyer.user.id, text: part, ref: rnd(6) }, bank.session), 'parça parça numara');
     assert.equal((await call('POST', '/api/messages', { to: buyer.user.id, text: 'IBAN TR33 0006 1005 1978 6457 8413 26', ref: rnd(6) }, bank.session))[0], 400, 'IBAN');
     assert.equal((await call('POST', '/api/messages', { to: buyer.user.id, text: 'www.ornek.com', ref: rnd(6) }, bank.session))[0], 400, 'bağlantı');
+    // Writing is free for the Coins Bank account, even to a streamer who earns from messages.
+    const star = await signUp('Bank Yayıncı');
+    const [ag] = (await q("INSERT INTO agencies (code, name, level, status) VALUES ($1, $2, 1, 'approved') RETURNING id", [`B${rnd(3).toUpperCase()}`, `Bank ${rnd(3)}`])).rows;
+    await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [star.user.id, ag.id]);
+    assert.equal((await pair(bank.session, star.user.id)).dmPrice, 0);
+    const before = Number((await q('SELECT coins FROM users WHERE id = $1', [bank.user.id])).rows[0].coins);
+    await ok(call('POST', '/api/messages', { to: star.user.id, text: 'Merhaba', ref: rnd(6) }, bank.session), 'ücretsiz mesaj');
+    assert.equal(Number((await q('SELECT coins FROM users WHERE id = $1', [bank.user.id])).rows[0].coins), before, 'jeton düşmedi');
     // The buyer is an ordinary account: no photo before a mutual follow, no phone number.
     assert.equal((await pair(buyer.session, bank.user.id)).photo.open, false);
     assert.equal((await call('POST', '/api/messages', { to: bank.user.id, text: 'Benim numaram 0533 765 43 21', ref: rnd(6) }, buyer.session))[0], 400, 'alıcı numara yazamaz');
