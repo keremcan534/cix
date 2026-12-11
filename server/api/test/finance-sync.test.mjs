@@ -154,6 +154,13 @@ describe('Finans paneline aktarım', () => {
     // The free lot was made first, so the 2.000 sold come out of it; all 10.000 of the paid one come back.
     const buyer = await signUp('Finans Alıcısı');
     await ok(call('POST', '/api/jeton/transfer', { to: buyer.user.id, coins: 2000, ref: rnd(8) }, bank.session), 'satış');
+    // The sale reaches the panel as coins changing hands: out of the bank, into the buyer, no money.
+    const moved = await until(() => of(buyer.user.id).find((e) => e.type === 'coin_transfer'));
+    assert.deepEqual([moved.from_ref, moved.coins, moved.channel_ref], [bank.user.id, 2000, 'jeton_noktasi']);
+    // Migration 243 notes the loads made before as gaps: the next rounds read them again and send the same event.
+    await h.sql.query(await readFile(new URL('../migrations/243_coin_transfer_sync.sql', import.meta.url), 'utf8'));
+    await until(async () => (await h.sql.query('SELECT count(*)::int AS n FROM finance_sync_gaps')).rows[0].n === 0);
+    assert.equal(panel.events.filter((e) => e.idempotency_key === moved.idempotency_key).every((e) => JSON.stringify(e) === JSON.stringify(moved)), true);
     const back = await ok(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: paid.id, reason: 'Yanlış tutar' }, admin.session), 'geri al');
     assert.deepEqual([back.coins, back.priceTl], [10_000, 1000]);
     const got = await until(() => {
@@ -461,20 +468,27 @@ describe('Defter satırı → panel olayı', () => {
       ['purchase', 'purchase-43', 'google', 5000],
       ['bonus_grant', 'purchase-43-ek', 'paket_ek_jeton', 500],
     ]);
+    // A management load and its take-back: the giver's row sends nothing, the receiving row a coin_transfer from it.
     for (const x of [
-      { amount: -1000, reason: 'Yönetim jeton yüklemesi', channel: 'toptan', detail: { transfer: 1, valueTl: 50 } },
-      { amount: 1000, reason: 'Jeton yüklemesi (yönetim)', channel: 'jeton_noktasi', detail: { transfer: 1, valueTl: 50 } },
-      { amount: -1000, reason: 'Yanlış jeton yüklemesi geri alındı', channel: 'jeton_noktasi', detail: { transfer: 2, reverses: 1 } },
-      { amount: 1000, reason: 'Geri alınan yönetim yüklemesi', channel: 'toptan', detail: { transfer: 2, reverses: 1 } },
+      { amount: -1000, reason: 'Yönetim jeton yüklemesi', channel: 'toptan', counterparty: 'u2', detail: { transfer: 1, valueTl: 50 } },
+      { amount: -1000, reason: 'Yanlış jeton yüklemesi geri alındı', channel: 'jeton_noktasi', counterparty: 'bank', ref: 'jeton-geri:1', detail: { transfer: 2, reverses: 1 } },
     ])
       assert.deepEqual(eventsOf(row({ currency: 'coin', ...x })), [], x.reason);
+    for (const [x, from] of [
+      [{ amount: 1000, reason: 'Jeton yüklemesi (yönetim)', channel: 'jeton_noktasi', counterparty: 'bank', ref: 'r-in', detail: { transfer: 1, valueTl: 50 } }, 'bank'],
+      [{ amount: 1000, reason: 'Geri alınan yönetim yüklemesi', channel: 'toptan', counterparty: 'u2', ref: 'jeton-geri:1-in', detail: { transfer: 2, reverses: 1 } }, 'u2'],
+    ])
+      assert.deepEqual(eventsOf(row({ currency: 'coin', ...x })), [{ idempotency_key: 'ledger-7', occurred_at: '2026-11-01T10:00:00.000Z', type: 'coin_transfer', from_ref: from, user_ref: 'u1', coins: 1000, channel_ref: 'jeton_noktasi' }], x.reason);
   });
 
-  test('toptan alım satıştır; Jeton Noktası → kullanıcı aktarımı ve elmas düşüşleri gönderilmez', () => {
+  test('toptan alım satıştır; Jeton Noktası → kullanıcı aktarımı coin_transfer olarak (yalnız alanın satırından) gider; elmas düşüşleri gönderilmez', () => {
     const [w] = eventsOf(row({ currency: 'coin', amount: 100000, channel: 'toptan', detail: { priceTl: 2350.5 } }));
     assert.deepEqual([w.type, w.channel, w.amount, w.coins], ['purchase', 'jeton_noktasi', '2350.50', 100000]);
-    assert.deepEqual(eventsOf(row({ currency: 'coin', amount: 500, channel: 'jeton_noktasi', reason: 'Jeton Noktası yüklemesi' })), []);
-    assert.deepEqual(eventsOf(row({ currency: 'coin', amount: -500, reason: 'Jeton Noktası satışı' })), []);
+    const [t] = eventsOf(row({ currency: 'coin', amount: 500, channel: 'jeton_noktasi', reason: 'Jeton Noktası yüklemesi', counterparty: 'bank', ref: 'ab12-in', detail: { transfer: 9 } }));
+    assert.deepEqual([t.type, t.from_ref, t.user_ref, t.coins], ['coin_transfer', 'bank', 'u1', 500]);
+    assert.deepEqual(eventsOf(row({ currency: 'coin', amount: -500, reason: 'Jeton Noktası satışı', counterparty: 'u2', ref: 'ab12', detail: { transfer: 9 } })), []);
+    // A credit with a '-in' ref but no transfer (a gift's receiving side is a diamond row; nothing else) stays as it was.
+    assert.deepEqual(eventsOf(row({ currency: 'coin', amount: 500, channel: 'jeton_noktasi', counterparty: 'bank', ref: 'ab12-in' })), []);
     assert.deepEqual(eventsOf(row({ currency: 'diamond', amount: -500, reason: 'Jetona çevrildi' })), []);
     assert.deepEqual(eventsOf(row({ currency: 'game', amount: 50, reason: 'Oyun' })), []);
   });

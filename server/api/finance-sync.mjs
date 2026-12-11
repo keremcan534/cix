@@ -78,7 +78,9 @@
 //                                    going back send nothing
 //   paid call or match minute      → call (minutes 1, voice/video); a minute nobody earns → coin_spend
 //   Aile kurma, oda animasyonu, koltuk rengi, oda özel görseli → coin_spend (the shop's own buys carry their sku)
-//   not sent: Jeton Noktası → user transfers (coins change hands, none are created), bond requests
+//   Jeton Noktası → user (its sale, a management load) and a wrong load taken back → coin_transfer from the giver
+//                                    (counterparty) to the receiving row's user: no money, each one's balance follows
+//   not sent: the giver's row of such a transfer, bond requests
 //   and their refunds (held coins; an accepted bond is a gift), diamond debits other than refunds and the two
 //   take-backs above (withdrawals go as payouts once paid, from the outbox), game coins.
 // Outbox → panel (queueEvent):
@@ -175,6 +177,11 @@ export function eventsOf(r) {
         out.push({ type: 'bonus_grant', idempotency_key: `purchase-${d.purchase}-kampanya`, occurred_at: at, user_ref: r.user_id, coins: Number(r.p_campaign_bonus), campaign_ref: r.p_campaign_ref ?? 'kampanya' });
       return out;
     }
+    // Coins a Jeton Noktası loaded (jeton.mjs: its sale, a management load, a wrong load taken back to the bank): the
+    // receiving row (`…-in`, the coin_transfers row in detail.transfer, the giver as counterparty). No money and no new
+    // coins: a coin_transfer, so each one's coin balance in the panel follows (the giver's row sends nothing).
+    if (r.counterparty && r.ref.endsWith('-in') && Number.isInteger(d.transfer))
+      return [{ ...base, type: 'coin_transfer', from_ref: r.counterparty, user_ref: r.user_id, coins: amount, channel_ref: 'jeton_noktasi' }];
     if (d.purchase) return [{ ...base, type: 'promotion', user_ref: r.user_id, coins: amount, campaign_ref: 'test_satin_alma' }];
     if (r.channel === 'test') return [{ ...base, type: 'promotion', user_ref: r.user_id, coins: amount, campaign_ref: 'test_yukleme' }];
     if (r.channel === 'cevir') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'elmas_cevirme' }];
