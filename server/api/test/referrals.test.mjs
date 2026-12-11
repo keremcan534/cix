@@ -7,6 +7,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 
 import { codeOf } from '../referrals.mjs';
 import { fakeStores } from './fake-stores.mjs';
@@ -137,7 +138,7 @@ describe('Arkadaşını Getir', () => {
     assert.equal(codeOf('SIMI-0O1I00'), null);
   });
 
-  test('kod girilir; arkadaş ilk odasına girince ikisine de 200 ödül jetonu, bir kez', async () => {
+  test('kod girilir; arkadaş ilk odasına girince ikisine de 200 normal jeton, bir kez', async () => {
     const inviter = await signUp('Davet Eden');
     const friend = await signUp('Arkadaş');
     const { code } = await invite(inviter);
@@ -150,14 +151,24 @@ describe('Arkadaşını Getir', () => {
     assert.deepEqual([await coins(inviter.user.id), await coins(friend.user.id)], [200, 200]);
     for (const who of [inviter, friend]) {
       const lots = await lotsOf(who.user.id);
-      assert.deepEqual(lots.map((l) => [l.channel, Number(l.amount)]), [['odul', 200]], 'ödül jetonu: yalnız mağazada');
+      assert.deepEqual(lots.map((l) => [l.channel, Number(l.amount)]), [['davet', 200]], 'davet jetonu: her yerde harcanır');
     }
     assert.deepEqual((await invite(inviter)).stats, { invited: 1, rewarded: 1, waiting: 0, earned: 200 });
+    // Invite coins are normal coins (owners, 12 Dec 2026): the invitee can gift with them.
+    const [gst, g] = await call('POST', '/api/gifts/send', { to: inviter.user.id, giftId: 'g2', count: 1, ref: rnd(8) }, friend.session);
+    assert.equal(gst, 200, g.error);
+    assert.ok((await coins(friend.user.id)) < 200, 'hediye jetonu düştü');
+    // An invite lot given before (still 'odul'): migration 244 makes it 'davet'; other reward coins stay.
+    await q("UPDATE coin_lots SET channel = 'odul' WHERE user_id = $1 AND ref LIKE 'invite:%'", [inviter.user.id]);
+    await q("INSERT INTO coin_lots (user_id, channel, amount, remaining, lock_hours, ref) VALUES ($1, 'odul', 5, 0, 0, 'task:x')", [inviter.user.id]);
+    await q(await readFile(new URL('../migrations/244_invite_coins_normal.sql', import.meta.url), 'utf8'));
+    assert.deepEqual((await lotsOf(inviter.user.id)).map((l) => [l.channel, l.ref.split(':')[0]]), [['davet', 'invite'], ['odul', 'task']]);
     const after = await invite(friend);
     assert.deepEqual([after.mine.status, after.mine.coins, after.stats.earned], ['paid', 200, 200]);
 
+    const had = [await coins(inviter.user.id), await coins(friend.user.id)];
     await enterRoom(friend);
-    assert.deepEqual([await coins(inviter.user.id), await coins(friend.user.id)], [200, 200], 'ikinci giriş bir şey vermez');
+    assert.deepEqual([await coins(inviter.user.id), await coins(friend.user.id)], had, 'ikinci giriş bir şey vermez');
     // Another code later: refused, and nothing new.
     const other = await signUp('Başka');
     const [st, j] = await redeem(friend, (await invite(other)).code);

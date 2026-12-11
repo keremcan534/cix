@@ -196,6 +196,8 @@ export function eventsOf(r) {
         : [{ ...base, type: 'promotion', user_ref: r.user_id, coins: amount, campaign_ref: FREE_WHOLESALE }];
     // Hoş geldin jetonu, a normal coin since 11 Dec 2026 (referrals.mjs): the same grant as when it was a reward coin.
     if (r.channel === 'hosgeldin') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'hos_geldin' }];
+    // Davet ödülü, a normal coin since 12 Dec 2026 (referrals.mjs): the same grant as when it was a reward coin.
+    if (r.channel === 'davet') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'davet_odulu' }];
     if (r.channel === 'odul') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: rewardOf(r.reason) }];
     // An API game's bet given back by its provider (game-providers.mjs rollback; a gp:… ref, and wins pay game coins
     // only, so no other coin credit has one): the coins come back. original_key: the stake's coin_spend (its row,
