@@ -33,10 +33,10 @@ describe('Ajans asistanı: kilit sırası', () => {
     [helper, sender] = pair.sort((a, b) => (a.id < b.id ? -1 : 1));
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
     const T = ok(await admin.post('/api/admin/agency/create', { name: 'Kilit Ajans', owner: owner.id })).agency;
-    ok(await helper.post('/api/agency/join', { code: await codeOf(T.id), method: 'code' }), 'asistan adayı yayıncı olur');
+    ok(await helper.post('/api/agency/join', { code: await codeOf(T.id), method: 'link' }), 'asistan adayı yayıncı olur');
     let H = ok(await owner.post('/api/agency/assistants/add', { id: T.id, user: helper.id, pct: 80 }), 'asistan atanır').assistant;
     H = ok(await helper.post('/api/agency/assistants/offer/answer', { assistantId: H.id, answer: 'accept' }), 'asistan onaylar').assistant;
-    ok(await streamer.post('/api/agency/join', { code: H.code, method: 'code' }), 'asistanın koduyla katılır');
+    ok(await streamer.post('/api/agency/join', { code: H.code, method: 'link' }), 'asistanın koduyla katılır');
     await h.credit(sender.id, 10_000);
   });
 

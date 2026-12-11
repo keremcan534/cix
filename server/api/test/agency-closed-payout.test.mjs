@@ -46,7 +46,7 @@ describe('Kapatılan ajansın son ödemesi', () => {
     for (const [A, name] of [[C, 'Yayıncı'], [S, 'Yayıncı İki']]) {
       const star = await account(name, 'Kadın');
       const code = (await q('SELECT code FROM agencies WHERE id = $1', [A.id]))[0].code;
-      ok(await star.post('/api/agency/join', { code, method: 'code' }));
+      ok(await star.post('/api/agency/join', { code, method: 'link' }));
       ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 2000, ref: ref() }), 'gelir');
     }
     ok(await admin.post('/api/admin/agency/status', { id: C.id, status: 'closed', reason: 'Sözleşme bitti' }));
@@ -103,7 +103,7 @@ describe('Kapatılan ajansın son ödemesi', () => {
     const D = ok(await admin.post('/api/admin/agency/create', { name: `Sahte ${rnd(3)}`, owner: dOwner.id })).agency;
     const star = await account('Yayıncı Üç', 'Kadın');
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [D.id]))[0].code;
-    ok(await star.post('/api/agency/join', { code, method: 'code' }));
+    ok(await star.post('/api/agency/join', { code, method: 'link' }));
     // Three incomes in the month the setup closed (600 + 300 + 300 at 30 %).
     const ks = [];
     for (const diamonds of [2000, 1000, 1000]) ks.push(ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds, ref: ref() }), 'gelir').commission);

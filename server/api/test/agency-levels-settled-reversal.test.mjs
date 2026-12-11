@@ -77,12 +77,12 @@ describe('Kapanmış haftanın gelirine ters kayıt', () => {
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [A.id]))[0].code;
     // The assistant (50 %) brings s1 with her own code; s2 joins with the agency's.
     helper = await account('Asistan');
-    ok(await helper.post('/api/agency/join', { code, method: 'code' }));
+    ok(await helper.post('/api/agency/join', { code, method: 'link' }));
     let H = ok(await owner.post('/api/agency/assistants/add', { id: A.id, user: helper.id, pct: 50 })).assistant;
     H = ok(await helper.post('/api/agency/assistants/offer/answer', { assistantId: H.id, answer: 'accept' })).assistant;
     [s1, s2] = [await account('Yayıncı Bir'), await account('Yayıncı İki')];
-    ok(await s1.post('/api/agency/join', { code: H.code, method: 'code' }), 'asistanın koduyla');
-    ok(await s2.post('/api/agency/join', { code, method: 'code' }));
+    ok(await s1.post('/api/agency/join', { code: H.code, method: 'link' }), 'asistanın koduyla');
+    ok(await s2.post('/api/agency/join', { code, method: 'link' }));
     const income = async (who, diamonds) => ok(await admin.post('/api/admin/agency/income', { streamer: who.id, type: 'gift', diamonds, ref: ref() }), 'gelir').commission;
     legit = await income(s1, 12_000);
     fake = await income(s2, 1_000_000);
@@ -92,7 +92,7 @@ describe('Kapanmış haftanın gelirine ters kayıt', () => {
     B = ok(await admin.post('/api/admin/agency/create', { name: `İkinci ${rnd(3)}`, owner: owner2.id })).agency;
     const code2 = (await q('SELECT code FROM agencies WHERE id = $1', [B.id]))[0].code;
     [b1, b2] = [await account('Be Bir'), await account('Be İki')];
-    for (const s of [b1, b2]) ok(await s.post('/api/agency/join', { code: code2, method: 'code' }));
+    for (const s of [b1, b2]) ok(await s.post('/api/agency/join', { code: code2, method: 'link' }));
     bLegit = await income(b1, 20_000);
     bFake = await income(b2, 600_000);
 
@@ -104,7 +104,7 @@ describe('Kapanmış haftanın gelirine ters kayıt', () => {
     const code3 = (await q('SELECT code FROM agencies WHERE id = $1', [L.id]))[0].code;
     const l2 = await account('Le İki');
     l1 = await account('Le Bir');
-    for (const s of [l1, l2]) ok(await s.post('/api/agency/join', { code: code3, method: 'code' }));
+    for (const s of [l1, l2]) ok(await s.post('/api/agency/join', { code: code3, method: 'link' }));
     await income(l1, 20_000);
     lFake = await income(l2, 600_000);
 
@@ -113,13 +113,13 @@ describe('Kapanmış haftanın gelirine ters kayıt', () => {
     M = ok(await admin.post('/api/admin/agency/create', { name: `Asistanlı ${rnd(3)}`, owner: owner4.id })).agency;
     const code4 = (await q('SELECT code FROM agencies WHERE id = $1', [M.id]))[0].code;
     mHelper = await account('Asistan İki');
-    ok(await mHelper.post('/api/agency/join', { code: code4, method: 'code' }));
+    ok(await mHelper.post('/api/agency/join', { code: code4, method: 'link' }));
     let H2 = ok(await owner4.post('/api/agency/assistants/add', { id: M.id, user: mHelper.id, pct: 50 })).assistant;
     H2 = ok(await mHelper.post('/api/agency/assistants/offer/answer', { assistantId: H2.id, answer: 'accept' })).assistant;
     const m2 = await account('Me İki');
     m1 = await account('Me Bir');
-    ok(await m1.post('/api/agency/join', { code: H2.code, method: 'code' }), 'asistanın koduyla');
-    ok(await m2.post('/api/agency/join', { code: code4, method: 'code' }));
+    ok(await m1.post('/api/agency/join', { code: H2.code, method: 'link' }), 'asistanın koduyla');
+    ok(await m2.post('/api/agency/join', { code: code4, method: 'link' }));
     await income(m1, 20_000);
     mFake = await income(m2, 600_000);
 

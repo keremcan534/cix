@@ -50,7 +50,7 @@ async function agencyWith(...names) {
   for (const name of names) {
     const s = await signUp(name);
     await q("UPDATE users SET gender = 'Kadın' WHERE id = $1", [s.user.id]);
-    ok(await call('POST', '/api/agency/join', { code }, s.session), 'ajansa katıl');
+    ok(await call('POST', '/api/agency/join', { code, method: 'link' }, s.session), 'ajansa katıl');
     streamers.push(s);
   }
   const payer = await signUp('Ödeyen');

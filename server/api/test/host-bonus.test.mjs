@@ -52,7 +52,7 @@ describe('Yayıncı haftalık bonusu', () => {
     s1 = await account('Bonus Bir');
     s2 = await account('Bonus İki');
     loner = await account('Ajanssız');
-    for (const s of [s1, s2]) ok(await s.post('/api/agency/join', { code }), 'katıl');
+    for (const s of [s1, s2]) ok(await s.post('/api/agency/join', { code, method: 'link' }), 'katıl');
     // Yönetim yayıncısı: signed up 5 days ago (past the 3 days to pick an agency), in none.
     held = await account('Yönetim Yayıncısı');
     await q("UPDATE users SET created_at = now() - interval '5 days' WHERE id = $1", [held.id]);
@@ -188,7 +188,7 @@ describe('Yayıncı haftalık bonusu', () => {
     // A second streamer whose bonus is paid by a closed week, then their unlocked diamonds spent.
     const s3 = await account('Bonus Üç');
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [agencyId]))[0].code;
-    ok(await s3.post('/api/agency/join', { code }), 'katıl');
+    ok(await s3.post('/api/agency/join', { code, method: 'link' }), 'katıl');
     // 10.000 elmas from coins whose gift diamonds stay locked 48 hours (a store purchase's lock).
     const locker = await account('Kilitli Hediyeci');
     await h.credit(locker.id, 10_000, { channel: 'google', lockHours: 48 });

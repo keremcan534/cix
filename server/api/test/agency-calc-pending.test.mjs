@@ -38,11 +38,11 @@ describe('Ajans merkezi: bekleyen komisyonlar', () => {
     [admin, owner, helper, brought, plain] = await Promise.all(['Merkez', 'Sahip', 'Asistan', 'Getirilen', 'Kendi Gelen'].map((n) => account(n)));
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
     const A = ok(await admin.post('/api/admin/agency/create', { name: `Bekleyen ${rnd(3)}`, owner: owner.id })).agency;
-    ok(await helper.post('/api/agency/join', { code: await codeOf(A.id), method: 'code' }), 'asistan adayı yayıncı olur');
+    ok(await helper.post('/api/agency/join', { code: await codeOf(A.id), method: 'link' }), 'asistan adayı yayıncı olur');
     let H = ok(await owner.post('/api/agency/assistants/add', { id: A.id, user: helper.id, pct: 80 }), 'asistan atanır').assistant;
     H = ok(await helper.post('/api/agency/assistants/offer/answer', { assistantId: H.id, answer: 'accept' }), 'asistan onaylar').assistant;
-    ok(await brought.post('/api/agency/join', { code: H.code, method: 'code' }), 'asistanın koduyla katılır');
-    ok(await plain.post('/api/agency/join', { code: await codeOf(A.id), method: 'code' }), 'ajans koduyla katılır');
+    ok(await brought.post('/api/agency/join', { code: H.code, method: 'link' }), 'asistanın koduyla katılır');
+    ok(await plain.post('/api/agency/join', { code: await codeOf(A.id), method: 'link' }), 'ajans koduyla katılır');
   });
 
   test('biri hesaplanamasa da diğerleri yazılır; dönem kapanır; düzelince kalan da hesaplanır', async () => {

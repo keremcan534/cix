@@ -48,7 +48,7 @@ describe('panelin gösterdiği istatistikler', () => {
     // The BD's policy is the default: 5% of the agency's commission (the pool), on the level top-up too.
     await post('/api/admin/agency/bd', { agencyId: A.id, bd: bd.user.id });
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [A.id]))[0].code;
-    ok(await call('POST', '/api/agency/join', { code, method: 'code' }, streamer.session), 'katılım');
+    ok(await call('POST', '/api/agency/join', { code, method: 'link' }, streamer.session), 'katılım');
     const income = (diamonds) => post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds, ref: `g${rnd(8)}` });
     // 100.000 diamonds at Gönül Bağı's 35%: 35.000 now (BD 1.750). 20.000 more (7.000, BD 350), then reversed (the BD's
     // 350 with it).
@@ -111,7 +111,7 @@ describe('panelin gösterdiği istatistikler', () => {
     const B = (await post('/api/admin/agency/create', { name: `Eski ${rnd(3)}`, owner: owner.user.id })).agency;
     await post('/api/admin/agency/bd', { agencyId: B.id, bd: bd.user.id });
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [B.id]))[0].code;
-    ok(await call('POST', '/api/agency/join', { code, method: 'code' }, streamer.session), 'katılım');
+    ok(await call('POST', '/api/agency/join', { code, method: 'link' }, streamer.session), 'katılım');
     const k = (await post('/api/admin/agency/income', { streamer: streamer.user.id, type: 'gift', diamonds: 10_000, ref: `g${rnd(8)}` })).commission;
     await post('/api/admin/agency/commissions/reverse', { commissionId: k.id, reason: 'Sahte gelir' });
     const bdOf = async () => (await get(`/api/admin/agency/report?streamer=${streamer.user.id}`)).totals.bd;

@@ -48,7 +48,7 @@ describe("Ajans hak edişi Jeton Noktası'na", () => {
     );
     A = ok(await admin.post('/api/admin/agency/create', { name: `Aktaran ${rnd(3)}`, owner: owner.id })).agency;
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [A.id]))[0].code;
-    ok(await star.post('/api/agency/join', { code, method: 'code' }));
+    ok(await star.post('/api/agency/join', { code, method: 'link' }));
     ok(await owner.post('/api/agency/staff/set', { id: A.id, user: clerk.id, extra: ['payouts.request', 'reports.commission'] }), 'personel');
     // 10.000 + 3.333 elmaslık gelir: %30 → 3.000 + 999,9 = 3.999,9 elmas.
     ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 10_000, ref: ref() }), 'gelir');
