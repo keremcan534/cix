@@ -143,7 +143,8 @@ export async function pairOf(c, me, other) {
     await c.query(
       `SELECT ${earnerSql('$1')} AS me_s, ${earnerSql('$2')} AS other_s,
               EXISTS (SELECT 1 FROM follows WHERE follower = $1 AND followee = $2) AS i_follow,
-              EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS they_follow`,
+              EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS they_follow,
+              EXISTS (SELECT 1 FROM users WHERE id = $1 AND role IN ('admin', 'moderator')) AS me_staff`,
       [me, other],
     )
   ).rows[0];
@@ -172,7 +173,8 @@ export async function pairOf(c, me, other) {
     payer,
     earner: paid ? (x.me_s ? me : other) : null,
     iPay: payer === me,
-    dmPrice: payer === me && !mutual ? s.dmPrice : 0,
+    // Staff (admin, moderator) write to anyone free (owners, 11 Dec 2026): nobody pays, the streamer earns nothing.
+    dmPrice: payer === me && !mutual && !x.me_staff ? s.dmPrice : 0,
     heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: s.heartVoice, videoAt: s.heartVideo, photoAt: PHOTO_HEART_LEVEL },
     calls: { voice: closed('voice', call('voice')), video: closed('video', call('video')) },
     // Ücretli fotoğraf (messages.mjs): its price when I, a streamer, may send one to this person (they pay me); else 0.
