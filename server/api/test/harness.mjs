@@ -97,6 +97,10 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       // Kimler ulaşabilir's message and call choices are off by default (privacy.mjs REACH_CHOICES); the tests check them working.
       REACH_CHOICES: '1',
       ALLOW_DEV_AUTH: '1',
+      // Diamond locks are off on the live app (owners, 11 Dec 2026); the tests keep the old 7 / 1 days, so the lock and
+      // refund machinery stays covered. A test sets LOCK_DAYS_STORE '0' to see the live behaviour.
+      LOCK_DAYS_STORE: '7',
+      LOCK_DAYS_JETON: '1',
       // The storage is a stand-in address in most tests: an uploaded file isn't looked up there (media.mjs).
       UPLOAD_VERIFY: '0',
       // The test server tops admins up (test-admin.mjs); the tests' admins keep their own balances and levels.

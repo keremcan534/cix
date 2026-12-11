@@ -98,6 +98,8 @@ export default function IncomeScreen() {
   const now = useMinuteClock();
   // Soonest first: the list answers "when can I take these out?".
   const locks = activeLocks(fromServer ? server.locks : diamondLocks, now).sort((a, b) => a.unlockAt - b.unlockAt);
+  // Kilitli elmas is gone (owners, 11 Dec 2026): the lock parts only show while some old lock is still open.
+  const hasLocks = locked > 0 || locks.length > 0;
   // The server lists the soonest 100 locks; its total counts them all.
   const listed = locks.reduce((t, l) => t + l.amount, 0);
   const next = nextUnlock(locks, now);
@@ -118,7 +120,7 @@ export default function IncomeScreen() {
   const info = () =>
     showAlert(
       'Elmasların',
-      `${fmt(liveRules().diamondsPerUsd)} elmas = 1 USD. Toplam ${fmt(diamonds)} elmasın yaklaşık ${usd(diamonds)} değerindedir.\n\nÇekilebilir: hemen çekebileceğin, bozdurabileceğin ya da jetona çevirebileceğin elmaslar.\nKilitli: Google Play veya App Store'dan alınan jetonla gelen hediyeler ${RULES.pendingDays} gün, Coins Bank jetonuyla gelenler ${RULES.jetonPendingDays} gün kilitli kalır (iade süresi). Süre dolunca kendiliğinden çekilebilir kazanca geçer.\n\nPara çekmek için en az ${fmt(minWithdraw)} elmas (${usd(minWithdraw)}) gerekir.`,
+      `${fmt(liveRules().diamondsPerUsd)} elmas = 1 USD. Toplam ${fmt(diamonds)} elmasın yaklaşık ${usd(diamonds)} değerindedir.\n\nÇekilebilir: hemen çekebileceğin, bozdurabileceğin ya da jetona çevirebileceğin elmaslar. Gelen hediyelerin elmasları beklemeden çekilebilir olur.${hasLocks ? `\nKilitli: eskiden kilitlenmiş elmaslar; süresi dolunca kendiliğinden çekilebilir kazanca geçer.` : ''}\n\nPara çekmek için en az ${fmt(minWithdraw)} elmas (${usd(minWithdraw)}) gerekir.`,
     );
 
   return (
@@ -162,14 +164,14 @@ export default function IncomeScreen() {
               <Text style={styles.partN} numberOfLines={1} adjustsFontSizeToFit>{fmt(free)}</Text>
               <Text style={styles.partSub} numberOfLines={1}>≈ {usd(free)}</Text>
             </View>
-            <View style={styles.part} accessible accessibilityLabel={`Kilitli: ${fmt(locked)} elmas${next ? `, ilk kilit ${timeLeft(next, now)} sonra açılır` : ''}`}>
+            {hasLocks && (<View style={styles.part} accessible accessibilityLabel={`Kilitli: ${fmt(locked)} elmas${next ? `, ilk kilit ${timeLeft(next, now)} sonra açılır` : ''}`}>
               <View style={styles.partHead}>
                 <Ionicons name="lock-closed" size={14} color={colors.textDim} />
                 <Text style={styles.partLabel} numberOfLines={1}>Kilitli</Text>
               </View>
               <Text style={styles.partN} numberOfLines={1} adjustsFontSizeToFit>{fmt(locked)}</Text>
               <Text style={styles.partSub} numberOfLines={2}>{next ? `İlki ${timeLeft(next, now)} sonra açılır` : 'Kilitli elmas yok'}</Text>
-            </View>
+            </View>)}
           </View>
           <Pressable style={({ pressed }) => [styles.exchangeBtn, pressed && { transform: [{ scale: 0.98 }] }]} onPress={() => setExchange(true)} accessibilityRole="button" accessibilityLabel="Elmasları jetona çevir">
             <Ionicons name="swap-horizontal" size={20} color={semantic.moneyInk} />
@@ -221,40 +223,44 @@ export default function IncomeScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
         </Pressable>
 
-        <View style={styles.sectionHead}>
-          <View style={styles.lockBadge}>
-            <Ionicons name="lock-closed" size={13} color={colors.textDim} />
-          </View>
-          <Text style={styles.sectionTitle}>Kilitli elmas</Text>
-          {locked > 0 && <Text style={styles.dim}>{fmt(locked)} 💎</Text>}
-        </View>
-        {live && !fromServer && server.status !== 'error' ? (
-          <Card style={styles.noLocks}>
-            <Text style={[styles.dim, { flex: 1 }]}>Kilitler yükleniyor…</Text>
-          </Card>
-        ) : locks.length === 0 ? (
-          <Card style={styles.noLocks}>
-            <Ionicons name="lock-open" size={18} color={semantic.successText} />
-            <Text style={[styles.dim, { flex: 1 }]}>Şu an kilitli elmasın yok; bakiyenin tamamı çekilebilir.</Text>
-          </Card>
-        ) : (
-          <Card style={styles.lockList}>
-            {(allLocks ? locks : locks.slice(0, LOCK_PREVIEW)).map((l, i) => (
-              <LockRow key={l.id} lock={l} now={now} first={i === 0} />
-            ))}
-            {locks.length > LOCK_PREVIEW && (
-              <Pressable onPress={() => setAllLocks((v) => !v)} style={styles.lockMore} accessibilityRole="button">
-                <Text style={{ color: colors.primaryText, fontWeight: '700' }}>{allLocks ? 'Daha az göster' : `Tümünü gör (${locks.length})`}</Text>
-              </Pressable>
+        {hasLocks && (
+          <>
+            <View style={styles.sectionHead}>
+              <View style={styles.lockBadge}>
+                <Ionicons name="lock-closed" size={13} color={colors.textDim} />
+              </View>
+              <Text style={styles.sectionTitle}>Kilitli elmas</Text>
+              {locked > 0 && <Text style={styles.dim}>{fmt(locked)} 💎</Text>}
+            </View>
+            {live && !fromServer && server.status !== 'error' ? (
+              <Card style={styles.noLocks}>
+                <Text style={[styles.dim, { flex: 1 }]}>Kilitler yükleniyor…</Text>
+              </Card>
+            ) : locks.length === 0 ? (
+              <Card style={styles.noLocks}>
+                <Ionicons name="lock-open" size={18} color={semantic.successText} />
+                <Text style={[styles.dim, { flex: 1 }]}>Şu an kilitli elmasın yok; bakiyenin tamamı çekilebilir.</Text>
+              </Card>
+            ) : (
+              <Card style={styles.lockList}>
+                {(allLocks ? locks : locks.slice(0, LOCK_PREVIEW)).map((l, i) => (
+                  <LockRow key={l.id} lock={l} now={now} first={i === 0} />
+                ))}
+                {locks.length > LOCK_PREVIEW && (
+                  <Pressable onPress={() => setAllLocks((v) => !v)} style={styles.lockMore} accessibilityRole="button">
+                    <Text style={{ color: colors.primaryText, fontWeight: '700' }}>{allLocks ? 'Daha az göster' : `Tümünü gör (${locks.length})`}</Text>
+                  </Pressable>
+                )}
+                {fromServer && allLocks && listed < locked && (
+                  <Text style={[styles.dim, { paddingVertical: 10 }]}>Açılışı en yakın {fmt(locks.length)} kilit listede; diğer {fmt(locked - listed)} elmasın kilidi daha sonra açılır.</Text>
+                )}
+              </Card>
             )}
-            {fromServer && allLocks && listed < locked && (
-              <Text style={[styles.dim, { paddingVertical: 10 }]}>Açılışı en yakın {fmt(locks.length)} kilit listede; diğer {fmt(locked - listed)} elmasın kilidi daha sonra açılır.</Text>
-            )}
-          </Card>
+            <Text style={styles.lockNote}>
+              Bunlar eskiden kilitlenmiş elmaslar; süresi dolunca kendiliğinden çekilebilir kazanca geçer. Yeni gelen hediyeler kilitlenmez.
+            </Text>
+          </>
         )}
-        <Text style={styles.lockNote}>
-          {`Google Play veya App Store'dan alınan jetonla gönderilen hediyelerin elmasları ${RULES.pendingDays} gün, Coins Bank jetonuyla gönderilenler ${RULES.jetonPendingDays} gün kilitli kalır. Bu süre iade içindir; dolunca elmaslar kendiliğinden çekilebilir kazanca geçer.`}
-        </Text>
 
         <View style={styles.sectionHead}>
           <Icon3D name="diamond" size={22} />

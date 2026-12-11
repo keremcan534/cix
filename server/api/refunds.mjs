@@ -12,7 +12,7 @@
 // days, the first round reads them all. A voided purchase we never credited (refused, another app) is counted as unknown and left alone.
 // The list includes subscriptions (type 1): a refunded or revoked Abonelik ends now, for good (vip.mjs), counted in
 // `subscriptionsEnded`.
-import { HttpError, PLAN_PER_CALL, UUID, auth, db, env, sha, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, UUID, auth, clientIp, db, env, readJson, sha, tx } from './core.mjs';
 import { PACK_BY_PRODUCT, PACK_TL_BEFORE } from './catalog.mjs';
 import { refundPurchase } from './jeton.mjs';
 import { googleAccessToken, googleAppUrl } from './purchases.mjs';
@@ -163,6 +163,43 @@ async function findPurchases(q) {
   }));
 }
 
+const pub = (n) => (n === null || n === undefined ? null : String(n));
+
+/**
+ * İade edenler: store purchases refunded or charged back in the last `days` days (Google Play's voided purchases, or a
+ * refund staff made), newest first, with who to reach (the buyer's ID, name, phone), what the refund took back, the
+ * diamonds it couldn't (the people who kept them, by ID) and whether someone has reached the buyer yet. Since 11 Dec
+ * 2026 gifts' diamonds aren't locked, so a refund mostly can't take them back: staff call the buyer (owners).
+ */
+async function refundedPurchases(days = 90) {
+  const r = await db.query(
+    `SELECT p.*, u.name, u.public_no, u.phone, s.name AS by_name, s.public_no AS by_no,
+            (SELECT a.detail FROM audit_events a WHERE a.action = 'purchase.refund' AND a.detail->>'purchase' = p.id::text ORDER BY a.id DESC LIMIT 1) AS detail
+       FROM purchases p JOIN users u ON u.id = p.user_id LEFT JOIN users s ON s.id = p.refund_contacted_by
+      WHERE p.status = 'refunded' AND p.refunded_at > now() - make_interval(days => $1::int)
+      ORDER BY p.refunded_at DESC LIMIT 200`,
+    [days],
+  );
+  const keepers = [...new Set(r.rows.flatMap((p) => (Array.isArray(p.detail?.unrecoveredBy) ? p.detail.unrecoveredBy.map((k) => k.user) : [])))];
+  const who = new Map(keepers.length ? (await db.query('SELECT id, name, public_no FROM users WHERE id = ANY($1::uuid[])', [keepers])).rows.map((x) => [x.id, x]) : []);
+  return r.rows.map((p) => ({
+    id: Number(p.id),
+    platform: p.platform,
+    productId: p.product_id,
+    transactionId: p.transaction_id,
+    kind: p.refund_kind ?? 'refund',
+    coins: Number(p.coins) + Number(p.bonus ?? 0),
+    priceTl: p.price_tl !== null && p.price_tl !== undefined ? Number(p.price_tl) : (PACK_TL_BEFORE[p.product_id] ?? PACK_BY_PRODUCT.get(p.product_id)?.tl ?? null),
+    createdAt: p.created_at,
+    refundedAt: p.refunded_at,
+    coinsBack: Number(p.refund_coins ?? 0),
+    unrecoveredDiamonds: Number(p.detail?.unrecoveredDiamonds ?? 0),
+    keptBy: (Array.isArray(p.detail?.unrecoveredBy) ? p.detail.unrecoveredBy : []).map((k) => ({ name: who.get(k.user)?.name ?? '—', publicNo: pub(who.get(k.user)?.public_no), diamonds: Number(k.diamonds) })),
+    user: { name: p.name, publicNo: pub(p.public_no), phone: p.phone ?? null },
+    contacted: p.refund_contacted_at ? { at: p.refund_contacted_at, by: p.by_name ?? null, byNo: pub(p.by_no), note: p.refund_contact_note ?? '' } : null,
+  }));
+}
+
 export const refundSyncRoutes = {
   async 'POST /api/admin/purchases/voided-sync'(req) {
     await admin(req);
@@ -176,5 +213,31 @@ export const refundSyncRoutes = {
       purchases: await findPurchases(url.searchParams.get('q')),
       googleSync: { enabled: !!env.GOOGLE_SERVICE_ACCOUNT, everyMin: EVERY_MIN, lastOkAt: s?.last_ok_at ?? null, lastError: s?.last_error ?? null },
     };
+  },
+
+  /** İade edenler (refundedPurchases): `open` counts the ones nobody has reached yet. */
+  async 'GET /api/admin/purchases/refunds'(req) {
+    await admin(req);
+    const refunds = await refundedPurchases();
+    return { refunds, open: refunds.filter((x) => !x.contacted).length };
+  },
+
+  /** Marks a refunded purchase's buyer as reached, with what was said (`note`, up to 500 characters). */
+  async 'POST /api/admin/purchases/refund-contact'(req) {
+    const u = await admin(req);
+    const b = await readJson(req);
+    const id = Number(b.purchase);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(400, 'Geçersiz satın alma');
+    const note = String(b.note ?? '').trim();
+    if (!note) throw new HttpError(400, 'Görüşmeyi kısaca yazın');
+    if (note.length > 500) throw new HttpError(400, 'Not en fazla 500 karakter');
+    return tx(async (c) => {
+      const p = (await c.query('SELECT id, user_id, status FROM purchases WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      if (!p) throw new HttpError(404, 'Satın alma bulunamadı');
+      if (p.status !== 'refunded') throw new HttpError(409, 'Bu satın alma iade edilmemiş');
+      await c.query('UPDATE purchases SET refund_contacted_at = now(), refund_contacted_by = $2, refund_contact_note = $3 WHERE id = $1', [id, u.id, note]);
+      await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $3, $4, $5)', [u.id, 'purchase.refund_contact', p.user_id, JSON.stringify({ purchase: id, note }), clientIp(req)]);
+      return { ok: true };
+    });
   },
 };

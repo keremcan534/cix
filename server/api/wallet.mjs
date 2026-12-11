@@ -7,8 +7,10 @@
 // Noktası sale, wholesale, Çevir…) with its channel, date, supplier and lock. A spend takes coins from the
 // account's open lots, store coins first (COIN_SPEND_ORDER=fifo: oldest first), and the ledger row says which
 // lots it used.
-// A gift turns each portion into the recipient's diamonds with that lot's lock: store coins (Google Play, App
-// Store) 7 days, Jeton Noktası coins 1 day (LOCK_DAYS_STORE, LOCK_DAYS_JETON). Coins a Jeton Noktası passes on
+// A gift turns each portion into the recipient's diamonds with that lot's lock: LOCK_DAYS_STORE for store coins (Google
+// Play, App Store), LOCK_DAYS_JETON for Jeton Noktası coins. Both are 0 by default since 11 Dec 2026 (owners: "kilitli
+// elmas olmasın herkes normal elmas görsün"): a gift's diamonds are free at once, and a store refund then takes back
+// only the coins and the agency share; the diamonds it can't take are named in the refund alerts (alerts.mjs). Coins a Jeton Noktası passes on
 // keep the longer lock of where the bank got them, so store coins can't be washed through a bank. Locked
 // diamonds count in the balance but can't be exchanged, sold or withdrawn; a store refund inside the lock
 // takes them back (jeton.mjs).
@@ -21,10 +23,10 @@ const lockHoursFrom = (v, days) => {
   return Math.round((Number.isFinite(n) && n >= 0 && n <= 90 ? n : days) * 24);
 };
 export const LOCK_HOURS = {
-  store: lockHoursFrom(env.LOCK_DAYS_STORE, 7),
-  jeton: lockHoursFrom(env.LOCK_DAYS_JETON, 1),
-  // Web store coins: the store lock unless LOCK_DAYS_WEB sets its own (never shorter: a card chargeback comes weeks later).
-  web: Math.max(lockHoursFrom(env.LOCK_DAYS_WEB, 7), lockHoursFrom(env.LOCK_DAYS_STORE, 7)),
+  store: lockHoursFrom(env.LOCK_DAYS_STORE, 0),
+  jeton: lockHoursFrom(env.LOCK_DAYS_JETON, 0),
+  // Web store coins: the store lock unless LOCK_DAYS_WEB sets its own (never shorter).
+  web: Math.max(lockHoursFrom(env.LOCK_DAYS_WEB, 0), lockHoursFrom(env.LOCK_DAYS_STORE, 0)),
 };
 const SPEND_ORDER = env.COIN_SPEND_ORDER === 'fifo' ? 'id' : 'lock_hours DESC, id';
 

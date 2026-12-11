@@ -11,6 +11,8 @@
 //   refunds_high        more than ALERT_REFUNDS_1H store refunds in the last hour (3)
 //   refund_unrecovered  a store refund in the last ALERT_REFUND_LOSS_H hours (24) left diamonds with the people the
 //                       coins were gifted to (their lock had opened): the details name the payer and those earners
+//   refund_contact_open a store refund in the last 90 days that no staff member has marked as followed up with the
+//                       buyer (refunds.mjs İade edenler, POST /api/admin/purchases/refund-contact)
 //   refund_sync_stale   GOOGLE_SERVICE_ACCOUNT is set but the Google Play refund check (refunds.mjs) is off
 //                       (GOOGLE_VOIDED_POLL_MIN=0) or hasn't finished a round in 3 intervals since the API started
 //   refund_sync_failed  the last Google Play refund round failed, or a refund in it did (store_refund_sync.last_error)
@@ -182,6 +184,10 @@ export async function checkAll() {
       refunds.slice(0, 20).map((r) => ({ user: r.target, purchase: r.detail?.purchase ?? null, coins: r.detail?.coins ?? null, at: r.created_at })),
     );
 
+  // Store refunds nobody has followed up yet (refunds.mjs İade edenler): staff reach every buyer who refunds (owners, 11 Dec 2026).
+  const uncalled = (await db.query("SELECT count(*) AS n FROM purchases WHERE status = 'refunded' AND refund_contacted_at IS NULL AND refunded_at > now() - interval '90 days'")).rows[0];
+  if (Number(uncalled.n) > 0) add('refund_contact_open', `${Number(uncalled.n)} mağaza iadesinde kişiyle henüz iletişime geçilmedi (İadeler › İade edenler)`, Number(uncalled.n), 0);
+
   // Chargebacks and refunds that come after the store lock: the platform pays for the diamonds that stayed.
   const losses = (
     await db.query(
@@ -195,7 +201,7 @@ export async function checkAll() {
     const lost = losses.reduce((a, r) => a + Number(r.detail.unrecoveredDiamonds), 0);
     add(
       'refund_unrecovered',
-      `Son ${T.refundLossH} saatte ${losses.length} mağaza iadesinde ${lost.toLocaleString('tr-TR')} elmas geri alınamadı (kilidi açılmıştı)`,
+      `Son ${T.refundLossH} saatte ${losses.length} mağaza iadesinde ${lost.toLocaleString('tr-TR')} elmas geri alınamadı (hediye edilip kullanılabilir olmuştu)`,
       lost,
       0,
       losses.slice(0, 20).map((r) => ({ payer: r.target, purchase: r.detail.purchase ?? null, diamonds: Number(r.detail.unrecoveredDiamonds), earners: r.detail.unrecoveredBy ?? [], source: r.detail.source ?? null, at: r.created_at })),
