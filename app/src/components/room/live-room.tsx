@@ -2163,7 +2163,16 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const queue = real ? serverQueue.filter((uid) => !view.micIds.includes(uid)) : balconyQueue;
 
   // A server room's poll (server/api/room-social.mjs): one per room, one vote each, the same results on every phone.
-  const shownPoll = real ? serverPoll.poll : poll;
+  // A closed poll leaves the screen on its ✕ or a minute after it closed (owners, 11 Dec 2026: it stayed on the screen).
+  const [hiddenPoll, setHiddenPoll] = useState<string | null>(null);
+  const anyPoll = real ? serverPoll.poll : poll;
+  const shownPoll = anyPoll && !(anyPoll.closed && anyPoll.id === hiddenPoll) ? anyPoll : null;
+  const closedPollId = anyPoll?.closed ? anyPoll.id : null;
+  useEffect(() => {
+    if (!closedPollId) return;
+    const t = setTimeout(() => setHiddenPoll(closedPollId), 60_000);
+    return () => clearTimeout(t);
+  }, [closedPollId]);
   const pollAction = (failTitle: string, run: () => Promise<api.ServerPoll>, then?: () => void) => {
     if (offlineBlocked()) return;
     staffAction(failTitle, run, (p) => (serverPoll.put(p), then?.()));
@@ -4025,6 +4034,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                       setPoll((p) => (p ? { ...p, closed: true, endsIn: 0 } : p));
                       logMod('Anketi kapattı', shownPoll.question);
                     }}
+                    onDismiss={() => setHiddenPoll(shownPoll.id)}
                   />
                 )}
                 {goal && <GoalCard goal={goal} />}

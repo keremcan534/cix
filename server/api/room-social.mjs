@@ -4,7 +4,7 @@
 //   POST /api/rooms/invite         { room, user, seat? }        → { invite }   (owner or admin, as for seat moves)
 //   POST /api/rooms/invite/answer  { id, accept, seat? }        → { invite }   (only the invited person)
 //   GET  /api/rooms/invites?room=                               → { invites }  (staff: the room's last 5 minutes; others: their own)
-//   GET  /api/rooms/poll?room=                                  → { poll }     (the open poll, or the last one for 10 minutes)
+//   GET  /api/rooms/poll?room=                                  → { poll }     (the open poll, or the last one for a minute)
 //   POST /api/rooms/poll           { room, question, options, seconds, live } → { poll }   (owner, or admins when the room lets them)
 //   POST /api/rooms/poll/vote      { id, option }               → { poll }     (once per person)
 //   POST /api/rooms/poll/close     { id }                       → { poll }
@@ -36,8 +36,11 @@ export const INVITE_TTL_MS = 30_000;
 const INVITE_AGAIN_MS = 20_000;
 /** The poll's lengths the app offers (components/room/community PollCreate). */
 const POLL_SECONDS = [30, 60, 300];
-/** A closed poll stays on the room's screen this long (the result), then the room has none. */
-const POLL_SHOWN_MS = 10 * 60_000;
+/**
+ * A closed poll stays on the room's screen this long (the result), then the room has none. A minute since 11 Dec 2026
+ * (owners: the closed card stayed on the screen, even after leaving and coming back); anyone can also close it with ✕.
+ */
+const POLL_SHOWN_MS = 60_000;
 /** One follower invite per room account in this window (app lib/room-invites FOLLOWER_INVITE_COOLDOWN_MS). */
 export const FOLLOWER_INVITE_MS = 24 * 3600_000;
 /** At most this many followers get the push (the newest follows first); every follower still gets the notice. */

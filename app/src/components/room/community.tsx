@@ -102,7 +102,8 @@ function useCountdownNow(endsAt: number | null) {
   return now;
 }
 
-export function PollCard({ poll: held, onVote, canManage, onClose }: { poll: Poll; onVote: (i: number) => void; canManage: boolean; onClose: () => void }) {
+/** `onDismiss`: a closed poll's ✕, which takes the card off this phone (owners, 11 Dec 2026: it stayed on the screen). */
+export function PollCard({ poll: held, onVote, canManage, onClose, onDismiss }: { poll: Poll; onVote: (i: number) => void; canManage: boolean; onClose: () => void; onDismiss?: () => void }) {
   // A server poll's seconds are counted here, not by the room, which would otherwise be drawn again every second.
   const now = useCountdownNow(held.endsAt !== undefined && !held.closed ? held.endsAt : null);
   const poll = pollAt(held, now);
@@ -116,6 +117,11 @@ export function PollCard({ poll: held, onVote, canManage, onClose }: { poll: Pol
         {canManage && !poll.closed && (
           <Pressable onPress={onClose} hitSlop={8}>
             <Text style={{ color: colors.red, fontSize: 12, fontWeight: '700' }}>Kapat</Text>
+          </Pressable>
+        )}
+        {poll.closed && onDismiss && (
+          <Pressable onPress={onDismiss} hitSlop={12} accessibilityRole="button" accessibilityLabel="Anketi ekrandan kaldır">
+            <Ionicons name="close" size={20} color="#fff" />
           </Pressable>
         )}
       </View>
