@@ -67,6 +67,8 @@ import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
 import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
+import { luckyRoutes } from './lucky.mjs';
+import { refreshLuckyArt, sendLuckyFx, startLuckyArt, stopLuckyArt } from './lucky-art.mjs';
 import { emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
 import { refreshLevels, roomPoints, startLevels, stopLevels, topPoints } from './levels.mjs';
 import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs';
@@ -206,10 +208,11 @@ const LOG = env.LOG_REQUESTS !== '0';
 const UNLIMITED = new Set(['/api/livekit/webhook', '/api/health']);
 /**
  * Gift sends have their own, wider budget (owners, 21 Nov 2026: a fast combo in a busy room ran into "Çok fazla
- * istek"). They don't use up the session's budget for the room's reads, and the room's reads don't stop a send. The
- * route still has its own per-person limit (gifts.mjs).
+ * istek"). They don't use up the session's budget for the room's reads, and the room's reads don't stop a send. Each
+ * route still has its own per-person limit (gifts.mjs, lucky.mjs), and a newer app sends a burst of Şanslı combo taps as
+ * one request (lucky.mjs `times`).
  */
-const SEND_PATHS = new Set(['/api/gifts/send']);
+const SEND_PATHS = new Set(['/api/gifts/send', '/api/lucky/send']);
 const RATE_SEND = Number(env.RATE_SEND ?? 600);
 const RATE_SEND_IP = Number(env.RATE_SEND_IP ?? Math.max(RATE_SEND * 5, 3000));
 /**
@@ -393,6 +396,8 @@ const routes = {
   ...pushRoutes,
   ...giftRoutes,
   ...customGiftRoutes,
+  // Şanslı hediye (lucky.mjs; off until Canlı ayarlar › Şanslı hediye is on).
+  ...luckyRoutes,
   ...emojiRoutes,
   ...levelRoutes,
   ...rankPrivilegeRoutes,
@@ -566,6 +571,8 @@ const server = http.createServer(async (req, res) => {
       if (name.startsWith('g/')) await sendCustomFx(req, res, name.slice(2));
       else if (name.startsWith('s/')) await sendShopFx(req, res, name.slice(2));
       else if (name.startsWith('r/')) await sendRocketFx(req, res, name.slice(2));
+      // A Şanslı package's video (lucky-art.mjs).
+      else if (name.startsWith('l/')) await sendLuckyFx(req, res, name.slice(2));
       else if (name.startsWith('d/')) sendDanceFile(req, res, name.slice(2));
       else if (name.startsWith('art/')) sendArt(req, res, name.slice(4));
       else sendFx(req, res, name);
@@ -675,6 +682,7 @@ function shutdown(signal) {
   stopRoomXpSweep();
   stopStaffSweep();
   stopCustomGifts();
+  stopLuckyArt();
   stopEmoji();
   stopLevels();
   stopRankPrivileges();
@@ -707,6 +715,7 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 await migrate();
 await refreshLive();
 await refreshCustomGifts();
+await refreshLuckyArt();
 await refreshEmoji();
 await refreshLevels();
 await refreshRankPrivileges();
@@ -746,6 +755,7 @@ startRoomXpSweep();
 startAgencyJobs();
 startStaffSweep();
 startCustomGifts();
+startLuckyArt();
 startEmoji();
 startLevels();
 // Rütbe ayrıcalıkları: the matrix the panel saved, read again when another process saves (rank-privileges.mjs).

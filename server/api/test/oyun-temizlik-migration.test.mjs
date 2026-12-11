@@ -3,7 +3,8 @@
 // on board, game coins, a game's coin stake, a gift leg of a retired package, an API game's bet with a game-coin leg,
 // stored settings of the removed keys), then 183. After it the money checks (money-check.mjs) all pass, the held coins
 // are back where they came from, nobody holds game coins, no reason names a retired game, Cömertlik is what it was,
-// the tables are gone and the stored settings still load.
+// the tables are gone and the stored settings still load. Migration 241 then brings back only Şanslı hediye's tables,
+// empty.
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -194,5 +195,22 @@ describe('Göç 183: emekli oyunlar veritabanından çıkar', () => {
     await assert.rejects(db.query('DELETE FROM live_settings'), /değiştirilemez/);
     // The other tables stay: the API games', the coin lots' channels.
     assert.equal((await q("SELECT relname FROM pg_class WHERE relname IN ('game_wallet_tx', 'game_providers', 'provider_games', 'game_sessions')")).length, 4);
+  });
+
+  // Şanslı hediye is back (owners, 11 Dec 2026: only the gifts, none of the old data): migration 241 makes its three
+  // tables again, empty; the games and the room hand-outs stay gone, and so does every old row and setting.
+  test('göç 241: yalnız Şanslı hediye tabloları boş olarak geri gelir; oyunlar ve çanta gelmez', async () => {
+    await db.query(fs.readFileSync(path.join(DIR, '241_sansli_hediye.sql'), 'utf8'));
+    const names = async (list) => (await q(`SELECT relname FROM pg_class WHERE relname = ANY($1) ORDER BY relname`, [list])).map((r) => r.relname);
+    assert.deepEqual(await names(['lucky_sends', 'lucky_config', 'lucky_art', 'lucky_art_rev']), ['lucky_art', 'lucky_art_rev', 'lucky_config', 'lucky_sends']);
+    assert.deepEqual(await names(['wheel_spins', 'wheel_funds', 'lucky_bags', 'lucky_bag_grabs', 'lucky_bag_entries', 'casino_rounds', 'casino_bank', 'casino_jackpots', 'room_tables', 'rocket_rounds']), []);
+    for (const t of ['lucky_sends', 'lucky_config', 'lucky_art']) assert.equal(Number((await one(`SELECT count(*) AS n FROM ${t}`)).n), 0, t);
+    assert.deepEqual(await q("SELECT key FROM live_settings WHERE key LIKE 'lucky%'"), []);
+    // The prize channel is still allowed, and the money checks stay clean.
+    assert.match((await one("SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = 'coin_lots_channel_check'")).d, /ugurlu/);
+    assert.deepEqual(await checkMoney(db, { only: ['balance', 'chain', 'lots', 'moved'] }), []);
+    // Its undo takes them away again.
+    await db.query(fs.readFileSync(path.join(DIR, 'down', '241_sansli_hediye.down.sql'), 'utf8'));
+    assert.deepEqual(await names(['lucky_sends', 'lucky_config', 'lucky_art', 'lucky_art_rev']), []);
   });
 });

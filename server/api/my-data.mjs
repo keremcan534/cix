@@ -411,6 +411,22 @@ export async function exportOf(c, uid) {
     await c.query("SELECT EXISTS (SELECT 1 FROM game_sessions WHERE user_id = $1) OR EXISTS (SELECT 1 FROM game_wallet_tx WHERE user_id = $1 AND state <> 'tombstone') AS played", [uid])
   ).rows[0].played;
   const games = played ? apiGames : undefined;
+  // Şanslı hediye (lucky.mjs): every send of mine with its draws, only for someone who sent one.
+  const sentLucky = (await c.query('SELECT EXISTS (SELECT 1 FROM lucky_sends WHERE user_id = $1) AS sent', [uid])).rows[0].sent;
+  const luckyGifts = sentLucky
+    ? many('SELECT gift_id, room, count, recipients, cost, shared, payout, best_mult, draws, created_at FROM lucky_sends WHERE user_id = $1 ORDER BY id', (x) => ({
+        giftId: x.gift_id,
+        room: x.room ?? null,
+        count: x.count,
+        to: x.recipients,
+        cost: num(x.cost),
+        shared: num(x.shared),
+        payout: num(x.payout),
+        best: x.best_mult,
+        draws: x.draws,
+        at: x.created_at,
+      }))
+    : undefined;
 
   const rooms = {
     owned: many('SELECT id, title, announcement, room_type, theme, bg_id, cover_url, created_at, closed_at FROM rooms WHERE owner = $1 ORDER BY created_at', (x) => ({
@@ -779,6 +795,7 @@ export async function exportOf(c, uid) {
     wallet,
     calls,
     ...(games ? { games } : {}),
+    ...(luckyGifts ? { luckyGifts } : {}),
     rooms,
     family,
     bonds,

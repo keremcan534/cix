@@ -132,6 +132,14 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/purchases/refunds',
   'POST /api/admin/purchases/refund-contact',
   'GET /api/admin/wallet/audit',
+  // Şanslı hediye (lucky.mjs): the packages (a new one too: up to 20, each with its odds), the recipient's share, the
+  // daily payout limit; each package's own icon and video (lucky-art.mjs; uploads as a gift's: gifticon, giftvideo,
+  // giftsource) and a link fetched for them. The on/off switch is a Canlı ayar (lucky_gifts_on).
+  'GET /api/admin/lucky',
+  'POST /api/admin/lucky/config',
+  'POST /api/admin/lucky/art',
+  'POST /api/admin/lucky/art/remove',
+  'POST /api/admin/lucky/fetch',
   // Oda roketi (room-rocket.mjs): the levels' goals and prizes.
   'GET /api/admin/rocket',
   'POST /api/admin/rocket/config',

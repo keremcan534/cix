@@ -45,6 +45,8 @@ export const KEEP = {
   mark_kinds: 'profile mark kinds',
   family_items: 'Aile koleksiyonu pieces',
   room_bgs: 'Oda arka planı catalog (Mağaza › Oda arka planı)',
+  lucky_config: 'Şanslı hediye: packages and odds set in the panel (Canlı ayarlar › Şanslı hediye)',
+  lucky_art: 'Şanslı hediye: package icons and videos',
   family_task_defs: 'Aile görevleri',
   event_categories: 'event categories',
   level_rewards: 'level rewards',

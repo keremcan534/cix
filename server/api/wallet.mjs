@@ -51,9 +51,9 @@ export const CHANNELS = {
   odul: { label: 'Ödül jetonu', lock: 'store' },
   // Hoş geldin jetonu (referrals.mjs): a normal coin since 11 Dec 2026 (owners: people should try gifts), spent anywhere.
   hosgeldin: { label: 'Hoş geldin jetonu', lock: 'store' },
-  // Oda roketi coin prizes (room-rocket.mjs; the id is older than the rocket): spent like any coin; what they pay for
-  // never counts for Cömertlik.
-  ugurlu: { label: 'Oda roketi ödülü', lock: 'store' },
+  // Prize coins: Oda roketi's (room-rocket.mjs) and Şanslı hediye's rewards (lucky.mjs; the id is theirs, older than
+  // the rocket): spent like any coin; what they pay for never counts for Cömertlik. A neutral label: both show it.
+  ugurlu: { label: 'Kazanılan ödül', lock: 'store' },
   // Coins handed out in a room before 30 Nov 2026 (lots that still exist; nothing makes new ones): the store lock.
   canta: { label: 'Odada dağıtılan jeton', lock: 'store' },
   // Not a coin lot: a gift sent free from Çantam (backpack.mjs). Its diamonds lock as free coins' do.

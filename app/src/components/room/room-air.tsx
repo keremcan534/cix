@@ -18,6 +18,7 @@ import { ME, userById, type Gift } from '@/data/mock';
 import { useCell, type Cell } from '@/lib/cell';
 import { cueCount, cueTo, type Stage } from '@/lib/fx-queue';
 import { giftById, useLiveCatalog } from '@/lib/live/catalog-live';
+import { luckyGift, useLucky } from '@/lib/lucky';
 import { mentionsIn, type MentionMark } from '@/lib/mention-chip';
 import type { RocketPlay } from '@/lib/rocket-stage';
 
@@ -33,8 +34,9 @@ export type StagePlay =
   | { kind: 'pop'; gift: Gift; away?: AwayNames }
   | { kind: 'anim'; anim: Animation; origin: Point | null }
   | RocketPlay;
-/** The repeat wheel's send (components/room/gift-combo): this gift, this count, to each of these people. */
-export type ComboSpec = { giftId: string; to: string[]; each: number };
+/** The repeat wheel's send (components/room/gift-combo): this gift, this count, to each of these people. `lucky`: a
+ *  Şanslı package (lib/lucky), sent again as one. */
+export type ComboSpec = { giftId: string; to: string[]; each: number; lucky?: boolean };
 export type Combo = ComboSpec & { count: number; key: number };
 
 /** The show in the middle before a send's copies fly, and the copies on their way to the seats. */
@@ -78,11 +80,12 @@ export const bigFxOn = (s: Stage<StagePlay>) => !!s.now && s.now.payload.kind !=
 export const ComboWheel = memo(function ComboWheel({ combo, onPress, onExpire }: { combo: Cell<Combo | null>; onPress: () => void; onExpire: () => void }) {
   const c = useCell(combo);
   useLiveCatalog();
-  const gift = c ? giftById(c.giftId) : undefined;
+  useLucky();
+  const gift = c ? (c.lucky ? luckyGift(c.giftId) : giftById(c.giftId)) : undefined;
   if (!c || !gift) return null;
   return (
     <GiftCombo
-      key={`gift-${c.giftId}-${c.to.join()}-${c.each}`}
+      key={`${c.lucky ? 'lucky' : 'gift'}-${c.giftId}-${c.to.join()}-${c.each}`}
       giftId={c.giftId}
       emoji={gift.emoji}
       name={gift.name}
