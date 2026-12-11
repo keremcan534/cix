@@ -183,8 +183,8 @@ export function LayoutPickerSheet({
                       {l.name}
                     </Text>
                     <View style={[st.lv, locked && st.lvLocked]}>
-                      {locked && <Ionicons name={access.code === 'level' ? 'lock-closed' : 'ban'} size={10} color={colors.gold} />}
-                      <Text style={[st.lvText, locked && { color: colors.gold }]}>OdaLv.{l.minimumRoomLevel}</Text>
+                      {locked && <Ionicons name={access.code === 'level' ? 'lock-closed' : access.code === 'soon' ? 'time-outline' : 'ban'} size={10} color={colors.gold} />}
+                      <Text style={[st.lvText, locked && { color: colors.gold }]}>{!access.ok && access.code === 'soon' ? 'Yakında' : `OdaLv.${l.minimumRoomLevel}`}</Text>
                     </View>
                   </Pressable>
                 );

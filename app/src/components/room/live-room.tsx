@@ -185,7 +185,7 @@ import {
   type Result,
 } from '@/lib/room-presence';
 import { kindOf, mergeFeed, type FeedMsg } from '@/lib/chat-feed';
-import { blockedFeature, featureOff, remoteConfig } from '@/lib/remote-control';
+import { blockedFeature, featureOff, remoteConfig, useRemoteConfig } from '@/lib/remote-control';
 import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutById, modeById, planInside, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
@@ -386,9 +386,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const stageFunctionsBy = isOwn ? myRoom.manageFunctions : 'admins';
   const adminIds = isOwn ? myRoom.adminIds : real ? staff.admins : (base!.adminIds ?? []);
   // What the stage server knows about the room: level, theme, who manages room functions, the classic mic count.
+  // Görüntülü mikrofonlar off in Canlı ayarlar: the Video layouts lose their camera seats (Yakında on the cards).
+  const videoSeats = useRemoteConfig().videoSeats;
   const stageInfo: StageInfo = useMemo(
-    () => ({ level, theme, manageFunctions: stageFunctionsBy, classicCapacity: Math.min(roomMics ?? maxMics, maxMics), classicMax: maxMics, features: ALL_FEATURES }),
-    [level, theme, stageFunctionsBy, roomMics, maxMics],
+    () => ({ level, theme, manageFunctions: stageFunctionsBy, classicCapacity: Math.min(roomMics ?? maxMics, maxMics), classicMax: maxMics, features: videoSeats ? ALL_FEATURES : ALL_FEATURES.filter((f) => f !== 'camera') }),
+    [level, theme, stageFunctionsBy, roomMics, maxMics, videoSeats],
   );
   const classicCapacity = stageInfo.classicCapacity;
   const myRole: RoomRole = hostId === 'me' ? 'owner' : adminIds.includes('me') ? 'admin' : 'member';

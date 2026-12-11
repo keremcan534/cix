@@ -64,6 +64,7 @@ import {
 import { accessOf, permsOn, settingsAt } from './agency-lib.mjs';
 import { isPanelActor } from './panel.mjs';
 import { deleteVoiceRoom, openVoiceRooms, participantOf, removeFromVoice, roomService, voiceRoomsNow } from './live.mjs';
+import { live as liveNow } from './live-settings.mjs';
 import { whoIs } from './public-no.mjs';
 
 export const TYPES = Object.keys(SANCTION_LABEL);
@@ -381,7 +382,7 @@ async function roomRights(roomId, uid) {
     [roomId, uid],
   );
   const x = r.rows[0];
-  return { mic: !x || x.perm !== 'members' || x.owner === uid || x.admin || x.member, camera: !x || videoLayout(x.layout_id) };
+  return { mic: !x || x.perm !== 'members' || x.owner === uid || x.admin || x.member, camera: !x || (videoLayout(x.layout_id) && !!liveNow().roomVideoOn) };
 }
 /** Whether a room layout has camera seats (app data/room-layouts: the Video mode's layouts, all `video-…`). */
 export const videoLayout = (id) => typeof id === 'string' && id.startsWith('video-');

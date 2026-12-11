@@ -478,6 +478,10 @@ const ROOM_AMOUNTS = {
   // DJ modu (dj-live.mjs): a room's DJ or its owner sends a mixer's sound live from the mic, with no voice processing,
   // at this quality; how many at once in one room (each is a full music stream to every listener). 0: DJ modu off.
   dj_live_kbps: { field: 'djLiveKbps', label: 'DJ modu: yayın kalitesi', default: 96, bounds: { min: 0, max: 192, step: 8 }, unit: ' kbps', help: 'Odanın DJ’i ya da sahibi mikseri telefona bağlayıp müziği mikrofondan canlı verirken kullanılan ses kalitesi. Konuşma yaklaşık 32 kbps’tir; her DJ yayını odadaki her dinleyiciye bu kadar veri gönderir (ses sunucusunun trafiği). 0: DJ modu kapalı, kimse açamaz; açık olanlar kapanır.', text: (a, b) => (b === '0' ? `DJ modu kapatıldı (${a} kbps idi).` : a === '0' ? `DJ modu ${b} kbps ile açıldı.` : `DJ modu kalitesi ${a} → ${b} kbps.`) },
+  // Görüntülü mikrofonlar (owners, 11 Dec 2026: "Yakında"): the Video layouts' camera seats. 0: the app shows those
+  // layouts as Yakında and can't pick them (features.mjs videoSeats), the server refuses them (rooms.mjs) and grants no
+  // camera (sanctions.mjs roomRights). 1: as before.
+  room_video_on: { field: 'roomVideoOn', label: 'Görüntülü mikrofonlar', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: odalarda Video düzenleri (kameralı mikrofonlar) seçilebilir. 0: uygulamada Video düzenleri “Yakında” yazar ve seçilemez, kameralar açılmaz; Video düzenindeki odalar normal düzene döner. Sinema Salonu (YouTube ekranı) etkilenmez.', text: (a, b) => `Görüntülü mikrofonlar: ${a === '1' ? 'açık' : 'kapalı'} → ${b === '1' ? 'açık' : 'kapalı'}.` },
   dj_live_per_room: { field: 'djLivePerRoom', label: 'DJ modu: bir odada aynı anda', default: 1, bounds: { min: 1, max: 4, step: 1 }, unit: ' DJ', help: 'Bir odada aynı anda en çok bu kadar kişi DJ modunda canlı yayın yapabilir. Biri kapatınca sıradaki açabilir.', text: (a, b) => `Bir odada aynı anda DJ modu ${a} → ${b} kişi.` },
   // Aile (streamer-rule.mjs, families.mjs): the owners' numbers, 18 Nov.
   // The owners' price, 25 Nov 2026 (500 before, in the code), 5.000 from Faz 1 (29 Nov 2026, the family spec): what

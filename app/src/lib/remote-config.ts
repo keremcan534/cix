@@ -22,6 +22,9 @@ export type RemoteConfig = {
   /** Yönetim's website (Canlı ayarlar › Yönetim sitesi): set, Ayarlar › Yönetim opens it instead of the in-app
    *  screen; null keeps the screen (an older server sends none). */
   adminSite: string | null;
+  /** Görüntülü mikrofonlar (Canlı ayarlar › Odalar): false, the Video layouts show as Yakında and can't be picked;
+   *  an older server sends none, which keeps them open. */
+  videoSeats: boolean;
   featuresOff: Feature[];
   /** The server's live settings version (Canlı ayarlar); 0 from an older server. When it changes, the live
    *  catalog is read again (lib/remote-control, lib/live/catalog-live). */
@@ -33,7 +36,7 @@ export type RemoteConfig = {
 
 const VERIFY_OFF: VerifyFlags = { sms: false, whatsapp: false };
 /** Nothing set: what the app uses before the first answer, and without a server. */
-export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, notice: null, roomRules: null, adminSite: null, featuresOff: [], v: 0, signIn: null, verify: VERIFY_OFF };
+export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, notice: null, roomRules: null, adminSite: null, videoSeats: true, featuresOff: [], v: 0, signIn: null, verify: VERIFY_OFF };
 
 const isFeature = (v: unknown): v is Feature => typeof v === 'string' && (FEATURES as readonly string[]).includes(v);
 const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -63,6 +66,7 @@ export function parseConfig(raw: unknown): RemoteConfig {
     notice: str(r.notice, 300),
     roomRules: str(r.roomRules, 400),
     adminSite: site && /^https:\/\/[^\s/]+\.\S{2,}$/.test(site) ? site : null,
+    videoSeats: r.videoSeats !== false,
     featuresOff: Array.isArray(r.featuresOff) ? [...new Set(r.featuresOff.filter(isFeature))] : [],
     v: typeof r.v === 'number' && Number.isSafeInteger(r.v) && r.v >= 0 ? r.v : 0,
     signIn: parseSignIn(r.signIn),

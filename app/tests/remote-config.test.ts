@@ -59,6 +59,12 @@ describe('Uzaktan ayar: sunucu yanıtı', () => {
     for (const v of ['12', -1, 1.5, NaN, Infinity, 2 ** 53, null, true, [3], { v: 3 }]) assert.equal(parseConfig({ v }).v, 0, String(v));
   });
 
+  test('görüntülü mikrofonlar: yalnız false kapatır, eski sunucuda açık', () => {
+    assert.equal(parseConfig({ videoSeats: false }).videoSeats, false);
+    assert.equal(parseConfig({ videoSeats: true }).videoSeats, true);
+    assert.equal(parseConfig({}).videoSeats, true);
+  });
+
   test('eski sunucunun dört alanlı yanıtı aynen okunur (v 0)', () => {
     const old = { minVersion: '1.1.0', updateUrl: null, notice: 'Duyuru', featuresOff: ['rooms'] };
     assert.deepEqual(parseConfig(old), { ...EMPTY_CONFIG, ...old });

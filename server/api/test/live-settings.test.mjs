@@ -68,7 +68,7 @@ describe('nothing saved', () => {
   test('/api/config is the .env config plus v: 0; the catalog is whole', async () => {
     A = await h.account('Ayşe Yönetici', 'admin');
     B = await h.account('Bora Yönetici', 'admin');
-    assert.deepEqual(await config(), { minVersion: null, updateUrl: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, featuresOff: ['dm'], v: 0, ...SIGN_IN });
+    assert.deepEqual(await config(), { minVersion: null, updateUrl: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, videoSeats: false, featuresOff: ['dm'], v: 0, ...SIGN_IN });
     const [st, cat] = await call('GET', '/api/catalog');
     assert.equal(st, 200);
     // 73 gifts: 41 off the shelf for now (catalog.mjs GIFTS_PAUSED), 7 bond gifts only for an app with their shelf.
@@ -109,7 +109,7 @@ describe('nothing saved', () => {
         ...['rewards_off', 'welcome_coins', 'invite_coins', 'invite_daily_cap'],
         ...['provider_max_bet', 'provider_max_win_x'],
         ...['room_decor_off', 'room_bg_custom_price', 'room_bg_custom_days'],
-        ...['room_open_min_wealth', 'room_staff_away_minutes', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'dj_live_per_room', 'family_found_price', 'family_cashout_members', 'family_rejoin_days', 'family_found_min_level', 'family_found_min_days', 'family_rejoin_hours', 'family_requests_max', 'family_quota_deputy', 'family_quota_manager', 'family_quota_senior', 'family_transfer_hours', 'family_disband_hours', 'family_pins_max', 'family_voice_seconds', 'family_mute_max_hours', 'family_link_days', 'family_perm_profile', 'family_perm_announce', 'family_perm_members', 'family_perm_link', 'family_perm_ranks', 'family_perm_kick', 'family_perm_log', 'family_perm_chat', 'family_perm_rooms', 'family_perm_challenge', 'family_perm_treasury', 'private_album_price', 'verify_payout_required', 'withdraw_two_person', 'verify_monthly_usd', 'vip_extend_price', 'vip_extend_days', 'vip_extend_offer_days'],
+        ...['room_open_min_wealth', 'room_staff_away_minutes', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'room_video_on', 'dj_live_per_room', 'family_found_price', 'family_cashout_members', 'family_rejoin_days', 'family_found_min_level', 'family_found_min_days', 'family_rejoin_hours', 'family_requests_max', 'family_quota_deputy', 'family_quota_manager', 'family_quota_senior', 'family_transfer_hours', 'family_disband_hours', 'family_pins_max', 'family_voice_seconds', 'family_mute_max_hours', 'family_link_days', 'family_perm_profile', 'family_perm_announce', 'family_perm_members', 'family_perm_link', 'family_perm_ranks', 'family_perm_kick', 'family_perm_log', 'family_perm_chat', 'family_perm_rooms', 'family_perm_challenge', 'family_perm_treasury', 'private_album_price', 'verify_payout_required', 'withdraw_two_person', 'verify_monthly_usd', 'vip_extend_price', 'vip_extend_days', 'vip_extend_offer_days'],
         ...['bond_max_cift', 'bond_max_kin', 'bond_max_kanka', 'bond_pending_max', 'bond_answer_days', 'bond_cooldown_days', 'bond_talk_daily', 'bond_drop_pct', 'bond_drop_flat', 'bond_idle_end_days', 'bond_idle_warn_days'],
         ...['guard_coins_per_point', 'guard_day_min_points', 'guard_drop_points', 'guard_list_max', 'guard_threshold_max', 'guard_threshold_days', 'mark_hours', 'family_owner_streamer_ends', 'woman_verify_from', 'bond_levels', 'family_rank_names', 'family_categories'],
         ...['family_task_chat_power', 'family_task_room_power', 'family_task_room_goal', 'family_task_newbie_power', 'family_task_checkin_power', 'family_task_roomgift_power', 'family_task_roomgift_per', 'family_task_cp_power', 'family_task_cp_per', 'family_task_chatgift_power', 'family_task_chatgift_per', 'family_chest_c1_need', 'family_chest_c1_coins', 'family_chest_c2_need', 'family_chest_c2_coins', 'family_chest_c3_need', 'family_chest_c3_coins', 'family_chest_c4_need', 'family_chest_c4_coins', 'family_chest_min_contribution', 'family_theme_gece_level', 'family_theme_ates_level', 'family_theme_orman_level', 'family_theme_okyanus_level', 'family_theme_altin_level', 'family_theme_galaksi_level'],
@@ -482,7 +482,7 @@ describe('LIVE_SAFE_MODE', () => {
       return [r.status, await r.json()];
     };
     try {
-      assert.deepEqual(await (await fetch(`${base}/api/config`)).json(), { minVersion: null, updateUrl: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, featuresOff: ['dm'], v: 0, ...SIGN_IN });
+      assert.deepEqual(await (await fetch(`${base}/api/config`)).json(), { minVersion: null, updateUrl: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, videoSeats: false, featuresOff: ['dm'], v: 0, ...SIGN_IN });
       const [st, p] = await sc('GET', SETTINGS, null, G.session);
       assert.equal(st, 200);
       assert.equal(p.safeMode, true);
