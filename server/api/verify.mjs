@@ -22,6 +22,7 @@
 //   POST /api/verify/webhook                       Didit → us, signed (verify-rules.mjs signatureOk); we then read
 //                                                      the decision from Didit's API ourselves
 //   GET  /api/admin/verify?status=&user=&kind=     → { checks, labels }                     (admin, panel)
+//   GET  /api/admin/verify/photos?id=                     → { photos: [{ label, src }] }   Didit's pictures, inline (audited)
 //   POST /api/admin/verify/decide { id, approve, note }       → { check }   review/declined → approved/declined (audited)
 //   POST /api/admin/verify/reset { user, kind, note }         → { reset }   the person must verify again (audited)
 //   POST /api/admin/verify/manual { user, docName, docSex, adult, note } → { check }   the alternative without a face
@@ -231,7 +232,7 @@ async function refresh(row) {
     ? ((await db.query('SELECT user_id FROM identity_checks WHERE session_id = $1 LIMIT 1', [r.duplicateSessionId])).rows[0]?.user_id ?? null)
     : null;
   const ownFace = !!dupOwner && dupOwner === row.user_id;
-  if (row.kind === 'face' && stateOf(r.status) === 'approved' && (!r.faceDuplicate || ownFace) && !r.facePossibleDuplicate && !row.gender_estimate && !row.decided_by) {
+  if (row.kind === 'face' && stateOf(r.status) === 'approved' && (!r.faceDuplicate || ownFace || (r.manual && !dupOwner)) && (!r.facePossibleDuplicate || r.manual) && !row.gender_estimate && !row.decided_by) {
     const g = (await db.query('SELECT gender, woman_staff_only FROM users WHERE id = $1', [row.user_id])).rows[0];
     if (g?.gender === 'Kadın' && !g.woman_staff_only && row.avatar_url) estimate = await estimateGender(row.avatar_url, row.user_id);
   }
@@ -271,7 +272,7 @@ async function refresh(row) {
         status = 'declined';
         reasons = ['duplicate_face'];
         dupUser = dupOwner;
-      } else if ((r.faceDuplicate && !ownFace) || r.facePossibleDuplicate) {
+      } else if (((r.faceDuplicate && !ownFace) || r.facePossibleDuplicate) && !r.manual) {
         // The same face maybe, or on a session we don't know (swept, another app's): staff look.
         status = 'review';
         reasons = ['possible_duplicate_face'];
@@ -376,7 +377,28 @@ export async function sweepChecks() {
 export function sweepSoon() {
   setTimeout(() => sweepChecks().catch((e) => console.error('verify sweep', e?.message)), 1000).unref();
 }
+/**
+ * Face checks waiting for staff only because Didit's empty same-face record was read as a match (fixed 11 Dec 2026),
+ * or approved by a person in Didit's console: Didit is asked again, once after each start. A real match stays.
+ */
+export async function recheckReviews() {
+  if (!providerReady(env, 'face')) return 0;
+  const rows = (
+    await db.query(
+      `SELECT * FROM identity_checks WHERE kind = 'face' AND status = 'review' AND decided_by IS NULL AND session_id IS NOT NULL
+          AND provider_deleted_at IS NULL AND reasons = ARRAY['possible_duplicate_face'] ORDER BY id LIMIT 200`,
+    )
+  ).rows;
+  let n = 0;
+  for (const row of rows) {
+    const x = await refresh(row).catch((e) => (console.error('verify recheck', e?.message), null));
+    if (x && x.status !== 'review') n++;
+  }
+  return n;
+}
+
 export function startVerifySweep() {
+  setTimeout(() => recheckReviews().then((n) => n && console.log(`verify recheck: ${n} checks settled`), (e) => console.error('verify recheck', e?.message)), 30_000).unref();
   const every = Number(env.VERIFY_SWEEP_MS ?? 3_600_000);
   if (!(every > 0)) return;
   sweepTimer = setInterval(() => sweepChecks().catch((e) => console.error('verify sweep', e?.message)), every);
@@ -404,6 +426,43 @@ export async function eraseChecks(c, uid) {
 }
 
 // --- Staff ------------------------------------------------------------------------------------------------
+const PICTURE_LABEL = {
+  reference_image: 'Canlılık fotoğrafı',
+  source_image: 'Karşılaştırılan',
+  target_image: 'Çekilen yüz',
+  portrait_image: 'Belgedeki yüz',
+  front_image: 'Belge ön yüz',
+  back_image: 'Belge arka yüz',
+  full_front_image: 'Belge ön yüz',
+  full_back_image: 'Belge arka yüz',
+};
+/** The pictures in a Didit decision: [{ label, url }], each address once, at most 8. */
+function picturesOf(d) {
+  const out = [];
+  const seen = new Set();
+  const groups = [d?.liveness_checks, d?.face_matches, d?.id_verifications].map((g) => (Array.isArray(g) ? g : g ? [g] : []));
+  for (const g of groups)
+    for (const f of g)
+      for (const [k, v] of Object.entries(f ?? {})) {
+        if (!PICTURE_LABEL[k] || typeof v !== 'string' || !/^https?:\/\//.test(v) || seen.has(v)) continue;
+        seen.add(v);
+        out.push({ label: PICTURE_LABEL[k], url: v });
+      }
+  return out.slice(0, 8);
+}
+/** A picture as a data: address (an image of at most 4 MB), or null when it can't be read. */
+async function inlinePicture(u) {
+  try {
+    const res = await fetch(u, { signal: AbortSignal.timeout(15_000), redirect: 'follow' });
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    if (!res.ok || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > 4 * 1024 * 1024) return null;
+    return `data:${type};base64,${buf.toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
 async function admin(req) {
   const u = await auth(req);
   if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
@@ -651,7 +710,29 @@ export const verifyRoutes = {
     return { checks: r.rows.map(staffView), labels: { status: STATUS_LABEL, reason: REASON_LABEL } };
   },
 
-  /** Staff decide a check in review (or approve a declined one after an appeal). Audited with before and after. */
+  /**
+   * The pictures Didit took during check `id` (owners, 11 Dec 2026: Didit's console shows several, the panel showed
+   * only the profile photo): its decision is read again and each picture fetched here, so the panel (img-src 'self')
+   * gets them inline. Nothing is stored; each look is audited. After the provider copy's deletion there are none.
+   */
+  async 'GET /api/admin/verify/photos'(req, url) {
+    const a = await admin(req);
+    const id = int(Number(url.searchParams.get('id')), 1, Number.MAX_SAFE_INTEGER);
+    if (!id) throw new HttpError(400, 'Geçersiz doğrulama');
+    const row = (await db.query('SELECT id, user_id, session_id, provider_deleted_at FROM identity_checks WHERE id = $1', [id])).rows[0];
+    if (!row) throw new HttpError(404, 'Doğrulama bulunamadı');
+    if (!row.session_id || row.provider_deleted_at || !env.DIDIT_API_KEY) return { photos: [] };
+    const d = await didit('GET', `/v3/session/${encodeURIComponent(row.session_id)}/decision/`);
+    const photos = [];
+    for (const p of picturesOf(d)) {
+      const src = await inlinePicture(p.url);
+      if (src) photos.push({ label: p.label, src });
+    }
+    await tx((c) => staffAudit(c, a, 'verify.photos_view', row.user_id, { check: id, count: photos.length }, req));
+    return { photos };
+  },
+
+
   async 'POST /api/admin/verify/decide'(req) {
     const a = await admin(req);
     const b = await readJson(req, 2048);

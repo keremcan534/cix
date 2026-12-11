@@ -46,6 +46,8 @@ const provider = http.createServer(async (req, res) => {
   }
   let m = /^\/v3\/session\/([^/]+)\/decision\/$/.exec(u.pathname);
   if (req.method === 'GET' && m) return send(200, didit.decisions.get(m[1]) ?? { session_id: m[1], status: 'In Progress' });
+  // The pictures a decision names (GET /api/admin/verify/photos fetches them).
+  if (req.method === 'GET' && u.pathname.startsWith('/pic/')) return res.writeHead(200, { 'content-type': u.pathname.endsWith('.txt') ? 'text/plain' : 'image/jpeg' }).end(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
   m = /^\/v3\/session\/([^/]+)\/delete\/$/.exec(u.pathname);
   if (req.method === 'DELETE' && m) {
     if (!didit.sessions.has(m[1])) return send(404, { detail: 'not found' });
@@ -184,12 +186,18 @@ describe('Doğrulama kuralları', () => {
       faceDuplicate: false,
       facePossibleDuplicate: false,
       duplicateSessionId: null,
+      manual: false,
     });
     // Kadın yüz doğrulaması: Didit's own duplicate codes, the session it matched, and the gender estimate's answer.
     const dup = readDecision({ liveness_checks: [{ warnings: [{ risk: 'DUPLICATED_FACE', additional_data: { duplicated_session_id: 'abc-1' } }] }] });
     assert.deepEqual([dup.faceDuplicate, dup.facePossibleDuplicate, dup.duplicateSessionId], [true, false, 'abc-1']);
     const maybe = readDecision({ liveness_checks: [{ warnings: [{ risk: 'POSSIBLE_DUPLICATED_FACE' }] }] });
     assert.deepEqual([maybe.faceDuplicate, maybe.facePossibleDuplicate], [false, true]);
+    // Didit names every linked-records kind, empty ones too: an empty same_face is no match (live answer, 11 Dec 2026).
+    const none = readDecision({ status: 'Approved', linked_records: { same_face: { count: 0, best_match: null }, earlier_verifications: null, networks: null } });
+    assert.deepEqual([none.duplicateFace, none.faceDuplicate, none.facePossibleDuplicate, none.duplicateSessionId], [false, false, false, null]);
+    const same = readDecision({ linked_records: { same_face: { count: 1, best_match: { session_id: 'old-9' } }, earlier_verifications: null, networks: null } });
+    assert.deepEqual([same.faceDuplicate, same.duplicateSessionId], [true, 'old-9']);
     assert.equal(readGender({ age_estimation: { user_image: { entities: [{ gender: 'female' }] } } }), 'female');
     assert.equal(readGender({ age_estimation: { user_image: { entities: [{ gender: 'Male' }] } } }), 'male');
     for (const x of [null, {}, { age_estimation: { user_image: { entities: [] } } }, { age_estimation: { user_image: { entities: [{ gender: 'x' }] } } }]) assert.equal(readGender(x), 'none');
@@ -570,6 +578,24 @@ describe('Kadın yüz doğrulaması', () => {
     const sid3 = await faceCheck(third, { liveness_checks: [{ status: 'Approved', warnings: [{ risk: 'POSSIBLE_DUPLICATED_FACE' }] }] });
     assert.deepEqual((await checkRow(sid3)).reasons, ['possible_duplicate_face']);
     assert.equal((await checkRow(sid3)).status, 'review');
+    // Approved by a person in Didit's console: their decision stands over "possibly the same face" (11 Dec 2026).
+    const fourth = await person('Konsolda Onaylı');
+    const sid4 = await faceCheck(fourth, { liveness_checks: [{ status: 'Approved', warnings: [{ risk: 'POSSIBLE_DUPLICATED_FACE' }] }], decision_trace: { decided_by: 'manual' } });
+    assert.deepEqual([(await checkRow(sid4)).status, (await checkRow(sid4)).reasons], ['approved', []]);
+    // The pictures Didit took, for staff (owners, 11 Dec 2026): fetched inline, each address once, a non-image left out.
+    const pic = (n) => `http://127.0.0.1:${DIDIT_PORT}/pic/${n}`;
+    didit.decisions.set(sid4, { ...didit.decisions.get(sid4), liveness_checks: [{ status: 'Approved', reference_image: pic('a.jpg') }], face_matches: [{ status: 'Approved', source_image: pic('a.jpg'), target_image: pic('b.jpg') }], id_verifications: [{ front_image: pic('c.txt') }] });
+    const row4 = (await q('SELECT id FROM identity_checks WHERE session_id = $1', [sid4])).rows[0];
+    const owner = await staff();
+    const ph = await ok(call('GET', `/api/admin/verify/photos?id=${row4.id}`, null, owner.session), 'fotoğraflar');
+    assert.deepEqual(ph.photos.map((x) => x.label), ['Canlılık fotoğrafı', 'Çekilen yüz']);
+    assert.match(ph.photos[0].src, /^data:image\/jpeg;base64,/);
+    assert.equal((await q("SELECT count(*)::int AS n FROM audit_events WHERE action = 'verify.photos_view'")).rows[0].n, 1);
+    await refused(call('GET', `/api/admin/verify/photos?id=${row4.id}`, null, fourth.session), 403, null, 'üye göremez');
+    // Didit's empty linked records (every kind named, none matched) are no duplicate.
+    const fifth = await person('Boş Bağlantı');
+    const sid5 = await faceCheck(fifth, { linked_records: { same_face: { count: 0, best_match: null }, earlier_verifications: null, networks: null } });
+    assert.deepEqual([(await checkRow(sid5)).status, (await checkRow(sid5)).reasons], ['approved', []]);
   });
 
   test('kendi önceki oturumu aynı yüz sayılmaz; tanınmayan oturum incelemeye düşer', async () => {
