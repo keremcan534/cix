@@ -25,7 +25,7 @@ export const LUCKY_AMOUNTS = {
     default: 2,
     bounds: { min: 0, max: 50, step: 1 },
     unit: '',
-    help: 'Şanslı hediye göndermek için kişinin Cömertlik seviyesi en az bu kadar olmalı (18 yaş şartı ayrıca geçerli). Altındakiler Şanslı sekmesini kilitli görür. 0: seviye şartı yok.',
+    help: 'Şanslı hediye göndermek için kişinin Cömertlik seviyesi en az bu kadar olmalı (18 yaş şartı ayrıca geçerli). Altındakiler hediye panelinde Şanslı sekmesini hiç görmez; seviyeye ulaşınca sekme kendiliğinden gelir. 0: seviye şartı yok.',
     text: (a, b) => `Şanslı hediye için Cömertlik Lv.${a} → Lv.${b}.`,
   },
 };
