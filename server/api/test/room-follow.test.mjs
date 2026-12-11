@@ -61,9 +61,10 @@ describe('Oda takibi', () => {
     const b = await signUp('Takipçi B');
     const room = await openRoom(owner);
     assert.deepEqual([(await readRoom(room, a)).followers, (await readRoom(room, a)).following], [0, false]);
-    assert.deepEqual(await ok(follow(room, a), 'takip'), { following: true, followers: 1 });
-    assert.deepEqual(await ok(follow(room, a), 'yeniden takip'), { following: true, followers: 1 }, 'iki kez takip bir sayılır');
-    assert.deepEqual(await ok(follow(room, b), 'takip b'), { following: true, followers: 2 });
+    // The heart also makes a member of an open room (owners, 11 Dec 2026).
+    assert.deepEqual(await ok(follow(room, a), 'takip'), { following: true, followers: 1, membership: 'member' });
+    assert.deepEqual(await ok(follow(room, a), 'yeniden takip'), { following: true, followers: 1, membership: 'member' }, 'iki kez takip bir sayılır');
+    assert.deepEqual(await ok(follow(room, b), 'takip b'), { following: true, followers: 2, membership: 'member' });
     assert.deepEqual([(await readRoom(room, a)).followers, (await readRoom(room, a)).following], [2, true]);
     assert.deepEqual([(await readRoom(room, owner)).followers, (await readRoom(room, owner)).following], [2, false]);
     assert.equal(await status(follow(room, owner)), 400, 'sahip kendi odasını takip edemez');
@@ -72,6 +73,30 @@ describe('Oda takibi', () => {
     assert.equal((await readRoom(room, a)).following, false);
     assert.equal(await status(follow('yok', a)), 400);
     assert.equal(await status(call('POST', '/api/rooms/follow', { room }, null)), 401, 'oturumsuz olmaz');
+  });
+
+  test('kalp üye de yapar: açık odada hemen üye, başvurulu odada başvuru, kapalıda yalnız takip', async () => {
+    const owner = await signUp('Kalp Sahibi');
+    const fan = await signUp('Kalp Dinleyici');
+    const open = await openRoom(owner);
+    const j = await ok(call('POST', '/api/rooms/follow', { room: open }, fan.session), 'takip');
+    assert.deepEqual([j.following, j.membership], [true, 'member']);
+    assert.equal((await q('SELECT status FROM room_members WHERE room_id = $1 AND user_id = $2', [open, fan.user.id])).rows[0]?.status, 'member');
+    // Unfollowing keeps the membership; following again changes nothing.
+    await ok(call('POST', '/api/rooms/unfollow', { room: open }, fan.session), 'bırak');
+    assert.equal((await ok(call('POST', '/api/rooms/follow', { room: open }, fan.session), 'yeniden')).membership, 'member');
+
+    const owner2 = await signUp('Başvurulu Sahip');
+    const applyRoom = await openRoom(owner2);
+    await q(`UPDATE rooms SET rules = coalesce(rules, '{}'::jsonb) || '{"joinMode":"apply"}' WHERE id = $1`, [applyRoom]);
+    assert.equal((await ok(call('POST', '/api/rooms/follow', { room: applyRoom }, fan.session), 'başvurulu')).membership, 'pending');
+
+    const owner3 = await signUp('Kapalı Sahip');
+    const shut = await openRoom(owner3);
+    await q(`UPDATE rooms SET rules = coalesce(rules, '{}'::jsonb) || '{"joinMode":"closed"}' WHERE id = $1`, [shut]);
+    const c = await ok(call('POST', '/api/rooms/follow', { room: shut }, fan.session), 'kapalı');
+    assert.deepEqual([c.following, c.membership], [true, undefined]);
+    assert.equal((await q('SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2', [shut, fan.user.id])).rowCount, 0);
   });
 
   test('oda okuması takipçileri her seferinde baştan saymaz; takip ve bırakma sayıyı hemen değiştirir', async () => {
@@ -151,8 +176,8 @@ describe('Oda takibi', () => {
     // Unfollowing by the old room id works too: the follow is on the room's account.
     await ok(unfollow(r3, me), 'eski oda ile bırak');
     assert.deepEqual((await followed(me)).map((r) => r.id).sort(), [r1, r2].sort());
-    // Odalarım › Katıl is untouched by follows.
-    assert.deepEqual((await ok(call('GET', '/api/rooms/joined', null, me.session), 'katıl')).rooms, []);
+    // Odalarım › Katıl: the heart made me a member of the open rooms it followed (owners, 11 Dec 2026).
+    assert.ok((await ok(call('GET', '/api/rooms/joined', null, me.session), 'katıl')).rooms.some((r) => r.id === r1));
   });
 
   test('en çok 200 oda takip edilir; takip dakikada 30 istekle sınırlı', async () => {

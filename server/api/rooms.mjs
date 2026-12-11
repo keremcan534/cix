@@ -485,6 +485,32 @@ export async function voiceAccess(name, u, password) {
  * card's count, its row and the full list (room-members.mjs) count these same people. The member cap counts only
  * the members (rank 0): the owner and staff take no member's place (memberCount).
  */
+/**
+ * `uid` joins the room's members by its rules (the caller checked the room is open, not theirs, no ban or block):
+ * 'member' at once in an open room, 'pending' (a request) in an 'apply' room; a closed or full room throws. Also the
+ * heart in the room header (room-follow.mjs), which follows and joins in one tap (owners, 11 Dec 2026).
+ */
+export async function joinRoomMembers(room, uid) {
+  const mode = joinModeOf(room.room_type, rulesOf(room.rules));
+  const had = (await db.query('SELECT status FROM room_members WHERE room_id = $1 AND user_id = $2', [room.id, uid])).rows[0]?.status ?? null;
+  if (had === 'member') return 'member';
+  if (mode === 'closed') throw new HttpError(403, 'Bu oda şu an üye almıyor');
+  await purgeMembers(room);
+  if (mode === 'open') {
+    // The cap counts the members only: the owner and staff take no member's place.
+    const cap = memberCap(roomLevel(room.owner_room_xp ?? 0));
+    if ((await memberCount(room.id)) >= cap) throw new HttpError(403, `Üye kapasitesi dolu (${cap.toLocaleString('tr-TR')})`);
+  }
+  const status = mode === 'open' ? 'member' : 'pending';
+  await db.query(
+    `INSERT INTO room_members (room_id, user_id, status) VALUES ($1, $2, $3)
+     ON CONFLICT (room_id, user_id) DO UPDATE SET status = EXCLUDED.status, seen_at = now()`,
+    [room.id, uid, status],
+  );
+  if (status === 'member') refreshRoomVoices(room.id, uid);
+  return status;
+}
+
 export const ROOM_PEOPLE = `SELECT r.owner AS user_id, 3 AS rank FROM rooms r WHERE r.id = $1
     UNION ALL
     SELECT a.user_id, CASE WHEN a.super THEN 2 ELSE 1 END FROM room_admins a
@@ -1046,24 +1072,7 @@ export const roomRoutes = {
     limit(`roommember:${me.id}`, 20);
     const ban = await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, me.id]);
     if (ban.rowCount || (await blockedBetween(room.owner, me.id))) throw new HttpError(403, 'Bu odaya üye olamazsın');
-    const mode = joinModeOf(room.room_type, rulesOf(room.rules));
-    const had = (await db.query('SELECT status FROM room_members WHERE room_id = $1 AND user_id = $2', [room.id, me.id])).rows[0]?.status ?? null;
-    if (had === 'member') return { status: 'member' };
-    if (mode === 'closed') throw new HttpError(403, 'Bu oda şu an üye almıyor');
-    await purgeMembers(room);
-    if (mode === 'open') {
-      // The cap counts the members only: the owner and staff take no member's place.
-      const cap = memberCap(roomLevel(room.owner_room_xp ?? 0));
-      if ((await memberCount(room.id)) >= cap) throw new HttpError(403, `Üye kapasitesi dolu (${cap.toLocaleString('tr-TR')})`);
-    }
-    const status = mode === 'open' ? 'member' : 'pending';
-    await db.query(
-      `INSERT INTO room_members (room_id, user_id, status) VALUES ($1, $2, $3)
-       ON CONFLICT (room_id, user_id) DO UPDATE SET status = EXCLUDED.status, seen_at = now()`,
-      [room.id, me.id, status],
-    );
-    if (status === 'member') refreshRoomVoices(room.id, me.id);
-    return { status };
+    return { status: await joinRoomMembers(room, me.id) };
   },
 
   /** Leave the room's members (or take a request back). */
