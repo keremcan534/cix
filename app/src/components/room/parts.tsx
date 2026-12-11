@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Animated, Dimensions, Easing, Image, Keyboard, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -575,8 +575,8 @@ function CompactLine({ msg, name, to, onPerson }: { msg: ChatMsg; onPerson?: (ui
       {text}
     </Text>
   );
-  const uid = msg.userId;
-  if (!onPerson || !uid || uid === 'me' || msg.bot || msg.system) return line;
+  const uid = msg.system ? msg.about : msg.userId;
+  if (!onPerson || !uid || uid === 'me' || msg.bot || (msg.system && msg.notice)) return line;
   return (
     <Pressable
       onPress={() => {
@@ -585,7 +585,7 @@ function CompactLine({ msg, name, to, onPerson }: { msg: ChatMsg; onPerson?: (ui
       }}
       hitSlop={{ top: 4, bottom: 4 }}
       accessibilityRole="button"
-      accessibilityLabel={`${name} kişi kartını aç`}
+      accessibilityLabel={msg.system ? `${msg.text}. Kişi kartını aç` : `${name} kişi kartını aç`}
     >
       {line}
     </Pressable>
@@ -681,21 +681,31 @@ export const ChatLine = memo(function ChatLine({
       </View>
     );
   }
+  // A line about someone ("X odaya girdi"): a tap opens their person card (owners, 11 Dec 2026).
+  const about = msg.system && msg.about && msg.about !== 'me' && onPerson ? msg.about : null;
+  const tapAbout = (node: ReactElement) =>
+    about ? (
+      <Pressable onPress={() => onPerson!(about)} accessibilityRole="button" accessibilityLabel={`${msg.text}. Kişi kartını aç`}>
+        {node}
+      </Pressable>
+    ) : (
+      node
+    );
   if (msg.system && msg.tone === 'birthday') {
     // Doğum günü: someone came in on their birthday; pink to gold, so the room notices and celebrates.
-    return (
+    return tapAbout(
       <LinearGradient colors={['#E2458F', '#B04BD6', '#E0A43A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.birthdayMsg}>
         <Text style={styles.birthdayText}>{msg.text}</Text>
-      </LinearGradient>
+      </LinearGradient>,
     );
   }
   if (msg.system) {
     // A line about a gift (Profil izleri) leads with the gift's picture as it is now, never an emoji it once had.
-    return (
+    return tapAbout(
       <View style={[styles.systemMsg, msg.icon && styles.systemRow]}>
         {msg.icon && <GiftArt giftId={msg.icon.giftId} emoji={msg.icon.emoji} size={18} />}
         <Text style={[styles.systemText, msg.icon && { flexShrink: 1 }]}>{msg.text}</Text>
-      </View>
+      </View>,
     );
   }
   const bubble = msg.userId ? cosmeticById(bubbleId) : undefined;
