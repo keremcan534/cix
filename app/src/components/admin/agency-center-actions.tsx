@@ -56,7 +56,8 @@ function CreateSheet({ nodes, close, done }: { nodes: TreeNode[]; close: () => v
   const [parentId, setParentId] = useState('');
   const [person, setPerson] = useState<Person | null>(null);
   const [busy, setBusy] = useState(false);
-  const tops = nodes.filter((n) => n.level === 1 && n.status === 'approved');
+  // Any active agency can have brought another.
+  const referrers = nodes.filter((n) => n.status === 'approved');
   const ok = name.trim().length >= 2;
 
   const submit = async () => {
@@ -90,23 +91,23 @@ function CreateSheet({ nodes, close, done }: { nodes: TreeNode[]; close: () => v
                 <Field label="Ajans adı">
                   <TextInput value={name} onChangeText={setName} placeholder="Örn. Kuzey Yıldızı Medya" placeholderTextColor={colors.textDim} maxLength={60} style={ns.input} />
                 </Field>
-                <Field label="Türü">
+                <Field label="Nasıl geldi">
                   <ChoiceChips
                     value={parentId ? 'sub' : 'top'}
-                    onChange={(v) => setParentId(v === 'top' ? '' : (tops[0]?.id ?? ''))}
+                    onChange={(v) => setParentId(v === 'top' ? '' : (referrers[0]?.id ?? ''))}
                     options={
-                      tops.length
+                      referrers.length
                         ? [
-                            ['top', 'Ana ajans'],
-                            ['sub', 'Referans ajans'],
+                            ['top', 'Kendi geldi'],
+                            ['sub', 'Bir ajans getirdi'],
                           ]
-                        : [['top', 'Ana ajans']]
+                        : [['top', 'Kendi geldi']]
                     }
                   />
                 </Field>
                 {!!parentId && (
-                  <Field label="Referans veren ajans">
-                    <AgencyPick nodes={tops} value={parentId} onChange={setParentId} />
+                  <Field label="Getiren ajans">
+                    <AgencyPick nodes={referrers} value={parentId} onChange={setParentId} />
                   </Field>
                 )}
                 <Field label="Sahibi (isteğe bağlı)">

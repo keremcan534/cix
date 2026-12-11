@@ -127,7 +127,7 @@ function GeneralTab({ name, ov, ask }: { name: string; ov: Loaded<ReturnType<typ
         {(o) => (
           <Section title="Son 30 gün">
             <KpiGrid>
-              <Kpi icon="business-outline" label="Ana ajans" value={fmtD(o.tops)} sub={`${fmtD(o.subs)} referans ajans`} />
+              <Kpi icon="business-outline" label="Ajans" value={fmtD(o.tops + o.subs)} sub={`${fmtD(o.subs)} referansla geldi`} />
               <Kpi icon="people-outline" label="Bağlı yayıncı" value={fmtD(o.streamers)} sub={`${fmtD(o.suspended)} ajans askıda`} />
               <Kpi icon="diamond-outline" tone="money" label="Komisyon matrahı" {...diamondsKpi(o.base30)} />
               <Kpi icon="pie-chart-outline" tone="money" label="Ajans komisyonu" {...diamondsKpi(o.commission30)} />
@@ -169,7 +169,7 @@ function GeneralTab({ name, ov, ask }: { name: string; ov: Loaded<ReturnType<typ
                   ))}
                 </View>
               ))}
-              <Text style={st.foot}>Bir ajansa dokununca panelini merkez görünümünde açarsın. Ana ajans oranı en fazla {fmtPct(t.topRate)}.</Text>
+              <Text style={st.foot}>Bir ajansa dokununca panelini merkez görünümünde açarsın.</Text>
             </Section>
           );
         }}
@@ -234,16 +234,15 @@ function NodeCard({ n, sub, demo, ask, after }: { n: TreeNode; sub?: boolean; de
       </View>
       <Pressable onPress={go} accessible={false} style={{ gap: 10 }}>
         <View style={st.nodeStats}>
-          <Stat label={sub ? 'Oran · üst farkı' : 'Oran'} value={n.rate === null ? '—' : sub && n.parentShare !== null ? `${fmtPct(n.rate)} · ${fmtPct(n.parentShare)}` : fmtPct(n.rate)} />
+          <Stat label="Oran" value={n.rate === null ? '—' : fmtPct(n.rate)} />
           <Stat label="Yayıncı" value={fmtD(n.streamers)} />
           <Stat label="30g hacim" value={fmtD(n.volume30)} />
           <Stat label="Puan" value={n.score === null ? '—' : `${fmtScore(n.score)}${n.rank ? ` · #${n.rank}` : ''}`} />
         </View>
-        {(!!n.tierName || n.overtakes || n.flags.length > 0 || (n.status === 'approved' && !!n.activity)) && (
+        {(!!n.tierName || n.flags.length > 0 || (n.status === 'approved' && !!n.activity)) && (
           <View style={st.pills}>
             {n.status === 'approved' && !!n.activity && <Pill text={n.activity === 'active' ? 'Aktif ajans' : 'Aday ajans'} tone={n.activity === 'active' ? 'success' : 'money'} icon={n.activity === 'active' ? 'checkmark-circle-outline' : 'hourglass-outline'} />}
             {!!n.tierName && <Pill text={n.tierName} tone="action" icon="podium-outline" />}
-            {n.overtakes && <Pill text="Referans veren ajansı geçti" tone="money" icon="trending-up" />}
             {n.flags.map((f) => (
               <Pill key={f} text={FLAG_TEXT[f] ?? f} tone={f === 'review' || f === 'decline' ? 'danger' : 'neutral'} icon="flag-outline" />
             ))}
@@ -401,10 +400,7 @@ function AppCard({ a, demo, ask, after }: { a: AdminAgency; demo: boolean; ask: 
 }
 
 function TransferCard({ t, demo, ask, after }: { t: Transfer; demo: boolean; ask: AskFn; after: () => void }) {
-  const [withTransition, setWithTransition] = useState(false);
-  const [rate, setRate] = useState('2');
   const centerTurn = t.needs.includes('center') && !t.approvals.center;
-  const independence = t.kind === 'independence';
   const reject = async () => {
     const r = await ask({
       title: 'Talep reddedilsin mi?',
@@ -415,22 +411,14 @@ function TransferCard({ t, demo, ask, after }: { t: Transfer; demo: boolean; ask
     if (r) await runAction(demo, () => centerNet.decideTransfer(t.id, false, r.reason), 'Talep reddedildi.', after);
   };
   const approve = async () => {
-    let transition: { rate: number; days: number; scope: 'existing' | 'all' } | undefined;
-    if (independence && withTransition) {
-      const v = pctIn(rate);
-      if (!(v > 0) || v > 0.4) return showAlert('Geçersiz oran', 'Geçiş komisyonu için 0 ile 40 arasında bir yüzde gir (ör. 2).');
-      transition = { rate: v, days: 180, scope: 'existing' };
-    }
     const r = await ask({
-      title: independence ? 'Bağımsızlık onaylansın mı?' : 'Transfer onaylansın mı?',
-      message: independence
-        ? `${t.agency?.name ?? 'Referans ajans'} bağımsız ajans olur; oranı bir sonraki dönemden geçerli değişir.${transition ? ` Eski referans veren ajansa 180 gün boyunca mevcut yayıncılardan ${fmtPct(transition.rate)} geçiş komisyonu yazılır (bağımsız ajansın payından; toplam havuz aşılmaz).` : ' Geçiş komisyonu yok.'} Geçmiş kazançlar değişmez.`
-        : 'Diğer tarafların onayları tamamsa transfer hemen yürürlüğe girer. Geçmiş kazançlar değişmez.',
+      title: 'Transfer onaylansın mı?',
+      message: 'Diğer tarafların onayları tamamsa transfer hemen yürürlüğe girer. Geçmiş kazançlar değişmez.',
       confirm: 'Onayla',
       min: 0,
       placeholder: 'İsteğe bağlı not',
     });
-    if (r) await runAction(demo, () => centerNet.decideTransfer(t.id, true, r.reason, transition), 'Merkez onayı kaydedildi.', after);
+    if (r) await runAction(demo, () => centerNet.decideTransfer(t.id, true, r.reason), 'Merkez onayı kaydedildi.', after);
   };
   return (
     <Panel>
@@ -462,7 +450,7 @@ function TransferCard({ t, demo, ask, after }: { t: Transfer; demo: boolean; ask
         <View style={[st.routeEnd, { alignItems: 'flex-end' }]}>
           <Text style={st.statLabel}>Yeni</Text>
           <Text style={st.routeName} numberOfLines={1}>
-            {t.to?.name ?? (independence ? 'Bağımsız ajans' : t.kind === 'streamer_leave' ? 'Ajanssız' : '—')}
+            {t.to?.name ?? (t.kind === 'streamer_leave' ? 'Ajanssız' : '—')}
           </Text>
         </View>
       </View>
@@ -479,24 +467,6 @@ function TransferCard({ t, demo, ask, after }: { t: Transfer; demo: boolean; ask
       {!!t.reason && (
         <View style={st.quote}>
           <Text style={ns.dim}>{t.reason}</Text>
-        </View>
-      )}
-      {independence && centerTurn && (
-        <View style={st.transition}>
-          <Pressable onPress={() => setWithTransition((v) => !v)} style={st.check} accessibilityRole="checkbox" accessibilityState={{ checked: withTransition }}>
-            <Ionicons name={withTransition ? 'checkbox' : 'square-outline'} size={20} color={withTransition ? semantic.action : colors.textDim} />
-            <Text style={{ color: '#fff', flex: 1, fontWeight: '600' }}>Eski referans veren ajansa geçiş komisyonu tanımla</Text>
-          </Pressable>
-          {withTransition && (
-            <View style={{ gap: 6 }}>
-              <View style={st.inline}>
-                <Text style={st.statLabel}>Oran (%)</Text>
-                <TextInput value={rate} onChangeText={setRate} keyboardType="decimal-pad" style={[ns.input, st.smallInput]} accessibilityLabel="Geçiş komisyonu oranı" />
-                <Text style={st.dimSmall}>180 gün · mevcut yayıncılar</Text>
-              </View>
-              <Text style={st.foot}>Geçiş komisyonu bağımsız ajansın payından ayrılır; toplam ajans havuzu sınırı aşılmaz.</Text>
-            </View>
-          )}
         </View>
       )}
       <View style={st.actions}>
@@ -590,10 +560,6 @@ function PayoutCard({ p, demo, ask, after }: { p: AdminPayout; demo: boolean; as
 
 // --- Kurallar: settings, simulator, history -------------------------------------------------------------------
 type Values = {
-  pool_cap: number;
-  top_rate: number;
-  max_levels: number;
-  parent_min_rate: number;
   commission_period: string;
   period_close_days: number;
   subagency_policy?: {
@@ -628,7 +594,6 @@ type Values = {
   weights: Record<string, number>;
   tiers: Tier[];
   income_types: Record<string, boolean>;
-  parent_zero?: { enabled: boolean; tier: string };
   bd_policy?: { rate: number; basis: string };
   weekly_levels?: { min_active: number; active_usd: number; new_weeks: number; levels: { key: string; name: string; rate: number; from: number; shown: boolean }[] };
   referral_policy?: { pct: number; free_weeks: number; weeks: number };
@@ -637,8 +602,7 @@ type Values = {
 };
 const SETTING_TEXT: Record<string, string> = {
   pool_cap: 'Toplam havuz sınırı',
-  top_rate: 'Ana ajans oranı',
-  max_levels: 'Katman sayısı',
+  top_rate: 'Ajans oranı (eski)',
   subagency_policy: 'Referans ajans politikası',
   join_policy: 'Katılım politikası',
   income_types: 'Komisyona dahil gelirler',
@@ -649,10 +613,6 @@ const SETTING_TEXT: Record<string, string> = {
   performance: 'Performans politikası',
   weights: 'Puan ağırlıkları',
   tiers: 'Seviye tablosu',
-  parent_min_rate: 'Referans veren ajansın asgari payı',
-  parent_zero: 'Referans payını sıfırlama',
-  parent_sees_sub_earnings: 'Referans ajans kazancı görünürlüğü',
-  parent_sees_subs: 'Referans veren ajans referans ajanslarının yayıncılarını ve rakamlarını görür',
   bd_policy: 'BD politikası',
   suspension_policy: 'Askıya alma politikası',
   assistant_policy: 'Ajans asistanı sınırı',
@@ -998,15 +958,7 @@ const st = StyleSheet.create({
     borderLeftColor: 'rgba(255,255,255,0.18)',
     paddingLeft: 10,
   },
-  transition: {
-    gap: 10,
-    padding: 12,
-    borderRadius: radius.md,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-  },
-  check: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  smallInput: { width: 72, paddingVertical: 8, textAlign: 'center' },
   amountRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 6 },
   amount: {
     color: '#fff',

@@ -472,9 +472,6 @@ export const agencyNet = {
     post<{ payout: { id: number; amount: number; valueTl: number | null; bank: { id: string; name: string | null } | null }; replay: boolean }>('/api/agency/payouts/bank', { id, bank, ref }),
   transfers: (id: string) => get<{ transfers: Transfer[] }>('/api/agency/transfers', { id }).then((r) => r.transfers),
   approveTransfer: (id: string, transferId: number, approve: boolean, mode?: 'free' | 'paid', note?: string) => post('/api/agency/transfers/approve', { id, transferId, approve, mode, note }),
-  independence: (id: string, reason: string) => post<{ transfer: Transfer }>('/api/agency/independence', { id, reason, ref: newRef() }),
-  changeParent: (id: string, toCode: string, reason: string) => post<{ transfer: Transfer }>('/api/agency/change-parent', { id, toCode, reason, ref: newRef() }),
-  closeSub: (id: string, reason: string) => post<{ transfer: Transfer }>('/api/agency/sub/close', { id, reason, ref: newRef() }),
   appeal: (id: string, subject: 'tier' | 'commission' | 'transfer' | 'other', body: string) => post('/api/agency/appeal', { id, subject, body }),
   notices: (id: string) => get<{ notices: Notice[] }>('/api/agency/notices', { id }).then((r) => r.notices),
 
@@ -511,8 +508,7 @@ export const centerNet = {
   payouts: (status?: string) => get<{ payouts: AdminPayout[] }>('/api/admin/agency/payouts', { status }).then((r) => r.payouts),
   decidePayout: (payoutId: number, action: 'approve' | 'pay' | 'reject' | 'cancel', note: string, paymentRef?: string) => post('/api/admin/agency/payouts/decide', { payoutId, action, note, paymentRef }),
   transfers: (status?: string) => get<{ transfers: Transfer[] }>('/api/admin/agency/transfers', { status }).then((r) => r.transfers),
-  decideTransfer: (transferId: number, approve: boolean, note: string, transition?: { rate: number; days: number; scope: 'existing' | 'all' }) =>
-    post('/api/admin/agency/transfers/decide', { transferId, approve, note, ...(transition ? { transition } : {}) }),
+  decideTransfer: (transferId: number, approve: boolean, note: string) => post('/api/admin/agency/transfers/decide', { transferId, approve, note }),
   audit: (f: { type?: string; target?: string } = {}) => get<{ rows: AuditRow[] }>('/api/admin/agency/audit', f).then((r) => r.rows),
   simulate: (b: { base: number; agencyId?: string; subRate?: number; tier?: string }) => post<Simulation>('/api/admin/agency/simulate', b),
 };
@@ -662,14 +658,14 @@ export const fmtScore = (v: number | null | undefined) => (v === null || v === u
 
 export const STATUS_TEXT: Record<AgencyStatus, string> = { draft: 'Taslak', pending: 'Onay bekliyor', approved: 'Aktif', rejected: 'Reddedildi', suspended: 'Askıda', closed: 'Kapatıldı' };
 export const VIEWER_TEXT: Record<Viewer, string> = { owner: 'Sahip', staff: 'Ekip', parent: 'Referans veren ajans görünümü', center: 'Merkez görünümü', bd: 'BD görünümü' };
-export const LEVEL_TEXT = (level: number) => (level <= 1 ? 'Ana ajans' : 'Referans ajans');
+export const LEVEL_TEXT = (level: number) => (level <= 1 ? 'Ajans' : 'Referans ajans');
 /** Commission ledger kinds as the server writes them (agency_ledger.kind); the words live in lib/admin-format. */
 export const KIND_TEXT: Record<string, string> = AGENCY_LEDGER_LABEL;
 export const TRANSFER_TEXT: Record<TransferKind, string> = { streamer_move: 'Yayıncı transferi', streamer_leave: 'Ajanstan ayrılma', independence: 'Bağımsızlık', change_parent: 'Referans ajans değişikliği', sub_close: 'Referans ajansı kapatma' };
 export const TRANSFER_STATUS: Record<TransferStatus, string> = { pending: 'Onay bekliyor', completed: 'Tamamlandı', rejected: 'Reddedildi', cancelled: 'İptal edildi' };
-export const PARTY_TEXT: Record<string, string> = { from: 'Mevcut ajans', to: 'Yeni ajans', parent: 'Ana ajans', streamer: 'Yayıncı', center: 'Merkez' };
+export const PARTY_TEXT: Record<string, string> = { from: 'Mevcut ajans', to: 'Yeni ajans', streamer: 'Yayıncı', center: 'Merkez' };
 export const CHANGE_TEXT: Record<TierChange, string> = { up: 'Seviye yükseldi', down: 'Seviye düştü', same: 'Seviye korundu', held: 'Merkez sabitledi', waiting: 'Kesinleşmesi bekleniyor' };
-export const FLAG_TEXT: Record<string, string> = { decline: 'Puanı hızlı düştü', low_active: 'Aktif yayıncı az', review: 'İnceleme önerilir', spike: 'Ani hacim artışı (inceleniyor)', overtaken: 'Referans ajansı geçti' };
+export const FLAG_TEXT: Record<string, string> = { decline: 'Puanı hızlı düştü', low_active: 'Aktif yayıncı az', review: 'İnceleme önerilir', spike: 'Ani hacim artışı (inceleniyor)' };
 export const CRITERIA_TEXT: Record<string, string> = {
   volume: 'Hacim',
   active: 'Aktif yayıncı',
@@ -689,8 +685,6 @@ export const PERM_TEXT: Record<string, string> = {
   'streamers.invite': 'Yayıncı davet etme',
   'streamers.approve': 'Katılım onaylama',
   'subagencies.view': 'Referans ajansları görme',
-  'subagencies.manage': 'Referans ajans yönetimi',
-  'subagencies.earnings': 'Referans ajans kazançları',
   'reports.performance': 'Performans raporları',
   'reports.commission': 'Komisyon raporları',
   'reports.export': 'Rapor dışa aktarma',

@@ -24,8 +24,7 @@
 //   GET  /api/agency/payouts?id=   POST /api/agency/payouts/request { id, currency, ref }
 //   POST /api/agency/payouts/cancel { id, payoutId }
 //   GET  /api/agency/transfers?id=   POST /api/agency/transfers/approve { id, transferId, approve, mode?, note? }
-//   POST /api/agency/independence { id, reason, ref }     POST /api/agency/change-parent { id, toCode, reason, ref }
-//   POST /api/agency/sub/close { id, reason, ref }        POST /api/agency/appeal { id, subject, body }
+//   POST /api/agency/appeal { id, subject, body }
 //   GET  /api/agency/notices?id=
 import { agencyMessagePerformance, periodOf } from './auto-chat.mjs';
 import { HttpError, PLAN_PER_CALL, REF, UUID, assertClean, auth, blockedBetween, clientIp, db, env, liveBan, move, readJson, text, tx } from './core.mjs';
@@ -54,7 +53,6 @@ import {
   refusal,
   rowStatus,
   settingsAt,
-  subsHidden,
   tierName,
   usdOf,
   viewerOf,
@@ -142,9 +140,8 @@ async function ctx(c, req) {
 /** The agency `id`, if the caller may see it (perm = a specific permission, else any relation). */
 async function agencyFor(c, x, id, perm = null) {
   const a = await agencyRow(c, uuid(id, 'ajans'));
-  if (perm) await needAgency(c, x.acc, perm, a, x.s);
-  // A parent agency doesn't look into its sub-agencies unless parent_sees_subs (agency-lib subsHidden).
-  else if (!viewerOf(x.acc, a) || (viewerOf(x.acc, a) === 'parent' && !x.s.parent_sees_subs)) {
+  if (perm) await needAgency(c, x.acc, perm, a);
+  else if (!viewerOf(x.acc, a)) {
     throw await refusal(c, x.u.id, 'agency.view', 'agency', a.id, 'Bu ajans için yetkin yok');
   }
   return a;
@@ -232,21 +229,6 @@ async function perfOf(c, a, s) {
     qualifiedTier: x.qualified_tier,
     next: null,
   };
-  if (a.level > 1) {
-    const i = Math.max(0, s.tiers.findIndex((t) => t.key === a.tier));
-    const nx = s.tiers[i + 1];
-    if (nx) {
-      out.next = {
-        key: nx.key,
-        name: nx.name,
-        subRate: nx.sub_rate,
-        needScore: Math.max(0, Math.round((nx.min_score - out.score) * 100) / 100),
-        needActive: Math.max(0, Math.max(nx.min_active, s.performance.min_active_streamers) - n(x.metrics.active)),
-        needOvertake: nx.overtake && !x.overtakes,
-        periodsInRow: s.performance.promotion_min_periods,
-      };
-    }
-  }
   return out;
 }
 
@@ -282,8 +264,11 @@ const streamerView = (r) => ({
 });
 
 // --- Routes ------------------------------------------------------------------------------------------------
-/** A sub-agency's streamers asked for while the agency sees its sub-agencies by name only (agency-lib subsHidden). */
-export const SUBS_HIDDEN = 'Referans ajansların yayıncıları ve rakamları üst ajansa gösterilmez.';
+/**
+ * Referans ajans (owners, 22 Nov and 10 Dec 2026): an agency sees the names and states of the agencies it brought, to
+ * check they are recorded for it, and nothing inside them: no code, level, streamers, counts, earnings or scores.
+ */
+export const SUBS_HIDDEN = 'Referans ajansların yayıncıları ve rakamları gösterilmez.';
 
 /**
  * "Yayıncı davet et" (owners, 22 Nov 2026): no agency sends invites any more; a streamer joins with the agency's
@@ -336,7 +321,7 @@ export const agencyRoutes = {
         : null,
       requests: reqs.rows.map((r) => ({ id: Number(r.id), kind: r.kind, method: r.method, agency: { id: r.agency_id, name: r.agency_name, code: r.code }, note: r.note, createdAt: r.created_at })),
       transfer: tr.rowCount ? transferView(tr.rows[0], names) : null,
-      agencies: ag.rows.map((a) => ({ ...card(a, x.s), viewer: viewerOf(x.acc, a), perms: [...permsOn(x.acc, a, x.s)] })),
+      agencies: ag.rows.map((a) => ({ ...card(a, x.s), viewer: viewerOf(x.acc, a), perms: [...permsOn(x.acc, a)] })),
       platform: [...x.acc.platform],
       // My agency assistant card (agency-assistants.mjs): my share, my code, what I earned; null if I never was one.
       assistant: await myAssistant(db, x.u.id),
@@ -452,7 +437,7 @@ export const agencyRoutes = {
         const to = await agencyByCode(c, b.toCode);
         if (to.status !== 'approved') throw new HttpError(409, 'Hedef ajans aktif değil');
         if (to.id === from.id) bad('Zaten bu ajanstasın');
-        const fr = await feeRule(c, 'streamer', x.u.id, x.s);
+        const fr = await feeRule(c, x.u.id, x.s);
         t = await openTransfer(c, { kind: 'streamer_move', streamerId: x.u.id, fromId: from.id, toId: to.id, needs: ['from', 'to', ...center], mode: fr.fee > 0 ? null : 'free', fee: fr.fee, feeRule: fr, reason, ref: ref(b.ref), actor: x.u.id });
         await notice(c, to.id, 'transfer', `${x.u.name} ajansına geçmek istiyor`, reason);
       } else {
@@ -468,7 +453,7 @@ export const agencyRoutes = {
   async 'GET /api/agency/overview'(req, url) {
     const x = await ctx(db, req);
     const a = await agencyFor(db, x, url.searchParams.get('id'));
-    const perms = permsOn(x.acc, a, x.s);
+    const perms = permsOn(x.acc, a);
     const counts = (
       await db.query(
         `SELECT (SELECT count(*) FROM agency_streamers WHERE agency_id = $1 AND ended_at IS NULL)::int AS streamers,
@@ -477,14 +462,12 @@ export const agencyRoutes = {
                 (SELECT count(*) FROM agencies WHERE parent_id = $1 AND status IN ('approved', 'suspended'))::int AS subs,
                 (SELECT count(*) FROM agencies WHERE parent_id = $1 AND status = 'approved')::int AS active_subs,
                 (SELECT count(*) FROM agencies WHERE parent_id = $1 AND status IN ('draft', 'pending'))::int AS pending_subs,
-                (SELECT count(*) FROM agency_streamers m JOIN agencies s ON s.id = m.agency_id WHERE s.parent_id = $1 AND m.ended_at IS NULL)::int AS sub_streamers,
+                0 AS sub_streamers,
                 (SELECT count(*) FROM agency_requests WHERE agency_id = $1 AND status = 'pending' AND kind = 'join')::int AS pending_requests,
-                (SELECT count(*) FROM agency_transfers WHERE status = 'pending' AND $1 IN (agency_id, from_agency_id, to_agency_id))::int AS pending_transfers`,
+                (SELECT count(*) FROM agency_transfers WHERE status = 'pending' AND kind IN ('streamer_move', 'streamer_leave') AND $1 IN (from_agency_id, to_agency_id))::int AS pending_transfers`,
         [a.id, x.s.performance.active_days],
       )
     ).rows[0];
-    // Sub-agencies by name only (subsHidden): how many streamers they have stays out (0 for an older app's field).
-    if (subsHidden(x.acc, a, x.s)) counts.sub_streamers = 0;
     let earnings = null;
     if (perms.has('reports.commission')) {
       const e = (
@@ -513,7 +496,6 @@ export const agencyRoutes = {
       const p = await agencyRow(db, a.parent_id);
       parent = { id: p.id, name: p.name, score: perf?.parentScore ?? null };
     }
-    const indep = await db.query("SELECT * FROM agency_transfers WHERE agency_id = $1 AND kind IN ('independence', 'change_parent', 'sub_close') ORDER BY id DESC LIMIT 1", [a.id]);
     const notices = await db.query('SELECT id, kind, title, body, created_at FROM agency_notices WHERE agency_id = $1 ORDER BY id DESC LIMIT 5', [a.id]);
     const owner = a.owner_id ? (await db.query('SELECT id, name FROM users WHERE id = $1', [a.owner_id])).rows[0] : null;
     return {
@@ -521,8 +503,8 @@ export const agencyRoutes = {
       owner: owner ? { id: owner.id, name: owner.name } : null,
       viewer: viewerOf(x.acc, a),
       perms: [...perms],
-      // Sub-agencies by name only for this viewer (agency-lib subsHidden): a newer app leaves their numbers out.
-      subsHidden: subsHidden(x.acc, a, x.s),
+      // Referred agencies by name only: apps leave their numbers out.
+      subsHidden: true,
       counts,
       rate: await rateView(db, a, x.s),
       earnings,
@@ -530,7 +512,8 @@ export const agencyRoutes = {
       parent,
       // The agency's BD (owners, 26 Nov 2026): its name only, nothing else of BD (that is management's).
       bd: (await db.query("SELECT u.name FROM bd_assignments b JOIN users u ON u.id = b.bd_id WHERE b.agency_id = $1 AND b.ended_at IS NULL AND u.deleted_at IS NULL LIMIT 1", [a.id])).rows[0] ?? null,
-      request: indep.rowCount ? transferView(indep.rows[0], await namesFor(db, indep.rows)) : null,
+      // Independence, change of referrer and closing as a sub-agency ended (10 Dec 2026): older apps read null.
+      request: null,
       notices: ['owner', 'staff'].includes(viewerOf(x.acc, a)) ? notices.rows.map((r) => ({ id: Number(r.id), kind: r.kind, title: r.title, body: r.body, createdAt: r.created_at })) : [],
       // Older apps draw these (the retired tiers and pool); the weekly levels the app shows are `levels`.
       tiers: x.s.tiers,
@@ -548,99 +531,42 @@ export const agencyRoutes = {
     const scope = url.searchParams.get('scope') ?? 'direct';
     if (!['direct', 'sub'].includes(scope)) bad('Geçersiz kapsam');
     const a = await agencyFor(db, x, url.searchParams.get('id'), scope === 'sub' ? 'subagencies.view' : 'streamers.view');
-    if (scope === 'sub' && subsHidden(x.acc, a, x.s)) throw new HttpError(403, SUBS_HIDDEN);
-    const r =
-      scope === 'direct'
-        ? await db.query(`${STREAMER_ROW} WHERE m.agency_id = $1 AND m.ended_at IS NULL ORDER BY m.joined_at DESC LIMIT 500`, [a.id, x.s.performance.active_days])
-        : await db.query(`${PLAN_PER_CALL} ${STREAMER_ROW} JOIN agencies s ON s.id = m.agency_id WHERE s.parent_id = $1 AND m.ended_at IS NULL ORDER BY m.joined_at DESC LIMIT 500`, [a.id, x.s.performance.active_days]);
-    const subs = scope === 'sub' ? Object.fromEntries((await db.query('SELECT id, name FROM agencies WHERE parent_id = $1', [a.id])).rows.map((s) => [s.id, s.name])) : {};
-    // Read-only for a parent: a sub-agency's streamers are listed with their agency; they can't be moved from here.
-    return { scope, streamers: r.rows.map((row) => ({ ...streamerView(row), agencyName: subs[row.agency_id] ?? a.name })) };
+    if (scope === 'sub') throw new HttpError(403, SUBS_HIDDEN);
+    const r = await db.query(`${STREAMER_ROW} WHERE m.agency_id = $1 AND m.ended_at IS NULL ORDER BY m.joined_at DESC LIMIT 500`, [a.id, x.s.performance.active_days]);
+    return { scope, streamers: r.rows.map((row) => ({ ...streamerView(row), agencyName: a.name })) };
   },
 
   async 'GET /api/agency/subagencies'(req, url) {
     const x = await ctx(db, req);
     const a = await agencyFor(db, x, url.searchParams.get('id'), 'subagencies.view');
-    const r = await db.query(
-      `SELECT s.*, u.name AS owner_name,
-         (SELECT count(*) FROM agency_streamers m WHERE m.agency_id = s.id AND m.ended_at IS NULL)::int AS streamers,
-         (SELECT count(*) FROM agency_streamers m WHERE m.agency_id = s.id AND m.ended_at IS NULL
-            AND EXISTS (SELECT 1 FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.diamonds > 0 AND e.occurred_at > now() - make_interval(days => $2::int)))::int AS active,
-         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = s.id AND k.occurred_at > now() - interval '30 days') AS volume30,
-         (SELECT coalesce(sum(l.amount), 0) FROM agency_ledger l WHERE l.agency_id = s.id AND l.created_at > now() - interval '30 days') AS earned30,
-         (SELECT coalesce(sum(l.amount), 0) FROM agency_ledger l JOIN agency_commissions k ON k.id = l.commission_id WHERE l.agency_id = $1 AND l.kind = 'difference' AND k.agency_id = s.id AND l.created_at > now() - interval '30 days') AS mine30,
-         ${['day', 'week', 'month']
-           .map(
-             (p) => `(SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = s.id AND k.occurred_at >= ${since(p)}) AS gifts_${p},
-         (SELECT coalesce(sum(l.amount), 0) FROM agency_ledger l JOIN agency_commissions k ON k.id = l.commission_id WHERE l.agency_id = $1 AND l.kind = 'difference' AND k.agency_id = s.id AND k.occurred_at >= ${since(p)}) AS mine_${p},`,
-           )
-           .join('\n         ')}
-         (SELECT p.status FROM agency_payouts p WHERE p.agency_id = s.id ORDER BY p.id DESC LIMIT 1) AS payout_status
-       FROM agencies s LEFT JOIN users u ON u.id = s.owner_id
-      WHERE s.parent_id = $1 AND s.status <> 'rejected' ORDER BY s.status = 'approved' DESC, s.name`,
-      [a.id, x.s.performance.active_days],
-    );
-    // By name only (subsHidden): every other field there for an older app's parser, empty, and `hidden` for a newer.
-    if (subsHidden(x.acc, a, x.s)) {
-      const zero = { day: 0, week: 0, month: 0 };
-      const names = r.rows.map((s) => ({
-        ...card(s, x.s),
-        hidden: true,
-        owner: null,
-        pendingWith: s.pending_with,
-        streamers: 0,
-        active: 0,
-        volume30: 0,
-        earned30: null,
-        mine30: 0,
-        gifts: zero,
-        mine: zero,
-        rate: null,
-        parentShare: null,
-        upcoming: null,
-        payoutStatus: null,
-        score: null,
-        overallRank: null,
-        overtakes: false,
-        next: null,
-      }));
-      return { subagencies: names, nearPromotion: [], hidden: true };
-    }
-    // Every rate in one statement (rateViews), not one per sub-agency.
-    const rates = await rateViews(db, r.rows.filter((s) => s.status === 'approved' || s.status === 'suspended'), x.s);
-    const out = [];
-    for (const s of r.rows) {
-      const perms = permsOn(x.acc, s, x.s);
-      const rv = rates.get(s.id) ?? null;
-      const perf = await perfOf(db, s, x.s);
-      out.push({
-        ...card(s, x.s),
-        owner: s.owner_name,
-        pendingWith: s.pending_with,
-        streamers: s.streamers,
-        active: s.active,
-        volume30: n(s.volume30),
-        earned30: perms.has('reports.commission') ? d4(s.earned30) : null,
-        mine30: d4(s.mine30),
-        // Today, this week and this month (Turkey's calendar): the gifts its streamers received, and my commission.
-        gifts: { day: n(s.gifts_day), week: n(s.gifts_week), month: n(s.gifts_month) },
-        mine: { day: d4(s.mine_day), week: d4(s.mine_week), month: d4(s.mine_month) },
-        rate: rv?.rate ?? null,
-        parentShare: rv?.parentShare ?? null,
-        upcoming: rv?.upcoming ?? null,
-        payoutStatus: s.payout_status ? STATUS_LABEL[s.payout_status] : null,
-        score: perf?.score ?? null,
-        overallRank: perf?.rank ?? null,
-        overtakes: perf?.overtakes ?? false,
-        next: perf?.next ?? null,
-      });
-    }
-    // Ranking among this agency's sub-agencies by the latest score.
-    out
-      .filter((s) => s.score !== null)
-      .sort((p, q) => q.score - p.score)
-      .forEach((s, i) => (s.rank = i + 1));
-    return { subagencies: out, nearPromotion: out.filter((s) => s.next && s.next.needScore <= 5 && s.next.needActive <= 1 && !s.next.needOvertake).map((s) => s.id) };
+    const r = await db.query("SELECT * FROM agencies WHERE parent_id = $1 AND status <> 'rejected' ORDER BY status = 'approved' DESC, name", [a.id]);
+    // Name and state; every other field is there, empty, for an older app's parser.
+    const zero = { day: 0, week: 0, month: 0 };
+    const subagencies = r.rows.map((s) => ({
+      ...card(s, x.s),
+      code: '',
+      tier: null,
+      tierName: null,
+      hidden: true,
+      owner: null,
+      pendingWith: s.pending_with,
+      streamers: 0,
+      active: 0,
+      volume30: 0,
+      earned30: null,
+      mine30: 0,
+      gifts: zero,
+      mine: zero,
+      rate: null,
+      parentShare: null,
+      upcoming: null,
+      payoutStatus: null,
+      score: null,
+      overallRank: null,
+      overtakes: false,
+      next: null,
+    }));
+    return { subagencies, nearPromotion: [], hidden: true };
   },
 
   async 'GET /api/agency/commissions'(req, url) {
@@ -648,15 +574,14 @@ export const agencyRoutes = {
     const q = url.searchParams;
     const csv = q.get('format') === 'csv';
     const a = await agencyFor(db, x, q.get('id'), csv ? 'reports.export' : 'reports.commission');
-    if (csv) await needAgency(db, x.acc, 'reports.commission', a, x.s);
+    if (csv) await needAgency(db, x.acc, 'reports.commission', a);
     const from = dateParam(q.get('from'), new Date(Date.now() - 90 * 86400e3));
     const to = dateParam(q.get('to'), new Date(Date.now() + 60e3));
     const vals = [a.id, from, to];
     const where = ['l.agency_id = $1', 'l.created_at >= $2', 'l.created_at < $3'];
-    // Sub-agencies by name only (subsHidden): a sub-agency's streamer can't be picked out, and its rows name no one.
-    const hide = subsHidden(x.acc, a, x.s);
-    const theirs = (l) => hide && !!l.source_agency && l.source_agency !== a.id;
-    if (q.get('streamer')) where.push(`k.streamer_id = $${vals.push(uuid(q.get('streamer')))}${hide ? ' AND k.agency_id = $1' : ''}`);
+    // A row from another agency's income (old rows from referred agencies) names no streamer and none of its figures.
+    const theirs = (l) => !!l.source_agency && l.source_agency !== a.id;
+    if (q.get('streamer')) where.push(`k.streamer_id = $${vals.push(uuid(q.get('streamer')))} AND k.agency_id = $1`);
     if (q.get('sub')) where.push(`k.agency_id = $${vals.push(uuid(q.get('sub')))}`);
     if (q.get('kind')) where.push(`l.kind = $${vals.push(String(q.get('kind')))}`);
     const r = await db.query(
@@ -716,16 +641,6 @@ export const agencyRoutes = {
     );
     const tiers = await db.query('SELECT * FROM agency_tier_history WHERE agency_id = $1 ORDER BY id DESC LIMIT 50', [a.id]);
     const rates = await db.query('SELECT * FROM agency_rates WHERE agency_id = $1 ORDER BY effective_from DESC, id DESC LIMIT 50', [a.id]);
-    let subs = [];
-    // Sub-agencies by name only (subsHidden): their scores and ranking stay out.
-    if (latest && a.level === 1 && !subsHidden(x.acc, a, x.s)) {
-      const r = await db.query(
-        `SELECT sc.agency_id, g.name, sc.score, sc.rank, sc.overtakes, sc.assigned_tier, sc.change, sc.metrics->>'active' AS active, sc.metrics->>'volume' AS volume
-           FROM agency_perf_scores sc JOIN agencies g ON g.id = sc.agency_id WHERE sc.run_id = $1 AND sc.parent_id = $2 ORDER BY sc.score DESC`,
-        [latest.runId, a.id],
-      );
-      subs = r.rows.map((s, i) => ({ id: s.agency_id, name: s.name, score: n(s.score), overallRank: s.rank, rank: i + 1, overtakes: s.overtakes, tier: s.assigned_tier, tierName: tierName(x.s, s.assigned_tier), change: s.change, active: n(s.active), volume: n(s.volume) }));
-    }
     const total = latest ? (await db.query('SELECT count(*)::int AS n FROM agency_perf_scores WHERE run_id = $1', [latest.runId])).rows[0].n : 0;
     return {
       latest,
@@ -733,7 +648,8 @@ export const agencyRoutes = {
       history: hist.rows.map((h) => ({ runId: Number(h.run_id), asOf: h.as_of, score: n(h.score), rank: h.rank, tier: h.assigned_tier, tierName: tierName(x.s, h.assigned_tier), change: h.change, overtakes: h.overtakes, volume: n(h.volume), orgVolume: n(h.org_volume), active: n(h.active) })),
       tierHistory: tiers.rows.map((t) => ({ from: t.from_tier, fromName: tierName(x.s, t.from_tier), to: t.to_tier, toName: tierName(x.s, t.to_tier), fromRate: t.from_rate === null ? null : n(t.from_rate), toRate: n(t.to_rate), effectiveFrom: t.effective_from, source: t.source, reason: t.reason, at: t.created_at })),
       rateHistory: rates.rows.map((r) => ({ rate: n(r.rate), parentFloor: n(r.parent_floor), tier: r.tier, source: r.source, effectiveFrom: r.effective_from, reason: r.reason })),
-      subagencies: subs,
+      // Referred agencies' scores are never shown.
+      subagencies: [],
       weights: x.s.weights,
       tiers: x.s.tiers,
       performance: x.s.performance,
@@ -761,13 +677,13 @@ export const agencyRoutes = {
     const to = dateParam(q.get('to'), new Date(Date.now() + 60e3));
     const bucket = `to_char(date_trunc('${group}', %s AT TIME ZONE 'Europe/Istanbul'), 'YYYY-MM-DD')`;
     const vol = await db.query(
-      `SELECT ${bucket.replace('%s', 'k.occurred_at')} AS b, coalesce(sum(k.base_diamonds) FILTER (WHERE k.agency_id = $1), 0) AS direct, coalesce(sum(k.base_diamonds), 0) AS org
-         FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.chain @> ARRAY[$1::uuid] AND k.occurred_at >= $2 AND k.occurred_at < $3 GROUP BY 1 ORDER BY 1`,
+      `SELECT ${bucket.replace('%s', 'k.occurred_at')} AS b, coalesce(sum(k.base_diamonds), 0) AS direct
+         FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = $1 AND k.occurred_at >= $2 AND k.occurred_at < $3 GROUP BY 1 ORDER BY 1`,
       [a.id, from, to],
     );
     const joins = await db.query(`SELECT ${bucket.replace('%s', 'joined_at')} AS b, count(*)::int AS n FROM agency_streamers WHERE agency_id = $1 AND joined_at >= $2 AND joined_at < $3 GROUP BY 1 ORDER BY 1`, [a.id, from, to]);
     let earn = [];
-    if (permsOn(x.acc, a, x.s).has('reports.commission')) {
+    if (permsOn(x.acc, a).has('reports.commission')) {
       const r = await db.query(
         // direct: what the agency keeps of its own streamers' commission, after an agency assistant's share.
         `SELECT ${bucket.replace('%s', 'created_at')} AS b, coalesce(sum(amount) FILTER (WHERE kind IN ('direct', 'assistant', 'level')), 0) AS direct, coalesce(sum(amount) FILTER (WHERE kind = 'difference'), 0) AS difference,
@@ -777,9 +693,8 @@ export const agencyRoutes = {
       );
       earn = r.rows.map((e) => ({ bucket: e.b, direct: d4(e.direct), difference: d4(e.difference), transition: d4(e.transition), total: d4(e.total) }));
     }
-    // Sub-agencies by name only (subsHidden): the organisation's volume is the agency's own (no sub-agency's gifts).
-    const own = subsHidden(x.acc, a, x.s);
-    return { group, from, to, volume: vol.rows.map((v) => ({ bucket: v.b, direct: n(v.direct), org: own ? n(v.direct) : n(v.org) })), joins: joins.rows.map((j) => ({ bucket: j.b, count: j.n })), earnings: earn };
+    // `org` (older apps) is the agency's own volume: a referred agency's gifts are not its figures.
+    return { group, from, to, volume: vol.rows.map((v) => ({ bucket: v.b, direct: n(v.direct), org: n(v.direct) })), joins: joins.rows.map((j) => ({ bucket: j.b, count: j.n })), earnings: earn };
   },
 
   async 'GET /api/agency/requests'(req, url) {
@@ -872,8 +787,8 @@ export const agencyRoutes = {
   },
 
   // --- Sub-agencies and applications ---
-  // Only the centre adds sub-agencies under a top agency (Referans ajanslar) and only it approves an agency: a
-  // top agency sees its sub-agencies and the commission from them, and never manages them.
+  // Only the centre records an agency as referred (Referans ajanslar) and only it approves an agency: the referrer sees
+  // its name and its referral reward, and never manages it.
   async 'POST /api/agency/sub/create'(req) {
     const b = await readJson(req);
     return tx(async (c) => {
@@ -1214,11 +1129,12 @@ export const agencyRoutes = {
     });
   },
 
-  // --- Transfers, independence, parent change ---
+  // --- Transfers ---
   async 'GET /api/agency/transfers'(req, url) {
     const x = await ctx(db, req);
     const a = await agencyFor(db, x, url.searchParams.get('id'), 'streamers.view');
-    const r = await db.query('SELECT * FROM agency_transfers WHERE $1 IN (agency_id, from_agency_id, to_agency_id) ORDER BY status = \'pending\' DESC, id DESC LIMIT 100', [a.id]);
+    // Streamer moves only: an old request about the agency itself would show a referrer what is inside another agency.
+    const r = await db.query("SELECT * FROM agency_transfers WHERE kind IN ('streamer_move', 'streamer_leave') AND $1 IN (from_agency_id, to_agency_id) ORDER BY status = 'pending' DESC, id DESC LIMIT 100", [a.id]);
     const names = await namesFor(db, r.rows);
     return { transfers: r.rows.map((t) => ({ ...transferView(t, names), myParty: t.needs.filter((p) => (p === 'from' && t.from_agency_id === a.id) || (p === 'to' && t.to_agency_id === a.id)) })), names };
   },
@@ -1231,7 +1147,6 @@ export const agencyRoutes = {
       await actIn(c, x, a, 'transfers.manage');
       const t = (await c.query('SELECT * FROM agency_transfers WHERE id = $1 FOR UPDATE', [b.transferId])).rows[0];
       if (!t) throw new HttpError(404, 'Talep bulunamadı');
-      // A parent is not a party to its sub-agency's independence: it can neither approve nor block it.
       const party = t.from_agency_id === a.id && t.needs.includes('from') ? 'from' : t.to_agency_id === a.id && t.needs.includes('to') ? 'to' : null;
       if (!party) throw new HttpError(403, 'Bu talep ajansının kararını beklemiyor');
       if (b.approve !== true) {
@@ -1249,49 +1164,6 @@ export const agencyRoutes = {
         if (mode === 'free') extra.fee = 0;
       }
       await approveTransfer(c, t, party, x.u.id, extra);
-      return { transfer: transferView(t, await namesFor(c, [t])) };
-    });
-  },
-
-  async 'POST /api/agency/independence'(req) {
-    const b = await readJson(req);
-    return tx(async (c) => {
-      const x = await ctx(c, req);
-      const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
-      await actIn(c, x, a, 'transfers.manage');
-      if (!a.parent_id || a.status !== 'approved') throw new HttpError(409, 'Yalnızca aktif bir alt ajans bağımsızlık başvurusu yapabilir');
-      const t = await openTransfer(c, { kind: 'independence', agencyId: a.id, fromId: a.parent_id, needs: ['center'], mode: 'free', reason: await said(text(b.reason, 3, 500, 'Gerekçe'), x, 'agency.independence', 'reason'), ref: ref(b.ref), actor: x.u.id });
-      await notice(c, a.parent_id, 'transfer', `${a.name} bağımsızlık başvurusu yaptı`, 'Kararı merkez verir. Onaylanırsa bu ajansın bundan sonraki gelirinden pay almazsın; geçmiş kazançların değişmez.');
-      return { transfer: transferView(t, await namesFor(c, [t])) };
-    });
-  },
-
-  async 'POST /api/agency/change-parent'(req) {
-    const b = await readJson(req);
-    return tx(async (c) => {
-      const x = await ctx(c, req);
-      const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
-      await actIn(c, x, a, 'transfers.manage');
-      if (a.status !== 'approved') throw new HttpError(409, 'Ajans aktif değil');
-      const to = await agencyByCode(c, b.toCode);
-      if (to.status !== 'approved' || to.level !== 1 || to.id === a.id || to.id === a.parent_id) throw new HttpError(409, 'Hedef aktif bir üst ajans olmalı');
-      const fr = await feeRule(c, 'agency', a.id, x.s);
-      const t = await openTransfer(c, { kind: 'change_parent', agencyId: a.id, fromId: a.parent_id, toId: to.id, needs: ['to', 'center'], mode: fr.fee > 0 ? 'paid' : 'free', fee: fr.fee, feeRule: fr, reason: await said(text(b.reason, 3, 500, 'Gerekçe'), x, 'agency.change_parent', 'reason'), ref: ref(b.ref), actor: x.u.id });
-      await notice(c, to.id, 'transfer', `${a.name} referans ajansın olmak istiyor`, '');
-      if (a.parent_id) await notice(c, a.parent_id, 'transfer', `${a.name} referans ajans değişikliği istedi`, 'Kararı hedef ajans ve merkez verir.');
-      return { transfer: transferView(t, await namesFor(c, [t])) };
-    });
-  },
-
-  /** Closing a sub-agency (asked by itself; its parent only views it): its streamers move to the parent once the centre approves. */
-  async 'POST /api/agency/sub/close'(req) {
-    const b = await readJson(req);
-    return tx(async (c) => {
-      const x = await ctx(c, req);
-      const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
-      if (!a.parent_id || !['approved', 'suspended'].includes(a.status)) throw new HttpError(409, 'Yalnızca açık bir alt ajans kapatılabilir');
-      if (!x.acc.agency.get(a.id)?.has('transfers.manage')) throw await refusal(c, x.u.id, 'sub.close', 'agency', a.id, 'Bu işlem için yetkin yok');
-      const t = await openTransfer(c, { kind: 'sub_close', agencyId: a.id, fromId: a.id, toId: a.parent_id, needs: ['center'], mode: 'free', reason: await said(text(b.reason, 3, 500, 'Gerekçe'), x, 'agency.sub_close', 'reason'), ref: ref(b.ref), actor: x.u.id });
       return { transfer: transferView(t, await namesFor(c, [t])) };
     });
   },
@@ -1338,7 +1210,7 @@ export async function insertAgency(c, b, { parent, owner, actor, status, pending
           await freeJoinCode(c),
           name,
           parent?.id ?? null,
-          parent ? parent.level + 1 : 1,
+          parent ? 2 : 1, // 2 = referred, however long the chain behind the referrer
           owner,
           status,
           pendingWith,

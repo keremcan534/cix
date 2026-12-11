@@ -1,6 +1,6 @@
-// One agency's panel on the server's agency network (top or sub agency; the owner, staff, the parent agency, the
-// centre or the BD see it with their own rights): summary with the commission split and performance, streamers,
-// sub-agencies, performance and tiers, earnings with the commission ledger and payouts, requests and transfers,
+// One agency's panel on the server's agency network (the owner, staff, the centre or the BD see it with their own
+// rights): summary with the commission split and performance, streamers, the agencies it referred (names only),
+// performance and tiers, earnings with the commission ledger and payouts, requests and transfers,
 // and the team. Every number and every permission comes from server/api/agency.mjs; actions are refused there
 // when not allowed. Without a server connection the labelled example data is shown and actions are disabled.
 import { AgencyMessagePerf } from '@/components/agency-message-perf';
@@ -33,7 +33,7 @@ import {
   useAsk,
   type Ask,
 } from '@/components/agency-net';
-import { HubSections, TransferCard, openOffice } from '@/components/agency-net-hub';
+import { HubSections, TransferCard } from '@/components/agency-net-hub';
 import { parseAgencyActivity } from '@/lib/agency-activity';
 import { parseAgencyLevel } from '@/lib/agency-level';
 import { AssistantsTab } from '@/components/agency-assistants';
@@ -49,7 +49,6 @@ import {
   FLAG_TEXT,
   incomeText,
   KIND_TEXT,
-  LEVEL_TEXT,
   PERM_TEXT,
   SOURCE_TEXT,
   STATUS_TEXT,
@@ -104,7 +103,7 @@ export default function AgencyOffice() {
   const tabs: { key: Tab; label: string; perm?: string; badge?: number; hidden?: boolean }[] = [
     { key: 'summary', label: 'Özet' },
     { key: 'streamers', label: 'Yayıncılar', perm: 'streamers.view' },
-    { key: 'subs', label: 'Referans ajanslar', perm: 'subagencies.view', hidden: !!o && o.agency.level > 1, badge: o?.counts.pending_subs },
+    { key: 'subs', label: 'Referans ajanslar', perm: 'subagencies.view', badge: o?.counts.pending_subs },
     // The performance engine's screen; the weekly levels replaced its rates (an older server still sends it).
     { key: 'performance', label: 'Performans', perm: 'reports.performance', hidden: !!o && !!parseAgencyLevel(o.level) },
     // Otomatik mesaj: how the agency's streamers answer paid messages (figures only, server/api/auto-chat.mjs).
@@ -210,9 +209,6 @@ function Summary({ c }: { c: Ctx }) {
   const { o } = c;
   const a = o.agency;
   const sub = a.level > 1;
-  // A referral agency's own owner and team never see that it hangs under another agency, nor "referans ajans" (owners,
-  // 25 Nov 2026); only the parent sees it, under Referans ajanslar. The centre and its BD still see the tree.
-  const tree = !sub || !c.acting;
   const p = o.performance;
   const e = o.earnings;
   // Aday ajans / aktif ajans (server/api/agency-activity.mjs); none from an older server.
@@ -241,7 +237,6 @@ function Summary({ c }: { c: Ctx }) {
               </View>
             ) : (
             <View style={st.pills}>
-              {tree && <Pill text={LEVEL_TEXT(a.level)} tone="action" />}
               <Pill text={STATUS_TEXT[a.status]} tone={statusTone(a.status)} />
               {(sub || !!level) && !!a.tierName && <Pill text={a.tierName} tone="money" icon="trending-up" />}
               {activity && !activity.off && <Pill text={activity.status === 'active' ? 'Aktif ajans' : 'Aday ajans'} tone={activity.status === 'active' ? 'success' : 'money'} icon={activity.status === 'active' ? 'checkmark-circle-outline' : 'hourglass-outline'} />}
@@ -265,7 +260,8 @@ function Summary({ c }: { c: Ctx }) {
         ) : (
         <View style={st.heroMeta}>
           <Line label="Sahibi" value={o.owner?.name ?? '—'} />
-          {o.parent && tree && <Line label="Ana ajans" value={o.parent.name} />}
+          {/* Who referred it is the centre's and the BD's note; the agency itself works on its own. */}
+          {o.parent && !c.acting && <Line label="Getiren ajans" value={o.parent.name} />}
           {/* Its BD by name only (owners, 26 Nov 2026); none from an older server. */}
           {!!o.bd?.name && <Line label="BD" value={o.bd.name} />}
           <Line label="Görünümün" value={VIEWER_TEXT[o.viewer]} />
@@ -292,15 +288,14 @@ function Summary({ c }: { c: Ctx }) {
           <Kpi label="Aktif yayıncı" icon="mic-outline" value={`${o.counts.active} / ${o.counts.streamers}`} sub="son 30 gün" />
           {level ? (
             <Kpi label="Bu hafta elmas" icon="trending-up-outline" value={fmtD(level.base)} sub={`${level.active} aktif yayıncı`} />
-          ) : sub ? <Kpi label="Performans puanı" icon="speedometer-outline" value={p ? fmtScore(p.score) : '—'} sub={p?.rank ? `Genel sıra ${p.rank}` : 'Henüz değerlendirilmedi'} /> : <Kpi label="Referans ajans" icon="git-branch-outline" value={`${o.counts.active_subs} / ${o.counts.subs}`} sub={o.counts.pending_subs ? `${o.counts.pending_subs} onay bekliyor` : o.subsHidden ? undefined : `${o.counts.sub_streamers} yayıncı`} />}
+          ) : <Kpi label="Referans ajans" icon="git-branch-outline" value={`${o.counts.active_subs} / ${o.counts.subs}`} sub={o.counts.pending_subs ? `${o.counts.pending_subs} onay bekliyor` : undefined} />}
         </KpiGrid>
       )}
       {e && (
         <Panel>
           <Text style={ns.title}>Son 30 gün</Text>
           <Line label="Doğrudan komisyon" value={`${fmtD(e.direct30)} elmas`} />
-          {!sub && <Line label="Referans farkı" value={`${fmtD(e.difference30)} elmas`} />}
-          {e.transition30 > 0 && <Line label="Geçiş komisyonu" value={`${fmtD(e.transition30)} elmas`} />}
+          {e.difference30 !== 0 && <Line label="Referans komisyonu" value={`${fmtD(e.difference30)} elmas`} />}
           {!!e.assistant30 && <Line label="Asistan payı" value={`${fmtD(e.assistant30)} elmas`} />}
           <Line label="Bugün · bu hafta" value={`${fmtD(e.today)} · ${fmtD(e.week)}`} />
           <Line label="Geçen ay" value={`${fmtD(e.prev_month)} elmas`} />
@@ -310,11 +305,8 @@ function Summary({ c }: { c: Ctx }) {
 
       <Section title="Komisyon oranı">
         <Panel>
-          <View style={ns.rowBetween}>
-            <Text style={ns.title}>{fmtPct(o.rate.rate)}</Text>
-            {sub && tree && o.rate.parentShare > 0 && <Text style={ns.dim}>Referans farkı {fmtPct(o.rate.parentShare)}</Text>}
-          </View>
-          <RateSplit rate={o.rate.rate} parentShare={tree ? o.rate.parentShare : 0} poolCap={o.rate.poolCap} ownLabel={!tree ? 'Bu ajans' : sub ? 'Bu ajans' : 'Bu ajans (doğrudan)'} />
+          <Text style={ns.title}>{fmtPct(o.rate.rate)}</Text>
+          <RateSplit rate={o.rate.rate} parentShare={0} poolCap={o.rate.poolCap} />
           {o.rate.upcoming && (
             <View style={st.upcoming}>
               <Ionicons name="calendar-outline" size={16} color={semantic.action} />
@@ -324,11 +316,7 @@ function Summary({ c }: { c: Ctx }) {
               </Text>
             </View>
           )}
-          {level ? (
-            <Text style={st.foot}>Oran haftalık seviyenden gelir; her ajans yalnız kendi yayıncılarıyla değerlendirilir{tree ? ', referans veren ajans referans ajanstan pay almaz' : ''}.</Text>
-          ) : (
-            sub && <Text style={st.foot}>{tree ? 'Referans ajans oranını yalnızca performans motoru veya merkez belirler; referans veren ajans puanı, seviyeyi veya oranı değiştiremez.' : 'Oranını yalnızca performans motoru veya merkez belirler.'} Değişiklikler gelecek dönemden geçerlidir.</Text>
-          )}
+          <Text style={st.foot}>{level ? 'Oran haftalık seviyenden gelir; her ajans yalnız kendi yayıncılarıyla değerlendirilir.' : 'Oranını yalnızca performans motoru veya merkez belirler. Değişiklikler gelecek dönemden geçerlidir.'}</Text>
         </Panel>
       </Section>
 
@@ -345,10 +333,9 @@ function Summary({ c }: { c: Ctx }) {
               </View>
               <View style={{ alignItems: 'flex-end', gap: 6 }}>
                 <Pill text={CHANGE_TEXT[p.change]} tone={p.change === 'up' ? 'success' : p.change === 'down' ? 'danger' : 'neutral'} />
-                {sub && tree && p.overtakes && <Pill text="Referans veren ajansı geçti" tone="money" icon="flash-outline" />}
               </View>
             </View>
-            <ScoreBar score={p.score} parentScore={sub && tree ? p.parentScore : null} />
+            <ScoreBar score={p.score} />
             {p.next && (
               <View style={st.next}>
                 <Text style={[ns.title, { fontSize: 15 }]}>
@@ -356,14 +343,13 @@ function Summary({ c }: { c: Ctx }) {
                 </Text>
                 {p.next.needScore > 0 && <Need text={`${fmtScore(p.next.needScore)} puan daha`} />}
                 {p.next.needActive > 0 && <Need text={`${p.next.needActive} aktif yayıncı daha`} />}
-                {p.next.needOvertake && tree && <Need text="Referans veren ajansın puanını geçmek" />}
                 <Need text={`${p.next.periodsInRow} dönem üst üste şartları sağlamak`} />
               </View>
             )}
             {p.flags.length > 0 && (
               <View style={st.pills}>
                 {p.flags.map((f) => (
-                  <Pill key={f} text={FLAG_TEXT[f] ?? f} tone={f === 'overtaken' || f === 'spike' ? 'money' : 'danger'} icon="alert-circle-outline" />
+                  <Pill key={f} text={FLAG_TEXT[f] ?? f} tone={f === 'spike' ? 'money' : 'danger'} icon="alert-circle-outline" />
                 ))}
               </View>
             )}
@@ -377,15 +363,9 @@ function Summary({ c }: { c: Ctx }) {
       {o.notices.length > 0 && (
         <ListGroup label="Bildirimler">
           {o.notices.map((n) => (
-            <ListRow key={n.id} icon={n.kind === 'overtake' ? 'flash-outline' : n.kind === 'tier' ? 'trending-up' : 'notifications-outline'} tone={n.kind === 'overtake' ? 'money' : 'action'} title={n.title} subtitle={`${n.body}\n${fmtDateTime(n.createdAt)}`} />
+            <ListRow key={n.id} icon={n.kind === 'tier' ? 'trending-up' : 'notifications-outline'} tone="action" title={n.title} subtitle={`${n.body}\n${fmtDateTime(n.createdAt)}`} />
           ))}
         </ListGroup>
-      )}
-
-      {o.request && (
-        <Section title="Açık talep">
-          <TransferCard t={o.request} />
-        </Section>
       )}
 
       <Actions c={c} />
@@ -419,13 +399,11 @@ function Actions({ c }: { c: Ctx }) {
     const r = await ask({ title: 'İtiraz', message: 'İtirazın merkeze iletilir ve sonuç bildirim olarak gelir.', reasonLabel: 'Açıklama', min: 10, confirm: 'İtirazı gönder' });
     if (r) await runAction(demo, () => agencyNet.appeal(id, subject, r.reason), 'İtirazın merkeze iletildi.', reload);
   };
-  // The parent agency only views a sub-agency (Referans ajans): no actions here.
+  // The centre and the BD only view: no actions here.
   if (!c.acting) return null;
   return (
     <Section title="İşlemler">
       <Panel>
-        {/* A referral agency's own people don't see its parent (owners, 25 Nov 2026): no independence, parent change or
-            closing as a sub from here; the centre does those. */}
         {c.acting && (
           <View style={{ gap: space.sm }}>
             <Text style={st.label}>İtiraz konusu</Text>
@@ -557,7 +535,7 @@ function StreamerLog({ c, s, onClose }: { c: Ctx; s: Streamer; onClose: () => vo
                         <Text style={st.small}>{fmtUsd(usdOf(r.amount))}</Text>
                       </View>
                     }
-                    onPress={() => ledgerDetail(r, c.o.agency.level <= 1 || !c.acting)}
+                    onPress={() => ledgerDetail(r)}
                   />
                 ))}
               </ListGroup>
@@ -612,15 +590,9 @@ function Mono({ name, active }: { name: string; active?: boolean }) {
   );
 }
 
-// --- Referans ajanslar (sub-agencies) ----------------------------------------------------------------------
+// --- Referans ajanslar (the agencies this one brought) -----------------------------------------------------
 // Only the centre adds an agency under this one and approves it; this agency sees each one's figures and the
 // commission that passes to it, and never manages it (server/api/agency.mjs byCentre).
-const PERIODS = [
-  ['day', 'Bugün'],
-  ['week', 'Bu hafta'],
-  ['month', 'Bu ay'],
-] as const;
-
 function Subs({ c }: { c: Ctx }) {
   const q = useNet(c.name, () => agencyNet.subagencies(c.id), () => demoSubs(c.id), [c.id]);
   return (
@@ -628,98 +600,22 @@ function Subs({ c }: { c: Ctx }) {
       <Panel>
         <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'flex-start' }}>
           <Ionicons name="shield-checkmark-outline" size={20} color={semantic.action} />
-          <Text style={[st.foot, { flex: 1 }]}>Referans ajansları yalnız yönetim ekler ve onaylar; onaylanan ajans burada görünür. Bu ajansları yönetemezsin: bilgilerini ve sana geçen komisyonu görürsün.</Text>
+          <Text style={[st.foot, { flex: 1 }]}>Getirdiğin ajansları yönetim kaydeder; burada kayıtlı mı diye bakarsın. Her ajans kendi başına çalışır. Referans komisyonu belirli haftalar boyunca bakiyene eklenir.</Text>
         </View>
       </Panel>
       <NetState q={q}>
-        {(d) => {
-          const open = d.subagencies.filter((s) => s.status === 'approved');
-          const sum = (p: 'day' | 'week' | 'month') => open.reduce((x, s) => x + s.mine[p], 0);
-          if (d.subagencies.length === 0) return <Empty icon="git-branch-outline" text="Henüz referans ajans yok. Yönetim bir ajansı altına eklediğinde burada görünür." />;
-          // By name only (owners, 22 Nov 2026; server subsHidden): no streamers, numbers or panel to open.
-          if ((d as { hidden?: boolean }).hidden)
-            return (
-              <ListGroup footer="Referans ajansların yayıncıları ve rakamları referans veren ajansa gösterilmez.">
-                {d.subagencies.map((s) => (
-                  <ListRow key={s.id} leading={<Ionicons name="git-branch-outline" size={20} color={colors.textDim} />} title={s.name} right={<Pill text={STATUS_TEXT[s.status]} tone={statusTone(s.status)} />} />
-                ))}
-              </ListGroup>
-            );
-          return (
-            <View style={{ gap: space.md }}>
-              <KpiGrid>
-                <Kpi label="Bugün sana geçen" icon="today-outline" tone="money" {...diamondsKpi(sum('day'))} />
-                <Kpi label="Bu hafta" icon="calendar-outline" tone="money" {...diamondsKpi(sum('week'))} />
-                <Kpi label="Bu ay" icon="calendar-number-outline" tone="money" {...diamondsKpi(sum('month'))} />
-                <Kpi label="Referans ajans" icon="git-branch-outline" value={`${open.length} / ${d.subagencies.length}`} sub={`${open.reduce((x, s) => x + s.streamers, 0)} yayıncı`} />
-              </KpiGrid>
+        {(d) =>
+          d.subagencies.length === 0 ? (
+            <Empty icon="git-branch-outline" text="Henüz kayıtlı referans ajansın yok. Yönetim kaydettiğinde burada görünür." />
+          ) : (
+            // By name only (owners, 22 Nov and 10 Dec 2026): no code, level, streamers, numbers or panel to open.
+            <ListGroup footer="Referans ajansların yayıncıları ve rakamları gösterilmez.">
               {d.subagencies.map((s) => (
-                <Pressable key={s.id} onPress={() => openOffice(s.id)} accessibilityRole="button" accessibilityLabel={`${s.name} bilgilerini aç`}>
-                  <DepthCard style={st.sub}>
-                    <View style={ns.rowBetween}>
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <Text style={ns.title} numberOfLines={1}>
-                          {s.name}
-                        </Text>
-                        <View style={st.pills}>
-                          <Pill text={STATUS_TEXT[s.status]} tone={statusTone(s.status)} />
-                          {!!s.tierName && <Pill text={s.tierName} tone="money" />}
-                          {s.overtakes && <Pill text="Sizi geçti" tone="money" icon="flash-outline" />}
-                          {d.nearPromotion.includes(s.id) && <Pill text="Yükselmeye yakın" tone="action" icon="trending-up" />}
-                        </View>
-                      </View>
-                      <Ionicons name="chevron-forward" size={20} color={colors.textDim} />
-                    </View>
-                    <View style={st.table}>
-                      <View style={st.tRow}>
-                        <Text style={[st.tHead, st.tFirst]} />
-                        {PERIODS.map(([k, label]) => (
-                          <Text key={k} style={st.tHead} numberOfLines={1} adjustsFontSizeToFit>
-                            {label}
-                          </Text>
-                        ))}
-                      </View>
-                      <View style={st.tRow}>
-                        <Text style={[st.tLabel, st.tFirst]}>Toplam hediye</Text>
-                        {PERIODS.map(([k]) => (
-                          <Text key={k} style={st.tCell} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-                            {fmtD(s.gifts[k])}
-                          </Text>
-                        ))}
-                      </View>
-                      <View style={st.tRow}>
-                        <Text style={[st.tLabel, st.tFirst]}>Sana geçen</Text>
-                        {PERIODS.map(([k]) => (
-                          <Text key={k} style={[st.tCell, st.tMoney]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-                            {fmtD(s.mine[k])}
-                          </Text>
-                        ))}
-                      </View>
-                    </View>
-                    {s.rate !== null && s.parentShare !== null && (
-                      <RateSplit rate={s.rate} parentShare={s.parentShare} poolCap={c.o.poolCap} ownLabel="Referans ajans" parentLabel="Senin payın" note={false} />
-                    )}
-                    <View style={st.grid2}>
-                      <Line label="Yayıncı" value={`${s.active} / ${s.streamers}`} />
-                      <Line label="Puan" value={s.score === null ? '—' : `${fmtScore(s.score)}${s.rank ? ` · ${s.rank}.` : ''}`} />
-                      {s.earned30 !== null && <Line label="Ajansın kazancı (30 gün)" value={`${fmtD(s.earned30)} elmas`} />}
-                      {!!s.owner && <Line label="Yönetici" value={s.owner} />}
-                    </View>
-                    {s.upcoming && (
-                      <Text style={st.foot}>
-                        {fmtDate(s.upcoming.effectiveFrom)} itibarıyla referans ajansın oranı {fmtPct(s.upcoming.rate)} olacak.
-                      </Text>
-                    )}
-                    {s.pendingWith && <Text style={st.foot}>Yönetimin onayını bekliyor.</Text>}
-                  </DepthCard>
-                </Pressable>
+                <ListRow key={s.id} leading={<Ionicons name="git-branch-outline" size={20} color={colors.textDim} />} title={s.name} right={<Pill text={STATUS_TEXT[s.status]} tone={statusTone(s.status)} />} />
               ))}
-              <Text style={st.foot}>
-                Elmas sayıları; gün, hafta (pazartesiden) ve ay Türkiye saatine göre. Referans ajansın oranı performansa göre belirlenir: yüksek performans onun oranını artırır, senin payını azaltır (en az {fmtPct(0.01)}). Toplam havuz {fmtPct(c.o.poolCap)} ile sınırlıdır.
-              </Text>
-            </View>
-          );
-        }}
+            </ListGroup>
+          )
+        }
       </NetState>
     </View>
   );
@@ -766,16 +662,9 @@ function PerformanceTab({ c }: { c: Ctx }) {
           {sub && (
             <Section title="Seviyeler">
               <Panel>
-                <TierLadder tiers={d.tiers} current={c.o.agency.tier} score={d.latest?.score ?? null} poolCap={c.o.poolCap} />
+                <TierLadder tiers={d.tiers} current={c.o.agency.tier} score={d.latest?.score ?? null} />
               </Panel>
             </Section>
-          )}
-          {d.subagencies.length > 0 && (
-            <ListGroup label="Referans ajans sıralaması">
-              {d.subagencies.map((s) => (
-                <ListRow key={s.id} leading={<Text style={st.rank}>{s.rank}</Text>} title={s.name} subtitle={`${s.tierName ?? '—'} · ${CHANGE_TEXT[s.change]} · ${s.active} aktif yayıncı`} value={fmtScore(s.score)} onPress={() => openOffice(s.id)} />
-              ))}
-            </ListGroup>
           )}
           {d.history.length > 0 && (
             <ListGroup label="Geçmiş değerlendirmeler">
@@ -794,7 +683,7 @@ function PerformanceTab({ c }: { c: Ctx }) {
           {d.rateHistory.length > 0 && (
             <ListGroup label="Oran geçmişi" footer="Oran değişiklikleri geriye dönük uygulanmaz; her komisyon kaydı hesaplandığı andaki oranı saklar.">
               {d.rateHistory.map((r, i) => (
-                <ListRow key={i} icon="pricetag-outline" tone="money" title={`${fmtPct(r.rate)}${r.parentFloor !== null ? ` · üst asgari ${fmtPct(r.parentFloor)}` : ''}`} subtitle={`${fmtDate(r.effectiveFrom)} · ${SOURCE_TEXT[r.source] ?? r.source}${r.reason ? ` · ${r.reason}` : ''}`} />
+                <ListRow key={i} icon="pricetag-outline" tone="money" title={fmtPct(r.rate)} subtitle={`${fmtDate(r.effectiveFrom)} · ${SOURCE_TEXT[r.source] ?? r.source}${r.reason ? ` · ${r.reason}` : ''}`} />
               ))}
             </ListGroup>
           )}
@@ -839,7 +728,6 @@ function Earnings({ c }: { c: Ctx }) {
               <Panel>
                 <Line label="Doğrudan" value={`${fmtD(d.totals.direct)} elmas`} />
                 {d.totals.difference !== 0 && <Line label="Referans komisyonu" value={`${fmtD(d.totals.difference)} elmas`} />}
-                {d.totals.transition !== 0 && <Line label="Geçiş" value={`${fmtD(d.totals.transition)} elmas`} />}
                 {!!d.totals.assistant && <Line label="Asistan payı" value={`${fmtD(d.totals.assistant)} elmas`} />}
                 {d.totals.fees !== 0 && <Line label="Transfer ücretleri" value={`${fmtD(d.totals.fees)} elmas`} />}
                 {d.totals.adjustments !== 0 && <Line label="Düzeltmeler" value={`${fmtD(d.totals.adjustments)} elmas`} />}
@@ -855,16 +743,13 @@ function Earnings({ c }: { c: Ctx }) {
 }
 const PAGE = 20;
 
-/** `tree`: false for a referral agency's own people, who see no parent (owners, 25 Nov 2026). */
-function ledgerDetail(r: LedgerRow, tree: boolean) {
+function ledgerDetail(r: LedgerRow) {
   const lines = [
     `İşlem: ${r.txn ?? '—'}`,
     r.incomeType ? `Gelir türü: ${incomeText(r.incomeType)}` : null,
     r.base !== null ? `Matrah: ${fmtD(r.base)} elmas` : null,
     r.totalRate !== null ? `Toplam ajans oranı: ${fmtPct(r.totalRate)} (sınır ${fmtPct(r.poolCap)})` : null,
-    r.subAmount !== null ? `${tree ? 'Referans ajans' : 'Ajans'}: ${fmtPct(r.subRate)} → ${fmtD(r.subAmount)} elmas` : null,
-    r.parentAmount !== null && tree ? `Referans farkı: ${fmtD(r.parentAmount)} elmas` : null,
-    r.transitionAmount ? `Geçiş komisyonu: ${fmtD(r.transitionAmount)} elmas` : null,
+    r.subAmount !== null ? `Ajans: ${fmtPct(r.subRate)} → ${fmtD(r.subAmount)} elmas` : null,
     `Bu kayıt: ${fmtD(r.amount)} elmas (${fmtUsd(usdOf(r.amount))})`,
     `Dönem: ${r.period} · ${r.statusLabel}`,
     r.ruleVersion ? `Kural sürümü: ${r.ruleVersion}` : null,
@@ -1217,17 +1102,7 @@ const st = StyleSheet.create({
   value: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   mono: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt },
   monoSmall: { color: '#fff', fontSize: 15, fontFamily: fonts.displayBold },
-  dot: { position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: colors.card },
-  sub: { padding: space.lg, gap: space.md },
-  grid2: { gap: 4 },
-  table: { gap: 6, padding: space.md, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)' },
-  tRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tFirst: { flex: 1.3, textAlign: 'left' },
-  tHead: { flex: 1, textAlign: 'right', color: colors.textDim, fontSize: 11.5, fontWeight: '700' },
-  tLabel: { color: colors.textDim, fontSize: 12.5 },
-  tCell: { flex: 1, textAlign: 'right', color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  tMoney: { color: semantic.money },
   track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.06)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3, backgroundColor: SERIES.own },
-  rank: { width: 28, textAlign: 'center', color: semantic.action, fontSize: 16, fontFamily: fonts.display },
+  dot: { position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: colors.card },
 });

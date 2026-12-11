@@ -1,10 +1,8 @@
 // Agency state changes shared by the agency panel routes (agency.mjs) and the centre (agency-admin.mjs):
-// approval, status, streamer links, parent changes (independence, change of parent, closing a sub-agency),
-// transfers with their fee rule, and payouts. Each runs inside the caller's transaction, so a transfer either
+// approval, status, streamer links, who referred an agency, streamer transfers with their fee rule, and payouts. Each runs inside the caller's transaction, so a transfer either
 // happens completely or not at all.
 import { HttpError } from './core.mjs';
-import { audit, d4, e4, fmt4, notice, periodOf, rateAt, settingsAt } from './agency-lib.mjs';
-import { applyTier } from './agency-perf.mjs';
+import { audit, d4, e4, fmt4, notice, periodOf, settingsAt } from './agency-lib.mjs';
 import { deviceTakenSql } from './streamer-rule.mjs';
 import { spendDiamonds } from './wallet.mjs';
 import { WOMAN_CODE, WOMAN_WHY, womanSql } from './woman-rule.mjs';
@@ -16,20 +14,14 @@ export async function setStatus(c, a, to, actor, note = '') {
 }
 
 /**
- * Approves an agency: its parent relation starts, a sub-agency gets the first tier's rate (within its parent's
- * rate minus the parent's floor), a BD who brought it becomes its responsible BD.
+ * Approves an agency: its referrer's record starts (the referral reward counts from here), a BD who brought it becomes
+ * its responsible BD. A referrer that is no longer active changes nothing for the agency itself.
  */
 export async function approveAgency(c, a, actor, note = '') {
   if (!['pending', 'draft'].includes(a.status)) throw new HttpError(409, 'Bu başvuru onay beklemiyor');
-  const { values: s } = await settingsAt(c);
-  if (a.parent_id) {
-    const p = await c.query('SELECT status FROM agencies WHERE id = $1', [a.parent_id]);
-    if (p.rows[0]?.status !== 'approved') throw new HttpError(409, 'Üst ajans aktif değil');
-  }
   await c.query("UPDATE agencies SET approved_at = now(), pending_with = NULL WHERE id = $1", [a.id]);
   await setStatus(c, a, 'approved', actor, note);
   await c.query('INSERT INTO agency_parents (agency_id, parent_id, actor_id, reason) VALUES ($1,$2,$3,$4)', [a.id, a.parent_id, actor, 'Onay']);
-  if (a.parent_id) await applyTier(c, a, s.tiers[0].key, new Date(), { source: 'approval', actor, reason: 'Alt ajans onayı: başlangıç kademesi' });
   if (a.acquired_by_bd) await c.query('INSERT INTO bd_assignments (bd_id, agency_id, assigned_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [a.acquired_by_bd, a.id, actor]);
   await notice(c, a.id, 'status', 'Ajansın onaylandı', 'Davet kodunla yayıncı ekleyebilirsin. Komisyon bugünden sonra kazanılan gelire uygulanır.');
   if (a.parent_id) await notice(c, a.parent_id, 'sub', `${a.name} referans ajansın olarak onaylandı`, '');
@@ -49,7 +41,6 @@ export async function submitAgency(c, a, actor) {
 export async function checkCanFoundSub(c, parent, s) {
   if (!s.subagency_policy.enabled) throw new HttpError(403, 'Alt ajans oluşturma şu an kapalı');
   if (parent.status !== 'approved') throw new HttpError(409, 'Ajans aktif değil');
-  if (parent.level >= s.max_levels) throw new HttpError(403, `En fazla ${s.max_levels} ajans katmanı olabilir`);
   if (!parent.can_create_subs) throw new HttpError(403, 'Bu ajansın alt ajans kurma yetkisi yok');
   if (s.subagency_policy.min_active_streamers > 0) {
     const n = await c.query("SELECT count(*)::int AS n FROM agency_streamers WHERE agency_id = $1 AND ended_at IS NULL AND contract = 'approved'", [parent.id]);
@@ -175,60 +166,36 @@ export async function unlinkStreamer(c, streamerId, reason, transferId = null) {
 }
 
 /**
- * Moves an agency under another parent (NULL = independent, a top agency). The old relation is closed, never
- * edited: commissions already computed keep their chain. Independent: the platform's top agency rate. Under a
- * new parent: its current tier's rate there.
+ * Records who referred an agency (NULL = nobody): the centre's correction of that record. The old relation is closed,
+ * never edited: commissions already computed keep their chain. The referral reward counts from the new record. Any
+ * agency may refer any other, but never one that referred it (directly or further up).
  */
-export async function moveParent(c, a, newParentId, actor, reason, transferId = null) {
-  const { values: s } = await settingsAt(c);
+export async function moveParent(c, a, newParentId, actor, reason) {
   if (newParentId === a.id) throw new HttpError(400, 'Ajans kendi altına taşınamaz');
   if (newParentId) {
     const p = await c.query('SELECT * FROM agencies WHERE id = $1 FOR UPDATE', [newParentId]);
     if (!p.rowCount || p.rows[0].status !== 'approved') throw new HttpError(409, 'Hedef üst ajans aktif değil');
-    if (p.rows[0].level + 1 > s.max_levels) throw new HttpError(403, `En fazla ${s.max_levels} ajans katmanı olabilir`);
-    const subs = await c.query("SELECT 1 FROM agencies WHERE parent_id = $1 AND status IN ('draft','pending','approved','suspended')", [a.id]);
-    if (subs.rowCount) throw new HttpError(409, 'Alt ajansları olan bir ajans başka bir ajansın altına taşınamaz');
+    for (let up = p.rows[0].parent_id, i = 0; up && i < 50; i++) {
+      if (up === a.id) throw new HttpError(409, 'Bu ajans seçtiğin ajansı getirmiş; ikisi birbirini getirmiş olamaz');
+      up = (await c.query('SELECT parent_id FROM agencies WHERE id = $1', [up])).rows[0]?.parent_id;
+    }
   }
   const oldParent = a.parent_id;
   await c.query('UPDATE agency_parents SET valid_to = now() WHERE agency_id = $1 AND valid_to IS NULL', [a.id]);
   await c.query('INSERT INTO agency_parents (agency_id, parent_id, actor_id, reason) VALUES ($1,$2,$3,$4)', [a.id, newParentId, actor, String(reason).slice(0, 300)]);
+  // level: 1 = nobody referred it, 2 = referred (the database ties it to parent_id).
   await c.query('UPDATE agencies SET parent_id = $2, level = $3, tier = CASE WHEN $2::uuid IS NULL THEN NULL ELSE tier END WHERE id = $1', [a.id, newParentId, newParentId ? 2 : 1]);
-  const now = new Date();
-  if (!newParentId) {
-    const before = await rateAt(c, a.id, now);
-    const r = await c.query("INSERT INTO agency_rates (agency_id, rate, parent_floor, tier, source, effective_from, reason, set_by) VALUES ($1,$2,0,NULL,'independence',$3,$4,$5) RETURNING id", [a.id, s.top_rate, now, String(reason).slice(0, 300), actor]);
-    await c.query("INSERT INTO agency_tier_history (agency_id, from_tier, to_tier, from_rate, to_rate, effective_from, source, rate_id, actor_id, reason) VALUES ($1,$2,NULL,$3,$4,$5,'independence',$6,$7,$8)", [
-      a.id,
-      a.tier,
-      before?.rate ?? null,
-      s.top_rate,
-      now,
-      r.rows[0].id,
-      actor,
-      String(reason).slice(0, 300),
-    ]);
-    a.parent_id = null;
-    a.level = 1;
-    a.tier = null;
-  } else {
-    a.parent_id = newParentId;
-    a.level = 2;
-    const tier = s.tiers.some((t) => t.key === a.tier) ? a.tier : s.tiers[0].key;
-    await applyTier(c, a, tier, now, { source: 'transfer', actor, reason: String(reason).slice(0, 300) });
-  }
-  if (oldParent) await notice(c, oldParent, 'sub', `${a.name} artık senin referans ajansın değil`, 'Bu ajansın bundan sonraki gelirinden pay almazsın (merkezin tanımladığı geçiş komisyonu hariç). Geçmiş kazançların değişmez.');
+  a.parent_id = newParentId;
+  a.level = newParentId ? 2 : 1;
+  if (oldParent) await notice(c, oldParent, 'sub', `${a.name} artık senin referans ajansın değil`, 'Bu ajans için artık referans ödülü almazsın. Geçmiş kazançların değişmez.');
   if (newParentId) await notice(c, newParentId, 'sub', `${a.name} referans ajansın oldu`, '');
-  await notice(c, a.id, 'parent', newParentId ? 'Referans veren ajansın değişti' : 'Bağımsız ajans oldun', 'Yeni oran bu andan sonra kazanılan gelire uygulanır.');
-  await audit(c, actor, 'agency.parent', 'agency', a.id, { before: { parent: oldParent }, after: { parent: newParentId }, reason, transferId });
+  await audit(c, actor, 'agency.parent', 'agency', a.id, { before: { parent: oldParent }, after: { parent: newParentId }, reason });
 }
 
 // --- Transfers ---------------------------------------------------------------------------------------------
-/** Commission-base diamonds of the last 30 days: a streamer's income, or an agency's own streamers' income. */
-async function last30(c, kind, id) {
-  const r =
-    kind === 'streamer'
-      ? await c.query("SELECT coalesce(sum(diamonds), 0) AS n FROM income_events WHERE streamer_id = $1 AND occurred_at > now() - interval '30 days'", [id])
-      : await c.query("SELECT coalesce(sum(base_diamonds), 0) AS n FROM agency_commissions WHERE reclaimed_at IS NULL AND agency_id = $1 AND occurred_at > now() - interval '30 days'", [id]);
+/** A streamer's commission-base diamonds of the last 30 days. */
+async function last30(c, id) {
+  const r = await c.query("SELECT coalesce(sum(diamonds), 0) AS n FROM income_events WHERE streamer_id = $1 AND occurred_at > now() - interval '30 days'", [id]);
   return Math.max(0, Number(r.rows[0].n));
 }
 
@@ -236,10 +203,10 @@ async function last30(c, kind, id) {
  * The transfer fee by the rule in force: free under the threshold (low performance), otherwise the last 30
  * days' base × the fee rate. Stored with the transfer so the decision shows exactly how it was computed.
  */
-export async function feeRule(c, kind, subjectId, s) {
+export async function feeRule(c, streamerId, s) {
   const tp = s.transfer_policy;
-  const base = await last30(c, kind, subjectId);
-  const rate = kind === 'streamer' ? tp.fee_rate : tp.agency_fee_rate;
+  const base = await last30(c, streamerId);
+  const rate = tp.fee_rate;
   const free = base < tp.free_below_diamonds || tp.fee_payer === 'none';
   const fee = free ? 0 : Math.floor(base * e4(rate)) / 1e4;
   return { base, rate, threshold: tp.free_below_diamonds, fee: d4(fee), payer: tp.fee_payer, account: tp.fee_account, rule: `Son 30 gün matrah × %${rate * 100}; ${tp.free_below_diamonds.toLocaleString('tr-TR')} elmasın altı ücretsiz` };
@@ -270,8 +237,7 @@ export async function approveTransfer(c, t, party, actor, extra = {}) {
   t.approvals[party] = { by: actor, at: new Date().toISOString(), ...extra };
   if (extra.mode) t.mode = extra.mode;
   if (extra.fee !== undefined) t.fee = extra.fee;
-  if (extra.transition !== undefined) t.transition = extra.transition;
-  await c.query('UPDATE agency_transfers SET approvals = $2, mode = $3, fee = $4, transition = $5 WHERE id = $1', [t.id, JSON.stringify(t.approvals), t.mode, t.fee, t.transition ? JSON.stringify(t.transition) : null]);
+  await c.query('UPDATE agency_transfers SET approvals = $2, mode = $3, fee = $4 WHERE id = $1', [t.id, JSON.stringify(t.approvals), t.mode, t.fee]);
   await audit(c, actor, 'transfer.approve', 'transfer', t.id, { after: { party, ...extra } });
   if (t.needs.every((p) => t.approvals[p])) await completeTransfer(c, t, actor);
   return t;
@@ -295,38 +261,6 @@ async function completeTransfer(c, t, actor) {
     case 'streamer_leave':
       await unlinkStreamer(c, t.streamer_id, 'left', t.id);
       break;
-    case 'independence':
-    case 'change_parent': {
-      const a = (await c.query('SELECT * FROM agencies WHERE id = $1 FOR UPDATE', [t.agency_id])).rows[0];
-      await moveParent(c, a, t.kind === 'independence' ? null : t.to_agency_id, actor, t.reason, t.id);
-      const tr = t.transition;
-      if (t.kind === 'independence' && tr && tr.rate > 0) {
-        const starts = new Date();
-        const ends = tr.endsAt ? new Date(tr.endsAt) : new Date(starts.getTime() + tr.days * 86400e3);
-        await c.query(
-          'INSERT INTO agency_transitions (agency_id, old_parent_id, rate, starts_at, ends_at, scope, income_types, transfer_id, reason, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-          [a.id, t.from_agency_id, tr.rate, starts, ends, tr.scope ?? 'existing', tr.incomeTypes ?? [], t.id, 'Bağımsızlaşma geçiş komisyonu', actor],
-        );
-      }
-      break;
-    }
-    case 'sub_close': {
-      const a = (await c.query('SELECT * FROM agencies WHERE id = $1 FOR UPDATE', [t.agency_id])).rows[0];
-      const target = (await c.query('SELECT * FROM agencies WHERE id = $1 FOR UPDATE', [t.to_agency_id])).rows[0];
-      const streamers = await c.query('SELECT streamer_id FROM agency_streamers WHERE agency_id = $1 AND ended_at IS NULL', [a.id]);
-      const { values: s } = await settingsAt(c);
-      // Closed before its streamers move: its owner may stream in it, and linkStreamer refuses the owner of an open
-      // agency, so she moves to the parent like the others only once hers is closed.
-      await c.query('UPDATE agency_parents SET valid_to = now() WHERE agency_id = $1 AND valid_to IS NULL', [a.id]);
-      await setStatus(c, a, 'closed', actor, t.reason);
-      for (const row of streamers.rows) {
-        await unlinkStreamer(c, row.streamer_id, 'agency_closed', t.id);
-        // A man's account is not carried over (streamer_policy.women_only): it only leaves.
-        if ((await streamerState(c, row.streamer_id, s)).eligible) await linkStreamer(c, row.streamer_id, target, 'transfer', actor, t.id);
-      }
-      await notice(c, target.id, 'sub', `${a.name} kapandı`, `${streamers.rowCount} yayıncı sana taşındı.`);
-      break;
-    }
     default:
       throw new HttpError(400, 'Bilinmeyen transfer');
   }

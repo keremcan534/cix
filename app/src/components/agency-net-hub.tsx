@@ -116,10 +116,7 @@ function HubBody({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload: ()
                     {a.name}
                   </Text>
                   <View style={st.pills}>
-                    {/* A referral agency's own people never read "referans ajans" (owners, 25 Nov 2026). */}
-                    {a.level <= 1 && <Pill text={LEVEL_TEXT(a.level)} tone="action" />}
                     <Pill text={STATUS_TEXT[a.status]} tone={statusTone(a.status)} />
-                    {!!a.tierName && a.level > 1 && <Pill text={a.tierName} tone="money" />}
                   </View>
                   <Text style={ns.dim}>
                     Kod {a.code}
@@ -288,7 +285,7 @@ export function TransferCard({ t }: { t: Transfer }) {
       {!!(t.streamer?.name ?? t.agency?.name) && <Text style={[ns.title, { fontSize: 14 }]}>{t.streamer?.name ?? t.agency?.name}</Text>}
       <Text style={ns.dim}>
         {t.from?.name ?? (t.kind === 'streamer_move' ? 'Merkez hesabı' : '—')}
-        {t.to ? ` → ${t.to.name ?? '—'}` : t.kind === 'independence' ? ' → bağımsız ajans' : t.kind === 'streamer_leave' ? ' → ajanssız' : ''}
+        {t.to ? ` → ${t.to.name ?? '—'}` : t.kind === 'streamer_leave' ? ' → ajanssız' : ''}
       </Text>
       <View style={st.pills}>
         {t.needs.map((p) => (
@@ -481,14 +478,14 @@ function Apply({ demo, reload }: { demo: boolean; reload: () => void }) {
           expectedStreamers: Number.parseInt(f.expected, 10) || undefined,
           description: f.description.trim() || undefined,
         }),
-      f.parentCode ? 'Referans ajans başvurun referans veren ajansa ve merkeze iletildi.' : 'Başvurun merkeze iletildi. Sonuç bildirim olarak gelecek.',
+      'Başvurun merkeze iletildi. Sonuç bildirim olarak gelecek.',
       reload,
     );
   };
   return (
     <Panel>
       <Text style={ns.title}>Ajans başvurusu</Text>
-      <Text style={ns.dim}>Bir referans veren ajansın altında kurmak için onun kodunu yaz; boş bırakırsan doğrudan merkeze bağlı ajans başvurusu olur. Onay politikası merkez kurallarındadır.</Text>
+      <Text style={ns.dim}>Seni bir ajans getirdiyse kodunu yaz; o ajans yalnız adını görür, sana karışamaz. Yoksa boş bırak.</Text>
       <Field label="Ajans adı" value={f.name} onChange={set('name')} placeholder="En az 2 karakter" />
       <Field label="Referans ajans kodu (isteğe bağlı)" value={f.parentCode} onChange={(v) => set('parentCode')(v.toUpperCase())} placeholder="Örn. MVD4K2" />
       <Field label="Bölge" value={f.region} onChange={set('region')} placeholder="Şehir" />

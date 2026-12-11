@@ -14,8 +14,6 @@ import { weekBounds, weekStartOf } from './host-bonus-rules.mjs';
 
 /** 1 USD = ? 💎 now (Canlı ayarlar › diamonds_per_usd; owners, 24 Nov 2026: 1.000). */
 export const diamondsPerUsd = () => live().diamondsPerUsd;
-/** The first release runs two agency levels (top, sub). The data model allows more; settings can't exceed this. */
-export const MAX_LEVELS_V1 = 2;
 // 'message' and 'call': 1v1 paid messages and call or match minutes (one-on-one.mjs).
 export const INCOME_TYPES = ['gift', 'lucky_gift', 'campaign', 'bonus', 'task_reward', 'refund', 'other', 'message', 'call'];
 export const CRITERIA = ['volume', 'active', 'average', 'growth', 'retention', 'acquisition', 'operations', 'reliability'];
@@ -26,8 +24,6 @@ export const AGENCY_PERMS = {
   'streamers.invite': 'Yayıncı daveti gönderme',
   'streamers.approve': 'Yayıncı başvurusu onaylama',
   'subagencies.view': 'Alt ajansları görüntüleme',
-  'subagencies.manage': 'Alt ajans başvurusu yönetme',
-  'subagencies.earnings': 'Alt ajans kazançlarını görüntüleme',
   'reports.performance': 'Performans raporlarını görüntüleme',
   'reports.commission': 'Komisyon raporlarını görüntüleme',
   'reports.export': 'Finansal raporları dışa aktarma',
@@ -54,14 +50,13 @@ export const PLATFORM_PERMS = {
   'bd.reports': 'BD: büyüme ve BD komisyon raporu',
 };
 /** What anyone allowed to look at an agency (centre viewers) may see; never write actions. */
-const VIEW_PERMS = ['streamers.view', 'subagencies.view', 'subagencies.earnings', 'reports.performance', 'reports.commission'];
+const VIEW_PERMS = ['streamers.view', 'subagencies.view', 'reports.performance', 'reports.commission'];
 const BD_VIEW_PERMS = ['streamers.view', 'subagencies.view', 'reports.performance'];
 
 // --- Settings ------------------------------------------------------------------------------------------------
 export const DEFAULTS = {
   pool_cap: 0.4,
   top_rate: 0.4,
-  max_levels: 2,
   subagency_policy: { enabled: true, approval: 'center', min_active_streamers: 0 },
   join_policy: { requires_approval: true },
   // Who may be a streamer and how they move (docs/AJANS_HIYERARSI.md, "Yayıncı kuralları"): only women's accounts
@@ -77,7 +72,7 @@ export const DEFAULTS = {
   payout_policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: true, bank_sale: true },
   // enabled (owners, 10 Dec 2026): off by default, a streamer moves to another agency only through Destek and the centre
   // (the transfer route answers 409); leaving goes through leave_policy instead.
-  transfer_policy: { enabled: false, decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'from_agency', agency_fee_rate: 0.1, owner_choice: true },
+  transfer_policy: { enabled: false, decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'from_agency', owner_choice: true },
   // Ajanstan ayrılma: a streamer asks to leave; at most one request per cooldown_hours, the agency has decision_days to answer.
   leave_policy: { enabled: false, cooldown_hours: 48, decision_days: 7 },
   performance: { window_months: 3, cadence: 'month', promotion_min_periods: 2, demotion_min_periods: 2, max_step: 1, min_active_streamers: 3, active_days: 30, require_verified: false, decline_drop: 15, effective: 'next_period' },
@@ -89,14 +84,9 @@ export const DEFAULTS = {
     { key: 'overtook', name: 'Üst ajansı geçmiş', min_score: 60, sub_rate: 0.38, min_active: 5, overtake: true },
     { key: 'elite', name: 'Çok yüksek performans', min_score: 80, sub_rate: 0.39, min_active: 10, overtake: true },
   ],
-  parent_min_rate: 0.01,
-  parent_zero: { enabled: false, tier: 'elite' },
-  parent_sees_sub_earnings: true,
-  // Referans ajans gizliliği (owners, 22 Nov 2026): off, an agency's own people see only their sub-agencies' names,
-  // never their streamers, counts, earnings or scores (subsHidden); the centre and its BD always see them.
-  parent_sees_subs: false,
   // BD komisyonu (owners, 25 Nov 2026): a BD brings agencies in and supports them, and gets 5% of those agencies' total
-  // commission only ('pool'), never of their streamers' diamonds; the platform pays it (the agencies keep theirs).
+  // commission only ('pool'), never of their streamers' diamonds; the platform pays it (the agencies keep theirs). Only
+  // the agencies assigned to them (owners, 10 Dec 2026): an agency one of those referred is not theirs.
   bd_policy: { rate: 0.05, basis: 'pool' },
   suspension_policy: { reliability_below: 40, inactive_days: 90 },
   // Ajans asistanı (docs/AJANS_ASISTANI.md): how many assistants an agency may have at once.
@@ -104,7 +94,8 @@ export const DEFAULTS = {
   // Ajans seviyeleri (owners, 24 Nov 2026; agency-level-rules.mjs, agency-levels.mjs): the commission by the week's
   // level. They replace the pool, the tiers, the performance engine and the parent's difference (calcEvent).
   weekly_levels: WEEKLY_LEVELS_DEFAULT,
-  // Referans ajans (owners, 25 Nov 2026; agency-levels.mjs payReferral): the parent gets nothing for the week the
+  // Referans ajans (owners, 25 Nov 2026; agency-levels.mjs payReferral) is the only tie between two agencies (owners,
+  // 10 Dec 2026): the referrer (parent_id) sees the names of those it brought, nothing inside them. It gets nothing for the week the
   // referral agency joined it (free_weeks), then `pct` of the referral agency's whole commission for each of the next
   // `weeks` weeks, paid when each week closes and on top: the referral agency keeps all of its own. Nothing after.
   referral_policy: { pct: 0.05, free_weeks: 1, weeks: 4 },
@@ -131,8 +122,6 @@ export function validateSetting(key, value, cur) {
       return rate4(value, 1, 'Toplam ajans komisyon sınırı');
     case 'top_rate':
       return rate4(value, cur.pool_cap, 'Üst ajans oranı (havuz sınırını aşamaz)');
-    case 'max_levels':
-      return whole(value, 1, MAX_LEVELS_V1, 'Ajans katmanı');
     case 'subagency_policy': {
       const v = { ...cur.subagency_policy, ...obj(value, key) };
       return { enabled: bool(v.enabled, 'Alt ajans oluşturma'), approval: oneOf(v.approval, ['center', 'auto'], 'Onay politikası'), min_active_streamers: whole(v.min_active_streamers, 0, 100000, 'Asgari aktif yayıncı') };
@@ -171,7 +160,6 @@ export function validateSetting(key, value, cur) {
         fee_rate: rate4(v.fee_rate, 1, 'Transfer ücreti oranı'),
         fee_payer: oneOf(v.fee_payer, ['to_agency', 'streamer', 'none'], 'Ücreti ödeyen'),
         fee_account: oneOf(v.fee_account, ['platform', 'from_agency'], 'Ücretin aktarıldığı hesap'),
-        agency_fee_rate: rate4(v.agency_fee_rate, 1, 'Ajans transfer ücreti oranı'),
         owner_choice: bool(v.owner_choice, 'Ajans sahibi ücretsiz bırakabilir'),
       };
     }
@@ -225,17 +213,6 @@ export function validateSetting(key, value, cur) {
       for (let i = 1; i < out.length; i++) if (out[i].sub_rate < out[i - 1].sub_rate) bad('Üst kademenin payı alttakinden düşük olamaz');
       return out;
     }
-    case 'parent_min_rate':
-      return rate4(value, cur.pool_cap, 'Üst ajansın asgari payı');
-    case 'parent_zero': {
-      const v = { ...cur.parent_zero, ...obj(value, key) };
-      if (!cur.tiers.some((t) => t.key === v.tier)) bad('Kademe bulunamadı');
-      return { enabled: bool(v.enabled, 'Üst ajans payını sıfırlama'), tier: v.tier };
-    }
-    case 'parent_sees_sub_earnings':
-      return bool(value, 'Üst ajans alt ajans kazancını görür');
-    case 'parent_sees_subs':
-      return bool(value, 'Üst ajans referans ajanslarının yayıncılarını ve rakamlarını görür');
     case 'bd_policy': {
       const v = { ...cur.bd_policy, ...obj(value, key) };
       return { rate: rate4(v.rate, 1, 'BD oranı'), basis: oneOf(v.basis, ['base', 'pool', 'base_plus_pool'], 'BD matrahı') };
@@ -397,7 +374,7 @@ export async function notice(c, agencyId, kind, title, body = '') {
 /**
  * What `u` may do: { admin, platform: Set, agency: Map<agencyId, Set>, bd: Set<agencyId> }. Admin accounts
  * (users.role = admin) hold every platform permission. Agency owners hold every agency permission on their
- * own agency; staff hold role + extra − denied. A BD sees the agencies assigned to them and their subs.
+ * own agency; staff hold role + extra − denied. A BD sees the agencies assigned to them.
  */
 export async function accessOf(c, u) {
   const admin = u.role === 'admin';
@@ -420,8 +397,7 @@ export async function accessOf(c, u) {
   const bd = new Set();
   if (platform.has('bd.assigned') || platform.has('bd.reports')) {
     const r = await c.query(
-      `SELECT a.id FROM bd_assignments b JOIN agencies a ON a.id = b.agency_id OR a.parent_id = b.agency_id
-        WHERE b.bd_id = $1 AND b.ended_at IS NULL`,
+      'SELECT agency_id AS id FROM bd_assignments WHERE bd_id = $1 AND ended_at IS NULL',
       [u.id],
     );
     r.rows.forEach((x) => bd.add(x.id));
@@ -429,38 +405,19 @@ export async function accessOf(c, u) {
   return { user: u, admin, platform, agency, bd, owned: new Set(owned.rows.map((x) => x.id)) };
 }
 
-/** Agency permissions `acc` holds on `agency` (a row with id, parent_id). */
-export function permsOn(acc, agency, settings) {
+/** Agency permissions `acc` holds on `agency`: its own people's, plus viewing for the centre and the agency's BD. A
+ * referrer holds nothing on an agency it brought (owners, 10 Dec 2026). */
+export function permsOn(acc, agency) {
   const out = new Set(acc.agency.get(agency.id) ?? []);
-  // A parent agency looks into its sub-agencies (never acts in them); earnings only if the setting allows.
-  // Only with parent_sees_subs on (subsHidden): by default a parent agency sees nothing inside its sub-agencies.
-  const p = agency.parent_id && settings.parent_sees_subs && acc.agency.get(agency.parent_id);
-  if (p && p.has('subagencies.view')) {
-    out.add('subagencies.view');
-    if (p.has('streamers.view')) out.add('streamers.view');
-    if (p.has('reports.performance')) out.add('reports.performance');
-    if (p.has('subagencies.earnings') && settings.parent_sees_sub_earnings) out.add('reports.commission');
-  }
   if (acc.admin || acc.platform.has('agencies.view')) VIEW_PERMS.forEach((x) => out.add(x));
   else if (acc.bd.has(agency.id) && acc.platform.has('bd.assigned')) BD_VIEW_PERMS.forEach((x) => out.add(x));
   return out;
 }
 
-/**
- * Referans ajans gizliliği (owners, 22 Nov 2026): true when `acc` looks at `agency` as one of its own people (its
- * owner or staff) and parent_sees_subs is off, so its sub-agencies show by name only: no streamers, counts,
- * earnings or scores. The centre (agencies.view) and the agency's BD always see them.
- */
-export function subsHidden(acc, agency, settings) {
-  if (settings.parent_sees_subs) return false;
-  return !(acc.admin || acc.platform.has('agencies.view') || (acc.bd.has(agency.id) && acc.platform.has('bd.assigned')));
-}
-
-/** How `acc` relates to `agency`, for the panel: owner, staff, parent, center, bd or null. */
+/** How `acc` relates to `agency`, for the panel: owner, staff, center, bd or null. */
 export function viewerOf(acc, agency) {
   if (acc.owned.has(agency.id)) return 'owner';
   if (acc.agency.has(agency.id)) return 'staff';
-  if (agency.parent_id && acc.agency.has(agency.parent_id)) return 'parent';
   if (acc.admin || acc.platform.has('agencies.view')) return 'center';
   if (acc.bd.has(agency.id)) return 'bd';
   return null;
@@ -486,8 +443,8 @@ export async function needPlatform(c, acc, perm, target = '') {
 }
 
 /** Refuses (403) unless the agency permission is held on `agency`; the refusal is audited. */
-export async function needAgency(c, acc, perm, agency, settings) {
-  if (permsOn(acc, agency, settings).has(perm)) return;
+export async function needAgency(c, acc, perm, agency) {
+  if (permsOn(acc, agency).has(perm)) return;
   throw await refusal(c, acc.user.id, perm, 'agency', agency.id, 'Bu ajans için yetkin yok');
 }
 
@@ -519,16 +476,6 @@ export async function rateAt(c, agencyId, t) {
   let r = await c.query('SELECT * FROM agency_rates WHERE agency_id = $1 AND effective_from <= $2 ORDER BY effective_from DESC, id DESC LIMIT 1', [agencyId, t]);
   if (!r.rowCount) r = await c.query('SELECT * FROM agency_rates WHERE agency_id = $1 ORDER BY effective_from, id LIMIT 1', [agencyId]);
   return r.rows[0] ?? null;
-}
-
-/** The parent's guaranteed minimum share under a tier: 0 if the setting turns it off at that tier or above. */
-export function parentFloor(s, tierKey) {
-  if (s.parent_zero.enabled) {
-    const zi = s.tiers.findIndex((t) => t.key === s.parent_zero.tier);
-    const ti = s.tiers.findIndex((t) => t.key === tierKey);
-    if (zi >= 0 && ti >= zi) return 0;
-  }
-  return s.parent_min_rate;
 }
 
 /**
@@ -617,27 +564,7 @@ export async function calcEvent(c, eventId, { nowait = false } = {}) {
   const shares = [{ agency: chain[0], kind: 'direct', rate: ownRate, amount: base * ownRate }];
   const penalty = 0;
 
-  // Transition commission: a former parent keeps a share of an independent agency's own streamers for a set time.
-  let transition = null;
-  if (tree.length === 1) {
-    const tr = await c.query(
-      `SELECT * FROM agency_transitions WHERE agency_id = $1 AND starts_at <= $2 AND ends_at > $2
-          AND (scope = 'all' OR $3::timestamptz <= starts_at) AND (cardinality(income_types) = 0 OR $4 = ANY(income_types))
-        ORDER BY id DESC LIMIT 1`,
-      [chain[0], t, link.rows[0].joined_at, ev.source_type],
-    );
-    if (tr.rowCount) {
-      const r = Math.min(e4(tr.rows[0].rate), shares[0].rate);
-      if (r > 0) {
-        transition = { row: tr.rows[0], rate: r };
-        shares[0].amount -= base * r;
-        shares[0].rate -= r;
-        shares.push({ agency: tr.rows[0].old_parent_id, kind: 'transition', rate: r, amount: base * r });
-      }
-    }
-  }
-
-  // Agency assistant: the share of the streamer's own agency (after a transition share) splits with the assistant
+  // Agency assistant: the share of the streamer's own agency splits with the assistant
   // who brought the streamer, at the assistant's share in force then. Rounded toward zero in 1/10,000 diamond, so
   // the owner keeps the fraction and a refund takes back exactly what the gift gave.
   let split = null;
@@ -650,7 +577,7 @@ export async function calcEvent(c, eventId, { nowait = false } = {}) {
   const total = base * (eff[n - 1] - penalty);
   let period = periodOf(t, s.commission_period);
   if (await isClosed(c, period)) period = periodOf(new Date(), s.commission_period);
-  const version = `lv#${ids.weekly_levels ?? 0}${levelWeek ? `|w${levelWeek}` : ''}${transition ? `|t#${transition.row.id}` : ''}`;
+  const version = `lv#${ids.weekly_levels ?? 0}${levelWeek ? `|w${levelWeek}` : ''}`;
   const parentAmount = shares.filter((x) => x.kind === 'difference').reduce((a, x) => a + x.amount, 0);
   const ins = await c.query(
     `INSERT INTO agency_commissions (income_event_id, txn, streamer_id, agency_id, parent_agency_id, top_agency_id, chain, base_diamonds, income_type,
@@ -672,10 +599,10 @@ export async function calcEvent(c, eventId, { nowait = false } = {}) {
       fmt4(eff[n - 1] - penalty),
       fmt4(shares[0].rate),
       fmt4(eff[n - 1] - eff[0]),
-      fmt4(transition?.rate ?? 0),
+      fmt4(0),
       fmt4(shares[0].amount),
       fmt4(parentAmount),
-      fmt4(transition ? base * transition.rate : 0),
+      fmt4(0),
       fmt4(total),
       period,
       version,
@@ -692,11 +619,11 @@ export async function calcEvent(c, eventId, { nowait = false } = {}) {
     await c.query('INSERT INTO agency_ledger (agency_id, kind, amount, rate, commission_id, period) VALUES ($1,$2,$3,$4,$5,$6)', [sh.agency, sh.kind, fmt4(sh.amount), fmt4(sh.rate), com.id, period]);
   }
   if (split) await bookAssistantShare(c, { commissionId: com.id, agencyId: chain[0], streamerId: ev.streamer_id, period, a: split, nowait });
-  // BD: the agency's responsible BD then (the streamer's agency first, else the closest ancestor). A separate
-  // item paid by the platform; the agency shares above are untouched.
-  const bd = await c.query('SELECT bd_id, agency_id FROM bd_assignments WHERE agency_id = ANY($1) AND assigned_at <= $2 AND (ended_at IS NULL OR ended_at > $2)', [tree, t]);
+  // BD: the streamer's agency's own BD then (the staff member who brought it), never another agency's (owners,
+  // 10 Dec 2026). A separate item paid by the platform; the agency's share is untouched.
+  const bd = await c.query('SELECT bd_id, agency_id FROM bd_assignments WHERE agency_id = $1 AND assigned_at <= $2 AND (ended_at IS NULL OR ended_at > $2)', [chain[0], t]);
   if (bd.rowCount && s.bd_policy.rate > 0) {
-    const pick = bd.rows.sort((a, b) => tree.indexOf(a.agency_id) - tree.indexOf(b.agency_id))[0];
+    const pick = bd.rows[0];
     const basis = s.bd_policy.basis === 'base' ? base * 1e4 : s.bd_policy.basis === 'pool' ? total : base * 1e4 + total;
     const amount = Math.round((basis * e4(s.bd_policy.rate)) / 1e4);
     if (amount !== 0)
@@ -993,10 +920,10 @@ export async function rateViews(c, agencies, s) {
   return new Map(agencies.map((a) => [a.id, rateOf(levelNow(a, nums.get(a.id), lv), lv)]));
 }
 
-/** The rate a sub-agency gets in a tier, within the pool and its parent's current rate minus the floor. */
+/** The rate a sub-agency gets in a tier of the retired performance engine, within the pool. */
 export async function tierRate(c, parentId, tierKey, s) {
   const tier = s.tiers.find((t) => t.key === tierKey) ?? s.tiers[0];
-  const floor = parentFloor(s, tier.key);
+  const floor = 0;
   // The parent's rate as it applies now (a sub of a sub would be capped by its own parent: not in v1).
   const parentRate = parentId ? topRate(await rateAt(c, parentId, new Date()), s) : e4(s.pool_cap);
   return { rate: Math.max(0, Math.min(e4(tier.sub_rate), parentRate - e4(floor))) / 1e4, floor, tier };
