@@ -36,6 +36,7 @@ describe('Yayıncı kuralları', () => {
   test('hazırlık: iki ajans', async () => {
     admin = await account('Merkez', null);
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+    await admin.post('/api/admin/agency/settings', { key: 'transfer_policy', value: { enabled: true }, reason: 'Test ayarı' }); // transfer is closed by default (agency-leave.test.mjs)
     const [ox, oy] = await Promise.all([account('X Sahip', null), account('Y Sahip', null)]);
     X = ok(await admin.post('/api/admin/agency/create', { name: 'Ege Ajans', owner: ox.id })).agency;
     Y = ok(await admin.post('/api/admin/agency/create', { name: 'Marmara Ajans', owner: oy.id })).agency;

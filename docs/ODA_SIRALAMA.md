@@ -68,7 +68,7 @@ Canlı ayarlar › **Oda sıralaması** grubunda bütün sayılar kod değişikl
 Panelde **Oda sıralaması** sayfası:
 - Her açık odanın toplam puanı ve altı kriterin ayrı ayrı puanı, kaç kişi, kaç AFK, ortalama kalma süresi görünür.
 - **Şimdi hesapla** düğmesi puanı bir dakika beklemeden yeniden hesaplar.
-- **Sabitle:** oda sahibinin 12 haneli ID'si, sıra (1 en üst), isteğe bağlı bitiş zamanı ve not. Sabitleme oda sahibine
+- **Sabitle:** oda sahibinin 8 haneli ID'si, sıra (1 en üst), isteğe bağlı bitiş zamanı ve not. Sabitleme oda sahibine
   bağlıdır; oda kapanıp yeniden açılsa da sabit kalır. Bitiş zamanı geçince kendiliğinden düşer.
 - **Kaldır:** sabitlemeyi kaldırır.
 

@@ -32,7 +32,7 @@
 // Faz 2 (relationship-xp.mjs): my relationship carries its heart (Kalp Seviyesi, İDP, progress), today's İDP by
 // source, the latest points, the rights it has and the next level's, and a level-up this phone hasn't played.
 //
-// People leave the server by their 12-digit number (publicNo) in the panel's lists; the app gets the ids it uses.
+// People leave the server by their 8-digit number (publicNo) in the panel's lists; the app gets the ids it uses.
 import { HttpError, auth, blockedBetween, clientIp, db, int, limit, publicNoOf, readJson, text, tx, userId } from './core.mjs';
 import { line } from './live-line.mjs';
 import { giftNameOf, proposalGifts } from './custom-gifts.mjs';
@@ -292,7 +292,7 @@ async function admin(req) {
 }
 
 const ADMIN_PAGE = 50;
-/** A 12-digit number (or a part of a name) a staff member searches by; '' for all. */
+/** A 8-digit number (or a part of a name) a staff member searches by; '' for all. */
 const searchOf = (v) => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
 
 // --- Çift Sıralaması (Faz 3; relationship-ranks.mjs) ---------------------------------------------------------------
@@ -654,7 +654,7 @@ export const relationshipRoutes = {
     else if (status === 'ended') where.push(`x.status = 'ended'`);
     if (q) {
       vals.push(q);
-      where.push(/^\d{4,12}$/.test(q) ? `($1 IN (ua.public_no::text, ub.public_no::text))` : `(ua.name ILIKE '%' || $1 || '%' OR ub.name ILIKE '%' || $1 || '%')`);
+      where.push(/^\d{4,8}$/.test(q) ? `($1 IN (ua.public_no::text, ub.public_no::text))` : `(ua.name ILIKE '%' || $1 || '%' OR ub.name ILIKE '%' || $1 || '%')`);
     }
     vals.push(offset);
     const r = await db.query(

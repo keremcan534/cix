@@ -1,8 +1,9 @@
-// Everyone's own number (users.public_no, 082; docs/KIMLIK_NUMARASI.md): the 12-digit ID a profile shows, given by the
-// server and never changed, and a room's ID, which is its owner's. Anyone can be found by it, so nobody needs the
+// Everyone's own number (users.public_no, 082, 8 digits since 238; docs/KIMLIK_NUMARASI.md): the ID a profile shows,
+// given by the server and never changed, and a room's ID, which is its owner's. Anyone can be found by it, so nobody needs the
 // account's uuid ("Sunucu hesabı"): the app's search, an agency invite by ID, the PK room search and staff searches
 // (admin.mjs, the panel). What older apps show is found too: a special ID someone has (the shop's "ID 777") and an
-// open room's old 8-digit ID (rooms.mjs roomCode, a hash of that room's own id, new every time it opens).
+// open room's old 8-digit ID (rooms.mjs roomCode, a hash of that room's own id, new every time it opens): someone's own
+// number comes first, as it has 8 digits too.
 //
 //   GET /api/lookup?no=<digits> → { user: { id, name, avatarUrl, publicNo }, room: { id, title, code } | null }
 //        404 when nobody has it or they blocked me; 30 a minute.
@@ -11,20 +12,23 @@
 import { HttpError, auth, db, limit, publicNoOf } from './core.mjs';
 import { roomCode } from './rooms.mjs';
 
-/** A number as a person types or pastes it: digits, spaces and dashes ("1005 7925 9012", "ID 777"). */
+/** A number as a person types or pastes it: digits, spaces and dashes ("1010 0042", "ID 777"). */
 const digitsOf = (v) => (typeof v === 'string' ? v.replace(/^\s*ID\s*/i, '').replace(/[\s-]/g, '') : '');
 
 /**
- * The account (not deleted) a number names: its own 12-digit number, a special ID someone has now (one owner each,
- * economy.mjs), or an open room's old 8-digit ID (its owner). null when it names nobody. Staff searches reach further:
+ * The account (not deleted) a number names: its own 8-digit number, a special ID someone has now (one owner each,
+ * economy.mjs), or an open room's old 8-digit ID (its owner), in that order. null when it names nobody. Staff searches reach further:
  * `anyRoom`, a room closed since (the latest with that ID: a report from an older app names it); `deleted`, a deleted
  * account (its sanctions and devices stay).
  */
 export async function whoIs(no, q = db, { anyRoom = false, deleted = false } = {}) {
   const s = digitsOf(no);
-  if (!/^\d{1,12}$/.test(s)) return null;
+  if (!/^\d{1,8}$/.test(s)) return null;
   const alive = deleted ? '' : ' AND deleted_at IS NULL';
-  if (s.length === 12) return (await q.query(`SELECT * FROM users WHERE public_no = $1${alive}`, [s])).rows[0] ?? null;
+  if (s.length === 8) {
+    const own = (await q.query(`SELECT * FROM users WHERE public_no = $1${alive}`, [s])).rows[0];
+    if (own) return own;
+  }
   const special = await q.query(
     `SELECT u.* FROM entitlements e JOIN users u ON u.id = e.user_id
       WHERE e.kind = 'specialId' AND e.sku = $1 AND e.revoked_at IS NULL AND e.starts_at <= now() AND (e.ends_at IS NULL OR e.ends_at > now())
@@ -44,7 +48,7 @@ export async function whoIs(no, q = db, { anyRoom = false, deleted = false } = {
 
 // The open rooms' old 8-digit IDs: code → ids of the open rooms with it. Rooms stay open while they rest, so an 8-digit
 // search read and hashed every room anyone ever opened, on each search, and the app's search and the PK room search ask
-// as a person types: a 12-digit number passes through 8 digits too (load audit, Dec 2026). Now the open rooms are read
+// as a person types (load audit, Dec 2026). Now the open rooms are read
 // whole at most every CODES_MS, and a search reads only the rooms opened since, by the index of awake rooms (193
 // rooms_awake). A new room is in that index until it rests, and it rests a minute after it opens at the earliest
 // (room_staff_away_minutes is at least 1), longer than CODES_MS plus the 15 seconds before the read that a room's

@@ -15,11 +15,11 @@ describe('Ajans ofisi kuralları', () => {
     assert.doesNotMatch(office, /<InviteSheet/);
     assert.match(office, /Yayıncılar ajansına kodunla ya da davet bağlantınla katılır\./);
   });
-  test('referans ajanslar gizliyken yalnız adlar', () => {
+  test('referans ajanslar: yalnız ad ve durum', () => {
     // Yayıncılar lists only the agency's own streamers (owners, 26 Nov 2026).
     assert.match(office, /const scope = 'direct' as const;/);
-    assert.match(office, /if \(\(d as \{ hidden\?: boolean \}\)\.hidden\)/);
-    assert.match(office, /Referans ajansların yayıncıları ve rakamları referans veren ajansa gösterilmez\./);
-    assert.match(office, /o\.subsHidden \? undefined : `\$\{o\.counts\.sub_streamers\} yayıncı`/);
+    assert.match(office, /Referans ajansların yayıncıları ve rakamları gösterilmez\./);
+    // No figure, code or panel of a referred agency (owners, 10 Dec 2026).
+    assert.doesNotMatch(office, /sub_streamers|\.gifts\[|openOffice\(/);
   });
 });

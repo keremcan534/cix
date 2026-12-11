@@ -387,7 +387,7 @@ const JS_WORDS = {
 };
 
 const word = (lang, key, vars = {}) => String(T[lang][key] ?? T.tr[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => (vars[k] === undefined ? '' : String(vars[k])));
-const groupId = (no) => (no && /^\d{12}$/.test(no) ? no.replace(/(\d{4})(?=\d)/g, '$1 ') : (no ?? ''));
+const groupId = (no) => (no && /^\d{8}$/.test(no) ? no.replace(/(\d{4})(?=\d)/g, '$1 ') : (no ?? ''));
 const dateText = (d, lang) => (d ? new Date(d).toLocaleString(lang === 'en' ? 'en-GB' : 'tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
 // --- Request context -----------------------------------------------------------------------------------------

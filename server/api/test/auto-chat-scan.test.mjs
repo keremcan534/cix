@@ -30,8 +30,8 @@ async function load() {
 async function people(n, { gender = 'Erkek', days = 1, seenMin = 5 } = {}) {
   const r = await q(
     `WITH u AS (
-       INSERT INTO users (name, public_no, gender, created_at)
-       SELECT 'Tarama ' || g, 100000000000 + 7919 * ((SELECT coalesce(max((public_no - 100000000000) / 7919), 0) FROM users) + g), $1,
+       INSERT INTO users (name, gender, created_at)
+       SELECT 'Tarama ' || g, $1,
               now() - make_interval(days => $2) - make_interval(secs => g)
          FROM generate_series(1, $3) g
        RETURNING id, created_at),

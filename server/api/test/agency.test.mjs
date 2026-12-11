@@ -66,6 +66,7 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
     );
     [tA, sA, sB, sC, s2A] = await Promise.all(['Yayıncı tA', 'Yayıncı sA', 'Yayıncı sB', 'Yayıncı sC1', 'Yayıncı s2A'].map(account));
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+    await setting('transfer_policy', { enabled: true }); // closed by default (agency-leave.test.mjs)
     // Only women's accounts may be streamers (streamer_policy.women_only); the rules themselves: streamer-policy.test.mjs.
     await q("UPDATE users SET gender = 'Kadın' WHERE id = ANY($1::uuid[])", [[tA, sA, sB, sC, s2A, outsider].map((x) => x.id)]);
     roles = Object.fromEntries(ok(await admin.get('/api/agency/roles')).roles.map((r) => [r.name, r.id]));
@@ -73,8 +74,6 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
     // The rules the tests rely on, set through the centre's settings (each change is kept with a reason).
     await setting('weekly_levels', LEVELS());
     await setting('payout_policy', { min_diamonds: 1000 });
-    // These tests follow a parent into its sub-agencies; by default it sees them by name only (agency-subs-hidden.test.mjs).
-    await setting('parent_sees_subs', true);
   });
 
   test('[Ş1-1] merkez üst ajans oluşturur; yetkisiz kişi oluşturamaz ve reddi denetime yazılır', async () => {
@@ -108,10 +107,7 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
     const pend = ok(await admin.get('/api/admin/agency/list?status=pending')).agencies;
     assert.ok(pend.some((a) => a.id === S.id && a.pendingWith === 'center'));
     assert.equal(ok(await admin.post('/api/admin/agency/decide', { id: S.id, approve: true, note: 'Belgeler tamam' })).status, 'approved');
-    const rate = await q('SELECT * FROM agency_rates WHERE agency_id = $1', [S.id]);
-    assert.equal(rate.length, 1);
-    assert.equal(num(rate[0].rate), 0.25, 'başlangıç kademesi oranı');
-    assert.equal(num(rate[0].parent_floor), 0.01);
+    assert.equal((await q('SELECT * FROM agency_rates WHERE agency_id = $1', [S.id])).length, 0, 'ayrı oran yazılmaz: haftalık seviye her ajansta aynı');
     const hist = await q('SELECT to_status FROM agency_status_history WHERE agency_id = $1 ORDER BY id', [S.id]);
     assert.deepEqual(hist.map((x) => x.to_status), ['draft', 'pending', 'approved']);
 
@@ -119,8 +115,8 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
     S2 = ok(await admin.post('/api/agency/sub/create', { parentId: T.id, name: 'Güneş Ajans', owner: s2Owner.id, submit: true })).agency;
     assert.equal(S2.status, 'approved', 'otomatik onay');
     await setting('subagency_policy', { approval: 'center' });
-    // Two levels in this release: a sub-agency can't found its own.
-    refused(await sOwner.post('/api/agency/sub/create', { parentId: S.id, name: 'Torun Ajans' }), 403, 'üçüncü katman');
+    // Only the centre records a referred agency (who referred whom: agency-referral.test.mjs).
+    refused(await sOwner.post('/api/agency/sub/create', { parentId: S.id, name: 'Torun Ajans' }), 403, 'ajans kendisi ekleyemez');
   });
 
   test('üst ajansın koduyla başvuru da yönetimin onayını bekler; üst ajansa bilgi gider', async () => {
@@ -174,18 +170,16 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
     await assert.rejects(q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [sA.id, T.id]), /agency_streamers_one_open/);
   });
 
-  test('[Ş1-6] üst ajans doğrudan yayıncılarını ve alt ajans yayıncılarını ayrı görür; onları taşıyamaz', async () => {
+  test('[Ş1-6] getiren ajans yalnız kendi yayıncılarını görür; getirdiklerinin adını ve durumunu', async () => {
     const direct = ok(await tOwner.get(`/api/agency/streamers?id=${T.id}&scope=direct`)).streamers;
     assert.deepEqual(direct.map((x) => x.id), [tA.id]);
-    const sub = ok(await tOwner.get(`/api/agency/streamers?id=${T.id}&scope=sub`)).streamers;
-    assert.deepEqual(new Set(sub.map((x) => x.id)), new Set([sA.id, sB.id, sC.id, s2A.id]));
-    assert.equal(sub.find((x) => x.id === sA.id).agencyName, 'Ay Ajans');
+    refused(await tOwner.get(`/api/agency/streamers?id=${T.id}&scope=sub`), 403, 'getirdiği ajansın yayıncıları');
     const subs = ok(await tOwner.get(`/api/agency/subagencies?id=${T.id}`)).subagencies;
-    assert.equal(subs.find((x) => x.id === S.id).streamers, 3);
-    // Viewing a sub-agency is allowed; acting in it is not.
-    ok(await tOwner.get(`/api/agency/streamers?id=${S.id}`));
+    const s = subs.find((x) => x.id === S.id);
+    assert.deepEqual([s.name, s.status, s.code, s.tier, s.streamers, s.rate], ['Ay Ajans', 'approved', '', null, 0, null]);
+    refused(await tOwner.get(`/api/agency/streamers?id=${S.id}`), 403, 'getirdiği ajansın sayfası');
     const pendingJoin = ok(await outsider.post('/api/agency/join', { code: (await q('SELECT code FROM agencies WHERE id = $1', [S.id]))[0].code, method: 'application' }));
-    refused(await tOwner.post('/api/agency/requests/decide', { id: S.id, requestId: pendingJoin.request.id, approve: true }), 403, 'üst ajans alt ajansın başvurusunu onaylayamaz');
+    refused(await tOwner.post('/api/agency/requests/decide', { id: S.id, requestId: pendingJoin.request.id, approve: true }), 403, 'getiren ajans başvuruyu onaylayamaz');
     ok(await outsider.post('/api/agency/requests/cancel', { requestId: pendingJoin.request.id }));
   });
 
@@ -235,13 +229,10 @@ describe('Komisyon motoru', () => {
     assert.equal(num(kt.agency_amount), 3500, 'üst ajansın doğrudan yayıncısı: %35');
     assert.equal(kt.parent_agency_id, null);
 
-    // The top agency's panel: today / this week / this month per sub-agency, and per streamer.
+    // The referrer's panel has no figure of the agencies it brought.
     const subS = ok(await tOwner.get(`/api/agency/subagencies?id=${T.id}`)).subagencies.find((x) => x.id === S.id);
-    assert.deepEqual(subS.gifts, { day: 45000, week: 45000, month: 45000 });
-    assert.deepEqual(subS.mine, { day: 0, week: 0, month: 0 }, 'üst ajans alt ajansından fark almaz');
-    const rowA = ok(await tOwner.get(`/api/agency/streamers?id=${T.id}&scope=sub`)).streamers.find((x) => x.id === sA.id);
-    assert.equal(rowA.week, 5000);
-    assert.equal(rowA.month, 5000);
+    assert.deepEqual(subS.gifts, { day: 0, week: 0, month: 0 });
+    assert.deepEqual(subS.mine, { day: 0, week: 0, month: 0 });
   });
 
   test('[Ş1-9][Ş2-7] her kayıt payların toplamı; seviye tablosu %100’ü aşamaz; elle oran ve kademe kapalı', async () => {
@@ -443,50 +434,23 @@ describe('Haftalık ajans seviyesi', () => {
   });
 });
 
-describe('Bağımsızlaşma', () => {
-  let tr;
-  test('[Ş2-13] alt ajans bağımsızlık başvurusu yapar; üst ajans onaylayamaz da engelleyemez', async () => {
-    tr = ok(await s2Owner.post('/api/agency/independence', { id: S2.id, reason: 'Kendi markamızı büyütmek istiyoruz', ref: ref() })).transfer;
-    assert.deepEqual(tr.needs, ['center']);
-    refused(await tOwner.post('/api/agency/transfers/approve', { id: T.id, transferId: tr.id, approve: false }), 403, 'üst ajans veto');
-    refused(await tOwner.post('/api/agency/transfers/approve', { id: T.id, transferId: tr.id, approve: true }), 403, 'üst ajans onay');
-    const nt = ok(await tOwner.get(`/api/agency/notices?id=${T.id}`)).notices;
-    assert.ok(nt.some((n) => n.title.includes('bağımsızlık')));
+describe('Ajanslar birbirine bağlı değil', () => {
+  test('bağımsızlık, getireni değiştirme ve alt ajans kapatma yolları yok', async () => {
+    for (const p of ['independence', 'change-parent', 'sub/close']) refused(await s2Owner.post(`/api/agency/${p}`, { id: S2.id, reason: 'Deneme gerekçesi', ref: ref() }), 404, p);
+    refused(await admin.post('/api/admin/agency/transition', { agencyId: S2.id, oldParentId: T.id, rate: 0.05 }), 404, 'geçiş komisyonu');
+    refused(await admin.post('/api/admin/agency/settings', { key: 'parent_sees_subs', value: true, reason: 'Deneme' }), 400, 'görme ayarı yok');
   });
 
-  test('[Ş2-14][Ş2-15] merkez onaylar: hiyerarşi güncellenir; geçiş komisyonu yalnızca süresince', async () => {
-    const endsAt = new Date(Date.now() + 4000).toISOString();
-    const d = ok(await admin.post('/api/admin/agency/transfers/decide', { transferId: tr.id, approve: true, transition: { rate: 0.05, endsAt, scope: 'existing' }, note: 'Onaylandı' }));
-    assert.equal(d.transfer.status, 'completed');
-    const a = (await q('SELECT parent_id, level, tier FROM agencies WHERE id = $1', [S2.id]))[0];
-    assert.equal(a.parent_id, null);
-    assert.equal(a.level, 1);
+  test('merkez "bunu getiren ajans" kaydını kaldırır: geçmiş satır kapanır, ajansın kendi komisyonu aynı', async () => {
+    ok(await admin.post('/api/admin/agency/parent', { id: S2.id, parentId: null, reason: 'Yanlış kaydedilmiş' }));
+    const x = (await q('SELECT parent_id, level FROM agencies WHERE id = $1', [S2.id]))[0];
+    assert.deepEqual([x.parent_id, x.level], [null, 1]);
     const parents = await q('SELECT parent_id, valid_to FROM agency_parents WHERE agency_id = $1 ORDER BY id', [S2.id]);
-    assert.equal(parents.length, 2);
-    assert.equal(parents[0].parent_id, T.id);
-    assert.ok(parents[0].valid_to);
-    assert.equal(parents[1].parent_id, null);
-    refused(await tOwner.get(`/api/agency/streamers?id=${S2.id}`), 403, 'eski üst ajans artık göremez');
-
+    assert.deepEqual(parents.map((p) => [p.parent_id, !!p.valid_to]), [[T.id, true], [null, false]]);
     await income(s2A, 1000);
-    const k1 = (await commissionsOf(s2A)).at(-1);
-    assert.equal(num(k1.total_rate), 0.35);
-    assert.equal(num(k1.agency_amount), 300);
-    assert.equal(num(k1.transition_amount), 50);
-    assert.deepEqual((await ledgerOf(k1.id)).map((l) => [l.agency_id, l.kind, num(l.amount)]), [
-      [S2.id, 'direct', 300],
-      [T.id, 'transition', 50],
-    ]);
-    await sleep(Math.max(0, new Date(endsAt).getTime() - Date.now()) + 400);
-    await income(s2A, 1000);
-    const k2 = (await commissionsOf(s2A)).at(-1);
-    assert.equal(num(k2.agency_amount), 350, 'süre bitti: tam oran bağımsız ajansın');
-    assert.equal(num(k2.transition_amount), 0);
-    assert.deepEqual((await ledgerOf(k2.id)).map((l) => l.agency_id), [S2.id]);
-    // The earlier commission under T stays as it was.
-    const k0 = (await commissionsOf(s2A))[0];
-    assert.equal(k0.parent_agency_id, T.id);
-    assert.equal(num(k0.parent_amount), 0, 'üst ajans o zaman da fark almadı');
+    const k = (await commissionsOf(s2A)).at(-1);
+    assert.equal(num(k.agency_amount), 350);
+    assert.deepEqual((await ledgerOf(k.id)).map((l) => l.agency_id), [S2.id]);
   });
 });
 
@@ -545,7 +509,7 @@ describe('Askı, personel, BD, ödemeler, raporlar', () => {
     // The agency sees its BD by name only (owners, 26 Nov 2026).
     assert.deepEqual(ok(await tOwner.get(`/api/agency/overview?id=${T.id}`)).bd, { name: bdU.name });
     const tree = ok(await bdU.get('/api/admin/agency/tree')).nodes;
-    assert.deepEqual(new Set(tree.map((n) => n.id)), new Set([T.id, S.id]));
+    assert.deepEqual(tree.map((n) => n.id), [T.id], 'yalnız kendisine atanan ajans; onun getirdiği değil');
     refused(await bdU.get('/api/admin/agency/overview'), 403, 'BD merkez özeti');
     refused(await bdU.get(`/api/agency/commissions?id=${T.id}`), 403, 'BD ajans komisyonu');
     await income(tA, 10000);
@@ -557,6 +521,9 @@ describe('Askı, personel, BD, ödemeler, raporlar', () => {
     const rep = ok(await bdU.get('/api/admin/agency/bd-report'));
     assert.deepEqual(rep.agencies.map((a) => a.id), [T.id]);
     assert.equal(rep.ledger[0].amount, 175);
+    // The agency T referred has its own BD or none: this BD earns nothing from it.
+    await income(sA, 10000);
+    assert.deepEqual(await q('SELECT 1 FROM bd_ledger WHERE commission_id = $1', [(await commissionsOf(sA)).at(-1).id]), []);
   });
 
   test('[Ş1-16] ödeme: kapanan dönem, tek açık talep, aynı istek tekrarı, iki kişili onay, benzersiz ödeme referansı', async () => {
@@ -641,8 +608,8 @@ describe('Askı, personel, BD, ödemeler, raporlar', () => {
     // Its own share with its weeks' level top-up (the 11.250 of its Bronz week above).
     const lvS = num((await q("SELECT coalesce(sum(amount), 0) AS s FROM agency_ledger WHERE agency_id = $1 AND kind = 'level'", [S.id]))[0].s);
     assert.ok(lvS > 0);
-    assert.equal(sub.bySub[0].own, num(dbS.own) + lvS);
-    assert.equal(sub.bySub[0].toParent, num(dbS.up));
+    assert.deepEqual(sub.byAgency.map((x) => [x.id, x.commission]), [[S.id, num(dbS.own) + lvS]]);
+    assert.equal(num(dbS.up), 0);
     const one = ok(await admin.get(`/api/admin/agency/report?streamer=${sC.id}`));
     assert.equal(one.totals.base, 20000 + 10000);
     const panel = ok(await tOwner.get(`/api/agency/commissions?id=${T.id}`));

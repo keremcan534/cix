@@ -81,6 +81,22 @@ describe('Referans ajans: ilk hafta yok, sonraki 4 hafta %5, sonra yok', () => {
     assert.equal(notes.length, 2);
   });
 
+  test('getirilen ajans da ajans getirir; döngü olmaz; kapanan getirene ödül yok, getirilen etkilenmez', async () => {
+    const mid = await referral('Orta', 1);
+    const owner = await account('Torun sahibi', null);
+    const torun = ok(await admin.post('/api/admin/agency/create', { name: `Torun ${rnd(3)}`, owner: owner.id, parentId: mid.B.id }), 'üçüncü halka').agency;
+    assert.equal(torun.level, 2);
+    const [st, j] = await admin.post('/api/admin/agency/parent', { id: P.id, parentId: torun.id, reason: 'Döngü denemesi' });
+    assert.equal(st, 409, j.error);
+
+    await income(mid.star, 2000);
+    ok(await admin.post('/api/admin/agency/status', { id: P.id, status: 'closed', reason: 'Kapanış denemesi' }), 'getirdikleri varken kapanır');
+    ok(await admin.post('/api/admin/agency/levels/run', { at: new Date(Date.now() + 7 * 86400e3).toISOString() }));
+    assert.equal((await referralRows()).length, 2, 'kapanan ajansa yeni ödül yazılmaz');
+    assert.equal(await own(mid.B), 600, 'getirilen ajansın komisyonu aynı');
+    assert.equal((await q('SELECT status FROM agencies WHERE id = $1', [mid.B.id]))[0].status, 'approved');
+  });
+
   test('oran ve haftalar panelden; 0 hafta kapatır', async () => {
     const [st, j] = await admin.post('/api/admin/agency/settings', { key: 'referral_policy', value: { pct: 0.9, free_weeks: 1, weeks: 4 }, reason: 'Test' });
     assert.equal(st, 400, j.error);

@@ -430,7 +430,7 @@ const staffView = (r) => ({
   note: r.note,
   providerDeletedAt: r.provider_deleted_at,
   // Kadın yüz doğrulaması: the account's woman check, whether staff must decide its face checks, the AI's reading, and
-  // whose face it is when the same face is on another account (their 12-digit number; never their id).
+  // whose face it is when the same face is on another account (their 8-digit number; never their id).
   womanVerified: !!r.woman_verified_at,
   staffOnly: !!r.woman_staff_only,
   genderEstimate: r.gender_estimate ?? null,

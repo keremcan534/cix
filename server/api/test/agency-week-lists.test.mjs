@@ -83,30 +83,14 @@ describe('Ajans listeleri: haftanın seviyesi tek sorguyla', () => {
     for (const s of await streamers('kapali', 2)) await income(s, 6000);
     await q("UPDATE agencies SET status = 'closed', closed_at = now() WHERE id = $1", [ag.kapali.id]);
     for (const s of await streamers('alt', 2)) await income(s, 2000);
-    // Taken back (POST reclaim): `gecis`'s former parent's transition share takes its whole direct share (0.3 of 0.3),
-    // so `gecis` has no ledger row for its commissions, and when one is taken back for `donus` only the former
-    // parent's row is reversed. The commission is marked reclaimed_at and counts no more for `gecis` (6,000 from one
+    // Taken back (POST reclaim): the commission is marked reclaimed_at and counts no more for `gecis` (6,000 from one
     // active streamer: level 0); `donus` gets it computed again.
-    ok(
-      await admin.post('/api/admin/agency/transition', {
-        agencyId: ag.gecis.id,
-        oldParentId: ag.eskiUst.id,
-        rate: 0.3,
-        endsAt: new Date(Date.now() + 86_400_000).toISOString(),
-        scope: 'all',
-        reason: 'Test geçiş komisyonu',
-      }),
-      'geçiş komisyonu',
-    );
     const [g1, g2] = await streamers('gecis', 2);
     await income(g1, 6000);
     const taken = (await income(g2, 6000)).commission;
-    assert.equal(Number(taken.agencyAmount), 0, 'geçiş payı ajansın bütün payını aldı');
     ok(await admin.post('/api/admin/agency/reclaim', { streamer: g2.id, agencyId: ag.donus.id, reason: 'Test: aynı kişi iki hesap', ref: ref() }), 'geri al');
     const [k] = await q('SELECT reclaimed_at FROM agency_commissions WHERE id = $1', [taken.id]);
     assert.ok(k.reclaimed_at, 'komisyon geri alındı olarak işaretli');
-    const own = await q('SELECT 1 FROM agency_ledger WHERE agency_id = $1', [ag.gecis.id]);
-    assert.equal(own.length, 0, 'ajansın kendi defterinde bu komisyon için ters kayıt yok');
   });
 
   test('ağaç, finans listesi, seviyeler ve alt ajanslar ajansın kendi sayfasıyla aynı', async () => {
@@ -143,7 +127,7 @@ describe('Ajans listeleri: haftanın seviyesi tek sorguyla', () => {
         `${k}: Ajans seviyeleri`,
       );
     }
-    assert.equal(subs.get(ag.alt.id).rate, ok(await admin.get(`/api/agency/overview?id=${ag.alt.id}`)).rate.rate, 'alt ajanslar');
+    assert.equal(subs.get(ag.alt.id).rate, null, 'getirilen ajanslar: yalnız ad ve durum');
     assert.equal(rows.get(ag.yeni.id).isNew, true);
     assert.ok(rows.get(ag.yeni.id).newUntil);
     assert.equal(rows.get(ag.azAktif.id).reached?.name, 'Üst', 'az aktif yayıncıda ulaşılan seviye');

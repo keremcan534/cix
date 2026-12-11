@@ -123,11 +123,11 @@ describe('İlişki Merkezi içerikleri', () => {
     assert.equal((await call('POST', '/api/relationships/memories/delete', { id: w.memory.id }, c.a.session))[0], 404);
     // A third person can't touch theirs.
     assert.equal((await call('POST', '/api/relationships/memories/approve', { id: w.memory.id }, other.session))[0], 404);
-    // The panel: the written memories by 12-digit ID, removal with a reason (audited).
+    // The panel: the written memories by 8-digit ID, removal with a reason (audited).
     const s = await adminSession();
     const list = await ok(call('GET', '/api/admin/relationships/memories', null, s));
     const row = list.memories.find((m) => m.body === 'Onaysız bekleyen');
-    assert.ok(row && /^\d{12}$/.test(row.by.publicNo));
+    assert.ok(row && /^\d{8}$/.test(row.by.publicNo));
     assert.equal(JSON.stringify(list).includes(c.a.user.id), false, 'sunucu kimliği yok');
     assert.equal((await call('POST', '/api/admin/relationships/memories/delete', { id: row.id, reason: 'x' }, s))[0], 400);
     await ok(call('POST', '/api/admin/relationships/memories/delete', { id: row.id, reason: 'Kurallara aykırı' }, s));

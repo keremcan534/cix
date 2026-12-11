@@ -118,7 +118,7 @@ gibi kalıyor; aile seviyesi odanın sırasını değiştirmiyor.
 üyeler, günlük/haftalık aktiflik, ayrılma oranı, görev tamamlama, açık aile odası, etkinlik katılımı, bekleyen
 dağıtma, manipülasyon şüphesi), aileler tablosu (durum ve uyarılarla), puan hareketleri, şüpheliler, liderlik
 sorunları, ayarlar, seviyeler ve rütbeler, görevler. Sağdaki kart şartnamenin bütün sayılarını gösteriyor ve her
-değişiklik denetim kaydına düşüyor. Kişiler her yerde 12 haneli uygulama ID'siyle görünüyor.
+değişiklik denetim kaydına düşüyor. Kişiler her yerde 8 haneli uygulama ID'siyle görünüyor.
 
 ## Bugün ne var: karşılaştırma tablosu
 

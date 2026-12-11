@@ -1,7 +1,7 @@
 // The centre's side of the agency network (platform management): the organisation tree, applications,
 // status, rates and tiers by hand (with a reason, never back-dated), settings with history, performance runs,
 // the commission ledger (income, reversal, adjustment, period close), payouts with separated duties,
-// transfers and independence with transition commission, roles, BD, appeals, reports, background jobs.
+// transfers, who referred an agency, roles, BD, appeals, reports, background jobs.
 // Each route checks one platform permission (PLATFORM_PERMS in agency-lib.mjs); users.role = admin holds all.
 //
 //   GET  /api/admin/agency/tree | overview | list | settings | performance | payouts | transfers | moves | reclaims | penalties
@@ -10,7 +10,7 @@
 //   POST /api/admin/agency/create | decide | status | rate | tier | parent | assign | settings
 //        | performance/run | commissions/run | income | commissions/reverse | reclaim | penalty | penalty/cancel
 //        | penalty-types | adjust | periods/close
-//        | payouts/decide | transfers/decide | transition | roles | staff/set | staff/remove | bd | ops-score
+//        | payouts/decide | transfers/decide | roles | staff/set | staff/remove | bd | ops-score
 //        | violation | appeals/decide | simulate | jobs/run
 import { HttpError, PLAN_PER_CALL, REF, UUID, auth, clientIp, db, env, liveBan, readJson, text, tx } from './core.mjs';
 import { payoutTl } from './catalog.mjs';
@@ -36,7 +36,6 @@ import {
   fmt4,
   needPlatform,
   notice,
-  parentFloor,
   periodEnd,
   periodOf,
   rateAt,
@@ -50,6 +49,7 @@ import {
   validateSetting,
 } from './agency-lib.mjs';
 import { activityJobs } from './agency-activity.mjs';
+import { leaveJobs } from './agency-leave.mjs';
 import { correctSettledWeek, lateFixPrefix, levelName, settleLevels } from './agency-levels.mjs';
 import { levelFor } from './agency-level-rules.mjs';
 import { weekBounds, weekStartOf } from './host-bonus-rules.mjs';
@@ -93,13 +93,7 @@ const notPast = (v) => {
   if (d.getTime() < Date.now() - 60e3) bad('Geçmiş tarihli değişiklik yapılamaz; geçmiş kazançlar değişmez');
   return d;
 };
-const rate4 = (v, max, f) => {
-  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) bad(`${f} 0–${max} arasında olmalı`);
-  if (Math.abs(Math.round(v * 1e4) - v * 1e4) > 1e-6) bad(`${f} en fazla 4 ondalık`);
-  return Math.round(v * 1e4) / 1e4;
-};
-
-async function center(c, req, perm) {
+export async function center(c, req, perm) {
   const u = await auth(req, { q: c });
   const acc = await accessOf(c, u);
   const { values: s } = await settingsAt(c);
@@ -114,7 +108,7 @@ const pctLabel = (r) => `%${(Math.round(r * 1e4) / 100).toLocaleString('tr-TR')}
  * person who owns it, works in it (staff, assistant) or streams in it now, counting the app accounts the panel says
  * are theirs (X-Panel-User appUsers). 409 own_agency; another staff member decides it.
  */
-async function notOwnAgency(c, u, agencyId) {
+export async function notOwnAgency(c, u, agencyId) {
   const mine = ownAccounts(u);
   const r = await c.query(
     `SELECT 1 FROM agencies a WHERE a.id = $1 AND (a.owner_id = ANY($2::uuid[])
@@ -277,6 +271,7 @@ export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
       }
     }
   });
+  await step('leaves', async () => Object.assign(out, await leaveJobs(s)));
   await step('expired', async () => {
     out.expired = (await db.query("UPDATE agency_transfers SET status = 'cancelled', decided_at = now(), decision_note = 'Süresi doldu' WHERE status = 'pending' AND created_at < now() - make_interval(days => greatest(30, $1::int + 1))", [s.transfer_policy.decision_days])).rowCount;
   });
@@ -688,7 +683,6 @@ export const agencyAdminRoutes = {
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
       if (a.status !== 'pending') throw new HttpError(409, 'Bu başvuru onay beklemiyor');
       if (b.approve === true) {
-        if (a.parent_id) await checkCanFoundSub(c, await agencyRow(c, a.parent_id), x.s);
         await approveAgency(c, a, x.u.id, b.note ?? '');
       } else {
         const note = reasonOf(b.note);
@@ -712,8 +706,6 @@ export const agencyAdminRoutes = {
         if (a.status !== 'suspended') throw new HttpError(409, 'Yalnızca askıdaki ajans yeniden açılır');
       } else if (b.status === 'closed') {
         if (!['approved', 'suspended'].includes(a.status)) throw new HttpError(409, 'Ajans açık değil');
-        const subs = await c.query("SELECT 1 FROM agencies WHERE parent_id = $1 AND status IN ('draft', 'pending', 'approved', 'suspended')", [a.id]);
-        if (subs.rowCount) throw new HttpError(409, 'Önce alt ajansları kapat veya taşı');
         const ended = await c.query("UPDATE agency_streamers SET ended_at = now(), end_reason = 'agency_closed' WHERE agency_id = $1 AND ended_at IS NULL", [a.id]);
         await c.query('UPDATE agency_parents SET valid_to = now() WHERE agency_id = $1 AND valid_to IS NULL', [a.id]);
         await c.query("UPDATE agency_requests SET status = 'cancelled', decided_at = now() WHERE agency_id = $1 AND status = 'pending'", [a.id]);
@@ -734,23 +726,6 @@ export const agencyAdminRoutes = {
       const x = await center(c, req, 'agencies.rates');
       // Ajans seviyeleri (24 Nov 2026): the week's level sets the rate.
       if (x) throw new HttpError(409, 'Komisyon oranı artık haftalık ajans seviyesinden gelir; elle oran ve kademe verilmez (Ajans seviyeleri)');
-      const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
-      if (!['approved', 'suspended'].includes(a.status)) throw new HttpError(409, 'Ajans açık değil');
-      const rate = rate4(b.rate, x.s.pool_cap, 'Oran (havuz sınırı)');
-      const reason = reasonOf(b.reason);
-      const eff = notPast(b.effectiveFrom);
-      const before = await rateAt(c, a.id, new Date());
-      const floor = a.parent_id ? parentFloor(x.s, a.tier) : 0;
-      if (a.parent_id) {
-        const parentRate = topRate(await rateAt(c, a.parent_id, eff), x.s);
-        if (e4(rate) > parentRate - e4(floor)) bad(`Alt ajans oranı üst ajansın oranından asgari payı (${pctLabel(floor)}) düşünce kalan ${pctLabel((parentRate - e4(floor)) / 1e4)} sınırını aşamaz`);
-      }
-      const r = await c.query("INSERT INTO agency_rates (agency_id, rate, parent_floor, tier, source, effective_from, reason, set_by) VALUES ($1,$2,$3,$4,'manual',$5,$6,$7) RETURNING id", [a.id, rate, floor, a.tier, eff, reason, x.u.id]);
-      await c.query("INSERT INTO agency_tier_history (agency_id, from_tier, to_tier, from_rate, to_rate, effective_from, source, rate_id, actor_id, reason) VALUES ($1,$2,$2,$3,$4,$5,'manual',$6,$7,$8)", [a.id, a.tier, before?.rate ?? null, rate, eff, r.rows[0].id, x.u.id, reason]);
-      if (b.holdUntil) await c.query('UPDATE agencies SET tier_hold_until = $2 WHERE id = $1', [a.id, notPast(b.holdUntil)]);
-      await notice(c, a.id, 'rate', `Komisyon oranın ${pctLabel(rate)} olarak düzeltildi`, `${eff.toISOString().slice(0, 10)} tarihinden itibaren. Gerekçe: ${reason}`);
-      await audit(c, x.u.id, 'agency.rate', 'agency', a.id, { before: { rate: before ? n(before.rate) : null }, after: { rate, effectiveFrom: eff, holdUntil: b.holdUntil ?? null }, reason });
-      return { rateId: Number(r.rows[0].id), rate, effectiveFrom: eff };
     });
   },
 
@@ -778,7 +753,7 @@ export const agencyAdminRoutes = {
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
       if (a.status !== 'approved') throw new HttpError(409, 'Ajans aktif değil');
       const to = b.parentId ? uuid(b.parentId, 'üst ajans') : null;
-      if (to === a.parent_id) bad('Zaten bu üst ajansın altında');
+      if (to === a.parent_id) bad('Bu kayıt zaten böyle');
       await moveParent(c, a, to, x.u.id, reasonOf(b.reason));
       return { parentId: to, level: to ? 2 : 1 };
     });
@@ -816,8 +791,6 @@ export const agencyAdminRoutes = {
       const twoPersonOff = b.key === 'payout_policy' && x.s.payout_policy.two_person && value.two_person === false;
       if (twoPersonOff && !(x.u.panel ? (x.u.panel.perms ?? []).includes('app.agency_roles') : x.acc.admin))
         throw Object.assign(new HttpError(403, 'Ödemelerde iki kişili onayı yalnız Süper yönetici kapatabilir. Kapatılması gerekiyorsa ondan iste.'), { extra: { code: 'super_admin_only' } });
-      // A tier table change must keep the parent-zero tier and every agency's current tier resolvable.
-      if (b.key === 'tiers' && !value.some((t) => t.key === x.s.parent_zero.tier)) bad('Üst ajans payını sıfırlama ayarındaki kademe silinemez');
       if (b.key === 'pool_cap' && value < x.s.top_rate) bad('Havuz sınırı üst ajans oranının altına inemez; önce üst ajans oranını düşür');
       await c.query('INSERT INTO agency_settings (key, value, reason, set_by) VALUES ($1,$2,$3,$4)', [b.key, JSON.stringify(value), reason, x.u.id]);
       await audit(c, x.u.id, 'settings.set', 'setting', b.key, { before: x.s[b.key], after: twoPersonOff ? { ...value, twoPersonOff: true, ...panelDetail(x.u) } : value, reason });
@@ -1404,45 +1377,10 @@ export const agencyAdminRoutes = {
         extra.mode = b.mode;
         if (b.mode === 'free') extra.fee = 0;
       }
-      if (b.transition) {
-        if (t.kind !== 'independence') bad('Geçiş komisyonu yalnızca bağımsızlaşmada');
-        const tr = b.transition;
-        const rate = rate4(tr.rate, x.s.top_rate, 'Geçiş komisyonu oranı');
-        const days = tr.endsAt ? null : Number.isSafeInteger(tr.days) && tr.days >= 1 && tr.days <= 730 ? tr.days : bad('Geçiş süresi 1–730 gün');
-        const endsAt = tr.endsAt ? notPast(tr.endsAt).toISOString() : null;
-        const scope = tr.scope ?? 'existing';
-        if (!['all', 'existing'].includes(scope)) bad('Geçersiz kapsam');
-        const incomeTypes = tr.incomeTypes ?? [];
-        if (!Array.isArray(incomeTypes) || incomeTypes.some((y) => !INCOME_TYPES.includes(y))) bad('Geçersiz gelir türü');
-        if (rate > 0) extra.transition = { rate, days, endsAt, scope, incomeTypes };
-      }
       if (!t.needs.includes('center')) bad('Bu talep merkez onayı beklemiyor; yalnızca reddedilebilir');
       await approveTransfer(c, t, 'center', x.u.id, extra);
       await audit(c, x.u.id, 'transfer.center', 'transfer', t.id, { after: { status: t.status, ...extra }, reason: b.note ?? '' });
       return { transfer: transferView(t, await namesFor(c, [t])) };
-    });
-  },
-
-  async 'POST /api/admin/agency/transition'(req) {
-    const b = await readJson(req);
-    return tx(async (c) => {
-      const x = await center(c, req, 'agencies.transfers');
-      const a = await agencyRow(c, uuid(b.agencyId, 'ajans'));
-      const old = await agencyRow(c, uuid(b.oldParentId, 'eski üst ajans'));
-      if (a.parent_id) bad('Geçiş komisyonu bağımsız (üst) ajans için tanımlanır');
-      const rate = rate4(b.rate, x.s.top_rate, 'Geçiş komisyonu oranı');
-      if (rate <= 0) bad('Oran sıfırdan büyük olmalı');
-      const starts = notPast(b.startsAt);
-      const ends = new Date(b.endsAt);
-      if (Number.isNaN(ends.getTime()) || ends <= starts) bad('Bitiş başlangıçtan sonra olmalı');
-      const scope = b.scope ?? 'existing';
-      if (!['all', 'existing'].includes(scope)) bad('Geçersiz kapsam');
-      const types = b.incomeTypes ?? [];
-      if (!Array.isArray(types) || types.some((y) => !INCOME_TYPES.includes(y))) bad('Geçersiz gelir türü');
-      const reason = reasonOf(b.reason);
-      const r = await c.query('INSERT INTO agency_transitions (agency_id, old_parent_id, rate, starts_at, ends_at, scope, income_types, reason, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [a.id, old.id, rate, starts, ends, scope, types, reason, x.u.id]);
-      await audit(c, x.u.id, 'transition.create', 'agency', a.id, { after: { oldParent: old.id, rate, starts, ends, scope, types }, reason });
-      return { id: Number(r.rows[0].id) };
     });
   },
 
@@ -1661,10 +1599,10 @@ export const agencyAdminRoutes = {
     // A commission reversed and computed again for another agency (POST reclaim) counts once, as its new row.
     const where = ['k.occurred_at >= $1', 'k.occurred_at < $2', 'k.reclaimed_at IS NULL'];
     if (q.get('top')) where.push(`k.top_agency_id = $${vals.push(uuid(q.get('top')))}`);
-    if (q.get('agency')) where.push(`k.chain @> ARRAY[$${vals.push(uuid(q.get('agency')))}::uuid]`);
+    if (q.get('agency')) where.push(`k.agency_id = $${vals.push(uuid(q.get('agency')))}`);
     if (q.get('sub')) where.push(`k.agency_id = $${vals.push(uuid(q.get('sub')))}`);
     if (q.get('streamer')) where.push(`k.streamer_id = $${vals.push(uuid(q.get('streamer')))}`);
-    if (!all) where.push(`k.chain && $${vals.push([...x.acc.bd])}::uuid[]`);
+    if (!all) where.push(`k.agency_id = ANY($${vals.push([...x.acc.bd])}::uuid[])`);
     const W = where.join(' AND ');
     const tot = (
       await db.query(
@@ -1678,18 +1616,11 @@ export const agencyAdminRoutes = {
         vals,
       )
     ).rows[0];
-    const byTop = await db.query(
-      `SELECT k.top_agency_id AS id, a.name, coalesce(sum(k.base_diamonds), 0) AS base, coalesce(sum(${COMMISSION_OF}), 0) AS commission,
-              count(DISTINCT k.agency_id) FILTER (WHERE k.agency_id <> k.top_agency_id)::int AS subs, count(DISTINCT k.streamer_id)::int AS streamers
-         FROM agency_commissions k JOIN agencies a ON a.id = k.top_agency_id ${LEVEL_OF} WHERE ${W} GROUP BY 1, 2 ORDER BY base DESC LIMIT 100`,
-      vals,
-    );
-    const bySub = await db.query(
-      `SELECT k.agency_id AS id, a.name, p.name AS parent_name, coalesce(sum(k.base_diamonds), 0) AS base,
-              coalesce(sum(k.agency_amount + coalesce(x.topup, 0)) FILTER (WHERE NOT x.rev), 0) AS own, coalesce(sum(k.parent_amount) FILTER (WHERE NOT x.rev), 0) AS to_parent,
+    // Every agency on its own figures (owners, 10 Dec 2026): nothing is summed under the one that referred it.
+    const byAgency = await db.query(
+      `SELECT k.agency_id AS id, a.name, coalesce(sum(k.base_diamonds), 0) AS base, coalesce(sum(${COMMISSION_OF}), 0) AS commission,
               count(DISTINCT k.streamer_id)::int AS streamers
-         FROM agency_commissions k JOIN agencies a ON a.id = k.agency_id LEFT JOIN agencies p ON p.id = k.parent_agency_id ${LEVEL_OF}
-        WHERE ${W} AND k.parent_agency_id IS NOT NULL GROUP BY 1, 2, 3 ORDER BY base DESC LIMIT 200`,
+         FROM agency_commissions k JOIN agencies a ON a.id = k.agency_id ${LEVEL_OF} WHERE ${W} GROUP BY 1, 2 ORDER BY base DESC LIMIT 200`,
       vals,
     );
     const topStreamers = await db.query(
@@ -1734,8 +1665,7 @@ export const agencyAdminRoutes = {
         usd: { base: usdOf(tot.base), commission: usdOf(commission), bd: usdOf(bd), platformPays: usdOf(pays) },
       },
       ...(all ? { activity: { newStreamers: misc.new_streamers, transfers: misc.transfers, newAgencies: misc.new_agencies, paid: d4(misc.paid), bankPaid: d4(misc.bank_paid), openPayouts: d4(misc.open_payouts) } } : {}),
-      byTop: byTop.rows.map((r) => ({ id: r.id, name: r.name, base: n(r.base), commission: d4(r.commission), subs: r.subs, streamers: r.streamers })),
-      bySub: bySub.rows.map((r) => ({ id: r.id, name: r.name, parent: r.parent_name, base: n(r.base), own: d4(r.own), toParent: d4(r.to_parent), streamers: r.streamers })),
+      byAgency: byAgency.rows.map((r) => ({ id: r.id, name: r.name, base: n(r.base), commission: d4(r.commission), streamers: r.streamers })),
       topStreamers: topStreamers.rows.map((r) => ({ id: r.id, name: r.name, base: n(r.base), commission: d4(r.commission) })),
     };
   },
@@ -1749,8 +1679,8 @@ export const agencyAdminRoutes = {
     const bd = other ? uuid(other, 'BD') : x.u.id;
     const ag = await db.query(
       `SELECT a.id, a.name, a.level, a.status, b.assigned_at,
-         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.chain @> ARRAY[a.id] AND k.occurred_at > now() - interval '30 days') AS org30,
-         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.chain @> ARRAY[a.id] AND k.occurred_at > now() - interval '60 days' AND k.occurred_at <= now() - interval '30 days') AS org_prev30
+         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at > now() - interval '30 days') AS org30,
+         (SELECT coalesce(sum(k.base_diamonds), 0) FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at > now() - interval '60 days' AND k.occurred_at <= now() - interval '30 days') AS org_prev30
        FROM bd_assignments b JOIN agencies a ON a.id = b.agency_id WHERE b.bd_id = $1 AND b.ended_at IS NULL ORDER BY a.name`,
       [bd],
     );

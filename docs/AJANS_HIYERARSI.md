@@ -1,5 +1,26 @@
 # Ajans hiyerarşisi ve ajans komisyonu
 
+## Ajanslar birbirine bağlı değil (10 Aralık 2026, sahiplerin kararı): geçerli kural
+
+Her ajans kendi yapısındadır, kimseye bağlı değildir; yayıncısı kendi sorumluluğundadır. İki ajans arasındaki **tek**
+ilişki referanstır: bir ajans yeni bir ajans getirince belirli bir süre ödül alır (aşağıda **Referans ajans
+komisyonu**). Veritabanında bu kayıt `agencies.parent_id` ve geçmişiyle `agency_parents` tablosudur; `level` 1 =
+kendi geldi, 2 = bir ajans getirdi (zincirin uzunluğu değil).
+
+- Getiren ajans, getirdiklerinin yalnız **adını ve durumunu** görür: kod, seviye, yayıncı, rakam, puan, talep yoktur ve
+  panellerini açamaz. Bunu açan bir ayar yoktur. Kazandığı ödül kendi defterinde, getirilen ajansın adıyla görünür (ödül
+  haftalık komisyonun yüzdesi olduğu için tutarı dolaylı gösterir).
+- Ödül süresi bitince bağ kalmaz; getirilen ajans listede kayıt olarak durur. Getiren ajans kapanırsa ödül durur,
+  getirilen ajans etkilenmez.
+- Getirilen ajans da başka ajans getirip ödül kazanabilir. İki ajans birbirini getirmiş olamaz.
+- "Bu ajansı kim getirdi" kaydını yalnız merkez yazar ve düzeltir (panel › Ajans merkezi › Ajanslar › ajans ›
+  **Getiren ajansı düzelt**, `POST /api/admin/agency/parent`).
+- **BD** (yönetim çalışanı) yalnız kendisine bağlı (getirdiği) ajansların komisyonundan pay alır ve yalnız onları görür;
+  o ajansın getirdiği ajans ona sayılmaz.
+- Kaldırılanlar: bağımsızlık başvurusu, referans ajans değiştirme ve alt ajans kapatma talepleri; geçiş komisyonu;
+  katman sınırı; `parent_sees_subs`, `parent_sees_sub_earnings`, `parent_min_rate`, `parent_zero`, `max_levels`
+  ayarları ve ajans (üst ajans değiştirme) transfer ücreti. Eski kayıtlar ve tablolar silinmez.
+
 ## Ajans seviyeleri (24 Kasım 2026, sahiplerin tablosu): geçerli komisyon kuralı
 
 Bu bölüm aşağıdaki "Komisyon formülü" ve "Performans motoru" bölümlerinin **yerine geçer**: havuz sınırı, kademeler,
@@ -21,7 +42,7 @@ performans puanına göre oran ve üst ajans farkı artık komisyon yazmaz (kay�
 - **Aktif yayıncı şartı:** seviye 1 ve üstü için o hafta bu ajansta en az 10 USD (10.000 elmas) kazanan 20 yayıncı.
   Tutmazsa ajans Gönül Bağı (%35) alır.
 - **Yeni ajans:** onaydan itibaren ilk 4 hafta hiçbir şart aranmaz, komisyon sabit Başlangıç %50.
-- **Üst ve alt ajans:** her ajans yalnız kendi yayıncılarıyla değerlendirilir; üst ajans alt ajanstan pay almaz.
+- **Referans ajans:** her ajans yalnız kendi yayıncılarıyla değerlendirilir; getiren ajans seviye farkından pay almaz.
 - **Hesap:** hafta içinde her gelir %35'le yazılır (ajans bunu anında görür). Pazartesi 00:00'da hafta kapanır, ulaşılan
   seviyenin farkı tek "Haftalık seviye" satırı olarak eklenir; asistan bu farktan da payını (elmas) alır, BD kendi
   oranını. Kapanmış haftaya geç gelen gelir o haftanın oranıyla yazılır. Haftanın kararı bir kez yazılır, sonradan
@@ -35,6 +56,9 @@ performans puanına göre oran ve üst ajans farkı artık komisyon yazmaz (kay�
   testler `test/agency-levels.test.mjs`, `test/agency.test.mjs`.
 
 ## Eski kural (24 Kasım 2026'ya kadar)
+
+Aşağıdaki hiyerarşi, formül, performans ve yetki anlatımının üst/alt ajans kısımları geçmiş içindir; geçerli olan en
+baştaki iki bölümdür.
 
 Bu belge iki şartnameyi birlikte uygular: **"Üst Ajans, Alt Ajans ve Çok Katmanlı Ajans Yönetim Sistemi"** (Ş1) ve
 **"Performansa Dayalı Dinamik Komisyon"** (Ş2). İkisi çeliştiğinde Ş2 geçerlidir (aşağıda "Çelişkiler").
@@ -63,21 +87,18 @@ silinir, [`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.md) › Açılış). 5 Aralık 2
 
 ## Hiyerarşi
 
-Merkez → Üst ajans (seviye 1) → Alt ajans (seviye 2) → Yayıncı. Bu sürümde en fazla 2 ajans katmanı
-(`max_levels`, en çok 2). Bir yayıncı aynı anda tek ajansa bağlıdır; veritabanı da bunu zorlar
-(`agency_streamers_one_open` tekil dizini). Üst ajans ilişkisi zamana bağlı tutulur (`agency_parents.valid_from/valid_to`),
-böylece her gelir **gerçekleştiği andaki** zincire göre hesaplanır.
+Merkez → Ajans → Yayıncı. Bir yayıncı aynı anda tek ajansa bağlıdır; veritabanı da bunu zorlar
+(`agency_streamers_one_open` tekil dizini). Referans kaydı zamana bağlı tutulur (`agency_parents.valid_from/valid_to`).
 
 Ajans durumları: `draft → pending → approved`, ayrıca `rejected`, `suspended`, `closed`. Her geçiş
 `agency_status_history` tablosuna yazılır. Askıya alma ve kapatma geçmişi silmez.
 
 Yayıncı edinme yolları: davet kodu, bağlantı, başvuru ve merkez ataması. **Davet (ajans çağırır, yayıncı kabul eder) 22 Kasım 2026'dan beri kapalı** (sahiplerin kararı): "Yayıncı davet et" düğmesi kalktı, sunucu her uygulamanın davetini reddeder, bekleyen davetler iptal edildi (yayıncıya bildirim gitmedi). Yayıncı ajans koduyla ya da ajansın davet bağlantısıyla gelir. Sunucunun `.env`'inde `AGENCY_INVITES=1` daveti yeniden açar.
 
-**Referans ajans gizliliği (22 Kasım 2026, sahiplerin kararı):** üst ajans, referans ajanslarını yalnız adıyla görür: yayıncılarını, yayıncı sayısını, hediye ve kazanç rakamlarını, puanlarını ve sıralamalarını görmez; referans ajansın panelini açamaz. Kendi kazancı (referans ajanslardan geçen fark dahil) ve bakiyesi görünür kalır, çünkü ödeme talebini o bakiyeden yapar; komisyon satırlarında referans ajansın adı yazar, yayıncının adı yazmaz. Merkez ve BD her şeyi görür. Ajans ayarı **"Üst ajans referans ajanslarının yayıncılarını ve rakamlarını görür"** (`parent_sees_subs`, panel › Ajans merkezi › ağ kuralları) açılırsa eski görünüm döner. Eski APK'larda "Referans ajans yayıncıları" sekmesi hata verir ve referans ajans kartları 0 gösterir.
 Katılım onayı `join_policy.requires_approval` ile yönetilir.
 
-Alt ajans açma: üst ajans `POST /api/agency/sub/create` ile taslak açar, `submit` ile gönderir. Onay politikası
-`subagency_policy.approval`: `center` (merkez onaylar) veya `auto`. Onaydan önce yayıncı eklenemez ve komisyon yazılmaz.
+Referans ajans açma: yalnız merkez (`POST /api/agency/sub/create` ya da panelden). Onaydan önce yayıncı eklenemez ve
+komisyon yazılmaz.
 
 ## Komisyon formülü
 
@@ -118,7 +139,7 @@ doğrudan üst ajans  = matrah × oran(üst)           (yayıncı doğrudan üst
 **BD komisyonu** ayrı defterdedir (`bd_ledger`) ve ajans havuzundan düşmez: `bd_policy.rate × matrah`
 (`basis`: `base`, `pool` veya `base_plus_pool`; varsayılan %5, `pool`). Sahiplerin kararı (25 Kasım 2026): BD'nin işi
 uygulamaya ajans getirmek ve bu ajanslara destek olmak; komisyonunu yalnız sorumlu olduğu ajansların toplam ajans
-komisyonundan alır, yayıncıların elmasından almaz. Platform öder, ajansın payı azalmaz. Oran panelde: Ajans merkezi ›
+komisyonundan alır (10 Aralık 2026: o ajansların getirdiği ajanslardan almaz), yayıncıların elmasından almaz. Platform öder, ajansın payı azalmaz. Oran panelde: Ajans merkezi ›
 Ağ kuralları › **BD komisyonu**. Panelde daha önce kaydedilmiş bir `bd_policy` varsa o geçerlidir.
 
 **Örnek** (varsayılanlar): 10.000 elmaslık hediye, alt ajans Başlangıç seviyesinde (%25):
@@ -189,9 +210,6 @@ değiştirmez ve ardışık dönem sayısına girmez.
 - Ücret: `son 30 gün matrah × fee_rate`, matrah `free_below_diamonds` altındaysa ücretsiz. Ücreti kimin ödediği
   (`fee_payer`) ve hangi hesaba gittiği (`fee_account`) ayardır; `owner_choice` açıkken mevcut ajans ücretsiz bırakabilir.
 - Geçmiş gelirler eski ajansta kalır; yeni ajans yalnızca transferden sonraki gelirden komisyon alır.
-- **Bağımsızlık** (alt ajansın üst ajans olması) yalnızca merkez onayıyla olur. Merkez isterse eski üst ajansa süreli
-  bir **geçiş komisyonu** tanımlar (oran, süre, kapsam: mevcut yayıncılar veya tümü). Geçiş komisyonu bağımsız
-  ajansın payından düşer, toplam havuz aşılmaz.
 
 ## Ödeme
 
@@ -247,24 +265,24 @@ Ajans tarafı (`agency.mjs`):
 | `POST /api/agency/requests/respond` · `requests/cancel` | Daveti kabul/ret, isteği geri çek |
 | `POST /api/agency/transfer` | Ayrılma veya başka ajansa geçiş talebi |
 | `GET /api/agency/overview?id=` | Panel özeti: kazanç, oran, performans, bildirim |
-| `GET /api/agency/streamers?id=&scope=direct\|sub` | Doğrudan ve alt ajans yayıncıları (ayrı) |
-| `GET /api/agency/subagencies?id=` | Alt ajanslar, oranları ve üst ajans farkı |
+| `GET /api/agency/streamers?id=` | Ajansın kendi yayıncıları (`scope=sub` reddedilir) |
+| `GET /api/agency/subagencies?id=` | Getirilen ajanslar: yalnız ad ve durum |
 | `GET /api/agency/commissions?id=&kind=&format=csv` | Komisyon defteri, toplamlar, CSV |
 | `GET /api/agency/performance?id=` · `report?id=&group=` | Puan, kriterler, geçmiş; dönemsel rapor |
 | `GET /api/agency/requests?id=` · `POST invite` · `POST requests/decide` | Katılım istekleri |
-| `POST /api/agency/sub/create` · `sub/submit` · `sub/decide` · `sub/close` | Alt ajans yaşam döngüsü. Kapatma merkez onayıyla olur: alt ajans kapanır, yayıncıları (kendi ajansında yayıncı olan sahibi de) üst ajansa geçer; yayıncı olamayan hesaplar (ör. erkek hesap) yalnız ayrılır. Aralık 2026'ya kadar sahibi kendi ajansında yayıncıysa onay 409 verip hiçbir şey yapmıyordu |
+| `POST /api/agency/sub/create` · `sub/submit` · `sub/decide` | Merkezin referans ajans kaydı ve onayı |
 | `POST /api/agency/apply` | Ajans başvurusu |
 | `GET /api/agency/roles` · `staff` · `POST staff/set` · `staff/remove` | Ekip ve roller |
 | `GET /api/agency/payouts` · `POST payouts/request` · `payouts/cancel` | Ödeme talepleri |
 | `GET /api/agency/transfers` · `POST transfers/approve` | Transfer kararları |
-| `POST /api/agency/independence` · `change-parent` · `appeal` | Bağımsızlık, üst ajans değişikliği, itiraz |
+| `POST /api/agency/appeal` | İtiraz |
 | `GET /api/agency/notices` | Bildirimler |
 | `GET /api/agency/assistants` · `assistants/candidates` · `POST assistants/add` · `assistants/share` · `assistants/remove` | Ajans asistanı (`docs/AJANS_ASISTANI.md`) |
 
 Merkez tarafı (`agency-admin.mjs`): `tree`, `overview`, `list`, `create`, `decide`, `status`, `rate`, `tier`,
 `parent`, `assign`, `settings` (GET/POST), `performance/run`, `performance`, `commissions/run`, `income`,
 `commissions/reverse`, `reclaim`, `reclaims` (GET), `adjust`, `periods/close`, `payouts` (GET), `payouts/decide`, `transfers` (GET),
-`transfers/decide`, `transition`, `audit`, `roles`, `staff`, `bd`, `ops-score`, `violation`, `appeals`,
+`transfers/decide`, `audit`, `roles`, `staff`, `bd`, `ops-score`, `violation`, `appeals`,
 `appeals/decide`, `simulate`, `report`, `bd-report`, `jobs/run` — hepsi `/api/admin/agency/…` altında.
 
 ## Yayıncıyı eski ajansına geri alma
@@ -313,7 +331,7 @@ keser** (sahipler, 5 Aralık 2026). Ceza **elmas** olarak işler. Panelde: Ajans
 ## Yayıncı cezaları
 
 Ajans cezasının yayıncı karşılığı (sahipler, 5 Aralık 2026; `streamer-penalty.mjs`, migration 231). Panelde: Ajans
-merkezi › Defter ve kurallar › **Yayıncıya ceza kes** (yayıncının 12 haneli ID'si), **Yayıncı ceza türleri** ve **Yayıncılara
+merkezi › Defter ve kurallar › **Yayıncıya ceza kes** (yayıncının 8 haneli ID'si), **Yayıncı ceza türleri** ve **Yayıncılara
 kesilen cezalar** (yetki `app.agency_ledger`).
 
 - Türler ajans cezasındaki gibi merkezin elindedir (ad, varsayılan tutar, açık/kapalı; ihlal puanı yok). Başlangıçta altı
@@ -333,7 +351,7 @@ kesilen cezalar** (yetki `app.agency_ledger`).
 
 - **Ajans** (`/ajans`): sunucu adresi varsa sunucunun ajans ağı; ajanslarım, üyelik, davetler, katıl/başvur.
   Sunucu adresi olmayan derlemelerde eski yerel prototip görünür.
-- **Ajans paneli** (`/ajans/ofis?id=`): Özet, Yayıncılar, Alt ajanslar, Performans, Kazanç, Talepler, Ekip, Asistanlar
+- **Ajans paneli** (`/ajans/ofis?id=`): Özet, Yayıncılar, Referans ajanslar, Performans, Kazanç, Talepler, Ekip, Asistanlar
   (yalnız sahip). Sekmeler sunucunun verdiği izinlere göre açılır.
 - **Ajans Merkezi** (`/ajans/merkez`): Genel (KPI ve organizasyon ağacı), Onaylar, Performans, Kurallar
   (ayarlar ve komisyon simülatörü), Denetim.
@@ -350,14 +368,13 @@ kesilen cezalar** (yetki `app.agency_ledger`).
 ## Bilinen sınırlamalar
 
 - Komisyon iptali (`commissions/reverse`) BD defterindeki satırı geri almıyor.
-- Askıdaki ajans komisyon kazanmaya devam ediyor (yeni yayıncı ve alt ajans alamıyor).
-- Geçiş komisyonu bağımsız ajansın payından düşüyor; ayrı bir platform bütçesi yok.
+- Askıdaki ajans komisyon kazanmaya devam ediyor (yeni yayıncı ve referans ajans alamıyor).
 - Kapanmış döneme düşen geç gelir, içinde bulunulan döneme yazılıyor.
 - Paneldeki haftalık ve "bu ay" kazanç toplamları gelirin tarihine değil, defter satırının yazıldığı ana göre
   gruplanıyor (dönem ve ödeme hesabı gelir tarihine göre doğru).
 - Ekibe yalnızca ajansın kendi yayıncılarından biri eklenebiliyor (arayüz; API kullanıcı kimliği istiyor).
-- Merkezin bağımsızlık onayında geçiş komisyonu süresi ve kapsamı arayüzde sabit (180 gün, mevcut yayıncılar);
-  API ikisini de parametre olarak alıyor.
+- Ajans rollerinden birinin adı veritabanında hâlâ "Üst ajans yöneticisi" (migration 005); adı değiştirmek yeni bir
+  migration ister.
 - Canlı sunucuya bu uç noktalar `DEPLOY_SSH_KEY` tanımlanıp dağıtım yapılana kadar gitmez.
 - Ajans komisyonu ve nakde çevirme için hukuk görüşü gerekir (`docs/YAYIN_HAZIRLIGI.md` madde 1).
 

@@ -571,7 +571,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 4. **Ajans kur** ajans ekranında yok; Ajans Başvurusu bannerı yalnız başvuru formunu açar. Eski APK eskisi gibi açar.
 5. **Jeton Noktası adı uygulamada Coins Bank.** Hesap geçmişindeki satırlar sunucuda eski adla yazılır, uygulama Coins
    Bank gösterir.
-6. **Coins Bank jeton satışı:** alıcı 12 haneli ID ile bulunur (mesaj atmış olması gerekmez); yazanlar fotoğraf, ID ve
+6. **Coins Bank jeton satışı:** alıcı 8 haneli ID ile bulunur (mesaj atmış olması gerekmez); yazanlar fotoğraf, ID ve
    ne zaman yazdığıyla listelenir, ad ya da ID ile süzülür; seçilen kişi ID'siyle ayrı kartta durur.
 7. **Elmas bozdurma:** yayıncının bozdurduğu elmas bankaya elmas olarak geçer (jeton ve %3 yok); banka Gelir › Çevir ile
    jetona çevirir. Coins Bank hesabı para çekemez ve elmas bozduramaz.

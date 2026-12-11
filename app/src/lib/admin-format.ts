@@ -83,6 +83,7 @@ export const AGENCY_LEDGER_LABEL: Record<string, string> = {
   difference: 'Fark komisyonu',
   transition: 'Geçiş komisyonu',
   transfer_fee: 'Transfer ücreti',
+  leave_fee: 'Ayrılma ücreti',
   adjustment: 'Düzeltme',
   reversal: 'İptal / iade',
   bd: 'BD komisyonu',

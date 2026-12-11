@@ -206,11 +206,11 @@ describe('Aile Faz 5', () => {
     // A switched-off piece says so.
     await ok(piece({ id: 'sureli-rozet', kind: 'badge', scope: 'family', name: 'Süreli Rozet', days: 3, active: false }), 'kapat');
     await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'sureli-rozet', reason: 'Tekrar' }, a0.session), 409, /kapalı/);
-    // A member's piece: to a member by their 12-digit ID, worn, listed, taken back (and off).
+    // A member's piece: to a member by their 8-digit ID, worn, listed, taken back (and off).
     await ok(piece({ id: 'yonetim-unvan', kind: 'title', scope: 'member', name: 'Gönüllü' }), 'kişi parçası');
     const no = String((await q('SELECT public_no FROM users WHERE id = $1', [m.user.id])).rows[0].public_no);
-    await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', reason: 'Gönüllü' }, a0.session), 400, /12 haneli/);
-    await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', member: '100000000000', reason: 'Gönüllü' }, a0.session), 404, /üyesi değil/);
+    await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', reason: 'Gönüllü' }, a0.session), 400, /8 haneli/);
+    await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', member: '10099999', reason: 'Gönüllü' }, a0.session), 404, /üyesi değil/);
     await ok(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', member: no, reason: 'Gönüllü' }, a0.session), 'kişiye ver');
     await refused(call('POST', '/api/admin/families/items/grant', { id: f.id, item: 'yonetim-unvan', member: no, reason: 'Gönüllü' }, a0.session), 409, /zaten var/);
     await ok(call('POST', '/api/family/collection/equip', { item: 'yonetim-unvan' }, m.session), 'unvanı tak');

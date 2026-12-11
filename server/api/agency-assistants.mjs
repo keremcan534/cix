@@ -141,7 +141,7 @@ async function viewOf(q, row) {
 const REMOVAL = `SELECT r.*, g.name AS agency_name, a.name AS assistant_name, a.public_no::text AS assistant_no, o.name AS owner_name, o.public_no::text AS owner_no
   FROM agency_assistant_removals r JOIN agencies g ON g.id = r.agency_id JOIN users a ON a.id = r.user_id JOIN users o ON o.id = r.asked_by`;
 
-/** A removal request as both sides (and the panel) see it: names and 12-digit IDs, never server ids of people. */
+/** A removal request as both sides (and the panel) see it: names and 8-digit IDs, never server ids of people. */
 const removalView = (r) => ({
   id: Number(r.id),
   assistantId: Number(r.assistant_id),
@@ -193,7 +193,7 @@ export async function myAssistant(q, userId) {
        FROM agency_assistant_ledger l LEFT JOIN users s ON s.id = l.streamer_id WHERE l.user_id = $1 ORDER BY l.id DESC LIMIT 20`,
     [userId],
   );
-  // Asistan merkezi (owners, 26 Nov 2026): the streamers I brought to this agency, by their 12-digit ID, with when they
+  // Asistan merkezi (owners, 26 Nov 2026): the streamers I brought to this agency, by their 8-digit ID, with when they
   // joined (and left) and what they earned this week and since joining. Never anyone else's.
   const brought = await q.query(
     `SELECT u.name, u.public_no::text AS no, m.joined_at, m.ended_at,

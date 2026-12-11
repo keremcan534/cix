@@ -319,7 +319,7 @@ const weekOf = (v) => {
 const rowView = (x) => ({
   id: Number(x.id),
   userId: x.user_id,
-  // The person's ID in the app (12 digits): what staff read; userId stays for the calls.
+  // The person's ID in the app (8 digits): what staff read; userId stays for the calls.
   publicNo: x.public_no === null || x.public_no === undefined ? null : String(x.public_no),
   name: x.name,
   kind: x.kind,

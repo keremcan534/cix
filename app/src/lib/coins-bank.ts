@@ -64,8 +64,8 @@ const tr = (n: number) => n.toLocaleString('tr-TR');
  * A Coins Bank selling coins from its stock: whole coins, at most its stock, and the receipt of the payment it
  * took outside the app (the server keeps it with the transfer). Null when the server would take it.
  */
-/** A 12-digit number as people read it: 1005 7925 9012. */
-export const spacedNo = (no: string | null | undefined) => (no && /^\d{12}$/.test(no) ? no.replace(/(\d{4})(?=\d)/g, '$1 ') : '');
+/** An 8-digit number as people read it: 1010 0042. */
+export const spacedNo = (no: string | null | undefined) => (no && /^\d{8}$/.test(no) ? no.replace(/(\d{4})(?=\d)/g, '$1 ') : '');
 
 /**
  * The bank's buyers filtered by what it typed: digits match a person's number (spaces ignored), anything else their

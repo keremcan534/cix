@@ -61,7 +61,7 @@ anahtarı (`STORE_MOCK_SECRET`) bir kez üretilir, Caddy `/store` adresini API'y
 
 1. Panel: **Para › Jeton satışı › Coins Bank (web mağaza) › Özet** › "Mağazayı aç" (Süper yönetici, kimliğini
    doğrular).
-2. Telefondan `https://130-61-230-94.sslip.io/store` açılır; SimilarClub hesabının 12 haneli ID'si (ya da özel ID'si)
+2. Telefondan `https://130-61-230-94.sslip.io/store` açılır; SimilarClub hesabının 8 haneli ID'si (ya da özel ID'si)
    girilir; kod uygulamaya **Mesajlar › Similar Ekibi**'nden gelir.
 3. Paket seçilir, özet onaylanır, test ödeme sayfasında **Başarılı / Başarısız / Bekliyor** seçilir. Başarılıda jeton
    hesaba yüklenir (test jetonu), makbuz ve geçmiş görünür.

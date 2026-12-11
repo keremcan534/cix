@@ -226,9 +226,9 @@ describe('Jeton Noktası ve engeller', () => {
     await ok(call('POST', '/api/messages', { to: bank.user.id, text: 'Jeton almak istiyorum', ref: rnd(6) }, buyer.session), 'mesaj');
     const buyers = async () => (await ok(call('GET', '/api/jeton/buyers', null, bank.session), 'alıcılar')).buyers.map((x) => x.id);
     assert.deepEqual(await buyers(), [buyer.user.id]);
-    // Each with their 12-digit number and when they last wrote, so a bank with many messages tells people apart.
+    // Each with their 8-digit number and when they last wrote, so a bank with many messages tells people apart.
     const row = (await ok(call('GET', '/api/jeton/buyers', null, bank.session), 'alıcılar')).buyers[0];
-    assert.match(row.publicNo, /^\d{12}$/);
+    assert.match(row.publicNo, /^\d{8}$/);
     assert.ok(Math.abs(Date.parse(row.lastAt) - Date.now()) < 60_000, 'son yazma zamanı');
     // Anyone else is found by number (GET /api/lookup) and can be sold to without writing first.
     const stranger = await signUp('Yazmayan Alıcı');

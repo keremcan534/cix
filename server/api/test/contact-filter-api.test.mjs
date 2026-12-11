@@ -41,6 +41,7 @@ describe('iletişim filtresi: uçlar', () => {
   test('hazırlık', async () => {
     [a, b, c, admin] = await Promise.all(['Ayşe', 'Burak', 'Cem', 'Merkez'].map((n) => signUp(n)));
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
+    await ok(call('POST', '/api/admin/agency/settings', { key: 'transfer_policy', value: { enabled: true }, reason: 'Test ayarı' }, admin.session)); // closed by default (agency-leave.test.mjs)
     await q("UPDATE users SET gender = 'Kadın' WHERE id = ANY($1::uuid[])", [[a.user.id, c.user.id]]);
   });
 

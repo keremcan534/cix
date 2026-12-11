@@ -141,7 +141,7 @@ export async function runPerformance(c, { asOf = new Date(), effectiveFrom = nul
   if (eff < now) eff = now; // never back-dated: earnings already made keep their rate
   const run = await c.query(
     'INSERT INTO agency_perf_runs (as_of, window_from, effective_from, settings, cadence_key, dry_run, run_by, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
-    [asOf, from, eff, JSON.stringify({ performance: p, weights: s.weights, tiers: s.tiers, parent_min_rate: s.parent_min_rate, parent_zero: s.parent_zero }), cadenceKey, dryRun, actor, String(note).slice(0, 300)],
+    [asOf, from, eff, JSON.stringify({ performance: p, weights: s.weights, tiers: s.tiers }), cadenceKey, dryRun, actor, String(note).slice(0, 300)],
   );
   const runId = Number(run.rows[0].id);
 
@@ -212,7 +212,6 @@ export async function runPerformance(c, { asOf = new Date(), effectiveFrom = nul
     if (dryRun) continue;
     if (x.overtakes && !(pv && pv.overtakes)) {
       await notice(c, a.id, 'overtake', 'Performansta referans veren ajansı geçtin', `Puanın ${x.score}, referans veren ajansın ${x.parentScore}. Kademen bir sonraki değerlendirmelerde yükselebilir.`);
-      await notice(c, a.parent_id, 'overtake', `${a.name} performansta seni geçti`, 'Bu referans ajansın komisyon payı artabilir; senin ondan aldığın fark payı azalır. Kendi yayıncılarından aldığın komisyon değişmez.');
     }
     if (change === 'up' || change === 'down') await applyTier(c, a, assigned, eff, { source: 'engine', runId, actor, reason: `Performans değerlendirmesi #${runId}: puan ${x.score}, sıra ${x.rank}` });
   }
@@ -242,10 +241,8 @@ export async function applyTier(c, a, tierKey, eff, { source, runId = null, acto
   );
   const pct = (x) => `%${(Math.round(x * 1e4) / 100).toLocaleString('tr-TR')}`;
   const when = new Date(eff).toISOString().slice(0, 10);
-  const parentPct = a.parent_id ? Math.max(0, topRate(await rateAt(c, a.parent_id, new Date(eff)), s) - e4(newRate)) / 1e4 : 0;
   if (source !== 'approval') {
     await notice(c, a.id, 'tier', `Komisyon kademen: ${tierName(s, tierKey)}`, `Yeni payın ${pct(newRate)}; ${when} tarihinden itibaren kazanılan gelire uygulanır. Önceki kazançların değişmez.`);
-    if (a.parent_id) await notice(c, a.parent_id, 'tier', `${a.name}: ${tierName(s, tierKey)} kademesi`, `Bu referans ajansın yayıncılarından fark payın ${when} tarihinden itibaren ${pct(parentPct)}. Kendi yayıncılarının komisyonu değişmez.`);
   }
   return { rateId: Number(r.rows[0].id), rate: Number(newRate), effectiveFrom: eff };
 }

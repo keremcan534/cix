@@ -267,7 +267,7 @@ describe('Aile Faz 1', () => {
     assert.equal((await ok(call('GET', '/api/admin/families?issue=1', null, admin.session), 'sorunlar')).families.some((x) => x.id === f.id), false);
     const detail = await ok(call('GET', `/api/admin/families/detail?id=${f.id}`, null, admin.session), 'ayrıntı');
     assert.ok(detail.log.some((x) => x.kind === 'leader_acting' && x.scope === 'staff'));
-    assert.equal(detail.members.find((m) => m.rank === 'reis').no, no, 'kişiler 12 haneli ID ile');
+    assert.equal(detail.members.find((m) => m.rank === 'reis').no, no, 'kişiler 8 haneli ID ile');
     const o = (await ok(call('GET', '/api/admin/families/overview', null, admin.session), 'gösterge')).overview;
     assert.ok(o.total >= 1 && o.members >= 2, JSON.stringify(o));
     const audits = (await q("SELECT action FROM audit_events WHERE action LIKE 'family.%' AND detail->>'family' = $1 ORDER BY id", [f.id])).rows.map((x) => x.action);

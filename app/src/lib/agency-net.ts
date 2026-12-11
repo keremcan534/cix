@@ -128,7 +128,7 @@ export type Streamer = {
   id: string;
   name: string;
   username: string | null;
-  /** The 12-digit ID (none from an older server). */
+  /** The 8-digit ID (none from an older server). */
   no?: string | null;
   avatarUrl: string | null;
   agencyId: string;
@@ -170,7 +170,7 @@ export type SubAgency = AgencyCard & {
   rank: number | null;
 };
 
-export type LedgerKind = 'direct' | 'difference' | 'transition' | 'transfer_fee' | 'adjustment' | 'reversal' | 'bd' | 'assistant' | 'level';
+export type LedgerKind = 'direct' | 'difference' | 'transition' | 'transfer_fee' | 'leave_fee' | 'adjustment' | 'reversal' | 'bd' | 'assistant' | 'level';
 export type LedgerRow = {
   id: number;
   kind: LedgerKind;
@@ -253,13 +253,32 @@ export type Me = {
   agencies: MyAgency[];
   platform: string[];
   /** The streamer rules for this account (server agency-ops.mjs streamerState); older servers send none. */
-  streamer?: { eligible: boolean; gender: string | null; held: boolean; pickUntil: string | null; pickDays: number; canLeave: boolean; womenOnly: boolean; /** Another account on this phone is its streamer (owners, 26 Nov 2026). */ deviceTaken?: boolean };
+  streamer?: { eligible: boolean; gender: string | null; held: boolean; pickUntil: string | null; pickDays: number; canLeave: boolean; womenOnly: boolean; /** Another account on this phone is its streamer (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** Yayıncı transferi açık mı (owners, 10 Dec 2026; none from an older server = open). */ transferEnabled?: boolean; /** Ajanstan ayrılma talebi açık mı (none from an older server = no such flow). */ leaveEnabled?: boolean; /** Days the agency has to answer a leave request (leave_policy.decision_days). */ leaveDecisionDays?: number };
   /** My agency assistant card (server agency-assistants.mjs); null when I never was one, absent on older servers. */
   assistant?: MyAssistant | null;
   /** My closed agencies with money left to pay (server agency.mjs closedOwned); absent on older servers. Read with
    *  lib/agency-payout-pick parseClosedAgencies. */
   closedAgencies?: unknown;
 };
+
+// --- Ajanstan ayrılma (server/api/agency-leave.mjs, owners 10 Dec 2026) -------------------------------------------
+export type LeaveStatus = 'pending' | 'awaiting_payment' | 'completed' | 'withdrawn' | 'cancelled';
+export type Leave = {
+  id: string;
+  status: LeaveStatus;
+  /** How a completed one ended: free, paid, timeout or admin_free. */
+  outcome: string | null;
+  /** Whole diamonds once the agency named a fee. */
+  fee: number | null;
+  note: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  paidAt: string | null;
+  agency: { name: string; code: string };
+};
+export type LeaveState = { leave: Leave | null; /** Usable (unlocked) diamonds. */ withdrawable: number; /** When a new request is allowed; null = now. */ nextAt: string | null };
+/** An open request of my agency's streamers; the streamer by name and 12-digit ID only. */
+export type AgencyLeave = Leave & { streamer: { name: string; publicNo: string | null } };
 
 // --- Agency assistants (server/api/agency-assistants.mjs, docs/AJANS_ASISTANI.md) -------------------------------
 /** One assistant as the owner sees them (and the assistant on their own card). Shares are whole percents of the
@@ -418,6 +437,14 @@ export const agencyNet = {
   respond: (requestId: number, accept: boolean) => post('/api/agency/requests/respond', { requestId, accept }),
   cancelRequest: (requestId: number) => post('/api/agency/requests/cancel', { requestId }),
   transfer: (toCode: string | null, reason: string) => post<{ transfer: Transfer }>('/api/agency/transfer', { ...(toCode ? { toCode } : {}), reason, ref: newRef() }),
+  // Ajanstan ayrılma: the streamer's side
+  leave: (note?: string | null) => post<{ leave: Leave }>('/api/agency/leave', { ...(note ? { note } : {}), ref: newRef() }),
+  leaveState: () => get<LeaveState>('/api/agency/leave'),
+  withdrawLeave: (id: string) => post<{ leave: Leave }>('/api/agency/leave/withdraw', { id }),
+  payLeave: (id: string) => post<{ leave: Leave }>('/api/agency/leave/pay', { id, ref: newRef() }),
+  // ... and the agency's (leaves.manage)
+  agencyLeaves: (agencyId: string) => get<{ leaves: AgencyLeave[] }>('/api/agency/leaves', { id: agencyId }).then((r) => r.leaves),
+  decideLeave: (agencyId: string, leaveId: string, mode: 'free' | 'paid', fee?: number) => post<{ leave: Leave }>('/api/agency/leaves/decide', { id: agencyId, leaveId, mode, ...(mode === 'paid' ? { fee } : {}) }),
   apply: (b: { name: string; parentCode?: string; country?: string; region?: string; contactName?: string; contactPhone?: string; expectedStreamers?: number; description?: string }) => post<{ agency: AgencyCard }>('/api/agency/apply', b),
 
   // Agency panel
@@ -445,9 +472,6 @@ export const agencyNet = {
     post<{ payout: { id: number; amount: number; valueTl: number | null; bank: { id: string; name: string | null } | null }; replay: boolean }>('/api/agency/payouts/bank', { id, bank, ref }),
   transfers: (id: string) => get<{ transfers: Transfer[] }>('/api/agency/transfers', { id }).then((r) => r.transfers),
   approveTransfer: (id: string, transferId: number, approve: boolean, mode?: 'free' | 'paid', note?: string) => post('/api/agency/transfers/approve', { id, transferId, approve, mode, note }),
-  independence: (id: string, reason: string) => post<{ transfer: Transfer }>('/api/agency/independence', { id, reason, ref: newRef() }),
-  changeParent: (id: string, toCode: string, reason: string) => post<{ transfer: Transfer }>('/api/agency/change-parent', { id, toCode, reason, ref: newRef() }),
-  closeSub: (id: string, reason: string) => post<{ transfer: Transfer }>('/api/agency/sub/close', { id, reason, ref: newRef() }),
   appeal: (id: string, subject: 'tier' | 'commission' | 'transfer' | 'other', body: string) => post('/api/agency/appeal', { id, subject, body }),
   notices: (id: string) => get<{ notices: Notice[] }>('/api/agency/notices', { id }).then((r) => r.notices),
 
@@ -484,8 +508,7 @@ export const centerNet = {
   payouts: (status?: string) => get<{ payouts: AdminPayout[] }>('/api/admin/agency/payouts', { status }).then((r) => r.payouts),
   decidePayout: (payoutId: number, action: 'approve' | 'pay' | 'reject' | 'cancel', note: string, paymentRef?: string) => post('/api/admin/agency/payouts/decide', { payoutId, action, note, paymentRef }),
   transfers: (status?: string) => get<{ transfers: Transfer[] }>('/api/admin/agency/transfers', { status }).then((r) => r.transfers),
-  decideTransfer: (transferId: number, approve: boolean, note: string, transition?: { rate: number; days: number; scope: 'existing' | 'all' }) =>
-    post('/api/admin/agency/transfers/decide', { transferId, approve, note, ...(transition ? { transition } : {}) }),
+  decideTransfer: (transferId: number, approve: boolean, note: string) => post('/api/admin/agency/transfers/decide', { transferId, approve, note }),
   audit: (f: { type?: string; target?: string } = {}) => get<{ rows: AuditRow[] }>('/api/admin/agency/audit', f).then((r) => r.rows),
   simulate: (b: { base: number; agencyId?: string; subRate?: number; tier?: string }) => post<Simulation>('/api/admin/agency/simulate', b),
 };
@@ -635,14 +658,14 @@ export const fmtScore = (v: number | null | undefined) => (v === null || v === u
 
 export const STATUS_TEXT: Record<AgencyStatus, string> = { draft: 'Taslak', pending: 'Onay bekliyor', approved: 'Aktif', rejected: 'Reddedildi', suspended: 'Askıda', closed: 'Kapatıldı' };
 export const VIEWER_TEXT: Record<Viewer, string> = { owner: 'Sahip', staff: 'Ekip', parent: 'Referans veren ajans görünümü', center: 'Merkez görünümü', bd: 'BD görünümü' };
-export const LEVEL_TEXT = (level: number) => (level <= 1 ? 'Ana ajans' : 'Referans ajans');
+export const LEVEL_TEXT = (level: number) => (level <= 1 ? 'Ajans' : 'Referans ajans');
 /** Commission ledger kinds as the server writes them (agency_ledger.kind); the words live in lib/admin-format. */
 export const KIND_TEXT: Record<string, string> = AGENCY_LEDGER_LABEL;
 export const TRANSFER_TEXT: Record<TransferKind, string> = { streamer_move: 'Yayıncı transferi', streamer_leave: 'Ajanstan ayrılma', independence: 'Bağımsızlık', change_parent: 'Referans ajans değişikliği', sub_close: 'Referans ajansı kapatma' };
 export const TRANSFER_STATUS: Record<TransferStatus, string> = { pending: 'Onay bekliyor', completed: 'Tamamlandı', rejected: 'Reddedildi', cancelled: 'İptal edildi' };
-export const PARTY_TEXT: Record<string, string> = { from: 'Mevcut ajans', to: 'Yeni ajans', parent: 'Ana ajans', streamer: 'Yayıncı', center: 'Merkez' };
+export const PARTY_TEXT: Record<string, string> = { from: 'Mevcut ajans', to: 'Yeni ajans', streamer: 'Yayıncı', center: 'Merkez' };
 export const CHANGE_TEXT: Record<TierChange, string> = { up: 'Seviye yükseldi', down: 'Seviye düştü', same: 'Seviye korundu', held: 'Merkez sabitledi', waiting: 'Kesinleşmesi bekleniyor' };
-export const FLAG_TEXT: Record<string, string> = { decline: 'Puanı hızlı düştü', low_active: 'Aktif yayıncı az', review: 'İnceleme önerilir', spike: 'Ani hacim artışı (inceleniyor)', overtaken: 'Referans ajansı geçti' };
+export const FLAG_TEXT: Record<string, string> = { decline: 'Puanı hızlı düştü', low_active: 'Aktif yayıncı az', review: 'İnceleme önerilir', spike: 'Ani hacim artışı (inceleniyor)' };
 export const CRITERIA_TEXT: Record<string, string> = {
   volume: 'Hacim',
   active: 'Aktif yayıncı',
@@ -662,12 +685,11 @@ export const PERM_TEXT: Record<string, string> = {
   'streamers.invite': 'Yayıncı davet etme',
   'streamers.approve': 'Katılım onaylama',
   'subagencies.view': 'Referans ajansları görme',
-  'subagencies.manage': 'Referans ajans yönetimi',
-  'subagencies.earnings': 'Referans ajans kazançları',
   'reports.performance': 'Performans raporları',
   'reports.commission': 'Komisyon raporları',
   'reports.export': 'Rapor dışa aktarma',
   'payouts.request': 'Ödeme talebi',
   'transfers.manage': 'Transfer işlemleri',
+  'leaves.manage': 'Ayrılma talepleri',
   'staff.manage': 'Ekip yönetimi',
 };

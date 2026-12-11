@@ -333,11 +333,11 @@ describe('Ajans asistanı', () => {
     assert.equal(await shareOf(gone.id), undefined, 'ajanstan ayrılan asistan');
     assert.equal(ok(await owner2.get(`/api/agency/assistants?id=${T2.id}`)).assistants[0].member, false);
 
-    // Asistan merkezi: the streamers she brought, by their 12-digit ID, with when they joined and what they earned.
+    // Asistan merkezi: the streamers she brought, by their 8-digit ID, with when they joined and what they earned.
     const brought = ok(await helper.get('/api/agency/me')).assistant.streamers;
     const mine = brought.find((x) => x.name === a1.name);
     assert.ok(mine, 'getirdiği yayıncı listede');
-    assert.match(mine.no, /^\d{12}$/);
+    assert.match(mine.no, /^\d{8}$/);
     assert.ok(mine.total > 0 && mine.joinedAt);
     // The owner asks; it ends only when the assistant accepts (owners, 25 Nov 2026).
     const asked = ok(await owner.post('/api/agency/assistants/remove', { id: T.id, assistantId: H.id, ask: true }));
@@ -378,12 +378,12 @@ describe('Ajans asistanı', () => {
     refused(await owner.post('/api/agency/assistants/remove', { id: T.id, assistantId: A.id, ask: true }), 409, 'retten sonra yeni istek değil itiraz');
     refused(await a2.post('/api/agency/assistants/removal/dispute', { requestId: r1.id, note: 'Ben de' }), 404, 'retten sonra itiraz sahibin');
     ok(await owner.post('/api/agency/assistants/removal/dispute', { requestId: r1.id, note: 'Asistan ajansla çalışmıyor' }));
-    // Management: the open disputes, with names and 12-digit IDs; a non-admin can't see or decide.
+    // Management: the open disputes, with names and 8-digit IDs; a non-admin can't see or decide.
     refused(await owner.get('/api/admin/agency/assistant-removals'), 403);
     const list = ok(await admin.get('/api/admin/agency/assistant-removals')).requests;
     const d = list.find((x) => x.id === r1.id);
     assert.deepEqual([d.status, d.disputedBy, d.disputeNote], ['disputed', 'owner', 'Asistan ajansla çalışmıyor']);
-    assert.match(d.assistant.no, /^\d{12}$/);
+    assert.match(d.assistant.no, /^\d{8}$/);
     refused(await owner.post('/api/admin/agency/assistant-removals/resolve', { requestId: r1.id, outcome: 'remove', note: 'Görüşüldü' }), 403);
     ok(await admin.post('/api/admin/agency/assistant-removals/resolve', { requestId: r1.id, outcome: 'keep', note: 'İki tarafla görüşüldü, kalıyor' }));
     assert.equal(ok(await a2.get('/api/agency/me')).assistant.active, true, 'yönetim: kalır');

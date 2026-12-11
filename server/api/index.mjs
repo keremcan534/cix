@@ -44,6 +44,7 @@ import { agencyAdminRoutes, startAgencyJobs } from './agency-admin.mjs';
 import { agencyLevelRoutes } from './agency-levels.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
+import { agencyLeaveRoutes } from './agency-leave.mjs';
 import { recordIncome } from './agency-lib.mjs';
 import { authRoutes, startOtpSweep, stopOtpSweep, withSignIn } from './auth.mjs';
 import { backpackRoutes } from './backpack.mjs';
@@ -477,6 +478,7 @@ const routes = {
   ...agencyLevelRoutes,
   ...agencyChatRoutes,
   ...agencyAssistantRoutes,
+  ...agencyLeaveRoutes,
   ...configRoutes,
   ...alertRoutes,
   ...serverLoadRoutes,

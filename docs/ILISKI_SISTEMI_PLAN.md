@@ -210,7 +210,7 @@ Hepsi panelden değişir.
 - Mevcut Çiftler taşınır: en yüksek puanlısı ilişki olur, gece düşüşünün aldığı geri verilir, ikisine bir kez SimilarClub Sistem'den anlatılır.
 
 **Panel:**
-- Uygulama › Kullanıcılar ve güvenlik › **İlişkiler**: sayılar ve 12 haneli ID ile kayıt inceleme.
+- Uygulama › Kullanıcılar ve güvenlik › **İlişkiler**: sayılar ve 8 haneli ID ile kayıt inceleme.
 - Canlı ayarlar › **İlişki**: süre, ret sonrası bekleme, yaş, hesap yaşı, mesaj uzunluğu, ücretsiz teklif.
 - Hediyeler'de **İlişki teklifinde kullanılır** kutusu (yalnız Çift rafında).
 
@@ -351,7 +351,7 @@ Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kay
   - Sıralamayı gizleyen çiftin ödülü de başkalarına görünmez.
 
 **Panel:** İlişkiler › **Çift Sıralaması**.
-- Her tablo uygulamadaki gibi. Her çiftin puan dökümü 12 haneli ID ile.
+- Her tablo uygulamadaki gibi. Her çiftin puan dökümü 8 haneli ID ile.
 - Kapanan dönemler ve verilen ödüller.
 - **Dönemi kapat:** kaçan bir kapanış için. Bir kez çalışır, denetim kaydına yazılır.
 - Ağırlıklar, hedefler, ödül süreleri ve ödülleri kapatma: Canlı ayarlar › İlişki.
@@ -408,7 +408,7 @@ Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kay
 - Açılan haklar: İlişki görevleri ve Sıralamaya katılım (Lv1), Anı defteri (Lv3).
 
 **Panel:**
-- İlişkiler'de **Yazılı anılar**: kim yazdı (12 haneli ID), onay durumu. Kurallara aykırı anı gerekçeyle kaldırılır ve denetim kaydına yazılır.
+- İlişkiler'de **Yazılı anılar**: kim yazdı (8 haneli ID), onay durumu. Kurallara aykırı anı gerekçeyle kaldırılır ve denetim kaydına yazılır.
 - Özette bugünkü ve haftalık biten görev sayısı.
 - Canlı ayarlar › İlişki: görev hedefleri, görevleri kapatma, anı uzunluğu ve günlük sayısı, ortak söz uzunluğu, yıldönümü günleri.
 
