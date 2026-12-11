@@ -19,7 +19,7 @@ import { notify } from './push.mjs';
 // rooms.mjs and room-social.mjs import this file too; their functions are only used inside handlers, after all
 // three have loaded.
 import { withRoomBadges } from './room-social.mjs';
-import { ROOM_SELECT, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
+import { ROOM_SELECT, joinRoomMembers, rankOf, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
 
 /** Most rooms one person follows (the Odalarım list reads them all at once). */
 export const ROOM_FOLLOW_MAX = 200;
@@ -178,6 +178,15 @@ export const roomFollowRoutes = {
     if ((await blockedBetween(room.owner, me.id)) || (await db.query(`SELECT ${banOf('$1', '$2')} AS yes`, [room.id, me.id])).rows[0].yes) {
       throw new HttpError(403, 'Bu odayı takip edemezsin');
     }
+    // The heart also joins the room's members by its rules (owners, 11 Dec 2026): a member at once in an open room, a
+    // request in an 'apply' room; a closed or full room, a staff member or a room already shut only follows.
+    let membership = null;
+    let joined = null;
+    if (!room.closed_at && !((await rankOf(room, me.id)) > 0)) {
+      const was = (await db.query('SELECT status FROM room_members WHERE room_id = $1 AND user_id = $2', [room.id, me.id])).rows[0]?.status ?? null;
+      membership = await joinRoomMembers(room, me.id).catch((e) => (e instanceof HttpError ? was : Promise.reject(e)));
+      joined = membership !== was ? membership : null;
+    }
     const mine = await db.query('SELECT count(*)::int AS n, coalesce(bool_or(owner_id = $2), false) AS has FROM room_follows WHERE user_id = $1', [me.id, room.owner]);
     if (!mine.rows[0].has) {
       if (mine.rows[0].n >= ROOM_FOLLOW_MAX) throw new HttpError(409, `En fazla ${ROOM_FOLLOW_MAX} oda takip edebilirsin`);
@@ -187,8 +196,13 @@ export const roomFollowRoutes = {
         await c.query('INSERT INTO room_follows (owner_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [room.owner, me.id]);
       });
       followersChanged([room.owner]);
+      // The room's owner and its admins hear of a new follower (owners, 11 Dec 2026); a tap opens the follower.
+      const staff = await db.query('SELECT $1::uuid AS id UNION SELECT user_id FROM room_admins WHERE room_id = $2', [room.owner, room.id]);
+      const to = staff.rows.map((x) => x.id).filter((id) => id !== me.id);
+      const did = joined === 'member' ? 'odasına üye oldu' : joined === 'pending' ? 'odasına üyelik başvurusu yaptı' : 'odasını takip etmeye başladı';
+      notify(to, { title: 'Odana yeni takipçi', body: `${me.name} "${room.title}" ${did}`, data: { type: 'follow', from: me.id, room: room.id } });
     }
-    return { following: true, followers: await followerCount(room.owner) };
+    return { following: true, followers: await followerCount(room.owner), ...(membership && { membership }) };
   },
 
   /** Take the follow back (always possible: a closed room, a block or a kick doesn't keep someone following). */

@@ -182,10 +182,11 @@ describe('Oda üyeleri', () => {
     // An admin who had joined before is counted once.
     await ok(call('POST', '/api/rooms/members/join', { room }, admin.session), 'yönetici üye olur');
     assert.equal((await ok(call('GET', `/api/rooms/members?room=${room}`, null, owner.session), 'yine')).total, 2);
-    // Following the room is not membership: followers have their own count.
+    // The heart follows and joins (owners, 11 Dec 2026): the follower is a member now, counted once.
     const fan = await signUp('Sayı Takipçisi');
     await ok(call('POST', '/api/rooms/follow', { room }, fan.session), 'takip');
-    assert.equal((await ok(call('GET', `/api/rooms/members?room=${room}`, null, fan.session), 'takipçi okur')).total, 2);
+    assert.equal((await ok(call('GET', `/api/rooms/members?room=${room}`, null, fan.session), 'takipçi okur')).total, 3);
+    await ok(call('POST', '/api/rooms/members/leave', { room }, fan.session), 'üyelikten çık');
     // The cap (50 at Lv.1) counts the members only: the owner and the admin take no member's place.
     const fill = (n) =>
       h.sql.query(
