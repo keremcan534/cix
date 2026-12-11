@@ -53,7 +53,7 @@ function LiveInvite() {
       </SafeAreaView>
     );
   }
-  const cap = `Davet jetonları ödül jetonudur, yalnız Mağaza'da kullanılır. Günde en çok ${data.dailyCap.toLocaleString('tr-TR')} davet ödüllendirilir; fazlası ertesi gün ödenir.`;
+  const cap = `Davet jetonları normal jetondur; hediyede ve Mağaza'da kullanılır. Günde en çok ${data.dailyCap.toLocaleString('tr-TR')} davet ödüllendirilir; fazlası ertesi gün ödenir.`;
   return (
     <InviteBody code={data.code} coins={data.coins} off={!data.on} steps={inviteSteps(data.coins, data.enterDays)} note={`${FAIR} ${cap}`}>
       <InviteCodeCard mine={data.mine} coins={data.coins} />

@@ -1,7 +1,7 @@
 // Yeni üye ödülleri: Arkadaşını Getir (a personal invite code and a reward for both people), a new account's welcome
 // coins, and which coin packs still carry the first-purchase gift for me. Amounts and switches are live settings
-// (live-registry.mjs "Yeni üye ödülleri", defaults as in the demo). Invite coins are reward coins ('odul',
-// wallet.mjs: the shop only), so they can never be gifted or turn into diamonds.
+// (live-registry.mjs "Yeni üye ödülleri", defaults as in the demo). Invite coins are normal coins since 12 Dec 2026
+// (channel 'davet', wallet.mjs; owners: like the welcome coins), spent anywhere, gifts too.
 //
 //   GET  /api/rewards                                 → { welcome, firstBonus, invite }
 //   GET  /api/invite                                  → { code, on, coins, dailyCap, enterDays, stats, mine }
@@ -159,8 +159,8 @@ export async function settleReferral(inviteeId) {
     const today = await c.query(`SELECT count(*)::int AS n FROM referrals WHERE inviter_id = $1 AND status IN ('paid', 'revoked') AND settled_at >= ${TR_DAY}`, [f.inviter_id]);
     if (today.rows[0].n >= s.inviteDailyCap) return 'waiting';
     const coins = s.inviteCoins;
-    await creditCoins(c, f.inviter_id, [{ channel: 'odul', amount: coins }], 'Davet ödülü: arkadaşın katıldı', ref('inviter', f.invitee_id), null, { detail: { reward: 'invite', role: 'inviter' } });
-    await creditCoins(c, f.invitee_id, [{ channel: 'odul', amount: coins }], 'Davet ödülü: davetle katıldın', ref('invitee', f.invitee_id), null, { detail: { reward: 'invite', role: 'invitee' } });
+    await creditCoins(c, f.inviter_id, [{ channel: 'davet', amount: coins }], 'Davet ödülü: arkadaşın katıldı', ref('inviter', f.invitee_id), null, { detail: { reward: 'invite', role: 'inviter' } });
+    await creditCoins(c, f.invitee_id, [{ channel: 'davet', amount: coins }], 'Davet ödülü: davetle katıldın', ref('invitee', f.invitee_id), null, { detail: { reward: 'invite', role: 'invitee' } });
     await c.query("UPDATE referrals SET status = 'paid', coins = $2, settled_at = now() WHERE invitee_id = $1", [f.invitee_id, coins]);
     paid = { inviter: f.inviter_id, coins };
     return 'paid';
@@ -318,14 +318,14 @@ export const referralRoutes = {
       await c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[f.inviter_id, f.invitee_id]]);
       const back = {};
       for (const [role, uid] of [['inviter', f.inviter_id], ['invitee', f.invitee_id]]) {
-        const lots = (await c.query("SELECT id, remaining FROM coin_lots WHERE user_id = $1 AND ref = $2 AND channel = 'odul' AND remaining > 0", [uid, ref(role, invitee)])).rows;
+        const lots = (await c.query("SELECT id, channel, remaining FROM coin_lots WHERE user_id = $1 AND ref = $2 AND channel IN ('davet', 'odul') AND remaining > 0", [uid, ref(role, invitee)])).rows;
         const left = lots.reduce((n, l) => n + Number(l.remaining), 0);
         const balance = Number((await c.query('SELECT coins FROM users WHERE id = $1', [uid])).rows[0].coins);
         const take = Math.min(left, balance);
         if (lots.length) await c.query('UPDATE coin_lots SET remaining = 0 WHERE id = ANY($1::bigint[])', [lots.map((l) => l.id)]);
         // detail.lots, as on every coin row (wallet.mjs): the invite lots the coins left (money-check.mjs `moved`).
-        const used = lots.map((l) => ({ lot: Number(l.id), channel: 'odul', amount: Number(l.remaining) }));
-        if (take > 0) await move(c, uid, 'coin', -take, 'Davet ödülü geri alındı', ref(`revoke-${role}`, invitee), null, { channel: 'odul', actor: a.id, detail: { reward: 'invite', role, revoked: true, lots: used } });
+        const used = lots.map((l) => ({ lot: Number(l.id), channel: l.channel, amount: Number(l.remaining) }));
+        if (take > 0) await move(c, uid, 'coin', -take, 'Davet ödülü geri alındı', ref(`revoke-${role}`, invitee), null, { channel: lots.every((l) => l.channel === 'odul') ? 'odul' : 'davet', actor: a.id, detail: { reward: 'invite', role, revoked: true, lots: used } });
         back[role] = take;
       }
       await c.query("UPDATE referrals SET status = 'revoked', reason = 'staff' WHERE invitee_id = $1", [invitee]);
