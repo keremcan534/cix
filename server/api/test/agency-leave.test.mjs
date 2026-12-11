@@ -33,7 +33,7 @@ describe('Ajanstan ayrılma: tablo, ayarlar, transferin kapanması', () => {
     A = ok(await admin.post('/api/admin/agency/create', { name: `Ayrılma A ${rnd(3)}`, owner: owner.id })).agency;
     B = ok(await admin.post('/api/admin/agency/create', { name: `Ayrılma B ${rnd(3)}`, owner: other.id })).agency;
     streamer = await account('Yayıncı');
-    ok(await streamer.post('/api/agency/join', { code: await codeOf(A.id) }), 'katıl');
+    ok(await streamer.post('/api/agency/join', { code: await codeOf(A.id), method: 'link' }), 'katıl');
   });
 
   test('transfer kapalıyken transfer ve eski ayrıl talebi 409 verir', async () => {
@@ -82,7 +82,7 @@ describe('Ajanstan ayrılma: tablo, ayarlar, transferin kapanması', () => {
 
 describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, ödeme)', () => {
   let C, S1, S2, S3, ownerC;
-  const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id) }), 'katıl');
+  const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id), method: 'link' }), 'katıl');
   const open = (s, extra = {}) => s.post('/api/agency/leave', { ref: `l${rnd(10)}`, ...extra });
   const give = async (s, n) => {
     const d = n - (await diamonds(s));
@@ -229,7 +229,7 @@ describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, öd
 
 describe('Ajanstan ayrılma: ajans kararı', () => {
   let D, DO, E, EO, staff, plain, ss;
-  const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id) }), 'katıl');
+  const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id), method: 'link' }), 'katıl');
   const ask = async (s) => ok(await s.post('/api/agency/leave', { ref: `l${rnd(10)}` })).leave;
   const decide = (who, ag, leaveId, body) => who.post('/api/agency/leaves/decide', { id: ag.id, leaveId, ...body });
   const linked = async (s) => (await q('SELECT count(*)::int AS n FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [s.id]))[0].n;
@@ -324,7 +324,7 @@ describe('Ajanstan ayrılma: ajans kararı', () => {
 
 describe('Ajanstan ayrılma: süre işi ve ayrılınca 3 gün', () => {
   let F, FO, G, GO, ss;
-  const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id) }), 'katıl');
+  const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id), method: 'link' }), 'katıl');
   const ask = async (s) => ok(await s.post('/api/agency/leave', { ref: `l${rnd(10)}` })).leave;
   const run = async () => {
     const r = ok(await admin.post('/api/admin/agency/jobs/run', {}), 'iş');
@@ -395,7 +395,7 @@ describe('Ajanstan ayrılma: süre işi ve ayrılınca 3 gün', () => {
     // 3 days and a minute after leaving: held, a code join is refused.
     await q("UPDATE agency_streamers SET ended_at = now() - interval '3 days 1 minute' WHERE streamer_id = $1 AND end_reason = 'leave'", [ss[3].id]);
     assert.equal(ok(await ss[3].get('/api/agency/me')).streamer.held, true);
-    const [st, j] = await ss[3].post('/api/agency/join', { code: await codeOf(G.id) });
+    const [st, j] = await ss[3].post('/api/agency/join', { code: await codeOf(G.id), method: 'link' });
     assert.equal(st, 409);
     assert.equal(j.error, 'Ajans seçme süren doldu; bir ajansa geçmek için transfer talebi oluştur');
   });
@@ -405,7 +405,7 @@ describe('Ajanstan ayrılma: süre işi ve ayrılınca 3 gün', () => {
     ok(await FO.post('/api/agency/leaves/decide', { id: F.id, leaveId: l.id, mode: 'free' }));
     assert.equal(await linked(ss[4]), 0);
     await q("UPDATE agency_streamers SET ended_at = now() - interval '2 days' WHERE streamer_id = $1 AND end_reason = 'leave'", [ss[4].id]);
-    ok(await ss[4].post('/api/agency/join', { code: await codeOf(F.id) }), 'eski ajansa dön');
+    ok(await ss[4].post('/api/agency/join', { code: await codeOf(F.id), method: 'link' }), 'eski ajansa dön');
     assert.equal(await linked(ss[4]), 1);
   });
 });
@@ -426,7 +426,7 @@ describe('Ajanstan ayrılma: yönetim uçları', () => {
     ss = [];
     for (let i = 0; i < 6; i++) {
       const s = await account(`Yönetim yayıncı ${i}`);
-      ok(await s.post('/api/agency/join', { code: await codeOf(H.id) }), 'katıl');
+      ok(await s.post('/api/agency/join', { code: await codeOf(H.id), method: 'link' }), 'katıl');
       ss.push(s);
     }
   });
@@ -502,7 +502,7 @@ describe('Ajanstan ayrılma: yönetim uçları', () => {
   test('yayıncı taşınmışsa free 409 verir, yeni bağı kapanmaz (admin ve ajans kararı)', async () => {
     const other = ok(await admin.post('/api/admin/agency/create', { name: `Yönetim I ${rnd(3)}`, owner: (await account('Sahip I', null)).id })).agency;
     const [m1, m2] = [await account('Taşınan 1'), await account('Taşınan 2')];
-    for (const m of [m1, m2]) ok(await m.post('/api/agency/join', { code: await codeOf(H.id) }), 'katıl');
+    for (const m of [m1, m2]) ok(await m.post('/api/agency/join', { code: await codeOf(H.id), method: 'link' }), 'katıl');
     const [l1, l2] = [await ask(m1), await ask(m2)];
     await toPay(l1.id, 50);
     for (const m of [m1, m2]) ok(await admin.post('/api/admin/agency/assign', { streamer: m.id, agencyId: other.id, reason: 'Merkez taşıdı' }));

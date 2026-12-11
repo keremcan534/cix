@@ -73,7 +73,7 @@ describe('kadın doğrulaması: görünüm ve kadın kuralları', () => {
     // Joined before the day: her contract stays.
     contracted = await person('Sözleşmeli', 'Kadın');
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [agency.id]))[0].code;
-    await ok(call('POST', '/api/agency/join', { code }, contracted.session), 'katıl');
+    await ok(call('POST', '/api/agency/join', { code, method: 'link' }, contracted.session), 'katıl');
   });
 
   test('gün gelmeden her şey bugünkü gibi', async () => {
@@ -108,7 +108,7 @@ describe('kadın doğrulaması: görünüm ve kadın kuralları', () => {
     assert.equal((await ok(call('GET', '/api/wallet/cash-out', null, verified.session))).allowed, true);
     await refused(call('POST', '/api/match/join', { mode: 'voice' }, plain.session), 403, 'woman_verify_needed');
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [agency.id]))[0].code;
-    await refused(call('POST', '/api/agency/join', { code }, plain.session), 403, 'woman_verify_needed');
+    await refused(call('POST', '/api/agency/join', { code, method: 'link' }, plain.session), 403, 'woman_verify_needed');
     // The contract she had stays; only money out waits for the check.
     const row = await q('SELECT ended_at FROM agency_streamers WHERE streamer_id = $1', [contracted.user.id]);
     assert.equal(row[0].ended_at, null);

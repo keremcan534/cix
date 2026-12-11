@@ -46,7 +46,7 @@ describe('Haftalık seviye: ters kaydı yapılan komisyon', () => {
     );
     const A = ok(await admin.post('/api/admin/agency/create', { name: `Ters ${rnd(3)}`, owner: owner.id })).agency;
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [A.id]))[0].code;
-    for (const s of [s1, s2]) ok(await s.post('/api/agency/join', { code, method: 'code' }));
+    for (const s of [s1, s2]) ok(await s.post('/api/agency/join', { code, method: 'link' }));
     const income = async (who, diamonds) => ok(await admin.post('/api/admin/agency/income', { streamer: who.id, type: 'gift', diamonds, ref: ref() }), 'gelir');
     await income(s1, 12_000);
     const bad = (await income(s2, 1_000_000)).commission;

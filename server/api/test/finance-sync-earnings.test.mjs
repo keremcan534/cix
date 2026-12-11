@@ -78,7 +78,7 @@ describe('Hediye dışı yayıncı kazancı ve oyun bahsi iadesi panele', () => 
     const agencyId = ok(await admin.post('/api/admin/agency/create', { name: `Bonus Ajans ${rnd(3)}`, owner: owner.id })).agency.id;
     await q("UPDATE agencies SET status = 'approved' WHERE id = $1", [agencyId]);
     const star = await account('Bonus Yıldızı');
-    ok(await star.post('/api/agency/join', { code: await codeOf(agencyId) }), 'katıl');
+    ok(await star.post('/api/agency/join', { code: await codeOf(agencyId), method: 'link' }), 'katıl');
     const gifter = await account('Bonus Hediyecisi', 'Erkek');
     await h.credit(gifter.id, 30_000, { channel: 'google' });
     // 50 Taç (500 💎 each): 25.000 in the week, the 20.000 tier (10.000 bonus).
@@ -129,11 +129,11 @@ describe('Hediye dışı yayıncı kazancı ve oyun bahsi iadesi panele', () => 
     const agencyId = ok(await admin.post('/api/admin/agency/create', { name: `Asistan Ajans ${rnd(3)}`, owner: owner.id })).agency.id;
     await q("UPDATE agencies SET status = 'approved' WHERE id = $1", [agencyId]);
     const helper = await account('Asistan Ayşe');
-    ok(await helper.post('/api/agency/join', { code: await codeOf(agencyId), method: 'code' }), 'asistan adayı yayıncı');
+    ok(await helper.post('/api/agency/join', { code: await codeOf(agencyId), method: 'link' }), 'asistan adayı yayıncı');
     const offer = ok(await owner.post('/api/agency/assistants/add', { id: agencyId, user: helper.id, pct: 50 }), 'asistan').assistant;
     const assistant = ok(await helper.post('/api/agency/assistants/offer/answer', { assistantId: offer.id, answer: 'accept' }), 'kabul').assistant;
     const star = await account('Asistanın Yayıncısı');
-    ok(await star.post('/api/agency/join', { code: assistant.code, method: 'code' }), 'asistanın koduyla katıl');
+    ok(await star.post('/api/agency/join', { code: assistant.code, method: 'link' }), 'asistanın koduyla katıl');
     // 10.000 diamonds of income: the agency's 20 % is 2.000, the assistant's half of it 1.000 whole diamonds.
     const com = ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 10_000, ref: `t${rnd(8)}` }), 'gelir').commission;
     await caughtUp();

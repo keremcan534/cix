@@ -38,7 +38,7 @@ describe('Yayıncıyı eski ajansına geri al', () => {
     const A = ok(await admin.post('/api/admin/agency/create', { name: `Eski ${rnd(3)}`, owner: oldOwner.id })).agency;
     const B = ok(await admin.post('/api/admin/agency/create', { name: `Yeni ${rnd(3)}`, owner: newOwner.id })).agency;
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [B.id]))[0].code;
-    ok(await s.post('/api/agency/join', { code, method: 'code' }), 'yeni ajansa girdi');
+    ok(await s.post('/api/agency/join', { code, method: 'link' }), 'yeni ajansa girdi');
     await q("UPDATE agency_streamers SET joined_at = now() - interval '5 hours' WHERE streamer_id = $1", [s.id]);
     const income = async (diamonds, hoursAgo, type = 'gift') =>
       ok(await admin.post('/api/admin/agency/income', { streamer: s.id, type, diamonds, ref: ref(), occurredAt: new Date(Date.now() - hoursAgo * HOUR).toISOString() }), 'gelir');
@@ -118,7 +118,7 @@ describe('Yayıncıyı eski ajansına geri al', () => {
     const solo = ok(await admin.post('/api/admin/agency/income', { streamer: s.id, type: 'gift', diamonds: 3_000, ref: ref(), occurredAt: new Date(Date.now() - 2 * HOUR).toISOString() }));
     assert.equal(solo.status, 'no_agency');
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [B.id]))[0].code;
-    ok(await s.post('/api/agency/join', { code, method: 'code' }));
+    ok(await s.post('/api/agency/join', { code, method: 'link' }));
     await income2(admin, s, 7_000);
     const r = ok(await admin.post('/api/admin/agency/reclaim', { streamer: s.id, agencyId: A.id, since: new Date(Date.now() - 3 * HOUR).toISOString(), reason: 'Kanıtlı çoklu hesap', ref: ref() }));
     assert.equal(r.moved, 2);

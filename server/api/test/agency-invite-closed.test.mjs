@@ -33,7 +33,7 @@ describe('Ajans daveti kapalı', () => {
     assert.equal((await h.sql.query("SELECT count(*)::int AS n FROM agency_requests WHERE kind = 'invite' AND user_id = $1", [ayse.id])).rows[0].n, 0, 'davet yazılmadı');
 
     // The agency's code still brings her in.
-    const joined = ok(await ayse.post('/api/agency/join', { code: A.code }), 'kodla katılım');
+    const joined = ok(await ayse.post('/api/agency/join', { code: A.code, method: 'link' }), 'kodla katılım');
     assert.ok(joined.membership, JSON.stringify(joined));
     assert.equal((await h.sql.query('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [ayse.id])).rows[0].agency_id, A.id);
   });

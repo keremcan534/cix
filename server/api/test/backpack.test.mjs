@@ -162,7 +162,7 @@ describe('Çantam', () => {
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [agency.id]))[0].code;
     const host = await signUp('Ajanslı Yayıncı');
     await q("UPDATE users SET gender = 'Kadın' WHERE id = $1", [host.user.id]);
-    await ok(call('POST', '/api/agency/join', { code }, host.session), 'ajansa katıl');
+    await ok(call('POST', '/api/agency/join', { code, method: 'link' }, host.session), 'ajansa katıl');
     const room = await roomOf(await signUp('Oda Sahibi 3'));
     const a = await withKalp('Cömert Cem');
     await ok(send(a, host, room), 'çanta hediyesi');

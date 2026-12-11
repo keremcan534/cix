@@ -140,10 +140,15 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
 
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [S.id]))[0].code;
     assert.equal(ok(await sB.get(`/api/agency/lookup?code=${code}`)).agency.id, S.id);
-    // The agency's code or link is its invitation: joining needs no further approval.
+    // Owners, 11 Dec 2026: a code typed by hand on Yayıncı ol waits for the agency; the davet bağlantısı joins at once.
     const jr = ok(await sB.post('/api/agency/join', { code, method: 'code' }));
-    assert.equal(jr.membership.agency.id, S.id);
-    assert.equal(jr.request, undefined);
+    assert.equal(jr.membership, undefined);
+    assert.equal(jr.request.status, 'pending');
+    assert.equal(ok(await sB.get('/api/agency/me')).membership, null);
+    refused(await sB.post('/api/agency/join', { code, method: 'code' }), 409, 'ikinci başvuru');
+    const waiting = ok(await sOwner.get(`/api/agency/requests?id=${S.id}`)).requests.find((r) => r.user.id === sB.id);
+    assert.equal(waiting.method, 'code');
+    ok(await sOwner.post('/api/agency/requests/decide', { id: S.id, requestId: waiting.id, approve: true }));
     assert.equal(ok(await sB.get('/api/agency/me')).membership.agency.id, S.id);
     assert.equal(ok(await sC.post('/api/agency/join', { code, method: 'link' })).membership.agency.id, S.id);
 
@@ -163,7 +168,7 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
 
   test('[Ş1-5][Ş2-3] bir yayıncı aynı anda iki ajansa bağlanamaz', async () => {
     const codeT = (await q('SELECT code FROM agencies WHERE id = $1', [T.id]))[0].code;
-    refused(await sA.post('/api/agency/join', { code: codeT }), 409, 'ikinci ajansa başvuru');
+    refused(await sA.post('/api/agency/join', { code: codeT, method: 'link' }), 409, 'ikinci ajansa başvuru');
     refused(await tOwner.post('/api/agency/invite', { id: T.id, user: sA.id }), 409, 'üst ajans alt ajansın yayıncısını davet');
     refused(await admin.post('/api/admin/agency/assign', { streamer: sA.id, agencyId: T.id, reason: 'x' }), 400, 'kısa gerekçe');
     // The database itself refuses a second open link.
@@ -341,7 +346,7 @@ describe('Haftalık ajans seviyesi', () => {
     const nA = await account('Yayıncı nA');
     await q("UPDATE users SET gender = 'Kadın' WHERE id = $1", [nA.id]);
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [N.id]))[0].code;
-    ok(await nA.post('/api/agency/join', { code }), 'katıl');
+    ok(await nA.post('/api/agency/join', { code, method: 'link' }), 'katıl');
     await income(nA, 1000);
     const k = (await commissionsOf(nA)).at(-1);
     assert.deepEqual([num(k.agency_rate), num(k.agency_amount), k.level_week], [0.5, 500, null]);

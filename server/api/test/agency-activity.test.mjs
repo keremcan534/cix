@@ -47,7 +47,7 @@ describe('Pasif yayıncı: 60 gün ve geri dönüş', () => {
     A = ok(await admin.post('/api/admin/agency/create', { name: `Pasif A ${rnd(3)}`, owner: oa.id })).agency;
     B = ok(await admin.post('/api/admin/agency/create', { name: `Pasif B ${rnd(3)}`, owner: ob.id })).agency;
     [idle, near, busy, late] = [await account('Uzun Süre Yok'), await account('59 Gün'), await account('Her Gün'), await account('Geç Dönen')];
-    for (const s of [idle, near, busy, late]) ok(await s.post('/api/agency/join', { code: await codeOf(A.id) }), 'katıl');
+    for (const s of [idle, near, busy, late]) ok(await s.post('/api/agency/join', { code: await codeOf(A.id), method: 'link' }), 'katıl');
     await q("UPDATE agency_streamers SET joined_at = now() - interval '70 days' WHERE agency_id = $1", [A.id]);
     await q("UPDATE users SET created_at = now() - interval '80 days' WHERE id = ANY($1::uuid[])", [[idle, near, busy, late].map((x) => x.id)]);
   });
@@ -82,7 +82,7 @@ describe('Pasif yayıncı: 60 gün ve geri dönüş', () => {
     const left = new Date(me.streamer.pickUntil).getTime() - Date.now();
     assert.ok(left > 2.9 * 86400e3 && left <= 3 * 86400e3, 'dönüşten 3 gün');
     assert.deepEqual(await kindOf(idle), { k: null, held: false }, 'süre içinde yönetim yayıncısı değil');
-    ok(await idle.post('/api/agency/join', { code: await codeOf(B.id) }), 'başka ajansa kodla');
+    ok(await idle.post('/api/agency/join', { code: await codeOf(B.id), method: 'link' }), 'başka ajansa kodla');
     assert.equal(ok(await idle.get('/api/agency/me')).membership?.agencyId ?? (await q('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [idle.id]))[0].agency_id, B.id);
     assert.equal((await kindOf(idle)).k, 'agency');
   });
@@ -94,7 +94,7 @@ describe('Pasif yayıncı: 60 gün ve geri dönüş', () => {
     assert.deepEqual(await kindOf(late), { k: 'management', held: true });
     const me = ok(await late.get('/api/agency/me'));
     assert.equal(me.streamer.held, true);
-    const r = refused(await late.post('/api/agency/join', { code: await codeOf(B.id) }), 409, 'süre doldu');
+    const r = refused(await late.post('/api/agency/join', { code: await codeOf(B.id), method: 'link' }), 409, 'süre doldu');
     assert.match(r.error, /transfer talebi/);
     assert.equal((await jobs()).returned, 0, 'dönüş bir kez yazılır');
   });
