@@ -45,6 +45,7 @@ import { copyText } from '@/lib/clipboard';
 import { checkInteraction } from '@/lib/interaction';
 import { incomingWarning, scanMessage } from '@/lib/safety';
 import { messageRefusal, noteSent } from '@/lib/contact-filter';
+import { useIsCoinsBank } from '@/lib/live/admin';
 import { ContactNote } from '@/components/contact-note';
 import { movedPrice, newRef, openPaidPhoto, sendDm, unsendDm } from '@/lib/api';
 import { HeartBar, heartOf, paidPair, useChatGift, usePair } from '@/components/one-on-one-bar';
@@ -229,6 +230,8 @@ export function ChatThread({
   const lastTheirs = real ? -1 : messages.map((m) => m.fromMe).lastIndexOf(false);
   // Why the text in the input did not go out (contact details, lib/contact-filter); cleared when it is edited.
   const [refused, setRefused] = useState<string | null>(null);
+  // A Coins Bank account may share a phone number here (owners, 11 Dec 2026; the server allows it too).
+  const coinsBank = useIsCoinsBank();
   const edit = (next: string | ((d: string) => string)) => {
     setDraft(next);
     setRefused(null);
@@ -269,7 +272,7 @@ export function ChatThread({
     );
   const retry = (m: ChatMessage) => {
     if (!m.ref || m.noRetry) return;
-    const refusal = messageRefusal(thread, m.text, 'dm');
+    const refusal = messageRefusal(thread, m.text, 'dm', Date.now(), coinsBank);
     if (refusal) return setRefused(refusal);
     setMessageFailed(user.id, m.ref, null);
     // A shared event goes again with its event, an answer with its quote (the same ref: one stored copy either way).
@@ -433,7 +436,7 @@ export function ChatThread({
     if (!allowed.ok) return showAlert('Mesaj gönderilemiyor', allowed.reason);
     // No phone numbers, IBANs, e-mails, links or social media accounts (lib/contact-filter): refused before any
     // coin is spent or a bubble is added, and the text stays in the input. Stickers are catalogue tokens.
-    const refusal = sticker ? null : messageRefusal(thread, text, 'dm');
+    const refusal = sticker ? null : messageRefusal(thread, text, 'dm', Date.now(), coinsBank);
     if (refusal) return setRefused(refusal);
     // Spam (owners, 26 Nov 2026): one letter or digit, a run of one character (lib/message-quality, the server's rule).
     if (!sticker && !checkQuality(text).ok) return showAlert('Mesaj gönderilemedi', QUALITY_MESSAGE);
