@@ -510,7 +510,12 @@ function PromoBanner() {
   );
 }
 
-const TOP_BG = ['#4A3510', '#241A3D'] as const;
+/** The week's top three rooms (owners, 11 Dec 2026): night gold, silver and bronze cards; the rest stay plain. */
+const TOP_LOOK = {
+  1: { bg: ['#4A3510', '#241A3D'], edge: 'rgba(246,189,96,0.35)', glow: 'rgba(246,189,96,0.18)', hint: 'Haftanın 1. odası' },
+  2: { bg: ['#323A48', '#1B2030'], edge: 'rgba(203,213,225,0.35)', glow: 'rgba(203,213,225,0.16)', hint: 'Haftanın 2. odası' },
+  3: { bg: ['#4A2A16', '#2A1A24'], edge: 'rgba(217,140,86,0.35)', glow: 'rgba(217,140,86,0.16)', hint: 'Haftanın 3. odası' },
+} as const;
 
 const RoomRow = memo(function RoomRow({
   room,
@@ -526,8 +531,8 @@ const RoomRow = memo(function RoomRow({
   const styles = useStyles();
   const x = rowExtra(room);
   const closed = !!mine?.closed;
-  // Only the week's top room keeps the lit card; rank badges on every row read as a leaderboard, not a home.
-  const top = x.top === 1 && !closed;
+  // The week's first three keep a lit card each (gold, silver, bronze); no rank badges on the other rows.
+  const top = !closed && (x.top === 1 || x.top === 2 || x.top === 3) ? TOP_LOOK[x.top] : null;
   const content = <RoomRowBody room={room} match={match} pk={x.pk && !closed} mark={mine ? myRoomMark(mine) : undefined} closed={closed} />;
   // A closed room can't be entered: the row says so, and is where its follow can be taken back.
   const open = () =>
@@ -538,10 +543,10 @@ const RoomRow = memo(function RoomRow({
         ])
       : router.push(`/oda/${room.id}`);
   return (
-    <PressableScale style={[{ marginHorizontal: 16 }, closed && { opacity: 0.6 }]} to={0.98} onPress={open} accessibilityHint={closed ? 'Oda kapalı' : top ? 'Haftanın en iyi odası' : undefined}>
+    <PressableScale style={[{ marginHorizontal: 16 }, closed && { opacity: 0.6 }]} to={0.98} onPress={open} accessibilityHint={closed ? 'Oda kapalı' : top ? top.hint : undefined}>
       {top ? (
-        <DepthCard tint={TOP_BG} style={[styles.roomCard, styles.roomCardTop, glow('rgba(246,189,96,0.18)', 22, 6)]}>
-          {/* The top room's card is night gold in both schemes, so what sits on it reads in the dark one. */}
+        <DepthCard tint={top.bg} style={[styles.roomCard, { borderColor: top.edge }, glow(top.glow, 22, 6)]}>
+          {/* The top cards are dark in both schemes, so what sits on them reads in the dark one. */}
           <ThemeScope scheme="dark">{content}</ThemeScope>
           <Shine delay={900} every={6400} />
         </DepthCard>
@@ -776,7 +781,6 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark }) =>
   sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
   // room rows
   roomCard: { flexDirection: 'row', gap: 12, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden' },
-  roomCardTop: { borderColor: 'rgba(246,189,96,0.35)' },
   coverFrame: { width: ROW_COVER, height: ROW_COVER, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.cardAlt, boxShadow: dark ? '0 4px 10px rgba(0,0,0,0.35)' : SOFT_SHADOW },
   // The frame's size in numbers, not '100%': components/photo asks for the server's 320 px copy only for a box it knows.
   cover: { width: ROW_COVER, height: ROW_COVER },
