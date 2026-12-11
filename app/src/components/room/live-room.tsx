@@ -2983,8 +2983,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ),
     [bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate],
   );
-  // While typing: the names as the looks have them now (looksVersion), so a look that arrives redraws these lines too.
-  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => (looksVersion >= 0 ? <ChatLine {...linePeople(item)} msg={item} compact /> : null), [looksVersion]);
+  // While typing: the names as the looks have them now (looksVersion), so a look that arrives redraws these lines too;
+  // a tap on someone's line still opens their person card (and from it, their profile).
+  const renderTyping = useCallback(({ item }: { item: ChatMsg }) => (looksVersion >= 0 ? <ChatLine {...linePeople(item)} msg={item} compact onPerson={openPerson} /> : null), [looksVersion, openPerson]);
   // @bahset: "@" in the line offers the people on the mics and the balcony; a pick (or the card's Bahset) writes "@Name ".
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const mention = (uid: string) => {

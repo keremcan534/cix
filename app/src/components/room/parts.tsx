@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Image, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
+import { Animated, Dimensions, Easing, Image, Keyboard, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -557,9 +557,10 @@ export function linePeople(msg: ChatMsg): LinePeople {
 
 /**
  * A chat line while typing in the room (components/room/chat-feed): the writer and the text on one short line, so a
- * few of the last ones fit between the Balkon bar and the field over the keyboard.
+ * few of the last ones fit between the Balkon bar and the field over the keyboard. A tap on someone's line closes the
+ * keyboard and opens their person card (owners, 11 Dec 2026: while answering, no one could reach the writer's profile).
  */
-function CompactLine({ msg, name, to }: { msg: ChatMsg } & LinePeople) {
+function CompactLine({ msg, name, to, onPerson }: { msg: ChatMsg; onPerson?: (uid: string) => void } & LinePeople) {
   const g = msg.gift;
   const [who, text, tone] = msg.bot
     ? ['BOT', msg.text, colors.textDim]
@@ -568,11 +569,26 @@ function CompactLine({ msg, name, to }: { msg: ChatMsg } & LinePeople) {
       : msg.system
         ? [msg.notice ? 'SimilarClub' : null, msg.text, colors.gold]
         : [name, messagePreview(msg.text), msg.userId === 'me' ? colors.gold : '#FFC2DC'];
-  return (
+  const line = (
     <Text style={[styles.compactLine, msg.system && !msg.notice && { color: '#B9C7DE' }]} numberOfLines={1}>
       {who ? <Text style={[styles.compactWho, { color: tone }]}>{who}: </Text> : null}
       {text}
     </Text>
+  );
+  const uid = msg.userId;
+  if (!onPerson || !uid || uid === 'me' || msg.bot || msg.system) return line;
+  return (
+    <Pressable
+      onPress={() => {
+        Keyboard.dismiss();
+        onPerson(uid);
+      }}
+      hitSlop={{ top: 4, bottom: 4 }}
+      accessibilityRole="button"
+      accessibilityLabel={`${name} kişi kartını aç`}
+    >
+      {line}
+    </Pressable>
   );
 }
 
@@ -622,7 +638,7 @@ export const ChatLine = memo(function ChatLine({
 } & LinePeople) {
   // Bubbles, stickers and gift pictures come from the live catalog.
   useLiveCatalog();
-  if (compact) return <CompactLine msg={msg} name={name} to={to} />;
+  if (compact) return <CompactLine msg={msg} name={name} to={to} onPerson={onPerson} />;
   if (msg.bot) {
     return (
       <View style={styles.botMsg}>
