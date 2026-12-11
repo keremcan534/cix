@@ -241,6 +241,10 @@ describe('Bildirimler', () => {
 
     await call('POST', '/api/follow', { to: a.user.id }, b.session);
     assert.ok(await until(() => pushed.some((m) => m.to === live && m.title === 'Yeni takipçi')), 'takip bildirimi');
+    // A room of a's: a new follower of the room tells its owner.
+    const [, made] = await call('POST', '/api/rooms', { title: 'Akşam Sohbeti' }, a.session);
+    assert.equal((await call('POST', '/api/rooms/follow', { room: made.room.id }, b.session))[0], 200);
+    assert.ok(await until(() => pushed.some((m) => m.to === live && m.title === 'Odana yeni takipçi')), 'oda takip bildirimi');
 
     let last = 0;
     for (let i = 0; i < 31; i++) last = (await call('POST', '/api/messages', { to: a.user.id, text: `m${i}`, ref: rnd(6) }, b.session))[0];

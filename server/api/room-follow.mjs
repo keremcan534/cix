@@ -187,6 +187,10 @@ export const roomFollowRoutes = {
         await c.query('INSERT INTO room_follows (owner_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [room.owner, me.id]);
       });
       followersChanged([room.owner]);
+      // The room's owner and its admins hear of a new follower (owners, 11 Dec 2026); a tap opens the follower.
+      const staff = await db.query('SELECT $1::uuid AS id UNION SELECT user_id FROM room_admins WHERE room_id = $2', [room.owner, room.id]);
+      const to = staff.rows.map((x) => x.id).filter((id) => id !== me.id);
+      notify(to, { title: 'Odana yeni takipçi', body: `${me.name} "${room.title}" odasını takip etmeye başladı`, data: { type: 'follow', from: me.id, room: room.id } });
     }
     return { following: true, followers: await followerCount(room.owner) };
   },
