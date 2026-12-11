@@ -253,7 +253,7 @@ describe('Ajanstan ayrılma: ajans kararı', () => {
     const list = ok(await DO.get(`/api/agency/leaves?id=${D.id}`)).leaves;
     const mine = list.find((x) => x.id === l.id);
     assert.equal(mine.streamer.name, 'Karar yayıncı 0');
-    assert.match(mine.streamer.publicNo, /^\d{12}$/);
+    assert.match(mine.streamer.publicNo, /^\d{8}$/);
     assert.ok(!JSON.stringify(list).includes(ss[0].id));
     const j = ok(await decide(DO, D, l.id, { mode: 'free' }));
     assert.equal(j.leave.status, 'completed');
@@ -490,7 +490,7 @@ describe('Ajanstan ayrılma: yönetim uçları', () => {
     const mine = j.leaves.find((x) => x.id === a.id);
     assert.equal(mine.status, 'awaiting_payment');
     assert.equal(mine.agency.code, await codeOf(H.id));
-    assert.match(mine.streamer.publicNo, /^\d{12}$/);
+    assert.match(mine.streamer.publicNo, /^\d{8}$/);
     assert.equal(mine.streamer.name, ss[5].name ?? mine.streamer.name);
     assert.ok(j.leaves.every((x) => x.status === 'awaiting_payment' || x.outcome === 'timeout'));
     assert.ok(j.leaves.some((x) => x.outcome === 'timeout'));

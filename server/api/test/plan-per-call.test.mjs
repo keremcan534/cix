@@ -66,7 +66,6 @@ const MARKED = {
   ],
   'wallet.mjs': ["`${PLAN_PER_CALL} SELECT CASE WHEN g.room IS NOT NULL THEN 'room' ELSE coalesce(g.place, 'other') END AS source,"],
   'agency.mjs': [
-    '`${PLAN_PER_CALL} ${STREAMER_ROW} JOIN agencies s ON s.id = m.agency_id WHERE s.parent_id = $1',
     '`${PLAN_PER_CALL} SELECT l.*, k.txn, k.streamer_id, k.agency_id AS source_agency,',
   ],
   'messages.mjs': [

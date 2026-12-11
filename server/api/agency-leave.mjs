@@ -301,12 +301,13 @@ export const agencyLeaveRoutes = {
   // The centre steps in (reason required, audited): lower the fee, let her go free, or close the request.
   async 'POST /api/admin/agency/leaves/act'(req) {
     const b = await readJson(req);
-    const leaveId = uuid(b.leaveId);
-    if (!['lower', 'free', 'close'].includes(b.action)) bad('Geçersiz işlem');
-    const reason = text(b.reason, 3, 300, 'Gerekçe');
-    if (b.action === 'lower' && !(Number.isSafeInteger(b.fee) && b.fee >= 1)) bad('Ücret en az 1 tam elmas olmalı');
     return tx(async (c) => {
+      // Who first (401/403 before any 400, admin-sweep), then what.
       const x = await center(c, req, 'agencies.manage');
+      const leaveId = uuid(b.leaveId);
+      if (!['lower', 'free', 'close'].includes(b.action)) bad('Geçersiz işlem');
+      const reason = text(b.reason, 3, 300, 'Gerekçe');
+      if (b.action === 'lower' && !(Number.isSafeInteger(b.fee) && b.fee >= 1)) bad('Ücret en az 1 tam elmas olmalı');
       const pre = (await c.query('SELECT streamer_id, agency_id FROM agency_leaves WHERE id = $1', [leaveId])).rows[0];
       if (!pre) throw new HttpError(404, 'Talep bulunamadı');
       // Money decisions on the person's own agency are refused (panel#7).

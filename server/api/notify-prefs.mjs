@@ -38,6 +38,7 @@ export const PUSH_CATEGORY = Object.freeze({
   pk_invite: 'invite',
   family_invite: 'invite',
   // Ajans: assistant offers and share changes.
+  agency_leave: 'agency', // Ajanstan ayrılma: request, decision, reminder, done
   agency_assistant: 'agency', // the offer too (its data.type is 'assistant_removal' for older apps)
   // Etkinlikler: their own switch in events.mjs; snoozed here like the rest.
   event: 'event',
