@@ -77,21 +77,20 @@ describe('başlangıç', () => {
 });
 
 describe('Hoş geldin jetonu', () => {
-  test('yeni hesaba bir kez 100 ödül jetonu; hediyede harcanmaz', async () => {
+  test('yeni hesaba bir kez 100 normal jeton; hediyede harcanır', async () => {
     const [st, me] = await phoneSignUp();
     assert.equal(st, 200, me.error);
     assert.equal(me.isNew, true);
     assert.equal(me.user.coins, 100, 'giriş yanıtındaki bakiye jetonu içerir');
-    assert.deepEqual((await lotsOf(me.user.id)).map((l) => [l.channel, Number(l.amount), l.ref]), [['odul', 100, 'welcome:gift']]);
+    assert.deepEqual((await lotsOf(me.user.id)).map((l) => [l.channel, Number(l.amount), l.ref]), [['hosgeldin', 100, 'welcome:gift']]);
     const [led] = await q("SELECT reason, amount FROM ledger WHERE user_id = $1 AND currency = 'coin'", [me.user.id]);
     assert.deepEqual([led.reason, Number(led.amount)], ['Hoş geldin hediyesi', 100]);
     assert.deepEqual((await rewards(me)).welcome, { coins: 100, on: true, amount: 100 });
-    // Reward coins are for the shop only: a gift is refused and nothing moves.
+    // Welcome coins are normal coins (owners, 11 Dec 2026): a gift goes through.
     const other = await signUp('Alıcı');
     const [gst, g] = await call('POST', '/api/gifts/send', { to: other.user.id, giftId: 'g2', count: 1, ref: rnd(8) }, me.session);
-    assert.equal(gst, 409);
-    assert.equal(g.code, 'reward_coins_only');
-    assert.equal(await coins(me.user.id), 100);
+    assert.equal(gst, 200, g.error);
+    assert.ok((await coins(me.user.id)) < 100, 'hediye jetonu düştü');
   });
 
   test('aynı telefonda daha önce hesap açılmışsa verilmez (silinmiş hesap da sayılır); geliştirici girişi almaz', async () => {

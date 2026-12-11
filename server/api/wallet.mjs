@@ -47,6 +47,8 @@ export const CHANNELS = {
   cevir: { label: 'Elmastan çevrildi', lock: 'jeton' },
   // Daily check-in, tasks, İlk adımlar: spent only in the shop (spendCoins `use`), so never gifted.
   odul: { label: 'Ödül jetonu', lock: 'store' },
+  // Hoş geldin jetonu (referrals.mjs): a normal coin since 11 Dec 2026 (owners: people should try gifts), spent anywhere.
+  hosgeldin: { label: 'Hoş geldin jetonu', lock: 'store' },
   // Oda roketi coin prizes (room-rocket.mjs; the id is older than the rocket): spent like any coin; what they pay for
   // never counts for Cömertlik.
   ugurlu: { label: 'Oda roketi ödülü', lock: 'store' },
