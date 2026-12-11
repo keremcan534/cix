@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
+import { useKeepAwake } from 'expo-keep-awake';
 import { router, type Href } from 'expo-router';
 import * as ScreenCapture from 'expo-screen-capture';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -329,6 +330,9 @@ const MENU_TOGGLES = new Set(['queue']);
 
 export function LiveRoom({ id, via, full }: { id: string; via?: string; full: boolean }) {
   const isOwn = id === 'yeni';
+  // The screen never dims or locks while I'm in a room (owners, 11 Dec 2026: "hiç kapanmaması lazım"); leaving the room
+  // lets the phone's own sleep time count again.
+  useKeepAwake('oda');
   // A room on our server (live mode, lib/live): real people only, no demo bots or demo gifts.
   const real = isLiveRoom(id);
   // Server room moderation (lib/live/room-staff): admins, bans and voice mutes as the server keeps them; locked
