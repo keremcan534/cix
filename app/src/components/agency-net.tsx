@@ -369,6 +369,8 @@ export function Line({ label, value, strong }: { label: string; value: string; s
 
 // --- Reason sheet ---------------------------------------------------------------------------------------------
 export type Ask = {
+  /** Returns an error text when the typed reason is not acceptable; the sheet then stays open. */
+  check?: (reason: string) => string | null;
   title: string;
   message?: string;
   placeholder?: string;
@@ -410,6 +412,9 @@ export function useAsk(): [ReactNode, (a: Ask) => Promise<AskResult | null>] {
   const confirm = () => {
     const refusal = ask?.place ? contactRefusal(reason.trim(), ask.place) : null;
     if (refusal) return setRefused(refusal);
+    // A rule of the caller's own (e.g. a note's length): the sheet stays open so the text isn't lost.
+    const bad = ask?.check?.(reason.trim());
+    if (bad) return setRefused(bad);
     close({ reason: reason.trim(), field: field.trim() });
   };
   const min = ask?.min ?? 3;

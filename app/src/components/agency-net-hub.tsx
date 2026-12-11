@@ -19,7 +19,8 @@ import { ListGroup, ListRow } from '@/components/list';
 import { Text, TextInput } from '@/components/text';
 import { Button, Header } from '@/components/ui';
 import { demoMe } from '@/data/agency-net-demo';
-import { LEVEL_TEXT, PARTY_TEXT, STATUS_TEXT, TRANSFER_STATUS, TRANSFER_TEXT, VIEWER_TEXT, agencyNet, errorText, fmtDate, runAction, unavailable, useNet, type Me, type Transfer } from '@/lib/agency-net';
+import { LEVEL_TEXT, PARTY_TEXT, STATUS_TEXT, TRANSFER_STATUS, TRANSFER_TEXT, VIEWER_TEXT, agencyNet, errorText, fmtDate, fmtDateTime, runAction, unavailable, useNet, type Leave, type LeaveState, type Me, type Transfer } from '@/lib/agency-net';
+import { checkNote, feeText, shortBy } from '@/lib/agency-leave-view';
 import { showAlert } from '@/lib/alert';
 import { updateProfile } from '@/lib/api';
 import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
@@ -181,15 +182,12 @@ function HubBody({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload: ()
 
 function Membership({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload: () => void; askFor: ReturnType<typeof useAsk>[1] }) {
   const m = d.membership!;
+  // Transfer is closed for now (owners, 10 Dec 2026); an older server sends no flag and still has it open.
+  const transferOn = d.streamer?.transferEnabled !== false;
+  const leaveOn = d.streamer?.leaveEnabled === true;
   const move = async () => {
     const r = await askFor({ title: 'Başka ajansa geç', message: 'Yeni ajansın kodunu yaz. Mevcut ajansın, yeni ajans ve gerekirse merkez onaylar; ücret kuralı sunucuda belirlenir. Geçmiş kazançların değişmez.', field: { label: 'Yeni ajans kodu', placeholder: 'Örn. MVD4K2' }, confirm: 'Talep gönder', place: 'agency.transfer' });
     if (r) await runAction(demo, () => agencyNet.transfer(r.field.toUpperCase(), r.reason), 'Transfer talebin gönderildi.', reload);
-  };
-  // Older servers send no rules: leaving stays offered there.
-  const canLeave = d.streamer?.canLeave ?? true;
-  const leave = async () => {
-    const r = await askFor({ title: 'Ajanstan ayrıl', message: 'Ayrılma talebin ajansına ve gerekirse merkeze iletilir. Bu sürede kazandığın komisyon kayıtları silinmez.', confirm: 'Ayrılma talebi', danger: true, place: 'agency.transfer' });
-    if (r) await runAction(demo, () => agencyNet.transfer(null, r.reason), 'Ayrılma talebin gönderildi.', reload);
   };
   return (
     <Section title="Üyeliğim">
@@ -207,19 +205,78 @@ function Membership({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload:
         </Text>
         <Text style={st.note}>Ajans komisyonu senin elmasından kesilmez; platform tarafından ayrıca ödenir.</Text>
         <Button title="Ajans sohbet grubu" icon="chatbubbles" variant="tonal" onPress={() => openChat(m.agency.id)} />
-        {d.transfer ? (
-          <TransferCard t={d.transfer} />
-        ) : (
-          <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Button title="Ajans değiştir" variant="tonal" small icon="swap-horizontal" onPress={move} style={{ flex: 1 }} />
-            {canLeave && <Button title="Ayrıl" variant="danger" small icon="exit-outline" onPress={leave} style={{ flex: 1 }} />}
-          </View>
-        )}
-        {!canLeave && !d.transfer && <Text style={st.note}>Ajanstan ayrılmak için başka bir ajansa transfer talebi oluşturman gerekir.</Text>}
+        {d.transfer ? <TransferCard t={d.transfer} /> : transferOn ? <Button title="Ajans değiştir" variant="tonal" small icon="swap-horizontal" onPress={move} /> : null}
+        {leaveOn && <LeaveFlow demo={demo} reload={reload} askFor={askFor} decisionDays={d.streamer?.leaveDecisionDays ?? 7} pickDays={d.streamer?.pickDays ?? 3} />}
+        {!transferOn && leaveOn && <Text style={st.note}>Bir ajansa geçmek için önce ajanstan ayrılırsın, ardından {d.streamer?.pickDays ?? 3} gün içinde bir ajansa katılırsın.</Text>}
       </Panel>
     </Section>
   );
 }
+
+/** Ajanstan ayrıl (owners, 10 Dec 2026): ask → the agency lets me go free or names a fee → I pay it or withdraw. */
+function LeaveFlow({ demo, reload, askFor, decisionDays, pickDays }: { demo: boolean; reload: () => void; askFor: ReturnType<typeof useAsk>[1]; decisionDays: number; pickDays: number }) {
+  const { me } = useApp();
+  const q = useNet<LeaveState>(me.name, agencyNet.leaveState, () => ({ leave: null, withdrawable: 0, nextAt: null }), ['leave']);
+  const done = () => (q.reload(), reload());
+  if (!q.data) return q.error ? <Text style={st.note}>{q.error}</Text> : null;
+  const { leave, withdrawable, nextAt } = q.data;
+  const open = leave && (leave.status === 'pending' || leave.status === 'awaiting_payment') ? leave : null;
+  const ask = async () => {
+    const r = await askFor({ title: 'Ajanstan ayrıl', message: `Talebin ajans sahibine gider. Ücretsiz bırakabilir ya da bir ayrılma ücreti yazabilir; cevap vermezse ${decisionDays} gün sonra ücretsiz ayrılırsın. İstersen kısa bir not yaz.`, reasonLabel: 'Not (isteğe bağlı)', min: 0, confirm: 'Talep gönder', danger: true, place: 'agency.leave', check: (t) => { const c = checkNote(t); return 'error' in c ? c.error : null; } });
+    if (!r) return;
+    const c = checkNote(r.reason);
+    if ('error' in c) return showAlert('Not', c.error);
+    await runAction(demo, () => agencyNet.leave(c.note), 'Ayrılma talebin ajansa iletildi.', done);
+  };
+  const withdraw = (l: Leave) =>
+    showAlert('Talebi geri çek', 'Ayrılma talebin kapanır ve ajansta kalırsın. Yeni talep için bekleme süresi geçerli olur.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Geri çek', style: 'destructive', onPress: () => void runAction(demo, () => agencyNet.withdrawLeave(l.id), 'Talebin geri çekildi.', done) },
+    ]);
+  const pay = (l: Leave) =>
+    showAlert('Öde ve ayrıl', `${feeText(l.fee ?? 0)} kullanılabilir elmasından düşülür ve ${l.agency.name} ajansından ayrılırsın. Bu işlem geri alınmaz.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: `${feeText(l.fee ?? 0)} öde`, onPress: () => void runAction(demo, () => agencyNet.payLeave(l.id), `Ayrıldın. ${pickNote(pickDays)}`, done) },
+    ]);
+  if (!open) {
+    // The server sends nextAt only while the wait lasts.
+    const waitUntil = nextAt;
+    return (
+      <View style={{ gap: space.sm }}>
+        <Button title="Ajanstan ayrıl" variant="danger" small icon="exit-outline" onPress={ask} disabled={!!waitUntil} />
+        {waitUntil ? <Text style={st.note}>Yeni bir ayrılma talebini {fmtDateTime(waitUntil)} tarihinden sonra açabilirsin.</Text> : null}
+        {leave?.status === 'cancelled' && <Text style={st.note}>Son talebin yönetim tarafından kapatıldı.</Text>}
+      </View>
+    );
+  }
+  if (open.status === 'pending')
+    return (
+      <View style={st.transfer}>
+        <View style={ns.rowBetween}>
+          <Text style={[ns.title, { fontSize: 15, flex: 1 }]}>Ayrılma talebin</Text>
+          <Pill text="Ajans cevabı bekleniyor" tone="money" icon="time-outline" />
+        </View>
+        <Text style={ns.dim}>{fmtDate(open.createdAt)} tarihinde gönderdin. Ajans cevap vermezse {decisionDays} gün sonra ücretsiz ayrılırsın.</Text>
+        <Button title="Talebi geri çek" variant="ghost" small onPress={() => withdraw(open)} />
+      </View>
+    );
+  const fee = open.fee ?? 0;
+  const lack = shortBy(fee, withdrawable);
+  return (
+    <View style={st.transfer}>
+      <View style={ns.rowBetween}>
+        <Text style={[ns.title, { fontSize: 15, flex: 1 }]}>Ayrılma ücreti {feeText(fee)}</Text>
+        <Pill text="Ödeme bekleniyor" tone="money" icon="diamond-outline" />
+      </View>
+      <Text style={ns.dim}>Kullanılabilir {withdrawable.toLocaleString('tr-TR')} elmas. Ödeyene kadar ajansındasın.</Text>
+      {lack > 0 && <Text style={st.note}>Bakiye yetersiz: {lack.toLocaleString('tr-TR')} elmas daha gerekli.</Text>}
+      <Button title="Öde ve ayrıl" onPress={() => pay(open)} disabled={lack > 0} />
+      <Button title="Talebi geri çek" variant="ghost" small onPress={() => withdraw(open)} />
+    </View>
+  );
+}
+
+const pickNote = (days: number) => `${days} gün içinde bir ajansa katıl; katılmazsan yönetim yayıncısı olursun.`;
 
 export function TransferCard({ t }: { t: Transfer }) {
   return (
@@ -267,6 +324,17 @@ function StreamerJoin({ d, demo, reload, askFor }: { d: Me; demo: boolean; reloa
     );
   if (s?.held) {
     if (d.transfer) return <TransferCard t={d.transfer} />;
+    // Transfer is closed for now (owners, 10 Dec 2026): the centre moves her.
+    if (s.transferEnabled === false)
+      return (
+        <Panel>
+          <View style={ns.rowBetween}>
+            <Text style={[ns.title, { flex: 1 }]}>Yönetim yayıncısısın</Text>
+            <Pill text="Yönetim taşır" tone="money" icon="swap-horizontal" />
+          </View>
+          <Text style={ns.dim}>Kazancın ve para çekme hakkın sürer. Bir ajansa geçmek için Destek’e yaz; yönetim seni taşır.</Text>
+        </Panel>
+      );
     const request = async () => {
       const r = await askFor({
         title: 'Ajansa geçiş talebi',
@@ -331,8 +399,8 @@ function Join({ demo, reload, pickUntil }: { demo: boolean; reload: () => void; 
   return (
     <Panel>
       <Text style={ns.title}>Davet koduyla katıl</Text>
-      <Text style={ns.dim}>Ajansının ya da ajans asistanının verdiği kodu yaz; onaylayınca hemen ajansa katılırsın. Aynı anda tek ajansa bağlı olabilirsin, ayrılmak için transfer talebi gerekir.</Text>
-      {!!pickUntil && <Text style={st.note}>{fmtDate(pickUntil)} tarihine kadar kodla doğrudan katılabilirsin; sonra yalnız merkezin onayladığı transferle.</Text>}
+      <Text style={ns.dim}>Ajansının ya da ajans asistanının verdiği kodu yaz; onaylayınca hemen ajansa katılırsın. Aynı anda tek ajansa bağlı olabilirsin; ayrılmak için ajansından ayrılma talebi açarsın.</Text>
+      {!!pickUntil && <Text style={st.note}>Bir ajansa katıl: {fmtDate(pickUntil)} tarihine kadar kodla doğrudan katılabilirsin; katılmazsan yönetim yayıncısı olursun ve yönetim seni taşır.</Text>}
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <TextInput
           value={code}
@@ -363,7 +431,7 @@ function Join({ demo, reload, pickUntil }: { demo: boolean; reload: () => void; 
         disabled={!found}
         onPress={() => {
           if (!found) return;
-          showAlert('Ajansa katıl', `${found.name} ajansına katılacaksın. Sonradan ayrılmak için transfer talebi gerekir.`, [
+          showAlert('Ajansa katıl', `${found.name} ajansına katılacaksın. Sonradan ayrılmak için ayrılma talebi açman gerekir.`, [
             { text: 'Vazgeç', style: 'cancel' },
             {
               text: 'Katıl',

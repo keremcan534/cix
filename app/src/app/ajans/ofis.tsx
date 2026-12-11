@@ -68,8 +68,10 @@ import {
   type Overview,
   type Streamer,
   type Transfer,
+  type AgencyLeave,
 } from '@/lib/agency-net';
 import { bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
+import { feeText, parseFee } from '@/lib/agency-leave-view';
 import { earningsCsv } from '@/lib/agency-export';
 import { initialOf } from '@/lib/emoji-text';
 import { shareCsv } from '@/lib/share-file';
@@ -934,6 +936,8 @@ function Requests({ c }: { c: Ctx }) {
   // Each transfer's own choice; a paid one starts as paid, so a quick Onayla never gives the fee away.
   const [modes, setModes] = useState<Record<number, 'free' | 'paid'>>({});
   const modeOf = (t: Transfer) => modes[t.id] ?? (t.fee > 0 ? 'paid' : 'free');
+  const leaveRight = c.can('leaves.manage');
+  const leaves = useNet(c.name, () => (leaveRight ? agencyNet.agencyLeaves(c.id) : Promise.resolve([] as AgencyLeave[])), () => [] as AgencyLeave[], [c.id, leaveRight]);
   const reject = async (requestId: number) => {
     const r = await c.ask({ title: 'İsteği reddet', reasonLabel: 'Not (yayıncıya gösterilir)', min: 0, confirm: 'Reddet', danger: true, place: 'agency.request' });
     if (r) await runAction(c.demo, () => agencyNet.decideRequest(c.id, requestId, false, r.reason || undefined), 'İstek reddedildi.', () => (reqs.reload(), c.reload()));
@@ -987,6 +991,28 @@ function Requests({ c }: { c: Ctx }) {
           );
         }}
       </NetState>
+      {leaveRight && (
+        <Section title="Ayrılma talepleri">
+          <NetState q={leaves}>
+            {(rows) => {
+              const open = rows.filter((l) => l.status === 'pending' || l.status === 'awaiting_payment');
+              const done = rows.filter((l) => l.status !== 'pending' && l.status !== 'awaiting_payment').slice(0, 10);
+              return (
+                <View style={{ gap: space.md }}>
+                  {open.length === 0 ? <Empty icon="exit-outline" text="Açık ayrılma talebi yok." /> : open.map((l) => <LeaveItem key={l.id} c={c} l={l} reload={() => (leaves.reload(), c.reload())} />)}
+                  {done.length > 0 && (
+                    <ListGroup label="Sonuçlananlar">
+                      {done.map((l) => (
+                        <ListRow key={l.id} leading={<Mono name={l.streamer.name} />} title={l.streamer.name} subtitle={`${l.streamer.publicNo ? `ID ${l.streamer.publicNo} · ` : ''}${leaveEnd(l)} · ${fmtDate(l.decidedAt ?? l.paidAt ?? l.createdAt)}`} />
+                      ))}
+                    </ListGroup>
+                  )}
+                </View>
+              );
+            }}
+          </NetState>
+        </Section>
+      )}
       <Section title="Transferler">
         <NetState q={trs}>
           {(rows) =>
@@ -1031,6 +1057,70 @@ function Requests({ c }: { c: Ctx }) {
         </NetState>
       </Section>
     </View>
+  );
+}
+
+/** How a finished leave request ended, for the list. */
+function leaveEnd(l: AgencyLeave) {
+  if (l.status === 'withdrawn') return 'Yayıncı geri çekti';
+  if (l.status === 'cancelled') return 'Kapandı';
+  if (l.outcome === 'paid') return `Ücretli ayrıldı · ${feeText(l.fee ?? 0)}`;
+  if (l.outcome === 'timeout') return 'Süre doldu, ücretsiz ayrıldı';
+  if (l.outcome === 'admin_free') return 'Yönetim ücretsiz ayırdı';
+  return 'Ücretsiz ayrıldı';
+}
+
+/** One open leave request: free (at once), or a fee in whole diamonds (named once, cannot be changed). */
+function LeaveItem({ c, l, reload }: { c: Ctx; l: AgencyLeave; reload: () => void }) {
+  const [fee, setFee] = useState('');
+  const [paid, setPaid] = useState(false);
+  const waiting = l.status === 'awaiting_payment';
+  const free = () =>
+    showAlert('Ücretsiz bırak', `${l.streamer.name} hemen ajansından ayrılır. Bu işlem geri alınmaz.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Ücretsiz bırak', onPress: () => void runAction(c.demo, () => agencyNet.decideLeave(c.id, l.id, 'free'), `${l.streamer.name} ücretsiz ayrıldı.`, reload) },
+    ]);
+  const charge = () => {
+    const n = parseFee(fee);
+    if (n === null) return showAlert('Ücret', 'Ücret en az 1 tam elmas olmalı.');
+    showAlert('Ücret yaz', `${l.streamer.name} için ayrılma ücreti ${feeText(n)} olacak. Yazdıktan sonra değiştiremezsin; yayıncı öderse ücret ajans defterine yazılır.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: `${feeText(n)} yaz`, onPress: () => void runAction(c.demo, () => agencyNet.decideLeave(c.id, l.id, 'paid', n), 'Ücret yazıldı; yayıncıya bildirim gitti.', reload) },
+    ]);
+  };
+  return (
+    <Panel>
+      <View style={ns.rowBetween}>
+        <View style={{ flex: 1 }}>
+          <Text style={ns.title}>{l.streamer.name}</Text>
+          <Text style={ns.dim}>{[l.streamer.publicNo ? `ID ${l.streamer.publicNo}` : null, fmtDate(l.createdAt)].filter(Boolean).join(' · ')}</Text>
+        </View>
+        <Pill text={waiting ? 'Ödeme bekleniyor' : 'Cevabını bekliyor'} tone="money" icon={waiting ? 'diamond-outline' : 'time-outline'} />
+      </View>
+      {!!l.note && <Text style={ns.dim}>Not: {l.note}</Text>}
+      {waiting ? (
+        <Text style={ns.dim}>Ayrılma ücreti {feeText(l.fee ?? 0)}. Yayıncı öderse ayrılır; ödeyene kadar ajansında kalır.</Text>
+      ) : c.acting ? (
+        <View style={{ gap: space.sm }}>
+          <ChoiceChips
+            value={paid ? 'paid' : 'free'}
+            onChange={(v) => setPaid(v === 'paid')}
+            options={[
+              ['free', 'Ücretsiz bırak'],
+              ['paid', 'Ücret yaz'],
+            ]}
+          />
+          {paid ? (
+            <>
+              <TextInput value={fee} onChangeText={(t) => setFee(t.replace(/[^\d]/g, ''))} placeholder="Ücret (elmas, tam sayı)" placeholderTextColor={colors.textDim} keyboardType="number-pad" maxLength={15} style={ns.input} />
+              <Button title="Ücreti yaz" variant="tonal" onPress={charge} disabled={parseFee(fee) === null} />
+            </>
+          ) : (
+            <Button title="Ücretsiz bırak" variant="tonal" onPress={free} />
+          )}
+        </View>
+      ) : null}
+    </Panel>
   );
 }
 

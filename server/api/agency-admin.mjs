@@ -50,6 +50,7 @@ import {
   validateSetting,
 } from './agency-lib.mjs';
 import { activityJobs } from './agency-activity.mjs';
+import { leaveJobs } from './agency-leave.mjs';
 import { correctSettledWeek, lateFixPrefix, levelName, settleLevels } from './agency-levels.mjs';
 import { levelFor } from './agency-level-rules.mjs';
 import { weekBounds, weekStartOf } from './host-bonus-rules.mjs';
@@ -99,7 +100,7 @@ const rate4 = (v, max, f) => {
   return Math.round(v * 1e4) / 1e4;
 };
 
-async function center(c, req, perm) {
+export async function center(c, req, perm) {
   const u = await auth(req, { q: c });
   const acc = await accessOf(c, u);
   const { values: s } = await settingsAt(c);
@@ -114,7 +115,7 @@ const pctLabel = (r) => `%${(Math.round(r * 1e4) / 100).toLocaleString('tr-TR')}
  * person who owns it, works in it (staff, assistant) or streams in it now, counting the app accounts the panel says
  * are theirs (X-Panel-User appUsers). 409 own_agency; another staff member decides it.
  */
-async function notOwnAgency(c, u, agencyId) {
+export async function notOwnAgency(c, u, agencyId) {
   const mine = ownAccounts(u);
   const r = await c.query(
     `SELECT 1 FROM agencies a WHERE a.id = $1 AND (a.owner_id = ANY($2::uuid[])
@@ -277,6 +278,7 @@ export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
       }
     }
   });
+  await step('leaves', async () => Object.assign(out, await leaveJobs(s)));
   await step('expired', async () => {
     out.expired = (await db.query("UPDATE agency_transfers SET status = 'cancelled', decided_at = now(), decision_note = 'Süresi doldu' WHERE status = 'pending' AND created_at < now() - make_interval(days => greatest(30, $1::int + 1))", [s.transfer_policy.decision_days])).rowCount;
   });
