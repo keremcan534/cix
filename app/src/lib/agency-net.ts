@@ -253,13 +253,32 @@ export type Me = {
   agencies: MyAgency[];
   platform: string[];
   /** The streamer rules for this account (server agency-ops.mjs streamerState); older servers send none. */
-  streamer?: { eligible: boolean; gender: string | null; held: boolean; pickUntil: string | null; pickDays: number; canLeave: boolean; womenOnly: boolean; /** Another account on this phone is its streamer (owners, 26 Nov 2026). */ deviceTaken?: boolean };
+  streamer?: { eligible: boolean; gender: string | null; held: boolean; pickUntil: string | null; pickDays: number; canLeave: boolean; womenOnly: boolean; /** Another account on this phone is its streamer (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** Yayıncı transferi açık mı (owners, 10 Dec 2026; none from an older server = open). */ transferEnabled?: boolean; /** Ajanstan ayrılma talebi açık mı (none from an older server = no such flow). */ leaveEnabled?: boolean };
   /** My agency assistant card (server agency-assistants.mjs); null when I never was one, absent on older servers. */
   assistant?: MyAssistant | null;
   /** My closed agencies with money left to pay (server agency.mjs closedOwned); absent on older servers. Read with
    *  lib/agency-payout-pick parseClosedAgencies. */
   closedAgencies?: unknown;
 };
+
+// --- Ajanstan ayrılma (server/api/agency-leave.mjs, owners 10 Dec 2026) -------------------------------------------
+export type LeaveStatus = 'pending' | 'awaiting_payment' | 'completed' | 'withdrawn' | 'cancelled';
+export type Leave = {
+  id: string;
+  status: LeaveStatus;
+  /** How a completed one ended: free, paid, timeout or admin_free. */
+  outcome: string | null;
+  /** Whole diamonds once the agency named a fee. */
+  fee: number | null;
+  note: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  paidAt: string | null;
+  agency: { name: string; code: string };
+};
+export type LeaveState = { leave: Leave | null; /** Usable (unlocked) diamonds. */ withdrawable: number; /** When a new request is allowed; null = now. */ nextAt: string | null };
+/** An open request of my agency's streamers; the streamer by name and 12-digit ID only. */
+export type AgencyLeave = Leave & { streamer: { name: string; publicNo: string | null } };
 
 // --- Agency assistants (server/api/agency-assistants.mjs, docs/AJANS_ASISTANI.md) -------------------------------
 /** One assistant as the owner sees them (and the assistant on their own card). Shares are whole percents of the
@@ -418,6 +437,14 @@ export const agencyNet = {
   respond: (requestId: number, accept: boolean) => post('/api/agency/requests/respond', { requestId, accept }),
   cancelRequest: (requestId: number) => post('/api/agency/requests/cancel', { requestId }),
   transfer: (toCode: string | null, reason: string) => post<{ transfer: Transfer }>('/api/agency/transfer', { ...(toCode ? { toCode } : {}), reason, ref: newRef() }),
+  // Ajanstan ayrılma: the streamer's side
+  leave: (note?: string | null) => post<{ leave: Leave }>('/api/agency/leave', { ...(note ? { note } : {}), ref: newRef() }),
+  leaveState: () => get<LeaveState>('/api/agency/leave'),
+  withdrawLeave: (id: string) => post<{ leave: Leave }>('/api/agency/leave/withdraw', { id }),
+  payLeave: (id: string) => post<{ leave: Leave }>('/api/agency/leave/pay', { id, ref: newRef() }),
+  // ... and the agency's (leaves.manage)
+  agencyLeaves: (agencyId: string) => get<{ leaves: AgencyLeave[] }>('/api/agency/leaves', { id: agencyId }).then((r) => r.leaves),
+  decideLeave: (agencyId: string, leaveId: string, mode: 'free' | 'paid', fee?: number) => post<{ leave: Leave }>('/api/agency/leaves/decide', { id: agencyId, leaveId, mode, ...(mode === 'paid' ? { fee } : {}) }),
   apply: (b: { name: string; parentCode?: string; country?: string; region?: string; contactName?: string; contactPhone?: string; expectedStreamers?: number; description?: string }) => post<{ agency: AgencyCard }>('/api/agency/apply', b),
 
   // Agency panel
@@ -669,5 +696,6 @@ export const PERM_TEXT: Record<string, string> = {
   'reports.export': 'Rapor dışa aktarma',
   'payouts.request': 'Ödeme talebi',
   'transfers.manage': 'Transfer işlemleri',
+  'leaves.manage': 'Ayrılma talepleri',
   'staff.manage': 'Ekip yönetimi',
 };
