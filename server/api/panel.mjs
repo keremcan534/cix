@@ -174,6 +174,7 @@ export const PANEL_ROUTES = new Set([
   // Kimlik ve yüz doğrulaması (verify.mjs): the checks staff decide (review), a reset, and the manual check without a
   // face scan (the KVKK alternative).
   'GET /api/admin/verify',
+  'GET /api/admin/verify/photos',
   'POST /api/admin/verify/decide',
   'POST /api/admin/verify/reset',
   'POST /api/admin/verify/manual',

@@ -131,7 +131,7 @@ export function readDecision(d, now = new Date()) {
   const idv = first(o.id_verifications, o.id_verification);
   const live = first(o.liveness_checks, o.liveness);
   const fm = first(o.face_matches, o.face_match);
-  const out = { status: str(o.status), name: null, sex: null, adult: null, country: null, docNo: null, duplicateFace: false, faceDuplicate: false, facePossibleDuplicate: false, duplicateSessionId: null };
+  const out = { status: str(o.status), name: null, sex: null, adult: null, country: null, docNo: null, duplicateFace: false, faceDuplicate: false, facePossibleDuplicate: false, duplicateSessionId: null, manual: false };
   if (idv) {
     out.name = str(idv.full_name) ?? ([str(idv.first_name), str(idv.last_name)].filter(Boolean).join(' ') || null);
     const g = (str(idv.gender) ?? str(idv.sex) ?? '').toUpperCase();
@@ -143,17 +143,39 @@ export function readDecision(d, now = new Date()) {
   }
   const codes = warningsOf(o, idv, live, fm);
   const linked = o.linked_records ?? o.duplicates;
-  const anyLinked = linked && typeof linked === 'object' && Object.values(linked).some((v) => (Array.isArray(v) ? v.length > 0 : !!v));
+  const anyLinked = linked && typeof linked === 'object' && Object.values(linked).some(linkedAny);
   out.duplicateFace = anyLinked || codes.some((c) => /DUPLICAT|POSSIBLE_MATCH|SAME_FACE|FACE_SEARCH/.test(c));
   // The face check's own reading (Kadın yüz doğrulaması): Didit's face search codes and the session it matched.
   out.faceDuplicate = !!anyLinked || codes.includes('DUPLICATED_FACE');
   out.facePossibleDuplicate = !out.faceDuplicate && codes.includes('POSSIBLE_DUPLICATED_FACE');
   out.duplicateSessionId = duplicateSessionOf(o, live) ?? duplicateSessionOf(o, fm);
+  // A person decided it in Didit's console (decision_trace.decided_by other than 'automatic', or a status override):
+  // their approval stands over Didit's own "possibly the same face" (owners, 11 Dec 2026: approved there, still
+  // waiting in the app).
+  const by = str(o.decision_trace?.decided_by);
+  out.manual = (!!by && by.toLowerCase() !== 'automatic') || !!o.status_override;
   return out;
+}
+
+/**
+ * Whether one of Didit's linked_records entries names anything. Didit sends every kind, empty ones too:
+ * { same_face: { count: 0, best_match: null }, earlier_verifications: null, networks: null } is "nothing linked"
+ * (11 Dec 2026: reading the empty same_face object as a match sent every approved face check to staff).
+ */
+function linkedAny(v) {
+  if (Array.isArray(v)) return v.length > 0;
+  if (v && typeof v === 'object') {
+    if ('count' in v || 'best_match' in v) return Number(v.count) > 0 || !!v.best_match;
+    return Object.values(v).some(linkedAny);
+  }
+  return v === true || (typeof v === 'number' && v > 0) || (typeof v === 'string' && v.length > 0);
 }
 
 /** The session id Didit names as the earlier one with the same face (a warning's additional_data or a match). */
 function duplicateSessionOf(o, ...features) {
+  const best = o?.linked_records?.same_face?.best_match;
+  const bestId = str(best?.session_id);
+  if (bestId) return bestId.slice(0, 120);
   for (const f of [o, ...features]) {
     for (const w of Array.isArray(f?.warnings) ? f.warnings : []) {
       const v = str(w?.additional_data?.duplicated_session_id);
