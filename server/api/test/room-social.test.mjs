@@ -218,7 +218,9 @@ describe('Oda anketi', () => {
     await q("UPDATE room_polls SET ends_at = now() - interval '1 second' WHERE id = $1", [poll.id]);
     const ended = await ok(call('GET', `/api/rooms/poll?room=${room}`, null, a.session), 'bitti');
     assert.deepEqual([ended.poll.closed, ended.poll.endsIn], [true, 0]);
-    await q("UPDATE room_polls SET closed_at = now() - interval '11 minutes' WHERE id = $1", [poll.id]);
+    await q("UPDATE room_polls SET closed_at = now() - interval '50 seconds' WHERE id = $1", [poll.id]);
+    assert.ok((await ok(call('GET', `/api/rooms/poll?room=${room}`, null, a.session), 'sonuç')).poll, 'sonuç bir dakika görünür');
+    await q("UPDATE room_polls SET closed_at = now() - interval '61 seconds' WHERE id = $1", [poll.id]);
     assert.equal((await ok(call('GET', `/api/rooms/poll?room=${room}`, null, a.session), 'eski')).poll, null, 'eski sonuç ekrandan kalkar');
   });
 
