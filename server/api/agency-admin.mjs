@@ -4,7 +4,7 @@
 // transfers, who referred an agency, roles, BD, appeals, reports, background jobs.
 // Each route checks one platform permission (PLATFORM_PERMS in agency-lib.mjs); users.role = admin holds all.
 //
-//   GET  /api/admin/agency/tree | overview | list | settings | performance | payouts | transfers | moves | reclaims | penalties
+//   GET  /api/admin/agency/tree | overview | list | members | settings | performance | payouts | transfers | moves | reclaims | penalties
 //        | penalty-types | audit
 //        | roles | staff | appeals | report | bd-report
 //   POST /api/admin/agency/create | decide | status | rate | tier | parent | assign | settings
@@ -12,7 +12,7 @@
 //        | penalty-types | adjust | periods/close
 //        | payouts/decide | transfers/decide | roles | staff/set | staff/remove | bd | ops-score
 //        | violation | appeals/decide | simulate | jobs/run
-import { HttpError, PLAN_PER_CALL, REF, UUID, auth, clientIp, db, env, liveBan, readJson, text, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, REF, UUID, auth, clientIp, db, env, liveBan, publicNoOf, readJson, text, tx } from './core.mjs';
 import { payoutTl } from './catalog.mjs';
 import { agencyMove, agencyPayout, queueEvent } from './finance-sync.mjs';
 import { live } from './live-settings.mjs';
@@ -578,6 +578,31 @@ export const agencyAdminRoutes = {
       streamers: streamers.rows.map((m) => ({ id: m.streamer_id, name: m.name, publicNo: m.public_no === null ? null : String(m.public_no), agencyId: m.agency_id })),
       topRate: x.s.top_rate,
       poolCap: x.s.pool_cap,
+    };
+  },
+
+  /**
+   * An agency's streamers now (owners, 11 Dec 2026: the panel showed only how many): each one's ID, name, how and when
+   * they joined, and who invited them (an assistant). Read only, newest first, at most 1000.
+   */
+  async 'GET /api/admin/agency/members'(req, url) {
+    await center(db, req, 'agencies.view');
+    const id = url.searchParams.get('id') ?? '';
+    if (!UUID.test(id)) throw new HttpError(400, 'Ajans seçilmedi');
+    const r = await db.query(
+      `SELECT u.public_no, u.name, s.method, s.joined_at, i.name AS invited_by_name, i.public_no AS invited_by_no
+         FROM agency_streamers s JOIN users u ON u.id = s.streamer_id LEFT JOIN users i ON i.id = s.invited_by
+        WHERE s.agency_id = $1 AND s.ended_at IS NULL ORDER BY s.joined_at DESC LIMIT 1000`,
+      [id],
+    );
+    return {
+      members: r.rows.map((m) => ({
+        publicNo: publicNoOf(m),
+        name: m.name,
+        method: m.method,
+        joinedAt: m.joined_at,
+        invitedBy: m.invited_by_name ? { name: m.invited_by_name, publicNo: publicNoOf({ public_no: m.invited_by_no }) } : null,
+      })),
     };
   },
 

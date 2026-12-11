@@ -294,6 +294,7 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/agency/finance-roster',
   'GET /api/admin/agency/overview',
   'GET /api/admin/agency/list',
+  'GET /api/admin/agency/members',
   'POST /api/admin/agency/create',
   'POST /api/admin/agency/decide',
   'POST /api/admin/agency/status',
