@@ -366,16 +366,18 @@ describe('Kimlik doğrulaması', () => {
   });
 });
 
-describe('Para çekmede kimlik şartı', () => {
-  test('şart kapalıyken bir şey değişmez; açıkken doğrulanmamış çekemez, doğrulanan çeker; ad karşılaştırılır', async () => {
+describe('Para çekmede yüz doğrulaması şartı', () => {
+  // Owners, 11 Dec 2026: money out needs the face check (the live selfie), not the ID document.
+  test('şart kapalıyken bir şey değişmez; açıkken yüzü doğrulanmamış çekemez, doğrulanan çeker; ajans sahibi de', async () => {
     const plain = await person('Şartsız Kadın');
     assert.equal((await ok(call('GET', '/api/wallet/cash-out', null, plain.session), 'kapalı')).allowed, true);
     await setLive({ verify_payout_required: 1 });
     try {
       const no = await ok(call('GET', '/api/wallet/cash-out', null, plain.session), 'şart');
       assert.deepEqual([no.allowed, no.code], [false, 'id_required']);
-      assert.match(no.why, /Kimlik Doğrulamam/);
-      assert.equal((await ok(call('GET', '/api/verify', null, plain.session), 'durum')).payoutNeedsId, true);
+      assert.match(no.why, /yüz doğrulamasını yap/);
+      const st = await ok(call('GET', '/api/verify', null, plain.session), 'durum');
+      assert.deepEqual([st.payoutNeedsFace, st.payoutNeedsId, st.kinds], [true, false, ['face']]);
       await h.credit(plain.user.id, 20_000, { currency: 'diamond' });
       const r = await refused(
         call('POST', '/api/wallet/withdraw', { diamonds: 10_000, method: 'iban', details: { holder: 'Ayşe Yılmaz', account: 'TR330006100519786457841326' }, ref: `wd-${rnd(10)}` }, plain.session),
@@ -383,37 +385,41 @@ describe('Para çekmede kimlik şartı', () => {
         'id_required',
         'doğrulamasız çekim',
       );
-      assert.match(r.error, /kimliğini doğrula/);
+      assert.match(r.error, /yüz doğrulamasını yap/);
       assert.equal(Number((await q('SELECT diamonds FROM users WHERE id = $1', [plain.user.id])).rows[0].diamonds), 20_000);
-      // The ID check itself stays open to her (it leaves the ID requirement out).
-      await ok(start(plain, 'id'), 'şart varken başlatabilir');
+      // An approved ID check alone is not it any more.
+      const { s } = await verifiedWoman('Kimlikli Kadın', { name: 'ŞEYMA NUR ÖZTÜRK' });
+      await q('UPDATE users SET woman_verified_at = NULL WHERE id = $1', [s.user.id]);
+      assert.equal((await ok(call('GET', '/api/wallet/cash-out', null, s.session), 'yalnız kimlik')).code, 'id_required');
+      // Her face check approved: she takes money out.
+      await withPhoto(plain);
+      const fc = await ok(start(plain, 'face'), 'yüz başlat');
+      const fsid = fc.url.split('/').pop();
+      didit.decisions.set(fsid, { session_id: fsid, status: 'Approved', liveness_checks: [{ status: 'Approved' }], face_matches: [{ status: 'Approved', score: 90 }] });
+      await ok(webhook(fsid, 'Approved'), 'yüz onay');
+      assert.equal((await ok(call('GET', '/api/wallet/cash-out', null, plain.session), 'yüzü doğrulanmış')).allowed, true);
+      const a = await ok(call('POST', '/api/wallet/withdraw', { diamonds: 10_000, method: 'iban', details: { holder: 'Ayşe Yılmaz', account: 'TR330006100519786457841326' }, ref: `wd-${rnd(10)}` }, plain.session), 'çekim');
+      await ok(call('POST', '/api/wallet/withdrawals/cancel', { id: a.withdrawal.id }, plain.session), 'iptal');
+      // A woman's verification counts as the face check.
+      const wv = await person('Kadın Doğrulanmış');
+      await q('UPDATE users SET woman_verified_at = now() WHERE id = $1', [wv.user.id]);
+      assert.equal((await ok(call('GET', '/api/wallet/cash-out', null, wv.session), 'kadın doğrulaması')).allowed, true);
 
-      const { s } = await verifiedWoman('Çeken Kadın', { name: 'ŞEYMA NUR ÖZTÜRK' });
-      assert.equal((await ok(call('GET', '/api/wallet/cash-out', null, s.session), 'doğrulanmış')).allowed, true);
-      await h.credit(s.user.id, 40_000, { currency: 'diamond' });
-      const a = await ok(call('POST', '/api/wallet/withdraw', { diamonds: 10_000, method: 'iban', details: { holder: 'Seyma Ozturk', account: 'TR330006100519786457841326' }, ref: `wd-${rnd(10)}` }, s.session), 'çekim');
-      assert.equal(a.withdrawal.holderMatchesId, true);
-      const staffView = await ok(call('GET', '/api/admin/withdrawals?status=pending', null, (await staff()).session), 'liste');
-      const mine = staffView.rows.find((x) => x.user.id === s.user.id);
-      assert.deepEqual([mine.idName, mine.holderMatchesId], ['ŞEYMA NUR ÖZTÜRK', true]);
-      await ok(call('POST', '/api/wallet/withdrawals/cancel', { id: a.withdrawal.id }, s.session), 'iptal');
-      const b = await ok(call('POST', '/api/wallet/withdraw', { diamonds: 10_000, method: 'iban', details: { holder: 'Mehmet Demir', account: 'TR330006100519786457841326' }, ref: `wd-${rnd(10)}` }, s.session), 'başkasının hesabı');
-      assert.equal(b.withdrawal.holderMatchesId, false);
-
-      // An agency's payout: its owner's ID check (a man's account owns this one: the cash-out rule lets agency owners).
+      // An agency's payout: its owner's face check (a man's account owns this one: the cash-out rule lets agency owners).
       const owner = await person('Ajans Sahibi Doğrulama', 'Erkek');
       const [ag] = (await q("INSERT INTO agencies (code, name, level, status, owner_id) VALUES ($1, 'Doğrulama Ajansı', 1, 'approved', $2) RETURNING id", [`D${rnd(3).toUpperCase()}`, owner.user.id])).rows;
       const pay = () => call('POST', '/api/agency/payouts/request', { id: ag.id, currency: 'USD', ref: `ap-${rnd(10)}` }, owner.session);
       const p1 = await refused(pay(), 403, 'id_required', 'sahibi doğrulanmamış');
-      assert.match(p1.error, /ajans sahibinin kimliği/);
-      const oc = await ok(start(owner, 'id'), 'sahip başlatır');
+      assert.match(p1.error, /ajans sahibi yüz doğrulamasını/);
+      await withPhoto(owner);
+      const oc = await ok(start(owner, 'face'), 'sahip başlatır');
       const osid = oc.url.split('/').pop();
-      didit.decisions.set(osid, idDecision(osid, { name: 'MEHMET KAYA', gender: 'M' }));
+      didit.decisions.set(osid, { session_id: osid, status: 'Approved', liveness_checks: [{ status: 'Approved' }], face_matches: [{ status: 'Approved', score: 90 }] });
       await ok(webhook(osid, 'Approved'), 'sahip onay');
       assert.equal((await q('SELECT status FROM identity_checks WHERE session_id = $1', [osid])).rows[0].status, 'approved');
-      // Past the ID check now: what stops it is the agency's own rule (nothing to pay yet).
-      const [st, j] = await pay();
-      assert.notEqual(j.code, 'id_required', `${st} ${j.error}`);
+      // Past the face check now: what stops it is the agency's own rule (nothing to pay yet).
+      const [code, j] = await pay();
+      assert.notEqual(j.code, 'id_required', `${code} ${j.error}`);
     } finally {
       await setLive({ verify_payout_required: 0 });
     }
