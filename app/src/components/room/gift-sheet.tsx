@@ -231,7 +231,7 @@ export function GiftSheet({
     setLuckyView('odds');
   };
   const [pickedShelf, setShelf] = useState<Shelf>('hot');
-  const shelf: Shelf = pickedShelf === 'lucky' && !luckyShelf ? 'hot' : pickedShelf;
+  const shelf: Shelf = pickedShelf === 'lucky' && !(luckyShelf && lucky.config.version > 0 && !lucky.needWealth) ? 'hot' : pickedShelf;
   const [sort, setSort] = useState<PriceSort>('default');
   const [favs, setFavs] = useState(() => new Set(favoriteGifts));
   const [demoBag, setBag] = useState(() => ({ ...backpackStock }));
@@ -308,7 +308,9 @@ export function GiftSheet({
   // The shelves in sight (one with no gift on it isn't shown), in their order.
   const shelvesShown = SHELVES.filter((s) =>
     s.key === 'lucky'
-      ? luckyShelf
+      ? // Only once the server's read says I may (owners, 11 Dec 2026): below the Cömertlik level (lucky_min_wealth) the
+        // shelf isn't there at all; reaching it, the next opening of the sheet reads again and the shelf comes by itself.
+        luckyShelf && lucky.config.version > 0 && !lucky.needWealth
       : s.key === 'global'
       ? shown.some((g) => isGlobalGift(g.id, catalog))
       : s.key === 'season'
