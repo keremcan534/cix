@@ -17,4 +17,15 @@ export const LUCKY_AMOUNTS = {
     help: '1: odadaki hediye panelinde Şanslı sekmesi görünür ve Şanslı hediyeler gönderilebilir (paketler, olasılıklar ve alıcı payı Hediye ve mağaza › Şanslı hediye ayarı sayfasında). 0: uygulamada Şanslı hediyelerden hiçbir şey görünmez, gönderim reddedilir. Eski uygulamalar (Şanslı sekmesi olmayan) etkilenmez.',
     text: (a, b) => `Şanslı hediye: ${a === '1' ? 'açık' : 'kapalı'} → ${b === '1' ? 'açık' : 'kapalı'}.`,
   },
+  // Owners, 11 Dec 2026: "şanslı hediyeler cömertlik 2 de açılsın"; checked on every send, with the 18 years.
+  lucky_min_wealth: {
+    group: LUCKY_GROUP,
+    field: 'luckyMinWealth',
+    label: 'Şanslı hediye için Cömertlik seviyesi',
+    default: 2,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Şanslı hediye göndermek için kişinin Cömertlik seviyesi en az bu kadar olmalı (18 yaş şartı ayrıca geçerli). Altındakiler Şanslı sekmesini kilitli görür. 0: seviye şartı yok.',
+    text: (a, b) => `Şanslı hediye için Cömertlik Lv.${a} → Lv.${b}.`,
+  },
 };

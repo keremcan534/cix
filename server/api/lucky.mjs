@@ -1,7 +1,7 @@
 // Şanslı hediyeler: gifts with a draw, played on the server (the app shows them: app/src/lib/lucky.ts).
 //
 //   GET  /api/lucky                                          → { version, active, gifts, announceFrom, share, counts,
-//                                                               allowed, minAge, mine }   (off: { version: 0, active: false, gifts: [] })
+//                                                               allowed, minAge, minWealth, wealthOk, mine }   (off: { version: 0, active: false, gifts: [] })
 //        each gift also { open, since, icon, fx }: since, the version its price and odds are as now from; icon and fx,
 //        its own picture and video from the panel (lucky-art.mjs; null: none)
 //   POST /api/lucky/send { giftId, to: [ids], count, times?, room?, ref, price?, version? } → { send, user, replay }
@@ -19,7 +19,7 @@
 // rocket the whole cost). The rest of the price is a coin_spend for the finance panel ("Uygulama içi:"). Every gift is
 // one draw (crypto.randomInt over ODDS_TOTAL); a win pays price × multiplier to the sender in coins, on the prize
 // channel ('ugurlu', wallet.mjs): spent like any coin, but what they pay for never counts for Cömertlik
-// (wealth-points.mjs PAID_CHANNELS). 18 years and up, checked on every send. A package takes no new sends while the
+// (wealth-points.mjs PAID_CHANNELS). 18 years and up and Cömertlik lucky_min_wealth (default Lv.2), checked on every send. A package takes no new sends while the
 // rewards paid today across the platform plus its top reward would pass the daily limit.
 // The odds a send was drawn with are stored on it; an admin's later edit never changes an old result. Every edit is
 // audited: audit_events 'lucky.config' with the settings before and after and the panel user (and sanction_audit_logs
@@ -45,6 +45,8 @@ import { DEFAULT_CONFIG, MIN_AGE, ODDS_TOTAL, SHARE_PCT, checkConfig, checkShown
 import { luckyArtAdmin, luckyArtOf, luckyArtRoutes, refreshLuckyArt } from './lucky-art.mjs';
 import { announceRoom } from './live.mjs';
 import { live } from './live-settings.mjs';
+import { wealthLevel } from './levels.mjs';
+import { wealthPoints } from './wealth-points.mjs';
 import { panelDetail } from './panel.mjs';
 import { scorePkGift } from './pk.mjs';
 import { announceBoss, bossGift } from './boss-seat.mjs';
@@ -100,6 +102,12 @@ async function admin(req) {
   return u;
 }
 
+/** My Cömertlik level reaches Canlı ayarlar › Şanslı hediye için Cömertlik seviyesi (lucky_min_wealth; 0: no level asked). */
+async function wealthEnough(uid) {
+  const need = live().luckyMinWealth;
+  if (!(need > 0)) return true;
+  return wealthLevel(Number(await wealthPoints(db, uid)) || 0) >= need;
+}
 /** Şanslı hediye is on (Canlı ayarlar › Şanslı hediye, lucky_gifts_on). */
 export const luckyOn = (s = live()) => !!s.luckyGiftsOn;
 const closed = () => Object.assign(new HttpError(409, 'Şanslı hediyeler şu an kapalı'), { extra: { code: 'lucky_closed' } });
@@ -109,7 +117,7 @@ export const luckyRoutes = {
     const me = await auth(req);
     // Switched off: no package to show and nothing else of them (an app reads `active` and shows nothing).
     if (!luckyOn()) return { version: 0, active: false, gifts: [] };
-    const [cur, paid, mine] = await Promise.all([current(), paidToday(db), db.query('SELECT * FROM lucky_sends WHERE user_id = $1 ORDER BY id DESC LIMIT 20', [me.id])]);
+    const [cur, paid, mine, wealthOk] = await Promise.all([current(), paidToday(db), db.query('SELECT * FROM lucky_sends WHERE user_id = $1 ORDER BY id DESC LIMIT 20', [me.id]), wealthEnough(me.id)]);
     const { config } = cur;
     return {
       version: cur.version,
@@ -119,8 +127,10 @@ export const luckyRoutes = {
       share: shareOf(config),
       counts: LUCKY_COUNTS,
       minAge: MIN_AGE,
-      // Whether I may send: 18 and up (the send checks it again).
-      allowed: !!me.birth_date && ageOf(me.birth_date) >= MIN_AGE,
+      // Whether I may send: 18 and up and the Cömertlik level (lucky_min_wealth); the send checks both again.
+      allowed: !!me.birth_date && ageOf(me.birth_date) >= MIN_AGE && wealthOk,
+      minWealth: live().luckyMinWealth,
+      wealthOk,
       mine: mine.rows.map(sendOut),
     };
   },
@@ -159,6 +169,7 @@ export const luckyRoutes = {
     assertOn('gifts');
     if (!luckyOn()) throw closed();
     if (!me.birth_date || ageOf(me.birth_date) < MIN_AGE) throw new HttpError(403, `Şanslı hediyeler ${MIN_AGE} yaş ve üzeri içindir`);
+    if (!(await wealthEnough(me.id))) throw Object.assign(new HttpError(403, `Şanslı hediyeler Cömertlik Lv.${live().luckyMinWealth} ve üstü için`), { extra: { code: 'lucky_wealth', need: live().luckyMinWealth } });
     for (const t of to) if (await blockedBetween(me.id, t)) throw new HttpError(403, 'Bu kişiye hediye gönderemezsin');
 
     let row;

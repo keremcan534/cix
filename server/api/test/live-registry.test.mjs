@@ -338,6 +338,7 @@ describe('defaults are today', () => {
       free_gift_daily: 20,
       // Şanslı hediye (lucky-live-rules.mjs, since 11 Dec 2026): off until the owners switch it on.
       lucky_gifts_on: 0,
+      lucky_min_wealth: 2,
       dance_on: 0,
       dance_level_2: 2_000,
       dance_level_3: 10_000,
@@ -762,6 +763,7 @@ describe('defaults are today', () => {
       'global_gift_fx_on',
       'free_gift_daily',
       'lucky_gifts_on',
+      'lucky_min_wealth',
       'dance_on',
       'dance_level_2',
       'dance_level_3',

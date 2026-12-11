@@ -42,9 +42,11 @@ type State = {
   /** Which packages take sends today (the server's daily reward limit) and whether I may send (18+). */
   open: Record<string, boolean>;
   allowed: boolean;
+  /** The Cömertlik level Şanslı hediye asks when mine is below it (Canlı ayarlar › lucky_min_wealth), else null. */
+  needWealth: number | null;
 };
 
-const EMPTY: State = { config: { version: 0, gifts: [], announceFrom: 50 }, records: [], open: {}, allowed: false };
+const EMPTY: State = { config: { version: 0, gifts: [], announceFrom: 50 }, records: [], open: {}, allowed: false, needWealth: null };
 let state: State = EMPTY;
 const listeners = new Set<() => void>();
 const emit = (patch: Partial<State>) => {
@@ -85,8 +87,9 @@ export function unavailable(g: LuckyGift): string | null {
 }
 
 /** The server's packages (GET /api/lucky) and my own sends, already as this phone's records (newest first). */
-export function applyServerLucky(r: { version: number; gifts: LuckyGift[]; announceFrom: number; open: Record<string, boolean>; allowed: boolean; records?: LuckyRecord[] }) {
+export function applyServerLucky(r: { version: number; gifts: LuckyGift[]; announceFrom: number; open: Record<string, boolean>; allowed: boolean; needWealth?: number | null; records?: LuckyRecord[] }) {
   emit({
+    needWealth: r.needWealth ?? null,
     config: { version: r.version, gifts: r.gifts, announceFrom: r.announceFrom },
     open: r.open,
     allowed: r.allowed,

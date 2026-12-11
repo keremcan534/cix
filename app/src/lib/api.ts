@@ -523,7 +523,7 @@ export type ServerLuckySend = {
 };
 /** Off on the server: `{ version: 0, active: false, gifts: [] }` and nothing else. */
 export type ServerLucky = {
-  version: number; active?: boolean; gifts: ServerLuckyGift[]; announceFrom: number; share: number; counts?: number[]; minAge?: number; allowed?: boolean; mine?: ServerLuckySend[];
+  version: number; active?: boolean; gifts: ServerLuckyGift[]; announceFrom: number; share: number; counts?: number[]; minAge?: number; allowed?: boolean; minWealth?: number; wealthOk?: boolean; mine?: ServerLuckySend[];
 };
 export const lucky = () => call<ServerLucky>('GET', '/api/lucky');
 /**

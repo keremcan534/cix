@@ -57,6 +57,8 @@ export async function refreshLucky() {
     announceFrom: r.announceFrom,
     open: Object.fromEntries(gifts.map((g) => [g.id, g.open])),
     allowed: r.allowed === true,
+    // Below the Cömertlik level the panel set: the shelf says which level opens it (an older server sends none).
+    needWealth: r.wealthOk === false && typeof r.minWealth === 'number' ? r.minWealth : null,
     records: (Array.isArray(r.mine) ? r.mine : []).flatMap((s) => records(s, known)),
   });
 }

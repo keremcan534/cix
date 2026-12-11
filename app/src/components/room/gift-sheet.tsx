@@ -377,7 +377,13 @@ export function GiftSheet({
   };
 
   // 18 and up, as the server says (it checks the birth date again on every send).
-  const luckyBlock = isLucky ? (!lucky.allowed ? `Şanslı hediyeler ${LUCKY_MIN_AGE} yaş ve üzeri içindir.` : unavailable(lg)) : null;
+  const luckyBlock = isLucky
+    ? lucky.needWealth
+      ? `Şanslı hediyeler Cömertlik Lv.${lucky.needWealth} olunca açılır.`
+      : !lucky.allowed
+        ? `Şanslı hediyeler ${LUCKY_MIN_AGE} yaş ve üzeri içindir.`
+        : unavailable(lg)
+    : null;
   const sendLucky = () => {
     if (!targets.length || luckyBlock || overLimit) return;
     if (total > coins) return goWallet();

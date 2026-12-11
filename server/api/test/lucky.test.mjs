@@ -105,7 +105,7 @@ describe('Şanslı hediye anahtarı (Canlı ayarlar, varsayılan kapalı)', () =
     const a = await player('Kapalı Gönderen', 1000);
     const b = await signUp('Kapalı Alan');
     await shut(a, b);
-    await h.setLive({ lucky_gifts_on: 1 });
+    await h.setLive({ lucky_gifts_on: 1, lucky_min_wealth: 0 });
     const [, cfg] = await call('GET', '/api/config');
     assert.equal(cfg.luckyGifts, true);
     const [, info] = await call('GET', '/api/lucky', null, a.session);
@@ -118,7 +118,27 @@ describe('Şanslı hediye anahtarı (Canlı ayarlar, varsayılan kapalı)', () =
 });
 
 describe('Şanslı hediyeler sunucuda', () => {
-  before(() => h.setLive({ lucky_gifts_on: 1 }));
+  // The Cömertlik level (lucky_min_wealth, default 2) has its own test below; new test accounts have none.
+  before(() => h.setLive({ lucky_gifts_on: 1, lucky_min_wealth: 0 }));
+
+  test('Cömertlik seviyesi şartı (lucky_min_wealth): altında raf kilitli, gönderim 403; 0 olunca açılır', async () => {
+    const b = await signUp('Seviye Alan');
+    const a = await signUp('Seviye Gönderen');
+    await topUp(a.session, 1000);
+    await h.sql.query("UPDATE users SET birth_date = '1990-01-01' WHERE id = $1", [a.user.id]);
+    await h.setLive({ lucky_min_wealth: 2 });
+    let [, info] = await call('GET', '/api/lucky', null, a.session);
+    assert.deepEqual([info.allowed, info.wealthOk, info.minWealth], [false, false, 2]);
+    let [st, j] = await send(a.session, { giftId: 'lk1', to: [b.user.id] });
+    assert.equal(st, 403);
+    assert.match(j.error, /Cömertlik Lv\.2/);
+    // 0: no level asked; the same person may send.
+    await h.setLive({ lucky_min_wealth: 0 });
+    [, info] = await call('GET', '/api/lucky', null, a.session);
+    assert.deepEqual([info.allowed, info.wealthOk], [true, true]);
+    [st, j] = await send(a.session, { giftId: 'lk1', to: [b.user.id] });
+    assert.equal(st, 200, JSON.stringify(j));
+  });
 
   test('18 yaş şartı', async () => {
     const b = await signUp('B');
