@@ -166,7 +166,10 @@ export const adminRoutes = {
     const [rows, count] = await Promise.all([
       db.query(
         `SELECT u.id, u.name, u.username, u.role, u.created_at, u.room_xp, u.public_no,
-                coalesce((SELECT array_agg(i.provider ORDER BY i.provider) FROM auth_identities i WHERE i.user_id = u.id), '{}') AS sign_in,
+                -- Phone sign-in (auth.mjs otp) keeps no auth_identities row, only users.phone: it counts too (owners, 11 Dec 2026:
+                -- phone accounts showed as "Cihaz (deneme girişi)" in the panel).
+                coalesce((SELECT array_agg(i.provider ORDER BY i.provider) FROM auth_identities i WHERE i.user_id = u.id), '{}')
+                  || CASE WHEN u.phone IS NOT NULL THEN ARRAY['phone'] ELSE '{}' END AS sign_in,
                 (SELECT r.id FROM rooms r WHERE r.owner = u.id ORDER BY (r.closed_at IS NULL) DESC, r.created_at DESC LIMIT 1) AS room_id,
                 (${TEST_ACCOUNT}) AS test, ${streamerKindSql('u.id')} AS streamer,
                 ag.agency_name, ag.agency_code, ag.agency_method, ag.agency_joined

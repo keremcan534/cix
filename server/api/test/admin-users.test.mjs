@@ -30,6 +30,10 @@ describe('Kullanıcılar', () => {
     assert.equal(j.tests, 2);
     assert.deepEqual(j.users.filter((u) => u.test).map((u) => u.id).sort(), [ta.user.id, tb.user.id].sort());
     assert.deepEqual(j.users.find((u) => u.id === named.user.id).signIn, ['email']);
+    // Phone sign-in keeps only users.phone (auth.mjs otp): it shows as Telefon, not as a device-only account.
+    await h.sql.query("UPDATE users SET phone = '+905551112233' WHERE id = $1", [real.user.id]);
+    [, j] = await call('GET', '/api/admin/users', null, owner.session);
+    assert.deepEqual(j.users.find((u) => u.id === real.user.id).signIn, ['phone']);
 
     [, j] = await call('GET', '/api/admin/users?q=ger%C3%A7ek', null, owner.session);
     assert.deepEqual(j.users.map((u) => u.id), [real.user.id]);
