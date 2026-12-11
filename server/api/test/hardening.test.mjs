@@ -269,6 +269,23 @@ describe('yayın sunucusu', () => {
     assert.ok(w, 'alarm');
     assert.equal(w.value, 200);
     assert.deepEqual(w.details, [{ payer: payer.user.id, purchase: Number(p.id), diamonds: 200, earners: [{ user: earner.user.id, diamonds: 200 }], source: 'google_voided', at: w.details[0].at }]);
+    // İade edenler: staff see every refund with the buyer to call, who kept the diamonds, and mark it followed up.
+    assert.ok((await alerts()).some((x) => x.code === 'refund_contact_open'), 'aranmamış iade alarmı');
+    const list = await ok(call('GET', '/api/admin/purchases/refunds', null, admin.session));
+    const row = list.refunds.find((x) => x.id === Number(p.id));
+    const no = async (u) => String((await q('SELECT public_no FROM users WHERE id = $1', [u.user.id]))[0].public_no);
+    assert.deepEqual(
+      [row.kind, row.unrecoveredDiamonds, row.user.publicNo, row.user.name, row.keptBy, row.contacted],
+      ['refund', 200, await no(payer), 'Kart Sahibi', [{ name: 'Kazanan', publicNo: await no(earner), diamonds: 200 }], null],
+    );
+    assert.equal(list.open, list.refunds.length);
+    assert.equal((await call('POST', '/api/admin/purchases/refund-contact', { purchase: Number(p.id), note: '' }, admin.session))[0], 400);
+    assert.equal((await call('POST', '/api/admin/purchases/refund-contact', { purchase: Number(p.id), note: 'x' }, payer.session))[0], 403);
+    for (const x of list.refunds) await ok(call('POST', '/api/admin/purchases/refund-contact', { purchase: x.id, note: 'Arandı, iade nedeni soruldu' }, admin.session));
+    const after = await ok(call('GET', '/api/admin/purchases/refunds', null, admin.session));
+    assert.equal(after.open, 0);
+    assert.equal(after.refunds.find((x) => x.id === Number(p.id)).contacted.note, 'Arandı, iade nedeni soruldu');
+    assert.ok(!(await alerts()).some((x) => x.code === 'refund_contact_open'), 'hepsi arandı: alarm biter');
   });
 
   test('Google iade kontrolü hata verirse ya da durursa alarm verir; düzelince alarm biter', async () => {

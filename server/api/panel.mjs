@@ -129,6 +129,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/purchases',
   'POST /api/admin/purchases/refund',
   'POST /api/admin/purchases/voided-sync',
+  'GET /api/admin/purchases/refunds',
+  'POST /api/admin/purchases/refund-contact',
   'GET /api/admin/wallet/audit',
   // Oda roketi (room-rocket.mjs): the levels' goals and prizes.
   'GET /api/admin/rocket',
