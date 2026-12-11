@@ -164,6 +164,17 @@ describe('Ajans ağı: kurulum ve hiyerarşi', () => {
 
     const links = await q('SELECT streamer_id, method FROM agency_streamers WHERE agency_id = $1 AND ended_at IS NULL ORDER BY joined_at', [S.id]);
     assert.deepEqual(links.map((l) => l.method), ['invite', 'code', 'link']);
+    // The panel sees who is in an agency (owners, 11 Dec 2026): its member list, and each person's agency in Kullanıcılar.
+    const [noB] = await q('SELECT public_no FROM users WHERE id = $1', [sB.id]);
+    const members = ok(await admin.get(`/api/admin/agency/members?id=${S.id}`)).members;
+    assert.deepEqual(members.map((m) => m.method).sort(), ['code', 'invite', 'link']);
+    assert.equal(members.find((m) => m.name === sB.name).publicNo, String(noB.public_no));
+    refused(await sB.get(`/api/admin/agency/members?id=${S.id}`), 403, 'yalnız merkez');
+    const sCode = (await q('SELECT code FROM agencies WHERE id = $1', [S.id]))[0].code;
+    const inList = ok(await admin.get(`/api/admin/users?q=${noB.public_no}`)).users.find((u) => u.id === sB.id);
+    assert.deepEqual([inList.agency.code, inList.agency.method], [sCode, 'code']);
+    const outList = ok(await admin.get(`/api/admin/users?q=${encodeURIComponent(outsider.name)}`)).users.find((u) => u.id === outsider.id);
+    assert.equal(outList.agency, null);
   });
 
   test('[Ş1-5][Ş2-3] bir yayıncı aynı anda iki ajansa bağlanamaz', async () => {
