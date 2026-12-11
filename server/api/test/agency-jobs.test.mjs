@@ -30,7 +30,7 @@ describe('Ajans işi: biri tamamlanamayan transfer', () => {
     const A = ok(await admin.post('/api/admin/agency/create', { name: `İş A ${rnd(3)}`, owner: oa.id })).agency;
     const B = ok(await admin.post('/api/admin/agency/create', { name: `İş B ${rnd(3)}`, owner: ob.id })).agency;
     const [mover, idle] = [await account('Geçen'), await account('Uzun Süre Yok')];
-    for (const s of [mover, idle]) ok(await s.post('/api/agency/join', { code: await codeOf(A.id) }), 'katıl');
+    for (const s of [mover, idle]) ok(await s.post('/api/agency/join', { code: await codeOf(A.id), method: 'link' }), 'katıl');
     // The mover asks to go to B; B approves, A stays silent; then B is suspended.
     const t = ok(await mover.post('/api/agency/transfer', { toCode: await codeOf(B.id), reason: 'Başka ajansa geçiyorum', ref: `t${rnd(8)}` })).transfer;
     assert.deepEqual(t.needs, ['from', 'to']);

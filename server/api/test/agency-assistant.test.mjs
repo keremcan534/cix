@@ -61,8 +61,8 @@ describe('Ajans asistanı', () => {
       value: { min_active: 20, active_usd: 10, new_weeks: 0, new_level: 'ust', levels: [{ key: 'ornek', name: 'Örnek', rate: 0.2, from: 0, shown: false }, { key: 'ust', name: 'Üst', rate: 0.5, from: 1e9, shown: true }] },
       reason: 'Örnek oran',
     }));
-    ok(await helper.post('/api/agency/join', { code: await codeOf(T.id), method: 'code' }), 'asistan adayı yayıncı olur');
-    ok(await helper2.post('/api/agency/join', { code: await codeOf(T2.id), method: 'code' }));
+    ok(await helper.post('/api/agency/join', { code: await codeOf(T.id), method: 'link' }), 'asistan adayı yayıncı olur');
+    ok(await helper2.post('/api/agency/join', { code: await codeOf(T2.id), method: 'link' }));
   });
 
   test('yalnız sahip, yalnız ajansın kendi insanlarından birini ve en fazla 1 asistan atar', async () => {
@@ -83,7 +83,7 @@ describe('Ajans asistanı', () => {
     assert.match(H.code, /^[A-Z0-9]{4}$/);
     assert.notEqual(H.code, await codeOf(T.id));
     // The limit (assistant_policy.max, 1 by default): a second member can't be named while the first one is there.
-    ok(await a2.post('/api/agency/join', { code: await codeOf(T.id), method: 'code' }));
+    ok(await a2.post('/api/agency/join', { code: await codeOf(T.id), method: 'link' }));
     refused(await owner.post('/api/agency/assistants/add', { id: T.id, user: a2.id, pct: 50 }), 409, 'en fazla 1');
     const list = ok(await owner.get(`/api/agency/assistants?id=${T.id}`));
     assert.equal(list.max, 1);
@@ -109,7 +109,7 @@ describe('Ajans asistanı', () => {
     const look = ok(await a1.get(`/api/agency/lookup?code=${H.code}`));
     assert.equal(look.agency.id, T.id);
     assert.equal(look.assistant.name, helper.name);
-    ok(await a1.post('/api/agency/join', { code: H.code, method: 'code' }));
+    ok(await a1.post('/api/agency/join', { code: H.code, method: 'link' }));
     const m = (await q('SELECT agency_id, invited_by FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [a1.id]))[0];
     assert.equal(m.agency_id, T.id);
     assert.equal(m.invited_by, helper.id);
@@ -202,7 +202,7 @@ describe('Ajans asistanı', () => {
   test('%0 ve %100; geçen hafta yapılan değişiklik bu haftayı kilitlemez', async () => {
     let H2 = ok(await owner2.post('/api/agency/assistants/add', { id: T2.id, user: helper2.id, pct: 0 })).assistant;
     H2 = ok(await helper2.post('/api/agency/assistants/offer/answer', { assistantId: H2.id, answer: 'accept' })).assistant;
-    ok(await b1.post('/api/agency/join', { code: H2.code, method: 'code' }));
+    ok(await b1.post('/api/agency/join', { code: H2.code, method: 'link' }));
     const zero = (await income(b1, 100)).commission;
     assert.deepEqual((await ledgerOf(zero.id)).map((x) => [x.kind, num(x.amount)]), [['direct', 20]], '%0: bütün komisyon sahibin');
     assert.equal(await shareOf(zero.id), undefined);

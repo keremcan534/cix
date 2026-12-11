@@ -27,7 +27,7 @@ describe('Referans ajans gizliliği', () => {
     const S = ok(await admin.post('/api/agency/sub/create', { parentId: T.id, name: 'Alt Ajans', owner: sOwner.id, submit: true })).agency;
     ok(await admin.post('/api/admin/agency/decide', { id: S.id, approve: true, note: 'Tamam' }));
     const code = (await h.sql.query('SELECT code FROM agencies WHERE id = $1', [S.id])).rows[0].code;
-    ok(await ayse.post('/api/agency/join', { code, method: 'code' }), 'alt ajansa katılım');
+    ok(await ayse.post('/api/agency/join', { code, method: 'link' }), 'alt ajansa katılım');
 
     // The parent: names only.
     const [st, j] = await tOwner.get(`/api/agency/streamers?id=${T.id}&scope=sub`);

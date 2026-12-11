@@ -46,9 +46,9 @@ describe('Yayıncı kuralları', () => {
 
   test('yalnız kadın hesaplar yayıncı olur; cinsiyet bir kez seçilir', async () => {
     const none = await account('Seçmemiş', null);
-    assert.match(refused(await none.post('/api/agency/join', { code: await codeOf(X) }), 403).error, /cinsiyetini seç/);
+    assert.match(refused(await none.post('/api/agency/join', { code: await codeOf(X), method: 'link' }), 403).error, /cinsiyetini seç/);
     const man = await account('Erkek Hesap', 'Erkek');
-    assert.match(refused(await man.post('/api/agency/join', { code: await codeOf(X) }), 403).error, /yalnız kadın/);
+    assert.match(refused(await man.post('/api/agency/join', { code: await codeOf(X), method: 'link' }), 403).error, /yalnız kadın/);
     refused(await X.owner.post('/api/agency/invite', { id: X.id, user: man.id }), 409, 'erkek davet edilemez');
     assert.equal(ok(await man.get('/api/agency/me')).streamer.eligible, false);
     // Invite search does not offer men.
@@ -58,7 +58,7 @@ describe('Yayıncı kuralları', () => {
     ok(await call('PATCH', '/api/me', { gender: 'Erkek' }, man.session));
     refused(await call('PATCH', '/api/me', { gender: 'Kadın' }, man.session), 409, 'cinsiyet değişmez');
     ok(await call('PATCH', '/api/me', { gender: 'Kadın' }, none.session));
-    assert.equal(ok(await none.post('/api/agency/join', { code: await codeOf(X) })).membership.agency.id, X.id);
+    assert.equal(ok(await none.post('/api/agency/join', { code: await codeOf(X), method: 'link' })).membership.agency.id, X.id);
   });
 
   test('kodla doğrudan katılınır; transfersiz ayrılınamaz', async () => {
@@ -84,7 +84,7 @@ describe('Yayıncı kuralları', () => {
     const [{ public_no: no }] = await q('SELECT public_no FROM users WHERE id = $1', [late.id]);
     const kindOf = async (search, id) => ok(await admin.get(`/api/admin/users?q=${encodeURIComponent(search)}`)).users.find((u) => u.id === id)?.streamer;
     assert.equal(await kindOf(String(no ?? 'Geç Kalan'), late.id), 'management');
-    assert.match(refused(await late.post('/api/agency/join', { code: await codeOf(X) }), 409).error, /transfer talebi/);
+    assert.match(refused(await late.post('/api/agency/join', { code: await codeOf(X), method: 'link' }), 409).error, /transfer talebi/);
     refused(await late.post('/api/agency/join', { code: await codeOf(X), method: 'application' }), 409, 'başvuru da olmaz');
     refused(await X.owner.post('/api/agency/invite', { id: X.id, user: late.id }), 409, 'davet de olmaz');
     refused(await late.post('/api/agency/transfer', { reason: 'Ayrılmak', ref: ref() }), 400, 'hedefsiz');
@@ -112,9 +112,9 @@ describe('Yayıncı kuralları', () => {
     const second = await account('İkinci Hesap');
     const third = await account('Üçüncü Hesap');
     await sameDevice(first, second, third);
-    ok(await first.post('/api/agency/join', { code: await codeOf(X) }));
+    ok(await first.post('/api/agency/join', { code: await codeOf(X), method: 'link' }));
     // Owners, 26 Nov 2026: the phone's other accounts can't stream at all (no "Yayıncı ol", the server refuses).
-    const [st, j] = await second.post('/api/agency/join', { code: await codeOf(Y) });
+    const [st, j] = await second.post('/api/agency/join', { code: await codeOf(Y), method: 'link' });
     assert.equal(st, 403);
     assert.match(j.error, /Bu telefonda zaten bir yayıncı hesabı var/);
     const me2 = ok(await second.get('/api/agency/me')).streamer;

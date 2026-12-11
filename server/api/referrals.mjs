@@ -1,6 +1,6 @@
 // Yeni üye ödülleri: Arkadaşını Getir (a personal invite code and a reward for both people), a new account's welcome
 // coins, and which coin packs still carry the first-purchase gift for me. Amounts and switches are live settings
-// (live-registry.mjs "Yeni üye ödülleri", defaults as in the demo). Welcome and invite coins are reward coins ('odul',
+// (live-registry.mjs "Yeni üye ödülleri", defaults as in the demo). Invite coins are reward coins ('odul',
 // wallet.mjs: the shop only), so they can never be gifted or turn into diamonds.
 //
 //   GET  /api/rewards                                 → { welcome, firstBonus, invite }
@@ -23,7 +23,8 @@
 //    While the invite reward is switched off no code is taken and nothing is paid; waiting invites keep waiting.
 //  - Staff take a fake account's invite coins back from both people (what is still unspent).
 // Welcome coins: on a new account's first sign-in by phone, e-mail or Google (auth.mjs signedIn), once (ledger ref
-// 'welcome:gift'), never for a phone another account used (the same device rule). Development sign-in gets none.
+// 'welcome:gift'), never for a phone another account used (the same device rule). Development sign-in gets none. They
+// are normal coins (channel 'hosgeldin', 11 Dec 2026: owners want people to try gifts), so they can be gifted.
 //
 // The ledger refs here have a ':' that client refs (core.mjs REF) can't, so no request can take them first. Like the
 // other reward coins (tasks, check-in), these credits are not sent to the finance panel (finance-sync.mjs).
@@ -88,11 +89,11 @@ export async function welcomeNewAccount(uid) {
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [uid]);
       if ((await phoneOf(c, uid)) !== 'ok') return null;
       if ((await c.query("SELECT 1 FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [uid, WELCOME_REF])).rowCount) return null;
-      await creditCoins(c, uid, [{ channel: 'odul', amount: s.welcomeCoins }], 'Hoş geldin hediyesi', WELCOME_REF, null, { detail: { reward: 'welcome' } });
+      await creditCoins(c, uid, [{ channel: 'hosgeldin', amount: s.welcomeCoins }], 'Hoş geldin hediyesi', WELCOME_REF, null, { detail: { reward: 'welcome' } });
       return (await c.query('SELECT * FROM users WHERE id = $1', [uid])).rows[0];
     }).then((u) => {
       // After the coins are committed; a notice never fails the sign-in (systemNotice never throws).
-      if (u) void bonusNotice({ target: uid, ref: WELCOME_REF, origin: 'Hoş geldin hediyesi', what: `${s.welcomeCoins.toLocaleString('tr-TR')} ödül jetonu`, detail: ['Ödül jetonları mağazada kullanılır.'], data: { coins: s.welcomeCoins }, link: '/magaza', push: false });
+      if (u) void bonusNotice({ target: uid, ref: WELCOME_REF, origin: 'Hoş geldin hediyesi', what: `${s.welcomeCoins.toLocaleString('tr-TR')} jeton`, detail: ['Hediye göndermede ve mağazada kullanabilirsin.'], data: { coins: s.welcomeCoins }, link: '/magaza', push: false });
       return u;
     });
   } catch (e) {

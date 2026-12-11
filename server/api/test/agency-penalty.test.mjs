@@ -45,7 +45,7 @@ describe('Ajans cezaları', () => {
     ok(await admin.post('/api/admin/agency/settings', { key: 'payout_policy', value: { min_diamonds: 1000 }, reason: 'Test' }));
     A = ok(await admin.post('/api/admin/agency/create', { name: `Cezalı ${rnd(3)}`, owner: owner.id })).agency;
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [A.id]))[0].code;
-    ok(await star.post('/api/agency/join', { code, method: 'code' }));
+    ok(await star.post('/api/agency/join', { code, method: 'link' }));
     ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 10_000, ref: ref() }), 'gelir');
     await closePeriods();
     assert.equal(ok(await owner.get(`/api/agency/payouts?id=${A.id}`)).balances.available, 3000);

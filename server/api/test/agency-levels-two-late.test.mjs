@@ -38,13 +38,13 @@ describe('iki geç gelir, aynı asistan', () => {
     const M = ok(await admin.post('/api/admin/agency/create', { name: `Asistanlı ${rnd(3)}`, owner: owner4.id })).agency;
     const code4 = (await q('SELECT code FROM agencies WHERE id = $1', [M.id]))[0].code;
     const mHelper = await account('Asistan İki');
-    ok(await mHelper.post('/api/agency/join', { code: code4, method: 'code' }));
+    ok(await mHelper.post('/api/agency/join', { code: code4, method: 'link' }));
     let H2 = ok(await owner4.post('/api/agency/assistants/add', { id: M.id, user: mHelper.id, pct: 50 })).assistant;
     H2 = ok(await mHelper.post('/api/agency/assistants/offer/answer', { assistantId: H2.id, answer: 'accept' })).assistant;
     const m2 = await account('Me İki');
     const m1 = await account('Me Bir');
-    ok(await m1.post('/api/agency/join', { code: H2.code, method: 'code' }));
-    ok(await m2.post('/api/agency/join', { code: code4, method: 'code' }));
+    ok(await m1.post('/api/agency/join', { code: H2.code, method: 'link' }));
+    ok(await m2.post('/api/agency/join', { code: code4, method: 'link' }));
     await income(m1, 20_000);
     const mFake = await income(m2, 600_000);
     ok(await admin.post('/api/admin/agency/levels/run', { at: new Date(Date.now() + 7 * 86400e3).toISOString() }));

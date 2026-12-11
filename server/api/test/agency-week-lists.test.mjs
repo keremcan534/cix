@@ -60,7 +60,7 @@ describe('Ajans listeleri: haftanın seviyesi tek sorguyla', () => {
       const out = [];
       for (let i = 0; i < n; i++) {
         const s = await account(`Yayıncı ${k} ${i}`);
-        ok(await s.post('/api/agency/join', { code: await codeOf(ag[k].id), method: 'code' }), 'katıl');
+        ok(await s.post('/api/agency/join', { code: await codeOf(ag[k].id), method: 'link' }), 'katıl');
         out.push(s);
       }
       return out;

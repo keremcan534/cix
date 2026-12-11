@@ -5,7 +5,7 @@
 // Streamer:
 //   GET  /api/agency/me                                   → { membership, requests, transfer, agencies, platform, streamer }
 //   GET  /api/agency/lookup?code=                         → { agency }
-//   POST /api/agency/join { code, method?, note? }        → { membership } (code, link) | { request } (application)
+//   POST /api/agency/join { code, method?, note? }        → { membership } (link) | { request } (code typed by hand, application)
 //   POST /api/agency/requests/respond { requestId, accept } (an invite to me)
 //   POST /api/agency/requests/cancel  { requestId }        (my join request)
 //   POST /api/agency/transfer { toCode?, reason, ref }    → { transfer }  (move to another agency; from the centre
@@ -357,10 +357,11 @@ export const agencyRoutes = {
       if (st.open) throw new HttpError(409, st.open === a.id ? 'Zaten bu ajanstasın' : 'Zaten bir ajansa bağlısın; değiştirmek için transfer talebi oluştur');
       assertEligible(st);
       if (st.held) throw new HttpError(409, HELD_MSG);
-      // A code or a link is the agency's own invitation: it joins at once. Only an application waits for the
-      // agency (join_policy). A second account of the same person joins the first one's agency at once.
+      // Owners, 11 Dec 2026: the agency's davet bağlantısı joins at once; a code typed by hand on Yayıncı ol (and
+      // an application) waits for the agency's approval (join_policy). A second account of the same person joins
+      // the first one's agency at once.
       const first = x.s.streamer_policy.one_agency_per_person ? await firstAgencyOfPerson(c, x.u.id) : null;
-      if (method !== 'application' || !x.s.join_policy.requires_approval || (first && first.id !== a.id)) {
+      if (method === 'link' || !x.s.join_policy.requires_approval || (first && first.id !== a.id)) {
         const m = await linkStreamer(c, x.u.id, a, method, x.u.id, null, new Date(), invitedBy);
         const to = m.agency_id === a.id ? a : await agencyRow(c, m.agency_id);
         if (to.id === a.id) await notice(c, a.id, 'request', `${x.u.name} davet kodunla ajansına katıldı`, '');

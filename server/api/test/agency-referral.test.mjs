@@ -31,7 +31,7 @@ describe('Referans ajans: ilk hafta yok, sonraki 4 hafta %5, sonra yok', () => {
     await q("UPDATE agency_parents SET valid_from = valid_from - make_interval(days => $2) WHERE agency_id = $1", [B.id, weeksAgo * 7]);
     const code = (await q('SELECT code FROM agencies WHERE id = $1', [B.id]))[0].code;
     const star = await account(`${name} yayıncı`);
-    ok(await star.post('/api/agency/join', { code, method: 'code' }), 'katıl');
+    ok(await star.post('/api/agency/join', { code, method: 'link' }), 'katıl');
     return { B, star };
   }
   const income = async (who, diamonds) => ok(await admin.post('/api/admin/agency/income', { streamer: who.id, type: 'gift', diamonds, ref: ref() }), 'gelir');
