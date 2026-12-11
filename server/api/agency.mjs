@@ -108,6 +108,53 @@ const uuid = (v, what = 'kimlik') => (typeof v === 'string' && UUID.test(v) ? v 
 const ref = (v) => (typeof v === 'string' && REF.test(v) ? v : bad('Geçersiz istek kimliği'));
 const opt = (v, max, field) => (v === undefined || v === null ? '' : text(v, 0, max, field));
 const tlText = (v) => `${Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`;
+/**
+ * What a transfer of the agency's earnings takes (payouts/bank, payouts/self): the rows a payout request claims
+ * (closed periods, fines, a closed agency's negatives), locked. Refused while a fine is bigger than them, or while a
+ * take-back not yet netted waits (diamonds once moved can't be taken back). `exact`: their sum in 1/10000 diamonds.
+ */
+async function claimWhole(c, a, closed) {
+  // The same rows a payout request claims (payouts/request).
+  const rows = await c.query(
+    `SELECT l.id, l.amount, l.penalty_id, ap.period AS closed_period FROM agency_ledger l LEFT JOIN agency_periods ap ON ap.period = l.period
+      WHERE l.agency_id = $1 AND l.payout_id IS NULL AND (ap.period IS NOT NULL OR l.penalty_id IS NOT NULL OR ($2 AND l.amount < 0)) FOR UPDATE OF l`,
+    [a.id, closed],
+  );
+  const exact = rows.rows.reduce((s, l) => s + e4(l.amount), 0);
+  if (exact < 0 && rows.rows.some((l) => l.penalty_id !== null))
+    throw Object.assign(new HttpError(409, `Ajansının ceza borcu var: ${Math.abs(exact / 1e4).toLocaleString('tr-TR')} elmas. Kazancın bu borcu kapatınca yeniden aktarabilirsin.`), {
+      extra: { code: 'penalty_debt', debt: Math.abs(d4(exact / 1e4)) },
+    });
+  // A take-back not yet netted (owners, 6 Dec 2026, after the diamond review): a reversal of a refunded gift lands
+  // in the open period, so the claim above doesn't net it until the period closes. Diamonds at a bank can't be
+  // taken back, so nothing goes while one is waiting; once its period closes, the next transfer nets it. (A closed
+  // agency's claim already nets every negative row.) The agency row is held FOR UPDATE, and a reversal takes it
+  // FOR KEY SHARE first, so none slips in between this check and the transfer.
+  if (!closed) {
+    const owed = e4((await c.query('SELECT coalesce(sum(amount), 0) AS d FROM agency_ledger WHERE agency_id = $1 AND payout_id IS NULL AND amount < 0 AND NOT (id = ANY($2::bigint[]))', [a.id, rows.rows.map((l) => l.id)])).rows[0].d);
+    if (owed < 0)
+      throw Object.assign(
+        new HttpError(409, `Ajansının geri alınan ${Math.abs(owed / 1e4).toLocaleString('tr-TR')} elmaslık kaydı var; dönem kapanınca kazancından düşülür. O zaman yeniden aktarabilirsin.`),
+        { extra: { code: 'reversal_debt', debt: Math.abs(d4(owed / 1e4)) } },
+      );
+  }
+  return { rows, exact };
+}
+
+/**
+ * A fraction of a diamond can't move as diamonds: it leaves payout `payoutId` and stays payable, in the newest closed
+ * period of the rows claimed (a closed agency with only open-period rows: the newest closed period). Returns it (1/10000).
+ */
+async function keepFraction(c, a, rows, exact, whole, payoutId, note) {
+  const rest = exact - whole * 1e4;
+  if (rest > 0) {
+    const period = rows.rows.map((l) => l.closed_period).filter(Boolean).sort().at(-1) ?? (await c.query('SELECT max(period) AS p FROM agency_periods')).rows[0].p;
+    await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, period, note, payout_id) VALUES ($1, 'adjustment', $2, $3, $4, $5)", [a.id, fmt4(-rest), period, note, payoutId]);
+    await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, period, note) VALUES ($1, 'adjustment', $2, $3, $4)", [a.id, fmt4(rest), period, note]);
+  }
+  return rest;
+}
+
 /** A payout sent to a Jeton Noktası (payouts/bank), as the app shows it. */
 const bankPayoutView = (p, bank) => ({
   id: Number(p.id),
@@ -949,10 +996,13 @@ export const agencyRoutes = {
       policy: x.s.payout_policy,
       // Hak edişi Jeton Noktası'na (payouts/bank, Dec 2026): whether this person may, and the least that goes. New
       // fields: an older app reads neither, and shows such a payout as a paid TRY one with its note.
+      // Hak edişi kendi hesabına (payouts/self, 11 Dec 2026): whether this person may. An older app reads nothing.
+      selfTransfer: { on: x.s.payout_policy.self_transfer !== false, owner: a.owner_id === x.u.id, debt: Math.abs(d4(owed / 1e4)) },
       bankSale: { on: x.s.payout_policy.bank_sale !== false, owner: a.owner_id === x.u.id, min: a.status === 'closed' ? 1 : EXCHANGE.minDiamonds, usdTry: live().payoutUsdTry, debt: Math.abs(d4(owed / 1e4)) },
       payouts: p.rows.map((r) => ({
         bank: r.bank_id ? { id: r.bank_id, name: r.bank_name } : null,
         valueTl: r.bank_id && r.pay_tl !== null ? Number(r.pay_tl) : null,
+        self: r.self_transfer === true,
         id: Number(r.id),
         amount: d4(r.amount),
         usd: n(r.usd),
@@ -1052,30 +1102,7 @@ export const agencyRoutes = {
       if (await playMoneyOn(c)) throw new HttpError(409, "Bu sunucuda test jetonu var; ajans hak edişi Jeton Noktası'na aktarılamaz");
       const open = await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id]);
       if (open.rowCount) throw new HttpError(409, 'Sonuçlanmamış bir ödeme talebin var: önce o sonuçlanmalı ya da iptal edilmeli');
-      // The same rows a payout request claims (payouts/request).
-      const rows = await c.query(
-        `SELECT l.id, l.amount, l.penalty_id, ap.period AS closed_period FROM agency_ledger l LEFT JOIN agency_periods ap ON ap.period = l.period
-          WHERE l.agency_id = $1 AND l.payout_id IS NULL AND (ap.period IS NOT NULL OR l.penalty_id IS NOT NULL OR ($2 AND l.amount < 0)) FOR UPDATE OF l`,
-        [a.id, closed],
-      );
-      const exact = rows.rows.reduce((s, l) => s + e4(l.amount), 0);
-      if (exact < 0 && rows.rows.some((l) => l.penalty_id !== null))
-        throw Object.assign(new HttpError(409, `Ajansının ceza borcu var: ${Math.abs(exact / 1e4).toLocaleString('tr-TR')} elmas. Kazancın bu borcu kapatınca yeniden aktarabilirsin.`), {
-          extra: { code: 'penalty_debt', debt: Math.abs(d4(exact / 1e4)) },
-        });
-      // A take-back not yet netted (owners, 6 Dec 2026, after the diamond review): a reversal of a refunded gift lands
-      // in the open period, so the claim above doesn't net it until the period closes. Diamonds at a bank can't be
-      // taken back, so nothing goes while one is waiting; once its period closes, the next transfer nets it. (A closed
-      // agency's claim already nets every negative row.) The agency row is held FOR UPDATE, and a reversal takes it
-      // FOR KEY SHARE first, so none slips in between this check and the transfer.
-      if (!closed) {
-        const owed = e4((await c.query('SELECT coalesce(sum(amount), 0) AS d FROM agency_ledger WHERE agency_id = $1 AND payout_id IS NULL AND amount < 0 AND NOT (id = ANY($2::bigint[]))', [a.id, rows.rows.map((l) => l.id)])).rows[0].d);
-        if (owed < 0)
-          throw Object.assign(
-            new HttpError(409, `Ajansının geri alınan ${Math.abs(owed / 1e4).toLocaleString('tr-TR')} elmaslık kaydı var; dönem kapanınca kazancından düşülür. O zaman yeniden aktarabilirsin.`),
-            { extra: { code: 'reversal_debt', debt: Math.abs(d4(owed / 1e4)) } },
-          );
-      }
+      const { rows, exact } = await claimWhole(c, a, closed);
       const whole = Math.floor(exact / 1e4);
       if (whole <= 0) throw new HttpError(409, 'Aktarılabilir kazanç yok (dönem kapanınca aktarılabilir olur)');
       if (!closed && whole < EXCHANGE.minDiamonds) throw new HttpError(409, `En az ${EXCHANGE.minDiamonds.toLocaleString('tr-TR')} elmas aktarılabilir`);
@@ -1090,15 +1117,7 @@ export const agencyRoutes = {
         )
       ).rows[0];
       await c.query('UPDATE agency_ledger SET payout_id = $1 WHERE id = ANY($2::bigint[])', [p.id, rows.rows.map((l) => l.id)]);
-      // A fraction of a diamond can't go to the bank: it leaves this payout and stays payable, in the newest closed
-      // period of the rows claimed (a closed agency with only open-period rows: the newest closed period).
-      const rest = exact - whole * 1e4;
-      if (rest > 0) {
-        const period = rows.rows.map((l) => l.closed_period).filter(Boolean).sort().at(-1) ?? (await c.query('SELECT max(period) AS p FROM agency_periods')).rows[0].p;
-        const restNote = 'Jeton Noktası aktarımında küsurat: sonraki ödemeye kaldı';
-        await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, period, note, payout_id) VALUES ($1, 'adjustment', $2, $3, $4, $5)", [a.id, fmt4(-rest), period, restNote, p.id]);
-        await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, period, note) VALUES ($1, 'adjustment', $2, $3, $4)", [a.id, fmt4(rest), period, restNote]);
-      }
+      const rest = await keepFraction(c, a, rows, exact, whole, p.id, 'Jeton Noktası aktarımında küsurat: sonraki ödemeye kaldı');
       const saleRef = `agency-sale:${p.id}`;
       const transfer = Number(
         (
@@ -1114,6 +1133,54 @@ export const agencyRoutes = {
       await audit(c, x.u.id, 'payout.bank', 'payout', p.id, { after: { amount: whole, bank: bank.id, transfer, valueTl, ...(rest > 0 && { rest: d4(rest / 1e4) }), ...(closed && { closedAgency: true }) } });
       await notice(c, a.id, 'payout', "Hak ediş Jeton Noktası'na aktarıldı", `${whole.toLocaleString('tr-TR')} elmas ${bank.name} hesabına geçti. Karşılığı ${tlText(valueTl)}; ödemeyi Jeton Noktası uygulama dışında yapar.`);
       return { payout: bankPayoutView(paid, bank), replay: false };
+    });
+  },
+
+  /**
+   * Ajans hak edişi → kendi hesabım (owners, 11 Dec 2026: "kendi hesabında elmas varsa tek çekim yapsın, 2 işlem
+   * olmasın"): the owner moves what the agency can be paid (the claim payouts/bank takes) into their own diamonds at
+   * once, then withdraws (or turns into coins: owners, "uygulama içerisinde kalır") with the rest of their diamonds.
+   * Booked as a payout paid at once with no money sent (self_transfer), as a Jeton Noktası transfer: no panel payout
+   * now; the withdrawal later goes to the panel as one. Only the owner; Ajans ayarları › payout_policy.self_transfer
+   * turns it off. A fraction of a diamond stays payable.
+   */
+  async 'POST /api/agency/payouts/self'(req) {
+    const b = await readJson(req);
+    const r0 = ref(b.ref);
+    const agencyId = uuid(b.id, 'ajans');
+    return tx(async (c) => {
+      const x = await ctx(c, req);
+      // The owner's account before the agency's row (accounts before shared rows, as payouts/bank).
+      await c.query('SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE', [x.u.id]);
+      const a = await agencyRow(c, agencyId, true);
+      if (a.owner_id !== x.u.id) throw await refusal(c, x.u.id, 'payouts.self', 'agency', a.id, 'Hak edişi hesabına yalnız ajansın sahibi aktarabilir');
+      const same = await c.query('SELECT * FROM agency_payouts WHERE agency_id = $1 AND ref = $2', [a.id, r0]);
+      if (same.rowCount) return { payout: { id: Number(same.rows[0].id), amount: d4(same.rows[0].amount), status: same.rows[0].status }, replay: true };
+      if (x.s.payout_policy.self_transfer === false) throw new HttpError(403, 'Ajans hak edişini hesaba aktarma şu an kapalı');
+      const closed = a.status === 'closed';
+      if (a.status !== 'approved' && !closed) throw new HttpError(403, 'Askıdaki ajans ödeme alamaz');
+      if (await playMoneyOn(c)) throw new HttpError(409, 'Bu sunucuda test jetonu var; ajans hak edişi hesaba aktarılamaz');
+      const open = await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id]);
+      if (open.rowCount) throw new HttpError(409, 'Sonuçlanmamış bir ödeme talebin var: önce o sonuçlanmalı ya da iptal edilmeli');
+      const { rows, exact } = await claimWhole(c, a, closed);
+      const whole = Math.floor(exact / 1e4);
+      // No minimum: the withdrawal's own minimum applies when the money leaves.
+      if (whole <= 0) throw new HttpError(409, 'Aktarılabilir kazanç yok (dönem kapanınca aktarılabilir olur)');
+      const note = 'Ajans sahibinin hesabına aktarıldı';
+      const p = (
+        await c.query(
+          `INSERT INTO agency_payouts (agency_id, ref, amount, usd, currency, status, requested_by, paid_by, paid_at, note, self_transfer)
+           VALUES ($1, $2, $3, $4, 'TRY', 'paid', $5, $5, now(), $6, true) RETURNING *`,
+          [a.id, r0, whole, usdOf(whole), x.u.id, note],
+        )
+      ).rows[0];
+      await c.query('UPDATE agency_ledger SET payout_id = $1 WHERE id = ANY($2::bigint[])', [p.id, rows.rows.map((l) => l.id)]);
+      const rest = await keepFraction(c, a, rows, exact, whole, p.id, 'Hesaba aktarımda küsurat: sonraki ödemeye kaldı');
+      await move(c, x.u.id, 'diamond', whole, `Ajans hak edişi: ${a.name}`, `agency-self:${p.id}`, null, { actor: x.u.id, detail: { agency: a.id, payout: Number(p.id) } });
+      await c.query("INSERT INTO agency_payout_history (payout_id, from_status, to_status, actor_id, note) VALUES ($1, NULL, 'paid', $2, $3)", [p.id, x.u.id, note]);
+      await audit(c, x.u.id, 'payout.self', 'payout', p.id, { after: { amount: whole, ...(rest > 0 && { rest: d4(rest / 1e4) }), ...(closed && { closedAgency: true }) } });
+      await notice(c, a.id, 'payout', 'Hak ediş hesabına aktarıldı', `${whole.toLocaleString('tr-TR')} elmas ajans sahibinin hesabına geçti; Gelir'den çekilebilir ya da jetona çevrilebilir.`);
+      return { payout: { id: Number(p.id), amount: whole, status: 'paid', self: true }, replay: false };
     });
   },
 

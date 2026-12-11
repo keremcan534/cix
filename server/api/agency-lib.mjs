@@ -69,7 +69,8 @@ export const DEFAULTS = {
   period_close_days: 7,
   // Owners, 25 Nov 2026: an agency is paid from 10 USD (10.000 💎 at 1.000 💎 = 1 USD), as a streamer is.
   // bank_sale (owners, 6 Dec 2026): the owner may send the payable diamonds to a Jeton Noktası (agency.mjs payouts/bank).
-  payout_policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: true, bank_sale: true },
+  // self_transfer (owners, 11 Dec 2026): the owner may move them into their own diamonds (agency.mjs payouts/self).
+  payout_policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: true, bank_sale: true, self_transfer: true },
   // enabled (owners, 10 Dec 2026): off by default, a streamer moves to another agency only through Destek and the centre
   // (the transfer route answers 409); leaving goes through leave_policy instead.
   transfer_policy: { enabled: false, decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'from_agency', owner_choice: true },
@@ -148,7 +149,7 @@ export function validateSetting(key, value, cur) {
     case 'payout_policy': {
       const v = { ...cur.payout_policy, ...obj(value, key) };
       if (!Array.isArray(v.currencies) || !v.currencies.length || v.currencies.some((x) => !['USD', 'TRY'].includes(x))) bad('Para birimleri USD ve/veya TRY');
-      return { min_diamonds: whole(v.min_diamonds, 0, 1e12, 'Ödeme alt limiti'), currencies: [...new Set(v.currencies)], two_person: bool(v.two_person, 'İki kişili onay'), bank_sale: bool(v.bank_sale ?? true, "Jeton Noktası'na aktarım") };
+      return { min_diamonds: whole(v.min_diamonds, 0, 1e12, 'Ödeme alt limiti'), currencies: [...new Set(v.currencies)], two_person: bool(v.two_person, 'İki kişili onay'), bank_sale: bool(v.bank_sale ?? true, "Jeton Noktası'na aktarım"), self_transfer: bool(v.self_transfer ?? true, 'Hesaba aktarım') };
     }
     case 'transfer_policy': {
       const v = { ...cur.transfer_policy, ...obj(value, key) };

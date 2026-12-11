@@ -39,3 +39,16 @@ export function bankSaleState(sale: BankSale | null, available: number, openPayo
   if (n < sale.min) return { show: true, ready: false, why: `En az ${sale.min.toLocaleString('tr-TR')} elmas aktarılabilir. Dönem kapanınca kazanç eklenir.` };
   return { show: true, ready: true, why: null };
 }
+
+/**
+ * Hesabıma aktar (owners, 11 Dec 2026; server agency.mjs payouts/self): the owner moves the payable diamonds into their
+ * own diamonds, to withdraw them with the rest in one go. The server's `selfTransfer` as a BankSale with no minimum
+ * (the withdrawal's own applies), or null from an older server (no button then). Read with bankSaleState.
+ */
+export function selfTransferOf(raw: unknown): BankSale | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.on !== 'boolean' || typeof r.owner !== 'boolean') return null;
+  const debt = num(r.debt);
+  return { on: r.on, owner: r.owner, min: 1, debt: debt !== null && debt > 0 ? debt : 0 };
+}
