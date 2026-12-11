@@ -114,6 +114,17 @@ describe('Birebir mesaj', () => {
     assert.equal((await pair(man.session, star.user.id)).heart.points, 240 + 3 * 2, 'ücretli mesaj kalbe sayılır, her mesaj da 2 puan');
   });
 
+  test('yönetici ve moderatör yayıncıya takipsiz de ücretsiz yazar; yayıncı elmas kazanmaz', async () => {
+    const star = await streamer('Defne');
+    for (const role of ['admin', 'moderator']) {
+      const staff = await h.account(`Yetkili ${role}`, role);
+      assert.equal((await pair(staff.session, star.user.id)).dmPrice, 0, role);
+      const sent = await ok(dm(staff.session, star.user.id, 'Merhaba'), role);
+      assert.equal(sent.price, undefined, role);
+    }
+    assert.equal((await me(star.session)).diamonds, 0, 'yayıncıya elmas yok');
+  });
+
   test('yayıncı olmayan iki kişi ücretsiz yazışır', async () => {
     const a = await person('Can', 'Erkek');
     const b = await person('Nil', 'Kadın');
