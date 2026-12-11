@@ -14,12 +14,12 @@ export function shortBy(fee: number, usable: number): number {
   return Math.max(0, Math.ceil(fee - Math.max(0, usable)));
 }
 
-/** The note on a leave request: empty is fine, otherwise 3–500 characters. Returns the trimmed note or an error text. */
+/** The note on a leave request: empty is fine, otherwise 3–300 characters. Returns the trimmed note or an error text. */
 export function checkNote(raw: string): { note: string | null } | { error: string } {
   const t = raw.trim();
   if (!t) return { note: null };
   if (t.length < 3) return { error: 'Not en az 3 harf olmalı; istemiyorsan boş bırak.' };
-  if (t.length > 500) return { error: 'Not en çok 500 harf olabilir.' };
+  if (t.length > 300) return { error: 'Not en çok 300 harf olabilir.' };
   return { note: t };
 }
 

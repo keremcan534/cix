@@ -79,7 +79,7 @@ export const DEFAULTS = {
   // (the transfer route answers 409); leaving goes through leave_policy instead.
   transfer_policy: { enabled: false, decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'from_agency', agency_fee_rate: 0.1, owner_choice: true },
   // Ajanstan ayrılma: a streamer asks to leave; at most one request per cooldown_hours, the agency has decision_days to answer.
-  leave_policy: { enabled: true, cooldown_hours: 48, decision_days: 7 },
+  leave_policy: { enabled: false, cooldown_hours: 48, decision_days: 7 },
   performance: { window_months: 3, cadence: 'month', promotion_min_periods: 2, demotion_min_periods: 2, max_step: 1, min_active_streamers: 3, active_days: 30, require_verified: false, decline_drop: 15, effective: 'next_period' },
   weights: { volume: 20, active: 15, average: 10, growth: 15, retention: 15, acquisition: 10, operations: 5, reliability: 10 },
   tiers: [

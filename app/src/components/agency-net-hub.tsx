@@ -206,23 +206,23 @@ function Membership({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload:
         <Text style={st.note}>Ajans komisyonu senin elmasından kesilmez; platform tarafından ayrıca ödenir.</Text>
         <Button title="Ajans sohbet grubu" icon="chatbubbles" variant="tonal" onPress={() => openChat(m.agency.id)} />
         {d.transfer ? <TransferCard t={d.transfer} /> : transferOn ? <Button title="Ajans değiştir" variant="tonal" small icon="swap-horizontal" onPress={move} /> : null}
-        {leaveOn && <LeaveFlow demo={demo} reload={reload} askFor={askFor} />}
-        {!transferOn && <Text style={st.note}>Bir ajansa geçmek için önce ajanstan ayrılırsın, ardından {d.streamer?.pickDays ?? 3} gün içinde bir ajansa katılırsın.</Text>}
+        {leaveOn && <LeaveFlow demo={demo} reload={reload} askFor={askFor} decisionDays={d.streamer?.leaveDecisionDays ?? 7} pickDays={d.streamer?.pickDays ?? 3} />}
+        {!transferOn && leaveOn && <Text style={st.note}>Bir ajansa geçmek için önce ajanstan ayrılırsın, ardından {d.streamer?.pickDays ?? 3} gün içinde bir ajansa katılırsın.</Text>}
       </Panel>
     </Section>
   );
 }
 
 /** Ajanstan ayrıl (owners, 10 Dec 2026): ask → the agency lets me go free or names a fee → I pay it or withdraw. */
-function LeaveFlow({ demo, reload, askFor }: { demo: boolean; reload: () => void; askFor: ReturnType<typeof useAsk>[1] }) {
+function LeaveFlow({ demo, reload, askFor, decisionDays, pickDays }: { demo: boolean; reload: () => void; askFor: ReturnType<typeof useAsk>[1]; decisionDays: number; pickDays: number }) {
   const { me } = useApp();
-  const q = useNet<LeaveState>(`${me.name}:leave`, agencyNet.leaveState, () => ({ leave: null, withdrawable: 0, nextAt: null }));
+  const q = useNet<LeaveState>(me.name, agencyNet.leaveState, () => ({ leave: null, withdrawable: 0, nextAt: null }), ['leave']);
   const done = () => (q.reload(), reload());
   if (!q.data) return q.error ? <Text style={st.note}>{q.error}</Text> : null;
   const { leave, withdrawable, nextAt } = q.data;
   const open = leave && (leave.status === 'pending' || leave.status === 'awaiting_payment') ? leave : null;
   const ask = async () => {
-    const r = await askFor({ title: 'Ajanstan ayrıl', message: 'Talebin ajans sahibine gider. Ücretsiz bırakabilir ya da bir ayrılma ücreti yazabilir; cevap vermezse 7 gün sonra ücretsiz ayrılırsın. İstersen kısa bir not yaz.', reasonLabel: 'Not (isteğe bağlı)', min: 0, confirm: 'Talep gönder', danger: true, place: 'agency.leave' });
+    const r = await askFor({ title: 'Ajanstan ayrıl', message: `Talebin ajans sahibine gider. Ücretsiz bırakabilir ya da bir ayrılma ücreti yazabilir; cevap vermezse ${decisionDays} gün sonra ücretsiz ayrılırsın. İstersen kısa bir not yaz.`, reasonLabel: 'Not (isteğe bağlı)', min: 0, confirm: 'Talep gönder', danger: true, place: 'agency.leave', check: (t) => { const c = checkNote(t); return 'error' in c ? c.error : null; } });
     if (!r) return;
     const c = checkNote(r.reason);
     if ('error' in c) return showAlert('Not', c.error);
@@ -236,7 +236,7 @@ function LeaveFlow({ demo, reload, askFor }: { demo: boolean; reload: () => void
   const pay = (l: Leave) =>
     showAlert('Öde ve ayrıl', `${feeText(l.fee ?? 0)} kullanılabilir elmasından düşülür ve ${l.agency.name} ajansından ayrılırsın. Bu işlem geri alınmaz.`, [
       { text: 'Vazgeç', style: 'cancel' },
-      { text: `${feeText(l.fee ?? 0)} öde`, onPress: () => void runAction(demo, () => agencyNet.payLeave(l.id), `Ayrıldın. ${PICK_NOTE}`, done) },
+      { text: `${feeText(l.fee ?? 0)} öde`, onPress: () => void runAction(demo, () => agencyNet.payLeave(l.id), `Ayrıldın. ${pickNote(pickDays)}`, done) },
     ]);
   if (!open) {
     // The server sends nextAt only while the wait lasts.
@@ -256,7 +256,7 @@ function LeaveFlow({ demo, reload, askFor }: { demo: boolean; reload: () => void
           <Text style={[ns.title, { fontSize: 15, flex: 1 }]}>Ayrılma talebin</Text>
           <Pill text="Ajans cevabı bekleniyor" tone="money" icon="time-outline" />
         </View>
-        <Text style={ns.dim}>{fmtDate(open.createdAt)} tarihinde gönderdin. Ajans cevap vermezse 7 gün sonra ücretsiz ayrılırsın.</Text>
+        <Text style={ns.dim}>{fmtDate(open.createdAt)} tarihinde gönderdin. Ajans cevap vermezse {decisionDays} gün sonra ücretsiz ayrılırsın.</Text>
         <Button title="Talebi geri çek" variant="ghost" small onPress={() => withdraw(open)} />
       </View>
     );
@@ -276,7 +276,7 @@ function LeaveFlow({ demo, reload, askFor }: { demo: boolean; reload: () => void
   );
 }
 
-const PICK_NOTE = '3 gün içinde bir ajansa katıl; katılmazsan yönetim yayıncısı olursun.';
+const pickNote = (days: number) => `${days} gün içinde bir ajansa katıl; katılmazsan yönetim yayıncısı olursun.`;
 
 export function TransferCard({ t }: { t: Transfer }) {
   return (

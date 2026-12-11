@@ -165,8 +165,8 @@ export const agencyLeaveRoutes = {
         return { leave: view(again) };
       }
       if (!x.s.leave_policy.enabled) throw new HttpError(409, 'Ajanstan ayrılma talebi şu an kapalı');
-      const note = b.note === undefined || b.note === null || b.note === '' ? null : await assertClean(text(b.note, 1, 300, 'Not'), x.u, 'agency.leave', 'note');
-      if ((await c.query('SELECT 1 FROM agencies WHERE owner_id = $1', [x.u.id])).rowCount) throw new HttpError(409, 'Ajans sahibi ayrılamaz; önce ajansını kapat');
+      const note = b.note === undefined || b.note === null || b.note === '' ? null : await assertClean(text(b.note, 3, 300, 'Not'), x.u, 'agency.leave', 'note');
+      if ((await c.query("SELECT 1 FROM agencies WHERE owner_id = $1 AND status IN ('draft', 'pending', 'approved', 'suspended')", [x.u.id])).rowCount) throw new HttpError(409, 'Ajans sahibi ayrılamaz; önce ajansını kapat');
       const link = (await c.query('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL FOR UPDATE', [x.u.id])).rows[0];
       if (!link) throw new HttpError(409, 'Bir ajansta değilsin');
       if ((await c.query(`SELECT 1 FROM agency_leaves WHERE streamer_id = $1 AND status IN ${OPEN}`, [x.u.id])).rowCount) throw new HttpError(409, 'Zaten açık bir ayrılma talebin var');
@@ -221,7 +221,10 @@ export const agencyLeaveRoutes = {
       if (link?.agency_id !== l.agency_id) {
         // She left by another road meanwhile: the request is void (written after the rollback, so it stays).
         throw Object.assign(new HttpError(409, 'Artık bu ajansta değilsin'), {
-          afterRollback: (q) => q.query("UPDATE agency_leaves SET status = 'cancelled' WHERE id = $1 AND status = 'awaiting_payment'", [id]),
+          afterRollback: async (q) => {
+            const r = await q.query("UPDATE agency_leaves SET status = 'cancelled', decided_at = now(), decision_note = $2 WHERE id = $1 AND status = 'awaiting_payment' RETURNING agency_id", [id, 'Yayıncı artık bu ajansta değil']);
+            if (r.rowCount) await audit(q, null, 'leave.cancel', 'agency', r.rows[0].agency_id, { before: { status: 'awaiting_payment' }, after: { leave: id, status: 'cancelled' }, reason: 'Yayıncı artık bu ajansta değil' });
+          },
         });
       }
       const fee = Number(l.fee);

@@ -29,7 +29,7 @@ atılır) ya da yayıncı çalışmadan hiçbir şeyin olmayacağını anlar. Ar
 
 ## Akış
 
-1. **Talep.** Ajanstaki yayıncı "Ajanstan ayrıl" der, isterse bir not yazar (3–500). **48 saatte en fazla 1 talep**:
+1. **Talep.** Ajanstaki yayıncı "Ajanstan ayrıl" der, isterse bir not yazar (3–300). **48 saatte en fazla 1 talep**:
    süre son talebin açıldığı andan sayılır; talep geri çekilse, sonuçlansa ya da yönetim kapatsa da değişmez.
    Açık bir talep varken ikincisi açılamaz.
 2. **Bildirim.** Ajans sahibine (ve ajansta `leaves.manage` yetkisi olanlara, bkz. Yetkiler) bildirim gider:
@@ -82,7 +82,7 @@ Yeni sayfa ya da sekme: **Ajans ve yayıncı › Ajanslar › Ayrılma talepleri
 
 ## Ayarlar (panelde Ajans ayarları, form olarak)
 
-`leave_policy`: `enabled` (true), `cooldown_hours` (48), `decision_days` (7). Panelde form; değişiklik gerekçeli ve
+`leave_policy`: `enabled` (varsayılan kapalı; yeni uygulama yayına çıkınca panelden açılır), `cooldown_hours` (48), `decision_days` (7). Panelde form; değişiklik gerekçeli ve
 denetimli (bugünkü ajans ayarları gibi).
 
 ## Veri

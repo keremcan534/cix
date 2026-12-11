@@ -21,11 +21,11 @@ describe('Ajanstan ayrılma', () => {
     assert.equal(shortBy(500, 900), 0);
     assert.equal(shortBy(500, -40), 500);
   });
-  test('not 3–500', () => {
+  test('not 3–300', () => {
     assert.deepEqual(checkNote('  '), { note: null });
     assert.ok('error' in checkNote('ab'));
     assert.deepEqual(checkNote(' merhaba '), { note: 'merhaba' });
-    assert.ok('error' in checkNote('x'.repeat(501)));
+    assert.ok('error' in checkNote('x'.repeat(301)));
   });
   test('ücret yazısı', () => {
     assert.match(feeText(1500), /elmas$/);

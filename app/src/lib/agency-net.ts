@@ -170,7 +170,7 @@ export type SubAgency = AgencyCard & {
   rank: number | null;
 };
 
-export type LedgerKind = 'direct' | 'difference' | 'transition' | 'transfer_fee' | 'adjustment' | 'reversal' | 'bd' | 'assistant' | 'level';
+export type LedgerKind = 'direct' | 'difference' | 'transition' | 'transfer_fee' | 'leave_fee' | 'adjustment' | 'reversal' | 'bd' | 'assistant' | 'level';
 export type LedgerRow = {
   id: number;
   kind: LedgerKind;
@@ -253,7 +253,7 @@ export type Me = {
   agencies: MyAgency[];
   platform: string[];
   /** The streamer rules for this account (server agency-ops.mjs streamerState); older servers send none. */
-  streamer?: { eligible: boolean; gender: string | null; held: boolean; pickUntil: string | null; pickDays: number; canLeave: boolean; womenOnly: boolean; /** Another account on this phone is its streamer (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** Yayıncı transferi açık mı (owners, 10 Dec 2026; none from an older server = open). */ transferEnabled?: boolean; /** Ajanstan ayrılma talebi açık mı (none from an older server = no such flow). */ leaveEnabled?: boolean };
+  streamer?: { eligible: boolean; gender: string | null; held: boolean; pickUntil: string | null; pickDays: number; canLeave: boolean; womenOnly: boolean; /** Another account on this phone is its streamer (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** Yayıncı transferi açık mı (owners, 10 Dec 2026; none from an older server = open). */ transferEnabled?: boolean; /** Ajanstan ayrılma talebi açık mı (none from an older server = no such flow). */ leaveEnabled?: boolean; /** Days the agency has to answer a leave request (leave_policy.decision_days). */ leaveDecisionDays?: number };
   /** My agency assistant card (server agency-assistants.mjs); null when I never was one, absent on older servers. */
   assistant?: MyAssistant | null;
   /** My closed agencies with money left to pay (server agency.mjs closedOwned); absent on older servers. Read with

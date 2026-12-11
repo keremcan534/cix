@@ -46,6 +46,11 @@ describe('Ajanstan ayrılma: tablo, ayarlar, transferin kapanması', () => {
     assert.equal((await q('SELECT count(*)::int AS n FROM agency_transfers'))[0].n, before);
   });
 
+  test('leave_policy varsayılan olarak kapalı', async () => {
+    assert.equal(ok(await streamer.get('/api/agency/me')).streamer.leaveEnabled, false);
+    assert.equal((await streamer.post('/api/agency/leave', { ref: `l${rnd(10)}` }))[0], 409);
+  });
+
   test('leave_policy doğrulanır', async () => {
     const [st] = await setting('leave_policy', { cooldown_hours: -1 });
     assert.equal(st, 400);
@@ -57,6 +62,7 @@ describe('Ajanstan ayrılma: tablo, ayarlar, transferin kapanması', () => {
     const me = ok(await streamer.get('/api/agency/me')).streamer;
     assert.equal(me.transferEnabled, false);
     assert.equal(me.leaveEnabled, true);
+    assert.equal(me.leaveDecisionDays, 7);
   });
 
   test('transfer açılınca yayıncı transferi yine çalışır', async () => {
@@ -75,7 +81,7 @@ describe('Ajanstan ayrılma: tablo, ayarlar, transferin kapanması', () => {
 });
 
 describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, ödeme)', () => {
-  let C, S1, S2, S3;
+  let C, S1, S2, S3, ownerC;
   const join = async (s, ag) => ok(await s.post('/api/agency/join', { code: await codeOf(ag.id) }), 'katıl');
   const open = (s, extra = {}) => s.post('/api/agency/leave', { ref: `l${rnd(10)}`, ...extra });
   const give = async (s, n) => {
@@ -87,7 +93,7 @@ describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, öd
   const toPay = (id, fee) => q("UPDATE agency_leaves SET status = 'awaiting_payment', fee = $2, fee_set_at = now() WHERE id = $1", [id, fee]);
 
   test('kurulum', async () => {
-    C = ok(await admin.post('/api/admin/agency/create', { name: `Ayrılma C ${rnd(3)}`, owner: (await account('Sahip C', null)).id })).agency;
+    C = ok(await admin.post('/api/admin/agency/create', { name: `Ayrılma C ${rnd(3)}`, owner: (ownerC = await account('Sahip C', null)).id })).agency;
     [S1, S2, S3] = [await account('Ayrılan 1'), await account('Ayrılan 2'), await account('Ayrılan 3')];
     for (const s of [S1, S2, S3]) await join(s, C);
   });
@@ -127,6 +133,20 @@ describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, öd
     const [st, j] = await open(owner);
     assert.equal(st, 409);
     assert.equal(j.error, 'Ajans sahibi ayrılamaz; önce ajansını kapat');
+  });
+
+  test('not 3–300 harf: 2 ve 301 harf 400', async () => {
+    assert.equal((await open(S2, { note: 'ab' }))[0], 400);
+    assert.equal((await open(S2, { note: 'x'.repeat(301) }))[0], 400);
+  });
+
+  test('kapalı (closed) ajansın eski sahibi başka ajanstaki yayıncıyken ayrılabilir', async () => {
+    const ex = await account('Eski sahip');
+    const old = ok(await admin.post('/api/admin/agency/create', { name: `Ayrılma Eski ${rnd(3)}`, owner: ex.id })).agency;
+    await q("UPDATE agencies SET status = 'closed' WHERE id = $1", [old.id]);
+    await join(ex, C);
+    const j = ok(await open(ex), 'kapalı ajans sahibi talep açar');
+    assert.equal(j.leave.status, 'pending');
   });
 
   test('ajansı olmayan talep açamaz', async () => {
@@ -173,6 +193,11 @@ describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, öd
     assert.equal((await q('SELECT count(*)::int AS n FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [S3.id]))[0].n, 0);
   });
 
+  test('komisyon toplamlarında leave_fee "fees" içinde görünür', async () => {
+    const r = ok(await ownerC.get(`/api/agency/commissions?id=${C.id}`));
+    assert.equal(r.totals.fees, 100);
+  });
+
   test('aynı ref ile ikinci ödeme ikinci kez düşmez', async () => {
     await give(S3, 500);
     const j = ok(await S3.post('/api/agency/leave/pay', { id: paid.id, ref: paid.ref }));
@@ -189,6 +214,7 @@ describe('Ajanstan ayrılma: yayıncı uçları (talep, görme, geri çekme, öd
     assert.equal(st, 409);
     assert.equal(j.error, 'Artık bu ajansta değilsin');
     assert.equal((await q('SELECT status FROM agency_leaves WHERE id = $1', [l.id]))[0].status, 'cancelled');
+    assert.equal((await q("SELECT count(*)::int AS n FROM agency_audit WHERE action = 'leave.cancel' AND after->>'leave' = $1", [l.id]))[0].n, 1);
   });
 
   test('aynı ref ile eşzamanlı iki talep aynı satırı döner', async () => {
