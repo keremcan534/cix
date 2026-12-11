@@ -191,7 +191,7 @@ describe('Web mağazası sayfaları', () => {
     assert.doesNotMatch((await page('/store/package/500', { cookie })).text, /<form class="buy"/);
     await setStore(h, admin, { enabled: true, risk: { holdScore: 500, blockScore: 600 } });
     const r = await page('/store/package/500', { cookie });
-    assert.match(r.text, /<form class="buy" novalidate data-package="500" data-price="10000" data-currency="TRY" data-coins="500" data-bonus="0" data-no="\d{12}" data-terms="2026-12-08">/);
+    assert.match(r.text, /<form class="buy" novalidate data-package="500" data-price="10000" data-currency="TRY" data-coins="500" data-bonus="0" data-no="\d{8}" data-terms="2026-12-08">/);
     assert.match(r.text, /name="terms" required/);
     assert.match(r.text, /name="instant" required/);
     // No birth date: told to add it in the app, no form.
