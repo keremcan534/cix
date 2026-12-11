@@ -132,7 +132,7 @@ export default function VerifyScreen() {
                 {kind === 'face' && (state.womanNeeded || state.womanVerified) && (
                   <Text style={state.womanVerified ? styles.dim : styles.note}>{state.womanVerified ? 'Kadın hesabın doğrulandı.' : WOMAN_WHY_TEXT}</Text>
                 )}
-                {kind === 'id' && state.payoutNeedsId && !done && <Text style={styles.note}>Para çekmek için bu doğrulama şart.</Text>}
+                {((kind === 'id' && state.payoutNeedsId) || (kind === 'face' && state.payoutNeedsFace)) && !done && <Text style={styles.note}>Para çekmek için bu doğrulama şart.</Text>}
                 {!!text && <Text style={styles.body}>{text}</Text>}
                 {!state.on[kind] && !done && <Text style={styles.dim}>Doğrulama şu an kapalı; açılınca buradan yapabilirsin.</Text>}
 

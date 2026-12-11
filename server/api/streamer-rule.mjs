@@ -12,18 +12,23 @@
 // Çevir (diamonds into coins) stays open to everyone: nothing leaves the app. A Jeton Noktası account keeps selling
 // coins: management gave it that role.
 // When Canlı ayarlar › Kimlik doğrulama require it (verify_payout_required) and the provider is set up, taking money
-// out also needs an approved ID check (verify.mjs), and so does an agency's payout (its owner's).
+// out also needs an approved face check (verify.mjs: the live selfie; a woman's verification counts), and so does an
+// agency's payout (its owner's). Owners, 11 Dec 2026: the face check, not the ID document (it was the ID check before).
 import { HttpError, env } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { dayStartMs, dayWords } from './live-registry.mjs';
 import { providerReady } from './verify-rules.mjs';
 import { WOMAN_CODE, WOMAN_WHY, womanOk, womanSql } from './woman-rule.mjs';
 
-/** Whether money out needs an approved ID check now: the switch is on and the provider has its keys. */
-export const idRequired = () => live().verifyPayout === 1 && providerReady(env, 'id');
+/**
+ * Whether money out needs an approved face check now: the switch is on and the provider has its keys. (The name stays
+ * from when it was the ID check; the code apps read is still 'id_required', which opens Kimlik Doğrulamam.)
+ */
+export const idRequired = () => live().verifyPayout === 1 && providerReady(env, 'face');
 /** The sentence an account without the check hears (older apps show it as it is). */
-export const ID_WHY = 'Para çekmek için önce kimliğini doğrula: Ben › Kimlik Doğrulamam. Bu bölümü göremiyorsan uygulamanı güncelle.';
-const ID_OK = "EXISTS (SELECT 1 FROM identity_checks i WHERE i.user_id = u.id AND i.kind = 'id' AND i.status = 'approved')";
+export const ID_WHY = 'Para çekmek için önce yüz doğrulamasını yap (canlı selfie): Ben › Kimlik Doğrulamam. Bu bölümü göremiyorsan uygulamanı güncelle.';
+/** An approved face check of the account, or its woman verification (a face check or staff's decision). */
+const ID_OK = "(u.woman_verified_at IS NOT NULL OR EXISTS (SELECT 1 FROM identity_checks i WHERE i.user_id = u.id AND i.kind = 'face' AND i.status = 'approved'))";
 
 /** streamer_policy.pick_days as last saved (agency-lib.mjs DEFAULTS: 3). */
 const PICK_DAYS = `coalesce((SELECT (p.value->>'pick_days')::int FROM agency_settings p WHERE p.key = 'streamer_policy' ORDER BY p.created_at DESC, p.id DESC LIMIT 1), 3)`;
@@ -147,11 +152,11 @@ export async function assertCashOut(q, uid) {
   if (!s.allowed) throw Object.assign(new HttpError(403, s.why), { extra: { code: s.code } });
 }
 
-/** Refuses (403 id_required) an agency's payout while its owner `ownerId` has no approved ID check and one is required. */
+/** Refuses (403 id_required) an agency's payout while its owner `ownerId` has no approved face check and one is required. */
 export async function assertOwnerId(q, ownerId) {
   if (!idRequired()) return;
   const ok = (await q.query(`SELECT ${ID_OK} AS ok FROM users u WHERE u.id = $1`, [ownerId])).rows[0]?.ok;
-  if (!ok) throw Object.assign(new HttpError(403, 'Ajans ödemesi için önce ajans sahibinin kimliği doğrulanmalı: Ben › Kimlik Doğrulamam. Bu bölümü göremiyorsan uygulamanı güncelle.'), { extra: { code: 'id_required' } });
+  if (!ok) throw Object.assign(new HttpError(403, 'Ajans ödemesi için önce ajans sahibi yüz doğrulamasını yapmalı (canlı selfie): Ben › Kimlik Doğrulamam. Bu bölümü göremiyorsan uygulamanı güncelle.'), { extra: { code: 'id_required' } });
 }
 
 /** Refuses (403 woman_verify_needed) a "Kadın" account that doesn't count as a woman yet (woman-rule.mjs): `u` is its row. */

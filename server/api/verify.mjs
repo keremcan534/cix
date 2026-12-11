@@ -28,7 +28,8 @@
 //                                                      scan (KVKK): staff checked the ID themselves (audited)
 //
 // An older app reads none of this; it shows `verified` on its own profile (me-view.ts) and the cash-out refusal's
-// sentence (code id_required) when Canlı ayarlar require the ID check.
+// sentence (code id_required) when Canlı ayarlar require the face check for money out (the ID check until 11 Dec 2026;
+// the ID check stays for staff's manual record and older checks, the app no longer offers it).
 import crypto from 'node:crypto';
 
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, readRaw, tx, userId } from './core.mjs';
@@ -202,12 +203,14 @@ async function state(u) {
     face: checkView(l.face),
     verified: !!fresh.verified_avatar && fresh.verified_avatar === fresh.avatar_url,
     idVerified: await idVerified(u.id),
-    // Whether money out needs the ID check now (Canlı ayarlar › Kimlik doğrulama).
-    payoutNeedsId: live().verifyPayout === 1 && providerReady(env, 'id'),
+    // Whether money out needs the face check now (Canlı ayarlar › Kimlik doğrulama; owners, 11 Dec 2026: the face check,
+    // not the ID). payoutNeedsId stays false: older apps show their "şart" note under the ID check by it.
+    payoutNeedsId: false,
+    payoutNeedsFace: idRequired(),
     consent: CONSENT,
-    // The checks the new app shows: the ID check only while money out needs it (Kadın yüz doğrulaması, owners 30 Nov
-    // 2026: no ID or passport otherwise).
-    kinds: idRequired() ? ['id', 'face'] : ['face'],
+    // The checks the app shows: the face check only (owners, 30 Nov 2026: no ID or passport; 11 Dec 2026: money out
+    // needs the face check too, not the ID).
+    kinds: ['face'],
     womanVerified: !!fresh.woman_verified_at,
     // A "Kadın" account whose face check hasn't shown a woman: it may verify again even with a badge.
     womanNeeded: fresh.gender === 'Kadın' && !fresh.woman_verified_at,

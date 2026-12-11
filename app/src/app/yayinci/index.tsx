@@ -106,7 +106,7 @@ export default function HostCenter() {
               if (me.verified) return becomeHost();
               // 18+ and real-person checks are a payout requirement, so a store build never skips them.
               if (!IS_DEMO)
-                return showAlert('Doğrulama gerekli', 'Yayıncı olmak için önce gerçek kişi doğrulamasını (canlı selfie) tamamlamalısın; kazancını çekmek için ayrıca kimlik doğrulaması istenebilir. İkisi de Ben › Kimlik Doğrulamam’da.', [
+                return showAlert('Doğrulama gerekli', 'Yayıncı olmak için önce gerçek kişi doğrulamasını (canlı selfie) tamamlamalısın; kazancını çekmek için de bu doğrulama istenebilir. Ben › Kimlik Doğrulamam’da.', [
                   { text: 'Vazgeç', style: 'cancel' },
                   { text: 'Doğrulamaya git', onPress: () => router.push('/kimlik-dogrulama') },
                 ]);

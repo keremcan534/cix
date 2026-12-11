@@ -15,8 +15,10 @@ export type VerifyState = {
   verified: boolean;
   /** An approved ID check: money out is open when it is required. */
   idVerified: boolean;
-  /** Canlı ayarlar require the ID check for money out now. */
+  /** Canlı ayarlar require the ID check for money out now (an older server; from 11 Dec 2026 always false). */
   payoutNeedsId: boolean;
+  /** Canlı ayarlar require the face check for money out now (owners, 11 Dec 2026: the face check, not the ID). */
+  payoutNeedsFace: boolean;
   consent: Record<VerifyKind, VerifyConsent | null>;
   /** The checks to show (an older server sends none: both). */
   kinds: VerifyKind[];
@@ -80,6 +82,7 @@ export function parseVerifyState(v: unknown): VerifyState | null {
     verified: o.verified === true,
     idVerified: o.idVerified === true,
     payoutNeedsId: o.payoutNeedsId === true,
+    payoutNeedsFace: o.payoutNeedsFace === true,
     consent: { id: parseConsent(consent?.id), face: parseConsent(consent?.face) },
     kinds: kindsOf(o.kinds),
     womanVerified: o.womanVerified === true,
