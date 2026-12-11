@@ -108,7 +108,7 @@ function Balance({ coins, stock }: { coins: number; stock: JetonStock | null }) 
 }
 
 /**
- * Whom the coins go to (owners, 29 Nov 2026: with many messages a row of names got confusing): anyone by their 12-digit
+ * Whom the coins go to (owners, 29 Nov 2026: with many messages a row of names got confusing): anyone by their 8-digit
  * number (GET /api/lookup), or one of the people who wrote, in a list with their photo, number and when they wrote,
  * filtered by name or number. The one picked stays in a card of its own with their number until it is changed.
  */
@@ -120,7 +120,7 @@ function Recipient({ buyers, to, onPick }: { buyers: JetonBuyer[]; to: UserCard 
   const [found, setFound] = useState<UserCard | null>(null);
   const [looking, setLooking] = useState(false);
   const digitsOnly = q.replace(/[\s-]/g, '');
-  const byNo = /^\d{12}$/.test(digitsOnly);
+  const byNo = /^\d{8}$/.test(digitsOnly);
   const list = filterBuyers(buyers, q);
   const shown = all ? list : list.slice(0, 6);
   const findByNo = () => {
@@ -163,7 +163,7 @@ function Recipient({ buyers, to, onPick }: { buyers: JetonBuyer[]; to: UserCard 
         <TextInput
           value={q}
           onChangeText={(t) => (setQ(t), setFound(null))}
-          placeholder="Ad ya da 12 haneli ID"
+          placeholder="Ad ya da 8 haneli ID"
           placeholderTextColor={colors.textDim}
           autoCorrect={false}
           style={[styles.input, { flex: 1 }]}
@@ -252,7 +252,7 @@ function BankSale({ stock, buyers }: { stock: number; buyers: JetonBuyer[] }) {
   return (
     <Card style={{ gap: 8 }}>
       <SectionTitle icon="swap-horizontal" title="Jeton sat" />
-      <Text style={styles.dim}>Ödemeyi uygulama dışında aldıktan sonra jetonu buradan gönder. Alıcıyı 12 haneli ID’siyle bul ya da sana yazanlardan seç.</Text>
+      <Text style={styles.dim}>Ödemeyi uygulama dışında aldıktan sonra jetonu buradan gönder. Alıcıyı 8 haneli ID’siyle bul ya da sana yazanlardan seç.</Text>
       {/* Since 29 Nov 2026 a host's diamonds reach the bank as diamonds (server/api/jeton.mjs sell-diamonds). */}
       <Text style={styles.dim}>Yayıncıların bozdurduğu elmaslar sana elmas olarak gelir; istediğinde Gelir › Çevir ile jetona çevirirsin. Bu elmaslar çekilmez ve başka Coins Bank’a bozdurulmaz.</Text>
       <Recipient buyers={buyers} to={to} onPick={setTo} />

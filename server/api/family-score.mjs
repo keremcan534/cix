@@ -519,7 +519,7 @@ export const familyScoreRoutes = {
     if ([axp, akp, abp].some((x) => x === null || x === undefined)) throw new HttpError(400, 'Puan −10.000.000 ile 10.000.000 arasında tam sayı olmalı');
     if (!axp && !akp && !abp) throw new HttpError(400, 'Değiştirilecek bir puan yaz');
     const user = b.user ? await memberRef(b.user, id) : null;
-    if (akp && !user) throw new HttpError(400, 'Katkı puanı için ailedeki kişiyi seç (12 haneli ID)');
+    if (akp && !user) throw new HttpError(400, 'Katkı puanı için ailedeki kişiyi seç (8 haneli ID)');
     const ev = await tx(async (c) => {
       const before = (await c.query('SELECT xp, abp FROM families WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!before) throw new HttpError(404, 'Aile bulunamadı');
@@ -605,10 +605,10 @@ function reasonOf(v) {
   if (t.length < 3 || t.length > 300) throw new HttpError(400, 'Gerekçe 3–300 harf olmalı');
   return t;
 }
-/** A member of family `id` by their 12-digit number (or id). */
+/** A member of family `id` by their 8-digit number (or id). */
 async function memberRef(v, id) {
   const s = String(v).trim();
-  const r = /^\d{12}$/.test(s)
+  const r = /^\d{8}$/.test(s)
     ? await db.query('SELECT u.id FROM users u JOIN family_members fm ON fm.user_id = u.id AND fm.family_id = $2 WHERE u.public_no = $1', [s, id])
     : /^[0-9a-f-]{36}$/.test(s)
       ? await db.query('SELECT user_id AS id FROM family_members WHERE user_id = $1 AND family_id = $2', [s, id])

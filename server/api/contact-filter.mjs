@@ -11,7 +11,7 @@
 // words like 've' between the groups skipped), the word detectors a word view (leetspeak, spaced, dotted or
 // underscored letters, repeated letters, one typo, Turkish suffixes).
 // Ordinary text keeps working: prices and coin amounts, lists of amounts, gift counts, ages, years, times,
-// dates, scores, room numbers and the in-app IDs (12-digit user ID, 8-digit room code, 7-digit Aile ID).
+// dates, scores, room numbers and the in-app IDs (8-digit user ID, 8-digit room code, 7-digit Aile ID).
 //
 // Pure module (no Node or database imports) so the app can run the same rules before it sends.
 //
@@ -127,9 +127,11 @@ export const DEFAULT_RULES = {
   amountWords: ['tl', 'lira', '=try', 'jeton', 'coin', 'elmas', 'altin', 'puan', '=bin', 'milyon', 'milyar', 'dolar', 'euro', 'avro', '=usd', '=eur', 'sterlin', 'kurus', 'adet', 'tane', '=k', '=m'],
   longDigits: 16, // a number this long is a card or account number on its own
   wholeDigits: 7, // two numbers this long side by side are two numbers ('odalar 12345678 23456789'), not one
-  // The in-app user ID: 12 digits of this shape. One that hides a mobile number ('105321234567' is '10' and
-  // 532 123 45 67) passes only if it is a real one, from + step × k (data/profile.ts displayId).
-  userId: { pattern: '10[0-7]\\d{9}', from: 100000000000, step: 7919 },
+  // The in-app user ID (users.public_no, 238): 8 digits, given in order from 10100000, so beside a bank word
+  // ('hesap no 10100042') it is not an account number. Only the numbers given so far (10xxxxxx): an account number
+  // like 'garanti 12345678' is still one. Too short to hide a mobile number; the numbers next to it still count
+  // ('10100042 5321234567'). About 900 000 accounts: before 10999999 the pattern needs widening.
+  userId: { pattern: '10\\d{6}', from: 10000000, step: 1 },
   // Words between the groups of one number ('0532 ve 123 ve 45 ve 67'), and words for a plus sign.
   numberJoiners: ['ve', 'sonra', 'tire', 'bosluk', 'nokta', 'virgul', 'cizgi', 'eksi', 'and', 'then', 'dash', 'dot', 'space'],
   numberPlus: ['arti', 'plus'],
@@ -766,7 +768,7 @@ function hiddenMobile(s) {
   return false;
 }
 
-/** The in-app user ID ('ID'm 104827319456'); one that hides a mobile number only if it is a real one. */
+/** The in-app user ID ('ID'm 10100042'); one that hides a mobile number only if it is a real one. */
 function isUserId(C, s) {
   if (!C.userId.test(s)) return false;
   const { from, step } = C.R.userId;

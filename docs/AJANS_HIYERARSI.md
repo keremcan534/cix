@@ -313,7 +313,7 @@ keser** (sahipler, 5 Aralık 2026). Ceza **elmas** olarak işler. Panelde: Ajans
 ## Yayıncı cezaları
 
 Ajans cezasının yayıncı karşılığı (sahipler, 5 Aralık 2026; `streamer-penalty.mjs`, migration 231). Panelde: Ajans
-merkezi › Defter ve kurallar › **Yayıncıya ceza kes** (yayıncının 12 haneli ID'si), **Yayıncı ceza türleri** ve **Yayıncılara
+merkezi › Defter ve kurallar › **Yayıncıya ceza kes** (yayıncının 8 haneli ID'si), **Yayıncı ceza türleri** ve **Yayıncılara
 kesilen cezalar** (yetki `app.agency_ledger`).
 
 - Türler ajans cezasındaki gibi merkezin elindedir (ad, varsayılan tutar, açık/kapalı; ihlal puanı yok). Başlangıçta altı

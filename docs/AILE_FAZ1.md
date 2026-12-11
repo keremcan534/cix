@@ -42,7 +42,7 @@ gönderir.
 
 **Panel › Aileler.** Genel bakış (toplam ve aktif aile, yeni aile, ailedeki kişi, günlük ve haftalık aktif kişi,
 ayrılma oranı, kısıtlı ve askıda aile, bekleyen dağıtma, liderlik sorunu, açık aile odası, "Şimdi say"), aileler
-listesi (arama, durum, "Yalnız sorunlu"), aile penceresi (profil, üyeler 12 haneli ID ile, geçmiş, devir), durum
+listesi (arama, durum, "Yalnız sorunlu"), aile penceresi (profil, üyeler 8 haneli ID ile, geçmiş, devir), durum
 değiştirme (kısıtlı: listelerde yok ve yeni üye almaz; askıda: sohbet ve değişiklikler de kapalı; gerekçe ve isteğe
 bağlı bitiş), içerik düzeltme, reis atama. Durum ve içerik "Şikâyetler" yetkisiyle, diğerleri "Kullanıcılar" yetkisiyle.
 Her değişiklik denetim kaydına yazılır.

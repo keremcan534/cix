@@ -267,7 +267,7 @@ describe('Aile Faz 3', () => {
     assert.ok((await q("SELECT 1 FROM audit_events WHERE action = 'family.task_edit'")).rowCount >= 2);
   });
 
-  test('yönetim: gerekçeyle düzeltme ve geri alma; puan hareketleri 12 haneli ID ile', async () => {
+  test('yönetim: gerekçeyle düzeltme ve geri alma; puan hareketleri 8 haneli ID ile', async () => {
     await growthOn();
     const a0 = await admin();
     const { f, members: [a] } = await familyWith('Düzeltme', 1);

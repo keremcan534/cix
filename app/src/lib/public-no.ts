@@ -1,9 +1,9 @@
-// Everyone's own number (server/api/public-no.mjs, docs/KIMLIK_NUMARASI.md): the server gives each account a 12-digit
+// Everyone's own number (server/api/public-no.mjs, docs/KIMLIK_NUMARASI.md): the server gives each account an 8-digit
 // number that never changes; it is their profile's ID and their room's, and GET /api/lookup finds anyone by it. The
 // server's answers are read here, pure for node --test: a malformed one is nobody, never a crash.
 
-/** A person's own number as the server sends it (users.public_no: 12 digits); anything else is none. */
-export const serverNo = (v: unknown): string | null => (typeof v === 'string' && /^\d{12}$/.test(v) ? v : null);
+/** A person's own number as the server sends it (users.public_no: 8 digits since migration 238); anything else is none. */
+export const serverNo = (v: unknown): string | null => (typeof v === 'string' && /^\d{8}$/.test(v) ? v : null);
 
 /** Someone found by a number, and their room if it is open (its ID is their number). */
 export type Lookup = {

@@ -46,7 +46,7 @@ davet Üyeler'de, Uyum Köşesi sohbetin kısayolunda).
 
 **Panel › Aileler.** Koleksiyon kataloğu (parça ekle, değiştir, aç/kapat; tür, kaynak, koşul, süre, kalıcılık,
 görsel ve renkler), aile penceresinde ailenin ve üyelerinin parçaları, gerekçeyle parça verme ve geri alma (takılıysa
-çıkar; kişi parçası üyenin 12 haneli ID'siyle) ve Birlik Anıtı ayları. Her işlem denetim kaydına yazılır. Süresi biten
+çıkar; kişi parçası üyenin 8 haneli ID'siyle) ve Birlik Anıtı ayları. Her işlem denetim kaydına yazılır. Süresi biten
 parça takılı kalmaz: dakikalık sayımda çıkar.
 
 ## Eski uygulamalar

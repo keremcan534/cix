@@ -567,7 +567,7 @@ function StreamerLog({ c, s, onClose }: { c: Ctx; s: Streamer; onClose: () => vo
   );
 }
 
-/** Özet's list (owners, 26 Nov 2026): each streamer's name and this week's diamonds, found by her 12-digit ID or name. */
+/** Özet's list (owners, 26 Nov 2026): each streamer's name and this week's diamonds, found by her 8-digit ID or name. */
 function WeekStreamers({ c }: { c: Ctx }) {
   const [find, setFind] = useState('');
   const q = useNet(c.name, () => agencyNet.streamers(c.id, 'direct'), () => demoStreamers(c.id, 'direct'), [c.id]);

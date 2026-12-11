@@ -1,13 +1,13 @@
 // Aile for staff (Panel › Aileler; docs/AILE_SISTEMI_PLAN.md Faz 1) and the family count every minute.
 //
 //   GET  /api/admin/families?q=&status=&issue=&offset=   → { families, total, more }   (admin; q: name, Aile ID or the
-//                                                          leader's 12-digit ID; issue=1: families with a leadership issue)
+//                                                          leader's 8-digit ID; issue=1: families with a leadership issue)
 //   GET  /api/admin/families/overview                    → { overview }
 //   GET  /api/admin/families/detail?id=                  → { family, members, log, transfer, reports }
 //   POST /api/admin/families/status { id, status, reason, until? } → { family }   (active | restricted | suspended)
 //   POST /api/admin/families/edit   { id, field, value? }          → { family }   (moderation: name, tag, slogan,
 //                                                          description, announcement cleared or rewritten; cover taken off)
-//   POST /api/admin/families/leader { id, user }         → { family }   (staff name the leader: a member, by ID or 12-digit no)
+//   POST /api/admin/families/leader { id, user }         → { family }   (staff name the leader: a member, by ID or 8-digit no)
 //   POST /api/admin/families/create { name, founder }    → { family }   (a family founded by staff, free; owners 25 Nov 2026)
 //   POST /api/admin/families/recount { full? }           → { counted }  (the minute's count now; full: Anıt's past days too)
 //   GET  /api/admin/families/chat?id=&before=            → { messages, more }   (Faz 2: the chat with deleted lines)
@@ -40,7 +40,7 @@ async function admin(req) {
 const audit = (c, a, action, target, detail, req) =>
   c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $3, $4, $5)', [a.id, action, target, JSON.stringify({ ...detail, ...panelDetail(a) }), clientIp(req)]);
 
-/** A person from the panel: their id, or their 12-digit number (or a special ID). */
+/** A person from the panel: their id, or their 8-digit number (or a special ID). */
 async function personOf(v) {
   if (typeof v === 'string' && UUID.test(v)) {
     const r = await db.query('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL', [v]);
@@ -86,7 +86,7 @@ export const familyAdminRoutes = {
     let where = 'f.closed_at IS NULL';
     if (q) {
       const digits = q.replace(/\D/g, '');
-      const leader = digits.length === 12 ? await whoIs(digits) : null;
+      const leader = digits.length === 8 ? await whoIs(digits) : null;
       where += ` AND (f.name ILIKE ${p(`%${q.replace(/[\\%_]/g, '\\$&')}%`)}${/^\d{1,18}$/.test(q) ? ` OR f.id = ${p(Number(q))}` : ''}${leader ? ` OR f.leader = ${p(leader.id)}` : ''})`;
     }
     if (status) where += ` AND f.status = ${p(status)}`;
@@ -248,7 +248,7 @@ export const familyAdminRoutes = {
     return { family: await familyView(id) };
   },
 
-  /** Staff name the leader (a leadership issue): a member of the family, by id or 12-digit number. */
+  /** Staff name the leader (a leadership issue): a member of the family, by id or 8-digit number. */
   async 'POST /api/admin/families/leader'(req) {
     const a = await admin(req);
     const b = await readJson(req);
@@ -303,7 +303,7 @@ export const familyAdminRoutes = {
     return { family: f };
   },
 
-  /** (admin) A family's chat as staff read it: deleted lines too, who wrote and who deleted them, by 12-digit ID. */
+  /** (admin) A family's chat as staff read it: deleted lines too, who wrote and who deleted them, by 8-digit ID. */
   async 'GET /api/admin/families/chat'(req, url) {
     await admin(req);
     const id = familyId(url.searchParams.get('id'));

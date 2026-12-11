@@ -40,7 +40,7 @@ SELECT u.id,
   CASE WHEN u.n BETWEEN 101 AND 400 THEN 50000 + (h >> 3) % 5000000 WHEN u.kind = 'user' AND (h >> 22) % 50 = 0 THEN (h >> 3) % 20000 ELSE 0 END,
   NOT u.deleted AND (h >> 23) % 33 = 0,
   CASE WHEN u.kind = 'bigfan' THEN now() + ((h >> 3) % 60) * interval '1 day' WHEN u.kind = 'user' AND (h >> 24) % 50 = 0 THEN now() + (((h >> 3) % 90) - 45) * interval '1 day' END,
-  100000000000 + (5 * u.n::bigint + 1) * 7919,
+  10100000 + u.n::bigint,
   CASE WHEN NOT u.deleted AND (h >> 25) % 20 = 0 THEN '/media/voice/' || u.id || '.m4a' END,
   CASE WHEN NOT u.deleted AND (h >> 25) % 20 = 0 THEN 3000 + (h >> 3) % 25000 END,
   CASE WHEN NOT u.deleted AND (h >> 25) % 20 = 0 THEN u.created_at + interval '1 day' END,
@@ -49,6 +49,7 @@ SELECT u.id,
   CASE WHEN NOT u.deleted AND u.gender = 'Kadın' AND (u.kind <> 'user' OR (h >> 26) % 3 = 0) THEN u.created_at + interval '2 days' END,
   false, false
 FROM gen.u u CROSS JOIN LATERAL (SELECT hashint8(u.n::bigint * 31 + 7) & 9223372036854775807 AS h) hh;
+SELECT setval('users_public_no_seq', (SELECT max(public_no) FROM users)); -- numbers after these from the counter (238)
 
 -- VIP period fields for accounts at VIP 1 and above (25.000 points).
 UPDATE users SET vip_period_start = date_trunc('month', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul',

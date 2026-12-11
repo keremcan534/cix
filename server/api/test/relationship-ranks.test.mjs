@@ -180,10 +180,10 @@ describe('Çift Sıralaması', () => {
     // Nothing moved in anyone's wallet.
     const coinsAfter = await q('SELECT id, coins, diamonds FROM users WHERE id = ANY($1::uuid[]) ORDER BY id', [couples.flatMap((c) => [c.a.user.id, c.b.user.id])]);
     assert.deepEqual(coinsAfter, coinsBefore, 'ödül jeton ya da elmas değildir');
-    // The panel: the live board with 12-digit numbers (no server ids), a closed period, audited closings.
+    // The panel: the live board with 8-digit numbers (no server ids), a closed period, audited closings.
     const live = await ok(call('GET', '/api/admin/relationships/rankings?board=week', null, s), 'panel');
     assert.ok(live.closings.some((c) => c.start === p.week2 && c.byHand));
-    for (const r of live.rows) assert.match(r.a.publicNo, /^\d{12}$/);
+    for (const r of live.rows) assert.match(r.a.publicNo, /^\d{8}$/);
     assert.equal(JSON.stringify(live).includes(couples[0].a.user.id), false, 'sunucu kimliği yok');
     const past = await ok(call('GET', `/api/admin/relationships/rankings?board=week&period=${p.week2}`, null, s), 'geçmiş');
     assert.ok(past.rows.length >= 4 && past.rows.every((r) => r.rank >= 1));

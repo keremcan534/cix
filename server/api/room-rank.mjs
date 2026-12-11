@@ -4,7 +4,7 @@
 //
 //   POST /api/rooms/activity      { room, talkSec, chats, idleSec, background } → { ok }   (phones in a room, each minute)
 //   GET  /api/admin/room-rank                                     → { rooms, pins, rules, computedAt }   (admin, panel)
-//   POST /api/admin/room-rank/pin   { owner, position, until?, note? } → { pin }  (admin; owner: id or 12-digit number)
+//   POST /api/admin/room-rank/pin   { owner, position, until?, note? } → { pin }  (admin; owner: id or 8-digit number)
 //   POST /api/admin/room-rank/unpin { owner }                     → { ok }        (admin)
 //   POST /api/admin/room-rank/recompute                           → { rooms, computedAt } (admin: now, not in a minute)
 //
@@ -263,7 +263,7 @@ async function admin(req) {
   if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
   return u;
 }
-/** An account from the panel: its id, or its 12-digit number (or a special ID). */
+/** An account from the panel: its id, or its 8-digit number (or a special ID). */
 async function ownerOf(v) {
   if (typeof v === 'string' && UUID.test(v)) {
     const r = await db.query('SELECT id, name, public_no FROM users WHERE id = $1 AND deleted_at IS NULL', [v]);
@@ -273,7 +273,7 @@ async function ownerOf(v) {
   if (!u) throw new HttpError(404, 'Bu numarada kimse yok: oda sahibinin ID’sini kontrol et');
   return u;
 }
-/** A person from the panel, by their id or their 12-digit number. */
+/** A person from the panel, by their id or their 8-digit number. */
 async function userOf(v) {
   if (typeof v === 'string' && UUID.test(v)) {
     const r = await db.query('SELECT id, name, public_no FROM users WHERE id = $1 AND deleted_at IS NULL', [v]);

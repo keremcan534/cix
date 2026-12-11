@@ -128,7 +128,7 @@ export type Streamer = {
   id: string;
   name: string;
   username: string | null;
-  /** The 12-digit ID (none from an older server). */
+  /** The 8-digit ID (none from an older server). */
   no?: string | null;
   avatarUrl: string | null;
   agencyId: string;

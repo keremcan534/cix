@@ -11,8 +11,8 @@ import { parseInviteInput, pickByPublicId } from '@/lib/invite-target';
 describe('Yayıncı davet hedefi', () => {
   test('account id, profile ID and username', () => {
     assert.deepEqual(parseInviteInput(' 3F2504E0-4F89-41D3-9A0C-0305E82C3301 '), { kind: 'user', id: '3f2504e0-4f89-41d3-9a0c-0305e82c3301' });
-    assert.deepEqual(parseInviteInput('104829301457'), { kind: 'public', publicId: '104829301457', username: '104829301457' });
-    assert.deepEqual(parseInviteInput('ID: 1048 2930 1457'), { kind: 'public', publicId: '104829301457', username: '104829301457' });
+    assert.deepEqual(parseInviteInput('10482930'), { kind: 'public', publicId: '10482930', username: '10482930' });
+    assert.deepEqual(parseInviteInput('ID: 1048 2930'), { kind: 'public', publicId: '10482930', username: '10482930' });
     assert.deepEqual(parseInviteInput('@ayse.yildiz'), { kind: 'username', username: 'ayse.yildiz' });
     assert.deepEqual(parseInviteInput('12345'), { kind: 'username', username: '12345' }, 'too short for a profile ID');
   });
@@ -34,10 +34,10 @@ describe('Yayıncı davet hedefi', () => {
   test('someone the server gave another number is matched by that number, not the one made from their id', () => {
     const id = 'bbbbbbbb-0000-4000-8000-000000000002';
     const idOf = (p: { id: string; publicNo?: string | null }) => publicIdOf(p, p.id);
-    const moved = { id, publicNo: '100000007919' };
-    assert.notEqual(displayId(id), '100000007919');
+    const moved = { id, publicNo: '10100001' };
+    assert.notEqual(displayId(id), '10100001');
     assert.deepEqual(pickByPublicId(displayId(id), [moved], idOf), [], 'their old-shaped number belongs to an older account');
-    assert.deepEqual(pickByPublicId('100000007919', [moved], idOf), [moved]);
+    assert.deepEqual(pickByPublicId('10100001', [moved], idOf), [moved]);
     assert.deepEqual(pickByPublicId(displayId(id), [{ id }], idOf), [{ id }], 'an older server sends no number: the one made from the id');
   });
 });

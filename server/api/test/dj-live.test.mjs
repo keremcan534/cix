@@ -83,7 +83,7 @@ describe('DJ modu', () => {
     const now = await view(room, guest);
     assert.equal(now.live.length, 1);
     assert.equal(now.live[0].name, 'Dj Mikser');
-    assert.match(now.live[0].publicNo, /^\d{12}$/, 'uygulama ID’si');
+    assert.match(now.live[0].publicNo, /^\d{8}$/, 'uygulama ID’si');
     assert.equal((await view(room, dj)).on, true);
 
     // Someone who may not writes their own attribute (a phone can): not counted, not listed.

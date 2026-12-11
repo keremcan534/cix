@@ -2,7 +2,7 @@
 // server (no route takes İDP from a phone); the same approval or task raced gives one reward; strangers and former
 // partners can't reach a couple's Merkez; Acil durum › İlişki stops new proposals and the Merkez's writes (reads and
 // ending stay); the Şüpheli hareketler list for staff (same phone, many relationships, gift-only points, the cap
-// every day), by 12-digit IDs only.
+// every day), by 8-digit IDs only.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -106,7 +106,7 @@ describe('İlişki Faz 6: güvenlik ve ekonomi', () => {
     await ok(call('POST', '/api/bonds/request', { to: y.user.id, kind: 'cift', gift: 'free', ref: rnd(6) }, x.session), 'yeniden açık');
   });
 
-  test('Şüpheli hareketler: aynı telefon, çok ilişki, hediyeyle büyüme, her gün tavan; 12 haneli ID ile', async () => {
+  test('Şüpheli hareketler: aynı telefon, çok ilişki, hediyeyle büyüme, her gün tavan; 8 haneli ID ile', async () => {
     const same = await couple('Tel');
     const dev = (await q("INSERT INTO device_registry (platform, install_hash) VALUES ('android', $1) RETURNING id", [rnd(24)]))[0].id;
     for (const u of [same.a, same.b]) await q('INSERT INTO device_accounts (device_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [dev, u.user.id]);
@@ -134,7 +134,7 @@ describe('İlişki Faz 6: güvenlik ve ekonomi', () => {
     assert.deepEqual(reasons(capped.id), ['capped']);
     assert.deepEqual(reasons(calm.id), [], 'sakin çift yok');
     assert.deepEqual(reasons(r3.bond.id), ['churn']);
-    for (const x of list) assert.match(x.a.publicNo, /^\d{12}$/);
+    for (const x of list) assert.match(x.a.publicNo, /^\d{8}$/);
     assert.equal(JSON.stringify(list).includes(gifts.a.user.id), false, 'sunucu kimliği yok');
     assert.equal((await call('GET', '/api/admin/relationships/suspicious', null, gifts.a.session))[0], 403);
   });

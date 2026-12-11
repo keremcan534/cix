@@ -358,7 +358,7 @@ export const withdrawRoutes = {
         ...view(w),
         tlNow: payoutTl(Number(w.usd), rateOf(w, rate)),
         lockedUsdTry: w.status === 'pending' && w.processing_usd_try !== null && w.processing_usd_try !== undefined ? Number(w.processing_usd_try) : null,
-        // publicNo: the person's ID in the app (12 digits), what staff read and type; id stays for the calls.
+        // publicNo: the person's ID in the app (8 digits), what staff read and type; id stays for the calls.
         user: { id: w.user_id, name: w.name, phone: w.phone ?? null, publicNo: w.public_no === null || w.public_no === undefined ? null : String(w.public_no) },
         play: w.play,
         // The name on the person's verified ID document (verify.mjs), null without one: compare it with the holder.
@@ -379,7 +379,7 @@ export const withdrawRoutes = {
         refundedDiamonds: check(w)?.refundedDiamonds ?? null,
         unrecoveredDiamonds: check(w)?.unrecoveredDiamonds ?? null,
         decidedBy: w.decided_by,
-        // Other accounts (12-digit IDs) with this IBAN, and from the same internet address.
+        // Other accounts (8-digit IDs) with this IBAN, and from the same internet address.
         sameIban: flags.get(Number(w.id))?.sameIban ?? [],
         sameNetwork: flags.get(Number(w.id))?.sameNetwork ?? [],
       })),

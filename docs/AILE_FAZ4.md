@@ -46,7 +46,7 @@ madalyası, takılıysa çıkar; ailenin geçerli başka bir galibiyeti varsa ma
 yoktur.
 
 **Panel › Aileler › Mücadeleler.** Bütün mücadeleler (itiraz edilenler üstte), iki tarafın puan dökümü, itiraz metni
-ve kimin yazdığı (ad, 12 haneli ID); karar ve durdurma gerekçeyle, denetim kaydına yazılır.
+ve kimin yazdığı (ad, 8 haneli ID); karar ve durdurma gerekçeyle, denetim kaydına yazılır.
 
 ## Eski uygulamalar
 

@@ -28,7 +28,7 @@ Gerçek ödeme için bir ödeme kuruluşunun onayı, sözleşmesi ve sahiplerin 
 
 1. Kişi `https://<alan>/store` adresini açar (ya da WhatsApp'ta paylaşılan bir paket bağlantısını:
    `/store/package/2500`). Sayfa giriş olmadan da paketleri gösterir.
-2. **Giriş:** kişi uygulamadaki 12 haneli ID'sini yazar. Sunucu **uygulamanın içine** (Mesajlar › Similar Ekibi, bildirimle) 6 haneli
+2. **Giriş:** kişi uygulamadaki 8 haneli ID'sini yazar. Sunucu **uygulamanın içine** (Mesajlar › Similar Ekibi, bildirimle) 6 haneli
    bir kod gönderir; kişi kodu web sayfasına yazar. Kod 10 dakika geçerli, 5 yanlış denemede biter; bir hesaba saatte en
    çok 5, bir bağlantıdan 20 kod. Böylece başkasının ID'sini bilen biri o hesaba giremez: kod yalnız hesabın sahibinin
    telefonuna gelir. Parola yoktur, web'de saklanan bir şifre yoktur.

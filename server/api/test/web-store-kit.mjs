@@ -23,7 +23,7 @@ export async function storeCall(h, method, path, body, cookie = '', headers = {}
   return [r.status, json, r.headers.get('set-cookie') ?? ''];
 }
 
-/** An adult account with a session (the app's) and its 12-digit number. */
+/** An adult account with a session (the app's) and its 8-digit number. */
 export async function buyer(h, name = 'Alıcı', { birth = '1990-05-05', country = null } = {}) {
   const a = await h.account(name);
   await h.sql.query('UPDATE users SET birth_date = $2 WHERE id = $1', [a.user.id, birth]);

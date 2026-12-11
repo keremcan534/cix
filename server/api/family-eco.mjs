@@ -429,7 +429,7 @@ export const familyEcoRoutes = {
         await audit(c, a, 'family.item_grant', null, { family: String(fid), item: x.id, reason }, req);
         return;
       }
-      // A member's piece: to one of this family's members, by their 12-digit ID.
+      // A member's piece: to one of this family's members, by their 8-digit ID.
       const m = await memberOf(c, fid, b.member);
       const has = (await c.query('SELECT * FROM family_member_owned WHERE user_id = $1 AND item = $2', [m.user_id, x.id])).rows[0];
       if (has && valid(has, fid)) throw new HttpError(409, 'Bu parça bu üyede zaten var');
@@ -509,10 +509,10 @@ function famId(v) {
   if (!id || !Number.isSafeInteger(id)) throw new HttpError(400, 'Geçersiz aile');
   return id;
 }
-/** One of family `fid`'s members by their 12-digit ID (staff giving or taking back a member's piece). */
+/** One of family `fid`'s members by their 8-digit ID (staff giving or taking back a member's piece). */
 async function memberOf(c, fid, no) {
   const s = typeof no === 'string' || typeof no === 'number' ? String(no).replace(/\D/g, '') : '';
-  if (s.length !== 12) throw new HttpError(400, 'Üyenin 12 haneli ID’sini yaz');
+  if (s.length !== 8) throw new HttpError(400, 'Üyenin 8 haneli ID’sini yaz');
   const m = (await c.query('SELECT fm.user_id, u.public_no FROM family_members fm JOIN users u ON u.id = fm.user_id WHERE fm.family_id = $1 AND u.public_no = $2', [fid, s])).rows[0];
   if (!m) throw new HttpError(404, 'Bu ID bu ailenin üyesi değil');
   return { user_id: m.user_id, public_no: String(m.public_no) };

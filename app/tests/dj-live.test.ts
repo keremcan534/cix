@@ -14,8 +14,8 @@ describe('DJ modu', () => {
   test('sunucunun cevabı: bozuksa kapalı, kalite 0 ise açılamaz', () => {
     assert.deepEqual(parseDjLive(null), { may: false, on: false, kbps: 0, perRoom: 1, live: [] });
     assert.deepEqual(parseDjLive('x'), { may: false, on: false, kbps: 0, perRoom: 1, live: [] });
-    const ok = parseDjLive({ may: true, on: false, kbps: 96, perRoom: 2, live: [{ id: 'u1', publicNo: '100000000001', name: 'Dj' }, { id: 5 }, null, { id: 'u2' }] });
-    assert.deepEqual(ok, { may: true, on: false, kbps: 96, perRoom: 2, live: [{ id: 'u1', publicNo: '100000000001', name: 'Dj' }, { id: 'u2', publicNo: null, name: 'Üye' }] });
+    const ok = parseDjLive({ may: true, on: false, kbps: 96, perRoom: 2, live: [{ id: 'u1', publicNo: '10100000', name: 'Dj' }, { id: 5 }, null, { id: 'u2' }] });
+    assert.deepEqual(ok, { may: true, on: false, kbps: 96, perRoom: 2, live: [{ id: 'u1', publicNo: '10100000', name: 'Dj' }, { id: 'u2', publicNo: null, name: 'Üye' }] });
     assert.equal(parseDjLive({ may: true, kbps: 0 }).may, false, 'yönetim kapattı');
     assert.equal(parseDjLive({ may: true, kbps: 96, perRoom: 0 }).perRoom, 1);
   });

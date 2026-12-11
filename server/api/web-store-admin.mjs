@@ -345,7 +345,7 @@ export const storeAdminRoutes = {
   async 'GET /api/admin/store/user'(req, url) {
     await staff(req);
     const no = (url.searchParams.get('no') ?? '').replace(/\s/g, '');
-    if (!/^\d{12}$/.test(no)) throw new HttpError(400, 'Kullanıcının 12 haneli ID’sini yaz');
+    if (!/^\d{8}$/.test(no)) throw new HttpError(400, 'Kullanıcının 8 haneli ID’sini yaz');
     const u = (await db.query('SELECT * FROM users WHERE public_no = $1', [no])).rows[0];
     if (!u) throw new HttpError(404, 'Kullanıcı bulunamadı');
     const [orders, totals, reviews] = await Promise.all([
