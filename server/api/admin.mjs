@@ -168,8 +168,13 @@ export const adminRoutes = {
         `SELECT u.id, u.name, u.username, u.role, u.created_at, u.room_xp, u.public_no,
                 coalesce((SELECT array_agg(i.provider ORDER BY i.provider) FROM auth_identities i WHERE i.user_id = u.id), '{}') AS sign_in,
                 (SELECT r.id FROM rooms r WHERE r.owner = u.id ORDER BY (r.closed_at IS NULL) DESC, r.created_at DESC LIMIT 1) AS room_id,
-                (${TEST_ACCOUNT}) AS test, ${streamerKindSql('u.id')} AS streamer
-           FROM users u WHERE ${where} ORDER BY u.created_at DESC LIMIT ${PAGE} OFFSET $4`,
+                (${TEST_ACCOUNT}) AS test, ${streamerKindSql('u.id')} AS streamer,
+                ag.agency_name, ag.agency_code, ag.agency_method, ag.agency_joined
+           FROM users u
+           LEFT JOIN LATERAL (SELECT a.name AS agency_name, a.code AS agency_code, s.method AS agency_method, s.joined_at AS agency_joined
+                                FROM agency_streamers s JOIN agencies a ON a.id = s.agency_id
+                               WHERE s.streamer_id = u.id AND s.ended_at IS NULL ORDER BY s.joined_at DESC LIMIT 1) ag ON true
+          WHERE ${where} ORDER BY u.created_at DESC LIMIT ${PAGE} OFFSET $4`,
         [q, like, owners, offset],
       ),
       db.query(`SELECT count(*) AS n, count(*) FILTER (WHERE ${TEST_ACCOUNT}) AS tests FROM users u WHERE ${where}`, [q, like, owners]),
@@ -190,6 +195,9 @@ export const adminRoutes = {
         // Their room (the open one, else the latest), its ID (the owner's own number) and its level, the owner's.
         room: x.room_id ? { id: x.room_id, code: publicNoOf(x) ?? roomCode(x.room_id) } : null,
         roomLevel: roomLevel(x.room_xp),
+        // The agency they are in now (owners, 11 Dec 2026: the panel must show it): name, code, how they joined
+        // (code, link, invite, application, admin) and when; null when in none.
+        agency: x.agency_code ? { name: x.agency_name, code: x.agency_code, method: x.agency_method, joinedAt: x.agency_joined } : null,
       })),
       total: Number(count.rows[0].n),
       tests: Number(count.rows[0].tests),
