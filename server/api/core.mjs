@@ -663,12 +663,12 @@ export const contactError = (category, field, strike = {}) =>
  * Refuses `s` when it shares contact details, counting it for `user` at `place` (e.g. 'profile.bio');
  * `field` is the request's key, for the app to point at the input. Returns `s`.
  */
-export async function assertClean(s, user, place, field) {
+export async function assertClean(s, user, place, field, opts) {
   if (!s) return s;
-  const r = checkText(s);
+  const r = checkText(s, undefined, opts);
   if (r.ok) return s;
   throw contactError(r.category, field, await countRefusal(user.id, r.category, place));
 }
 
 /** text() for what other people read: trimmed, `min`–`max` characters, and no contact details. */
-export const publicText = (v, min, max, label, user, place, field) => assertClean(text(v, min, max, label), user, place, field);
+export const publicText = (v, min, max, label, user, place, field, opts) => assertClean(text(v, min, max, label), user, place, field, opts);

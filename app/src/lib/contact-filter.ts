@@ -1028,7 +1028,8 @@ const OK: ContactVerdict = Object.freeze({ ok: true });
 const refused = (category: ContactCategory): ContactVerdict => ({ ok: false, category });
 
 /** Whether `text` may be shown to other people; if not, the kind of contact detail it carries. */
-export function checkText(text: unknown, rules: ContactRules = active): ContactVerdict {
+/** `allowPhone`: a phone number passes (a Coins Bank account's private messages, the server's same rule). */
+export function checkText(text: unknown, rules: ContactRules = active, { allowPhone = false }: { allowPhone?: boolean } = {}): ContactVerdict {
   const C = compile(rules);
   const cased = toLatin(text);
   const lower = cased.toLowerCase().replace(/ı/g, 'i');
@@ -1040,8 +1041,9 @@ export function checkText(text: unknown, rules: ContactRules = active): ContactV
   let masked = dview;
   for (const [a, b] of spans) masked = masked.slice(0, a) + UNIT.repeat(b - a) + masked.slice(b);
   const runs = numberRuns(C, masked);
-  if (phoneIn(C, runs, { phone: has(C.phoneContext), bank: has(C.bankContext) })) return refused('phone');
-  if (spans.length || accountIn(C, runs, has(C.accountContext) || C.accountPhrase.test(lower), has(C.accountWeak))) return refused('iban');
+  const phone = phoneIn(C, runs, { phone: has(C.phoneContext), bank: has(C.bankContext) });
+  if (phone && !allowPhone) return refused('phone');
+  if (spans.length || (!phone && accountIn(C, runs, has(C.accountContext) || C.accountPhrase.test(lower), has(C.accountWeak)))) return refused('iban');
   const words = wordHits(C, tokens);
   for (const p of C.phrases) if (p.re.test(lower)) words.add(p.category);
   if (words.has('iban')) return refused('iban');
@@ -1162,7 +1164,14 @@ function lately(thread: string, now: number) {
  * contactRefusal for a chat message, also reading it together with the number-only messages sent just before
  * it in the same `thread` ('dm:<user id>', 'room:<room id>' …). Call noteSent once the message went out.
  */
-export function messageRefusal(thread: string, text: string, place: string, now = Date.now()): string | null {
+export function messageRefusal(thread: string, text: string, place: string, now = Date.now(), allowPhone = false): string | null {
+  if (allowPhone) {
+    // A Coins Bank account: a phone number passes, and so does one typed over several messages.
+    const r = checkText(text, active, { allowPhone: true });
+    if (r.ok) return null;
+    announce({ category: r.category, place, at: now });
+    return CONTACT_MESSAGE;
+  }
   const own = contactRefusal(text, place);
   if (own) return own;
   const r = checkSequence(
