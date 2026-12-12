@@ -1542,6 +1542,11 @@ export type ServerInvite = { code: string; on: boolean; coins: number; dailyCap:
 export const myInvite = () => call<ServerInvite>('GET', '/api/invite');
 /** 404 unknown code; 409 with data.code already | invite_off | too_late | newer | device. */
 export const redeemInvite = (code: string) => call<{ mine: MyInvite }>('POST', '/api/invite/redeem', { code }).then((r) => r.mine);
+// API oyunları (server/api/game-providers.mjs), only while the server has them on (GET /api/config `games`): the
+// games providers play by API, read with lib/api-games-core.
+export const apiGames = () => call<unknown>('GET', '/api/games');
+/** A session for one game: the address its web view opens (POST /api/games/launch). 409 off or closed, 403 locked. */
+export const apiGameLaunch = (game: string) => call<unknown>('POST', '/api/games/launch', { game });
 /** Sıralama › Oda XP (server/api/room-xp.mjs): open rooms by the room XP their gifts earned in the period. */
 export type RoomXpRow = { rank: number; room: ServerRoom; score: number };
 export const roomXpRankings = (period: 'day' | 'week' | 'month') => call<{ rows: RoomXpRow[] }>('GET', `/api/rankings/room-xp?period=${period}`).then((r) => r.rows);

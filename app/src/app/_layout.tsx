@@ -162,6 +162,9 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="ajans/coins-bank" />
           <Stack.Screen name="ajans/merkez" />
           <Stack.Screen name="magaza" />
+          {/* Oyun merkezi and one game full screen (app/oyunlar, app/oyun): empty while the server has the games off. */}
+          <Stack.Screen name="oyunlar" />
+          <Stack.Screen name="oyun" />
           <Stack.Screen name="canta" />
           <Stack.Screen name="bildirimler" />
           <Stack.Screen name="destek" />
