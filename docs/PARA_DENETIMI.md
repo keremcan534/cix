@@ -50,7 +50,8 @@ her gönderimde yoktan jeton, o jeton da hediye ve çekimle gerçek para üretir
 - Tek kişilik ekip için Süper yönetici kapatabilir (Canlı ayarlar › Ödeme güvenliği › Kritik finans ayarlarında çift
   onay); kapatılınca bütün yöneticilere bildirim gider ve finans kaydına yazılır.
 
-**4. Limitler**
+**4. Limitler** (sahiplerin kararı, 12 Aralık 2026: para yüklemede sınır yok, kontrol para çekmede; jeton satın alma,
+web mağazası, Jeton Noktası'ndan jeton alma ve yönetim yüklemesi sınırsız)
 - İşlem başına ve haftalık (önceden vardı), **günlük** (yeni: bir kişi bir günde çekim ve bozdurma ile birlikte en çok
   5.000.000 elmas), **hesap bazlı** (yeni: bir hesaba daha düşük sınır, tamamen durdurma ya da her işlemini incelemeye
   alma; süreli olabilir) ve **platformun günlük ödeme tavanı** (yeni: ekibin bir günde ödemeye alabileceği toplam,
