@@ -7,36 +7,41 @@
 //   POST /api/games/launch { game }        → { url, expiresAt, orientation }
 //   POST /api/games/wallet/<provider>      the provider's server, signed (X-Timestamp, X-Signature):
 //                                          { action, token, txId?, roundId?, amount?, refTxId? } → { ok, balance, currency, … }
+//   POST /api/games/wallet/<provider>/<op> a TingU provider's server (kind 'tingu'; op userinfo, balance, reimburse):
+//                                          a form signed TingU's way (X-Timestamp, X-Sign) → { code, message, data }
 //   GET  /api/admin/games                  → { providers, games, categories, placeholders, settings, gamesOff }    (admins)
-//   POST /api/admin/games/provider         { id, name?, launchUrl?, money?, status?, confirm? } → { provider, created, secret? }
-//   POST /api/admin/games/provider/secret  { id } → { id, secret, secretAt }                                     (admins)
-//   POST /api/admin/games/game             { id, provider?, code?, name?, icon?, category?, chance?, status?, sort?,
-//                                            orientation?, minLevel?, confirm? } → { game, created }             (admins)
+//   POST /api/admin/games/provider         { id, name?, kind?, launchUrl?, ips?, money?, status? } → { provider, created, secret? }
+//   POST /api/admin/games/provider/secret  { id, secret? } → { id, secret?, secretAt }  (secret: the provider's own key) (admins)
+//   POST /api/admin/games/game             { id, provider?, code?, name?, icon?, category?, launchUrl?, status?, sort?,
+//                                            orientation? } → { game, created }                                  (admins)
 //   GET  /api/admin/games/report           → { periods: { today, week, month, kept } }                            (admins)
 //
-// Money, the safer default while the owners haven't closed the legal question (docs/DENETIM.md §1): a bet is taken
-// from game coins first, then coins through spendCoins: their lots, the daily spending limit, a
-// coin_spend for the finance panel; it never counts for Cömertlik), and a win is paid in game coins only, which can only
-// be played: never gifted, exchanged or withdrawn. So nothing leads from a third-party game to diamonds or cash. A
-// round's wins are capped at its stakes × provider_max_win_x (Canlı ayarlar). The provider draws the outcome; the
-// rows of game_wallet_tx are the book (no shared house row, so two players' bets never wait for each other).
+// Money (owners, 12 Dec 2026: the games are part of the app, not a system of their own): what a game takes comes from
+// the account's coins (game coins left from before go first) through spendCoins: their lots, the daily spending limit,
+// a coin_spend for the finance panel, and it counts for Cömertlik like any spend (its purchased coins). A win is a
+// normal coin (channel 'oyun'), spent anywhere, gifts too; like every coin nobody bought, what it pays for never counts
+// for Cömertlik. A round's wins are capped at its stakes × provider_max_win_x (Canlı ayarlar). The provider draws the
+// outcome; the rows of game_wallet_tx are the book (no shared house row, so two players' bets never wait for each other).
+// Who plays: Canlı ayarlar › API oyunları games_on (off: the app shows no game) and Cömertlik games_min_wealth (10); the
+// owner of an approved agency plays without the level.
 //
 // Every wallet call is idempotent on (provider, txId): the same call again gets its stored answer, a different one 409
 // tx_conflict. The account row is locked first (as in every wallet change), then its coin lots and its own rows, so two
 // copies at once, or a debit and its rollback, run one after the other. The checks that can change (a closed game, an
-// expired token, the bet limit, age, funds) come after the replay check, so a retry of a bet that went through gets its
+// expired token, the bet limit, funds) come after the replay check, so a retry of a bet that went through gets its
 // answer. A credit or a rollback is taken even when the game was closed or the token ran out meanwhile: rounds in
 // flight settle. A provider's player id is an HMAC of our id with its own salt: never our id, phone, e-mail or name.
 // Kept: launches 30 days past their end, wallet rows 180 days; both go with the account (social.mjs eraseAccount), the
 // ledger keeps the trail.
 import crypto from 'node:crypto';
 
-import { HttpError, ageOf, auth, clientIp, db, env, int, limit, liveBan, move, readJson, readRaw, sha, text, tx } from './core.mjs';
+import { HttpError, auth, clientIp, db, env, int, limit, liveBan, move, readJson, readRaw, sha, text, tx } from './core.mjs';
 import {
   CATEGORIES,
   CURRENCY,
   GAME_CODE,
   GAME_ID,
+  KINDS,
   LANG,
   MONEY_ACTIONS,
   ORIENTATIONS,
@@ -44,6 +49,8 @@ import {
   PROVIDER_ID,
   SESSION_HOURS,
   STATUSES,
+  TINGU_OPS,
+  formOf,
   iconError,
   launchUrlError,
   launchUrlOf,
@@ -53,12 +60,14 @@ import {
   requestOf,
   sameRequest,
   signatureError,
+  tinguBodyOf,
+  tinguSignError,
   walletBodyOf,
 } from './game-provider-rules.mjs';
 import { live } from './live-settings.mjs';
 import { wealthLevel } from './levels.mjs';
 import { panelDetail } from './panel.mjs';
-import { LOCK_HOURS, paidCoins, spendCoins } from './wallet.mjs';
+import { LOCK_HOURS, creditCoins, paidCoins, spendCoins } from './wallet.mjs';
 import { wealthPoints } from './wealth-points.mjs';
 
 /** Where a provider's server calls: this, then its id. */
@@ -67,8 +76,8 @@ export const GAME_WALLET_PATH = '/api/games/wallet/';
 const LOBBY = /^[a-z][a-z0-9+.-]*:\/\/\S{1,200}$/i.test(String(env.GAMES_LOBBY_URL ?? '')) ? env.GAMES_LOBBY_URL : 'similarclub://oyunlar';
 const TX_DAYS = 180;
 const SESSION_KEEP_DAYS = 30;
-/** A game of chance is for adults only. */
-const MIN_AGE = 18;
+/** The games are on (Canlı ayarlar › API oyunları games_on): off, the app shows none and nothing new opens. */
+export const gamesOn = (s = live()) => !!s.gamesOn;
 /** The name a provider may show: the first letters and stars ("Ays**"), never the whole name. */
 export function maskName(name) {
   const chars = Array.from(String(name ?? '').trim());
@@ -80,29 +89,22 @@ const fmt = (n) => Number(n).toLocaleString('tr-TR');
 const num = (x) => Number(x ?? 0);
 
 // --- Games as the app lists them ---------------------------------------------------------------------------------
-const GAME_SELECT = `SELECT g.*, p.name AS provider_name, p.status AS provider_status, p.money, p.launch_url, p.player_salt
+const GAME_SELECT = `SELECT g.*, coalesce(g.launch_url, p.launch_url) AS url, p.name AS provider_name, p.status AS provider_status, p.money, p.kind, p.player_salt
                        FROM provider_games g JOIN game_providers p ON p.id = g.provider`;
 /** The game and its provider are both open to `user`. */
 const playable = (g, user) => openFor(g.status, user) && openFor(g.provider_status, user);
 /**
- * Whether `uid` is an agency-approved account: a streamer of an approved agency, or the owner of one. Its games ask no
- * Cömertlik level (owners, 4 Dec 2026: "ajans onayı almış hesaplarda cömertlik özelliği aranmasın"); age still counts.
+ * Whether `uid` owns an approved agency: its games ask no Cömertlik level (owners, 12 Dec 2026: the agency's owner
+ * plays without it; its streamers, like everyone, need the level).
  */
-async function agencyApproved(uid) {
-  const r = await db.query(
-    `SELECT EXISTS (SELECT 1 FROM agency_streamers m JOIN agencies a ON a.id = m.agency_id WHERE m.streamer_id = $1 AND m.ended_at IS NULL AND a.status = 'approved')
-         OR EXISTS (SELECT 1 FROM agencies WHERE owner_id = $1 AND status = 'approved') AS ok`,
-    [uid],
-  );
-  return r.rows[0].ok;
+async function agencyOwner(uid) {
+  return (await db.query("SELECT 1 FROM agencies WHERE owner_id = $1 AND status = 'approved' LIMIT 1", [uid])).rowCount > 0;
 }
-/** The Cömertlik level `uid` has for the game gates: past every gate for an agency-approved account. */
-const gateLevel = async (uid) => ((await agencyApproved(uid)) ? Infinity : wealthLevel(await wealthPoints(db, uid)));
+/** The Cömertlik level `uid` has for the games' gate: past it for an approved agency's owner. */
+const gateLevel = async (uid) => ((await agencyOwner(uid)) ? Infinity : wealthLevel(await wealthPoints(db, uid)));
 
-/** The Cömertlik level a game needs: its own (Yönetim › API oyunları), 0 for none. */
-const needOf = (g) => Number(g.min_level);
-/** Known to be under 18 (no birth date is not known: the launch asks for it). */
-const minor = (u) => !!u.birth_date && ageOf(u.birth_date) < MIN_AGE;
+/** The Cömertlik level every game needs (Canlı ayarlar › API oyunları games_min_wealth), 0 for none. */
+const needLevel = () => Number(live().gamesMinWealth ?? 0);
 
 let pruned = 0;
 /** Launches 30 days past their end and wallet rows past 180 days go, a few thousand at a time, at most hourly. */
@@ -124,8 +126,8 @@ const header = (req, name) => {
 
 /** What a bet could take now: game coins and the coins that may pay outside the shop (not reward coins). */
 const balanceOf = async (c, u) => num(u.game_coins) + (await paidCoins(c, u.id));
-/** Open for a bet now: the provider and the game open to this account (each has its own status; off stops it). */
-const gameOpen = (p, s, u) => openFor(p.status, u) && openFor(s.game_status, u);
+/** Open for a bet now: the games on, the provider and the game open to this account (each has its own status). */
+const gameOpen = (p, s, u) => gamesOn() && openFor(p.status, u) && openFor(s.game_status, u);
 const blocked = async (c, u) => !!u.deleted_at || !!(await liveBan(c, u.id));
 
 /** The stored answer of a txId seen before, or the refusal of a different call with it. */
@@ -170,12 +172,11 @@ function debit(p, s, w) {
     if (await blocked(c, u)) throw fail(403, 'player_blocked');
     if (!gameOpen(p, s, u)) throw fail(409, 'game_closed', await balanceOf(c, u));
     if (w.amount > live().providerMaxBet) throw fail(409, 'bet_limit', await balanceOf(c, u));
-    if (s.chance && (!u.birth_date || ageOf(u.birth_date) < MIN_AGE)) throw fail(403, 'age_restricted', await balanceOf(c, u));
     const paid = await paidCoins(c, u.id);
     const gameLeg = Math.min(w.amount, num(u.game_coins));
     const coinLeg = w.amount - gameLeg;
     if (coinLeg > paid) throw fail(402, 'insufficient_funds', num(u.game_coins) + paid);
-    // A stake never counts for Cömertlik: its ref is gp:… (wealth-points.mjs COUNTED_SPEND).
+    // A stake counts for Cömertlik like any spend: its purchased coins (wealth-points.mjs COUNTED_SPEND).
     const what = `${s.game_name} · tur (${fmt(w.amount)})`;
     if (gameLeg) await move(c, u.id, 'game', -gameLeg, what, ref);
     if (coinLeg) {
@@ -194,7 +195,10 @@ function debit(p, s, w) {
   });
 }
 
-/** A win: game coins only, for a round of this player with a bet still standing, up to its stakes × the cap. */
+/**
+ * A win: normal coins (channel 'oyun', owners 12 Dec 2026), for a round of this player with a bet still standing, up to
+ * its stakes × the cap.
+ */
 function credit(p, s, w) {
   const ref = ledgerRef(p.id, w.txId);
   return settle(p, s, w, async (c, u) => {
@@ -209,10 +213,10 @@ function credit(p, s, w) {
     ).rows[0];
     if (!num(r.bets)) throw fail(409, 'round_not_found', await balanceOf(c, u));
     if (num(r.won) + w.amount > num(r.staked) * live().providerMaxWinX) throw fail(409, 'win_limit', await balanceOf(c, u));
-    if (w.amount) await move(c, u.id, 'game', w.amount, `${s.game_name} kazancı`, ref);
+    if (w.amount) await creditCoins(c, u.id, [{ channel: 'oyun', amount: w.amount }], `${s.game_name} kazancı`, ref, null, { detail: { game: `api:${s.game}` } });
     return {
-      row: { game: s.game, round: w.roundId, amount: w.amount, gameLeg: w.amount, coinLeg: 0 },
-      result: { ok: true, balance: num(u.game_coins) + w.amount + (await paidCoins(c, u.id)), currency: CURRENCY, txId: w.txId },
+      row: { game: s.game, round: w.roundId, amount: w.amount, gameLeg: 0, coinLeg: w.amount },
+      result: { ok: true, balance: num(u.game_coins) + (await paidCoins(c, u.id)), currency: CURRENCY, txId: w.txId },
     };
   });
 }
@@ -268,7 +272,7 @@ function rollback(p, s, w) {
     if (d.state !== 'ok') return answer({ game: d.game, round: d.round_id });
     const won = await c.query("SELECT 1 FROM game_wallet_tx WHERE provider = $1 AND user_id = $2 AND round_id = $3 AND kind = 'credit' LIMIT 1", [p.id, u.id, d.round_id]);
     if (won.rowCount) throw fail(409, 'round_settled', await balanceOf(c, u));
-    const why = `${d.game_name ?? s.game_name}: bahis iadesi`;
+    const why = `${d.game_name ?? s.game_name}: iade`;
     const gameLeg = num(d.game_leg);
     if (gameLeg) await move(c, u.id, 'game', gameLeg, why, ref);
     const coinLeg = num(d.coin_leg) ? await coinsBack(c, u.id, ledgerRef(p.id, d.tx_id), why, ref) : 0;
@@ -282,7 +286,8 @@ async function walletCall(req, url) {
   if (!PROVIDER_ID.test(pid)) throw fail(404, 'unknown_provider');
   const raw = await readRaw(req, 10_000);
   const p = (await db.query('SELECT * FROM game_providers WHERE id = $1', [pid])).rows[0];
-  if (!p) throw fail(404, 'unknown_provider');
+  if (!p || p.kind !== 'standard') throw fail(404, 'unknown_provider');
+  if (!ipAllowed(p, req)) throw fail(401, 'bad_signature');
   // On the body as it arrived, before anything reads it.
   const bad = signatureError({ secret: p.secret, timestamp: header(req, 'x-timestamp'), signature: header(req, 'x-signature'), raw });
   if (bad) throw fail(401, bad);
@@ -317,8 +322,104 @@ async function walletCall(req, url) {
   return { ok: true, player: playerOf(p.player_salt, u.id), name: maskName(u.name), balance, currency: CURRENCY, game: s.game_code };
 }
 
+/** A provider's calls come only from its addresses (game_providers.ips), when staff gave any. */
+const ipAllowed = (p, req) => !p.ips?.length || p.ips.includes(clientIp(req));
+
+// --- TingU's calls (kind 'tingu'; docs/API_OYUNLARI.md "TingU") ---------------------------------------------------
+// TingU calls /userinfo (who the launch's token is), /balance (amount < 0 a bet, else a win) and /reimburse (a call
+// that timed out on its side: a bet to give back, or a win that never arrived), each a form signed TingU's way. Only
+// /userinfo carries our token: the others name the player by the number TingU knows them by (game_players) and the
+// game by TingU's code, and the launch is that player's latest of that game. Everything else is the standard wallet's
+// own: debit, credit and rollback above, their replay, limits and cap. Every answer is HTTP 200 with TingU's code.
+const TINGU_CODES = { insufficient_funds: 403, token_expired: 402, token_invalid: 402, player_blocked: 402, bad_signature: 401, bad_timestamp: 401, internal_error: 500 };
+/** The avatar TingU shows for everyone (never a person's photo): GAMES_AVATAR_URL, or none. */
+const AVATAR = /^https:\/\/\S{4,300}$/.test(String(env.GAMES_AVATAR_URL ?? '')) ? env.GAMES_AVATAR_URL : '';
+const SESSION_COLS = `s.*, s.expires_at > now() AS live, g.name AS game_name, g.code AS game_code, g.status AS game_status`;
+
+/** The number `provider` knows `uid` by: made the first time, random, 10 digits, never our id. */
+export async function playerNum(c, provider, uid) {
+  for (let i = 0; i < 6; i++) {
+    const r = await c.query('SELECT num FROM game_players WHERE provider = $1 AND user_id = $2', [provider, uid]);
+    if (r.rowCount) return Number(r.rows[0].num);
+    const n = 1_000_000_000 + crypto.randomInt(0, 9_000_000_000);
+    await c.query('INSERT INTO game_players (provider, user_id, num) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [provider, uid, n]);
+  }
+  throw new HttpError(500, 'Oyuncu numarası verilemedi');
+}
+
+async function tinguCall(req, p, op) {
+  if (!ipAllowed(p, req)) throw fail(401, 'bad_signature');
+  const fields = formOf(await readRaw(req, 10_000));
+  if (!fields) throw fail(400, 'bad_request');
+  const bad = tinguSignError({ secret: p.secret, timestamp: header(req, 'x-timestamp'), sign: header(req, 'x-sign'), fields });
+  if (bad) throw fail(401, bad);
+  const t = tinguBodyOf(op, fields);
+  if (!t) throw fail(400, 'bad_request');
+  if (op === 'userinfo') {
+    const s = (await db.query(`SELECT ${SESSION_COLS} FROM game_sessions s JOIN provider_games g ON g.id = s.game WHERE s.token_hash = $1 AND s.provider = $2`, [sha(t.token), p.id])).rows[0];
+    if (!s || s.game_code !== t.gameCode) throw fail(403, 'token_invalid');
+    if (!s.live) throw fail(403, 'token_expired');
+    const u = (await db.query('SELECT id, name, role, coins, game_coins, deleted_at FROM users WHERE id = $1', [s.user_id])).rows[0];
+    if (await blocked(db, u)) throw fail(403, 'player_blocked');
+    const id = await playerNum(db, p.id, u.id);
+    if (id !== t.userNum) throw fail(403, 'token_invalid');
+    const balance = p.money ? await balanceOf(db, u) : 0;
+    if (!gameOpen(p, s, u)) throw fail(409, 'game_closed', balance);
+    return { id, nickname: maskName(u.name), avatar: AVATAR, balance };
+  }
+  if (!p.money) throw fail(403, 'wallet_off');
+  const s = (
+    await db.query(
+      `SELECT ${SESSION_COLS} FROM game_players n JOIN game_sessions s ON s.user_id = n.user_id AND s.provider = n.provider JOIN provider_games g ON g.id = s.game
+        WHERE n.provider = $1 AND n.num = $2 AND g.code = $3 ORDER BY s.created_at DESC LIMIT 1`,
+      [p.id, t.userNum, t.gameCode],
+    )
+  ).rows[0];
+  if (!s) throw fail(403, 'token_invalid');
+  prune();
+  const call = (w) => ({ token: null, txId: null, roundId: t.roundId, amount: null, refTxId: null, ...w });
+  let r;
+  if (op === 'balance') {
+    r = t.amount < 0 ? await debit(p, s, call({ action: 'debit', txId: t.orderId, amount: -t.amount })) : await credit(p, s, call({ action: 'credit', txId: t.orderId, amount: t.amount }));
+  } else {
+    // reimburse: what the orderId was here decides. A bet: given back (once). A win, or a call already given back: nothing
+    // to do. Never seen: a win that never arrived when this player has a bet standing in the round (paid now, under the
+    // round's cap), else a bet that timed out before it arrived (marked, so a late copy is refused; nothing moves).
+    const d = (await db.query('SELECT kind, state, user_id FROM game_wallet_tx WHERE provider = $1 AND tx_id = $2', [p.id, t.orderId])).rows[0];
+    if (d && d.user_id !== s.user_id) throw fail(409, 'tx_conflict');
+    const back = () => rollback(p, s, call({ action: 'rollback', txId: `${t.orderId}:iade`, refTxId: t.orderId }));
+    if (d?.kind === 'debit') await back();
+    else if (!d) {
+      const bets = await db.query("SELECT 1 FROM game_wallet_tx WHERE provider = $1 AND user_id = $2 AND round_id = $3 AND kind = 'debit' AND state = 'ok' LIMIT 1", [p.id, s.user_id, t.roundId]);
+      await (bets.rowCount && t.amount > 0 ? credit(p, s, call({ action: 'credit', txId: t.orderId, amount: t.amount })) : back());
+    }
+    return { orderId: t.orderId };
+  }
+  const incr = (await db.query("SELECT nextval('game_wallet_incr') AS n")).rows[0].n;
+  return { balance: r.balance, orderId: t.orderId, incrId: Number(incr) };
+}
+
+/** A TingU answer: HTTP 200, `{ code, message, data }` (TingU's codes; the reason in message). */
+async function tinguAnswer(req, p, op) {
+  try {
+    return { code: 200, message: 'success', data: await tinguCall(req, p, op) };
+  } catch (e) {
+    if (e instanceof HttpError && e.extra?.ok === false) return { code: TINGU_CODES[e.message] ?? 400, message: e.message, data: null };
+    if (e instanceof HttpError && e.code < 500) return { code: 400, message: e.code === 413 ? 'too_large' : 'bad_request', data: null };
+    console.error('tingu wallet', String(e?.stack ?? e).slice(0, 500));
+    return { code: 500, message: 'internal_error', data: null };
+  }
+}
+
 /** POST /api/games/wallet/<provider> (index.mjs routes the path here). Every answer is the wallet's JSON. */
 export async function gameWallet(req, url) {
+  // A TingU provider: /api/games/wallet/<provider>/<op>.
+  const parts = url.pathname.slice(GAME_WALLET_PATH.length).split('/');
+  if (parts.length === 2 && PROVIDER_ID.test(parts[0]) && TINGU_OPS.includes(parts[1])) {
+    const p = (await db.query("SELECT * FROM game_providers WHERE id = $1 AND kind = 'tingu'", [parts[0]])).rows[0];
+    if (!p) throw fail(404, 'unknown_provider');
+    return tinguAnswer(req, p, parts[1]);
+  }
   try {
     return await walletCall(req, url);
   } catch (e) {
@@ -335,7 +436,6 @@ async function admin(req) {
   if (a.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
   return a;
 }
-const confirmNeeded = (preview) => Object.assign(new HttpError(409, 'Bu değişiklik için onay gerekli'), { extra: { code: 'confirm_needed', preview } });
 /**
  * A bet older than this no longer holds a provider's switch to free: one that never closes a lost round with a win of 0
  * would otherwise hold it for as long as its rows are kept.
@@ -350,6 +450,8 @@ const OPEN_ROUNDS = `SELECT count(DISTINCT (d.user_id, d.round_id)) AS n FROM ga
 const providerOut = (p) => ({
   id: p.id,
   name: p.name,
+  kind: p.kind,
+  ips: p.ips ?? [],
   launchUrl: p.launch_url,
   money: p.money,
   status: p.status,
@@ -361,7 +463,7 @@ const providerOut = (p) => ({
   updatedAt: p.updated_at,
 });
 /** A provider in an audit row: what staff changed, never its secret or salt. */
-const providerAudit = (p) => p && { id: p.id, name: p.name, launchUrl: p.launch_url, money: p.money, status: p.status, secretAt: p.secret_at };
+const providerAudit = (p) => p && { id: p.id, name: p.name, kind: p.kind, ips: p.ips ?? [], launchUrl: p.launch_url, money: p.money, status: p.status, secretAt: p.secret_at };
 const gameOut = (g) => ({
   id: g.id,
   provider: g.provider,
@@ -369,6 +471,7 @@ const gameOut = (g) => ({
   name: g.name,
   icon: g.icon ?? null,
   category: g.category,
+  launchUrl: g.launch_url ?? null,
   chance: g.chance,
   status: g.status,
   sort: g.sort,
@@ -392,6 +495,15 @@ const statusOf = (v) => {
 /** `b[key]` when the body has it (checked by `fn`), else the stored value, else `d`. */
 const field = (b, key, before, col, fn, d) => (b[key] === undefined ? (before ? before[col] : d) : fn(b[key]));
 const secretNew = () => crypto.randomBytes(32).toString('hex');
+/** The addresses a provider's calls may come from: IPv4 or IPv6 addresses, at most 10 (an empty list: anywhere). */
+const ipsOf = (v) => {
+  if (!Array.isArray(v) || v.length > 10) bad('IP listesi en çok 10 adres olabilir');
+  const out = [...new Set(v.map((x) => (typeof x === 'string' ? x.trim() : '')))].filter(Boolean);
+  for (const x of out) if (!/^(\d{1,3}(\.\d{1,3}){3}|[0-9a-fA-F:]{2,39})$/.test(x)) bad(`Geçersiz IP adresi: ${x}`);
+  return out;
+};
+/** A key a provider gave (TingU's): 16–200 visible characters. */
+const givenSecret = (v) => (typeof v === 'string' && /^[\x21-\x7e]{16,200}$/.test(v.trim()) ? v.trim() : bad('Anahtar 16–200 karakter olmalı, boşluksuz'));
 
 /** The report's periods: since the start of today (Istanbul), the last 7 and 30 days, and everything still kept. */
 const PERIODS = [
@@ -403,18 +515,17 @@ const PERIODS = [
 
 export const gameProviderRoutes = {
   /**
-   * The games section: every API game open to this account (on, or kept for staff and an admin). A game of chance is left out for an account known to be under 18. needLevel: the Cömertlik level
-   * it needs (its own min_level); locked: this account is below it.
+   * The games section: every API game open to this account (on, or kept for staff and an admin); none while the games
+   * are off (games_on). needLevel: the Cömertlik level every game needs (games_min_wealth); locked: this account is
+   * below it (an approved agency's owner never is).
    */
   async 'GET /api/games'(req) {
     const me = await auth(req);
-    const rows = (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me) && !(g.chance && minor(me)));
-    const level = rows.some((g) => needOf(g) > 0) ? await gateLevel(me.id) : 0;
+    const rows = gamesOn() ? (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me)) : [];
+    const need = needLevel();
+    const level = rows.length && need > 0 ? await gateLevel(me.id) : 0;
     return {
-      games: rows.map((g) => {
-        const needLevel = needOf(g);
-        return { id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel, locked: level < needLevel };
-      }),
+      games: rows.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked: level < need })),
       gameCoins: num(me.game_coins),
       coins: num(me.coins),
     };
@@ -432,12 +543,10 @@ export const gameProviderRoutes = {
     if (!id) throw new HttpError(400, 'Geçersiz oyun');
     const g = (await db.query(`${GAME_SELECT} WHERE g.id = $1`, [id])).rows[0];
     if (!g) throw new HttpError(404, 'Oyun bulunamadı');
-    if (!playable(g, me)) throw new HttpError(409, `${g.name} şu an kapalı`);
-    if (g.chance && !me.birth_date) throw new HttpError(403, `${g.name} ${MIN_AGE} yaş ve üzeri içindir. Profilinden doğum tarihini ekleyip yeniden dene.`);
-    if (g.chance && minor(me)) throw new HttpError(403, `${g.name} ${MIN_AGE} yaş ve üzeri içindir`);
-    const need = needOf(g);
+    if (!gamesOn() || !playable(g, me)) throw new HttpError(409, `${g.name} şu an kapalı`);
+    const need = needLevel();
     if (need > 0 && (await gateLevel(me.id)) < need) {
-      throw new HttpError(403, `${g.name} için Cömertlik Lv.${need} gerekli. Hediye göndererek ve mağazada jeton harcayarak seviyeni yükseltebilirsin.`);
+      throw new HttpError(403, `Oyunlar için Cömertlik Lv.${need} gerekli. Hediye göndererek ve mağazada jeton harcayarak seviyeni yükseltebilirsin.`);
     }
     const token = crypto.randomBytes(32).toString('base64url');
     const r = await db.query('INSERT INTO game_sessions (token_hash, user_id, provider, game, expires_at) VALUES ($1, $2, $3, $4, now() + make_interval(hours => $5)) RETURNING expires_at', [
@@ -449,7 +558,7 @@ export const gameProviderRoutes = {
     ]);
     prune();
     return {
-      url: launchUrlOf(g.launch_url, { token, game: g.code, lang: LANG, player: playerOf(g.player_salt, me.id), lobby: LOBBY }),
+      url: launchUrlOf(g.url, { token, game: g.code, lang: LANG, player: g.kind === 'tingu' ? await playerNum(db, g.provider, me.id) : playerOf(g.player_salt, me.id), lobby: LOBBY }),
       expiresAt: r.rows[0].expires_at,
       orientation: g.orientation,
     };
@@ -468,7 +577,8 @@ export const gameProviderRoutes = {
       games: games.rows.map(gameOut),
       categories: Object.entries(CATEGORIES).map(([id, label]) => ({ id, label })),
       placeholders: PLACEHOLDERS.map((k) => `{${k}}`),
-      settings: { maxBet: s.providerMaxBet, maxWinX: s.providerMaxWinX },
+      kinds: [...KINDS],
+      settings: { gamesOn: !!s.gamesOn, minWealth: s.gamesMinWealth, maxBet: s.providerMaxBet, maxWinX: s.providerMaxWinX },
       // There is no emergency switch for games any more (a provider or a game is stopped by its own status); false
       // for a panel that still reads it.
       gamesOff: false,
@@ -476,9 +586,9 @@ export const gameProviderRoutes = {
   },
 
   /**
-   * Adds a provider (its secret made here and answered this once) or changes one. Switching a provider on for everyone
-   * while it has games of chance on, or switching its money on while it is on for everyone, asks twice (`confirm:
-   * true`). Switching its money off takes a closed provider with no round of the last day still open.
+   * Adds a provider or changes one. A standard provider's secret is made here and answered this once; a TingU
+   * provider's is TingU's own (`secret`, entered by staff, never answered). Its kind stays. Switching its money off
+   * takes a closed provider with no round of the last day still open.
    */
   async 'POST /api/admin/games/provider'(req) {
     const a = await admin(req);
@@ -504,6 +614,9 @@ export const gameProviderRoutes = {
           null,
         );
         if (!launchUrl) throw new HttpError(400, 'Açılış adresi gerekli');
+        const kind = before?.kind ?? (b.kind === undefined ? 'standard' : KINDS.includes(b.kind) ? b.kind : bad('Tür standard ya da tingu olmalı'));
+        if (before && b.kind !== undefined && b.kind !== before.kind) throw new HttpError(400, 'Sağlayıcının türü değiştirilemez; yeni bir sağlayıcı olarak ekle');
+        const ips = field(b, 'ips', before, 'ips', ipsOf, []);
         const money = field(b, 'money', before, 'money', (v) => flag(v, 'Jetonla oynanır (money)'), false);
         const status = field(b, 'status', before, 'status', statusOf, 'off');
         // Turning free: a free provider's wins and rollbacks are refused (wallet_off), so the stakes of a round still
@@ -517,33 +630,19 @@ export const gameProviderRoutes = {
             throw Object.assign(new HttpError(409, why), { extra: { code: 'rounds_open', rounds: open } });
           }
         }
-        // Its games of chance open to everyone become playable by everyone (switched on), or playable with purchased
-        // coins (money switched on while it is on for everyone): either way it asks twice (docs/DENETIM.md §1).
-        const paidNow = money && before?.status === 'on' && !before.money;
-        if (status === 'on' && (before?.status !== 'on' || paidNow) && b.confirm !== true) {
-          const n = num((await c.query("SELECT count(*) AS n FROM provider_games WHERE provider = $1 AND chance AND status = 'on'", [id])).rows[0].n);
-          if (n && paidNow) throw confirmNeeded(`${name} jetonla oynanır olunca herkese açık ${n} şans oyunu satın alınan jetonla oynanır (kazanç yalnız oyun jetonu). Hukuki soru açık (DENETIM.md §1) ve mağaza beyanında yer almalı.`);
-          if (n && money) throw confirmNeeded(`${name} herkese açılınca ${n} şans oyunu herkese açılır: satın alınan jetonla oynanır (kazanç yalnız oyun jetonu). Hukuki soru açık (DENETIM.md §1) ve mağaza beyanında yer almalı.`);
-          if (n) throw confirmNeeded(`${name} herkese açılınca ${n} şans oyunu herkese açılır: jetonsuz sağlayıcı, jeton düşmez. Mağaza beyanında yer almalı; jetonla oynanır yapılınca yeniden onay istenir.`);
-        }
         let row;
         let secret = null;
         if (!before) {
-          secret = secretNew();
+          // TingU's key is TingU's: staff enter it (a placeholder until then refuses every call: nobody knows it).
+          const own = kind === 'tingu' ? (b.secret === undefined ? secretNew() : givenSecret(b.secret)) : (secret = secretNew());
           row = (
-            await c.query('INSERT INTO game_providers (id, name, launch_url, secret, player_salt, money, status, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) RETURNING *', [
-              id,
-              name,
-              launchUrl,
-              secret,
-              secretNew(),
-              money,
-              status,
-              a.id,
-            ])
+            await c.query(
+              'INSERT INTO game_providers (id, name, kind, ips, launch_url, secret, player_salt, money, status, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) RETURNING *',
+              [id, name, kind, ips, launchUrl, own, secretNew(), money, status, a.id],
+            )
           ).rows[0];
         } else {
-          row = (await c.query('UPDATE game_providers SET name = $2, launch_url = $3, money = $4, status = $5, updated_by = $6, updated_at = now() WHERE id = $1 RETURNING *', [id, name, launchUrl, money, status, a.id])).rows[0];
+          row = (await c.query('UPDATE game_providers SET name = $2, ips = $3, launch_url = $4, money = $5, status = $6, updated_by = $7, updated_at = now() WHERE id = $1 RETURNING *', [id, name, ips, launchUrl, money, status, a.id])).rows[0];
         }
         await audited(c, a, req, before ? 'games.provider.update' : 'games.provider.create', { provider: id, before: providerAudit(before) ?? null, after: providerAudit(row) });
         const games = num((await c.query('SELECT count(*) AS n FROM provider_games WHERE provider = $1', [id])).rows[0].n);
@@ -555,7 +654,11 @@ export const gameProviderRoutes = {
     }
   },
 
-  /** A new secret for a provider, answered this once; the old one stops at once (give the new one to the provider). */
+  /**
+   * A provider's new secret; the old one stops at once. `secret` given (a TingU provider's own key, entered by staff):
+   * stored, never answered. Else made here and answered this once (give it to the provider); a TingU provider's key is
+   * always given.
+   */
   async 'POST /api/admin/games/provider/secret'(req) {
     const a = await admin(req);
     limit(`games-admin:${a.id}`, 60, 'Çok fazla deneme, biraz bekle');
@@ -564,17 +667,16 @@ export const gameProviderRoutes = {
     return tx(async (c) => {
       const before = (await c.query('SELECT * FROM game_providers WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!before) throw new HttpError(404, 'Sağlayıcı bulunamadı');
-      const secret = secretNew();
+      if (before.kind === 'tingu' && b.secret === undefined) throw new HttpError(400, 'TingU anahtarı TingU’nun verdiğidir: anahtarı girin');
+      const given = b.secret === undefined ? null : givenSecret(b.secret);
+      const secret = given ?? secretNew();
       const row = (await c.query('UPDATE game_providers SET secret = $2, secret_at = now(), updated_by = $3, updated_at = now() WHERE id = $1 RETURNING *', [id, secret, a.id])).rows[0];
-      await audited(c, a, req, 'games.provider.secret', { provider: id, before: { secretAt: before.secret_at }, after: { secretAt: row.secret_at } });
-      return { id, secret, secretAt: row.secret_at };
+      await audited(c, a, req, 'games.provider.secret', { provider: id, before: { secretAt: before.secret_at }, after: { secretAt: row.secret_at }, given: !!given });
+      return { id, secretAt: row.secret_at, ...(given ? {} : { secret }) };
     });
   },
 
-  /**
-   * Adds a game to a provider or changes one (its provider stays). A game of chance switched on for everyone asks twice
-   * (`confirm: true`): it is played with purchased coins.
-   */
+  /** Adds a game to a provider or changes one (its provider stays). `launchUrl`: its own address, or null for the provider's. */
   async 'POST /api/admin/games/game'(req) {
     const a = await admin(req);
     limit(`games-admin:${a.id}`, 60, 'Çok fazla deneme, biraz bekle');
@@ -595,6 +697,7 @@ export const gameProviderRoutes = {
           name: field(b, 'name', before, 'name', (v) => text(v, 1, 40, 'Oyunun adı'), null),
           icon: field(b, 'icon', before, 'icon', (v) => (iconError(v) ? bad(iconError(v)) : v || null), null),
           category: field(b, 'category', before, 'category', (v) => (Object.hasOwn(CATEGORIES, v) ? v : bad(`Kategori şunlardan biri olmalı: ${Object.keys(CATEGORIES).join(', ')}`)), 'diger'),
+          launchUrl: field(b, 'launchUrl', before, 'launch_url', (v) => (v === null || v === '' ? null : launchUrlError(v) ? bad(launchUrlError(v)) : v.trim()), null),
           chance: field(b, 'chance', before, 'chance', (v) => flag(v, 'Şans oyunu (chance)'), true),
           status: field(b, 'status', before, 'status', statusOf, 'off'),
           sort: field(b, 'sort', before, 'sort', (v) => int(v, -100_000, 100_000) ?? bad('Sıra -100.000 ile 100.000 arasında tam sayı olmalı'), 0),
@@ -603,23 +706,19 @@ export const gameProviderRoutes = {
         };
         if (!next.code) throw new HttpError(400, 'Oyun kodu gerekli');
         if (!next.name) throw new HttpError(400, 'Oyunun adı gerekli');
-        const opensChance = next.chance && next.status === 'on' && !(before?.chance && before?.status === 'on');
-        if (opensChance && b.confirm !== true) {
-          throw confirmNeeded(`${next.name} bir şans oyunu: herkese açılınca satın alınan jetonla oynanır (kazanç yalnız oyun jetonu). Hukuki soru açık (DENETIM.md §1) ve mağaza beyanında yer almalı.`);
-        }
-        const cols = [next.code, next.name, next.icon, next.category, next.chance, next.status, next.sort, next.orientation, next.minLevel, a.id];
+        const cols = [next.code, next.name, next.icon, next.category, next.chance, next.status, next.sort, next.orientation, next.minLevel, next.launchUrl, a.id];
         const row = before
           ? (
               await c.query(
                 `UPDATE provider_games SET code = $2, name = $3, icon = $4, category = $5, chance = $6, status = $7, sort = $8, orientation = $9, min_level = $10,
-                        updated_by = $11, updated_at = now() WHERE id = $1 RETURNING *`,
+                        launch_url = $11, updated_by = $12, updated_at = now() WHERE id = $1 RETURNING *`,
                 [id, ...cols],
               )
             ).rows[0]
           : (
               await c.query(
-                `INSERT INTO provider_games (id, provider, code, name, icon, category, chance, status, sort, orientation, min_level, created_by, updated_by)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12) RETURNING *`,
+                `INSERT INTO provider_games (id, provider, code, name, icon, category, chance, status, sort, orientation, min_level, launch_url, created_by, updated_by)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13) RETURNING *`,
                 [id, provider, ...cols],
               )
             ).rows[0];

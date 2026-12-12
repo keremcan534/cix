@@ -56,6 +56,9 @@ export const CHANNELS = {
   // Prize coins: Oda roketi's (room-rocket.mjs) and Şanslı hediye's rewards (lucky.mjs; the id is theirs, older than
   // the rocket): spent like any coin; what they pay for never counts for Cömertlik. A neutral label: both show it.
   ugurlu: { label: 'Kazanılan ödül', lock: 'store' },
+  // An API game's win (game-providers.mjs credit): a normal coin since 12 Dec 2026 (owners: "kazandım hediye attım fark
+  // yok"), spent anywhere; like every coin nobody bought, what it pays for never counts for Cömertlik.
+  oyun: { label: 'Oyun kazancı', lock: 'store' },
   // Coins handed out in a room before 30 Nov 2026 (lots that still exist; nothing makes new ones): the store lock.
   canta: { label: 'Odada dağıtılan jeton', lock: 'store' },
   // Not a coin lot: a gift sent free from Çantam (backpack.mjs). Its diamonds lock as free coins' do.

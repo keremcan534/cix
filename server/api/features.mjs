@@ -127,7 +127,8 @@ export const configRoutes = {
     // videoSeats: the Video layouts' camera seats are open (room_video_on); off, the app shows them as Yakında.
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
     // luckyGifts: Şanslı hediye is on (Canlı ayarlar › Şanslı hediye, lucky.mjs); only then, so an app that reads no
-    // such field (or a server without it) shows nothing of it.
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
+    // such field (or a server without it) shows nothing of it. games: the API games are on (Canlı ayarlar › API
+    // oyunları games_on, game-providers.mjs), the same way.
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
   },
 };

@@ -1,10 +1,12 @@
 // API oyunları (game-providers.mjs, game-provider-rules.mjs, docs/API_OYUNLARI.md) against a real Postgres: staff add a
-// provider (its secret answered once, never in an audit row) and its games (a game of chance switched on for everyone
-// asks twice); the app lists what is open and launches it with a token; the provider's server authenticates, reads the
-// balance, takes bets (game coins first, then coins), pays wins in game coins only (capped per round), gives bets back
-// (exactly where they came from; a rollback before its bet leaves a tombstone), every call signed and idempotent on its
-// txId, also when two copies or a bet and its rollback arrive at once. Closed games and expired tokens take no bet but
-// settle what is in flight. Older apps see nothing new. The harness's money checks (`games` among them) run after.
+// provider (its secret answered once, never in an audit row) and its games; nothing reaches the app until the games
+// are switched on (games_on); the app lists what is open (Cömertlik games_min_wealth, an approved agency's owner
+// without it) and launches it with a token; the provider's server authenticates, reads the balance, takes bets (game
+// coins first, then coins; counted for Cömertlik), pays wins in normal coins (channel 'oyun', capped per round), gives
+// bets back (exactly where they came from; a rollback before its bet leaves a tombstone), every call signed and
+// idempotent on its txId, also when two copies or a bet and its rollback arrive at once. Closed games and expired
+// tokens take no bet but settle what is in flight. A TingU provider calls the same wallet its own way (a form, MD5
+// signature, a number for the player). The harness's money checks (`games` among them) run after.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -13,7 +15,7 @@ import { rnd, startApi } from './harness.mjs';
 import { checkMoney } from '../money-check.mjs';
 import { PANEL_ROUTES } from '../panel.mjs';
 import { DEFAULTS, REGISTRY, isBig, validate } from '../live-registry.mjs';
-import { launchUrlError, launchUrlOf, ledgerRef, playerOf, signatureError, signatureOf, walletBodyOf } from '../game-provider-rules.mjs';
+import { launchUrlError, launchUrlOf, ledgerRef, playerOf, signatureError, signatureOf, tinguAmountOf, tinguBodyOf, tinguSignError, tinguSignOf, walletBodyOf } from '../game-provider-rules.mjs';
 
 const PANEL_KEY = 'p'.repeat(64);
 const h = startApi({ PANEL_API_KEY: PANEL_KEY });
@@ -34,10 +36,9 @@ const me = async (s) => (await call('GET', '/api/me', null, s))[1].user;
 const topUp = async (s, amount) => {
   for (const pack of [10000, 5000, 1000]) for (; amount >= pack; amount -= pack) await ok(call('POST', '/api/wallet/test-topup', { amount: pack, ref: rnd(6) }, s), 'yükleme');
 };
-/** An adult past Cömertlik Lv.2 (1000 coins spent in the shop) with `coins` left. */
+/** Someone past Cömertlik Lv.2 (1000 coins spent in the shop; the tests' games ask Lv.2) with `coins` left. */
 async function player(name, coins = 0) {
   const p = await signUp(name);
-  await q("UPDATE users SET birth_date = '1990-01-01' WHERE id = $1", [p.user.id]);
   await topUp(p.session, coins + 1000);
   for (const [sku, price] of [['fr-silver', 800], ['en-sparkle', 200]]) await ok(call('POST', '/api/shop/buy', { sku, price, ref: rnd(6) }, p.session), sku);
   return p;
@@ -49,7 +50,8 @@ const game = async (body) => ok(call('POST', '/api/admin/games/game', body, (awa
 async function setLive(changes) {
   const a = await adminOf();
   const [, view] = await call('GET', '/api/admin/live-settings', null, a.session);
-  await ok(call('POST', '/api/admin/live-settings', { changes, reason: 'API oyunları testi', baseV: view.v, confirm: true }, a.session), 'canlı ayar');
+  const [st, j] = await call('POST', '/api/admin/live-settings', { changes, reason: 'API oyunları testi', baseV: view.v, confirm: true }, a.session);
+  assert.ok(st === 200 || j.error === 'Değişiklik yok', `canlı ayar ${j.error ?? ''}`);
 }
 const launch = (s, id) => call('POST', '/api/games/launch', { game: id }, s);
 /** The token a launch put in its address (the test provider's address carries it as ?t=). */
@@ -136,7 +138,10 @@ describe('API oyunları: kurallar', () => {
     }
   });
 
-  test('Canlı ayarlar › API oyunları: en yüksek bahis ve tur başına kazanç katı; yükseltmek iki kez sorulur', () => {
+  test('Canlı ayarlar › API oyunları: oyunlar kapalı gelir, Cömertlik 10; en yüksek bahis ve tur başına kazanç katı; yükseltmek iki kez sorulur', () => {
+    assert.deepEqual([DEFAULTS.games_on, DEFAULTS.games_min_wealth], [0, 10]);
+    assert.equal(isBig('games_on', 0, 1), true, 'açmak iki kez sorulur');
+    assert.throws(() => validate('games_on', 2));
     assert.deepEqual([DEFAULTS.provider_max_bet, DEFAULTS.provider_max_win_x], [10_000, 500]);
     assert.deepEqual([REGISTRY.provider_max_bet.group, REGISTRY.provider_max_win_x.group], ['API oyunları', 'API oyunları']);
     assert.equal(validate('provider_max_bet', 2_500), 2_500);
@@ -157,6 +162,44 @@ describe('API oyunları: kurallar', () => {
     assert.ok(!playerOf('salt-a', uid).includes(uid.slice(0, 8)));
     assert.ok(ledgerRef('acme', 't1').includes(':'), 'istemci ref’i iki nokta taşıyamaz (core.mjs REF)');
   });
+
+  test('TingU imzası: belgedeki örnekle aynı; milisaniye, 300 sn pencere', () => {
+    // TingU's own example (Backend Integration Guide): the same raw string and the same X-Sign.
+    const fields = { userId: '1004321', gameId: '20001', token: '8f4f26a31c8b60de1d3d83b1a913ff32' };
+    const key = 'lW6vlxJFwxjCLUpL7XSUGtCGEMNHf7BI';
+    assert.equal(tinguSignOf(key, '1739076120112', fields), '257bd1a5cd483c1db5d5a15d981a132a');
+    const now = 1739076120112;
+    const sign = '257bd1a5cd483c1db5d5a15d981a132a';
+    assert.equal(tinguSignError({ secret: key, timestamp: '1739076120112', sign, fields, now }), null);
+    assert.equal(tinguSignError({ secret: key, timestamp: '1739076120112', sign: sign.toUpperCase(), fields, now }), null);
+    assert.equal(tinguSignError({ secret: key, timestamp: '1739076120112', sign, fields: { ...fields, userId: '1004322' }, now }), 'bad_signature');
+    assert.equal(tinguSignError({ secret: 'x'.repeat(32), timestamp: '1739076120112', sign, fields, now }), 'bad_signature');
+    assert.equal(tinguSignError({ secret: key, timestamp: '1739076120112', sign, fields, now: now + 301_000 }), 'bad_timestamp');
+    assert.equal(tinguSignError({ secret: key, timestamp: '1739076120', sign, fields, now }), 'bad_timestamp', 'saniye değil milisaniye');
+  });
+
+  test('TingU alanları: oyuncu ve oyun sayı; tutar tam sayı jeton; tur odayla birlikte', () => {
+    assert.deepEqual([tinguAmountOf('-250'), tinguAmountOf('600.00'), tinguAmountOf('0'), tinguAmountOf('1.5'), tinguAmountOf('abc'), tinguAmountOf(5)], [-250, 600, 0, null, null, null]);
+    assert.deepEqual(tinguBodyOf('userinfo', { userId: '1234567890', gameId: '20004', token: 'a'.repeat(43), extra: '' }), { op: 'userinfo', userNum: 1234567890, gameCode: '20004', token: 'a'.repeat(43) });
+    assert.deepEqual(tinguBodyOf('balance', { userId: '1234567890', gameId: '20004', roomId: '3', roundId: '77', orderId: 'o-1', amount: '-100' }), {
+      op: 'balance',
+      userNum: 1234567890,
+      gameCode: '20004',
+      roundId: '3:77',
+      orderId: 'o-1',
+      amount: -100,
+    });
+    for (const [op, f] of [
+      ['balance', { userId: 'x', gameId: '20004', roomId: '0', roundId: '1', orderId: 'o', amount: '1' }],
+      ['balance', { userId: '1', gameId: '20004', roomId: '0', roundId: '1', orderId: 'o', amount: '1.5' }],
+      ['balance', { userId: '1', gameId: '20004', roomId: '0', roundId: '1', orderId: 'boş luk', amount: '1' }],
+      ['reimburse', { userId: '1', gameId: '20004', roomId: '0', roundId: '1', orderId: 'o', amount: '-1' }],
+      ['userinfo', { userId: '1', gameId: '20004', token: 'kısa' }],
+      ['barrage', { userId: '1', gameId: '20004' }],
+    ]) {
+      assert.equal(tinguBodyOf(op, f), null, JSON.stringify(f));
+    }
+  });
 });
 
 describe('API oyunları sunucuda', () => {
@@ -164,13 +207,17 @@ describe('API oyunları sunucuda', () => {
   const URL_ = 'https://games.example.com/play?t={token}&g={game}&l={lang}&p={player}&back={lobby}';
   let secret;
   let a;
-  test('boş durum: liste boş; eski uygulamaların gördüğü hiçbir şey değişmedi', async () => {
+  test('boş durum: oyunlar kapalı, liste boş, /api/config oyunlardan söz etmez; açılınca söyler', async () => {
     a = await player('Ayşe', 5_000);
     const list = await ok(call('GET', '/api/games', null, a.session));
     assert.deepEqual(list, { games: [], gameCoins: 0, coins: 5_000 });
     const c = await ok(call('GET', '/api/config'));
     assert.deepEqual(Object.keys(c), ['minVersion', 'updateUrl', 'notice', 'roomRules', 'adminSite', 'videoSeats', 'featuresOff', 'v', 'signIn', 'verify']);
     assert.equal((await me(a.session)).paidGames, undefined);
+    // The tests' games: on, at Cömertlik Lv.2 (the players spend 1000 coins in the shop).
+    await setLive({ games_on: 1, games_min_wealth: 2 });
+    const [, on] = await call('GET', '/api/config');
+    assert.equal(on.games, true);
   });
 
   test('yönetim uçları yalnız yöneticiye; hepsi finans panelinin listesinde', async () => {
@@ -204,7 +251,8 @@ describe('API oyunları sunucuda', () => {
     const view = await ok(call('GET', '/api/admin/games', null, s));
     assert.equal(view.providers.length, 1);
     assert.equal(view.providers[0].secret, '••••••••');
-    assert.deepEqual(view.settings, { maxBet: 10_000, maxWinX: 500 });
+    assert.deepEqual(view.settings, { gamesOn: true, minWealth: 2, maxBet: 10_000, maxWinX: 500 });
+    assert.deepEqual([view.providers[0].kind, view.providers[0].ips, view.kinds], ['standard', [], ['standard', 'tingu']]);
     assert.ok(!JSON.stringify(view).includes(secret));
     const rows = await q("SELECT action, detail FROM audit_events WHERE action LIKE 'games.%' ORDER BY id");
     assert.deepEqual(rows.map((r) => r.action), ['games.provider.create', 'games.provider.update']);
@@ -222,64 +270,56 @@ describe('API oyunları sunucuda', () => {
     await wrefused(wallet(P, old, { action: 'balance', token: 'a'.repeat(43) }), 401, 'bad_signature');
   });
 
-  test('oyunlar: geçersiz sağlayıcı ve kod reddedilir; şans oyununu herkese açmak iki kez onay ister', async () => {
+  test('oyunlar: geçersiz sağlayıcı, kod ve adres reddedilir; herkese açmak ayrıca onay istemez', async () => {
     const s = (await adminOf()).session;
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: 'yok', code: 'x', name: 'X' }, s), 400, /Sağlayıcı bulunamadı/);
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: P, code: 'bad code', name: 'X' }, s), 400, /Oyun kodu/);
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: P, code: 'star-1', name: 'Yıldız', icon: 'http://x.example.com/a.png' }, s), 400, /https/);
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: P, code: 'star-1', name: 'Yıldız', category: 'kumar' }, s), 400, /Kategori/);
-    const j = await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: P, code: 'star-1', name: 'Yıldız Slot', status: 'on', category: 'slot' }, s), 409, /onay gerekli/);
-    assert.equal(j.code, 'confirm_needed');
-    assert.match(j.preview, /şans oyunu/);
-    assert.equal((await q('SELECT count(*)::int AS n FROM provider_games'))[0].n, 0, 'onaysız kayıt yok');
-    const made = await game({ id: 'yildiz', provider: P, code: 'star-1', name: 'Yıldız Slot', status: 'on', category: 'slot', icon: 'https://cdn.example.com/star.png', minLevel: 2, confirm: true });
-    assert.deepEqual([made.created, made.game.chance, made.game.status, made.game.orientation, made.game.minLevel], [true, true, 'on', 'portrait', 2]);
-    // Already on for everyone: changing something else asks nothing.
+    await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: P, code: 'star-1', name: 'Yıldız', launchUrl: 'http://x.example.com/?t={token}' }, s), 400, /https/);
+    const made = await game({ id: 'yildiz', provider: P, code: 'star-1', name: 'Yıldız Slot', status: 'on', category: 'slot', icon: 'https://cdn.example.com/star.png' });
+    assert.deepEqual([made.created, made.game.chance, made.game.status, made.game.orientation, made.game.launchUrl], [true, true, 'on', 'portrait', null]);
     assert.equal((await game({ id: 'yildiz', sort: 5 })).game.sort, 5);
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz', provider: 'baska' }, s), 400, /sağlayıcısı değiştirilemez/);
     await refused(call('POST', '/api/admin/games/game', { id: 'yildiz2', provider: P, code: 'star-1', name: 'Kopya' }, s), 409, /bu kodla/);
-    // A free game (no chance): no Cömertlik level, no age, on without a second question.
     await game({ id: 'bulmaca', provider: P, code: 'puzzle-1', name: 'Bulmaca', chance: false, status: 'on', category: 'bulmaca', orientation: 'landscape', sort: 1 });
     await game({ id: 'deneme', provider: P, code: 'beta-1', name: 'Deneme Oyunu', status: 'staff' });
     const [audit] = await q("SELECT detail FROM audit_events WHERE action = 'games.game.create' AND detail->>'game' = 'yildiz'");
     assert.deepEqual([audit.detail.before, audit.detail.after.status, audit.detail.provider], [null, 'on', P]);
   });
 
-  test('liste: açık oyunlar; yöneticide denenenler de; Cömertlik seviyesi ve kilit; reşit olmayana şans oyunu yok', async () => {
+  test('liste: açık oyunlar; yöneticide denenenler de; bütün oyunlara tek Cömertlik seviyesi; ajans sahibi seviyesiz, yayıncısı değil', async () => {
     const list = await ok(call('GET', '/api/games', null, a.session));
     assert.deepEqual(list.games, [
-      { id: 'bulmaca', name: 'Bulmaca', icon: null, category: 'bulmaca', provider: 'Acme Oyunları', orientation: 'landscape', chance: false, money: true, needLevel: 0, locked: false },
+      { id: 'bulmaca', name: 'Bulmaca', icon: null, category: 'bulmaca', provider: 'Acme Oyunları', orientation: 'landscape', chance: false, money: true, needLevel: 2, locked: false },
       { id: 'yildiz', name: 'Yıldız Slot', icon: 'https://cdn.example.com/star.png', category: 'slot', provider: 'Acme Oyunları', orientation: 'portrait', chance: true, money: true, needLevel: 2, locked: false },
     ]);
     const admin = await ok(call('GET', '/api/games', null, (await adminOf()).session));
     assert.deepEqual(admin.games.map((g) => g.id), ['deneme', 'bulmaca', 'yildiz'], 'sıraya göre');
+    // No birth date asked (owners, 12 Dec 2026): someone new sees every game, locked below the level.
     const fresh = await signUp('Yeni');
-    assert.deepEqual((await ok(call('GET', '/api/games', null, fresh.session))).games.map((g) => [g.id, g.locked]), [['bulmaca', false], ['yildiz', true]]);
-    // An agency-approved account (owners, 4 Dec 2026): no Cömertlik level asked; an agency not approved yet doesn't count.
+    assert.deepEqual((await ok(call('GET', '/api/games', null, fresh.session))).games.map((g) => [g.id, g.locked]), [['bulmaca', true], ['yildiz', true]]);
+    // An approved agency's streamer still needs the level; its owner plays without it (owners, 12 Dec 2026).
     const host = await signUp('Ajans Yayıncısı');
-    await q("UPDATE users SET birth_date = '1990-01-01' WHERE id = $1", [host.user.id]);
-    const [ag] = await q("INSERT INTO agencies (code, name, level, status) VALUES ($1, 'Oyun Ajansı', 1, 'pending') RETURNING id", [`G${rnd(4).toUpperCase()}`]);
+    const boss = await signUp('Ajans Sahibi');
+    const [ag] = await q("INSERT INTO agencies (code, name, level, status, owner_id) VALUES ($1, 'Oyun Ajansı', 1, 'pending', $2) RETURNING id", [`G${rnd(4).toUpperCase()}`, boss.user.id]);
     await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [host.user.id, ag.id]);
-    assert.equal((await ok(call('GET', '/api/games', null, host.session))).games.find((g) => g.id === 'yildiz').locked, true, 'onaysız ajans sayılmaz');
-    await refused(launch(host.session, 'yildiz'), 403, /Cömertlik Lv\.2 gerekli/);
+    assert.equal((await ok(call('GET', '/api/games', null, boss.session))).games.find((g) => g.id === 'yildiz').locked, true, 'onaysız ajans sayılmaz');
+    await refused(launch(boss.session, 'yildiz'), 403, /Oyunlar için Cömertlik Lv\.2 gerekli/);
     await q("UPDATE agencies SET status = 'approved' WHERE id = $1", [ag.id]);
-    assert.equal((await ok(call('GET', '/api/games', null, host.session))).games.find((g) => g.id === 'yildiz').locked, false);
-    assert.ok((await ok(launch(host.session, 'yildiz'))).url, 'ajans onaylı hesap seviyesiz açar');
-    await q("UPDATE users SET birth_date = (now() - interval '16 years')::date WHERE id = $1", [fresh.user.id]);
-    assert.deepEqual((await ok(call('GET', '/api/games', null, fresh.session))).games.map((g) => g.id), ['bulmaca']);
+    assert.equal((await ok(call('GET', '/api/games', null, boss.session))).games.find((g) => g.id === 'yildiz').locked, false);
+    assert.ok((await ok(launch(boss.session, 'yildiz'))).url, 'ajans sahibi seviyesiz açar');
+    assert.equal((await ok(call('GET', '/api/games', null, host.session))).games.find((g) => g.id === 'yildiz').locked, true, 'yayıncı seviyeye bakılır');
+    await refused(launch(host.session, 'yildiz'), 403, /Cömertlik Lv\.2 gerekli/);
   });
 
-  test('açılış: kapalı, kilitli, yaşı tutmayan reddedilir; adres belirteci, kodu, dili, sağlayıcıya özel oyuncuyu ve dönüşü taşır', async () => {
+  test('açılış: kapalı ve kilitli reddedilir; adres belirteci, kodu, dili, sağlayıcıya özel oyuncuyu ve dönüşü taşır', async () => {
     await refused(launch(a.session, 'yok-boyle'), 404, /bulunamadı/);
     await refused(launch(a.session, 'Bozuk Kimlik'), 400);
     await refused(launch(a.session, 'deneme'), 409, /Deneme Oyunu şu an kapalı/);
     const fresh = await signUp('Kilitli');
-    await refused(launch(fresh.session, 'yildiz'), 403, /18 yaş ve üzeri içindir. Profilinden doğum tarihini ekle/);
-    await q("UPDATE users SET birth_date = '1990-01-01' WHERE id = $1", [fresh.user.id]);
-    await refused(launch(fresh.session, 'yildiz'), 403, /Cömertlik Lv\.2 gerekli\. Hediye göndererek/);
-    await q("UPDATE users SET birth_date = (now() - interval '17 years')::date WHERE id = $1", [fresh.user.id]);
-    await refused(launch(fresh.session, 'yildiz'), 403, /18 yaş ve üzeri içindir$/);
-    assert.ok((await ok(launch(fresh.session, 'bulmaca'))).url, 'şans oyunu olmayan oyuna yaş ve seviye sorulmaz');
+    await refused(launch(fresh.session, 'yildiz'), 403, /^Oyunlar için Cömertlik Lv\.2 gerekli\. Hediye göndererek/);
+    await refused(launch(fresh.session, 'bulmaca'), 403, /Cömertlik Lv\.2 gerekli/);
     const r = await ok(launch(a.session, 'yildiz'));
     const u = new URL(r.url);
     assert.equal(u.origin + u.pathname, 'https://games.example.com/play');
@@ -325,7 +365,7 @@ describe('API oyunları sunucuda', () => {
     assert.deepEqual(await wok(wallet(P, secret, { action: 'balance', token })), { ok: true, balance: 5_030, currency: 'COIN' });
   });
 
-  test('bahis ve kazanç: önce oyun jetonu sonra jeton; kazanç yalnız oyun jetonu; aynı işlem bir kez, farklısı çakışma', async () => {
+  test('bahis ve kazanç: önce oyun jetonu sonra jeton; kazanç normal jeton; harcama Cömertlik sayılır; aynı işlem bir kez, farklısı çakışma', async () => {
     const before = await purse(a.user.id);
     const bet = await wok(wallet(P, secret, { action: 'debit', token, txId: 'd1', roundId: 'r1', amount: 100 }));
     assert.deepEqual(bet, { ok: true, balance: 4_930, currency: 'COIN', txId: 'd1' });
@@ -345,14 +385,18 @@ describe('API oyunları sunucuda', () => {
     await wrefused(wallet(P, secret, { action: 'debit', token, txId: 'd1', roundId: 'r1', amount: 101 }), 409, 'tx_conflict');
     await wrefused(wallet(P, secret, { action: 'credit', token, txId: 'd1', roundId: 'r1', amount: 0 }), 409, 'tx_conflict');
     assert.equal((await purse(a.user.id)).rows, now.rows);
-    // A win: game coins only; again the same answer.
+    // A win: normal coins (channel 'oyun'); again the same answer.
     const win = await wok(wallet(P, secret, { action: 'credit', token, txId: 'c1', roundId: 'r1', amount: 250 }));
     assert.equal(win.balance, 4_930 + 250);
     assert.deepEqual(await wok(wallet(P, secret, { action: 'credit', token, txId: 'c1', roundId: 'r1', amount: 250 })), win);
     now = await purse(a.user.id);
-    assert.deepEqual([now.game, now.coins], [250, before.coins - 70], 'kazanç oyun jetonu; jeton değişmez');
-    // Bets don't count for Cömertlik.
-    assert.equal((await me(a.session)).wealthXp, 1000);
+    assert.deepEqual([now.game, now.coins, now.lots], [0, before.coins - 70 + 250, before.lots - 70 + 250], 'kazanç normal jeton');
+    const [lot] = await q("SELECT channel, amount FROM coin_lots WHERE user_id = $1 AND ref = 'gp:acme:c1'", [a.user.id]);
+    assert.deepEqual([lot.channel, Number(lot.amount)], ['oyun', 250]);
+    const [winRow] = await q("SELECT reason, channel FROM ledger WHERE user_id = $1 AND ref = 'gp:acme:c1'", [a.user.id]);
+    assert.deepEqual([winRow.reason, winRow.channel], ['Yıldız Slot kazancı', 'oyun']);
+    // The bet's purchased coins count for Cömertlik (owners, 12 Dec 2026); the 30 game coins never were coins.
+    assert.equal((await me(a.session)).wealthXp, 1_070);
     // A win of a round with no bet, or past the cap, is refused.
     await wrefused(wallet(P, secret, { action: 'credit', token, txId: 'c2', roundId: 'yok', amount: 10 }), 409, 'round_not_found');
     await setLive({ provider_max_win_x: 3 });
@@ -385,7 +429,7 @@ describe('API oyunları sunucuda', () => {
     await wrefused(wallet(P, secret, { action: 'authenticate', token }), 409, 'game_closed');
     assert.deepEqual(await purse(a.user.id), before, 'hiçbir şey kımıldamadı');
     await wok(wallet(P, secret, { action: 'credit', token, txId: 'c10', roundId: 'r10', amount: 20 }), 'kapalı oyunda süren tur kapanır');
-    await game({ id: 'yildiz', status: 'on', confirm: true });
+    await game({ id: 'yildiz', status: 'on' });
     await q("UPDATE game_sessions SET expires_at = now() - interval '1 minute' WHERE token_hash = $1", [crypto.createHash('sha256').update(token).digest('hex')]);
     await wrefused(wallet(P, secret, { action: 'debit', token, txId: 'd13', roundId: 'r13', amount: 10 }), 403, 'token_expired');
     await wrefused(wallet(P, secret, { action: 'authenticate', token }), 403, 'token_expired');
@@ -395,15 +439,16 @@ describe('API oyunları sunucuda', () => {
     token = tokenOf((await ok(launch(a.session, 'yildiz'))).url);
     await provider({ id: P, status: 'off' });
     await wrefused(wallet(P, secret, { action: 'debit', token, txId: 'd14', roundId: 'r14', amount: 10 }), 409, 'game_closed');
-    await provider({ id: P, status: 'on', confirm: true });
+    await provider({ id: P, status: 'on' });
     await wok(wallet(P, secret, { action: 'debit', token, txId: 'd16', roundId: 'r16', amount: 10 }));
-  });
-
-  test('sağlayıcıyı herkese açmak, açık şans oyunu varken iki kez onay ister', async () => {
-    await provider({ id: P, status: 'staff' });
-    const j = await refused(call('POST', '/api/admin/games/provider', { id: P, status: 'on' }, (await adminOf()).session), 409, /onay gerekli/);
-    assert.match(j.preview, /1 şans oyunu herkese açılır/);
-    await provider({ id: P, status: 'on', confirm: true });
+    // The games switched off: none listed or opened, no bet; a round in flight still settles.
+    await setLive({ games_on: 0 });
+    assert.deepEqual((await ok(call('GET', '/api/games', null, a.session))).games, []);
+    assert.equal((await call('GET', '/api/config'))[1].games, undefined);
+    await refused(launch(a.session, 'yildiz'), 409, /şu an kapalı/);
+    await wrefused(wallet(P, secret, { action: 'debit', token, txId: 'd17', roundId: 'r17', amount: 10 }), 409, 'game_closed');
+    await wok(wallet(P, secret, { action: 'credit', token, txId: 'c16', roundId: 'r16', amount: 0 }), 'kapalıyken süren tur kapanır');
+    await setLive({ games_on: 1 });
   });
 
   test('geri ödeme: tam geldiği yere (oyun jetonu, jeton partileri); tekrarı aynı cevap; kazançlı turda yok; önce gelirse işaret kalır', async () => {
@@ -539,7 +584,7 @@ describe('API oyunları sunucuda', () => {
       copy.games.apiGames.map((x) => [x.kind, x.txId, x.amount, x.gameCoins, x.coins, x.state]),
       [
         ['debit', 'dd1', 100, 0, 100, 'ok'],
-        ['credit', 'dc1', 40, 40, 0, 'ok'],
+        ['credit', 'dc1', 40, 0, 40, 'ok'],
       ],
     );
     assert.deepEqual(copy.games.apiLaunches.map((x) => [x.provider, x.game]), [[P, 'yildiz']]);
@@ -556,36 +601,12 @@ describe('API oyunları sunucuda', () => {
 
   // The provider 'bedava' of the two tests below: free at first, open to everyone, with a game of chance open to everyone.
   const setFree = async (body) => call('POST', '/api/admin/games/provider', { id: 'bedava', ...body }, (await adminOf()).session);
-  test('herkese açık sağlayıcıyı jetonla oynanır yapmak, açık şans oyunu varken iki kez onay ister', async () => {
-    const state = async () => {
-      const [p] = await q("SELECT money, status FROM game_providers WHERE id = 'bedava'");
-      const [n] = await q("SELECT count(*)::int AS n FROM audit_events WHERE action = 'games.provider.update' AND detail->>'provider' = 'bedava'");
-      return [p.money, p.status, n.n];
-    };
+  test('sağlayıcıyı jetonla oynanır yapmak ve herkese açmak ayrıca onay istemez', async () => {
     await provider({ id: 'bedava', name: 'Bedava Oyunlar', launchUrl: 'https://free.example.com/?t={token}', money: false, status: 'on' });
-    await game({ id: 'kart', provider: 'bedava', code: 'cards', name: 'Kart Oyunu', status: 'on', confirm: true });
-    // Taking coins from now on: the game of chance open to everyone is played with purchased coins.
-    const was = await state();
-    const j = await refused(setFree({ money: true }), 409, /onay gerekli/);
-    assert.equal(j.code, 'confirm_needed');
-    assert.match(j.preview, /Bedava Oyunlar jetonla oynanır olunca herkese açık 1 şans oyunu satın alınan jetonla oynanır/);
-    assert.deepEqual(await state(), was, 'onaysız hiçbir şey değişmez');
-    assert.equal((await ok(setFree({ money: true, confirm: true }))).provider.money, true);
+    await game({ id: 'kart', provider: 'bedava', code: 'cards', name: 'Kart Oyunu', status: 'on' });
+    assert.equal((await ok(setFree({ money: true }))).provider.money, true);
     const [audit] = await q("SELECT detail FROM audit_events WHERE action = 'games.provider.update' AND detail->>'provider' = 'bedava' ORDER BY id DESC LIMIT 1");
     assert.deepEqual([audit.detail.before.money, audit.detail.after.money, audit.detail.after.status], [false, true, 'on']);
-    // Already paid and open to everyone: another change asks nothing.
-    assert.equal((await ok(setFree({ name: 'Bedava Oyunları' }))).provider.name, 'Bedava Oyunları');
-    // Open to staff only: paid without a question; opening it to everyone then asks.
-    await ok(setFree({ status: 'off' }));
-    await ok(setFree({ money: false }));
-    await ok(setFree({ status: 'staff' }));
-    await ok(setFree({ money: true }));
-    assert.match((await refused(setFree({ status: 'on' }), 409, /onay gerekli/)).preview, /1 şans oyunu herkese açılır: satın alınan jetonla oynanır/);
-    // Free: opening it to everyone still asks, and says that no coin is taken.
-    await ok(setFree({ status: 'off' }));
-    await ok(setFree({ money: false }));
-    assert.match((await refused(setFree({ status: 'on' }), 409, /onay gerekli/)).preview, /1 şans oyunu herkese açılır: jetonsuz sağlayıcı, jeton düşmez/);
-    assert.equal((await ok(setFree({ money: true, status: 'on', confirm: true }))).provider.money, true);
   });
 
   test('jetonla oynanan sağlayıcı kapatılmadan ve süren turları kapanmadan jetonsuz yapılamaz (kazanç ve iade gelemezdi)', async () => {
@@ -604,7 +625,7 @@ describe('API oyunları sunucuda', () => {
     const money = async () => (await q("SELECT money FROM game_providers WHERE id = 'bedava'"))[0].money;
     // Still open (to everyone or to staff): a bet in flight would land on a free provider.
     for (const status of ['on', 'staff']) {
-      await ok(setFree({ status, confirm: true }));
+      await ok(setFree({ status }));
       await refused(setFree({ money: false }), 409, /önce durumunu Kapalı yapıp kaydedin/);
       await refused(setFree({ money: false, status: 'off' }), 409, /önce durumunu Kapalı yapıp kaydedin/);
     }
@@ -619,5 +640,159 @@ describe('API oyunları sunucuda', () => {
     assert.deepEqual([audit.detail.before.money, audit.detail.after.money, audit.detail.after.status], [true, false, 'off']);
     // Nothing moved from the refusals: the player's coins are what the bets and the rollback left.
     assert.equal((await me(e.session)).coins, 1_000 - 100 - 50 - 50);
+  });
+});
+
+describe('API oyunları: TingU', () => {
+  const T = 'tingu';
+  const KEY = 'K'.repeat(16) + 'k'.repeat(16);
+  const IP = '52.76.101.48';
+  const GAME_URL = 'https://h5-demo.tingu.net/zeus/index.html?user_id={player}&token={token}&merchant=similar&game_id={game}&language={lang}&show_share=false';
+  /** [status, json] of a TingU call, signed with `key` as TingU signs (or as `opts` changes it), from TingU's address. */
+  async function tingu(op, fields, { key = KEY, ts = Date.now(), sign = null, ip = IP } = {}) {
+    const f = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, String(v)]));
+    const r = await fetch(`${h.base}/api/games/wallet/${T}/${op}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-timestamp': String(ts), 'x-sign': sign ?? tinguSignOf(key, String(ts), f), ...(ip ? { 'x-forwarded-for': ip } : {}) },
+      body: new URLSearchParams(f).toString(),
+    });
+    return [r.status, await r.json()];
+  }
+  const tok = async (p, what = '') => {
+    const [st, j] = await p;
+    assert.deepEqual([st, j.code, j.message], [200, 200, 'success'], `${what} ${JSON.stringify(j)}`);
+    return j.data;
+  };
+  const tno = async (p, code, message) => {
+    const [st, j] = await p;
+    assert.deepEqual([st, j.code, j.message, j.data], [200, code, message, null], JSON.stringify(j));
+  };
+  let u;
+  let num;
+  let token;
+  const bal = (orderId, amount, roundId = '1', extra = {}) => ({ userId: num, gameId: '20004', roomId: '0', roundId, orderId, amount, ...extra });
+
+  test('yönetim: TingU sağlayıcısı, anahtarı TingU’nun (girilir, hiç söylenmez), IP listesi; oyun kendi adresiyle', async () => {
+    await setLive({ games_on: 1, games_min_wealth: 2 });
+    const s = (await adminOf()).session;
+    await refused(call('POST', '/api/admin/games/provider', { id: T, name: 'TingU', kind: 'tingu', launchUrl: 'https://h5-demo.tingu.net/?t={token}', secret: 'kısa' }, s), 400, /Anahtar 16–200/);
+    await refused(call('POST', '/api/admin/games/provider', { id: T, name: 'TingU', kind: 'tingu', launchUrl: 'https://h5-demo.tingu.net/?t={token}', ips: ['yok'] }, s), 400, /Geçersiz IP/);
+    const made = await provider({ id: T, name: 'TingU', kind: 'tingu', launchUrl: 'https://h5-demo.tingu.net/?t={token}', secret: KEY, ips: [IP, '52.76.7.87'], money: true, status: 'on' });
+    assert.deepEqual([made.created, made.secret, made.provider.kind, made.provider.ips], [true, undefined, 'tingu', [IP, '52.76.7.87']]);
+    await refused(call('POST', '/api/admin/games/provider', { id: T, kind: 'standard' }, s), 400, /türü değiştirilemez/);
+    await refused(call('POST', '/api/admin/games/provider/secret', { id: T }, s), 400, /anahtarı girin/);
+    const rot = await ok(call('POST', '/api/admin/games/provider/secret', { id: T, secret: KEY }, s));
+    assert.equal(rot.secret, undefined, 'girilen anahtar geri söylenmez');
+    const rows = await q("SELECT detail FROM audit_events WHERE action LIKE 'games.provider.%' AND detail->>'provider' = $1", [T]);
+    assert.ok(!JSON.stringify(rows).includes(KEY), 'anahtar denetim kaydında yok');
+    assert.ok(!JSON.stringify(await ok(call('GET', '/api/admin/games', null, s))).includes(KEY));
+    const g = await game({ id: 'zeus', provider: T, code: '20004', name: 'Zeus', category: 'slot', launchUrl: GAME_URL, status: 'on' });
+    assert.equal(g.game.launchUrl, GAME_URL);
+  });
+
+  test('açılış: oyunun kendi adresi; oyuncu 10 haneli bir sayı, her açılışta aynı, bizim kimliğimiz değil', async () => {
+    u = await player('Zeynep', 2_000);
+    const r = await ok(launch(u.session, 'zeus'));
+    const url = new URL(r.url);
+    assert.equal(url.origin + url.pathname, 'https://h5-demo.tingu.net/zeus/index.html');
+    const p = Object.fromEntries(url.searchParams);
+    assert.deepEqual([p.merchant, p.game_id, p.language, p.show_share], ['similar', '20004', 'tr', 'false']);
+    assert.match(p.user_id, /^\d{10}$/);
+    num = p.user_id;
+    token = p.token;
+    assert.equal(new URL((await ok(launch(u.session, 'zeus'))).url).searchParams.get('user_id'), num, 'aynı sayı');
+    assert.ok(!r.url.includes(u.user.id));
+    const [{ n }] = await q('SELECT count(*)::int AS n FROM game_players WHERE user_id = $1', [u.user.id]);
+    assert.equal(n, 1);
+  });
+
+  test('userinfo: imza, zaman ve adres denetlenir; sayı, maskeli ad, genel avatar, bakiye', async () => {
+    const f = { userId: num, gameId: '20004', token, extra: '' };
+    assert.deepEqual(await tok(tingu('userinfo', f)), { id: Number(num), nickname: 'Zey**', avatar: '', balance: 2_000 });
+    await tno(tingu('userinfo', f, { key: 'x'.repeat(32) }), 401, 'bad_signature');
+    await tno(tingu('userinfo', f, { ts: Date.now() - 301_000 }), 401, 'bad_timestamp');
+    await tno(tingu('userinfo', f, { ip: '1.2.3.4' }), 401, 'bad_signature');
+    await tno(tingu('userinfo', f, { ip: null }), 401, 'bad_signature');
+    await tno(tingu('userinfo', { ...f, userId: '1000000001' }), 402, 'token_invalid');
+    await tno(tingu('userinfo', { ...f, gameId: '20001' }), 402, 'token_invalid');
+    await tno(tingu('userinfo', { ...f, token: 'z'.repeat(43) }), 402, 'token_invalid');
+    await tno(tingu('userinfo', { userId: num, gameId: '20004' }), 400, 'bad_request');
+    // Our own wallet's address takes nothing from a TingU provider, nor TingU's from ours; TingU's barrage is not here.
+    await wrefused(wallet(T, KEY, { action: 'balance', token }), 404, 'unknown_provider');
+    assert.equal((await fetch(`${h.base}/api/games/wallet/acme/userinfo`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${h.base}/api/games/wallet/${T}/barrage`, { method: 'POST' })).status, 404);
+  });
+
+  test('balance: eksi tutar harcama, artı tutar normal jeton kazanç; aynı orderId bir kez; yetmezse 403', async () => {
+    const a1 = await tok(tingu('balance', bal('o-1', '-300')));
+    assert.deepEqual([a1.balance, a1.orderId], [1_700, 'o-1']);
+    assert.ok(a1.incrId > 0);
+    const again = await tok(tingu('balance', bal('o-1', '-300')));
+    assert.equal(again.balance, 1_700, 'tekrarı bir kez düşer');
+    assert.ok(again.incrId > a1.incrId, 'incrId hep büyür');
+    await tno(tingu('balance', bal('o-1', '-301')), 400, 'tx_conflict');
+    const w = await tok(tingu('balance', bal('o-2', '900.00')));
+    assert.equal(w.balance, 2_600);
+    const [lot] = await q("SELECT channel FROM coin_lots WHERE user_id = $1 AND ref = 'gp:tingu:o-2'", [u.user.id]);
+    assert.equal(lot.channel, 'oyun');
+    assert.equal((await me(u.session)).coins, 2_600);
+    // The win of a round with no bet here, the cap, the funds.
+    await tno(tingu('balance', bal('o-3', '10', '99')), 400, 'round_not_found');
+    await tno(tingu('balance', bal('o-4', '-9000', '2')), 403, 'insufficient_funds');
+    await tno(tingu('balance', bal('o-5', '-1.5', '2')), 400, 'bad_request');
+    // A room's round is its own: round 1 of room 5 is not round 1 of room 0.
+    await tno(tingu('balance', bal('o-6', '10', '1', { roomId: '5' })), 400, 'round_not_found');
+    // A player number nobody has, or a game they never opened.
+    await tno(tingu('balance', { ...bal('o-7', '-1'), userId: '1000000001' }), 402, 'token_invalid');
+    await tno(tingu('balance', { ...bal('o-8', '-1'), gameId: '20001' }), 402, 'token_invalid');
+    // Spent coins count for Cömertlik: 1000 in the shop and 300 here, all purchased.
+    assert.equal((await me(u.session)).wealthXp, 1_300);
+  });
+
+  test('reimburse: harcama geri verilir (bir kez); kazanç ya da bilinmeyen kayıp: kural', async () => {
+    await tok(tingu('balance', bal('r-1', '-200', '10')));
+    let coins = (await me(u.session)).coins;
+    await tok(tingu('reimburse', bal('r-1', '200', '10')), 'harcama iadesi');
+    assert.equal((await me(u.session)).coins, coins + 200);
+    await tok(tingu('reimburse', bal('r-1', '200', '10')), 'ikincisi bir şey yapmaz');
+    assert.equal((await me(u.session)).coins, coins + 200);
+    assert.equal((await me(u.session)).wealthXp, 1_300, 'geri verilen harcama Cömertlik’ten düşer');
+    // A win that arrived: nothing to do.
+    coins = (await me(u.session)).coins;
+    await tok(tingu('reimburse', bal('o-2', '900', '1')));
+    assert.equal((await me(u.session)).coins, coins);
+    // Never seen, with a bet standing in its round: a win that never arrived, paid now (normal coins, under the cap).
+    await tok(tingu('balance', bal('r-2', '-100', '11')));
+    coins = (await me(u.session)).coins;
+    await tok(tingu('reimburse', bal('r-3', '150', '11')));
+    assert.equal((await me(u.session)).coins, coins + 150);
+    const [row] = await q("SELECT kind, amount FROM game_wallet_tx WHERE provider = $1 AND tx_id = 'r-3'", [T]);
+    assert.deepEqual([row.kind, Number(row.amount)], ['credit', 150]);
+    // Never seen, no bet in its round: a bet that timed out before it came. Marked; the late copy is refused.
+    coins = (await me(u.session)).coins;
+    await tok(tingu('reimburse', bal('r-4', '50', '12')));
+    await tno(tingu('balance', bal('r-4', '-50', '12')), 400, 'tx_rolled_back');
+    assert.equal((await me(u.session)).coins, coins, 'hiçbir şey kımıldamadı');
+    assert.deepEqual(await checkMoney(h.sql, { only: ['games'] }), []);
+  });
+
+  test('kapalıyken yeni harcama yok, süren tur kapanır; süresi dolan açılışta da kazanç gelir', async () => {
+    await tok(tingu('balance', bal('k-1', '-100', '20')));
+    await setLive({ games_on: 0 });
+    await tno(tingu('balance', bal('k-2', '-100', '21')), 400, 'game_closed');
+    await tno(tingu('userinfo', { userId: num, gameId: '20004', token, extra: '' }), 400, 'game_closed');
+    await tok(tingu('balance', bal('k-3', '120', '20')), 'kapalıyken süren tur');
+    await setLive({ games_on: 1 });
+    await q("UPDATE game_sessions SET expires_at = now() - interval '1 minute' WHERE user_id = $1", [u.user.id]);
+    await tno(tingu('balance', bal('k-4', '-100', '22')), 402, 'token_expired');
+    await tno(tingu('userinfo', { userId: num, gameId: '20004', token, extra: '' }), 402, 'token_expired');
+  });
+
+  test('hesap silinince oyuncu sayısı da gider; verilerimin kopyasında sayı var', async () => {
+    const copy = await ok(call('GET', '/api/me/export', null, u.session));
+    assert.deepEqual(copy.games.apiPlayerNumbers.map((x) => [x.provider, x.number]), [[T, num]]);
+    await ok(call('DELETE', '/api/me', null, u.session), 'hesap silme');
+    assert.equal((await q('SELECT count(*)::int AS n FROM game_players WHERE user_id = $1', [u.user.id]))[0].n, 0);
+    await tno(tingu('balance', bal('z-1', '10', '20')), 402, 'token_invalid');
   });
 });

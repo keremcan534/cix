@@ -6,14 +6,14 @@ import { topPoints, withOffsets } from './levels.mjs';
 import { TEST_ADMIN, withTopFor } from './test-admin.mjs';
 
 /**
- * Spending that counts for Cömertlik (ledger alias `l`): coins spent, not an API game's stake (ref gp:…, made by the
- * server), not a row marked uncounted (spends of features retired on 30 Nov 2026, migration 183), not coins handed on,
+ * Spending that counts for Cömertlik (ledger alias `l`): coins spent (an API game's too since 12 Dec 2026, owners), not
+ * a row marked uncounted (spends of features retired on 30 Nov 2026, migration 183), not coins handed on,
  * not a Jeton Noktası selling coins on (management's loads from its own Jeton Noktası included), not coins taken back
  * for a refund, nor a wrong load or wholesale staff took back (jeton.mjs, refs jeton-geri:… and jeton-toptan-geri:…:
  * the coins go back where they came from, nobody spent them). levels-admin.mjs reads the same rows to see who has
  * been inactive.
  */
-export const COUNTED_SPEND = `l.currency = 'coin' AND l.amount < 0 AND l.ref NOT LIKE 'gp:%' AND NOT coalesce(l.detail ? 'uncounted', false)
+export const COUNTED_SPEND = `l.currency = 'coin' AND l.amount < 0 AND NOT coalesce(l.detail ? 'uncounted', false)
         AND l.ref NOT LIKE 'jeton-geri:%' AND l.ref NOT LIKE 'jeton-toptan-geri:%'
         AND l.reason !~* '(transfer|jeton gönder)' AND l.reason !~ '^(Jeton Noktası satışı|Yönetim jeton yüklemesi|İade:)'`;
 
@@ -21,7 +21,8 @@ export const COUNTED_SPEND = `l.currency = 'coin' AND l.amount < 0 AND l.ref NOT
  * Coins that came back to whoever spent them (ledger alias `l`): a bond request withdrawn, refused, run out or closed
  * (bonds.mjs refund, bond:…:iade), a paid message not answered in time (message-holds.mjs giveBack, msg:…:iade), and the
  * unused part of an item, a seat color or a room background the panel deleted (economy.mjs refundSpend itemdel:… and
- * seatdel:…, room-bgs.mjs roombg:…:iade). Their spend counted when it was made; what came back is taken off again, so
+ * seatdel:…, room-bgs.mjs roombg:…:iade), and an API game's stake its provider gave back (game-providers.mjs coinsBack:
+ * gp:…, detail.stake; a win, gp:… too, has none). Their spend counted when it was made; what came back is taken off again, so
  * the same coins proposed and withdrawn over and over never climb a level. Server refs (':'), which no request's ref
  * may have (core.mjs REF). Bonds before 15 Nov 2026 gave back under `bond-<id>-iade` (bonds.mjs refund, money-check.mjs
  * bonds), still in the ledger: matched exactly, digits only. A request's ref may take that shape (a purchase, a test
@@ -29,6 +30,7 @@ export const COUNTED_SPEND = `l.currency = 'coin' AND l.amount < 0 AND l.ref NOT
  */
 const COUNTED_RETURN = `l.currency = 'coin' AND l.amount > 0
         AND (l.ref LIKE 'bond:%:iade' OR l.ref LIKE 'msg:%:iade' OR l.ref LIKE 'itemdel:%' OR l.ref LIKE 'seatdel:%' OR l.ref LIKE 'roombg:%:iade'
+             OR (l.ref LIKE 'gp:%' AND l.detail ? 'stake')
              OR l.ref ~ '^bond-[0-9]+-iade$')`;
 
 /** Yankı's rows (ledger alias `l`): diamonds someone else gave in a gift, or a refund taking such diamonds back. */

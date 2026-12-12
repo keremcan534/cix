@@ -199,8 +199,11 @@ export function eventsOf(r) {
     // Davet ödülü, a normal coin since 12 Dec 2026 (referrals.mjs): the same grant as when it was a reward coin.
     if (r.channel === 'davet') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'davet_odulu' }];
     if (r.channel === 'odul') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: rewardOf(r.reason) }];
-    // An API game's bet given back by its provider (game-providers.mjs rollback; a gp:… ref, and wins pay game coins
-    // only, so no other coin credit has one): the coins come back. original_key: the stake's coin_spend (its row,
+    // An API game's win, a normal coin since 12 Dec 2026 (game-providers.mjs credit, channel 'oyun'): coins the game
+    // paid out, a grant like the other coins nobody bought.
+    if (r.channel === 'oyun') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'oyun_kazanci' }];
+    // An API game's bet given back by its provider (game-providers.mjs rollback; a gp:… ref, and a win is channel
+    // 'oyun', above, so no other coin credit has one): the coins come back. original_key: the stake's coin_spend (its row,
     // detail.stake, joined in ROWS as stake_id), so the panel nets it out of the game's revenue. A rollback written
     // before detail.stake goes as it always did.
     if (r.ref.startsWith('gp:'))

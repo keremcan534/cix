@@ -157,7 +157,7 @@ export const MONEY_CHECKS = {
              AND ((CASE WHEN t.kind = 'debit' THEN -t.game_leg ELSE t.game_leg END) <> coalesce(g.amount, 0)
                   OR (CASE WHEN t.kind = 'debit' THEN -t.coin_leg ELSE t.coin_leg END) <> coalesce(c.amount, 0)
                   OR t.game_leg + t.coin_leg <> t.amount
-                  OR (t.kind = 'credit' AND t.coin_leg <> 0)
+                  OR (t.kind = 'credit' AND t.coin_leg <> 0 AND t.game_leg <> 0)
                   OR (t.kind = 'rollback' AND t.amount > 0 AND NOT EXISTS (SELECT 1 FROM game_wallet_tx d WHERE d.provider = t.provider AND d.tx_id = t.ref_tx
                        AND d.kind = 'debit' AND d.state = 'rolled_back' AND d.user_id = t.user_id AND t.game_leg = d.game_leg AND t.coin_leg <= d.coin_leg))
                   OR (t.kind = 'debit' AND t.state = 'rolled_back' AND NOT EXISTS (SELECT 1 FROM game_wallet_tx r WHERE r.provider = t.provider AND r.ref_tx = t.tx_id AND r.kind = 'rollback')))`,

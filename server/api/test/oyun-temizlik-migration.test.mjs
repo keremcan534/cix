@@ -173,10 +173,9 @@ describe('Göç 183: emekli oyunlar veritabanından çıkar', () => {
   });
 
   test('Cömertlik puanı aynı kalır: oyun bahsi ve çanta sayılmaz, emekli paketin hediyesi sayılır', async () => {
-    assert.deepEqual(
-      { player: await wealth(ids.player, COUNTED_SPEND), pilot: await wealth(ids.pilot, COUNTED_SPEND), sender: await wealth(ids.sender, COUNTED_SPEND) },
-      ids.before,
-    );
+    // An API game's stake counts from 12 Dec 2026 (owners; no provider was ever on before): the rule of 183's day.
+    const rule = `${COUNTED_SPEND} AND l.ref NOT LIKE 'gp:%'`;
+    assert.deepEqual({ player: await wealth(ids.player, rule), pilot: await wealth(ids.pilot, rule), sender: await wealth(ids.sender, rule) }, ids.before);
     assert.equal(ids.before.player, 300 + 200 + 100);
   });
 
