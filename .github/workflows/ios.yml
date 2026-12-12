@@ -61,7 +61,9 @@ jobs:
           set -o pipefail
           xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -200
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
+            || { grep -inE "error|fatal|\[ExpoModulesJSI\]|ARCHIVE FAILED|Command PhaseScriptExecution failed" "$RUNNER_TEMP/xcodebuild.log" | grep -v "^[0-9]*:note:" | head -120; tail -30 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          tail -40 "$RUNNER_TEMP/xcodebuild.log"
       - name: Unsigned IPA
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
