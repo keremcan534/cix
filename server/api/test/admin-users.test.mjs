@@ -59,4 +59,27 @@ describe('Kullanıcılar', () => {
     const log = await h.sql.query("SELECT count(*) AS n FROM sanction_audit_logs WHERE action = 'account_delete'");
     assert.equal(Number(log.rows[0].n), 3);
   });
+
+  test('a woman account shows which account on the same phone holds its streamer place', async () => {
+    const owner = await h.signUp('Sahip 2');
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [owner.user.id]);
+    const first = await h.signUp('İlk Kadın');
+    const second = await h.signUp('İkinci Kadın');
+    const man = await h.signUp('Erkek Kişi');
+    await h.sql.query("UPDATE users SET gender = 'Kadın' WHERE id = ANY($1::uuid[])", [[first.user.id, second.user.id]]);
+    await h.sql.query("UPDATE users SET gender = 'Erkek' WHERE id = $1", [man.user.id]);
+    await h.sql.query("UPDATE users SET created_at = now() - interval '1 hour' WHERE id = $1", [first.user.id]);
+    const [d] = (await h.sql.query("INSERT INTO device_registry (platform, install_hash) VALUES ('android', 'same-phone-1') RETURNING id")).rows;
+    for (const u of [first, second, man]) await h.sql.query('INSERT INTO device_accounts (device_id, user_id) VALUES ($1, $2)', [d.id, u.user.id]);
+    const [, j] = await call('GET', '/api/admin/users', null, owner.session);
+    const by = (u) => j.users.find((x) => x.id === u.user.id);
+    const firstNo = (await h.sql.query('SELECT public_no FROM users WHERE id = $1', [first.user.id])).rows[0].public_no;
+    // The older woman account holds the phone; the newer one can't stream and names her; a man has no such line.
+    assert.equal(by(first).woman, true);
+    assert.equal(by(first).phoneHolder, null);
+    assert.equal(by(second).woman, true);
+    assert.equal(by(second).phoneHolder, String(firstNo));
+    assert.equal(by(man).woman, false);
+    assert.equal(by(man).phoneHolder, null);
+  });
 });
