@@ -50,6 +50,7 @@ const CATEGORY: Record<string, { icon: keyof typeof Ionicons.glyphMap; color: st
   streamer_rights: { icon: 'shield-checkmark', color: '#0F766E', label: 'Yayıncılık hakkı' },
   // Every new withdrawal request, to its owner (server/api/withdraw.mjs): a security notice.
   withdrawal: { icon: 'cash', color: '#15803D', label: 'Para çekme' },
+  coins_bank: { icon: 'wallet', color: '#B45309', label: 'Coins Bank jeton yüklemesi' },
   // Doğum günü (server/api/birthday.mjs): the celebration, drawn on its card (BIRTHDAY_CARD).
   birthday: { icon: 'gift', color: '#DB2777', label: 'Doğum günü' },
 };
