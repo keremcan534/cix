@@ -43,6 +43,7 @@ import { assertCashOut } from './streamer-rule.mjs';
 import { hundredths } from './money-math.mjs';
 import { assertCashOutLimits, assertPayoutsOpen, notifyAdmins, reviewOf, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
+import { systemNotice } from './system-notices.mjs';
 
 /** One admin notice per seller an hour for a refused sale (a person retrying doesn't flood the admins). */
 const refusedSaleNotice = new Map();
@@ -362,6 +363,16 @@ export const jetonRoutes = {
       // VIP points (owners, 24 Nov 2026): coins bought at a Jeton Noktası count as a store purchase does.
       await addVipPoints(c, to, coins, 'jeton_noktasi', b.ref);
     });
+    // The buyer reads it in Mesajlar › SimilarClub Sistem, with a push (owners, 12 Dec 2026: "hesabınıza x miktar
+    // y coins bank tarafından yüklenmiştir"). Once per transfer: a repeated request writes nothing again.
+    if (!out.replay) {
+      const transfer = await findTransfer(u.id, b.ref);
+      if (transfer?.id) {
+        const n = coins.toLocaleString('tr-TR');
+        await systemNotice({ target: to, category: 'coins_bank', ref: `coins_bank:${transfer.id}`, title: '🪙 Hesabına jeton yüklendi', body: `Hesabınıza ${n} jeton ${u.name} Coins Bank tarafından yüklenmiştir.`, data: { coins, transfer: transfer.id }, link: '/cuzdan' });
+      }
+      return { ...out, transfer };
+    }
     return { ...out, transfer: await findTransfer(u.id, b.ref) };
   },
 

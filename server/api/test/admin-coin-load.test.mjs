@@ -225,6 +225,10 @@ describe('Yönetim jeton yüklemesi', () => {
     await ok(call('POST', '/api/jeton/transfer', { to: bought.user.id, coins: 62_500, ref: rnd(8) }, bank.session), 'bayi satışı');
     assert.equal(await svip(bought), 62_500, 'Jeton Noktası satışı: VIP 2 (62.500)');
     assert.equal(await svip(bank), 0, 'satan bayi puan almaz');
+    // The buyer reads it in Mesajlar › SimilarClub Sistem (system-notices.mjs), once per transfer.
+    const msg = (await q("SELECT title, body FROM team_notices WHERE target = $1 AND category = 'coins_bank'", [bought.user.id])).rows;
+    assert.equal(msg.length, 1);
+    assert.match(msg[0].body, /^Hesabınıza 62\.500 jeton .+ Coins Bank tarafından yüklenmiştir\.$/);
   });
 
   test('yalnız yönetici; geçersiz tutar, stoğu yetmeyen banka ve banka olmayan hesap reddedilir', async () => {

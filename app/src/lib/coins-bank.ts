@@ -96,8 +96,8 @@ export function bankSaleError({ to, coins, stock, paymentRef }: { to: string | n
   if (!Number.isSafeInteger(coins) || coins <= 0) return 'Geçerli bir jeton miktarı gir.';
   if (coins > BANK_SALE_MAX) return `Tek aktarımda en çok ${tr(BANK_SALE_MAX)} jeton gönderilebilir.`;
   if (coins > stock) return `Stokta ${tr(stock)} jeton var.`;
+  // The receipt number is optional (owners, 12 Dec 2026: "dekont numarasını zorunlu yapmayalım"); the server never asked for it.
   const ref = paymentRef.trim();
-  if (!ref) return 'Ödemenin dekont veya havale numarasını yaz.';
   if (ref.length > 100) return 'Dekont numarası en çok 100 karakter olabilir.';
   return null;
 }

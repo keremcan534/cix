@@ -228,7 +228,7 @@ function BankSale({ stock, buyers }: { stock: number; buyers: JetonBuyer[] }) {
     if (busy || blockedFeature('jeton')) return;
     if (error) return showAlert('Gönderilemez', error);
     if (!to) return;
-    showAlert('Jeton gönderilsin mi?', `${fmt(n)} jeton stoğundan ${to.name}${to.publicNo ? ` (ID ${spacedNo(to.publicNo)})` : ''} hesabına geçer. Dekont: ${receipt.trim()}. Bu işlem geri alınamaz.`, [
+    showAlert('Jeton gönderilsin mi?', `${fmt(n)} jeton stoğundan ${to.name}${to.publicNo ? ` (ID ${spacedNo(to.publicNo)})` : ''} hesabına geçer.${receipt.trim() ? ` Dekont: ${receipt.trim()}.` : ''} Bu işlem geri alınamaz.`, [
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Gönder',
@@ -262,7 +262,7 @@ function BankSale({ stock, buyers }: { stock: number; buyers: JetonBuyer[] }) {
         ))}
       </View>
       <TextInput value={amount} onChangeText={(t) => setAmount(digits(t))} keyboardType="number-pad" placeholder="Jeton miktarı" placeholderTextColor={colors.textDim} style={styles.input} />
-      <TextInput value={receipt} onChangeText={setReceipt} maxLength={100} autoCapitalize="characters" autoCorrect={false} placeholder="Dekont veya havale numarası" placeholderTextColor={colors.textDim} style={styles.input} />
+      <TextInput value={receipt} onChangeText={setReceipt} maxLength={100} autoCapitalize="characters" autoCorrect={false} placeholder="Dekont veya havale numarası (isteğe bağlı)" placeholderTextColor={colors.textDim} style={styles.input} />
       <TextInput value={note} onChangeText={setNote} maxLength={200} placeholder="Alıcıya not (isteğe bağlı)" placeholderTextColor={colors.textDim} style={styles.input} />
       {n > 0 && !!error && <Text style={[styles.dim, { color: colors.red }]}>{error}</Text>}
       <Button title={busy ? 'Gönderiliyor…' : 'Jeton gönder'} icon="send" onPress={send} disabled={busy || !!error} />
