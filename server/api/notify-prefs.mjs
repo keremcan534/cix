@@ -45,6 +45,7 @@ export const PUSH_CATEGORY = Object.freeze({
   // Never muted nor snoozed.
   call: 'required',
   withdrawal: 'required',
+  coins_bank: 'required', // coins a Coins Bank loaded (money)
   invite: 'required', // a referral reward credited (money)
   rocket: 'required', // a room rocket prize credited (money)
   support: 'required',

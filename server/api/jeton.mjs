@@ -40,6 +40,7 @@ import { reverseGiftXp } from './relationship-xp.mjs';
 import { refundItems } from './economy.mjs';
 import { HELD_EARNERS, voidRefundedHolds, withdrawLoadHolds } from './message-holds.mjs';
 import { assertCashOut } from './streamer-rule.mjs';
+import { notify } from './push.mjs';
 import { refundHostBonuses } from './host-bonus.mjs';
 
 const TRANSFER_MAX = 100_000_000;
@@ -355,6 +356,9 @@ export const jetonRoutes = {
       // VIP points (owners, 24 Nov 2026): coins bought at a Jeton Noktası count as a store purchase does.
       await addVipPoints(c, to, coins, 'jeton_noktasi', b.ref);
     });
+    // The buyer hears of it (owners, 12 Dec 2026: "kullanıcıya hiçbir bildirim gitmiyor"): a push, and the open app's
+    // live line, which puts it in Bildirimler. Money: never muted (notify-prefs.mjs). Not again for a repeated request.
+    if (!out.replay) notify([to], { title: 'Jeton yüklendi', body: `${u.name} hesabından ${coins.toLocaleString('tr-TR')} jeton cüzdanına eklendi.`, data: { type: 'coins_bank', coins } });
     return { ...out, transfer: await findTransfer(u.id, b.ref) };
   },
 

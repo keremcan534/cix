@@ -25,6 +25,8 @@ export function pushTarget(data: Record<string, unknown> | undefined): Href | nu
     case 'family_chat':
       return '/kabile/sohbet';
     case 'withdrawal':
+    // Coins a Coins Bank loaded (server/api/jeton.mjs): the wallet.
+    case 'coins_bank':
       return '/cuzdan';
     // An invite reward paid (server/api/referrals.mjs): Arkadaşını Getir.
     case 'invite':
