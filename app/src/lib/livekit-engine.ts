@@ -295,6 +295,12 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
         else lastLevel.delete(uid);
       }
     });
+    // Someone who left on purpose (the voice server says so) walked out, even when their "bye" never got out before
+    // their connection closed: their "odadan ayrıldı" now, not RETURN_MS later as for a dropped connection
+    // (lib/room-entrance). Before the people's next list (snapshotSoon), so that list writes it.
+    r.on(RoomEvent.ParticipantDisconnected, (p, reason?: DisconnectReason) => {
+      if (room === r && s.roomId && reason === DisconnectReason.CLIENT_INITIATED) reportSignal(s.roomId, p.identity, { t: 'bye' });
+    });
     r.on(RoomEvent.Reconnecting, () => tell(r, { type: 'lost' }));
     r.on(RoomEvent.ParticipantAttributesChanged, (changed, participant) => {
       if (participant !== r.localParticipant) return;

@@ -31,3 +31,26 @@ describe('yayın sunucusu: yöneticiye hiçbir şey verilmez', () => {
     assert.equal(lots.length, 0, 'yöneticiye hiçbir para kaydı yazılmaz');
   });
 });
+
+// Test hesapları (Canlı ayarlar › test_ids, owners 12 Dec 2026): on the launch server too, a listed app ID reads its
+// Cömertlik and Yankı at the top level; nothing else is given, and anyone not listed stays as they are.
+describe('Test hesapları: listedeki ID seviye kilitlerini açık görür', () => {
+  test('listedeki hesap en üst seviyede, jetonu ve SVIP’i aynı; listede olmayan ve liste boşalınca eski hâli', async () => {
+    const tester = await h.account('Testçi');
+    const other = await h.account('Sıradan');
+    const no = String((await h.sql.query('SELECT public_no FROM users WHERE id = $1', [tester.user.id])).rows[0].public_no);
+    const setIds = (v) => h.setLive({ test_ids: v });
+    const me = async (a) => (await ok(h.call('GET', '/api/me', null, a.session))).user;
+
+    await setIds(no);
+    const u = await me(tester);
+    assert.ok(u.wealthXp >= 20_333, `Cömertlik en üstte (${u.wealthXp})`);
+    assert.ok(u.charmXp > 0, 'Yankı en üstte');
+    assert.equal(u.coins, 0, 'jeton verilmez');
+    assert.equal(u.svipXp ?? 0, 0, 'VIP verilmez');
+    assert.equal((await me(other)).wealthXp ?? 0, 0, 'listede olmayan değişmez');
+
+    await setIds('');
+    assert.equal((await me(tester)).wealthXp ?? 0, 0, 'liste boşalınca eski seviyesi');
+  });
+});

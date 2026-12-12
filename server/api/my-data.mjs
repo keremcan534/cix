@@ -71,7 +71,7 @@ export async function exportOf(c, uid) {
     phone: u.phone ?? null,
     role: u.role,
     createdAt: u.created_at,
-    balances: { coins: num(u.coins), diamonds: num(u.diamonds), ...(num(u.game_coins) ? { gameCoins: num(u.game_coins) } : {}) },
+    balances: { coins: num(u.coins), diamonds: num(u.diamonds), ...(num(u.game_coins) ? { gameCoins: num(u.game_coins) } : {}), ...(num(u.game_cents) ? { gameCents: num(u.game_cents) } : {}) },
     svipXp: num(u.svip_xp),
     roomXp: num(u.room_xp),
     bondsHidden: u.bonds_hidden ?? false,

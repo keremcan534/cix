@@ -102,12 +102,12 @@ describe('nothing saved', () => {
     assert.deepEqual(
       j.settings.map((x) => x.key),
       [
-        ...['features_off', 'room_rules_notice', 'notice', 'campaign', 'gifts_hidden', 'shop_hidden', 'packs_hidden', 'pack_setup', 'exchange_usd_try', 'coin_value_tl', 'jeton_wholesale_tl', 'host_weekly_bonus', 'diamonds_per_usd', 'payout_usd_try', 'withdraw_max_diamonds', 'withdraw_weekly_diamonds', 'otp_global_per_hour', 'min_version'],
+        ...['features_off', 'test_ids', 'room_rules_notice', 'notice', 'campaign', 'gifts_hidden', 'shop_hidden', 'packs_hidden', 'pack_setup', 'exchange_usd_try', 'coin_value_tl', 'jeton_wholesale_tl', 'host_weekly_bonus', 'diamonds_per_usd', 'payout_usd_try', 'withdraw_max_diamonds', 'withdraw_weekly_diamonds', 'otp_global_per_hour', 'min_version'],
         ...['dm_price', 'dm_photo_price', 'call_voice_price', 'call_video_price', 'call_free', 'call_free_seconds', 'call_plain_voice_price', 'call_plain_video_price', 'match_voice_price', 'match_video_price', 'call_charge_after_seconds', 'call_earn_after_seconds', 'match_free', 'match_free_seconds', 'greet_daily_women', 'featured_msg_points', 'featured_voice_points', 'featured_video_points', 'featured_gift_coins', 'heart_voice_level', 'heart_video_level'],
         ...['heart_msg_points', 'heart_msg_daily', 'heart_grace_days', 'heart_half_days'],
         'backpack_call_task',
         ...['rewards_off', 'welcome_coins', 'invite_coins', 'invite_daily_cap'],
-        ...['games_on', 'games_min_wealth', 'provider_max_bet', 'provider_max_win_x'],
+        ...['games_on', 'games_min_wealth', 'provider_min_bet', 'provider_max_bet', 'provider_max_win_x'],
         ...['room_decor_off', 'room_bg_custom_price', 'room_bg_custom_days'],
         ...['room_open_min_wealth', 'room_staff_away_minutes', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'room_video_on', 'dj_live_per_room', 'family_found_price', 'family_cashout_members', 'family_rejoin_days', 'family_found_min_level', 'family_found_min_days', 'family_rejoin_hours', 'family_requests_max', 'family_quota_deputy', 'family_quota_manager', 'family_quota_senior', 'family_transfer_hours', 'family_disband_hours', 'family_pins_max', 'family_voice_seconds', 'family_mute_max_hours', 'family_link_days', 'family_perm_profile', 'family_perm_announce', 'family_perm_members', 'family_perm_link', 'family_perm_ranks', 'family_perm_kick', 'family_perm_log', 'family_perm_chat', 'family_perm_rooms', 'family_perm_challenge', 'family_perm_treasury', 'private_album_price', 'verify_payout_required', 'withdraw_two_person', 'verify_monthly_usd', 'vip_extend_price', 'vip_extend_days', 'vip_extend_offer_days'],
         ...['bond_max_cift', 'bond_max_kin', 'bond_max_kanka', 'bond_pending_max', 'bond_answer_days', 'bond_cooldown_days', 'bond_talk_daily', 'bond_drop_pct', 'bond_drop_flat', 'bond_idle_end_days', 'bond_idle_warn_days'],

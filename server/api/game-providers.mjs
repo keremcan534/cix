@@ -50,6 +50,7 @@ import {
   SESSION_HOURS,
   STATUSES,
   TINGU_OPS,
+  centsBalance,
   formOf,
   iconError,
   launchUrlError,
@@ -86,6 +87,8 @@ export function maskName(name) {
 }
 const DAY_START = `(date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')`;
 const fmt = (n) => Number(n).toLocaleString('tr-TR');
+/** Hundredths of a coin as people read them: 1250 → "12,5", 37 → "0,37". */
+const fmtCents = (c) => (c / 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
 const num = (x) => Number(x ?? 0);
 
 // --- Games as the app lists them ---------------------------------------------------------------------------------
@@ -100,8 +103,13 @@ const playable = (g, user) => openFor(g.status, user) && openFor(g.provider_stat
 async function agencyOwner(uid) {
   return (await db.query("SELECT 1 FROM agencies WHERE owner_id = $1 AND status = 'approved' LIMIT 1", [uid])).rowCount > 0;
 }
-/** The Cömertlik level `uid` has for the games' gate: past it for an approved agency's owner. */
-const gateLevel = async (uid) => ((await agencyOwner(uid)) ? Infinity : wealthLevel(await wealthPoints(db, uid)));
+/**
+ * The Cömertlik level `user` has for the games' gate. Past it, whatever their level, only these (owners, 12 Dec 2026:
+ * "yöneticiler, coins banklar ve yalnızca ajans sahipleri, başka kimse değil"): admins, Coins Bank accounts and an
+ * approved agency's owner. A moderator, a streamer or anyone else needs the level.
+ */
+const gateLevel = async (user) =>
+  user.role === 'admin' || user.role === 'coins_bank' || (await agencyOwner(user.id)) ? Infinity : wealthLevel(await wealthPoints(db, user.id));
 
 /** The Cömertlik level every game needs (Canlı ayarlar › API oyunları games_min_wealth), 0 for none. */
 const needLevel = () => Number(live().gamesMinWealth ?? 0);
@@ -113,7 +121,15 @@ function prune() {
   pruned = Date.now();
   const log = (e) => console.error('game providers prune', String(e?.message ?? e).slice(0, 200));
   db.query('DELETE FROM game_sessions WHERE token_hash IN (SELECT token_hash FROM game_sessions WHERE expires_at < now() - make_interval(days => $1) LIMIT 5000)', [SESSION_KEEP_DAYS]).catch(log);
-  db.query('DELETE FROM game_wallet_tx WHERE (provider, tx_id) IN (SELECT provider, tx_id FROM game_wallet_tx WHERE created_at < now() - make_interval(days => $1) LIMIT 5000)', [TX_DAYS]).catch(log);
+  // What the rows going did to an account's game_cents moves to its game_cents_base in the same statement (money-check.mjs
+  // gamecents adds the two).
+  db.query(
+    `WITH gone AS (DELETE FROM game_wallet_tx WHERE (provider, tx_id) IN (SELECT provider, tx_id FROM game_wallet_tx WHERE created_at < now() - make_interval(days => $1) LIMIT 5000)
+                   RETURNING user_id, cent_leg)
+     UPDATE users u SET game_cents_base = u.game_cents_base + g.legs
+       FROM (SELECT user_id, sum(cent_leg)::int AS legs FROM gone WHERE cent_leg <> 0 GROUP BY user_id) g WHERE u.id = g.user_id`,
+    [TX_DAYS],
+  ).catch(log);
 }
 
 // --- The provider's wallet calls ---------------------------------------------------------------------------------
@@ -145,15 +161,16 @@ function replayOf(prior, w, uid) {
 async function settle(p, s, w, fn) {
   try {
     return await tx(async (c) => {
-      const u = (await c.query('SELECT id, name, role, coins, game_coins, birth_date, deleted_at FROM users WHERE id = $1 FOR UPDATE', [s.user_id])).rows[0];
+      const u = (await c.query('SELECT id, name, role, coins, game_coins, game_cents, birth_date, deleted_at FROM users WHERE id = $1 FOR UPDATE', [s.user_id])).rows[0];
       const prior = (await c.query('SELECT * FROM game_wallet_tx WHERE provider = $1 AND tx_id = $2', [p.id, w.txId])).rows[0];
       if (prior) return replayOf(prior, w, u.id);
       const { row, result } = await fn(c, u);
       await c.query(
-        `INSERT INTO game_wallet_tx (provider, tx_id, kind, user_id, game, round_id, amount, game_leg, coin_leg, ref_tx, request, result)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [p.id, w.txId, w.action, u.id, row.game, row.round ?? null, row.amount, row.gameLeg, row.coinLeg, row.refTx ?? null, JSON.stringify(requestOf(w)), JSON.stringify(result)],
+        `INSERT INTO game_wallet_tx (provider, tx_id, kind, user_id, game, round_id, amount, game_leg, coin_leg, ref_tx, request, result, cents, cent_leg)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        [p.id, w.txId, w.action, u.id, row.game, row.round ?? null, row.amount, row.gameLeg, row.coinLeg, row.refTx ?? null, JSON.stringify(requestOf(w)), JSON.stringify(result), w.cents ?? row.cents ?? null, row.centLeg ?? 0],
       );
+      if (row.centLeg) await c.query('UPDATE users SET game_cents = game_cents + $2 WHERE id = $1', [u.id, row.centLeg]);
       return result;
     });
   } catch (e) {
@@ -164,20 +181,30 @@ async function settle(p, s, w, fn) {
   }
 }
 
-/** A bet: game coins first, then coins (their lots, the spending limit). */
+/**
+ * A bet: game coins first, then coins (their lots, the spending limit). A TingU bet (w.cents, hundredths) takes from
+ * game_cents first and its whole coins (`amount`) the usual way; what a whole coin had over goes to game_cents, which
+ * stays 0–99: amount = ⌈(cents − game_cents) / 100⌉, game_cents + amount × 100 − cents.
+ */
 function debit(p, s, w) {
   const ref = ledgerRef(p.id, w.txId);
   return settle(p, s, w, async (c, u) => {
+    const had = num(u.game_cents);
     if (!s.live) throw fail(403, 'token_expired', await balanceOf(c, u));
     if (await blocked(c, u)) throw fail(403, 'player_blocked');
     if (!gameOpen(p, s, u)) throw fail(409, 'game_closed', await balanceOf(c, u));
-    if (w.amount > live().providerMaxBet) throw fail(409, 'bet_limit', await balanceOf(c, u));
+    const exact = w.cents != null;
+    const amount = exact ? Math.max(0, Math.ceil((w.cents - had) / 100)) : w.amount;
+    const centLeg = exact ? amount * 100 - w.cents : 0;
+    // The bet between the lowest and the highest (Canlı ayarlar; TingU picks its own steps between them), in hundredths.
+    const stake = exact ? w.cents : w.amount * 100;
+    if (stake < live().providerMinBet * 100 || stake > live().providerMaxBet * 100) throw fail(409, 'bet_limit', await balanceOf(c, u));
     const paid = await paidCoins(c, u.id);
-    const gameLeg = Math.min(w.amount, num(u.game_coins));
-    const coinLeg = w.amount - gameLeg;
+    const gameLeg = Math.min(amount, num(u.game_coins));
+    const coinLeg = amount - gameLeg;
     if (coinLeg > paid) throw fail(402, 'insufficient_funds', num(u.game_coins) + paid);
     // A stake counts for Cömertlik like any spend: its purchased coins (wealth-points.mjs COUNTED_SPEND).
-    const what = `${s.game_name} · tur (${fmt(w.amount)})`;
+    const what = `${s.game_name} · tur (${exact ? fmtCents(w.cents) : fmt(amount)})`;
     if (gameLeg) await move(c, u.id, 'game', -gameLeg, what, ref);
     if (coinLeg) {
       try {
@@ -188,16 +215,17 @@ function debit(p, s, w) {
         throw e.extra?.code === 'daily_limit' ? fail(409, 'limit_reached', num(u.game_coins) + paid) : fail(402, 'insufficient_funds', num(u.game_coins) + paid);
       }
     }
+    const after = num(u.game_coins) - gameLeg + paid - coinLeg;
     return {
-      row: { game: s.game, round: w.roundId, amount: w.amount, gameLeg, coinLeg },
-      result: { ok: true, balance: num(u.game_coins) - gameLeg + paid - coinLeg, currency: CURRENCY, txId: w.txId },
+      row: { game: s.game, round: w.roundId, amount, gameLeg, coinLeg, centLeg },
+      result: { ok: true, balance: exact ? centsBalance(after * 100 + had + centLeg) : after, currency: CURRENCY, txId: w.txId },
     };
   });
 }
 
 /**
  * A win: normal coins (channel 'oyun', owners 12 Dec 2026), for a round of this player with a bet still standing, up to
- * its stakes × the cap.
+ * its stakes × the cap. A TingU win (w.cents) adds to game_cents and its whole coins go in as coins (`amount`).
  */
 function credit(p, s, w) {
   const ref = ledgerRef(p.id, w.txId);
@@ -205,18 +233,23 @@ function credit(p, s, w) {
     const r = (
       await c.query(
         `SELECT count(*) FILTER (WHERE kind = 'debit' AND state = 'ok') AS bets,
-                coalesce(sum(amount) FILTER (WHERE kind = 'debit' AND state = 'ok'), 0) AS staked,
-                coalesce(sum(amount) FILTER (WHERE kind = 'credit'), 0) AS won
+                coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'debit' AND state = 'ok'), 0) AS staked,
+                coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'credit'), 0) AS won
            FROM game_wallet_tx WHERE provider = $1 AND user_id = $2 AND round_id = $3`,
         [p.id, u.id, w.roundId],
       )
     ).rows[0];
     if (!num(r.bets)) throw fail(409, 'round_not_found', await balanceOf(c, u));
-    if (num(r.won) + w.amount > num(r.staked) * live().providerMaxWinX) throw fail(409, 'win_limit', await balanceOf(c, u));
-    if (w.amount) await creditCoins(c, u.id, [{ channel: 'oyun', amount: w.amount }], `${s.game_name} kazancı`, ref, null, { detail: { game: `api:${s.game}` } });
+    const exact = w.cents != null;
+    const had = num(u.game_cents);
+    if (num(r.won) + (exact ? w.cents : w.amount * 100) > num(r.staked) * live().providerMaxWinX) throw fail(409, 'win_limit', await balanceOf(c, u));
+    const amount = exact ? Math.floor((had + w.cents) / 100) : w.amount;
+    const centLeg = exact ? w.cents - amount * 100 : 0;
+    if (amount) await creditCoins(c, u.id, [{ channel: 'oyun', amount }], `${s.game_name} kazancı`, ref, null, { detail: { game: `api:${s.game}` } });
+    const after = num(u.game_coins) + (await paidCoins(c, u.id));
     return {
-      row: { game: s.game, round: w.roundId, amount: w.amount, gameLeg: 0, coinLeg: w.amount },
-      result: { ok: true, balance: num(u.game_coins) + (await paidCoins(c, u.id)), currency: CURRENCY, txId: w.txId },
+      row: { game: s.game, round: w.roundId, amount, gameLeg: 0, coinLeg: amount, centLeg },
+      result: { ok: true, balance: exact ? centsBalance(after * 100 + had + centLeg) : after, currency: CURRENCY, txId: w.txId },
     };
   });
 }
@@ -224,14 +257,16 @@ function credit(p, s, w) {
 /**
  * A bet's coins back onto the lots they left (`spentRef`: the bet's coin row), with one ledger row. A lot a store refund
  * took (refunded_by) keeps nothing: those coins went with the purchase. Coins that had no lot get a 'legacy' lot, so
- * every coin has a source. Returns how many came back.
+ * every coin has a source. Returns how many came back (`most` at most).
  */
-async function coinsBack(c, uid, spentRef, why, ref) {
+async function coinsBack(c, uid, spentRef, why, ref, most = Infinity) {
   const spent = (await c.query("SELECT detail FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [uid, spentRef])).rows[0];
   const lots = [];
+  let left = most;
   for (const part of Array.isArray(spent?.detail?.lots) ? spent.detail.lots : []) {
-    const n = num(part.amount);
+    const n = Math.min(num(part.amount), left);
     if (!(n > 0)) continue;
+    left -= n;
     if (part.lot) {
       const r = await c.query('UPDATE coin_lots SET remaining = remaining + $2 WHERE id = $1 AND user_id = $3 AND refunded_by IS NULL AND remaining + $2 <= amount RETURNING id', [part.lot, n, uid]);
       if (r.rowCount) lots.push({ lot: Number(part.lot), channel: part.channel, amount: n, lockHours: part.lockHours });
@@ -255,10 +290,14 @@ function rollback(p, s, w) {
   const ref = ledgerRef(p.id, w.txId);
   return settle(p, s, w, async (c, u) => {
     // `u` was read before anything moved: the game coins given back are added to it (coins are read again).
-    const answer = async (row = {}) => ({
-      row: { game: s.game, round: w.roundId, amount: 0, gameLeg: 0, coinLeg: 0, refTx: w.refTxId, ...row },
-      result: { ok: true, balance: num(u.game_coins) + (row.gameLeg ?? 0) + (await paidCoins(c, u.id)), currency: CURRENCY, txId: w.txId },
-    });
+    const exact = w.exact === true;
+    const answer = async (row = {}) => {
+      const after = num(u.game_coins) + (row.gameLeg ?? 0) + (await paidCoins(c, u.id));
+      return {
+        row: { game: s.game, round: w.roundId, amount: 0, gameLeg: 0, coinLeg: 0, refTx: w.refTxId, ...row },
+        result: { ok: true, balance: exact ? centsBalance(after * 100 + num(u.game_cents) + (row.centLeg ?? 0)) : after, currency: CURRENCY, txId: w.txId },
+      };
+    };
     const d = (await c.query('SELECT t.*, g.name AS game_name FROM game_wallet_tx t LEFT JOIN provider_games g ON g.id = t.game WHERE t.provider = $1 AND t.tx_id = $2 FOR UPDATE OF t', [p.id, w.refTxId])).rows[0];
     if (!d) {
       await c.query(
@@ -273,11 +312,22 @@ function rollback(p, s, w) {
     const won = await c.query("SELECT 1 FROM game_wallet_tx WHERE provider = $1 AND user_id = $2 AND round_id = $3 AND kind = 'credit' LIMIT 1", [p.id, u.id, d.round_id]);
     if (won.rowCount) throw fail(409, 'round_settled', await balanceOf(c, u));
     const why = `${d.game_name ?? s.game_name}: iade`;
-    const gameLeg = num(d.game_leg);
+    // A TingU bet (d.cents) gives back its hundredths: its whole coins and game_cents as the bet left them. When what the
+    // bet put in game_cents was spent since, one whole coin less comes back (and its 100 go to game_cents); a whole
+    // coin game_cents would pass 99 with comes as a normal coin (ref …:k).
+    const bet = d.cents == null ? null : num(d.cents);
+    const legs = num(d.game_leg) + num(d.coin_leg);
+    let cents = bet == null ? 0 : num(u.game_cents) + bet - legs * 100;
+    const most = cents < 0 ? legs - 1 : legs;
+    if (cents < 0) cents += 100;
+    const gameLeg = Math.min(num(d.game_leg), most);
     if (gameLeg) await move(c, u.id, 'game', gameLeg, why, ref);
-    const coinLeg = num(d.coin_leg) ? await coinsBack(c, u.id, ledgerRef(p.id, d.tx_id), why, ref) : 0;
+    const coinLeg = num(d.coin_leg) && most > gameLeg ? await coinsBack(c, u.id, ledgerRef(p.id, d.tx_id), why, ref, most - gameLeg) : 0;
+    const carry = Math.floor(cents / 100);
+    if (carry) await creditCoins(c, u.id, [{ channel: 'oyun', amount: carry }], why, `${ref}:k`, null, { detail: { game: `api:${d.game}` } });
     await c.query("UPDATE game_wallet_tx SET state = 'rolled_back', updated_at = now() WHERE provider = $1 AND tx_id = $2", [p.id, d.tx_id]);
-    return answer({ game: d.game, round: d.round_id, amount: gameLeg + coinLeg, gameLeg, coinLeg });
+    const centLeg = bet == null ? 0 : cents - carry * 100 - num(u.game_cents);
+    return answer({ game: d.game, round: d.round_id, amount: gameLeg + coinLeg, gameLeg, coinLeg, centLeg, cents: bet });
   });
 }
 
@@ -359,11 +409,11 @@ async function tinguCall(req, p, op) {
     const s = (await db.query(`SELECT ${SESSION_COLS} FROM game_sessions s JOIN provider_games g ON g.id = s.game WHERE s.token_hash = $1 AND s.provider = $2`, [sha(t.token), p.id])).rows[0];
     if (!s || s.game_code !== t.gameCode) throw fail(403, 'token_invalid');
     if (!s.live) throw fail(403, 'token_expired');
-    const u = (await db.query('SELECT id, name, role, coins, game_coins, deleted_at FROM users WHERE id = $1', [s.user_id])).rows[0];
+    const u = (await db.query('SELECT id, name, role, coins, game_coins, game_cents, deleted_at FROM users WHERE id = $1', [s.user_id])).rows[0];
     if (await blocked(db, u)) throw fail(403, 'player_blocked');
     const id = await playerNum(db, p.id, u.id);
     if (id !== t.userNum) throw fail(403, 'token_invalid');
-    const balance = p.money ? await balanceOf(db, u) : 0;
+    const balance = p.money ? centsBalance((await balanceOf(db, u)) * 100 + num(u.game_cents)) : 0;
     if (!gameOpen(p, s, u)) throw fail(409, 'game_closed', balance);
     return { id, nickname: maskName(u.name), avatar: AVATAR, balance };
   }
@@ -377,10 +427,11 @@ async function tinguCall(req, p, op) {
   ).rows[0];
   if (!s) throw fail(403, 'token_invalid');
   prune();
-  const call = (w) => ({ token: null, txId: null, roundId: t.roundId, amount: null, refTxId: null, ...w });
+  // Amounts in hundredths (w.cents): what is below one coin waits in game_cents (migration 246).
+  const call = (w) => ({ token: null, txId: null, roundId: t.roundId, amount: null, refTxId: null, exact: true, ...w });
   let r;
   if (op === 'balance') {
-    r = t.amount < 0 ? await debit(p, s, call({ action: 'debit', txId: t.orderId, amount: -t.amount })) : await credit(p, s, call({ action: 'credit', txId: t.orderId, amount: t.amount }));
+    r = t.cents < 0 ? await debit(p, s, call({ action: 'debit', txId: t.orderId, cents: -t.cents })) : await credit(p, s, call({ action: 'credit', txId: t.orderId, cents: t.cents }));
   } else {
     // reimburse: what the orderId was here decides. A bet: given back (once). A win, or a call already given back: nothing
     // to do. Never seen: a win that never arrived when this player has a bet standing in the round (paid now, under the
@@ -391,7 +442,7 @@ async function tinguCall(req, p, op) {
     if (d?.kind === 'debit') await back();
     else if (!d) {
       const bets = await db.query("SELECT 1 FROM game_wallet_tx WHERE provider = $1 AND user_id = $2 AND round_id = $3 AND kind = 'debit' AND state = 'ok' LIMIT 1", [p.id, s.user_id, t.roundId]);
-      await (bets.rowCount && t.amount > 0 ? credit(p, s, call({ action: 'credit', txId: t.orderId, amount: t.amount })) : back());
+      await (bets.rowCount && t.cents > 0 ? credit(p, s, call({ action: 'credit', txId: t.orderId, cents: t.cents })) : back());
     }
     return { orderId: t.orderId };
   }
@@ -523,9 +574,12 @@ export const gameProviderRoutes = {
     const me = await auth(req);
     const rows = gamesOn() ? (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me)) : [];
     const need = needLevel();
-    const level = rows.length && need > 0 ? await gateLevel(me.id) : 0;
+    const level = rows.length && need > 0 ? await gateLevel(me) : 0;
+    // Below the level the games are not shown at all (owners, 12 Dec 2026: "kimse görmeyecek cömertlik 10 değilse"):
+    // the list is empty, so the app shows no Oyun merkezi and no room Oyunlar; launching is refused as before.
+    const shown = level < need ? [] : rows;
     return {
-      games: rows.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked: level < need })),
+      games: shown.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked: level < need })),
       gameCoins: num(me.game_coins),
       coins: num(me.coins),
     };
@@ -545,7 +599,7 @@ export const gameProviderRoutes = {
     if (!g) throw new HttpError(404, 'Oyun bulunamadı');
     if (!gamesOn() || !playable(g, me)) throw new HttpError(409, `${g.name} şu an kapalı`);
     const need = needLevel();
-    if (need > 0 && (await gateLevel(me.id)) < need) {
+    if (need > 0 && (await gateLevel(me)) < need) {
       throw new HttpError(403, `Oyunlar için Cömertlik Lv.${need} gerekli. Hediye göndererek ve mağazada jeton harcayarak seviyeni yükseltebilirsin.`);
     }
     const token = crypto.randomBytes(32).toString('base64url');
@@ -578,7 +632,7 @@ export const gameProviderRoutes = {
       categories: Object.entries(CATEGORIES).map(([id, label]) => ({ id, label })),
       placeholders: PLACEHOLDERS.map((k) => `{${k}}`),
       kinds: [...KINDS],
-      settings: { gamesOn: !!s.gamesOn, minWealth: s.gamesMinWealth, maxBet: s.providerMaxBet, maxWinX: s.providerMaxWinX },
+      settings: { gamesOn: !!s.gamesOn, minWealth: s.gamesMinWealth, minBet: s.providerMinBet, maxBet: s.providerMaxBet, maxWinX: s.providerMaxWinX },
       // There is no emergency switch for games any more (a provider or a game is stopped by its own status); false
       // for a panel that still reads it.
       gamesOff: false,
@@ -745,9 +799,9 @@ export const gameProviderRoutes = {
           `SELECT game, GROUPING(game) AS total,
                   count(DISTINCT (user_id, round_id)) FILTER (WHERE kind = 'debit' AND state = 'ok') AS rounds,
                   count(DISTINCT user_id) FILTER (WHERE kind = 'debit' AND state = 'ok') AS players,
-                  coalesce(sum(amount) FILTER (WHERE kind = 'debit' AND state = 'ok'), 0) AS stakes,
+                  coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'debit' AND state = 'ok'), 0) AS stakes,
                   coalesce(sum(coin_leg) FILTER (WHERE kind = 'debit' AND state = 'ok'), 0) AS stakes_coins,
-                  coalesce(sum(amount) FILTER (WHERE kind = 'credit'), 0) AS payouts,
+                  coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'credit'), 0) AS payouts,
                   count(*) FILTER (WHERE kind = 'rollback' AND amount > 0) AS rollbacks
              FROM game_wallet_tx WHERE created_at >= ${since} AND state <> 'tombstone'
             GROUP BY GROUPING SETS ((game), ())`,
@@ -755,9 +809,10 @@ export const gameProviderRoutes = {
       ),
     ]);
     const line = (r) => {
+      // Hundredths in the sums (TingU's amounts have two decimals), coins in the answer.
       const stakes = num(r?.stakes);
       const payouts = num(r?.payouts);
-      return { rounds: num(r?.rounds), players: num(r?.players), stakes, stakesCoins: num(r?.stakes_coins), payouts, net: stakes - payouts, rollbacks: num(r?.rollbacks) };
+      return { rounds: num(r?.rounds), players: num(r?.players), stakes: stakes / 100, stakesCoins: num(r?.stakes_coins), payouts: payouts / 100, net: (stakes - payouts) / 100, rollbacks: num(r?.rollbacks) };
     };
     return {
       periods: Object.fromEntries(

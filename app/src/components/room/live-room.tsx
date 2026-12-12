@@ -2357,14 +2357,32 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     return true;
   };
   const removeFromSeat = (userId: string) => leaveSeat(id, userId);
-  const sitMe = (index: number) => {
+  // A mic asked of the server and not answered yet: a second tap waits for it.
+  const seatAsking = useRef(false);
+  const sitMe =(index: number) => {
     if (devicesBusy() || offlineBlocked()) return;
     if (afkHoldMin() > 0) return showAfkHold();
     // From one mic to another (the Patron seat included) the mic stays as it was: off stays off, on stays on.
     const wasOnMic = amSeated;
-    const r = takeSeat(id, 'me', index);
-    if (!r.ok) return showAlert('Bu mikrofona geçilemedi', r.reason);
-    if (!wasOnMic) setMicOn(true);
+    const sit = () => {
+      const r = takeSeat(id, 'me', index);
+      if (!r.ok) return showAlert('Bu mikrofona geçilemedi', r.reason);
+      if (!wasOnMic) setMicOn(true);
+    };
+    if (!real) return sit();
+    // A server room: the server takes the mic first (server/api/rooms.mjs ownSeat), against the voice server's own list,
+    // one seat change at a time. A phone that sat on a mic it only thought free (still connecting, or two at once) spoke
+    // from a mic the other phones drew someone else on: heard, never seen (owners, 12 Dec 2026, ARTEMİS AJANS).
+    const local = getRoom(id);
+    if (local?.seats[index] && local.seats[index] !== 'me') return showAlert('Bu mikrofona geçilemedi', 'Bu mikrofon dolu.');
+    if (seatAsking.current) return;
+    seatAsking.current = true;
+    void roomSeat(id, { action: 'take', seat: index })
+      .then(sit, (e) => {
+        errorHaptic();
+        showAlert('Bu mikrofona geçilemedi', errorText(e));
+      })
+      .finally(() => (seatAsking.current = false));
   };
   /** The holder goes back to the Patron seat: they leave their numbered mic, the mic stays as it was. */
   const sitOnPatron = () => {
@@ -4348,7 +4366,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                 accessibilityLabel={amSeated ? 'Emoji gönder' : 'Emoji ekle'}
                 hitSlop={8}
               >
-                <GlyphIcon name={emojiOpen ? 'close-circle' : 'happy-outline'} size={narrowBar ? 22 : 24} color={colors.textDim} scale={1.15} />
+                <GlyphIcon name={emojiOpen ? 'close-circle' : 'happy-outline'} size={narrowBar ? 19 : 21} color={colors.textDim} scale={1.15} />
               </Pressable>
               <DraftField
                 ref={inputRef}
@@ -4421,7 +4439,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <ActionSheet visible={!!sheet} title={sheet?.title} options={sheet?.options ?? []} onClose={() => (setSheet(null), backToMenu())} />
       {reporting.sheet}
       {roomMute.sheet}
-      <InboxSheet visible={inboxOpen} onClose={() => setInboxOpen(false)} />
+      <InboxSheet visible={inboxOpen} onClose={() => setInboxOpen(false)} onPerson={(uid) => (setInboxOpen(false), openPerson(uid))} />
       <ParticipantsSheet
         visible={peopleOpen}
         onClose={() => {

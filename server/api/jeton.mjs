@@ -806,7 +806,8 @@ export const jetonRoutes = {
     ]);
     const nums = (rows, keys) => rows.map((r) => ({ ...r, ...Object.fromEntries(keys.map((k) => [k, n(r[k])])) }));
     return {
-      user: { ...selfUser(u), ...(await diamondState(db, id)), coinsInLots: Number(lotSum[0].n) },
+      // gameCents: TingU's hundredths below one coin (migration 246), only its games see them.
+      user: { ...selfUser(u), ...(await diamondState(db, id)), coinsInLots: Number(lotSum[0].n), gameCents: Number(u.game_cents ?? 0) },
       channels: Object.fromEntries(Object.entries(CHANNELS).map(([k, v]) => [k, v.label])),
       purchases: nums(purchases, ['id', 'coins', 'bonus', 'campaign_bonus']),
       lots: nums(lots, ['id', 'amount', 'remaining', 'purchase_id', 'transfer_id', 'source_lot']),
