@@ -47,6 +47,19 @@ export const deviceTakenSql = (x) =>
                    OR EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = o.id AND a.status = 'approved')
                    OR (${womanSql('o')} AND o.created_at < (SELECT x.created_at FROM users x WHERE x.id = ${x}))))`;
 
+/**
+ * The account that holds the phone's streamer place for account `x` (deviceTakenSql's reason), as its public number,
+ * or NULL: Yönetim › Kullanıcılar shows why "Yayıncı ol" is missing (owners, 12 Dec 2026: "panelde görsem").
+ */
+export const deviceHolderSql = (x) =>
+  `(SELECT o.public_no FROM device_accounts d1 JOIN device_accounts d2 ON d2.device_id = d1.device_id AND d2.user_id <> d1.user_id
+             JOIN users o ON o.id = d2.user_id AND o.deleted_at IS NULL
+            WHERE d1.user_id = ${x}
+              AND (EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = o.id AND s.ended_at IS NULL)
+                   OR EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = o.id AND a.status = 'approved')
+                   OR (${womanSql('o')} AND o.created_at < (SELECT x.created_at FROM users x WHERE x.id = ${x})))
+            ORDER BY o.created_at LIMIT 1)`;
+
 /** Whether account `x` (an SQL expression) owns an approved agency. */
 export const agencyOwnerSql = (x) => `EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = ${x} AND a.status = 'approved')`;
 
