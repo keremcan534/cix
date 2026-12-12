@@ -40,6 +40,12 @@ import { reverseGiftXp } from './relationship-xp.mjs';
 import { refundItems } from './economy.mjs';
 import { HELD_EARNERS, voidRefundedHolds, withdrawLoadHolds } from './message-holds.mjs';
 import { assertCashOut } from './streamer-rule.mjs';
+import { hundredths } from './money-math.mjs';
+import { assertCashOutLimits, assertPayoutsOpen, notifyAdmins, reviewOf, reviewText } from './finance-guard.mjs';
+import { financeLog } from './finance-log.mjs';
+
+/** One admin notice per seller an hour for a refused sale (a person retrying doesn't flood the admins). */
+const refusedSaleNotice = new Map();
 import { refundHostBonuses } from './host-bonus.mjs';
 
 const TRANSFER_MAX = 100_000_000;
@@ -134,7 +140,8 @@ const addTo = (sums, key, x) => {
   f.count += Number(x.n);
   if ('coins' in f) f.coins += Number(x.coins);
   if ('diamonds' in f) f.diamonds += Number(x.diamonds);
-  if ('tl' in f) f.tl = Math.round((f.tl + Number(x.tl)) * 100) / 100;
+  // In kuruş (money-math.mjs): numeric(16,2) TL summed as whole kuruş, never as floats.
+  if ('tl' in f) f.tl = (hundredths(f.tl, 'TL') + hundredths(Number(x.tl), 'TL')) / 100;
 };
 
 async function admin(req) {
@@ -387,6 +394,23 @@ export const jetonRoutes = {
       // Play money never turns into money (wallet.mjs everHadPlayMoney), as with Para Çek and agency payouts: on a
       // server or database with test coins no diamond is provably paid for, so none is sold for TL either.
       if (PLAY_MONEY || (await everHadPlayMoney(c))) throw new HttpError(409, "Bu sunucuda test jetonu var; elmas Jeton Noktası'na bozdurulamaz");
+      // Ödeme güvenliği (finance-guard.mjs): money leaves at once here, with nobody to look first. The breaker, the
+      // account's block and limits, the daily limit (with today's requests); an unusual sale is refused and Para Çek,
+      // where staff look first, stays open.
+      await assertPayoutsOpen(c, 'user');
+      const lim = await assertCashOutLimits(c, u.id, diamonds);
+      const review = await reviewOf(c, u.id, diamonds, { perUsd: s.diamondsPerUsd, lim });
+      if (review.length)
+        throw Object.assign(new HttpError(409, 'Bu bozdurma güvenlik incelemesi gerektiriyor. Elmasların hesabında; Para Çek ile talep açarsan ekip inceleyip öder.'), {
+          extra: { code: 'under_review' },
+          afterRollback: async (c2) => {
+            await financeLog(c2, { actor: u.id, action: 'sale.refused', target: `user:${u.id}`, detail: { bank, diamonds, valueTl, review }, ip });
+            if (Date.now() - (refusedSaleNotice.get(u.id) ?? 0) > 3_600_000) {
+              refusedSaleNotice.set(u.id, Date.now());
+              notifyAdmins("Jeton Noktası'na bozdurma durduruldu", `${diamonds.toLocaleString('tr-TR')} elmas: ${reviewText(review)}`.slice(0, 300), { user: u.id });
+            }
+          },
+        });
       const transfer = await insertTransfer(
         c,
         "INSERT INTO coin_transfers (kind, from_user, to_user, coins, diamonds, value_tl, actor, ip, ref) VALUES ('diamond_sale', $1, $2, 0, $3, $4, $1, $5, $6) RETURNING id",
@@ -394,6 +418,7 @@ export const jetonRoutes = {
       );
       await spendDiamonds(c, u.id, diamonds, "Jeton Noktası'na bozduruldu", b.ref, bank, { channel: 'bozdurma', detail: { transfer, valueTl } });
       await move(c, bank, 'diamond', diamonds, 'Elmas bozdurma: alınan elmas', `${b.ref}-in`, null, { channel: 'bozdurma', actor: u.id, detail: { transfer, from: u.id, valueTl } });
+      await financeLog(c, { actor: u.id, action: 'sale.diamonds', target: `transfer:${transfer}`, after: { diamonds, valueTl }, detail: { bank, payUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd }, ip });
     });
     return { ...out, transfer: await findTransfer(u.id, b.ref) };
   },

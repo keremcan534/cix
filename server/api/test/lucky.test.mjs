@@ -8,7 +8,9 @@ import assert from 'node:assert/strict';
 import { rnd, startApi } from './harness.mjs';
 import { DEFAULT_CONFIG, ODDS_TOTAL, checkConfig, drawMult, shareOf } from '../lucky-rules.mjs';
 
-const h = startApi();
+// Sure wins (×2 every time) make the payouts testable: far above the server's own return cap (lucky-rules.mjs
+// MAX_RETURN_PCT, 95), which 'ortalama geri ödeme sınırı' below checks at its default.
+const h = startApi({ LUCKY_MAX_RETURN_PCT: '100000' });
 const { call, signUp } = h;
 const me = async (s) => (await call('GET', '/api/me', null, s))[1].user;
 const topUp = async (s, amount) => {

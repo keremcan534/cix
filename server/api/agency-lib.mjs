@@ -11,6 +11,7 @@ import { live } from './live-settings.mjs';
 import { LOCK_HOURS, diamondState } from './wallet.mjs';
 import { WEEKLY_LEVELS_DEFAULT, cleanWeeklyLevels, isNewAgency, levelFor } from './agency-level-rules.mjs';
 import { weekBounds, weekStartOf } from './host-bonus-rules.mjs';
+import { fromHundredths, usdCentsOfE4 } from './money-math.mjs';
 
 /** 1 USD = ? 💎 now (Canlı ayarlar › diamonds_per_usd; owners, 24 Nov 2026: 1.000). */
 export const diamondsPerUsd = () => live().diamondsPerUsd;
@@ -260,7 +261,8 @@ export const fmt4 = (n) => {
   return `${s}${Math.floor(a / 1e4)}.${String(a % 1e4).padStart(4, '0')}`;
 };
 export const d4 = (x) => Math.round(Number(x ?? 0) * 1e4) / 1e4;
-export const usdOf = (diamonds, perUsd = diamondsPerUsd()) => Math.round((Number(diamonds) / perUsd) * 100) / 100;
+// Exact (money-math.mjs): the 1/10,000 diamonds to the cent, half toward +∞ as Math.round did, without the float sum.
+export const usdOf = (diamonds, perUsd = diamondsPerUsd()) => fromHundredths(usdCentsOfE4(e4(diamonds), perUsd));
 
 // --- Periods (Europe/Istanbul: UTC+3 all year) ---------------------------------------------------------------
 const TZ_MS = 3 * 3600e3;

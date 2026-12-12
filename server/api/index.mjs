@@ -160,6 +160,7 @@ import { TEST_DAILY, creditCoins, giftCoins, playCoinsToday, spendDiamonds, wall
 import { whatsappRoutes } from './whatsapp.mjs';
 import { closeLines, lineRoutes, openLine } from './live-line.mjs';
 import { withdrawRoutes } from './withdraw.mjs';
+import { financeGuardRoutes, startFinanceSweep } from './finance-guard.mjs';
 import { startVerifySweep, stopVerifySweep, verifyRoutes } from './verify.mjs';
 import { hostBonusRoutes, startHostBonus, stopHostBonus } from './host-bonus.mjs';
 import { startVipMonth, stopVipMonth, vipMonthRoutes } from './vip-month.mjs';
@@ -385,6 +386,7 @@ const routes = {
   ...levelRewardRoutes,
   ...taskRewardRoutes,
   ...withdrawRoutes,
+  ...financeGuardRoutes,
   ...streamerPenaltyRoutes,
   ...verifyRoutes,
   ...hostBonusRoutes,
@@ -735,6 +737,7 @@ startSanctionSweep();
 startReportEvidenceSweep();
 startFamilySweep();
 startLiveSync();
+startFinanceSweep();
 startOtpSweep();
 startVerifySweep();
 startCallSweep();
