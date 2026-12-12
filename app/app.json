@@ -106,7 +106,8 @@
           "enableBackgroundPlayback": false,
           "microphonePermission": "Sesli odalarda, aramalarda ve eşleşmede konuşabilmen için mikrofonuna erişmemiz gerekiyor."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "scheme": "similarclub",
     "experiments": {
