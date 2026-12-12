@@ -273,7 +273,8 @@ export default function ProfileScreen() {
         {/* The owners' design (25 Nov 2026): a pale pink glass card with a rose rim, three picture tiles split by fine
             lines, a short bar under each label, soft waves along the bottom and a heart in the middle. */}
         <View style={styles.benCard}>
-          <LinearGradient colors={['#FFF7FA', '#FDEEF4', '#FBE6EF']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+          {/* Dark theme: the same card in the night's plum (owners, 12 Dec 2026: no light cards in the dark theme). */}
+          <LinearGradient colors={dark ? ['#34202B', '#2A1A22', '#241520'] : ['#FFF7FA', '#FDEEF4', '#FBE6EF']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
           <View style={[styles.benWave, { left: -70, bottom: -62 }]} pointerEvents="none" />
           <View style={[styles.benWave, { right: -70, bottom: -66, opacity: 0.8 }]} pointerEvents="none" />
           <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
@@ -286,7 +287,7 @@ export default function ProfileScreen() {
           </View>
           <View style={styles.benHeartRow} pointerEvents="none">
             <View style={styles.benHeartLine} />
-            <Ionicons name="heart-outline" size={14} color="#B5497A" />
+            <Ionicons name="heart-outline" size={14} color={dark ? '#E58AB3' : '#B5497A'} />
             <View style={styles.benHeartLine} />
           </View>
         </View>
@@ -453,31 +454,31 @@ const useStyles = makeStyles(({ colors, semantic, lift, dark }) => ({
     width: 62,
     height: 62,
     borderRadius: 18,
-    backgroundColor: '#FBE9F0',
+    backgroundColor: dark ? 'rgba(255,255,255,0.06)' : '#FBE9F0',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
+    borderColor: dark ? 'rgba(237,179,203,0.22)' : 'rgba(255,255,255,0.9)',
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '0 3px 8px rgba(214,128,166,0.22)',
+    ...(dark ? {} : { boxShadow: '0 3px 8px rgba(214,128,166,0.22)' }),
   },
   benCard: {
     marginHorizontal: 16,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: '#EDB3CB',
+    borderColor: dark ? 'rgba(237,179,203,0.35)' : '#EDB3CB',
     paddingTop: 14,
     paddingBottom: 8,
     paddingHorizontal: 6,
     overflow: 'hidden',
-    boxShadow: '0 6px 16px rgba(214,128,166,0.22)',
+    ...(dark ? {} : { boxShadow: '0 6px 16px rgba(214,128,166,0.22)' }),
   },
   // Soft pink waves along the card's bottom (two wide ellipses under its edge).
-  benWave: { position: 'absolute', width: 280, height: 90, borderRadius: 140, backgroundColor: 'rgba(244,176,204,0.26)' },
-  benSep: { width: 1, marginVertical: 18, backgroundColor: 'rgba(181,73,122,0.22)' },
-  benLabel: { color: '#4A1F35', fontSize: 14, fontWeight: '700', textAlign: 'center', paddingHorizontal: 2 },
+  benWave: { position: 'absolute', width: 280, height: 90, borderRadius: 140, backgroundColor: dark ? 'rgba(244,176,204,0.07)' : 'rgba(244,176,204,0.26)' },
+  benSep: { width: 1, marginVertical: 18, backgroundColor: dark ? 'rgba(237,179,203,0.18)' : 'rgba(181,73,122,0.22)' },
+  benLabel: { color: dark ? '#F6E7EE' : '#4A1F35', fontSize: 14, fontWeight: '700', textAlign: 'center', paddingHorizontal: 2 },
   benBar: { width: 22, height: 3, borderRadius: 2, backgroundColor: '#DB7AA5' },
   benHeartRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 },
-  benHeartLine: { width: 34, height: 1, backgroundColor: 'rgba(181,73,122,0.35)' },
+  benHeartLine: { width: 34, height: 1, backgroundColor: dark ? 'rgba(237,179,203,0.3)' : 'rgba(181,73,122,0.35)' },
   roomCta: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, backgroundColor: colors.card, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: 'rgba(56,189,248,0.4)', ...(dark ? {} : { boxShadow: lift.boxShadow }) },
   // Compact rows (owners, 25 Nov 2026: "daha derli toplu olsun"): about 46 high.
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
