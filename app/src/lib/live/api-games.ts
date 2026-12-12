@@ -69,6 +69,15 @@ export function useApiGames(): ApiGames & { refresh: (force?: boolean) => Promis
   return { ...(on ? s : NO_GAMES), refresh: refreshApiGames };
 }
 
+/**
+ * Whether the games are offered on this phone at all (Profil › Oyun merkezi, the room's Oyunlar): on, and the server
+ * listed some for me. Below the Cömertlik level the server lists none (owners, 12 Dec 2026: "kimse görmeyecek
+ * cömertlik 10 değilse"), so nothing about the games shows.
+ */
+export function useGamesShown() {
+  return useApiGames().games.length > 0;
+}
+
 /** A fresh session for `game`: the address to open. Throws the server's sentence (off, closed, locked). */
 export async function launchApiGame(game: string): Promise<ApiLaunch> {
   const r = parseApiLaunch(await api.apiGameLaunch(game));

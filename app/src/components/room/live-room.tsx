@@ -54,7 +54,7 @@ import { GiftSheet } from '@/components/room/gift-sheet';
 import { ComboWheel, GiftAir, RoomFeed, StageFx, bigFxOn, type Combo, type ComboSpec, type StagePlay } from '@/components/room/room-air';
 import { LuckyStrips, STRIP_HOLD_MS, rollMs, type LuckyStrip } from '@/components/room/lucky-banner';
 import { luckyGift, type LuckyRecord } from '@/lib/lucky';
-import { useGamesOn } from '@/lib/live/api-games';
+import { useGamesShown } from '@/lib/live/api-games';
 import { liveLuckySend, refreshLucky } from '@/lib/live/lucky';
 import { noteLuckyIcon } from '@/lib/lucky-art';
 import { SeatMenu, type Rect, type SeatMenuItem } from '@/components/room/seat-menu';
@@ -1028,7 +1028,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useTableOfRoom(id, real);
   const [tableOpen, setTableOpen] = useState(false);
   // Oyunlar (owners, 12 Dec 2026): the ⋯ menu's games over the lower half of the room, while the server has them on.
-  const gamesOn = useGamesOn();
+  const gamesOn = useGamesShown();
   const [gamesOpen, setGamesOpen] = useState(false);
   const openTable = useCallback(() => setTableOpen(true), []);
   // Enter the room (presence) once past the password, and leave it when the screen closes. Own room: the host takes mic 1.
