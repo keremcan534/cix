@@ -24,7 +24,7 @@ import { fonts, makeStyles, useTheme } from '@/theme';
 
 /** Shelves in the order shown, by the server's categories (server/api/game-provider-rules.mjs CATEGORIES). */
 const SHELVES: { id: string; title: string; tab: string; hue: string }[] = [
-  { id: 'slot', title: 'Slot makineleri', tab: 'Slot', hue: '#F6BD60' },
+  { id: 'slot', title: 'Makaralı oyunlar', tab: 'Makara', hue: '#F6BD60' },
   { id: 'masa', title: 'Masa oyunları', tab: 'Masa', hue: '#FF5FA2' },
   { id: 'kart', title: 'Kart oyunları', tab: 'Kart', hue: '#7C9CFF' },
   { id: 'crash', title: 'Crash', tab: 'Crash', hue: '#FF8E5A' },
