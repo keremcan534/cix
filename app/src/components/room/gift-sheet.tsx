@@ -33,7 +33,7 @@ import { bySeason } from '@/lib/season-core';
 import { liveMode } from '@/lib/live';
 import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
 import { refreshLucky, useLuckyOn } from '@/lib/live/lucky';
-import { luckyShare, maxMult, oddsLabel, unavailable, useLucky, type LuckyGift, type LuckyRecord } from '@/lib/lucky';
+import { luckyShare, maxMult, unavailable, useLucky, type LuckyGift } from '@/lib/lucky';
 import { pctOf } from '@/data/rules';
 import { useApp } from '@/store';
 import { SCRIM, colors, edge, radius, semantic, space, type } from '@/theme';
@@ -75,7 +75,7 @@ const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMa
 const CATEGORY_SHELVES = new Set<Shelf>(['hot', 'couple', 'family', 'gameplay', 'privilege', 'rank']);
 /** One neutral line that explains the shelf; no countdowns, no "spend more" nudges. */
 /** Şanslı's line, with the recipient's share as the server set it now. */
-const luckyNote = () => `Her gönderimde bir çekiliş yapılır; olasılıklar aşağıda. Ödül garanti değildir. Alıcıya ve PK puanına hediye değerinin ${pctOf(luckyShare())} yazılır.`;
+const luckyNote = () => `Her gönderimde bir çekiliş yapılır. Ödül garanti değildir. Alıcıya ve PK puanına hediye değerinin ${pctOf(luckyShare())} yazılır.`;
 const SHELF_NOTE: Record<Shelf, string> = {
   hot: 'En çok gönderilen hediyeler.',
   season: 'Burç sezonlarının ve özel günlerin hediyeleri; her biri kendi döneminde gönderilir.',
@@ -212,24 +212,8 @@ export function GiftSheet({
     if (visible && luckyShelf) void refreshLucky().catch(() => {});
   }, [visible, luckyShelf]);
   const [luckyId, setLuckyId] = useState(lucky.config.gifts[0]?.id ?? '');
-  // Neither table shows until asked (owners, 22 Nov 2026: the odds table under the Şanslı gifts goes). The odds stay one
-  // tap away, from "Olasılıklar" here and under the send button: store rules want them before the purchase.
-  const [luckyView, setLuckyView] = useState<'odds' | 'history' | null>(null);
-  // The "Olasılıklar" link under the button: the odds table of the gift picked, scrolled into sight (store rules want the
-  // odds close to the purchase). `want`: the table is still to be laid out (it was the history).
+  // No odds table or own history under the Şanslı gifts (owners, 13 Dec 2026: "olasılıklar ve geçmişim tamamen kalksın").
   const gridRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const oddsAt = useRef({ shelf: 0, table: 0, want: false });
-  const scrollToOdds = () => {
-    const a = oddsAt.current;
-    a.want = false;
-    gridRef.current?.scrollTo({ y: Math.max(0, a.shelf + a.table - 8), animated: true });
-  };
-  const showOdds = () => {
-    tapHaptic();
-    if (luckyView === 'odds') return scrollToOdds();
-    oddsAt.current.want = true;
-    setLuckyView('odds');
-  };
   const [pickedShelf, setShelf] = useState<Shelf>('hot');
   const shelf: Shelf = pickedShelf === 'lucky' && !(luckyShelf && lucky.config.version > 0 && !lucky.needWealth) ? 'hot' : pickedShelf;
   const [sort, setSort] = useState<PriceSort>('default');
@@ -427,7 +411,7 @@ export function GiftSheet({
           : overLimit
             ? { tone: 'lock' as const, text: overLimit, cta: 'Günlük limiti aşıyor', disabled: true }
           : // The odds a tap away, next to the purchase (store rules); no prize amount here.
-            { tone: 'info' as const, text: `${count * targets.length > 1 ? `Her hediye için ayrı çekiliş yapılır. ` : ''}Ödül garanti değildir`, odds: true, cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
+            { tone: 'info' as const, text: `${count * targets.length > 1 ? `Her hediye için ayrı çekiliş yapılır. ` : ''}Ödül garanti değildir`, cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
     : bondGift && targets.length !== 1
       ? { tone: 'info' as const, text: 'Bağ hediyesi tek kişiye gönderilir: alıcılardan birini seç.', cta: 'Tek kişi seç', disabled: true }
     : bondMode?.mode === 'other' && bondMode.bond
@@ -591,15 +575,6 @@ export function GiftSheet({
             <LuckyShelf
               gifts={lucky.config.gifts}
               selected={lg}
-              view={luckyView}
-              onView={(v) => setLuckyView((cur) => (cur === v ? null : v))}
-              history={lucky.records}
-              version={lucky.config.version}
-              onShelfAt={(y) => (oddsAt.current.shelf = y)}
-              onTableAt={(y) => {
-                oddsAt.current.table = y;
-                if (oddsAt.current.want) scrollToOdds();
-              }}
               onPick={(id) => {
                 tapHaptic();
                 setLuckyId(id);
@@ -670,15 +645,7 @@ export function GiftSheet({
           </View>
           )}
 
-          {noticeShown && 'odds' in footer ? (
-          // Şanslı: a tap shows the odds table of the gift picked.
-          <Pressable onPress={showOdds} hitSlop={{ top: 6, bottom: 6 }} style={g.notice} accessibilityRole="link" accessibilityLabel={`${footer.text}. Olasılık tablosunu göster`}>
-            <Ionicons name="information-circle" size={16} color={colors.textDim} />
-            <Text style={[g.dim, { flex: 1 }]}>
-              {footer.text} · <Text style={g.noticeLink}>Olasılıklar</Text>
-            </Text>
-          </Pressable>
-          ) : noticeShown ? (
+          {noticeShown ? (
           <View style={[g.notice, footer.tone === 'warn' && g.noticeWarn, footer.tone === 'lock' && g.noticeLock]}>
             <Ionicons name={toneIcon} size={16} color={footer.tone === 'info' ? colors.textDim : footer.tone === 'bond' ? '#FF8AA6' : colors.gold} />
             <Text style={[g.dim, { flex: 1 }, footer.tone !== 'info' && { color: footer.tone === 'bond' ? '#FFD3DF' : '#FDE68A' }]}>{footer.text}</Text>
@@ -755,34 +722,18 @@ function GroupPick({ icon, on, label, onPress }: { icon: 'home' | 'mic'; on: boo
   );
 }
 
-/** Lucky packages, then either the full odds table of the selected one or the user's own Lucky history. */
+/** The Lucky packages (no odds table or history under them: owners, 13 Dec 2026). */
 function LuckyShelf({
   gifts,
   selected,
-  view,
-  onView,
-  history,
-  version,
-  onShelfAt,
-  onTableAt,
   onPick,
 }: {
   gifts: LuckyGift[];
   selected: LuckyGift;
-  /** The table open under the shelf; null: none (they open on a tap). */
-  view: 'odds' | 'history' | null;
-  /** Opens that table, or closes it when it is the open one. */
-  onView: (v: 'odds' | 'history') => void;
-  history: LuckyRecord[];
-  version: number;
-  /** Where this shelf and its odds table sit in the grid (the "Olasılıklar" link under the button scrolls there). */
-  onShelfAt: (y: number) => void;
-  onTableAt: (y: number) => void;
   onPick: (id: string) => void;
 }) {
-  const top = maxMult(selected);
   return (
-    <View style={{ width: '100%' }} onLayout={(e) => onShelfAt(e.nativeEvent.layout.y)}>
+    <View style={{ width: '100%' }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {gifts.map((it) => {
           const on = it.id === selected.id;
@@ -813,53 +764,6 @@ function LuckyShelf({
           );
         })}
       </View>
-      <View style={g.luckyToggle}>
-        {(['odds', 'history'] as const).map((v) => (
-          <Pressable key={v} onPress={() => onView(v)} hitSlop={{ top: 6, bottom: 6 }} style={g.sortBtn} accessibilityRole="button" accessibilityState={{ expanded: view === v }}>
-            <Ionicons name={v === 'odds' ? 'stats-chart-outline' : 'time-outline'} size={14} color={colors.primaryText} />
-            <Text style={g.sortText}>{v === 'odds' ? 'Olasılıklar' : 'Geçmişim'}</Text>
-            <Ionicons name={view === v ? 'chevron-up' : 'chevron-down'} size={12} color={colors.primaryText} />
-          </Pressable>
-        ))}
-      </View>
-      {view === 'odds' ? (
-        <View style={g.odds} accessibilityLabel={`${selected.name} olasılık tablosu`} onLayout={(e) => onTableAt(e.nativeEvent.layout.y)}>
-          <View style={g.oddsHead}>
-            <Text style={[g.oddsCell, g.oddsHeadText]}>Çarpan</Text>
-            <Text style={[g.oddsCell, g.oddsHeadText, { textAlign: 'center' }]}>Olasılık</Text>
-            <Text style={[g.oddsCell, g.oddsHeadText, { textAlign: 'right' }]}>Ödül</Text>
-          </View>
-          {[...selected.tiers].sort((a, b) => b.mult - a.mult).map((t) => (
-            <View key={t.mult} style={[g.oddsRow, t.mult === top && t.mult > 0 && { backgroundColor: 'rgba(251,191,36,0.08)' }]}>
-              <Text style={[g.oddsCell, g.oddsMult]}>{t.mult ? `×${fmt(t.mult)}` : 'Ödül yok'}</Text>
-              <Text style={[g.oddsCell, { textAlign: 'center' }]}>{oddsLabel(t.weight)}</Text>
-              <Text style={[g.oddsCell, { textAlign: 'right' }]}>{t.mult ? `${fmt(selected.price * t.mult)} jeton` : '—'}</Text>
-            </View>
-          ))}
-          <Text style={[g.dim, { marginTop: 6 }]}>
-            Bu oranlar sunucudaki gerçek ayarlardır (sürüm {version}). Ödül garanti değildir. Ödül jeton olarak bakiyene eklenir; ödül Cömertlik puanına sayılmaz.
-          </Text>
-        </View>
-      ) : view === null ? null : history.length === 0 ? (
-        <Text style={[g.dim, { padding: space.lg, textAlign: 'center' }]}>Henüz Şanslı gönderimin yok.</Text>
-      ) : (
-        <View style={g.odds}>
-          {history.slice(0, 30).map((r) => (
-            <View key={r.txId} style={g.histRow}>
-              <GiftArt giftId={r.giftId} emoji={r.emoji} size={26} textStyle={{ fontSize: 20 }} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={g.summaryName} numberOfLines={1}>
-                  {r.giftName} → {userById(r.toId).name}
-                </Text>
-                <Text style={g.dim} numberOfLines={2}>
-                  {r.at} · harcanan {fmt(r.price)} · ayar v{r.configVersion}
-                </Text>
-              </View>
-              <Text style={[g.summaryName, { color: r.reward ? semantic.success : colors.textDim }]}>{r.reward ? `×${fmt(r.mult)} +${fmt(r.reward)}` : 'Ödül yok'}</Text>
-            </View>
-          ))}
-        </View>
-      )}
     </View>
   );
 }
@@ -1003,13 +907,6 @@ const g = StyleSheet.create({
   pickTagOn: { backgroundColor: semantic.action, borderColor: semantic.action },
   pickTagText: { color: '#fff', fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
   groupGap: { width: 1, alignSelf: 'stretch', marginVertical: 8, backgroundColor: colors.border },
-  odds: { marginHorizontal: 3, marginTop: space.xs, padding: space.md, borderRadius: radius.md, backgroundColor: 'rgba(255,255,255,0.03)', gap: 2 },
-  oddsHead: { flexDirection: 'row', paddingBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  oddsHeadText: { color: colors.textDim, fontWeight: '700' },
-  oddsRow: { flexDirection: 'row', paddingVertical: 5, borderRadius: 6 },
-  oddsCell: { flex: 1, color: colors.text, fontSize: type.caption, fontVariant: ['tabular-nums'] },
-  oddsMult: { fontWeight: '900' },
-  histRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 6, paddingRight: space.md, borderRadius: radius.pill, backgroundColor: colors.cardAlt, borderWidth: 1, borderColor: colors.border, maxWidth: 160 },
   personOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   personText: { color: colors.textDim, fontSize: type.body, fontWeight: '700', flexShrink: 1 },
@@ -1033,7 +930,6 @@ const g = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.sm, paddingBottom: space.sm },
   shelfNote: { width: '100%', paddingHorizontal: space.sm, paddingBottom: 6 },
   seasonHead: { width: '100%', paddingHorizontal: space.sm, paddingTop: 10, paddingBottom: 4, color: '#fff', fontWeight: '800', fontSize: 13 },
-  luckyToggle: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.md, marginTop: space.xs },
   tileWrap: { width: '25%', padding: 3 },
   // One height for every tile: art, two lines kept for the name, and the price on the same line across a row.
   tile: { height: 108, alignItems: 'center', paddingTop: 4, paddingBottom: 3, paddingHorizontal: 2, borderRadius: radius.md, borderWidth: 2, borderColor: 'transparent', backgroundColor: 'rgba(255,255,255,0.03)' },
@@ -1070,7 +966,6 @@ const g = StyleSheet.create({
   totalLabel: { color: colors.textDim, fontSize: type.caption },
   total: { color: colors.text, fontSize: type.title, fontWeight: '900', fontVariant: ['tabular-nums'] },
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingVertical: 2 },
-  noticeLink: { color: colors.primaryText, fontWeight: '700', textDecorationLine: 'underline' },
   noticeWarn: { backgroundColor: 'rgba(251,191,36,0.1)', borderRadius: radius.sm, padding: space.sm },
   noticeLock: { backgroundColor: 'rgba(251,191,36,0.08)', borderRadius: radius.sm, padding: space.sm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
