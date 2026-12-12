@@ -37,6 +37,14 @@
 // Payout details stay generic: an IBAN from any country (checked with its mod-97 digits) or another account
 // written out, and the holder's name; they are kept as given.
 //
+// Ödeme güvenliği (finance-guard.mjs, Dec 2026): a request also fits the account's own block and limits and the daily
+// limit of requests and Jeton Noktası sales together (withdraw_daily_diamonds); one that looks unusual (reviewOf) is
+// made but waits for staff: Ödemeye başla refuses it (under_review) until a staffer reviews it, with a note (force)
+// or POST /api/admin/withdrawals/release. Starting and paying refuse while the breaker is open (payouts_paused), past
+// the platform's daily total (daily_cap, start only), and when the person's own books don't add up (verify_failed:
+// their cash-outs are then blocked). Start, payment, rejection and review go into the finance log (finance_log).
+// The USD is worked out exactly (money-math.mjs) and the diamond's value it was priced at kept (per_usd).
+//
 // Play money (wallet.mjs PLAY_MONEY, everHadPlayMoney): on a server with test top-ups or sandbox purchases, or
 // on a database that ever held play coins, requests can be made, cancelled and rejected but never paid, so they
 // never reach Finance Control. A request marked paid does: finance-sync.mjs withdrawalPayout queues it as a payout
@@ -49,6 +57,8 @@ import { live } from './live-settings.mjs';
 import { notify } from './push.mjs';
 import { ownAccounts, panelDetail } from './panel.mjs';
 import { assertCashOut, cashOutOf } from './streamer-rule.mjs';
+import { assertAccountVerified, assertCashOutLimits, assertDailyCap, assertPayoutsOpen, cashedOutToday, limitsOf, notifyAdmins, reviewOf, reviewText } from './finance-guard.mjs';
+import { financeLog } from './finance-log.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { idName } from './verify.mjs';
 import { holderMatches } from './verify-rules.mjs';
@@ -109,6 +119,8 @@ const view = (w) => ({
   status: w.status,
   // Staff locked it to pay it (start): it can't be cancelled any more. Still 'pending' for an older APK.
   processing: w.status === 'pending' && !!w.processing_at,
+  // Waits for a security review (finance-guard.mjs): the reasons are staff's, the person only sees that it is looked at.
+  underReview: w.status === 'pending' && !!w.review && !w.released_at,
   statusLabel: STATUS_LABEL[w.status],
   note: w.note,
   createdAt: w.created_at,
@@ -174,6 +186,13 @@ const giveBack = (c, w, reason, actor) => move(c, w.user_id, 'diamond', Number(w
 /** The rate a request is paid at: the one fixed when staff started it (migration 207), else the one in effect. */
 export const rateOf = (w, now = live().payoutUsdTry) => (w.processing_usd_try === null || w.processing_usd_try === undefined ? now : Number(w.processing_usd_try));
 
+/** The list's cashOut for staff: a request under review is shown as not payable now, with the review's reasons. */
+const reviewCashOut = (w, cash) => {
+  if (!(w.status === 'pending' && w.review && !w.released_at)) return cash;
+  const why = `Güvenlik incelemesi: ${reviewText(w.review)}`;
+  return { ...(cash ?? {}), allowed: false, code: cash && !cash.allowed ? cash.code : 'under_review', why: cash && !cash.allowed ? `${why} · ${cash.why}` : why };
+};
+
 /** Two people (Canlı ayarlar › withdraw_two_person): the one who started a request doesn't mark it paid. */
 const twoPersonOn = () => live().withdrawTwoPerson !== 0;
 const SAME_ACTOR = 'Bu talebi sen ödemeye aldın; ödendi olarak başka bir yetkili işaretlesin (iki kişili onay). Parayı gönderdiysen dekontu ona ilet.';
@@ -198,8 +217,9 @@ export const withdrawRoutes = {
     const n = int(b.diamonds, WITHDRAW.minDiamonds, WITHDRAW.maxDiamonds);
     if (!n) throw new HttpError(400, range);
     const { method, holder, account } = payoutDetails(b.method, b.details);
-    // At the diamond's value in effect (Canlı ayarlar › diamonds_per_usd); the request keeps it.
-    const usd = diamondValueUsd(n, live().diamondsPerUsd);
+    // At the diamond's value in effect (Canlı ayarlar › diamonds_per_usd); the request keeps it (usd, per_usd).
+    const perUsd = live().diamondsPerUsd;
+    const usd = diamondValueUsd(n, perUsd);
     const ip = clientIp(req);
     const out = await once(u.id, 'diamond', b.ref, async (c) => {
       // A second copy of the same request waits on the row, then finds the ref (a replay).
@@ -220,14 +240,25 @@ export const withdrawRoutes = {
       const used = await weekUsed(c, u.id);
       if (used + n > rules.weeklyDiamonds)
         throw new HttpError(409, `Bu hafta en çok ${fmt(rules.weeklyDiamonds)} elmas çekilebilir; kalan ${fmt(Math.max(0, rules.weeklyDiamonds - used))} elmas. Sınır Pazartesi 00:00'da yenilenir`);
+      // The account's own block and limits, and the daily limit with today's Jeton Noktası sales (finance-guard.mjs).
+      const lim = await assertCashOutLimits(c, u.id, n);
       const match = holderMatches(holder, await idName(u.id, c));
       const w = await c.query(
-        'INSERT INTO withdrawals (user_id, diamonds, usd, method, holder, account, play, ref, ip, holder_matches_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
-        [u.id, n, usd, method, holder, account, PLAY_MONEY, b.ref, ip, match],
+        'INSERT INTO withdrawals (user_id, diamonds, usd, per_usd, method, holder, account, play, ref, ip, holder_matches_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id',
+        [u.id, n, usd, perUsd, method, holder, account, PLAY_MONEY, b.ref, ip, match],
       );
-      await spendDiamonds(c, u.id, n, 'Para çekme talebi', b.ref, null, { channel: 'cekim', detail: { withdrawal: Number(w.rows[0].id), usd } });
+      const id = Number(w.rows[0].id);
+      await spendDiamonds(c, u.id, n, 'Para çekme talebi', b.ref, null, { channel: 'cekim', detail: { withdrawal: id, usd } });
+      // Unusual (finance-guard.mjs reviewOf): the request stands, its diamonds are held, staff look before paying.
+      const review = await reviewOf(c, u.id, n, { perUsd, lim });
+      if (review.length) {
+        await c.query('UPDATE withdrawals SET review = $2, review_at = now() WHERE id = $1', [id, JSON.stringify(review)]);
+        await financeLog(c, { actor: u.id, action: 'withdrawal.review', target: `withdrawal:${id}`, after: { review }, detail: { diamonds: n, usd }, ip });
+      }
     });
     const w = (await db.query('SELECT * FROM withdrawals WHERE user_id = $1 AND ref = $2', [u.id, b.ref])).rows[0];
+    if (w && !out.replay && w.review)
+      notifyAdmins('Çekim talebi incelemeye alındı', `${fmt(Number(w.diamonds))} elmas (${Number(w.usd).toLocaleString('tr-TR')} USD): ${reviewText(w.review)}`.slice(0, 300), { withdrawal: Number(w.id) });
     if (w && !out.replay) {
       // Told to the owner after the commit, once per request (ref): a stolen session can't cash out unseen.
       const fresh = !(await paidBefore(db, u.id, w.method, w.account, w.id));
@@ -252,7 +283,8 @@ export const withdrawRoutes = {
       withdrawals: r.rows.map(view),
       withdrawable: s.withdrawable,
       locked: s.locked,
-      rules: { ...rulesNow(), weekUsed: await weekUsed(db, u.id) },
+      // dailyDiamonds / dayUsed (Ödeme güvenliği, new fields): today's limit of requests and Jeton Noktası sales together.
+      rules: { ...rulesNow(), weekUsed: await weekUsed(db, u.id), dailyDiamonds: Math.min(live().withdrawDaily, (await limitsOf(db, u.id))?.daily ?? Number.MAX_SAFE_INTEGER), dayUsed: await cashedOutToday(db, u.id) },
       cashOut: await cashOutOf(db, u.id),
     };
   },
@@ -370,12 +402,22 @@ export const withdrawRoutes = {
         payable: w.status === 'pending' && !!w.processing_at && !w.play && !playMoney && !(twoPerson && w.processing_by === a.id),
         otherStaff: w.status === 'pending' && !!w.processing_at && twoPerson && w.processing_by === a.id,
         processingAt: w.processing_at ?? null,
+        // Güvenlik incelemesi (finance-guard.mjs): why the server held it, and who reviewed it. Start refuses one still
+        // under review without force and a note (an older panel shows the refusal's message and its force prompt).
+        review: w.review ?? null,
+        reviewAt: w.review_at ?? null,
+        underReview: w.status === 'pending' && !!w.review && !w.released_at,
+        releasedAt: w.released_at ?? null,
+        releasedBy: w.released_by ?? null,
+        releaseNote: w.release_note ?? null,
         processingBy: w.processing_by ? { id: w.processing_by, name: w.processing_name ?? null } : null,
         // This account (IBAN or other) was never paid to for this person before.
         newPayoutAccount: !!w.new_account,
         // Open requests only (null otherwise): a live ban, the right to cash out now, refunded gift diamonds.
         banned: check(w)?.banned ?? null,
-        cashOut: check(w)?.cashOut ?? null,
+        // A request under review reads as "can't cash out now" with the reasons, so a panel that knows nothing of
+        // reviews (Finance Control before Dec 2026) still asks for a written reason and sends force: the review's way through.
+        cashOut: reviewCashOut(w, check(w)?.cashOut ?? null),
         refundedDiamonds: check(w)?.refundedDiamonds ?? null,
         unrecoveredDiamonds: check(w)?.unrecoveredDiamonds ?? null,
         decidedBy: w.decided_by,
@@ -449,6 +491,10 @@ export const withdrawRoutes = {
         throw Object.assign(new HttpError(409, `Bu talebi ${by} ödemeye aldı; para gönderilmiş olabilir. İkinci kez gönderme.`), { extra: { code: 'already_processing' } });
       }
       if (PLAY_MONEY || w.play || (await everHadPlayMoney(c))) throw new HttpError(409, 'Bu sunucuda test jetonu var; çekim ödenemez, yalnızca reddedilebilir');
+      // Ödeme güvenliği (finance-guard.mjs): no force passes these.
+      await assertPayoutsOpen(c);
+      if ((await limitsOf(c, w.user_id))?.blocked)
+        throw Object.assign(new HttpError(409, 'Bu hesabın nakde çevirmesi durduruldu (Ödeme güvenliği › Hesap limitleri). Para gönderme; önce inceleyip hesabı açın.'), { extra: { code: 'payout_blocked' } });
       const ban = banOf(await liveBan(c, w.user_id));
       const cash = await cashOutOf(c, w.user_id);
       if (ban && !force) {
@@ -458,11 +504,31 @@ export const withdrawRoutes = {
         throw Object.assign(new HttpError(409, `Bu kişi şu an para çekemez: ${cash.why} Parayı gönderme; ödenecekse (ör. kural değişmeden önce açılmış talep) nedenini yazıp yine de ödemeye al.`), {
           extra: { code: 'not_eligible', why: cash.why, cashOut: cash.code },
         });
+      // Held for review (finance-guard.mjs reviewOf): started only by a staffer who looked, with a note; with the
+      // two-person rule someone else then pays it (same_actor below, decide).
+      const reviewing = !!w.review && !w.released_at;
+      if (reviewing && !force)
+        throw Object.assign(new HttpError(409, `Bu talep otomatik güvenlik incelemesinde: ${reviewText(w.review)}. İnceledinse nedenini yazıp yine de ödemeye al; parayı başka bir yetkili onaylar.`), {
+          extra: { code: 'under_review', review: w.review },
+        });
+      // The person's own books, checked again now (money-check.mjs checkAccount): nothing goes out for books that don't add up.
+      await assertAccountVerified(c, w.user_id, `çekim talebi ${id}`);
+      // The platform's daily total, last: it holds a lock until this commits.
+      await assertDailyCap(c, Number(w.usd));
       // The payout rate is fixed now: the TL staff send next is the TL Ödendi writes (money audit Dec 2026).
       const rate = live().payoutUsdTry;
-      const done = (await c.query('UPDATE withdrawals SET processing_at = now(), processing_by = $2, processing_usd_try = $3 WHERE id = $1 RETURNING *', [id, a.id, rate])).rows[0];
+      const done = (
+        await c.query(
+          `UPDATE withdrawals SET processing_at = now(), processing_by = $2, processing_usd_try = $3,
+                  released_at = CASE WHEN $4 THEN now() ELSE released_at END, released_by = CASE WHEN $4 THEN $2 ELSE released_by END,
+                  release_note = CASE WHEN $4 THEN $5 ELSE release_note END
+            WHERE id = $1 RETURNING *`,
+          [id, a.id, rate, reviewing, note],
+        )
+      ).rows[0];
       const detail = { withdrawal: id, diamonds: Number(w.diamonds), usd: Number(w.usd), payUsdTry: rate, tl: payoutTl(Number(w.usd), rate), before: { processing: false }, after: { processing: true } };
-      await audit(c, a.id, 'withdrawal.processing', w.user_id, { ...detail, forced: !!ban || !cash.allowed, banned: !!ban, cashOut: cash.code, note, ...panelDetail(a) }, ip);
+      await audit(c, a.id, 'withdrawal.processing', w.user_id, { ...detail, forced: !!ban || !cash.allowed || reviewing, banned: !!ban, cashOut: cash.code, reviewed: reviewing ? w.review : undefined, note, ...panelDetail(a) }, ip);
+      await financeLog(c, { actor: a.id, action: 'withdrawal.start', target: `withdrawal:${id}`, before: { processing: false }, after: { processing: true, payUsdTry: rate, tl: detail.tl }, detail: { user: w.user_id, diamonds: detail.diamonds, usd: detail.usd, reviewed: reviewing ? w.review : null, banned: !!ban, cashOut: cash.code, note, ...panelDetail(a) }, ip });
       return done;
     });
     return { withdrawal: { ...view(w), lockedUsdTry: rateOf(w), tlNow: payoutTl(Number(w.usd), rateOf(w)) } };
@@ -495,6 +561,13 @@ export const withdrawRoutes = {
           extra: { code: 'processing_other' },
         });
       if (b.approve && twoPersonOn() && w.processing_by === a.id) throw Object.assign(new HttpError(409, SAME_ACTOR), { extra: { code: 'same_actor' } });
+      if (b.approve) {
+        // Ödeme güvenliği (finance-guard.mjs), again at the moment the money is confirmed sent.
+        await assertPayoutsOpen(c);
+        if ((await limitsOf(c, w.user_id))?.blocked)
+          throw Object.assign(new HttpError(409, 'Bu hesabın nakde çevirmesi durduruldu (Ödeme güvenliği › Hesap limitleri). Para gönderildiyse destekle görüşün; gönderilmediyse göndermeyin.'), { extra: { code: 'payout_blocked' } });
+        await assertAccountVerified(c, w.user_id, `çekim talebi ${id}`);
+      }
       const status = b.approve ? 'paid' : 'rejected';
       // Paid: at the rate fixed when it was started (rateOf; one started before migration 207: the rate in effect).
       // The panel sends the rate it showed (payUsdTry): the fixed one, or, from an older panel, the list's rate in
@@ -519,6 +592,15 @@ export const withdrawRoutes = {
       if (!b.approve) await giveBack(c, w, 'Para çekme talebi reddedildi', a.id);
       // The finance panel books it as paid out (finance-sync.mjs), only once this decision commits.
       else if (Number(done.pay_tl) > 0) await queueEvent(c, withdrawalPayout(done));
+      await financeLog(c, {
+        actor: a.id,
+        action: b.approve ? 'withdrawal.paid' : 'withdrawal.reject',
+        target: `withdrawal:${id}`,
+        before: { status: w.status, processing: !!w.processing_at },
+        after: { status, ...(b.approve && { payUsdTry: rate, payTl: Number(done.pay_tl) }) },
+        detail: { user: w.user_id, diamonds: Number(w.diamonds), usd: Number(w.usd), note, startedBy: w.processing_by ?? null, ...panelDetail(a) },
+        ip,
+      });
       await audit(
         c,
         a.id,

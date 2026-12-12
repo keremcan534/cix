@@ -799,9 +799,12 @@ export const ChatLine = memo(function ChatLine({
 
 /**
  * Every round button in the room's bottom bar (menu, messages, mic, room sound, gift) is this big; a little smaller on
- * the narrowest phones (their touch area stays 44), so the chat's field between them has room for words.
+ * the narrowest phones. Owners, 12 Dec 2026: a size smaller (was 44 / 40); BAR_SLOP keeps the touch area at 44.
  */
-export const BAR_BTN = Dimensions.get('window').width < 360 ? 40 : 44;
+export const BAR_BTN = Dimensions.get('window').width < 360 ? 34 : 38;
+const BAR_SLOP = Math.ceil((44 - BAR_BTN) / 2);
+/** The glyph inside a bar button, in step with its size. */
+const BAR_GLYPH = BAR_BTN < 38 ? 17 : 19;
 /** The neon mic picture's size: its ring as wide as the bar's buttons (UiIcon MIC_RING), its glow past them. */
 const NEON_MIC = Math.round(BAR_BTN / MIC_RING);
 
@@ -829,19 +832,19 @@ export function RoundBtn({
       }}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
-      hitSlop={2}
+      hitSlop={BAR_SLOP}
       accessibilityLabel={label}
       accessibilityRole="button"
     >
       <Animated.View style={{ transform: [{ scale: press.scale }] }}>
         {gift ? (
           <View style={[styles.round, styles.giftRound]}>
-            <Icon3D name="gift" size={30} />
+            <Icon3D name="gift" size={BAR_BTN - 12} />
             <Shine radius={BAR_BTN / 2} every={3600} />
           </View>
         ) : (
           <View style={[styles.round, styles.glassRound]}>
-            <GlyphIcon name={icon} size={22} color="#fff" scale={1.2} />
+            <GlyphIcon name={icon} size={BAR_GLYPH} color="#fff" scale={1.2} />
           </View>
         )}
       </Animated.View>
@@ -877,7 +880,7 @@ export function MicBtn({ state, queuePos, caption: captionOverride, hint, onPres
       }}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
-      hitSlop={2}
+      hitSlop={BAR_SLOP}
       accessibilityRole="button"
       accessibilityLabel={hint ?? look.a11y}
       accessibilityState={{ checked: state === 'on' || state === 'held' }}
@@ -893,7 +896,7 @@ export function MicBtn({ state, queuePos, caption: captionOverride, hint, onPres
         ) : (
           <View style={[styles.round, { backgroundColor: look.bg, borderWidth: 1, borderColor: look.edge === 'transparent' ? 'rgba(255,255,255,0.12)' : look.edge }, state === 'hand' && styles.micGlowHand]}>
             <Gloss strength={0.32} />
-            <GlyphIcon name={look.icon} size={22} color={look.fg} scale={1.2} />
+            <GlyphIcon name={look.icon} size={BAR_GLYPH} color={look.fg} scale={1.2} />
           </View>
         )}
         {caption && (
@@ -920,11 +923,11 @@ export function RoomSoundBtn({ muted, onPress }: { muted: boolean; onPress: () =
       accessibilityLabel={muted ? 'Oda sesi kapalı, açmak için dokun' : 'Oda sesi açık, kapatmak için dokun'}
       accessibilityState={{ checked: !muted }}
       aria-checked={!muted}
-      hitSlop={2}
+      hitSlop={BAR_SLOP}
       style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.9 : 1 }] })}
     >
       <View style={[styles.round, styles.glassRound, muted && styles.soundRoundOff]}>
-        <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={22} color={muted ? '#FCA5A5' : '#fff'} />
+        <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={BAR_GLYPH} color={muted ? '#FCA5A5' : '#fff'} />
       </View>
     </Pressable>
   );

@@ -103,8 +103,13 @@ const playable = (g, user) => openFor(g.status, user) && openFor(g.provider_stat
 async function agencyOwner(uid) {
   return (await db.query("SELECT 1 FROM agencies WHERE owner_id = $1 AND status = 'approved' LIMIT 1", [uid])).rowCount > 0;
 }
-/** The Cömertlik level `uid` has for the games' gate: past it for an approved agency's owner. */
-const gateLevel = async (uid) => ((await agencyOwner(uid)) ? Infinity : wealthLevel(await wealthPoints(db, uid)));
+/**
+ * The Cömertlik level `user` has for the games' gate. Past it, whatever their level, only these (owners, 12 Dec 2026:
+ * "yöneticiler, coins banklar ve yalnızca ajans sahipleri, başka kimse değil"): admins, Coins Bank accounts and an
+ * approved agency's owner. A moderator, a streamer or anyone else needs the level.
+ */
+const gateLevel = async (user) =>
+  user.role === 'admin' || user.role === 'coins_bank' || (await agencyOwner(user.id)) ? Infinity : wealthLevel(await wealthPoints(db, user.id));
 
 /** The Cömertlik level every game needs (Canlı ayarlar › API oyunları games_min_wealth), 0 for none. */
 const needLevel = () => Number(live().gamesMinWealth ?? 0);
@@ -569,9 +574,12 @@ export const gameProviderRoutes = {
     const me = await auth(req);
     const rows = gamesOn() ? (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me)) : [];
     const need = needLevel();
-    const level = rows.length && need > 0 ? await gateLevel(me.id) : 0;
+    const level = rows.length && need > 0 ? await gateLevel(me) : 0;
+    // Below the level the games are not shown at all (owners, 12 Dec 2026: "kimse görmeyecek cömertlik 10 değilse"):
+    // the list is empty, so the app shows no Oyun merkezi and no room Oyunlar; launching is refused as before.
+    const shown = level < need ? [] : rows;
     return {
-      games: rows.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked: level < need })),
+      games: shown.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked: level < need })),
       gameCoins: num(me.game_coins),
       coins: num(me.coins),
     };
@@ -591,7 +599,7 @@ export const gameProviderRoutes = {
     if (!g) throw new HttpError(404, 'Oyun bulunamadı');
     if (!gamesOn() || !playable(g, me)) throw new HttpError(409, `${g.name} şu an kapalı`);
     const need = needLevel();
-    if (need > 0 && (await gateLevel(me.id)) < need) {
+    if (need > 0 && (await gateLevel(me)) < need) {
       throw new HttpError(403, `Oyunlar için Cömertlik Lv.${need} gerekli. Hediye göndererek ve mağazada jeton harcayarak seviyeni yükseltebilirsin.`);
     }
     const token = crypto.randomBytes(32).toString('base64url');

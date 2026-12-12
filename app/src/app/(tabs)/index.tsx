@@ -512,9 +512,16 @@ function PromoBanner() {
 
 /** The week's top three rooms (owners, 11 Dec 2026): night gold, silver and bronze cards; the rest stay plain. */
 const TOP_LOOK = {
-  1: { bg: ['#4A3510', '#241A3D'], edge: 'rgba(246,189,96,0.35)', glow: 'rgba(246,189,96,0.18)', hint: 'Haftanın 1. odası' },
-  2: { bg: ['#323A48', '#1B2030'], edge: 'rgba(203,213,225,0.35)', glow: 'rgba(203,213,225,0.16)', hint: 'Haftanın 2. odası' },
-  3: { bg: ['#4A2A16', '#2A1A24'], edge: 'rgba(217,140,86,0.35)', glow: 'rgba(217,140,86,0.16)', hint: 'Haftanın 3. odası' },
+  1: { bg: ['#4A3510', '#241A3D'], edge: 'rgba(246,189,96,0.35)', glow: 'rgba(246,189,96,0.18)', hint: 'Haftanın 1. odası', medal: '🥇' },
+  2: { bg: ['#323A48', '#1B2030'], edge: 'rgba(203,213,225,0.35)', glow: 'rgba(203,213,225,0.16)', hint: 'Haftanın 2. odası', medal: '🥈' },
+  3: { bg: ['#4A2A16', '#2A1A24'], edge: 'rgba(217,140,86,0.35)', glow: 'rgba(217,140,86,0.16)', hint: 'Haftanın 3. odası', medal: '🥉' },
+} as const;
+/** The light theme's top three (owners, 12 Dec 2026: the dark ones read alike and heavy on pink): soft cream gold,
+ *  pearl lilac silver and peach bronze, each with its own rim; what sits on them stays in the light scheme. */
+const TOP_LOOK_LIGHT = {
+  1: { bg: ['#FFF6E0', '#FFE6B0'], edge: '#E9B95A', glow: 'rgba(233,185,90,0.30)' },
+  2: { bg: ['#F6F5FC', '#E2E1F1'], edge: '#B9B6D3', glow: 'rgba(160,156,200,0.28)' },
+  3: { bg: ['#FFF0E8', '#FBD3C1'], edge: '#D99A7A', glow: 'rgba(217,154,122,0.30)' },
 } as const;
 
 const RoomRow = memo(function RoomRow({
@@ -529,11 +536,13 @@ const RoomRow = memo(function RoomRow({
   mine?: MyRoomRow;
 }) {
   const styles = useStyles();
+  const { dark } = useTheme();
   const x = rowExtra(room);
   const closed = !!mine?.closed;
   // The week's first three keep a lit card each (gold, silver, bronze); no rank badges on the other rows.
-  const top = !closed && (x.top === 1 || x.top === 2 || x.top === 3) ? TOP_LOOK[x.top] : null;
-  const content = <RoomRowBody room={room} match={match} pk={x.pk && !closed} mark={mine ? myRoomMark(mine) : undefined} closed={closed} />;
+  const rank = !closed && (x.top === 1 || x.top === 2 || x.top === 3) ? x.top : null;
+  const top = rank ? { ...TOP_LOOK[rank], ...(dark ? {} : TOP_LOOK_LIGHT[rank]) } : null;
+  const content = <RoomRowBody room={room} match={match} pk={x.pk && !closed} mark={mine ? myRoomMark(mine) : undefined} closed={closed} medal={top?.medal} />;
   // A closed room can't be entered: the row says so, and is where its follow can be taken back.
   const open = () =>
     closed
@@ -546,8 +555,8 @@ const RoomRow = memo(function RoomRow({
     <PressableScale style={[{ marginHorizontal: 16 }, closed && { opacity: 0.6 }]} to={0.98} onPress={open} accessibilityHint={closed ? 'Oda kapalı' : top ? top.hint : undefined}>
       {top ? (
         <DepthCard tint={top.bg} style={[styles.roomCard, { borderColor: top.edge }, glow(top.glow, 22, 6)]}>
-          {/* The top cards are dark in both schemes, so what sits on them reads in the dark one. */}
-          <ThemeScope scheme="dark">{content}</ThemeScope>
+          {/* Dark theme: night cards, read in the dark scheme. Light theme: soft tints, the light scheme as is. */}
+          {dark ? <ThemeScope scheme="dark">{content}</ThemeScope> : content}
           <Shine delay={900} every={6400} />
         </DepthCard>
       ) : (
@@ -559,7 +568,23 @@ const RoomRow = memo(function RoomRow({
   );
 });
 
-function RoomRowBody({ room, match, pk, mark, closed }: { room: Room; match: number; pk?: boolean; /** Odalarım › Katıl: "Üye" or "Takipte". */ mark?: string; closed?: boolean }) {
+function RoomRowBody({
+  room,
+  match,
+  pk,
+  mark,
+  closed,
+  medal,
+}: {
+  room: Room;
+  match: number;
+  pk?: boolean;
+  /** Odalarım › Katıl: "Üye" or "Takipte". */
+  mark?: string;
+  closed?: boolean;
+  /** The week's top three: its medal on the cover's corner. */
+  medal?: string;
+}) {
   const { colors } = useTheme();
   const styles = useStyles();
   const badge = roomBadge(room);
@@ -568,6 +593,11 @@ function RoomRowBody({ room, match, pk, mark, closed }: { room: Room; match: num
       <View style={styles.coverFrame}>
         <Photo uri={room.cover} kind="cover" seed={room.id} style={styles.cover} />
         <EdgeLight inset={8} strength={0.4} />
+        {medal && (
+          <Text style={styles.medal} accessibilityElementsHidden>
+            {medal}
+          </Text>
+        )}
         {/* The live count rides on the cover like the hero and suggestion cards, so the chip row never overflows. */}
         {closed ? (
           <View style={styles.liveBadge} accessibilityLabel="Oda kapalı">
@@ -781,6 +811,7 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark }) =>
   sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
   // room rows
   roomCard: { flexDirection: 'row', gap: 12, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden' },
+  medal: { position: 'absolute', top: 3, left: 4, fontSize: 20, textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 3 },
   coverFrame: { width: ROW_COVER, height: ROW_COVER, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.cardAlt, boxShadow: dark ? '0 4px 10px rgba(0,0,0,0.35)' : SOFT_SHADOW },
   // The frame's size in numbers, not '100%': components/photo asks for the server's 320 px copy only for a box it knows.
   cover: { width: ROW_COVER, height: ROW_COVER },

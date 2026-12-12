@@ -42,6 +42,18 @@
 //            refunded exactly when the order is; an order never credited (open, held, failed, expired, or refunded
 //            while held) has neither
 //
+// Ödeme güvenliği (247, finance-guard.mjs): what a payout was worked out from, worked out again in exact numeric sums.
+//   wdmath   every Para çek request priced from 247 on (per_usd) asked for floor(diamonds × 100 / per_usd) cents, and a
+//            paid one was paid round(usd × rate, 2) TL at the rate written on it; an unpaid one has no TL
+//   paymath  every agency payout paid by staff (not sent to a Jeton Noktası or the owner's own account) was paid
+//            round(usd × rate, 2) TL at the rate written on it
+//   commissions  every agency commission's base is its income event's diamonds, its agency share is base × rate
+//            exactly, never above the pool cap, and its agency's direct row is that share
+//   financelog   every finance log row (finance_log) carries the hash of the row before it and its own: a row changed,
+//            removed or slipped in breaks the chain
+// The first three read the rows from migration 247 on (finance_guard_state) on the live server; with `since` 0 (the
+// tests, ?all=1, the history audit) every row.
+//
 // `since` (a ledger id): only the accounts with a ledger row after it, and only those rows for `chain` and `moved`.
 // 0 checks everything. The live server watches from migration 071 on (money_check_from); its earlier rows, the test
 // server's past, are checked on request. A check returns at most EXAMPLES rows and the full count.
@@ -234,6 +246,45 @@ export const MONEY_CHECKS = {
                        OR p.user_id IS DISTINCT FROM o.user_id OR p.platform IS DISTINCT FROM 'web' OR p.coins <> o.coins OR p.extra <> o.bonus_coins OR p.sandbox <> o.sandbox
                        OR (o.status = 'credited') = (coalesce(p.status, '') = 'refunded'))))`,
   },
+  wdmath: {
+    needs: 'finance_guard_state',
+    message: (n) => `${n} para çekme talebinin USD ya da ödenen TL tutarı elmas, elmas değeri ve kurla tutmuyor`,
+    sql: (w = 'true') => `SELECT w.id, w.user_id, w.diamonds, w.per_usd, w.usd, w.status, w.pay_usd_try, w.pay_tl
+            FROM withdrawals w
+           WHERE ${w} AND ($1::bigint = 0 OR w.id > (SELECT s.math_withdrawal_id FROM finance_guard_state s WHERE s.id = 1))
+             AND ((w.per_usd IS NOT NULL AND w.usd <> div(w.diamonds * 100, w.per_usd) / 100.0)
+                  OR (w.status = 'paid' AND (w.pay_usd_try IS NULL OR w.pay_tl IS DISTINCT FROM round(w.usd * w.pay_usd_try, 2)))
+                  OR (w.status <> 'paid' AND w.pay_tl IS NOT NULL))`,
+  },
+  paymath: {
+    needs: 'finance_guard_state',
+    message: (n) => `${n} ajans ödemesinde ödenen TL, USD ve ödeme kuruyla tutmuyor`,
+    sql: (w = 'true') => `SELECT p.id, p.agency_id, p.amount, p.usd, p.pay_usd_try, p.pay_tl
+            FROM agency_payouts p
+           WHERE ${w} AND ($1::bigint = 0 OR p.id > (SELECT s.math_payout_id FROM finance_guard_state s WHERE s.id = 1))
+             AND p.status = 'paid' AND p.bank_id IS NULL AND p.self_transfer IS NOT TRUE
+             AND (p.pay_usd_try IS NULL OR p.pay_tl IS DISTINCT FROM round(p.usd * p.pay_usd_try, 2))`,
+  },
+  commissions: {
+    needs: 'finance_guard_state',
+    message: (n) => `${n} ajans komisyonu kaynak gelirle, oranıyla ya da ajansa yazılan payla tutmuyor`,
+    sql: (w = 'true') => `SELECT k.id, k.income_event_id, k.agency_id, k.base_diamonds, e.diamonds AS event_diamonds, k.agency_rate, k.pool_cap, k.agency_amount, d.amount AS direct
+            FROM agency_commissions k
+            JOIN income_events e ON e.id = k.income_event_id
+            LEFT JOIN agency_ledger d ON d.commission_id = k.id AND d.agency_id = k.agency_id AND d.kind = 'direct'
+           WHERE ${w} AND ($1::bigint = 0 OR k.id > (SELECT s.math_commission_id FROM finance_guard_state s WHERE s.id = 1))
+             AND (k.base_diamonds <> e.diamonds OR k.agency_amount <> k.base_diamonds * k.agency_rate OR k.agency_rate > k.pool_cap
+                  OR (k.agency_amount <> 0 AND d.amount IS DISTINCT FROM k.agency_amount) OR (k.agency_amount = 0 AND d.id IS NOT NULL))`,
+  },
+  financelog: {
+    needs: 'finance_log',
+    message: (n) => `Finans kaydında ${n} satırın zinciri bozuk: satır değiştirilmiş, silinmiş ya da araya eklenmiş`,
+    sql: (w = 'true') => `SELECT f.id, f.action, f.created_at, f.prev_hash, p.hash AS before_hash
+            FROM finance_log f
+            LEFT JOIN LATERAL (SELECT x.hash FROM finance_log x WHERE x.id < f.id ORDER BY x.id DESC LIMIT 1) p ON true
+           WHERE ${w} AND $1::bigint >= 0
+             AND (f.prev_hash <> coalesce(p.hash, repeat('0', 64)) OR f.hash <> encode(sha256(convert_to(finance_log_text(f), 'UTF8')), 'hex'))`,
+  },
 };
 
 /**
@@ -258,9 +309,16 @@ const WINDOW = {
   bonds: "$1::bigint >= 0 AND (b.status = 'pending' OR greatest(b.created_at, b.accepted_at, b.ended_at) >= $2)",
   // An order changes with its status (updated_at); open and held ones are always read (they end in hours or days).
   webstore: "$1::bigint >= 0 AND (o.updated_at >= $2 OR o.status IN ('created', 'pending', 'held'))",
+  // As withdrawals: an open request is always read, one that ended from its decision on.
+  wdmath: "(w.status = 'pending' OR coalesce(w.decided_at, w.created_at) >= $2)",
+  paymath: 'coalesce(p.paid_at, p.requested_at) >= $2',
+  commissions: 'k.calculated_at >= $2',
+  financelog: 'f.created_at >= $2',
 };
 for (const [code, w] of Object.entries(WINDOW)) {
   const c = MONEY_CHECKS[code];
+  // build(w): the check over any rows (checkAccount below reads one person's).
+  c.build = c.sql;
   c.recent = c.sql(w);
   c.sql = c.sql();
 }
@@ -315,6 +373,101 @@ export async function checkMoney(q, { since = 0, after = null, only = Object.key
     const count = Number(r.rows[0].total);
     out.push({ code, message: c.message(count), count, rows: r.rows.map(plain) });
   }
+  return out;
+}
+
+/** How far back a payout's own verification reads one person's rows (checkAccount): the hourly checks read the rest. */
+export const VERIFY_DAYS = 35;
+
+/**
+ * Ödemeden önce bağımsız doğrulama (finance-guard.mjs): one person's diamonds checked again, independently of the
+ * hourly run, before money is sent for them. Their balance is their last ledger row and never negative; their
+ * diamond rows of the last VERIFY_DAYS days chain; every request of theirs holds what it says; every gift, paid
+ * message or call, Özel albüm and answered message they earned in those days paid them exactly; their locks fit in
+ * their diamonds; every agency earning moved into their account (agency-self:) is a paid payout of that size.
+ * Returns the problems as checkMoney does (empty: it adds up).
+ */
+export async function checkAccount(q, userId) {
+  const out = [];
+  const run = async (code, message, sql, args) => {
+    const r = await q.query(`SELECT x.*, count(*) OVER () AS total FROM (${sql}) x LIMIT ${EXAMPLES}`, args);
+    if (!r.rowCount) return;
+    const count = Number(r.rows[0].total);
+    out.push({ code, message: message(count), count, rows: r.rows.map(plain) });
+  };
+  // The window's first row through ledger_created_at (one index entry; min(id) over the range would read all of it).
+  const cut = (await q.query(`SELECT id FROM ledger WHERE created_at >= now() - make_interval(days => ${VERIFY_DAYS}) ORDER BY created_at LIMIT 1`)).rows[0]?.id ?? null;
+  const from = cut === null ? Number.MAX_SAFE_INTEGER : Number(cut);
+  await run(
+    'balance',
+    (n) => `${n} elmas bakiyesi kayıt defterinin son satırıyla aynı değil`,
+    `SELECT u.id AS user_id, u.diamonds, coalesce(l.balance, 0) AS ledger
+       FROM users u LEFT JOIN LATERAL (SELECT x.balance FROM ledger x WHERE x.user_id = u.id AND x.currency = 'diamond' ORDER BY x.id DESC LIMIT 1) l ON true
+      WHERE u.id = $1 AND (u.diamonds <> coalesce(l.balance, 0) OR u.diamonds < 0)`,
+    [userId],
+  );
+  await run(
+    'chain',
+    (n) => `Elmas kayıtlarında ${n} satırın bakiyesi bir önceki satırla tutmuyor`,
+    `SELECT id, amount, balance, prev FROM (
+        SELECT id, amount, balance, coalesce(lag(balance) OVER (ORDER BY id),
+               (SELECT p.balance FROM ledger p WHERE p.user_id = $1 AND p.currency = 'diamond' AND p.id < $2 ORDER BY p.id DESC LIMIT 1), 0) AS prev
+          FROM ledger WHERE user_id = $1 AND currency = 'diamond' AND id >= $2) x
+      WHERE balance - amount <> prev`,
+    [userId, from],
+  );
+  const recent = `now() - make_interval(days => ${VERIFY_DAYS})`;
+  for (const [code, w] of [
+    ['withdrawals', '$1::bigint >= 0 AND w.user_id = $2'],
+    ['gifts', `$1::bigint >= 0 AND g.recipient = $2 AND g.created_at >= ${recent}`],
+    ['paid', `$1::bigint >= 0 AND p.earner = $2 AND p.created_at >= ${recent}`],
+    ['album', `$1::bigint >= 0 AND a.owner = $2 AND a.created_at >= ${recent}`],
+    ['holds', `$1::bigint >= 0 AND h.earner = $2 AND coalesce(h.settled_at, h.delivered_at) >= ${recent}`],
+    ['wdmath', '$1::bigint >= 0 AND w.user_id = $2'],
+  ]) {
+    const c = MONEY_CHECKS[code];
+    if (c.needs && !(await q.query('SELECT to_regclass($1) AS t', [c.needs])).rows[0].t) continue;
+    await run(code, c.message, c.build(w), [0, userId]);
+  }
+  await run(
+    'locks',
+    (n) => `${n} kez kilitli elmas hesaptaki elmastan fazla`,
+    `SELECT u.diamonds, l.locked FROM users u
+       JOIN (SELECT sum(amount) AS locked FROM diamond_locks WHERE user_id = $1 AND status = 'active' AND unlock_at > now()) l ON true
+      WHERE u.id = $1 AND l.locked > u.diamonds`,
+    [userId],
+  );
+  await run(
+    'agencyself',
+    (n) => `Hesaba aktarılan ${n} ajans hak edişi ödenmiş bir ödeme talebiyle tutmuyor`,
+    `SELECT l.id, l.amount, l.ref, p.id AS payout, p.amount AS payout_amount, p.status
+       FROM ledger l LEFT JOIN agency_payouts p ON p.id = substring(l.ref FROM '^agency-self:([0-9]+)$')::bigint
+      WHERE l.user_id = $1 AND l.currency = 'diamond' AND l.id >= $2 AND l.ref LIKE 'agency-self:%'
+        AND (p.id IS NULL OR p.status <> 'paid' OR p.self_transfer IS NOT TRUE OR p.amount <> l.amount)`,
+    [userId, from],
+  );
+  return out;
+}
+
+/**
+ * The same for an agency payout before staff approve or pay it: the earnings it claimed are its own agency's and add
+ * up to it (payouts), and every commission behind them matches its income event and rate (commissions).
+ */
+export async function checkAgencyPayout(q, payoutId) {
+  const out = [];
+  const one = async (code, sql, args) => {
+    const r = await q.query(`SELECT x.*, count(*) OVER () AS total FROM (${sql}) x LIMIT ${EXAMPLES}`, args);
+    if (r.rowCount) out.push({ code, message: MONEY_CHECKS[code].message(Number(r.rows[0].total)), count: Number(r.rows[0].total), rows: r.rows.map(plain) });
+  };
+  await one('payouts', `SELECT * FROM (${MONEY_CHECKS.payouts.sql}) y WHERE y.id = $2`, [0, payoutId]);
+  await one('commissions', MONEY_CHECKS.commissions.build('k.id IN (SELECT commission_id FROM agency_ledger WHERE payout_id = $2 AND commission_id IS NOT NULL)'), [0, payoutId]);
+  // A reversal takes back exactly the row it names.
+  const r = await q.query(
+    `SELECT l.id, l.amount, o.amount AS original FROM agency_ledger l JOIN agency_ledger o ON o.id = l.reverses
+      WHERE l.payout_id = $1 AND l.kind = 'reversal' AND l.amount <> -o.amount LIMIT ${EXAMPLES}`,
+    [payoutId],
+  );
+  if (r.rowCount) out.push({ code: 'reversals', message: `${r.rowCount} geri alma satırı geri aldığı kazançla tutmuyor`, count: r.rowCount, rows: r.rows.map(plain) });
   return out;
 }
 

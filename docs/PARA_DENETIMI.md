@@ -16,6 +16,108 @@ Bunların hepsi otomatik testlerle denendi.
   - Canlı sunucuda saatte bir çalışıyor. Bir tutarsızlık bulursa sunucunun sağlık kontrolü kırmızıya döner ve GitHub
     size e-posta atar.
 
+## Ödeme güvenliği (12 Aralık 2026)
+
+Amaç: yanlış bir panel ayarı, yanlış bir kur ya da bir yazılım hatası hiçbir durumda gerçek paranın çıkmasına yol
+açmasın. Para uygulamadan dört yerden çıkıyor: ekibin ödediği **para çekme**, ekibin ödediği **ajans ödemesi**,
+yayıncının **Jeton Noktası'na elmas bozdurması** ve ajans sahibinin **hak edişi Jeton Noktası'na aktarması**. Dördü de
+artık aşağıdaki korumalardan geçiyor. Hepsi sunucuda; uygulama ya da panel atlatamaz (`server/api/finance-guard.mjs`).
+
+**1. Kuruş hesabı (`money-math.mjs`)**
+- Elmas → USD → TL ve jeton hesapları artık tam sayılarla yapılıyor; yuvarlama yalnız sonda, bir kez.
+- Eski hesap binlerce tutarda 1 kuruş ya da 1 cent **eksik** çıkarıyordu (hep kullanıcının aleyhine): 10.030 elmas
+  10,02 $ yazılıyordu (doğrusu 10,03 $), 10,03 $ × 49,50 kur 496,48 TL çıkıyordu (doğrusu 496,49 TL), 285 elmaslık
+  ajans kazancı 0,28 $ sayılıyordu (doğrusu 0,29 $). Düzeldi; bu yüzden bazı ödemeler 1 kuruş artabilir.
+- Talebin USD'si elmas değeriyle birlikte saklanıyor (`per_usd`), denetim aynı hesabı yeniden yapabiliyor.
+- Kural: talep açılırken elmas USD'ye **aşağı** yuvarlanır (kullanıcının gördüğü tutar), ödemede TL kuruşa **yarım
+  yukarı** yuvarlanır (havaleye yazılan tutar).
+
+**2. Mantıksız oran kaydedilemez** (önceden de vardı, korundu): kur 30–100 TL, bir kayıtta en çok %10; elmas değeri bir
+kayıtta en çok %25; jeton değeri %50; üç ondalık reddedilir; Çevir'in elmas başına 0,9 jetonu geçmesine yol açan ayarlar
+birlikte reddedilir. **Yeni:** Şanslı hediyenin olasılık tablosu ortalamada fiyatın %95'inden fazlasını geri
+ödeyemez (ödül jetonu ve alıcı payı birlikte). Önceden panelden "her gönderim ×2" gibi bir tablo kaydedilebiliyordu; bu
+her gönderimde yoktan jeton, o jeton da hediye ve çekimle gerçek para üretirdi. Hazır paketler %75 civarında.
+
+**3. Çift onay (kritik finans ayarları)**
+- Kur, elmas değeri, jeton değeri, toptan fiyat, yayıncı bonusu, paket ve kampanya ayarlarının her değişikliği; çekim
+  sınırlarının, günlük ödeme tavanının, inceleme eşiklerinin, hoş geldin ve davet jetonunun **gevşetilmesi**; iki kişili
+  onayın ya da yüz doğrulaması şartının kapatılması artık **iki yönetici** ister.
+- İlk kaydeden "öneri" bırakır (24 saat geçerli). Başka bir yönetici **aynı değişikliği kaydedince** ya da öneriyi
+  onaylayınca uygulanır. Bugünkü panelle de çalışır: ikinci yönetici aynı değeri girip kaydeder.
+- Kimse kendi önerisini onaylayamaz; panelde aynı kişiye kayıtlı uygulama hesabı da onaylayamaz. Arada ayar başka
+  türlü değiştiyse öneri geçersiz olur.
+- Sınırı **düşürmek** (sıkılaştırmak) tek kişiyle hemen olur: acil durumda beklenmez.
+- Tek kişilik ekip için Süper yönetici kapatabilir (Canlı ayarlar › Ödeme güvenliği › Kritik finans ayarlarında çift
+  onay); kapatılınca bütün yöneticilere bildirim gider ve finans kaydına yazılır.
+
+**4. Limitler** (sahiplerin kararı, 12 Aralık 2026: para yüklemede sınır yok, kontrol para çekmede; jeton satın alma,
+web mağazası, Jeton Noktası'ndan jeton alma ve yönetim yüklemesi sınırsız)
+- İşlem başına ve haftalık (önceden vardı), **günlük** (yeni: bir kişi bir günde çekim ve bozdurma ile birlikte en çok
+  5.000.000 elmas), **hesap bazlı** (yeni: bir hesaba daha düşük sınır, tamamen durdurma ya da her işlemini incelemeye
+  alma; süreli olabilir) ve **platformun günlük ödeme tavanı** (yeni: ekibin bir günde ödemeye alabileceği toplam,
+  varsayılan 25.000 USD; dolunca o gün yenisi ödemeye alınamaz).
+
+**5. Olağan dışı işlemler otomatik durur, yöneticiler duyar**
+- 300 USD ve üstü çekim talebinde şu işaretlerden biri varsa talep açılır ama **incelemeye** alınır: hesap 7 günden
+  yeni; son 24 saatin elması önceki 30 günün günlük ortalamasının 5 katından fazla; son 30 günün hediye elmasının %95'i
+  tek kişiden. Ekip talebe bakıp nedenini yazmadan ödemeye alamaz; parayı yine başka bir yetkili onaylar.
+- Aynı işaretlerle Jeton Noktası'na anında bozdurma **reddedilir** (orada önce bakan kimse yok); kişi Para Çek ile
+  talep açabilir. Ajansın ilk büyük ödemesi ya da en büyük ödemesinin 5 katı da incelemeye alınır.
+- Bir hesaba bir saatte 5.000.000 elmastan fazla gelirse hesabın nakde çevirmesi 7 gün incelemeye alınır.
+- Her birinde yöneticilere bildirim gider; sağlık kontrolünde `payout_review` uyarısı çıkar (GitHub e-postası).
+- Eşiklerin hepsi Canlı ayarlar › Ödeme güvenliği'nden değişir; gevşetmek çift onay ister.
+
+**6. Ödemeden önce bağımsız doğrulama**
+- Ödemeye alırken ve ödendi işaretlerken sunucu, o kişinin kayıtlarını saatlik denetimden bağımsız olarak yeniden
+  kontrol ediyor: bakiye son kayıtla aynı ve eksi değil; son 35 günün elmas kayıtları zincir halinde tutuyor; her çekim
+  talebi tuttuğu elması tutuyor; aldığı hediye, ücretli mesaj ve arama, özel albüm elmasları tam; hesaba aktarılan ajans
+  hak edişleri ödenmiş bir ödemeyle aynı.
+- Ajans ödemesinde: talebin ayırdığı kazançlar o ajansın ve toplamı tutuyor; her komisyon kaynak gelirle (hediye) ve
+  oranla tam tutuyor; geri almalar geri aldığı tutar kadar.
+- Tutmazsa ödenmez; kişinin nakde çevirmesi kapanır ve yöneticiler duyar. Zorla geçilemez, önce incelenmeli.
+
+**7. Acil durdurma (circuit breaker)**
+- Saatlik para denetimi bir tutarsızlık bulunca **bütün ödemeler kendiliğinden durur**: çekim ödemeye alınamaz ve
+  ödendi işaretlenemez, ajans ödemesi onaylanamaz ve ödenemez, Jeton Noktası'na bozdurma ve aktarma yapılamaz.
+- Bir saatte 15 ya da daha fazla inceleme ya da hesap durdurma olursa da açılır (saldırı ya da hata). Her yönetici elle de açabilir.
+- Açıkken talep açılabilir (elmas yalnız tutulur), ret ve iptal çalışır: kimsenin parası kaybolmaz.
+- Yalnız **Süper yönetici** kaldırır, nedenini yazarak; para denetimi hâlâ tutarsızlık buluyorsa ancak "zorla".
+
+**8. Değiştirilemez finans kaydı (`finance_log`)**
+- Her finans ayarı değişikliği (eski ve yeni değer, öneren, onaylayan, zaman), ödemeye alma, ödeme, ret, inceleme,
+  acil durdurma, hesap limiti ve Jeton Noktası satışı yazılıyor.
+- Satırlar değiştirilemez ve silinemez. Her satır bir öncekinin özetini (sha256) taşıyor: veritabanında elle bir satır
+  değiştirilse ya da silinse zincir bozulur ve saatlik denetim bulur.
+
+**9. Mutabakat (saatlik denetime eklenen kurallar)**
+
+| Kural | Ne demek |
+| --- | --- |
+| wdmath | Her çekim talebinin USD'si elmas ve elmas değeriyle, ödenen TL'si USD ve kurla tam tutuyor |
+| paymath | Ekibin ödediği her ajans ödemesinin TL'si USD ve kurla tam tutuyor |
+| commissions | Her ajans komisyonunun tabanı kaynak gelirin elması, payı taban × oran, havuz sınırını geçmiyor, ajansa yazılan pay bu |
+| financelog | Finans kaydının zinciri bozulmamış |
+
+Eski kayıtlar (bu sürümden önce, eski hesapla ödenmiş olanlar) canlı izlemeye ve acil durdurmaya girmiyor; **geçmiş
+denetimi** onları da tarar.
+
+**10. Geçmiş denetimi**: yönetici istediği an bütün kuralları baştan beri bütün kayıtlarda çalıştırır
+(`POST /api/admin/finance/audit`), sonuç saklanır. Hiçbir kaydı değiştirmez ya da silmez; yanlış bulunan bir kayıt ancak
+yeni bir düzeltme kaydıyla (ters kayıt) düzeltilir.
+
+**Yedek:** her kurulumdan önce canlı veritabanının yedeği alınıyor; yedek alınamazsa kurulum duruyor (`server.yml`,
+önceden vardı). Bu sürüm hiçbir bakiyeyi ya da eski kaydı değiştirmiyor; yalnız yeni tablolar ve sütunlar ekliyor.
+
+**Testler:** `test/finance-guard.test.mjs` (hatalı kur, çift onay, aşırı tutar, günlük sınır, aynı anda çekim, mükerrer
+ödeme, inceleme, günlük tavan, acil durdurma, finans kaydı, geçmiş denetimi), `test/finance-breaker.test.mjs` (bozulan
+bakiye ödemeyi durdurur, para denetimi bütün ödemeleri durdurur, elle değiştirilen finans kaydı bulunur, saatlik elmas
+artışı), `test/money-math.test.mjs` (kuruş hesabı yüz binlerce tutarda, Şanslı hediye sınırı).
+
+**Panel (ayrı depo):** bugünkü panelle çalışan kısım: çift onay (aynı değişikliği ikinci yönetici kaydeder) ve
+incelemedeki çekim talebi (panel "Yine de ödemeye başla" penceresini açar, nedeni yazılır). Panelde henüz sayfası
+olmayanlar: acil durdurma, hesap limitleri, finans kaydı, geçmiş denetimi ve incelemedeki **ajans** ödemesinin
+onayı. Bunlar için panelde sayfa gerekiyor.
+
 ## Denetimin baktığı kurallar (`server/api/money-check.mjs`)
 
 | Kural | Ne demek |
@@ -300,7 +402,7 @@ pay alması) bu yüzden kapandı.
   - Abonelik (VIP) satın alımları: gerçek para olduğu için önemli.
   - Ajans asistanı payları.
   - Bunlar panelde yeni bir olay türü gerektiriyor, yani panel deposunda da değişiklik.
-- **Günlük mutabakat:**
+- **Günlük mutabakat (panel tarafı):** uygulamanın kendi içindeki mutabakat yukarıda (Ödeme güvenliği › 9). Kalan:
   - Panelin her gün uygulamayla toplamları karşılaştırması gerekiyor.
   - Sebep: Aktarım satırları sırayla okuyor. Çok uzun süren bir işlem 60 saniyelik payı aşarsa, satırı nadiren de olsa
     atlayabilir. Mutabakat bunu da yakalar.

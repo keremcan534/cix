@@ -188,6 +188,27 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
     kişi "Ödendi"ye basamaz, başka bir yetkili basar. Yetki genişlemedi. Tek kişilik ekipte Süper yönetici Canlı
     ayarlar › Para çekme sınırları'ndan kapatabilir.
 
+## Ödeme güvenliği (12 Aralık 2026)
+
+Ayrıntı: [`PARA_DENETIMI.md`](PARA_DENETIMI.md) › Ödeme güvenliği. Yapılanlar:
+- Kuruş hesabı tam sayıyla: eski hesap binlerce tutarda kullanıcı aleyhine 1 kuruş ya da 1 cent eksik çıkarıyordu.
+- Kritik finans ayarlarında çift onay; Şanslı hediyede ortalama geri ödeme en çok %95 (önceden sınırsızdı: yoktan para
+  üreten tablo kaydedilebiliyordu).
+- Günlük, hesap bazlı ve platform geneli ödeme limitleri; olağan dışı çekim ve bozdurma otomatik incelemeye alınıyor.
+- Ödemeden önce kişinin kayıtlarının bağımsız doğrulaması; tutarsızlıkta bütün ödemeleri durduran acil durdurma.
+- Zincirli, değiştirilemez finans kaydı; komisyon ve ödeme tutarları için mutabakat kuralları; geçmiş denetimi.
+
+**Sizden karar (öneriyle):**
+- **Karar verildi (12 Aralık 2026, sahipler):** para yüklemede sınır yok; kontrol para çekmede. Jeton satın alma, web
+  mağazası, Jeton Noktası'ndan jeton alma ve yönetim yüklemesi sınırsız kalır. Sınırlar, inceleme ve acil durdurma
+  yalnız paranın çıktığı yerlerde: para çekme, Jeton Noktası'na bozdurma, ajans ödemesi. Varsayılan eşikler böyle
+  kalır: kişi başı günde 5.000.000 elmas, platform günde 25.000 USD, 300 USD ve üstü taleplerde inceleme (7 günden yeni
+  hesap, 5 kat ani kazanç, %95 tek kaynak), saatte 5.000.000 elmas.
+- Yeni yayıncı ilk haftasında 300 USD ve üstünü Jeton Noktası'na anında bozduramaz, Para Çek ile talep açar. Öneri: kalsın;
+  istemezseniz Canlı ayarlar › İnceleme: yeni hesap (gün) = 0.
+- Ajansın ilk 300 USD ve üstü ödemesi incelemeye düşüyor. Panel bunu onaylayacak sayfayı alana kadar bu ödemeler
+  `POST /api/admin/agency/payouts/release` ile açılabiliyor; panel güncellemesi gerekiyor.
+
 ## Sıradaki iş (önerilen sıra)
 
 1. **Oda kişi üst sınırı** (sizin kararınızla) ve makine büyüyünce ses sunucusuna koruma sınırı (Kritik 2).

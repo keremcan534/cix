@@ -16,13 +16,24 @@
 // { code: 'confirm_needed', preview } when a change needs a second confirmation and confirm isn't true. The
 // admin routes are in no feature of features.mjs ROUTES, so no kill switch can lock the owner out.
 //
+// Çift onay (finance hardening, Dec 2026): while Canlı ayarlar › finance_two_person is on (the default; only a super
+// admin turns it off), a save or rollback with a critical finance change (live-registry.mjs CRITICAL: a rate, a bonus,
+// a pack or campaign, or a loosened limit or safeguard) is not applied: it is kept as a proposal (24 hours) and
+// answers 409 { code: 'approval_needed', proposal }. It is applied when another staff member, never the proposer or an
+// app account of theirs, saves the very same change (an older panel needs nothing new for that) or approves it:
+//   GET  /api/admin/live-settings/proposals?status=pending|all  → { proposals }
+//   POST /api/admin/live-settings/proposals/decide { id, approve, note? } → as a save, or { proposal } when rejected
+// A proposal whose settings changed meanwhile is stale and never applied. Every change of a critical key, proposal and
+// decision goes into the finance log (finance_log) with the values before and after, who and when.
+//
 //   LIVE_POLL_MS    how often other processes' saves are picked up (default 5000)
 //   LIVE_SAFE_MODE  1: the table is ignored (defaults and .env only) and saving is refused; for when a bad
 //                   value locks everyone out. Needs a restart.
 import crypto from 'node:crypto';
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
-import { LiveError, REGISTRY, checkChange, checkCombination, configOf, effectiveOf, impactOf, isBig, snapshotOf, validate } from './live-registry.mjs';
-import { superAdmin } from './panel.mjs';
+import { CRITICAL, LiveError, REGISTRY, checkChange, checkCombination, configOf, effectiveOf, impactOf, isBig, isCritical, snapshotOf, validate } from './live-registry.mjs';
+import { financeLog } from './finance-log.mjs';
+import { ownAccounts, panelDetail, superAdmin } from './panel.mjs';
 import { notify } from './push.mjs';
 import { setWomanDay } from './woman-rule.mjs';
 
@@ -143,11 +154,37 @@ async function writeBody(req, a) {
   return { ...b, reason, baseV, dryRun: b.dryRun === true, confirm: b.confirm === true, appVersion: typeof b.appVersion === 'string' ? b.appVersion.slice(0, 40) : null };
 }
 
+// --- Çift onay -----------------------------------------------------------------------------------------------------
+const PROPOSAL_HOURS = 24;
+/** The changes of a save, the same however they were written: [[key, value]] in key order. */
+const changeKey = (list) => JSON.stringify([...list].map((x) => [x.key, x.value ?? null]).sort((x, y) => (x[0] < y[0] ? -1 : 1)));
+const proposalView = (p) => ({
+  id: Number(p.id),
+  status: p.status,
+  reason: p.reason,
+  rollbackOf: p.rollback_of,
+  changes: p.changes.map((x) => ({ key: x.key, label: REGISTRY[x.key]?.label ?? x.key, value: x.value, before: x.before ?? null })),
+  by: { id: p.proposed_by, name: p.proposer_name ?? null },
+  createdAt: p.created_at,
+  expiresAt: p.expires_at,
+  decidedBy: p.decided_by ? { id: p.decided_by, name: p.decider_name ?? null } : null,
+  decidedAt: p.decided_at,
+  note: p.note,
+  batch: p.batch,
+});
+/** Proposals past their 24 hours end as expired (a pending one only, as the table allows). */
+const expireProposals = (q = db) => q.query("UPDATE live_settings_proposals SET status = 'expired', decided_at = now() WHERE status = 'pending' AND expires_at <= now()");
+/** True when `a` is the proposer of `p` or one of their accounts (nobody approves their own). */
+const ownProposal = (a, p) => ownAccounts(a).includes(p.proposed_by) || (p.proposer_accounts ?? []).includes(a.id);
+/** True when a key of `p` was saved again since it was proposed: its "before" is no longer what is stored. */
+const staleProposal = (p, rawOf) => p.changes.some((x) => JSON.stringify(x.before ?? null) !== JSON.stringify(rawOf(x.key) ?? null));
+
 /**
  * The save path shared by a change and a rollback. `changes`: [{ key, value (cleaned, null = default),
- * changedSince? }]. `rollbackOf`: the batch a rollback undoes.
+ * changedSince? }]. `rollbackOf`: the batch a rollback undoes. `proposal`: the pending proposal a second staff member
+ * approves (proposals/decide).
  */
-async function apply(req, a, b, changes, rollbackOf = null) {
+async function apply(req, a, b, changes, rollbackOf = null, { proposal = null } = {}) {
   const st = await readState();
   if (b.baseV !== st.v) throw stale(st.v);
   const now = Date.now();
@@ -179,16 +216,76 @@ async function apply(req, a, b, changes, rollbackOf = null) {
     };
   });
   const needsConfirm = preview.some((p) => p.big);
-  if (b.dryRun) return { preview, needsConfirm, v: st.v };
+  // Çift onay: the critical changes of this save (live-registry.mjs CRITICAL), while finance_two_person is on.
+  const critical = todo.filter((c) => isCritical(c.key, before[c.key], next[c.key])).map((c) => c.key);
+  const second = critical.length > 0 && before.finance_two_person !== 0;
+  if (b.dryRun) return { preview, needsConfirm, v: st.v, ...(second && { needsApproval: true, critical }) };
   if (needsConfirm && !b.confirm) throw conflict('Bu değişiklik için onay gerekli', { code: 'confirm_needed', preview });
 
-  const batch = crypto.randomUUID();
   const ip = clientIp(req);
+  let approving = proposal;
+  if (proposal && staleProposal(proposal, rawOf)) {
+    await db.query("UPDATE live_settings_proposals SET status = 'stale', decided_by = $2, decided_at = now() WHERE id = $1 AND status = 'pending'", [proposal.id, a.id]);
+    throw conflict('Öneriden sonra bu ayarlardan biri yine değişti; öneri geçersiz oldu. Güncel değerlere bakıp yeniden önerin.', { code: 'stale_proposal', v: st.v });
+  }
+  if (second && !approving) {
+    await expireProposals();
+    const key = changeKey(todo);
+    const open = (
+      await db.query("SELECT * FROM live_settings_proposals WHERE status = 'pending' AND rollback_of IS NOT DISTINCT FROM $1 ORDER BY id", [rollbackOf])
+    ).rows.filter((p) => changeKey(p.changes) === key);
+    // The same change by someone else, still on top of what it was proposed on: this save approves it.
+    approving = open.find((p) => !ownProposal(a, p) && !staleProposal(p, rawOf)) ?? null;
+    if (!approving) {
+      let mine = open.find((p) => ownProposal(a, p) && !staleProposal(p, rawOf));
+      if (!mine) {
+        mine = await tx(async (c) => {
+          const row = (
+            await c.query(
+              `INSERT INTO live_settings_proposals (changes, reason, rollback_of, base_v, proposed_by, proposer_accounts, ip, expires_at)
+               VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7, now() + make_interval(hours => ${PROPOSAL_HOURS})) RETURNING *`,
+              [JSON.stringify(todo.map((x) => ({ key: x.key, value: x.value ?? null, before: rawOf(x.key) ?? null }))), b.reason, rollbackOf, st.v, a.id, ownAccounts(a), ip],
+            )
+          ).rows[0];
+          await financeLog(c, {
+            actor: a.id,
+            action: 'settings.proposed',
+            target: `proposal:${row.id}`,
+            before: Object.fromEntries(todo.map((x) => [x.key, before[x.key]])),
+            after: Object.fromEntries(todo.map((x) => [x.key, next[x.key]])),
+            detail: { reason: b.reason, critical, rollbackOf, ...panelDetail(a) },
+            ip,
+          });
+          return row;
+        });
+        db.query("SELECT id FROM users WHERE role = 'admin' AND deleted_at IS NULL AND id <> $1", [a.id])
+          .then((r) =>
+            notify(r.rows.map((x) => x.id), {
+              title: 'Onay bekleyen finans ayarı',
+              body: `${a.name}: ${preview.map((p) => p.label).join(', ')} — ${b.reason}. Başka bir yönetici onaylayınca geçerli olur.`,
+              data: { type: 'live_settings_proposal', id: Number(mine.id) },
+            }),
+          )
+          .catch((e) => console.error('live settings proposal push failed', String(e?.message ?? e).slice(0, 200)));
+      }
+      throw conflict(
+        `Bu değişiklik kritik bir finans ayarı (${critical.map((k) => REGISTRY[k].label).join(', ')}); ikinci bir yöneticinin onayıyla geçerli olur. Öneri kaydedildi: başka bir yönetici ${PROPOSAL_HOURS} saat içinde aynı değişikliği kaydedince ya da öneriyi onaylayınca uygulanır.`,
+        { code: 'approval_needed', proposal: proposalView(mine), critical, preview },
+      );
+    }
+  }
+
+  const batch = crypto.randomUUID();
   const v = await tx(async (c) => {
     // One writer at a time, and only on top of what the admin saw.
     await c.query('LOCK TABLE live_settings IN SHARE ROW EXCLUSIVE MODE');
     const m = await c.query('SELECT coalesce(max(id), 0) AS v FROM live_settings');
     if (Number(m.rows[0].v) !== b.baseV) throw stale(Number(m.rows[0].v));
+    if (approving) {
+      const p = (await c.query('SELECT * FROM live_settings_proposals WHERE id = $1 FOR UPDATE', [approving.id])).rows[0];
+      if (p.status !== 'pending' || new Date(p.expires_at).getTime() <= Date.now()) throw conflict('Bu öneri artık geçerli değil (onaylandı, reddedildi ya da süresi doldu)', { code: 'proposal_closed' });
+      await c.query("UPDATE live_settings_proposals SET status = 'approved', decided_by = $2, decided_at = now(), batch = $3, note = $4 WHERE id = $1", [p.id, a.id, batch, String(b.note ?? '').slice(0, 300)]);
+    }
     let last = 0;
     for (const x of todo) {
       const r = await c.query('INSERT INTO live_settings (batch, key, value, reason, set_by, rollback_of, ip) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id', [
@@ -202,8 +299,25 @@ async function apply(req, a, b, changes, rollbackOf = null) {
       ]);
       last = Number(r.rows[0].id);
     }
-    const detail = { batch, reason: b.reason, ...(rollbackOf ? { rollbackOf } : {}), changes: todo.map((x) => ({ key: x.key, before: rawOf(x.key), after: x.value })) };
+    const detail = {
+      batch,
+      reason: b.reason,
+      ...(rollbackOf ? { rollbackOf } : {}),
+      ...(approving && { proposal: Number(approving.id), proposedBy: approving.proposed_by }),
+      changes: todo.map((x) => ({ key: x.key, before: rawOf(x.key), after: x.value })),
+    };
     await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [a.id, rollbackOf ? 'live_settings.rollback' : 'live_settings.set', JSON.stringify(detail), ip]);
+    // Every change of a finance key, critical now or not (a limit tightened too), into the chained finance log.
+    if (todo.some((x) => Object.hasOwn(CRITICAL, x.key) || x.key === 'finance_two_person'))
+      await financeLog(c, {
+        actor: a.id,
+        action: approving ? 'settings.approved' : rollbackOf ? 'settings.rollback' : 'settings.set',
+        target: `batch:${batch}`,
+        before: Object.fromEntries(todo.map((x) => [x.key, before[x.key]])),
+        after: Object.fromEntries(todo.map((x) => [x.key, next[x.key]])),
+        detail: { reason: b.reason, rollbackOf, ...(approving && { proposal: Number(approving.id), proposedBy: approving.proposed_by }), ...panelDetail(a) },
+        ip,
+      });
     return last;
   });
 
@@ -213,7 +327,7 @@ async function apply(req, a, b, changes, rollbackOf = null) {
   db.query("SELECT id FROM users WHERE role = 'admin' AND deleted_at IS NULL")
     .then((r) => notify(r.rows.map((x) => x.id), { title: 'Canlı ayar değişti', body: `${a.name}${rollbackOf ? ' geri aldı' : ''}: ${labels} — ${b.reason}`, data: { type: 'live_settings', batch } }))
     .catch((e) => console.error('live settings push failed', String(e?.message ?? e).slice(0, 200)));
-  return { batch, v, preview };
+  return { batch, v, preview, ...(approving && { approved: Number(approving.id) }) };
 }
 
 const nameOf = (row) => ({ id: row.set_by, name: row.set_by_name ?? null });
@@ -226,9 +340,18 @@ export const liveSettingsRoutes = {
     const snap = LIVE_SAFE_MODE ? current : snapshotOf(st.rows, env, { v: st.v });
     const eff = effectiveOf(snap);
     const stored = new Map(st.rows.map((r) => [r.key, r]));
+    await expireProposals();
+    const proposals = (
+      await db.query(
+        "SELECT p.*, u.name AS proposer_name FROM live_settings_proposals p LEFT JOIN users u ON u.id = p.proposed_by WHERE p.status = 'pending' ORDER BY p.id DESC LIMIT 50",
+      )
+    ).rows;
     return {
       v: st.v,
       safeMode: LIVE_SAFE_MODE,
+      // Çift onay: the critical keys and the proposals waiting for a second staff member (new fields).
+      critical: Object.keys(CRITICAL),
+      proposals: proposals.map(proposalView),
       serverNow: new Date().toISOString(),
       env: { featuresOff: ENV.featuresOff, notice: ENV.notice, minVersion: ENV.minVersion },
       settings: Object.entries(REGISTRY).map(([key, r]) => {
@@ -293,6 +416,52 @@ export const liveSettingsRoutes = {
     }
     const next = batches.length === n ? batches.at(-1).last : null;
     return { batches: batches.map(({ last, ...x }) => x), next };
+  },
+
+  /** Çift onay: the proposals, waiting ones first (status pending, the default) or all of them. */
+  async 'GET /api/admin/live-settings/proposals'(req, url) {
+    await admin(req);
+    await expireProposals();
+    const all = url.searchParams.get('status') === 'all';
+    const r = await db.query(
+      `SELECT p.*, u.name AS proposer_name, d.name AS decider_name FROM live_settings_proposals p
+         LEFT JOIN users u ON u.id = p.proposed_by LEFT JOIN users d ON d.id = p.decided_by
+        ${all ? '' : "WHERE p.status = 'pending'"} ORDER BY p.id DESC LIMIT 100`,
+    );
+    return { proposals: r.rows.map(proposalView) };
+  },
+
+  /**
+   * Çift onay: another staff member approves a proposal (applied through the same checks as a save, on the settings
+   * as they are now) or rejects it. Nobody decides their own.
+   */
+  async 'POST /api/admin/live-settings/proposals/decide'(req) {
+    const a = await admin(req);
+    limit(`live-settings:${a.id}`, 30, 'Çok fazla deneme, biraz bekle');
+    if (LIVE_SAFE_MODE) throw new HttpError(503, 'Canlı ayarlar güvenli modda kapalı');
+    const b = await readJson(req, 4096);
+    const id = int(b.id, 1, Number.MAX_SAFE_INTEGER);
+    if (!id) throw new HttpError(400, 'Geçersiz öneri');
+    if (typeof b.approve !== 'boolean') throw new HttpError(400, 'approve true veya false olmalı');
+    const note = b.note === undefined || b.note === null || b.note === '' ? '' : text(b.note, 1, 300, 'Not');
+    if (!b.approve && !note) throw new HttpError(400, 'Ret nedeni gerekli');
+    await expireProposals();
+    const p = (await db.query('SELECT * FROM live_settings_proposals WHERE id = $1', [id])).rows[0];
+    if (!p) throw new HttpError(404, 'Öneri bulunamadı');
+    if (p.status !== 'pending') throw conflict(`Bu öneri artık beklemiyor (${p.status})`, { code: 'proposal_closed', status: p.status });
+    if (ownProposal(a, p)) throw Object.assign(new HttpError(403, 'Kendi önerini onaylayamaz ya da reddedemezsin; başka bir yönetici karar versin.'), { extra: { code: 'own_proposal' } });
+    if (!b.approve) {
+      const ip = clientIp(req);
+      const done = await tx(async (c) => {
+        const row = (await c.query("UPDATE live_settings_proposals SET status = 'rejected', decided_by = $2, decided_at = now(), note = $3 WHERE id = $1 AND status = 'pending' RETURNING *", [id, a.id, note])).rows[0];
+        if (!row) throw conflict('Bu öneri artık beklemiyor', { code: 'proposal_closed' });
+        await financeLog(c, { actor: a.id, action: 'settings.rejected', target: `proposal:${id}`, detail: { note, changes: p.changes, proposedBy: p.proposed_by, ...panelDetail(a) }, ip });
+        return row;
+      });
+      return { proposal: proposalView(done) };
+    }
+    const st = await readState();
+    return apply(req, a, { reason: p.reason, baseV: st.v, confirm: true, dryRun: false, appVersion: null, note }, p.changes.map((x) => ({ key: x.key, value: x.value ?? null })), p.rollback_of, { proposal: p });
   },
 
   /** Puts each key of `batch` back to the value it had just before it, through the same checks as a save. */

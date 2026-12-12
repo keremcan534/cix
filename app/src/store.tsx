@@ -494,6 +494,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   // Older saves have no wealth points yet; start them from total spending.
   const [wealthXp, setWealthXp] = useState(s.wealthXp ?? s.spentTotal ?? 0);
   const wealthRef = useRef(wealthXp);
+  // The highest Cömertlik level the server has said since this start (null until its first answer): the level notice.
+  const serverWealthLevelRef = useRef<number | null>(null);
   const [ledger, setLedger] = useState<LedgerRow[]>(s.ledger ?? []);
   const log = (currency: LedgerRow['currency'], amount: number, reason: string, status: LedgerRow['status'] = 'Başarılı') =>
     setLedger((l) => [{ id: uid(), ref: `TX-${Math.random().toString(36).slice(2, 8).toUpperCase()}`, currency, amount, reason, time: now(), day: today(), status }, ...l].slice(0, 200));
@@ -811,6 +813,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   };
   // Coins that left the balance: today's spending (the daily limit), the total and Cömertlik. Shared by `spend`
   // and live gifts, which the server takes without a local spend.
+  const notifyWealthLevel = (lv: number) =>
+    notify({ kind: 'system', icon: 'trending-up', title: `Cömertlik seviyen Lv.${lv} oldu`, body: 'Yeni ayrıcalıklarını Cömertlik sayfasında gör.', href: '/seviye' });
   const countSpend = (n: number, reason: string) => {
     if (liveMode()) noteSpent(n);
     spentTodayRef.current += n;
@@ -821,7 +825,9 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       wealthRef.current += n;
       setWealthXp(wealthRef.current);
       const after = wealthLevelFor(currentLevels(), wealthRef.current);
-      if (after > before) notify({ kind: 'system', icon: 'trending-up', title: `Cömertlik seviyen Lv.${after} oldu`, body: 'Yeni ayrıcalıklarını Cömertlik sayfasında gör.', href: '/seviye' });
+      // Live: the server alone says a level was reached (it counts only bought coins, wealth-points.mjs PAID_CHANNELS),
+      // so the notice comes with its answer below; a local guess said "Lv.7" over and over while the server stayed at 6.
+      if (!liveMode() && after > before) notifyWealthLevel(after);
     }
   };
 
@@ -852,6 +858,10 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     // Cömertlik as the server counts it (GET /api/me): the games open on the same value the server checks, also
     // after signing in again on a phone that signing out cleared.
     if (isFiniteNumber(u.wealthXp)) {
+      // A level the server counts above the last one it said (not on the first answer after a start).
+      const lv = wealthLevelFor(currentLevels(), u.wealthXp);
+      if (serverWealthLevelRef.current !== null && lv > serverWealthLevelRef.current) notifyWealthLevel(lv);
+      serverWealthLevelRef.current = Math.max(lv, serverWealthLevelRef.current ?? 0);
       wealthRef.current = u.wealthXp;
       setWealthXp(u.wealthXp);
     }

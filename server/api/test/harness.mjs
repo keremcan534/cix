@@ -121,6 +121,11 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       ROOM_OPEN_GATE: '0',
       // İlişki's nightly losses (relationship-decay.mjs) run only where a test turns them on (relationship-decay.test.mjs).
       REL_DECAY_MS: '0',
+      // Çift onay (live-settings.mjs): critical finance settings need a second admin by default; the tests of other
+      // features save them freely. test/finance-guard.test.mjs runs the default (FINANCE_TWO_PERSON unset).
+      FINANCE_TWO_PERSON: '0',
+      // The finance sweep (finance-guard.mjs) runs only where a test calls it.
+      FINANCE_SWEEP_MS: '0',
       ...extraEnv,
     };
     // PUBLIC_URL 'self': the address phones open stored files at is this API's own (core.mjs servedFiles).
@@ -209,13 +214,23 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
     return { user: { id: u.id, name: u.name }, session };
   };
 
-  /** Canlı ayarlar changed as staff change them (an admin account made once), e.g. { family_found_min_level: 0 }. */
+  /**
+   * Canlı ayarlar changed as staff change them (an admin account made once), e.g. { family_found_min_level: 0 }. A
+   * critical finance change (live-settings.mjs çift onay) is proposed by the first admin and approved by a second
+   * one saving the same change, as two staff members would.
+   */
   let liveAdmin = null;
+  let liveAdmin2 = null;
   h.setLive = async (changes) => {
     liveAdmin ??= await h.account('Ayar Yöneticisi', 'admin');
     const [st, view] = await h.call('GET', '/api/admin/live-settings', null, liveAdmin.session);
     assert.equal(st, 200, view.error);
-    const [st2, j] = await h.call('POST', '/api/admin/live-settings', { changes, reason: 'Test ayarı', baseV: view.v, confirm: true }, liveAdmin.session);
+    const body = { changes, reason: 'Test ayarı', baseV: view.v, confirm: true };
+    let [st2, j] = await h.call('POST', '/api/admin/live-settings', body, liveAdmin.session);
+    if (st2 === 409 && j.code === 'approval_needed') {
+      liveAdmin2 ??= await h.account('İkinci Ayar Yöneticisi', 'admin');
+      [st2, j] = await h.call('POST', '/api/admin/live-settings', body, liveAdmin2.session);
+    }
     assert.equal(st2, 200, j.error);
     return j;
   };

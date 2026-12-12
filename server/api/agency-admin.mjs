@@ -72,6 +72,8 @@ import { PLAY_PAYOUT, insertAgency, playMoneyOn } from './agency.mjs';
 import { ownAccounts, panelDetail } from './panel.mjs';
 import { openRoomOf, whoIs } from './public-no.mjs';
 import { banOf, banUntilText } from './withdraw.mjs';
+import { assertAgencyPayoutVerified, assertDailyCap, assertPayoutsOpen, reviewText } from './finance-guard.mjs';
+import { financeLog } from './finance-log.mjs';
 
 const TEST = env.ALLOW_TEST_TOPUP === '1';
 const bad = (m) => {
@@ -1235,6 +1237,10 @@ export const agencyAdminRoutes = {
         note: p.note,
         payable: !playMoney,
         banned: p.status === 'pending' || p.status === 'ready' ? (bans.get(p.agency_id) ?? null) : null,
+        // Güvenlik incelemesi (finance-guard.mjs): approved only with a note while it is open (an older panel shows the refusal).
+        review: p.review ?? null,
+        underReview: (p.status === 'pending' || p.status === 'ready') && !!p.review && !p.released_at,
+        releasedAt: p.released_at ?? null,
       })),
     };
   },
@@ -1303,9 +1309,21 @@ export const agencyAdminRoutes = {
           await needPlatform(c, x.acc, 'agencies.payouts.approve', String(p.id));
           if (p.status !== 'pending') throw new HttpError(409, 'Talep onay beklemiyor');
           if (await playMoneyOn(c)) throw new HttpError(409, PLAY_PAYOUT);
+          // Ödeme güvenliği (finance-guard.mjs): the breaker, a review the server asked for (approved only by a staffer
+          // who looked, with a note), the earnings behind it checked again, and the platform's daily total.
+          await assertPayoutsOpen(c);
+          const reviewing = !!p.review && !p.released_at;
+          if (reviewing && !(force && note))
+            throw Object.assign(new HttpError(409, `Bu ödeme otomatik güvenlik incelemesinde: ${reviewText(p.review)}. İnceledinse nedenini yazıp yine de onayla; ödendi işaretini başka bir yetkili verir.`), {
+              extra: { code: 'under_review', review: p.review },
+            });
           await closedDebt();
           const forced = await banCheck('onayla');
+          await assertAgencyPayoutVerified(c, p);
+          await assertDailyCap(c, n(p.usd));
+          if (reviewing) await c.query('UPDATE agency_payouts SET released_at = now(), released_by = $2, release_note = $3 WHERE id = $1', [p.id, x.u.id, note]);
           await payoutStep(c, p, 'ready', x.u.id, note, forced);
+          await financeLog(c, { actor: x.u.id, action: 'agency_payout.approve', target: `agency_payout:${p.id}`, before: { status: p.status }, after: { status: 'ready' }, detail: { agency: p.agency_id, amount: d4(p.amount), usd: n(p.usd), reviewed: reviewing ? p.review : null, note, ...panelDetail(x.u) }, ip });
           break;
         }
         case 'pay': {
@@ -1316,8 +1334,10 @@ export const agencyAdminRoutes = {
           // doesn't let the approver pay it alone).
           const twoPerson = x.s.payout_policy.two_person || (p.approved_at !== null && (await settingsAt(c, p.approved_at)).values.payout_policy.two_person);
           if (twoPerson && p.approved_by === x.u.id) throw new HttpError(403, 'Onaylayan kişi ödendi olarak işaretleyemez (iki kişili onay)');
+          await assertPayoutsOpen(c);
           await closedDebt();
           const forced = await banCheck('ödendi işaretle');
+          await assertAgencyPayoutVerified(c, p);
           const paymentRef = text(b.paymentRef, 3, 100, 'Ödeme referansı');
           // At the payout rate in effect, which must be the one the panel showed (payUsdTry); else nothing changes.
           const rate = live().payoutUsdTry;
@@ -1329,6 +1349,7 @@ export const agencyAdminRoutes = {
           const paid = (await c.query('UPDATE agency_payouts SET pay_usd_try = $2, pay_tl = $3 WHERE id = $1 RETURNING *', [p.id, rate, tl])).rows[0];
           // The finance panel books it as paid out (finance-sync.mjs), only once this decision commits.
           if (Number(paid.pay_tl) > 0) await queueEvent(c, agencyPayout(paid));
+          await financeLog(c, { actor: x.u.id, action: 'agency_payout.paid', target: `agency_payout:${p.id}`, before: { status: p.status }, after: { status: 'paid', payUsdTry: rate, payTl: tl }, detail: { agency: p.agency_id, amount: d4(p.amount), usd: n(p.usd), paymentRef, approvedBy: p.approved_by ?? null, note, ...panelDetail(x.u) }, ip });
           await notice(c, p.agency_id, 'payout', 'Ödemen yapıldı', `${d4(p.amount)} elmas (${n(p.usd)} USD = ${tl.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL, kur ${rate.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}), referans ${paymentRef}`);
           break;
         }

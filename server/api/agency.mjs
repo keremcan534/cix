@@ -90,6 +90,8 @@ async function triedCode(uid, find) {
   }
 }
 import { assertCashOut, assertOwnerId } from './streamer-rule.mjs';
+import { agencyReviewOf, assertPayoutsOpen, limitsOf, notifyAdmins, reviewText } from './finance-guard.mjs';
+import { financeLog } from './finance-log.mjs';
 import { womanSql } from './woman-rule.mjs';
 
 /**
@@ -1060,6 +1062,13 @@ export const agencyRoutes = {
       await c.query('UPDATE agency_ledger SET payout_id = $1 WHERE id = ANY($2::bigint[])', [p.rows[0].id, rows.rows.map((l) => l.id)]);
       await c.query("INSERT INTO agency_payout_history (payout_id, from_status, to_status, actor_id) VALUES ($1, NULL, 'pending', $2)", [p.rows[0].id, x.u.id]);
       await audit(c, x.u.id, 'payout.request', 'payout', p.rows[0].id, { after: { amount: total, currency: b.currency, ...(closed && { closedAgency: true }) } });
+      // Unusual (finance-guard.mjs agencyReviewOf: the agency's first payout, or many times its biggest): staff look first.
+      const review = await agencyReviewOf(c, a.id, usdOf(total));
+      if (review.length) {
+        await c.query('UPDATE agency_payouts SET review = $2, review_at = now() WHERE id = $1', [p.rows[0].id, JSON.stringify(review)]);
+        await financeLog(c, { actor: x.u.id, action: 'agency_payout.review', target: `agency_payout:${p.rows[0].id}`, after: { review }, detail: { agency: a.id, amount: total, usd: usdOf(total) } });
+        notifyAdmins('Ajans ödemesi incelemeye alındı', `${a.name}: ${reviewText(review)}`.slice(0, 300), { payout: Number(p.rows[0].id) });
+      }
       return { payout: { id: Number(p.rows[0].id), amount: total, usd: usdOf(total), status: 'pending' }, replay: false };
     });
   },
@@ -1100,6 +1109,10 @@ export const agencyRoutes = {
       await assertCashOut(c, a.owner_id);
       if (await liveBan(c, bank.id)) throw new HttpError(403, 'Bu Jeton Noktası şu an işlem yapamıyor');
       if (await playMoneyOn(c)) throw new HttpError(409, "Bu sunucuda test jetonu var; ajans hak edişi Jeton Noktası'na aktarılamaz");
+      // Ödeme güvenliği (finance-guard.mjs): this is money leaving at once, with nobody to look first.
+      await assertPayoutsOpen(c, 'user');
+      if ((await limitsOf(c, a.owner_id))?.blocked)
+        throw Object.assign(new HttpError(403, "Hesabının nakde çevirme işlemleri güvenlik incelemesi için durduruldu. Hak edişin ajansında güvende; Destek'e yazabilirsin."), { extra: { code: 'payout_blocked' } });
       const open = await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id]);
       if (open.rowCount) throw new HttpError(409, 'Sonuçlanmamış bir ödeme talebin var: önce o sonuçlanmalı ya da iptal edilmeli');
       const { rows, exact } = await claimWhole(c, a, closed);
@@ -1108,6 +1121,19 @@ export const agencyRoutes = {
       if (!closed && whole < EXCHANGE.minDiamonds) throw new HttpError(409, `En az ${EXCHANGE.minDiamonds.toLocaleString('tr-TR')} elmas aktarılabilir`);
       const s = live();
       const valueTl = diamondValueTl(whole, s.payoutUsdTry, s.diamondsPerUsd);
+      // Unusual (the agency's first payout, or many times its biggest): asked for as a payout instead, which staff look at.
+      const review = [...((await limitsOf(c, a.owner_id))?.review ? [{ code: 'flagged', text: 'Ajans sahibinin hesabı incelemede' }] : []), ...(await agencyReviewOf(c, a.id, usdOf(whole)))];
+      if (review.length)
+        throw Object.assign(
+          new HttpError(409, "Bu tutar güvenlik incelemesi gerektiriyor: hak edişi Jeton Noktası'na aktaramazsın. Ödeme talebi olarak iste; ekip inceleyip öder."),
+          {
+            extra: { code: 'under_review' },
+            afterRollback: async (c2) => {
+              await financeLog(c2, { actor: x.u.id, action: 'agency_payout.bank_refused', target: `agency:${a.id}`, detail: { amount: whole, bank: bank.id, review } });
+              notifyAdmins("Ajans hak edişinin Jeton Noktası'na aktarımı durduruldu", `${a.name}: ${reviewText(review)}`.slice(0, 300), { agency: a.id });
+            },
+          },
+        );
       const note = `Jeton Noktası'na aktarıldı: ${bank.name}`;
       const p = (
         await c.query(
@@ -1131,6 +1157,7 @@ export const agencyRoutes = {
       const paid = (await c.query('UPDATE agency_payouts SET bank_id = $2, transfer_id = $3 WHERE id = $1 RETURNING *', [p.id, bank.id, transfer])).rows[0];
       await c.query("INSERT INTO agency_payout_history (payout_id, from_status, to_status, actor_id, note) VALUES ($1, NULL, 'paid', $2, $3)", [p.id, x.u.id, note]);
       await audit(c, x.u.id, 'payout.bank', 'payout', p.id, { after: { amount: whole, bank: bank.id, transfer, valueTl, ...(rest > 0 && { rest: d4(rest / 1e4) }), ...(closed && { closedAgency: true }) } });
+      await financeLog(c, { actor: x.u.id, action: 'agency_payout.bank', target: `agency_payout:${p.id}`, after: { status: 'paid', bank: bank.id, valueTl }, detail: { agency: a.id, amount: whole, payUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd, transfer }, ip });
       await notice(c, a.id, 'payout', "Hak ediş Jeton Noktası'na aktarıldı", `${whole.toLocaleString('tr-TR')} elmas ${bank.name} hesabına geçti. Karşılığı ${tlText(valueTl)}; ödemeyi Jeton Noktası uygulama dışında yapar.`);
       return { payout: bankPayoutView(paid, bank), replay: false };
     });
@@ -1179,6 +1206,7 @@ export const agencyRoutes = {
       await move(c, x.u.id, 'diamond', whole, `Ajans hak edişi: ${a.name}`, `agency-self:${p.id}`, null, { actor: x.u.id, detail: { agency: a.id, payout: Number(p.id) } });
       await c.query("INSERT INTO agency_payout_history (payout_id, from_status, to_status, actor_id, note) VALUES ($1, NULL, 'paid', $2, $3)", [p.id, x.u.id, note]);
       await audit(c, x.u.id, 'payout.self', 'payout', p.id, { after: { amount: whole, ...(rest > 0 && { rest: d4(rest / 1e4) }), ...(closed && { closedAgency: true }) } });
+      await financeLog(c, { actor: x.u.id, action: 'agency_payout.self', target: `agency_payout:${p.id}`, after: { status: 'paid', self: true }, detail: { agency: a.id, amount: whole } });
       await notice(c, a.id, 'payout', 'Hak ediş hesabına aktarıldı', `${whole.toLocaleString('tr-TR')} elmas ajans sahibinin hesabına geçti; Gelir'den çekilebilir ya da jetona çevrilebilir.`);
       return { payout: { id: Number(p.id), amount: whole, status: 'paid', self: true }, replay: false };
     });

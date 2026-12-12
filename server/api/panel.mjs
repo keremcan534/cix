@@ -114,6 +114,16 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/withdrawals/decide',
   // The numbers (counts, diamonds, USD, TL by status; Turkey days), Para çekme's cards.
   'GET /api/admin/withdrawals/summary',
+  // Ödeme güvenliği (finance-guard.mjs): the breaker, account limits, reviews, the finance log and the history audit.
+  'GET /api/admin/finance/guard',
+  'POST /api/admin/finance/breaker',
+  'GET /api/admin/finance/limits',
+  'POST /api/admin/finance/limits',
+  'POST /api/admin/withdrawals/release',
+  'POST /api/admin/agency/payouts/release',
+  'GET /api/admin/finance/log',
+  'POST /api/admin/finance/audit',
+  'GET /api/admin/finance/audits',
   // Yayıncı haftalık bonusu (host-bonus.mjs): the weeks, one week's bonuses, a skipped week paid, a bonus taken back.
   'GET /api/admin/host-bonus',
   'POST /api/admin/host-bonus/pay',
@@ -153,6 +163,9 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/live-settings',
   'GET /api/admin/live-settings/history',
   'POST /api/admin/live-settings/rollback',
+  // Çift onay (live-settings.mjs): a critical finance change waits for a second staff member.
+  'GET /api/admin/live-settings/proposals',
+  'POST /api/admin/live-settings/proposals/decide',
   // API oyunları (game-providers.mjs): providers (a secret answered only when made or renewed), their games, the report.
   'GET /api/admin/games',
   'POST /api/admin/games/provider',

@@ -23,7 +23,8 @@
 // named "Test A" or "Test B", development sign-in only (no Google or e-mail), role user.
 import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, env, int, publicNoOf, readJson, tx, userId } from './core.mjs';
 import { whoIs } from './public-no.mjs';
-import { streamerKindSql } from './streamer-rule.mjs';
+import { deviceHolderSql, streamerKindSql } from './streamer-rule.mjs';
+import { womanSql } from './woman-rule.mjs';
 import { applySanction, audit, liftSanction, mayLift, permsOf, sanctionRole } from './sanctions.mjs';
 import { eraseAccount } from './social.mjs';
 import { removeFiles, removeUserFiles } from './media.mjs';
@@ -171,7 +172,8 @@ export const adminRoutes = {
                 coalesce((SELECT array_agg(i.provider ORDER BY i.provider) FROM auth_identities i WHERE i.user_id = u.id), '{}')
                   || CASE WHEN u.phone IS NOT NULL THEN ARRAY['phone'] ELSE '{}' END AS sign_in,
                 (SELECT r.id FROM rooms r WHERE r.owner = u.id ORDER BY (r.closed_at IS NULL) DESC, r.created_at DESC LIMIT 1) AS room_id,
-                (${TEST_ACCOUNT}) AS test, ${streamerKindSql('u.id')} AS streamer,
+                (${TEST_ACCOUNT}) AS test, ${streamerKindSql('u.id')} AS streamer, ${womanSql('u')} AS woman,
+                CASE WHEN ${womanSql('u')} THEN ${deviceHolderSql('u.id')} END AS phone_holder,
                 ag.agency_name, ag.agency_code, ag.agency_method, ag.agency_joined
            FROM users u
            LEFT JOIN LATERAL (SELECT a.name AS agency_name, a.code AS agency_code, s.method AS agency_method, s.joined_at AS agency_joined
@@ -201,6 +203,10 @@ export const adminRoutes = {
         // The agency they are in now (owners, 11 Dec 2026: the panel must show it): name, code, how they joined
         // (code, link, invite, application, admin) and when; null when in none.
         agency: x.agency_code ? { name: x.agency_name, code: x.agency_code, method: x.agency_method, joinedAt: x.agency_joined } : null,
+        // A woman account: whether the app can offer her "Yayıncı ol". phoneHolder: the account on the same phone that
+        // holds its streamer place (one streamer per phone, streamer-rule.mjs), so she can't; null when free.
+        woman: !!x.woman,
+        phoneHolder: x.phone_holder === null || x.phone_holder === undefined ? null : String(x.phone_holder),
       })),
       total: Number(count.rows[0].n),
       tests: Number(count.rows[0].tests),

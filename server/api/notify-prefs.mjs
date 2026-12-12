@@ -50,6 +50,8 @@ export const PUSH_CATEGORY = Object.freeze({
   support: 'required',
   team: 'required',
   live_settings: 'required',
+  live_settings_proposal: 'required', // a critical finance setting waiting for a second admin (staff only)
+  finance_guard: 'required', // Ödeme güvenliği: payouts stopped, a payout held or an account stopped (staff only)
   room_password: 'required', // security
   level_drop: 'required', // account
   assistant_removal: 'required', // asks for an answer about my share

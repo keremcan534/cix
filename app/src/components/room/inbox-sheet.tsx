@@ -32,7 +32,8 @@ export function useInboxUnread() {
   return conversations.reduce((n, c) => (blocked.has(c.userId) ? n : n + c.unread), 0);
 }
 
-export function InboxSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+/** `onPerson`: the room's person card for someone (the chat header's photo and name open it, as the room's rows do). */
+export function InboxSheet({ visible, onClose, onPerson }: { visible: boolean; onClose: () => void; onPerson?: (id: string) => void }) {
   const { conversations, blocked } = useApp();
   const [openId, setOpenId] = useState<string | null>(null);
   const stage = useGiftStage();
@@ -91,16 +92,29 @@ export function InboxSheet({ visible, onClose }: { visible: boolean; onClose: ()
                   <Pressable onPress={() => setOpenId(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Mesajlara dön">
                     <Ionicons name="chevron-back" size={24} color="#fff" />
                   </Pressable>
-                  <Avatar uri={user.avatar} size={34} online={user.online} />
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={1}>
-                        {user.name}
-                      </Text>
-                      {user.verified && <VerifiedBadge />}
+                  {/* Photo and name open the person's card over the room (closing this sheet), as in the room's rows. */}
+                  <Pressable
+                    style={s.who}
+                    onPress={() => {
+                      const id = user.id;
+                      close();
+                      if (onPerson) onPerson(id);
+                      else router.push({ pathname: '/kullanici/[id]', params: { id } });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${user.name} profilini aç`}
+                  >
+                    <Avatar uri={user.avatar} size={34} online={user.online} />
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={1}>
+                          {user.name}
+                        </Text>
+                        {user.verified && <VerifiedBadge />}
+                      </View>
+                      <Text style={s.dim}>{typing ? 'yazıyor...' : user.online ? 'Çevrimiçi' : user.city}</Text>
                     </View>
-                    <Text style={s.dim}>{typing ? 'yazıyor...' : user.online ? 'Çevrimiçi' : user.city}</Text>
-                  </View>
+                  </Pressable>
                   {/* Call shortcuts, by the close button: the same calls as the chat screen's. */}
                   {!callsAvailable() ? (
                     liveCalls() && pair && !blocked.has(user.id) && <CallButtons userId={user.id} pair={pair} />
@@ -200,6 +214,7 @@ const s = StyleSheet.create({
   },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 6 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
+  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   name: { color: '#fff', fontWeight: '700', fontSize: 15 },
   dim: { color: colors.textDim, fontSize: 12 },
   link: { color: semantic.action, fontWeight: '700', fontSize: 14, marginRight: 6 },
