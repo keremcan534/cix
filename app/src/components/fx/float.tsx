@@ -18,7 +18,8 @@ const GLOW = require('../../../assets/fx/glow.png');
 export const HUES = ['#FF8A5B', '#F6BD60', '#A78BFA', '#13D9DF', '#F472B6', '#4ADE80', '#60A5FA'] as const;
 export const hueAt = (i: number) => HUES[i % HUES.length];
 
-export type IconSource = { source?: number; emoji?: string };
+/** `source`: a bundled picture, or a game provider's https icon ({ uri }). */
+export type IconSource = { source?: number | { uri: string }; emoji?: string };
 
 /** A 3D icon (or emoji) floating on its own light. `bob` lets it hover gently (off with reduceMotion). */
 /** One float up and back (ms). */
