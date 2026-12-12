@@ -3,7 +3,7 @@
 // Yankı's points (wallet.mjs charmPoints) come from the same read: levelPointsOf keeps both as running totals.
 import { db } from './core.mjs';
 import { topPoints, withOffsets } from './levels.mjs';
-import { TEST_ADMIN, withTopFor } from './test-admin.mjs';
+import { withTopFor } from './test-admin.mjs';
 
 /**
  * Spending that counts for Cömertlik (ledger alias `l`): coins spent (an API game's too since 12 Dec 2026, owners), not
@@ -84,10 +84,10 @@ export async function myLevelPoints(c, id) {
   return { wealthXp: wealth.get(id) ?? 0, charmXp: charm.get(id) ?? 0 };
 }
 
-// Less what level drops took off (levels-admin.mjs); test server: admins at the top level (test-admin.mjs).
+// Less what level drops took off (levels-admin.mjs); test server admins and Test hesapları at the top level (test-admin.mjs).
 async function finish(c, ids, system, points) {
   const out = await withOffsets(c, system, points);
-  return TEST_ADMIN ? withTopFor(c, ids, out, topPoints(system)) : out;
+  return withTopFor(c, ids, out, topPoints(system));
 }
 
 /**

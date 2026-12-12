@@ -211,3 +211,12 @@ Kod: `server/api/vip-month.mjs`, migration 124; uygulama `components/vip/vip-mon
   eski fiyatı gösterir. Yönetici: `POST /api/admin/vip/month/run`.
 - **VIP 0** iken (henüz VIP 1'e ulaşmamış) puan aylar boyunca birikir; VIP 1'e ulaşınca ilk ayı başlar.
 - **Eski APK'lar:** "Bu ay" kartını ve tabloyu göstermez; kararlar sunucuda verilir, bildirim gider.
+
+## Test hesapları (12 Aralık 2026)
+
+Sahipler: "idye özel bir şey yapsak, test etmekte zorlanıyorum". Panel › Canlı ayarlar › Acil durum ve sürüm › **Test
+hesapları** (`test_ids`): virgülle en çok 20 uygulama ID'si. Listedeki hesabın Cömertlik ve Yankı puanı her okumada en
+üst seviyenin puanı sayılır (`test-admin.mjs` `testAccountsOf`, `wealth-points.mjs`): seviye isteyen her kilit (Şanslı
+hediye, oda açma, API oyunları…) açılır, profilde de en üst seviye görünür. Jeton, VIP, rütbe, sıralamalar ve defter
+değişmez; ID listeden çıkınca gerçek seviyesine döner. Test sunucusundaki "yönetici en üstte" kuralından bağımsızdır,
+canlıda da çalışır.

@@ -107,6 +107,7 @@ export function defaultsOf(e = process.env) {
   const cfg = configOf(e);
   return {
     features_off: [],
+    test_ids: '',
     room_rules_notice: ROOM_RULES_NOTICE,
     notice: cfg.notice,
     min_version: cfg.minVersion,
@@ -1208,6 +1209,15 @@ export function firstEndDay(now = Date.now()) {
  * `before` is the value in effect now. `after` is the new value (null = default) for big, and the value that will
  * be in effect for change and impact (ctx.raw: the value to be saved, null = default).
  */
+/** Test hesapları (test_ids): the app IDs written, each 6–12 digits, at most 20, without repeats; null when malformed. */
+export function testIdsOf(v) {
+  if (v === null || v === undefined) return [];
+  if (typeof v !== 'string') return null;
+  const xs = v.split(/[\s,;]+/).filter(Boolean);
+  if (xs.length > 20 || !xs.every((x) => /^\d{6,12}$/.test(x))) return null;
+  return [...new Set(xs)];
+}
+
 export const REGISTRY = {
   features_off: {
     field: 'featuresOff',
@@ -1237,6 +1247,28 @@ export const REGISTRY = {
   },
   // The SimilarClub notice that opens the chat on every room entry (owners, 30 Nov 2026: editable here; the short text
   // stays). An app since then shows this text (GET /api/config roomRules); an older one its own compiled copy. A group of its own: the app's
+  // Test hesapları (owners, 12 Dec 2026: "idye özel bir şey yapsak, test etmekte zorlanıyorum"): these app IDs read
+  // Cömertlik and Yankı at the top level everywhere (test-admin.mjs), so every level gate opens for them. Coins, VIP
+  // and rankings stay their own. Empty: nobody.
+  test_ids: {
+    field: 'testIds',
+    group: 'Test hesapları',
+    label: 'Test hesapları (uygulama ID)',
+    help: 'Buraya yazılan uygulama ID’lerinin Cömertlik ve Yankı seviyesi en üstte sayılır: seviye isteyen her şey (Şanslı hediye, oda açma, oyunlar…) onlara açılır. Jeton, VIP ve sıralamalar değişmez; profilde de en üst seviye görünür. Virgülle en çok 20 ID. Boş: kimse.',
+    type: 'text',
+    bounds: { max: 300 },
+    parse(v) {
+      const ids = testIdsOf(v);
+      if (!ids) bad('Test hesapları: virgülle ayrılmış uygulama ID’leri yaz (her biri 6–12 rakam, en çok 20 tane)');
+      return ids.join(', ');
+    },
+    big: () => false,
+    impact: (before, after) => {
+      const a = testIdsOf(before) ?? [];
+      const b = testIdsOf(after) ?? [];
+      return b.length ? `Seviye kilitleri şu ID’lere açık: ${b.join(', ')}${a.length ? ` (önce: ${a.join(', ')})` : ''}.` : 'Test hesabı kalmadı.';
+    },
+  },
   // Yönetim shows Odalar as numbers (live-settings-format ROOM_NUMBER_KEYS).
   room_rules_notice: {
     field: 'roomRulesNotice',
@@ -1944,6 +1976,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     v,
     featuresOff: readOnlySet([...envOff, ...val('features_off').filter((f) => !envOff.includes(f))]),
     notice: notice === '' ? null : notice,
+    testIds: val('test_ids'),
     roomRulesNotice: val('room_rules_notice'),
     minVersion: val('min_version'),
     adminSite: val('admin_site') || null,

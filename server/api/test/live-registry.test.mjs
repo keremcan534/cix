@@ -42,6 +42,7 @@ describe('defaults are today', () => {
   test('an empty table changes nothing', () => {
     assert.deepEqual(defaultsOf({}), {
       features_off: [],
+      test_ids: '',
       room_rules_notice: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
       notice: null,
       min_version: null,
@@ -474,6 +475,7 @@ describe('defaults are today', () => {
   test('only the agreed keys; never the ones that need a deploy', () => {
     assert.deepEqual(Object.keys(REGISTRY), [
       'features_off',
+      'test_ids',
       'room_rules_notice',
       'notice',
       'campaign',
@@ -955,6 +957,12 @@ describe('validate', () => {
   });
 
   test('odaya giriş uyarısı: varsayılan kısa metin, boş olamaz, en çok 400, şans oyunu sözü yok', () => {
+    assert.equal(validate('test_ids', ' 10100002,10100010  10100002 '), '10100002, 10100010');
+    assert.equal(validate('test_ids', ''), '');
+    assert.equal(snapshotOf([]).testIds, '');
+    refused(() => validate('test_ids', '10100002, abc'), /6–12 rakam/);
+    refused(() => validate('test_ids', '12345'), /6–12 rakam/);
+    refused(() => validate('test_ids', Array.from({ length: 21 }, (_, i) => String(10100000 + i)).join(',')), /en çok 20/);
     assert.equal(DEFAULTS.room_rules_notice, 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.');
     assert.equal(snapshotOf([]).roomRulesNotice, DEFAULTS.room_rules_notice);
     assert.equal(validate('room_rules_notice', '  Kurallara uy.  '), 'Kurallara uy.');
