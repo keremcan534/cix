@@ -44,6 +44,7 @@ import { EventRoomBanner, EventThemeLayer, RoomEventsSheet, type RoomEvents } fr
 import { RoomMenuSheet, type MenuSection } from '@/components/room/menu';
 import { TableStrip, useTableOfRoom } from '@/components/tables/room-table';
 import { TableScreen } from '@/components/tables/screen';
+import { RoomGames } from '@/components/room/room-games';
 import { ContribBoard } from '@/components/room/contrib-board';
 import { RoomShortcuts } from '@/components/room/room-shortcuts';
 import { RocketPill, RocketSheet } from '@/components/room/room-rocket';
@@ -53,6 +54,7 @@ import { GiftSheet } from '@/components/room/gift-sheet';
 import { ComboWheel, GiftAir, RoomFeed, StageFx, bigFxOn, type Combo, type ComboSpec, type StagePlay } from '@/components/room/room-air';
 import { LuckyStrips, STRIP_HOLD_MS, rollMs, type LuckyStrip } from '@/components/room/lucky-banner';
 import { luckyGift, type LuckyRecord } from '@/lib/lucky';
+import { useGamesOn } from '@/lib/live/api-games';
 import { liveLuckySend, refreshLucky } from '@/lib/live/lucky';
 import { noteLuckyIcon } from '@/lib/lucky-art';
 import { SeatMenu, type Rect, type SeatMenuItem } from '@/components/room/seat-menu';
@@ -1025,6 +1027,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Oyun masası (components/tables): the room's free game table.
   useTableOfRoom(id, real);
   const [tableOpen, setTableOpen] = useState(false);
+  // Oyunlar (owners, 12 Dec 2026): the ⋯ menu's games over the lower half of the room, while the server has them on.
+  const gamesOn = useGamesOn();
+  const [gamesOpen, setGamesOpen] = useState(false);
   const openTable = useCallback(() => setTableOpen(true), []);
   // Enter the room (presence) once past the password, and leave it when the screen closes. Own room: the host takes mic 1.
   useEffect(() => {
@@ -3589,6 +3594,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         ...(roomType === 'qa' ? [{ key: 'qa', label: 'Sorular', emoji: '❓', art: ROOM_ICON_ART.questions, colors: ['#F97316', '#DC2626'] as [string, string], onPress: () => setPanel('qa'), badge: questions.filter((q) => !q.picked).length }] : []),
         // Oyun masası: free Okey, Pişti and Batak (docs/MASA_OYUNLARI.md); everyone may look, the staff open it.
         ...(real && !featureOff('tables') ? [{ key: 'table', label: 'Oyun masası', art: ROOM_ICON_ART.table, colors: ['#F2C76E', '#B8860B'] as [string, string], onPress: () => (setPanel(null), setTableOpen(true)) }] : []),
+        ...(real && gamesOn ? [{ key: 'games', label: 'Oyunlar', emoji: '🎮', colors: ['#22C55E', '#0E7490'] as [string, string], onPress: () => (setPanel(null), setGamesOpen(true)) }] : []),
         // Müzik is the room's staff's and its DJs' (they play it); everyone else just hears it.
         ...(canControlMusic ? [{ key: 'music', label: 'Müzik', emoji: '🎵', art: ROOM_ICON_ART.music, colors: ['#C93C4F', '#D02E78'] as [string, string], onPress: () => setPanel('music') }] : []),
         // Dans Pisti: a ready-made song and the characters dancing to it (the team switches it on in Canlı ayarlar).
@@ -4784,6 +4790,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         }
       />
       {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} onClose={() => setTableOpen(false)} />}
+      {real && gamesOn && <RoomGames visible={gamesOpen && full} onClose={() => setGamesOpen(false)} />}
       <RoomMenuSheet visible={panel === 'menu'} onClose={() => setPanel(null)} sections={menuSections.map((sec) => ({ ...sec, items: sec.items.map((it) => (MENU_TOGGLES.has(it.key) ? it : { ...it, onPress: () => (menuReturn.current.push('menu'), it.onPress()) })) }))} />
       <ActionSheet
         visible={panel === 'msgSettings'}

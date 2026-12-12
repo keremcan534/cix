@@ -161,7 +161,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
     // VIP yükseltme koruma dönemi (vip-month.mjs): on at 1.000 coins; half of them VIP 4 (keep 100.000 since 4 Dec 2026) two days before their
     // evaluation with the month's keep loaded and not moved up, so it is offered to them (once each).
     const live0 = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'canlı ayarlar');
-    await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15, heart_voice_level: 0, heart_video_level: 0, family_found_min_level: 0, family_found_min_days: 0, host_weekly_bonus: { on: true, tiers: [{ from: 100, bonus: 50 }, { from: 1000, bonus: 300 }, { from: 5000, bonus: 1500 }] } }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
+    await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15, heart_voice_level: 0, heart_video_level: 0, family_found_min_level: 0, family_found_min_days: 0, games_on: 1, games_min_wealth: 0, host_weekly_bonus: { on: true, tiers: [{ from: 100, bonus: 50 }, { from: 1000, bonus: 300 }, { from: 5000, bonus: 1500 }] } }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
     // The message and call prices a newer app shows (it sends them; an old one, or 0 before the pair is read, is a
     // 409 price_changed when it would be paid, and nothing moves).
     const prices = Object.fromEntries(live0.settings.map((s) => [s.key, s.effective]));
@@ -232,8 +232,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
     const gift0 = gifts.find((g) => g.price >= 100 && !g.mark);
     for (let i = 0; i < people.length; i++) await ok(call('POST', '/api/gifts/send', { to: people[(i + 1) % people.length].user.id, giftId: gift0.id, count: 1, price: gift0.price, place: 'profile', ref: rnd(6) }, people[i].session), 'ilk hediye');
 
-    // API oyunları (game-providers.mjs): a provider and a game on (no chance game, so no Cömertlik level to wait for);
-    // everyone opened it once, and its server bets, pays wins (game coins only) and gives bets back, signed as a
+    // API oyunları (game-providers.mjs): the games on (no Cömertlik level to wait for), a provider and a game on;
+    // everyone opened it once, and its server bets, pays wins (normal coins) and gives bets back, signed as a
     // provider signs them, beside everything else.
     const gp = await ok(call('POST', '/api/admin/games/provider', { id: 'fuzz', name: 'Fuzz Games', launchUrl: 'https://games.example.com/?t={token}', money: true, status: 'on' }, admin.session), 'sağlayıcı');
     await ok(call('POST', '/api/admin/games/game', { id: 'fuzz-slot', provider: 'fuzz', code: 'slot', name: 'Fuzz Slot', chance: false, status: 'on' }, admin.session), 'API oyunu');

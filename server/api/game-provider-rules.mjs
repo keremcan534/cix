@@ -13,6 +13,13 @@ export const CATEGORIES = Object.freeze({ slot: 'Slot', crash: 'Crash', kart: 'K
 /** What a launch address may hold; {token} is required. */
 export const PLACEHOLDERS = Object.freeze(['token', 'game', 'lang', 'player', 'lobby']);
 export const ACTIONS = Object.freeze(['authenticate', 'balance', 'debit', 'credit', 'rollback']);
+/**
+ * How a provider calls our wallet: 'standard' our own contract (one address, JSON, HMAC-SHA256, the key made here),
+ * 'tingu' TingU's (an address per call, a form, TingU's MD5 signature, the key TingU gives).
+ */
+export const KINDS = Object.freeze(['standard', 'tingu']);
+/** TingU's calls, the last part of the address: /api/games/wallet/<provider>/<op>. */
+export const TINGU_OPS = Object.freeze(['userinfo', 'balance', 'reimburse']);
 /** The wallet calls that move or read money: a free provider (money = false) may only authenticate. */
 export const MONEY_ACTIONS = Object.freeze(['balance', 'debit', 'credit', 'rollback']);
 /** How long a launch's token lets the provider take bets (a credit or rollback after it still settles). */
@@ -126,32 +133,116 @@ export function walletBodyOf(b) {
 export const requestOf = (w) => ({ action: w.action, roundId: w.roundId, amount: w.amount, refTxId: w.refTxId });
 export const sameRequest = (a, b) => !!a && !!b && a.action === b.action && (a.roundId ?? null) === (b.roundId ?? null) && (a.amount ?? null) === (b.amount ?? null) && (a.refTxId ?? null) === (b.refTxId ?? null);
 
+// --- TingU (docs/API_OYUNLARI.md "TingU") ------------------------------------------------------------------------
+/**
+ * TingU's X-Sign: md5 of X-Timestamp, then every field's value in the order of the field names (as JavaScript sorts
+ * them, TingU's own example), with nothing between, then the key.
+ */
+export const tinguSignOf = (secret, timestamp, fields) =>
+  crypto
+    .createHash('md5')
+    .update(`${timestamp}${Object.keys(fields).sort().map((k) => fields[k]).join('')}${secret}`, 'utf8')
+    .digest('hex');
+
+/**
+ * Why a TingU call's signature is refused ('bad_signature', 'bad_timestamp'), or null when it holds. X-Timestamp is
+ * in milliseconds, within SIGNATURE_WINDOW_S of `now`; compared in constant time.
+ */
+export function tinguSignError({ secret, timestamp, sign, fields, now = Date.now() }) {
+  const t = typeof timestamp === 'string' ? timestamp.trim() : '';
+  const ms = /^\d{1,15}$/.test(t) ? Number(t) : NaN;
+  if (!Number.isSafeInteger(ms) || Math.abs(now - ms) > SIGNATURE_WINDOW_S * 1000) return 'bad_timestamp';
+  const given = Buffer.from(typeof sign === 'string' ? sign.trim().toLowerCase() : '', 'utf8');
+  const want = Buffer.from(tinguSignOf(secret, t, fields), 'utf8');
+  return given.length === want.length && crypto.timingSafeEqual(given, want) ? null : 'bad_signature';
+}
+
+/** A form body as { name: value }, or null when it is not one (a name twice, or too many). */
+export function formOf(raw) {
+  const out = {};
+  let n = 0;
+  for (const [k, v] of new URLSearchParams(String(raw))) {
+    if (Object.hasOwn(out, k) || ++n > 30) return null;
+    out[k] = v;
+  }
+  return out;
+}
+
+const DIGITS = /^\d{1,19}$/;
+/** A whole number of coins as TingU writes it ("-250", "600", "600.00"), or null. */
+export function tinguAmountOf(v) {
+  const m = typeof v === 'string' ? /^(-?\d{1,12})(?:\.0+)?$/.exec(v.trim()) : null;
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/**
+ * A TingU call's fields, checked: userinfo { userNum, gameCode, token }; balance and reimburse { userNum, gameCode,
+ * roundId, orderId, amount } (roundId: "<roomId>:<roundId>", a round is per room). Null when malformed. reimburse's
+ * amount is never below 0; balance's sign says what it is (below 0 a bet, else a win).
+ */
+export function tinguBodyOf(op, f) {
+  if (!f || !TINGU_OPS.includes(op) || !DIGITS.test(f.userId ?? '') || !DIGITS.test(f.gameId ?? '')) return null;
+  const out = { op, userNum: Number(f.userId), gameCode: f.gameId };
+  if (!Number.isSafeInteger(out.userNum)) return null;
+  if (op === 'userinfo') return typeof f.token === 'string' && TOKEN.test(f.token) ? { ...out, token: f.token } : null;
+  const room = f.roomId === undefined || f.roomId === '' ? '0' : f.roomId;
+  if (!DIGITS.test(room) || !DIGITS.test(f.roundId ?? '') || !TX_ID.test(f.orderId ?? '') || f.orderId.length > 90) return null;
+  const amount = tinguAmountOf(f.amount);
+  if (amount === null || (op === 'reimburse' && amount < 0)) return null;
+  return { ...out, roundId: `${room}:${f.roundId}`, orderId: f.orderId, amount };
+}
+
 /** Open to `user` now: on for everyone, or staff and an admin account. */
 export const openFor = (status, user) => status === 'on' || (status === 'staff' && user?.role === 'admin');
 
 /**
  * Canlı ayarlar › API oyunları (live-registry.mjs): the biggest bet one debit may take, and how many times its stakes
- * a round may pay at most (a leaked secret can't mint more than that, and only in game coins).
+ * a round may pay at most (a leaked secret can't mint more than that), the games' switch and their Cömertlik level.
  */
 export const GAME_API_AMOUNTS = Object.freeze({
+  // Owners, 12 Dec 2026: like Şanslı hediye, the games reach the app only when switched on here. Off: /api/config says
+  // nothing of them (the app shows no games anywhere), the list is empty, nothing opens and no bet is taken; the wins
+  // and refunds of rounds already played still settle.
+  games_on: {
+    group: GAME_API_GROUP,
+    field: 'gamesOn',
+    label: 'Oyunlar',
+    default: 0,
+    bounds: { min: 0, max: 1, step: 1 },
+    unit: '',
+    help: '1: oyunlar uygulamada görünür (odada 3 nokta menüsü, profilde Oyun merkezi) ve oynanır. 0: uygulamada oyunlardan hiçbir şey görünmez, yeni oyun açılmaz. Sağlayıcıların ve oyunların kendi durumları (Kapalı, Yalnız yöneticiler, Herkese açık) ayrıca geçerlidir.',
+    text: (a, b) => `Oyunlar: ${a === '1' ? 'açık' : 'kapalı'} → ${b === '1' ? 'açık' : 'kapalı'}.`,
+  },
+  // Owners, 12 Dec 2026: every game asks Cömertlik Lv.10 (an approved agency's owner plays without it).
+  games_min_wealth: {
+    group: GAME_API_GROUP,
+    field: 'gamesMinWealth',
+    label: 'Oyunlar için Cömertlik seviyesi',
+    default: 10,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Oyun oynamak için kişinin Cömertlik seviyesi en az bu kadar olmalı (yayıncılar dahil). Onaylı bir ajansın sahibi seviyeye bakılmadan oynar. 0: seviye şartı yok.',
+    text: (a, b) => `Oyunlar için Cömertlik Lv.${a} → Lv.${b}.`,
+  },
   provider_max_bet: {
     group: GAME_API_GROUP,
     field: 'providerMaxBet',
-    label: 'API oyunları: en yüksek bahis',
+    label: 'Oyunlar: tek seferde en çok harcama',
     default: 10_000,
     bounds: { min: 1, max: 1_000_000, step: 1 },
     unit: ' jeton',
-    help: 'Bir sağlayıcının tek bahiste (debit) alabileceği en çok jeton. Fazlası reddedilir, hiçbir şey düşmez. Önce oyun jetonundan, sonra jetondan alınır; kazanç yalnız oyun jetonu olarak ödenir. Yükseltmek iki kez onay ister.',
-    text: (a, b) => `API oyunlarında tek bahis en çok ${a} → ${b} jeton.`,
+    help: 'Bir oyunun tek seferde düşebileceği en çok jeton. Fazlası reddedilir, hiçbir şey düşmez. Yükseltmek iki kez onay ister.',
+    text: (a, b) => `Oyunlarda tek seferde en çok ${a} → ${b} jeton.`,
   },
   provider_max_win_x: {
     group: GAME_API_GROUP,
     field: 'providerMaxWinX',
-    label: 'API oyunları: bir turda en çok kazanç (bahsin katı)',
+    label: 'Oyunlar: bir turda en çok kazanç (harcananın katı)',
     default: 500,
     bounds: { min: 1, max: 10_000, step: 1 },
     unit: ' kat',
-    help: 'Bir turun bütün kazançları o turdaki bahislerin en çok bu kadar katı olabilir; fazlası reddedilir. Sağlayıcının anahtarı çalınsa bile bundan fazla oyun jetonu yazılamaz. Yükseltmek iki kez onay ister.',
-    text: (a, b) => `API oyunlarında bir turun kazancı en çok bahsin ${a} → ${b} katı.`,
+    help: 'Bir turun bütün kazançları o turda harcanan jetonun en çok bu kadar katı olabilir; fazlası reddedilir. Sağlayıcının anahtarı çalınsa bile bundan fazla jeton yazılamaz. Yükseltmek iki kez onay ister.',
+    text: (a, b) => `Oyunlarda bir turun kazancı en çok harcananın ${a} → ${b} katı.`,
   },
 });

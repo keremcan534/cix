@@ -107,7 +107,7 @@ describe('nothing saved', () => {
         ...['heart_msg_points', 'heart_msg_daily', 'heart_grace_days', 'heart_half_days'],
         'backpack_call_task',
         ...['rewards_off', 'welcome_coins', 'invite_coins', 'invite_daily_cap'],
-        ...['provider_max_bet', 'provider_max_win_x'],
+        ...['games_on', 'games_min_wealth', 'provider_max_bet', 'provider_max_win_x'],
         ...['room_decor_off', 'room_bg_custom_price', 'room_bg_custom_days'],
         ...['room_open_min_wealth', 'room_staff_away_minutes', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'room_video_on', 'dj_live_per_room', 'family_found_price', 'family_cashout_members', 'family_rejoin_days', 'family_found_min_level', 'family_found_min_days', 'family_rejoin_hours', 'family_requests_max', 'family_quota_deputy', 'family_quota_manager', 'family_quota_senior', 'family_transfer_hours', 'family_disband_hours', 'family_pins_max', 'family_voice_seconds', 'family_mute_max_hours', 'family_link_days', 'family_perm_profile', 'family_perm_announce', 'family_perm_members', 'family_perm_link', 'family_perm_ranks', 'family_perm_kick', 'family_perm_log', 'family_perm_chat', 'family_perm_rooms', 'family_perm_challenge', 'family_perm_treasury', 'private_album_price', 'verify_payout_required', 'withdraw_two_person', 'verify_monthly_usd', 'vip_extend_price', 'vip_extend_days', 'vip_extend_offer_days'],
         ...['bond_max_cift', 'bond_max_kin', 'bond_max_kanka', 'bond_pending_max', 'bond_answer_days', 'bond_cooldown_days', 'bond_talk_daily', 'bond_drop_pct', 'bond_drop_flat', 'bond_idle_end_days', 'bond_idle_warn_days'],

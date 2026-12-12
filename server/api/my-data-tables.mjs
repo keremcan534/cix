@@ -17,7 +17,7 @@ export const EXPORTED = [
   'events', 'event_reservations', 'event_participants', 'event_reminders_sent', 'event_reminder_optout',
   'agency_assistants', 'agency_assistant_ledger', 'agency_assistant_removals', 'level_drops', 'level_offsets', 'guards', 'guard_settings',
   'message_holds', 'auto_templates', 'auto_quota', 'auto_sends', 'profile_marks', 'private_album_photos', 'private_album_unlocks',
-  'host_bonuses', 'vip_points', 'vip_evaluations', 'vip_extensions', 'identity_checks', 'game_sessions', 'game_wallet_tx',
+  'host_bonuses', 'vip_points', 'vip_evaluations', 'vip_extensions', 'identity_checks', 'game_sessions', 'game_wallet_tx', 'game_players',
   'rank_user_preferences', 'rank_privilege_usage', 'rank_privilege_usage_events', 'rank_suspensions', 'rank_room_welcomes',
   'streamer_penalties', 'store_orders', 'lucky_sends',
 ];

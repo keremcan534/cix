@@ -405,6 +405,8 @@ export async function exportOf(c, uid) {
       state: x.state,
       at: x.created_at,
     })),
+    // The number a provider knows me by (TingU), never our id.
+    apiPlayerNumbers: many('SELECT provider, num, created_at FROM game_players WHERE user_id = $1 ORDER BY created_at', (x) => ({ provider: x.provider, number: String(x.num), at: x.created_at })),
   };
   // Only for someone who played one: everyone else's copy says nothing of games.
   const played = (

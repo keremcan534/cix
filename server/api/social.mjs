@@ -312,6 +312,7 @@ export async function eraseAccount(c, id, phone) {
     // ledger keeps the money trail.
     await c.query('DELETE FROM game_sessions WHERE user_id = $1', [id]);
     await c.query('DELETE FROM game_wallet_tx WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM game_players WHERE user_id = $1', [id]);
 }
 
 /** Choosing or changing a username (PATCH /api/me): closed until it opens as a paid feature (owners, 22 Nov 2026). */

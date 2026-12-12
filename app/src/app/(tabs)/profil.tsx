@@ -27,6 +27,7 @@ import { Icon3D, type Icon3DName } from '@/components/Icon3D';
 import { openEvents } from '@/components/events/open';
 import { IS_DEMO } from '@/lib/build';
 import { liveMode, myServerId, reloadServerRooms, useServerRoomList } from '@/lib/live';
+import { useGamesOn } from '@/lib/live/api-games';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { womanStrip } from '@/lib/verify-core';
 import { useAutoMe } from '@/lib/live/auto-chat';
@@ -127,6 +128,7 @@ export default function ProfileScreen() {
   const serverId = server.stats?.serverId ?? myServerId();
   const publicId = specialId ? specialId.name.replace('ID ', '') : live ? publicIdOf(me, serverId) : '10284731';
 
+  const gamesOn = useGamesOn();
   const main: Item[] = [
     // "Yayıncı ol" (owners, 26 Nov 2026): only a woman with no agency yet, here rather than among the agency rows; a man
     // can't stream (the agency application is on Ana Sayfa's banner).
@@ -135,6 +137,8 @@ export default function ProfileScreen() {
     { icon: 'diamond-outline', img: 'diamond', label: 'Gelir', onPress: () => router.push('/gelir') },
     { icon: 'business-outline', img: 'coin', label: 'Coins Bank', onPress: () => router.push('/coins-bank') },
     { icon: 'storefront-outline', img: 'bag', label: 'Çarşı', onPress: () => router.push('/magaza') },
+    // Oyun merkezi (owners, 12 Dec 2026): the games full screen, only while the server has them on.
+    ...(gamesOn ? [{ icon: 'game-controller-outline', label: 'Oyun merkezi', onPress: () => router.push('/oyunlar') } satisfies Item] : []),
     {
       icon: 'checkmark-circle-outline',
       label: 'Kimlik Doğrulamam',

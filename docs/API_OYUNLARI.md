@@ -1,116 +1,74 @@
-# API oyunları: başka şirketlerin oyunları, bizim cüzdanımızla
+# API oyunları: başka şirketlerin oyunları, uygulamanın kendi jetonuyla
 
-Tarih: 28 Kasım 2026 (sahiplerin kararı: kendi yerleşik oyunlarımız APK'dan çıkıyor; oyunlar bölümüne başka şirketlerin
-oyunları API ile bağlanabilsin).
+Oyunlar ek bir etkinliktir ama ayrı bir yer gibi görünmez: aynı jeton, aynı cüzdan. Sağlayıcının (ilk olarak TingU)
+oyunu kendi sunucusunda oynanır; bizim sunucumuz yalnız cüzdandır. Sağlayıcının yapısına biz uyarız.
 
-## Kısaca
+## Sahiplerin kuralları (12 Aralık 2026)
 
-- Bir **oyun sağlayıcısı** (oyunları kendi sunucusunda çalıştıran şirket) uygulamanın Oyunlar bölümüne bağlanır. Oyun
-  telefonda sağlayıcının sayfası olarak açılır; jeton bizim cüzdanımızda kalır. Sağlayıcının sunucusu her bahiste ve her
-  kazançta bizim sunucumuza sorar ("seamless wallet", sektörün alışılmış yolu).
-- **Bugün hiçbir şey açık değil.** Sağlayıcı yok, liste boş. Yönetim bir sağlayıcı ve oyun ekleyip açmadan kimse bir şey
-  görmez.
-- **Para kuralı güvenli tarafta:** bahis önce oyun jetonundan, sonra jetondan düşer. **Kazanç
-  yalnız oyun jetonu** olarak yazılır. Oyun jetonu yalnız oyunda harcanır; hediyeye, elmasa, para çekmeye dönmez. Yani
-  bu oyunlardan nakde giden bir yol yok.
-- Her oyunun ve her sağlayıcının üç durumu var: **Kapalı**, **Yalnız yöneticiler** (denemek için), **Herkese açık**.
-  Bir şans oyununu herkese açmak iki kez onay ister. Herkese açık şans oyunu olan bir sağlayıcıyı herkese açıkken
-  sonradan **jetonla oynanır** yapmak da iki kez onay ister: o andan sonra şans oyunları satın alınan jetonla oynanır.
+- **Aynı jeton:** oyunda harcanan önce varsa eski oyun jetonundan, sonra jetondan düşer. **Kazanç normal jeton** olur
+  (kanal `oyun`): hediyede ve her yerde kullanılır.
+- **Cömertlik:** oyunda harcanan satın alınmış jeton Cömertlik'e sayılır (hediye gibi). Geri verilen harcama düşülür.
+- **Kim oynar:** herkes **Cömertlik Lv.10**'dan (ayar `games_min_wealth`); **onaylı bir ajansın sahibi** seviyesiz.
+  Yayıncılar da Lv.10 ister. Doğum tarihi sorulmaz.
+- **Nerede:** odada sol alttaki **⋯ menü › Oyunlar**: odanın alt yarısında açılır, oda üstte sürer. **Profil › Oyun
+  merkezi**: tam ekran. Ana sayfada kısayol yok.
+- **Sunucudan açılır, Şanslı hediye gibi:** Canlı ayarlar › Odalar ve oyunlar › **Oyunlar** (`games_on`) kapalıyken
+  uygulamada oyunlardan hiçbir şey görünmez, liste boş gelir, yeni harcama alınmaz (süren turun kazancı ve iadesi yine
+  işler).
+- **Jeton yükle:** oyunun içindeki yükleme düğmesi uygulamanın Jeton yükle ekranını açar; dönünce oyun haber alır.
+- Uygulamada "bahis" kelimesi geçmez.
 
-## Hukuk ve mağaza (sizin kararınız, önce bunu okuyun)
+## Panelden yönetim
 
-- **Satın alınan jetonla oynanan bir şans oyunu, kazanç oyun jetonu olsa da**, [`DENETIM.md`](DENETIM.md) §1'deki açık
-  hukuki soruyu **genişletir**. Avukat görüşü alınmadan şans oyunu herkese açılmamalı. Öneri: önce yalnız şans oyunu
-  olmayan oyunlar (bulmaca, kelime) ya da jetonsuz sağlayıcılar.
-- **Mağaza beyanı:** Google Play ve App Store'da bu oyunlar uygulamanın içeriğidir. İnceleme notlarında ve yaş anketinde
-  (IARC) yazılmalı. Bir oyunu incelemeden sonra sunucudan eklemek ya da açmak Apple'da **gizli özellik** (2.3.1), Google
-  Play'de aldatıcı davranış sayılır ve geliştirici hesabını kapattırabilir. Oyunun sağlayıcının sitesinden (WebView)
-  gelmesi bunu değiştirmez ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.md) §3).
-- **KVKK:** sağlayıcı kim olduğumuzu bilmez. Ona giden: oturum belirteci, oyunun kodu, dil (`tr`), kişinin o sağlayıcıya
-  özel kimliği (bizim kimliğimiz değil; geri çözülemez), adının ilk harfleri (`Ayş**`) ve bakiyesi. Telefon, e-posta, gerçek
-  ad, doğum tarihi gitmez. Sağlayıcıyla bir veri işleme sözleşmesi imzalanmalı (siz + avukat).
-- **18 yaş:** şans oyunu yalnız doğum tarihi 18 yaş ve üstü olan hesaba açılır; doğum tarihi olmayan hesaba "profilinden
-  doğum tarihini ekle" denir. Yaşı küçük görünen hesap listede şans oyununu görmez. Seviye şartı yalnız oyunun kendi en düşük Cömertlik
-  seviyesidir (oyun eklenirken seçilir; Yankı seviyesi aranmaz); eski Oyun Salonu seviyesi 30 Kasım 2026'dan beri aranmaz.
-  **Ajans onaylı hesap** (onaylı bir ajansın yayıncısı ya da sahibi) Cömertlik seviyesine bakılmadan oynar; 18 yaş şartı
-  ona da uygulanır (sahiplerin kararı, 4 Aralık 2026).
+Finans paneli › **API oyunları** (yetki `app.games`):
 
-## Bir sağlayıcı nasıl eklenir (yönetim)
+1. **Sağlayıcı ekle:** tür **TingU**, kimlik `tingu`, ad, açılış adresi (alanlarıyla, örnek:
+   `https://h5-demo.tingu.net/?user_id={player}&token={token}&merchant=similar&game_id={game}&language={lang}&show_share=false`),
+   TingU'nun verdiği **gizli anahtar** (bir kez girilir, hiç gösterilmez, panelin ve uygulamanın denetim kaydına
+   yazılmaz) ve TingU'nun **IP adresleri** (başka adresten gelen çağrı reddedilir).
+2. **TingU oyunlarını ekle:** TingU'nun bize verdiği listedeki 65 oyunun hepsi **Kapalı** olarak gelir (her biri kendi
+   adresi, ikonu ve kategorisiyle). TingU yeni oyun verince **Listeyi yapıştır** (Excel tablosu kopyala-yapıştır):
+   yalnız yeniler eklenir.
+3. Her oyunun yanında **Açık/Kapalı düğmesi**: tek tıkla açılır, kapanır. "Yalnız yöneticiler" Düzenle'den seçilir.
+4. Sağlayıcıyı da açın, sonra Canlı ayarlar'dan **Oyunlar**'ı açın.
+5. TingU'ya üç adresi verin: `https://<alan adı>/api/games/wallet/tingu/userinfo`, `…/balance`, `…/reimburse`.
 
-Panelde (Finans paneli › Para › **API oyunları**, 1 Aralık 2026; yetki `app.games`, hiçbir rolde hazır gelmez: süper
-yönetici verir) ya da doğrudan yönetim uçlarıyla:
+Standart tür (bizim kendi cüzdan belgemiz, aşağıda) da durur: o türde anahtarı uygulama üretir ve bir kez gösterir.
 
-1. **Sağlayıcıyı ekle:** kimlik (`acme` gibi, küçük harf), ad, **açılış adresi** (sağlayıcının verdiği, `https://` ile
-   başlar, içinde `{token}` olmalı), **jetonla oynanır mı** (`money`), durum **Kapalı**.
-2. Kayıtta bir **gizli anahtar** üretilir ve **yalnız bir kez** gösterilir. Sağlayıcıya güvenli bir yoldan verin
-   (parola yöneticisinin paylaşma özelliği gibi; düz e-postayla ya da mesajla değil). Bir daha görülmez; kaybolursa
-   **Anahtarı yenile**.
-3. Sağlayıcıya şunu verin: cüzdan adresi `https://<alan adı>/api/games/wallet/<kimlik>` ve bu belgenin "Sağlayıcı için
-   teknik bilgi" bölümü.
-4. **Oyunları ekle:** bizim kimliğimiz (`yildiz-slot`), sağlayıcının oyun kodu, ad, ikon adresi (https), kategori, şans
-   oyunu mu, sıra, ekran yönü (dikey/yatay), en düşük Cömertlik seviyesi. Durum **Yalnız yöneticiler**.
-5. Sağlayıcıyı da **Yalnız yöneticiler** yapın; yönetici hesabıyla deneyin: açılış, bahis, kazanç, iade, rapor.
-6. Hazır olunca ve hukuk tamamsa: oyunu ve sağlayıcıyı **Herkese açık** yapın. Şans oyununda iki kez onay istenir.
-   Jetonsuz başlayan bir sağlayıcıyı sonradan **jetonla oynanır** yapmak da, herkese açık şans oyunu varken, iki kez
-   onay ister (5 Aralık 2026'ya kadar sormuyordu).
-
-**Kapatmak:** oyunu ya da sağlayıcıyı **Kapalı** yapın (Acil durumdaki eski **Oyunlar** anahtarı 30 Kasım 2026'da
-kaldırıldı; hepsini durdurmak için sağlayıcıları kapatın). Kapalıyken yeni
-bahis alınmaz, hiçbir şey düşmez; süren turların kazancı ve iadesi yine işler. **Anahtar sızdıysa:** Anahtarı yenile (eski
-anahtar o an çalışmaz; sağlayıcıya yenisini verin). Sızan anahtarla bile bir turun kazancı o turun bahsinin en çok 500
-katıdır ve yalnız oyun jetonu yazılır. Jetonla oynanan bir sağlayıcıyı ücretsize çevirmek (`money` kapatmak) için önce
-sağlayıcıyı **Kapalı** yapıp kaydedin, açık turların bitmesini bekleyin, sonra jetonsuz yapın: ücretsiz sağlayıcı kazanç
-ve iade gönderemez, açık turun bahsi oyuncuda eksik kalırdı. 5 Aralık 2026'dan beri sunucu bunu kendisi denetler:
-sağlayıcı önceden kapatılmamışsa ya da son 24 saatte açılıp henüz kapanmamış (kazancı, 0 da olsa, gelmemiş ve iade
-edilmemiş) turu varsa jetonsuz yapmayı reddeder ve ne yapılacağını söyler. 24 saatten eski bir açık tur beklenmez (kaybı
-0 ile kapatmayan bir sağlayıcı yüzünden sonsuza dek beklenmesin diye).
-
-**Canlı ayarlar › API oyunları:**
+**Canlı ayarlar › Odalar ve oyunlar › Oyunlar:**
 
 | Ayar | Varsayılan | Ne yapar |
 |---|---|---|
-| `provider_max_bet` En yüksek bahis | 10.000 jeton | Tek bahiste en çok bu kadar; fazlası reddedilir. Yükseltmek iki kez onay ister. |
-| `provider_max_win_x` Bir turda en çok kazanç | 500 kat | Bir turun bütün kazançları o turdaki bahislerin en çok bu kadar katı. Yükseltmek iki kez onay ister. |
+| `games_on` Oyunlar | Kapalı | Açıkken oyunlar uygulamada görünür. Açmak iki kez sorulur. |
+| `games_min_wealth` En az Cömertlik | 10 | Oynamak için gereken seviye (onaylı ajans sahibi seviyesiz). |
+| `provider_max_bet` Tek seferde en çok | 10.000 jeton | Bir harcamada en çok bu kadar. |
+| `provider_max_win_x` Bir turda en çok | 500 kat | Bir turun kazancı o turdaki harcamanın en çok bu kadar katı. |
 
-**Rapor:** Yönetim › API oyunları raporu: bugün, 7 gün, 30 gün ve saklanan 180 gün için oyun başına tur, oyuncu, bahis
-(bunun jetonla ödenen kısmı), ödenen kazanç (oyun jetonu), net (bahis − kazanç) ve iade sayısı.
+**Rapor:** bugün, hafta, ay, 180 gün; oyun başına tur, oyuncu, harcanan, kazanç, bizde kalan, geri verilen.
 
-**Eski APK'lar** bu bölümü hiç görmez: yeni uçlar ekleme, eski cevapların hiçbiri değişmedi. Yeni uygulama listeyi
-`GET /api/games`'ten okur.
+**Saklama ve hesap silme:** açılışlar 30 gün, cüzdan işlemleri 180 gün saklanır. Verilerimin kopyası açılışları,
+işlemleri ve sağlayıcıya verilen oyuncu numarasını taşır. Hesap silinince bunlar silinir; jeton defteri kalır.
 
-**Saklama ve hesap silme:** açılışlar bitişlerinden 30 gün, cüzdan işlemleri 180 gün saklanır. Verilerimin kopyası
-açılışları ve bütün bahis, kazanç ve iadeleri taşır (belirteç hariç). Hesap silinince ikisi de silinir; jeton defteri
-(ledger) değişmez. Silinen hesabın süren turuna sağlayıcı kazanç gönderirse reddedilir (`token_invalid`).
+## Uygulamada
 
-## Uygulamada nerede görünür (yeni APK)
+- Kod: `app/src/lib/api-games-core.ts` (cevapları güvenli okur, TingU köprüsü), `app/src/lib/live/api-games.ts`
+  (`useGamesOn`: `/api/config` içindeki `games`), `app/src/app/oyunlar.tsx` (Oyun merkezi), `app/src/app/oyun.tsx`
+  (tam ekran oyun), `app/src/components/room/room-games.tsx` (odada yarım ekran), `app/src/components/api-game-view.tsx`
+  (WebView). Testler: `app/tests/api-games.test.ts`.
+- Oyun yalnız sunucunun verdiği `https` adresini açar; başka uygulama açamaz, dosyalara erişemez.
+- **TingU köprüsü:** sayfaya oyunun kendi betiklerinden önce `sgame_inside` (Android), `webkit.messageHandlers` (iOS) ve
+  `sgame_flutter` konur; hepsi uygulamaya tek mesaj olur. Oyun → uygulama: `showRecharge` (Jeton yükle açılır),
+  `closeGame`, `closeChangeGameAni`, `updateAppCoin` (bakiye sunucudan okunur), `eventVibrat` (10–1000 ms);
+  `shareScreenShot` yok sayılır. Uygulama → oyun: `recharge_end()`, `application_enter_background()`,
+  `application_enter_foreground()`.
+- Yeni APK gerekir (uygulamada OTA yok). Eski APK'lar oyunları görmez.
 
-> **4 Aralık 2026:** aşağıdaki ekranlar 30 Kasım 2026'daki oyun temizliğinde (`90e107f`) uygulamadan silindi; bugünkü
-> APK'da Oyunlar hiçbir yerde görünmez, sağlayıcı eklense de. Aşağısı geri konursa nasıl olacağını anlatır. Geri koymak
-> sahiplerin kararıdır (avukat görüşü ve mağaza beyanı) ve yeni APK ister.
+## Henüz açık olanlar (TingU'ya sorulacak)
 
-- **Oyunlar** üç yerde görünür: profildeki Oyunlar kartı, ana sayfadaki Oyunlar kısayolu ve oda menüsündeki Oyunlar bölümü.
-  Üçü de **yalnız sunucu en az bir açık oyun listelediğinde** görünür; bugün hiçbiri görünmez.
-- Oyuna dokununca kendi ekranı açılır: üstte oyunun adı ve kapatma düğmesi, altta sağlayıcının sayfası (WebView). Kişi
-  odadaysa oda, mikrofonu ve koltuğu arkada devam eder.
-- Oyun ekranı yalnız sunucunun verdiği `https` adresini açar. Oyunun içindeki bağlantılar da yalnız `https` olabilir.
-  Başka bir uygulamayı (mağaza, telefon) açamaz, telefondaki dosyalara erişemez. Oyun `{lobby}` adresine
-  (`similarclub://oyunlar`) giderse oyun ekranı kapanır.
-- Oyun kapanınca uygulama bakiyeyi sunucudan yeniden okur.
-- Kilitli oyunda (Cömertlik seviyesi yetmiyor) ya da 18 yaş şartında sunucunun cümlesi gösterilir; jeton düşmez.
-- Eski APK'lar Oyunlar bölümünü bilmez, API oyunlarını görmez.
-- Kod: `app/src/lib/api-games-core.ts` (sunucu cevabını güvenli okur), `app/src/lib/live/api-games.ts`,
-  `app/src/app/oyunlar.tsx`, `app/src/app/oyun.tsx`, `app/src/components/api-game-view.tsx`. Testler:
-  `app/tests/api-games.test.ts`.
-
-## Henüz yapılmayanlar
-
-- **Telefonda denenmedi:** ilk sağlayıcı bağlanınca bir Android telefonda oyunun açılması, sesi ve odanın sesinin
-  birlikte çalışması denenmeli.
-
-- **Finans paneline giden olaylar:** bahsin jetonla ödenen kısmı `coin_spend` olarak gider
-  (`item_ref` `api:<oyun>`). İade edilen bahis (rollback) panele gitmez; panelde
-  bahis harcaması iadeden biraz fazla görünebilir.
-- Alarm (örneğin bir sağlayıcının sürekli hata alması) ve yük testi yok; bir sağlayıcı açılmadan önce yapılmalı.
+- Bilinmeyen bir `orderId` ile gelen `reimburse`: o turda harcama varsa kaçan kazanç sayılıp ödenir, yoksa zamanı
+  geçmiş harcama sayılıp işaretlenir (geç gelirse reddedilir). TingU'nun anlamı doğrulanmalı.
+- Canlı oyun adresleri (şimdiki liste `h5-demo` deneme adresi), canlı IP'ler, tutarların hep tam sayı olduğu.
+- Telefonda deneme: oyunun açılması, sesi, odanın sesiyle birlikte, Jeton yükle dönüşü.
 
 ---
 
@@ -193,7 +151,6 @@ Kurallar:
 | 403 | `token_invalid` | Belirteç bizde yok ya da başka sağlayıcının |
 | 403 | `token_expired` | Belirtecin 6 saati doldu (yeni bahis yok; kazanç ve iade işler) |
 | 403 | `player_blocked` | Hesap silinmiş ya da kapatılmış |
-| 403 | `age_restricted` | Şans oyunu ve oyuncu 18 yaşında değil |
 | 403 | `wallet_off` | Ücretsiz sağlayıcı jeton işlemi istedi |
 | 404 | `unknown_provider` | Adresteki sağlayıcı kimliği yok |
 | 409 | `game_closed` | Oyun ya da sağlayıcı kapalı |
@@ -225,3 +182,22 @@ Kayıp tur: `credit` `amount: 0`. Oyun hatası: `rollback` `refTxId: "b-1001"`.
 Para denetimi `money-check.mjs` › `games`: her işlemin jeton defterindeki satırları (`gp:<sağlayıcı>:<txId>`) satırın
 yazdığıyla aynı mı. **Testler:** `server/api/test/game-providers.test.mjs`, para karıştırma testinde bahis, kazanç ve
 iade (`test/money-fuzz.test.mjs`).
+
+### 6. TingU (kind `tingu`)
+
+TingU calls our wallet its own way (its Backend Integration Guide); the money rules are the same as above.
+
+- Addresses: `POST /api/games/wallet/<provider>/userinfo`, `/balance`, `/reimburse` (no `/barrage`).
+- Body `application/x-www-form-urlencoded`; headers `X-Timestamp` (ms, ±300 s) and
+  `X-Sign = md5(timestamp + values sorted by key + secret)`. Calls only from the provider's IP list.
+- Answer always HTTP 200: `{ code, message, data }`. `200` ok, `400` error (closed, limit, conflict), `401` sign,
+  timestamp or IP, `402` token expired or unknown player, `403` insufficient balance, `500`.
+- `userinfo {userId, gameId, token}` → `{ id, nickname, avatar, balance }`. `userId` is our 10-digit number for the
+  player (one per provider, `game_players`), never our account id.
+- `balance {userId, gameId, roomId, roundId, orderId, amount}`: `amount < 0` a spend, `> 0` a win (normal coins, under
+  the round cap), whole coins (`"600.00"` reads as 600). Round = `roomId:roundId`; `orderId` is the idempotency key.
+  → `{ balance, orderId, incrId }` (`incrId` always grows).
+- `reimburse` (same fields, `amount > 0`): a known spend is given back once; a known win is a no-op; an unknown
+  `orderId` is paid as a missed win when the round has a spend standing, else marked as a timed-out spend.
+- Launch: the game's own address from the panel (or the provider's), with `{player}`, `{token}`, `{game}`, `{lang}`.
+- Avatar: `GAMES_AVATAR_URL` (env, one general picture; empty: none). No profile photo goes to the provider.

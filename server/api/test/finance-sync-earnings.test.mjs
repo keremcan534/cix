@@ -163,12 +163,13 @@ describe('Hediye dışı yayıncı kazancı ve oyun bahsi iadesi panele', () => 
     });
   });
 
-  test('API oyununun geri verdiği bahis, bahsin olayını söyler', async () => {
+  test('API oyununun geri verdiği bahis, bahsin olayını söyler; kazanç oyunun ödediği jeton', async () => {
     const s = admin.session;
     const made = ok(await call('POST', '/api/admin/games/provider', { id: 'acme', name: 'Acme Games', launchUrl: 'https://games.example.com/play?t={token}', money: true, status: 'on' }, s), 'sağlayıcı');
     ok(await call('POST', '/api/admin/games/game', { id: 'bulmaca', provider: 'acme', code: 'puzzle-1', name: 'Bulmaca', chance: false, status: 'on', category: 'bulmaca' }, s), 'oyun');
+    const view = ok(await call('GET', '/api/admin/live-settings', null, s), 'canlı ayarlar');
+    ok(await call('POST', '/api/admin/live-settings', { changes: { games_on: 1, games_min_wealth: 0 }, reason: 'Oyun testi', baseV: view.v, confirm: true }, s), 'oyunlar açık');
     const p = await account('Oyuncu', 'Erkek');
-    await q("UPDATE users SET birth_date = '1990-01-01' WHERE id = $1", [p.id]);
     await h.credit(p.id, 2_000, { channel: 'google' });
     const token = new URL(ok(await p.post('/api/games/launch', { game: 'bulmaca' }), 'aç').url).searchParams.get('t');
     const wallet = async (body) => {
@@ -181,7 +182,13 @@ describe('Hediye dışı yayıncı kazancı ve oyun bahsi iadesi panele', () => 
     };
     await wallet({ action: 'debit', token, txId: 'd1', roundId: 'r1', amount: 500 });
     await wallet({ action: 'rollback', token, txId: 'b1', refTxId: 'd1', roundId: 'r1' });
+    // A win is a normal coin since 12 Dec 2026: a grant the game paid out.
+    await wallet({ action: 'debit', token, txId: 'd2', roundId: 'r2', amount: 100 });
+    await wallet({ action: 'credit', token, txId: 'c2', roundId: 'r2', amount: 700 });
     await caughtUp();
+    const [win] = await q("SELECT id FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = 'gp:acme:c2'", [p.id]);
+    const paid = panel.events.find((e) => e.idempotency_key === `ledger-${win.id}`);
+    assert.deepEqual([paid.type, paid.coins, paid.campaign_ref, paid.original_key], ['bonus_grant', 700, 'oyun_kazanci', undefined]);
     const [stake] = await q("SELECT id FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = 'gp:acme:d1'", [p.id]);
     const [back] = await q("SELECT id, created_at, detail FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = 'gp:acme:b1'", [p.id]);
     assert.equal(back.detail.stake, 'gp:acme:d1');
