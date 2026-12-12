@@ -4415,7 +4415,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <ActionSheet visible={!!sheet} title={sheet?.title} options={sheet?.options ?? []} onClose={() => (setSheet(null), backToMenu())} />
       {reporting.sheet}
       {roomMute.sheet}
-      <InboxSheet visible={inboxOpen} onClose={() => setInboxOpen(false)} />
+      <InboxSheet visible={inboxOpen} onClose={() => setInboxOpen(false)} onPerson={(uid) => (setInboxOpen(false), openPerson(uid))} />
       <ParticipantsSheet
         visible={peopleOpen}
         onClose={() => {
