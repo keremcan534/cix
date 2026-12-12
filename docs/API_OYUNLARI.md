@@ -47,7 +47,8 @@ Standart tür (bizim kendi cüzdan belgemiz, aşağıda) da durur: o türde anah
 |---|---|---|
 | `games_on` Oyunlar | Kapalı | Açıkken oyunlar uygulamada görünür. Açmak iki kez sorulur. |
 | `games_min_wealth` En az Cömertlik | 10 | Oynamak için gereken seviye (onaylı ajans sahibi seviyesiz). |
-| `provider_max_bet` Tek seferde en çok | 10.000 jeton | Bir harcamada en çok bu kadar. |
+| `provider_min_bet` Tek seferde en az | 10 jeton | Bir harcamada en az bu kadar (0: en az yok). |
+| `provider_max_bet` Tek seferde en çok | 5.000 jeton | Bir harcamada en çok bu kadar. Bahis basamaklarını (en çok 6) TingU kendisi seçer; bu aralıktaki her tutar (iki hane) alınır, liste kodda yok. |
 | `provider_max_win_x` Bir turda en çok | 500 kat | Bir turun kazancı o turdaki harcamanın en çok bu kadar katı. |
 
 **Rapor:** bugün, hafta, ay, 180 gün; oyun başına tur, oyuncu, harcanan, kazanç, bizde kalan, geri verilen.

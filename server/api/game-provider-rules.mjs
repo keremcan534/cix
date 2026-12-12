@@ -206,7 +206,7 @@ export function tinguBodyOf(op, f) {
 export const openFor = (status, user) => status === 'on' || (status === 'staff' && user?.role === 'admin');
 
 /**
- * Canlı ayarlar › API oyunları (live-registry.mjs): the biggest bet one debit may take, and how many times its stakes
+ * Canlı ayarlar › API oyunları (live-registry.mjs): the smallest and the biggest bet one debit may take, and how many times its stakes
  * a round may pay at most (a leaked secret can't mint more than that), the games' switch and their Cömertlik level.
  */
 export const GAME_API_AMOUNTS = Object.freeze({
@@ -234,11 +234,23 @@ export const GAME_API_AMOUNTS = Object.freeze({
     help: 'Oyun oynamak için kişinin Cömertlik seviyesi en az bu kadar olmalı (yayıncılar dahil). Onaylı bir ajansın sahibi seviyeye bakılmadan oynar. 0: seviye şartı yok.',
     text: (a, b) => `Oyunlar için Cömertlik Lv.${a} → Lv.${b}.`,
   },
+  // TingU, 12 Dec 2026: the bet steps are the game's own (at most 6); we give only the lowest and the highest bet, and
+  // take any amount between them (two decimals). Owners: 10 to 5.000 coins.
+  provider_min_bet: {
+    group: GAME_API_GROUP,
+    field: 'providerMinBet',
+    label: 'Oyunlar: tek seferde en az harcama',
+    default: 10,
+    bounds: { min: 0, max: 1_000_000, step: 1 },
+    unit: ' jeton',
+    help: 'Bir oyunun tek seferde düşebileceği en az jeton. Altı reddedilir, hiçbir şey düşmez. Oyun kendi bahis basamaklarını bu en az ile en çok arasında seçer. 0: en az yok. En çoktan büyük olursa hiçbir harcama alınmaz.',
+    text: (a, b) => `Oyunlarda tek seferde en az ${a} → ${b} jeton.`,
+  },
   provider_max_bet: {
     group: GAME_API_GROUP,
     field: 'providerMaxBet',
     label: 'Oyunlar: tek seferde en çok harcama',
-    default: 10_000,
+    default: 5_000,
     bounds: { min: 1, max: 1_000_000, step: 1 },
     unit: ' jeton',
     help: 'Bir oyunun tek seferde düşebileceği en çok jeton. Fazlası reddedilir, hiçbir şey düşmez. Yükseltmek iki kez onay ister.',

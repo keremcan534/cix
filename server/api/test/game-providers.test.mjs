@@ -138,11 +138,13 @@ describe('API oyunları: kurallar', () => {
     }
   });
 
-  test('Canlı ayarlar › API oyunları: oyunlar kapalı gelir, Cömertlik 10; en yüksek bahis ve tur başına kazanç katı; yükseltmek iki kez sorulur', () => {
+  test('Canlı ayarlar › API oyunları: oyunlar kapalı gelir, Cömertlik 10; en düşük ve en yüksek bahis ve tur başına kazanç katı; yükseltmek iki kez sorulur', () => {
     assert.deepEqual([DEFAULTS.games_on, DEFAULTS.games_min_wealth], [0, 10]);
     assert.equal(isBig('games_on', 0, 1), true, 'açmak iki kez sorulur');
     assert.throws(() => validate('games_on', 2));
-    assert.deepEqual([DEFAULTS.provider_max_bet, DEFAULTS.provider_max_win_x], [10_000, 500]);
+    assert.deepEqual([DEFAULTS.provider_min_bet, DEFAULTS.provider_max_bet, DEFAULTS.provider_max_win_x], [10, 5_000, 500], 'sahipler: 10–5.000 jeton');
+    assert.equal(REGISTRY.provider_min_bet.group, 'API oyunları');
+    assert.equal(validate('provider_min_bet', 0), 0, '0: en az yok');
     assert.deepEqual([REGISTRY.provider_max_bet.group, REGISTRY.provider_max_win_x.group], ['API oyunları', 'API oyunları']);
     assert.equal(validate('provider_max_bet', 2_500), 2_500);
     assert.throws(() => validate('provider_max_bet', 0), /1–1\.000\.000/);
@@ -219,7 +221,7 @@ describe('API oyunları sunucuda', () => {
     assert.deepEqual(Object.keys(c), ['minVersion', 'updateUrl', 'notice', 'roomRules', 'adminSite', 'videoSeats', 'featuresOff', 'v', 'signIn', 'verify']);
     assert.equal((await me(a.session)).paidGames, undefined);
     // The tests' games: on, at Cömertlik Lv.2 (the players spend 1000 coins in the shop).
-    await setLive({ games_on: 1, games_min_wealth: 2 });
+    await setLive({ games_on: 1, games_min_wealth: 2, provider_min_bet: 0, provider_max_bet: 10_000 });
     const [, on] = await call('GET', '/api/config');
     assert.equal(on.games, true);
   });
@@ -255,7 +257,7 @@ describe('API oyunları sunucuda', () => {
     const view = await ok(call('GET', '/api/admin/games', null, s));
     assert.equal(view.providers.length, 1);
     assert.equal(view.providers[0].secret, '••••••••');
-    assert.deepEqual(view.settings, { gamesOn: true, minWealth: 2, maxBet: 10_000, maxWinX: 500 });
+    assert.deepEqual(view.settings, { gamesOn: true, minWealth: 2, minBet: 0, maxBet: 10_000, maxWinX: 500 });
     assert.deepEqual([view.providers[0].kind, view.providers[0].ips, view.kinds], ['standard', [], ['standard', 'tingu']]);
     assert.ok(!JSON.stringify(view).includes(secret));
     const rows = await q("SELECT action, detail FROM audit_events WHERE action LIKE 'games.%' ORDER BY id");
@@ -409,7 +411,7 @@ describe('API oyunları sunucuda', () => {
     // The bet limit, and not enough to bet.
     await setLive({ provider_max_bet: 1_000, provider_max_win_x: null });
     await wrefused(wallet(P, secret, { action: 'debit', token, txId: 'd2', roundId: 'r2', amount: 1_001 }), 409, 'bet_limit');
-    await setLive({ provider_max_bet: null });
+    await setLive({ provider_max_bet: 10_000 });
     const poor = await wrefused(wallet(P, secret, { action: 'debit', token, txId: 'd3', roundId: 'r3', amount: 9_000 }), 402, 'insufficient_funds');
     assert.equal(poor.balance, 300 + before.coins - 70);
     assert.equal((await q("SELECT count(*)::int AS n FROM game_wallet_tx WHERE tx_id IN ('c2', 'c3', 'd2', 'd3')"))[0].n, 0, 'reddedilen yazılmaz');
@@ -677,7 +679,7 @@ describe('API oyunları: TingU', () => {
   const bal = (orderId, amount, roundId = '1', extra = {}) => ({ userId: num, gameId: '20004', roomId: '0', roundId, orderId, amount, ...extra });
 
   test('yönetim: TingU sağlayıcısı, anahtarı TingU’nun (girilir, hiç söylenmez), IP listesi; oyun kendi adresiyle', async () => {
-    await setLive({ games_on: 1, games_min_wealth: 2 });
+    await setLive({ games_on: 1, games_min_wealth: 2, provider_min_bet: 0, provider_max_bet: 10_000 });
     const s = (await adminOf()).session;
     await refused(call('POST', '/api/admin/games/provider', { id: T, name: 'TingU', kind: 'tingu', launchUrl: 'https://h5-demo.tingu.net/?t={token}', secret: 'kısa' }, s), 400, /Anahtar 16–200/);
     await refused(call('POST', '/api/admin/games/provider', { id: T, name: 'TingU', kind: 'tingu', launchUrl: 'https://h5-demo.tingu.net/?t={token}', ips: ['yok'] }, s), 400, /Geçersiz IP/);
@@ -821,6 +823,19 @@ describe('API oyunları: TingU', () => {
     assert.deepEqual(await checkMoney(h.sql, { only: ['games', 'gamecents', 'lots', 'balance', 'chain'] }), []);
   });
 
+  test('bahis basamakları TingU’nun: en düşük ile en yüksek arası her tutar (iki hane) alınır, dışı reddedilir', async () => {
+    await setLive({ provider_min_bet: null, provider_max_bet: null });
+    await tno(tingu('balance', bal('m-1', '-9.99', '40')), 400, 'bet_limit');
+    await tno(tingu('balance', bal('m-2', '-5000.01', '40')), 400, 'bet_limit');
+    await tok(tingu('balance', bal('m-3', '-10', '40')), 'en düşük');
+    await tok(tingu('balance', bal('m-4', '-12.34', '41')), 'aradaki kuruşlu tutar');
+    await setLive({ provider_min_bet: 3, provider_max_bet: 20 });
+    await tno(tingu('balance', bal('m-5', '-20.01', '42')), 400, 'bet_limit');
+    await tok(tingu('balance', bal('m-6', '-3', '42')), 'panelden değişen en düşük');
+    await setLive({ provider_min_bet: 0, provider_max_bet: 10_000 });
+    assert.deepEqual(await checkMoney(h.sql, { only: ['games', 'gamecents'] }), []);
+  });
+
   test('kapalıyken yeni harcama yok, süren tur kapanır; süresi dolan açılışta da kazanç gelir', async () => {
     await tok(tingu('balance', bal('k-1', '-100', '20')));
     await setLive({ games_on: 0 });
@@ -836,7 +851,7 @@ describe('API oyunları: TingU', () => {
   test('hesap silinince oyuncu sayısı da gider; verilerimin kopyasında sayı var', async () => {
     const copy = await ok(call('GET', '/api/me/export', null, u.session));
     assert.deepEqual(copy.games.apiPlayerNumbers.map((x) => [x.provider, x.number]), [[T, num]]);
-    assert.equal(copy.account.balances.gameCents, 35, 'oyun kuruşu da kopyada');
+    assert.equal(copy.account.balances.gameCents, 1, 'oyun kuruşu da kopyada (0,35 + 12 − 12,34)');
     await ok(call('DELETE', '/api/me', null, u.session), 'hesap silme');
     assert.equal((await q('SELECT count(*)::int AS n FROM game_players WHERE user_id = $1', [u.user.id]))[0].n, 0);
     await tno(tingu('balance', bal('z-1', '10', '20')), 402, 'token_invalid');

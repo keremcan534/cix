@@ -1918,7 +1918,7 @@ const readOnlySet = (xs) => {
  *     withdrawWeekly, otpPerHour, dmPrice, callVoice, callVideo, callFree, callSeconds, callPlainVoice, callPlainVideo,
  *     matchVoice, matchVideo, callChargeAfter, callEarnAfter, matchFree, matchSeconds, greetDaily, featuredMsg, featuredVoice, featuredVideo, featuredGiftCoins, heartVoice,
  *     heartVideo, heartMsg, heartMsgDaily, heartGrace, heartHalf, backpackCallTask, rewardsOff: Set, welcomeCoins, inviteCoins, inviteDailyCap,
- *     providerMaxBet, providerMaxWinX, roomDecorOff: Set, roomBgCustomPrice, roomBgCustomDays, roomStaffAwayMinutes, bossSeatCoins,
+ *     providerMinBet, providerMaxBet, providerMaxWinX, roomDecorOff: Set, roomBgCustomPrice, roomBgCustomDays, roomStaffAwayMinutes, bossSeatCoins,
  *     bossSeatMinutes, eventMinRoomLevel, eventMinLead, eventMaxMinutes, eventMaxCapacity, eventGrace, eventStrikeLimit,
  *     eventBlockDays, eventRemindersOff: Set, globalGiftMinPrice, globalGiftGapSeconds, invalid }
  */

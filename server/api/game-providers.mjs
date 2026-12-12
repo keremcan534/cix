@@ -191,7 +191,9 @@ function debit(p, s, w) {
     const exact = w.cents != null;
     const amount = exact ? Math.max(0, Math.ceil((w.cents - had) / 100)) : w.amount;
     const centLeg = exact ? amount * 100 - w.cents : 0;
-    if ((exact ? w.cents : w.amount * 100) > live().providerMaxBet * 100) throw fail(409, 'bet_limit', await balanceOf(c, u));
+    // The bet between the lowest and the highest (Canlı ayarlar; TingU picks its own steps between them), in hundredths.
+    const stake = exact ? w.cents : w.amount * 100;
+    if (stake < live().providerMinBet * 100 || stake > live().providerMaxBet * 100) throw fail(409, 'bet_limit', await balanceOf(c, u));
     const paid = await paidCoins(c, u.id);
     const gameLeg = Math.min(amount, num(u.game_coins));
     const coinLeg = amount - gameLeg;
@@ -622,7 +624,7 @@ export const gameProviderRoutes = {
       categories: Object.entries(CATEGORIES).map(([id, label]) => ({ id, label })),
       placeholders: PLACEHOLDERS.map((k) => `{${k}}`),
       kinds: [...KINDS],
-      settings: { gamesOn: !!s.gamesOn, minWealth: s.gamesMinWealth, maxBet: s.providerMaxBet, maxWinX: s.providerMaxWinX },
+      settings: { gamesOn: !!s.gamesOn, minWealth: s.gamesMinWealth, minBet: s.providerMinBet, maxBet: s.providerMaxBet, maxWinX: s.providerMaxWinX },
       // There is no emergency switch for games any more (a provider or a game is stopped by its own status); false
       // for a panel that still reads it.
       gamesOff: false,
