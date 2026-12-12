@@ -28,8 +28,8 @@ import { fonts, makeStyles, radius, space, type, useTheme } from '@/theme';
 
 const GAP = 10;
 const MAX_W = 560;
-/** The two choices' orbs (px). */
-const ORB = 96;
+/** The two choices' orbs (px). Owners, 12 Dec 2026: much smaller (was 96). */
+const ORB = 60;
 
 export function LeaveSheet() {
   const { leaveDialog, session } = useRoomSession();
@@ -64,8 +64,8 @@ export function LeaveSheet() {
   // Two to a row inside the popular card: its own padding (space.md each side) comes off the width too.
   const tileW = Math.floor((Math.min(win.width, MAX_W) - space.lg * 2 - space.md * 2 - GAP) / 2);
   // The sheet does not scroll: on a short phone the two rows get lower, so the card ends over the navigation bar (the
-  // name, the orbs and the card's own rows take 380 of the height).
-  const tileH = Math.max(80, Math.min(Math.round(tileW * 0.74), Math.floor((win.height - insets.top - insets.bottom - 380) / 2)));
+  // name, the orbs and the card's own rows take 300 of the height).
+  const tileH = Math.max(80, Math.min(Math.round(tileW * 0.74), Math.floor((win.height - insets.top - insets.bottom - 300) / 2)));
 
   const minimize = () => continueLeave();
   const leave = () => {
@@ -249,15 +249,15 @@ const useStyles = makeStyles(({ colors, semantic, ink, edge }) => ({
   liveDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#FF4FB0', boxShadow: '0 0 10px rgba(255,79,176,0.95)' },
   whereText: { color: '#FFE3F2', fontFamily: fonts.display, fontSize: 19, flexShrink: 1 },
   actions: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: space.xl },
-  choice: { alignItems: 'center', width: 140 },
+  choice: { alignItems: 'center', width: 120 },
   orbHalo: { width: ORB, height: ORB, borderRadius: ORB / 2 },
   orb: { width: ORB, height: ORB, borderRadius: ORB / 2, alignItems: 'center', justifyContent: 'center', borderWidth: 2, overflow: 'hidden' },
   gloss: { position: 'absolute', top: 5, left: ORB * 0.16, width: ORB * 0.68, height: ORB * 0.42, borderRadius: ORB },
   orbIcon: { textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
-  choiceLabel: { color: '#FFF1F8', fontFamily: fonts.display, fontSize: 26, marginTop: space.md, textShadowColor: 'rgba(255,60,170,0.9)', textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } },
+  choiceLabel: { color: '#FFF1F8', fontFamily: fonts.display, fontSize: 18, marginTop: space.sm, textShadowColor: 'rgba(255,60,170,0.9)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 0 } },
   choiceLabelExit: { color: '#FF9AAA', textShadowColor: 'rgba(255,70,90,0.9)' },
-  notePill: { marginTop: space.sm, maxWidth: '100%', paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: 'rgba(90,18,66,0.82)', borderWidth: 1.5, borderColor: 'rgba(255,120,190,0.6)' },
-  choiceNote: { color: '#FFE3F2', fontSize: 13, textAlign: 'center' },
+  notePill: { marginTop: 6, maxWidth: '100%', paddingVertical: 4, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: 'rgba(90,18,66,0.82)', borderWidth: 1.5, borderColor: 'rgba(255,120,190,0.6)' },
+  choiceNote: { color: '#FFE3F2', fontSize: 12, textAlign: 'center' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: space.md },
   section: { color: '#FFFFFF', fontFamily: fonts.displayBold, fontSize: type.bodyL },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
