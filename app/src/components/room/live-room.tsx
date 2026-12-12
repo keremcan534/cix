@@ -4342,7 +4342,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                 accessibilityLabel={amSeated ? 'Emoji gönder' : 'Emoji ekle'}
                 hitSlop={8}
               >
-                <GlyphIcon name={emojiOpen ? 'close-circle' : 'happy-outline'} size={narrowBar ? 22 : 24} color={colors.textDim} scale={1.15} />
+                <GlyphIcon name={emojiOpen ? 'close-circle' : 'happy-outline'} size={narrowBar ? 19 : 21} color={colors.textDim} scale={1.15} />
               </Pressable>
               <DraftField
                 ref={inputRef}
