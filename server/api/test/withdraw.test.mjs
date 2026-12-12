@@ -138,9 +138,15 @@ describe('para çekme', () => {
     await ok(call('POST', '/api/wallet/withdrawals/cancel', { id: w.id }, host.session));
 
     // 9.980.000 paid this week already: a new 50.000 is past the 10.000.000 a week.
-    // Written straight into the table, with the diamonds it took as a request takes them (money-check.mjs withdrawals).
+    // Written straight into the table, with the diamonds it took as a request takes them (money-check.mjs withdrawals)
+    // and the rate and TL a payment writes (wdmath: 1.996 USD × 49 = 97.804 TL).
     const paidRef = ref();
-    const [paid] = (await h.sql.query("INSERT INTO withdrawals (user_id, diamonds, usd, method, holder, account, status, ref) VALUES ($1, 9980000, 1996, 'other', 'Ada Yılmaz', 'önceki ödeme', 'paid', $2) RETURNING id", [host.user.id, paidRef])).rows;
+    const [paid] = (
+      await h.sql.query(
+        "INSERT INTO withdrawals (user_id, diamonds, usd, method, holder, account, status, ref, pay_usd_try, pay_tl) VALUES ($1, 9980000, 1996, 'other', 'Ada Yılmaz', 'önceki ödeme', 'paid', $2, 49, 97804) RETURNING id",
+        [host.user.id, paidRef],
+      )
+    ).rows;
     await h.credit(host.user.id, 9_980_000, { currency: 'diamond' });
     await h.debit(host.user.id, 9_980_000, { currency: 'diamond', ref: paidRef, detail: { withdrawal: Number(paid.id) } });
     const [st, e] = await withdraw(iban(50_000));

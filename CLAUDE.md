@@ -58,6 +58,11 @@ computed. A screen sends what it *showed* (gift `price`, Çevir `usdTry`, shop `
 `price_changed` / `rate_changed` for a newer app and `update_required` for an older one, and nothing moves. Every money
 write is idempotent on `ref` (`once`, `claimRef`); the ledger is append-only. Checks that can change (hidden, re-priced)
 go after the ref claim, so a retry of a send that went through gets its replay.
+Money that leaves the platform (Para çek, agency payouts, Jeton Noktası sales and transfers) goes through
+`finance-guard.mjs` (breaker, limits, review, the person's own books verified) and writes `finance_log`; conversions use
+`money-math.mjs` (integers, one rounding), never float sums; a setting that moves money goes into `live-registry.mjs`
+`CRITICAL` (çift onay). Tests that write money rows by hand write them in one statement: the background money check
+must never see half of one, or it opens the breaker (`docs/PARA_DENETIMI.md` › Ödeme güvenliği).
 
 **Older APKs are in the wild.** Never change a response so an older parser breaks. Add fields; put new behaviour behind
 a request flag the new app sends (`/api/catalog?gifts=2&emoji=1`) or a version; decide what an older app sees and test

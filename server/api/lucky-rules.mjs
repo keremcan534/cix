@@ -1,6 +1,6 @@
 // Şanslı hediyeler: the packages, their odds and the draw (lucky.mjs plays them; no database or LiveKit here,
 // so the tests can load it on its own). The app shows the same tables (app/src/lib/lucky.ts).
-import { HttpError, int, text } from './core.mjs';
+import { HttpError, env, int, text } from './core.mjs';
 
 /** Odds are whole numbers out of 100,000 (0.001 % steps), so the total check is exact. */
 export const ODDS_TOTAL = 100_000;
@@ -48,6 +48,19 @@ const bad = (m) => {
 };
 export const maxMult = (g) => Math.max(0, ...g.tiers.filter((t) => t.weight > 0).map((t) => t.mult));
 
+/**
+ * Most a package may give back on average, in percent of its price: the prize coins (normal coins, which a gift turns
+ * into diamonds and Para çek into cash) and the recipient's diamonds together (finance hardening, Dec 2026). At 100 %
+ * or more every send would make money from nothing; a wrong odds table on the panel must not. LUCKY_MAX_RETURN_PCT
+ * (.env, the server's, never the panel's) may change it; 95 by default. The built-in packages give about 75 %.
+ */
+export const MAX_RETURN_PCT = (() => {
+  const v = Number(env.LUCKY_MAX_RETURN_PCT ?? '');
+  return Number.isSafeInteger(v) && v > 0 ? v : 95;
+})();
+/** A package's average return at `sharePct`, in 1/ODDS_TOTAL of its price (exact: integers only). */
+export const returnUnits = (g, sharePct) => g.tiers.reduce((n, t) => n + t.mult * t.weight, 0) + sharePct * (ODDS_TOTAL / 100);
+
 /** A package from input, checked; a 400 saying what is wrong otherwise. */
 function checkGift(g, i) {
   if (!g || typeof g !== 'object') bad('Geçersiz paket');
@@ -90,6 +103,12 @@ export function checkConfig(v, prevPct = SHARE_PCT) {
   // Every package must give the recipient at least one whole diamond.
   const tooCheap = gifts.find((g) => Math.floor((g.price * sharePct) / 100) < 1);
   if (tooCheap) bad(`${tooCheap.name}: %${sharePct} alıcı payı 1 elmastan az kalıyor; fiyat en az ${Math.ceil(100 / sharePct)} jeton olmalı`);
+  const pct = (units) => (units / (ODDS_TOTAL / 100)).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+  const rich = gifts.find((g) => returnUnits(g, sharePct) * 100 > MAX_RETURN_PCT * ODDS_TOTAL);
+  if (rich)
+    bad(
+      `${rich.name}: ortalama geri ödeme %${pct(returnUnits(rich, sharePct))} (ödül jetonu ve %${sharePct} alıcı payı birlikte); en çok %${MAX_RETURN_PCT} olabilir. Daha yükseği her gönderimde yoktan jeton ve elmas üretir; büyük çarpanların olasılığını düşür.`,
+    );
   return { gifts, dailyPayoutLimit, announceFrom, sharePct };
 }
 

@@ -37,6 +37,10 @@
 //   payout_two_person_off  the agency payouts' two-person rule (agency settings payout_policy.two_person) was switched
 //                       off (from on) in the last 24 hours: whoever approves a payout may then mark it paid too; a
 //                       later save of the policy while it stays off raises nothing again
+//   payouts_paused      the payout breaker is open (finance-guard.mjs): no Para çek or agency payout is started or
+//                       paid and no diamond is sold to a Jeton Noktası until a super admin closes it; the money checks
+//                       open it when they find a problem
+//   payout_review       Para çek requests or agency payouts the server held for a staff member's review
 //   alerts_error        the checks themselves failed (see the API log)
 //
 // The checks read the last hour of the ledger, so the public answer is computed at most once a minute
@@ -48,6 +52,7 @@ import fs from 'node:fs';
 import { HttpError, auth, db, env, longJob } from './core.mjs';
 import { MAIL_DAILY, mailFailing, mailProviders } from './mail.mjs';
 import { checkMoney, moneyCheckState, moneyMark } from './money-check.mjs';
+import { breakerOf, openBreaker } from './finance-guard.mjs';
 import { lastFailures, recent5xx } from './reporting.mjs';
 import { VOIDED_ROUND_MS } from './refunds.mjs';
 import { feedLag } from './finance-sync.mjs';
@@ -130,7 +135,17 @@ export async function moneyCheck({ force = false, wait = false, all = false } = 
   if ((due || force) && !moneyRun) {
     moneyRun = nextRun()
       .then(runMoney)
-      .then((run) => (money = run))
+      .then(async (run) => {
+        money = run;
+        // Acil durdurma (finance-guard.mjs): books that don't add up stop every payout until a super admin looks.
+        if (run.problems.length)
+          await openBreaker({
+            source: 'money_check',
+            reason: `Para denetimi ${run.problems.reduce((n, p) => n + p.count, 0)} tutarsızlık buldu (${run.problems.map((p) => p.code).join(', ')})`,
+            detail: { checkedAt: run.at, problems: run.problems.map((p) => ({ code: p.code, count: p.count, message: p.message })) },
+          }).catch((e) => console.error('payout breaker', e.message));
+        return run;
+      })
       .finally(() => (moneyRun = null));
   }
   if (wait && moneyRun) return moneyRun;
@@ -289,6 +304,18 @@ export async function checkAll() {
     add('money_mismatch', `Para kayıtlarında ${n} tutarsızlık: ${m.problems.map((p) => p.message).join('; ')}`, n, 0, { checkedAt: m.at, problems: m.problems });
   }
   if (m.error) add('alerts_error', `Para denetimi çalışmadı: ${m.error}`, null, null);
+  // Ödeme güvenliği (finance-guard.mjs): payouts stopped, and payouts or accounts waiting for a staff member's review.
+  const breaker = await breakerOf(db).catch(() => ({ open: false }));
+  if (breaker.open) add('payouts_paused', `Ödemeler acil durdurmada: ${breaker.reason}`, 1, 0, { since: breaker.at, source: breaker.source });
+  const waiting = (
+    await db
+      .query(
+        `SELECT (SELECT count(*) FROM withdrawals WHERE review IS NOT NULL AND released_at IS NULL AND status = 'pending')
+              + (SELECT count(*) FROM agency_payouts WHERE review IS NOT NULL AND released_at IS NULL AND status IN ('pending', 'ready')) AS n`,
+      )
+      .catch(() => ({ rows: [{ n: 0 }] }))
+  ).rows[0];
+  if (Number(waiting.n) > 0) add('payout_review', `${Number(waiting.n)} ödeme güvenlik incelemesi bekliyor`, Number(waiting.n), 0);
   // Aile Faz 6: suspicious family activity piling up without anyone looking.
   const guard = familyRulesOf(live()).guard;
   if (guard.on) {

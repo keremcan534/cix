@@ -90,8 +90,14 @@ describe('Ajans merkezi: BD ataması ve iki kişili ödeme onayı', () => {
   });
 
   test('açıkken onaylanan ödemeyi, kural sonradan kapansa da onaylayan ödeyemez', async () => {
-    const [p] = await q("INSERT INTO agency_payouts (agency_id, ref, amount, usd, currency, requested_by) VALUES ($1, $2, 5000, 5, 'USD', $3) RETURNING id", [A.id, `r${rnd(6)}`, owner.user.id]);
-    await q("INSERT INTO agency_ledger (agency_id, kind, amount, ref, period, payout_id) VALUES ($1, 'direct', 5000, $2, '2026-11', $3)", [A.id, `t${rnd(8)}`, p.id]);
+    // The payout and the earnings it claims in one statement, as the app writes them: the money check running in the
+    // background (started by the alerts read above) must never see one without the other, or it stops every payout.
+    const [p] = await q(
+      `WITH p AS (INSERT INTO agency_payouts (agency_id, ref, amount, usd, currency, requested_by) VALUES ($1, $2, 5000, 5, 'USD', $3) RETURNING id),
+            l AS (INSERT INTO agency_ledger (agency_id, kind, amount, ref, period, payout_id) SELECT $1, 'direct', 5000, $4, '2026-11', id FROM p)
+       SELECT id FROM p`,
+      [A.id, `r${rnd(6)}`, owner.user.id, `t${rnd(8)}`],
+    );
     ok(await call('POST', '/api/admin/agency/payouts/decide', { payoutId: Number(p.id), action: 'approve' }, admin.session), 'onay');
     ok(await panel('POST', '/api/admin/agency/settings', { key: 'payout_policy', value: { two_person: false }, reason: 'Kapat' }, SUPER));
     refused(await call('POST', '/api/admin/agency/payouts/decide', { payoutId: Number(p.id), action: 'pay', paymentRef: 'BANKA-T1' }, admin.session), 403, 'onaylayan');

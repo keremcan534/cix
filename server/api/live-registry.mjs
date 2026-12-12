@@ -140,6 +140,10 @@ export function defaultsOf(e = process.env) {
     // Odalar: a room without its staff closes after 5 minutes (room-autoclose.mjs); Patron koltuğu 25.000 jeton, 10
     // dakika (boss-seat.mjs). The owner's numbers (Güncelleme 4).
     ...Object.fromEntries(Object.entries(ROOM_AMOUNTS).map(([k, x]) => [k, x.default])),
+    ...Object.fromEntries(Object.entries(FINANCE_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // Çift onay is on by default; FINANCE_TWO_PERSON=0 in the server's own .env starts it off (the tests of other
+    // features save settings freely; test/finance-guard.test.mjs runs the default). The panel turns it off only as a super admin.
+    finance_two_person: e.FINANCE_TWO_PERSON === '0' ? 0 : FINANCE_AMOUNTS.finance_two_person.default,
     // No end day: leading a big enough family keeps making a streamer (streamer-rule.mjs familyOwnerSql).
     family_owner_streamer_ends: null,
     // No day: "Kadın" shows on every account that chose it (woman-rule.mjs).
@@ -837,6 +841,63 @@ const BADGE_AMOUNTS = {
   title_rising_charm: { group: BADGES, field: 'titleRisingCharm', label: 'Yükselen Yıldız: Yankı seviyesi', default: TITLE_RULES.risingCharm, bounds: { min: 1, max: 50, step: 1 }, unit: '', help: 'Katıldıktan sonraki günlerde bu Yankı seviyesine ulaşan Yükselen Yıldız unvanını alır.', text: (a, b) => `Yükselen Yıldız: Yankı Lv.${a} → Lv.${b}.` },
   title_rising_days: { group: BADGES, field: 'titleRisingDays', label: 'Yükselen Yıldız: katıldıktan sonra gün', default: TITLE_RULES.risingDays, bounds: { min: 1, max: 365, step: 1 }, unit: ' gün', help: 'Yükselen Yıldız unvanı katıldıktan sonra bu kadar gün içinde kazanılır.', text: (a, b) => `Yükselen Yıldız: ilk ${a} → ${b} gün.` },
 };
+
+/**
+ * Ödeme güvenliği (finance-guard.mjs, Dec 2026; docs/PARA_DENETIMI.md › Ödeme güvenliği): the limits and review
+ * thresholds of money leaving the platform. Each only refuses or holds more when tightened; loosening one is a critical
+ * change (CRITICAL below: a second staff member approves it). 0 turns a review signal off.
+ */
+const PAY_GUARD = 'Ödeme güvenliği';
+const FINANCE_AMOUNTS = {
+  withdraw_daily_diamonds: { group: 'Para çekme sınırları', field: 'withdrawDaily', label: 'Günlük en çok (çekim + bozdurma)', default: 5_000_000, bounds: { min: 10_000, max: 10_000_000, step: 10_000 }, unit: ' elmas', help: 'Bir kişinin bir günde (00:00–23:59, Türkiye saati) Para Çek talebi ve Jeton Noktası’na bozdurma ile en çok nakde çevirebileceği elmas. Reddedilen ve iptal edilen talepler sayılmaz. Hesaba özel daha düşük sınır Ödeme güvenliği › Hesap limitleri’nden verilir. Artırmak ikinci bir yöneticinin onayını ister.', text: (a, b) => `Günde en çok ${a} → ${b} elmas nakde çevrilebilir (çekim + bozdurma).` },
+  payout_daily_usd: { group: PAY_GUARD, field: 'payoutDailyUsd', label: 'Platformun günlük ödeme tavanı', default: 25_000, bounds: { min: 100, max: 10_000_000, step: 100 }, unit: ' USD', help: 'Ekibin bir günde (Türkiye saati) ödemeye alabileceği toplam: Ödemeye başla denen çekim talepleri ve onaylanan ajans ödemeleri birlikte. Dolunca o gün yenisi ödemeye alınamaz; ertesi gün açılır. Yanlış kur ya da hatalı bakiye fark edilmeden çok para çıkmasın diye. Artırmak ikinci bir yöneticinin onayını ister.', text: (a, b) => `Günlük ödeme tavanı ${a} → ${b} USD.` },
+  payout_review_usd: { group: PAY_GUARD, field: 'reviewUsd', label: 'İnceleme: en az talep', default: 300, bounds: { min: 0, max: 100_000, step: 10 }, unit: ' USD', help: 'Bu tutardan küçük çekim talepleri ani kazanç, yeni hesap ve tek kaynak işaretlerine bakılmadan geçer. Daha büyük talepte işaret varsa talep incelemeye alınır: başka bir yetkili serbest bırakmadan ödemeye alınamaz; yöneticilere bildirim gider. 0: her talep işaretlere bakılır.', text: (a, b) => `İnceleme ${a} → ${b} USD ve üstü taleplere bakar.` },
+  payout_review_spike_x: { group: PAY_GUARD, field: 'reviewSpikeX', label: 'İnceleme: ani kazanç katı', default: 5, bounds: { min: 0, max: 100, step: 1 }, unit: ' kat', help: 'Son 24 saatte kazanılan elmas, önceki 30 günün günlük ortalamasının bu kadar katından fazlaysa talep incelemeye alınır (hiç geçmişi olmayan hesapta son 24 saat de yeterli sayılır). 0: bu işarete bakılmaz.', text: (a, b) => (b === '0' ? 'Ani kazanç işaretine bakılmaz.' : `Ani kazanç: günlük ortalamanın ${a} → ${b} katı.`) },
+  payout_review_new_days: { group: PAY_GUARD, field: 'reviewNewDays', label: 'İnceleme: yeni hesap (gün)', default: 7, bounds: { min: 0, max: 365, step: 1 }, unit: ' gün', help: 'Bu kadar günden yeni hesabın talebi incelemeye alınır. 0: bu işarete bakılmaz.', text: (a, b) => (b === '0' ? 'Yeni hesap işaretine bakılmaz.' : `Yeni hesap: ilk ${a} → ${b} gün.`) },
+  payout_review_ring_pct: { group: PAY_GUARD, field: 'reviewRingPct', label: 'İnceleme: tek kaynaktan gelir', default: 95, bounds: { min: 0, max: 100, step: 1 }, unit: ' %', help: 'Son 30 günün hediye elmasının bu kadarı ya da fazlası tek bir kişiden geldiyse talep incelemeye alınır (iki hesap arasında para döndürme şüphesi). 0: bu işarete bakılmaz.', text: (a, b) => (b === '0' ? 'Tek kaynak işaretine bakılmaz.' : `Tek kaynak: gelirin %${a} → %${b} ve fazlası.`) },
+  diamond_spike_hour: { group: PAY_GUARD, field: 'diamondSpikeHour', label: 'Saatlik olağan dışı elmas artışı', default: 5_000_000, bounds: { min: 0, max: 1_000_000_000, step: 10_000 }, unit: ' elmas', help: 'Bir hesaba bir saatte bundan fazla elmas gelirse hesabın nakde çevirmesi (çekim, bozdurma) durdurulur ve yöneticilere bildirilir; bir yetkili inceleyip Hesap limitleri’nden açar. Kazanılan elmas hesapta kalır. 0: bakılmaz.', text: (a, b) => (b === '0' ? 'Saatlik elmas artışına bakılmaz.' : `Saatte ${a} → ${b} elmastan fazla artış durdurulur.`) },
+  finance_two_person: { group: PAY_GUARD, field: 'financeTwoPerson', label: 'Kritik finans ayarlarında çift onay', default: 1, bounds: { min: 0, max: 1, step: 1, big: 1 }, superOff: true, unit: '', help: '1: kur, elmas değeri, jeton değeri, toptan fiyat, yayıncı bonusu, paket ve kampanya ayarlarının her değişikliği ile çekim sınırlarının, ödeme tavanının, inceleme eşiklerinin ve hoş geldin/davet jetonlarının gevşetilmesi ikinci bir yöneticinin onayıyla geçerli olur: ilk kaydeden öneri bırakır, başka bir yönetici aynı değişikliği kaydeder ya da öneriyi onaylar. 0: tek kişi kaydeder (tek kişilik ekip için). Yalnız Süper yönetici kapatabilir; kapatılınca bütün yöneticilere bildirim gider.', text: (a, b) => (b === '1' ? 'Kritik finans ayarlarında çift onay açıldı.' : 'Kritik finans ayarlarında çift onay kapatıldı: tek yönetici kaydedebilir.') },
+};
+
+/**
+ * Kritik finans ayarları (çift onay; live-settings.mjs): while finance_two_person is on, a change of one of these waits
+ * for a second staff member. 'any': a rate, price table or bonus; either way changes what is paid. 'up' / 'down': a
+ * limit or a safeguard; only loosening it waits, so tightening one in an emergency never does. 'up0': raising it or
+ * setting it to 0 (off) loosens.
+ */
+export const CRITICAL = Object.freeze({
+  exchange_usd_try: 'any',
+  coin_value_tl: 'any',
+  jeton_wholesale_tl: 'any',
+  payout_usd_try: 'any',
+  diamonds_per_usd: 'any',
+  host_weekly_bonus: 'any',
+  pack_setup: 'any',
+  campaign: 'any',
+  withdraw_max_diamonds: 'up',
+  withdraw_weekly_diamonds: 'up',
+  withdraw_daily_diamonds: 'up',
+  payout_daily_usd: 'up',
+  welcome_coins: 'up',
+  invite_coins: 'up',
+  invite_daily_cap: 'up',
+  payout_review_usd: 'up',
+  payout_review_spike_x: 'up0',
+  payout_review_new_days: 'down',
+  payout_review_ring_pct: 'up0',
+  diamond_spike_hour: 'up0',
+  withdraw_two_person: 'down',
+  verify_payout_required: 'down',
+});
+/** True when changing `key` from `before` to `after` (both in effect) needs a second staff member (CRITICAL). */
+export function isCritical(key, before, after) {
+  const k = CRITICAL[key];
+  if (!k) return false;
+  if (k === 'any') return JSON.stringify(before ?? null) !== JSON.stringify(after ?? null);
+  if (k === 'up') return after > before;
+  if (k === 'up0') return before !== 0 && (after === 0 || after > before);
+  return after < before;
+}
 
 /** The room keys as registry entries (`text` gets both values written out, "1.000", so a 0 is '0'); a coin amount that more than doubles or halves, or a close sooner than 3 minutes, asks twice. */
 const roomEntries = (table = ROOM_AMOUNTS) =>
@@ -1597,6 +1658,8 @@ export const REGISTRY = {
       return `Haftada en çok ${fmt(before)} → ${fmt(after)} 💎 istenebilir. Bekleyen talepler etkilenmez.${after < max ? ' Tek talep sınırından düşük olduğu için tek talepte de en çok bu kadar istenebilir.' : ''}`;
     },
   },
+  // Ödeme güvenliği (FINANCE_AMOUNTS above), next to the withdrawal limits.
+  ...roomEntries(FINANCE_AMOUNTS),
   otp_global_per_hour: {
     field: 'otpPerHour',
     group: 'SMS',
@@ -2002,6 +2065,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     roomDecorOff: readOnlySet(val('room_decor_off')),
     ...Object.fromEntries(Object.entries(DECOR_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(ROOM_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(FINANCE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     // 'YYYY-MM-DD' or null ('' is saved for "no end day" too).
     familyOwnerStreamerEnds: val('family_owner_streamer_ends') || null,
     womanVerifyFrom: val('woman_verify_from') || null,

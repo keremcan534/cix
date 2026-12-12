@@ -255,7 +255,8 @@ describe('Canlı ayarlar para uçlarında', () => {
 
     await setLive({ withdraw_weekly_diamonds: 60_000 });
     let rules = (await ok(call('GET', '/api/wallet/withdrawals', null, host.session))).rules;
-    assert.deepEqual(rules, { minDiamonds: 10_000, maxDiamonds: 1_000_000, weeklyDiamonds: 60_000, weekUsed: 0 });
+    // dailyDiamonds / dayUsed: Ödeme güvenliği's daily limit of requests and sales together (finance-guard.mjs).
+    assert.deepEqual(rules, { minDiamonds: 10_000, maxDiamonds: 1_000_000, weeklyDiamonds: 60_000, weekUsed: 0, dailyDiamonds: 5_000_000, dayUsed: 0 });
     const before = await balance(host.user.id);
     let [st, j] = await ask(70_000);
     assert.equal(st, 400);
@@ -268,7 +269,7 @@ describe('Canlı ayarlar para uçlarında', () => {
 
     await setLive({ withdraw_max_diamonds: 50_000 });
     rules = (await ok(call('GET', '/api/wallet/withdrawals', null, host.session))).rules;
-    assert.deepEqual(rules, { minDiamonds: 10_000, maxDiamonds: 50_000, weeklyDiamonds: 60_000, weekUsed: 60_000 });
+    assert.deepEqual(rules, { minDiamonds: 10_000, maxDiamonds: 50_000, weeklyDiamonds: 60_000, weekUsed: 60_000, dailyDiamonds: 5_000_000, dayUsed: 60_000 });
     // The request made under the old limit: a retry is its replay, not a 400.
     const again = await ok(ask(60_000, ref));
     assert.deepEqual([again.replay, again.withdrawal.id], [true, w.withdrawal.id]);

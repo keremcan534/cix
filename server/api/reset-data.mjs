@@ -65,6 +65,7 @@ export const KEEP = {
   store_refund_sync: 'where reading the store’s refunds is (the store’s own cursor)',
   finance_sync: 'the finance panel feed’s cursor; ids go on from it',
   money_check_from: 'where the hourly money check starts (set to 0 below: everything is checked)',
+  finance_guard_state: 'where the stricter money checks start (set to 0 below: everything is checked)',
   store_packages: 'Web mağazası packages and prices set by staff',
   store_settings: 'Web mağazası settings (limits, texts, switches)',
   store_settings_log: 'Web mağazası settings history',
@@ -89,6 +90,8 @@ export const WIPE_EXTRA = [
   'rank_room_welcome_seen', 'sanction_audit_logs', 'server_load', 'staff_assignments', 'support_ai_calls',
   'system_notice_failures', 'translation_cache', 'translation_daily', 'user_mute_records', 'voice_tracks',
   'store_order_events', 'store_webhook_events', 'store_login_codes', 'store_reviews', 'store_actions', 'store_mock_payments',
+  // Ödeme güvenliği (247): the test period's finance log (a new chain starts), breaker, account limits, proposals, audits.
+  'finance_log', 'payout_breaker', 'payout_limits', 'live_settings_proposals', 'finance_audits',
 ];
 
 /** Every table emptied: the data copy's (users last, by DELETE) and the extra ones. */
@@ -147,6 +150,7 @@ export async function resetData(c) {
     await c.query(`UPDATE users SET coins = 0, diamonds = 0, fine_debt = 0, game_coins = 0, game_cents = 0, game_cents_base = 0, svip_xp = 0, room_xp = 0 WHERE id = $1`, [KEPT_ACCOUNT]);
     // The hourly money check watches every row again (the test server's past, which it skipped, is gone).
     if (have.has('money_check_from')) await c.query(`UPDATE money_check_from SET ledger_id = 0, window_from = NULL, full_at = NULL`);
+    if (have.has('finance_guard_state')) await c.query('UPDATE finance_guard_state SET math_withdrawal_id = 0, math_payout_id = 0, math_commission_id = 0');
     if (have.has('finance_sync')) await c.query(`UPDATE finance_sync SET last_error = NULL, usage_error = NULL`);
     for (const t of guarded) await c.query(`ALTER TABLE ${q(t)} ENABLE TRIGGER USER`);
     await c.query('COMMIT');

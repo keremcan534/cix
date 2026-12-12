@@ -34,7 +34,8 @@ const lk = http.createServer((req, res) => {
 await new Promise((r) => lk.listen(LK_PORT, '127.0.0.1', r));
 after(() => new Promise((r) => (lk.closeAllConnections?.(), lk.close(r))));
 
-const h = startApi({ ...bucketEnv(S3_PORT), LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, LUCKY_ART_POLL_MS: '200', CUSTOM_GIFTS_POLL_MS: '200' });
+// Sure-win tables (lucky-rules.mjs MAX_RETURN_PCT refuses them by default).
+const h = startApi({ LUCKY_MAX_RETURN_PCT: '100000', ...bucketEnv(S3_PORT), LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, LUCKY_ART_POLL_MS: '200', CUSTOM_GIFTS_POLL_MS: '200' });
 const { call, signUp } = h;
 const q = async (s, p) => (await h.sql.query(s, p)).rows;
 const ok = async (p, what = 'istek') => {
