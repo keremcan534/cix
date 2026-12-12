@@ -213,7 +213,7 @@ export async function assertDailyCap(c, usd) {
   if (usedC + usdC > cap * 100)
     throw conflict(
       409,
-      `Bugünkü ödeme tavanı dolu: ${usdText(usedC)} ödemeye alındı, tavan ${fmt(cap)} USD; bu ödeme ${usdText(usdC)}. Yarın 00:00'da açılır. Gerekirse Canlı ayarlar › Ödeme güvenliği'nden tavanı artırın (ikinci bir yöneticinin onayıyla).`,
+      `Bugünkü ödeme tavanı dolu: ${usdText(usedC)} ödemeye alındı, tavan ${fmt(cap)} USD; bu ödeme ${usdText(usdC)}. Yarın 00:00'da açılır. Gerekirse Canlı ayarlar › Ödeme güvenliği'nden tavanı artırın.`,
       'daily_cap',
       { cap, used: usedC / 100, usd: usdC / 100 },
     );
