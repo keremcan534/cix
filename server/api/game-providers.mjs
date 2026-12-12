@@ -570,8 +570,11 @@ export const gameProviderRoutes = {
     const rows = gamesOn() ? (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me)) : [];
     const need = needLevel();
     const level = rows.length && need > 0 ? await gateLevel(me.id) : 0;
+    // Below the level the games are not shown at all (owners, 12 Dec 2026: "kimse görmeyecek cömertlik 10 değilse"):
+    // the list is empty, so the app shows no Oyun merkezi and no room Oyunlar; launching is refused as before.
+    const shown = level < need ? [] : rows;
     return {
-      games: rows.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked: level < need })),
+      games: shown.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked: level < need })),
       gameCoins: num(me.game_coins),
       coins: num(me.coins),
     };

@@ -302,20 +302,20 @@ describe('API oyunları sunucuda', () => {
     ]);
     const admin = await ok(call('GET', '/api/games', null, (await adminOf()).session));
     assert.deepEqual(admin.games.map((g) => g.id), ['deneme', 'bulmaca', 'yildiz'], 'sıraya göre');
-    // No birth date asked (owners, 12 Dec 2026): someone new sees every game, locked below the level.
+    // Below the level no game is shown at all (owners, 12 Dec 2026: "kimse görmeyecek cömertlik 10 değilse").
     const fresh = await signUp('Yeni');
-    assert.deepEqual((await ok(call('GET', '/api/games', null, fresh.session))).games.map((g) => [g.id, g.locked]), [['bulmaca', true], ['yildiz', true]]);
+    assert.deepEqual((await ok(call('GET', '/api/games', null, fresh.session))).games, []);
     // An approved agency's streamer still needs the level; its owner plays without it (owners, 12 Dec 2026).
     const host = await signUp('Ajans Yayıncısı');
     const boss = await signUp('Ajans Sahibi');
     const [ag] = await q("INSERT INTO agencies (code, name, level, status, owner_id) VALUES ($1, 'Oyun Ajansı', 1, 'pending', $2) RETURNING id", [`G${rnd(4).toUpperCase()}`, boss.user.id]);
     await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [host.user.id, ag.id]);
-    assert.equal((await ok(call('GET', '/api/games', null, boss.session))).games.find((g) => g.id === 'yildiz').locked, true, 'onaysız ajans sayılmaz');
+    assert.deepEqual((await ok(call('GET', '/api/games', null, boss.session))).games, [], 'onaysız ajans sayılmaz');
     await refused(launch(boss.session, 'yildiz'), 403, /Oyunlar için Cömertlik Lv\.2 gerekli/);
     await q("UPDATE agencies SET status = 'approved' WHERE id = $1", [ag.id]);
     assert.equal((await ok(call('GET', '/api/games', null, boss.session))).games.find((g) => g.id === 'yildiz').locked, false);
     assert.ok((await ok(launch(boss.session, 'yildiz'))).url, 'ajans sahibi seviyesiz açar');
-    assert.equal((await ok(call('GET', '/api/games', null, host.session))).games.find((g) => g.id === 'yildiz').locked, true, 'yayıncı seviyeye bakılır');
+    assert.deepEqual((await ok(call('GET', '/api/games', null, host.session))).games, [], 'yayıncı seviyeye bakılır');
     await refused(launch(host.session, 'yildiz'), 403, /Cömertlik Lv\.2 gerekli/);
   });
 
