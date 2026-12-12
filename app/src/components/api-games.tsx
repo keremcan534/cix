@@ -66,32 +66,26 @@ export function GameGrid({ games, onOpen, dark }: { games: ApiGame[]; onOpen: (g
   );
 }
 
-/** One game's session: asks the server when `id` is set (and again from retry); the address, or why not. */
+/** One game's session: asks the server when `id` is set (and again from retry); the address, or why not. An answer
+ *  belongs to the open it was asked for (`key`): one for a game since left, or before a retry, is not shown. */
 export function useGameSession(id: string | null) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [got, setGot] = useState<{ key: string; url: string | null; error: string | null } | null>(null);
+  const key = id ? `${id}#${attempt}` : null;
   useEffect(() => {
-    setUrl(null);
-    setError(null);
-    if (!id) return;
+    if (!id || !key) return;
     let alive = true;
-    setBusy(true);
     launchApiGame(id)
-      .then((r) => alive && setUrl(r.url))
-      .catch((e) => alive && setError(message(e)))
-      .finally(() => alive && setBusy(false));
+      .then((r) => alive && setGot({ key, url: r.url, error: null }))
+      .catch((e) => alive && setGot({ key, url: null, error: message(e) }));
     return () => {
       alive = false;
     };
-  }, [id, attempt]);
+  }, [id, key]);
+  const mine = got && got.key === key ? got : null;
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  const fail = useCallback((why: string) => {
-    setUrl(null);
-    setError(why);
-  }, []);
-  return { url, error, busy, retry, fail };
+  const fail = useCallback((why: string) => setGot((g) => (g ? { ...g, url: null, error: why } : g)), []);
+  return { url: mine?.url ?? null, error: mine?.error ?? null, busy: !!key && !mine, retry, fail };
 }
 
 const useStyles = makeStyles(({ colors }) => ({
