@@ -380,16 +380,17 @@ export const walletRoutes = {
       o.count += Number(x.n);
     }
     const row = (key, label) => ({ key, label, diamonds: by[key]?.diamonds ?? 0, count: by[key]?.count ?? 0, live: true });
+    // The order the owners asked for (12 Dec 2026): the five main ones first, the rest under them.
     const sources = [
       row('room', 'Oda hediyeleri'),
+      row('message_fee', 'Mesaj ücretleri'),
       row('chat', 'Mesajdan gelen hediyeler'),
+      row('voice_call', 'Sesli arama ve eşleşme'),
+      row('video_call', 'Görüntülü arama ve eşleşme'),
       row('moment', 'Anlar hediyeleri'),
       row('profile', 'Profilden gelen hediyeler'),
       row('family', 'Aile sohbetinden gelen hediyeler'),
       row('other', 'Diğer hediyeler'),
-      row('message_fee', 'Mesaj ücretleri'),
-      row('voice_call', 'Sesli arama ve eşleşme'),
-      row('video_call', 'Görüntülü arama ve eşleşme'),
     ];
     // An agency assistant's share (agency-assistants.mjs): the whole diamonds that reached the wallet, shown to
     // whoever is or was an assistant.

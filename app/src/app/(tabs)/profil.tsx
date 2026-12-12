@@ -51,10 +51,6 @@ type Item = MenuFlags & { icon: IconName; img?: Icon3DName; art?: ArtName; label
 
 const GROWTH: Item[] = [
   { icon: 'mic-outline', img: 'mic', label: 'Yayıncı Merkezi', onPress: () => router.push('/yayinci'), streamerOnly: true },
-  // Asistan merkezi (owners, 26 Nov 2026): an agency assistant's streamers and share, under Yayıncı Merkezi.
-  { icon: 'ribbon-outline', label: 'Asistan merkezi', onPress: () => router.push('/asistan'), assistantOnly: true },
-  // "Ajans merkezi" (owners, 26 Nov 2026): the agency's own place (its owner and team; a woman streaming for one sees none).
-  { icon: 'business-outline', img: 'briefcase', label: 'Ajans merkezi', onPress: () => router.push('/ajans'), agencyOnly: true },
   // The agency chat group and the member network are demo screens; with a server, /ajans holds the real ones.
   { icon: 'chatbubbles-outline', img: 'chat', label: 'Ajans sohbet grubu', onPress: () => router.push('/ajans/sohbet'), agencyOnly: true },
   { icon: 'git-network-outline', label: 'Üye ağım ve komisyonlar', onPress: () => router.push('/ajans/ag'), agencyOnly: true, localOnly: true },
@@ -132,6 +128,11 @@ export default function ProfileScreen() {
     // can't stream (the agency application is on Ana Sayfa's banner).
     // Not on a phone whose streamer is another account (one streamer per phone, owners 26 Nov 2026).
     ...(me.gender === 'Kadın' && !server.deviceTaken ? [{ icon: 'mic-outline', img: 'mic', label: 'Yayıncı ol', onPress: () => router.push('/ajans'), noAgencyOnly: true } satisfies Item] : []),
+    // Ajans merkezi and Asistan merkezi sit above Gelir (owners, 12 Dec 2026: low in the list, people couldn't find them).
+    // "Ajans merkezi" (owners, 26 Nov 2026): the agency's own place (its owner and team; a woman streaming for one sees none).
+    { icon: 'business-outline', img: 'briefcase', label: 'Ajans merkezi', onPress: () => router.push('/ajans'), agencyOnly: true },
+    // Asistan merkezi (owners, 26 Nov 2026): an agency assistant's streamers and share.
+    { icon: 'ribbon-outline', label: 'Asistan merkezi', onPress: () => router.push('/asistan'), assistantOnly: true },
     { icon: 'diamond-outline', img: 'diamond', label: 'Gelir', onPress: () => router.push('/gelir') },
     { icon: 'business-outline', img: 'coin', label: 'Coins Bank', onPress: () => router.push('/coins-bank') },
     { icon: 'storefront-outline', img: 'bag', label: 'Çarşı', onPress: () => router.push('/magaza') },
