@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -44,7 +44,24 @@ export default function GameCenterScreen() {
   const games = useApiGames();
   // Shown only to someone the server lists games for (below Cömertlik Lv.10 none, but for admins, Coins Bank and
   // approved agency owners: owners, 12 Dec 2026); an old link lands on the plain "closed" line, nothing else.
-  const on = useGamesOn() && games.games.length > 0;
+  const gamesOn = useGamesOn();
+  const on = gamesOn && games.games.length > 0;
+  // The screen doesn't open for anyone else (owners, 12 Dec 2026: "oyun merkezi de açık olmasın cömertlik 10 değilse"):
+  // it reads the server's list once, and with none for me (or the games off) it leaves at once, showing nothing.
+  const [checked, setChecked] = useState(false);
+  const refresh = games.refresh;
+  useEffect(() => {
+    let alive = true;
+    void (gamesOn ? refresh(true) : Promise.resolve()).then(() => alive && setChecked(true));
+    return () => {
+      alive = false;
+    };
+  }, [gamesOn, refresh]);
+  useEffect(() => {
+    if (!checked || on) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }, [checked, on]);
   const [tab, setTab] = useState<string>('all');
   const [pulling, setPulling] = useState(false);
   const pull = useCallback(async () => {
@@ -73,12 +90,7 @@ export default function GameCenterScreen() {
         </ScrollView>
       )}
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 90 }} refreshControl={on ? <RefreshControl refreshing={pulling} onRefresh={() => void pull()} /> : undefined}>
-        {!on ? (
-          <DepthCard style={s.banner}>
-            <Ionicons name="game-controller-outline" size={30} color={t.colors.textDim} />
-            <Text style={s.dim}>Oyunlar şu an kapalı.</Text>
-          </DepthCard>
-        ) : (
+        {!on ? null : (
           <>
             <DepthCard style={s.banner}>
               <FloatIcon source={icon3dSourceFor('👑')} size={36} hue={t.semantic.money} />
