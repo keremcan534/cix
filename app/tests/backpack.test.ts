@@ -38,7 +38,8 @@ describe('Coins Bank', () => {
     assert.match(bankSaleError({ ...ok, coins: 1.5 }) ?? '', /Geçerli/);
     assert.match(bankSaleError({ ...ok, coins: 6000 }) ?? '', /Stokta 5\.000 jeton var/);
     assert.match(bankSaleError({ ...ok, coins: BANK_SALE_MAX + 1, stock: BANK_SALE_MAX * 2 }) ?? '', /en çok/);
-    assert.match(bankSaleError({ ...ok, paymentRef: '  ' }) ?? '', /dekont/);
+    // The receipt number is optional (owners, 12 Dec 2026).
+    assert.equal(bankSaleError({ ...ok, paymentRef: '  ' }), null);
     assert.match(bankSaleError({ ...ok, paymentRef: 'x'.repeat(101) }) ?? '', /100 karakter/);
   });
 

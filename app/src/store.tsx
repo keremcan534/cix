@@ -32,7 +32,6 @@ import { SHOP_LIST_KINDS } from '@/lib/shop-live-core';
 import { livePack } from '@/lib/live/emoji-live';
 import type { ServerEarnings, ServerUser } from '@/lib/api';
 import { block as serverBlock, follow } from '@/lib/api';
-import { onLine } from '@/lib/live/live-line';
 import { bindWallet, forgetLiveAccount, liveEquip, liveMode, liveShopBuy, liveSpend, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
 import { refreshRank } from '@/lib/live/rank';
 import { refreshBagFresh } from '@/lib/live/bag';
@@ -760,16 +759,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     if (noticeMuted(settingsRef.current, n.kind, opts, Date.now())) return;
     setNotifications((l) => [{ ...n, id: uid(), time: now(), read: false }, ...l].slice(0, 100));
   };
-
-  // Coins a Coins Bank loaded for me (server/api/jeton.mjs, owners 12 Dec 2026): into Bildirimler while the app is open;
-  // the phone's push comes from the server too. `notify` only reads refs and setters, so a stale copy is fine.
-  useEffect(() => {
-    if (!liveMode()) return;
-    return onLine((e) => {
-      if (e.type === 'coins_bank' && typeof e.coins === 'number' && e.coins > 0)
-        notify({ kind: 'finance', icon: 'wallet', title: 'Jeton yüklendi', body: `Coins Bank ${e.coins.toLocaleString('tr-TR')} jeton yükledi; cüzdanına eklendi.`, href: '/cuzdan' }, { always: true });
-    });
-  }, []);
 
   // Opens the locks when their time comes: drops them and tells the host the diamonds can now leave. Runs at once
   // for locks that opened while the app was closed. `notify` only reads refs and setters, so a stale copy is fine.
