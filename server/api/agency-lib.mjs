@@ -71,7 +71,7 @@ export const DEFAULTS = {
   // Owners, 25 Nov 2026: an agency is paid from 10 USD (10.000 💎 at 1.000 💎 = 1 USD), as a streamer is.
   // bank_sale (owners, 6 Dec 2026): the owner may send the payable diamonds to a Jeton Noktası (agency.mjs payouts/bank).
   // self_transfer (owners, 11 Dec 2026): the owner may move them into their own diamonds (agency.mjs payouts/self).
-  payout_policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: true, bank_sale: true, self_transfer: true },
+  payout_policy: { min_diamonds: 10000, currencies: ['USD', 'TRY'], two_person: process.env.AGENCY_TWO_PERSON === '1', bank_sale: true, self_transfer: true },
   // enabled (owners, 10 Dec 2026): off by default, a streamer moves to another agency only through Destek and the centre
   // (the transfer route answers 409); leaving goes through leave_policy instead.
   transfer_policy: { enabled: false, decision_days: 7, require_center: false, free_below_diamonds: 50000, fee_rate: 0.1, fee_payer: 'to_agency', fee_account: 'from_agency', owner_choice: true },

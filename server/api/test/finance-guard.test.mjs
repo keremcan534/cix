@@ -15,7 +15,7 @@ import { rnd, startApi } from './harness.mjs';
 const stores = await fakeStores();
 const KEY = 'g'.repeat(64);
 // ALERT_CACHE_S 0: the health answer reads the warnings fresh; the disk and 5xx warnings of a test machine stay out.
-const h = startApi({ ...stores.env, PANEL_API_KEY: KEY, ALLOW_DEV_AUTH: undefined, ALLOW_TEST_TOPUP: '0', LOCK_DAYS_STORE: '0', AGENCY_JOBS: '0', FINANCE_TWO_PERSON: undefined, ALERT_CACHE_S: '0', ALERT_DISK_FREE_PCT: '0', ALERT_5XX_15M: '0' });
+const h = startApi({ ...stores.env, PANEL_API_KEY: KEY, ALLOW_DEV_AUTH: undefined, ALLOW_TEST_TOPUP: '0', LOCK_DAYS_STORE: '0', AGENCY_JOBS: '0', FINANCE_TWO_PERSON: '1', ALERT_CACHE_S: '0', ALERT_DISK_FREE_PCT: '0', ALERT_5XX_15M: '0' });
 const { call } = h;
 const ok = async (p, what = '') => {
   const [st, j] = await p;

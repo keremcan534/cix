@@ -121,9 +121,12 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       ROOM_OPEN_GATE: '0',
       // İlişki's nightly losses (relationship-decay.mjs) run only where a test turns them on (relationship-decay.test.mjs).
       REL_DECAY_MS: '0',
-      // Çift onay (live-settings.mjs): critical finance settings need a second admin by default; the tests of other
-      // features save them freely. test/finance-guard.test.mjs runs the default (FINANCE_TWO_PERSON unset).
+      // Çift onay (live-settings.mjs) is off by default since 13 Dec 2026; the tests of other features save settings
+      // freely. test/finance-guard.test.mjs turns it on (FINANCE_TWO_PERSON=1). The payouts' two-person rules (Para çekme,
+      // ajans ödemeleri) are off by default too; the tests keep them on, as the money flows were written for them.
       FINANCE_TWO_PERSON: '0',
+      WITHDRAW_TWO_PERSON: '1',
+      AGENCY_TWO_PERSON: '1',
       // The finance sweep (finance-guard.mjs) runs only where a test calls it.
       FINANCE_SWEEP_MS: '0',
       ...extraEnv,
