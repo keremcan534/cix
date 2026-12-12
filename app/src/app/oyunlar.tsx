@@ -41,8 +41,10 @@ export default function GameCenterScreen() {
   const s = useStyles();
   const narrow = useWindowDimensions().width < 380;
   const { coins, wealthLevel } = useApp();
-  const on = useGamesOn();
   const games = useApiGames();
+  // Shown only to someone the server lists games for (below Cömertlik Lv.10 none, but for admins, Coins Bank and
+  // approved agency owners: owners, 12 Dec 2026); an old link lands on the plain "closed" line, nothing else.
+  const on = useGamesOn() && games.games.length > 0;
   const [tab, setTab] = useState<string>('all');
   const [pulling, setPulling] = useState(false);
   const pull = useCallback(async () => {
@@ -88,12 +90,6 @@ export default function GameCenterScreen() {
                 <GlossButton label="Jeton yükle" tone="money" small />
               </Pressable>
             </DepthCard>
-            {shown.length === 0 && (
-              <DepthCard style={s.banner}>
-                <Ionicons name="game-controller-outline" size={30} color={t.colors.textDim} />
-                <Text style={s.dim}>Şu an oyun yok. Yeni oyunlar eklendiğinde burada görünecek.</Text>
-              </DepthCard>
-            )}
             {shown.map(({ shelf, games: list }, k) => (
               <View key={shelf.id} style={{ gap: 2 }}>
                 <Text style={s.section}>{shelf.title}</Text>
