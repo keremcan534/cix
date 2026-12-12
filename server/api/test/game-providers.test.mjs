@@ -317,6 +317,14 @@ describe('API oyunları sunucuda', () => {
     assert.ok((await ok(launch(boss.session, 'yildiz'))).url, 'ajans sahibi seviyesiz açar');
     assert.deepEqual((await ok(call('GET', '/api/games', null, host.session))).games, [], 'yayıncı seviyeye bakılır');
     await refused(launch(host.session, 'yildiz'), 403, /Cömertlik Lv\.2 gerekli/);
+    // Without the level only admins, Coins Bank accounts and approved agency owners (owners, 12 Dec 2026); a moderator needs it.
+    const bank = await signUp('Coins Bank');
+    await q("UPDATE users SET role = 'coins_bank' WHERE id = $1", [bank.user.id]);
+    assert.deepEqual((await ok(call('GET', '/api/games', null, bank.session))).games.map((g) => g.id), ['bulmaca', 'yildiz'], 'Coins Bank seviyesiz görür');
+    assert.ok((await ok(launch(bank.session, 'yildiz'))).url, 'Coins Bank seviyesiz açar');
+    const mod = await signUp('Moderatör');
+    await q("UPDATE users SET role = 'moderator' WHERE id = $1", [mod.user.id]);
+    assert.deepEqual((await ok(call('GET', '/api/games', null, mod.session))).games, [], 'moderatör seviyeye bakılır');
   });
 
   test('açılış: kapalı ve kilitli reddedilir; adres belirteci, kodu, dili, sağlayıcıya özel oyuncuyu ve dönüşü taşır', async () => {
