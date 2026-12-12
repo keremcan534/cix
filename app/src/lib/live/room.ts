@@ -16,6 +16,7 @@ import { rememberUser, refreshWallet, toLocal } from '@/lib/live';
 import { nameKnown, peerName } from '@/lib/live/peer-name';
 import { getLivePeers, getTalking, onServerSeat, onSignal, onTalking, publishSeat, useLivePeers, type RoomSignal } from '@/lib/live/room-bus';
 import { WALLET_GIFT_GAP_MS, coalesce } from '@/lib/live/pace';
+import { seatWinners } from '@/lib/live/seat-claims';
 import { reportMarkEvent } from '@/lib/mark-store';
 import { newPeerLog, peerBye, peerStep, type PeerJoin } from '@/lib/room-entrance';
 
@@ -83,12 +84,22 @@ export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number
       if (dueTimer.current) clearTimeout(dueTimer.current);
       dueTimer.current = step.next === null ? null : setTimeout(() => setDue((n) => n + 1), Math.max(0, step.next - now) + 50);
       // While I'm connecting the list is empty or old: the mics stay as they are.
+      // Two on one mic: every phone draws the same one of them (lib/live/seat-claims), the other on no mic.
       if (meJoinedAt > 0) {
+        const wins = seatWinners(here, getRoom(roomId)!.seats);
+        // Off first: a mic someone left, or lost to another, is free before anyone is put on it.
         for (const [uid, p] of here) {
           const r = getRoom(roomId)!;
-          if (!r.members.includes(uid)) continue;
-          if (p.seat !== null && r.seats[p.seat] !== uid) takeSeat(roomId, uid, p.seat);
-          else if (p.seat === null && r.seats.includes(uid)) leaveSeat(roomId, uid);
+          const at = r.seats.indexOf(uid);
+          if (at >= 0 && (p.seat === null || p.seat !== at || wins.get(at) !== uid)) leaveSeat(roomId, uid);
+        }
+        for (const [s, uid] of wins) {
+          const r = getRoom(roomId)!;
+          if (!r.members.includes(uid) || r.seats[s] === uid) continue;
+          const holder = r.seats[s];
+          // Someone still drawn here without claiming it now (not listed, or their claim not read yet) gives way.
+          if (holder && holder !== 'me') leaveSeat(roomId, holder);
+          takeSeat(roomId, uid, s);
         }
       }
       const { ids, me } = getTalking(roomId);

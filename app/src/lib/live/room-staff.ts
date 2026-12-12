@@ -22,7 +22,7 @@ type StaffAnswer = {
 };
 /** Someone kept out of the room: `until` in ms, null = the room's blacklist. */
 export type StaffBan = { uid: string; name: string; until: number | null };
-export type SeatAction = { action: 'remove'; user: string } | { action: 'move'; user: string; seat: number; /** Making room for a layout of this many mics. */ mics?: number } | { action: 'lock' | 'unlock'; seat: number };
+export type SeatAction = { action: 'take'; seat: number } | { action: 'leave' } | { action: 'remove'; user: string } | { action: 'move'; user: string; seat: number; /** Making room for a layout of this many mics. */ mics?: number } | { action: 'lock' | 'unlock'; seat: number };
 
 /** `room` is the server room's id; `user` a server user id. */
 export const roomStaff = (room: string) => apiRequest<StaffAnswer>('GET', `/api/rooms/staff?room=${encodeURIComponent(room)}`);
@@ -34,7 +34,7 @@ export const roomSetAdmin = (room: string, user: string, admin: boolean, superAd
   apiRequest<{ admin: boolean; super: boolean }>('POST', '/api/rooms/admin', { room, user, admin, ...(superAdmin === undefined ? {} : { super: superAdmin }) });
 /** Owner only: make someone the room's DJ or take it back (not an admin; as many as the room's level allows). */
 export const roomSetDj = (room: string, user: string, dj: boolean) => apiRequest<{ dj: boolean }>('POST', '/api/rooms/dj', { room, user, dj });
-export const roomSeat = (room: string, body: SeatAction) => apiRequest<{ done?: boolean; lockedSeats?: number[] }>('POST', '/api/rooms/seat', { room, ...body });
+export const roomSeat = (room: string, body: SeatAction) => apiRequest<{ done?: boolean; lockedSeats?: number[]; seat?: number | null }>('POST', '/api/rooms/seat', { room, ...body });
 /**
  * The mic queue: `join` / `leave` my own hand (join only while the room has the queue on); `approve` puts a
  * waiting person (server id) on `seat`, `reject` takes them out (staff). Answers who waits now (server ids).

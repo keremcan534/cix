@@ -340,4 +340,27 @@ describe('Ses hakları', () => {
     assert.deepEqual([peer(name, a).permission.canPublish, peer(name, b).permission.canPublish, peer(name, c).permission.canPublish], [true, false, true], 'koltuktaki konuşur, oturmayan yeni uygulama konuşmaz, eski uygulama eskisi gibi');
     assert.deepEqual(tokenOf((await ok(call('GET', `/token?room=${name}`, null, c.session), 'eski')).token).video.canPublishSources, ['microphone', 'camera']);
   });
+
+  test('eski anahtarla da koltuk önce sunucudan alınır: başkasının oturduğu mikrofon reddedilir (12 Ara: konuşan görünmüyordu)', async () => {
+    const owner = await signUp('Sahip');
+    const sitting = await signUp('Oturan');
+    const late = await signUp('Sonradan Gelen');
+    const room = await openRoom(owner);
+    const name = `oda-${room}`;
+    // Both phones hold an older app's token: their own mic and attributes.
+    enter(name, sitting, { seat: '11' });
+    enter(name, late);
+
+    const from = lkCalls.length;
+    // The mic someone already sits on (their own attribute): refused, nothing written for the newcomer.
+    await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 11 }, late.session), 409, /dolu/);
+    assert.equal(updatesOf(from, late).length, 0);
+    // A free one: the server writes the seat; the connection's own permission stays as it was.
+    assert.equal((await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 4 }, late.session), 'boş koltuk')).seat, 4);
+    assert.deepEqual(
+      updatesOf(from, late).map((x) => x.body),
+      [{ room: name, identity: late.user.id, attributes: { seat: '4' } }],
+    );
+    assert.deepEqual([peer(name, late).attributes.seat, peer(name, late).permission.canPublish], ['4', true]);
+  });
 });
