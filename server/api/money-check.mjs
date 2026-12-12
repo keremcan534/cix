@@ -23,6 +23,9 @@
 //   games    every API game call (game_wallet_tx, game-providers.mjs) moved what its row says, ref gp:<provider>:<txId>:
 //            a bet took its game coins and coins (adding up to the bet), a win paid game coins only, a bet given back
 //            returned what it says (never more than the bet); a bet marked given back has its rollback
+//   gamecents  TingU's hundredths (migration 246): a bet's whole coins and what it did to game_cents add up to the bet
+//            (amount × 100 − cent_leg = cents), a win's to the win (amount × 100 + cent_leg = cents), and every
+//            account's game_cents = game_cents_base + the sum of its rows' cent_leg
 //
 // Escrow (money held, then paid on or given back): what a request took is what it holds, and it ends one way only.
 //   withdrawals  every Para çek request (withdraw.mjs) took its diamonds from the owner (ledger ref = its ref); a
@@ -159,8 +162,21 @@ export const MONEY_CHECKS = {
                   OR t.game_leg + t.coin_leg <> t.amount
                   OR (t.kind = 'credit' AND t.coin_leg <> 0 AND t.game_leg <> 0)
                   OR (t.kind = 'rollback' AND t.amount > 0 AND NOT EXISTS (SELECT 1 FROM game_wallet_tx d WHERE d.provider = t.provider AND d.tx_id = t.ref_tx
-                       AND d.kind = 'debit' AND d.state = 'rolled_back' AND d.user_id = t.user_id AND t.game_leg = d.game_leg AND t.coin_leg <= d.coin_leg))
+                       AND d.kind = 'debit' AND d.state = 'rolled_back' AND d.user_id = t.user_id AND t.coin_leg <= d.coin_leg
+                       AND (t.game_leg = d.game_leg OR (d.request ? 'cents' AND t.game_leg <= d.game_leg))))
                   OR (t.kind = 'debit' AND t.state = 'rolled_back' AND NOT EXISTS (SELECT 1 FROM game_wallet_tx r WHERE r.provider = t.provider AND r.ref_tx = t.tx_id AND r.kind = 'rollback')))`,
+  },
+  gamecents: {
+    needsColumn: 'users.game_cents',
+    message: (n) => `${n} hesapta oyun kuruşu oyun işlemleriyle tutmuyor`,
+    sql: (w = `($1::bigint = 0 OR u.id IN (SELECT user_id FROM ledger WHERE id > $1) OR u.game_cents <> 0)`) => `SELECT u.id AS user_id, u.game_cents, u.game_cents_base, coalesce(x.legs, 0) AS legs, coalesce(x.bad, 0) AS bad_rows
+            FROM users u
+            LEFT JOIN LATERAL (SELECT sum(t.cent_leg) AS legs,
+                                      count(*) FILTER (WHERE t.cents IS NOT NULL AND t.state <> 'tombstone' AND
+                                        ((t.kind = 'debit' AND t.amount * 100 - t.cent_leg <> t.cents) OR (t.kind = 'credit' AND t.amount * 100 + t.cent_leg <> t.cents))) AS bad
+                                 FROM game_wallet_tx t WHERE t.user_id = u.id) x ON true
+           WHERE ${w} AND (u.game_cents <> 0 OR u.game_cents_base <> 0 OR x.legs IS NOT NULL)
+             AND (u.game_cents <> u.game_cents_base + coalesce(x.legs, 0) OR coalesce(x.bad, 0) > 0)`,
   },
   withdrawals: {
     message: (n) => `${n} para çekme talebinde tutulan ya da geri verilen elmas talebin durumuyla tutmuyor`,
@@ -234,6 +250,8 @@ const WINDOW = {
   album: '$1::bigint >= 0 AND a.created_at >= $2',
   // updated_at: written with the row and again when its bet is given back (game-providers.mjs).
   games: '$1::bigint >= 0 AND t.updated_at >= $2',
+  // A move below one coin writes no ledger row: an account holding some is always read, one that touched a game lately too.
+  gamecents: '$1::bigint >= 0 AND (u.game_cents <> 0 OR u.id IN (SELECT user_id FROM game_wallet_tx WHERE updated_at >= $2))',
   // A request changes once more, when it ends (decided_at: cancelled, rejected or paid); an open one is always read.
   withdrawals: "$1::bigint >= 0 AND (w.status = 'pending' OR coalesce(w.decided_at, w.created_at) >= $2)",
   // A bond's money moves when it is asked, accepted or ends; one still waiting is always read (they end in days).
@@ -289,6 +307,8 @@ export async function checkMoney(q, { since = 0, after = null, only = Object.key
   for (const code of only) {
     const c = MONEY_CHECKS[code];
     if (c.needs && !(await q.query('SELECT to_regclass($1) AS t', [c.needs])).rows[0].t) continue;
+    // needsColumn 'table.column': a check of a later migration's column, skipped on a database from before it.
+    if (c.needsColumn && !(await q.query('SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = $2', c.needsColumn.split('.'))).rowCount) continue;
     const [sql, args] = after && c.recent ? [c.recent, [since, after]] : [c.sql, [since]];
     const r = await q.query(`SELECT x.*, count(*) OVER () AS total FROM (${sql}) x LIMIT ${EXAMPLES}`, args);
     if (!r.rowCount) continue;

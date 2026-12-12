@@ -130,8 +130,9 @@ export function walletBodyOf(b) {
 }
 
 /** What a repeated txId is compared on: the same call again is a replay, anything else a conflict. */
-export const requestOf = (w) => ({ action: w.action, roundId: w.roundId, amount: w.amount, refTxId: w.refTxId });
-export const sameRequest = (a, b) => !!a && !!b && a.action === b.action && (a.roundId ?? null) === (b.roundId ?? null) && (a.amount ?? null) === (b.amount ?? null) && (a.refTxId ?? null) === (b.refTxId ?? null);
+export const requestOf = (w) => ({ action: w.action, roundId: w.roundId, amount: w.amount, refTxId: w.refTxId, ...(w.cents == null ? {} : { cents: w.cents }) });
+export const sameRequest = (a, b) =>
+  !!a && !!b && a.action === b.action && (a.roundId ?? null) === (b.roundId ?? null) && (a.amount ?? null) === (b.amount ?? null) && (a.refTxId ?? null) === (b.refTxId ?? null) && (a.cents ?? null) === (b.cents ?? null);
 
 // --- TingU (docs/API_OYUNLARI.md "TingU") ------------------------------------------------------------------------
 /**
@@ -169,17 +170,25 @@ export function formOf(raw) {
 }
 
 const DIGITS = /^\d{1,19}$/;
-/** A whole number of coins as TingU writes it ("-250", "600", "600.00"), or null. */
-export function tinguAmountOf(v) {
-  const m = typeof v === 'string' ? /^(-?\d{1,12})(?:\.0+)?$/.exec(v.trim()) : null;
-  const n = m ? Number(m[1]) : NaN;
-  return Number.isSafeInteger(n) ? n : null;
+/**
+ * An amount as TingU writes it ("-250", "600", "0.37", "12.5", "600.00"), in hundredths of a coin (-25000, 60000, 37,
+ * 1250, 60000), or null. Two decimals at most (TingU's balance has two): a third that is not 0 is never rounded away.
+ */
+export function tinguCentsOf(v) {
+  const m = typeof v === 'string' ? /^(-?)(\d{1,12})(?:\.(\d{1,2})0*)?$/.exec(v.trim()) : null;
+  if (!m) return null;
+  const n = Number(m[2]) * 100 + Number((m[3] ?? '').padEnd(2, '0'));
+  return Number.isSafeInteger(n) ? (m[1] && n ? -n : n) : null;
 }
+
+/** Hundredths of a coin as a balance TingU reads: 123456 → 1234.56 (a number, two decimals at most: c / 100 of a whole
+ *  number prints as its own decimals). */
+export const centsBalance = (c) => c / 100;
 
 /**
  * A TingU call's fields, checked: userinfo { userNum, gameCode, token }; balance and reimburse { userNum, gameCode,
- * roundId, orderId, amount } (roundId: "<roomId>:<roundId>", a round is per room). Null when malformed. reimburse's
- * amount is never below 0; balance's sign says what it is (below 0 a bet, else a win).
+ * roundId, orderId, cents } (roundId: "<roomId>:<roundId>", a round is per room; cents: the amount in hundredths). Null
+ * when malformed. reimburse's amount is never below 0; balance's sign says what it is (below 0 a bet, else a win).
  */
 export function tinguBodyOf(op, f) {
   if (!f || !TINGU_OPS.includes(op) || !DIGITS.test(f.userId ?? '') || !DIGITS.test(f.gameId ?? '')) return null;
@@ -188,9 +197,9 @@ export function tinguBodyOf(op, f) {
   if (op === 'userinfo') return typeof f.token === 'string' && TOKEN.test(f.token) ? { ...out, token: f.token } : null;
   const room = f.roomId === undefined || f.roomId === '' ? '0' : f.roomId;
   if (!DIGITS.test(room) || !DIGITS.test(f.roundId ?? '') || !TX_ID.test(f.orderId ?? '') || f.orderId.length > 90) return null;
-  const amount = tinguAmountOf(f.amount);
-  if (amount === null || (op === 'reimburse' && amount < 0)) return null;
-  return { ...out, roundId: `${room}:${f.roundId}`, orderId: f.orderId, amount };
+  const cents = tinguCentsOf(f.amount);
+  if (cents === null || (op === 'reimburse' && cents < 0)) return null;
+  return { ...out, roundId: `${room}:${f.roundId}`, orderId: f.orderId, cents };
 }
 
 /** Open to `user` now: on for everyone, or staff and an admin account. */

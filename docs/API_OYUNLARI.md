@@ -15,6 +15,12 @@ oyunu kendi sunucusunda oynanır; bizim sunucumuz yalnız cüzdandır. Sağlayı
 - **Sunucudan açılır, Şanslı hediye gibi:** Canlı ayarlar › Odalar ve oyunlar › **Oyunlar** (`games_on`) kapalıyken
   uygulamada oyunlardan hiçbir şey görünmez, liste boş gelir, yeni harcama alınmaz (süren turun kazancı ve iadesi yine
   işler).
+- **Oyun kuruşu (TingU, 12 Aralık 2026):** TingU'nun bakiyesi virgülden sonra 2 hanelidir (kazanç 0,01'e kadar
+  iner, yuvarlanmaz). Jeton her yerde tam sayı kalır; 1 jetonun altındaki kısım kişinin **oyun kuruşunda** bekler
+  (0–99, yüzde bir jeton). Oyun bakiyeyi jeton + kuruş olarak görür; uygulama yalnız tam jetonu gösterir. Kazancın tam
+  kısmı normal jeton olur, kalanı kuruşa eklenir, 100 olunca 1 jeton olur. Harcama önce kuruştan, sonra jetondan düşer
+  (bozulan jetonun artanı kuruşa geçer). İade de kuruşuyla döner. Kuruş Finans › Cüzdan'da kişinin Jeton kutusunda
+  görünür; para denetimi (`gamecents`) onu da sayar.
 - **Jeton yükle:** oyunun içindeki yükleme düğmesi uygulamanın Jeton yükle ekranını açar; dönünce oyun haber alır.
 - Uygulamada "bahis" kelimesi geçmez.
 
@@ -67,7 +73,7 @@ işlemleri ve sağlayıcıya verilen oyuncu numarasını taşır. Hesap silininc
 
 - Bilinmeyen bir `orderId` ile gelen `reimburse`: o turda harcama varsa kaçan kazanç sayılıp ödenir, yoksa zamanı
   geçmiş harcama sayılıp işaretlenir (geç gelirse reddedilir). TingU'nun anlamı doğrulanmalı.
-- Canlı oyun adresleri (şimdiki liste `h5-demo` deneme adresi), canlı IP'ler, tutarların hep tam sayı olduğu.
+- Canlı oyun adresleri (şimdiki liste `h5-demo` deneme adresi), canlı IP'ler. (Deneme sunucusunun IP'si TingU'nun tablosunda: 52.76.101.48.)
 - Telefonda deneme: oyunun açılması, sesi, odanın sesiyle birlikte, Jeton yükle dönüşü.
 
 ---
@@ -195,7 +201,13 @@ TingU calls our wallet its own way (its Backend Integration Guide); the money ru
 - `userinfo {userId, gameId, token}` → `{ id, nickname, avatar, balance }`. `userId` is our 10-digit number for the
   player (one per provider, `game_players`), never our account id.
 - `balance {userId, gameId, roomId, roundId, orderId, amount}`: `amount < 0` a spend, `> 0` a win (normal coins, under
-  the round cap), whole coins (`"600.00"` reads as 600). Round = `roomId:roundId`; `orderId` is the idempotency key.
+  the round cap), two decimals at most (`"600.00"`, `"0.37"`; a third non-zero decimal is refused, never rounded).
+  Round = `roomId:roundId`; `orderId` is the idempotency key. Amounts are kept in hundredths: a spend takes
+  `⌈(cents − game_cents) / 100⌉` whole coins the usual way and leaves the change in `users.game_cents` (0–99); a win
+  adds to `game_cents` and its whole coins go in as normal coins (`game_wallet_tx.cents` / `cent_leg`, migration 246).
+  A spend given back puts its hundredths back: one whole coin less when what it left in `game_cents` was spent since,
+  a whole coin as a normal coin (ref `…:k`) when `game_cents` would pass 99. Every balance TingU gets is
+  coins + `game_cents` / 100.
   → `{ balance, orderId, incrId }` (`incrId` always grows).
 - `reimburse` (same fields, `amount > 0`): a known spend is given back once; a known win is a no-op; an unknown
   `orderId` is paid as a missed win when the round has a spend standing, else marked as a timed-out spend.

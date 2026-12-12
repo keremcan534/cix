@@ -15,7 +15,7 @@ import { rnd, startApi } from './harness.mjs';
 import { checkMoney } from '../money-check.mjs';
 import { PANEL_ROUTES } from '../panel.mjs';
 import { DEFAULTS, REGISTRY, isBig, validate } from '../live-registry.mjs';
-import { launchUrlError, launchUrlOf, ledgerRef, playerOf, signatureError, signatureOf, tinguAmountOf, tinguBodyOf, tinguSignError, tinguSignOf, walletBodyOf } from '../game-provider-rules.mjs';
+import { launchUrlError, launchUrlOf, ledgerRef, playerOf, signatureError, signatureOf, centsBalance, tinguBodyOf, tinguCentsOf, tinguSignError, tinguSignOf, walletBodyOf } from '../game-provider-rules.mjs';
 
 const PANEL_KEY = 'p'.repeat(64);
 const h = startApi({ PANEL_API_KEY: PANEL_KEY });
@@ -178,8 +178,12 @@ describe('API oyunları: kurallar', () => {
     assert.equal(tinguSignError({ secret: key, timestamp: '1739076120', sign, fields, now }), 'bad_timestamp', 'saniye değil milisaniye');
   });
 
-  test('TingU alanları: oyuncu ve oyun sayı; tutar tam sayı jeton; tur odayla birlikte', () => {
-    assert.deepEqual([tinguAmountOf('-250'), tinguAmountOf('600.00'), tinguAmountOf('0'), tinguAmountOf('1.5'), tinguAmountOf('abc'), tinguAmountOf(5)], [-250, 600, 0, null, null, null]);
+  test('TingU alanları: oyuncu ve oyun sayı; tutar kuruşuyla (iki hane, yuvarlanmaz); tur odayla birlikte', () => {
+    assert.deepEqual(
+      ['-250', '600.00', '0', '1.5', '0.37', '-0.05', '12.340', '-0', '1.555', '1.', '.5', 'abc', 5].map(tinguCentsOf),
+      [-25000, 60000, 0, 150, 37, -5, 1234, 0, null, null, null, null, null],
+    );
+    assert.deepEqual([centsBalance(123456), centsBalance(37), centsBalance(0), centsBalance(150)], [1234.56, 0.37, 0, 1.5]);
     assert.deepEqual(tinguBodyOf('userinfo', { userId: '1234567890', gameId: '20004', token: 'a'.repeat(43), extra: '' }), { op: 'userinfo', userNum: 1234567890, gameCode: '20004', token: 'a'.repeat(43) });
     assert.deepEqual(tinguBodyOf('balance', { userId: '1234567890', gameId: '20004', roomId: '3', roundId: '77', orderId: 'o-1', amount: '-100' }), {
       op: 'balance',
@@ -187,11 +191,11 @@ describe('API oyunları: kurallar', () => {
       gameCode: '20004',
       roundId: '3:77',
       orderId: 'o-1',
-      amount: -100,
+      cents: -10000,
     });
     for (const [op, f] of [
       ['balance', { userId: 'x', gameId: '20004', roomId: '0', roundId: '1', orderId: 'o', amount: '1' }],
-      ['balance', { userId: '1', gameId: '20004', roomId: '0', roundId: '1', orderId: 'o', amount: '1.5' }],
+      ['balance', { userId: '1', gameId: '20004', roomId: '0', roundId: '1', orderId: 'o', amount: '1.505' }],
       ['balance', { userId: '1', gameId: '20004', roomId: '0', roundId: '1', orderId: 'boş luk', amount: '1' }],
       ['reimburse', { userId: '1', gameId: '20004', roomId: '0', roundId: '1', orderId: 'o', amount: '-1' }],
       ['userinfo', { userId: '1', gameId: '20004', token: 'kısa' }],
@@ -739,7 +743,7 @@ describe('API oyunları: TingU', () => {
     // The win of a round with no bet here, the cap, the funds.
     await tno(tingu('balance', bal('o-3', '10', '99')), 400, 'round_not_found');
     await tno(tingu('balance', bal('o-4', '-9000', '2')), 403, 'insufficient_funds');
-    await tno(tingu('balance', bal('o-5', '-1.5', '2')), 400, 'bad_request');
+    await tno(tingu('balance', bal('o-5', '-1.555', '2')), 400, 'bad_request');
     // A room's round is its own: round 1 of room 5 is not round 1 of room 0.
     await tno(tingu('balance', bal('o-6', '10', '1', { roomId: '5' })), 400, 'round_not_found');
     // A player number nobody has, or a game they never opened.
@@ -776,6 +780,47 @@ describe('API oyunları: TingU', () => {
     assert.deepEqual(await checkMoney(h.sql, { only: ['games'] }), []);
   });
 
+  test('oyun kuruşu: bakiye iki haneli; jeton tam kalır, 1 jetonun altı kuruşta bekler; iade kuruşuyla döner', async () => {
+    const coins = async () => (await me(u.session)).coins;
+    const cents = async () => Number((await q('SELECT game_cents FROM users WHERE id = $1', [u.user.id]))[0].game_cents);
+    const c0 = await coins();
+    assert.equal(await cents(), 0);
+    // A bet of 2,50: 3 coins, 50 wait.
+    assert.equal((await tok(tingu('balance', bal('c-1', '-2.50', '30')))).balance, c0 - 2.5);
+    assert.deepEqual([await coins(), await cents()], [c0 - 3, 50]);
+    // Wins of 0,37 and 1,25: 87 wait, then 2 whole coins go in as normal coins and 12 wait.
+    assert.equal((await tok(tingu('balance', bal('c-2', '0.37', '30')))).balance, c0 - 2.13);
+    assert.deepEqual([await coins(), await cents()], [c0 - 3, 87]);
+    assert.equal((await tok(tingu('balance', bal('c-3', '1.25', '30')))).balance, c0 - 0.88);
+    assert.deepEqual([await coins(), await cents()], [c0 - 1, 12]);
+    const [lot] = await q("SELECT channel, amount FROM coin_lots WHERE user_id = $1 AND ref = 'gp:tingu:c-3'", [u.user.id]);
+    assert.deepEqual([lot.channel, Number(lot.amount)], ['oyun', 2]);
+    // A bet below what waits takes no coin and writes no coin row.
+    assert.equal((await tok(tingu('balance', bal('c-4', '-0.10', '31')))).balance, c0 - 0.98);
+    assert.deepEqual([await coins(), await cents()], [c0 - 1, 2]);
+    assert.equal((await q("SELECT count(*)::int AS n FROM ledger WHERE ref = 'gp:tingu:c-4'"))[0].n, 0);
+    // Given back: 0,10 back to what waits.
+    await tok(tingu('reimburse', bal('c-4', '0.10', '31')));
+    assert.deepEqual([await coins(), await cents()], [c0 - 1, 12]);
+    // What a bet left waiting spent since: its whole coin does not come back, its 100 go to what waits instead.
+    await tok(tingu('balance', bal('c-5', '-0.95', '32')));
+    assert.deepEqual([await coins(), await cents()], [c0 - 2, 17]);
+    await tok(tingu('balance', bal('c-6', '-0.17', '33')));
+    assert.deepEqual([await coins(), await cents()], [c0 - 2, 0]);
+    await tok(tingu('reimburse', bal('c-5', '0.95', '32')));
+    assert.deepEqual([await coins(), await cents()], [c0 - 2, 95], 'toplam: 0,12 − 0,17');
+    // What waits would pass 99: its whole coin comes as a normal coin (ref …:k).
+    await tok(tingu('balance', bal('c-7', '-0.50', '34')));
+    await tok(tingu('balance', bal('c-8', '-0.60', '35')));
+    assert.deepEqual([await coins(), await cents()], [c0 - 3, 85]);
+    await tok(tingu('reimburse', bal('c-7', '0.50', '34')));
+    assert.deepEqual([await coins(), await cents()], [c0 - 2, 35]);
+    assert.equal((await q("SELECT count(*)::int AS n FROM ledger WHERE user_id = $1 AND ref = 'gp:tingu:c-7:iade:k' AND amount = 1", [u.user.id]))[0].n, 1);
+    // The game reads it all with two decimals; the app and everything else whole coins.
+    assert.equal((await tok(tingu('userinfo', { userId: num, gameId: '20004', token, extra: '' }))).balance, c0 - 1.65);
+    assert.deepEqual(await checkMoney(h.sql, { only: ['games', 'gamecents', 'lots', 'balance', 'chain'] }), []);
+  });
+
   test('kapalıyken yeni harcama yok, süren tur kapanır; süresi dolan açılışta da kazanç gelir', async () => {
     await tok(tingu('balance', bal('k-1', '-100', '20')));
     await setLive({ games_on: 0 });
@@ -791,6 +836,7 @@ describe('API oyunları: TingU', () => {
   test('hesap silinince oyuncu sayısı da gider; verilerimin kopyasında sayı var', async () => {
     const copy = await ok(call('GET', '/api/me/export', null, u.session));
     assert.deepEqual(copy.games.apiPlayerNumbers.map((x) => [x.provider, x.number]), [[T, num]]);
+    assert.equal(copy.account.balances.gameCents, 35, 'oyun kuruşu da kopyada');
     await ok(call('DELETE', '/api/me', null, u.session), 'hesap silme');
     assert.equal((await q('SELECT count(*)::int AS n FROM game_players WHERE user_id = $1', [u.user.id]))[0].n, 0);
     await tno(tingu('balance', bal('z-1', '10', '20')), 402, 'token_invalid');
