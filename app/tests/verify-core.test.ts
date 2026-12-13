@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { canStart, canWithdraw, parseCheck, parseConsent, parseVerifyState, statusText, verifyUrl, womanStrip, type VerifyState } from '@/lib/verify-core';
+import { GENDER_TEXT, kindDone, kindText, canStart, canWithdraw, parseCheck, parseConsent, parseVerifyState, statusText, verifyUrl, womanStrip, type VerifyState } from '@/lib/verify-core';
 
 const consent = { version: 'id-2026-11-26', title: 'Kimlik', lines: ['Bir', 'İki'], accept: 'Onaylıyorum' };
 const base = {
@@ -92,3 +92,22 @@ test('Ben şeridi: yalnız doğrulamamış kadın ve gün ayarlıyken; günden �
   assert.equal(womanStrip('Kadın', false, '2027-01-15', now), '15 Ocak 2027 tarihine kadar yüzünü doğrula, yoksa profilinde kadın görünmez.');
   assert.equal(womanStrip('Kadın', false, '2026-11-15', now), 'Profilinde kadın görünmüyor: yüzünü doğrula.');
 });
+
+// Cinsiyet doğrulaması (owners, 13 Dec 2026): the face card is the gender check while the server says so.
+{
+  const base = { on: { face: true }, kinds: ['face'], verified: false, womanNeeded: true };
+  test('Cinsiyet doğrulaması: sunucu cinsiyet kontrolü derse kart onun sözleriyle; doğrulanınca biter', () => {
+    const s = parseVerifyState({ ...base, genderCheck: true, genderVerified: false })!;
+    assert.equal(kindText('face', s), GENDER_TEXT);
+    assert.equal(kindDone('face', s), false);
+    const done = parseVerifyState({ ...base, genderCheck: true, genderVerified: true })!;
+    assert.equal(kindDone('face', done), true);
+    assert.equal(statusText('face', null, true, true), 'Cinsiyetin doğrulandı.');
+  });
+  test('Cinsiyet doğrulaması: eski sunucu: fotoğraf eşleşmesi ve rozet eskisi gibi', () => {
+    const s = parseVerifyState({ ...base, verified: true, womanNeeded: false })!;
+    assert.equal(s.genderCheck, false);
+    assert.notEqual(kindText('face', s), GENDER_TEXT);
+    assert.equal(kindDone('face', s), true);
+  });
+}

@@ -199,3 +199,20 @@ uçları çağırarak yapar. Çekim talebindeki ad uyuşması (`holderMatchesId`
 - e-Devlet yaş belirteci: kılavuz çıkınca.
 - Hemen Tanış (yabancıyla görüntülü) için rozet şartı ya da öne çıkarma: sahiplerin kararı.
 - Telefonda denenmeli: Didit sayfasının Android tarayıcıda kamerayı açması ve uygulamaya dönüş.
+
+## Cinsiyet doğrulaması (13 Aralık 2026)
+
+Sahipler: "Profil fotoğrafı ile eşleştirmeyi şu an istemiyoruz. Yayıncı olacak kişinin cinsiyetini doğrulamak
+istiyoruz; aynı yüzün tekrar yayıncı olmaması için de kullanıyoruz." Fotoğraf eşleştirmesi (mavi rozet) silinmedi,
+ileride "doğrulanmış profil" için kalıyor; hangisinin çalışacağını sunucudaki tek bir ayar seçer.
+
+- **Açmak için (sizin işiniz):** Didit konsolunda yalnız **Liveness** içeren yeni bir iş akışı açın (Face Match
+  yok). Liveness › **Duplicated face** eylemini **Decline**, **Possible duplicated face** eylemini **Review** yapın
+  (aynı yüz kontrolü). İş akışının kimliğini sunucudaki `.env` dosyasına `DIDIT_LIVENESS_WORKFLOW=` olarak girin ve
+  API'yi yeniden başlatın. Bu satır yokken her şey eskisi gibi (fotoğraf eşleştirmesi) çalışır.
+- **Nasıl çalışır:** Kişi canlı selfie çeker. Aynı yüz başka hesapta doğrulanmışsa reddedilir (ekip panelden yine
+  onaylayabilir), belki aynıysa ekibe düşer. Sonra selfiedeki cinsiyet yapay zekâyla okunur (0,10 USD) ve hesaptaki
+  cinsiyetle karşılaştırılır: tutarsa onay; tutmazsa ya da emin değilse ekibe düşer.
+- **Kadın simgesi:** Kadın hesabın simgesi yalnız doğrulanınca görünür (Canlı ayarlar › Kimlik doğrulama › kadın
+  doğrulama başlangıç günü; şu an 11 Ocak 2027). Erkek hesapların simgesi doğrulamadan bağımsız, eskisi gibi.
+- Mavi rozet bu modda verilmez; eskiden verilmiş rozetler kalır.
