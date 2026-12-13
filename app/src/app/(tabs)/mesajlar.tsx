@@ -35,6 +35,7 @@ import { loadPair } from '@/lib/live/one-on-one';
 import { Photo } from '@/components/photo';
 import { VisitorsSheet, useProfileVisitors } from '@/components/visitors-sheet';
 import { PeopleSearch } from '@/components/people-search';
+import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
 
 type Tab = 'messages' | 'friends' | 'calls';
 type Filter = 'all' | 'intimacy' | 'online' | 'today';
@@ -63,6 +64,8 @@ const NOBODY: ReadonlySet<string> = new Set();
 const POPULAR_ROOM = [...ROOMS].sort((a, b) => b.listeners - a.listeners)[0];
 
 export default function MessagesScreen() {
+  // The screen stays on while Mesajlar is in front (owners, 14 Dec 2026).
+  useKeepAwakeWhileFocused('mesajlar');
   const { conversations, blocked, following, recentRooms, markRead, myRoom, me, agencyId, agencyRole, chatPins, pinChat, deleteConversations } = useApp();
   // A woman who streams for an agency sees none of its screens (owners, 25 Nov 2026).
   const myAgency = useMyServerAgency(liveMode());
