@@ -787,7 +787,7 @@ export type DirectMessage = {
 /** An event sent in a message (Etkinlik Merkezi "Arkadaşına gönder"); older servers never send it. */
 export type SharedEvent = { id: number; title: string | null; startsAt: string | null };
 /** user.online / user.lastSeenAt: newer servers (Dec 2026), unchecked (lib/presence parses them). */
-export type ServerConversation = { user: UserCard & { online?: unknown; lastSeenAt?: unknown }; last: DirectMessage; unread: number };
+export type ServerConversation = { user: UserCard & { online?: unknown; lastSeenAt?: unknown }; last: DirectMessage; unread: number; /** Pinned on top of my list (Dec 2026 servers). */ pinnedAt?: string };
 export type ServerLock = { id: number; amount: number; channel: string; channelLabel: string; unlockAt: string; createdAt: string; from: { id: string; name: string } | null; gift: { id: string; count: number } | null };
 export type ServerEarnings = { diamonds: number; withdrawable: number; locked: number; lockDays: { store: number; jeton: number }; locks: ServerLock[] };
 
@@ -1175,7 +1175,12 @@ export const unsendDm = (id: number) => call<{ message: DirectMessage }>('POST',
 /** Opens a paid photo at the price its card showed: POST /api/messages/open (the coins become her diamonds). */
 export const openPaidPhoto = (id: number, price: number) => call<{ message: DirectMessage; coins: number }>('POST', '/api/messages/open', { id, price });
 export const dmThread = (peer: string) => call<{ messages: DirectMessage[] }>('GET', `/api/messages?with=${encodeURIComponent(peer)}`).then((r) => r.messages);
-export const conversations = () => call<{ conversations: ServerConversation[] }>('GET', '/api/conversations').then((r) => r.conversations);
+/** My chat list. Dec 2026 servers add `deletedUpTo` (a chat I deleted, on any phone: its lines up to that id) and `pinMax`. */
+export const conversations = () => call<{ conversations: ServerConversation[]; deletedUpTo?: Record<string, number>; pinMax?: number }>('GET', '/api/conversations');
+/** Sohbeti sabitle / kaldır (only my list). 409 pin_max past the limit. */
+export const pinConversation = (peer: string, pin: boolean) => call<{ pinned: boolean }>('POST', '/api/conversations/pin', { with: peer, pin });
+/** Sohbetleri sil, only from my list (1–200 at once); the other person keeps theirs. */
+export const deleteConversations = (peers: string[]) => call<{ deleted: number }>('POST', '/api/conversations/delete', { with: peers });
 export const markDmRead = (peer: string) => call<{ read: number }>('POST', '/api/messages/read', { with: peer });
 /**
  * A refusal the app made before sending (lib/contact-filter), for the moderators' count: the kind and the place,

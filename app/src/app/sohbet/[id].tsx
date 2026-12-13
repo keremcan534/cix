@@ -79,7 +79,7 @@ export default function ChatScreen() {
       icon: 'trash-outline',
       destructive: true,
       onPress: () =>
-        showAlert('Sohbet silinsin mi?', 'Mesajlar yalnızca bu telefondan silinir. Yeni bir mesaj gelirse sohbet yeniden açılır.', [
+        showAlert('Sohbet silinsin mi?', 'Yalnızca senin listenden silinir; karşı taraf görmeye devam eder. Yeni bir mesaj gelirse sohbet yeniden açılır.', [
           { text: 'Vazgeç', style: 'cancel' },
           {
             text: 'Sil',
