@@ -49,7 +49,8 @@ import { daysLeft, liveUntil } from '@/lib/live/vip-core';
 import { applyThread, markSent, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
 import { noticeMuted } from '@/lib/notify-prefs';
 import type { CallsFrom, DmFrom } from '@/data/privacy';
-import { ThemeScope, type Appearance, type Scheme } from '@/theme';
+import { ThemeScope, type Appearance, type Scheme, type Tone } from '@/theme';
+import { toneFor } from '@/lib/tone';
 
 const DEMO_SVIP_XP = SVIP_LEVELS[2].xp;
 /** Coins the server takes without a local spend (the answer's balance shows it): count them as today's spending. */
@@ -1526,7 +1527,9 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   return (
     <Ctx.Provider value={value}>
       <SettingsCtx.Provider value={settings}>
-        <AppTheme appearance={settings.appearance}>{children}</AppTheme>
+        <AppTheme appearance={settings.appearance} tone={toneFor(loggedIn, me.gender)}>
+          {children}
+        </AppTheme>
       </SettingsCtx.Provider>
     </Ctx.Provider>
   );
@@ -1537,9 +1540,10 @@ const APPEARANCES = ['system', 'light', 'dark'] as const;
 /**
  * The app's color scheme: the Görünüm setting, or the phone's when it is `system`. Native views (alerts, the
  * keyboard) follow the same choice. The status bar here is mounted after the root layout's, so it decides the
- * bar's style; rooms and calls, which stay dark, mount their own on top while they are open.
+ * bar's style; rooms and calls, which stay dark, mount their own on top while they are open. `tone`: the logo's blue
+ * for a man's own app, pink for everyone else (lib/tone).
  */
-function AppTheme({ appearance, children }: { appearance: Appearance; children: ReactNode }) {
+function AppTheme({ appearance, tone, children }: { appearance: Appearance; tone: Tone; children: ReactNode }) {
   const system = useColorScheme();
   const scheme: Scheme = appearance === 'system' ? (system === 'light' ? 'light' : 'dark') : appearance;
   useEffect(() => {
@@ -1547,7 +1551,7 @@ function AppTheme({ appearance, children }: { appearance: Appearance; children: 
     SystemAppearance.setColorScheme?.(appearance === 'system' ? 'auto' : appearance);
   }, [appearance]);
   return (
-    <ThemeScope scheme={scheme}>
+    <ThemeScope scheme={scheme} tone={tone}>
       {children}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </ThemeScope>

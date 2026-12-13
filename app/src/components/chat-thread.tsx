@@ -67,6 +67,7 @@ import { quoteOf } from '@/lib/dm-thread';
 import { uploadPhoto } from '@/lib/live/profile';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
+import { inTone } from '@/lib/tone';
 import { Photo } from '@/components/photo';
 import { MuteBanner, useStopped } from '@/components/sanction-screen';
 import { showSanction } from '@/lib/sanctions';
@@ -878,6 +879,7 @@ const inviteOf = (m: { text: string; gift?: unknown; image?: string }) => (m.gif
  */
 function InviteCard({ title, cover, seed, state, onJoin, theirs }: { title: string; cover: string; seed: string; state: 'open' | 'looking' | 'closed'; onJoin: () => void; theirs?: boolean }) {
   const styles = useStyles();
+  const { tone } = useTheme();
   const closed = state === 'closed';
   return (
     <Pressable onPress={onJoin} disabled={state !== 'open'} style={[styles.inviteCard, theirs && styles.roomCardTheirs]} accessibilityRole="button" accessibilityLabel={closed ? `${title} odası şu an kapalı` : `${title} odasına katıl`}>
@@ -891,7 +893,7 @@ function InviteCard({ title, cover, seed, state, onJoin, theirs }: { title: stri
         ) : closed ? (
           <Text style={[styles.roomJoin, theirs && styles.roomJoinTheirs]}>Oda kapalı</Text>
         ) : (
-          <LinearGradient colors={['#FF5FA2', '#C2306E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.joinBtn}>
+          <LinearGradient colors={[inTone(tone, '#FF5FA2'), inTone(tone, '#C2306E')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.joinBtn}>
             <Ionicons name="mic" size={13} color="#fff" />
             <Text style={styles.joinText}>Katıl</Text>
           </LinearGradient>
@@ -932,6 +934,7 @@ function useSecondsLeft(until: string) {
 /** A paid photo not opened yet: its price, the time left, and "Aç". Gone when the time runs out (the next sync drops it). */
 function LockedPhoto({ p, busy, onOpen }: { p: NonNullable<ChatMessage['paidPhoto']>; busy: boolean; onOpen: () => void }) {
   const styles = useStyles();
+  const { tone } = useTheme();
   const left = useSecondsLeft(p.until);
   const over = left <= 0;
   return (
@@ -942,7 +945,7 @@ function LockedPhoto({ p, busy, onOpen }: { p: NonNullable<ChatMessage['paidPhot
         <Text style={styles.lockedNote}>Süresi doldu</Text>
       ) : (
         <>
-          <LinearGradient colors={['#FF5FA2', '#C2306E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.lockedBtn}>
+          <LinearGradient colors={[inTone(tone, '#FF5FA2'), inTone(tone, '#C2306E')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.lockedBtn}>
             {busy ? <ActivityIndicator size="small" color="#fff" /> : <Icon3D name="coin" size={14} />}
             <Text style={styles.lockedBtnText}>Aç · {p.price} jeton</Text>
           </LinearGradient>

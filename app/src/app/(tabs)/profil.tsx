@@ -23,6 +23,7 @@ import { confirmLogout, showAlert } from '@/lib/alert';
 import { copyText } from '@/lib/clipboard';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
+import { inTone } from '@/lib/tone';
 import { Icon3D, type Icon3DName } from '@/components/Icon3D';
 import { openEvents } from '@/components/events/open';
 import { IS_DEMO } from '@/lib/build';
@@ -43,6 +44,8 @@ import { useVisitorsUnseen } from '@/lib/visitors-seen';
 import { GlyphIcon } from '@/components/UiIcon';
 
 const BEN_BG = require('../../../assets/bg/sahne-ben.jpg');
+/** The same picture in the logo's blue, for a man's own profile (lib/tone). */
+const BEN_BG_BLUE = require('../../../assets/bg/sahne-ben-mavi.jpg');
 /** How often the "Odam" line reads the room list while Ben stays in front (its "kişi içeride" count goes up and down). */
 const OWN_ROOM_EVERY_MS = 5 * 60_000;
 
@@ -69,7 +72,7 @@ const SUPPORT: Item[] = [
 export default function ProfileScreen() {
   const myFrame = useMyFrame();
   const { coins, isHost, following, blocked, me, logout, vipLevel, equipped, wealthLevel, charmLevel, agencyId, agencyRole, myRoom, svipLevel, nobleTier, inventory, vipDays } = useApp();
-  const { colors, semantic, dark } = useTheme();
+  const { colors, semantic, dark, tone } = useTheme();
   const styles = useStyles();
   const specialId = cosmeticById(equipped.specialId);
   const noble = nobleInfo(nobleTier);
@@ -168,7 +171,7 @@ export default function ProfileScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* The light theme's paper: a soft pink wash with a little light at the top (dark keeps its plain surface). */}
-      {!dark && <Image source={BEN_BG} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />}
+      {!dark && <Image source={tone === 'blue' ? BEN_BG_BLUE : BEN_BG} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />}
     <SafeAreaView style={{ flex: 1 }} edges={['top']}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32, gap: 12 }}>
         {/* Kadın yüz doğrulaması: a woman's account that hasn't verified, once the owners set the day. */}
@@ -252,7 +255,7 @@ export default function ProfileScreen() {
             <StatusCard
               title="VIP"
               sub={svipLevel ? `VIP ${svipLevel}` : 'Yok'}
-              colors={vipCardColors(svipLevel) ?? ['#D02E78', '#4A1630']}
+              colors={vipCardColors(svipLevel) ?? [inTone(tone, '#D02E78'), inTone(tone, '#4A1630')]}
               bg={svipLevel ? HERO_IMAGES[levelArtFor(svipLevel) ?? 1] : undefined}
               icon={<Image source={VIP_LEVEL_ART[levelArtFor(svipLevel) ?? 1].badge.source} style={[{ width: 36, height: 36 }, !svipLevel && { opacity: 0.6 }]} resizeMode="contain" accessibilityIgnoresInvertColors />}
               onPress={() => router.push({ pathname: '/vip', params: { tab: 'svip' } })}
@@ -279,7 +282,7 @@ export default function ProfileScreen() {
             lines, a short bar under each label, soft waves along the bottom and a heart in the middle. */}
         <View style={styles.benCard}>
           {/* Dark theme: the same card in the night's plum (owners, 12 Dec 2026: no light cards in the dark theme). */}
-          <LinearGradient colors={dark ? ['#34202B', '#2A1A22', '#241520'] : ['#FFF7FA', '#FDEEF4', '#FBE6EF']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={(dark ? ['#34202B', '#2A1A22', '#241520'] : ['#FFF7FA', '#FDEEF4', '#FBE6EF']).map((c) => inTone(tone, c)) as [string, string, string]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
           <View style={[styles.benWave, { left: -70, bottom: -62 }]} pointerEvents="none" />
           <View style={[styles.benWave, { right: -70, bottom: -66, opacity: 0.8 }]} pointerEvents="none" />
           <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
@@ -292,7 +295,7 @@ export default function ProfileScreen() {
           </View>
           <View style={styles.benHeartRow} pointerEvents="none">
             <View style={styles.benHeartLine} />
-            <Ionicons name="heart-outline" size={14} color={dark ? '#E58AB3' : '#B5497A'} />
+            <Ionicons name="heart-outline" size={14} color={inTone(tone, dark ? '#E58AB3' : '#B5497A')} />
             <View style={styles.benHeartLine} />
           </View>
         </View>

@@ -18,6 +18,7 @@ import { wealthCharmOf } from '@/data/profile';
 import { useGreet } from '@/components/use-greet';
 import { useApp } from '@/store';
 import { fonts, makeStyles, SCRIM, useTheme } from '@/theme';
+import { inTone } from '@/lib/tone';
 import { firstName, greetingFor } from '@/lib/greeting';
 import { RowSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { EmojiIcon, Icon3D } from '@/components/Icon3D';
@@ -80,7 +81,7 @@ export default function DiscoverScreen() {
   const serverPeople = useDiscoverPeople(list);
   const peopleState = useDiscoverState(list);
   const pool = live ? (serverPeople ?? []) : USERS;
-  const { colors, dark } = useTheme();
+  const { colors, dark, tone } = useTheme();
   const styles = useStyles();
   // Nearby discovery only with the user's opt-in; blocked users never show up (spec §8.3, PRIV-01).
   const needsOptIn = tab === 'Yakındakiler' && !settings.cityDiscovery;
@@ -127,7 +128,7 @@ export default function DiscoverScreen() {
             {/* A word for the person, by the time of day ("İyi günler, Ayşe"), on a pink glass bar with a waving hand (the
                 owners' design, 25 Nov 2026): a pale pill with a white rim, a light sweep on its right and a soft pink
                 shadow under it; the hand in its own pink circle, the name in deep plum, two glossy hearts. */}
-            <LinearGradient colors={dark ? ['#3B1F2E', '#321A27', '#2A1520'] : ['#FDF1F6', '#FBE4EE', '#F7D3E3']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.greetBar}>
+            <LinearGradient colors={(dark ? ['#3B1F2E', '#321A27', '#2A1520'] : ['#FDF1F6', '#FBE4EE', '#F7D3E3']).map((c) => inTone(tone, c)) as [string, string, string]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.greetBar}>
               <View style={styles.greetSweep} pointerEvents="none" />
               <View style={styles.greetHand}>
                 <EmojiIcon emoji="👋" size={22} />
@@ -382,7 +383,7 @@ const UserRow = memo(function UserRow({
   onToggleFollow: (id: string) => void;
 }) {
   const female = user.gender === 'Kadın';
-  const { colors, glass } = useTheme();
+  const { colors, glass, tone } = useTheme();
   const styles = useStyles();
   const sim = similarity(me, user);
   return (
@@ -435,7 +436,7 @@ const UserRow = memo(function UserRow({
               <Text style={styles.chatText}>Sohbet</Text>
             </View>
           ) : (
-            <LinearGradient colors={['#FF4A86', '#D8175E']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hiBtn}>
+            <LinearGradient colors={[inTone(tone, '#FF4A86'), inTone(tone, '#D8175E')]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hiBtn}>
               <Ionicons name="hand-left" size={15} color="#fff" />
               <Text style={styles.hiText}>Selam</Text>
             </LinearGradient>
@@ -454,9 +455,10 @@ const UserRow = memo(function UserRow({
 function PromoCard() {
   const room = roomById(DISCOVER_PROMO.roomId);
   const styles = useStyles();
+  const { tone } = useTheme();
   return (
     <Pressable style={styles.promoWrap} onPress={() => router.push(`/oda/${room.id}`)}>
-      <LinearGradient colors={['rgba(255,101,118,0.22)', 'rgba(255,95,162,0.22)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.promo}>
+      <LinearGradient colors={['rgba(255,101,118,0.22)', inTone(tone, 'rgba(255,95,162,0.22)')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.promo}>
         <View style={styles.promoTop}>
           <Photo uri={room.cover} kind="cover" seed={room.id} style={styles.promoCover} />
           <View style={{ flex: 1, gap: 4 }}>

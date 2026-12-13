@@ -7,6 +7,9 @@
 // are dark in both modes: the live room, games, calls and the match layer (see ThemeScope).
 import { createContext, createElement, useContext, type ReactNode } from 'react';
 import { StyleSheet, type ViewStyle } from 'react-native';
+import { toBlue, toBlueDeep, type Tone } from '@/lib/tone';
+
+export type { Tone } from '@/lib/tone';
 
 export type Scheme = 'dark' | 'light';
 /** The choice in Ayarlar › Görünüm; `system` follows the phone. */
@@ -16,6 +19,8 @@ type Pair = readonly [string, string];
 
 export type Theme = {
   scheme: Scheme;
+  /** The brand tone of my own app: pink, or the logo's blue when my profile says Erkek (lib/tone). */
+  tone: Tone;
   dark: boolean;
   colors: {
     bg: string;
@@ -182,6 +187,7 @@ const GLASS_DARK: Glass = {
 const DARK: Theme = {
   glass: GLASS_DARK,
   scheme: 'dark',
+  tone: 'pink',
   dark: true,
   colors: {
     bg: '#160E12',
@@ -250,6 +256,7 @@ const DARK: Theme = {
 const LIGHT: Theme = {
   glass: GLASS_LIGHT,
   scheme: 'light',
+  tone: 'pink',
   dark: false,
   colors: {
     bg: '#FBF4F7',
@@ -319,6 +326,17 @@ const LIGHT: Theme = {
 
 export const themes: Record<Scheme, Theme> = { dark: DARK, light: LIGHT };
 
+/** A scheme in the logo's blue: every pink of it at the same luminance, so every contrast stays (lib/tone). */
+function inBlue(t: Theme): Theme {
+  return { ...toBlueDeep(t), tone: 'blue', ink: (a: number) => toBlue(t.ink(a)) };
+}
+
+/** Both schemes in both tones. Women, no gender and signed out: pink, exactly as before. Erkek: blue. */
+export const tonedThemes: Record<Tone, Record<Scheme, Theme>> = {
+  pink: themes,
+  blue: { dark: inBlue(DARK), light: inBlue(LIGHT) },
+};
+
 /** Dark-scheme tokens for surfaces that stay dark in both modes (room, games, calls). Screens use useTheme(). */
 export const colors = DARK.colors;
 export const semantic = DARK.semantic;
@@ -340,9 +358,13 @@ export function useTheme(): Theme {
   return useContext(ThemeCtx);
 }
 
-/** Pins a subtree to one scheme (the store provides the app's; rooms, games and calls pin `dark`). */
-export function ThemeScope({ scheme, children }: { scheme: Scheme; children: ReactNode }) {
-  return createElement(ThemeCtx.Provider, { value: themes[scheme] }, children);
+/**
+ * Pins a subtree to one scheme (the store provides the app's; rooms, games and calls pin `dark`). The tone is the
+ * one around it unless given: the store sets mine, and a pinned room keeps it.
+ */
+export function ThemeScope({ scheme, tone, children }: { scheme: Scheme; tone?: Tone; children: ReactNode }) {
+  const around = useContext(ThemeCtx).tone;
+  return createElement(ThemeCtx.Provider, { value: tonedThemes[tone ?? around][scheme] }, children);
 }
 
 type Styles = Parameters<typeof StyleSheet.create>[0];
@@ -353,9 +375,14 @@ type Styles = Parameters<typeof StyleSheet.create>[0];
  * lookup and a render never creates styles.
  */
 export function makeStyles<S extends Styles>(build: (t: Theme) => S & Styles): () => Readonly<S> {
-  const sheets = { dark: StyleSheet.create(build(DARK)), light: StyleSheet.create(build(LIGHT)) };
+  const sheets = {
+    pink: { dark: StyleSheet.create(build(DARK)), light: StyleSheet.create(build(LIGHT)) },
+    // A pink written straight into a style (a card's rose rim, a pale pink tile) turns blue with the theme's own.
+    blue: { dark: StyleSheet.create(toBlueDeep(build(tonedThemes.blue.dark))), light: StyleSheet.create(toBlueDeep(build(tonedThemes.blue.light))) },
+  };
   return function useStyles() {
-    return sheets[useTheme().scheme];
+    const t = useTheme();
+    return sheets[t.tone][t.scheme];
   };
 }
 

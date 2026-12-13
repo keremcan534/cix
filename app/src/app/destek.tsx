@@ -21,6 +21,7 @@ import { SUPPORT_EMAIL, supportRequestMail } from '@/lib/support-mail';
 import { TICKET_MAX_PHOTOS, aiNote, ticketProblem, ticketSummary, type TicketReply, type TicketView } from '@/lib/support-tickets';
 import { useApp, type Ticket } from '@/store';
 import { makeStyles, useTheme, type Theme } from '@/theme';
+import { inTone } from '@/lib/tone';
 
 const statusColor = ({ colors, semantic }: Theme, status: Ticket['status']): string =>
   ({ Açık: colors.gold, Yanıtlandı: semantic.diamondText, Çözüldü: colors.green, 'Yeniden açıldı': colors.primaryText })[status];
@@ -43,7 +44,7 @@ export default function SupportScreen() {
   // tab=talepler: Taleplerim (a staff reply's notice links here).
   const { kategori, tab: tabParam } = useLocalSearchParams<{ kategori?: string; tab?: string }>();
   const { tickets: demoTickets, createTicket } = useApp();
-  const { colors, gradientDeep } = useTheme();
+  const { colors, gradientDeep, tone } = useTheme();
   const styles = useStyles();
   const initial = TICKET_CATEGORIES.includes(kategori as TicketCategory) ? (kategori as TicketCategory) : 'Teknik';
   const [tab, setTab] = useState<View_>(kategori ? 'new' : tabParam === 'talepler' ? 'list' : 'home');
@@ -178,7 +179,7 @@ export default function SupportScreen() {
               </Card>
 
               {/* The same place Mesajlar › Çevrim içi hizmet opens: a ticket the support team answers here. */}
-              <ServiceRow icon="headset" tint={['#FF5FA2', '#D02E78']} title="Çevrimiçi müşteri hizmetleri" sub="Manuel servis süresi 9:00 - 19:00" onPress={() => openNew(category)} />
+              <ServiceRow icon="headset" tint={[inTone(tone, '#FF5FA2'), inTone(tone, '#D02E78')]} title="Çevrimiçi müşteri hizmetleri" sub="Manuel servis süresi 9:00 - 19:00" onPress={() => openNew(category)} />
               <ServiceRow icon="create" tint={['#3B82F6', '#C2306E']} title="Geri bildirim" onPress={() => openNew('Teknik', true)} />
               <ServiceRow icon="chatbubbles" tint={['#38BDF8', '#3B82F6']} title="Sorun Takibi" sub={ticketSummary(tickets)} onPress={() => setTab('list')} />
               <ServiceRow icon="mail" tint={['#5B7BA6', '#34507A']} title="Resmi e-posta" sub={SUPPORT_EMAIL} onPress={() => openSupportMail({ subject: 'Similar Club destek' })} />

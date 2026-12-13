@@ -17,6 +17,7 @@ import { tapHaptic } from '@/lib/haptics';
 import { getSession } from '@/lib/room-session';
 import { VOICE_MAX_MS, VOICE_MIN_MS, recordingLeft, voiceBars, voiceClock, type VoiceIntro } from '@/lib/voice-intro-core';
 import { makeStyles, SCRIM, useTheme } from '@/theme';
+import { inTone } from '@/lib/tone';
 
 /** A voice in mono at 64 kbit/s: 15 seconds are about 120 KB (the server takes up to 1 MB), in an AAC .m4a. */
 const PRESET: RecordingOptions = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000 };
@@ -63,11 +64,12 @@ export function useVoicePlayer(voice: VoiceIntro) {
 /** A clip's play button, its bars as it plays and its clock. */
 function Player({ voice }: { voice: VoiceIntro }) {
   const s = useS();
+  const { tone } = useTheme();
   const { playing, buffering, played, left, toggle } = useVoicePlayer(voice);
   return (
     <View style={s.player}>
       <Pressable onPress={toggle} style={s.play} hitSlop={6} accessibilityRole="button" accessibilityLabel={playing ? 'Ses tanıtımını durdur' : 'Ses tanıtımını dinle'}>
-        <LinearGradient colors={['#FF5FA2', '#D8175E']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[inTone(tone, '#FF5FA2'), inTone(tone, '#D8175E')]} style={StyleSheet.absoluteFill} />
         {buffering ? <ActivityIndicator color="#fff" /> : <Ionicons name={playing ? 'pause' : 'play'} size={22} color="#fff" style={!playing && { marginLeft: 3 }} />}
       </Pressable>
       <Bars seed={voice.url} played={played} />
@@ -104,6 +106,7 @@ export function VoiceRecorderSheet({
 
 function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro | null; onClose: () => void; save: (uri: string, ms: number) => Promise<void>; remove: () => Promise<void> }) {
   const s = useS();
+  const { tone } = useTheme();
   const insets = useSafeAreaInsets();
   const recorder = useAudioRecorder(PRESET);
   const [phase, setPhase] = useState<Phase>({ at: 'idle' });
@@ -229,7 +232,7 @@ function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro 
         ) : (
           <View style={s.recArea}>
             <Pressable onPress={recording ? () => void stop() : () => void start()} style={[s.mic, recording && s.micOn]} accessibilityRole="button" accessibilityLabel={recording ? 'Kaydı bitir' : 'Kaydı başlat'}>
-              <LinearGradient colors={recording ? ['#FF3B6B', '#C0103F'] : ['#FF5FA2', '#D8175E']} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={recording ? ['#FF3B6B', '#C0103F'] : [inTone(tone, '#FF5FA2'), inTone(tone, '#D8175E')]} style={StyleSheet.absoluteFill} />
               <Ionicons name={recording ? 'stop' : 'mic'} size={38} color="#fff" />
             </Pressable>
             <Text style={[s.timer, recording && { color: '#C0103F' }]}>
