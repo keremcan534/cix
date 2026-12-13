@@ -147,7 +147,7 @@ export const teamRoutes = {
     const b = await readJson(req);
     if (!KINDS.includes(b.kind)) throw new HttpError(400, 'Geçersiz duyuru türü');
     const title = text(b.title, 2, 80, 'Başlık');
-    const body = text(b.body ?? '', 0, 1000, 'Metin');
+    const body = text(b.body ?? '', 0, 4000, 'Metin');
     const imageUrl = photoOf(b.imageUrl);
     if (imageUrl) await verifyUpload(imageUrl, 'notice');
     const link = b.link === undefined || b.link === null || b.link === '' ? null : typeof b.link === 'string' && LINK.test(b.link) ? b.link : null;
