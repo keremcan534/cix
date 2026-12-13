@@ -705,7 +705,7 @@ export async function contactStrike(uid, skipped = false) {
        ), cut AS (
          SELECT greatest(now() - make_interval(mins => $3), coalesce((SELECT max(ended) FROM stops), '-infinity')) AS t
        )
-       SELECT u.role,
+       SELECT u.role, (SELECT t FROM cut) AS since,
               (SELECT max(id) FROM user_sanctions WHERE user_id = $1 AND reason_code = $2 AND source = 'auto') AS last_id,
               (SELECT count(*) FROM contact_refusals f WHERE f.user_id = $1 AND f.created_at > (SELECT t FROM cut))
                 + (SELECT count(*) FROM unnest($4::timestamptz[]) x WHERE x > (SELECT t FROM cut)) AS n
@@ -720,6 +720,8 @@ export async function contactStrike(uid, skipped = false) {
   // Already unable to write (this rule's mute or a moderator's): nothing to add, nothing to warn about.
   if ((await liveMutes(uid)).some((s) => STOPS.dm(s) && STOPS.room_text(s, null))) return {};
   if (left > 0) return { strikesLeft: left, muteMinutes: AUTO_MUTE_MINUTES };
+  // The lines that brought it, for staff (the panel's Kanıtlar); never in the way of the mute itself.
+  const evidence = await refusalEvidence(uid, r.since).catch((e) => (console.error('contact evidence', e.message), []));
   const [s] = await applySanction(
     { id: null, role: 'system' },
     {
@@ -731,6 +733,7 @@ export async function contactStrike(uid, skipped = false) {
       source: 'auto',
       // The answer (muted, until) doesn't wait for LiveKit: the open voice connections lose chat right after.
       effectLater: true,
+      evidence,
       note: `${AUTO_MUTE_WINDOW === 60 ? '1 saatte' : `${AUTO_MUTE_WINDOW} dakikada`} ${n} kez iletişim bilgisi yazmaya çalıştı`,
       // Refusals at the same moment make one mute: the lock waits for the other's transaction, whose mute is newer than `last_id`.
       guard: async (c) => {
@@ -741,6 +744,47 @@ export async function contactStrike(uid, skipped = false) {
     },
   );
   return s ? { muted: true, until: s.expires_at, muteMinutes: AUTO_MUTE_MINUTES, sanction: sanctionView(s), serverNow: new Date().toISOString() } : {};
+}
+
+// What staff read about a refusal copied onto an automatic mute (refusalEvidence).
+const REFUSAL_KIND = { phone: 'Telefon numarası', iban: 'IBAN', payment: 'Ödeme hesabı', email: 'E-posta', link: 'Bağlantı', handle: 'Kullanıcı adı', social: 'Sosyal medya' };
+const REFUSAL_PLACE = { dm: 'Özel mesaj', 'room.chat': 'Oda sohbeti', 'signin.name': 'Girişteki ad' };
+const PLACE_PART = {
+  dm: 'Özel mesaj', room: 'Oda', profile: 'Profil', moment: 'An', tayfa: 'Aile', agency: 'Ajans', group: 'Grup', signin: 'Giriş',
+  chat: 'sohbet', title: 'adı', announcement: 'duyuru', welcome: 'karşılama', poll: 'anket', event: 'etkinlik', question: 'soru', mute: 'susturma gerekçesi',
+  bio: 'hakkında', name: 'ad', city: 'şehir', username: 'kullanıcı adı', post: 'paylaşım', comment: 'yorum', region: 'bölge', transfer: 'devir gerekçesi',
+  task: 'görev', join: 'başvuru', note: 'not', request: 'istek', invite: 'davet', reason: 'gerekçe',
+};
+/** A refusal's place as staff read it: 'room.chat' → 'Oda sohbeti', 'dm.sequence' → 'Özel mesaj (parça parça)'. */
+export function refusalPlaceLabel(place) {
+  const seq = place.endsWith('.sequence');
+  const base = seq ? place.slice(0, -'.sequence'.length) : place;
+  const label = REFUSAL_PLACE[base] ?? base.split('.').map((p) => PLACE_PART[p] ?? p).join(' › ');
+  return seq ? `${label} (parça parça)` : label;
+}
+const evidenceTime = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/** Written in place of the text for a refusal counted before 251_refusal_text.sql (or by an app that doesn't send it). */
+export const NO_REFUSAL_TEXT = '(metin saklanmadı: bu kayıt metin saklanmaya başlamadan önce ya da eski uygulamadan geldi)';
+/**
+ * The refusals an automatic mute is given for (contactStrike): those counted after `since`, the newest
+ * EVIDENCE_MAX, oldest first, each one evidence line of kind 'message': "İletişim filtresi · when · where
+ * (· Oda <owner's ID>) · kind", then the refused text. Refusals the per-minute cap left unwritten have no row.
+ */
+const EVIDENCE_MAX = 20;
+async function refusalEvidence(uid, since) {
+  const r = await db.query(
+    `SELECT f.created_at, f.category, f.place, f.excerpt, o.public_no AS room_no
+       FROM contact_refusals f LEFT JOIN rooms rm ON rm.id = f.room_id LEFT JOIN users o ON o.id = rm.owner
+      WHERE f.user_id = $1 AND f.created_at > $2 ORDER BY f.id DESC LIMIT $3`,
+    [uid, since, EVIDENCE_MAX],
+  );
+  return r.rows.reverse().map((x) => ({
+    kind: 'message',
+    content: [
+      ['İletişim filtresi', evidenceTime.format(x.created_at), refusalPlaceLabel(x.place), ...(x.room_no ? [`Oda ${x.room_no}`] : []), REFUSAL_KIND[x.category] ?? x.category].join(' · '),
+      x.excerpt ?? NO_REFUSAL_TEXT,
+    ].join('\n'),
+  }));
 }
 
 // --- Input -----------------------------------------------------------------------------------------------------

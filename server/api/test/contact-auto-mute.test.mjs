@@ -5,7 +5,8 @@
 // count: once it is over or lifted (this rule's mute or staff's), the count starts from zero with the same
 // warnings; staff are never muted; refusals at the same moment make one mute; refusals over the per-minute write
 // cap count too; only the system gives the reason; a slow LiveKit doesn't hide the mute from the answer; and the
-// refused text is stored nowhere. A fake LiveKit records the chat permission an open voice connection is given.
+// refused text is kept only with the count and the mute's evidence (contact-refusal-evidence.test.mjs), never in
+// messages, notes, audit details or the log. A fake LiveKit records the chat permission an open voice connection is given.
 // Time passing is simulated by moving rows into the past in the database.
 //   POSTGRES_PASSWORD=… node --test test/contact-auto-mute.test.mjs
 import { after, describe, test } from 'node:test';
@@ -320,18 +321,23 @@ describe('iletişim filtresi: otomatik susturma', () => {
     ]);
   });
 
-  test('reddedilen metin hiçbir yerde saklanmaz', async () => {
+  test('reddedilen metin yalnız sayaçta ve susturmanın kanıtında', async () => {
     // The refused texts themselves: a bare '0532' also turns up inside random ids that audit details carry.
     const hits = await q(
       `SELECT 'messages' AS t FROM messages WHERE body LIKE '%0532%' OR body LIKE '%@gmail%'
        UNION ALL SELECT 'sanctions' FROM user_sanctions WHERE internal_note ~ '0532|@|insta' OR reason_description ~ '0532|@|insta'
        UNION ALL SELECT 'audit' FROM sanction_audit_logs WHERE detail::text ~ '0532 ?123|ayse@gmail|insta: ?ayse'
-       UNION ALL SELECT 'evidence' FROM moderation_evidence WHERE content ~ '0532 ?123|ayse@gmail|insta: ?ayse'
        UNION ALL SELECT 'users' FROM users WHERE bio ~ '0532' OR city ~ 'insta'`,
     );
     assert.deepEqual(hits, []);
+    // Evidence only on the automatic mutes, never on anything else.
+    const ev = await q(
+      `SELECT DISTINCT s.reason_code, s.source FROM moderation_evidence e JOIN user_sanctions s ON s.id = e.sanction_id
+        WHERE e.content ~ '0532 ?123|ayse@gmail|insta: ?ayse'`,
+    );
+    assert.deepEqual(ev, [{ reason_code: 'contact_sharing', source: 'auto' }]);
     const cols = (await q("SELECT column_name FROM information_schema.columns WHERE table_name = 'contact_refusals' ORDER BY ordinal_position")).map((r) => r.column_name);
-    assert.deepEqual(cols, ['id', 'user_id', 'category', 'place', 'created_at']);
+    assert.deepEqual(cols, ['id', 'user_id', 'category', 'place', 'created_at', 'excerpt', 'room_id']);
     assert.ok(!h.logs.some((l) => l.includes('0532') || l.includes('ayse@gmail')), 'sunucu çıktısında yok');
   });
 });

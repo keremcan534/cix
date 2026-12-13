@@ -61,7 +61,15 @@ retten hemen sonra sayar (`sanctions.mjs` `contactStrike`, `core.mjs` `countRefu
   `AUTO_MUTE_MINUTES` dakikalık (varsayılan 60) genel yazılı susturma verir, DM dahil (`mute_global_text`,
   `include_dm`). Gerekçe `contact_sharing` (`migrations/018_contact_auto_mute.sql`): kişi "Otomatik: iletişim
   bilgisi paylaşma denemesi" görür; yönetim panelinde kaynak "Otomatik (iletişim filtresi)", veren "Otomatik
-  sistem", iç not "1 saatte 5 kez iletişim bilgisi yazmaya çalıştı". Yazılmak istenen metin hiçbir yerde saklanmaz.
+  sistem", iç not "1 saatte 5 kez iletişim bilgisi yazmaya çalıştı".
+- **Cezaya sebep olan satırlar** (sahipler, 13 Aralık 2026; `migrations/251_refusal_text.sql`): her ret yazılmak
+  istenen metnin ilk 500 karakteriyle ve oda sohbetinde odayla birlikte saklanır (satırla birlikte 180 gün; hesap
+  silinince gider). Susturma oluşurken o sayımdaki retler (en çok 20) susturmanın kanıtına `message` türünde birer
+  satır olarak eklenir: `İletişim filtresi · 13.12.2026 19:22:05 · Oda sohbeti · Oda <sahibin ID'si> · Sosyal
+  medya`, alt satırda metin. Yönetim paneli bunları Yaptırımlar › Kanıt › Gör penceresinde gösterir (kanıtı
+  görebilen yetki: `sanction.view`); kişinin kendisi görmez. Bu değişiklikten önceki retler ve metni göndermeyen
+  eski uygulamaların bildirdiği oda sohbeti retleri "(metin saklanmadı …)" diye görünür. Metin sunucu çıktısına,
+  iç nota ya da denetim kaydına yazılmaz.
 - Bu gerekçeyi yalnızca sistem verir: yönetim panelinin gerekçe listesinde yoktur; yetkilinin elle verdiği
   yaptırım, ceza kademesi ayarı ve oda sahibinin ya da oda yöneticisinin susturması bu gerekçeyle reddedilir
   (`400`). Böylece "Otomatik: …" yazısı yalnızca gerçekten otomatik verilen susturmada görünür.
@@ -126,7 +134,7 @@ silerek aşılabilir. Play Integrity / App Attest henüz bağlı değildir.
 - Ajans açıklaması kaydet düğmesi olmadığı için alandan çıkınca denetlenir; aynı metinle alana girip çıkmak yeni
   ret saymaz (`fieldRefusal`), metin değişince yeniden sayılır.
 - Oda sohbeti sunucudan geçmez (LiveKit veri kanalı): oradaki ret yalnızca uygulamada yapılır ve sunucuya
-  uygulamanın kendi bildirimiyle (`POST /api/contact/refusals`) sayılır. Filtreyi ya da bildirimi atlayan
+  uygulamanın kendi bildirimiyle (`POST /api/contact/refusals`, Aralık 2026'dan beri metin ve oda ile) sayılır. Filtreyi ya da bildirimi atlayan
   değiştirilmiş bir uygulama oda sohbetine iletişim bilgisi yazabilir ve bu yüzden sayılmaz, susturulmaz. Susturma
   başladıktan sonra ise oda sohbeti sunucuda kapanır (LiveKit veri izni). Sunucunun kendi denetlediği yerler
   (DM, profil, oda adı ve duyurusu, ajans, Jeton Noktası notu) bu sınırın dışındadır.

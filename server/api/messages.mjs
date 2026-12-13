@@ -177,7 +177,8 @@ async function assertNoSplitNumber(me, to, body, ref) {
   );
   const verdict = checkSequence(r.rows.map((m) => m.body).reverse(), body);
   if (verdict.ok) return;
-  throw contactError(verdict.category, 'text', await countRefusal(me.id, verdict.category, 'dm.sequence'));
+  const said = [...r.rows.map((m) => m.body).reverse(), body].join('\n');
+  throw contactError(verdict.category, 'text', await countRefusal(me.id, verdict.category, 'dm.sequence', { text: said }));
 }
 
 /**

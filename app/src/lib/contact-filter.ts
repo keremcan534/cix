@@ -5,7 +5,8 @@
 //
 // A text that carries a phone number, an IBAN / bank account / card number, a payment app or crypto wallet, an
 // e-mail address, a link, an @handle or a social media name is refused, never masked: the screen keeps the text
-// in its input and shows CONTACT_MESSAGE. Where it was refused is counted (onContactRefusal); the text never is.
+// in its input and shows CONTACT_MESSAGE. Each refusal is counted with where and what was refused
+// (onContactRefusal): staff read the lines that brought an automatic mute (owners, 13 Dec 2026).
 //
 // The text is normalised first: NFKC (full-width, styled and circled letters and digits), invisible and
 // combining characters removed, Cyrillic/Greek/small-capital look-alikes read as Latin, other scripts' digits
@@ -1097,7 +1098,17 @@ export function checkSequence(previous: readonly string[], current: string, rule
  * Where a refusal happened, named like the server's places (core.mjs assertClean): 'dm', 'profile.name',
  * 'room.title', 'room.chat', 'moment.post', 'group.aile' …
  */
-export type ContactRefusal = { category: ContactCategory; place: string; at: number };
+export type ContactRefusal = {
+  category: ContactCategory;
+  place: string;
+  at: number;
+  /** The refused text (a number typed in parts: the parts, one a line); the server keeps its first 500 characters. */
+  text: string;
+  /** In a room's chat, the room's id (thread 'room:<id>'). */
+  room?: string;
+};
+/** The room a chat thread is ('room:<id>'), for the refusal's count. */
+const roomOf = (thread: string) => (thread.startsWith('room:') && thread.length > 5 ? { room: thread.slice(5) } : {});
 const refusalListeners = new Set<(r: ContactRefusal) => void>();
 /** A new refusal: the server's word on the last one no longer applies, its answer to this one comes next. */
 const announce = (note: ContactRefusal) => {
@@ -1106,8 +1117,8 @@ const announce = (note: ContactRefusal) => {
 };
 
 /**
- * Hears every refusal the app makes on its own (category, place and time; never the text), e.g. to send the
- * count to the moderators. Returns the unsubscribe.
+ * Hears every refusal the app makes on its own (category, place, time, the refused text and the room), to send
+ * the count to the moderators. Returns the unsubscribe.
  */
 export function onContactRefusal(listener: (r: ContactRefusal) => void) {
   refusalListeners.add(listener);
@@ -1125,7 +1136,7 @@ export function contactRefusal(texts: string | readonly (string | null | undefin
     if (!t) continue;
     const r = checkText(t);
     if (r.ok) continue;
-    announce({ category: r.category, place, at: Date.now() });
+    announce({ category: r.category, place, at: Date.now(), text: t });
     return CONTACT_MESSAGE;
   }
   return null;
@@ -1169,17 +1180,18 @@ export function messageRefusal(thread: string, text: string, place: string, now 
     // A Coins Bank account: a phone number passes, and so does one typed over several messages.
     const r = checkText(text, active, { allowPhone: true });
     if (r.ok) return null;
-    announce({ category: r.category, place, at: now });
+    announce({ category: r.category, place, at: now, text, ...roomOf(thread) });
     return CONTACT_MESSAGE;
   }
-  const own = contactRefusal(text, place);
-  if (own) return own;
-  const r = checkSequence(
-    lately(thread, now).map((m) => m.text),
-    text,
-  );
+  const own = checkText(text);
+  if (!own.ok) {
+    announce({ category: own.category, place, at: now, text, ...roomOf(thread) });
+    return CONTACT_MESSAGE;
+  }
+  const before = lately(thread, now).map((m) => m.text);
+  const r = checkSequence(before, text);
   if (r.ok) return null;
-  announce({ category: r.category, place: `${place}.sequence`, at: now });
+  announce({ category: r.category, place: `${place}.sequence`, at: now, text: [...before, text].join('\n'), ...roomOf(thread) });
   return CONTACT_MESSAGE;
 }
 

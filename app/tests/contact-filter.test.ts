@@ -176,7 +176,7 @@ describe('İletişim filtresi: uygulama ve sunucu aynı', () => {
 });
 
 describe('İletişim filtresi: ekranların kullandığı yardımcılar', () => {
-  test('contactRefusal: engelde dostça mesaj, temizde null; yalnızca tür, yer ve zaman sayılır', () => {
+  test('contactRefusal: engelde dostça mesaj, temizde null; tür, yer, zaman ve reddedilen metin sayılır', () => {
     const heard: unknown[] = [];
     const off = onContactRefusal((r) => heard.push(r));
     try {
@@ -188,9 +188,10 @@ describe('İletişim filtresi: ekranların kullandığı yardımcılar', () => {
     }
     assert.equal(heard.length, 2);
     const [first, second] = heard as Record<string, unknown>[];
-    assert.deepEqual(Object.keys(first).sort(), ['at', 'category', 'place']);
+    assert.deepEqual(Object.keys(first).sort(), ['at', 'category', 'place', 'text']);
     assert.deepEqual([first.category, first.place, second.category, second.place], ['social', 'profile.bio', 'phone', 'room.chat']);
-    assert.ok(!JSON.stringify(heard).includes('insta') && !JSON.stringify(heard).includes('0532'), 'the refused text is never kept');
+    // The refused one of the texts, for the automatic mute's evidence (owners, 13 Dec 2026).
+    assert.deepEqual([first.text, second.text], ['instadan yaz', '0532 123 45 67']);
     contactRefusal('instadan yaz', 'dm');
     assert.equal(heard.length, 2, 'unsubscribed');
   });
@@ -211,7 +212,10 @@ describe('İletişim filtresi: ekranların kullandığı yardımcılar', () => {
       assert.equal(type('b', '45', t0 + 2000), null, 'another chat has its own memory');
       assert.equal(type('a', '45', t0 + 3000), null);
       assert.equal(type('a', '67', t0 + 4000), CONTACT_MESSAGE);
-      assert.deepEqual(heard.at(-1), { category: 'phone', place: 'group.test.sequence', at: t0 + 4000 });
+      assert.deepEqual(heard.at(-1), { category: 'phone', place: 'group.test.sequence', at: t0 + 4000, text: '0532\n123\n45\n67' });
+      // A room's chat: the room goes with it.
+      assert.equal(messageRefusal('room:11111111-2222-4333-8444-555555555555', 'insta: ayse', 'room.chat', t0), CONTACT_MESSAGE);
+      assert.deepEqual(heard.at(-1), { category: 'social', place: 'room.chat', at: t0, text: 'insta: ayse', room: '11111111-2222-4333-8444-555555555555' });
       // The window has passed: the earlier parts are forgotten.
       const later = t0 + (DEFAULT_RULES.sequence.windowSeconds + 1) * 1000;
       assert.equal(type('c', '0532', t0), null);

@@ -709,7 +709,7 @@ export async function exportOf(c, uid) {
       at: x.created_at,
       decidedAt: x.decided_at,
     })),
-    contactFilterRefusals: many('SELECT category, place, created_at FROM contact_refusals WHERE user_id = $1 ORDER BY id', (x) => ({ category: x.category, place: x.place, at: x.created_at })),
+    contactFilterRefusals: many('SELECT category, place, excerpt, created_at FROM contact_refusals WHERE user_id = $1 ORDER BY id', (x) => ({ category: x.category, place: x.place, text: x.excerpt, at: x.created_at })),
   };
 
   const notices = many('SELECT kind, title, body, link, created_at, removed_at FROM team_notices WHERE target = $1 ORDER BY id', (x) => ({
