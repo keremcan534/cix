@@ -28,6 +28,13 @@ export type VerifyState = {
   womanNeeded: boolean;
   /** The day the woman check becomes needed ('YYYY-MM-DD'), or null. */
   womanVerifyFrom: string | null;
+  /**
+   * Cinsiyet doğrulaması (owners, 13 Dec 2026): the face check is a live selfie whose gender is compared with the
+   * account's, nothing matched with the profile photo and no badge (an older server: false, the photo match).
+   */
+  genderCheck: boolean;
+  /** Under genderCheck: my gender is verified. */
+  genderVerified: boolean;
 };
 
 export const VERIFY_KINDS: VerifyKind[] = ['id', 'face'];
@@ -88,6 +95,8 @@ export function parseVerifyState(v: unknown): VerifyState | null {
     womanVerified: o.womanVerified === true,
     womanNeeded: o.womanNeeded === true,
     womanVerifyFrom: dayOf(o.womanVerifyFrom),
+    genderCheck: o.genderCheck === true,
+    genderVerified: o.genderVerified === true,
   };
 }
 
@@ -113,9 +122,20 @@ export const KIND_TEXT: Record<VerifyKind, { title: string; why: string; done: s
   },
 };
 
+/** The face card's words while it is the gender check. */
+export const GENDER_TEXT = {
+  title: 'Cinsiyet doğrulaması',
+  why: 'Kısa bir canlı selfie çekersin; yüzünden cinsiyetin doğrulanır. Profil fotoğrafınla karşılaştırılmaz.',
+  done: 'Cinsiyetin doğrulandı.',
+};
+/** The card's words for `kind` as the server runs it now. */
+export const kindText = (kind: VerifyKind, s: Pick<VerifyState, 'genderCheck'>) => (kind === 'face' && s.genderCheck ? GENDER_TEXT : KIND_TEXT[kind]);
+/** Whether `kind` is done for me: the ID check; the gender check; or the photo match (a woman's showing a woman). */
+export const kindDone = (kind: VerifyKind, s: VerifyState) => (kind === 'id' ? s.idVerified : s.genderCheck ? s.genderVerified : s.verified && !s.womanNeeded);
+
 /** What the card says about my latest check of `kind` (null: none yet). */
-export function statusText(kind: VerifyKind, c: VerifyCheck | null, verifiedNow: boolean): string | null {
-  if (verifiedNow) return KIND_TEXT[kind].done;
+export function statusText(kind: VerifyKind, c: VerifyCheck | null, verifiedNow: boolean, genderCheck = false): string | null {
+  if (verifiedNow) return kindText(kind, { genderCheck }).done;
   if (!c) return null;
   switch (c.status) {
     case 'pending':
@@ -132,13 +152,13 @@ export function statusText(kind: VerifyKind, c: VerifyCheck | null, verifiedNow:
       return 'Önceki doğrulama yarıda kaldı. Yeniden başlatabilirsin.';
     case 'approved':
       // An approved face check for an older photo: the badge dropped with the new one.
+      if (kind === 'face' && genderCheck) return 'Doğrulaman tamamlandı; sonuç birkaç dakika içinde burada görünür.';
       return kind === 'face' ? 'Profil fotoğrafını değiştirdin; rozet için yeni fotoğrafla tekrar doğrula.' : KIND_TEXT.id.done;
   }
 }
 
 /** Whether the card offers to (re)start: not while it waits for staff, not once it is done. */
-export const canStart = (kind: VerifyKind, s: VerifyState) =>
-  s.on[kind] && !(kind === 'id' ? s.idVerified : s.verified && !s.womanNeeded) && s[kind]?.status !== 'review';
+export const canStart = (kind: VerifyKind, s: VerifyState) => s.on[kind] && !kindDone(kind, s) && s[kind]?.status !== 'review';
 /** Why the face check matters to a woman's account (Kadın yüz doğrulaması). */
 export const WOMAN_WHY_TEXT = 'Kadın hesaplarda profilinde kadın görünmen ve yayıncılık, para çekme, Hemen Tanış için gerekir.';
 /** Whether there is anything to withdraw consent for (a check of that kind exists). */

@@ -9,7 +9,7 @@ import { Button, Card, Header, VerifiedBadge } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
 import { openVerifyPage, startVerify, useVerifyState, withdrawVerify } from '@/lib/live/verify';
-import { KIND_TEXT, WOMAN_WHY_TEXT, canStart, canWithdraw, statusText, type VerifyKind } from '@/lib/verify-core';
+import { WOMAN_WHY_TEXT, canStart, canWithdraw, kindDone, kindText, statusText, type VerifyKind } from '@/lib/verify-core';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -64,7 +64,9 @@ export default function VerifyScreen() {
       'Rızanı geri al',
       kind === 'id'
         ? 'Kimlik doğrulaman ve sağlayıcıdaki kopyası silinir. Para çekmek için kimlik şartı varsa yeniden doğrulaman gerekir.'
-        : 'Yüz doğrulaman ve sağlayıcıdaki kopyası silinir; mavi rozetin kalkar.',
+        : state?.genderCheck
+          ? 'Cinsiyet doğrulaman ve sağlayıcıdaki kopyası silinir. Kadın hesaplarda profilindeki kadın simgesi kalkar.'
+          : 'Yüz doğrulaman ve sağlayıcıdaki kopyası silinir; mavi rozetin kalkar.',
       [
         { text: 'Vazgeç', style: 'cancel' },
         {
@@ -115,20 +117,21 @@ export default function VerifyScreen() {
         )}
         {state &&
           state.kinds.map((kind) => {
-            const done = kind === 'id' ? state.idVerified : state.verified && !state.womanNeeded;
+            const done = kindDone(kind, state);
             const consent = state.consent[kind];
-            const text = statusText(kind, state[kind], done);
+            const text = statusText(kind, state[kind], done, state.genderCheck);
+            const words = kindText(kind, state);
             return (
               <Card key={kind} style={{ gap: 10 }}>
                 <View style={styles.row}>
-                  {kind === 'face' && done ? (
+                  {kind === 'face' && done && !state.genderCheck ? (
                     <VerifiedBadge size={22} />
                   ) : (
                     <Ionicons name={done ? 'checkmark-circle' : kind === 'id' ? 'card-outline' : 'happy-outline'} size={22} color={done ? colors.green : semantic.tonalText} />
                   )}
-                  <Text style={styles.title}>{KIND_TEXT[kind].title}</Text>
+                  <Text style={styles.title}>{words.title}</Text>
                 </View>
-                <Text style={styles.dim}>{KIND_TEXT[kind].why}</Text>
+                <Text style={styles.dim}>{words.why}</Text>
                 {kind === 'face' && (state.womanNeeded || state.womanVerified) && (
                   <Text style={state.womanVerified ? styles.dim : styles.note}>{state.womanVerified ? 'Kadın hesabın doğrulandı.' : WOMAN_WHY_TEXT}</Text>
                 )}

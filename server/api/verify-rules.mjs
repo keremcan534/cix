@@ -54,6 +54,21 @@ export const CONSENT = {
   },
 };
 
+/** The face check's consent while it is the gender check (genderMode): no profile photo, no badge. */
+export const GENDER_CONSENT = {
+  version: 'face-gender-2026-12-13',
+  title: 'Cinsiyet doğrulaması: aydınlatma ve açık rıza',
+  lines: [
+    'Ne yapılır: Kısa bir canlı selfie çekersin. Gerçek ve canlı bir kişi olduğun kontrol edilir, yüzünden cinsiyetin yapay zekâyla tahmin edilir ve hesabındaki cinsiyetle karşılaştırılır. Profil fotoğrafınla karşılaştırma yapılmaz.',
+    'Tahmin emin olamazsa ya da uyuşmazsa ekibimiz bakıp karar verir; tahmin tek başına seni reddetmez. Aynı yüzün başka bir hesapta doğrulanıp doğrulanmadığına da bakılır.',
+    'Neden: Yayıncı ve kadın hesapların gerçekten söyledikleri cinsiyette olmasını ve bir kişinin tek hesabı olmasını sağlamak; sahte profilleri ve dolandırıcılığı önlemek.',
+    'Kim işler: Veri sorumlusu SIMILARCLUB LTD (Birleşik Krallık). Doğrulamayı bizim adımıza Didit yapar; verin Avrupa Birliği’nde (İrlanda) işlenir, yani Türkiye dışına aktarılır.',
+    'Ne saklanır: Bizde yalnız sonuç ve cinsiyet tahmininin sonucu kalır. Selfie ve yüz verisi bizde tutulmaz; sağlayıcıdaki kopya karardan 30 gün sonra silinir.',
+    'Kadın hesaplar için: Bu doğrulamayı yapmazsan profilinde kadın simgesi görünmez ve kadın hesap özellikleri (yayıncılık, para çekme, Hemen Tanış) kapalı kalır. Uygulamanın geri kalanını kullanmaya devam edersin. Rızanı istediğin an bu ekrandan geri alırsın; sonuç ve sağlayıcıdaki kopya silinir.',
+  ],
+  accept: 'Okudum. Yüz verimin bu amaçla işlenmesine ve yurt dışına aktarılmasına açık rıza veriyorum.',
+};
+
 /** Why a check went to staff (identity_checks.reasons), as the panel shows it. */
 export const REASON_LABEL = {
   under_18: 'Kimliğe göre 18 yaşından küçük',
@@ -64,7 +79,7 @@ export const REASON_LABEL = {
   duplicate_document: 'Aynı kimlik başka bir hesapta kullanılmış',
   duplicate_face: 'Aynı yüz başka bir doğrulamada görülmüş',
   provider_review: 'Sağlayıcı inceliyor',
-  gender_unsure: 'Yapay zekâ kadın diyemedi',
+  gender_unsure: 'Yapay zekâ hesaptaki cinsiyeti doğrulayamadı',
   staff_only: 'Ekip kararı gerekli',
   possible_duplicate_face: 'Aynı yüz olabilir',
   staff_reset: 'Yönetim sıfırladı',
@@ -74,7 +89,27 @@ export const STATUS_LABEL = { pending: 'Bekliyor', approved: 'Onaylandı', revie
 /** Whether the provider is set up for `kind` (.env): without its keys that check is off and nothing requires it. */
 export function providerReady(e, kind = 'id') {
   if (!e.DIDIT_API_KEY || !e.DIDIT_WEBHOOK_SECRET) return false;
-  return kind === 'face' ? !!e.DIDIT_FACE_WORKFLOW : !!e.DIDIT_KYC_WORKFLOW;
+  return kind === 'face' ? !!e.DIDIT_FACE_WORKFLOW || !!e.DIDIT_LIVENESS_WORKFLOW : !!e.DIDIT_KYC_WORKFLOW;
+}
+
+/**
+ * Cinsiyet doğrulaması (owners, 13 Dec 2026: "profil fotoğrafı ile eşleştirmeyi şu an istemiyoruz; yayıncı olacak
+ * kişinin cinsiyetini doğrulamak istiyoruz"). With DIDIT_LIVENESS_WORKFLOW set (a Didit workflow with liveness only)
+ * the face check is a live selfie whose gender is read and compared with the account's; nothing is matched with the
+ * profile photo and no blue badge comes of it. Without it the face check is the photo match as before (kept for a
+ * "doğrulanmış profil" later, owners).
+ */
+export const genderMode = (e) => !!e.DIDIT_LIVENESS_WORKFLOW;
+
+/** The account's gender as the estimate's word ('female' / 'male'), null when it hasn't said one. */
+export const wantedGender = (g) => (g === 'Kadın' ? 'female' : g === 'Erkek' ? 'male' : null);
+
+/** The live selfie in a Didit decision (its liveness check's reference image; an address Didit itself sent), or null. */
+export function selfieOf(d) {
+  const lc = d?.liveness_checks ?? d?.liveness;
+  const l = Array.isArray(lc) ? lc[0] : lc;
+  const u = l?.reference_image;
+  return typeof u === 'string' && /^https?:\/\//.test(u) ? u : null;
 }
 
 /** Our status for the provider's session status (Didit: Approved, Declined, In Review, Expired, Abandoned, …). */
