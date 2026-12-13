@@ -104,12 +104,12 @@ export const genderMode = (e) => !!e.DIDIT_LIVENESS_WORKFLOW;
 /** The account's gender as the estimate's word ('female' / 'male'), null when it hasn't said one. */
 export const wantedGender = (g) => (g === 'Kadın' ? 'female' : g === 'Erkek' ? 'male' : null);
 
-/** The live selfie in a Didit decision (its liveness check's reference image), or null. */
+/** The live selfie in a Didit decision (its liveness check's reference image; an address Didit itself sent), or null. */
 export function selfieOf(d) {
   const lc = d?.liveness_checks ?? d?.liveness;
   const l = Array.isArray(lc) ? lc[0] : lc;
   const u = l?.reference_image;
-  return typeof u === 'string' && /^https:\/\//.test(u) ? u : null;
+  return typeof u === 'string' && /^https?:\/\//.test(u) ? u : null;
 }
 
 /** Our status for the provider's session status (Didit: Approved, Declined, In Review, Expired, Abandoned, …). */
