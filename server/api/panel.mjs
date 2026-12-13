@@ -91,6 +91,10 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/task-rewards',
   'POST /api/admin/task-rewards',
   'POST /api/admin/task-rewards/delete',
+  // Ajans rol hediyeleri (role-gifts.mjs): items for good in the bags of agency owners, teams and assistants.
+  'GET /api/admin/role-gifts',
+  'POST /api/admin/role-gifts',
+  'POST /api/admin/role-gifts/delete',
   // Mağaza (shop-items.mjs): frames and entry effects, the app's own and the admins' (uploads shopframe, giftvideo,
   // giftsource).
   'GET /api/admin/shop',

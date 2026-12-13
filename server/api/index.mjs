@@ -91,6 +91,7 @@ import { liveRoutes } from './live.mjs';
 import { economyRoutes, grantInTx } from './economy.mjs';
 import { levelRewardRoutes } from './level-rewards.mjs';
 import { taskRewardRoutes } from './task-rewards.mjs';
+import { roleGiftRoutes, startRoleGifts, stopRoleGifts } from './role-gifts.mjs';
 import { familyRoutes } from './families.mjs';
 import { familyMoreRoutes } from './family-more.mjs';
 import { familyManageRoutes } from './family-manage.mjs';
@@ -387,6 +388,7 @@ const routes = {
   ...economyRoutes,
   ...levelRewardRoutes,
   ...taskRewardRoutes,
+  ...roleGiftRoutes,
   ...withdrawRoutes,
   ...financeGuardRoutes,
   ...streamerPenaltyRoutes,
@@ -695,6 +697,7 @@ function shutdown(signal) {
   stopFineDebts();
   stopPrivacyPerks();
   stopLevelDecay();
+  stopRoleGifts();
   stopGuardSweep();
   stopServerLoad();
   stopShopItems();
@@ -777,6 +780,8 @@ registerReadiness('RANK_EXCLUSIVE_GIFT_CATALOG', () => hasRankGifts(true));
 // Gizlilik as a VIP / Rütbe right: a lapsed right puts its setting back (privacy.mjs).
 startPrivacyPerks();
 startLevelDecay();
+// Ajans rol hediyeleri: agency owners', teams' and assistants' items squared with their roles (role-gifts.mjs).
+startRoleGifts();
 // Yayıncı haftalık bonusu: closes the week that ended every Monday 00:00 (host-bonus.mjs).
 startHostBonus();
 // VIP aylık değerlendirme: every account's month judged on the 1st 00:00 (vip-month.mjs).

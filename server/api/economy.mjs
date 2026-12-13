@@ -325,7 +325,9 @@ export async function economyOf(uid, q = db) {
       .filter(Boolean)
       .map(({ sku, kind, name, price, days, minVip }) => ({ sku, kind, name, price, days, minVip })),
     // source and origin: where it came from, for Çantam (an older app reads sku, kind and until only).
-    items: [...st.items.values()].map((x) => ({ sku: x.sku, kind: x.kind, until: iso(x.until), source: x.source, ...(x.origin ? { origin: x.origin } : {}) })),
+    // A role's item (role-gifts.mjs) reads as a staff gift with the role's name ("Yetkili hediyesi · Ajans sahibi"): every
+    // app knows that source, so none needs an update to show it.
+    items: [...st.items.values()].map((x) => ({ sku: x.sku, kind: x.kind, until: iso(x.until), source: x.source === 'role' ? 'admin' : x.source, ...(x.origin ? { origin: x.origin } : {}) })),
     equipped: wornOf(u.equipped, (slot, sku) => st.items.get(sku)?.kind === slot),
     noble: st.noble && { tier: st.noble.tier, until: iso(st.noble.until) },
     // Their Rütbe runs, but staff suspended its rights (rank-privileges.mjs); an older app doesn't read it.

@@ -94,6 +94,27 @@ Panelde **Seviye ve VIP › Seviye ve görev ödülleri** › **Görev** sekmesi
   eşyayı hep kullanır, bırakınca biter. Süresiz eşya bir kez verilir.
 - Aynı gün ikinci kez alınmaz. Kaldırılan ödül bundan sonra verilmez; verilmiş olanlar kalır.
 
+## Ajans rol hediyeleri
+
+Panelde **Seviye ve VIP › Seviye ve görev ödülleri** › **Ajans rolleri** sekmesi (yetki: `app.levels`; sunucuda
+`role-gifts.mjs`, göç `253_role_gifts.sql`). Sahipler 13 Aralık 2026'da istedi.
+
+- Üç rol var: **Ajans sahibi** (onaylı ya da askıdaki ajansın sahibi), **Ajans ekibi** (ajansın Ekip sekmesindekiler),
+  **Ajans asistanı** (asistanlığı kabul etmiş olanlar; bekleyen teklif saymaz).
+- Bir role eşya bağlanınca o roldeki herkesin Çantam'ına **süresiz ve ücretsiz** düşer (mağazada süreli olsa da);
+  role sonradan gelen de birkaç saniye içinde kendiliğinden alır. Bildirim gelir: "Ajans sahibi olduğun için … hediye
+  edildi!". Çantam'da "Yetkili hediyesi · Ajans sahibi" yazar (her APK bu kaynağı tanır; güncelleme gerekmez).
+- Aynı eşya iki kez verilmez: iki rolü aynı eşyayı veren kişi bir tane alır; eşyaya başka yoldan süresiz sahip olan
+  (yetkili hediyesi gibi) almaz, rolü bitince de onunki alınmaz.
+- **Rol bitince** (ajans kapanır ya da reddedilir, sahibi değişir, ekipten çıkarılır, asistanlık biter) o rolün verdiği
+  eşya çantadan çıkar ve takılıysa çıkarılır; kişinin başka bir rolü aynı eşyayı veriyorsa kalır. Ajans askıya alınınca
+  eşya kalır. Role yeniden gelen yeniden alır.
+- Kural kaldırılınca o rolde olanların çantasından da çıkar.
+- Nasıl çalışır: rol tablolarındaki her değişiklik (hangi yoldan olursa olsun) veritabanı tetikleyicisiyle kişiyi
+  `role_gift_queue`'ya koyar; sunucu 5 saniyede bir sıradakilerin çantasını rolleriyle eşitler (`ROLE_GIFT_SWEEP_MS`).
+- İlk kurallar göçle geldi: AjansSahibi1 ve AjansSahibi2 ajans sahiplerine, Asistan ekip ve asistanlara (yalnız bu
+  üç eşya canlıdaki adlarıyla varsa). Göç o an roldeki herkesi sıraya koyar; sunucu açılınca dağıtılır.
+
 ## Eski APK'lar
 
 - Eski uygulamada Çantam ekranı yok; Mağaza'sında Binek sekmesi durur, "Mağaza" adıyla.
@@ -111,4 +132,7 @@ Panelde **Seviye ve VIP › Seviye ve görev ödülleri** › **Görev** sekmesi
   `entitlements`'ta `event:<etkinlik>` kimliğiyle.
 - `task_rewards` (görev ödülleri; silinen satır kalır). Verilen eşya `entitlements`'ta `task:<günün kimliği>:<ödül>`
   kimliğiyle.
-- Göç: `085_bag_rewards.sql`, `086_event_rewards.sql`, `087_task_rewards.sql`.
+- `role_gifts` (ajans rol hediyeleri; silinen satır kalır) ve `role_gift_queue` (çantası eşitlenecek kişiler, saniyeler
+  içinde boşalır). Verilen eşya `entitlements`'ta `source = 'role'`, `role:<eşya>:<kaçıncı>` kimliğiyle; geri alınan
+  `revoked_why = 'rol bitti'`.
+- Göç: `085_bag_rewards.sql`, `086_event_rewards.sql`, `087_task_rewards.sql`, `253_role_gifts.sql`.
