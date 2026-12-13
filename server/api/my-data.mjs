@@ -107,6 +107,11 @@ export async function exportOf(c, uid) {
     `${PLAN_PER_CALL} SELECT u.id, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.follower WHERE f.followee = $1 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('u.id')} ORDER BY f.created_at`,
     (x) => ({ ...person(x.id, x.name), since: x.created_at }),
   );
+  // Mesajlar: sohbetler I pinned or deleted from my list (dm_prefs).
+  const chatPrefs = many(
+    'SELECT u.id, u.name, p.pinned_at, p.cleared_upto FROM dm_prefs p JOIN users u ON u.id = p.peer WHERE p.user_id = $1 ORDER BY p.pinned_at DESC NULLS LAST',
+    (x) => ({ with: person(x.id, x.name), pinnedAt: x.pinned_at ?? null, deletedUpTo: num(x.cleared_upto) || null }),
+  );
   const blocked = many('SELECT u.id, u.name, b.created_at FROM blocks b JOIN users u ON u.id = b.blocked WHERE b.blocker = $1 ORDER BY b.created_at', (x) => ({
     ...person(x.id, x.name),
     since: x.created_at,
@@ -791,6 +796,7 @@ export async function exportOf(c, uid) {
     follows: { following, followers },
     blocked,
     messages,
+    chatPrefs,
     moments,
     gifts,
     backpack,

@@ -31,7 +31,7 @@ import { giftById, liveCatalog } from '@/lib/live/catalog-live';
 import { SHOP_LIST_KINDS } from '@/lib/shop-live-core';
 import { livePack } from '@/lib/live/emoji-live';
 import type { ServerEarnings, ServerUser } from '@/lib/api';
-import { block as serverBlock, follow } from '@/lib/api';
+import { block as serverBlock, deleteConversations as serverDeleteChats, follow, pinConversation } from '@/lib/api';
 import { bindWallet, forgetLiveAccount, liveEquip, liveMode, liveShopBuy, liveSpend, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
 import { refreshRank } from '@/lib/live/rank';
 import { refreshBagFresh } from '@/lib/live/bag';
@@ -44,6 +44,7 @@ import { offMessage } from '@/lib/remote-config';
 import { charmLevelFor, nobleChanged, nobleTiersOf, svipLevelFor, wealthLevelFor } from '@/lib/levels-live-core';
 import { currentLevels, useLevels } from '@/lib/live/levels-live';
 import { forgetSeen, hideDms, markLiveRead } from '@/lib/live/messages';
+import { dropDeleted, dropKeys, sameRecord } from '@/lib/chat-prefs';
 import { noteSpent, serverLimitBlock } from '@/lib/live/spend-limit';
 import { daysLeft, liveUntil } from '@/lib/live/vip-core';
 import { applyThread, markSent, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
@@ -332,8 +333,16 @@ type AppState = {
   importDms: (userId: string, dms: readonly ServerDm[], sync: ThreadSync, unread: number | null) => void;
   /** Deletes a message on this phone only (a live chat's server copy stays; a sync doesn't bring it back). */
   deleteMessage: (userId: string, messageId: string) => void;
-  /** Deletes a whole chat on this phone only; a new message starts it again. */
+  /** Deletes a whole chat from my list (live: on the server too, so every phone of mine); a new message starts it again. */
   deleteConversation: (userId: string) => void;
+  /** Deletes several chats from my list at once (Mesajlar › Seç). Live: the server first; nothing goes if it refuses. */
+  deleteConversations: (userIds: readonly string[]) => Promise<void>;
+  /** Pinned chats (user id → when), on top of Mesajlar. Live: the server's (at most 5). */
+  chatPins: Record<string, string>;
+  /** Sabitle / sabitlemeyi kaldır. Live: the server first (it refuses past its limit). */
+  pinChat: (userId: string, on: boolean) => Promise<void>;
+  /** Live mode (lib/live/messages): my pins and deleted chats as the server has them. */
+  takeChatPrefs: (pins: Record<string, string>, deletedUpTo: Record<string, number>) => void;
   /** Live mode, after signing in: the server's follow and block lists replace the ones on this phone. */
   takeServerSocial: (lists: { following?: string[]; blocked?: string[] }) => void;
   /** Last "invite all followers" per room id (ms); managers can send it once every 24 hours. */
@@ -686,6 +695,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     return liveMode() ? saved.filter((c) => isServerId(c.userId)) : saved;
   });
   const [followerInvites, setFollowerInvites] = useState<Record<string, number>>(s.followerInvites ?? {});
+  const [chatPins, setChatPins] = useState<Record<string, string>>({});
   const [starter, setStarter] = useState(() => withDefaults({ claimed: false, hidden: false }, s.starter));
   const [safetyLog, setSafetyLog] = useState<SafetyLog[]>(s.safetyLog ?? []);
   const logSafety = (action: SafetyLog['action'], targetId?: string, detail?: string) =>
@@ -1478,7 +1488,30 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     deleteConversation: (userId) => {
       const c = conversations.find((x) => x.userId === userId);
       if (c) void hideDms(userId, c.messages.map((m) => m.sid));
+      const peer = liveMode() ? toServer(userId) : null;
+      if (peer) void serverDeleteChats([peer]).catch(() => {});
       setConversations((prev) => prev.filter((x) => x.userId !== userId));
+      setChatPins((p) => dropKeys(p, [userId]));
+    },
+    deleteConversations: async (userIds) => {
+      if (liveMode()) {
+        const peers = userIds.map((id) => toServer(id)).filter((x): x is string => !!x);
+        for (let i = 0; i < peers.length; i += 200) await serverDeleteChats(peers.slice(i, i + 200));
+      }
+      const gone = new Set(userIds);
+      for (const c of conversations) if (gone.has(c.userId)) void hideDms(c.userId, c.messages.map((m) => m.sid));
+      setConversations((prev) => prev.filter((x) => !gone.has(x.userId)));
+      setChatPins((p) => dropKeys(p, userIds));
+    },
+    chatPins,
+    pinChat: async (userId, on) => {
+      const peer = liveMode() ? toServer(userId) : null;
+      if (peer) await pinConversation(peer, on);
+      setChatPins((p) => (on ? { ...p, [userId]: p[userId] ?? new Date().toISOString() } : dropKeys(p, [userId])));
+    },
+    takeChatPrefs: (pins, deletedUpTo) => {
+      setChatPins((p) => (sameRecord(p, pins) ? p : pins));
+      setConversations((prev) => dropDeleted(prev, deletedUpTo));
     },
     takeServerSocial: ({ following: f, blocked: b }) => {
       if (f) setFollowing(new Set(f));
@@ -1579,3 +1612,4 @@ export function useSettings() {
   if (!ctx) throw new Error('useSettings must be used inside AppProvider');
   return ctx;
 }
+

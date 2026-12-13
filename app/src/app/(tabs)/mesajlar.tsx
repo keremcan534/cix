@@ -63,7 +63,7 @@ const NOBODY: ReadonlySet<string> = new Set();
 const POPULAR_ROOM = [...ROOMS].sort((a, b) => b.listeners - a.listeners)[0];
 
 export default function MessagesScreen() {
-  const { conversations, blocked, following, recentRooms, markRead, myRoom, me, agencyId, agencyRole } = useApp();
+  const { conversations, blocked, following, recentRooms, markRead, myRoom, me, agencyId, agencyRole, chatPins, pinChat, deleteConversations } = useApp();
   // A woman who streams for an agency sees none of its screens (owners, 25 Nov 2026).
   const myAgency = useMyServerAgency(liveMode());
   const agencyHidden = agencyScreensHidden(me.gender, liveMode() ? myAgency?.role : agencyId && agencyRole !== 'owner' && agencyRole !== 'assistant' ? 'member' : null);
@@ -86,6 +86,10 @@ export default function MessagesScreen() {
   }, [params.tab, navigation]);
   const [filter, setFilter] = useState<Filter>('all');
   const [menuOpen, setMenuOpen] = useState(false);
+  // Sabitle / Seç / Sil on a long press of a chat (owners, 13 Dec 2026), and the chats ticked in Seç (null: not choosing).
+  const [rowMenu, setRowMenu] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [busy, setBusy] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [visitorsOpen, setVisitorsOpen] = useState(false);
   const [visitorsSeen, setVisitorsSeen] = useState(false);
@@ -121,6 +125,9 @@ export default function MessagesScreen() {
   if (filter === 'intimacy') convs = [...visibleConvs].sort((a, b) => heartWith(b.userId).points - heartWith(a.userId).points);
   else if (filter === 'online') convs = visibleConvs.filter((c) => userById(c.userId).online);
   else if (filter === 'today') convs = visibleConvs.filter((c) => lastOf(c) && isTodayTime(lastOf(c)));
+  // Pinned chats on top (the newest pin first); the Yakınlık order stays as it is.
+  if (filter !== 'intimacy' && Object.keys(chatPins).length)
+    convs = [...convs].sort((a, b) => (chatPins[b.userId] ?? '').localeCompare(chatPins[a.userId] ?? ''));
   const totalUnread = visibleConvs.reduce((n, c) => n + c.unread, 0);
 
   // Friends: people I follow who follow me back (online first; one-way follows are the Ben tab's two lists). Who
@@ -168,7 +175,45 @@ export default function MessagesScreen() {
     unread.forEach((c) => markRead(c.userId));
   };
 
+  const togglePin = (userId: string) => {
+    const on = !chatPins[userId];
+    pinChat(userId, on).catch((e) => showAlert(on ? 'Sabitlenemedi' : 'Sabitleme kaldırılamadı', message(e)));
+  };
+  const askDelete = (ids: readonly string[]) => {
+    if (!ids.length) return;
+    const many = ids.length > 1;
+    showAlert(many ? `${ids.length} sohbet silinsin mi?` : 'Sohbet silinsin mi?', 'Yalnızca senin listenden silinir; karşı taraf görmeye devam eder. Yeni bir mesaj gelirse sohbet yeniden açılır.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: () => {
+          setBusy(true);
+          deleteConversations(ids)
+            .then(() => setPicked(null))
+            .catch((e) => showAlert('Silinemedi', message(e)))
+            .finally(() => setBusy(false));
+        },
+      },
+    ]);
+  };
+  const toggleTick = (userId: string) =>
+    setPicked((p) => {
+      const next = new Set(p ?? []);
+      if (next.has(userId)) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+  const rowOptions: SheetOption[] = rowMenu
+    ? [
+        { label: chatPins[rowMenu] ? 'Sabitlemeyi kaldır' : 'Sohbeti sabitle', icon: chatPins[rowMenu] ? 'pin-outline' : 'pin', onPress: () => togglePin(rowMenu) },
+        { label: 'Seç', icon: 'checkmark-circle-outline', onPress: () => setPicked(new Set([rowMenu])) },
+        { label: 'Sohbeti sil', icon: 'trash-outline', destructive: true, onPress: () => askDelete([rowMenu]) },
+      ]
+    : [];
+
   const menuOptions: SheetOption[] = [
+    ...(tab === 'messages' && visibleConvs.length > 0 ? [{ label: 'Sohbetleri seç', onPress: () => setPicked(new Set<string>()) }] : []),
     { label: 'Tümünü okundu yap', onPress: markAllRead },
     ...(tab === 'calls' && calls.length > 0
       ? [
@@ -263,6 +308,22 @@ export default function MessagesScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       {/* Dimmer than other scenes: this list is mostly small grey text. */}
       <Backdrop scene={SCENES.messages} strength={0.5} />
+      {picked && tab === 'messages' ? (
+        // Seç: tick chats, then Sil deletes them from my list (owners, 13 Dec 2026).
+        <View style={styles.topBar}>
+          <Pressable onPress={() => setPicked(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Seçmeyi bitir">
+            <Text style={styles.pickAction}>Vazgeç</Text>
+          </Pressable>
+          <Text style={styles.pickCount}>{picked.size ? `${picked.size} seçili` : 'Sohbet seç'}</Text>
+          <Pressable
+            onPress={() => setPicked(picked.size === convs.length ? new Set() : new Set(convs.map((c) => c.userId)))}
+            hitSlop={10}
+            accessibilityRole="button"
+          >
+            <Text style={styles.pickAction}>{picked.size === convs.length && convs.length > 0 ? 'Seçimi kaldır' : 'Tümünü seç'}</Text>
+          </Pressable>
+        </View>
+      ) : (
       <View style={styles.topBar}>
         {/* The tabs scroll when they don't fit (a narrow phone, large text): the search and the menu always stay on screen. */}
         <ScrollView
@@ -275,7 +336,7 @@ export default function MessagesScreen() {
           onContentSizeChange={() => (tab === 'messages' ? tabStrip.current?.scrollTo({ x: 0 }) : tabStrip.current?.scrollToEnd())}
         >
           {TABS.map((t) => (
-            <TabButton key={t.key} label={t.label} active={tab === t.key} badge={t.key === 'messages' ? totalUnread : 0} onPress={() => setTab(t.key)} />
+            <TabButton key={t.key} label={t.label} active={tab === t.key} badge={t.key === 'messages' ? totalUnread : 0} onPress={() => (setTab(t.key), setPicked(null))} />
           ))}
         </ScrollView>
         <View style={styles.topIcons}>
@@ -287,14 +348,15 @@ export default function MessagesScreen() {
           </Pressable>
         </View>
       </View>
+      )}
 
       {tab === 'messages' && (
         <FlatList
           data={convs}
-          extraData={presence}
           keyExtractor={(c) => c.id}
-          ListHeaderComponent={messagesHeader}
-          contentContainerStyle={{ paddingBottom: 24 }}
+          extraData={[presence, picked, chatPins]}
+          ListHeaderComponent={picked ? undefined : messagesHeader}
+          contentContainerStyle={{ paddingBottom: picked ? 96 : 24 }}
           ListEmptyComponent={
             filter === 'all' ? (
               // The Ana Sayfa tab (/kesfet) lists people to greet.
@@ -307,8 +369,31 @@ export default function MessagesScreen() {
               <Text style={styles.empty}>{filter === 'online' ? 'Şu an çevrimiçi sohbet yok.' : filter === 'today' ? 'Bugün mesajlaşmadın.' : 'Henüz sohbet yok.'}</Text>
             )
           }
-          renderItem={({ item }) => <ConversationRow conv={item} heart={filter === 'intimacy' ? heartWith(item.userId) : null} />}
+          renderItem={({ item }) => (
+            <ConversationRow
+              conv={item}
+              heart={filter === 'intimacy' ? heartWith(item.userId) : null}
+              pinned={!!chatPins[item.userId]}
+              ticked={picked ? picked.has(item.userId) : null}
+              onTick={() => toggleTick(item.userId)}
+              onLongPress={() => (picked ? toggleTick(item.userId) : setRowMenu(item.userId))}
+            />
+          )}
         />
+      )}
+      {picked && tab === 'messages' && (
+        <View style={styles.pickBar}>
+          <Pressable
+            onPress={() => askDelete([...picked])}
+            disabled={!picked.size || busy}
+            style={[styles.pickDelete, (!picked.size || busy) && { opacity: 0.45 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`${picked.size} sohbeti sil`}
+          >
+            <Ionicons name="trash-outline" size={18} color="#fff" />
+            <Text style={styles.pickDeleteText}>{picked.size ? `Sil (${picked.size})` : 'Sil'}</Text>
+          </Pressable>
+        </View>
       )}
 
       {tab === 'friends' && (
@@ -340,6 +425,7 @@ export default function MessagesScreen() {
       )}
 
       <ActionSheet visible={menuOpen} options={menuOptions} onClose={() => setMenuOpen(false)} />
+      <ActionSheet visible={!!rowMenu} title={rowMenu ? userById(rowMenu).name : undefined} options={rowOptions} onClose={() => setRowMenu(null)} />
       <PeopleSearch visible={searchOpen} people={searchPeople} onClose={() => setSearchOpen(false)} />
       <VisitorsSheet visible={visitorsOpen} rows={visitors.rows} count={visitors.count} unlocked={visitors.unlocked} days={visitors.days} newest={visitors.newest} onClose={() => setVisitorsOpen(false)} />
       <TeamInbox visible={teamOpen} onClose={() => setTeamOpen(false)} onUnread={setTeamNew} />
@@ -488,13 +574,38 @@ function AvatarWithBadge({ user, size, unread }: { user: User; size: number; unr
 }
 
 /** `heart`: the heart between us to show beside the name (the Yakınlık filter), null for none. */
-function ConversationRow({ conv, heart }: { conv: Conversation; heart: Heart | null }) {
+function ConversationRow({
+  conv,
+  heart,
+  pinned,
+  ticked,
+  onTick,
+  onLongPress,
+}: {
+  conv: Conversation;
+  heart: Heart | null;
+  pinned: boolean;
+  /** Seç: whether it is ticked (null: not choosing, a tap opens the chat). */
+  ticked: boolean | null;
+  onTick: () => void;
+  onLongPress: () => void;
+}) {
   const u = userById(conv.userId);
   const last = conv.messages[conv.messages.length - 1];
   const { colors } = useTheme();
   const styles = useStyles();
+  const choosing = ticked !== null;
   return (
-    <Pressable style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.card }]} onPress={() => router.push(`/sohbet/${u.id}`)}>
+    <Pressable
+      style={({ pressed }) => [styles.row, (pressed || ticked) && { backgroundColor: colors.card }]}
+      onPress={() => (choosing ? onTick() : router.push(`/sohbet/${u.id}`))}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      accessibilityRole={choosing ? 'checkbox' : 'button'}
+      accessibilityState={choosing ? { checked: !!ticked } : undefined}
+      accessibilityHint={choosing ? undefined : 'Sabitlemek, seçmek ya da silmek için basılı tut'}
+    >
+      {choosing && <Ionicons name={ticked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={ticked ? colors.primary : colors.textDim} />}
       <AvatarWithBadge user={u} size={46} unread={conv.unread} />
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -514,7 +625,10 @@ function ConversationRow({ conv, heart }: { conv: Conversation; heart: Heart | n
           {last ? `${last.fromMe ? 'Sen: ' : ''}${messagePreview(last.text)}` : ''}
         </Text>
       </View>
-      <Text style={styles.time}>{last ? messageTime(last) : ''}</Text>
+      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+        <Text style={styles.time}>{last ? messageTime(last) : ''}</Text>
+        {pinned && <Ionicons name="pin" size={14} color={colors.textDim} accessibilityLabel="Sabitlendi" />}
+      </View>
     </Pressable>
   );
 }
@@ -705,6 +819,11 @@ const useStyles = makeStyles(({ colors, lift, dark }) => ({
   name: { color: colors.text, fontWeight: '700', fontSize: 15, flexShrink: 1 },
   last: { color: colors.textDim, fontSize: 13, flexShrink: 1 },
   time: { color: colors.textDim, fontSize: 12 },
+  pickAction: { color: colors.primary, fontWeight: '700', fontSize: 15 },
+  pickCount: { flex: 1, textAlign: 'center', color: colors.text, fontWeight: '800', fontSize: 16 },
+  pickBar: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  pickDelete: { height: 48, borderRadius: 24, backgroundColor: '#DC2626', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  pickDeleteText: { color: '#fff', fontWeight: '800', fontSize: 16 },
   badge: {
     backgroundColor: colors.red,
     borderRadius: 10,

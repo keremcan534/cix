@@ -79,7 +79,11 @@ export function forgetSeen() {
 export const isLiveUser = (id: string) => liveMode() && isServerId(id);
 
 /** What the store offers this file: applying a synced thread (lib/dm-thread applyThread). */
-export type Inbox = { importDms: (userId: string, dms: readonly ServerDm[], sync: ThreadSync, unread: number | null) => void };
+export type Inbox = {
+  importDms: (userId: string, dms: readonly ServerDm[], sync: ThreadSync, unread: number | null) => void;
+  /** My pins (local id → when) and my deleted chats (local id → their lines up to this server id), as the server has them. */
+  takeChatPrefs?: (pins: Record<string, string>, deletedUpTo: Record<string, number>) => void;
+};
 /**
  * `coins`: a paid message (1v1, lib/live/one-on-one) the balance couldn't pay. `price`: its price moved since the chat
  * showed it (nothing was taken): the price now, which a retry pays once the chat shows it.
@@ -183,7 +187,7 @@ export function pollMessages(app: Inbox) {
   return serial(async () => {
     if (!myServerId()) return;
     const g = gen;
-    const list = await api.conversations();
+    const { conversations: list, deletedUpTo } = await api.conversations();
     const s = await load();
     for (const c of list) {
       if (g !== gen) return;
@@ -194,6 +198,13 @@ export function pollMessages(app: Inbox) {
       if (c.last.id > (s.seen[peer] ?? 0)) await syncPeer(peer, app, c.unread);
       else app.importDms(toLocal(peer), [], syncOf(s, peer), c.unread);
     }
+    if (g !== gen) return;
+    // Pins and deletes made on any phone (Dec 2026 servers; an older one sends neither).
+    const pins: Record<string, string> = {};
+    for (const c of list) if (typeof c.pinnedAt === 'string') pins[toLocal(c.user.id)] = c.pinnedAt;
+    const cleared: Record<string, number> = {};
+    for (const [peer, upto] of Object.entries(deletedUpTo ?? {})) if (typeof upto === 'number') cleared[toLocal(peer)] = upto;
+    app.takeChatPrefs?.(pins, cleared);
   });
 }
 

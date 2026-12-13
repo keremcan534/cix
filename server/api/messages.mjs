@@ -57,6 +57,9 @@ import { assertMay } from './sanctions.mjs';
 import { womanOk } from './woman-rule.mjs';
 
 const PAGE = 50;
+/** Sabitlenen sohbet sınırı and how many chats one delete takes (Mesajlar, 13 Dec 2026). */
+const PIN_MAX = 5;
+const DELETE_MAX = 200;
 /** GET /api/conversations first looks for the 200 latest talks among this many of my newest lines. */
 const TALK_WINDOW = 3000;
 /**
@@ -427,6 +430,8 @@ export const messageRoutes = {
       `${WITH_EVENT}
         WHERE LEAST(m.sender, m.recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(m.sender, m.recipient) = GREATEST($1::uuid, $2::uuid)
           AND ($3::bigint = 0 OR m.id < $3)
+          -- A chat I deleted (dm_prefs.cleared_upto) shows only what came after.
+          AND m.id > coalesce((SELECT cleared_upto FROM dm_prefs WHERE user_id = $1 AND peer = $2), 0)
           -- A follow's line (social.mjs) is the person followed's only.
           AND NOT (m.source = 'follow' AND m.sender = $1)
         ORDER BY m.id DESC LIMIT ${PAGE}`,
@@ -440,22 +445,26 @@ export const messageRoutes = {
 
   async 'GET /api/conversations'(req) {
     const me = await auth(req);
+    // My pins and deleted chats (dm_prefs): a deleted chat shows again only with a line newer than the delete.
+    const prefs = new Map((await db.query('SELECT peer, pinned_at, cleared_upto FROM dm_prefs WHERE user_id = $1', [me.id])).rows.map((p) => [p.peer, p]));
+    const cleared = (peer) => Number(prefs.get(peer)?.cleared_upto ?? 0);
+    const shown = (l) => l.filter((x) => Number(x.id) > cleared(x.peer));
     const read = (l) =>
       db.query(
         `SELECT l.peer, m.*, u.name AS peer_name, u.avatar_url AS peer_avatar, ev.title AS event_title, ev.starts_at AS event_starts_at, ge.gift_id, ge.count AS gift_count,
-                (SELECT count(*) FROM messages x WHERE x.recipient = $1 AND x.sender = l.peer AND x.read_at IS NULL) AS unread
-           FROM unnest($2::uuid[], $3::bigint[]) AS l(peer, id)
+                (SELECT count(*) FROM messages x WHERE x.recipient = $1 AND x.sender = l.peer AND x.read_at IS NULL AND x.id > l.cleared) AS unread
+           FROM unnest($2::uuid[], $3::bigint[], $4::bigint[]) AS l(peer, id, cleared)
            JOIN messages m ON m.id = l.id
            JOIN users u ON u.id = l.peer
            LEFT JOIN events ev ON ev.id = m.event_id
            ${GIFT_LINE('m')}
           ORDER BY m.id DESC`,
-        [me.id, l.map((x) => x.peer), l.map((x) => x.id)],
+        [me.id, l.map((x) => x.peer), l.map((x) => x.id), l.map((x) => cleared(x.peer))],
       );
-    const l = await talksOf(me.id);
+    const l = shown(await talksOf(me.id));
     let r = await read(l);
     // A talk's line is gone (an erased account): the talks kept under my window may lack the next one, so read again.
-    if (r.rows.length < l.length && olderTalks.delete(me.id)) r = await read(await talksOf(me.id));
+    if (r.rows.length < l.length && olderTalks.delete(me.id)) r = await read(shown(await talksOf(me.id)));
     // Whether each is online now: one query for the page (privacy.mjs presenceOf), never one per row.
     const seen = await presenceOf(db, me.id, r.rows.map((x) => x.peer));
     const conversations = r.rows
@@ -463,9 +472,62 @@ export const messageRoutes = {
         user: { id: x.peer, name: x.peer_name, avatarUrl: x.peer_avatar, ...(seen.get(x.peer) ?? { online: false, lastSeenAt: null }) },
         last: out(x, me.id),
         unread: Number(x.unread),
+        ...(prefs.get(x.peer)?.pinned_at && { pinnedAt: prefs.get(x.peer).pinned_at.toISOString() }),
       }))
-      .sort((a, b) => b.last.id - a.last.id);
-    return { conversations };
+      // Pinned first (the newest pin on top), then by the newest line.
+      .sort((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? '') || b.last.id - a.last.id);
+    // Chats I deleted (on any phone): the app drops its own copy of their lines up to there.
+    const deletedUpTo = Object.fromEntries([...prefs].filter(([, p]) => Number(p.cleared_upto) > 0).map(([peer, p]) => [peer, Number(p.cleared_upto)]));
+    return { conversations, pinMax: PIN_MAX, deletedUpTo };
+  },
+
+  /** Sohbeti sabitle / sabitlemeyi kaldır: { with, pin } → { pinned }. At most PIN_MAX chats are pinned. */
+  async 'POST /api/conversations/pin'(req) {
+    const me = await auth(req);
+    const b = await readJson(req);
+    const peer = userId(b.with);
+    if (peer === me.id) throw new HttpError(400, 'Geçersiz sohbet');
+    if (b.pin !== true && b.pin !== false) throw new HttpError(400, 'Geçersiz istek');
+    limit(`dm-pin:${me.id}`, 30, 'Çok hızlı değiştiriyorsun, biraz bekle');
+    return tx(async (c) => {
+      // One at a time per person, so two pins at once can't pass the limit together.
+      await c.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [me.id]);
+      if (b.pin) {
+        const n = Number((await c.query('SELECT count(*) FROM dm_prefs WHERE user_id = $1 AND pinned_at IS NOT NULL AND peer <> $2', [me.id, peer])).rows[0].count);
+        if (n >= PIN_MAX) throw Object.assign(new HttpError(409, `En çok ${PIN_MAX} sohbet sabitlenebilir. Önce birinin sabitlemesini kaldır.`), { extra: { code: 'pin_max', max: PIN_MAX } });
+        const peerOk = (await c.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [peer])).rowCount;
+        if (!peerOk) throw new HttpError(404, 'Kişi bulunamadı');
+      }
+      await c.query(
+        `INSERT INTO dm_prefs (user_id, peer, pinned_at) VALUES ($1, $2, CASE WHEN $3 THEN now() END)
+         ON CONFLICT (user_id, peer) DO UPDATE SET pinned_at = CASE WHEN $3 THEN coalesce(dm_prefs.pinned_at, now()) END`,
+        [me.id, peer, b.pin],
+      );
+      return { pinned: b.pin };
+    });
+  },
+
+  /**
+   * Sohbetleri sil (only from my list): { with: [ids] } (1–DELETE_MAX). Each chat's lines up to now stop showing to
+   * me and its pin goes; the other person keeps theirs. A newer line brings the chat back with only what came after.
+   * Unread lines stay unread for the writer (no "görüldü" from a delete). → { deleted }
+   */
+  async 'POST /api/conversations/delete'(req) {
+    const me = await auth(req);
+    const b = await readJson(req);
+    const list = Array.isArray(b.with) ? b.with : [];
+    if (list.length < 1 || list.length > DELETE_MAX) throw new HttpError(400, `Tek seferde 1–${DELETE_MAX} sohbet silinebilir`);
+    const peers = [...new Set(list.map((x) => userId(x)))].filter((x) => x !== me.id);
+    limit(`dm-delete:${me.id}`, 20, 'Çok hızlı siliyorsun, biraz bekle');
+    const r = await db.query(
+      `INSERT INTO dm_prefs (user_id, peer, cleared_upto)
+       SELECT $1, p.peer, coalesce((SELECT max(m.id) FROM messages m
+                                     WHERE (m.sender = $1 AND m.recipient = p.peer) OR (m.sender = p.peer AND m.recipient = $1)), 0)
+         FROM unnest($2::uuid[]) AS p(peer) JOIN users u ON u.id = p.peer
+       ON CONFLICT (user_id, peer) DO UPDATE SET cleared_upto = GREATEST(dm_prefs.cleared_upto, EXCLUDED.cleared_upto), pinned_at = NULL`,
+      [me.id, peers],
+    );
+    return { deleted: r.rowCount };
   },
 
   async 'POST /api/messages/unsend'(req) {
