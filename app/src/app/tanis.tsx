@@ -19,7 +19,7 @@ import { IS_DEMO } from '@/lib/build';
 import { useMedia } from '@/lib/media';
 import { PHASE_LABEL, cancelMatch, dropConnection, hangUp, modeLabel, nextMatch, priceOf, resetMatch, startMatch, useMatch } from '@/lib/match';
 import { useApp } from '@/store';
-import { colors, semantic } from '@/theme';
+import { colors, semantic, tonedSheet } from '@/theme';
 import { Photo } from '@/components/photo';
 import { CallsUnavailable } from '@/components/calls-unavailable';
 import { callsAvailable } from '@/lib/live';
@@ -252,7 +252,7 @@ function Ctl({ icon, label, on, onPress }: { icon: keyof typeof Ionicons.glyphMa
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   screen: { flex: 1, backgroundColor: colors.bg },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 },
   topTitle: { color: '#fff', fontWeight: '900', fontSize: 18 },

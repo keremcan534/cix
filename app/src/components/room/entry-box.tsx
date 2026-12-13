@@ -25,6 +25,7 @@ import type { Plate } from '@/lib/shop-live-core';
 import { useSettings } from '@/store';
 
 import { AlphaVideoView } from '../../../modules/similar-alpha-video';
+import { tonedSheet } from '@/theme';
 
 /** One round of the drawn banner, as long as the room's (components/fx/entry). */
 const ROUND_MS = 3200;
@@ -248,7 +249,7 @@ function MiniBanner({ show, w, h, wide, still }: { show: EntryShow; w: number; h
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   // No frame or fill of its own (owners, 24 Nov 2026): the effect plays straight on the card, clipped to its place.
   box: { borderRadius: 16, overflow: 'hidden' },
   clipBox: {},

@@ -12,6 +12,7 @@ import { MotionScope } from '@/lib/motion-scope';
 import { unreadTotal } from '@/lib/unread';
 import { HoldApp, useApp } from '@/store';
 import { TAB_BAR_HEIGHT, makeStyles, themes, useTheme } from '@/theme';
+import { toBlue } from '@/lib/tone';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -32,16 +33,18 @@ export const unstable_settings = { anchor: 'index' };
 const INK_ON = '#FFFFFF';
 /** The chosen tab's neon pill, top to bottom. */
 const PILL_FILL = ['#FF5CC8', '#E5179A', '#B70C78'] as const;
+/** The same pill in the logo's blue, for a man's own app (lib/tone). */
+const PILL_BLUE = PILL_FILL.map(toBlue) as unknown as typeof PILL_FILL;
 
 /** Every tab the same: its line icon and name; the chosen one on the neon pill (icon and name together). */
 function icon(name: IconName, title: string, badge?: () => number) {
   return function TabIcon({ focused }: { color: ColorValue; focused: boolean }) {
     const s = useStyles();
-    const { glass } = useTheme();
+    const { glass, tone } = useTheme();
     const c = focused ? INK_ON : glass.plum;
     return (
       <View style={[s.pill, focused && s.pillOn]}>
-        {focused && <LinearGradient colors={PILL_FILL} start={{ x: 0.3, y: 0 }} end={{ x: 0.7, y: 1 }} style={s.pillFill} />}
+        {focused && <LinearGradient colors={tone === 'blue' ? PILL_BLUE : PILL_FILL} start={{ x: 0.3, y: 0 }} end={{ x: 0.7, y: 1 }} style={s.pillFill} />}
         <Ionicons name={name} size={23} color={c} />
         <Text style={[s.label, { color: c }, focused && s.labelOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
           {title}

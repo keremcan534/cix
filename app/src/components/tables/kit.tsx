@@ -13,7 +13,7 @@ import { swing, useCycle } from '@/lib/beat';
 import type { GameId, GameTable, Place } from '@/lib/tables/view';
 import { signed } from '@/lib/tables/view';
 import { useSettings } from '@/store';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, tonedSheet } from '@/theme';
 
 /** `still` ("Animasyonları azalt"): pieces change place at once. `fx` off too with "Tüm efektleri kapat": no sparks or breathing. */
 export function useTableFx() {
@@ -399,7 +399,7 @@ export function Burst({ text, sub }: { text: string; sub?: string }) {
   );
 }
 
-const k = StyleSheet.create({
+const k = tonedSheet({
   table: { flex: 1, borderRadius: R, boxShadow: '0 18px 40px rgba(0,0,0,0.6)' },
   face: { position: 'absolute', left: EDGE, right: EDGE, top: EDGE, bottom: EDGE, borderRadius: R - 8, overflow: 'hidden' },
   fill: { width: '100%', height: '100%' },

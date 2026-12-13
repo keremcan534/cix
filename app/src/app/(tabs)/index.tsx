@@ -804,7 +804,7 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark }) =>
   plusBadge: { position: 'absolute', right: -2, bottom: -2, width: 14, height: 14, borderRadius: 7, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   hostName: { color: colors.text, fontSize: 12, marginTop: 4 },
   liveBadge: { position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(22,14,18,0.6)', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: semantic.live, boxShadow: '0 0 6px #FF5FA2' },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: semantic.live, boxShadow: `0 0 6px ${semantic.live}` },
   liveText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   suggestTitle: { color: colors.text, fontWeight: '700', fontSize: 13 },
   suggestWhy: { color: colors.textDim, fontSize: 12 },

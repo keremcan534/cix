@@ -12,7 +12,7 @@ import { showAlert } from '@/lib/alert';
 import { SEEK_STEP_S, expectedPosition, pauseVideo, playVideo, reportPlayer, seekVideo, setVideo, stopVideo, type PlaybackState } from '@/lib/room-modes';
 import type { Result } from '@/lib/room-presence';
 import { thumbnailUrl, watchUrl, ytErrorText } from '@/lib/youtube';
-import { SCRIM, colors, edge, radius, semantic, space } from '@/theme';
+import { SCRIM, colors, edge, radius, semantic, space, tonedSheet, inMyTone } from '@/theme';
 
 const fmt = (sec: number) => {
   const s = Math.max(0, Math.floor(sec));
@@ -118,7 +118,7 @@ export function RoomScreen({
       </>
     ) : null;
 
-  const status = playback ? STATUS[playback.playbackStatus] : null;
+  const status = playback ? inMyTone(STATUS[playback.playbackStatus]) : null;
   return (
     <View style={st.wrap}>
       <View style={st.head}>
@@ -268,7 +268,7 @@ function LinkModal({ visible, link, setLink, error, onOpen, onClose }: { visible
   );
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   wrap: { marginHorizontal: space.md, marginTop: space.sm, gap: 6 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   headText: { color: colors.text, fontWeight: '800', fontSize: 13 },

@@ -5,7 +5,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -24,7 +24,7 @@ import { isLiveUser } from '@/lib/live/messages';
 import { useSheetMax } from '@/lib/sheet-space';
 import { usePresenceVersion } from '@/lib/presence';
 import { useApp } from '@/store';
-import { SCRIM, colors, semantic } from '@/theme';
+import { SCRIM, colors, semantic, tonedSheet } from '@/theme';
 
 /** Unread DMs from people I have not blocked: the badge on the room's messages button. */
 export function useInboxUnread() {
@@ -196,7 +196,7 @@ export function InboxSheet({ visible, onClose, onPerson }: { visible: boolean; o
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   root: { flex: 1, backgroundColor: SCRIM },
   backdrop: { flex: 1 },
   // Its height from lib/sheet-space: the list, or a chat (the newest 5 messages) lower, the room in view above it.

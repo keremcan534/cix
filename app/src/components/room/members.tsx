@@ -6,7 +6,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtText, ROOM_ICON_ART } from '@/components/RoomArt';
@@ -36,7 +36,7 @@ import {
   type Membership,
 } from '@/lib/room-follow';
 import { useSheetMax, useSheetMin } from '@/lib/sheet-space';
-import { SCRIM, colors, edge, semantic } from '@/theme';
+import { SCRIM, colors, edge, semantic, tonedSheet } from '@/theme';
 
 /** Avatars on the card's row. */
 const STRIP = 12;
@@ -429,7 +429,7 @@ function MemberLine({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   // maxHeight and minHeight from lib/sheet-space, set by the sheet.
   sheet: { backgroundColor: '#24232B', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, gap: 10, ...edge.sheet },

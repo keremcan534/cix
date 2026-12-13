@@ -80,7 +80,7 @@ import { liveMode } from '@/lib/live';
 import { liveRules } from '@/lib/live/catalog-live';
 import { useApp } from '@/store';
 import { agencyInviteMessage } from '@/lib/invite-view';
-import { colors, fonts, semantic, space } from '@/theme';
+import { colors, fonts, semantic, space, tonedSheet } from '@/theme';
 
 type Tab = 'summary' | 'streamers' | 'subs' | 'performance' | 'messages' | 'earnings' | 'requests' | 'team' | 'assistants' | 'more';
 type AskFn = (a: Ask) => Promise<{ reason: string; field: string } | null>;
@@ -1073,7 +1073,7 @@ function Team({ c }: { c: Ctx }) {
   );
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   body: { padding: space.lg, paddingBottom: 56 },
   hero: { padding: space.xl, gap: space.lg },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.lg },

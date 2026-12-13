@@ -11,7 +11,7 @@ import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native'
 
 import type { RoomBackground, RoomTheme } from '@/data/catalog';
 import { roomBgUrl, roomBgUrlOk } from '@/data/room-bgs';
-import { colors, semantic } from '@/theme';
+import { colors, semantic, tonedSheet, inMyTone } from '@/theme';
 
 const GLOW = require('../../../assets/fx/glow.png');
 
@@ -84,7 +84,7 @@ export function roomBgSource(bg: RoomBackground | null | undefined, freeId?: str
 }
 
 export function StageBackdrop({ theme, background, freeId }: { theme: RoomTheme; background?: RoomBackground | null; freeId?: string | null }) {
-  const look = LOOKS[theme] ?? LOOKS.chat;
+  const look = inMyTone(LOOKS[theme] ?? LOOKS.chat);
   const art = STAGE_ART[theme];
   const stage = art ?? look.photo;
   const picture = roomBgSource(background, freeId);
@@ -144,7 +144,7 @@ export function StageBackdrop({ theme, background, freeId }: { theme: RoomTheme;
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   glow: { position: 'absolute', alignSelf: 'center', width: 620, height: 620 },
   glowSmall: { position: 'absolute', width: 420, height: 420 },
   beamWrap: { position: 'absolute', top: -40, width: 150, height: 520, alignItems: 'center' },

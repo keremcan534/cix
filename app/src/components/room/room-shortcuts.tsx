@@ -3,12 +3,13 @@
 // or with reduced motion, it doesn't slide by itself.
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 
 import { RocketShortcut } from '@/components/room/room-rocket';
 import { Text } from '@/components/text';
 import type { RoomRocket } from '@/lib/room-rocket-core';
 import { useSettings } from '@/store';
+import { tonedSheet } from '@/theme';
 
 const W = 54;
 const EVERY_MS = 4500;
@@ -63,7 +64,7 @@ export function RoomShortcuts({ rocket, onRocket, style }: { rocket: RoomRocket 
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   box: { width: W, alignItems: 'center', gap: 3 },
   item: { width: W, alignItems: 'center', gap: 3 },
   art: { width: 50, height: 50 },

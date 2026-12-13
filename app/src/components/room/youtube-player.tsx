@@ -2,12 +2,13 @@
 // Go). The page is created once; the room's state reaches it as small commands. The page is loaded from the
 // app's own origin so YouTube gets a referrer; any link that leaves YouTube's player opens outside the app.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet } from 'react-native';
+import { Linking } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { DRIFT_CHECK_MS, OWN_COMMAND_MS, YT_STATE, type YouTubePlayerProps } from '@/components/room/youtube-player-props';
 import { SYNC_TOLERANCE_S, expectedPosition } from '@/lib/room-modes';
 import { EMBED_ORIGIN, isVideoId, isYouTubeHost } from '@/lib/youtube';
+import { tonedSheet } from '@/theme';
 
 // The page only ever receives values built here (a validated id, numbers, booleans) through JSON.stringify.
 const page = (videoId: string) => `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
@@ -116,4 +117,4 @@ export function YouTubePlayer(props: YouTubePlayerProps) {
   );
 }
 
-const st = StyleSheet.create({ web: { flex: 1, backgroundColor: '#000' } });
+const st = tonedSheet({ web: { flex: 1, backgroundColor: '#000' } });

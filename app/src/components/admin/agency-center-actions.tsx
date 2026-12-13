@@ -19,7 +19,7 @@ import { showAlert } from '@/lib/alert';
 import { ApiError, lookup } from '@/lib/api';
 import { sanctionSearch } from '@/lib/live/admin';
 import { serverNo } from '@/lib/public-no';
-import { SCRIM, colors, edge, fonts, radius, semantic, space } from '@/theme';
+import { SCRIM, colors, edge, fonts, radius, semantic, space, tonedSheet } from '@/theme';
 
 type Person = { id: string; name: string; sub?: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -233,7 +233,7 @@ function Choice({ on, text, onPress }: { on: boolean; text: string; onPress: () 
   );
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   wrap: {
     flex: 1,
     justifyContent: 'flex-end',

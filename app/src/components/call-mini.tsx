@@ -17,7 +17,7 @@ import { callMediaId, joinCallMedia, leaveCallMedia, setCallMic, useCallMedia } 
 import { liveCalls } from '@/lib/live';
 import { heldCall, releaseCall, useHeldCall } from '@/lib/live/call-session';
 import { callToken, currentCall, dismissCall, endText, hangUp, isOpen, otherId, stillLive, useCall, type CallView } from '@/lib/live/one-on-one';
-import { colors } from '@/theme';
+import { colors, tonedSheet } from '@/theme';
 
 /** How long the "görüşme bitti" card stays. */
 const ENDED_MS = 8000;
@@ -181,7 +181,7 @@ function EndedCall({ call }: { call: CallView }) {
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   mini: { position: 'absolute', right: 12, width: W, height: H, borderRadius: 20, overflow: 'hidden', backgroundColor: '#131C30', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.55)', elevation: 14, boxShadow: '0 10px 24px rgba(0,0,0,0.4)' },
   head: { position: 'absolute', top: 7, left: 7, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.6)' },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#22C55E' },

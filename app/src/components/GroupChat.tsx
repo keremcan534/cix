@@ -18,6 +18,7 @@ import { roomById, userById, type User } from '@/data/mock';
 import { followRoute, presenceLabel, presenceOf } from '@/data/presence';
 import type { GroupMsg } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
+import { inTone } from '@/lib/tone';
 import { Photo } from '@/components/photo';
 
 export type QuickAction = { key: string; label: string; emoji: string; art?: ArtName; tag?: string; onPress: () => void };
@@ -277,7 +278,7 @@ function MemberRow({ u, note }: { u: User; note: string }) {
   );
 }
 
-const useStyles = makeStyles(({ colors, semantic, lift, ink, dark }) => ({
+const useStyles = makeStyles(({ colors, semantic, lift, ink, dark, tone }) => ({
   segment: { flexDirection: 'row', alignSelf: 'center', backgroundColor: colors.card, borderRadius: 999, padding: 4, marginBottom: 4, ...lift },
   segBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
   segActive: { backgroundColor: colors.primary },
@@ -290,7 +291,7 @@ const useStyles = makeStyles(({ colors, semantic, lift, ink, dark }) => ({
   roomCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: 10, padding: 8, borderWidth: 1, borderColor: dark ? 'rgba(255,95,162,0.5)' : 'rgba(184,31,102,0.35)' },
   strip: { gap: 6, paddingHorizontal: 12, paddingVertical: 8 },
   chip: { marginTop: -8, fontSize: 11, fontWeight: '800', color: '#fff', backgroundColor: '#16A34A', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden', maxWidth: 64 },
-  chipParty: { backgroundColor: '#F0468E' },
+  chipParty: { backgroundColor: inTone(tone, '#F0468E') },
   chipBusy: { backgroundColor: '#F59E0B' },
   system: { alignSelf: 'center', backgroundColor: colors.card, borderRadius: 14, padding: 12, maxWidth: '90%', alignItems: 'center', ...lift },
   systemText: { color: colors.textDim, fontSize: 13, textAlign: 'center', lineHeight: 19 },
@@ -305,5 +306,5 @@ const useStyles = makeStyles(({ colors, semantic, lift, ink, dark }) => ({
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderTopWidth: 1, borderTopColor: colors.border },
   input: { flex: 1, minWidth: 0, maxHeight: 120, backgroundColor: colors.card, color: colors.text, borderRadius: 20, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, ...lift },
   send: { backgroundColor: colors.primary, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  goBtn: { backgroundColor: '#F0468E', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
+  goBtn: { backgroundColor: inTone(tone, '#F0468E'), borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
 }));

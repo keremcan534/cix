@@ -16,7 +16,7 @@ import { giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { checkInteraction } from '@/lib/interaction';
 import { beginCall, endCall } from '@/lib/media';
 import { useApp } from '@/store';
-import { colors } from '@/theme';
+import { colors, tonedSheet } from '@/theme';
 import { Photo } from '@/components/photo';
 import { CallsUnavailable } from '@/components/calls-unavailable';
 import { LiveCall } from '@/components/live-call';
@@ -209,7 +209,7 @@ function Ctrl({ icon, onPress, active, gift }: { icon: keyof typeof Ionicons.gly
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   top: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 10 },
   name: { color: '#fff', fontSize: 22, fontWeight: '800' },
   sub: { color: 'rgba(255,255,255,0.8)', marginTop: 2 },

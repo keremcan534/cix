@@ -2,12 +2,12 @@
 // member's actions, not only this phone's, newest first, 50 at a time with "Daha fazla". Shown in the Moderasyon sheet
 // and the owner's Oda günlüğü while they are open.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { roomModlog } from '@/lib/api';
 import { addModlogPage, modlogLine, parseModlogPage, type ModlogRow } from '@/lib/room-modlog';
-import { colors } from '@/theme';
+import { colors, tonedSheet } from '@/theme';
 
 type State = {
   rows: ModlogRow[];
@@ -81,7 +81,7 @@ export function ServerModLog({ roomId }: { roomId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   dim: { color: colors.textDim, fontSize: 13, lineHeight: 18 },
   link: { color: colors.primary, fontWeight: '700', paddingVertical: 6 },
 });

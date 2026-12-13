@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Switch } from '@/components/luxe-switch';
@@ -15,7 +15,7 @@ import { CONTACT_TITLE, contactRefusal, fieldRefusal } from '@/lib/contact-filte
 import { useApp } from '@/store';
 import { inviteWebLink } from '@/lib/invite-link';
 import { agencyInviteMessage } from '@/lib/invite-view';
-import { colors, semantic } from '@/theme';
+import { colors, semantic, tonedSheet } from '@/theme';
 
 type Tab = 'overview' | 'performance' | 'members' | 'transfers' | 'invites' | 'earnings' | 'tasks' | 'events' | 'team' | 'support' | 'settings';
 const TABS: { key: Tab; label: string; perm?: Permission }[] = [
@@ -477,7 +477,7 @@ function Kpi({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   roleBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   roleChip: { backgroundColor: colors.card, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.card },

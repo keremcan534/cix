@@ -21,7 +21,7 @@ import { roomStaff } from '@/lib/live/room-staff';
 import { endRoom, getSession, openRoom, registerOpener, requestLeave, setLeaving, useRoomSession } from '@/lib/room-session';
 import { savedAtStart } from '@/lib/room-session-persist';
 import { useApp } from '@/store';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, tonedSheet } from '@/theme';
 import { BrandLoader } from '@/components/fx/brand-loader';
 
 const stepBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -177,7 +177,7 @@ function PasswordGate({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   screen: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.md },
   title: { color: colors.text, fontSize: 20, fontWeight: '800', textAlign: 'center' },

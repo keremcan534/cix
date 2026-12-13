@@ -4,7 +4,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { VerifiedBadge } from '@/components/ui';
@@ -14,7 +14,7 @@ import { useMedia } from '@/lib/media';
 import { PHASE_LABEL, acceptMatch, cancelMatch, declineMatch, modeLabel, priceOf, resetMatch, setMatchDeps, startMatch, useMatch } from '@/lib/match';
 import { similarity } from '@/lib/similarity';
 import { useApp } from '@/store';
-import { ThemeScope, colors, semantic } from '@/theme';
+import { ThemeScope, colors, semantic, tonedSheet } from '@/theme';
 import { Photo } from '@/components/photo';
 
 const OWN_SCREENS = ['/eslesme', '/tanis'];
@@ -148,7 +148,7 @@ export function IncomingCard({ inline }: { inline?: boolean }) {
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   pill: { position: 'absolute', left: 16, right: 16, bottom: 96, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.cardAlt, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1, borderColor: colors.border, zIndex: 60 },
   pillText: { color: colors.text, fontWeight: '700', flex: 1, fontSize: 13 },
   pillAction: { color: semantic.action, fontWeight: '900' },

@@ -18,7 +18,7 @@ import { contactRefusal } from '@/lib/contact-filter';
 import { activityText, type AgencyActivity } from '@/lib/agency-activity';
 import { levelLines, levelText, pctText, type AgencyLevel } from '@/lib/agency-level';
 import { fmtD, fmtPct, fmtScore, fmtUsd, usdOf, type Loaded, type Tier } from '@/lib/agency-net';
-import { SCRIM, colors, edge, fonts, radius, semantic, space } from '@/theme';
+import { SCRIM, colors, edge, fonts, radius, semantic, space, tonedSheet } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 export const SERIES = { own: '#0A9FA5', parent: '#C27F1C', rest: '#33445F' } as const;
@@ -450,14 +450,14 @@ export function useAsk(): [ReactNode, (a: Ask) => Promise<AskResult | null>] {
   return [node, open];
 }
 
-export const ns = StyleSheet.create({
+export const ns = tonedSheet({
   input: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 15 },
   title: { color: '#fff', fontSize: 17, fontFamily: fonts.displayBold },
   dim: { color: colors.textDim, fontSize: 13, lineHeight: 19 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
 });
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   demo: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: space.md, paddingHorizontal: 12, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: 'rgba(246,189,96,0.12)', borderWidth: 1, borderColor: 'rgba(246,189,96,0.32)', alignSelf: 'flex-start' },
   demoText: { color: '#fff', fontSize: 12, fontWeight: '700', flexShrink: 1 },
   demoRetry: { color: semantic.money, fontSize: 12, fontWeight: '700', marginLeft: 4 },

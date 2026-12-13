@@ -5,7 +5,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CenterActions } from '@/components/admin/agency-center-actions';
@@ -46,7 +46,7 @@ import {
 } from '@/lib/agency-net';
 import { showAlert } from '@/lib/alert';
 import { useApp } from '@/store';
-import { colors, fonts, radius, semantic, space } from '@/theme';
+import { colors, fonts, radius, semantic, space, tonedSheet } from '@/theme';
 
 type TabKey = 'genel' | 'onay' | 'perf' | 'kural' | 'denetim';
 type AskFn = (a: Ask) => Promise<{ reason: string; field: string } | null>;
@@ -882,7 +882,7 @@ function AuditTab({ name }: { name: string }) {
   );
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { padding: space.lg, gap: space.xl, paddingBottom: 56 },
   foot: { color: colors.textDim, fontSize: 12, lineHeight: 17 },

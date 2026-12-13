@@ -8,7 +8,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MyAssistantCard } from '@/components/agency-assistants';
@@ -26,7 +26,7 @@ import { updateProfile } from '@/lib/api';
 import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
 import { initialOf } from '@/lib/emoji-text';
 import { useApp } from '@/store';
-import { colors, fonts, semantic, space } from '@/theme';
+import { colors, fonts, semantic, space, tonedSheet } from '@/theme';
 
 const METHOD_TEXT: Record<string, string> = { code: 'Davet kodu', link: 'Davet bağlantısı', invite: 'Davet', application: 'Başvuru', admin: 'Merkez ataması' };
 /** The agency's group chat (app/ajans/sohbet): its streamers, its owner and its staff. */
@@ -507,7 +507,7 @@ export function Field({ label, value, onChange, placeholder, keyboard, multiline
   );
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   body: { padding: space.lg, paddingBottom: 48 },
   center: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
   centerIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,95,162,0.14)' },

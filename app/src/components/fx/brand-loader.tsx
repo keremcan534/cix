@@ -6,7 +6,7 @@ import { Animated, Easing, Platform, StyleSheet, View, type StyleProp, type View
 
 import { MAX_FONT_SCALE, Text } from '@/components/text';
 import { useSettings } from '@/store';
-import { colors as brand, useTheme } from '@/theme';
+import { colors as brand, useTheme, tonedSheet } from '@/theme';
 
 const NATIVE = Platform.OS !== 'web';
 
@@ -45,7 +45,7 @@ export function BrandLoader({ size = 30, label, style }: { size?: number; label?
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   wrap: { alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 16 },
   pair: { flexDirection: 'row', alignItems: 'center' },
   label: { fontSize: 13, fontWeight: '600' },

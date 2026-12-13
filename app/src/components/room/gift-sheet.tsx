@@ -36,7 +36,7 @@ import { refreshLucky, useLuckyOn } from '@/lib/live/lucky';
 import { luckyShare, maxMult, unavailable, useLucky, type LuckyGift } from '@/lib/lucky';
 import { pctOf } from '@/data/rules';
 import { useApp } from '@/store';
-import { SCRIM, colors, edge, radius, semantic, space, type } from '@/theme';
+import { SCRIM, colors, edge, radius, semantic, space, type, tonedSheet } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { GiftArt } from '@/components/GiftArt';
 import { RollingNumber } from '@/components/fx/rolling-number';
@@ -875,7 +875,7 @@ function GiftTileView({
   );
 }
 
-const g = StyleSheet.create({
+const g = tonedSheet({
   scrim: { flex: 1, backgroundColor: SCRIM },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingBottom: space.lg, ...edge.sheet },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginTop: space.sm },

@@ -105,6 +105,7 @@ import { Icon3D } from '@/components/Icon3D';
 import { roomLevelArt } from '@/components/RoomArt';
 import { useApp, type FanClub } from '@/store';
 import { fonts, makeStyles, SCRIM, useTheme } from '@/theme';
+import { inTone } from '@/lib/tone';
 import { Art, type ArtName } from '@/components/Art';
 import { useReport } from '@/components/report-sheet';
 import { BondBadge, BondFrame, BondsTab, shownTopBond, useBonds } from '@/components/bonds';
@@ -1892,7 +1893,7 @@ const AVATAR_UP = 52;
 const FRAME_SPREAD = PROFILE_FACE.artScale;
 const FRAME_PAD = Math.round((PROFILE_FACE.size * (FRAME_SPREAD - 1)) / 2);
 
-const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => ({
+const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge, tone }) => ({
   // The header (the client's profile package): glass.
   hero: { paddingHorizontal: 16, paddingBottom: 0, gap: 6 },
   cover: { height: 136, borderRadius: 20, overflow: 'hidden', backgroundColor: glass.well, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
@@ -1902,7 +1903,7 @@ const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge }) => 
   avatarWrap: { alignSelf: 'flex-start', borderRadius: 52, boxShadow: glass.shadow },
   // Left: the row's 6 and this keep the picture's 24 inside the cover's left edge; right: with the row's gap of 12.
   framedWrap: { marginLeft: FRAME_PAD - 6, marginRight: FRAME_PAD - 12, marginBottom: FRAME_PAD },
-  cameraBadge: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: '#E0287D', borderWidth: 2, borderColor: glass.white, alignItems: 'center', justifyContent: 'center' },
+  cameraBadge: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: inTone(tone, '#E0287D'), borderWidth: 2, borderColor: glass.white, alignItems: 'center', justifyContent: 'center' },
   heartPin: { position: 'absolute', right: -4, bottom: -2 },
   idText: { flex: 1, minWidth: 0, paddingTop: AVATAR_UP + 12, gap: 0 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -1,13 +1,13 @@
 // Shared building blocks for the agency application screens (applicant form, BD/Admin panel, agency account).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View, type KeyboardTypeOptions } from 'react-native';
+import { Platform, Pressable, ScrollView, View, type KeyboardTypeOptions } from 'react-native';
 
 import { Text, TextInput } from '@/components/text';
 import { STATUS_TONE, personName, setViewer, useViewer, type AppStatus, type StatusChange } from '@/lib/agency-apps';
 import { tapHaptic } from '@/lib/haptics';
 import { useApp } from '@/store';
-import { colors, semantic } from '@/theme';
+import { colors, semantic, tonedSheet } from '@/theme';
 
 const TONE: Record<string, { fg: string; bg: string }> = {
   neutral: { fg: colors.textDim, bg: 'rgba(167,156,201,0.14)' },
@@ -189,7 +189,7 @@ export function Check({ done, label }: { done: boolean; label: string }) {
 
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
-export const s = StyleSheet.create({
+export const s = tonedSheet({
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { padding: 16, gap: 12, paddingBottom: 48 },
   card: { backgroundColor: colors.card, borderRadius: 18, padding: 16, gap: 10 },

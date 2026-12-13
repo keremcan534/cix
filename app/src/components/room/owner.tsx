@@ -53,7 +53,7 @@ import { PK_LINE } from '@/lib/seat-fit';
 import { compact } from '@/lib/compact';
 import { MotionCover } from '@/lib/motion-scope';
 import type { MyRoom } from '@/store';
-import { SCRIM, colors, edge } from '@/theme';
+import { SCRIM, colors, edge, tonedSheet } from '@/theme';
 import { Photo } from '@/components/photo';
 
 export type GiftLogRow = { id: string; from: string; to: string; emoji: string; name: string; count: number; coins: number; time: string; giftId?: string };
@@ -1508,7 +1508,7 @@ function SheetButton({ label, icon, onPress, primary, danger }: { label: string;
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   // maxHeight from lib/sheet-space (useSheetMax), set by each sheet.
   sheet: { backgroundColor: '#24232B', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, paddingBottom: 30, ...edge.sheet },

@@ -8,7 +8,7 @@
 // names and points pills cover a lower crown's tip.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { CallVideo } from '@/components/call-video';
 import { Text } from '@/components/text';
@@ -19,7 +19,7 @@ import { rowBeside } from '@/lib/bond-link';
 import type { TrackRef } from '@/lib/call-media';
 import { ROW_GAP, SEAT_TOP, STAGE_PAD_TOP, layoutPlan, layoutSizes, seatHeight, videoTile as videoSize } from '@/lib/seat-fit';
 import { SIDE_GAP, TILE_BORDER, TILE_INSET, layoutRows, sidePlace, tileCornerSeat, tileSeat } from '@/lib/stage-rows';
-import { colors, radius, semantic, space } from '@/theme';
+import { colors, radius, semantic, space, tonedSheet } from '@/theme';
 
 const PAD = 12;
 const TEAM = { red: { name: 'Kırmızı', color: '#FF6576' }, blue: { name: 'Mavi', color: '#38BDF8' } } as const;
@@ -181,7 +181,7 @@ export function StageLayout({
   return <View style={st.wrap}>{[...Array(s.rows).keys()].map(row)}</View>;
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   // Its top padding and the gap between rows are what lib/seat-fit layoutHeight counts.
   wrap: { paddingHorizontal: PAD, paddingTop: STAGE_PAD_TOP, gap: ROW_GAP, alignItems: 'center' },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: space.sm, rowGap: 10 },

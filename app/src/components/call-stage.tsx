@@ -25,7 +25,7 @@ import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { applyMask, maskAvailable, maskName, nextMaskKind, useMaskKind } from '@/lib/mask';
 import { beatNow, liveSeconds, MODE_NAME, otherId, type CallView } from '@/lib/live/one-on-one';
 import { useApp } from '@/store';
-import { colors } from '@/theme';
+import { colors, tonedSheet } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
@@ -315,7 +315,7 @@ export function Ctrl({ icon, onPress, active, label }: { icon: keyof typeof Ioni
   );
 }
 
-export const callStyles = StyleSheet.create({
+export const callStyles = tonedSheet({
   root: { flex: 1, backgroundColor: '#05080F' },
   ripple: { position: 'absolute', top: 0, width: 140, height: 140, borderRadius: 70, borderWidth: 3, borderColor: '#fff' },
   bigAvatar: { width: 140, height: 140, borderRadius: 70, borderWidth: 3, borderColor: '#fff' },
@@ -324,7 +324,7 @@ export const callStyles = StyleSheet.create({
   sub: { color: 'rgba(255,255,255,0.8)', marginTop: 2 },
 });
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   ...callStyles,
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   top: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 10 },
