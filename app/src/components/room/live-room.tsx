@@ -4138,7 +4138,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         >
           <View style={styles.header} onLayout={(e) => setHeaderH(Math.round(e.nativeEvent.layout.height))}>
             <Pressable onPress={() => setPanel('info')} accessibilityLabel={`Oda kartı, Lv.${level}`} hitSlop={4}>
-              <Avatar uri={userById(hostId).avatar} size={36} />
+              {/* The room's cover, the same photo as its card in the room list (the owner's photo only while it has none). */}
+              <Avatar uri={cover || userById(hostId).avatar} size={36} />
               {/* On the photo's lower edge, so the room's name keeps the line's width; on one line, wider than the photo
                   when it has to be ("Lv.15" wrapped to "Lv.1 / 5" inside the 36 px photo: Güncelleme 7, madde 9). */}
               <View style={styles.levelWrap} pointerEvents="none">
