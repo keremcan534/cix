@@ -109,6 +109,21 @@ export class SignInAgain extends ApiError {
     super(401, 'Oturumun sona erdi. Devam etmek için yeniden giriş yap.');
   }
 }
+/**
+ * Tek cihaz (server/api/single-device.mjs): the account signed in on another phone, which ended this one's session
+ * (401 signed_in_elsewhere, or 'signed_out' on the live line). Never signed in again by itself: a device account
+ * would then end the other phone's session in turn, back and forth.
+ */
+export class SignedInElsewhere extends SignInAgain {
+  constructor() {
+    super();
+    this.message = 'Hesabına başka bir cihazdan giriş yapıldı. Devam etmek için yeniden giriş yap.';
+  }
+}
+/** The live line said this session was ended by a sign-in elsewhere: the saved session goes (lib/live/sync). */
+export async function endedElsewhere() {
+  await forgetSession();
+}
 const provider = () => AsyncStorage.getItem(PROVIDER_KEY);
 const viaGoogle = async () => (await provider()) === 'google';
 /** Signed in with an account of its own (Google, Apple, e-mail, phone), not this device's key. */
@@ -212,6 +227,10 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string
     clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && sent && data.code === 'signed_in_elsewhere') {
+    if (session === sent) await forgetSession();
+    throw new SignedInElsewhere();
+  }
   if (res.status === 401 && sent && !retried && signedRoute) {
     if (session === sent) await forgetSession();
     await reSignIn();

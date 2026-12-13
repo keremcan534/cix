@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
 import { showAlert } from '@/lib/alert';
-import { SignInAgain, countContactRefusal } from '@/lib/api';
+import { SignInAgain, SignedInElsewhere, countContactRefusal, endedElsewhere } from '@/lib/api';
 import { onContactRefusal } from '@/lib/contact-filter';
 import { liveMode, liveSignIn, message, refreshEarnings, refreshWallet } from '@/lib/live';
 import { signInRetryMs } from '@/lib/live/requests';
@@ -81,6 +81,16 @@ export function LiveSync() {
     let resumed = false;
     let invitesDue = false;
     let dropsDue = false;
+    // Tek cihaz (server/api/single-device.mjs): the account signed in on another phone. This one leaves the room and
+    // goes to the welcome screen at once (the room, the call and the line end with the signed-in screens).
+    let toldElsewhere = false;
+    const signedOutElsewhere = () => {
+      signedIn = false;
+      if (!alive || !appRef.current.loggedIn || toldElsewhere) return;
+      toldElsewhere = true;
+      appRef.current.logout();
+      showAlert('Başka bir cihazdan giriş yapıldı', 'Hesabına başka bir cihazdan giriş yapıldığı için bu cihazda oturumun kapandı. Devam etmek için yeniden giriş yap.');
+    };
     // When the timer runs next (lib/live/pace): about a minute while the live line is open (it nudges a run the
     // moment something happens) and in the background (the line is closed there, and a room's keep-alive keeps
     // this timer going); while the line is down in the app, 3 s at first, then slower up to 30 s.
@@ -172,7 +182,8 @@ export function LiveSync() {
           // A Google, e-mail or phone account's session ended (signed out on the server, or expired), or a device
           // account's where device sign-in is off: back to the welcome screen.
           signedIn = false;
-          if (alive && appRef.current.loggedIn) {
+          if (e instanceof SignedInElsewhere) signedOutElsewhere();
+          else if (alive && appRef.current.loggedIn) {
             appRef.current.logout();
             showAlert('Oturumun sona erdi', 'Devam etmek için yeniden giriş yap.');
           }
@@ -201,6 +212,11 @@ export function LiveSync() {
     });
     const stopLine = startLiveLine();
     const offLine = onLine((e) => {
+      // A sign-in on another phone ended this session (the server closes this line right after).
+      if (e.type === 'signed_out') {
+        void endedElsewhere().finally(signedOutElsewhere);
+        return;
+      }
       // A global gift of my country (lib/live/global-gift): a banner and a chat line, nothing to read again.
       if (takeGlobalGiftEvent(e)) return;
       // News the screens read on their own (calls, read receipts, the room rocket): nothing to read again here.

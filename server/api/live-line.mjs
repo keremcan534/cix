@@ -27,6 +27,8 @@ const globalLines = new WeakSet();
 const familyLines = new WeakSet();
 /** The lines of an app that hears every message to its person on the line (lineMessage). */
 const dmLines = new WeakSet();
+/** The session (its hash) each line was opened with: a sign-in on another phone ends those lines (endSessionLines). */
+const lineSession = new WeakMap();
 const MAX_PER_USER = 3;
 const BEAT_MS = Number(process.env.LIVE_BEAT_MS) >= 50 ? Number(process.env.LIVE_BEAT_MS) : 20_000;
 
@@ -38,6 +40,7 @@ export async function openLine(req, res) {
   if (ask.get('global') === '1') globalLines.add(res);
   if (ask.get('family') === '1') familyLines.add(res);
   if (ask.get('dm') === '1') dmLines.add(res);
+  lineSession.set(res, me.session_hash);
   // no-transform: nothing on the way (Caddy's compression) may hold the events back to pack them.
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
   res.write('retry: 3000\n: ok\n\n');
@@ -142,6 +145,27 @@ export function lineGlobal(userIds, json) {
       }
     }
   }
+}
+
+/**
+ * Tek cihaz (single-device.mjs): the lines of these sessions of `uid` hear `event` once and are closed, so the old
+ * phone signs out now. The account's other lines (the new phone's) stay. Never throws.
+ */
+export function endSessionLines(uid, hashes, event) {
+  const mine = lines.get(String(uid));
+  if (!mine) return;
+  const out = `data: ${JSON.stringify(facts(event))}\n\n`;
+  for (const res of [...mine]) {
+    if (!hashes.has(lineSession.get(res))) continue;
+    mine.delete(res);
+    try {
+      res.write(out);
+      res.end();
+    } catch {
+      // Already broken: nothing to tell.
+    }
+  }
+  if (!mine.size && lines.get(String(uid)) === mine) lines.delete(String(uid));
 }
 
 /** Shutdown: every line ends, so the phones reconnect to the next process at once. */
