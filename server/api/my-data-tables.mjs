@@ -60,6 +60,8 @@ export const NOT_EXPORTED = {
   level_reward_claims: 'which level rewards someone was given: the items themselves are in the copy (shopItems, source level)',
   birthday_gifts: 'which years someone’s birthday was celebrated: the items themselves are in the copy (shopItems, origin Doğum günü hediyesi), the message in the notices',
   task_rewards: 'platform settings, set by staff (Görev ödülleri: which staff member made or removed a reward)',
+  role_gifts: 'platform settings, set by staff (Ajans rol hediyeleri: which staff member made or removed a rule)',
+  role_gift_queue: 'whose bag the server squares with their agency roles next, kept seconds: the items themselves are in the copy (shopItems, source role)',
   shop_items: 'the shop catalog, kept by staff (which admin added or changed a frame or entry effect)',
   room_bgs: 'the room backgrounds catalog, kept by staff (which admin added or changed a background)',
   shop_moves: 'the shop catalog: which admin moved a frame to the voice waves',
