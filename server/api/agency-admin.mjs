@@ -25,6 +25,7 @@ import {
   STATUS_LABEL,
   accessOf,
   agencyRow,
+  alignOpenPeriods,
   audit,
   balances,
   calcEvent,
@@ -225,6 +226,9 @@ export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
   });
   const { values: s } = await settingsAt(db);
   await step('periods', async () => {
+    // A row written in the other kind of period (the period was changed, or a weekly level written with its incomes'
+    // older period) moves to the current kind first (alignOpenPeriods).
+    out.aligned = await tx((c) => alignOpenPeriods(c, s.commission_period));
     // Periods with ledger rows that ended more than period_close_days ago are closed.
     const open = await db.query('SELECT DISTINCT period FROM agency_ledger l WHERE NOT EXISTS (SELECT 1 FROM agency_periods p WHERE p.period = l.period)');
     out.closed = [];
@@ -820,8 +824,10 @@ export const agencyAdminRoutes = {
         throw Object.assign(new HttpError(403, 'Ödemelerde iki kişili onayı yalnız Süper yönetici kapatabilir. Kapatılması gerekiyorsa ondan iste.'), { extra: { code: 'super_admin_only' } });
       if (b.key === 'pool_cap' && value < x.s.top_rate) bad('Havuz sınırı üst ajans oranının altına inemez; önce üst ajans oranını düşür');
       await c.query('INSERT INTO agency_settings (key, value, reason, set_by) VALUES ($1,$2,$3,$4)', [b.key, JSON.stringify(value), reason, x.u.id]);
-      await audit(c, x.u.id, 'settings.set', 'setting', b.key, { before: x.s[b.key], after: twoPersonOff ? { ...value, twoPersonOff: true, ...panelDetail(x.u) } : value, reason });
-      return { key: b.key, value };
+      // Aylık ↔ Haftalık: the earnings of the open periods move to the new kind at once (alignOpenPeriods).
+      const moved = b.key === 'commission_period' && value !== x.s.commission_period ? await alignOpenPeriods(c, value) : undefined;
+      await audit(c, x.u.id, 'settings.set', 'setting', b.key, { before: x.s[b.key], after: twoPersonOff ? { ...value, twoPersonOff: true, ...panelDetail(x.u) } : value, reason, ...(moved !== undefined && { moved }) });
+      return { key: b.key, value, ...(moved !== undefined && { moved }) };
     });
   },
 

@@ -317,6 +317,45 @@ export const nextWeekStart = (t) => new Date(weekStart(t).getTime() + 7 * 86400e
 export async function isClosed(c, period) {
   return (await c.query('SELECT 1 FROM agency_periods WHERE period = $1', [period])).rowCount > 0;
 }
+const WEEK_PERIOD = '^\\d{4}-W\\d{2}$';
+/**
+ * The commission period was changed (owners, 13 Dec 2026: Aylık → Haftalık): the agencies' earnings still in an open
+ * period of the other kind move to the period of the new kind they fall in, so they close on the new rule; else a
+ * month's earnings would wait for the month to end. Only rows in no payout whose period is not closed (migration 250
+ * lets only those change period, and nothing else). A row's time is its income's (the commission's occurred_at), else
+ * the week in its ref (a weekly level's or referral's 'level:2026-12-07:…'), else when it was written. The new period
+ * may be closed already: the money is then available, as it would have been had the period been the new kind from the
+ * start. Run again it moves only what is still in the other kind (a weekly level written later from incomes of the old
+ * period). Returns how many rows moved.
+ */
+export async function alignOpenPeriods(c, kind) {
+  const rows = (
+    await c.query(
+      `SELECT l.id, l.ref, l.created_at, k.occurred_at
+         FROM agency_ledger l LEFT JOIN agency_commissions k ON k.id = l.commission_id
+        WHERE l.payout_id IS NULL AND (l.period ~ $1) <> $2
+          AND NOT EXISTS (SELECT 1 FROM agency_periods p WHERE p.period = l.period)`,
+      [WEEK_PERIOD, kind === 'week'],
+    )
+  ).rows;
+  if (!rows.length) return 0;
+  const ids = [];
+  const periods = [];
+  for (const r of rows) {
+    const week = /^[a-z_]+:(\d{4}-\d{2}-\d{2}):/.exec(r.ref ?? '')?.[1];
+    // A week's Monday at 12:00 Türkiye: inside that week whatever the clock.
+    const t = r.occurred_at ?? (week ? new Date(`${week}T12:00:00+03:00`) : r.created_at);
+    ids.push(r.id);
+    periods.push(periodOf(t, kind));
+  }
+  // Rechecked under the row lock: a payout that claimed a row meanwhile (a fine) or a period closed meanwhile keeps it.
+  const r = await c.query(
+    `UPDATE agency_ledger l SET period = v.period FROM unnest($1::bigint[], $2::text[]) AS v(id, period)
+      WHERE l.id = v.id AND l.payout_id IS NULL AND NOT EXISTS (SELECT 1 FROM agency_periods p WHERE p.period = l.period)`,
+    [ids, periods],
+  );
+  return r.rowCount;
+}
 
 // --- Codes and audit -----------------------------------------------------------------------------------------
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
