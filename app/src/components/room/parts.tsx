@@ -31,7 +31,7 @@ import { frameArtOf } from '@/components/fx/frame-art';
 import { BondBubble, BondChip, BondKnot, BondLine } from '@/components/room/room-bonds';
 import type { RoomBond } from '@/data/bonds';
 import { PK_LINE, nameLine, nameRow, nameSize } from '@/lib/seat-fit';
-import { ringReach, seatRoom } from '@/lib/seat-cell';
+import { glowReach, ringReach, seatRoom } from '@/lib/seat-cell';
 import { PILL_GAP, pkPillBox, pkPillFill, pkPointsText } from '@/lib/pk';
 import { compact } from '@/lib/compact';
 import { useLiveCatalog } from '@/lib/live/catalog-live';
@@ -254,7 +254,7 @@ function SeatView({
           {/* Behind the photo and its frame, round the face: the same ring for every speaker (components/room/voice-wave).
               The owners' call (güncelleme 5, "dalgalar çerçeveyi kesiyor"): the ring never covers a frame. A picture
               frame's wearer has it inside the frame's hole instead (`rim`). */}
-          {speaking && !pictured && <VoiceWave wave={wave} size={size} color={voice} level={level} still={still} reach={ringReach(size, room)} />}
+          {speaking && !pictured && <VoiceWave wave={wave} size={size} color={voice} level={level} still={still} reach={ringReach(size, room)} glow={glowReach(size, room)} />}
           {user && !mini && (vipLevel > 0 || frameId) ? (
             <FramedAvatar uri={user.avatar} size={size} vipLevel={vipLevel} frameId={frameId} room={room} markUid={userId ?? undefined} rim={rim} />
           ) : user ? (

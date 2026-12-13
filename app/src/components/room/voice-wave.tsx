@@ -17,8 +17,9 @@
 // and never runs over the next seat.
 // Hareketli halka (`anim`, owners 13 Dec 2026: "örneklerdeki gibi … bozulmasın"): a ring drawn as a moving picture, an
 // animated WebP of glowing light (AnimWave), turned here on the native driver (smooth whatever the file's frame rate),
-// grown and brightened with the voice, as big as the reach allows: its main line just outside the face, its light
-// out to the edge of the reach at full voice. A few play at once (ANIM_MAX); the others, "Efektleri kapat", "Düşük
+// grown and brightened with the voice: its main line just outside the face, its light spreading past it like the
+// examples (owners: "örnek videolardan daha basit görünüyor"), out to the seat's glow reach (lib/seat-cell glowReach:
+// about a quarter of the face, inside the seat's cell, over the top of the name's line at most). A few play at once (ANIM_MAX); the others, "Efektleri kapat", "Düşük
 // veri modu" and reduced motion draw its plain ring in its colour.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Animated, Image, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
@@ -307,6 +308,8 @@ type Props = {
   still?: boolean;
   /** How far (px) past the face the ring may go at full voice (a seat: lib/seat-cell ringReach); default a seventh of it. */
   reach?: number;
+  /** How far (px) past the face a moving ring's light may spread (a seat: lib/seat-cell glowReach); default `reach`. */
+  glow?: number;
   /**
    * Inside a picture frame's hole (components/fx/frame-art `rim`, owners 28 Nov 2026: "çerçeveler ses dalgalarını
    * kapamasın"): the wave on the photo's rim, under the frame's picture, the voice taking it a little further in. The
@@ -365,12 +368,12 @@ function useAnimPlace(want: boolean) {
 }
 
 function AnimWave(props: Props & { look: WaveLook; url: string }) {
-  const { size, level, reach = Math.round(size / 7), inside, look, url } = props;
+  const { size, level, reach = Math.round(size / 7), glow = reach, inside, look, url } = props;
   const inSight = useInSight();
   const plays = useAnimPlace(inSight);
   const spins = look.spin ?? 0;
   const clock = useCycle(spins ? Math.round(60_000 / Math.abs(spins)) : 1000, plays && spins !== 0);
-  const { rest, full } = animScale(size, reach, inside);
+  const { rest, full } = animScale(size, glow, inside);
   const side = size / ANIM_FACE;
   if (!plays) return <PlainWave {...props} />;
   const at = (lo: number, hi: number) => level.interpolate({ inputRange: [0, 1], outputRange: [lo, hi], extrapolate: 'clamp' });
