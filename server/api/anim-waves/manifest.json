@@ -1,0 +1,182 @@
+[
+  {
+    "file": "01-gece-yarisi-nabzi.webp",
+    "name": "Gece Yarısı Nabzı",
+    "color": "#8B5CFF",
+    "spin": 5
+  },
+  {
+    "file": "02-prizma-kirilmasi.webp",
+    "name": "Prizma Kırılması",
+    "color": "#E8FBFF",
+    "spin": 3
+  },
+  {
+    "file": "03-zumrut-ipek.webp",
+    "name": "Zümrüt İpek",
+    "color": "#2EE6A6",
+    "spin": 6
+  },
+  {
+    "file": "04-hilal-ruyasi.webp",
+    "name": "Hilal Rüyası",
+    "color": "#9FC8FF",
+    "spin": 3
+  },
+  {
+    "file": "05-altin-sis.webp",
+    "name": "Altın Sis",
+    "color": "#F6C453",
+    "spin": 5
+  },
+  {
+    "file": "06-kozmik-yorunge.webp",
+    "name": "Kozmik Yörünge",
+    "color": "#29D8FF",
+    "spin": -4
+  },
+  {
+    "file": "07-lav-akintisi.webp",
+    "name": "Lav Akıntısı",
+    "color": "#FF5A1F",
+    "spin": 4
+  },
+  {
+    "file": "08-buzul-isiltisi.webp",
+    "name": "Buzul Işıltısı",
+    "color": "#BDEFFF",
+    "spin": 2
+  },
+  {
+    "file": "09-kiraz-cicegi.webp",
+    "name": "Kiraz Çiçeği",
+    "color": "#FF8FC7",
+    "spin": 3
+  },
+  {
+    "file": "10-siber-devre.webp",
+    "name": "Siber Devre",
+    "color": "#21E6FF",
+    "spin": -3
+  },
+  {
+    "file": "11-galaksi-girdabi.webp",
+    "name": "Galaksi Girdabı",
+    "color": "#B48CFF",
+    "spin": 6
+  },
+  {
+    "file": "12-ejder-nefesi.webp",
+    "name": "Ejder Nefesi",
+    "color": "#3DFF8A",
+    "spin": 5
+  },
+  {
+    "file": "13-okyanus-kopugu.webp",
+    "name": "Okyanus Köpüğü",
+    "color": "#1FD6D0",
+    "spin": -5
+  },
+  {
+    "file": "14-yakut-kalpler.webp",
+    "name": "Yakut Kalpler",
+    "color": "#FF2D55",
+    "spin": 3
+  },
+  {
+    "file": "15-spektrum.webp",
+    "name": "Spektrum",
+    "color": "#FF4FD8",
+    "spin": 4
+  },
+  {
+    "file": "16-mor-simsek.webp",
+    "name": "Mor Şimşek",
+    "color": "#A35CFF",
+    "spin": 6
+  },
+  {
+    "file": "17-kutup-perdesi.webp",
+    "name": "Kutup Perdesi",
+    "color": "#2EF2C0",
+    "spin": -4
+  },
+  {
+    "file": "18-elmas-isiltisi.webp",
+    "name": "Elmas Işıltısı",
+    "color": "#F2F6FF",
+    "spin": 3
+  },
+  {
+    "file": "19-gunes-taci.webp",
+    "name": "Güneş Tacı",
+    "color": "#FFB020",
+    "spin": 4
+  },
+  {
+    "file": "20-kelebek-dansi.webp",
+    "name": "Kelebek Dansı",
+    "color": "#5CE1FF",
+    "spin": 3
+  },
+  {
+    "file": "21-gumus-duman.webp",
+    "name": "Gümüş Duman",
+    "color": "#D6D0FF",
+    "spin": 5
+  },
+  {
+    "file": "22-plazma-cekirdegi.webp",
+    "name": "Plazma Çekirdeği",
+    "color": "#FF3FC8",
+    "spin": -6
+  },
+  {
+    "file": "23-safak-pembesi.webp",
+    "name": "Şafak Pembesi",
+    "color": "#FF9A8B",
+    "spin": 3
+  },
+  {
+    "file": "24-yildiz-kapisi.webp",
+    "name": "Yıldız Kapısı",
+    "color": "#4FC3FF",
+    "spin": -4
+  },
+  {
+    "file": "25-asit-yesili.webp",
+    "name": "Asit Yeşili",
+    "color": "#9DFF2E",
+    "spin": 5
+  },
+  {
+    "file": "26-kadife-gece.webp",
+    "name": "Kadife Gece",
+    "color": "#B0204F",
+    "spin": 3
+  },
+  {
+    "file": "27-holografik-ruya.webp",
+    "name": "Holografik Rüya",
+    "color": "#C9B8FF",
+    "spin": -4
+  },
+  {
+    "file": "28-turkuaz-cini.webp",
+    "name": "Turkuaz Çini",
+    "color": "#1FC8C8",
+    "spin": 2
+  },
+  {
+    "file": "29-nazar-isigi.webp",
+    "name": "Nazar Işığı",
+    "color": "#2F5BFF",
+    "spin": 3
+  },
+  {
+    "file": "30-sonsuz-dongu.webp",
+    "name": "Sonsuz Döngü",
+    "color": "#FFD36B",
+    "spin": 5
+  }
+]

@@ -15,16 +15,22 @@
 // ring never covers a frame), just outside the face (never on the photo), and the voice takes it at most `reach` px
 // further out. So a speaker's ring looks the same on their own phone and on everyone else's whatever frame they wear,
 // and never runs over the next seat.
-import { useEffect, useMemo, useState } from 'react';
+// Hareketli halka (`anim`, owners 13 Dec 2026: "örneklerdeki gibi … bozulmasın"): a ring drawn as a moving picture, an
+// animated WebP of glowing light (AnimWave), turned here on the native driver (smooth whatever the file's frame rate),
+// grown and brightened with the voice, as big as the reach allows: its main line just outside the face, its light
+// out to the edge of the reach at full voice. A few play at once (ANIM_MAX); the others, "Efektleri kapat", "Düşük
+// veri modu" and reduced motion draw its plain ring in its colour.
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Animated, Image, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { Photo } from '@/components/photo';
 import { SKIA_WAVES, SkiaWave } from '@/components/room/wave-skia';
 import { cosmeticById } from '@/data/catalog';
-import { useCycle, type Cycle } from '@/lib/beat';
+import { spin as turn, useCycle, type Cycle } from '@/lib/beat';
+import { useInSight } from '@/lib/motion-scope';
 import { RING_GAP, ringOf } from '@/lib/seat-cell';
 import type { WaveLook, WaveStyle } from '@/lib/shop-live-core';
-import { insideBand, outsideBand } from '@/lib/wave-motion';
+import { ANIM_FACE, animScale, insideBand, outsideBand } from '@/lib/wave-motion';
 import { useSettings } from '@/store';
 import { semantic } from '@/theme';
 
@@ -317,8 +323,9 @@ type Props = {
  */
 export function VoiceWave(props: Props) {
   const { wave, size, color, level, still, reach = Math.round(size / 7), inside, sample } = props;
-  const { effectsOff } = useSettings();
+  const { effectsOff, lowData } = useSettings();
   const look = waveLookOf(wave, color);
+  if (look?.style === 'anim') return look.art && !effectsOff && !lowData && !still ? <AnimWave {...props} look={look} url={look.art.url} /> : <PlainWave {...props} />;
   if (!SKIA_WAVES || effectsOff || !look || look.art || VIEW_STYLES.has(look.style)) return <PlainWave {...props} />;
   const w = ringOf(size, reach).width;
   const { side, band } = inside ? insideBand(size, w) : outsideBand(size, reach, w, RING_GAP);
@@ -332,7 +339,58 @@ export function VoiceWave(props: Props) {
 /** The styles drawn with views on phones too (the header says why). */
 const VIEW_STYLES: ReadonlySet<WaveStyle> = new Set<WaveStyle>(['ring', 'double', 'spin', 'ripple', 'sparkle']);
 /** The styles a phone without Skia (the web build) draws for the new APK's, in plain views. */
-const PLAIN_AS: Partial<Record<WaveStyle, WaveStyle>> = { flow: 'spin', flame: 'double', aurora: 'spin', electric: 'ripple' };
+const PLAIN_AS: Partial<Record<WaveStyle, WaveStyle>> = { flow: 'spin', flame: 'double', aurora: 'spin', electric: 'ripple', anim: 'ring' };
+
+/** How many moving rings play at once (each is unpacked a dozen times a second); the others draw their plain ring. */
+const ANIM_MAX = 6;
+const animPlayers: object[] = [];
+const animWatchers = new Set<() => void>();
+const animWatch = (f: () => void) => (animWatchers.add(f), () => void animWatchers.delete(f));
+function useAnimPlace(want: boolean) {
+  const [me] = useState(() => ({}));
+  useEffect(() => {
+    if (!want) return;
+    animPlayers.push(me);
+    animWatchers.forEach((f) => f());
+    return () => {
+      animPlayers.splice(animPlayers.indexOf(me), 1);
+      animWatchers.forEach((f) => f());
+    };
+  }, [want, me]);
+  const among = useCallback(() => {
+    const i = animPlayers.indexOf(me);
+    return i >= 0 && i < ANIM_MAX;
+  }, [me]);
+  return useSyncExternalStore(animWatch, among, among) && want;
+}
+
+function AnimWave(props: Props & { look: WaveLook; url: string }) {
+  const { size, level, reach = Math.round(size / 7), inside, look, url } = props;
+  const inSight = useInSight();
+  const plays = useAnimPlace(inSight);
+  const spins = look.spin ?? 0;
+  const clock = useCycle(spins ? Math.round(60_000 / Math.abs(spins)) : 1000, plays && spins !== 0);
+  const { rest, full } = animScale(size, reach, inside);
+  const side = size / ANIM_FACE;
+  if (!plays) return <PlainWave {...props} />;
+  const at = (lo: number, hi: number) => level.interpolate({ inputRange: [0, 1], outputRange: [lo, hi], extrapolate: 'clamp' });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: (size - side) / 2,
+        top: (size - side) / 2,
+        width: side,
+        height: side,
+        opacity: at(0.8, 1),
+        transform: [{ scale: at(rest, full) }, ...(spins ? [{ rotate: turn(clock, spins > 0 ? 1 : -1) }] : [])],
+      }}
+    >
+      <Image source={{ uri: url }} style={{ width: side, height: side }} resizeMode="contain" />
+    </Animated.View>
+  );
+}
 
 function PlainWave({ wave, size, color, level, still, reach = Math.round(size / 7), inside }: Props) {
   const look = waveLookOf(wave, color);

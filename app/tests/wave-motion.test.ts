@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ringOf, ringReach, seatRoom, RING_GAP } from '@/lib/seat-cell';
-import { along, bar, beat, flow, insideBand, jag, motes, outsideBand, talkLevel, thump } from '@/lib/wave-motion';
+import { ANIM_FACE, ANIM_LINE, ANIM_OUT, along, animScale, bar, beat, flow, insideBand, jag, motes, outsideBand, talkLevel, thump } from '@/lib/wave-motion';
 
 const TIMES = Array.from({ length: 240 }, (_, i) => i * 41.7);
 const AMPS = [0, 0.13, 0.5, 0.87, 1];
@@ -74,5 +74,26 @@ describe('Ses dalgaları: Skia çizimlerinin sınırları', () => {
     for (const m of motes(42, 3)) {
       assert.ok(inUnit(m.out) && m.size >= 0.55 && m.size <= 1 && Math.abs(m.speed) < 0.002);
     }
+  });
+});
+
+describe('Hareketli halka (30 hareketli dalga): yüzün dışında, erişimin içinde', () => {
+  test('koltukta: ışığı tam seste erişimi geçmez, ana çizgisi yüzün hemen dışında; sessizken biraz küçük', () => {
+    for (const size of [40, 52, 64, 78, 96]) {
+      for (const reach of [5, 7, 9, Math.round(size / 7)]) {
+        const { rest, full } = animScale(size, reach);
+        const half = size / 2 / ANIM_FACE;
+        assert.ok(full * half * ANIM_OUT <= size / 2 + reach + 1e-9, `${size}/${reach}: ışık erişimde`);
+        assert.ok(rest <= full, `${size}/${reach}: sesle büyür`);
+        if (full * ANIM_LINE * half > size / 2 + 0.5) assert.ok(rest * ANIM_LINE * half > size / 2, `${size}/${reach}: ana çizgi yüzün dışında`);
+      }
+    }
+  });
+  test('çerçevenin deliğinde: deliği doldurur, dışına taşmaz', () => {
+    const disc = 60;
+    const { rest, full } = animScale(disc, 7, true);
+    const half = disc / 2 / ANIM_FACE;
+    assert.ok(Math.abs(full * half * ANIM_OUT - disc / 2) < 1e-9);
+    assert.ok(rest < full);
   });
 });

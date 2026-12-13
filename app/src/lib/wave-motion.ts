@@ -115,3 +115,24 @@ export function jag(i: number, step: number, seed: number, amp: number) {
   const h = hash(i * 3.7 + step * 19.3 + seed * 101.1);
   return clamp01(0.15 + (0.25 + 0.75 * amp) * h * 0.95);
 }
+
+/**
+ * Hareketli halka's picture (the 30 waves, server/api/anim-waves): the face's edge is at ANIM_FACE of the picture's half
+ * side, its main line at ANIM_LINE, its light reaches ANIM_OUT (the edge of what is drawn).
+ */
+export const ANIM_FACE = 0.78;
+export const ANIM_LINE = 0.82;
+export const ANIM_OUT = 0.965;
+/**
+ * The scale at rest and at full voice of a moving ring round a face of `size` px (its picture `size / ANIM_FACE` wide):
+ * on a seat its light stays within `reach` px past the face at full voice and its main line never goes under the
+ * photo (a seat with very little reach: the line on the photo's edge, still); inside a frame's hole it fills the hole.
+ */
+export function animScale(size: number, reach: number, inside?: boolean) {
+  const half = size / 2 / ANIM_FACE;
+  if (inside) return { rest: 0.97 * (size / 2 / (half * ANIM_OUT)), full: size / 2 / (half * ANIM_OUT) };
+  const full = Math.min(1, (size / 2 + reach) / (half * ANIM_OUT));
+  // The main line a little past the face.
+  const least = (ANIM_FACE + 0.015) / ANIM_LINE;
+  return { rest: Math.min(full, Math.max(least, full * 0.95)), full };
+}

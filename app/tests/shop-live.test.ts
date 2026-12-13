@@ -257,6 +257,16 @@ describe('Mağaza: sohbet balonları ve ses dalgaları', () => {
       assert.deepEqual(parseBubbleLook({ colors: ['#B45309', '#F59E0B'], text: '#1F1300', art: a }), { colors: ['#B45309', '#F59E0B'], text: '#1F1300' }, JSON.stringify(a));
   });
 
+  test('Hareketli halka: hareketli resmiyle ve dönüşüyle okunur; resmi yoksa dalga değil', () => {
+    const URL = 'https://cdn.example.com/shopframe/x/wave-01.webp';
+    assert.deepEqual(parseWaveLook({ style: 'anim', colors: ['#8b5cff'], spin: -6, art: { url: URL } }), { style: 'anim', colors: ['#8B5CFF'], art: { url: URL }, spin: -6 });
+    assert.deepEqual(parseWaveLook({ style: 'anim', colors: ['#8B5CFF'], art: { url: URL } }), { style: 'anim', colors: ['#8B5CFF'], art: { url: URL }, spin: 4 }, 'dönüşü yoksa dakikada 4');
+    assert.deepEqual(parseWaveLook({ style: 'anim', colors: ['#8B5CFF'], spin: 999, art: { url: URL } })?.spin, 4, 'aşırı hız: başlangıç');
+    assert.equal(parseWaveLook({ style: 'anim', colors: ['#8B5CFF'] }), null, 'resimsiz');
+    assert.equal(parseWaveLook({ style: 'anim', colors: ['#8B5CFF'], art: { url: 'javascript:alert(1)' } }), null, 'kötü adres');
+    assert.equal(parseWaveLook({ style: 'anim', colors: ['#8B5CFF', '#FFFFFF'], art: { url: URL } }), null, 'tek renk');
+  });
+
   test('dalganın stili ve renk sayısı denetlenir; resim yalnız Parıltı stilinde', () => {
     assert.deepEqual(parseWaveLook({ style: 'spin', colors: ['#00c2ff', '#0047FF', '#00FFB2'] }), { style: 'spin', colors: ['#00C2FF', '#0047FF', '#00FFB2'] });
     assert.deepEqual(parseWaveLook({ style: 'sparkle', colors: ['#FF5FA2', '#FFFFFF'], art: { url: SPARK } }), { style: 'sparkle', colors: ['#FF5FA2', '#FFFFFF'], art: { url: SPARK } });

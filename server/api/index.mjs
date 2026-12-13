@@ -83,6 +83,7 @@ import { registerReadiness } from './rank-privileges.mjs';
 import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
 import { refreshRoomBgs, roomBgRoutes, startRoomBgs, stopRoomBgs } from './room-bgs.mjs';
 import { addVipSet } from './vip-set.mjs';
+import { addAnimWaves } from './anim-waves.mjs';
 import { guardRoutes, startGuardSweep, stopGuardSweep } from './guards.mjs';
 import { FX_PATH, sendFx } from './fx.mjs';
 import { jetonRoutes } from './jeton.mjs';
@@ -792,6 +793,8 @@ ownerShopMoves().catch((e) => console.error('shop owner moves', String(e?.messag
 ownerShopWaves().catch((e) => console.error('shop owner waves', String(e?.message ?? e).slice(0, 200)));
 // VIP seti: the client's VIP 1–10 frames, bubbles and entry effects as bag rewards, added once (vip-set.mjs).
 addVipSet().catch((e) => console.error('vip set', String(e?.message ?? e).slice(0, 200)));
+// Hareketli halkalar: the owners' 30 moving voice waves, added once at 2000 coins (anim-waves.mjs).
+addAnimWaves().catch((e) => console.error('anim waves', String(e?.message ?? e).slice(0, 200)));
 startMarkKinds();
 startBondLooks();
 startSeatColorSweep();
