@@ -156,6 +156,7 @@ import { roomDecorRoutes, startDecorSweep, stopDecorSweep } from './room-decor.m
 import { bossSeatRoutes, startBossSweep, stopBossSweep } from './boss-seat.mjs';
 import { startRoomXpSweep, stopRoomXpSweep } from './room-xp-add.mjs';
 import { startStaffSweep, stopStaffSweep } from './room-autoclose.mjs';
+import { startSeatSettle, stopSeatSettle } from './seat-settle.mjs';
 import { TEST_DAILY, creditCoins, giftCoins, playCoinsToday, spendDiamonds, walletRoutes as walletInfoRoutes } from './wallet.mjs';
 import { whatsappRoutes } from './whatsapp.mjs';
 import { closeLines, lineRoutes, openLine } from './live-line.mjs';
@@ -683,6 +684,7 @@ function shutdown(signal) {
   stopBossSweep();
   stopRoomXpSweep();
   stopStaffSweep();
+  stopSeatSettle();
   stopCustomGifts();
   stopLuckyArt();
   stopEmoji();
@@ -757,6 +759,8 @@ startRoomXpSweep();
 // Ajans işi (agency-admin.mjs runJobs): commissions, periods, levels, transfers; after the migrations.
 startAgencyJobs();
 startStaffSweep();
+// Bir mikrofonda tek kişi: older apps write their own mic (seat-settle.mjs).
+startSeatSettle();
 startCustomGifts();
 startLuckyArt();
 startEmoji();

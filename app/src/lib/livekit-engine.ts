@@ -17,6 +17,7 @@ import { MAX_PEER_PACKET } from '@/lib/live/peer-budget';
 import { parseVia } from '@/lib/follow-room';
 import { djKbps, reportDj, type DjStop } from '@/lib/live/dj-live';
 import { reportLevel } from '@/lib/live/voice-level';
+import { seatHeal } from '@/lib/live/seat-claims';
 import { levelChanges } from '@/lib/live/pace';
 import type { EngineEvent } from '@/lib/room-session';
 import { setAiDenoise, setPhoneNoiseSuppressor } from '../../modules/similar-denoise';
@@ -50,6 +51,8 @@ const DJ_SETTLE_MS = 3_000;
 const BYE_WAIT_MS = 400;
 /** The room screen's people at most this often (snapshotSoon). */
 const SNAPSHOT_MS = 100;
+/** How long my mic and my `seat` attribute may differ before this phone follows the server (lib/live/seat-claims seatHeal). */
+const SEAT_HEAL_MS = 4_000;
 /** LiveKit room names allow what the token service allows: letters, digits, _ and -. */
 const roomName = (roomId: string) => `oda-${roomId}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
 /** A participant's join time (LiveKit's, whole seconds of the voice server's clock) in ms; 0 when there is none. */
@@ -214,6 +217,24 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     reportServerSeat(s.roomId, next);
     if (next === null) stopDj('seat');
   };
+  /**
+   * This phone's mic against the voice server's: a write of the server's this phone missed (two on one mic, the server
+   * kept the other: server/api/seat-settle.mjs) is followed a few seconds later, so it never sits where no one sees it.
+   */
+  let seatDiffSince = 0;
+  const seatCheck = (r: Room) => {
+    if (room !== r || !s.roomId || r.state !== ConnectionState.Connected) return void (seatDiffSince = 0);
+    const there = parseSeat(r.localParticipant.attributes?.seat);
+    const lastWrite = pendingSeats.reduce((m, p) => Math.max(m, p.at), 0);
+    const h = seatHeal(seat, there, { since: seatDiffSince, lastWrite, now: Date.now(), graceMs: SEAT_HEAL_MS });
+    seatDiffSince = h.since;
+    if (h.act === 'push') return pushSeat(r);
+    if (h.act !== 'adopt') return;
+    seat = there;
+    pendingSeats = [];
+    reportServerSeat(s.roomId, there);
+    if (there === null) stopDj('seat');
+  };
   /** My `dj` attribute cleared by the server (taken off the room's DJs): DJ modu stops here too. */
   const djFromServer = (r: Room, changed: Record<string, string>) => {
     if (room !== r || !dj || !('dj' in changed) || changed.dj === '1' || Date.now() - djSince < DJ_SETTLE_MS) return;
@@ -234,6 +255,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     }));
     // My own join time is the voice server's once connected; before that LiveKit would make one up from this phone's clock.
     reportPeers(s.roomId, peers, r.localParticipant.isSpeaking, r.state === ConnectionState.Connected ? joinedMs(r.localParticipant.joinedAt) : 0);
+    seatCheck(r);
   };
   /**
    * The same, at most every SNAPSHOT_MS: a modified app rewriting its name or attributes in a loop would otherwise
@@ -256,6 +278,8 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       .sort((a, b) => b.p.audioLevel - a.p.audioLevel)
       .map(({ track }): BeatTrack => ({ id: track.mediaStreamTrack.id, pc: (track.mediaStreamTrack as { _peerConnectionId?: number })._peerConnectionId ?? -1 }));
   });
+  // A quiet room lists no one new for a long time: my mic is checked against the server's anyway.
+  setInterval(() => room && seatCheck(room), 2_000);
   bindLink({
     setSeat(next) {
       if (next === seat) return;

@@ -28,6 +28,7 @@ import { connectionEnded, roomEnded, sessionsEnded, trackPublished, trackUnpubli
 import { leftVoiceRoom, mayStay, refreshRoomMetaSoon, voiceAccess, voiceRoomStarted } from './rooms.mjs';
 import { applyVoice, voiceGrant, voicePermission } from './sanctions.mjs';
 import { noteRoomVisit } from './room-rank.mjs';
+import { noteSeat } from './seat-settle.mjs';
 import { coupleEntered } from './relationship-room.mjs';
 
 export const [LK_KEY, LK_SECRET] = (env.LIVEKIT_KEYS ?? '').split(/:\s*/);
@@ -240,7 +241,10 @@ export async function writeSeat(room, identity, seat, p = undefined) {
   if (!peer) return false;
   const attributes = { seat: seat === null ? '' : String(seat) };
   const permission = peer.seats ? await voicePermission(identity, room, { ...peer, seat }) : undefined;
-  return roomService('UpdateParticipant', { room, identity, attributes, ...(permission && { permission }) }, { roomAdmin: true, room });
+  const done = await roomService('UpdateParticipant', { room, identity, attributes, ...(permission && { permission }) }, { roomAdmin: true, room });
+  // The server put them there: on a mic two claim later, they keep it (seat-settle.mjs).
+  if (done) noteSeat(room, identity, seat);
+  return done;
 }
 
 /**
@@ -275,7 +279,7 @@ export const removeFromVoice = (room, identity) =>
   roomService('RemoveParticipant', { room, identity }, { roomAdmin: true, room }).catch((e) => (console.error('livekit RemoveParticipant', room, String(e).slice(0, 200)), false));
 
 /** The voice rooms LiveKit has open now, with how many people are connected to each. */
-async function listVoiceRooms(timeout = 10_000) {
+export async function listVoiceRooms(timeout = 10_000) {
   const r = await fetch(`${env.LIVEKIT_API_URL.replace(/\/$/, '')}/twirp/livekit.RoomService/ListRooms`, {
     method: 'POST',
     headers: { authorization: `Bearer ${liveKitJwt({ video: { roomList: true } }, 60)}`, 'content-type': 'application/json' },

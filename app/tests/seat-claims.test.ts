@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seatWinners, type SeatClaim } from '@/lib/live/seat-claims';
+import { seatHeal, seatWinners, type SeatClaim } from '@/lib/live/seat-claims';
 
 const seats = (n: number, at: Record<number, string> = {}) => Array.from({ length: n }, (_, i) => at[i] ?? null);
 
@@ -50,5 +50,29 @@ describe('seatWinners: iki kişi aynı koltukta', () => {
     assert.equal(wins.has(9), false);
     assert.equal(wins.get(1), 'w');
     assert.equal(wins.size, 1);
+  });
+});
+
+describe('seatHeal: telefon kendi koltuğunu sunucununkiyle düzeltir', () => {
+  const G = 4_000;
+  test('13 Ara: MEYRA 2 numarada sanıyor, sunucu onu indirmiş; 4 sn sonra telefon da indirir', () => {
+    let h = seatHeal(2, null, { since: 0, lastWrite: 0, now: 10_000, graceMs: G });
+    assert.deepEqual(h, { act: 'wait', since: 10_000 });
+    h = seatHeal(2, null, { since: h.since, lastWrite: 0, now: 12_000, graceMs: G });
+    assert.equal(h.act, 'wait');
+    h = seatHeal(2, null, { since: h.since, lastWrite: 0, now: 14_000, graceMs: G });
+    assert.deepEqual(h, { act: 'adopt', since: 0 });
+  });
+  test('yönetici taşıdıysa telefon yeni koltuğa geçer', () => {
+    assert.equal(seatHeal(2, 5, { since: 1, lastWrite: 0, now: 10_000, graceMs: G }).act, 'adopt');
+  });
+  test('kendi yazdığım daha yeniyse bekler (cevabı yolda)', () => {
+    assert.deepEqual(seatHeal(3, null, { since: 1, lastWrite: 9_000, now: 10_000, graceMs: G }), { act: 'wait', since: 1 });
+  });
+  test('koltukta değilim ama sunucu beni oturtmuş görüyor: inişimi yeniden gönderir', () => {
+    assert.equal(seatHeal(null, 4, { since: 1, lastWrite: 0, now: 10_000, graceMs: G }).act, 'push');
+  });
+  test('aynıysa hiçbir şey yapmaz ve sayaç sıfırlanır', () => {
+    assert.deepEqual(seatHeal(4, 4, { since: 5, lastWrite: 0, now: 10_000, graceMs: G }), { act: 'none', since: 0 });
   });
 });
