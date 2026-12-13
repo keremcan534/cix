@@ -2,14 +2,14 @@
 // Each draws itself; the room around them doesn't.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, ScrollView } from 'react-native';
 
 import { Text, TextInput } from '@/components/text';
 import { Avatar } from '@/components/ui';
 import type { User } from '@/data/mock';
 import { useDraft, type Draft } from '@/lib/room-draft';
 import { mentionPicks, mentionQuery } from '@/lib/room-mention';
-import { colors } from '@/theme';
+import { colors, tonedSheet } from '@/theme';
 
 /** The field: the line is its own state, as any controlled input's, and follows what else writes it (an emoji, a mention, the send). */
 export function DraftField({ draft, ...rest }: { draft: Draft } & Omit<ComponentProps<typeof TextInput>, 'value'>) {
@@ -48,7 +48,7 @@ export function DraftSend({ draft, onPress }: { draft: Draft; onPress: () => voi
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   mentionRow: { gap: 6, paddingHorizontal: 10, paddingTop: 4 },
   mentionChip: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 160, paddingLeft: 3, paddingRight: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(15,23,42,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
   mentionName: { color: colors.text, fontSize: 13, fontWeight: '700', flexShrink: 1 },

@@ -25,7 +25,7 @@ import { toServer } from '@/lib/live';
 import { answerCall, currentCall, dismissCall, endText, hangUp, isOpen, loadPair, MODE_NAME, otherId, refreshCall, refusal, startCall, useCall, type CallMode, type CallView, type Pair } from '@/lib/live/one-on-one';
 import { holdCall, releaseCall } from '@/lib/live/call-session';
 import { goBack } from '@/lib/nav';
-import { colors } from '@/theme';
+import { colors, tonedSheet } from '@/theme';
 
 /** A new "Tekrar ara" is a new call: the screen starts over. */
 export function LiveCall() {
@@ -303,7 +303,7 @@ function Shell({ avatar, seed, children }: { avatar: string; seed: string; child
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   top: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 10 },
   center: { alignItems: 'center', marginTop: 80, gap: 18 },
   row: { flexDirection: 'row', gap: 10, marginTop: 8 },

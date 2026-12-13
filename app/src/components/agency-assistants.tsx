@@ -18,7 +18,7 @@ import { assistantExample, shareIn } from '@/lib/agency-assistant';
 import { agencyNet, errorText, fmtD, fmtDate, fmtDateTime, runAction, useNet, type Assistant, type AssistantCandidate, type AssistantList, type MyAssistant } from '@/lib/agency-net';
 import { showAlert } from '@/lib/alert';
 import { AssistantOfferCard, AssistantRemovalCard, NoteSheet, removalStateText } from '@/components/assistant-removal';
-import { SCRIM, colors, edge, fonts, radius, semantic, space } from '@/theme';
+import { SCRIM, colors, edge, fonts, radius, semantic, space, tonedSheet } from '@/theme';
 import { agencyInviteMessage } from '@/lib/invite-view';
 
 /** Shown without a server connection (labelled as example data; actions are disabled there). */
@@ -370,7 +370,7 @@ export function MyAssistantCard({ a, onChange }: { a: MyAssistant; onChange?: ()
   );
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: 'rgba(246,189,96,0.10)', borderWidth: 1, borderColor: 'rgba(246,189,96,0.28)' },
   noticeText: { color: colors.text, fontSize: 13, flex: 1 },
   foot: { color: colors.textDim, fontSize: 12, lineHeight: 17 },

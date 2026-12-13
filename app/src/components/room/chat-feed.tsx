@@ -12,13 +12,13 @@
 // (lib/mention-chip, Güncelleme 7 madde 2).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Animated, AppState, FlatList, PanResponder, Pressable, StyleSheet, View, useWindowDimensions, type ListRenderItem, type ListViewToken } from 'react-native';
+import { Animated, AppState, FlatList, PanResponder, Pressable, View, useWindowDimensions, type ListRenderItem, type ListViewToken } from 'react-native';
 
 import { Text } from '@/components/text';
 import { filterFeed, type FeedMsg, type FeedTab } from '@/lib/chat-feed';
 import { FLASH_MS, chipLabel, mentionChip, type MentionMark } from '@/lib/mention-chip';
 import { CHAT_DEFAULT, CHAT_MAX, CHAT_MIN, clampChatShare, getChatShare, isLargeChat, setChatShare, toggledChatShare } from '@/lib/room-chat-size';
-import { colors, fonts, semantic } from '@/theme';
+import { colors, fonts, semantic, tonedSheet } from '@/theme';
 
 const TABS: [FeedTab, string][] = [
   ['all', 'Tümü'],
@@ -476,7 +476,7 @@ function FeedList({
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   tabs: { flexDirection: 'row', gap: 6, paddingBottom: 2 },
   tab: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderTopColor: 'rgba(255,255,255,0.24)' },
   tabOn: { backgroundColor: semantic.action, borderColor: semantic.action, borderTopColor: '#FFC2DC', boxShadow: '0 0 12px rgba(255,95,162,0.5)' },

@@ -5,7 +5,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } f
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
-import { colors } from '@/theme';
+import { colors, tonedSheet } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
 
 export type SeatMenuItem = { key: string; label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void; destructive?: boolean; dividerBefore?: boolean };
@@ -68,7 +68,7 @@ export function SeatMenu({ anchor, title, items, onClose }: { anchor: Rect | nul
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   focus: { position: 'absolute', borderWidth: 2, borderColor: '#FF5FA2' },
   menu: { position: 'absolute', backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingVertical: 6, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12 },
   arrow: { position: 'absolute', width: 14, height: 14, backgroundColor: colors.card, borderColor: colors.border, transform: [{ rotate: '45deg' }] },

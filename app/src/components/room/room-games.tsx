@@ -13,6 +13,7 @@ import { GameGrid, GamesPurse, useGameSession } from '@/components/api-games';
 import { Text } from '@/components/text';
 import { refreshWallet } from '@/lib/live';
 import { useApiGames } from '@/lib/live/api-games';
+import { tonedSheet } from '@/theme';
 
 export function RoomGames({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { height } = useWindowDimensions();
@@ -71,7 +72,7 @@ export function RoomGames({ visible, onClose }: { visible: boolean; onClose: () 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' },
   sheet: { backgroundColor: '#14101f', borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: 'hidden' },
   head: { height: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.15)' },

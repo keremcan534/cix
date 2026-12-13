@@ -13,7 +13,7 @@ import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
 import { Avatar, Button } from '@/components/ui';
 import { agencyNet, errorText, findInvitees, runAction, type Invitee } from '@/lib/agency-net';
-import { SCRIM, colors, edge, fonts, radius, semantic, space } from '@/theme';
+import { SCRIM, colors, edge, fonts, radius, semantic, space, tonedSheet } from '@/theme';
 
 const MIN = 2;
 const AGENCY_TEXT = { this: 'Zaten ajansında', other: 'Başka bir ajansa bağlı; ancak kendi transfer talebiyle geçebilir' } as const;
@@ -139,7 +139,7 @@ export function InviteSheet({ agencyId, onClose, onSent }: { agencyId: string; o
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   wrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: SCRIM },
   sheet: { margin: space.md, padding: space.xl, gap: space.lg, borderRadius: radius.xl, flexShrink: 1, maxHeight: '88%', ...edge.card },
   title: { color: '#fff', fontSize: 19, fontFamily: fonts.display },

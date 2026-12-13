@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { Text } from '@/components/text';
 import { EdgeLight, PressableScale } from '@/components/fx/surface';
-import { SCRIM, colors, fonts, semantic } from '@/theme';
+import { SCRIM, colors, fonts, semantic, tonedSheet } from '@/theme';
 
 export type QuickControl = {
   key: string;
@@ -105,7 +105,7 @@ export function QuickControlsSheet({ visible, onClose, controls, title = 'HÄ±zlÄ
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: SCRIM },
   wrap: { position: 'absolute', top: 0, left: 0, right: 0 },
   panel: {

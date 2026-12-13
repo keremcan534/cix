@@ -15,7 +15,7 @@ import { MotionScope } from '@/lib/motion-scope';
 import { useOnline } from '@/lib/room-presence';
 import { endRoom, getSession, onAppState, onNetwork, setPersist, setRecovery, useRoomSession } from '@/lib/room-session';
 import { loadSavedRoom, saveRoom } from '@/lib/room-session-persist';
-import { ThemeScope } from '@/theme';
+import { ThemeScope, tonedSheet } from '@/theme';
 
 export function RoomHost() {
   const { session, recovery } = useRoomSession();
@@ -75,6 +75,6 @@ export function RoomHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   hidden: { display: 'none' },
 });

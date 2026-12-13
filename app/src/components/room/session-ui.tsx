@@ -6,7 +6,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutRectangle } from 'react-native';
+import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutRectangle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MIC_RING, UiIcon } from '@/components/UiIcon';
@@ -42,7 +42,7 @@ import {
 } from '@/lib/room-session';
 import { saveRoom } from '@/lib/room-session-persist';
 import { useSheetMax } from '@/lib/sheet-space';
-import { SCRIM, colors, edge, radius, semantic, space, type } from '@/theme';
+import { SCRIM, colors, edge, radius, semantic, space, type, tonedSheet, inMyTone } from '@/theme';
 import { Photo } from '@/components/photo';
 
 // --- Navigation helpers -----------------------------------------------------------------------------
@@ -176,7 +176,7 @@ export function MiniRoom({ session }: { session: RoomSession }) {
         hitSlop={6}
       >
         <Photo uri={session.cover} kind="cover" seed={session.roomId} style={s.edgeCover} />
-        <View style={[s.edgeDot, { backgroundColor: TONE[st.tone] }]} />
+        <View style={[s.edgeDot, { backgroundColor: inMyTone(TONE[st.tone]) }]} />
       </Pressable>
     );
 
@@ -195,7 +195,7 @@ export function MiniRoom({ session }: { session: RoomSession }) {
           accessibilityLabel={ended ? `${session.title}: ${st.text}. Kapat` : `Canlı oda: ${session.title}. ${st.text}${onMic ? `, ${onMic} kişi mikrofonda` : ''}. Odayı aç`}
         >
           {/* A room cover (rounded square with a live edge), so it never reads as a person's avatar. */}
-          <View style={[s.coverWrap, { borderColor: TONE[st.tone] }]}>
+          <View style={[s.coverWrap, { borderColor: inMyTone(TONE[st.tone]) }]}>
             <Photo uri={session.cover} kind="cover" seed={session.roomId} style={s.cover} />
             {!ended && (hearing(session) || session.soundOff) && (
               <View style={[s.coverBadge, session.soundOff && s.coverBadgeOff]}>
@@ -217,8 +217,8 @@ export function MiniRoom({ session }: { session: RoomSession }) {
               )}
             </View>
             <View style={s.statusRow}>
-              <Ionicons name={st.icon} size={12} color={TONE[st.tone]} />
-              <Text style={[s.statusText, { color: TONE[st.tone] }]} numberOfLines={1}>
+              <Ionicons name={st.icon} size={12} color={inMyTone(TONE[st.tone])} />
+              <Text style={[s.statusText, { color: inMyTone(TONE[st.tone]) }]} numberOfLines={1}>
                 {st.text}
               </Text>
             </View>
@@ -458,7 +458,7 @@ export function SessionTestSheet({ visible, session, onClose, onKickMe }: { visi
 }
 
 const shadow = { shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 };
-const s = StyleSheet.create({
+const s = tonedSheet({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xl, gap: space.md, ...edge.sheet },
   sheetTop: { borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: 0, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, borderBottomWidth: 1, boxShadow: '0 10px 30px rgba(0,0,0,0.45)', paddingBottom: space.md },

@@ -3,14 +3,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Vibration, View } from 'react-native';
+import { AppState, Platform, Pressable, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { priceLine } from '@/components/call-stage';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { hangUp, liveCalls, MODE_NAME, otherId, useCall, watchCalls } from '@/lib/live/one-on-one';
-import { colors, semantic } from '@/theme';
+import { colors, semantic, tonedSheet } from '@/theme';
 
 /** The buzz of a ringing call: wait, buzz, pause, buzz, then again from the start. */
 const RING_BUZZ = [0, 600, 400, 600, 1200];
@@ -79,7 +79,7 @@ export function IncomingCall() {
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   wrap: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 12, paddingTop: 6 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#101B2E', borderRadius: 22, padding: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 12 },
   photo: { width: 46, height: 46, borderRadius: 23 },

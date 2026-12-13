@@ -12,7 +12,7 @@ import { sheetClosed } from '@/lib/closed-sheet';
 import type { Result } from '@/lib/room-presence';
 import { enabledModes, layoutAccess, layoutsOf, modeById, type StageInfo } from '@/lib/room-modes';
 import { useSheetMax } from '@/lib/sheet-space';
-import { SCRIM, colors, edge, radius, semantic, space } from '@/theme';
+import { SCRIM, colors, edge, radius, semantic, space, tonedSheet } from '@/theme';
 
 const GAP = 10;
 const PREVIEW_H = 64;
@@ -202,7 +202,7 @@ export function LayoutPickerSheet({
   );
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: space.lg, paddingTop: space.md, ...edge.sheet },
   head: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.sm },

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -11,7 +11,7 @@ import { COMMISSIONS, SAMPLE_RATES, networkChildren, type CommissionRow, type Ne
 import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { useApp } from '@/store';
-import { colors } from '@/theme';
+import { colors, tonedSheet } from '@/theme';
 
 const STATUS_COLOR: Record<string, string> = {
   Oluşturuldu: colors.textDim,
@@ -214,7 +214,7 @@ function Kpi({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   segment: { flexDirection: 'row', alignSelf: 'center', backgroundColor: colors.card, borderRadius: 999, padding: 4, marginBottom: 4 },
   segBtn: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 999 },
   segActive: { backgroundColor: colors.primary },

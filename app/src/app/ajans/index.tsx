@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/text';
@@ -16,7 +16,7 @@ import { apiEnabled } from '@/lib/api';
 import { useMyServerAgency } from '@/lib/live/me-stats';
 import { agencyScreensHidden } from '@/lib/me-view';
 import { useApp } from '@/store';
-import { colors } from '@/theme';
+import { colors, tonedSheet } from '@/theme';
 import { BrandLoader } from '@/components/fx/brand-loader';
 
 export default function AgencyHub() {
@@ -342,7 +342,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   safe: { flex: 1, backgroundColor: colors.bg },
   title: { color: '#fff', fontWeight: '700', fontSize: 16 },
   section: { color: '#fff', fontWeight: '700', fontSize: 16, marginTop: 6 },

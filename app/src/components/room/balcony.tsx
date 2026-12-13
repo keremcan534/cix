@@ -4,7 +4,7 @@
 // the room, which calls the presence server where they are validated.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, Modal, Pressable, View, useWindowDimensions } from 'react-native';
 
 import { Text, TextInput } from '@/components/text';
 import { Art } from '@/components/Art';
@@ -15,7 +15,7 @@ import { userById } from '@/data/mock';
 import { sheetClosed } from '@/lib/closed-sheet';
 import type { MicInvite, RoomLive, RoomView } from '@/lib/room-presence';
 import { useSheetMax } from '@/lib/sheet-space';
-import { SCRIM, colors, edge, semantic } from '@/theme';
+import { SCRIM, colors, edge, semantic, tonedSheet } from '@/theme';
 import { Photo } from '@/components/photo';
 import { GlyphIcon } from '@/components/UiIcon';
 import { RankBadge } from '@/components/rank/rank-badge';
@@ -322,7 +322,7 @@ export function MicInvitePrompt({ invite, top, onAnswer }: { invite: MicInvite; 
 }
 
 // --- Connection banner ----------------------------------------------------------------------------------
-const s = StyleSheet.create({
+const s = tonedSheet({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 4 },
   balcony: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderTopColor: 'rgba(255,255,255,0.24)', borderRadius: 999, paddingLeft: 12, paddingRight: 6, minHeight: 40 },
   balconyTitle: { color: colors.text, fontWeight: '800', fontSize: 13, flexShrink: 1, minWidth: 0 },

@@ -2,7 +2,7 @@
 // card (share, code, what she earned) and the streamers she brought: their 8-digit ID, when they joined, what they
 // earned this week and since joining (server/api/agency-assistants.mjs myAssistant `streamers`, GET /api/agency/me).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MyAssistantCard } from '@/components/agency-assistants';
@@ -15,7 +15,7 @@ import { Header } from '@/components/ui';
 import { demoMe } from '@/data/agency-net-demo';
 import { agencyNet, fmtD, fmtDate, useNet, type Me } from '@/lib/agency-net';
 import { useApp } from '@/store';
-import { colors, space } from '@/theme';
+import { colors, space, tonedSheet } from '@/theme';
 
 export default function AssistantCenter() {
   const { me } = useApp();
@@ -73,7 +73,7 @@ export default function AssistantCenter() {
   );
 }
 
-const st = StyleSheet.create({
+const st = tonedSheet({
   body: { padding: space.lg, paddingBottom: 48 },
   dim: { color: colors.textDim, fontSize: 12 },
   amount: { color: '#fff', fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },

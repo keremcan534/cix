@@ -122,7 +122,7 @@ describe('Oda: kişi kartından Yönet', () => {
 describe('Giriş kutusu (kişi kartı)', () => {
   test('hareketler bir kez kurulur: kart her çizildiğinde 37 yeni animasyon yapılmaz', () => {
     const box = src('components/room/entry-box.tsx');
-    const banner = part(box, 'function MiniBanner(', '\nconst s = StyleSheet.create(');
+    const banner = part(box, 'function MiniBanner(', '\nconst s = tonedSheet(');
     const made = part(banner, 'const moves = useMemo(() => {', '}, [t, size, w, face, flip]);');
     assert.ok(count(made, '.interpolate(') > 0);
     assert.equal(count(banner, '.interpolate('), count(made, '.interpolate('), 'her interpolate useMemo içinde');

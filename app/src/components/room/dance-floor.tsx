@@ -21,6 +21,7 @@ import { playingNow, type QueueTrack, type RoomMusic } from '@/lib/live/music';
 import { serverNow } from '@/lib/sanction-time';
 
 import { AlphaVideoView, alphaVideoAvailable } from '../../../modules/similar-alpha-video';
+import { tonedSheet } from '@/theme';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
 /** How often the dancers and the lights are put back on the song (ms), and the first looks after a change. */
@@ -258,7 +259,7 @@ export function DanceBackdrop({ floor, still, hold, plain }: { floor: FloorNow; 
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   stage: { flex: 1, minHeight: 0 },
   backdrop: { pointerEvents: 'none', overflow: 'hidden' },
   cover: { width: '100%', height: '100%' },

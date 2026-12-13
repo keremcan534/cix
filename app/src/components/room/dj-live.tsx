@@ -2,7 +2,7 @@
 // mixer or DJ controller live from the mic, and the bar every phone in the room shows while someone does.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Platform, Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { ROOM_ICON_ART } from '@/components/RoomArt';
@@ -13,7 +13,7 @@ import { showAlert } from '@/lib/alert';
 import { message, myServerId } from '@/lib/live';
 import { DJ_STOP_TEXT, choicesOf, djLiveGet, djLiveSet, djState, useDjState, type DjChoice, type DjLiveInfo } from '@/lib/live/dj-live';
 import { setDjMode } from '@/lib/room-session';
-import { colors, semantic } from '@/theme';
+import { colors, semantic, tonedSheet } from '@/theme';
 import { djInputAvailable, djInputs } from '../../../modules/similar-dj-input';
 
 const AUTO: DjChoice = { key: 'auto', label: 'Otomatik', sub: 'Telefon seçer (USB ses kartı takılıysa genelde onu kullanır).', external: false };
@@ -187,7 +187,7 @@ export function DjLiveBar({ names, me, onOpen }: { names: string[]; me: boolean;
   );
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   dim: { color: colors.textDim, fontSize: 12, lineHeight: 17 },
   label: { color: colors.textDim, fontWeight: '700', fontSize: 13, marginTop: 4 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.cardAlt, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },

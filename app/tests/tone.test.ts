@@ -2,7 +2,7 @@
 // react-native, so its palettes are read as text here and run through the same lib/tone the theme uses.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BRAND_BLUE, contrast, inTone, luminance, toBlue, toBlueDeep, toneFor } from '@/lib/tone';
@@ -80,5 +80,19 @@ describe('the blue palette', () => {
     assert.equal(out.f, f);
     assert.equal(out.list[1], 'dark');
     assert.notEqual(out.list[0], '#B81F66');
+  });
+});
+
+describe('rooms and calls follow my tone', () => {
+  // The fixed dark surfaces build their styles with tonedSheet (theme), so a man's room chrome is blue too. Kept on
+  // their own palette on purpose: PK (pink team vs blue team), seat colors one picks, role marks, gift, heart, bond,
+  // rocket, lucky and dance art, and the room decor.
+  const ROOM = resolve(dirname(fileURLToPath(import.meta.url)), '../src/components/room');
+  const OWN_PALETTE = new Set(['couple-links.tsx', 'mic-heart.tsx', 'pk.tsx', 'pk-premium.tsx', 'pk-result.tsx', 'room-rocket.tsx', 'room-bonds.tsx', 'lucky-banner.tsx', 'seat-color-sheet.tsx', 'dance-lights.native.tsx', 'dance-lights.tsx', 'gift-combo.tsx', 'decor.tsx', 'role-mark.tsx', 'seat-pouf.tsx']);
+  test('no room file builds a plain StyleSheet but those with their own palette', () => {
+    for (const f of readdirSync(ROOM).filter((n) => n.endsWith('.tsx'))) {
+      if (OWN_PALETTE.has(f)) continue;
+      assert.ok(!readFileSync(resolve(ROOM, f), 'utf8').includes('StyleSheet.create('), `${f} uses tonedSheet`);
+    }
   });
 });

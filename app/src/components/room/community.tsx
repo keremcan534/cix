@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Switch } from '@/components/luxe-switch';
@@ -22,7 +22,7 @@ import { pollAt } from '@/lib/room-social';
 import { engineInfo } from '@/lib/room-session';
 import { useSheetMax } from '@/lib/sheet-space';
 import type { Settings } from '@/store';
-import { colors, semantic } from '@/theme';
+import { colors, semantic, tonedSheet, inMyTone } from '@/theme';
 import { aiDenoiseAvailable, aiDenoiseStatus } from '../../../modules/similar-denoise';
 
 /** `endsAt` (this phone's clock): a server room's poll, whose card counts its own seconds (lib/room-social pollAt). */
@@ -405,7 +405,7 @@ function SwitchRow({ label, hint, note, value, onChange, off = false }: { label:
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ color: '#fff' }}>{label}</Text>
         {hint ? <Text style={styles.dim}>{hint}</Text> : null}
-        {note ? <Text style={[styles.dim, { color: NOTE_COLOR[note.tone] }]}>{note.text}</Text> : null}
+        {note ? <Text style={[styles.dim, { color: inMyTone(NOTE_COLOR[note.tone]) }]}>{note.text}</Text> : null}
       </View>
       <Switch value={value} disabled={off} onValueChange={onChange} accessibilityLabel={label} />
     </View>
@@ -773,7 +773,7 @@ export function GiftResults({ visible, onClose, results, reason }: { visible: bo
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   card: { backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 14, padding: 10, gap: 6, marginHorizontal: 12, marginTop: 6 },
   option: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, overflow: 'hidden' },
   optionFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'rgba(255,95,162,0.45)' },

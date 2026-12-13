@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Linking, Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Switch } from '@/components/luxe-switch';
@@ -17,7 +17,7 @@ import { goBack } from '@/lib/nav';
 import { showAlert } from '@/lib/alert';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { useSheetMax } from '@/lib/sheet-space';
-import { colors, semantic } from '@/theme';
+import { colors, semantic, tonedSheet } from '@/theme';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -302,7 +302,7 @@ export function RequestsModal({ visible, onClose, requests, onAccept, onReject, 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   input: { alignSelf: 'stretch', backgroundColor: colors.cardAlt, borderRadius: 14, color: '#fff', fontSize: 15, paddingHorizontal: 14, paddingVertical: 11 },
   label: { color: colors.textDim, fontWeight: '700', fontSize: 13, marginTop: 4 },
   dim: { color: colors.textDim, fontSize: 12, lineHeight: 17 },

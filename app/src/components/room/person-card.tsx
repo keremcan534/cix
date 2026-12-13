@@ -13,7 +13,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { MAX_FONT_SCALE, Text } from '@/components/text';
 import { Art } from '@/components/Art';
@@ -43,7 +43,7 @@ import { RankBadge } from '@/components/rank/rank-badge';
 import { RankName } from '@/components/rank/rank-name';
 import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
-import { SCRIM } from '@/theme';
+import { SCRIM, tonedSheet } from '@/theme';
 
 /** The profile tab each wall opens (the Koruma banner sits on the profile's first tab). */
 const WALL_TAB: Record<WallKey, string> = { iliski: 'iliski', hediye: 'onur', koruma: 'profil' };
@@ -299,7 +299,7 @@ const FRAME_SPREAD = 1.5;
 
 // Spacing on a 4/8 grid: 8 between the card's parts, 4 to 6 inside one (made tighter, owners 3 Dec 2026), so a busy room on a
 // 360-point phone still shows every row whole.
-const s = StyleSheet.create({
+const s = tonedSheet({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   float: { position: 'absolute', left: 8, right: 8, bottom: 0 },
   sheet: { flexShrink: 1, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 2, gap: 8 },

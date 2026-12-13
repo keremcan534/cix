@@ -4,7 +4,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { router, type Href } from 'expo-router';
 import * as ScreenCapture from 'expo-screen-capture';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { Keyboard, Platform, Pressable, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { sheetSpace, steadyBox, steadyNext } from '@/lib/room-split';
@@ -213,7 +213,7 @@ import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, t
 import { gridPlace, stageTop } from '@/lib/stage-rows';
 import { BOSS_SEAT_DEFAULTS, bossLine, bossStep, patronOnSeat, type BossSitting } from '@/lib/patron-seat';
 import { RPS, isMovePick, moveArt, moveLine, moveOfPick, moveShuffle, needsMic, sideTarget, type Move, type Rect as MicRect } from '@/lib/room-moves';
-import { colors, fonts, gradient, semantic } from '@/theme';
+import { colors, fonts, gradient, semantic, tonedSheet } from '@/theme';
 import { MuteBanner, useStopped } from '@/components/sanction-screen';
 import { refreshSanctions, showSanction } from '@/lib/sanctions';
 import { demoMarkGift, useMarkLines } from '@/lib/live/marks-live';
@@ -4903,7 +4903,7 @@ function RoomRoot({ sheetSpace: space, children }: { sheetSpace: number | null; 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   // Over the stage's headroom (components/room/fit-stage), so its buttons keep their whole touch area.
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8, zIndex: 1 },
   headText: { flex: 1, justifyContent: 'center' },

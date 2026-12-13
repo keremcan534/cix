@@ -49,7 +49,7 @@ import { daysLeft, liveUntil } from '@/lib/live/vip-core';
 import { applyThread, markSent, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
 import { noticeMuted } from '@/lib/notify-prefs';
 import type { CallsFrom, DmFrom } from '@/data/privacy';
-import { ThemeScope, type Appearance, type Scheme, type Tone } from '@/theme';
+import { setAppTone, ThemeScope, type Appearance, type Scheme, type Tone } from '@/theme';
 import { toneFor } from '@/lib/tone';
 
 const DEMO_SVIP_XP = SVIP_LEVELS[2].xp;
@@ -1546,6 +1546,8 @@ const APPEARANCES = ['system', 'light', 'dark'] as const;
 function AppTheme({ appearance, tone, children }: { appearance: Appearance; tone: Tone; children: ReactNode }) {
   const system = useColorScheme();
   const scheme: Scheme = appearance === 'system' ? (system === 'light' ? 'light' : 'dark') : appearance;
+  // Before the screens below draw: the fixed dark surfaces (rooms, calls) read my tone from here (theme tonedSheet).
+  setAppTone(tone);
   useEffect(() => {
     // Web has no app-level override; the browser's own setting is what `system` reads there.
     SystemAppearance.setColorScheme?.(appearance === 'system' ? 'auto' : appearance);

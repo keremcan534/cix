@@ -11,7 +11,7 @@ import { icon3dSourceFor } from '@/components/Icon3D';
 import { useSheetBottom } from '@/components/room/parts';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { useSheetMax } from '@/lib/sheet-space';
-import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
+import { SCRIM, colors, edge, fonts, semantic, tonedSheet } from '@/theme';
 
 export type MenuItem = {
   key: string;
@@ -103,7 +103,7 @@ function Badge({ badge }: { badge: MenuItem['badge'] }) {
   return null;
 }
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 12, paddingTop: 10, ...edge.sheet },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', marginBottom: 10 },

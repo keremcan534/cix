@@ -17,7 +17,7 @@ import { isStageSticker } from '@/lib/live/emoji-live';
 import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf } from '@/lib/stickers';
 import { micHaptic, pressHaptic, tapHaptic } from '@/lib/haptics';
-import { SCRIM, colors, edge, fonts, semantic } from '@/theme';
+import { SCRIM, colors, edge, fonts, semantic, tonedSheet, inMyTone } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { Art } from '@/components/Art';
 import { HOST_FRAME_SCALE, SEAT_ART } from '@/components/RoomArt';
@@ -868,7 +868,7 @@ const MIC_LOOK: Record<MicState, { icon: keyof typeof Ionicons.glyphMap; caption
  * queue, a held mic and why) also carry a short tag on the circle's lower edge, so the bar keeps one height.
  */
 export function MicBtn({ state, queuePos, caption: captionOverride, hint, onPress }: { state: MicState; queuePos?: number; caption?: string; hint?: string; onPress: () => void }) {
-  const look = MIC_LOOK[state];
+  const look = inMyTone(MIC_LOOK[state]);
   const neon = state === 'on' || state === 'off' || state === 'held';
   const press = useSpringPress(0.88);
   const caption = captionOverride ?? (state === 'queued' && queuePos !== undefined ? `SIRA ${queuePos + 1}` : state === 'queued' || state === 'held' ? look.caption : null);
@@ -975,13 +975,13 @@ export function useSheetBottom(min = 34) {
 
 /** A room sheet over the stage: `scrim` is the clear tap-outside-to-close area above it (no grey veil: SCRIM), the
  *  sheet itself stands out by its lit top edge and shadow (edge.sheet). */
-export const roomStyles = StyleSheet.create({
+export const roomStyles = tonedSheet({
   scrim: { flex: 1, backgroundColor: SCRIM },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, paddingBottom: 34, ...edge.sheet },
   sheetTitle: { color: '#fff', fontWeight: '700', fontSize: 15, marginBottom: 10 },
 });
 
-const styles = StyleSheet.create({
+const styles = tonedSheet({
   seat: { alignItems: 'center', gap: 4 },
   seatBody: { alignSelf: 'stretch', alignItems: 'center', gap: 4 },
   hostSeat: { width: '100%' },
