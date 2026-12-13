@@ -328,12 +328,12 @@ export default function ProfileScreen() {
           </Pressable>
         )}
 
-        {/* Oyun merkezi (owners, 13 Dec 2026: the old Oyun Salonu card back, with the API games): the games full screen;
+        {/* Oyun merkezi (owners, 13 Dec 2026: the old games card back, with the API games): the games full screen;
             a tile opens that game. */}
         {apiGames.length > 0 && (
           <View style={styles.gameCard}>
             <Pressable style={styles.gameHead} onPress={() => router.push('/oyunlar')} accessibilityLabel="Oyun merkezi">
-              <Icon3D name="wheel" size={30} />
+              <Icon3D name="trophy" size={30} />
               <View style={{ flex: 1 }}>
                 <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>Oyun merkezi</Text>
                 <Text style={{ color: colors.textDim, fontSize: 12 }}>Odaya girmeden oyna</Text>
