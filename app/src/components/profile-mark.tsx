@@ -17,6 +17,7 @@ import { cleanGiftFor, giftWordOf, markKeyOf } from '@/lib/live/marks-live';
 import { useMarkOf } from '@/lib/mark-store';
 import { markLayerOf, ownMarkNote } from '@/lib/profile-marks';
 import { useSettings } from '@/store';
+import { useTheme } from '@/theme';
 
 /** The app's own picture of each kind it knows (lib/profile-marks COMPILED_MARKS); the panel's other kinds: theirs or the badge. */
 const DIRT: Record<string, ImageSourcePropType> = {
@@ -130,12 +131,14 @@ export function MarkLayer({ uid, size, badge = true }: { uid: string | null | un
  */
 export function OwnMarkNote({ style, textColor }: { style?: object; textColor?: string }) {
   const { mark } = useMarkOf(markKeyOf('me'));
+  // The theme's text colour unless the screen gives one: on the dark theme the line was drawn dark on dark (owners, 13 Dec 2026).
+  const { dark, colors } = useTheme();
   if (!mark) return null;
   const clean = cleanGiftFor(mark.kind);
   return (
-    <View style={[s.note, style]} accessibilityRole="text">
+    <View style={[s.note, dark && s.noteDark, style]} accessibilityRole="text">
       <GiftArt giftId={mark.gift} emoji={mark.emoji} size={22} />
-      <Text style={[s.noteText, textColor ? { color: textColor } : null]} numberOfLines={4}>
+      <Text style={[s.noteText, { color: textColor ?? colors.text }]} numberOfLines={4}>
         {ownMarkNote(mark, clean ? giftWordOf(clean.id, clean.emoji).word : null, undefined, giftWordOf(mark.gift, mark.emoji).word)} Kimlerin yeni iz bırakabileceğini Ayarlar › Gizlilik’ten seçebilirsin.
       </Text>
     </View>
@@ -158,5 +161,6 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(146, 84, 38, 0.35)',
   },
+  noteDark: { backgroundColor: 'rgba(196, 128, 72, 0.18)', borderColor: 'rgba(214, 150, 92, 0.45)' },
   noteText: { flex: 1, fontSize: 12.5, lineHeight: 17, fontWeight: '600' },
 });
