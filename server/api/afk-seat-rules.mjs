@@ -4,8 +4,8 @@
 // warning `WARN_MIN` minutes before. Pure: the rule alone.
 //
 // Never on a guess: only from a fresh report of the person's own phone (an older app sends none: never moved), only
-// with LiveKit's word that the microphone is off (unknown: never moved). The room's owner and whoever sits in the
-// Patron koltuğu (paid for) are never moved.
+// with LiveKit's word that the microphone is off (unknown: never moved). The room's owner, whoever sits in the
+// Patron koltuğu (paid for) and agency owners (owners, 13 Dec 2026: "Ajans sahipleri mikten düşmesin") are never moved.
 
 /** How long before the move the person is warned. */
 export const WARN_MIN = 5;
@@ -26,6 +26,12 @@ export function afkSeatAction({ seat, micOn, report, exempt = false, minutes, no
   if (idleMin >= Math.max(0, minutes - WARN_MIN)) return 'warn';
   return 'none';
 }
+
+/**
+ * Who is never moved in a room: its owner, the Patron koltuğu's holder (`boss`), and the owner of an active
+ * (approved) agency (`agencyOwners`, read fresh each count: when the agency is no longer active, the rule applies again).
+ */
+export const afkExempt = (uid, { owner, boss = null, agencyOwners = new Set() }) => uid === owner || (!!boss && uid === boss) || agencyOwners.has(uid);
 
 /** The room's line when someone was moved (every app that knows the packet shows it). */
 export const afkSeatLine = (name) => `${name} uzun süre hareketsiz kaldığı için Balkon'a alındı`;
