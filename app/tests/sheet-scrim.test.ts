@@ -12,9 +12,10 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
 
 /**
  * Kept on purpose: a sanction, a forced update, an incoming match, the PK result, the room ending under me, and the
- * full-screen photo viewer of an agency application (a document photo reads on a dark ground).
+ * full-screen photo viewers of an agency application and of a moment, chat or album photo (a photo reads on a dark
+ * ground).
  */
-const KEEPS_VEIL = new Set(['components/sanction-screen.tsx', 'components/remote-control.tsx', 'components/match-layer.tsx', 'components/room/pk-result.tsx', 'app/ajans/yonetim/[id].tsx']);
+const KEEPS_VEIL = new Set(['components/sanction-screen.tsx', 'components/remote-control.tsx', 'components/match-layer.tsx', 'components/room/pk-result.tsx', 'app/ajans/yonetim/[id].tsx', 'components/photo-viewer.tsx']);
 const KEEPS_KEY = new Set(['components/room/session-ui.tsx:centerDim']);
 
 const files = (dir: string): string[] =>

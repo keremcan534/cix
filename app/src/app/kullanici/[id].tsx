@@ -1064,7 +1064,7 @@ function UserProfile() {
                   <PostSkeleton />
                 </Skeletons>
               ) : moments.length > 0 ? (
-                moments.map((m) => <MomentItem key={m.id} moment={m} user={user} />)
+                moments.map((m) => <MomentItem key={m.id} moment={m} user={user} onOpenPhoto={setViewing} />)
               ) : (
                 <PCard style={styles.empty}>
                   <Art name="maskot-bos-durum-maskotu" size={88} />
@@ -1473,7 +1473,7 @@ function FanClubCard({ name, club }: { name: string; club: FanClub | undefined }
   );
 }
 
-function MomentItem({ moment, user }: { moment: Moment; user: User }) {
+function MomentItem({ moment, user, onOpenPhoto }: { moment: Moment; user: User; onOpenPhoto: (uri: string) => void }) {
   const { glass } = useTheme();
   const styles = useStyles();
   return (
@@ -1488,7 +1488,11 @@ function MomentItem({ moment, user }: { moment: Moment; user: User }) {
         </View>
       </View>
       {!!moment.text && <Text style={styles.momentText}>{moment.text}</Text>}
-      {moment.image && <Image source={{ uri: moment.image }} style={styles.momentImg} />}
+      {moment.image && (
+        <Pressable onPress={() => onOpenPhoto(moment.image!)} accessibilityRole="imagebutton" accessibilityLabel="Fotoğrafı tam ekran aç">
+          <Image source={{ uri: moment.image }} style={styles.momentImg} resizeMethod="resize" />
+        </Pressable>
+      )}
       <View style={[styles.row, { gap: 16 }]}>
         <View style={styles.row} accessibilityLabel={`${moment.likes} beğeni`}>
           <Ionicons name="heart-outline" size={16} color={glass.plum} />

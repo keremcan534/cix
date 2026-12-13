@@ -42,6 +42,7 @@ import { useGreet } from '@/components/use-greet';
 import { useApp } from '@/store';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 import { Photo } from '@/components/photo';
+import { PhotoViewer } from '@/components/photo-viewer';
 import { BrandLoader } from '@/components/fx/brand-loader';
 import { PostSkeleton, Skeletons } from '@/components/fx/skeleton';
 
@@ -751,6 +752,7 @@ function MomentCard({
   const nameColor = NAME_COLORS[author.id] ? (dark ? NAME_COLORS[author.id] : (LIGHT_NAME_COLOR[NAME_COLORS[author.id]] ?? NAME_COLORS[author.id])) : null;
   const meta = [timeLabel, !isMe && showDistance ? (distanceText !== undefined ? distanceText : distanceLabel(author.distanceKm)) : null].filter(Boolean).join('  |  ');
   const openProfile = () => (isMe ? router.push('/(tabs)/profil') : router.push(`/kullanici/${author.id}`));
+  const [viewing, setViewing] = useState(false);
 
   return (
     <View style={styles.card}>
@@ -797,7 +799,13 @@ function MomentCard({
       <View style={styles.body}>
         <Text style={styles.text}>{moment.text}</Text>
         {/* Decoded at about the size it is drawn: Android decoded the whole 1280 px photo of every card that scrolled in. */}
-        {moment.image && <Image source={{ uri: moment.image }} style={styles.image} resizeMethod="resize" />}
+        {/* A tap opens the stored photo whole over the whole screen; the card's copy is cropped to the column. */}
+        {moment.image && (
+          <Pressable onPress={() => setViewing(true)} style={styles.imageBtn} accessibilityRole="imagebutton" accessibilityLabel="Fotoğrafı tam ekran aç">
+            <Image source={{ uri: moment.image }} style={styles.image} resizeMethod="resize" />
+          </Pressable>
+        )}
+        {viewing && moment.image && <PhotoViewer uri={moment.image} onClose={() => setViewing(false)} />}
         <View style={styles.actions}>
           <Pressable onPress={onShare} hitSlop={8} accessibilityLabel="Paylaş">
             <Ionicons name="arrow-redo-outline" size={22} color={colors.textDim} />
@@ -1111,7 +1119,8 @@ const useStyles = makeStyles(({ colors, lift, dark, edge }) => ({
   // Under the name: the photo column and the row's 10 px gap.
   body: { paddingLeft: AVATAR_COL + 10, gap: 10 },
   text: { color: colors.text, fontSize: 15, lineHeight: 21 },
-  image: { width: '78%', aspectRatio: 0.78, borderRadius: 12, backgroundColor: colors.card },
+  imageBtn: { width: '78%' },
+  image: { width: '100%', aspectRatio: 0.78, borderRadius: 12, backgroundColor: colors.card },
   // Starts at the card's own edge (out of the body's indent), so all the actions fit a 320-wide phone.
   actions: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 2, marginLeft: -(AVATAR_COL + 10) },
   action: { flexDirection: 'row', alignItems: 'center', gap: 5 },
