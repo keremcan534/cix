@@ -27,7 +27,7 @@ import { Icon3D, type Icon3DName } from '@/components/Icon3D';
 import { openEvents } from '@/components/events/open';
 import { IS_DEMO } from '@/lib/build';
 import { liveMode, myServerId, reloadServerRooms, useServerRoomList } from '@/lib/live';
-import { useGamesShown } from '@/lib/live/api-games';
+import { useApiGames } from '@/lib/live/api-games';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { womanStrip } from '@/lib/verify-core';
 import { useAutoMe } from '@/lib/live/auto-chat';
@@ -124,7 +124,10 @@ export default function ProfileScreen() {
   const serverId = server.stats?.serverId ?? myServerId();
   const publicId = specialId ? specialId.name.replace('ID ', '') : live ? publicIdOf(me, serverId) : '10284731';
 
-  const gamesOn = useGamesShown();
+  // Oyun merkezi: the card under Odam, only while the server has the games on and lists some for me (none below the
+  // Cömertlik level); its tiles are the first four I can open, in the panel's order.
+  const apiGames = useApiGames().games;
+  const gameTiles = apiGames.filter((g) => !g.locked).slice(0, 4);
   const main: Item[] = [
     // "Yayıncı ol" (owners, 26 Nov 2026): only a woman with no agency yet, here rather than among the agency rows; a man
     // can't stream (the agency application is on Ana Sayfa's banner).
@@ -138,8 +141,6 @@ export default function ProfileScreen() {
     { icon: 'diamond-outline', img: 'diamond', label: 'Gelir', onPress: () => router.push('/gelir') },
     { icon: 'business-outline', img: 'coin', label: 'Coins Bank', onPress: () => router.push('/coins-bank') },
     { icon: 'storefront-outline', img: 'bag', label: 'Çarşı', onPress: () => router.push('/magaza') },
-    // Oyun merkezi (owners, 12 Dec 2026): the games full screen, only while the server has them on and lists some for me (none below the Cömertlik level).
-    ...(gamesOn ? [{ icon: 'game-controller-outline', label: 'Oyun merkezi', onPress: () => router.push('/oyunlar') } satisfies Item] : []),
     {
       icon: 'checkmark-circle-outline',
       label: 'Kimlik Doğrulamam',
@@ -325,6 +326,38 @@ export default function ProfileScreen() {
           </Pressable>
         )}
 
+        {/* Oyun merkezi (owners, 13 Dec 2026: the old Oyun Salonu card back, with the API games): the games full screen;
+            a tile opens that game. */}
+        {apiGames.length > 0 && (
+          <View style={styles.gameCard}>
+            <Pressable style={styles.gameHead} onPress={() => router.push('/oyunlar')} accessibilityLabel="Oyun merkezi">
+              <Icon3D name="wheel" size={30} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>Oyun merkezi</Text>
+                <Text style={{ color: colors.textDim, fontSize: 12 }}>Odaya girmeden oyna</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+            </Pressable>
+            {gameTiles.length > 0 && (
+              <View style={styles.gameRow}>
+                {gameTiles.map((g) => (
+                  <Pressable key={g.id} style={styles.gameTile} onPress={() => router.push({ pathname: '/oyun', params: { id: g.id } })} accessibilityLabel={g.name}>
+                    {g.icon ? (
+                      <Image source={{ uri: g.icon }} style={styles.gameIcon} resizeMode="cover" accessibilityIgnoresInvertColors />
+                    ) : (
+                      <View style={[styles.gameIcon, { alignItems: 'center', justifyContent: 'center' }]}>
+                        <Text style={{ fontSize: 22 }}>🎮</Text>
+                      </View>
+                    )}
+                    <Text style={{ color: colors.text, fontSize: 11, fontWeight: '700', textAlign: 'center' }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      {g.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
 
         {/* A request to end my assistant role: answered here (she may not see the agency screen). */}
         {server.offer && <AssistantOfferCard a={server.offer} light onDone={() => void refreshMeStats().catch(() => {})} />}
@@ -484,6 +517,11 @@ const useStyles = makeStyles(({ colors, semantic, lift, dark }) => ({
   benBar: { width: 22, height: 3, borderRadius: 2, backgroundColor: '#DB7AA5' },
   benHeartRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 },
   benHeartLine: { width: 34, height: 1, backgroundColor: dark ? 'rgba(237,179,203,0.3)' : 'rgba(181,73,122,0.35)' },
+  gameCard: { marginHorizontal: 16, backgroundColor: colors.card, borderRadius: 16, padding: 12, gap: 10, borderWidth: 1, borderColor: 'rgba(246,189,96,0.35)', ...(dark ? {} : { boxShadow: lift.boxShadow }) },
+  gameHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  gameRow: { flexDirection: 'row', gap: 8 },
+  gameTile: { flex: 1, alignItems: 'center', gap: 4, backgroundColor: colors.cardAlt, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 2 },
+  gameIcon: { width: 40, height: 40, borderRadius: 10 },
   roomCta: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, backgroundColor: colors.card, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: 'rgba(56,189,248,0.4)', ...(dark ? {} : { boxShadow: lift.boxShadow }) },
   // Compact rows (owners, 25 Nov 2026: "daha derli toplu olsun"): about 46 high.
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
