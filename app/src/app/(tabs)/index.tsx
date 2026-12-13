@@ -818,10 +818,12 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark }) =>
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   lvPill: { backgroundColor: colors.primary, borderRadius: 6, paddingHorizontal: 5, borderWidth: 1, borderColor: 'rgba(165,243,245,0.35)', flexShrink: 0 },
   lvText: { color: '#fff', fontSize: 10, lineHeight: 14, fontWeight: '800' },
-  roomTitle: { color: colors.text, fontWeight: '800', fontSize: 15, flexShrink: 1 },
+  // A fixed line: fancy Unicode names (𝓛İON…) bring a taller fallback font that would otherwise stretch the whole card.
+  roomTitle: { color: colors.text, fontWeight: '800', fontSize: 15, lineHeight: 20, flexShrink: 1, includeFontPadding: false },
   announce: { color: colors.textDim, fontSize: 12 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, rowGap: 3 },
-  badgeChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, maxWidth: 128, flexShrink: 1, overflow: 'hidden' },
+  // One line: the agency badge takes whatever room the other chips leave and only then cuts its name short.
+  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  badgeChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, flexShrink: 1, minWidth: 0, overflow: 'hidden' },
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '800', flexShrink: 1 },
   tagChip: { backgroundColor: dark ? 'rgba(255,95,162,0.2)' : 'rgba(208,46,120,0.12)', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
   tagText: { color: semantic.tonalText, fontSize: 11, fontWeight: '600' },
