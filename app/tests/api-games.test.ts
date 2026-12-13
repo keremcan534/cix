@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import vm from 'node:vm';
 
-import { BRIDGE_JS, GAME_CALLS, NO_GAMES, appEventJs, gameCallOf, isLobby, mayNavigate, parseApiGames, parseApiLaunch, safeUrl, vibrateMs } from '@/lib/api-games-core';
+import { BRIDGE_JS, GAME_CALLS, NO_GAMES, appEventJs, gameCallOf, isLobby, isSplashGone, mayNavigate, parseApiGames, parseApiLaunch, safeUrl, vibrateMs } from '@/lib/api-games-core';
 import { EMPTY_CONFIG, parseConfig } from '@/lib/remote-config';
 
 const SRC = resolve(import.meta.dirname, '../src');
@@ -98,11 +98,19 @@ describe('API oyunları: TingU köprüsü', () => {
     vm.runInNewContext(appEventJs('application_enter_background'), { window });
     assert.deepEqual(calls, ['recharge_end']);
   });
+  test("TingU'nun açılış ekranı (#splash) gizlenir; gidince kapak kalkar", () => {
+    assert.match(BRIDGE_JS, /#splash\{visibility:hidden!important/);
+    assert.ok(isSplashGone(JSON.stringify({ similar: 'splash_gone' })));
+    assert.ok(!isSplashGone('{"methodName":"closeGame"}'));
+    assert.equal(gameCallOf(JSON.stringify({ similar: 'splash_gone' })), null, 'oyunun çağrısı sayılmaz');
+  });
 });
 
 describe('API oyunları: uygulamadaki yeri', () => {
   test('Profil › Oyun merkezi ve odanın ⋯ menüsü yalnız oyunlar açıkken; ana sayfada kısayol yok; "bahis" yazmaz', () => {
-    assert.match(read('app/(tabs)/profil.tsx'), /gamesOn \? \[\{ icon: 'game-controller-outline', label: 'Oyun merkezi'/);
+    const ben = read('app/(tabs)/profil.tsx');
+    assert.match(ben, /\{apiGames\.length > 0 && \(/, 'Ben: Oyun merkezi kartı yalnız oyunlar listelenince');
+    assert.match(ben, /accessibilityLabel="Oyun merkezi"/);
     assert.match(read('components/room/live-room.tsx'), /real && gamesOn \? \[\{ key: 'games', label: 'Oyunlar'/);
     assert.ok(!/oyunlar|Oyunlar/.test(read('app/(tabs)/index.tsx').replace(/\/\/.*$/gm, '')), 'ana sayfada oyun kısayolu yok');
     for (const f of ['app/oyunlar.tsx', 'app/oyun.tsx', 'components/api-games.tsx', 'components/room/room-games.tsx', 'components/api-game-view.tsx']) assert.ok(!/bahis/i.test(read(f)), f);
