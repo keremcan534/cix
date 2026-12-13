@@ -84,6 +84,9 @@ services:
       # PANEL_API_KEY is made in .env by the deploy (server.yml) and never leaves the server.
       FC_APP_API_URL: http://127.0.0.1:7890
       FC_APP_API_KEY: ${PANEL_API_KEY:-}
+      # Wise Business bakiyesi (panel: Muhasebe › Nakit ve bütçe), salt okunur. Sahipler .env'e kendileri yazar; deploy dokunmaz.
+      WISE_API_TOKEN: ${WISE_API_TOKEN:-}
+      WISE_API_URL: ${WISE_API_URL:-}
     volumes: ['financedata:/data']
     stop_grace_period: 15s
     logging: *logging
