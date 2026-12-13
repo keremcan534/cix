@@ -23,7 +23,7 @@
 import { HttpError, PLAN_PER_CALL, UUID, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { presenceTracked, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
-import { afkSeatAction } from './afk-seat-rules.mjs';
+import { afkExempt, afkSeatAction } from './afk-seat-rules.mjs';
 import { whoIs } from './public-no.mjs';
 import { RANK_PARTS, rankRulesOf, scoreRoom } from './room-rank-rules.mjs';
 import { roomTick } from './relationship-xp.mjs';
@@ -182,6 +182,15 @@ const afkWarned = new Map();
 const afkHolds = new Map();
 /** Minutes left of `uid`'s wait in room `roomId` (0: none). */
 export const afkHoldLeft = (roomId, uid, now = Date.now()) => Math.max(0, Math.ceil(((afkHolds.get(`${roomId}:${uid}`) ?? 0) - now) / 60_000));
+/** Of these accounts ($1), the owners of an active (approved) agency: Mikrofonda AFK never moves them. */
+export const AGENCY_OWNERS_SQL = "SELECT DISTINCT owner_id FROM agencies WHERE owner_id = ANY($1::uuid[]) AND status = 'approved'";
+async function activeAgencyOwners(ids) {
+  const list = ids.filter((x) => UUID.test(x));
+  if (!list.length) return new Set();
+  const r = await db.query(AGENCY_OWNERS_SQL, [list]);
+  return new Set(r.rows.map((x) => x.owner_id));
+}
+
 /**
  * Mikrofonda AFK: each person on a mic with their microphone off and no touch for `minutes` is taken off it (their
  * `seat` attribute emptied, as staff do, rooms.mjs POST /api/rooms/seat), after one warning; the room gets a line.
@@ -190,6 +199,9 @@ async function afkSeats(rooms, people, real, minutes, holdMin, now) {
   for (const [k, until] of afkHolds) if (until <= now) afkHolds.delete(k);
   if (!(minutes > 0)) return afkWarned.clear();
   const keep = new Set();
+  // Agency owners are never moved (owners, 13 Dec 2026): only those on a mic now, read fresh each count.
+  const seated = [...new Set(rooms.flatMap((r) => (people.get(r.id) ?? []).filter((p) => real.has(p.identity) && p.seat !== null && p.seat !== undefined).map((p) => p.identity)))];
+  const agencyOwners = await activeAgencyOwners(seated);
   for (const r of rooms) {
     const name = `oda-${r.id}`;
     const rep = reports.get(r.id) ?? new Map();
@@ -200,12 +212,13 @@ async function afkSeats(rooms, people, real, minutes, holdMin, now) {
       const key = `${r.id}:${p.identity}`;
       // Still waiting after a move and back on a mic (an older app doesn't know the wait): off again.
       const held = afkHolds.get(key);
-      if (held && held > now && p.seat !== null && p.seat !== undefined && p.identity !== r.owner && p.identity !== boss) {
+      const exempt = afkExempt(p.identity, { owner: r.owner, boss, agencyOwners });
+      if (held && held > now && p.seat !== null && p.seat !== undefined && !exempt) {
         const done = await writeSeat(name, p.identity, null).catch(() => false);
         if (done) await roomPacket(name, { type: 'afkSeat', user: p.identity, minutes, until: held, again: true });
         continue;
       }
-      const act = afkSeatAction({ seat: p.seat, micOn: p.micOn, report: x ? { idleSec: x.idleSec, at: x.at, background: x.background } : null, exempt: p.identity === r.owner || p.identity === boss, minutes, now });
+      const act = afkSeatAction({ seat: p.seat, micOn: p.micOn, report: x ? { idleSec: x.idleSec, at: x.at, background: x.background } : null, exempt, minutes, now });
       if (act === 'warn') {
         keep.add(key);
         if (!afkWarned.has(key)) {

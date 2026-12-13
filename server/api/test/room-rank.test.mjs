@@ -59,6 +59,21 @@ describe('Dinamik oda sıralaması: hesap', () => {
 });
 
 describe('Dinamik oda sıralaması: sunucuda', () => {
+  // Mikrofonda AFK (owners, 13 Dec 2026): agency owners are never moved; only an active (approved) agency counts.
+  test('Mikrofonda AFK: yalnız aktif ajansın sahibi muaf; ajansı kapanınca muafiyet biter', async () => {
+    process.env.LIVEKIT_KEYS ??= 'testkey: testsecret';
+    const { AGENCY_OWNERS_SQL } = await import('../room-rank.mjs');
+    const [boss, plain, pending] = await Promise.all([1, 2, 3].map(() => signUp()));
+    const agency = async (who, status) =>
+      (await q('INSERT INTO agencies (code, name, level, status, owner_id) VALUES ($1, $2, 1, $3, $4) RETURNING id', [`A${rnd(4).toUpperCase()}`, `Afk ${rnd(4)}`, status, who.user.id])).rows[0].id;
+    const ag = await agency(boss, 'approved');
+    await agency(pending, 'pending');
+    const owners = async () => new Set((await q(AGENCY_OWNERS_SQL, [[boss, plain, pending].map((x) => x.user.id)])).rows.map((x) => x.owner_id));
+    assert.deepEqual([...(await owners())], [boss.user.id], 'aktif ajansın sahibi muaf; sıradan kişi ve başvurusu bekleyen değil');
+    await q("UPDATE agencies SET status = 'closed', closed_at = now() WHERE id = $1", [ag]);
+    assert.equal((await owners()).size, 0, 'ajans kapandı: kural yeniden geçerli');
+  });
+
   test('odadakiler, raporlar, hediye ve ayarlar puana; liste puana göre', async () => {
     const admin = await h.account(`Sıralama Yöneticisi ${rnd(3)}`, 'admin');
     const a = await signUp('Kalabalık Oda');

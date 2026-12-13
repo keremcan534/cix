@@ -57,7 +57,7 @@ export const RANK_AMOUNTS = {
   rank_return_window_h: n(RET, 'rankReturnWindowH', 'Tekrar gelen: geriye bakılan süre', 24, 1, 168, ' sa', 'Kişi odaya bu kadar saat içinde gelmiş olmalı.'),
   rank_return_gap_min: n(RET, 'rankReturnGapMin', 'Tekrar gelen: en az ayrı kalma', 30, 1, 1440, ' dk', 'Sürekli gir-çık ile puan toplanmasın: kişi odadan en az bu kadar dakika ayrı kalıp dönmeli.'),
 
-  rank_afk_seat_min: n(AFK, 'rankAfkSeatMin', 'Mikrofonda AFK: Balkon’a alma süresi', 60, 0, 600, ' dk', 'Mikrofonda oturup mikrofonu kapalı olan ve bu kadar dakikadır ekrana dokunmayan kişi Balkon’a alınır; 5 dakika önce uyarılır. Mikrofonu açık olan AFK sayılmaz. Oda sahibi, Patron koltuğundaki kişi ve eski uygulamalar alınmaz. 0: kapalı.'),
+  rank_afk_seat_min: n(AFK, 'rankAfkSeatMin', 'Mikrofonda AFK: Balkon’a alma süresi', 60, 0, 600, ' dk', 'Mikrofonda oturup mikrofonu kapalı olan ve bu kadar dakikadır ekrana dokunmayan kişi Balkon’a alınır; 5 dakika önce uyarılır. Mikrofonu açık olan AFK sayılmaz. Oda sahibi, Patron koltuğundaki kişi, ajans sahipleri ve eski uygulamalar alınmaz. 0: kapalı.'),
   rank_afk_seat_hold_min: n(AFK, 'rankAfkSeatHoldMin', 'Mikrofonda AFK: Balkon’dan sonra bekleme', 15, 0, 240, ' dk', 'Hareketsiz kaldığı için Balkon’a alınan kişi bu kadar dakika mikrofona çıkamaz; denerse “uygulamada olmadığın için sistem tarafından mikrofondan indirildin, N dakika sonra çıkabilirsin” yazar. Süre dolmadan bir mikrofona oturursa yeniden indirilir. 0: bekleme yok.'),
 };
 

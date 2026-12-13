@@ -4,7 +4,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FRESH_MS, WARN_MIN, afkSeatAction, afkSeatLine } from '../afk-seat-rules.mjs';
+import { FRESH_MS, WARN_MIN, afkExempt, afkSeatAction, afkSeatLine } from '../afk-seat-rules.mjs';
 import { RANK_DEFAULTS } from '../room-rank-rules.mjs';
 
 const now = 1_800_000_000_000;
@@ -45,6 +45,19 @@ describe('Mikrofonda AFK', () => {
     assert.equal(afkSeatAction(on({ report: idle(500), exempt: true })), 'none');
     assert.equal(afkSeatAction(on({ report: idle(500), minutes: 0 })), 'none');
     assert.equal(afkSeatAction(on({ report: idle(25), minutes: 30 })), 'warn', 'ayar 30 dakikaysa 25. dakikada uyarı');
+  });
+
+  // Owners, 13 Dec 2026: "Ajans sahipleri mikten düşmesin". The set is read fresh each count (room-rank.mjs).
+  test('ajans sahibi düşmez, sıradan kişi düşer, ajansı biten düşer', () => {
+    const room = { owner: 'sahip', boss: 'patron' };
+    const move = (uid, agencyOwners) => afkSeatAction(on({ report: idle(500), exempt: afkExempt(uid, { ...room, agencyOwners }) }));
+    assert.equal(move('ajansci', new Set(['ajansci'])), 'none', 'aktif ajansın sahibi');
+    assert.equal(afkSeatAction(on({ report: idle(55), exempt: afkExempt('ajansci', { ...room, agencyOwners: new Set(['ajansci']) }) })), 'none', 'uyarı da yok');
+    assert.equal(move('kisi', new Set(['ajansci'])), 'remove', 'sıradan kişi');
+    assert.equal(move('ajansci', new Set()), 'remove', 'ajans sahipliği bitti');
+    assert.equal(move('sahip', new Set()), 'none', 'oda sahibi');
+    assert.equal(move('patron', new Set()), 'none', 'Patron koltuğu');
+    assert.equal(afkExempt('kisi', { owner: 'sahip' }), false, 'Patron koltuğu boş');
   });
 
   test('odanın satırı', () => {
